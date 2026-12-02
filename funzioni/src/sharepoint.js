@@ -39,6 +39,14 @@ const CAMPI_STORICO = {
     'Progressivo', 'Genere', 'Nota', 'Created'],
   bolle: ['IdClient', 'Commessa', 'Fase', 'Operatore', 'DataScatto', 'Progressivo', 'Created'],
 };
+// «Ultime foto del cantiere» (dalla 0.47.0): le colonne che servono alla riga,
+// e quelle che servono a trovare il file. Tutte nell'elenco dei campi veri di
+// collaudi/campi-veri.test.js.
+const CAMPI_FOTO_CANTIERE = ['ID', 'IdClient', 'Commessa', 'Fase', 'Piano', 'Unita', 'Prospetto', 'Scala', 'Operatore',
+  'DataScatto', 'Genere', 'Tipo', 'Created'];
+const CAMPI_FILE_FOTO = ['IdClient', 'Commessa', 'Genere', 'FileRef', 'File_x0020_Size'];
+// Oltre queste righe in 7 giorni per un cantiere non si legge (l'app ne mostra 30 per volta).
+const MASSIMO_RIGHE_FOTO_CANTIERE = 1000;
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
 const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operatore', 'PassaA', 'Testo', 'DataIntervento', 'NumeroFoto'];
@@ -80,16 +88,29 @@ export function creaArchivioSharePoint(env = process.env) {
     return testo ? JSON.parse(testo) : null;
   }
 
-  async function tutte(indirizzo) {
+  async function tutte(indirizzo, massimo = Infinity) {
     const righe = [];
     let prossimo = indirizzo;
-    while (prossimo) {
+    while (prossimo && righe.length < massimo) {
       const pagina = await chiama(prossimo);
       righe.push(...(pagina.value || []));
       prossimo = pagina['odata.nextLink'] || null;
     }
-    return righe;
+    return righe.slice(0, massimo);
   }
+
+  // Un file in binario (dalla 0.47.0: le foto per le miniature e la foto
+  // intera). `null` se SharePoint dice che non c'è (404): l'allegato è sparito.
+  async function scarica(indirizzo) {
+    const token = await tokenSharePoint(sito);
+    const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`SharePoint GET ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+  // Un nome dentro un apice OData: l'apice si raddoppia, il resto si codifica.
+  const tralApici = testo => encodeURIComponent(String(testo).replace(/'/g, "''"));
+  const raccoltaFoto = () => env.LISTA_FOTO || 'FotoCantiere';
 
   // Gli identificativi arrivano già controllati da regole.js (lettere, cifre,
   // trattini): nel filtro non può entrare un apice.
@@ -120,6 +141,32 @@ export function creaArchivioSharePoint(env = process.env) {
       const quando = dal.toISOString().slice(0, 19) + 'Z';
       return tutte(`${lista(nome)}/items?${scegli(CAMPI_STORICO[tipo])}`
         + `&$filter=(IdDispositivo eq '${idDispositivo}') and (Created ge datetime'${quando}')&$orderby=Created desc&$top=500`);
+    },
+    // --- Foto (dalla 0.47.0), tutto in sola lettura ---------------------------
+    // Il file di un allegato della segnalazione, o null se non c'è più.
+    async scaricaAllegato(id, nome) {
+      return scarica(`${lista(listaS)}/items(${Number(id)})/AttachmentFiles('${tralApici(nome)}')/$value`);
+    },
+    // Le righe di FotoCantiere di una commessa arrivate dal giorno `dal`, dalla
+    // più recente. `commessa` arriva già controllata da regole.js (lettere,
+    // cifre e punto). Il primo confronto è su `Created`: con una raccolta oltre
+    // le 5.000 righe SharePoint vuole un indice sulla colonna filtrata.
+    async fotoCantiere(commessa, dal) {
+      const quando = dal.toISOString().slice(0, 19) + 'Z';
+      return tutte(`${lista(raccoltaFoto())}/items?${scegli(CAMPI_FOTO_CANTIERE)}`
+        + `&$filter=(Created ge datetime'${quando}') and (Commessa eq '${commessa}')&$orderby=Created desc&$top=500`,
+      MASSIMO_RIGHE_FOTO_CANTIERE);
+    },
+    // Dove sta il file di una foto di cantiere: la riga con FileRef e
+    // dimensione, o null. `idClient` è indicizzata in FotoCantiere.
+    async fileFotoCantiere(commessa, idClient) {
+      const r = await chiama(`${lista(raccoltaFoto())}/items?${scegli(CAMPI_FILE_FOTO)}`
+        + `&$filter=(IdClient eq '${idClient}') and (Commessa eq '${commessa}')&$top=1`);
+      return (r.value || [])[0] || null;
+    },
+    async scaricaFile(fileRef) {
+      const percorso = String(fileRef).split('/').map(p => encodeURIComponent(p.replace(/'/g, "''"))).join('/');
+      return scarica(`${sito}/_api/web/GetFileByServerRelativeUrl('${percorso}')/$value`);
     },
     async cercaIntervento(idClient) {
       const r = await chiama(`${lista(listaI)}/items?${scegli(['ID'])}&${filtro('IdClient', idClient)}&$top=1`);

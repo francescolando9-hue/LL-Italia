@@ -13,6 +13,7 @@
 // invio.js). Le colonne si chiamano come nelle liste SharePoint.
 
 import { timingSafeEqual } from 'node:crypto';
+import { miniatura, tipoDaiByte, ErroreMiniatura, MASSIMO_BYTE_ORIGINALE } from './miniature.js';
 
 // Chi apre: decisione 1 di Francesco del 20/11/2026, corretta da lui la sera
 // stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
@@ -428,9 +429,217 @@ async function leggiStorico(d, archivio, ora, registra) {
   }
 }
 
+// --- Foto: miniature, foto intera, ultime foto del cantiere (dalla 0.47.0) --------
+//
+// Specifica 0.47.0 §2 e §3 (decisioni 1 e 2 di Francesco del 02/12/2026: «Tutte
+// come i consigli»). Passa dalla stessa funzione dell'elenco, con lo stesso
+// codice: niente da rifare sui telefoni. Le funzioni di prima ignorano il campo
+// `foto` e rispondono con l'elenco o con la storia: l'app lo riconosce da
+// `modalita` (o, per la foto intera, dal tipo della risposta).
+//
+// Nessuna copia: la miniatura si fa al momento dall'originale (src/miniature.js)
+// e la foto intera è l'originale. Niente si scrive, né qui né su SharePoint.
+export const MINIATURE_PER_SCHEDA = 12;
+export const FOTO_CANTIERE_PER_VOLTA = 30;
+export const GIORNI_FOTO_CANTIERE = 7;
+// Oltre questo peso la foto intera non si manda al telefono (caso
+// `foto_troppo_grande`, con la sua frase nell'app).
+export const MASSIMO_INTERA = 12 * 1024 * 1024;
+// Quante foto si scaricano insieme per fare le miniature di una scheda.
+const SCARICHI_INSIEME = 4;
+const COMMESSA_VALIDA = /^[A-Za-z0-9][A-Za-z0-9.]{1,15}$/;
+// Il nome di un allegato: quelli dell'app sono `idClient.jpg`; quelli messi a
+// mano dalla lista possono avere spazi e parentesi. Mai apici né barre.
+const NOME_ALLEGATO_VALIDO = /^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,127}$/;
+const ESTENSIONE_FOTO = /\.(jpe?g|png|heic|heif|webp)$/i;
+
+// Le foto di una segnalazione nell'ordine in cui sono arrivate: dalla 0.44.0 il
+// nome dell'allegato è l'idClient della riga `foto` della storia, e l'ordine
+// della storia è quello di arrivo. Le foto portate dentro un passo da una 0.43.x
+// si chiamano `idClient8-n.jpg` (otto caratteri dell'idClient del passo): stanno
+// al posto del passo. Quelle che la storia non nomina (aggiunte a mano dalla
+// lista) vanno in fondo, per nome.
+export function ordinaFoto(nomi, interventi = []) {
+  const posizione = new Map();
+  interventi.forEach((i, n) => {
+    if (i.IdClient && !posizione.has(`${i.IdClient}.jpg`)) posizione.set(`${i.IdClient}.jpg`, n);
+    if (i.IdClient && i.Azione !== AZIONE_FOTO && !posizione.has(String(i.IdClient).slice(0, 8))) {
+      posizione.set(String(i.IdClient).slice(0, 8), n);
+    }
+  });
+  const dove = nome => {
+    if (posizione.has(nome)) return posizione.get(nome);
+    const m = /^([A-Za-z0-9]{8})-(\d+)\.jpg$/.exec(nome);
+    return m && posizione.has(m[1]) ? posizione.get(m[1]) + Number(m[2]) / 1000 : Infinity;
+  };
+  return [...nomi].sort((a, b) => {
+    const pa = dove(a);
+    const pb = dove(b);
+    return pa === pb ? a.localeCompare(b) : pa - pb;
+  });
+}
+
+async function aGruppi(elementi, quanti, lavoro) {
+  const risultati = new Array(elementi.length);
+  let prossimo = 0;
+  const operaio = async () => {
+    while (prossimo < elementi.length) {
+      const i = prossimo++;
+      risultati[i] = await lavoro(elementi[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(quanti, elementi.length) }, operaio));
+  return risultati;
+}
+
+// Una miniatura, o la ragione per cui non c'è: mai un'eccezione, perché una
+// foto illeggibile non deve togliere le altre dalla scheda.
+async function unaMiniatura(nome, scarica, registra) {
+  let byte;
+  try {
+    byte = await scarica();
+  } catch (e) {
+    registra('lettura_foto', e);
+    return { nome, errore: 'errore_lettura' };
+  }
+  if (!byte) return { nome, errore: 'allegato_sparito' };
+  try {
+    const m = miniatura(byte);
+    return { nome, tipo: 'image/jpeg', dati: m.byte.toString('base64'), byte: m.byte.length, larghezza: m.larghezza, altezza: m.altezza };
+  } catch (e) {
+    if (e instanceof ErroreMiniatura) return { nome, errore: e.caso === 'troppo_grande' ? 'foto_troppo_grande' : 'formato_non_leggibile' };
+    registra('miniatura', e);
+    return { nome, errore: 'formato_non_leggibile' };
+  }
+}
+
+// La foto intera in binario, col tipo deciso dai byte.
+function fotoIntera(byte) {
+  if (!byte) return risposta(404, { esito: 'allegato_sparito' });
+  if (byte.length > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: byte.length });
+  return { stato: 200, corpo: null, binario: byte, tipo: tipoDaiByte(byte) || 'application/octet-stream' };
+}
+
+async function leggiFotoSegnalazione(d, archivio, registra) {
+  if (!ID_VALIDO.test(String(d.idSegnalazione || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idSegnalazione' });
+  if (d.nome !== undefined && !NOME_ALLEGATO_VALIDO.test(String(d.nome))) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+  if (d.formato === 'intera' && d.nome === undefined) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+  let seg;
+  try {
+    seg = await archivio.cercaSegnalazione(d.idSegnalazione);
+  } catch (e) {
+    registra('lettura_foto', e);
+    return risposta(500, { esito: 'errore_lettura_foto' });
+  }
+  if (!seg) return risposta(404, { esito: 'segnalazione_sconosciuta' });
+  const scarica = nome => () => archivio.scaricaAllegato(seg.ID, nome);
+  const base = { esito: 'ok', modalita: 'foto', foto: 'segnalazione', idSegnalazione: d.idSegnalazione };
+
+  if (d.formato === 'intera') {
+    try {
+      return fotoIntera(await scarica(d.nome)());
+    } catch (e) {
+      registra('lettura_foto', e);
+      return risposta(500, { esito: 'errore_lettura_foto' });
+    }
+  }
+  if (d.nome !== undefined) {
+    return risposta(200, { ...base, formato: 'miniatura', miniature: [await unaMiniatura(d.nome, scarica(d.nome), registra)] });
+  }
+  let nomi;
+  try {
+    nomi = (await archivio.fotoPresenti(seg.ID)).filter(n => ESTENSIONE_FOTO.test(n) && NOME_ALLEGATO_VALIDO.test(n));
+  } catch (e) {
+    registra('lettura_foto', e);
+    return risposta(500, { esito: 'errore_lettura_foto' });
+  }
+  try {
+    nomi = ordinaFoto(nomi, await archivio.storia(d.idSegnalazione));
+  } catch (e) {
+    // Senza la storia l'ordine è per nome: le foto si vedono lo stesso.
+    registra('lettura_storia_foto', e);
+    nomi = ordinaFoto(nomi);
+  }
+  const prime = nomi.slice(0, MINIATURE_PER_SCHEDA);
+  const miniature = await aGruppi(prime, SCARICHI_INSIEME, nome => unaMiniatura(nome, scarica(nome), registra));
+  return risposta(200, { ...base, formato: 'miniatura', totale: nomi.length, nomi, miniature });
+}
+
+function rigaFotoCantiere(r) {
+  return {
+    idClient: r.IdClient || '',
+    fase: r.Fase || '',
+    piano: r.Piano || '',
+    unita: r.Unita || '',
+    prospetto: r.Prospetto || '',
+    scala: r.Scala || '',
+    operatore: r.Operatore || '',
+    dataScatto: r.DataScatto || '',
+    arrivatoIl: r.Created || '',
+    genere: r.Genere || 'foto',
+    tipo: r.Tipo || '',
+  };
+}
+
+async function leggiFotoCantiere(d, archivio, ora, registra) {
+  if (!COMMESSA_VALIDA.test(String(d.commessa || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'commessa' });
+  if (d.formato !== undefined) {
+    if (!ID_VALIDO.test(String(d.nome || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    let riga;
+    try {
+      riga = await archivio.fileFotoCantiere(d.commessa, d.nome);
+    } catch (e) {
+      registra('lettura_foto', e);
+      if (d.formato === 'intera') return risposta(500, { esito: 'errore_lettura_foto' });
+      return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [{ nome: d.nome, errore: 'errore_lettura' }] });
+    }
+    const dimensione = riga ? Number(riga.File_x0020_Size) || 0 : 0;
+    const scarica = () => (riga && riga.FileRef ? archivio.scaricaFile(riga.FileRef) : Promise.resolve(null));
+    if (d.formato === 'intera') {
+      if (riga && dimensione > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: dimensione });
+      try {
+        return fotoIntera(await scarica());
+      } catch (e) {
+        registra('lettura_foto', e);
+        return risposta(500, { esito: 'errore_lettura_foto' });
+      }
+    }
+    let m;
+    if (riga && riga.Genere === 'video') m = { nome: d.nome, errore: 'video' };
+    else if (riga && dimensione > MASSIMO_BYTE_ORIGINALE) m = { nome: d.nome, errore: 'foto_troppo_grande' };
+    else m = await unaMiniatura(d.nome, scarica, registra);
+    return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [m] });
+  }
+  const giorni = d.giorni === undefined ? GIORNI_FOTO_CANTIERE : Number(d.giorni);
+  if (!Number.isInteger(giorni) || giorni < 1 || giorni > 30) return risposta(400, { esito: 'payload_incompleto', campo: 'giorni' });
+  const da = d.da === undefined ? 0 : Number(d.da);
+  if (!Number.isInteger(da) || da < 0) return risposta(400, { esito: 'payload_incompleto', campo: 'da' });
+  try {
+    const righe = (await archivio.fotoCantiere(d.commessa, new Date(ora.getTime() - giorni * 86400000)))
+      .map(rigaFotoCantiere).filter(r => r.idClient);
+    return risposta(200, {
+      esito: 'ok', modalita: 'foto', foto: 'cantiere', commessa: d.commessa, giorni,
+      totale: righe.length, da, righe: righe.slice(da, da + FOTO_CANTIERE_PER_VOLTA),
+    });
+  } catch (e) {
+    registra('lettura_foto_cantiere', e);
+    return risposta(500, { esito: 'errore_lettura_foto' });
+  }
+}
+
+async function leggiFoto(d, archivio, ora, registra) {
+  if (d.formato !== undefined && d.formato !== 'miniatura' && d.formato !== 'intera') {
+    return risposta(400, { esito: 'payload_incompleto', campo: 'formato' });
+  }
+  if (d.foto === 'segnalazione') return leggiFotoSegnalazione(d, archivio, registra);
+  if (d.foto === 'cantiere') return leggiFotoCantiere(d, archivio, ora, registra);
+  return risposta(400, { esito: 'payload_incompleto', campo: 'foto' });
+}
+
 export async function leggi(d, archivio, { token, ora = new Date(), registra = () => {} }) {
   if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
   if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
+  if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
   try {
     if (d.idSegnalazione) {
       if (!ID_VALIDO.test(String(d.idSegnalazione))) return risposta(400, { esito: 'payload_incompleto', campo: 'idSegnalazione' });
