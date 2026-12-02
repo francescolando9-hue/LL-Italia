@@ -38,11 +38,12 @@ export function creaMemoria() {
       const byte = (allegati.get(Number(id)) || new Map()).get(nome);
       return byte ? Buffer.from(byte) : null;
     },
-    async fotoCantiere(commessa, dal) {
+    async fotoCantiere(commessa, dal, massimo = Infinity) {
       fallisci('fotoCantiere');
       return invii.foto
         .filter(r => r.Commessa === commessa && new Date(r.Created) >= dal)
-        .sort((a, b) => new Date(b.Created) - new Date(a.Created));
+        .sort((a, b) => new Date(b.Created) - new Date(a.Created))
+        .slice(0, massimo);
     },
     async fileFotoCantiere(commessa, idClient) {
       fallisci('fileFotoCantiere');

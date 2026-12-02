@@ -45,8 +45,6 @@ const CAMPI_STORICO = {
 const CAMPI_FOTO_CANTIERE = ['ID', 'IdClient', 'Commessa', 'Fase', 'Piano', 'Unita', 'Prospetto', 'Scala', 'Operatore',
   'DataScatto', 'Genere', 'Tipo', 'Created'];
 const CAMPI_FILE_FOTO = ['IdClient', 'Commessa', 'Genere', 'FileRef', 'File_x0020_Size'];
-// Oltre queste righe in 7 giorni per un cantiere non si legge (l'app ne mostra 30 per volta).
-const MASSIMO_RIGHE_FOTO_CANTIERE = 1000;
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
 const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operatore', 'PassaA', 'Testo', 'DataIntervento', 'NumeroFoto'];
@@ -148,14 +146,16 @@ export function creaArchivioSharePoint(env = process.env) {
       return scarica(`${lista(listaS)}/items(${Number(id)})/AttachmentFiles('${tralApici(nome)}')/$value`);
     },
     // Le righe di FotoCantiere di una commessa arrivate dal giorno `dal`, dalla
-    // più recente. `commessa` arriva già controllata da regole.js (lettere,
-    // cifre e punto). Il primo confronto è su `Created`: con una raccolta oltre
-    // le 5.000 righe SharePoint vuole un indice sulla colonna filtrata.
-    async fotoCantiere(commessa, dal) {
+    // più recente, al massimo `massimo` (lo decide regole.js). `commessa` arriva
+    // già controllata da regole.js (lettere, cifre e punto). Il primo confronto
+    // è su `Created`: con una raccolta oltre le 5.000 righe SharePoint vuole un
+    // indice su `Created` (che i 7 giorni restringono sotto la soglia) e uno su
+    // `Commessa`; senza, rifiuta la lettura e l'app dice «errore del server».
+    async fotoCantiere(commessa, dal, massimo = Infinity) {
       const quando = dal.toISOString().slice(0, 19) + 'Z';
       return tutte(`${lista(raccoltaFoto())}/items?${scegli(CAMPI_FOTO_CANTIERE)}`
         + `&$filter=(Created ge datetime'${quando}') and (Commessa eq '${commessa}')&$orderby=Created desc&$top=500`,
-      MASSIMO_RIGHE_FOTO_CANTIERE);
+      massimo);
     },
     // Dove sta il file di una foto di cantiere: la riga con FileRef e
     // dimensione, o null. `idClient` è indicizzata in FotoCantiere.

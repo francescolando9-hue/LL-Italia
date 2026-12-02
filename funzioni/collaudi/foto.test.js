@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leggi, riceviPasso, ordinaFoto, MINIATURE_PER_SCHEDA, MASSIMO_INTERA } from '../src/regole.js';
+import { leggi, riceviPasso, ordinaFoto, MINIATURE_PER_SCHEDA, MASSIMO_INTERA, MASSIMO_RIGHE_FOTO_CANTIERE } from '../src/regole.js';
 import { creaMemoria } from '../src/memoria.js';
 import { codificaJpeg, MASSIMO_MINIATURA, tipoDaiByte } from '../src/miniature.js';
 
@@ -125,10 +125,35 @@ test('una miniatura per nome (Altre N foto), e i guasti sulla singola foto', asy
   r = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: 'enorme.jpg' });
   assert.equal(r.corpo.miniature[0].errore, 'foto_troppo_grande');
 
+  // Un JPEG rovinato non è «un altro tipo di file»: caso suo, col motivo.
+  a.allegati.get(id).set('rovinata.jpg', Buffer.from('FFD8FFE000104A46494600', 'hex'));
+  r = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: 'rovinata.jpg' });
+  assert.equal(r.corpo.miniature[0].errore, 'jpeg_non_leggibile');
+  assert.match(r.corpo.miniature[0].motivo, /segmento tagliato/);
+  r = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: 'schizzo.png' });
+  assert.deepEqual(r.corpo.miniature[0], { nome: 'schizzo.png', errore: 'formato_non_leggibile', motivo: 'image/png' });
+
   // SharePoint che non risponde su una foto: errore di lettura su quella sola.
   a.stato.guasto = 'scarica';
   r = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: nomi[0] });
   assert.equal(r.corpo.miniature[0].errore, 'errore_lettura');
+});
+
+test('nomi messi a mano: apostrofo e accenti si leggono; quelli che non si possono chiedere si contano', async () => {
+  const a = creaMemoria();
+  const { idSegnalazione, id } = await segnalazioneConFoto(a, 1);
+  const [buona] = a.allegati.get(id).values();
+  a.allegati.get(id).set('Crepa all\'ingresso è qui.jpg', buona);
+  a.allegati.get(id).set('a#b.jpg', buona);
+  const r = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura' });
+  assert.equal(r.corpo.totale, 2);
+  assert.equal(r.corpo.escluse, 1);
+  assert.ok(r.corpo.nomi.includes('Crepa all\'ingresso è qui.jpg'));
+  assert.ok(r.corpo.miniature.every(m => m.dati), JSON.stringify(r.corpo.miniature.map(m => m.errore)));
+  const una = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: 'Crepa all\'ingresso è qui.jpg' });
+  assert.ok(una.corpo.miniature[0].dati);
+  const rifiutata = await chiedi(a, { foto: 'segnalazione', idSegnalazione, formato: 'miniatura', nome: '../x.jpg' });
+  assert.equal(rifiutata.stato, 400);
 });
 
 test('foto intera: i byte dell\'originale in binario, tipo dai byte; sparita 404, troppo grande 413', async () => {
@@ -153,7 +178,8 @@ test('richieste non valide o segnalazione che non c\'è: 400 col campo, 404; cod
   for (const [campi, campo] of [
     [{ foto: 'altro' }, 'foto'],
     [{ foto: 'segnalazione', idSegnalazione: "x' or 1 eq 1" }, 'idSegnalazione'],
-    [{ foto: 'segnalazione', idSegnalazione: 'seg-00000001', nome: "a'.jpg" }, 'nome'],
+    [{ foto: 'segnalazione', idSegnalazione: 'seg-00000001', nome: 'a"b.jpg' }, 'nome'],
+    [{ foto: 'segnalazione', idSegnalazione: 'seg-00000001', nome: 'a/b.jpg' }, 'nome'],
     [{ foto: 'segnalazione', idSegnalazione: 'seg-00000001', nome: '../a.jpg' }, 'nome'],
     [{ foto: 'segnalazione', idSegnalazione: 'seg-00000001', formato: 'grande' }, 'formato'],
     [{ foto: 'cantiere', commessa: "MNG' or 1 eq 1" }, 'commessa'],
@@ -175,7 +201,7 @@ function rigaFoto(n, campi = {}) {
   const idClient = `c${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`;
   return {
     IdClient: idClient, Commessa: 'MNG', Fase: 'Strutture', Piano: 'P1', Unita: '', Prospetto: '', Scala: '',
-    Operatore: 'Rosario Incarbone', DataScatto: '20261201100000', Genere: 'foto', Tipo: 'AVANZAMENTO',
+    Operatore: 'Rosario Incarbone', DataScatto: '202612011000', Genere: 'foto', Tipo: 'AVANZAMENTO',
     Created: new Date(ORA.getTime() - n * 3600000).toISOString(),
     FileRef: `/sites/Prova/FotoCantiere/${idClient} con spazio.jpg`, File_x0020_Size: String(CAMPIONE.length), ...campi,
   };
@@ -191,6 +217,7 @@ test('ultime foto: 0 foto → 0 righe; 31 foto → 30 e poi 1, dalla più recent
   a.invii.foto.push(rigaFoto(8 * 24));
   r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', giorni: 7 });
   assert.equal(r.corpo.totale, 31);
+  assert.equal(r.corpo.troncato, false);
   assert.equal(r.corpo.righe.length, 30);
   assert.equal(r.corpo.righe[0].idClient, rigaFoto(1).IdClient, 'la più recente per prima');
   assert.deepEqual(Object.keys(r.corpo.righe[0]).sort(),
@@ -201,6 +228,16 @@ test('ultime foto: 0 foto → 0 righe; 31 foto → 30 e poi 1, dalla più recent
   a.stato.guasto = 'fotoCantiere';
   r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG' });
   assert.deepEqual([r.stato, r.corpo.esito], [500, 'errore_lettura_foto']);
+});
+
+test('ultime foto: oltre il massimo di righe lette il totale è «almeno», non un numero falso', async () => {
+  const a = creaMemoria();
+  for (let n = 1; n <= MASSIMO_RIGHE_FOTO_CANTIERE + 5; n++) a.invii.foto.push(rigaFoto(n, { Created: new Date(ORA.getTime() - n * 60000).toISOString() }));
+  let r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG' });
+  assert.deepEqual([r.corpo.totale, r.corpo.troncato], [MASSIMO_RIGHE_FOTO_CANTIERE, true]);
+  a.invii.foto.splice(MASSIMO_RIGHE_FOTO_CANTIERE - 1);
+  r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG' });
+  assert.deepEqual([r.corpo.totale, r.corpo.troncato], [MASSIMO_RIGHE_FOTO_CANTIERE - 1, false]);
 });
 
 test('ultime foto: miniatura e foto intera per IdClient; video senza anteprima; file sparito', async () => {

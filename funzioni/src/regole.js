@@ -442,6 +442,9 @@ async function leggiStorico(d, archivio, ora, registra) {
 export const MINIATURE_PER_SCHEDA = 12;
 export const FOTO_CANTIERE_PER_VOLTA = 30;
 export const GIORNI_FOTO_CANTIERE = 7;
+// Oltre queste righe in `giorni` per un cantiere non si legge: il totale
+// diventa «almeno» (`troncato` nella risposta), non un numero falso.
+export const MASSIMO_RIGHE_FOTO_CANTIERE = 1000;
 // Oltre questo peso la foto intera non si manda al telefono (caso
 // `foto_troppo_grande`, con la sua frase nell'app).
 export const MASSIMO_INTERA = 12 * 1024 * 1024;
@@ -449,8 +452,10 @@ export const MASSIMO_INTERA = 12 * 1024 * 1024;
 const SCARICHI_INSIEME = 4;
 const COMMESSA_VALIDA = /^[A-Za-z0-9][A-Za-z0-9.]{1,15}$/;
 // Il nome di un allegato: quelli dell'app sono `idClient.jpg`; quelli messi a
-// mano dalla lista possono avere spazi e parentesi. Mai apici né barre.
-const NOME_ALLEGATO_VALIDO = /^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,127}$/;
+// mano dalla lista possono avere spazi, apostrofi, lettere accentate. Fuori
+// solo barre, caratteri di controllo e quelli che SharePoint non ammette nei
+// nomi; l'apostrofo nell'indirizzo REST si raddoppia (sharepoint.js, tralApici).
+const NOME_ALLEGATO_VALIDO = /^[^\s./\\:*?"<>|#%\u0000-\u001f\u007f][^/\\:*?"<>|#%\u0000-\u001f\u007f]{0,127}$/u;
 const ESTENSIONE_FOTO = /\.(jpe?g|png|heic|heif|webp)$/i;
 
 // Le foto di una segnalazione nell'ordine in cui sono arrivate: dalla 0.44.0 il
@@ -503,13 +508,20 @@ async function unaMiniatura(nome, scarica, registra) {
     return { nome, errore: 'errore_lettura' };
   }
   if (!byte) return { nome, errore: 'allegato_sparito' };
+  // Tre casi distinti, ognuno con la sua frase nell'app: il file non è un JPEG
+  // (il tipo deciso dai byte), è un JPEG che il decodificatore non sa leggere
+  // (variante non gestita o file rovinato: il motivo viaggia), oppure un guasto
+  // imprevisto del decodificatore.
+  const tipo = tipoDaiByte(byte);
+  if (tipo !== 'image/jpeg') return { nome, errore: 'formato_non_leggibile', motivo: tipo || 'tipo sconosciuto' };
   try {
     const m = miniatura(byte);
-    return { nome, tipo: 'image/jpeg', dati: m.byte.toString('base64'), byte: m.byte.length, larghezza: m.larghezza, altezza: m.altezza };
+    return { nome, tipo: tipoDaiByte(m.byte), dati: m.byte.toString('base64'), byte: m.byte.length, larghezza: m.larghezza, altezza: m.altezza };
   } catch (e) {
-    if (e instanceof ErroreMiniatura) return { nome, errore: e.caso === 'troppo_grande' ? 'foto_troppo_grande' : 'formato_non_leggibile' };
+    if (e instanceof ErroreMiniatura && e.caso === 'troppo_grande') return { nome, errore: 'foto_troppo_grande', motivo: e.message };
+    if (e instanceof ErroreMiniatura) return { nome, errore: 'jpeg_non_leggibile', motivo: e.message };
     registra('miniatura', e);
-    return { nome, errore: 'formato_non_leggibile' };
+    return { nome, errore: 'errore_miniatura' };
   }
 }
 
@@ -547,8 +559,13 @@ async function leggiFotoSegnalazione(d, archivio, registra) {
     return risposta(200, { ...base, formato: 'miniatura', miniature: [await unaMiniatura(d.nome, scarica(d.nome), registra)] });
   }
   let nomi;
+  // Le foto con un nome che il server non sa chiedere non spariscono in
+  // silenzio: si contano e l'app lo dice.
+  let escluse = 0;
   try {
-    nomi = (await archivio.fotoPresenti(seg.ID)).filter(n => ESTENSIONE_FOTO.test(n) && NOME_ALLEGATO_VALIDO.test(n));
+    const foto = (await archivio.fotoPresenti(seg.ID)).filter(n => ESTENSIONE_FOTO.test(n));
+    nomi = foto.filter(n => NOME_ALLEGATO_VALIDO.test(n));
+    escluse = foto.length - nomi.length;
   } catch (e) {
     registra('lettura_foto', e);
     return risposta(500, { esito: 'errore_lettura_foto' });
@@ -562,7 +579,7 @@ async function leggiFotoSegnalazione(d, archivio, registra) {
   }
   const prime = nomi.slice(0, MINIATURE_PER_SCHEDA);
   const miniature = await aGruppi(prime, SCARICHI_INSIEME, nome => unaMiniatura(nome, scarica(nome), registra));
-  return risposta(200, { ...base, formato: 'miniatura', totale: nomi.length, nomi, miniature });
+  return risposta(200, { ...base, formato: 'miniatura', totale: nomi.length, escluse, nomi, miniature });
 }
 
 function rigaFotoCantiere(r) {
@@ -615,11 +632,11 @@ async function leggiFotoCantiere(d, archivio, ora, registra) {
   const da = d.da === undefined ? 0 : Number(d.da);
   if (!Number.isInteger(da) || da < 0) return risposta(400, { esito: 'payload_incompleto', campo: 'da' });
   try {
-    const righe = (await archivio.fotoCantiere(d.commessa, new Date(ora.getTime() - giorni * 86400000)))
-      .map(rigaFotoCantiere).filter(r => r.idClient);
+    const lette = await archivio.fotoCantiere(d.commessa, new Date(ora.getTime() - giorni * 86400000), MASSIMO_RIGHE_FOTO_CANTIERE);
+    const righe = lette.slice(0, MASSIMO_RIGHE_FOTO_CANTIERE).map(rigaFotoCantiere).filter(r => r.idClient);
     return risposta(200, {
       esito: 'ok', modalita: 'foto', foto: 'cantiere', commessa: d.commessa, giorni,
-      totale: righe.length, da, righe: righe.slice(da, da + FOTO_CANTIERE_PER_VOLTA),
+      totale: righe.length, troncato: lette.length >= MASSIMO_RIGHE_FOTO_CANTIERE, da, righe: righe.slice(da, da + FOTO_CANTIERE_PER_VOLTA),
     });
   } catch (e) {
     registra('lettura_foto_cantiere', e);

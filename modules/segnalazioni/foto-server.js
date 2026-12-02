@@ -34,24 +34,39 @@ export const FOTO_CANTIERE_PER_VOLTA = 30;
 export const GIORNI_FOTO_CANTIERE = 7;
 
 // Una frase per caso (regola di gruppo: un messaggio dice il caso preciso). Le
-// prime valgono per tutta la richiesta, le ultime per la singola foto.
+// chiavi sono gli `esito` e gli `errore` che le funzioni restituiscono sulle
+// foto, più i casi che vede solo il telefono: il collaudo
+// funzioni/collaudi/frasi-foto.test.js diventa rosso se le funzioni ne hanno
+// uno senza la sua frase qui. Le prime valgono per tutta la richiesta, le
+// ultime per la singola foto.
 export const FRASI_FOTO = {
+  // Visti dal telefono.
   non_configurato: 'Le segnalazioni non sono configurate su questo telefono: le foto si leggono da lì.',
   senza_rete: 'Senza rete le foto non si vedono: riprova dove c\'è campo.',
+  non_raggiungibile: 'Il telefono ha rete, ma il server delle foto non si raggiunge: riprova più tardi.',
   lento: 'Il server è lento a rispondere: le foto non sono arrivate. Riprova fra poco.',
   server_vecchio: 'Il server non è ancora aggiornato per mostrare le foto: riprova nei prossimi giorni.',
-  rifiutato: 'Il server ha rifiutato la lettura delle foto (codice di accesso): chiedi a Francesco.',
-  errore_server: 'Il server non è riuscito a leggere le foto: riprova più tardi.',
+  errore_server: 'Il server ha risposto con un errore che l\'app non si aspetta: riprova più tardi.',
   risposta_illeggibile: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
+  caso_sconosciuto: 'Il server ha risposto con un caso che questa versione dell\'app non conosce: aggiorna l\'app.',
+  // Restituiti dalle funzioni per tutta la richiesta.
+  token_non_valido: 'Il server ha rifiutato la lettura delle foto (codice di accesso): chiedi a Francesco.',
+  payload_incompleto: 'Il server ha scartato la richiesta delle foto (un dato non valido): aggiorna l\'app.',
+  errore_lettura_foto: 'Il server non è riuscito a leggere le foto dall\'archivio: riprova più tardi.',
   segnalazione_sconosciuta: 'Il server non trova questa segnalazione: torna all\'elenco e aggiornalo.',
   // Sulla singola foto.
   allegato_sparito: 'Questa foto non c\'è più sul server.',
   foto_troppo_grande: 'Foto troppo grande per vederla nell\'app.',
-  formato_non_leggibile: 'Anteprima non disponibile per questo tipo di file.',
-  errore_lettura: 'Il server non è riuscito a leggere questa foto.',
+  formato_non_leggibile: 'Anteprima non disponibile: il file non è un JPEG.',
+  jpeg_non_leggibile: 'Anteprima non disponibile: il server non sa leggere questo JPEG.',
+  errore_miniatura: 'Il server ha avuto un guasto preparando l\'anteprima di questa foto.',
+  errore_lettura: 'Il server non è riuscito a leggere questa foto dall\'archivio.',
   video: 'È un video: nell\'app compare solo la riga.',
   non_mostrabile: 'Il telefono non sa mostrare questo tipo di foto.',
 };
+
+// I secondi di attesa come si dicono: 1,5 s e non «2 s».
+const secondi = ms => (ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 
 function errore(caso, dettaglio = '') {
   const e = new Error(`${FRASI_FOTO[caso]}${dettaglio ? ` (${dettaglio})` : ''}`);
@@ -77,8 +92,12 @@ async function richiedi(corpo, predefinita) {
       body: JSON.stringify({ token: a.token, ...corpo }),
     }, tetto);
   } catch (e) {
-    if (e && e.name === 'AbortError') throw errore('lento', `nessuna risposta in ${Math.round(tetto / 1000)} s`);
-    throw errore('senza_rete');
+    if (e && e.name === 'AbortError') throw errore('lento', `nessuna risposta in ${secondi(tetto)} s`);
+    // La richiesta non è partita: senza rete se il telefono lo sa, altrimenti
+    // il server non si raggiunge (indirizzo, server fermo o accesso rifiutato
+    // dal browser: il telefono non sa quale dei tre).
+    if (!navigator.onLine) throw errore('senza_rete');
+    throw errore('non_raggiungibile', e && e.message ? e.message : '');
   }
 }
 
@@ -90,9 +109,13 @@ async function corpoFoto(risposta) {
   } catch {
     corpo = null;
   }
-  if (risposta.status === 401) throw errore('rifiutato', 'HTTP 401');
-  if (corpo && FRASI_FOTO[corpo.esito] && !risposta.ok) throw errore(corpo.esito, `HTTP ${risposta.status}`);
-  if (!risposta.ok) throw errore('errore_server', `HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''}`);
+  if (risposta.status === 401) throw errore('token_non_valido', 'HTTP 401');
+  if (!risposta.ok && corpo && typeof corpo.esito === 'string') {
+    const dettaglio = `HTTP ${risposta.status}${corpo.campo ? `, campo ${corpo.campo}` : ''}`;
+    if (FRASI_FOTO[corpo.esito]) throw errore(corpo.esito, dettaglio);
+    throw errore('caso_sconosciuto', `${dettaglio}, ${corpo.esito}`);
+  }
+  if (!risposta.ok) throw errore('errore_server', `HTTP ${risposta.status}`);
   if (!corpo || typeof corpo !== 'object') throw errore('risposta_illeggibile');
   // Le funzioni di prima della 0.47.0 non conoscono `foto`: rispondono con
   // l'elenco delle segnalazioni o con la storia. Non è «nessuna foto».
@@ -105,7 +128,12 @@ async function corpoFoto(risposta) {
 export async function miniatureSegnalazione(idSegnalazione) {
   const corpo = await corpoFoto(await richiedi({ foto: 'segnalazione', idSegnalazione, formato: 'miniatura' }, SCADENZA_MINIATURE_MS));
   if (!Array.isArray(corpo.nomi) || !Array.isArray(corpo.miniature)) throw errore('risposta_illeggibile');
-  return { totale: Number(corpo.totale) || corpo.nomi.length, nomi: corpo.nomi, miniature: corpo.miniature.map(perPagina) };
+  return {
+    totale: Number(corpo.totale) || corpo.nomi.length,
+    escluse: Number(corpo.escluse) || 0,
+    nomi: corpo.nomi,
+    miniature: corpo.miniature.map(perPagina),
+  };
 }
 
 // Una miniatura sola, per nome (Altre N foto, Ultime foto del cantiere).
@@ -116,10 +144,19 @@ export async function unaMiniatura(dove, nome) {
   return perPagina(m);
 }
 
+// Il tipo di una miniatura lo fissa l'app: entra in un attributo della pagina,
+// e un valore qualsiasi arrivato dal server non ci va.
+const TIPI_MINIATURA = ['image/jpeg', 'image/png', 'image/webp'];
+
 function perPagina(m) {
-  if (m && m.dati && !m.errore) return { nome: m.nome, src: `data:${m.tipo || 'image/jpeg'};base64,${m.dati}`, byte: m.byte || 0 };
-  const caso = m && FRASI_FOTO[m.errore] ? m.errore : 'errore_lettura';
-  return { nome: m && m.nome, errore: caso };
+  if (m && m.dati && !m.errore) {
+    const tipo = TIPI_MINIATURA.includes(m.tipo) ? m.tipo : 'image/jpeg';
+    const dati = String(m.dati).replace(/[^A-Za-z0-9+/=]/g, '');
+    return { nome: m.nome, src: `data:${tipo};base64,${dati}`, byte: m.byte || 0 };
+  }
+  const motivo = m && typeof m.motivo === 'string' ? m.motivo : '';
+  if (m && FRASI_FOTO[m.errore]) return { nome: m.nome, errore: m.errore, motivo };
+  return { nome: m && m.nome, errore: 'caso_sconosciuto', motivo: m && m.errore ? String(m.errore) : '' };
 }
 
 // La foto intera: un Blob dell'originale. Le funzioni nuove rispondono in
@@ -142,5 +179,5 @@ export async function fotoIntera(dove, nome) {
 export async function ultimeFotoCantiere(commessa, da = 0) {
   const corpo = await corpoFoto(await richiedi({ foto: 'cantiere', commessa, giorni: GIORNI_FOTO_CANTIERE, da }, SCADENZA_MINIATURE_MS));
   if (!Array.isArray(corpo.righe)) throw errore('risposta_illeggibile');
-  return { totale: Number(corpo.totale) || 0, righe: corpo.righe, giorni: Number(corpo.giorni) || GIORNI_FOTO_CANTIERE };
+  return { totale: Number(corpo.totale) || 0, troncato: corpo.troncato === true, righe: corpo.righe, giorni: Number(corpo.giorni) || GIORNI_FOTO_CANTIERE };
 }

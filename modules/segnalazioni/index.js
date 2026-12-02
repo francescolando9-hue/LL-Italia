@@ -1066,7 +1066,12 @@ function cellaMiniatura(m, numero = null) {
     return `<button type="button" class="segn-mini" data-nome="${scappaHtml(m.nome)}" aria-label="Apri la foto${quale}">
       <img src="${m.src}" alt="Foto${quale}"></button>`;
   }
-  if (m.errore) return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(m.errore)}">${scappaHtml(FRASI_FOTO[m.errore] || FRASI_FOTO.errore_lettura)}</span>`;
+  if (m.errore) {
+    const caso = FRASI_FOTO[m.errore] ? m.errore : 'caso_sconosciuto';
+    // Il motivo tecnico, quando il server lo dà, fra parentesi (regola di gruppo).
+    const motivo = m.motivo ? ` <small>(${scappaHtml(String(m.motivo).slice(0, 60))})</small>` : '';
+    return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(caso)}">${scappaHtml(FRASI_FOTO[caso])}${motivo}</span>`;
+  }
   return `<span class="segn-mini segn-mini-attesa" data-attesa="${scappaHtml(m.nome)}">…</span>`;
 }
 
@@ -1104,13 +1109,17 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
     return;
   }
   if (!griglia.isConnected) return;
-  const { totale, nomi, miniature } = risultato;
+  const { totale, escluse, nomi, miniature } = risultato;
   griglia.innerHTML = miniature.map((m, i) => cellaMiniatura(m, i + 1)).join('');
   const nonVisibili = miniature.filter(m => m.errore).length;
+  // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
+  const fuori = escluse
+    ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo in SharePoint`
+    : '';
   esito.className = 'tenue';
   esito.textContent = totale === 0
-    ? 'Sul server non ci sono foto per questa segnalazione.'
-    : `${totale} ${totale === 1 ? 'foto' : 'foto'} sul server${nonVisibili ? ` · ${nonVisibili} senza anteprima` : ''} · tocca una foto per vederla intera.`;
+    ? `Sul server non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
+    : `${totale} foto sul server${nonVisibili ? ` · ${nonVisibili} senza anteprima` : ''}${fuori} · tocca una foto per vederla intera.`;
   const restanti = nomi.slice(miniature.length);
   if (restanti.length === 0) return;
   altre.textContent = `Altre ${restanti.length} foto`;
@@ -1120,11 +1129,13 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
     const inizio = miniature.length;
     griglia.insertAdjacentHTML('beforeend', restanti.map(nome => cellaMiniatura({ nome })).join(''));
     await aGruppi(restanti.map((nome, i) => ({ nome, numero: inizio + i + 1 })), MINIATURE_INSIEME, async ({ nome, numero }) => {
+      // Uscendo dalla scheda le richieste che restano non partono.
+      if (!griglia.isConnected) return;
       let m;
       try {
         m = await unaMiniatura(dove, nome);
       } catch (e) {
-        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'errore_lettura' };
+        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
       }
       const cella = [...griglia.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === nome);
       if (cella) cella.outerHTML = cellaMiniatura(m, numero);
@@ -1284,25 +1295,28 @@ async function vistaFotoCantiere(el, _sotto, parametri) {
       return;
     }
     if (!inVista(rotta) || !righe.isConnected) return;
-    const { totale, giorni } = letto;
+    const { totale, giorni, troncato } = letto;
     letto.righe.forEach(r => perId.set(r.idClient, r));
     righe.insertAdjacentHTML('beforeend', letto.righe.map(r => rigaFotoCantiere(r, commessa)).join(''));
     mostrate += letto.righe.length;
     esito.className = 'tenue';
+    // Oltre il massimo che il server legge il numero è «almeno», non un totale.
     esito.textContent = totale === 0
       ? `Nessuna foto arrivata negli ultimi ${giorni} giorni per questo cantiere.`
-      : `${totale} ${totale === 1 ? 'foto arrivata' : 'foto arrivate'} negli ultimi ${giorni} giorni, dalla più recente · ne vedi ${mostrate}.`;
+      : `${troncato ? 'Almeno ' : ''}${totale} ${totale === 1 ? 'foto arrivata' : 'foto arrivate'} negli ultimi ${giorni} giorni, dalla più recente · ne vedi ${mostrate}.`;
     altre.classList.toggle('nascosto', mostrate >= totale);
     if (mostrate < totale) altre.textContent = `Mostra altre (${Math.min(FOTO_CANTIERE_PER_VOLTA, totale - mostrate)})`;
     // Le miniature una per una, tre alla volta, solo per le foto.
     const daFare = letto.righe.filter(r => r.genere !== 'video');
     await aGruppi(daFare, MINIATURE_INSIEME, async r => {
-      if (!inVista(rotta)) return;
+      // Cambiando cantiere la rotta resta la stessa ma la vista si ridisegna:
+      // conta che le righe siano ancora quelle a video.
+      if (!inVista(rotta) || !righe.isConnected) return;
       let m;
       try {
         m = await unaMiniatura(dove, r.idClient);
       } catch (e) {
-        m = { nome: r.idClient, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'errore_lettura' };
+        m = { nome: r.idClient, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
       }
       const cella = [...righe.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === r.idClient);
       if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome: r.idClient });

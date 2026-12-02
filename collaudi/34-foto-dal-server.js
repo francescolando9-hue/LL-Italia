@@ -116,6 +116,33 @@ module.exports = {
     await pagina.goto(app.indirizzo + '/index.html#/segnalazioni');
     await aiuto.attendi(pagina, () => /Elenco aggiornato/.test(document.body.innerText), 'elenco letto dal server', 30000);
     registro.controlla('l’elenco non chiede foto', richiesteFoto.length === 0, `${richiesteFoto.length} richieste di foto`);
+    // IndexedDB letto per davvero, base per base e archivio per archivio: quanti
+    // elementi ci sono e quanti contengono un'immagine (Blob, byte o `data:`).
+    // Si confronta prima e dopo aver guardato tutte le foto.
+    const leggiIdb = () => pagina.evaluate(async () => {
+      const conImmagine = v => {
+        if (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return true;
+        if (typeof v === 'string') return /data:image|^\/9j\//.test(v);
+        if (v && typeof v === 'object') return Object.values(v).some(conImmagine);
+        return false;
+      };
+      const esito = { elementi: 0, immagini: 0 };
+      const basi = indexedDB.databases ? await indexedDB.databases() : [];
+      for (const { name } of basi) {
+        const db = await new Promise((ok, ko) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+        for (const archivio of db.objectStoreNames) {
+          const tutti = await new Promise((ok, ko) => {
+            const r = db.transaction(archivio, 'readonly').objectStore(archivio).getAll();
+            r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+          });
+          esito.elementi += tutti.length;
+          esito.immagini += tutti.filter(conImmagine).length;
+        }
+        db.close();
+      }
+      return esito;
+    });
+    const idbPrima = await leggiIdb();
 
     // Il parametro `t` cambia a ogni apertura: tornare sullo stesso indirizzo non
     // farebbe scattare il cambio di pagina, e la scheda resterebbe quella di prima.
@@ -212,8 +239,9 @@ module.exports = {
     await scheda(una);
     await aiuto.attendi(pagina, () => document.querySelector('[data-caso="foto_troppo_grande"]'), 'miniatura troppo grande', 30000);
     const fraseGrande = await pagina.textContent('[data-caso="foto_troppo_grande"]');
-    registro.controlla('foto troppo grande: la sua frase, sulla sua cella; l’altra foto si vede',
-      fraseGrande === frasi.foto_troppo_grande && (await contaImg()) === 1, `${fraseGrande} · ${await contaImg()} miniatura`);
+    // La frase, poi il motivo tecnico fra parentesi (i byte misurati).
+    registro.controlla('foto troppo grande: la sua frase col motivo, sulla sua cella; l’altra foto si vede',
+      fraseGrande.startsWith(frasi.foto_troppo_grande) && /\(\d+ byte\)$/.test(fraseGrande) && (await contaImg()) === 1, `${fraseGrande} · ${await contaImg()} miniatura`);
     allegati.delete('enorme.jpg');
 
     // Server lento: la scadenza accorciata a 1,5 s (leva `llitalia.scadenzaFotoMs`)
@@ -239,16 +267,25 @@ module.exports = {
     await contesto.setOffline(false);
 
     registro.titolo('Ultime foto del cantiere: 0 e 31');
+    // La foto k arriva k ore prima di ORA ed è scattata 5 minuti prima di
+    // arrivare: scatto e arrivo vanno nello stesso verso, come in cantiere.
+    const scattoDi = k => {
+      const t = new Date(ORA - k * 3600000 - 300000);
+      const due = n => String(n).padStart(2, '0');
+      // 12 cifre, come nella raccolta (AAAAMMGGHHMM).
+      return `${t.getFullYear()}${due(t.getMonth() + 1)}${due(t.getDate())}${due(t.getHours())}${due(t.getMinutes())}`;
+    };
     const rigaFoto = (k, campi = {}) => {
       const idClient = `c${String(k).padStart(7, '0')}-0000-4000-8000-000000000000`;
       return {
         IdClient: idClient, Commessa: 'MAR', Fase: k % 2 ? 'Strutture' : 'Murature', Piano: k % 3 ? 'P1' : '', Unita: k % 4 ? '' : '1A',
-        Prospetto: k % 5 ? '' : 'Nord', Scala: '', Operatore: 'Rosario Incarbone', DataScatto: `202612011${String(k % 10)}0000`,
+        Prospetto: k % 5 ? '' : 'Nord', Scala: '', Operatore: 'Rosario Incarbone', DataScatto: scattoDi(k),
         Genere: 'foto', Tipo: 'AVANZAMENTO', Created: new Date(ORA - k * 3600000).toISOString(),
         FileRef: `/sites/Prova/FotoCantiere/${idClient}.jpg`, File_x0020_Size: '0', ...campi,
       };
     };
-    for (let k = 1; k <= 31; k++) {
+    // Messe in archivio dalla più vecchia: l'ordine a video lo deve fare il server.
+    for (let k = 31; k >= 1; k--) {
       const riga = rigaFoto(k, k === 2 ? { Genere: 'video' } : {});
       const byte = immagine(640, 480, k);
       riga.File_x0020_Size = String(byte.length);
@@ -271,6 +308,9 @@ module.exports = {
     const testoMostra = await pagina.$eval('#fc-altre', b => (b.classList.contains('nascosto') ? '' : b.textContent.trim()));
     const miniatureCantiere = richiesteFoto.slice(prima).filter(d => d.formato === 'miniatura').length;
     registro.controlla('31 foto: 30 righe e «Mostra altre (1)»', righe30 === 30 && testoMostra === 'Mostra altre (1)', `${righe30} · «${testoMostra}»`);
+    const ordine = await pagina.$$eval('.segn-foto-riga', x => x.map(li => Number(li.dataset.id.slice(1, 8))));
+    registro.controlla('dalla più recente: la prima riga è la foto arrivata per ultima, poi in fila',
+      ordine.every((k, i) => k === i + 1), ordine.slice(0, 6).join(','));
     registro.controlla('miniature chieste solo per le foto: 29 (30 righe, una è il video)', miniatureCantiere === 29, String(miniatureCantiere));
     const video = await pagina.$$eval('.segn-mini-video', x => x.length);
     registro.controlla('il video è una riga senza anteprima', video === 1, String(video));
@@ -311,6 +351,10 @@ module.exports = {
     registro.dice('basi IndexedDB presenti', salvato.basi.join(', ') || 'nessuna');
     registro.controlla('nessuna immagine in localStorage, nessuna risposta in Cache Storage',
       salvato.localeConImmagini === 0 && salvato.inCache === 0, JSON.stringify(salvato));
+    const idbDopo = await leggiIdb();
+    registro.controlla('IndexedDB: nessun elemento e nessuna immagine in più dopo aver guardato le foto',
+      idbDopo.elementi === idbPrima.elementi && idbDopo.immagini === idbPrima.immagini,
+      `prima ${JSON.stringify(idbPrima)} · dopo ${JSON.stringify(idbDopo)}`);
 
     const veri = errori.filter(e => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::/.test(e));
     registro.controlla('nessun errore in console', veri.length === 0, veri.join(' | '));
