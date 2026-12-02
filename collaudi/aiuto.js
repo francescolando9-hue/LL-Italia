@@ -163,7 +163,17 @@ function avviaFlow(porta = PORTA_FLOW) {
       // vere delle funzioni (funzioni/src/regole.js), che sono asincrone.
       const scelta = typeof stato.risposte === 'function'
         ? stato.risposte(dati, stato.ricevuti.length, String(req.url)) : stato.stato;
-      Promise.resolve(scelta).then(valore => {
+      // Dalla 0.47.0 una risposta può essere anche binaria (`{ stato, binario,
+      // tipo }`, la foto intera delle funzioni) e può arrivare in ritardo
+      // (`ritardo` in ms: il «server lento»).
+      Promise.resolve(scelta).then(async valore => {
+        if (valore && valore.ritardo) await new Promise(r => setTimeout(r, valore.ritardo));
+        if (res.destroyed) return;
+        if (valore && valore.binario) {
+          res.writeHead(valore.stato, { ...cors, 'Content-Type': valore.tipo || 'application/octet-stream' });
+          res.end(valore.binario);
+          return;
+        }
         const conCorpo = valore && typeof valore === 'object';
         res.writeHead(conCorpo ? valore.stato : valore, { ...cors, 'Content-Type': 'application/json' });
         res.end(conCorpo

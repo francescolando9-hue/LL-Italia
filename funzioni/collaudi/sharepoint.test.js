@@ -115,9 +115,35 @@ test('storico (0.46.0): raccolta giusta, filtro sul dispositivo e sui 60 giorni,
   risposte.push({ value: [] });
   await a.storicoInvii('foto', 'disp-0001-abcd', new Date('2026-10-03T08:00:00Z'));
   const [bolle, foto] = richieste.filter(r => r.indirizzo.startsWith(SITO));
-  assert.match(bolle.indirizzo, /lists\/getbytitle\('BolleInArrivo'\)\/items\?\$select=IdClient,Commessa,Fase,Operatore,DataScatto,Progressivo,IdBolla,Pagina,Pagine,Created&\$filter=\(IdDispositivo eq 'disp-0001-abcd'\) and \(Created ge datetime'2026-10-03T08:00:00Z'\)&\$orderby=Created desc&\$top=500$/);
+  assert.match(bolle.indirizzo, /lists\/getbytitle\('BolleInArrivo'\)\/items\?\$select=IdClient,Commessa,Fase,Operatore,DataScatto,Progressivo,Created&\$filter=\(IdDispositivo eq 'disp-0001-abcd'\) and \(Created ge datetime'2026-10-03T08:00:00Z'\)&\$orderby=Created desc&\$top=500$/);
   assert.match(foto.indirizzo, /lists\/getbytitle\('FotoCantiere'\)\/items\?\$select=IdClient,Commessa,Fase,Piano,Unita,Prospetto,Scala,/);
   for (const r of [bolle, foto]) assert.equal(r.method || 'GET', 'GET');
+});
+
+test('foto (0.47.0): allegato e file in binario, 404 → null, filtri su Created e Commessa, sola lettura', async () => {
+  const a = archivio();
+  // scaricaAllegato e scaricaFile leggono byte, non JSON.
+  globalThis.fetch = (prima => async (indirizzo, opzioni = {}) => {
+    if (/\/\$value$/.test(String(indirizzo))) {
+      richieste.push({ indirizzo: String(indirizzo), ...opzioni });
+      return /sparita/.test(String(indirizzo)) ? new Response('', { status: 404 }) : new Response(Buffer.from([0xFF, 0xD8, 0xFF, 1]));
+    }
+    return prima(indirizzo, opzioni);
+  })(globalThis.fetch);
+  assert.deepEqual([...await a.scaricaAllegato(42, "IMG 1 dell'1.jpg")], [0xFF, 0xD8, 0xFF, 1]);
+  assert.equal(await a.scaricaAllegato(42, 'sparita.jpg'), null);
+  risposte.push({ value: [] });
+  await a.fotoCantiere('SNZ2.2', new Date('2026-11-25T08:00:00.700Z'));
+  risposte.push({ value: [{ FileRef: '/sites/Prova/FotoCantiere/a b.jpg' }] });
+  const riga = await a.fileFotoCantiere('MNG', 'abcdefgh-0001');
+  await a.scaricaFile(riga.FileRef);
+  const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  assert.match(sp[0].indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/items\(42\)\/AttachmentFiles\('IMG%201%20dell''1\.jpg'\)\/\$value$/);
+  assert.match(sp[2].indirizzo, /getbytitle\('FotoCantiere'\)\/items\?\$select=ID,IdClient,Commessa,Fase,.*&\$filter=\(Created ge datetime'2026-11-25T08:00:00Z'\) and \(Commessa eq 'SNZ2\.2'\)&\$orderby=Created desc&\$top=500$/);
+  assert.match(sp[3].indirizzo, /\$select=IdClient,Commessa,Genere,FileRef,File\/Length&\$expand=File&\$filter=\(IdClient eq 'abcdefgh-0001'\) and \(Commessa eq 'MNG'\)&\$top=1$/);
+  assert.equal(sp[4].indirizzo, `${SITO}/_api/web/GetFileByServerRelativeUrl('/sites/Prova/FotoCantiere/a%20b.jpg')/$value`);
+  for (const r of sp) assert.equal(r.method || 'GET', 'GET');
+  assert.equal(sp[0].headers.Authorization, 'Bearer TOKEN-SP');
 });
 
 test('un errore di SharePoint diventa un\'eccezione, che le regole trasformano in 500', async () => {

@@ -72,8 +72,8 @@ module.exports = {
     });
     archivio.invii.foto.push(foto(1, 1), foto(2, 5), foto(3, 59), foto(4, 70), foto(5, 2, '99999999-9999-4999-8999-999999999999'));
     archivio.invii.bolle.push(
-      { IdClient: '10000000-0000-4000-8000-000000000001', IdDispositivo: dispositivo, Commessa: 'MAR', Fase: 'Murature', Operatore: 'Paolo Sanzarello', DataScatto: '202611301000', Progressivo: 7, Created: fa(1), IdBolla: 'b-1', Pagina: 1, Pagine: 2 },
-      { IdClient: '10000000-0000-4000-8000-000000000002', IdDispositivo: dispositivo, Commessa: 'MAR', Fase: 'Murature', Operatore: 'Paolo Sanzarello', DataScatto: '202611301000', Progressivo: 8, Created: fa(1), IdBolla: 'b-1', Pagina: 2, Pagine: 2 },
+      { IdClient: '10000000-0000-4000-8000-000000000001', IdDispositivo: dispositivo, Commessa: 'MAR', Fase: 'Murature', Operatore: 'Paolo Sanzarello', DataScatto: '202611301000', Progressivo: 7, Created: fa(1) },
+      { IdClient: '10000000-0000-4000-8000-000000000002', IdDispositivo: dispositivo, Commessa: 'MAR', Fase: 'Murature', Operatore: 'Paolo Sanzarello', DataScatto: '202611301000', Progressivo: 8, Created: fa(1) },
     );
 
     registro.titolo('Foto: lo storico vuoto si rilegge da solo all’apertura');

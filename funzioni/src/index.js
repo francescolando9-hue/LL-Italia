@@ -54,6 +54,15 @@ app.http('segnalazioni-elenco', {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra: (passo, e) => contesto.error(`segnalazioni-elenco ${passo}: ${e && e.message}`),
     });
+    // La foto intera (dalla 0.47.0) va in binario, col tipo deciso dai byte.
+    // Niente cache condivise: è la foto di una segnalazione.
+    if (esito.binario) {
+      return {
+        status: esito.stato,
+        body: esito.binario,
+        headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store' },
+      };
+    }
     return { status: esito.stato, jsonBody: esito.corpo };
   },
 });

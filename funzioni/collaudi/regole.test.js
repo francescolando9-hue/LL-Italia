@@ -246,8 +246,8 @@ test('storico: solo il dispositivo chiesto, solo 60 giorni, righe nella forma de
   const ora = new Date('2026-12-02T12:00:00Z');
   const giorni = n => new Date(ora.getTime() - n * 86400000);
   a.invii.bolle.push(
-    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0001-aaaa', Commessa: 'MAR', Fase: 'Strutture', Operatore: 'Paolo Sanzarello', DataScatto: '2026-11-30T09:10:11+01:00', Progressivo: 41, IdBolla: 'b-1', Pagina: 1, Pagine: 2, Created: giorni(2) },
-    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0002-aaaa', Commessa: 'MAR', Fase: '', Operatore: 'Paolo Sanzarello', DataScatto: '2026-09-01T09:10:11+02:00', Progressivo: 3, IdBolla: 'b-0', Pagina: 1, Pagine: 1, Created: giorni(61) },
+    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0001-aaaa', Commessa: 'MAR', Fase: 'Strutture', Operatore: 'Paolo Sanzarello', DataScatto: '2026-11-30T09:10:11+01:00', Progressivo: 41, Created: giorni(2) },
+    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0002-aaaa', Commessa: 'MAR', Fase: '', Operatore: 'Paolo Sanzarello', DataScatto: '2026-09-01T09:10:11+02:00', Progressivo: 3, Created: giorni(61) },
     { IdDispositivo: 'disp-altro-0002', IdClient: 'bolla-0003-aaaa', Commessa: 'MNG', Created: giorni(1) },
     { IdDispositivo: 'disp-paolo-0001', IdClient: '', Commessa: 'MNG', Created: giorni(1) },
   );
@@ -260,7 +260,10 @@ test('storico: solo il dispositivo chiesto, solo 60 giorni, righe nella forma de
   assert.deepEqual(r.corpo.righe.map(x => x.idClient), ['bolla-0001-aaaa'], 'né l\'altro telefono, né oltre 60 giorni, né righe senza IdClient');
   assert.deepEqual(r.corpo.righe[0], {
     idClient: 'bolla-0001-aaaa', commessa: 'MAR', fase: 'Strutture', operatore: 'Paolo Sanzarello',
-    dataScatto: '2026-11-30T09:10:11+01:00', progressivo: 41, arrivatoIl: giorni(2), idBolla: 'b-1', pagina: 1, pagine: 2,
+    dataScatto: '2026-11-30T09:10:11+01:00', progressivo: 41, arrivatoIl: giorni(2),
+    // Dalla 0.47.0: BolleInArrivo non ha colonne per le pagine; ogni pagina
+    // torna come bolla a sé, con la sua chiave.
+    idBolla: 'bolla-0001-aaaa', pagina: 1, pagine: 1,
   });
   r = await leggi({ token: TOKEN, storico: 'foto', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN, ora });
   assert.deepEqual(r.corpo.righe.map(x => [x.idClient, x.fase, x.prospetto, x.piano]), [['foto-0001-aaaa', 'FinituraFacciata', 'Sud', null]]);

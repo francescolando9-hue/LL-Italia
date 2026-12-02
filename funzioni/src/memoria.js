@@ -19,6 +19,10 @@ export function creaMemoria() {
   // Le due raccolte dello storico (dalla 0.46.0): righe con le colonne vere
   // (`IdDispositivo`, `IdClient`, `Created` come Date…), messe dai collaudi.
   const invii = { bolle: [], foto: [] };
+  // I file della raccolta delle foto (dalla 0.47.0), per FileRef: le righe di
+  // `invii.foto` che hanno un file portano `FileRef` e `File: { Length }`
+  // (stringa), come li restituisce SharePoint con `$expand=File`.
+  const fileFoto = new Map();
   const fallisci = passo => {
     if (stato.guasto === passo) { stato.guasto = ''; throw new Error(`guasto simulato: ${passo}`); }
   };
@@ -29,6 +33,28 @@ export function creaMemoria() {
     interventi,
     allegati,
     invii,
+    fileFoto,
+    async scaricaAllegato(id, nome) {
+      fallisci('scarica');
+      const byte = (allegati.get(Number(id)) || new Map()).get(nome);
+      return byte ? Buffer.from(byte) : null;
+    },
+    async fotoCantiere(commessa, dal, massimo = Infinity) {
+      fallisci('fotoCantiere');
+      return invii.foto
+        .filter(r => r.Commessa === commessa && new Date(r.Created) >= dal)
+        .sort((a, b) => new Date(b.Created) - new Date(a.Created))
+        .slice(0, massimo);
+    },
+    async fileFotoCantiere(commessa, idClient) {
+      fallisci('fileFotoCantiere');
+      return invii.foto.find(r => r.IdClient === idClient && r.Commessa === commessa) || null;
+    },
+    async scaricaFile(fileRef) {
+      fallisci('scarica');
+      const byte = fileFoto.get(fileRef);
+      return byte ? Buffer.from(byte) : null;
+    },
     async colonnaPresente(nome) {
       fallisci('colonne');
       return stato.colonne.has(nome);

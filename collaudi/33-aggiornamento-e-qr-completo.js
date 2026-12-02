@@ -192,24 +192,28 @@ module.exports = {
       const conta = f => Object.fromEntries(Object.entries(f.idb).map(([db, s]) => [db, Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.length]))]));
       registro.dice('alla 0.45.0', JSON.stringify({ chiavi: Object.keys(prima.ls), archivi: conta(prima) }));
 
-      registro.titolo('Lo stesso indirizzo serve la 0.46.0: il telefono si aggiorna da solo');
+      // La versione d'arrivo è quella dell'albero di lavoro (0.46.0 quando il
+      // collaudo è nato): scritta a mano, il collaudo fallirebbe a ogni rilascio.
+      const attesa = /VERSIONE_CODICE\s*=\s*'([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'core', 'versione.js'), 'utf8'))[1];
+      registro.titolo(`Lo stesso indirizzo serve la ${attesa}: il telefono si aggiorna da solo`);
       statico.cambia(path.join(__dirname, '..'));
       let versione = '';
       const fine = Date.now() + 90000;
-      while (versione !== '0.46.0' && Date.now() < fine) {
+      while (versione !== attesa && Date.now() < fine) {
         await p.reload();
         await p.waitForTimeout(1500);
         versione = await p.evaluate(async () => (await import('./core/versione.js')).VERSIONE_CODICE).catch(() => '');
       }
-      registro.controlla('dopo l’aggiornamento gira la 0.46.0', versione === '0.46.0', versione);
+      registro.controlla(`dopo l’aggiornamento gira la ${attesa}`, versione === attesa, versione);
       await p.goto(`${statico.indirizzo}/index.html#/informazioni`);
-      await aiuto.attendi(p, () => /0\.46\.0/.test(document.body.innerText) && !/Lettura in corso/.test(document.body.innerText), 'Informazioni pronta', 20000);
-      registro.controlla('«Informazioni» dice la 0.46.0', /Versione in uso\s*0\.46\.0/i.test(await p.innerText('.info-elenco')),
-        (await p.innerText('.info-elenco')).replace(/\s+/g, ' ').slice(0, 120));
+      await aiuto.attendi(p, (v) => document.body.innerText.includes(v) && !/Lettura in corso/.test(document.body.innerText), 'Informazioni pronta', 20000, attesa);
+      const testoInfo = await p.innerText('.info-elenco');
+      registro.controlla(`«Informazioni» dice la ${attesa}`, new RegExp(`Versione in uso\\s*${attesa.replace(/\./g, '\\.')}`, 'i').test(testoInfo),
+        testoInfo.replace(/\s+/g, ' ').slice(0, 120));
       await p.waitForTimeout(1000);
       const dopo = await fotografa(p);
       const diverse = differenze(prima, dopo);
-      registro.dice('alla 0.46.0', JSON.stringify({ chiavi: Object.keys(dopo.ls), archivi: conta(dopo) }));
+      registro.dice(`alla ${attesa}`, JSON.stringify({ chiavi: Object.keys(dopo.ls), archivi: conta(dopo) }));
       registro.controlla('impostazioni, code e storico uguali campo per campo', diverse.length === 0, diverse.slice(0, 12).join(' | ') || 'nessuna differenza');
       await p.goto(`${statico.indirizzo}/index.html#/`);
       await p.waitForTimeout(1500);
