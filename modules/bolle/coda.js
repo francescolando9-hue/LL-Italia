@@ -317,6 +317,36 @@ export async function registraInvio(record) {
   }
 }
 
+// Le righe dello storico rilette dal server (dalla 0.46.0): solo quelle che il
+// telefono non ha già, riconosciute dall'idClient, così una seconda lettura non
+// fa doppioni e una riga del telefono — che ha la miniatura e l'impronta — non
+// viene sostituita da una più povera. Le righe nuove non hanno immagine
+// (`dalServer`): si vedono come una bolla con la foto potata.
+export async function aggiungiDalServer(righe) {
+  const noti = new Set((await elencaStorico()).map(r => r.idClient));
+  let aggiunte = 0;
+  for (const r of righe) {
+    if (!r || !r.idClient || noti.has(r.idClient)) continue;
+    noti.add(r.idClient);
+    await transazione(STORE_STORICO, 'readwrite', store => store.put({
+      idClient: r.idClient,
+      commessa: r.commessa || '',
+      fase: r.fase || '',
+      operatore: r.operatore || '',
+      dataInvio: r.dataScatto || '',
+      inviatoIl: r.inviatoIl,
+      impronta: '',
+      progressivo: Number.isInteger(r.progressivo) ? r.progressivo : null,
+      idBolla: r.idBolla || '',
+      pagina: r.pagina || 1,
+      pagine: r.pagine || 1,
+      dalServer: true,
+    }));
+    aggiunte += 1;
+  }
+  return aggiunte;
+}
+
 // Ordine cronologico decrescente: l'ultimo invio in cima. Non carica immagini.
 export function elencaStorico() {
   return transazione(STORE_STORICO, 'readonly', store => store.getAll())

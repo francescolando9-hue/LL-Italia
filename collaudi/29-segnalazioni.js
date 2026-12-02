@@ -19,7 +19,7 @@ const { nuovoTelefono, materiale } = require('./aiuto');
 const TOKEN = 'LLI-SEGN-collaudo-0430';
 
 const CAMPI_ATTESI = [
-  'token', 'azione', 'idClient', 'idSegnalazione', 'operatore', 'passaA', 'testo',
+  'token', 'azione', 'idClient', 'idSegnalazione', 'operatore', 'passaA', 'titolo', 'testo',
   'commessa', 'ambito', 'piano', 'unita', 'parteComune', 'dataIntervento',
   'idDispositivo', 'versioneApp', 'foto',
 ];
@@ -90,6 +90,14 @@ async function telefono(browser, app, flow, autore, { conDettatura = 'finta' } =
     segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
   });
   return t;
+}
+
+// Schermate del telefono emulato (dalla 0.46.0): servono al ritorno della
+// sessione di sviluppo. Stanno in `collaudi/materiale/`, che non va nel repo.
+async function schermata(pagina, nome) {
+  const cartella = path.join(__dirname, 'materiale', 'schermate0460');
+  fs.mkdirSync(cartella, { recursive: true });
+  await pagina.screenshot({ path: path.join(cartella, `${nome}.png`), fullPage: true });
 }
 
 async function attendiServer(condizione, descrizione, limite = 60000) {
@@ -166,6 +174,23 @@ module.exports = {
       await aiuto.attendi(p, () => document.querySelectorAll('#anteprime img').length === 1, 'anteprima della foto', 60000);
       await p.selectOption('#passa-a', 'Enzo Santovito');
       const prima = server.interventi.length;
+      // Dalla 0.46.0 il titolo è obbligatorio, fino a 40 caratteri, sopra il testo.
+      const posizioni = await p.evaluate(() => ({
+        titolo: document.querySelector('#titolo').getBoundingClientRect().top,
+        testo: document.querySelector('#testo').getBoundingClientRect().top,
+        massimo: document.querySelector('#titolo').maxLength,
+      }));
+      registro.controlla('il campo «Titolo» sta sopra il testo, al massimo 40 caratteri',
+        posizioni.titolo < posizioni.testo && posizioni.massimo === 40, JSON.stringify(posizioni));
+      await p.click('#invia-segnalazione');
+      await aiuto.attendi(p, () => !document.querySelector('#errore-nuova').classList.contains('nascosto'), 'errore senza titolo');
+      await p.waitForTimeout(300);
+      registro.controlla('senza titolo non parte, e lo dice',
+        /titolo/i.test(await p.textContent('#errore-nuova')) && server.interventi.length === prima,
+        await p.textContent('#errore-nuova'));
+      await p.fill('#titolo', 'Sifone del lavello che perde, cucina');
+      await p.evaluate(() => document.querySelector('#errore-nuova').classList.add('nascosto'));
+      await schermata(p, '03-apertura-con-titolo');
       await p.click('#invia-segnalazione');
       await attendiServer(() => server.interventi.length === prima + 2, 'apertura e la sua foto arrivate');
       const apertura = flow.stato.ricevuti.find(r => r && r.azione === 'apertura');
@@ -207,6 +232,11 @@ module.exports = {
         segP.NumeroFoto === 1 && [...server.archivio.allegati.get(segP.ID).keys()].join() === `${richiestaFoto.idClient}.jpg`
         && server.interventi.at(-1).Azione === 'foto' && server.interventi.at(-1).Testo === apertura.idClient);
       registro.controlla('passaA = Enzo, operatore = Paolo', apertura.passaA === 'Enzo Santovito' && apertura.operatore === 'Paolo Sanzarello');
+      registro.controlla('il titolo viaggia in «titolo» e sta nella colonna Titolo; Title resta commessa e luogo',
+        apertura.titolo === 'Sifone del lavello che perde, cucina'
+        && server.segnalazione(apertura.idSegnalazione).Titolo === 'Sifone del lavello che perde, cucina'
+        && /MNG/.test(server.segnalazione(apertura.idSegnalazione).Title || ''),
+        JSON.stringify({ t: apertura.titolo, col: server.segnalazione(apertura.idSegnalazione).Titolo, title: server.segnalazione(apertura.idSegnalazione).Title }));
       const idSegnalazione = apertura.idSegnalazione;
       registro.controlla('sul server tocca a Enzo', server.segnalazione(idSegnalazione).ToccaA === 'Enzo Santovito');
 
@@ -383,6 +413,7 @@ module.exports = {
       await f.check('input[name="ambito"][value="Alloggio"]');
       await f.waitForSelector('#unita');
       await f.selectOption('#unita', '7B');
+      await f.fill('#titolo', 'Maniglia porta finestra');
       await f.fill('#testo', 'Maniglia della porta finestra da registrare');
       const primaF = server.interventi.length;
       await f.click('#invia-segnalazione');
@@ -428,6 +459,7 @@ module.exports = {
       await d.waitForSelector('#piano');
       await d.selectOption('#scala', '4');
       await d.selectOption('#piano', 'P0');
+      await d.fill('#titolo', 'Portone scala 4 non si chiude');
       await d.fill('#testo', 'Portone della scala che non si chiude');
       await flow.sospendi();
       const primaD = server.interventi.length;
@@ -615,6 +647,105 @@ module.exports = {
         vecchio.foto.length === 2 && vecchio.foto[0].nome === `${idVecchio.slice(0, 8)}-1` && vecchio.foto[1].nome === `${idVecchio.slice(0, 8)}-2`
         && server.segnalazione(comune.IdSegnalazione).NumeroFoto === 15,
         `${vecchio.foto.map(x => x.nome).join(',')} · NumeroFoto ${server.segnalazione(comune.IdSegnalazione).NumeroFoto}`);
+
+      // ===================================================================
+      // Dalla 0.46.0 (specifica §4 e §6): prima il cantiere, poi l'elenco per
+      // titolo, coi due filtri. Una segnalazione aperta da una 0.45.0, senza
+      // titolo, entra dalle regole vere come la manderebbe quell'app.
+      registro.titolo('Elenco per cantiere, righe per titolo, filtri «A chi tocca» e «Alloggio»');
+      const vecchiaApp = await server.regole.riceviPasso({
+        token: TOKEN, azione: 'apertura', idClient: '0b1c2d3e-0000-4000-8000-000000000045', idSegnalazione: '0b1c2d3e-0000-4000-8000-000000000046',
+        operatore: 'Paolo Sanzarello', passaA: 'Francesco Lando',
+        testo: 'Infiltrazione dal terrazzo condominiale sopra il vano scala, da verificare con la pioggia',
+        commessa: 'MNG', ambito: 'Parte comune', piano: '', unita: '', parteComune: 'Tutto l\'edificio',
+        dataIntervento: '2026-12-01T09:00:00+01:00', idDispositivo: 'dispositivo-045', versioneApp: '0.45.0', foto: [],
+      }, server.archivio, { token: TOKEN });
+      registro.controlla('un’apertura di una 0.45.0, senza titolo, il server la accetta', vecchiaApp.stato === 200, JSON.stringify(vecchiaApp));
+      const aperteServer = [...server.archivio.segnalazioni.values()].filter(x => x.Stato === 'Aperta');
+      const attesiCantieri = {};
+      for (const x of aperteServer) {
+        attesiCantieri[x.Commessa] = attesiCantieri[x.Commessa] || { aperte: 0, mie: 0 };
+        attesiCantieri[x.Commessa].aperte += 1;
+        if (x.ToccaA === 'Francesco Lando') attesiCantieri[x.Commessa].mie += 1;
+      }
+      await f.goto(`${app.indirizzo}/index.html#/segnalazioni`);
+      await f.waitForSelector('#segn-cantieri');
+      const lettePrima = server.letture;
+      await f.click('#aggiorna');
+      await attendiServer(() => server.letture > lettePrima, 'elenco riletto');
+      await f.waitForTimeout(1000);
+      await f.waitForSelector('#segn-cantieri');
+      const righeCantieri = await f.$$eval('#segn-cantieri .segn-cantiere', r => r.map(x => ({
+        c: x.dataset.commessa,
+        aperte: Number((x.querySelector('.segn-conta-aperte')?.textContent || '0').split(' ')[0]),
+        mie: Number((x.querySelector('.segn-conta-mie')?.textContent || '0').split(' ')[0]),
+      })));
+      registro.dice('cantieri a video', JSON.stringify(righeCantieri));
+      registro.dice('cantieri sul server', JSON.stringify(attesiCantieri));
+      registro.controlla('una riga per cantiere con le aperte e quelle che toccano a te, come sul server',
+        righeCantieri.length === Object.keys(attesiCantieri).length
+        && righeCantieri.every(r => attesiCantieri[r.c] && attesiCantieri[r.c].aperte === r.aperte && attesiCantieri[r.c].mie === r.mie));
+      registro.controlla('nella prima schermata non ci sono righe di segnalazioni aperte, solo cantieri',
+        (await f.$$('#segn-cantieri a.segn-riga:not(.segn-cantiere)')).length === 0);
+      await schermata(f, '01-elenco-dei-cantieri');
+
+      await f.click('#segn-cantieri .segn-cantiere[data-commessa="MNG"]');
+      await f.waitForSelector('#segn-cantiere');
+      registro.controlla('il tocco porta all’elenco di MNG', /#\/segnalazioni\/cantiere\?c=MNG/.test(f.url()), f.url());
+      const titoliMng = async () => f.$$eval('#segn-titoli .segn-titolo', t => t.map(x => x.textContent.trim()));
+      const tuttiMng = await titoliMng();
+      registro.dice('titoli di MNG', JSON.stringify(tuttiMng));
+      registro.controlla('una riga per ogni aperta di MNG', tuttiMng.length === attesiCantieri.MNG.aperte, String(tuttiMng.length));
+      registro.controlla('la riga porta il titolo', tuttiMng.includes('Maniglia porta finestra'));
+      registro.controlla('una segnalazione senza titolo mostra le prime parole del testo, fino a 40 caratteri',
+        tuttiMng.includes('Infiltrazione dal terrazzo condominiale…') && tuttiMng.every(t => t.replace('…', '').length <= 40),
+        tuttiMng.join(' | '));
+      const metaRiga = await f.$$eval('#segn-titoli .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      registro.controlla('sotto il titolo il luogo breve e lo stato', metaRiga.some(m => /alloggio 7B · tocca a Francesco Lando/.test(m)), metaRiga.join(' | '));
+      const opzioniTocca = await f.$$eval('#filtro-tocca option', o => o.map(x => x.textContent.trim()));
+      const opzioniAlloggio = await f.$$eval('#filtro-alloggio option', o => o.map(x => x.textContent.trim()));
+      registro.dice('filtri', `${opzioniTocca.join(', ')} || ${opzioniAlloggio.join(', ')}`);
+      registro.controlla('«A chi tocca»: «Tutti» più le persone di ToccaA fra le aperte di MNG',
+        opzioniTocca[0] === 'Tutti' && opzioniTocca.some(o => /Francesco Lando \(tu\)/.test(o)));
+      registro.controlla('«Alloggio»: «Tutti», gli alloggi presenti e «Parti comuni»; niente «Tutto il cantiere» se nei dati non c’è',
+        opzioniAlloggio[0] === 'Tutti' && opzioniAlloggio.includes('7B') && opzioniAlloggio.includes('Parti comuni') && !opzioniAlloggio.includes('Tutto il cantiere'));
+      await f.selectOption('#filtro-alloggio', 'pc');
+      await aiuto.attendi(f, () => document.querySelector('#filtro-alloggio').value === 'pc', 'filtro alloggio scelto');
+      const soloComuni = await titoliMng();
+      registro.controlla('filtro «Parti comuni»: solo la segnalazione della scala', soloComuni.length === 1 && soloComuni[0].startsWith('Infiltrazione'), soloComuni.join(' | '));
+      await f.selectOption('#filtro-alloggio', 'u:7B');
+      await f.selectOption('#filtro-tocca', 'Francesco Lando');
+      await aiuto.attendi(f, () => document.querySelector('#filtro-tocca').value === 'Francesco Lando', 'filtro tocca scelto');
+      const combinati = await titoliMng();
+      const attesiCombinati = aperteServer.filter(x => x.Commessa === 'MNG' && x.Unita === '7B' && x.ToccaA === 'Francesco Lando').length;
+      registro.controlla('i due filtri si combinano: alloggio 7B e tocca a Francesco', combinati.length === attesiCombinati && combinati.includes('Maniglia porta finestra'),
+        `${combinati.join(' | ')} (attesi ${attesiCombinati})`);
+      await schermata(f, '02-elenco-per-titolo-coi-filtri');
+      await f.selectOption('#filtro-alloggio', 'pc');
+      await f.selectOption('#filtro-tocca', 'Francesco Lando');
+      await aiuto.attendi(f, () => document.querySelector('#filtro-alloggio').value === 'pc', 'filtri ricombinati');
+      const nessuna = await f.$$('#segn-nessuna');
+      const quanteVisibili = (await titoliMng()).length;
+      const attesePc = aperteServer.filter(x => x.Commessa === 'MNG' && x.Ambito !== 'Alloggio' && x.ToccaA === 'Francesco Lando').length;
+      registro.controlla('una combinazione senza righe lo dice', attesePc === quanteVisibili && (quanteVisibili > 0 || nessuna.length === 1),
+        `${quanteVisibili} righe, attese ${attesePc}`);
+      const chiaviFiltri = await f.evaluate(async () => (await import('./modules/segnalazioni/index.js')).FILTRI.map(x => x.chiave));
+      registro.controlla('due filtri disegnati; il terzo («a carico di») ha il posto nel codice, non a video',
+        chiaviFiltri.join(',') === 'tocca,alloggio' && (await f.$$('.segn-filtro')).length === 2, chiaviFiltri.join(','));
+      await f.click('#indietro');
+      await f.waitForSelector('#segn-cantieri');
+      registro.controlla('«Indietro» torna ai cantieri', /#\/segnalazioni$/.test(f.url()) && (await f.$$('#segn-cantieri .segn-cantiere')).length > 0, f.url());
+      await f.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=MNG`);
+      await f.waitForSelector('#segn-titoli');
+      await f.click('#segn-titoli a.segn-riga');
+      await f.waitForSelector('#segn-titolo-scheda');
+      registro.controlla('il tocco apre la scheda, col titolo in testa', (await f.textContent('#segn-titolo-scheda')).trim().length > 0
+        && (await f.$$('#torna-cantiere')).length === 1);
+      await f.goto(`${app.indirizzo}/index.html#/home`);
+      await f.waitForSelector('#tocca-a-te', { timeout: 30000 });
+      const bandaF = await f.$eval('#tocca-a-te', x => x.innerText.replace(/\s+/g, ' '));
+      registro.controlla('«Tocca a te» resta la scorciatoia in cima, e le righe hanno il titolo',
+        /Maniglia porta finestra/.test(bandaF), bandaF);
 
       registro.titolo('Pagina Informazioni');
       await p.goto(`${app.indirizzo}/index.html#/informazioni`);

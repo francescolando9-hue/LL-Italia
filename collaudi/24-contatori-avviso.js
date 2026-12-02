@@ -351,23 +351,33 @@ module.exports = {
     registro.controlla('caso 9 · nessun avviso: una bolla fotografata mezz’ora fa e mandata adesso non è in ritardo',
       !v.avvisoVisibile);
 
-    // Fuori tabella, dal §1.2: anche «Rimanda» è un ingresso in coda.
-    registro.titolo('«Rimanda la stessa» 20 minuti dopo: si rientra in coda adesso');
+    // Fuori tabella, dal §1.2: anche la correzione è un ingresso in coda. Dalla
+    // 0.46.0 «Rimanda la stessa» non c'è più sulle righe confermate: c'è
+    // «Correggi», che manda una bolla nuova (idClient nuovo) col cantiere
+    // cambiato.
+    registro.titolo('«Correggi» 20 minuti dopo: si rientra in coda adesso');
     await pagina.clock.fastForward(20 * MINUTO);
-    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.bolle-rimanda')), 'pulsante Rimanda', 20000);
+    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.bolle-rimanda')), 'pulsante Correggi', 20000);
     await pagina.click('.bolle-rimanda');
     await pagina.waitForSelector('#r-manda');
+    await pagina.evaluate(() => {
+      const scelta = document.querySelector('#r-cantiere');
+      const altra = [...scelta.options].find(o => o.value && o.value !== scelta.value);
+      scelta.value = altra.value;
+      scelta.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled, '«Manda corretta» acceso', 10000);
     const momentoRimanda = await ora();
     const primaDiRimanda = flow.stato.ricevuti.length;
     await pagina.click('#r-manda');
     // Si aspetta l'effetto del tocco — la richiesta nuova al flow — e solo
     // dopo «niente in viaggio»: quella condizione era già vera prima del
     // tocco, e aspettarla da sola leggeva il record di prima.
-    await attendiRichiesteNuove(primaDiRimanda, 'la bolla rimandata arriva al flow');
-    await aiuto.attendi(pagina, () => document.querySelectorAll('#lista-coda .badge-inviata').length === 1
-      && !document.querySelector('#lista-coda .badge-coda, #lista-coda .badge-invio'), 'rimandata e inviata', 60000);
-    const rimandata = await leggi('bolle', payload9.idClient);
-    registro.controlla('accodatoIl è il momento di «Rimanda», non quello del primo invio',
+    await attendiRichiesteNuove(primaDiRimanda, 'la bolla corretta arriva al flow');
+    await aiuto.attendi(pagina, () => !document.querySelector('#lista-coda .badge-coda, #lista-coda .badge-invio'), 'corretta e inviata', 60000);
+    const payloadCorretta = flow.stato.ricevuti.slice(primaDiRimanda).find(r => r && r.idClient && r.idClient !== payload9.idClient);
+    const rimandata = await leggi('bolle', payloadCorretta.idClient);
+    registro.controlla('accodatoIl è il momento di «Manda corretta», non quello del primo invio',
       rimandata.accodatoIl >= momentoRimanda && rimandata.accodatoIl - record9.accodatoIl >= 20 * MINUTO,
       `${Math.round((rimandata.accodatoIl - record9.accodatoIl) / MINUTO)} minuti dopo il primo`);
 

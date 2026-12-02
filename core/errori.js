@@ -45,13 +45,16 @@ export function righeAvvisoRitardo(conti, nome) {
 // davanti — la fase, o il lotto su un'urbanizzazione. Quattro combinazioni,
 // quattro frasi: il collaudo 26 le lega una per una al loro caso.
 //   «La fase «Interrato» non è fra quelle che si possono scegliere per questo
-//    cantiere: scegli la fase per rimandarla.»
+//    cantiere: scegli la fase per correggerla.»
+// Dalla 0.46.0 «per correggerla» (era «per rimandarla»): la frase compare solo
+// nei riquadri di correzione delle bolle già confermate, dove «Rimanda» non
+// compare più (decisione 2 di Francesco del 02/12/2026).
 export function fraseFaseDaRivedere(caso) {
   const soggetto = caso.lotto
     ? `Il lotto «${caso.etichetta}» non è fra quelli`
     : `La fase «${caso.etichetta}» non è fra quelle`;
   return `${soggetto} che si possono scegliere per questo cantiere: `
-    + `scegli ${caso.menuLotti ? 'il lotto' : 'la fase'} per rimandarla.`;
+    + `scegli ${caso.menuLotti ? 'il lotto' : 'la fase'} per correggerla.`;
 }
 
 // Perché il flow ha rifiutato: il numero da solo non dice a chi guarda cosa

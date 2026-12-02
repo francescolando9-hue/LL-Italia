@@ -16,12 +16,12 @@
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
 
-function inBase64Url(testo) {
+export function inBase64Url(testo) {
   return btoa(unescape(encodeURIComponent(testo)))
     .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
-function daBase64Url(testo) {
+export function daBase64Url(testo) {
   const normale = String(testo).replaceAll('-', '+').replaceAll('_', '/');
   const riempito = normale + '='.repeat((4 - (normale.length % 4)) % 4);
   return decodeURIComponent(escape(atob(riempito)));
@@ -178,5 +178,44 @@ export function configurazioneTrasferibile(descrittore) {
     }
   }
 
-  return { linkConfigurazione, vistaConfigura, vistaCondividi };
+  // --- La parte di questo modulo nel QR completo (dalla 0.46.0) --------------
+  // Specifica 0.46.0 §7-bis: un solo link che porta le impostazioni di tutti
+  // i moduli configurati sul telefono che lo genera. Il meccanismo è in
+  // `core/configurazione-completa.js`; qui ogni modulo dice come si leggono,
+  // si controllano e si applicano i SUOI dati, con le stesse regole del suo
+  // link singolo: endpoint e token obbligatori, il secondo indirizzo se il
+  // modulo ne ha uno, gli stessi campi forzati all'applicazione.
+  const parteCompleta = {
+    rotta,
+    etichetta: etichettaModulo,
+    // I dati da mettere nel link, o null se il modulo qui non è configurato.
+    leggi() {
+      const correnti = impostazioni();
+      if (!correnti.endpoint || !correnti.token) return null;
+      if (secondoEndpoint && !correnti[secondoEndpoint]) return null;
+      const dati = { e: correnti.endpoint, t: correnti.token };
+      if (secondoEndpoint) dati.l = correnti[secondoEndpoint];
+      return dati;
+    },
+    // I dati arrivati dal link, normalizzati; null se non bastano.
+    valida(dati) {
+      if (!dati || typeof dati !== 'object') return null;
+      try {
+        const endpoint = normalizzaEndpoint(String(dati.e || ''));
+        const token = String(dati.t || '');
+        const secondo = secondoEndpoint ? normalizzaEndpoint(String(dati.l || '')) : '';
+        if (!endpoint || !token || (secondoEndpoint && !secondo)) return null;
+        return { endpoint, token, secondo };
+      } catch {
+        return null;
+      }
+    },
+    applica({ endpoint, token, secondo }) {
+      salva({ endpoint, token, ...(secondoEndpoint ? { [secondoEndpoint]: secondo } : {}), ...extraDaSalvare });
+    },
+    giaConfigurato: () => Boolean(impostazioni().endpoint),
+    stessaDestinazione: ({ endpoint }) => impostazioni().endpoint === endpoint,
+  };
+
+  return { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta };
 }

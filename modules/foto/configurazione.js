@@ -9,7 +9,7 @@
 import { configurazioneTrasferibile } from '../../core/configurazione-link.js';
 import { impostazioniFoto, salvaImpostazioniFoto, normalizzaEndpoint } from './impostazioni.js';
 
-const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTrasferibile({
+const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = configurazioneTrasferibile({
   rotta: '#/foto',
   etichettaModulo: 'Foto cantiere',
   frasePresentazione: 'Il link contiene l\'indirizzo dell\'ufficio e il codice di accesso. Applicandolo, questo telefono potrà inviare le foto di cantiere.',
@@ -20,4 +20,8 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTra
   normalizzaEndpoint,
 });
 
-export { linkConfigurazione, vistaConfigura, vistaCondividi };
+// La parte del modulo nel QR completo (dalla 0.46.0): la chiave `f` è il suo
+// posto nel link, e non cambia più — i QR già distribuiti la portano.
+const configurazione = { chiave: 'f', ...parteCompleta };
+
+export { linkConfigurazione, vistaConfigura, vistaCondividi, configurazione };

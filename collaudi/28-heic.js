@@ -126,15 +126,15 @@ module.exports = {
       'la miniatura dice solo «HEIC»: due HEIC inviati si distinguono da qui');
 
     // --- H12 ----------------------------------------------------------------
-    registro.titolo('H12 · «Rimanda corretta» di un HEIC inviato');
+    registro.titolo('H12 · «Manda corretta» di un HEIC inviato');
     const primaH12 = flow.stato.ricevuti.length;
     await pagina.click('.foto-rimanda');
     await pagina.waitForSelector('#r-manda');
     await pagina.selectOption('#r-fase', 'Extra');
     await aiuto.attendi(pagina, () => {
       const p = document.querySelector('#r-manda');
-      return p.textContent.trim() === 'Rimanda corretta' && !p.disabled;
-    }, '«Rimanda corretta» acceso', 10000);
+      return p.textContent.trim() === 'Manda corretta' && !p.disabled;
+    }, '«Manda corretta» acceso', 10000);
     await pagina.click('#r-manda');
     const arrivataH12 = await nuovoDopo(primaH12, 'H12');
     registro.controlla('è un invio nuovo', arrivataH12.idClient !== arrivataH1.idClient);

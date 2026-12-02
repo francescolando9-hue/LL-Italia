@@ -452,7 +452,7 @@ module.exports = {
     });
 
     // ------------------------------------------------------------------ casi 29-33: i cinque in più
-    await caso(29, '«Rimanda» · correggere SOLO il lotto: «Rimanda corretta», idClient nuovo', async () => {
+    await caso(29, '«Rimanda» · correggere SOLO il lotto: «Manda corretta», idClient nuovo', async () => {
       await apri();
       await scegli('commessa', 'TN1');
       await scegli('fase', 'Strutture');
@@ -469,13 +469,14 @@ module.exports = {
       registro.controlla('il riquadro ripropone fase, piano e lotto dell’invio',
         (await pagina.$eval('#r-fase', e => e.value)) === 'Strutture' && campoDi(s, 'piano')[2] === 'P1' && campoDi(s, 'scala')[2] === '4',
         J(s.campi));
-      registro.controlla('senza toccare niente dice «Rimanda la stessa»',
-        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda la stessa');
+      registro.controlla('senza toccare niente «Manda corretta» è spento (dalla 0.46.0 non c’è «Rimanda la stessa»)',
+        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Manda corretta'
+        && (await pagina.$eval('#r-manda', e => e.disabled)));
       await pagina.selectOption('#r-scala', '5');
-      const cambiato = await aiuto.attendi(pagina, () => document.querySelector('#r-manda').textContent.trim() === 'Rimanda corretta',
-        'il pulsante cambia da sé', 8000).then(() => true, () => false);
-      registro.controlla('cambiato il solo lotto, il pulsante dice «Rimanda corretta»', cambiato,
-        'se la palazzina non entra nel confronto resta «Rimanda la stessa»: l’idClient è quello di prima e la correzione non parte');
+      const cambiato = await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled,
+        'il pulsante si accende da sé', 8000).then(() => true, () => false);
+      registro.controlla('cambiato il solo lotto, «Manda corretta» si accende', cambiato,
+        'se la palazzina non entra nel confronto il pulsante resta spento e la correzione non parte');
       if (!cambiato) return;
       const richieste = flow.stato.ricevuti.length;
       await pagina.click('#r-manda');
@@ -512,17 +513,13 @@ module.exports = {
       registro.controlla('il riquadro ripropone «Parti comuni», il piano P2 e il lotto 5',
         riparte, J(s.campi));
       registro.controlla('il menù del piano e quello del lotto sono a video', visibile(s, 'piano') && visibile(s, 'scala'));
-      registro.controlla('«Rimanda la stessa» è acceso senza toccare niente',
-        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda la stessa'
-        && !(await pagina.$eval('#r-manda', e => e.disabled)));
-      const giaPrima = flow.stato.giaPresenti;
+      // Dalla 0.46.0 «Rimanda la stessa» non c'è più: senza cambi il pulsante
+      // resta spento e non parte niente.
       const richieste = flow.stato.ricevuti.length;
-      await pagina.click('#r-manda');
-      const fine = Date.now() + 60000;
-      while (flow.stato.ricevuti.length === richieste && Date.now() < fine) await new Promise(r => setTimeout(r, 200));
-      registro.controlla('stesso idClient, e il flow risponde gia_presente',
-        ultimaFoto().idClient === a.idClient && flow.stato.giaPresenti === giaPrima + 1,
-        `${ultimaFoto().idClient === a.idClient ? 'stesso id' : 'id diverso'}, gia_presente ${giaPrima} → ${flow.stato.giaPresenti}`);
+      registro.controlla('«Manda corretta» è spento senza toccare niente, e non parte niente',
+        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Manda corretta'
+        && (await pagina.$eval('#r-manda', e => e.disabled)) && flow.stato.ricevuti.length === richieste
+        && ultimaFoto().idClient === a.idClient);
       await attendiQuiete();
 
       // (b) il record di un'unità: il piano e il lotto sono ricavati, e non sono
@@ -816,9 +813,9 @@ module.exports = {
         .then(() => true, () => false);
       const s = await assesta('r-');
       registro.controlla('il riquadro ripropone «Tutti i piani» e «Tutti i lotti»', riparte, J(s.campi));
-      registro.controlla('«Rimanda la stessa» è acceso senza toccare niente',
-        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda la stessa'
-        && !(await pagina.$eval('#r-manda', e => e.disabled)));
+      registro.controlla('«Manda corretta» è spento senza toccare niente',
+        (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Manda corretta'
+        && (await pagina.$eval('#r-manda', e => e.disabled)));
       await attendiQuiete();
     });
 

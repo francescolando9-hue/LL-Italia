@@ -1,4 +1,10 @@
-// «Rimanda» su ogni elemento inviato, foto e bolle.
+// «Correggi» su ogni elemento inviato, foto e bolle.
+//
+// DALLA 0.46.0 (specifica 0.46.0 §2): sulle righe confermate non c'è più
+// «Rimanda la stessa». Il pulsante si chiama «Correggi», il riquadro «Correggi
+// questa foto/bolla», e «Manda corretta» resta spento finché non cambia
+// niente. Una foto corretta porta `correggeIdClient`, l'idClient di quella che
+// corregge. La storia qui sotto è quella di prima, tenuta per memoria.
 //
 // Prima esisteva solo per le bolle, solo dallo storico, e solo per correggere
 // il cantiere. Dal 18/09/2026 c'è sempre, per qualunque motivo — foto venuta
@@ -15,12 +21,21 @@
 // numeri che devono restare separati. Il flow finto qui fa la guardia sui
 // duplicati come quello vero (`flow.stato.deduplica`), altrimenti si
 // misurerebbe un comportamento che in produzione non c'è.
+const fs = require('fs');
+const path = require('path');
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
+
+// Schermate del telefono emulato per il ritorno della 0.46.0 (fuori dal repo).
+async function schermata(pagina, nome) {
+  const cartella = path.join(__dirname, 'materiale', 'schermate0460');
+  fs.mkdirSync(cartella, { recursive: true });
+  await pagina.screenshot({ path: path.join(cartella, `${nome}.png`), fullPage: true });
+}
 
 const distinti = ricevuti => new Set(ricevuti.map(r => r.idClient)).size;
 
 module.exports = {
-  nome: 'Rimanda: stesso idClient senza modifiche, nuovo con le correzioni',
+  nome: 'Correggi: nessun «Rimanda la stessa», correzione con idClient nuovo e correggeIdClient',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const { contesto, pagina, errori } = await nuovoTelefono(browser);
@@ -88,80 +103,65 @@ module.exports = {
     await attendiRicevuti(1);
     const prima = ultimo();
     registro.dice('primo invio', `idClient ${prima.idClient} · n. ${prima.progressivo} · unita ${prima.unita} · piano ${prima.piano}`);
-    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.foto-rimanda')), 'pulsante Rimanda', 20000);
-    registro.controlla('sotto l’inviata compare Rimanda',
-      (await pagina.$$('.foto-rimanda')).length === 1,
-      'prima c’era solo per le bolle, solo dallo storico e solo per il cantiere');
+    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.foto-rimanda')), 'pulsante Correggi', 20000);
+    registro.controlla('sotto l’inviata compare «Correggi»',
+      (await pagina.$$('.foto-rimanda')).length === 1
+        && (await pagina.$eval('.foto-rimanda', e => e.textContent.trim())) === 'Correggi',
+      'dalla 0.46.0 il pulsante si chiama «Correggi» (specifica 0.46.0 §2)');
+    registro.controlla('e nessun «Rimanda» sulle righe confermate',
+      !/Rimanda/.test(await pagina.$eval('#lista-coda', e => e.textContent)),
+      'rimandare la stessa foto non serve più: il dubbio «sarà arrivata?» lo scioglie la riga confermata');
+    await pagina.$eval('#lista-coda', e => e.scrollIntoView());
+    await schermata(pagina, '04-riga-confermata-con-correggi');
 
-    registro.titolo('Rimanda SENZA modifiche: stesso idClient, nessun doppione');
-    const inviateAllInizio = await pagina.$eval('#foto-contatori',
-      e => Number(e.querySelectorAll('.foto-chip')[1].querySelector('.valore').textContent));
+    registro.titolo('«Correggi» SENZA modifiche: «Manda corretta» resta spento');
     await pagina.click('.foto-rimanda');
     await pagina.waitForSelector('#r-manda');
-    registro.controlla('il pulsante dice che rimanda LA STESSA',
-      (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda la stessa');
-    const spiegazione = await pagina.$eval('#r-spiegazione', e => e.textContent.replace(/\s+/g, ' ').trim());
-    registro.dice('spiegazione a video', spiegazione);
-    registro.controlla('e spiega che l’identificativo è lo stesso', /stesso identificativo/i.test(spiegazione));
+    await schermata(pagina, '05-riquadro-di-correzione');
+    const apertoFoto = await pagina.evaluate(() => ({
+      titolo: document.querySelector('.riquadro-rimando h3, .riquadro-rimando strong, .riquadro-rimando')?.textContent || '',
+      pulsante: document.querySelector('#r-manda').textContent.trim(),
+      spento: document.querySelector('#r-manda').disabled,
+      spiegazione: document.querySelector('#r-spiegazione').textContent.replace(/\s+/g, ' ').trim(),
+    }));
+    registro.dice('riquadro appena aperto', `${apertoFoto.pulsante} · ${apertoFoto.spento ? 'spento' : 'acceso'} · ${apertoFoto.spiegazione}`);
+    registro.controlla('il riquadro si intitola «Correggi questa foto»', /Correggi questa foto/.test(apertoFoto.titolo));
+    registro.controlla('il pulsante dice «Manda corretta» ed è spento finché non cambia niente',
+      apertoFoto.pulsante === 'Manda corretta' && apertoFoto.spento === true);
+    registro.controlla('e spiega cosa cambiare', /per correggerla/.test(apertoFoto.spiegazione), apertoFoto.spiegazione);
     registro.controlla('il riquadro ripropone i livelli dell’invio',
       (await pagina.$eval('#r-fase', e => e.value)) === 'FinituraAlloggi'
       && (await pagina.$eval('#r-unita', e => e.value)) === '1A',
       'si corregge partendo da quello che era, non da un foglio bianco');
-    await pagina.click('#r-manda');
-    await attendiRicevuti(2);
-    const rimandata = ultimo();
-    registro.dice('secondo invio', `idClient ${rimandata.idClient} · n. ${rimandata.progressivo}`);
-    registro.controlla('l’idClient è lo stesso', rimandata.idClient === prima.idClient,
-      'è quello che permette al flow di riconoscere il duplicato');
-    registro.controlla('e anche il progressivo', rimandata.progressivo === prima.progressivo,
-      'un numero nuovo lascerebbe un buco nella sequenza, che si legge come una foto persa');
-    registro.controlla('richieste 2, ma file distinti 1',
-      flow.stato.ricevuti.length === 2 && distinti(flow.stato.ricevuti) === 1,
-      `${flow.stato.ricevuti.length} richieste, ${distinti(flow.stato.ricevuti)} distinti`);
-    registro.controlla('il flow ha risposto gia_presente', flow.stato.giaPresenti === 1,
-      String(flow.stato.giaPresenti));
-    await aiuto.attendi(pagina, () => /gi[àa] in raccolta/i.test(document.querySelector('#lista-coda').textContent),
-      'nota «era già in raccolta»', 20000);
-    registro.controlla('e l’app lo dice all’operatore',
-      /gi[àa] in raccolta/i.test(await pagina.$eval('#lista-coda', e => e.textContent)),
-      'chi ha premuto Rimanda senza correggere niente ha premuto proprio per sapere questo');
-    const inviateDopo = await pagina.$eval('#foto-contatori',
-      e => Number(e.querySelectorAll('.foto-chip')[1].querySelector('.valore').textContent));
-    registro.dice('«inviate oggi» prima e dopo', `${inviateAllInizio} → ${inviateDopo}`);
-    registro.controlla('il contatore delle inviate non si gonfia', inviateDopo === inviateAllInizio,
-      'quel numero serve a essere confrontato coi file atterrati: un rimando non ne aggiunge nessuno');
+    registro.controlla('nessuna richiesta in più al flow', flow.stato.ricevuti.length === 1,
+      String(flow.stato.ricevuti.length));
 
-    registro.titolo('Rimanda CON modifiche, sullo stesso cantiere: idClient nuovo');
-    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.foto-rimanda')), 'pulsante Rimanda', 20000);
-    await pagina.click('.foto-rimanda');
-    await pagina.waitForSelector('#r-manda');
-    // Si cambia SOLO l'unità: stesso cantiere, stessa fase. È il caso che
-    // prima non esisteva — «Rimanda» c'era solo per correggere il cantiere.
+    registro.titolo('«Correggi» CON modifiche, sullo stesso cantiere: idClient nuovo e correggeIdClient');
+    // Si cambia SOLO l'unità: stesso cantiere, stessa fase.
     await pagina.selectOption('#r-unita', '2B');
-    await aiuto.attendi(pagina, () => document.querySelector('#r-manda').textContent.trim() === 'Rimanda corretta',
-      'il pulsante cambia da sé', 10000);
-    registro.controlla('il pulsante cambia in «Rimanda corretta»',
-      (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda corretta',
-      'le due strade sono scritte sul pulsante: sono due cose diverse in raccolta');
+    await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled,
+      'il pulsante si accende da sé', 10000);
     const avvertenza = await pagina.$eval('#r-spiegazione', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('spiegazione a video', avvertenza);
-    registro.controlla('e avverte che quella di prima resta da annullare',
-      /annullata/i.test(avvertenza));
+    registro.controlla('e dice che la foto passa nella cartella giusta', /cartella giusta/i.test(avvertenza), avvertenza);
     await pagina.click('#r-manda');
-    await attendiRicevuti(3);
+    await attendiRicevuti(2);
     const corretta = ultimo();
-    registro.dice('terzo invio', `idClient ${corretta.idClient} · n. ${corretta.progressivo} · unita ${corretta.unita} · piano ${corretta.piano}`);
+    registro.dice('secondo invio', `idClient ${corretta.idClient} · n. ${corretta.progressivo} · unita ${corretta.unita} · piano ${corretta.piano} · corregge ${corretta.correggeIdClient}`);
     registro.controlla('l’idClient è nuovo', corretta.idClient !== prima.idClient,
       'in raccolta deve comparire una riga diversa, non sovrascrivere quella di prima');
+    registro.controlla('correggeIdClient è l’idClient della foto corretta', corretta.correggeIdClient === prima.idClient,
+      'è il dato con cui l’archiviatore sposta il file nella cartella nuova (specifica 0.46.0 §3)');
+    registro.controlla('un invio normale porta correggeIdClient null', prima.correggeIdClient === null,
+      JSON.stringify(prima.correggeIdClient));
     registro.controlla('il progressivo è nuovo', corretta.progressivo === prima.progressivo + 1);
     registro.controlla('porta l’unità corretta', corretta.unita === '2B');
     registro.controlla('e il piano ricavato dalla nuova unità', corretta.piano === 'P2',
       'correggere l’unità senza ricalcolare il piano archivierebbe al piano sbagliato');
-    registro.controlla('la commessa non è cambiata', corretta.commessa === 'MNG',
-      'si rimanda anche sullo stesso cantiere: è il punto della modifica');
+    registro.controlla('la commessa non è cambiata', corretta.commessa === 'MNG');
     registro.controlla('l’ora dello scatto resta quella della FOTO',
       corretta.dataScatto === prima.dataScatto && corretta.scattoStimato === prima.scattoStimato,
-      'rimandare una foto non la riscatta');
+      'correggere una foto non la riscatta');
     registro.controlla('file distinti ora 2', distinti(flow.stato.ricevuti) === 2,
       String(distinti(flow.stato.ricevuti)));
 
@@ -173,33 +173,25 @@ module.exports = {
     await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'anteprima', 60000);
     await aiuto.attendi(pagina, () => !document.querySelector('#invia').disabled, 'Invia acceso', 10000);
     await pagina.click('#invia');
-    await attendiRicevuti(4);
+    await attendiRicevuti(3);
     const bolla = ultimo();
     registro.dice('bolla inviata', `idClient ${bolla.idClient} · n. ${bolla.progressivo} · idBolla ${bolla.idBolla}`);
-    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.bolle-rimanda')), 'pulsante Rimanda', 20000);
-    registro.controlla('anche le bolle inviate hanno Rimanda',
-      (await pagina.$$('.bolle-rimanda')).length === 1);
+    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.bolle-rimanda')), 'pulsante Correggi', 20000);
+    registro.controlla('anche le bolle inviate hanno «Correggi»',
+      (await pagina.$$('.bolle-rimanda')).length === 1
+        && (await pagina.$eval('.bolle-rimanda', e => e.textContent.trim())) === 'Correggi');
 
-    await pagina.click('.bolle-rimanda');
-    await pagina.waitForSelector('#r-manda');
-    registro.controlla('senza modifiche dice «Rimanda la stessa»',
-      (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Rimanda la stessa');
-    await pagina.click('#r-manda');
-    await attendiRicevuti(5);
-    registro.controlla('stesso idClient, e il flow risponde gia_presente',
-      ultimo().idClient === bolla.idClient && flow.stato.giaPresenti === 2,
-      `${ultimo().idClient === bolla.idClient ? 'stesso id' : 'id diverso'}, ${flow.stato.giaPresenti} gia_presente`);
-
-    await aiuto.attendi(pagina, () => Boolean(document.querySelector('.bolle-rimanda')), 'pulsante Rimanda', 20000);
     await pagina.click('.bolle-rimanda');
     await pagina.waitForSelector('#r-cantiere');
+    registro.controlla('senza modifiche «Manda corretta» è spento',
+      (await pagina.$eval('#r-manda', e => e.textContent.trim())) === 'Manda corretta'
+        && (await pagina.$eval('#r-manda', e => e.disabled)));
     await pagina.selectOption('#r-cantiere', 'SNZ2.2');
-    await aiuto.attendi(pagina, () => document.querySelector('#r-manda').textContent.trim() === 'Rimanda corretta',
-      'il pulsante cambia da sé', 10000);
+    await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled, 'il pulsante si accende da sé', 10000);
     await pagina.click('#r-manda');
-    await attendiRicevuti(6);
+    await attendiRicevuti(4);
     const bollaCorretta = ultimo();
-    registro.dice('bolla rimandata', `idClient ${bollaCorretta.idClient} · cantiere ${bollaCorretta.commessa} · idBolla ${bollaCorretta.idBolla} · pag. ${bollaCorretta.pagina}/${bollaCorretta.pagine}`);
+    registro.dice('bolla corretta', `idClient ${bollaCorretta.idClient} · cantiere ${bollaCorretta.commessa} · idBolla ${bollaCorretta.idBolla} · pag. ${bollaCorretta.pagina}/${bollaCorretta.pagine}`);
     registro.controlla('idClient nuovo e cantiere corretto',
       bollaCorretta.idClient !== bolla.idClient && bollaCorretta.commessa === 'SNZ2.2');
     registro.controlla('l’idBolla resta quello dell’originale',
@@ -207,20 +199,19 @@ module.exports = {
       'una pagina corretta resta la stessa pagina della stessa bolla: altrimenti la correzione spezza in due una bolla di più pagine');
     registro.controlla('e resta la stessa pagina',
       bollaCorretta.pagina === bolla.pagina && bollaCorretta.pagine === bolla.pagine);
-    // Regola 1: la parte che segue ricarica la pagina. Fino al 26/10/2026 qui
-    // non si aspettava: con le letture lente la bolla rimandata era ancora su
-    // «invio», ripartiva da sola dopo la ricarica del caso 12 e arrivava al
-    // flow durante il caso 13, che la leggeva al posto della sua (`fase ""`,
-    // SNZ2.2): rosso 3 giri su 3 con `--ritardo-letture=300`.
-    await attendiNienteInViaggio(2, 'bolla rimandata dichiarata Inviata');
+    registro.controlla('il contratto delle bolle non cambia: niente correggeIdClient',
+      !('correggeIdClient' in bollaCorretta), 'la raccolta delle bolle è del Magazzino');
+    // Regola 1: la parte che segue ricarica la pagina.
+    await attendiNienteInViaggio(2, 'bolla corretta dichiarata Inviata');
 
     registro.titolo('I conti alla fine');
     registro.dice('richieste al flow', String(flow.stato.ricevuti.length));
     registro.dice('file distinti', String(distinti(flow.stato.ricevuti)));
     registro.dice('risposte gia_presente', String(flow.stato.giaPresenti));
-    registro.controlla('6 richieste, 4 file distinti, 2 gia_presente',
-      flow.stato.ricevuti.length === 6 && distinti(flow.stato.ricevuti) === 4 && flow.stato.giaPresenti === 2,
-      'due rimandi senza modifiche non hanno aggiunto niente in raccolta, e due con modifiche sì');
+    registro.controlla('4 richieste, 4 file distinti, nessun gia_presente',
+      flow.stato.ricevuti.length === 4 && distinti(flow.stato.ricevuti) === 4 && flow.stato.giaPresenti === 0,
+      'ogni correzione è una riga nuova in raccolta; rimandare la stessa non si può più');
+
 
     // ===================================================================
     // Elementi di prima dell'aggiornamento 0.40.0, con una fase che nell'elenco
@@ -303,8 +294,8 @@ module.exports = {
     // la fase —» e senza una fase nuova il pulsante resta spento. Fino alla
     // 0.39.0 restava spento senza dire perché, perché la fase non era fra le
     // cose mancanti che l'app nomina; per decisione di Francesco del
-    // 26/10/2026 ora lo dice («Scegli la fase per rimandarla.»).
-    registro.titolo('«Rimanda» su una foto inviata con una fase che non c’è più');
+    // 26/10/2026 ora lo dice («Scegli la fase per correggerla.»).
+    registro.titolo('«Correggi» su una foto inviata con una fase che non c’è più');
     await aiuto.attendi(pagina, () => Boolean(document.querySelector('.foto-rimanda')), 'Rimanda', 20000);
     await pagina.click('.foto-rimanda');
     await pagina.waitForSelector('#r-manda');
@@ -322,8 +313,8 @@ module.exports = {
     registro.dice('Rimanda appena aperto', JSON.stringify(aperto));
     registro.controlla('caso 14 · il menù della fase parte da «— scegli la fase —»: la fase tolta non è fra le voci',
       aperto.valore === '' && /scegli la fase/.test(aperto.testo), `«${aperto.testo}»`);
-    registro.controlla('e il pulsante è spento con «Scegli la fase per rimandarla.»',
-      aperto.spento === true && /Scegli la fase per rimandarla\./.test(aperto.spiegazione),
+    registro.controlla('e il pulsante è spento con «Scegli la fase per correggerla.»',
+      aperto.spento === true && /Scegli la fase per correggerla\./.test(aperto.spiegazione),
       `${aperto.pulsante} · ${aperto.spiegazione}`);
     const prima14 = flow.stato.ricevuti.length;
     await pagina.selectOption('#r-fase', 'Cantiere');
@@ -337,8 +328,8 @@ module.exports = {
     await aiuto.attendiMarcatore(pagina, m => m === 'MNG|Cantiere', 'riquadro ridisegnato dopo la scelta',
       { prefisso: 'r-' });
     const dopoLaScelta = await statoRimanda();
-    registro.controlla('scelta una fase, il pulsante dice «Rimanda corretta» e si accende',
-      dopoLaScelta.pulsante === 'Rimanda corretta' && dopoLaScelta.spento === false,
+    registro.controlla('scelta una fase, il pulsante dice «Manda corretta» e si accende',
+      dopoLaScelta.pulsante === 'Manda corretta' && dopoLaScelta.spento === false,
       `${dopoLaScelta.pulsante} · ${dopoLaScelta.spento ? 'spento' : 'acceso'}`);
     await pagina.click('#r-manda');
     const corretta14 = await nuovoDopo(prima14, true, 'foto rimandata con la fase nuova');

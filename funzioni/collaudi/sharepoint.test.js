@@ -80,16 +80,44 @@ test('crea, aggiorna con MERGE, allegati in binario', async () => {
 
 test('elenco: aperte o modificate da una data, a pagine; storia in ordine', async () => {
   const a = archivio();
+  // Dalla 0.46.0 la prima richiesta chiede quali colonne facoltative ci sono.
+  risposte.push({ value: [] });
   risposte.push({ value: [{ ID: 3 }], 'odata.nextLink': `${SITO}/_api/pagina2` });
   risposte.push({ value: [{ ID: 1 }] });
   const righe = await a.elenco(new Date('2026-10-21T10:00:00.123Z'));
   assert.deepEqual(righe.map(r => r.ID), [3, 1]);
-  const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  const sp = richieste.filter(r => r.indirizzo.startsWith(SITO)).slice(1);
   assert.match(sp[0].indirizzo, /\$filter=\(Stato eq 'Aperta'\) or \(Modified ge datetime'2026-10-21T10:00:00Z'\)&\$orderby=ID desc/);
+  assert.doesNotMatch(sp[0].indirizzo, /Titolo/, 'senza la colonna il $select non la chiede');
   assert.equal(sp[1].indirizzo, `${SITO}/_api/pagina2`);
   risposte.push({ value: [] });
   await a.storia('seg-00000001');
   assert.match(richieste.at(-1).indirizzo, /SegnalazioniInterventi.*IdSegnalazione eq 'seg-00000001'&\$orderby=ID asc/);
+});
+
+test('colonna Titolo (0.46.0): si chiede ai campi della lista, una volta, e poi entra nel $select', async () => {
+  const a = archivio();
+  risposte.push({ value: [{ InternalName: 'Titolo' }] });
+  assert.equal(await a.colonnaPresente('Titolo'), true);
+  const campi = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  assert.match(campi[0].indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/fields\?\$select=InternalName&\$filter=InternalName eq 'Titolo'$/);
+  risposte.push({ value: [] });
+  await a.elenco(new Date('2026-10-21T10:00:00Z'));
+  const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  assert.equal(sp.length, 2, 'i campi non si rileggono a ogni elenco');
+  assert.match(sp[1].indirizzo, /\$select=[^&]*,Titolo&/);
+});
+
+test('storico (0.46.0): raccolta giusta, filtro sul dispositivo e sui 60 giorni, sola lettura', async () => {
+  const a = archivio();
+  risposte.push({ value: [{ IdClient: 'a' }] });
+  await a.storicoInvii('bolle', 'disp-0001-abcd', new Date('2026-10-03T08:00:00.500Z'));
+  risposte.push({ value: [] });
+  await a.storicoInvii('foto', 'disp-0001-abcd', new Date('2026-10-03T08:00:00Z'));
+  const [bolle, foto] = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  assert.match(bolle.indirizzo, /lists\/getbytitle\('BolleInArrivo'\)\/items\?\$select=IdClient,Commessa,Fase,Operatore,DataScatto,Progressivo,IdBolla,Pagina,Pagine,Created&\$filter=\(IdDispositivo eq 'disp-0001-abcd'\) and \(Created ge datetime'2026-10-03T08:00:00Z'\)&\$orderby=Created desc&\$top=500$/);
+  assert.match(foto.indirizzo, /lists\/getbytitle\('FotoCantiere'\)\/items\?\$select=IdClient,Commessa,Fase,Piano,Unita,Prospetto,Scala,/);
+  for (const r of [bolle, foto]) assert.equal(r.method || 'GET', 'GET');
 });
 
 test('un errore di SharePoint diventa un\'eccezione, che le regole trasformano in 500', async () => {

@@ -195,7 +195,7 @@ test('elenco: le aperte e le chiuse da meno di 30 giorni, coi campi per l\'app; 
   assert.deepEqual(r.corpo.segnalazioni.map(s => s.idSegnalazione), ['seg-el-0002', 'seg-el-0001']);
   assert.deepEqual(Object.keys(r.corpo.segnalazioni[0]).sort(), [
     'ambito', 'apertaDa', 'apertaIl', 'chiusaDa', 'chiusaIl', 'commessa', 'id', 'idSegnalazione', 'numeroFoto',
-    'parteComune', 'piano', 'stato', 'testo', 'toccaA', 'ultimaNota', 'ultimoIntervento', 'ultimoOperatore', 'unita',
+    'parteComune', 'piano', 'stato', 'testo', 'titolo', 'toccaA', 'ultimaNota', 'ultimoIntervento', 'ultimoOperatore', 'unita',
   ]);
   assert.equal(r.corpo.segnalazioni[1].testo, 'virgolette "e" a capo\nseconda riga');
   assert.equal(r.corpo.segnalazioni[0].toccaA, '', 'una chiusa non tocca a nessuno, e non vale null');
@@ -206,6 +206,72 @@ test('elenco: le aperte e le chiuse da meno di 30 giorni, coi campi per l\'app; 
   assert.equal(r.corpo.interventi[0].data, '20261120151117');
   assert.equal((await leggi({ token: 'no' }, a, { token: TOKEN })).stato, 401);
   assert.equal((await leggi({ token: TOKEN, idSegnalazione: "x' or 1 eq 1" }, a, { token: TOKEN })).stato, 400);
+});
+
+// --- Titolo (0.46.0) -----------------------------------------------------------
+test('titolo: con la colonna si scrive, tagliato a 40; senza colonna la segnalazione si apre e il registro lo dice', async () => {
+  const a = creaMemoria();
+  const lungo = 'Condizionatore della camera che non parte mai';
+  assert.equal(lungo.length > 40, true);
+  let r = await manda(a, { idSegnalazione: 'seg-tit-0001', titolo: lungo });
+  assert.equal(r.stato, 200);
+  assert.equal(a.segnalazioni.get(r.corpo.id).Titolo, lungo.slice(0, 40));
+  assert.equal(a.segnalazioni.get(r.corpo.id).Title, 'MNG · 7B', 'Title resta commessa e luogo');
+  const elenco = await leggi({ token: TOKEN }, a, { token: TOKEN });
+  assert.equal(elenco.corpo.segnalazioni.find(s => s.idSegnalazione === 'seg-tit-0001').titolo, lungo.slice(0, 40));
+
+  // Una 0.45.0 non lo manda: nessun rifiuto, nessuna colonna scritta.
+  r = await manda(a, { idSegnalazione: 'seg-tit-0002' });
+  assert.equal(r.stato, 200);
+  assert.equal('Titolo' in a.segnalazioni.get(r.corpo.id), false);
+
+  // Prima che Francesco crei la colonna.
+  const b = creaMemoria();
+  b.stato.colonne.delete('Titolo');
+  const registro = [];
+  r = await riceviPasso(passo({ idSegnalazione: 'seg-tit-0003', titolo: 'Perdita sifone' }), b,
+    { token: TOKEN, registra: (passo, e) => registro.push(`${passo}: ${e.message}`) });
+  assert.equal(r.stato, 200);
+  assert.equal('Titolo' in b.segnalazioni.get(r.corpo.id), false);
+  assert.deepEqual(registro, ['titolo: colonna Titolo assente dalla lista: titolo non scritto']);
+  // La lettura delle colonne che fallisce vale «senza colonna», non un rifiuto.
+  b.stato.guasto = 'colonne';
+  r = await riceviPasso(passo({ idSegnalazione: 'seg-tit-0004', titolo: 'Perdita sifone' }), b, { token: TOKEN });
+  assert.equal(r.stato, 200);
+});
+
+// --- Storico degli invii (0.46.0) ------------------------------------------------
+test('storico: solo il dispositivo chiesto, solo 60 giorni, righe nella forma dell\'app; funzioni vecchie riconoscibili', async () => {
+  const a = creaMemoria();
+  const ora = new Date('2026-12-02T12:00:00Z');
+  const giorni = n => new Date(ora.getTime() - n * 86400000);
+  a.invii.bolle.push(
+    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0001-aaaa', Commessa: 'MAR', Fase: 'Strutture', Operatore: 'Paolo Sanzarello', DataScatto: '2026-11-30T09:10:11+01:00', Progressivo: 41, IdBolla: 'b-1', Pagina: 1, Pagine: 2, Created: giorni(2) },
+    { IdDispositivo: 'disp-paolo-0001', IdClient: 'bolla-0002-aaaa', Commessa: 'MAR', Fase: '', Operatore: 'Paolo Sanzarello', DataScatto: '2026-09-01T09:10:11+02:00', Progressivo: 3, IdBolla: 'b-0', Pagina: 1, Pagine: 1, Created: giorni(61) },
+    { IdDispositivo: 'disp-altro-0002', IdClient: 'bolla-0003-aaaa', Commessa: 'MNG', Created: giorni(1) },
+    { IdDispositivo: 'disp-paolo-0001', IdClient: '', Commessa: 'MNG', Created: giorni(1) },
+  );
+  a.invii.foto.push(
+    { IdDispositivo: 'disp-paolo-0001', IdClient: 'foto-0001-aaaa', Commessa: 'MAR', Fase: 'FinituraFacciata', Prospetto: 'Sud', Piano: null, Unita: null, Scala: null, Operatore: 'Paolo Sanzarello', DataScatto: '20261130101112', Progressivo: 24, Genere: 'foto', Nota: '', Created: giorni(2) },
+  );
+  let r = await leggi({ token: TOKEN, storico: 'bolle', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN, ora });
+  assert.equal(r.stato, 200);
+  assert.equal(r.corpo.modalita, 'storico');
+  assert.deepEqual(r.corpo.righe.map(x => x.idClient), ['bolla-0001-aaaa'], 'né l\'altro telefono, né oltre 60 giorni, né righe senza IdClient');
+  assert.deepEqual(r.corpo.righe[0], {
+    idClient: 'bolla-0001-aaaa', commessa: 'MAR', fase: 'Strutture', operatore: 'Paolo Sanzarello',
+    dataScatto: '2026-11-30T09:10:11+01:00', progressivo: 41, arrivatoIl: giorni(2), idBolla: 'b-1', pagina: 1, pagine: 2,
+  });
+  r = await leggi({ token: TOKEN, storico: 'foto', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN, ora });
+  assert.deepEqual(r.corpo.righe.map(x => [x.idClient, x.fase, x.prospetto, x.piano]), [['foto-0001-aaaa', 'FinituraFacciata', 'Sud', null]]);
+
+  assert.equal((await leggi({ token: 'no', storico: 'foto', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN })).stato, 401);
+  assert.equal((await leggi({ token: TOKEN, storico: 'segnalazioni', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN })).corpo.campo, 'storico');
+  assert.equal((await leggi({ token: TOKEN, storico: 'foto', idDispositivo: "x' or 1 eq 1" }, a, { token: TOKEN })).corpo.campo, 'idDispositivo');
+  assert.equal((await leggi({ token: TOKEN, storico: 'foto' }, a, { token: TOKEN })).corpo.campo, 'idDispositivo');
+  a.stato.guasto = 'storico';
+  r = await leggi({ token: TOKEN, storico: 'foto', idDispositivo: 'disp-paolo-0001' }, a, { token: TOKEN, ora });
+  assert.deepEqual([r.stato, r.corpo.esito], [500, 'errore_lettura_storico']);
 });
 
 // --- Foto singole (0.44.0) -----------------------------------------------------

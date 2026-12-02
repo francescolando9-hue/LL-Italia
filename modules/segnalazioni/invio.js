@@ -116,6 +116,10 @@ export async function corpoInvio(record, impostazioni, dispositivo, versione) {
     idSegnalazione: record.idSegnalazione,
     operatore: record.autore,
     passaA: record.passaA || '',
+    // Dalla 0.46.0, in ogni passo; pieno solo nell'apertura. Un passo rimasto in
+    // coda da una 0.45.0 non ce l'ha e parte con ''. Le funzioni di prima lo
+    // ignorano.
+    titolo: record.titolo || '',
     testo: record.testo || '',
     commessa: record.commessa || '',
     ambito: record.ambito || '',

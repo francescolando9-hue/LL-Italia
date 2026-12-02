@@ -11,15 +11,17 @@
 import { impostazioniApp, scappaHtml } from './impostazioni.js';
 import { versioneApp, versioneInstallata } from './versione.js';
 import { diagnosticaFotocamera } from './fotocamera.js';
+import { datiProtetti } from './memoria-persistente.js';
 
 export async function vistaInformazioni(el, moduli = []) {
   el.innerHTML = '<section class="scheda"><h2>Informazioni</h2><p class="tenue">Lettura in corso&hellip;</p></section>';
 
   const conStato = moduli.filter(m => typeof m.stato === 'function');
-  const [versione, installata, spazio, stati] = await Promise.all([
+  const [versione, installata, spazio, protetti, stati] = await Promise.all([
     versioneApp(),
     versioneInstallata(),
     spazioUsato(),
+    datiProtetti(),
     // Un modulo che non risponde non deve lasciare la pagina in caricamento:
     // al supporto serve il resto dei dati, e serve vedere che quel modulo non
     // ha risposto.
@@ -101,6 +103,7 @@ export async function vistaInformazioni(el, moduli = []) {
         <dt>Funzionamento offline</dt><dd>${offline}</dd>
         <dt>Rete in questo momento</dt><dd>${navigator.onLine ? 'connesso' : 'assente'}</dd>
         <dt>Spazio usato sul telefono</dt><dd>${spazio}</dd>
+        <dt>Dati protetti</dt><dd id="dati-protetti">${protetti ? 'sì' : 'no'}</dd>
         <dt>Fotocamera in-app</dt><dd>${descriviFotocamera(diagnosticaFotocamera())}</dd>
       </dl>
       <button id="cerca-aggiornamenti" class="btn btn-secondario">Cerca aggiornamenti</button>

@@ -6,7 +6,7 @@
 import { configurazioneTrasferibile } from '../../core/configurazione-link.js';
 import { impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
-const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTrasferibile({
+const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = configurazioneTrasferibile({
   rotta: '#/segnalazioni',
   etichettaModulo: 'Segnalazioni',
   frasePresentazione: 'Il link contiene i due indirizzi delle segnalazioni e il codice di accesso. Applicandolo, questo telefono potrà vedere le segnalazioni e mandarle.',
@@ -18,4 +18,8 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTra
   secondoEndpoint: 'endpointElenco',
 });
 
-export { linkConfigurazione, vistaConfigura, vistaCondividi };
+// La parte del modulo nel QR completo (dalla 0.46.0): la chiave `s` è il suo
+// posto nel link, e non cambia più — i QR già distribuiti la portano.
+const configurazione = { chiave: 's', ...parteCompleta };
+
+export { linkConfigurazione, vistaConfigura, vistaCondividi, configurazione };

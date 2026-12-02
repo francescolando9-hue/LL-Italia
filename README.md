@@ -44,6 +44,17 @@ Delle foto inviate il telefono conserva l'originale solo per le ultime N (impost
 
 Il registro è **locale al dispositivo**: mostra ciò che quel telefono ha inviato, non è la vista condivisa della raccolta e non segue il cambio di dispositivo. Il raggruppamento per giorno usa la **data di scatto** (`dataInvio`), non l'istante di consegna al server.
 
+### Storico che non si perde (dalla 0.46.0)
+
+Il caso di Paolo del 01/12/2026: un telefono che perde i dati dell'app perdeva anche la lista delle foto e delle bolle inviate. Dalla 0.46.0:
+
+- l'app chiede al browser la **memoria persistente**, e Informazioni dice se l'ha avuta («Dati protetti: sì/no»);
+- quando lo storico è vuoto, e col pulsante «Ricarica dal server», foto e bolle **confermate degli ultimi 60 giorni di questo telefono** si rileggono dal server, passando dalla funzione `segnalazioni-elenco` col campo `storico` e con indirizzo e codice delle **Segnalazioni già configurati**: nessuna chiave nuova, niente da rifare sul telefono. Il filtro (stesso `idDispositivo`, 60 giorni) lo fanno le regole delle funzioni, non l'app;
+- le righe rilette dicono «riletta dal server», non hanno l'immagine e non si correggono; rileggere non le raddoppia;
+- ogni guasto ha la sua frase (`core/storico-server.js`, `FRASI_STORICO`): server in errore, funzioni di prima della 0.46.0, senza rete, Segnalazioni non configurate.
+
+Limite: l'id del dispositivo vive nei dati dell'app, quindi un telefono che li ha **già** persi prima della 0.46.0 ha un id nuovo e non ritrova le sue righe. Collaudo 32.
+
 ## Foto già inviata
 
 Aggiungendo dalla galleria un file **identico** a uno già presente (stessa immagine, non un secondo scatto), l'app lo riconosce dall'impronta SHA-256 del file originale e avvisa: *«Questa foto è già stata inviata il … alle … su …»*. La scelta resta all'operatore — si può confermare e mandarla comunque — ma il doppione per sbaglio non passa più inosservato.
@@ -66,6 +77,8 @@ I dati viaggiano dentro l'hash dell'indirizzo, che il browser **non** invia al s
 
 ⚠️ Quel codice **vale come una password**: si mostra solo a chi deve usare l'app, non si appende in bacheca e si manda per messaggio diretto, non in un gruppo.
 
+**QR completo (dalla 0.46.0).** *Impostazioni dell'app* → «Telefoni nuovi» → **QR di configurazione completo** (`#/condividi-tutto`) mostra **un QR solo** con tutti i moduli configurati su questo telefono (Bolle, Foto, Segnalazioni: `core/configurazione-completa.js`). Il telefono che lo inquadra (`#/configura-tutto`) mostra quali moduli porta e li applica insieme; i moduli che il link non porta restano com'erano. Il link sta sotto i 3.000 caratteri (468 con i tre moduli di prova). I QR dei singoli moduli restano e funzionano come prima. Vale come una password, anche di più: porta tutti i codici insieme.
+
 ## Un invio interrotto riparte da solo
 
 Dalla 0.37.1. «Invio in corso» è vero **solo finché vive la pagina che ha avviato la richiesta**: se l'app viene chiusa nel mezzo, quello stato resta scritto nel database e l'elemento non è più né riprovabile né rimandabile — «Riprova» e «Rimanda» si accendono su *errore* e su *inviata*. È successo davvero: un elemento fermo sette giorni, mai arrivato, segnalato ogni giorno dal ricevente come buco di continuità.
@@ -74,7 +87,9 @@ Ora, al primo avvio di ogni sessione, un elemento rimasto su «in corso» torna 
 
 Separatamente, **ogni richiesta ha un tetto di otto minuti**: passato quello va in errore invece di restare appesa. Finché una richiesta resta appesa il motore, che lavora un elemento per volta, non va avanti — si ferma tutta la coda. Il tetto è largo di proposito (un video lungo su una linea di cantiere vuole minuti) e si può accorciare da `localStorage` con `llitalia.scadenzaInvioMs`, che serve al supporto e ai collaudi.
 
-## Rimanda una foto o una bolla già inviata
+## Correggi una foto o una bolla già inviata (fino alla 0.45.0: «Rimanda»)
+
+**Dalla 0.46.0** (specifica 0.46.0 §2) sotto ogni elemento inviato c'è **Correggi**, e non c'è più «Rimanda la stessa»: rimandare una cosa identica non serviva all'ufficio e in raccolta faceva solo un `gia_presente` in più. Nel riquadro il pulsante **«Manda corretta» si accende solo se qualcosa è cambiato**. La correzione parte con un `idClient` nuovo e, per le foto, col campo **`correggeIdClient`** uguale all'`idClient` della foto sbagliata (un invio normale lo ha `null`): così l'archiviatore dell'ufficio sposta il file già archiviato nella cartella giusta invece di lasciarne due. Nelle bolle il campo non c'è: la correzione tiene la stessa `idBolla`, come prima. Le righe rilette dal server (sezione «Storico che non si perde») non hanno «Correggi»: senza l'immagine non si corregge da qui. Quello che segue è la storia fino alla 0.45.0.
 
 Dalla 0.36.0, sotto **ogni** elemento inviato — foto e bolle — c'è **Rimanda**, per qualunque motivo: foto venuta male, dato sbagliato, o il dubbio che non sia arrivata. Si apre un riquadro coi campi già compilati, e il pulsante dice **quale delle due cose** sta per fare, perché in raccolta sono due cose diverse:
 
@@ -231,6 +246,7 @@ I problemi negli alloggi e nelle parti comuni, dal primo che li vede a chi li ri
 - **Foto, una per richiesta (dalla 0.44.0):** il passo parte senza foto; ogni foto è un elemento suo della coda, azione `foto`, col suo `idClient` (che è anche il nome dell'allegato), l'`idPasso` e operatore e data del passo. Passo e foto entrano in coda insieme o per niente. Una foto **parte dopo il suo passo**: se il passo è ancora in coda o in errore aspetta (e a video sta con le foto in coda, senza «Riprova»). Se il passo è stato rifiutato, la foto **parte lo stesso quando la segnalazione esiste** — «già chiusa», «già aperta», nome non ammesso su una riapertura: documenta il lavoro fatto, e il server la accetta anche su una chiusa — e va fra i «Non registrati» solo quando il passo rifiutato è un'apertura, cioè la segnalazione non esiste (decisione di Francesco del 20/11/2026). In «Da inviare» le foto dello stesso passo stanno in una riga sola («Foto della chiusura · 5 foto»); nella scheda la storia le conta nel loro passo («Apertura · … · 5 foto»), non in righe a sé. In Informazioni passi e foto si contano a parte («2 passi fatti, 2 arrivati · 12 foto, 12 arrivate», più «Foto in coda»). Un passo rimasto in coda da una 0.43.x parte come allora, con le sue foto dentro (nome `idClient8-n`). Il server non ha più «troppe foto»: accetta fino a 3 foto dentro un passo (le 0.43.x), una foto per richiesta con l'azione `foto`, e ricava `NumeroFoto` dagli allegati, così un invio ripreso non conta due volte.
 - **Archivio su `L:`:** le foto delle segnalazioni le copia l'archiviatore dell'ufficio nella cartella foto del cantiere, sotto `Segnalazioni`, per alloggio o per piano. Gli allegati restano nella lista finché la copia non è collaudata.
 - **Prova da telefono (0.44.0):** apri una segnalazione su un alloggio di MRS o di SNZ2.1 (l'alloggio si sceglie dal menù, non si scrive) con **5 foto o più**, e passala a qualcuno con altre 2; in «Da inviare» le foto stanno in una riga per passo, e senza rete restano lì e partono al ritorno. Nella scheda, a invio finito, la storia dice «Apertura · … · 5 foto» e «Passaggio · … · 2 foto», e il numero delle foto è 7. In Informazioni, «Oggi» conta passi e foto a parte. Sul server: 7 allegati sulla segnalazione e 7 righe `foto` negli interventi; dopo il giro dell'archiviatore, 7 file nella cartella `Segnalazioni\<alloggio>` del cantiere. Una foto scelta dalla galleria che il telefono non sa leggere (HEIC su Android) lo dice subito.
+- **Titolo ed elenco per cantiere (dalla 0.46.0, specifica 0.46.0 §5):** chi apre scrive un **titolo** di al massimo 40 caratteri, sopra il testo e obbligatorio; arriva al server nella colonna `Titolo` della lista Segnalazioni (da creare, vedi i passi per Francesco). «Aperte» diventa un elenco di **cantieri**, ognuno col numero delle aperte e di quelle che toccano a te; il cantiere apre la sua vista (`#/segnalazioni/cantiere?c=`) con le righe per titolo, i filtri «tocca a» e «alloggio» (o parte comune) e «Solo le mie». Una segnalazione aperta da un telefono ancora alla 0.45.0 non ha titolo: si vede il testo tagliato a 40 caratteri con «…». La voce «Tutto il cantiere» della specifica **non è stata fatta**: `TuttoEdificio` esiste già nell'anagrafica, e la scelta fra le due strade è di Francesco.
 - **Telefoni ancora alla 0.43.x:** continuano a funzionare (fino a 3 foto dentro il passo); nella loro storia ogni foto mandata da una 0.44.0 compare come una riga «foto» a sé. Si risolve aggiornando l'app.
 
 Lo script che crea le risorse su Azure e quello dei rilasci stanno fuori da questo repo, accanto alla configurazione: nominano la sottoscrizione e il sito.
@@ -247,7 +263,7 @@ node collaudi/esegui.js                          # tutti, esce 1 se qualcosa non
 
 Playwright è una dipendenza di **sviluppo**: l'app resta senza dipendenze e senza build step. Le foto di prova si generano, non si committano.
 
-Trentuno collaudi (il 30, dalla 0.45.0, prova l'HEIC in Bolle e Segnalazioni: libreria, caricamento solo se serve, una frase per caso, cache offline; col file indicato da `COLLAUDO_HEIC_VERO` prova anche il caso felice, HEIC vero → JPEG; il 31 prova i guasti della decodifica: errore dei pixel che non resta in attesa, contesti di libheif liberati, una tela alla volta con più HEIC in Bolle): senza rete, versione in uso, pagina Informazioni, memoria piena, continuità delle bolle, bolle su più pagine, contratto di invio delle foto, errori del flow, elenco chiuso degli operatori, ora dello scatto, obiettivo e comandi della fotocamera in-app, fase di lavoro e barra dei comandi, gerarchia visiva, otto commesse, livelli dell'archivio, Rimanda, invii interrotti, JPEG riconosciuto dai byte, lettura negata dal telefono, **fase senza memoria**, **cantiere senza memoria**, **riservatezza**, **palazzina e parti comuni**, **contatori in fondo e avviso in cima**, **scorrimento fra le bolle inviate**, **Rimanda di una bolla che non perde la fase**, **cantiere o fase da correggere nelle bolle inviate** **foto HEIC dalla galleria** (0.42.0) e **segnalazioni** (0.43.0).
+Trentatré collaudi (dalla 0.46.0 il 32 prova lo storico riletto dal server e il 33 l'aggiornamento dalla 0.45.0 senza perdite e il QR completo; il 30, dalla 0.45.0, prova l'HEIC in Bolle e Segnalazioni: libreria, caricamento solo se serve, una frase per caso, cache offline; col file indicato da `COLLAUDO_HEIC_VERO` prova anche il caso felice, HEIC vero → JPEG; il 31 prova i guasti della decodifica: errore dei pixel che non resta in attesa, contesti di libheif liberati, una tela alla volta con più HEIC in Bolle): senza rete, versione in uso, pagina Informazioni, memoria piena, continuità delle bolle, bolle su più pagine, contratto di invio delle foto, errori del flow, elenco chiuso degli operatori, ora dello scatto, obiettivo e comandi della fotocamera in-app, fase di lavoro e barra dei comandi, gerarchia visiva, otto commesse, livelli dell'archivio, Rimanda, invii interrotti, JPEG riconosciuto dai byte, lettura negata dal telefono, **fase senza memoria**, **cantiere senza memoria**, **riservatezza**, **palazzina e parti comuni**, **contatori in fondo e avviso in cima**, **scorrimento fra le bolle inviate**, **Rimanda di una bolla che non perde la fase**, **cantiere o fase da correggere nelle bolle inviate** **foto HEIC dalla galleria** (0.42.0) e **segnalazioni** (0.43.0).
 
 Due leve, dal 26/10/2026, per riprodurre a comando i rossi che compaiono solo quando tutto è più lento: `node collaudi/esegui.js --cpu=4` rallenta quattro volte la CPU del browser di prova, `--ritardo-letture=300` consegna all'app con 300 ms di ritardo le letture della coda. L'app non si tocca; le leve usate si leggono in testa all'uscita.
 
@@ -400,6 +416,8 @@ Content-Type: application/json
 
 Risposta attesa: 202 Accepted senza corpo — è la conferma che fa uscire la foto dalla coda.
 ```
+
+**Dalla 0.46.0 il modulo Foto aggiunge `correggeIdClient`**: `null` su un invio normale, l'`idClient` della foto sbagliata su una correzione. La raccolta deve avere la colonna `CorreggeIdClient` e il flow deve mapparla; finché non c'è, il campo non arriva in raccolta (da verificare sul flow vero che un campo in più non lo faccia rifiutare: lo schema del trigger non è nel repo) e l'archiviatore tratta la correzione come una foto nuova (comportamento della 0.45.0, nessun danno). Il contratto delle bolle non cambia.
 
 **`api-version=2024-10-01` è obbligatoria**: l'URL mostrato dal designer di Power Automate riporta `api-version=1` e viene rifiutato con 400. L'app corregge da sola il parametro al salvataggio delle impostazioni, lasciando intatta la firma `sig=`.
 

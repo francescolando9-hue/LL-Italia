@@ -82,7 +82,7 @@ module.exports = {
       return flow.stato.ricevuti[prima] || null;
     };
     const fraseAttesa = (inizio, fine) =>
-      `${inizio} non è fra ${inizio.startsWith('Il lotto') ? 'quelli' : 'quelle'} che si possono scegliere per questo cantiere: ${fine} per rimandarla.`;
+      `${inizio} non è fra ${inizio.startsWith('Il lotto') ? 'quelli' : 'quelle'} che si possono scegliere per questo cantiere: ${fine} per correggerla.`;
     // Prima di ricaricare (`iniettaInviata`), niente in coda né in invio: una
     // ricarica con un invio a metà lo fa ripartire da solo (trappola 6).
     const attendiNienteInViaggio = descrizione => aiuto.attendi(pagina,
@@ -127,8 +127,8 @@ module.exports = {
     await scegli('#r-fase', 'FinituraPartiComuniInterne', 'MAR|FinituraPartiComuniInterne');
     const s2 = await statoRiquadro();
     registro.dice('dopo la scelta', s2);
-    registro.controlla('caso 2 · il pulsante dice «Rimanda corretta» ed è acceso',
-      s2.pulsante === 'Rimanda corretta' && s2.spento === false, `${s2.pulsante} · ${s2.spento ? 'spento' : 'acceso'}`);
+    registro.controlla('caso 2 · il pulsante dice «Manda corretta» ed è acceso',
+      s2.pulsante === 'Manda corretta' && s2.spento === false, `${s2.pulsante} · ${s2.spento ? 'spento' : 'acceso'}`);
     registro.controlla('caso 2 · la frase del caso non c’è più', !/non è fra quelle/.test(s2.frase), `«${s2.frase}»`);
     const prima2 = flow.stato.ricevuti.length;
     await pagina.click('#r-manda');
@@ -156,10 +156,13 @@ module.exports = {
     await apriRimanda(id4, 'MAR');
     const s4 = await statoRiquadro();
     registro.dice('riquadro appena aperto', s4);
-    registro.controlla('caso 4 · il menù parte da «Strutture», «Rimanda la stessa» acceso',
-      s4.fase === 'Strutture' && s4.pulsante === 'Rimanda la stessa' && s4.spento === false,
+    // Dalla 0.46.0 non c'è «Rimanda la stessa»: senza cambi il pulsante è
+    // «Manda corretta», spento, e la riga dice cosa cambiare.
+    registro.controlla('caso 4 · il menù parte da «Strutture», «Manda corretta» spento',
+      s4.fase === 'Strutture' && s4.pulsante === 'Manda corretta' && s4.spento === true,
       `${s4.fase} · ${s4.pulsante} · ${s4.spento ? 'spento' : 'acceso'}`);
-    registro.controlla('caso 4 · e dice che l’identificativo è lo stesso, come oggi', /Stesso identificativo/.test(s4.frase), `«${s4.frase}»`);
+    registro.controlla('caso 4 · e dice cosa cambiare per correggerla',
+      s4.frase === 'Cambia il cantiere o la fase per correggerla.', `«${s4.frase}»`);
 
     // ================================================================ caso 5
     registro.titolo('Caso 5 · la stessa bolla, cantiere cambiato in SNU (lotti)');
@@ -172,8 +175,8 @@ module.exports = {
       s5.frase === fraseAttesa('La fase «Strutture»', 'scegli il lotto'), `«${s5.frase}»`);
     await scegli('#r-fase', 'Lotto1', 'SNU|Lotto1');
     const s5b = await statoRiquadro();
-    registro.controlla('caso 5 · scelto «Lotto 1» il pulsante si accende su «Rimanda corretta»',
-      s5b.pulsante === 'Rimanda corretta' && s5b.spento === false, `${s5b.pulsante} · ${s5b.spento ? 'spento' : 'acceso'}`);
+    registro.controlla('caso 5 · scelto «Lotto 1» il pulsante si accende su «Manda corretta»',
+      s5b.pulsante === 'Manda corretta' && s5b.spento === false, `${s5b.pulsante} · ${s5b.spento ? 'spento' : 'acceso'}`);
     const prima5 = flow.stato.ricevuti.length;
     await pagina.click('#r-manda');
     const partita5 = await nuovaRichiesta(prima5, 30000);
@@ -188,8 +191,8 @@ module.exports = {
     await apriRimanda(id6, 'MAR');
     const s6 = await statoRiquadro();
     registro.dice('riquadro appena aperto', s6);
-    registro.controlla('caso 6 · «— nessuna fase —» e «Rimanda la stessa» acceso, come oggi',
-      s6.fase === '' && s6.voce === '— nessuna fase —' && s6.pulsante === 'Rimanda la stessa' && s6.spento === false,
+    registro.controlla('caso 6 · «— nessuna fase —» e «Manda corretta» spento (dalla 0.46.0)',
+      s6.fase === '' && s6.voce === '— nessuna fase —' && s6.pulsante === 'Manda corretta' && s6.spento === true,
       `«${s6.voce}» · ${s6.pulsante} · ${s6.spento ? 'spento' : 'acceso'}`);
 
     // ======================================== D1: cambio di cantiere, fase offerta
@@ -203,8 +206,8 @@ module.exports = {
     await scegliCantiere('MNG');
     const sA = await statoRiquadro();
     registro.dice('dopo il cambio di cantiere', sA);
-    registro.controlla('D1 · la fase resta «Strutture», «Rimanda corretta» acceso',
-      sA.fase === 'Strutture' && sA.pulsante === 'Rimanda corretta' && sA.spento === false,
+    registro.controlla('D1 · la fase resta «Strutture», «Manda corretta» acceso',
+      sA.fase === 'Strutture' && sA.pulsante === 'Manda corretta' && sA.spento === false,
       `${sA.fase || '(vuota)'} · ${sA.pulsante} · ${sA.spento ? 'spento' : 'acceso'}`);
     const primaA = flow.stato.ricevuti.length;
     await pagina.click('#r-manda');

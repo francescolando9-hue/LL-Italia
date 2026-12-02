@@ -341,6 +341,63 @@ export async function rimandaCorretta(id, dati) {
   nuovo.autore = dati.autore || originale.autore;
   nuovo.nota = dati.nota || '';
   nuovo.progressivo = await riservaProgressivi(1);
+  // L'invio che questa correzione corregge (dalla 0.46.0, decisione 3 di
+  // Francesco del 02/12/2026): viaggia come `correggeIdClient`, e
+  // l'archiviatore sposta il file già archiviato nella cartella nuova invece
+  // di annotarlo come doppione. Una correzione di una correzione porta l'id
+  // dell'invio che corregge, cioè dell'ultima: è quella che sta sul server.
+  nuovo.correggeIdClient = originale.id;
   await aggiorna(nuovo);
   return nuovo;
+}
+
+// Le foto confermate di questo telefono rilette dal server (dalla 0.46.0),
+// quando qui non ce n'è più nessuna: righe «Inviata» senza file né anteprima
+// (`dalServer`), che si vedono e non si correggono — senza i byte non c'è niente
+// da mandare. Solo quelle che il telefono non ha (per idClient), e al massimo
+// `quante`, le più recenti: il telefono tiene come promemoria le ultime N
+// inviate, e lo stesso vale per quelle ricostruite.
+export async function aggiungiDalServer(righe, quante) {
+  const presenti = new Set((await elenca()).map(r => r.id));
+  const nuove = righe
+    .filter(r => r && r.idClient && !presenti.has(r.idClient))
+    .sort((a, b) => b.inviatoIl - a.inviatoIl)
+    .slice(0, Math.max(0, quante));
+  for (const r of nuove) {
+    const record = {
+      id: r.idClient,
+      stato: 'inviata',
+      dalServer: true,
+      tipo: TIPO_ARCHIVIO,
+      genere: r.genere || 'foto',
+      estensione: '',
+      mime: '',
+      durata: 0,
+      commessa: r.commessa || '',
+      fase: r.fase || '',
+      piano: r.piano || null,
+      unita: r.unita || null,
+      prospetto: r.prospetto || null,
+      scala: r.scala || null,
+      autore: r.operatore || '',
+      nota: r.nota || '',
+      foto: null,
+      anteprima: null,
+      byte: 0,
+      nome: '',
+      dataScatto: r.dataScatto || '',
+      scattoStimato: '',
+      timestampDispositivo: '',
+      creatoIl: r.inviatoIl,
+      tentativi: 0,
+      ultimoErrore: '',
+      inviatoIl: r.inviatoIl,
+      progressivo: Number.isInteger(r.progressivo) ? r.progressivo : null,
+      urlCaricamento: '',
+      byteInviati: 0,
+      byteCaricati: true,
+    };
+    await transazione('readwrite', store => store.put(record));
+  }
+  return nuove.length;
 }

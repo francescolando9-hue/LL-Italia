@@ -26,8 +26,9 @@ import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.j
 import { impostazioniFoto } from './impostazioni.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
-import { vistaConfigura, vistaCondividi } from './configurazione.js';
+import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 // Le classi sono quelle del design system in core/ui.css, le stesse del
 // modulo Bolle. Vanno tenute allineate a quel foglio: `badge-attesa` e
@@ -313,6 +314,9 @@ async function vista(el) {
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
+      <p class="tenue foto-server-spiega">Le foto inviate restano qui come promemoria. Se le hai perse, quelle confermate degli ultimi 60 giorni si rileggono dal server, senza le immagini.</p>
+      <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
+      <p id="esito-server" class="tenue" aria-live="polite"></p>
     </section>
     <div id="foto-contatori" class="foto-contatori"></div>
     <p style="text-align:center"><a class="tenue" href="#/foto/impostazioni">Impostazioni del modulo Foto</a></p>
@@ -340,9 +344,19 @@ async function vista(el) {
   el.querySelector('#foto-avviso').addEventListener('click', () => {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
+  el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
 
   await ridisegna();
   avviaControlloRitardo();
+  // Nessuna foto inviata sul telefono: si prova a rileggerle dal server, da
+  // sole, una volta per apertura dell'app (dalla 0.46.0).
+  if (!rilettoDaSolo && storicoServerDisponibile() && navigator.onLine) {
+    const inviate = (await coda.elenca()).filter(r => r.stato === 'inviata');
+    if (inviate.length === 0 && radice === el) {
+      rilettoDaSolo = true;
+      await ricaricaDalServer(el);
+    }
+  }
   invio.avvia();
 }
 
@@ -651,6 +665,35 @@ async function eliminaBozza(id) {
   await ridisegna();
 }
 
+// Le foto confermate di questo telefono rilette dal server (dalla 0.46.0): si
+// aggiungono solo quelle che mancano, al massimo quante il telefono ne tiene
+// come promemoria («Foto inviate da conservare» nelle impostazioni).
+let rilettoDaSolo = false;
+
+async function ricaricaDalServer(el) {
+  const esito = el.querySelector('#esito-server');
+  const pulsante = el.querySelector('#ricarica-server');
+  if (!esito || !pulsante) return;
+  pulsante.disabled = true;
+  esito.textContent = 'Lettura dal server in corso…';
+  try {
+    const { righe, giorni } = await leggiInviiDalServer('foto');
+    const tenute = Number(impostazioniFoto().conservaUltime) || 0;
+    const aggiunte = await coda.aggiungiDalServer(righe.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })), tenute);
+    if (!el.isConnected) return;
+    esito.textContent = righe.length === 0
+      ? `Sul server non ci sono foto di questo telefono negli ultimi ${giorni} giorni.`
+      : `Sul server ${righe.length} foto di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0
+        ? 'qui c\'erano già le più recenti'
+        : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il telefono ne tiene ${tenute})` : ''}.`;
+    if (aggiunte > 0) await ridisegna();
+  } catch (errore) {
+    if (el.isConnected) esito.textContent = errore.message;
+  } finally {
+    pulsante.disabled = false;
+  }
+}
+
 async function ridisegna() {
   // Tutte le viste condividono lo stesso contenitore: la guardia giusta è la
   // presenza degli elementi di questa vista, non "è ancora nel documento".
@@ -838,14 +881,14 @@ async function ridisegna() {
         ? `<div class="tenue">Caricato ${percentuale}%</div>` : '';
       const riprova = r.stato === 'errore'
         ? `<button class="btn btn-secondario btn-piccolo foto-riprova" data-id="${r.id}">Riprova</button>` : '';
-      // «Rimanda» su OGNI foto inviata, non solo quando si è sbagliato
-      // cantiere: una foto venuta male o con un dato sbagliato si corregge, e
-      // una che si teme non sia arrivata si rimanda per sentirselo dire.
-      // Serve la foto sul dispositivo: rimandare una miniatura al posto
-      // dell'originale consegnerebbe all'ufficio una foto peggiore.
+      // «Correggi» su OGNI foto confermata dal server (dalla 0.46.0, era
+      // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle foto non
+      // arrivate resta «Riprova». Serve la foto sul dispositivo: rimandare una
+      // miniatura al posto dell'originale consegnerebbe all'ufficio una foto
+      // peggiore, e una riga riletta dal server la foto non ce l'ha.
       const rimanda = r.stato === 'inviata' && r.foto
         ? `<button class="btn btn-secondario btn-piccolo foto-rimanda" data-id="${r.id}">${
-          rimandoAperto === r.id ? 'Chiudi' : 'Rimanda'}</button>` : '';
+          rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
       const giaPresente = r.giaPresente
         ? '<div class="tenue">Era già in raccolta: nessun doppione creato.</div>' : '';
       // Un invio interrotto da una chiusura dell'app riparte da solo: dirlo
@@ -854,8 +897,10 @@ async function ridisegna() {
         ? '<div class="tenue">Invio interrotto da una chiusura dell’app: ripreso.</div>' : '';
       const nota = r.nota ? `<div class="tenue">${scappaHtml(r.nota)}</div>` : '';
       return `
-        <li class="foto-voce">
-          ${r.anteprima
+        <li class="foto-voce${r.dalServer ? ' foto-dal-server' : ''}">
+          ${r.dalServer
+            ? '<span class="foto-miniatura foto-senza-anteprima" title="Riletta dal server">&#9729;</span>'
+            : r.anteprima
             ? `<img class="foto-miniatura" src="${urlFoto(r.anteprima)}" alt="">`
             : r.genere === 'video'
               ? '<span class="foto-miniatura foto-senza-anteprima">&#127909;</span>'
@@ -870,7 +915,9 @@ async function ridisegna() {
               ${r.genere === 'video' ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span>` : ''}
               ${scappaHtml(etichettaCantiere(r.commessa))}${r.fase ? ` &middot; ${scappaHtml(etichettaFaseOLotto(r.fase))}` : ''}${scappaHtml(scritturaLivelli(r))} &middot; ${ora}
             </div>
-            <div class="tenue">${scappaHtml(r.autore)} &middot; ${pesoLeggibile(r.byte)}</div>
+            <div class="tenue">${scappaHtml(r.autore)} &middot; ${r.dalServer
+              ? 'riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge'
+              : pesoLeggibile(r.byte)}</div>
             ${rigaHeic(r)}
             ${nota}
             ${giaPresente}
@@ -961,7 +1008,7 @@ function disegnaRimando(tutti) {
     riquadro.dataset.id = record.id;
     riquadro.innerHTML = `
       <div class="riquadro-rimando">
-        <p class="titolo">Rimanda questa foto</p>
+        <p class="titolo">Correggi questa foto</p>
         <div class="campo">
           <label for="r-commessa">Cantiere</label>
           <select id="r-commessa">${CANTIERI.map(c =>
@@ -974,7 +1021,7 @@ function disegnaRimando(tutti) {
         </div>
         <p id="r-spiegazione" class="aiuto tenue"></p>
         <div class="azioni-alternative">
-          <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Rimanda</button>
+          <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Manda corretta</button>
         </div>
         <p id="r-esito" class="tenue"></p>
       </div>`;
@@ -989,16 +1036,16 @@ function disegnaRimando(tutti) {
 
   const letture = lettureRimando(riquadro, record);
   const pulsante = riquadro.querySelector('#r-manda');
-  pulsante.disabled = letture.mancanti.length > 0;
-  // Le due strade sono scritte sul pulsante, non nascoste dietro un unico
-  // «Rimanda»: sono due cose diverse in raccolta, e chi preme deve sapere
-  // quale delle due sta facendo.
-  pulsante.textContent = letture.cambiato ? 'Rimanda corretta' : 'Rimanda la stessa';
+  // Dalla 0.46.0 una strada sola: «Manda corretta», acceso quando qualcosa è
+  // cambiato (decisione 2 di Francesco del 02/12/2026). «Rimanda la stessa» non
+  // c'è più sulle foto confermate: il server ha già detto che è arrivata.
+  pulsante.disabled = letture.mancanti.length > 0 || !letture.cambiato;
+  pulsante.textContent = 'Manda corretta';
   riquadro.querySelector('#r-spiegazione').textContent = letture.mancanti.length > 0
-    ? `Scegli ${letture.mancanti.join(' e ')} per rimandarla.`
+    ? `Scegli ${letture.mancanti.join(' e ')} per correggerla.`
     : letture.cambiato
-      ? 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in raccolta e va annullata dall’ufficio.'
-      : 'Stesso identificativo: se era già arrivata non si crea un doppione, e l’app te lo dice.';
+      ? 'Invio nuovo, che dice quale foto corregge: in archivio la foto passa nella cartella giusta.'
+      : 'Cambia cantiere, fase, livelli o nota per correggerla.';
 }
 
 async function eseguiRimando(id) {
@@ -1006,29 +1053,25 @@ async function eseguiRimando(id) {
   const record = (await coda.elenca()).find(r => r.id === id);
   if (!riquadro || !record) return;
   const letture = lettureRimando(riquadro, record);
-  if (letture.mancanti.length > 0) return;
+  if (letture.mancanti.length > 0 || !letture.cambiato) return;
   riquadro.querySelector('#r-manda').disabled = true;
   riquadro.querySelector('#r-esito').textContent = 'In coda…';
   try {
-    if (letture.cambiato) {
-      await coda.rimandaCorretta(id, {
-        commessa: letture.commessa,
-        fase: letture.livelli.fase,
-        piano: letture.livelli.piano,
-        unita: letture.livelli.unita,
-        prospetto: letture.livelli.prospetto,
-        scala: letture.livelli.scala,
-        nota: letture.nota,
-        autore: impostazioniApp.autore || record.autore,
-      });
-      // Una foto in più che deve atterrare: va contata, altrimenti il
-      // confronto «scattate contro atterrate» non torna.
-      coda.incrementaScattate(1);
-    } else {
-      await coda.rimandaStessa(id);
-    }
+    await coda.rimandaCorretta(id, {
+      commessa: letture.commessa,
+      fase: letture.livelli.fase,
+      piano: letture.livelli.piano,
+      unita: letture.livelli.unita,
+      prospetto: letture.livelli.prospetto,
+      scala: letture.livelli.scala,
+      nota: letture.nota,
+      autore: impostazioniApp.autore || record.autore,
+    });
+    // Una foto in più che deve atterrare: va contata, altrimenti il
+    // confronto «scattate contro atterrate» non torna.
+    coda.incrementaScattate(1);
   } catch {
-    riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile rimetterla in coda: riprova.';
+    riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile mandarla corretta: riprova.';
     riquadro.querySelector('#r-manda').disabled = false;
     return;
   }
@@ -1044,6 +1087,8 @@ export default {
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',
+  // La sua parte nel QR di configurazione completo (dalla 0.46.0).
+  configurazione,
   registra(registraRotta) {
     registraRotta('#/foto', vista);
     registraRotta('#/foto/impostazioni', vistaImpostazioniFoto);

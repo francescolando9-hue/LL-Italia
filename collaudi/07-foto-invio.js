@@ -22,6 +22,9 @@ const CAMPI_ATTESI = [
   // Dalla 0.39.0: la palazzina (il «Lotto» di TN1), codice come testo oppure
   // `null`. Viaggia SEMPRE come i tre livelli, anche fuori da TN1.
   'scala',
+  // Dalla 0.46.0: l'idClient dell'invio che questa foto corregge, `null` per
+  // un invio normale. Viaggia sempre.
+  'correggeIdClient',
   'versioneApp', 'nomeFile', 'contenutoBase64',
 ];
 

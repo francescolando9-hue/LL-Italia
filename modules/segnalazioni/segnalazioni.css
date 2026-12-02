@@ -72,3 +72,11 @@
 }
 
 details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+
+/* Dalla 0.46.0: prima il cantiere, poi l'elenco per titolo, coi filtri. */
+.segn-titolo { display: block; font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
+.segn-cantiere .segn-dove { font-size: 1.05rem; }
+.segn-conta-mie { color: var(--blu); }
+.segn-filtri { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0; }
+.segn-filtro { flex: 1 1 140px; margin: 0; }
+.segn-filtro select { width: 100%; }

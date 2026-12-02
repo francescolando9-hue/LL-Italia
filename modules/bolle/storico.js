@@ -7,6 +7,13 @@ import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere }
 import { fraseFaseDaRivedere } from '../../core/errori.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
+
+// Lo storico vuoto si rilegge dal server da solo una volta per apertura
+// dell'app (dalla 0.46.0): un telefono che non ha mai mandato bolle non deve
+// chiedere al server a ogni ingresso nello storico. «Ricarica dal server» lo
+// chiede sempre.
+let rilettoDaSolo = false;
 
 const GIORNI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
@@ -80,6 +87,11 @@ export async function vistaStorico(el) {
     <section class="scheda">
       <div id="elenco-storico"></div>
     </section>
+    <section class="scheda" id="storico-server">
+      <p class="tenue">Lo storico sta su questo telefono. Se l'hai perso, le bolle confermate degli ultimi 60 giorni si rileggono dal server, senza le foto.</p>
+      <button id="ricarica-server" class="btn btn-secondario" type="button">Ricarica dal server</button>
+      <p id="esito-server" class="tenue" aria-live="polite"></p>
+    </section>
     <a class="btn btn-secondario" href="#/bolle">Torna a Bolle</a>
     <div id="visore" class="bolle-visore nascosto">
       <button id="chiudi-visore" class="bolle-chiudi" aria-label="Chiudi">&#10005;</button>
@@ -98,15 +110,54 @@ export async function vistaStorico(el) {
     disegna();
   });
   el.querySelector('#chiudi-visore').addEventListener('click', chiudiVisore);
+  el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
   collegaGesto(el.querySelector('#visore'));
 
-  // Apre il calendario sul mese dell'ultimo invio: se non si manda nulla da
-  // qualche giorno, è più utile del mese corrente vuoto.
-  if (righe.length > 0) {
-    const ultima = giornoDi(righe[0]);
-    if (ultima) mese = new Date(Number(ultima.slice(0, 4)), Number(ultima.slice(5, 7)) - 1, 1);
-  }
+  apriSulMeseDellUltima();
   disegna();
+
+  // Storico vuoto: si prova a rileggerlo dal server, da solo, una volta.
+  if (righe.length === 0 && !rilettoDaSolo && storicoServerDisponibile() && navigator.onLine) {
+    rilettoDaSolo = true;
+    await ricaricaDalServer(el);
+  }
+}
+
+// Apre il calendario sul mese dell'ultimo invio: se non si manda nulla da
+// qualche giorno, è più utile del mese corrente vuoto.
+function apriSulMeseDellUltima() {
+  if (righe.length === 0) return;
+  const ultima = giornoDi(righe[0]);
+  if (ultima) mese = new Date(Number(ultima.slice(0, 4)), Number(ultima.slice(5, 7)) - 1, 1);
+}
+
+// «Ricarica dal server» (dalla 0.46.0): le bolle confermate di questo telefono
+// negli ultimi 60 giorni. Si aggiungono solo quelle che mancano; quelle che il
+// telefono ha già restano com'erano, con la loro miniatura.
+async function ricaricaDalServer(el) {
+  const esito = el.querySelector('#esito-server');
+  const pulsante = el.querySelector('#ricarica-server');
+  if (!esito || !pulsante) return;
+  pulsante.disabled = true;
+  esito.textContent = 'Lettura dal server in corso…';
+  try {
+    const { righe: dalServer, giorni } = await leggiInviiDalServer('bolle');
+    const aggiunte = await coda.aggiungiDalServer(dalServer.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })));
+    righe = await coda.elencaStorico();
+    if (!el.isConnected) return;
+    esito.textContent = dalServer.length === 0
+      ? `Sul server non ci sono bolle di questo telefono negli ultimi ${giorni} giorni.`
+      : `Sul server ${dalServer.length} ${dalServer.length === 1 ? 'bolla' : 'bolle'} di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0 ? 'c\'erano già tutte' : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} allo storico, senza foto`}.`;
+    if (aggiunte > 0) {
+      giornoScelto = '';
+      apriSulMeseDellUltima();
+      disegna();
+    }
+  } catch (errore) {
+    if (el.isConnected) esito.textContent = errore.message;
+  } finally {
+    pulsante.disabled = false;
+  }
 }
 
 function cambiaMese(delta) {
@@ -281,9 +332,14 @@ async function mostraBolla(indice) {
   const immagine = record ? record.foto : await coda.leggiMiniatura(idClient);
   if (mia !== aperturaInCorso) return;
   if (!immagine) {
+    // Una riga riletta dal server (dalla 0.46.0) non ha mai avuto la foto su
+    // questo telefono: lo si dice con le sue parole. Senza la foto non si
+    // corregge da qui, come per una bolla con la foto potata.
     contenuto.innerHTML = `
       <p class="bolle-visore-messaggio">
-        Questa foto non è più sul dispositivo: l'originale resta nella raccolta del magazzino.
+        ${riga.dalServer
+          ? 'Bolla riletta dal server: la foto non è su questo telefono. L\'originale resta nella raccolta del magazzino; senza la foto non si può correggere da qui.'
+          : 'Questa foto non è più sul dispositivo: l\'originale resta nella raccolta del magazzino.'}
       </p>`;
     return;
   }
@@ -361,8 +417,8 @@ function riquadroCorrezione(riga) {
   const nelMenu = CANTIERI.some(c => c.codice === attuale);
   return `
     <div class="bolle-correzione" id="riquadro-correzione">
-      <p class="titolo">Cantiere o fase sbagliati?</p>
-      <p class="tenue">Rimanda la stessa foto col cantiere e la fase giusti.</p>
+      <p class="titolo">Correggi questa bolla</p>
+      <p class="tenue">Cantiere o fase sbagliati? Scegli quelli giusti: parte la stessa foto, corretta.</p>
       <div class="campo">
         <label for="cantiere-corretto">Cantiere</label>
         <select id="cantiere-corretto">
@@ -371,7 +427,7 @@ function riquadroCorrezione(riga) {
         </select>
       </div>
       ${campiLivelli('c-', false)}
-      <button id="rimanda" class="btn btn-secondario btn-piccolo" type="button" disabled>Rimanda corretta</button>
+      <button id="rimanda" class="btn btn-secondario btn-piccolo" type="button" disabled>Manda corretta</button>
       <p id="spiegazione-correzione" class="tenue"></p>
       <p id="esito-correzione" class="tenue"></p>
     </div>
@@ -409,15 +465,17 @@ function testoFase(fase, faseBolla) {
 // codice, la fase con l'etichetta.
 function domandaCorrezione(l) {
   const fase = l.cambiaFase ? testoFase(l.fase, l.faseBolla) : '';
-  if (l.cambiaCantiere) return `Rimandare questa bolla su ${l.cantiere}${fase ? `, ${fase}` : ''}?`;
-  return `Rimandare questa bolla ${fase.startsWith('senza') ? fase : `con ${fase}`}?`;
+  // Dalla 0.46.0 «Correggere», non più «Rimandare» (decisione 2 di Francesco
+  // del 02/12/2026): sulle bolle già confermate non compare mai «Rimanda».
+  if (l.cambiaCantiere) return `Correggere questa bolla su ${l.cantiere}${fase ? `, ${fase}` : ''}?`;
+  return `Correggere questa bolla ${fase.startsWith('senza') ? fase : `con ${fase}`}?`;
 }
 
 // La riga sotto il pulsante: cosa manca, o cosa cambierà.
 function rigaCorrezione(l) {
-  if (!l.cantiere) return 'Scegli il cantiere per rimandarla.';
+  if (!l.cantiere) return 'Scegli il cantiere per correggerla.';
   if (l.daRivedere) return fraseFaseDaRivedere(l.daRivedere);
-  if (!l.cambiaCantiere && !l.cambiaFase) return 'Cambia il cantiere o la fase per rimandarla.';
+  if (!l.cambiaCantiere && !l.cambiaFase) return 'Cambia il cantiere o la fase per correggerla.';
   const parti = [l.cambiaCantiere && `cantiere ${l.cantiere}`, l.cambiaFase && testoFase(l.fase, l.faseBolla)];
   return `Cambia: ${parti.filter(Boolean).join(', ')}. Invio nuovo, con un identificativo nuovo.`;
 }
@@ -457,7 +515,7 @@ function collegaCorrezione(record, riga) {
       esito.textContent = `In coda per ${l.cantiere}: la trovi nella coda invii, dove diventa verde a consegna avvenuta.`
         + ' Avvisa l\'ufficio di annullare quella sbagliata.';
     } catch {
-      esito.textContent = 'Non è stato possibile rimandarla: riprova.';
+      esito.textContent = 'Non è stato possibile mandarla corretta: riprova.';
       pulsante.disabled = false;
     }
   });
