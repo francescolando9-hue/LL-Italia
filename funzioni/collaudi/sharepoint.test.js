@@ -115,7 +115,7 @@ test('storico (0.46.0): raccolta giusta, filtro sul dispositivo e sui 60 giorni,
   risposte.push({ value: [] });
   await a.storicoInvii('foto', 'disp-0001-abcd', new Date('2026-10-03T08:00:00Z'));
   const [bolle, foto] = richieste.filter(r => r.indirizzo.startsWith(SITO));
-  assert.match(bolle.indirizzo, /lists\/getbytitle\('BolleInArrivo'\)\/items\?\$select=IdClient,Commessa,Fase,Operatore,DataScatto,Progressivo,IdBolla,Pagina,Pagine,Created&\$filter=\(IdDispositivo eq 'disp-0001-abcd'\) and \(Created ge datetime'2026-10-03T08:00:00Z'\)&\$orderby=Created desc&\$top=500$/);
+  assert.match(bolle.indirizzo, /lists\/getbytitle\('BolleInArrivo'\)\/items\?\$select=IdClient,Commessa,Fase,Operatore,DataScatto,Progressivo,Created&\$filter=\(IdDispositivo eq 'disp-0001-abcd'\) and \(Created ge datetime'2026-10-03T08:00:00Z'\)&\$orderby=Created desc&\$top=500$/);
   assert.match(foto.indirizzo, /lists\/getbytitle\('FotoCantiere'\)\/items\?\$select=IdClient,Commessa,Fase,Piano,Unita,Prospetto,Scala,/);
   for (const r of [bolle, foto]) assert.equal(r.method || 'GET', 'GET');
 });

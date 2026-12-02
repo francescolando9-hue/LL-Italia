@@ -386,8 +386,11 @@ function rigaStorico(tipo, r) {
     progressivo: Number.isFinite(Number(r.Progressivo)) && r.Progressivo !== null && r.Progressivo !== '' ? Number(r.Progressivo) : null,
     arrivatoIl: r.Created || '',
   };
+  // `BolleInArrivo` non ha colonne per la bolla a più pagine (riscontro del
+  // 02/12/2026; la raccolta è del Magazzino e qui non si cambia): ogni pagina
+  // arrivata torna come una bolla a sé, di una pagina, con la sua chiave.
   if (tipo === 'bolle') {
-    return { ...comuni, idBolla: r.IdBolla || '', pagina: Number(r.Pagina) || 1, pagine: Number(r.Pagine) || 1 };
+    return { ...comuni, idBolla: r.IdClient || '', pagina: 1, pagine: 1 };
   }
   return {
     ...comuni,

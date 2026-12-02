@@ -30,10 +30,14 @@ const COLONNE_FACOLTATIVE = ['Titolo'];
 const RILETTURA_COLONNE_MS = 10 * 60 * 1000;
 // Lo storico degli invii (dalla 0.46.0): le colonne delle due raccolte, come
 // le scrivono i due flow. `Created` è l'arrivo in raccolta.
+// Dalla 0.47.0 le bolle non chiedono più `IdBolla`, `Pagina` e `Pagine`: in
+// `BolleInArrivo` non esistono, e la lettura rispondeva 500 (riscontro del
+// 02/12/2026). Ogni campo chiesto qui deve stare nell'elenco dei campi veri di
+// collaudi/campi-veri.test.js, che diventa rosso altrimenti.
 const CAMPI_STORICO = {
   foto: ['IdClient', 'Commessa', 'Fase', 'Piano', 'Unita', 'Prospetto', 'Scala', 'Operatore', 'DataScatto',
     'Progressivo', 'Genere', 'Nota', 'Created'],
-  bolle: ['IdClient', 'Commessa', 'Fase', 'Operatore', 'DataScatto', 'Progressivo', 'IdBolla', 'Pagina', 'Pagine', 'Created'],
+  bolle: ['IdClient', 'Commessa', 'Fase', 'Operatore', 'DataScatto', 'Progressivo', 'Created'],
 };
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
