@@ -98,9 +98,9 @@ export function titoloDi(s) {
 }
 
 // La «zona» di una segnalazione per il filtro «Alloggio»: l'alloggio, oppure
-// le parti comuni, oppure tutto il cantiere. `TuttoCantiere` oggi l'app non lo
-// manda (specifica 0.46.0 §5, fermata: c'è già «Tutto l'edificio» fra le parti
-// comuni): il filtro lo offre solo se arriva nei dati.
+// le parti comuni (che comprendono tutto il cantiere: «Tutto l'edificio»). Un solo
+// luogo per tutto il cantiere, decisione di Francesco del 02/12/2026: `TuttoCantiere`
+// l'app non lo manda; il filtro lo offre solo se arrivasse nei dati.
 export function zonaDi(s) {
   if (s.ambito === 'Alloggio') return s.unita ? `u:${s.unita}` : 'u:';
   if (s.ambito === 'TuttoCantiere') return 'tc';
@@ -737,7 +737,7 @@ function vistaNuova(el) {
         <fieldset class="campo segn-ambito">
           <legend>Dove</legend>
           <label><input type="radio" name="ambito" value="Alloggio"> Un alloggio</label>
-          <label><input type="radio" name="ambito" value="Parte comune"> Parti comuni</label>
+          <label><input type="radio" name="ambito" value="Parte comune"> Parti comuni o tutto il cantiere</label>
         </fieldset>
         <div id="dove"></div>
         <div class="campo">
