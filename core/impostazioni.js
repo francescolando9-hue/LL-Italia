@@ -106,6 +106,11 @@ export function vistaImpostazioniApp(el) {
       </div>
       <button id="copia-dispositivo" class="btn btn-secondario" type="button">Copia identificativo</button>
     </section>
+    <section class="scheda">
+      <h2>Telefoni nuovi</h2>
+      <p class="tenue">Un solo codice che configura insieme Bolle, Foto e Segnalazioni, con le impostazioni di questo telefono. Chi ha già l'app configurata non deve usarlo.</p>
+      <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">QR di configurazione completo</a>
+    </section>
     <p style="text-align:center"><a class="tenue" href="#/informazioni">Informazioni sull'app</a></p>
   `;
   el.querySelector('#modulo-impostazioni').addEventListener('submit', evento => {

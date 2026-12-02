@@ -20,7 +20,7 @@ import {
   impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, configurato, elencoSalvato, storiaSalvata,
   normalizzaEndpoint, POSSONO_APRIRE, COORDINANO,
 } from './impostazioni.js';
-import { vistaConfigura, vistaCondividi } from './configurazione.js';
+import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
@@ -31,6 +31,7 @@ import {
   anagraficaNota, eUrbanizzazione, unitaDi, pianiDi, corpiDistinti, scaleDi, etichettaScala,
 } from '../../core/anagrafica.js';
 import { messaggioSalvataggio } from '../../core/errori.js';
+import { registraAccessoServer } from '../../core/storico-server.js';
 
 const ROTTA = '#/segnalazioni';
 // Ogni quanto, al massimo, l'apertura dell'app rilegge l'elenco dal server.
@@ -79,6 +80,31 @@ function fraseGiorni(n) {
 export function luogo(s) {
   if (s.ambito === 'Alloggio') return s.unita ? `alloggio ${s.unita}` : 'alloggio';
   return s.parteComune || 'parti comuni';
+}
+
+// Il titolo (dalla 0.46.0, obbligatorio all'apertura, fino a 40 caratteri).
+// Le segnalazioni aperte prima non ce l'hanno: si mostrano le prime parole del
+// testo, fino a 40 caratteri, tagliate a una parola intera quando si può.
+export const TITOLO_MASSIMO = 40;
+
+export function titoloDi(s) {
+  const titolo = String(s.titolo || '').trim();
+  if (titolo) return titolo.slice(0, TITOLO_MASSIMO);
+  const testo = String(s.testo || '').replace(/\s+/g, ' ').trim();
+  if (testo.length <= TITOLO_MASSIMO) return testo;
+  const taglio = testo.slice(0, TITOLO_MASSIMO);
+  const spazio = taglio.lastIndexOf(' ');
+  return `${(spazio >= 15 ? taglio.slice(0, spazio) : taglio).trim()}…`;
+}
+
+// La «zona» di una segnalazione per il filtro «Alloggio»: l'alloggio, oppure
+// le parti comuni (che comprendono tutto il cantiere: «Tutto l'edificio»). Un solo
+// luogo per tutto il cantiere, decisione di Francesco del 02/12/2026: `TuttoCantiere`
+// l'app non lo manda; il filtro lo offre solo se arrivasse nei dati.
+export function zonaDi(s) {
+  if (s.ambito === 'Alloggio') return s.unita ? `u:${s.unita}` : 'u:';
+  if (s.ambito === 'TuttoCantiere') return 'tc';
+  return 'pc';
 }
 
 // La storia di una segnalazione con le foto al loro posto (dalla 0.44.0). Ogni
@@ -148,7 +174,7 @@ export function segnalazioniDelTelefono(dalServer, elementi) {
     if (p.azione === 'apertura' && !s) {
       s = {
         id: null, idSegnalazione: p.idSegnalazione, commessa: p.commessa, ambito: p.ambito, piano: p.piano,
-        unita: p.unita, parteComune: p.parteComune, testo: p.testo, apertaDa: p.autore, apertaIl: '',
+        unita: p.unita, parteComune: p.parteComune, titolo: p.titolo || '', testo: p.testo, apertaDa: p.autore, apertaIl: '',
         stato: 'Aperta', toccaA: p.passaA || p.autore, numeroFoto: (p.foto || []).length + fotoLocali(p.idSegnalazione),
         ultimoOperatore: p.autore, ultimaNota: p.testo, locale: true,
       };
@@ -214,12 +240,16 @@ function rigaSegnalazione(s) {
   const numero = s.id ? `n. ${s.id}` : 'nuova';
   const quando = s.locale ? 'in invio' : fraseGiorni(giorniDa(s.ultimoIntervento || s.apertaIl));
   const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA ? ` · da ${scappaHtml(s.ultimoOperatore)}` : '';
-  const testo = String(s.ultimaNota || s.testo || '').slice(0, 90);
+  // Dalla 0.46.0 la riga porta il titolo; l'ultima nota resta sotto, più
+  // tenue, quando dice qualcosa di diverso dal testo d'apertura (è il «ho
+  // fatto la mia parte» di chi l'ha passata).
+  const nota = s.ultimaNota && s.ultimaNota !== s.testo ? String(s.ultimaNota).slice(0, 90) : '';
   return `
     <li>
       <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
         <span class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</span>
-        <span class="segn-testo">${scappaHtml(testo)}</span>
+        <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
+        ${nota ? `<span class="segn-testo tenue">${scappaHtml(nota)}</span>` : ''}
         <span class="segn-meta tenue">${numero}${da}${quando ? ` · ${quando}` : ''}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
       </a>
     </li>`;
@@ -265,6 +295,7 @@ async function vista(el) {
 }
 
 async function ridisegna() {
+  if (inVista(`${ROTTA}/cantiere`)) { await ridisegnaCantiere(); return; }
   const el = radice;
   if (!el || !el.isConnected || !inVista()) return;
   const { passi, elenco, segnalazioni } = await statoAttuale();
@@ -272,7 +303,6 @@ async function ridisegna() {
   if (!inVista()) return;
   const nome = io();
   const mie = toccanoA(segnalazioni, nome);
-  const aperte = segnalazioni.filter(s => s.stato === 'Aperta' && s.toccaA !== nome);
   const chiuse = segnalazioni.filter(s => s.stato === 'Chiusa');
   const inCoda = passi.filter(p => p.stato !== 'inviata');
   const rifiutati = passi.filter(p => p.stato === 'inviata' && invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
@@ -285,8 +315,9 @@ async function ridisegna() {
     }
     return [...gruppi.keys()].sort().map(c => `
       <h3 class="segn-gruppo">${scappaHtml(etichettaCantiere(c))}</h3>
-      <ul class="segn-elenco">${gruppi.get(c).map(rigaSegnalazione).join('')}</ul>`).join('');
+      <ul class="segn-elenco">${gruppi.get(c).map(rigaTitolo).join('')}</ul>`).join('');
   };
+  const cantieri = contaPerCantiere(segnalazioni, nome);
 
   el.innerHTML = `
     ${puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
@@ -305,9 +336,11 @@ async function ridisegna() {
         <h2>Non registrati</h2>
         <ul class="segn-elenco">${righeRifiutati(rifiutati).join('')}</ul>
       </section>` : ''}
-    <section class="scheda">
+    <section class="scheda" id="segn-cantieri">
       <h2>Aperte</h2>
-      ${aperte.length > 0 ? perCantiere(aperte) : '<p class="tenue">Nessun\'altra segnalazione aperta.</p>'}
+      ${cantieri.length > 0 ? `
+        <p class="tenue">Scegli il cantiere.</p>
+        <ul class="segn-elenco">${cantieri.map(rigaCantiere).join('')}</ul>` : '<p class="tenue">Nessuna segnalazione aperta.</p>'}
     </section>
     ${chiuse.length > 0 ? `
       <details class="scheda">
@@ -349,6 +382,160 @@ async function ridisegna() {
     for (const id of ids) await coda.elimina(id);
     await ridisegna();
   }));
+}
+
+// --- Prima il cantiere, poi l'elenco per titolo (dalla 0.46.0) -------------------
+// Specifica 0.46.0 §4 e §6. La prima schermata ha una riga per cantiere, col
+// numero delle aperte e di quelle che toccano a chi ha il telefono; il tocco
+// porta all'elenco di quel cantiere, una riga per segnalazione col solo
+// titolo, il luogo breve e lo stato.
+
+export function contaPerCantiere(segnalazioni, nome) {
+  const conti = new Map();
+  for (const s of segnalazioni) {
+    if (s.stato !== 'Aperta') continue;
+    if (!conti.has(s.commessa)) conti.set(s.commessa, { commessa: s.commessa, aperte: 0, mie: 0 });
+    const c = conti.get(s.commessa);
+    c.aperte += 1;
+    if (nome && s.toccaA === nome) c.mie += 1;
+  }
+  return [...conti.values()].sort((a, b) => String(a.commessa).localeCompare(String(b.commessa)));
+}
+
+function rigaCantiere(c) {
+  return `
+    <li>
+      <a class="segn-riga segn-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}" data-commessa="${scappaHtml(c.commessa)}">
+        <span class="segn-dove">${scappaHtml(etichettaCantiere(c.commessa))}</span>
+        <span class="segn-meta"><span class="segn-conta-aperte">${c.aperte} ${c.aperte === 1 ? 'aperta' : 'aperte'}</span>${c.mie > 0 ? ` · <strong class="segn-conta-mie">${c.mie} ${c.mie === 1 ? 'tocca' : 'toccano'} a te</strong>` : ''}</span>
+      </a>
+    </li>`;
+}
+
+function statoBreve(s) {
+  if (s.stato === 'Chiusa') return 'chiusa';
+  return s.toccaA ? `tocca a ${s.toccaA}` : 'aperta';
+}
+
+function rigaTitolo(s) {
+  const numero = s.id ? `n. ${s.id}` : 'nuova';
+  return `
+    <li>
+      <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
+        <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
+        <span class="segn-meta tenue">${scappaHtml(luogo(s))} · ${scappaHtml(statoBreve(s))} · ${numero}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+      </a>
+    </li>`;
+}
+
+// I filtri dell'elenco di un cantiere. Ognuno ha le sue opzioni, ricavate
+// dalle aperte di quel cantiere, e la sua prova; si combinano (vale la
+// segnalazione che passa tutti). Il valore '' è sempre «Tutti».
+//
+// Posto per il terzo filtro: «a carico di» (l'impresa), che arriverà col campo
+// omonimo (specifica 0.46.0 §6: non si disegna adesso). Basterà aggiungere qui
+// un oggetto come gli altri due, con `chiave: 'impresa'`.
+const ETICHETTE_ZONA = { pc: 'Parti comuni', tc: 'Tutto il cantiere' };
+
+export const FILTRI = [
+  {
+    chiave: 'tocca',
+    etichetta: 'A chi tocca',
+    opzioni(aperte, nome) {
+      const persone = [...new Set(aperte.map(s => s.toccaA).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      return persone.map(p => ({ valore: p, testo: p === nome ? `${p} (tu)` : p }));
+    },
+    passa: (s, valore) => s.toccaA === valore,
+  },
+  {
+    chiave: 'alloggio',
+    etichetta: 'Alloggio',
+    opzioni(aperte) {
+      const zone = new Set(aperte.map(zonaDi));
+      const alloggi = [...zone].filter(z => z.startsWith('u:') && z.length > 2).sort((a, b) => a.localeCompare(b, 'it', { numeric: true }));
+      const opzioni = alloggi.map(z => ({ valore: z, testo: z.slice(2) }));
+      opzioni.push({ valore: 'pc', testo: ETICHETTE_ZONA.pc });
+      if (zone.has('tc')) opzioni.push({ valore: 'tc', testo: ETICHETTE_ZONA.tc });
+      return opzioni;
+    },
+    passa: (s, valore) => zonaDi(s) === valore,
+  },
+];
+
+export function filtra(segnalazioni, scelte) {
+  return segnalazioni.filter(s => FILTRI.every(f => !scelte[f.chiave] || f.passa(s, scelte[f.chiave])));
+}
+
+// Le scelte dei filtri restano finché si resta nello stesso cantiere: si
+// apre una scheda, si torna indietro, e l'elenco è filtrato come prima.
+let filtriCantiere = { commessa: '', scelte: {} };
+let radiceCantiere = null;
+
+async function vistaCantiere(el, _sotto, parametri) {
+  assicuraStile();
+  fermaDettatura();
+  radiceCantiere = el;
+  const commessa = parametri.get('c') || '';
+  if (filtriCantiere.commessa !== commessa) filtriCantiere = { commessa, scelte: {} };
+  // «Tocca a te» come scorciatoia: `?tocca=me` apre il cantiere già filtrato.
+  if (parametri.get('tocca') === 'me' && io()) filtriCantiere.scelte.tocca = io();
+  await ridisegnaCantiere();
+  if (configurato() && navigator.onLine) {
+    try {
+      await invio.leggiElenco();
+      await ridisegnaCantiere();
+    } catch {
+      // Resta l'elenco salvato, con la sua ora in fondo.
+    }
+  }
+}
+
+async function ridisegnaCantiere() {
+  const el = radiceCantiere;
+  if (!el || !el.isConnected || !inVista(`${ROTTA}/cantiere`)) return;
+  const { elenco, segnalazioni } = await statoAttuale();
+  if (!inVista(`${ROTTA}/cantiere`)) return;
+  const nome = io();
+  const { commessa, scelte } = filtriCantiere;
+  const aperte = segnalazioni.filter(s => s.stato === 'Aperta' && s.commessa === commessa);
+  const mie = aperte.filter(s => nome && s.toccaA === nome).length;
+  // Una scelta rimasta da un elenco precedente che non ha più righe (la
+  // segnalazione è stata chiusa) si lascia nel menù: sparirebbe da sotto il
+  // dito di chi l'ha scelta.
+  const selettore = f => {
+    const opzioni = f.opzioni(aperte, nome);
+    const scelta = scelte[f.chiave] || '';
+    if (scelta && !opzioni.some(o => o.valore === scelta)) {
+      opzioni.push({ valore: scelta, testo: f.chiave === 'alloggio' ? (ETICHETTE_ZONA[scelta] || scelta.slice(2)) : scelta });
+    }
+    return `
+      <div class="campo segn-filtro">
+        <label for="filtro-${f.chiave}">${f.etichetta}</label>
+        <select id="filtro-${f.chiave}" data-filtro="${f.chiave}">
+          <option value="">Tutti</option>
+          ${opzioni.map(o => `<option value="${scappaHtml(o.valore)}"${o.valore === scelta ? ' selected' : ''}>${scappaHtml(o.testo)}</option>`).join('')}
+        </select>
+      </div>`;
+  };
+  const visibili = filtra(aperte, scelte);
+  el.innerHTML = `
+    <section class="scheda" id="segn-cantiere">
+      <h2>${scappaHtml(etichettaCantiere(commessa))}</h2>
+      <p class="tenue">${aperte.length} ${aperte.length === 1 ? 'aperta' : 'aperte'}${mie > 0 ? ` · ${mie} ${mie === 1 ? 'tocca' : 'toccano'} a te` : ''}</p>
+      ${mie > 0 && scelte.tocca !== nome ? `<button class="btn btn-secondario btn-piccolo" type="button" id="solo-mie">Tocca a te (${mie})</button>` : ''}
+      <div class="segn-filtri">${FILTRI.map(selettore).join('')}</div>
+      ${visibili.length > 0
+    ? `<ul class="segn-elenco" id="segn-titoli">${visibili.map(rigaTitolo).join('')}</ul>`
+    : `<p class="tenue" id="segn-nessuna">${aperte.length > 0 ? 'Nessuna segnalazione aperta con questi filtri.' : 'Nessuna segnalazione aperta in questo cantiere.'}</p>`}
+    </section>
+    <p class="tenue">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
+    <a class="btn btn-secondario" id="indietro" href="${ROTTA}">Indietro</a>`;
+  el.querySelectorAll('[data-filtro]').forEach(s => s.addEventListener('change', () => {
+    filtriCantiere.scelte[s.dataset.filtro] = s.value;
+    ridisegnaCantiere();
+  }));
+  const soloMie = el.querySelector('#solo-mie');
+  if (soloMie) soloMie.addEventListener('click', () => { filtriCantiere.scelte.tocca = nome; ridisegnaCantiere(); });
 }
 
 const NOMI_AZIONE = {
@@ -550,10 +737,15 @@ function vistaNuova(el) {
         <fieldset class="campo segn-ambito">
           <legend>Dove</legend>
           <label><input type="radio" name="ambito" value="Alloggio"> Un alloggio</label>
-          <label><input type="radio" name="ambito" value="Parte comune"> Parti comuni</label>
+          <label><input type="radio" name="ambito" value="Parte comune"> Parti comuni o tutto il cantiere</label>
         </fieldset>
         <div id="dove"></div>
-        ${campiTesto('', 'Cosa c\'è', 'Per esempio: il condizionatore non parte, sentiti gli elettrici')}
+        <div class="campo">
+          <label for="titolo">Titolo</label>
+          <input id="titolo" type="text" maxlength="${TITOLO_MASSIMO}" autocomplete="off" placeholder="Per esempio: condizionatore non parte">
+          <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO} · è la riga che gli altri vedono nell'elenco.</p>
+        </div>
+        ${campiTesto('', 'Cosa c\'è','Per esempio: il condizionatore non parte, sentiti gli elettrici')}
         ${campiFoto('')}
         <div class="campo">
           <label for="passa-a">Deve passare <span class="tenue">(facoltativo)</span></label>
@@ -618,6 +810,10 @@ function vistaNuova(el) {
 
   fermaDettatura = collegaDettatura(el.querySelector('#detta'), el.querySelector('#testo'), el.querySelector('#avviso-detta'));
   collegaFoto(el, '');
+  const campoTitolo = el.querySelector('#titolo');
+  campoTitolo.addEventListener('input', () => {
+    el.querySelector('#titolo-conta').textContent = String(campoTitolo.value.length);
+  });
 
   el.querySelector('#form-nuova').addEventListener('submit', async evento => {
     evento.preventDefault();
@@ -651,13 +847,15 @@ function vistaNuova(el) {
       pezzi.push(piano ? sceltaPiano.selectedOptions[0].textContent.trim() : 'Tutto l\'edificio');
       parteComune = pezzi.join(' · ');
     }
+    const titolo = campoTitolo.value.replace(/\s+/g, ' ').trim().slice(0, TITOLO_MASSIMO);
+    if (!titolo) return mostra('Scrivi il titolo: è la riga che gli altri vedono nell\'elenco.');
     if (!testo) return mostra('Scrivi (o detta) cosa c\'è.');
     const bottone = el.querySelector('#invia-segnalazione');
     bottone.disabled = true;
     fermaDettatura();
     try {
       await coda.accoda({
-        azione: 'apertura', autore: io(), passaA: el.querySelector('#passa-a').value, testo,
+        azione: 'apertura', autore: io(), passaA: el.querySelector('#passa-a').value, titolo, testo,
         commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob),
       });
     } catch (e) {
@@ -705,7 +903,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
 
   el.innerHTML = `
     <section class="scheda">
-      <h2>${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</h2>
+      <h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>
+      <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
       <p class="tenue">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>
       <p class="segn-testo-pieno">${scappaHtml(s.testo || '')}</p>
       <dl class="info-elenco">
@@ -744,6 +943,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : ''}
+    ${s.commessa ? `<a class="btn btn-secondario" id="torna-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">Torna a ${scappaHtml(etichettaCantiere(s.commessa))}</a>` : ''}
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
 
   const disegnaStoria = storia => {
@@ -881,8 +1081,19 @@ export default {
   titolo: 'Segnalazioni',
   descrizione: 'Problemi negli alloggi e nelle parti comuni: chi apre, chi passa, chi chiude',
   icona: '📋',
+  // La sua parte nel QR di configurazione completo (dalla 0.46.0).
+  configurazione,
   registra(registraRotta) {
+    // Lo storico di bolle e foto riletto dal server passa dall'indirizzo
+    // dell'elenco e dal codice di questo modulo (dalla 0.46.0): la shell non
+    // importa il modulo, è il modulo che le dice dove leggerli.
+    registraAccessoServer(() => {
+      if (!configurato()) return null;
+      const i = impostazioniSegnalazioni();
+      return { indirizzo: normalizzaEndpoint(i.endpointElenco), token: i.token };
+    });
     registraRotta(ROTTA, vista);
+    registraRotta(`${ROTTA}/cantiere`, vistaCantiere);
     registraRotta(`${ROTTA}/nuova`, vistaNuova);
     registraRotta(`${ROTTA}/scheda`, vistaScheda);
     registraRotta(`${ROTTA}/impostazioni`, vistaImpostazioni);

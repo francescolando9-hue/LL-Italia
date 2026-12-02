@@ -98,6 +98,12 @@ export function corpoInvio(record, impostazioni, contenutoBase64, dispositivo = 
     // senza colonne. Dove il dato non c'è si manda null, mai ''.
     durataSecondi: Number(record.durata) || 0,
     idClient: record.id,
+    // L'invio che questa foto corregge (dalla 0.46.0): l'idClient della foto
+    // già mandata da cui è partito «Manda corretta», `null` per un invio
+    // normale. Viaggia sempre, come `scala`. Il flow lo scrive nella colonna
+    // `CorreggeIdClient`; l'archiviatore, se l'impronta è la stessa e il
+    // dispositivo pure, sposta il file nella cartella nuova.
+    correggeIdClient: record.correggeIdClient || null,
     // Titolare della sequenza: raggrupparla per «operatore», che è testo
     // libero, la spezzerebbe a ogni grafia diversa del nome.
     idDispositivo: dispositivo,

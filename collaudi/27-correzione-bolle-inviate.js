@@ -1,11 +1,11 @@
-// «Bolle inviate»: «Cantiere o fase sbagliati?» (dalla 0.41.1).
+// «Bolle inviate»: «Correggi questa bolla» (dalla 0.41.1).
 //
 // Decisione di Francesco del 27/10/2026: dal visore di una bolla inviata si
 // rimanda la bolla perché è sbagliata la fase, o il cantiere, o tutti e due.
 // Prima il riquadro era «Cantiere sbagliato?»: un menù dei soli ALTRI
 // cantieri, e la bolla ripartiva con la fase di prima, anche se tolta. Ora:
 // - due menù che partono dai valori della bolla (cantiere e fase), il pulsante
-//   «Rimanda corretta» acceso solo se è cambiato almeno uno dei due;
+//   «Manda corretta» acceso solo se è cambiato almeno uno dei due;
 // - la fase della bolla non si perde in silenzio (regola 1, come nella Coda
 //   invii, collaudo 26);
 // - la conferma e la riga sotto il pulsante dicono solo le parti che cambiano
@@ -34,7 +34,7 @@ const idBolla = id => `00000000-0000-4000-8000-0000000271${id.slice(1).padStart(
 const AVVERTENZA = /quella già inviata su \S+ resta in magazzino e va annullata dall'ufficio\./;
 
 module.exports = {
-  nome: 'Bolle inviate: «Cantiere o fase sbagliati?», dai valori della bolla, e comandi mai coperti',
+  nome: 'Bolle inviate: «Correggi questa bolla», dai valori della bolla, e comandi mai coperti',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const { contesto, pagina, errori } = await nuovoTelefono(browser);
@@ -154,7 +154,7 @@ module.exports = {
       return tutti.length;
     });
     const descrivi = s => `${s.cantiere || '(nessuno)'} · ${s.fase || '(nessuna)'} · ${s.spento ? 'spento' : 'acceso'} · «${s.riga}»`;
-    const fraseCaso = (fase, scelta) => `La fase «${fase}» non è fra quelle che si possono scegliere per questo cantiere: scegli ${scelta} per rimandarla.`;
+    const fraseCaso = (fase, scelta) => `La fase «${fase}» non è fra quelle che si possono scegliere per questo cantiere: scegli ${scelta} per correggerla.`;
 
     // ================================================================ caso 17
     // Prima di tutto, con l'elenco com'è: i comandi del riquadro non sono mai
@@ -220,14 +220,14 @@ module.exports = {
     await apri('b1');
     let s = await riquadro();
     registro.dice('riquadro', s);
-    registro.controlla('caso 7 · il riquadro si chiama «Cantiere o fase sbagliati?»', s.titolo === 'Cantiere o fase sbagliati?', s.titolo);
+    registro.controlla('caso 7 · il riquadro si chiama «Correggi questa bolla»', s.titolo === 'Correggi questa bolla', s.titolo);
     registro.controlla('caso 7 · cantiere MAR e fase «Strutture» selezionati: i valori della bolla',
       s.cantiere === 'MAR' && s.fase === 'Strutture', `${s.cantiere} · ${s.fase}`);
     registro.controlla('caso 7 · il menù ha tutti gli otto cantieri, compreso quello della bolla, e nessun segnaposto',
       s.vociCantiere.length === 8 && s.vociCantiere.includes('MAR') && !s.vociCantiere.includes(''), s.vociCantiere.join(' '));
-    registro.controlla('caso 7 · il pulsante «Rimanda corretta» è spento', s.spento === true && s.pulsante === 'Rimanda corretta', descrivi(s));
-    registro.controlla('caso 7 · la riga dice cosa manca: «Cambia il cantiere o la fase per rimandarla.»',
-      s.riga === 'Cambia il cantiere o la fase per rimandarla.', `«${s.riga}»`);
+    registro.controlla('caso 7 · il pulsante «Manda corretta» è spento', s.spento === true && s.pulsante === 'Manda corretta', descrivi(s));
+    registro.controlla('caso 7 · la riga dice cosa manca: «Cambia il cantiere o la fase per correggerla.»',
+      s.riga === 'Cambia il cantiere o la fase per correggerla.', `«${s.riga}»`);
 
     // ================================================================ caso 8
     registro.titolo('Caso 8 · cambia solo la fase, in «Murature»');
@@ -237,8 +237,8 @@ module.exports = {
     registro.controlla('caso 8 · la riga dice cosa cambierà', s.riga === 'Cambia: fase Murature. Invio nuovo, con un identificativo nuovo.', `«${s.riga}»`);
     let esito = await rimanda();
     registro.dice('conferma', esito.conferma.replace(/\n+/g, ' / '));
-    registro.controlla('caso 8 · la conferma: «Rimandare questa bolla con fase Murature?», e l’avvertenza di oggi',
-      esito.domanda === 'Rimandare questa bolla con fase Murature?' && AVVERTENZA.test(esito.conferma), esito.domanda);
+    registro.controlla('caso 8 · la conferma: «Correggere questa bolla con fase Murature?», e l’avvertenza di oggi',
+      esito.domanda === 'Correggere questa bolla con fase Murature?' && AVVERTENZA.test(esito.conferma), esito.domanda);
     let p = esito.partita;
     registro.dice('partita', p && `idClient ${p.idClient} · ${p.commessa} · ${p.fase} · idBolla ${p.idBolla} · pag. ${p.pagina}/${p.pagine}`);
     registro.controlla('caso 8 · parte su MAR con fase Murature, identificativo nuovo, stessa pagina della stessa bolla',
@@ -254,7 +254,7 @@ module.exports = {
     registro.controlla('caso 9 · la fase resta «Strutture» e il pulsante si accende', s.fase === 'Strutture' && s.spento === false, descrivi(s));
     registro.controlla('caso 9 · la riga: «Cambia: cantiere MNG. …»', s.riga === 'Cambia: cantiere MNG. Invio nuovo, con un identificativo nuovo.', `«${s.riga}»`);
     esito = await rimanda();
-    registro.controlla('caso 9 · la conferma: «Rimandare questa bolla su MNG?»', esito.domanda === 'Rimandare questa bolla su MNG?', esito.domanda);
+    registro.controlla('caso 9 · la conferma: «Correggere questa bolla su MNG?»', esito.domanda === 'Correggere questa bolla su MNG?', esito.domanda);
     p = esito.partita;
     registro.controlla('caso 9 · parte su MNG con fase Strutture',
       Boolean(p) && p.commessa === 'MNG' && p.fase === 'Strutture' && p.idClient !== idClient('b1'), p ? `${p.commessa} · ${p.fase}` : 'niente partito');
@@ -269,8 +269,8 @@ module.exports = {
     registro.controlla('caso 10 · la riga: «Cambia: cantiere MNG, fase Murature. …»',
       s.riga === 'Cambia: cantiere MNG, fase Murature. Invio nuovo, con un identificativo nuovo.', `«${s.riga}»`);
     esito = await rimanda();
-    registro.controlla('caso 10 · la conferma: «Rimandare questa bolla su MNG, fase Murature?»',
-      esito.domanda === 'Rimandare questa bolla su MNG, fase Murature?', esito.domanda);
+    registro.controlla('caso 10 · la conferma: «Correggere questa bolla su MNG, fase Murature?»',
+      esito.domanda === 'Correggere questa bolla su MNG, fase Murature?', esito.domanda);
     p = esito.partita;
     registro.controlla('caso 10 · parte coi due valori nuovi', Boolean(p) && p.commessa === 'MNG' && p.fase === 'Murature',
       p ? `${p.commessa} · ${p.fase}` : 'niente partito');
@@ -297,7 +297,7 @@ module.exports = {
     registro.controlla('D3 · il pulsante si accende e la riga dice «Cambia: senza fase. …»',
       s.spento === false && s.riga === 'Cambia: senza fase. Invio nuovo, con un identificativo nuovo.', descrivi(s));
     esito = await rimanda();
-    registro.controlla('D3 · la conferma: «Rimandare questa bolla senza fase?»', esito.domanda === 'Rimandare questa bolla senza fase?', esito.domanda);
+    registro.controlla('D3 · la conferma: «Correggere questa bolla senza fase?»', esito.domanda === 'Correggere questa bolla senza fase?', esito.domanda);
     p = esito.partita;
     registro.controlla('D3 · parte su MAR senza fase, perché l’ha deciso chi la rimanda',
       Boolean(p) && p.commessa === 'MAR' && p.fase === '', p ? `${p.commessa} · ${JSON.stringify(p.fase)}` : 'niente partito');
@@ -331,7 +331,7 @@ module.exports = {
     registro.controlla('caso 12 · scelto «Lotto 1» si accende, e la riga: «Cambia: cantiere SNU, Lotto 1. …»',
       s.spento === false && s.riga === 'Cambia: cantiere SNU, Lotto 1. Invio nuovo, con un identificativo nuovo.', descrivi(s));
     esito = await rimanda();
-    registro.controlla('caso 12 · la conferma: «Rimandare questa bolla su SNU, Lotto 1?»', esito.domanda === 'Rimandare questa bolla su SNU, Lotto 1?', esito.domanda);
+    registro.controlla('caso 12 · la conferma: «Correggere questa bolla su SNU, Lotto 1?»', esito.domanda === 'Correggere questa bolla su SNU, Lotto 1?', esito.domanda);
     p = esito.partita;
     registro.controlla('caso 12 · parte su SNU con Lotto1', Boolean(p) && p.commessa === 'SNU' && p.fase === 'Lotto1',
       p ? `${p.commessa} · ${p.fase}` : 'niente partito');
@@ -375,7 +375,7 @@ module.exports = {
     registro.controlla('D4 · il menù parte da «— scegli il cantiere —», non dalla prima voce',
       s.cantiere === '' && s.voceCantiere === '— scegli il cantiere —' && s.vociCantiere.length === 9, `«${s.voceCantiere}» · ${s.vociCantiere.length} voci`);
     registro.controlla('D4 · pulsante spento, e la riga chiede il cantiere',
-      s.spento === true && s.riga === 'Scegli il cantiere per rimandarla.', descrivi(s));
+      s.spento === true && s.riga === 'Scegli il cantiere per correggerla.', descrivi(s));
     await scegliCantiere('MAR');
     s = await riquadro();
     registro.controlla('D4 · scelto MAR, la fase della bolla resta e il pulsante si accende',

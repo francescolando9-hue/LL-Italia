@@ -5,7 +5,7 @@
 import { configurazioneTrasferibile } from '../../core/configurazione-link.js';
 import { impostazioniBolle, salvaImpostazioniBolle, normalizzaEndpoint } from './impostazioni.js';
 
-const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTrasferibile({
+const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = configurazioneTrasferibile({
   rotta: '#/bolle',
   etichettaModulo: 'Bolle',
   frasePresentazione: 'Il link contiene l\'indirizzo del magazzino e il codice di accesso. Applicandolo, questo telefono potrà inviare le bolle.',
@@ -19,4 +19,8 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi } = configurazioneTra
   extraDaSalvare: { mock: false },
 });
 
-export { linkConfigurazione, vistaConfigura, vistaCondividi };
+// La parte del modulo nel QR completo (dalla 0.46.0): la chiave `b` è il suo
+// posto nel link, e non cambia più — i QR già distribuiti la portano.
+const configurazione = { chiave: 'b', ...parteCompleta };
+
+export { linkConfigurazione, vistaConfigura, vistaCondividi, configurazione };

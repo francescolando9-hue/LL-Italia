@@ -14,13 +14,15 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
-import { vistaConfigura, vistaCondividi } from './configurazione.js';
+import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 export default {
   id: 'bolle',
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',
+  // La sua parte nel QR di configurazione completo (dalla 0.46.0).
+  configurazione,
   registra(registraRotta) {
     registraRotta('#/bolle', vista);
     registraRotta('#/bolle/impostazioni', vistaImpostazioniBolle);
@@ -495,11 +497,12 @@ async function ridisegna() {
         ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
       const riprova = r.stato === 'errore'
         ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>` : '';
-      // «Rimanda» su OGNI bolla inviata, per qualunque motivo: prima si poteva
-      // solo correggere il cantiere, e solo dallo storico.
+      // «Correggi» su OGNI bolla confermata dal server (dalla 0.46.0, era
+      // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle bolle non
+      // arrivate resta «Riprova». Classe e id restano quelli di prima.
       const rimanda = r.stato === 'inviata' && r.foto
         ? `<button class="btn btn-secondario btn-piccolo bolle-rimanda" data-id="${r.id}">${
-          rimandoAperto === r.id ? 'Chiudi' : 'Rimanda'}</button>` : '';
+          rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
       const giaPresente = r.giaPresente
         ? '<div class="tenue">Era già in raccolta: nessun doppione creato.</div>' : '';
       const ripreso = r.ripreso
@@ -580,7 +583,7 @@ function disegnaRimando(tutti) {
     riquadro.dataset.id = record.id;
     riquadro.innerHTML = `
       <div class="riquadro-rimando">
-        <p class="titolo">Rimanda questa bolla</p>
+        <p class="titolo">Correggi questa bolla</p>
         <div class="campo">
           <label for="r-cantiere">Cantiere</label>
           <select id="r-cantiere">${CANTIERI.map(c =>
@@ -589,7 +592,7 @@ function disegnaRimando(tutti) {
         ${campiLivelli('r-', false)}
         <p id="r-spiegazione" class="aiuto tenue"></p>
         <div class="azioni-alternative">
-          <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Rimanda</button>
+          <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Manda corretta</button>
         </div>
         <p id="r-esito" class="tenue"></p>
       </div>`;
@@ -600,14 +603,17 @@ function disegnaRimando(tutti) {
 
   const letture = lettureRimando(riquadro, record);
   const pulsante = riquadro.querySelector('#r-manda');
-  pulsante.disabled = letture.mancanti.length > 0 || Boolean(letture.daRivedere);
-  pulsante.textContent = letture.cambiato ? 'Rimanda corretta' : 'Rimanda la stessa';
+  // Dalla 0.46.0 una strada sola: «Manda corretta», acceso quando qualcosa è
+  // cambiato. «Rimanda la stessa» non c'è più sulle bolle confermate: il server
+  // ha già detto che è arrivata.
+  pulsante.disabled = letture.mancanti.length > 0 || Boolean(letture.daRivedere) || !letture.cambiato;
+  pulsante.textContent = 'Manda corretta';
   riquadro.querySelector('#r-spiegazione').textContent = letture.mancanti.length > 0
-    ? `Scegli ${letture.mancanti.join(' e ')} per rimandarla.`
+    ? `Scegli ${letture.mancanti.join(' e ')} per correggerla.`
     : letture.daRivedere ? fraseFaseDaRivedere(letture.daRivedere)
     : letture.cambiato
       ? 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.'
-      : 'Stesso identificativo: se era già arrivata non si crea un doppione, e l’app te lo dice.';
+      : 'Cambia il cantiere o la fase per correggerla.';
 }
 
 async function eseguiRimando(id) {
@@ -617,22 +623,18 @@ async function eseguiRimando(id) {
   const letture = lettureRimando(riquadro, record);
   // La guardia anche qui, non solo sul pulsante: lo si può premere
   // nell'istante fra due ridisegni.
-  if (letture.mancanti.length > 0 || letture.daRivedere) return;
+  if (letture.mancanti.length > 0 || letture.daRivedere || !letture.cambiato) return;
   riquadro.querySelector('#r-manda').disabled = true;
   riquadro.querySelector('#r-esito').textContent = 'In coda…';
   try {
-    if (letture.cambiato) {
-      await coda.rimandaCorretta(id, {
-        cantiere: letture.cantiere,
-        fase: letture.livelli.fase,
-        autore: impostazioniApp.autore || record.autore,
-      });
-      coda.incrementaScattate(1);
-    } else {
-      await coda.rimandaStessa(id);
-    }
+    await coda.rimandaCorretta(id, {
+      cantiere: letture.cantiere,
+      fase: letture.livelli.fase,
+      autore: impostazioniApp.autore || record.autore,
+    });
+    coda.incrementaScattate(1);
   } catch {
-    riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile rimetterla in coda: riprova.';
+    riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile mandarla corretta: riprova.';
     riquadro.querySelector('#r-manda').disabled = false;
     return;
   }

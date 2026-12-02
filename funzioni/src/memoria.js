@@ -11,7 +11,14 @@ export function creaMemoria() {
   let prossimoIntervento = 1;
   // `guasto` fa fallire una volta il passo indicato: serve a provare gli invii
   // ripresi dopo un guasto a metà.
-  const stato = { guasto: '' };
+  // `colonne`: le colonne facoltative della lista delle segnalazioni (dalla
+  // 0.46.0 `Titolo`, che crea Francesco). Un collaudo la toglie per provare le
+  // funzioni prima che la colonna ci sia: allora una scrittura che la porta
+  // fallisce, come farebbe SharePoint.
+  const stato = { guasto: '', colonne: new Set(['Titolo']) };
+  // Le due raccolte dello storico (dalla 0.46.0): righe con le colonne vere
+  // (`IdDispositivo`, `IdClient`, `Created` come Date…), messe dai collaudi.
+  const invii = { bolle: [], foto: [] };
   const fallisci = passo => {
     if (stato.guasto === passo) { stato.guasto = ''; throw new Error(`guasto simulato: ${passo}`); }
   };
@@ -21,6 +28,17 @@ export function creaMemoria() {
     segnalazioni,
     interventi,
     allegati,
+    invii,
+    async colonnaPresente(nome) {
+      fallisci('colonne');
+      return stato.colonne.has(nome);
+    },
+    async storicoInvii(tipo, idDispositivo, dal) {
+      fallisci('storico');
+      return invii[tipo]
+        .filter(r => r.IdDispositivo === idDispositivo && new Date(r.Created) >= dal)
+        .sort((a, b) => new Date(b.Created) - new Date(a.Created));
+    },
     async cercaIntervento(idClient) {
       fallisci('cercaIntervento');
       return interventi.find(i => i.IdClient === idClient) || null;

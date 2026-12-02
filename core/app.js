@@ -4,6 +4,8 @@ import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
 import { aggiornamentoPronto } from './versione.js';
+import { chiediMemoriaPersistente } from './memoria-persistente.js';
+import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -25,9 +27,16 @@ registraRotta('#/benvenuto', vistaBenvenuto);
 registraRotta('#/impostazioni', vistaImpostazioniApp);
 // I numeri della pagina li dichiarano i moduli: la shell passa il registro.
 registraRotta('#/informazioni', el => vistaInformazioni(el, moduli));
+// Il QR di configurazione completo (dalla 0.46.0): un link con le impostazioni
+// di tutti i moduli che le dichiarano nel descrittore (`configurazione`).
+registraRotta('#/configura-tutto', (el, _sotto, parametri) => vistaConfiguraTutto(el, moduli, parametri));
+registraRotta('#/condividi-tutto', el => vistaCondividiTutto(el, moduli));
 for (const modulo of moduli) {
   modulo.registra(registraRotta);
 }
+
+// Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
+chiediMemoriaPersistente();
 
 avviaRouter(document.getElementById('vista'));
 

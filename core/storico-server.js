@@ -1,0 +1,92 @@
+// Lo storico degli invii riletto dal server (dalla 0.46.0, decisione 1b di
+// Francesco del 02/12/2026): «il telefono è una copia comoda, non l'unica».
+//
+// Quando lo storico di bolle o foto è vuoto, o quando l'operatore tocca
+// «Ricarica dal server», il modulo chiede qui gli invii confermati di QUESTO
+// dispositivo negli ultimi 60 giorni. La strada è quella delle segnalazioni,
+// già configurata sui telefoni: lo stesso indirizzo dell'elenco e lo stesso
+// codice di accesso, con un campo in più nel corpo (`storico`). Niente da
+// rifare sui telefoni (Francesco, 02/12/2026: «non voglio che Paolo e Rosario
+// debbano rifare la procedura»).
+//
+// La shell non importa il modulo Segnalazioni: è lui che, registrandosi, dice
+// qui dove si leggono indirizzo e codice (`registraAccessoServer`). Un'app
+// senza quel modulo, o un telefono senza segnalazioni configurate, risponde
+// «non configurato» e lo storico resta quello del telefono.
+//
+// La chiave è l'id del dispositivo, quella che viaggia già in ogni invio. Un
+// telefono che perde l'id (dati del sito cancellati, telefono nuovo) ne ha uno
+// nuovo, e lo storico di prima non torna: accettato nella specifica, e detto
+// nel ritorno della 0.46.0.
+import { idDispositivo } from './dispositivo.js';
+import { fetchConScadenza } from './coda-invio.js';
+
+let accesso = () => null;
+
+// Il modulo che sa leggere dal server dichiara come: `() => ({ indirizzo,
+// token })`, oppure `null` se il telefono non è configurato.
+export function registraAccessoServer(funzione) {
+  accesso = funzione;
+}
+
+export function storicoServerDisponibile() {
+  const a = accesso();
+  return Boolean(a && a.indirizzo && a.token);
+}
+
+// Un errore con la frase per l'operatore e il caso, per i collaudi.
+function errore(caso, frase) {
+  const e = new Error(frase);
+  e.caso = caso;
+  return e;
+}
+
+// Le frasi, una per caso (regola di gruppo: un messaggio dice il caso preciso).
+export const FRASI_STORICO = {
+  non_configurato: 'Le segnalazioni non sono configurate su questo telefono: lo storico si rilegge da lì. Chiedi il QR a chi le usa già.',
+  senza_rete: 'Senza rete lo storico non si rilegge: riprova dove c\'è campo.',
+  server_vecchio: 'Il server non è ancora aggiornato per rileggere lo storico: riprova nei prossimi giorni.',
+  rifiutato: 'Il server ha rifiutato la lettura dello storico (codice di accesso): chiedi a Francesco.',
+  errore_server: 'Il server non è riuscito a leggere lo storico: riprova più tardi.',
+  risposta_illeggibile: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
+};
+
+// Gli invii confermati di questo telefono, dal server: `{ righe, giorni }`.
+// `tipo` è 'bolle' o 'foto'. Lancia un errore con `caso` e la frase giusta.
+export async function leggiInviiDalServer(tipo) {
+  const a = accesso();
+  if (!a || !a.indirizzo || !a.token) throw errore('non_configurato', FRASI_STORICO.non_configurato);
+  if (!navigator.onLine) throw errore('senza_rete', FRASI_STORICO.senza_rete);
+  let risposta;
+  try {
+    risposta = await fetchConScadenza(a.indirizzo, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: a.token, storico: tipo, idDispositivo: await idDispositivo() }),
+    }, 60000);
+  } catch {
+    throw errore('senza_rete', FRASI_STORICO.senza_rete);
+  }
+  let corpo = null;
+  try {
+    corpo = await risposta.json();
+  } catch {
+    corpo = null;
+  }
+  if (risposta.status === 401) throw errore('rifiutato', `${FRASI_STORICO.rifiutato} (HTTP 401)`);
+  if (!risposta.ok) throw errore('errore_server', `${FRASI_STORICO.errore_server} (HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''})`);
+  if (!corpo || typeof corpo !== 'object') throw errore('risposta_illeggibile', FRASI_STORICO.risposta_illeggibile);
+  // Le funzioni di prima della 0.46.0 non conoscono `storico` e rispondono
+  // con l'elenco delle segnalazioni: lo si riconosce, non lo si scambia per
+  // uno storico vuoto.
+  if (corpo.modalita !== 'storico') throw errore('server_vecchio', FRASI_STORICO.server_vecchio);
+  if (!Array.isArray(corpo.righe)) throw errore('risposta_illeggibile', FRASI_STORICO.risposta_illeggibile);
+  return { righe: corpo.righe, giorni: Number(corpo.giorni) || 60 };
+}
+
+// La data di arrivo in raccolta (ISO, dal server) in millisecondi: serve da
+// `inviatoIl` delle righe ricostruite. Se non si legge, adesso.
+export function msDa(iso) {
+  const t = Date.parse(String(iso || ''));
+  return Number.isFinite(t) ? t : Date.now();
+}

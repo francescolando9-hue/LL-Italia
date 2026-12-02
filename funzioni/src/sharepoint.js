@@ -12,12 +12,29 @@
 //   SITO_URL            https://<tenant>.sharepoint.com/sites/<sito>
 //   LISTA_SEGNALAZIONI  Segnalazioni
 //   LISTA_INTERVENTI    SegnalazioniInterventi
+// Dalla 0.46.0, facoltative (il valore predefinito è il nome vero):
+//   LISTA_FOTO          FotoCantiere     (raccolta delle foto, stesso sito)
+//   LISTA_BOLLE         BolleInArrivo    (raccolta delle bolle, stesso sito,
+//                                         del Magazzino: qui SOLO lettura)
 
 const CAMPI_SEGNALAZIONE = [
   'ID', 'IdSegnalazione', 'IdClient', 'Commessa', 'Ambito', 'Piano', 'Unita', 'ParteComune', 'Testo',
   'ApertaDa', 'ApertaIl', 'Stato', 'ToccaA', 'UltimoIntervento', 'UltimoOperatore', 'UltimaNota',
   'ChiusaDa', 'ChiusaIl', 'NumeroFoto', 'Modified',
 ];
+// La colonna `Titolo` (dalla 0.46.0) la crea Francesco: finché non c'è, non si
+// chiede nel `$select`, che con una colonna inesistente fallirebbe tutto
+// l'elenco (400). Se c'è lo si sa leggendo i campi della lista, una volta ogni
+// dieci minuti.
+const COLONNE_FACOLTATIVE = ['Titolo'];
+const RILETTURA_COLONNE_MS = 10 * 60 * 1000;
+// Lo storico degli invii (dalla 0.46.0): le colonne delle due raccolte, come
+// le scrivono i due flow. `Created` è l'arrivo in raccolta.
+const CAMPI_STORICO = {
+  foto: ['IdClient', 'Commessa', 'Fase', 'Piano', 'Unita', 'Prospetto', 'Scala', 'Operatore', 'DataScatto',
+    'Progressivo', 'Genere', 'Nota', 'Created'],
+  bolle: ['IdClient', 'Commessa', 'Fase', 'Operatore', 'DataScatto', 'Progressivo', 'IdBolla', 'Pagina', 'Pagine', 'Created'],
+};
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
 const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operatore', 'PassaA', 'Testo', 'DataIntervento', 'NumeroFoto'];
@@ -75,7 +92,31 @@ export function creaArchivioSharePoint(env = process.env) {
   const filtro = (campo, valore) => `$filter=${campo} eq '${valore}'`;
   const scegli = campi => `$select=${campi.join(',')}`;
 
+  let colonne = null;
+  async function colonnePresenti() {
+    if (colonne && Date.now() - colonne.lette < RILETTURA_COLONNE_MS) return colonne.nomi;
+    const filtroNomi = COLONNE_FACOLTATIVE.map(n => `InternalName eq '${n}'`).join(' or ');
+    const r = await chiama(`${lista(listaS)}/fields?$select=InternalName&$filter=${filtroNomi}`);
+    colonne = { lette: Date.now(), nomi: new Set((r.value || []).map(c => c.InternalName)) };
+    return colonne.nomi;
+  }
+  const campiSegnalazione = async () => [...CAMPI_SEGNALAZIONE, ...(await colonnePresenti())];
+
   return {
+    async colonnaPresente(nome) {
+      return (await colonnePresenti()).has(nome);
+    },
+    // Gli invii di un dispositivo arrivati dal giorno `dal`, dalla raccolta
+    // delle bolle o delle foto. `idDispositivo` arriva già controllato da
+    // regole.js (lettere, cifre, trattini). Il filtro su `IdDispositivo` non
+    // è indicizzato: oltre le 5.000 righe SharePoint rifiuta la lettura, e le
+    // regole la trasformano in un errore che l'app dice.
+    async storicoInvii(tipo, idDispositivo, dal) {
+      const nome = tipo === 'bolle' ? (env.LISTA_BOLLE || 'BolleInArrivo') : (env.LISTA_FOTO || 'FotoCantiere');
+      const quando = dal.toISOString().slice(0, 19) + 'Z';
+      return tutte(`${lista(nome)}/items?${scegli(CAMPI_STORICO[tipo])}`
+        + `&$filter=(IdDispositivo eq '${idDispositivo}') and (Created ge datetime'${quando}')&$orderby=Created desc&$top=500`);
+    },
     async cercaIntervento(idClient) {
       const r = await chiama(`${lista(listaI)}/items?${scegli(['ID'])}&${filtro('IdClient', idClient)}&$top=1`);
       return (r.value || [])[0] || null;
@@ -107,7 +148,7 @@ export function creaArchivioSharePoint(env = process.env) {
     },
     async elenco(dal) {
       const quando = dal.toISOString().slice(0, 19) + 'Z';
-      return tutte(`${lista(listaS)}/items?${scegli(CAMPI_SEGNALAZIONE)}`
+      return tutte(`${lista(listaS)}/items?${scegli(await campiSegnalazione())}`
         + `&$filter=(Stato eq 'Aperta') or (Modified ge datetime'${quando}')&$orderby=ID desc&$top=500`);
     },
     async storia(idSegnalazione) {

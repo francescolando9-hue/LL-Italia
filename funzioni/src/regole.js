@@ -35,6 +35,16 @@ export const AZIONI = ['apertura', 'passaggio', 'chiusura', 'riapertura'];
 export const AZIONE_FOTO = 'foto';
 // Le chiuse restano nell'elenco per 30 giorni: servono a chi deve riaprirle.
 export const GIORNI_CHIUSE = 30;
+// Il titolo di una segnalazione (dalla 0.46.0, decisione 5 di Francesco del
+// 02/12/2026): obbligatorio nell'app, fino a 40 caratteri. Il server non lo
+// pretende, perché i telefoni ancora alla 0.45.0 non lo mandano; lo taglia a
+// 40 e lo scrive nella colonna `Titolo` solo se la colonna c'è.
+export const TITOLO_MASSIMO = 40;
+export const COLONNA_TITOLO = 'Titolo';
+// Lo storico degli invii riletto dal server (dalla 0.46.0, decisione 1): bolle
+// o foto confermate di un dispositivo negli ultimi 60 giorni. In sola lettura.
+export const GIORNI_STORICO = 60;
+export const STORICI = ['bolle', 'foto'];
 
 // Identificativi dell'app: lettere, cifre e trattini. Stringerli qui serve a
 // due cose: finiscono in un filtro OData (src/sharepoint.js) e nelle risposte,
@@ -48,6 +58,20 @@ const NOME_FOTO_VALIDO = /^[A-Za-z0-9-]{1,64}$/;
 export const ALLEGATO_DELL_APP = /^[A-Za-z0-9]{8}-[A-Za-z0-9-]{1,55}\.jpg$/;
 
 const risposta = (stato, corpo) => ({ stato, corpo });
+
+// Se la lista delle segnalazioni ha una colonna. Un archivio che non sa
+// rispondere (uno di prima della 0.46.0) vale «no»; una lettura che fallisce
+// vale «no» e si annota: meglio una segnalazione senza titolo che una
+// segnalazione rifiutata per una colonna.
+async function colonnaPresente(archivio, nome, registra) {
+  if (typeof archivio.colonnaPresente !== 'function') return false;
+  try {
+    return Boolean(await archivio.colonnaPresente(nome));
+  } catch (e) {
+    registra('colonne', e);
+    return false;
+  }
+}
 
 export function tokenValido(atteso, ricevuto) {
   if (typeof atteso !== 'string' || atteso.length < 16 || typeof ricevuto !== 'string') return false;
@@ -143,7 +167,18 @@ export async function riceviPasso(d, archivio, { token, registra = () => {} }) {
   try {
     if (!seg) {
       const luogo = testo(d.unita, 255) || testo(d.parteComune, 255);
+      // Il titolo si scrive solo se la lista ha la colonna: le funzioni nuove
+      // devono reggere anche prima che Francesco la crei. Senza colonna il
+      // titolo non si scrive e lo si dice nel registro della funzione: la
+      // segnalazione si apre lo stesso, e l'app mostra l'inizio del testo.
+      const titolo = testo(d.titolo, TITOLO_MASSIMO).trim();
+      let colonnaTitolo = false;
+      if (titolo) {
+        colonnaTitolo = await colonnaPresente(archivio, COLONNA_TITOLO, registra);
+        if (!colonnaTitolo) registra('titolo', new Error(`colonna ${COLONNA_TITOLO} assente dalla lista: titolo non scritto`));
+      }
       id = await archivio.creaSegnalazione({
+        ...(colonnaTitolo ? { [COLONNA_TITOLO]: titolo } : {}),
         Title: `${testo(d.commessa, 100)} · ${luogo}`.slice(0, 255),
         IdSegnalazione: d.idSegnalazione,
         Commessa: testo(d.commessa, 255),
@@ -305,6 +340,9 @@ export function perApp(s) {
   return {
     id: s.ID,
     idSegnalazione: s.IdSegnalazione || '',
+    // Vuoto per le segnalazioni aperte prima della 0.46.0, o finché la
+    // colonna non c'è: l'app mostra allora l'inizio del testo.
+    titolo: s[COLONNA_TITOLO] || '',
     commessa: s.Commessa || '',
     ambito: s.Ambito || '',
     piano: s.Piano || '',
@@ -324,8 +362,72 @@ export function perApp(s) {
   };
 }
 
+// --- Storico degli invii (dalla 0.46.0) ---------------------------------------
+//
+// Il telefono che ha perso lo storico lo rilegge da qui: gli invii confermati
+// di QUEL dispositivo (la chiave che viaggia già in ogni invio, `IdDispositivo`)
+// negli ultimi 60 giorni, dalla raccolta `BolleInArrivo` o `FotoCantiere`.
+// Passa dalla funzione dell'elenco, con lo stesso indirizzo e lo stesso token
+// delle segnalazioni: un percorso nuovo avrebbe una chiave di funzione sua, e
+// i telefoni dovrebbero riceverla (Francesco, 02/12/2026: «non voglio che Paolo
+// e Rosario debbano rifare la procedura»). Le funzioni di prima della 0.46.0
+// ignorano il campo `storico` e rispondono con l'elenco: l'app lo riconosce da
+// `modalita`.
+//
+// Le righe portano solo quello che serve a ridisegnare lo storico: niente
+// immagini (non si riscaricano) e niente nota libera delle bolle.
+function rigaStorico(tipo, r) {
+  const comuni = {
+    idClient: r.IdClient || '',
+    commessa: r.Commessa || '',
+    fase: r.Fase || '',
+    operatore: r.Operatore || '',
+    dataScatto: r.DataScatto || '',
+    progressivo: Number.isFinite(Number(r.Progressivo)) && r.Progressivo !== null && r.Progressivo !== '' ? Number(r.Progressivo) : null,
+    arrivatoIl: r.Created || '',
+  };
+  if (tipo === 'bolle') {
+    return { ...comuni, idBolla: r.IdBolla || '', pagina: Number(r.Pagina) || 1, pagine: Number(r.Pagine) || 1 };
+  }
+  return {
+    ...comuni,
+    piano: r.Piano || null,
+    unita: r.Unita || null,
+    prospetto: r.Prospetto || null,
+    scala: r.Scala || null,
+    genere: r.Genere || 'foto',
+    nota: r.Nota || '',
+  };
+}
+
+async function leggiStorico(d, archivio, ora, registra) {
+  if (!STORICI.includes(d.storico)) return risposta(400, { esito: 'payload_incompleto', campo: 'storico' });
+  // L'id del dispositivo è un GUID: finisce in un filtro OData, quindi si
+  // stringe come gli altri identificativi.
+  if (!ID_VALIDO.test(String(d.idDispositivo || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idDispositivo' });
+  if (typeof archivio.storicoInvii !== 'function') return risposta(500, { esito: 'errore_lettura_storico' });
+  const dal = new Date(ora.getTime() - GIORNI_STORICO * 86400000);
+  try {
+    const righe = await archivio.storicoInvii(d.storico, d.idDispositivo, dal);
+    return risposta(200, {
+      esito: 'ok',
+      modalita: 'storico',
+      storico: d.storico,
+      idDispositivo: d.idDispositivo,
+      giorni: GIORNI_STORICO,
+      // Solo le righe con un IdClient: è la chiave con cui il telefono le
+      // riconosce, e una riga senza non si potrebbe confrontare con niente.
+      righe: righe.map(r => rigaStorico(d.storico, r)).filter(r => r.idClient),
+    });
+  } catch (e) {
+    registra('lettura_storico', e);
+    return risposta(500, { esito: 'errore_lettura_storico' });
+  }
+}
+
 export async function leggi(d, archivio, { token, ora = new Date(), registra = () => {} }) {
   if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
+  if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
   try {
     if (d.idSegnalazione) {
       if (!ID_VALIDO.test(String(d.idSegnalazione))) return risposta(400, { esito: 'payload_incompleto', campo: 'idSegnalazione' });

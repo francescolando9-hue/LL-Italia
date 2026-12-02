@@ -95,6 +95,8 @@ export function accoda(dati) {
     azione: dati.azione,
     autore: dati.autore,
     passaA: dati.passaA || '',
+    // Il titolo (dalla 0.46.0): lo ha solo l'apertura, fino a 40 caratteri.
+    titolo: String(dati.titolo || '').slice(0, 40),
     testo: dati.testo || '',
     commessa: dati.commessa || '',
     ambito: dati.ambito || '',
