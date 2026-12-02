@@ -610,7 +610,8 @@ async function leggiFotoCantiere(d, archivio, ora, registra) {
       if (d.formato === 'intera') return risposta(500, { esito: 'errore_lettura_foto' });
       return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [{ nome: d.nome, errore: 'errore_lettura' }] });
     }
-    const dimensione = riga ? Number(riga.File_x0020_Size) || 0 : 0;
+    // La dimensione arriva da `$expand=File` come stringa (`File.Length`).
+    const dimensione = riga && riga.File ? Number(riga.File.Length) || 0 : 0;
     const scarica = () => (riga && riga.FileRef ? archivio.scaricaFile(riga.FileRef) : Promise.resolve(null));
     if (d.formato === 'intera') {
       if (riga && dimensione > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: dimensione });

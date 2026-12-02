@@ -44,7 +44,10 @@ const CAMPI_STORICO = {
 // collaudi/campi-veri.test.js.
 const CAMPI_FOTO_CANTIERE = ['ID', 'IdClient', 'Commessa', 'Fase', 'Piano', 'Unita', 'Prospetto', 'Scala', 'Operatore',
   'DataScatto', 'Genere', 'Tipo', 'Created'];
-const CAMPI_FILE_FOTO = ['IdClient', 'Commessa', 'Genere', 'FileRef', 'File_x0020_Size'];
+// La dimensione del file non è una colonna della raccolta: si legge da
+// `File/Length` con `$expand=File` (arriva come stringa). `File_x0020_Size`
+// sul sito risponde 400 (riscontro del 02/12/2026 dopo il rilascio).
+const CAMPI_FILE_FOTO = ['IdClient', 'Commessa', 'Genere', 'FileRef', 'File/Length'];
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
 const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operatore', 'PassaA', 'Testo', 'DataIntervento', 'NumeroFoto'];
@@ -160,7 +163,7 @@ export function creaArchivioSharePoint(env = process.env) {
     // Dove sta il file di una foto di cantiere: la riga con FileRef e
     // dimensione, o null. `idClient` è indicizzata in FotoCantiere.
     async fileFotoCantiere(commessa, idClient) {
-      const r = await chiama(`${lista(raccoltaFoto())}/items?${scegli(CAMPI_FILE_FOTO)}`
+      const r = await chiama(`${lista(raccoltaFoto())}/items?${scegli(CAMPI_FILE_FOTO)}&$expand=File`
         + `&$filter=(IdClient eq '${idClient}') and (Commessa eq '${commessa}')&$top=1`);
       return (r.value || [])[0] || null;
     },

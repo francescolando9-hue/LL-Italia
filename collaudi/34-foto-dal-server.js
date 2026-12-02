@@ -281,14 +281,14 @@ module.exports = {
         IdClient: idClient, Commessa: 'MAR', Fase: k % 2 ? 'Strutture' : 'Murature', Piano: k % 3 ? 'P1' : '', Unita: k % 4 ? '' : '1A',
         Prospetto: k % 5 ? '' : 'Nord', Scala: '', Operatore: 'Rosario Incarbone', DataScatto: scattoDi(k),
         Genere: 'foto', Tipo: 'AVANZAMENTO', Created: new Date(ORA - k * 3600000).toISOString(),
-        FileRef: `/sites/Prova/FotoCantiere/${idClient}.jpg`, File_x0020_Size: '0', ...campi,
+        FileRef: `/sites/Prova/FotoCantiere/${idClient}.jpg`, File: { Length: '0' }, ...campi,
       };
     };
     // Messe in archivio dalla più vecchia: l'ordine a video lo deve fare il server.
     for (let k = 31; k >= 1; k--) {
       const riga = rigaFoto(k, k === 2 ? { Genere: 'video' } : {});
       const byte = immagine(640, 480, k);
-      riga.File_x0020_Size = String(byte.length);
+      riga.File = { Length: String(byte.length) };
       archivio.invii.foto.push(riga);
       archivio.fileFoto.set(riga.FileRef, byte);
     }

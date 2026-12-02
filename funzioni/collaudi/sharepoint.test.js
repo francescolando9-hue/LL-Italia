@@ -140,7 +140,7 @@ test('foto (0.47.0): allegato e file in binario, 404 → null, filtri su Created
   const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
   assert.match(sp[0].indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/items\(42\)\/AttachmentFiles\('IMG%201%20dell''1\.jpg'\)\/\$value$/);
   assert.match(sp[2].indirizzo, /getbytitle\('FotoCantiere'\)\/items\?\$select=ID,IdClient,Commessa,Fase,.*&\$filter=\(Created ge datetime'2026-11-25T08:00:00Z'\) and \(Commessa eq 'SNZ2\.2'\)&\$orderby=Created desc&\$top=500$/);
-  assert.match(sp[3].indirizzo, /\$select=IdClient,Commessa,Genere,FileRef,File_x0020_Size&\$filter=\(IdClient eq 'abcdefgh-0001'\) and \(Commessa eq 'MNG'\)&\$top=1$/);
+  assert.match(sp[3].indirizzo, /\$select=IdClient,Commessa,Genere,FileRef,File\/Length&\$expand=File&\$filter=\(IdClient eq 'abcdefgh-0001'\) and \(Commessa eq 'MNG'\)&\$top=1$/);
   assert.equal(sp[4].indirizzo, `${SITO}/_api/web/GetFileByServerRelativeUrl('/sites/Prova/FotoCantiere/a%20b.jpg')/$value`);
   for (const r of sp) assert.equal(r.method || 'GET', 'GET');
   assert.equal(sp[0].headers.Authorization, 'Bearer TOKEN-SP');

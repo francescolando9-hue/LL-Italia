@@ -20,7 +20,8 @@ export function creaMemoria() {
   // (`IdDispositivo`, `IdClient`, `Created` come Date…), messe dai collaudi.
   const invii = { bolle: [], foto: [] };
   // I file della raccolta delle foto (dalla 0.47.0), per FileRef: le righe di
-  // `invii.foto` che hanno un file portano `FileRef` e `File_x0020_Size`.
+  // `invii.foto` che hanno un file portano `FileRef` e `File: { Length }`
+  // (stringa), come li restituisce SharePoint con `$expand=File`.
   const fileFoto = new Map();
   const fallisci = passo => {
     if (stato.guasto === passo) { stato.guasto = ''; throw new Error(`guasto simulato: ${passo}`); }

@@ -17,8 +17,12 @@ import { creaArchivioSharePoint } from '../src/sharepoint.js';
 
 // Colonne di sistema di ogni lista o raccolta di SharePoint.
 const DI_SISTEMA = ['ID', 'Title', 'Created', 'Modified'];
-// Colonne di sistema delle raccolte di documenti.
-const DEI_DOCUMENTI = ['FileLeafRef', 'FileRef', 'File_x0020_Size'];
+// Colonne di sistema delle raccolte di documenti. La dimensione del file NON
+// è una colonna: `File_x0020_Size` sul sito risponde 400 «Il campo o la
+// proprietà 'File_x0020_Size' non esiste» (riscontro del Responsabile App il
+// 02/12/2026 dopo il rilascio delle 18:55). Si legge da `File/Length` con
+// `$expand=File`, che risponde 200 con `{"File":{"Length":"2952389"}}`.
+const DEI_DOCUMENTI = ['FileLeafRef', 'FileRef', 'File'];
 
 export const CAMPI_VERI = {
   // Riscontro sul sito Cantieri LL del 02/12/2026 alle 17:5x (specifica
@@ -82,6 +86,13 @@ function controlla(indirizzi) {
     const veri = CAMPI_VERI[raccolta];
     assert.ok(veri, `raccolta senza elenco dei campi veri: ${raccolta}`);
     for (const campo of campiChiesti(indirizzo)) if (!veri.includes(campo)) fuori.push(`${raccolta}.${campo}`);
+    // Un campo di un oggetto collegato (`File/Length`) vuole il suo $expand.
+    const query = decodeURIComponent(String(indirizzo).split('?')[1] || '');
+    const scelti = (/(?:^|&)\$select=([^&]*)/.exec(query) || [])[1] || '';
+    const espansi = ((/(?:^|&)\$expand=([^&]*)/.exec(query) || [])[1] || '').split(',');
+    for (const c of scelti.split(',').filter(x => x.includes('/'))) {
+      if (!espansi.includes(c.split('/')[0])) fuori.push(`${raccolta}.${c} senza $expand=${c.split('/')[0]}`);
+    }
   }
   return fuori;
 }

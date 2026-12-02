@@ -203,7 +203,7 @@ function rigaFoto(n, campi = {}) {
     IdClient: idClient, Commessa: 'MNG', Fase: 'Strutture', Piano: 'P1', Unita: '', Prospetto: '', Scala: '',
     Operatore: 'Rosario Incarbone', DataScatto: '202612011000', Genere: 'foto', Tipo: 'AVANZAMENTO',
     Created: new Date(ORA.getTime() - n * 3600000).toISOString(),
-    FileRef: `/sites/Prova/FotoCantiere/${idClient} con spazio.jpg`, File_x0020_Size: String(CAMPIONE.length), ...campi,
+    FileRef: `/sites/Prova/FotoCantiere/${idClient} con spazio.jpg`, File: { Length: String(CAMPIONE.length) }, ...campi,
   };
 }
 
@@ -258,7 +258,7 @@ test('ultime foto: miniatura e foto intera per IdClient; video senza anteprima; 
   r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', formato: 'intera', nome: foto.IdClient });
   assert.equal(r.stato, 200);
   assert.ok(Buffer.compare(r.binario, CAMPIONE) === 0);
-  foto.File_x0020_Size = String(MASSIMO_INTERA + 1);
+  foto.File = { Length: String(MASSIMO_INTERA + 1) };
   r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', formato: 'intera', nome: foto.IdClient });
   assert.deepEqual([r.stato, r.corpo.esito], [413, 'foto_troppo_grande']);
 });
