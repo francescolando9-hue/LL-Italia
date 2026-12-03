@@ -1,7 +1,13 @@
 // Il to do dalle segnalazioni, lato telefono (dalla 0.48.0, specifica 0.48.0 §2).
 //
-// All'apertura e al passaggio «Crea il to do» (acceso di default) ed «Entro il»
-// (facoltativo). Il to do è un elemento suo della coda (azione `todo`, vedi
+// Dalla 0.48.2 il to do è AUTOMATICO (decisione 1a di Francesco del
+// 03/12/2026: «Quello deve essere automatico mica a vista»): nei passi di
+// apertura, passaggio e riapertura non c'è nessun campo; il to do si accoda
+// sempre, senza scadenza, per chi tocca dopo il passo. Sui cantieri senza
+// piano (SNU, TN1) o fuori elenco non si accoda, senza frasi. La data si mette
+// nella scheda con «Cambia la data».
+//
+// Il to do è un elemento suo della coda (azione `todo`, vedi
 // coda.js), mandato dopo il suo passo: le funzioni scrivono la riga `Task`
 // (Pending), poi `TaskRif` sulla segnalazione; il task in Planner lo crea il
 // flusso del Cronoprogramma. Va a chi tocca dopo il passo, con l'indirizzo
@@ -20,33 +26,6 @@ import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js'
 export const AZIONE_TODO = 'todo';
 export const AZIONE_SCADENZA = 'scadenza';
 
-// Perché un cantiere non ha il to do: una frase per caso.
-export const FRASI_NON_PREVISTO = {
-  commessa_senza_piano: 'Il to do non si crea per questo cantiere: non ha un piano in Planner.',
-  commessa_fuori_elenco: 'Il to do non si crea per questo cantiere: non è fra quelli della lista dei task.',
-  segnalazione_senza_data: 'Il to do non si è creato: la segnalazione non ha ancora la sua data sul server.',
-};
-
-export function fraseNonPrevisto(commessa) {
-  const caso = todoNonPrevisto(commessa);
-  return caso ? FRASI_NON_PREVISTO[caso] : '';
-}
-// I campi del modulo: «Crea il to do» ed «Entro il». Per un cantiere senza
-// piano, la frase al posto dei campi.
-export function campiTodo(prefisso, commessa) {
-  const non = commessa ? fraseNonPrevisto(commessa) : '';
-  return `
-    <div class="campo segn-todo" id="${prefisso}todo">
-      ${non ? `<p class="tenue" id="${prefisso}todo-no" data-caso="${scappaHtml(todoNonPrevisto(commessa))}">${scappaHtml(non)}</p>` : `
-      <label class="segn-todo-scelta" for="${prefisso}crea-todo"><input id="${prefisso}crea-todo" type="checkbox" checked> Crea il to do</label>
-      <div class="segn-todo-entro">
-        <label for="${prefisso}entro">Entro il <span class="tenue">(facoltativo)</span></label>
-        <input id="${prefisso}entro" type="date">
-      </div>
-      <p class="aiuto tenue" id="${prefisso}todo-aiuto">Arriva in Planner a chi tocca.</p>`}
-    </div>`;
-}
-
 // `AAAA-MM-GG` del campo data → `AAAAMMGG`, oppure '' (vuoto) o null (non valida).
 export function scadenzaDaCampo(valore) {
   const v = String(valore || '').trim();
@@ -61,15 +40,12 @@ export function scadenzaDaCampo(valore) {
 export const campoDaScadenza = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '');
 export const scadenzaLeggibile = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}` : '');
 
-// Il to do da mettere in coda col passo, o null. `destinatario` è chi tocca
-// dopo il passo; `prefisso` quello dei campi nella pagina. Un errore (data non
-// valida) torna come { errore }.
-export function todoDalModulo(el, prefisso, commessa, destinatario) {
-  const scelta = el.querySelector(`#${prefisso}crea-todo`);
-  if (!scelta || !scelta.checked || !destinatario || todoNonPrevisto(commessa)) return null;
-  const scadenza = scadenzaDaCampo(el.querySelector(`#${prefisso}entro`).value);
-  if (scadenza === null) return { errore: 'La data di «Entro il» non è valida.' };
-  return { destinatario, scadenza, ...assegnatarioDi(destinatario) };
+// Il to do da mettere in coda col passo, o null (cantiere senza piano o fuori
+// elenco, nessun destinatario). `destinatario` è chi tocca dopo il passo.
+// Sempre senza scadenza: la data si mette nella scheda.
+export function todoDelPasso(commessa, destinatario) {
+  if (!destinatario || todoNonPrevisto(commessa)) return null;
+  return { destinatario, scadenza: '', ...assegnatarioDi(destinatario) };
 }
 
 // Lo stato della riga `Task` come si legge nella scheda. Lo stato del task in

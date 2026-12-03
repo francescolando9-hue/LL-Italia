@@ -34,7 +34,7 @@ import { messaggioSalvataggio } from '../../core/errori.js';
 import { registraAccessoServer } from '../../core/storico-server.js';
 import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
-  campiTodo, todoDalModulo, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
+  todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import {
@@ -792,7 +792,6 @@ function vistaNuova(el) {
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
           <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
-        <div id="todo-posto">${campiTodo('', '')}</div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         <button class="btn btn-primario" type="submit" id="invia-segnalazione">Invia la segnalazione</button>
       </form>
@@ -847,17 +846,6 @@ function vistaNuova(el) {
       </div>`;
   };
   commessa.addEventListener('change', disegnaDove);
-  // «Crea il to do» dipende dal cantiere (SNU e TN1 non hanno un piano): si
-  // ridisegna al cambio, tenendo la data già scelta.
-  commessa.addEventListener('change', () => {
-    const posto = el.querySelector('#todo-posto');
-    const entro = el.querySelector('#entro');
-    const scelta = el.querySelector('#crea-todo');
-    const prima = { data: entro ? entro.value : '', acceso: scelta ? scelta.checked : true };
-    posto.innerHTML = campiTodo('', commessa.value);
-    if (el.querySelector('#entro')) el.querySelector('#entro').value = prima.data;
-    if (el.querySelector('#crea-todo')) el.querySelector('#crea-todo').checked = prima.acceso;
-  });
   el.querySelectorAll('input[name="ambito"]').forEach(r => r.addEventListener('change', disegnaDove));
 
   fermaDettatura = collegaDettatura(el.querySelector('#detta'), el.querySelector('#testo'), el.querySelector('#avviso-detta'));
@@ -903,9 +891,9 @@ function vistaNuova(el) {
     if (!titolo) return mostra('Scrivi il titolo: è la riga che gli altri vedono nell\'elenco.');
     if (!testo) return mostra('Scrivi (o detta) cosa c\'è.');
     const passaA = el.querySelector('#passa-a').value;
-    // Il to do va a chi tocca dopo l'apertura: chi deve passare, o chi apre.
-    const todo = todoDalModulo(el, '', c, passaA || io());
-    if (todo && todo.errore) return mostra(todo.errore);
+    // Il to do (automatico dalla 0.48.2) va a chi tocca dopo l'apertura: chi
+    // deve passare, o chi apre.
+    const todo = todoDelPasso(c, passaA || io());
     const bottone = el.querySelector('#invia-segnalazione');
     bottone.disabled = true;
     fermaDettatura();
@@ -996,7 +984,6 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
           <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
         </div>
-        ${campiTodo('a-', s.commessa)}
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
         <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
@@ -1009,7 +996,6 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="r-passa">Deve passare</label>
           <select id="r-passa">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
-        ${campiTodo('r-', s.commessa)}
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : ''}
@@ -1120,14 +1106,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.classList.remove('nascosto');
         return;
       }
-      // Il to do va a chi tocca adesso (dalla 0.48.0): un secondo task, -02 e seguenti.
-      const todo = todoDalModulo(el, 'a-', s.commessa, passaA);
-      if (todo && todo.errore) {
-        const errore = el.querySelector('#errore-azione');
-        errore.textContent = todo.errore;
-        errore.classList.remove('nascosto');
-        return;
-      }
+      // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti.
+      const todo = todoDelPasso(s.commessa, passaA);
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
     });
     el.querySelector('#chiudi').addEventListener('click', () => {
@@ -1147,13 +1127,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       // Riaprire crea un to do nuovo (decisione di Francesco del 03/12/2026: «il
       // to do si passa e si evolve»), a chi tocca adesso: chi riceve, o chi riapre.
       const passaA = el.querySelector('#r-passa').value;
-      const todo = todoDalModulo(el, 'r-', s.commessa, passaA || nome);
-      if (todo && todo.errore) {
-        const errore = el.querySelector('#errore-riapri');
-        errore.textContent = todo.errore;
-        errore.classList.remove('nascosto');
-        return;
-      }
+      const todo = todoDelPasso(s.commessa, passaA || nome);
       registra({ azione: 'riapertura', passaA, testo, todo }, 'errore-riapri');
     });
   }

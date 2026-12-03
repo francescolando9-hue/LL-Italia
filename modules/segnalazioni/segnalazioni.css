@@ -88,11 +88,8 @@ details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align
 .segn-foto-server #segn-altre { margin-top: 8px; }
 
 /* Dalla 0.48.0: il to do della segnalazione (specifica 0.48.0 §2). */
-.segn-todo { margin: 10px 0; }
 .segn-todo-riga { padding: 8px 0; }
 .segn-todo-riga + .segn-todo-riga { border-top: 1px solid #e3e6ee; }
-.segn-todo-scelta { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
-.segn-todo-scelta input { width: 22px; height: 22px; }
 .segn-todo-entro { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 .segn-todo-entro input { flex: 1 1 160px; width: auto; }
 .segn-todo-entro .btn { width: auto; flex: none; }
