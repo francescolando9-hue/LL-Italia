@@ -164,6 +164,9 @@ module.exports = {
     const dopoSalva = await pagina.$eval('#stato-collegamento', e => `${e.className} · ${e.textContent.trim()}`);
     registro.controlla('dopo Salva con l’indirizzo dice «Collegato» senza uscire dalla pagina',
       /\bcollegato\b/.test(dopoSalva) && !/non-collegato/.test(dopoSalva) && /Collegato all/.test(dopoSalva), dopoSalva);
+    // Si apre col dito: zona da toccare di almeno 56 px (controllo del Designer).
+    const rigaDati = await pagina.$eval('#dati-tecnici > summary', e => Math.round(e.getBoundingClientRect().height));
+    registro.controlla('la riga «Dati tecnici» è alta almeno 56 px', rigaDati >= 56, `${rigaDati} px`);
 
     registro.titolo('Informazioni: l’identificativo del telefono, elenco a due colonne');
     await pagina.goto(app.indirizzo + '/index.html#/informazioni');
@@ -239,6 +242,19 @@ module.exports = {
     const rigaFoto = await pagina.$eval('#lista-coda .foto-voce', v => v.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('riga foto', rigaFoto);
     registro.controlla('anche in Foto niente progressivo né peso', !/n\.\s*\d/.test(rigaFoto) && !/\b\d+\s*(KB|MB)\b/.test(rigaFoto));
+
+    // «Ricarica dal server»: 54 sulla pagina di Foto (tetto del collaudo 13),
+    // 56 in Bolle inviate — anche aperta dopo Foto, col foglio di Foto ancora
+    // nel documento.
+    const altezzaRicarica = () => pagina.$eval('#ricarica-server', e => Math.round(e.getBoundingClientRect().height));
+    const ricaricaFoto = await altezzaRicarica();
+    registro.controlla('«Ricarica dal server» in Foto: 54 px, entro il tetto dei pulsanti di contorno', ricaricaFoto === 54, `${ricaricaFoto} px`);
+    await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
+    await pagina.waitForSelector('#ricarica-server');
+    await aiuto.attendi(pagina, () => Math.round(document.querySelector('#ricarica-server').getBoundingClientRect().height) >= 56,
+      'Ricarica alta 56 in Bolle inviate', 10000).catch(() => {});
+    const ricaricaBolle = await altezzaRicarica();
+    registro.controlla('«Ricarica dal server» in Bolle inviate, aperta dopo Foto: 56 px', ricaricaBolle === 56, `${ricaricaBolle} px`);
     // Il 500 del flow è voluto (le foto devono finire in errore): non è un
     // errore dell'app.
     errori.push(...erroriPagina.filter(m => !/status of 500/.test(m)));

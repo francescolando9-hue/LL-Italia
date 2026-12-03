@@ -405,7 +405,10 @@ body {
 .dati-tecnici > summary {
   display: flex;
   align-items: center;
-  min-height: 52px;
+  /* 56 px: si apre col dito, e le zone da toccare stanno ad almeno 56
+     (controllo del Designer sulla 0.49.0). Non è un .btn: il tetto di 54 del
+     collaudo 13 vale per i pulsanti di contorno, non per questa riga. */
+  min-height: 56px;
   padding: 0 14px;
   font-weight: 600;
   color: var(--blu);
@@ -440,7 +443,10 @@ body {
   border-top: 1px solid var(--bordo);
 }
 .ricarica-server p { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
-.ricarica-server .btn { flex: none; }
+/* Stretto e accanto alla frase, ma alto 56 come nella 0.48.0 (controllo del
+   Designer sulla 0.49.0). In Foto sta sulla pagina principale, dove il
+   collaudo 13 vuole i pulsanti di contorno entro 54: lì lo abbassa foto.css. */
+.ricarica-server .btn { flex: none; min-height: 56px; }
 
 /* Il numero per cui si telefona al supporto: deve saltare all'occhio, non
    annegare fra gli altri. */

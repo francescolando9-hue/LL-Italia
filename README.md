@@ -265,7 +265,7 @@ Decisione di Francesco del 03/12/2026 sulle proposte della revisione grafica: s�
 
 - **Aspetto (1, 4, 5):** schede con un bordo sottile al posto dell'ombra, titoli meno pesanti, aiuti più piccoli; pulsanti secondari con bordo blu da 1,5 px (stessa misura, stesso posto); «Invia» spento **grigio** invece che verde sbiadito. Le misure del collaudo 13 non cambiano: barra 64 px, vie alternative 52 px col bordo blu.
 - **Coda invii (6):** in grassetto il cantiere, sotto fase, ora e nome; il numero progressivo e il peso non stanno più nella riga (il progressivo raggiunto è in Informazioni).
-- **«Ricarica dal server» (7):** una riga in fondo alla coda, «Non trovi un invio fatto da questo telefono?», col pulsante; via il paragrafo.
+- **«Ricarica dal server» (7):** una riga in fondo alla coda, «Non trovi un invio fatto da questo telefono?», col pulsante; via il paragrafo. Il pulsante è alto 56 px in Bolle inviate e 54 sulla pagina di Foto, dove il collaudo 13 tiene i pulsanti di contorno entro 54. La riga «Dati tecnici (per l'ufficio)» è alta 56 px (controllo del Designer).
 - **Contatori (8):** restano quattro e in fondo (decisione del 26/10), in una riga sola; «Errore» è rosso solo quando è più di zero.
 - **Impostazioni dei moduli (9, 10):** «Collegato all'ufficio» e ciò che l'operatore cambia; il resto in «Dati tecnici (per l'ufficio)». Tolte le schede «Foto e video» e «Che fine fanno le foto», l'elenco dei cantieri in Bolle e la frase «Sul server la foto finisce nella cartella della fase».
 - **QR (11, 12) e Informazioni (13):** vedi «Configurare un altro telefono» e «Informazioni e aggiornamenti».

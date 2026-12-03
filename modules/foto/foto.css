@@ -209,3 +209,9 @@
 
 /* Dalla 0.46.0: righe dello storico rilette dal server, senza anteprima. */
 .foto-dal-server .foto-senza-anteprima { opacity: .7; }
+
+/* «Ricarica dal server» sta sulla pagina principale di Foto: 54 px, il tetto
+   dei pulsanti di contorno del collaudo 13 (56 in Bolle inviate, ui.css).
+   Il selettore passa da .foto-coda, che c'è solo in Foto: questo foglio resta
+   nel documento anche aprendo poi Bolle inviate. */
+.foto-coda ~ .ricarica-server .btn { min-height: 54px; }
