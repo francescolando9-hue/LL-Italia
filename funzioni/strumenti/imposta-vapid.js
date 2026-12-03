@@ -2,7 +2,9 @@
 // Function App (dalla 0.48.0, specifica 0.48.0 §3). Si usa AL RILASCIO, sul PC
 // 24/7, da chi rilascia: non lo lancia lo sviluppo.
 //
-//   node funzioni/strumenti/imposta-vapid.js --gruppo <gruppo> --app <function app> --soggetto mailto:<indirizzo>
+//   node funzioni/strumenti/imposta-vapid.js --gruppo <gruppo> --app <function app> [--soggetto mailto:<indirizzo>]
+//
+// Senza --soggetto vale mailto:francesco.lando@llitalia.com.
 //
 // La chiave privata non tocca mai il disco né lo schermo: nasce in memoria e
 // passa ad `az functionapp config appsettings set`. Sullo schermo esce solo la
@@ -21,10 +23,12 @@ function argomento(nome) {
 
 const gruppo = argomento('gruppo');
 const app = argomento('app');
-const soggetto = argomento('soggetto');
+// Decisione di Francesco del 03/12/2026: il soggetto è il suo indirizzo.
+const SOGGETTO_PREDEFINITO = 'mailto:francesco.lando@llitalia.com';
+const soggetto = argomento('soggetto') || SOGGETTO_PREDEFINITO;
 const rigenera = process.argv.includes('--rigenera');
 if (!gruppo || !app || !/^mailto:|^https:/.test(soggetto)) {
-  console.error('Uso: node funzioni/strumenti/imposta-vapid.js --gruppo <gruppo> --app <function app> --soggetto mailto:<indirizzo> [--rigenera]');
+  console.error('Uso: node funzioni/strumenti/imposta-vapid.js --gruppo <gruppo> --app <function app> [--soggetto mailto:<indirizzo>] [--rigenera]');
   process.exit(1);
 }
 

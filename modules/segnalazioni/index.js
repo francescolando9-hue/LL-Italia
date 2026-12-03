@@ -1009,6 +1009,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="r-passa">Deve passare</label>
           <select id="r-passa">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        ${campiTodo('r-', s.commessa)}
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : ''}
@@ -1143,7 +1144,17 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.classList.remove('nascosto');
         return;
       }
-      registra({ azione: 'riapertura', passaA: el.querySelector('#r-passa').value, testo }, 'errore-riapri');
+      // Riaprire crea un to do nuovo (decisione di Francesco del 03/12/2026: «il
+      // to do si passa e si evolve»), a chi tocca adesso: chi riceve, o chi riapre.
+      const passaA = el.querySelector('#r-passa').value;
+      const todo = todoDalModulo(el, 'r-', s.commessa, passaA || nome);
+      if (todo && todo.errore) {
+        const errore = el.querySelector('#errore-riapri');
+        errore.textContent = todo.errore;
+        errore.classList.remove('nascosto');
+        return;
+      }
+      registra({ azione: 'riapertura', passaA, testo, todo }, 'errore-riapri');
     });
   }
 }

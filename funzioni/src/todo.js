@@ -35,7 +35,9 @@ export const INDIRIZZI_TASK = [
   'paolo.sanzarello@llitalia.com', 'segreteria@llitalia.com',
 ];
 // I passi che possono avere un to do, e quindi un numero: l'apertura è -01.
-export const PASSI_CON_TODO = ['apertura', 'passaggio'];
+// La riapertura dal 03/12/2026 (decisione di Francesco sul ritorno 0.48.0:
+// «il to do si passa e si evolve»): to do nuovo, quello di prima non si riapre.
+export const PASSI_CON_TODO = ['apertura', 'passaggio', 'riapertura'];
 // Chi può cambiare la scadenza dall'app: chi può aprire una segnalazione.
 const STATI_MODIFICABILI = ['Pending', 'Creato'];
 

@@ -27,6 +27,13 @@
 // richieste todo. «Crea il to do» spento: 0 righe nuove. Guasto su collegaTask:
 // 1 errore, poi «Riprova» → la riga c'è una volta sola (1 «crea»), TaskRif
 // scritto. Nessun errore in console.
+//
+// Riapertura (decisione di Francesco del 03/12/2026 sul ritorno 0.48.0: «il to
+// do si passa e si evolve»). PREVISIONE: chiusa da Paolo, poi riaperta da Paolo
+// passandola a Giovanni Lippolis con «Entro il» 22/12 → terza riga -03 a
+// giovanni.lippolis@, Pending, Scadenza 20261222, titolo senza «per»;
+// TaskRif = [1, 2, 3]; le righe -01 e -02 restano Creato. Riaperta una seconda
+// volta «la tengo io» → riga -04 a paolo.sanzarello@ (chi riapre).
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -167,6 +174,43 @@ module.exports = {
     registro.controlla('domenico.caminiti@, titolo senza «per», nessuna Scadenza', seconda.Assegnatario === 'domenico.caminiti@llitalia.com' && seconda.Title === 'Sifone del lavello che perde' && seconda.Scadenza === undefined,
       `${seconda.Assegnatario} · ${seconda.Title} · ${seconda.Scadenza}`);
     registro.controlla('TaskRif = [1, 2]', JSON.stringify(segnalazione(seg1.IdSegnalazione).TaskRifId) === '[1,2]', JSON.stringify(segnalazione(seg1.IdSegnalazione).TaskRifId));
+
+    registro.titolo('Riapertura: un to do nuovo, a chi tocca adesso; quelli di prima non si toccano');
+    righeTask()[1].Stato = 'Creato';
+    const chiudi = async giro => {
+      await scheda(seg1.IdSegnalazione, giro);
+      await p.waitForSelector('#chiudi');
+      await p.fill('#a-testo', 'Sistemato');
+      await p.click('#chiudi');
+      await attendiArchivio(() => segnalazione(seg1.IdSegnalazione).Stato === 'Chiusa', 'segnalazione chiusa');
+    };
+    await chiudi(4);
+    await scheda(seg1.IdSegnalazione, 5);
+    await p.waitForSelector('#riapri');
+    registro.controlla('nella riapertura «Crea il to do» c’è, acceso', (await p.$('#r-crea-todo')) !== null && await p.isChecked('#r-crea-todo'));
+    await p.fill('#r-testo', 'Il cliente dice che perde ancora');
+    await p.selectOption('#r-passa', 'Giovanni Lippolis');
+    await p.fill('#r-entro', '2026-12-22');
+    await p.click('#riapri');
+    await attendiArchivio(() => righeTask().length === 3, 'terza riga dalla riapertura');
+    const terza = righeTask()[2];
+    registro.controlla('riapertura passata a Giovanni: IdTask -03, giovanni.lippolis@, Pending, Scadenza 20261222',
+      terza.IdTask === prima.IdTask.replace(/-01$/, '-03') && terza.Assegnatario === 'giovanni.lippolis@llitalia.com' && terza.Stato === 'Pending' && terza.Scadenza === '20261222' && terza.Title === 'Sifone del lavello che perde',
+      `${terza.IdTask} · ${terza.Assegnatario} · ${terza.Stato} · ${terza.Scadenza} · ${terza.Title}`);
+    await attendiArchivio(() => segnalazione(seg1.IdSegnalazione).TaskRifId.length === 3, 'TaskRif con tre valori');
+    registro.controlla('TaskRif = [1, 2, 3]; le righe di prima restano Creato',
+      JSON.stringify(segnalazione(seg1.IdSegnalazione).TaskRifId) === '[1,2,3]' && righeTask()[0].Stato === 'Creato' && righeTask()[1].Stato === 'Creato',
+      `${JSON.stringify(segnalazione(seg1.IdSegnalazione).TaskRifId)} · ${righeTask()[0].Stato} · ${righeTask()[1].Stato}`);
+    await chiudi(6);
+    await scheda(seg1.IdSegnalazione, 7);
+    await p.waitForSelector('#riapri');
+    await p.fill('#r-testo', 'Ancora una goccia');
+    await p.click('#riapri');
+    await attendiArchivio(() => righeTask().length === 4, 'quarta riga, «la tengo io»');
+    const quarta = righeTask()[3];
+    registro.controlla('riaperta «la tengo io»: -04 a chi riapre (paolo.sanzarello@)',
+      quarta.IdTask === prima.IdTask.replace(/-01$/, '-04') && quarta.Assegnatario === 'paolo.sanzarello@llitalia.com' && quarta.Title === 'Sifone del lavello che perde',
+      `${quarta.IdTask} · ${quarta.Assegnatario} · ${quarta.Title}`);
 
     registro.titolo('Senza rete: il to do resta in coda col suo passo e parte dopo');
     await contesto.setOffline(true);

@@ -114,6 +114,36 @@ test('passaggio: secondo to do -02, TaskRif con due valori; la data resta quella
   assert.equal([...a.segnalazioni.values()][0].TaskRifId.length, 2);
 });
 
+// Decisione di Francesco del 03/12/2026 sul ritorno 0.48.0 (punto 3): «il to
+// do si passa e si evolve». La riapertura crea un to do nuovo, col numero
+// successivo, a chi tocca in quel momento; quello di prima non si riapre.
+test('riapertura: un to do nuovo col numero successivo, a chi tocca adesso; il primo resta com\'è', async () => {
+  const a = creaMemoria();
+  const p = await apri(a);
+  const primo = await manda(a, todo(p));
+  const base = { token: TOKEN, idSegnalazione: SEG, testo: '', commessa: 'MAR', foto: [] };
+  const chiusura = { ...base, azione: 'chiusura', idClient: id(), operatore: 'Paolo Sanzarello', passaA: '', dataIntervento: '2026-12-06T09:00:00+01:00' };
+  assert.equal((await manda(a, chiusura)).corpo.esito, 'ok');
+  a.task.get(primo.corpo.id).Stato = 'Creato';
+  const riapertura = { ...base, azione: 'riapertura', idClient: id(), operatore: 'Francesco Lando', passaA: 'Rosario Incarbone', testo: 'perde ancora', dataIntervento: '2026-12-09T10:00:00+01:00' };
+  assert.equal((await manda(a, riapertura)).corpo.esito, 'ok');
+  const r = await manda(a, todo(riapertura, { perConto: 'Rosario Incarbone', scadenza: '20261220' }));
+  assert.equal(r.corpo.esito, 'ok', JSON.stringify(r.corpo));
+  assert.equal(r.corpo.idTask, 'Segnalazionea1b2c3d4202612031245-02', 'la chiusura non ha numero: la riapertura è il -02');
+  assert.equal(a.task.size, 2);
+  const riga = a.task.get(r.corpo.id);
+  assert.equal(riga.Assegnatario, 'paolo.sanzarello@llitalia.com');
+  assert.equal(riga.Title, 'Umidità e muffa — per Rosario Incarbone');
+  assert.equal(riga.Stato, 'Pending');
+  assert.equal(a.task.get(primo.corpo.id).Stato, 'Creato', 'il to do di prima non si tocca');
+  assert.equal([...a.segnalazioni.values()][0].TaskRifId.length, 2);
+  // E il passaggio dopo la riapertura è il -03.
+  const passaggio = { ...base, azione: 'passaggio', idClient: id(), operatore: 'Paolo Sanzarello', passaA: 'Domenico Caminiti', dataIntervento: '2026-12-10T08:00:00+01:00' };
+  assert.equal((await manda(a, passaggio)).corpo.esito, 'ok');
+  const t = await manda(a, todo(passaggio, { assegnatario: 'domenico.caminiti@llitalia.com' }));
+  assert.equal(t.corpo.idTask, 'Segnalazionea1b2c3d4202612031245-03');
+});
+
 test('chi non ha un indirizzo: il task va a Paolo col nome nel titolo', async () => {
   const a = creaMemoria();
   const p = await apri(a, { passaA: 'Rosario Incarbone' });
