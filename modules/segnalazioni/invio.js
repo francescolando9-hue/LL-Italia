@@ -9,7 +9,8 @@
 // passi rimasti in coda da una 0.43.x partono ancora con le loro foto dentro,
 // come allora. Le risposte:
 //   200 ok / gia_presente           → il passo (o la foto) è registrato
-//   409 segnalazione_sconosciuta    → l'apertura non è ancora arrivata: si riprova
+//   409 segnalazione_sconosciuta    → se l'apertura è ancora in coda si riprova;
+//                                     altrimenti «Non registrato» (0.49.1)
 //   409 gia_chiusa, gia_aperta;     → il passo NON si registrerà mai così com'è:
 //       403 operatore_non_ammesso     non si ritenta, si dice all'operatore
 //   altro                           → errore, resta in coda e si ritenta
@@ -42,7 +43,17 @@ export const RIFIUTI_DEFINITIVI = {
   // coda o un elenco cambiato sul server possono arrivarci.
   todo_passo_rifiutato: 'To do non creato: il passo a cui apparteneva non è stato registrato.',
   todo_non_previsto: 'To do non creato: il cantiere non ha un piano in Planner.',
+  // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
+  // e la sua apertura non è più nella coda di questo telefono (inviata, o mai
+  // stata qui). Succede quando la segnalazione è stata tolta in ufficio.
+  segnalazione_tolta: 'Non registrato: la segnalazione non c’è più in ufficio.',
 };
+
+// L'apertura di questa segnalazione aspetta ancora di partire da questo
+// telefono? Una inviata (anche rifiutata) non conta: o il server la conosce,
+// o non la conoscerà mai.
+export const aperturaInCoda = (idSegnalazione, elementi) => elementi.some(r => r.azione === 'apertura'
+  && r.idSegnalazione === idSegnalazione && r.stato !== 'inviata');
 
 export const eFoto = record => record.azione === coda.AZIONE_FOTO;
 export const eTodo = record => record.azione === coda.AZIONE_TODO;
@@ -218,7 +229,14 @@ async function inviaSingola(record) {
   const esito = await leggiEsito(risposta);
   if (RIFIUTI_DEFINITIVI[esito]) return { rifiutato: esito };
   if (risposta.status === 409 && esito === 'segnalazione_sconosciuta') {
-    throw new Error('La segnalazione non è ancora arrivata in ufficio: si riprova da sola.');
+    // Dalla 0.49.1: si aspetta solo se l'apertura è ancora in coda su questo
+    // telefono. Altrimenti la segnalazione in ufficio non c'è più (tolta, come le
+    // prove del 03/12/2026) e il passo cercherebbe per sempre: va fra i «Non
+    // registrati».
+    if (aperturaInCoda(record.idSegnalazione, await coda.elenca())) {
+      throw new Error('La segnalazione non è ancora arrivata in ufficio: si riprova da sola.');
+    }
+    return { rifiutato: 'segnalazione_tolta' };
   }
   if (risposta.status === 409 && esito === 'passo_non_arrivato') {
     throw new Error('Il passo del to do non è ancora nella storia della segnalazione: si riprova da solo.');

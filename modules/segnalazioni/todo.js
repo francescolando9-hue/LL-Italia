@@ -51,7 +51,7 @@ export function todoDelPasso(commessa, destinatario) {
 // Lo stato della riga `Task` come si legge nella scheda. Lo stato del task in
 // Planner non si copia nell'app: questo è lo stato della riga.
 const STATI = {
-  Pending: 'in arrivo in Planner',
+  Pending: 'in preparazione',
   Creato: 'in Planner',
   Errore: 'non creato in Planner',
   Annullato: 'annullato',
