@@ -37,7 +37,7 @@ import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
-import { datiTecnici } from '../../core/dati-tecnici.js';
+import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
 } from '../../core/foto-vista.js';
@@ -261,7 +261,10 @@ export const SOGLIA_ATTENZIONE = 3;
 export const SOGLIA_FERMA = 7;
 
 export function urgenzaDi(s, ora = new Date()) {
-  if (s.locale) return { livello: 'invio', giorni: null };
+  // Un passo fatto da questo telefono e non ancora arrivato (apertura,
+  // passaggio, riapertura): l'attesa che conta è quella del telefono, e una
+  // riapertura di una segnalazione chiusa da dieci giorni non è «ferma».
+  if (s.locale || s.inInvio) return { livello: 'invio', giorni: null };
   const giorni = giorniDa(s.ultimoIntervento || s.apertaIl, ora);
   if (giorni === null) return { livello: 'normale', giorni: null };
   if (giorni >= SOGLIA_FERMA) return { livello: 'ferma', giorni };
@@ -334,7 +337,7 @@ function rigaSegnalazione(s) {
       <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}">
         <span class="segn-riga-corpo">
           <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-          <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+          <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}</span>
           ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
         </span>
         ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
@@ -1330,6 +1333,7 @@ function vistaImpostazioni(el) {
     });
     el.querySelector('#endpoint').value = nuove.endpoint ? normalizzaEndpoint(nuove.endpoint) : '';
     el.querySelector('#endpoint-elenco').value = nuove.endpointElenco ? normalizzaEndpoint(nuove.endpointElenco) : '';
+    aggiornaStatoCollegamento(el, configurato());
     el.querySelector('#conferma').classList.remove('nascosto');
   });
 }

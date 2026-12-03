@@ -7,7 +7,7 @@ import {
   impostazioniFoto, salvaImpostazioniFoto, normalizzaEndpoint,
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
-import { datiTecnici } from '../../core/dati-tecnici.js';
+import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): in vista solo le foto
 // da conservare; indirizzo, codice, pesi e caricamento a blocchi stanno in
@@ -94,6 +94,7 @@ export function vistaImpostazioniFoto(el) {
     });
     if (endpointInserito) el.querySelector('#endpoint').value = normalizzaEndpoint(endpointInserito);
     el.querySelector('#token').value = nuove.token;
+    aggiornaStatoCollegamento(el, Boolean(nuove.endpoint));
     const conferma = el.querySelector('#conferma');
     conferma.textContent = corretto
       ? `Impostazioni salvate. L'indirizzo è stato corretto a api-version=${API_VERSION}.`

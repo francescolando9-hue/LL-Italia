@@ -24,8 +24,14 @@
 //  - Informazioni: identificativo a video, uguale a quello in IndexedDB;
 //    Impostazioni dell'app: nessun identificativo;
 //  - una bolla inviata: la riga dice il cantiere in grassetto, nessun «n. 1»,
-//    nessun «KB»; contatore errori 0 senza «attivo»; due foto rifiutate:
-//    contatore errori 2 con «attivo»;
+//    nessun «KB»; contatore errori 0 senza «attivo»; una foto rifiutata:
+//    contatore errori 1 con «attivo»;
+//  - dopo Salva con l'indirizzo, Foto dice «collegato» senza uscire;
+//  - Informazioni con il solo id lasciato nel database delle bolle: mostra
+//    quello; su un browser senza indexedDB.databases(): «non ancora
+//    assegnato» e nessun database llitalia-dispositivo creato;
+//  - soglie: 2 giorni normale, 3 e 6 attenzione, 7 ferma; un passo in invio
+//    (riapertura di una chiusa da 10 giorni) è «invio», non «ferma»;
 //  - «Tocca a te» 0: niente riquadro; 1: «Tocca a te 1», «1 segnalazione in
 //    1 cantiere», «da oggi»; 5: «5 segnalazioni in 3 cantieri · 1 ferma da più
 //    di una settimana», gruppi MNG (2) → SNZ2.1 (1) → MAR (2), la prima riga
@@ -111,9 +117,9 @@ module.exports = {
     });
 
     registro.titolo('Un solo QR, in Impostazioni dell’app');
-    for (const rotta of ['#/bolle/impostazioni', '#/foto/impostazioni']) {
+    for (const rotta of ['#/bolle/impostazioni', '#/foto/impostazioni', '#/segnalazioni/impostazioni']) {
       await pagina.goto(app.indirizzo + '/index.html' + rotta);
-      await pagina.waitForSelector('#conserva');
+      await pagina.waitForSelector('#dati-tecnici');
       const verso = await pagina.$$eval('a[href$="/condividi"], a[href*="condividi"]', a => a.map(x => x.getAttribute('href')));
       registro.controlla(`${rotta}: nessun pulsante verso un QR`, verso.length === 0, verso.join(', '));
     }
@@ -152,6 +158,12 @@ module.exports = {
     }));
     registro.dice('Foto', JSON.stringify(foto));
     registro.controlla('Foto non configurata: aperto, «non collegato»', foto.aperto && /non-collegato/.test(foto.stato));
+    await pagina.fill('#endpoint', flow.endpoint('foto'));
+    await pagina.click('#modulo-imp-foto button[type="submit"]');
+    await aiuto.attendi(pagina, () => !document.querySelector('#conferma').classList.contains('nascosto'), 'impostazioni salvate', 5000);
+    const dopoSalva = await pagina.$eval('#stato-collegamento', e => `${e.className} · ${e.textContent.trim()}`);
+    registro.controlla('dopo Salva con l’indirizzo dice «Collegato» senza uscire dalla pagina',
+      /\bcollegato\b/.test(dopoSalva) && !/non-collegato/.test(dopoSalva) && /Collegato all/.test(dopoSalva), dopoSalva);
 
     registro.titolo('Informazioni: l’identificativo del telefono, elenco a due colonne');
     await pagina.goto(app.indirizzo + '/index.html#/informazioni');
@@ -291,8 +303,21 @@ module.exports = {
     registro.controlla('né quella di un altro né la chiusa', !/Di un altro|Già chiusa/.test(r5.testo));
     registro.controlla('nessun numero di segnalazione', !/n\.\s*\d/.test(r5.testo));
     registro.controlla('nessun pulsante nel riquadro: il colore pieno resta della barra', r5.pulsanti === 0);
-    const basse = r5.gruppi.flatMap(g => g.righe).filter(x => x.altezza < 44);
-    registro.controlla('ogni riga è alta almeno 44 px', basse.length === 0, basse.map(x => `${x.titolo} ${x.altezza}`).join(', '));
+    const basse = r5.gruppi.flatMap(g => g.righe).filter(x => x.altezza < 56);
+    registro.controlla('ogni riga è alta almeno 56 px', basse.length === 0, basse.map(x => `${x.titolo} ${x.altezza}`).join(', '));
+
+    registro.titolo('Soglie dell’attesa ai bordi, e un passo in invio');
+    const soglie = await p.evaluate(async date => {
+      const m = await import('./modules/segnalazioni/index.js');
+      const fuori = {};
+      for (const [n, data] of Object.entries(date)) fuori[n] = m.urgenzaDi({ apertaIl: data, ultimoIntervento: data }).livello;
+      fuori.riapertaInInvio = m.urgenzaDi({ apertaIl: date[10], ultimoIntervento: date[10], inInvio: true }).livello;
+      return fuori;
+    }, { 2: giorniFa(2), 3: giorniFa(3), 6: giorniFa(6), 7: giorniFa(7), 10: giorniFa(10) });
+    registro.dice('livelli', JSON.stringify(soglie));
+    registro.controlla('2 giorni normale, 3 e 6 attenzione, 7 ferma',
+      soglie[2] === 'normale' && soglie[3] === 'attenzione' && soglie[6] === 'attenzione' && soglie[7] === 'ferma');
+    registro.controlla('una riapertura ancora in invio è «invio», non «ferma da 10 giorni»', soglie.riapertaInInvio === 'invio');
 
     registro.titolo('Lo stesso riquadro nella pagina Segnalazioni, e l’elenco del cantiere senza «n.»');
     await p.goto(app.indirizzo + '/index.html#/segnalazioni');
@@ -309,6 +334,54 @@ module.exports = {
     registro.controlla('nella scheda il numero resta', /Segnalazione n\. \d/.test(await p.innerText('.vista')));
     errori.push(...molti.errori);
     await molti.contesto.close();
+
+    registro.titolo('Informazioni: l’identificativo lasciato dalle versioni vecchie');
+    const vecchio = await nuovoTelefono(browser);
+    await configura(vecchio.pagina, app.indirizzo, {});
+    await vecchio.pagina.goto(app.indirizzo + '/index.html#/bolle');
+    await vecchio.pagina.waitForSelector('#bolle-contatori');
+    const ID_VECCHIO = '99999999-8888-4777-8666-555555555555';
+    await vecchio.pagina.evaluate(id => new Promise(risolvi => {
+      const richiesta = indexedDB.open('llitalia-bolle');
+      richiesta.onsuccess = () => {
+        const db = richiesta.result;
+        const tx = db.transaction('contatore', 'readwrite');
+        tx.objectStore('contatore').put({ chiave: 'idDispositivo', valore: id });
+        tx.oncomplete = () => { db.close(); risolvi(); };
+      };
+    }), ID_VECCHIO);
+    await vecchio.pagina.evaluate(() => new Promise(r => { const c = indexedDB.deleteDatabase('llitalia-dispositivo'); c.onsuccess = c.onerror = c.onblocked = () => r(); }));
+    await vecchio.pagina.goto(app.indirizzo + '/index.html#/informazioni');
+    const ereditato = await aiuto.attendi(vecchio.pagina, () => {
+      const e = document.querySelector('#id-dispositivo');
+      return e && e.textContent.trim() ? e.textContent.trim() : false;
+    }, 'identificativo a video', 20000);
+    registro.controlla('mostra l’identificativo lasciato nel database delle bolle', ereditato === ID_VECCHIO, ereditato);
+    errori.push(...vecchio.errori);
+    await vecchio.contesto.close();
+
+    registro.titolo('Informazioni su un browser senza indexedDB.databases(): niente scritto');
+    const senza = await nuovoTelefono(browser);
+    await senza.contesto.addInitScript(() => {
+      const originale = IDBFactory.prototype.databases;
+      window.__elencaDatabase = () => originale.call(indexedDB);
+      delete IDBFactory.prototype.databases;
+    });
+    await configura(senza.pagina, app.indirizzo, {});
+    await senza.pagina.goto(app.indirizzo + '/index.html#/informazioni');
+    const nessuno = await aiuto.attendi(senza.pagina, () => {
+      const e = document.querySelector('#id-dispositivo');
+      return e && e.textContent.trim() ? e.textContent.trim() : false;
+    }, 'identificativo a video', 20000);
+    const nomi = await senza.pagina.evaluate(async () => ({
+      tolta: typeof indexedDB.databases,
+      nomi: (await window.__elencaDatabase()).map(d => d.name),
+    }));
+    registro.dice('database', JSON.stringify(nomi));
+    registro.controlla('«non ancora assegnato», databases() davvero assente, e nessun llitalia-dispositivo creato',
+      nessuno === 'non ancora assegnato' && nomi.tolta === 'undefined' && !nomi.nomi.includes('llitalia-dispositivo'), nessuno);
+    errori.push(...senza.errori);
+    await senza.contesto.close();
 
     registro.controlla('nessun errore in console', errori.length === 0, errori.join(' | '));
   },

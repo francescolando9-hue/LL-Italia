@@ -8,7 +8,7 @@ import {
   impostazioniBolle, salvaImpostazioniBolle, normalizzaEndpoint,
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
-import { datiTecnici } from '../../core/dati-tecnici.js';
+import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
 import * as coda from './coda.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): indirizzo e codice
@@ -62,6 +62,7 @@ export function vistaImpostazioniBolle(el) {
     el.querySelector('#token').value = nuove.token;
     // Il nuovo limite di conservazione si applica subito.
     await coda.potaInviate(nuove.conservaUltime);
+    aggiornaStatoCollegamento(el, Boolean(nuove.endpoint));
     const conferma = el.querySelector('#conferma');
     conferma.textContent = corretto
       ? `Impostazioni salvate. Versione API dell'endpoint corretta a ${API_VERSION}.`

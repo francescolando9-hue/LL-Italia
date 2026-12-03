@@ -11,11 +11,22 @@
 export const FRASE_COLLEGATO = 'Collegato all\'ufficio';
 export const FRASE_NON_COLLEGATO = 'Non ancora collegato: fatti mostrare il codice QR da chi usa già l\'app (Impostazioni ⚙ → «Configura un altro telefono»).';
 
+function rigaStato(collegato) {
+  return `<p class="stato-collegamento ${collegato ? 'collegato' : 'non-collegato'}" id="stato-collegamento">${collegato ? FRASE_COLLEGATO : FRASE_NON_COLLEGATO}</p>`;
+}
+
 export function datiTecnici(collegato, contenuto) {
   return `
-    <p class="stato-collegamento ${collegato ? 'collegato' : 'non-collegato'}" id="stato-collegamento">${collegato ? FRASE_COLLEGATO : FRASE_NON_COLLEGATO}</p>
+    ${rigaStato(collegato)}
     <details class="dati-tecnici" id="dati-tecnici"${collegato ? '' : ' open'}>
       <summary>Dati tecnici (per l'ufficio)</summary>
       <div class="dati-tecnici-dentro">${contenuto}</div>
     </details>`;
+}
+
+// Dopo «Salva» la riga dello stato dice quello che c'è adesso: un indirizzo
+// appena incollato fa «Collegato», uno svuotato fa «Non ancora collegato».
+export function aggiornaStatoCollegamento(el, collegato) {
+  const riga = el.querySelector('#stato-collegamento');
+  if (riga) riga.outerHTML = rigaStato(collegato);
 }
