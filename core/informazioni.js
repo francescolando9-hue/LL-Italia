@@ -12,16 +12,22 @@ import { impostazioniApp, scappaHtml } from './impostazioni.js';
 import { versioneApp, versioneInstallata } from './versione.js';
 import { diagnosticaFotocamera } from './fotocamera.js';
 import { datiProtetti } from './memoria-persistente.js';
+import { leggiIdDispositivo } from './dispositivo.js';
 
 export async function vistaInformazioni(el, moduli = []) {
   el.innerHTML = '<section class="scheda"><h2>Informazioni</h2><p class="tenue">Lettura in corso&hellip;</p></section>';
 
   const conStato = moduli.filter(m => typeof m.stato === 'function');
-  const [versione, installata, spazio, protetti, stati] = await Promise.all([
+  const [versione, installata, spazio, protetti, identificativo, stati] = await Promise.all([
     versioneApp(),
     versioneInstallata(),
     spazioUsato(),
     datiProtetti(),
+    // Dalla 0.49.0 l'identificativo sta qui e non più in Impostazioni
+    // (revisione grafica, proposta 12): serve al supporto, non all'operatore.
+    // Solo lettura: aprire Informazioni non crea l'identificativo (lo crea il
+    // primo invio). Collaudo 38: prima e dopo l'aggiornamento, dati uguali.
+    leggiIdDispositivo().then(id => id || 'non ancora assegnato').catch(() => 'non disponibile'),
     // Un modulo che non risponde non deve lasciare la pagina in caricamento:
     // al supporto serve il resto dei dati, e serve vedere che quel modulo non
     // ha risposto.
@@ -105,7 +111,10 @@ export async function vistaInformazioni(el, moduli = []) {
         <dt>Spazio usato sul telefono</dt><dd>${spazio}</dd>
         <dt>Dati protetti</dt><dd id="dati-protetti">${protetti ? 'sì' : 'no'}</dd>
         <dt>Fotocamera in-app</dt><dd>${descriviFotocamera(diagnosticaFotocamera())}</dd>
+        <dt>Identificativo del telefono</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
       </dl>
+      <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo telefono la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
+      <button id="copia-dispositivo" class="btn btn-secondario" type="button"${identificativo === 'non disponibile' || identificativo === 'non ancora assegnato' ? ' disabled' : ''}>Copia identificativo</button>
       <button id="cerca-aggiornamenti" class="btn btn-secondario">Cerca aggiornamenti</button>
       <p id="esito-aggiornamento" class="tenue"></p>
     </section>
@@ -134,6 +143,23 @@ export async function vistaInformazioni(el, moduli = []) {
         esito.textContent = 'Azzeramento non riuscito: riapri il modulo e riprova.';
       }
     });
+  });
+
+  const bottoneCopia = el.querySelector('#copia-dispositivo');
+  bottoneCopia.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(identificativo);
+      bottoneCopia.textContent = 'Copiato';
+    } catch {
+      // Senza permesso per gli appunti si seleziona il testo: si copia a mano.
+      const selezione = window.getSelection();
+      const intervallo = document.createRange();
+      intervallo.selectNodeContents(el.querySelector('#id-dispositivo'));
+      selezione.removeAllRanges();
+      selezione.addRange(intervallo);
+      bottoneCopia.textContent = 'Copia col dito';
+    }
+    setTimeout(() => { bottoneCopia.textContent = 'Copia identificativo'; }, 2000);
   });
 
   el.querySelector('#cerca-aggiornamenti').addEventListener('click', async () => {

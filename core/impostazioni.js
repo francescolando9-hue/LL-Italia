@@ -4,7 +4,6 @@
 // browser e un identificativo che cambia da solo spezza le sequenze in
 // raccolta senza dare alcun segnale.
 import { naviga } from './router.js';
-import { idDispositivo } from './dispositivo.js';
 import { OPERATORI, operatoreValido, riconosciOperatore } from './operatori.js';
 
 const CHIAVE = 'llitalia.app';
@@ -82,6 +81,9 @@ export function vistaBenvenuto(el) {
 }
 
 // Impostazioni di app modificabili in ogni momento.
+// Dalla 0.49.0 (revisione grafica, proposte 11 e 12): qui restano il nome e il
+// QR, che è uno solo per tutta l'app; l'identificativo del telefono è passato
+// in Informazioni, dove sta il resto di ciò che serve al supporto.
 export function vistaImpostazioniApp(el) {
   el.innerHTML = `
     <section class="scheda">
@@ -96,20 +98,10 @@ export function vistaImpostazioniApp(el) {
       </form>
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
     </section>
-    <section class="scheda">
-      <h2>Questo dispositivo</h2>
-      <p class="tenue">Identificativo generato alla prima apertura. Non cambia se correggi il tuo nome; l'ufficio lo usa per ricondurre a questo telefono la numerazione delle bolle.</p>
-      <div class="campo">
-        <label for="id-dispositivo">Identificativo</label>
-        <input id="id-dispositivo" type="text" value="Lettura in corso&hellip;" readonly>
-        <p class="aiuto tenue">Per un riscontro a voce bastano le prime cifre.</p>
-      </div>
-      <button id="copia-dispositivo" class="btn btn-secondario" type="button">Copia identificativo</button>
-    </section>
-    <section class="scheda">
-      <h2>Telefoni nuovi</h2>
-      <p class="tenue">Un solo codice che configura insieme Bolle, Foto e Segnalazioni, con le impostazioni di questo telefono. Chi ha già l'app configurata non deve usarlo.</p>
-      <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">QR di configurazione completo</a>
+    <section class="scheda" id="configura-altro">
+      <h2>Configura un altro telefono</h2>
+      <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
+      <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">Mostra il codice QR</a>
     </section>
     <p style="text-align:center"><a class="tenue" href="#/informazioni">Informazioni sull'app</a></p>
   `;
@@ -119,26 +111,6 @@ export function vistaImpostazioniApp(el) {
     if (!operatoreValido(autore)) return;
     impostazioniApp.autore = autore;
     el.querySelector('#conferma').classList.remove('nascosto');
-  });
-
-  const campoId = el.querySelector('#id-dispositivo');
-  const bottoneCopia = el.querySelector('#copia-dispositivo');
-  idDispositivo().then(id => {
-    campoId.value = id;
-  }).catch(() => {
-    campoId.value = 'non disponibile';
-    bottoneCopia.disabled = true;
-  });
-  bottoneCopia.addEventListener('click', async () => {
-    campoId.select();
-    try {
-      await navigator.clipboard.writeText(campoId.value);
-      bottoneCopia.textContent = 'Copiato';
-    } catch {
-      // Senza permesso per gli appunti resta la selezione: si copia a mano.
-      bottoneCopia.textContent = 'Copia col dito';
-    }
-    setTimeout(() => { bottoneCopia.textContent = 'Copia identificativo'; }, 2000);
   });
 }
 

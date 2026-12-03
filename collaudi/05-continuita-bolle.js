@@ -56,12 +56,14 @@ module.exports = {
       flow.stato.ricevuti[0].idDispositivo === ID_PREESISTENTE,
       'rigenerarlo spezzerebbe la sequenza delle bolle già in raccolta');
 
-    const mostrato = await pagina.goto(app.indirizzo + '/index.html#/impostazioni')
+    // Dalla 0.49.0 (revisione grafica, proposta 12) l'identificativo si legge
+    // in Informazioni, non più nelle impostazioni.
+    const mostrato = await pagina.goto(app.indirizzo + '/index.html#/informazioni')
       .then(() => aiuto.attendi(pagina, () => {
         const e = document.querySelector('#id-dispositivo');
-        return e && e.value && !e.value.startsWith('Lettura') ? e.value : false;
+        return e && e.textContent.trim() ? e.textContent.trim() : false;
       }, 'identificativo a video', 20000));
-    registro.controlla('è lo stesso che si legge nelle impostazioni', mostrato === ID_PREESISTENTE, mostrato);
+    registro.controlla('è lo stesso che si legge in Informazioni', mostrato === ID_PREESISTENTE, mostrato);
 
     registro.titolo('La sequenza non fa buchi');
     await mandaBolla('MNG');

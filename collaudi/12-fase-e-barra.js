@@ -324,10 +324,12 @@ module.exports = {
     await pagina.selectOption('#commessa', 'SNZ2.2');
     await aiuto.attendiMarcatore(pagina, m => m.startsWith('SNZ2.2|'),
       'menù della fase pronto');
+    // Dalla 0.49.0 (revisione grafica, proposta 10) sotto la fase non si dice
+    // più in quale cartella finisce la foto: era una spiegazione per l'ufficio.
     registro.dice('aiuto sotto il campo', await pagina.$eval('#aiuto-fase', e => e.textContent.trim()));
-    registro.controlla('l’app dice dove finirà la foto, prima di scattare',
-      /cartella della fase/i.test(await pagina.$eval('#aiuto-fase', e => e.textContent)),
-      'dirlo dopo il primo scatto sarebbe dirlo in ritardo');
+    registro.controlla('sotto la fase nessuna frase sulla cartella del server',
+      !/cartella/i.test(await pagina.$eval('#aiuto-fase', e => e.textContent)),
+      'proposta 10 approvata da Francesco il 03/12/2026');
     await accodaFoto();
     await aiuto.attendi(pagina, () => document.querySelector('#invia').disabled, 'Invia spento', 10000);
     registro.controlla('con una foto in attesa e nessuna fase, Invia è spento',

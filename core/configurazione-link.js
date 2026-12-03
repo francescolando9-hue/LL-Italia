@@ -14,7 +14,7 @@
 // solo i testi: due copie divergerebbero, e la copia rimasta indietro sarebbe
 // quella che perde un carattere della firma senza dirlo.
 import { scappaHtml } from './impostazioni.js';
-import { pulisciParametri } from './router.js';
+import { pulisciParametri, naviga } from './router.js';
 
 export function inBase64Url(testo) {
   return btoa(unescape(encodeURIComponent(testo)))
@@ -35,7 +35,6 @@ export function configurazioneTrasferibile(descrittore) {
     etichettaModulo,       // es. 'Foto cantiere', per i pulsanti di ritorno
     frasePresentazione,    // cosa contiene il link e cosa abilita
     fraseFatto,            // cosa può fare l'operatore appena configurato
-    fraseAvvisoQr,         // il promemoria che il QR vale come una password
     impostazioni,          // () => impostazioni correnti del modulo
     salva,                 // (dati) => salva le impostazioni del modulo
     normalizzaEndpoint,    // (url) => url con api-version corretta
@@ -121,61 +120,15 @@ export function configurazioneTrasferibile(descrittore) {
     });
   }
 
-  // --- Invio: mostra link e QR da far inquadrare ---------------------------
-
-  async function vistaCondividi(el) {
-    const correnti = impostazioni();
-    if (!correnti.endpoint || (secondoEndpoint && !correnti[secondoEndpoint])) {
-      el.innerHTML = `
-        <section class="scheda">
-          <h2>Niente da condividere</h2>
-          <p>Questo telefono non è ancora configurato: inserisci indirizzo e codice nelle impostazioni, poi potrai passarli agli altri da qui.</p>
-        </section>
-        <a class="btn btn-secondario" href="${rotta}/impostazioni">Impostazioni del modulo</a>
-      `;
-      return;
-    }
-
-    const link = linkConfigurazione(correnti);
-    el.innerHTML = `
-      <section class="scheda">
-        <h2>Configura un altro telefono</h2>
-        <p>Fai inquadrare questo codice con la fotocamera dell'altro telefono: si apre l'app già pronta, senza digitare nulla.</p>
-        <div id="qr" class="qr-configurazione"><p class="tenue">Generazione del codice&hellip;</p></div>
-        <p class="avviso avviso-attenzione">${fraseAvvisoQr}</p>
-        <button id="copia-link" class="btn btn-secondario">Copia il link</button>
-        <p id="esito-copia" class="tenue"></p>
-      </section>
-      <a class="btn btn-secondario" href="${rotta}">Torna a ${scappaHtml(etichettaModulo)}</a>
-    `;
-
-    el.querySelector('#copia-link').addEventListener('click', async () => {
-      const esito = el.querySelector('#esito-copia');
-      try {
-        await navigator.clipboard.writeText(link);
-        esito.textContent = 'Link copiato. Mandalo per messaggio diretto, non in un gruppo.';
-      } catch {
-        esito.textContent = 'Copia non riuscita: usa il codice qui sopra.';
-      }
-    });
-
-    // Il generatore di QR si carica solo qui: non pesa sull'avvio dell'app.
-    const contenitore = el.querySelector('#qr');
-    try {
-      const { default: qrcode } = await import('./vendor/qrcode.mjs');
-      // Correzione errori 'L': il link è lungo, e un livello più alto
-      // richiederebbe una griglia più fitta, più difficile da inquadrare.
-      const codice = qrcode(0, 'L');
-      codice.addData(link);
-      codice.make();
-      contenitore.innerHTML = codice.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
-    } catch {
-      // Dire «non generabile su questo dispositivo» dava la colpa al telefono.
-      // La causa vera è quasi sempre un'altra, e cambia cosa fare.
-      contenitore.innerHTML = navigator.onLine
-        ? '<p class="avviso avviso-errore">Codice non generabile su questo telefono: usa il pulsante «Copia il link» qui sotto.</p>'
-        : '<p class="avviso avviso-attenzione">Senza rete il codice non si disegna. Riprova dove c\'è campo, oppure usa «Copia il link» qui sotto.</p>';
-    }
+  // --- Invio: un QR solo (dalla 0.49.0) -------------------------------------
+  // Francesco, 03/12/2026: «eliminiamo questo triplo qr code assurdo». Il QR
+  // che si mostra è uno solo, quello completo (`#/condividi-tutto`, in
+  // Impostazioni dell'app). Il vecchio indirizzo del QR di un modulo
+  // (`#/bolle/condividi`…) porta lì, senza lasciare traccia nella cronologia.
+  // Il link singolo che RICEVE (`#/bolle/configura?e=…&t=…`) resta com'è:
+  // quelli già distribuiti continuano a funzionare.
+  function vistaCondividi() {
+    naviga('#/condividi-tutto', true);
   }
 
   // --- La parte di questo modulo nel QR completo (dalla 0.46.0) --------------

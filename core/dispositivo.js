@@ -107,6 +107,52 @@ function leggiOScrivi(ereditato) {
   }));
 }
 
+// Solo lettura (dalla 0.49.0), per la pagina Informazioni: una pagina che si
+// apre per guardare non deve scrivere niente sul telefono. Se l'identificativo
+// c'è lo restituisce; se c'è solo quello lasciato nel database delle bolle,
+// restituisce quello, senza migrarlo; se non c'è ancora, stringa vuota — lo
+// crea il primo invio, come sempre.
+//
+// Un database si apre senza crearlo così: apertura senza versione e, se il
+// browser chiama `onupgradeneeded` (vuol dire che non c'era), si annulla la
+// transazione di creazione: il database non nasce e la richiesta va in errore.
+// Funziona anche dove `indexedDB.databases()` non c'è.
+function apriSeEsiste(nome) {
+  return new Promise(risolvi => {
+    let richiesta;
+    try {
+      richiesta = indexedDB.open(nome);
+    } catch {
+      risolvi(null);
+      return;
+    }
+    richiesta.onupgradeneeded = () => { richiesta.transaction.abort(); };
+    richiesta.onsuccess = () => risolvi(richiesta.result);
+    richiesta.onerror = evento => { if (evento && evento.preventDefault) evento.preventDefault(); risolvi(null); };
+    richiesta.onblocked = () => risolvi(null);
+  });
+}
+
+function leggiValore(db, store) {
+  return new Promise(risolvi => {
+    if (!db || !db.objectStoreNames.contains(store)) { if (db) db.close(); risolvi(''); return; }
+    try {
+      const lettura = db.transaction(store, 'readonly').objectStore(store).get(CHIAVE);
+      lettura.onsuccess = () => { db.close(); risolvi((lettura.result && lettura.result.valore) || ''); };
+      lettura.onerror = () => { db.close(); risolvi(''); };
+    } catch {
+      db.close();
+      risolvi('');
+    }
+  });
+}
+
+export async function leggiIdDispositivo() {
+  const proprio = await leggiValore(await apriSeEsiste(NOME_DB), STORE);
+  if (proprio) return proprio;
+  return leggiValore(await apriSeEsiste(DB_PRECEDENTE), STORE_PRECEDENTE);
+}
+
 // Una sola lettura per sessione: la eredità si valuta una volta sola, e le
 // chiamate successive tornano subito. Un errore non viene memorizzato, così un
 // problema momentaneo non rende l'id indisponibile per tutta la sessione.

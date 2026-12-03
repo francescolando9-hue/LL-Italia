@@ -40,8 +40,10 @@ module.exports = {
       ['#/foto', '#commessa', 'modulo Foto cantiere'],
       ['#/bolle/storico', '.bolle-calendario', 'storico delle bolle'],
       ['#/impostazioni', '#autore', 'impostazioni dell\'app'],
-      ['#/bolle/impostazioni', '#endpoint', 'impostazioni Bolle'],
-      ['#/foto/impostazioni', '#endpoint', 'impostazioni Foto'],
+      // Dalla 0.49.0 l'indirizzo sta dentro «Dati tecnici», chiuso quando il
+      // telefono è collegato: si aspetta un campo che è sempre in vista.
+      ['#/bolle/impostazioni', '#conserva', 'impostazioni Bolle'],
+      ['#/foto/impostazioni', '#conserva', 'impostazioni Foto'],
       ['#/informazioni', '.info-elenco', 'pagina Informazioni'],
     ];
     for (const [rotta, selettore, nome] of rotte) {
@@ -53,8 +55,10 @@ module.exports = {
 
     // Il QR serve proprio qui: due telefoni in cantiere, nessun campo. Il
     // generatore si carica a richiesta, quindi è il candidato naturale a
-    // mancare dal precache — ed è esattamente quello che è successo.
-    for (const [rotta, nome] of [['#/bolle/condividi', 'Bolle'], ['#/foto/condividi', 'Foto cantiere']]) {
+    // mancare dal precache — ed è esattamente quello che è successo. Dalla
+    // 0.49.0 il QR è uno solo: i vecchi indirizzi dei moduli portano lì, e si
+    // provano tutti e tre i modi di arrivarci.
+    for (const [rotta, nome] of [['#/condividi-tutto', 'completo'], ['#/bolle/condividi', 'Bolle (vecchio indirizzo)'], ['#/foto/condividi', 'Foto cantiere (vecchio indirizzo)']]) {
       await pagina.goto(app.indirizzo + '/index.html' + rotta);
       await pagina.waitForSelector('#qr', { timeout: 10000 });
       const disegnato = await aiuto.attendi(pagina, () => Boolean(document.querySelector('#qr svg')),

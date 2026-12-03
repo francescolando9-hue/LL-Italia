@@ -1,26 +1,107 @@
 /* Modulo Segnalazioni. */
 
-/* «Tocca a te»: in cima all'app e in cima al modulo. Deve farsi vedere senza
-   gridare: è lavoro da fare, non un errore. */
-.segn-banda {
-  background: #fff8e6;
-  border: 2px solid var(--attesa);
-  border-radius: 12px;
-  padding: 12px 14px;
+/* «Tocca a te»: in cima all'app e in cima al modulo. Rifatto da capo nella
+   0.49.0 (richiesta di Francesco del 03/12/2026): una scheda bianca come le
+   altre, in testa quante segnalazioni, in quanti cantieri e quante ferme da più
+   di una settimana; sotto un gruppo per cantiere col suo conteggio. Il colore
+   lo porta solo l'attesa di ogni riga — grigio, ambra, rosso — così l'occhio va
+   dove c'è da intervenire prima. Niente pulsanti pieni: il colore pieno resta
+   della barra in basso. */
+.segn-tocca {
+  background: var(--carta);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
   margin: 0 0 14px;
+  overflow: hidden;
 }
-.segn-banda h2 { margin: 0 0 6px; font-size: 1.2rem; display: flex; align-items: center; gap: 8px; }
+.segn-tocca-testa {
+  padding: 14px 16px 12px;
+  background: #f3f5fb;
+  border-bottom: 1px solid var(--bordo);
+}
+.segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 650; display: flex; align-items: center; gap: 8px; }
 .segn-conta {
   display: inline-block;
   min-width: 1.8em;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 999px;
-  background: var(--attesa);
+  background: var(--blu);
   color: #fff;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.6;
   text-align: center;
 }
-.segn-letto { margin: 6px 0 0; font-size: 0.85rem; }
+.segn-tocca-sintesi { margin: 4px 0 0; font-size: 0.9rem; color: var(--testo-tenue); }
+
+.segn-tocca-cantiere { padding: 10px 16px 2px; }
+.segn-tocca-cantiere + .segn-tocca-cantiere { border-top: 1px solid var(--bordo); }
+.segn-tocca-cantiere h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 2px;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--blu);
+}
+.segn-tocca-nome { min-width: 0; overflow-wrap: anywhere; }
+.segn-tocca-numero {
+  flex: none;
+  min-width: 1.7em;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e8ecf7;
+  color: var(--blu);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Una riga: barra a sinistra col colore dell'attesa, il titolo, sotto luogo e
+   da chi arriva, a destra da quanto aspetta e la freccia che dice «si apre». */
+.segn-tocca .segn-riga {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 0 10px 12px;
+  position: relative;
+}
+.segn-tocca .segn-riga::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 2px;
+  background: #c9d0d8;
+}
+.segn-tocca .segn-riga::after { content: '›'; flex: none; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
+.segn-riga-corpo { flex: 1; min-width: 0; }
+.segn-tocca .segn-titolo { font-size: 1rem; font-weight: 650; }
+.segn-nota { display: block; font-size: 0.85rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segn-attesa {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eef0f3;
+  color: var(--testo-tenue);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.segn-tocca .segn-urgenza-attenzione::before { background: #e0a100; }
+.segn-urgenza-attenzione .segn-attesa { background: #fdf3e0; color: var(--attesa); }
+.segn-tocca .segn-urgenza-ferma::before { background: var(--errore); }
+.segn-urgenza-ferma .segn-attesa { background: #fdeaea; color: #b3040f; font-weight: 700; }
+.segn-tocca .segn-urgenza-invio::before { background: var(--blu); }
+.segn-urgenza-invio .segn-attesa { background: #e8ecf7; color: var(--blu); }
+
+.segn-letto { margin: 0; padding: 8px 16px 10px; font-size: 0.85rem; border-top: 1px solid var(--bordo); }
 
 .segn-elenco { list-style: none; margin: 0; padding: 0; }
 .segn-elenco > li + li { border-top: 1px solid #e3e6ee; }
@@ -94,3 +175,8 @@ details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align
 .segn-todo-entro input { flex: 1 1 160px; width: auto; min-height: 44px; }
 .segn-todo-entro .btn { width: auto; flex: none; }
 
+
+/* Dalla 0.49.0 il riquadro «Tocca a te» non ha più margine sopra: i
+   pulsanti a tutta larghezza della pagina si staccano da soli dalla scheda
+   che segue (collaudo da telefono del 03/12/2026: stacco 0 px). */
+#nuova, #aggiorna { margin-bottom: 14px; }

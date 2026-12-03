@@ -315,8 +315,10 @@ async function vista(el) {
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
-      <p class="tenue foto-server-spiega">Le foto inviate restano qui come promemoria. Se le hai perse, quelle confermate degli ultimi 60 giorni si rileggono dal server, senza le immagini.</p>
-      <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
+      <div class="ricarica-server">
+        <p>Non trovi un invio fatto da questo telefono?</p>
+        <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
+      </div>
       <p id="esito-server" class="tenue" aria-live="polite"></p>
     </section>
     <section class="scheda foto-ultime">
@@ -720,7 +722,7 @@ async function ridisegna() {
     <div class="foto-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
     <div class="foto-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
     <div class="foto-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="foto-chip errore"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
+    <div class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
   `;
 
   // Il cantiere si legge qui perché da lui dipendono TUTTI i menù sotto: per
@@ -730,10 +732,10 @@ async function ridisegna() {
   const conLotti = eUrbanizzazione(commessaScelta);
   // La fase è obbligatoria SEMPRE, dalla 0.37.0: ogni foto va in archivio, e
   // una foto d'archivio senza fase non saprebbe in quale cartella andare.
-  // Prima dipendeva dalla categoria, che non esiste più.
-  radice.querySelector('#aiuto-fase').textContent = conLotti
-    ? 'Sul server la foto finisce nella cartella del lotto.'
-    : 'Sul server la foto finisce nella cartella della fase.';
+  // Prima dipendeva dalla categoria, che non esiste più. Dalla 0.49.0
+  // (revisione grafica, proposta 10) sotto il campo non si dice più in quale
+  // cartella finisce la foto: è una cosa dell'ufficio, non di chi scatta.
+  radice.querySelector('#aiuto-fase').textContent = '';
 
   // Fase (o lotto), piano, unità, prospetto: li accende, li spegne e li
   // ricostruisce la shell, con le regole dell'anagrafica. Torna quello che
@@ -913,15 +915,15 @@ async function ridisegna() {
                 : `<img class="foto-miniatura" src="${urlFoto(r.foto)}" alt="">`}
           <div class="foto-dettagli">
             <div class="riga">
-              ${Number.isInteger(r.progressivo) ? `<span class="foto-progressivo">n. ${r.progressivo}</span>` : ''}
-              ${etichettaCategoria(r.tipo)
-                ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span>` : ''}
-              ${r.genere === 'video' ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span>` : ''}
-              ${scappaHtml(etichettaCantiere(r.commessa))}${r.fase ? ` &middot; ${scappaHtml(etichettaFaseOLotto(r.fase))}` : ''}${scappaHtml(scritturaLivelli(r))} &middot; ${ora}
+              <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
+              <span class="coda-sotto">${etichettaCategoria(r.tipo)
+                ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
+                ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${scappaHtml(
+                [r.fase ? etichettaFaseOLotto(r.fase) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
+                  .filter(Boolean).join(' · '))}</span>
             </div>
-            <div class="tenue">${scappaHtml(r.autore)} &middot; ${r.dalServer
-              ? 'riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge'
-              : pesoLeggibile(r.byte)}</div>
+            ${r.dalServer
+              ? '<div class="tenue">Foto riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge.</div>' : ''}
             ${rigaHeic(r)}
             ${nota}
             ${giaPresente}

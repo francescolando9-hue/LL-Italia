@@ -14,7 +14,6 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = co
   etichettaModulo: 'Foto cantiere',
   frasePresentazione: 'Il link contiene l\'indirizzo dell\'ufficio e il codice di accesso. Applicandolo, questo telefono potrà inviare le foto di cantiere.',
   fraseFatto: 'Puoi iniziare a mandare le foto. Se ti viene chiesto nome e cognome, è la prima volta: scrivilo e prosegui.',
-  fraseAvvisoQr: 'Questo codice contiene il codice di accesso: vale come una password. Mostralo solo a chi deve usare l\'app e non appenderlo in bacheca.',
   impostazioni: impostazioniFoto,
   salva: salvaImpostazioniFoto,
   normalizzaEndpoint,
