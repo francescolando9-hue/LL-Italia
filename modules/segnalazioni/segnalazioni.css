@@ -91,6 +91,6 @@ details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align
 .segn-todo-riga { padding: 8px 0; }
 .segn-todo-riga + .segn-todo-riga { border-top: 1px solid #e3e6ee; }
 .segn-todo-entro { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
-.segn-todo-entro input { flex: 1 1 160px; width: auto; }
+.segn-todo-entro input { flex: 1 1 160px; width: auto; min-height: 44px; }
 .segn-todo-entro .btn { width: auto; flex: none; }
 

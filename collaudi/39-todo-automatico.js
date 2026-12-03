@@ -159,6 +159,10 @@ module.exports = {
     await aiuto.attendi(p, () => document.querySelectorAll('#segn-todo-righe [data-id-task]').length === 3, 'tre to do nella scheda', 30000);
     const cambi = await p.$$('#segn-todo-righe [data-cambia-entro]');
     registro.controlla('nella scheda i tre to do, ognuno con «Cambia la data»', cambi.length === 3, `${cambi.length}`);
+    // «Cambia la data» è l'unico posto della scadenza: casella e pulsante si
+    // toccano coi guanti (almeno 44 px di altezza).
+    const misure = await p.$$eval('#segn-todo-righe :is([data-entro], [data-cambia-entro])', l => l.map(e => Math.round(e.getBoundingClientRect().height * 10) / 10));
+    registro.controlla('casella data e «Cambia la data» alte almeno 44 px', misure.length === 6 && misure.every(a => a >= 44), misure.join(' · '));
     await p.$eval('#segn-todo-scheda', e => e.scrollIntoView({ block: 'start' }));
     await schermata(p, '03-scheda-cambia-la-data');
 
