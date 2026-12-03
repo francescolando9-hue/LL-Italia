@@ -1,40 +1,43 @@
 // Il to do dalle segnalazioni (dalla 0.48.0, specifica 0.48.0 §2).
 //
-//   - all'apertura «Crea il to do» è acceso di default, «Entro il» è facoltativo;
+// Dalla 0.48.2 il to do è automatico (decisione 1a di Francesco del
+// 03/12/2026): niente «Crea il to do» né «Entro il» nei passi; si accoda
+// sempre, senza scadenza; la data si mette nella scheda («Cambia la data»).
+// Il collaudo dei passi senza campi è il 39; questo prova la riga `Task`.
+//
 //   - la riga `Task` nasce Pending, con IdTask, Origine, Commessa, Assegnatario
-//     dalla tabella unica e Scadenza testo AAAAMMGG; poi `TaskRif`;
+//     dalla tabella unica, senza Scadenza; poi `TaskRif`;
 //   - chi non ha un indirizzo: il task va a Paolo, col nome nel titolo;
-//   - al passaggio un secondo task, -02;
-//   - SNU (senza piano in Planner): niente riga, una frase;
-//   - la scheda mostra il to do, l'Esito di una riga in Errore, e cambia
-//     «Entro il» controllando il valore di prima;
+//   - al passaggio un secondo task, -02; alla riapertura -03 e seguenti;
+//   - SNU (senza piano in Planner): niente riga e nessuna frase;
+//   - la scheda mostra il to do, l'Esito di una riga in Errore, e mette la
+//     data con «Cambia la data» (testo AAAAMMGG) controllando il valore di prima;
 //   - guasto fra riga e TaskRif: il nuovo tentativo non scrive la riga due volte.
 //
 // Il server è quello vero delle funzioni (regole.js) su un archivio in memoria
 // che imita SharePoint (IdTask a valori unici, scelte, etag).
 //
-// PREVISIONE, scritta prima di girarlo: apertura MNG 7B passata a Enzo
-// Santovito (senza indirizzo) con «Entro il» 15/12/2026 → 1 riga Task:
-// IdTask Segnalazione+8+12 cifre+«-01», Pending, MNG, paolo.sanzarello@,
-// titolo «… — per Enzo Santovito», Scadenza 20261215, Origine «Segnalazione
-// AAAAMMGGHHMM»; scritture nell'ordine crea, taskrif; TaskRif = [1]. Scheda:
-// «Entro il: 15/12/2026», «in arrivo in Planner». Cambio a 20/12 → Scadenza
-// 20261220, 1 scrittura «scadenza» del solo campo. Data cambiata da un altro →
-// frase «Qualcuno ha cambiato la data», valore invariato. Riga in Errore →
-// l'Esito a video e niente «Cambia la data». Passaggio a Domenico Caminiti →
-// seconda riga -02, domenico.caminiti@, titolo senza «per», senza Scadenza;
-// TaskRif = [1, 2]. SNU: frase al posto di «Crea il to do», 0 righe nuove, 0
-// richieste todo. «Crea il to do» spento: 0 righe nuove. Guasto su collegaTask:
-// 1 errore, poi «Riprova» → la riga c'è una volta sola (1 «crea»), TaskRif
-// scritto. Nessun errore in console.
+// PREVISIONE (riscritta per la 0.48.2): apertura MNG 7B passata a Enzo
+// Santovito (senza indirizzo) → 1 riga Task: IdTask Segnalazione+8+12
+// cifre+«-01», Pending, MNG, paolo.sanzarello@, titolo «… — per Enzo
+// Santovito», senza Scadenza, Origine «Segnalazione AAAAMMGGHHMM»; scritture
+// nell'ordine crea, taskrif; TaskRif = [1]. Scheda: «in arrivo in Planner» e
+// «Cambia la data». Data messa a 20/12 → Scadenza 20261220, 1 scrittura
+// «scadenza» del solo campo. Data cambiata da un altro → frase «Qualcuno ha
+// cambiato la data», valore invariato. Riga in Errore → l'Esito a video e
+// niente «Cambia la data». Passaggio a Domenico Caminiti → seconda riga -02,
+// domenico.caminiti@, titolo senza «per», senza Scadenza; TaskRif = [1, 2].
+// Senza rete: «To do per …» in «Da inviare», poi la riga senza Scadenza. SNU:
+// nessun campo né frase, 0 righe nuove, 0 richieste todo. Guasto su
+// collegaTask: 1 errore, poi nuovo tentativo → la riga c'è una volta sola
+// (1 «crea»), TaskRif scritto. Nessun errore in console.
 //
 // Riapertura (decisione di Francesco del 03/12/2026 sul ritorno 0.48.0: «il to
 // do si passa e si evolve»). PREVISIONE: chiusa da Paolo, poi riaperta da Paolo
-// passandola a Giovanni Lippolis con «Entro il» 22/12 → terza riga -03 a
-// giovanni.lippolis@, Pending, Scadenza 20261222, titolo senza «per»;
-// TaskRif = [1, 2, 3]; le righe -01 e -02 restano Creato. Riaperta una seconda
-// volta «la tengo io» → riga -04 a paolo.sanzarello@ (chi riapre).
-const fs = require('fs');
+// passandola a Giovanni Lippolis → terza riga -03 a giovanni.lippolis@,
+// Pending, senza Scadenza, titolo senza «per»; TaskRif = [1, 2, 3]; le righe
+// -01 e -02 restano Creato. Riaperta una seconda volta «la tengo io» → riga
+// -04 a paolo.sanzarello@ (chi riapre).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -42,11 +45,6 @@ const { nuovoTelefono } = require('./aiuto');
 const TOKEN = 'LLI-SEGN-collaudo-0480';
 const IO = 'Paolo Sanzarello';
 
-async function schermata(pagina, nome) {
-  const cartella = path.join(__dirname, 'materiale', 'schermate0480');
-  fs.mkdirSync(cartella, { recursive: true });
-  await pagina.screenshot({ path: path.join(cartella, `${nome}.png`), fullPage: false });
-}
 
 module.exports = {
   nome: 'To do dalle segnalazioni: riga Task, TaskRif, scadenza, SNU, guasti',
@@ -72,7 +70,7 @@ module.exports = {
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
     }, [IO, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN }]);
 
-    const apri = async ({ commessa, unita, titolo, passaA = '', entro = '', todo = true }) => {
+    const apri = async ({ commessa, unita, titolo, passaA = '' }) => {
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
       await p.waitForSelector('#commessa');
       await p.selectOption('#commessa', commessa);
@@ -84,10 +82,6 @@ module.exports = {
       await p.fill('#titolo', titolo);
       await p.fill('#testo', `${titolo}: vedi sul posto`);
       if (passaA) await p.selectOption('#passa-a', passaA);
-      if (await p.$('#crea-todo')) {
-        if (!todo) await p.uncheck('#crea-todo');
-        if (entro) await p.fill('#entro', entro);
-      }
     };
     const attendiArchivio = async (condizione, descrizione) => {
       const fine = Date.now() + 30000;
@@ -102,13 +96,8 @@ module.exports = {
       await p.waitForSelector('#segn-titolo-scheda');
     };
 
-    registro.titolo('Apertura con «Crea il to do» ed «Entro il»: il task va a Paolo per Enzo');
+    registro.titolo('Apertura: il to do parte da solo, a Paolo per Enzo');
     await apri({ commessa: 'MNG', unita: '7B', titolo: 'Sifone del lavello che perde', passaA: 'Enzo Santovito' });
-    const predefinito = await p.evaluate(() => ({ acceso: document.querySelector('#crea-todo').checked, data: document.querySelector('#entro').value }));
-    registro.controlla('«Crea il to do» acceso di default, «Entro il» vuoto', predefinito.acceso === true && predefinito.data === '', JSON.stringify(predefinito));
-    await p.fill('#entro', '2026-12-15');
-    await p.$eval('#crea-todo', e => e.scrollIntoView({ block: 'center' }));
-    await schermata(p, '03-apertura-crea-il-to-do');
     await p.click('#invia-segnalazione');
     await attendiArchivio(() => righeTask().length === 1 && archivio.stato.scrittureTask.some(s => s.op === 'taskrif'), 'riga Task e TaskRif');
     const [prima] = righeTask();
@@ -121,18 +110,16 @@ module.exports = {
       `${prima.Stato} · ${prima.Commessa} · ${prima.Origine} · ${prima.Bucket || '(vuoto)'}`);
     registro.controlla('Enzo non ha un indirizzo: assegnatario Paolo, «— per Enzo Santovito» nel titolo',
       prima.Assegnatario === 'paolo.sanzarello@llitalia.com' && prima.Title === 'Sifone del lavello che perde — per Enzo Santovito', `${prima.Assegnatario} · ${prima.Title}`);
-    registro.controlla('Scadenza testo 20261215', prima.Scadenza === '20261215', String(prima.Scadenza));
+    registro.controlla('nessuna Scadenza alla nascita (la data si mette nella scheda)', prima.Scadenza === undefined, String(prima.Scadenza));
     registro.controlla('descrizione = luogo e testo', /7B/.test(prima.Descrizione) && /vedi sul posto/.test(prima.Descrizione), prima.Descrizione);
     const ordine = archivio.stato.scrittureTask.map(s => s.op).join(',');
     registro.controlla('prima la riga, poi TaskRif: crea,taskrif; TaskRif = [1]', ordine === 'crea,taskrif' && JSON.stringify(seg1.TaskRifId) === '[1]', `${ordine} · ${JSON.stringify(seg1.TaskRifId)}`);
 
-    registro.titolo('La scheda col to do; «Entro il» cambiato');
+    registro.titolo('La scheda col to do; la data messa con «Cambia la data»');
     await scheda(seg1.IdSegnalazione, 1);
     await aiuto.attendi(p, () => document.querySelector('#segn-todo-righe [data-id-task]'), 'to do nella scheda', 30000);
     const rigaVista = await p.$eval('#segn-todo-righe [data-id-task]', li => li.innerText.replace(/\s+/g, ' '));
-    registro.controlla('la scheda dice per chi, lo stato e «Entro il: 15/12/2026»', /To do per Paolo Sanzarello/.test(rigaVista) && /in arrivo in Planner/.test(rigaVista) && /Entro il: 15\/12\/2026/.test(rigaVista), rigaVista);
-    await p.$eval('#segn-todo-scheda', e => e.scrollIntoView({ block: 'start' }));
-    await schermata(p, '04-scheda-col-to-do');
+    registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /in arrivo in Planner/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
     const scrittePrima = archivio.stato.scrittureTask.length;
     await p.fill('#segn-todo-righe [data-entro]', '2026-12-20');
     await p.click('#segn-todo-righe [data-cambia-entro]');
@@ -165,7 +152,6 @@ module.exports = {
     await scheda(seg1.IdSegnalazione, 3);
     await p.waitForSelector('#a-passa');
     await p.selectOption('#a-passa', 'Domenico Caminiti');
-    registro.controlla('nel passaggio «Crea il to do» c’è, acceso', await p.isChecked('#a-crea-todo'));
     await p.fill('#a-testo', 'Sentito l’idraulico, passa Domenico');
     await p.click('#passa');
     await attendiArchivio(() => righeTask().length === 2 && segnalazione(seg1.IdSegnalazione).TaskRifId.length === 2, 'seconda riga');
@@ -187,15 +173,13 @@ module.exports = {
     await chiudi(4);
     await scheda(seg1.IdSegnalazione, 5);
     await p.waitForSelector('#riapri');
-    registro.controlla('nella riapertura «Crea il to do» c’è, acceso', (await p.$('#r-crea-todo')) !== null && await p.isChecked('#r-crea-todo'));
     await p.fill('#r-testo', 'Il cliente dice che perde ancora');
     await p.selectOption('#r-passa', 'Giovanni Lippolis');
-    await p.fill('#r-entro', '2026-12-22');
     await p.click('#riapri');
     await attendiArchivio(() => righeTask().length === 3, 'terza riga dalla riapertura');
     const terza = righeTask()[2];
-    registro.controlla('riapertura passata a Giovanni: IdTask -03, giovanni.lippolis@, Pending, Scadenza 20261222',
-      terza.IdTask === prima.IdTask.replace(/-01$/, '-03') && terza.Assegnatario === 'giovanni.lippolis@llitalia.com' && terza.Stato === 'Pending' && terza.Scadenza === '20261222' && terza.Title === 'Sifone del lavello che perde',
+    registro.controlla('riapertura passata a Giovanni: IdTask -03, giovanni.lippolis@, Pending, senza Scadenza',
+      terza.IdTask === prima.IdTask.replace(/-01$/, '-03') && terza.Assegnatario === 'giovanni.lippolis@llitalia.com' && terza.Stato === 'Pending' && terza.Scadenza === undefined && terza.Title === 'Sifone del lavello che perde',
       `${terza.IdTask} · ${terza.Assegnatario} · ${terza.Stato} · ${terza.Scadenza} · ${terza.Title}`);
     await attendiArchivio(() => segnalazione(seg1.IdSegnalazione).TaskRifId.length === 3, 'TaskRif con tre valori');
     registro.controlla('TaskRif = [1, 2, 3]; le righe di prima restano Creato',
@@ -215,7 +199,7 @@ module.exports = {
     registro.titolo('Senza rete: il to do resta in coda col suo passo e parte dopo');
     await contesto.setOffline(true);
     const righeOffline = righeTask().length;
-    await apri({ commessa: 'MNG', unita: null, titolo: 'Citofono muto', entro: '2026-12-18' });
+    await apri({ commessa: 'MNG', unita: null, titolo: 'Citofono muto' });
     await p.click('#invia-segnalazione');
     await p.waitForSelector('#segn-coda');
     await aiuto.attendi(p, () => document.querySelector('.segn-todo-coda'), 'to do in «Da inviare»', 10000);
@@ -223,25 +207,17 @@ module.exports = {
     registro.controlla('senza rete: in «Da inviare» la riga «To do per …», nessuna riga Task', /To do per Paolo Sanzarello/.test(rigaCoda) && righeTask().length === righeOffline, rigaCoda);
     await contesto.setOffline(false);
     await attendiArchivio(() => righeTask().length === righeOffline + 1, 'to do partito al ritorno della rete');
-    registro.controlla('tornata la rete: la riga c’è, con Scadenza 20261218', righeTask()[righeOffline].Scadenza === '20261218', righeTask()[righeOffline].Scadenza);
+    registro.controlla('tornata la rete: la riga c’è, senza Scadenza', righeTask()[righeOffline].Scadenza === undefined, String(righeTask()[righeOffline].Scadenza));
 
-    registro.titolo('SNU, senza piano in Planner: niente riga, una frase');
+    registro.titolo('SNU, senza piano in Planner: niente riga e nessuna frase');
     const righePrima = righeTask().length;
     const todoPrima = richiesteTodo.length;
     await apri({ commessa: 'SNU', unita: 'Lotto 2', titolo: 'Cancello che non chiude' });
-    const frase = await p.textContent('#todo-no');
-    registro.controlla('al posto di «Crea il to do» la frase', (await p.$('#crea-todo')) === null && /non ha un piano in Planner/.test(frase), frase);
+    registro.controlla('nessun campo e nessuna frase del to do nel modulo', (await p.$('#crea-todo, #entro, #todo-no, #todo')) === null);
     await p.click('#invia-segnalazione');
     await attendiArchivio(() => [...archivio.segnalazioni.values()].some(s => s.Commessa === 'SNU'), 'segnalazione SNU arrivata');
     await p.waitForTimeout(800);
     registro.controlla('nessuna riga Task e nessuna richiesta todo', righeTask().length === righePrima && richiesteTodo.length === todoPrima, `${righeTask().length - righePrima} righe · ${richiesteTodo.length - todoPrima} richieste`);
-
-    registro.titolo('«Crea il to do» spento');
-    await apri({ commessa: 'MNG', unita: '3A', titolo: 'Presa del bagno', todo: false });
-    await p.click('#invia-segnalazione');
-    await attendiArchivio(() => [...archivio.segnalazioni.values()].some(s => s.Titolo === 'Presa del bagno'), 'segnalazione arrivata');
-    await p.waitForTimeout(800);
-    registro.controlla('spento: nessuna riga e nessuna richiesta todo', righeTask().length === righePrima && richiesteTodo.length === todoPrima);
 
     registro.titolo('Guasto fra la riga e TaskRif: la riga non si scrive due volte');
     archivio.stato.guasto = 'collegaTask';
