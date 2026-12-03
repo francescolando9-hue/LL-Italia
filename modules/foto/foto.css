@@ -2,25 +2,27 @@
    proprie perché i due moduli non devono dipendere l'uno dallo stile dell'altro. */
 
 .foto-contatori {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 6px 0 12px;
 }
 
+/* Dalla 0.49.0 (revisione grafica, proposta 8): restano quattro e restano in
+   fondo (decisione di Francesco del 26/10), ma in una riga sola e discreta. Il
+   rosso compare solo quando gli errori sono davvero più di zero: un rosso
+   fisso su «0» insegna a non guardarlo. */
 .foto-chip {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 4px;
-  border-radius: 10px;
-  background: var(--carta);
-  border: 1px solid var(--bordo);
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
 }
 
-.foto-chip .valore { font-size: 1.3rem; font-weight: 700; color: var(--blu); }
-.foto-chip .etichetta { font-size: 0.68rem; text-align: center; color: var(--testo-tenue); }
-.foto-chip.errore .valore { color: var(--errore); }
+.foto-chip + .foto-chip { border-left: 1px solid var(--bordo); }
+.foto-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
+.foto-chip .etichetta { font-size: 0.8rem; color: var(--testo-tenue); }
+.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--errore); font-weight: 700; }
 
 .foto-anteprime {
   display: grid;

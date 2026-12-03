@@ -110,6 +110,20 @@ function leggiOScrivi(ereditato) {
 // Una sola lettura per sessione: la eredità si valuta una volta sola, e le
 // chiamate successive tornano subito. Un errore non viene memorizzato, così un
 // problema momentaneo non rende l'id indisponibile per tutta la sessione.
+// Solo lettura (dalla 0.49.0), per la pagina Informazioni: una pagina che si
+// apre per guardare non deve scrivere niente sul telefono. Se l'identificativo
+// c'è lo restituisce; se c'è solo quello lasciato nel database delle bolle,
+// restituisce quello, senza migrarlo; se non c'è ancora, stringa vuota — lo
+// crea il primo invio, come sempre. Senza `indexedDB.databases()` (browser
+// vecchi) non si sa se il database esiste senza crearlo: si ripiega sulla
+// lettura normale, che è quella di prima.
+export async function leggiIdDispositivo() {
+  if (typeof indexedDB.databases !== 'function') return idDispositivo();
+  const nomi = (await indexedDB.databases()).map(d => d.name);
+  if (nomi.includes(NOME_DB)) return idDispositivo();
+  return nomi.includes(DB_PRECEDENTE) ? idPrecedente() : '';
+}
+
 export function idDispositivo() {
   if (!idPromise) {
     idPromise = idPrecedente()

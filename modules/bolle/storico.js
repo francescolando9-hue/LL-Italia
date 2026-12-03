@@ -88,8 +88,10 @@ export async function vistaStorico(el) {
       <div id="elenco-storico"></div>
     </section>
     <section class="scheda" id="storico-server">
-      <p class="tenue">Lo storico sta su questo telefono. Se l'hai perso, le bolle confermate degli ultimi 60 giorni si rileggono dal server, senza le foto.</p>
-      <button id="ricarica-server" class="btn btn-secondario" type="button">Ricarica dal server</button>
+      <div class="ricarica-server">
+        <p>Non trovi una bolla mandata da questo telefono?</p>
+        <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
+      </div>
       <p id="esito-server" class="tenue" aria-live="polite"></p>
     </section>
     <a class="btn btn-secondario" href="#/bolle">Torna a Bolle</a>

@@ -7,14 +7,20 @@ import {
   impostazioniFoto, salvaImpostazioniFoto, normalizzaEndpoint,
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
-import { TIPO_ARCHIVIO } from './categorie.js';
+import { datiTecnici } from '../../core/dati-tecnici.js';
 
+// Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): in vista solo le foto
+// da conservare; indirizzo, codice, pesi e caricamento a blocchi stanno in
+// «Dati tecnici», con le loro spiegazioni. Le schede «Foto e video» e «Che
+// fine fanno le foto» erano spiegazioni per noi: la storia sta nel README. Il
+// QR del modulo non c'è più: il QR è uno solo, in Impostazioni dell'app.
 export function vistaImpostazioniFoto(el) {
   const impostazioni = impostazioniFoto();
   el.innerHTML = `
     <section class="scheda">
       <h2>Impostazioni Foto cantiere</h2>
       <form id="modulo-imp-foto">
+        ${datiTecnici(Boolean(impostazioni.endpoint), `
         <div class="campo">
           <label for="endpoint">Endpoint di invio (URL)</label>
           <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;"
@@ -25,12 +31,6 @@ export function vistaImpostazioniFoto(el) {
           <label for="token">Token</label>
           <input id="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                  value="${scappaHtml(impostazioni.token)}">
-        </div>
-        <div class="campo">
-          <label for="conserva">Foto inviate da conservare (ultime N)</label>
-          <input id="conserva" type="number" inputmode="numeric" min="0" step="1"
-                 value="${impostazioni.conservaUltime}">
-          <p class="aiuto tenue">Le foto d'archivio non sono compresse e pesano: tenerne poche sul telefono è voluto.</p>
         </div>
         <div class="campo">
           <label for="limite">Peso massimo di un invio (MB)</label>
@@ -57,25 +57,16 @@ export function vistaImpostazioniFoto(el) {
           <input id="blocco" type="number" inputmode="numeric" min="1" step="1"
                  value="${impostazioni.bloccoMB}">
           <p class="aiuto tenue">Blocchi più piccoli ripartono meglio dopo un buco di rete, più grandi sono un po' più veloci. Il valore viene arrotondato a multipli di 320 KiB, come richiede il servizio.</p>
+        </div>`)}
+        <div class="campo">
+          <label for="conserva">Foto inviate da conservare (ultime N)</label>
+          <input id="conserva" type="number" inputmode="numeric" min="0" step="1"
+                 value="${impostazioni.conservaUltime}">
+          <p class="aiuto tenue">Le foto d'archivio non sono compresse e pesano: tenerne poche sul telefono è voluto.</p>
         </div>
         <button class="btn btn-primario" type="submit">Salva</button>
       </form>
       <p id="conferma" class="avviso avviso-info nascosto"></p>
-    </section>
-    <section class="scheda">
-      <h2>Foto e video</h2>
-      <p class="tenue">Le foto si scattano con la fotocamera dell'app (più scatti di fila) o con quella del telefono. I <strong>video</strong> si registrano sempre con la fotocamera del telefono: registrare dentro l'app darebbe formati diversi fra Android e iPhone e non userebbe l'encoder del telefono. Un video non viene compresso: parte come l'ha prodotto il telefono, quindi conta il limite di peso sopra.</p>
-      <p class="tenue">Sotto il primo limite il file viaggia in una sola richiesta. Sopra, se il caricamento a blocchi è acceso, il telefono lo manda in più pezzi e <strong>riprende da dove si era interrotto</strong> invece di ricominciare: è la differenza fra un video che arriva e uno che non arriva mai.</p>
-    </section>
-    <section class="scheda">
-      <h2>Che fine fanno le foto</h2>
-      <p class="tenue">Dal 29/09/2026 non c'è più niente da scegliere: <strong>tutto quello che parte da qui va in archivio</strong>, a risoluzione originale, e sul server finisce nella cartella della fase. Per le cose urgenti, da guardare e basta, si usa WhatsApp. Nel campo inviato al sistema resta il valore <code>${scappaHtml(TIPO_ARCHIVIO)}</code>, che è quello su cui si regge l'archiviazione a valle.</p>
-    </section>
-    <section class="scheda">
-      <h2>Altri telefoni</h2>
-      <p class="tenue">Passa indirizzo e codice a un altro telefono facendogli inquadrare un codice, senza digitare nulla. L'indirizzo del flow è lungo e firmato: copiarlo a mano è il modo più facile per perdere un carattere e passare un'ora a capire perché non funziona.</p>
-      <p class="tenue">Il link è <strong>solo di questo modulo</strong>: le bolle hanno una destinazione propria e il loro link si genera dalle impostazioni di Bolle.</p>
-      <a class="btn btn-secondario" href="#/foto/condividi">Configura un altro telefono</a>
     </section>
     <a class="btn btn-secondario" href="#/foto">Torna a Foto cantiere</a>
   `;

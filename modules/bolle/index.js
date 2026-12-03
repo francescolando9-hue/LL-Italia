@@ -412,7 +412,7 @@ async function ridisegna() {
     <div class="bolle-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
     <div class="bolle-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
     <div class="bolle-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="bolle-chip errore"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
+    <div class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
   `;
 
   // Il riquadro di composizione compare dalla PRIMA foto: è lì che serve la
@@ -512,11 +512,10 @@ async function ridisegna() {
           <img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">
           <div class="bolle-dettagli">
             <div class="riga">
-              ${Number.isInteger(r.progressivo) ? `<span class="bolle-progressivo">n. ${r.progressivo}</span>` : ''}
-              ${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span>` : ''}
-              ${scappaHtml(etichettaCantiere(r.cantiere))}${r.fase ? ` &middot; ${scappaHtml(etichettaFaseOLotto(r.fase))}` : ''} &middot; ${ora}
+              <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
+              <span class="coda-sotto">${scappaHtml(
+                [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean).join(' · '))}</span>
             </div>
-            <div class="tenue">${scappaHtml(r.autore)}</div>
             ${giaPresente}
             ${ripreso}
             ${messaggioErrore}

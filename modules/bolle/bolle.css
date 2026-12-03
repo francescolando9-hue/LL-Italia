@@ -1,23 +1,27 @@
 /* Stili del modulo Bolle (caricati dal modulo, isolati dalla shell) */
 
 .bolle-contatori {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 6px 0 12px;
 }
 
+/* Dalla 0.49.0 (revisione grafica, proposta 8): restano quattro e restano in
+   fondo (decisione di Francesco del 26/10), ma in una riga sola e discreta. Il
+   rosso compare solo quando gli errori sono davvero più di zero: un rosso
+   fisso su «0» insegna a non guardarlo. */
 .bolle-chip {
-  background: var(--carta);
-  border-radius: 10px;
-  box-shadow: var(--ombra);
-  padding: 7px 4px;
-  text-align: center;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
 }
 
-.bolle-chip .valore { display: block; font-size: 1.3rem; font-weight: 800; line-height: 1.2; }
-.bolle-chip .etichetta { display: block; font-size: 0.7rem; color: var(--testo-tenue); }
-.bolle-chip.errore .valore { color: var(--errore); }
+.bolle-chip + .bolle-chip { border-left: 1px solid var(--bordo); }
+.bolle-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
+.bolle-chip .etichetta { font-size: 0.8rem; color: var(--testo-tenue); }
+.bolle-chip.errore.attivo .valore, .bolle-chip.errore.attivo .etichetta { color: var(--errore); font-weight: 700; }
 
 /* I contatori sono il riferimento del collaudo, non l'azione: compatti, e
    dalla 0.41.0 in fondo, dopo «Coda invii». In cima c'è solo l'avviso, e solo

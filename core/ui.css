@@ -95,17 +95,21 @@ body {
   padding: 16px 12px calc(32px + env(safe-area-inset-bottom));
 }
 
+/* Dalla 0.49.0 (revisione grafica, proposta 1, decisione di Francesco del
+   03/12/2026): schede con un bordo sottile al posto dell'ombra, titoli meno
+   pesanti, testi d'aiuto più piccoli, spaziature uguali in tutte le pagine.
+   Testata, logo e faccine restano quelli di prima: Francesco li vuole così. */
 .scheda {
   background: var(--carta);
+  border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  box-shadow: var(--ombra);
   padding: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
-.scheda h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.scheda h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 650; }
 .scheda p { margin: 8px 0; }
-.tenue { color: var(--testo-tenue); font-size: 0.95rem; }
+.tenue { color: var(--testo-tenue); font-size: 0.9rem; }
 
 /* Pulsanti: grandi, ad alto contrasto */
 .btn {
@@ -129,7 +133,10 @@ body {
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn-primario { background: var(--blu); color: #fff; }
 .btn-successo { background: var(--verde); color: #fff; }
-.btn-secondario { background: var(--carta); color: var(--blu); border: 2px solid var(--blu); }
+/* Bordo da 1,5 px dalla 0.49.0 (proposta 4): stessa misura e stesso posto,
+   tratto più fine. Resta blu: un bordo grigio è già tornato dal cantiere come
+   «sembrano spenti». */
+.btn-secondario { background: var(--carta); color: var(--blu); border: 1.5px solid var(--blu); }
 .btn-piccolo { min-height: 44px; font-size: 1rem; width: auto; padding: 8px 14px; }
 
 /* Azione di contorno: c'è, si legge, si vede che è premibile, ma non è quella
@@ -182,7 +189,7 @@ body {
 
 /* Campi modulo */
 .campo { margin: 14px 0; }
-.campo label { display: block; font-weight: 700; margin-bottom: 6px; }
+.campo label { display: block; font-weight: 600; margin-bottom: 6px; }
 
 .campo input,
 .campo select,
@@ -204,6 +211,7 @@ body {
   border-color: var(--blu);
 }
 .campo .aiuto { margin-top: 4px; }
+.campo .aiuto:empty { display: none; }
 
 /* Un livello con una voce sola: non si sceglie, si legge (dalla 0.37.7). Ha
    l'aspetto di un dato e non di un comando — niente bordo da campo, niente
@@ -239,8 +247,8 @@ body {
   align-items: center;
   gap: 16px;
   background: var(--carta);
+  border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  box-shadow: var(--ombra);
   padding: 18px 16px;
   min-height: 84px;
   text-decoration: none;
@@ -248,7 +256,7 @@ body {
 }
 
 .tessera .icona { font-size: 2.2rem; }
-.tessera .nome { font-size: 1.2rem; font-weight: 800; margin: 0; }
+.tessera .nome { font-size: 1.2rem; font-weight: 700; margin: 0; }
 .tessera .descrizione { margin: 2px 0 0; color: var(--testo-tenue); font-size: 0.95rem; }
 
 /* Badge di stato */
@@ -338,17 +346,101 @@ body {
   cursor: pointer;
 }
 
-/* Elenco della pagina Informazioni */
-.info-elenco { margin: 0 0 16px; }
-.info-elenco dt {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--testo-tenue);
-  margin-top: 12px;
+/* Elenco della pagina Informazioni. Dalla 0.49.0 (proposta 13) a due
+   colonne: il nome a sinistra, il valore a destra, una riga per voce. Le voci
+   e i numeri restano tutti: cambia solo come si leggono. */
+.info-elenco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0 0 16px;
 }
-.info-elenco dd { margin: 2px 0 0; }
+.info-elenco dt {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid #eef0f3;
+  font-size: 0.92rem;
+  color: var(--testo-tenue);
+}
+.info-elenco dd {
+  margin: 0;
+  padding: 9px 0 9px 12px;
+  border-bottom: 1px solid #eef0f3;
+  text-align: right;
+  font-weight: 600;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* Un aiuto o un pulsante dentro l'elenco occupa tutta la riga. */
+.info-elenco > :not(dt):not(dd) { grid-column: 1 / -1; }
+
+/* Un codice da leggere al telefono o da copiare: carattere a passo fisso, così
+   «0» e «O», «1» e «l» non si confondono. */
+.valore-codice {
+  font-family: ui-monospace, Consolas, "Roboto Mono", monospace;
+  font-size: 0.8rem !important;
+  font-weight: 500 !important;
+  word-break: break-all;
+}
+
+/* Impostazioni dei moduli (dalla 0.49.0, proposta 9): in vista lo stato del
+   collegamento; indirizzo, codice e pesi dietro un tocco. Chiuso quando il
+   telefono è collegato, aperto quando manca l'indirizzo: lì c'è da fare. */
+.stato-collegamento {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.stato-collegamento.collegato { background: #eaf6ef; color: #0b6b34; }
+.stato-collegamento.non-collegato { background: #fdf3e0; color: var(--attesa); }
+
+.dati-tecnici {
+  margin: 14px 0;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: #fafbfc;
+}
+.dati-tecnici > summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 14px;
+  font-weight: 600;
+  color: var(--blu);
+  cursor: pointer;
+  list-style: none;
+}
+.dati-tecnici > summary::-webkit-details-marker { display: none; }
+.dati-tecnici > summary::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 1.4rem;
+  color: var(--testo-tenue);
+  transition: transform 0.15s;
+}
+.dati-tecnici[open] > summary::after { transform: rotate(90deg); }
+.dati-tecnici-dentro { padding: 0 14px 6px; }
+
+/* Righe della coda invii (dalla 0.49.0, proposta 6): il cantiere in evidenza,
+   sotto fase, ora e nome. Numero progressivo e peso stanno in Informazioni. */
+.coda-cantiere { display: block; font-weight: 650; line-height: 1.3; }
+.coda-sotto { display: block; margin-top: 2px; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
+
+/* «Ricarica dal server» (dalla 0.49.0, proposta 7): una riga in fondo alla
+   coda, senza il paragrafo di spiegazione. */
+.ricarica-server {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bordo);
+}
+.ricarica-server p { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
+.ricarica-server .btn { flex: none; }
 
 /* Il numero per cui si telefona al supporto: deve saltare all'occhio, non
    annegare fra gli altri. */
@@ -561,6 +653,10 @@ body {
 .barra-avviso:empty { display: none; }
 .barra-avviso .avviso { margin: 0 0 8px; padding: 8px 12px; font-size: 0.95rem; }
 
+/* «Invia» spento è grigio (dalla 0.49.0, proposta 5): il verde sbiadito
+   sembrava un pulsante premibile. */
+.barra-comandi #invia:disabled { background: #e3e6ea; color: #6b7480; opacity: 1; }
+
 .barra-comandi .btn {
   min-height: 64px;
   font-size: 1.1rem;
@@ -596,3 +692,7 @@ body:has(.barra-aggiornamento) .barra-comandi {
 }
 
 .riquadro-rimando .campo { margin-bottom: 10px; }
+
+/* Il pulsante «Copia identificativo» sta sopra «Cerca aggiornamenti»: uno
+   stacco, perché due pulsanti attaccati si leggono come uno. */
+#copia-dispositivo { margin: 4px 0 8px; }

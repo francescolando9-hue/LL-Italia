@@ -10,7 +10,6 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = co
   etichettaModulo: 'Bolle',
   frasePresentazione: 'Il link contiene l\'indirizzo del magazzino e il codice di accesso. Applicandolo, questo telefono potrà inviare le bolle.',
   fraseFatto: 'Puoi iniziare a mandare le bolle. Se ti viene chiesto nome e cognome, è la prima volta: scrivilo e prosegui.',
-  fraseAvvisoQr: 'Questo codice contiene il codice di accesso al magazzino: vale come una password. Mostralo solo a chi deve usare l\'app e non appenderlo in bacheca.',
   impostazioni: impostazioniBolle,
   salva: salvaImpostazioniBolle,
   normalizzaEndpoint,
