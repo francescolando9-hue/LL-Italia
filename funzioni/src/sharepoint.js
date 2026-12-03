@@ -16,6 +16,11 @@
 //   LISTA_FOTO          FotoCantiere     (raccolta delle foto, stesso sito)
 //   LISTA_BOLLE         BolleInArrivo    (raccolta delle bolle, stesso sito,
 //                                         del Magazzino: qui SOLO lettura)
+// Dalla 0.48.0, facoltativa:
+//   LISTA_TASK          Task             (lista del Cronoprogramma, stesso sito:
+//                                         righe nuove `Pending`, MERGE della sola
+//                                         `Scadenza`; sulle segnalazioni il solo
+//                                         `TaskRif`)
 
 const CAMPI_SEGNALAZIONE = [
   'ID', 'IdSegnalazione', 'IdClient', 'Commessa', 'Ambito', 'Piano', 'Unita', 'ParteComune', 'Testo',
@@ -50,6 +55,16 @@ const CAMPI_FOTO_CANTIERE = ['ID', 'IdClient', 'Commessa', 'Fase', 'Piano', 'Uni
 const CAMPI_FILE_FOTO = ['IdClient', 'Commessa', 'Genere', 'FileRef', 'File/Length'];
 // Dalla 0.44.0 la storia restituisce anche IdClient (c'era già fra i campi
 // letti) e, per le righe `foto`, l'idPasso che sta in Testo: nessun campo nuovo.
+// La lista `Task` (dalla 0.48.0): le colonne che servono al to do e alla
+// scheda. Riscontro dello schema del 03/12/2026 (Graph, sola lettura), anche
+// nell'elenco dei campi veri di collaudi/campi-veri.test.js.
+const CAMPI_TASK = ['ID', 'Title', 'IdTask', 'Commessa', 'Assegnatario', 'Scadenza', 'Stato', 'Esito'];
+// Una ricerca a più valori letta col REST: `[35, 36]` in `nometadata`, o
+// `{ results: [...] }` in `verbose`.
+function idDiRicerca(valori) {
+  const elenco = Array.isArray(valori) ? valori : (valori && Array.isArray(valori.results) ? valori.results : []);
+  return elenco.map(Number).filter(Number.isFinite);
+}
 const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operatore', 'PassaA', 'Testo', 'DataIntervento', 'NumeroFoto'];
 
 let tokenInCache = null;
@@ -70,6 +85,7 @@ export function creaArchivioSharePoint(env = process.env) {
   if (!sito) throw new Error('SITO_URL non impostato');
   const listaS = env.LISTA_SEGNALAZIONI || 'Segnalazioni';
   const listaI = env.LISTA_INTERVENTI || 'SegnalazioniInterventi';
+  const listaT = env.LISTA_TASK || 'Task';
   const lista = nome => `${sito}/_api/web/lists/getbytitle('${encodeURIComponent(nome)}')`;
 
   async function chiama(indirizzo, { metodo = 'GET', corpo, intestazioni = {}, binario = false } = {}) {
@@ -84,7 +100,13 @@ export function creaArchivioSharePoint(env = process.env) {
       },
       body: corpo === undefined ? undefined : (binario ? corpo : JSON.stringify(corpo)),
     });
-    if (!r.ok) throw new Error(`SharePoint ${metodo} ${r.status}`);
+    if (!r.ok) {
+      // Lo stato viaggia con l'errore: il cambio di scadenza distingue il 412
+      // (etag cambiato) dagli altri guasti.
+      const e = new Error(`SharePoint ${metodo} ${r.status}`);
+      e.stato = r.status;
+      throw e;
+    }
     const testo = await r.text();
     return testo ? JSON.parse(testo) : null;
   }
@@ -207,6 +229,48 @@ export function creaArchivioSharePoint(env = process.env) {
     },
     async storia(idSegnalazione) {
       return tutte(`${lista(listaI)}/items?${scegli(CAMPI_INTERVENTO)}&${filtro('IdSegnalazione', idSegnalazione)}&$orderby=ID asc&$top=500`);
+    },
+    // --- To do (dalla 0.48.0): la lista `Task` del Cronoprogramma, stesso sito ---
+    // La riga per `IdTask` (indicizzata, a valori unici), con l'etag per il
+    // MERGE della scadenza: `odata.etag` arriva con `minimalmetadata`.
+    // `idTask` arriva già controllato da todo.js (lettere, cifre, trattino).
+    async cercaTask(idTask) {
+      const r = await chiama(`${lista(listaT)}/items?${scegli(CAMPI_TASK)}&${filtro('IdTask', idTask)}&$top=1`, {
+        intestazioni: { Accept: 'application/json;odata=minimalmetadata' },
+      });
+      const riga = (r.value || [])[0];
+      return riga ? { ...riga, etag: riga['odata.etag'] || '*' } : null;
+    },
+    async creaTask(campi) {
+      const r = await chiama(`${lista(listaT)}/items`, { metodo: 'POST', corpo: campi });
+      return r.ID || r.Id;
+    },
+    // Gli id delle righe `Task` collegate a una segnalazione (ricerca a più
+    // valori: `TaskRifId` è l'elenco degli id).
+    async taskRifDi(id) {
+      const r = await chiama(`${lista(listaS)}/items(${Number(id)})?${scegli(['ID', 'TaskRifId'])}`);
+      return idDiRicerca(r && r.TaskRifId);
+    },
+    // MERGE del solo `TaskRif`, con tutti i valori (quelli di prima più il nuovo).
+    async collegaTask(id, ids) {
+      await chiama(`${lista(listaS)}/items(${Number(id)})`, {
+        metodo: 'POST', corpo: { TaskRifId: ids.map(Number) }, intestazioni: { 'X-HTTP-Method': 'MERGE', 'IF-MATCH': '*' },
+      });
+    },
+    // MERGE del solo `Scadenza`, con l'etag letto: se la riga è cambiata, 412.
+    async aggiornaScadenza(id, scadenza, etag) {
+      await chiama(`${lista(listaT)}/items(${Number(id)})`, {
+        metodo: 'POST', corpo: { Scadenza: String(scadenza) }, intestazioni: { 'X-HTTP-Method': 'MERGE', 'IF-MATCH': etag || '*' },
+      });
+    },
+    // Le righe `Task` di una segnalazione, per la scheda.
+    async taskDellaSegnalazione(idSegnalazione) {
+      const s = await chiama(`${lista(listaS)}/items?${scegli(['ID', 'TaskRifId'])}&${filtro('IdSegnalazione', idSegnalazione)}&$top=1`);
+      const riga = (s.value || [])[0];
+      const ids = idDiRicerca(riga && riga.TaskRifId).slice(0, 20);
+      if (ids.length === 0) return [];
+      const r = await chiama(`${lista(listaT)}/items?${scegli(CAMPI_TASK)}&$filter=${ids.map(i => `(ID eq ${i})`).join(' or ')}&$top=20`);
+      return r.value || [];
     },
   };
 }

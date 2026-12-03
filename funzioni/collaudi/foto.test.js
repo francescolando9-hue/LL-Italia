@@ -230,6 +230,23 @@ test('ultime foto: 0 foto → 0 righe; 31 foto → 30 e poi 1, dalla più recent
   assert.deepEqual([r.stato, r.corpo.esito], [500, 'errore_lettura_foto']);
 });
 
+test('ultime foto, «Solo le mie» (0.48.0): il filtro per operatore sul server, ripetuto nella risposta', async () => {
+  const a = creaMemoria();
+  for (let n = 1; n <= 31; n++) a.invii.foto.push(rigaFoto(n, n % 8 === 0 ? { Operatore: 'Paolo Sanzarello' } : {}));
+  let r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', giorni: 7, operatore: 'Paolo Sanzarello' });
+  assert.equal(r.corpo.totale, 3, 'le foto 8, 16 e 24');
+  assert.equal(r.corpo.operatore, 'Paolo Sanzarello', 'la risposta ripete il filtro');
+  assert.ok(r.corpo.righe.every(x => x.operatore === 'Paolo Sanzarello'));
+  r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', giorni: 7 });
+  assert.equal(r.corpo.totale, 31);
+  assert.equal(r.corpo.operatore, undefined, 'senza filtro la risposta non lo porta');
+  r = await chiedi(a, { foto: 'cantiere', commessa: 'MNG', operatore: 'Nessuno Quinonce' });
+  assert.equal(r.corpo.totale, 0);
+  for (const operatore of ['', '   ', 42, 'x'.repeat(101)]) {
+    assert.deepEqual([(await chiedi(a, { foto: 'cantiere', commessa: 'MNG', operatore })).corpo.campo], ['operatore'], JSON.stringify(operatore));
+  }
+});
+
 test('ultime foto: oltre il massimo di righe lette il totale è «almeno», non un numero falso', async () => {
   const a = creaMemoria();
   for (let n = 1; n <= MASSIMO_RIGHE_FOTO_CANTIERE + 5; n++) a.invii.foto.push(rigaFoto(n, { Created: new Date(ORA.getTime() - n * 60000).toISOString() }));
