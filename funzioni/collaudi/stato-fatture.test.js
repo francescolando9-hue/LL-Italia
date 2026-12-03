@@ -1,0 +1,356 @@
+// La funzione dello Stato fatture (dalla 0.50.0, specifica 0.50.0 §3 e §6).
+// Telefoni finti con chiavi P-256 generate qui, in memoria; tabella dei
+// telefoni in memoria; lista finta con righe inventate (collaudi/lista-finta.js).
+//
+// PREVISIONE, scritta prima di girarlo:
+//   - telefono sconosciuto: `cerca` 403 `telefono_sconosciuto`; in attesa: 403
+//     `non_abilitato` (§6.1);
+//   - A chiede → in-attesa col codice; F (amministratore) abilita col codice
+//     giusto → A in `abilitati`; A cerca → 200 e 50 righe; F revoca → A in
+//     `revocati` con la data, nessuna riga cancellata; A cerca → 403 (§6.2);
+//   - B (non amministratore, abilitato) che firma `abilita` o `revoca` o
+//     `elenco-telefoni`: 403 `non_amministratore`; codice sbagliato: 409 (§6.3);
+//   - firma alterata 401 `firma_non_valida`; istante di 3 minuti fa 401
+//     `istante_fuori_finestra`; nonce ripetuto 401 `nonce_ripetuto`; parametri
+//     cambiati dopo la firma 401; chiave di un altro telefono 400 (§6.4);
+//   - lista di 6.000 righe: per cantiere MNG (2.400) 48 pagine da 50, nessuna
+//     sopra la soglia, ogni richiesta con `$top=50`; senza filtro: 400
+//     `filtro_mancante`; il filtro per Commesse (non indicizzata) farebbe 500
+//     (§6.7);
+//   - lista senza `Totale`: 502 `lista_campi_mancanti` e nel registro «campi
+//     mancanti nella lista StatoFatture: Totale» (§6.8);
+//   - registro degli accessi: impronta, nome e filtri, nessun risultato.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  creaStatoFatture, testoDaFirmare, improntaDi, FINESTRA_MS, amministratoriDa, nuovoCodice,
+} from '../src/stato-fatture.js';
+import { creaTelefoniInMemoria, creaTelefoniTabelle } from '../src/tabelle.js';
+import { creaListaStatoFatture, aggiornataDa, filtroDi, STATI } from '../src/lista-stato-fatture.js';
+import { creaListaFinta } from './lista-finta.js';
+
+const TOKEN = 'LLI-SEGN-collaudo-0500';
+const DESCRIZIONE = 'Estratto di prova, non è la fonte. Stato letto il 02/12/2026 16:08; lista aggiornata il 02/12/2026 21:00. Per correzioni: ufficio.';
+
+function nuovoTelefono(id) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+  return { id, privateKey, spki, impronta: improntaDi(spki) };
+}
+
+let orologio = Date.UTC(2026, 11, 3, 20, 0, 0);
+
+function richiesta(tel, azione, parametri = {}, { istante = orologio, nonce = crypto.randomBytes(16).toString('base64url'), conChiave = azione === 'chiedi' } = {}) {
+  const d = { token: TOKEN, azione, impronta: tel.impronta, istante, nonce, parametri };
+  d.firma = crypto.sign('sha256', Buffer.from(testoDaFirmare(d), 'utf8'), { key: tel.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  if (conChiave) d.chiavePubblica = tel.spki;
+  return d;
+}
+
+function ambiente({ righe } = {}) {
+  const finta = creaListaFinta(righe ? { righe } : {});
+  finta.stato.descrizione = DESCRIZIONE;
+  const lista = creaListaStatoFatture({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama, ora: () => orologio });
+  const telefoni = creaTelefoniInMemoria();
+  const F = nuovoTelefono('F');
+  const registro = [];
+  const accessi = [];
+  const sf = creaStatoFatture({
+    telefoni, lista, token: TOKEN, amministratori: [F.impronta],
+    registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`),
+    accesso: t => accessi.push(t),
+    ora: () => orologio,
+  });
+  return { finta, lista, telefoni, F, sf, registro, accessi };
+}
+
+async function abilitato(env, tel, nome = 'Persona di prova') {
+  const c = await env.sf.gestisci(richiesta(tel, 'chiedi', { nome, idDispositivo: `disp-${tel.id}-0001` }));
+  assert.equal(c.corpo.esito, 'in_attesa');
+  const a = await env.sf.gestisci(richiesta(env.F, 'abilita', { telefono: tel.impronta, codice: c.corpo.codice }));
+  assert.equal(a.corpo.esito, 'ok');
+}
+
+test('forme: impronta = SHA-256 della chiave pubblica in base64url; amministratori dall\'impostazione; codice di 6', () => {
+  const t = nuovoTelefono('x');
+  assert.match(t.impronta, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(t.impronta, crypto.createHash('sha256').update(Buffer.from(t.spki, 'base64url')).digest('base64url'));
+  assert.deepEqual(amministratoriDa(` ${t.impronta} , non-valida,`), [t.impronta]);
+  assert.match(nuovoCodice(), /^[A-HJKMNP-Z2-9]{6}$/);
+  assert.equal(aggiornataDa(DESCRIZIONE), '02/12/2026 21:00');
+  assert.equal(aggiornataDa('niente data'), '');
+  assert.equal(filtroDi({ cantiere: 'MNG', stato: 'Da pagare', fornitore: "L'Edile" }), "Commessa eq 'MNG' and Stato eq 'Da pagare' and startswith(Title,'L''Edile')");
+});
+
+test('§6.1 un telefono non abilitato riceve 403 su cerca', async () => {
+  const env = await ambiente();
+  const X = nuovoTelefono('X');
+  const r1 = await env.sf.gestisci(richiesta(X, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([r1.stato, r1.corpo.esito], [403, 'telefono_sconosciuto']);
+  await env.sf.gestisci(richiesta(X, 'chiedi', { nome: 'Persona X', idDispositivo: 'disp-x-0001' }));
+  const r2 = await env.sf.gestisci(richiesta(X, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([r2.stato, r2.corpo.esito], [403, 'non_abilitato']);
+  const s = await env.sf.gestisci(richiesta(X, 'stato'));
+  assert.deepEqual([s.corpo.abilitato, s.corpo.amministratore, s.corpo.partizione], [false, false, 'in-attesa']);
+  assert.equal(env.accessi.length, 0, 'nessuna ricerca registrata: non è arrivata alla lista');
+  assert.equal(env.finta.stato.richieste.length, 0, '0 letture della lista');
+});
+
+test('§6.2 chiedi → abilita → cerca; revoca → cerca 403; la riga si sposta e resta', async () => {
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  const c = await env.sf.gestisci(richiesta(A, 'chiedi', { nome: 'Persona A', idDispositivo: 'disp-a-0001' }));
+  assert.deepEqual([c.stato, c.corpo.esito], [200, 'in_attesa']);
+  const riga = env.telefoni.righe.get(`in-attesa|${A.impronta}`);
+  assert.equal(riga.ChiavePubblica, A.spki);
+  assert.equal(riga.Nome, 'Persona A');
+  assert.equal(riga.Codice, c.corpo.codice);
+
+  // L'amministratore deve aver chiesto anche lui: la sua chiave è nella tabella.
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  const sf = await env.sf.gestisci(richiesta(env.F, 'stato'));
+  assert.deepEqual([sf.corpo.abilitato, sf.corpo.amministratore], [true, true]);
+  assert.deepEqual(sf.corpo.stati, STATI);
+
+  const elenco = await env.sf.gestisci(richiesta(env.F, 'elenco-telefoni'));
+  assert.equal(elenco.corpo.inAttesa.length, 2);
+  const voceA = elenco.corpo.inAttesa.find(v => v.telefono === A.impronta);
+  assert.equal(voceA.nome, 'Persona A');
+  assert.equal(voceA.codice, c.corpo.codice);
+  assert.ok(!JSON.stringify(elenco.corpo).includes(A.spki), 'nessuna chiave pubblica verso il telefono');
+
+  const a = await env.sf.gestisci(richiesta(env.F, 'abilita', { telefono: A.impronta, codice: c.corpo.codice }));
+  assert.deepEqual([a.stato, a.corpo.esito, a.corpo.nome], [200, 'ok', 'Persona A']);
+  assert.ok(env.telefoni.righe.has(`abilitati|${A.impronta}`) && !env.telefoni.righe.has(`in-attesa|${A.impronta}`));
+
+  const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.equal(r.stato, 200);
+  assert.equal(r.corpo.righe.length, 50);
+  assert.equal(r.corpo.aggiornata, '02/12/2026 21:00');
+  assert.ok(r.corpo.continua, 'c\'è una pagina dopo');
+  assert.ok(r.corpo.righe.every(x => x.commessa === 'MNG' && /^\d{4}-\d{2}-\d{2}$/.test(x.data) && typeof x.totale === 'number'));
+  assert.ok(env.telefoni.righe.get(`abilitati|${A.impronta}`).UltimoUso, 'ultimo uso scritto');
+  assert.equal(env.accessi.length, 1);
+  assert.match(env.accessi[0], new RegExp(`^cerca impronta=${A.impronta} nome="Persona A" filtri=\\{"cantiere":"MNG"\\}$`));
+  assert.ok(!env.accessi[0].includes('Fornitore di prova'), 'il registro non porta i risultati');
+
+  const v = await env.sf.gestisci(richiesta(env.F, 'revoca', { telefono: A.impronta }));
+  assert.deepEqual([v.stato, v.corpo.esito], [200, 'ok']);
+  const revocata = env.telefoni.righe.get(`revocati|${A.impronta}`);
+  assert.ok(revocata && revocata.Revocato && revocata.Abilitato && revocata.Nome === 'Persona A', 'la riga è spostata con le sue date');
+  assert.equal([...env.telefoni.righe.keys()].filter(k => k.endsWith(A.impronta)).length, 1, 'una riga sola');
+  const dopo = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([dopo.stato, dopo.corpo.esito], [403, 'non_abilitato']);
+
+  // Revocato che chiede di nuovo: torna in attesa, con la data della revoca.
+  const ancora = await env.sf.gestisci(richiesta(A, 'chiedi', { nome: 'Persona A', idDispositivo: 'disp-a-0001' }));
+  assert.equal(ancora.corpo.esito, 'in_attesa');
+  const inAttesa = env.telefoni.righe.get(`in-attesa|${A.impronta}`);
+  assert.ok(inAttesa && inAttesa.Revocato && !env.telefoni.righe.has(`revocati|${A.impronta}`));
+  // L'amministratore non si revoca da sé.
+  const se = await env.sf.gestisci(richiesta(env.F, 'revoca', { telefono: env.F.impronta }));
+  assert.deepEqual([se.stato, se.corpo.esito], [409, 'amministratore_non_revocabile']);
+});
+
+test('§6.3 abilita, revoca ed elenco firmati da un telefono non amministratore: rifiutati', async () => {
+  const env = await ambiente();
+  const B = nuovoTelefono('B');
+  const C = nuovoTelefono('C');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, B, 'Persona B');
+  const c = await env.sf.gestisci(richiesta(C, 'chiedi', { nome: 'Persona C', idDispositivo: 'disp-c-0001' }));
+  for (const [azione, parametri] of [['abilita', { telefono: C.impronta, codice: c.corpo.codice }], ['revoca', { telefono: C.impronta }], ['elenco-telefoni', {}]]) {
+    const r = await env.sf.gestisci(richiesta(B, azione, parametri));
+    assert.deepEqual([r.stato, r.corpo.esito], [403, 'non_amministratore'], azione);
+  }
+  // C che si abilita da solo.
+  const da = await env.sf.gestisci(richiesta(C, 'abilita', { telefono: C.impronta, codice: c.corpo.codice }));
+  assert.equal(da.stato, 403);
+  assert.ok(env.telefoni.righe.has(`in-attesa|${C.impronta}`), 'C resta in attesa');
+  // Codice sbagliato, anche dall'amministratore.
+  const sbagliato = c.corpo.codice === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA';
+  const r = await env.sf.gestisci(richiesta(env.F, 'abilita', { telefono: C.impronta, codice: sbagliato }));
+  assert.deepEqual([r.stato, r.corpo.esito], [409, 'codice_diverso']);
+});
+
+test('§6.4 firma alterata, istante di 3 minuti fa, nonce ripetuto, parametri cambiati: rifiutati', async () => {
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+
+  const alterata = richiesta(A, 'cerca', { cantiere: 'MNG' });
+  const byte = Buffer.from(alterata.firma, 'base64url');
+  byte[10] ^= 0x01;
+  alterata.firma = byte.toString('base64url');
+  let r = await env.sf.gestisci(alterata);
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'firma_non_valida']);
+
+  r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }, { istante: orologio - 3 * 60 * 1000 }));
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'istante_fuori_finestra']);
+  r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }, { istante: orologio + 3 * 60 * 1000 }));
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'istante_fuori_finestra'], 'anche nel futuro');
+  r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }, { istante: orologio - FINESTRA_MS + 1000 }));
+  assert.equal(r.stato, 200, 'dentro i 2 minuti passa');
+
+  const una = richiesta(A, 'cerca', { cantiere: 'MAR' });
+  r = await env.sf.gestisci(una);
+  assert.equal(r.stato, 200);
+  r = await env.sf.gestisci({ ...una });
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'nonce_ripetuto']);
+
+  const cambiata = richiesta(A, 'cerca', { cantiere: 'MAR' });
+  cambiata.parametri = { cantiere: 'MNG' };
+  r = await env.sf.gestisci(cambiata);
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'firma_non_valida'], 'parametri cambiati dopo la firma');
+
+  // Firmata da un altro telefono con l'impronta di A.
+  const altro = nuovoTelefono('Z');
+  const finta = richiesta({ ...altro, impronta: A.impronta }, 'cerca', { cantiere: 'MNG' });
+  r = await env.sf.gestisci(finta);
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'firma_non_valida']);
+  // `chiedi` con una chiave che non è quella dell'impronta.
+  const ladro = richiesta({ ...altro, impronta: A.impronta }, 'chiedi', { nome: 'Ladro', idDispositivo: 'disp-z-0001' });
+  r = await env.sf.gestisci(ladro);
+  assert.deepEqual([r.stato, r.corpo.esito], [400, 'impronta_diversa']);
+  assert.ok(env.telefoni.righe.has(`abilitati|${A.impronta}`), 'A resta abilitato');
+  // Token sbagliato.
+  r = await env.sf.gestisci({ ...richiesta(A, 'cerca', { cantiere: 'MNG' }), token: 'altro' });
+  assert.deepEqual([r.stato, r.corpo.esito], [401, 'token_non_valido']);
+  // Firma di un nonce non firmato non riempie la memoria: il nonce resta usabile.
+  const nonce = crypto.randomBytes(16).toString('base64url');
+  const brutta = { ...richiesta(A, 'cerca', { cantiere: 'MNG' }, { nonce }), firma: 'A'.repeat(86) };
+  r = await env.sf.gestisci(brutta);
+  assert.equal(r.stato, 401);
+  r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }, { nonce }));
+  assert.equal(r.stato, 200, 'il nonce di una richiesta respinta per firma non è bruciato');
+});
+
+test('§6.7 lista di 6.000 righe: per cantiere a pagine da 50, mai sopra la soglia', async () => {
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+  assert.equal(env.finta.righe.length, 6000);
+  const attese = env.finta.righe.filter(x => x.Commessa === 'MNG').length;
+  let continua = '';
+  let lette = 0;
+  let pagine = 0;
+  const viste = new Set();
+  do {
+    orologio += 1000;
+    const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG', ...(continua ? { continua } : {}) }));
+    assert.equal(r.stato, 200, `pagina ${pagine + 1}: ${JSON.stringify(r.corpo)}`);
+    assert.ok(r.corpo.righe.length <= 50);
+    for (const x of r.corpo.righe) viste.add(x.numero);
+    lette += r.corpo.righe.length;
+    pagine += 1;
+    continua = r.corpo.continua;
+  } while (continua && pagine < 100);
+  assert.equal(lette, attese, `righe di MNG: ${lette} su ${attese}`);
+  assert.equal(viste.size, attese, 'nessuna riga due volte');
+  assert.equal(pagine, Math.ceil(attese / 50));
+  const letture = env.finta.stato.richieste.filter(u => u.includes('/items?'));
+  assert.ok(letture.every(u => u.includes('$top=50')), 'ogni lettura con $top=50');
+  assert.deepEqual(env.registro, [], 'nessun errore nel registro');
+
+  // Senza filtri: rifiutato prima di toccare la lista.
+  const r = await env.sf.gestisci(richiesta(A, 'cerca', {}));
+  assert.deepEqual([r.stato, r.corpo.esito], [400, 'filtro_mancante']);
+  // Fornitore corto.
+  const corto = await env.sf.gestisci(richiesta(A, 'cerca', { fornitore: 'Fo' }));
+  assert.deepEqual([corto.stato, corto.corpo.esito], [400, 'fornitore_corto']);
+  // Fornitore (startswith su Title, indicizzata) e stato: passano la soglia.
+  const forn = await env.sf.gestisci(richiesta(A, 'cerca', { fornitore: 'fornitore di prova 007' }));
+  assert.equal(forn.stato, 200);
+  assert.ok(forn.corpo.righe.length > 0 && forn.corpo.righe.every(x => x.fornitore === 'Fornitore di prova 007'));
+  const st = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Da pagare', cantiere: 'MAR' }));
+  assert.equal(st.stato, 200);
+  assert.ok(st.corpo.righe.every(x => x.stato === 'Da pagare' && x.commessa === 'MAR'));
+  // La lista finta fa davvero la soglia: un filtro su Commesse (non indicizzata) cade.
+  await assert.rejects(env.finta.chiama("https://esempio.sharepoint.invalid/sites/prova/_api/web/lists/getbytitle('StatoFatture')/items?$select=Title&$filter=Commesse%20eq%20'MNG'&$top=50"), /threshold/);
+  // Uno stato fuori elenco non arriva alla lista.
+  const fuori = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Inventato' }));
+  assert.deepEqual([fuori.stato, fuori.corpo.campo], [400, 'stato']);
+  // Un continua che non è un skiptoken: rifiutato.
+  const brutto = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG', continua: 'http://altrove/' }));
+  assert.deepEqual([brutto.stato, brutto.corpo.campo], [400, 'continua']);
+});
+
+test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un elenco vuoto', async () => {
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+  env.finta.stato.colonne.delete('Totale');
+  const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([r.stato, r.corpo.esito], [502, 'lista_campi_mancanti']);
+  assert.equal(r.corpo.righe, undefined, 'nessun elenco');
+  assert.deepEqual(env.registro, ['lista: campi mancanti nella lista StatoFatture: Totale']);
+  // Rimessa la colonna, la ricerca dopo la rilegge e risponde.
+  env.finta.stato.colonne.add('Totale');
+  const dopo = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.equal(dopo.stato, 200);
+  // La lista che non risponde: 502 errore_lista, con la causa nel registro.
+  env.finta.stato.guasto = 'rete';
+  const giu = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MAR' }));
+  assert.deepEqual([giu.stato, giu.corpo.esito], [502, 'errore_lista']);
+  assert.match(env.registro[env.registro.length - 1], /^lista: SharePoint GET 503/);
+});
+
+test('guasti della tabella: lettura → 500 errore_telefoni; ultimo uso non scritto → la ricerca risponde', async () => {
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+  env.telefoni.stato.guasto = 'aggiorna';
+  const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.equal(r.stato, 200);
+  assert.match(env.registro.join('|'), /telefoni_ultimo_uso: guasto simulato/);
+  env.telefoni.stato.guasto = 'leggi';
+  const g = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([g.stato, g.corpo.esito], [500, 'errore_telefoni']);
+  // Spostamento fermato a metà (scritta la revoca, non tolta la riga di prima):
+  // vale la revoca.
+  env.telefoni.stato.guasto = 'sposta-a-meta';
+  await env.sf.gestisci(richiesta(env.F, 'revoca', { telefono: A.impronta }));
+  env.telefoni.stato.guasto = '';
+  assert.equal([...env.telefoni.righe.keys()].filter(k => k.endsWith(A.impronta)).length, 2, 'due righe');
+  const dopo = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
+  assert.deepEqual([dopo.stato, dopo.corpo.esito], [403, 'non_abilitato'], 'con due righe vale la revoca');
+});
+
+test('tabella vera dei telefoni: richieste REST (PUT, MERGE, DELETE, filtro sulla RowKey)', async () => {
+  const viste = [];
+  const fetchFn = async (indirizzo, o) => {
+    viste.push({ indirizzo: String(indirizzo), metodo: o.method, h: o.headers, corpo: o.body });
+    if (o.method === 'GET') {
+      return new Response(JSON.stringify({ value: [
+        { PartitionKey: 'abilitati', RowKey: 'x'.repeat(43), Nome: 'N', Timestamp: 't' },
+        { PartitionKey: 'revocati', RowKey: 'x'.repeat(43), Nome: 'N' },
+      ] }));
+    }
+    if (o.method === 'POST') return new Response(null, { status: 409 });
+    return new Response(null, { status: 204 });
+  };
+  const chiave = Buffer.from('chiave-inventata-0500').toString('base64');
+  const t = creaTelefoniTabelle(`AccountName=contoprova;AccountKey=${chiave}`, { fetchFn });
+  const imp = 'x'.repeat(43);
+  const riga = await t.leggi(imp);
+  assert.equal(riga.partizione, 'revocati', 'con due righe la più prudente');
+  assert.equal(riga.Timestamp, undefined);
+  assert.match(decodeURIComponent(viste[0].indirizzo), /TelefoniStatoFatture\(\)\?\$filter=RowKey eq 'x{43}'$/);
+  await t.sposta({ partizione: 'in-attesa', impronta: imp, Nome: 'N' }, 'abilitati', { Abilitato: '2026-12-03T20:00:00.000Z' });
+  const put = viste.find(v => v.metodo === 'PUT');
+  assert.match(put.indirizzo, /TelefoniStatoFatture\(PartitionKey='abilitati',RowKey='x{43}'\)$/);
+  assert.deepEqual(JSON.parse(put.corpo), { Nome: 'N', Abilitato: '2026-12-03T20:00:00.000Z' });
+  const del = viste.find(v => v.metodo === 'DELETE');
+  assert.match(del.indirizzo, /PartitionKey='in-attesa'/);
+  assert.equal(del.h['If-Match'], '*');
+  assert.ok(viste.findIndex(v => v.metodo === 'PUT') < viste.findIndex(v => v.metodo === 'DELETE'), 'prima si scrive, poi si toglie');
+  await t.aggiorna('abilitati', imp, { UltimoUso: 'u' });
+  assert.equal(viste[viste.length - 1].metodo, 'MERGE');
+  await assert.rejects(t.scrivi('altra', imp, {}), /partizione/);
+  assert.equal(await t.leggi('corta'), null);
+});

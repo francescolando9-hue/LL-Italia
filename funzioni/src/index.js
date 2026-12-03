@@ -6,6 +6,9 @@
 //   POST /api/segnalazioni          apertura, passaggio, chiusura, riapertura,
 //                                   e dalla 0.44.0 le foto, una per richiesta
 //   POST /api/segnalazioni-elenco   elenco, o storia di una segnalazione
+//   POST /api/stato-fatture         dalla 0.50.0: telefoni abilitati e lettura
+//                                   della lista «Stato fatture», con la firma
+//                                   del telefono (src/stato-fatture.js)
 //
 // Due serrature, come per i flow: la chiave della funzione nell'indirizzo
 // (`?code=`, authLevel 'function') e il codice di accesso nel corpo
@@ -13,9 +16,11 @@
 // Il CORS lo fa la piattaforma (lo imposta lo script iniziale).
 import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
-import { creaArchivioSharePoint } from './sharepoint.js';
+import { creaArchivioSharePoint, tokenSharePoint } from './sharepoint.js';
 import { creaNotifiche } from './notifiche.js';
-import { creaIscrizioniTabelle } from './tabelle.js';
+import { creaIscrizioniTabelle, creaTelefoniTabelle } from './tabelle.js';
+import { creaStatoFatture, amministratoriDa } from './stato-fatture.js';
+import { creaListaStatoFatture } from './lista-stato-fatture.js';
 
 let archivio = null;
 const archivioVero = () => {
@@ -67,6 +72,64 @@ app.http('segnalazioni', {
       notifiche: notificheVere(registra),
     });
     return { status: esito.stato, jsonBody: esito.corpo };
+  },
+});
+
+// --- Stato fatture (dalla 0.50.0, specifica 0.50.0 §3) -------------------------
+// La terza serratura è la firma del telefono (src/stato-fatture.js). I telefoni
+// stanno nella tabella `TelefoniStatoFatture` su `AzureWebJobsStorage`; la
+// lista si legge con l'identità gestita, SOLO in lettura.
+// Impostazioni: STATO_FATTURE_AMMINISTRATORI (impronte separate da virgola,
+// scritte dal PC 24/7 al rilascio); facoltativa LISTA_STATO_FATTURE (il nome
+// della lista, predefinito `StatoFatture`). Il token è TOKEN_SEGNALAZIONI.
+let statoFatture = null;
+function statoFattureVero() {
+  if (!statoFatture) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const lista = creaListaStatoFatture({
+      sito,
+      lista: process.env.LISTA_STATO_FATTURE || 'StatoFatture',
+      chiama: async indirizzo => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
+        if (!r.ok) {
+          // Il messaggio di SharePoint (per esempio la soglia) va nel registro.
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          throw new Error(`SharePoint GET ${r.status} ${testo}`);
+        }
+        return r.json();
+      },
+    });
+    statoFatture = creaStatoFatture({
+      telefoni: creaTelefoniTabelle(process.env.AzureWebJobsStorage),
+      lista,
+      token: process.env.TOKEN_SEGNALAZIONI,
+      amministratori: amministratoriDa(process.env.STATO_FATTURE_AMMINISTRATORI),
+    });
+  }
+  return statoFatture;
+}
+
+app.http('stato-fatture', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'stato-fatture',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await statoFattureVero().gestisci(dati, {
+        // La causa vera va nel registro; il registro degli accessi dice chi ha
+        // cercato cosa (non i risultati).
+        registra: (passo, e) => contesto.error(`stato-fatture ${passo}: ${e && e.message}`),
+        accesso: testo => contesto.log(`stato-fatture ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`stato-fatture avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    // Niente copie: né cache condivise né del browser.
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },
 });
 

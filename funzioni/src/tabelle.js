@@ -45,7 +45,10 @@ export const chiavePartizione = nome => Buffer.from(String(nome), 'utf8').toStri
 // I caratteri che le chiavi delle tabelle non ammettono.
 const CHIAVE_VALIDA = /^[^/\\#?\u0000-\u001f\u007f-\u009f]{1,200}$/;
 
-export function creaIscrizioniTabelle(connessione, { fetchFn = globalThis.fetch, tabella = TABELLA_ISCRIZIONI } = {}) {
+// Il collegamento a una tabella: richiesta firmata e creazione alla prima
+// scrittura. Dalla 0.50.0 lo usano due tabelle (le iscrizioni e i telefoni
+// dello Stato fatture): una firma sola, scritta una volta.
+function clientTabella(connessione, fetchFn, tabella) {
   const { conto, chiave, indirizzo } = leggiConnessione(connessione);
   let tabellaPronta = false;
 
@@ -75,6 +78,12 @@ export function creaIscrizioniTabelle(connessione, { fetchFn = globalThis.fetch,
     if (!r.ok && r.status !== 409) throw new Error(`tabelle: creazione ${r.status}`);
     tabellaPronta = true;
   }
+
+  return { chiama, assicuraTabella };
+}
+
+export function creaIscrizioniTabelle(connessione, { fetchFn = globalThis.fetch, tabella = TABELLA_ISCRIZIONI } = {}) {
+  const { chiama, assicuraTabella } = clientTabella(connessione, fetchFn, tabella);
 
   // Le chiavi vanno nel percorso della richiesta, che entra nella firma: con
   // spazi e apostrofi (i nomi degli operatori) la firma dipenderebbe da come il
@@ -131,6 +140,118 @@ export function creaIscrizioniInMemoria() {
     },
     async togli(nome, dispositivo) {
       righe.delete(k(nome, dispositivo));
+    },
+  };
+}
+
+// --- I telefoni dello Stato fatture (dalla 0.50.0, specifica 0.50.0 §3) -------
+//
+// Tabella `TelefoniStatoFatture`, sullo stesso account (si crea da sola alla
+// prima scrittura):
+//   PartitionKey  `abilitati`, `in-attesa` o `revocati`
+//   RowKey        l'impronta del telefono (SHA-256 della chiave pubblica, in
+//                 base64url: solo lettere, cifre, `-` e `_`)
+//   ChiavePubblica  la chiave pubblica ECDSA P-256 (SPKI, base64url)
+//   IdDispositivo, Nome, Codice (della richiesta), Richiesta (ISO)
+//   Abilitato, AbilitatoDa, Revocato, RevocatoDa, UltimoUso (ISO e impronte)
+// Si revoca SPOSTANDO la riga, non cancellandola: la riga passa di partizione
+// coi suoi campi e la data della revoca. Lo spostamento è scrittura nella
+// partizione nuova e poi cancellazione nella vecchia: se si ferma a metà le
+// righe sono due, e `leggi` sceglie la più prudente (revocati prima di tutto),
+// così un telefono revocato non torna mai abilitato per un guasto.
+export const TABELLA_TELEFONI = 'TelefoniStatoFatture';
+export const PARTIZIONI_TELEFONI = ['abilitati', 'in-attesa', 'revocati'];
+const PRUDENZA = ['revocati', 'in-attesa', 'abilitati'];
+const IMPRONTA = /^[A-Za-z0-9_-]{43}$/;
+
+const daEntita = e => {
+  const { PartitionKey, RowKey, Timestamp, ...campi } = e;
+  void Timestamp;
+  return { partizione: PartitionKey, impronta: RowKey, ...campi };
+};
+const piuPrudente = righe => righe.sort((a, b) => PRUDENZA.indexOf(a.partizione) - PRUDENZA.indexOf(b.partizione))[0] || null;
+
+export function creaTelefoniTabelle(connessione, { fetchFn = globalThis.fetch, tabella = TABELLA_TELEFONI } = {}) {
+  const { chiama, assicuraTabella } = clientTabella(connessione, fetchFn, tabella);
+  const entita = (partizione, impronta) => `${tabella}(PartitionKey='${chiaveOData(partizione)}',RowKey='${chiaveOData(impronta)}')`;
+  const controlla = (partizione, impronta) => {
+    if (!PARTIZIONI_TELEFONI.includes(partizione)) throw new Error(`telefoni: partizione sconosciuta ${partizione}`);
+    if (!IMPRONTA.test(String(impronta))) throw new Error('telefoni: impronta non valida');
+  };
+  async function scrivi(partizione, impronta, campi) {
+    controlla(partizione, impronta);
+    await assicuraTabella();
+    const r = await chiama('PUT', entita(partizione, impronta), { corpo: { ...campi } });
+    if (!r.ok) throw new Error(`telefoni: scrittura ${r.status}`);
+  }
+  async function togli(partizione, impronta) {
+    controlla(partizione, impronta);
+    const r = await chiama('DELETE', entita(partizione, impronta), { intestazioni: { 'If-Match': '*' } });
+    if (!r.ok && r.status !== 404) throw new Error(`telefoni: spostamento ${r.status}`);
+  }
+  async function righe(filtro) {
+    const r = await chiama('GET', `${tabella}()`, { query: filtro ? `?$filter=${encodeURIComponent(filtro)}` : '' });
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error(`telefoni: lettura ${r.status}`);
+    const dati = await r.json();
+    return (dati.value || []).map(daEntita);
+  }
+  return {
+    async leggi(impronta) {
+      if (!IMPRONTA.test(String(impronta))) return null;
+      return piuPrudente(await righe(`RowKey eq '${String(impronta).replace(/'/g, "''")}'`));
+    },
+    scrivi,
+    async aggiorna(partizione, impronta, campi) {
+      controlla(partizione, impronta);
+      const r = await chiama('MERGE', entita(partizione, impronta), { corpo: { ...campi }, intestazioni: { 'If-Match': '*' } });
+      if (!r.ok) throw new Error(`telefoni: aggiornamento ${r.status}`);
+    },
+    async sposta(riga, verso, campi = {}) {
+      const { partizione, impronta, ...resto } = riga;
+      await scrivi(verso, impronta, { ...resto, ...campi });
+      if (partizione !== verso) await togli(partizione, impronta);
+    },
+    async elenca() {
+      return righe('');
+    },
+  };
+}
+
+// La stessa forma in memoria, per i collaudi. `guasto` fa fallire il passo
+// indicato; `righe` è la tabella: `partizione|impronta` → riga.
+export function creaTelefoniInMemoria() {
+  const righe = new Map();
+  const k = (p, i) => `${p}|${i}`;
+  const stato = { guasto: '' };
+  const fallisci = passo => { if (stato.guasto === passo) throw new Error(`guasto simulato: ${passo}`); };
+  return {
+    righe,
+    stato,
+    async leggi(impronta) {
+      fallisci('leggi');
+      return piuPrudente([...righe.values()].filter(r => r.impronta === impronta).map(r => ({ ...r })));
+    },
+    async scrivi(partizione, impronta, campi) {
+      fallisci('scrivi');
+      righe.set(k(partizione, impronta), { partizione, impronta, ...campi });
+    },
+    async aggiorna(partizione, impronta, campi) {
+      fallisci('aggiorna');
+      const r = righe.get(k(partizione, impronta));
+      if (!r) throw new Error('telefoni: aggiornamento 404');
+      Object.assign(r, campi);
+    },
+    async sposta(riga, verso, campi = {}) {
+      fallisci('sposta');
+      const { partizione, impronta, ...resto } = riga;
+      righe.set(k(verso, impronta), { partizione: verso, impronta, ...resto, ...campi });
+      if (stato.guasto === 'sposta-a-meta') return;
+      if (partizione !== verso) righe.delete(k(partizione, impronta));
+    },
+    async elenca() {
+      fallisci('elenca');
+      return [...righe.values()].map(r => ({ ...r }));
     },
   };
 }

@@ -1,0 +1,123 @@
+// La lista «Stato fatture» finta, per i collaudi delle funzioni e dell'app
+// (dalla 0.50.0). Risponde agli stessi indirizzi REST che legge
+// src/lista-stato-fatture.js e si comporta come SharePoint dove conta:
+//
+//   - **soglia:** sopra le `soglia` righe (5.000) una richiesta che filtra su una
+//     colonna NON indicizzata, o non filtra affatto, o ordina su una colonna non
+//     indicizzata, o la cui prima condizione tocca più di `soglia` righe,
+//     risponde 500 «exceeds the list view threshold»;
+//   - `$top` oltre 5.000 rifiutato; le pagine con `odata.nextLink` e
+//     `$skiptoken` (`Paged=TRUE&p_DataFattura=…&p_ID=…`);
+//   - un campo in `$select` che non c'è: 400, come SharePoint;
+//   - `/fields` elenca le colonne che ha (`colonne`, che un collaudo può
+//     accorciare per provare il campo mancante).
+//
+// Le righe sono INVENTATE (fornitori «Fornitore di prova NNN», importi
+// calcolati): nessun dato vero entra qui.
+export const COLONNE_VERE = ['ID', 'Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Societa', 'Totale', 'Stato', 'Scadenza',
+  'PagataIl', 'StatoMatrix', 'Fattura', 'Chiave'];
+export const INDICIZZATE = ['ID', 'Title', 'DataFattura', 'Commessa', 'Stato', 'PagataIl', 'Chiave'];
+
+const STATI_FINTI = ['Da pagare', 'Autorizzata, non ancora pagata', 'Pagata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità'];
+
+// `quante` righe inventate; `perCantiere` dice quante righe dare a ogni commessa
+// (le altre vanno senza commessa).
+export function righeInventate(quante, perCantiere = { MNG: 2400, MAR: 1500, 'SNZ2.1': 900, BRU: 300 }) {
+  const righe = [];
+  const commesse = Object.entries(perCantiere).flatMap(([c, n]) => Array(n).fill(c));
+  for (let i = 0; i < quante; i += 1) {
+    const giorno = new Date(Date.UTC(2025, 0, 1, 12) + (i * 7919 % 700) * 86400000);
+    const stato = STATI_FINTI[i % 7 === 0 ? 0 : (i % 5 === 0 ? 1 : 2)];
+    righe.push({
+      ID: i + 1,
+      Title: `Fornitore di prova ${String(i % 120).padStart(3, '0')}`,
+      Numero: `P-${i + 1}`,
+      DataFattura: giorno.toISOString().replace('.000Z', 'Z'),
+      Commessa: commesse[i] || '',
+      Commesse: commesse[i] || '',
+      Societa: 'Società di prova',
+      Totale: Math.round(((i * 37) % 9000 + 100.25) * 100) / 100,
+      Stato: stato,
+      Scadenza: null,
+      PagataIl: stato === 'Pagata' ? new Date(giorno.getTime() + 30 * 86400000).toISOString().replace('.000Z', 'Z') : null,
+      StatoMatrix: '',
+      Fattura: '',
+      Chiave: `chiave-${i + 1}`,
+    });
+  }
+  return righe;
+}
+
+const errore = (stato, testo) => {
+  const e = new Error(`SharePoint GET ${stato} ${testo}`);
+  e.stato = stato;
+  return e;
+};
+
+// Le condizioni di `$filter` che il codice scrive: `Col eq 'v'` e
+// `startswith(Col,'v')`, unite da `and`.
+function leggiFiltro(testo) {
+  if (!testo) return [];
+  return testo.split(' and ').map(parte => {
+    let m = /^(\w+) eq '((?:[^']|'')*)'$/.exec(parte);
+    if (m) return { colonna: m[1], prova: v => String(v ?? '') === m[2].replace(/''/g, "'") };
+    m = /^startswith\((\w+),'((?:[^']|'')*)'\)$/.exec(parte);
+    if (m) {
+      const inizio = m[2].replace(/''/g, "'").toLowerCase();
+      return { colonna: m[1], prova: v => String(v ?? '').toLowerCase().startsWith(inizio) };
+    }
+    throw errore(400, `filtro non capito: ${parte}`);
+  });
+}
+
+export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, descrizione = '' } = {}) {
+  const stato = { colonne: new Set(COLONNE_VERE), richieste: [], descrizione, guasto: '' };
+  async function chiama(indirizzo) {
+    stato.richieste.push(indirizzo);
+    if (stato.guasto === 'rete') throw errore(503, 'Service Unavailable');
+    const url = new URL(indirizzo);
+    const percorso = decodeURIComponent(url.pathname);
+    if (percorso.endsWith('/fields')) return { value: [...stato.colonne].map(c => ({ InternalName: c })) };
+    if (!percorso.endsWith('/items')) return { Description: stato.descrizione };
+    const q = url.searchParams;
+    const select = (q.get('$select') || '').split(',').filter(Boolean);
+    const assente = select.find(c => !stato.colonne.has(c));
+    if (assente) throw errore(400, `The field or property '${assente}' does not exist.`);
+    const top = Number(q.get('$top') || 100);
+    if (top > 5000) throw errore(400, '$top oltre 5000');
+    const condizioni = leggiFiltro(q.get('$filter') || '');
+    const [ordine, verso] = (q.get('$orderby') || 'ID asc').split(' ');
+    if (righe.length > soglia) {
+      const fuori = condizioni.find(c => !INDICIZZATE.includes(c.colonna));
+      if (condizioni.length === 0 || fuori || !INDICIZZATE.includes(ordine)) {
+        throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
+      }
+      const prima = righe.filter(r => condizioni[0].prova(r[condizioni[0].colonna])).length;
+      if (prima > soglia) throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
+    }
+    const segno = verso === 'desc' ? -1 : 1;
+    const ordinate = righe.filter(r => condizioni.every(c => c.prova(r[c.colonna])))
+      .sort((a, b) => (String(a[ordine]).localeCompare(String(b[ordine])) || a.ID - b.ID) * segno);
+    let da = 0;
+    const salto = q.get('$skiptoken');
+    if (salto) {
+      const p = new URLSearchParams(salto);
+      const id = Number(p.get('p_ID'));
+      da = ordinate.findIndex(r => r.ID === id) + 1;
+      if (da === 0) throw errore(400, 'skiptoken non valido');
+    }
+    const pagina = ordinate.slice(da, da + top);
+    const risposta = {
+      value: pagina.map(r => Object.fromEntries(select.map(c => [c, r[c] ?? null]))),
+    };
+    if (da + top < ordinate.length) {
+      const ultima = pagina[pagina.length - 1];
+      const token = `Paged=TRUE&p_${ordine}=${String(ultima[ordine])}&p_ID=${ultima.ID}`;
+      const prossimo = new URL(indirizzo);
+      prossimo.searchParams.set('$skiptoken', token);
+      risposta['odata.nextLink'] = prossimo.toString();
+    }
+    return risposta;
+  }
+  return { chiama, stato, righe };
+}
