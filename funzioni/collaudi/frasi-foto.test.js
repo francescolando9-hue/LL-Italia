@@ -6,8 +6,8 @@
 // `errore: '…'` scritti nella parte delle foto di src/regole.js (da
 // MINIATURE_PER_SCHEDA a `export async function leggi`, più il token rifiutato
 // in testa a `leggi`); le frasi sono le chiavi di FRASI_FOTO in
-// modules/segnalazioni/foto-server.js, che nel browser importa moduli che
-// Node non ha.
+// core/foto-server.js (in modules/segnalazioni/ fino alla 0.47.0), che nel
+// browser importa moduli che Node non ha.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +18,7 @@ const qui = path.dirname(fileURLToPath(import.meta.url));
 const regole = fs.readFileSync(process.env.COLLAUDO_REGOLE || path.join(qui, '..', 'src', 'regole.js'), 'utf8');
 // COLLAUDO_FOTO_SERVER e COLLAUDO_REGOLE: per provare il collaudo su una
 // versione vecchia dei due file (deve diventare rosso).
-const app = fs.readFileSync(process.env.COLLAUDO_FOTO_SERVER || path.join(qui, '..', '..', 'modules', 'segnalazioni', 'foto-server.js'), 'utf8');
+const app = fs.readFileSync(process.env.COLLAUDO_FOTO_SERVER || path.join(qui, '..', '..', 'core', 'foto-server.js'), 'utf8');
 
 function casiDelleFoto() {
   const inizio = regole.indexOf('export const MINIATURE_PER_SCHEDA');

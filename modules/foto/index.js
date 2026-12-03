@@ -29,6 +29,7 @@ import * as invio from './invio.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
+import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
 
 // Le classi sono quelle del design system in core/ui.css, le stesse del
 // modulo Bolle. Vanno tenute allineate a quel foglio: `badge-attesa` e
@@ -317,6 +318,9 @@ async function vista(el) {
       <p class="tenue foto-server-spiega">Le foto inviate restano qui come promemoria. Se le hai perse, quelle confermate degli ultimi 60 giorni si rileggono dal server, senza le immagini.</p>
       <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
       <p id="esito-server" class="tenue" aria-live="polite"></p>
+    </section>
+    <section class="scheda foto-ultime">
+      ${pulsanteUltime()}
     </section>
     <div id="foto-contatori" class="foto-contatori"></div>
     <p style="text-align:center"><a class="tenue" href="#/foto/impostazioni">Impostazioni del modulo Foto</a></p>
@@ -1092,6 +1096,8 @@ export default {
   registra(registraRotta) {
     registraRotta('#/foto', vista);
     registraRotta('#/foto/impostazioni', vistaImpostazioniFoto);
+    // Dalla 0.48.0 (specifica 0.48.0 §1): le ultime foto del cantiere.
+    registraRotta(ROTTA_ULTIME, vistaUltime);
     registraRotta('#/foto/configura', vistaConfigura);
     registraRotta('#/foto/condividi', vistaCondividi);
     // Invio automatico al ritorno della connettività, anche fuori dalla vista.

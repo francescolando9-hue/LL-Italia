@@ -1,0 +1,88 @@
+/* Le foto dal server a video (nella shell dalla 0.48.0): le usano Segnalazioni
+   (foto della scheda) e Foto cantiere («Ultime foto del cantiere»). Regole
+   spostate da modules/segnalazioni/segnalazioni.css, con le stesse classi
+   della 0.47.0. Va con core/foto-vista.js. */
+
+/* Miniature tre per riga, quadrate; ogni miniatura è un pulsante grande quanto
+   la cella (bersaglio ben oltre 44 px). */
+.segn-griglia { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.segn-mini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #eef0f5;
+  overflow: hidden;
+  font: inherit;
+  cursor: pointer;
+}
+.segn-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.segn-mini-attesa { color: #8a91a5; font-size: 1.4rem; cursor: default; }
+.segn-mini-errore {
+  cursor: default;
+  padding: 6px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--attesa);
+  background: #fdf3e0;
+  overflow-wrap: anywhere;
+}
+.segn-foto-guasto { margin: 8px 0; }
+
+/* «Ultime foto del cantiere»: una riga per foto, miniatura a sinistra. Le
+   regole dell'elenco sono ripetute qui: in Foto cantiere il foglio delle
+   segnalazioni non c'è. */
+.segn-foto-righe { list-style: none; margin: 0; padding: 0; }
+.segn-foto-righe > li + li { border-top: 1px solid #e3e6ee; }
+.segn-foto-riga { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+.segn-foto-riga .segn-mini { width: 96px; flex: none; }
+.segn-mini-video { font-size: 2rem; cursor: default; }
+.segn-foto-info { min-width: 0; flex: 1; }
+.segn-foto-info .segn-dove { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.segn-foto-info .segn-meta { display: block; font-size: 0.85rem; margin-top: 2px; }
+
+/* La foto intera, a tutto schermo, sopra la pagina. La barra con «Indietro»
+   sta in alto e non copre la foto: la foto parte sotto la barra. */
+.segn-intera {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #111;
+  color: #fff;
+}
+.segn-intera-barra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  background: #000;
+}
+.segn-intera-barra .btn { width: auto; flex: none; }
+.segn-intera-titolo { min-width: 0; font-weight: 600; overflow-wrap: anywhere; font-size: 0.95rem; }
+.segn-intera-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+}
+.segn-intera-foto { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.segn-intera-esito { margin: 16px; text-align: center; }
+body.segn-intera-aperta { overflow: hidden; }
+
+/* La pagina delle ultime foto in Foto cantiere: cantiere e «Solo le mie». */
+.ultime-scelte { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+.ultime-scelte .campo { flex: 1 1 180px; margin: 0; }
+.ultime-mie { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.ultime-mie input { width: 22px; height: 22px; }

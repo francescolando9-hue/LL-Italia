@@ -4,7 +4,8 @@
 //     server solo quando si apre la scheda; al massimo 12, poi «Altre N foto»;
 //   - al tocco la foto intera, a tutto schermo, con «Indietro»;
 //   - «Ultime foto del cantiere»: 7 giorni, 30 per volta, poi «Mostra altre»;
-//     i video solo come riga;
+//     i video solo come riga (dalla 0.48.0 la pagina sta in Foto cantiere:
+//     «Solo le mie» e il link vecchio sono nel collaudo 35);
 //   - ogni guasto con la sua frase: allegato sparito, foto troppo grande,
 //     server lento, funzioni vecchie, nessuna rete.
 //
@@ -137,12 +138,23 @@ module.exports = {
           });
           esito.elementi += tutti.length;
           esito.immagini += tutti.filter(conImmagine).length;
+          if (tutti.length) esito[`${name}/${archivio}`] = tutti.length;
         }
         db.close();
       }
       return esito;
     });
-    const idbPrima = await leggiIdb();
+    // Dalla 0.48.0 le ultime foto si aprono da Foto cantiere, che alla prima
+    // apertura crea l'identità del dispositivo (llitalia-dispositivo/identita,
+    // senza immagini): la si fa nascere prima di contare, come su un telefono
+    // vero, che Foto l'ha già aperto.
+    await pagina.goto(app.indirizzo + '/index.html#/foto');
+    await pagina.waitForSelector('#ultime-foto');
+    let idbPrima = await leggiIdb();
+    for (let i = 0; i < 30 && !idbPrima['llitalia-dispositivo/identita']; i++) {
+      await pagina.waitForTimeout(300);
+      idbPrima = await leggiIdb();
+    }
 
     // Il parametro `t` cambia a ogni apertura: tornare sullo stesso indirizzo non
     // farebbe scattare il cambio di pagina, e la scheda resterebbe quella di prima.
@@ -209,7 +221,8 @@ module.exports = {
       /#\/segnalazioni\/scheda\?id=/.test(await pagina.evaluate(() => location.hash)), await pagina.evaluate(() => location.hash));
 
     registro.titolo('Guasti provati apposta: ognuno la sua frase');
-    const frasi = await pagina.evaluate(async () => (await import('./modules/segnalazioni/foto-server.js')).FRASI_FOTO);
+    // Dalla 0.48.0 il file sta nella shell (specifica 0.48.0 §1).
+    const frasi = await pagina.evaluate(async () => (await import('./core/foto-server.js')).FRASI_FOTO);
     const fraseScheda = async (s, caso) => {
       await scheda(s);
       await aiuto.attendi(pagina, c => {
@@ -293,15 +306,19 @@ module.exports = {
       archivio.fileFoto.set(riga.FileRef, byte);
     }
 
-    await pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/foto-cantiere?c=TN1`);
+    // Dalla 0.48.0 la pagina sta in Foto cantiere (specifica 0.48.0 §1): si apre
+    // dal pulsante di Foto e si sceglie il cantiere lì. Il resto è uguale.
+    await pagina.goto(`${app.indirizzo}/index.html#/foto/ultime?c=TN1`);
     await aiuto.attendi(pagina, () => /Nessuna foto/.test((document.querySelector('#fc-esito') || {}).textContent || ''), 'cantiere senza foto', 30000);
     registro.controlla('0 foto: la frase «Nessuna foto…», nessuna riga',
       (await pagina.$$('.segn-foto-riga')).length === 0, await pagina.textContent('#fc-esito'));
 
-    await pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=MAR`);
+    await pagina.goto(`${app.indirizzo}/index.html#/foto`);
     await pagina.waitForSelector('#ultime-foto');
     prima = richiesteFoto.length;
     await pagina.click('#ultime-foto');
+    await pagina.waitForSelector('#ultime-cantiere');
+    await pagina.selectOption('#ultime-cantiere', 'MAR');
     await aiuto.attendi(pagina, () => document.querySelectorAll('.segn-foto-riga').length >= 30
       && document.querySelectorAll('.segn-foto-riga .segn-mini-attesa').length === 0, '30 righe con le miniature', 60000);
     const righe30 = await pagina.$$eval('.segn-foto-riga', x => x.length);
@@ -328,7 +345,7 @@ module.exports = {
     await pagina.click('#intera-indietro');
 
     modo = 'vecchio';
-    await pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/foto-cantiere?c=MAR&v=2`);
+    await pagina.goto(`${app.indirizzo}/index.html#/foto/ultime?c=MAR&v=2`);
     await aiuto.attendi(pagina, () => (document.querySelector('#fc-esito') || {}).dataset?.caso === 'server_vecchio', 'cantiere con funzioni vecchie', 30000);
     registro.controlla('ultime foto con funzioni vecchie: la frase «non ancora aggiornato»', (await pagina.textContent('#fc-esito')).startsWith(frasi.server_vecchio));
     modo = 'vero';
