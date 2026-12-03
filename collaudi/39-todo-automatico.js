@@ -44,9 +44,13 @@ module.exports = {
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const archivio = creaMemoria();
     const richiesteTodo = [];
+    // I passi distinti arrivati (per idClient: un nuovo tentativo dello
+    // stesso passo non conta due volte).
+    const passiArrivati = new Map();
     flow.stato.risposte = async (dati, _n, url) => {
       if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN });
       if (dati && dati.azione === 'todo') richiesteTodo.push(dati);
+      if (dati && ['apertura', 'passaggio', 'chiusura', 'riapertura'].includes(dati.azione) && dati.idClient) passiArrivati.set(dati.idClient, dati);
       return regole.riceviPasso(dati, archivio, { token: TOKEN });
     };
     const righeTask = () => [...archivio.task.values()];
@@ -165,6 +169,49 @@ module.exports = {
     registro.controlla('casella data e «Cambia la data» alte almeno 44 px', misure.length === 6 && misure.every(a => a >= 44), misure.join(' · '));
     await p.$eval('#segn-todo-scheda', e => e.scrollIntoView({ block: 'start' }));
     await schermata(p, '03-scheda-cambia-la-data');
+
+    // Decisione di Francesco del 03/12/2026 («Correggi e rilascia»): un doppio
+    // tocco rapido dà un solo passo e un solo to do. PREVISIONE: MAR aperta con
+    // doppio tocco su «Invia» → 1 apertura, 1 to do; doppio tocco su «Passa» →
+    // 1 passaggio, 1 to do; doppio tocco su «Risolto, chiudi» → 1 chiusura;
+    // doppio tocco su «Riapri» → 1 riapertura, 1 to do. In tutto 4 passi e 3
+    // righe Task per quella segnalazione.
+    registro.titolo('Doppio tocco rapido: un passo e un to do per tocco');
+    const passiDi = (idSeg, azione) => [...passiArrivati.values()].filter(d => d.idSegnalazione === idSeg && d.azione === azione).length;
+    const righeDi = idSeg => righeTask().filter(r => r.IdTask.startsWith(`Segnalazione${idSeg.slice(0, 8)}`)).length;
+    await apri('MAR', 'Persiana del soggiorno bloccata');
+    await p.dblclick('#invia-segnalazione');
+    await attendiArchivio(() => segnalazione('Persiana del soggiorno bloccata'), 'segnalazione del doppio tocco');
+    const doppia = segnalazione('Persiana del soggiorno bloccata');
+    await p.waitForTimeout(1500);
+    // Una seconda apertura avrebbe un idSegnalazione suo: si contano per titolo.
+    const aperture = [...passiArrivati.values()].filter(d => d.azione === 'apertura' && d.titolo === 'Persiana del soggiorno bloccata').length;
+    const segnUguali = [...archivio.segnalazioni.values()].filter(s => s.Titolo === 'Persiana del soggiorno bloccata').length;
+    registro.controlla('doppio tocco su «Invia»: 1 apertura, 1 segnalazione e 1 to do',
+      aperture === 1 && segnUguali === 1 && righeDi(doppia.IdSegnalazione) === 1,
+      `${aperture} aperture · ${segnUguali} segnalazioni · ${righeDi(doppia.IdSegnalazione)} righe`);
+    await passa(doppia.IdSegnalazione, 'Domenico Caminiti');
+    await p.dblclick('#passa');
+    await attendiArchivio(() => righeDi(doppia.IdSegnalazione) >= 2, 'to do del passaggio');
+    await p.waitForTimeout(1500);
+    registro.controlla('doppio tocco su «Passa»: 1 passaggio e 1 to do',
+      passiDi(doppia.IdSegnalazione, 'passaggio') === 1 && righeDi(doppia.IdSegnalazione) === 2,
+      `${passiDi(doppia.IdSegnalazione, 'passaggio')} passaggi · ${righeDi(doppia.IdSegnalazione)} righe`);
+    await scheda(doppia.IdSegnalazione);
+    await p.waitForSelector('#chiudi');
+    await p.fill('#a-testo', 'Sistemata');
+    await p.dblclick('#chiudi');
+    await attendiArchivio(() => doppia.Stato === 'Chiusa', 'chiusa col doppio tocco');
+    await p.waitForTimeout(1500);
+    registro.controlla('doppio tocco su «Risolto, chiudi»: 1 chiusura', passiDi(doppia.IdSegnalazione, 'chiusura') === 1,
+      `${passiDi(doppia.IdSegnalazione, 'chiusura')} chiusure`);
+    await riapri(doppia.IdSegnalazione);
+    await p.dblclick('#riapri');
+    await attendiArchivio(() => righeDi(doppia.IdSegnalazione) >= 3, 'to do della riapertura');
+    await p.waitForTimeout(1500);
+    registro.controlla('doppio tocco su «Riapri»: 1 riapertura e 1 to do',
+      passiDi(doppia.IdSegnalazione, 'riapertura') === 1 && righeDi(doppia.IdSegnalazione) === 3,
+      `${passiDi(doppia.IdSegnalazione, 'riapertura')} riaperture · ${righeDi(doppia.IdSegnalazione)} righe`);
 
     registro.titolo('TN1, senza piano: nessun to do in nessun passo, nessuna frase');
     const righePrima = righeTask().length;

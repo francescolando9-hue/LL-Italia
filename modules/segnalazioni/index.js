@@ -1079,13 +1079,24 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     }).catch(() => {});
   }
 
+  // Un tocco, un passo (dalla 0.48.2, decisione di Francesco del 03/12/2026):
+  // i comandi della scheda si spengono SUBITO, prima di accodare, perché un
+  // doppio tocco darebbe due passi e, col to do automatico, due to do. Si
+  // riaccendono solo se il salvataggio non riesce.
+  let inCorso = false;
+  const comandi = () => ['#passa', '#chiudi', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
   const registra = async (dati, idErrore) => {
+    if (inCorso) return;
+    inCorso = true;
+    comandi().forEach(b => { b.disabled = true; });
     const errore = el.querySelector(`#${idErrore}`);
     errore.classList.add('nascosto');
     fermaDettatura();
     try {
       await coda.accoda({ idSegnalazione, autore: nome, commessa: s.commessa, ...dati, foto: fotoNuove.map(f => f.blob) });
     } catch (e) {
+      inCorso = false;
+      comandi().forEach(b => { b.disabled = false; });
       errore.textContent = messaggioSalvataggio(e, 'il passo');
       errore.classList.remove('nascosto');
       return;
