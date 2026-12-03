@@ -98,9 +98,12 @@ export function storiaSalvata(idSegnalazione) {
   return storie[idSegnalazione] || null;
 }
 
-export function salvaStoria(idSegnalazione, interventi, lettoIl = Date.now()) {
+// Dalla 0.48.0 la storia porta anche i to do della segnalazione (`todo`, null
+// se non letti): la scheda li mostra anche senza rete, com'erano all'ultima
+// lettura.
+export function salvaStoria(idSegnalazione, interventi, lettoIl = Date.now(), todo = null) {
   const storie = leggiJson(CHIAVE_STORIE, {});
-  storie[idSegnalazione] = { lettoIl, interventi };
+  storie[idSegnalazione] = { lettoIl, interventi, todo };
   const chiavi = Object.keys(storie).sort((a, b) => storie[b].lettoIl - storie[a].lettoIl);
   for (const vecchia of chiavi.slice(STORIE_DA_TENERE)) delete storie[vecchia];
   scriviJson(CHIAVE_STORIE, storie);

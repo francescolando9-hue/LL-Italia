@@ -35,9 +35,19 @@ export const RIFIUTI_DEFINITIVI = {
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
   passo_non_registrato: 'Foto non mandata: l’apertura a cui apparteneva non è stata registrata, e la segnalazione non esiste.',
+  // Dalla 0.48.0, il to do (specifica §2). Il primo lo decide il telefono: il
+  // passo del to do è stato rifiutato, e il to do cercherebbe per sempre un
+  // passo che non c'è. Il secondo lo dicono le funzioni (un cantiere senza
+  // piano in Planner): il telefono non lo manda, ma un elemento rimasto in
+  // coda o un elenco cambiato sul server possono arrivarci.
+  todo_passo_rifiutato: 'To do non creato: il passo a cui apparteneva non è stato registrato.',
+  todo_non_previsto: 'To do non creato: il cantiere non ha un piano in Planner.',
 };
 
 export const eFoto = record => record.azione === coda.AZIONE_FOTO;
+export const eTodo = record => record.azione === coda.AZIONE_TODO;
+// Foto e to do seguono un passo e non cambiano lo stato della segnalazione.
+export const eAccessorio = record => eFoto(record) || eTodo(record);
 
 // Le foto di un passo rifiutato (decisione di Francesco del 20/11/2026, «Sì, i
 // consigli»). Si scartano SOLO quando la segnalazione non esiste, cioè quando
@@ -64,6 +74,12 @@ const motore = creaMotore({
     if (eFoto(record)) {
       if (!risposta.rifiutato) coda.incrementaFotoInviate(1);
       record.nonContare = true;
+    }
+    // Un to do non è un passo e non cambia l'elenco: niente conto, niente lettura.
+    if (eTodo(record)) {
+      record.nonContare = true;
+      record.idTask = risposta.idTask || '';
+      return;
     }
     // Il passo è sul server: l'elenco va riletto, altrimenti la home continua a
     // mostrare la segnalazione come se toccasse ancora a chi l'ha appena passata.
@@ -94,6 +110,21 @@ export async function corpoInvio(record, impostazioni, dispositivo, versione) {
   const foto = [];
   for (let i = 0; i < (record.foto || []).length; i += 1) {
     foto.push({ nome: nomeFoto(record, i), contenutoBase64: await blobInBase64(record.foto[i]) });
+  }
+  if (eTodo(record)) {
+    return {
+      token: impostazioni.token,
+      azione: record.azione,
+      idClient: record.id,
+      idSegnalazione: record.idSegnalazione,
+      idPasso: record.idPasso,
+      operatore: record.autore,
+      assegnatario: record.assegnatario,
+      perConto: record.perConto || '',
+      scadenza: record.scadenza || '',
+      idDispositivo: dispositivo,
+      versioneApp: versione,
+    };
   }
   if (eFoto(record)) {
     return {
@@ -149,12 +180,15 @@ async function leggiEsito(risposta) {
 // appartiene. Un passo che non c'è più nella coda è arrivato ed è stato potato.
 export const MESSAGGIO_ATTESA_PASSO = 'Aspetta il suo passo, che non è ancora arrivato: parte subito dopo.';
 
+// Dalla 0.48.0 vale anche per il to do, che si scarta con OGNI passo rifiutato:
+// un passaggio rifiutato non entra nella storia, e il to do non avrebbe numero.
 export function attesaDelPasso(record, elementi) {
-  if (!eFoto(record)) return '';
+  if (!eAccessorio(record)) return '';
   const passo = elementi.find(r => r.id === record.idPasso);
   if (!passo) return '';
   if (passo.stato === 'inviata') {
-    return RIFIUTI_DEFINITIVI[passo.esitoServer] && fotoScartateConIlPasso(passo) ? 'rifiutato' : '';
+    if (!RIFIUTI_DEFINITIVI[passo.esitoServer]) return '';
+    return eTodo(record) || fotoScartateConIlPasso(passo) ? 'rifiutato' : '';
   }
   return 'in_attesa';
 }
@@ -165,7 +199,7 @@ async function inviaSingola(record) {
     throw new Error('Indirizzo non configurato: apri le impostazioni del modulo Segnalazioni');
   }
   const attesa = attesaDelPasso(record, await coda.elenca());
-  if (attesa === 'rifiutato') return { rifiutato: 'passo_non_registrato' };
+  if (attesa === 'rifiutato') return { rifiutato: eTodo(record) ? 'todo_passo_rifiutato' : 'passo_non_registrato' };
   if (attesa === 'in_attesa') throw new Error(MESSAGGIO_ATTESA_PASSO);
   const corpo = await corpoInvio(record, impostazioni, await idDispositivo(), await versioneApp());
   let risposta;
@@ -186,16 +220,27 @@ async function inviaSingola(record) {
   if (risposta.status === 409 && esito === 'segnalazione_sconosciuta') {
     throw new Error('La segnalazione non è ancora arrivata in ufficio: si riprova da sola.');
   }
+  if (risposta.status === 409 && esito === 'passo_non_arrivato') {
+    throw new Error('Il passo del to do non è ancora nella storia della segnalazione: si riprova da solo.');
+  }
   if (!risposta.ok) {
-    throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
+    // Per il to do la frase dice cosa non è riuscito (la riga o il collegamento).
+    const quale = { errore_scrittura_task: ': la riga del to do non si è scritta', errore_scrittura_taskrif: ': il to do non si è collegato alla segnalazione', errore_lettura_task: ': la lista dei to do non si è letta' }[esito] || '';
+    throw new Error(`Errore del server: ${risposta.status}${quale || spiegazioneStato(risposta.status)}`);
   }
   let id = null;
+  let idTask = '';
   try {
-    id = Number((await risposta.clone().json()).id) || null;
+    const corpoRisposta = await risposta.clone().json();
+    id = Number(corpoRisposta.id) || null;
+    idTask = String(corpoRisposta.idTask || '');
   } catch {
     id = null;
   }
-  return { id, giaPresente: await eGiaPresente(risposta) };
+  // Le funzioni di prima della 0.48.0 non conoscono `todo`: rispondono
+  // `payload_incompleto` sul primo campo di un passo che manca (400, già
+  // trattato sopra come errore che si ritenta). Non si finge un to do creato.
+  return { id, idTask, giaPresente: await eGiaPresente(risposta) };
 }
 
 // --- Lettura -------------------------------------------------------------------
@@ -235,7 +280,9 @@ export async function leggiStoria(idSegnalazione) {
     if (!risposta.ok) return storiaSalvata(idSegnalazione);
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.interventi)) return storiaSalvata(idSegnalazione);
-    salvaStoria(idSegnalazione, dati.interventi);
+    // Dalla 0.48.0 anche i to do (null se le funzioni non li hanno letti, o
+    // sono di prima: allora la scheda non ne parla).
+    salvaStoria(idSegnalazione, dati.interventi, Date.now(), Array.isArray(dati.todo) ? dati.todo : null);
     return storiaSalvata(idSegnalazione);
   } catch {
     return storiaSalvata(idSegnalazione);

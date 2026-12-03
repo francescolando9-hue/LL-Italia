@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.47.0';
+const VERSIONE = '0.48.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -42,6 +42,10 @@ const RISORSE = [
   './core/configurazione-completa.js',
   './core/memoria-persistente.js',
   './core/storico-server.js',
+  './core/foto-server.js',
+  './core/foto-vista.js',
+  './core/foto-vista.css',
+  './core/indirizzi.js',
   './core/vendor/qrcode.mjs',
   './modules/bolle/index.js',
   './modules/bolle/bolle.css',
@@ -63,6 +67,7 @@ const RISORSE = [
   './modules/foto/invio.js',
   './modules/foto/vista-impostazioni.js',
   './modules/foto/configurazione.js',
+  './modules/foto/ultime.js',
   './modules/segnalazioni/index.js',
   './modules/segnalazioni/segnalazioni.css',
   './modules/segnalazioni/coda.js',
@@ -71,7 +76,8 @@ const RISORSE = [
   './modules/segnalazioni/configurazione.js',
   './modules/segnalazioni/dettatura.js',
   './modules/segnalazioni/immagini.js',
-  './modules/segnalazioni/foto-server.js',
+  './modules/segnalazioni/todo.js',
+  './modules/segnalazioni/notifiche.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -113,6 +119,55 @@ self.addEventListener('activate', evento => {
         .map(c => caches.delete(c))))
       .then(() => self.clients.claim())
   );
+});
+
+// Le notifiche a chi tocca (dalla 0.48.0, specifica 0.48.0 §3). Il messaggio
+// arriva dalle funzioni, cifrato (Web Push, RFC 8291), come JSON:
+// { titolo: 'COMMESSA · titolo', testo: 'Tocca a te', url: '#/segnalazioni/scheda?id=…', tag }.
+// Un messaggio che non si legge mostra lo stesso una notifica generica: su
+// Chrome una spinta senza notifica a video la mostra comunque il browser.
+const URL_AMMESSO = /^#\/segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}$/;
+
+self.addEventListener('push', evento => {
+  let m = {};
+  try {
+    m = evento.data ? evento.data.json() : {};
+  } catch {
+    m = {};
+  }
+  const titolo = typeof m.titolo === 'string' && m.titolo.trim() ? m.titolo.slice(0, 120) : 'Segnalazioni';
+  const url = typeof m.url === 'string' && URL_AMMESSO.test(m.url) ? m.url : '#/segnalazioni';
+  evento.waitUntil(self.registration.showNotification(titolo, {
+    body: typeof m.testo === 'string' && m.testo ? m.testo.slice(0, 200) : 'Tocca a te',
+    tag: typeof m.tag === 'string' ? m.tag.slice(0, 64) : undefined,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    data: { url },
+  }));
+});
+
+// Il tocco apre la scheda: in una finestra dell'app già aperta, se c'è, se no
+// in una nuova. L'indirizzo è solo una scheda di segnalazione (controllato sopra).
+self.addEventListener('notificationclick', evento => {
+  evento.notification.close();
+  const url = (evento.notification.data && evento.notification.data.url) || '#/segnalazioni';
+  const dove = new URL(`./index.html${url}`, self.registration.scope).href;
+  evento.waitUntil((async () => {
+    const finestre = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const f of finestre) {
+      if (f.url.startsWith(self.registration.scope) && 'focus' in f) {
+        // Portarla davanti può non essere concesso: si guida lo stesso.
+        try { await f.focus(); } catch { /* resta dov'è */ }
+        try {
+          return await f.navigate(dove);
+        } catch {
+          // Una finestra che non si lascia guidare: se ne apre una nuova.
+          break;
+        }
+      }
+    }
+    return self.clients.openWindow(dove);
+  })());
 });
 
 self.addEventListener('fetch', evento => {

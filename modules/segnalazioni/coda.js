@@ -73,6 +73,7 @@ function transazione(modo, operazione) {
 // millisecondo per elemento, così il motore li manda nell'ordine giusto: prima
 // il passo, poi le foto nell'ordine in cui sono state scelte.
 export const AZIONE_FOTO = 'foto';
+export const AZIONE_TODO = 'todo';
 
 function nuovoRecord(campi, ora) {
   return segnaIngressoInCoda({
@@ -106,6 +107,25 @@ export function accoda(dati) {
     foto: [],
     dataIntervento: timestampDispositivo(),
   }, ora);
+  // Dalla 0.48.0 (specifica §2): il to do del passo, un elemento suo come le
+  // foto, subito dopo il passo. Porta il passo in `idPasso`: le funzioni ne
+  // ricavano il numero -NN, stabile fra i tentativi.
+  const todo = dati.todo ? nuovoRecord({
+    id: crypto.randomUUID(),
+    idSegnalazione: passo.idSegnalazione,
+    azione: AZIONE_TODO,
+    idPasso: passo.id,
+    azionePasso: passo.azione,
+    autore: passo.autore,
+    commessa: passo.commessa,
+    dataIntervento: passo.dataIntervento,
+    destinatario: dati.todo.destinatario,
+    assegnatario: dati.todo.assegnatario,
+    perConto: dati.todo.perConto || '',
+    scadenza: dati.todo.scadenza || '',
+    foto: [],
+  }, ora + 1) : null;
+  const primaFoto = todo ? 2 : 1;
   const foto = (Array.isArray(dati.foto) ? dati.foto : []).map((blob, i) => nuovoRecord({
     id: crypto.randomUUID(),
     idSegnalazione: passo.idSegnalazione,
@@ -116,11 +136,13 @@ export function accoda(dati) {
     commessa: passo.commessa,
     dataIntervento: passo.dataIntervento,
     foto: [blob],
-  }, ora + i + 1));
+  }, ora + i + primaFoto));
   return transazione('readwrite', store => {
     store.add(passo);
+    if (todo) store.add(todo);
     for (const f of foto) store.add(f);
   }).then(() => {
+    passo.todoAccodato = Boolean(todo);
     incrementa('fatti', 1);
     if (foto.length > 0) incrementa('foto', foto.length);
     passo.fotoAccodate = foto.length;
@@ -157,9 +179,11 @@ export async function potaInviate(conserva = 20) {
   // Le foto arrivate non servono più al telefono (la storia le legge dal
   // server) e non devono spingere fuori i passi: si tolgono subito. Dei passi
   // si tengono gli ultimi N, come prima della 0.44.0.
-  const passi = inviati.filter(r => r.azione !== AZIONE_FOTO);
+  // Lo stesso per i to do arrivati (dalla 0.48.0): la scheda li legge dalle righe Task.
+  const accessorio = r => r.azione === AZIONE_FOTO || r.azione === AZIONE_TODO;
+  const passi = inviati.filter(r => !accessorio(r));
   const daTogliere = [
-    ...inviati.filter(r => r.azione === AZIONE_FOTO && arrivato(r)),
+    ...inviati.filter(r => accessorio(r) && arrivato(r)),
     ...passi.filter(arrivato).slice(0, Math.max(0, passi.length - conserva)),
   ];
   for (const record of daTogliere) await elimina(record.id);

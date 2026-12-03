@@ -14,12 +14,36 @@
 import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
 import { creaArchivioSharePoint } from './sharepoint.js';
+import { creaNotifiche } from './notifiche.js';
+import { creaIscrizioniTabelle } from './tabelle.js';
 
 let archivio = null;
 const archivioVero = () => {
   if (!archivio) archivio = creaArchivioSharePoint();
   return archivio;
 };
+
+// Le notifiche (dalla 0.48.0, specifica §3): iscrizioni nella memoria tabelle
+// dell'account che la Function App ha già (`AzureWebJobsStorage`), chiavi
+// VAPID nelle impostazioni (VAPID_PUBBLICA, VAPID_PRIVATA, VAPID_SOGGETTO), che
+// si generano al rilascio e non stanno nel repository. Senza, le notifiche non
+// partono e lo dice il registro: le segnalazioni vanno avanti uguali.
+let iscrizioni;
+function notificheVere(registra) {
+  if (iscrizioni === undefined) {
+    try {
+      iscrizioni = process.env.AzureWebJobsStorage ? creaIscrizioniTabelle(process.env.AzureWebJobsStorage) : null;
+    } catch (e) {
+      registra('notifiche_avvio', e);
+      iscrizioni = null;
+    }
+  }
+  return creaNotifiche({
+    iscrizioni,
+    chiavi: { pubblica: process.env.VAPID_PUBBLICA, privata: process.env.VAPID_PRIVATA, soggetto: process.env.VAPID_SOGGETTO },
+    registra,
+  });
+}
 
 async function corpoJson(richiesta) {
   try {
@@ -35,10 +59,12 @@ app.http('segnalazioni', {
   route: 'segnalazioni',
   handler: async (richiesta, contesto) => {
     const dati = await corpoJson(richiesta);
+    // La causa vera (per esempio «SharePoint GET 403») va nel log, non nella risposta.
+    const registra = (passo, e) => contesto.error(`segnalazioni ${passo}: ${e && e.message}`);
     const esito = await riceviPasso(dati, archivioVero(), {
       token: process.env.TOKEN_SEGNALAZIONI,
-      // La causa vera (per esempio «SharePoint GET 403») va nel log, non nella risposta.
-      registra: (passo, e) => contesto.error(`segnalazioni ${passo}: ${e && e.message}`),
+      registra,
+      notifiche: notificheVere(registra),
     });
     return { status: esito.stato, jsonBody: esito.corpo };
   },
@@ -50,9 +76,11 @@ app.http('segnalazioni-elenco', {
   route: 'segnalazioni-elenco',
   handler: async (richiesta, contesto) => {
     const dati = await corpoJson(richiesta);
+    const registra = (passo, e) => contesto.error(`segnalazioni-elenco ${passo}: ${e && e.message}`);
     const esito = await leggi(dati, archivioVero(), {
       token: process.env.TOKEN_SEGNALAZIONI,
-      registra: (passo, e) => contesto.error(`segnalazioni-elenco ${passo}: ${e && e.message}`),
+      registra,
+      notifiche: notificheVere(registra),
     });
     // La foto intera (dalla 0.47.0) va in binario, col tipo deciso dai byte.
     // Niente cache condivise: è la foto di una segnalazione.

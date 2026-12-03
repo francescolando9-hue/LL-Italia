@@ -1,0 +1,142 @@
+// «Ultime foto del cantiere» in Foto cantiere (dalla 0.48.0, specifica 0.48.0 §1).
+//
+// La stessa pagina della 0.47.0, che stava nelle Segnalazioni: foto di tutti,
+// ultimi 7 giorni, 30 per volta dalla più recente, foto intera al tocco. In
+// più si sceglie il cantiere qui e c'è «Solo le mie», che filtra per
+// l'operatore del telefono. Il filtro lo fa il server (campo `operatore` nella
+// richiesta, ripetuto nella risposta: vedi core/foto-server.js): sul telefono
+// arrivano 30 righe per volta, e filtrarle qui darebbe pagine vuote e un
+// totale sbagliato.
+//
+// Indirizzo e codice sono quelli delle segnalazioni che il telefono ha già:
+// niente impostazioni nuove. Senza segnalazioni configurate la pagina lo dice.
+import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
+import { naviga } from '../../core/router.js';
+import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
+import {
+  ultimeFotoCantiere, fotoServerDisponibile, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
+} from '../../core/foto-server.js';
+import {
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
+  MINIATURE_INSIEME,
+} from '../../core/foto-vista.js';
+
+export const ROTTA_ULTIME = '#/foto/ultime';
+
+// La frase del pulsante quando il telefono non ha le segnalazioni configurate.
+export const FRASE_SENZA_SEGNALAZIONI = 'Per vedere le ultime foto serve la configurazione delle segnalazioni su questo telefono: chiedi il QR a chi le usa già.';
+
+// Il pulsante nella vista principale di Foto cantiere.
+export function pulsanteUltime() {
+  if (fotoServerDisponibile()) {
+    return `<a class="btn btn-secondario btn-minore" id="ultime-foto" href="${ROTTA_ULTIME}">&#128247; Ultime foto del cantiere</a>`;
+  }
+  return `<button class="btn btn-secondario btn-minore" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
+    <p class="tenue" id="ultime-foto-spiega">${scappaHtml(FRASE_SENZA_SEGNALAZIONI)}</p>`;
+}
+
+function indirizzo(commessa, mie) {
+  const p = new URLSearchParams();
+  if (commessa) p.set('c', commessa);
+  if (mie) p.set('mie', '1');
+  const q = p.toString();
+  return `${ROTTA_ULTIME}${q ? `?${q}` : ''}`;
+}
+
+export async function vistaUltime(el, _sotto, parametri) {
+  if (!impostazioniApp.autore) {
+    naviga('#/benvenuto', true);
+    return;
+  }
+  assicuraStileFoto();
+  const commessa = CANTIERI.some(c => c.codice === parametri.get('c')) ? parametri.get('c') : '';
+  const mie = parametri.get('mie') === '1';
+  const io = impostazioniApp.autore;
+  const opzioni = `<option value=""${commessa ? '' : ' selected'}>— scegli il cantiere —</option>`
+    + CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}"${c.codice === commessa ? ' selected' : ''}>${scappaHtml(c.etichetta)}</option>`).join('');
+  el.innerHTML = `
+    <section class="scheda" id="segn-foto-cantiere">
+      <h2>Ultime foto del cantiere</h2>
+      <div class="ultime-scelte">
+        <div class="campo">
+          <label for="ultime-cantiere">Cantiere</label>
+          <select id="ultime-cantiere">${opzioni}</select>
+        </div>
+        <label class="ultime-mie" for="ultime-mie"><input id="ultime-mie" type="checkbox"${mie ? ' checked' : ''}> Solo le mie</label>
+      </div>
+      ${commessa ? `<p class="segn-dove">${scappaHtml(etichettaCantiere(commessa))}${mie ? ` · solo le foto di ${scappaHtml(io)}` : ''}</p>` : ''}
+      <p class="tenue" id="fc-esito">${commessa ? 'Lettura in corso…' : 'Scegli il cantiere per vedere le foto arrivate negli ultimi 7 giorni.'}</p>
+      <ul class="segn-foto-righe" id="fc-righe"></ul>
+      <button class="btn btn-secondario nascosto" type="button" id="fc-altre">Mostra altre</button>
+    </section>
+    <a class="btn btn-secondario" id="indietro" href="#/foto">Indietro</a>`;
+  // Cantiere e interruttore riscrivono l'indirizzo (senza lasciare passi nella
+  // cronologia): la pagina si ridisegna da capo e «Indietro» resta Foto.
+  el.querySelector('#ultime-cantiere').addEventListener('change', evento => {
+    naviga(indirizzo(evento.target.value, mie), true);
+  });
+  el.querySelector('#ultime-mie').addEventListener('change', evento => {
+    naviga(indirizzo(commessa, evento.target.checked), true);
+  });
+  const esito = el.querySelector('#fc-esito');
+  const righe = el.querySelector('#fc-righe');
+  const altre = el.querySelector('#fc-altre');
+  const guasto = (e, riprovabile = true) => {
+    esito.textContent = e.message;
+    esito.className = 'avviso avviso-attenzione segn-foto-guasto';
+    esito.dataset.caso = e.caso || '';
+    // «Riprova» riparte da dove si era arrivati: le righe già a video restano.
+    if (riprovabile) {
+      altre.textContent = 'Riprova a leggere le foto';
+      altre.classList.remove('nascosto');
+    }
+  };
+  if (!fotoServerDisponibile()) {
+    guasto({ message: FRASI_FOTO.non_configurato, caso: 'non_configurato' }, false);
+    return;
+  }
+  if (!commessa) return;
+  const dove = { foto: 'cantiere', commessa };
+  const perId = new Map();
+  righe.addEventListener('click', evento => {
+    const cella = evento.target.closest('button.segn-mini[data-nome]');
+    if (!cella) return;
+    apriIntera(dove, cella.dataset.nome, didascaliaFoto(perId.get(cella.dataset.nome), commessa));
+  });
+  let mostrate = 0;
+  const pagina = async () => {
+    let letto;
+    try {
+      letto = await ultimeFotoCantiere(commessa, mostrate, mie ? io : '');
+    } catch (e) {
+      if (righe.isConnected) guasto(e);
+      return;
+    }
+    if (!righe.isConnected) return;
+    const { totale, giorni, troncato } = letto;
+    letto.righe.forEach(r => perId.set(r.idClient, r));
+    righe.insertAdjacentHTML('beforeend', letto.righe.map(r => rigaFotoCantiere(r, commessa)).join(''));
+    mostrate += letto.righe.length;
+    esito.className = 'tenue';
+    delete esito.dataset.caso;
+    const di = mie ? ' tue' : '';
+    // Oltre il massimo che il server legge il numero è «almeno», non un totale.
+    esito.textContent = totale === 0
+      ? `Nessuna foto${di} arrivata negli ultimi ${giorni} giorni per questo cantiere.`
+      : `${troncato ? 'Almeno ' : ''}${totale} ${totale === 1 ? `foto${di} arrivata` : `foto${di} arrivate`} negli ultimi ${giorni} giorni, dalla più recente · ne vedi ${mostrate}.`;
+    altre.classList.toggle('nascosto', mostrate >= totale);
+    if (mostrate < totale) altre.textContent = `Mostra altre (${Math.min(FOTO_CANTIERE_PER_VOLTA, totale - mostrate)})`;
+    // Le miniature una per una, tre alla volta, solo per le foto. Cambiando
+    // cantiere o interruttore la pagina si ridisegna: le richieste che restano
+    // non partono.
+    const daFare = letto.righe.filter(r => r.genere !== 'video');
+    await aGruppi(daFare, MINIATURE_INSIEME, async r => {
+      if (!righe.isConnected) return;
+      const m = await miniaturaOErrore(dove, r.idClient);
+      const cella = [...righe.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === r.idClient);
+      if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome: r.idClient });
+    });
+  };
+  altre.addEventListener('click', () => { altre.classList.add('nascosto'); pagina(); });
+  await pagina();
+}

@@ -127,3 +127,38 @@ test('ultime foto del cantiere e file di una foto: solo campi che FotoCantiere h
   const letture = sulSito().filter(r => /\/items\?/.test(r));
   assert.deepEqual(controlla(letture), [], 'campi che la raccolta non ha');
 });
+
+// Dalla 0.48.0 le funzioni leggono e scrivono anche la lista `Task` del
+// Cronoprogramma e leggono `TaskRif` delle segnalazioni. Riscontro dello schema
+// del 03/12/2026 alle 13:5x (Graph, sola lettura) dal Responsabile App:
+// `TaskRif` è una ricerca a più valori verso `Task`; col REST si legge e si
+// scrive come `TaskRifId`.
+CAMPI_VERI.Task = [
+  ...DI_SISTEMA, 'IdTask', 'Commessa', 'Descrizione', 'Assegnatario', 'Scadenza', 'Bucket', 'Origine', 'Stato',
+  'IdTaskPlanner', 'DataCreazioneTask', 'Esito',
+];
+CAMPI_VERI.Segnalazioni = [
+  ...DI_SISTEMA, 'IdSegnalazione', 'IdClient', 'Commessa', 'Ambito', 'Piano', 'Unita', 'ParteComune', 'Testo', 'ApertaDa',
+  'ApertaIl', 'Stato', 'ToccaA', 'UltimoIntervento', 'UltimoOperatore', 'UltimaNota', 'ChiusaDa', 'ChiusaIl', 'NumeroFoto',
+  'StatoCodifica', 'Titolo', 'TaskRif', 'TaskRifId',
+];
+
+test('to do: le letture di Task e di TaskRif chiedono solo campi che le liste hanno', async () => {
+  globalThis.fetch = async (indirizzo, opzioni = {}) => {
+    richieste.push(String(indirizzo));
+    if (String(indirizzo).startsWith('http://identita.locale')) {
+      return new Response(JSON.stringify({ access_token: 'T', expires_on: String(Math.floor(Date.now() / 1000) + 3600) }));
+    }
+    if (/items\(\d+\)\?/.test(String(indirizzo)) || /getbytitle\('Segnalazioni'\)\/items\?/.test(String(indirizzo))) {
+      return new Response(JSON.stringify({ ID: 7, TaskRifId: [3, 4], value: [{ ID: 7, TaskRifId: [3, 4] }] }));
+    }
+    return new Response(JSON.stringify({ value: [], ID: 9 }), { status: opzioni.method === 'POST' ? 201 : 200 });
+  };
+  const a = archivio();
+  await a.cercaTask('SegnalazioneAbcd1234202612031245-01');
+  assert.deepEqual(await a.taskRifDi(7), [3, 4]);
+  await a.taskDellaSegnalazione('seg-00000001');
+  const letture = sulSito().filter(r => /\/items(\(\d+\))?\?/.test(r));
+  assert.equal(letture.length, 4, letture.join('\n'));
+  assert.deepEqual(controlla(letture), [], 'campi che le liste non hanno');
+});

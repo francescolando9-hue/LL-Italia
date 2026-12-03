@@ -34,6 +34,13 @@ export function storicoServerDisponibile() {
   return Boolean(a && a.indirizzo && a.token);
 }
 
+// Indirizzo e codice per leggere dal server, o null (dalla 0.48.0 li usano
+// anche le foto dal server, core/foto-server.js, che servono a due moduli).
+export function accessoServer() {
+  const a = accesso();
+  return a && a.indirizzo && a.token ? { indirizzo: a.indirizzo, token: a.token } : null;
+}
+
 // Un errore con la frase per l'operatore e il caso, per i collaudi.
 function errore(caso, frase) {
   const e = new Error(frase);

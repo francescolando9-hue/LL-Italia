@@ -4,13 +4,18 @@
 // cantiere» passano dalla funzione dell'elenco, con lo stesso indirizzo e lo
 // stesso codice delle segnalazioni: niente da rifare sui telefoni.
 //
+// Dalla 0.48.0 (specifica 0.48.0 §1) sta nella shell: la usano Segnalazioni
+// (foto della scheda) e Foto cantiere («Ultime foto del cantiere»). Indirizzo
+// e codice li dice il modulo Segnalazioni registrando l'accesso
+// (core/storico-server.js), come per lo storico: la shell non importa il modulo.
+//
 // Niente si salva sul telefono: le miniature arrivano in base64 e diventano
 // `data:` nella pagina, la foto intera un `blob:` che si libera alla chiusura.
 // Nessuna scrittura in IndexedDB, localStorage o nella cache del Service Worker
 // (che non mette in cache le richieste POST). Resta solo la cache normale del
 // browser per la sessione.
-import { impostazioniSegnalazioni, normalizzaEndpoint, configurato } from './impostazioni.js';
-import { fetchConScadenza } from '../../core/coda-invio.js';
+import { accessoServer } from './storico-server.js';
+import { fetchConScadenza } from './coda-invio.js';
 
 // Quanto si aspetta prima di dire «server lento». Le miniature di una scheda
 // sono fino a 12 foto da scaricare e ridurre: il primo avvio delle funzioni
@@ -74,10 +79,13 @@ function errore(caso, dettaglio = '') {
   return e;
 }
 
+// Se il telefono può leggere le foto dal server (segnalazioni configurate).
+export const fotoServerDisponibile = () => Boolean(accessoServer());
+
 function accesso() {
-  if (!configurato()) throw errore('non_configurato');
-  const i = impostazioniSegnalazioni();
-  return { indirizzo: normalizzaEndpoint(i.endpointElenco), token: i.token };
+  const a = accessoServer();
+  if (!a) throw errore('non_configurato');
+  return a;
 }
 
 // Una richiesta alla funzione: la risposta HTTP, o un errore con la frase.
@@ -176,8 +184,14 @@ export async function fotoIntera(dove, nome) {
 }
 
 // Le ultime foto di un cantiere: { totale, righe }, 30 per volta da `da`.
-export async function ultimeFotoCantiere(commessa, da = 0) {
-  const corpo = await corpoFoto(await richiedi({ foto: 'cantiere', commessa, giorni: GIORNI_FOTO_CANTIERE, da }, SCADENZA_MINIATURE_MS));
+// Con `operatore` (dalla 0.48.0, «Solo le mie») il filtro lo fa il server e lo
+// ripete nella risposta: le funzioni di prima lo ignorano e darebbero le foto
+// di tutti come se fossero tue, quindi senza la ripetizione è «server vecchio».
+export async function ultimeFotoCantiere(commessa, da = 0, operatore = '') {
+  const corpo = await corpoFoto(await richiedi({
+    foto: 'cantiere', commessa, giorni: GIORNI_FOTO_CANTIERE, da, ...(operatore ? { operatore } : {}),
+  }, SCADENZA_MINIATURE_MS));
   if (!Array.isArray(corpo.righe)) throw errore('risposta_illeggibile');
+  if (operatore && corpo.operatore !== operatore) throw errore('server_vecchio', '«Solo le mie» non applicato');
   return { totale: Number(corpo.totale) || 0, troncato: corpo.troncato === true, righe: corpo.righe, giorni: Number(corpo.giorni) || GIORNI_FOTO_CANTIERE };
 }

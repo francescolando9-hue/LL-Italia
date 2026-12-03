@@ -14,6 +14,8 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { miniatura, tipoDaiByte, ErroreMiniatura, MASSIMO_BYTE_ORIGINALE } from './miniature.js';
+import { AZIONE_TODO, AZIONE_SCADENZA, riceviTodo, cambiaScadenza, todoDellaSegnalazione } from './todo.js';
+import { destinatarioDi } from './notifiche.js';
 
 // Chi apre: decisione 1 di Francesco del 20/11/2026, corretta da lui la sera
 // stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
@@ -119,8 +121,12 @@ export function payloadIncompleto(d) {
 
 // --- Ricevitore: apertura, passaggio, chiusura, riapertura ------------------
 
-export async function riceviPasso(d, archivio, { token, registra = () => {} }) {
+export async function riceviPasso(d, archivio, { token, registra = () => {}, notifiche = null }) {
   if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
+  // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
+  // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
+  if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
+  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: POSSONO_APRIRE, registra });
   const manca = payloadIncompleto(d);
   if (manca) return risposta(400, { esito: 'payload_incompleto', campo: manca });
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);
@@ -249,6 +255,24 @@ export async function riceviPasso(d, archivio, { token, registra = () => {} }) {
   } catch (e) {
     registra('scrittura_intervento', e);
     return risposta(500, { esito: 'errore_scrittura_intervento' });
+  }
+  // La notifica a chi diventa «a chi tocca» (dalla 0.48.0, specifica §3): DOPO
+  // che il passo è registrato, e senza mai cambiarne la risposta. `avvisa` non
+  // lancia e ha il suo tetto di tempo; il try è una cintura in più.
+  const destinatario = destinatarioDi(d);
+  if (notifiche && destinatario) {
+    const titolo = testo(d.titolo, TITOLO_MASSIMO).trim() || (seg && seg[COLONNA_TITOLO])
+      || testo((seg && seg.Testo) || d.testo, TITOLO_MASSIMO);
+    try {
+      await notifiche.avvisa(destinatario, {
+        titolo: `${testo(d.commessa, 20) || (seg && seg.Commessa) || ''} · ${titolo}`,
+        testo: 'Tocca a te',
+        url: `#/segnalazioni/scheda?id=${encodeURIComponent(d.idSegnalazione)}`,
+        tag: d.idSegnalazione,
+      });
+    } catch (e) {
+      registra('notifica', e);
+    }
   }
   return risposta(200, { esito: 'ok', idSegnalazione: d.idSegnalazione, id, azione: d.azione });
 }
@@ -632,11 +656,21 @@ async function leggiFotoCantiere(d, archivio, ora, registra) {
   if (!Number.isInteger(giorni) || giorni < 1 || giorni > 30) return risposta(400, { esito: 'payload_incompleto', campo: 'giorni' });
   const da = d.da === undefined ? 0 : Number(d.da);
   if (!Number.isInteger(da) || da < 0) return risposta(400, { esito: 'payload_incompleto', campo: 'da' });
+  // «Solo le mie» (dalla 0.48.0, specifica §1): il filtro per operatore si fa
+  // qui, sulle righe lette. La risposta ripete `operatore`: un'app che lo ha
+  // chiesto e non lo ritrova sa di parlare con funzioni di prima, che le
+  // avrebbero date tutte.
+  if (d.operatore !== undefined && (typeof d.operatore !== 'string' || !d.operatore.trim() || d.operatore.length > 100)) {
+    return risposta(400, { esito: 'payload_incompleto', campo: 'operatore' });
+  }
+  const soloDi = d.operatore === undefined ? '' : d.operatore.trim();
   try {
     const lette = await archivio.fotoCantiere(d.commessa, new Date(ora.getTime() - giorni * 86400000), MASSIMO_RIGHE_FOTO_CANTIERE);
-    const righe = lette.slice(0, MASSIMO_RIGHE_FOTO_CANTIERE).map(rigaFotoCantiere).filter(r => r.idClient);
+    const righe = lette.slice(0, MASSIMO_RIGHE_FOTO_CANTIERE).map(rigaFotoCantiere).filter(r => r.idClient)
+      .filter(r => !soloDi || r.operatore === soloDi);
     return risposta(200, {
       esito: 'ok', modalita: 'foto', foto: 'cantiere', commessa: d.commessa, giorni,
+      ...(soloDi ? { operatore: soloDi } : {}),
       totale: righe.length, troncato: lette.length >= MASSIMO_RIGHE_FOTO_CANTIERE, da, righe: righe.slice(da, da + FOTO_CANTIERE_PER_VOLTA),
     });
   } catch (e) {
@@ -654,18 +688,28 @@ async function leggiFoto(d, archivio, ora, registra) {
   return risposta(400, { esito: 'payload_incompleto', campo: 'foto' });
 }
 
-export async function leggi(d, archivio, { token, ora = new Date(), registra = () => {} }) {
+export async function leggi(d, archivio, { token, ora = new Date(), registra = () => {}, notifiche = null }) {
   if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
   if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
   if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
+  // Le notifiche (dalla 0.48.0): chiave pubblica, iscrizione, iscrizione tolta.
+  if (d.notifiche !== undefined) {
+    if (!notifiche) return risposta(200, { esito: 'notifiche_non_attive', modalita: 'notifiche' });
+    return notifiche.richiesta(d);
+  }
   try {
     if (d.idSegnalazione) {
       if (!ID_VALIDO.test(String(d.idSegnalazione))) return risposta(400, { esito: 'payload_incompleto', campo: 'idSegnalazione' });
       const interventi = await archivio.storia(d.idSegnalazione);
+      // Dalla 0.48.0 la storia porta anche i to do della segnalazione, letti
+      // dalle righe `Task` per `TaskRif` (null se la lettura non riesce: la
+      // storia arriva lo stesso).
+      const todo = await todoDellaSegnalazione(d.idSegnalazione, archivio, registra);
       return risposta(200, {
         esito: 'ok',
         modalita: 'storia',
         idSegnalazione: d.idSegnalazione,
+        todo,
         // Dalla 0.44.0 anche `idClient` e `idPasso`: la scheda raccoglie le
         // righe `foto` nel passo a cui appartengono. Il testo di una riga
         // `foto` è l'idPasso: esce vuoto, perché i telefoni ancora alla 0.43.x

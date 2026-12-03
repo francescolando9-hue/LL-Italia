@@ -29,20 +29,25 @@ import { OPERATORI } from '../../core/operatori.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
   anagraficaNota, eUrbanizzazione, unitaDi, pianiDi, corpiDistinti, scaleDi, etichettaScala,
-  codiceTutti, tutti, etichettaFaseOLotto,
 } from '../../core/anagrafica.js';
 import { messaggioSalvataggio } from '../../core/errori.js';
 import { registraAccessoServer } from '../../core/storico-server.js';
+import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
-  miniatureSegnalazione, unaMiniatura, fotoIntera, ultimeFotoCantiere, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
-  GIORNI_FOTO_CANTIERE,
-} from './foto-server.js';
+  campiTodo, todoDalModulo, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
+} from './todo.js';
+import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
+import {
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
+} from '../../core/foto-vista.js';
 
 const ROTTA = '#/segnalazioni';
 // Ogni quanto, al massimo, l'apertura dell'app rilegge l'elenco dal server.
 const RILETTURA_MINIMA_MS = 60 * 1000;
 
 function assicuraStile() {
+  // Miniature e foto intera della scheda: il loro foglio sta nella shell.
+  assicuraStileFoto();
   if (!document.getElementById('stile-segnalazioni')) {
     const collegamento = document.createElement('link');
     collegamento.id = 'stile-segnalazioni';
@@ -170,7 +175,8 @@ export function segnalazioniDelTelefono(dalServer, elementi) {
   const perId = new Map(dalServer.map(s => [s.idSegnalazione, { ...s }]));
   // Le foto (dalla 0.44.0 elementi a sé) non cambiano lo stato: contano solo
   // nel numero delle foto di una segnalazione aperta da qui e non ancora arrivata.
-  const passi = elementi.filter(p => !invio.eFoto(p));
+  // Dalla 0.48.0 anche il to do è un elemento a sé, e non cambia lo stato.
+  const passi = elementi.filter(p => !invio.eAccessorio(p));
   const fotoLocali = idSeg => elementi.filter(p => invio.eFoto(p) && p.idSegnalazione === idSeg
     && !(p.stato === 'inviata' && invio.RIFIUTI_DEFINITIVI[p.esitoServer])).length;
   for (const p of passi) {
@@ -354,7 +360,19 @@ async function ridisegna() {
       </details>` : ''}
     <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
     <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
+    ${sezioneNotifiche(nome)}
     <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni</a>`;
+
+  // «Attiva le notifiche» (dalla 0.48.0): il permesso si chiede solo qui, al tocco.
+  const attiva = el.querySelector('#attiva-notifiche');
+  if (attiva) {
+    attiva.addEventListener('click', async () => {
+      attiva.disabled = true;
+      attiva.textContent = 'Attivazione in corso…';
+      await attivaNotifiche(nome);
+      await ridisegna();
+    });
+  }
 
   el.querySelector('#aggiorna').addEventListener('click', async () => {
     const avviso = el.querySelector('#segn-lettura');
@@ -383,6 +401,14 @@ async function ridisegna() {
       f.esitoServer = 'passo_non_registrato';
       f.inviatoIl = Date.now();
       await coda.aggiorna(f);
+    }
+    // Il to do di un passo rifiutato, qualunque passo (dalla 0.48.0): senza il
+    // passo non si manda più.
+    for (const t of elementi.filter(x => invio.eTodo(x) && ids.includes(x.idPasso) && x.stato !== 'inviata')) {
+      t.stato = 'inviata';
+      t.esitoServer = 'todo_passo_rifiutato';
+      t.inviatoIl = Date.now();
+      await coda.aggiorna(t);
     }
     for (const id of ids) await coda.elimina(id);
     await ridisegna();
@@ -527,7 +553,6 @@ async function ridisegnaCantiere() {
     <section class="scheda" id="segn-cantiere">
       <h2>${scappaHtml(etichettaCantiere(commessa))}</h2>
       <p class="tenue">${aperte.length} ${aperte.length === 1 ? 'aperta' : 'aperte'}${mie > 0 ? ` · ${mie} ${mie === 1 ? 'tocca' : 'toccano'} a te` : ''}</p>
-      <a class="btn btn-secondario" id="ultime-foto" href="${ROTTA}/foto-cantiere?c=${encodeURIComponent(commessa)}">📷 Ultime foto del cantiere</a>
       ${mie > 0 && scelte.tocca !== nome ? `<button class="btn btn-secondario btn-piccolo" type="button" id="solo-mie">Tocca a te (${mie})</button>` : ''}
       <div class="segn-filtri">${FILTRI.map(selettore).join('')}</div>
       ${visibili.length > 0
@@ -552,6 +577,8 @@ const DEL_PASSO = {
 };
 
 function badgeStato(p, ids = [p.id]) {
+  // Un to do che aspetta il suo passo non è un guasto (come le foto, sotto).
+  if (p.stato === 'errore' && p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO) return '<span class="badge badge-coda">In coda</span>';
   return p.stato === 'errore'
     ? `<span class="badge badge-errore">Errore</span> <span class="segn-errore">${scappaHtml(p.ultimoErrore)}</span>
        <button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`
@@ -559,6 +586,13 @@ function badgeStato(p, ids = [p.id]) {
 }
 
 function rigaPasso(p) {
+  if (invio.eTodo(p)) {
+    return `
+    <li class="segn-passo segn-todo-coda" data-id="${p.id}">
+      <span class="segn-dove">${dicituraTodo(p)}</span>
+      <span class="segn-meta">${badgeStato(p)}</span>
+    </li>`;
+  }
   const verso = p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : '';
   return `
     <li class="segn-passo" data-id="${p.id}">
@@ -626,7 +660,7 @@ export function righeRifiutati(elementi) {
 function rigaRifiuto(p, ids = [p.id]) {
   const dove = invio.eFoto(p)
     ? `${dicituraFoto(p)} · <span class="segn-quante">${ids.length}</span> foto`
-    : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : ''}`;
+    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : ''}`;
   return `
     <li class="segn-passo">
       <span class="segn-dove">${dove}</span>
@@ -758,6 +792,7 @@ function vistaNuova(el) {
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
           <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
+        <div id="todo-posto">${campiTodo('', '')}</div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         <button class="btn btn-primario" type="submit" id="invia-segnalazione">Invia la segnalazione</button>
       </form>
@@ -812,6 +847,17 @@ function vistaNuova(el) {
       </div>`;
   };
   commessa.addEventListener('change', disegnaDove);
+  // «Crea il to do» dipende dal cantiere (SNU e TN1 non hanno un piano): si
+  // ridisegna al cambio, tenendo la data già scelta.
+  commessa.addEventListener('change', () => {
+    const posto = el.querySelector('#todo-posto');
+    const entro = el.querySelector('#entro');
+    const scelta = el.querySelector('#crea-todo');
+    const prima = { data: entro ? entro.value : '', acceso: scelta ? scelta.checked : true };
+    posto.innerHTML = campiTodo('', commessa.value);
+    if (el.querySelector('#entro')) el.querySelector('#entro').value = prima.data;
+    if (el.querySelector('#crea-todo')) el.querySelector('#crea-todo').checked = prima.acceso;
+  });
   el.querySelectorAll('input[name="ambito"]').forEach(r => r.addEventListener('change', disegnaDove));
 
   fermaDettatura = collegaDettatura(el.querySelector('#detta'), el.querySelector('#testo'), el.querySelector('#avviso-detta'));
@@ -856,13 +902,17 @@ function vistaNuova(el) {
     const titolo = campoTitolo.value.replace(/\s+/g, ' ').trim().slice(0, TITOLO_MASSIMO);
     if (!titolo) return mostra('Scrivi il titolo: è la riga che gli altri vedono nell\'elenco.');
     if (!testo) return mostra('Scrivi (o detta) cosa c\'è.');
+    const passaA = el.querySelector('#passa-a').value;
+    // Il to do va a chi tocca dopo l'apertura: chi deve passare, o chi apre.
+    const todo = todoDalModulo(el, '', c, passaA || io());
+    if (todo && todo.errore) return mostra(todo.errore);
     const bottone = el.querySelector('#invia-segnalazione');
     bottone.disabled = true;
     fermaDettatura();
     try {
       await coda.accoda({
-        azione: 'apertura', autore: io(), passaA: el.querySelector('#passa-a').value, titolo, testo,
-        commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob),
+        azione: 'apertura', autore: io(), passaA, titolo, testo,
+        commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob), todo,
       });
     } catch (e) {
       bottone.disabled = false;
@@ -899,7 +949,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const puoAgire = aperta && (s.toccaA === nome || coordina(nome));
   const puoRiaprire = !aperta && coordina(nome);
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
-  const locali = nonArrivati.filter(p => !invio.eFoto(p));
+  const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
+  const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
   // Foto da questo telefono non ancora arrivate: elementi a sé dalla 0.44.0,
   // dentro i passi in una coda rimasta da una 0.43.x.
   const fotoInInvio = nonArrivati.reduce((n, p) => n + (invio.eFoto(p) ? 1 : (p.foto || []).length), 0);
@@ -926,6 +977,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         <dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? ` · ${fotoInInvio} in invio da questo telefono` : ''}</dd>
       </dl>
     </section>
+    <section class="scheda nascosto" id="segn-todo-scheda">
+      <h2>To do</h2>
+      <ul class="segn-elenco" id="segn-todo-righe"></ul>
+      ${todoLocali.length > 0 ? `<p class="tenue" id="segn-todo-locali">${todoLocali.length} to do da questo telefono non ancora ${todoLocali.length === 1 ? 'arrivato' : 'arrivati'}.</p>` : ''}
+    </section>
     <section class="scheda">
       <h2>Interventi</h2>
       <ol class="segn-storia" id="segn-storia"><li class="tenue">Lettura in corso…</li></ol>
@@ -940,6 +996,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
           <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
         </div>
+        ${campiTodo('a-', s.commessa)}
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
         <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
@@ -952,6 +1009,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="r-passa">Deve passare</label>
           <select id="r-passa">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        ${campiTodo('r-', s.commessa)}
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : ''}
@@ -973,8 +1031,47 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           ${Number(i.numeroFoto) ? `<br><span class="tenue segn-foto-passo">${i.numeroFoto} foto</span>` : ''}
         </li>`).join('');
   };
+  // I to do (dalla 0.48.0): letti con la storia dalle righe `Task`. Una riga in
+  // Errore porta la frase di `Esito`; «Entro il» si cambia da qui.
+  const disegnaTodo = storia => {
+    const posto = el.querySelector('#segn-todo-scheda');
+    if (!posto) return;
+    const todo = storia && Array.isArray(storia.todo) ? storia.todo : [];
+    posto.classList.toggle('nascosto', todo.length === 0 && todoLocali.length === 0);
+    el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome));
+  };
+  el.querySelector('#segn-todo-righe').addEventListener('click', async evento => {
+    const bottone = evento.target.closest('[data-cambia-entro]');
+    if (!bottone) return;
+    const riga = bottone.closest('[data-id-task]');
+    const storia = storiaSalvata(idSegnalazione);
+    const t = ((storia && storia.todo) || []).find(x => x.idTask === riga.dataset.idTask);
+    const esito = riga.querySelector('.segn-todo-cambio');
+    const nuova = scadenzaDaCampo(riga.querySelector('[data-entro]').value);
+    if (!t) return;
+    if (nuova === null) { esito.textContent = 'La data non è valida.'; return; }
+    bottone.disabled = true;
+    esito.textContent = 'Cambio in corso…';
+    const r = await cambiaScadenza({ idTask: t.idTask, operatore: nome, scadenzaPrima: t.scadenza || '', scadenza: nuova });
+    bottone.disabled = false;
+    esito.textContent = r.frase;
+    esito.dataset.caso = r.caso;
+    if (r.caso === 'ok' || r.caso === 'scadenza_cambiata') {
+      // Si rilegge la storia: la data a video è quella del server.
+      const nuovaStoria = await invio.leggiStoria(idSegnalazione);
+      if (!inVista(`${ROTTA}/scheda`)) return;
+      disegnaTodo(nuovaStoria);
+      const dopo = el.querySelector(`[data-id-task="${CSS.escape(t.idTask)}"] .segn-todo-cambio`);
+      if (dopo) { dopo.textContent = r.frase; dopo.dataset.caso = r.caso; }
+    }
+  });
   disegnaStoria(storiaSalvata(idSegnalazione));
-  if (!s.locale) invio.leggiStoria(idSegnalazione).then(storia => { if (inVista(`${ROTTA}/scheda`)) disegnaStoria(storia); });
+  disegnaTodo(storiaSalvata(idSegnalazione));
+  if (!s.locale) {
+    invio.leggiStoria(idSegnalazione).then(storia => {
+      if (inVista(`${ROTTA}/scheda`)) { disegnaStoria(storia); disegnaTodo(storia); }
+    });
+  }
   // Le foto arrivate, in piccolo: chieste al server adesso che la scheda è
   // aperta, mai nell'elenco (specifica 0.47.0 §2).
   if (fotoArrivate > 0) caricaFotoScheda(el, s);
@@ -1023,7 +1120,15 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.classList.remove('nascosto');
         return;
       }
-      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');
+      // Il to do va a chi tocca adesso (dalla 0.48.0): un secondo task, -02 e seguenti.
+      const todo = todoDalModulo(el, 'a-', s.commessa, passaA);
+      if (todo && todo.errore) {
+        const errore = el.querySelector('#errore-azione');
+        errore.textContent = todo.errore;
+        errore.classList.remove('nascosto');
+        return;
+      }
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
     });
     el.querySelector('#chiudi').addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');
@@ -1039,41 +1144,27 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.classList.remove('nascosto');
         return;
       }
-      registra({ azione: 'riapertura', passaA: el.querySelector('#r-passa').value, testo }, 'errore-riapri');
+      // Riaprire crea un to do nuovo (decisione di Francesco del 03/12/2026: «il
+      // to do si passa e si evolve»), a chi tocca adesso: chi riceve, o chi riapre.
+      const passaA = el.querySelector('#r-passa').value;
+      const todo = todoDalModulo(el, 'r-', s.commessa, passaA || nome);
+      if (todo && todo.errore) {
+        const errore = el.querySelector('#errore-riapri');
+        errore.textContent = todo.errore;
+        errore.classList.remove('nascosto');
+        return;
+      }
+      registra({ azione: 'riapertura', passaA, testo, todo }, 'errore-riapri');
     });
   }
 }
 
-// --- Le foto dal server: miniature, foto intera, ultime del cantiere (0.47.0) --------
-// Specifica 0.47.0 §2 e §3. Le miniature arrivano solo quando si apre la scheda
-// (o la pagina delle ultime foto), mai nell'elenco; la foto intera solo al
-// tocco. Niente si salva sul telefono: vedi foto-server.js.
-
-// Quante miniature si chiedono insieme quando arrivano una per una.
-const MINIATURE_INSIEME = 3;
-
-async function aGruppi(elementi, quanti, lavoro) {
-  let prossimo = 0;
-  const operaio = async () => {
-    while (prossimo < elementi.length) await lavoro(elementi[prossimo++]);
-  };
-  await Promise.all(Array.from({ length: Math.min(quanti, elementi.length) }, operaio));
-}
-
-function cellaMiniatura(m, numero = null) {
-  const quale = numero ? ` ${numero}` : '';
-  if (m.src) {
-    return `<button type="button" class="segn-mini" data-nome="${scappaHtml(m.nome)}" aria-label="Apri la foto${quale}">
-      <img src="${m.src}" alt="Foto${quale}"></button>`;
-  }
-  if (m.errore) {
-    const caso = FRASI_FOTO[m.errore] ? m.errore : 'caso_sconosciuto';
-    // Il motivo tecnico, quando il server lo dà, fra parentesi (regola di gruppo).
-    const motivo = m.motivo ? ` <small>(${scappaHtml(String(m.motivo).slice(0, 60))})</small>` : '';
-    return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(caso)}">${scappaHtml(FRASI_FOTO[caso])}${motivo}</span>`;
-  }
-  return `<span class="segn-mini segn-mini-attesa" data-attesa="${scappaHtml(m.nome)}">…</span>`;
-}
+// --- Le foto dal server nella scheda (0.47.0) -------------------------------------
+// Specifica 0.47.0 §2. Le miniature arrivano solo quando si apre la scheda,
+// mai nell'elenco; la foto intera solo al tocco. Niente si salva sul telefono:
+// vedi core/foto-server.js. Miniature, foto intera e «Ultime foto del
+// cantiere» stanno dalla 0.48.0 nella shell (core/foto-vista.js): le ultime
+// foto si aprono da Foto cantiere (specifica 0.48.0 §1).
 
 async function caricaFotoScheda(el, s, primaVolta = true) {
   const griglia = el.querySelector('#segn-griglia');
@@ -1143,193 +1234,6 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
   }, { once: true });
 }
 
-// La foto intera, a tutto schermo, con «Indietro». Si apre sopra la pagina e
-// prende un passo della cronologia: il tasto indietro del telefono la chiude
-// invece di uscire dalla scheda.
-let intera = null;
-
-function chiudiIntera() {
-  if (!intera) return;
-  intera.velo.remove();
-  if (intera.url) URL.revokeObjectURL(intera.url);
-  document.body.classList.remove('segn-intera-aperta');
-  intera = null;
-}
-
-async function apriIntera(dove, nome, didascalia) {
-  chiudiIntera();
-  const velo = document.createElement('div');
-  velo.className = 'segn-intera';
-  velo.id = 'segn-intera';
-  velo.setAttribute('role', 'dialog');
-  velo.setAttribute('aria-modal', 'true');
-  velo.innerHTML = `
-    <div class="segn-intera-barra">
-      <button class="btn btn-primario" type="button" id="intera-indietro">Indietro</button>
-      <span class="segn-intera-titolo">${scappaHtml(didascalia)}</span>
-    </div>
-    <div class="segn-intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo dal server…</p></div>`;
-  document.body.appendChild(velo);
-  document.body.classList.add('segn-intera-aperta');
-  const questa = { velo, url: null };
-  intera = questa;
-  history.pushState({ segnIntera: true }, '');
-  velo.querySelector('#intera-indietro').addEventListener('click', () => {
-    if (history.state && history.state.segnIntera) history.back(); else chiudiIntera();
-  });
-  const esito = velo.querySelector('#intera-esito');
-  const dice = (testo, caso) => {
-    esito.textContent = testo;
-    esito.className = 'avviso avviso-attenzione segn-intera-esito';
-    esito.dataset.caso = caso;
-  };
-  let blob;
-  try {
-    blob = await fotoIntera(dove, nome);
-  } catch (e) {
-    if (intera === questa) dice(e.message, e.caso || '');
-    return;
-  }
-  if (intera !== questa) return;
-  questa.url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.alt = didascalia;
-  img.className = 'segn-intera-foto';
-  img.onload = () => { if (intera === questa) esito.replaceWith(img); };
-  img.onerror = () => { if (intera === questa) dice(FRASI_FOTO.non_mostrabile, 'non_mostrabile'); };
-  img.src = questa.url;
-}
-
-window.addEventListener('popstate', chiudiIntera);
-window.addEventListener('hashchange', chiudiIntera);
-
-// --- «Ultime foto del cantiere» ----------------------------------------------------
-
-// Il livello di una foto come lo scrive la raccolta: palazzina, piano,
-// alloggio, prospetto. «Tutti» si legge con l'etichetta del suo livello
-// («Tutti i piani»), un piano con la sua etichetta dell'anagrafica quando c'è.
-function livelloFoto(r, commessa) {
-  const tuttiVoce = codiceTutti();
-  const t = tutti() || {};
-  const pezzo = (valore, etichettaTutti, prefisso) => {
-    if (!valore) return '';
-    if (tuttiVoce && valore === tuttiVoce) return t[etichettaTutti] || valore;
-    return `${prefisso} ${valore}`;
-  };
-  // Un piano dell'anagrafica ha già la sua etichetta («Piano primo»); un codice
-  // che l'anagrafica non conosce si mostra così com'è, col suo nome davanti.
-  const pianoNoto = r.piano && r.piano !== tuttiVoce ? pianiDi(commessa).find(p => p.codice === r.piano) : null;
-  return [
-    r.scala ? etichettaScala(r.scala) : '',
-    pianoNoto ? pianoNoto.etichetta : pezzo(r.piano, 'etichettaPiano', 'piano'),
-    pezzo(r.unita, 'etichettaUnita', 'alloggio'),
-    pezzo(r.prospetto, 'etichettaProspetto', 'prospetto'),
-  ].filter(Boolean).join(' · ');
-}
-
-function quandoFoto(r) {
-  const scatto = dataLeggibile(String(r.dataScatto || '').replace(/\D/g, '').slice(0, 14));
-  if (scatto) return scatto;
-  const t = Date.parse(r.arrivatoIl || '');
-  return Number.isFinite(t) ? oraLeggibile(t) : '';
-}
-
-function rigaFotoCantiere(r, commessa) {
-  const video = r.genere === 'video';
-  const livello = livelloFoto(r, commessa);
-  return `
-    <li class="segn-foto-riga" data-id="${scappaHtml(r.idClient)}">
-      ${video
-    ? '<span class="segn-mini segn-mini-video" aria-label="Video">🎬</span>'
-    : `<span class="segn-mini segn-mini-attesa" data-attesa="${scappaHtml(r.idClient)}">…</span>`}
-      <span class="segn-foto-info">
-        <span class="segn-dove">${scappaHtml(etichettaFaseOLotto(r.fase) || r.fase || 'Fase non indicata')}${video ? ' · video' : ''}</span>
-        ${livello ? `<span class="segn-meta">${scappaHtml(livello)}</span>` : ''}
-        <span class="segn-meta tenue">${scappaHtml(r.operatore || '')}${quandoFoto(r) ? ` · ${quandoFoto(r)}` : ''}</span>
-      </span>
-    </li>`;
-}
-
-async function vistaFotoCantiere(el, _sotto, parametri) {
-  assicuraStile();
-  fermaDettatura();
-  const commessa = parametri.get('c') || '';
-  const rotta = `${ROTTA}/foto-cantiere`;
-  el.innerHTML = `
-    <section class="scheda" id="segn-foto-cantiere">
-      <h2>Ultime foto del cantiere</h2>
-      <p class="segn-dove">${scappaHtml(etichettaCantiere(commessa))}</p>
-      <p class="tenue" id="fc-esito">Lettura in corso…</p>
-      <ul class="segn-elenco segn-foto-righe" id="fc-righe"></ul>
-      <button class="btn btn-secondario nascosto" type="button" id="fc-altre">Mostra altre</button>
-    </section>
-    <a class="btn btn-secondario" id="indietro" href="${ROTTA}/cantiere?c=${encodeURIComponent(commessa)}">Indietro</a>`;
-  const esito = el.querySelector('#fc-esito');
-  const righe = el.querySelector('#fc-righe');
-  const altre = el.querySelector('#fc-altre');
-  const dove = { foto: 'cantiere', commessa };
-  const perId = new Map();
-  righe.addEventListener('click', evento => {
-    const cella = evento.target.closest('button.segn-mini[data-nome]');
-    if (!cella) return;
-    const r = perId.get(cella.dataset.nome);
-    apriIntera(dove, cella.dataset.nome, r ? `${etichettaFaseOLotto(r.fase) || r.fase} · ${r.operatore || ''} · ${quandoFoto(r)}` : commessa);
-  });
-  const guasto = (e, riprovabile = true) => {
-    esito.textContent = e.message;
-    esito.className = 'avviso avviso-attenzione segn-foto-guasto';
-    esito.dataset.caso = e.caso || '';
-    // «Riprova» riparte da dove si era arrivati: le righe già a video restano.
-    if (riprovabile) {
-      altre.textContent = 'Riprova a leggere le foto';
-      altre.classList.remove('nascosto');
-    }
-  };
-  let mostrate = 0;
-  const pagina = async () => {
-    let letto;
-    try {
-      letto = await ultimeFotoCantiere(commessa, mostrate);
-    } catch (e) {
-      if (inVista(rotta)) guasto(e);
-      return;
-    }
-    if (!inVista(rotta) || !righe.isConnected) return;
-    const { totale, giorni, troncato } = letto;
-    letto.righe.forEach(r => perId.set(r.idClient, r));
-    righe.insertAdjacentHTML('beforeend', letto.righe.map(r => rigaFotoCantiere(r, commessa)).join(''));
-    mostrate += letto.righe.length;
-    esito.className = 'tenue';
-    // Oltre il massimo che il server legge il numero è «almeno», non un totale.
-    esito.textContent = totale === 0
-      ? `Nessuna foto arrivata negli ultimi ${giorni} giorni per questo cantiere.`
-      : `${troncato ? 'Almeno ' : ''}${totale} ${totale === 1 ? 'foto arrivata' : 'foto arrivate'} negli ultimi ${giorni} giorni, dalla più recente · ne vedi ${mostrate}.`;
-    altre.classList.toggle('nascosto', mostrate >= totale);
-    if (mostrate < totale) altre.textContent = `Mostra altre (${Math.min(FOTO_CANTIERE_PER_VOLTA, totale - mostrate)})`;
-    // Le miniature una per una, tre alla volta, solo per le foto.
-    const daFare = letto.righe.filter(r => r.genere !== 'video');
-    await aGruppi(daFare, MINIATURE_INSIEME, async r => {
-      // Cambiando cantiere la rotta resta la stessa ma la vista si ridisegna:
-      // conta che le righe siano ancora quelle a video.
-      if (!inVista(rotta) || !righe.isConnected) return;
-      let m;
-      try {
-        m = await unaMiniatura(dove, r.idClient);
-      } catch (e) {
-        m = { nome: r.idClient, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
-      }
-      const cella = [...righe.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === r.idClient);
-      if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome: r.idClient });
-    });
-  };
-  if (!configurato()) {
-    guasto({ message: FRASI_FOTO.non_configurato, caso: 'non_configurato' }, false);
-    return;
-  }
-  altre.addEventListener('click', () => { altre.classList.add('nascosto'); pagina(); });
-  await pagina();
-}
-
 // --- Impostazioni ---------------------------------------------------------------
 
 function vistaImpostazioni(el) {
@@ -1395,7 +1299,12 @@ export default {
     });
     registraRotta(ROTTA, vista);
     registraRotta(`${ROTTA}/cantiere`, vistaCantiere);
-    registraRotta(`${ROTTA}/foto-cantiere`, vistaFotoCantiere);
+    // Dalla 0.48.0 le ultime foto stanno in Foto cantiere: un link vecchio a
+    // questa rotta porta alla pagina nuova, col cantiere che aveva.
+    registraRotta(`${ROTTA}/foto-cantiere`, (_el, _sotto, parametri) => {
+      const c = parametri.get('c') || '';
+      naviga(`#/foto/ultime${c ? `?c=${encodeURIComponent(c)}` : ''}`, true);
+    });
     registraRotta(`${ROTTA}/nuova`, vistaNuova);
     registraRotta(`${ROTTA}/scheda`, vistaScheda);
     registraRotta(`${ROTTA}/impostazioni`, vistaImpostazioni);
