@@ -197,8 +197,11 @@ export function creaArchivioSharePoint(env = process.env) {
       const r = await chiama(`${lista(listaI)}/items?${scegli(['ID'])}&${filtro('IdClient', idClient)}&$top=1`);
       return (r.value || [])[0] || null;
     },
+    // Dalla 0.48.1 anche le colonne facoltative (`Titolo`): il to do prende il
+    // suo titolo da qui, e senza `Titolo` ripiegava sul testo (riscontro del
+    // rilascio 0.48.0, 03/12/2026).
     async cercaSegnalazione(idSegnalazione) {
-      const r = await chiama(`${lista(listaS)}/items?${scegli(CAMPI_SEGNALAZIONE)}&${filtro('IdSegnalazione', idSegnalazione)}&$top=1`);
+      const r = await chiama(`${lista(listaS)}/items?${scegli(await campiSegnalazione())}&${filtro('IdSegnalazione', idSegnalazione)}&$top=1`);
       return (r.value || [])[0] || null;
     },
     async creaSegnalazione(campi) {

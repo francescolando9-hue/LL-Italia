@@ -47,9 +47,12 @@ test('le ricerche filtrano per IdClient e IdSegnalazione sulle liste giuste', as
   const a = archivio();
   risposte.push({ value: [{ ID: 7 }] });
   assert.deepEqual(await a.cercaIntervento('abcdefgh-1'), { ID: 7 });
+  // Dalla 0.48.1 la ricerca della segnalazione chiede prima quali colonne
+  // facoltative ci sono (una volta ogni dieci minuti): si guardano le letture.
+  risposte.push({ value: [] });
   risposte.push({ value: [] });
   assert.equal(await a.cercaSegnalazione('seg-00000001'), null);
-  const [uno, due] = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  const [uno, due] = richieste.filter(r => r.indirizzo.startsWith(SITO) && /\/items\?/.test(r.indirizzo));
   assert.match(uno.indirizzo, /lists\/getbytitle\('SegnalazioniInterventi'\)\/items\?\$select=ID&\$filter=IdClient eq 'abcdefgh-1'&\$top=1$/);
   assert.match(due.indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/items\?\$select=.*IdSegnalazione.*&\$filter=IdSegnalazione eq 'seg-00000001'&\$top=1$/);
 });
@@ -106,6 +109,17 @@ test('colonna Titolo (0.46.0): si chiede ai campi della lista, una volta, e poi 
   const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
   assert.equal(sp.length, 2, 'i campi non si rileggono a ogni elenco');
   assert.match(sp[1].indirizzo, /\$select=[^&]*,Titolo&/);
+});
+
+test('colonna Titolo (0.48.1): la segnalazione cercata per il to do porta anche il Titolo', async () => {
+  const a = archivio();
+  risposte.push({ value: [{ InternalName: 'Titolo' }] });
+  risposte.push({ value: [{ ID: 21, IdSegnalazione: 'seg-00000021', Titolo: 'PROVA to do', Testo: 'Prova 0.48.0 (apertura)' }] });
+  const s = await a.cercaSegnalazione('seg-00000021');
+  const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));
+  const lettura = sp.find(r => /\/items\?/.test(r.indirizzo));
+  assert.match(lettura.indirizzo, /\$select=[^&]*,Titolo&\$filter=IdSegnalazione eq 'seg-00000021'/);
+  assert.equal(s.Titolo, 'PROVA to do');
 });
 
 test('storico (0.46.0): raccolta giusta, filtro sul dispositivo e sui 60 giorni, sola lettura', async () => {
