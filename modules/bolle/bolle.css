@@ -15,7 +15,7 @@
   display: flex;
   align-items: baseline;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 2px 6px;
 }
 
 .bolle-chip + .bolle-chip { border-left: 1px solid var(--bordo); }
