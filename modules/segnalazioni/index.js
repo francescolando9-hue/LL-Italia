@@ -37,6 +37,7 @@ import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
+import { datiTecnici } from '../../core/dati-tecnici.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
 } from '../../core/foto-vista.js';
@@ -227,12 +228,7 @@ export async function inCima(el) {
     if (!el.isConnected) return;
     const mie = toccanoA(segnalazioni, io());
     if (mie.length === 0) { el.innerHTML = ''; return; }
-    el.innerHTML = `
-      <section class="segn-banda" id="tocca-a-te">
-        <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
-        <ul class="segn-elenco">${mie.map(rigaSegnalazione).join('')}</ul>
-        <p class="tenue segn-letto">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
-      </section>`;
+    el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl });
   };
   await disegna();
   if (configurato() && navigator.onLine && Date.now() - ultimaRilettura > RILETTURA_MINIMA_MS) {
@@ -247,21 +243,101 @@ export async function inCima(el) {
   }
 }
 
+// --- Il riquadro «Tocca a te» (dalla 0.49.0) ------------------------------------
+// Rifatto da capo su richiesta di Francesco (03/12/2026: «più elegante, moderna
+// e facile da capire su quali cantieri e con quale urgenza devo intervenire»).
+// Le segnalazioni si raggruppano per cantiere, ognuno col suo conteggio; in
+// testa una riga che dice quante, dove e quante sono ferme da tanto.
+//
+// L'urgenza si ricava SOLO da un dato che c'è davvero nell'elenco del server:
+// i giorni dall'ultimo intervento (o dall'apertura, se nessuno è ancora
+// intervenuto). Non è una priorità decisa da qualcuno — quel campo non esiste —
+// ma quanto la segnalazione sta aspettando chi ha il telefono in mano. Per
+// questo a video si legge «ferma da N giorni» e non «urgente». Le soglie:
+// fino a 2 giorni normale, da 3 a 6 da guardare, da 7 in su ferma da più di
+// una settimana. La scadenza del to do NON è nell'elenco (vive solo nella
+// scheda): usarla richiederebbe un campo nuovo lato server, proposto a parte.
+export const SOGLIA_ATTENZIONE = 3;
+export const SOGLIA_FERMA = 7;
+
+export function urgenzaDi(s, ora = new Date()) {
+  if (s.locale) return { livello: 'invio', giorni: null };
+  const giorni = giorniDa(s.ultimoIntervento || s.apertaIl, ora);
+  if (giorni === null) return { livello: 'normale', giorni: null };
+  if (giorni >= SOGLIA_FERMA) return { livello: 'ferma', giorni };
+  if (giorni >= SOGLIA_ATTENZIONE) return { livello: 'attenzione', giorni };
+  return { livello: 'normale', giorni };
+}
+
+// Più giorni di attesa, più in alto; a parità, il titolo e il codice del
+// cantiere, così l'ordine non cambia da una lettura all'altra.
+const pesoAttesa = s => { const u = urgenzaDi(s); return u.giorni === null ? -1 : u.giorni; };
+
+export function gruppiToccaATe(mie) {
+  const gruppi = new Map();
+  for (const s of mie) {
+    if (!gruppi.has(s.commessa)) gruppi.set(s.commessa, []);
+    gruppi.get(s.commessa).push(s);
+  }
+  return [...gruppi.entries()].map(([commessa, elenco]) => {
+    elenco.sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
+    return { commessa, elenco, attesaMassima: pesoAttesa(elenco[0]) };
+  }).sort((a, b) => b.attesaMassima - a.attesaMassima || String(a.commessa).localeCompare(String(b.commessa)));
+}
+
+export function sintesiToccaATe(mie) {
+  const cantieri = new Set(mie.map(s => s.commessa)).size;
+  const ferme = mie.filter(s => urgenzaDi(s).livello === 'ferma').length;
+  const quante = `${mie.length} ${mie.length === 1 ? 'segnalazione' : 'segnalazioni'}`;
+  const dove = cantieri === 1 ? 'in 1 cantiere' : `in ${cantieri} cantieri`;
+  const ferma = ferme === 0 ? ''
+    : ` · ${ferme} ${ferme === 1 ? 'ferma' : 'ferme'} da più di una settimana`;
+  return `${quante} ${dove}${ferma}`;
+}
+
+function fraseAttesa(u) {
+  if (u.livello === 'invio') return 'in invio';
+  if (u.giorni === null) return '';
+  if (u.livello === 'normale') return fraseGiorni(u.giorni);
+  return `ferma da ${u.giorni} giorni`;
+}
+
+export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
+  const gruppi = gruppiToccaATe(mie);
+  return `
+    <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
+      <div class="segn-tocca-testa">
+        <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
+        <p class="segn-tocca-sintesi">${scappaHtml(sintesiToccaATe(mie))}</p>
+      </div>
+      ${gruppi.map(g => `
+        <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
+          <h3><span class="segn-tocca-nome">${scappaHtml(etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero" title="${g.elenco.length} da fare in questo cantiere">${g.elenco.length}</span></h3>
+          <ul class="segn-elenco">${g.elenco.map(rigaSegnalazione).join('')}</ul>
+        </div>`).join('')}
+      ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
+    </section>`;
+}
+
+// Una riga: il titolo, sotto il luogo e da chi arriva, a destra da quanto
+// aspetta. Il numero della segnalazione non c'è più (dalla 0.49.0, proposta
+// 15): resta nella scheda e nei dati dell'ufficio.
 function rigaSegnalazione(s) {
-  const numero = s.id ? `n. ${s.id}` : 'nuova';
-  const quando = s.locale ? 'in invio' : fraseGiorni(giorniDa(s.ultimoIntervento || s.apertaIl));
-  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA ? ` · da ${scappaHtml(s.ultimoOperatore)}` : '';
-  // Dalla 0.46.0 la riga porta il titolo; l'ultima nota resta sotto, più
-  // tenue, quando dice qualcosa di diverso dal testo d'apertura (è il «ho
-  // fatto la mia parte» di chi l'ha passata).
+  const u = urgenzaDi(s);
+  const attesa = fraseAttesa(u);
+  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA ? `da ${s.ultimoOperatore}` : '';
+  // L'ultima nota resta sotto, più tenue, quando dice qualcosa di diverso dal
+  // testo d'apertura (è il «ho fatto la mia parte» di chi l'ha passata).
   const nota = s.ultimaNota && s.ultimaNota !== s.testo ? String(s.ultimaNota).slice(0, 90) : '';
   return `
     <li>
-      <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
-        <span class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</span>
-        <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-        ${nota ? `<span class="segn-testo tenue">${scappaHtml(nota)}</span>` : ''}
-        <span class="segn-meta tenue">${numero}${da}${quando ? ` · ${quando}` : ''}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+      <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}">
+        <span class="segn-riga-corpo">
+          <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
+          <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+          ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
+        </span>
+        ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
       </a>
     </li>`;
 }
@@ -288,7 +364,7 @@ async function vista(el) {
       <section class="scheda">
         <h2>Segnalazioni</h2>
         <p>Questo telefono non è ancora configurato per le segnalazioni.</p>
-        <p class="tenue">Fatti mostrare il codice da chi le usa già: Segnalazioni → Impostazioni → «Configura un altro telefono».</p>
+        <p class="tenue">Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».</p>
       </section>
       <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni del modulo</a>`;
     return;
@@ -332,11 +408,7 @@ async function ridisegna() {
 
   el.innerHTML = `
     ${puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
-    ${mie.length > 0 ? `
-      <section class="segn-banda">
-        <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
-        <ul class="segn-elenco">${mie.map(rigaSegnalazione).join('')}</ul>
-      </section>` : ''}
+    ${mie.length > 0 ? riquadroToccaATe(mie) : ''}
     ${inCoda.length > 0 ? `
       <section class="scheda" id="segn-coda">
         <h2>Da inviare</h2>
@@ -448,13 +520,15 @@ function statoBreve(s) {
   return s.toccaA ? `tocca a ${s.toccaA}` : 'aperta';
 }
 
+// Senza il numero della segnalazione dalla 0.49.0 (proposta 15): resta nella
+// scheda. Una segnalazione non ancora arrivata al server si dice «nuova».
 function rigaTitolo(s) {
-  const numero = s.id ? `n. ${s.id}` : 'nuova';
+  const nuova = s.id ? '' : ' · nuova';
   return `
     <li>
       <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
         <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-        <span class="segn-meta tenue">${scappaHtml(luogo(s))} · ${scappaHtml(statoBreve(s))} · ${numero}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+        <span class="segn-meta tenue">${scappaHtml(luogo(s))} · ${scappaHtml(statoBreve(s))}${nuova}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
       </a>
     </li>`;
 }
@@ -1228,6 +1302,7 @@ function vistaImpostazioni(el) {
     <section class="scheda">
       <h2>Impostazioni Segnalazioni</h2>
       <form id="form-imp-segnalazioni">
+        ${datiTecnici(configurato(), `
         <div class="campo">
           <label for="endpoint">Indirizzo di invio (URL)</label>
           <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpoint)}">
@@ -1240,15 +1315,10 @@ function vistaImpostazioni(el) {
         <div class="campo">
           <label for="token">Codice di accesso</label>
           <input id="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="${scappaHtml(i.token)}">
-        </div>
+        </div>`)}
         <button class="btn btn-primario" type="submit">Salva</button>
       </form>
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
-    </section>
-    <section class="scheda">
-      <h2>Altri telefoni</h2>
-      <p class="tenue">Passa indirizzi e codice a un altro telefono facendogli inquadrare un codice, senza digitare nulla.</p>
-      <a class="btn btn-secondario" href="${ROTTA}/condividi">Configura un altro telefono</a>
     </section>
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
   el.querySelector('#form-imp-segnalazioni').addEventListener('submit', evento => {
