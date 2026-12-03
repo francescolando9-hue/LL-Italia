@@ -18,7 +18,8 @@
 // apre, la segnalazione si toglie dall'archivio, «Risolto, chiudi» → la
 // chiusura arriva al server (409), poi sta fra i «Non registrati» con «la
 // segnalazione non c’è più in ufficio», e «Da inviare» non ha nessun
-// «Errore». Dopo il primo 409 al server arrivano al massimo 2 tentativi della
+// «Errore», e la segnalazione tolta non compare più in «Tocca a te» né fra
+// le aperte. Dopo il primo 409 al server arrivano al massimo 2 tentativi della
 // chiusura (nessun giro infinito). `aperturaInCoda`: apertura in coda → vero;
 // apertura inviata → falso; apertura di un'altra segnalazione → falso; nessuna
 // apertura → falso. Nessun errore in console.
@@ -129,6 +130,7 @@ module.exports = {
     const testo = await p.evaluate(() => document.body.innerText);
     registro.controlla('la pagina mostra «Non registrati» con la frase', /Non registrati/.test(testo) && testo.includes(FRASE));
     registro.controlla('nessun «non è ancora arrivata in ufficio»', !testo.includes('non è ancora arrivata in ufficio'));
+    registro.controlla('la segnalazione tolta non resta in «Tocca a te» né fra le aperte', !testo.includes('Prova da togliere'));
     const sezioneNonReg = await p.$('h2:text("Non registrati")');
     if (sezioneNonReg) await sezioneNonReg.scrollIntoViewIfNeeded();
     await schermata(p, '01-non-registrati-segnalazione-tolta');
