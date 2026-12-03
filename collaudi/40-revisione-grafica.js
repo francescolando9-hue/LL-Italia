@@ -1,0 +1,315 @@
+// Revisione grafica della 0.49.0 (decisione di Francesco del 03/12/2026:
+// proposte 1, 4–13 e 15, più «Tocca a te» rifatto da capo).
+//
+// Si prova ciò che cambia comportamento o contenuto a video, non l'aspetto:
+//  - QR unico: niente più QR nelle impostazioni dei moduli; il QR sta in
+//    Impostazioni dell'app; i vecchi indirizzi dei moduli portano a quello unico;
+//  - «Dati tecnici»: chiuso col telefono collegato, aperto quando manca
+//    l'indirizzo, e lo stato del collegamento si legge in vista;
+//  - l'identificativo del telefono in Informazioni (e non più nelle
+//    impostazioni), con l'elenco a due colonne;
+//  - righe della coda: cantiere in evidenza, niente numero progressivo né peso;
+//  - contatori: il rosso solo quando gli errori sono più di zero;
+//  - «Tocca a te» con 0, 1 e 5 segnalazioni su 3 cantieri: raggruppate per
+//    cantiere col conteggio, ordinate per attesa, l'attesa detta a parole e
+//    marcata per livello, senza il numero della segnalazione.
+//
+// PREVISIONE, scritta prima di girarlo:
+//  - impostazioni di Bolle, Foto e Segnalazioni: 0 link verso «/condividi»;
+//    Impostazioni dell'app: 1 link «Mostra il codice QR» verso #/condividi-tutto;
+//    #/foto/condividi, #/bolle/condividi e #/segnalazioni/condividi finiscono
+//    su #/condividi-tutto con il QR disegnato;
+//  - Bolle configurata: «Dati tecnici» chiuso, «collegato»; Foto non
+//    configurata: aperto, «non collegato»;
+//  - Informazioni: identificativo a video, uguale a quello in IndexedDB;
+//    Impostazioni dell'app: nessun identificativo;
+//  - una bolla inviata: la riga dice il cantiere in grassetto, nessun «n. 1»,
+//    nessun «KB»; contatore errori 0 senza «attivo»; due foto rifiutate:
+//    contatore errori 2 con «attivo»;
+//  - «Tocca a te» 0: niente riquadro; 1: «Tocca a te 1», «1 segnalazione in
+//    1 cantiere», «da oggi»; 5: «5 segnalazioni in 3 cantieri · 1 ferma da più
+//    di una settimana», gruppi MNG (2) → SNZ2.1 (1) → MAR (2), la prima riga
+//    di MNG «ferma da 9 giorni» (livello ferma), SNZ2.1 «ferma da 4 giorni»
+//    (attenzione), 0 «n.» seguiti da un numero, 0 pulsanti dentro il riquadro.
+const { nuovoTelefono, configura, materiale } = require('./aiuto');
+
+const IO = 'Paolo Sanzarello';
+const ALTRO = 'Enzo Santovito';
+
+// Data del server, 14 cifre AAAAMMGGHHMMSS, N giorni fa alle 10:00.
+function giorniFa(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  const due = x => String(x).padStart(2, '0');
+  return `${d.getFullYear()}${due(d.getMonth() + 1)}${due(d.getDate())}100000`;
+}
+
+let progressivo = 0;
+function segnalazione(commessa, unita, titolo, giorni, campi = {}) {
+  progressivo += 1;
+  return {
+    id: progressivo, idSegnalazione: `00000000-0000-4000-8000-${String(progressivo).padStart(12, '0')}`,
+    titolo, commessa, ambito: 'Alloggio', piano: '', unita, parteComune: '', testo: titolo,
+    apertaDa: ALTRO, apertaIl: giorniFa(giorni), stato: 'Aperta', toccaA: IO,
+    ultimoIntervento: giorniFa(giorni), ultimoOperatore: ALTRO, ultimaNota: '',
+    chiusaDa: '', chiusaIl: '', numeroFoto: 0, ...campi,
+  };
+}
+
+// Telefono senza rete per l'app (`navigator.onLine` falso): la home e il
+// modulo mostrano l'elenco salvato e non provano a rileggerlo dal server, che
+// in questo collaudo non c'è.
+async function telefonoSegnalazioni(browser, app, elenco) {
+  const telefono = await nuovoTelefono(browser);
+  await telefono.contesto.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
+  });
+  await telefono.pagina.goto(app.indirizzo + '/index.html');
+  await telefono.pagina.evaluate(({ io, elenco }) => {
+    localStorage.setItem('llitalia.app', JSON.stringify({ autore: io }));
+    localStorage.setItem('llitalia.segnalazioni', JSON.stringify({
+      endpoint: 'http://127.0.0.1:9/segnalazioni-ricevitore', endpointElenco: 'http://127.0.0.1:9/segnalazioni-elenco', token: 'PROVA',
+    }));
+    localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: elenco }));
+  }, { io: IO, elenco });
+  return telefono;
+}
+
+async function leggiToccaATe(pagina) {
+  return pagina.evaluate(() => {
+    const r = document.querySelector('#tocca-a-te');
+    if (!r) return null;
+    return {
+      testo: r.innerText.replace(/\s+/g, ' ').trim(),
+      sintesi: r.querySelector('.segn-tocca-sintesi').textContent.trim(),
+      gruppi: [...r.querySelectorAll('.segn-tocca-cantiere')].map(g => ({
+        commessa: g.dataset.commessa,
+        numero: g.querySelector('.segn-tocca-numero').textContent.trim(),
+        righe: [...g.querySelectorAll('a.segn-riga')].map(a => ({
+          urgenza: a.dataset.urgenza,
+          attesa: (a.querySelector('.segn-attesa') || { textContent: '' }).textContent.trim(),
+          titolo: a.querySelector('.segn-titolo').textContent.trim(),
+          altezza: Math.round(a.getBoundingClientRect().height),
+        })),
+      })),
+      pulsanti: r.querySelectorAll('.btn, button').length,
+      sopraTessere: r.getBoundingClientRect().top < document.querySelector('.griglia-moduli').getBoundingClientRect().top,
+    };
+  });
+}
+
+module.exports = {
+  nome: 'Revisione grafica 0.49.0: QR unico, dati tecnici, Informazioni, coda, «Tocca a te»',
+
+  async esegui({ browser, app, flow, registro, aiuto }) {
+    const errori = [];
+
+    // --- QR unico, dati tecnici, Informazioni, coda, contatori ---------------
+    const { contesto, pagina, errori: erroriPagina } = await nuovoTelefono(browser);
+    await configura(pagina, app.indirizzo, {
+      bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
+    });
+
+    registro.titolo('Un solo QR, in Impostazioni dell’app');
+    for (const rotta of ['#/bolle/impostazioni', '#/foto/impostazioni']) {
+      await pagina.goto(app.indirizzo + '/index.html' + rotta);
+      await pagina.waitForSelector('#conserva');
+      const verso = await pagina.$$eval('a[href$="/condividi"], a[href*="condividi"]', a => a.map(x => x.getAttribute('href')));
+      registro.controlla(`${rotta}: nessun pulsante verso un QR`, verso.length === 0, verso.join(', '));
+    }
+    await pagina.goto(app.indirizzo + '/index.html#/impostazioni');
+    await pagina.waitForSelector('#autore');
+    const qr = await pagina.$$eval('#configura-altro a', a => a.map(x => `${x.id} ${x.getAttribute('href')} «${x.textContent.trim()}»`));
+    registro.dice('Impostazioni dell’app', qr);
+    registro.controlla('«Configura un altro telefono» con «Mostra il codice QR» verso #/condividi-tutto',
+      qr.length === 1 && qr[0] === 'qr-completo #/condividi-tutto «Mostra il codice QR»');
+    registro.controlla('e nessun identificativo del telefono qui', (await pagina.$$('#id-dispositivo')).length === 0);
+    for (const rotta of ['#/bolle/condividi', '#/foto/condividi', '#/segnalazioni/condividi']) {
+      await pagina.goto(app.indirizzo + '/index.html' + rotta);
+      await aiuto.attendi(pagina, () => location.hash === '#/condividi-tutto' && Boolean(document.querySelector('#qr svg')),
+        `${rotta} → QR unico`, 15000);
+      registro.controlla(`${rotta} porta al QR unico, disegnato`, true);
+    }
+
+    registro.titolo('Dati tecnici: chiusi col telefono collegato, aperti quando manca l’indirizzo');
+    await pagina.goto(app.indirizzo + '/index.html#/bolle/impostazioni');
+    await pagina.waitForSelector('#dati-tecnici');
+    const bolle = await pagina.evaluate(() => ({
+      aperto: document.querySelector('#dati-tecnici').open,
+      stato: document.querySelector('#stato-collegamento').className,
+      // Non l'altezza: un <details> chiuso nasconde con content-visibility e il
+      // riquadro del campo resta misurabile. checkVisibility() lo sa.
+      endpointVisibile: document.querySelector('#endpoint').checkVisibility(),
+    }));
+    registro.dice('Bolle', JSON.stringify(bolle));
+    registro.controlla('Bolle configurata: chiuso, «collegato», indirizzo nascosto',
+      !bolle.aperto && /\bcollegato\b/.test(bolle.stato) && !/non-collegato/.test(bolle.stato) && !bolle.endpointVisibile);
+    await pagina.goto(app.indirizzo + '/index.html#/foto/impostazioni');
+    await pagina.waitForSelector('#dati-tecnici');
+    const foto = await pagina.evaluate(() => ({
+      aperto: document.querySelector('#dati-tecnici').open,
+      stato: document.querySelector('#stato-collegamento').className,
+    }));
+    registro.dice('Foto', JSON.stringify(foto));
+    registro.controlla('Foto non configurata: aperto, «non collegato»', foto.aperto && /non-collegato/.test(foto.stato));
+
+    registro.titolo('Informazioni: l’identificativo del telefono, elenco a due colonne');
+    await pagina.goto(app.indirizzo + '/index.html#/informazioni');
+    const leggiMostrato = () => aiuto.attendi(pagina, () => {
+      const e = document.querySelector('#id-dispositivo');
+      return e && e.textContent.trim() ? e.textContent.trim() : false;
+    }, 'identificativo a video', 20000);
+    // Prima del primo invio l'identificativo non c'è ancora, e una pagina che
+    // si apre per guardare non deve crearlo.
+    const primaDiInviare = await leggiMostrato();
+    const database = await pagina.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
+    registro.controlla('prima del primo invio: «non ancora assegnato», e nessun database creato',
+      primaDiInviare === 'non ancora assegnato' && !database.includes('llitalia-dispositivo'), `${primaDiInviare} · ${database.join(', ')}`);
+    registro.controlla('«Copia identificativo» c’è, spento',
+      await pagina.$eval('#copia-dispositivo', b => b.disabled));
+    const colonne = await pagina.$eval('.info-elenco', e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+    registro.controlla('l’elenco è a due colonne', colonne === 2, String(colonne));
+
+    registro.titolo('Coda invii: cantiere in evidenza, niente numero progressivo né peso');
+    await pagina.goto(app.indirizzo + '/index.html#/bolle');
+    await pagina.waitForSelector('#cantiere');
+    await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'anteprima', 60000);
+    await pagina.selectOption('#cantiere', 'MAR');
+    await pagina.click('#invia');
+    await aiuto.attendi(pagina,
+      () => document.querySelector('#bolle-contatori .bolle-chip:nth-child(2) .valore').textContent === '1',
+      'bolla inviata', 60000);
+    const riga = await pagina.$eval('#lista-coda .bolle-voce', v => ({
+      cantiere: v.querySelector('.coda-cantiere').textContent.trim(),
+      peso: getComputedStyle(v.querySelector('.coda-cantiere')).fontWeight,
+      sotto: v.querySelector('.coda-sotto').textContent.trim(),
+      tutto: v.textContent.replace(/\s+/g, ' ').trim(),
+    }));
+    registro.dice('riga', JSON.stringify(riga));
+    registro.controlla('in evidenza il cantiere', /^MAR\b/.test(riga.cantiere) && Number(riga.peso) >= 600);
+    registro.controlla('sotto ora e nome', riga.sotto.includes(IO) && /\d\d:\d\d/.test(riga.sotto));
+    registro.controlla('niente «n.» col progressivo né il peso', !/n\.\s*\d/.test(riga.tutto) && !/\b\d+\s*(KB|MB)\b/.test(riga.tutto));
+
+    await pagina.goto(app.indirizzo + '/index.html#/informazioni');
+    const dopoInvio = await leggiMostrato();
+    registro.controlla('dopo il primo invio Informazioni mostra l’identificativo arrivato al flow',
+      dopoInvio === flow.stato.ricevuti[0].idDispositivo, dopoInvio);
+    registro.controlla('e «Copia identificativo» si accende', !(await pagina.$eval('#copia-dispositivo', b => b.disabled)));
+    await pagina.goto(app.indirizzo + '/index.html#/bolle');
+    await pagina.waitForSelector('#bolle-contatori .bolle-chip.errore');
+    const erroriZero = await pagina.$eval('#bolle-contatori .bolle-chip.errore', e => ({
+      attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
+    }));
+    registro.controlla('contatore «Errore» a 0: non rosso', !erroriZero.attivo && erroriZero.colore !== 'rgb(228, 5, 19)', JSON.stringify(erroriZero));
+
+    flow.stato.stato = 500;   // il flow rifiuta: le foto restano in errore
+    await pagina.goto(app.indirizzo + '/index.html#/foto');
+    await pagina.waitForSelector('#commessa');
+    await pagina.evaluate(e => {
+      const dati = JSON.parse(localStorage.getItem('llitalia.foto') || '{}');
+      localStorage.setItem('llitalia.foto', JSON.stringify({ ...dati, endpoint: e, token: 'PROVA', conservaUltime: 10, limiteMB: 20 }));
+    }, flow.endpoint('foto'));
+    await pagina.reload();
+    await pagina.waitForSelector('#commessa');
+    await pagina.selectOption('#commessa', 'MAR');
+    await pagina.setInputFiles('#input-galleria', [materiale('scatto-exif.jpg')]);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.foto-anteprima').length === 1, 'anteprima', 60000);
+    await aiuto.scegliFase(pagina);
+    await pagina.click('#invia');
+    await aiuto.attendi(pagina,
+      () => document.querySelector('#foto-contatori .foto-chip.errore .valore').textContent === '1',
+      'foto in errore', 60000);
+    const erroreUno = await pagina.$eval('#foto-contatori .foto-chip.errore', e => ({
+      attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
+    }));
+    registro.controlla('contatore «Errore» a 1: rosso', erroreUno.attivo && erroreUno.colore === 'rgb(228, 5, 19)', JSON.stringify(erroreUno));
+    const rigaFoto = await pagina.$eval('#lista-coda .foto-voce', v => v.textContent.replace(/\s+/g, ' ').trim());
+    registro.dice('riga foto', rigaFoto);
+    registro.controlla('anche in Foto niente progressivo né peso', !/n\.\s*\d/.test(rigaFoto) && !/\b\d+\s*(KB|MB)\b/.test(rigaFoto));
+    // Il 500 del flow è voluto (le foto devono finire in errore): non è un
+    // errore dell'app.
+    errori.push(...erroriPagina.filter(m => !/status of 500/.test(m)));
+    await contesto.close();
+
+    // --- «Tocca a te» -------------------------------------------------------
+    registro.titolo('«Tocca a te» con 0 segnalazioni: niente riquadro');
+    const zero = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 1, { toccaA: ALTRO })]);
+    await zero.pagina.goto(app.indirizzo + '/index.html#/home');
+    await zero.pagina.waitForSelector('.griglia-moduli');
+    await zero.pagina.waitForTimeout(500);
+    registro.controlla('nessun riquadro in home', (await zero.pagina.$$('#tocca-a-te')).length === 0);
+    errori.push(...zero.errori);
+    await zero.contesto.close();
+
+    registro.titolo('«Tocca a te» con 1 segnalazione');
+    const uno = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0)]);
+    await uno.pagina.goto(app.indirizzo + '/index.html#/home');
+    await uno.pagina.waitForSelector('#tocca-a-te');
+    const r1 = await leggiToccaATe(uno.pagina);
+    registro.dice('riquadro', r1.testo);
+    registro.controlla('«Tocca a te 1», «1 segnalazione in 1 cantiere»',
+      /Tocca a te 1/.test(r1.testo) && r1.sintesi === '1 segnalazione in 1 cantiere', r1.sintesi);
+    registro.controlla('un gruppo MNG con 1, la riga col titolo e «da oggi»',
+      r1.gruppi.length === 1 && r1.gruppi[0].commessa === 'MNG' && r1.gruppi[0].numero === '1'
+      && r1.gruppi[0].righe[0].titolo === 'Maniglia porta finestra' && r1.gruppi[0].righe[0].attesa === 'da oggi'
+      && r1.gruppi[0].righe[0].urgenza === 'normale');
+    registro.controlla('e alloggio 7B nella riga', /alloggio 7B/.test(r1.testo));
+    registro.controlla('sopra le tessere', r1.sopraTessere);
+    errori.push(...uno.errori);
+    await uno.contesto.close();
+
+    registro.titolo('«Tocca a te» con 5 segnalazioni su 3 cantieri');
+    const elenco = [
+      segnalazione('MAR', '2A', 'Rubinetto cucina', 0),
+      segnalazione('MNG', '7B', 'Maniglia porta finestra', 1),
+      segnalazione('SNZ2.1', '3C', 'Crepa intonaco bagno', 4),
+      segnalazione('MNG', '4A', 'Scarico doccia lento', 9),
+      segnalazione('MAR', '1B', 'Presa salone', 2),
+      segnalazione('MNG', '5C', 'Di un altro', 12, { toccaA: ALTRO }),
+      segnalazione('MAR', '6D', 'Già chiusa', 15, { stato: 'Chiusa', chiusaDa: IO, chiusaIl: giorniFa(1) }),
+    ];
+    const molti = await telefonoSegnalazioni(browser, app, elenco);
+    const p = molti.pagina;
+    await p.goto(app.indirizzo + '/index.html#/home');
+    await p.waitForSelector('#tocca-a-te');
+    const r5 = await leggiToccaATe(p);
+    registro.dice('riquadro', r5.testo);
+    registro.dice('gruppi', r5.gruppi.map(g => `${g.commessa} (${g.numero}): ${g.righe.map(x => `${x.titolo} [${x.urgenza}, ${x.attesa}]`).join('; ')}`));
+    registro.controlla('«Tocca a te 5»', /Tocca a te 5/.test(r5.testo));
+    registro.controlla('sintesi «5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana»',
+      r5.sintesi === '5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana', r5.sintesi);
+    registro.controlla('gruppi per attesa: MNG (2), SNZ2.1 (1), MAR (2)',
+      r5.gruppi.map(g => `${g.commessa}:${g.numero}`).join(',') === 'MNG:2,SNZ2.1:1,MAR:2');
+    registro.controlla('in MNG prima la più ferma: «ferma da 9 giorni», livello ferma',
+      r5.gruppi[0].righe[0].titolo === 'Scarico doccia lento' && r5.gruppi[0].righe[0].attesa === 'ferma da 9 giorni'
+      && r5.gruppi[0].righe[0].urgenza === 'ferma');
+    registro.controlla('SNZ2.1: «ferma da 4 giorni», livello attenzione',
+      r5.gruppi[1].righe[0].attesa === 'ferma da 4 giorni' && r5.gruppi[1].righe[0].urgenza === 'attenzione');
+    registro.controlla('MAR: «da 2 giorni» poi «da oggi», livello normale',
+      r5.gruppi[2].righe.map(x => `${x.attesa}|${x.urgenza}`).join(',') === 'da 2 giorni|normale,da oggi|normale');
+    registro.controlla('né quella di un altro né la chiusa', !/Di un altro|Già chiusa/.test(r5.testo));
+    registro.controlla('nessun numero di segnalazione', !/n\.\s*\d/.test(r5.testo));
+    registro.controlla('nessun pulsante nel riquadro: il colore pieno resta della barra', r5.pulsanti === 0);
+    const basse = r5.gruppi.flatMap(g => g.righe).filter(x => x.altezza < 44);
+    registro.controlla('ogni riga è alta almeno 44 px', basse.length === 0, basse.map(x => `${x.titolo} ${x.altezza}`).join(', '));
+
+    registro.titolo('Lo stesso riquadro nella pagina Segnalazioni, e l’elenco del cantiere senza «n.»');
+    await p.goto(app.indirizzo + '/index.html#/segnalazioni');
+    await p.waitForSelector('#segn-cantieri');
+    const nelModulo = await p.$$eval('.segn-tocca a.segn-riga', a => a.length);
+    registro.controlla('5 righe anche nel modulo', nelModulo === 5, String(nelModulo));
+    await p.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MNG');
+    await p.waitForSelector('#segn-titoli');
+    const meta = await p.$$eval('#segn-titoli .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+    registro.dice('righe di MNG', meta);
+    registro.controlla('nessun «n.» nelle righe del cantiere', meta.length >= 3 && meta.every(m => !/n\.\s*\d/.test(m)));
+    await p.click('#segn-titoli a.segn-riga');
+    await p.waitForSelector('#segn-titolo-scheda');
+    registro.controlla('nella scheda il numero resta', /Segnalazione n\. \d/.test(await p.innerText('.vista')));
+    errori.push(...molti.errori);
+    await molti.contesto.close();
+
+    registro.controlla('nessun errore in console', errori.length === 0, errori.join(' | '));
+  },
+};
