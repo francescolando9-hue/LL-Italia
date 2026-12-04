@@ -23,6 +23,27 @@
 // chiusura (nessun giro infinito). `aperturaInCoda`: apertura in coda → vero;
 // apertura inviata → falso; apertura di un'altra segnalazione → falso; nessuna
 // apertura → falso. Nessun errore in console.
+//
+// Dalla 0.50.1, il caso vero del 04/12/2026 alle 12:01, sempre sul telefono di
+// Francesco: «Ho capito, togli» toglieva la chiusura rifiutata, e con lei
+// l'unico segno che la segnalazione era stata tolta; l'app la ricostruiva
+// dall'apertura (inviata, tenuta fra gli ultimi passi) e la rimetteva in
+// «Tocca a te». Si richiudeva, nuovo 409, di nuovo «Non registrati»: un giro.
+// Regola: un'apertura già arrivata al server non ricostruisce la segnalazione
+// se l'elenco è stato riletto dopo il suo arrivo (con un margine) e non la
+// contiene: per il server non c'è più (tolta in ufficio, o chiusa da più di 30
+// giorni).
+//
+// PREVISIONE 0.50.1, scritta prima di girarlo: sul codice 0.50.0 il collaudo è
+// rosso su «dopo “Ho capito, togli” la segnalazione non torna». Dopo la
+// correzione: «Ho capito, togli» toglie la riga dai «Non registrati»; la
+// segnalazione non torna né in «Tocca a te» in cima all'app, né fra le aperte,
+// neanche dopo una rilettura dell'elenco; nessun'altra chiusura arriva al
+// server. `segnalazioniDelTelefono`: apertura in coda → c'è; apertura
+// arrivata e elenco letto prima → c'è; apertura arrivata ed elenco letto
+// dentro il margine → c'è; apertura arrivata ed elenco letto dopo il margine
+// senza di lei → non c'è; stessa cosa ma il server la elenca → c'è (quella del
+// server).
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -140,6 +161,56 @@ module.exports = {
     await new Promise(r => setTimeout(r, 4000));
     registro.controlla('nessun altro tentativo della chiusura dopo il rifiuto', chiusure.length === prima, `${prima} → ${chiusure.length}`);
     registro.controlla('al server al massimo 2 tentativi della chiusura', chiusure.length <= 2, String(chiusure.length));
+
+    registro.titolo('«Ho capito, togli»: la segnalazione tolta non torna (0.50.1)');
+    // L'elenco va riletto dopo il margine dall'arrivo dell'apertura, come sul
+    // telefono vero (ore dopo). Qui si sposta indietro l'arrivo dell'apertura.
+    await p.evaluate(async id => {
+      const c = await import('/modules/segnalazioni/coda.js');
+      for (const r of await c.elenca()) {
+        if (r.azione === 'apertura' && r.idSegnalazione === id) { r.inviatoIl = Date.now() - 60 * 60 * 1000; await c.aggiorna(r); }
+      }
+    }, idSeg);
+    await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=3`);
+    await attendi(() => p.evaluate(f => document.body.innerText.includes(f), FRASE), 'frase fra i Non registrati', 10000);
+    await p.click('button[data-togli]');
+    await attendi(() => p.evaluate(f => !document.body.innerText.includes(f), FRASE), 'riga tolta dai Non registrati', 10000);
+    // Si rilegge l'elenco dal server e si ridisegna, come all'apertura dell'app.
+    await p.evaluate(async () => { const m = await import('/modules/segnalazioni/invio.js'); await m.leggiElenco(); });
+    await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=4`);
+    await p.waitForSelector('#segn-lettura');
+    await new Promise(r => setTimeout(r, 500));
+    const dopoTogli = await p.evaluate(() => document.body.innerText);
+    registro.controlla('dopo «Ho capito, togli» la segnalazione non torna fra le aperte', !dopoTogli.includes('Prova da togliere'));
+    await p.goto(`${app.indirizzo}/index.html#/?t=5`);
+    await new Promise(r => setTimeout(r, 1500));
+    const home = await p.evaluate(() => document.body.innerText);
+    registro.controlla('dopo «Ho capito, togli» la segnalazione non torna in «Tocca a te»', !home.includes('Prova da togliere'));
+    await schermata(p, '02-dopo-ho-capito-togli');
+    registro.controlla('nessun’altra chiusura al server dopo «Ho capito, togli»', chiusure.length === prima, `${prima} → ${chiusure.length}`);
+
+    registro.titolo('segnalazioniDelTelefono: quando un’apertura ricostruisce la segnalazione');
+    const ric = await p.evaluate(async () => {
+      const m = await import('/modules/segnalazioni/index.js');
+      const ora = Date.now();
+      const ap = { azione: 'apertura', idSegnalazione: 'S9', commessa: 'MNG', autore: 'Paolo Sanzarello', testo: 'x', foto: [] };
+      const c = (dalServer, el, letto) => m.segnalazioniDelTelefono(dalServer, el, letto).some(s => s.idSegnalazione === 'S9');
+      const arrivata = { ...ap, stato: 'inviata', esitoServer: 'ok', inviatoIl: ora - 60 * 60 * 1000 };
+      return {
+        inCoda: c([], [{ ...ap, stato: 'in_coda' }], ora),
+        lettoPrima: c([], [arrivata], ora - 2 * 60 * 60 * 1000),
+        mai: c([], [arrivata], 0),
+        margine: c([], [{ ...arrivata, inviatoIl: ora - 30 * 1000 }], ora),
+        dopo: c([], [arrivata], ora),
+        dalServer: c([{ idSegnalazione: 'S9', stato: 'Aperta', toccaA: 'Paolo Sanzarello' }], [arrivata], ora),
+      };
+    });
+    registro.controlla('apertura in coda → c’è', ric.inCoda === true);
+    registro.controlla('apertura arrivata, elenco letto prima dell’arrivo → c’è', ric.lettoPrima === true);
+    registro.controlla('apertura arrivata, elenco mai letto → c’è', ric.mai === true);
+    registro.controlla('apertura arrivata da poco (dentro il margine) → c’è', ric.margine === true);
+    registro.controlla('apertura arrivata, elenco letto dopo senza di lei → non c’è', ric.dopo === false);
+    registro.controlla('apertura arrivata e il server la elenca → c’è', ric.dalServer === true);
 
     // Il 409 della chiusura lo scrive il browser in console da sé: è la risposta
     // attesa, non un errore della pagina.
