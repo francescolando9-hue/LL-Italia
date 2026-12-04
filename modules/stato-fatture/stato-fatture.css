@@ -53,9 +53,13 @@
 /* Senza QR: il codice scritto a mano, accanto ad «Abilita». */
 .sf-telefono-attesa { flex-wrap: wrap; }
 .sf-abilita-codice { display: flex; gap: 8px; align-items: center; }
+/* Zone da toccare: almeno 56 px (`--tocco`, regola fissa del Designer), anche
+   per i pulsanti in riga «Abilita» e «Revoca» e per il campo del codice. Il
+   collaudo 42 le misura tutte. */
+.sf-btn-riga { width: auto; min-height: var(--tocco); min-width: var(--tocco); padding: 8px 16px; font-size: 1rem; }
 .sf-codice-scritto {
   width: 7.5em;
-  min-height: 48px;
+  min-height: var(--tocco);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 1.2rem;
   letter-spacing: 0.1em;
@@ -70,7 +74,7 @@
 .sf-trovato { border: 2px solid var(--verde); border-radius: var(--raggio); padding: 12px 14px; margin: 12px 0; }
 .sf-trovato p { margin: 4px 0; }
 
-#sf-revocati summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+#sf-revocati summary { min-height: var(--tocco); display: flex; align-items: center; font-weight: 650; cursor: pointer; }
 
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }

@@ -110,18 +110,27 @@ async function leggiQrDalloSchermo(p) {
 }
 
 // Misure da telefono e schermate, alle due misure.
-async function misura(registro, p, nome) {
+// Le zone da toccare: almeno 56 px (regola fissa del Designer, «Regole che non
+// si toccano»; la 0.49.0 si è fermata per questo). La regola si misura sui
+// comandi del modulo (`ambito`); nelle pagine della shell (home, ⚙) solo sulla
+// parte dello Stato fatture, perché i comandi della shell non sono di questo
+// rilascio. Tutto il resto della vista deve comunque stare sopra i 44.
+const TOCCO = 56;
+async function misura(registro, p, nome, { ambito = '#vista' } = {}) {
   for (const [w, h] of [[390, 844], [360, 800]]) {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
-    const m = await p.evaluate(() => {
-      const piccoli = [...document.querySelectorAll('#vista button, #vista a.btn, #vista select, #vista input, #vista summary')]
+    const m = await p.evaluate(([amb, tocco]) => {
+      const comandi = radice => [...document.querySelectorAll(['button', 'a.btn', 'select', 'input', 'summary'].map(s => `${radice} ${s}`).join(', '))]
         .filter(e => e.offsetParent !== null || e.tagName === 'SUMMARY')
-        .map(e => { const r = e.getBoundingClientRect(); return { t: (e.id || e.textContent.trim()).slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; })
-        .filter(x => x.w < 44 || x.h < 44);
-      return { piccoli, largo: document.documentElement.scrollWidth - window.innerWidth };
-    });
+        .map(e => { const r = e.getBoundingClientRect(); return { t: (e.id || e.textContent.trim()).slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; });
+      const piccoli = comandi('#vista').filter(x => x.w < 44 || x.h < 44);
+      const sotto56 = amb ? comandi(amb).filter(x => x.w < tocco || x.h < tocco) : [];
+      const contati = amb ? comandi(amb).length : 0;
+      return { piccoli, sotto56, contati, largo: document.documentElement.scrollWidth - window.innerWidth };
+    }, [ambito, TOCCO]);
     registro.controlla(`${nome} a ${w}×${h}: bersagli di tocco ≥ 44×44 px`, m.piccoli.length === 0, JSON.stringify(m.piccoli));
+    if (ambito) registro.controlla(`${nome} a ${w}×${h}: i ${m.contati} comandi dello Stato fatture ≥ ${TOCCO}×${TOCCO} px`, m.contati > 0 && m.sotto56.length === 0, JSON.stringify(m.sotto56));
     registro.controlla(`${nome} a ${w}×${h}: nessuno scorrimento orizzontale`, m.largo <= 0, `${m.largo} px in più`);
     const cartella = path.join(CARTELLA, `${w}x${h}`);
     fs.mkdirSync(cartella, { recursive: true });
@@ -220,7 +229,7 @@ module.exports = {
     await F.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
     await F.pagina.waitForSelector('#sf-voce-telefoni', { timeout: 10000 }).catch(() => {});
     registro.controlla('impostazioni di F: la voce «Telefoni abilitati»', Boolean(await F.pagina.$('#sf-voce-telefoni')));
-    await misura(registro, F.pagina, '06-impostazioni-di-francesco');
+    await misura(registro, F.pagina, '06-impostazioni-di-francesco', { ambito: '.in-impostazioni[data-modulo="stato-fatture"]' });
 
     // --- §6.2 A chiede, F inquadra e abilita ---------------------------------------------------
     registro.titolo('§6.2 A chiede, F inquadra il QR dallo schermo di A e abilita; A cerca');
@@ -277,7 +286,8 @@ module.exports = {
     await A.pagina.waitForSelector('#sf-ricerca', { timeout: 20000 });
     const tA = await tessere(A.pagina, app);
     registro.controlla('A abilitato: la tessera «Stato fatture» in home', tA.includes('#/stato-fatture'), tA.join(' '));
-    await misura(registro, A.pagina, '07-home-con-stato-fatture');
+    // La tessera in home è della shell, come le altre: solo la regola dei 44.
+    await misura(registro, A.pagina, '07-home-con-stato-fatture', { ambito: null });
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await A.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
     await misura(registro, A.pagina, '03-ricerca');

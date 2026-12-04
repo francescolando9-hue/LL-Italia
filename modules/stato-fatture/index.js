@@ -295,11 +295,11 @@ async function vistaTelefoni(el) {
       <button class="btn btn-primario" id="sf-inquadra" type="button">Inquadra un telefono</button>
       <div id="sf-lettore" class="nascosto">
         <video id="sf-video" class="sf-video" playsinline muted></video>
-        <button class="btn btn-secondario btn-minore" id="sf-chiudi-lettore" type="button">Chiudi la fotocamera</button>
+        <button class="btn btn-secondario" id="sf-chiudi-lettore" type="button">Chiudi la fotocamera</button>
       </div>
       <div id="sf-trovato"></div>
       <div id="sf-esito"></div>
-      <button class="btn btn-secondario btn-minore" id="sf-aggiorna" type="button">Aggiorna l'elenco</button>
+      <button class="btn btn-secondario" id="sf-aggiorna" type="button">Aggiorna l'elenco</button>
     </section>
     <section class="scheda" id="sf-in-attesa"><h2>In attesa</h2><p class="tenue">Lettura&hellip;</p></section>
     <section class="scheda" id="sf-abilitati"><h2>Abilitati</h2><p class="tenue">Lettura&hellip;</p></section>
@@ -351,7 +351,7 @@ async function vistaTelefoni(el) {
         <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">richiesta del ${scappaHtml(oraIt(t.richiesta))}</span></div>
         <div class="sf-abilita-codice">
           <input id="sf-codice-${i}" class="sf-codice-scritto" aria-label="Codice di ${scappaHtml(t.nome)}" data-codice-di="${scappaHtml(t.telefono)}" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="Codice">
-          <button class="btn btn-successo btn-piccolo" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
+          <button class="btn btn-successo sf-btn-riga" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
         </div>
       </div>`).join('')}`}`;
     const abilitati = el.querySelector('#sf-abilitati');
@@ -359,7 +359,7 @@ async function vistaTelefoni(el) {
       <div class="sf-telefono">
         <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">abilitato il ${scappaHtml(oraIt(t.abilitato))} · ultimo uso ${t.ultimoUso ? scappaHtml(oraIt(t.ultimoUso)) : 'mai'}</span></div>
         ${t.amministratore ? '<span class="sf-telefono-sotto">amministratore</span>'
-    : `<button class="btn btn-secondario btn-piccolo" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
+    : `<button class="btn btn-secondario sf-btn-riga" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
       </div>`).join('')}`;
     el.querySelector('#sf-revocati summary').textContent = `Revocati (${elenco.revocati.length})`;
     el.querySelector('#sf-revocati div').innerHTML = elenco.revocati.length === 0 ? '<p class="tenue">Nessuno.</p>' : elenco.revocati.map(t => `
