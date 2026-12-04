@@ -21,6 +21,12 @@
 const NOME_DB = 'llitalia-dispositivo';
 const STORE = 'identita';
 const CHIAVE = 'idDispositivo';
+// Dalla 0.50.0 (specifica 0.50.0 §2) lo stesso database tiene, in uno store
+// suo, la chiave del telefono per lo Stato fatture (core/chiave-telefono.js).
+// Versione 2 del database: chi apre con la 1 un database già alla 2 riceve un
+// errore, quindi la versione si apre SOLO da qui (`apriDatabase`).
+const VERSIONE_DB = 2;
+export const STORE_CHIAVI = 'chiavi';
 
 // Dove l'identificativo viveva prima: database del modulo Bolle, accanto al
 // contatore. Si legge solo per ereditarlo; nessun modulo viene importato, così
@@ -34,19 +40,25 @@ let idPromise = null;
 function apri() {
   if (!dbPromise) {
     dbPromise = new Promise((risolvi, rifiuta) => {
-      const richiesta = indexedDB.open(NOME_DB, 1);
+      const richiesta = indexedDB.open(NOME_DB, VERSIONE_DB);
       richiesta.onupgradeneeded = () => {
         const db = richiesta.result;
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE, { keyPath: 'chiave' });
         }
+        if (!db.objectStoreNames.contains(STORE_CHIAVI)) {
+          db.createObjectStore(STORE_CHIAVI, { keyPath: 'chiave' });
+        }
       };
       richiesta.onsuccess = () => risolvi(richiesta.result);
-      richiesta.onerror = () => rifiuta(richiesta.error);
+      // Un errore non resta in memoria: la volta dopo si riprova.
+      richiesta.onerror = () => { dbPromise = null; rifiuta(richiesta.error); };
     });
   }
   return dbPromise;
 }
+
+export const apriDatabase = apri;
 
 // Identificativo lasciato dalle versioni precedenti, se c'è. Non fa rumore in
 // nessun caso: un database che non esiste, uno store che non c'è o un errore

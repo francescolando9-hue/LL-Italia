@@ -9,9 +9,12 @@ import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-compl
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
+import moduloStatoFatture from '../modules/stato-fatture/index.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
-const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni];
+// Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
+// (`visibile` nel descrittore).
+const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {
@@ -24,7 +27,7 @@ registraRotta('#/', () => {
 });
 registraRotta('#/home', el => vistaHome(el, moduli));
 registraRotta('#/benvenuto', vistaBenvenuto);
-registraRotta('#/impostazioni', vistaImpostazioniApp);
+registraRotta('#/impostazioni', el => vistaImpostazioniApp(el, moduli));
 // I numeri della pagina li dichiarano i moduli: la shell passa il registro.
 registraRotta('#/informazioni', el => vistaInformazioni(el, moduli));
 // Il QR di configurazione completo (dalla 0.46.0): un link con le impostazioni

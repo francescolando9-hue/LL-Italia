@@ -95,7 +95,9 @@ function statoFattureVero() {
         if (!r.ok) {
           // Il messaggio di SharePoint (per esempio la soglia) va nel registro.
           const testo = (await r.text().catch(() => '')).slice(0, 300);
-          throw new Error(`SharePoint GET ${r.status} ${testo}`);
+          const e = new Error(`SharePoint GET ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
         }
         return r.json();
       },

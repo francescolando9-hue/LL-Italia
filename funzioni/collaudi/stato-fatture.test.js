@@ -114,7 +114,8 @@ test('§6.2 chiedi → abilita → cerca; revoca → cerca 403; la riga si spost
   assert.deepEqual(sf.corpo.stati, STATI);
 
   const elenco = await env.sf.gestisci(richiesta(env.F, 'elenco-telefoni'));
-  assert.equal(elenco.corpo.inAttesa.length, 2);
+  assert.equal(elenco.corpo.inAttesa.length, 1, 'l\'amministratore non è fra le richieste da abilitare');
+  assert.deepEqual(elenco.corpo.abilitati.map(v => [v.nome, v.amministratore, v.codice]), [['Francesco Lando', true, '']]);
   const voceA = elenco.corpo.inAttesa.find(v => v.telefono === A.impronta);
   assert.equal(voceA.nome, 'Persona A');
   assert.equal(voceA.codice, c.corpo.codice);
@@ -283,6 +284,9 @@ test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un e
   const A = nuovoTelefono('A');
   await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
   await abilitato(env, A);
+  // Una ricerca riuscita prima: i campi sono già stati letti (e tenuti per 10
+  // minuti). La colonna sparisce dopo: deve dirlo lo stesso.
+  assert.equal((await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }))).stato, 200);
   env.finta.stato.colonne.delete('Totale');
   const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
   assert.deepEqual([r.stato, r.corpo.esito], [502, 'lista_campi_mancanti']);

@@ -222,10 +222,13 @@ export function creaStatoFatture({
     // Niente chiavi pubbliche né id dei dispositivi verso il telefono: al
     // amministratore servono nome, date e codice.
     const vista = r => ({
-      telefono: r.impronta, nome: r.Nome || '', codice: r.partizione === 'in-attesa' ? r.Codice || '' : '', richiesta: r.Richiesta || '',
-      abilitato: r.Abilitato || '', revocato: r.Revocato || '', ultimoUso: r.UltimoUso || '', amministratore: eAdmin(r.impronta),
+      telefono: r.impronta, nome: r.Nome || '', codice: r.partizione === 'in-attesa' && !eAdmin(r.impronta) ? r.Codice || '' : '', richiesta: r.Richiesta || '',
+      abilitato: r.Abilitato || (eAdmin(r.impronta) ? r.Richiesta || '' : ''), revocato: r.Revocato || '', ultimoUso: r.UltimoUso || '', amministratore: eAdmin(r.impronta),
     });
-    const di = partizione => righe.filter(r => r.partizione === partizione).map(vista)
+    // L'amministratore legge anche lui, ma la sua riga resta dove l'ha messa la
+    // richiesta: si mostra fra gli abilitati, non fra le richieste da abilitare.
+    const posto = r => (eAdmin(r.impronta) && r.partizione === 'in-attesa' ? 'abilitati' : r.partizione);
+    const di = partizione => righe.filter(r => posto(r) === partizione).map(vista)
       .sort((a, b) => String(b.abilitato || b.richiesta).localeCompare(String(a.abilitato || a.richiesta)));
     return risposta(200, { esito: 'ok', abilitati: di('abilitati'), inAttesa: di('in-attesa'), revocati: di('revocati') });
   }

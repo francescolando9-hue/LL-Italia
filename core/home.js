@@ -7,7 +7,21 @@
 // home è quella di prima. La shell non sa cosa ci finisce dentro.
 import { scappaHtml } from './impostazioni.js';
 
-export function vistaHome(el, moduli) {
+// Dalla 0.50.0 un modulo può dichiarare `visibile()`: se risponde falso, la
+// tessera non c'è (lo Stato fatture, che vede solo chi è abilitato). Anche qui
+// la shell chiede al descrittore e non sa perché; un modulo che sbaglia nella
+// risposta resta nascosto, non toglie la home agli altri.
+const sicuro = modulo => {
+  if (typeof modulo.visibile !== 'function') return true;
+  try {
+    return Boolean(modulo.visibile());
+  } catch {
+    return false;
+  }
+};
+
+export function vistaHome(el, tuttiIModuli) {
+  const moduli = tuttiIModuli.filter(sicuro);
   const inCima = moduli.filter(m => typeof m.inCima === 'function');
   const tessere = moduli.map(modulo => `
     <a class="tessera" href="#/${modulo.id}">

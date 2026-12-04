@@ -92,7 +92,19 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', chiama, or
         `$top=${PER_PAGINA}`,
         ...(continua ? [`$skiptoken=${encodeURIComponent(continua)}`] : []),
       ].join('&');
-      const pagina = await chiama(`${base}/items?${query}`);
+      let pagina;
+      try {
+        pagina = await chiama(`${base}/items?${query}`);
+      } catch (e) {
+        // Una colonna tolta dopo l'ultima lettura dei campi: SharePoint risponde
+        // 400 al `$select`. Si rileggono subito i campi, così l'errore dice
+        // quale manca invece di un «non risponde» generico.
+        if (e && e.stato === 400) {
+          campiLetti = null;
+          await controllaCampi();
+        }
+        throw e;
+      }
       let prossima = '';
       const link = pagina && pagina['odata.nextLink'];
       if (link) {
