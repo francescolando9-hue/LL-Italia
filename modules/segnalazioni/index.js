@@ -350,7 +350,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
     altre = mie.filter(s => !visibili.includes(s));
   }
   const gruppi = gruppiToccaATe(visibili);
-  const sigle = [...new Set(altre.map(s => s.commessa))].join(', ');
+  const sigle = [...new Set(altre.map(s => s.commessa))].map(c => `<span class="segn-sigla">${scappaHtml(c)}</span>`).join(', ');
   return `
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
@@ -360,7 +360,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
       <details class="segn-altre" id="segn-altre-home">
-        <summary><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${scappaHtml(sigle)}</span></summary>
+        <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
       ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}

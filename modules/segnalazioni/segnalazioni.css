@@ -114,19 +114,25 @@
 .segn-altre { border-top: 1px solid var(--bordo); }
 .segn-altre > summary {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 10px;
   min-height: var(--tocco);
-  padding: 0 16px;
+  padding: 8px 16px;
   cursor: pointer;
   list-style: none;
   font-weight: 650;
 }
 .segn-altre > summary::-webkit-details-marker { display: none; }
-.segn-altre > summary::after { content: '\203A'; font-size: 1.4rem; color: var(--testo-tenue); transition: transform 0.15s; }
-.segn-altre[open] > summary::after { transform: rotate(90deg); }
-.segn-altre-sigle { margin-left: auto; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; font-weight: 400; color: var(--testo-tenue); text-align: right; }
+/* Il testo (frase e sigle) può andare su due righe; la freccia › sta a destra
+   sulla prima, alta quanto la frase. */
+.segn-altre-testo { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+.segn-altre-freccia { flex: 0 0 auto; display: flex; align-items: center; height: 40px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); transition: transform 0.15s; }
+.segn-altre[open] > summary .segn-altre-freccia { transform: rotate(90deg); }
+/* La frase non si spezza; le sigle neppure: se non entrano accanto alla frase
+   vanno intere sotto, a sinistra. */
+.segn-altre-titolo { flex: 1 0 auto; display: flex; align-items: center; min-height: 40px; white-space: nowrap; }
+.segn-altre-sigle { flex: 0 1 auto; font-size: 0.9rem; font-weight: 400; line-height: 1.3; color: var(--app-testo-2); }
+.segn-sigla { white-space: nowrap; }
 
 .segn-letto { margin: 0; padding: 8px 16px 10px; font-size: 0.9rem; border-top: 1px solid var(--bordo); }
 

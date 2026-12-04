@@ -246,6 +246,9 @@ async function main() {
             await vai(r, '#/home', '.griglia-moduli');
             await salva(r, '01e-home-tocca-a-te-4-tutte-recenti', tema, w, h);
             await r.pagina.evaluate(() => document.querySelectorAll('details.segn-altre').forEach(d => { d.open = true; }));
+            // Il segno ruota in 0,15 s: si aspetta che finisca, come per la 01d.
+            await r.pagina.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
+            await r.pagina.waitForTimeout(500);
             await salva(r, '01f-home-tocca-a-te-4-tutte-recenti-aperta', tema, w, h);
             raccogli(r);
             await r.contesto.close();

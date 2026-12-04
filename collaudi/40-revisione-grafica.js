@@ -312,13 +312,48 @@ module.exports = {
     // la riga dice «N segnalazioni, nessuna ferma»; con almeno una ferma resta
     // «Altre N segnalazioni».
     registro.titolo('«Tocca a te» con 4 segnalazioni recenti: «4 segnalazioni, nessuna ferma»');
-    const quattro = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0), segnalazione('MNG', '2A', 'Rubinetto cucina', 1),
+    const quattro = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0), segnalazione('SNZ2.1', '2A', 'Rubinetto cucina', 1),
       segnalazione('MAR', '1B', 'Presa salone', 0), segnalazione('MAR', '3C', 'Crepa intonaco bagno', 2)]);
     await quattro.pagina.goto(app.indirizzo + '/index.html#/home');
     await quattro.pagina.waitForSelector('#tocca-a-te');
     const r4 = await leggiToccaATe(quattro.pagina);
     registro.controlla('la riga dice «4 segnalazioni, nessuna ferma», chiusa, senza «Altre»',
       r4.subito.righe.length === 0 && r4.subito.altre && /^4 segnalazioni, nessuna ferma/.test(r4.subito.altre.testo) && !/Altre/.test(r4.subito.altre.testo) && !r4.subito.altre.aperta, JSON.stringify(r4.subito));
+    // Terzo controllo del Designer (04/12/2026): la frase non si spezza, le sigle
+    // non si spezzano (se non entrano accanto alla frase vanno intere sotto, in
+    // app-testo-2), la freccia › resta a destra sulla prima riga.
+    for (const larghezza of [390, 360]) {
+      await quattro.pagina.setViewportSize({ width: larghezza, height: 800 });
+      const g = await quattro.pagina.evaluate(() => {
+        const s = document.querySelector('#tocca-a-te .segn-altre > summary');
+        const t = s.querySelector('.segn-altre-titolo');
+        const righe = el => new Set([...el.getClientRects()].map(x => Math.round(x.top))).size;
+        const rt = t.getBoundingClientRect();
+        const sigle = [...s.querySelectorAll('.segn-sigla')].map(x => {
+          const r = x.getBoundingClientRect();
+          return { testo: x.textContent.trim(), nowrap: getComputedStyle(x).whiteSpace === 'nowrap', righe: righe(x), sotto: r.top >= rt.bottom - 1, mezzoTop: Math.round(r.top + r.height / 2), colore: getComputedStyle(x).color };
+        });
+        const prova = document.createElement('span'); prova.style.color = 'var(--app-testo-2)'; document.body.appendChild(prova);
+        const testo2 = getComputedStyle(prova).color; prova.remove();
+        const rf = s.querySelector('.segn-altre-freccia').getBoundingClientRect();
+        const rs = s.getBoundingClientRect();
+        const rsig = sigle.length ? s.querySelector('.segn-altre-sigle').getBoundingClientRect() : null;
+        return {
+          frase: righe(t), fraseNowrap: getComputedStyle(t).whiteSpace === 'nowrap', alt: Math.round(rt.height), sigle, testo2,
+          freccia: { centro: Math.round(rf.top + rf.height / 2 - rt.top - rt.height / 2), aDestra: Math.round(rs.right - rf.right), sigleASinistra: rsig ? rsig.right <= rf.left + 1 : true },
+          scorre: s.scrollWidth > s.clientWidth + 1, rs: Math.round(rs.width),
+          fraseDentro: rt.right <= rs.right,
+        };
+      });
+      registro.dice(`riga a ${larghezza}`, JSON.stringify(g));
+      registro.controlla(`a ${larghezza} la frase «N segnalazioni, nessuna ferma» sta su una riga sola`, g.frase === 1 && g.fraseNowrap && g.alt <= 48, JSON.stringify(g));
+      registro.controlla(`a ${larghezza} ogni sigla (BOS, CED, DUN1…) sta intera su una riga, in app-testo-2`,
+        g.sigle.length === 3 && g.sigle.every(x => x.righe === 1 && x.nowrap && x.colore === g.testo2), JSON.stringify(g.sigle));
+      registro.controlla(`a ${larghezza} le sigle stanno accanto alla frase o intere sotto, senza uscire dalla riga`,
+        g.sigle.every(x => x.sotto) || g.sigle.every(x => !x.sotto && Math.abs(x.mezzoTop - g.sigle[0].mezzoTop) <= 1), JSON.stringify(g.sigle));
+      registro.controlla(`a ${larghezza} la freccia › sta a destra sulla prima riga (centrata sulla riga della frase, a 8–24 px dal bordo destro)`,
+        Math.abs(g.freccia.centro) <= 2 && g.freccia.aDestra >= 8 && g.freccia.aDestra <= 24 && g.freccia.sigleASinistra && !g.scorre && g.fraseDentro, JSON.stringify(g.freccia));
+    }
     errori.push(...quattro.errori);
     await quattro.contesto.close();
 
