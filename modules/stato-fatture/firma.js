@@ -1,6 +1,6 @@
 // La stringa che il telefono firma (dalla 0.50.0). È la SECONDA copia di
 // `testoDaFirmare` di funzioni/src/stato-fatture.js: le funzioni girano su
-// Azure e l'app nel browser, e non condividono file. Il collaudo 41 le
+// Azure e l'app nel browser, e non condividono file. Il collaudo 42 le
 // confronta su più richieste: se divergono, nessuna firma passa più, e il
 // collaudo lo dice prima del telefono.
 export const VERSIONE_FIRMA = 'llitalia-stato-fatture-1';

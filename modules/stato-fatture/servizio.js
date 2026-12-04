@@ -38,7 +38,7 @@ export function salvaStatoLocale(modifiche) {
 }
 
 // --- Le frasi: una per caso (regola «un messaggio d'errore dice il caso
-// preciso»). Il collaudo 41 controlla che ogni esito che la funzione può dare
+// preciso»). Il collaudo 42 controlla che ogni esito che la funzione può dare
 // abbia la sua.
 export const FRASI = {
   rete: 'Serve la connessione.',

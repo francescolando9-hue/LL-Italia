@@ -48,7 +48,7 @@ const risposta = (stato, corpo) => ({ stato, corpo });
 
 // --- La stringa che si firma ---------------------------------------------------
 // La stessa, carattere per carattere, in modules/stato-fatture/firma.js: il
-// collaudo 40 le confronta. Oggetti con le chiavi in ordine, così l'ordine in
+// collaudo 42 le confronta. Oggetti con le chiavi in ordine, così l'ordine in
 // cui l'app ha scritto i parametri non cambia la firma.
 export function ordinato(v) {
   if (Array.isArray(v)) return v.map(ordinato);

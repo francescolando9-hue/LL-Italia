@@ -180,10 +180,14 @@ export function segnalazioniDelTelefono(dalServer, elementi) {
   const passi = elementi.filter(p => !invio.eAccessorio(p));
   const fotoLocali = idSeg => elementi.filter(p => invio.eFoto(p) && p.idSegnalazione === idSeg
     && !(p.stato === 'inviata' && invio.RIFIUTI_DEFINITIVI[p.esitoServer])).length;
+  // Dalla 0.49.1: una segnalazione che il server ha detto tolta (un suo passo è
+  // stato rifiutato con `segnalazione_tolta`) non si ricostruisce dall'apertura
+  // rimasta in coda: resterebbe in «Tocca a te» per sempre.
+  const tolte = new Set(elementi.filter(p => p.esitoServer === 'segnalazione_tolta').map(p => p.idSegnalazione));
   for (const p of passi) {
     if (p.stato === 'inviata' && p.esitoServer !== 'ok' && p.esitoServer !== 'gia_presente') continue;
     let s = perId.get(p.idSegnalazione);
-    if (p.azione === 'apertura' && !s) {
+    if (p.azione === 'apertura' && !s && !tolte.has(p.idSegnalazione)) {
       s = {
         id: null, idSegnalazione: p.idSegnalazione, commessa: p.commessa, ambito: p.ambito, piano: p.piano,
         unita: p.unita, parteComune: p.parteComune, titolo: p.titolo || '', testo: p.testo, apertaDa: p.autore, apertaIl: '',

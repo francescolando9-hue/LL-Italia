@@ -360,7 +360,7 @@ modules/segnalazioni/ modulo Segnalazioni (0.43.0): apre, passa, chiude, riapre;
                       «Tocca a te» in cima alla home (inCima), dettatura
 modules/stato-fatture/ modulo Stato fatture (0.50.0): richiesta d'accesso col QR,
                       telefoni abilitati, ricerca; firma in firma.js (seconda copia
-                      di quella delle funzioni, confrontata dal collaudo 41)
+                      di quella delle funzioni, confrontata dal collaudo 42)
 core/chiave-telefono.js  la chiave ECDSA del telefono, non esportabile
 funzioni/             le Azure Functions: Segnalazioni (regole pure in src/regole.js,
                       archivio SharePoint in src/sharepoint.js) e Stato fatture

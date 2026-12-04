@@ -21,7 +21,7 @@
 // Santovito (senza indirizzo) → 1 riga Task: IdTask Segnalazione+8+12
 // cifre+«-01», Pending, MNG, paolo.sanzarello@, titolo «… — per Enzo
 // Santovito», senza Scadenza, Origine «Segnalazione AAAAMMGGHHMM»; scritture
-// nell'ordine crea, taskrif; TaskRif = [1]. Scheda: «in arrivo in Planner» e
+// nell'ordine crea, taskrif; TaskRif = [1]. Scheda: «in preparazione» (dalla 0.49.1) e
 // «Cambia la data». Data messa a 20/12 → Scadenza 20261220, 1 scrittura
 // «scadenza» del solo campo. Data cambiata da un altro → frase «Qualcuno ha
 // cambiato la data», valore invariato. Riga in Errore → l'Esito a video e
@@ -119,7 +119,7 @@ module.exports = {
     await scheda(seg1.IdSegnalazione, 1);
     await aiuto.attendi(p, () => document.querySelector('#segn-todo-righe [data-id-task]'), 'to do nella scheda', 30000);
     const rigaVista = await p.$eval('#segn-todo-righe [data-id-task]', li => li.innerText.replace(/\s+/g, ' '));
-    registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /in arrivo in Planner/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
+    registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /in preparazione/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
     const scrittePrima = archivio.stato.scrittureTask.length;
     await p.fill('#segn-todo-righe [data-entro]', '2026-12-20');
     await p.click('#segn-todo-righe [data-cambia-entro]');
