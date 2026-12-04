@@ -553,6 +553,44 @@ module.exports = {
       errori.push(...t.errori);
       await t.contesto.close();
     }
+    // Capitolo «App di cantiere», «QR»: ogni QR ha almeno 4 moduli di margine bianco
+    // su tutti i lati. Qui il QR di «Configura un altro telefono» (Condividi tutto),
+    // misurato dai pixel come quello dello Stato fatture (collaudo 42).
+    registro.titolo('QR di «Configura un altro telefono»: zona bianca di almeno 4 moduli per lato, nei due temi');
+    for (const tema of TEMI) {
+      const t = await telefono(browser, app, flow, { colorScheme: tema === 'scuro' ? 'dark' : 'light', tema });
+      for (const [w, h] of MISURE) {
+        await t.pagina.setViewportSize({ width: w, height: h });
+        await t.pagina.goto(app.indirizzo + '/index.html#/condividi-tutto');
+        await t.pagina.waitForSelector('#qr svg', { timeout: 15000 });
+        await t.pagina.waitForTimeout(300);
+        const elemento = await t.pagina.$('#qr svg');
+        const png = await elemento.screenshot();
+        const unitaDelModulo = 3; // cellSize del QR di Condividi tutto
+        const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
+        const m = await t.pagina.evaluate(async ({ dati, vb: lato, modulo }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${dati}`;
+          await img.decode();
+          const tela = document.createElement('canvas');
+          tela.width = img.width; tela.height = img.height;
+          const c = tela.getContext('2d');
+          c.drawImage(img, 0, 0);
+          const px = c.getImageData(0, 0, img.width, img.height).data;
+          let sx = img.width, sy = img.height, ex = -1, ey = -1;
+          for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) {
+            const i = (y * img.width + x) * 4;
+            if ((px[i] + px[i + 1] + px[i + 2]) / 3 < 128) { sx = Math.min(sx, x); sy = Math.min(sy, y); ex = Math.max(ex, x); ey = Math.max(ey, y); }
+          }
+          const cella = modulo * img.width / lato;
+          return { moduli: Math.min(sx, sy, img.width - 1 - ex, img.height - 1 - ey) / cella, unPixel: 1 / cella };
+        }, { dati: png.toString('base64'), vb, modulo: unitaDelModulo });
+        registro.controlla(`a ${w}×${h}, tema ${tema}, zona bianca attorno al QR di Condividi tutto ≥ 4 moduli per lato (tolleranza: un pixel di bordo sfumato)`, m.moduli + m.unPixel >= 4, `${m.moduli.toFixed(2)} moduli, un pixel = ${m.unPixel.toFixed(2)}`);
+      }
+      errori.push(...t.errori);
+      await t.contesto.close();
+    }
+
     // «Passa» senza persona scelta: l'errore si vede, non resta in cima a una pagina scorsa.
     registro.titolo('Scheda: «Passa» senza scegliere chi, a fine pagina, mostra l’errore nello schermo');
     for (const [w, h] of MISURE) {

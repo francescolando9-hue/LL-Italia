@@ -158,7 +158,7 @@ export async function vistaCondividiTutto(el, moduli) {
     const codice = qrcode(0, 'L');
     codice.addData(link);
     codice.make();
-    contenitore.innerHTML = codice.createSvgTag({ cellSize: 3, margin: 8, scalable: true });
+    contenitore.innerHTML = codice.createSvgTag({ cellSize: 3, margin: 12, scalable: true });
   } catch {
     contenitore.innerHTML = navigator.onLine
       ? '<p class="avviso avviso-errore">Codice non generabile su questo telefono: usa il pulsante «Copia il link» qui sotto.</p>'

@@ -282,8 +282,8 @@ Dal capitolo «App di cantiere» del master grafico del gruppo (la tabella dei c
 - **Misure:** ogni comando si tocca su almeno 56 px (nelle pagine con la barra in basso i secondari si vedono alti 54 e prendono il tocco su 56 con un margine invisibile); un solo pulsante pieno per pagina, o solo quelli della barra; il verde pieno è `#067A37` (bianco su verde 5,46:1); le pillole di stato hanno il testo del tema e il colore nel bordo da 2 px.
 - **Home:** «Tocca a te» mostra al massimo 3 segnalazioni (le ferme prima) e, sotto, «Altre N segnalazioni» con le sigle dei cantieri, che si apre; nella pagina Segnalazioni l'elenco resta intero.
 - **Stato fatture:** dopo «Cerca» restano i risultati, con in cima le etichette di ciò che hai cercato (cantiere, stato, fornitore): toccandone una torni alla ricerca con quel campo pronto. Importi col punto delle migliaia anche a quattro cifre e col meno per i negativi; la nota sulla lista in fondo.
-- **QR dello Stato fatture:** il margine bianco è di 4 moduli per lato (era 1: `margin` del generatore è in unità dell'SVG, non in moduli), in chiaro e in scuro.
-- **Punti aperti:** il calendario di «Bolle inviate» ha le celle da circa 49 px (il capitolo non dice niente); il QR di «Configura un altro telefono» ha un margine di 2,7 moduli; le soglie di «Tocca a te» si rivedono il 03/01/2027.
+- **QR (Stato fatture e «Configura un altro telefono»):** il margine bianco è di 4 moduli per lato (era 1 e 2,7: `margin` del generatore è in unità dell'SVG, non in moduli), in chiaro e in scuro.
+- **Punti aperti:** il calendario di «Bolle inviate» ha le celle da circa 49 px (il capitolo non dice niente); le soglie di «Tocca a te» si rivedono il 03/01/2027.
 
 **Prova da telefono:** Impostazioni → «Tema dello schermo» → «Scuro»: tutta l'app diventa blu-notte; con «Automatico» segue il telefono. Le schermate per il Designer si rifanno con `DESTINAZIONE=<cartella> node collaudi/schermate-0510.js` (dati inventati; non è un collaudo).
 
