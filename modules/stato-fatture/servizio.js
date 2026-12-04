@@ -1,0 +1,170 @@
+// Il collegamento del modulo Stato fatture con la funzione `stato-fatture`
+// (dalla 0.50.0, specifica 0.50.0 §3 e §4).
+//
+// Indirizzo e codice: quelli delle segnalazioni, già sui telefoni col QR di
+// configurazione (regola della 0.46.0: il QR resta uno, non si rifà niente).
+// La shell li dà con `accessoServer()`; l'indirizzo della funzione è quello
+// dell'elenco con `stato-fatture` al posto di `segnalazioni-elenco`, con la
+// stessa chiave (`code=`).
+//
+// Niente copie dei risultati (§4): nessuna risposta va in IndexedDB, in
+// localStorage o nella cache del service worker (che le richieste POST non le
+// tocca, e quelle verso `stato-fatture` le lascia andare comunque in rete).
+// Sul telefono resta solo lo STATO dell'accesso (abilitato, amministratore),
+// per sapere se mostrare il modulo in home: non è un dato della lista, e il
+// server lo ricontrolla a ogni richiesta.
+import { accessoServer } from '../../core/storico-server.js';
+import { chiaveTelefono, firmaConTelefono, chiaveSupportata, inBase64Url } from '../../core/chiave-telefono.js';
+import { testoDaFirmare } from './firma.js';
+
+const CHIAVE_STATO = 'llitalia.statoFatture';
+const SCADENZA_MS = 20000;
+
+// --- Stato dell'accesso, sul telefono ------------------------------------------
+export function statoLocale() {
+  try {
+    return JSON.parse(localStorage.getItem(CHIAVE_STATO)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function salvaStatoLocale(modifiche) {
+  const dati = { ...(statoLocale() || {}), ...modifiche, controllatoIl: new Date().toISOString() };
+  try {
+    localStorage.setItem(CHIAVE_STATO, JSON.stringify(dati));
+  } catch { /* memoria piena: si ricontrolla la volta dopo */ }
+  return dati;
+}
+
+// --- Le frasi: una per caso (regola «un messaggio d'errore dice il caso
+// preciso»). Il collaudo 42 controlla che ogni esito che la funzione può dare
+// abbia la sua.
+export const FRASI = {
+  rete: 'Serve la connessione.',
+  non_configurato: 'Su questo telefono l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
+  chiave_non_supportata: 'Questo browser non sa custodire la chiave del telefono: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
+  scaduta: 'Il server non ha risposto in tempo: riprova.',
+  token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
+  telefono_sconosciuto: 'Il server non conosce questo telefono: chiedi l\'accesso.',
+  non_abilitato: 'Questo telefono non è abilitato allo Stato fatture.',
+  istante_fuori_finestra: 'L\'ora di questo telefono è sbagliata di più di 2 minuti: correggila nelle impostazioni del telefono e riprova.',
+  firma_non_valida: 'Il server non ha riconosciuto la firma di questo telefono: chiedi di nuovo l\'accesso.',
+  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+  impronta_diversa: 'La chiave di questo telefono non corrisponde alla sua impronta: chiedi di nuovo l\'accesso.',
+  chiave_non_valida: 'Il server non accetta la chiave di questo telefono.',
+  non_amministratore: 'Solo Francesco può abilitare e revocare i telefoni.',
+  codice_diverso: 'Il codice non è quello della richiesta: fai mostrare di nuovo il QR a quel telefono.',
+  non_in_attesa: 'Quel telefono non ha una richiesta in attesa: deve chiedere di nuovo l\'accesso.',
+  amministratore_non_revocabile: 'Il telefono di Francesco non si revoca da qui.',
+  filtro_mancante: 'Scegli almeno un cantiere, uno stato o un fornitore.',
+  fornitore_corto: 'Per il fornitore scrivi almeno 3 lettere.',
+  lista_campi_mancanti: 'La lista dello Stato fatture è cambiata e non si legge più: avvisa Francesco.',
+  lista_soglia: 'La ricerca tocca troppe fatture insieme: aggiungi un cantiere o un fornitore.',
+  lista_non_trovata: 'Il server non trova la lista dello Stato fatture: avvisa Francesco.',
+  lista_accesso_negato: 'Il server non ha il permesso di leggere la lista dello Stato fatture: avvisa Francesco.',
+  errore_lista: 'La lista dello Stato fatture non risponde: riprova fra qualche minuto.',
+  chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo dello Stato fatture: avvisa Francesco.',
+  funzione_assente: 'Il server non ha ancora lo Stato fatture: avvisa Francesco.',
+  codice_da_scrivere: 'Scrivi il codice di 6 caratteri che vedi sotto il QR, sullo schermo di chi ha chiesto.',
+  database_bloccato: 'L\'app è aperta anche in un\'altra scheda o finestra con una versione vecchia: chiudila e riprova.',
+  errore_telefoni: 'Il server non riesce a leggere i telefoni abilitati: riprova fra qualche minuto.',
+  payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
+  errore_avvio: 'Il server dello Stato fatture non è partito: avvisa Francesco.',
+  inatteso: 'Il server ha risposto in modo inatteso.',
+};
+
+export function fraseDi(errore) {
+  const caso = errore && errore.caso in FRASI ? errore.caso : 'inatteso';
+  const tecnico = [errore && errore.caso, errore && errore.stato ? `HTTP ${errore.stato}` : '', errore && errore.campo ? `campo ${errore.campo}` : '']
+    .filter(Boolean).join(', ');
+  return caso === 'rete' ? FRASI.rete : `${FRASI[caso]}${tecnico ? ` (${tecnico})` : ''}`;
+}
+
+function errore(caso, extra = {}) {
+  const e = new Error(caso);
+  e.caso = caso;
+  Object.assign(e, extra);
+  return e;
+}
+
+// --- Indirizzo -------------------------------------------------------------------
+export function indirizzoStatoFatture() {
+  const a = accessoServer();
+  if (!a) return null;
+  let url;
+  try {
+    url = new URL(a.indirizzo);
+  } catch {
+    return null;
+  }
+  if (!/\/segnalazioni-elenco\/?$/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/segnalazioni-elenco\/?$/, 'stato-fatture');
+  return { indirizzo: url.toString(), token: a.token };
+}
+
+export function disponibile() {
+  if (!chiaveSupportata()) return 'chiave_non_supportata';
+  if (!indirizzoStatoFatture()) return 'non_configurato';
+  return '';
+}
+
+// --- La richiesta firmata -----------------------------------------------------------
+export async function chiama(azione, parametri = {}, { conChiavePubblica = false } = {}) {
+  const manca = disponibile();
+  if (manca) throw errore(manca);
+  if (navigator.onLine === false) throw errore('rete');
+  const { indirizzo, token } = indirizzoStatoFatture();
+  const chiave = await chiaveTelefono({ crea: azione === 'chiedi' });
+  if (!chiave) throw errore('telefono_sconosciuto');
+  const corpo = {
+    token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: inBase64Url(crypto.getRandomValues(new Uint8Array(18))), parametri,
+  };
+  corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  if (conChiavePubblica || azione === 'chiedi') corpo.chiavePubblica = chiave.spki;
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
+  let r;
+  try {
+    r = await fetch(indirizzo, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+      cache: 'no-store',
+      signal: controllo.signal,
+    });
+  } catch (e) {
+    throw errore(e && e.name === 'AbortError' ? 'scaduta' : 'rete');
+  } finally {
+    clearTimeout(timer);
+  }
+  let dati = null;
+  try {
+    dati = await r.json();
+  } catch {
+    dati = null;
+  }
+  // Un 401 o un 404 senza JSON non viene dalla funzione ma da Azure davanti a
+  // lei: la chiave `?code=` rifiutata, o la funzione non pubblicata.
+  if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
+  if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
+  if (!r.ok || !dati || (dati.esito !== 'ok' && dati.esito !== 'in_attesa' && !String(dati.esito || '').startsWith('gia_'))) {
+    throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo });
+  }
+  return dati;
+}
+
+// Ricontrolla l'accesso sul server e aggiorna lo stato sul telefono.
+// Restituisce lo stato aggiornato, o lancia l'errore.
+export async function aggiornaStato() {
+  try {
+    const s = await chiama('stato');
+    return { ...salvaStatoLocale({ chiesto: true, abilitato: s.abilitato, amministratore: s.amministratore, partizione: s.partizione }), risposta: s };
+  } catch (e) {
+    // Un telefono che il server non conosce, o non riconosce, non è abilitato.
+    if (['telefono_sconosciuto', 'non_abilitato', 'firma_non_valida'].includes(e.caso)) {
+      salvaStatoLocale({ abilitato: false, amministratore: false, partizione: '' });
+    }
+    throw e;
+  }
+}

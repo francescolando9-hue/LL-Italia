@@ -274,6 +274,20 @@ Decisione di Francesco del 03/12/2026 sulle proposte della revisione grafica: s�
 
 **Prova da telefono:** con tre o più segnalazioni che ti toccano su cantieri diversi, la home le mostra raggruppate per cantiere, quella che aspetta da più tempo in alto e in rosso se ferma da una settimana; nessun «n.» nelle righe. In ⚙ c'è «Mostra il codice QR»; nelle impostazioni di Bolle e Foto non c'è più il QR e indirizzo e codice stanno dietro «Dati tecnici». In Informazioni l'identificativo del telefono.
 
+## Modulo «Stato fatture» (dalla 0.50.0)
+
+Specifica 0.50.0 approvata da Francesco il 03/12/2026 («il telefono è la chiave»), con i chiarimenti dello sviluppo confermati la sera stessa. La lista «Stato fatture» la crea e la scrive l'area Fatture: l'app la **legge e basta**, attraverso la funzione `stato-fatture`.
+
+- **Chi non è abilitato non vede niente:** né la tessera in home né una voce nelle impostazioni, e nessuna domanda dopo l'aggiornamento. Un telefono che non ha mai chiesto l'accesso non manda richieste e non crea chiavi.
+- **La richiesta parte da un link diretto**, `…/#/stato-fatture`, che Francesco manda ai lettori. Il link non passa dal benvenuto: si sceglie il nome dagli operatori più «Segreteria» e «Contabilità» (solo qui; Foto, Bolle e Segnalazioni non cambiano), si tocca «Chiedi l'accesso», e il telefono — o il browser del PC — mostra un QR, un codice di 6 caratteri e «Fai inquadrare a Francesco».
+- **La chiave del telefono** (`core/chiave-telefono.js`): una coppia ECDSA P-256 creata con WebCrypto, **non esportabile**, in IndexedDB (`llitalia-dispositivo`, store `chiavi`, versione 2 del database). L'impronta è lo SHA-256 della chiave pubblica in base64url; il QR contiene solo `LLISF1:<impronta>:<codice>`. Cancellando i dati del browser la chiave sparisce e il telefono va riabilitato.
+- **Francesco** (amministratore: la sua impronta sta nell'impostazione `STATO_FATTURE_AMMINISTRATORI` delle funzioni) ha in ⚙ la voce «Telefoni abilitati»: «Inquadra un telefono» legge il QR con la fotocamera (dove il browser ha `BarcodeDetector`: Chrome su Android), mostra nome e data della richiesta e poi «Abilita». Dove il browser non legge i QR (Safari su iPhone) si abilita dall'elenco «In attesa» **scrivendo il codice** di 6 caratteri che si legge sullo schermo di chi ha chiesto: il server non lo manda al telefono di Francesco, così il codice resta la prova che il telefono era davanti a lui (codice sbagliato → «Il codice non è quello della richiesta»). Per ogni abilitato: nome, data, ultimo uso e «Revoca» (due tocchi). «Aggiorna l'elenco» rilegge le richieste.
+- **La ricerca:** per cantiere (l'elenco dei cantieri dell'app), per stato (i 7 valori della lista, che manda la funzione) e per fornitore (le prime lettere, almeno 3), anche insieme. 50 righe alla volta, con «Altre». Ogni riga: fornitore, totale in euro, numero e data, cantiere (tutte le commesse), stato a parole e «pagata il». In testa «Lista aggiornata il …», letta dalla descrizione della lista, e la descrizione intera.
+- **Niente copie** (§4): i risultati stanno solo nella pagina aperta; nessuna risposta in cache, in IndexedDB o in localStorage. Sul telefono resta solo se è abilitato o amministratore, per la tessera; il server lo ricontrolla a ogni richiesta. Senza rete: «Serve la connessione.», e niente di più.
+- **La funzione** `POST /api/stato-fatture` (`funzioni/src/stato-fatture.js`): chiave della funzione nell'indirizzo, codice di accesso delle segnalazioni nel corpo e **firma del telefono** su azione, impronta, istante, nonce e parametri; istante entro 2 minuti, nonce mai visto. Telefoni nella tabella `TelefoniStatoFatture` su `AzureWebJobsStorage` (partizioni `abilitati`, `in-attesa`, `revocati`; la revoca sposta la riga e resta la data). Lista letta col REST di SharePoint e l'identità gestita (`funzioni/src/lista-stato-fatture.js`): filtri solo su colonne indicizzate, `$top=50`, a pagine; un campo mancante dà un errore che lo nomina; soglia, lista non trovata e accesso negato hanno ciascuno la sua frase. La lista si legge per titolo (`LISTA_STATO_FATTURE`, di norma `StatoFatture`) o, se c'è, per id (`LISTA_STATO_FATTURE_ID`), che resiste a una rinomina. Un 401 o un 404 senza JSON vengono da Azure davanti alla funzione (chiave dell'indirizzo rifiutata, funzione non pubblicata) e hanno la loro frase. Il database del dispositivo passa dalla versione 1 alla 2: se un'altra scheda con l'app vecchia lo tiene aperto, l'app lo dice («chiudila e riprova») invece di restare appesa (collaudo 43). Ogni ricerca scrive nel registro impronta, nome e filtri, non i risultati. L'indirizzo è quello dell'elenco delle segnalazioni con `stato-fatture` al posto di `segnalazioni-elenco`: il QR di configurazione resta uno.
+
+**Prova da telefono:** apri `…/#/stato-fatture` su un telefono configurato, scegli il nome e tocca «Chiedi l'accesso»: compare il QR. Sul telefono di Francesco, ⚙ → «Telefoni abilitati» → «Inquadra un telefono», inquadra e tocca «Abilita». Sul primo telefono «Controlla se sei abilitato»: si apre la ricerca, e in home c'è la tessera «Stato fatture». Cerca un cantiere, poi «Altre». Revoca da Francesco: la ricerca dopo dice che il telefono non è abilitato e la tessera sparisce.
+
 ## Collaudi
 
 Le prove automatiche stanno in `collaudi/`: guidano l'app da un browser vero, come farebbe un telefono, e **dicono i numeri** invece di limitarsi a passare.
@@ -344,8 +358,14 @@ modules/bolle/        modulo Bolle: vista, coda IndexedDB, compressione, invio, 
 modules/foto/         modulo Foto cantiere: due categorie, coda propria, invio
 modules/segnalazioni/ modulo Segnalazioni (0.43.0): apre, passa, chiude, riapre;
                       «Tocca a te» in cima alla home (inCima), dettatura
-funzioni/             le due Azure Functions delle Segnalazioni: regole pure in src/regole.js,
-                      archivio SharePoint in src/sharepoint.js, collaudi con node --test
+modules/stato-fatture/ modulo Stato fatture (0.50.0): richiesta d'accesso col QR,
+                      telefoni abilitati, ricerca; firma in firma.js (seconda copia
+                      di quella delle funzioni, confrontata dal collaudo 42)
+core/chiave-telefono.js  la chiave ECDSA del telefono, non esportabile
+funzioni/             le Azure Functions: Segnalazioni (regole pure in src/regole.js,
+                      archivio SharePoint in src/sharepoint.js) e Stato fatture
+                      (src/stato-fatture.js, src/lista-stato-fatture.js);
+                      collaudi con node --test "collaudi/*.test.js"
 collaudi/             prove automatiche su browser vero (node collaudi/esegui.js)
 collaudi/riservatezza.js  controllo di riservatezza (vedi sopra), senza browser
 .githooks/pre-commit  lo stesso controllo prima del commit (git config core.hooksPath .githooks)

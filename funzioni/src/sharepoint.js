@@ -69,7 +69,7 @@ const CAMPI_INTERVENTO = ['ID', 'IdSegnalazione', 'IdClient', 'Azione', 'Operato
 
 let tokenInCache = null;
 
-async function tokenSharePoint(sito) {
+export async function tokenSharePoint(sito) {
   if (tokenInCache && tokenInCache.scade - Date.now() > 5 * 60 * 1000) return tokenInCache.valore;
   const risorsa = new URL(sito).origin;
   const indirizzo = `${process.env.IDENTITY_ENDPOINT}?resource=${encodeURIComponent(risorsa)}&api-version=2019-08-01`;

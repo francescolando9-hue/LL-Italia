@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.49.0';
+const VERSIONE = '0.50.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -79,6 +79,11 @@ const RISORSE = [
   './modules/segnalazioni/immagini.js',
   './modules/segnalazioni/todo.js',
   './modules/segnalazioni/notifiche.js',
+  './core/chiave-telefono.js',
+  './modules/stato-fatture/index.js',
+  './modules/stato-fatture/servizio.js',
+  './modules/stato-fatture/firma.js',
+  './modules/stato-fatture/stato-fatture.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -173,6 +178,10 @@ self.addEventListener('notificationclick', evento => {
 
 self.addEventListener('fetch', evento => {
   const { request } = evento;
+  // Lo Stato fatture (dalla 0.50.0, specifica §4) va sempre in rete e non
+  // passa mai dalla cache: le sue richieste sono POST verso le funzioni, che
+  // qui sotto non si toccano già; la riga lo dice anche per una GET futura.
+  if (new URL(request.url).pathname.endsWith('/api/stato-fatture')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (new URL(request.url).pathname.includes(PERCORSO_HEIC)) {

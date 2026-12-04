@@ -84,7 +84,10 @@ export function vistaBenvenuto(el) {
 // Dalla 0.49.0 (revisione grafica, proposte 11 e 12): qui restano il nome e il
 // QR, che è uno solo per tutta l'app; l'identificativo del telefono è passato
 // in Informazioni, dove sta il resto di ciò che serve al supporto.
-export function vistaImpostazioniApp(el) {
+// Dalla 0.50.0 un modulo può dichiarare `inImpostazioni(el)`: la shell gli dà
+// un riquadro sotto il nome e il modulo decide se disegnarci qualcosa (lo Stato
+// fatture: «Telefoni abilitati», solo per Francesco). Come `inCima` in home.
+export function vistaImpostazioniApp(el, moduli = []) {
   el.innerHTML = `
     <section class="scheda">
       <h2>Impostazioni app</h2>
@@ -98,6 +101,7 @@ export function vistaImpostazioniApp(el) {
       </form>
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
     </section>
+    ${moduli.filter(m => typeof m.inImpostazioni === 'function').map(m => `<div class="in-impostazioni" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
     <section class="scheda" id="configura-altro">
       <h2>Configura un altro telefono</h2>
       <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
@@ -112,6 +116,10 @@ export function vistaImpostazioniApp(el) {
     impostazioniApp.autore = autore;
     el.querySelector('#conferma').classList.remove('nascosto');
   });
+  for (const modulo of moduli.filter(m => typeof m.inImpostazioni === 'function')) {
+    const riquadro = el.querySelector(`.in-impostazioni[data-modulo="${modulo.id}"]`);
+    Promise.resolve().then(() => modulo.inImpostazioni(riquadro)).catch(() => { riquadro.innerHTML = ''; });
+  }
 }
 
 export function scappaHtml(testo) {
