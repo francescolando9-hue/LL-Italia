@@ -333,6 +333,13 @@ const gruppoHtml = g => `
           <ul class="segn-elenco">${g.elenco.map(rigaSegnalazione).join('')}</ul>
         </div>`;
 
+// Il titolo della riga che si apre. Con almeno una ferma sopra: «Altre N
+// segnalazioni»; senza nessuna ferma c'è solo la riga e dice «N segnalazioni,
+// nessuna ferma» (Francesco, 04/12/2026 19:2x).
+const titoloAltre = (n, ferme) => (ferme === 0
+  ? `${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'}, nessuna ferma`
+  : (n === 1 ? 'Un\'altra segnalazione' : `Altre ${n} segnalazioni`));
+
 export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
   let visibili = mie;
   let altre = [];
@@ -353,7 +360,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
       <details class="segn-altre" id="segn-altre-home">
-        <summary><span class="segn-altre-titolo">${altre.length === 1 ? 'Un\'altra segnalazione' : `Altre ${altre.length} segnalazioni`}</span><span class="segn-altre-sigle">${scappaHtml(sigle)}</span></summary>
+        <summary><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${scappaHtml(sigle)}</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
       ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
@@ -376,7 +383,7 @@ function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}

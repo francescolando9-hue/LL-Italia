@@ -302,11 +302,25 @@ module.exports = {
     registro.controlla('sopra le tessere', r1.sopraTessere);
     // Alternativa A (0.51.0): nessuna ferma, quindi in home c'è solo la riga
     // «Altre», da 56 px, chiusa, col nome del cantiere.
-    registro.controlla('in home nessuna riga subito a vista, solo «Un’altra segnalazione» chiusa, ≥ 56 px, con MNG',
-      r1.subito.righe.length === 0 && r1.subito.altre && /Un.altra segnalazione/.test(r1.subito.altre.testo)
+    registro.controlla('in home nessuna riga subito a vista, solo «1 segnalazione, nessuna ferma» chiusa, ≥ 56 px, con MNG',
+      r1.subito.righe.length === 0 && r1.subito.altre && /^1 segnalazione, nessuna ferma/.test(r1.subito.altre.testo)
       && /MNG/.test(r1.subito.altre.testo) && !r1.subito.altre.aperta && r1.subito.altre.altezza >= 56, JSON.stringify(r1.subito));
     errori.push(...uno.errori);
     await uno.contesto.close();
+
+    // Decisione di Francesco del 04/12/2026 (19:2x): con solo segnalazioni recenti
+    // la riga dice «N segnalazioni, nessuna ferma»; con almeno una ferma resta
+    // «Altre N segnalazioni».
+    registro.titolo('«Tocca a te» con 4 segnalazioni recenti: «4 segnalazioni, nessuna ferma»');
+    const quattro = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0), segnalazione('MNG', '2A', 'Rubinetto cucina', 1),
+      segnalazione('MAR', '1B', 'Presa salone', 0), segnalazione('MAR', '3C', 'Crepa intonaco bagno', 2)]);
+    await quattro.pagina.goto(app.indirizzo + '/index.html#/home');
+    await quattro.pagina.waitForSelector('#tocca-a-te');
+    const r4 = await leggiToccaATe(quattro.pagina);
+    registro.controlla('la riga dice «4 segnalazioni, nessuna ferma», chiusa, senza «Altre»',
+      r4.subito.righe.length === 0 && r4.subito.altre && /^4 segnalazioni, nessuna ferma/.test(r4.subito.altre.testo) && !/Altre/.test(r4.subito.altre.testo) && !r4.subito.altre.aperta, JSON.stringify(r4.subito));
+    errori.push(...quattro.errori);
+    await quattro.contesto.close();
 
     registro.titolo('«Tocca a te» con 5 segnalazioni su 3 cantieri');
     const elenco = [

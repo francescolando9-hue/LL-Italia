@@ -260,7 +260,7 @@ module.exports = {
 
       registro.titolo('Enzo fa la sua parte e la passa a Rosario');
       // Dalla 0.51.0 (alternativa A) in home stanno subito solo le ferme: una
-      // segnalazione di oggi sta sotto «Un'altra segnalazione», che si apre.
+      // segnalazione di oggi sta sotto «1 segnalazione, nessuna ferma», che si apre.
       await e.click('#tocca-a-te .segn-altre > summary');
       await e.click('#tocca-a-te a.segn-riga');
       await e.waitForSelector('#segn-azioni');

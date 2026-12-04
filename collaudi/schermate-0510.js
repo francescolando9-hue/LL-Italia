@@ -252,6 +252,10 @@ async function main() {
           }
           if (quante === 5) {
             await t.pagina.evaluate(() => document.querySelectorAll('details.segn-altre').forEach(d => { d.open = true; }));
+            // Il segno di «Altre N» ruota in 0,15 s: si aspetta che finisca, altrimenti la
+            // schermata lo prende a metà.
+            await t.pagina.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
+            await t.pagina.waitForTimeout(500);
             await salva(t, '01d-home-tocca-a-te-5-altre-aperte', tema, w, h);
           }
           raccogli(t);
@@ -299,6 +303,13 @@ async function main() {
         // La barra è fissa in basso: una pagina intera la metterebbe a metà. Due
         // schermate dello schermo vero, in cima e in fondo.
         await salva(t, '04c-segnalazione-scheda-con-barra-in-alto', tema, w, h, { pagina: false });
+        // Una tendina aperta (Interventi), l'altra chiusa: il segno ▾ ruotato e quello a riposo.
+        await t.pagina.evaluate(() => window.scrollTo(0, 0));
+        await t.pagina.click('#segn-interventi > summary');
+        await t.pagina.waitForTimeout(500);
+        await salva(t, '04c-segnalazione-scheda-con-barra-in-alto-tendina-aperta', tema, w, h, { pagina: false });
+        await t.pagina.click('#segn-interventi > summary');
+        await t.pagina.waitForTimeout(500);
         await t.pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await t.pagina.waitForTimeout(300);
         await salva(t, '04c-segnalazione-scheda-con-barra-in-fondo', tema, w, h, { pagina: false });

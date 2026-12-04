@@ -181,7 +181,22 @@
   font-weight: 800;
 }
 
-details.scheda summary { cursor: pointer; min-height: var(--tocco); display: flex; align-items: center; }
+/* Le tendine della scheda (To do, Interventi): il segno ▾ a destra, che ruota da
+   aperte come quello di «Altre N segnalazioni»; la zona da toccare resta di 56 px. */
+details.scheda summary {
+  cursor: pointer;
+  min-height: var(--tocco);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  list-style: none;
+}
+details.scheda summary::-webkit-details-marker { display: none; }
+details.scheda summary::after { content: '\25BE'; flex: none; font-size: 1.2rem; line-height: 1; color: var(--testo-tenue); transition: transform 0.15s; }
+details.scheda[open] > summary::after { transform: rotate(180deg); }
+/* Il nome di una persona non si spezza: o sta intero sulla riga, o va a capo intero. */
+.segn-nome { white-space: nowrap; }
 
 /* Dalla 0.46.0: prima il cantiere, poi l'elenco per titolo, coi filtri. */
 .segn-titolo { display: block; font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }

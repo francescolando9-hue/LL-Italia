@@ -393,6 +393,7 @@ module.exports = {
         await t.pagina.setViewportSize({ width: w, height: h });
         const coperti = []; const guastiTesti = []; const guastiZone = []; const guastiPieni = []; const largo = []; const filtri = [];
         const piccoliTesti = []; const stretti = []; const guastiInvia = []; const guastiTendine = [];
+        let nomiVisti = 0; const guastiNomi = [];
         let coppie = 0; let esempi = 0; let celleCalendario = 0; let altezzaCella = []; let inviaVisti = 0;
         for (const [nome, rotta] of SCHERMATE) {
           await t.pagina.goto(app.indirizzo + '/index.html' + rotta);
@@ -450,6 +451,13 @@ module.exports = {
             else if (inv.fondo !== 'rgb(6, 122, 55)' || inv.testo !== 'rgb(255, 255, 255)') guastiInvia.push(`${nome}: «Invia» acceso è ${inv.testo} su ${inv.fondo}, non bianco su verde pieno`);
             else if (!mis || mis.r < 5.4) guastiInvia.push(`${nome}: «Invia» acceso fa ${mis ? mis.r : 'nessuna misura'}:1`);
           }
+          if (nome === 'home' || nome === 'segnalazioni' || nome === 'segnalazioni-cantiere') {
+            // Il nome della persona non si spezza: «da <nome>» sta su una riga sola (un
+            // elemento in linea spezzato su due righe ha due rettangoli).
+            const nn = await t.pagina.evaluate(() => [...document.querySelectorAll('.segn-riga .segn-nome')].map(n => ({ v: n.textContent.trim(), righe: n.getClientRects().length, nowrap: getComputedStyle(n).whiteSpace === 'nowrap' })));
+            nomiVisti += nn.length;
+            for (const x of nn) if (x.righe !== 1 || !x.nowrap) guastiNomi.push(`${nome}: «${x.v}» su ${x.righe} righe${x.nowrap ? '' : ', e può spezzarsi (white-space non nowrap)'}`);
+          }
           if (nome === 'informazioni') {
             // Un valore che non entra in metà riga sta sotto il nome, a tutta riga e a sinistra.
             const lunghi = await t.pagina.evaluate(() => [...document.querySelectorAll('#vista .info-elenco dd')].filter(d => d.textContent.trim().length > 14).map(d => {
@@ -467,6 +475,26 @@ module.exports = {
               colonne: [...document.querySelectorAll('.segn-dati > div:not(.segn-dati-largo)')].map(d => Math.round(d.getBoundingClientRect().top)),
               dati: [...document.querySelectorAll('.segn-dati dt')].map(e => e.textContent.trim()),
             }));
+            // Le tendine hanno il segno ▾ a destra, che ruota da aperte, e restano da 56 px.
+            const seg = await t.pagina.evaluate(() => {
+              const f = [];
+              for (const d of document.querySelectorAll('details.scheda')) {
+                if (d.classList.contains('nascosto')) continue;
+                const s = d.querySelector('summary');
+                const rit = d.open;
+                const letti = [];
+                for (const aperta of [false, true]) {
+                  d.open = aperta;
+                  const dopo = getComputedStyle(s, '::after');
+                  letti.push({ contenuto: dopo.content, trasformazione: dopo.transform });
+                }
+                d.open = rit;
+                const r = s.getBoundingClientRect();
+                f.push({ id: d.id, segno: letti[0].contenuto, ruota: letti[0].trasformazione !== letti[1].trasformazione, h: Math.round(r.height) });
+              }
+              return f;
+            });
+            if (seg.length < 1 || seg.some(x => !/▾/.test(x.segno) || !x.ruota || x.h < 56)) guastiTendine.push(`tendine senza ▾ che ruota o sotto 56 px: ${JSON.stringify(seg)}`);
             if (!sc.tendine.some(d => d.id === 'segn-interventi') || sc.tendine.some(d => d.aperta)) guastiTendine.push(`tendine: ${JSON.stringify(sc.tendine)}`);
             if (sc.colonne.length !== 3 || new Set(sc.colonne).size !== 1) guastiTendine.push(`i dati non stanno su tre colonne: ${JSON.stringify(sc)}`);
           }
@@ -517,6 +545,7 @@ module.exports = {
         for (const g of pillole.guasti) guastiTesti.push(`pillole: ${g.el} «${g.testo}» ${g.rapporto}`);
         registro.controlla(`tema ${tema} a ${w}×${h}: ${nPillole} pillole (5 stati fatture, 4 badge, 4 attese) ≥ 4,5:1`, nPillole === 13 && pillole.guasti.length === 0, pillole.guasti.map(g => `${g.el} ${g.rapporto}`).join('; '));
         registro.controlla(`tema ${tema} a ${w}×${h}: ogni testo delle ${SCHERMATE.length} schermate ≥ 4,5:1 (3:1 se grande)`, guastiTesti.length === 0, guastiTesti.slice(0, 8).join(' | '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: il nome nelle righe con la pillola non si spezza (${nomiVisti} nomi guardati)`, nomiVisti > 0 && guastiNomi.length === 0, guastiNomi.join(' | ') || 'nessun nome in un .segn-nome');
         registro.controlla(`tema ${tema} a ${w}×${h}: nessun testo sotto i 14 px`, piccoliTesti.length === 0, piccoliTesti.slice(0, 8).join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: due cose da toccare vicine stanno a ≥ 8 px (${coppie} coppie guardate)`, coppie > 0 && stretti.length === 0, stretti.slice(0, 8).join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: il testo d'esempio dei campi (${esempi} campi) ≥ 4,5:1`, esempi > 0, `nessun campo con testo d'esempio guardato`);

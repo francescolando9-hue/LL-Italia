@@ -290,6 +290,8 @@ Dal capitolo «App di cantiere» del master grafico del gruppo (la tabella dei c
   - QR dello Stato fatture: 8 px per modulo a 390 (328 px su 332), a 360 il più grande che entra (7,3 px), sempre con 4 moduli di margine bianco; il riquadro non ha altro spazio né angoli arrotondati che mangino il margine.
   - Informazioni: un valore più lungo di 14 caratteri va sotto il nome, a tutta riga.
   - Date con l'anno («04/12/2026 alle 17:59»); nessun testo sotto i 14 px; il testo d'esempio dei campi ha il colore dei testi secondari; la freccia › delle righe con la pillola è un elemento vero e resta a destra sulla prima riga.
+  - Ricontrollo del Designer: le tendine della scheda (To do, Interventi) hanno il segno ▾ a destra, che ruota da aperte (zona da 56 px); il nome «da Luca Bianchi» nelle righe non si spezza (va a capo intero).
+  - Home: con solo segnalazioni recenti e nessuna ferma la riga che si apre dice «N segnalazioni, nessuna ferma» (decisione di Francesco del 04/12/2026); con almeno una ferma resta «Altre N segnalazioni».
 - **Punti aperti:** le soglie di «Tocca a te» si rivedono il 03/01/2027; restano a Francesco il QR di «Configura un altro telefono» (4 px per modulo: 69 moduli), la home con le segnalazioni ferme (le tessere dei moduli scorrono sotto) e la home con solo recenti («Altre N segnalazioni»).
 
 **Prova da telefono:** Impostazioni → «Tema dello schermo» → «Scuro»: tutta l'app diventa blu-notte; con «Automatico» segue il telefono. Le schermate per il Designer si rifanno con `DESTINAZIONE=<cartella> node collaudi/schermate-0510.js` (dati inventati; non è un collaudo).
