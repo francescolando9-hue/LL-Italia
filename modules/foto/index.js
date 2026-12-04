@@ -325,7 +325,7 @@ async function vista(el) {
       ${pulsanteUltime()}
     </section>
     <div id="foto-contatori" class="foto-contatori"></div>
-    <p style="text-align:center"><a class="tenue" href="#/foto/impostazioni">Impostazioni del modulo Foto</a></p>
+    <a class="collegamento" href="#/foto/impostazioni">Impostazioni del modulo Foto</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-invio" class="barra-avviso"></div>

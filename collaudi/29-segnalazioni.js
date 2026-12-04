@@ -259,6 +259,9 @@ module.exports = {
       registro.controlla('e si vede appena aperta l’app', visibile);
 
       registro.titolo('Enzo fa la sua parte e la passa a Rosario');
+      // Dalla 0.51.0 (alternativa A) in home stanno subito solo le ferme: una
+      // segnalazione di oggi sta sotto «Un'altra segnalazione», che si apre.
+      await e.click('#tocca-a-te .segn-altre > summary');
       await e.click('#tocca-a-te a.segn-riga');
       await e.waitForSelector('#segn-azioni');
       await aiuto.attendi(e, () => /Apertura/.test(document.querySelector('#segn-storia').innerText), 'storia letta dal server');
@@ -746,7 +749,9 @@ module.exports = {
         && (await f.$$('#torna-cantiere')).length === 1);
       await f.goto(`${app.indirizzo}/index.html#/home`);
       await f.waitForSelector('#tocca-a-te', { timeout: 30000 });
-      const bandaF = await f.$eval('#tocca-a-te', x => x.innerText.replace(/\s+/g, ' '));
+      // textContent e non innerText: dalla 0.51.0 le righe normali stanno sotto
+      // «Altre N segnalazioni», chiuso, e innerText non legge ciò che non si vede.
+      const bandaF = await f.$eval('#tocca-a-te', x => x.textContent.replace(/\s+/g, ' '));
       registro.controlla('«Tocca a te» resta la scorciatoia in cima, e le righe hanno il titolo',
         /Maniglia porta finestra/.test(bandaF), bandaF);
 

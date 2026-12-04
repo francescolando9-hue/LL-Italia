@@ -43,6 +43,25 @@ chiediMemoriaPersistente();
 
 avviaRouter(document.getElementById('vista'));
 
+// L'altezza VERA della barra in basso (--altezza-barra): con un avviso dentro
+// (es. «Scegli il cantiere») la barra è più alta di 86 px, e uno spazio in fondo
+// alla pagina stimato a occhio lasciava l'ultimo collegamento sotto la barra.
+// Una variabile sola, letta da `.spazio-barra`; la barra la misura il browser.
+{
+  const radiceDoc = document.documentElement;
+  let barra = null;
+  const misura = new ResizeObserver(() => {
+    radiceDoc.style.setProperty('--altezza-barra', `${barra ? Math.ceil(barra.getBoundingClientRect().height) : 0}px`);
+  });
+  new MutationObserver(() => {
+    const nuova = document.querySelector('.barra-comandi');
+    if (nuova === barra) return;
+    if (barra) misura.unobserve(barra);
+    barra = nuova;
+    if (barra) misura.observe(barra);
+  }).observe(document.getElementById('vista'), { childList: true, subtree: true });
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     let registrazione;

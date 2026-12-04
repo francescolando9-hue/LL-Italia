@@ -11,26 +11,26 @@
   align-items: center;
   justify-content: center;
   aspect-ratio: 1 / 1;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--tocco);
+  min-height: var(--tocco);
   padding: 0;
   border: 0;
   border-radius: 8px;
-  background: #eef0f5;
+  background: var(--app-tenue);
   overflow: hidden;
   font: inherit;
   cursor: pointer;
 }
 .segn-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.segn-mini-attesa { color: #8a91a5; font-size: 1.4rem; cursor: default; }
+.segn-mini-attesa { color: var(--app-testo-2); font-size: 1.4rem; cursor: default; }
 .segn-mini-errore {
   cursor: default;
   padding: 6px;
   font-size: 0.75rem;
   line-height: 1.2;
   text-align: center;
-  color: var(--attesa);
-  background: #fdf3e0;
+  color: var(--app-attesa-testo);
+  background: var(--app-attesa-fondo);
   overflow-wrap: anywhere;
 }
 .segn-foto-guasto { margin: 8px 0; }
@@ -39,7 +39,7 @@
    regole dell'elenco sono ripetute qui: in Foto cantiere il foglio delle
    segnalazioni non c'è. */
 .segn-foto-righe { list-style: none; margin: 0; padding: 0; }
-.segn-foto-righe > li + li { border-top: 1px solid #e3e6ee; }
+.segn-foto-righe > li + li { border-top: 1px solid var(--app-divisorio); }
 .segn-foto-riga { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
 .segn-foto-riga .segn-mini { width: 96px; flex: none; }
 .segn-mini-video { font-size: 2rem; cursor: default; }
@@ -84,5 +84,5 @@ body.segn-intera-aperta { overflow: hidden; }
 /* La pagina delle ultime foto in Foto cantiere: cantiere e «Solo le mie». */
 .ultime-scelte { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
 .ultime-scelte .campo { flex: 1 1 180px; margin: 0; }
-.ultime-mie { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.ultime-mie { display: flex; align-items: center; gap: 8px; min-height: var(--tocco); font-weight: 600; }
 .ultime-mie input { width: 22px; height: 22px; }

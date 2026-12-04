@@ -320,19 +320,42 @@ function fraseAttesa(u) {
   return `ferma da ${u.giorni} giorni`;
 }
 
+// In home (con `id`) il riquadro è quello dell'alternativa A scelta da Francesco
+// il 04/12/2026: subito le segnalazioni ferme — barra ambra o rossa — al
+// massimo tre; le altre in una riga da 56 px che si apre, «Altre N
+// segnalazioni», con le sigle dei cantieri. Senza segnalazioni ferme c'è solo
+// quella riga. Nella pagina del modulo (senza `id`) l'elenco resta intero.
+export const MASSIME_IN_HOME = 3;
+
+const gruppoHtml = g => `
+        <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
+          <h3><span class="segn-tocca-nome">${scappaHtml(etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero" title="${g.elenco.length} da fare in questo cantiere">${g.elenco.length}</span></h3>
+          <ul class="segn-elenco">${g.elenco.map(rigaSegnalazione).join('')}</ul>
+        </div>`;
+
 export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
-  const gruppi = gruppiToccaATe(mie);
+  let visibili = mie;
+  let altre = [];
+  if (id) {
+    const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
+      .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
+    visibili = ferme.slice(0, MASSIME_IN_HOME);
+    altre = mie.filter(s => !visibili.includes(s));
+  }
+  const gruppi = gruppiToccaATe(visibili);
+  const sigle = [...new Set(altre.map(s => s.commessa))].join(', ');
   return `
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
         <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
         <p class="segn-tocca-sintesi">${scappaHtml(sintesiToccaATe(mie))}</p>
       </div>
-      ${gruppi.map(g => `
-        <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
-          <h3><span class="segn-tocca-nome">${scappaHtml(etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero" title="${g.elenco.length} da fare in questo cantiere">${g.elenco.length}</span></h3>
-          <ul class="segn-elenco">${g.elenco.map(rigaSegnalazione).join('')}</ul>
-        </div>`).join('')}
+      ${gruppi.map(gruppoHtml).join('')}
+      ${altre.length > 0 ? `
+      <details class="segn-altre" id="segn-altre-home">
+        <summary><span class="segn-altre-titolo">${altre.length === 1 ? 'Un\'altra segnalazione' : `Altre ${altre.length} segnalazioni`}</span><span class="segn-altre-sigle">${scappaHtml(sigle)}</span></summary>
+        ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
+      </details>` : ''}
       ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
     </section>`;
 }
@@ -1077,9 +1100,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
+      </section>
+      <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
         <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
-      </section>` : ''}
+      </div>` : ''}
     ${puoRiaprire ? `
       <section class="scheda" id="segn-riapri">
         <h2>Riapri</h2>
@@ -1092,7 +1117,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : ''}
     ${s.commessa ? `<a class="btn btn-secondario" id="torna-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">Torna a ${scappaHtml(etichettaCantiere(s.commessa))}</a>` : ''}
-    <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
+    <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>
+    ${puoAgire ? '<div class="spazio-barra" aria-hidden="true"></div>' : ''}`;
 
   const disegnaStoria = storia => {
     const lista = el.querySelector('#segn-storia');
@@ -1207,6 +1233,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         const errore = el.querySelector('#errore-azione');
         errore.textContent = 'Scegli chi deve passare.';
         errore.classList.remove('nascosto');
+        // La barra è fissa: «Passa» si preme da qualunque punto della pagina, e
+        // l'errore sta in cima alla sezione. Lo si porta dove si vede.
+        errore.scrollIntoView({ block: 'center' });
         return;
       }
       // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti.

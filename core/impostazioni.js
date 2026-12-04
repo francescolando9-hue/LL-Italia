@@ -80,6 +80,10 @@ export function vistaBenvenuto(el) {
   });
 }
 
+// Le tre scelte del tema, nell'ordine del capitolo «App di cantiere».
+const TEMI = [['automatico', 'Automatico'], ['chiaro', 'Chiaro'], ['scuro', 'Scuro']];
+const temaScelto = () => (window.temaApp ? window.temaApp.leggi() : 'chiaro');
+
 // Impostazioni di app modificabili in ogni momento.
 // Dalla 0.49.0 (revisione grafica, proposte 11 e 12): qui restano il nome e il
 // QR, che è uno solo per tutta l'app; l'identificativo del telefono è passato
@@ -97,6 +101,12 @@ export function vistaImpostazioniApp(el, moduli = []) {
           <select id="autore" name="autore" required>${opzioniOperatori(impostazioniApp.autore)}</select>
           <p class="aiuto tenue">Allegato a ogni invio, condiviso tra tutti i moduli. L'elenco è chiuso perché in raccolta lo stesso nome scritto in due modi diventa due persone.</p>
         </div>
+        <div class="campo">
+          <span class="etichetta-campo" id="tema-etichetta">Tema dello schermo</span>
+          <div class="selettore-tema" id="selettore-tema" role="radiogroup" aria-labelledby="tema-etichetta">
+            ${TEMI.map(([valore, testo]) => `<button type="button" role="radio" data-tema-scelta="${valore}" aria-checked="${valore === temaScelto() ? 'true' : 'false'}">${testo}</button>`).join('')}
+          </div>
+        </div>
         <button class="btn btn-primario" type="submit">Salva</button>
       </form>
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
@@ -107,8 +117,18 @@ export function vistaImpostazioniApp(el, moduli = []) {
       <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
       <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">Mostra il codice QR</a>
     </section>
-    <p style="text-align:center"><a class="tenue" href="#/informazioni">Informazioni sull'app</a></p>
+    <a class="collegamento" href="#/informazioni">Informazioni sull'app</a>
   `;
+  // Il tema si applica subito, senza «Salva», e resta sul telefono (capitolo
+  // «App di cantiere», «Tema scuro»). La logica sta in core/tema.js.
+  for (const tasto of el.querySelectorAll('[data-tema-scelta]')) {
+    tasto.addEventListener('click', () => {
+      if (window.temaApp) window.temaApp.imposta(tasto.dataset.temaScelta);
+      for (const altro of el.querySelectorAll('[data-tema-scelta]')) {
+        altro.setAttribute('aria-checked', altro === tasto ? 'true' : 'false');
+      }
+    });
+  }
   el.querySelector('#modulo-impostazioni').addEventListener('submit', evento => {
     evento.preventDefault();
     const autore = el.querySelector('#autore').value;

@@ -34,7 +34,9 @@ async function misura(pagina) {
       altezza: Math.round(e.getBoundingClientRect().height),
       area: area(e),
       corpo: Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10,
-      pieno: !['rgba(0, 0, 0, 0)', 'transparent', 'rgb(255, 255, 255)'].includes(getComputedStyle(e).backgroundColor),
+      // Dalla 0.51.0 un pulsante spento è grigio (capitolo «App di cantiere»,
+      // «Spento: grigio»): non è un pieno di colore.
+      pieno: !e.disabled && !['rgba(0, 0, 0, 0)', 'transparent', 'rgb(255, 255, 255)'].includes(getComputedStyle(e).backgroundColor),
       righe: righeDi(e),
     });
     // Quante righe occupa davvero l'etichetta. L'altezza del PULSANTE non lo

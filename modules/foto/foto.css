@@ -22,7 +22,7 @@
 .foto-chip + .foto-chip { border-left: 1px solid var(--bordo); }
 .foto-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
 .foto-chip .etichetta { font-size: 0.8rem; color: var(--testo-tenue); }
-.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--errore); font-weight: 700; }
+.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
 
 .foto-anteprime {
   display: grid;
@@ -35,12 +35,15 @@
   position: relative;
   aspect-ratio: 3 / 4;
   border-radius: 10px;
-  overflow: hidden;
   background: var(--bordo);
 }
 
-.foto-anteprima img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Niente `overflow: hidden` sul contenitore: ritaglierebbe il margine invisibile
+   del ✕ e la zona da toccare scenderebbe sotto i 56 px. Il raggio sta sull'immagine. */
+.foto-anteprima img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; }
 
+/* Il segno è di 30 px, la zona da toccare di 56: margine che non si vede. */
+.foto-rimuovi::after { content: ''; position: absolute; inset: -13px; border-radius: 50%; }
 .foto-rimuovi {
   position: absolute;
   top: 4px;
@@ -95,7 +98,7 @@
 
 .foto-tag {
   display: inline-block;
-  background: #eef0f7;
+  background: var(--app-tenue);
   color: var(--blu);
   border-radius: 6px;
   padding: 0 6px;
@@ -175,7 +178,7 @@
    buco nella sequenza. */
 .foto-progressivo {
   display: inline-block;
-  background: #eef0f7;
+  background: var(--app-tenue);
   color: var(--blu);
   border-radius: 6px;
   padding: 0 6px;
@@ -214,4 +217,5 @@
    dei pulsanti di contorno del collaudo 13 (56 in Bolle inviate, ui.css).
    Il selettore passa da .foto-coda, che c'è solo in Foto: questo foglio resta
    nel documento anche aprendo poi Bolle inviate. */
-.foto-coda ~ .ricarica-server .btn { min-height: 54px; }
+.foto-coda ~ .ricarica-server .btn { min-height: 54px; position: relative; }
+.foto-coda ~ .ricarica-server .btn::after { content: ''; position: absolute; inset: -1px 0; }

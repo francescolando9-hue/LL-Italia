@@ -183,7 +183,7 @@ async function vista(el) {
       <div id="riquadro-rimando"></div>
     </section>
     <div id="bolle-contatori" class="bolle-contatori"></div>
-    <p style="text-align:center"><a class="tenue" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a></p>
+    <a class="collegamento" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-cantiere" class="barra-avviso"></div>

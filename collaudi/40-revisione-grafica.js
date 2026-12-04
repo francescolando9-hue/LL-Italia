@@ -81,11 +81,25 @@ async function telefonoSegnalazioni(browser, app, elenco) {
   return telefono;
 }
 
-async function leggiToccaATe(pagina) {
-  return pagina.evaluate(() => {
-    const r = document.querySelector('#tocca-a-te');
+async function leggiToccaATe(pagina, selettore = '#tocca-a-te') {
+  return pagina.evaluate(sel => {
+    const r = document.querySelector(sel);
     if (!r) return null;
+    // Righe subito a vista (fuori da «Altre N segnalazioni») e riga delle altre,
+    // misurate PRIMA di aprirla; poi si apre, per leggere tutto il resto.
+    const fuoriDaAltre = [...r.querySelectorAll('a.segn-riga')].filter(a => !a.closest('.segn-altre'));
+    const altre = r.querySelector('.segn-altre > summary');
+    const subito = {
+      righe: fuoriDaAltre.map(a => ({ urgenza: a.dataset.urgenza, titolo: a.querySelector('.segn-titolo').textContent.trim() })),
+      altre: altre ? {
+        testo: altre.innerText.replace(/\s+/g, ' ').trim(),
+        altezza: Math.round(altre.getBoundingClientRect().height),
+        aperta: r.querySelector('.segn-altre').open,
+      } : null,
+    };
+    for (const d of r.querySelectorAll('details')) d.open = true;
     return {
+      subito,
       testo: r.innerText.replace(/\s+/g, ' ').trim(),
       sintesi: r.querySelector('.segn-tocca-sintesi').textContent.trim(),
       gruppi: [...r.querySelectorAll('.segn-tocca-cantiere')].map(g => ({
@@ -99,9 +113,9 @@ async function leggiToccaATe(pagina) {
         })),
       })),
       pulsanti: r.querySelectorAll('.btn, button').length,
-      sopraTessere: r.getBoundingClientRect().top < document.querySelector('.griglia-moduli').getBoundingClientRect().top,
+      sopraTessere: r.getBoundingClientRect().top < (document.querySelector('.griglia-moduli') || { getBoundingClientRect: () => ({ top: Infinity }) }).getBoundingClientRect().top,
     };
-  });
+  }, selettore);
 }
 
 module.exports = {
@@ -216,7 +230,7 @@ module.exports = {
     const erroriZero = await pagina.$eval('#bolle-contatori .bolle-chip.errore', e => ({
       attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
     }));
-    registro.controlla('contatore «Errore» a 0: non rosso', !erroriZero.attivo && erroriZero.colore !== 'rgb(228, 5, 19)', JSON.stringify(erroriZero));
+    registro.controlla('contatore «Errore» a 0: non rosso', !erroriZero.attivo && erroriZero.colore !== 'rgb(177, 2, 14)', JSON.stringify(erroriZero));
 
     flow.stato.stato = 500;   // il flow rifiuta: le foto restano in errore
     await pagina.goto(app.indirizzo + '/index.html#/foto');
@@ -238,7 +252,9 @@ module.exports = {
     const erroreUno = await pagina.$eval('#foto-contatori .foto-chip.errore', e => ({
       attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
     }));
-    registro.controlla('contatore «Errore» a 1: rosso', erroreUno.attivo && erroreUno.colore === 'rgb(228, 5, 19)', JSON.stringify(erroreUno));
+    // Dalla 0.51.0 il testo d'errore è `app-errore-testo` (#B1020E), mai il
+    // rosso dei bordi e delle icone (capitolo «App di cantiere», «Colori»).
+    registro.controlla('contatore «Errore» a 1: rosso del testo d’errore', erroreUno.attivo && erroreUno.colore === 'rgb(177, 2, 14)', JSON.stringify(erroreUno));
     const rigaFoto = await pagina.$eval('#lista-coda .foto-voce', v => v.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('riga foto', rigaFoto);
     registro.controlla('anche in Foto niente progressivo né peso', !/n\.\s*\d/.test(rigaFoto) && !/\b\d+\s*(KB|MB)\b/.test(rigaFoto));
@@ -284,6 +300,11 @@ module.exports = {
       && r1.gruppi[0].righe[0].urgenza === 'normale');
     registro.controlla('e alloggio 7B nella riga', /alloggio 7B/.test(r1.testo));
     registro.controlla('sopra le tessere', r1.sopraTessere);
+    // Alternativa A (0.51.0): nessuna ferma, quindi in home c'è solo la riga
+    // «Altre», da 56 px, chiusa, col nome del cantiere.
+    registro.controlla('in home nessuna riga subito a vista, solo «Un’altra segnalazione» chiusa, ≥ 56 px, con MNG',
+      r1.subito.righe.length === 0 && r1.subito.altre && /Un.altra segnalazione/.test(r1.subito.altre.testo)
+      && /MNG/.test(r1.subito.altre.testo) && !r1.subito.altre.aperta && r1.subito.altre.altezza >= 56, JSON.stringify(r1.subito));
     errori.push(...uno.errori);
     await uno.contesto.close();
 
@@ -307,15 +328,16 @@ module.exports = {
     registro.controlla('«Tocca a te 5»', /Tocca a te 5/.test(r5.testo));
     registro.controlla('sintesi «5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana»',
       r5.sintesi === '5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana', r5.sintesi);
-    registro.controlla('gruppi per attesa: MNG (2), SNZ2.1 (1), MAR (2)',
-      r5.gruppi.map(g => `${g.commessa}:${g.numero}`).join(',') === 'MNG:2,SNZ2.1:1,MAR:2');
-    registro.controlla('in MNG prima la più ferma: «ferma da 9 giorni», livello ferma',
-      r5.gruppi[0].righe[0].titolo === 'Scarico doccia lento' && r5.gruppi[0].righe[0].attesa === 'ferma da 9 giorni'
-      && r5.gruppi[0].righe[0].urgenza === 'ferma');
-    registro.controlla('SNZ2.1: «ferma da 4 giorni», livello attenzione',
-      r5.gruppi[1].righe[0].attesa === 'ferma da 4 giorni' && r5.gruppi[1].righe[0].urgenza === 'attenzione');
-    registro.controlla('MAR: «da 2 giorni» poi «da oggi», livello normale',
-      r5.gruppi[2].righe.map(x => `${x.attesa}|${x.urgenza}`).join(',') === 'da 2 giorni|normale,da oggi|normale');
+    // Home, alternativa A (0.51.0): subito le ferme — ambra o rossa — al massimo
+    // tre; le altre sotto «Altre N segnalazioni» con le sigle.
+    registro.controlla('in home subito a vista le due ferme, nell’ordine: «Scarico doccia lento» (ferma) e «Crepa intonaco bagno» (attenzione)',
+      r5.subito.righe.map(x => `${x.titolo}|${x.urgenza}`).join(',') === 'Scarico doccia lento|ferma,Crepa intonaco bagno|attenzione',
+      JSON.stringify(r5.subito.righe));
+    registro.controlla('e una riga «Altre 3 segnalazioni» da 56 px, chiusa, con le sigle MNG e MAR',
+      r5.subito.altre && /Altre 3 segnalazioni/.test(r5.subito.altre.testo) && /MNG/.test(r5.subito.altre.testo) && /MAR/.test(r5.subito.altre.testo)
+      && !r5.subito.altre.aperta && r5.subito.altre.altezza >= 56, JSON.stringify(r5.subito.altre));
+    registro.controlla('aperta la riga, in home ci sono tutte e cinque le righe (3 normali sotto «Altre»)',
+      r5.gruppi.flatMap(g => g.righe).length === 5, String(r5.gruppi.flatMap(g => g.righe).length));
     registro.controlla('né quella di un altro né la chiusa', !/Di un altro|Già chiusa/.test(r5.testo));
     registro.controlla('nessun numero di segnalazione', !/n\.\s*\d/.test(r5.testo));
     registro.controlla('nessun pulsante nel riquadro: il colore pieno resta della barra', r5.pulsanti === 0);
@@ -338,6 +360,19 @@ module.exports = {
     registro.titolo('Lo stesso riquadro nella pagina Segnalazioni, e l’elenco del cantiere senza «n.»');
     await p.goto(app.indirizzo + '/index.html#/segnalazioni');
     await p.waitForSelector('#segn-cantieri');
+    // Nella pagina del modulo l'elenco resta intero, raggruppato per attesa
+    // (era la regola della 0.49.0, ora vale qui e non in home).
+    const rm = await leggiToccaATe(p, '.segn-tocca');
+    registro.controlla('nel modulo nessuna riga «Altre»: l’elenco è intero', rm.subito.altre === null && rm.subito.righe.length === 5, JSON.stringify(rm.subito));
+    registro.controlla('gruppi per attesa: MNG (2), SNZ2.1 (1), MAR (2)',
+      rm.gruppi.map(g => `${g.commessa}:${g.numero}`).join(',') === 'MNG:2,SNZ2.1:1,MAR:2');
+    registro.controlla('in MNG prima la più ferma: «ferma da 9 giorni», livello ferma',
+      rm.gruppi[0].righe[0].titolo === 'Scarico doccia lento' && rm.gruppi[0].righe[0].attesa === 'ferma da 9 giorni'
+      && rm.gruppi[0].righe[0].urgenza === 'ferma');
+    registro.controlla('SNZ2.1: «ferma da 4 giorni», livello attenzione',
+      rm.gruppi[1].righe[0].attesa === 'ferma da 4 giorni' && rm.gruppi[1].righe[0].urgenza === 'attenzione');
+    registro.controlla('MAR: «da 2 giorni» poi «da oggi», livello normale',
+      rm.gruppi[2].righe.map(x => `${x.attesa}|${x.urgenza}`).join(',') === 'da 2 giorni|normale,da oggi|normale');
     const nelModulo = await p.$$eval('.segn-tocca a.segn-riga', a => a.length);
     registro.controlla('5 righe anche nel modulo', nelModulo === 5, String(nelModulo));
     await p.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MNG');
