@@ -42,8 +42,10 @@ const ID_DISPOSITIVO = /^[A-Za-z0-9-]{8,64}$/;
 const CHIAVE_PUBBLICA = /^[A-Za-z0-9_-]{80,200}$/;
 // Il codice della richiesta, mostrato sotto il QR: senza lettere che si
 // confondono (0/O, 1/I/L).
-const ALFABETO_CODICE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CODICE = /^[A-Z2-9]{6}$/;
+// Dalla revisione del Designer (0.50.0): il codice si scrive anche a mano,
+// quindi niente caratteri che si confondono — né 0/O, 1/I/L, né 8/B.
+export const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
+const CODICE = /^[ACDEFGHJKMNPQRSTUVWXYZ2345679]{6}$/;
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 

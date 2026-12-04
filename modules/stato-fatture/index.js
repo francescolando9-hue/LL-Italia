@@ -19,9 +19,10 @@
 // modulo dice «Serve la connessione», e niente di più.
 import { CANTIERI } from '../../core/cantieri.js';
 import { OPERATORI } from '../../core/operatori.js';
-import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
+import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiaveTelefono } from '../../core/chiave-telefono.js';
+import { ALFABETO_CODICE, CODICE_VALIDO } from './firma.js';
 import {
   chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI,
 } from './servizio.js';
@@ -97,17 +98,18 @@ async function vista(el) {
   const r = s.risposta;
   vistaRichiesta(el, {
     codice: r.partizione === 'in-attesa' ? r.codice : '',
-    nome: r.nome,
     frase: r.partizione === 'revocati' ? 'L\'accesso di questo telefono è stato revocato. Se serve di nuovo, chiedilo qui sotto.' : '',
   });
 }
 
 // --- Chiedi l'accesso --------------------------------------------------------------
-function vistaRichiesta(el, { codice = '', nome = '', frase = '' }) {
+function vistaRichiesta(el, { codice = '', frase = '' }) {
   assicuraStile();
-  const scelto = nome || impostazioniApp.autore || '';
-  const opzioni = `${NOMI_RICHIESTA.includes(scelto) ? '' : '<option value="" selected disabled>— scegli il tuo nome —</option>'}${
-    NOMI_RICHIESTA.map(n => `<option value="${scappaHtml(n)}"${n === scelto ? ' selected' : ''}>${scappaHtml(n)}</option>`).join('')}`;
+  // Nessun nome preselezionato, nemmeno l'autore del telefono (osservazione 10
+  // del Designer): chi chiede sceglie, e «Chiedi l'accesso» resta fermo finché
+  // non ha scelto.
+  const opzioni = `<option value="" selected disabled>Scegli il tuo nome</option>${
+    NOMI_RICHIESTA.map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('')}`;
   el.innerHTML = `
     <section class="scheda" id="sf-richiesta">
       <h2>Stato fatture: chiedi l'accesso</h2>
@@ -117,7 +119,7 @@ function vistaRichiesta(el, { codice = '', nome = '', frase = '' }) {
         <label for="sf-nome">Il tuo nome</label>
         <select id="sf-nome" required>${opzioni}</select>
       </div>
-      <button class="btn btn-primario" id="sf-chiedi" type="button">Chiedi l'accesso</button>
+      <button class="btn btn-primario" id="sf-chiedi" type="button" disabled>Chiedi l'accesso</button>
     </section>
     <section class="scheda nascosto" id="sf-qr-scheda">
       <h2>Fai inquadrare a Francesco</h2>
@@ -148,6 +150,8 @@ function vistaRichiesta(el, { codice = '', nome = '', frase = '' }) {
     mostraQr(codice);
   }
   const chiedi = el.querySelector('#sf-chiedi');
+  const menuNome = el.querySelector('#sf-nome');
+  menuNome.addEventListener('change', () => { chiedi.disabled = !NOMI_RICHIESTA.includes(menuNome.value); });
   chiedi.addEventListener('click', async () => {
     const nomeScelto = el.querySelector('#sf-nome').value;
     if (!NOMI_RICHIESTA.includes(nomeScelto)) {
@@ -368,7 +372,7 @@ async function vistaTelefoni(el) {
       b.addEventListener('click', () => {
         const campo = [...el.querySelectorAll('[data-codice-di]')].find(c => c.dataset.codiceDi === b.dataset.abilita);
         const codice = String((campo && campo.value) || '').trim().toUpperCase();
-        if (!/^[A-Z2-9]{6}$/.test(codice)) {
+        if (!CODICE_VALIDO.test(codice)) {
           avviso(esito, FRASI.codice_da_scrivere, 'attenzione');
           esito.scrollIntoView({ block: 'center' });
           if (campo) campo.focus();
@@ -393,7 +397,7 @@ async function vistaTelefoni(el) {
 
   // Il QR letto: si cerca la richiesta e si mostra nome e data prima di abilitare.
   async function letto(testo) {
-    const m = new RegExp(`^${PREFISSO_QR}:([A-Za-z0-9_-]{43}):([A-Z2-9]{6})$`).exec(String(testo).trim());
+    const m = new RegExp(`^${PREFISSO_QR}:([A-Za-z0-9_-]{43}):([${ALFABETO_CODICE}]{6})$`).exec(String(testo).trim());
     const trovato = el.querySelector('#sf-trovato');
     if (!m) {
       avviso(trovato, 'Questo non è il codice QR di una richiesta dello Stato fatture.', 'attenzione');

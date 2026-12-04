@@ -29,13 +29,17 @@
   border-radius: 999px;
   font-size: 0.9rem;
   font-weight: 700;
-  border: 1.5px solid currentColor;
+  /* Testo sempre scuro (16,3:1 sul bianco): il colore dello stato sta nel
+     bordo. Il verde come testo era 3,86:1 (controllo del Designer, 0.50.0). */
+  color: var(--testo);
+  background: var(--carta);
+  border: 2px solid var(--bordo);
 }
-.sf-stato-pagata { color: var(--ok); }
-.sf-stato-da-pagare { color: #b3040f; }
-.sf-stato-autorizzata { color: var(--attesa); }
-.sf-stato-chiedere { color: var(--info); }
-.sf-stato-altro { color: var(--testo-tenue); }
+.sf-stato-pagata { border-color: var(--ok); }
+.sf-stato-da-pagare { border-color: #b3040f; }
+.sf-stato-autorizzata { border-color: var(--attesa); }
+.sf-stato-chiedere { border-color: var(--info); }
+.sf-stato-altro { border-color: var(--testo-tenue); }
 
 .sf-telefono {
   display: flex;
@@ -57,14 +61,21 @@
    per i pulsanti in riga «Abilita» e «Revoca» e per il campo del codice. Il
    collaudo 42 le misura tutte. */
 .sf-btn-riga { width: auto; min-height: var(--tocco); min-width: var(--tocco); padding: 8px 16px; font-size: 1rem; }
+/* Stesso aspetto dei campi della shell (`.campo input`, core/ui.css). */
 .sf-codice-scritto {
   width: 7.5em;
   min-height: var(--tocco);
+  padding: 10px 12px;
+  border: 2px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: #fff;
+  color: var(--testo);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 1.2rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+.sf-codice-scritto:focus { outline: none; border-color: var(--blu); }
 
 .sf-video { width: 100%; max-height: 50vh; border-radius: var(--raggio); background: #000; margin: 12px 0 8px; }
 /* «Chiudi la fotocamera» e «Aggiorna l'elenco» uno sotto l'altro: staccati,

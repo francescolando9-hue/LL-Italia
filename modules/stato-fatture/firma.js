@@ -5,6 +5,12 @@
 // collaudo lo dice prima del telefono.
 export const VERSIONE_FIRMA = 'llitalia-stato-fatture-1';
 
+// L'alfabeto del codice della richiesta: SECONDA copia di quello delle
+// funzioni (senza 0/O, 1/I/L, 8/B, perché il codice si scrive anche a mano).
+// Il collaudo 42 le confronta.
+export const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
+export const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
+
 export function ordinato(v) {
   if (Array.isArray(v)) return v.map(ordinato);
   if (v && typeof v === 'object') {

@@ -47,6 +47,22 @@ const { nuovoTelefono } = require('./aiuto');
 const { leggiQr } = require('./qr-lettore');
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
+// Il codice della richiesta, scritto qui a mano e confrontato più sotto con le
+// due copie (funzioni e app): senza 0/O, 1/I/L, 8/B (revisione del Designer).
+const CODICE_RE = /^[ACDEFGHJKMNPQRSTUVWXYZ2345679]{6}$/;
+
+// Contrasto WCAG fra due colori `rgb(…)` letti dal browser.
+function contrasto(a, b) {
+  const lum = c => {
+    const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
 const DESCRIZIONE = 'Estratto dal controllo fatture, non è la fonte. Stato dei pagamenti letto da Matrix il 02/12/2026 16:08; lista aggiornata il 02/12/2026 21:00. Per correzioni: ufficio di prova.';
 const CARTELLA = path.join(__dirname, 'materiale', 'schermate0500');
 
@@ -200,7 +216,15 @@ module.exports = {
     await P.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await P.pagina.waitForSelector('#sf-richiesta');
     registro.controlla('dal link P vede «chiedi l\'accesso»', /chiedi l'accesso/i.test(await testo(P.pagina, '#sf-richiesta h2')));
-    registro.controlla('il nome è preso da quello dell\'app', (await P.pagina.$eval('#sf-nome', s => s.value)) === 'Paolo Sanzarello');
+    // Nessun nome scelto in partenza, nemmeno quello dell'app (osservazione 10
+    // del Designer), e «Chiedi l'accesso» fermo finché non si sceglie.
+    const partenzaP = await P.pagina.evaluate(() => {
+      const s = document.querySelector('#sf-nome');
+      return { valore: s.value, testo: s.options[s.selectedIndex].text, fermo: document.querySelector('#sf-chiedi').disabled };
+    });
+    registro.controlla('il nome parte da «Scegli il tuo nome», nessuno scelto, «Chiedi l\'accesso» fermo', partenzaP.valore === '' && partenzaP.testo === 'Scegli il tuo nome' && partenzaP.fermo, JSON.stringify(partenzaP));
+    await P.pagina.selectOption('#sf-nome', 'Paolo Sanzarello');
+    registro.controlla('scelto il nome, «Chiedi l\'accesso» si accende', !(await P.pagina.$eval('#sf-chiedi', b => b.disabled)));
     await P.pagina.click('#sf-chiedi');
     await P.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
     const cercaP = await P.pagina.evaluate(async () => {
@@ -217,6 +241,7 @@ module.exports = {
     await aiuto.attendiInstallazione(F.pagina);
     await F.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await F.pagina.waitForSelector('#sf-chiedi');
+    await F.pagina.selectOption('#sf-nome', 'Francesco Lando');
     await F.pagina.click('#sf-chiedi');
     await F.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
     const impF = (await F.pagina.$eval('#sf-qr', e => e.dataset.contenuto)).split(':')[1];
@@ -238,9 +263,10 @@ module.exports = {
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await A.pagina.waitForSelector('#sf-chiedi');
     await misura(registro, A.pagina, '01-chiedi-l-accesso');
+    await A.pagina.selectOption('#sf-nome', 'Maurizio Lando');
     await A.pagina.click('#sf-chiedi');
     await A.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
-    registro.controlla('A: «Fai inquadrare a Francesco» e il codice', /Fai inquadrare a Francesco/.test(await testo(A.pagina, '#sf-qr-scheda')) && /^[A-Z2-9]{6}$/.test(await testo(A.pagina, '#sf-codice')));
+    registro.controlla('A: «Fai inquadrare a Francesco» e il codice', /Fai inquadrare a Francesco/.test(await testo(A.pagina, '#sf-qr-scheda')) && CODICE_RE.test(await testo(A.pagina, '#sf-codice')));
     const contenutoA = await A.pagina.$eval('#sf-qr', e => e.dataset.contenuto);
     for (const [w, h] of [[390, 844], [360, 800]]) {
       await A.pagina.setViewportSize({ width: w, height: h });
@@ -256,7 +282,7 @@ module.exports = {
       registro.controlla(`§6.9 a ${w}×${h} ogni modulo del QR è di almeno 3 px`, lettura.pxModulo >= 3, lettura.pxModulo.toFixed(2));
     }
     await A.pagina.setViewportSize({ width: 390, height: 844 });
-    registro.controlla('il QR porta solo prefisso, impronta e codice', /^LLISF1:[A-Za-z0-9_-]{43}:[A-Z2-9]{6}$/.test(contenutoA), contenutoA);
+    registro.controlla('il QR porta solo prefisso, impronta e codice', new RegExp(`^LLISF1:[A-Za-z0-9_-]{43}:${CODICE_RE.source.slice(1)}`).test(contenutoA), contenutoA);
     await misura(registro, A.pagina, '02-qr-fai-inquadrare-a-francesco');
     const lettoDaA = (await leggiQrDalloSchermo(A.pagina)).testo;
 
@@ -296,6 +322,53 @@ module.exports = {
     await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
     let righe = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.length);
     registro.controlla('A cerca MNG: 50 righe', righe === 50, String(righe));
+    // Dopo «Cerca» la pagina scorre da sola ai risultati (controllo del
+    // Designer): senza, la prima fattura parte quasi in fondo allo schermo.
+    const scorrimento = [];
+    for (const [w, h] of [[390, 844], [360, 800]]) {
+      await A.pagina.setViewportSize({ width: w, height: h });
+      await A.pagina.evaluate(() => window.scrollTo(0, 0));
+      await A.pagina.evaluate(() => { document.querySelector('#sf-risultati').innerHTML = ''; });
+      await A.pagina.click('#sf-cerca');
+      await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
+      await A.pagina.waitForTimeout(300);
+      const s = await A.pagina.evaluate(() => {
+        const r = document.querySelector('#sf-elenco .sf-riga').getBoundingClientRect();
+        return { scrollY: Math.round(window.scrollY), primaRiga: Math.round(r.top), alto: window.innerHeight };
+      });
+      scorrimento.push({ w, h, ...s });
+      registro.controlla(`dopo «Cerca» a ${w}×${h} la pagina scorre ai risultati: la prima fattura nella metà alta`, s.scrollY > 0 && s.primaRiga >= 0 && s.primaRiga < s.alto / 2, JSON.stringify(s));
+    }
+    await A.pagina.setViewportSize({ width: 390, height: 844 });
+    registro.dice('scorrimento', JSON.stringify(scorrimento));
+    // La pillola dello stato: testo scuro ≥ 4,5:1 sul suo fondo, il colore
+    // dello stato nel bordo da 2 px. Tutti gli stati, anche quelli che la
+    // lista finta non mostra (pillole di prova aggiunte e tolte).
+    const pillole = await A.pagina.evaluate(() => {
+      const classi = ['sf-stato-pagata', 'sf-stato-da-pagare', 'sf-stato-autorizzata', 'sf-stato-chiedere', 'sf-stato-altro'];
+      const fondo = el => {
+        for (let e = el; e; e = e.parentElement) {
+          const c = getComputedStyle(e).backgroundColor;
+          if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c;
+        }
+        return 'rgb(255, 255, 255)';
+      };
+      const contenitore = document.querySelector('#sf-elenco .sf-riga');
+      return classi.map(k => {
+        const s = document.createElement('span');
+        s.className = `sf-stato ${k}`;
+        s.textContent = 'Prova';
+        contenitore.appendChild(s);
+        const st = getComputedStyle(s);
+        const r = { classe: k, testo: st.color, fondo: fondo(s), bordo: st.borderTopColor, spessore: st.borderTopWidth, px: st.fontSize };
+        s.remove();
+        return r;
+      });
+    });
+    const misure = pillole.map(p => ({ ...p, rapporto: Math.round(contrasto(p.testo, p.fondo) * 10) / 10 }));
+    registro.dice('pillole', misure.map(p => `${p.classe} ${p.rapporto}:1 bordo ${p.spessore} ${p.bordo}`).join(' | '));
+    registro.controlla('pillola dello stato: testo ≥ 4,5:1 in tutti gli stati', misure.every(p => p.rapporto >= 4.5), misure.map(p => `${p.classe} ${p.rapporto}`).join(', '));
+    registro.controlla('pillola dello stato: bordo da 2 px del colore dello stato, diverso dal testo', misure.every(p => p.spessore === '2px' && p.bordo !== p.testo), misure.map(p => `${p.spessore} ${p.bordo}`).join(', '));
     registro.controlla('«Lista aggiornata il 02/12/2026 21:00»', (await testo(A.pagina, '#sf-aggiornata')) === 'Lista aggiornata il 02/12/2026 21:00', await testo(A.pagina, '#sf-aggiornata'));
     const prima = await testo(A.pagina, '#sf-elenco .sf-riga');
     registro.dice('prima riga', prima.replace(/\s+/g, ' '));
@@ -313,7 +386,8 @@ module.exports = {
     registro.controlla('§6.7 ogni lettura della lista con $top=50', letture.length >= 2 && letture.every(u => u.includes('$top=50')), String(letture.length));
     registro.controlla('§6.7 nessuna lettura sopra la soglia (registro delle funzioni vuoto)', registroFunzioni.length === 0, registroFunzioni.join(' | '));
     registro.controlla('registro degli accessi: impronta, nome e filtri, senza risultati',
-      accessi.length === 2 && accessi[0] === `cerca impronta=${impA} nome="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
+      // 4: la ricerca, le due dello scorrimento (390 e 360) e «Altre».
+      accessi.length === 4 && accessi[0] === `cerca impronta=${impA} nome="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
 
     // Fornitore e stato.
     await A.pagina.selectOption('#sf-cantiere', '');
@@ -456,6 +530,7 @@ module.exports = {
     await aiuto.attendiInstallazione(G.pagina);
     await G.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await G.pagina.waitForSelector('#sf-chiedi');
+    await G.pagina.selectOption('#sf-nome', 'Giovanni Lippolis');
     await G.pagina.click('#sf-chiedi');
     await G.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
     const contenutoG = await G.pagina.$eval('#sf-qr', e => e.dataset.contenuto);
@@ -473,7 +548,7 @@ module.exports = {
     registro.controlla('«Abilita» senza codice: «Scrivi il codice di 6 caratteri…», G in attesa', /Scrivi il codice di 6 caratteri/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
     registro.controlla('senza codice: nessun «abilita» al server', chiamate.filter(c => c.azione === 'abilita').length === abilitaPrima);
     // Codice sbagliato: il server rifiuta, con la sua frase.
-    await F.pagina.fill(campoG, codiceG === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA');
+    await F.pagina.fill(campoG, codiceG === 'AAAAAA' ? 'CCCCCC' : 'AAAAAA');
     await F.pagina.click(`[data-abilita="${impG}"]`);
     await aiuto.attendi(F.pagina, () => /codice_diverso/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'codice sbagliato rifiutato', 20000);
     registro.controlla('codice sbagliato: «Il codice non è quello della richiesta» (codice_diverso, HTTP 409), G in attesa', /non è quello della richiesta.*codice_diverso, HTTP 409/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
@@ -482,6 +557,18 @@ module.exports = {
     await F.pagina.click(`[data-abilita="${impG}"]`);
     await aiuto.attendi(F.pagina, () => /Giovanni Lippolis/.test((document.querySelector('#sf-abilitati') || {}).innerText || ''), 'G fra gli abilitati', 20000);
     await misura(registro, F.pagina, '09-telefoni-abilitati');
+    // Le quattro altezze del controllo del Designer, scritte nel registro.
+    const altezze = await F.pagina.evaluate(() => {
+      const h = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().height) : null; };
+      const campo = document.querySelector('.sf-codice-scritto');
+      const st = campo ? getComputedStyle(campo) : null;
+      return {
+        codice: h('.sf-codice-scritto'), abilita: h('[data-abilita]'), revoca: h('[data-revoca]'), aggiorna: h('#sf-aggiorna'),
+        bordoCodice: st ? `${st.borderTopWidth} ${st.borderTopColor}` : '', angoliCodice: st ? st.borderTopLeftRadius : '',
+      };
+    });
+    registro.dice('altezze', JSON.stringify(altezze));
+    registro.controlla('campo del codice con lo stile dei campi: bordo 2 px #d5dce2, angoli 14 px', altezze.bordoCodice === '2px rgb(213, 220, 226)' && altezze.angoliCodice === '14px', `${altezze.bordoCodice} ${altezze.angoliCodice}`);
     const tentativiG = await G.pagina.evaluate(async ({ impA: a, codice }) => {
       const s = await import('./modules/stato-fatture/servizio.js');
       const prova = async (azione, parametri) => { try { await s.chiama(azione, parametri); return 'accettata'; } catch (e) { return `${e.caso} ${e.stato}`; } };
@@ -551,6 +638,13 @@ module.exports = {
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
     const senza = esiti.filter(e => !frasi.includes(e));
     registro.controlla(`${esiti.length} esiti di rifiuto della funzione, tutti con la loro frase`, esiti.length >= 20 && senza.length === 0, senza.join(', '));
+    // L'alfabeto del codice vive in due copie (funzioni e app): devono essere
+    // quello scritto qui, e il codice generato deve starci dentro.
+    const alfaFunzioni = sfMod.ALFABETO_CODICE;
+    const alfaApp = await A.pagina.evaluate(async () => (await import('./modules/stato-fatture/firma.js')).ALFABETO_CODICE);
+    const generati = Array.from({ length: 2000 }, () => sfMod.nuovoCodice()).join('');
+    registro.controlla('alfabeto del codice uguale in funzioni e app, senza 0 O 1 I L 8 B', alfaFunzioni === alfaApp && CODICE_RE.test(alfaFunzioni.slice(0, 6)) && !/[0O1IL8B]/.test(alfaFunzioni) && [...alfaFunzioni].every(c => CODICE_RE.test(c.repeat(6))), `${alfaFunzioni} | ${alfaApp}`);
+    registro.controlla('2.000 codici generati: nessun 0 O 1 I L 8 B', !/[0O1IL8B]/.test(generati) && new Set(generati).size === alfaFunzioni.length, String(new Set(generati).size));
     registro.controlla('le quattro cause della lista ci sono tutte', ['lista_campi_mancanti', 'lista_soglia', 'lista_non_trovata', 'lista_accesso_negato'].every(e => esiti.includes(e)), esiti.join(','));
     // Azure davanti alla funzione: 401 (chiave `?code=` rifiutata) e 404
     // (funzione non pubblicata) arrivano senza JSON, e hanno la loro frase.
