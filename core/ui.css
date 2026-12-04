@@ -1,21 +1,83 @@
 /* Design system LL Italia — variabili comuni a shell e moduli */
 :root {
-  /* Palette dal logo ufficiale LL Italia: blu #1d3583, tricolore #01963f / #e40513 */
-  --blu: #1d3583;
-  --blu-scuro: #14265e;
-  --verde: #01963f;
-  --sfondo: #f2f4f7;
-  --carta: #ffffff;
-  --testo: #16212c;
-  --testo-tenue: #55636f;
-  --bordo: #d5dce2;
-  --ok: #01963f;
-  --errore: #e40513;
-  --attesa: #a05e00;
-  --info: #1d3583;
+  /* Gettoni di colore dell'app (0.51.0): sono quelli del capitolo «App di
+     cantiere» del master grafico, tabella «Colori», con gli stessi nomi.
+     Nessun colore si scrive nei componenti: si usa un gettone. Il tema chiaro
+     sta qui, lo scuro nel blocco :root[data-tema="scuro"] qui sotto, e il
+     collaudo 44 confronta i due blocchi (stessi gettoni, contrasti misurati). */
+  --app-pagina: #f2f4f7;
+  --app-scheda: #ffffff;
+  --app-tenue: #edf1fa;
+  --app-bordo-scheda: #d5dce2;
+  --app-bordo-campo: #7a8794;
+  --app-divisorio: #e3e8ee;
+  --app-testo: #141a2b;
+  --app-testo-2: #55636f;
+  --app-azione: #1b3982;
+  --app-bordo-azione: #1b3982;
+  --app-verde-pieno: #067a37;
+  --app-verde-bordo: #067a37;
+  --app-ok: #078e42;
+  --app-attesa: #c27a00;
+  --app-attesa-testo: #7a4900;
+  --app-attesa-fondo: #fff6e3;
+  --app-errore: #e00312;
+  --app-errore-testo: #b1020e;
+  --app-errore-fondo: #fdedee;
+  --app-neutro: #55636f;
+  /* Uguali nei due temi: testata, logo e filetto tricolore (valori del master,
+     D4 di Francesco del 04/12/2026), il bianco del QR e della scritta sui pieni. */
+  --app-marchio: #1b3982;
+  --app-filetto-verde: #078e42;
+  --app-filetto-rosso: #e00312;
+  --app-bianco: #ffffff;
+  /* Etichette sopra le foto («poco leggibile»): la foto non cambia col tema. */
+  --app-su-foto-attesa: #7a4900;
+  color-scheme: light;
+
+  /* Nomi di prima: restano per non toccare ogni regola, ma non hanno più un
+     colore proprio, puntano ai gettoni. */
+  --blu: var(--app-bordo-azione);   /* blu come testo, bordo e collegamento */
+  --blu-scuro: var(--app-azione);
+  --verde: var(--app-verde-pieno);
+  --sfondo: var(--app-pagina);
+  --carta: var(--app-scheda);
+  --testo: var(--app-testo);
+  --testo-tenue: var(--app-testo-2);
+  --bordo: var(--app-bordo-scheda);
+  --ok: var(--app-ok);
+  --errore: var(--app-errore);
+  --attesa: var(--app-attesa);
+  --info: var(--app-bordo-azione);
   --raggio: 14px;
   --tocco: 56px;           /* altezza minima dei target di tocco */
-  --ombra: 0 1px 3px rgba(16, 28, 66, 0.12);
+  --ombra: none;
+}
+
+/* Tema scuro: blu-notte, uno solo per tutta l'app (Francesco, 04/12/2026).
+   L'attributo lo mette core/tema.js sull'<html>. */
+:root[data-tema="scuro"] {
+  --app-pagina: #0a0f1c;
+  --app-scheda: #162138;
+  --app-tenue: #1d2b48;
+  --app-bordo-scheda: #33476e;
+  --app-bordo-campo: #687ca3;
+  --app-divisorio: #2a3b5e;
+  --app-testo: #e8ecf5;
+  --app-testo-2: #b0bad0;
+  --app-azione: #3a5bc0;
+  --app-bordo-azione: #9db2f2;
+  --app-verde-pieno: #067a37;
+  --app-verde-bordo: #2fa862;
+  --app-ok: #34c771;
+  --app-attesa: #f3c063;
+  --app-attesa-testo: #fce0a6;
+  --app-attesa-fondo: #33250b;
+  --app-errore: #ff8a91;
+  --app-errore-testo: #ffd2d5;
+  --app-errore-fondo: #3a151b;
+  --app-neutro: #8e9bb5;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -37,8 +99,8 @@ body {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--blu);
-  color: #fff;
+  background: var(--app-marchio);
+  color: var(--app-bianco);
   box-shadow: var(--ombra);
 }
 
@@ -54,7 +116,7 @@ body {
 .testata-tricolore {
   height: 4px;
   background: linear-gradient(to right,
-    #01963f 0 33.4%, #ffffff 33.4% 66.7%, #e40513 66.7% 100%);
+    var(--app-filetto-verde) 0 33.4%, #ffffff 33.4% 66.7%, var(--app-filetto-rosso) 66.7% 100%);
 }
 
 .marchio {
@@ -62,11 +124,14 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  overflow: hidden;
   flex: none;
+  position: relative;
 }
+/* Il segno è di 40 px, la zona da toccare di 56 (capitolo «App di cantiere»,
+   Misure): attorno al logo un margine che non si vede. */
+.marchio::after { content: ''; position: absolute; inset: -8px; }
 
-.marchio img { width: 100%; height: 100%; display: block; }
+.marchio img { width: 100%; height: 100%; display: block; border-radius: 10px; }
 
 .titolo-app {
   flex: 1;
@@ -81,9 +146,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  color: #fff;
+  width: 56px;
+  height: 56px;
+  color: var(--app-bianco);
   text-decoration: none;
   font-size: 1.5rem;
 }
@@ -104,7 +169,7 @@ body {
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
   padding: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .scheda h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 650; }
@@ -130,14 +195,24 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-.btn:disabled { opacity: 0.45; cursor: default; }
-.btn-primario { background: var(--blu); color: #fff; }
-.btn-successo { background: var(--verde); color: #fff; }
+/* Spento: grigio, non il colore d'azione sbiadito (capitolo, «Gerarchia dei
+   pulsanti»). */
+.btn:disabled {
+  background: var(--app-divisorio);
+  color: var(--app-testo-2);
+  border: 1.5px solid var(--app-bordo-scheda);
+  cursor: default;
+}
+.btn-primario { background: var(--app-azione); color: var(--app-bianco); }
+/* Verde dei pieni che mandano o chiudono («Invia», «Risolto, chiudi»): D3 di
+   Francesco, uguale nei due temi, scritta bianca. Nel tema scuro ha il bordo
+   chiaro, per staccare dalla scheda. */
+.btn-successo { background: var(--app-verde-pieno); color: var(--app-bianco); border: 1.5px solid var(--app-verde-bordo); }
 /* Bordo da 1,5 px dalla 0.49.0 (proposta 4): stessa misura e stesso posto,
    tratto più fine. Resta blu: un bordo grigio è già tornato dal cantiere come
    «sembrano spenti». */
 .btn-secondario { background: var(--carta); color: var(--blu); border: 1.5px solid var(--blu); }
-.btn-piccolo { min-height: 44px; font-size: 1rem; width: auto; padding: 8px 14px; }
+.btn-piccolo { min-height: var(--tocco); font-size: 1rem; width: auto; padding: 8px 14px; }
 
 /* Azione di contorno: c'è, si legge, si vede che è premibile, ma non è quella
    per cui si è aperta l'app. Si affianca a `.btn-secondario`, che resta
@@ -156,12 +231,16 @@ body {
    normale il pulsante arriverebbe a 66 px, PIÙ ALTO dei 64 dell'azione
    principale — cioè di nuovo il difetto di partenza, su un telefono che non
    è quello di chi prova. Così anche a capo resta sotto i 60. */
+/* 54 px a vista e 56 di tocco (D1 di Francesco, 04/12/2026): il margine di un
+   pixel sopra e sotto non si vede ma prende il tocco. */
 .btn-minore {
-  min-height: 52px;
+  min-height: 54px;
   font-size: 1rem;
   padding: 8px 12px;
   line-height: 1.15;
+  position: relative;
 }
+.btn-minore::after { content: ''; position: absolute; inset: -1px 0; }
 
 /* Le vie alternative: una sotto l'altra, a tutta larghezza, sotto una
    didascalia che dice cosa sono.
@@ -197,18 +276,18 @@ body {
   width: 100%;
   min-height: var(--tocco);
   padding: 12px;
-  border: 2px solid var(--bordo);
+  border: 2px solid var(--app-bordo-campo);
   border-radius: var(--raggio);
   font: inherit;
   font-size: 1.1rem;
-  background: #fff;
-  color: var(--testo);
+  background: var(--app-scheda);
+  color: var(--app-testo);
 }
 
 .campo textarea { min-height: 90px; }
 .campo input:focus, .campo select:focus, .campo textarea:focus {
   outline: none;
-  border-color: var(--blu);
+  border-color: var(--app-bordo-azione);
 }
 .campo .aiuto { margin-top: 4px; }
 .campo .aiuto:empty { display: none; }
@@ -223,7 +302,7 @@ body {
   min-height: var(--tocco);
   padding: 12px 14px;
   border-radius: var(--raggio);
-  background: var(--sfondo);
+  background: var(--app-tenue);
   font-size: 1.1rem;
   font-weight: 600;
 }
@@ -240,7 +319,7 @@ body {
 .campo-interruttore input { width: 28px; height: 28px; flex: none; }
 
 /* Tessere dei moduli in home */
-.griglia-moduli { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.griglia-moduli { display: grid; grid-template-columns: 1fr; gap: 16px; }
 
 .tessera {
   display: flex;
@@ -259,20 +338,27 @@ body {
 .tessera .nome { font-size: 1.2rem; font-weight: 700; margin: 0; }
 .tessera .descrizione { margin: 2px 0 0; color: var(--testo-tenue); font-size: 0.95rem; }
 
-/* Badge di stato */
+/* Pillole di stato (capitolo «App di cantiere», «Colori»): la parola dice lo
+   stato e il colore lo ripete, nel bordo da 2 px. Il testo è sempre app-testo
+   sul fondo della scheda: il contrasto non dipende dal colore dello stato, in
+   nessuno dei due temi. 15 px semibold, alte almeno 28. */
 .badge {
   display: inline-block;
-  padding: 3px 10px;
+  min-height: 28px;
+  padding: 2px 10px;
   border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--app-testo);
+  background: var(--app-scheda);
+  border: 2px solid var(--app-neutro);
   white-space: nowrap;
 }
-.badge-coda { background: var(--info); }
-.badge-invio { background: var(--attesa); }
-.badge-inviata { background: var(--ok); }
-.badge-errore { background: var(--errore); }
+.badge-coda { border-color: var(--app-bordo-azione); }
+.badge-invio { border-color: var(--app-attesa); }
+.badge-inviata { border-color: var(--app-ok); }
+.badge-errore { border-color: var(--app-errore); }
 
 /* Avvisi */
 .avviso {
@@ -281,9 +367,9 @@ body {
   margin: 12px 0;
   font-weight: 600;
 }
-.avviso-info { background: #e8ecf7; color: var(--info); }
-.avviso-errore { background: #fdeaea; color: #b3040f; }
-.avviso-attenzione { background: #fdf3e0; color: var(--attesa); }
+.avviso-info { background: var(--app-tenue); color: var(--app-testo); }
+.avviso-errore { background: var(--app-errore-fondo); color: var(--app-errore-testo); }
+.avviso-attenzione { background: var(--app-attesa-fondo); color: var(--app-attesa-testo); }
 
 .avviso-noscript { padding: 24px; text-align: center; }
 
@@ -303,7 +389,7 @@ body {
 }
 .avviso-ritardo .riga { display: block; }
 .avviso-ritardo .riga + .riga { margin-top: 4px; }
-.avviso-ritardo .vai { display: block; margin-top: 6px; font-size: 0.85rem; font-weight: 600; text-decoration: underline; }
+.avviso-ritardo .vai { display: block; margin-top: 6px; font-size: 0.875rem; font-weight: 600; text-decoration: underline; }
 
 .nascosto { display: none !important; }
 
@@ -324,10 +410,9 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--blu);
-  color: #fff;
+  background: var(--app-azione);
+  color: var(--app-bianco);
   border-radius: var(--raggio);
-  box-shadow: 0 4px 14px rgba(16, 28, 66, 0.3);
   padding: 12px 14px;
 }
 
@@ -335,12 +420,12 @@ body {
 
 .barra-aggiornamento button {
   flex: none;
-  min-height: 44px;
+  min-height: var(--tocco);
   padding: 8px 16px;
   border: none;
   border-radius: 10px;
-  background: #fff;
-  color: var(--blu);
+  background: var(--app-bianco);
+  color: var(--app-marchio);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -357,14 +442,14 @@ body {
 .info-elenco dt {
   margin: 0;
   padding: 9px 0;
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid var(--app-divisorio);
   font-size: 0.92rem;
   color: var(--testo-tenue);
 }
 .info-elenco dd {
   margin: 0;
   padding: 9px 0 9px 12px;
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid var(--app-divisorio);
   text-align: right;
   font-weight: 600;
   font-size: 0.95rem;
@@ -378,7 +463,7 @@ body {
    «0» e «O», «1» e «l» non si confondono. */
 .valore-codice {
   font-family: ui-monospace, Consolas, "Roboto Mono", monospace;
-  font-size: 0.8rem !important;
+  font-size: 0.875rem !important;
   font-weight: 500 !important;
   word-break: break-all;
 }
@@ -393,14 +478,14 @@ body {
   font-weight: 600;
   font-size: 0.95rem;
 }
-.stato-collegamento.collegato { background: #eaf6ef; color: #0b6b34; }
-.stato-collegamento.non-collegato { background: #fdf3e0; color: var(--attesa); }
+.stato-collegamento.collegato { background: var(--app-tenue); color: var(--app-testo); border: 2px solid var(--app-ok); }
+.stato-collegamento.non-collegato { background: var(--app-attesa-fondo); color: var(--app-attesa-testo); }
 
 .dati-tecnici {
   margin: 14px 0;
   border: 1px solid var(--bordo);
   border-radius: 10px;
-  background: #fafbfc;
+  background: var(--app-scheda);
 }
 .dati-tecnici > summary {
   display: flex;
@@ -483,8 +568,8 @@ body {
 }
 
 .fotocamera-chiudi {
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
   flex: 0 0 auto;
   border: 0;
   border-radius: 50%;
@@ -502,7 +587,7 @@ body {
   display: grid;
   place-items: center;
   border-radius: 14px;
-  background: var(--blu);
+  background: var(--app-azione);
   font-weight: 700;
   font-size: 0.9rem;
 }
@@ -600,7 +685,8 @@ body {
 .fotocamera-avviso {
   margin: 0;
   padding: 6px 14px 0;
-  color: #ffd9d0;
+  color: #fff;
+  font-weight: 600;
   font-size: 0.9rem;
   text-align: center;
 }
@@ -610,6 +696,8 @@ body {
 /* Riquadro del QR di configurazione. Vive qui e non in un modulo perché il
    meccanismo è della shell: lo usano tutti i moduli che si configurano da
    link. */
+/* Nero su bianco in ogni tema, col suo margine bianco (4 moduli, dentro l'SVG):
+   il riquadro non segue mai il tema, altrimenti i lettori non lo prendono. */
 .qr-configurazione {
   background: #fff;
   border: 1px solid var(--bordo);
@@ -640,7 +728,6 @@ body {
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   background: var(--carta);
   border-top: 1px solid var(--bordo);
-  box-shadow: 0 -3px 14px rgba(16, 28, 66, 0.18);
 }
 
 /* Più grandi di qualunque altra cosa a video: è così che si capisce dove
@@ -661,7 +748,7 @@ body {
 
 /* «Invia» spento è grigio (dalla 0.49.0, proposta 5): il verde sbiadito
    sembrava un pulsante premibile. */
-.barra-comandi #invia:disabled { background: #e3e6ea; color: #6b7480; opacity: 1; }
+.barra-comandi #invia:disabled { background: var(--app-divisorio); color: var(--app-testo-2); }
 
 .barra-comandi .btn {
   min-height: 64px;
@@ -679,7 +766,9 @@ body:has(.barra-aggiornamento) .barra-comandi {
 
 /* Spazio in fondo alla pagina pari alla barra: l'ultima riga della coda non
    deve finirci sotto. */
-.spazio-barra { height: calc(64px + 22px + env(safe-area-inset-bottom)); }
+/* L'altezza vera la misura core/app.js (--altezza-barra): con un avviso la barra
+   è più alta di 86 px e una stima fissa lasciava l'ultimo collegamento sotto. */
+.spazio-barra { height: calc(var(--altezza-barra, 86px) + 16px); }
 
 /* Il riquadro di «Rimanda»: si apre sotto la coda e deve leggersi come una
    cosa a parte, non come la continuazione della lista — dentro c'è un invio
@@ -699,6 +788,74 @@ body:has(.barra-aggiornamento) .barra-comandi {
 
 .riquadro-rimando .campo { margin-bottom: 10px; }
 
+/* Nelle pagine con la barra in basso i secondari si vedono alti 54 px e
+   prendono il tocco su 56, con un margine che non si vede: la barra resta la
+   cosa più grande (D1 di Francesco, 04/12/2026). */
+body:has(.barra-comandi) .btn-secondario,
+body:has(.barra-comandi) .btn-piccolo {
+  min-height: 54px;
+  position: relative;
+}
+body:has(.barra-comandi) .btn-secondario::after,
+body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; inset: -1px 0; }
+
+/* Collegamento da toccare (es. «Informazioni sull'app»): solo testo blu, mai per
+   un'azione, con la zona da 56 px (capitolo, «Gerarchia dei pulsanti»). */
+.collegamento {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tocco);
+  margin: 0 0 8px;
+  color: var(--app-bordo-azione);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 /* Il pulsante «Copia identificativo» sta sopra «Cerca aggiornamenti»: uno
    stacco, perché due pulsanti attaccati si leggono come uno. */
 #copia-dispositivo { margin: 4px 0 8px; }
+
+/* Distruttivo («Revoca», «Togli la foto»): bordo e testo di errore, mai pieno,
+   sempre a due tocchi (capitolo, «Gerarchia dei pulsanti»). */
+.btn-distruttivo { color: var(--app-errore-testo); border-color: var(--app-errore); }
+
+/* Tema dello schermo in Impostazioni app: tre tasti da 56 px. Il tasto scelto
+   porta anche la spunta, perché lo stato non sta nel solo colore. */
+.etichetta-campo { display: block; font-weight: 600; margin-bottom: 6px; }
+.selettore-tema { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.selettore-tema button {
+  min-height: var(--tocco);
+  padding: 8px 2px;
+  border: 2px solid var(--app-bordo-campo);
+  border-radius: var(--raggio);
+  background: var(--app-scheda);
+  color: var(--app-testo);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* La voce scelta non è un pieno (ce n'è già uno, «Salva»): fondo tenue e bordo
+   d'azione. La ✓ sta sopra il nome, così «Automatico» entra nel tasto anche a
+   360 px. */
+.selettore-tema button[aria-checked="true"] {
+  background: var(--app-tenue);
+  border-color: var(--app-bordo-azione);
+  color: var(--app-testo);
+}
+.selettore-tema button[aria-checked="true"]::before { content: '\2713'; display: block; line-height: 1; }
+
+/* Un valore lungo (l'identificativo del telefono) va sotto il nome, a tutta
+   riga e a sinistra, non a destra e a capo in due righe (osservazione del
+   Designer sulla 0.50.0). */
+.info-elenco dt:has(+ dd.valore-codice), .info-elenco dt:has(+ dd.valore-lungo) { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+.info-elenco dd.valore-codice, .info-elenco dd.valore-lungo { grid-column: 1 / -1; text-align: left; padding-left: 0; padding-top: 2px; }
+
+/* Due cose da toccare una sopra l'altra stanno a 8 px (0.51.1). */
+:not(.barra-comandi):not(.azioni-riga) > .btn + .btn { margin-top: 8px; }
+
+/* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
+   browser (3,48:1 nello scuro). */
+::placeholder { color: var(--app-testo-2); opacity: 1; }

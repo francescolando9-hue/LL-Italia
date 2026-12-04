@@ -45,6 +45,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 const { leggiQr } = require('./qr-lettore');
+const { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE } = require('./scansioni');
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
 // Il codice della richiesta, scritto qui a mano e confrontato più sotto con le
@@ -98,6 +99,8 @@ async function tessere(p, app) {
 // Il QR a video, campionato dai pixel dello schermo, e letto.
 async function leggiQrDalloSchermo(p) {
   const elemento = await p.$('#sf-qr svg');
+  // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
+  await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
   const png = await elemento.screenshot();
   const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
   const misura = await elemento.evaluate(s => s.getBoundingClientRect().width);
@@ -111,18 +114,21 @@ async function leggiQrDalloSchermo(p) {
     const c = tela.getContext('2d');
     c.drawImage(img, 0, 0);
     const pixel = c.getImageData(0, 0, img.width, img.height).data;
-    // cellSize 4 e margin 4 (unità del viewBox), come li disegna il modulo.
-    const n = (lato - 8) / 4;
+    // La griglia si ricava dai PIXEL: il riquadro scuro più esterno dà dove
+    // comincia il QR e quanto è largo; il modulo è di 4 unità del viewBox
+    // (cellSize 4). Così il margine non si presume dal codice: si misura.
     const scala = img.width / lato;
-    return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => {
-      const x = Math.floor((4 + k * 4 + 2) * scala);
-      const y = Math.floor((4 + r * 4 + 2) * scala);
-      const i = (y * img.width + x) * 4;
-      return (pixel[i] + pixel[i + 1] + pixel[i + 2]) / 3 < 128;
-    }));
+    const cella = 4 * scala;
+    const scuro = (x, y) => { const i = (y * img.width + x) * 4; return (pixel[i] + pixel[i + 1] + pixel[i + 2]) / 3 < 128; };
+    let sx = img.width, sy = img.height, ex = -1, ey = -1;
+    for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) if (scuro(x, y)) { sx = Math.min(sx, x); sy = Math.min(sy, y); ex = Math.max(ex, x); ey = Math.max(ey, y); }
+    const n = Math.round((ex - sx + 1) / cella);
+    const margini = [sx, sy, img.width - 1 - ex, img.height - 1 - ey].map(v => v / cella);
+    const righe = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => scuro(Math.floor(sx + (k + 0.5) * cella), Math.floor(sy + (r + 0.5) * cella))));
+    return { righe, margini };
   }, { dati: png.toString('base64'), vb });
   const pxModulo = (misura / vb) * 4;
-  return { ...leggiQr(matrice), pxModulo };
+  return { ...leggiQr(matrice.righe), pxModulo, margineModuli: Math.min(...matrice.margini) };
 }
 
 // Misure da telefono e schermate, alle due misure.
@@ -132,22 +138,54 @@ async function leggiQrDalloSchermo(p) {
 // parte dello Stato fatture, perché i comandi della shell non sono di questo
 // rilascio. Tutto il resto della vista deve comunque stare sopra i 44.
 const TOCCO = 56;
+
+// Dalla 0.51.0 i risultati e la ricerca sono due stati della stessa pagina: dai
+// risultati si torna al modulo toccando un'etichetta della fascia (capitolo
+// «App di cantiere», «Stato fatture, risultati (B)»). Se il modulo c'è già, non
+// fa niente.
+async function tornaAllaRicerca(pagina, campo = 'cantiere') {
+  if (await pagina.$('#sf-cerca')) return;
+  await pagina.click(`.sf-etichetta[data-campo="${campo}"]`);
+  await pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+}
 async function misura(registro, p, nome, { ambito = '#vista' } = {}) {
   for (const [w, h] of [[390, 844], [360, 800]]) {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
-    const m = await p.evaluate(([amb, tocco]) => {
+    const m = await p.evaluate(([amb, tocco, larghezza]) => {
       const comandi = radice => [...document.querySelectorAll(['button', 'a.btn', 'select', 'input', 'summary'].map(s => `${radice} ${s}`).join(', '))]
         .filter(e => e.offsetParent !== null || e.tagName === 'SUMMARY')
         .map(e => { const r = e.getBoundingClientRect(); return { t: (e.id || e.textContent.trim()).slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; });
       const piccoli = comandi('#vista').filter(x => x.w < 44 || x.h < 44);
       const sotto56 = amb ? comandi(amb).filter(x => x.w < tocco || x.h < tocco) : [];
       const contati = amb ? comandi(amb).length : 0;
-      return { piccoli, sotto56, contati, largo: document.documentElement.scrollWidth - window.innerWidth };
-    }, [ambito, TOCCO]);
+      // Con lo schermo da telefono emulato la finestra si allarga da sola a ciò
+      // che sborda: si confronta con la larghezza chiesta, non con innerWidth
+      // (corretto nella 0.51.0: prima uno sbordo non si vedeva).
+      return { piccoli, sotto56, contati, largo: Math.max(document.documentElement.scrollWidth, window.innerWidth) - larghezza };
+    }, [ambito, TOCCO, w]);
     registro.controlla(`${nome} a ${w}×${h}: bersagli di tocco ≥ 44×44 px`, m.piccoli.length === 0, JSON.stringify(m.piccoli));
     if (ambito) registro.controlla(`${nome} a ${w}×${h}: i ${m.contati} comandi dello Stato fatture ≥ ${TOCCO}×${TOCCO} px`, m.contati > 0 && m.sotto56.length === 0, JSON.stringify(m.sotto56));
     registro.controlla(`${nome} a ${w}×${h}: nessuno scorrimento orizzontale`, m.largo <= 0, `${m.largo} px in più`);
+    // Dalla 0.51.1 le pagine dello Stato fatture si guardano come le altre
+    // schermate (collaudo 44), nei due temi: contrasti, testi ≥ 14 px, zone da
+    // 56 px, 8 px fra due cose da toccare.
+    for (const tema of ['chiaro', 'scuro']) {
+      await p.evaluate(t => window.temaApp.imposta(t), tema);
+      await p.waitForTimeout(150);
+      const tx = await p.evaluate(SCANSIONE_TESTI);
+      const zn = await p.evaluate(SCANSIONE_ZONE);
+      const di = await p.evaluate(SCANSIONE_DISTANZE);
+      const largo = await p.evaluate(l => Math.max(document.documentElement.scrollWidth, window.innerWidth) - l, w);
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const dove = `${nome} a ${w}×${h}, tema ${tema}`;
+      registro.controlla(`${dove}: ogni testo (${tx.misurati}) ≥ 4,5:1 (3:1 se grande)`, tx.misurati > 0 && tx.guasti.length === 0, tx.guasti.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.rapporto}`).join(' | '));
+      registro.controlla(`${dove}: nessun testo sotto i 14 px`, tx.piccoli.length === 0, tx.piccoli.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.px}`).join(' | '));
+      registro.controlla(`${dove}: ogni comando (${zn.contati}) ha la zona da toccare ≥ 56 px`, zn.contati > 0 && zn.piccoli.length === 0, zn.piccoli.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.w}×${g.h}`).join(' | '));
+      registro.controlla(`${dove}: due cose da toccare vicine stanno a ≥ 8 px (${di.coppie} coppie)`, di.strette.length === 0, di.strette.slice(0, 5).map(s => `${s.a} e ${s.b} a ${s.px} px`).join(' | '));
+      registro.controlla(`${dove}: nessuno scorrimento orizzontale`, largo <= 0, `${largo} px in più`);
+    }
+    await p.evaluate(() => window.temaApp.imposta('chiaro'));
     const cartella = path.join(CARTELLA, `${w}x${h}`);
     fs.mkdirSync(cartella, { recursive: true });
     // Pagina intera solo se è corta: un elenco di 100 righe si guarda com'è a
@@ -190,8 +228,10 @@ module.exports = {
     });
     let sf = crea();
     const chiamate = [];
+    let ritardoCerca = 0;
     flow.stato.risposte = async (dati, _n, url) => {
       if (url.startsWith('/stato-fatture')) {
+        if (ritardoCerca && dati && dati.azione === 'cerca') await new Promise(r => setTimeout(r, ritardoCerca));
         chiamate.push({ azione: dati && dati.azione, impronta: dati && dati.impronta });
         return sf.gestisci(dati);
       }
@@ -268,19 +308,36 @@ module.exports = {
     await A.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
     registro.controlla('A: «Fai inquadrare a Francesco» e il codice', /Fai inquadrare a Francesco/.test(await testo(A.pagina, '#sf-qr-scheda')) && CODICE_RE.test(await testo(A.pagina, '#sf-codice')));
     const contenutoA = await A.pagina.$eval('#sf-qr', e => e.dataset.contenuto);
-    for (const [w, h] of [[390, 844], [360, 800]]) {
-      await A.pagina.setViewportSize({ width: w, height: h });
-      await A.pagina.waitForTimeout(300);
-      let lettura;
-      try {
-        lettura = await leggiQrDalloSchermo(A.pagina);
-      } catch (e) {
-        lettura = { testo: `illeggibile: ${e.message}`, pxModulo: 0 };
+    // Dalla 0.51.0 il QR si legge dai pixel nei DUE temi: nero su bianco, col suo
+    // margine bianco, anche con la pagina blu-notte (capitolo «App di cantiere»,
+    // «Tema scuro» e «QR»).
+    for (const tema of ['chiaro', 'scuro']) {
+      await A.pagina.evaluate(t => window.temaApp.imposta(t), tema);
+      for (const [w, h] of [[390, 844], [360, 800]]) {
+        await A.pagina.setViewportSize({ width: w, height: h });
+        await A.pagina.waitForTimeout(300);
+        let lettura;
+        try {
+          lettura = await leggiQrDalloSchermo(A.pagina);
+        } catch (e) {
+          lettura = { testo: `illeggibile: ${e.message}`, pxModulo: 0 };
+        }
+        registro.dice(`QR di A a ${w}×${h}, tema ${tema}`, `versione ${lettura.versione}, livello ${lettura.livello}, ${lettura.pxModulo.toFixed(1)} px per modulo`);
+        registro.controlla(`§6.9 QR leggibile a ${w}×${h}, tema ${tema}: letto dai pixel, uguale alla richiesta`, lettura.testo === contenutoA, lettura.testo);
+        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, ogni modulo del QR è di almeno 3 px`, lettura.pxModulo >= 3, lettura.pxModulo.toFixed(2));
+        // Capitolo «QR» (0.51.1): 8 px per modulo dove entra, altrimenti il più grande che entra
+        // (33 moduli + 4 di margine per lato = 41 nella larghezza del riquadro).
+        const utile = await A.pagina.$eval('#sf-qr', e => e.getBoundingClientRect().width);
+        const atteso = Math.min(8, utile / 41) - 0.1;
+        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, il modulo del QR è di ${Math.min(8, utile / 41).toFixed(2)} px (8 dove entra, altrimenti il più grande che entra su ${Math.round(utile)} px)`, lettura.pxModulo >= atteso, `${lettura.pxModulo.toFixed(2)} px, atteso ≥ ${atteso.toFixed(2)}`);
+        // Capitolo «App di cantiere», «QR»: margine bianco di almeno 4 moduli su
+        // tutti i lati, misurato dai pixel (il più stretto dei quattro).
+        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, zona bianca attorno al QR ≥ 4 moduli per lato (tolleranza: un pixel di bordo sfumato)`, lettura.margineModuli >= 3.85, `${(lettura.margineModuli || 0).toFixed(2)} moduli`);
       }
-      registro.dice(`QR di A a ${w}×${h}`, `versione ${lettura.versione}, livello ${lettura.livello}, ${lettura.pxModulo.toFixed(1)} px per modulo`);
-      registro.controlla(`§6.9 QR leggibile a ${w}×${h}: letto dai pixel, uguale alla richiesta`, lettura.testo === contenutoA, lettura.testo);
-      registro.controlla(`§6.9 a ${w}×${h} ogni modulo del QR è di almeno 3 px`, lettura.pxModulo >= 3, lettura.pxModulo.toFixed(2));
+      const riquadro = await A.pagina.$eval('#sf-qr', e => ({ fondo: getComputedStyle(e).backgroundColor, pagina: getComputedStyle(document.body).backgroundColor }));
+      registro.controlla(`il riquadro del QR resta bianco col tema ${tema} (pagina ${riquadro.pagina})`, riquadro.fondo === 'rgb(255, 255, 255)', riquadro.fondo);
     }
+    await A.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
     await A.pagina.setViewportSize({ width: 390, height: 844 });
     registro.controlla('il QR porta solo prefisso, impronta e codice', new RegExp(`^LLISF1:[A-Za-z0-9_-]{43}:${CODICE_RE.source.slice(1)}`).test(contenutoA), contenutoA);
     await misura(registro, A.pagina, '02-qr-fai-inquadrare-a-francesco');
@@ -328,7 +385,8 @@ module.exports = {
     for (const [w, h] of [[390, 844], [360, 800]]) {
       await A.pagina.setViewportSize({ width: w, height: h });
       await A.pagina.evaluate(() => window.scrollTo(0, 0));
-      await A.pagina.evaluate(() => { document.querySelector('#sf-risultati').innerHTML = ''; });
+      await tornaAllaRicerca(A.pagina);
+      await A.pagina.evaluate(() => window.scrollTo(0, 0));
       await A.pagina.click('#sf-cerca');
       await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
       await A.pagina.waitForTimeout(300);
@@ -337,7 +395,10 @@ module.exports = {
         return { scrollY: Math.round(window.scrollY), primaRiga: Math.round(r.top), alto: window.innerHeight };
       });
       scorrimento.push({ w, h, ...s });
-      registro.controlla(`dopo «Cerca» a ${w}×${h} la pagina scorre ai risultati: la prima fattura nella metà alta`, s.scrollY > 0 && s.primaRiga >= 0 && s.primaRiga < s.alto / 2, JSON.stringify(s));
+      // Dalla 0.51.0 i risultati sostituiscono il modulo e partono dall'alto: la
+      // pagina non ha più bisogno di scorrere da sola (prima il modulo restava
+      // sopra l'elenco). Conta che la prima fattura stia nella metà alta.
+      registro.controlla(`dopo «Cerca» a ${w}×${h} la prima fattura sta nella metà alta dello schermo`, s.primaRiga >= 0 && s.primaRiga < s.alto / 2, JSON.stringify(s));
     }
     await A.pagina.setViewportSize({ width: 390, height: 844 });
     registro.dice('scorrimento', JSON.stringify(scorrimento));
@@ -382,22 +443,92 @@ module.exports = {
     registro.controlla('«Altre»: 100 righe', righe === 100, String(righe));
     await A.pagina.$eval('#sf-risultati', e => e.scrollIntoView({ block: 'start' }));
     await misura(registro, A.pagina, '04-risultati');
+
+    // --- 0.51.0: la fascia con la ricerca fatta, le etichette toccabili, gli importi
+    // Rilievo del revisore: una ricerca lenta non deve ridisegnarsi sopra la pagina dove sei finito.
+    registro.titolo('0.51.0 Una ricerca lenta, e intanto si va in home: la risposta non si disegna sopra la home');
+    await tornaAllaRicerca(A.pagina);
+    const erroriPrima = A.errori.length;
+    ritardoCerca = 2500;
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.evaluate(() => { location.hash = '#/home'; });
+    await A.pagina.waitForSelector('.griglia-moduli', { timeout: 10000 });
+    await A.pagina.waitForTimeout(4000);
+    ritardoCerca = 0;
+    const dopoLaRisposta = await A.pagina.evaluate(() => ({ risultati: document.querySelector('#sf-risultati') !== null, ricerca: document.querySelector('#sf-ricerca') !== null, tessere: document.querySelectorAll('.griglia-moduli .tessera').length }));
+    registro.controlla('arrivata la risposta, la home è ancora la home (nessun risultato disegnato sopra, tessere al loro posto)', !dopoLaRisposta.risultati && !dopoLaRisposta.ricerca && dopoLaRisposta.tessere >= 3, JSON.stringify(dopoLaRisposta));
+    registro.controlla('e nessun errore di pagina', A.errori.length === erroriPrima, A.errori.slice(erroriPrima).join(' | '));
+    await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
+    await A.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+    await A.pagina.selectOption('#sf-cantiere', 'MNG');
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
+
+    registro.titolo('0.51.0 Risultati: etichette toccabili, nota in fondo, importi col punto delle migliaia');
+    const fascia = await A.pagina.evaluate(() => {
+      const e = [...document.querySelectorAll('#sf-fascia .sf-etichetta')];
+      const conta = document.querySelector('#sf-conta');
+      const agg = document.querySelector('#sf-aggiornata');
+      const elenco = document.querySelector('#sf-elenco');
+      return {
+        etichette: e.map(x => ({ campo: x.dataset.campo, testo: x.innerText.replace(/\s+/g, ' ').trim(), alt: Math.round(x.getBoundingClientRect().height) })),
+        conta: conta.innerText.trim(),
+        notaInFondo: Boolean(elenco.compareDocumentPosition(agg) & Node.DOCUMENT_POSITION_FOLLOWING),
+        contaSottoFascia: Boolean(document.querySelector('#sf-fascia').contains(conta)),
+        cambia: /\bCambia\b/.test(document.querySelector('#vista').innerText),
+        scorrimento: Math.max(document.documentElement.scrollWidth, window.innerWidth) - 390,
+        totali: [...document.querySelectorAll('.sf-totale')].map(x => x.textContent.trim()),
+      };
+    });
+    registro.dice('fascia', JSON.stringify({ etichette: fascia.etichette, conta: fascia.conta }));
+    registro.controlla('la fascia ha il cantiere («MNG - via Monginevro 181») e lo stato («Tutti gli stati»), ognuna alta ≥ 56 px, col segno ▾',
+      fascia.etichette.length === 2 && fascia.etichette[0].campo === 'cantiere' && /^MNG - via Monginevro 181/.test(fascia.etichette[0].testo)
+      && fascia.etichette[1].campo === 'stato' && /^Tutti gli stati/.test(fascia.etichette[1].testo)
+      && fascia.etichette.every(x => x.alt >= TOCCO && /▾/.test(x.testo)), JSON.stringify(fascia.etichette));
+    registro.controlla('sotto la fascia il conteggio, e «Cambia» non c’è', fascia.contaSottoFascia && /fatture/.test(fascia.conta) && !fascia.cambia, fascia.conta);
+    registro.controlla('la nota sull’aggiornamento sta in fondo, dopo le fatture', fascia.notaInFondo);
+    registro.controlla('nessuno scorrimento orizzontale', fascia.scorrimento <= 0, String(fascia.scorrimento));
+    const formato = /^-?\d{1,3}(\.\d{3})*,\d{2}\s€$/;
+    registro.controlla('tutti gli importi a video: punto delle migliaia e virgola dei decimali', fascia.totali.length > 0 && fascia.totali.every(t => formato.test(t)),
+      fascia.totali.filter(t => !formato.test(t)).slice(0, 5).join(', '));
+    const importi = await A.pagina.evaluate(async () => {
+      const m = await import('./modules/stato-fatture/index.js');
+      return [4180.5, -142.8, -1234, 999.9, 1000, 12345678.9, 0].map(n => m.euro(n).replace(/\u00a0/g, ' '));
+    });
+    registro.controlla('euro(): «4.180,50 €», «-142,80 €», «-1.234,00 €», «999,90 €», «1.000,00 €» anche a quattro cifre, «12.345.678,90 €», «0,00 €»',
+      importi.join('|') === '4.180,50 €|-142,80 €|-1.234,00 €|999,90 €|1.000,00 €|12.345.678,90 €|0,00 €', importi.join('|'));
+    // Un tocco sull'etichetta dello stato riporta alla ricerca con quel campo già
+    // aperto e i filtri di prima al loro posto; quello sul cantiere, sul cantiere.
+    await A.pagina.click('.sf-etichetta[data-campo="stato"]');
+    await A.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+    const apertoStato = await A.pagina.evaluate(() => ({ attivo: document.activeElement && document.activeElement.id, cantiere: document.querySelector('#sf-cantiere').value }));
+    registro.controlla('tocco su «Tutti gli stati»: la ricerca con il campo Stato in primo piano e il cantiere MNG ancora scelto', apertoStato.attivo === 'sf-stato' && apertoStato.cantiere === 'MNG', JSON.stringify(apertoStato));
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
+    await A.pagina.click('.sf-etichetta[data-campo="cantiere"]');
+    await A.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+    const apertoCantiere = await A.pagina.evaluate(() => document.activeElement && document.activeElement.id);
+    registro.controlla('tocco sull’etichetta del cantiere: la ricerca con il campo Cantiere in primo piano', apertoCantiere === 'sf-cantiere', String(apertoCantiere));
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
     const letture = finta.stato.richieste.filter(u => u.includes('/items?'));
     registro.controlla('§6.7 ogni lettura della lista con $top=50', letture.length >= 2 && letture.every(u => u.includes('$top=50')), String(letture.length));
     registro.controlla('§6.7 nessuna lettura sopra la soglia (registro delle funzioni vuoto)', registroFunzioni.length === 0, registroFunzioni.join(' | '));
     registro.controlla('registro degli accessi: impronta, nome e filtri, senza risultati',
-      // 4: la ricerca, le due dello scorrimento (390 e 360) e «Altre».
-      accessi.length === 4 && accessi[0] === `cerca impronta=${impA} nome="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
+      // 6: la ricerca, le due del ritorno ai risultati (390 e 360), «Altre» e le due
+      // di «tocco sull'etichetta» (stato e cantiere, dalla 0.51.0), la ricerca lenta
+      // lasciata a metà andando in home e quella che la rifà.
+      accessi.length === 8 && accessi[0] === `cerca impronta=${impA} nome="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
 
     // Fornitore e stato.
+    await tornaAllaRicerca(A.pagina);
     await A.pagina.selectOption('#sf-cantiere', '');
     await A.pagina.fill('#sf-fornitore', 'Fo');
     await A.pagina.click('#sf-cerca');
     registro.controlla('fornitore di 2 lettere: «almeno 3 lettere», nessuna richiesta', /almeno 3 lettere/.test(await testo(A.pagina, '#sf-esito')));
     await A.pagina.fill('#sf-fornitore', 'fornitore di prova 01');
     await A.pagina.selectOption('#sf-stato', 'Da pagare');
-    // Si toglie l'elenco di prima: l'attesa deve riguardare la risposta nuova.
-    await A.pagina.evaluate(() => { document.querySelector('#sf-risultati').innerHTML = ''; });
+    // Dalla 0.51.0 il modulo di ricerca non ha elenco sotto: l'attesa riguarda la risposta nuova.
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /fattur/.test((document.querySelector('#sf-conta') || {}).innerText || ''), 'risultati per fornitore', 20000);
     const perFornitore = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText));
@@ -471,6 +602,7 @@ module.exports = {
     registro.controlla('istante di 3 minuti fa: 401 istante_fuori_finestra', manomissioni.vecchia === '401 istante_fuori_finestra');
     registro.controlla('nonce ripetuto: la prima 200, la seconda 401 nonce_ripetuto', manomissioni.prima === '200 ok' && manomissioni.seconda === '401 nonce_ripetuto');
     await A.pagina.evaluate(() => { const vero = Date.now; window.__dateNow = vero; Date.now = () => vero() + 180000; });
+    await tornaAllaRicerca(A.pagina);
     await A.pagina.selectOption('#sf-stato', '');
     await A.pagina.fill('#sf-fornitore', '');
     await A.pagina.selectOption('#sf-cantiere', 'MAR');
@@ -487,11 +619,12 @@ module.exports = {
     await A.pagina.click('#sf-cerca');
     await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
     await A.contesto.setOffline(true);
+    await tornaAllaRicerca(A.pagina);
     await A.pagina.selectOption('#sf-stato', 'Pagata');
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete', 10000);
     registro.controlla('telefono senza rete: esattamente «Serve la connessione.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Serve la connessione.', await testo(A.pagina, '#sf-esito'));
-    registro.controlla('senza rete: l\'elenco della ricerca di prima è tolto', (await A.pagina.$$('#sf-risultati .sf-riga')).length === 0, String((await A.pagina.$$('#sf-risultati .sf-riga')).length));
+    registro.controlla('senza rete: nessun elenco di prima sotto filtri che non sono i suoi', (await A.pagina.$$('.sf-riga')).length === 0, String((await A.pagina.$$('.sf-riga')).length));
     await A.pagina.goto(app.indirizzo + '/index.html#/home');
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
     await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-frase') || {}).innerText || ''), 'frase all\'apertura senza rete', 10000);
@@ -504,6 +637,7 @@ module.exports = {
     await A.pagina.click('#sf-cerca');
     await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
     await A.contesto.setOffline(true);
+    await tornaAllaRicerca(A.pagina);
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete (schermata)', 10000);
     await misura(registro, A.pagina, '08-serve-la-connessione');
@@ -568,7 +702,8 @@ module.exports = {
       };
     });
     registro.dice('altezze', JSON.stringify(altezze));
-    registro.controlla('campo del codice con lo stile dei campi: bordo 2 px #d5dce2, angoli 14 px', altezze.bordoCodice === '2px rgb(213, 220, 226)' && altezze.angoliCodice === '14px', `${altezze.bordoCodice} ${altezze.angoliCodice}`);
+    // Il bordo dei campi è `app-bordo-campo` (#7A8794) dalla 0.51.0: 3,67:1 sulla scheda.
+    registro.controlla('campo del codice con lo stile dei campi: bordo 2 px #7a8794, angoli 14 px', altezze.bordoCodice === '2px rgb(122, 135, 148)' && altezze.angoliCodice === '14px', `${altezze.bordoCodice} ${altezze.angoliCodice}`);
     const tentativiG = await G.pagina.evaluate(async ({ impA: a, codice }) => {
       const s = await import('./modules/stato-fatture/servizio.js');
       const prova = async (azione, parametri) => { try { await s.chiama(azione, parametri); return 'accettata'; } catch (e) { return `${e.caso} ${e.stato}`; } };

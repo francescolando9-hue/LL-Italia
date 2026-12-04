@@ -14,6 +14,14 @@ import { diagnosticaFotocamera } from './fotocamera.js';
 import { datiProtetti } from './memoria-persistente.js';
 import { leggiIdDispositivo } from './dispositivo.js';
 
+// Un valore che non entra in metà riga (la colonna di destra) va sotto il nome,
+// a tutta riga e a sinistra: non a destra spezzato in tre righe (Designer, 0.51.0).
+const LUNGHEZZA_A_DESTRA = 14;
+const dd = valore => {
+  const testo = String(valore);
+  return `<dd${testo.length > LUNGHEZZA_A_DESTRA ? ' class="valore-lungo"' : ''}>${scappaHtml(testo)}</dd>`;
+};
+
 export async function vistaInformazioni(el, moduli = []) {
   el.innerHTML = '<section class="scheda"><h2>Informazioni</h2><p class="tenue">Lettura in corso&hellip;</p></section>';
 
@@ -51,13 +59,13 @@ export async function vistaInformazioni(el, moduli = []) {
         </section>`;
     }
     const extra = (stato.righe || [])
-      .map(([etichetta, valore]) => `<dt>${scappaHtml(etichetta)}</dt><dd>${scappaHtml(valore)}</dd>`)
+      .map(([etichetta, valore]) => `<dt>${scappaHtml(etichetta)}</dt>${dd(valore)}`)
       .join('');
     // Il numero in errore è quello per cui si telefona: va marcato, non
     // annegato fra gli altri.
     const errore = stato.inErrore > 0
       ? `<dd class="valore-errore">${stato.inErrore} in errore</dd>`
-      : '<dd>nessuna in errore</dd>';
+      : dd('nessuna in errore');
     return `
       <section class="scheda">
         <h2>${titolo}</h2>
@@ -65,11 +73,11 @@ export async function vistaInformazioni(el, moduli = []) {
           <dt>Da inviare (non ancora confermate)</dt><dd>${stato.bozze}</dd>
           <dt>In coda</dt><dd>${stato.inAttesa}</dd>
           <dt>Bloccate</dt>${errore}
-          <dt>Oggi</dt><dd>${stato.oggiTesto
+          <dt>Oggi</dt>${dd(stato.oggiTesto
             // Un modulo che non scatta foto (Segnalazioni, dalla 0.43.0) dice
             // i suoi numeri di oggi con le sue parole.
-            ? scappaHtml(stato.oggiTesto)
-            : `${(stato.oggi || {}).scattate || 0} scattate, ${(stato.oggi || {}).inviate || 0} inviate`}</dd>
+            ? stato.oggiTesto
+            : `${(stato.oggi || {}).scattate || 0} scattate, ${(stato.oggi || {}).inviate || 0} inviate`)}
           ${extra}
         </dl>
       </section>`;
@@ -103,14 +111,14 @@ export async function vistaInformazioni(el, moduli = []) {
       <h2>Informazioni</h2>
       <dl class="info-elenco">
         <dt>Versione in uso</dt><dd>${versione}</dd>${installata && installata !== versione
-          ? `<dt>Versione pronta</dt><dd>${installata} — <strong>chiudi e riapri l'app</strong>, o tocca Aggiorna nella barra in alto: finché non lo fai sta girando la ${versione}</dd>`
+          ? `<dt>Versione pronta</dt><dd class="valore-lungo">${installata} — <strong>chiudi e riapri l'app</strong>, o tocca Aggiorna nella barra in alto: finché non lo fai sta girando la ${versione}</dd>`
           : ''}
-        <dt>Operatore</dt><dd>${scappaHtml(impostazioniApp.autore || '—')}</dd>
-        <dt>Funzionamento offline</dt><dd>${offline}</dd>
+        <dt>Operatore</dt>${dd(impostazioniApp.autore || '—')}
+        <dt>Funzionamento offline</dt>${dd(offline)}
         <dt>Rete in questo momento</dt><dd>${navigator.onLine ? 'connesso' : 'assente'}</dd>
-        <dt>Spazio usato sul telefono</dt><dd>${spazio}</dd>
+        <dt>Spazio usato sul telefono</dt>${dd(spazio)}
         <dt>Dati protetti</dt><dd id="dati-protetti">${protetti ? 'sì' : 'no'}</dd>
-        <dt>Fotocamera in-app</dt><dd>${descriviFotocamera(diagnosticaFotocamera())}</dd>
+        <dt>Fotocamera in-app</dt>${dd(descriviFotocamera(diagnosticaFotocamera()))}
         <dt>Identificativo del telefono</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
       </dl>
       <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo telefono la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
@@ -198,7 +206,7 @@ function descriviFotocamera(diagnostica) {
   if (!diagnostica) return 'non ancora aperta su questo telefono';
   const quando = diagnostica.quando ? new Date(diagnostica.quando) : null;
   const ora = quando && !Number.isNaN(quando.getTime())
-    ? ` (${quando.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})`
+    ? ` (${quando.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })})`
     : '';
   const rilevate = (diagnostica.rilevate || []).length
     ? ` Rilevate: ${diagnostica.rilevate.map(scappaHtml).join(' · ')}.`

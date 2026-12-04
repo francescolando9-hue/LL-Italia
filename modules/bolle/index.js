@@ -183,7 +183,7 @@ async function vista(el) {
       <div id="riquadro-rimando"></div>
     </section>
     <div id="bolle-contatori" class="bolle-contatori"></div>
-    <p style="text-align:center"><a class="tenue" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a></p>
+    <a class="collegamento" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-cantiere" class="barra-avviso"></div>
@@ -343,7 +343,7 @@ async function aggiungiFile(file) {
 
 function messaggioDuplicato(gia) {
   const quando = String(gia.dataInvio || '');
-  const giorno = quando ? `${quando.slice(8, 10)}/${quando.slice(5, 7)}` : '';
+  const giorno = quando ? `${quando.slice(8, 10)}/${quando.slice(5, 7)}/${quando.slice(0, 4)}` : '';
   const ora = quando ? quando.slice(11, 16) : '';
   const dove = {
     bozza: 'è già tra le foto pronte da inviare',
@@ -491,7 +491,7 @@ async function ridisegna() {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
       });
       const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
         ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';

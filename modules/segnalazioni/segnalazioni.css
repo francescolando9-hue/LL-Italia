@@ -11,12 +11,12 @@
   background: var(--carta);
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   overflow: hidden;
 }
 .segn-tocca-testa {
   padding: 14px 16px 12px;
-  background: #f3f5fb;
+  background: var(--app-tenue);
   border-bottom: 1px solid var(--bordo);
 }
 .segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 650; display: flex; align-items: center; gap: 8px; }
@@ -25,8 +25,8 @@
   min-width: 1.8em;
   padding: 0 7px;
   border-radius: 999px;
-  background: var(--blu);
-  color: #fff;
+  background: var(--app-azione);
+  color: var(--app-bianco);
   font-size: 0.9rem;
   font-weight: 700;
   line-height: 1.6;
@@ -52,9 +52,9 @@
   min-width: 1.7em;
   padding: 0 6px;
   border-radius: 999px;
-  background: #e8ecf7;
+  background: var(--app-tenue);
   color: var(--blu);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 700;
   line-height: 1.6;
   text-align: center;
@@ -78,33 +78,66 @@
   bottom: 10px;
   width: 4px;
   border-radius: 2px;
-  background: #c9d0d8;
+  background: var(--app-bordo-scheda);
 }
-.segn-tocca .segn-riga::after { content: '›'; flex: none; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
-.segn-riga-corpo { flex: 1; min-width: 0; }
+/* Il testo e la pillola vanno a capo fra loro; la freccia è un elemento vero,
+   a destra sulla prima riga: a 360 px non finisce più su una riga a sé. */
+.segn-riga-dati { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.segn-freccia { flex: none; align-self: flex-start; padding-top: 4px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
+.segn-riga-corpo { flex: 1 1 60%; min-width: 0; }
 .segn-tocca .segn-titolo { font-size: 1rem; font-weight: 650; }
-.segn-nota { display: block; font-size: 0.85rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segn-nota { display: block; font-size: 0.9rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Pillole di stato come da capitolo: testo app-testo sul fondo della scheda,
+   bordo da 2 px del colore dell'attesa; 15 px semibold, alte almeno 28. */
 .segn-attesa {
   flex: none;
-  padding: 2px 9px;
+  min-height: 28px;
+  padding: 2px 10px;
   border-radius: 999px;
-  background: #eef0f3;
-  color: var(--testo-tenue);
-  font-size: 0.8rem;
+  background: var(--app-scheda);
+  color: var(--app-testo);
+  border: 2px solid var(--app-neutro);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 20px;
   white-space: nowrap;
 }
-.segn-tocca .segn-urgenza-attenzione::before { background: #e0a100; }
-.segn-urgenza-attenzione .segn-attesa { background: #fdf3e0; color: var(--attesa); }
-.segn-tocca .segn-urgenza-ferma::before { background: var(--errore); }
-.segn-urgenza-ferma .segn-attesa { background: #fdeaea; color: #b3040f; font-weight: 700; }
-.segn-tocca .segn-urgenza-invio::before { background: var(--blu); }
-.segn-urgenza-invio .segn-attesa { background: #e8ecf7; color: var(--blu); }
+.segn-tocca .segn-urgenza-attenzione::before { background: var(--app-attesa); }
+.segn-urgenza-attenzione .segn-attesa { border-color: var(--app-attesa); }
+.segn-tocca .segn-urgenza-ferma::before { background: var(--app-errore); }
+.segn-urgenza-ferma .segn-attesa { border-color: var(--app-errore); }
+.segn-tocca .segn-urgenza-invio::before { background: var(--app-bordo-azione); }
+.segn-urgenza-invio .segn-attesa { border-color: var(--app-bordo-azione); }
 
-.segn-letto { margin: 0; padding: 8px 16px 10px; font-size: 0.85rem; border-top: 1px solid var(--bordo); }
+/* «Altre N segnalazioni» in home (alternativa A, Francesco 04/12/2026): una
+   riga da 56 px che si apre, con le sigle dei cantieri a destra. */
+.segn-altre { border-top: 1px solid var(--bordo); }
+.segn-altre > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: var(--tocco);
+  padding: 8px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+}
+.segn-altre > summary::-webkit-details-marker { display: none; }
+/* Il testo (frase e sigle) può andare su due righe; la freccia › sta a destra
+   sulla prima, alta quanto la frase. */
+.segn-altre-testo { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+.segn-altre-freccia { flex: 0 0 auto; display: flex; align-items: center; height: 40px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); transition: transform 0.15s; }
+.segn-altre[open] > summary .segn-altre-freccia { transform: rotate(90deg); }
+/* La frase non si spezza; le sigle neppure: se non entrano accanto alla frase
+   vanno intere sotto, a sinistra. */
+.segn-altre-titolo { flex: 1 0 auto; display: flex; align-items: center; min-height: 40px; white-space: nowrap; }
+.segn-altre-sigle { flex: 0 1 auto; font-size: 0.9rem; font-weight: 400; line-height: 1.3; color: var(--app-testo-2); }
+.segn-sigla { white-space: nowrap; }
+
+.segn-letto { margin: 0; padding: 8px 16px 10px; font-size: 0.9rem; border-top: 1px solid var(--bordo); }
 
 .segn-elenco { list-style: none; margin: 0; padding: 0; }
-.segn-elenco > li + li { border-top: 1px solid #e3e6ee; }
+.segn-elenco > li + li { border-top: 1px solid var(--app-divisorio); }
 .segn-riga, .segn-passo {
   display: block;
   padding: 10px 2px;
@@ -114,8 +147,8 @@
 }
 .segn-dove { display: block; font-weight: 800; overflow-wrap: anywhere; }
 .segn-testo { display: block; overflow-wrap: anywhere; }
-.segn-meta { display: block; font-size: 0.85rem; margin-top: 2px; }
-.segn-errore { font-size: 0.85rem; overflow-wrap: anywhere; }
+.segn-meta { display: block; font-size: 0.9rem; margin-top: 2px; }
+.segn-errore { font-size: 0.9rem; overflow-wrap: anywhere; }
 .segn-gruppo { margin: 12px 0 2px; font-size: 1rem; color: var(--blu); }
 
 .segn-testo-pieno { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
@@ -128,7 +161,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: var(--tocco);
   font-weight: 600;
 }
 .segn-ambito input { width: 24px; height: 24px; }
@@ -139,6 +172,8 @@
 .segn-foto { display: flex; flex-wrap: wrap; gap: 8px; }
 .segn-miniatura { position: relative; width: 84px; height: 84px; flex: none; }
 .segn-miniatura img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; display: block; }
+/* Il segno è di 32 px, la zona da toccare di 56: margine che non si vede. */
+.segn-togli::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; }
 .segn-togli {
   position: absolute;
   top: -8px;
@@ -146,13 +181,28 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 2px solid #fff;
-  background: var(--errore);
-  color: #fff;
+  border: 2px solid var(--app-errore);
+  background: var(--app-errore-fondo);
+  color: var(--app-errore-testo);
   font-weight: 800;
 }
 
-details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+/* Le tendine della scheda (To do, Interventi): il segno ▾ a destra, che ruota da
+   aperte come quello di «Altre N segnalazioni»; la zona da toccare resta di 56 px. */
+details.scheda summary {
+  cursor: pointer;
+  min-height: var(--tocco);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  list-style: none;
+}
+details.scheda summary::-webkit-details-marker { display: none; }
+details.scheda summary::after { content: '\25BE'; flex: none; font-size: 1.2rem; line-height: 1; color: var(--testo-tenue); transition: transform 0.15s; }
+details.scheda[open] > summary::after { transform: rotate(180deg); }
+/* Il nome di una persona non si spezza: o sta intero sulla riga, o va a capo intero. */
+.segn-nome { white-space: nowrap; }
 
 /* Dalla 0.46.0: prima il cantiere, poi l'elenco per titolo, coi filtri. */
 .segn-titolo { display: block; font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -170,13 +220,29 @@ details.scheda summary { cursor: pointer; min-height: 44px; display: flex; align
 
 /* Dalla 0.48.0: il to do della segnalazione (specifica 0.48.0 §2). */
 .segn-todo-riga { padding: 8px 0; }
-.segn-todo-riga + .segn-todo-riga { border-top: 1px solid #e3e6ee; }
+.segn-todo-riga + .segn-todo-riga { border-top: 1px solid var(--app-divisorio); }
 .segn-todo-entro { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
-.segn-todo-entro input { flex: 1 1 160px; width: auto; min-height: 44px; }
+.segn-todo-entro input { flex: 1 1 160px; width: auto; min-height: var(--tocco); }
 .segn-todo-entro .btn { width: auto; flex: none; }
 
 
 /* Dalla 0.49.0 il riquadro «Tocca a te» non ha più margine sopra: i
    pulsanti a tutta larghezza della pagina si staccano da soli dalla scheda
    che segue (collaudo da telefono del 03/12/2026: stacco 0 px). */
-#nuova, #aggiorna { margin-bottom: 14px; }
+#nuova, #aggiorna { margin-bottom: 16px; }
+
+/* Scheda della segnalazione (0.51.1): i dati in testa su tre colonne, il nome
+   sopra e il valore sotto; To do e Interventi a tendina, chiusi. */
+.segn-dati {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 8px 0 12px;
+}
+.segn-dati > div { min-width: 0; }
+.segn-dati dt { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
+.segn-dati dd { margin: 2px 0 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
+.segn-dati .segn-dati-largo { grid-column: 1 / -1; }
+.segn-dati .segn-dati-nota { display: block; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
+details.scheda summary h2 { margin: 0; }
+details.scheda[open] summary { margin-bottom: 8px; }

@@ -94,6 +94,8 @@ module.exports = {
     const scheda = async (idSeg, giro) => {
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSeg}&t=${giro}`);
       await p.waitForSelector('#segn-titolo-scheda');
+      // To do e Interventi sono a tendina, chiusi (0.51.1): si aprono per leggerli.
+      await p.evaluate(() => document.querySelectorAll('details.scheda').forEach(d => { d.open = true; }));
     };
 
     registro.titolo('Apertura: il to do parte da solo, a Paolo per Enzo');

@@ -5,13 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LL Italia</title>
   <meta name="description" content="App di cantiere del gruppo LL Italia — modulo Bolle: foto delle bolle di consegna verso il magazzino.">
-  <meta name="theme-color" content="#1d3583">
+  <meta name="theme-color" content="#1b3982">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="LL Italia">
+  <!-- Prima del foglio di stile e senza «defer»: il tema sta su <html> prima
+       del primo disegno, così non c'è il lampo di chiaro (core/tema.js). -->
+  <script src="./core/tema.js"></script>
   <link rel="stylesheet" href="./core/ui.css">
 </head>
 <body>

@@ -274,6 +274,28 @@ Decisione di Francesco del 03/12/2026 sulle proposte della revisione grafica: s�
 
 **Prova da telefono:** con tre o più segnalazioni che ti toccano su cantieri diversi, la home le mostra raggruppate per cantiere, quella che aspetta da più tempo in alto e in rosso se ferma da una settimana; nessun «n.» nelle righe. In ⚙ c'è «Mostra il codice QR»; nelle impostazioni di Bolle e Foto non c'è più il QR e indirizzo e codice stanno dietro «Dati tecnici». In Informazioni l'identificativo del telefono.
 
+## Grafica e tema scuro (dalla 0.51.0)
+
+Dal capitolo «App di cantiere» del master grafico del gruppo (la tabella dei colori, le misure e il tema scuro stanno lì: qui ci sono solo le scelte e come si prova). Scelte di Francesco del 04/12/2026: home A, Stato fatture B (etichette toccabili, importi come `4.180,50 €`), Impostazioni B, scheda della segnalazione A (barra in basso con «Passa» e «Risolto, chiudi»), tema scuro blu-notte, uno per tutta l'app; primo avvio «Chiaro».
+
+- **Tema:** in Impostazioni app, sotto «Il tuo nome», «Tema dello schermo»: «Automatico» (segue il telefono, anche ad app aperta), «Chiaro», «Scuro». Si applica subito, senza «Salva», e resta. Il primo avvio è «Chiaro» anche con il telefono scuro. La logica sta in `core/tema.js`, uno script caricato nell'`<head>` prima del foglio di stile (niente lampo di chiaro all'avvio); i colori sono variabili `--app-*` in `core/ui.css`, chiare e scure, e nessun foglio di stile scrive un colore a mano. Testata, tricolore e logo sono uguali nei due temi; foto e immagini non hanno filtri; il riquadro del QR resta bianco.
+- **Misure:** ogni comando si tocca su almeno 56 px (nelle pagine con la barra in basso i secondari si vedono alti 54 e prendono il tocco su 56 con un margine invisibile); un solo pulsante pieno per pagina, o solo quelli della barra; il verde pieno è `#067A37` (bianco su verde 5,46:1); le pillole di stato hanno il testo del tema e il colore nel bordo da 2 px.
+- **Home:** «Tocca a te» mostra al massimo 3 segnalazioni (le ferme prima) e, sotto, «Altre N segnalazioni» con le sigle dei cantieri, che si apre; nella pagina Segnalazioni l'elenco resta intero.
+- **Stato fatture:** dopo «Cerca» restano i risultati, con in cima le etichette di ciò che hai cercato (cantiere, stato, fornitore): toccandone una torni alla ricerca con quel campo pronto. Importi col punto delle migliaia anche a quattro cifre e col meno per i negativi; la nota sulla lista in fondo.
+- **QR (Stato fatture e «Configura un altro telefono»):** il margine bianco è di 4 moduli per lato (era 1 e 2,7: `margin` del generatore è in unità dell'SVG, non in moduli), in chiaro e in scuro.
+- **Controllo del Designer sulle schermate (stessa 0.51.0, prima del rilascio):**
+  - «Invia la segnalazione» è un pieno verde; la voce scelta del tema è tenue col bordo d'azione (un solo pieno per pagina) e la ✓ sta sopra il nome, così «Automatico» entra nel tasto anche a 360 px; 8 px fra due pulsanti impilati («Torna a …» e «Torna alle segnalazioni»).
+  - Scheda della segnalazione: i dati in testa su tre colonne (Stato, Tocca a, Foto), To do e Interventi a tendina chiusa.
+  - Calendario di «Bolle inviate»: celle alte 56 px, larghe quanto la colonna (41 px a 390, 36 a 360), 8 px fra un giorno e l'altro.
+  - QR dello Stato fatture: 8 px per modulo a 390 (328 px su 332), a 360 il più grande che entra (7,3 px), sempre con 4 moduli di margine bianco; il riquadro non ha altro spazio né angoli arrotondati che mangino il margine.
+  - Informazioni: un valore più lungo di 14 caratteri va sotto il nome, a tutta riga.
+  - Date con l'anno («04/12/2026 alle 17:59»); nessun testo sotto i 14 px; il testo d'esempio dei campi ha il colore dei testi secondari; la freccia › delle righe con la pillola è un elemento vero e resta a destra sulla prima riga.
+  - Ricontrollo del Designer: le tendine della scheda (To do, Interventi) hanno il segno ▾ a destra, che ruota da aperte (zona da 56 px); il nome «da Luca Bianchi» nelle righe non si spezza (va a capo intero).
+  - Home: con solo segnalazioni recenti e nessuna ferma la riga che si apre dice «N segnalazioni, nessuna ferma» (decisione di Francesco del 04/12/2026); con almeno una ferma resta «Altre N segnalazioni».
+- **Punti aperti:** le soglie di «Tocca a te» si rivedono il 03/01/2027; restano a Francesco il QR di «Configura un altro telefono» (4 px per modulo: 69 moduli), la home con le segnalazioni ferme (le tessere dei moduli scorrono sotto) e la home con solo recenti («Altre N segnalazioni»).
+
+**Prova da telefono:** Impostazioni → «Tema dello schermo» → «Scuro»: tutta l'app diventa blu-notte; con «Automatico» segue il telefono. Le schermate per il Designer si rifanno con `DESTINAZIONE=<cartella> node collaudi/schermate-0510.js` (dati inventati; non è un collaudo).
+
 ## Modulo «Stato fatture» (dalla 0.50.0)
 
 Specifica 0.50.0 approvata da Francesco il 03/12/2026 («il telefono è la chiave»), con i chiarimenti dello sviluppo confermati la sera stessa. La lista «Stato fatture» la crea e la scrive l'area Fatture: l'app la **legge e basta**, attraverso la funzione `stato-fatture`.
@@ -336,6 +358,8 @@ core/                 shell: router hash, home/launcher, impostazioni app, desig
 core/vendor/          codice di terzi incluso nel repo (vedi sotto)
 core/cantieri.js      anagrafica cantieri, condivisa dai moduli
 core/operatori.js     chi può firmare un invio: elenco chiuso, condiviso
+core/tema.js          tema dello schermo (0.51.0): script classico nell'<head>, imposta
+                      data-tema su <html> prima del primo disegno; window.temaApp
 core/fasi.js          le fasi di lavoro: 29 voci, elenco chiuso, codice + etichetta,
                       e la riga delle 3 che le app non offrono (menù a 26),
                       copia del master del gruppo controllata dall'impronta delle etichette

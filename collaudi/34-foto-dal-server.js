@@ -333,7 +333,7 @@ module.exports = {
     registro.controlla('il video è una riga senza anteprima', video === 1, String(video));
     const primaRiga = await pagina.$eval('.segn-foto-riga', r => r.innerText.replace(/\s+/g, ' '));
     registro.dice('prima riga', primaRiga);
-    registro.controlla('la prima riga porta fase, livello, operatore e data', /Strutture/.test(primaRiga) && /piano/i.test(primaRiga) && !/piano piano/i.test(primaRiga) && /Rosario Incarbone/.test(primaRiga) && /\d\d\/\d\d alle/.test(primaRiga), primaRiga);
+    registro.controlla('la prima riga porta fase, livello, operatore e data', /Strutture/.test(primaRiga) && /piano/i.test(primaRiga) && !/piano piano/i.test(primaRiga) && /Rosario Incarbone/.test(primaRiga) && /\d\d\/\d\d\/\d{4} alle/.test(primaRiga), primaRiga);
     await pagina.evaluate(() => window.scrollTo(0, 0));
     await schermata(pagina, '03-ultime-foto-del-cantiere');
     await pagina.click('#fc-altre');

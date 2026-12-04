@@ -53,8 +53,13 @@ const oraIt = iso => {
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
-const euro = n => (typeof n === 'number' && Number.isFinite(n)
-  ? n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+// Col punto delle migliaia anche a quattro cifre: `4.180,50 €`, `-1.234,00 €`
+// (Francesco, 04/12/2026). In italiano il browser non raggruppa da solo le
+// cifre a quattro posti: serve `useGrouping: 'always'`.
+const FORMATO_EURO = new Intl.NumberFormat('it-IT', {
+  style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
+});
+export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_EURO.format(n) : '—');
 const classeStato = stato => ({
   Pagata: 'sf-stato-pagata', 'Da pagare': 'sf-stato-da-pagare', 'Autorizzata, non ancora pagata': 'sf-stato-autorizzata',
   'Chiedere a Contabilità': 'sf-stato-chiedere',
@@ -140,7 +145,7 @@ function vistaRichiesta(el, { codice = '', frase = '' }) {
       const q = qrcode(0, 'M');
       q.addData(contenitore.dataset.contenuto);
       q.make();
-      contenitore.innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+      contenitore.innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
     } catch {
       contenitore.innerHTML = '<p class="avviso avviso-errore">Codice QR non disegnabile qui: fai leggere a Francesco il codice qui sotto.</p>';
     }
@@ -193,36 +198,80 @@ function vistaRichiesta(el, { codice = '', frase = '' }) {
 }
 
 // --- Ricerca -------------------------------------------------------------------------
-function vistaRicerca(el, info) {
+// Dalla 0.51.0 (capitolo «App di cantiere», «Stato fatture, risultati (B)»):
+// due stati. La RICERCA è il modulo coi tre campi e un solo pieno, «Cerca». I
+// RISULTATI hanno in testa la ricerca fatta, scritta come etichette — il
+// cantiere, lo stato e, se scelto, il fornitore —, ognuna toccabile da sola: il
+// tocco riporta alla ricerca con quel campo già aperto (Francesco, 04/12/2026).
+// «Cambia» non c'è più. La nota sull'aggiornamento dei dati sta in fondo.
+function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   assicuraStile();
   const stati = Array.isArray(info && info.stati) ? info.stati : [];
-  el.innerHTML = `
-    <section class="scheda" id="sf-ricerca">
-      <h2>Stato fatture</h2>
-      <form id="sf-modulo">
-        <div class="campo">
-          <label for="sf-cantiere">Cantiere</label>
-          <select id="sf-cantiere"><option value="">Tutti i cantieri</option>${CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}">${scappaHtml(c.etichetta)}</option>`).join('')}</select>
-        </div>
-        <div class="campo">
-          <label for="sf-stato">Stato</label>
-          <select id="sf-stato"><option value="">Tutti gli stati</option>${stati.map(s => `<option value="${scappaHtml(s)}">${scappaHtml(s)}</option>`).join('')}</select>
-        </div>
-        <div class="campo">
-          <label for="sf-fornitore">Fornitore</label>
-          <input id="sf-fornitore" type="search" autocomplete="off" placeholder="Le prime lettere, almeno 3">
-        </div>
-        <p class="tenue">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
-        <button class="btn btn-primario" id="sf-cerca" type="submit">Cerca</button>
-      </form>
-      <div id="sf-esito"></div>
-    </section>
-    <div id="sf-risultati" aria-live="polite"></div>`;
-  const esito = el.querySelector('#sf-esito');
-  const risultati = el.querySelector('#sf-risultati');
-  let filtri = null;
+  let filtri = iniziali;
   let mostrate = 0;
 
+  const etichettaCantiere = codice => {
+    const c = CANTIERI.find(x => x.codice === codice);
+    return c ? c.etichetta : codice;
+  };
+
+  // --- Lo stato «ricerca»
+  function disegnaRicerca(daAprire = '') {
+    el.innerHTML = `
+      <section class="scheda" id="sf-ricerca">
+        <h2>Stato fatture</h2>
+        <form id="sf-modulo">
+          <div class="campo">
+            <label for="sf-cantiere">Cantiere</label>
+            <select id="sf-cantiere"><option value="">Tutti i cantieri</option>${CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}">${scappaHtml(c.etichetta)}</option>`).join('')}</select>
+          </div>
+          <div class="campo">
+            <label for="sf-stato">Stato</label>
+            <select id="sf-stato"><option value="">Tutti gli stati</option>${stati.map(s => `<option value="${scappaHtml(s)}">${scappaHtml(s)}</option>`).join('')}</select>
+          </div>
+          <div class="campo">
+            <label for="sf-fornitore">Fornitore</label>
+            <input id="sf-fornitore" type="search" autocomplete="off" placeholder="Le prime lettere, almeno 3">
+          </div>
+          <p class="tenue">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
+          <button class="btn btn-primario" id="sf-cerca" type="submit">Cerca</button>
+        </form>
+        <div id="sf-esito"></div>
+      </section>`;
+    if (filtri) {
+      el.querySelector('#sf-cantiere').value = filtri.cantiere || '';
+      el.querySelector('#sf-stato').value = filtri.stato || '';
+      el.querySelector('#sf-fornitore').value = filtri.fornitore || '';
+    }
+    el.querySelector('#sf-modulo').addEventListener('submit', evento => {
+      evento.preventDefault();
+      const esito = el.querySelector('#sf-esito');
+      const cantiere = el.querySelector('#sf-cantiere').value;
+      const stato = el.querySelector('#sf-stato').value;
+      const fornitore = el.querySelector('#sf-fornitore').value.trim();
+      if (fornitore && fornitore.length < 3) {
+        avviso(esito, FRASI.fornitore_corto, 'attenzione');
+        return;
+      }
+      if (!cantiere && !stato && !fornitore) {
+        avviso(esito, FRASI.filtro_mancante, 'attenzione');
+        return;
+      }
+      filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+      carica('');
+    });
+    const campo = daAprire ? el.querySelector(`#sf-${daAprire}`) : null;
+    if (campo) {
+      campo.focus();
+      // Un menu si apre da solo dove il browser lo consente; altrove resta col
+      // campo evidenziato e basta un tocco.
+      if (campo.tagName === 'SELECT' && typeof campo.showPicker === 'function') {
+        try { campo.showPicker(); } catch { /* serve un gesto dell'utente: già perso */ }
+      }
+    }
+  }
+
+  // --- Lo stato «risultati»
   const disegnaRighe = righe => righe.map(r => `
     <article class="sf-riga">
       <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
@@ -230,64 +279,77 @@ function vistaRicerca(el, info) {
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
     </article>`).join('');
 
+  const fasciaRicerca = () => {
+    const voci = [
+      { campo: 'cantiere', testo: filtri.cantiere ? etichettaCantiere(filtri.cantiere) : 'Tutti i cantieri' },
+      { campo: 'stato', testo: filtri.stato || 'Tutti gli stati' },
+      ...(filtri.fornitore ? [{ campo: 'fornitore', testo: `Fornitore: ${filtri.fornitore}` }] : []),
+    ];
+    return voci.map(v => `
+      <button class="sf-etichetta" type="button" data-campo="${v.campo}">
+        <span class="sf-etichetta-testo">${scappaHtml(v.testo)}</span><span aria-hidden="true">&#9662;</span>
+      </button>`).join('');
+  };
+
+  function disegnaRisultati(r) {
+    mostrate = 0;
+    el.innerHTML = `
+      <div id="sf-risultati" aria-live="polite">
+        <section class="scheda sf-fascia" id="sf-fascia">
+          <div class="sf-etichette">${fasciaRicerca()}</div>
+          <p id="sf-conta" class="sf-conta"></p>
+        </section>
+        <div id="sf-elenco"></div>
+        <div id="sf-esito"></div>
+        <div id="sf-coda"></div>
+        <section class="scheda sf-testata-risultati">
+          <p class="tenue" id="sf-aggiornata">${r.aggiornata ? `Lista aggiornata il ${scappaHtml(r.aggiornata)}` : 'Data dell\'aggiornamento non indicata dalla lista'}</p>
+          ${r.nota ? `<p class="tenue" id="sf-nota">${scappaHtml(r.nota)}</p>` : ''}
+        </section>
+      </div>`;
+    for (const b of el.querySelectorAll('.sf-etichetta')) {
+      b.addEventListener('click', () => disegnaRicerca(b.dataset.campo));
+    }
+  }
+
   async function carica(continua) {
-    const pulsante = continua ? risultati.querySelector('#sf-altre') : el.querySelector('#sf-cerca');
+    const esito = el.querySelector('#sf-esito');
+    const pulsante = continua ? el.querySelector('#sf-altre') : el.querySelector('#sf-cerca');
+    // `el` è lo spazio condiviso del router: se mentre la risposta arriva sei
+    // andato in un'altra pagina, quel che arriva non si disegna lì sopra.
+    const pagina = el.querySelector('#sf-ricerca, #sf-risultati');
+    const ancora = () => Boolean(pagina) && el.contains(pagina);
     if (pulsante) pulsante.disabled = true;
     avviso(esito, '');
     try {
       const r = await chiama('cerca', { ...filtri, ...(continua ? { continua } : {}) });
-      if (!continua) {
-        mostrate = 0;
-        risultati.innerHTML = `
-          <section class="scheda sf-testata-risultati">
-            <p class="sf-aggiornata" id="sf-aggiornata">${r.aggiornata ? `Lista aggiornata il ${scappaHtml(r.aggiornata)}` : 'Data dell\'aggiornamento non indicata dalla lista'}</p>
-            ${r.nota ? `<p class="tenue" id="sf-nota">${scappaHtml(r.nota)}</p>` : ''}
-            <p id="sf-conta" class="tenue"></p>
-          </section>
-          <div id="sf-elenco"></div>
-          <div id="sf-coda"></div>`;
-      }
+      if (!ancora()) return;
+      if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;
-      risultati.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
-      risultati.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
-        : `${mostrate} ${mostrate === 1 ? 'fattura mostrata' : 'fatture mostrate'}${r.continua ? ', ce ne sono altre' : ''}.`;
-      risultati.querySelector('#sf-coda').innerHTML = r.continua
+      el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
+      el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
+        : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      el.querySelector('#sf-coda').innerHTML = r.continua
         ? '<button class="btn btn-secondario" id="sf-altre" type="button">Altre</button>' : '';
-      const altre = risultati.querySelector('#sf-altre');
+      const altre = el.querySelector('#sf-altre');
       if (altre) altre.addEventListener('click', () => carica(r.continua));
-      if (!continua) risultati.scrollIntoView({ block: 'start' });
+      if (!continua) el.querySelector('#sf-risultati').scrollIntoView({ block: 'start' });
     } catch (e) {
+      // Una ricerca nuova non riuscita resta sul modulo, con la frase del caso.
+      // Su «Altre» le righe già mostrate restano, perché sono di quei filtri.
       if (['non_abilitato', 'telefono_sconosciuto'].includes(e.caso)) {
         salvaStatoLocale({ abilitato: false, amministratore: false });
-        risultati.innerHTML = '';
       }
-      // Una ricerca nuova non riuscita toglie l'elenco di prima: non
-      // corrisponde ai filtri a video. Su «Altre» le righe già mostrate restano,
-      // perché sono di quei filtri.
-      if (!continua) risultati.innerHTML = '';
-      avviso(esito, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
-      esito.scrollIntoView({ block: 'center' });
+      if (!ancora()) return;
+      const dove = el.querySelector('#sf-esito');
+      avviso(dove, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
+      dove.scrollIntoView({ block: 'center' });
     } finally {
       if (pulsante && pulsante.isConnected) pulsante.disabled = false;
     }
   }
 
-  el.querySelector('#sf-modulo').addEventListener('submit', evento => {
-    evento.preventDefault();
-    const cantiere = el.querySelector('#sf-cantiere').value;
-    const stato = el.querySelector('#sf-stato').value;
-    const fornitore = el.querySelector('#sf-fornitore').value.trim();
-    if (fornitore && fornitore.length < 3) {
-      avviso(esito, FRASI.fornitore_corto, 'attenzione');
-      return;
-    }
-    if (!cantiere && !stato && !fornitore) {
-      avviso(esito, FRASI.filtro_mancante, 'attenzione');
-      return;
-    }
-    filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
-    carica('');
-  });
+  disegnaRicerca(apri);
 }
 
 // --- Telefoni abilitati (solo Francesco) ------------------------------------------------
@@ -346,16 +408,20 @@ async function vistaTelefoni(el) {
 
   function disegna() {
     const attesa = el.querySelector('#sf-in-attesa');
+    // La stessa persona non compare due volte: un telefono già abilitato non
+    // resta anche fra le richieste in attesa (osservazione del Designer, 0.50.0).
+    const abilitatiOra = new Set(elenco.abilitati.map(t => t.telefono));
+    const richieste = elenco.inAttesa.filter(t => !abilitatiOra.has(t.telefono));
     // Senza QR: il codice non arriva dal server, Francesco lo scrive leggendolo
     // sullo schermo di chi ha chiesto (è la prova che ha il telefono davanti).
-    attesa.innerHTML = `<h2>In attesa</h2>${elenco.inAttesa.length === 0 ? '<p class="tenue">Nessuna richiesta.</p>' : `
+    attesa.innerHTML = `<h2>In attesa</h2>${richieste.length === 0 ? '<p class="tenue">Nessuna richiesta.</p>' : `
       <p class="tenue">Se non puoi inquadrare il QR, scrivi il codice che vedi sotto il QR, sullo schermo di chi ha chiesto.</p>
-      ${elenco.inAttesa.map((t, i) => `
+      ${richieste.map((t, i) => `
       <div class="sf-telefono sf-telefono-attesa">
         <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">richiesta del ${scappaHtml(oraIt(t.richiesta))}</span></div>
         <div class="sf-abilita-codice">
           <input id="sf-codice-${i}" class="sf-codice-scritto" aria-label="Codice di ${scappaHtml(t.nome)}" data-codice-di="${scappaHtml(t.telefono)}" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="Codice">
-          <button class="btn btn-successo sf-btn-riga" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
+          <button class="btn btn-secondario sf-btn-riga" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
         </div>
       </div>`).join('')}`}`;
     const abilitati = el.querySelector('#sf-abilitati');
@@ -363,7 +429,7 @@ async function vistaTelefoni(el) {
       <div class="sf-telefono">
         <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">abilitato il ${scappaHtml(oraIt(t.abilitato))} · ultimo uso ${t.ultimoUso ? scappaHtml(oraIt(t.ultimoUso)) : 'mai'}</span></div>
         ${t.amministratore ? '<span class="sf-telefono-sotto">amministratore</span>'
-    : `<button class="btn btn-secondario sf-btn-riga" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
+    : `<button class="btn btn-secondario btn-distruttivo sf-btn-riga" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
       </div>`).join('')}`;
     el.querySelector('#sf-revocati summary').textContent = `Revocati (${elenco.revocati.length})`;
     el.querySelector('#sf-revocati div').innerHTML = elenco.revocati.length === 0 ? '<p class="tenue">Nessuno.</p>' : elenco.revocati.map(t => `
@@ -414,7 +480,7 @@ async function vistaTelefoni(el) {
       <div class="sf-trovato">
         <p><strong>${scappaHtml(t.nome)}</strong></p>
         <p class="tenue">Richiesta del ${scappaHtml(oraIt(t.richiesta))} · codice ${scappaHtml(m[2])}</p>
-        <button class="btn btn-successo" id="sf-abilita-letto" type="button">Abilita</button>
+        <button class="btn btn-secondario" id="sf-abilita-letto" type="button">Abilita</button>
       </div>`;
     trovato.querySelector('#sf-abilita-letto').addEventListener('click', e => abilita(t.telefono, m[2], e.currentTarget));
   }
@@ -486,7 +552,7 @@ function inImpostazioni(el) {
     <section class="scheda" id="sf-voce-telefoni">
       <h2>Telefoni abilitati</h2>
       <p class="tenue">Chi legge lo Stato fatture: inquadra il QR di un telefono per abilitarlo, o revoca un accesso.</p>
-      <a class="btn btn-secondario" href="${ROTTA}/telefoni">Telefoni abilitati</a>
+      <a class="btn btn-secondario" href="${ROTTA}/telefoni">Gestisci gli accessi</a>
     </section>`;
 }
 

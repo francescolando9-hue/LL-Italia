@@ -88,6 +88,8 @@ module.exports = {
     const scheda = async idSeg => {
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSeg}&t=${++giro}`);
       await p.waitForSelector('#segn-titolo-scheda');
+      // To do e Interventi sono a tendina, chiusi (0.51.1): si aprono per leggerli.
+      await p.evaluate(() => document.querySelectorAll('details.scheda').forEach(d => { d.open = true; }));
     };
     const passa = async (idSeg, a) => {
       await scheda(idSeg);

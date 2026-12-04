@@ -2,13 +2,42 @@
    shell (core/ui.css, revisione grafica 0.49.0): qui solo le righe dell'elenco,
    il codice della richiesta e la lettura del QR. */
 
-.sf-qr svg { max-width: 280px; }
+/* QR da 33 moduli + 4 di margine bianco per lato = 41: a 8 px per modulo sono
+   328 px (entrano a 390: 330 utili); a 360 il modulo più grande che entra. Il
+   bianco di margine è quello dell'SVG, perciò il riquadro non ha altro spazio. */
+.sf-qr { padding: 2px 0; border: 0; border-radius: 0; }
+/* 2 px in meno della larghezza: il bordo del riquadro e il QR non coincidono,
+   così nessun pixel della pagina entra nella sua immagine. */
+.sf-qr svg { width: calc(100% - 2px); max-width: 328px; }
 .sf-codice { text-align: center; font-size: 1.1rem; margin: 4px 0 10px; }
 .sf-codice strong { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.12em; }
 
-.sf-aggiornata { margin: 0; font-weight: 650; color: var(--info); }
 .sf-testata-risultati { padding: 12px 16px; }
 .sf-testata-risultati p { margin: 4px 0; }
+
+/* Fascia della ricerca fatta (0.51.0, alternativa B): le etichette sono
+   pulsanti, alte 56 px, col segno ▾; ognuna riporta alla ricerca col suo
+   campo aperto. Sotto, il conteggio. */
+.sf-fascia { padding: 12px; }
+.sf-etichette { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-etichetta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--tocco);
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 2px solid var(--app-bordo-azione);
+  border-radius: var(--raggio);
+  background: var(--app-scheda);
+  color: var(--app-bordo-azione);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sf-etichetta-testo { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.sf-conta { margin: 10px 4px 0; font-weight: 650; }
 
 .sf-riga {
   background: var(--carta);
@@ -27,19 +56,21 @@
   display: inline-block;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 0.9rem;
-  font-weight: 700;
-  /* Testo sempre scuro (16,3:1 sul bianco): il colore dello stato sta nel
-     bordo. Il verde come testo era 3,86:1 (controllo del Designer, 0.50.0). */
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 28px;
+  line-height: 20px;
+  /* Testo sempre app-testo sul fondo della scheda: il colore dello stato sta
+     nel bordo (capitolo «App di cantiere», pillole di stato). */
   color: var(--testo);
   background: var(--carta);
   border: 2px solid var(--bordo);
 }
-.sf-stato-pagata { border-color: var(--ok); }
-.sf-stato-da-pagare { border-color: #b3040f; }
-.sf-stato-autorizzata { border-color: var(--attesa); }
-.sf-stato-chiedere { border-color: var(--info); }
-.sf-stato-altro { border-color: var(--testo-tenue); }
+.sf-stato-pagata { border-color: var(--app-ok); }
+.sf-stato-da-pagare { border-color: var(--app-errore); }
+.sf-stato-autorizzata { border-color: var(--app-attesa); }
+.sf-stato-chiedere { border-color: var(--app-bordo-azione); }
+.sf-stato-altro { border-color: var(--app-neutro); }
 
 .sf-telefono {
   display: flex;
@@ -49,10 +80,15 @@
   padding: 10px 0;
   border-top: 1px solid var(--bordo);
 }
+/* Il nome sta in testa a tutta riga, il valore lungo sotto, e il pulsante
+   sotto ancora: niente righe spezzate a metà (osservazione del Designer,
+   0.50.0). */
+.sf-telefono { flex-wrap: wrap; }
+.sf-telefono > div:first-child { flex: 1 1 100%; }
 .sf-telefono > div { min-width: 0; overflow-wrap: anywhere; }
 .sf-telefono .btn { flex: 0 0 auto; }
 .sf-telefono-sotto { display: block; color: var(--testo-tenue); font-size: 0.9rem; margin-top: 2px; }
-.sf-conferma { background: #fdeaea; color: #b3040f; border-color: #b3040f; }
+.sf-conferma { background: var(--app-errore-fondo); color: var(--app-errore-testo); border-color: var(--app-errore); }
 
 /* Senza QR: il codice scritto a mano, accanto ad «Abilita». */
 .sf-telefono-attesa { flex-wrap: wrap; }
@@ -66,23 +102,23 @@
   width: 7.5em;
   min-height: var(--tocco);
   padding: 10px 12px;
-  border: 2px solid var(--bordo);
+  border: 2px solid var(--app-bordo-campo);
   border-radius: var(--raggio);
-  background: #fff;
+  background: var(--app-scheda);
   color: var(--testo);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 1.2rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.sf-codice-scritto:focus { outline: none; border-color: var(--blu); }
+.sf-codice-scritto:focus { outline: none; border-color: var(--app-bordo-azione); }
 
 .sf-video { width: 100%; max-height: 50vh; border-radius: var(--raggio); background: #000; margin: 12px 0 8px; }
 /* «Chiudi la fotocamera» e «Aggiorna l'elenco» uno sotto l'altro: staccati,
    per non toccare quello sbagliato coi guanti (collaudo da telefono 0.50.0). */
 #sf-lettore { margin-bottom: 24px; }
 #sf-aggiorna { margin-top: 16px; }
-.sf-trovato { border: 2px solid var(--verde); border-radius: var(--raggio); padding: 12px 14px; margin: 12px 0; }
+.sf-trovato { border: 2px solid var(--app-ok); border-radius: var(--raggio); padding: 12px 14px; margin: 12px 0; }
 .sf-trovato p { margin: 4px 0; }
 
 #sf-revocati summary { min-height: var(--tocco); display: flex; align-items: center; font-weight: 650; cursor: pointer; }
