@@ -75,6 +75,8 @@ export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, de
   async function chiama(indirizzo) {
     stato.richieste.push(indirizzo);
     if (stato.guasto === 'rete') throw errore(503, 'Service Unavailable');
+    if (stato.guasto === 'non_trovata') throw errore(404, "List 'StatoFatture' does not exist at site.");
+    if (stato.guasto === 'negato') throw errore(403, 'Access denied.');
     const url = new URL(indirizzo);
     const percorso = decodeURIComponent(url.pathname);
     if (percorso.endsWith('/fields')) return { value: [...stato.colonne].map(c => ({ InternalName: c })) };

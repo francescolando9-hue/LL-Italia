@@ -60,7 +60,14 @@ export const FRASI = {
   filtro_mancante: 'Scegli almeno un cantiere, uno stato o un fornitore.',
   fornitore_corto: 'Per il fornitore scrivi almeno 3 lettere.',
   lista_campi_mancanti: 'La lista dello Stato fatture è cambiata e non si legge più: avvisa Francesco.',
+  lista_soglia: 'La ricerca tocca troppe fatture insieme: aggiungi un cantiere o un fornitore.',
+  lista_non_trovata: 'Il server non trova la lista dello Stato fatture: avvisa Francesco.',
+  lista_accesso_negato: 'Il server non ha il permesso di leggere la lista dello Stato fatture: avvisa Francesco.',
   errore_lista: 'La lista dello Stato fatture non risponde: riprova fra qualche minuto.',
+  chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo dello Stato fatture: avvisa Francesco.',
+  funzione_assente: 'Il server non ha ancora lo Stato fatture: avvisa Francesco.',
+  codice_da_scrivere: 'Scrivi il codice di 6 caratteri che vedi sotto il QR, sullo schermo di chi ha chiesto.',
+  database_bloccato: 'L\'app è aperta anche in un\'altra scheda o finestra con una versione vecchia: chiudila e riprova.',
   errore_telefoni: 'Il server non riesce a leggere i telefoni abilitati: riprova fra qualche minuto.',
   payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
   errore_avvio: 'Il server dello Stato fatture non è partito: avvisa Francesco.',
@@ -137,6 +144,10 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
   } catch {
     dati = null;
   }
+  // Un 401 o un 404 senza JSON non viene dalla funzione ma da Azure davanti a
+  // lei: la chiave `?code=` rifiutata, o la funzione non pubblicata.
+  if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
+  if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
   if (!r.ok || !dati || (dati.esito !== 'ok' && dati.esito !== 'in_attesa' && !String(dati.esito || '').startsWith('gia_'))) {
     throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo });
   }

@@ -86,9 +86,8 @@ async function vista(el) {
       vistaRichiesta(el, { frase: fraseDi(e) });
       return;
     }
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p>
-      <button class="btn btn-secondario" id="sf-riprova" type="button">Riprova</button></section>`;
-    el.querySelector('#sf-riprova').addEventListener('click', () => vista(el));
+    // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
+    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
     return;
   }
   if (s.abilitato) {
@@ -258,6 +257,10 @@ function vistaRicerca(el, info) {
         salvaStatoLocale({ abilitato: false, amministratore: false });
         risultati.innerHTML = '';
       }
+      // Una ricerca nuova non riuscita toglie l'elenco di prima: non
+      // corrisponde ai filtri a video. Su «Altre» le righe già mostrate restano,
+      // perché sono di quei filtri.
+      if (!continua) risultati.innerHTML = '';
       avviso(esito, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
       esito.scrollIntoView({ block: 'center' });
     } finally {
@@ -339,12 +342,18 @@ async function vistaTelefoni(el) {
 
   function disegna() {
     const attesa = el.querySelector('#sf-in-attesa');
-    attesa.innerHTML = `<h2>In attesa</h2>${elenco.inAttesa.length === 0 ? '<p class="tenue">Nessuna richiesta.</p>' : elenco.inAttesa.map(t => `
-      <div class="sf-telefono">
-        <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">richiesta del ${scappaHtml(oraIt(t.richiesta))} · codice <strong>${scappaHtml(t.codice)}</strong></span></div>
-        <button class="btn btn-successo btn-piccolo" type="button" data-abilita="${scappaHtml(t.telefono)}" data-codice="${scappaHtml(t.codice)}">Abilita</button>
-      </div>`).join('')}
-      ${elenco.inAttesa.length > 0 ? '<p class="tenue">Abilita da qui solo se il codice è quello che vedi sullo schermo di chi ha chiesto.</p>' : ''}`;
+    // Senza QR: il codice non arriva dal server, Francesco lo scrive leggendolo
+    // sullo schermo di chi ha chiesto (è la prova che ha il telefono davanti).
+    attesa.innerHTML = `<h2>In attesa</h2>${elenco.inAttesa.length === 0 ? '<p class="tenue">Nessuna richiesta.</p>' : `
+      <p class="tenue">Se non puoi inquadrare il QR, scrivi il codice che vedi sotto il QR, sullo schermo di chi ha chiesto.</p>
+      ${elenco.inAttesa.map((t, i) => `
+      <div class="sf-telefono sf-telefono-attesa">
+        <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">richiesta del ${scappaHtml(oraIt(t.richiesta))}</span></div>
+        <div class="sf-abilita-codice">
+          <input id="sf-codice-${i}" class="sf-codice-scritto" aria-label="Codice di ${scappaHtml(t.nome)}" data-codice-di="${scappaHtml(t.telefono)}" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="Codice">
+          <button class="btn btn-successo btn-piccolo" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
+        </div>
+      </div>`).join('')}`}`;
     const abilitati = el.querySelector('#sf-abilitati');
     abilitati.innerHTML = `<h2>Abilitati</h2>${elenco.abilitati.length === 0 ? '<p class="tenue">Nessun telefono.</p>' : elenco.abilitati.map(t => `
       <div class="sf-telefono">
@@ -352,9 +361,22 @@ async function vistaTelefoni(el) {
         ${t.amministratore ? '<span class="sf-telefono-sotto">amministratore</span>'
     : `<button class="btn btn-secondario btn-piccolo" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
       </div>`).join('')}`;
+    el.querySelector('#sf-revocati summary').textContent = `Revocati (${elenco.revocati.length})`;
     el.querySelector('#sf-revocati div').innerHTML = elenco.revocati.length === 0 ? '<p class="tenue">Nessuno.</p>' : elenco.revocati.map(t => `
       <div class="sf-telefono"><div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">revocato il ${scappaHtml(oraIt(t.revocato))}</span></div></div>`).join('');
-    for (const b of el.querySelectorAll('[data-abilita]')) b.addEventListener('click', () => abilita(b.dataset.abilita, b.dataset.codice, b));
+    for (const b of el.querySelectorAll('[data-abilita]')) {
+      b.addEventListener('click', () => {
+        const campo = [...el.querySelectorAll('[data-codice-di]')].find(c => c.dataset.codiceDi === b.dataset.abilita);
+        const codice = String((campo && campo.value) || '').trim().toUpperCase();
+        if (!/^[A-Z2-9]{6}$/.test(codice)) {
+          avviso(esito, FRASI.codice_da_scrivere, 'attenzione');
+          esito.scrollIntoView({ block: 'center' });
+          if (campo) campo.focus();
+          return;
+        }
+        abilita(b.dataset.abilita, codice, b);
+      });
+    }
     for (const b of el.querySelectorAll('[data-revoca]')) b.addEventListener('click', () => revoca(b.dataset.revoca, b));
   }
 
@@ -387,7 +409,7 @@ async function vistaTelefoni(el) {
     trovato.innerHTML = `
       <div class="sf-trovato">
         <p><strong>${scappaHtml(t.nome)}</strong></p>
-        <p class="tenue">Richiesta del ${scappaHtml(oraIt(t.richiesta))} · codice ${scappaHtml(t.codice)}</p>
+        <p class="tenue">Richiesta del ${scappaHtml(oraIt(t.richiesta))} · codice ${scappaHtml(m[2])}</p>
         <button class="btn btn-successo" id="sf-abilita-letto" type="button">Abilita</button>
       </div>`;
     trovato.querySelector('#sf-abilita-letto').addEventListener('click', e => abilita(t.telefono, m[2], e.currentTarget));
@@ -414,7 +436,7 @@ async function vistaTelefoni(el) {
     const trovato = el.querySelector('#sf-trovato');
     avviso(trovato, '');
     if (!('BarcodeDetector' in window)) {
-      avviso(trovato, 'Questo browser non legge i codici QR: abilita dall\'elenco «In attesa», controllando che il codice sia quello sullo schermo di chi ha chiesto.', 'attenzione');
+      avviso(trovato, 'Questo browser non legge i codici QR: abilita dall\'elenco «In attesa», scrivendo il codice che vedi sullo schermo di chi ha chiesto.', 'attenzione');
       return;
     }
     let lettore;
@@ -424,7 +446,7 @@ async function vistaTelefoni(el) {
       lettore = new window.BarcodeDetector({ formats: ['qr_code'] });
       flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     } catch {
-      avviso(trovato, 'Fotocamera o lettore dei QR non disponibili: abilita dall\'elenco «In attesa», controllando il codice.', 'attenzione');
+      avviso(trovato, 'Fotocamera o lettore dei QR non disponibili: abilita dall\'elenco «In attesa», scrivendo il codice che vedi sullo schermo di chi ha chiesto.', 'attenzione');
       return;
     }
     const video = el.querySelector('#sf-video');

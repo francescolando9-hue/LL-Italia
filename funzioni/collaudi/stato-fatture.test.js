@@ -27,7 +27,7 @@ import {
   creaStatoFatture, testoDaFirmare, improntaDi, FINESTRA_MS, amministratoriDa, nuovoCodice,
 } from '../src/stato-fatture.js';
 import { creaTelefoniInMemoria, creaTelefoniTabelle } from '../src/tabelle.js';
-import { creaListaStatoFatture, aggiornataDa, filtroDi, STATI } from '../src/lista-stato-fatture.js';
+import { creaListaStatoFatture, aggiornataDa, filtroDi, STATI, CAMPI, causaErroreLista } from '../src/lista-stato-fatture.js';
 import { creaListaFinta } from './lista-finta.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
@@ -115,10 +115,12 @@ test('§6.2 chiedi → abilita → cerca; revoca → cerca 403; la riga si spost
 
   const elenco = await env.sf.gestisci(richiesta(env.F, 'elenco-telefoni'));
   assert.equal(elenco.corpo.inAttesa.length, 1, 'l\'amministratore non è fra le richieste da abilitare');
-  assert.deepEqual(elenco.corpo.abilitati.map(v => [v.nome, v.amministratore, v.codice]), [['Francesco Lando', true, '']]);
+  assert.deepEqual(elenco.corpo.abilitati.map(v => [v.nome, v.amministratore]), [['Francesco Lando', true]]);
   const voceA = elenco.corpo.inAttesa.find(v => v.telefono === A.impronta);
   assert.equal(voceA.nome, 'Persona A');
-  assert.equal(voceA.codice, c.corpo.codice);
+  // Il codice lo legge Francesco sullo schermo di A: il server non lo dà.
+  assert.ok(!('codice' in voceA), 'nessun codice nell\'elenco');
+  assert.ok(!JSON.stringify(elenco.corpo).includes(c.corpo.codice), 'il codice di A non viaggia verso l\'amministratore');
   assert.ok(!JSON.stringify(elenco.corpo).includes(A.spki), 'nessuna chiave pubblica verso il telefono');
 
   const a = await env.sf.gestisci(richiesta(env.F, 'abilita', { telefono: A.impronta, codice: c.corpo.codice }));
@@ -301,6 +303,33 @@ test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un e
   const giu = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MAR' }));
   assert.deepEqual([giu.stato, giu.corpo.esito], [502, 'errore_lista']);
   assert.match(env.registro[env.registro.length - 1], /^lista: SharePoint GET 503/);
+  // Ogni causa il suo esito, quindi la sua frase sul telefono.
+  for (const [guasto, esito] of [['non_trovata', 'lista_non_trovata'], ['negato', 'lista_accesso_negato']]) {
+    env.finta.stato.guasto = guasto;
+    const x = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MAR' }));
+    assert.deepEqual([x.stato, x.corpo.esito], [502, esito], guasto);
+  }
+  env.finta.stato.guasto = '';
+  // La soglia: la lista finta la fa scattare su un filtro non indicizzato.
+  const soglia = await env.finta.chiama("https://esempio.sharepoint.invalid/sites/prova/_api/web/lists/getbytitle('StatoFatture')/items?$select=Title&$filter=Commesse%20eq%20'MNG'&$top=50").catch(e => e);
+  assert.equal(causaErroreLista(soglia), 'lista_soglia');
+  assert.equal(causaErroreLista(new Error('rete')), 'errore_lista');
+});
+
+test('lista per id (LISTA_STATO_FATTURE_ID) e ultimo uso anche dell\'amministratore', async () => {
+  const indirizzi = [];
+  const l = creaListaStatoFatture({
+    sito: 'https://esempio.sharepoint.invalid/sites/prova/', idLista: '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0',
+    chiama: async u => { indirizzi.push(u); return u.includes('/fields') ? { value: CAMPI.map(c => ({ InternalName: c })) } : { value: [] }; },
+  });
+  await l.cerca({ cantiere: 'MNG' });
+  assert.ok(indirizzi.every(u => u.startsWith("https://esempio.sharepoint.invalid/sites/prova/_api/web/lists(guid'0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0')")), indirizzi.join('\n'));
+  assert.throws(() => creaListaStatoFatture({ sito: 'https://x.invalid', idLista: "x') or 1 eq 1", chiama: async () => ({}) }), /id della lista non valido/);
+
+  const env = await ambiente();
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  assert.equal((await env.sf.gestisci(richiesta(env.F, 'cerca', { cantiere: 'MNG' }))).stato, 200);
+  assert.ok(env.telefoni.righe.get(`in-attesa|${env.F.impronta}`).UltimoUso, 'ultimo uso dell\'amministratore scritto');
 });
 
 test('guasti della tabella: lettura → 500 errore_telefoni; ultimo uso non scritto → la ricerca risponde', async () => {

@@ -52,8 +52,25 @@ export function filtroDi({ cantiere, stato, fornitore }) {
 // `chiama(indirizzo)` restituisce il JSON della risposta o lancia un errore con
 // lo stato (in esercizio: token dell'identità gestita e fetch; nei collaudi la
 // lista finta).
-export function creaListaStatoFatture({ sito, lista = 'StatoFatture', chiama, ora = () => Date.now() }) {
-  const base = `${String(sito).replace(/\/+$/, '')}/_api/web/lists/getbytitle('${encodeURIComponent(lista)}')`;
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Perché la lettura non è riuscita, in un codice per la risposta: ogni causa
+// la sua frase sul telefono (soglia, lista assente, accesso negato, altro).
+export function causaErroreLista(e) {
+  if (e && e.campiMancanti) return 'lista_campi_mancanti';
+  if (e && /threshold|SPQueryThrottledException/i.test(String(e.message || ''))) return 'lista_soglia';
+  if (e && e.stato === 404) return 'lista_non_trovata';
+  if (e && (e.stato === 401 || e.stato === 403)) return 'lista_accesso_negato';
+  return 'errore_lista';
+}
+
+// La lista si legge per id se c'è (`idLista`, impostazione
+// LISTA_STATO_FATTURE_ID): non cambia se qualcuno rinomina la lista. Senza, per
+// titolo.
+export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = '', chiama, ora = () => Date.now() }) {
+  if (idLista && !GUID.test(String(idLista))) throw new Error(`id della lista non valido: ${idLista}`);
+  const radice = `${String(sito).replace(/\/+$/, '')}/_api/web/lists`;
+  const base = idLista ? `${radice}(guid'${idLista}')` : `${radice}/getbytitle('${encodeURIComponent(lista)}')`;
   let campiLetti = null; // { quando, presenti: Set }
   let descrizioneLetta = null; // { quando, testo }
 

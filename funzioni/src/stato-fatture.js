@@ -30,6 +30,7 @@
 // o la lista finta dei collaudi).
 import crypto from 'node:crypto';
 import { tokenValido } from './regole.js';
+import { causaErroreLista } from './lista-stato-fatture.js';
 
 export const FINESTRA_MS = 2 * 60 * 1000;
 export const AZIONI = ['chiedi', 'stato', 'abilita', 'revoca', 'elenco-telefoni', 'cerca'];
@@ -219,10 +220,13 @@ export function creaStatoFatture({
       log.registra('telefoni_lettura', e);
       return risposta(500, { esito: 'errore_telefoni' });
     }
-    // Niente chiavi pubbliche né id dei dispositivi verso il telefono: al
-    // amministratore servono nome, date e codice.
+    // Niente chiavi pubbliche né id dei dispositivi verso il telefono, e
+    // nemmeno il codice della richiesta: il codice lo legge Francesco sullo
+    // schermo di chi chiede (nel QR o scritto sotto), ed è la prova che ha il
+    // telefono davanti. Se lo desse il server, «Abilita» dall'elenco non
+    // proverebbe niente (rilievo del revisore sulla 0.50.0).
     const vista = r => ({
-      telefono: r.impronta, nome: r.Nome || '', codice: r.partizione === 'in-attesa' && !eAdmin(r.impronta) ? r.Codice || '' : '', richiesta: r.Richiesta || '',
+      telefono: r.impronta, nome: r.Nome || '', richiesta: r.Richiesta || '',
       abilitato: r.Abilitato || (eAdmin(r.impronta) ? r.Richiesta || '' : ''), revocato: r.Revocato || '', ultimoUso: r.UltimoUso || '', amministratore: eAdmin(r.impronta),
     });
     // L'amministratore legge anche lui, ma la sua riga resta dove l'ha messa la
@@ -259,15 +263,15 @@ export function creaStatoFatture({
       esito = await lista.cerca(filtri, p.continua || '');
     } catch (e) {
       log.registra('lista', e);
-      return risposta(502, { esito: e && e.campiMancanti ? 'lista_campi_mancanti' : 'errore_lista' });
+      return risposta(502, { esito: causaErroreLista(e) });
     }
-    // L'ultimo uso: se non si scrive, la ricerca risponde lo stesso.
-    if (riga.partizione === 'abilitati') {
-      try {
-        await telefoni.aggiorna(riga.partizione, riga.impronta, { UltimoUso: new Date(ora()).toISOString() });
-      } catch (e) {
-        log.registra('telefoni_ultimo_uso', e);
-      }
+    // L'ultimo uso, nella riga dove sta (anche quella dell'amministratore, che
+    // può essere rimasta in `in-attesa`): se non si scrive, la ricerca risponde
+    // lo stesso.
+    try {
+      await telefoni.aggiorna(riga.partizione, riga.impronta, { UltimoUso: new Date(ora()).toISOString() });
+    } catch (e) {
+      log.registra('telefoni_ultimo_uso', e);
     }
     return risposta(200, { esito: 'ok', ...esito });
   }

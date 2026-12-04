@@ -37,10 +37,25 @@ const STORE_PRECEDENTE = 'contatore';
 let dbPromise = null;
 let idPromise = null;
 
+// Il passaggio dalla versione 1 alla 2 (0.50.0) aspetta che ogni altra scheda
+// o finestra dell'app chiuda il database. Due regole:
+//   - questa versione chiude il suo appena un'altra ne chiede una più nuova
+//     (`onversionchange`), così non blocca la prossima;
+//   - se a bloccare è una scheda vecchia, che non lo chiude, l'apertura non
+//     resta appesa per sempre: si rifiuta con il caso `database_bloccato`, che
+//     ha la sua frase, e la volta dopo si riprova.
 function apri() {
   if (!dbPromise) {
     dbPromise = new Promise((risolvi, rifiuta) => {
+      let rinunciato = false;
       const richiesta = indexedDB.open(NOME_DB, VERSIONE_DB);
+      richiesta.onblocked = () => {
+        rinunciato = true;
+        dbPromise = null;
+        const e = new Error('database del dispositivo tenuto aperto da un\'altra scheda con una versione vecchia');
+        e.caso = 'database_bloccato';
+        rifiuta(e);
+      };
       richiesta.onupgradeneeded = () => {
         const db = richiesta.result;
         if (!db.objectStoreNames.contains(STORE)) {
@@ -50,9 +65,24 @@ function apri() {
           db.createObjectStore(STORE_CHIAVI, { keyPath: 'chiave' });
         }
       };
-      richiesta.onsuccess = () => risolvi(richiesta.result);
+      richiesta.onsuccess = () => {
+        const db = richiesta.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        // Arrivato dopo la rinuncia (l'altra scheda si è chiusa): non serve più.
+        if (rinunciato) {
+          db.close();
+          return;
+        }
+        risolvi(db);
+      };
       // Un errore non resta in memoria: la volta dopo si riprova.
-      richiesta.onerror = () => { dbPromise = null; rifiuta(richiesta.error); };
+      richiesta.onerror = () => {
+        if (!rinunciato) dbPromise = null;
+        rifiuta(richiesta.error);
+      };
     });
   }
   return dbPromise;

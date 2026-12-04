@@ -50,7 +50,23 @@
 .sf-telefono-sotto { display: block; color: var(--testo-tenue); font-size: 0.9rem; margin-top: 2px; }
 .sf-conferma { background: #fdeaea; color: #b3040f; border-color: #b3040f; }
 
+/* Senza QR: il codice scritto a mano, accanto ad «Abilita». */
+.sf-telefono-attesa { flex-wrap: wrap; }
+.sf-abilita-codice { display: flex; gap: 8px; align-items: center; }
+.sf-codice-scritto {
+  width: 7.5em;
+  min-height: 48px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.2rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
 .sf-video { width: 100%; max-height: 50vh; border-radius: var(--raggio); background: #000; margin: 12px 0 8px; }
+/* «Chiudi la fotocamera» e «Aggiorna l'elenco» uno sotto l'altro: staccati,
+   per non toccare quello sbagliato coi guanti (collaudo da telefono 0.50.0). */
+#sf-lettore { margin-bottom: 24px; }
+#sf-aggiorna { margin-top: 16px; }
 .sf-trovato { border: 2px solid var(--verde); border-radius: var(--raggio); padding: 12px 14px; margin: 12px 0; }
 .sf-trovato p { margin: 4px 0; }
 

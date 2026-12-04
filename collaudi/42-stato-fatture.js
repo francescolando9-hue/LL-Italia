@@ -254,7 +254,11 @@ module.exports = {
     await F.pagina.goto(app.indirizzo + '/index.html#/stato-fatture/telefoni');
     await F.pagina.waitForSelector('#sf-in-attesa .sf-telefono', { timeout: 20000 });
     const attesa = await testo(F.pagina, '#sf-in-attesa');
-    registro.controlla('F: «In attesa» mostra Maurizio Lando col suo codice, e non Francesco', attesa.includes('Maurizio Lando') && attesa.includes(contenutoA.split(':')[2]) && !attesa.includes('Francesco Lando'), attesa.replace(/\s+/g, ' ').slice(0, 160));
+    registro.controlla('F: «In attesa» mostra Maurizio Lando, e non Francesco', attesa.includes('Maurizio Lando') && !attesa.includes('Francesco Lando'), attesa.replace(/\s+/g, ' ').slice(0, 160));
+    // Il codice lo legge Francesco sullo schermo di A: né a video né nella
+    // pagina di F (attributi compresi) deve arrivare dal server.
+    const paginaF = await F.pagina.content();
+    registro.controlla('F: il codice di A non arriva dal server (né a video né nella pagina)', !paginaF.includes(contenutoA.split(':')[2]), contenutoA.split(':')[2]);
     const abilitatiF = await testo(F.pagina, '#sf-abilitati');
     registro.controlla('F: fra gli abilitati Francesco Lando «amministratore», senza «Revoca»', /Francesco Lando[\s\S]*amministratore/.test(abilitatiF) && (await F.pagina.$$(`[data-revoca="${impF}"]`)).length === 0, abilitatiF.replace(/\s+/g, ' ').slice(0, 120));
     await F.pagina.evaluate(t => { window.__qrDaLeggere = t; }, lettoDaA);
@@ -393,10 +397,31 @@ module.exports = {
 
     // --- senza rete ------------------------------------------------------------------------
     registro.titolo('Senza rete: «Serve la connessione.», e niente di più');
+    // Prima una ricerca riuscita (MAR), poi un'altra con un filtro diverso
+    // senza rete: l'elenco di MAR non deve restare sotto filtri che non sono
+    // i suoi (rilievo del collaudo da telefono sulla 0.50.0).
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
     await A.contesto.setOffline(true);
+    await A.pagina.selectOption('#sf-stato', 'Pagata');
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete', 10000);
     registro.controlla('telefono senza rete: esattamente «Serve la connessione.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Serve la connessione.', await testo(A.pagina, '#sf-esito'));
+    registro.controlla('senza rete: l\'elenco della ricerca di prima è tolto', (await A.pagina.$$('#sf-risultati .sf-riga')).length === 0, String((await A.pagina.$$('#sf-risultati .sf-riga')).length));
+    await A.pagina.goto(app.indirizzo + '/index.html#/home');
+    await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
+    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-frase') || {}).innerText || ''), 'frase all\'apertura senza rete', 10000);
+    registro.controlla('modulo aperto senza rete: la frase e nessun pulsante', (await testo(A.pagina, '#sf-frase')).trim() === 'Serve la connessione.' && (await A.pagina.$$('#vista button')).length === 0);
+    await A.contesto.setOffline(false);
+    await A.pagina.goto(app.indirizzo + '/index.html#/home');
+    await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
+    await A.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+    await A.pagina.selectOption('#sf-cantiere', 'MAR');
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
+    await A.contesto.setOffline(true);
+    await A.pagina.click('#sf-cerca');
+    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete (schermata)', 10000);
     await misura(registro, A.pagina, '08-serve-la-connessione');
     await A.contesto.setOffline(false);
     await flow.sospendi();
@@ -428,8 +453,23 @@ module.exports = {
     // (la pagina di F è già aperta da prima: la richiesta di G non c'era).
     registro.controlla('F: la richiesta di G non c\'è finché non aggiorna', !(await F.pagina.$(`[data-abilita="${contenutoG.split(':')[1]}"]`)));
     await F.pagina.click('#sf-aggiorna');
-    await F.pagina.waitForSelector(`[data-abilita="${contenutoG.split(':')[1]}"]`, { timeout: 20000 });
-    await F.pagina.click(`[data-abilita="${contenutoG.split(':')[1]}"]`);
+    const [, impG, codiceG] = contenutoG.split(':');
+    await F.pagina.waitForSelector(`[data-abilita="${impG}"]`, { timeout: 20000 });
+    const campoG = `[data-codice-di="${impG}"]`;
+    // Senza codice: la frase, nessuna richiesta, G resta in attesa.
+    const abilitaPrima = chiamate.filter(c => c.azione === 'abilita').length;
+    await F.pagina.click(`[data-abilita="${impG}"]`);
+    await F.pagina.waitForTimeout(300);
+    registro.controlla('«Abilita» senza codice: «Scrivi il codice di 6 caratteri…», G in attesa', /Scrivi il codice di 6 caratteri/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
+    registro.controlla('senza codice: nessun «abilita» al server', chiamate.filter(c => c.azione === 'abilita').length === abilitaPrima);
+    // Codice sbagliato: il server rifiuta, con la sua frase.
+    await F.pagina.fill(campoG, codiceG === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA');
+    await F.pagina.click(`[data-abilita="${impG}"]`);
+    await aiuto.attendi(F.pagina, () => /codice_diverso/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'codice sbagliato rifiutato', 20000);
+    registro.controlla('codice sbagliato: «Il codice non è quello della richiesta» (codice_diverso, HTTP 409), G in attesa', /non è quello della richiesta.*codice_diverso, HTTP 409/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
+    // Il codice letto sullo schermo di G, in minuscolo: si accetta.
+    await F.pagina.fill(campoG, codiceG.toLowerCase());
+    await F.pagina.click(`[data-abilita="${impG}"]`);
     await aiuto.attendi(F.pagina, () => /Giovanni Lippolis/.test((document.querySelector('#sf-abilitati') || {}).innerText || ''), 'G fra gli abilitati', 20000);
     await misura(registro, F.pagina, '09-telefoni-abilitati');
     const tentativiG = await G.pagina.evaluate(async ({ impA: a, codice }) => {
@@ -491,10 +531,31 @@ module.exports = {
     // --- frasi e firma ------------------------------------------------------------------------
     registro.titolo('Ogni esito della funzione ha la sua frase; la stringa firmata è la stessa');
     const sorgente = fs.readFileSync(path.join(base, 'src', 'stato-fatture.js'), 'utf8');
-    const esiti = [...new Set([...sorgente.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]))].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
+    // Le cause della lista stanno in `causaErroreLista` (lista-stato-fatture.js).
+    const sorgenteLista = fs.readFileSync(path.join(base, 'src', 'lista-stato-fatture.js'), 'utf8');
+    const corpoCausa = (/export function causaErroreLista[\s\S]*?\n\}/.exec(sorgenteLista) || [''])[0];
+    const esiti = [...new Set([
+      ...[...sorgente.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
+      ...[...corpoCausa.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]),
+    ])].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
     const senza = esiti.filter(e => !frasi.includes(e));
-    registro.controlla(`${esiti.length} esiti di rifiuto della funzione, tutti con la loro frase`, esiti.length >= 15 && senza.length === 0, senza.join(', '));
+    registro.controlla(`${esiti.length} esiti di rifiuto della funzione, tutti con la loro frase`, esiti.length >= 20 && senza.length === 0, senza.join(', '));
+    registro.controlla('le quattro cause della lista ci sono tutte', ['lista_campi_mancanti', 'lista_soglia', 'lista_non_trovata', 'lista_accesso_negato'].every(e => esiti.includes(e)), esiti.join(','));
+    // Azure davanti alla funzione: 401 (chiave `?code=` rifiutata) e 404
+    // (funzione non pubblicata) arrivano senza JSON, e hanno la loro frase.
+    const senzaJson = {};
+    for (const [stato, corpo] of [[401, ''], [404, '<html>Not Found</html>']]) {
+      await F.pagina.route('**/stato-fatture**', r => r.fulfill({ status: stato, contentType: 'text/html', body: corpo }));
+      senzaJson[stato] = await F.pagina.evaluate(async () => {
+        const s = await import('./modules/stato-fatture/servizio.js');
+        try { await s.chiama('stato'); return 'risposta'; } catch (e) { return s.fraseDi(e); }
+      });
+      await F.pagina.unroute('**/stato-fatture**');
+    }
+    registro.dice('senza JSON', JSON.stringify(senzaJson));
+    registro.controlla('401 senza JSON: «ha rifiutato l\'indirizzo» (chiave_funzione_rifiutata)', /rifiutato l'indirizzo.*chiave_funzione_rifiutata, HTTP 401/.test(senzaJson[401]), senzaJson[401]);
+    registro.controlla('404 senza JSON: «non ha ancora lo Stato fatture» (funzione_assente)', /non ha ancora lo Stato fatture.*funzione_assente, HTTP 404/.test(senzaJson[404]), senzaJson[404]);
     const casi = [
       { azione: 'cerca', impronta: 'x'.repeat(43), istante: 1, nonce: 'n'.repeat(16), parametri: { stato: 'Chiedere a Contabilità', cantiere: 'SNZ2.1', fornitore: "L'Edile" } },
       { azione: 'chiedi', impronta: 'y'.repeat(43), istante: 1764800000000, nonce: 'm'.repeat(20), parametri: { nome: 'Contabilità', idDispositivo: 'abc-12345' } },

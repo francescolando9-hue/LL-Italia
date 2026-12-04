@@ -89,6 +89,7 @@ function statoFattureVero() {
     const lista = creaListaStatoFatture({
       sito,
       lista: process.env.LISTA_STATO_FATTURE || 'StatoFatture',
+      idLista: process.env.LISTA_STATO_FATTURE_ID || '',
       chiama: async indirizzo => {
         const token = await tokenSharePoint(sito);
         const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
