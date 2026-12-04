@@ -65,11 +65,11 @@ export const puoAprire = nome => POSSONO_APRIRE.includes(nome);
 export const coordina = nome => COORDINANO.includes(nome);
 
 // Le date dal server sono 14 cifre AAAAMMGGHHMMSS (il server non passa mai al
-// connettore un valore che somigli a una data). A video «GG/MM alle HH:MM».
+// connettore un valore che somigli a una data). A video «GG/MM/AAAA alle HH:MM».
 export function dataLeggibile(cifre) {
   const t = String(cifre || '');
   if (!/^\d{12,14}$/.test(t)) return '';
-  return `${t.slice(6, 8)}/${t.slice(4, 6)} alle ${t.slice(8, 10)}:${t.slice(10, 12)}`;
+  return `${t.slice(6, 8)}/${t.slice(4, 6)}/${t.slice(0, 4)} alle ${t.slice(8, 10)}:${t.slice(10, 12)}`;
 }
 
 export function giorniDa(cifre, ora = new Date()) {
@@ -165,7 +165,7 @@ function oraLeggibile(ms) {
   if (!ms) return '';
   const d = new Date(ms);
   const p = n => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 // Le segnalazioni come le vede il telefono: quelle del server, più quelle
@@ -373,12 +373,15 @@ function rigaSegnalazione(s) {
   return `
     <li>
       <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}">
-        <span class="segn-riga-corpo">
-          <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-          <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}</span>
-          ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
+        <span class="segn-riga-dati">
+          <span class="segn-riga-corpo">
+            <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
+            <span class="segn-meta tenue">${scappaHtml([luogo(s), da].filter(Boolean).join(' · '))}</span>
+            ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
+          </span>
+          ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
         </span>
-        ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
+        <span class="segn-freccia" aria-hidden="true">›</span>
       </a>
     </li>`;
 }
@@ -908,7 +911,7 @@ function vistaNuova(el) {
           <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
-        <button class="btn btn-primario" type="submit" id="invia-segnalazione">Invia la segnalazione</button>
+        <button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>
       </form>
     </section>
     <a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>`;
@@ -1066,6 +1069,12 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>
       <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
       <p class="tenue">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>
+      <dl class="segn-dati">
+        <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
+        ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
+        <div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>
+        ${!aperta && s.chiusaDa ? `<div class="segn-dati-largo"><dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd></div>` : ''}
+      </dl>
       <p class="segn-testo-pieno">${scappaHtml(s.testo || '')}</p>
       ${fotoArrivate > 0 ? `
         <div class="segn-foto-server" id="segn-foto-server">
@@ -1073,23 +1082,17 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <p class="tenue" id="segn-foto-esito">Foto in arrivo dal server…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
         </div>` : ''}
-      <dl class="info-elenco">
-        <dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd>
-        ${aperta ? `<dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd>` : ''}
-        ${!aperta && s.chiusaDa ? `<dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd>` : ''}
-        <dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? ` · ${fotoInInvio} in invio da questo telefono` : ''}</dd>
-      </dl>
     </section>
-    <section class="scheda nascosto" id="segn-todo-scheda">
-      <h2>To do</h2>
+    <details class="scheda nascosto" id="segn-todo-scheda">
+      <summary><h2>To do</h2></summary>
       <ul class="segn-elenco" id="segn-todo-righe"></ul>
       ${todoLocali.length > 0 ? `<p class="tenue" id="segn-todo-locali">${todoLocali.length} to do da questo telefono non ancora ${todoLocali.length === 1 ? 'arrivato' : 'arrivati'}.</p>` : ''}
-    </section>
-    <section class="scheda">
-      <h2>Interventi</h2>
+    </details>
+    <details class="scheda" id="segn-interventi">
+      <summary><h2>Interventi</h2></summary>
       <ol class="segn-storia" id="segn-storia"><li class="tenue">Lettura in corso…</li></ol>
       ${locali.length > 0 ? `<p class="tenue">${locali.length} ${locali.length === 1 ? 'passo' : 'passi'} da questo telefono non ancora arrivati.</p>` : ''}
-    </section>
+    </details>
     ${puoAgire ? `
       <section class="scheda" id="segn-azioni">
         <h2>Il tuo intervento</h2>

@@ -64,7 +64,6 @@
    da chi arriva, a destra da quanto aspetta e la freccia che dice «si apre». */
 .segn-tocca .segn-riga {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 56px;
@@ -81,7 +80,10 @@
   border-radius: 2px;
   background: var(--app-bordo-scheda);
 }
-.segn-tocca .segn-riga::after { content: '›'; flex: none; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
+/* Il testo e la pillola vanno a capo fra loro; la freccia è un elemento vero,
+   a destra sulla prima riga: a 360 px non finisce più su una riga a sé. */
+.segn-riga-dati { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.segn-freccia { flex: none; align-self: flex-start; padding-top: 4px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
 .segn-riga-corpo { flex: 1 1 60%; min-width: 0; }
 .segn-tocca .segn-titolo { font-size: 1rem; font-weight: 650; }
 .segn-nota { display: block; font-size: 0.9rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -207,3 +209,19 @@ details.scheda summary { cursor: pointer; min-height: var(--tocco); display: fle
    pulsanti a tutta larghezza della pagina si staccano da soli dalla scheda
    che segue (collaudo da telefono del 03/12/2026: stacco 0 px). */
 #nuova, #aggiorna { margin-bottom: 16px; }
+
+/* Scheda della segnalazione (0.51.1): i dati in testa su tre colonne, il nome
+   sopra e il valore sotto; To do e Interventi a tendina, chiusi. */
+.segn-dati {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 8px 0 12px;
+}
+.segn-dati > div { min-width: 0; }
+.segn-dati dt { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
+.segn-dati dd { margin: 2px 0 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
+.segn-dati .segn-dati-largo { grid-column: 1 / -1; }
+.segn-dati .segn-dati-nota { display: block; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
+details.scheda summary h2 { margin: 0; }
+details.scheda[open] summary { margin-bottom: 8px; }

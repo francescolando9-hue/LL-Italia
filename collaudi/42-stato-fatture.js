@@ -45,6 +45,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 const { leggiQr } = require('./qr-lettore');
+const { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE } = require('./scansioni');
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
 // Il codice della richiesta, scritto qui a mano e confrontato più sotto con le
@@ -98,6 +99,8 @@ async function tessere(p, app) {
 // Il QR a video, campionato dai pixel dello schermo, e letto.
 async function leggiQrDalloSchermo(p) {
   const elemento = await p.$('#sf-qr svg');
+  // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
+  await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
   const png = await elemento.screenshot();
   const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
   const misura = await elemento.evaluate(s => s.getBoundingClientRect().width);
@@ -164,6 +167,25 @@ async function misura(registro, p, nome, { ambito = '#vista' } = {}) {
     registro.controlla(`${nome} a ${w}×${h}: bersagli di tocco ≥ 44×44 px`, m.piccoli.length === 0, JSON.stringify(m.piccoli));
     if (ambito) registro.controlla(`${nome} a ${w}×${h}: i ${m.contati} comandi dello Stato fatture ≥ ${TOCCO}×${TOCCO} px`, m.contati > 0 && m.sotto56.length === 0, JSON.stringify(m.sotto56));
     registro.controlla(`${nome} a ${w}×${h}: nessuno scorrimento orizzontale`, m.largo <= 0, `${m.largo} px in più`);
+    // Dalla 0.51.1 le pagine dello Stato fatture si guardano come le altre
+    // schermate (collaudo 44), nei due temi: contrasti, testi ≥ 14 px, zone da
+    // 56 px, 8 px fra due cose da toccare.
+    for (const tema of ['chiaro', 'scuro']) {
+      await p.evaluate(t => window.temaApp.imposta(t), tema);
+      await p.waitForTimeout(150);
+      const tx = await p.evaluate(SCANSIONE_TESTI);
+      const zn = await p.evaluate(SCANSIONE_ZONE);
+      const di = await p.evaluate(SCANSIONE_DISTANZE);
+      const largo = await p.evaluate(l => Math.max(document.documentElement.scrollWidth, window.innerWidth) - l, w);
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const dove = `${nome} a ${w}×${h}, tema ${tema}`;
+      registro.controlla(`${dove}: ogni testo (${tx.misurati}) ≥ 4,5:1 (3:1 se grande)`, tx.misurati > 0 && tx.guasti.length === 0, tx.guasti.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.rapporto}`).join(' | '));
+      registro.controlla(`${dove}: nessun testo sotto i 14 px`, tx.piccoli.length === 0, tx.piccoli.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.px}`).join(' | '));
+      registro.controlla(`${dove}: ogni comando (${zn.contati}) ha la zona da toccare ≥ 56 px`, zn.contati > 0 && zn.piccoli.length === 0, zn.piccoli.slice(0, 5).map(g => `${g.el} «${g.testo}» ${g.w}×${g.h}`).join(' | '));
+      registro.controlla(`${dove}: due cose da toccare vicine stanno a ≥ 8 px (${di.coppie} coppie)`, di.strette.length === 0, di.strette.slice(0, 5).map(s => `${s.a} e ${s.b} a ${s.px} px`).join(' | '));
+      registro.controlla(`${dove}: nessuno scorrimento orizzontale`, largo <= 0, `${largo} px in più`);
+    }
+    await p.evaluate(() => window.temaApp.imposta('chiaro'));
     const cartella = path.join(CARTELLA, `${w}x${h}`);
     fs.mkdirSync(cartella, { recursive: true });
     // Pagina intera solo se è corta: un elenco di 100 righe si guarda com'è a
@@ -303,9 +325,14 @@ module.exports = {
         registro.dice(`QR di A a ${w}×${h}, tema ${tema}`, `versione ${lettura.versione}, livello ${lettura.livello}, ${lettura.pxModulo.toFixed(1)} px per modulo`);
         registro.controlla(`§6.9 QR leggibile a ${w}×${h}, tema ${tema}: letto dai pixel, uguale alla richiesta`, lettura.testo === contenutoA, lettura.testo);
         registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, ogni modulo del QR è di almeno 3 px`, lettura.pxModulo >= 3, lettura.pxModulo.toFixed(2));
+        // Capitolo «QR» (0.51.1): 8 px per modulo dove entra, altrimenti il più grande che entra
+        // (33 moduli + 4 di margine per lato = 41 nella larghezza del riquadro).
+        const utile = await A.pagina.$eval('#sf-qr', e => e.getBoundingClientRect().width);
+        const atteso = Math.min(8, utile / 41) - 0.1;
+        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, il modulo del QR è di ${Math.min(8, utile / 41).toFixed(2)} px (8 dove entra, altrimenti il più grande che entra su ${Math.round(utile)} px)`, lettura.pxModulo >= atteso, `${lettura.pxModulo.toFixed(2)} px, atteso ≥ ${atteso.toFixed(2)}`);
         // Capitolo «App di cantiere», «QR»: margine bianco di almeno 4 moduli su
         // tutti i lati, misurato dai pixel (il più stretto dei quattro).
-        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, zona bianca attorno al QR ≥ 4 moduli per lato`, lettura.margineModuli >= 3.95, `${(lettura.margineModuli || 0).toFixed(2)} moduli`);
+        registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, zona bianca attorno al QR ≥ 4 moduli per lato (tolleranza: un pixel di bordo sfumato)`, lettura.margineModuli >= 3.85, `${(lettura.margineModuli || 0).toFixed(2)} moduli`);
       }
       const riquadro = await A.pagina.$eval('#sf-qr', e => ({ fondo: getComputedStyle(e).backgroundColor, pagina: getComputedStyle(document.body).backgroundColor }));
       registro.controlla(`il riquadro del QR resta bianco col tema ${tema} (pagina ${riquadro.pagina})`, riquadro.fondo === 'rgb(255, 255, 255)', riquadro.fondo);

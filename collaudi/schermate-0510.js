@@ -104,7 +104,8 @@ const TUTTE = [
   segnalazione('BOS', '1B', 'Presa salone', 2),
 ];
 const FORNITORI = ['Alfa Laterizi Srl', 'Beta Impianti Srl', 'Gamma Serramenti Snc', 'Delta Noleggi Spa', 'Epsilon Ferramenta Srl', 'Zeta Calcestruzzi Srl', 'Eta Isolamenti Srl'];
-const IMPORTI = [4180.5, 9720, -142.8, 612.35, 1250, 87.9, 15300.2];
+// La nota di credito (indice 3) ha l'importo negativo.
+const IMPORTI = [4180.5, 9720, -142.8, -612.35, 1250, 87.9, 15300.2];
 const STATI = ['Da pagare', 'Pagata', 'Autorizzata, non ancora pagata', 'Nota di credito', 'Pagata', 'Da pagare', 'Chiedere a Contabilità'];
 function righeStato() {
   const commesse = ['CED', 'BOS', 'DUN1', 'FAG'];
@@ -114,7 +115,7 @@ function righeStato() {
     return {
       ID: i + 1, Title: FORNITORI[i % 7], Numero: `${100 + i}/A`, DataFattura: giorno.toISOString().replace('.000Z', 'Z'),
       Commessa: commesse[i % 4], Commesse: commesse[i % 4], Societa: 'Società di prova', Totale: IMPORTI[i % 7], Stato: stato,
-      Scadenza: null, PagataIl: stato === 'Pagata' ? new Date(giorno.getTime() + 30 * 86400000).toISOString().replace('.000Z', 'Z') : null,
+      Scadenza: null, PagataIl: stato === 'Pagata' ? new Date(Math.min(giorno.getTime() + 30 * 86400000, Date.UTC(2026, 11, 1, 12))).toISOString().replace('.000Z', 'Z') : null,
       StatoMatrix: '', Fattura: '', Chiave: `chiave-${i + 1}`,
     };
   });
@@ -305,8 +306,12 @@ async function main() {
         await salva(t, '04d-segnalazione-nuova', tema, w, h);
         await vai(t, '#/impostazioni');
         await salva(t, `05-impostazioni-${tema}`, tema, w, h);
-        await t.pagina.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-        await salva(t, '05b-impostazioni-aperte', tema, w, h);
+        // «Automatico» scelto: il nome entra nel tasto anche a 360 px. (La «05b», con le
+        // tendine aperte, era identica alla «05»: tolta.)
+        await t.pagina.click('#selettore-tema [data-tema-scelta="automatico"]');
+        await t.pagina.waitForTimeout(300);
+        await salva(t, '05c-impostazioni-automatico', tema, w, h);
+        await t.pagina.evaluate(scelta => window.temaApp.imposta(scelta), tema);
         await vai(t, '#/informazioni');
         await t.pagina.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await salva(t, '06-informazioni', tema, w, h);
@@ -335,7 +340,11 @@ async function main() {
         await A.pagina.selectOption('#sf-nome', IO);
         await A.pagina.click('#sf-chiedi');
         await A.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
-        await salva(A, '08b-stato-fatture-qr-fai-inquadrare', tema, w, h);
+        // Lo schermo vero, col riquadro del QR in vista: a pagina intera la testata fissa
+        // finirebbe a metà immagine.
+        await A.pagina.evaluate(() => document.querySelector('#sf-qr-scheda').scrollIntoView({ block: 'start' }));
+        await A.pagina.waitForTimeout(300);
+        await salva(A, '08b-stato-fatture-qr-fai-inquadrare', tema, w, h, { pagina: false });
         await vai(F, '#/stato-fatture/telefoni', '#sf-in-attesa .sf-telefono');
         await salva(F, '08c-stato-fatture-telefoni-in-attesa', tema, w, h);
         const codiceDiA = (await A.pagina.$eval('#sf-qr', e => e.dataset.contenuto)).split(':')[2];

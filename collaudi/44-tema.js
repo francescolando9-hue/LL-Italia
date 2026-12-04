@@ -28,7 +28,7 @@
 //    e immagini senza filtri.
 const fs = require('fs');
 const path = require('path');
-const { nuovoTelefono, configura, materiale } = require('./aiuto');
+const { nuovoTelefono, configura, materiale, scegliFase } = require('./aiuto');
 
 const IO = 'Paolo Sanzarello';
 const ALTRO = 'Enzo Santovito';
@@ -132,118 +132,8 @@ function coloriFuoriDaiGettoni() {
 }
 
 // --- Letture dentro la pagina -----------------------------------------------------
-// Contrasto di ogni testo a video contro il suo fondo reale (si risale agli
-// antenati finché il fondo non è opaco; sopra una foto non si misura).
-const SCANSIONE_TESTI = () => {
-  const parse = c => {
-    const m = c.match(/[\d.]+/g).map(Number);
-    return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
-  };
-  const sopra = (p, s) => ({
-    r: p.r * p.a + s.r * (1 - p.a), g: p.g * p.a + s.g * (1 - p.a), b: p.b * p.a + s.b * (1 - p.a), a: 1,
-  });
-  const lum = c => {
-    const f = v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
-    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
-  };
-  const SU_FOTO = 'img, video, canvas, .foto-anteprima, .bolle-anteprima, .segn-mini, .fotocamera, .bolle-visore, .segn-intera, .segn-miniatura';
-  const fondoDi = el => {
-    const strati = [];
-    for (let e = el; e; e = e.parentElement) {
-      if (e !== el && e.matches(SU_FOTO)) return null;
-      const c = parse(getComputedStyle(e).backgroundColor);
-      if (c.a > 0) { strati.push(c); if (c.a === 1) break; }
-    }
-    let f = { r: 255, g: 255, b: 255, a: 1 };
-    for (const s of strati.reverse()) f = sopra(s, f);
-    return f;
-  };
-  const nome = e => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}${e.className && typeof e.className === 'string' ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}`;
-  const visibile = e => {
-    const r = e.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return false;
-    const s = getComputedStyle(e);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0;
-  };
-  const candidati = new Set();
-  const radice = document.querySelector('#vista');
-  for (const e of [document.querySelector('.testata'), radice, ...radice.querySelectorAll('*'), ...document.querySelectorAll('.barra-comandi, .barra-comandi *, .barra-aggiornamento, .barra-aggiornamento *')]) {
-    if (!e || ['SCRIPT', 'STYLE', 'OPTION', 'OPTGROUP', 'svg', 'path'].includes(e.tagName)) continue;
-    const proprio = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
-    if (proprio || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName)) candidati.add(e);
-  }
-  const guasti = [];
-  let misurati = 0;
-  for (const e of candidati) {
-    if (!visibile(e)) continue;
-    if (e.tagName === 'INPUT' && ['checkbox', 'radio', 'file', 'hidden'].includes(e.type)) continue;
-    const s = getComputedStyle(e);
-    const fondo = fondoDi(e);
-    if (!fondo) continue;
-    const testo = sopra(parse(s.color), fondo);
-    const grande = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && Number(s.fontWeight) >= 700);
-    const [x, y] = [lum(testo), lum(fondo)].sort((p, q) => q - p);
-    const r = (x + 0.05) / (y + 0.05);
-    misurati += 1;
-    if (r < (grande ? 3 : 4.5)) {
-      guasti.push({ el: nome(e), testo: (e.value || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30), rapporto: Math.round(r * 100) / 100, colore: s.color, fondo: `rgb(${Math.round(fondo.r)}, ${Math.round(fondo.g)}, ${Math.round(fondo.b)})` });
-    }
-  }
-  return { misurati, guasti };
-};
-
-// Zone da toccare: altezza e larghezza effettive, col margine invisibile dei
-// pseudo-elementi `::after` che allargano la zona senza ingrandire il segno.
-const SCANSIONE_ZONE = () => {
-  const SEL = 'a[href], button, select, summary, textarea, label.btn, [role="radio"], input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])';
-  const nome = e => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}${e.className && typeof e.className === 'string' ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}`;
-  const piccoli = [];
-  let contati = 0;
-  for (const e of document.querySelectorAll(SEL)) {
-    const r = e.getBoundingClientRect();
-    const s = getComputedStyle(e);
-    if (r.width === 0 || r.height === 0 || s.visibility === 'hidden') continue;
-    if (e.closest('.nascosto')) continue;
-    // Le celle del calendario di «Bolle inviate»: sette colonne a 390 px sono
-    // larghe 49 px, e non sono in nessuna regola del capitolo. Dichiarato nel
-    // ritorno come punto aperto.
-    if (e.classList.contains('bolle-giorno-cella')) continue;
-    const dopo = getComputedStyle(e, '::after');
-    let h = r.height;
-    let w = r.width;
-    if (dopo.content !== 'none' && dopo.position === 'absolute') {
-      const t = parseFloat(dopo.top);
-      const b = parseFloat(dopo.bottom);
-      const l = parseFloat(dopo.left);
-      const d = parseFloat(dopo.right);
-      if (Number.isFinite(t) && Number.isFinite(b)) h = r.height - t - b;
-      if (Number.isFinite(l) && Number.isFinite(d)) w = r.width - l - d;
-    }
-    // Un margine invisibile che un genitore ritaglia (overflow) non è una zona
-    // da toccare: si guarda chi risponde davvero ai bordi dell'estensione.
-    let tagliata = false;
-    if (dopo.content !== 'none' && dopo.position === 'absolute') {
-      e.scrollIntoView({ block: 'center' });
-      const q = e.getBoundingClientRect();
-      const x0 = q.left + parseFloat(dopo.left);
-      const y0 = q.top + parseFloat(dopo.top);
-      const x1 = q.right - parseFloat(dopo.right);
-      const y1 = q.bottom - parseFloat(dopo.bottom);
-      if ([x0, y0, x1, y1].every(Number.isFinite)) {
-        const punti = [[(x0 + x1) / 2, y0 + 2], [(x0 + x1) / 2, y1 - 2], [x0 + 2, (y0 + y1) / 2], [x1 - 2, (y0 + y1) / 2]];
-        for (const [px, py] of punti) {
-          if (px < 0 || py < 0 || px > innerWidth || py > innerHeight) continue;
-          const sopra = document.elementFromPoint(px, py);
-          if (!(sopra === e || e.contains(sopra))) tagliata = true;
-        }
-      }
-    }
-    contati += 1;
-    if (tagliata) piccoli.push({ el: nome(e), testo: (e.textContent || '').replace(/s+/g, ' ').trim().slice(0, 24), h: Math.round(h), w: Math.round(w), tagliata: true });
-    if (Math.round(h) < 56 || (r.width < 56 && Math.round(w) < 56)) piccoli.push({ el: nome(e), testo: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24), h: Math.round(h), w: Math.round(w) });
-  }
-  return { contati, piccoli };
-};
+// Le scansioni dei testi, delle zone e delle distanze stanno in scansioni.js: le usa anche il collaudo 42 per le pagine dello Stato fatture.
+const { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE } = require('./scansioni');
 
 // A fine pagina la barra fissa non deve coprire nessun comando.
 const SCANSIONE_COPERTI = () => {
@@ -342,7 +232,7 @@ const MONTA_PILLOLE = async () => {
   scheda.innerHTML = `
     ${['pagata', 'da-pagare', 'autorizzata', 'chiedere', 'altro'].map(k => `<span class="sf-stato sf-stato-${k}">Pagata prova</span>`).join(' ')}
     ${['coda', 'invio', 'inviata', 'errore'].map(k => `<span class="badge badge-${k}">In coda prova</span>`).join(' ')}
-    ${['normale', 'attenzione', 'ferma', 'invio'].map(k => `<div class="segn-tocca"><a class="segn-riga segn-urgenza-${k}" href="#"><span class="segn-riga-corpo"><span class="segn-titolo">Prova</span></span><span class="segn-attesa">ferma da 9 giorni</span></a></div>`).join('')}`;
+    ${['normale', 'attenzione', 'ferma', 'invio'].map(k => `<div class="segn-tocca"><a class="segn-riga segn-urgenza-${k}" href="#"><span class="segn-riga-dati"><span class="segn-riga-corpo"><span class="segn-titolo">Un titolo abbastanza lungo da occupare la riga</span><span class="segn-meta tenue">alloggio 7B · Paolo Sanzarello</span></span><span class="segn-attesa">ferma da 9 giorni</span></span><span class="segn-freccia" aria-hidden="true">›</span></a></div>`).join('')}`;
   document.querySelector('#vista').appendChild(scheda);
 };
 
@@ -439,6 +329,37 @@ module.exports = {
         return { selettore: document.querySelector('#selettore-tema').getBoundingClientRect().top - nome, stessaScheda: document.querySelector('#autore').closest('.scheda') === document.querySelector('#selettore-tema').closest('.scheda'), prima: Boolean(document.querySelector('#autore').compareDocumentPosition(document.querySelector('#selettore-tema')) & Node.DOCUMENT_POSITION_FOLLOWING) };
       });
       registro.controlla('il selettore sta nella prima scheda, subito sotto «Il tuo nome»', sotto.stessaScheda && sotto.prima && sotto.selettore > 0 && sotto.selettore < 160, JSON.stringify(sotto));
+      // La voce scelta non è un pieno (fondo tenue, bordo d'azione) e ogni nome,
+      // «Automatico» compreso, entra nel suo tasto insieme alla ✓, a 390 e a 360.
+      for (const [w, h] of MISURE) {
+        await nuovo.pagina.setViewportSize({ width: w, height: h });
+        const voci = await nuovo.pagina.evaluate(() => {
+          const sonda = document.createElement('div');
+          document.body.appendChild(sonda);
+          const fuori = [];
+          for (const v of ['automatico', 'chiaro', 'scuro']) {
+            document.querySelector(`[data-tema-scelta="${v}"]`).click();
+            sonda.style.cssText = 'background: var(--app-tenue); border: 2px solid var(--app-bordo-azione)';
+            const att = getComputedStyle(sonda);
+            const b = document.querySelector(`[data-tema-scelta="${v}"]`);
+            const s = getComputedStyle(b);
+            const intervallo = document.createRange();
+            intervallo.selectNodeContents(b);
+            const dentro = intervallo.getBoundingClientRect();
+            const tasto = b.getBoundingClientRect();
+            fuori.push({
+              v, scelto: b.getAttribute('aria-checked') === 'true', tenue: s.backgroundColor === att.backgroundColor, bordo: s.borderTopColor === att.borderTopColor,
+              entra: dentro.left >= tasto.left + 1 && dentro.right <= tasto.right - 1 && b.scrollWidth <= b.clientWidth, h: Math.round(tasto.height),
+            });
+          }
+          sonda.remove();
+          return fuori;
+        });
+        registro.controlla(`a ${w}×${h} la voce scelta del tema è tenue col bordo d'azione, non piena, e il nome entra nel tasto con la ✓ (${voci.length} voci provate)`,
+          voci.length === 3 && voci.every(x => x.scelto && x.tenue && x.bordo && x.entra && x.h >= 56), JSON.stringify(voci.filter(x => !(x.scelto && x.tenue && x.bordo && x.entra && x.h >= 56))));
+      }
+      await nuovo.pagina.setViewportSize({ width: 390, height: 844 });
+      await nuovo.pagina.click('#selettore-tema [data-tema-scelta="chiaro"]');
       await nuovo.pagina.click('#selettore-tema [data-tema-scelta="scuro"]');
       let d2 = await dati(nuovo.pagina);
       registro.controlla('«Scuro»: si applica subito, senza «Salva», e si salva', d2.tema === 'scuro' && d2.scelto === 'scuro' && d2.salvato === 'scuro' && d2.sfondo === 'rgb(10, 15, 28)', JSON.stringify(d2));
@@ -471,6 +392,8 @@ module.exports = {
       for (const [w, h] of MISURE) {
         await t.pagina.setViewportSize({ width: w, height: h });
         const coperti = []; const guastiTesti = []; const guastiZone = []; const guastiPieni = []; const largo = []; const filtri = [];
+        const piccoliTesti = []; const stretti = []; const guastiInvia = []; const guastiTendine = [];
+        let coppie = 0; let esempi = 0; let celleCalendario = 0; let altezzaCella = []; let inviaVisti = 0;
         for (const [nome, rotta] of SCHERMATE) {
           await t.pagina.goto(app.indirizzo + '/index.html' + rotta);
           const aperta = await t.pagina.waitForSelector('#vista > *', { state: 'attached', timeout: 15000 }).then(() => true, () => false);
@@ -481,8 +404,11 @@ module.exports = {
             await t.pagina.waitForFunction(() => [...document.styleSheets].some(f => /modules\//.test(f.href || '')), null, { timeout: 15000 }).catch(() => {});
           }
           if (nome === 'bolle-con-foto' || nome === 'foto-con-foto') {
-            // Una foto in anteprima: ✕ della foto, etichette sopra la foto, «Invia» acceso.
+            // Una foto in anteprima, con il cantiere scelto (e per le foto la fase):
+            // ✕ della foto, etichette sopra la foto, «Invia» ACCESO.
             const radiceFoto = nome.startsWith('bolle') ? 'bolle' : 'foto';
+            await t.pagina.selectOption(radiceFoto === 'bolle' ? '#cantiere' : '#commessa', 'MNG');
+            if (radiceFoto === 'foto') await scegliFase(t.pagina, 'Bonifica');
             await t.pagina.setInputFiles('#input-galleria', [materiale('scatto-exif.jpg')]);
             await t.pagina.waitForSelector(`.${radiceFoto}-anteprima`, { timeout: 30000 });
             await t.pagina.waitForTimeout(300);
@@ -505,6 +431,45 @@ module.exports = {
           }
           const tx = await t.pagina.evaluate(SCANSIONE_TESTI);
           const zn = await t.pagina.evaluate(SCANSIONE_ZONE);
+          const di = await t.pagina.evaluate(SCANSIONE_DISTANZE);
+          for (const p of tx.piccoli) piccoliTesti.push(`${nome}: ${p.el} «${p.testo}» ${p.px} px`);
+          for (const s of di.strette) stretti.push(`${nome}: ${s.a} e ${s.b} a ${s.px} px`);
+          coppie += di.coppie; esempi += tx.esempi;
+          if (nome === 'bolle-storico') {
+            const celle = zn.tutti.filter(c => /bolle-giorno-cella/.test(c.el));
+            celleCalendario += celle.length;
+            altezzaCella = celle.filter(c => c.h !== 56).map(c => `${c.testo}: ${c.w}×${c.h}`);
+          }
+          if (nome === 'bolle-con-foto' || nome === 'foto-con-foto') {
+            // «Invia» ACCESO: verde pieno con la scritta bianca, ≥ 5,4:1 (il 5,01:1 della
+            // pagina senza cantiere è lo SPENTO, e va bene così).
+            const inv = await t.pagina.evaluate(() => { const b = document.querySelector('#invia'); const s = getComputedStyle(b); return { spento: b.disabled, fondo: s.backgroundColor, testo: s.color }; });
+            const mis = tx.tutti.find(x => /^button#invia/.test(x.el));
+            inviaVisti += 1;
+            if (inv.spento) guastiInvia.push(`${nome}: «Invia» è ancora spento col cantiere scelto`);
+            else if (inv.fondo !== 'rgb(6, 122, 55)' || inv.testo !== 'rgb(255, 255, 255)') guastiInvia.push(`${nome}: «Invia» acceso è ${inv.testo} su ${inv.fondo}, non bianco su verde pieno`);
+            else if (!mis || mis.r < 5.4) guastiInvia.push(`${nome}: «Invia» acceso fa ${mis ? mis.r : 'nessuna misura'}:1`);
+          }
+          if (nome === 'informazioni') {
+            // Un valore che non entra in metà riga sta sotto il nome, a tutta riga e a sinistra.
+            const lunghi = await t.pagina.evaluate(() => [...document.querySelectorAll('#vista .info-elenco dd')].filter(d => d.textContent.trim().length > 14).map(d => {
+              const dt = d.previousElementSibling;
+              const a = d.getBoundingClientRect();
+              const b = dt.getBoundingClientRect();
+              return { v: d.textContent.trim().slice(0, 30), sotto: a.top >= b.bottom - 1, asinistra: a.left <= b.left + 1 };
+            }));
+            registro.dice(`Informazioni a ${w}×${h}, tema ${tema}`, `${lunghi.length} valori lunghi`);
+            if (lunghi.length < 2 || lunghi.some(x => !x.sotto || !x.asinistra)) guastiTendine.push(`informazioni: valori lunghi non sotto il nome: ${JSON.stringify(lunghi.filter(x => !x.sotto || !x.asinistra))}`);
+          }
+          if (nome === 'segnalazione-scheda') {
+            const sc = await t.pagina.evaluate(() => ({
+              tendine: [...document.querySelectorAll('details.scheda')].map(d => ({ id: d.id, aperta: d.open })),
+              colonne: [...document.querySelectorAll('.segn-dati > div:not(.segn-dati-largo)')].map(d => Math.round(d.getBoundingClientRect().top)),
+              dati: [...document.querySelectorAll('.segn-dati dt')].map(e => e.textContent.trim()),
+            }));
+            if (!sc.tendine.some(d => d.id === 'segn-interventi') || sc.tendine.some(d => d.aperta)) guastiTendine.push(`tendine: ${JSON.stringify(sc.tendine)}`);
+            if (sc.colonne.length !== 3 || new Set(sc.colonne).size !== 1) guastiTendine.push(`i dati non stanno su tre colonne: ${JSON.stringify(sc)}`);
+          }
           const cop = await t.pagina.evaluate(SCANSIONE_COPERTI);
           for (const c of cop.coperti) coperti.push(`${nome}: ${c}`);
           // Con lo schermo da telefono emulato la finestra si allarga da sola a
@@ -540,10 +505,24 @@ module.exports = {
         await t.pagina.waitForSelector('#vista > *');
         await t.pagina.evaluate(MONTA_PILLOLE);
         const pillole = await t.pagina.evaluate(SCANSIONE_TESTI);
+        // La freccia › delle righe con la pillola: un elemento vero, a destra sulla prima riga.
+        const frecce = await t.pagina.evaluate(() => [...document.querySelectorAll('#prova-pillole .segn-riga')].map(riga => {
+          const f = riga.querySelector('.segn-freccia');
+          const r = riga.getBoundingClientRect();
+          const q = f ? f.getBoundingClientRect() : null;
+          return { c: riga.className.replace('segn-riga ', ''), vera: Boolean(f), primaRiga: q ? q.top - r.top < 30 : false, adestra: q ? r.right - q.right < 12 : false, pseudo: getComputedStyle(riga, '::after').content !== 'none' };
+        }));
+        registro.controlla(`tema ${tema} a ${w}×${h}: la freccia › è un elemento vero, a destra sulla prima riga (${frecce.length} righe con la pillola)`, frecce.length === 4 && frecce.every(x => x.vera && x.primaRiga && x.adestra && !x.pseudo), JSON.stringify(frecce.filter(x => !(x.vera && x.primaRiga && x.adestra && !x.pseudo))));
         const nPillole = await t.pagina.$$eval('#prova-pillole .sf-stato, #prova-pillole .badge, #prova-pillole .segn-attesa', e => e.length);
         for (const g of pillole.guasti) guastiTesti.push(`pillole: ${g.el} «${g.testo}» ${g.rapporto}`);
         registro.controlla(`tema ${tema} a ${w}×${h}: ${nPillole} pillole (5 stati fatture, 4 badge, 4 attese) ≥ 4,5:1`, nPillole === 13 && pillole.guasti.length === 0, pillole.guasti.map(g => `${g.el} ${g.rapporto}`).join('; '));
         registro.controlla(`tema ${tema} a ${w}×${h}: ogni testo delle ${SCHERMATE.length} schermate ≥ 4,5:1 (3:1 se grande)`, guastiTesti.length === 0, guastiTesti.slice(0, 8).join(' | '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: nessun testo sotto i 14 px`, piccoliTesti.length === 0, piccoliTesti.slice(0, 8).join(' | '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: due cose da toccare vicine stanno a ≥ 8 px (${coppie} coppie guardate)`, coppie > 0 && stretti.length === 0, stretti.slice(0, 8).join(' | '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: il testo d'esempio dei campi (${esempi} campi) ≥ 4,5:1`, esempi > 0, `nessun campo con testo d'esempio guardato`);
+        registro.controlla(`tema ${tema} a ${w}×${h}: «Invia» ACCESO col cantiere scelto, in Bolle e in Foto: verde pieno, bianco, ≥ 5,4:1`, inviaVisti === 2 && guastiInvia.length === 0, guastiInvia.join(' | ') || `visti ${inviaVisti}`);
+        registro.controlla(`tema ${tema} a ${w}×${h}: le ${celleCalendario} celle del calendario di «Bolle inviate» sono alte 56 px (non escluse)`, celleCalendario >= 28 && altezzaCella.length === 0, altezzaCella.slice(0, 6).join(' | ') || `${celleCalendario} celle`);
+        registro.controlla(`tema ${tema} a ${w}×${h}: scheda della segnalazione (dati su tre colonne, To do e Interventi a tendina chiusa) e valori lunghi di Informazioni sotto il nome`, guastiTendine.length === 0, guastiTendine.join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: ogni comando ha la zona da toccare ≥ 56 px`, guastiZone.length === 0, guastiZone.slice(0, 8).join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: a fine pagina la barra in basso non copre nessun comando`, coperti.length === 0, coperti.join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: un solo pieno nelle pagine senza barra, nessuno fuori dalla barra in quelle con la barra`, guastiPieni.length === 0, guastiPieni.join(' | '));

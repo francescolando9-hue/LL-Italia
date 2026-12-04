@@ -21,7 +21,7 @@
 
 .foto-chip + .foto-chip { border-left: 1px solid var(--bordo); }
 .foto-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
-.foto-chip .etichetta { font-size: 0.8rem; color: var(--testo-tenue); }
+.foto-chip .etichetta { font-size: 0.875rem; color: var(--testo-tenue); }
 .foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
 
 .foto-anteprime {
@@ -67,7 +67,7 @@
   padding: 3px 6px;
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   text-align: center;
 }
 
@@ -103,7 +103,7 @@
   border-radius: 6px;
   padding: 0 6px;
   margin-right: 4px;
-  font-size: 0.8em;
+  font-size: 0.875em;
   font-weight: 700;
 }
 
@@ -148,7 +148,7 @@
      a 360 px toccava l'ora (collaudo da telefono del 19/11/2026). */
   padding: 30px 4px 24px;
   box-sizing: border-box;
-  font-size: 0.65rem;
+  font-size: 0.875rem;
   line-height: 1.15;
   text-align: center;
   overflow: hidden;
@@ -168,7 +168,7 @@
   width: 56px;
   height: 56px;
   padding: 0;
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -183,7 +183,7 @@
   border-radius: 6px;
   padding: 0 6px;
   margin-right: 4px;
-  font-size: 0.85em;
+  font-size: 0.875em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -208,7 +208,7 @@
    il motivo in chiaro, i fatti tecnici piu' piccoli. Dentro un .avviso tutto
    nasce a peso 600: senza questo, la riga tecnica pesa come il motivo e lo
    screenshot diventa un muro. */
-.foto-perche .tenue { font-weight: 400; font-size: 0.85rem; }
+.foto-perche .tenue { font-weight: 400; font-size: 0.875rem; }
 
 /* Dalla 0.46.0: righe dello storico rilette dal server, senza anteprima. */
 .foto-dal-server .foto-senza-anteprima { opacity: .7; }

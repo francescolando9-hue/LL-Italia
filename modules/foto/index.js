@@ -875,7 +875,7 @@ async function ridisegna() {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
       });
       const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
         ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';

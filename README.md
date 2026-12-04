@@ -283,7 +283,14 @@ Dal capitolo «App di cantiere» del master grafico del gruppo (la tabella dei c
 - **Home:** «Tocca a te» mostra al massimo 3 segnalazioni (le ferme prima) e, sotto, «Altre N segnalazioni» con le sigle dei cantieri, che si apre; nella pagina Segnalazioni l'elenco resta intero.
 - **Stato fatture:** dopo «Cerca» restano i risultati, con in cima le etichette di ciò che hai cercato (cantiere, stato, fornitore): toccandone una torni alla ricerca con quel campo pronto. Importi col punto delle migliaia anche a quattro cifre e col meno per i negativi; la nota sulla lista in fondo.
 - **QR (Stato fatture e «Configura un altro telefono»):** il margine bianco è di 4 moduli per lato (era 1 e 2,7: `margin` del generatore è in unità dell'SVG, non in moduli), in chiaro e in scuro.
-- **Punti aperti:** il calendario di «Bolle inviate» ha le celle da circa 49 px (il capitolo non dice niente); le soglie di «Tocca a te» si rivedono il 03/01/2027.
+- **Controllo del Designer sulle schermate (stessa 0.51.0, prima del rilascio):**
+  - «Invia la segnalazione» è un pieno verde; la voce scelta del tema è tenue col bordo d'azione (un solo pieno per pagina) e la ✓ sta sopra il nome, così «Automatico» entra nel tasto anche a 360 px; 8 px fra due pulsanti impilati («Torna a …» e «Torna alle segnalazioni»).
+  - Scheda della segnalazione: i dati in testa su tre colonne (Stato, Tocca a, Foto), To do e Interventi a tendina chiusa.
+  - Calendario di «Bolle inviate»: celle alte 56 px, larghe quanto la colonna (41 px a 390, 36 a 360), 8 px fra un giorno e l'altro.
+  - QR dello Stato fatture: 8 px per modulo a 390 (328 px su 332), a 360 il più grande che entra (7,3 px), sempre con 4 moduli di margine bianco; il riquadro non ha altro spazio né angoli arrotondati che mangino il margine.
+  - Informazioni: un valore più lungo di 14 caratteri va sotto il nome, a tutta riga.
+  - Date con l'anno («04/12/2026 alle 17:59»); nessun testo sotto i 14 px; il testo d'esempio dei campi ha il colore dei testi secondari; la freccia › delle righe con la pillola è un elemento vero e resta a destra sulla prima riga.
+- **Punti aperti:** le soglie di «Tocca a te» si rivedono il 03/01/2027; restano a Francesco il QR di «Configura un altro telefono» (4 px per modulo: 69 moduli), la home con le segnalazioni ferme (le tessere dei moduli scorrono sotto) e la home con solo recenti («Altre N segnalazioni»).
 
 **Prova da telefono:** Impostazioni → «Tema dello schermo» → «Scuro»: tutta l'app diventa blu-notte; con «Automatico» segue il telefono. Le schermate per il Designer si rifanno con `DESTINAZIONE=<cartella> node collaudi/schermate-0510.js` (dati inventati; non è un collaudo).
 

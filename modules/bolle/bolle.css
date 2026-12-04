@@ -20,7 +20,7 @@
 
 .bolle-chip + .bolle-chip { border-left: 1px solid var(--bordo); }
 .bolle-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
-.bolle-chip .etichetta { font-size: 0.8rem; color: var(--testo-tenue); }
+.bolle-chip .etichetta { font-size: 0.875rem; color: var(--testo-tenue); }
 .bolle-chip.errore.attivo .valore, .bolle-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
 
 /* I contatori sono il riferimento del collaudo, non l'azione: compatti, e
@@ -56,7 +56,7 @@
   bottom: 0;
   background: var(--app-su-foto-attesa);
   color: var(--app-bianco);
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   font-weight: 700;
   line-height: 1.25;
   padding: 3px 4px;
@@ -143,23 +143,26 @@
 
 .bolle-calendario {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: 8px;
 }
 
 .bolle-intestazione {
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--testo-tenue);
-  padding-bottom: 4px;
+  padding-bottom: 0;
 }
 
 .bolle-giorno-cella {
   position: relative;
-  aspect-ratio: 1;
-  min-height: 40px;
+  /* Alta quanto una zona da toccare (56 px), larga quanto la colonna: 8 px
+     fra un giorno e l'altro, come fra due pulsanti. */
+  height: var(--tocco);
+  min-height: var(--tocco);
+  min-width: 0;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -181,7 +184,7 @@
 
 .bolle-giorno-cella.con-bolle .quante {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 600;
   opacity: 0.85;
 }
@@ -355,7 +358,7 @@
   border-radius: 6px;
   padding: 0 6px;
   margin-right: 4px;
-  font-size: 0.85em;
+  font-size: 0.875em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -370,7 +373,7 @@
   color: var(--app-bianco);
   border-radius: 6px;
   padding: 1px 6px;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -382,7 +385,7 @@
   border-radius: 6px;
   padding: 0 6px;
   margin-right: 4px;
-  font-size: 0.85em;
+  font-size: 0.875em;
   font-weight: 700;
   white-space: nowrap;
 }

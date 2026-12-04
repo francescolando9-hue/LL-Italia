@@ -264,6 +264,8 @@ module.exports = {
       await e.click('#tocca-a-te .segn-altre > summary');
       await e.click('#tocca-a-te a.segn-riga');
       await e.waitForSelector('#segn-azioni');
+      // Interventi è a tendina, chiusa (0.51.1): si apre per leggerla.
+      await e.click('#segn-interventi > summary');
       await aiuto.attendi(e, () => /Apertura/.test(document.querySelector('#segn-storia').innerText), 'storia letta dal server');
       registro.controlla('la storia mostra l’apertura di Paolo', /Apertura[\s\S]*Paolo Sanzarello/.test(await e.innerText('#segn-storia')));
       const storiaE = await e.innerText('#segn-storia');

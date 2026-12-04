@@ -118,18 +118,18 @@ window.addEventListener('hashchange', chiudiIntera);
 
 // --- Le righe delle «Ultime foto del cantiere» -------------------------------------
 
-// Le date dal server sono 14 cifre AAAAMMGGHHMMSS. A video «GG/MM alle HH:MM».
+// Le date dal server sono 14 cifre AAAAMMGGHHMMSS. A video «GG/MM/AAAA alle HH:MM».
 function dataLeggibile(cifre) {
   const t = String(cifre || '');
   if (!/^\d{12,14}$/.test(t)) return '';
-  return `${t.slice(6, 8)}/${t.slice(4, 6)} alle ${t.slice(8, 10)}:${t.slice(10, 12)}`;
+  return `${t.slice(6, 8)}/${t.slice(4, 6)}/${t.slice(0, 4)} alle ${t.slice(8, 10)}:${t.slice(10, 12)}`;
 }
 
 function oraLeggibile(ms) {
   if (!ms) return '';
   const d = new Date(ms);
   const p = n => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 // Il livello di una foto come lo scrive la raccolta: palazzina, piano,

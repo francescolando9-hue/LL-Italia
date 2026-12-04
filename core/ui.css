@@ -389,7 +389,7 @@ body {
 }
 .avviso-ritardo .riga { display: block; }
 .avviso-ritardo .riga + .riga { margin-top: 4px; }
-.avviso-ritardo .vai { display: block; margin-top: 6px; font-size: 0.85rem; font-weight: 600; text-decoration: underline; }
+.avviso-ritardo .vai { display: block; margin-top: 6px; font-size: 0.875rem; font-weight: 600; text-decoration: underline; }
 
 .nascosto { display: none !important; }
 
@@ -463,7 +463,7 @@ body {
    «0» e «O», «1» e «l» non si confondono. */
 .valore-codice {
   font-family: ui-monospace, Consolas, "Roboto Mono", monospace;
-  font-size: 0.8rem !important;
+  font-size: 0.875rem !important;
   font-weight: 500 !important;
   word-break: break-all;
 }
@@ -827,24 +827,35 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .selettore-tema { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .selettore-tema button {
   min-height: var(--tocco);
-  padding: 8px 6px;
+  padding: 8px 2px;
   border: 2px solid var(--app-bordo-campo);
   border-radius: var(--raggio);
   background: var(--app-scheda);
   color: var(--app-testo);
   font: inherit;
+  font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 }
+/* La voce scelta non è un pieno (ce n'è già uno, «Salva»): fondo tenue e bordo
+   d'azione. La ✓ sta sopra il nome, così «Automatico» entra nel tasto anche a
+   360 px. */
 .selettore-tema button[aria-checked="true"] {
-  background: var(--app-azione);
-  border-color: var(--app-azione);
-  color: var(--app-bianco);
+  background: var(--app-tenue);
+  border-color: var(--app-bordo-azione);
+  color: var(--app-testo);
 }
-.selettore-tema button[aria-checked="true"]::before { content: '\2713\00a0'; }
+.selettore-tema button[aria-checked="true"]::before { content: '\2713'; display: block; line-height: 1; }
 
 /* Un valore lungo (l'identificativo del telefono) va sotto il nome, a tutta
    riga e a sinistra, non a destra e a capo in due righe (osservazione del
    Designer sulla 0.50.0). */
-.info-elenco dt:has(+ dd.valore-codice) { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
-.info-elenco dd.valore-codice { grid-column: 1 / -1; text-align: left; padding-left: 0; }
+.info-elenco dt:has(+ dd.valore-codice), .info-elenco dt:has(+ dd.valore-lungo) { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+.info-elenco dd.valore-codice, .info-elenco dd.valore-lungo { grid-column: 1 / -1; text-align: left; padding-left: 0; padding-top: 2px; }
+
+/* Due cose da toccare una sopra l'altra stanno a 8 px (0.51.1). */
+:not(.barra-comandi):not(.azioni-riga) > .btn + .btn { margin-top: 8px; }
+
+/* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
+   browser (3,48:1 nello scuro). */
+::placeholder { color: var(--app-testo-2); opacity: 1; }
