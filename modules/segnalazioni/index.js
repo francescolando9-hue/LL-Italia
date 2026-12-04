@@ -172,8 +172,19 @@ function oraLeggibile(ms) {
 // aperte da qui e non ancora arrivate, con i passi in coda già applicati. Così
 // una segnalazione appena passata a Enzo sparisce subito da «Tocca a te» di chi
 // l'ha passata, invece di restarci finché il passo non arriva.
-export function segnalazioniDelTelefono(dalServer, elementi) {
+//
+// Dalla 0.50.1: un'apertura già arrivata al server ricostruisce la segnalazione
+// solo finché l'elenco non è stato riletto dopo il suo arrivo. Se l'elenco
+// letto dopo (oltre il margine) non la contiene, per il server non c'è più:
+// tolta in ufficio, o chiusa da più di 30 giorni. Prima la ricostruiva per
+// sempre, e «Ho capito, togli» sulla chiusura rifiutata la rimetteva in «Tocca
+// a te» (telefono di Francesco, 04/12/2026: un giro chiudi → rifiuto → togli).
+// Il margine copre una lettura partita prima che l'apertura arrivasse.
+export const MARGINE_ELENCO_MS = 2 * 60 * 1000;
+
+export function segnalazioniDelTelefono(dalServer, elementi, lettoIl = 0) {
   const perId = new Map(dalServer.map(s => [s.idSegnalazione, { ...s }]));
+  const sparitaDalServer = p => p.stato === 'inviata' && p.inviatoIl > 0 && lettoIl > p.inviatoIl + MARGINE_ELENCO_MS;
   // Le foto (dalla 0.44.0 elementi a sé) non cambiano lo stato: contano solo
   // nel numero delle foto di una segnalazione aperta da qui e non ancora arrivata.
   // Dalla 0.48.0 anche il to do è un elemento a sé, e non cambia lo stato.
@@ -187,7 +198,7 @@ export function segnalazioniDelTelefono(dalServer, elementi) {
   for (const p of passi) {
     if (p.stato === 'inviata' && p.esitoServer !== 'ok' && p.esitoServer !== 'gia_presente') continue;
     let s = perId.get(p.idSegnalazione);
-    if (p.azione === 'apertura' && !s && !tolte.has(p.idSegnalazione)) {
+    if (p.azione === 'apertura' && !s && !tolte.has(p.idSegnalazione) && !sparitaDalServer(p)) {
       s = {
         id: null, idSegnalazione: p.idSegnalazione, commessa: p.commessa, ambito: p.ambito, piano: p.piano,
         unita: p.unita, parteComune: p.parteComune, titolo: p.titolo || '', testo: p.testo, apertaDa: p.autore, apertaIl: '',
@@ -213,7 +224,7 @@ export function toccanoA(segnalazioni, nome) {
 async function statoAttuale() {
   const passi = await coda.elenca().catch(() => []);
   const elenco = elencoSalvato();
-  return { passi, elenco, segnalazioni: segnalazioniDelTelefono(elenco.segnalazioni, passi) };
+  return { passi, elenco, segnalazioni: segnalazioniDelTelefono(elenco.segnalazioni, passi, elenco.lettoIl) };
 }
 
 // --- In cima all'app: «Tocca a te» --------------------------------------------
@@ -1396,7 +1407,7 @@ export default {
       righe: [
         ['Foto in coda', String(fotoInCoda)],
         ['Elenco letto', elenco.lettoIl ? oraLeggibile(elenco.lettoIl) : 'mai'],
-        ['Segnalazioni che toccano a te', String(toccanoA(segnalazioniDelTelefono(elenco.segnalazioni, passi), io()).length)],
+        ['Segnalazioni che toccano a te', String(toccanoA(segnalazioniDelTelefono(elenco.segnalazioni, passi, elenco.lettoIl), io()).length)],
       ],
     };
   },
