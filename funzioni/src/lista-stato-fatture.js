@@ -31,9 +31,13 @@
 // «Scaduta, autorizzata», senza colonne nuove: Francesco, 05/12/2026, al Capo:
 // «un quinto stato, tanto non capiterà praticamente mai». Gli altri quattro
 // restano per le fatture senza scadenza (decisione di Francesco del 09/10).
+// «Fuori da Matrix» (Francesco, 05/12/2026: «Sì, aggiungilo»; testo esatto
+// dalle Fatture alle 18:58): fatture di LL Immobiliare, LL Italia e MLP
+// precedenti a Matrix, che prima stavano in «Chiedere a Contabilità». Non è
+// uno stato aperto.
 export const STATI = [
   'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata',
-  'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità',
+  'Nota di credito', 'Annullata', 'Nulla da pagare', 'Fuori da Matrix', 'Chiedere a Contabilità',
 ];
 // `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
 // ci sono già nella lista dalla 0.50.0; la 0.52.0 le legge.

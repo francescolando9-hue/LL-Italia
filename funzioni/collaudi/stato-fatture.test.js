@@ -321,6 +321,8 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   // Il quinto, «Scaduta, autorizzata», viene subito dopo «Scaduta» (Francesco, 05/12).
   assert.deepEqual(STATI.slice(0, 5), ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata']);
   assert.ok(!STATI.includes('Autorizzata, non ancora pagata'), 'la parola vecchia non è più un filtro');
+  // Il sesto valore, «Fuori da Matrix» (Francesco, 05/12), con «da» minuscolo.
+  assert.ok(STATI.includes('Fuori da Matrix') && STATI.includes('Chiedere a Contabilità'));
   assert.ok(CAMPI.includes('Scadenza') && CAMPI.includes('Fattura'));
   // Solo indirizzi web interi passano; il resto diventa '' e il pulsante non c'è.
   assert.equal(collegamentoValido('http://server-di-prova.invalid/fatture/Prova%20Uno/P-1.pdf'), 'http://server-di-prova.invalid/fatture/Prova%20Uno/P-1.pdf');
@@ -343,6 +345,7 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   righe[3].Stato = 'Scaduta, autorizzata';
   // La colonna come «collegamento» di SharePoint: in REST `{ Description, Url }`.
   righe[3].Fattura = { Description: 'Apri PDF', Url: COPIA_FINTA(4) };
+  righe[2].Stato = 'Fuori da Matrix';
   const env = await ambiente({ righe });
   const A = nuovoTelefono('A');
   await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Persona F', idDispositivo: 'disp-f-0001' }));
@@ -360,6 +363,10 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   // Il quinto stato, con la virgola dentro, passa nel filtro e trova solo la sua.
   const sa = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta, autorizzata' }));
   assert.deepEqual([sa.stato, sa.corpo.righe.map(x => [x.numero, x.stato])], [200, [['P-4', 'Scaduta, autorizzata']]]);
+  const fm = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Fuori da Matrix' }));
+  assert.deepEqual([fm.stato, fm.corpo.righe.map(x => [x.numero, x.stato])], [200, [['P-3', 'Fuori da Matrix']]]);
+  const maiuscola = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Fuori Da Matrix' }));
+  assert.deepEqual([maiuscola.stato, maiuscola.corpo.campo], [400, 'stato'], '«Da» maiuscolo non è il valore');
   const vecchia = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Autorizzata, non ancora pagata' }));
   assert.deepEqual([vecchia.stato, vecchia.corpo.campo], [400, 'stato']);
 });

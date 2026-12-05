@@ -18,7 +18,7 @@ export const COLONNE_VERE = ['ID', 'Title', 'Numero', 'DataFattura', 'Commessa',
   'PagataIl', 'StatoMatrix', 'Fattura', 'Chiave'];
 export const INDICIZZATE = ['ID', 'Title', 'DataFattura', 'Commessa', 'Stato', 'PagataIl', 'Chiave'];
 
-const STATI_FINTI = ['Da pagare', 'Autorizzata, ancora da pagare', 'Pagata', 'Scaduta', 'Scaduta, autorizzata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità'];
+const STATI_FINTI = ['Da pagare', 'Autorizzata, ancora da pagare', 'Pagata', 'Scaduta', 'Scaduta, autorizzata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità', 'Fuori da Matrix'];
 // Collegamento inventato alla copia leggibile, su un dominio che non esiste.
 export const COPIA_FINTA = n => `http://server-di-prova.invalid/fatture/Prova/P-${n}.pdf`;
 
