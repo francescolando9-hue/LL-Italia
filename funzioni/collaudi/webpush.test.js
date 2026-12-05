@@ -21,6 +21,22 @@ function telefono() {
   return { ecdh, p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) };
 }
 
+// La privata generata è sempre di 32 byte. `getPrivateKey()` toglie gli zeri
+// in testa: circa una volta su 256 dava 31 byte, che `chiaviNonValide` rifiuta
+// (trovato il 05/12/2026 come errore casuale dei collaudi). Con 3.000 coppie
+// almeno una corta esce quasi sempre: senza il riempimento questo collaudo è
+// rosso.
+test('generaChiaviVapid: la privata è sempre di 32 byte e la coppia vale', () => {
+  const corte = [];
+  for (let i = 0; i < 3000; i += 1) {
+    const c = generaChiaviVapid();
+    const d = daB64url(c.privata);
+    if (d.length !== 32) corte.push(d.length);
+    else if (d[0] === 0 && chiaviNonValide({ ...c, soggetto: 'mailto:prova@esempio.invalid' }) !== '') corte.push('zero in testa rifiutato');
+  }
+  assert.deepEqual(corte, []);
+});
+
 // Decifratore indipendente (lato telefono): legge l'intestazione aes128gcm,
 // ricava le chiavi con HKDF di node:crypto (non con l'HMAC a mano del codice
 // che cifra) e toglie il delimitatore.
