@@ -18,7 +18,9 @@ export const COLONNE_VERE = ['ID', 'Title', 'Numero', 'DataFattura', 'Commessa',
   'PagataIl', 'StatoMatrix', 'Fattura', 'Chiave'];
 export const INDICIZZATE = ['ID', 'Title', 'DataFattura', 'Commessa', 'Stato', 'PagataIl', 'Chiave'];
 
-const STATI_FINTI = ['Da pagare', 'Autorizzata, non ancora pagata', 'Pagata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità'];
+const STATI_FINTI = ['Da pagare', 'Autorizzata, ancora da pagare', 'Pagata', 'Scaduta', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità'];
+// Collegamento inventato alla copia leggibile, su un dominio che non esiste.
+export const COPIA_FINTA = n => `http://server-di-prova.invalid/fatture/Prova/P-${n}.pdf`;
 
 // `quante` righe inventate; `perCantiere` dice quante righe dare a ogni commessa
 // (le altre vanno senza commessa).
@@ -27,7 +29,9 @@ export function righeInventate(quante, perCantiere = { MNG: 2400, MAR: 1500, 'SN
   const commesse = Object.entries(perCantiere).flatMap(([c, n]) => Array(n).fill(c));
   for (let i = 0; i < quante; i += 1) {
     const giorno = new Date(Date.UTC(2025, 0, 1, 12) + (i * 7919 % 700) * 86400000);
-    const stato = STATI_FINTI[i % 7 === 0 ? 0 : (i % 5 === 0 ? 1 : 2)];
+    // Dalla 0.52.0 anche «Scaduta» (ogni 11); la copia leggibile su una riga
+    // ogni due, così le righe senza pulsante ci sono sempre.
+    const stato = STATI_FINTI[i % 7 === 0 ? 0 : (i % 5 === 0 ? 1 : (i % 11 === 0 ? 3 : 2))];
     righe.push({
       ID: i + 1,
       Title: `Fornitore di prova ${String(i % 120).padStart(3, '0')}`,
@@ -38,10 +42,10 @@ export function righeInventate(quante, perCantiere = { MNG: 2400, MAR: 1500, 'SN
       Societa: 'Società di prova',
       Totale: Math.round(((i * 37) % 9000 + 100.25) * 100) / 100,
       Stato: stato,
-      Scadenza: null,
+      Scadenza: new Date(giorno.getTime() + 60 * 86400000).toISOString().replace('.000Z', 'Z'),
       PagataIl: stato === 'Pagata' ? new Date(giorno.getTime() + 30 * 86400000).toISOString().replace('.000Z', 'Z') : null,
       StatoMatrix: '',
-      Fattura: '',
+      Fattura: i % 2 === 0 ? COPIA_FINTA(i + 1) : '',
       Chiave: `chiave-${i + 1}`,
     });
   }

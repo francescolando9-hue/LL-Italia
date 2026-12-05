@@ -24,10 +24,33 @@
 // La data dell'ultimo aggiornamento sta nella descrizione della lista (la
 // scrive il giro delle Fatture, ritorno del 03/12/2026 19:22).
 
+// Dalla 0.52.0 i quattro stati di Francesco (05/12/2026), nel suo ordine:
+// «1. Pagata 2. Autorizzata, ancora da pagare 3. Da pagare 4. Scadute». Il
+// valore lo scrive il giro delle Fatture (proposta dei nomi del 05/12 alle
+// 12:50); «Scaduta» prevale anche sull'autorizzazione. Gli altri quattro restano
+// per le fatture senza scadenza (decisione di Francesco del 09/10).
 export const STATI = [
-  'Da pagare', 'Autorizzata, non ancora pagata', 'Pagata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità',
+  'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta',
+  'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità',
 ];
-export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl'];
+// `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
+// ci sono già nella lista dalla 0.50.0; la 0.52.0 le legge.
+export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura'];
+
+// Il collegamento alla copia leggibile passa solo se è un indirizzo web
+// (`http:` o `https:`), intero e senza spazi: è testo scritto nella lista, e il
+// telefono lo mette in un pulsante. Tutto il resto (vuoto, `javascript:`,
+// percorsi di rete di Windows, `file:`) diventa '' e il pulsante non c'è.
+export function collegamentoValido(v) {
+  const s = String(v || '').trim();
+  if (!s || s.length > 2000 || /\s/.test(s)) return '';
+  try {
+    const u = new URL(s);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname ? u.href : '';
+  } catch {
+    return '';
+  }
+}
 export const PER_PAGINA = 50;
 export const RILETTURA_MS = 10 * 60 * 1000;
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
@@ -142,6 +165,8 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
           totale: typeof r.Totale === 'number' ? r.Totale : (r.Totale === null || r.Totale === undefined || r.Totale === '' ? null : Number(r.Totale)),
           stato: String(r.Stato || ''),
           pagataIl: giorno(r.PagataIl),
+          scadenza: giorno(r.Scadenza),
+          fattura: collegamentoValido(r.Fattura),
         })),
         continua: SKIPTOKEN.test(prossima) ? prossima : '',
         nota: testo,

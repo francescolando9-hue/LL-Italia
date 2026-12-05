@@ -60,10 +60,42 @@ const FORMATO_EURO = new Intl.NumberFormat('it-IT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
 });
 export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_EURO.format(n) : '—');
-const classeStato = stato => ({
-  Pagata: 'sf-stato-pagata', 'Da pagare': 'sf-stato-da-pagare', 'Autorizzata, non ancora pagata': 'sf-stato-autorizzata',
-  'Chiedere a Contabilità': 'sf-stato-chiedere',
-}[stato] || 'sf-stato-altro');
+// Stati delle fatture dalla 0.52.0 (capitolo «App di cantiere», *Stati delle
+// fatture*, 05/12/2026): parola, segno e colore. I colori li ha decisi Francesco
+// («Verde pagata, rossa scaduta, giallo da pagare»), il grigio di «Autorizzata»
+// e i segni il Designer. «Autorizzata, non ancora pagata» è la parola di prima:
+// resta riconosciuta finché il giro la scrive ancora.
+const STATI_FATTURA = {
+  Pagata: { classe: 'sf-stato-pagata', segno: 'spunta' },
+  'Autorizzata, ancora da pagare': { classe: 'sf-stato-autorizzata', segno: 'mezzo' },
+  'Autorizzata, non ancora pagata': { classe: 'sf-stato-autorizzata', segno: 'mezzo' },
+  'Da pagare': { classe: 'sf-stato-da-pagare', segno: 'cerchio' },
+  Scaduta: { classe: 'sf-stato-scaduta', segno: 'triangolo' },
+  'Chiedere a Contabilità': { classe: 'sf-stato-chiedere', segno: '' },
+};
+const classeStato = stato => (STATI_FATTURA[stato] || {}).classe || 'sf-stato-altro';
+// Il segno è un disegno nel colore dello stato (`currentColor`, dato dal foglio
+// di stile), mai un'emoji né un carattere: al telefono ⚠ diventerebbe un'emoji.
+const DISEGNI = {
+  spunta: '<path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  mezzo: '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="currentColor"/>',
+  cerchio: '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.75"/>',
+  triangolo: '<path d="M7 1.2l6.2 11.3H.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 5.2v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.7" r="0.95" fill="currentColor"/>',
+};
+const segnoStato = stato => {
+  const nome = (STATI_FATTURA[stato] || {}).segno;
+  return nome ? `<svg class="sf-segno" data-segno="${nome}" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false">${DISEGNI[nome]}</svg>` : '';
+};
+// Il collegamento alla copia leggibile l'ha già ripulito la funzione; qui si
+// ricontrolla lo stesso (`http:`/`https:` soltanto), perché finisce in un `href`.
+const copiaApribile = v => {
+  try {
+    const u = new URL(String(v || ''));
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+};
 
 function avviso(el, testo, tipo = 'errore') {
   el.innerHTML = testo ? `<p class="avviso avviso-${tipo}">${scappaHtml(testo)}</p>` : '';
@@ -276,7 +308,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     <article class="sf-riga">
       <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
-      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
+      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
+      ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
     </article>`).join('');
 
   const fasciaRicerca = () => {
@@ -298,6 +331,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
           <p id="sf-conta" class="sf-conta"></p>
+          <p id="sf-solo-ufficio" class="sf-solo-ufficio">Le fatture si aprono solo dalla rete dell'ufficio.</p>
         </section>
         <div id="sf-elenco"></div>
         <div id="sf-esito"></div>

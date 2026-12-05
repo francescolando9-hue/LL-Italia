@@ -274,6 +274,19 @@ Decisione di Francesco del 03/12/2026 sulle proposte della revisione grafica: s�
 
 **Prova da telefono:** con tre o più segnalazioni che ti toccano su cantieri diversi, la home le mostra raggruppate per cantiere, quella che aspetta da più tempo in alto e in rosso se ferma da una settimana; nessun «n.» nelle righe. In ⚙ c'è «Mostra il codice QR»; nelle impostazioni di Bolle e Foto non c'è più il QR e indirizzo e codice stanno dietro «Dati tecnici». In Informazioni l'identificativo del telefono.
 
+## Quattro stati delle fatture e «Apri la fattura» (dalla 0.52.0)
+
+Richiesta di Francesco del 05/12/2026: gli stati sono «Pagata», «Autorizzata, ancora da pagare», «Da pagare» e «Scaduta», uguali nell'app, nella lista e in Power BI. Dalla fattura si apre la copia leggibile, che sta nella cartella del server già usata per le copie. Le regole di grafica sono nel capitolo «App di cantiere» del master grafico, alle voci *Stati delle fatture* e «Apri la fattura».
+
+- **Chi decide lo stato:** il giro delle Fatture, che lo scrive nella colonna `Stato` della lista. «Scaduta» vuol dire non pagata e con la scadenza passata, e prevale anche sull'autorizzazione. L'app e le funzioni lo leggono soltanto (`STATI` in `funzioni/src/lista-stato-fatture.js`, nell'ordine di Francesco). Gli altri quattro valori restano per le fatture senza scadenza. La parola di prima, «Autorizzata, non ancora pagata», si vede ancora come «autorizzata», ma non è più un filtro.
+- **Pillole:** bordo e segno del colore dello stato, decisi da Francesco: «Verde pagata, rossa scaduta, giallo da pagare». «Autorizzata» è grigia, scelta del Designer. I segni sono ✓, ◐, ○ e ⚠, disegnati in SVG col colore del gettone e mai come emoji. La parola resta del colore del testo.
+- **«Apri la fattura»:** le funzioni leggono anche `Scadenza` e `Fattura`, due colonne già nella lista. `Fattura` passa solo se è un indirizzo `http`/`https` intero (`collegamentoValido`), e l'app lo ricontrolla. Il pulsante è secondario, sta in fondo alla riga e apre la copia in una pagina nuova. Senza copia il pulsante non c'è.
+- **Fuori dall'ufficio:** sotto il conteggio c'è sempre «Le fatture si aprono solo dalla rete dell'ufficio.». L'app è in https e il server in http, quindi il browser non lascia provare se il server si raggiunge: da fuori si vede la pagina d'errore del browser.
+- **Da chiudere prima del rilascio:**
+  - se «autorizzata anche se scaduta» diventa una colonna `Autorizzata` o un quinto valore (proposta delle Fatture del 05/12);
+  - le schermate per il Designer;
+  - i valori nuovi scritti dal giro nella lista. Prima la lista, poi funzioni e app.
+
 ## Grafica e tema scuro (dalla 0.51.0)
 
 Dal capitolo «App di cantiere» del master grafico del gruppo (la tabella dei colori, le misure e il tema scuro stanno lì: qui ci sono solo le scelte e come si prova). Scelte di Francesco del 04/12/2026: home A, Stato fatture B (etichette toccabili, importi come `4.180,50 €`), Impostazioni B, scheda della segnalazione A (barra in basso con «Passa» e «Risolto, chiudi»), tema scuro blu-notte, uno per tutta l'app; primo avvio «Chiaro».

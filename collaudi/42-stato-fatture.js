@@ -406,7 +406,7 @@ module.exports = {
     // dello stato nel bordo da 2 px. Tutti gli stati, anche quelli che la
     // lista finta non mostra (pillole di prova aggiunte e tolte).
     const pillole = await A.pagina.evaluate(() => {
-      const classi = ['sf-stato-pagata', 'sf-stato-da-pagare', 'sf-stato-autorizzata', 'sf-stato-chiedere', 'sf-stato-altro'];
+      const classi = ['sf-stato-pagata', 'sf-stato-da-pagare', 'sf-stato-autorizzata', 'sf-stato-scaduta', 'sf-stato-chiedere', 'sf-stato-altro'];
       const fondo = el => {
         for (let e = el; e; e = e.parentElement) {
           const c = getComputedStyle(e).backgroundColor;
@@ -434,7 +434,73 @@ module.exports = {
     const prima = await testo(A.pagina, '#sf-elenco .sf-riga');
     registro.dice('prima riga', prima.replace(/\s+/g, ' '));
     registro.controlla('la riga dice fornitore, totale in euro, numero e data, cantiere, stato', /Fornitore di prova/.test(prima) && /€/.test(prima) && /n\. P-\d+ del \d{2}\/\d{2}\/\d{4}/.test(prima) && /MNG/.test(prima)
-      && /(Pagata|Da pagare|Autorizzata, non ancora pagata)/.test(prima));
+      && /(Pagata|Da pagare|Autorizzata, ancora da pagare|Scaduta)/.test(prima));
+    // --- 0.52.0: i quattro stati col loro segno e colore, «Apri la fattura»
+    // e la riga fissa sotto il conteggio (capitolo, *Stati delle fatture* e
+    // «Apri la fattura», 05/12/2026).
+    registro.titolo('0.52.0 Quattro stati col segno, «Apri la fattura», riga «solo dalla rete dell\'ufficio»');
+    const stati052 = await A.pagina.evaluate(() => {
+      const atteso = { Pagata: ['sf-stato-pagata', 'spunta'], 'Autorizzata, ancora da pagare': ['sf-stato-autorizzata', 'mezzo'], 'Da pagare': ['sf-stato-da-pagare', 'cerchio'], Scaduta: ['sf-stato-scaduta', 'triangolo'] };
+      const visti = {};
+      const guasti = [];
+      for (const p of document.querySelectorAll('#sf-elenco .sf-stato')) {
+        const parola = p.textContent.trim();
+        const s = p.querySelector('svg.sf-segno');
+        const a = atteso[parola];
+        visti[parola] = (visti[parola] || 0) + 1;
+        if (!a) { if (s) guasti.push(`${parola}: segno che non va`); continue; }
+        if (!p.classList.contains(a[0])) guasti.push(`${parola}: classe ${p.className}`);
+        if (!s || s.dataset.segno !== a[1]) guasti.push(`${parola}: segno ${s ? s.dataset.segno : 'assente'}`);
+        else if (getComputedStyle(s).color !== getComputedStyle(p).borderTopColor) guasti.push(`${parola}: segno ${getComputedStyle(s).color} bordo ${getComputedStyle(p).borderTopColor}`);
+        if (getComputedStyle(p).color === getComputedStyle(p).borderTopColor) guasti.push(`${parola}: parola colorata`);
+      }
+      const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      const colore = n => { const d = document.createElement('i'); d.style.color = `var(${n})`; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+      const bordi = {};
+      for (const [parola, [classe]] of Object.entries(atteso)) {
+        const s = document.createElement('span');
+        s.className = `sf-stato ${classe}`;
+        document.querySelector('#sf-elenco').appendChild(s);
+        bordi[parola] = getComputedStyle(s).borderTopColor;
+        s.remove();
+      }
+      const colori = { Pagata: colore('--app-ok'), 'Autorizzata, ancora da pagare': colore('--app-neutro'), 'Da pagare': colore('--app-attesa'), Scaduta: colore('--app-errore') };
+      for (const parola of Object.keys(atteso)) if (bordi[parola] !== colori[parola]) guasti.push(`${parola}: bordo ${bordi[parola]} invece di ${colori[parola]}`);
+      return { visti, guasti, gettoni: Boolean(v('--app-ok')) };
+    });
+    registro.dice('stati visti nella pagina', JSON.stringify(stati052.visti));
+    registro.controlla('i quattro stati compaiono nella lista finta (Pagata, Autorizzata, Da pagare, Scaduta)', ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta'].every(s => stati052.visti[s] > 0), JSON.stringify(stati052.visti));
+    registro.controlla('ogni stato ha la sua classe, il suo segno nel colore del bordo, la parola non colorata; colori: Pagata verde, Autorizzata grigia, Da pagare gialla, Scaduta rossa', stati052.gettoni && stati052.guasti.length === 0, stati052.guasti.join(' | '));
+    const apriFattura = await A.pagina.evaluate(() => {
+      const righe = [...document.querySelectorAll('#sf-elenco .sf-riga')];
+      const con = righe.filter(r => r.querySelector('a.sf-apri'));
+      const misure = con.map(r => {
+        const a = r.querySelector('a.sf-apri');
+        const ra = a.getBoundingClientRect();
+        const rr = r.getBoundingClientRect();
+        const stato = r.querySelector('.sf-stato').getBoundingClientRect();
+        return {
+          testo: a.textContent.trim(), href: a.getAttribute('href'), target: a.target, rel: a.rel,
+          alto: Math.round(ra.height), largo: Math.round(ra.width), rigaLarga: Math.round(rr.width),
+          sinistra: Math.round(ra.left - rr.left), sotto: ra.top >= stato.bottom, ultimo: r.lastElementChild === a,
+          secondario: a.classList.contains('btn-secondario') && !a.classList.contains('btn-primario'),
+        };
+      });
+      const conta = document.querySelector('#sf-conta');
+      const riga = document.querySelector('#sf-solo-ufficio');
+      return { righe: righe.length, con: con.length, misure, riga: riga ? riga.textContent : '', dopoConta: Boolean(conta && riga && conta.nextElementSibling === riga) };
+    });
+    registro.dice('«Apri la fattura»', `${apriFattura.con} righe su ${apriFattura.righe}; prima: ${JSON.stringify(apriFattura.misure[0])}`);
+    registro.controlla('«Apri la fattura» solo sulle righe con la copia leggibile (né tutte né nessuna)', apriFattura.con > 0 && apriFattura.con < apriFattura.righe, `${apriFattura.con} su ${apriFattura.righe}`);
+    registro.controlla('il pulsante apre la copia in una pagina nuova (href della lista, target _blank, rel noopener)', apriFattura.misure.every(m => m.testo === 'Apri la fattura' && /^http:\/\/server-di-prova\.invalid\/fatture\/Prova\/P-\d+\.pdf$/.test(m.href) && m.target === '_blank' && /noopener/.test(m.rel)),
+      JSON.stringify(apriFattura.misure.filter(m => !(m.testo === 'Apri la fattura' && m.target === '_blank')).slice(0, 2)));
+    registro.controlla('il pulsante: secondario, alto ≥ 56 px, a sinistra, largo quanto il testo, in fondo alla riga sotto lo stato', apriFattura.misure.every(m => m.secondario && m.alto >= 56 && m.sinistra <= 16 && m.largo < m.rigaLarga / 2 && m.sotto && m.ultimo),
+      JSON.stringify(apriFattura.misure.filter(m => !(m.secondario && m.alto >= 56 && m.sinistra <= 16 && m.largo < m.rigaLarga / 2 && m.sotto && m.ultimo)).slice(0, 2)));
+    registro.controlla('sotto il conteggio, sempre: «Le fatture si aprono solo dalla rete dell\'ufficio.»', apriFattura.dopoConta && apriFattura.riga === 'Le fatture si aprono solo dalla rete dell\'ufficio.', apriFattura.riga);
+    // I collegamenti che non sono indirizzi web li scarta già la funzione
+    // (collaudo delle funzioni, «0.52.0»); qui si guarda il pubblicato.
+    const cattivi = await A.pagina.$$eval('#sf-elenco a.sf-apri', a => a.map(x => x.getAttribute('href')).filter(h => !/^https?:\/\//.test(h)));
+    registro.controlla('nessun pulsante con un indirizzo che non sia http o https', cattivi.length === 0, cattivi.join(' | '));
     const pagata = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText).find(t => /Pagata/.test(t)) || '');
     registro.controlla('una riga pagata dice «pagata il …»', /pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata), pagata.replace(/\s+/g, ' '));
     await A.pagina.click('#sf-altre');
