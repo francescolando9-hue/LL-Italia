@@ -168,7 +168,10 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
           stato: String(r.Stato || ''),
           pagataIl: giorno(r.PagataIl),
           scadenza: giorno(r.Scadenza),
-          fattura: collegamentoValido(r.Fattura),
+          // Testo, o colonna «collegamento» di SharePoint, che in REST arriva
+          // come `{ Description, Url }` (le Fatture la chiamano «collegamento,
+          // testo “Apri PDF”», ritorno del 05/12 18:32): si prende `Url`.
+          fattura: collegamentoValido(r.Fattura && typeof r.Fattura === 'object' ? r.Fattura.Url : r.Fattura),
         })),
         continua: SKIPTOKEN.test(prossima) ? prossima : '',
         nota: testo,

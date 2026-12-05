@@ -341,6 +341,8 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   righe[2].Fattura = '';
   righe[2].Scadenza = null;
   righe[3].Stato = 'Scaduta, autorizzata';
+  // La colonna come «collegamento» di SharePoint: in REST `{ Description, Url }`.
+  righe[3].Fattura = { Description: 'Apri PDF', Url: COPIA_FINTA(4) };
   const env = await ambiente({ righe });
   const A = nuovoTelefono('A');
   await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Persona F', idDispositivo: 'disp-f-0001' }));
@@ -351,6 +353,7 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   assert.deepEqual([per(1).stato, per(1).scadenza, per(1).fattura], ['Scaduta', '2026-11-30', COPIA_FINTA(1)]);
   assert.equal(per(2).fattura, '', 'javascript: scartato');
   assert.deepEqual([per(3).fattura, per(3).scadenza], ['', '']);
+  assert.equal(per(4).fattura, COPIA_FINTA(4), 'colonna collegamento: si prende Url');
   // Il filtro sul nuovo stato passa; quello sulla parola vecchia è rifiutato.
   const s = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta' }));
   assert.deepEqual([s.stato, s.corpo.righe.map(x => x.numero)], [200, ['P-1']], '«Scaduta» non prende «Scaduta, autorizzata»');
