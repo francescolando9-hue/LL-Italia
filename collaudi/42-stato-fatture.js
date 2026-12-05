@@ -406,7 +406,7 @@ module.exports = {
     // dello stato nel bordo da 2 px. Tutti gli stati, anche quelli che la
     // lista finta non mostra (pillole di prova aggiunte e tolte).
     const pillole = await A.pagina.evaluate(() => {
-      const classi = ['sf-stato-pagata', 'sf-stato-da-pagare', 'sf-stato-autorizzata', 'sf-stato-scaduta', 'sf-stato-chiedere', 'sf-stato-altro'];
+      const classi = ['sf-stato-pagata', 'sf-stato-da-pagare', 'sf-stato-autorizzata', 'sf-stato-scaduta', 'sf-stato-scaduta-autorizzata', 'sf-stato-chiedere', 'sf-stato-altro'];
       const fondo = el => {
         for (let e = el; e; e = e.parentElement) {
           const c = getComputedStyle(e).backgroundColor;
@@ -434,13 +434,15 @@ module.exports = {
     const prima = await testo(A.pagina, '#sf-elenco .sf-riga');
     registro.dice('prima riga', prima.replace(/\s+/g, ' '));
     registro.controlla('la riga dice fornitore, totale in euro, numero e data, cantiere, stato', /Fornitore di prova/.test(prima) && /€/.test(prima) && /n\. P-\d+ del \d{2}\/\d{2}\/\d{4}/.test(prima) && /MNG/.test(prima)
-      && /(Pagata|Da pagare|Autorizzata, ancora da pagare|Scaduta)/.test(prima));
-    // --- 0.52.0: i quattro stati col loro segno e colore, «Apri la fattura»
+      && /(Pagata|Da pagare|Autorizzata, ancora da pagare|Scaduta|Scaduta, autorizzata)/.test(prima));
+    // --- 0.52.0: i cinque stati col loro segno e colore, «Apri la fattura»
     // e la riga fissa sotto il conteggio (capitolo, *Stati delle fatture* e
-    // «Apri la fattura», 05/12/2026).
-    registro.titolo('0.52.0 Quattro stati col segno, «Apri la fattura», riga «solo dalla rete dell\'ufficio»');
+    // «Apri la fattura», 05/12/2026). «Scaduta, autorizzata» è rara nella lista
+    // finta: il suo colore si prova con la pillola di prova, non nella pagina;
+    // rossa come «Scaduta», col segno ◭ (Designer, 05/12/2026 18:20).
+    registro.titolo('0.52.0 Cinque stati col segno, «Apri la fattura», riga «solo dalla rete dell\'ufficio»');
     const stati052 = await A.pagina.evaluate(() => {
-      const atteso = { Pagata: ['sf-stato-pagata', 'spunta'], 'Autorizzata, ancora da pagare': ['sf-stato-autorizzata', 'mezzo'], 'Da pagare': ['sf-stato-da-pagare', 'cerchio'], Scaduta: ['sf-stato-scaduta', 'triangolo'] };
+      const atteso = { Pagata: ['sf-stato-pagata', 'spunta'], 'Autorizzata, ancora da pagare': ['sf-stato-autorizzata', 'mezzo'], 'Da pagare': ['sf-stato-da-pagare', 'cerchio'], Scaduta: ['sf-stato-scaduta', 'triangolo'], 'Scaduta, autorizzata': ['sf-stato-scaduta-autorizzata', 'triangoloMezzo'] };
       const visti = {};
       const guasti = [];
       for (const p of document.querySelectorAll('#sf-elenco .sf-stato')) {
@@ -464,13 +466,13 @@ module.exports = {
         bordi[parola] = getComputedStyle(s).borderTopColor;
         s.remove();
       }
-      const colori = { Pagata: colore('--app-ok'), 'Autorizzata, ancora da pagare': colore('--app-neutro'), 'Da pagare': colore('--app-attesa'), Scaduta: colore('--app-errore') };
+      const colori = { Pagata: colore('--app-ok'), 'Autorizzata, ancora da pagare': colore('--app-neutro'), 'Da pagare': colore('--app-attesa'), Scaduta: colore('--app-errore'), 'Scaduta, autorizzata': colore('--app-errore') };
       for (const parola of Object.keys(atteso)) if (bordi[parola] !== colori[parola]) guasti.push(`${parola}: bordo ${bordi[parola]} invece di ${colori[parola]}`);
       return { visti, guasti, gettoni: Boolean(v('--app-ok')) };
     });
     registro.dice('stati visti nella pagina', JSON.stringify(stati052.visti));
     registro.controlla('i quattro stati compaiono nella lista finta (Pagata, Autorizzata, Da pagare, Scaduta)', ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta'].every(s => stati052.visti[s] > 0), JSON.stringify(stati052.visti));
-    registro.controlla('ogni stato ha la sua classe, il suo segno nel colore del bordo, la parola non colorata; colori: Pagata verde, Autorizzata grigia, Da pagare gialla, Scaduta rossa', stati052.gettoni && stati052.guasti.length === 0, stati052.guasti.join(' | '));
+    registro.controlla('ogni stato ha la sua classe, il suo segno nel colore del bordo, la parola non colorata; colori: Pagata verde, Autorizzata grigia, Da pagare gialla, Scaduta e Scaduta autorizzata rosse', stati052.gettoni && stati052.guasti.length === 0, stati052.guasti.join(' | '));
     const apriFattura = await A.pagina.evaluate(() => {
       const righe = [...document.querySelectorAll('#sf-elenco .sf-riga')];
       const con = righe.filter(r => r.querySelector('a.sf-apri'));

@@ -316,9 +316,10 @@ test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un e
   assert.equal(causaErroreLista(new Error('rete')), 'errore_lista');
 });
 
-test('0.52.0: quattro stati di Francesco, scadenza e collegamento alla copia leggibile', async () => {
+test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia leggibile', async () => {
   // Gli stati nell'ordine di Francesco, poi i quattro delle fatture senza scadenza.
-  assert.deepEqual(STATI.slice(0, 4), ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta']);
+  // Il quinto, «Scaduta, autorizzata», viene subito dopo «Scaduta» (Francesco, 05/12).
+  assert.deepEqual(STATI.slice(0, 5), ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata']);
   assert.ok(!STATI.includes('Autorizzata, non ancora pagata'), 'la parola vecchia non è più un filtro');
   assert.ok(CAMPI.includes('Scadenza') && CAMPI.includes('Fattura'));
   // Solo indirizzi web interi passano; il resto diventa '' e il pulsante non c'è.
@@ -339,6 +340,7 @@ test('0.52.0: quattro stati di Francesco, scadenza e collegamento alla copia leg
   righe[1].Fattura = 'javascript:alert(1)';
   righe[2].Fattura = '';
   righe[2].Scadenza = null;
+  righe[3].Stato = 'Scaduta, autorizzata';
   const env = await ambiente({ righe });
   const A = nuovoTelefono('A');
   await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Persona F', idDispositivo: 'disp-f-0001' }));
@@ -351,7 +353,10 @@ test('0.52.0: quattro stati di Francesco, scadenza e collegamento alla copia leg
   assert.deepEqual([per(3).fattura, per(3).scadenza], ['', '']);
   // Il filtro sul nuovo stato passa; quello sulla parola vecchia è rifiutato.
   const s = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta' }));
-  assert.deepEqual([s.stato, s.corpo.righe.map(x => x.numero)], [200, ['P-1']]);
+  assert.deepEqual([s.stato, s.corpo.righe.map(x => x.numero)], [200, ['P-1']], '«Scaduta» non prende «Scaduta, autorizzata»');
+  // Il quinto stato, con la virgola dentro, passa nel filtro e trova solo la sua.
+  const sa = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta, autorizzata' }));
+  assert.deepEqual([sa.stato, sa.corpo.righe.map(x => [x.numero, x.stato])], [200, [['P-4', 'Scaduta, autorizzata']]]);
   const vecchia = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Autorizzata, non ancora pagata' }));
   assert.deepEqual([vecchia.stato, vecchia.corpo.campo], [400, 'stato']);
 });

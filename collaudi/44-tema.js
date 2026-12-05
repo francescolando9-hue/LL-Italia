@@ -230,7 +230,7 @@ const MONTA_PILLOLE = async () => {
   scheda.className = 'scheda';
   scheda.id = 'prova-pillole';
   scheda.innerHTML = `
-    ${['pagata', 'da-pagare', 'autorizzata', 'scaduta', 'chiedere', 'altro'].map(k => `<span class="sf-stato sf-stato-${k}">${['pagata', 'da-pagare', 'autorizzata', 'scaduta'].includes(k) ? '<svg class="sf-segno" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="currentColor"/></svg>' : ''}Pagata prova</span>`).join(' ')}
+    ${['pagata', 'da-pagare', 'autorizzata', 'scaduta', 'scaduta-autorizzata', 'chiedere', 'altro'].map(k => `<span class="sf-stato sf-stato-${k}">${['pagata', 'da-pagare', 'autorizzata', 'scaduta', 'scaduta-autorizzata'].includes(k) ? '<svg class="sf-segno" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="currentColor"/></svg>' : ''}Pagata prova</span>`).join(' ')}
     ${['coda', 'invio', 'inviata', 'errore'].map(k => `<span class="badge badge-${k}">In coda prova</span>`).join(' ')}
     ${['normale', 'attenzione', 'ferma', 'invio'].map(k => `<div class="segn-tocca"><a class="segn-riga segn-urgenza-${k}" href="#"><span class="segn-riga-dati"><span class="segn-riga-corpo"><span class="segn-titolo">Un titolo abbastanza lungo da occupare la riga</span><span class="segn-meta tenue">alloggio 7B · Paolo Sanzarello</span></span><span class="segn-attesa">ferma da 9 giorni</span></span><span class="segn-freccia" aria-hidden="true">›</span></a></div>`).join('')}`;
   document.querySelector('#vista').appendChild(scheda);
@@ -543,7 +543,7 @@ module.exports = {
         registro.controlla(`tema ${tema} a ${w}×${h}: la freccia › è un elemento vero, a destra sulla prima riga (${frecce.length} righe con la pillola)`, frecce.length === 4 && frecce.every(x => x.vera && x.primaRiga && x.adestra && !x.pseudo), JSON.stringify(frecce.filter(x => !(x.vera && x.primaRiga && x.adestra && !x.pseudo))));
         const nPillole = await t.pagina.$$eval('#prova-pillole .sf-stato, #prova-pillole .badge, #prova-pillole .segn-attesa', e => e.length);
         for (const g of pillole.guasti) guastiTesti.push(`pillole: ${g.el} «${g.testo}» ${g.rapporto}`);
-        registro.controlla(`tema ${tema} a ${w}×${h}: ${nPillole} pillole (6 stati fatture, 4 badge, 4 attese) ≥ 4,5:1`, nPillole === 14 && pillole.guasti.length === 0, pillole.guasti.map(g => `${g.el} ${g.rapporto}`).join('; '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: ${nPillole} pillole (7 stati fatture, 4 badge, 4 attese) ≥ 4,5:1`, nPillole === 15 && pillole.guasti.length === 0, pillole.guasti.map(g => `${g.el} ${g.rapporto}`).join('; '));
         // 0.52.0: il segno degli stati delle fatture (capitolo, *Stati delle
         // fatture*) ha il colore del bordo e almeno 3:1 sul fondo, in tutti e due i temi.
         const segni = await t.pagina.evaluate(() => {
@@ -566,7 +566,7 @@ module.exports = {
             return { classe: p.className.replace('sf-stato ', ''), colore, bordo: getComputedStyle(p).borderTopColor, rapporto: Math.round((a + 0.05) / (b + 0.05) * 100) / 100, alto: Math.round(s.getBoundingClientRect().height) };
           });
         });
-        registro.controlla(`tema ${tema} a ${w}×${h}: il segno dei 4 stati delle fatture ha il colore del bordo, 14 px, ≥ 3:1 sul fondo`, segni.length === 4 && segni.every(x => x.colore === x.bordo && x.rapporto >= 3 && x.alto === 14), JSON.stringify(segni));
+        registro.controlla(`tema ${tema} a ${w}×${h}: il segno dei 5 stati delle fatture ha il colore del bordo, 14 px, ≥ 3:1 sul fondo`, segni.length === 5 && segni.every(x => x.colore === x.bordo && x.rapporto >= 3 && x.alto === 14), JSON.stringify(segni));
         registro.controlla(`tema ${tema} a ${w}×${h}: ogni testo delle ${SCHERMATE.length} schermate ≥ 4,5:1 (3:1 se grande)`, guastiTesti.length === 0, guastiTesti.slice(0, 8).join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: il nome nelle righe con la pillola non si spezza (${nomiVisti} nomi guardati)`, nomiVisti > 0 && guastiNomi.length === 0, guastiNomi.join(' | ') || 'nessun nome in un .segn-nome');
         registro.controlla(`tema ${tema} a ${w}×${h}: nessun testo sotto i 14 px`, piccoliTesti.length === 0, piccoliTesti.slice(0, 8).join(' | '));

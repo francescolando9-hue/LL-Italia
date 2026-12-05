@@ -27,10 +27,12 @@
 // Dalla 0.52.0 i quattro stati di Francesco (05/12/2026), nel suo ordine:
 // «1. Pagata 2. Autorizzata, ancora da pagare 3. Da pagare 4. Scadute». Il
 // valore lo scrive il giro delle Fatture (proposta dei nomi del 05/12 alle
-// 12:50); «Scaduta» prevale anche sull'autorizzazione. Gli altri quattro restano
-// per le fatture senza scadenza (decisione di Francesco del 09/10).
+// 12:50). Una fattura scaduta ma già autorizzata ha un quinto stato,
+// «Scaduta, autorizzata», senza colonne nuove: Francesco, 05/12/2026, al Capo:
+// «un quinto stato, tanto non capiterà praticamente mai». Gli altri quattro
+// restano per le fatture senza scadenza (decisione di Francesco del 09/10).
 export const STATI = [
-  'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta',
+  'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata',
   'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità',
 ];
 // `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)

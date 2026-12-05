@@ -73,6 +73,9 @@
 .sf-stato-autorizzata { border-color: var(--app-neutro); }
 .sf-stato-da-pagare { border-color: var(--app-attesa); }
 .sf-stato-scaduta { border-color: var(--app-errore); }
+/* «Scaduta, autorizzata», il quinto stato: rossa come «Scaduta», col segno ◭
+   (Designer, 05/12/2026 18:20). */
+.sf-stato-scaduta-autorizzata { border-color: var(--app-errore); }
 .sf-stato-chiedere { border-color: var(--app-bordo-azione); }
 .sf-stato-altro { border-color: var(--app-neutro); }
 /* Il segno: 14 px prima della parola, 6 px di spazio, nel colore dello stato. */
@@ -81,6 +84,7 @@
 .sf-stato-autorizzata .sf-segno { color: var(--app-neutro); }
 .sf-stato-da-pagare .sf-segno { color: var(--app-attesa); }
 .sf-stato-scaduta .sf-segno { color: var(--app-errore); }
+.sf-stato-scaduta-autorizzata .sf-segno { color: var(--app-errore); }
 
 /* «Apri la fattura» (0.52.0): secondario col bordo blu, alto 56, a sinistra e
    largo quanto il testo, in fondo alla riga; con lo spazio sopra aggiunge 64 px.

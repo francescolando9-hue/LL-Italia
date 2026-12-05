@@ -64,13 +64,17 @@ export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_
 // fatture*, 05/12/2026): parola, segno e colore. I colori li ha decisi Francesco
 // («Verde pagata, rossa scaduta, giallo da pagare»), il grigio di «Autorizzata»
 // e i segni il Designer. «Autorizzata, non ancora pagata» è la parola di prima:
-// resta riconosciuta finché il giro la scrive ancora.
+// resta riconosciuta finché il giro la scrive ancora. «Scaduta, autorizzata» è
+// il quinto stato (Francesco, 05/12/2026: «un quinto stato, tanto non capiterà
+// praticamente mai»): rosso come «Scaduta», col segno ◭ (ritorno del Designer
+// del 05/12/2026 18:20: triangolo = scaduta, metà piena = autorizzata).
 const STATI_FATTURA = {
   Pagata: { classe: 'sf-stato-pagata', segno: 'spunta' },
   'Autorizzata, ancora da pagare': { classe: 'sf-stato-autorizzata', segno: 'mezzo' },
   'Autorizzata, non ancora pagata': { classe: 'sf-stato-autorizzata', segno: 'mezzo' },
   'Da pagare': { classe: 'sf-stato-da-pagare', segno: 'cerchio' },
   Scaduta: { classe: 'sf-stato-scaduta', segno: 'triangolo' },
+  'Scaduta, autorizzata': { classe: 'sf-stato-scaduta-autorizzata', segno: 'triangoloMezzo' },
   'Chiedere a Contabilità': { classe: 'sf-stato-chiedere', segno: '' },
 };
 const classeStato = stato => (STATI_FATTURA[stato] || {}).classe || 'sf-stato-altro';
@@ -81,6 +85,8 @@ const DISEGNI = {
   mezzo: '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="currentColor"/>',
   cerchio: '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.75"/>',
   triangolo: '<path d="M7 1.2l6.2 11.3H.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 5.2v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.7" r="0.95" fill="currentColor"/>',
+  // ◭: lo stesso triangolo di ⚠, la metà sinistra piena, senza punto esclamativo.
+  triangoloMezzo: '<path d="M7 1.2V12.5H.8z" fill="currentColor"/><path d="M7 1.2l6.2 11.3H.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
 };
 const segnoStato = stato => {
   const nome = (STATI_FATTURA[stato] || {}).segno;
