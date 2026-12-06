@@ -142,6 +142,20 @@ da solo — e chi legge un collaudo che «passa» deve sapere cosa può nasconde
    spento e a zero in tutti i collaudi; nessuno dei 750 controlli ha cambiato
    esito. Chi ha bisogno della guardia la accende da sé, come prima.
 
+10. **Da PC (collaudo 45, 0.53.0): `goto` con il solo cambio di hash non
+   ricarica la pagina.** Il tema e il nome dell'operatore si leggono
+   all'apertura: dopo averli scritti in `localStorage` si fa `reload()`
+   (`apri` del collaudo 45 lo fa), altrimenti il tema scuro «non c'è» e il
+   collaudo dice rosso per una ragione che non è dell'app. Per lo stesso motivo
+   «si arriva da una pagina larga e si va a Bolle» si prova con due `goto` nella
+   stessa finestra: con un caricamento nuovo la classe della vista larga non
+   c'è mai stata e il guasto (la classe che resta) non si vede. E dopo un
+   cambio di filtro o di pagina si aspetta il ridisegno: un clic subito dopo
+   cade sull'elemento che sta per essere sostituito. Un guasto messo a mano
+   deve **toccare qualcosa che il collaudo guarda**: togliere la classe
+   `senza-tocca` dal solo «toggle» non cambiava niente (con la colonna già
+   vuota il toggle non scatta); il guasto vero è toglierla dal markup.
+
 ## Cosa questi collaudi NON dimostrano
 
 Vanno detti, altrimenti passano per garanzie che non sono:
