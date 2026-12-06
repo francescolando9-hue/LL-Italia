@@ -1,0 +1,128 @@
+/* Segnalazioni da PC (0.53.0): elenco a sinistra, scheda a destra, pannello
+   «Nuova segnalazione» da destra. Solo da 1024 px; sotto, niente di questo
+   foglio si applica. Solo gettoni `app-…`: nessun colore scritto qui. */
+@media (min-width: 1024px) {
+  .pc-segn {
+    display: grid;
+    grid-template-columns: var(--larg-elenco) minmax(0, 1fr);
+    gap: 24px;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* --- Elenco ------------------------------------------------------------- */
+  .pc-elenco {
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--app-scheda);
+    border: 1px solid var(--app-bordo-scheda);
+    border-radius: var(--raggio);
+  }
+  .pc-elenco-testa {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 12px;
+    background: var(--app-tenue);
+    border-bottom: 1px solid var(--app-bordo-scheda);
+  }
+  .pc-testa-riga { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .pc-testa-riga .btn { width: auto; flex: none; font-size: 1rem; padding: 8px 14px; }
+  .pc-tocca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding: 8px 12px;
+    border: 2px solid transparent;
+    border-radius: var(--raggio);
+    background: transparent;
+    color: var(--app-testo);
+    font: inherit;
+    font-size: 1.15rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .pc-tocca[aria-pressed="true"] { border-color: var(--app-bordo-azione); background: var(--app-scheda); }
+  .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pc-filtri select {
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 8px 10px;
+    border: 2px solid var(--app-bordo-campo);
+    border-radius: var(--raggio);
+    background: var(--app-scheda);
+    color: var(--app-testo);
+    font: inherit;
+    font-size: 1rem;
+  }
+  .pc-righe { padding: 0 0 4px; }
+  .pc-righe > .scheda { margin: 12px; }
+  .pc-gruppi { border: 0; border-radius: 0; margin: 0; overflow: visible; }
+  .pc-gruppi .segn-tocca-cantiere { padding: 10px 12px 2px; }
+  .pc-gruppi .segn-riga[aria-current="true"] { background: var(--app-tenue); }
+  .pc-gruppi .segn-urgenza-chiusa::before { background: var(--app-bordo-scheda); }
+  .pc-vuoto { padding: 12px 16px; }
+  .pc-piede { padding: 0 12px 12px; border-top: 1px solid var(--app-divisorio); }
+  .pc-piede .btn { margin-bottom: 8px; }
+
+  /* --- Scheda ------------------------------------------------------------- */
+  .pc-scheda { min-height: 0; overflow-y: auto; padding-right: 4px; }
+  .pc-scheda > .scheda:last-child { margin-bottom: 0; }
+  .pc-scheda-testa { margin-bottom: 12px; }
+  .pc-scheda-testa h2 { margin: 0 0 4px; font-size: 1.4rem; max-width: 40ch; }
+  .pc-scheda-testa .segn-dove { margin: 0; }
+  .pc-scheda-testa .segn-attesa { display: inline-block; margin-top: 8px; }
+  .pc-corpo { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; max-width: 70ch; }
+  .pc-contesto, .pc-lavorazione { min-width: 0; }
+  .pc-contesto > .scheda { background: var(--app-tenue); }
+  .pc-contesto .segn-dati { grid-template-columns: 1fr 1fr; }
+  .pc-lavorazione > .scheda:last-child, .pc-contesto > .scheda:last-child { margin-bottom: 0; }
+
+  /* La barra d'azione sta in fondo alla scheda, dentro la colonna: non è più
+     fissa sul bordo della finestra. «Torna a [cantiere]» a sinistra, «Passa» e
+     «Risolto, chiudi» a destra. */
+  .pc-scheda .barra-comandi {
+    position: sticky;
+    left: auto;
+    right: auto;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 12px 0;
+    background: var(--app-pagina);
+    border-top: 1px solid var(--app-bordo-scheda);
+  }
+  .pc-scheda .barra-comandi .btn { width: auto; min-height: 56px; padding: 10px 22px; font-size: 1.05rem; flex: none; }
+  .pc-scheda .barra-comandi .pc-torna { margin-right: auto; }
+  .pc-scheda .spazio-barra { display: none; }
+
+  /* --- Pannello «Nuova segnalazione» ---------------------------------------- */
+  .pc-pannello {
+    position: fixed;
+    top: 60px;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    width: min(560px, 100%);
+    padding: 24px;
+    overflow-y: auto;
+    background: var(--app-scheda);
+    border-left: 1px solid var(--app-bordo-scheda);
+    box-shadow: none;
+    animation: pc-entra 0.15s ease-out;
+  }
+  .pc-pannello .scheda { border: 0; padding: 0; margin: 0 0 16px; }
+  @media (prefers-reduced-motion: reduce) { .pc-pannello { animation: none; } }
+  @keyframes pc-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* Da 1620 px le due parti della scheda stanno affiancate: contesto a
+     sinistra (32–46 ch), lavorazione a destra (38–64 ch). */
+  @media (min-width: 1620px) {
+    .pc-corpo { grid-template-columns: minmax(32ch, 46ch) minmax(38ch, 64ch); max-width: none; }
+  }
+}

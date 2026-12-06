@@ -37,9 +37,18 @@ function gestisci() {
     return;
   }
   outlet.innerHTML = '';
+  // Una vista larga (Home e Segnalazioni da PC) si segna da sola; ogni cambio di
+  // pagina riparte dalla colonna normale (0.53.0).
+  outlet.className = 'vista';
   const sottoPercorso = percorso.slice(rotta.prefisso.length).replace(/^\//, '');
   rotta.render(outlet, sottoPercorso, parametri);
   window.scrollTo(0, 0);
+}
+
+// Rilegge la rotta in corso: serve quando la finestra attraversa i 1024 px e la
+// vista va ridisegnata nell'altra forma (0.53.0).
+export function ridisegnaRotta() {
+  if (outlet) gestisci();
 }
 
 // Rimuove i parametri dall'indirizzo senza ricaricare la vista: si usa dopo

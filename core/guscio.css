@@ -1,0 +1,139 @@
+/* Guscio da PC (dalla 0.53.0): barra laterale dei moduli, Home e Segnalazioni
+   a due colonne. Specifica: blocco «Da PC» del capitolo «App di cantiere» del
+   master grafico (Francesco, 06/12/2026: «Segnalazioni B, Home A»).
+
+   Sotto i 1024 px non c'è NIENTE da questo foglio: il guscio è un blocco
+   qualunque e la barra non si vede, così il telefono resta quello della 0.51.0.
+   La soglia (1024) è anche in core/schermo.js: i due numeri vanno insieme.
+   Colori e tema scuro: solo gettoni `app-…` di ui.css, nessun colore qui. */
+
+.guscio { display: block; }
+.barra-moduli { display: none; }
+
+@media (min-width: 1024px) {
+  :root {
+    --larg-barra: 216px;
+    --larg-elenco: 390px;
+  }
+  /* Da 1620 px: barra 248, elenco 410–460. Da 2200: barra 272, elenco 500. */
+  @media (min-width: 1620px) {
+    :root { --larg-barra: 248px; --larg-elenco: clamp(410px, 24vw, 460px); }
+  }
+  @media (min-width: 2200px) {
+    :root { --larg-barra: 272px; --larg-elenco: 500px; }
+  }
+
+  .guscio {
+    display: grid;
+    grid-template-columns: var(--larg-barra) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* --- La barra laterale -------------------------------------------------- */
+  .barra-moduli {
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 60px;
+    height: calc(100vh - 60px);
+    overflow-y: auto;
+    padding: 12px 8px;
+    background: var(--app-scheda);
+    border-right: 1px solid var(--app-bordo-scheda);
+  }
+  .voce-moduli {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 8px 10px;
+    border-radius: var(--raggio);
+    color: var(--app-testo);
+    text-decoration: none;
+    font-weight: 650;
+  }
+  .voce-moduli[aria-current="page"] { background: var(--app-tenue); }
+  .voce-icona { flex: none; width: 1.3em; text-align: center; font-size: 1.3rem; }
+  .voce-titolo { flex: 1 1 auto; min-width: 0; }
+  .voce-numero {
+    flex: none;
+    min-width: 1.8em;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--app-azione);
+    color: var(--app-bianco);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.6;
+    text-align: center;
+  }
+  .barra-filo { width: 100%; border: 0; border-top: 1px solid var(--app-divisorio); margin: 8px 0; }
+  .barra-sotto { margin: 0 0 4px; padding: 8px 0 4px 12px; border-top: 1px solid var(--app-divisorio); }
+  .barra-sotto-titolo { margin: 0 0 4px 12px; font-size: 0.9rem; color: var(--app-testo-2); }
+  .voce-cantiere {
+    display: block;
+    min-height: 56px;
+    padding: 8px 12px;
+    border-radius: var(--raggio);
+    color: var(--app-testo);
+    text-decoration: none;
+  }
+  .voce-cantiere-nome { display: block; font-weight: 650; overflow-wrap: anywhere; }
+  .voce-cantiere-nota { display: block; font-size: 0.9rem; color: var(--app-testo-2); }
+  .barra-operatore { margin: auto 0 0; padding: 12px; font-size: 0.9rem; color: var(--app-testo-2); overflow-wrap: anywhere; }
+
+  /* Il fuoco da tastiera si vede: 2 px nel colore d'azione. */
+  .guscio a:focus-visible,
+  .guscio button:focus-visible,
+  .guscio select:focus-visible,
+  .guscio input:focus-visible,
+  .guscio textarea:focus-visible,
+  .guscio summary:focus-visible {
+    outline: 2px solid var(--app-bordo-azione);
+    outline-offset: 2px;
+  }
+
+  /* Le pagine che restano a colonna (Bolle, Foto, Impostazioni, Informazioni,
+     Stato fatture di oggi) stanno a 640 px al centro dello spazio che resta. */
+  .guscio .vista { margin: 0 auto; width: 100%; }
+
+  /* La barra in basso di Bolle e Foto non copre la barra laterale e ha i
+     pulsanti dentro la colonna da 640. */
+  .guscio ~ .barra-comandi,
+  .barra-comandi {
+    left: var(--larg-barra);
+    padding-left: max(12px, calc((100vw - var(--larg-barra) - 640px) / 2 + 12px));
+    padding-right: max(12px, calc((100vw - var(--larg-barra) - 640px) / 2 + 12px));
+  }
+
+  /* --- Pagine larghe: Home e Segnalazioni --------------------------------- */
+  /* Alte quanto la finestra sotto la testata (60 px): scorrono dentro le
+     colonne, non la pagina, così non c'è mezza pagina vuota a 960 di altezza. */
+  .guscio .vista.vista-larga {
+    max-width: none;
+    margin: 0;
+    height: calc(100vh - 60px);
+    overflow: hidden;
+    padding: 24px 32px;
+  }
+
+  /* Home (alternativa A): «Tocca a te» a sinistra, tessere 2×2 a destra. */
+  .home-pc {
+    display: grid;
+    grid-template-columns: minmax(520px, 1.15fr) minmax(480px, 1fr);
+    gap: 24px;
+    height: 100%;
+    min-height: 0;
+  }
+  .home-pc.senza-tocca { grid-template-columns: minmax(480px, 960px); }
+  .home-pc.senza-tocca .in-cima { display: none; }
+  .home-pc .in-cima { min-height: 0; overflow-y: auto; }
+  .home-pc .in-cima > .segn-tocca { margin: 0; min-height: 100%; }
+  .home-pc .moduli-pc { min-width: 0; align-self: start; }
+  .home-pc .moduli-pc h2 { margin: 4px 4px 12px; }
+  .home-pc .griglia-moduli { grid-template-columns: 1fr 1fr; }
+  .home-pc .tessera { align-items: flex-start; min-height: 120px; }
+
+  /* Righe di testo: non oltre 72 caratteri; lo spazio in più va alle colonne. */
+  .segn-testo-pieno, .segn-nota, .pc-scheda p.tenue { max-width: 72ch; }
+}

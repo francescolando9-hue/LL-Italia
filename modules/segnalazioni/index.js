@@ -25,6 +25,8 @@ import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
+import { daPc } from '../../core/schermo.js';
+import { creaVistaPc } from './da-pc.js';
 import { OPERATORI } from '../../core/operatori.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
@@ -55,6 +57,14 @@ function assicuraStile() {
     collegamento.rel = 'stylesheet';
     collegamento.href = './modules/segnalazioni/segnalazioni.css';
     document.head.appendChild(collegamento);
+  }
+  // Da PC (0.53.0): l'elenco e la scheda a due colonne. Il foglio vale solo da 1024 px.
+  if (!document.getElementById('stile-segnalazioni-pc')) {
+    const pc = document.createElement('link');
+    pc.id = 'stile-segnalazioni-pc';
+    pc.rel = 'stylesheet';
+    pc.href = './modules/segnalazioni/da-pc.css';
+    document.head.appendChild(pc);
   }
 }
 
@@ -235,7 +245,7 @@ async function statoAttuale() {
 // che ti servono», senza scorrere).
 let ultimaRilettura = 0;
 
-export async function inCima(el) {
+export async function inCima(el, { pc = false } = {}) {
   assicuraStile();
   const disegna = async () => {
     if (!configurato() || !io()) { el.innerHTML = ''; return; }
@@ -243,7 +253,7 @@ export async function inCima(el) {
     if (!el.isConnected) return;
     const mie = toccanoA(segnalazioni, io());
     if (mie.length === 0) { el.innerHTML = ''; return; }
-    el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl });
+    el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: pc });
   };
   await disegna();
   if (configurato() && navigator.onLine && Date.now() - ultimaRilettura > RILETTURA_MINIMA_MS) {
@@ -340,10 +350,12 @@ const titoloAltre = (n, ferme) => (ferme === 0
   ? `${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'}, nessuna ferma`
   : (n === 1 ? 'Un\'altra segnalazione' : `Altre ${n} segnalazioni`));
 
-export function riquadroToccaATe(mie, { id = '', letto = '' } = {}) {
+export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {}) {
   let visibili = mie;
   let altre = [];
-  if (id) {
+  // Da PC (`tutte`) c'è lo spazio: tutte le segnalazioni, raggruppate per
+  // cantiere, senza la riga «Altre N segnalazioni» del telefono.
+  if (id && !tutte) {
     const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
       .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
     visibili = ferme.slice(0, MASSIME_IN_HOME);
@@ -407,6 +419,17 @@ function inVista(rotta = ROTTA) {
   return (location.hash || '').split('?')[0] === rotta;
 }
 
+// Le pagine che da PC hanno elenco e scheda affiancati.
+function inDueColonne() {
+  return [ROTTA, `${ROTTA}/cantiere`, `${ROTTA}/scheda`, `${ROTTA}/nuova`].includes((location.hash || '').split('?')[0]);
+}
+
+// La barra dei moduli mostra il numero di «Tocca a te»: va rinfrescata quando
+// l'elenco cambia (0.53.0).
+function avvisaBarra() {
+  window.dispatchEvent(new Event('llitalia:elenco'));
+}
+
 async function vista(el) {
   assicuraStile();
   radice = el;
@@ -420,10 +443,12 @@ async function vista(el) {
       <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni del modulo</a>`;
     return;
   }
-  await ridisegna();
+  // Da PC (0.53.0): elenco a sinistra e scheda a destra.
+  if (daPc()) await pc.vistaElenco(el); else await ridisegna();
   invio.avvia();
   try {
     await invio.leggiElenco();
+    avvisaBarra();
     await ridisegna();
   } catch (errore) {
     if (!inVista()) return;
@@ -433,6 +458,9 @@ async function vista(el) {
 }
 
 async function ridisegna() {
+  // Da PC l'elenco sta a sinistra in tutte le pagine delle Segnalazioni che hanno
+  // le due colonne; un ridisegno ne rinfresca solo l'elenco, mai la scheda aperta.
+  if (daPc() && inDueColonne()) { await pc.ridisegnaElenco(); return; }
   if (inVista(`${ROTTA}/cantiere`)) { await ridisegnaCantiere(); return; }
   const el = radice;
   if (!el || !el.isConnected || !inVista()) return;
@@ -486,6 +514,12 @@ async function ridisegna() {
     ${sezioneNotifiche(nome)}
     <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni</a>`;
 
+  collegaElenco(el, nome, ridisegna);
+}
+
+// I comandi dell'elenco: attiva notifiche, aggiorna, riprova, togli. Li usano
+// la pagina del telefono e l'elenco da PC (0.53.0), che passa il suo ridisegno.
+function collegaElenco(el, nome, ridisegna) {
   // «Attiva le notifiche» (dalla 0.48.0): il permesso si chiede solo qui, al tocco.
   const attiva = el.querySelector('#attiva-notifiche');
   if (attiva) {
@@ -630,6 +664,13 @@ let radiceCantiere = null;
 async function vistaCantiere(el, _sotto, parametri) {
   assicuraStile();
   fermaDettatura();
+  if (daPc()) {
+    await pc.vistaCantiere(el, parametri);
+    if (configurato() && navigator.onLine) {
+      try { await invio.leggiElenco(); avvisaBarra(); await pc.ridisegnaElenco(); } catch { /* resta l'elenco salvato */ }
+    }
+    return;
+  }
   radiceCantiere = el;
   const commessa = parametri.get('c') || '';
   if (filtriCantiere.commessa !== commessa) filtriCantiere = { commessa, scelte: {} };
@@ -878,6 +919,9 @@ function campiTesto(prefisso, etichetta, segnaposto) {
 }
 
 function vistaNuova(el) {
+  // Da PC è un pannello da destra sopra l'elenco: lo scheletro lo disegna da-pc.js,
+  // che richiama questa funzione sul pannello (non sulla vista del router).
+  if (daPc() && el.id === 'vista') { pc.vistaNuova(el); return; }
   assicuraStile();
   fermaDettatura();
   azzeraFoto();
@@ -1041,6 +1085,10 @@ function vistaNuova(el) {
 // --- La scheda ------------------------------------------------------------------
 
 async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
+  // Da PC la scheda sta a destra dell'elenco: lo scheletro è di da-pc.js, che
+  // richiama questa funzione sul suo riquadro (non sulla vista del router).
+  if (daPc() && el.id === 'vista') { await pc.vistaScheda(el, _sotto, parametri); return; }
+  const pannelloPc = daPc();
   assicuraStile();
   fermaDettatura();
   azzeraFoto();
@@ -1071,11 +1119,13 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // nel numero che il telefono le attribuisce.
   const fotoArrivate = s.locale ? 0 : (Number(s.numeroFoto) || 0);
 
-  el.innerHTML = `
-    <section class="scheda">
-      <h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>
-      <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
-      <p class="tenue">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>
+  // I pezzi della scheda. Sul telefono vanno uno sotto l'altro, come sempre; da
+  // PC (0.53.0) si dividono in testa, contesto (cosa c'è) e lavorazione (cosa
+  // fai tu), con la barra d'azione in fondo. Gli identificatori sono gli stessi.
+  const titoloHtml = `<h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>`;
+  const doveHtml = `<p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>`;
+  const metaHtml = `<p class="tenue">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>`;
+  const datiHtml = `
       <dl class="segn-dati">
         <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
         ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
@@ -1088,19 +1138,20 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <div class="segn-griglia" id="segn-griglia"></div>
           <p class="tenue" id="segn-foto-esito">Foto in arrivo dal server…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
-        </div>` : ''}
-    </section>
+        </div>` : ''}`;
+  const todoHtml = `
     <details class="scheda nascosto" id="segn-todo-scheda">
       <summary><h2>To do</h2></summary>
       <ul class="segn-elenco" id="segn-todo-righe"></ul>
       ${todoLocali.length > 0 ? `<p class="tenue" id="segn-todo-locali">${todoLocali.length} to do da questo telefono non ancora ${todoLocali.length === 1 ? 'arrivato' : 'arrivati'}.</p>` : ''}
-    </details>
-    <details class="scheda" id="segn-interventi">
+    </details>`;
+  const interventiHtml = `
+    <details class="scheda" id="segn-interventi"${pannelloPc ? ' open' : ''}>
       <summary><h2>Interventi</h2></summary>
       <ol class="segn-storia" id="segn-storia"><li class="tenue">Lettura in corso…</li></ol>
       ${locali.length > 0 ? `<p class="tenue">${locali.length} ${locali.length === 1 ? 'passo' : 'passi'} da questo telefono non ancora arrivati.</p>` : ''}
-    </details>
-    ${puoAgire ? `
+    </details>`;
+  const azioniHtml = puoAgire ? `
       <section class="scheda" id="segn-azioni">
         <h2>Il tuo intervento</h2>
         ${campiTesto('a-', 'Cosa hai fatto', 'Per esempio: collegamenti a posto, sentire quelli delle macchine')}
@@ -1110,12 +1161,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
-      </section>
-      <div class="barra-comandi" id="barra-scheda">
-        <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
-      </div>` : ''}
-    ${puoRiaprire ? `
+      </section>` : '';
+  const riapriHtml = puoRiaprire ? `
       <section class="scheda" id="segn-riapri">
         <h2>Riapri</h2>
         ${campiTesto('r-', 'Perché', 'Per esempio: il cliente dice che perde ancora')}
@@ -1125,10 +1172,56 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
-      </section>` : ''}
-    ${s.commessa ? `<a class="btn btn-secondario" id="torna-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">Torna a ${scappaHtml(etichettaCantiere(s.commessa))}</a>` : ''}
+      </section>` : '';
+  const tornaCantiereHtml = classe => (s.commessa ? `<a class="btn btn-secondario${classe}" id="torna-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">Torna a ${scappaHtml(etichettaCantiere(s.commessa))}</a>` : '');
+
+  if (pannelloPc) {
+    // L'urgenza in testa alla scheda, nella stessa pillola dell'elenco.
+    const urgenza = aperta ? urgenzaDi(s) : null;
+    const pillola = urgenza && fraseAttesa(urgenza)
+      ? `<span class="segn-urgenza-${urgenza.livello}"><span class="segn-attesa">${scappaHtml(fraseAttesa(urgenza))}</span></span>` : '';
+    el.innerHTML = `
+      <header class="pc-scheda-testa">
+        <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
+        ${titoloHtml}
+        ${metaHtml}
+        ${pillola}
+      </header>
+      <div class="pc-corpo">
+        <div class="pc-contesto">
+          <section class="scheda">${datiHtml}
+          </section>
+          ${todoHtml}
+          ${interventiHtml}
+        </div>
+        <div class="pc-lavorazione">
+          ${azioniHtml}
+          ${riapriHtml}
+        </div>
+      </div>
+      ${puoAgire ? `
+      <div class="barra-comandi" id="barra-scheda">
+        ${tornaCantiereHtml(' pc-torna')}
+        <button class="btn btn-primario" type="button" id="passa">Passa</button>
+        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+      </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
+  } else {
+    el.innerHTML = `
+    <section class="scheda">
+      ${titoloHtml}
+      ${doveHtml}
+      ${metaHtml}${datiHtml}
+    </section>${todoHtml}${interventiHtml}
+    ${puoAgire ? `${azioniHtml}
+      <div class="barra-comandi" id="barra-scheda">
+        <button class="btn btn-primario" type="button" id="passa">Passa</button>
+        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+      </div>` : ''}
+    ${riapriHtml}
+    ${tornaCantiereHtml('')}
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>
     ${puoAgire ? '<div class="spazio-barra" aria-hidden="true"></div>' : ''}`;
+  }
 
   const disegnaStoria = storia => {
     const lista = el.querySelector('#segn-storia');
@@ -1392,7 +1485,16 @@ function vistaImpostazioni(el) {
   });
 }
 
-invio.alCambiamento(() => { ridisegna(); });
+// L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
+const pc = creaVistaPc({
+  ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
+  titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, righeCoda, righeRifiutati, sezioneNotifiche,
+  invio, collegaElenco, assicuraStile,
+  vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
+  vistaNuova: el => vistaNuova(el),
+});
+
+invio.alCambiamento(() => { ridisegna(); avvisaBarra(); });
 
 export default {
   id: 'segnalazioni',
@@ -1428,6 +1530,21 @@ export default {
     if (configurato()) invio.avvia();
   },
   inCima,
+  // Per la barra laterale da PC (0.53.0): il numero di «Tocca a te» e, sotto la
+  // voce, «Aperte per cantiere». La shell non sa com'è fatta la risposta: la
+  // mostra. Senza modulo configurato o senza operatore non c'è niente da dire.
+  async perBarra() {
+    if (!configurato() || !io()) return { numero: 0, sotto: [] };
+    const { segnalazioni } = await statoAttuale();
+    return {
+      numero: toccanoA(segnalazioni, io()).length,
+      sotto: contaPerCantiere(segnalazioni, io()).map(c => ({
+        href: `${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}`,
+        titolo: etichettaCantiere(c.commessa),
+        nota: `${c.aperte} ${c.aperte === 1 ? 'aperta' : 'aperte'}${c.mie > 0 ? ` · ${c.mie} ${c.mie === 1 ? 'tocca' : 'toccano'} a te` : ''}`,
+      })),
+    };
+  },
   // Dalla 0.44.0 una foto è un elemento della coda ma non è un passo: «In coda»
   // e «Bloccate» contano tutti gli elementi che devono ancora arrivare (anche
   // una foto ferma è una cosa che manca all'ufficio), «Oggi» conta passi e foto

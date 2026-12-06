@@ -1,0 +1,212 @@
+// Segnalazioni da PC (dalla 0.53.0): l'alternativa B scelta da Francesco il
+// 06/12/2026, secondo il blocco «Da PC» del capitolo «App di cantiere».
+//
+// Sopra i 1024 px la pagina ha due colonne a destra della barra dei moduli:
+//   - a sinistra l'ELENCO, con in testa «Tocca a te» e «+ Nuova segnalazione»,
+//     i quattro filtri (cantiere, stato, a chi tocca, alloggio) in una griglia
+//     2×2, poi le segnalazioni raggruppate per cantiere;
+//   - a destra la SCHEDA aperta (quella di sempre, con la barra d'azione in
+//     fondo), che scorre per conto suo.
+// «Nuova segnalazione» è un pannello di 560 px che entra da destra; Esc lo chiude.
+//
+// Questo file non conosce il modulo: riceve da `index.js` ciò che gli serve
+// (`c`), così non c'è un import circolare e la parte del telefono non cambia.
+// Sotto i 1024 px nessuna di queste funzioni viene chiamata.
+import { scappaHtml } from '../../core/impostazioni.js';
+import { naviga } from '../../core/router.js';
+
+const STATI = [
+  { valore: 'Aperta', testo: 'Stato: aperte' },
+  { valore: 'Chiusa', testo: 'Stato: chiuse' },
+  { valore: 'Tutte', testo: 'Stato: tutte' },
+];
+
+export function creaVistaPc(c) {
+  // I filtri restano finché si resta nella pagina: si apre una scheda, e
+  // l'elenco a sinistra è filtrato come prima.
+  let filtri = { commessa: '', stato: 'Aperta', tocca: '', alloggio: '' };
+  let scorrimento = 0;
+  let radice = null;
+
+  const idSelezionato = () => new URLSearchParams((location.hash.split('?')[1]) || '').get('id') || '';
+
+  // La riga di una segnalazione chiusa: stessa forma di quella delle aperte,
+  // ma la pillola dice «chiusa»: «ferma da N giorni» per una chiusa mentirebbe.
+  const rigaChiusa = s => `
+    <li>
+      <a class="segn-riga segn-urgenza-chiusa" href="${c.ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="chiusa">
+        <span class="segn-riga-dati">
+          <span class="segn-riga-corpo">
+            <span class="segn-titolo">${scappaHtml(c.titoloDi(s))}</span>
+            <span class="segn-meta tenue">${scappaHtml(c.luogo(s))}${s.chiusaDa ? ` · ${scappaHtml(s.chiusaDa)}` : ''}</span>
+          </span>
+          <span class="segn-attesa">chiusa</span>
+        </span>
+        <span class="segn-freccia" aria-hidden="true">›</span>
+      </a>
+    </li>`;
+
+  const gruppo = g => `
+    <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
+      <h3><span class="segn-tocca-nome">${scappaHtml(c.etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero">${g.elenco.length}</span></h3>
+      <ul class="segn-elenco">${g.elenco.map(s => (s.stato === 'Chiusa' ? rigaChiusa(s) : c.rigaSegnalazione(s))).join('')}</ul>
+    </div>`;
+
+  const menu = (id, etichetta, opzioni, scelta, primo) => `
+    <select id="${id}" data-pc-filtro="${id.replace('pc-f-', '')}" aria-label="${etichetta}">
+      ${primo === null ? '' : `<option value="">${primo}</option>`}
+      ${opzioni.map(o => `<option value="${scappaHtml(o.valore)}"${o.valore === scelta ? ' selected' : ''}>${scappaHtml(o.testo)}</option>`).join('')}
+    </select>`;
+
+  // --- L'elenco, a sinistra ------------------------------------------------------
+  async function ridisegnaElenco() {
+    const pane = radice && radice.querySelector('#pc-elenco');
+    if (!pane || !pane.isConnected) return;
+    const { passi, elenco, segnalazioni } = await c.statoAttuale();
+    if (!pane.isConnected) return;
+    const nome = c.io();
+    const mie = c.toccanoA(segnalazioni, nome);
+    const inCoda = passi.filter(p => p.stato !== 'inviata');
+    const rifiutati = passi.filter(p => p.stato === 'inviata' && c.invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
+
+    // Le opzioni di ogni filtro vengono dalle segnalazioni dello stato scelto
+    // (e, per l'alloggio, del cantiere scelto). Una scelta rimasta da un
+    // elenco precedente che non ha più righe resta nel menù: non sparisce da
+    // sotto il dito.
+    const perStato = segnalazioni.filter(s => filtri.stato === 'Tutte' || s.stato === filtri.stato);
+    const commesse = [...new Set(perStato.map(s => s.commessa))].sort((a, b) => String(a).localeCompare(String(b)));
+    const perCantiere = perStato.filter(s => !filtri.commessa || s.commessa === filtri.commessa);
+    const fTocca = c.FILTRI.find(f => f.chiave === 'tocca');
+    const fAlloggio = c.FILTRI.find(f => f.chiave === 'alloggio');
+    const comprendi = (opzioni, scelta, testo) => {
+      if (scelta && !opzioni.some(o => o.valore === scelta)) opzioni.push({ valore: scelta, testo: testo(scelta) });
+      return opzioni;
+    };
+    const opzTocca = comprendi(fTocca.opzioni(perCantiere, nome), filtri.tocca, v => v);
+    const opzAlloggio = comprendi(fAlloggio.opzioni(perCantiere), filtri.alloggio, v => c.ETICHETTE_ZONA[v] || v.slice(2));
+    const opzCantieri = comprendi(commesse.map(x => ({ valore: x, testo: c.etichettaCantiere(x) })), filtri.commessa, v => v);
+
+    const visibili = perCantiere
+      .filter(s => !filtri.tocca || fTocca.passa(s, filtri.tocca))
+      .filter(s => !filtri.alloggio || fAlloggio.passa(s, filtri.alloggio));
+    const aperte = visibili.filter(s => s.stato !== 'Chiusa');
+    const chiuse = visibili.filter(s => s.stato === 'Chiusa');
+    const gruppi = [...c.gruppiToccaATe(aperte), ...c.gruppiToccaATe(chiuse)];
+    const soloMie = Boolean(nome) && filtri.tocca === nome;
+
+    pane.innerHTML = `
+      <div class="pc-elenco-testa">
+        <div class="pc-testa-riga">
+          <button type="button" class="pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">Tocca a te <span class="segn-conta">${mie.length}</span></button>
+          ${c.puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${c.ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
+        </div>
+        <div class="pc-filtri">
+          ${menu('pc-f-commessa', 'Cantiere', opzCantieri, filtri.commessa, 'Cantiere: tutti')}
+          ${menu('pc-f-stato', 'Stato', STATI.map(s => ({ valore: s.valore, testo: s.testo })), filtri.stato, null)}
+          ${menu('pc-f-tocca', 'A chi tocca', opzTocca, filtri.tocca, 'A chi tocca: tutti')}
+          ${menu('pc-f-alloggio', 'Alloggio', opzAlloggio, filtri.alloggio, 'Alloggio: tutti')}
+        </div>
+      </div>
+      <div class="pc-righe">
+        ${inCoda.length > 0 ? `
+          <section class="scheda" id="segn-coda">
+            <h2>Da inviare</h2>
+            <ul class="segn-elenco">${c.righeCoda(inCoda).join('')}</ul>
+          </section>` : ''}
+        ${rifiutati.length > 0 ? `
+          <section class="scheda" id="segn-rifiutati">
+            <h2>Non registrati</h2>
+            <ul class="segn-elenco">${c.righeRifiutati(rifiutati).join('')}</ul>
+          </section>` : ''}
+        ${gruppi.length > 0
+    ? `<div class="segn-tocca pc-gruppi" id="pc-gruppi">${gruppi.map(gruppo).join('')}</div>`
+    : `<p class="tenue pc-vuoto" id="segn-nessuna">${segnalazioni.length > 0 ? 'Nessuna segnalazione con questi filtri.' : 'Nessuna segnalazione aperta.'}</p>`}
+      </div>
+      <div class="pc-piede">
+        <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${c.oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
+        <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
+        ${c.sezioneNotifiche(nome)}
+        <a class="btn btn-secondario" href="${c.ROTTA}/impostazioni">Impostazioni</a>
+      </div>`;
+
+    const scelta = idSelezionato();
+    if (scelta) {
+      const riga = [...pane.querySelectorAll('a.segn-riga')].find(a => a.getAttribute('href').endsWith(`id=${encodeURIComponent(scelta)}`));
+      if (riga) riga.setAttribute('aria-current', 'true');
+    }
+    pane.scrollTop = scorrimento;
+
+    pane.querySelectorAll('[data-pc-filtro]').forEach(s => s.addEventListener('change', () => {
+      filtri[s.dataset.pcFiltro] = s.value;
+      // Cambiando cantiere l'alloggio scelto non vale più.
+      if (s.dataset.pcFiltro === 'commessa') filtri.alloggio = '';
+      ridisegnaElenco().then(() => { const dopo = pane.querySelector(`#${s.id}`); if (dopo) dopo.focus(); });
+    }));
+    pane.querySelector('#pc-tocca').addEventListener('click', () => {
+      filtri.tocca = soloMie ? '' : nome;
+      ridisegnaElenco().then(() => { const dopo = pane.querySelector('#pc-tocca'); if (dopo) dopo.focus(); });
+    });
+    c.collegaElenco(pane, nome, ridisegnaElenco);
+  }
+
+  // --- Lo scheletro a due colonne ----------------------------------------------------
+  function scheletro(el, { dettaglio = '', pannello = false } = {}) {
+    c.assicuraStile();
+    el.classList.add('vista-larga');
+    el.innerHTML = `
+      <div class="pc-segn">
+        <aside class="pc-elenco" id="pc-elenco" aria-label="Elenco delle segnalazioni"></aside>
+        <section class="pc-scheda" id="pc-scheda" aria-label="Scheda della segnalazione">${dettaglio}</section>
+      </div>
+      ${pannello ? `
+      <div class="pc-pannello" id="pc-pannello" role="dialog" aria-modal="false" aria-label="Nuova segnalazione">
+        <div id="pc-nuova"></div>
+      </div>` : ''}`;
+    radice = el;
+    const pane = el.querySelector('#pc-elenco');
+    pane.addEventListener('scroll', () => { scorrimento = pane.scrollTop; }, { passive: true });
+  }
+
+  const vuoto = (titolo, frase) => `
+    <section class="scheda pc-vuoto-scheda">
+      <h2>${titolo}</h2>
+      <p class="tenue">${frase}</p>
+    </section>`;
+
+  // #/segnalazioni
+  async function vistaElenco(el) {
+    scheletro(el, { dettaglio: vuoto('Nessuna segnalazione aperta', 'Scegli una segnalazione dall\'elenco: si apre qui.') });
+    await ridisegnaElenco();
+  }
+
+  // #/segnalazioni/cantiere?c=MNG[&tocca=me]: l'elenco già filtrato.
+  async function vistaCantiere(el, parametri) {
+    const commessa = parametri.get('c') || '';
+    filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
+    if (parametri.get('tocca') === 'me' && c.io()) filtri.tocca = c.io();
+    scorrimento = 0;
+    await vistaElenco(el);
+  }
+
+  // #/segnalazioni/scheda?id=…
+  async function vistaScheda(el, sotto, parametri) {
+    scheletro(el);
+    await Promise.all([ridisegnaElenco(), c.vistaScheda(radice.querySelector('#pc-scheda'), sotto, parametri)]);
+  }
+
+  // #/segnalazioni/nuova: l'elenco resta, il pannello entra da destra. Esc lo chiude.
+  async function vistaNuova(el) {
+    scheletro(el, { dettaglio: vuoto('Nuova segnalazione', 'Compila il pannello a destra.'), pannello: true });
+    const chiudi = evento => {
+      if (!(location.hash || '').startsWith(`${c.ROTTA}/nuova`)) { document.removeEventListener('keydown', chiudi); return; }
+      if (evento.key === 'Escape') { document.removeEventListener('keydown', chiudi); naviga(c.ROTTA); }
+    };
+    document.addEventListener('keydown', chiudi);
+    c.vistaNuova(radice.querySelector('#pc-nuova'));
+    const primo = radice.querySelector('#pc-nuova select, #pc-nuova input, #pc-nuova textarea');
+    if (primo) primo.focus();
+    await ridisegnaElenco();
+  }
+
+  return { vistaElenco, vistaCantiere, vistaScheda, vistaNuova, ridisegnaElenco };
+}
