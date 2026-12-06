@@ -23,6 +23,8 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiaveTelefono } from '../../core/chiave-telefono.js';
 import { ALFABETO_CODICE, CODICE_VALIDO } from './firma.js';
+import { daPc } from '../../core/schermo.js';
+import { vistaRicercaPc } from './da-pc.js';
 import {
   chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI,
 } from './servizio.js';
@@ -244,6 +246,13 @@ function vistaRichiesta(el, { codice = '', frase = '' }) {
 // «Cambia» non c'è più. La nota sull'aggiornamento dei dati sta in fondo.
 function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   assicuraStile();
+  // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
+  if (daPc()) {
+    vistaRicercaPc(el, info, {
+      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile,
+    }, { filtri: iniziali });
+    return;
+  }
   const stati = Array.isArray(info && info.stati) ? info.stati : [];
   let filtri = iniziali;
   let mostrate = 0;
@@ -623,6 +632,12 @@ export default {
   icona: '🧾',
   visibile,
   inImpostazioni,
+  // Dalla 0.54.0 la ricerca ha due forme (telefono e PC), ma passando i 1024 px
+  // a finestra aperta NON si ridisegna (niente `cambiaConLoSchermo`): i risultati
+  // vivono solo nella vista e il ridisegno li perderebbe, con una richiesta in
+  // più e «Serve la connessione» se manca la rete (revisore, 0.54.0). La forma
+  // resta quella con cui la pagina si è aperta finché non la si lascia, come
+  // le bozze della 0.53.0.
   registra(registraRotta) {
     registraRotta(ROTTA, (el, sotto) => {
       if (sotto === 'telefoni') {

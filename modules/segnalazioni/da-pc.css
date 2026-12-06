@@ -132,12 +132,28 @@
     .pc-corpo { grid-template-columns: minmax(32ch, 46ch) minmax(38ch, 64ch); }
   }
 
-  /* Home da PC, senza segnalazioni che ti toccano: il riquadro resta (le tessere
-     non cambiano posto), con la spunta e il link all'elenco. */
-  .segn-niente { display: flex; align-items: flex-start; }
-  .segn-niente-corpo { padding: 24px 24px 0; }
-  .segn-niente-spunta { display: block; color: var(--app-ok); margin-bottom: 8px; }
-  .segn-niente h2 { margin: 0 0 8px; font-size: 1.15rem; font-weight: 650; }
-  .segn-niente-link { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; color: var(--app-bordo-azione); font-weight: 650; text-decoration: none; }
-  .segn-niente-link:hover { text-decoration: underline; }
+  /* Home da PC senza segnalazioni che ti toccano (0.54.0): riquadro piccolo,
+     alto quanto il suo contenuto, spunta app-ok e la parola. */
+  .segn-niente { display: flex; align-items: center; gap: 12px; padding: 16px; }
+  .segn-niente-spunta { flex: none; display: block; color: var(--app-ok); }
+  .segn-niente h2 { margin: 0; font-size: 1.15rem; font-weight: 650; }
+
+  /* Home da PC, «Aperte nei tuoi cantieri» (0.54.0): una riga da 56 per
+     cantiere, nome coi puntini e il numero di aperte; porta all'elenco filtrato. */
+  .segn-aperte-cantieri .segn-elenco { margin: 0; padding: 4px 0; list-style: none; }
+  .segn-aperte-cantieri li + li { border-top: 1px solid var(--app-divisorio); }
+  .segn-aperte-riga {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 16px;
+    color: var(--app-testo);
+    text-decoration: none;
+  }
+  .segn-aperte-riga:hover { background: var(--app-tenue); }
+  .segn-aperte-nome { flex: 1 1 auto; min-width: 0; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .segn-aperte-numero { flex: none; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
+  .segn-aperte-riga .segn-freccia { align-self: center; padding-top: 0; }
+  .segn-aperte-vuoto { margin: 0; padding: 16px; }
 }

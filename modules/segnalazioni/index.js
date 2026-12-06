@@ -252,12 +252,15 @@ export async function inCima(el, { pc = false } = {}) {
     const { elenco, segnalazioni } = await statoAttuale();
     if (!el.isConnected) return;
     const mie = toccanoA(segnalazioni, io());
-    if (mie.length === 0) {
-      // Da PC la colonna resta: le tessere non cambiano posto (Designer, 06/12/2026).
-      el.innerHTML = pc ? riquadroNienteToccaATe(segnalazioni.filter(s => s.stato === 'Aperta').length) : '';
+    // Da PC (dalla 0.54.0): sotto, sempre, «Aperte nei tuoi cantieri»; senza niente
+    // che ti tocchi, sopra c'è il riquadro piccolo «Niente tocca a te».
+    if (pc) {
+      el.innerHTML = `${mie.length === 0 ? riquadroNienteToccaATe()
+        : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true })}${riquadroAperteNeiCantieri(segnalazioni, io())}`;
       return;
     }
-    el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: pc });
+    if (mie.length === 0) { el.innerHTML = ''; return; }
+    el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl });
   };
   await disegna();
   if (configurato() && navigator.onLine && Date.now() - ultimaRilettura > RILETTURA_MINIMA_MS) {
@@ -383,19 +386,37 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
     </section>`;
 }
 
-// Da PC, senza segnalazioni che ti toccano: un riquadro alto quanto «Tocca a te»,
-// con la spunta (disegnata, con la parola: il colore non è l'unico segno) e il
-// link all'elenco. Dice quante ne restano aperte, che non toccano a te.
-export function riquadroNienteToccaATe(aperte) {
-  const frase = aperte === 0 ? 'Nessuna segnalazione aperta'
-    : `${aperte} ${aperte === 1 ? 'segnalazione aperta' : 'segnalazioni aperte'} nei tuoi cantieri`;
+// Da PC, senza segnalazioni che ti toccano (dalla 0.54.0): un riquadro piccolo,
+// alto quanto il suo contenuto, con la spunta (disegnata, con la parola: il
+// colore non è l'unico segno). Il link «N segnalazioni aperte nei tuoi cantieri»
+// della 0.53.0 non c'è più: lo sostituisce l'elenco «Aperte nei tuoi cantieri».
+export function riquadroNienteToccaATe() {
   return `
     <section class="segn-tocca segn-niente" id="tocca-a-te-vuoto">
-      <div class="segn-niente-corpo">
-        <svg class="segn-niente-spunta" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 21l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>Niente tocca a te</h2>
-        <a class="segn-niente-link" href="${ROTTA}">${scappaHtml(frase)} <span aria-hidden="true">›</span></a>
-      </div>
+      <svg class="segn-niente-spunta" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 21l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>Niente tocca a te</h2>
+    </section>`;
+}
+
+// Da PC, in Home sotto «Tocca a te» (dalla 0.54.0): un elenco per cantiere, col
+// nome e il numero di segnalazioni aperte; ogni riga porta all'elenco filtrato
+// sul cantiere, come «Aperte per cantiere» della barra. Gli stessi conti della
+// barra (contaPerCantiere): una verità sola.
+export function riquadroAperteNeiCantieri(segnalazioni, nome) {
+  const conti = contaPerCantiere(segnalazioni, nome);
+  return `
+    <section class="segn-tocca segn-aperte-cantieri" id="aperte-nei-cantieri">
+      <div class="segn-tocca-testa"><h2>Aperte nei tuoi cantieri</h2></div>
+      ${conti.length === 0 ? '<p class="tenue segn-aperte-vuoto">Nessuna segnalazione aperta.</p>' : `
+      <ul class="segn-elenco">${conti.map(c => `
+        <li>
+          <a class="segn-aperte-riga" href="${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}" data-commessa="${scappaHtml(c.commessa)}">
+            <span class="segn-aperte-nome" title="${scappaHtml(etichettaCantiere(c.commessa))}">${scappaHtml(etichettaCantiere(c.commessa))}</span>
+            <span class="segn-aperte-numero">${c.aperte} ${c.aperte === 1 ? 'aperta' : 'aperte'}</span>
+            <span class="segn-freccia" aria-hidden="true">›</span>
+          </a>
+        </li>`).join('')}
+      </ul>`}
     </section>`;
 }
 

@@ -147,5 +147,109 @@
 
 #sf-revocati summary { min-height: var(--tocco); display: flex; align-items: center; font-weight: 650; cursor: pointer; }
 
+/* --- Da PC (dalla 0.54.0): layout B del master, fascia + tabella ------------- */
+/* Queste classi esistono solo nella pagina disegnata da PC (da-pc.js), quindi
+   il blocco non ha bisogno della soglia: se la finestra si stringe a pagina
+   aperta, la pagina resta quella da PC finché non la si lascia (i risultati non
+   si perdono), e la tabella scorre dentro la sua scheda. Solo gettoni `app-…`. */
+  .sf-pc { display: flex; flex-direction: column; gap: 14px; }
+  .sf-pc > .scheda { margin: 0; }
+  .sf-pc-fascia { padding: 14px 18px; }
+  .sf-pc-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  /* Le etichette cliccabili: un menù vero (tastiera e lettori di schermo),
+     vestito da etichetta alta 56 col segno ▾. */
+  .sf-pc-chip { position: relative; display: inline-flex; flex: none; max-width: 100%; }
+  .sf-pc-chip select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 56px;
+    max-width: 30ch;
+    padding: 0 40px 0 16px;
+    border: 2px solid var(--app-bordo-azione);
+    border-radius: var(--raggio);
+    background: var(--app-tenue);
+    color: var(--app-testo);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .sf-pc-giu { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--app-testo); }
+  .sf-pc-fornitore {
+    flex: 1 1 240px;
+    min-width: 240px;
+    max-width: 420px;
+    min-height: 56px;
+    padding: 0 14px;
+    border: 2px solid var(--app-bordo-campo);
+    border-radius: var(--raggio);
+    background: var(--app-scheda);
+    color: var(--app-testo);
+    font: inherit;
+  }
+  .sf-pc-fila .sf-pc-cerca { width: auto; min-width: 140px; min-height: 56px; margin: 0; flex: none; }
+  .sf-pc-nota { margin: 10px 0 0; }
+  .sf-pc #sf-esito:empty { display: none; }
+  .sf-pc #sf-esito .avviso { margin: 0; }
+  .sf-pc-meta { padding: 0 4px; }
+  .sf-pc-meta .sf-conta { margin: 0; font-size: 1.15rem; }
+  .sf-pc-meta .sf-solo-ufficio { margin: 2px 0 0; }
+  #sf-risultati:not(.nascosto) { display: flex; flex-direction: column; gap: 14px; }
+  .sf-pc-tabella-scheda { margin: 0; padding: 0; overflow-x: auto; }
+
+  .sf-tabella { width: 100%; border-collapse: collapse; }
+  .sf-tabella thead th {
+    height: 56px;
+    padding: 0;
+    text-align: left;
+    background: var(--app-tenue);
+    border-bottom: 1px solid var(--app-bordo-scheda);
+    white-space: nowrap;
+  }
+  /* L'intestazione è un pulsante a tutta cella: 56 di altezza, ordina al clic. */
+  .sf-ordina {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 56px;
+    padding: 0 14px;
+    border: 0;
+    background: transparent;
+    color: var(--app-testo-2);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sf-tabella th[aria-sort] .sf-ordina { color: var(--app-testo); }
+  .sf-tabella th.sf-col-totale .sf-ordina { justify-content: flex-end; }
+  /* Righe da 56 (specifica): il pulsante alto 56 riempie la riga, senza margini
+     sopra e sotto; righe col pulsante e senza hanno la stessa altezza. */
+  .sf-tabella tbody td {
+    height: 56px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--app-divisorio);
+    vertical-align: middle;
+    color: var(--app-testo);
+  }
+  .sf-tabella tbody tr:last-child td { border-bottom: 0; }
+  /* Al massimo 34 ch: il tetto sta sul testo (in una tabella la larghezza della
+     cella è solo una preferenza); i nomi più lunghi vanno a capo. */
+  .sf-col-fornitore { font-weight: 700; overflow-wrap: anywhere; }
+  .sf-fornitore-testo { display: block; max-width: 34ch; }
+  .sf-col-numero { overflow-wrap: anywhere; }
+  .sf-col-data, .sf-col-pagataIl { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--app-testo-2); }
+  .sf-tabella td.sf-col-data, .sf-tabella td.sf-col-pagataIl { color: var(--app-testo-2); }
+  .sf-col-totale { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+  .sf-col-stato { white-space: nowrap; }
+  .sf-col-azione { width: 186px; text-align: right; white-space: nowrap; }
+  .sf-tabella td.sf-col-azione .sf-apri { display: inline-flex; width: auto; min-height: 56px; margin: 0; padding: 0 14px; font-size: 16px; text-decoration: none; }
+  .sf-pc #sf-coda:empty { display: none; }
+  .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }
+  .sf-pc #sf-aggiornata { margin: 0 4px; }
+
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }

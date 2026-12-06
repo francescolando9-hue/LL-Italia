@@ -1,0 +1,207 @@
+// Stato fatture da PC (dalla 0.54.0): il layout B del blocco «Da PC» del
+// capitolo «App di cantiere» del master grafico (Francesco, 06/12/2026:
+// «Stato fatture B»).
+//
+// Sopra i 1024 px la ricerca e i risultati stanno nella stessa pagina:
+//   - in alto la fascia della ricerca: «Cantiere: …» e «Stato: …» col segno ▾,
+//     il campo «Fornitore» (almeno 3 lettere), «Cerca» pieno blu; sotto, «Una
+//     fattura su più cantieri si trova sotto il cantiere principale.»;
+//   - poi il conteggio e «Le fatture si aprono solo dalla rete dell'ufficio.»;
+//   - poi la tabella: Fornitore (al massimo 34 ch), Numero, Data, Importo (a
+//     destra, cifre tabellari), Stato (la pillola coi segni), Pagata il, e la
+//     colonna azione da 186 px con «Apri la fattura», secondario. Le
+//     intestazioni ordinano al clic; «—» dove manca un valore; senza copia
+//     leggibile nella colonna azione non c'è niente.
+// Invio nel campo fa partire la ricerca (è un modulo HTML: lo fa il browser).
+//
+// Stessi dati, stessa chiamata e stesse regole della 0.52.0: la richiesta è
+// `chiama('cerca', filtri)`, «Altre» continua con il `continua` del server.
+// L'ordinamento al clic riordina solo le righe già arrivate, sul dispositivo:
+// non è una ricerca nuova e non cambia cosa chiede l'app al server.
+//
+// Questo file non conosce il modulo: riceve da `index.js` ciò che gli serve
+// (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
+
+// Le colonne che si ordinano. `verso` è l'ordine della colonna al clic (segno ↓,
+// «ordinata per questa»): il testo dalla A alla Z, date e importi dal più
+// recente o dal più alto. Come il master («col segno ↕ o ↓») c'è un verso solo:
+// un clic sulla colonna già ordinata non cambia niente. Il verso rovesciato
+// (segno ↑) è una proposta al Designer, non è nell'app.
+// La lista arriva dal server già per data, la più recente prima: è l'ordine di
+// partenza, e l'intestazione «Data» lo dice col segno ↓.
+export const COLONNE = [
+  { chiave: 'fornitore', titolo: 'Fornitore', tipo: 'testo', verso: 1 },
+  { chiave: 'numero', titolo: 'Numero', tipo: 'testo', verso: 1 },
+  { chiave: 'data', titolo: 'Data', tipo: 'data', verso: -1 },
+  { chiave: 'totale', titolo: 'Importo', tipo: 'numero', verso: -1 },
+  { chiave: 'stato', titolo: 'Stato', tipo: 'testo', verso: 1 },
+  { chiave: 'pagataIl', titolo: 'Pagata il', tipo: 'data', verso: -1 },
+];
+export const ORDINE_INIZIALE = 'data';
+
+// Vuoto è ciò che a video diventa «—»: per le date anche una data che non è
+// ISO (la tabella non la sa scrivere, quindi non la può nemmeno ordinare).
+const DATA_ISO = /^\d{4}-\d{2}-\d{2}/;
+const vuoto = (v, tipo) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '')
+  || (typeof v === 'number' && !Number.isFinite(v))
+  || (tipo === 'data' && !DATA_ISO.test(String(v)));
+
+// Ordina una copia delle righe. Le righe senza il valore stanno sempre in fondo:
+// un «—» in cima non dice niente. A parità resta l'ordine di arrivo
+// (l'ordinamento di JavaScript è stabile).
+export function ordinaRighe(righe, chiave) {
+  const colonna = COLONNE.find(x => x.chiave === chiave) || COLONNE[2];
+  const { verso } = colonna;
+  const confronta = (a, b) => {
+    if (colonna.tipo === 'numero') return a - b;
+    // Le date arrivano ISO (AAAA-MM-GG…): l'ordine del testo è quello del tempo.
+    if (colonna.tipo === 'data') return String(a).localeCompare(String(b));
+    return String(a).localeCompare(String(b), 'it', { numeric: true, sensitivity: 'base' });
+  };
+  return righe.map((r, i) => ({ r, i })).sort((x, y) => {
+    const a = x.r[colonna.chiave];
+    const b = y.r[colonna.chiave];
+    if (vuoto(a, colonna.tipo) && vuoto(b, colonna.tipo)) return x.i - y.i;
+    if (vuoto(a, colonna.tipo)) return 1;
+    if (vuoto(b, colonna.tipo)) return -1;
+    return confronta(a, b) * verso || x.i - y.i;
+  }).map(x => x.r);
+}
+
+export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
+  const stati = Array.isArray(info && info.stati) ? info.stati : [];
+  let filtri = iniziali;
+  let righe = [];
+  let ordine = ORDINE_INIZIALE;
+  let aggiornata = null;
+  const T = '—';
+
+  el.classList.add('vista-larga', 'vista-scorre');
+  const opzioni = (prima, voci, scelta) => `<option value="">${prima}</option>${voci.map(v => `<option value="${c.scappaHtml(v.valore)}"${v.valore === scelta ? ' selected' : ''}>${c.scappaHtml(v.testo)}</option>`).join('')}`;
+  el.innerHTML = `
+    <div class="sf-pc" id="sf-ricerca">
+      <form class="scheda sf-pc-fascia" id="sf-modulo">
+        <div class="sf-pc-fila">
+          <label class="sf-pc-chip">
+            <select id="sf-cantiere" aria-label="Cantiere">${opzioni('Cantiere: tutti', c.CANTIERI.map(x => ({ valore: x.codice, testo: `Cantiere: ${x.etichetta}` })), filtri && filtri.cantiere)}</select>
+            <span class="sf-pc-giu" aria-hidden="true">&#9662;</span>
+          </label>
+          <label class="sf-pc-chip">
+            <select id="sf-stato" aria-label="Stato">${opzioni('Stato: tutti', stati.map(s => ({ valore: s, testo: `Stato: ${s}` })), filtri && filtri.stato)}</select>
+            <span class="sf-pc-giu" aria-hidden="true">&#9662;</span>
+          </label>
+          <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: le prime lettere, almeno 3" value="${c.scappaHtml((filtri && filtri.fornitore) || '')}">
+          <button class="btn btn-primario sf-pc-cerca" id="sf-cerca" type="submit">Cerca</button>
+        </div>
+        <p class="tenue sf-pc-nota">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
+      </form>
+      <div id="sf-esito"></div>
+      <div id="sf-risultati" class="nascosto" aria-live="polite">
+        <div class="sf-pc-meta">
+          <p id="sf-conta" class="sf-conta"></p>
+          <p id="sf-solo-ufficio" class="sf-solo-ufficio">Le fatture si aprono solo dalla rete dell'ufficio.</p>
+        </div>
+        <section class="scheda sf-pc-tabella-scheda">
+          <table class="sf-tabella" id="sf-tabella">
+            <thead><tr id="sf-intestazioni"></tr></thead>
+            <tbody id="sf-elenco"></tbody>
+          </table>
+        </section>
+        <div id="sf-coda"></div>
+        <p class="tenue" id="sf-aggiornata"></p>
+      </div>
+    </div>`;
+
+  const pagina = el.querySelector('#sf-ricerca');
+  const ancora = () => el.contains(pagina);
+
+  // --- Intestazioni: un pulsante per colonna, col segno dell'ordine
+  function disegnaIntestazioni() {
+    el.querySelector('#sf-intestazioni').innerHTML = `${COLONNE.map(col => {
+      const attiva = ordine === col.chiave;
+      const aria = attiva ? ` aria-sort="${col.verso === 1 ? 'ascending' : 'descending'}"` : '';
+      const segno = attiva ? '↓' : '↕';
+      return `<th scope="col" class="sf-col-${col.chiave}"${aria}><button type="button" class="sf-ordina" data-colonna="${col.chiave}">${col.titolo} <span class="sf-segno-ordine" aria-hidden="true">${segno}</span></button></th>`;
+    }).join('')}<th scope="col" class="sf-col-azione" aria-label="Fattura"></th>`;
+    for (const b of el.querySelectorAll('.sf-ordina')) {
+      b.addEventListener('click', () => {
+        const chiave = b.dataset.colonna;
+        if (ordine === chiave) return;
+        ordine = chiave;
+        disegnaTabella();
+        const dopo = el.querySelector(`.sf-ordina[data-colonna="${chiave}"]`);
+        if (dopo) dopo.focus();
+      });
+    }
+  }
+
+  const cella = (classe, testo) => `<td class="${classe}">${testo || T}</td>`;
+  function disegnaTabella() {
+    disegnaIntestazioni();
+    el.querySelector('#sf-elenco').innerHTML = ordinaRighe(righe, ordine).map(r => {
+      const copia = c.copiaApribile(r.fattura);
+      return `
+      <tr class="sf-pc-riga">
+        ${cella('sf-col-fornitore', r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : '')}
+        ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
+        ${cella('sf-col-data', c.dataIt(r.data))}
+        <td class="sf-col-totale">${c.euro(r.totale)}</td>
+        ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
+        ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
+        <td class="sf-col-azione">${copia ? `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function carica(continua) {
+    const esito = el.querySelector('#sf-esito');
+    const pulsante = continua ? el.querySelector('#sf-altre') : el.querySelector('#sf-cerca');
+    if (pulsante) pulsante.disabled = true;
+    c.avviso(esito, '');
+    try {
+      const r = await c.chiama('cerca', { ...filtri, ...(continua ? { continua } : {}) });
+      if (!ancora()) return;
+      righe = continua ? [...righe, ...r.righe] : [...r.righe];
+      if (!continua) aggiornata = r;
+      el.querySelector('#sf-risultati').classList.remove('nascosto');
+      disegnaTabella();
+      el.querySelector('#sf-tabella').classList.toggle('nascosto', righe.length === 0);
+      el.querySelector('#sf-conta').textContent = righe.length === 0 ? 'Nessuna fattura con questi filtri.'
+        : `${righe.length} ${righe.length === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      el.querySelector('#sf-coda').innerHTML = r.continua
+        ? '<button class="btn btn-secondario sf-pc-altre" id="sf-altre" type="button">Altre</button>' : '';
+      const altre = el.querySelector('#sf-altre');
+      if (altre) altre.addEventListener('click', () => carica(r.continua));
+      const a = aggiornata || {};
+      el.querySelector('#sf-aggiornata').innerHTML = `${a.aggiornata ? `Lista aggiornata il ${c.scappaHtml(a.aggiornata)}` : 'Data dell\'aggiornamento non indicata dalla lista'}${a.nota ? `<br>${c.scappaHtml(a.nota)}` : ''}`;
+    } catch (e) {
+      // Una ricerca nuova non riuscita lascia la fascia com'è, con la frase del
+      // caso; su «Altre» le righe già mostrate restano, perché sono di quei filtri.
+      if (['non_abilitato', 'telefono_sconosciuto'].includes(e.caso)) {
+        c.salvaStatoLocale({ abilitato: false, amministratore: false });
+      }
+      if (!ancora()) return;
+      c.avviso(el.querySelector('#sf-esito'), c.fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
+    } finally {
+      if (pulsante && pulsante.isConnected) pulsante.disabled = false;
+    }
+  }
+
+  el.querySelector('#sf-modulo').addEventListener('submit', evento => {
+    evento.preventDefault();
+    const esito = el.querySelector('#sf-esito');
+    const cantiere = el.querySelector('#sf-cantiere').value;
+    const stato = el.querySelector('#sf-stato').value;
+    const fornitore = el.querySelector('#sf-fornitore').value.trim();
+    if (fornitore && fornitore.length < 3) {
+      c.avviso(esito, c.FRASI.fornitore_corto, 'attenzione');
+      return;
+    }
+    if (!cantiere && !stato && !fornitore) {
+      c.avviso(esito, c.FRASI.filtro_mancante, 'attenzione');
+      return;
+    }
+    filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+    carica('');
+  });
+}
