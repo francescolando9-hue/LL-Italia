@@ -33,30 +33,35 @@ export function vistaHome(el, tuttiIModuli) {
       </span>
     </a>
   `).join('');
-  // Da PC (0.53.0, alternativa A scelta da Francesco il 06/12/2026): «Tocca a te» a
-  // sinistra, alta quanto la finestra, e le tessere 2×2 a destra. Il modulo che
-  // disegna «Tocca a te» sa che qui c'è spazio (secondo argomento `{ pc: true }`) e mostra tutte
-  // le segnalazioni; senza niente da dire la colonna sparisce.
+  // Da PC (dalla 0.54.0, decisione di Francesco del 06/12/2026: «perchè ho due
+  // volte i moduli, non ha senso»): niente tessere e niente titolo «Moduli», che
+  // stanno già nella barra laterale. Una colonna sola, centrata, larga al massimo
+  // 72 caratteri, con ciò che i moduli disegnano in cima (`{ pc: true }`: c'è
+  // spazio, il modulo mostra tutto). La pagina scorre intera; ogni riquadro è
+  // alto quanto il suo contenuto. Se nessun modulo ha niente da dire, una riga
+  // rimanda alla barra: la pagina non resta bianca.
   if (daPc()) {
-    el.classList.add('vista-larga');
+    el.classList.add('vista-larga', 'vista-scorre');
     el.innerHTML = `
-      <div class="home-pc senza-tocca">
+      <div class="home-pc">
         ${inCima.map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-pc="1"></div>`).join('')}
-        <div class="moduli-pc">
-          <h2 class="tenue">Moduli</h2>
-          <nav class="griglia-moduli">${tessere}</nav>
-        </div>
+        <p class="tenue home-pc-vuota" id="home-pc-vuota">Scegli un modulo dalla barra a sinistra.</p>
       </div>`;
     const contenitore = el.querySelector('.home-pc');
-    for (const modulo of inCima) {
+    const riquadri = [...el.querySelectorAll('.in-cima')];
+    const vuoti = () => riquadri.every(r => r.innerHTML.trim() === '');
+    // La riga «Scegli un modulo» compare solo quando TUTTI i moduli hanno
+    // risposto senza disegnare niente: mentre leggono (la coda in IndexedDB) non
+    // si mostra una frase che fra un attimo sarebbe falsa (revisore, 0.54.0).
+    // Se poi un modulo disegna o svuota il suo riquadro, la riga segue.
+    let risposto = false;
+    const guarda = () => contenitore.classList.toggle('senza-niente', risposto && vuoti());
+    const chiamate = inCima.map(modulo => {
       const riquadro = el.querySelector(`.in-cima[data-modulo="${modulo.id}"]`);
-      // La colonna compare appena il modulo ci disegna qualcosa (prima con
-      // l'ultimo elenco salvato, poi con quello riletto) e sparisce se si svuota.
-      new MutationObserver(() => {
-        contenitore.classList.toggle('senza-tocca', riquadro.innerHTML.trim() === '');
-      }).observe(riquadro, { childList: true });
-      Promise.resolve().then(() => modulo.inCima(riquadro, { pc: true })).catch(() => { riquadro.innerHTML = ''; });
-    }
+      new MutationObserver(guarda).observe(riquadro, { childList: true });
+      return Promise.resolve().then(() => modulo.inCima(riquadro, { pc: true })).catch(() => { riquadro.innerHTML = ''; });
+    });
+    Promise.allSettled(chiamate).then(() => { risposto = true; guarda(); });
     return;
   }
   el.innerHTML = `

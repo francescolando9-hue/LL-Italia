@@ -10,10 +10,9 @@
 //    non c'è: il dispositivo non è abilitato); il numero «Tocca a te» sulla
 //    voce Segnalazioni; in fondo il nome dell'operatore;
 //  - elenco delle Segnalazioni: 390 px a 1536, 460 a 1920, 500 a 2560;
-//  - Home da PC con 5 segnalazioni che toccano a te: «Tocca a te» a sinistra
-//    con TUTTE e 5 le righe e nessuna riga «Altre N», tessere in due colonne a
-//    destra, la scheda alta quanto la finestra; senza segnalazioni la colonna
-//    sinistra non c'è;
+//  - Home da PC con 5 segnalazioni che toccano a te: «Tocca a te» con TUTTE e
+//    5 le righe e nessuna riga «Altre N»; dalla 0.54.0 nessuna tessera (il
+//    resto della Home da PC è nel collaudo 46);
 //  - Segnalazioni da PC: elenco a sinistra con i quattro filtri, scheda aperta
 //    a destra con l'elenco ancora a vista, «Passa» e «Risolto, chiudi» e «Torna
 //    a [cantiere]» in una barra dentro la scheda (non fissa sulla finestra),
@@ -96,7 +95,7 @@ module.exports = {
         const t = await apri(browser, app, { larghezza, altezza: 800 });
         chiudi.push(t);
         await t.pagina.goto(app.indirizzo + '/index.html#/home');
-        await t.pagina.waitForSelector('.griglia-moduli');
+        await t.pagina.waitForSelector('.home-pc, .griglia-moduli');
         await t.pagina.waitForTimeout(300);
         registro.controlla(`a ${larghezza} px la barra laterale ${haBarra ? 'c’è' : 'non si vede'}`,
           (await visibile(t.pagina, '.barra-moduli')) === haBarra);
@@ -133,28 +132,18 @@ module.exports = {
             registro.controlla('voce Home aperta (aria-current)', (await p.$eval('.voce-moduli[aria-current="page"] .voce-titolo', e => e.textContent.trim())) === 'Home');
           }
 
-          // Home
+          // Home (dalla 0.54.0: niente tessere, una colonna; il dettaglio è nel collaudo 46)
           const home = await p.evaluate(() => {
             const r = document.querySelector('#tocca-a-te');
-            const tess = [...document.querySelectorAll('.griglia-moduli .tessera')].map(e => e.getBoundingClientRect());
-            const colonne = new Set(tess.map(b => Math.round(b.left))).size;
-            const vista = document.querySelector('#vista').getBoundingClientRect();
-            const scheda = r.getBoundingClientRect();
             return {
               righe: r.querySelectorAll('a.segn-riga').length,
               altre: Boolean(document.querySelector('.segn-altre')),
-              colonne,
-              tessere: tess.length,
-              aSinistra: scheda.right <= tess[0].left,
-              altezzaScheda: Math.round(scheda.height),
-              altezzaVista: Math.round(vista.height),
-              doppiaColonna: getComputedStyle(document.querySelector('.home-pc')).gridTemplateColumns.split(' ').length,
+              tessere: document.querySelectorAll('#vista .tessera').length,
             };
           });
           registro.dice('home', home);
           registro.controlla('«Tocca a te» mostra tutte e 5 le segnalazioni, senza «Altre N»', home.righe === 5 && !home.altre, `${home.righe} righe, altre: ${home.altre}`);
-          registro.controlla('«Tocca a te» sta a sinistra e le tessere in due colonne', home.aSinistra && home.colonne === 2 && home.doppiaColonna === 2);
-          registro.controlla('la scheda «Tocca a te» è alta quanto lo spazio sotto la testata', Math.abs(home.altezzaScheda - (home.altezzaVista - 48)) <= 2, `${home.altezzaScheda} contro ${home.altezzaVista - 48}`);
+          registro.controlla('in Home da PC nessuna tessera dei moduli (0.54.0)', home.tessere === 0, String(home.tessere));
           registro.controlla('nessuno scorrimento orizzontale in Home', (await scorrimentoOrizzontale(p)) <= 0);
 
           // Segnalazioni: elenco
@@ -326,40 +315,7 @@ module.exports = {
       errori.push(...t.errori);
       await t.contesto.close();
 
-      // --- Home senza segnalazioni -------------------------------------------------
-      registro.titolo('Home da PC senza niente che tocchi a te: il riquadro «Niente tocca a te» resta (correzione 5 del Designer)');
-      const vuota = await apri(browser, app, { larghezza: 1920, altezza: 1080, elenco: [segnalazione('MNG', '7B', 'Di un altro', 3, { toccaA: ALTRO }), segnalazione('MAR', '2A', 'Anche questa di un altro', 1, { toccaA: ALTRO })] });
-      chiudi.push(vuota);
-      await vuota.pagina.goto(app.indirizzo + '/index.html#/home');
-      await vuota.pagina.waitForSelector('#tocca-a-te-vuoto');
-      const niente = await vuota.pagina.evaluate(() => {
-        const r = document.querySelector('#tocca-a-te-vuoto').getBoundingClientRect();
-        const tess = [...document.querySelectorAll('.griglia-moduli .tessera')].map(e => e.getBoundingClientRect());
-        const vista = document.querySelector('#vista').getBoundingClientRect();
-        const link = document.querySelector('#tocca-a-te-vuoto a');
-        const spunta = document.querySelector('#tocca-a-te-vuoto svg');
-        return {
-          titolo: document.querySelector('#tocca-a-te-vuoto h2').textContent.trim(),
-          link: link.textContent.replace(/\s+/g, ' ').trim(), href: link.getAttribute('href'), altezzaLink: Math.round(link.getBoundingClientRect().height),
-          spunta: Boolean(spunta) && getComputedStyle(spunta).color,
-          colonna: !document.querySelector('.home-pc').classList.contains('senza-tocca'),
-          aSinistra: r.right <= tess[0].left,
-          altezza: Math.round(r.height), altezzaVista: Math.round(vista.height),
-          tocca: document.querySelectorAll('#tocca-a-te').length,
-        };
-      });
-      const okColore = await vuota.pagina.evaluate(() => { const s = document.createElement('i'); s.style.color = 'var(--app-ok)'; document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove(); return c; });
-      registro.dice('niente', niente);
-      registro.controlla('la colonna c’è e dice «Niente tocca a te», senza banda «Tocca a te»', niente.colonna && niente.titolo === 'Niente tocca a te' && niente.tocca === 0, JSON.stringify(niente));
-      registro.controlla('sotto, «2 segnalazioni aperte nei tuoi cantieri» che porta all’elenco, alto almeno 56', niente.link.startsWith('2 segnalazioni aperte nei tuoi cantieri') && niente.href === '#/segnalazioni' && niente.altezzaLink >= 56, niente.link);
-      registro.controlla('la spunta è del colore app-ok', niente.spunta === okColore, `${niente.spunta} contro ${okColore}`);
-      registro.controlla('il riquadro sta a sinistra delle tessere ed è alto quanto «Tocca a te»', niente.aSinistra && Math.abs(niente.altezza - (niente.altezzaVista - 48)) <= 2, `${niente.altezza} contro ${niente.altezzaVista - 48}`);
-      registro.controlla('la voce Segnalazioni non ha numero', (await vuota.pagina.$$('.voce-moduli[data-modulo="segnalazioni"] .voce-numero')).length === 0);
-      await vuota.pagina.click('#tocca-a-te-vuoto a');
-      await vuota.pagina.waitForSelector('#pc-gruppi');
-      registro.controlla('il link porta all’elenco', (await vuota.pagina.evaluate(() => location.hash)) === '#/segnalazioni');
-      errori.push(...vuota.errori);
-      await vuota.contesto.close();
+      // --- Home senza segnalazioni: dalla 0.54.0 nel collaudo 46 ----------------------
 
       // --- Correzioni del Designer (06/12/2026), 1–7 -----------------------------------
       for (const [larghezza, altezza] of [[1536, 864], [1920, 1080], [2560, 1440]]) {

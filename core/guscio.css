@@ -118,23 +118,20 @@
     padding: 24px 32px;
   }
 
-  /* Home (alternativa A): «Tocca a te» a sinistra, tessere 2×2 a destra. */
+  /* Home (dalla 0.54.0, Francesco 06/12/2026): niente tessere, i moduli sono
+     nella barra. Una colonna centrata, al massimo 72 ch; la pagina scorre
+     intera e ogni riquadro è alto quanto il suo contenuto. */
+  .guscio .vista.vista-larga.vista-scorre { overflow-y: auto; }
+  /* 72 ch di testo più i margini interni dei riquadri (16 + 16 e i 12 del filo
+     d'urgenza = 44 px): le righe restano entro 72 caratteri. */
   .home-pc {
-    display: grid;
-    grid-template-columns: minmax(520px, 1.15fr) minmax(480px, 1fr);
-    gap: 24px;
-    grid-template-rows: minmax(0, 1fr);
-    height: 100%;
-    min-height: 0;
+    max-width: calc(72ch + 44px);
+    margin: 0 auto;
   }
-  .home-pc.senza-tocca { grid-template-columns: minmax(480px, 960px); }
-  .home-pc.senza-tocca .in-cima { display: none; }
-  .home-pc .in-cima { min-height: 0; overflow-y: auto; }
-  .home-pc .in-cima > .segn-tocca { margin: 0; min-height: 100%; }
-  .home-pc .moduli-pc { min-width: 0; align-self: start; }
-  .home-pc .moduli-pc h2 { margin: 4px 4px 12px; }
-  .home-pc .griglia-moduli { grid-template-columns: 1fr 1fr; }
-  .home-pc .tessera { align-items: flex-start; min-height: 120px; }
+  .home-pc .in-cima:empty { display: none; }
+  .home-pc .in-cima > .segn-tocca { margin: 0 0 24px; }
+  .home-pc-vuota { display: none; margin: 8px 4px; }
+  .home-pc.senza-niente .home-pc-vuota { display: block; }
 
   /* Righe di testo: non oltre 72 caratteri; lo spazio in più va alle colonne. */
   .segn-testo-pieno, .segn-nota, .pc-scheda p.tenue { max-width: 72ch; }
