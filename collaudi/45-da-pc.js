@@ -279,6 +279,18 @@ module.exports = {
       registro.controlla('pannello largo 560 px, a filo con il bordo destro', pannello.larghezza === 560 && pannello.aDestra === 0, `${pannello.larghezza} / ${pannello.aDestra}`);
       registro.controlla('senza ombra, con l’elenco ancora dietro', pannello.ombra === 'none' && pannello.elencoDietro === 6, pannello.ombra);
       registro.controlla('il fuoco entra nel primo campo', pannello.fuoco === 'commessa', pannello.fuoco);
+      // Con il fuoco sul menù (qui è `commessa`) Esc serve al menù: il pannello resta.
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(300);
+      registro.controlla('Esc con il fuoco su un menù non chiude il pannello (revisione)', (await p.$('#pc-pannello')) !== null);
+      // Con qualcosa scritto, Esc fuori dai campi non butta la bozza.
+      await p.fill('#titolo', 'Bozza a metà');
+      await p.evaluate(() => document.activeElement.blur());
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(300);
+      registro.controlla('Esc con una bozza scritta non chiude il pannello (revisione)', (await p.$('#pc-pannello')) !== null && (await p.inputValue('#titolo')) === 'Bozza a metà');
+      await p.fill('#titolo', '');
+      await p.evaluate(() => document.activeElement.blur());
       await p.keyboard.press('Escape');
       const chiusoConEsc = await p.waitForSelector('#pc-pannello', { state: 'detached', timeout: 3000 }).then(() => true, () => false);
       registro.controlla('Esc chiude il pannello', chiusoConEsc);
@@ -529,6 +541,110 @@ module.exports = {
       }
 
       // --- Passaggio di soglia a finestra aperta ------------------------------------
+      // --- Correzioni dopo la revisione del codice ---------------------------------------
+      registro.titolo('Revisione: ascoltatori di Esc, fuoco della barra, Stato fatture, menù, bozze ai 1024 px');
+      {
+        const r = await apri(browser, app, { larghezza: 1400, altezza: 900 });
+        chiudi.push(r);
+        const q = r.pagina;
+        // Conta gli ascoltatori di keydown aperti sul documento
+        await q.addInitScript(() => {});
+        await q.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await q.waitForSelector('#nuova');
+        await q.evaluate(() => {
+          window.__keydown = 0;
+          const aggiungi = document.addEventListener.bind(document);
+          const togli = document.removeEventListener.bind(document);
+          document.addEventListener = (tipo, f, o) => { if (tipo === 'keydown') window.__keydown += 1; return aggiungi(tipo, f, o); };
+          document.removeEventListener = (tipo, f, o) => { if (tipo === 'keydown') window.__keydown -= 1; return togli(tipo, f, o); };
+        });
+        for (let i = 0; i < 3; i++) {
+          await q.click('#nuova');
+          await q.waitForSelector('#pc-pannello #commessa');
+          await q.click('#pc-pannello #annulla');
+          await q.waitForSelector('#pc-pannello', { state: 'detached' });
+        }
+        await q.waitForTimeout(200);
+        registro.controlla('Esc: dopo tre entrate e uscite dal pannello non resta nessun ascoltatore', (await q.evaluate(() => window.__keydown)) === 0, String(await q.evaluate(() => window.__keydown)));
+
+        // Il fuoco della barra sopravvive alla navigazione da tastiera
+        await q.focus('.voce-moduli[href="#/home"]');
+        await q.keyboard.press('Enter');
+        await q.waitForSelector('.home-pc');
+        await q.waitForTimeout(500);
+        const fuocoBarra = await q.evaluate(() => ({ dentro: document.querySelector('#barra-moduli').contains(document.activeElement), href: document.activeElement.getAttribute && document.activeElement.getAttribute('href') }));
+        registro.controlla('barra: dopo Invio su «Home» il fuoco resta sulla voce', fuocoBarra.dentro && fuocoBarra.href === '#/home', JSON.stringify(fuocoBarra));
+
+        // Stato fatture compare nella barra appena il dispositivo è abilitato, senza ricaricare
+        const senza = await q.$$eval('.voce-moduli', vs => vs.map(v => v.getAttribute('href')));
+        await q.evaluate(() => localStorage.setItem('llitalia.statoFatture', JSON.stringify({ abilitato: true, chiesto: true })));
+        await q.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await q.waitForSelector('#pc-gruppi');
+        await q.waitForTimeout(400);
+        const con = await q.$$eval('.voce-moduli', vs => vs.map(v => v.getAttribute('href')));
+        registro.controlla('barra: «Stato fatture» compare appena il dispositivo è abilitato, senza ricaricare', !senza.includes('#/stato-fatture') && con.includes('#/stato-fatture'), JSON.stringify({ senza, con }));
+        await q.evaluate(() => localStorage.removeItem('llitalia.statoFatture'));
+
+        // Un menù aperto non si chiude per una rilettura dell'elenco
+        await q.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await q.waitForSelector('#pc-gruppi');
+        await q.focus('#pc-f-alloggio');
+        await q.evaluate(() => { document.querySelector('#pc-f-alloggio').__vivo = true; });
+        // Un passo in errore che si riprova avvisa la vista come ogni cambio della coda.
+        await q.evaluate(async autore => {
+          const coda = await import('/modules/segnalazioni/coda.js');
+          const invio = await import('/modules/segnalazioni/invio.js');
+          await coda.accoda({ azione: 'apertura', autore, commessa: 'MNG', titolo: 'Prova', testo: 'Prova', ambito: 'alloggio', piano: '1', unita: 'A' });
+          const record = (await coda.elenca())[0];
+          record.stato = 'errore';
+          await coda.aggiorna(record);
+          await invio.riprova(record.id);
+        }, IO);
+        await q.waitForTimeout(800);
+        const menuVivo = await q.evaluate(() => ({ vivo: document.querySelector('#pc-f-alloggio').__vivo === true, fuoco: document.activeElement.id }));
+        registro.controlla('menù: una rilettura dell’elenco non ricostruisce il menù che ha il fuoco', menuVivo.vivo && menuVivo.fuoco === 'pc-f-alloggio', JSON.stringify(menuVivo));
+        // I testi da PC non parlano di telefono (revisione): notifiche e microfono
+        const testi = await q.evaluate(async () => {
+          const n = await import('/modules/segnalazioni/notifiche.js');
+          const d = await import('/modules/segnalazioni/dettatura.js');
+          return [n.fraseDi('negate'), n.fraseDi('attive'), n.fraseDi('non_supportate'), n.fraseDi('iphone_senza_home'), n.fraseDi('iscrizione_rifiutata'), d.fraseMicrofonoNegato()];
+        });
+        registro.controlla('testi da PC: notifiche e microfono non parlano di telefono, iPhone o Android', testi.every(t => !/telefon|iPhone|Android|schermata Home/i.test(t)), testi.join(' | '));
+        const telefoni = await q.evaluate(async () => {
+          const n = await import('/modules/segnalazioni/notifiche.js');
+          return n.FRASI_NOTIFICHE;
+        });
+        registro.controlla('testi del telefono: restano quelli di prima', /impostazioni del telefono/.test(telefoni.negate) && /su questo telefono/.test(telefoni.attive) && /iPhone/.test(telefoni.iphone_senza_home));
+
+        // Appena il menù perde il fuoco l'elenco si aggiorna: il passo in coda compare.
+        await q.evaluate(() => document.activeElement.blur());
+        const comparsa = await q.waitForSelector('#segn-coda', { timeout: 3000 }).then(() => true, () => false);
+        registro.controlla('menù: perso il fuoco, l’elenco si aggiorna col passo in coda', comparsa);
+        errori.push(...r.errori);
+        await r.contesto.close();
+
+        // La bozza non si perde passando i 1024 px
+        const b = await apri(browser, app, { larghezza: 1100, altezza: 900 });
+        chiudi.push(b);
+        const w = b.pagina;
+        await w.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await w.waitForSelector('#pc-gruppi a.segn-riga');
+        await w.click('#pc-tocca'); await w.waitForTimeout(300); await w.click('#pc-gruppi a.segn-riga');
+        await w.waitForSelector('#a-testo');
+        await w.fill('#a-testo', 'Testo a metà della scheda');
+        await w.setViewportSize({ width: 900, height: 900 });
+        await w.waitForTimeout(600);
+        registro.controlla('bozza: scendendo sotto i 1024 px il testo scritto nella scheda resta', (await w.inputValue('#a-testo').catch(() => '')) === 'Testo a metà della scheda');
+        await w.goto(app.indirizzo + '/index.html#/segnalazioni/nuova');
+        await w.waitForSelector('#titolo');
+        await w.fill('#titolo', 'Titolo a metà');
+        await w.setViewportSize({ width: 1300, height: 900 });
+        await w.waitForTimeout(600);
+        registro.controlla('bozza: allargando la finestra il titolo scritto in «Nuova segnalazione» resta', (await w.inputValue('#titolo').catch(() => '')) === 'Titolo a metà');
+        errori.push(...b.errori);
+        await b.contesto.close();
+      }
+
       registro.titolo('Allargando la finestra la vista si ridisegna');
       const sposta = await apri(browser, app, { larghezza: 800, altezza: 900 });
       chiudi.push(sposta);

@@ -2,10 +2,19 @@
 // mandare. L'audio non si conserva: l'app non lo registra, riceve solo il testo
 // (decisione 3 di Francesco del 20/11/2026).
 //
+import { daPc } from '../../core/schermo.js';
+
 // Usa il riconoscimento vocale del browser (Web Speech API). Su Chrome per
 // Android può passare dai servizi Google e di norma vuole la rete. Dove non
 // c'è, o dove il microfono è negato, il pulsante lo dice e resta il microfono
 // della tastiera, che fa la stessa cosa senza l'app.
+
+// Microfono negato: da PC il permesso sta nelle impostazioni del browser, non del telefono.
+export function fraseMicrofonoNegato() {
+  return daPc()
+    ? "Microfono non permesso: consentilo nelle impostazioni del browser (lucchetto accanto all'indirizzo, Microfono), poi premi di nuovo."
+    : 'Microfono non permesso: consentilo nelle impostazioni del telefono, oppure usa il microfono della tastiera.';
+}
 
 export function dettaturaDisponibile() {
   return typeof window !== 'undefined'
@@ -61,7 +70,7 @@ export function collegaDettatura(bottone, campo, avviso) {
       const codice = evento && evento.error;
       if (codice === 'no-speech' || codice === 'aborted') return;
       avviso.textContent = codice === 'not-allowed' || codice === 'service-not-allowed'
-        ? 'Microfono non permesso: consentilo nelle impostazioni del telefono, oppure usa il microfono della tastiera.'
+        ? fraseMicrofonoNegato()
         : codice === 'network'
           ? 'Per dettare serve la rete: usa il microfono della tastiera.'
           : 'Dettatura non riuscita: usa il microfono della tastiera.';

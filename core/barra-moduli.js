@@ -26,10 +26,10 @@ const aperto = (hash, id) => hash === `#/${id}` || hash.startsWith(`#/${id}/`) |
 let ultimoDisegno = 0;
 
 export function montaBarraModuli(nav, tuttiIModuli) {
-  const moduli = tuttiIModuli.filter(visibile);
-  const sopra = PRIMA_DEL_FILO.map(id => moduli.find(m => m.id === id)).filter(Boolean);
-  const sotto = moduli.filter(m => !PRIMA_DEL_FILO.includes(m.id));
+  // Le voci si calcolano a ogni disegno: un modulo che diventa visibile a sessione
+  // aperta (lo Stato fatture, abilitato da un link) compare senza ricaricare.
   const dati = new Map();
+  let ultimoHtml = '';
 
   const voce = (href, icona, titolo, corrente, numero = 0, id = '') => `
     <a class="voce-moduli" href="${href}"${id ? ` data-modulo="${scappaHtml(id)}"` : ''}${corrente ? ' aria-current="page"' : ''}>
@@ -39,6 +39,9 @@ export function montaBarraModuli(nav, tuttiIModuli) {
     </a>`;
 
   const disegna = () => {
+    const moduli = tuttiIModuli.filter(visibile);
+    const sopra = PRIMA_DEL_FILO.map(id => moduli.find(m => m.id === id)).filter(Boolean);
+    const sotto = moduli.filter(m => !PRIMA_DEL_FILO.includes(m.id));
     const hash = (location.hash || '#/').split('?')[0];
     const inHome = hash === '#/' || hash === '#/home';
     const voci = m => {
@@ -51,17 +54,27 @@ export function montaBarraModuli(nav, tuttiIModuli) {
         </div>` : '';
       return voce(`#/${m.id}`, m.icona, m.titolo, corrente, Number(d.numero) || 0, m.id) + figli;
     };
-    nav.innerHTML = `
+    const html = `
       ${voce('#/home', '🏠', 'Home', inHome)}
       ${sopra.map(voci).join('')}
       <hr class="barra-filo">
       ${sotto.map(voci).join('')}
       <p class="barra-operatore">${scappaHtml(impostazioniApp.autore || '')}</p>`;
+    // Niente da cambiare: la barra resta com'è e il fuoco non si perde. Se cambia,
+    // la voce che aveva il fuoco lo riprende (si riconosce dall'indirizzo).
+    if (html === ultimoHtml && nav.childElementCount > 0) return;
+    ultimoHtml = html;
+    const href = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    nav.innerHTML = html;
+    if (href) {
+      const viva = [...nav.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+      if (viva) viva.focus();
+    }
   };
 
   const rileggi = async () => {
     const turno = ++ultimoDisegno;
-    await Promise.all(moduli.filter(m => typeof m.perBarra === 'function').map(async m => {
+    await Promise.all(tuttiIModuli.filter(visibile).filter(m => typeof m.perBarra === 'function').map(async m => {
       try { dati.set(m.id, await m.perBarra()); } catch { dati.delete(m.id); }
     }));
     if (turno === ultimoDisegno) disegna();

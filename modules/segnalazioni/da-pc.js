@@ -27,6 +27,12 @@ export function creaVistaPc(c) {
   let filtri = { commessa: '', stato: 'Aperta', tocca: '', alloggio: '' };
   let scorrimento = 0;
   let radice = null;
+  let ascoltoEsc = null;
+  const togliEsc = () => {
+    if (ascoltoEsc) document.removeEventListener('keydown', ascoltoEsc);
+    window.removeEventListener('hashchange', togliEsc);
+    ascoltoEsc = null;
+  };
 
   const idSelezionato = () => new URLSearchParams((location.hash.split('?')[1]) || '').get('id') || '';
 
@@ -59,11 +65,19 @@ export function creaVistaPc(c) {
     </select>`;
 
   // --- L'elenco, a sinistra ------------------------------------------------------
-  async function ridisegnaElenco() {
+  // forza: lo chiedono i filtri stessi (ridisegnare è ciò che devono fare). Una
+  // rilettura in background invece non ricostruisce l'elenco mentre il fuoco è su un
+  // menù: lo chiuderebbe sotto il dito. Si rifà appena il menù perde il fuoco.
+  async function ridisegnaElenco(forza = false) {
     const pane = radice && radice.querySelector('#pc-elenco');
     if (!pane || !pane.isConnected) return;
     const { passi, elenco, segnalazioni } = await c.statoAttuale();
     if (!pane.isConnected) return;
+    const attivo = document.activeElement;
+    if (forza !== true && attivo && attivo.tagName === 'SELECT' && pane.contains(attivo)) {
+      attivo.addEventListener('blur', () => { ridisegnaElenco(); }, { once: true });
+      return;
+    }
     const nome = c.io();
     const mie = c.toccanoA(segnalazioni, nome);
     const inCoda = passi.filter(p => p.stato !== 'inviata');
@@ -142,11 +156,11 @@ export function creaVistaPc(c) {
       filtri[s.dataset.pcFiltro] = s.value;
       // Cambiando cantiere l'alloggio scelto non vale più.
       if (s.dataset.pcFiltro === 'commessa') filtri.alloggio = '';
-      ridisegnaElenco().then(() => { const dopo = pane.querySelector(`#${s.id}`); if (dopo) dopo.focus(); });
+      ridisegnaElenco(true).then(() => { const dopo = pane.querySelector(`#${s.id}`); if (dopo) dopo.focus(); });
     }));
     pane.querySelector('#pc-tocca').addEventListener('click', () => {
       filtri.tocca = soloMie ? '' : nome;
-      ridisegnaElenco().then(() => { const dopo = pane.querySelector('#pc-tocca'); if (dopo) dopo.focus(); });
+      ridisegnaElenco(true).then(() => { const dopo = pane.querySelector('#pc-tocca'); if (dopo) dopo.focus(); });
     });
     c.collegaElenco(pane, nome, ridisegnaElenco);
   }
@@ -199,11 +213,21 @@ export function creaVistaPc(c) {
   // #/segnalazioni/nuova: l'elenco resta, il pannello entra da destra. Esc lo chiude.
   async function vistaNuova(el) {
     scheletro(el, { dettaglio: vuoto('Nuova segnalazione', 'Compila il pannello a destra.'), pannello: true });
+    // Esc chiude il pannello solo se il fuoco non è su un campo o un menù (lì Esc
+    // chiude il menù) e se non c'è niente scritto: una bozza non si butta per sbaglio.
+    // Un solo ascoltatore alla volta; esce con la pagina.
+    togliEsc();
+    const bozza = () => [...radice.querySelectorAll('#pc-nuova textarea, #pc-nuova input[type="text"], #pc-nuova input:not([type])')].some(campo => campo.value.trim() !== '');
     const chiudi = evento => {
-      if (!(location.hash || '').startsWith(`${c.ROTTA}/nuova`)) { document.removeEventListener('keydown', chiudi); return; }
-      if (evento.key === 'Escape') { document.removeEventListener('keydown', chiudi); naviga(c.ROTTA); }
+      if (evento.key !== 'Escape' || evento.defaultPrevented) return;
+      if (evento.target && evento.target.closest && evento.target.closest('select, input, textarea')) return;
+      if (bozza()) return;
+      togliEsc();
+      naviga(c.ROTTA);
     };
+    ascoltoEsc = chiudi;
     document.addEventListener('keydown', chiudi);
+    window.addEventListener('hashchange', togliEsc);
     c.vistaNuova(radice.querySelector('#pc-nuova'));
     const primo = radice.querySelector('#pc-nuova select, #pc-nuova input, #pc-nuova textarea');
     if (primo) primo.focus();

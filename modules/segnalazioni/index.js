@@ -1555,6 +1555,11 @@ export default {
     if (configurato()) invio.avvia();
   },
   inCima,
+  // Le pagine che da PC hanno un'altra forma (elenco e scheda affiancati): passando i
+  // 1024 px solo queste si ridisegnano. «Nuova» e le impostazioni restano com'erano.
+  cambiaConLoSchermo(hash) {
+    return [ROTTA, `${ROTTA}/cantiere`, `${ROTTA}/scheda`].includes(hash);
+  },
   // Per la barra laterale da PC (0.53.0): il numero di «Tocca a te» e, sotto la
   // voce, «Aperte per cantiere». La shell non sa com'è fatta la risposta: la
   // mostra. Senza modulo configurato o senza operatore non c'è niente da dire.
