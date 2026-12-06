@@ -77,7 +77,7 @@ export function fraseAggiornata(valore) {
   if (!testo) return 'Data dell\'aggiornamento non indicata dalla lista.';
   const m = /^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/.exec(testo);
   if (m) return `Stato dei pagamenti aggiornato il ${m[1]} alle ${m[2]}.`;
-  return `Stato dei pagamenti aggiornato: ${testo.slice(0, 36)}.`;
+  return `Stato dei pagamenti aggiornato: ${testo.length > 36 ? `${testo.slice(0, 35)}…` : `${testo}.`}`;
 }
 
 export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {

@@ -334,10 +334,18 @@ module.exports = {
           const pulsanti = [...document.querySelectorAll('#sf-elenco tr')].map(tr => {
             const a = tr.querySelector('.sf-apri'); if (!a) return null;
             const r = tr.getBoundingClientRect(); const b = a.getBoundingClientRect();
-            return { sopra: Math.round(b.top - r.top), sotto: Math.round(r.bottom - b.bottom), top: b.top };
+            return { sopra: Math.round(b.top - r.top), sotto: Math.round(r.bottom - b.bottom), top: b.top, fondo: b.bottom };
           }).filter(Boolean);
-          return { pulsanti, primo: pulsanti.length ? Math.round(pulsanti[0].top - intest.bottom) : null };
+          // Spazio vero fra due pulsanti in righe vicine, misurato da bordo a bordo
+          // sulla pagina (si aggiunge in fondo una riga col pulsante sotto la prima,
+          // perché nei dati di prova Alfa e Gamma non sono vicine), senza arrotondare.
+          const primaRiga = document.querySelector('#sf-elenco tr');
+          const copia = primaRiga.cloneNode(true); primaRiga.after(copia);
+          const a1 = primaRiga.querySelector('.sf-apri').getBoundingClientRect(); const a2 = copia.querySelector('.sf-apri').getBoundingClientRect();
+          const vicine = a2.top - a1.bottom; copia.remove();
+          return { pulsanti, vicine, primo: pulsanti.length ? Math.round(pulsanti[0].top - intest.bottom) : null };
         });
+        registro.controlla('fra i pulsanti di due righe vicine almeno 8 px (misurati da bordo a bordo)', spazi.vicine >= 8, String(spazi.vicine));
         registro.controlla('ogni «Apri la fattura» ha almeno 4 px sopra e sotto nella riga (8 fra due righe vicine)', spazi.pulsanti.length >= 1 && spazi.pulsanti.every(x => x.sopra >= 4 && x.sotto >= 4), JSON.stringify(spazi.pulsanti));
         registro.controlla('fra l’intestazione e il primo «Apri la fattura» almeno 8 px', spazi.primo !== null && spazi.primo >= 8, String(spazi.primo));
         // Correzione 4: la colonna attiva ha il fondo app-tenue, le altre nessuno.
@@ -409,16 +417,21 @@ module.exports = {
           };
           const s40 = document.createElement('span'); s40.style.cssText = `position:absolute;visibility:hidden;width:40ch;font:${getComputedStyle(sel).font}`;
           document.body.appendChild(s40); const quaranta = s40.getBoundingClientRect().width; s40.remove();
-          sel.value = ''; sel.dispatchEvent(new Event('input'));
-          const tutti = sel.getBoundingClientRect().width;
-          const lunga = [...sel.options].reduce((a, o) => (o.textContent.length > a.textContent.length ? o : a));
-          sel.value = lunga.value;
-          const larga = sel.getBoundingClientRect().width;
-          const testo = misura(lunga.textContent);
+          // Spazio per il testo = larghezza meno imbottitura (16 + 40) e bordo (2 + 2).
+          const st = getComputedStyle(sel);
+          const fuori = parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + parseFloat(st.borderLeftWidth) + parseFloat(st.borderRightWidth);
+          const prova = valore => { sel.value = valore; const w = sel.getBoundingClientRect().width; return { w: Math.round(w), spazio: Math.round(w - fuori) }; };
+          const tutti = prova('');
+          const voci = [...sel.options].filter(o => o.value);
+          // Una voce che sta sotto i 40 ch (deve leggersi intera) e la più lunga (tocca il tetto).
+          const corta = voci.find(o => misura(o.textContent) < quaranta - 20);
+          const lunga = voci.reduce((a, o) => (o.textContent.length > a.textContent.length ? o : a));
+          const c = { ...prova(corta.value), testo: Math.round(misura(corta.textContent)), voce: corta.textContent };
+          const l = { ...prova(lunga.value), testo: Math.round(misura(lunga.textContent)), voce: lunga.textContent };
           sel.value = '';
-          return { tutti: Math.round(tutti), larga: Math.round(larga), testo: Math.round(testo), quaranta: Math.round(quaranta), voce: lunga.textContent.length };
+          return { fuori, quaranta: Math.round(quaranta), tutti, corta: c, lunga: l };
         });
-        registro.controlla('«Cantiere: …» largo quanto la voce scelta: con la voce più lunga il testo entra intero (o tocca il tetto dei 40 ch), con «tutti» è più stretto', chip.larga > chip.tutti && chip.larga - 56 <= chip.quaranta + 1 && (chip.larga - 56 >= chip.testo - 1 || chip.larga - 56 >= chip.quaranta - 1), JSON.stringify(chip));
+        registro.controlla('«Cantiere: …» largo quanto la voce scelta: più stretto con «tutti», una voce sotto i 40 ch si legge intera, la più lunga si ferma al tetto dei 40 ch', chip.tutti.w < chip.corta.w && chip.corta.spazio >= chip.corta.testo && chip.lunga.spazio <= chip.quaranta + 1 && chip.lunga.spazio >= Math.min(chip.lunga.testo, chip.quaranta) - 1, JSON.stringify(chip));
 
         // La finestra si stringe sotto i 1024 coi risultati aperti: niente ridisegno,
         // niente richieste, le righe restano (revisore, 0.54.0).
