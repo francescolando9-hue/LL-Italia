@@ -82,7 +82,9 @@ export function creaVistaPc(c) {
       if (scelta && !opzioni.some(o => o.valore === scelta)) opzioni.push({ valore: scelta, testo: testo(scelta) });
       return opzioni;
     };
-    const opzTocca = comprendi(fTocca.opzioni(perCantiere, nome), filtri.tocca, v => v);
+    // Il menù dice sempre di cosa si tratta, anche chiuso; «a te» è il filtro di «Tocca a te».
+    const opzTocca = comprendi(fTocca.opzioni(perCantiere, nome), filtri.tocca, v => v)
+      .map(o => ({ valore: o.valore, testo: `A chi tocca: ${o.valore === nome ? 'a te' : o.valore}` }));
     const opzAlloggio = comprendi(fAlloggio.opzioni(perCantiere), filtri.alloggio, v => c.ETICHETTE_ZONA[v] || v.slice(2));
     const opzCantieri = comprendi(commesse.map(x => ({ valore: x, testo: c.etichettaCantiere(x) })), filtri.commessa, v => v);
 
@@ -97,7 +99,7 @@ export function creaVistaPc(c) {
     pane.innerHTML = `
       <div class="pc-elenco-testa">
         <div class="pc-testa-riga">
-          <button type="button" class="pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">Tocca a te <span class="segn-conta">${mie.length}</span></button>
+          <button type="button" class="btn btn-secondario pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">Tocca a te <span class="segn-conta">${mie.length}</span></button>
           ${c.puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${c.ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
         </div>
         <div class="pc-filtri">
@@ -175,7 +177,7 @@ export function creaVistaPc(c) {
 
   // #/segnalazioni
   async function vistaElenco(el) {
-    scheletro(el, { dettaglio: vuoto('Nessuna segnalazione aperta', 'Scegli una segnalazione dall\'elenco: si apre qui.') });
+    scheletro(el, { dettaglio: vuoto('Scegli una segnalazione dall\'elenco', 'Si apre qui, accanto all\'elenco.') });
     await ridisegnaElenco();
   }
 

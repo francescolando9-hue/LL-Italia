@@ -47,7 +47,7 @@ export function montaBarraModuli(nav, tuttiIModuli) {
       const figli = corrente && Array.isArray(d.sotto) && d.sotto.length > 0 ? `
         <div class="barra-sotto">
           <p class="barra-sotto-titolo">Aperte per cantiere</p>
-          ${d.sotto.map(f => `<a class="voce-cantiere" href="${f.href}"><span class="voce-cantiere-nome">${scappaHtml(f.titolo)}</span><span class="voce-cantiere-nota">${scappaHtml(f.nota)}</span></a>`).join('')}
+          ${d.sotto.map(f => `<a class="voce-cantiere" href="${f.href}" title="${scappaHtml(f.titolo)}"><span class="voce-cantiere-nome">${scappaHtml(f.titolo)}</span><span class="voce-cantiere-nota">${scappaHtml(f.nota)}</span></a>`).join('')}
         </div>` : '';
       return voce(`#/${m.id}`, m.icona, m.titolo, corrente, Number(d.numero) || 0, m.id) + figli;
     };

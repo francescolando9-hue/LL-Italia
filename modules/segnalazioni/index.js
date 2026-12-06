@@ -252,7 +252,11 @@ export async function inCima(el, { pc = false } = {}) {
     const { elenco, segnalazioni } = await statoAttuale();
     if (!el.isConnected) return;
     const mie = toccanoA(segnalazioni, io());
-    if (mie.length === 0) { el.innerHTML = ''; return; }
+    if (mie.length === 0) {
+      // Da PC la colonna resta: le tessere non cambiano posto (Designer, 06/12/2026).
+      el.innerHTML = pc ? riquadroNienteToccaATe(segnalazioni.filter(s => s.stato === 'Aperta').length) : '';
+      return;
+    }
     el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: pc });
   };
   await disegna();
@@ -376,6 +380,22 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
       ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
+    </section>`;
+}
+
+// Da PC, senza segnalazioni che ti toccano: un riquadro alto quanto «Tocca a te»,
+// con la spunta (disegnata, con la parola: il colore non è l'unico segno) e il
+// link all'elenco. Dice quante ne restano aperte, che non toccano a te.
+export function riquadroNienteToccaATe(aperte) {
+  const frase = aperte === 0 ? 'Nessuna segnalazione aperta'
+    : `${aperte} ${aperte === 1 ? 'segnalazione aperta' : 'segnalazioni aperte'} nei tuoi cantieri`;
+  return `
+    <section class="segn-tocca segn-niente" id="tocca-a-te-vuoto">
+      <div class="segn-niente-corpo">
+        <svg class="segn-niente-spunta" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 21l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h2>Niente tocca a te</h2>
+        <a class="segn-niente-link" href="${ROTTA}">${scappaHtml(frase)} <span aria-hidden="true">›</span></a>
+      </div>
     </section>`;
 }
 
@@ -919,6 +939,7 @@ function campiTesto(prefisso, etichetta, segnaposto) {
 }
 
 function vistaNuova(el) {
+  const inPannello = el.id === 'pc-nuova';
   // Da PC è un pannello da destra sopra l'elenco: lo scheletro lo disegna da-pc.js,
   // che richiama questa funzione sul pannello (non sulla vista del router).
   if (daPc() && el.id === 'vista') { pc.vistaNuova(el); return; }
@@ -962,10 +983,14 @@ function vistaNuova(el) {
           <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
-        <button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>
+        ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
       </form>
     </section>
-    <a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>`;
+    ${inPannello ? `
+    <div class="pc-pannello-barra">
+      <a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>
+      <button class="btn btn-successo" type="submit" form="form-nuova" id="invia-segnalazione">Invia la segnalazione</button>
+    </div>` : `<a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>`}`;
 
   const commessa = el.querySelector('#commessa');
   const dove = el.querySelector('#dove');

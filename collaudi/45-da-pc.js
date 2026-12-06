@@ -315,17 +315,152 @@ module.exports = {
       await t.contesto.close();
 
       // --- Home senza segnalazioni -------------------------------------------------
-      registro.titolo('Home da PC senza niente che tocchi a te: nessuna colonna a sinistra');
-      const vuota = await apri(browser, app, { larghezza: 1920, altezza: 1080, elenco: [segnalazione('MNG', '7B', 'Di un altro', 3, { toccaA: ALTRO })] });
+      registro.titolo('Home da PC senza niente che tocchi a te: il riquadro «Niente tocca a te» resta (correzione 5 del Designer)');
+      const vuota = await apri(browser, app, { larghezza: 1920, altezza: 1080, elenco: [segnalazione('MNG', '7B', 'Di un altro', 3, { toccaA: ALTRO }), segnalazione('MAR', '2A', 'Anche questa di un altro', 1, { toccaA: ALTRO })] });
       chiudi.push(vuota);
       await vuota.pagina.goto(app.indirizzo + '/index.html#/home');
-      await vuota.pagina.waitForSelector('.griglia-moduli');
-      await vuota.pagina.waitForTimeout(400);
-      registro.controlla('nessuna banda «Tocca a te» e la colonna sinistra non c’è',
-        (await vuota.pagina.$$('#tocca-a-te')).length === 0 && await vuota.pagina.$eval('.home-pc', e => e.classList.contains('senza-tocca') && getComputedStyle(e.querySelector('.in-cima')).display === 'none'));
+      await vuota.pagina.waitForSelector('#tocca-a-te-vuoto');
+      const niente = await vuota.pagina.evaluate(() => {
+        const r = document.querySelector('#tocca-a-te-vuoto').getBoundingClientRect();
+        const tess = [...document.querySelectorAll('.griglia-moduli .tessera')].map(e => e.getBoundingClientRect());
+        const vista = document.querySelector('#vista').getBoundingClientRect();
+        const link = document.querySelector('#tocca-a-te-vuoto a');
+        const spunta = document.querySelector('#tocca-a-te-vuoto svg');
+        return {
+          titolo: document.querySelector('#tocca-a-te-vuoto h2').textContent.trim(),
+          link: link.textContent.replace(/\s+/g, ' ').trim(), href: link.getAttribute('href'), altezzaLink: Math.round(link.getBoundingClientRect().height),
+          spunta: Boolean(spunta) && getComputedStyle(spunta).color,
+          colonna: !document.querySelector('.home-pc').classList.contains('senza-tocca'),
+          aSinistra: r.right <= tess[0].left,
+          altezza: Math.round(r.height), altezzaVista: Math.round(vista.height),
+          tocca: document.querySelectorAll('#tocca-a-te').length,
+        };
+      });
+      const okColore = await vuota.pagina.evaluate(() => { const s = document.createElement('i'); s.style.color = 'var(--app-ok)'; document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove(); return c; });
+      registro.dice('niente', niente);
+      registro.controlla('la colonna c’è e dice «Niente tocca a te», senza banda «Tocca a te»', niente.colonna && niente.titolo === 'Niente tocca a te' && niente.tocca === 0, JSON.stringify(niente));
+      registro.controlla('sotto, «2 segnalazioni aperte nei tuoi cantieri» che porta all’elenco, alto almeno 56', niente.link.startsWith('2 segnalazioni aperte nei tuoi cantieri') && niente.href === '#/segnalazioni' && niente.altezzaLink >= 56, niente.link);
+      registro.controlla('la spunta è del colore app-ok', niente.spunta === okColore, `${niente.spunta} contro ${okColore}`);
+      registro.controlla('il riquadro sta a sinistra delle tessere ed è alto quanto «Tocca a te»', niente.aSinistra && Math.abs(niente.altezza - (niente.altezzaVista - 48)) <= 2, `${niente.altezza} contro ${niente.altezzaVista - 48}`);
       registro.controlla('la voce Segnalazioni non ha numero', (await vuota.pagina.$$('.voce-moduli[data-modulo="segnalazioni"] .voce-numero')).length === 0);
+      await vuota.pagina.click('#tocca-a-te-vuoto a');
+      await vuota.pagina.waitForSelector('#pc-gruppi');
+      registro.controlla('il link porta all’elenco', (await vuota.pagina.evaluate(() => location.hash)) === '#/segnalazioni');
       errori.push(...vuota.errori);
       await vuota.contesto.close();
+
+      // --- Correzioni del Designer (06/12/2026), 1–7 -----------------------------------
+      for (const [larghezza, altezza] of [[1536, 864], [1920, 1080], [2560, 1440]]) {
+        registro.titolo(`Correzioni del Designer a ${larghezza}×${altezza}`);
+        const c = await apri(browser, app, { larghezza, altezza });
+        chiudi.push(c);
+        const q = c.pagina;
+        await q.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await q.waitForSelector('#pc-gruppi');
+
+        // 1. «Tocca a te» come filtro alto 56, allineato a «Nuova segnalazione», acceso col menù «a te»
+        const prima = await q.evaluate(() => {
+          const t = document.querySelector('#pc-tocca').getBoundingClientRect();
+          const n = document.querySelector('#nuova').getBoundingClientRect();
+          return { h: Math.round(t.height), dall: Math.abs(t.top - n.top), dalB: Math.abs(t.bottom - n.bottom), premuto: document.querySelector('#pc-tocca').getAttribute('aria-pressed') };
+        });
+        registro.controlla('1: «Tocca a te» alto 56 e allineato a «Nuova segnalazione» (stesso bordo alto e basso)', prima.h >= 56 && prima.dall <= 1 && prima.dalB <= 1 && prima.premuto === 'false', JSON.stringify(prima));
+        await q.click('#pc-tocca');
+        await q.waitForTimeout(250);
+        const acceso = await q.evaluate(() => {
+          const b = document.querySelector('#pc-tocca');
+          const s = getComputedStyle(b);
+          const sel = document.querySelector('#pc-f-tocca');
+          const sonda = document.createElement('i'); sonda.style.color = 'var(--app-bordo-azione)'; document.body.appendChild(sonda);
+          const azione = getComputedStyle(sonda).color; sonda.remove();
+          return { premuto: b.getAttribute('aria-pressed'), bordo: s.borderTopWidth, colore: s.borderTopColor, azione, menu: sel.selectedOptions[0].textContent.trim() };
+        });
+        registro.controlla('1: acceso: aria-pressed, filo blu da 2 px e il menù dice «A chi tocca: a te»',
+          acceso.premuto === 'true' && acceso.bordo === '2px' && acceso.colore === acceso.azione && acceso.menu === 'A chi tocca: a te', JSON.stringify(acceso));
+        await q.click('#pc-tocca');
+        await q.waitForTimeout(250);
+
+        // 4. scheda vuota
+        registro.controlla('4: la scheda vuota dice «Scegli una segnalazione dall’elenco»', (await q.textContent('#pc-scheda h2')).trim() === 'Scegli una segnalazione dall’elenco' || (await q.textContent('#pc-scheda h2')).trim() === "Scegli una segnalazione dall'elenco");
+
+        // 5. barra laterale: nomi dei cantieri su una riga coi puntini, nome intero nel suggerimento
+        const cantieri = await q.$$eval('.voce-cantiere', vs => vs.map(v => {
+          const n = v.querySelector('.voce-cantiere-nome');
+          const riga = parseFloat(getComputedStyle(n).lineHeight) || n.getBoundingClientRect().height;
+          return { testo: n.textContent.trim(), titolo: v.getAttribute('title'), righe: Math.round(n.getBoundingClientRect().height / riga), puntini: getComputedStyle(n).textOverflow === 'ellipsis' && getComputedStyle(n).whiteSpace === 'nowrap' };
+        }));
+        registro.controlla('5: ogni nome di cantiere sta su una riga coi puntini e il nome intero è nel suggerimento',
+          cantieri.length === 3 && cantieri.every(x => x.righe === 1 && x.puntini && x.titolo === x.testo), JSON.stringify(cantieri.map(x => [x.righe, x.puntini])));
+
+        // 2. riga aperta: filo blu da 4 px e fondo più deciso
+        await q.click('#pc-gruppi a.segn-riga >> text=Scarico doccia lento');
+        await q.waitForSelector('#pc-scheda #segn-azioni');
+        await q.waitForTimeout(250);
+        const riga = await q.evaluate(() => {
+          const a = document.querySelector('#pc-gruppi a[aria-current="true"]');
+          const filo = getComputedStyle(a, '::before');
+          const altra = [...document.querySelectorAll('#pc-gruppi a.segn-riga')].find(x => x !== a);
+          const sonda = document.createElement('i'); sonda.style.color = 'var(--app-bordo-azione)'; document.body.appendChild(sonda);
+          const azione = getComputedStyle(sonda).color; sonda.remove();
+          return { filo: filo.backgroundColor, larghezza: filo.width, azione, fondo: getComputedStyle(a).backgroundColor, fondoAltra: getComputedStyle(altra).backgroundColor };
+        });
+        registro.controlla('2: la riga aperta ha il filo blu da 4 px e un fondo diverso dalle altre',
+          riga.filo === riga.azione && riga.larghezza === '4px' && riga.fondo !== riga.fondoAltra, JSON.stringify(riga));
+
+        // 3. barra d'azione larga quanto il contenuto
+        const barra = await q.evaluate(() => {
+          const corpo = document.querySelector('.pc-corpo').getBoundingClientRect();
+          const bar = document.querySelector('#pc-scheda .barra-comandi').getBoundingClientRect();
+          const ultimo = document.querySelector('#chiudi').getBoundingClientRect();
+          return { corpoDx: Math.round(corpo.right), barraDx: Math.round(bar.right), pulsanteDx: Math.round(ultimo.right), corpoSx: Math.round(corpo.left), barraSx: Math.round(bar.left) };
+        });
+        registro.controlla('3: la barra d’azione finisce dove finisce il contenuto (nessun pulsante oltre la colonna)',
+          barra.pulsanteDx <= barra.corpoDx + 1 && Math.abs(barra.barraDx - barra.corpoDx) <= 1 && barra.barraSx === barra.corpoSx, JSON.stringify(barra));
+
+        // 6. «Aggiorna l'elenco» dentro lo scorrimento, intero
+        await q.setViewportSize({ width: larghezza, height: Math.min(altezza, 700) });
+        await q.waitForTimeout(250);
+        const scorre = await q.evaluate(() => {
+          const pane = document.querySelector('#pc-elenco');
+          pane.scrollTop = pane.scrollHeight;
+          const p = pane.getBoundingClientRect();
+          const b = document.querySelector('#aggiorna').getBoundingClientRect();
+          const l = document.querySelector('#segn-lettura').getBoundingClientRect();
+          return { scorreve: pane.scrollHeight > pane.clientHeight, paneBasso: Math.round(p.bottom), finestra: window.innerHeight, bottoneBasso: Math.round(b.bottom), bottoneAlto: Math.round(b.top), notaBasso: Math.round(l.bottom) };
+        });
+        registro.controlla('6: l’elenco scorre dentro la finestra e in fondo «Aggiorna l’elenco» c’è intero, con la nota sopra',
+          scorre.scorreve && scorre.paneBasso <= scorre.finestra && scorre.bottoneBasso <= scorre.paneBasso && scorre.notaBasso <= scorre.bottoneAlto, JSON.stringify(scorre));
+        await q.setViewportSize({ width: larghezza, height: altezza });
+
+        // 7. pannello: Annulla e Invia fissi in fondo; a 1536 la scheda di mezzo non c'è
+        await q.goto(app.indirizzo + '/index.html#/segnalazioni');
+        await q.reload();
+        await q.waitForSelector('#nuova');
+        await q.click('#nuova');
+        await q.waitForSelector('#pc-pannello #commessa');
+        await q.waitForTimeout(250);
+        const pann = await q.evaluate(() => {
+          const p = document.querySelector('#pc-pannello').getBoundingClientRect();
+          const inv = document.querySelector('#invia-segnalazione').getBoundingClientRect();
+          const ann = document.querySelector('#annulla').getBoundingClientRect();
+          const corpo = document.querySelector('#pc-nuova > .scheda');
+          return {
+            invioBasso: Math.round(inv.bottom), annullaBasso: Math.round(ann.bottom), pannelloBasso: Math.round(p.bottom), finestra: window.innerHeight,
+            invioAlto: Math.round(inv.height), corpoScorre: corpo.scrollHeight > corpo.clientHeight,
+            scheda: getComputedStyle(document.querySelector('#pc-scheda')).display,
+          };
+        });
+        registro.dice('pannello', pann);
+        registro.controlla('7: «Invia» e «Annulla» sono in fondo al pannello, a vista senza scorrere, alti almeno 56',
+          pann.invioBasso <= pann.finestra && pann.annullaBasso <= pann.finestra && pann.invioBasso >= pann.pannelloBasso - 24 && pann.invioAlto >= 56, JSON.stringify(pann));
+        registro.controlla(`7: a ${larghezza} ${larghezza < 1620 ? 'la scheda di mezzo non c’è' : 'la scheda di mezzo c’è'}`, (pann.scheda === 'none') === (larghezza < 1620), pann.scheda);
+        await q.click('#invia-segnalazione');
+        await q.waitForTimeout(300);
+        registro.controlla('7: «Invia» in fondo al pannello fa partire il modulo (senza cantiere dice che manca)',
+          (await q.$eval('#errore-nuova', e => !e.classList.contains('nascosto') && /cantiere/i.test(e.textContent))));
+        errori.push(...c.errori);
+        await c.contesto.close();
+      }
 
       // --- Bolle e Foto restano a 640, centrate nello spazio che resta ------------
       registro.titolo('Bolle e Foto: colonna di 640 px centrata accanto alla barra');
