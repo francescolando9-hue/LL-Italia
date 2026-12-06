@@ -373,7 +373,8 @@ module.exports = {
       await giovanni.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
       await giovanni.pagina.waitForSelector('h2');
       registro.controlla('e la pagina dice chi le apre',
-        /le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto e Francesco/i.test(await giovanni.pagina.innerText('body')));
+        // Dalla 0.55.0 anche la Riunione (collaudo 47).
+        /le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto, Francesco e la Riunione/i.test(await giovanni.pagina.innerText('body')));
 
       // Correzione di Francesco del 20/11/2026 (0.43.1): «No le segnalazioni
       // devo poterle aprire anche io» e «Aggiungi anche Florin e Roberto
