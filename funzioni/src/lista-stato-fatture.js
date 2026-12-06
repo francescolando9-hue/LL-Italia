@@ -24,10 +24,39 @@
 // La data dell'ultimo aggiornamento sta nella descrizione della lista (la
 // scrive il giro delle Fatture, ritorno del 03/12/2026 19:22).
 
+// Dalla 0.52.0 i quattro stati di Francesco (05/12/2026), nel suo ordine:
+// «1. Pagata 2. Autorizzata, ancora da pagare 3. Da pagare 4. Scadute». Il
+// valore lo scrive il giro delle Fatture (proposta dei nomi del 05/12 alle
+// 12:50). Una fattura scaduta ma già autorizzata ha un quinto stato,
+// «Scaduta, autorizzata», senza colonne nuove: Francesco, 05/12/2026, al Capo:
+// «un quinto stato, tanto non capiterà praticamente mai». Gli altri quattro
+// restano per le fatture senza scadenza (decisione di Francesco del 09/10).
+// «Fuori da Matrix» (Francesco, 05/12/2026: «Sì, aggiungilo»; testo esatto
+// dalle Fatture alle 18:58): fatture di LL Immobiliare, LL Italia e MLP
+// precedenti a Matrix, che prima stavano in «Chiedere a Contabilità». Non è
+// uno stato aperto.
 export const STATI = [
-  'Da pagare', 'Autorizzata, non ancora pagata', 'Pagata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Chiedere a Contabilità',
+  'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata',
+  'Nota di credito', 'Annullata', 'Nulla da pagare', 'Fuori da Matrix', 'Chiedere a Contabilità',
 ];
-export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl'];
+// `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
+// ci sono già nella lista dalla 0.50.0; la 0.52.0 le legge.
+export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura'];
+
+// Il collegamento alla copia leggibile passa solo se è un indirizzo web
+// (`http:` o `https:`), intero e senza spazi: è testo scritto nella lista, e il
+// telefono lo mette in un pulsante. Tutto il resto (vuoto, `javascript:`,
+// percorsi di rete di Windows, `file:`) diventa '' e il pulsante non c'è.
+export function collegamentoValido(v) {
+  const s = String(v || '').trim();
+  if (!s || s.length > 2000 || /\s/.test(s)) return '';
+  try {
+    const u = new URL(s);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname ? u.href : '';
+  } catch {
+    return '';
+  }
+}
 export const PER_PAGINA = 50;
 export const RILETTURA_MS = 10 * 60 * 1000;
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
@@ -142,6 +171,11 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
           totale: typeof r.Totale === 'number' ? r.Totale : (r.Totale === null || r.Totale === undefined || r.Totale === '' ? null : Number(r.Totale)),
           stato: String(r.Stato || ''),
           pagataIl: giorno(r.PagataIl),
+          scadenza: giorno(r.Scadenza),
+          // Testo, o colonna «collegamento» di SharePoint, che in REST arriva
+          // come `{ Description, Url }` (le Fatture la chiamano «collegamento,
+          // testo “Apri PDF”», ritorno del 05/12 18:32): si prende `Url`.
+          fattura: collegamentoValido(r.Fattura && typeof r.Fattura === 'object' ? r.Fattura.Url : r.Fattura),
         })),
         continua: SKIPTOKEN.test(prossima) ? prossima : '',
         nota: testo,

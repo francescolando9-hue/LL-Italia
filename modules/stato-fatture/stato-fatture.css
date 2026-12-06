@@ -66,11 +66,35 @@
   background: var(--carta);
   border: 2px solid var(--bordo);
 }
+/* Dalla 0.52.0 (capitolo, *Stati delle fatture*): Pagata verde, Autorizzata
+   grigia, Da pagare gialla, Scaduta rossa. Il bordo e il segno hanno il colore
+   dello stato; la parola resta `app-testo`. */
 .sf-stato-pagata { border-color: var(--app-ok); }
-.sf-stato-da-pagare { border-color: var(--app-errore); }
-.sf-stato-autorizzata { border-color: var(--app-attesa); }
+.sf-stato-autorizzata { border-color: var(--app-neutro); }
+.sf-stato-da-pagare { border-color: var(--app-attesa); }
+.sf-stato-scaduta { border-color: var(--app-errore); }
+/* «Scaduta, autorizzata», il quinto stato: rossa come «Scaduta», col segno ◭
+   (Designer, 05/12/2026 18:20). */
+.sf-stato-scaduta-autorizzata { border-color: var(--app-errore); }
 .sf-stato-chiedere { border-color: var(--app-bordo-azione); }
 .sf-stato-altro { border-color: var(--app-neutro); }
+/* Il segno: 14 px prima della parola, 6 px di spazio, nel colore dello stato. */
+.sf-segno { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; }
+.sf-stato-pagata .sf-segno { color: var(--app-ok); }
+.sf-stato-autorizzata .sf-segno { color: var(--app-neutro); }
+.sf-stato-da-pagare .sf-segno { color: var(--app-attesa); }
+.sf-stato-scaduta .sf-segno { color: var(--app-errore); }
+.sf-stato-scaduta-autorizzata .sf-segno { color: var(--app-errore); }
+
+/* «Apri la fattura» (0.52.0): secondario col bordo blu, alto 56, a sinistra e
+   largo quanto il testo, in fondo alla riga; con lo spazio sopra aggiunge 64 px.
+   Si apre in una pagina nuova del browser. */
+.sf-riga .sf-apri { display: inline-flex; width: auto; margin-top: 8px; text-decoration: none; }
+/* Sempre sotto il conteggio: la copia sta sul server dell'ufficio. L'app non può
+   sapere al tocco se si raggiunge (è in https e il server in http: il browser
+   blocca la prova), quindi da fuori resta la pagina d'errore del browser
+   (capitolo, ultimo caso di «Fuori dall'ufficio»). */
+.sf-solo-ufficio { margin: 4px 4px 0; color: var(--app-testo-2); }
 
 .sf-telefono {
   display: flex;
