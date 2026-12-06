@@ -16,6 +16,7 @@
        del primo disegno, così non c'è il lampo di chiaro (core/tema.js). -->
   <script src="./core/tema.js"></script>
   <link rel="stylesheet" href="./core/ui.css">
+  <link rel="stylesheet" href="./core/guscio.css">
 </head>
 <body>
   <header class="testata">
@@ -26,7 +27,11 @@
     </div>
     <div class="testata-tricolore" aria-hidden="true"></div>
   </header>
-  <main id="vista" class="vista"></main>
+  <!-- Guscio (0.53.0): sotto i 1024 px è un blocco qualunque e la barra non si vede. -->
+  <div class="guscio">
+    <nav class="barra-moduli" id="barra-moduli" aria-label="Moduli"></nav>
+    <main id="vista" class="vista"></main>
+  </div>
   <noscript><p class="avviso-noscript">Questa app richiede JavaScript.</p></noscript>
   <script type="module" src="./core/app.js"></script>
 </body>

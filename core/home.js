@@ -6,6 +6,7 @@
 // se disegnare qualcosa: senza niente da dire il riquadro resta vuoto e la
 // home è quella di prima. La shell non sa cosa ci finisce dentro.
 import { scappaHtml } from './impostazioni.js';
+import { daPc } from './schermo.js';
 
 // Dalla 0.50.0 un modulo può dichiarare `visibile()`: se risponde falso, la
 // tessera non c'è (lo Stato fatture, che vede solo chi è abilitato). Anche qui
@@ -32,6 +33,32 @@ export function vistaHome(el, tuttiIModuli) {
       </span>
     </a>
   `).join('');
+  // Da PC (0.53.0, alternativa A scelta da Francesco il 06/12/2026): «Tocca a te» a
+  // sinistra, alta quanto la finestra, e le tessere 2×2 a destra. Il modulo che
+  // disegna «Tocca a te» sa che qui c'è spazio (secondo argomento `{ pc: true }`) e mostra tutte
+  // le segnalazioni; senza niente da dire la colonna sparisce.
+  if (daPc()) {
+    el.classList.add('vista-larga');
+    el.innerHTML = `
+      <div class="home-pc senza-tocca">
+        ${inCima.map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-pc="1"></div>`).join('')}
+        <div class="moduli-pc">
+          <h2 class="tenue">Moduli</h2>
+          <nav class="griglia-moduli">${tessere}</nav>
+        </div>
+      </div>`;
+    const contenitore = el.querySelector('.home-pc');
+    for (const modulo of inCima) {
+      const riquadro = el.querySelector(`.in-cima[data-modulo="${modulo.id}"]`);
+      // La colonna compare appena il modulo ci disegna qualcosa (prima con
+      // l'ultimo elenco salvato, poi con quello riletto) e sparisce se si svuota.
+      new MutationObserver(() => {
+        contenitore.classList.toggle('senza-tocca', riquadro.innerHTML.trim() === '');
+      }).observe(riquadro, { childList: true });
+      Promise.resolve().then(() => modulo.inCima(riquadro, { pc: true })).catch(() => { riquadro.innerHTML = ''; });
+    }
+    return;
+  }
   el.innerHTML = `
     ${inCima.map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
     <h2 class="tenue" style="margin:4px 4px 12px">Moduli</h2>

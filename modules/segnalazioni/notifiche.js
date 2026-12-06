@@ -16,11 +16,19 @@
 // spiega come aggiungerla.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { idDispositivo } from '../../core/dispositivo.js';
+import { daPc } from '../../core/schermo.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 const CHIAVE = 'llitalia.notifiche';
 
+// Da PC alcune frasi cambiano (fraseDi): il telefono, l'iPhone e Chrome Android non c'entrano.
+const FRASI_PC = {
+  attive: 'Notifiche attive su questo browser',
+  non_supportate: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome, Edge o Firefox aggiornati.',
+  iphone_senza_home: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome, Edge o Firefox aggiornati.',
+  iscrizione_rifiutata: 'Il browser non è riuscito a iscriversi al servizio delle notifiche: riprova più tardi.',
+};
 export const FRASI_NOTIFICHE = {
   da_attivare: 'Attivale per sapere subito quando una segnalazione tocca a te.',
   attive: 'Notifiche attive su questo telefono',
@@ -61,6 +69,15 @@ function daHome() {
   return navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 }
 
+// Da PC il permesso non sta nelle impostazioni del telefono ma in quelle del
+// browser: la frase è un'altra (Designer, 06/12/2026). Il telefono resta com'è.
+const FRASE_NEGATE_PC = "Le notifiche per questa app sono bloccate nelle impostazioni del browser: riattivale lì (lucchetto accanto all'indirizzo, Notifiche), poi premi di nuovo.";
+export function fraseDi(c) {
+  if (!daPc()) return FRASI_NOTIFICHE[c];
+  if (c === 'negate') return FRASE_NEGATE_PC;
+  return FRASI_PC[c] || FRASI_NOTIFICHE[c];
+}
+
 // Lo stato del pulsante: una delle chiavi di FRASI_NOTIFICHE (senza chiedere niente).
 export function statoNotifiche(operatore) {
   if (eIphone() && !daHome()) return 'iphone_senza_home';
@@ -77,7 +94,7 @@ export function sezioneNotifiche(operatore) {
   const stato = statoNotifiche(operatore);
   const pulsante = stato === 'da_attivare' || stato === 'negate'
     ? '<button class="btn btn-secondario" type="button" id="attiva-notifiche">🔔 Attiva le notifiche</button>' : '';
-  const frase = stato === 'attive' ? `${FRASI_NOTIFICHE.attive} per ${scappaHtml(operatore)}.` : scappaHtml(FRASI_NOTIFICHE[stato]);
+  const frase = stato === 'attive' ? `${fraseDi('attive')} per ${scappaHtml(operatore)}.` : scappaHtml(fraseDi(stato));
   const esito = ultimoEsito && stato !== 'attive'
     ? `<p class="avviso avviso-attenzione" id="notifiche-esito" data-caso="${scappaHtml(ultimoEsito.caso)}">${scappaHtml(ultimoEsito.frase)}</p>` : '';
   return `
@@ -103,7 +120,7 @@ async function chiedi(corpo) {
 }
 
 function caso(c, dettaglio = '') {
-  return { caso: c, frase: `${FRASI_NOTIFICHE[c]}${dettaglio ? ` (${dettaglio})` : ''}` };
+  return { caso: c, frase: `${fraseDi(c)}${dettaglio ? ` (${dettaglio})` : ''}` };
 }
 
 // Base64url della chiave pubblica → byte, per `applicationServerKey`.
@@ -165,5 +182,5 @@ export async function attivaNotifiche(operatore) {
     return (ultimoEsito = caso('senza_rete'));
   }
   salva({ operatore, endpoint: iscrizione.endpoint, il: Date.now() });
-  return { caso: 'attive', frase: `${FRASI_NOTIFICHE.attive} per ${operatore}.` };
+  return { caso: 'attive', frase: `${fraseDi('attive')} per ${operatore}.` };
 }

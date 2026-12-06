@@ -1,9 +1,11 @@
 // Bootstrap della shell: registro moduli, rotte, service worker.
-import { avviaRouter, registraRotta, naviga } from './router.js';
+import { avviaRouter, registraRotta, naviga, ridisegnaRotta } from './router.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
 import { aggiornamentoPronto } from './versione.js';
+import { alCambioDiSchermo } from './schermo.js';
+import { montaBarraModuli } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
 import moduloBolle from '../modules/bolle/index.js';
@@ -42,6 +44,21 @@ for (const modulo of moduli) {
 chiediMemoriaPersistente();
 
 avviaRouter(document.getElementById('vista'));
+
+// Barra laterale dei moduli (0.53.0): si disegna sempre, ma si vede solo da 1024 px.
+montaBarraModuli(document.getElementById('barra-moduli'), moduli);
+// Passando i 1024 px la vista in corso si ridisegna nella forma giusta.
+// Si ridisegnano solo le pagine che hanno due forme (le dichiara il modulo con
+// cambiaConLoSchermo(hash), più la Home) e solo se non c'è una bozza scritta:
+// un testo a metà non si perde perché la finestra si è allargata.
+alCambioDiSchermo(() => {
+  const hash = (location.hash || '#/').split('?')[0];
+  const dueForme = hash === '#/' || hash === '#/home'
+    || moduli.some(m => typeof m.cambiaConLoSchermo === 'function' && m.cambiaConLoSchermo(hash));
+  const bozza = [...document.getElementById('vista').querySelectorAll('textarea, input[type="text"], input:not([type])')]
+    .some(campo => campo.value.trim() !== '');
+  if (dueForme && !bozza) ridisegnaRotta();
+});
 
 // L'altezza VERA della barra in basso (--altezza-barra): con un avviso dentro
 // (es. «Scegli il cantiere») la barra è più alta di 86 px, e uno spazio in fondo
