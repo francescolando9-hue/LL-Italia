@@ -38,6 +38,21 @@ export const INDIRIZZI_TASK = [
 // La riapertura dal 03/12/2026 (decisione di Francesco sul ritorno 0.48.0:
 // «il to do si passa e si evolve»): to do nuovo, quello di prima non si riapre.
 export const PASSI_CON_TODO = ['apertura', 'passaggio', 'riapertura'];
+// Chi non è una persona e non riceve il to do (dalla 0.55.0, regola 4 di
+// Francesco del 06/12/2026: «non nasce il to do automatico»): né per lei né a
+// Paolo per conto suo. È l'eccezione scritta alla regola del to do, che resta
+// una. Stesso elenco di `NON_PERSONE` in core/operatori.js: il collaudo
+// riunione.test.js li confronta. Il numero del passo resta occupato: il to do del
+// passo dopo non lo riusa, così `IdTask` non cambia fra un tentativo e l'altro.
+export const SENZA_TODO = ['Riunione'];
+
+// Chi tocca dopo un passo della storia: chi riceve, o — per apertura e
+// riapertura senza passaggio — chi lo ha fatto.
+export function destinatarioDelPasso(i) {
+  const passa = String((i && i.PassaA) || '');
+  if (i && i.Azione === 'passaggio') return passa;
+  return passa || String((i && i.Operatore) || '');
+}
 // Chi può cambiare la scadenza dall'app: chi può aprire una segnalazione.
 const STATI_MODIFICABILI = ['Pending', 'Creato'];
 
@@ -102,6 +117,9 @@ export function payloadTodoIncompleto(d) {
 export async function riceviTodo(d, archivio, registra = () => {}) {
   const manca = payloadTodoIncompleto(d);
   if (manca) return risposta(400, { esito: 'payload_incompleto', campo: manca });
+  // Un to do «per conto della Riunione» non si scrive, nemmeno a Paolo: lo si
+  // sa già dalla richiesta, senza leggere niente.
+  if (SENZA_TODO.includes(testo(d.perConto, 60).trim())) return risposta(200, { esito: 'todo_non_previsto', motivo: 'riunione' });
   let seg;
   let storia;
   try {
@@ -118,6 +136,11 @@ export async function riceviTodo(d, archivio, registra = () => {}) {
   const posizione = passi.findIndex(i => i.IdClient === d.idPasso);
   // Il passo non è ancora arrivato: il telefono riprova (come una foto).
   if (posizione < 0) return risposta(409, { esito: 'passo_non_arrivato' });
+  // E dalla storia: il passo è arrivato e tocca alla Riunione, qualunque cosa
+  // dica la richiesta (un'app che la manda col solo indirizzo di Paolo).
+  if (SENZA_TODO.includes(destinatarioDelPasso(passi[posizione]))) {
+    return risposta(200, { esito: 'todo_non_previsto', motivo: 'riunione', commessa: seg.Commessa || '' });
+  }
   const idTask = idTaskDi(seg.IdSegnalazione, seg.ApertaIl, posizione + 1);
   if (!idTask) return risposta(200, { esito: 'todo_non_previsto', motivo: 'segnalazione_senza_data', commessa: seg.Commessa || '' });
   const scadenza = scadenzaValida(d.scadenza);
