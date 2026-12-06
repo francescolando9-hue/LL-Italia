@@ -18,7 +18,7 @@
 // Niente copie (§4): i risultati vivono solo in questa vista; senza rete il
 // modulo dice «Serve la connessione», e niente di più.
 import { CANTIERI } from '../../core/cantieri.js';
-import { OPERATORI } from '../../core/operatori.js';
+import { PERSONE } from '../../core/operatori.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiaveTelefono } from '../../core/chiave-telefono.js';
@@ -33,8 +33,9 @@ const ROTTA = '#/stato-fatture';
 const PREFISSO_QR = 'LLISF1';
 // Solo qui, nella pagina «chiedi l'accesso», ai nomi degli operatori si
 // aggiungono i due uffici che lavorano dal PC (chiarimento del 03/12/2026).
-// Foto, Bolle e Segnalazioni non cambiano.
-export const NOMI_RICHIESTA = [...OPERATORI, 'Segreteria', 'Contabilità'];
+// Foto, Bolle e Segnalazioni non cambiano. Dalla 0.55.0 le PERSONE e non tutto
+// l'elenco: «Riunione» non è una persona e non chiede lo Stato fatture.
+export const NOMI_RICHIESTA = [...PERSONE, 'Segreteria', 'Contabilità'];
 const RICONTROLLO_MS = 5 * 60 * 1000;
 
 function assicuraStile() {

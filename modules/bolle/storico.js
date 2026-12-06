@@ -1,7 +1,7 @@
 // Bolle inviate: calendario del mese, elenco del giorno o del mese scelto,
 // apertura della foto. Legge il registro locale del dispositivo, che
 // sopravvive alla potatura delle immagini a piena risoluzione.
-import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
+import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere } from '../../core/anagrafica.js';
 import { fraseFaseDaRivedere } from '../../core/errori.js';
@@ -62,6 +62,12 @@ function giornoDi(riga) {
 }
 
 export async function vistaStorico(el) {
+  // Dalla 0.55.0: dallo storico si correggono bolle, cioè si manda di nuovo;
+  // un dispositivo «Riunione» non firma, quindi non ci entra.
+  if (impostazioniApp.autore && !impostazioniApp.firma) {
+    vistaSenzaFirma(el, 'bolle');
+    return;
+  }
   radice = el;
   await coda.allineaStorico();
   righe = await coda.elencaStorico();
@@ -504,6 +510,11 @@ function collegaCorrezione(record, riga) {
       + `Attenzione: quella già inviata${riga ? ` su ${riga.commessa}` : ''} resta in magazzino `
       + 'e va annullata dall\'ufficio.');
     if (!conferma) return;
+    // Il nome può essere diventato «Riunione» in un'altra scheda: non firma bolle.
+    if (impostazioniApp.autore && !impostazioniApp.firma) {
+      esito.textContent = `Questo dispositivo è impostato come ${impostazioniApp.autore}, che non firma bolle: scegli il tuo nome nelle impostazioni.`;
+      return;
+    }
     pulsante.disabled = true;
     esito.textContent = 'Invio in corso…';
     try {
@@ -511,7 +522,7 @@ function collegaCorrezione(record, riga) {
         record.foto, record.nome, record.miniatura, record.impronta, record.qualita, record.motivoQualita);
       // La pagina corretta resta la stessa pagina della stessa bolla:
       // altrimenti correggere il cantiere spezzerebbe una bolla di più pagine.
-      await coda.confermaSingola(nuova.id, l.cantiere, impostazioniApp.autore || record.autore, riga, l.fase);
+      await coda.confermaSingola(nuova.id, l.cantiere, impostazioniApp.firma || record.autore, riga, l.fase);
       coda.incrementaScattate(1);
       invio.avvia();
       esito.textContent = `In coda per ${l.cantiere}: la trovi nella coda invii, dove diventa verde a consegna avvenuta.`

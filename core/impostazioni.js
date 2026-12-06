@@ -4,7 +4,7 @@
 // browser e un identificativo che cambia da solo spezza le sequenze in
 // raccolta senza dare alcun segnale.
 import { naviga } from './router.js';
-import { OPERATORI, operatoreValido, riconosciOperatore } from './operatori.js';
+import { OPERATORI, operatoreValido, riconosciOperatore, ePersona } from './operatori.js';
 
 const CHIAVE = 'llitalia.app';
 
@@ -41,7 +41,27 @@ export const impostazioniApp = {
     dati.autore = String(valore).trim();
     scrivi(dati);
   },
+  // Il nome con cui si firmano bolle e foto (dalla 0.55.0): l'autore se è una
+  // persona, altrimenti ''. Un dispositivo impostato come «Riunione» resta
+  // «Riunione» per le segnalazioni, ma non firma niente: Bolle e Foto lo dicono
+  // (vistaSenzaFirma) invece di mandare un invio a nome di una sala.
+  get firma() {
+    const autore = impostazioniApp.autore;
+    return ePersona(autore) ? autore : '';
+  },
 };
+
+// Bolle e Foto su un dispositivo impostato come «Riunione»: niente invio, e si
+// dice perché e dove si cambia. `cosa` è «bolle» o «foto».
+export function vistaSenzaFirma(el, cosa) {
+  el.innerHTML = `
+    <section class="scheda" id="senza-firma">
+      <h2>${cosa === 'bolle' ? 'Bolle' : 'Foto cantiere'}</h2>
+      <p>Questo dispositivo è impostato come <strong>${scappaHtml(impostazioniApp.autore)}</strong>, che non è una persona: non firma ${cosa === 'bolle' ? 'bolle' : 'foto'}.</p>
+      <p class="tenue">Per mandarne, scegli il tuo nome nelle impostazioni.</p>
+    </section>
+    <a class="btn btn-secondario" href="#/impostazioni">Apri le impostazioni</a>`;
+}
 
 // L'elenco come opzioni, con il segnaposto quando non c'è ancora una scelta:
 // senza segnaposto il primo nome risulterebbe selezionato senza che nessuno

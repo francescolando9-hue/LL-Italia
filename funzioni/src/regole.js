@@ -21,9 +21,13 @@ import { destinatarioDi } from './notifiche.js';
 // stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
 // «Aggiungi anche Florin e Roberto Borinschi a quelli che possono aprire
 // segnalazioni». Otto, coi nomi di core/operatori.js. I clienti no.
+// Dalla 0.55.0 anche la «Riunione» (regola 3 di Francesco del 06/12/2026), che
+// non è una persona e non coordina. Come chi apre, cambia la data dei to do
+// (`cambiaScadenza`, possono: POSSONO_APRIRE): decisione di Francesco del
+// 06/12/2026, «si può cambiare la data del to do e assegnarli è corretto».
 export const POSSONO_APRIRE = [
   'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Roberto Borinschi', 'Rosario Incarbone',
+  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
 // Chi riapre: decisione 8.
 export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];

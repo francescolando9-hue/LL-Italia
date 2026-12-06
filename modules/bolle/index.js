@@ -1,7 +1,7 @@
 // Modulo Bolle: foto delle bolle di consegna verso il magazzino (capture-only).
 // Flusso felice in 4 tocchi: foto → apri il menù del cantiere → scegli il cantiere → Invia.
 // Il cantiere non si preseleziona (dalla 0.38.0): si sceglie a ogni invio.
-import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
+import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
 import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
@@ -117,6 +117,11 @@ let rimandoAperto = '';
 async function vista(el) {
   if (!impostazioniApp.autore) {
     naviga('#/benvenuto', true);
+    return;
+  }
+  // Dalla 0.55.0: un dispositivo impostato come «Riunione» non firma bolle.
+  if (!impostazioniApp.firma) {
+    vistaSenzaFirma(el, 'bolle');
     return;
   }
   assicuraStile();
@@ -361,9 +366,12 @@ async function invia() {
   const selezioneFase = radice.querySelector('#fase');
   const fase = selezioneFase ? selezioneFase.value : '';
   if (!cantiere) return;
+  // La guardia della firma anche qui, non solo all'ingresso: il nome si può
+  // cambiare in «Riunione» da un'altra scheda, e la bolla partirebbe senza nome.
+  if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
   // Con una sola foto in attesa il raggruppamento non fa differenza:
   // pagina 1 di 1 in ogni caso.
-  const quante = await coda.confermaBozze(cantiere, impostazioniApp.autore, unaSolaBolla, fase);
+  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla, fase);
   if (quante > 0) {
     coda.incrementaScattate(quante);
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
@@ -623,13 +631,15 @@ async function eseguiRimando(id) {
   // La guardia anche qui, non solo sul pulsante: lo si può premere
   // nell'istante fra due ridisegni.
   if (letture.mancanti.length > 0 || letture.daRivedere || !letture.cambiato) return;
+  // Il nome può essere cambiato in un'altra scheda («Riunione»): niente invio senza firma.
+  if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
   riquadro.querySelector('#r-manda').disabled = true;
   riquadro.querySelector('#r-esito').textContent = 'In coda…';
   try {
     await coda.rimandaCorretta(id, {
       cantiere: letture.cantiere,
       fase: letture.livelli.fase,
-      autore: impostazioniApp.autore || record.autore,
+      autore: impostazioniApp.firma,
     });
     coda.incrementaScattate(1);
   } catch {
