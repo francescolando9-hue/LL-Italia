@@ -23,7 +23,7 @@
 //     richiesta; con «Alfa»: una richiesta `cerca` con fornitore Alfa;
 //   - 3 righe, «3 fatture, ce ne sono altre», «Le fatture si aprono solo dalla
 //     rete dell'ufficio.»; 6 intestazioni più la colonna azione da 186 px;
-//     «Data ↓» (aria-sort descending), le altre ↕; righe alte almeno 56;
+//     «Data ↓» (aria-sort descending), le altre ↕; righe alte 64;
 //     importo allineato a destra, cifre tabellari;
 //   - la fattura senza copia non ha niente nella colonna azione; le altre
 //     hanno «Apri la fattura» col loro indirizzo, in una pagina nuova;
@@ -32,7 +32,10 @@
 //   - Fornitore: Alfa, Beta, Delta, Gamma (↓, ascending); un secondo clic non
 //     cambia niente e nessun ↑ (master: solo ↕ e ↓); Importo: 4.180,50 /
 //     1.250,00 / -142,80 / —; nessuna richiesta in più per ordinare (2 `cerca`);
-//   - righe da 56 (57 col filo); un Fornitore lungo resta entro 34 ch;
+//   - righe da 64 (65 col filo), pulsante centrato con ≥ 4 px sopra e sotto,
+//     ≥ 8 px fra intestazione e primo pulsante; colonna attiva su app-tenue;
+//     nota: una frase ≤ 72 ch, 15 px; «Cantiere: …» largo quanto la voce;
+//     un Fornitore lungo resta entro 34 ch;
 //   - stringendo a 900 px coi risultati: righe ancora lì, nessuna richiesta;
 //   - soglia: 1023 pagina del telefono, 1024 pagina da PC;
 //   - Home: la riga «Scegli un modulo» non compare mai mentre il modulo legge;
@@ -321,7 +324,42 @@ module.exports = {
         registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo ↕, Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
         registro.controlla('«Data» ordinata (aria-sort descending), le altre no', tab.sort.join(',') === ',,descending,,,,', tab.sort.join(','));
         registro.controlla('colonna azione da 186 px', Math.abs(tab.azione - 186) <= 1, String(tab.azione));
-        registro.controlla('righe da 56 (57 col filo), col pulsante e senza', tab.righe.every(r => r.h >= 56 && r.h <= 57), tab.righe.map(r => r.h).join(','));
+        registro.controlla('righe da 64 (65 col filo), col pulsante e senza', tab.righe.every(r => r.h >= 64 && r.h <= 65), tab.righe.map(r => r.h).join(','));
+        // Correzione del Designer (06/12, blocca): almeno 8 px fra due cose da
+        // toccare. Ogni «Apri la fattura» ha almeno 4 px sopra e sotto dentro la
+        // sua riga (quindi ≥ 8 fra due righe vicine), e fra l'intestazione e il
+        // primo pulsante restano almeno 8 px.
+        const spazi = await p.evaluate(() => {
+          const intest = document.querySelector('#sf-intestazioni .sf-ordina').getBoundingClientRect();
+          const pulsanti = [...document.querySelectorAll('#sf-elenco tr')].map(tr => {
+            const a = tr.querySelector('.sf-apri'); if (!a) return null;
+            const r = tr.getBoundingClientRect(); const b = a.getBoundingClientRect();
+            return { sopra: Math.round(b.top - r.top), sotto: Math.round(r.bottom - b.bottom), top: b.top };
+          }).filter(Boolean);
+          return { pulsanti, primo: pulsanti.length ? Math.round(pulsanti[0].top - intest.bottom) : null };
+        });
+        registro.controlla('ogni «Apri la fattura» ha almeno 4 px sopra e sotto nella riga (8 fra due righe vicine)', spazi.pulsanti.length >= 1 && spazi.pulsanti.every(x => x.sopra >= 4 && x.sotto >= 4), JSON.stringify(spazi.pulsanti));
+        registro.controlla('fra l’intestazione e il primo «Apri la fattura» almeno 8 px', spazi.primo !== null && spazi.primo >= 8, String(spazi.primo));
+        // Correzione 4: la colonna attiva ha il fondo app-tenue, le altre nessuno.
+        const fondi = await p.evaluate(() => {
+          const sonda = document.createElement('div'); sonda.style.background = 'var(--app-tenue)'; document.body.appendChild(sonda);
+          const tenue = getComputedStyle(sonda).backgroundColor; sonda.remove();
+          return { tenue, th: [...document.querySelectorAll('#sf-intestazioni th')].slice(0, 6).map(x => getComputedStyle(x).backgroundColor) };
+        });
+        registro.controlla('intestazione della colonna attiva (Data) col fondo app-tenue, le altre senza fondo', fondi.th[2] === fondi.tenue && fondi.th.filter((x, i) => i !== 2).every(x => x === 'rgba(0, 0, 0, 0)'), JSON.stringify(fondi));
+        // Correzione 3: la nota sotto la tabella, una frase sola, ≤ 72 ch, 15 px, app-testo-2.
+        const nota = await p.evaluate(() => {
+          const n = document.querySelector('#sf-aggiornata'); const s = getComputedStyle(n);
+          const sonda = document.createElement('div'); sonda.style.color = 'var(--app-testo-2)'; document.body.appendChild(sonda);
+          const testo2 = getComputedStyle(sonda).color; sonda.remove();
+          return { testo: n.textContent.trim(), html: n.innerHTML, corpo: s.fontSize, colore: s.color, testo2 };
+        });
+        registro.controlla('nota: «Stato dei pagamenti aggiornato il 02/12/2026 alle 21:00.», una riga sola, ≤ 72 caratteri, 15 px in app-testo-2', nota.testo === 'Stato dei pagamenti aggiornato il 02/12/2026 alle 21:00.' && !/<br/i.test(nota.html) && nota.testo.length <= 72 && nota.corpo === '15px' && nota.colore === nota.testo2, JSON.stringify(nota));
+        const frasi = await p.evaluate(async () => {
+          const m = await import('/modules/stato-fatture/da-pc.js');
+          return [m.fraseAggiornata(''), m.fraseAggiornata(null), m.fraseAggiornata('02/12/2026 21:00'), m.fraseAggiornata('ieri sera, più o meno a cena con gli amici del cantiere')];
+        });
+        registro.controlla('fraseAggiornata: vuota e nulla → «non indicata»; «GG/MM/AAAA HH:MM» → «… alle HH:MM.»; altra forma mostrata com’è, entro 72', frasi[0] === 'Data dell\'aggiornamento non indicata dalla lista.' && frasi[1] === frasi[0] && frasi[2] === 'Stato dei pagamenti aggiornato il 02/12/2026 alle 21:00.' && frasi[3].startsWith('Stato dei pagamenti aggiornato: ieri sera') && frasi.every(f => f.length <= 72), JSON.stringify(frasi));
         const fornitore = await p.evaluate(() => {
           const s = document.createElement('span'); s.style.cssText = 'display:block;width:34ch;font-weight:700';
           document.querySelector('#sf-elenco td.sf-col-fornitore').appendChild(s);
@@ -360,6 +398,28 @@ module.exports = {
         registro.controlla('Data: di nuovo l’ordine della funzione (Alfa, Beta, Gamma, Delta)', tab.righe.map(r => r.celle[0].split(' ')[0]).join(',') === 'Alfa,Beta,Gamma,Delta', tab.righe.map(r => r.celle[0]).join(','));
         registro.controlla('ordinare non fa richieste: 2 `cerca` in tutto', t.richieste.filter(r => r.azione === 'cerca').length === 2, String(t.richieste.filter(r => r.azione === 'cerca').length));
 
+        // Correzione 2: l'etichetta del cantiere si allarga fino al testo intero,
+        // al massimo 40 ch; con «tutti» è più stretta (non fissa).
+        const chip = await p.evaluate(() => {
+          const sel = document.querySelector('#sf-cantiere');
+          const misura = testo => {
+            const s = document.createElement('span'); const st = getComputedStyle(sel);
+            s.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${st.font};font-weight:${st.fontWeight}`;
+            s.textContent = testo; document.body.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w;
+          };
+          const s40 = document.createElement('span'); s40.style.cssText = `position:absolute;visibility:hidden;width:40ch;font:${getComputedStyle(sel).font}`;
+          document.body.appendChild(s40); const quaranta = s40.getBoundingClientRect().width; s40.remove();
+          sel.value = ''; sel.dispatchEvent(new Event('input'));
+          const tutti = sel.getBoundingClientRect().width;
+          const lunga = [...sel.options].reduce((a, o) => (o.textContent.length > a.textContent.length ? o : a));
+          sel.value = lunga.value;
+          const larga = sel.getBoundingClientRect().width;
+          const testo = misura(lunga.textContent);
+          sel.value = '';
+          return { tutti: Math.round(tutti), larga: Math.round(larga), testo: Math.round(testo), quaranta: Math.round(quaranta), voce: lunga.textContent.length };
+        });
+        registro.controlla('«Cantiere: …» largo quanto la voce scelta: con la voce più lunga il testo entra intero (o tocca il tetto dei 40 ch), con «tutti» è più stretto', chip.larga > chip.tutti && chip.larga - 56 <= chip.quaranta + 1 && (chip.larga - 56 >= chip.testo - 1 || chip.larga - 56 >= chip.quaranta - 1), JSON.stringify(chip));
+
         // La finestra si stringe sotto i 1024 coi risultati aperti: niente ridisegno,
         // niente richieste, le righe restano (revisore, 0.54.0).
         const prima = t.richieste.length;
@@ -385,10 +445,13 @@ module.exports = {
             orizz: document.documentElement.scrollWidth - window.innerWidth,
             tabella: Math.round(document.querySelector('#sf-tabella').getBoundingClientRect().right),
             vista: Math.round(document.querySelector('#vista').getBoundingClientRect().right),
-            testa: getComputedStyle(document.querySelector('#sf-intestazioni th')).backgroundColor,
+            attiva: getComputedStyle(document.querySelector('#sf-intestazioni th[aria-sort]')).backgroundColor,
+            altra: getComputedStyle(document.querySelector('#sf-intestazioni th:not([aria-sort])')).backgroundColor,
           }));
           registro.controlla(`Stato fatture ${larghezza}, ${tema}: nessuno scorrimento orizzontale, la tabella sta nella vista`, m.orizz <= 0 && m.tabella <= m.vista, JSON.stringify(m));
-          registro.controlla(`Stato fatture ${larghezza}, ${tema}: intestazioni sul fondo app-tenue`, m.testa === (await coloreDi(p, '--app-tenue')), m.testa);
+          // Master, 06/12: solo la colonna attiva ha il fondo app-tenue — in scuro
+          // l'etichetta da sola si distingueva poco.
+          registro.controlla(`Stato fatture ${larghezza}, ${tema}: la colonna attiva sul fondo app-tenue, le altre senza`, m.attiva === (await coloreDi(p, '--app-tenue')) && m.altra === 'rgba(0, 0, 0, 0)', `${m.attiva} / ${m.altra}`);
           errori.push(...t.errori);
           await t.contesto.close();
         }

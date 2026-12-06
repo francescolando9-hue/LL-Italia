@@ -68,6 +68,18 @@ export function ordinaRighe(righe, chiave) {
   }).map(x => x.r);
 }
 
+// La nota sotto la tabella: una frase sola, al massimo 72 ch, con l'ora come
+// nella Home («alle 21:00»), senza «estratto» né la descrizione della lista
+// (master, 06/12). La funzione manda `aggiornata` come «GG/MM/AAAA HH:MM».
+// Un valore in altra forma si mostra com'è, tagliato: non si inventa una data.
+export function fraseAggiornata(valore) {
+  const testo = String(valore === null || valore === undefined ? '' : valore).trim();
+  if (!testo) return 'Data dell\'aggiornamento non indicata dalla lista.';
+  const m = /^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/.exec(testo);
+  if (m) return `Stato dei pagamenti aggiornato il ${m[1]} alle ${m[2]}.`;
+  return `Stato dei pagamenti aggiornato: ${testo.slice(0, 36)}.`;
+}
+
 export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   const stati = Array.isArray(info && info.stati) ? info.stati : [];
   let filtri = iniziali;
@@ -173,7 +185,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       const altre = el.querySelector('#sf-altre');
       if (altre) altre.addEventListener('click', () => carica(r.continua));
       const a = aggiornata || {};
-      el.querySelector('#sf-aggiornata').innerHTML = `${a.aggiornata ? `Lista aggiornata il ${c.scappaHtml(a.aggiornata)}` : 'Data dell\'aggiornamento non indicata dalla lista'}${a.nota ? `<br>${c.scappaHtml(a.nota)}` : ''}`;
+      el.querySelector('#sf-aggiornata').textContent = fraseAggiornata(a.aggiornata);
     } catch (e) {
       // Una ricerca nuova non riuscita lascia la fascia com'è, con la frase del
       // caso; su «Altre» le righe già mostrate restano, perché sono di quei filtri.

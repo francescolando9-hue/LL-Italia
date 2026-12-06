@@ -157,13 +157,17 @@
   .sf-pc-fascia { padding: 14px 18px; }
   .sf-pc-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   /* Le etichette cliccabili: un menù vero (tastiera e lettori di schermo),
-     vestito da etichetta alta 56 col segno ▾. */
+     vestito da etichetta alta 56 col segno ▾. Larga quanto la voce scelta
+     (`field-sizing: content`), al massimo 40 ch di testo più l'imbottitura:
+     la pagina dei risultati ripete per intero la ricerca fatta (master, 06/12). */
   .sf-pc-chip { position: relative; display: inline-flex; flex: none; max-width: 100%; }
   .sf-pc-chip select {
     appearance: none;
     -webkit-appearance: none;
+    field-sizing: content;
+    box-sizing: border-box;
     min-height: 56px;
-    max-width: 30ch;
+    max-width: calc(40ch + 56px);
     padding: 0 40px 0 16px;
     border: 2px solid var(--app-bordo-azione);
     border-radius: var(--raggio);
@@ -199,11 +203,13 @@
   .sf-pc-tabella-scheda { margin: 0; padding: 0; overflow-x: auto; }
 
   .sf-tabella { width: 100%; border-collapse: collapse; }
+  /* 4 px sotto il pulsante dell'intestazione: con i 4 px sopra «Apri la
+     fattura» della prima riga fanno gli 8 px fra le due cose da toccare. */
   .sf-tabella thead th {
-    height: 56px;
-    padding: 0;
+    height: 60px;
+    padding: 0 0 4px;
     text-align: left;
-    background: var(--app-tenue);
+    background: transparent;
     border-bottom: 1px solid var(--app-bordo-scheda);
     white-space: nowrap;
   }
@@ -224,12 +230,16 @@
     text-align: left;
     cursor: pointer;
   }
+  /* La colonna attiva: etichetta in app-testo e fondo app-tenue, così si
+     distingue anche nel tema scuro (master, 06/12); le altre senza fondo. */
+  .sf-tabella thead th[aria-sort] { background: var(--app-tenue); }
   .sf-tabella th[aria-sort] .sf-ordina { color: var(--app-testo); }
   .sf-tabella th.sf-col-totale .sf-ordina { justify-content: flex-end; }
-  /* Righe da 56 (specifica): il pulsante alto 56 riempie la riga, senza margini
-     sopra e sotto; righe col pulsante e senza hanno la stessa altezza. */
+  /* Righe da 64 (master, 06/12): il pulsante alto 56 sta al centro, con 4 px
+     sopra e sotto, quindi fra i pulsanti di due righe vicine — e fra il primo e
+     l'intestazione — restano 8 px. Righe col pulsante e senza, stessa altezza. */
   .sf-tabella tbody td {
-    height: 56px;
+    height: 64px;
     padding: 0 14px;
     border-bottom: 1px solid var(--app-divisorio);
     vertical-align: middle;
@@ -249,7 +259,7 @@
   .sf-tabella td.sf-col-azione .sf-apri { display: inline-flex; width: auto; min-height: 56px; margin: 0; padding: 0 14px; font-size: 16px; text-decoration: none; }
   .sf-pc #sf-coda:empty { display: none; }
   .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }
-  .sf-pc #sf-aggiornata { margin: 0 4px; }
+  .sf-pc #sf-aggiornata { margin: 0 4px; max-width: 72ch; font-size: 15px; color: var(--app-testo-2); }
 
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }
