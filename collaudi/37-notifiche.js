@@ -269,7 +269,7 @@ module.exports = {
     await p.evaluate(() => { localStorage.removeItem('llitalia.notifiche'); window.__notifiche.permesso = 'denied'; });
     await p.goto(app.indirizzo + '/index.html#/segnalazioni?x=1');
     await p.waitForSelector('#segn-notifiche');
-    registro.controlla('permesso negato: la frase su come riattivarle', /bloccate nelle impostazioni/.test(await p.textContent('#notifiche-frase')), await p.textContent('#notifiche-frase'));
+    registro.controlla('permesso negato: la frase su come riattivarle', /bloccate nelle impostazioni del telefono: riattivale lì [(]Impostazioni del sito, Notifiche[)], poi tocca di nuovo/.test(await p.textContent('#notifiche-frase')), await p.textContent('#notifiche-frase'));
     const iphone = await nuovoTelefono(browser, {
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
     });

@@ -365,8 +365,18 @@ module.exports = {
           return { h: Math.round(t.height), dall: Math.abs(t.top - n.top), dalB: Math.abs(t.bottom - n.bottom), premuto: document.querySelector('#pc-tocca').getAttribute('aria-pressed') };
         });
         registro.controlla('1: «Tocca a te» alto 56 e allineato a «Nuova segnalazione» (stesso bordo alto e basso)', prima.h >= 56 && prima.dall <= 1 && prima.dalB <= 1 && prima.premuto === 'false', JSON.stringify(prima));
+        const misura = () => q.evaluate(() => {
+          const b = document.querySelector('#pc-tocca');
+          const s = getComputedStyle(b);
+          return { bordo: s.borderTopWidth, fondo: s.backgroundColor, testa: getComputedStyle(document.querySelector('.pc-elenco-testa')).backgroundColor, scheda: (() => { const i = document.createElement('i'); i.style.color = 'var(--app-scheda)'; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; })(), spunta: Boolean(b.querySelector('.pc-tocca-spunta')), testo: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height) };
+        });
+        const spento = await misura();
+        registro.controlla('1 (ritocco): spento: bordo 1 px, fondo della scheda, niente spunta', spento.bordo === '1px' && spento.fondo === spento.scheda && !spento.spunta && !spento.testo.startsWith('✓'), JSON.stringify(spento));
         await q.click('#pc-tocca');
         await q.waitForTimeout(250);
+        const accesoMisure = await misura();
+        registro.controlla('1 (ritocco): acceso: bordo 2 px, fondo della scheda diverso da quello della testa, spunta prima del testo, stessa altezza',
+          accesoMisure.bordo === '2px' && accesoMisure.fondo === accesoMisure.scheda && accesoMisure.fondo !== accesoMisure.testa && accesoMisure.spunta && accesoMisure.testo.startsWith('✓') && accesoMisure.h === spento.h, JSON.stringify(accesoMisure));
         const acceso = await q.evaluate(() => {
           const b = document.querySelector('#pc-tocca');
           const s = getComputedStyle(b);
@@ -446,18 +456,27 @@ module.exports = {
           const corpo = document.querySelector('#pc-nuova > .scheda');
           return {
             invioBasso: Math.round(inv.bottom), annullaBasso: Math.round(ann.bottom), pannelloBasso: Math.round(p.bottom), finestra: window.innerHeight,
-            invioAlto: Math.round(inv.height), corpoScorre: corpo.scrollHeight > corpo.clientHeight,
+            invioAlto: Math.round(inv.height), annullaAlto: Math.round(ann.height), invioTop: Math.round(inv.top), annullaTop: Math.round(ann.top), invioBottom: Math.round(inv.bottom), corpoScorre: corpo.scrollHeight > corpo.clientHeight,
             scheda: getComputedStyle(document.querySelector('#pc-scheda')).display,
           };
         });
         registro.dice('pannello', pann);
         registro.controlla('7: «Invia» e «Annulla» sono in fondo al pannello, a vista senza scorrere, alti almeno 56',
           pann.invioBasso <= pann.finestra && pann.annullaBasso <= pann.finestra && pann.invioBasso >= pann.pannelloBasso - 24 && pann.invioAlto >= 56, JSON.stringify(pann));
+        registro.controlla('7 (ritocco): «Annulla» e «Invia» alti tutti e due 56 e allineati sopra e sotto', pann.invioAlto === 56 && pann.annullaAlto === 56 && pann.invioTop === pann.annullaTop && pann.annullaBasso === pann.invioBasso, JSON.stringify(pann));
         registro.controlla(`7: a ${larghezza} ${larghezza < 1620 ? 'la scheda di mezzo non c’è' : 'la scheda di mezzo c’è'}`, (pann.scheda === 'none') === (larghezza < 1620), pann.scheda);
         await q.click('#invia-segnalazione');
         await q.waitForTimeout(300);
         registro.controlla('7: «Invia» in fondo al pannello fa partire il modulo (senza cantiere dice che manca)',
           (await q.$eval('#errore-nuova', e => !e.classList.contains('nascosto') && /cantiere/i.test(e.textContent))));
+        // Notifiche da PC: permesso negato → la frase parla del browser, non del telefono
+        const frasePc = await q.evaluate(async () => {
+          Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+          const m = await import('/modules/segnalazioni/notifiche.js');
+          return m.sezioneNotifiche('Mario Rossi');
+        });
+        registro.controlla('3 (ritocco): da PC, permesso negato: «impostazioni del browser (lucchetto accanto all’indirizzo, Notifiche)»',
+          /impostazioni del browser: riattivale lì [(]lucchetto accanto all(’|&#39;|')indirizzo, Notifiche[)], poi premi di nuovo/.test(frasePc) && !/del telefono/.test(frasePc), frasePc.replace(/[ \n]+/g, ' ').slice(0, 300));
         errori.push(...c.errori);
         await c.contesto.close();
       }

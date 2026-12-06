@@ -99,7 +99,7 @@ export function creaVistaPc(c) {
     pane.innerHTML = `
       <div class="pc-elenco-testa">
         <div class="pc-testa-riga">
-          <button type="button" class="btn btn-secondario pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">Tocca a te <span class="segn-conta">${mie.length}</span></button>
+          <button type="button" class="btn btn-secondario pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">${soloMie ? '<span class="pc-tocca-spunta" aria-hidden="true">✓</span>' : ''}Tocca a te <span class="segn-conta">${mie.length}</span></button>
           ${c.puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${c.ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
         </div>
         <div class="pc-filtri">

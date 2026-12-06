@@ -33,7 +33,11 @@
   /* «Tocca a te» è un filtro: un secondario alto 56, allineato a «Nuova segnalazione»;
      acceso (aria-pressed) ha il fondo tenue e il filo blu da 2 px. */
   .pc-testa-riga .pc-tocca { width: auto; flex: none; min-height: 56px; font-size: 1.05rem; padding: 8px 14px; }
-  .pc-tocca[aria-pressed="true"] { background: var(--app-tenue); border: 2px solid var(--app-bordo-azione); }
+  /* Spento: bordo da 1 px come i filtri. Acceso: bordo 2 px, fondo della scheda (diverso dal
+     fondo tenue della testa dell'elenco) e la spunta prima del testo; niente blu pieno. */
+  .pc-testa-riga .pc-tocca { background: var(--app-scheda); border: 1px solid var(--app-bordo-campo); color: var(--app-testo); }
+  .pc-testa-riga .pc-tocca[aria-pressed="true"] { background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione); }
+  .pc-tocca-spunta { font-weight: 800; }
   .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pc-filtri select {
     width: 100%;
@@ -115,6 +119,8 @@
   .pc-pannello #pc-nuova > .scheda { flex: 1 1 auto; min-height: 0; overflow-y: auto; border: 0; border-radius: 0; margin: 0; padding: 24px; }
   .pc-pannello-barra { flex: none; display: flex; gap: 12px; padding: 16px 24px; background: var(--app-scheda); border-top: 1px solid var(--app-bordo-scheda); }
   .pc-pannello-barra .btn { width: auto; flex: 1 1 0; }
+  /* Alti tutti e due 56, allineati: i margini del telefono (#annulla) non entrano. */
+  .pc-pannello .pc-pannello-barra #annulla, .pc-pannello .pc-pannello-barra #invia-segnalazione { margin: 0; min-height: 56px; box-sizing: border-box; }
   @media (max-width: 1619px) { .vista-larga:has(.pc-pannello) .pc-scheda { display: none; } }
   @media (prefers-reduced-motion: reduce) { .pc-pannello { animation: none; } }
   @keyframes pc-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
