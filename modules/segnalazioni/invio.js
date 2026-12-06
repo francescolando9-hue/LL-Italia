@@ -43,6 +43,8 @@ export const RIFIUTI_DEFINITIVI = {
   // coda o un elenco cambiato sul server possono arrivarci.
   todo_passo_rifiutato: 'To do non creato: il passo a cui apparteneva non è stato registrato.',
   todo_non_previsto: 'To do non creato: il cantiere non ha un piano in Planner.',
+  // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
+  todo_riunione: 'To do non creato: tocca alla Riunione, che non riceve to do.',
   // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
   // e la sua apertura non è più nella coda di questo telefono (inviata, o mai
   // stata qui). Succede quando la segnalazione è stata tolta in ufficio.
@@ -175,10 +177,17 @@ export async function corpoInvio(record, impostazioni, dispositivo, versione) {
   };
 }
 
+// Dalla 0.55.0 `todo_non_previsto` ha due casi con due frasi: il cantiere senza
+// piano e il passo che tocca alla Riunione (motivo `riunione`). Il secondo
+// diventa `todo_riunione`, il caso del telefono con la sua frase.
+export function esitoDa(dati) {
+  if (dati && dati.esito === 'todo_non_previsto' && dati.motivo === 'riunione') return 'todo_riunione';
+  return (dati && dati.esito) || '';
+}
+
 async function leggiEsito(risposta) {
   try {
-    const dati = await risposta.clone().json();
-    return (dati && dati.esito) || '';
+    return esitoDa(await risposta.clone().json());
   } catch {
     return '';
   }

@@ -19,6 +19,7 @@
 // richiesta diretta (MERGE del solo campo, controllato dalle funzioni).
 import { scappaHtml } from '../../core/impostazioni.js';
 import { assegnatarioDi, todoNonPrevisto } from '../../core/indirizzi.js';
+import { NON_PERSONE } from '../../core/operatori.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
@@ -43,8 +44,13 @@ export const scadenzaLeggibile = s => (/^\d{8}$/.test(String(s || '')) ? `${s.sl
 // Il to do da mettere in coda col passo, o null (cantiere senza piano o fuori
 // elenco, nessun destinatario). `destinatario` è chi tocca dopo il passo.
 // Sempre senza scadenza: la data si mette nella scheda.
+// Dalla 0.55.0 niente to do per un passo che tocca alla «Riunione» (regola 4 di
+// Francesco del 06/12/2026): né per lei né a Paolo per conto suo. Le funzioni
+// lo rifiutano comunque (`todo_non_previsto`, motivo `riunione`): qui non lo si
+// accoda, così la scheda non promette un to do che non nascerà.
 export function todoDelPasso(commessa, destinatario) {
   if (!destinatario || todoNonPrevisto(commessa)) return null;
+  if (NON_PERSONE.includes(destinatario)) return null;
   return { destinatario, scadenza: '', ...assegnatarioDi(destinatario) };
 }
 

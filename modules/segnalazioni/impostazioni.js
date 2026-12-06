@@ -23,10 +23,14 @@ const STORIE_DA_TENERE = 50;
 // segnalazioni». Otto. I clienti no. Il server rifiuta comunque un'apertura da
 // un altro nome (403): l'elenco sta qui per non mostrare un pulsante che porta
 // a un rifiuto, e deve restare uguale a quello di funzioni/src/regole.js (il
-// collaudo 29 li confronta).
+// collaudo 29 li confronta). Dalla 0.55.0 anche la «Riunione» (regola 3 di
+// Francesco del 06/12/2026: «può aprire segnalazioni anche riunione»); non
+// coordina. Chi può aprire può anche cambiare la data di un to do, Riunione
+// compresa: decisione di Francesco del 06/12/2026, «si può cambiare la data del
+// to do e assegnarli è corretto» (assegnare = passare le segnalazioni).
 export const POSSONO_APRIRE = [
   'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Roberto Borinschi', 'Rosario Incarbone',
+  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
 
 // Chi riapre una segnalazione chiusa, e chi può agire su tutte anche quando

@@ -33,6 +33,7 @@ export const OPERATORI = [
   'Maurizio Lando',
   'Paolo Sanzarello',
   'Riccardo Zaccaro',
+  'Riunione',
   'Roberto Borinschi',
   'Rosario Incarbone',
 ];
@@ -43,6 +44,25 @@ export const OPERATORI = [
 // con cui il collaudo glielo chiederà.
 export function confrontaOperatori(a, b) {
   return String(a).localeCompare(String(b), 'it', { sensitivity: 'base' });
+}
+
+// **«Riunione» non è una persona** (dalla 0.55.0, regole di Francesco del
+// 06/12/2026). Sta nell'elenco perché le si passa una segnalazione e un
+// dispositivo — il PC della sala riunioni — si imposta come «Riunione» per
+// vedere con «Tocca a te» ciò che le è stato passato. Può aprire segnalazioni.
+// Ma ogni uso che presuppone una persona la esclude, da qui:
+//   - non firma bolle né foto (core/impostazioni.js, `impostazioniApp.firma`);
+//   - non chiede lo Stato fatture (modules/stato-fatture, `NOMI_RICHIESTA`);
+//   - non fa nascere il to do automatico (modules/segnalazioni/todo.js e, lato
+//     server, funzioni/src/todo.js, `SENZA_TODO`: funzioni/collaudi/riunione.test.js
+//     li confronta).
+// Un elenco solo: niente seconda tabella delle persone, solo l'eccezione.
+export const RIUNIONE = 'Riunione';
+export const NON_PERSONE = [RIUNIONE];
+export const PERSONE = OPERATORI.filter(nome => !NON_PERSONE.includes(nome));
+
+export function ePersona(nome) {
+  return PERSONE.includes(String(nome || '').trim());
 }
 
 export function operatoreValido(nome) {
