@@ -301,6 +301,23 @@ module.exports = {
     registro.controlla('link rotto: la stessa frase in rosso, senza chiedere al server',
       (await testo(N6.pagina, '#invito-caso')) === fraseNonValido && /avviso-errore/.test(await classi(N6.pagina, '#invito-caso')) && N6.corpi.length === accesoPrima, await testo(N6.pagina, '#invito-caso'));
 
+    // Persona disattivata dopo l'invito (decisione di Francesco del 07/12/2026):
+    // l'invito si annulla da solo e il telefono legge «La persona non è più attiva.».
+    const dis = await nuovoInvito();
+    const personaMario = { id: mario.id, nome: 'Mario Rossi', ufficio: '', tipo: 'persona', moduli: ['bolle', 'foto'], ruoli: ['firma'] };
+    const cambia = attiva => F.pagina.evaluate(async p => (await (await import('./core/accesso.js')).chiamaAccesso('persona', p)).esito, { ...personaMario, attiva });
+    const spenta = await cambia(false);
+    const apertiDis = await F.pagina.evaluate(async () => (await (await import('./core/accesso.js')).chiamaAccesso('elenco')).inviti.map(i => i.id));
+    registro.controlla('persona disattivata: il suo invito non è più fra gli aperti', spenta === 'ok' && !apertiDis.includes(dis.id), `${spenta} ${apertiDis.length}`);
+    const N8 = segui(await nuovo(browser));
+    await apriLink(N8, dis.link);
+    await registra(N8);
+    registro.controlla('persona disattivata: «La persona non è più attiva.» in giallo, con «Vai alla home»',
+      (await testo(N8.pagina, '#invito-caso')) === 'La persona non è più attiva.' && /avviso-attenzione/.test(await classi(N8.pagina, '#invito-caso')) && Boolean(await N8.pagina.$('#vai-home')),
+      await testo(N8.pagina, '#invito-caso'));
+    registro.controlla('persona disattivata: N8 non registrato', !(await N8.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())));
+    registro.controlla('persona riattivata per i passi dopo', (await cambia(true)) === 'ok');
+
     // --- 6 Già registrato -----------------------------------------------------------
     registro.titolo('6 N, già registrato, apre un invito nuovo');
     const ancora = await nuovoInvito();

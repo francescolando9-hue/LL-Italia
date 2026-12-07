@@ -151,6 +151,41 @@ test('un invito aperto per persona: il nuovo annulla il vecchio, e lo scrive nel
   assert.ok(reg.some(r => r.azione === 'invito annullato' && r.dettaglio === 'sostituito da uno nuovo'), JSON.stringify(reg.map(r => r.azione)));
 });
 
+// Decisione di Francesco del 07/12/2026 (D6 del revisore): disattivare la persona
+// annulla i suoi inviti aperti, con una riga nel registro; l'accetta, se trova
+// la persona disattivata, lo dice («La persona non è più attiva.» nell'app).
+// PREVISIONE: dopo la disattivazione l'invito non è più fra gli aperti, il
+// registro ha «invito annullato» / «persona disattivata», l'accetta risponde 409
+// `invito_persona_disattivata`; riattivata, l'invito vecchio resta annullato.
+test('persona disattivata: i suoi inviti si annullano, e l\'accetta lo dice', async () => {
+  const env = await ambiente();
+  const mario = { id: env.mario, nome: 'Mario Rossi', ufficio: '', tipo: 'persona', moduli: ['bolle', 'foto'], ruoli: ['firma'] };
+  const i = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  const spenta = await env.fai(env.F, 'persona', { ...mario, attiva: false });
+  assert.equal(spenta.corpo.esito, 'ok', JSON.stringify(spenta.corpo));
+  const el = (await env.fai(env.F, 'elenco')).corpo;
+  assert.ok(!el.inviti.some(x => x.id === i.id), 'l\'invito non è più fra gli aperti');
+  const reg = (await env.fai(env.F, 'registro')).corpo.registro;
+  assert.ok(reg.some(r => r.azione === 'invito annullato' && r.dettaglio === 'persona disattivata'), JSON.stringify(reg.map(r => [r.azione, r.dettaglio])));
+  const x = await accetta(env, nuovoDispositivo('PD'), i.invito);
+  assert.deepEqual([x.stato, x.corpo.esito], [409, 'invito_persona_disattivata']);
+  // Riattivata: l'invito vecchio resta annullato.
+  await env.fai(env.F, 'persona', { ...mario, attiva: true });
+  const y = await accetta(env, nuovoDispositivo('PR'), i.invito);
+  assert.deepEqual([y.stato, y.corpo.esito], [410, 'invito_annullato']);
+});
+
+test('persona disattivata senza che l\'invito sia stato annullato: l\'accetta lo dice comunque', async () => {
+  const env = await ambiente();
+  const i = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  // Scritta direttamente in tabella, come se la disattivazione arrivasse fra
+  // la lettura degli inviti e l'accetta: l'invito è ancora aperto.
+  const p = await env.identita.persona(env.mario);
+  await env.identita.salvaPersona({ ...p, attiva: false });
+  const x = await accetta(env, nuovoDispositivo('PX'), i.invito);
+  assert.deepEqual([x.stato, x.corpo.esito], [409, 'invito_persona_disattivata']);
+});
+
 test('un dispositivo che leggeva lo Stato fatture, accettato l\'invito, continua a leggerlo (§3)', async () => {
   const env = await ambiente();
   const S = nuovoDispositivo('S');

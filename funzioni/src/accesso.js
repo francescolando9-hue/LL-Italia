@@ -254,6 +254,9 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       return risposta(409, { esito: 'non_su_se_stesso' });
     }
     await identita.salvaPersona({ ...nuova, id });
+    // Disattivata: i suoi inviti aperti si annullano da soli (decisione di
+    // Francesco del 07/12/2026), ognuno con la sua riga nel registro.
+    if (prima && prima.attiva && !nuova.attiva) await annullaApertiDi(id, firmaDi(nuova), chi, 'persona disattivata');
     const cosa = !prima ? 'nuova persona'
       : [
         ...MODULI.filter(m => prima.moduli.includes(m) !== nuova.moduli.includes(m)).map(m => `${m} ${nuova.moduli.includes(m) ? 'acceso' : 'spento'}`),
@@ -272,18 +275,23 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     if (lp.rifiuto) return lp.rifiuto;
     // Un invito aperto per persona (Designer, 19:44): quello di prima si annulla,
     // anche se l'ha creato un'altra scheda.
-    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
-    for (const r of await identita.gestione.elenca('inviti')) {
-      if (r.Persona !== lp.persona.id || r.Annullato || usati.has(r.rk) || !(Date.parse(r.Scade) > ora())) continue;
-      await identita.gestione.scrivi('inviti', r.rk, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
-      await identita.registra(chi, 'invito annullato', firmaDi(lp.persona), 'sostituito da uno nuovo');
-    }
+    await annullaApertiDi(lp.persona.id, firmaDi(lp.persona), chi, 'sostituito da uno nuovo');
     const segreto = crypto.randomBytes(32).toString('base64url');
     const id = improntaInvito(segreto);
     const scade = new Date(ora() + SCADENZA_INVITO_MS).toISOString();
     await identita.gestione.scrivi('inviti', id, { Persona: lp.persona.id, Scade: scade, Creato: adessoIso(), CreatoDa: chi.firma });
     await identita.registra(chi, 'invito creato', firmaDi(lp.persona), scade);
     return risposta(200, { esito: 'ok', invito: segreto, id, scade, persona: firmaDi(lp.persona) });
+  }
+
+  // Annulla gli inviti ancora aperti di una persona, con il motivo nel registro.
+  async function annullaApertiDi(idPersona, firma, chi, motivo) {
+    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
+    for (const r of await identita.gestione.elenca('inviti')) {
+      if (r.Persona !== idPersona || r.Annullato || usati.has(r.rk) || !(Date.parse(r.Scade) > ora())) continue;
+      await identita.gestione.scrivi('inviti', r.rk, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
+      await identita.registra(chi, 'invito annullato', firma, motivo);
+    }
   }
 
   async function annullaInvito(p, chi) {
@@ -318,6 +326,10 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     const id = improntaInvito(p.invito);
     const inv = await identita.gestione.leggi('inviti', id);
     if (!inv) return risposta(404, { esito: 'invito_non_valido' });
+    // La persona dell'invito disattivata: lo si dice prima di «annullato»,
+    // perché è la causa (la disattivazione annulla gli inviti aperti).
+    const perInvito = ID_PERSONA.test(String(inv.Persona || '')) ? await identita.persona(inv.Persona) : null;
+    if (perInvito && !perInvito.attiva) return risposta(409, { esito: 'invito_persona_disattivata' });
     if (inv.Annullato) return risposta(410, { esito: 'invito_annullato' });
     if (await identita.gestione.leggi('inviti-usati', id)) return risposta(409, { esito: 'invito_usato' });
     if (!(Date.parse(inv.Scade) > ora())) return risposta(410, { esito: 'invito_scaduto' });

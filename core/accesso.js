@@ -136,6 +136,8 @@ export const FRASI_ACCESSO = {
   invito_usato: 'L\'invito è già stato usato: chiedine uno nuovo a Francesco.',
   invito_annullato: 'L\'invito è stato annullato: chiedine uno nuovo a Francesco.',
   invito_non_valido: 'L\'invito non è valido: fatti mandare di nuovo il link o il QR.',
+  // Decisione di Francesco del 07/12/2026: la persona dell'invito è stata disattivata.
+  invito_persona_disattivata: 'La persona non è più attiva.',
   inatteso: 'Il server ha risposto in modo inatteso.',
 };
 

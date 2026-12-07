@@ -166,6 +166,7 @@ function disegnaFatto(el, firma) {
 // I casi dell'invito che chiudono la pagina, col tipo dell'avviso.
 const CASI_FINALI = {
   invito_scaduto: 'avviso-attenzione', invito_usato: 'avviso-attenzione', invito_annullato: 'avviso-attenzione', invito_non_valido: 'avviso-errore',
+  invito_persona_disattivata: 'avviso-attenzione',
 };
 
 export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
