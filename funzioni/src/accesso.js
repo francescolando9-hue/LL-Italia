@@ -1,0 +1,290 @@
+// La funzione dell'accesso (dalla 0.57.0, specifica identità §5 e §6).
+//
+//   POST /api/accesso   { token, azione, impronta, istante, nonce, parametri,
+//                         firma, [chiavePubblica] }
+//
+// Le stesse tre serrature dello Stato fatture (chiave della funzione, codice
+// nel corpo, firma del dispositivo), con la firma unica `llitalia-1`.
+//
+// Azioni di ogni dispositivo:
+//   chiedi        la registrazione: nome di riconoscimento, tipo, idDispositivo;
+//                 risponde col codice da far inquadrare
+//   stato         chi è questo dispositivo: persona, moduli, ruoli, interruttore
+// Azioni di chi amministra (il gestionale):
+//   elenco        richieste, dispositivi da assegnare, persone coi dispositivi,
+//                 revocati, interruttore, chi usa l'app senza registrazione
+//   abilita       { dispositivo, codice, persona }
+//   assegna       { dispositivo, persona }  (anche «riassegna»)
+//   rinomina      { dispositivo, nome }
+//   revoca        { dispositivo }
+//   persona       { id?, nome, ufficio, tipo, moduli, ruoli, attiva }
+//   interruttore  { acceso }
+//   registro      le ultime modifiche
+// Ogni modifica del gestionale va nel registro, con chi e quando (§6).
+import { tokenValido } from './regole.js';
+import {
+  nuovoCodice, firmaDi, idPersonaDa, MODULI, RUOLI, TIPI_PERSONA, TIPI_DISPOSITIVO, ID_DISPOSITIVO, IMPRONTA, CODICE, ID_PERSONA,
+} from './identita.js';
+
+export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro'];
+const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro'];
+const NOME_DISPOSITIVO = /^[^\u0000-\u001f<>]{3,40}$/;
+const NOME_PERSONA = /^[^\u0000-\u001f<>(),]{2,40}$/;
+const UFFICIO = /^[^\u0000-\u001f<>(),]{0,30}$/;
+
+const risposta = (stato, corpo) => ({ stato, corpo });
+
+export function creaAccesso({ identita, token, ora = () => Date.now(), registra: registraLog = () => {} }) {
+  const adessoIso = () => new Date(ora()).toISOString();
+
+  const vistaDispositivo = (r, persone = new Map()) => ({
+    dispositivo: r.impronta,
+    nome: r.Nome || '',
+    tipo: TIPI_DISPOSITIVO.includes(r.Tipo) ? r.Tipo : '',
+    persona: r.Persona || '',
+    personaFirma: persone.has(r.Persona) ? firmaDi(persone.get(r.Persona)) : '',
+    richiesta: r.Richiesta || '',
+    abilitato: r.Abilitato || '',
+    revocato: r.Revocato || '',
+    ultimoUso: r.UltimoUso || '',
+    migrato: Boolean(r.Migrato),
+    nomeDichiarato: r.NomeDichiarato || '',
+    leggevaStatoFatture: Boolean(r.LeggevaStatoFatture),
+    amministratore: identita.scorta.has(r.impronta),
+  });
+
+  async function stato(c, riga) {
+    return risposta(200, {
+      esito: 'ok',
+      partizione: riga.partizione,
+      codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '',
+      registrato: c.registrato,
+      abilitato: c.abilitato,
+      amministra: c.amministra,
+      dispositivo: { nome: riga.Nome || '', tipo: riga.Tipo || '' },
+      persona: c.persona && c.registrato ? {
+        id: c.persona.id, nome: c.persona.nome, ufficio: c.persona.ufficio, tipo: c.persona.tipo, firma: c.firma,
+      } : null,
+      moduli: c.moduli,
+      ruoli: c.ruoli,
+      statoFatture: c.statoFatture,
+      soloRegistrati: await identita.soloRegistrati(),
+    });
+  }
+
+  async function chiedi(d, riga, spki, c) {
+    const p = d.parametri || {};
+    const nome = String(p.nome || '').trim();
+    if (!NOME_DISPOSITIVO.test(nome)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    if (!TIPI_DISPOSITIVO.includes(p.tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
+    if (!ID_DISPOSITIVO.test(String(p.idDispositivo || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idDispositivo' });
+    // Già registrato: niente da chiedere. Abilitato senza persona (veniva dallo
+    // Stato fatture): la richiesta resta possibile, e il dispositivo continua a
+    // leggere lo Stato fatture finché Francesco non lo assegna.
+    if (c.registrato) return risposta(200, { esito: 'gia_abilitato', registrato: true });
+    if (riga && riga.partizione === 'abilitati') {
+      await identita.dispositivi.aggiorna('abilitati', riga.impronta, { Nome: nome, Tipo: p.tipo, IdDispositivo: p.idDispositivo });
+      return risposta(200, { esito: 'gia_abilitato', registrato: false });
+    }
+    const codice = nuovoCodice();
+    const campi = {
+      ChiavePubblica: spki, IdDispositivo: p.idDispositivo, Nome: nome, Tipo: p.tipo, Codice: codice, Richiesta: adessoIso(),
+    };
+    if (riga) await identita.dispositivi.sposta(riga, 'in-attesa', campi);
+    else await identita.dispositivi.scrivi('in-attesa', d.impronta, campi);
+    return risposta(200, { esito: 'in_attesa', codice });
+  }
+
+  // --- Il gestionale -------------------------------------------------------------
+  async function leggiDispositivo(impronta) {
+    if (!IMPRONTA.test(String(impronta || ''))) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'dispositivo' }) };
+    const r = await identita.dispositivo(impronta);
+    if (!r) return { rifiuto: risposta(404, { esito: 'telefono_sconosciuto' }) };
+    return { riga: r };
+  }
+
+  async function leggiPersona(id) {
+    if (!ID_PERSONA.test(String(id || ''))) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'persona' }) };
+    const p = await identita.persona(id);
+    if (!p) return { rifiuto: risposta(404, { esito: 'persona_sconosciuta' }) };
+    if (!p.attiva) return { rifiuto: risposta(409, { esito: 'persona_disattivata' }) };
+    return { persona: p };
+  }
+
+  // Un dispositivo che leggeva lo Stato fatture prima della 0.57.0 non smette
+  // quando lo si assegna (§3, «Lo Stato fatture di chi è già abilitato non si
+  // interrompe»): se la persona non ce l'ha acceso, si accende, e si scrive.
+  async function conservaStatoFatture(riga, p, chi) {
+    if (!riga.LeggevaStatoFatture || p.moduli.includes('stato-fatture')) return '';
+    await identita.salvaPersona({ ...p, moduli: [...p.moduli, 'stato-fatture'] });
+    await identita.registra(chi, 'modulo', firmaDi(p), `Stato fatture acceso: il dispositivo «${riga.Nome || riga.NomeDichiarato || ''}» lo leggeva già`);
+    return 'stato-fatture';
+  }
+
+  async function elenco() {
+    await identita.migra();
+    const persone = await identita.elencoPersone();
+    const perId = new Map(persone.map(p => [p.id, p]));
+    const righe = await identita.dispositivi.elenca();
+    // La riga più prudente per impronta (uno spostamento a metà lascia due righe).
+    const prudenza = ['revocati', 'in-attesa', 'abilitati'];
+    const unaPer = new Map();
+    for (const r of righe) {
+      const gia = unaPer.get(r.impronta);
+      if (!gia || prudenza.indexOf(r.partizione) < prudenza.indexOf(gia.partizione)) unaPer.set(r.impronta, r);
+    }
+    const tutte = [...unaPer.values()];
+    // Un amministratore di scorta rimasto in attesa vale abilitato.
+    const posto = r => (identita.abilitato(r) ? 'abilitati' : r.partizione);
+    const piuNuove = (a, b) => String(b.abilitato || b.richiesta).localeCompare(String(a.abilitato || a.richiesta));
+    const abilitati = tutte.filter(r => posto(r) === 'abilitati');
+    return risposta(200, {
+      esito: 'ok',
+      inAttesa: tutte.filter(r => posto(r) === 'in-attesa').map(r => vistaDispositivo(r, perId)).sort(piuNuove),
+      daAssegnare: abilitati.filter(r => !perId.has(r.Persona)).map(r => vistaDispositivo(r, perId)).sort(piuNuove),
+      revocati: tutte.filter(r => posto(r) === 'revocati').map(r => vistaDispositivo(r, perId)).sort(piuNuove),
+      persone: persone.map(p => ({
+        ...p, firma: firmaDi(p),
+        dispositivi: abilitati.filter(r => r.Persona === p.id).map(r => vistaDispositivo(r, perId)).sort(piuNuove),
+      })).sort((a, b) => a.firma.localeCompare(b.firma, 'it', { sensitivity: 'base' })),
+      moduli: MODULI,
+      ruoli: RUOLI,
+      soloRegistrati: await identita.soloRegistrati(),
+      senzaRegistrazione: await identita.elencoSenzaRegistrazione(),
+      // Il filtro delle fatture aspetta la colonna dell'area Fatture (§7).
+      filtroFattureAttivo: false,
+    });
+  }
+
+  async function abilita(p, chi) {
+    const d = await leggiDispositivo(p.dispositivo);
+    if (d.rifiuto) return d.rifiuto;
+    const riga = d.riga;
+    if (riga.partizione === 'abilitati') return risposta(200, { esito: 'gia_abilitato' });
+    if (riga.partizione !== 'in-attesa') return risposta(409, { esito: 'non_in_attesa', partizione: riga.partizione });
+    if (!CODICE.test(String(p.codice || '')) || p.codice !== riga.Codice) return risposta(409, { esito: 'codice_diverso' });
+    const lp = await leggiPersona(p.persona);
+    if (lp.rifiuto) return lp.rifiuto;
+    await identita.dispositivi.sposta(riga, 'abilitati', { Abilitato: adessoIso(), AbilitatoDa: chi.impronta, Persona: lp.persona.id });
+    await identita.registra(chi, 'abilita', riga.Nome || '', `a ${firmaDi(lp.persona)}`);
+    const acceso = await conservaStatoFatture(riga, lp.persona, chi);
+    return risposta(200, { esito: 'ok', nome: riga.Nome || '', persona: firmaDi(lp.persona), acceso });
+  }
+
+  async function assegna(p, chi) {
+    const d = await leggiDispositivo(p.dispositivo);
+    if (d.rifiuto) return d.rifiuto;
+    if (!identita.abilitato(d.riga)) return risposta(409, { esito: 'non_abilitato' });
+    const lp = await leggiPersona(p.persona);
+    if (lp.rifiuto) return lp.rifiuto;
+    // Chi amministra non toglie a sé stesso il dispositivo da cui lavora.
+    if (d.riga.impronta === chi.impronta && !lp.persona.ruoli.includes('amministra') && !identita.scorta.has(chi.impronta)) {
+      return risposta(409, { esito: 'non_su_se_stesso' });
+    }
+    await identita.dispositivi.aggiorna(d.riga.partizione, d.riga.impronta, { Persona: lp.persona.id });
+    await identita.registra(chi, 'assegna', d.riga.Nome || d.riga.NomeDichiarato || '', `a ${firmaDi(lp.persona)}`);
+    const acceso = await conservaStatoFatture(d.riga, lp.persona, chi);
+    return risposta(200, { esito: 'ok', persona: firmaDi(lp.persona), acceso });
+  }
+
+  async function rinomina(p, chi) {
+    const d = await leggiDispositivo(p.dispositivo);
+    if (d.rifiuto) return d.rifiuto;
+    const nome = String(p.nome || '').trim();
+    if (!NOME_DISPOSITIVO.test(nome)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    await identita.dispositivi.aggiorna(d.riga.partizione, d.riga.impronta, { Nome: nome });
+    await identita.registra(chi, 'rinomina', d.riga.Nome || '', `ora «${nome}»`);
+    return risposta(200, { esito: 'ok', nome });
+  }
+
+  async function revoca(p, chi) {
+    const d = await leggiDispositivo(p.dispositivo);
+    if (d.rifiuto) return d.rifiuto;
+    if (identita.scorta.has(d.riga.impronta)) return risposta(409, { esito: 'amministratore_non_revocabile' });
+    if (d.riga.impronta === chi.impronta) return risposta(409, { esito: 'non_su_se_stesso' });
+    if (d.riga.partizione === 'revocati') return risposta(200, { esito: 'gia_revocato' });
+    await identita.dispositivi.sposta(d.riga, 'revocati', { Revocato: adessoIso(), RevocatoDa: chi.impronta });
+    await identita.registra(chi, 'revoca', d.riga.Nome || d.riga.NomeDichiarato || '', '');
+    return risposta(200, { esito: 'ok', nome: d.riga.Nome || '' });
+  }
+
+  async function salvaPersona(p, chi, cChi) {
+    const nome = String(p.nome || '').trim();
+    const ufficio = String(p.ufficio || '').trim();
+    if (!NOME_PERSONA.test(nome)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    if (!UFFICIO.test(ufficio)) return risposta(400, { esito: 'payload_incompleto', campo: 'ufficio' });
+    if (!TIPI_PERSONA.includes(p.tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
+    if (!Array.isArray(p.moduli) || p.moduli.some(m => !MODULI.includes(m))) return risposta(400, { esito: 'payload_incompleto', campo: 'moduli' });
+    if (!Array.isArray(p.ruoli) || p.ruoli.some(r => !RUOLI.includes(r))) return risposta(400, { esito: 'payload_incompleto', campo: 'ruoli' });
+    if (p.filtroFatture) return risposta(409, { esito: 'filtro_non_attivo' });
+    const nuova = { nome, ufficio, tipo: p.tipo, moduli: [...new Set(p.moduli)], ruoli: [...new Set(p.ruoli)], filtroFatture: '', attiva: p.attiva !== false };
+    const tutte = await identita.elencoPersone();
+    let prima = null;
+    if (p.id) {
+      prima = tutte.find(x => x.id === p.id);
+      if (!prima) return risposta(404, { esito: 'persona_sconosciuta' });
+    }
+    const id = prima ? prima.id : idPersonaDa(firmaDi(nuova));
+    if (!ID_PERSONA.test(id)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    // Due persone con lo stesso nome firmerebbero uguale: una sola.
+    if (tutte.some(x => x.id !== id && firmaDi(x).toLowerCase() === firmaDi(nuova).toLowerCase())) return risposta(409, { esito: 'persona_doppia' });
+    if (!prima && tutte.some(x => x.id === id)) return risposta(409, { esito: 'persona_doppia' });
+    // Chi amministra non toglie a sé stesso il gestionale (né spegne sé stesso):
+    // resterebbe fuori, e per rientrare servirebbe la scorta.
+    if (prima && cChi.persona && cChi.persona.id === id && (!nuova.ruoli.includes('amministra') || !nuova.attiva) && !identita.scorta.has(chi.impronta)) {
+      return risposta(409, { esito: 'non_su_se_stesso' });
+    }
+    await identita.salvaPersona({ ...nuova, id });
+    const cosa = !prima ? 'nuova persona'
+      : [
+        ...MODULI.filter(m => prima.moduli.includes(m) !== nuova.moduli.includes(m)).map(m => `${m} ${nuova.moduli.includes(m) ? 'acceso' : 'spento'}`),
+        ...RUOLI.filter(r => prima.ruoli.includes(r) !== nuova.ruoli.includes(r)).map(r => `${r} ${nuova.ruoli.includes(r) ? 'sì' : 'no'}`),
+        ...(prima.attiva !== nuova.attiva ? [nuova.attiva ? 'riattivata' : 'disattivata'] : []),
+        ...(firmaDi(prima) !== firmaDi(nuova) ? [`era «${firmaDi(prima)}»`] : []),
+        ...(prima.tipo !== nuova.tipo ? [`tipo ${nuova.tipo}`] : []),
+      ].join(', ') || 'nessun cambiamento';
+    await identita.registra(chi, prima ? 'persona' : 'aggiungi', firmaDi(nuova), cosa);
+    return risposta(200, { esito: 'ok', persona: { ...nuova, id, firma: firmaDi(nuova) } });
+  }
+
+  async function interruttore(p, chi) {
+    if (typeof p.acceso !== 'boolean') return risposta(400, { esito: 'payload_incompleto', campo: 'acceso' });
+    await identita.impostaInterruttore(p.acceso);
+    await identita.registra(chi, 'interruttore', 'Solo dispositivi registrati', p.acceso ? 'acceso' : 'spento');
+    return risposta(200, { esito: 'ok', soloRegistrati: p.acceso });
+  }
+
+  return {
+    async gestisci(d, chiamata = {}) {
+      const log = { registra: chiamata.registra || registraLog };
+      if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
+      if (!AZIONI_ACCESSO.includes(d.azione)) return risposta(400, { esito: 'payload_incompleto', campo: 'azione' });
+      const v = await identita.verifica(d, { nuovaChiave: d.azione === 'chiedi', log });
+      if (v.rifiuto) return v.rifiuto;
+      try {
+        const c = await identita.contestoDi(v.riga);
+        if (d.azione === 'chiedi') return await chiedi(d, v.riga, v.spki, c);
+        if (d.azione === 'stato') {
+          if (c.abilitato) await identita.ultimoUso(v.riga, log);
+          return await stato(c, v.riga);
+        }
+        if (DI_CHI_AMMINISTRA.includes(d.azione) && !c.amministra) return risposta(403, { esito: 'non_amministratore' });
+        const p = d.parametri || {};
+        const chi = { impronta: d.impronta, firma: c.firma || 'amministratore di scorta', dispositivo: v.riga.Nome || '' };
+        switch (d.azione) {
+          case 'elenco': return await elenco();
+          case 'abilita': return await abilita(p, chi);
+          case 'assegna': return await assegna(p, chi);
+          case 'rinomina': return await rinomina(p, chi);
+          case 'revoca': return await revoca(p, chi);
+          case 'persona': return await salvaPersona(p, chi, c);
+          case 'interruttore': return await interruttore(p, chi);
+          default: return risposta(200, { esito: 'ok', registro: await identita.leggiRegistro() });
+        }
+      } catch (e) {
+        log.registra(`accesso_${d.azione}`, e);
+        return risposta(500, { esito: 'errore_gestione' });
+      }
+    },
+  };
+}

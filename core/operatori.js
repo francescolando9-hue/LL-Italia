@@ -21,7 +21,15 @@
 // Sta nella shell e non in un modulo perché è di tutti: due elenchi separati
 // potrebbero divergere, e un nome presente in un modulo e assente nell'altro
 // sarebbe esattamente il problema che questo file esiste per eliminare.
+//
+// Dalla 0.57.0 (specifica identità §3 e §7) l'elenco vero delle persone è la
+// tabella `Persone` del server, seminata da `PERSONE_INIZIALI` di
+// funzioni/src/identita.js; questo resta per i dispositivi non registrati, e il
+// collaudo funzioni/collaudi/identita.test.js lo confronta con quello. Entrano
+// Roberta (Contabilità) e Alessia (Segreteria): «Nome e ufficio» (Francesco,
+// 07/12/2026), aprono e ricevono le segnalazioni.
 export const OPERATORI = [
+  'Alessia (Segreteria)',
   'Alessio Ferrara',
   'Andrea Gondos',
   'Domenico Caminiti',
@@ -34,6 +42,7 @@ export const OPERATORI = [
   'Paolo Sanzarello',
   'Riccardo Zaccaro',
   'Riunione',
+  'Roberta (Contabilità)',
   'Roberto Borinschi',
   'Rosario Incarbone',
 ];

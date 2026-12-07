@@ -28,136 +28,55 @@
 // Questo file non sa niente di Azure: riceve i telefoni (src/tabelle.js in
 // esercizio, la memoria nei collaudi) e la lista (src/lista-stato-fatture.js,
 // o la lista finta dei collaudi).
-import crypto from 'node:crypto';
+//
+// Dalla 0.57.0 (specifica identità §3 e §4) i telefoni sono i DISPOSITIVI di
+// src/identita.js: la stessa tabella per tutta l'app, con la persona assegnata
+// dal gestionale. Qui resta lo Stato fatture: le azioni di prima (i telefoni
+// ancora alla 0.56.0 le usano), la firma nuova `llitalia-1` e quella vecchia,
+// accettata durante il passaggio. Chi legge: un dispositivo abilitato la cui
+// persona ha lo Stato fatture acceso, o — senza persona, perché abilitato prima
+// della 0.57.0 e non ancora assegnato — come prima.
 import { tokenValido } from './regole.js';
 import { causaErroreLista } from './lista-stato-fatture.js';
+import {
+  creaIdentita, creaNonceVisti, VERSIONE_FIRMA as VERSIONE_UNICA, VERSIONE_FIRMA_STATO_FATTURE, IMPRONTA, ID_DISPOSITIVO, CODICE,
+  testoDaFirmare as testoUnico, nuovoCodice,
+} from './identita.js';
 
-export const FINESTRA_MS = 2 * 60 * 1000;
+export {
+  FINESTRA_MS, ALFABETO_CODICE, ordinato, improntaDi, chiavePubblica, firmaValida, nuovoCodice, creaNonceVisti, amministratoriDa,
+} from './identita.js';
 export const AZIONI = ['chiedi', 'stato', 'abilita', 'revoca', 'elenco-telefoni', 'cerca'];
-export const VERSIONE_FIRMA = 'llitalia-stato-fatture-1';
-const IMPRONTA = /^[A-Za-z0-9_-]{43}$/;
-const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
-const FIRMA = /^[A-Za-z0-9_-]{86}$/;
-const ID_DISPOSITIVO = /^[A-Za-z0-9-]{8,64}$/;
-const CHIAVE_PUBBLICA = /^[A-Za-z0-9_-]{80,200}$/;
-// Il codice della richiesta, mostrato sotto il QR: senza lettere che si
-// confondono (0/O, 1/I/L).
-// Dalla revisione del Designer (0.50.0): il codice si scrive anche a mano,
-// quindi niente caratteri che si confondono — né 0/O, 1/I/L, né 8/B.
-export const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
-const CODICE = /^[ACDEFGHJKMNPQRSTUVWXYZ2345679]{6}$/;
+// La firma di prima (0.50.0–0.56.0), ancora accettata qui.
+export const VERSIONE_FIRMA = VERSIONE_FIRMA_STATO_FATTURE;
+export const VERSIONI_ACCETTATE = [VERSIONE_UNICA, VERSIONE_FIRMA_STATO_FATTURE];
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 
-// --- La stringa che si firma ---------------------------------------------------
-// La stessa, carattere per carattere, in modules/stato-fatture/firma.js: il
-// collaudo 42 le confronta. Oggetti con le chiavi in ordine, così l'ordine in
-// cui l'app ha scritto i parametri non cambia la firma.
-export function ordinato(v) {
-  if (Array.isArray(v)) return v.map(ordinato);
-  if (v && typeof v === 'object') {
-    return Object.fromEntries(Object.keys(v).sort().map(k => [k, ordinato(v[k])]));
-  }
-  return v;
-}
-
-export function testoDaFirmare({ azione, impronta, istante, nonce, parametri }) {
-  return `${VERSIONE_FIRMA}\n${JSON.stringify(ordinato({ azione, impronta, istante, nonce, parametri: parametri || {} }))}`;
-}
-
-// --- Chiavi e firme ----------------------------------------------------------------
-export const improntaDi = spkiB64url => crypto.createHash('sha256').update(Buffer.from(spkiB64url, 'base64url')).digest('base64url');
-
-// La chiave pubblica, solo se è davvero una P-256: un'altra curva o un tipo
-// diverso valgono «chiave non valida».
-export function chiavePubblica(spkiB64url) {
-  let chiave;
-  try {
-    chiave = crypto.createPublicKey({ key: Buffer.from(spkiB64url, 'base64url'), format: 'der', type: 'spki' });
-  } catch {
-    return null;
-  }
-  if (chiave.asymmetricKeyType !== 'ec' || chiave.asymmetricKeyDetails.namedCurve !== 'prime256v1') return null;
-  return chiave;
-}
-
-export function firmaValida(chiave, testo, firmaB64url) {
-  try {
-    return crypto.verify('sha256', Buffer.from(testo, 'utf8'), { key: chiave, dsaEncoding: 'ieee-p1363' }, Buffer.from(firmaB64url, 'base64url'));
-  } catch {
-    return false;
-  }
-}
-
-export function nuovoCodice(casuale = crypto.randomBytes) {
-  const byte = casuale(6);
-  return [...byte].map(b => ALFABETO_CODICE[b % ALFABETO_CODICE.length]).join('');
-}
-
-// I nonce visti, finché non scade la loro finestra. Stanno nella memoria
-// dell'istanza: vedi i punti aperti del ritorno 0.50.0 (più istanze).
-export function creaNonceVisti() {
-  const visti = new Map(); // nonce → scade (ms)
-  return {
-    visti,
-    // Vero se il nonce è nuovo (e da ora è visto).
-    segna(nonce, ora) {
-      for (const [n, scade] of visti) if (scade < ora) visti.delete(n);
-      if (visti.has(nonce)) return false;
-      visti.set(nonce, ora + 2 * FINESTRA_MS);
-      return true;
-    },
-  };
-}
-
-export const amministratoriDa = testo => String(testo || '').split(',').map(s => s.trim()).filter(s => IMPRONTA.test(s));
+// La stringa della firma di prima (i telefoni alla 0.56.0, e il collaudo 42) e
+// quella unica (dalla 0.57.0).
+export const testoDaFirmare = d => testoUnico(d, VERSIONE_FIRMA_STATO_FATTURE);
+export const testoDaFirmareUnica = d => testoUnico(d, VERSIONE_UNICA);
 
 // --- La funzione ------------------------------------------------------------------
+// `telefoni` è la tabella dei dispositivi (in esercizio `Dispositivi`);
+// `vecchiTelefoni` quella dello Stato fatture, letta solo per la migrazione.
+// `identita` si passa quando è condivisa con l'accesso e le segnalazioni.
 export function creaStatoFatture({
-  telefoni, lista, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
+  telefoni, vecchiTelefoni = null, identita = null, lista, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
 }) {
-  const admin = new Set(amministratori);
-  const eAdmin = impronta => admin.has(impronta);
-  const abilitato = riga => Boolean(riga) && (riga.partizione === 'abilitati' || (eAdmin(riga.impronta) && riga.partizione !== 'revocati'));
+  const id = identita || creaIdentita({
+    dispositivi: telefoni, vecchiTelefoni, amministratori, nonce, ora,
+  });
+  telefoni = id.dispositivi; // eslint-disable-line no-param-reassign
+  const eAdmin = impronta => id.scorta.has(impronta);
+  const abilitato = riga => id.abilitato(riga);
 
-  // Le tre serrature del corpo: token, campi, firma. Restituisce la riga del
-  // telefono (o, per `chiedi`, la chiave che porta) oppure la risposta di rifiuto.
+  // Le tre serrature del corpo: token, campi, firma.
   async function verifica(d, log) {
     if (!d || !tokenValido(token, d.token)) return { rifiuto: risposta(401, { esito: 'token_non_valido' }) };
     if (!AZIONI.includes(d.azione)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'azione' }) };
-    for (const [campo, forma] of [['impronta', IMPRONTA], ['nonce', NONCE], ['firma', FIRMA]]) {
-      if (!forma.test(String(d[campo] || ''))) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo }) };
-    }
-    if (!Number.isSafeInteger(d.istante)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'istante' }) };
-    if (d.parametri !== undefined && (typeof d.parametri !== 'object' || d.parametri === null || Array.isArray(d.parametri))) {
-      return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'parametri' }) };
-    }
-    const adesso = ora();
-    if (Math.abs(adesso - d.istante) > FINESTRA_MS) return { rifiuto: risposta(401, { esito: 'istante_fuori_finestra', scarto: adesso - d.istante }) };
-
-    let riga = null;
-    let spki;
-    try {
-      riga = await telefoni.leggi(d.impronta);
-    } catch (e) {
-      log.registra('telefoni_lettura', e);
-      return { rifiuto: risposta(500, { esito: 'errore_telefoni' }) };
-    }
-    if (d.azione === 'chiedi') {
-      spki = String(d.chiavePubblica || '');
-      if (!CHIAVE_PUBBLICA.test(spki)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'chiavePubblica' }) };
-      if (improntaDi(spki) !== d.impronta) return { rifiuto: risposta(400, { esito: 'impronta_diversa' }) };
-    } else {
-      if (!riga) return { rifiuto: risposta(403, { esito: 'telefono_sconosciuto' }) };
-      spki = riga.ChiavePubblica;
-    }
-    const chiave = chiavePubblica(spki);
-    if (!chiave) return { rifiuto: risposta(400, { esito: 'chiave_non_valida' }) };
-    if (!firmaValida(chiave, testoDaFirmare(d), d.firma)) return { rifiuto: risposta(401, { esito: 'firma_non_valida' }) };
-    // Il nonce si segna solo DOPO la firma: richieste non firmate non devono
-    // poter riempire la memoria dei nonce.
-    if (!nonce.segna(d.nonce, adesso)) return { rifiuto: risposta(401, { esito: 'nonce_ripetuto' }) };
-    return { riga, spki };
+    return id.verifica(d, { versioni: VERSIONI_ACCETTATE, nuovaChiave: d.azione === 'chiedi', log: { registra: (passo, e) => log.registra(passo.replace('dispositivi', 'telefoni'), e) } });
   }
 
   async function chiedi(d, riga, spki, log) {
@@ -182,13 +101,13 @@ export function creaStatoFatture({
     return risposta(200, { esito: 'in_attesa', codice });
   }
 
-  async function abilitaORevoca(d, chi, log) {
-    if (!eAdmin(d.impronta)) return risposta(403, { esito: 'non_amministratore' });
+  async function abilitaORevoca(d, chi, log, c) {
+    if (!c.amministra) return risposta(403, { esito: 'non_amministratore' });
     const p = d.parametri || {};
     if (!IMPRONTA.test(String(p.telefono || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'telefono' });
     let riga;
     try {
-      riga = await telefoni.leggi(p.telefono);
+      riga = await id.dispositivo(p.telefono);
     } catch (e) {
       log.registra('telefoni_lettura', e);
       return risposta(500, { esito: 'errore_telefoni' });
@@ -213,10 +132,11 @@ export function creaStatoFatture({
     }
   }
 
-  async function elencoTelefoni(d, log) {
-    if (!eAdmin(d.impronta)) return risposta(403, { esito: 'non_amministratore' });
+  async function elencoTelefoni(d, log, c) {
+    if (!c.amministra) return risposta(403, { esito: 'non_amministratore' });
     let righe;
     try {
+      await id.migra();
       righe = await telefoni.elenca();
     } catch (e) {
       log.registra('telefoni_lettura', e);
@@ -239,8 +159,8 @@ export function creaStatoFatture({
     return risposta(200, { esito: 'ok', abilitati: di('abilitati'), inAttesa: di('in-attesa'), revocati: di('revocati') });
   }
 
-  async function cerca(d, riga, log) {
-    if (!abilitato(riga)) return risposta(403, { esito: 'non_abilitato' });
+  async function cerca(d, riga, log, c) {
+    if (!c.statoFatture) return risposta(403, { esito: 'non_abilitato' });
     const p = d.parametri || {};
     const filtri = {};
     if (p.cantiere) {
@@ -259,7 +179,7 @@ export function creaStatoFatture({
     if (Object.keys(filtri).length === 0) return risposta(400, { esito: 'filtro_mancante' });
     if (p.continua !== undefined && p.continua !== '' && !lista.continuaValido(p.continua)) return risposta(400, { esito: 'payload_incompleto', campo: 'continua' });
     // Il registro: chi ha guardato cosa (non i risultati).
-    log.accesso(`cerca impronta=${d.impronta} nome=${JSON.stringify(riga.Nome || '')} filtri=${JSON.stringify(filtri)}${p.continua ? ' (altre)' : ''}`);
+    log.accesso(`cerca impronta=${d.impronta} nome=${JSON.stringify(riga.Nome || '')}${c.firma ? ` persona=${JSON.stringify(c.firma)}` : ''} filtri=${JSON.stringify(filtri)}${p.continua ? ' (altre)' : ''}`);
     let esito;
     try {
       esito = await lista.cerca(filtri, p.continua || '');
@@ -286,16 +206,25 @@ export function creaStatoFatture({
       const v = await verifica(d, log);
       if (v.rifiuto) return v.rifiuto;
       const { riga, spki } = v;
+      if (d.azione === 'chiedi') return chiedi(d, riga, spki, log);
+      let c;
+      try {
+        c = await id.contestoDi(riga);
+      } catch (e) {
+        log.registra('persone_lettura', e);
+        return risposta(500, { esito: 'errore_telefoni' });
+      }
       switch (d.azione) {
-        case 'chiedi': return chiedi(d, riga, spki, log);
+        // `abilitato` qui vuol dire «legge lo Stato fatture»: la tessera in
+        // home dipende da questo. `persona` dalla 0.57.0, per chi è registrato.
         case 'stato': return risposta(200, {
-          esito: 'ok', abilitato: abilitato(riga), amministratore: eAdmin(d.impronta), partizione: riga.partizione, nome: riga.Nome || '',
-          codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '', stati: lista.STATI,
+          esito: 'ok', abilitato: c.statoFatture, amministratore: c.amministra, partizione: riga.partizione, nome: riga.Nome || '',
+          codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '', stati: lista.STATI, persona: c.firma,
         });
         case 'abilita':
-        case 'revoca': return abilitaORevoca(d, d.impronta, log);
-        case 'elenco-telefoni': return elencoTelefoni(d, log);
-        default: return cerca(d, riga, log);
+        case 'revoca': return abilitaORevoca(d, d.impronta, log, c);
+        case 'elenco-telefoni': return elencoTelefoni(d, log, c);
+        default: return cerca(d, riga, log, c);
       }
     },
   };
