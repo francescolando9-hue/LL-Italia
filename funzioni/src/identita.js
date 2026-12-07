@@ -477,5 +477,7 @@ export function creaIdentita({
     registra,
     leggiRegistro,
     dispositivi,
+    // Gli inviti (dalla 0.58.0) stanno nella tabella della gestione.
+    gestione,
   };
 }
