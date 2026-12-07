@@ -1,29 +1,37 @@
-// Il modulo Stato fatture (dalla 0.50.0, specifica 0.50.0 §6, con i
-// chiarimenti dello sviluppo confermati il 03/12/2026: richiesta dal link
-// diretto, nomi più Segreteria e Contabilità solo lì).
+/// Il modulo Stato fatture (dalla 0.50.0, specifica 0.50.0 §6). Dalla 0.57.0
+// (specifica identità §5 e §6) la richiesta è la registrazione del dispositivo
+// e l'abilitazione si fa dal gestionale: chi legge lo decide il modulo «Stato
+// fatture» della persona assegnata.
 //
-// Il flow finto risponde con la funzione VERA (funzioni/src/stato-fatture.js)
-// su una tabella dei telefoni in memoria e sulla lista finta di 6.000 righe
-// inventate (funzioni/collaudi/lista-finta.js), che fa la soglia delle 5.000
-// come SharePoint. Le chiavi dei telefoni sono quelle vere di WebCrypto dei
-// browser del collaudo; nessuna chiave su disco.
+// Il flow finto risponde con le funzioni VERE (funzioni/src/stato-fatture.js e
+// accesso.js, sulla stessa identità) su tabelle in memoria e sulla lista finta
+// di 6.000 righe inventate (funzioni/collaudi/lista-finta.js), che fa la soglia
+// delle 5.000 come SharePoint. Le chiavi dei telefoni sono quelle vere di
+// WebCrypto dei browser del collaudo; nessuna chiave su disco.
 //
-// Telefoni: P (Paolo, mai chiesto), F (Francesco, amministratore), A
-// (Maurizio), G (Giovanni), S (Segreteria, browser del PC a 1280×800).
+// Dispositivi: P (Paolo, mai registrato), F (Francesco, amministratore), A
+// (Maurizio), G (Giovanni), S (Alessia della Segreteria, browser del PC a
+// 1280×800).
 //
-// PREVISIONE, scritta prima di girarlo:
+// PREVISIONE, scritta prima di girarlo (0.57.0):
 //  §6.1  P: home con 3 tessere e nessuna «Stato fatture», nelle impostazioni
-//        solo «Chiedi l'accesso» (dalla 0.56.0), 0 richieste alla funzione all'avvio, nessuna chiave creata; dal
-//        link vede «chiedi l'accesso»; dopo la richiesta `cerca` dà
-//        `non_abilitato` (403) e la tessera non c'è;
-//  §6.2  A chiede (QR e codice a video), F inquadra il QR dello schermo di A
-//        (letto dai PIXEL col lettore indipendente collaudi/qr-lettore.js) e
-//        abilita: A ha la tessera, cerca MNG → 50 righe, «Altre» → 100, «Lista
-//        aggiornata il 02/12/2026 21:00», totale in euro; F revoca (due tocchi):
-//        A cerca → frase «non è abilitato», la tessera sparisce;
+//        «Questo dispositivo» non registrato e niente «Gestione», 0 richieste
+//        alle funzioni all'avvio, nessuna chiave creata; dal link arriva a
+//        `#/registrazione?da=stato-fatture`, senza tendina dei nomi; dopo la
+//        richiesta `cerca` dà `non_abilitato` (403) e la tessera non c'è;
+//  F     si registra, il PC 24/7 lo mette fra gli amministratori (scorta), si
+//        abilita da solo dal gestionale come Francesco Lando e cerca;
+//  §6.2  A si registra (QR LLID1 e codice a video), F inquadra il QR dello
+//        schermo di A (letto dai PIXEL col lettore indipendente
+//        collaudi/qr-lettore.js), sceglie Maurizio Lando e abilita; A registrato
+//        senza tessera finché F non gli accende lo Stato fatture («Salvato»);
+//        poi A cerca MNG → 50 righe, «Altre» → 100, «Lista aggiornata il
+//        02/12/2026 21:00», totale in euro; F revoca (due tocchi): A torna alla
+//        registrazione, `cerca` → 403, la tessera sparisce;
 //  §6.3  G, abilitato ma non amministratore: `abilita`, `revoca`,
-//        `elenco-telefoni` → `non_amministratore`; G non ha la voce nelle
-//        impostazioni, F sì;
+//        `elenco-telefoni` dello Stato fatture ed `elenco`, `revoca` di
+//        `accesso` → `non_amministratore`; G non ha «Gestione» nelle
+//        impostazioni e #/gestione gli dice «Solo chi amministra»;
 //  §6.4  dal browser di A: firma alterata 401 `firma_non_valida`, istante di 3
 //        minuti fa 401 `istante_fuori_finestra`, nonce ripetuto 401
 //        `nonce_ripetuto`; orologio di A avanti di 3 minuti → la frase dell'ora;
@@ -38,8 +46,8 @@
 //        bersagli ≥ 44×44, nessuno scorrimento orizzontale, 0 errori console;
 //  in più: senza rete e col server spento «Serve la connessione.» e niente di
 //  più; ogni esito della funzione ha la sua frase; la stringa firmata è uguale
-//  nell'app e nelle funzioni; S dal PC chiede senza passare dal benvenuto, col
-//  nome «Segreteria».
+//  nell'app e nelle funzioni; S dal PC si registra senza passare dal benvenuto
+//  e, assegnata ad Alessia (Segreteria), firma con quel nome.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -91,14 +99,17 @@ async function apri(browser, app, flow, { autore = '', opzioni = {}, lettore = f
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
 
 async function tessere(p, app) {
+  // Si ricarica: con lo stesso indirizzo la home resterebbe quella disegnata
+  // prima, e si conterebbero le tessere vecchie (come nel 49).
   await p.goto(app.indirizzo + '/index.html#/home');
+  await p.reload();
   await p.waitForSelector('.griglia-moduli');
   return p.$$eval('.griglia-moduli .tessera', t => t.map(a => a.getAttribute('href')));
 }
 
 // Il QR a video, campionato dai pixel dello schermo, e letto.
-async function leggiQrDalloSchermo(p) {
-  const elemento = await p.$('#sf-qr svg');
+async function leggiQrDalloSchermo(p, dove = '#reg-qr') {
+  const elemento = await p.$(`${dove} svg`);
   // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
   await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
   const png = await elemento.screenshot();
@@ -200,13 +211,15 @@ async function misura(registro, p, nome, { ambito = '#vista' } = {}) {
 }
 
 module.exports = {
-  nome: 'Stato fatture: telefono chiave, abilitazione col QR, ricerca a pagine, niente copie',
+  nome: 'Stato fatture: registrazione e gestionale, abilitazione col QR, ricerca a pagine, niente copie',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni');
     const imp = f => import(pathToFileURL(path.join(base, f)).href);
     const sfMod = await imp('src/stato-fatture.js');
-    const { creaTelefoniInMemoria } = await imp('src/tabelle.js');
+    const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
+    const idMod = await imp('src/identita.js');
+    const { creaAccesso } = await imp('src/accesso.js');
     const { creaListaStatoFatture } = await imp('src/lista-stato-fatture.js');
     const { creaListaFinta } = await imp('collaudi/lista-finta.js');
     const regole = await imp('src/regole.js');
@@ -220,14 +233,19 @@ module.exports = {
     const nonce = sfMod.creaNonceVisti();
     const registroFunzioni = [];
     const accessi = [];
-    let amministratori = [];
-    const crea = () => sfMod.creaStatoFatture({
-      telefoni, lista, token: TOKEN, amministratori, nonce,
+    // Dalla 0.57.0 i telefoni sono i dispositivi dell'identità, condivisa con la
+    // funzione `accesso` (registrazione e gestionale).
+    const identita = idMod.creaIdentita({
+      dispositivi: telefoni, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), nonce,
+    });
+    const sf = sfMod.creaStatoFatture({
+      telefoni, identita, lista, token: TOKEN, nonce,
       registra: (passo, e) => registroFunzioni.push(`${passo}: ${e && e.message}`),
       accesso: t => accessi.push(t),
     });
-    let sf = crea();
+    const acc = creaAccesso({ identita, token: TOKEN });
     const chiamate = [];
+    const chiamateAccesso = [];
     let ritardoCerca = 0;
     flow.stato.risposte = async (dati, _n, url) => {
       if (url.startsWith('/stato-fatture')) {
@@ -235,7 +253,11 @@ module.exports = {
         chiamate.push({ azione: dati && dati.azione, impronta: dati && dati.impronta });
         return sf.gestisci(dati);
       }
-      return regole.leggi(dati, archivio, { token: TOKEN });
+      if (url.startsWith('/accesso')) {
+        chiamateAccesso.push(dati && dati.azione);
+        return acc.gestisci(dati);
+      }
+      return regole.leggi(dati, archivio, { token: TOKEN, identita });
     };
     const tuttiGliErrori = [];
     const conErrori = t => { tuttiGliErrori.push(t.errori); return t; };
@@ -247,28 +269,28 @@ module.exports = {
     const tP = await tessere(P.pagina, app);
     registro.controlla('home di P: 3 tessere, nessuna «Stato fatture»', tP.length === 3 && !tP.includes('#/stato-fatture'), tP.join(' '));
     await P.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
-    await P.pagina.waitForSelector('#modulo-impostazioni');
+    await P.pagina.waitForSelector('#questo-dispositivo');
     await P.pagina.waitForTimeout(300);
-    // Dalla 0.56.0 (Francesco, 07/12/2026: «Voce in Impostazioni») chi non è abilitato ha la voce per chiedere
-    // l'accesso, che non tocca la rete; mai «Telefoni abilitati».
-    registro.controlla('impostazioni di P: solo la voce «Chiedi l\'accesso», niente «Telefoni abilitati»', Boolean(await P.pagina.$('#sf-voce-richiesta')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')));
-    registro.controlla('all\'avvio di P: 0 richieste alla funzione', chiamate.length === 0, String(chiamate.length));
+    // Dalla 0.57.0 (specifica identità §5): nelle impostazioni «Questo
+    // dispositivo» con «Non registrato»; niente voce dello Stato fatture, niente
+    // «Gestione» per chi non amministra.
+    registro.controlla('impostazioni di P: «Questo dispositivo» non registrato, niente «Gestione» né «Telefoni abilitati»',
+      /Non registrato/.test(await testo(P.pagina, '#questo-dispositivo')) && !(await P.pagina.$('#riquadro-gestione')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')), await testo(P.pagina, '#questo-dispositivo'));
+    registro.controlla('all\'avvio di P: 0 richieste allo Stato fatture e ad «accesso»', chiamate.length === 0 && chiamateAccesso.length === 0, `${chiamate.length} + ${chiamateAccesso.length}`);
     const dbP = await P.pagina.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
-    registro.controlla('P: nessuna chiave creata (database del dispositivo non aperto per lo Stato fatture)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
+    registro.controlla('P: nessuna chiave creata (database del dispositivo non aperto)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
     await P.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await P.pagina.waitForSelector('#sf-richiesta');
-    registro.controlla('dal link P vede «chiedi l\'accesso»', /chiedi l'accesso/i.test(await testo(P.pagina, '#sf-richiesta h2')));
-    // Nessun nome scelto in partenza, nemmeno quello dell'app (osservazione 10
-    // del Designer), e «Chiedi l'accesso» fermo finché non si sceglie.
-    const partenzaP = await P.pagina.evaluate(() => {
-      const s = document.querySelector('#sf-nome');
-      return { valore: s.value, testo: s.options[s.selectedIndex].text, fermo: document.querySelector('#sf-chiedi').disabled };
-    });
-    registro.controlla('il nome parte da «Scegli il tuo nome», nessuno scelto, «Chiedi l\'accesso» fermo', partenzaP.valore === '' && partenzaP.testo === 'Scegli il tuo nome' && partenzaP.fermo, JSON.stringify(partenzaP));
-    await P.pagina.selectOption('#sf-nome', 'Paolo Sanzarello');
-    registro.controlla('scelto il nome, «Chiedi l\'accesso» si accende', !(await P.pagina.$eval('#sf-chiedi', b => b.disabled)));
-    await P.pagina.click('#sf-chiedi');
-    await P.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
+    await P.pagina.waitForSelector('#reg-chiedi');
+    registro.controlla('dal link P arriva alla registrazione, con l\'avviso dello Stato fatture', P.pagina.url().endsWith('#/registrazione?da=stato-fatture') && /Per lo Stato fatture registra questo dispositivo/.test(await testo(P.pagina, '#reg-da-stato-fatture')), P.pagina.url());
+    // Il nome del dispositivo si scrive (niente tendina dei nomi delle persone):
+    // «Chiedi la registrazione» fermo sotto i 3 caratteri.
+    registro.controlla('nessuna tendina dei nomi; «Chiedi la registrazione» fermo a campo vuoto', !(await P.pagina.$('#vista select')) && await P.pagina.$eval('#reg-chiedi', b => b.disabled));
+    await P.pagina.fill('#reg-nome', 'Te');
+    registro.controlla('2 caratteri: ancora fermo', await P.pagina.$eval('#reg-chiedi', b => b.disabled));
+    await P.pagina.fill('#reg-nome', 'Telefono di prova P');
+    registro.controlla('scritto il nome, «Chiedi la registrazione» si accende', !(await P.pagina.$eval('#reg-chiedi', b => b.disabled)));
+    await P.pagina.click('#reg-chiedi');
+    await P.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
     const cercaP = await P.pagina.evaluate(async () => {
       const s = await import('./modules/stato-fatture/servizio.js');
       try { await s.chiama('cerca', { cantiere: 'MNG' }); return 'risposta'; } catch (e) { return `${e.caso} ${e.stato}`; }
@@ -278,41 +300,53 @@ module.exports = {
     registro.controlla('P in attesa: ancora nessuna tessera', !tP2.includes('#/stato-fatture'), tP2.join(' '));
 
     // --- F, l'amministratore --------------------------------------------------------------
-    registro.titolo('Francesco chiede, e il PC 24/7 scrive la sua impronta fra gli amministratori');
+    registro.titolo('Francesco si registra, il PC 24/7 lo mette fra gli amministratori, e si abilita dal gestionale');
     const F = conErrori(await apri(browser, app, flow, { autore: 'Francesco Lando', lettore: true }));
     await aiuto.attendiInstallazione(F.pagina);
-    await F.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await F.pagina.waitForSelector('#sf-chiedi');
-    await F.pagina.selectOption('#sf-nome', 'Francesco Lando');
-    await F.pagina.click('#sf-chiedi');
-    await F.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
-    const impF = (await F.pagina.$eval('#sf-qr', e => e.dataset.contenuto)).split(':')[1];
+    await F.pagina.goto(app.indirizzo + '/index.html#/registrazione');
+    await F.pagina.waitForSelector('#reg-chiedi');
+    await F.pagina.fill('#reg-nome', 'Telefono di prova F');
+    await F.pagina.click('#reg-chiedi');
+    await F.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
+    const [, impF, codiceF] = (await F.pagina.$eval('#reg-qr', e => e.dataset.contenuto)).split(':');
     registro.controlla('l\'impronta di F è nella tabella, partizione in-attesa', telefoni.righe.has(`in-attesa|${impF}`));
-    amministratori = [impF];
-    sf = crea();
-    await F.pagina.click('#sf-controlla');
-    await F.pagina.waitForSelector('#sf-ricerca', { timeout: 20000 });
-    registro.controlla('F, amministratore, entra nella ricerca', true);
+    identita.scorta.add(impF);
+    await F.pagina.evaluate(async () => (await import('./core/accesso.js')).ricontrollaAccesso({ forza: true }));
+    await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+    // Il dispositivo di scorta in attesa vale abilitato: per il server è già
+    // dentro, e nel gestionale sta fra i «Dispositivi da assegnare», non fra le
+    // richieste (niente codice da rileggere su sé stesso).
+    await F.pagina.waitForSelector(`[data-assegna="${impF}"]`, { timeout: 20000 });
+    registro.controlla('F di scorta: fra i «Dispositivi da assegnare», non fra le richieste', !(await F.pagina.$(`[data-richiesta="${impF}"]`)) && /^[A-Z2-9]{6}$/.test(codiceF));
+    await F.pagina.selectOption(`[data-assegna-a="${impF}"]`, 'francesco-lando');
+    await F.pagina.click(`[data-assegna="${impF}"]`);
+    await aiuto.attendi(F.pagina, i => !document.querySelector(`[data-assegna="${i}"]`) && Boolean(document.querySelector('#g-richieste')), 'F assegnato', 20000, impF);
+    const rigaF = [...telefoni.righe.values()].find(r => r.impronta === impF);
+    registro.controlla('F assegnato a Francesco Lando', Boolean(rigaF) && rigaF.Persona === 'francesco-lando', JSON.stringify(rigaF && { p: rigaF.partizione, persona: rigaF.Persona }));
+    await F.pagina.evaluate(async () => (await import('./core/accesso.js')).ricontrollaAccesso({ forza: true }));
+    await F.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
+    await F.pagina.waitForSelector('#sf-cerca', { timeout: 20000 });
+    registro.controlla('F, amministratore con lo Stato fatture acceso, entra nella ricerca', true);
     await F.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
-    await F.pagina.waitForSelector('#sf-voce-telefoni', { timeout: 10000 }).catch(() => {});
-    registro.controlla('impostazioni di F: la voce «Telefoni abilitati»', Boolean(await F.pagina.$('#sf-voce-telefoni')));
-    await misura(registro, F.pagina, '06-impostazioni-di-francesco', { ambito: '.in-impostazioni[data-modulo="stato-fatture"]' });
+    await F.pagina.waitForSelector('#riquadro-gestione', { timeout: 10000 }).catch(() => {});
+    registro.controlla('impostazioni di F: «Questo dispositivo è di Francesco Lando» e il riquadro «Gestione»',
+      Boolean(await F.pagina.$('#riquadro-gestione')) && /Questo dispositivo è di Francesco Lando/.test(await testo(F.pagina, '#dispositivo-di')), await testo(F.pagina, '#dispositivo-di'));
+    await misura(registro, F.pagina, '06-impostazioni-di-francesco', { ambito: null });
 
     // --- §6.2 A chiede, F inquadra e abilita ---------------------------------------------------
-    registro.titolo('§6.2 A chiede, F inquadra il QR dallo schermo di A e abilita; A cerca');
+    registro.titolo('§6.2 A si registra, F inquadra il QR dallo schermo di A, abilita e accende lo Stato fatture; A cerca');
     const A = conErrori(await apri(browser, app, flow, { autore: 'Maurizio Lando' }));
     await aiuto.attendiInstallazione(A.pagina);
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await A.pagina.waitForSelector('#sf-chiedi');
-    await misura(registro, A.pagina, '01-chiedi-l-accesso');
-    await A.pagina.selectOption('#sf-nome', 'Maurizio Lando');
-    await A.pagina.click('#sf-chiedi');
-    await A.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
-    registro.controlla('A: «Fai inquadrare a Francesco» e il codice', /Fai inquadrare a Francesco/.test(await testo(A.pagina, '#sf-qr-scheda')) && CODICE_RE.test(await testo(A.pagina, '#sf-codice')));
-    const contenutoA = await A.pagina.$eval('#sf-qr', e => e.dataset.contenuto);
-    // Dalla 0.51.0 il QR si legge dai pixel nei DUE temi: nero su bianco, col suo
-    // margine bianco, anche con la pagina blu-notte (capitolo «App di cantiere»,
-    // «Tema scuro» e «QR»).
+    await A.pagina.waitForSelector('#reg-chiedi');
+    await misura(registro, A.pagina, '01-registra-questo-dispositivo', { ambito: null });
+    await A.pagina.fill('#reg-nome', 'Telefono di prova A');
+    await A.pagina.click('#reg-chiedi');
+    await A.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
+    registro.controlla('A: «Fai inquadrare a Francesco» e il codice', /Fai inquadrare a Francesco/.test(await testo(A.pagina, '#registrazione')) && CODICE_RE.test(await testo(A.pagina, '#reg-codice')), await testo(A.pagina, '#reg-codice'));
+    const contenutoA = await A.pagina.$eval('#reg-qr', e => e.dataset.contenuto);
+    // Il QR si legge dai pixel nei DUE temi: nero su bianco, col suo margine
+    // bianco, anche con la pagina blu-notte (capitolo «App di cantiere», «QR»).
     for (const tema of ['chiaro', 'scuro']) {
       await A.pagina.evaluate(t => window.temaApp.imposta(t), tema);
       for (const [w, h] of [[390, 844], [360, 800]]) {
@@ -327,48 +361,65 @@ module.exports = {
         registro.dice(`QR di A a ${w}×${h}, tema ${tema}`, `versione ${lettura.versione}, livello ${lettura.livello}, ${lettura.pxModulo.toFixed(1)} px per modulo`);
         registro.controlla(`§6.9 QR leggibile a ${w}×${h}, tema ${tema}: letto dai pixel, uguale alla richiesta`, lettura.testo === contenutoA, lettura.testo);
         registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, ogni modulo del QR è di almeno 3 px`, lettura.pxModulo >= 3, lettura.pxModulo.toFixed(2));
-        // Capitolo «QR» (0.51.1): 8 px per modulo dove entra, altrimenti il più grande che entra
-        // (33 moduli + 4 di margine per lato = 41 nella larghezza del riquadro).
-        const utile = await A.pagina.$eval('#sf-qr', e => e.getBoundingClientRect().width);
+        // Capitolo «QR»: 8 px per modulo dove entra, altrimenti il più grande che
+        // entra (33 moduli + 4 di margine per lato = 41 nella larghezza del riquadro).
+        const utile = await A.pagina.$eval('#reg-qr', e => e.getBoundingClientRect().width);
         const atteso = Math.min(8, utile / 41) - 0.1;
         registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, il modulo del QR è di ${Math.min(8, utile / 41).toFixed(2)} px (8 dove entra, altrimenti il più grande che entra su ${Math.round(utile)} px)`, lettura.pxModulo >= atteso, `${lettura.pxModulo.toFixed(2)} px, atteso ≥ ${atteso.toFixed(2)}`);
-        // Capitolo «App di cantiere», «QR»: margine bianco di almeno 4 moduli su
-        // tutti i lati, misurato dai pixel (il più stretto dei quattro).
         registro.controlla(`§6.9 a ${w}×${h}, tema ${tema}, zona bianca attorno al QR ≥ 4 moduli per lato (tolleranza: un pixel di bordo sfumato)`, lettura.margineModuli >= 3.85, `${(lettura.margineModuli || 0).toFixed(2)} moduli`);
       }
-      const riquadro = await A.pagina.$eval('#sf-qr', e => ({ fondo: getComputedStyle(e).backgroundColor, pagina: getComputedStyle(document.body).backgroundColor }));
+      const riquadro = await A.pagina.$eval('#reg-qr', e => ({ fondo: getComputedStyle(e).backgroundColor, pagina: getComputedStyle(document.body).backgroundColor }));
       registro.controlla(`il riquadro del QR resta bianco col tema ${tema} (pagina ${riquadro.pagina})`, riquadro.fondo === 'rgb(255, 255, 255)', riquadro.fondo);
     }
     await A.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
     await A.pagina.setViewportSize({ width: 390, height: 844 });
-    registro.controlla('il QR porta solo prefisso, impronta e codice', new RegExp(`^LLISF1:[A-Za-z0-9_-]{43}:${CODICE_RE.source.slice(1)}`).test(contenutoA), contenutoA);
-    await misura(registro, A.pagina, '02-qr-fai-inquadrare-a-francesco');
+    registro.controlla('il QR porta solo prefisso, impronta e codice', new RegExp(`^LLID1:[A-Za-z0-9_-]{43}:${CODICE_RE.source.slice(1)}`).test(contenutoA), contenutoA);
+    await misura(registro, A.pagina, '02-qr-fai-inquadrare-a-francesco', { ambito: null });
     const lettoDaA = (await leggiQrDalloSchermo(A.pagina)).testo;
+    const [, impA, codiceA] = contenutoA.split(':');
 
-    await F.pagina.goto(app.indirizzo + '/index.html#/stato-fatture/telefoni');
-    await F.pagina.waitForSelector('#sf-in-attesa .sf-telefono', { timeout: 20000 });
-    const attesa = await testo(F.pagina, '#sf-in-attesa');
-    registro.controlla('F: «In attesa» mostra Maurizio Lando, e non Francesco', attesa.includes('Maurizio Lando') && !attesa.includes('Francesco Lando'), attesa.replace(/\s+/g, ' ').slice(0, 160));
+    await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+    await F.pagina.waitForSelector(`[data-richiesta="${impA}"]`, { timeout: 20000 });
+    const attesa = await testo(F.pagina, '#g-richieste');
+    registro.controlla('F: fra le richieste «Telefono di prova A», e non F', attesa.includes('Telefono di prova A') && !attesa.includes('Telefono di prova F'), attesa.replace(/\s+/g, ' ').slice(0, 160));
     // Il codice lo legge Francesco sullo schermo di A: né a video né nella
     // pagina di F (attributi compresi) deve arrivare dal server.
-    const paginaF = await F.pagina.content();
-    registro.controlla('F: il codice di A non arriva dal server (né a video né nella pagina)', !paginaF.includes(contenutoA.split(':')[2]), contenutoA.split(':')[2]);
-    const abilitatiF = await testo(F.pagina, '#sf-abilitati');
-    registro.controlla('F: fra gli abilitati Francesco Lando «amministratore», senza «Revoca»', /Francesco Lando[\s\S]*amministratore/.test(abilitatiF) && (await F.pagina.$$(`[data-revoca="${impF}"]`)).length === 0, abilitatiF.replace(/\s+/g, ' ').slice(0, 120));
+    registro.controlla('F: il codice di A non arriva dal server (né a video né nella pagina)', !(await F.pagina.content()).includes(codiceA), codiceA);
     await F.pagina.evaluate(t => { window.__qrDaLeggere = t; }, lettoDaA);
-    await F.pagina.click('#sf-inquadra');
-    await F.pagina.waitForSelector('#sf-abilita-letto', { timeout: 20000 });
-    const trovato = await testo(F.pagina, '#sf-trovato');
-    registro.controlla('letto il QR: nome e data della richiesta, poi «Abilita»', /Maurizio Lando/.test(trovato) && /Richiesta del \d{2}\/\d{2}\/\d{4}/.test(trovato), trovato.replace(/\s+/g, ' '));
-    registro.controlla('fotocamera chiusa dopo la lettura', await F.pagina.$eval('#sf-lettore', e => e.classList.contains('nascosto')));
-    await misura(registro, F.pagina, '05-telefono-inquadrato');
-    await F.pagina.click('#sf-abilita-letto');
-    await aiuto.attendi(F.pagina, () => /Maurizio Lando/.test((document.querySelector('#sf-abilitati') || {}).innerText || ''), 'A fra gli abilitati', 20000);
-    const impA = contenutoA.split(':')[1];
-    registro.controlla('A in `abilitati`, non più in attesa', telefoni.righe.has(`abilitati|${impA}`) && !telefoni.righe.has(`in-attesa|${impA}`));
+    await F.pagina.click('#g-inquadra');
+    await F.pagina.waitForSelector(`[data-richiesta="${impA}"] .codice-letto`, { timeout: 20000 });
+    const trovato = await testo(F.pagina, `[data-richiesta="${impA}"]`);
+    registro.controlla('letto il QR: la riga di A col codice letto e «Richiesta trovata»', trovato.includes(codiceA) && /Richiesta trovata/.test(await testo(F.pagina, '#g-esito-qr')), trovato.replace(/\s+/g, ' '));
+    registro.controlla('fotocamera chiusa dopo la lettura', await F.pagina.$eval('#g-lettore', e => e.classList.contains('nascosto')));
+    // Senza persona non si abilita: la frase sotto la riga, nessuna richiesta.
+    const abilitaPrima = chiamateAccesso.filter(a => a === 'abilita').length;
+    await F.pagina.click(`[data-abilita="${impA}"]`);
+    registro.controlla('«Abilita» senza persona: «Scegli la persona.», nessun «abilita» al server', /Scegli la persona\./.test(await testo(F.pagina, `[data-richiesta="${impA}"] .g-esito-riga`)) && chiamateAccesso.filter(a => a === 'abilita').length === abilitaPrima);
+    await F.pagina.selectOption(`[data-persona-di="${impA}"]`, 'maurizio-lando');
+    await misura(registro, F.pagina, '05-dispositivo-inquadrato', { ambito: null });
+    await F.pagina.click(`[data-abilita="${impA}"]`);
+    await aiuto.attendi(F.pagina, i => !document.querySelector(`[data-richiesta="${i}"]`), 'A abilitato', 20000, impA);
+    registro.controlla('A in `abilitati`, assegnato a Maurizio Lando, non più in attesa', telefoni.righe.has(`abilitati|${impA}`) && !telefoni.righe.has(`in-attesa|${impA}`) && (telefoni.righe.get(`abilitati|${impA}`) || {}).Persona === 'maurizio-lando');
 
-    await A.pagina.click('#sf-controlla');
-    await A.pagina.waitForSelector('#sf-ricerca', { timeout: 20000 });
+    // Maurizio parte «come oggi» (Bolle, Foto, Segnalazioni): Francesco gli
+    // accende lo Stato fatture dalla sua scheda, al tocco.
+    await A.pagina.click('#reg-controlla');
+    await A.pagina.waitForSelector('#reg-fatto', { timeout: 20000 });
+    registro.controlla('A: «Fatto: questo dispositivo è di Maurizio Lando.»', /Fatto: questo dispositivo è di Maurizio Lando\./.test(await testo(A.pagina, '#reg-fatto')));
+    const tA0 = await tessere(A.pagina, app);
+    registro.controlla('A registrato con lo Stato fatture spento: nessuna tessera', !tA0.includes('#/stato-fatture'), tA0.join(' '));
+    await F.pagina.click('details[data-apri="maurizio-lando"] > summary');
+    const casella = 'details[data-apri="maurizio-lando"] input[data-gruppo="moduli"][data-chiave="stato-fatture"]';
+    await F.pagina.waitForSelector(casella, { timeout: 10000 });
+    await F.pagina.click(`${casella} + .g-nome`);
+    await aiuto.attendi(F.pagina, () => {
+      const s = document.querySelector('details[data-apri="maurizio-lando"] [data-riga="moduli-stato-fatture"] .g-salvato');
+      return Boolean(s && !s.classList.contains('nascosto'));
+    }, '«Salvato» accanto allo Stato fatture', 20000);
+    registro.controlla('F accende lo Stato fatture a Maurizio: «Salvato»', await F.pagina.$eval(casella, c => c.checked));
+    await misura(registro, F.pagina, '09-persona-aperta', { ambito: null });
+    const statoA = await A.pagina.evaluate(async () => { const a = await import('./core/accesso.js'); await a.ricontrollaAccesso({ forza: true }); return a.statoAccesso(); });
+    registro.dice('stato di A dopo il ricontrollo', JSON.stringify({ statoFatture: statoA.statoFatture, moduli: statoA.moduli, registrato: statoA.registrato }));
     const tA = await tessere(A.pagina, app);
     registro.controlla('A abilitato: la tessera «Stato fatture» in home', tA.includes('#/stato-fatture'), tA.join(' '));
     // La tessera in home è della shell, come le altre: solo la regola dei 44.
@@ -588,7 +639,7 @@ module.exports = {
       // 6: la ricerca, le due del ritorno ai risultati (390 e 360), «Altre» e le due
       // di «tocco sull'etichetta» (stato e cantiere, dalla 0.51.0), la ricerca lenta
       // lasciata a metà andando in home e quella che la rifà.
-      accessi.length === 8 && accessi[0] === `cerca impronta=${impA} nome="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
+      accessi.length === 8 && accessi[0] === `cerca impronta=${impA} nome="Telefono di prova A" persona="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
 
     // Fornitore e stato.
     await tornaAllaRicerca(A.pagina);
@@ -729,99 +780,119 @@ module.exports = {
     finta.stato.colonne.add('Totale');
 
     // --- §6.3 G non amministratore -------------------------------------------------------------
-    registro.titolo('§6.3 Un telefono abilitato ma non amministratore non abilita, non revoca, non elenca');
+    registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');
     const G = conErrori(await apri(browser, app, flow, { autore: 'Giovanni Lippolis' }));
     await aiuto.attendiInstallazione(G.pagina);
-    await G.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await G.pagina.waitForSelector('#sf-chiedi');
-    await G.pagina.selectOption('#sf-nome', 'Giovanni Lippolis');
-    await G.pagina.click('#sf-chiedi');
-    await G.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
-    const contenutoG = await G.pagina.$eval('#sf-qr', e => e.dataset.contenuto);
-    // F abilita G dall'elenco «In attesa», col codice, dopo «Aggiorna l'elenco»
-    // (la pagina di F è già aperta da prima: la richiesta di G non c'era).
-    registro.controlla('F: la richiesta di G non c\'è finché non aggiorna', !(await F.pagina.$(`[data-abilita="${contenutoG.split(':')[1]}"]`)));
-    await F.pagina.click('#sf-aggiorna');
-    const [, impG, codiceG] = contenutoG.split(':');
+    await G.pagina.goto(app.indirizzo + '/index.html#/registrazione');
+    await G.pagina.waitForSelector('#reg-chiedi');
+    await G.pagina.fill('#reg-nome', 'Telefono di prova G');
+    await G.pagina.click('#reg-chiedi');
+    await G.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
+    const [, impG, codiceG] = (await G.pagina.$eval('#reg-qr', e => e.dataset.contenuto)).split(':');
+    // F abilita G scrivendo il codice letto sul suo schermo (senza inquadrare).
+    // La pagina di F va riaperta: la richiesta di G non c'era.
+    registro.controlla('F: la richiesta di G non c\'è finché la pagina non si rilegge', !(await F.pagina.$(`[data-abilita="${impG}"]`)));
+    await F.pagina.goto(app.indirizzo + '/index.html#/home');
+    await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
     await F.pagina.waitForSelector(`[data-abilita="${impG}"]`, { timeout: 20000 });
     const campoG = `[data-codice-di="${impG}"]`;
+    const esitoG = `[data-richiesta="${impG}"] .g-esito-riga`;
+    await F.pagina.selectOption(`[data-persona-di="${impG}"]`, 'giovanni-lippolis');
     // Senza codice: la frase, nessuna richiesta, G resta in attesa.
-    const abilitaPrima = chiamate.filter(c => c.azione === 'abilita').length;
+    const abilitaPrimaG = chiamateAccesso.filter(a => a === 'abilita').length;
     await F.pagina.click(`[data-abilita="${impG}"]`);
     await F.pagina.waitForTimeout(300);
-    registro.controlla('«Abilita» senza codice: «Scrivi il codice di 6 caratteri…», G in attesa', /Scrivi il codice di 6 caratteri/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
-    registro.controlla('senza codice: nessun «abilita» al server', chiamate.filter(c => c.azione === 'abilita').length === abilitaPrima);
-    // Codice sbagliato: il server rifiuta, con la sua frase.
+    registro.controlla('«Abilita» senza codice: «Codice sbagliato: rileggilo sul suo schermo.», G in attesa', /Codice sbagliato: rileggilo sul suo schermo\./.test(await testo(F.pagina, esitoG)) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, esitoG));
+    registro.controlla('senza codice: nessun «abilita» al server', chiamateAccesso.filter(a => a === 'abilita').length === abilitaPrimaG);
+    // Codice sbagliato: il server rifiuta, con la stessa frase.
     await F.pagina.fill(campoG, codiceG === 'AAAAAA' ? 'CCCCCC' : 'AAAAAA');
     await F.pagina.click(`[data-abilita="${impG}"]`);
-    await aiuto.attendi(F.pagina, () => /codice_diverso/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'codice sbagliato rifiutato', 20000);
-    registro.controlla('codice sbagliato: «Il codice non è quello della richiesta» (codice_diverso, HTTP 409), G in attesa', /non è quello della richiesta.*codice_diverso, HTTP 409/.test(await testo(F.pagina, '#sf-esito')) && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, '#sf-esito'));
+    await aiuto.attendi(F.pagina, s => /Codice sbagliato/.test((document.querySelector(s) || {}).innerText || ''), 'codice sbagliato rifiutato', 20000, esitoG);
+    registro.controlla('codice sbagliato: rifiutato dal server, «Codice sbagliato…», G in attesa', chiamateAccesso.filter(a => a === 'abilita').length === abilitaPrimaG + 1 && telefoni.righe.has(`in-attesa|${impG}`), await testo(F.pagina, esitoG));
     // Il codice letto sullo schermo di G, in minuscolo: si accetta.
     await F.pagina.fill(campoG, codiceG.toLowerCase());
     await F.pagina.click(`[data-abilita="${impG}"]`);
-    await aiuto.attendi(F.pagina, () => /Giovanni Lippolis/.test((document.querySelector('#sf-abilitati') || {}).innerText || ''), 'G fra gli abilitati', 20000);
-    await misura(registro, F.pagina, '09-telefoni-abilitati');
-    // Le quattro altezze del controllo del Designer, scritte nel registro.
-    const altezze = await F.pagina.evaluate(() => {
-      const h = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().height) : null; };
-      const campo = document.querySelector('.sf-codice-scritto');
-      const st = campo ? getComputedStyle(campo) : null;
-      return {
-        codice: h('.sf-codice-scritto'), abilita: h('[data-abilita]'), revoca: h('[data-revoca]'), aggiorna: h('#sf-aggiorna'),
-        bordoCodice: st ? `${st.borderTopWidth} ${st.borderTopColor}` : '', angoliCodice: st ? st.borderTopLeftRadius : '',
-      };
-    });
-    registro.dice('altezze', JSON.stringify(altezze));
-    // Il bordo dei campi è `app-bordo-campo` (#7A8794) dalla 0.51.0: 3,67:1 sulla scheda.
-    registro.controlla('campo del codice con lo stile dei campi: bordo 2 px #7a8794, angoli 14 px', altezze.bordoCodice === '2px rgb(122, 135, 148)' && altezze.angoliCodice === '14px', `${altezze.bordoCodice} ${altezze.angoliCodice}`);
+    await aiuto.attendi(F.pagina, i => !document.querySelector(`[data-richiesta="${i}"]`), 'G abilitato', 20000, impG);
+    registro.controlla('codice in minuscolo: G abilitato come Giovanni Lippolis', telefoni.righe.has(`abilitati|${impG}`));
+    await misura(registro, F.pagina, '10-gestione', { ambito: null });
+    // Il campo del codice con lo stile dei campi (dalla 0.51.0, `app-bordo-campo`).
+    await G.pagina.evaluate(async () => (await import('./core/accesso.js')).ricontrollaAccesso({ forza: true }));
     const tentativiG = await G.pagina.evaluate(async ({ impA: a, codice }) => {
       const s = await import('./modules/stato-fatture/servizio.js');
+      const acc = await import('./core/accesso.js');
       const prova = async (azione, parametri) => { try { await s.chiama(azione, parametri); return 'accettata'; } catch (e) { return `${e.caso} ${e.stato}`; } };
-      return { abilita: await prova('abilita', { telefono: a, codice }), revoca: await prova('revoca', { telefono: a }), elenco: await prova('elenco-telefoni', {}) };
-    }, { impA, codice: contenutoA.split(':')[2] });
-    registro.controlla('G: abilita, revoca ed elenco-telefoni → non_amministratore 403', Object.values(tentativiG).every(v => v === 'non_amministratore 403'), JSON.stringify(tentativiG));
+      const provaAcc = async (azione, parametri) => { try { await acc.chiamaAccesso(azione, parametri); return 'accettata'; } catch (e) { return `${e.caso} ${e.stato}`; } };
+      return {
+        abilita: await prova('abilita', { telefono: a, codice }),
+        revoca: await prova('revoca', { telefono: a }),
+        elenco: await prova('elenco-telefoni', {}),
+        elencoAccesso: await provaAcc('elenco'),
+        revocaAccesso: await provaAcc('revoca', { dispositivo: a }),
+      };
+    }, { impA, codice: codiceA });
+    registro.controlla('G: abilita, revoca ed elenco (Stato fatture e accesso) → non_amministratore 403', Object.values(tentativiG).every(v => v === 'non_amministratore 403'), JSON.stringify(tentativiG));
     registro.controlla('A è ancora abilitato dopo i tentativi di G', telefoni.righe.has(`abilitati|${impA}`));
     await G.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
-    await G.pagina.waitForSelector('#modulo-impostazioni');
+    await G.pagina.waitForSelector('#questo-dispositivo');
     await G.pagina.waitForTimeout(300);
-    registro.controlla('impostazioni di G: nessuna voce «Telefoni abilitati»', !(await G.pagina.$('#sf-voce-telefoni')));
+    registro.controlla('impostazioni di G: nessun riquadro «Gestione»', !(await G.pagina.$('#riquadro-gestione')));
+    await G.pagina.goto(app.indirizzo + '/index.html#/gestione');
+    await G.pagina.waitForTimeout(300);
+    registro.controlla('G apre #/gestione: «Solo chi amministra…», nessun elenco', /Solo chi amministra/.test(await testo(G.pagina, '#vista')) && !(await G.pagina.$('#gestione')));
 
     // --- S dal PC ---------------------------------------------------------------------------------
-    registro.titolo('Segreteria dal browser del PC: niente benvenuto, nome «Segreteria»');
+    registro.titolo('Segreteria dal browser del PC: niente benvenuto, registrata come «Alessia (Segreteria)»');
     const S = conErrori(await apri(browser, app, flow, { opzioni: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false } }));
     await aiuto.attendiInstallazione(S.pagina);
     await S.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await S.pagina.waitForSelector('#sf-nome');
-    registro.controlla('S: il link apre la richiesta, non il benvenuto', S.pagina.url().endsWith('#/stato-fatture') && !(await S.pagina.$('#modulo-benvenuto')));
-    const nomiS = await S.pagina.$$eval('#sf-nome option', o => o.map(x => x.value).filter(Boolean));
-    registro.controlla('nomi: gli operatori più Segreteria e Contabilità', nomiS.includes('Segreteria') && nomiS.includes('Contabilità') && nomiS.includes('Paolo Sanzarello'), String(nomiS.length));
-    await S.pagina.selectOption('#sf-nome', 'Segreteria');
-    await S.pagina.click('#sf-chiedi');
-    await S.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
+    await S.pagina.waitForSelector('#reg-chiedi');
+    registro.controlla('S: il link apre la registrazione, non il benvenuto', S.pagina.url().endsWith('#/registrazione?da=stato-fatture') && !(await S.pagina.$('#modulo-benvenuto')), S.pagina.url());
+    await S.pagina.fill('#reg-nome', 'PC di prova S');
+    await S.pagina.click('#reg-chiedi');
+    await S.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
     const qrS = await leggiQrDalloSchermo(S.pagina);
-    registro.controlla('QR sullo schermo del PC leggibile', qrS.testo === await S.pagina.$eval('#sf-qr', e => e.dataset.contenuto), `${qrS.pxModulo.toFixed(1)} px per modulo`);
-    await S.pagina.screenshot({ path: path.join(CARTELLA, '10-pc-segreteria-qr.png'), fullPage: false });
-    const rigaS = [...telefoni.righe.values()].find(r => r.Nome === 'Segreteria');
-    registro.controlla('nella tabella: «Segreteria» in attesa', rigaS && rigaS.partizione === 'in-attesa');
-    const operatori = fs.readFileSync(path.join(__dirname, '..', 'core', 'operatori.js'), 'utf8');
-    registro.controlla('l\'elenco degli operatori dell\'app non cambia (né Segreteria né Contabilità)', !/Segreteria|Contabilit/.test(operatori));
+    registro.controlla('QR sullo schermo del PC leggibile', qrS.testo === await S.pagina.$eval('#reg-qr', e => e.dataset.contenuto), `${qrS.pxModulo.toFixed(1)} px per modulo`);
+    await S.pagina.screenshot({ path: path.join(CARTELLA, '11-pc-registrazione-qr.png'), fullPage: false });
+    const [, impS, codiceS] = qrS.testo.split(':');
+    const rigaS = telefoni.righe.get(`in-attesa|${impS}`);
+    registro.controlla('nella tabella: «PC di prova S» in attesa, tipo pc', rigaS && rigaS.Nome === 'PC di prova S' && rigaS.Tipo === 'pc', JSON.stringify(rigaS && { Nome: rigaS.Nome, Tipo: rigaS.Tipo }));
+    const abilitaS = await F.pagina.evaluate(async p => {
+      const a = await import('./core/accesso.js');
+      try { return (await a.chiamaAccesso('abilita', p)).esito; } catch (e) { return a.fraseAccesso(e); }
+    }, { dispositivo: impS, codice: codiceS, persona: 'alessia-segreteria' });
+    await S.pagina.click('#reg-controlla');
+    await S.pagina.waitForSelector('#reg-fatto', { timeout: 20000 });
+    // Dal PC i moduli stanno nella barra a sinistra, non nelle tessere.
+    await S.pagina.goto(app.indirizzo + '/index.html#/home');
+    await S.pagina.reload();
+    await S.pagina.waitForSelector('.voce-moduli[data-modulo]', { timeout: 20000 });
+    const tS = await S.pagina.$$eval('.voce-moduli[data-modulo]', v => v.map(a => a.getAttribute('href')));
+    const autoreS = await S.pagina.evaluate(async () => (await import('./core/impostazioni.js')).impostazioniApp.autore);
+    registro.controlla('S abilitata come Alessia (Segreteria): tessera Stato fatture, autore dalla persona', abilitaS === 'ok' && tS.includes('#/stato-fatture') && autoreS === 'Alessia (Segreteria)', `${abilitaS} · ${tS.join(' ')} · ${autoreS}`);
+    // Dalla 0.57.0 nell'elenco ci sono Roberta (Contabilità) e Alessia
+    // (Segreteria), persone con l'ufficio; gli uffici da soli non ci sono.
+    const operatori = await S.pagina.evaluate(async () => (await import('./core/operatori.js')).OPERATORI);
+    registro.controlla('nell\'elenco degli operatori dell\'app né «Segreteria» né «Contabilità» da soli', !operatori.includes('Segreteria') && !operatori.includes('Contabilità'), operatori.join(', '));
 
     // --- §6.2 revoca ---------------------------------------------------------------------------
-    registro.titolo('§6.2 F revoca A: A cerca e riceve 403, la tessera sparisce');
-    await F.pagina.click('#sf-aggiorna');
-    const revocaA =`[data-revoca="${impA}"]`;
+    registro.titolo('§6.2 F revoca A dal gestionale: A cerca e riceve 403, la tessera sparisce');
+    await F.pagina.goto(app.indirizzo + '/index.html#/home');
+    await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+    await F.pagina.waitForSelector('details[data-apri="maurizio-lando"] > summary', { timeout: 20000 });
+    await F.pagina.click('details[data-apri="maurizio-lando"] > summary');
+    const revocaA = `[data-revoca="${impA}"]`;
     await F.pagina.waitForSelector(revocaA, { timeout: 20000 });
     await F.pagina.click(revocaA);
     registro.controlla('primo tocco su «Revoca»: chiede conferma, A ancora abilitato', (await F.pagina.$eval(revocaA, b => b.textContent)) === 'Conferma la revoca' && telefoni.righe.has(`abilitati|${impA}`));
     await F.pagina.click(revocaA);
-    await aiuto.attendi(F.pagina, () => /accesso revocato/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'revoca confermata', 20000);
+    await aiuto.attendi(F.pagina, s => !document.querySelector(s), 'revoca confermata', 20000, revocaA);
     const rigaA = telefoni.righe.get(`revocati|${impA}`);
-    registro.controlla('A in `revocati` con la data, la riga non è cancellata', rigaA && rigaA.Revocato && rigaA.Nome === 'Maurizio Lando' && !telefoni.righe.has(`abilitati|${impA}`));
+    registro.controlla('A in `revocati` con la data, la riga non è cancellata', rigaA && rigaA.Revocato && rigaA.Nome === 'Telefono di prova A' && !telefoni.righe.has(`abilitati|${impA}`));
     // A ha ancora la ricerca aperta: si passa dalla home per riaprire il modulo.
     await A.pagina.goto(app.indirizzo + '/index.html#/home');
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await A.pagina.waitForSelector('#sf-richiesta', { timeout: 20000 });
-    registro.controlla('A riaperto: «revocato» e la richiesta, non la ricerca', /revocato/.test(await testo(A.pagina, '#sf-esito')));
+    await aiuto.attendi(A.pagina, () => location.hash.startsWith('#/registrazione'), 'A portato alla registrazione', 20000);
+    registro.controlla('A riaperto: la registrazione, non la ricerca', A.pagina.url().endsWith('#/registrazione?da=stato-fatture') && !(await A.pagina.$('#sf-cerca')), A.pagina.url());
     const cercaA = await A.pagina.evaluate(async () => {
       const s = await import('./modules/stato-fatture/servizio.js');
       try { await s.chiama('cerca', { cantiere: 'MNG' }); return 'risposta'; } catch (e) { return `${e.caso} ${e.stato}`; }
@@ -836,8 +907,13 @@ module.exports = {
     // Le cause della lista stanno in `causaErroreLista` (lista-stato-fatture.js).
     const sorgenteLista = fs.readFileSync(path.join(base, 'src', 'lista-stato-fatture.js'), 'utf8');
     const corpoCausa = (/export function causaErroreLista[\s\S]*?\n\}/.exec(sorgenteLista) || [''])[0];
+    // Dalla 0.57.0 le serrature della firma (forma, istante, dispositivo,
+    // firma, nonce) stanno in `verifica` di identita.js, comune a tutta l'app.
+    const sorgenteIdentita = fs.readFileSync(path.join(base, 'src', 'identita.js'), 'utf8');
+    const corpoVerifica = (/async function verifica\([\s\S]*?\n {2}\}/.exec(sorgenteIdentita) || [''])[0];
     const esiti = [...new Set([
       ...[...sorgente.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
+      ...[...corpoVerifica.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
       ...[...corpoCausa.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]),
     ])].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
@@ -872,7 +948,8 @@ module.exports = {
       { azione: 'cerca', impronta: 'x'.repeat(43), istante: 3, nonce: 'p'.repeat(16), parametri: { continua: 'Paged=TRUE&p_DataFattura=2026-12-02T12:00:00Z&p_ID=7', cantiere: 'MNG' } },
     ];
     const nellApp = await A.pagina.evaluate(async c => { const f = await import('./modules/stato-fatture/firma.js'); return c.map(f.testoDaFirmare); }, casi);
-    const nelleFunzioni = casi.map(sfMod.testoDaFirmare);
+    // Dalla 0.57.0 l'app firma con la firma unica `llitalia-1`.
+    const nelleFunzioni = casi.map(sfMod.testoDaFirmareUnica);
     registro.controlla(`stringa firmata uguale in app e funzioni (${casi.length} casi)`, JSON.stringify(nellApp) === JSON.stringify(nelleFunzioni), nellApp[0]);
 
     // --- console --------------------------------------------------------------------------------

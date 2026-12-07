@@ -107,6 +107,8 @@ async function apri(browser, app, { larghezza, altezza, tema = 'chiaro', elenco 
       await rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(risposta) });
     });
     // L'elenco delle Segnalazioni, riletto all'avvio: vuoto e senza errori.
+    // Dalla 0.57.0 l'avvio chiede anche chi è il dispositivo: qui non è registrato.
+    await t.contesto.route(u => u.port === '18999' && u.pathname === '/accesso', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', registrato: false, abilitato: true, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: true, soloRegistrati: false }) }));
     await t.contesto.route(u => u.port === '18999' && u.pathname === '/segnalazioni-elenco', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', modalita: 'elenco', segnalazioni: elenco }) }));
   } else {
     await t.contesto.addInitScript(() => {
