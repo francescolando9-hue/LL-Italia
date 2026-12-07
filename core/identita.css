@@ -36,7 +36,7 @@
    (`:not(.barra-comandi):not(.azioni-riga) > .btn + .btn`) è più specifica e
    abbassava di 8 px i pulsanti dopo il primo (schermate 0.57.0, da PC). */
 .g-comandi.g-comandi > .btn + .btn { margin-top: 0; }
-.g-comandi .g-revoca { margin-left: 8px; }
+.g-comandi [data-riassegna] { margin-right: 8px; }
 .btn-riga { width: auto; padding-left: 16px; padding-right: 16px; }
 .g-in-conferma { background: var(--app-errore-fondo); }
 .g-riga-trovata { background: var(--app-tenue); border-left: 4px solid var(--app-bordo-azione); border-radius: 0 var(--raggio) var(--raggio) 0; padding: 12px; margin: 8px 0; }
@@ -63,7 +63,8 @@
 
 .g-sezione { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--app-divisorio); }
 .g-sezione:first-child { border-top: 0; margin-top: 4px; }
-.g-sezione h3 { margin: 8px 0 2px; font-size: 1rem; }
+.g-sezione h3, .g-sottotitolo { margin: 8px 0 2px; font-size: 1rem; }
+.g-sottotitolo { margin-top: 16px; }
 .g-fondo-persona { margin-top: 16px; }
 
 /* Interruttori disegnati coi gettoni, non la casella del browser (nello scuro
@@ -103,7 +104,7 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 
 .g-persone-pc { margin-bottom: 16px; }
 .g-titolo-pc { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; }
-.g-aggiungi { margin-top: 8px; }
+.g-aggiungi, .g-elenco + #g-aggiungi { margin-top: 8px; }
 
 /* --- Da PC: da 1024 px ------------------------------------------------------ */
 @media (min-width: 1024px) {
@@ -115,6 +116,8 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
   .g-righe .g-riga .g-campi { display: contents; }
   .g-righe .g-riga .g-comandi { margin: 0; }
   .g-righe .g-riga .g-esito-riga { grid-column: 1 / -1; }
+  .g-righe .g-riga-trovata { margin-left: -16px; }
+  .g-righe .g-riga-trovata .codice-letto { box-sizing: border-box; display: flex; align-items: center; margin: 0; }
   .g-righe-assegna .g-riga { grid-template-columns: minmax(0, 34ch) 260px auto; }
   /* Persone: elenco a sinistra (390 px) e persona aperta a destra. */
   .g-due-colonne { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 16px; align-items: start; }

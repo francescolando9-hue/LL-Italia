@@ -232,14 +232,35 @@ async function main() {
         const P = await dispositivo(browser, app, flow, { tema, w, h, mobile, autore: IO });
         await vai(P, '#/impostazioni', '#questo-dispositivo');
         await salva(P, `01-${dove}-impostazioni-non-registrato`, tema, w, h);
+        if (mobile) {
+          // Il link dello Stato fatture di chi non è registrato: l'avviso sopra la richiesta.
+          await vai(P, '#/stato-fatture', '#reg-da-stato-fatture');
+          await salva(P, `13-${dove}-stato-fatture-link-avviso`, tema, w, h);
+        }
         await vai(P, '#/registrazione', '#reg-chiedi');
+        if (mobile) await salva(P, `02a-${dove}-registrazione-pulsante-spento`, tema, w, h);
         await P.pagina.fill('#reg-nome', mobile ? 'Telefono di Mario' : 'PC ufficio tecnico');
         await salva(P, `02-${dove}-registrazione-richiesta`, tema, w, h);
+        if (mobile) {
+          await P.contesto.setOffline(true);
+          await P.pagina.click('#reg-chiedi');
+          await P.pagina.waitForSelector('#reg-errore', { timeout: 10000 });
+          await salva(P, `02b-${dove}-registrazione-non-partita`, tema, w, h);
+          await P.contesto.setOffline(false);
+        }
         await P.pagina.click('#reg-chiedi');
         await P.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
         const impP = await codiceDEsempio(P, CODICE);
         await vai(P, '#/registrazione', '#reg-qr svg');
         await salva(P, `03-${dove}-registrazione-attesa-qr`, tema, w, h);
+        if (mobile) {
+          await P.pagina.click('#reg-controlla');
+          await P.pagina.waitForSelector('#reg-non-ancora:not(.nascosto)', { timeout: 20000 });
+          await salva(P, `03b-${dove}-registrazione-non-ancora`, tema, w, h);
+          await vai(P, '#/impostazioni', '#questo-dispositivo');
+          await salva(P, `01b-${dove}-impostazioni-in-attesa`, tema, w, h);
+          await vai(P, '#/registrazione', '#reg-controlla');
+        }
 
         // Una seconda richiesta e un dispositivo da assegnare (abilitato prima
         // della 0.57.0, senza persona), perché il gestionale abbia tutte le sezioni.
@@ -258,8 +279,31 @@ async function main() {
         await F.pagina.evaluate(t => { window.__qrDaLeggere = t; }, `LLID1:${impP}:${CODICE}`);
         await F.pagina.click('#g-inquadra');
         await F.pagina.waitForSelector(`[data-richiesta="${impP}"] .codice-letto`, { timeout: 20000 });
-        await F.pagina.selectOption(`[data-persona-di="${impP}"]`, idPersona(IO));
+        // Il menù «Persona» resta su «Scegli…»: il QR dice quale richiesta è, non chi.
         await salva(F, `07-${dove}-gestione-richiesta-inquadrata`, tema, w, h);
+        if (!mobile) {
+          // Riserva 6 del Designer: la richiesta trovata non sposta le colonne.
+          const misura = await F.pagina.evaluate(i => {
+            const trovata = document.querySelector(`[data-richiesta="${i}"]`);
+            const altra = [...document.querySelectorAll('[data-richiesta]')].find(e => e !== trovata);
+            const et = (riga, n) => { const b = riga.querySelectorAll('.campo label')[n].getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top) }; };
+            const alto = s => Math.round(trovata.querySelector(s).getBoundingClientRect().height);
+            return { codice: et(trovata, 0), persona: et(trovata, 1), codiceSotto: altra ? et(altra, 0) : null, personaSotto: altra ? et(altra, 1) : null, altoCodice: alto('.codice-letto'), altoPersona: alto('select') };
+          }, impP);
+          console.log('  misura 07 da PC:', JSON.stringify(misura));
+        }
+        if (mobile) {
+          await F.pagina.click(`[data-abilita="${impP}"]`);
+          await F.pagina.waitForFunction(i => /Scegli la persona/.test(document.querySelector(`[data-richiesta="${i}"] .g-esito-riga`).innerText), impP, { timeout: 10000 });
+          await salva(F, `07b-${dove}-gestione-scegli-la-persona`, tema, w, h);
+          const altra = IMPRONTA_FINTA(1);
+          await F.pagina.fill(`[data-codice-di="${altra}"]`, 'ACK999');
+          await F.pagina.selectOption(`[data-persona-di="${altra}"]`, idPersona(IO));
+          await F.pagina.click(`[data-abilita="${altra}"]`);
+          await F.pagina.waitForFunction(i => /Codice sbagliato/.test(document.querySelector(`[data-richiesta="${i}"] .g-esito-riga`).innerText), altra, { timeout: 20000 });
+          await salva(F, `07c-${dove}-gestione-codice-sbagliato`, tema, w, h);
+        }
+        await F.pagina.selectOption(`[data-persona-di="${impP}"]`, idPersona(IO));
         await F.pagina.click(`[data-abilita="${impP}"]`);
         await F.pagina.waitForFunction(i => !document.querySelector(`[data-richiesta="${i}"]`), impP, { timeout: 20000 });
 
@@ -267,14 +311,44 @@ async function main() {
         await P.pagina.waitForSelector('#reg-fatto', { timeout: 20000 });
         await salva(P, `04-${dove}-registrazione-fatto`, tema, w, h);
 
-        // Una persona aperta: quella appena abilitata.
-        if (mobile) {
-          await F.pagina.click(`details[data-apri="${idPersona(IO)}"] > summary`);
-        } else {
-          await F.pagina.click(`button[data-apri="${idPersona(IO)}"]`);
-        }
-        await F.pagina.waitForSelector(`.g-persona[data-persona="${idPersona(IO)}"]`, { timeout: 10000 });
+        // Una persona aperta: quella appena abilitata. Si rilegge il gestionale,
+        // così il dispositivo ha il suo «ultimo uso» (il «Controlla adesso» di P).
+        const apriPersona = async () => {
+          await vai(F, '#/gestione', '#g-persone');
+          if (mobile) {
+            await F.pagina.click(`details[data-apri="${idPersona(IO)}"] > summary`);
+          } else {
+            await F.pagina.click(`button[data-apri="${idPersona(IO)}"]`);
+          }
+          await F.pagina.waitForSelector(`.g-persona[data-persona="${idPersona(IO)}"]`, { timeout: 10000 });
+        };
+        await apriPersona();
         await salva(F, `08-${dove}-gestione-persona-aperta`, tema, w, h);
+        if (!mobile) {
+          // Da PC la vista scorre dentro di sé: per la pagina intera la si lascia crescere.
+          const stile = await F.pagina.addStyleTag({ content: '.guscio .vista.vista-larga { height: auto !important; overflow: visible !important; } .barra-moduli { height: auto !important; }' });
+          await salva(F, `08p-${dove}-gestione-persona-aperta-pagina-intera`, tema, w, h);
+          await stile.evaluate(e => e.remove());
+        }
+        if (mobile) {
+          const persona = `.g-persona[data-persona="${idPersona(IO)}"]`;
+          await F.pagina.click(`${persona} [data-riga="moduli-foto"] label`);
+          await F.pagina.waitForSelector(`${persona} [data-riga="moduli-foto"] .g-salvato:not(.nascosto)`, { timeout: 10000 });
+          await salva(F, `08b-${dove}-gestione-salvato`, tema, w, h);
+          const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
+          await F.pagina.route(soloAccesso, r => r.abort());
+          await F.pagina.click(`${persona} [data-riga="moduli-bolle"] label`);
+          await F.pagina.waitForFunction(s => Boolean((document.querySelector(s) || {}).innerText), `${persona} [data-riga="moduli-bolle"] .g-esito-riga`, { timeout: 10000 });
+          await salva(F, `08c-${dove}-gestione-errore-interruttore`, tema, w, h);
+          await F.pagina.unroute(soloAccesso);
+          await apriPersona();
+          await F.pagina.click(`[data-revoca="${impP}"]`);
+          await salva(F, `08d-${dove}-gestione-conferma-revoca`, tema, w, h);
+          await apriPersona();
+          await F.pagina.click(`${persona} [data-disattiva]`);
+          await salva(F, `08e-${dove}-gestione-conferma-disattiva`, tema, w, h);
+          await apriPersona();
+        }
         // L'interruttore: «Acceso» chiede conferma, con chi resta fuori.
         await F.pagina.click('[data-solo="acceso"]');
         await F.pagina.waitForSelector('#g-conferma', { timeout: 10000 });
@@ -312,6 +386,13 @@ async function main() {
         // Registrato senza lo Stato fatture che apre il suo link.
         await vai(P, '#/stato-fatture', '#sf-frase');
         await salva(P, `12-${dove}-stato-fatture-spento`, tema, w, h);
+        if (mobile) {
+          // Impostazioni di un dispositivo revocato.
+          await F.pagina.evaluate(async d => (await import('./core/accesso.js')).chiamaAccesso('revoca', { dispositivo: d }), impP);
+          await ricontrolla(P);
+          await vai(P, '#/impostazioni', '#questo-dispositivo');
+          await salva(P, `14-${dove}-impostazioni-revocato`, tema, w, h);
+        }
 
         raccogli(F);
         raccogli(P);

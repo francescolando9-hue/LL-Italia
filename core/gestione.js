@@ -253,7 +253,7 @@ export async function vistaGestione(el) {
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
       ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
       : 'Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.'}
-      <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga btn-distruttivo" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
+      <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
     return `<section class="scheda" id="g-interruttore">
       <h2>Solo dispositivi registrati</h2>
       <div class="selettore-tema selettore-due g-largo" role="radiogroup" aria-label="Solo dispositivi registrati">
@@ -262,7 +262,7 @@ export async function vistaGestione(el) {
       </div>
       ${conferma}
       <div class="g-esito-riga" id="g-esito-interruttore"></div>
-      <h3>Ancora senza registrazione · ultimi 14 giorni</h3>
+      <h3 class="g-sottotitolo">Ancora senza registrazione · ultimi 14 giorni</h3>
       ${fuori.length ? `<table class="g-tabellina" id="g-senza-registrazione"><thead><tr><th>Nome dichiarato</th><th>Ultimo invio</th><th class="g-num">Invii</th></tr></thead>
         <tbody>${fuori.map(r => `<tr><td>${h(r.nome)}</td><td>${h(dataIt(r.ultimo))}</td><td class="g-num">${r.invii}</td></tr>`).join('')}</tbody></table>`
     : '<p class="tenue" id="g-senza-registrazione">Nessuno.</p>'}
@@ -278,8 +278,8 @@ export async function vistaGestione(el) {
       ${sezioneDaAssegnare()}
       ${sezionePersone()}
       ${sezioneInterruttore()}
-      <details class="scheda g-chiusa" id="g-revocati"><summary>Revocati <span class="g-conta">(${d.revocati.length})</span></summary>
-        <div>${d.revocati.length ? d.revocati.map(r => `<div class="g-riga"><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.revocato ? `revocato il ${dataIt(r.revocato)}` : ''].filter(Boolean).join(' · '))}</span></div>`).join('') : '<p class="tenue">Nessuno.</p>'}</div></details>
+      ${d.revocati.length ? `<details class="scheda g-chiusa" id="g-revocati"><summary>Revocati <span class="g-conta">(${d.revocati.length})</span></summary>
+        <div>${d.revocati.map(r => `<div class="g-riga"><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.revocato ? `revocato il ${dataIt(r.revocato)}` : ''].filter(Boolean).join(' · '))}</span></div>`).join('')}</div></details>` : ''}
       <details class="scheda g-chiusa" id="g-registro"><summary>Registro delle modifiche</summary><div id="g-registro-righe"></div></details>
       </div>
       <a class="btn btn-secondario g-largo" href="#/impostazioni">Torna alle impostazioni</a>`;

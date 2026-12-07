@@ -795,6 +795,7 @@ module.exports = {
       const c = await F.pagina.evaluate(() => ({
         testo: document.querySelector('#g-conferma').innerText,
         pulsante: (document.querySelector('#g-accendi') || {}).textContent || '',
+        distruttivo: document.querySelector('#g-accendi').classList.contains('btn-distruttivo'),
       }));
       await F.pagina.click('#g-annulla');
       await aiuto.attendi(F.pagina, () => !document.querySelector('#g-conferma'), 'conferma chiusa', 10000);
@@ -803,7 +804,7 @@ module.exports = {
     };
     const conUno = await leggiConferma();
     registro.controlla('uno senza registrazione: «questo vedrà solo la registrazione finché non registra il dispositivo», «Accendi lo stesso»; Annulla lascia spento',
-      conUno.testo.includes('Acceso, questo vedrà solo la registrazione finché non registra il dispositivo.') && conUno.pulsante === 'Accendi lo stesso' && conUno.spento === 'true', JSON.stringify(conUno));
+      conUno.testo.includes('Acceso, questo vedrà solo la registrazione finché non registra il dispositivo.') && conUno.pulsante === 'Accendi lo stesso' && conUno.distruttivo && conUno.spento === 'true', JSON.stringify(conUno));
     const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
     await F.pagina.route(soloAccesso, async r => {
       const risposta = await r.fetch();
@@ -818,7 +819,7 @@ module.exports = {
     const conNessuno = await leggiConferma();
     await F.pagina.unroute(soloAccesso);
     registro.controlla('nessuno senza registrazione: «Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.» e «Accendi»; Annulla lascia spento',
-      conNessuno.testo.includes('Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.') && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+      conNessuno.testo.includes('Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.') && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
 
     // --- §6.3 G non amministratore -------------------------------------------------------------
     registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');
