@@ -241,7 +241,9 @@ async function main() {
         await F.pagina.click(`[data-invita="${idOspite}"]`);
         await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg', { timeout: 10000 });
         await F.pagina.$eval('.g-invito', e => e.scrollIntoView({ block: 'center' }));
-        await salva(F, `07-${dove}-gestione-invito-aperto`, tema, w, h, { inCima: false });
+        // Al telefono pagina intera dalla cima: scattata a metà, la testata fissa
+        // finiva in mezzo all'immagine (rilievo del Designer).
+        await salva(F, `07-${dove}-gestione-invito-aperto`, tema, w, h, { inCima: mobile });
         await F.pagina.$eval('#g-inviti', e => e.scrollIntoView({ block: 'center' }));
         await salva(F, `08-${dove}-gestione-inviti-aperti`, tema, w, h, { inCima: mobile });
         const link = await F.pagina.evaluate(async nome => {

@@ -27,7 +27,7 @@ import {
   registrato, statoAccesso, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, fraseAccesso, FRASI_ACCESSO, tipoDispositivo,
 } from './accesso.js';
 import { chiaveSupportata } from './chiave-telefono.js';
-import { assicuraStileIdentita, SPUNTA } from './registrazione.js';
+import { assicuraStileIdentita, SPUNTA, FRASE_RICHIESTA_SENZA_RETE } from './registrazione.js';
 
 export const ROTTA_INVITO = '#/invito';
 const SEGRETO = /^[A-Za-z0-9_-]{43}$/;
@@ -41,8 +41,10 @@ const h = scappaHtml;
 
 // Le frasi dei casi della pagina d'arrivo (Designer, 07/12/2026 19:44).
 export const FRASI_INVITO = {
-  gia_registrato: 'Questo dispositivo è già di {persona}: l’invito non serve.',
+  gia_registrato: 'Questo dispositivo è già di {persona}: l\'invito non serve.',
   link_non_valido: FRASI_ACCESSO.invito_non_valido,
+  // Proposta, da vedere col Designer.
+  altro_server: 'Questo dispositivo è collegato a un altro server: registrandolo passa a {server}.',
 };
 
 // --- Il link ---------------------------------------------------------------------
@@ -145,9 +147,10 @@ function dimenticaRicevuto() {
 
 const vaiHome = '<a class="btn btn-primario" id="vai-home" href="#/home">Vai alla home</a>';
 
+// L'avviso dentro la scheda, sotto il titolo (Designer, controllo delle schermate).
 function disegnaCaso(el, classe, testo, id) {
-  el.innerHTML = `<p class="avviso ${classe}" id="${id}">${h(testo)}</p>
-    <section class="scheda" id="invito"><h2>Registra questo dispositivo</h2></section>
+  el.innerHTML = `<section class="scheda" id="invito"><h2>Registra questo dispositivo</h2>
+      <p class="avviso ${classe}" id="${id}">${h(testo)}</p></section>
     ${vaiHome}`;
 }
 
@@ -172,14 +175,11 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     dati = leggiLinkInvito(parametri);
     // Il link non resta nell'indirizzo né nella cronologia del browser.
     pulisciParametri();
-    if (dati) {
-      try { sessionStorage.setItem(CHIAVE_RICEVUTO, JSON.stringify(dati)); } catch { /* resta in memoria */ }
-    } else {
-      dimenticaRicevuto();
-    }
   } else {
     dati = leggiRicevuto();
   }
+  // Il segreto resta nella scheda solo finché la pagina può servire (revisore).
+  dimenticaRicevuto();
   if (!dati) {
     disegnaCaso(el, 'avviso-errore', FRASI_INVITO.link_non_valido, 'invito-caso');
     return;
@@ -192,11 +192,19 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     disegnaCaso(el, 'avviso-attenzione', FRASI_ACCESSO.chiave_non_supportata, 'invito-caso');
     return;
   }
-  const proposto = `${tipoDispositivo() === 'pc' ? 'PC' : 'Telefono'} di ${dati.persona || 'questa persona'}`.slice(0, 40);
+  try { sessionStorage.setItem(CHIAVE_RICEVUTO, JSON.stringify(dati)); } catch { /* resta in memoria */ }
+  // Un dispositivo già collegato a un altro server lo dice prima di cambiarlo
+  // (revisore: come il link di configurazione, che mostra il dominio).
+  const ora = accessoServer();
+  const host = u => { try { return new URL(u).host; } catch { return ''; } };
+  const altro = ora && host(ora.indirizzo) !== host(dati.elenco) ? host(dati.elenco) : '';
+  const tipo = tipoDispositivo() === 'pc' ? 'PC' : 'Telefono';
+  const proposto = (dati.persona ? `${tipo} di ${dati.persona}` : tipo).slice(0, 40);
   el.innerHTML = `
     <section class="scheda" id="invito">
       <h2>Registra questo dispositivo</h2>
       ${dati.persona ? `<p class="valore-unico" id="invito-per">Invito per <strong>${h(dati.persona)}</strong></p>` : ''}
+      ${altro ? `<p class="avviso avviso-attenzione" id="invito-altro-server">${h(FRASI_INVITO.altro_server.replace('{server}', () => altro))}</p>` : ''}
       <div class="campo">
         <label for="invito-nome">Nome del dispositivo</label>
         <input id="invito-nome" type="text" maxlength="40" autocomplete="off" value="${h(proposto)}">
@@ -214,25 +222,27 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     if (nome.value.trim().length < 3) return;
     registra.disabled = true;
     esito.innerHTML = '';
-    // L'indirizzo delle funzioni: lo stesso di un QR di configurazione delle
-    // segnalazioni. Serve per registrarsi e, dopo, per i ponti di Bolle e Foto.
-    const s = moduli.find(m => m.configurazione && m.configurazione.chiave === 's');
-    if (s) s.configurazione.applica({ endpoint: dati.segnalazioni, token: dati.token, secondo: dati.elenco });
     let r;
     try {
       const { idDispositivo } = await import('./dispositivo.js');
-      r = await chiamaAccesso('accetta', { invito: dati.segreto, nome: nome.value.trim(), tipo: tipoDispositivo(), idDispositivo: await idDispositivo() });
+      // Al server del link, senza salvarlo: si salva solo se risponde bene.
+      r = await chiamaAccesso('accetta', { invito: dati.segreto, nome: nome.value.trim(), tipo: tipoDispositivo(), idDispositivo: await idDispositivo() },
+        { server: { indirizzo: dati.elenco, token: dati.token } });
     } catch (e) {
       if (CASI_FINALI[e.caso]) {
         dimenticaRicevuto();
         disegnaCaso(el, CASI_FINALI[e.caso], FRASI_ACCESSO[e.caso], 'invito-caso');
         return;
       }
-      esito.innerHTML = `<p class="avviso avviso-errore" id="invito-errore">${h(e.caso === 'rete' ? 'Richiesta non partita: serve la connessione. Riprova.' : fraseAccesso(e))}</p>`;
+      esito.innerHTML = `<p class="avviso avviso-errore" id="invito-errore">${h(e.caso === 'rete' ? FRASE_RICHIESTA_SENZA_RETE : fraseAccesso(e))}</p>`;
       aggiornaTasto();
       return;
     }
     dimenticaRicevuto();
+    // L'indirizzo delle funzioni, come da un QR di configurazione delle
+    // segnalazioni: serve, da adesso, per l'identità e i ponti di Bolle e Foto.
+    const s = moduli.find(m => m.configurazione && m.configurazione.chiave === 's');
+    if (s) s.configurazione.applica({ endpoint: dati.segnalazioni, token: dati.token, secondo: dati.elenco });
     salvaStatoAccesso({
       chiesto: true, controllatoIl: '', dispositivo: { nome: r.nome || nome.value.trim(), tipo: tipoDispositivo(), abilitato: new Date().toISOString() },
     });

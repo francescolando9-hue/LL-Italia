@@ -159,8 +159,10 @@ function errore(caso, extra = {}) {
 }
 
 // --- Indirizzo --------------------------------------------------------------------
-export function indirizzoAccesso() {
-  const a = accessoServer();
+// `server` (dalla 0.58.0, l'invito): { indirizzo, token } dell'elenco delle
+// segnalazioni da usare al posto di quello salvato, senza salvarlo.
+export function indirizzoAccesso(server = null) {
+  const a = server || accessoServer();
   if (!a) return null;
   let url;
   try {
@@ -180,11 +182,13 @@ export function accessoDisponibile() {
 }
 
 // --- La richiesta firmata alla funzione `accesso` ----------------------------------
-export async function chiamaAccesso(azione, parametri = {}) {
-  const manca = accessoDisponibile();
-  if (manca) throw errore(manca);
+// `server`: vedi indirizzoAccesso. L'invito parla col server del link e lo
+// salva solo dopo l'«ok» (revisore, 0.58.0).
+export async function chiamaAccesso(azione, parametri = {}, { server = null } = {}) {
+  if (!chiaveSupportata()) throw errore('chiave_non_supportata');
+  if (!indirizzoAccesso(server)) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
-  const { indirizzo, token } = indirizzoAccesso();
+  const { indirizzo, token } = indirizzoAccesso(server);
   // Chiedere la registrazione e accettare un invito (dalla 0.58.0) creano la
   // chiave se manca e la mandano al server.
   const nuova = azione === 'chiedi' || azione === 'accetta';

@@ -28,7 +28,7 @@ const SALVATO_MS = 3000;
 // usato, il riquadro sparisce e il dispositivo nuovo compare (Designer, 19:44).
 const RILETTURA_INVITO_MS = 10000;
 // Testi proposti qui e mandati al Designer (non nel suo passaggio).
-const FRASE_QR_ALTROVE = 'Il QR si vede solo sul dispositivo che ha creato l’invito.';
+const FRASE_QR_ALTROVE = 'Il QR si vede solo sul dispositivo che ha creato l\'invito.';
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
@@ -124,6 +124,7 @@ export function senzaRegistrazionePerNome(righe) {
 }
 
 // La riga del registro: «07/12 16:05 · Francesco Lando · Bolle accese per …».
+const dataOra = iso => { const d = new Date(iso || ''); return Number.isNaN(d.getTime()) ? '' : ora(d); };
 export function rigaRegistro(r) {
   const d = new Date(r.quando);
   const quando = Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} ${ora(d)}`;
@@ -134,6 +135,10 @@ export function rigaRegistro(r) {
     revoca: `${r.oggetto} revocato`,
     aggiungi: `${r.oggetto} aggiunta`,
     interruttore: `Solo dispositivi registrati ${r.dettaglio}`,
+    // Gli inviti (0.58.0; Designer: «Invito creato per Mario Rossi»).
+    'invito creato': `Invito creato per ${r.oggetto}${dataOra(r.dettaglio) ? `, scade alle ${dataOra(r.dettaglio)}` : ''}`,
+    'invito annullato': `Invito per ${r.oggetto} annullato${r.dettaglio ? `, ${r.dettaglio}` : ''}`,
+    'invito usato': `${r.oggetto} registrato con l'invito, ${r.dettaglio}`,
   }[r.azione] || `${r.oggetto}: ${r.dettaglio}`;
   return [quando, r.chi, cosa.trim()].filter(Boolean).join(' · ');
 }
@@ -152,20 +157,31 @@ export async function vistaGestione(el) {
   const pagina = {
     dati: null, aperta: '', trovata: null, aggiungi: false, conferma: false, attesi: {}, registrato: '',
   };
-  const viva = () => el.isConnected && el.querySelector('#gestione');
+  // L'outlet è lo stesso per tutte le rotte: una vista vecchia (si è usciti e
+  // rientrati) riconosce di non essere più lei dal suo contrassegno (revisore).
+  const contrassegno = `${Date.now()}-${Math.random()}`;
+  el.dataset.gestione = contrassegno;
+  const viva = () => el.isConnected && el.dataset.gestione === contrassegno && el.querySelector('#gestione');
 
   // `silenziosa`: la rilettura mentre un invito è aperto. Se non riesce, la
   // pagina resta com'è e si riprova al giro dopo.
   async function ricarica(silenziosa = false) {
+    let nuovi;
     try {
-      pagina.dati = await chiamaAccesso('elenco');
+      nuovi = await chiamaAccesso('elenco');
     } catch (e) {
       if (silenziosa) return false;
       el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseAccesso(e))}</p></section>
         <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
       return false;
     }
-    if (!Array.isArray(pagina.dati.inviti)) pagina.dati.inviti = [];
+    if (!viva() && silenziosa) return false;
+    if (!Array.isArray(nuovi.inviti)) nuovi.inviti = [];
+    // La rilettura silenziosa non tocca la pagina finché nessun invito seguito
+    // da qui si è chiuso (usato, scaduto, annullato): niente ridisegni sotto le
+    // dita, tendine e pannelli aperti restano com'erano (revisore).
+    if (silenziosa && Object.keys(pagina.attesi).every(id => nuovi.inviti.some(i => i.id === id))) return false;
+    pagina.dati = nuovi;
     if (pc && !pagina.aperta) pagina.aperta = '';
     invitiChiusi();
     disegna();
@@ -666,7 +682,10 @@ export async function vistaGestione(el) {
     }
     for (const det of el.querySelectorAll('details[data-apri]')) {
       det.ontoggle = () => {
-        if (!det.open) return;
+        if (!det.open) {
+          if (pagina.aperta === det.dataset.apri) pagina.aperta = '';
+          return;
+        }
         const p = personaDi(det.dataset.apri);
         const dentro = det.querySelector('.g-dentro');
         if (p && !dentro.firstElementChild) {

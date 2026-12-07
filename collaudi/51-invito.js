@@ -143,8 +143,9 @@ module.exports = {
     const qr = await leggiQrDalloSchermo(F.pagina, '.g-invito [data-qr-invito]');
     const spazio = await F.pagina.$eval('.g-invito', e => Math.round(e.getBoundingClientRect().width));
     registro.controlla(`QR letto dai pixel = il link (${qr.testo.length} caratteri, versione ${qr.versione}, livello ${qr.livello})`, qr.testo === link, qr.testo.slice(0, 40));
-    registro.controlla(`QR al telefono: ${qr.pxModulo.toFixed(1)} px a modulo (almeno 5), margine ${qr.margineModuli.toFixed(1)} moduli (almeno 4); riquadro largo ${spazio} px`,
-      qr.pxModulo >= 5 && qr.margineModuli >= 3.9);
+    // Regola del Designer dopo la misura: almeno 4 px CSS a modulo al telefono.
+    registro.controlla(`QR al telefono: ${qr.pxModulo.toFixed(1)} px a modulo (almeno 4), margine ${qr.margineModuli.toFixed(1)} moduli (almeno 4); riquadro largo ${spazio} px`,
+      qr.pxModulo >= 4 && qr.margineModuli >= 3.9);
     // Una MISURA, non un controllo: un link con valori inventati delle lunghezze
     // di esercizio (pagina su GitHub Pages, funzioni su azurewebsites.net con la
     // chiave di 56 caratteri, token di 40). Dice che versione avrà il QR vero.
@@ -157,10 +158,35 @@ module.exports = {
       return { caratteri: lungo.length, versione: (q.getModuleCount() - 17) / 4, moduli: q.getModuleCount() };
     });
     registro.dice('link di esercizio (valori inventati, lunghezze vere)', `${misura.caratteri} caratteri → versione ${misura.versione}, ${misura.moduli} moduli + 8 di margine = ${(misura.moduli + 8) * 5} px a 5 px a modulo; riquadro a 390 px: ${spazio + 24} px`);
+    const pxEsercizio = (spazio + 24) / (misura.moduli + 8);
+    registro.controlla(`link di esercizio al telefono 390: ${pxEsercizio.toFixed(1)} px a modulo (almeno 4)`, pxEsercizio >= 4);
     registro.controlla('segreto di 43 caratteri, solo dopo «#»; prima del «#» niente segreto',
       /^[A-Za-z0-9_-]{43}$/.test(segreto || '') && !link.split('#')[0].includes(segreto) && link.split('#')[1].startsWith('/invito?'), link.split('#')[0]);
     registro.controlla('nel link l\'indirizzo delle funzioni e il token; niente URL né token del flow',
       link.includes(new URL(segn.endpointElenco).host) && link.includes(TOKEN) && !link.includes('flow-finto') && !link.includes('SEGRETO-DEL-FLOW') && !link.includes('TOKEN-FLOW-FINTO'), `${link.length} caratteri`);
+    // Copia il link: riuscita e non riuscita (la clipboard la decide la prova).
+    await F.pagina.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('negata')); });
+    await F.pagina.click('[data-copia-invito]');
+    registro.controlla('copia non riuscita: «Copia non riuscita: fai inquadrare il QR.»', /Copia non riuscita: fai inquadrare il QR\./.test(await testo(F.pagina, '.g-invito .g-esito-riga')), await testo(F.pagina, '.g-invito .g-esito-riga'));
+    await F.pagina.evaluate(() => { window.copiato = ''; navigator.clipboard.writeText = t => { window.copiato = t; return Promise.resolve(); }; });
+    await F.pagina.click('[data-copia-invito]');
+    const copia = await F.pagina.evaluate(() => ({ testo: document.querySelector('[data-copia-invito]').textContent, copiato: window.copiato }));
+    registro.controlla('copia riuscita: «✓ Copiato», e negli appunti c\'è il link', copia.testo === '✓ Copiato' && copia.copiato === link, copia.testo);
+    // La rilettura ogni 10 secondi non ridisegna finché l'invito è aperto.
+    await F.pagina.evaluate(() => { document.querySelector('#gestione').dataset.segno = 'prima'; document.querySelector('#g-registro').open = true; });
+    await F.pagina.waitForTimeout(12000);
+    const intatta = await F.pagina.evaluate(() => ({ segno: document.querySelector('#gestione') && document.querySelector('#gestione').dataset.segno, registro: document.querySelector('#g-registro') && document.querySelector('#g-registro').open }));
+    registro.controlla('12 secondi con l\'invito aperto: pagina non ridisegnata, il registro resta aperto', intatta.segno === 'prima' && intatta.registro === true, JSON.stringify(intatta));
+    // Un'altra scheda dello stesso dispositivo: il QR non c'è, lo dice.
+    const F2 = await F.contesto.newPage();
+    await F2.goto(app.indirizzo + '/index.html#/gestione');
+    await F2.waitForSelector('#gestione');
+    await F2.click(`[data-apri="${mario.id}"] summary`);
+    await F2.waitForSelector('.g-invito');
+    registro.controlla('altra scheda: niente QR, «Il QR si vede solo sul dispositivo che ha creato l\'invito.», Annulla sì e Copia no',
+      !(await F2.$('[data-qr-invito]')) && (await F2.$eval('#g-qr-altrove', e => e.innerText).catch(() => '')) === 'Il QR si vede solo sul dispositivo che ha creato l\'invito.'
+      && Boolean(await F2.$('.g-invito [data-annulla-invito]')) && !(await F2.$('.g-invito [data-copia-invito]')));
+    await F2.close();
     const tabella = await gestione.elenca('inviti');
     registro.controlla('sul server: 1 invito, chiave = impronta, mai il segreto in chiaro',
       tabella.length === 1 && !JSON.stringify(tabella).includes(segreto), JSON.stringify(tabella.map(r => Object.keys(r))));
@@ -185,6 +211,12 @@ module.exports = {
     registro.controlla('N registrato, persona Mario Rossi, nome «Telefono di Mario»', statoN.registrato === true && statoN.persona.firma === 'Mario Rossi' && statoN.dispositivo.nome === 'Telefono di Mario', JSON.stringify({ r: statoN.registrato, p: statoN.persona && statoN.persona.firma }));
     const tN = await tessere(N.pagina, app);
     registro.controlla('home di N: Bolle e Foto (i moduli di Mario Rossi)', tN.length === 2 && tN.includes('#/bolle') && tN.includes('#/foto'), tN.join(' '));
+    const segnN = await N.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
+    const rotte = require('fs').readFileSync(path.join(base, 'src', 'index.js'), 'utf8');
+    registro.controlla('N: salvati l\'indirizzo dell\'elenco del link e quello delle segnalazioni ricavato, sulla rotta «segnalazioni» delle funzioni',
+      // (l'app normalizza la query: si confrontano server e percorso)
+      new URL(segnN.endpointElenco).host === new URL(segn.endpointElenco).host && new URL(segnN.endpointElenco).pathname === '/segnalazioni-elenco'
+      && new URL(segnN.endpoint).host === new URL(segn.endpointElenco).host && new URL(segnN.endpoint).pathname === '/segnalazioni' && segnN.token === TOKEN && /route: 'segnalazioni',/.test(rotte), JSON.stringify({ e: segnN.endpoint, l: segnN.endpointElenco, atteso: segn.endpointElenco, t: segnN.token === TOKEN }));
     const bolleN = await N.pagina.evaluate(async () => (await import('./core/ponte.js')).destinazione('bolle', {}));
     registro.controlla('le bolle di N partono dal ponte delle funzioni, senza URL del flow', bolleN && bolleN.via === 'ponte' && /\/bolle(\?|$)/.test(new URL(bolleN.indirizzo).pathname + new URL(bolleN.indirizzo).search.slice(0, 1)), JSON.stringify(bolleN && bolleN.via));
     const nelleUrl = N.indirizzi.filter(u => u.includes(segreto) || u.includes(encodeURIComponent(segreto)));
@@ -252,6 +284,17 @@ module.exports = {
     const fraseNonValido = 'L\'invito non è valido: fatti mandare di nuovo il link o il QR.';
     registro.controlla('segreto inventato: «L\'invito non è valido…» in rosso (dal server)',
       (await testo(N5.pagina, '#invito-caso')) === fraseNonValido && /avviso-errore/.test(await classi(N5.pagina, '#invito-caso')), await testo(N5.pagina, '#invito-caso'));
+    registro.controlla('invito rifiutato: nessuna configurazione salvata sul dispositivo', await N5.pagina.evaluate(() => localStorage.getItem('llitalia.segnalazioni')) === null);
+    // Un dispositivo già collegato a un server, con un link verso un altro.
+    const O = segui(await nuovo(browser));
+    await O.pagina.goto(app.indirizzo + '/index.html');
+    await O.pagina.evaluate(s => localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s)), segn);
+    await apriLink(O, ann.link.replace('&f=http://127.0.0.1:', '&f=http://localhost:'));
+    const altroServer = await testo(O.pagina, '#invito-altro-server');
+    registro.controlla('collegato a un altro server: lo dice col nome del server nuovo, prima di «Registra»', /collegato a un altro server: registrandolo passa a localhost:\d+\./.test(altroServer), altroServer);
+    await registra(O);
+    const dopoO = await O.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni')).endpointElenco);
+    registro.controlla('e se l\'invito è rifiutato la configurazione di prima resta', dopoO === segn.endpointElenco, dopoO);
     const N6 = segui(await nuovo(browser));
     const accesoPrima = N6.corpi.length;
     await apriLink(N6, ann.link.replace(/([?&]i=)[A-Za-z0-9_-]{43}/, '$1corto'));
@@ -262,10 +305,23 @@ module.exports = {
     registro.titolo('6 N, già registrato, apre un invito nuovo');
     const ancora = await nuovoInvito();
     await apriLink(N, ancora.link);
-    registro.controlla('«Questo dispositivo è già di Mario Rossi: l’invito non serve.» in azzurro',
-      (await testo(N.pagina, '#invito-caso')) === 'Questo dispositivo è già di Mario Rossi: l’invito non serve.' && /avviso-info/.test(await classi(N.pagina, '#invito-caso')), await testo(N.pagina, '#invito-caso'));
+    registro.controlla('«Questo dispositivo è già di Mario Rossi: l\'invito non serve.» in azzurro',
+      (await testo(N.pagina, '#invito-caso')) === 'Questo dispositivo è già di Mario Rossi: l\'invito non serve.' && /avviso-info/.test(await classi(N.pagina, '#invito-caso')), await testo(N.pagina, '#invito-caso'));
     const aperti = (await F.pagina.evaluate(async () => (await (await import('./core/accesso.js')).chiamaAccesso('elenco')).inviti)).map(i => i.id);
     registro.controlla('l\'invito resta aperto (non consumato)', aperti.includes(ancora.id), aperti.join(','));
+
+    // Da PC (1536): il QR dell'invito aperto a 10 px a modulo.
+    await F.pagina.setViewportSize({ width: 1536, height: 864 });
+    await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+    await F.pagina.reload();
+    await F.pagina.waitForSelector(`button[data-apri="${mario.id}"]`);
+    await F.pagina.click(`button[data-apri="${mario.id}"]`);
+    await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg');
+    const qrPc = await leggiQrDalloSchermo(F.pagina, '.g-invito [data-qr-invito]');
+    const colonna = await F.pagina.$eval('.g-invito', e => Math.round(e.getBoundingClientRect().width));
+    registro.controlla(`da PC: QR letto = il link, ${qrPc.pxModulo.toFixed(1)} px a modulo (almeno 10); riquadro largo ${colonna} px, per la versione ${misura.versione} servono ${(misura.moduli + 8) * 10}`,
+      qrPc.testo === ancora.link && qrPc.pxModulo >= 9.9 && colonna + 24 >= (misura.moduli + 8) * 10, `${qrPc.versione}`);
+    await F.pagina.setViewportSize({ width: 390, height: 844 });
 
     // --- 7 Non amministratore; senza rete -------------------------------------------
     registro.titolo('7 Chi non amministra non invita; senza rete la frase di oggi');
@@ -286,6 +342,16 @@ module.exports = {
     registro.controlla('tornata la rete, lo stesso invito registra N7', /Fatto/.test(await testo(N7.pagina, '#reg-fatto')), await testo(N7.pagina, '#vista'));
 
     // --- 8 Console ---------------------------------------------------------------------
+    // Il registro delle modifiche dice che sono inviti.
+    const righeRegistro = await F.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const g = await import('./core/gestione.js');
+      return (await a.chiamaAccesso('registro')).registro.filter(r => r.azione.startsWith('invito')).map(g.rigaRegistro);
+    });
+    registro.controlla('registro: «Invito creato per Mario Rossi, scade alle …», «Invito per Mario Rossi annullato», «… registrato con l\'invito, a Mario Rossi»',
+      righeRegistro.some(r => /Invito creato per Mario Rossi, scade alle \d\d:\d\d$/.test(r)) && righeRegistro.some(r => /Invito per Mario Rossi annullato/.test(r))
+      && righeRegistro.some(r => /Telefono di Mario registrato con l'invito, a Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
+
     registro.titolo('8 Console');
     const errori = tutti.flatMap(t => t.errori).filter(e => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(e));
     registro.controlla('0 errori in console', errori.length === 0, errori.slice(0, 3).join(' | '));
