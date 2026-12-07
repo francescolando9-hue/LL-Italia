@@ -15,6 +15,12 @@
 //  - nessuna riga con la copia: la riga non si vede;
 //  - «Apri la fattura» porta al link SharePoint così com'è, in una pagina nuova;
 //  - nessun errore in console.
+//  Impostazioni (dalla 0.56.0; Francesco, 07/12/2026: «Voce in Impostazioni»):
+//  - telefono mai abilitato: la voce «Stato fatture» con «Chiedi l'accesso», che
+//    apre la pagina della richiesta (#sf-chiedi); in home nessuna tessera;
+//  - dopo «Chiedi l'accesso» la voce dice «Riapri la richiesta»;
+//  - telefono abilitato: nessuna voce (il modulo è in home);
+//  - dispositivo «Riunione»: nessuna voce.
 const { nuovoTelefono } = require('./aiuto');
 
 const IO = 'Paolo Sanzarello';
@@ -36,7 +42,7 @@ const SCENARI = {
   nessuna: { prima: [riga(7, ''), riga(8, '')], seconda: [] },
 };
 
-async function apri(browser, app, { larghezza, altezza, telefono }) {
+async function apri(browser, app, { larghezza, altezza, telefono, abilitato = true, autore = IO }) {
   const opzioni = telefono ? { viewport: { width: larghezza, height: altezza } }
     : { viewport: { width: larghezza, height: altezza }, isMobile: false, hasTouch: false };
   const t = await nuovoTelefono(browser, opzioni);
@@ -58,17 +64,18 @@ async function apri(browser, app, { larghezza, altezza, telefono }) {
   });
   await t.contesto.route(u => u.port === '18999' && u.pathname === '/segnalazioni-elenco', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', modalita: 'elenco', segnalazioni: [] }) }));
   await t.pagina.goto(app.indirizzo + '/index.html');
-  await t.pagina.evaluate(async ({ io }) => {
+  await t.pagina.evaluate(async ({ io, abil }) => {
     localStorage.setItem('llitalia.app', JSON.stringify({ autore: io }));
     const base = 'http://127.0.0.1:18999';
     localStorage.setItem('llitalia.segnalazioni', JSON.stringify({
       endpoint: `${base}/segnalazioni-ricevitore`, endpointElenco: `${base}/segnalazioni-elenco`, token: 'PROVA',
     }));
     localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: [] }));
+    if (!abil) return;
     localStorage.setItem('llitalia.statoFatture', JSON.stringify({ chiesto: true, abilitato: true }));
     const { chiaveTelefono } = await import('/core/chiave-telefono.js');
     await chiaveTelefono({ crea: true });
-  }, { io: IO });
+  }, { io: autore, abil: abilitato });
   await t.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
   await t.pagina.reload();
   return t;
@@ -102,7 +109,7 @@ async function cerca(p, telefono) {
 }
 
 module.exports = {
-  nome: 'Stato fatture 0.56.0: la riga sotto il conteggio dipende dai link (SharePoint o ufficio)',
+  nome: 'Stato fatture 0.56.0: la riga sotto il conteggio dipende dai link; «Chiedi l\'accesso» nelle impostazioni',
 
   async esegui({ browser, app, registro }) {
     const chiudi = [];
@@ -143,7 +150,50 @@ module.exports = {
         registro.controlla('nessuna riga con la copia: la riga non si vede', !r.visibile && r.testo === '', JSON.stringify(r));
 
         registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 3).join(' | '));
+
+        registro.titolo(`${nome}: impostazioni di un telefono abilitato`);
+        await p.goto(app.indirizzo + '/index.html#/impostazioni');
+        await p.waitForSelector('.in-impostazioni[data-modulo="stato-fatture"]', { state: 'attached', timeout: 10000 });
+        await p.waitForTimeout(300);
+        registro.controlla('abilitato: nessuna voce per chiedere l\'accesso', !(await p.$('#sf-voce-richiesta')));
       }
+
+      for (const [nome, larghezza, altezza, telefono] of [['telefono 390', 390, 844, true], ['PC 1536', 1536, 864, false]]) {
+        registro.titolo(`${nome}: telefono mai abilitato, impostazioni`);
+        const t = await apri(browser, app, { larghezza, altezza, telefono, abilitato: false });
+        chiudi.push(t);
+        const p = t.pagina;
+        await p.goto(app.indirizzo + '/index.html#/impostazioni');
+        await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
+        const voce = await p.evaluate(() => {
+          const s = document.querySelector('#sf-voce-richiesta');
+          if (!s) return null;
+          const a = s.querySelector('a');
+          return { titolo: s.querySelector('h2').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
+        });
+        registro.dice('voce', voce);
+        registro.controlla('la voce «Stato fatture» con «Chiedi l\'accesso» verso #/stato-fatture, alta almeno 56', Boolean(voce) && voce.titolo === 'Stato fatture' && voce.pulsante === 'Chiedi l\'accesso' && voce.href === '#/stato-fatture' && voce.h >= 56, JSON.stringify(voce));
+        await p.click('#sf-voce-richiesta a');
+        await p.waitForSelector('#sf-chiedi', { timeout: 10000 }).catch(() => {});
+        registro.controlla('il tocco apre la pagina della richiesta', Boolean(await p.$('#sf-chiedi')));
+        // La richiesta fatta (la funzione finta non la registra): come la lascia
+        // «Chiedi l'accesso» sul telefono, chiesta e non ancora abilitata.
+        await p.evaluate(() => localStorage.setItem('llitalia.statoFatture', JSON.stringify({ chiesto: true, abilitato: false })));
+        await p.goto(app.indirizzo + '/index.html#/impostazioni');
+        await p.reload();
+        await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
+        const dopo = await p.evaluate(() => { const a = document.querySelector('#sf-voce-richiesta a'); return a ? a.textContent.trim() : ''; });
+        registro.controlla('dopo la richiesta la voce dice «Riapri la richiesta»', dopo === 'Riapri la richiesta', dopo);
+        registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 3).join(' | '));
+      }
+
+      registro.titolo('Dispositivo «Riunione»: nessuna voce');
+      const R = await apri(browser, app, { larghezza: 1536, altezza: 864, telefono: false, abilitato: false, autore: 'Riunione' });
+      chiudi.push(R);
+      await R.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
+      await R.pagina.waitForSelector('.in-impostazioni[data-modulo="stato-fatture"]', { state: 'attached', timeout: 10000 });
+      await R.pagina.waitForTimeout(300);
+      registro.controlla('Riunione: nessuna voce per chiedere lo Stato fatture', !(await R.pagina.$('#sf-voce-richiesta')));
     } finally {
       for (const t of chiudi) await t.contesto.close().catch(() => {});
     }

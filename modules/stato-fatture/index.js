@@ -6,7 +6,10 @@
 // telefoni abilitati sul server.
 //
 // Cosa si vede (§1 e chiarimenti dello sviluppo confermati il 03/12/2026):
-//   - chi non è abilitato non vede niente, né in home né nelle impostazioni;
+//   - chi non è abilitato non vede niente in home; dalla 0.56.0 nelle
+//     impostazioni ha la voce «Stato fatture» con «Chiedi l'accesso» (Francesco,
+//     07/12/2026, «Voce in Impostazioni»: l'app configurata coi 3 moduli non
+//     dava modo di chiederlo), tranne il dispositivo della «Riunione»;
 //   - la richiesta parte dal link diretto `…/#/stato-fatture`, che Francesco
 //     manda ai sei lettori: apre «chiedi l'accesso», col nome scelto dagli
 //     operatori più «Segreteria» e «Contabilità», e poi il QR con «Fai
@@ -18,8 +21,8 @@
 // Niente copie (§4): i risultati vivono solo in questa vista; senza rete il
 // modulo dice «Serve la connessione», e niente di più.
 import { CANTIERI } from '../../core/cantieri.js';
-import { PERSONE } from '../../core/operatori.js';
-import { scappaHtml } from '../../core/impostazioni.js';
+import { PERSONE, RIUNIONE } from '../../core/operatori.js';
+import { scappaHtml, impostazioniApp } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiaveTelefono } from '../../core/chiave-telefono.js';
 import { ALFABETO_CODICE, CODICE_VALIDO } from './firma.js';
@@ -622,18 +625,31 @@ async function vistaTelefoni(el) {
   await ricarica();
 }
 
-// --- Nelle impostazioni: solo per l'amministratore ---------------------------------------
+// --- Nelle impostazioni -------------------------------------------------------------------
+// Amministratore: «Telefoni abilitati». Abilitato: niente (il modulo è in home).
+// Dalla 0.56.0, chi non è abilitato: la voce per chiedere l'accesso, che apre la
+// stessa pagina del link diretto. La «Riunione» non chiede lo Stato fatture.
 function inImpostazioni(el) {
   const s = statoLocale();
-  if (!s || !s.amministratore) {
-    el.innerHTML = '';
-    return;
-  }
-  el.innerHTML = `
+  if (s && s.amministratore) {
+    el.innerHTML = `
     <section class="scheda" id="sf-voce-telefoni">
       <h2>Telefoni abilitati</h2>
       <p class="tenue">Chi legge lo Stato fatture: inquadra il QR di un telefono per abilitarlo, o revoca un accesso.</p>
       <a class="btn btn-secondario" href="${ROTTA}/telefoni">Gestisci gli accessi</a>
+    </section>`;
+    return;
+  }
+  if ((s && s.abilitato) || impostazioniApp.autore === RIUNIONE) {
+    el.innerHTML = '';
+    return;
+  }
+  const chiesto = Boolean(s && s.chiesto);
+  el.innerHTML = `
+    <section class="scheda" id="sf-voce-richiesta">
+      <h2>Stato fatture</h2>
+      <p class="tenue">${chiesto ? "Hai già chiesto l'accesso: riapri la richiesta per farla inquadrare a Francesco." : "Per vedere lo stato delle fatture serve l'abilitazione di Francesco."}</p>
+      <a class="btn btn-secondario" href="${ROTTA}">${chiesto ? 'Riapri la richiesta' : "Chiedi l'accesso"}</a>
     </section>`;
 }
 
