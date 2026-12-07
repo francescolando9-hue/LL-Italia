@@ -34,7 +34,7 @@
 //  9  interruttore acceso: la bolla di N → «solo dispositivi registrati», e NON
 //     ripiega sul flow diretto anche se N ne ha l'indirizzo;
 // 10  impostazioni delle bolle di R: «Collegato all'ufficio» anche senza
-//     l'indirizzo del flow, con la riga «partono dal server dell'app, con la
+//     l'indirizzo del flow, con la riga «Invio: dal server dell'app, con la
 //     firma di questo dispositivo»;
 // 11  0 errori in console oltre a quelli provocati apposta (401, 403, 404, 503);
 // 12  da PC (1280 px), interruttore acceso e dispositivo non registrato: nella
@@ -237,7 +237,8 @@ module.exports = {
     const statoImp = await testo(R.pagina, '#stato-collegamento');
     // Dentro «Dati tecnici», chiuso quando è collegata: innerText sarebbe vuoto.
     const riga = await R.pagina.$eval('#via-ponte', e => e.textContent).catch(() => '');
-    registro.controlla('«Collegato all\'ufficio» senza indirizzo del flow, e la riga del ponte con la firma', /Collegato all/.test(statoImp) && /partono dal server dell’app, con la firma di questo dispositivo/.test(riga), `${statoImp} | ${riga}`);
+    registro.controlla('«Collegato all\'ufficio» senza indirizzo del flow, e la riga del ponte con la firma', /Collegato all/.test(statoImp) && riga === 'Invio: dal server dell’app, con la firma di questo dispositivo'
+      && (await R.pagina.$eval('label[for="endpoint"]', e => e.textContent)) === 'Endpoint di invio (URL), di riserva', `${statoImp} | ${riga}`);
 
     // --- 6 Q registrato: una foto ----------------------------------------------------
     registro.titolo('6 Registrato: la foto è firmata, col suo nome, e il flow delle foto sparisce');

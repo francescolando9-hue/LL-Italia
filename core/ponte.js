@@ -64,8 +64,13 @@ export const modoCollegato = (servizio, impostazioniModulo) => Boolean(destinazi
 // dispositivo non conosce il ponte (allora valgono i campi del flow, come prima).
 export function rigaPonte(servizio) {
   if (!indirizzoPonte(servizio)) return '';
-  const cosa = servizio === 'bolle' ? 'Le bolle' : 'Le foto';
-  return `<p class="aiuto tenue" id="via-ponte">${cosa} partono dal server dell’app${registrato() ? ', con la firma di questo dispositivo' : ''}. L’indirizzo del flow qui sotto serve solo se il server non lo conosce ancora.</p>`;
+  // Un dato, non una spiegazione (proposta del Designer del 07/12/2026).
+  return `<p class="aiuto tenue" id="via-ponte">Invio: dal server dell’app, ${registrato() ? 'con la firma di questo dispositivo' : 'senza firma'}</p>`;
+}
+
+// L'etichetta del campo dell'indirizzo del flow: col ponte è di riserva.
+export function etichettaEndpoint(servizio) {
+  return indirizzoPonte(servizio) ? 'Endpoint di invio (URL), di riserva' : 'Endpoint di invio (URL)';
 }
 
 // Il corpo per il ponte: il codice dell'app al posto del token del flow, e la

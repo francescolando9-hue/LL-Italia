@@ -1,12 +1,13 @@
 // Schermate della 0.58.0 per il Designer: Bolle e Foto dietro la firma
 // (consegna 0.58.0, punto 2). Telefono 390 e PC 1536, chiaro e scuro, pagina intera.
 //
-//   01 gestionale: interruttore spento, chi usa l'app senza registrazione e la
-//      riga nuova dei telefoni che non si contano («g-non-contati»)
-//   02 gestionale: «Acceso» in conferma, con chi resta fuori
+//   01 gestionale: interruttore spento e chi usa l'app senza registrazione
+//      (sotto la tabella non c'è più la riga dei non contati)
+//   02 gestionale: «Acceso» in conferma, con chi resta fuori e la riga dei
+//      telefoni che non si contano («g-non-contati», solo nella conferma)
 //   03 gestionale: «Acceso» in conferma, nessuno fuori (frase senza «dalla 0.58.0»)
 //   04 Bolle, impostazioni di un dispositivo NON registrato: i dati tecnici con la
-//      riga «Le bolle partono dal server dell'app» (#via-ponte)
+//      riga «Invio: dal server dell'app, senza firma» (#via-ponte)
 //   05 Bolle, impostazioni di un dispositivo registrato: la stessa riga «con la firma»
 //   06 Foto, impostazioni di un dispositivo registrato
 //
@@ -198,8 +199,8 @@ async function main() {
         await identita.segnaSenzaRegistrazione('Fabio Costa', 'dispositivo-finto-04', 'segnalazioni');
 
         await vai(F, '#/gestione', '#g-interruttore');
-        await F.pagina.$eval('#g-non-contati', e => e.scrollIntoView({ block: 'center' }));
-        await salva(F, `01-${dove}-gestione-interruttore-non-contati`, tema, w, h, { inCima: mobile });
+        await F.pagina.$eval('#g-interruttore', e => e.scrollIntoView({ block: 'center' }));
+        await salva(F, `01-${dove}-gestione-interruttore`, tema, w, h, { inCima: mobile });
         await F.pagina.click('[data-solo="acceso"]');
         await F.pagina.waitForSelector('#g-conferma', { timeout: 10000 });
         await F.pagina.$eval('#g-interruttore', e => e.scrollIntoView({ block: 'center' }));
@@ -215,14 +216,14 @@ async function main() {
 
         // --- Un dispositivo non registrato, con le segnalazioni configurate.
         const N = await dispositivo(browser, app, flow, { tema, w, h, mobile, autore: IO });
-        await vai(N, '#/bolle/impostazioni', '#via-ponte');
+        await vai(N, '#/bolle/impostazioni', '#dati-tecnici');
         await datiTecniciAperti(N);
         await salva(N, `04-${dove}-bolle-impostazioni-non-registrato`, tema, w, h, { inCima: false });
 
-        await vai(F, '#/bolle/impostazioni', '#via-ponte');
+        await vai(F, '#/bolle/impostazioni', '#dati-tecnici');
         await datiTecniciAperti(F);
         await salva(F, `05-${dove}-bolle-impostazioni-registrato`, tema, w, h, { inCima: false });
-        await vai(F, '#/foto/impostazioni', '#via-ponte');
+        await vai(F, '#/foto/impostazioni', '#dati-tecnici');
         await datiTecniciAperti(F);
         await salva(F, `06-${dove}-foto-impostazioni-registrato`, tema, w, h, { inCima: false });
 

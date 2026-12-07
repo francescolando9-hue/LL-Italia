@@ -827,8 +827,12 @@ module.exports = {
     // moduli, e la seconda frase della 0.57.0 non deve più comparire.
     registro.controlla('nessuno senza registrazione: «Nessuno usa l\'app senza registrazione.» (senza la frase della 0.57.0) e «Accendi»; Annulla lascia spento',
       conNessuno.testo.includes('Nessuno usa l\'app senza registrazione.') && !/segnalazioni senza registrazione|si contano dalla 0\.58\.0/.test(conNessuno.testo) && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
-    const nonContati = await F.pagina.$eval('#g-non-contati', e => e.textContent).catch(() => '');
-    registro.controlla('sotto l\'elenco la riga di chi non si conta (app vecchia, senza segnalazioni configurate)', /più vecchia della 0\.58\.0/.test(nonContati) && /direttamente ai flow/.test(nonContati), nonContati);
+    // Chi non si conta lo dice la conferma, in una riga, con qualcuno fuori o con
+    // nessuno; sotto la tabella non resta niente (Designer, 07/12/2026).
+    const nonContati = 'Non si contano i telefoni con l\'app prima della 0.58.0 o senza Segnalazioni.';
+    const fuoriDallaConferma = await F.pagina.$$eval('#g-non-contati', l => l.filter(e => !e.closest('#g-conferma')).length);
+    registro.controlla('la riga di chi non si conta sta nella conferma, con uno fuori e con nessuno, e non sotto la tabella',
+      conUno.testo.includes(nonContati) && conNessuno.testo.includes(nonContati) && fuoriDallaConferma === 0, `${conUno.testo} | ${conNessuno.testo} | fuori: ${fuoriDallaConferma}`);
 
     // --- §6.3 G non amministratore -------------------------------------------------------------
     registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');

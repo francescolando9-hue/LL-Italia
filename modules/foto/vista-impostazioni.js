@@ -8,7 +8,7 @@ import {
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
 import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
-import { modoCollegato, rigaPonte } from '../../core/ponte.js';
+import { modoCollegato, rigaPonte, etichettaEndpoint } from '../../core/ponte.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): in vista solo le foto
 // da conservare; indirizzo, codice, pesi e caricamento a blocchi stanno in
@@ -24,7 +24,7 @@ export function vistaImpostazioniFoto(el) {
         ${datiTecnici(modoCollegato('foto', impostazioni), `
         ${rigaPonte('foto')}
         <div class="campo">
-          <label for="endpoint">Endpoint di invio (URL)</label>
+          <label for="endpoint">${etichettaEndpoint('foto')}</label>
           <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;"
                  value="${scappaHtml(impostazioni.endpoint)}">
           <p class="aiuto tenue">È l'indirizzo del flow <strong>delle foto</strong>, diverso da quello delle bolle. Contiene una firma di accesso: vive solo su questo dispositivo, mai nel repo. La versione API viene corretta in automatico a <code>${API_VERSION}</code>.</p>
