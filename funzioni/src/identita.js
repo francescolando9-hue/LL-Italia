@@ -296,7 +296,13 @@ export function creaIdentita({
   // istante, nonce, parametri e firma. Restituisce `{ riga, spki, versione }` o
   // `{ rifiuto }`. Con `nuovaChiave` (la richiesta d'accesso) la chiave pubblica
   // arriva nel corpo e deve corrispondere all'impronta.
-  async function verifica(d, { versioni = [VERSIONE_FIRMA], nuovaChiave = false, log = { registra() {} } } = {}) {
+  // `finestraMs` (dalla 0.58.0): i ponti di Bolle e Foto la allargano, perché la
+  // firma si fa prima di caricare la foto, e su una rete di cantiere il
+  // caricamento può durare più di 2 minuti. Una richiesta ripetuta resta
+  // rifiutata: il nonce sta in tabella nella fetta dell'istante firmato.
+  async function verifica(d, {
+    versioni = [VERSIONE_FIRMA], nuovaChiave = false, log = { registra() {} }, finestraMs = FINESTRA_MS,
+  } = {}) {
     for (const [campo, forma] of [['impronta', IMPRONTA], ['nonce', NONCE], ['firma', FIRMA]]) {
       if (!forma.test(String(d[campo] || ''))) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo }) };
     }
@@ -305,7 +311,7 @@ export function creaIdentita({
       return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'parametri' }) };
     }
     const adesso = ora();
-    if (Math.abs(adesso - d.istante) > FINESTRA_MS) return { rifiuto: risposta(401, { esito: 'istante_fuori_finestra', scarto: adesso - d.istante }) };
+    if (Math.abs(adesso - d.istante) > finestraMs) return { rifiuto: risposta(401, { esito: 'istante_fuori_finestra', scarto: adesso - d.istante }) };
     let riga;
     try {
       riga = await dispositivo(d.impronta);
@@ -346,7 +352,7 @@ export function creaIdentita({
   //   { libero }    niente firma, interruttore spento: come prima della 0.57.0;
   //   { rifiuto }   firma cattiva, dispositivo non registrato, o niente firma
   //                 con l'interruttore acceso.
-  async function perInvio(d, azione, { log = { registra() {} } } = {}) {
+  async function perInvio(d, azione, { log = { registra() {} }, finestraMs = FINESTRA_MS } = {}) {
     const f = d && d.firmaDispositivo;
     if (f === undefined) {
       if (await soloRegistrati(log)) return { rifiuto: risposta(401, { esito: 'solo_registrati' }) };
@@ -355,7 +361,7 @@ export function creaIdentita({
     if (!f || typeof f !== 'object') return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'firmaDispositivo' }) };
     const { token, firmaDispositivo, ...parametri } = d;
     void token; void firmaDispositivo;
-    const v = await verifica({ ...f, azione, parametri }, { log });
+    const v = await verifica({ ...f, azione, parametri }, { log, finestraMs });
     if (v.rifiuto) return v;
     const c = await contestoDi(v.riga);
     if (!c.registrato) return { rifiuto: risposta(403, { esito: 'dispositivo_non_registrato' }) };
