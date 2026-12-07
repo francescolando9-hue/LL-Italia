@@ -779,6 +779,47 @@ module.exports = {
     registro.controlla('nel registro: «campi mancanti nella lista StatoFatture: Totale»', registroFunzioni.includes('lista: campi mancanti nella lista StatoFatture: Totale'), registroFunzioni.join(' | '));
     finta.stato.colonne.add('Totale');
 
+    // --- Interruttore: conferma, con e senza dispositivi senza registrazione -------------------
+    // La frase del caso vuoto è quella decisa da Francesco il 07/12/2026 (non
+    // più «Nessuno resta fuori»: Bolle e Foto non si contano fino alla 0.58.0).
+    // Qui c'è già chi manda senza registrazione; il caso vuoto si ottiene
+    // togliendo l'elenco dalla risposta vera di `elenco`. «Annulla» lascia spento.
+    registro.titolo('Interruttore: «Acceso» chiede conferma con la frase vera; «Annulla» lascia spento');
+    const leggiConferma = async () => {
+      await F.pagina.goto(app.indirizzo + '/index.html#/home');
+      await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+      await F.pagina.reload();
+      await F.pagina.waitForSelector('[data-solo="acceso"]', { timeout: 20000 });
+      await F.pagina.click('[data-solo="acceso"]');
+      await F.pagina.waitForSelector('#g-conferma', { timeout: 10000 });
+      const c = await F.pagina.evaluate(() => ({
+        testo: document.querySelector('#g-conferma').innerText,
+        pulsante: (document.querySelector('#g-accendi') || {}).textContent || '',
+      }));
+      await F.pagina.click('#g-annulla');
+      await aiuto.attendi(F.pagina, () => !document.querySelector('#g-conferma'), 'conferma chiusa', 10000);
+      c.spento = await F.pagina.$eval('[data-solo="spento"]', b => b.getAttribute('aria-checked'));
+      return c;
+    };
+    const conUno = await leggiConferma();
+    registro.controlla('uno senza registrazione: «questo vedrà solo la registrazione finché non registra il dispositivo», «Accendi lo stesso»; Annulla lascia spento',
+      conUno.testo.includes('Acceso, questo vedrà solo la registrazione finché non registra il dispositivo.') && conUno.pulsante === 'Accendi lo stesso' && conUno.spento === 'true', JSON.stringify(conUno));
+    const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
+    await F.pagina.route(soloAccesso, async r => {
+      const risposta = await r.fetch();
+      let corpo = await risposta.text();
+      try {
+        const j = JSON.parse(corpo);
+        if (Array.isArray(j.senzaRegistrazione)) j.senzaRegistrazione = [];
+        corpo = JSON.stringify(j);
+      } catch { /* non JSON: com'è */ }
+      await r.fulfill({ response: risposta, body: corpo });
+    });
+    const conNessuno = await leggiConferma();
+    await F.pagina.unroute(soloAccesso);
+    registro.controlla('nessuno senza registrazione: «Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.» e «Accendi»; Annulla lascia spento',
+      conNessuno.testo.includes('Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.') && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+
     // --- §6.3 G non amministratore -------------------------------------------------------------
     registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');
     const G = conErrori(await apri(browser, app, flow, { autore: 'Giovanni Lippolis' }));

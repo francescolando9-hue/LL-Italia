@@ -252,7 +252,7 @@ export async function vistaGestione(el) {
     const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
       ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
-      : 'Nessuno resta fuori.'}
+      : 'Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.'}
       <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga btn-distruttivo" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
     return `<section class="scheda" id="g-interruttore">
       <h2>Solo dispositivi registrati</h2>

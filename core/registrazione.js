@@ -145,6 +145,16 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       const r = await chiediRegistrazione(nome.value.trim(), tipoDispositivo());
       if (r.esito === 'gia_abilitato') {
         await aggiornaAccesso().catch(() => null);
+        // Abilitato ma senza persona (un dispositivo migrato dallo Stato
+        // fatture): resta «Non registrato» finché Francesco non lo assegna.
+        // La pagina non si ridisegna, altrimenti tornerebbe vuota e il tocco
+        // dopo darebbe di nuovo lo stesso esito (decisione di Francesco del
+        // 07/12/2026, via il Responsabile App).
+        if (!registrato()) {
+          esito.innerHTML = '<p class="avviso avviso-attenzione" id="reg-da-assegnare">Francesco deve assegnarlo a una persona.</p>';
+          chiedi.disabled = nome.value.trim().length < 3;
+          return;
+        }
       } else {
         salvaStatoAccesso({ dispositivo: { nome: nome.value.trim(), tipo: tipoDispositivo(), abilitato: '' } });
       }

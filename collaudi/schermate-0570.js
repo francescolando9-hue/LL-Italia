@@ -159,10 +159,12 @@ async function main() {
   let acc = null;
   let identita = null;
   let telefoni = null;
+  let senza = null;
   const nuovoServer = () => {
     telefoni = creaTelefoniInMemoria();
+    senza = creaTabellaInMemoria();
     identita = idMod.creaIdentita({
-      dispositivi: telefoni, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+      dispositivi: telefoni, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: senza,
       personeIniziali: PERSONE_INVENTATE,
     });
     acc = creaAccesso({ identita, token: TOKEN });
@@ -278,6 +280,38 @@ async function main() {
         await F.pagina.waitForSelector('#g-conferma', { timeout: 10000 });
         await F.pagina.$eval('#g-interruttore', e => e.scrollIntoView({ block: 'center' }));
         await salva(F, `09-${dove}-gestione-interruttore-conferma`, tema, w, h, { inCima: mobile });
+        await F.pagina.click('#g-annulla');
+        // La stessa conferma senza nessuno senza registrazione: la frase
+        // decisa da Francesco il 07/12/2026.
+        senza.righe.clear();
+        await vai(F, '#/gestione', '#g-richieste');
+        await F.pagina.click('[data-solo="acceso"]');
+        await F.pagina.waitForSelector('#g-conferma', { timeout: 10000 });
+        await F.pagina.$eval('#g-interruttore', e => e.scrollIntoView({ block: 'center' }));
+        await salva(F, `10-${dove}-gestione-interruttore-conferma-nessuno`, tema, w, h, { inCima: mobile });
+        await F.pagina.click('#g-annulla');
+
+        // Abilitato senza persona (come un dispositivo migrato) che chiede la
+        // registrazione: la frase sotto il pulsante, decisione del 07/12/2026.
+        const Q = await dispositivo(browser, app, flow, { tema, w, h, mobile, autore: IO });
+        await vai(Q, '#/registrazione', '#reg-chiedi');
+        await Q.pagina.fill('#reg-nome', mobile ? 'Telefono di Luca' : 'PC magazzino');
+        await Q.pagina.click('#reg-chiedi');
+        await Q.pagina.waitForSelector('#reg-qr svg', { timeout: 20000 });
+        const impQ = await Q.pagina.evaluate(async () => (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta);
+        await telefoni.sposta(telefoni.righe.get(`in-attesa|${impQ}`), 'abilitati', { Abilitato: '2026-12-03T09:00:00.000Z', Migrato: true });
+        await Q.pagina.evaluate(() => localStorage.removeItem('llitalia.accesso'));
+        await vai(Q, '#/registrazione', '#reg-chiedi');
+        await Q.pagina.fill('#reg-nome', mobile ? 'Telefono di Luca' : 'PC magazzino');
+        await Q.pagina.click('#reg-chiedi');
+        await Q.pagina.waitForSelector('#reg-da-assegnare', { timeout: 20000 });
+        await salva(Q, `11-${dove}-registrazione-da-assegnare`, tema, w, h);
+        raccogli(Q);
+        await Q.contesto.close();
+
+        // Registrato senza lo Stato fatture che apre il suo link.
+        await vai(P, '#/stato-fatture', '#sf-frase');
+        await salva(P, `12-${dove}-stato-fatture-spento`, tema, w, h);
 
         raccogli(F);
         raccogli(P);

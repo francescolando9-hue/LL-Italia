@@ -97,8 +97,9 @@ module.exports = {
     const { creaMemoria } = await imp('src/memoria.js');
     const fs = require('fs');
     const archivio = creaMemoria();
+    const dispositivi = creaTelefoniInMemoria();
     const identita = idMod.creaIdentita({
-      dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+      dispositivi, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
     });
     const accesso = creaAccesso({ identita, token: TOKEN });
     const chiamateAccesso = [];
@@ -315,6 +316,29 @@ module.exports = {
     registro.controlla('il tentativo dopo parte senza firma e passa (interruttore spento)', !aR7.firmato && aR7.stato === 200, JSON.stringify(aR7));
     const tR3 = await tessere(R.pagina, app);
     registro.controlla('R non registrata: vede di nuovo Bolle, Foto e Segnalazioni come oggi', ['#/bolle', '#/foto', '#/segnalazioni'].every(h => tR3.includes(h)), tR3.join(' '));
+
+    // --- 7b Abilitato senza persona (decisione di Francesco del 07/12/2026) -------
+    // Come un dispositivo migrato dallo Stato fatture: fra gli abilitati, senza
+    // persona. Chiede la registrazione → gia_abilitato: resta «Non registrato»,
+    // la frase sotto il pulsante, la pagina NON si ridisegna vuota.
+    registro.titolo('7b Abilitato senza persona: «Francesco deve assegnarlo a una persona.», niente giro in tondo');
+    const rigaRev = dispositivi.righe.get(`revocati|${chiestaR.impronta}`);
+    await dispositivi.sposta(rigaRev, 'abilitati', { Persona: '', Revocato: '', RevocatoDa: '' });
+    await R.pagina.evaluate(() => localStorage.removeItem('llitalia.accesso'));
+    await R.pagina.goto(`${app.indirizzo}/index.html#/registrazione`);
+    await R.pagina.reload();
+    await R.pagina.waitForSelector('#reg-nome', { timeout: 10000 });
+    await R.pagina.fill('#reg-nome', 'Telefono di prova R');
+    await R.pagina.click('#reg-chiedi');
+    await R.pagina.waitForSelector('#reg-da-assegnare', { timeout: 10000 }).catch(() => null);
+    const daAssegnare = await R.pagina.evaluate(() => ({
+      frase: (document.querySelector('#reg-da-assegnare') || {}).textContent || '',
+      nome: (document.querySelector('#reg-nome') || {}).value || '',
+      hash: location.hash,
+      registrato: (JSON.parse(localStorage.getItem('llitalia.accesso') || '{}')).registrato === true,
+    }));
+    registro.controlla('gia_abilitato senza persona: frase sotto il pulsante, il nome scritto resta, non registrato',
+      daAssegnare.frase === 'Francesco deve assegnarlo a una persona.' && daAssegnare.nome === 'Telefono di prova R' && daAssegnare.hash === '#/registrazione' && !daAssegnare.registrato, JSON.stringify(daAssegnare));
 
     // --- 8 Senza rete o server irraggiungibile (rilievo del revisore) ---------------
     // «Serve la connessione» solo se il dispositivo è senza rete; con la rete e
