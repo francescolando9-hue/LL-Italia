@@ -4,6 +4,10 @@
 // schermate-0540.js: stessi dati inventati, stessa funzione VERA dello Stato
 // fatture sulla lista finta, stesso controllo dei dati veri. I link delle copie
 // sono su un dominio SharePoint inventato.
+// Dal commit della voce: anche «Stato fatture» nelle impostazioni di chi non è
+// abilitato, con «Chiedi l'accesso» (02) e, fatta la richiesta, «Riapri la
+// richiesta» (03), da PC (1536) e dal telefono (390), chiaro e scuro.
+//   SOLO=voce DESTINAZIONE=<cartella> node collaudi/schermate-0560.js  → solo 02 e 03.
 //
 // NON è un collaudo (il nome non comincia con due cifre: esegui.js non lo
 // lancia). Si usa a mano:
@@ -22,6 +26,8 @@ const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
 const RADICE = path.join(__dirname, '..');
 const TOKEN = 'LLI-SEGN-schermate';
+// SOLO=voce: solo le schermate della voce nelle impostazioni (02, 03), senza rifare le 01.
+const SOLO_VOCE = process.env.SOLO === 'voce';
 
 // --- Sostituzioni: sigle, etichette e nomi veri → inventati ----------------------------
 const SIGLE = [
@@ -258,7 +264,7 @@ async function main() {
   };
 
   try {
-    for (const tema of ['chiaro', 'scuro']) {
+    for (const tema of SOLO_VOCE ? [] : ['chiaro', 'scuro']) {
       for (const [w, h, mobile] of [[1536, 864, false], [1920, 1080, false], [390, 844, true]]) {
         const base = { tema, w, h, mobile };
         const finestra = { pagina: mobile };
@@ -289,6 +295,33 @@ async function main() {
         await A.contesto.close();
       }
     }
+    // La voce «Stato fatture» nelle impostazioni di chi non è abilitato (dalla
+    // 0.56.0): prima «Chiedi l'accesso», poi, fatta la richiesta sulla funzione
+    // vera, «Riapri la richiesta». Telefono 390 e PC 1536, chiaro e scuro; pagina intera.
+    for (const tema of ['chiaro', 'scuro']) {
+      for (const [w, h, mobile] of [[1536, 864, false], [390, 844, true]]) {
+        const B = await telefono(browser, app, flow, { tema, w, h, mobile, autore: IO, conFlow: true, segnalazioni: TUTTE });
+        telefoni.righe.clear();
+        amministratori = [];
+        sf = crea();
+        const dove = mobile ? 'telefono' : 'pc';
+        await vai(B, '#/impostazioni', '#sf-voce-richiesta');
+        const prima = await B.pagina.$eval('#sf-voce-richiesta a', a => a.textContent.trim());
+        if (prima !== "Chiedi l'accesso") throw new Error(`voce inattesa: ${prima}`);
+        await salva(B, `02-${dove}-impostazioni-chiedi-accesso`, tema, w, h);
+        await B.pagina.click('#sf-voce-richiesta a');
+        await B.pagina.waitForSelector('#sf-chiedi', { timeout: 20000 });
+        await B.pagina.selectOption('#sf-nome', IO);
+        await B.pagina.click('#sf-chiedi');
+        await B.pagina.waitForSelector('#sf-qr svg', { timeout: 20000 });
+        await vai(B, '#/impostazioni', '#sf-voce-richiesta');
+        const dopo = await B.pagina.$eval('#sf-voce-richiesta a', a => a.textContent.trim());
+        if (dopo !== 'Riapri la richiesta') throw new Error(`voce inattesa dopo la richiesta: ${dopo}`);
+        await salva(B, `03-${dove}-impostazioni-riapri-richiesta`, tema, w, h);
+        raccogli(B);
+        await B.contesto.close();
+      }
+    }
   } finally {
     await browser.close();
     await app.chiudi();
@@ -296,7 +329,10 @@ async function main() {
   }
   for (const e of testiErrori) console.log('  errore:', e);
   console.log(`${elenco.length} schermate in ${DESTINAZIONE}; errori in console: ${errori}`);
-  fs.writeFileSync(path.join(DESTINAZIONE, 'elenco.txt'), elenco.join('\n') + '\n');
+  // L'elenco si somma a quello che c'è (con SOLO=voce le 01 restano).
+  const fileElenco = path.join(DESTINAZIONE, 'elenco.txt');
+  const gia = fs.existsSync(fileElenco) ? fs.readFileSync(fileElenco, 'utf8').split('\n').filter(Boolean) : [];
+  fs.writeFileSync(fileElenco, [...new Set([...gia, ...elenco])].sort().join('\n') + '\n');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

@@ -163,6 +163,13 @@ module.exports = {
         const t = await apri(browser, app, { larghezza, altezza, telefono, abilitato: false });
         chiudi.push(t);
         const p = t.pagina;
+        if (telefono) {
+          // In home niente finché non si è abilitati (le tessere ci sono solo sotto i 1024 px).
+          await p.goto(app.indirizzo + '/index.html#/home');
+          await p.waitForSelector('.griglia-moduli', { timeout: 10000 });
+          const tes = await p.$$eval('.griglia-moduli .tessera', x => x.map(a => a.getAttribute('href')));
+          registro.controlla('mai abilitato: nessuna tessera «Stato fatture» in home', tes.length > 0 && !tes.includes('#/stato-fatture'), tes.join(' '));
+        }
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
         await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
         const voce = await p.evaluate(() => {

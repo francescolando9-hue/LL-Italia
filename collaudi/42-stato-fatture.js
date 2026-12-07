@@ -12,8 +12,8 @@
 // (Maurizio), G (Giovanni), S (Segreteria, browser del PC a 1280×800).
 //
 // PREVISIONE, scritta prima di girarlo:
-//  §6.1  P: home con 3 tessere e nessuna «Stato fatture», impostazioni senza
-//        voce, 0 richieste alla funzione all'avvio, nessuna chiave creata; dal
+//  §6.1  P: home con 3 tessere e nessuna «Stato fatture», nelle impostazioni
+//        solo «Chiedi l'accesso» (dalla 0.56.0), 0 richieste alla funzione all'avvio, nessuna chiave creata; dal
 //        link vede «chiedi l'accesso»; dopo la richiesta `cerca` dà
 //        `non_abilitato` (403) e la tessera non c'è;
 //  §6.2  A chiede (QR e codice a video), F inquadra il QR dello schermo di A
@@ -249,7 +249,9 @@ module.exports = {
     await P.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
     await P.pagina.waitForSelector('#modulo-impostazioni');
     await P.pagina.waitForTimeout(300);
-    registro.controlla('impostazioni di P: nessuna voce dello Stato fatture', !/Stato fatture|Telefoni abilitati/.test(await testo(P.pagina, '#vista')));
+    // Dalla 0.56.0 (Francesco, 07/12/2026: «Voce in Impostazioni») chi non è abilitato ha la voce per chiedere
+    // l'accesso, che non tocca la rete; mai «Telefoni abilitati».
+    registro.controlla('impostazioni di P: solo la voce «Chiedi l\'accesso», niente «Telefoni abilitati»', Boolean(await P.pagina.$('#sf-voce-richiesta')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')));
     registro.controlla('all\'avvio di P: 0 richieste alla funzione', chiamate.length === 0, String(chiamate.length));
     const dbP = await P.pagina.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
     registro.controlla('P: nessuna chiave creata (database del dispositivo non aperto per lo Stato fatture)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
