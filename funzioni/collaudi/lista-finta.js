@@ -59,11 +59,41 @@ const errore = (stato, testo) => {
   return e;
 };
 
-// Le condizioni di `$filter` che il codice scrive: `Col eq 'v'` e
-// `startswith(Col,'v')`, unite da `and`.
+// Spezza su ` and ` (o ` or `) fuori dagli apici e dalle parentesi: un nome
+// di fornitore può contenere «and».
+function spezza(testo, unione) {
+  const parti = [];
+  let livello = 0;
+  let apice = false;
+  let da = 0;
+  for (let i = 0; i < testo.length; i += 1) {
+    const ch = testo[i];
+    if (ch === "'") apice = !apice;
+    else if (!apice && ch === '(') livello += 1;
+    else if (!apice && ch === ')') livello -= 1;
+    else if (!apice && livello === 0 && testo.startsWith(unione, i)) {
+      parti.push(testo.slice(da, i));
+      da = i + unione.length;
+      i += unione.length - 1;
+    }
+  }
+  parti.push(testo.slice(da));
+  return parti;
+}
+
+// Le condizioni di `$filter` che il codice scrive: `Col eq 'v'`,
+// `startswith(Col,'v')` e, dalla 0.58.0, `(Col eq 'a' or Col eq 'b')` sulla
+// stessa colonna, unite da `and`.
 function leggiFiltro(testo) {
   if (!testo) return [];
-  return testo.split(' and ').map(parte => {
+  return spezza(testo, ' and ').map(parte => {
+    const gruppo = /^\((.*)\)$/.exec(parte);
+    if (gruppo) {
+      const scelte = spezza(gruppo[1], ' or ').map(p => leggiFiltro(p)[0]);
+      const colonne = new Set(scelte.map(s => s.colonna));
+      if (colonne.size !== 1) throw errore(400, `filtro non capito: ${parte}`);
+      return { colonna: scelte[0].colonna, prova: v => scelte.some(s => s.prova(v)) };
+    }
     let m = /^(\w+) eq '((?:[^']|'')*)'$/.exec(parte);
     if (m) return { colonna: m[1], prova: v => String(v ?? '') === m[2].replace(/''/g, "'") };
     m = /^startswith\((\w+),'((?:[^']|'')*)'\)$/.exec(parte);
@@ -94,7 +124,11 @@ export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, de
     if (top > 5000) throw errore(400, '$top oltre 5000');
     const condizioni = leggiFiltro(q.get('$filter') || '');
     const [ordine, verso] = (q.get('$orderby') || 'ID asc').split(' ');
-    if (righe.length > soglia) {
+    // Senza filtro e senza ordinamento, a pagine non più grandi della soglia,
+    // nell'ordine dell'ID: SharePoint la consente anche sopra la soglia (è la
+    // lettura dell'elenco dei fornitori, dalla 0.58.0).
+    const sfoglia = condizioni.length === 0 && !q.get('$orderby') && top <= soglia;
+    if (righe.length > soglia && !sfoglia) {
       const fuori = condizioni.find(c => !INDICIZZATE.includes(c.colonna));
       if (condizioni.length === 0 || fuori || !INDICIZZATE.includes(ordine)) {
         throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
@@ -122,7 +156,7 @@ export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, de
       const token = `Paged=TRUE&p_${ordine}=${String(ultima[ordine])}&p_ID=${ultima.ID}`;
       const prossimo = new URL(indirizzo);
       prossimo.searchParams.set('$skiptoken', token);
-      risposta['odata.nextLink'] = prossimo.toString();
+      risposta['odata.nextLink'] = stato.guasto === 'nextlink' ? 'non-un-indirizzo' : prossimo.toString();
     }
     return risposta;
   }

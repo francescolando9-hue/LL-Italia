@@ -14,7 +14,15 @@
 //
 // Regole per la soglia delle 5.000 righe:
 //   - filtri SOLO su colonne indicizzate: `Commessa`, `Stato`, `Title`
-//     (`startswith`), e ordinamento su `DataFattura`, indicizzata;
+//     (`eq`), e ordinamento su `DataFattura`, indicizzata;
+//   - il fornitore si cerca da qualsiasi parte del nome (dalla 0.58.0,
+//     Francesco: cercando un pezzo dal mezzo del nome non trovava niente). `substringof` su una
+//     lista sopra la soglia rischia l'errore, quindi: l'elenco dei nomi (`Title`
+//     e basta, a pagine da 5.000 senza filtro, come SharePoint consente) si
+//     legge qui e si tiene 30 minuti; il testo cercato si confronta coi nomi
+//     normalizzati (minuscole, senza accenti né punteggiatura), e i nomi trovati
+//     vanno nel filtro come `Title eq` in OR, a ogni pagina. Più di
+//     `MAX_FORNITORI` nomi: una frase che chiede qualche lettera in più;
 //   - `$top=50` e lettura a pagine: «Altre» manda il `$skiptoken` che
 //     SharePoint ha dato con la pagina prima, e i filtri si ricostruiscono qui;
 //   - campi chiesti per nome interno, solo quelli mostrati. I campi si
@@ -70,12 +78,46 @@ export function aggiornataDa(descrizione) {
   return m ? m[1] : '';
 }
 
-export function filtroDi({ cantiere, stato, fornitore }) {
+// I nomi dei fornitori vanno per primi: sono la condizione più stretta.
+export function filtroDi({ cantiere, stato, fornitori = [] }) {
   const parti = [];
+  if (fornitori.length === 1) parti.push(`Title eq ${odata(fornitori[0])}`);
+  if (fornitori.length > 1) parti.push(`(${fornitori.map(n => `Title eq ${odata(n)}`).join(' or ')})`);
   if (cantiere) parti.push(`Commessa eq ${odata(cantiere)}`);
   if (stato) parti.push(`Stato eq ${odata(stato)}`);
-  if (fornitore) parti.push(`startswith(Title,${odata(fornitore)})`);
   return parti.join(' and ');
+}
+
+// Il fornitore da qualsiasi parte del nome (dalla 0.58.0).
+export const MAX_FORNITORI = 20;
+// Anche i caratteri contano: 20 nomi lunghi farebbero un indirizzo che
+// SharePoint può rifiutare. Oltre questa lunghezza del filtro codificato vale
+// «Troppi fornitori» (revisione 0.58.0).
+export const MAX_FILTRO = 1800;
+export const NOMI_MS = 30 * 60 * 1000;
+const PAGINA_NOMI = 5000;
+export function normalizzaNome(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/['’`.]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+// Il confronto si fa senza spazi: «l edile» trova «L'Edile» (l'apostrofo
+// sparisce), «verde srl» trova «Monteverde Srl».
+const chiaveConfronto = s => normalizzaNome(s).replace(/ /g, '');
+// Un errore della ricerca del fornitore: non è un guasto della lista, è la
+// risposta (nessun nome, troppi, o un testo che senza punteggiatura è corto).
+function guastoElenco(perche) {
+  const e = new Error(`elenco dei fornitori: ${perche}`);
+  e.elencoFornitori = true;
+  return e;
+}
+function erroreFornitore(esito, stato, extra) {
+  const e = new Error(esito);
+  e.esitoRicerca = esito;
+  e.statoRicerca = stato;
+  Object.assign(e, extra);
+  return e;
 }
 
 // `chiama(indirizzo)` restituisce il JSON della risposta o lancia un errore con
@@ -87,6 +129,8 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // la sua frase sul telefono (soglia, lista assente, accesso negato, altro).
 export function causaErroreLista(e) {
   if (e && e.campiMancanti) return 'lista_campi_mancanti';
+  // L'elenco dei fornitori non si legge per intero: riprovare non serve.
+  if (e && e.elencoFornitori) return 'lista_elenco_fornitori';
   if (e && /threshold|SPQueryThrottledException/i.test(String(e.message || ''))) return 'lista_soglia';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return 'lista_accesso_negato';
@@ -102,6 +146,56 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
   const base = idLista ? `${radice}(guid'${idLista}')` : `${radice}/getbytitle('${encodeURIComponent(lista)}')`;
   let campiLetti = null; // { quando, presenti: Set }
   let descrizioneLetta = null; // { quando, testo }
+  let nomiLetti = null; // { quando, nomi: [{ nome, chiave }], righe, pagine, ms }
+
+  // Tutti i `Title` della lista, a pagine da 5.000 nell'ordine dell'ID (senza
+  // filtro: è la lettura che la soglia consente). I nomi diversi, una volta.
+  async function nomiFornitori() {
+    if (nomiLetti && ora() - nomiLetti.quando <= NOMI_MS) return nomiLetti.nomi;
+    const inizio = Date.now();
+    const visti = new Map();
+    let righe = 0;
+    let pagine = 0;
+    const primo = `${base}/items?$select=Title&$top=${PAGINA_NOMI}`;
+    let indirizzo = primo;
+    while (indirizzo) {
+      const p = await chiama(indirizzo);
+      pagine += 1;
+      for (const r of (p && p.value) || []) {
+        righe += 1;
+        // Il nome com'è scritto, spazi compresi: il filtro `Title eq` lo vuole
+        // identico (revisione 0.58.0); il confronto usa la chiave.
+        const nome = String(r.Title || '');
+        if (nome.trim() && !visti.has(nome)) visti.set(nome, chiaveConfronto(nome));
+      }
+      // Dal link di SharePoint si prende solo il `$skiptoken`, e l'indirizzo si
+      // ricostruisce qui: il link può nominare la lista in un'altra forma
+      // (per id invece che per titolo), e non deve portare altrove.
+      let salto = '';
+      try {
+        salto = p && p['odata.nextLink'] ? new URL(p['odata.nextLink']).searchParams.get('$skiptoken') || '' : '';
+      } catch {
+        salto = '';
+      }
+      // Un'altra pagina che non si sa chiedere: errore, non un elenco a metà.
+      if (p && p['odata.nextLink'] && !(salto && SKIPTOKEN.test(salto))) throw guastoElenco('pagina successiva non leggibile');
+      indirizzo = salto ? `${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
+      if (pagine > 200) throw guastoElenco('più di 200 pagine');
+    }
+    nomiLetti = { quando: ora(), nomi: [...visti].map(([nome, chiave]) => ({ nome, chiave })), righe, pagine, ms: Date.now() - inizio };
+    return nomiLetti.nomi;
+  }
+
+  async function fornitoriCon(testo) {
+    const cercato = chiaveConfronto(testo);
+    // «...» o «- -» diventano vuoti: troverebbero tutti i nomi.
+    if (cercato.length < 3) throw erroreFornitore('fornitore_corto', 400, {});
+    const trovati = (await nomiFornitori()).filter(n => n.chiave.includes(cercato)).map(n => n.nome).sort();
+    if (trovati.length === 0) throw erroreFornitore('fornitore_nessuno', 200, { cercato: testo });
+    const lungo = encodeURIComponent(filtroDi({ fornitori: trovati })).length > MAX_FILTRO;
+    if (trovati.length > MAX_FORNITORI || lungo) throw erroreFornitore('fornitore_troppi', 400, { cercato: testo, quanti: trovati.length });
+    return trovati;
+  }
 
   async function controllaCampi() {
     if (!campiLetti || ora() - campiLetti.quando > RILETTURA_MS) {
@@ -129,11 +223,16 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
   return {
     STATI,
     continuaValido: t => typeof t === 'string' && SKIPTOKEN.test(t),
+    // Quante righe e quanti nomi ha letto l'ultimo elenco, e in quanto tempo
+    // (per la misura sul server vero e per il registro).
+    elencoNomi: () => (nomiLetti ? { righe: nomiLetti.righe, nomi: nomiLetti.nomi.length, pagine: nomiLetti.pagine, ms: nomiLetti.ms } : null),
     async cerca(filtri, continua = '') {
       await controllaCampi();
+      const { fornitore, ...altri } = filtri;
+      const daFiltrare = fornitore ? { ...altri, fornitori: await fornitoriCon(fornitore) } : altri;
       const query = [
         `$select=${CAMPI.join(',')}`,
-        `$filter=${encodeURIComponent(filtroDi(filtri))}`,
+        `$filter=${encodeURIComponent(filtroDi(daFiltrare))}`,
         `$orderby=${encodeURIComponent('DataFattura desc')}`,
         `$top=${PER_PAGINA}`,
         ...(continua ? [`$skiptoken=${encodeURIComponent(continua)}`] : []),
