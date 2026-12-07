@@ -20,6 +20,7 @@ Stack vincolato
 Vanilla JS, HTML, CSS. Nessun framework, nessun build step, nessuna dipendenza npm a runtime. (Standard del gruppo; stesso stack del repo archiviowhatsapp.)
 Service Worker per offline e install; IndexedDB per le code dei moduli; manifest PWA a nome "LL Italia". A ogni rilascio si incrementano INSIEME VERSIONE in sw.js (cosa è installato) e VERSIONE_CODICE in core/versione.js (cosa sta girando): il confronto fra le due è ciò che permette all'app di accorgersi che sta eseguendo codice vecchio con un pacchetto nuovo già sceso, e di dirlo invece di dichiarare una versione che non sta eseguendo.
 Hosting di sviluppo: GitHub Pages dal branch principale.
+Quando l'app dipende da funzioni nuove o cambiate in `funzioni/`, il "sì, unisci" di Francesco comprende la distribuzione delle funzioni, che si fa dalla testa del ramo e si riscontra sul server PRIMA dell'unione: l'app non esce mai prima del server che le serve (caso della 0.57.0, 07/12/2026).
 Target: browser mobile recenti (Chrome Android in primis, poi Safari iOS). Camera via <input type="file" accept="image/*" capture="environment">.
 Principi non negoziabili
 Offline-first (modulo Bolle): lo scatto non deve MAI perdersi. Prima la coda locale, poi l'invio; retry con backoff al ritorno della rete; l'elemento esce dalla coda solo a conferma del server (idempotenza via uuid client).
