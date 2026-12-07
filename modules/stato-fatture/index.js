@@ -128,9 +128,18 @@ function avviso(el, testo, tipo = 'errore') {
 // Il server dice che questo dispositivo non legge più (revocato, Stato fatture
 // spento): lo stato dell'identità si ricontrolla subito, senza aspettare i 5
 // minuti del ricontrollo all'avvio, così la tessera sparisce adesso; poi la
-// registrazione.
-async function allaRegistrazione() {
+// registrazione. Se resta registrato (lo Stato fatture gli è stato spento), la
+// registrazione direbbe «Fatto» e basta: si mostra la frase del modulo spento.
+export const FRASE_SPENTO = 'Lo Stato fatture è spento per te: chiedi a Francesco.';
+function vistaSpento(el) {
+  el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
+}
+async function allaRegistrazione(el) {
   if (registrato()) await aggiornaAccesso().catch(() => null);
+  if (registrato()) {
+    vistaSpento(el);
+    return;
+  }
   naviga('#/registrazione?da=stato-fatture', true);
 }
 
@@ -147,6 +156,10 @@ async function vista(el) {
   // identità §5): la richiesta dello Stato fatture confluisce lì. Un
   // dispositivo abilitato prima della 0.57.0 continua da qui.
   const daRegistrato = registrato() && statoAccesso().statoFatture;
+  if (registrato() && !daRegistrato) {
+    vistaSpento(el);
+    return;
+  }
   if (!daRegistrato && !(locale && locale.abilitato)) {
     naviga('#/registrazione?da=stato-fatture', true);
     return;
@@ -157,7 +170,7 @@ async function vista(el) {
     s = await aggiornaStato();
   } catch (e) {
     if (e.caso === 'telefono_sconosciuto' || e.caso === 'firma_non_valida') {
-      await allaRegistrazione();
+      await allaRegistrazione(el);
       return;
     }
     // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
@@ -168,7 +181,7 @@ async function vista(el) {
     vistaRicerca(el, s.risposta);
     return;
   }
-  await allaRegistrazione();
+  await allaRegistrazione(el);
 }
 
 // --- Ricerca -------------------------------------------------------------------------

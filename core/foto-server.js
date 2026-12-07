@@ -16,7 +16,7 @@
 // browser per la sessione.
 import { accessoServer } from './storico-server.js';
 import { fetchConScadenza } from './coda-invio.js';
-import { conFirma } from './accesso.js';
+import { conFirma, rifiutoLettura } from './accesso.js';
 
 // Quanto si aspetta prima di dire «server lento». Le miniature di una scheda
 // sono fino a 12 foto da scaricare e ridurre: il primo avvio delle funzioni
@@ -74,8 +74,8 @@ export const FRASI_FOTO = {
 // I secondi di attesa come si dicono: 1,5 s e non «2 s».
 const secondi = ms => (ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 
-function errore(caso, dettaglio = '') {
-  const e = new Error(`${FRASI_FOTO[caso]}${dettaglio ? ` (${dettaglio})` : ''}`);
+function errore(caso, dettaglio = '', frase = FRASI_FOTO[caso]) {
+  const e = new Error(`${frase}${dettaglio ? ` (${dettaglio})` : ''}`);
   e.caso = caso;
   return e;
 }
@@ -118,6 +118,9 @@ async function corpoFoto(risposta) {
   } catch {
     corpo = null;
   }
+  // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
+  const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
+  if (identita) throw errore(corpo.esito, `HTTP ${risposta.status}`, identita);
   if (risposta.status === 401) throw errore('token_non_valido', 'HTTP 401');
   if (!risposta.ok && corpo && typeof corpo.esito === 'string') {
     const dettaglio = `HTTP ${risposta.status}${corpo.campo ? `, campo ${corpo.campo}` : ''}`;

@@ -105,7 +105,8 @@ export const FRASI_ACCESSO = {
   rete: 'Serve la connessione.',
   non_configurato: 'Su questo dispositivo l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
   chiave_non_supportata: 'Questo browser non sa custodire la chiave del dispositivo: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
-  scaduta: 'Il server non ha risposto in tempo: riprova.',
+  scaduta: 'Il server non ha risposto in tempo: aggiorna la pagina e riprova.',
+  non_raggiungibile: 'Il dispositivo ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',
   chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo della registrazione: avvisa Francesco.',
   funzione_assente: 'Il server non ha ancora la registrazione dei dispositivi: avvisa Francesco.',
   token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
@@ -193,7 +194,10 @@ export async function chiamaAccesso(azione, parametri = {}) {
       signal: controllo.signal,
     });
   } catch (e) {
-    throw errore(e && e.name === 'AbortError' ? 'scaduta' : 'rete');
+    // Senza risposta: «serve la connessione» solo se il dispositivo sa di
+    // essere senza rete; altrimenti il server non si raggiunge (revisore).
+    if (e && e.name === 'AbortError') throw errore('scaduta');
+    throw errore(navigator.onLine === false ? 'rete' : 'non_raggiungibile');
   } finally {
     clearTimeout(timer);
   }
@@ -316,8 +320,40 @@ export async function conFirma(corpo, azione) {
 // disattivata): dal prossimo invio si va senza firma e si ricontrolla.
 export function segnaNonRegistrato() {
   if (!statoAccesso()) return;
-  salvaStatoAccesso({ registrato: false, persona: null, moduli: [], ruoli: [], controllatoIl: '' });
+  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], controllatoIl: '' });
 }
 
 // Gli esiti con cui un invio firmato dice «questo dispositivo non è registrato».
 export const ESITI_NON_REGISTRATO = ['dispositivo_non_registrato', 'telefono_sconosciuto', 'firma_non_valida'];
+
+// Cosa fa l'app quando il server rifiuta una richiesta per l'identità, uguale
+// per invii e letture: un dispositivo che il server non riconosce più si segna
+// non registrato (la richiesta dopo parte senza firma); «solo dispositivi
+// registrati» lo sa anche la guardia, che porta alla registrazione.
+export function effettiRifiutoIdentita(esito, firmato) {
+  if (firmato && ESITI_NON_REGISTRATO.includes(esito)) segnaNonRegistrato();
+  if (esito === 'solo_registrati') salvaStatoAccesso({ soloRegistrati: true, soloDaRifiuto: new Date().toISOString() });
+}
+
+// Le frasi dei rifiuti dell'identità per le LETTURE firmate (foto e storico
+// dal server, elenco delle notifiche, scadenza di un to do): una per caso. Il
+// server li manda anche con HTTP 401, quindi chi legge guarda l'esito PRIMA
+// dello stato, altrimenti li scambierebbe per il codice di accesso sbagliato.
+// `modulo_spento` arriva solo dove il server controlla il modulo (il to do).
+export const RIFIUTI_LETTURA = {
+  modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
+  solo_registrati: 'Il server accetta solo dispositivi registrati: registra questo dispositivo dalle impostazioni.',
+  dispositivo_non_registrato: 'Il server non riconosce più questo dispositivo come registrato: riprova, si legge senza la sua firma.',
+  telefono_sconosciuto: 'Il server non conosce questo dispositivo: riprova, si legge senza la sua firma.',
+  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: riprova, si legge senza.',
+  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata di più di 2 minuti: correggila, poi riprova.',
+  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+};
+
+// La frase di un rifiuto dell'identità in una lettura, o '' se l'esito non lo
+// è; con gli effetti di `effettiRifiutoIdentita`.
+export function rifiutoLettura(esito, firmato = registrato()) {
+  if (!Object.prototype.hasOwnProperty.call(RIFIUTI_LETTURA, esito)) return '';
+  effettiRifiutoIdentita(esito, firmato);
+  return RIFIUTI_LETTURA[esito];
+}

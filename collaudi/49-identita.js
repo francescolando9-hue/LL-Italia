@@ -131,6 +131,7 @@ module.exports = {
     const frasiApp = await P.pagina.evaluate(async () => ({
       accesso: Object.keys((await import('./core/accesso.js')).FRASI_ACCESSO),
       invii: Object.keys((await import('./modules/segnalazioni/invio.js')).RIFIUTI_IDENTITA),
+      letture: Object.keys((await import('./core/accesso.js')).RIFIUTI_LETTURA),
     }));
     // Quelli che arrivano a un invio firmato (perInvio): solo_registrati,
     // dispositivo_non_registrato, modulo_spento e le serrature della firma.
@@ -141,6 +142,8 @@ module.exports = {
     registro.controlla(`${esitiAccesso.length} esiti di rifiuto di accesso e identità, tutti con la loro frase`, esitiAccesso.length >= 20 && senzaFrase.length === 0, senzaFrase.join(', '));
     const senzaFraseInvio = DEGLI_INVII.filter(e => !frasiApp.invii.includes(e));
     registro.controlla(`${DEGLI_INVII.length} rifiuti dell'identità di un invio, tutti con la loro frase`, DEGLI_INVII.every(e => esitiAccesso.includes(e) || e === 'modulo_spento') && senzaFraseInvio.length === 0, senzaFraseInvio.join(', '));
+    const senzaFraseLettura = DEGLI_INVII.filter(e => !frasiApp.letture.includes(e));
+    registro.controlla(`${DEGLI_INVII.length} rifiuti dell'identità di una lettura, tutti con la loro frase`, senzaFraseLettura.length === 0, senzaFraseLettura.join(', '));
 
     // --- 2 Interruttore spento, P non registrato: come oggi ----------------------
     registro.titolo('2 Interruttore spento: chi non è registrato lavora come oggi');
@@ -225,12 +228,51 @@ module.exports = {
     await R.pagina.evaluate(async () => { const a = await import('./core/accesso.js'); await a.ricontrollaAccesso({ forza: true }); });
     const tR2 = await tessere(R.pagina, app);
     registro.controlla('ricontrollato l\'accesso: la tessera Segnalazioni sparisce', !tR2.includes('#/segnalazioni') && tR2.includes('#/bolle'), tR2.join(' '));
+    // Lo Stato fatture spento a una persona registrata (rilievo del revisore):
+    // il link non porta alla registrazione, che direbbe «Fatto», ma alla frase
+    // del modulo spento. Prima con lo stato vecchio sul dispositivo (il server
+    // rifiuta e si ricontrolla), poi con lo stato già aggiornato.
+    const spegniSf = await F.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const e = await a.chiamaAccesso('elenco');
+      const r = e.persone.find(p => p.id === 'roberta-contabilita');
+      try { return (await a.chiamaAccesso('persona', { id: r.id, nome: r.nome, ufficio: r.ufficio, tipo: r.tipo, moduli: r.moduli.filter(m => m !== 'stato-fatture'), ruoli: r.ruoli, attiva: true })).esito; } catch (er) { return a.fraseAccesso(er); }
+    });
+    const frasiSf = [];
+    for (let giro = 0; giro < 2; giro += 1) {
+      await R.pagina.goto(`${app.indirizzo}/index.html#/home`);
+      await R.pagina.goto(`${app.indirizzo}/index.html#/stato-fatture`);
+      await R.pagina.waitForFunction(() => /spento per te|Fatto/.test((document.querySelector('main') || document.body).innerText) || location.hash.startsWith('#/registrazione'), null, { timeout: 20000 }).catch(() => null);
+      frasiSf.push({ hash: await R.pagina.evaluate(() => location.hash), frase: await testo(R.pagina, '#sf-frase') });
+    }
+    registro.controlla('Stato fatture spento a Roberta: il link mostra «spento per te» (stato vecchio e aggiornato), non la registrazione',
+      spegniSf === 'ok' && frasiSf.every(x => x.hash === '#/stato-fatture' && /Lo Stato fatture è spento per te/.test(x.frase)), JSON.stringify({ spegniSf, frasiSf }));
 
     // --- 6 Interruttore acceso ------------------------------------------------------
     registro.titolo('6 Interruttore acceso: le richieste senza firma si rifiutano');
     const acceso = await F.pagina.evaluate(async () => (await (await import('./core/accesso.js')).chiamaAccesso('interruttore', { acceso: true })).soloRegistrati);
     const aP4 = await apertura(P.pagina, 4, 'Paolo Sanzarello');
     registro.controlla('interruttore acceso: P senza firma → 401 solo_registrati, con la sua frase', acceso === true && aP4.stato === 401 && aP4.esito === 'solo_registrati' && aP4.frase !== '', JSON.stringify(aP4));
+    // Le LETTURE (rilievo del revisore): lo stesso 401 non è il codice di
+    // accesso sbagliato. Foto e storico dal server, elenco, scadenza di un to do
+    // e attivazione delle notifiche dicono «solo dispositivi registrati».
+    const letture = await P.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const attesa = a.RIFIUTI_LETTURA.solo_registrati;
+      const esito = async f => { try { const r = await f(); return r && r.frase ? r.frase : `riuscita: ${JSON.stringify(r).slice(0, 80)}`; } catch (e) { return e.message; } };
+      Notification.requestPermission = async () => 'granted';
+      const frasi = {
+        storico: await esito(async () => (await import('./core/storico-server.js')).leggiInviiDalServer('bolle')),
+        foto: await esito(async () => (await import('./core/foto-server.js')).miniatureSegnalazione('seg-1-0570')),
+        elenco: await esito(async () => (await import('./modules/segnalazioni/invio.js')).leggiElenco()),
+        todo: await esito(async () => (await import('./modules/segnalazioni/todo.js')).cambiaScadenza({ idTask: 'task-0570', operatore: 'Paolo Sanzarello', scadenzaPrima: '', scadenza: '2026-12-31' })),
+        notifiche: await esito(async () => (await import('./modules/segnalazioni/notifiche.js')).attivaNotifiche('Paolo Sanzarello')),
+      };
+      return { attesa, frasi };
+    });
+    const lettureSbagliate = Object.entries(letture.frasi).filter(([, f]) => !f.startsWith(letture.attesa));
+    registro.controlla(`interruttore acceso: ${Object.keys(letture.frasi).length} letture senza firma dicono «solo dispositivi registrati», non il codice di accesso`,
+      Object.keys(letture.frasi).length === 5 && lettureSbagliate.length === 0, JSON.stringify(lettureSbagliate));
     // La guardia (§5): saputo dal rifiuto che l'interruttore è acceso, P vede
     // solo la registrazione (e le Informazioni), senza «Torna alle impostazioni».
     const dove = async rotta => {
@@ -246,13 +288,14 @@ module.exports = {
       guardia.home === '#/registrazione' && guardia.bolle === '#/registrazione' && guardia.informazioni === '#/informazioni' && !tornaP, `${JSON.stringify(guardia)} torna ${tornaP}`);
     // Saputo da un rifiuto, scade dopo 10 minuti: un dispositivo senza chiave
     // non ricontrolla, e non deve restare chiuso fuori se Francesco spegne.
+    // Si spegne prima: acceso, la home rilegge l'elenco e lo reimpara.
+    await F.pagina.evaluate(async () => (await import('./core/accesso.js')).chiamaAccesso('interruttore', { acceso: false }));
     await P.pagina.evaluate(() => {
       const s = JSON.parse(localStorage.getItem('llitalia.accesso'));
       s.soloDaRifiuto = new Date(Date.now() - 11 * 60 * 1000).toISOString();
       localStorage.setItem('llitalia.accesso', JSON.stringify(s));
     });
-    registro.controlla('rifiuto di 11 minuti fa: P torna in home', await dove('#/home') === '#/home');
-    await F.pagina.evaluate(async () => (await import('./core/accesso.js')).chiamaAccesso('interruttore', { acceso: false }));
+    registro.controlla('interruttore spento, rifiuto di 11 minuti fa: P torna in home', await dove('#/home') === '#/home');
     const aP5 = await apertura(P.pagina, 5, 'Paolo Sanzarello');
     registro.controlla('interruttore spento di nuovo: P passa (200)', aP5.stato === 200, JSON.stringify(aP5));
 
@@ -272,6 +315,32 @@ module.exports = {
     registro.controlla('il tentativo dopo parte senza firma e passa (interruttore spento)', !aR7.firmato && aR7.stato === 200, JSON.stringify(aR7));
     const tR3 = await tessere(R.pagina, app);
     registro.controlla('R non registrata: vede di nuovo Bolle, Foto e Segnalazioni come oggi', ['#/bolle', '#/foto', '#/segnalazioni'].every(h => tR3.includes(h)), tR3.join(' '));
+
+    // --- 8 Senza rete o server irraggiungibile (rilievo del revisore) ---------------
+    // «Serve la connessione» solo se il dispositivo è senza rete; con la rete e
+    // il server che non risponde, la frase del server irraggiungibile.
+    registro.titolo('8 Senza rete e server irraggiungibile: due frasi diverse');
+    const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
+    await F.pagina.route(soloAccesso, r => r.abort());
+    await P.pagina.route(soloAccesso, r => r.abort());
+    const casoDi = () => F.pagina.evaluate(async () => {
+      try { await (await import('./core/accesso.js')).chiamaAccesso('stato'); return 'riuscita'; } catch (e) { return e.caso; }
+    });
+    const conRete = await casoDi();
+    await F.contesto.setOffline(true);
+    const senzaRete = await casoDi();
+    await F.contesto.setOffline(false);
+    await F.pagina.unroute(soloAccesso);
+    registro.controlla('server irraggiungibile con la rete: non_raggiungibile; senza rete: rete', conRete === 'non_raggiungibile' && senzaRete === 'rete', `${conRete} / ${senzaRete}`);
+    await P.pagina.goto(`${app.indirizzo}/index.html#/registrazione`);
+    await P.pagina.reload();
+    await P.pagina.waitForSelector('#reg-nome', { timeout: 5000 }).catch(async () => { throw new Error(`niente #reg-nome: ${(await testo(P.pagina, 'main')).slice(0, 200)}`); });
+    await P.pagina.fill('#reg-nome', 'Telefono di prova P');
+    await P.pagina.click('#reg-chiedi');
+    await P.pagina.waitForSelector('#reg-errore');
+    const fraseReg = await testo(P.pagina, '#reg-errore');
+    registro.controlla('registrazione col server irraggiungibile: niente «serve la connessione»', !/connessione/i.test(fraseReg) && /non si raggiunge/.test(fraseReg), fraseReg);
+    await P.pagina.unroute(soloAccesso);
 
     // --- console ------------------------------------------------------------------------
     // I rifiuti provocati apposta lasciano in console la riga di rete del browser.

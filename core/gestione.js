@@ -47,7 +47,9 @@ export function quandoIt(iso) {
   return giorno(d);
 }
 const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
-const frase = e => (e && (e.caso === 'rete' || e.caso === 'scaduta') ? FRASE_RETE : fraseAccesso(e));
+// La frase della connessione solo se il dispositivo è senza rete: un server
+// lento o irraggiungibile ha la sua (revisore).
+const frase = e => (e && e.caso === 'rete' ? FRASE_RETE : fraseAccesso(e));
 
 // --- Ordini e righe -------------------------------------------------------------
 // Le persone in ordine alfabetico, i servizi in fondo (scelta 5 approvata).
@@ -249,7 +251,7 @@ export async function vistaGestione(el) {
     const d = pagina.dati;
     const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
-      ? `Acceso, ${fuori.length === 1 ? 'questo vedrà' : `questi ${fuori.length} vedranno`} solo la registrazione finché non registrano il dispositivo.`
+      ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
       : 'Nessuno resta fuori.'}
       <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga btn-distruttivo" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
     return `<section class="scheda" id="g-interruttore">
@@ -601,7 +603,8 @@ export async function vistaGestione(el) {
         const r = await chiamaAccesso('registro');
         dove.innerHTML = r.registro.length ? r.registro.map(x => `<p class="g-registro-riga">${h(rigaRegistro(x))}</p>`).join('') : '<p class="tenue">Nessuna modifica.</p>';
       } catch (e) {
-        dove.innerHTML = `<p class="avviso avviso-errore">${h(frase(e))}</p>`;
+        // Una lettura: niente «Non salvato».
+        dove.innerHTML = `<p class="avviso avviso-errore">${h(fraseAccesso(e))}</p>`;
       }
     };
   }

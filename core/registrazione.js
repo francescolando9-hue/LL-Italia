@@ -150,7 +150,7 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       }
       vistaRegistrazione(el, '', new URLSearchParams());
     } catch (e) {
-      esito.innerHTML = `<p class="avviso avviso-errore" id="reg-errore">${scappaHtml(e.caso === 'rete' || e.caso === 'scaduta' ? 'Richiesta non partita: serve la connessione. Riprova.' : fraseAccesso(e))}</p>`;
+      esito.innerHTML = `<p class="avviso avviso-errore" id="reg-errore">${scappaHtml(e.caso === 'rete' ? 'Richiesta non partita: serve la connessione. Riprova.' : fraseAccesso(e))}</p>`;
       chiedi.disabled = nome.value.trim().length < 3;
     }
   });

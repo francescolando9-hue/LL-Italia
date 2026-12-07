@@ -157,6 +157,10 @@ test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sba
   assert.ok(s.corpo.ruoli.includes('coordina'));
   assert.equal(s.corpo.amministra, false);
   assert.equal(s.corpo.soloRegistrati, false);
+  // Dalla grafica della 0.57.0: la data dell'abilitazione («registrato il …»).
+  assert.equal(s0.corpo.dispositivo.abilitato, '');
+  assert.equal(s.corpo.dispositivo.nome, 'Telefono di Carlo');
+  assert.equal(s.corpo.dispositivo.abilitato, new Date(orologio).toISOString());
   // Nel registro: chi, quando, cosa.
   const reg = (await env.accesso.gestisci(richiesta(env.F, 'registro'))).corpo.registro;
   assert.equal(reg.length, 1);
@@ -282,6 +286,35 @@ test('interruttore: spento = come oggi (e si conta chi non è registrato); acces
   assert.equal(elenco.corpo.esito, 'ok');
   // Senza identità (memoria tabelle assente) tutto come prima della 0.57.0.
   assert.equal((await riceviPasso(apertura('Paolo Sanzarello'), env.archivio, { token: TOKEN })).corpo.esito, 'ok');
+});
+
+test('senza registrazione: gli invii si contano in memoria e si sommano alla riga a ogni scrittura (al massimo una all\'ora); un guasto non perde il conto', async () => {
+  const env = ambiente();
+  const inizio = orologio;
+  const invia = async n => {
+    for (let i = 0; i < n; i += 1) {
+      const r = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0002' }), env.archivio, { token: TOKEN, identita: env.identita });
+      assert.equal(r.corpo.esito, 'ok');
+    }
+  };
+  const invii = async () => (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo.senzaRegistrazione.map(x => x.invii);
+  try {
+    await invia(3); // il primo scrive (1), gli altri due restano in memoria
+    assert.deepEqual(await invii(), [1]);
+    orologio += 61 * 60 * 1000;
+    await invia(1); // passata l'ora: 1 + 2 + 1
+    assert.deepEqual(await invii(), [4]);
+    orologio += 61 * 60 * 1000;
+    env.senzaRegistrazione.stato.guasto = 'scrivi';
+    await invia(2); // la scrittura fallisce: i 2 restano da sommare
+    env.senzaRegistrazione.stato.guasto = '';
+    assert.deepEqual(await invii(), [4]);
+    orologio += 61 * 60 * 1000;
+    await invia(1); // 4 + 2 + 1
+    assert.deepEqual(await invii(), [7]);
+  } finally {
+    orologio = inizio;
+  }
 });
 
 test('gestionale: persona nuova, doppia 409; chi amministra non si toglie il ruolo né revoca sé stesso; rinomina; filtro fatture non ancora attivo', async () => {

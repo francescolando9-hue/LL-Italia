@@ -19,7 +19,7 @@
 //  riquadro «Questo dispositivo», specifica identità §5 e grafica §1A):
 //  - telefono mai abilitato: «Questo dispositivo», «Non registrato» e
 //    «Registra questo dispositivo», che apre #/registrazione; in home nessuna
-//    tessera; nessuna voce #sf-voce-richiesta;
+//    tessera; nessuna voce «Chiedi l'accesso»;
 //  - dopo la richiesta: «Richiesta in attesa» e «Riapri la richiesta»;
 //  - telefono abilitato: nessuna voce (il modulo è in home);
 //  - dispositivo «Riunione»: nessuna voce dello Stato fatture.
@@ -97,6 +97,12 @@ const leggiRiga = pagina => pagina.evaluate(() => {
   };
 });
 
+// La voce della 0.56.0 non c'è più. Il suo id non esiste nel codice, quindi
+// «nessun #sf-voce-richiesta» sarebbe sempre vero (revisore): si cerca il suo
+// TESTO nella pagina, e si vuole il riquadro nuovo al suo posto.
+const senzaVoceVecchia = p => p.evaluate(() => Boolean(document.querySelector('#questo-dispositivo'))
+  && !/Chiedi l.accesso/i.test(document.body.innerText));
+
 async function cerca(p, telefono) {
   if (telefono && !(await p.$('#sf-cerca'))) {
     // Dai risultati del telefono si torna alla ricerca toccando un'etichetta.
@@ -159,7 +165,7 @@ module.exports = {
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
         await p.waitForSelector('#questo-dispositivo', { timeout: 10000 });
         await p.waitForTimeout(300);
-        registro.controlla('abilitato: nessuna voce per chiedere l\'accesso (la voce della 0.56.0 non c\'è più)', !(await p.$('#sf-voce-richiesta')));
+        registro.controlla('abilitato: nessuna voce per chiedere l\'accesso (la voce della 0.56.0 non c\'è più)', await senzaVoceVecchia(p));
       }
 
       // Dalla 0.57.0 (specifica identità §5, grafica del Designer §1A) la voce
@@ -187,7 +193,7 @@ module.exports = {
         });
         registro.dice('riquadro', voce);
         registro.controlla('«Questo dispositivo», «Non registrato», «Registra questo dispositivo» verso #/registrazione, alto almeno 56', Boolean(voce) && voce.titolo === 'Questo dispositivo' && voce.pillola === 'Non registrato' && voce.pulsante === 'Registra questo dispositivo' && voce.href === '#/registrazione' && voce.h >= 56, JSON.stringify(voce));
-        registro.controlla('niente più la voce «Chiedi l\'accesso» della 0.56.0', !(await p.$('#sf-voce-richiesta')));
+        registro.controlla('niente più la voce «Chiedi l\'accesso» della 0.56.0', await senzaVoceVecchia(p));
         await p.click('#questo-dispositivo a');
         await p.waitForSelector('#reg-chiedi', { timeout: 10000 }).catch(() => {});
         registro.controlla('il tocco apre la registrazione', Boolean(await p.$('#reg-chiedi')));
@@ -208,7 +214,7 @@ module.exports = {
       await R.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
       await R.pagina.waitForSelector('#questo-dispositivo', { timeout: 10000 });
       await R.pagina.waitForTimeout(300);
-      registro.controlla('Riunione: nessuna voce per chiedere lo Stato fatture', !(await R.pagina.$('#sf-voce-richiesta')));
+      registro.controlla('Riunione: nessuna voce per chiedere lo Stato fatture', await senzaVoceVecchia(R.pagina));
     } finally {
       for (const t of chiudi) await t.contesto.close().catch(() => {});
     }

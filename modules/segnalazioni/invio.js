@@ -23,7 +23,7 @@ import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import {
-  conFirma, segnaNonRegistrato, registrato, salvaStatoAccesso, ESITI_NON_REGISTRATO,
+  conFirma, effettiRifiutoIdentita, rifiutoLettura,
 } from '../../core/accesso.js';
 import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '../../core/coda-invio.js';
 
@@ -71,10 +71,7 @@ export const RIFIUTI_IDENTITA = {
 // riconosce più si segna non registrato: il tentativo dopo parte senza firma.
 export function rifiutoIdentita(esito, firmato) {
   if (!RIFIUTI_IDENTITA[esito]) return '';
-  if (firmato && ESITI_NON_REGISTRATO.includes(esito)) segnaNonRegistrato();
-  // Il server dice che l'interruttore è acceso: lo sa anche la guardia, che
-  // porta alla registrazione invece di lasciar riempire una coda che non parte.
-  if (esito === 'solo_registrati') salvaStatoAccesso({ soloRegistrati: true, soloDaRifiuto: new Date().toISOString() });
+  effettiRifiutoIdentita(esito, firmato);
   return RIFIUTI_IDENTITA[esito];
 }
 
@@ -318,7 +315,7 @@ export function leggiElenco() {
       body: JSON.stringify(await conFirma({ token: impostazioni.token, operatore: impostazioniApp.autore }, 'segnalazioni-elenco')),
     }, 60000);
     if (!risposta.ok) {
-      const identita = rifiutoIdentita(await leggiEsito(risposta), registrato());
+      const identita = rifiutoLettura(await leggiEsito(risposta));
       if (identita) throw new Error(identita);
     }
     if (!risposta.ok) throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
@@ -340,7 +337,7 @@ export async function leggiStoria(idSegnalazione) {
       body: JSON.stringify(await conFirma({ token: impostazioni.token, operatore: impostazioniApp.autore, idSegnalazione }, 'segnalazioni-elenco')),
     }, 60000);
     if (!risposta.ok) {
-      rifiutoIdentita(await leggiEsito(risposta), registrato());
+      rifiutoLettura(await leggiEsito(risposta));
       return storiaSalvata(idSegnalazione);
     }
     const dati = await risposta.json();
