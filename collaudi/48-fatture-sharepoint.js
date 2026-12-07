@@ -176,10 +176,10 @@ module.exports = {
           const s = document.querySelector('#sf-voce-richiesta');
           if (!s) return null;
           const a = s.querySelector('a');
-          return { titolo: s.querySelector('h2').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
+          return { titolo: s.querySelector('h2').textContent.trim(), testo: s.querySelector('p').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
         });
         registro.dice('voce', voce);
-        registro.controlla('la voce «Stato fatture» con «Chiedi l\'accesso» verso #/stato-fatture, alta almeno 56', Boolean(voce) && voce.titolo === 'Stato fatture' && voce.pulsante === 'Chiedi l\'accesso' && voce.href === '#/stato-fatture' && voce.h >= 56, JSON.stringify(voce));
+        registro.controlla('la voce «Stato fatture» con «Chiedi l\'accesso» verso #/stato-fatture, alta almeno 56', Boolean(voce) && voce.titolo === 'Stato fatture' && voce.testo === 'Per vedere lo stato delle fatture serve l\'abilitazione di Francesco.' && voce.pulsante === 'Chiedi l\'accesso' && voce.href === '#/stato-fatture' && voce.h >= 56, JSON.stringify(voce));
         await p.click('#sf-voce-richiesta a');
         await p.waitForSelector('#sf-chiedi', { timeout: 10000 }).catch(() => {});
         registro.controlla('il tocco apre la pagina della richiesta', Boolean(await p.$('#sf-chiedi')));
@@ -191,6 +191,9 @@ module.exports = {
         await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
         const dopo = await p.evaluate(() => { const a = document.querySelector('#sf-voce-richiesta a'); return a ? a.textContent.trim() : ''; });
         registro.controlla('dopo la richiesta la voce dice «Riapri la richiesta»', dopo === 'Riapri la richiesta', dopo);
+        // Testo scelto da Francesco il 07/12/2026 (proposta del Designer).
+        const nota = await p.evaluate(() => { const x = document.querySelector('#sf-voce-richiesta p'); return x ? x.textContent.trim() : ''; });
+        registro.controlla('dopo la richiesta il testo è quello scelto da Francesco', nota === 'Hai già chiesto l\'accesso. Se Francesco non l\'ha ancora vista, riapri la richiesta e fagliela inquadrare.', nota);
         registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 3).join(' | '));
       }
 

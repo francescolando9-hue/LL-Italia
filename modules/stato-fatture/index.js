@@ -648,7 +648,7 @@ function inImpostazioni(el) {
   el.innerHTML = `
     <section class="scheda" id="sf-voce-richiesta">
       <h2>Stato fatture</h2>
-      <p class="tenue">${chiesto ? "Hai già chiesto l'accesso: riapri la richiesta per farla inquadrare a Francesco." : "Per vedere lo stato delle fatture serve l'abilitazione di Francesco."}</p>
+      <p class="tenue">${chiesto ? "Hai già chiesto l'accesso. Se Francesco non l'ha ancora vista, riapri la richiesta e fagliela inquadrare." : "Per vedere lo stato delle fatture serve l'abilitazione di Francesco."}</p>
       <a class="btn btn-secondario" href="${ROTTA}">${chiesto ? 'Riapri la richiesta' : "Chiedi l'accesso"}</a>
     </section>`;
 }
