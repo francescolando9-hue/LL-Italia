@@ -106,6 +106,34 @@ const copiaApribile = v => {
   }
 };
 
+// La riga sotto il conteggio (dalla 0.56.0) dipende da dove stanno le copie
+// delle righe mostrate (Francesco, 07/12/2026: «Dipende dal link»). Le copie
+// passano dal server dell'ufficio (http, raggiungibile solo dalla sua rete) alla
+// raccolta SharePoint `CopieLeggibiliFatture` (https, account aziendale) col giro
+// delle Fatture del 07/12: finché anche una sola riga porta al server
+// dell'ufficio resta la frase di prima; se tutte portano a SharePoint, la nuova;
+// senza nessuna copia, niente riga.
+export const FRASE_UFFICIO = 'Le fatture si aprono solo dalla rete dell\'ufficio.';
+export const FRASE_ACCOUNT = 'Le fatture si aprono con l\'account aziendale.';
+export function fraseApertura(righe) {
+  let sharePoint = false;
+  for (const r of righe || []) {
+    const copia = copiaApribile(r && r.fattura);
+    if (!copia) continue;
+    const u = new URL(copia);
+    if (u.protocol === 'https:' && /(^|\.)sharepoint\.com$/i.test(u.hostname)) sharePoint = true;
+    else return FRASE_UFFICIO;
+  }
+  return sharePoint ? FRASE_ACCOUNT : '';
+}
+const scriviFraseApertura = (el, righe) => {
+  const p = el.querySelector('#sf-solo-ufficio');
+  if (!p) return;
+  const frase = fraseApertura(righe);
+  p.textContent = frase;
+  p.classList.toggle('nascosto', !frase);
+};
+
 function avviso(el, testo, tipo = 'errore') {
   el.innerHTML = testo ? `<p class="avviso avviso-${tipo}">${scappaHtml(testo)}</p>` : '';
 }
@@ -250,13 +278,14 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
-      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile,
+      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura,
     }, { filtri: iniziali });
     return;
   }
   const stati = Array.isArray(info && info.stati) ? info.stati : [];
   let filtri = iniziali;
   let mostrate = 0;
+  let viste = [];
 
   const etichettaCantiere = codice => {
     const c = CANTIERI.find(x => x.codice === codice);
@@ -347,7 +376,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
           <p id="sf-conta" class="sf-conta"></p>
-          <p id="sf-solo-ufficio" class="sf-solo-ufficio">Le fatture si aprono solo dalla rete dell'ufficio.</p>
+          <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </section>
         <div id="sf-elenco"></div>
         <div id="sf-esito"></div>
@@ -376,6 +405,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       if (!ancora()) return;
       if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;
+      viste = continua ? [...viste, ...r.righe] : [...r.righe];
+      scriviFraseApertura(el, viste);
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
       el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
         : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
