@@ -90,7 +90,9 @@
    largo quanto il testo, in fondo alla riga; con lo spazio sopra aggiunge 64 px.
    Si apre in una pagina nuova del browser. */
 .sf-riga .sf-apri { display: inline-flex; width: auto; margin-top: 8px; text-decoration: none; }
-/* Sempre sotto il conteggio: la copia sta sul server dell'ufficio. L'app non può
+/* Sotto il conteggio. Dalla 0.56.0 il testo dipende dai link (fraseApertura in
+   index.js): server dell'ufficio, account aziendale (SharePoint) o nessuna riga.
+   Per il server dell'ufficio vale ancora quanto segue: la copia sta lì. L'app non può
    sapere al tocco se si raggiunge (è in https e il server in http: il browser
    blocca la prova), quindi da fuori resta la pagina d'errore del browser
    (capitolo, ultimo caso di «Fuori dall'ufficio»). */

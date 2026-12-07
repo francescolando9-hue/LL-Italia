@@ -6,7 +6,10 @@
 // telefoni abilitati sul server.
 //
 // Cosa si vede (§1 e chiarimenti dello sviluppo confermati il 03/12/2026):
-//   - chi non è abilitato non vede niente, né in home né nelle impostazioni;
+//   - chi non è abilitato non vede niente in home; dalla 0.56.0 nelle
+//     impostazioni ha la voce «Stato fatture» con «Chiedi l'accesso» (Francesco,
+//     07/12/2026, «Voce in Impostazioni»: l'app configurata coi 3 moduli non
+//     dava modo di chiederlo), tranne il dispositivo della «Riunione»;
 //   - la richiesta parte dal link diretto `…/#/stato-fatture`, che Francesco
 //     manda ai sei lettori: apre «chiedi l'accesso», col nome scelto dagli
 //     operatori più «Segreteria» e «Contabilità», e poi il QR con «Fai
@@ -18,8 +21,8 @@
 // Niente copie (§4): i risultati vivono solo in questa vista; senza rete il
 // modulo dice «Serve la connessione», e niente di più.
 import { CANTIERI } from '../../core/cantieri.js';
-import { PERSONE } from '../../core/operatori.js';
-import { scappaHtml } from '../../core/impostazioni.js';
+import { PERSONE, RIUNIONE } from '../../core/operatori.js';
+import { scappaHtml, impostazioniApp } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiaveTelefono } from '../../core/chiave-telefono.js';
 import { ALFABETO_CODICE, CODICE_VALIDO } from './firma.js';
@@ -104,6 +107,34 @@ const copiaApribile = v => {
   } catch {
     return '';
   }
+};
+
+// La riga sotto il conteggio (dalla 0.56.0) dipende da dove stanno le copie
+// delle righe mostrate (Francesco, 07/12/2026: «Dipende dal link»). Le copie
+// passano dal server dell'ufficio (http, raggiungibile solo dalla sua rete) alla
+// raccolta SharePoint `CopieLeggibiliFatture` (https, account aziendale) col giro
+// delle Fatture del 07/12: finché anche una sola riga porta al server
+// dell'ufficio resta la frase di prima; se tutte portano a SharePoint, la nuova;
+// senza nessuna copia, niente riga.
+export const FRASE_UFFICIO = 'Le fatture si aprono solo dalla rete dell\'ufficio.';
+export const FRASE_ACCOUNT = 'Le fatture si aprono con l\'account aziendale.';
+export function fraseApertura(righe) {
+  let sharePoint = false;
+  for (const r of righe || []) {
+    const copia = copiaApribile(r && r.fattura);
+    if (!copia) continue;
+    const u = new URL(copia);
+    if (u.protocol === 'https:' && /(^|\.)sharepoint\.com$/i.test(u.hostname)) sharePoint = true;
+    else return FRASE_UFFICIO;
+  }
+  return sharePoint ? FRASE_ACCOUNT : '';
+}
+const scriviFraseApertura = (el, righe) => {
+  const p = el.querySelector('#sf-solo-ufficio');
+  if (!p) return;
+  const frase = fraseApertura(righe);
+  p.textContent = frase;
+  p.classList.toggle('nascosto', !frase);
 };
 
 function avviso(el, testo, tipo = 'errore') {
@@ -250,13 +281,14 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
-      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile,
+      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura,
     }, { filtri: iniziali });
     return;
   }
   const stati = Array.isArray(info && info.stati) ? info.stati : [];
   let filtri = iniziali;
   let mostrate = 0;
+  let viste = [];
 
   const etichettaCantiere = codice => {
     const c = CANTIERI.find(x => x.codice === codice);
@@ -347,7 +379,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
           <p id="sf-conta" class="sf-conta"></p>
-          <p id="sf-solo-ufficio" class="sf-solo-ufficio">Le fatture si aprono solo dalla rete dell'ufficio.</p>
+          <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </section>
         <div id="sf-elenco"></div>
         <div id="sf-esito"></div>
@@ -376,6 +408,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       if (!ancora()) return;
       if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;
+      viste = continua ? [...viste, ...r.righe] : [...r.righe];
+      scriviFraseApertura(el, viste);
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
       el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
         : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
@@ -591,18 +625,31 @@ async function vistaTelefoni(el) {
   await ricarica();
 }
 
-// --- Nelle impostazioni: solo per l'amministratore ---------------------------------------
+// --- Nelle impostazioni -------------------------------------------------------------------
+// Amministratore: «Telefoni abilitati». Abilitato: niente (il modulo è in home).
+// Dalla 0.56.0, chi non è abilitato: la voce per chiedere l'accesso, che apre la
+// stessa pagina del link diretto. La «Riunione» non chiede lo Stato fatture.
 function inImpostazioni(el) {
   const s = statoLocale();
-  if (!s || !s.amministratore) {
-    el.innerHTML = '';
-    return;
-  }
-  el.innerHTML = `
+  if (s && s.amministratore) {
+    el.innerHTML = `
     <section class="scheda" id="sf-voce-telefoni">
       <h2>Telefoni abilitati</h2>
       <p class="tenue">Chi legge lo Stato fatture: inquadra il QR di un telefono per abilitarlo, o revoca un accesso.</p>
       <a class="btn btn-secondario" href="${ROTTA}/telefoni">Gestisci gli accessi</a>
+    </section>`;
+    return;
+  }
+  if ((s && s.abilitato) || impostazioniApp.autore === RIUNIONE) {
+    el.innerHTML = '';
+    return;
+  }
+  const chiesto = Boolean(s && s.chiesto);
+  el.innerHTML = `
+    <section class="scheda" id="sf-voce-richiesta">
+      <h2>Stato fatture</h2>
+      <p class="tenue">${chiesto ? "Hai già chiesto l'accesso. Se Francesco non l'ha ancora vista, riapri la richiesta e fagliela inquadrare." : "Per vedere lo stato delle fatture serve l'abilitazione di Francesco."}</p>
+      <a class="btn btn-secondario" href="${ROTTA}">${chiesto ? 'Riapri la richiesta' : "Chiedi l'accesso"}</a>
     </section>`;
 }
 

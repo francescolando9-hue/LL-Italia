@@ -6,7 +6,8 @@
 //   - in alto la fascia della ricerca: «Cantiere: …» e «Stato: …» col segno ▾,
 //     il campo «Fornitore» (almeno 3 lettere), «Cerca» pieno blu; sotto, «Una
 //     fattura su più cantieri si trova sotto il cantiere principale.»;
-//   - poi il conteggio e «Le fatture si aprono solo dalla rete dell'ufficio.»;
+//   - poi il conteggio e la riga su dove si aprono le fatture (dalla 0.56.0
+//     dipende dai link: `fraseApertura` in index.js);
 //   - poi la tabella: Fornitore (al massimo 34 ch), Numero, Data, Importo (a
 //     destra, cifre tabellari), Stato (la pillola coi segni), Pagata il, e la
 //     colonna azione da 186 px con «Apri la fattura», secondario. Le
@@ -111,7 +112,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       <div id="sf-risultati" class="nascosto" aria-live="polite">
         <div class="sf-pc-meta">
           <p id="sf-conta" class="sf-conta"></p>
-          <p id="sf-solo-ufficio" class="sf-solo-ufficio">Le fatture si aprono solo dalla rete dell'ufficio.</p>
+          <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </div>
         <section class="scheda sf-pc-tabella-scheda">
           <table class="sf-tabella" id="sf-tabella">
@@ -180,6 +181,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       el.querySelector('#sf-tabella').classList.toggle('nascosto', righe.length === 0);
       el.querySelector('#sf-conta').textContent = righe.length === 0 ? 'Nessuna fattura con questi filtri.'
         : `${righe.length} ${righe.length === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      c.scriviFraseApertura(el, righe);
       el.querySelector('#sf-coda').innerHTML = r.continua
         ? '<button class="btn btn-secondario sf-pc-altre" id="sf-altre" type="button">Altre</button>' : '';
       const altre = el.querySelector('#sf-altre');
