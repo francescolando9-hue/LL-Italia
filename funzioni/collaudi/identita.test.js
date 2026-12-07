@@ -1,0 +1,364 @@
+// L'identità per dispositivo e il gestionale (dalla 0.57.0, specifica identità
+// §3–§6). Dispositivi finti con chiavi P-256 generate qui; tabelle in memoria;
+// archivio delle segnalazioni in memoria (src/memoria.js). Nomi inventati.
+//
+// PREVISIONE, scritta prima di girarlo:
+//   - persone seminate = 13 di oggi + Roberta, Alessia, Riunione, Telefono
+//     aziendale = 17; ruoli uguali agli elenchi di oggi (POSSONO_APRIRE,
+//     COORDINANO, SENZA_TODO) e i nomi uguali a core/operatori.js;
+//   - registrazione: chiedi → in attesa col codice; abilita senza persona 400,
+//     codice sbagliato 409, giusto con persona → stato registrato, coi moduli;
+//   - firma vecchia: rifiutata da `accesso` (401), accettata dallo Stato fatture;
+//   - migrazione: un telefono abilitato nella tabella vecchia legge lo Stato
+//     fatture senza far niente; la tabella vecchia non cambia; `migra` due
+//     volte copia 1 e poi 0; assegnato a chi ha lo Stato fatture spento, lo
+//     accende e lo scrive nel registro;
+//   - nonce: lo stesso nonce su due istanze che condividono la tabella → la
+//     seconda 401 `nonce_ripetuto`;
+//   - segnalazioni firmate: operatore = la persona, non il corpo; modulo spento
+//     403; senza ruolo «apre» 403; senza firma e interruttore spento come oggi
+//     (e contato fra chi usa l'app senza registrazione); interruttore acceso:
+//     senza firma 401 `solo_registrati`; dispositivo revocato 403.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import {
+  creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi, PERSONE_INIZIALI, firmaDi, idPersonaDa, VERSIONE_FIRMA_STATO_FATTURE,
+} from '../src/identita.js';
+import { creaAccesso } from '../src/accesso.js';
+import { creaStatoFatture } from '../src/stato-fatture.js';
+import { creaTelefoniInMemoria, creaTabellaInMemoria, creaTabella } from '../src/tabelle.js';
+import { creaListaStatoFatture } from '../src/lista-stato-fatture.js';
+import { creaListaFinta } from './lista-finta.js';
+import { creaMemoria } from '../src/memoria.js';
+import { riceviPasso, leggi, POSSONO_APRIRE, COORDINANO } from '../src/regole.js';
+import { SENZA_TODO } from '../src/todo.js';
+
+const TOKEN = 'LLI-SEGN-collaudo-0570';
+let orologio = Date.UTC(2026, 11, 7, 16, 0, 0);
+
+function nuovoDispositivo(id) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+  return { id, privateKey, spki, impronta: improntaDi(spki) };
+}
+const firma = (dev, d, versione) => crypto.sign('sha256', Buffer.from(testoDaFirmare(d, versione), 'utf8'), { key: dev.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+const nonceNuovo = () => crypto.randomBytes(16).toString('base64url');
+
+function richiesta(dev, azione, parametri = {}, { versione, nonce = nonceNuovo(), istante = orologio } = {}) {
+  const d = { token: TOKEN, azione, impronta: dev.impronta, istante, nonce, parametri };
+  d.firma = firma(dev, d, versione);
+  if (azione === 'chiedi') d.chiavePubblica = dev.spki;
+  return d;
+}
+
+// Un invio di Segnalazioni firmato come lo firma l'app (core/firma.js).
+function firmaInvio(dev, corpo, azione = 'segnalazioni') {
+  const { token, ...parametri } = corpo;
+  void token;
+  const f = { impronta: dev.impronta, istante: orologio, nonce: nonceNuovo() };
+  f.firma = firma(dev, { ...f, azione, parametri });
+  return { ...corpo, firmaDispositivo: f };
+}
+
+function ambiente({ vecchi = null } = {}) {
+  const dispositivi = creaTelefoniInMemoria();
+  const persone = creaTabellaInMemoria();
+  const gestione = creaTabellaInMemoria();
+  const senzaRegistrazione = creaTabellaInMemoria();
+  const nonceTab = creaTabellaInMemoria();
+  const F = nuovoDispositivo('F');
+  // Il primo dispositivo di Francesco: in esercizio è nella tabella dei telefoni
+  // e la sua impronta in STATO_FATTURE_AMMINISTRATORI (la scorta).
+  void dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
+  const opzioni = {
+    dispositivi, vecchiTelefoni: vecchi, persone, gestione, senzaRegistrazione, nonce: creaNonceTabella(nonceTab), amministratori: [F.impronta], ora: () => orologio,
+  };
+  const identita = creaIdentita(opzioni);
+  const registro = [];
+  const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio, registra: (p, e) => registro.push(`${p}: ${e && e.message}`) });
+  const finta = creaListaFinta({});
+  const lista = creaListaStatoFatture({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama, ora: () => orologio });
+  const sf = creaStatoFatture({ identita, lista, token: TOKEN });
+  const archivio = creaMemoria();
+  return {
+    dispositivi, persone, gestione, senzaRegistrazione, nonceTab, F, identita, accesso, sf, archivio, opzioni, registro,
+  };
+}
+
+async function registra(env, dev, persona, nome = `Telefono di ${dev.id}`) {
+  const c = await env.accesso.gestisci(richiesta(dev, 'chiedi', { nome, tipo: 'telefono', idDispositivo: `disp-${dev.id}-0001` }));
+  assert.equal(c.corpo.esito, 'in_attesa', JSON.stringify(c.corpo));
+  const a = await env.accesso.gestisci(richiesta(env.F, 'abilita', { dispositivo: dev.impronta, codice: c.corpo.codice, persona }));
+  assert.equal(a.corpo.esito, 'ok', JSON.stringify(a.corpo));
+}
+
+const apertura = (operatore, extra = {}) => ({
+  token: TOKEN, azione: 'apertura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione: `seg-${crypto.randomBytes(4).toString('hex')}`,
+  dataIntervento: '2026-12-07T16:00:00+01:00', operatore, commessa: 'MNG', unita: '1.01', testo: 'Prova', titolo: 'Prova', foto: [], ...extra,
+});
+
+test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il Telefono aziendale; ruoli uguali agli elenchi di oggi', async () => {
+  assert.equal(PERSONE_INIZIALI.length, 17);
+  const testo = await readFile(new URL('../../core/operatori.js', import.meta.url), 'utf8');
+  const blocco = testo.slice(testo.indexOf('export const OPERATORI = ['), testo.indexOf('];', testo.indexOf('export const OPERATORI = [')));
+  const operatori = [...blocco.matchAll(/'([^']+)'/g)].map(m => m[1]);
+  const firme = PERSONE_INIZIALI.map(firmaDi);
+  // L'elenco dell'app è quello del server, meno il Telefono aziendale (che non
+  // si sceglie dalla tendina: esiste solo per i dispositivi registrati).
+  assert.deepEqual([...operatori].sort(), firme.filter(f => f !== 'Telefono aziendale').sort());
+  for (const p of PERSONE_INIZIALI) {
+    const f = firmaDi(p);
+    assert.equal(p.ruoli.includes('apre'), POSSONO_APRIRE.includes(f), `apre: ${f}`);
+    assert.equal(p.ruoli.includes('coordina'), COORDINANO.includes(f), `coordina: ${f}`);
+    if (SENZA_TODO.includes(f)) assert.ok(!p.ruoli.includes('todo'), `todo: ${f}`);
+    assert.equal(p.ruoli.includes('amministra'), f === 'Francesco Lando', `amministra: ${f}`);
+  }
+  const di = f => PERSONE_INIZIALI.find(p => firmaDi(p) === f);
+  for (const f of ['Roberta (Contabilità)', 'Alessia (Segreteria)']) {
+    assert.deepEqual([...di(f).moduli].sort(), ['bolle', 'segnalazioni', 'stato-fatture']);
+    assert.ok(di(f).ruoli.includes('apre') && di(f).ruoli.includes('riceve'));
+  }
+  const t = di('Telefono aziendale');
+  assert.equal(t.tipo, 'servizio');
+  assert.deepEqual(t.moduli, ['bolle']);
+  assert.deepEqual(t.ruoli, ['firma']);
+  const r = di('Riunione');
+  assert.equal(r.tipo, 'servizio');
+  assert.ok(!r.ruoli.includes('todo') && !r.ruoli.includes('firma'));
+  assert.equal(idPersonaDa('Roberta (Contabilità)'), 'roberta-contabilita');
+});
+
+test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sbagliato 409; con persona → registrato coi suoi moduli', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  const corto = await env.accesso.gestisci(richiesta(C, 'chiedi', { nome: 'ab', tipo: 'telefono', idDispositivo: 'disp-C-0001' }));
+  assert.equal(corto.corpo.campo, 'nome');
+  const c = await env.accesso.gestisci(richiesta(C, 'chiedi', { nome: 'Telefono di Carlo', tipo: 'telefono', idDispositivo: 'disp-C-0001' }));
+  assert.equal(c.corpo.esito, 'in_attesa');
+  const s0 = await env.accesso.gestisci(richiesta(C, 'stato'));
+  assert.equal(s0.corpo.partizione, 'in-attesa');
+  assert.equal(s0.corpo.registrato, false);
+  assert.equal(s0.corpo.codice, c.corpo.codice);
+  // C non amministra: niente gestionale.
+  assert.equal((await env.accesso.gestisci(richiesta(C, 'elenco'))).corpo.esito, 'non_amministratore');
+  const senza = await env.accesso.gestisci(richiesta(env.F, 'abilita', { dispositivo: C.impronta, codice: c.corpo.codice }));
+  assert.equal(senza.stato, 400);
+  assert.equal(senza.corpo.campo, 'persona');
+  const sbagliato = await env.accesso.gestisci(richiesta(env.F, 'abilita', { dispositivo: C.impronta, codice: 'AAAAAA', persona: 'paolo-sanzarello' }));
+  assert.equal(sbagliato.corpo.esito, 'codice_diverso');
+  const a = await env.accesso.gestisci(richiesta(env.F, 'abilita', { dispositivo: C.impronta, codice: c.corpo.codice, persona: 'paolo-sanzarello' }));
+  assert.equal(a.corpo.esito, 'ok');
+  const s = await env.accesso.gestisci(richiesta(C, 'stato'));
+  assert.equal(s.corpo.registrato, true);
+  assert.equal(s.corpo.persona.firma, 'Paolo Sanzarello');
+  assert.deepEqual(s.corpo.moduli, ['bolle', 'foto', 'segnalazioni']);
+  assert.ok(s.corpo.ruoli.includes('coordina'));
+  assert.equal(s.corpo.amministra, false);
+  assert.equal(s.corpo.soloRegistrati, false);
+  // Dalla grafica della 0.57.0: la data dell'abilitazione («registrato il …»).
+  assert.equal(s0.corpo.dispositivo.abilitato, '');
+  assert.equal(s.corpo.dispositivo.nome, 'Telefono di Carlo');
+  assert.equal(s.corpo.dispositivo.abilitato, new Date(orologio).toISOString());
+  // Nel registro: chi, quando, cosa.
+  const reg = (await env.accesso.gestisci(richiesta(env.F, 'registro'))).corpo.registro;
+  assert.equal(reg.length, 1);
+  assert.equal(reg[0].azione, 'abilita');
+  assert.equal(reg[0].oggetto, 'Telefono di Carlo');
+});
+
+test('firma: la vecchia dello Stato fatture non vale per l\'accesso, vale per lo Stato fatture; parametri cambiati 401', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  const vecchia = await env.accesso.gestisci(richiesta(C, 'chiedi', { nome: 'Telefono di Carlo', tipo: 'telefono', idDispositivo: 'disp-C-0001' }, { versione: VERSIONE_FIRMA_STATO_FATTURE }));
+  assert.equal(vecchia.corpo.esito, 'firma_non_valida');
+  const sfVecchia = await env.sf.gestisci(richiesta(C, 'chiedi', { nome: 'Carlo', idDispositivo: 'disp-C-0001' }, { versione: VERSIONE_FIRMA_STATO_FATTURE }));
+  assert.equal(sfVecchia.corpo.esito, 'in_attesa');
+  const sfNuova = await env.sf.gestisci(richiesta(C, 'stato', {}));
+  assert.equal(sfNuova.corpo.esito, 'ok');
+  const d = richiesta(C, 'stato', { a: 1 });
+  d.parametri = { a: 2 };
+  assert.equal((await env.accesso.gestisci(d)).corpo.esito, 'firma_non_valida');
+});
+
+test('migrazione: chi leggeva lo Stato fatture continua; la tabella vecchia non cambia; migra è rieseguibile; assegnato, lo Stato fatture resta acceso', async () => {
+  const vecchi = creaTelefoniInMemoria();
+  const P = nuovoDispositivo('P');
+  await vecchi.scrivi('abilitati', P.impronta, {
+    ChiavePubblica: P.spki, IdDispositivo: 'disp-P-0001', Nome: 'Persona inventata', Codice: 'ACDEFG', Richiesta: '2026-12-04T10:00:00.000Z', Abilitato: '2026-12-04T10:05:00.000Z',
+  });
+  const Q = nuovoDispositivo('Q');
+  await vecchi.scrivi('in-attesa', Q.impronta, { ChiavePubblica: Q.spki, IdDispositivo: 'disp-Q-0001', Nome: 'Altra inventata', Codice: 'HJKMNP', Richiesta: '2026-12-05T10:00:00.000Z' });
+  const prima = JSON.stringify([...vecchi.righe.entries()]);
+  const env = ambiente({ vecchi });
+  // P cerca senza aver fatto niente.
+  const cerca = await env.sf.gestisci(richiesta(P, 'cerca', { cantiere: 'MNG' }, { versione: VERSIONE_FIRMA_STATO_FATTURE }));
+  assert.equal(cerca.corpo.esito, 'ok', JSON.stringify(cerca.corpo));
+  // Il dispositivo di Francesco e quello copiato; Q no, finché nessuno lo cerca.
+  assert.equal(env.dispositivi.righe.size, 2);
+  const copiata = await env.dispositivi.leggi(P.impronta);
+  assert.equal(copiata.Migrato, true);
+  assert.equal(copiata.NomeDichiarato, 'Persona inventata');
+  assert.equal(copiata.LeggevaStatoFatture, true);
+  assert.equal(await env.identita.migra(), 1);
+  assert.equal(await env.identita.migra(), 0);
+  assert.equal(JSON.stringify([...vecchi.righe.entries()]), prima, 'la tabella vecchia è cambiata');
+  // Nel gestionale: P fra i dispositivi da assegnare, Q fra le richieste.
+  const el = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  assert.deepEqual(el.daAssegnare.map(x => x.nomeDichiarato).filter(n => n !== ''), ['Persona inventata']);
+  assert.deepEqual(el.inAttesa.map(x => x.nome), ['Altra inventata']);
+  assert.equal(el.persone.length, 17);
+  // Assegnato a Enzo (Stato fatture spento): lo Stato fatture si accende.
+  const a = await env.accesso.gestisci(richiesta(env.F, 'assegna', { dispositivo: P.impronta, persona: 'enzo-santovito' }));
+  assert.equal(a.corpo.acceso, 'stato-fatture');
+  assert.ok((await env.identita.persona('enzo-santovito')).moduli.includes('stato-fatture'));
+  const s = await env.sf.gestisci(richiesta(P, 'stato'));
+  assert.equal(s.corpo.abilitato, true);
+  assert.equal(s.corpo.persona, 'Enzo Santovito');
+  const reg = (await env.accesso.gestisci(richiesta(env.F, 'registro'))).corpo.registro;
+  assert.deepEqual(reg.map(r => r.azione).sort(), ['assegna', 'modulo']);
+  // Spento dal gestionale, lo Stato fatture si chiude anche a lui.
+  const enzo = await env.identita.persona('enzo-santovito');
+  const off = await env.accesso.gestisci(richiesta(env.F, 'persona', { ...enzo, moduli: enzo.moduli.filter(m => m !== 'stato-fatture') }));
+  assert.equal(off.corpo.esito, 'ok');
+  assert.equal((await env.sf.gestisci(richiesta(P, 'cerca', { cantiere: 'MNG' }))).corpo.esito, 'non_abilitato');
+});
+
+test('nonce in tabella: lo stesso nonce su due istanze → la seconda lo rifiuta', async () => {
+  const env = ambiente();
+  const seconda = creaAccesso({ identita: creaIdentita(env.opzioni), token: TOKEN, ora: () => orologio });
+  const d = richiesta(env.F, 'stato');
+  assert.equal((await env.accesso.gestisci(d)).corpo.esito, 'ok');
+  assert.equal((await seconda.gestisci(d)).corpo.esito, 'nonce_ripetuto');
+  assert.equal(env.nonceTab.righe.size, 1);
+});
+
+test('segnalazioni firmate: operatore dalla persona; modulo spento 403; senza «apre» 403; revocato 403', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  // Il corpo dice un altro nome: vale la persona del dispositivo.
+  const d = firmaInvio(C, apertura('Enzo Santovito'));
+  const r = await riceviPasso(d, env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(r.corpo.esito, 'ok', JSON.stringify(r.corpo));
+  const seg = await env.archivio.cercaSegnalazione(d.idSegnalazione);
+  assert.equal(seg.ApertaDa, 'Paolo Sanzarello');
+  // Corpo cambiato dopo la firma: 401.
+  const alterato = firmaInvio(C, apertura('Paolo Sanzarello'));
+  alterato.testo = 'altro';
+  assert.equal((await riceviPasso(alterato, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'firma_non_valida');
+  // Andrea Gondos: apre oggi; tolto «apre» dal gestionale, non apre più.
+  const G = nuovoDispositivo('G');
+  await registra(env, G, 'emanuele-zaccaro');
+  const noApre = await riceviPasso(firmaInvio(G, apertura('Emanuele Zaccaro')), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(noApre.corpo.esito, 'operatore_non_ammesso');
+  // Segnalazioni spente per Paolo: 403 modulo_spento.
+  const paolo = await env.identita.persona('paolo-sanzarello');
+  await env.accesso.gestisci(richiesta(env.F, 'persona', { ...paolo, moduli: ['bolle', 'foto'] }));
+  const spento = await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello')), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(spento.corpo.esito, 'modulo_spento');
+  // Revocato: 403.
+  await env.accesso.gestisci(richiesta(env.F, 'revoca', { dispositivo: G.impronta }));
+  const rev = await riceviPasso(firmaInvio(G, apertura('Emanuele Zaccaro')), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(rev.corpo.esito, 'dispositivo_non_registrato');
+});
+
+test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {
+  const env = ambiente();
+  const senza = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(senza.corpo.esito, 'ok');
+  const el = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  assert.equal(el.soloRegistrati, false);
+  assert.deepEqual(el.senzaRegistrazione.map(x => x.nome), ['Paolo Sanzarello']);
+  const acceso = await env.accesso.gestisci(richiesta(env.F, 'interruttore', { acceso: true }));
+  assert.equal(acceso.corpo.soloRegistrati, true);
+  const rifiuto = await riceviPasso(apertura('Paolo Sanzarello'), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(rifiuto.stato, 401);
+  assert.equal(rifiuto.corpo.esito, 'solo_registrati');
+  const elencoSenza = await leggi({ token: TOKEN }, env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(elencoSenza.corpo.esito, 'solo_registrati');
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const ok = await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello')), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(ok.corpo.esito, 'ok');
+  const elenco = await leggi(firmaInvio(C, { token: TOKEN }, 'segnalazioni-elenco'), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(elenco.corpo.esito, 'ok');
+  // Senza identità (memoria tabelle assente) tutto come prima della 0.57.0.
+  assert.equal((await riceviPasso(apertura('Paolo Sanzarello'), env.archivio, { token: TOKEN })).corpo.esito, 'ok');
+});
+
+test('senza registrazione: gli invii si contano in memoria e si sommano alla riga a ogni scrittura (al massimo una all\'ora); un guasto non perde il conto', async () => {
+  const env = ambiente();
+  const inizio = orologio;
+  const invia = async n => {
+    for (let i = 0; i < n; i += 1) {
+      const r = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0002' }), env.archivio, { token: TOKEN, identita: env.identita });
+      assert.equal(r.corpo.esito, 'ok');
+    }
+  };
+  const invii = async () => (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo.senzaRegistrazione.map(x => x.invii);
+  try {
+    await invia(3); // il primo scrive (1), gli altri due restano in memoria
+    assert.deepEqual(await invii(), [1]);
+    orologio += 61 * 60 * 1000;
+    await invia(1); // passata l'ora: 1 + 2 + 1
+    assert.deepEqual(await invii(), [4]);
+    orologio += 61 * 60 * 1000;
+    env.senzaRegistrazione.stato.guasto = 'scrivi';
+    await invia(2); // la scrittura fallisce: i 2 restano da sommare
+    env.senzaRegistrazione.stato.guasto = '';
+    assert.deepEqual(await invii(), [4]);
+    orologio += 61 * 60 * 1000;
+    await invia(1); // 4 + 2 + 1
+    assert.deepEqual(await invii(), [7]);
+  } finally {
+    orologio = inizio;
+  }
+});
+
+test('gestionale: persona nuova, doppia 409; chi amministra non si toglie il ruolo né revoca sé stesso; rinomina; filtro fatture non ancora attivo', async () => {
+  const env = ambiente();
+  const n = await env.accesso.gestisci(richiesta(env.F, 'persona', { nome: 'Carlo Rossi', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: ['firma'] }));
+  assert.equal(n.corpo.esito, 'ok');
+  assert.equal(n.corpo.persona.id, 'carlo-rossi');
+  const doppia = await env.accesso.gestisci(richiesta(env.F, 'persona', { nome: 'carlo rossi', ufficio: '', tipo: 'persona', moduli: [], ruoli: [] }));
+  assert.equal(doppia.corpo.esito, 'persona_doppia');
+  const filtro = await env.accesso.gestisci(richiesta(env.F, 'persona', { id: 'carlo-rossi', nome: 'Carlo Rossi', tipo: 'persona', moduli: [], ruoli: [], filtroFatture: 'tecniche' }));
+  assert.equal(filtro.corpo.esito, 'filtro_non_attivo');
+  // Francesco registra il suo telefono (non di scorta) e prova a togliersi amministra.
+  const T = nuovoDispositivo('T');
+  await registra(env, T, 'francesco-lando');
+  const fra = await env.identita.persona('francesco-lando');
+  const via = await env.accesso.gestisci(richiesta(T, 'persona', { ...fra, ruoli: fra.ruoli.filter(r => r !== 'amministra') }));
+  assert.equal(via.corpo.esito, 'non_su_se_stesso');
+  assert.equal((await env.accesso.gestisci(richiesta(T, 'revoca', { dispositivo: T.impronta }))).corpo.esito, 'non_su_se_stesso');
+  assert.equal((await env.accesso.gestisci(richiesta(T, 'revoca', { dispositivo: env.F.impronta }))).corpo.esito, 'amministratore_non_revocabile');
+  const rin = await env.accesso.gestisci(richiesta(T, 'rinomina', { dispositivo: T.impronta, nome: 'Telefono di Carlo' }));
+  assert.equal(rin.corpo.esito, 'ok');
+  const el = (await env.accesso.gestisci(richiesta(T, 'elenco'))).corpo;
+  assert.equal(el.filtroFattureAttivo, false);
+  const francesco = el.persone.find(p => p.id === 'francesco-lando');
+  assert.deepEqual(francesco.dispositivi.map(x => x.nome), ['Telefono di Carlo']);
+  const reg = (await env.accesso.gestisci(richiesta(T, 'registro'))).corpo.registro;
+  assert.equal(reg[0].azione, 'rinomina');
+  assert.equal(reg[0].chi, 'Francesco Lando');
+});
+
+test('tabella generica: inserimento doppio → falso (409); elenco segue le pagine del servizio', async () => {
+  const chiamate = [];
+  const fetchFn = async (url, opzioni) => {
+    chiamate.push(`${opzioni.method} ${url}`);
+    if (opzioni.method === 'POST' && url.endsWith('/Tables')) return { ok: false, status: 409 };
+    if (opzioni.method === 'POST') return { ok: false, status: 409 };
+    if (url.includes('NextPartitionKey')) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ value: [{ PartitionKey: 'p', RowKey: 'b' }] }) };
+    return {
+      ok: true, status: 200, headers: { get: n => (n === 'x-ms-continuation-NextPartitionKey' ? 'p' : n === 'x-ms-continuation-NextRowKey' ? 'b' : null) },
+      json: async () => ({ value: [{ PartitionKey: 'p', RowKey: 'a' }] }),
+    };
+  };
+  const t = creaTabella('DefaultEndpointsProtocol=https;AccountName=prova;AccountKey=AAAA;EndpointSuffix=core.windows.net', { fetchFn, tabella: 'Prova' });
+  assert.equal(await t.inserisci('p', 'x', {}), false);
+  assert.deepEqual((await t.elenca('p')).map(r => r.rk), ['a', 'b']);
+  assert.ok(chiamate.some(c => c.includes('NextRowKey=b')));
+});

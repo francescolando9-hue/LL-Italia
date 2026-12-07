@@ -10,6 +10,8 @@
 //
 // Server vero delle funzioni (regole.js) su un archivio in memoria.
 //
+// (Dalla 0.57.0 i numeri sono 16 nomi, 15 persone e 17 nomi della richiesta,
+// con Roberta (Contabilità) e Alessia (Segreteria).)
 // PREVISIONE, scritta prima di girarlo: nel menù delle Impostazioni 14 nomi,
 // «Riunione» fra «Riccardo Zaccaro» e «Roberto Borinschi»; scelta e salvata, il
 // telefono ha autore «Riunione»; in Bolle e in Foto il riquadro «senza firma»,
@@ -97,9 +99,10 @@ module.exports = {
     const nomi = await s.$$eval('#autore option', o => o.filter(e => e.value).map(e => e.value));
     const dove = nomi.indexOf('Riunione');
     registro.dice('nomi del menù', nomi);
-    registro.controlla('14 nomi, «Riunione» compresa', nomi.length === 14 && dove >= 0, `${nomi.length} nomi`);
-    registro.controlla('«Riunione» fra «Riccardo Zaccaro» e «Roberto Borinschi»',
-      nomi[dove - 1] === 'Riccardo Zaccaro' && nomi[dove + 1] === 'Roberto Borinschi', `${nomi[dove - 1]} · ${nomi[dove + 1]}`);
+    // Dalla 0.57.0 16 nomi: più Roberta (Contabilità) e Alessia (Segreteria).
+    registro.controlla('16 nomi, «Riunione» compresa', nomi.length === 16 && dove >= 0, `${nomi.length} nomi`);
+    registro.controlla('«Riunione» fra «Riccardo Zaccaro» e «Roberta (Contabilità)»',
+      nomi[dove - 1] === 'Riccardo Zaccaro' && nomi[dove + 1] === 'Roberta (Contabilità)', `${nomi[dove - 1]} · ${nomi[dove + 1]}`);
     await s.selectOption('#autore', 'Riunione');
     await s.click('#modulo-impostazioni button[type="submit"]');
     const salvato = await s.evaluate(() => JSON.parse(localStorage.getItem('llitalia.app')).autore);
@@ -126,7 +129,7 @@ module.exports = {
       return { firma: m.impostazioniApp.firma, autore: m.impostazioniApp.autore, persone: o.PERSONE.length, riunionePersona: o.ePersona('Riunione') };
     });
     registro.controlla('la firma del dispositivo è vuota, l\'autore resta «Riunione»',
-      firme.firma === '' && firme.autore === 'Riunione' && firme.persone === 13 && firme.riunionePersona === false, JSON.stringify(firme));
+      firme.firma === '' && firme.autore === 'Riunione' && firme.persone === 15 && firme.riunionePersona === false, JSON.stringify(firme));
     await s.goto(`${app.indirizzo}/index.html#/bolle/storico`);
     await s.reload();
     await s.waitForSelector('#senza-firma, #storico, .scheda', { timeout: 20000 });
@@ -160,9 +163,14 @@ module.exports = {
     registro.controlla('nessun invio ai flow di Bolle e Foto', inviiFlow() === primaFlow, `${inviiFlow() - primaFlow}`);
 
     registro.titolo('Stato fatture: la Riunione non chiede l\'accesso');
-    const nomiFatture = await s.evaluate(async () => (await import('./modules/stato-fatture/index.js')).NOMI_RICHIESTA);
-    registro.controlla('«Riunione» fuori dai nomi della richiesta (13 persone + 2 uffici)',
-      !nomiFatture.includes('Riunione') && nomiFatture.length === 15 && nomiFatture.includes('Segreteria'), `${nomiFatture.length} nomi`);
+    // Dalla 0.57.0 non si sceglie un nome per chiedere lo Stato fatture: il link
+    // porta alla registrazione del dispositivo, e chi legge lo decide Francesco
+    // assegnando la persona dal gestionale. Niente tendina dei nomi.
+    await s.goto(`${app.indirizzo}/index.html#/stato-fatture`);
+    await s.waitForFunction(() => location.hash.startsWith('#/registrazione'), null, { timeout: 10000 }).catch(() => {});
+    const dopoLink = await s.evaluate(() => ({ hash: location.hash, tendina: Boolean(document.querySelector('#vista select')) }));
+    registro.controlla('«Riunione» che apre il link dello Stato fatture → registrazione, senza scegliere un nome',
+      dopoLink.hash === '#/registrazione?da=stato-fatture' && !dopoLink.tendina, `${dopoLink.hash} · tendina ${dopoLink.tendina}`);
 
     registro.titolo('La Riunione apre una segnalazione, e il to do non nasce');
     const todoDelPasso = await s.evaluate(async () => {

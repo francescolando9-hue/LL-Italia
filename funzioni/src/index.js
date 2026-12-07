@@ -18,9 +18,49 @@ import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
 import { creaArchivioSharePoint, tokenSharePoint } from './sharepoint.js';
 import { creaNotifiche } from './notifiche.js';
-import { creaIscrizioniTabelle, creaTelefoniTabelle } from './tabelle.js';
-import { creaStatoFatture, amministratoriDa } from './stato-fatture.js';
+import {
+  creaIscrizioniTabelle, creaTelefoniTabelle, creaTabella, TABELLA_TELEFONI,
+} from './tabelle.js';
+import { creaStatoFatture } from './stato-fatture.js';
 import { creaListaStatoFatture } from './lista-stato-fatture.js';
+import {
+  creaIdentita, creaNonceTabella, amministratoriDa, TABELLE,
+} from './identita.js';
+import { creaAccesso } from './accesso.js';
+
+// --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
+// Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
+// e si creano da sole alla prima scrittura: Persone, Dispositivi, Gestione,
+// NonceFirme, UsiSenzaRegistrazione. `TelefoniStatoFatture` si legge soltanto,
+// per la migrazione, e resta com'è. STATO_FATTURE_AMMINISTRATORI resta come
+// avvio e scorta (§3, «Amministratore»). Nessuna impostazione nuova.
+let identita = null;
+function identitaVera() {
+  if (!identita) {
+    const conn = process.env.AzureWebJobsStorage;
+    identita = creaIdentita({
+      dispositivi: creaTelefoniTabelle(conn, { tabella: TABELLE.dispositivi }),
+      vecchiTelefoni: creaTelefoniTabelle(conn, { tabella: TABELLA_TELEFONI }),
+      persone: creaTabella(conn, { tabella: TABELLE.persone }),
+      gestione: creaTabella(conn, { tabella: TABELLE.gestione }),
+      senzaRegistrazione: creaTabella(conn, { tabella: TABELLE.senzaRegistrazione }),
+      nonce: creaNonceTabella(creaTabella(conn, { tabella: TABELLE.nonce })),
+      amministratori: amministratoriDa(process.env.STATO_FATTURE_AMMINISTRATORI),
+    });
+  }
+  return identita;
+}
+
+// Senza la memoria tabelle l'identità non parte: le segnalazioni vanno avanti
+// come prima della 0.57.0 (senza firma), e lo dice il registro.
+function identitaOppureNiente(registra) {
+  try {
+    return identitaVera();
+  } catch (e) {
+    registra('identita_avvio', e);
+    return null;
+  }
+}
 
 let archivio = null;
 const archivioVero = () => {
@@ -70,6 +110,7 @@ app.http('segnalazioni', {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),
+      identita: identitaOppureNiente(registra),
     });
     return { status: esito.stato, jsonBody: esito.corpo };
   },
@@ -104,10 +145,9 @@ function statoFattureVero() {
       },
     });
     statoFatture = creaStatoFatture({
-      telefoni: creaTelefoniTabelle(process.env.AzureWebJobsStorage),
+      identita: identitaVera(),
       lista,
       token: process.env.TOKEN_SEGNALAZIONI,
-      amministratori: amministratoriDa(process.env.STATO_FATTURE_AMMINISTRATORI),
     });
   }
   return statoFatture;
@@ -136,6 +176,28 @@ app.http('stato-fatture', {
   },
 });
 
+// --- Accesso e gestionale (dalla 0.57.0) ------------------------------------------
+// Stesso indirizzo delle altre con `accesso` al posto di `segnalazioni-elenco`,
+// stessa chiave (`?code=`) e stesso codice: niente da rifare sui telefoni.
+let accessoFunzione = null;
+app.http('accesso', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'accesso',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      if (!accessoFunzione) accessoFunzione = creaAccesso({ identita: identitaVera(), token: process.env.TOKEN_SEGNALAZIONI });
+      esito = await accessoFunzione.gestisci(dati, { registra: (passo, e) => contesto.error(`accesso ${passo}: ${e && e.message}`) });
+    } catch (e) {
+      contesto.error(`accesso avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
 app.http('segnalazioni-elenco', {
   methods: ['POST'],
   authLevel: 'function',
@@ -147,6 +209,7 @@ app.http('segnalazioni-elenco', {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),
+      identita: identitaOppureNiente(registra),
     });
     // La foto intera (dalla 0.47.0) va in binario, col tipo deciso dai byte.
     // Niente cache condivise: è la foto di una segnalazione.

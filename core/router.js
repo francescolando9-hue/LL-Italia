@@ -24,12 +24,25 @@ export function naviga(hash, sostituisci = false) {
   }
 }
 
+// Una guardia sola, della shell (dalla 0.57.0): riceve il percorso e risponde
+// con l'hash dove andare invece, o ''. Con «Solo dispositivi registrati» acceso
+// un dispositivo non registrato vede solo la registrazione.
+let guardia = () => '';
+export function impostaGuardia(funzione) {
+  guardia = funzione;
+}
+
 function gestisci() {
   const grezzo = location.hash || '#/';
   // I parametri vanno dentro l'hash, non nella query della pagina: così non
   // vengono inviati al server né finiscono nei suoi log.
   const taglio = grezzo.indexOf('?');
   const percorso = taglio === -1 ? grezzo : grezzo.slice(0, taglio);
+  const altrove = guardia(percorso);
+  if (altrove && altrove !== percorso) {
+    naviga(altrove, true);
+    return;
+  }
   const parametri = new URLSearchParams(taglio === -1 ? '' : grezzo.slice(taglio + 1));
   const rotta = rotte.find(r => percorso === r.prefisso || percorso.startsWith(r.prefisso + '/'));
   if (!rotta) {

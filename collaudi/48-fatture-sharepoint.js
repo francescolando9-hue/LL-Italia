@@ -15,12 +15,14 @@
 //  - nessuna riga con la copia: la riga non si vede;
 //  - «Apri la fattura» porta al link SharePoint così com'è, in una pagina nuova;
 //  - nessun errore in console.
-//  Impostazioni (dalla 0.56.0; Francesco, 07/12/2026: «Voce in Impostazioni»):
-//  - telefono mai abilitato: la voce «Stato fatture» con «Chiedi l'accesso», che
-//    apre la pagina della richiesta (#sf-chiedi); in home nessuna tessera;
-//  - dopo «Chiedi l'accesso» la voce dice «Riapri la richiesta»;
+//  Impostazioni (dalla 0.57.0 la voce «Chiedi l'accesso» della 0.56.0 è il
+//  riquadro «Questo dispositivo», specifica identità §5 e grafica §1A):
+//  - telefono mai abilitato: «Questo dispositivo», «Non registrato» e
+//    «Registra questo dispositivo», che apre #/registrazione; in home nessuna
+//    tessera; nessuna voce «Chiedi l'accesso»;
+//  - dopo la richiesta: «Richiesta in attesa» e «Riapri la richiesta»;
 //  - telefono abilitato: nessuna voce (il modulo è in home);
-//  - dispositivo «Riunione»: nessuna voce.
+//  - dispositivo «Riunione»: nessuna voce dello Stato fatture.
 const { nuovoTelefono } = require('./aiuto');
 
 const IO = 'Paolo Sanzarello';
@@ -62,6 +64,8 @@ async function apri(browser, app, { larghezza, altezza, telefono, abilitato = tr
     }
     await rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(risposta) });
   });
+  // Dalla 0.57.0 l'avvio chiede anche chi è il dispositivo: qui non è registrato.
+  await t.contesto.route(u => u.port === '18999' && u.pathname === '/accesso', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', registrato: false, abilitato: true, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: true, soloRegistrati: false }) }));
   await t.contesto.route(u => u.port === '18999' && u.pathname === '/segnalazioni-elenco', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', modalita: 'elenco', segnalazioni: [] }) }));
   await t.pagina.goto(app.indirizzo + '/index.html');
   await t.pagina.evaluate(async ({ io, abil }) => {
@@ -93,6 +97,12 @@ const leggiRiga = pagina => pagina.evaluate(() => {
   };
 });
 
+// La voce della 0.56.0 non c'è più. Il suo id non esiste nel codice, quindi
+// «nessun #sf-voce-richiesta» sarebbe sempre vero (revisore): si cerca il suo
+// TESTO nella pagina, e si vuole il riquadro nuovo al suo posto.
+const senzaVoceVecchia = p => p.evaluate(() => Boolean(document.querySelector('#questo-dispositivo'))
+  && !/Chiedi l.accesso/i.test(document.body.innerText));
+
 async function cerca(p, telefono) {
   if (telefono && !(await p.$('#sf-cerca'))) {
     // Dai risultati del telefono si torna alla ricerca toccando un'etichetta.
@@ -109,7 +119,7 @@ async function cerca(p, telefono) {
 }
 
 module.exports = {
-  nome: 'Stato fatture 0.56.0: la riga sotto il conteggio dipende dai link; «Chiedi l\'accesso» nelle impostazioni',
+  nome: 'Stato fatture: la riga sotto il conteggio dipende dai link; nelle impostazioni la registrazione (0.57.0)',
 
   async esegui({ browser, app, registro }) {
     const chiudi = [];
@@ -153,11 +163,14 @@ module.exports = {
 
         registro.titolo(`${nome}: impostazioni di un telefono abilitato`);
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
-        await p.waitForSelector('.in-impostazioni[data-modulo="stato-fatture"]', { state: 'attached', timeout: 10000 });
+        await p.waitForSelector('#questo-dispositivo', { timeout: 10000 });
         await p.waitForTimeout(300);
-        registro.controlla('abilitato: nessuna voce per chiedere l\'accesso', !(await p.$('#sf-voce-richiesta')));
+        registro.controlla('abilitato: nessuna voce per chiedere l\'accesso (la voce della 0.56.0 non c\'è più)', await senzaVoceVecchia(p));
       }
 
+      // Dalla 0.57.0 (specifica identità §5, grafica del Designer §1A) la voce
+      // «Stato fatture» delle impostazioni diventa il riquadro «Questo
+      // dispositivo»: la richiesta dello Stato fatture è la registrazione.
       for (const [nome, larghezza, altezza, telefono] of [['telefono 390', 390, 844, true], ['PC 1536', 1536, 864, false]]) {
         registro.titolo(`${nome}: telefono mai abilitato, impostazioni`);
         const t = await apri(browser, app, { larghezza, altezza, telefono, abilitato: false });
@@ -171,39 +184,37 @@ module.exports = {
           registro.controlla('mai abilitato: nessuna tessera «Stato fatture» in home', tes.length > 0 && !tes.includes('#/stato-fatture'), tes.join(' '));
         }
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
-        await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
+        await p.waitForSelector('#questo-dispositivo', { timeout: 10000 }).catch(() => {});
         const voce = await p.evaluate(() => {
-          const s = document.querySelector('#sf-voce-richiesta');
+          const s = document.querySelector('#questo-dispositivo');
           if (!s) return null;
           const a = s.querySelector('a');
-          return { titolo: s.querySelector('h2').textContent.trim(), testo: s.querySelector('p').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
+          return { titolo: s.querySelector('h2').textContent.trim(), pillola: s.querySelector('#stato-registrazione').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
         });
-        registro.dice('voce', voce);
-        registro.controlla('la voce «Stato fatture» con «Chiedi l\'accesso» verso #/stato-fatture, alta almeno 56', Boolean(voce) && voce.titolo === 'Stato fatture' && voce.testo === 'Per vedere lo stato delle fatture serve l\'abilitazione di Francesco.' && voce.pulsante === 'Chiedi l\'accesso' && voce.href === '#/stato-fatture' && voce.h >= 56, JSON.stringify(voce));
-        await p.click('#sf-voce-richiesta a');
-        await p.waitForSelector('#sf-chiedi', { timeout: 10000 }).catch(() => {});
-        registro.controlla('il tocco apre la pagina della richiesta', Boolean(await p.$('#sf-chiedi')));
-        // La richiesta fatta (la funzione finta non la registra): come la lascia
-        // «Chiedi l'accesso» sul telefono, chiesta e non ancora abilitata.
-        await p.evaluate(() => localStorage.setItem('llitalia.statoFatture', JSON.stringify({ chiesto: true, abilitato: false })));
+        registro.dice('riquadro', voce);
+        registro.controlla('«Questo dispositivo», «Non registrato», «Registra questo dispositivo» verso #/registrazione, alto almeno 56', Boolean(voce) && voce.titolo === 'Questo dispositivo' && voce.pillola === 'Non registrato' && voce.pulsante === 'Registra questo dispositivo' && voce.href === '#/registrazione' && voce.h >= 56, JSON.stringify(voce));
+        registro.controlla('niente più la voce «Chiedi l\'accesso» della 0.56.0', await senzaVoceVecchia(p));
+        await p.click('#questo-dispositivo a');
+        await p.waitForSelector('#reg-chiedi', { timeout: 10000 }).catch(() => {});
+        registro.controlla('il tocco apre la registrazione', Boolean(await p.$('#reg-chiedi')));
+        // La richiesta fatta: come la lascia «Chiedi la registrazione», chiesta e
+        // non ancora abilitata (controllata adesso: niente ricontrollo all'avvio).
+        await p.evaluate(() => localStorage.setItem('llitalia.accesso', JSON.stringify({ chiesto: true, partizione: 'in-attesa', codice: 'ACK234', controllatoIl: new Date().toISOString() })));
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
         await p.reload();
-        await p.waitForSelector('#sf-voce-richiesta', { timeout: 10000 }).catch(() => {});
-        const dopo = await p.evaluate(() => { const a = document.querySelector('#sf-voce-richiesta a'); return a ? a.textContent.trim() : ''; });
-        registro.controlla('dopo la richiesta la voce dice «Riapri la richiesta»', dopo === 'Riapri la richiesta', dopo);
-        // Testo scelto da Francesco il 07/12/2026 (proposta del Designer).
-        const nota = await p.evaluate(() => { const x = document.querySelector('#sf-voce-richiesta p'); return x ? x.textContent.trim() : ''; });
-        registro.controlla('dopo la richiesta il testo è quello scelto da Francesco', nota === 'Hai già chiesto l\'accesso. Se Francesco non l\'ha ancora vista, riapri la richiesta e fagliela inquadrare.', nota);
+        await p.waitForSelector('#questo-dispositivo', { timeout: 10000 }).catch(() => {});
+        const dopo = await p.evaluate(() => ({ pillola: (document.querySelector('#stato-registrazione') || {}).textContent || '', pulsante: ((document.querySelector('#questo-dispositivo a') || {}).textContent || '').trim() }));
+        registro.controlla('dopo la richiesta: «Richiesta in attesa» e «Riapri la richiesta» (testi del Designer §7a)', dopo.pillola === 'Richiesta in attesa' && dopo.pulsante === 'Riapri la richiesta', JSON.stringify(dopo));
         registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 3).join(' | '));
       }
 
-      registro.titolo('Dispositivo «Riunione»: nessuna voce');
+      registro.titolo('Dispositivo «Riunione»: nessuna voce dello Stato fatture');
       const R = await apri(browser, app, { larghezza: 1536, altezza: 864, telefono: false, abilitato: false, autore: 'Riunione' });
       chiudi.push(R);
       await R.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
-      await R.pagina.waitForSelector('.in-impostazioni[data-modulo="stato-fatture"]', { state: 'attached', timeout: 10000 });
+      await R.pagina.waitForSelector('#questo-dispositivo', { timeout: 10000 });
       await R.pagina.waitForTimeout(300);
-      registro.controlla('Riunione: nessuna voce per chiedere lo Stato fatture', !(await R.pagina.$('#sf-voce-richiesta')));
+      registro.controlla('Riunione: nessuna voce per chiedere lo Stato fatture', await senzaVoceVecchia(R.pagina));
     } finally {
       for (const t of chiudi) await t.contesto.close().catch(() => {});
     }

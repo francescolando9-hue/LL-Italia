@@ -20,6 +20,7 @@
 // nel ritorno della 0.46.0.
 import { idDispositivo } from './dispositivo.js';
 import { fetchConScadenza } from './coda-invio.js';
+import { conFirma, rifiutoLettura } from './accesso.js';
 
 let accesso = () => null;
 
@@ -69,7 +70,7 @@ export async function leggiInviiDalServer(tipo) {
     risposta = await fetchConScadenza(a.indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: a.token, storico: tipo, idDispositivo: await idDispositivo() }),
+      body: JSON.stringify(await conFirma({ token: a.token, storico: tipo, idDispositivo: await idDispositivo() }, 'segnalazioni-elenco')),
     }, 60000);
   } catch {
     throw errore('senza_rete', FRASI_STORICO.senza_rete);
@@ -80,6 +81,9 @@ export async function leggiInviiDalServer(tipo) {
   } catch {
     corpo = null;
   }
+  // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
+  const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
+  if (identita) throw errore(corpo.esito, `${identita} (HTTP ${risposta.status})`);
   if (risposta.status === 401) throw errore('rifiutato', `${FRASI_STORICO.rifiutato} (HTTP 401)`);
   if (!risposta.ok) throw errore('errore_server', `${FRASI_STORICO.errore_server} (HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''})`);
   if (!corpo || typeof corpo !== 'object') throw errore('risposta_illeggibile', FRASI_STORICO.risposta_illeggibile);

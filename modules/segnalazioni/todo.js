@@ -22,6 +22,7 @@ import { assegnatarioDi, todoNonPrevisto } from '../../core/indirizzi.js';
 import { NON_PERSONE } from '../../core/operatori.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
+import { conFirma, rifiutoLettura } from '../../core/accesso.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 export const AZIONE_TODO = 'todo';
@@ -113,7 +114,7 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
     risposta = await fetchConScadenza(normalizzaEndpoint(i.endpoint), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: i.token, azione: AZIONE_SCADENZA, idTask, operatore, scadenzaPrima, scadenza }),
+      body: JSON.stringify(await conFirma({ token: i.token, azione: AZIONE_SCADENZA, idTask, operatore, scadenzaPrima, scadenza }, 'segnalazioni')),
     }, 30000);
   } catch {
     return { caso: 'senza_rete', frase: FRASI_SCADENZA.senza_rete };
@@ -122,6 +123,9 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
   try { corpo = await risposta.json(); } catch { corpo = null; }
   const esito = corpo && corpo.esito;
   if (risposta.ok && esito === 'ok') return corpo.invariata ? { caso: 'invariata', frase: FRASI_SCADENZA.invariata } : { caso: 'ok', frase: FRASI_SCADENZA.ok };
+  // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
+  const identita = rifiutoLettura(esito);
+  if (identita) return { caso: esito, frase: `${identita} (HTTP ${risposta.status})` };
   if (risposta.status === 401) return { caso: 'token_non_valido', frase: FRASI_SCADENZA.token_non_valido };
   // Le funzioni di prima della 0.48.0 non conoscono `scadenza`: la prendono per
   // un passo senza i suoi campi.

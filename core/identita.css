@@ -1,0 +1,134 @@
+/* Registrazione del dispositivo e gestionale (dalla 0.57.0).
+   Grafica: ritorno del Designer del 07/12/2026 16:27, §1A–§1D. Solo gettoni e
+   componenti che l'app ha già (core/ui.css): niente colori nuovi. */
+
+/* --- La spunta disegnata («Fatto», «Salvato») -------------------------------- */
+.spunta-ok { flex: none; width: 22px; height: 22px; }
+.spunta-ok path { stroke: var(--app-ok); }
+.avviso-fatto { display: flex; gap: 10px; align-items: flex-start; }
+.avviso-fatto .spunta-ok { margin-top: 1px; }
+
+/* --- Registrazione ----------------------------------------------------------- */
+/* QR nero su bianco nei due temi; 41 moduli (33 + 4 di margine per lato): 8 px
+   a modulo al telefono (328 px), 12 dal PC (492 px). */
+/* Senza bordo e con gli angoli vivi, come il QR dello Stato fatture (0.51.1):
+   il QR arriva agli angoli del riquadro, e con gli angoli arrotondati nello
+   scuro la pagina blu-notte entra nei suoi angoli e lo rende illeggibile
+   (collaudo 42, lettura dai pixel). Il bianco del QR fa da margine. */
+.qr-registrazione { background: #fff; border: 0; border-radius: 0; padding: 2px 0; margin: 14px 0; display: flex; justify-content: center; }
+.qr-registrazione svg { display: block; width: 328px; height: 328px; max-width: calc(100% - 2px); }
+.codice-registrazione { text-align: center; font-size: 1.1rem; margin: 4px 0 10px; }
+.codice-registrazione strong { font-size: 21px; letter-spacing: 0.18em; font-family: ui-monospace, Consolas, monospace; }
+#reg-non-ancora { margin: 8px 0 0; }
+.pillole-gestione { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.pillole-gestione:empty { display: none; }
+
+/* --- Gestionale ------------------------------------------------------------- */
+.g-titolo-pagina { font-size: 1.3rem; margin: 4px 0 12px; }
+.g-conta { color: var(--app-testo-2); font-weight: 600; }
+.g-largo { max-width: 420px; }
+.g-riga { padding: 12px 0; border-top: 1px solid var(--app-divisorio); }
+.g-righe > .g-riga:first-child, .g-sezione > h3 + .g-riga { border-top: 0; }
+.g-riga-nome { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.g-riga-sotto { display: block; color: var(--app-testo-2); font-size: 0.9rem; margin-top: 2px; }
+.g-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* Classe ripetuta apposta: la regola generale di ui.css
+   (`:not(.barra-comandi):not(.azioni-riga) > .btn + .btn`) è più specifica e
+   abbassava di 8 px i pulsanti dopo il primo (schermate 0.57.0, da PC). */
+.g-comandi.g-comandi > .btn + .btn { margin-top: 0; }
+.g-comandi [data-riassegna] { margin-right: 8px; }
+.btn-riga { width: auto; padding-left: 16px; padding-right: 16px; }
+.g-in-conferma { background: var(--app-errore-fondo); }
+.g-riga-trovata { background: var(--app-tenue); border-left: 4px solid var(--app-bordo-azione); border-radius: 0 var(--raggio) var(--raggio) 0; padding: 12px; margin: 8px 0; }
+/* Codice e Persona sulla stessa riga anche al telefono. */
+.g-campi { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; align-items: end; }
+.g-campi .campo { margin: 10px 0 0; }
+.codice-scritto { width: 100%; text-transform: uppercase; letter-spacing: 0.12em; font-family: ui-monospace, Consolas, monospace; }
+.codice-letto { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.12em; }
+/* Il codice letto è alto quanto il menù accanto e senza margini, così
+   «Codice» e «Persona» stanno alla stessa altezza (Designer, telefono e PC). */
+.g-riga-trovata .codice-letto { box-sizing: border-box; display: flex; align-items: center; margin: 0; }
+.g-errore-riga { margin: 8px 0 0; padding: 8px 12px; font-size: 0.95rem; }
+.g-interruttore-riga .g-errore-riga { margin: 0 0 8px 40px; }
+.g-video { width: 100%; border-radius: var(--raggio); background: #000; }
+
+/* Persone al telefono: schede chiuse che si aprono al tocco. */
+.g-apribile { border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); background: var(--app-scheda); margin: 0 0 8px; }
+.g-apribile > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: var(--tocco); padding: 8px 14px; cursor: pointer; }
+.g-apribile > summary::-webkit-details-marker { display: none; }
+.g-apribile > summary::after { content: '\203A'; margin-left: auto; font-size: 1.4rem; color: var(--app-testo-2); }
+.g-apribile[open] > summary::after { transform: rotate(90deg); }
+.g-dentro { padding: 0 14px 14px; border-top: 1px solid var(--app-divisorio); }
+.persona-testa { display: block; flex: 1; min-width: 0; text-align: left; }
+.persona-nome { font-weight: 650; }
+.persona-sotto { display: block; font-size: 0.9rem; color: var(--app-testo-2); font-weight: 400; }
+.g-off .persona-nome { color: var(--app-testo-2); }
+
+.g-sezione { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--app-divisorio); }
+.g-sezione:first-child { border-top: 0; margin-top: 4px; }
+.g-sezione h3, .g-sottotitolo { margin: 8px 0 2px; font-size: 1rem; }
+.g-sottotitolo { margin-top: 16px; }
+.g-fondo-persona { margin-top: 16px; }
+
+/* Interruttori disegnati coi gettoni, non la casella del browser (nello scuro
+   quella del browser, spenta, sembra disattivata: §1D). */
+.g-interruttore { display: flex; align-items: center; gap: 12px; min-height: var(--tocco); font-weight: 600; border-top: 1px solid var(--app-divisorio); cursor: pointer; }
+.g-interruttore-riga:first-of-type .g-interruttore { border-top: 0; }
+/* La casella è un bersaglio da 44×44 (regola dei tocchi) col quadrato da 28
+   disegnato dentro; i margini negativi la tengono allineata come se fosse da 28. */
+.g-interruttore input { appearance: none; -webkit-appearance: none; position: relative; width: 44px; height: 44px; flex: none; margin: 0 -8px; border: 0; background: none; cursor: pointer; }
+.g-interruttore input::before { content: ''; position: absolute; inset: 8px; box-sizing: border-box; border: 2px solid var(--app-bordo-campo); border-radius: 6px; background: var(--app-scheda); }
+.g-interruttore input:checked::before { background: var(--app-azione); border-color: var(--app-azione); }
+.g-interruttore input:checked::after { content: ''; position: absolute; left: 16px; top: 16px; width: 12px; height: 7px; border: solid #fff; border-width: 0 0 3px 3px; transform: rotate(-45deg); }
+.g-interruttore input:disabled { cursor: default; }
+.g-interruttore input:disabled::before { border-color: var(--app-bordo-scheda); background: var(--app-divisorio); }
+.g-interruttore .g-nome { flex: 1; }
+.g-interruttore.g-spento { color: var(--app-testo-2); cursor: default; }
+.g-salvato { font-size: 0.9rem; font-weight: 600; color: var(--app-testo-2); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.g-salvato .spunta-ok { width: 16px; height: 16px; }
+
+/* Tipo e «Solo dispositivi registrati»: due tasti, lo stesso componente del tema. */
+.selettore-due { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.selettore-tema button.in-conferma { border-color: var(--app-attesa); border-style: dashed; }
+.g-comandi-conferma { margin-top: 12px; }
+
+.g-tabellina { width: 100%; max-width: 72ch; border-collapse: collapse; font-size: 0.95rem; }
+.g-tabellina th { text-align: left; font-weight: 600; color: var(--app-testo-2); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--app-divisorio); }
+.g-tabellina td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--app-divisorio); }
+.g-tabellina .g-num { text-align: right; font-variant-numeric: tabular-nums; }
+.g-registro-riga { margin: 0; padding: 8px 0; border-top: 1px solid var(--app-divisorio); font-size: 0.95rem; }
+.g-registro-riga:first-child { border-top: 0; }
+
+/* Revocati e Registro: chiusi, riga da 56. */
+details.g-chiusa > summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: var(--tocco); font-size: 1.15rem; font-weight: 650; cursor: pointer; }
+details.g-chiusa > summary::-webkit-details-marker { display: none; }
+details.g-chiusa > summary::after { content: '\203A'; margin-left: auto; font-size: 1.4rem; color: var(--app-testo-2); }
+details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
+
+.g-persone-pc { margin-bottom: 16px; }
+.g-titolo-pc { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; }
+.g-aggiungi, .g-elenco + #g-aggiungi { margin-top: 8px; }
+
+/* --- Da PC: da 1024 px ------------------------------------------------------ */
+@media (min-width: 1024px) {
+  #gestione { max-width: 1240px; }
+  .qr-registrazione svg { width: 492px; height: 492px; }
+  /* Righe accostate a sinistra: niente vuoto largo fra il nome e i campi. */
+  .g-righe .g-riga { display: grid; grid-template-columns: minmax(0, 34ch) 7.5em 260px auto; justify-content: start; gap: 12px 24px; align-items: end; }
+  .g-righe .g-riga .campo { margin: 0; }
+  .g-righe .g-riga .g-campi { display: contents; }
+  .g-righe .g-riga .g-comandi { margin: 0; }
+  .g-righe .g-riga .g-esito-riga { grid-column: 1 / -1; }
+  .g-righe .g-riga-trovata { margin-left: -16px; }
+  .g-righe-assegna .g-riga { grid-template-columns: minmax(0, 34ch) 260px auto; }
+  /* Persone: elenco a sinistra (390 px) e persona aperta a destra. */
+  .g-due-colonne { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .g-elenco { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 8px; }
+  .g-voce { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tocco); padding: 8px 10px; border: 0; border-radius: var(--raggio); background: transparent; color: var(--app-testo); font: inherit; cursor: pointer; }
+  .g-voce + .g-voce { border-top: 1px solid var(--app-divisorio); }
+  .g-voce-aperta { background: var(--app-tenue); }
+  .g-freccia { color: var(--app-testo-2); font-size: 1.4rem; }
+  .g-dispositivo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; }
+  .g-dispositivo .g-comandi { margin: 0; }
+  .g-dispositivo .g-aperto, .g-dispositivo .g-esito-riga { grid-column: 1 / -1; }
+}

@@ -1,0 +1,648 @@
+// Il gestionale delle persone e dei dispositivi (dalla 0.57.0, specifica
+// identità §6): solo per chi amministra; assorbe «Telefoni abilitati» dello
+// Stato fatture.
+//
+// Grafica e testi: ritorno del Designer del 07/12/2026 16:27 (§1C, §1D e i
+// testi definitivi §7a), con le sei scelte approvate da Francesco: persone da PC
+// in due colonne (elenco e persona aperta), «Fatture visibili» tolto finché il
+// filtro non c'è, «Inquadra un dispositivo» sempre pieno, i servizi in fondo,
+// «Solo dispositivi registrati» a due tasti con conferma per accenderlo.
+//
+// Ogni modifica va alla funzione `accesso` (core/accesso.js), che la scrive nel
+// registro con chi e quando. Qui solo la vista: niente copie dei dati fuori
+// dalla pagina.
+import { scappaHtml } from './impostazioni.js';
+import { daPc } from './schermo.js';
+import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, tecnicoAccesso } from './accesso.js';
+import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
+
+const PREFISSO_QR_STATO_FATTURE = 'LLISF1';
+const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
+const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
+const SECONDO_TOCCO_MS = 5000;
+const SALVATO_MS = 3000;
+
+// Nomi a video, nell'ordine del Designer.
+export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture' };
+const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture' };
+export const ETICHETTE_RUOLI = {
+  firma: 'Firma bolle e foto', apre: 'Apre segnalazioni', riceve: 'Riceve segnalazioni', coordina: 'Coordina (riapre)', todo: 'Riceve i to do', amministra: 'Amministra',
+};
+// Un ruolo che dipende da un modulo spento è grigio e non si tocca (§1C).
+const SERVONO = { firma: ['bolle', 'foto'], apre: ['segnalazioni'], riceve: ['segnalazioni'], coordina: ['segnalazioni'], todo: ['segnalazioni'], amministra: [] };
+const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
+
+const h = scappaHtml;
+const giorno = d => d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const ora = d => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const dataIt = iso => { const d = new Date(iso || ''); return Number.isNaN(d.getTime()) ? '' : giorno(d); };
+// «oggi alle 15:40», «ieri alle 17:05», altrimenti la data.
+export function quandoIt(iso) {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return '';
+  const oggi = new Date();
+  const ieri = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - 1);
+  if (giorno(d) === giorno(oggi)) return `oggi alle ${ora(d)}`;
+  if (giorno(d) === giorno(ieri)) return `ieri alle ${ora(d)}`;
+  return giorno(d);
+}
+const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
+// Un salvataggio non riuscito nel gestionale: «Non salvato: » più la frase del
+// caso, corta, e il codice tecnico fra parentesi (scelta A del Responsabile
+// App del 07/12/2026, per la regola di gruppo «Un messaggio d'errore dice il
+// caso preciso»: niente frase unica per cause diverse). La frase della
+// connessione solo se il dispositivo è senza rete (revisore). Dove la frase
+// comune è lunga, qui ce n'è una corta per lo stesso caso.
+const FRASI_BREVI = {
+  non_raggiungibile: 'il server non si raggiunge, riprova fra poco.',
+  scaduta: 'il server non ha risposto in tempo, riprova.',
+  errore_gestione: 'il server non ce l\'ha fatta, riprova fra poco.',
+  errore_telefoni: 'il server non legge i dispositivi, riprova fra poco.',
+  errore_nonce: 'il server non ha controllato la richiesta, riprova fra poco.',
+  nonce_ripetuto: 'richiesta doppia, riprova.',
+  istante_fuori_finestra: 'l\'ora di questo dispositivo è sbagliata.',
+  inatteso: 'risposta inattesa del server.',
+};
+const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
+export function fraseGestione(e) {
+  if (e && e.caso === 'rete') return FRASE_RETE;
+  const caso = e && e.caso in FRASI_ACCESSO ? e.caso : 'inatteso';
+  const testo = FRASI_BREVI[caso] || minuscola(FRASI_ACCESSO[caso]);
+  const tecnico = tecnicoAccesso(e);
+  return `Non salvato: ${testo}${tecnico ? ` (${tecnico})` : ''}`;
+}
+const frase = fraseGestione;
+
+// --- Ordini e righe -------------------------------------------------------------
+// Le persone in ordine alfabetico, i servizi in fondo (scelta 5 approvata).
+export const ordinePersone = persone => [...persone].sort((a, b) => (a.tipo === 'servizio') - (b.tipo === 'servizio')
+  || a.firma.localeCompare(b.firma, 'it', { sensitivity: 'base' }));
+
+function sottoPersona(p) {
+  const n = p.dispositivi.length;
+  const disp = n === 0 ? 'nessun dispositivo' : n === 1 ? '1 dispositivo' : `${n} dispositivi`;
+  const amm = p.ruoli.includes('amministra') ? ' · amministra' : '';
+  if (p.moduli.length === 0) return `<span class="persona-sotto">Nessun modulo · ${disp}${amm}</span>`;
+  return `<span class="persona-sotto">${p.moduli.map(m => CORTI_MODULI[m]).join(' · ')}</span><span class="persona-sotto">${n === 0 ? 'Nessun dispositivo' : disp}${amm}</span>`;
+}
+function testaPersona(p) {
+  return `<span class="persona-testa"><span class="persona-nome">${h(p.firma)}</span>${p.tipo === 'servizio' ? ' <span class="badge">servizio</span>' : ''}${p.attiva ? '' : ' <span class="badge">disattivata</span>'}${sottoPersona(p)}</span>`;
+}
+const opzioniPersona = persone => `<option value="" selected>Scegli…</option>${ordinePersone(persone).filter(p => p.attiva)
+  .map(p => `<option value="${h(p.id)}">${h(p.firma)}</option>`).join('')}`;
+
+// La riga di un elenco «senza registrazione»: un nome, l'ultimo invio, gli invii.
+export function senzaRegistrazionePerNome(righe) {
+  const perNome = new Map();
+  for (const r of righe || []) {
+    const g = perNome.get(r.nome) || { nome: r.nome, ultimo: '', invii: 0 };
+    if (String(r.ultimo) > g.ultimo) g.ultimo = String(r.ultimo);
+    g.invii += Number(r.invii) || 0;
+    perNome.set(r.nome, g);
+  }
+  return [...perNome.values()].sort((a, b) => b.ultimo.localeCompare(a.ultimo));
+}
+
+// La riga del registro: «07/12 16:05 · Francesco Lando · Bolle accese per …».
+export function rigaRegistro(r) {
+  const d = new Date(r.quando);
+  const quando = Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} ${ora(d)}`;
+  const cosa = {
+    abilita: `${r.oggetto} abilitato ${r.dettaglio}`,
+    assegna: `${r.oggetto} assegnato ${r.dettaglio}`,
+    rinomina: `${r.oggetto} rinominato, ${r.dettaglio}`,
+    revoca: `${r.oggetto} revocato`,
+    aggiungi: `${r.oggetto} aggiunta`,
+    interruttore: `Solo dispositivi registrati ${r.dettaglio}`,
+  }[r.azione] || `${r.oggetto}: ${r.dettaglio}`;
+  return [quando, r.chi, cosa.trim()].filter(Boolean).join(' · ');
+}
+
+// --- La vista -------------------------------------------------------------------
+export async function vistaGestione(el) {
+  assicuraStileIdentita();
+  if (!amministra()) {
+    el.innerHTML = `<section class="scheda"><h2>Persone e dispositivi</h2><p class="avviso avviso-attenzione">${h(fraseAccesso({ caso: 'non_amministratore' }))}</p></section>
+      <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
+    return;
+  }
+  const pc = daPc();
+  if (pc) el.classList.add('vista-larga', 'vista-scorre');
+  el.innerHTML = '<section class="scheda"><h2>Persone e dispositivi</h2><p class="tenue" id="g-lettura">Lettura&hellip;</p></section>';
+  const pagina = { dati: null, aperta: '', trovata: null, aggiungi: false, conferma: false };
+  const viva = () => el.isConnected && el.querySelector('#gestione');
+
+  async function ricarica() {
+    try {
+      pagina.dati = await chiamaAccesso('elenco');
+    } catch (e) {
+      el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseAccesso(e))}</p></section>
+        <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
+      return;
+    }
+    if (pc && !pagina.aperta) pagina.aperta = '';
+    disegna();
+  }
+
+  const personaDi = id => pagina.dati.persone.find(p => p.id === id);
+
+  // --- Richieste in attesa
+  function rigaRichiesta(r) {
+    const trovata = pagina.trovata && pagina.trovata.dispositivo === r.dispositivo;
+    const codice = trovata
+      ? `<p class="valore-unico codice-letto" data-codice="${h(pagina.trovata.codice)}">${h(pagina.trovata.codice)}</p>`
+      : `<input class="codice-scritto" id="g-codice-${h(r.dispositivo)}" data-codice-di="${h(r.dispositivo)}" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">`;
+    return `<div class="g-riga${trovata ? ' g-riga-trovata' : ''}" data-richiesta="${h(r.dispositivo)}">
+      <div><span class="g-riga-nome">${h(r.nome)}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.richiesta ? `chiesto il ${dataIt(r.richiesta)} alle ${ora(new Date(r.richiesta))}` : ''].filter(Boolean).join(' · '))}</span></div>
+      <div class="g-campi">
+        <div class="campo"><label${trovata ? '' : ` for="g-codice-${h(r.dispositivo)}"`}>Codice</label>${codice}</div>
+        <div class="campo"><label for="g-persona-${h(r.dispositivo)}">Persona</label><select id="g-persona-${h(r.dispositivo)}" data-persona-di="${h(r.dispositivo)}">${opzioniPersona(pagina.dati.persone)}</select></div>
+      </div>
+      <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-abilita="${h(r.dispositivo)}">Abilita</button></div>
+      <div class="g-esito-riga"></div>
+    </div>`;
+  }
+  function sezioneRichieste() {
+    const d = pagina.dati;
+    const richieste = [...d.inAttesa];
+    if (pagina.trovata) richieste.sort((a, b) => (b.dispositivo === pagina.trovata.dispositivo) - (a.dispositivo === pagina.trovata.dispositivo));
+    return `<section class="scheda" id="g-richieste">
+      <h2>Richieste in attesa${richieste.length ? ` <span class="g-conta">(${richieste.length})</span>` : ''}</h2>
+      <button class="btn btn-primario g-largo" id="g-inquadra" type="button">Inquadra un dispositivo</button>
+      <div id="g-lettore" class="nascosto">
+        <video id="g-video" class="g-video" playsinline muted></video>
+        <button class="btn btn-secondario" id="g-chiudi-lettore" type="button">Chiudi la fotocamera</button>
+      </div>
+      <div id="g-esito-qr">${pagina.trovata ? '<p class="avviso avviso-info">Richiesta trovata: scegli la persona.</p>' : ''}</div>
+      ${richieste.length ? `<div class="g-righe">${richieste.map(rigaRichiesta).join('')}</div>` : '<p class="tenue" id="g-nessuna-richiesta">Nessuna richiesta.</p>'}
+    </section>`;
+  }
+
+  // --- Da assegnare (c'è solo finché ne resta uno)
+  function sezioneDaAssegnare() {
+    const d = pagina.dati;
+    if (!d.daAssegnare.length) return '';
+    return `<section class="scheda" id="g-da-assegnare">
+      <h2>Dispositivi da assegnare <span class="g-conta">(${d.daAssegnare.length})</span></h2>
+      <div class="g-righe g-righe-assegna">${d.daAssegnare.map(r => `<div class="g-riga" data-da-assegnare="${h(r.dispositivo)}">
+        <div><span class="g-riga-nome">${h(tipoIt(r.tipo) ? `${tipoIt(r.tipo).replace(/^t/, 'T')} abilitato il ${dataIt(r.abilitato)}` : `${r.nome || 'Dispositivo'} abilitato il ${dataIt(r.abilitato)}`)}</span>
+          <span class="g-riga-sotto">${h([r.nomeDichiarato ? `aveva chiesto come ${r.nomeDichiarato}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
+        <div class="campo"><label for="g-assegna-${h(r.dispositivo)}">Persona</label><select id="g-assegna-${h(r.dispositivo)}" data-assegna-a="${h(r.dispositivo)}">${opzioniPersona(d.persone)}</select></div>
+        <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-assegna="${h(r.dispositivo)}">Assegna</button></div>
+        <div class="g-esito-riga"></div>
+      </div>`).join('')}</div>
+    </section>`;
+  }
+
+  // --- Una persona aperta
+  function interruttore(gruppo, chiave, etichetta, acceso, spento = false) {
+    return `<div class="g-interruttore-riga" data-riga="${gruppo}-${chiave}">
+      <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
+      <div class="g-esito-riga"></div>
+    </div>`;
+  }
+  function rigaDispositivo(r) {
+    return `<div class="g-riga g-dispositivo" data-dispositivo="${h(r.dispositivo)}">
+      <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
+      <div class="g-comandi">
+        <button class="btn btn-secondario btn-riga" type="button" data-rinomina="${h(r.dispositivo)}">Rinomina</button>
+        <button class="btn btn-secondario btn-riga" type="button" data-riassegna="${h(r.dispositivo)}">Riassegna</button>
+        ${r.amministratore ? '' : `<button class="btn btn-secondario btn-riga btn-distruttivo g-revoca" type="button" data-revoca="${h(r.dispositivo)}">Revoca</button>`}
+      </div>
+      <div class="g-aperto"></div>
+      <div class="g-esito-riga"></div>
+    </div>`;
+  }
+  function dentroPersona(p) {
+    const moduli = Object.keys(ETICHETTE_MODULI).map(m => interruttore('moduli', m, ETICHETTE_MODULI[m], p.moduli.includes(m), !p.attiva)).join('');
+    const ruoli = Object.keys(ETICHETTE_RUOLI).map(r => {
+      const manca = SERVONO[r].length > 0 && !SERVONO[r].some(m => p.moduli.includes(m));
+      return interruttore('ruoli', r, ETICHETTE_RUOLI[r], p.ruoli.includes(r), manca || !p.attiva);
+    }).join('');
+    const disp = p.dispositivi.length ? p.dispositivi.map(rigaDispositivo).join('') : '<p class="tenue">Nessun dispositivo.</p>';
+    return `<div class="g-persona" data-persona="${h(p.id)}">
+      <div class="g-sezione"><h3>Moduli</h3>${moduli}</div>
+      <div class="g-sezione"><h3>Ruoli</h3>${ruoli}</div>
+      <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}</div>
+      <div class="g-fondo-persona">
+        ${p.attiva
+    ? '<button class="btn btn-secondario btn-riga btn-distruttivo" type="button" data-disattiva>Disattiva la persona</button>'
+    : '<button class="btn btn-secondario btn-riga" type="button" data-riattiva>Riattiva la persona</button>'}
+        <div class="g-esito-riga"></div>
+      </div>
+    </div>`;
+  }
+  function formAggiungi() {
+    if (!pagina.aggiungi) return '<button class="btn btn-secondario" id="g-aggiungi" type="button">Aggiungi una persona</button>';
+    return `<div class="g-aggiungi scheda-interna" id="g-form-aggiungi">
+      <div class="campo"><label for="g-nuovo-nome">Nome</label><input id="g-nuovo-nome" type="text" maxlength="40" autocomplete="off"></div>
+      <div class="campo"><label for="g-nuovo-ufficio">Ufficio (facoltativo)</label><input id="g-nuovo-ufficio" type="text" maxlength="30" autocomplete="off"></div>
+      <div class="campo"><span class="etichetta-campo" id="g-tipo-etichetta">Tipo</span>
+        <div class="selettore-tema selettore-due" role="radiogroup" aria-labelledby="g-tipo-etichetta">
+          <button type="button" role="radio" data-tipo="persona" aria-checked="true">Persona</button>
+          <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Servizio</button>
+        </div></div>
+      <button class="btn btn-secondario" id="g-aggiungi-conferma" type="button">Aggiungi</button>
+      <div class="g-esito-riga" id="g-esito-aggiungi"></div>
+    </div>`;
+  }
+  function sezionePersone() {
+    const persone = ordinePersone(pagina.dati.persone);
+    if (pc) {
+      const scelta = personaDi(pagina.aperta);
+      return `<section class="g-persone-pc" id="g-persone">
+        <h2 class="g-titolo-pc">Persone <span class="g-conta">(${persone.length})</span></h2>
+        <div class="g-due-colonne">
+          <div><div class="g-elenco">${persone.map(p => `<button type="button" class="g-voce${scelta && scelta.id === p.id ? ' g-voce-aperta' : ''}${p.attiva ? '' : ' g-off'}" data-apri="${h(p.id)}"${scelta && scelta.id === p.id ? ' aria-current="true"' : ''}>${testaPersona(p)}<span class="g-freccia" aria-hidden="true">›</span></button>`).join('')}</div>
+            ${formAggiungi()}</div>
+          <div>${scelta ? `<section class="scheda" id="g-persona-aperta"><h2>${h(scelta.firma)}</h2>${dentroPersona(scelta)}</section>`
+    : '<section class="scheda"><p class="tenue" id="g-scegli-persona">Scegli una persona dall\'elenco.</p></section>'}</div>
+        </div>
+      </section>`;
+    }
+    return `<section class="scheda" id="g-persone">
+      <h2>Persone <span class="g-conta">(${persone.length})</span></h2>
+      ${persone.map(p => `<details class="g-apribile${p.attiva ? '' : ' g-off'}" data-apri="${h(p.id)}"${pagina.aperta === p.id ? ' open' : ''}><summary>${testaPersona(p)}</summary>
+        <div class="g-dentro">${pagina.aperta === p.id ? dentroPersona(p) : ''}</div></details>`).join('')}
+      ${formAggiungi()}
+    </section>`;
+  }
+
+  // --- Solo dispositivi registrati
+  function sezioneInterruttore() {
+    const d = pagina.dati;
+    const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
+    const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
+      ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
+      : 'Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.'}
+      <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
+    return `<section class="scheda" id="g-interruttore">
+      <h2>Solo dispositivi registrati</h2>
+      <div class="selettore-tema selettore-due g-largo" role="radiogroup" aria-label="Solo dispositivi registrati">
+        <button type="button" role="radio" data-solo="spento" aria-checked="${d.soloRegistrati ? 'false' : 'true'}">Spento</button>
+        <button type="button" role="radio" data-solo="acceso" aria-checked="${d.soloRegistrati ? 'true' : 'false'}"${pagina.conferma ? ' class="in-conferma"' : ''}>Acceso</button>
+      </div>
+      ${conferma}
+      <div class="g-esito-riga" id="g-esito-interruttore"></div>
+      <h3 class="g-sottotitolo">Ancora senza registrazione · ultimi 14 giorni</h3>
+      ${fuori.length ? `<table class="g-tabellina" id="g-senza-registrazione"><thead><tr><th>Nome dichiarato</th><th>Ultimo invio</th><th class="g-num">Invii</th></tr></thead>
+        <tbody>${fuori.map(r => `<tr><td>${h(r.nome)}</td><td>${h(dataIt(r.ultimo))}</td><td class="g-num">${r.invii}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="tenue" id="g-senza-registrazione">Nessuno.</p>'}
+    </section>`;
+  }
+
+  function disegna() {
+    const d = pagina.dati;
+    el.innerHTML = `
+      <div id="gestione">
+      <h2 class="g-titolo-pagina">Persone e dispositivi</h2>
+      ${sezioneRichieste()}
+      ${sezioneDaAssegnare()}
+      ${sezionePersone()}
+      ${sezioneInterruttore()}
+      ${d.revocati.length ? `<details class="scheda g-chiusa" id="g-revocati"><summary>Revocati <span class="g-conta">(${d.revocati.length})</span></summary>
+        <div>${d.revocati.map(r => `<div class="g-riga"><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.revocato ? `revocato il ${dataIt(r.revocato)}` : ''].filter(Boolean).join(' · '))}</span></div>`).join('')}</div></details>` : ''}
+      <details class="scheda g-chiusa" id="g-registro"><summary>Registro delle modifiche</summary><div id="g-registro-righe"></div></details>
+      </div>
+      <a class="btn btn-secondario g-largo" href="#/impostazioni">Torna alle impostazioni</a>`;
+    collega();
+  }
+
+  // --- Comportamenti (§1D)
+  const esitoSotto = (dove, testo) => {
+    const riga = dove && dove.querySelector(':scope > .g-esito-riga');
+    if (riga) riga.innerHTML = testo ? `<p class="avviso avviso-errore g-errore-riga">${h(testo)}</p>` : '';
+  };
+  // Distruttivi a due tocchi: il secondo scade dopo 5 secondi o toccando altrove.
+  function dueTocchi(b, testoConferma, azione) {
+    if (b.dataset.conferma !== 'si') {
+      const prima = b.textContent;
+      b.dataset.conferma = 'si';
+      b.textContent = testoConferma;
+      b.classList.add('g-in-conferma');
+      const torna = () => {
+        if (!b.isConnected || b.dataset.conferma !== 'si') return;
+        b.dataset.conferma = '';
+        b.textContent = prima;
+        b.classList.remove('g-in-conferma');
+        document.removeEventListener('pointerdown', altrove, true);
+      };
+      const altrove = ev => { if (ev.target !== b) torna(); };
+      setTimeout(torna, SECONDO_TOCCO_MS);
+      setTimeout(() => document.addEventListener('pointerdown', altrove, true), 0);
+      return;
+    }
+    b.dataset.conferma = '';
+    azione();
+  }
+
+  async function salvaPersona(p, modifiche, riga, casella) {
+    const nuova = { ...p, ...modifiche };
+    try {
+      const r = await chiamaAccesso('persona', {
+        id: p.id, nome: nuova.nome, ufficio: nuova.ufficio, tipo: nuova.tipo, moduli: nuova.moduli, ruoli: nuova.ruoli, attiva: nuova.attiva,
+      });
+      Object.assign(p, { moduli: r.persona.moduli, ruoli: r.persona.ruoli, attiva: r.persona.attiva });
+      // Il proprio dispositivo cambia: lo stato locale si ricontrolla.
+      aggiornaAccesso().catch(() => null);
+      return true;
+    } catch (e) {
+      if (casella) casella.checked = !casella.checked;
+      esitoSotto(riga, frase(e));
+      return false;
+    }
+  }
+
+  function ridisegnaPersona(p, salvata = '') {
+    const box = el.querySelector(`.g-persona[data-persona="${CSS.escape(p.id)}"]`);
+    if (!box) { disegna(); return; }
+    box.outerHTML = dentroPersona(p);
+    // La riga chiusa (moduli e dispositivi) cambia con lei.
+    for (const t of el.querySelectorAll(`[data-apri="${CSS.escape(p.id)}"] .persona-testa`)) t.outerHTML = testaPersona(p);
+    collega();
+    if (salvata) {
+      const s = el.querySelector(`.g-persona[data-persona="${CSS.escape(p.id)}"] [data-riga="${salvata}"] .g-salvato`);
+      if (s) {
+        s.classList.remove('nascosto');
+        setTimeout(() => s.classList.add('nascosto'), SALVATO_MS);
+      }
+    }
+  }
+
+  async function letto(testo) {
+    const m = new RegExp(`^(?:${PREFISSO_QR}|${PREFISSO_QR_STATO_FATTURE}):([A-Za-z0-9_-]{43}):([${ALFABETO_CODICE}]{6})$`).exec(String(testo).trim());
+    const dove = el.querySelector('#g-esito-qr');
+    if (!m) {
+      dove.innerHTML = '<p class="avviso avviso-attenzione">Questo non è il codice QR di una richiesta.</p>';
+      return;
+    }
+    await ricarica();
+    const r = pagina.dati && pagina.dati.inAttesa.find(x => x.dispositivo === m[1]);
+    if (!r) {
+      el.querySelector('#g-esito-qr').innerHTML = '<p class="avviso avviso-attenzione">Nessuna richiesta in attesa per questo dispositivo: deve registrarsi di nuovo.</p>';
+      return;
+    }
+    pagina.trovata = { dispositivo: m[1], codice: m[2] };
+    disegna();
+    const riga = el.querySelector(`[data-richiesta="${CSS.escape(m[1])}"]`);
+    if (riga) riga.scrollIntoView({ block: 'center' });
+  }
+
+  let flusso = null;
+  let lettoreAttivo = false;
+  const chiudiLettore = () => {
+    lettoreAttivo = false;
+    if (flusso) flusso.getTracks().forEach(t => t.stop());
+    flusso = null;
+    const l = el.querySelector('#g-lettore');
+    if (l) l.classList.add('nascosto');
+  };
+  window.addEventListener('hashchange', chiudiLettore, { once: true });
+
+  function collega() {
+    if (!viva()) return;
+    // Inquadra
+    const inquadra = el.querySelector('#g-inquadra');
+    inquadra.onclick = async () => {
+      const dove = el.querySelector('#g-esito-qr');
+      dove.innerHTML = '';
+      if (!('BarcodeDetector' in window)) {
+        dove.innerHTML = '<p class="avviso avviso-attenzione">Questo browser non legge i codici QR: scrivi il codice nella richiesta.</p>';
+        return;
+      }
+      let lettore;
+      try {
+        const formati = await window.BarcodeDetector.getSupportedFormats();
+        if (!formati.includes('qr_code')) throw new Error('qr_code non supportato');
+        lettore = new window.BarcodeDetector({ formats: ['qr_code'] });
+        flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      } catch {
+        dove.innerHTML = '<p class="avviso avviso-attenzione">Fotocamera o lettore dei QR non disponibili: scrivi il codice nella richiesta.</p>';
+        return;
+      }
+      const video = el.querySelector('#g-video');
+      video.srcObject = flusso;
+      el.querySelector('#g-lettore').classList.remove('nascosto');
+      await video.play().catch(() => {});
+      lettoreAttivo = true;
+      const giro = async () => {
+        if (!lettoreAttivo) return;
+        try {
+          const codici = await lettore.detect(video);
+          if (codici.length > 0) {
+            chiudiLettore();
+            await letto(codici[0].rawValue);
+            return;
+          }
+        } catch { /* fotogramma non pronto */ }
+        setTimeout(giro, 250);
+      };
+      giro();
+    };
+    el.querySelector('#g-chiudi-lettore').onclick = chiudiLettore;
+
+    // Abilita
+    for (const b of el.querySelectorAll('[data-abilita]')) {
+      b.onclick = async () => {
+        const riga = b.closest('.g-riga');
+        const letto = riga.querySelector('.codice-letto');
+        const campo = riga.querySelector('[data-codice-di]');
+        const codice = String(letto ? letto.dataset.codice : (campo && campo.value) || '').trim().toUpperCase();
+        const persona = riga.querySelector('[data-persona-di]').value;
+        if (!persona) { esitoSotto(riga, 'Scegli la persona.'); return; }
+        if (!CODICE_VALIDO.test(codice)) { esitoSotto(riga, 'Codice sbagliato: rileggilo sul suo schermo.'); return; }
+        b.disabled = true;
+        esitoSotto(riga, '');
+        try {
+          await chiamaAccesso('abilita', { dispositivo: b.dataset.abilita, codice, persona });
+          pagina.trovata = null;
+          await ricarica();
+        } catch (e) {
+          esitoSotto(riga, e.caso === 'codice_diverso' ? 'Codice sbagliato: rileggilo sul suo schermo.' : frase(e));
+          b.disabled = false;
+        }
+      };
+    }
+    // Assegna
+    for (const b of el.querySelectorAll('[data-assegna]')) {
+      b.onclick = async () => {
+        const riga = b.closest('.g-riga');
+        const persona = riga.querySelector('[data-assegna-a]').value;
+        if (!persona) { esitoSotto(riga, 'Scegli la persona.'); return; }
+        b.disabled = true;
+        try {
+          await chiamaAccesso('assegna', { dispositivo: b.dataset.assegna, persona });
+          await ricarica();
+        } catch (e) {
+          esitoSotto(riga, frase(e));
+          b.disabled = false;
+        }
+      };
+    }
+    // Persone: aprire (PC: la colonna di destra; telefono: la scheda)
+    for (const v of el.querySelectorAll('button[data-apri]')) {
+      v.onclick = () => { pagina.aperta = v.dataset.apri; disegna(); };
+    }
+    for (const det of el.querySelectorAll('details[data-apri]')) {
+      det.ontoggle = () => {
+        if (!det.open) return;
+        const p = personaDi(det.dataset.apri);
+        const dentro = det.querySelector('.g-dentro');
+        if (p && !dentro.firstElementChild) {
+          pagina.aperta = p.id;
+          dentro.innerHTML = dentroPersona(p);
+          collega();
+        }
+      };
+    }
+    // Interruttori di moduli e ruoli: si salvano al tocco, «Salvato» accanto.
+    for (const c of el.querySelectorAll('.g-persona input[type="checkbox"]')) {
+      c.onchange = async () => {
+        const p = personaDi(c.closest('.g-persona').dataset.persona);
+        const riga = c.closest('.g-interruttore-riga');
+        esitoSotto(riga, '');
+        const gruppo = c.dataset.gruppo;
+        const elenco = new Set(p[gruppo]);
+        if (c.checked) elenco.add(c.dataset.chiave); else elenco.delete(c.dataset.chiave);
+        c.disabled = true;
+        const ok = await salvaPersona(p, { [gruppo]: [...elenco] }, riga, c);
+        c.disabled = false;
+        if (ok) ridisegnaPersona(p, `${gruppo}-${c.dataset.chiave}`);
+      };
+    }
+    // Dispositivi: rinomina, riassegna, revoca
+    for (const b of el.querySelectorAll('[data-rinomina]')) {
+      b.onclick = () => {
+        const riga = b.closest('.g-riga');
+        const attuale = riga.querySelector('.g-riga-nome').textContent;
+        riga.querySelector('.g-aperto').innerHTML = `
+          <div class="campo"><label for="g-nome-${h(b.dataset.rinomina)}">Nome del dispositivo</label><input id="g-nome-${h(b.dataset.rinomina)}" type="text" maxlength="40" value="${h(attuale)}"></div>
+          <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-salva-nome>Salva il nome</button><button class="btn btn-secondario btn-riga" type="button" data-annulla>Annulla</button></div>`;
+        riga.querySelector('[data-annulla]').onclick = () => { riga.querySelector('.g-aperto').innerHTML = ''; esitoSotto(riga, ''); };
+        riga.querySelector('[data-salva-nome]').onclick = async ev => {
+          ev.currentTarget.disabled = true;
+          try {
+            await chiamaAccesso('rinomina', { dispositivo: b.dataset.rinomina, nome: riga.querySelector('input').value.trim() });
+            await ricarica();
+          } catch (e) {
+            esitoSotto(riga, frase(e));
+            if (ev.currentTarget) ev.currentTarget.disabled = false;
+          }
+        };
+      };
+    }
+    for (const b of el.querySelectorAll('[data-riassegna]')) {
+      b.onclick = () => {
+        const riga = b.closest('.g-riga');
+        riga.querySelector('.g-aperto').innerHTML = `
+          <div class="campo"><label for="g-riassegna-${h(b.dataset.riassegna)}">Persona</label><select id="g-riassegna-${h(b.dataset.riassegna)}">${opzioniPersona(pagina.dati.persone)}</select></div>
+          <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-riassegna>Riassegna</button></div>`;
+        riga.querySelector('[data-conferma-riassegna]').onclick = async ev => {
+          const persona = riga.querySelector('select').value;
+          if (!persona) { esitoSotto(riga, 'Scegli la persona.'); return; }
+          ev.currentTarget.disabled = true;
+          try {
+            await chiamaAccesso('assegna', { dispositivo: b.dataset.riassegna, persona });
+            await ricarica();
+          } catch (e) {
+            esitoSotto(riga, frase(e));
+          }
+        };
+      };
+    }
+    for (const b of el.querySelectorAll('[data-revoca]')) {
+      b.onclick = () => dueTocchi(b, 'Conferma la revoca', async () => {
+        const riga = b.closest('.g-riga');
+        b.disabled = true;
+        try {
+          await chiamaAccesso('revoca', { dispositivo: b.dataset.revoca });
+          await ricarica();
+        } catch (e) {
+          esitoSotto(riga, frase(e));
+          b.disabled = false;
+          b.textContent = 'Revoca';
+          b.classList.remove('g-in-conferma');
+        }
+      });
+    }
+    // Disattiva (due tocchi) e riattiva (uno)
+    for (const b of el.querySelectorAll('[data-disattiva], [data-riattiva]')) {
+      const fondo = b.closest('.g-fondo-persona');
+      const p = personaDi(b.closest('.g-persona').dataset.persona);
+      const fai = async attiva => {
+        b.disabled = true;
+        if (await salvaPersona(p, { attiva }, fondo)) disegna();
+        else b.disabled = false;
+      };
+      b.onclick = b.hasAttribute('data-disattiva') ? () => dueTocchi(b, 'Conferma: disattiva', () => fai(false)) : () => fai(true);
+    }
+    // Aggiungi una persona
+    const aggiungi = el.querySelector('#g-aggiungi');
+    if (aggiungi) aggiungi.onclick = () => { pagina.aggiungi = true; disegna(); el.querySelector('#g-nuovo-nome').focus(); };
+    for (const t of el.querySelectorAll('[data-tipo]')) {
+      t.onclick = () => { for (const a of el.querySelectorAll('[data-tipo]')) a.setAttribute('aria-checked', a === t ? 'true' : 'false'); };
+    }
+    const conferma = el.querySelector('#g-aggiungi-conferma');
+    if (conferma) {
+      conferma.onclick = async () => {
+        const form = el.querySelector('#g-form-aggiungi');
+        const tipo = (el.querySelector('[data-tipo][aria-checked="true"]') || {}).dataset.tipo || 'persona';
+        conferma.disabled = true;
+        try {
+          const r = await chiamaAccesso('persona', {
+            nome: el.querySelector('#g-nuovo-nome').value.trim(), ufficio: el.querySelector('#g-nuovo-ufficio').value.trim(), tipo, moduli: [], ruoli: [], attiva: true,
+          });
+          pagina.aggiungi = false;
+          pagina.aperta = r.persona.id;
+          await ricarica();
+        } catch (e) {
+          esitoSotto(form, frase(e));
+          conferma.disabled = false;
+        }
+      };
+    }
+    // Solo dispositivi registrati: spegnere subito, accendere con conferma.
+    for (const t of el.querySelectorAll('[data-solo]')) {
+      t.onclick = async () => {
+        const vuole = t.dataset.solo === 'acceso';
+        if (vuole === Boolean(pagina.dati.soloRegistrati) && !pagina.conferma) return;
+        if (vuole) { pagina.conferma = true; disegna(); return; }
+        pagina.conferma = false;
+        await cambiaInterruttore(false);
+      };
+    }
+    const accendi = el.querySelector('#g-accendi');
+    if (accendi) accendi.onclick = () => cambiaInterruttore(true);
+    const annulla = el.querySelector('#g-annulla');
+    if (annulla) annulla.onclick = () => { pagina.conferma = false; disegna(); };
+    // Registro: si legge quando lo si apre.
+    const registro = el.querySelector('#g-registro');
+    registro.ontoggle = async () => {
+      if (!registro.open) return;
+      const dove = el.querySelector('#g-registro-righe');
+      dove.innerHTML = '<p class="tenue">Lettura&hellip;</p>';
+      try {
+        const r = await chiamaAccesso('registro');
+        dove.innerHTML = r.registro.length ? r.registro.map(x => `<p class="g-registro-riga">${h(rigaRegistro(x))}</p>`).join('') : '<p class="tenue">Nessuna modifica.</p>';
+      } catch (e) {
+        // Una lettura: niente «Non salvato».
+        dove.innerHTML = `<p class="avviso avviso-errore">${h(fraseAccesso(e))}</p>`;
+      }
+    };
+  }
+
+  async function cambiaInterruttore(acceso) {
+    const sezione = el.querySelector('#g-interruttore');
+    try {
+      const r = await chiamaAccesso('interruttore', { acceso });
+      pagina.dati.soloRegistrati = r.soloRegistrati;
+      pagina.conferma = false;
+      disegna();
+    } catch (e) {
+      const dove = sezione && sezione.querySelector('#g-esito-interruttore');
+      if (dove) dove.innerHTML = `<p class="avviso avviso-errore g-errore-riga">${h(frase(e))}</p>`;
+    }
+  }
+
+  await ricarica();
+}

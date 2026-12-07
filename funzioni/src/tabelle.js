@@ -218,6 +218,103 @@ export function creaTelefoniTabelle(connessione, { fetchFn = globalThis.fetch, t
   };
 }
 
+// --- Una tabella qualunque (dalla 0.57.0, specifica identità §3) ---------------
+//
+// Le tabelle dell'identità — Persone, Gestione (interruttore e registro),
+// NonceFirme, UsiSenzaRegistrazione — hanno righe semplici: si leggono per
+// chiave, si elencano per partizione, si scrivono. `inserisci` usa il POST del
+// servizio, che rifiuta (409) una riga che c'è già: è il controllo atomico dei
+// nonce fra più istanze. Le chiavi le sceglie chi chiama, ma passano dal
+// controllo dei caratteri che le tabelle non ammettono.
+export function creaTabella(connessione, { fetchFn = globalThis.fetch, tabella } = {}) {
+  const { chiama, assicuraTabella } = clientTabella(connessione, fetchFn, tabella);
+  const controlla = (pk, rk) => {
+    if (!CHIAVE_VALIDA.test(String(pk)) || !CHIAVE_VALIDA.test(String(rk))) throw new Error(`${tabella}: chiave non valida`);
+  };
+  const entita = (pk, rk) => `${tabella}(PartitionKey='${chiaveOData(pk)}',RowKey='${chiaveOData(rk)}')`;
+  const daRiga = e => {
+    const { PartitionKey, RowKey, Timestamp, ...campi } = e;
+    void Timestamp;
+    return { pk: PartitionKey, rk: RowKey, ...campi };
+  };
+  return {
+    async leggi(pk, rk) {
+      controlla(pk, rk);
+      const r = await chiama('GET', entita(pk, rk));
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`${tabella}: lettura ${r.status}`);
+      return daRiga(await r.json());
+    },
+    // Le righe di una partizione (tutte, seguendo le pagine del servizio), o
+    // solo le prime `quante`.
+    async elenca(pk, { quante = 0 } = {}) {
+      const tutte = [];
+      let seguito = '';
+      do {
+        const filtro = `?$filter=${encodeURIComponent(`PartitionKey eq '${String(pk).replace(/'/g, "''")}'`)}${quante ? `&$top=${quante}` : ''}${seguito}`;
+        const r = await chiama('GET', `${tabella}()`, { query: filtro });
+        if (r.status === 404) return [];
+        if (!r.ok) throw new Error(`${tabella}: lettura ${r.status}`);
+        const dati = await r.json();
+        tutte.push(...(dati.value || []).map(daRiga));
+        const intestazione = nome => (r.headers && typeof r.headers.get === 'function' ? r.headers.get(nome) : null);
+        const pkSeg = intestazione('x-ms-continuation-NextPartitionKey');
+        const rkSeg = intestazione('x-ms-continuation-NextRowKey');
+        seguito = pkSeg && (!quante || tutte.length < quante)
+          ? `&NextPartitionKey=${encodeURIComponent(pkSeg)}${rkSeg ? `&NextRowKey=${encodeURIComponent(rkSeg)}` : ''}` : '';
+      } while (seguito);
+      return quante ? tutte.slice(0, quante) : tutte;
+    },
+    async scrivi(pk, rk, campi) {
+      controlla(pk, rk);
+      await assicuraTabella();
+      const r = await chiama('PUT', entita(pk, rk), { corpo: { ...campi } });
+      if (!r.ok) throw new Error(`${tabella}: scrittura ${r.status}`);
+    },
+    // Vero se la riga è nuova, falso se c'era già.
+    async inserisci(pk, rk, campi) {
+      controlla(pk, rk);
+      await assicuraTabella();
+      const r = await chiama('POST', tabella, { corpo: { PartitionKey: String(pk), RowKey: String(rk), ...campi }, intestazioni: { Prefer: 'return-no-content' } });
+      if (r.status === 409) return false;
+      if (!r.ok) throw new Error(`${tabella}: inserimento ${r.status}`);
+      return true;
+    },
+  };
+}
+
+// La stessa forma in memoria. `guasto` fa fallire l'operazione con quel nome.
+export function creaTabellaInMemoria() {
+  const righe = new Map(); // `pk|rk` → riga
+  const stato = { guasto: '' };
+  const fallisci = passo => { if (stato.guasto === passo) throw new Error(`guasto simulato: ${passo}`); };
+  const k = (pk, rk) => `${pk}|${rk}`;
+  return {
+    righe,
+    stato,
+    async leggi(pk, rk) {
+      fallisci('leggi');
+      const r = righe.get(k(pk, rk));
+      return r ? { ...r } : null;
+    },
+    async elenca(pk, { quante = 0 } = {}) {
+      fallisci('elenca');
+      const tutte = [...righe.values()].filter(r => r.pk === String(pk)).sort((a, b) => a.rk.localeCompare(b.rk)).map(r => ({ ...r }));
+      return quante ? tutte.slice(0, quante) : tutte;
+    },
+    async scrivi(pk, rk, campi) {
+      fallisci('scrivi');
+      righe.set(k(pk, rk), { pk: String(pk), rk: String(rk), ...campi });
+    },
+    async inserisci(pk, rk, campi) {
+      fallisci('inserisci');
+      if (righe.has(k(pk, rk))) return false;
+      righe.set(k(pk, rk), { pk: String(pk), rk: String(rk), ...campi });
+      return true;
+    },
+  };
+}
+
 // La stessa forma in memoria, per i collaudi. `guasto` fa fallire il passo
 // indicato; `righe` è la tabella: `partizione|impronta` → riga.
 export function creaTelefoniInMemoria() {

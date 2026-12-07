@@ -2,6 +2,7 @@
 // Flusso felice in 4 tocchi: foto → apri il menù del cantiere → scegli il cantiere → Invia.
 // Il cantiere non si preseleziona (dalla 0.38.0): si sceglie a ogni invio.
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
+import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
@@ -18,6 +19,9 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 
 export default {
   id: 'bolle',
+  // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
+  // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
+  visibile: () => moduloAcceso('bolle'),
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',

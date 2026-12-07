@@ -28,9 +28,12 @@ const STORIE_DA_TENERE = 50;
 // coordina. Chi può aprire può anche cambiare la data di un to do, Riunione
 // compresa: decisione di Francesco del 06/12/2026, «si può cambiare la data del
 // to do e assegnarli è corretto» (assegnare = passare le segnalazioni).
+// Dalla 0.57.0 anche Roberta (Contabilità) e Alessia (Segreteria) («Aprire e
+// ricevere», Francesco, 07/12/2026); sui dispositivi registrati vale il ruolo
+// «apre» della persona (core/accesso.js).
 export const POSSONO_APRIRE = [
-  'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberto Borinschi', 'Rosario Incarbone',
+  'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
+  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
 
 // Chi riapre una segnalazione chiusa, e chi può agire su tutte anche quando

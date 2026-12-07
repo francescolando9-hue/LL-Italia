@@ -6,26 +6,22 @@
 // telefoni abilitati sul server.
 //
 // Cosa si vede (§1 e chiarimenti dello sviluppo confermati il 03/12/2026):
-//   - chi non è abilitato non vede niente in home; dalla 0.56.0 nelle
-//     impostazioni ha la voce «Stato fatture» con «Chiedi l'accesso» (Francesco,
-//     07/12/2026, «Voce in Impostazioni»: l'app configurata coi 3 moduli non
-//     dava modo di chiederlo), tranne il dispositivo della «Riunione»;
-//   - la richiesta parte dal link diretto `…/#/stato-fatture`, che Francesco
-//     manda ai sei lettori: apre «chiedi l'accesso», col nome scelto dagli
-//     operatori più «Segreteria» e «Contabilità», e poi il QR con «Fai
-//     inquadrare a Francesco». Il link non passa dal benvenuto;
+//   - chi non è abilitato non vede niente in home;
+//   - dalla 0.57.0 (specifica identità §5 e §6) la richiesta è la registrazione
+//     del dispositivo: il link diretto `…/#/stato-fatture` porta a
+//     `#/registrazione?da=stato-fatture`, e Francesco abilita e assegna la
+//     persona dal gestionale (`#/gestione`), che prende il posto dei «Telefoni
+//     abilitati». Chi legge lo decide il ruolo della persona, non un nome scelto
+//     sul telefono; i telefoni abilitati prima della 0.57.0 continuano a leggere;
 //   - abilitato, il modulo compare in home: ricerca per cantiere, fornitore
-//     (almeno 3 lettere) e stato; 50 righe alla volta, con «Altre»;
-//   - Francesco, amministratore, ha «Telefoni abilitati» nelle impostazioni.
+//     (almeno 3 lettere) e stato; 50 righe alla volta, con «Altre».
 //
 // Niente copie (§4): i risultati vivono solo in questa vista; senza rete il
 // modulo dice «Serve la connessione», e niente di più.
 import { CANTIERI } from '../../core/cantieri.js';
-import { PERSONE, RIUNIONE } from '../../core/operatori.js';
-import { scappaHtml, impostazioniApp } from '../../core/impostazioni.js';
+import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
-import { chiaveTelefono } from '../../core/chiave-telefono.js';
-import { ALFABETO_CODICE, CODICE_VALIDO } from './firma.js';
+import { registrato, statoAccesso, aggiornaAccesso } from '../../core/accesso.js';
 import { daPc } from '../../core/schermo.js';
 import { vistaRicercaPc } from './da-pc.js';
 import {
@@ -33,12 +29,6 @@ import {
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
-const PREFISSO_QR = 'LLISF1';
-// Solo qui, nella pagina «chiedi l'accesso», ai nomi degli operatori si
-// aggiungono i due uffici che lavorano dal PC (chiarimento del 03/12/2026).
-// Foto, Bolle e Segnalazioni non cambiano. Dalla 0.55.0 le PERSONE e non tutto
-// l'elenco: «Riunione» non è una persona e non chiede lo Stato fatture.
-export const NOMI_RICHIESTA = [...PERSONE, 'Segreteria', 'Contabilità'];
 const RICONTROLLO_MS = 5 * 60 * 1000;
 
 function assicuraStile() {
@@ -53,12 +43,6 @@ function assicuraStile() {
 
 // --- Piccoli aiuti --------------------------------------------------------------
 const dataIt = iso => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
-const oraIt = iso => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-};
 // Col punto delle migliaia anche a quattro cifre: `4.180,50 €`, `-1.234,00 €`
 // (Francesco, 04/12/2026). In italiano il browser non raggruppa da solo le
 // cifre a quattro posti: serve `useGrouping: 'always'`.
@@ -141,6 +125,24 @@ function avviso(el, testo, tipo = 'errore') {
   el.innerHTML = testo ? `<p class="avviso avviso-${tipo}">${scappaHtml(testo)}</p>` : '';
 }
 
+// Il server dice che questo dispositivo non legge più (revocato, Stato fatture
+// spento): lo stato dell'identità si ricontrolla subito, senza aspettare i 5
+// minuti del ricontrollo all'avvio, così la tessera sparisce adesso; poi la
+// registrazione. Se resta registrato (lo Stato fatture gli è stato spento), la
+// registrazione direbbe «Fatto» e basta: si mostra la frase del modulo spento.
+export const FRASE_SPENTO = 'Lo Stato fatture è spento per te: chiedi a Francesco.';
+function vistaSpento(el) {
+  el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
+}
+async function allaRegistrazione(el) {
+  if (registrato()) await aggiornaAccesso().catch(() => null);
+  if (registrato()) {
+    vistaSpento(el);
+    return;
+  }
+  naviga('#/registrazione?da=stato-fatture', true);
+}
+
 // --- Vista principale: decide fra richiesta e ricerca -----------------------------
 async function vista(el) {
   assicuraStile();
@@ -150,9 +152,16 @@ async function vista(el) {
     return;
   }
   const locale = statoLocale();
-  // Mai chiesto da qui: la pagina della richiesta, senza rete né chiave.
-  if (!locale || !locale.chiesto) {
-    vistaRichiesta(el, {});
+  // Dalla 0.57.0 chi non legge lo Stato fatture si registra (specifica
+  // identità §5): la richiesta dello Stato fatture confluisce lì. Un
+  // dispositivo abilitato prima della 0.57.0 continua da qui.
+  const daRegistrato = registrato() && statoAccesso().statoFatture;
+  if (registrato() && !daRegistrato) {
+    vistaSpento(el);
+    return;
+  }
+  if (!daRegistrato && !(locale && locale.abilitato)) {
+    naviga('#/registrazione?da=stato-fatture', true);
     return;
   }
   el.innerHTML = '<section class="scheda"><h2>Stato fatture</h2><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
@@ -161,7 +170,7 @@ async function vista(el) {
     s = await aggiornaStato();
   } catch (e) {
     if (e.caso === 'telefono_sconosciuto' || e.caso === 'firma_non_valida') {
-      vistaRichiesta(el, { frase: fraseDi(e) });
+      await allaRegistrazione(el);
       return;
     }
     // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
@@ -172,101 +181,7 @@ async function vista(el) {
     vistaRicerca(el, s.risposta);
     return;
   }
-  const r = s.risposta;
-  vistaRichiesta(el, {
-    codice: r.partizione === 'in-attesa' ? r.codice : '',
-    frase: r.partizione === 'revocati' ? 'L\'accesso di questo telefono è stato revocato. Se serve di nuovo, chiedilo qui sotto.' : '',
-  });
-}
-
-// --- Chiedi l'accesso --------------------------------------------------------------
-function vistaRichiesta(el, { codice = '', frase = '' }) {
-  assicuraStile();
-  // Nessun nome preselezionato, nemmeno l'autore del telefono (osservazione 10
-  // del Designer): chi chiede sceglie, e «Chiedi l'accesso» resta fermo finché
-  // non ha scelto.
-  const opzioni = `<option value="" selected disabled>Scegli il tuo nome</option>${
-    NOMI_RICHIESTA.map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('')}`;
-  el.innerHTML = `
-    <section class="scheda" id="sf-richiesta">
-      <h2>Stato fatture: chiedi l'accesso</h2>
-      <div id="sf-esito">${frase ? `<p class="avviso avviso-attenzione">${scappaHtml(frase)}</p>` : ''}</div>
-      <p class="tenue">Lo stato delle fatture si legge solo dai telefoni che Francesco abilita. Questo telefono crea una sua chiave, che non esce dal telefono, e mostra un codice QR da far inquadrare a Francesco.</p>
-      <div class="campo">
-        <label for="sf-nome">Il tuo nome</label>
-        <select id="sf-nome" required>${opzioni}</select>
-      </div>
-      <button class="btn btn-primario" id="sf-chiedi" type="button" disabled>Chiedi l'accesso</button>
-    </section>
-    <section class="scheda nascosto" id="sf-qr-scheda">
-      <h2>Fai inquadrare a Francesco</h2>
-      <div id="sf-qr" class="qr-configurazione sf-qr" role="img" aria-label="Codice QR della richiesta"></div>
-      <p class="sf-codice">Codice <strong id="sf-codice"></strong></p>
-      <p class="tenue">Il codice QR contiene solo l'impronta di questo telefono e il codice della richiesta. Quando Francesco ti ha abilitato, tocca qui sotto.</p>
-      <button class="btn btn-secondario" id="sf-controlla" type="button">Controlla se sei abilitato</button>
-    </section>`;
-  const esito = el.querySelector('#sf-esito');
-  const mostraQr = async c => {
-    const chiave = await chiaveTelefono();
-    el.querySelector('#sf-qr-scheda').classList.remove('nascosto');
-    el.querySelector('#sf-codice').textContent = c;
-    const contenitore = el.querySelector('#sf-qr');
-    contenitore.dataset.contenuto = `${PREFISSO_QR}:${chiave.impronta}:${c}`;
-    try {
-      const { default: qrcode } = await import('../../core/vendor/qrcode.mjs');
-      const q = qrcode(0, 'M');
-      q.addData(contenitore.dataset.contenuto);
-      q.make();
-      contenitore.innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-    } catch {
-      contenitore.innerHTML = '<p class="avviso avviso-errore">Codice QR non disegnabile qui: fai leggere a Francesco il codice qui sotto.</p>';
-    }
-  };
-  if (codice) {
-    el.querySelector('#sf-chiedi').textContent = 'Chiedi di nuovo';
-    mostraQr(codice);
-  }
-  const chiedi = el.querySelector('#sf-chiedi');
-  const menuNome = el.querySelector('#sf-nome');
-  menuNome.addEventListener('change', () => { chiedi.disabled = !NOMI_RICHIESTA.includes(menuNome.value); });
-  chiedi.addEventListener('click', async () => {
-    const nomeScelto = el.querySelector('#sf-nome').value;
-    if (!NOMI_RICHIESTA.includes(nomeScelto)) {
-      avviso(esito, 'Scegli il tuo nome: è quello che Francesco vede quando ti abilita.', 'attenzione');
-      return;
-    }
-    chiedi.disabled = true;
-    avviso(esito, '');
-    try {
-      const { idDispositivo } = await import('../../core/dispositivo.js');
-      const r = await chiama('chiedi', { nome: nomeScelto, idDispositivo: await idDispositivo() });
-      salvaStatoLocale({ chiesto: true, abilitato: r.esito === 'gia_abilitato', amministratore: Boolean(r.amministratore) });
-      if (r.esito === 'gia_abilitato') {
-        naviga(ROTTA, true);
-        return;
-      }
-      chiedi.textContent = 'Chiedi di nuovo';
-      await mostraQr(r.codice);
-      el.querySelector('#sf-qr-scheda').scrollIntoView({ block: 'start' });
-    } catch (e) {
-      avviso(esito, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
-    } finally {
-      chiedi.disabled = false;
-    }
-  });
-  el.querySelector('#sf-controlla').addEventListener('click', async () => {
-    try {
-      const s = await aggiornaStato();
-      if (s.abilitato) {
-        vistaRicerca(el, s.risposta);
-        return;
-      }
-      avviso(esito, 'Non ancora abilitato: fai inquadrare il codice a Francesco.', 'attenzione');
-    } catch (e) {
-      avviso(esito, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
-    }
-    esito.scrollIntoView({ block: 'center' });
-  });
+  await allaRegistrazione(el);
 }
 
 // --- Ricerca -------------------------------------------------------------------------
@@ -436,226 +351,14 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   disegnaRicerca(apri);
 }
 
-// --- Telefoni abilitati (solo Francesco) ------------------------------------------------
-async function vistaTelefoni(el) {
-  assicuraStile();
-  el.innerHTML = `
-    <section class="scheda" id="sf-telefoni">
-      <h2>Telefoni abilitati allo Stato fatture</h2>
-      <button class="btn btn-primario" id="sf-inquadra" type="button">Inquadra un telefono</button>
-      <div id="sf-lettore" class="nascosto">
-        <video id="sf-video" class="sf-video" playsinline muted></video>
-        <button class="btn btn-secondario" id="sf-chiudi-lettore" type="button">Chiudi la fotocamera</button>
-      </div>
-      <div id="sf-trovato"></div>
-      <div id="sf-esito"></div>
-      <button class="btn btn-secondario" id="sf-aggiorna" type="button">Aggiorna l'elenco</button>
-    </section>
-    <section class="scheda" id="sf-in-attesa"><h2>In attesa</h2><p class="tenue">Lettura&hellip;</p></section>
-    <section class="scheda" id="sf-abilitati"><h2>Abilitati</h2><p class="tenue">Lettura&hellip;</p></section>
-    <details class="scheda" id="sf-revocati"><summary>Revocati</summary><div></div></details>
-    <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
-  const esito = el.querySelector('#sf-esito');
-  let elenco = null;
-
-  async function abilita(telefono, codice, pulsante) {
-    pulsante.disabled = true;
-    try {
-      const r = await chiama('abilita', { telefono, codice });
-      avviso(esito, `${r.nome || 'Telefono'} abilitato.`, 'info');
-      el.querySelector('#sf-trovato').innerHTML = '';
-      await ricarica();
-    } catch (e) {
-      avviso(esito, fraseDi(e));
-      pulsante.disabled = false;
-    }
-  }
-
-  async function revoca(telefono, pulsante) {
-    // Due tocchi: il primo chiede conferma, il secondo revoca.
-    if (pulsante.dataset.conferma !== 'si') {
-      pulsante.dataset.conferma = 'si';
-      pulsante.textContent = 'Conferma la revoca';
-      pulsante.classList.add('sf-conferma');
-      return;
-    }
-    pulsante.disabled = true;
-    try {
-      const r = await chiama('revoca', { telefono });
-      avviso(esito, `${r.nome || 'Telefono'}: accesso revocato.`, 'info');
-      await ricarica();
-    } catch (e) {
-      avviso(esito, fraseDi(e));
-      pulsante.disabled = false;
-    }
-  }
-
-  function disegna() {
-    const attesa = el.querySelector('#sf-in-attesa');
-    // La stessa persona non compare due volte: un telefono già abilitato non
-    // resta anche fra le richieste in attesa (osservazione del Designer, 0.50.0).
-    const abilitatiOra = new Set(elenco.abilitati.map(t => t.telefono));
-    const richieste = elenco.inAttesa.filter(t => !abilitatiOra.has(t.telefono));
-    // Senza QR: il codice non arriva dal server, Francesco lo scrive leggendolo
-    // sullo schermo di chi ha chiesto (è la prova che ha il telefono davanti).
-    attesa.innerHTML = `<h2>In attesa</h2>${richieste.length === 0 ? '<p class="tenue">Nessuna richiesta.</p>' : `
-      <p class="tenue">Se non puoi inquadrare il QR, scrivi il codice che vedi sotto il QR, sullo schermo di chi ha chiesto.</p>
-      ${richieste.map((t, i) => `
-      <div class="sf-telefono sf-telefono-attesa">
-        <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">richiesta del ${scappaHtml(oraIt(t.richiesta))}</span></div>
-        <div class="sf-abilita-codice">
-          <input id="sf-codice-${i}" class="sf-codice-scritto" aria-label="Codice di ${scappaHtml(t.nome)}" data-codice-di="${scappaHtml(t.telefono)}" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="Codice">
-          <button class="btn btn-secondario sf-btn-riga" type="button" data-abilita="${scappaHtml(t.telefono)}">Abilita</button>
-        </div>
-      </div>`).join('')}`}`;
-    const abilitati = el.querySelector('#sf-abilitati');
-    abilitati.innerHTML = `<h2>Abilitati</h2>${elenco.abilitati.length === 0 ? '<p class="tenue">Nessun telefono.</p>' : elenco.abilitati.map(t => `
-      <div class="sf-telefono">
-        <div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">abilitato il ${scappaHtml(oraIt(t.abilitato))} · ultimo uso ${t.ultimoUso ? scappaHtml(oraIt(t.ultimoUso)) : 'mai'}</span></div>
-        ${t.amministratore ? '<span class="sf-telefono-sotto">amministratore</span>'
-    : `<button class="btn btn-secondario btn-distruttivo sf-btn-riga" type="button" data-revoca="${scappaHtml(t.telefono)}">Revoca</button>`}
-      </div>`).join('')}`;
-    el.querySelector('#sf-revocati summary').textContent = `Revocati (${elenco.revocati.length})`;
-    el.querySelector('#sf-revocati div').innerHTML = elenco.revocati.length === 0 ? '<p class="tenue">Nessuno.</p>' : elenco.revocati.map(t => `
-      <div class="sf-telefono"><div><strong>${scappaHtml(t.nome)}</strong><span class="sf-telefono-sotto">revocato il ${scappaHtml(oraIt(t.revocato))}</span></div></div>`).join('');
-    for (const b of el.querySelectorAll('[data-abilita]')) {
-      b.addEventListener('click', () => {
-        const campo = [...el.querySelectorAll('[data-codice-di]')].find(c => c.dataset.codiceDi === b.dataset.abilita);
-        const codice = String((campo && campo.value) || '').trim().toUpperCase();
-        if (!CODICE_VALIDO.test(codice)) {
-          avviso(esito, FRASI.codice_da_scrivere, 'attenzione');
-          esito.scrollIntoView({ block: 'center' });
-          if (campo) campo.focus();
-          return;
-        }
-        abilita(b.dataset.abilita, codice, b);
-      });
-    }
-    for (const b of el.querySelectorAll('[data-revoca]')) b.addEventListener('click', () => revoca(b.dataset.revoca, b));
-  }
-
-  async function ricarica() {
-    try {
-      elenco = await chiama('elenco-telefoni');
-      disegna();
-    } catch (e) {
-      el.querySelector('#sf-in-attesa').innerHTML = '<h2>In attesa</h2>';
-      el.querySelector('#sf-abilitati').innerHTML = '<h2>Abilitati</h2>';
-      avviso(esito, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
-    }
-  }
-
-  // Il QR letto: si cerca la richiesta e si mostra nome e data prima di abilitare.
-  async function letto(testo) {
-    const m = new RegExp(`^${PREFISSO_QR}:([A-Za-z0-9_-]{43}):([${ALFABETO_CODICE}]{6})$`).exec(String(testo).trim());
-    const trovato = el.querySelector('#sf-trovato');
-    if (!m) {
-      avviso(trovato, 'Questo non è il codice QR di una richiesta dello Stato fatture.', 'attenzione');
-      return;
-    }
-    await ricarica();
-    const t = elenco && elenco.inAttesa.find(x => x.telefono === m[1]);
-    if (!t) {
-      const gia = elenco && elenco.abilitati.find(x => x.telefono === m[1]);
-      avviso(trovato, gia ? `${gia.nome} è già abilitato.` : 'Nessuna richiesta in attesa per questo telefono: deve chiedere di nuovo l\'accesso.', 'attenzione');
-      return;
-    }
-    trovato.innerHTML = `
-      <div class="sf-trovato">
-        <p><strong>${scappaHtml(t.nome)}</strong></p>
-        <p class="tenue">Richiesta del ${scappaHtml(oraIt(t.richiesta))} · codice ${scappaHtml(m[2])}</p>
-        <button class="btn btn-secondario" id="sf-abilita-letto" type="button">Abilita</button>
-      </div>`;
-    trovato.querySelector('#sf-abilita-letto').addEventListener('click', e => abilita(t.telefono, m[2], e.currentTarget));
-  }
-
-  let flusso = null;
-  let attivo = false;
-  const chiudiLettore = () => {
-    attivo = false;
-    if (flusso) flusso.getTracks().forEach(t => t.stop());
-    flusso = null;
-    el.querySelector('#sf-lettore').classList.add('nascosto');
-  };
-  el.querySelector('#sf-chiudi-lettore').addEventListener('click', chiudiLettore);
-  const aggiorna = el.querySelector('#sf-aggiorna');
-  aggiorna.addEventListener('click', async () => {
-    aggiorna.disabled = true;
-    avviso(esito, '');
-    await ricarica();
-    aggiorna.disabled = false;
-  });
-  window.addEventListener('hashchange', chiudiLettore, { once: true });
-  el.querySelector('#sf-inquadra').addEventListener('click', async () => {
-    const trovato = el.querySelector('#sf-trovato');
-    avviso(trovato, '');
-    if (!('BarcodeDetector' in window)) {
-      avviso(trovato, 'Questo browser non legge i codici QR: abilita dall\'elenco «In attesa», scrivendo il codice che vedi sullo schermo di chi ha chiesto.', 'attenzione');
-      return;
-    }
-    let lettore;
-    try {
-      const formati = await window.BarcodeDetector.getSupportedFormats();
-      if (!formati.includes('qr_code')) throw new Error('qr_code non supportato');
-      lettore = new window.BarcodeDetector({ formats: ['qr_code'] });
-      flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    } catch {
-      avviso(trovato, 'Fotocamera o lettore dei QR non disponibili: abilita dall\'elenco «In attesa», scrivendo il codice che vedi sullo schermo di chi ha chiesto.', 'attenzione');
-      return;
-    }
-    const video = el.querySelector('#sf-video');
-    video.srcObject = flusso;
-    el.querySelector('#sf-lettore').classList.remove('nascosto');
-    await video.play().catch(() => {});
-    attivo = true;
-    const giro = async () => {
-      if (!attivo) return;
-      try {
-        const codici = await lettore.detect(video);
-        if (codici.length > 0) {
-          chiudiLettore();
-          await letto(codici[0].rawValue);
-          return;
-        }
-      } catch { /* fotogramma non pronto */ }
-      setTimeout(giro, 250);
-    };
-    giro();
-  });
-  await ricarica();
-}
-
-// --- Nelle impostazioni -------------------------------------------------------------------
-// Amministratore: «Telefoni abilitati». Abilitato: niente (il modulo è in home).
-// Dalla 0.56.0, chi non è abilitato: la voce per chiedere l'accesso, che apre la
-// stessa pagina del link diretto. La «Riunione» non chiede lo Stato fatture.
-function inImpostazioni(el) {
-  const s = statoLocale();
-  if (s && s.amministratore) {
-    el.innerHTML = `
-    <section class="scheda" id="sf-voce-telefoni">
-      <h2>Telefoni abilitati</h2>
-      <p class="tenue">Chi legge lo Stato fatture: inquadra il QR di un telefono per abilitarlo, o revoca un accesso.</p>
-      <a class="btn btn-secondario" href="${ROTTA}/telefoni">Gestisci gli accessi</a>
-    </section>`;
-    return;
-  }
-  if ((s && s.abilitato) || impostazioniApp.autore === RIUNIONE) {
-    el.innerHTML = '';
-    return;
-  }
-  const chiesto = Boolean(s && s.chiesto);
-  el.innerHTML = `
-    <section class="scheda" id="sf-voce-richiesta">
-      <h2>Stato fatture</h2>
-      <p class="tenue">${chiesto ? "Hai già chiesto l'accesso. Se Francesco non l'ha ancora vista, riapri la richiesta e fagliela inquadrare." : "Per vedere lo stato delle fatture serve l'abilitazione di Francesco."}</p>
-      <a class="btn btn-secondario" href="${ROTTA}">${chiesto ? 'Riapri la richiesta' : "Chiedi l'accesso"}</a>
-    </section>`;
-}
-
 // In home solo per i telefoni abilitati; il server lo ricontrolla comunque a
 // ogni richiesta.
-const visibile = () => Boolean(statoLocale() && statoLocale().abilitato);
+// Dalla 0.57.0, su un dispositivo registrato: se la sua persona ha lo Stato
+// fatture acceso (lo dice la funzione `accesso`, campo `statoFatture`).
+const visibile = () => {
+  if (registrato()) return Boolean(statoAccesso().statoFatture);
+  return Boolean(statoLocale() && statoLocale().abilitato);
+};
 
 // All'avvio, solo sui telefoni che hanno chiesto l'accesso: si ricontrolla lo
 // stato (al massimo ogni 5 minuti), così un telefono revocato perde la tessera
@@ -679,7 +382,6 @@ export default {
   descrizione: 'Le fatture dei fornitori: stato e data di pagamento',
   icona: '🧾',
   visibile,
-  inImpostazioni,
   // Dalla 0.54.0 la ricerca ha due forme (telefono e PC), ma passando i 1024 px
   // a finestra aperta NON si ridisegna (niente `cambiaConLoSchermo`): i risultati
   // vivono solo nella vista e il ridisegno li perderebbe, con una richiesta in
@@ -688,8 +390,10 @@ export default {
   // le bozze della 0.53.0.
   registra(registraRotta) {
     registraRotta(ROTTA, (el, sotto) => {
+      // Dalla 0.57.0 i «Telefoni abilitati» sono il gestionale (specifica
+      // identità §6): il vecchio indirizzo porta lì.
       if (sotto === 'telefoni') {
-        vistaTelefoni(el);
+        naviga('#/gestione', true);
         return;
       }
       vista(el);

@@ -25,9 +25,13 @@ import { destinatarioDi } from './notifiche.js';
 // non è una persona e non coordina. Come chi apre, cambia la data dei to do
 // (`cambiaScadenza`, possono: POSSONO_APRIRE): decisione di Francesco del
 // 06/12/2026, «si può cambiare la data del to do e assegnarli è corretto».
+// Dalla 0.57.0 anche Roberta (Contabilità) e Alessia (Segreteria): «Aprire e
+// ricevere» (Francesco, 07/12/2026). Per i dispositivi registrati vale il ruolo
+// «apre» della persona (src/identita.js); questo elenco resta per chi non è
+// registrato, e identita.test.js lo confronta con le persone iniziali.
 export const POSSONO_APRIRE = [
-  'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberto Borinschi', 'Rosario Incarbone',
+  'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
+  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
 // Chi riapre: decisione 8.
 export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];
@@ -125,17 +129,44 @@ export function payloadIncompleto(d) {
 
 // --- Ricevitore: apertura, passaggio, chiusura, riapertura ------------------
 
-export async function riceviPasso(d, archivio, { token, registra = () => {}, notifiche = null }) {
-  if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
+// --- La persona dalla firma (dalla 0.57.0, specifica identità §4) -------------
+// Con `identita` (src/identita.js) un invio può portare la firma del
+// dispositivo (`firmaDispositivo`): allora l'operatore NON è quello scritto nel
+// corpo ma la persona assegnata al dispositivo, e i permessi sono i suoi ruoli e
+// i suoi moduli. Senza firma, finché l'interruttore «Solo dispositivi
+// registrati» è spento, tutto come prima: operatore dal corpo, elenchi di qui.
+// Restituisce `{ d, ruoli }` (ruoli null = elenchi di prima) o `{ rifiuto }`.
+async function chiFirma(d, identita, azione, { registra, modulo = '' } = {}) {
+  if (!identita) return { d, ruoli: null };
+  const p = await identita.perInvio(d, azione, { log: { registra } });
+  if (p.rifiuto) return p;
+  if (p.libero) {
+    await identita.segnaSenzaRegistrazione(d.operatore, d.idDispositivo, azione, { registra });
+    return { d, ruoli: null };
+  }
+  const c = p.contesto;
+  if (modulo && !c.moduli.includes(modulo)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo }) };
+  const { firmaDispositivo, ...resto } = d;
+  void firmaDispositivo;
+  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli };
+}
+
+export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
+  if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
+  const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
+  if (chi.rifiuto) return chi.rifiuto;
+  const { d, ruoli } = chi;
+  const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
+  const coordina = ruoli ? ruoli.includes('coordina') : COORDINANO.includes(d.operatore);
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
-  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: POSSONO_APRIRE, registra });
+  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: ruoli ? (apre ? [d.operatore] : []) : POSSONO_APRIRE, registra });
   const manca = payloadIncompleto(d);
   if (manca) return risposta(400, { esito: 'payload_incompleto', campo: manca });
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);
-  if (d.azione === 'apertura' && !POSSONO_APRIRE.includes(d.operatore)) return risposta(403, { esito: 'operatore_non_ammesso' });
-  if (d.azione === 'riapertura' && !COORDINANO.includes(d.operatore)) return risposta(403, { esito: 'operatore_non_ammesso' });
+  if (d.azione === 'apertura' && !apre) return risposta(403, { esito: 'operatore_non_ammesso' });
+  if (d.azione === 'riapertura' && !coordina) return risposta(403, { esito: 'operatore_non_ammesso' });
 
   const foto = Array.isArray(d.foto) ? d.foto : [];
   let gia;
@@ -692,8 +723,14 @@ async function leggiFoto(d, archivio, ora, registra) {
   return risposta(400, { esito: 'payload_incompleto', campo: 'foto' });
 }
 
-export async function leggi(d, archivio, { token, ora = new Date(), registra = () => {}, notifiche = null }) {
-  if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
+export async function leggi(dati, archivio, { token, ora = new Date(), registra = () => {}, notifiche = null, identita = null }) {
+  if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
+  // Le letture non hanno un modulo da controllare (nella 0.57.0 si spengono gli
+  // invii); con la firma l'operatore — «solo le mie», l'iscrizione alle
+  // notifiche — è la persona del dispositivo.
+  const chi = await chiFirma(dati, identita, 'segnalazioni-elenco', { registra });
+  if (chi.rifiuto) return chi.rifiuto;
+  const { d } = chi;
   if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
   if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
   // Le notifiche (dalla 0.48.0): chiave pubblica, iscrizione, iscrizione tolta.

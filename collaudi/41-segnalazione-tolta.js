@@ -152,8 +152,10 @@ module.exports = {
     registro.controlla('la pagina mostra «Non registrati» con la frase', /Non registrati/.test(testo) && testo.includes(FRASE));
     registro.controlla('nessun «non è ancora arrivata in ufficio»', !testo.includes('non è ancora arrivata in ufficio'));
     registro.controlla('la segnalazione tolta non resta in «Tocca a te» né fra le aperte', !testo.includes('Prova da togliere'));
-    const sezioneNonReg = await p.$('h2:text("Non registrati")');
-    if (sezioneNonReg) await sezioneNonReg.scrollIntoViewIfNeeded();
+    // Con un localizzatore e non con un handle: la pagina si ridisegna quando
+    // arriva l'elenco, e l'handle preso prima resta staccato (rosso nella suite
+    // intera della 0.57.0, verde da solo). Serve solo alla schermata.
+    await p.locator('h2:text("Non registrati")').first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
     await schermata(p, '01-non-registrati-segnalazione-tolta');
 
     // Nessun giro infinito: lasciamo passare qualche secondo e contiamo.

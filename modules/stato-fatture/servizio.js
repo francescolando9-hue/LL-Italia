@@ -51,6 +51,8 @@ export const FRASI = {
   istante_fuori_finestra: 'L\'ora di questo telefono è sbagliata di più di 2 minuti: correggila nelle impostazioni del telefono e riprova.',
   firma_non_valida: 'Il server non ha riconosciuto la firma di questo telefono: chiedi di nuovo l\'accesso.',
   nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+  // Dalla 0.57.0 i nonce stanno in tabella: la loro scrittura può non riuscire.
+  errore_nonce: 'Il server non è riuscito a controllare la richiesta: riprova fra qualche minuto.',
   impronta_diversa: 'La chiave di questo telefono non corrisponde alla sua impronta: chiedi di nuovo l\'accesso.',
   chiave_non_valida: 'Il server non accetta la chiave di questo telefono.',
   non_amministratore: 'Solo Francesco può abilitare e revocare i telefoni.',

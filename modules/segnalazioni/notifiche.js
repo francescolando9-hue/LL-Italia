@@ -18,6 +18,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import { daPc } from '../../core/schermo.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
+import { conFirma, rifiutoLettura } from '../../core/accesso.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 const CHIAVE = 'llitalia.notifiche';
@@ -112,11 +113,20 @@ async function chiedi(corpo) {
   const risposta = await fetchConScadenza(normalizzaEndpoint(i.endpointElenco), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: i.token, ...corpo }),
+    // Dalla 0.57.0 firmata dal dispositivo registrato: l'iscrizione è della sua persona.
+    body: JSON.stringify(await conFirma({ token: i.token, ...corpo }, 'segnalazioni-elenco')),
   }, 30000);
   let dati = null;
   try { dati = await risposta.json(); } catch { dati = null; }
   return { stato: risposta.status, dati };
+}
+
+// Un rifiuto dell'identità (dalla 0.57.0): il server lo manda anche con HTTP
+// 401, quindi si guarda prima del codice di accesso. Null se non lo è.
+function rifiutoDi(r) {
+  const esito = r && r.dati && r.dati.esito;
+  const frase = rifiutoLettura(esito);
+  return frase ? { caso: esito, frase: `${frase} (HTTP ${r.stato})` } : null;
 }
 
 function caso(c, dettaglio = '') {
@@ -143,6 +153,8 @@ export async function attivaNotifiche(operatore) {
   let chiave;
   try {
     const r = await chiedi({ notifiche: 'chiave' });
+    const rifiuto = rifiutoDi(r);
+    if (rifiuto) return (ultimoEsito = rifiuto);
     if (r.stato === 401) return (ultimoEsito = caso('token_non_valido', 'HTTP 401'));
     if (!r.dati || r.dati.modalita !== 'notifiche') return (ultimoEsito = caso('server_vecchio'));
     if (r.dati.esito === 'notifiche_non_attive') return (ultimoEsito = caso('non_attive_sul_server'));
@@ -174,6 +186,8 @@ export async function attivaNotifiche(operatore) {
       await chiedi({ notifiche: 'togli', operatore: s.operatore, idDispositivo: dispositivo }).catch(() => {});
     }
     const r = await chiedi({ notifiche: 'iscrivi', operatore, idDispositivo: dispositivo, iscrizione: iscrizione.toJSON() });
+    const rifiuto = rifiutoDi(r);
+    if (rifiuto) return (ultimoEsito = rifiuto);
     if (r.stato === 401) return (ultimoEsito = caso('token_non_valido', 'HTTP 401'));
     if (!r.dati || r.dati.modalita !== 'notifiche') return (ultimoEsito = caso('server_vecchio'));
     if (r.dati.esito === 'notifiche_non_attive') return (ultimoEsito = caso('non_attive_sul_server'));

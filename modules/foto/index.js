@@ -8,6 +8,7 @@
 // payload vale sempre `ARCHIVIO` (vedi `categorie.js`: si è tolta la scelta,
 // non il campo).
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
+import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
@@ -1099,6 +1100,9 @@ invio.alCambiamento(() => { ridisegna(); });
 
 export default {
   id: 'foto',
+  // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
+  // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
+  visibile: () => moduloAcceso('foto'),
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',

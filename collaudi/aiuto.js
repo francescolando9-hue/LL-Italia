@@ -76,6 +76,17 @@
 //    backtick chiude il template, il file diventa sintatticamente assurdo,
 //    `node --check` dice ok, e il collaudo riporta soltanto «#fase non
 //    visibile» — un sintomo che non somiglia in niente alla causa.
+// 9. **Un controllo d'ASSENZA su un selettore che il codice non produce più
+//    non può fallire.** Nella 0.57.0 tre controlli «nessun
+//    `#sf-voce-richiesta`» restavano verdi anche con la voce vecchia di nuovo
+//    a video, perché quell'id non esisteva più (revisore, 07/12/2026). Per
+//    dire «questa cosa non c'è» si cerca ciò che l'utente LEGGE (il testo) e
+//    si vuole presente ciò che c'è al suo posto; e lo si vede fallire
+//    rimettendo la cosa vecchia.
+// 10. **Una schermata mostra lo stato che lo script ha preparato.** Il
+//    Designer ha bloccato la 0.57.0 per un menù «già scelto»: lo sceglieva lo
+//    script prima dello scatto, non l'app. Davanti a un rilievo su una
+//    schermata si legge prima lo script che l'ha fatta, poi l'app.
 
 const http = require('http');
 const fs = require('fs');

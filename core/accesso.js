@@ -1,0 +1,364 @@
+// L'identità del dispositivo, lato app (dalla 0.57.0, specifica «identità per
+// dispositivo e gestionale», §2, §4 e §5).
+//
+// Decisione di Francesco del 07/12/2026: «la gente la prima volta registra il
+// dispositivo creando una qualche chiave. Questo abbinamento persona telefono
+// garantisce l'identità della persona e da lì tutto a cascata.»
+//
+// Cosa c'è qui (la parte senza grafica):
+//   - lo STATO dell'accesso sul dispositivo, `llitalia.accesso` in localStorage,
+//     sul modello di `llitalia.statoFatture`: registrato?, persona, moduli,
+//     ruoli. Non è un permesso: il server ricontrolla a ogni richiesta firmata;
+//     serve all'app per sapere cosa mostrare;
+//   - `chiamaAccesso(azione, parametri)`: la richiesta firmata (`llitalia-1`)
+//     alla funzione `accesso` (stesso indirizzo e codice delle segnalazioni, con
+//     `accesso` al posto di `segnalazioni-elenco`);
+//   - il RICONTROLLO all'avvio, al massimo ogni 5 minuti (§5), solo su un
+//     dispositivo che ha una chiave (ha chiesto la registrazione o lo Stato
+//     fatture): chi non ha mai chiesto niente non tocca la rete;
+//   - `moduloAcceso(id)`: su un dispositivo NON registrato risponde sempre sì,
+//     cioè come prima della 0.57.0 («Come oggi fino a un tuo ok», Francesco);
+//   - `conFirma(corpo, azione)`: la firma del dispositivo dentro un invio
+//     (`firmaDispositivo`), solo se registrato. Senza registrazione il corpo
+//     parte com'è, come prima.
+//
+// Sta nella shell e non in un modulo perché è di tutti i moduli: l'autore, i
+// moduli visibili e la firma degli invii vengono da qui.
+import { accessoServer } from './storico-server.js';
+import { chiaveTelefono, chiaveSupportata, firmaConTelefono } from './chiave-telefono.js';
+import { firmaRichiesta, testoDaFirmare, nuovoNonce, comeDalServer } from './firma.js';
+
+const CHIAVE_STATO = 'llitalia.accesso';
+// Lo stato dello Stato fatture della 0.50.0: un dispositivo che l'aveva chiesto
+// ha già una chiave, e dalla 0.57.0 è nella tabella dei dispositivi.
+const CHIAVE_STATO_FATTURE = 'llitalia.statoFatture';
+export const RICONTROLLO_MS = 5 * 60 * 1000;
+const SCADENZA_MS = 20000;
+
+// --- Stato sul dispositivo ----------------------------------------------------------
+export function statoAccesso() {
+  try {
+    const s = JSON.parse(localStorage.getItem(CHIAVE_STATO));
+    return s && typeof s === 'object' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function salvaStatoAccesso(modifiche) {
+  // `controllatoIl: ''` nelle modifiche chiede un ricontrollo al prossimo avvio.
+  const dati = { ...(statoAccesso() || {}), controllatoIl: new Date().toISOString(), ...modifiche };
+  try {
+    localStorage.setItem(CHIAVE_STATO, JSON.stringify(dati));
+  } catch { /* memoria piena: si ricontrolla la volta dopo */ }
+  return dati;
+}
+
+// Registrato = abilitato e con una persona attiva assegnata (lo dice il server).
+export function registrato() {
+  const s = statoAccesso();
+  return Boolean(s && s.registrato === true && s.persona && s.persona.firma);
+}
+
+// La persona del dispositivo registrato: { id, nome, ufficio, tipo, firma }, o null.
+export function personaDelDispositivo() {
+  return registrato() ? statoAccesso().persona : null;
+}
+
+export function haRuolo(ruolo) {
+  const s = statoAccesso();
+  return registrato() && Array.isArray(s.ruoli) && s.ruoli.includes(ruolo);
+}
+
+// Un modulo è acceso se la persona ce l'ha; su un dispositivo non registrato
+// sempre (come prima della 0.57.0: lo accende o spegne la configurazione).
+export function moduloAcceso(id) {
+  if (!registrato()) return true;
+  const s = statoAccesso();
+  return Array.isArray(s.moduli) && s.moduli.includes(id);
+}
+
+export function amministra() {
+  const s = statoAccesso();
+  return Boolean(s && s.amministra === true);
+}
+
+// «Solo dispositivi registrati» è acceso? Lo dice il server (`stato`), oppure
+// un invio rifiutato con `solo_registrati`. Il secondo caso scade: un
+// dispositivo che non ha mai chiesto la registrazione non ha una chiave e non
+// ricontrolla, e senza scadenza resterebbe chiuso sulla registrazione anche
+// dopo che Francesco ha spento l'interruttore. Se è ancora acceso, il prossimo
+// invio rifiutato lo riaccende.
+export const VALIDITA_RIFIUTO_SOLO_REGISTRATI_MS = 10 * 60 * 1000;
+export function soloRegistratiAcceso(adesso = Date.now()) {
+  const s = statoAccesso();
+  if (!s || s.soloRegistrati !== true) return false;
+  if (!s.soloDaRifiuto) return true;
+  const quando = Date.parse(s.soloDaRifiuto);
+  return Number.isFinite(quando) && adesso - quando < VALIDITA_RIFIUTO_SOLO_REGISTRATI_MS;
+}
+
+// --- Le frasi: una per caso (regola «un messaggio d'errore dice il caso
+// preciso»). Il collaudo 49 controlla che ogni esito che la funzione `accesso`
+// può dare abbia la sua.
+export const FRASI_ACCESSO = {
+  rete: 'Serve la connessione.',
+  non_configurato: 'Su questo dispositivo l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
+  chiave_non_supportata: 'Questo browser non sa custodire la chiave del dispositivo: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
+  scaduta: 'Il server non ha risposto in tempo: aggiorna la pagina e riprova.',
+  non_raggiungibile: 'Il dispositivo ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',
+  chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo della registrazione: avvisa Francesco.',
+  funzione_assente: 'Il server non ha ancora la registrazione dei dispositivi: avvisa Francesco.',
+  token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
+  payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
+  istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata di più di 2 minuti: correggila e riprova.',
+  telefono_sconosciuto: 'Il server non conosce questo dispositivo: registralo.',
+  chiave_non_valida: 'Il server non accetta la chiave di questo dispositivo.',
+  impronta_diversa: 'La chiave di questo dispositivo non corrisponde alla sua impronta: registralo di nuovo.',
+  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: registralo di nuovo.',
+  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+  errore_nonce: 'Il server non è riuscito a controllare la richiesta: riprova fra qualche minuto.',
+  errore_telefoni: 'Il server non riesce a leggere i dispositivi registrati: riprova fra qualche minuto.',
+  non_amministratore: 'Solo chi amministra può gestire dispositivi e persone.',
+  codice_diverso: 'Il codice non è quello della richiesta: fai mostrare di nuovo il QR a quel dispositivo.',
+  non_in_attesa: 'Quel dispositivo non ha una richiesta in attesa: deve registrarsi di nuovo.',
+  non_abilitato: 'Quel dispositivo non è abilitato: abilitalo prima di assegnarlo.',
+  persona_sconosciuta: 'Quella persona non c\'è più nell\'elenco: aggiorna la pagina.',
+  persona_disattivata: 'Quella persona è disattivata: riattivala prima di assegnarle un dispositivo.',
+  persona_doppia: 'Esiste già una persona con questo nome e ufficio.',
+  non_su_se_stesso: 'Non puoi togliere a te stesso il gestionale né il dispositivo da cui lavori.',
+  amministratore_non_revocabile: 'Il dispositivo di scorta di Francesco non si revoca da qui.',
+  filtro_non_attivo: 'Il filtro delle fatture non è ancora attivo: aspetta la colonna dall\'area Fatture.',
+  errore_gestione: 'Il server non è riuscito a salvare: riprova fra qualche minuto.',
+  errore_avvio: 'Il server della registrazione non è partito: avvisa Francesco.',
+  inatteso: 'Il server ha risposto in modo inatteso.',
+};
+
+// Il motivo tecnico che va fra parentesi: il caso, lo stato HTTP, il campo.
+export function tecnicoAccesso(errore) {
+  return [errore && errore.caso, errore && errore.stato ? `HTTP ${errore.stato}` : '', errore && errore.campo ? `campo ${errore.campo}` : '']
+    .filter(Boolean).join(', ');
+}
+
+export function fraseAccesso(errore) {
+  const caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
+  const tecnico = tecnicoAccesso(errore);
+  return caso === 'rete' ? FRASI_ACCESSO.rete : `${FRASI_ACCESSO[caso]}${tecnico ? ` (${tecnico})` : ''}`;
+}
+
+function errore(caso, extra = {}) {
+  const e = new Error(caso);
+  e.caso = caso;
+  Object.assign(e, extra);
+  return e;
+}
+
+// --- Indirizzo --------------------------------------------------------------------
+export function indirizzoAccesso() {
+  const a = accessoServer();
+  if (!a) return null;
+  let url;
+  try {
+    url = new URL(a.indirizzo);
+  } catch {
+    return null;
+  }
+  if (!/\/segnalazioni-elenco\/?$/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/segnalazioni-elenco\/?$/, 'accesso');
+  return { indirizzo: url.toString(), token: a.token };
+}
+
+export function accessoDisponibile() {
+  if (!chiaveSupportata()) return 'chiave_non_supportata';
+  if (!indirizzoAccesso()) return 'non_configurato';
+  return '';
+}
+
+// --- La richiesta firmata alla funzione `accesso` ----------------------------------
+export async function chiamaAccesso(azione, parametri = {}) {
+  const manca = accessoDisponibile();
+  if (manca) throw errore(manca);
+  if (navigator.onLine === false) throw errore('rete');
+  const { indirizzo, token } = indirizzoAccesso();
+  const chiave = await chiaveTelefono({ crea: azione === 'chiedi' });
+  if (!chiave) throw errore('telefono_sconosciuto');
+  const corpo = {
+    token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
+  };
+  corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  if (azione === 'chiedi') corpo.chiavePubblica = chiave.spki;
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
+  let r;
+  try {
+    r = await fetch(indirizzo, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+      cache: 'no-store',
+      signal: controllo.signal,
+    });
+  } catch (e) {
+    // Senza risposta: «serve la connessione» solo se il dispositivo sa di
+    // essere senza rete; altrimenti il server non si raggiunge (revisore).
+    if (e && e.name === 'AbortError') throw errore('scaduta');
+    throw errore(navigator.onLine === false ? 'rete' : 'non_raggiungibile');
+  } finally {
+    clearTimeout(timer);
+  }
+  let dati = null;
+  try {
+    dati = await r.json();
+  } catch {
+    dati = null;
+  }
+  // Un 401 o un 404 senza JSON viene da Azure davanti alla funzione.
+  if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
+  if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
+  if (!r.ok || !dati || (dati.esito !== 'ok' && dati.esito !== 'in_attesa' && !String(dati.esito || '').startsWith('gia_'))) {
+    throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo });
+  }
+  return dati;
+}
+
+// La registrazione (§5): crea la chiave, chiede col nome di riconoscimento e
+// il tipo (telefono o pc) e segna sul dispositivo che ha chiesto, così l'avvio
+// ricontrolla da solo finché Francesco non lo abilita. Restituisce la risposta
+// della funzione: `in_attesa` col codice, o `gia_abilitato`.
+export async function chiediRegistrazione(nome, tipo) {
+  const { idDispositivo } = await import('./dispositivo.js');
+  const r = await chiamaAccesso('chiedi', { nome: String(nome || '').trim(), tipo, idDispositivo: await idDispositivo() });
+  salvaStatoAccesso({ chiesto: true, codice: r.codice || '', partizione: r.esito === 'in_attesa' ? 'in-attesa' : '', controllatoIl: '' });
+  return r;
+}
+
+// Il tipo del dispositivo, dal browser: «telefono» o «pc».
+export const tipoDispositivo = () => (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ? 'telefono' : 'pc');
+
+// Lo stato come lo dice il server, salvato sul dispositivo.
+const daRisposta = s => ({
+  chiesto: true,
+  registrato: s.registrato === true,
+  abilitato: s.abilitato === true,
+  amministra: s.amministra === true,
+  partizione: s.partizione || '',
+  codice: s.codice || '',
+  dispositivo: s.dispositivo && typeof s.dispositivo === 'object' ? { nome: String(s.dispositivo.nome || ''), tipo: String(s.dispositivo.tipo || ''), abilitato: String(s.dispositivo.abilitato || '') } : null,
+  persona: s.persona && typeof s.persona === 'object' && s.persona.firma ? {
+    id: String(s.persona.id || ''), nome: String(s.persona.nome || ''), ufficio: String(s.persona.ufficio || ''), tipo: String(s.persona.tipo || ''), firma: String(s.persona.firma),
+  } : null,
+  moduli: Array.isArray(s.moduli) ? s.moduli.map(String) : [],
+  ruoli: Array.isArray(s.ruoli) ? s.ruoli.map(String) : [],
+  statoFatture: s.statoFatture === true,
+  soloRegistrati: s.soloRegistrati === true,
+  // Detto dal server: non scade come quello imparato da un rifiuto.
+  soloDaRifiuto: '',
+});
+
+// Ricontrolla sul server chi è questo dispositivo. Restituisce lo stato salvato,
+// o lancia l'errore (con `caso`).
+export async function aggiornaAccesso() {
+  try {
+    return salvaStatoAccesso(daRisposta(await chiamaAccesso('stato')));
+  } catch (e) {
+    // Il server non conosce o non riconosce più il dispositivo: non è registrato.
+    if (['telefono_sconosciuto', 'firma_non_valida', 'impronta_diversa'].includes(e.caso)) {
+      salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: false });
+    }
+    throw e;
+  }
+}
+
+// Ha senso ricontrollare? Solo su un dispositivo che ha una chiave: ha chiesto
+// la registrazione (0.57.0) o lo Stato fatture (0.50.0).
+function haChiesto() {
+  const s = statoAccesso();
+  if (s && s.chiesto) return true;
+  try {
+    const sf = JSON.parse(localStorage.getItem(CHIAVE_STATO_FATTURE));
+    return Boolean(sf && sf.chiesto);
+  } catch {
+    return false;
+  }
+}
+
+// L'impronta di ciò che cambia l'aspetto dell'app: se cambia, si ridisegna.
+const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.statoFatture] : null);
+
+// All'avvio, al massimo ogni 5 minuti (§5). `alCambio` riceve lo stato nuovo
+// quando cambia qualcosa che si vede (moduli, persona, ruoli).
+export function ricontrollaAccesso({ alCambio = () => {}, forza = false } = {}) {
+  if (!haChiesto() || navigator.onLine === false || accessoDisponibile()) return Promise.resolve(null);
+  const s = statoAccesso();
+  if (!forza && s && s.controllatoIl && Date.now() - new Date(s.controllatoIl).getTime() < RICONTROLLO_MS) return Promise.resolve(null);
+  const prima = firmaStato(s);
+  return aggiornaAccesso().then(n => {
+    if (firmaStato(n) !== prima) alCambio(n);
+    return n;
+  }).catch(() => null);
+}
+
+// --- La firma dentro un invio (Segnalazioni e il loro elenco) ----------------------
+// `azione` è il nome della funzione: 'segnalazioni' per i passi, 'segnalazioni-
+// elenco' per le letture. La firma copre tutto il corpo tranne `token`. Solo su
+// un dispositivo registrato; altrimenti il corpo parte com'è.
+export async function conFirma(corpo, azione) {
+  if (!registrato()) return corpo;
+  const { token, firmaDispositivo, ...parametri } = corpo;
+  void firmaDispositivo;
+  let f = null;
+  try {
+    f = await firmaRichiesta(azione, parametri);
+  } catch {
+    f = null;
+  }
+  // Chiave sparita (dati del browser cancellati): il dispositivo non è più
+  // registrato; si manda senza firma, come prima, e lo si ricontrollerà.
+  if (!f) {
+    segnaNonRegistrato();
+    return corpo;
+  }
+  return { token, ...parametri, firmaDispositivo: f };
+}
+
+// Il server ha detto che il dispositivo non è registrato (revocato, o persona
+// disattivata): dal prossimo invio si va senza firma e si ricontrolla.
+export function segnaNonRegistrato() {
+  if (!statoAccesso()) return;
+  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], controllatoIl: '' });
+}
+
+// Gli esiti con cui un invio firmato dice «questo dispositivo non è registrato».
+export const ESITI_NON_REGISTRATO = ['dispositivo_non_registrato', 'telefono_sconosciuto', 'firma_non_valida'];
+
+// Cosa fa l'app quando il server rifiuta una richiesta per l'identità, uguale
+// per invii e letture: un dispositivo che il server non riconosce più si segna
+// non registrato (la richiesta dopo parte senza firma); «solo dispositivi
+// registrati» lo sa anche la guardia, che porta alla registrazione.
+export function effettiRifiutoIdentita(esito, firmato) {
+  if (firmato && ESITI_NON_REGISTRATO.includes(esito)) segnaNonRegistrato();
+  if (esito === 'solo_registrati') salvaStatoAccesso({ soloRegistrati: true, soloDaRifiuto: new Date().toISOString() });
+}
+
+// Le frasi dei rifiuti dell'identità per le LETTURE firmate (foto e storico
+// dal server, elenco delle notifiche, scadenza di un to do): una per caso. Il
+// server li manda anche con HTTP 401, quindi chi legge guarda l'esito PRIMA
+// dello stato, altrimenti li scambierebbe per il codice di accesso sbagliato.
+// `modulo_spento` arriva solo dove il server controlla il modulo (il to do).
+export const RIFIUTI_LETTURA = {
+  modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
+  solo_registrati: 'Il server accetta solo dispositivi registrati: registra questo dispositivo dalle impostazioni.',
+  dispositivo_non_registrato: 'Il server non riconosce più questo dispositivo come registrato: riprova, si legge senza la sua firma.',
+  telefono_sconosciuto: 'Il server non conosce questo dispositivo: riprova, si legge senza la sua firma.',
+  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: riprova, si legge senza.',
+  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata di più di 2 minuti: correggila, poi riprova.',
+  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+};
+
+// La frase di un rifiuto dell'identità in una lettura, o '' se l'esito non lo
+// è; con gli effetti di `effettiRifiutoIdentita`.
+export function rifiutoLettura(esito, firmato = registrato()) {
+  if (!Object.prototype.hasOwnProperty.call(RIFIUTI_LETTURA, esito)) return '';
+  effettiRifiutoIdentita(esito, firmato);
+  return RIFIUTI_LETTURA[esito];
+}

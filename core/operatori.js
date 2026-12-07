@@ -21,7 +21,15 @@
 // Sta nella shell e non in un modulo perché è di tutti: due elenchi separati
 // potrebbero divergere, e un nome presente in un modulo e assente nell'altro
 // sarebbe esattamente il problema che questo file esiste per eliminare.
+//
+// Dalla 0.57.0 (specifica identità §3 e §7) l'elenco vero delle persone è la
+// tabella `Persone` del server, seminata da `PERSONE_INIZIALI` di
+// funzioni/src/identita.js; questo resta per i dispositivi non registrati, e il
+// collaudo funzioni/collaudi/identita.test.js lo confronta con quello. Entrano
+// Roberta (Contabilità) e Alessia (Segreteria): «Nome e ufficio» (Francesco,
+// 07/12/2026), aprono e ricevono le segnalazioni.
 export const OPERATORI = [
+  'Alessia (Segreteria)',
   'Alessio Ferrara',
   'Andrea Gondos',
   'Domenico Caminiti',
@@ -34,6 +42,7 @@ export const OPERATORI = [
   'Paolo Sanzarello',
   'Riccardo Zaccaro',
   'Riunione',
+  'Roberta (Contabilità)',
   'Roberto Borinschi',
   'Rosario Incarbone',
 ];
@@ -52,7 +61,8 @@ export function confrontaOperatori(a, b) {
 // vedere con «Tocca a te» ciò che le è stato passato. Può aprire segnalazioni.
 // Ma ogni uso che presuppone una persona la esclude, da qui:
 //   - non firma bolle né foto (core/impostazioni.js, `impostazioniApp.firma`);
-//   - non chiede lo Stato fatture (modules/stato-fatture, `NOMI_RICHIESTA`);
+//   - non legge lo Stato fatture (dalla 0.57.0 lo decide il ruolo della persona
+//     nel gestionale, non un nome scelto sul telefono);
 //   - non fa nascere il to do automatico (modules/segnalazioni/todo.js e, lato
 //     server, funzioni/src/todo.js, `SENZA_TODO`: funzioni/collaudi/riunione.test.js
 //     li confronta).

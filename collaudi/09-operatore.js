@@ -45,7 +45,9 @@ module.exports = {
     });
     registro.dice('elenco in core/operatori.js', elencoShell);
     // Quattordici dalla 0.55.0: tredici persone e la «Riunione» (collaudo 47).
-    registro.controlla('ci sono i quattordici nomi concordati', nomi.length === 14, `trovati ${nomi.length}`);
+    // Sedici dalla 0.57.0: più Roberta (Contabilità) e Alessia (Segreteria),
+    // «Nome e ufficio» (Francesco, 07/12/2026).
+    registro.controlla('ci sono i sedici nomi concordati', nomi.length === 16, `trovati ${nomi.length}`);
     registro.controlla('il menu è esattamente l\'elenco della shell, nello stesso ordine',
       nomi.join('|') === elencoShell.join('|'),
       'un nome presente in un posto e assente nell\'altro è il problema che quel file esiste per eliminare');
