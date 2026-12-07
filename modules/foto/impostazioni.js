@@ -2,6 +2,7 @@
 // Endpoint e token sono quelli del PROPRIO flow, diverso da quello delle bolle:
 // l'URL contiene una firma di accesso e non sta mai nel repo.
 import { API_VERSION, normalizzaEndpoint, endpointDaCorreggere } from '../../core/endpoint.js';
+import { registrato } from '../../core/accesso.js';
 
 export { API_VERSION, normalizzaEndpoint, endpointDaCorreggere };
 
@@ -48,4 +49,14 @@ export function salvaImpostazioniFoto(modifiche) {
   if (dati.endpoint) dati.endpoint = normalizzaEndpoint(dati.endpoint);
   localStorage.setItem(CHIAVE, JSON.stringify(dati));
   return dati;
+}
+
+// Dalla 0.58.0 (specifica identità §4): sul dispositivo registrato l'URL firmato
+// del flow e il suo token non servono più. Si tolgono al primo invio riuscito
+// dal ponte, non prima: come per le bolle (modules/bolle/impostazioni.js).
+export function dimenticaFlowFoto() {
+  if (!registrato()) return;
+  const attuali = impostazioniFoto();
+  if (!attuali.endpoint && attuali.token === PREDEFINITE.token) return;
+  salvaImpostazioniFoto({ endpoint: '', token: PREDEFINITE.token });
 }

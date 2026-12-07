@@ -7,6 +7,8 @@
 // che inviano a un flow, non solo questo.
 import { API_VERSION, normalizzaEndpoint, endpointDaCorreggere } from '../../core/endpoint.js';
 
+import { registrato } from '../../core/accesso.js';
+
 export { API_VERSION, normalizzaEndpoint, endpointDaCorreggere };
 
 const CHIAVE = 'llitalia.bolle';
@@ -47,6 +49,17 @@ export function salvaImpostazioniBolle(modifiche) {
   if (dati.endpoint) dati.endpoint = normalizzaEndpoint(dati.endpoint);
   localStorage.setItem(CHIAVE, JSON.stringify(dati));
   return dati;
+}
+
+// Dalla 0.58.0 (specifica identità §4): sul dispositivo registrato l'URL firmato
+// del flow e il suo token non servono più, perché le bolle passano dal ponte
+// delle funzioni. Si tolgono al primo invio riuscito dal ponte, non prima:
+// finché il ponte non ha mai risposto bene sono la sola strada sicura.
+export function dimenticaFlowBolle() {
+  if (!registrato()) return;
+  const attuali = impostazioniBolle();
+  if (!attuali.endpoint && attuali.token === PREDEFINITE.token) return;
+  salvaImpostazioniBolle({ endpoint: '', token: PREDEFINITE.token });
 }
 
 // Sviluppo locale: se esiste core/configurazione.js (mai versionato) ne prende

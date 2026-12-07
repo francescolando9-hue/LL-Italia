@@ -20,6 +20,8 @@ export const ROTTA_REGISTRAZIONE = '#/registrazione';
 // Il QR della registrazione: prefisso, impronta e codice. Il gestionale accetta
 // anche quello della richiesta dello Stato fatture della 0.50.0 (`LLISF1`).
 export const PREFISSO_QR = 'LLID1';
+// La richiesta partita senza rete: la stessa per la registrazione e per l'invito.
+export const FRASE_RICHIESTA_SENZA_RETE = 'Richiesta non partita: serve la connessione. Riprova.';
 // Mentre si aspetta l'abilitazione, l'app ricontrolla da sola (§5).
 const RICONTROLLO_ATTESA_MS = 15000;
 
@@ -160,7 +162,7 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       }
       vistaRegistrazione(el, '', new URLSearchParams());
     } catch (e) {
-      esito.innerHTML = `<p class="avviso avviso-errore" id="reg-errore">${scappaHtml(e.caso === 'rete' ? 'Richiesta non partita: serve la connessione. Riprova.' : fraseAccesso(e))}</p>`;
+      esito.innerHTML = `<p class="avviso avviso-errore" id="reg-errore">${scappaHtml(e.caso === 'rete' ? FRASE_RICHIESTA_SENZA_RETE : fraseAccesso(e))}</p>`;
       chiedi.disabled = nome.value.trim().length < 3;
     }
   });
@@ -261,5 +263,6 @@ async function disegnaQr(contenitore, codice) {
 // solo la registrazione (§5). La guardia la monta la shell (core/app.js).
 export function guardiaRegistrazione(percorso) {
   if (!soloRegistratiAcceso() || registrato()) return '';
-  return ['#/registrazione', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
+  // Anche l'invito (0.58.0): è un altro modo di registrarsi.
+  return ['#/registrazione', '#/invito', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
 }

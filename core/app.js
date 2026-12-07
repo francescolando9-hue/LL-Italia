@@ -4,6 +4,7 @@ import {
 } from './router.js';
 import { vistaRegistrazione, guardiaRegistrazione } from './registrazione.js';
 import { vistaGestione } from './gestione.js';
+import { vistaInvito } from './invito.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
@@ -46,6 +47,9 @@ registraRotta('#/condividi-tutto', el => vistaCondividiTutto(el, moduli));
 // dispositivo non registrato solo la registrazione.
 registraRotta('#/registrazione', vistaRegistrazione);
 registraRotta('#/gestione', el => vistaGestione(el));
+// Dalla 0.58.0: la registrazione con un invito (link o QR del gestionale). I
+// moduli servono per salvare l'indirizzo delle funzioni che il link porta.
+registraRotta('#/invito', (el, _sotto, parametri) => vistaInvito(el, moduli, parametri));
 impostaGuardia(guardiaRegistrazione);
 for (const modulo of moduli) {
   modulo.registra(registraRotta);

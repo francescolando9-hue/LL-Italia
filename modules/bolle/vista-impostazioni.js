@@ -9,6 +9,7 @@ import {
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
 import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
+import { modoCollegato, rigaPonte, etichettaEndpoint } from '../../core/ponte.js';
 import * as coda from './coda.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): indirizzo e codice
@@ -21,9 +22,10 @@ export function vistaImpostazioniBolle(el) {
     <section class="scheda">
       <h2>Impostazioni Bolle</h2>
       <form id="modulo-imp-bolle">
-        ${datiTecnici(Boolean(impostazioni.endpoint), `
+        ${datiTecnici(modoCollegato('bolle', impostazioni), `
+        ${rigaPonte('bolle')}
         <div class="campo">
-          <label for="endpoint">Endpoint di invio (URL)</label>
+          <label for="endpoint">${etichettaEndpoint('bolle')}</label>
           <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;"
                  value="${scappaHtml(impostazioni.endpoint)}">
           <p class="aiuto tenue">Lo comunica Francesco. Contiene una firma di accesso: vive solo su questo dispositivo, mai nel repo. La versione API viene corretta in automatico a <code>${API_VERSION}</code> (il designer di Power Automate mostra <code>api-version=1</code>, che il servizio rifiuta con 400).</p>
@@ -62,7 +64,7 @@ export function vistaImpostazioniBolle(el) {
     el.querySelector('#token').value = nuove.token;
     // Il nuovo limite di conservazione si applica subito.
     await coda.potaInviate(nuove.conservaUltime);
-    aggiornaStatoCollegamento(el, Boolean(nuove.endpoint));
+    aggiornaStatoCollegamento(el, modoCollegato('bolle', nuove));
     const conferma = el.querySelector('#conferma');
     conferma.textContent = corretto
       ? `Impostazioni salvate. Versione API dell'endpoint corretta a ${API_VERSION}.`

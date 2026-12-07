@@ -80,7 +80,7 @@ test('forme: impronta = SHA-256 della chiave pubblica in base64url; amministrato
   assert.match(nuovoCodice(), /^[A-HJKMNP-Z2-9]{6}$/);
   assert.equal(aggiornataDa(DESCRIZIONE), '02/12/2026 21:00');
   assert.equal(aggiornataDa('niente data'), '');
-  assert.equal(filtroDi({ cantiere: 'MNG', stato: 'Da pagare', fornitore: "L'Edile" }), "Commessa eq 'MNG' and Stato eq 'Da pagare' and startswith(Title,'L''Edile')");
+  assert.equal(filtroDi({ cantiere: 'MNG', stato: 'Da pagare', fornitori: ["L'Edile"] }), "Title eq 'L''Edile' and Commessa eq 'MNG' and Stato eq 'Da pagare'");
 });
 
 test('§6.1 un telefono non abilitato riceve 403 su cerca', async () => {

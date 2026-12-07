@@ -184,8 +184,15 @@ export function creaStatoFatture({
     try {
       esito = await lista.cerca(filtri, p.continua || '');
     } catch (e) {
+      // Nessun fornitore o troppi: è la risposta, non un guasto della lista.
+      if (e && e.esitoRicerca) return risposta(e.statoRicerca, { esito: e.esitoRicerca, cercato: e.cercato, ...(e.quanti ? { quanti: e.quanti } : {}) });
       log.registra('lista', e);
       return risposta(502, { esito: causaErroreLista(e) });
+    }
+    // Quante righe ha letto l'elenco dei fornitori, e in quanto tempo (misura
+    // chiesta dalla consegna): nel registro degli accessi, senza i nomi.
+    if (filtri.fornitore && typeof lista.elencoNomi === 'function' && lista.elencoNomi()) {
+      log.accesso(`elenco fornitori ${JSON.stringify(lista.elencoNomi())}`);
     }
     // L'ultimo uso, nella riga dove sta (anche quella dell'amministratore, che
     // può essere rimasta in `in-attesa`): se non si scrive, la ricerca risponde

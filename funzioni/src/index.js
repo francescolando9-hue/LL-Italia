@@ -27,6 +27,7 @@ import {
   creaIdentita, creaNonceTabella, amministratoriDa, TABELLE,
 } from './identita.js';
 import { creaAccesso } from './accesso.js';
+import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -197,6 +198,46 @@ app.http('accesso', {
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },
 });
+
+// --- Ponti di Bolle e Foto (dalla 0.58.0) -----------------------------------------
+// Stesso indirizzo delle altre con `bolle` o `foto` al posto di
+// `segnalazioni-elenco`, stessa chiave (`?code=`) e stesso codice
+// (TOKEN_SEGNALAZIONI). Gli URL firmati dei flow e i loro token sono nelle
+// impostazioni dell'app Azure, nomi nuovi della 0.58.0:
+//   PONTE_BOLLE_FLOW_URL, PONTE_BOLLE_FLOW_TOKEN, PONTE_FOTO_FLOW_URL, PONTE_FOTO_FLOW_TOKEN.
+// Senza, il ponte risponde 503 `ponte_non_configurato` e l'app, se ha ancora
+// l'indirizzo del flow, manda diretta come prima.
+for (const servizio of SERVIZI_PONTE) {
+  const prefisso = `PONTE_${servizio.toUpperCase()}_FLOW`;
+  app.http(servizio, {
+    methods: ['POST'],
+    authLevel: 'function',
+    route: servizio,
+    handler: async (richiesta, contesto) => {
+      const dati = await corpoJson(richiesta);
+      const registra = (passo, e) => contesto.error(`${servizio} ${passo}: ${e && e.message}`);
+      let esito;
+      try {
+        // Si crea a ogni richiesta (costa niente): un'identità che non è
+        // partita una volta non resta in memoria come «assente».
+        const ponte = creaPonte({
+          servizio,
+          token: process.env.TOKEN_SEGNALAZIONI,
+          flow: { url: process.env[`${prefisso}_URL`] || '', token: process.env[`${prefisso}_TOKEN`] || '' },
+          identita: identitaOppureNiente(registra),
+        });
+        esito = await ponte.gestisci(dati, { registra });
+      } catch (e) {
+        registra('avvio', e);
+        esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+      }
+      if (esito.testo !== undefined) {
+        return { status: esito.stato, body: esito.testo, headers: esito.tipo ? { 'Content-Type': esito.tipo } : {} };
+      }
+      return { status: esito.stato, jsonBody: esito.corpo };
+    },
+  });
+}
 
 app.http('segnalazioni-elenco', {
   methods: ['POST'],

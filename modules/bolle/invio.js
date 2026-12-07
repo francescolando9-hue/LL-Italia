@@ -3,11 +3,12 @@
 // per bolla, che il backend userà per la deduplica, e idDispositivo stabile
 // per installazione, che dà un titolare certo alla sequenza dei progressivi.
 import * as coda from './coda.js';
-import { impostazioniBolle, normalizzaEndpoint } from './impostazioni.js';
+import { impostazioniBolle, normalizzaEndpoint, dimenticaFlowBolle } from './impostazioni.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
-import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '../../core/coda-invio.js';
+import { creaMotore, eGiaPresente } from '../../core/coda-invio.js';
+import { creaCanale } from '../../core/ponte.js';
 
 const CHIAVE_MOCK = 'llitalia.bolle.mock';
 
@@ -91,7 +92,10 @@ export function corpoInvio(record, impostazioni, contenutoBase64, idDispositivo,
 async function inviaSingola(record) {
   const impostazioni = impostazioniBolle();
   if (impostazioni.mock) return inviaMock(record);
-  if (!impostazioni.endpoint) {
+  // Dalla 0.58.0 la strada la sceglie la shell (core/ponte.js): il ponte delle
+  // funzioni se il dispositivo lo conosce, altrimenti il flow diretto come prima.
+  const canale = creaCanale('bolle', impostazioni, { normalizza: normalizzaEndpoint, alPonteRiuscito: dimenticaFlowBolle });
+  if (!canale) {
     throw new Error('Endpoint non configurato: apri le impostazioni del modulo');
   }
   // Contratto del backend collaudato: POST JSON, un file per richiesta,
@@ -101,23 +105,7 @@ async function inviaSingola(record) {
   // La versione viene dalla cache attiva del service worker, quindi è quella
   // che sta davvero girando sul telefono, non quella che dovrebbe girare.
   const versione = await versioneApp();
-  let risposta;
-  try {
-    risposta = await fetchConScadenza(normalizzaEndpoint(impostazioni.endpoint), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpoInvio(record, impostazioni, contenutoBase64, dispositivo, versione)),
-    });
-  } catch (errore) {
-    // Scaduta e «non parte» sono due cose diverse per chi guarda: la prima
-    // vuol dire che la richiesta era partita e si è persa per strada.
-    if (errore && errore.name === 'AbortError') throw new Error(messaggioScaduto());
-    // fetch fallisce senza status sia con rete assente sia quando il browser
-    // blocca la richiesta (CORS): distinguere i due casi aiuta la diagnosi.
-    throw new Error(navigator.onLine
-      ? 'Invio bloccato: nessuna risposta dall’endpoint (rete assente o CORS)'
-      : 'Rete non disponibile');
-  }
+  const risposta = await canale.manda(corpoInvio(record, impostazioni, contenutoBase64, dispositivo, versione));
   if (!risposta.ok) {
     throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
   }

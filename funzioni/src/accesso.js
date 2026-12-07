@@ -20,14 +20,30 @@
 //   persona       { id?, nome, ufficio, tipo, moduli, ruoli, attiva }
 //   interruttore  { acceso }
 //   registro      le ultime modifiche
+//   invita        { persona }   un invito usa e getta, 15 minuti (dalla 0.58.0)
+//   annullaInvito { invito }    l'id dell'invito (la sua impronta)
+// Azione di un dispositivo nuovo, con la sua chiave come `chiedi` (dalla 0.58.0):
+//   accetta       { invito, nome, tipo, idDispositivo }: abilitato subito a
+//                 nome della persona dell'invito
 // Ogni modifica del gestionale va nel registro, con chi e quando (§6).
+//
+// L'invito (aggiunta alla consegna 0.58.0). Il segreto viaggia nell'hash del
+// link (`#/invito?…`), che il browser non manda a nessun server, e arriva qui
+// solo nel corpo firmato di `accetta`. In tabella c'è soltanto la sua impronta
+// (SHA-256), con persona, scadenza, chi l'ha creato e, a parte, l'uso. L'uso si
+// segna con un inserimento che riesce una volta sola: due richieste insieme
+// con lo stesso invito non passano tutte e due.
+import crypto from 'node:crypto';
 import { tokenValido } from './regole.js';
 import {
   nuovoCodice, firmaDi, idPersonaDa, MODULI, RUOLI, TIPI_PERSONA, TIPI_DISPOSITIVO, ID_DISPOSITIVO, IMPRONTA, CODICE, ID_PERSONA,
 } from './identita.js';
 
-export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro'];
-const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro'];
+export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
+const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito'];
+export const SCADENZA_INVITO_MS = 15 * 60 * 1000;
+const INVITO = /^[A-Za-z0-9_-]{43}$/;
+const improntaInvito = segreto => crypto.createHash('sha256').update(String(segreto), 'utf8').digest('base64url');
 const NOME_DISPOSITIVO = /^[^\u0000-\u001f<>]{3,40}$/;
 const NOME_PERSONA = /^[^\u0000-\u001f<>(),]{2,40}$/;
 const UFFICIO = /^[^\u0000-\u001f<>(),]{0,30}$/;
@@ -152,6 +168,8 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       ruoli: RUOLI,
       soloRegistrati: await identita.soloRegistrati(),
       senzaRegistrazione: await identita.elencoSenzaRegistrazione(),
+      // Gli inviti aperti (dalla 0.58.0): mai l'invito, solo il suo id.
+      inviti: await invitiAperti(perId),
       // Il filtro delle fatture aspetta la colonna dell'area Fatture (§7).
       filtroFattureAttivo: false,
     });
@@ -236,6 +254,9 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       return risposta(409, { esito: 'non_su_se_stesso' });
     }
     await identita.salvaPersona({ ...nuova, id });
+    // Disattivata: i suoi inviti aperti si annullano da soli (decisione di
+    // Francesco del 07/12/2026), ognuno con la sua riga nel registro.
+    if (prima && prima.attiva && !nuova.attiva) await annullaApertiDi(id, firmaDi(nuova), chi, 'persona disattivata');
     const cosa = !prima ? 'nuova persona'
       : [
         ...MODULI.filter(m => prima.moduli.includes(m) !== nuova.moduli.includes(m)).map(m => `${m} ${nuova.moduli.includes(m) ? 'acceso' : 'spento'}`),
@@ -246,6 +267,91 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       ].join(', ') || 'nessun cambiamento';
     await identita.registra(chi, prima ? 'persona' : 'aggiungi', firmaDi(nuova), cosa);
     return risposta(200, { esito: 'ok', persona: { ...nuova, id, firma: firmaDi(nuova) } });
+  }
+
+  // --- Gli inviti (dalla 0.58.0) ------------------------------------------------
+  async function invita(p, chi) {
+    const lp = await leggiPersona(p.persona);
+    if (lp.rifiuto) return lp.rifiuto;
+    // Un invito aperto per persona (Designer, 19:44): quello di prima si annulla,
+    // anche se l'ha creato un'altra scheda.
+    await annullaApertiDi(lp.persona.id, firmaDi(lp.persona), chi, 'sostituito da uno nuovo');
+    const segreto = crypto.randomBytes(32).toString('base64url');
+    const id = improntaInvito(segreto);
+    const scade = new Date(ora() + SCADENZA_INVITO_MS).toISOString();
+    await identita.gestione.scrivi('inviti', id, { Persona: lp.persona.id, Scade: scade, Creato: adessoIso(), CreatoDa: chi.firma });
+    await identita.registra(chi, 'invito creato', firmaDi(lp.persona), scade);
+    return risposta(200, { esito: 'ok', invito: segreto, id, scade, persona: firmaDi(lp.persona) });
+  }
+
+  // Annulla gli inviti ancora aperti di una persona, con il motivo nel registro.
+  async function annullaApertiDi(idPersona, firma, chi, motivo) {
+    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
+    for (const r of await identita.gestione.elenca('inviti')) {
+      if (r.Persona !== idPersona || r.Annullato || usati.has(r.rk) || !(Date.parse(r.Scade) > ora())) continue;
+      await identita.gestione.scrivi('inviti', r.rk, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
+      await identita.registra(chi, 'invito annullato', firma, motivo);
+    }
+  }
+
+  async function annullaInvito(p, chi) {
+    if (!INVITO.test(String(p.invito || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'invito' });
+    const r = await identita.gestione.leggi('inviti', p.invito);
+    if (!r) return risposta(404, { esito: 'invito_non_valido' });
+    if (r.Annullato) return risposta(200, { esito: 'gia_annullato' });
+    await identita.gestione.scrivi('inviti', p.invito, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
+    const per = await identita.persona(r.Persona).catch(() => null);
+    await identita.registra(chi, 'invito annullato', per ? firmaDi(per) : r.Persona, '');
+    return risposta(200, { esito: 'ok' });
+  }
+
+  async function invitiAperti(perId) {
+    const adesso = ora();
+    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
+    return (await identita.gestione.elenca('inviti'))
+      .filter(r => !r.Annullato && !usati.has(r.rk) && Date.parse(r.Scade) > adesso)
+      .map(r => ({ id: r.rk, persona: perId.has(r.Persona) ? firmaDi(perId.get(r.Persona)) : r.Persona, idPersona: r.Persona, scade: r.Scade }))
+      .sort((a, b) => a.scade.localeCompare(b.scade));
+  }
+
+  async function accetta(d, riga, spki, c) {
+    const p = d.parametri || {};
+    if (!INVITO.test(String(p.invito || ''))) return risposta(400, { esito: 'invito_non_valido' });
+    const nome = String(p.nome || '').trim();
+    if (!NOME_DISPOSITIVO.test(nome)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
+    if (!TIPI_DISPOSITIVO.includes(p.tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
+    if (!ID_DISPOSITIVO.test(String(p.idDispositivo || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idDispositivo' });
+    // Già registrato: l'invito non serve e non si consuma.
+    if (c.registrato) return risposta(200, { esito: 'gia_abilitato', registrato: true, persona: c.firma });
+    const id = improntaInvito(p.invito);
+    const inv = await identita.gestione.leggi('inviti', id);
+    if (!inv) return risposta(404, { esito: 'invito_non_valido' });
+    // La persona dell'invito disattivata: lo si dice prima di «annullato»,
+    // perché è la causa (la disattivazione annulla gli inviti aperti).
+    const perInvito = ID_PERSONA.test(String(inv.Persona || '')) ? await identita.persona(inv.Persona) : null;
+    if (perInvito && !perInvito.attiva) return risposta(409, { esito: 'invito_persona_disattivata' });
+    if (inv.Annullato) return risposta(410, { esito: 'invito_annullato' });
+    if (await identita.gestione.leggi('inviti-usati', id)) return risposta(409, { esito: 'invito_usato' });
+    if (!(Date.parse(inv.Scade) > ora())) return risposta(410, { esito: 'invito_scaduto' });
+    const lp = await leggiPersona(inv.Persona);
+    if (lp.rifiuto) return lp.rifiuto;
+    // L'uso si segna PRIMA di abilitare, con un inserimento: chi arriva secondo
+    // trova la riga e si ferma qui.
+    if (!(await identita.gestione.inserisci('inviti-usati', id, { Usato: adessoIso(), Dispositivo: d.impronta }))) {
+      return risposta(409, { esito: 'invito_usato' });
+    }
+    const campi = {
+      ChiavePubblica: spki, IdDispositivo: p.idDispositivo, Nome: nome, Tipo: p.tipo,
+      Richiesta: adessoIso(), Abilitato: adessoIso(), AbilitatoDa: `invito ${inv.CreatoDa || ''}`.trim(), Persona: lp.persona.id,
+    };
+    if (riga) await identita.dispositivi.sposta(riga, 'abilitati', campi);
+    else await identita.dispositivi.scrivi('abilitati', d.impronta, campi);
+    const chiUsa = { firma: firmaDi(lp.persona), dispositivo: nome };
+    await identita.registra(chiUsa, 'invito usato', nome, `a ${firmaDi(lp.persona)}`);
+    // Un dispositivo che leggeva lo Stato fatture non smette (§3), come in
+    // abilita e assegna.
+    const acceso = riga ? await conservaStatoFatture(riga, lp.persona, chiUsa) : '';
+    return risposta(200, { esito: 'ok', nome, persona: firmaDi(lp.persona), acceso });
   }
 
   async function interruttore(p, chi) {
@@ -260,11 +366,12 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       const log = { registra: chiamata.registra || registraLog };
       if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });
       if (!AZIONI_ACCESSO.includes(d.azione)) return risposta(400, { esito: 'payload_incompleto', campo: 'azione' });
-      const v = await identita.verifica(d, { nuovaChiave: d.azione === 'chiedi', log });
+      const v = await identita.verifica(d, { nuovaChiave: d.azione === 'chiedi' || d.azione === 'accetta', log });
       if (v.rifiuto) return v.rifiuto;
       try {
         const c = await identita.contestoDi(v.riga);
         if (d.azione === 'chiedi') return await chiedi(d, v.riga, v.spki, c);
+        if (d.azione === 'accetta') return await accetta(d, v.riga, v.spki, c);
         if (d.azione === 'stato') {
           if (c.abilitato) await identita.ultimoUso(v.riga, log);
           return await stato(c, v.riga);
@@ -280,6 +387,8 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
           case 'revoca': return await revoca(p, chi);
           case 'persona': return await salvaPersona(p, chi, c);
           case 'interruttore': return await interruttore(p, chi);
+          case 'invita': return await invita(p, chi);
+          case 'annullaInvito': return await annullaInvito(p, chi);
           default: return risposta(200, { esito: 'ok', registro: await identita.leggiRegistro() });
         }
       } catch (e) {

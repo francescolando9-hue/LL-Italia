@@ -44,7 +44,8 @@
 //        registro «campi mancanti nella lista StatoFatture: Totale»;
 //  §6.9  a 390×844 e 360×800: QR letto dai pixel, moduli di almeno 3 px,
 //        bersagli ≥ 44×44, nessuno scorrimento orizzontale, 0 errori console;
-//  in più: senza rete e col server spento «Serve la connessione.» e niente di
+//  in più (dalla 0.58.0: col server spento e la rete accesa «il server non si
+//  raggiunge», non più «Serve la connessione.»): senza rete «Serve la connessione.» e niente di
 //  più; ogni esito della funzione ha la sua frase; la stringa firmata è uguale
 //  nell'app e nelle funzioni; S dal PC si registra senza passare dal benvenuto
 //  e, assegnata ad Alessia (Segreteria), firma con quel nome.
@@ -52,7 +53,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
-const { leggiQr } = require('./qr-lettore');
+const { leggiQrDalloSchermo: leggiQrSchermo } = require('./qr-lettore');
 const { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE } = require('./scansioni');
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
@@ -107,40 +108,8 @@ async function tessere(p, app) {
   return p.$$eval('.griglia-moduli .tessera', t => t.map(a => a.getAttribute('href')));
 }
 
-// Il QR a video, campionato dai pixel dello schermo, e letto.
-async function leggiQrDalloSchermo(p, dove = '#reg-qr') {
-  const elemento = await p.$(`${dove} svg`);
-  // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
-  await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  const png = await elemento.screenshot();
-  const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
-  const misura = await elemento.evaluate(s => s.getBoundingClientRect().width);
-  const matrice = await p.evaluate(async ({ dati, vb: lato }) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${dati}`;
-    await img.decode();
-    const tela = document.createElement('canvas');
-    tela.width = img.width;
-    tela.height = img.height;
-    const c = tela.getContext('2d');
-    c.drawImage(img, 0, 0);
-    const pixel = c.getImageData(0, 0, img.width, img.height).data;
-    // La griglia si ricava dai PIXEL: il riquadro scuro più esterno dà dove
-    // comincia il QR e quanto è largo; il modulo è di 4 unità del viewBox
-    // (cellSize 4). Così il margine non si presume dal codice: si misura.
-    const scala = img.width / lato;
-    const cella = 4 * scala;
-    const scuro = (x, y) => { const i = (y * img.width + x) * 4; return (pixel[i] + pixel[i + 1] + pixel[i + 2]) / 3 < 128; };
-    let sx = img.width, sy = img.height, ex = -1, ey = -1;
-    for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) if (scuro(x, y)) { sx = Math.min(sx, x); sy = Math.min(sy, y); ex = Math.max(ex, x); ey = Math.max(ey, y); }
-    const n = Math.round((ex - sx + 1) / cella);
-    const margini = [sx, sy, img.width - 1 - ex, img.height - 1 - ey].map(v => v / cella);
-    const righe = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => scuro(Math.floor(sx + (k + 0.5) * cella), Math.floor(sy + (r + 0.5) * cella))));
-    return { righe, margini };
-  }, { dati: png.toString('base64'), vb });
-  const pxModulo = (misura / vb) * 4;
-  return { ...leggiQr(matrice.righe), pxModulo, margineModuli: Math.min(...matrice.margini) };
-}
+// Il QR a video, campionato dai pixel dello schermo, e letto (collaudi/qr-lettore.js).
+const leggiQrDalloSchermo = (p, dove = '#reg-qr') => leggiQrSchermo(p, dove);
 
 // Misure da telefono e schermate, alle due misure.
 // Le zone da toccare: almeno 56 px (regola fissa del Designer, «Regole che non
@@ -647,13 +616,27 @@ module.exports = {
     await A.pagina.fill('#sf-fornitore', 'Fo');
     await A.pagina.click('#sf-cerca');
     registro.controlla('fornitore di 2 lettere: «almeno 3 lettere», nessuna richiesta', /almeno 3 lettere/.test(await testo(A.pagina, '#sf-esito')));
-    await A.pagina.fill('#sf-fornitore', 'fornitore di prova 01');
+    // Dalla 0.58.0 un pezzo del nome, in mezzo e in maiuscolo, trova lo stesso.
+    await A.pagina.fill('#sf-fornitore', 'PROVA 01');
     await A.pagina.selectOption('#sf-stato', 'Da pagare');
     // Dalla 0.51.0 il modulo di ricerca non ha elenco sotto: l'attesa riguarda la risposta nuova.
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /fattur/.test((document.querySelector('#sf-conta') || {}).innerText || ''), 'risultati per fornitore', 20000);
     const perFornitore = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText));
-    registro.controlla('fornitore «fornitore di prova 01» e Da pagare: solo righe che tornano', perFornitore.length > 0 && perFornitore.every(t => /Fornitore di prova 01\d/.test(t) && /Da pagare/.test(t)), String(perFornitore.length));
+    registro.controlla('fornitore «PROVA 01» (pezzo in mezzo al nome) e Da pagare: solo righe che tornano', perFornitore.length > 0 && perFornitore.every(t => /Fornitore di prova 01\d/.test(t) && /Da pagare/.test(t)), String(perFornitore.length));
+    // Nessun nome (risultato vuoto, in tenue) o troppi (in giallo), col testo cercato.
+    const rispostaFornitore = async cercato => {
+      await tornaAllaRicerca(A.pagina);
+      await A.pagina.selectOption('#sf-stato', '');
+      await A.pagina.fill('#sf-fornitore', cercato);
+      await A.pagina.click('#sf-cerca');
+      await aiuto.attendi(A.pagina, () => /fornitor/i.test((document.querySelector('#sf-esito') || {}).innerText || ''), `risposta per «${cercato}»`, 20000);
+      return A.pagina.$eval('#sf-esito', e => ({ testo: e.innerText, giallo: Boolean(e.querySelector('.avviso-attenzione')), tenue: Boolean(e.querySelector('p.tenue:not(.avviso)')) }));
+    };
+    const nessuno = await rispostaFornitore('zzzz');
+    registro.controlla('«zzzz»: «Nessun fornitore con «zzzz».» in tenue, come un risultato vuoto, senza motivo tecnico', nessuno.testo.trim() === 'Nessun fornitore con «zzzz».' && nessuno.tenue && !nessuno.giallo, JSON.stringify(nessuno));
+    const troppi = await rispostaFornitore('prova');
+    registro.controlla('«prova»: «Troppi fornitori con «prova»: scrivi qualche lettera in più.», in giallo', troppi.testo.startsWith('Troppi fornitori con «prova»: scrivi qualche lettera in più.') && troppi.giallo, JSON.stringify(troppi));
 
     // --- §6.5 la chiave non si esporta --------------------------------------------------
     registro.titolo('§6.5 La chiave privata non si esporta');
@@ -766,8 +749,12 @@ module.exports = {
     await flow.sospendi();
     await A.pagina.evaluate(() => { document.querySelector('#sf-esito').innerHTML = ''; });
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase col server spento', 30000);
-    registro.controlla('server spento: «Serve la connessione.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Serve la connessione.', await testo(A.pagina, '#sf-esito'));
+    await aiuto.attendi(A.pagina, () => ((document.querySelector('#sf-esito') || {}).innerText || '').trim() !== '', 'frase col server spento', 30000);
+    // Dalla 0.58.0 (seguito della 0.57.0): con la rete accesa e il server
+    // spento non manca la connessione, manca il server. Fino alla 0.57.0 qui si
+    // controllava «Serve la connessione.», cioè il difetto.
+    registro.controlla('server spento, rete accesa: «il server non si raggiunge», non «Serve la connessione.»',
+      /^Il telefono ha rete, ma il server non si raggiunge: riprova fra qualche minuto\. \(non_raggiungibile\)$/.test((await testo(A.pagina, '#sf-esito')).trim()), await testo(A.pagina, '#sf-esito'));
     await flow.riprendi();
 
     // --- §6.8 campo mancante ---------------------------------------------------------------
@@ -818,8 +805,16 @@ module.exports = {
     });
     const conNessuno = await leggiConferma();
     await F.pagina.unroute(soloAccesso);
-    registro.controlla('nessuno senza registrazione: «Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.» e «Accendi»; Annulla lascia spento',
-      conNessuno.testo.includes('Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.') && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+    // Dalla 0.58.0 Bolle e Foto si contano anche loro: la frase vale per tutti i
+    // moduli, e la seconda frase della 0.57.0 non deve più comparire.
+    registro.controlla('nessuno senza registrazione: «Nessuno usa l\'app senza registrazione.» (senza la frase della 0.57.0) e «Accendi»; Annulla lascia spento',
+      conNessuno.testo.includes('Nessuno usa l\'app senza registrazione.') && !/segnalazioni senza registrazione|si contano dalla 0\.58\.0/.test(conNessuno.testo) && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+    // Chi non si conta lo dice la conferma, in una riga, con qualcuno fuori o con
+    // nessuno; sotto la tabella non resta niente (Designer, 07/12/2026).
+    const nonContati = 'Non si contano i telefoni con l\'app prima della 0.58.0 o senza Segnalazioni.';
+    const fuoriDallaConferma = await F.pagina.$$eval('#g-non-contati', l => l.filter(e => !e.closest('#g-conferma')).length);
+    registro.controlla('la riga di chi non si conta sta nella conferma, con uno fuori e con nessuno, e non sotto la tabella',
+      conUno.testo.includes(nonContati) && conNessuno.testo.includes(nonContati) && fuoriDallaConferma === 0, `${conUno.testo} | ${conNessuno.testo} | fuori: ${fuoriDallaConferma}`);
 
     // --- §6.3 G non amministratore -------------------------------------------------------------
     registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');
@@ -957,6 +952,8 @@ module.exports = {
       ...[...sorgente.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
       ...[...corpoVerifica.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
       ...[...corpoCausa.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]),
+      // Dalla 0.58.0 gli esiti della ricerca del fornitore (nessuno, troppi, corto).
+      ...[...sorgenteLista.matchAll(/erroreFornitore\('([a-z_]+)'/g)].map(m => m[1]),
     ])].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
     const senza = esiti.filter(e => !frasi.includes(e));
