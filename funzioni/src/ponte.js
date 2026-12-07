@@ -76,9 +76,12 @@ export function creaPonte({
   async function gestisci(dati, { registra = () => {} } = {}) {
     if (!dati || typeof dati !== 'object' || Array.isArray(dati)) return risposta(400, { esito: 'payload_incompleto', campo: 'corpo' });
     if (!tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
-    if (!flow.url || !flow.token) return risposta(503, { esito: 'ponte_non_configurato', servizio });
+    // Prima l'identità, poi la configurazione: con «Solo dispositivi registrati»
+    // acceso un non registrato deve avere `solo_registrati`, non il 503 che fa
+    // ripiegare l'app sul flow diretto (revisione 0.58.0).
     const c = await chi(dati, registra);
     if (c.rifiuto) return c.rifiuto;
+    if (!flow.url || !flow.token) return risposta(503, { esito: 'ponte_non_configurato', servizio });
     const corpo = { ...c.d, token: flow.token };
     const controllo = new AbortController();
     const timer = setTimeout(() => controllo.abort(), scadenzaMs);

@@ -118,6 +118,43 @@ test('codice dell\'app sbagliato 401; ponte senza flow configurato 503; il flow 
   assert.equal(flow.ricevuti.length, 0);
 });
 
+// Revisione 0.58.0: il 503 faceva ripiegare l'app sul flow diretto anche a
+// interruttore acceso. Prima l'identità, poi la configurazione.
+test('interruttore acceso e ponte senza flow: il non registrato ha solo_registrati, non il 503', async () => {
+  const env = ambiente();
+  const flow = flowFinto();
+  await env.accesso.gestisci(richiesta(env.F, 'interruttore', { acceso: true }));
+  const r = await creaPonte({ servizio: 'bolle', token: TOKEN, flow: { url: '', token: '' }, identita: env.identita, inoltra: flow.inoltra }).gestisci(bolla('Paolo Sanzarello'));
+  assert.equal(r.stato, 401);
+  assert.equal(r.corpo.esito, 'solo_registrati');
+  assert.equal(flow.ricevuti.length, 0);
+});
+
+// Revisione 0.58.0: i nonce in memoria duravano 4 minuti, la finestra del ponte 10.
+test('nonce in memoria: la stessa richiesta ripetuta dopo 6 minuti è rifiutata', async () => {
+  const dispositivi = creaTelefoniInMemoria();
+  const F = nuovoDispositivo('F');
+  void dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
+  const identita = creaIdentita({
+    dispositivi, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+    amministratori: [F.impronta], ora: () => orologio,
+  });
+  const env = { identita, accesso: creaAccesso({ identita, token: TOKEN, ora: () => orologio }), F };
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const flow = flowFinto();
+  const una = firmaInvio(C, bolla('x'), 'bolle');
+  assert.equal((await ponte(env, 'bolle', flow).gestisci(una)).stato, 202);
+  const prima = orologio;
+  orologio += 6 * 60 * 1000;
+  try {
+    assert.equal((await ponte(env, 'bolle', flow).gestisci(una)).corpo.esito, 'nonce_ripetuto');
+  } finally {
+    orologio = prima;
+  }
+  assert.equal(flow.ricevuti.length, 1);
+});
+
 test('senza firma, interruttore spento: passa come prima col token del flow, e si conta (la preparazione no)', async () => {
   const env = ambiente();
   const flow = flowFinto();

@@ -155,7 +155,9 @@ export function creaNonceVisti() {
     segna(nonce, ora) {
       for (const [n, scade] of visti) if (scade < ora) visti.delete(n);
       if (visti.has(nonce)) return false;
-      visti.set(nonce, ora + 2 * FINESTRA_MS);
+      // Il doppio della finestra più lunga, quella del ponte (10 minuti): con la
+      // sola finestra di 2 minuti un invio ripetuto fra 4 e 10 minuti passava.
+      visti.set(nonce, ora + 2 * Math.max(FINESTRA_MS, 10 * 60 * 1000));
       return true;
     },
   };
@@ -163,8 +165,8 @@ export function creaNonceVisti() {
 
 // In tabella: partizione = la fetta di 10 minuti dell'istante FIRMATO, riga = il
 // nonce. Una richiesta ripetuta ha lo stesso istante, quindi la stessa fetta, e
-// l'inserimento la rifiuta su qualunque istanza. Fuori dalla finestra di 2
-// minuti la firma è già scartata: le righe vecchie non servono più a niente, e
+// l'inserimento la rifiuta su qualunque istanza. Fuori dalla finestra (2
+// minuti, 10 per i ponti di Bolle e Foto) la firma è già scartata: le righe vecchie non servono più a niente, e
 // restano (punto aperto: la pulizia).
 export function creaNonceTabella(tabella) {
   return {
