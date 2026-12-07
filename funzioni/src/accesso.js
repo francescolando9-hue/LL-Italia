@@ -270,11 +270,19 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
   async function invita(p, chi) {
     const lp = await leggiPersona(p.persona);
     if (lp.rifiuto) return lp.rifiuto;
+    // Un invito aperto per persona (Designer, 19:44): quello di prima si annulla,
+    // anche se l'ha creato un'altra scheda.
+    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
+    for (const r of await identita.gestione.elenca('inviti')) {
+      if (r.Persona !== lp.persona.id || r.Annullato || usati.has(r.rk) || !(Date.parse(r.Scade) > ora())) continue;
+      await identita.gestione.scrivi('inviti', r.rk, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
+      await identita.registra(chi, 'invito annullato', firmaDi(lp.persona), 'sostituito da uno nuovo');
+    }
     const segreto = crypto.randomBytes(32).toString('base64url');
     const id = improntaInvito(segreto);
     const scade = new Date(ora() + SCADENZA_INVITO_MS).toISOString();
     await identita.gestione.scrivi('inviti', id, { Persona: lp.persona.id, Scade: scade, Creato: adessoIso(), CreatoDa: chi.firma });
-    await identita.registra(chi, 'invito creato', firmaDi(lp.persona), `scade ${scade}`);
+    await identita.registra(chi, 'invito creato', firmaDi(lp.persona), scade);
     return risposta(200, { esito: 'ok', invito: segreto, id, scade, persona: firmaDi(lp.persona) });
   }
 
@@ -326,8 +334,12 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     };
     if (riga) await identita.dispositivi.sposta(riga, 'abilitati', campi);
     else await identita.dispositivi.scrivi('abilitati', d.impronta, campi);
-    await identita.registra({ firma: firmaDi(lp.persona), dispositivo: nome }, 'invito usato', nome, `a ${firmaDi(lp.persona)}`);
-    return risposta(200, { esito: 'ok', nome, persona: firmaDi(lp.persona) });
+    const chiUsa = { firma: firmaDi(lp.persona), dispositivo: nome };
+    await identita.registra(chiUsa, 'invito usato', nome, `a ${firmaDi(lp.persona)}`);
+    // Un dispositivo che leggeva lo Stato fatture non smette (§3), come in
+    // abilita e assegna.
+    const acceso = riga ? await conservaStatoFatture(riga, lp.persona, chiUsa) : '';
+    return risposta(200, { esito: 'ok', nome, persona: firmaDi(lp.persona), acceso });
   }
 
   async function interruttore(p, chi) {

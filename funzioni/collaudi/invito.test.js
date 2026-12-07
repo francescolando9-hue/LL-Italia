@@ -54,7 +54,7 @@ async function ambiente() {
   const fai = (dev, azione, p) => accesso.gestisci(richiesta(dev, azione, p));
   const nuova = await fai(F, 'persona', { nome: 'Mario Rossi', ufficio: '', tipo: 'persona', moduli: ['bolle', 'foto'], ruoli: ['firma'] });
   assert.equal(nuova.corpo.esito, 'ok', JSON.stringify(nuova.corpo));
-  return { identita, accesso, gestione, F, fai, mario: nuova.corpo.persona.id };
+  return { identita, accesso, gestione, dispositivi, F, fai, mario: nuova.corpo.persona.id };
 }
 
 const accetta = (env, dev, invito, nome = `Telefono di prova ${dev.id}`) => env.fai(dev, 'accetta', { invito, nome, tipo: 'telefono', idDispositivo: `disp-${dev.id}-0001` });
@@ -140,13 +140,39 @@ test('chi non amministra non crea né annulla inviti; un registrato non consuma 
   assert.deepEqual([nessuno.stato, nessuno.corpo.esito], [404, 'persona_sconosciuta']);
 });
 
+test('un invito aperto per persona: il nuovo annulla il vecchio, e lo scrive nel registro', async () => {
+  const env = await ambiente();
+  const primo = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  const secondo = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  const x = await accetta(env, nuovoDispositivo('V1'), primo.invito);
+  assert.deepEqual([x.stato, x.corpo.esito], [410, 'invito_annullato']);
+  assert.equal((await accetta(env, nuovoDispositivo('V2'), secondo.invito)).corpo.esito, 'ok');
+  const reg = (await env.fai(env.F, 'registro')).corpo.registro;
+  assert.ok(reg.some(r => r.azione === 'invito annullato' && r.dettaglio === 'sostituito da uno nuovo'), JSON.stringify(reg.map(r => r.azione)));
+});
+
+test('un dispositivo che leggeva lo Stato fatture, accettato l\'invito, continua a leggerlo (§3)', async () => {
+  const env = await ambiente();
+  const S = nuovoDispositivo('S');
+  // Migrato dalla 0.50.0: abilitato senza persona, leggeva lo Stato fatture.
+  await env.dispositivi.scrivi('abilitati', S.impronta, {
+    ChiavePubblica: S.spki, IdDispositivo: 'disp-S-0001', NomeDichiarato: 'Inventato', Abilitato: '2026-12-04T10:05:00.000Z', Migrato: true, LeggevaStatoFatture: true,
+  });
+  const i = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  const a = await accetta(env, S, i.invito);
+  assert.deepEqual([a.stato, a.corpo.esito, a.corpo.acceso], [200, 'ok', 'stato-fatture'], JSON.stringify(a.corpo));
+  const s = (await env.fai(S, 'stato')).corpo;
+  assert.ok(s.registrato && s.moduli.includes('stato-fatture'), JSON.stringify(s.moduli));
+});
+
 test('il gestionale elenca solo gli inviti aperti, senza l\'invito', async () => {
   const env = await ambiente();
-  const aperto = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  // Nell'ordine: un invito nuovo annulla quello aperto della stessa persona.
   const usato = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
   await accetta(env, nuovoDispositivo('U'), usato.invito);
   const annullato = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
   await env.fai(env.F, 'annullaInvito', { invito: annullato.id });
+  const aperto = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
   const el = (await env.fai(env.F, 'elenco')).corpo;
   assert.deepEqual(el.inviti.map(x => x.id), [aperto.id]);
   assert.equal(el.inviti[0].persona, 'Mario Rossi');
