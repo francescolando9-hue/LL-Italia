@@ -281,8 +281,8 @@ async function main() {
         await F.pagina.waitForSelector(`[data-richiesta="${impP}"] .codice-letto`, { timeout: 20000 });
         // Il menù «Persona» resta su «Scegli…»: il QR dice quale richiesta è, non chi.
         await salva(F, `07-${dove}-gestione-richiesta-inquadrata`, tema, w, h);
-        if (!mobile) {
-          // Riserva 6 del Designer: la richiesta trovata non sposta le colonne.
+        {
+          // Riserve del Designer: la richiesta trovata non sposta le colonne (PC) e «Codice» sta all'altezza di «Persona» (PC e telefono).
           const misura = await F.pagina.evaluate(i => {
             const trovata = document.querySelector(`[data-richiesta="${i}"]`);
             const altra = [...document.querySelectorAll('[data-richiesta]')].find(e => e !== trovata);
@@ -290,7 +290,7 @@ async function main() {
             const alto = s => Math.round(trovata.querySelector(s).getBoundingClientRect().height);
             return { codice: et(trovata, 0), persona: et(trovata, 1), codiceSotto: altra ? et(altra, 0) : null, personaSotto: altra ? et(altra, 1) : null, altoCodice: alto('.codice-letto'), altoPersona: alto('select') };
           }, impP);
-          console.log('  misura 07 da PC:', JSON.stringify(misura));
+          console.log(`  misura 07 ${dove}:`, JSON.stringify(misura));
         }
         if (mobile) {
           await F.pagina.click(`[data-abilita="${impP}"]`);

@@ -13,7 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
-import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso } from './accesso.js';
+import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
 
 const PREFISSO_QR_STATO_FATTURE = 'LLISF1';
@@ -47,9 +47,31 @@ export function quandoIt(iso) {
   return giorno(d);
 }
 const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
-// La frase della connessione solo se il dispositivo è senza rete: un server
-// lento o irraggiungibile ha la sua (revisore).
-const frase = e => (e && e.caso === 'rete' ? FRASE_RETE : fraseAccesso(e));
+// Un salvataggio non riuscito nel gestionale: «Non salvato: » più la frase del
+// caso, corta, e il codice tecnico fra parentesi (scelta A del Responsabile
+// App del 07/12/2026, per la regola di gruppo «Un messaggio d'errore dice il
+// caso preciso»: niente frase unica per cause diverse). La frase della
+// connessione solo se il dispositivo è senza rete (revisore). Dove la frase
+// comune è lunga, qui ce n'è una corta per lo stesso caso.
+const FRASI_BREVI = {
+  non_raggiungibile: 'il server non si raggiunge, riprova fra poco.',
+  scaduta: 'il server non ha risposto in tempo, riprova.',
+  errore_gestione: 'il server non ce l\'ha fatta, riprova fra poco.',
+  errore_telefoni: 'il server non legge i dispositivi, riprova fra poco.',
+  errore_nonce: 'il server non ha controllato la richiesta, riprova fra poco.',
+  nonce_ripetuto: 'richiesta doppia, riprova.',
+  istante_fuori_finestra: 'l\'ora di questo dispositivo è sbagliata.',
+  inatteso: 'risposta inattesa del server.',
+};
+const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
+export function fraseGestione(e) {
+  if (e && e.caso === 'rete') return FRASE_RETE;
+  const caso = e && e.caso in FRASI_ACCESSO ? e.caso : 'inatteso';
+  const testo = FRASI_BREVI[caso] || minuscola(FRASI_ACCESSO[caso]);
+  const tecnico = tecnicoAccesso(e);
+  return `Non salvato: ${testo}${tecnico ? ` (${tecnico})` : ''}`;
+}
+const frase = fraseGestione;
 
 // --- Ordini e righe -------------------------------------------------------------
 // Le persone in ordine alfabetico, i servizi in fondo (scelta 5 approvata).

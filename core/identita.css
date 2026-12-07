@@ -45,6 +45,9 @@
 .g-campi .campo { margin: 10px 0 0; }
 .codice-scritto { width: 100%; text-transform: uppercase; letter-spacing: 0.12em; font-family: ui-monospace, Consolas, monospace; }
 .codice-letto { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.12em; }
+/* Il codice letto è alto quanto il menù accanto e senza margini, così
+   «Codice» e «Persona» stanno alla stessa altezza (Designer, telefono e PC). */
+.g-riga-trovata .codice-letto { box-sizing: border-box; display: flex; align-items: center; margin: 0; }
 .g-errore-riga { margin: 8px 0 0; padding: 8px 12px; font-size: 0.95rem; }
 .g-interruttore-riga .g-errore-riga { margin: 0 0 8px 40px; }
 .g-video { width: 100%; border-radius: var(--raggio); background: #000; }
@@ -117,7 +120,6 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
   .g-righe .g-riga .g-comandi { margin: 0; }
   .g-righe .g-riga .g-esito-riga { grid-column: 1 / -1; }
   .g-righe .g-riga-trovata { margin-left: -16px; }
-  .g-righe .g-riga-trovata .codice-letto { box-sizing: border-box; display: flex; align-items: center; margin: 0; }
   .g-righe-assegna .g-riga { grid-template-columns: minmax(0, 34ch) 260px auto; }
   /* Persone: elenco a sinistra (390 px) e persona aperta a destra. */
   .g-due-colonne { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 16px; align-items: start; }

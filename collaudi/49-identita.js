@@ -143,6 +143,20 @@ module.exports = {
     registro.controlla(`${esitiAccesso.length} esiti di rifiuto di accesso e identità, tutti con la loro frase`, esitiAccesso.length >= 20 && senzaFrase.length === 0, senzaFrase.join(', '));
     const senzaFraseInvio = DEGLI_INVII.filter(e => !frasiApp.invii.includes(e));
     registro.controlla(`${DEGLI_INVII.length} rifiuti dell'identità di un invio, tutti con la loro frase`, DEGLI_INVII.every(e => esitiAccesso.includes(e) || e === 'modulo_spento') && senzaFraseInvio.length === 0, senzaFraseInvio.join(', '));
+    // Il gestionale (scelta A del Responsabile, 07/12/2026): «Non salvato: » più
+    // la frase del caso e il codice fra parentesi; una frase per caso, mai la
+    // stessa per due casi; senza rete la frase della connessione, senza codice.
+    const gestione = await P.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const g = await import('./core/gestione.js');
+      const casi = Object.keys(a.FRASI_ACCESSO).filter(c => c !== 'rete');
+      return { frasi: casi.map(c => [c, g.fraseGestione({ caso: c, stato: 500 })]), rete: g.fraseGestione({ caso: 'rete' }) };
+    });
+    const maleGestione = gestione.frasi.filter(([c, f]) => !f.startsWith('Non salvato: ') || !f.includes(`(${c}, HTTP 500)`));
+    const testiGestione = gestione.frasi.map(([c, f]) => f.replace(` (${c}, HTTP 500)`, ''));
+    registro.controlla(`gestionale: ${gestione.frasi.length} casi, ognuno «Non salvato: …» col suo codice e una frase diversa; senza rete «serve la connessione», senza codice`,
+      gestione.frasi.length >= 20 && maleGestione.length === 0 && new Set(testiGestione).size === testiGestione.length && gestione.rete === 'Non salvato: serve la connessione. Riprova.',
+      JSON.stringify({ maleGestione, doppie: testiGestione.filter((x, i) => testiGestione.indexOf(x) !== i), rete: gestione.rete }));
     const senzaFraseLettura = DEGLI_INVII.filter(e => !frasiApp.letture.includes(e));
     registro.controlla(`${DEGLI_INVII.length} rifiuti dell'identità di una lettura, tutti con la loro frase`, senzaFraseLettura.length === 0, senzaFraseLettura.join(', '));
 

@@ -134,10 +134,15 @@ export const FRASI_ACCESSO = {
   inatteso: 'Il server ha risposto in modo inatteso.',
 };
 
+// Il motivo tecnico che va fra parentesi: il caso, lo stato HTTP, il campo.
+export function tecnicoAccesso(errore) {
+  return [errore && errore.caso, errore && errore.stato ? `HTTP ${errore.stato}` : '', errore && errore.campo ? `campo ${errore.campo}` : '']
+    .filter(Boolean).join(', ');
+}
+
 export function fraseAccesso(errore) {
   const caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
-  const tecnico = [errore && errore.caso, errore && errore.stato ? `HTTP ${errore.stato}` : '', errore && errore.campo ? `campo ${errore.campo}` : '']
-    .filter(Boolean).join(', ');
+  const tecnico = tecnicoAccesso(errore);
   return caso === 'rete' ? FRASI_ACCESSO.rete : `${FRASI_ACCESSO[caso]}${tecnico ? ` (${tecnico})` : ''}`;
 }
 
