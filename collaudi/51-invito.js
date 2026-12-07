@@ -183,8 +183,8 @@ module.exports = {
     await F2.waitForSelector('#gestione');
     await F2.click(`[data-apri="${mario.id}"] summary`);
     await F2.waitForSelector('.g-invito');
-    registro.controlla('altra scheda: niente QR, «Il QR si vede solo sul dispositivo che ha creato l\'invito.», Annulla sì e Copia no',
-      !(await F2.$('[data-qr-invito]')) && (await F2.$eval('#g-qr-altrove', e => e.innerText).catch(() => '')) === 'Il QR si vede solo sul dispositivo che ha creato l\'invito.'
+    registro.controlla('altra scheda: niente QR, «Il QR si vede solo nella finestra che ha creato l\'invito.», Annulla sì e Copia no',
+      !(await F2.$('[data-qr-invito]')) && (await F2.$eval('#g-qr-altrove', e => e.innerText).catch(() => '')) === 'Il QR si vede solo nella finestra che ha creato l\'invito.'
       && Boolean(await F2.$('.g-invito [data-annulla-invito]')) && !(await F2.$('.g-invito [data-copia-invito]')));
     await F2.close();
     const tabella = await gestione.elenca('inviti');

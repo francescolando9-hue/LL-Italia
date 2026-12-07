@@ -28,7 +28,7 @@ const SALVATO_MS = 3000;
 // usato, il riquadro sparisce e il dispositivo nuovo compare (Designer, 19:44).
 const RILETTURA_INVITO_MS = 10000;
 // Testi proposti qui e mandati al Designer (non nel suo passaggio).
-const FRASE_QR_ALTROVE = 'Il QR si vede solo sul dispositivo che ha creato l\'invito.';
+const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'invito.';
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
