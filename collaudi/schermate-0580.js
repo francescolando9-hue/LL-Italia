@@ -10,6 +10,10 @@
 //      riga «Invio: dal server dell'app, senza firma» (#via-ponte)
 //   05 Bolle, impostazioni di un dispositivo registrato: la stessa riga «con la firma»
 //   06 Foto, impostazioni di un dispositivo registrato
+//   07–11 l'invito (aggiunta della 0.58.0): persona con l'invito aperto (QR),
+//      «Inviti aperti», pagina d'arrivo prima e dopo, gestionale a invito usato
+//   12–17 solo al telefono: usato, scaduto, annullato, non valido, senza rete,
+//      già registrato
 //
 // NON è un collaudo (il nome non comincia con due cifre: esegui.js non lo
 // lancia). Si usa a mano:
@@ -226,6 +230,96 @@ async function main() {
         await vai(F, '#/foto/impostazioni', '#dati-tecnici');
         await datiTecniciAperti(F);
         await salva(F, `06-${dove}-foto-impostazioni-registrato`, tema, w, h, { inCima: false });
+
+        // --- L'invito (aggiunta della 0.58.0): per Marco Verdi.
+        const OSPITE = 'Marco Verdi';
+        const idOspite = idPersona(OSPITE);
+        await vai(F, '#/gestione', '#gestione');
+        if (mobile) await F.pagina.click(`details[data-apri="${idOspite}"] summary`);
+        else await F.pagina.click(`button[data-apri="${idOspite}"]`);
+        await F.pagina.waitForSelector(`[data-invita="${idOspite}"]`);
+        await F.pagina.click(`[data-invita="${idOspite}"]`);
+        await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg', { timeout: 10000 });
+        await F.pagina.$eval('.g-invito', e => e.scrollIntoView({ block: 'center' }));
+        await salva(F, `07-${dove}-gestione-invito-aperto`, tema, w, h, { inCima: false });
+        await F.pagina.$eval('#g-inviti', e => e.scrollIntoView({ block: 'center' }));
+        await salva(F, `08-${dove}-gestione-inviti-aperti`, tema, w, h, { inCima: mobile });
+        const link = await F.pagina.evaluate(async nome => {
+          const i = await import('./core/invito.js');
+          const id = document.querySelector('.g-invito').dataset.invito;
+          return i.linkInvito(i.segretoDi(id), nome);
+        }, OSPITE);
+        // Il dispositivo invitato: nuovo, mai configurato.
+        const nuovoOspite = async () => {
+          const t = await aiuto.nuovoTelefono(browser, mobile
+            ? { colorScheme: tema === 'scuro' ? 'dark' : 'light', viewport: { width: w, height: h }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Telefono di prova) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' }
+            : { colorScheme: tema === 'scuro' ? 'dark' : 'light', viewport: { width: w, height: h }, isMobile: false, hasTouch: false });
+          await t.pagina.goto(app.indirizzo + '/index.html');
+          await t.pagina.evaluate(scelta => window.temaApp.imposta(scelta), tema);
+          return t;
+        };
+        const apriInvito = async (t, l) => {
+          await t.pagina.goto(l);
+          await t.pagina.waitForSelector('#invito, #invito-caso', { timeout: 20000 });
+          await t.pagina.waitForTimeout(300);
+        };
+        const I = await nuovoOspite();
+        await apriInvito(I, link);
+        await salva(I, `09-${dove}-invito-arrivo`, tema, w, h);
+        await I.pagina.click('#invito-registra');
+        await I.pagina.waitForSelector('#reg-fatto', { timeout: 20000 });
+        await salva(I, `10-${dove}-invito-fatto`, tema, w, h);
+        await F.pagina.waitForSelector('#g-registrato', { timeout: 20000 }).catch(() => null);
+        await F.pagina.$eval(`.g-persona[data-persona="${idOspite}"]`, e => e.scrollIntoView({ block: 'center' })).catch(() => null);
+        await salva(F, `11-${dove}-gestione-invito-usato`, tema, w, h, { inCima: false });
+        raccogli(I);
+        await I.contesto.close();
+        if (mobile) {
+          // I casi, solo al telefono.
+          const caso = async (nome, l) => {
+            const t = await nuovoOspite();
+            await apriInvito(t, l);
+            if (await t.pagina.$('#invito-registra')) {
+              await t.pagina.click('#invito-registra');
+              await t.pagina.waitForSelector('#invito-caso, #invito-errore', { timeout: 20000 });
+            }
+            await salva(t, `${nome}-${dove}`, tema, w, h);
+            raccogli(t);
+            await t.contesto.close();
+          };
+          const nuovoLink = async () => {
+            await vai(F, '#/gestione', '#gestione');
+            await F.pagina.click(`details[data-apri="${idOspite}"] summary`);
+            await F.pagina.click(`[data-invita="${idOspite}"]`);
+            await F.pagina.waitForSelector('.g-invito');
+            return F.pagina.evaluate(async nome => {
+              const i = await import('./core/invito.js');
+              const id = document.querySelector('.g-invito').dataset.invito;
+              return { id, link: i.linkInvito(i.segretoDi(id), nome) };
+            }, OSPITE);
+          };
+          await caso('12-invito-usato', link);
+          const scad = await nuovoLink();
+          const g = identita.gestione;
+          await g.scrivi('inviti', scad.id, { ...(await g.leggi('inviti', scad.id)), Scade: new Date(Date.now() - 1000).toISOString() });
+          await caso('13-invito-scaduto', scad.link);
+          const ann = await nuovoLink();
+          await F.pagina.click(`#g-inviti [data-annulla-invito="${ann.id}"]`);
+          await F.pagina.waitForFunction(() => !document.querySelector('#g-inviti'));
+          await caso('14-invito-annullato', ann.link);
+          await caso('15-invito-non-valido', ann.link.replace(/([?&]i=)[A-Za-z0-9_-]{43}/, (_m, a) => `${a}${'A'.repeat(43)}`));
+          const ultimo = await nuovoLink();
+          const S = await nuovoOspite();
+          await apriInvito(S, ultimo.link);
+          await S.pagina.context().setOffline(true);
+          await S.pagina.click('#invito-registra');
+          await S.pagina.waitForSelector('#invito-errore', { timeout: 20000 });
+          await salva(S, `16-invito-senza-rete-${dove}`, tema, w, h);
+          await S.contesto.close();
+          // Già registrato: F stesso apre l'invito.
+          await apriInvito(F, ultimo.link);
+          await salva(F, `17-${dove}-invito-gia-registrato`, tema, w, h);
+        }
 
         raccogli(F);
         raccogli(N);

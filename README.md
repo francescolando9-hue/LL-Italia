@@ -358,6 +358,18 @@ Specifica «identità per dispositivo e gestionale», fase 1; grafica e testi de
 
 **Prova da telefono:** ⚙ → «Questo dispositivo» → «Registra questo dispositivo», un nome, «Chiedi la registrazione»; Francesco inquadra dal gestionale, sceglie la persona e abilita; «Controlla adesso». In ⚙ si legge «Questo dispositivo è di …» senza la tendina, e la home mostra solo i moduli di quella persona.
 
+## Registrazione con un invito (dalla 0.58.0)
+
+Un dispositivo nuovo si registra con un solo QR, già abilitato a nome della persona, senza passare dalle «Richieste in attesa». La registrazione di prima resta com'è. Grafica e testi del Designer del 07/12/2026; lato server le azioni `invita`, `annullaInvito` e `accetta` della funzione `accesso`; lato app `core/invito.js`.
+
+- **Nel gestionale**, nella persona aperta, sotto i dispositivi: «Invita un dispositivo». Al tocco, al suo posto, il riquadro «Invito per …» col QR, «Scade alle … · si usa una volta», «Copia il link» (diventa «✓ Copiato» per 3 secondi) e «Annulla l'invito». Un invito aperto per persona. Il riquadro «Inviti aperti (n)», sotto le richieste, c'è solo se ce n'è almeno uno: il nome apre la persona, «Annulla l'invito» si tocca una volta. Usato l'invito, il gestionale se ne accorge da solo (rilegge ogni 10 secondi): il riquadro sparisce e accanto al dispositivo nuovo compare «✓ Registrato» per 3 secondi.
+- **L'invito** vale 15 minuti e si usa una volta. Il server tiene solo l'impronta del segreto: il QR si rivede solo sulla scheda del browser che l'ha creato; altrove il riquadro lo dice e offre «Annulla l'invito».
+- **Il link** (`#/invito?i=…&f=…&q=…&t=…&n=…`) porta il segreto, l'indirizzo delle funzioni con la sua chiave, il codice di accesso dell'app e il nome della persona. Niente URL dei flow: Bolle e Foto passano dai ponti. È tutto dopo `#`, che il browser non manda a GitHub Pages; alla funzione il segreto va nel corpo della richiesta firmata. Appena letto, il link sparisce dalla barra e dalla cronologia.
+- **Il dispositivo invitato** (`#/invito`): «Registra questo dispositivo», «Invito per …», il nome del dispositivo già proposto («Telefono di …» o «PC di …»), «Registra» spento sotto i 3 caratteri. Riuscito: «Fatto: questo dispositivo è di …». L'indirizzo delle funzioni si salva come quello delle segnalazioni. Ogni caso ha la sua frase: scaduto, già usato, annullato (in giallo), non valido (in rosso), già registrato (in azzurro, e l'invito non si consuma); senza rete, la frase di oggi sotto «Registra».
+- **Collaudi:** `funzioni/collaudi/invito.test.js` e il collaudo 51.
+
+**Prova da telefono:** dal PC, gestionale → una persona → «Invita un dispositivo». Col telefono nuovo inquadra il QR, lascia il nome proposto, «Registra»: deve dire «Fatto: questo dispositivo è di …», e sul PC, entro 10 secondi, il riquadro sparisce e il telefono compare fra i dispositivi della persona. Lo stesso QR su un secondo telefono deve rispondere «L'invito è già stato usato…».
+
 ## Il fornitore da qualsiasi parte del nome (dalla 0.58.0)
 
 Nello Stato fatture il campo «Fornitore» trova il fornitore con un pezzo qualunque del nome, in qualunque punto, senza badare a maiuscole, accenti e punteggiatura («verde» trova «Calcestruzzi Monteverde Srl»). Minimo 3 lettere, come prima.

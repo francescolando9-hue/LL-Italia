@@ -12,9 +12,12 @@
 // con la sua correzione, maschera, percorso a zig-zag, blocchi interlacciati,
 // modo byte.
 //
-// Limiti dichiarati: versioni da 1 a 6 (il QR della richiesta è la 4), solo
-// modo byte, nessuna correzione degli errori sui dati (il QR è disegnato
-// pulito: un modulo sbagliato vuol dire un difetto, e deve fallire).
+// Limiti dichiarati: versioni da 1 a 6 (il QR della richiesta è la 4) e, dalla
+// 0.58.0, da 7 a 14 nei soli livelli L e M (il QR dell'invito porta un link
+// intero: in collaudo è sopra la 6), solo modo byte, nessuna correzione degli
+// errori sui dati (il QR è disegnato pulito: un modulo sbagliato vuol dire un
+// difetto, e deve fallire). Le tabelle nuove si provano da sole: con un numero
+// sbagliato il testo letto non è il link, e il collaudo fallisce.
 
 // [blocchi, totale, dati] per versione e livello (norma, tabella 9).
 const BLOCCHI = {
@@ -24,8 +27,19 @@ const BLOCCHI = {
   4: { L: [[1, 100, 80]], M: [[2, 50, 32]], Q: [[2, 50, 24]], H: [[4, 25, 9]] },
   5: { L: [[1, 134, 108]], M: [[2, 67, 43]], Q: [[2, 33, 15], [2, 34, 16]], H: [[2, 33, 11], [2, 34, 12]] },
   6: { L: [[2, 86, 68]], M: [[4, 43, 27]], Q: [[4, 43, 19]], H: [[4, 43, 15]] },
+  7: { L: [[2, 98, 78]], M: [[4, 49, 31]] },
+  8: { L: [[2, 121, 97]], M: [[2, 60, 38], [2, 61, 39]] },
+  9: { L: [[2, 146, 116]], M: [[3, 58, 36], [2, 59, 37]] },
+  10: { L: [[2, 86, 68], [2, 87, 69]], M: [[4, 69, 43], [1, 70, 44]] },
+  11: { L: [[4, 101, 81]], M: [[1, 80, 50], [4, 81, 51]] },
+  12: { L: [[2, 116, 92], [2, 117, 93]], M: [[6, 58, 36], [2, 59, 37]] },
+  13: { L: [[4, 133, 107]], M: [[8, 59, 37], [1, 60, 38]] },
+  14: { L: [[3, 145, 115], [1, 146, 116]], M: [[4, 64, 40], [5, 65, 41]] },
 };
-const ALLINEAMENTO = { 1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34] };
+const ALLINEAMENTO = {
+  1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34],
+  7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50], 11: [6, 30, 54], 12: [6, 32, 58], 13: [6, 34, 62], 14: [6, 26, 46, 66],
+};
 const LIVELLO = { 1: 'L', 0: 'M', 3: 'Q', 2: 'H' };
 
 const MASCHERE = [
@@ -82,6 +96,15 @@ function riservati(n, versione) {
       for (let i = -2; i <= 2; i += 1) for (let j = -2; j <= 2; j += 1) r[a + i][b + j] = true;
     }
   }
+  // Dalla versione 7: le due aree dell'informazione di versione (6×3).
+  if (versione >= 7) {
+    for (let i = 0; i < 6; i += 1) {
+      for (let j = n - 11; j <= n - 9; j += 1) {
+        r[i][j] = true;
+        r[j][i] = true;
+      }
+    }
+  }
   return r;
 }
 
@@ -108,6 +131,7 @@ function leggiQr(m) {
   const byte = [];
   for (let i = 0; i + 8 <= bit.length; i += 8) byte.push(bit.slice(i, i + 8).reduce((a, b) => (a << 1) | (b ? 1 : 0), 0));
   // Blocchi interlacciati: si prende la parte dati di ciascuno.
+  if (!BLOCCHI[versione][livello]) throw new Error(`versione ${versione} livello ${livello}: non gestito`);
   const blocchi = BLOCCHI[versione][livello].flatMap(([quanti, , dati]) => Array.from({ length: quanti }, () => ({ dati, byte: [] })));
   const massimo = Math.max(...blocchi.map(b => b.dati));
   let k = 0;
@@ -117,10 +141,50 @@ function leggiQr(m) {
   const prendi = (da, quanti) => flusso.slice(da, da + quanti).reduce((a, b) => (a << 1) | b, 0);
   const modo = prendi(0, 4);
   if (modo !== 0b0100) throw new Error(`modo ${modo.toString(2)} non gestito (solo byte)`);
-  const lunghezza = prendi(4, 8);
-  if (12 + lunghezza * 8 > flusso.length) throw new Error(`lunghezza ${lunghezza} oltre i dati`);
-  const testo = Buffer.from(Array.from({ length: lunghezza }, (_, i) => prendi(12 + i * 8, 8))).toString('utf8');
+  // Il contatore dei caratteri: 8 bit fino alla versione 9, 16 dalla 10.
+  const bitConta = versione >= 10 ? 16 : 8;
+  const lunghezza = prendi(4, bitConta);
+  const inizio = 4 + bitConta;
+  if (inizio + lunghezza * 8 > flusso.length) throw new Error(`lunghezza ${lunghezza} oltre i dati`);
+  const testo = Buffer.from(Array.from({ length: lunghezza }, (_, i) => prendi(inizio + i * 8, 8))).toString('utf8');
   return { testo, versione, livello, maschera, erroriFormato: errori };
 }
 
-module.exports = { leggiQr };
+// Il QR a video, campionato dai pixel dello schermo, e letto (dal collaudo 42;
+// qui dalla 0.58.0, perché lo usa anche il 51). `dove` è il contenitore
+// dell'SVG, disegnato con cellSize 4.
+async function leggiQrDalloSchermo(p, dove) {
+  const elemento = await p.$(`${dove} svg`);
+  // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
+  await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const png = await elemento.screenshot();
+  const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
+  const misura = await elemento.evaluate(s => s.getBoundingClientRect().width);
+  const matrice = await p.evaluate(async ({ dati, vb: lato }) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${dati}`;
+    await img.decode();
+    const tela = document.createElement('canvas');
+    tela.width = img.width;
+    tela.height = img.height;
+    const c = tela.getContext('2d');
+    c.drawImage(img, 0, 0);
+    const pixel = c.getImageData(0, 0, img.width, img.height).data;
+    // La griglia si ricava dai PIXEL: il riquadro scuro più esterno dà dove
+    // comincia il QR e quanto è largo; il modulo è di 4 unità del viewBox
+    // (cellSize 4). Così il margine non si presume dal codice: si misura.
+    const scala = img.width / lato;
+    const cella = 4 * scala;
+    const scuro = (x, y) => { const i = (y * img.width + x) * 4; return (pixel[i] + pixel[i + 1] + pixel[i + 2]) / 3 < 128; };
+    let sx = img.width, sy = img.height, ex = -1, ey = -1;
+    for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) if (scuro(x, y)) { sx = Math.min(sx, x); sy = Math.min(sy, y); ex = Math.max(ex, x); ey = Math.max(ey, y); }
+    const n = Math.round((ex - sx + 1) / cella);
+    const margini = [sx, sy, img.width - 1 - ex, img.height - 1 - ey].map(v => v / cella);
+    const righe = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => scuro(Math.floor(sx + (k + 0.5) * cella), Math.floor(sy + (r + 0.5) * cella))));
+    return { righe, margini };
+  }, { dati: png.toString('base64'), vb });
+  const pxModulo = (misura / vb) * 4;
+  return { ...leggiQr(matrice.righe), pxModulo, margineModuli: Math.min(...matrice.margini) };
+}
+
+module.exports = { leggiQr, leggiQrDalloSchermo };

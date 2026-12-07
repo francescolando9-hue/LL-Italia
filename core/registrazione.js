@@ -261,5 +261,6 @@ async function disegnaQr(contenitore, codice) {
 // solo la registrazione (§5). La guardia la monta la shell (core/app.js).
 export function guardiaRegistrazione(percorso) {
   if (!soloRegistratiAcceso() || registrato()) return '';
-  return ['#/registrazione', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
+  // Anche l'invito (0.58.0): è un altro modo di registrarsi.
+  return ['#/registrazione', '#/invito', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
 }

@@ -53,7 +53,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
-const { leggiQr } = require('./qr-lettore');
+const { leggiQrDalloSchermo: leggiQrSchermo } = require('./qr-lettore');
 const { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE } = require('./scansioni');
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
@@ -108,40 +108,8 @@ async function tessere(p, app) {
   return p.$$eval('.griglia-moduli .tessera', t => t.map(a => a.getAttribute('href')));
 }
 
-// Il QR a video, campionato dai pixel dello schermo, e letto.
-async function leggiQrDalloSchermo(p, dove = '#reg-qr') {
-  const elemento = await p.$(`${dove} svg`);
-  // Al centro dello schermo: la testata fissa non deve finire nell'immagine.
-  await elemento.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  const png = await elemento.screenshot();
-  const vb = await elemento.evaluate(s => s.viewBox.baseVal.width);
-  const misura = await elemento.evaluate(s => s.getBoundingClientRect().width);
-  const matrice = await p.evaluate(async ({ dati, vb: lato }) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${dati}`;
-    await img.decode();
-    const tela = document.createElement('canvas');
-    tela.width = img.width;
-    tela.height = img.height;
-    const c = tela.getContext('2d');
-    c.drawImage(img, 0, 0);
-    const pixel = c.getImageData(0, 0, img.width, img.height).data;
-    // La griglia si ricava dai PIXEL: il riquadro scuro più esterno dà dove
-    // comincia il QR e quanto è largo; il modulo è di 4 unità del viewBox
-    // (cellSize 4). Così il margine non si presume dal codice: si misura.
-    const scala = img.width / lato;
-    const cella = 4 * scala;
-    const scuro = (x, y) => { const i = (y * img.width + x) * 4; return (pixel[i] + pixel[i + 1] + pixel[i + 2]) / 3 < 128; };
-    let sx = img.width, sy = img.height, ex = -1, ey = -1;
-    for (let y = 0; y < img.height; y += 1) for (let x = 0; x < img.width; x += 1) if (scuro(x, y)) { sx = Math.min(sx, x); sy = Math.min(sy, y); ex = Math.max(ex, x); ey = Math.max(ey, y); }
-    const n = Math.round((ex - sx + 1) / cella);
-    const margini = [sx, sy, img.width - 1 - ex, img.height - 1 - ey].map(v => v / cella);
-    const righe = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => scuro(Math.floor(sx + (k + 0.5) * cella), Math.floor(sy + (r + 0.5) * cella))));
-    return { righe, margini };
-  }, { dati: png.toString('base64'), vb });
-  const pxModulo = (misura / vb) * 4;
-  return { ...leggiQr(matrice.righe), pxModulo, margineModuli: Math.min(...matrice.margini) };
-}
+// Il QR a video, campionato dai pixel dello schermo, e letto (collaudi/qr-lettore.js).
+const leggiQrDalloSchermo = (p, dove = '#reg-qr') => leggiQrSchermo(p, dove);
 
 // Misure da telefono e schermate, alle due misure.
 // Le zone da toccare: almeno 56 px (regola fissa del Designer, «Regole che non

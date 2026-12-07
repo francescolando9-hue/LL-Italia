@@ -15,12 +15,21 @@ import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
 import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
+import {
+  linkInvito, ricordaInvito, segretoDi, dimenticaInviti, disegnaQrInvito,
+} from './invito.js';
 
 const PREFISSO_QR_STATO_FATTURE = 'LLISF1';
 const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
 const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
 const SECONDO_TOCCO_MS = 5000;
 const SALVATO_MS = 3000;
+// Con un invito aperto da qui, il gestionale rilegge l'elenco ogni 10 secondi:
+// usato, il riquadro sparisce e il dispositivo nuovo compare (Designer, 19:44).
+const RILETTURA_INVITO_MS = 10000;
+// Testi proposti qui e mandati al Designer (non nel suo passaggio).
+const FRASE_QR_ALTROVE = 'Il QR si vede solo sul dispositivo che ha creato l’invito.';
+const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
 export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture' };
@@ -140,19 +149,62 @@ export async function vistaGestione(el) {
   const pc = daPc();
   if (pc) el.classList.add('vista-larga', 'vista-scorre');
   el.innerHTML = '<section class="scheda"><h2>Persone e dispositivi</h2><p class="tenue" id="g-lettura">Lettura&hellip;</p></section>';
-  const pagina = { dati: null, aperta: '', trovata: null, aggiungi: false, conferma: false };
+  const pagina = {
+    dati: null, aperta: '', trovata: null, aggiungi: false, conferma: false, attesi: {}, registrato: '',
+  };
   const viva = () => el.isConnected && el.querySelector('#gestione');
 
-  async function ricarica() {
+  // `silenziosa`: la rilettura mentre un invito è aperto. Se non riesce, la
+  // pagina resta com'è e si riprova al giro dopo.
+  async function ricarica(silenziosa = false) {
     try {
       pagina.dati = await chiamaAccesso('elenco');
     } catch (e) {
+      if (silenziosa) return false;
       el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseAccesso(e))}</p></section>
         <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
-      return;
+      return false;
     }
+    if (!Array.isArray(pagina.dati.inviti)) pagina.dati.inviti = [];
     if (pc && !pagina.aperta) pagina.aperta = '';
+    invitiChiusi();
     disegna();
+    if (!silenziosa) rileggiPiuTardi();
+    return true;
+  }
+
+  // Gli inviti creati da qui che non sono più aperti: se la persona ha un
+  // dispositivo nuovo, è stato usato e lo si segna «✓ Registrato».
+  function invitiChiusi() {
+    const aperti = pagina.dati.inviti.map(i => i.id);
+    for (const [id, prima] of Object.entries(pagina.attesi)) {
+      if (aperti.includes(id)) continue;
+      delete pagina.attesi[id];
+      const p = personaDi(prima.idPersona);
+      const nuovo = p && p.dispositivi.find(r => !prima.dispositivi.includes(r.dispositivo));
+      if (nuovo) pagina.registrato = nuovo.dispositivo;
+    }
+    dimenticaInviti(aperti);
+    // Un invito creato da qui in una visita di prima (QR ancora in memoria
+    // della scheda): lo si segue da adesso.
+    for (const i of pagina.dati.inviti) {
+      const p = personaDi(i.idPersona);
+      if (!pagina.attesi[i.id] && p && segretoDi(i.id)) pagina.attesi[i.id] = { idPersona: p.id, dispositivi: p.dispositivi.map(d => d.dispositivo) };
+    }
+  }
+
+  let rilettura = null;
+  function rileggiPiuTardi() {
+    clearTimeout(rilettura);
+    if (!Object.keys(pagina.attesi).length) return;
+    rilettura = setTimeout(async () => {
+      if (!viva()) return;
+      // Non si ridisegna sotto le dita: con un campo aperto si aspetta il giro dopo.
+      const scrive = el.querySelector('.g-aperto input, #g-form-aggiungi, [data-conferma="si"]') || pagina.conferma || lettoreAttivo
+        || [...el.querySelectorAll('input[type="text"]')].some(c => c.value.trim());
+      if (!scrive) await ricarica(true);
+      rileggiPiuTardi();
+    }, RILETTURA_INVITO_MS);
   }
 
   const personaDi = id => pagina.dati.persone.find(p => p.id === id);
@@ -189,6 +241,42 @@ export async function vistaGestione(el) {
     </section>`;
   }
 
+  // --- Inviti aperti (c'è solo se ce n'è almeno uno; Designer, 19:44)
+  const scadeAlle = iso => `scade alle ${ora(new Date(iso))}`;
+  function sezioneInviti() {
+    const inviti = pagina.dati.inviti;
+    if (!inviti.length) return '';
+    return `<section class="scheda" id="g-inviti">
+      <h2>Inviti aperti <span class="g-conta">(${inviti.length})</span></h2>
+      <div class="g-righe-inviti">${inviti.map(i => `<div class="g-riga g-riga-invito" data-invito-aperto="${h(i.id)}">
+        <div><button type="button" class="g-nome-invito" data-apri-invito="${h(i.idPersona)}">${h(i.persona)}</button><span class="g-riga-sotto">${h(scadeAlle(i.scade))}</span></div>
+        <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(i.id)}">Annulla l'invito</button></div>
+        <div class="g-esito-riga"></div>
+      </div>`).join('')}</div>
+    </section>`;
+  }
+  // Il riquadro dell'invito dentro la persona, al posto di «Invita».
+  function riquadroInvito(p, inv) {
+    const segreto = segretoDi(inv.id);
+    const link = segreto ? linkInvito(segreto, p.firma) : '';
+    return `<div class="g-invito" data-invito="${h(inv.id)}">
+      <h3>Invito per ${h(p.firma)}</h3>
+      ${link ? `<div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>` : `<p class="tenue" id="g-qr-altrove">${h(FRASE_QR_ALTROVE)}</p>`}
+      <p class="tenue g-invito-scade">${h(`${scadeAlle(inv.scade).replace(/^s/, 'S')} · si usa una volta`)}</p>
+      <div class="g-comandi">
+        ${link ? '<button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>' : ''}
+        <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
+      </div>
+      <div class="g-esito-riga"></div>
+    </div>`;
+  }
+  function invitoPersona(p) {
+    const inv = pagina.dati.inviti.find(i => i.idPersona === p.id);
+    if (inv) return riquadroInvito(p, inv);
+    if (!p.attiva) return '';
+    return `<div class="g-invita-riga"><button class="btn btn-secondario btn-riga" type="button" data-invita="${h(p.id)}">Invita un dispositivo</button><div class="g-esito-riga"></div></div>`;
+  }
+
   // --- Da assegnare (c'è solo finché ne resta uno)
   function sezioneDaAssegnare() {
     const d = pagina.dati;
@@ -214,7 +302,7 @@ export async function vistaGestione(el) {
   }
   function rigaDispositivo(r) {
     return `<div class="g-riga g-dispositivo" data-dispositivo="${h(r.dispositivo)}">
-      <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
+      <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span>${pagina.registrato === r.dispositivo ? `<span class="g-salvato g-registrato" id="g-registrato">${SPUNTA}Registrato</span>` : ''}<span class="g-riga-sotto">${h([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
       <div class="g-comandi">
         <button class="btn btn-secondario btn-riga" type="button" data-rinomina="${h(r.dispositivo)}">Rinomina</button>
         <button class="btn btn-secondario btn-riga" type="button" data-riassegna="${h(r.dispositivo)}">Riassegna</button>
@@ -234,7 +322,7 @@ export async function vistaGestione(el) {
     return `<div class="g-persona" data-persona="${h(p.id)}">
       <div class="g-sezione"><h3>Moduli</h3>${moduli}</div>
       <div class="g-sezione"><h3>Ruoli</h3>${ruoli}</div>
-      <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}</div>
+      <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}${invitoPersona(p)}</div>
       <div class="g-fondo-persona">
         ${p.attiva
     ? '<button class="btn btn-secondario btn-riga btn-distruttivo" type="button" data-disattiva>Disattiva la persona</button>'
@@ -309,6 +397,7 @@ export async function vistaGestione(el) {
       <div id="gestione">
       <h2 class="g-titolo-pagina">Persone e dispositivi</h2>
       ${sezioneRichieste()}
+      ${sezioneInviti()}
       ${sezioneDaAssegnare()}
       ${sezionePersone()}
       ${sezioneInterruttore()}
@@ -413,6 +502,86 @@ export async function vistaGestione(el) {
 
   function collega() {
     if (!viva()) return;
+    // L'invito usato: «✓ Registrato» accanto al dispositivo nuovo per 3 secondi.
+    if (pagina.registrato) {
+      setTimeout(() => {
+        pagina.registrato = '';
+        const s = el.querySelector('#g-registrato');
+        if (s) s.remove();
+      }, SALVATO_MS);
+    }
+    // I QR degli inviti creati da qui.
+    for (const q of el.querySelectorAll('[data-qr-invito]')) {
+      const box = q.closest('.g-invito');
+      const p = personaDi(box.closest('.g-persona').dataset.persona);
+      disegnaQrInvito(q, linkInvito(segretoDi(q.dataset.qrInvito), p.firma));
+    }
+    // Invita un dispositivo
+    for (const b of el.querySelectorAll('[data-invita]')) {
+      b.onclick = async () => {
+        const riga = b.closest('.g-invita-riga');
+        const p = personaDi(b.dataset.invita);
+        b.disabled = true;
+        esitoSotto(riga, '');
+        try {
+          const r = await chiamaAccesso('invita', { persona: p.id });
+          ricordaInvito(r.id, r.invito);
+          pagina.attesi[r.id] = { idPersona: p.id, dispositivi: p.dispositivi.map(d => d.dispositivo) };
+          pagina.dati.inviti = [...pagina.dati.inviti.filter(i => i.idPersona !== p.id), { id: r.id, persona: r.persona || p.firma, idPersona: p.id, scade: r.scade }]
+            .sort((a, c) => a.scade.localeCompare(c.scade));
+          disegna();
+          rileggiPiuTardi();
+        } catch (e) {
+          esitoSotto(riga, frase(e));
+          b.disabled = false;
+        }
+      };
+    }
+    // Copia il link: «✓ Copiato» per 3 secondi.
+    for (const b of el.querySelectorAll('[data-copia-invito]')) {
+      b.onclick = async () => {
+        const box = b.closest('.g-invito');
+        const p = personaDi(box.closest('.g-persona').dataset.persona);
+        esitoSotto(box, '');
+        try {
+          await navigator.clipboard.writeText(linkInvito(segretoDi(box.dataset.invito), p.firma));
+        } catch {
+          esitoSotto(box, FRASE_COPIA_NO);
+          return;
+        }
+        b.textContent = '✓ Copiato';
+        setTimeout(() => { if (b.isConnected) b.textContent = 'Copia il link'; }, SALVATO_MS);
+      };
+    }
+    // Annulla l'invito: un tocco (dal riquadro della persona o da «Inviti aperti»).
+    for (const b of el.querySelectorAll('[data-annulla-invito]')) {
+      b.onclick = async () => {
+        const riga = b.closest('.g-invito, .g-riga-invito');
+        const id = b.dataset.annullaInvito;
+        b.disabled = true;
+        esitoSotto(riga, '');
+        try {
+          await chiamaAccesso('annullaInvito', { invito: id });
+          delete pagina.attesi[id];
+          pagina.dati.inviti = pagina.dati.inviti.filter(i => i.id !== id);
+          dimenticaInviti(pagina.dati.inviti.map(i => i.id));
+          disegna();
+        } catch (e) {
+          esitoSotto(riga, frase(e));
+          b.disabled = false;
+        }
+      };
+    }
+    // Il nome in «Inviti aperti» apre la persona.
+    for (const b of el.querySelectorAll('[data-apri-invito]')) {
+      b.onclick = () => {
+        pagina.aperta = b.dataset.apriInvito;
+        disegna();
+        const dove = el.querySelector(`.g-persona[data-persona="${CSS.escape(pagina.aperta)}"] .g-invito`)
+          || el.querySelector(`.g-persona[data-persona="${CSS.escape(pagina.aperta)}"]`);
+        if (dove) dove.scrollIntoView({ block: 'center' });
+      };
+    }
     // Inquadra
     const inquadra = el.querySelector('#g-inquadra');
     inquadra.onclick = async () => {

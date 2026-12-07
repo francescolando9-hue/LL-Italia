@@ -91,6 +91,7 @@ const RISORSE = [
   './core/ponte.js',
   './core/registrazione.js',
   './core/gestione.js',
+  './core/invito.js',
   './core/identita.css',
   './modules/stato-fatture/index.js',
   './modules/stato-fatture/servizio.js',

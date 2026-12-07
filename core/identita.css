@@ -105,6 +105,23 @@ details.g-chiusa > summary::-webkit-details-marker { display: none; }
 details.g-chiusa > summary::after { content: '\203A'; margin-left: auto; font-size: 1.4rem; color: var(--app-testo-2); }
 details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 
+/* --- Gli inviti (0.58.0; Designer, 07/12/2026 19:44) ----------------------- */
+.g-invita-riga { margin-top: 10px; }
+.g-invita-riga .btn { width: auto; }
+.g-invito { background: var(--app-tenue); border-left: 4px solid var(--app-bordo-azione); border-radius: 0 var(--raggio) var(--raggio) 0; padding: 12px; margin: 10px 0 0; }
+.g-invito h3 { margin: 0 0 8px; }
+/* Il QR: nero su bianco nei due temi, 4 moduli di margine dentro il disegno,
+   5 px a modulo al telefono e 10 dal PC (--moduli = moduli + 8 di margine). */
+/* Al telefono lo spazio è poco: il QR esce nel margine interno del riquadro
+   (il suo bianco è già il margine di 4 moduli). */
+.qr-invito { background: #fff; display: flex; justify-content: center; margin: 8px -12px; width: calc(var(--moduli, 49) * 5px); max-width: calc(100% + 24px); }
+.qr-invito svg { display: block; width: 100%; height: auto; }
+.g-invito-scade { margin: 4px 0 8px; }
+.g-invito .g-comandi .btn { width: auto; }
+.g-nome-invito { background: none; border: 0; padding: 0; min-height: var(--tocco); font: inherit; font-weight: 650; color: var(--app-testo); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.g-riga-invito .g-riga-sotto { display: block; }
+.g-registrato { margin-left: 8px; }
+
 .g-persone-pc { margin-bottom: 16px; }
 .g-titolo-pc { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; }
 .g-aggiungi, .g-elenco + #g-aggiungi { margin-top: 8px; }
@@ -113,6 +130,10 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 @media (min-width: 1024px) {
   #gestione { max-width: 1240px; }
   .qr-registrazione svg { width: 492px; height: 492px; }
+  .qr-invito { width: calc(var(--moduli, 49) * 10px); }
+  .g-righe-inviti .g-riga-invito { display: grid; grid-template-columns: minmax(0, 34ch) auto; justify-content: start; gap: 8px 24px; align-items: center; }
+  .g-righe-inviti .g-riga-invito .g-comandi { margin: 0; }
+  .g-righe-inviti .g-riga-invito .g-esito-riga { grid-column: 1 / -1; }
   /* Righe accostate a sinistra: niente vuoto largo fra il nome e i campi. */
   .g-righe .g-riga { display: grid; grid-template-columns: minmax(0, 34ch) 7.5em 260px auto; justify-content: start; gap: 12px 24px; align-items: end; }
   .g-righe .g-riga .campo { margin: 0; }

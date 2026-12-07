@@ -131,6 +131,11 @@ export const FRASI_ACCESSO = {
   filtro_non_attivo: 'Il filtro delle fatture non è ancora attivo: aspetta la colonna dall\'area Fatture.',
   errore_gestione: 'Il server non è riuscito a salvare: riprova fra qualche minuto.',
   errore_avvio: 'Il server della registrazione non è partito: avvisa Francesco.',
+  // Gli inviti (dalla 0.58.0; testi del Designer del 07/12/2026 19:44).
+  invito_scaduto: 'L\'invito è scaduto: chiedine uno nuovo a Francesco.',
+  invito_usato: 'L\'invito è già stato usato: chiedine uno nuovo a Francesco.',
+  invito_annullato: 'L\'invito è stato annullato: chiedine uno nuovo a Francesco.',
+  invito_non_valido: 'L\'invito non è valido: fatti mandare di nuovo il link o il QR.',
   inatteso: 'Il server ha risposto in modo inatteso.',
 };
 
@@ -180,13 +185,16 @@ export async function chiamaAccesso(azione, parametri = {}) {
   if (manca) throw errore(manca);
   if (navigator.onLine === false) throw errore('rete');
   const { indirizzo, token } = indirizzoAccesso();
-  const chiave = await chiaveTelefono({ crea: azione === 'chiedi' });
+  // Chiedere la registrazione e accettare un invito (dalla 0.58.0) creano la
+  // chiave se manca e la mandano al server.
+  const nuova = azione === 'chiedi' || azione === 'accetta';
+  const chiave = await chiaveTelefono({ crea: nuova });
   if (!chiave) throw errore('telefono_sconosciuto');
   const corpo = {
     token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
-  if (azione === 'chiedi') corpo.chiavePubblica = chiave.spki;
+  if (nuova) corpo.chiavePubblica = chiave.spki;
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
