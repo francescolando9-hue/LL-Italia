@@ -22,6 +22,9 @@ import { impostazioniApp } from '../../core/impostazioni.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
+import {
+  conFirma, segnaNonRegistrato, registrato, salvaStatoAccesso, ESITI_NON_REGISTRATO,
+} from '../../core/accesso.js';
 import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '../../core/coda-invio.js';
 
 // I rifiuti che non cambiano ritentando: un passo così, rimandato all'infinito,
@@ -50,6 +53,30 @@ export const RIFIUTI_DEFINITIVI = {
   // stata qui). Succede quando la segnalazione è stata tolta in ufficio.
   segnalazione_tolta: 'Non registrato: la segnalazione non c’è più in ufficio.',
 };
+
+// I rifiuti dell'identità (dalla 0.57.0): si ritenta, perché non dipendono dal
+// passo ma dal dispositivo, e Francesco può rimediare dal gestionale. Una
+// frase per caso (il collaudo 49 controlla che ogni esito abbia la sua).
+export const RIFIUTI_IDENTITA = {
+  modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco. Resta in coda e riparte quando le riaccende.',
+  solo_registrati: 'Il server accetta solo dispositivi registrati: registra questo dispositivo dalle impostazioni. Resta in coda.',
+  dispositivo_non_registrato: 'Il server non riconosce più questo dispositivo come registrato: si riprova senza la sua firma.',
+  telefono_sconosciuto: 'Il server non conosce questo dispositivo: si riprova senza la sua firma.',
+  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: si riprova senza.',
+  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata di più di 2 minuti: correggila, poi si riprova.',
+  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: si riprova.',
+};
+
+// La frase di un rifiuto dell'identità, o ''. Un dispositivo che il server non
+// riconosce più si segna non registrato: il tentativo dopo parte senza firma.
+export function rifiutoIdentita(esito, firmato) {
+  if (!RIFIUTI_IDENTITA[esito]) return '';
+  if (firmato && ESITI_NON_REGISTRATO.includes(esito)) segnaNonRegistrato();
+  // Il server dice che l'interruttore è acceso: lo sa anche la guardia, che
+  // porta alla registrazione invece di lasciar riempire una coda che non parte.
+  if (esito === 'solo_registrati') salvaStatoAccesso({ soloRegistrati: true, soloDaRifiuto: new Date().toISOString() });
+  return RIFIUTI_IDENTITA[esito];
+}
 
 // L'apertura di questa segnalazione aspetta ancora di partire da questo
 // telefono? Una inviata (anche rifiutata) non conta: o il server la conosce,
@@ -221,7 +248,9 @@ async function inviaSingola(record) {
   const attesa = attesaDelPasso(record, await coda.elenca());
   if (attesa === 'rifiutato') return { rifiutato: eTodo(record) ? 'todo_passo_rifiutato' : 'passo_non_registrato' };
   if (attesa === 'in_attesa') throw new Error(MESSAGGIO_ATTESA_PASSO);
-  const corpo = await corpoInvio(record, impostazioni, await idDispositivo(), await versioneApp());
+  // Dalla 0.57.0 la firma del dispositivo registrato, fatta a ogni tentativo
+  // (vale 2 minuti e il nonce è uno per richiesta).
+  const corpo = await conFirma(await corpoInvio(record, impostazioni, await idDispositivo(), await versioneApp()), 'segnalazioni');
   let risposta;
   try {
     risposta = await fetchConScadenza(normalizzaEndpoint(impostazioni.endpoint), {
@@ -237,6 +266,8 @@ async function inviaSingola(record) {
   }
   const esito = await leggiEsito(risposta);
   if (RIFIUTI_DEFINITIVI[esito]) return { rifiutato: esito };
+  const identita = rifiutoIdentita(esito, Boolean(corpo.firmaDispositivo));
+  if (identita) throw new Error(identita);
   if (risposta.status === 409 && esito === 'segnalazione_sconosciuta') {
     // Dalla 0.49.1: si aspetta solo se l'apertura è ancora in coda su questo
     // telefono. Altrimenti la segnalazione in ufficio non c'è più (tolta, come le
@@ -284,8 +315,12 @@ export function leggiElenco() {
     const risposta = await fetchConScadenza(normalizzaEndpoint(impostazioni.endpointElenco), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: impostazioni.token, operatore: impostazioniApp.autore }),
+      body: JSON.stringify(await conFirma({ token: impostazioni.token, operatore: impostazioniApp.autore }, 'segnalazioni-elenco')),
     }, 60000);
+    if (!risposta.ok) {
+      const identita = rifiutoIdentita(await leggiEsito(risposta), registrato());
+      if (identita) throw new Error(identita);
+    }
     if (!risposta.ok) throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.segnalazioni)) throw new Error('Risposta dell’elenco non leggibile');
@@ -302,9 +337,12 @@ export async function leggiStoria(idSegnalazione) {
     const risposta = await fetchConScadenza(normalizzaEndpoint(impostazioni.endpointElenco), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: impostazioni.token, operatore: impostazioniApp.autore, idSegnalazione }),
+      body: JSON.stringify(await conFirma({ token: impostazioni.token, operatore: impostazioniApp.autore, idSegnalazione }, 'segnalazioni-elenco')),
     }, 60000);
-    if (!risposta.ok) return storiaSalvata(idSegnalazione);
+    if (!risposta.ok) {
+      rifiutoIdentita(await leggiEsito(risposta), registrato());
+      return storiaSalvata(idSegnalazione);
+    }
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.interventi)) return storiaSalvata(idSegnalazione);
     // Dalla 0.48.0 anche i to do (null se le funzioni non li hanno letti, o

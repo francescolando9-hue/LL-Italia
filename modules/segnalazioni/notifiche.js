@@ -18,6 +18,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import { daPc } from '../../core/schermo.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
+import { conFirma } from '../../core/accesso.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 const CHIAVE = 'llitalia.notifiche';
@@ -112,7 +113,8 @@ async function chiedi(corpo) {
   const risposta = await fetchConScadenza(normalizzaEndpoint(i.endpointElenco), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: i.token, ...corpo }),
+    // Dalla 0.57.0 firmata dal dispositivo registrato: l'iscrizione è della sua persona.
+    body: JSON.stringify(await conFirma({ token: i.token, ...corpo }, 'segnalazioni-elenco')),
   }, 30000);
   let dati = null;
   try { dati = await risposta.json(); } catch { dati = null; }

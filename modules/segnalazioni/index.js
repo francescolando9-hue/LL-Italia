@@ -24,6 +24,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { creaVistaPc } from './da-pc.js';
@@ -71,8 +72,12 @@ function assicuraStile() {
 // --- Piccoli aiuti ---------------------------------------------------------------
 
 const io = () => impostazioniApp.autore;
-export const puoAprire = nome => POSSONO_APRIRE.includes(nome);
-export const coordina = nome => COORDINANO.includes(nome);
+// Dalla 0.57.0, su un dispositivo registrato (sempre chiamate col nome di chi
+// usa l'app): i ruoli della persona (`apre`, `coordina`), che il server
+// ricontrolla dalla firma. Non registrato: gli elenchi di prima.
+const daPersona = nome => personaDelDispositivo() && personaDelDispositivo().firma === nome;
+export const puoAprire = nome => (daPersona(nome) ? haRuolo('apre') : POSSONO_APRIRE.includes(nome));
+export const coordina = nome => (daPersona(nome) ? haRuolo('coordina') : COORDINANO.includes(nome));
 
 // Le date dal server sono 14 cifre AAAAMMGGHHMMSS (il server non passa mai al
 // connettore un valore che somigli a una data). A video «GG/MM/AAAA alle HH:MM».
@@ -1547,6 +1552,11 @@ export default {
   titolo: 'Segnalazioni',
   descrizione: 'Problemi negli alloggi e nelle parti comuni: chi apre, chi passa, chi chiude',
   icona: '📋',
+  // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
+  // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
+  // L'indirizzo del server lo dà comunque (registraAccessoServer, qui sotto):
+  // serve alla registrazione e agli altri moduli.
+  visibile: () => moduloAcceso('segnalazioni'),
   // La sua parte nel QR di configurazione completo (dalla 0.46.0).
   configurazione,
   registra(registraRotta) {

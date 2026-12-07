@@ -61,7 +61,8 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       registrato: c.registrato,
       abilitato: c.abilitato,
       amministra: c.amministra,
-      dispositivo: { nome: riga.Nome || '', tipo: riga.Tipo || '' },
+      // `abilitato` (dalla grafica della 0.57.0): «registrato il …» in Impostazioni.
+      dispositivo: { nome: riga.Nome || '', tipo: riga.Tipo || '', abilitato: riga.Abilitato || '' },
       persona: c.persona && c.registrato ? {
         id: c.persona.id, nome: c.persona.nome, ufficio: c.persona.ufficio, tipo: c.persona.tipo, firma: c.firma,
       } : null,

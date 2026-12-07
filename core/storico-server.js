@@ -20,6 +20,7 @@
 // nel ritorno della 0.46.0.
 import { idDispositivo } from './dispositivo.js';
 import { fetchConScadenza } from './coda-invio.js';
+import { conFirma } from './accesso.js';
 
 let accesso = () => null;
 
@@ -69,7 +70,7 @@ export async function leggiInviiDalServer(tipo) {
     risposta = await fetchConScadenza(a.indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: a.token, storico: tipo, idDispositivo: await idDispositivo() }),
+      body: JSON.stringify(await conFirma({ token: a.token, storico: tipo, idDispositivo: await idDispositivo() }, 'segnalazioni-elenco')),
     }, 60000);
   } catch {
     throw errore('senza_rete', FRASI_STORICO.senza_rete);

@@ -400,11 +400,24 @@ export function creaIdentita({
     if (!n) return;
     const chiave = `${Buffer.from(n, 'utf8').toString('hex')}-${id}`;
     const adesso = ora();
-    if (adesso - (scrittiSenzaRegistrazione.get(chiave) || 0) < OGNI_SENZA_REGISTRAZIONE_MS) return;
-    scrittiSenzaRegistrazione.set(chiave, adesso);
+    // Gli invii si contano in memoria e si sommano alla riga quando si scrive
+    // (al massimo ogni ora per istanza). Il numero è per difetto: gli invii
+    // contati da un'istanza che si spegne prima di scrivere si perdono.
+    const s = scrittiSenzaRegistrazione.get(chiave) || { scritto: 0, daSommare: 0 };
+    s.daSommare += 1;
+    scrittiSenzaRegistrazione.set(chiave, s);
+    if (adesso - s.scritto < OGNI_SENZA_REGISTRAZIONE_MS) return;
+    const daSommare = s.daSommare;
+    s.scritto = adesso;
+    s.daSommare = 0;
     try {
-      await senzaRegistrazione.scrivi('usi', chiave, { Nome: n, IdDispositivo: id, Servizio: servizio, Ultimo: new Date(adesso).toISOString() });
+      const prima = await senzaRegistrazione.leggi('usi', chiave);
+      const invii = (prima && Number(prima.Invii)) || 0;
+      await senzaRegistrazione.scrivi('usi', chiave, {
+        Nome: n, IdDispositivo: id, Servizio: servizio, Ultimo: new Date(adesso).toISOString(), Invii: invii + daSommare,
+      });
     } catch (e) {
+      s.daSommare += daSommare;
       log.registra('senza_registrazione', e);
     }
   }
@@ -414,7 +427,7 @@ export function creaIdentita({
     const dal = ora() - GIORNI_SENZA_REGISTRAZIONE * 86400000;
     return (await senzaRegistrazione.elenca('usi'))
       .filter(r => Date.parse(r.Ultimo) >= dal)
-      .map(r => ({ nome: r.Nome || '', servizio: r.Servizio || '', ultimo: r.Ultimo || '' }))
+      .map(r => ({ nome: r.Nome || '', servizio: r.Servizio || '', ultimo: r.Ultimo || '', invii: Number(r.Invii) || 0 }))
       .sort((a, b) => b.ultimo.localeCompare(a.ultimo));
   }
 

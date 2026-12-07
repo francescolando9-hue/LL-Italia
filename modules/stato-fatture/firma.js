@@ -1,24 +1,15 @@
-// La stringa che il telefono firma (dalla 0.50.0). È la SECONDA copia di
-// `testoDaFirmare` di funzioni/src/stato-fatture.js: le funzioni girano su
-// Azure e l'app nel browser, e non condividono file. Il collaudo 42 le
-// confronta su più richieste: se divergono, nessuna firma passa più, e il
-// collaudo lo dice prima del telefono.
-export const VERSIONE_FIRMA = 'llitalia-stato-fatture-1';
+// La stringa che il dispositivo firma per lo Stato fatture.
+//
+// Dalla 0.57.0 è la firma unica dell'app, `llitalia-1` (core/firma.js,
+// specifica identità §4); la funzione `stato-fatture` accetta ancora anche la
+// vecchia `llitalia-stato-fatture-1` della 0.50.0, per i telefoni non
+// aggiornati. Il collaudo 42 confronta la stringa di qui con
+// `testoDaFirmareUnica` delle funzioni, il 49 quella di core/firma.js con
+// funzioni/src/identita.js.
+export { VERSIONE_FIRMA, ordinato, testoDaFirmare } from '../../core/firma.js';
 
 // L'alfabeto del codice della richiesta: SECONDA copia di quello delle
 // funzioni (senza 0/O, 1/I/L, 8/B, perché il codice si scrive anche a mano).
 // Il collaudo 42 le confronta.
 export const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
 export const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
-
-export function ordinato(v) {
-  if (Array.isArray(v)) return v.map(ordinato);
-  if (v && typeof v === 'object') {
-    return Object.fromEntries(Object.keys(v).sort().map(k => [k, ordinato(v[k])]));
-  }
-  return v;
-}
-
-export function testoDaFirmare({ azione, impronta, istante, nonce, parametri }) {
-  return `${VERSIONE_FIRMA}\n${JSON.stringify(ordinato({ azione, impronta, istante, nonce, parametri: parametri || {} }))}`;
-}

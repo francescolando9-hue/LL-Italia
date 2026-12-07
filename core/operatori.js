@@ -61,7 +61,8 @@ export function confrontaOperatori(a, b) {
 // vedere con «Tocca a te» ciò che le è stato passato. Può aprire segnalazioni.
 // Ma ogni uso che presuppone una persona la esclude, da qui:
 //   - non firma bolle né foto (core/impostazioni.js, `impostazioniApp.firma`);
-//   - non chiede lo Stato fatture (modules/stato-fatture, `NOMI_RICHIESTA`);
+//   - non legge lo Stato fatture (dalla 0.57.0 lo decide il ruolo della persona
+//     nel gestionale, non un nome scelto sul telefono);
 //   - non fa nascere il to do automatico (modules/segnalazioni/todo.js e, lato
 //     server, funzioni/src/todo.js, `SENZA_TODO`: funzioni/collaudi/riunione.test.js
 //     li confronta).

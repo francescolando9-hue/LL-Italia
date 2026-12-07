@@ -1,5 +1,9 @@
 // Bootstrap della shell: registro moduli, rotte, service worker.
-import { avviaRouter, registraRotta, naviga, ridisegnaRotta } from './router.js';
+import {
+  avviaRouter, registraRotta, naviga, ridisegnaRotta, impostaGuardia,
+} from './router.js';
+import { vistaRegistrazione, guardiaRegistrazione } from './registrazione.js';
+import { vistaGestione } from './gestione.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
@@ -8,6 +12,7 @@ import { alCambioDiSchermo } from './schermo.js';
 import { montaBarraModuli } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
+import { ricontrollaAccesso } from './accesso.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -36,6 +41,12 @@ registraRotta('#/informazioni', el => vistaInformazioni(el, moduli));
 // di tutti i moduli che le dichiarano nel descrittore (`configurazione`).
 registraRotta('#/configura-tutto', (el, _sotto, parametri) => vistaConfiguraTutto(el, moduli, parametri));
 registraRotta('#/condividi-tutto', el => vistaCondividiTutto(el, moduli));
+// Dalla 0.57.0 (specifica identità §5 e §6): registrazione del dispositivo e
+// gestionale. Con «Solo dispositivi registrati» acceso la guardia lascia a un
+// dispositivo non registrato solo la registrazione.
+registraRotta('#/registrazione', vistaRegistrazione);
+registraRotta('#/gestione', el => vistaGestione(el));
+impostaGuardia(guardiaRegistrazione);
 for (const modulo of moduli) {
   modulo.registra(registraRotta);
 }
@@ -43,10 +54,24 @@ for (const modulo of moduli) {
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
 chiediMemoriaPersistente();
 
+// Chi è questo dispositivo (dalla 0.57.0, specifica identità §5): all'avvio, al
+// massimo ogni 5 minuti, e solo se ha una chiave. Se cambia qualcosa che si
+// vede — moduli, persona, ruoli — la home, la barra e le impostazioni si
+// ridisegnano; le altre pagine restano com'erano fino al prossimo passaggio.
+// (Il ricontrollo parte qui sotto, dopo la barra.)
+
 avviaRouter(document.getElementById('vista'));
 
 // Barra laterale dei moduli (0.53.0): si disegna sempre, ma si vede solo da 1024 px.
-montaBarraModuli(document.getElementById('barra-moduli'), moduli);
+const barra = montaBarraModuli(document.getElementById('barra-moduli'), moduli);
+ricontrollaAccesso({
+  alCambio: () => {
+    barra.rileggi();
+    if (['', '#/', '#/home', '#/impostazioni'].includes(location.hash) || guardiaRegistrazione((location.hash || '#/').split('?')[0])) ridisegnaRotta();
+  },
+});
+// La registrazione appena abilitata: la barra si ridisegna con la persona.
+window.addEventListener('llitalia:accesso', () => barra.rileggi());
 // Passando i 1024 px la vista in corso si ridisegna nella forma giusta.
 // Si ridisegnano solo le pagine che hanno due forme (le dichiara il modulo con
 // cambiaConLoSchermo(hash), più la Home) e solo se non c'è una bozza scritta:

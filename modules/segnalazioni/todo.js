@@ -22,6 +22,7 @@ import { assegnatarioDi, todoNonPrevisto } from '../../core/indirizzi.js';
 import { NON_PERSONE } from '../../core/operatori.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
+import { conFirma } from '../../core/accesso.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 export const AZIONE_TODO = 'todo';
@@ -113,7 +114,7 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
     risposta = await fetchConScadenza(normalizzaEndpoint(i.endpoint), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: i.token, azione: AZIONE_SCADENZA, idTask, operatore, scadenzaPrima, scadenza }),
+      body: JSON.stringify(await conFirma({ token: i.token, azione: AZIONE_SCADENZA, idTask, operatore, scadenzaPrima, scadenza }, 'segnalazioni')),
     }, 30000);
   } catch {
     return { caso: 'senza_rete', frase: FRASI_SCADENZA.senza_rete };

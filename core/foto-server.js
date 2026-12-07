@@ -16,6 +16,7 @@
 // browser per la sessione.
 import { accessoServer } from './storico-server.js';
 import { fetchConScadenza } from './coda-invio.js';
+import { conFirma } from './accesso.js';
 
 // Quanto si aspetta prima di dire «server lento». Le miniature di una scheda
 // sono fino a 12 foto da scaricare e ridurre: il primo avvio delle funzioni
@@ -97,7 +98,7 @@ async function richiedi(corpo, predefinita) {
     return await fetchConScadenza(a.indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: a.token, ...corpo }),
+      body: JSON.stringify(await conFirma({ token: a.token, ...corpo }, 'segnalazioni-elenco')),
     }, tetto);
   } catch (e) {
     if (e && e.name === 'AbortError') throw errore('lento', `nessuna risposta in ${secondi(tetto)} s`);

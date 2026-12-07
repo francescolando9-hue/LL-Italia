@@ -5,6 +5,8 @@
 // raccolta senza dare alcun segnale.
 import { naviga } from './router.js';
 import { OPERATORI, operatoreValido, riconosciOperatore, ePersona } from './operatori.js';
+import { personaDelDispositivo, haRuolo } from './accesso.js';
+import { riquadriImpostazioni } from './registrazione.js';
 
 const CHIAVE = 'llitalia.app';
 
@@ -26,7 +28,12 @@ export const impostazioniApp = {
   // dell'elenco lo si riporta alla grafia ufficiale e si prosegue, altrimenti
   // si risponde «nessuno» e l'app richiede la scelta. Meglio una domanda in
   // più che un invio attribuito per somiglianza.
+  //
+  // Dalla 0.57.0 (specifica identità §2 e §5): su un dispositivo registrato
+  // l'autore è la persona che Francesco gli ha assegnato, non la tendina.
   get autore() {
+    const persona = personaDelDispositivo();
+    if (persona) return persona.firma;
     const salvato = (leggi().autore || '').trim();
     if (operatoreValido(salvato)) return salvato;
     const riconosciuto = riconosciOperatore(salvato);
@@ -45,7 +52,11 @@ export const impostazioniApp = {
   // persona, altrimenti ''. Un dispositivo impostato come «Riunione» resta
   // «Riunione» per le segnalazioni, ma non firma niente: Bolle e Foto lo dicono
   // (vistaSenzaFirma) invece di mandare un invio a nome di una sala.
+  // Dalla 0.57.0, su un dispositivo registrato: la persona se ha il ruolo
+  // `firma` (il «Telefono aziendale» sì, la «Riunione» no), altrimenti ''.
   get firma() {
+    const persona = personaDelDispositivo();
+    if (persona) return haRuolo('firma') ? persona.firma : '';
     const autore = impostazioniApp.autore;
     return ePersona(autore) ? autore : '';
   },
@@ -57,8 +68,8 @@ export function vistaSenzaFirma(el, cosa) {
   el.innerHTML = `
     <section class="scheda" id="senza-firma">
       <h2>${cosa === 'bolle' ? 'Bolle' : 'Foto cantiere'}</h2>
-      <p>Questo dispositivo è impostato come <strong>${scappaHtml(impostazioniApp.autore)}</strong>, che non è una persona: non firma ${cosa === 'bolle' ? 'bolle' : 'foto'}.</p>
-      <p class="tenue">Per mandarne, scegli il tuo nome nelle impostazioni.</p>
+      <p>Questo dispositivo è ${personaDelDispositivo() ? 'di' : 'impostato come'} <strong>${scappaHtml(impostazioniApp.autore)}</strong>, che non firma ${cosa === 'bolle' ? 'bolle' : 'foto'}.</p>
+      <p class="tenue">${personaDelDispositivo() ? 'Se serve, chiedi a Francesco di cambiarlo dal gestionale.' : 'Per mandarne, scegli il tuo nome nelle impostazioni.'}</p>
     </section>
     <a class="btn btn-secondario" href="#/impostazioni">Apri le impostazioni</a>`;
 }
@@ -104,6 +115,21 @@ export function vistaBenvenuto(el) {
 const TEMI = [['automatico', 'Automatico'], ['chiaro', 'Chiaro'], ['scuro', 'Scuro']];
 const temaScelto = () => (window.temaApp ? window.temaApp.leggi() : 'chiaro');
 
+// Il nome: la tendina su un dispositivo non registrato; su uno registrato
+// (dalla 0.57.0, §5) la tendina sparisce e si legge di chi è il dispositivo e il
+// suo nome di riconoscimento. La persona la cambia Francesco dal gestionale.
+// Grafica del Designer (07/12/2026, §1A): registrato, la tendina e «Salva»
+// spariscono; chi è il dispositivo lo dice il riquadro «Questo dispositivo».
+function campoNome() {
+  if (personaDelDispositivo()) return '';
+  return `
+        <div class="campo">
+          <label for="autore">Il tuo nome</label>
+          <select id="autore" name="autore" required>${opzioniOperatori(impostazioniApp.autore)}</select>
+          <p class="aiuto tenue">Allegato a ogni invio, condiviso tra tutti i moduli. L'elenco è chiuso perché in raccolta lo stesso nome scritto in due modi diventa due persone.</p>
+        </div>`;
+}
+
 // Impostazioni di app modificabili in ogni momento.
 // Dalla 0.49.0 (revisione grafica, proposte 11 e 12): qui restano il nome e il
 // QR, che è uno solo per tutta l'app; l'identificativo del telefono è passato
@@ -116,21 +142,18 @@ export function vistaImpostazioniApp(el, moduli = []) {
     <section class="scheda">
       <h2>Impostazioni app</h2>
       <form id="modulo-impostazioni">
-        <div class="campo">
-          <label for="autore">Il tuo nome</label>
-          <select id="autore" name="autore" required>${opzioniOperatori(impostazioniApp.autore)}</select>
-          <p class="aiuto tenue">Allegato a ogni invio, condiviso tra tutti i moduli. L'elenco è chiuso perché in raccolta lo stesso nome scritto in due modi diventa due persone.</p>
-        </div>
+        ${campoNome()}
         <div class="campo">
           <span class="etichetta-campo" id="tema-etichetta">Tema dello schermo</span>
           <div class="selettore-tema" id="selettore-tema" role="radiogroup" aria-labelledby="tema-etichetta">
             ${TEMI.map(([valore, testo]) => `<button type="button" role="radio" data-tema-scelta="${valore}" aria-checked="${valore === temaScelto() ? 'true' : 'false'}">${testo}</button>`).join('')}
           </div>
         </div>
-        <button class="btn btn-primario" type="submit">Salva</button>
+        ${personaDelDispositivo() ? '' : '<button class="btn btn-primario" type="submit">Salva</button>'}
       </form>
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
     </section>
+    <div id="riquadri-identita"></div>
     ${moduli.filter(m => typeof m.inImpostazioni === 'function').map(m => `<div class="in-impostazioni" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
     <section class="scheda" id="configura-altro">
       <h2>Configura un altro telefono</h2>
@@ -151,11 +174,18 @@ export function vistaImpostazioniApp(el, moduli = []) {
   }
   el.querySelector('#modulo-impostazioni').addEventListener('submit', evento => {
     evento.preventDefault();
-    const autore = el.querySelector('#autore').value;
+    const menu = el.querySelector('#autore');
+    if (!menu) {
+      el.querySelector('#conferma').classList.remove('nascosto');
+      return;
+    }
+    const autore = menu.value;
     if (!operatoreValido(autore)) return;
     impostazioniApp.autore = autore;
     el.querySelector('#conferma').classList.remove('nascosto');
   });
+  // «Questo dispositivo» e, per chi amministra, «Gestione» (dalla 0.57.0).
+  riquadriImpostazioni(el.querySelector('#riquadri-identita'));
   for (const modulo of moduli.filter(m => typeof m.inImpostazioni === 'function')) {
     const riquadro = el.querySelector(`.in-impostazioni[data-modulo="${modulo.id}"]`);
     Promise.resolve().then(() => modulo.inImpostazioni(riquadro)).catch(() => { riquadro.innerHTML = ''; });
