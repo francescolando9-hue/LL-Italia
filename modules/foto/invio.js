@@ -2,12 +2,13 @@
 // Una foto esce dalla coda SOLO a conferma del server; idClient univoco per
 // foto, che il flow può usare per la deduplica.
 import * as coda from './coda.js';
-import { impostazioniFoto, normalizzaEndpoint } from './impostazioni.js';
+import { impostazioniFoto, normalizzaEndpoint, dimenticaFlowFoto } from './impostazioni.js';
+import { creaCanale } from '../../core/ponte.js';
 import { TIPO_ARCHIVIO } from './categorie.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
-import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '../../core/coda-invio.js';
+import { creaMotore, eGiaPresente } from '../../core/coda-invio.js';
 import { preparaCaricamento, byteGiaCaricati, inviaBlocchi, completaCaricamento, bloccoValido } from './caricamento.js';
 
 // Il motore della coda vive nella shell. Qui il modulo Foto non ha niente da
@@ -121,34 +122,24 @@ export function corpoInvio(record, impostazioni, contenutoBase64, dispositivo = 
 
 async function inviaSingola(record) {
   const impostazioni = impostazioniFoto();
-  if (!impostazioni.endpoint) {
+  // Dalla 0.58.0 la strada la sceglie la shell (core/ponte.js): il ponte delle
+  // funzioni se il dispositivo lo conosce, altrimenti il flow diretto come prima.
+  // Le due fasi passano dal ponte solo per preparare e completare (pochi byte):
+  // i blocchi vanno dal telefono all'indirizzo di caricamento, come prima.
+  const canale = creaCanale('foto', impostazioni, { normalizza: normalizzaEndpoint, alPonteRiuscito: dimenticaFlowFoto });
+  if (!canale) {
     throw new Error('Endpoint non configurato: apri le impostazioni del modulo Foto');
   }
-  const endpoint = normalizzaEndpoint(impostazioni.endpoint);
   // Sopra la soglia dell'invio in una richiesta si passa alle due fasi, se
   // sono state attivate: sotto non ha senso, aggiungerebbe due giri di rete.
   const soglia = impostazioni.limiteMB * 1048576;
   if (impostazioni.dueFasi && (record.byte || 0) > soglia) {
-    return inviaInDueFasi(record, impostazioni, endpoint);
+    return inviaInDueFasi(record, impostazioni, canale.manda);
   }
   const contenutoBase64 = await blobInBase64(record.foto);
   const dispositivo = await idDispositivo();
   const versione = await versioneApp();
-  let risposta;
-  try {
-    risposta = await fetchConScadenza(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpoInvio(record, impostazioni, contenutoBase64, dispositivo, versione)),
-    });
-  } catch (errore) {
-    // Scaduta e «non parte» sono due cose diverse per chi guarda: la prima
-    // vuol dire che la richiesta era partita e si è persa per strada.
-    if (errore && errore.name === 'AbortError') throw new Error(messaggioScaduto());
-    throw new Error(navigator.onLine
-      ? 'Invio bloccato: nessuna risposta dall’endpoint (rete assente o CORS)'
-      : 'Rete non disponibile');
-  }
+  const risposta = await canale.manda(corpoInvio(record, impostazioni, contenutoBase64, dispositivo, versione));
   if (!risposta.ok) {
     throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
   }
@@ -157,7 +148,8 @@ async function inviaSingola(record) {
 
 // Caricamento in due fasi. Ogni passo riuscito viene scritto sul record:
 // un'interruzione riprende da dove era, invece di rimandare tutto il video.
-async function inviaInDueFasi(record, impostazioni, endpoint) {
+// `manda` è il canale (ponte o flow) per i due passi col flow.
+async function inviaInDueFasi(record, impostazioni, manda) {
   const versione = await versioneApp();
   const corpo = metadati(record, impostazioni, await idDispositivo(), versione);
 
@@ -181,7 +173,7 @@ async function inviaInDueFasi(record, impostazioni, endpoint) {
       }
     }
     if (!url) {
-      const preparazione = await preparaCaricamento(endpoint, corpo);
+      const preparazione = await preparaCaricamento(manda, corpo);
       // Il flow non sa fare le due fasi: si torna all'invio in una richiesta,
       // che per un file di questa taglia probabilmente verrà rifiutato — ma
       // con un errore chiaro, non con un silenzio.
@@ -210,7 +202,7 @@ async function inviaInDueFasi(record, impostazioni, endpoint) {
 
   // Fase 3: i byte ci sono, mancano le colonne. Se questo passo fallisce, al
   // retry si rifà SOLO questo: byteCaricati resta vero.
-  await completaCaricamento(endpoint, corpo);
+  await completaCaricamento(manda, corpo);
   return { id: '' };
 }
 

@@ -38,12 +38,10 @@ export function bloccoValido(byteRichiesti) {
 }
 
 // Fase 1. Restituisce { modo, urlCaricamento, dimensioneBlocco }.
-export async function preparaCaricamento(endpoint, corpo) {
-  const risposta = await fetchConScadenza(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...corpo, azione: 'preparaCaricamento' }),
-  });
+// `manda(corpo)` è il canale del modulo (core/ponte.js, dalla 0.58.0): il ponte
+// delle funzioni o il flow diretto. Restituisce la risposta.
+export async function preparaCaricamento(manda, corpo) {
+  const risposta = await manda({ ...corpo, azione: 'preparaCaricamento' });
   if (!risposta.ok) {
     throw new Error(`Il flow non ha preparato il caricamento: ${risposta.status}`);
   }
@@ -105,12 +103,8 @@ export async function inviaBlocchi(urlCaricamento, file, dimensioneBlocco, daByt
 }
 
 // Fase 3. Il flow scrive le colonne sul file arrivato.
-export async function completaCaricamento(endpoint, corpo) {
-  const risposta = await fetchConScadenza(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...corpo, azione: 'completaCaricamento' }),
-  });
+export async function completaCaricamento(manda, corpo) {
+  const risposta = await manda({ ...corpo, azione: 'completaCaricamento' });
   if (!risposta.ok) {
     // I byte sono arrivati ma le colonne no: è uno stato a metà, e va detto.
     // Il file esiste in raccolta senza metadati, quindi il retry deve

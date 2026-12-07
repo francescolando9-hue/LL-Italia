@@ -44,7 +44,8 @@
 //        registro «campi mancanti nella lista StatoFatture: Totale»;
 //  §6.9  a 390×844 e 360×800: QR letto dai pixel, moduli di almeno 3 px,
 //        bersagli ≥ 44×44, nessuno scorrimento orizzontale, 0 errori console;
-//  in più: senza rete e col server spento «Serve la connessione.» e niente di
+//  in più (dalla 0.58.0: col server spento e la rete accesa «il server non si
+//  raggiunge», non più «Serve la connessione.»): senza rete «Serve la connessione.» e niente di
 //  più; ogni esito della funzione ha la sua frase; la stringa firmata è uguale
 //  nell'app e nelle funzioni; S dal PC si registra senza passare dal benvenuto
 //  e, assegnata ad Alessia (Segreteria), firma con quel nome.
@@ -766,8 +767,12 @@ module.exports = {
     await flow.sospendi();
     await A.pagina.evaluate(() => { document.querySelector('#sf-esito').innerHTML = ''; });
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase col server spento', 30000);
-    registro.controlla('server spento: «Serve la connessione.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Serve la connessione.', await testo(A.pagina, '#sf-esito'));
+    await aiuto.attendi(A.pagina, () => ((document.querySelector('#sf-esito') || {}).innerText || '').trim() !== '', 'frase col server spento', 30000);
+    // Dalla 0.58.0 (seguito della 0.57.0): con la rete accesa e il server
+    // spento non manca la connessione, manca il server. Fino alla 0.57.0 qui si
+    // controllava «Serve la connessione.», cioè il difetto.
+    registro.controlla('server spento, rete accesa: «il server non si raggiunge», non «Serve la connessione.»',
+      /^Il telefono ha rete, ma il server non si raggiunge: riprova fra qualche minuto\. \(non_raggiungibile\)$/.test((await testo(A.pagina, '#sf-esito')).trim()), await testo(A.pagina, '#sf-esito'));
     await flow.riprendi();
 
     // --- §6.8 campo mancante ---------------------------------------------------------------
@@ -818,8 +823,12 @@ module.exports = {
     });
     const conNessuno = await leggiConferma();
     await F.pagina.unroute(soloAccesso);
-    registro.controlla('nessuno senza registrazione: «Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.» e «Accendi»; Annulla lascia spento',
-      conNessuno.testo.includes('Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.') && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+    // Dalla 0.58.0 Bolle e Foto si contano anche loro: la frase vale per tutti i
+    // moduli, e la seconda frase della 0.57.0 non deve più comparire.
+    registro.controlla('nessuno senza registrazione: «Nessuno usa l\'app senza registrazione.» (senza la frase della 0.57.0) e «Accendi»; Annulla lascia spento',
+      conNessuno.testo.includes('Nessuno usa l\'app senza registrazione.') && !/segnalazioni senza registrazione|si contano dalla 0\.58\.0/.test(conNessuno.testo) && !/resta fuori/.test(conNessuno.testo) && conNessuno.pulsante === 'Accendi' && !conNessuno.distruttivo && conNessuno.spento === 'true', JSON.stringify(conNessuno));
+    const nonContati = await F.pagina.$eval('#g-non-contati', e => e.textContent).catch(() => '');
+    registro.controlla('sotto l\'elenco la riga di chi non si conta (app vecchia, senza segnalazioni configurate)', /più vecchia della 0\.58\.0/.test(nonContati) && /direttamente ai flow/.test(nonContati), nonContati);
 
     // --- §6.3 G non amministratore -------------------------------------------------------------
     registro.titolo('§6.3 Un dispositivo che legge ma non amministra non abilita, non revoca, non elenca');

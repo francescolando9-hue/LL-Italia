@@ -1,3 +1,10 @@
+// SUPERATO dalla 0.57.0 (nota della 0.58.0): la voce «Chiedi l'accesso» delle
+// schermate 02 e 03 non esiste più (l'ha sostituita il riquadro «Questo
+// dispositivo»), quindi dalla 0.57.0 in poi questo script non le può rifare.
+// Resta come gli altri schermate-05x0.js: dice come sono state fatte le
+// schermate di quella versione, e gira sul suo commit (e4b29d0). Le schermate
+// di oggi si fanno con lo script della versione corrente.
+//
 // Schermate della 0.56.0 per il Designer: la riga sotto il conteggio dello
 // Stato fatture con le copie su SharePoint («Le fatture si aprono con l'account
 // aziendale.»), da PC (1536, 1920) e dal telefono (390), chiaro e scuro. Copia di

@@ -45,6 +45,7 @@ export const FRASI = {
   non_configurato: 'Su questo telefono l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
   chiave_non_supportata: 'Questo browser non sa custodire la chiave del telefono: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
   scaduta: 'Il server non ha risposto in tempo: riprova.',
+  non_raggiungibile: 'Il telefono ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',
   token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
   telefono_sconosciuto: 'Il server non conosce questo telefono: chiedi l\'accesso.',
   non_abilitato: 'Questo telefono non è abilitato allo Stato fatture.',
@@ -136,7 +137,11 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
       signal: controllo.signal,
     });
   } catch (e) {
-    throw errore(e && e.name === 'AbortError' ? 'scaduta' : 'rete');
+    // Senza risposta: «serve la connessione» solo se il telefono sa di essere
+    // senza rete; altrimenti il server non si raggiunge (dalla 0.58.0, come
+    // `accesso` dalla 0.57.0: seguito del ritorno 0.57.0, §7).
+    if (e && e.name === 'AbortError') throw errore('scaduta');
+    throw errore(navigator.onLine === false ? 'rete' : 'non_raggiungibile');
   } finally {
     clearTimeout(timer);
   }

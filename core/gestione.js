@@ -91,6 +91,15 @@ function testaPersona(p) {
 const opzioniPersona = persone => `<option value="" selected>Scegli…</option>${ordinePersone(persone).filter(p => p.attiva)
   .map(p => `<option value="${h(p.id)}">${h(p.firma)}</option>`).join('')}`;
 
+// La conferma dell'interruttore quando nessuno usa l'app senza registrazione.
+// Dalla 0.58.0 Bolle e Foto passano dal ponte e si contano anche loro: la
+// frase vale per tutti i moduli (fino alla 0.57.0: «Nessuno manda segnalazioni
+// senza registrazione. Bolle e Foto si contano dalla 0.58.0.»).
+export const FRASE_NESSUNO_FUORI = 'Nessuno usa l\'app senza registrazione.';
+// Chi non si conta: l'app vecchia e i telefoni che non conoscono l'indirizzo
+// delle funzioni (configurati con le sole bolle o foto) vanno diretti ai flow.
+export const FRASE_NON_CONTATI = 'Qui non compaiono i telefoni con l\'app più vecchia della 0.58.0 né quelli senza le segnalazioni configurate: mandano bolle e foto direttamente ai flow.';
+
 // La riga di un elenco «senza registrazione»: un nome, l'ultimo invio, gli invii.
 export function senzaRegistrazionePerNome(righe) {
   const perNome = new Map();
@@ -274,7 +283,7 @@ export async function vistaGestione(el) {
     const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
       ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
-      : 'Nessuno manda segnalazioni senza registrazione. Bolle e Foto si contano dalla 0.58.0.'}
+      : FRASE_NESSUNO_FUORI}
       <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
     return `<section class="scheda" id="g-interruttore">
       <h2>Solo dispositivi registrati</h2>
@@ -288,6 +297,7 @@ export async function vistaGestione(el) {
       ${fuori.length ? `<table class="g-tabellina" id="g-senza-registrazione"><thead><tr><th>Nome dichiarato</th><th>Ultimo invio</th><th class="g-num">Invii</th></tr></thead>
         <tbody>${fuori.map(r => `<tr><td>${h(r.nome)}</td><td>${h(dataIt(r.ultimo))}</td><td class="g-num">${r.invii}</td></tr>`).join('')}</tbody></table>`
     : '<p class="tenue" id="g-senza-registrazione">Nessuno.</p>'}
+      <p class="tenue" id="g-non-contati">${FRASE_NON_CONTATI}</p>
     </section>`;
   }
 

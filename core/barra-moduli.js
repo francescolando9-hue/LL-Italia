@@ -11,12 +11,17 @@
 // sua voce, `sotto` compare quando il modulo è quello aperto. Un modulo che
 // sbaglia nella risposta resta senza numero: non toglie la barra agli altri.
 import { scappaHtml, impostazioniApp } from './impostazioni.js';
+import { soloRegistratiAcceso, registrato } from './accesso.js';
 
 // L'ordine della barra: i moduli che contano per primi, poi il filo, poi quelli
 // che si usano in cantiere. Un modulo non elencato va dopo il filo.
 const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture'];
 
+// Dalla 0.58.0 (seguito della 0.57.0): con «Solo dispositivi registrati» acceso,
+// un dispositivo non registrato non vede le voci dei moduli, come in home: la
+// guardia della shell lo porterebbe comunque alla registrazione.
 const visibile = modulo => {
+  if (soloRegistratiAcceso() && !registrato()) return false;
   if (typeof modulo.visibile !== 'function') return true;
   try { return Boolean(modulo.visibile()); } catch { return false; }
 };

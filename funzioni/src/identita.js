@@ -300,9 +300,9 @@ export function creaIdentita({
   // firma si fa prima di caricare la foto, e su una rete di cantiere il
   // caricamento può durare più di 2 minuti. Una richiesta ripetuta resta
   // rifiutata: il nonce sta in tabella nella fetta dell'istante firmato.
-  async function verifica(d, {
-    versioni = [VERSIONE_FIRMA], nuovaChiave = false, log = { registra() {} }, finestraMs = FINESTRA_MS,
-  } = {}) {
+  // La firma della funzione resta su UNA riga: il collaudo 42 ritaglia il corpo
+  // di `verifica` fino alla prima riga «  }», per contarne gli esiti.
+  async function verifica(d, { versioni = [VERSIONE_FIRMA], nuovaChiave = false, log = { registra() {} }, finestraMs = FINESTRA_MS } = {}) {
     for (const [campo, forma] of [['impronta', IMPRONTA], ['nonce', NONCE], ['firma', FIRMA]]) {
       if (!forma.test(String(d[campo] || ''))) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo }) };
     }
