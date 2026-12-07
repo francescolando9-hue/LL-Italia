@@ -358,6 +358,18 @@ Specifica «identità per dispositivo e gestionale», fase 1; grafica e testi de
 
 **Prova da telefono:** ⚙ → «Questo dispositivo» → «Registra questo dispositivo», un nome, «Chiedi la registrazione»; Francesco inquadra dal gestionale, sceglie la persona e abilita; «Controlla adesso». In ⚙ si legge «Questo dispositivo è di …» senza la tendina, e la home mostra solo i moduli di quella persona.
 
+## Il fornitore da qualsiasi parte del nome (dalla 0.58.0)
+
+Nello Stato fatture il campo «Fornitore» trova il fornitore con un pezzo qualunque del nome, in qualunque punto, senza badare a maiuscole, accenti e punteggiatura («verde» trova «Calcestruzzi Monteverde Srl»). Minimo 3 lettere, come prima.
+
+- **Sul server** (`funzioni/src/lista-stato-fatture.js`): la lista è sopra la soglia delle 5.000 righe, e `substringof` rischierebbe l'errore. La funzione legge quindi l'elenco dei nomi: solo `Title`, a pagine da 5.000, senza filtro. Lo tiene 30 minuti e confronta il testo cercato coi nomi normalizzati. I nomi trovati vanno nel filtro come `Title eq` in OR, a ogni pagina di «Altre».
+- **Nessun nome:** risponde «Nessun fornitore con «…».».
+- **Più di 20 nomi:** risponde «Troppi fornitori con «…»: scrivi qualche lettera in più.».
+- Tutte e due le frasi riportano il testo cercato. «Nessun fornitore» è un risultato vuoto: compare in tenue, senza motivo tecnico. «Troppi fornitori» chiede una cosa da fare: compare in giallo.
+- **Collaudi:** `funzioni/collaudi/fornitore.test.js` e il collaudo 42.
+
+**Prova da telefono:** Stato fatture → Fornitore. Scrivi un pezzo dal mezzo del nome di un fornitore noto: deve trovarlo. Poi scrivi «zzzz»: deve rispondere «Nessun fornitore con «zzzz».».
+
 ## Bolle e Foto dietro la firma (dalla 0.58.0)
 
 Specifica «identità per dispositivo e gestionale», §4 e §8 punto 2 (fase 2). Lato server i ponti `bolle` e `foto` (`funzioni/src/ponte.js`); lato app `core/ponte.js`.

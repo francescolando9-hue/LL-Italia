@@ -648,13 +648,27 @@ module.exports = {
     await A.pagina.fill('#sf-fornitore', 'Fo');
     await A.pagina.click('#sf-cerca');
     registro.controlla('fornitore di 2 lettere: «almeno 3 lettere», nessuna richiesta', /almeno 3 lettere/.test(await testo(A.pagina, '#sf-esito')));
-    await A.pagina.fill('#sf-fornitore', 'fornitore di prova 01');
+    // Dalla 0.58.0 un pezzo del nome, in mezzo e in maiuscolo, trova lo stesso.
+    await A.pagina.fill('#sf-fornitore', 'PROVA 01');
     await A.pagina.selectOption('#sf-stato', 'Da pagare');
     // Dalla 0.51.0 il modulo di ricerca non ha elenco sotto: l'attesa riguarda la risposta nuova.
     await A.pagina.click('#sf-cerca');
     await aiuto.attendi(A.pagina, () => /fattur/.test((document.querySelector('#sf-conta') || {}).innerText || ''), 'risultati per fornitore', 20000);
     const perFornitore = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText));
-    registro.controlla('fornitore «fornitore di prova 01» e Da pagare: solo righe che tornano', perFornitore.length > 0 && perFornitore.every(t => /Fornitore di prova 01\d/.test(t) && /Da pagare/.test(t)), String(perFornitore.length));
+    registro.controlla('fornitore «PROVA 01» (pezzo in mezzo al nome) e Da pagare: solo righe che tornano', perFornitore.length > 0 && perFornitore.every(t => /Fornitore di prova 01\d/.test(t) && /Da pagare/.test(t)), String(perFornitore.length));
+    // Nessun nome (risultato vuoto, in tenue) o troppi (in giallo), col testo cercato.
+    const rispostaFornitore = async cercato => {
+      await tornaAllaRicerca(A.pagina);
+      await A.pagina.selectOption('#sf-stato', '');
+      await A.pagina.fill('#sf-fornitore', cercato);
+      await A.pagina.click('#sf-cerca');
+      await aiuto.attendi(A.pagina, () => /fornitor/i.test((document.querySelector('#sf-esito') || {}).innerText || ''), `risposta per «${cercato}»`, 20000);
+      return A.pagina.$eval('#sf-esito', e => ({ testo: e.innerText, giallo: Boolean(e.querySelector('.avviso-attenzione')), tenue: Boolean(e.querySelector('p.tenue:not(.avviso)')) }));
+    };
+    const nessuno = await rispostaFornitore('zzzz');
+    registro.controlla('«zzzz»: «Nessun fornitore con «zzzz».» in tenue, come un risultato vuoto, senza motivo tecnico', nessuno.testo.trim() === 'Nessun fornitore con «zzzz».' && nessuno.tenue && !nessuno.giallo, JSON.stringify(nessuno));
+    const troppi = await rispostaFornitore('prova');
+    registro.controlla('«prova»: «Troppi fornitori con «prova»: scrivi qualche lettera in più.», in giallo', troppi.testo.startsWith('Troppi fornitori con «prova»: scrivi qualche lettera in più.') && troppi.giallo, JSON.stringify(troppi));
 
     // --- §6.5 la chiave non si esporta --------------------------------------------------
     registro.titolo('§6.5 La chiave privata non si esporta');
@@ -970,6 +984,8 @@ module.exports = {
       ...[...sorgente.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
       ...[...corpoVerifica.matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
       ...[...corpoCausa.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]),
+      // Dalla 0.58.0 gli esiti della ricerca del fornitore (nessuno, troppi, corto).
+      ...[...sorgenteLista.matchAll(/erroreFornitore\('([a-z_]+)'/g)].map(m => m[1]),
     ])].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
     const senza = esiti.filter(e => !frasi.includes(e));

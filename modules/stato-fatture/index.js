@@ -25,7 +25,7 @@ import { registrato, statoAccesso, aggiornaAccesso } from '../../core/accesso.js
 import { daPc } from '../../core/schermo.js';
 import { vistaRicercaPc } from './da-pc.js';
 import {
-  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI,
+  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI, tipoAvviso,
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
@@ -122,7 +122,7 @@ const scriviFraseApertura = (el, righe) => {
 };
 
 function avviso(el, testo, tipo = 'errore') {
-  el.innerHTML = testo ? `<p class="avviso avviso-${tipo}">${scappaHtml(testo)}</p>` : '';
+  el.innerHTML = testo ? `<p class="${tipo === 'tenue' ? 'tenue' : `avviso avviso-${tipo}`}">${scappaHtml(testo)}</p>` : '';
 }
 
 // Il server dice che questo dispositivo non legge più (revocato, Stato fatture
@@ -196,7 +196,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
-      CANTIERI, FRASI, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura,
     }, { filtri: iniziali });
     return;
   }
@@ -341,7 +341,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       }
       if (!ancora()) return;
       const dove = el.querySelector('#sf-esito');
-      avviso(dove, fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
+      avviso(dove, fraseDi(e), tipoAvviso(e.caso));
       dove.scrollIntoView({ block: 'center' });
     } finally {
       if (pulsante && pulsante.isConnected) pulsante.disabled = false;

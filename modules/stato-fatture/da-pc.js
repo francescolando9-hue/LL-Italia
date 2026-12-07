@@ -195,7 +195,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         c.salvaStatoLocale({ abilitato: false, amministratore: false });
       }
       if (!ancora()) return;
-      c.avviso(el.querySelector('#sf-esito'), c.fraseDi(e), e.caso === 'rete' ? 'attenzione' : 'errore');
+      c.avviso(el.querySelector('#sf-esito'), c.fraseDi(e), c.tipoAvviso(e.caso));
     } finally {
       if (pulsante && pulsante.isConnected) pulsante.disabled = false;
     }

@@ -62,9 +62,14 @@ export const FRASI = {
   amministratore_non_revocabile: 'Il telefono di Francesco non si revoca da qui.',
   filtro_mancante: 'Scegli almeno un cantiere, uno stato o un fornitore.',
   fornitore_corto: 'Per il fornitore scrivi almeno 3 lettere.',
+  // Dalla 0.58.0 il fornitore si cerca da qualsiasi parte del nome: il server
+  // dice se non ne trova nessuno o ne trova troppi, col testo cercato.
+  fornitore_nessuno: 'Nessun fornitore con «{cercato}».',
+  fornitore_troppi: 'Troppi fornitori con «{cercato}»: scrivi qualche lettera in più.',
   lista_campi_mancanti: 'La lista dello Stato fatture è cambiata e non si legge più: avvisa Francesco.',
   lista_soglia: 'La ricerca tocca troppe fatture insieme: aggiungi un cantiere o un fornitore.',
   lista_non_trovata: 'Il server non trova la lista dello Stato fatture: avvisa Francesco.',
+  lista_elenco_fornitori: 'Il server non riesce a leggere l\'elenco dei fornitori: avvisa Francesco.',
   lista_accesso_negato: 'Il server non ha il permesso di leggere la lista dello Stato fatture: avvisa Francesco.',
   errore_lista: 'La lista dello Stato fatture non risponde: riprova fra qualche minuto.',
   chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo dello Stato fatture: avvisa Francesco.',
@@ -81,7 +86,21 @@ export function fraseDi(errore) {
   const caso = errore && errore.caso in FRASI ? errore.caso : 'inatteso';
   const tecnico = [errore && errore.caso, errore && errore.stato ? `HTTP ${errore.stato}` : '', errore && errore.campo ? `campo ${errore.campo}` : '']
     .filter(Boolean).join(', ');
-  return caso === 'rete' ? FRASI.rete : `${FRASI[caso]}${tecnico ? ` (${tecnico})` : ''}`;
+  // Il testo cercato dentro la frase (fornitore_nessuno, fornitore_troppi);
+  // quanti nomi ha trovato il server, fra i fatti tecnici.
+  const testo = FRASI[caso].replace('{cercato}', () => String((errore && errore.cercato) || '').slice(0, 60));
+  const fatti = [tecnico, errore && errore.quanti ? `${errore.quanti} nomi` : ''].filter(Boolean).join(', ');
+  // Nessun fornitore è un risultato vuoto, non un errore: niente motivo tecnico
+  // (proposta del Designer del 07/12/2026).
+  return caso === 'rete' || caso === 'fornitore_nessuno' ? testo : `${testo}${fatti ? ` (${fatti})` : ''}`;
+}
+
+// Come si mostra la frase: «Troppi fornitori» chiede una cosa da fare (giallo,
+// come la rete); «Nessun fornitore» è un risultato vuoto (tenue, come
+// «Nessuna richiesta.»); il resto è un errore.
+export function tipoAvviso(caso) {
+  if (caso === 'fornitore_nessuno') return 'tenue';
+  return caso === 'rete' || caso === 'fornitore_troppi' ? 'attenzione' : 'errore';
 }
 
 function errore(caso, extra = {}) {
@@ -156,7 +175,7 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
   if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
   if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
   if (!r.ok || !dati || (dati.esito !== 'ok' && dati.esito !== 'in_attesa' && !String(dati.esito || '').startsWith('gia_'))) {
-    throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo });
+    throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo, cercato: dati && dati.cercato, quanti: dati && dati.quanti });
   }
   return dati;
 }
