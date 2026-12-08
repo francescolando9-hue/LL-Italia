@@ -21,7 +21,9 @@ export default {
   id: 'bolle',
   // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
   // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
-  visibile: () => moduloAcceso('bolle'),
+  // Dalla 0.62.0 (prova, rilievo 4) chi non firma (la «Riunione») non vede la
+  // tessera e la voce: la pagina, aperta da un indirizzo, dice ancora perché.
+  visibile: () => moduloAcceso('bolle') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',

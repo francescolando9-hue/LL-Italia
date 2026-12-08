@@ -350,6 +350,26 @@ module.exports = {
     });
     registro.controlla('2 bolle (una col doppio tocco): «scattate» 2 e numeri 1, 2 senza buchi', dopo.scattate === 2 && JSON.stringify(dopo.numeri) === '[1,2]', JSON.stringify(dopo));
 
+    // --- 4 Chi non firma non vede Bolle e Foto ----------------------------------------------
+    // La «Riunione» non firma: prima della 0.62.0 aveva le due tessere, e toccandole
+    // trovava solo il riquadro «non firma». Le pagine, aperte da un indirizzo, lo dicono ancora.
+    registro.titolo('4 La «Riunione» non vede le tessere di Bolle e Foto');
+    const R4 = await apri({ autore: 'Riunione', conSegn: false });
+    const r4 = R4.pagina;
+    await vai(r4, '#/');
+    await r4.waitForSelector('.tessera', { timeout: 10000 }).catch(() => {});
+    const tessere4 = await r4.$$eval('.tessera', l => l.map(a => a.getAttribute('href')));
+    registro.controlla('home della Riunione: niente #/bolle né #/foto, Segnalazioni sì',
+      !tessere4.includes('#/bolle') && !tessere4.includes('#/foto') && tessere4.includes('#/segnalazioni'), JSON.stringify(tessere4));
+    await vai(r4, '#/bolle');
+    await r4.waitForSelector('#senza-firma', { timeout: 10000 }).catch(() => {});
+    registro.controlla('#/bolle aperto da indirizzo: il riquadro «non firma» resta', Boolean(await r4.$('#senza-firma')));
+    const P4 = await apri({ autore: 'Paolo Sanzarello', conSegn: false });
+    await vai(P4.pagina, '#/');
+    await P4.pagina.waitForSelector('.tessera', { timeout: 10000 }).catch(() => {});
+    const tessereP = await P4.pagina.$$eval('.tessera', l => l.map(a => a.getAttribute('href')));
+    registro.controlla('home di chi firma: Bolle e Foto ci sono', tessereP.includes('#/bolle') && tessereP.includes('#/foto'), JSON.stringify(tessereP));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
     registro.controllaConsole(tutti.flatMap(t => t.errori));

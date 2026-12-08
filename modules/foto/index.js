@@ -1102,7 +1102,8 @@ export default {
   id: 'foto',
   // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
   // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
-  visibile: () => moduloAcceso('foto'),
+  // Dalla 0.62.0 (prova, rilievo 4): come Bolle, chi non firma non vede la tessera.
+  visibile: () => moduloAcceso('foto') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',
