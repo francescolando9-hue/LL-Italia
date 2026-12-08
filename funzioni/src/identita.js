@@ -33,7 +33,10 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // §2.5): chi lo ha acceso vede SOLO le fatture girate a lui e le precedenti
 // dello stesso fornitore, e le valida. Non è lo Stato fatture: quello dà la
 // ricerca su tutta la lista, e chi valida non deve averla.
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture'];
+// `magazzino` (dalla 0.62.0, consegna §B): sola lettura di ordini, bolle e
+// carichi di tutti i cantieri («Tutti tutto», Francesco 08/12/2026), per chi
+// lo ha acceso nel gestionale. Le persone già in tabella partono spente.
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];

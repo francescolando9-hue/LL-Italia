@@ -1,0 +1,214 @@
+// La funzione del Magazzino (dalla 0.62.0, consegna 0.62.0 §B).
+//
+//   POST /api/magazzino   { token, azione, impronta, istante, nonce, parametri, firma }
+//
+// Parole di Francesco (08/12/2026): «Bolle per commessa, ordini aperti e un
+// modulo apposito per il magazzino dove filtro ogni cantiere e vedo cosa c'è».
+// Chi vede: «Tutti tutto», con il modulo `magazzino` acceso nel gestionale.
+//
+// SOLA LETTURA (src/liste-magazzino.js). Tre serrature, come lo Stato fatture:
+// la chiave della funzione nell'indirizzo (`?code=`), il codice di accesso nel
+// corpo (TOKEN_SEGNALAZIONI) e la FIRMA del dispositivo (`llitalia-1`). Senza
+// firma non si legge niente: il magazzino non ha un «come prima».
+// Chi legge: un dispositivo abilitato con una persona attiva che ha il modulo
+// `magazzino` acceso.
+//
+// Azioni (parametri):
+//   riepilogo   {}             per la scelta del cantiere: ordini aperti e
+//                              bolle del mese, per commessa
+//   bolle       { commessa }   le bolle arrivate dal cantiere
+//   ordini      { commessa }   gli ordini non evasi, con le righe
+//   arrivato    { commessa }   le righe di `Carichi`: cosa è arrivato. NON è la
+//                              giacenza: le uscite (`Scarichi`) non ci sono
+//                              (ritorno del Magazzino del 08/12/2026 20:34)
+//
+// La traduzione degli stati delle bolle in parole da cantiere (P9) NON sta
+// qui: sta nell'app, in un posto solo (modules/magazzino/stati.js). Qui lo
+// stato viaggia col valore della lista.
+import { tokenValido } from './regole.js';
+import { causaErroreMagazzino } from './liste-magazzino.js';
+
+export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato'];
+export const MODULO = 'magazzino';
+// Una commessa come la scrive l'app (core/cantieri.js): lettere, cifre, punto.
+export const COMMESSA = /^[A-Za-z0-9.]{2,12}$/;
+// `Carichi` si legge dal riscontro del primo giro 4.0 del Magazzino (consegna
+// 0.62.0 §B e ritorno del Magazzino del 08/12/2026 20:34, §4: «l'app legga
+// `Carichi` dopo il riscontro del primo giro 4.0, cioè dal 10/12»). Prima di
+// questo istante la vista «Arrivato» lo dice e non legge la lista.
+export const CARICHI_DAL = '2026-12-09T23:00:00Z'; // 10/12/2026 00:00 a Roma
+export const STATI_BOLLA = ['Nuova', 'Proposta', 'Lavorata', 'Scartata'];
+export const STATI_ATTRIBUZIONE = ['Proposto', 'Automatico', 'Confermato'];
+
+const risposta = (stato, corpo) => ({ stato, corpo });
+const testo = (v, max = 200) => String(v === null || v === undefined ? '' : v).trim().slice(0, max);
+const numero = v => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const giorno = v => {
+  const s = testo(v, 40);
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(s) ? s : '';
+};
+
+// --- Le righe come le usa l'app -----------------------------------------------
+export function vistaBolla(r) {
+  const fase = testo(r.FaseCorretta, 80) || testo(r.Fase, 80) || testo(r.FaseProposta, 80);
+  return {
+    id: Number(r.ID) || 0,
+    idClient: testo(r.IdClient, 80),
+    scattata: giorno(r.DataScatto) || giorno(r.Created),
+    da: testo(r.Operatore, 80),
+    fase,
+    righe: numero(r.RigheGenerate),
+    stato: STATI_BOLLA.includes(r.Stato) ? r.Stato : '',
+  };
+}
+
+export function vistaRigaOrdine(r) {
+  const ordinata = numero(r.Quantita);
+  const arrivata = numero(r.QuantitaConsegnata) ?? 0;
+  return {
+    id: Number(r.ID) || 0,
+    articolo: testo(r.Articolo, 200),
+    ordinata,
+    arrivata,
+    manca: ordinata === null ? null : Math.max(0, ordinata - arrivata),
+    unita: testo(r.UnitaMisura, 20),
+  };
+}
+
+export function vistaOrdini(ordini, righe) {
+  const perOrdine = new Map();
+  for (const r of righe) {
+    const id = Number(r.OrdineId);
+    if (!perOrdine.has(id)) perOrdine.set(id, []);
+    perOrdine.get(id).push(vistaRigaOrdine(r));
+  }
+  return ordini.map(o => {
+    const sue = perOrdine.get(Number(o.ID)) || [];
+    return {
+      id: Number(o.ID) || 0,
+      numero: testo(o.Title, 40),
+      fornitore: testo(o.FornitoreRif && o.FornitoreRif.Title, 120),
+      data: giorno(o.DataOrdine),
+      stato: testo(o.Stato, 20),
+      righe: sue,
+      arrivate: sue.filter(x => x.manca === 0).length,
+    };
+  }).sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.id - a.id);
+}
+
+export function vistaCarico(r) {
+  return {
+    id: Number(r.ID) || 0,
+    arrivato: giorno(r.DataConsegna),
+    articolo: testo(r.Articolo, 200),
+    quantita: numero(r.Quantita),
+    unita: testo(r.UnitaMisura, 20),
+    fornitore: testo(r.Fornitore, 120),
+    bolla: testo(r.NumeroBolla, 40),
+    fase: testo(r.Fase, 80),
+    // «Proposto» = da confermare da Francesco: l'app la distingue (ritorno del
+    // Magazzino, §4: «l'app mostra tutte le righe e distingue le Proposto»).
+    daConfermare: r.StatoAttribuzione === 'Proposto',
+  };
+}
+
+// Il primo giorno del mese di `adesso`, a Roma (per «12 bolle a dicembre»).
+export function inizioMese(adesso) {
+  const parti = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit' })
+    .formatToParts(new Date(adesso)).map(p => [p.type, p.value]));
+  // Mezzanotte a Roma è le 23:00 UTC del giorno prima (le 22:00 con l'ora legale).
+  let t = Date.UTC(Number(parti.year), Number(parti.month) - 1, 1) - 60 * 60 * 1000;
+  const oraRoma = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t)));
+  if (oraRoma === 1) t -= 60 * 60 * 1000;
+  return new Date(t);
+}
+
+export function vistaRiepilogo({ ordini, bolle }) {
+  const conta = elenco => elenco.reduce((m, c) => (c ? m.set(c, (m.get(c) || 0) + 1) : m), new Map());
+  const o = conta(ordini);
+  const b = conta(bolle);
+  const commesse = [...new Set([...o.keys(), ...b.keys()])].sort((x, y) => x.localeCompare(y, 'it'));
+  return commesse.map(c => ({ commessa: c, ordiniAperti: o.get(c) || 0, bolleDelMese: b.get(c) || 0 }));
+}
+
+// --- La funzione ----------------------------------------------------------------
+// `identita`: src/identita.js. `liste`: src/liste-magazzino.js, o le liste
+// finte dei collaudi.
+export function creaMagazzino({
+  identita, liste, token, ora = () => Date.now(),
+}) {
+  async function chi(d, log) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'corpo' }) };
+    if (!tokenValido(token, d.token)) return { rifiuto: risposta(401, { esito: 'token_non_valido' }) };
+    if (!AZIONI_MAGAZZINO.includes(d.azione)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'azione' }) };
+    if (!identita) return { rifiuto: risposta(500, { esito: 'errore_identita' }) };
+    const v = await identita.verifica(d, { log });
+    if (v.rifiuto) return v;
+    let c;
+    try {
+      c = await identita.contestoDi(v.riga);
+    } catch (e) {
+      log.registra('persone_lettura', e);
+      return { rifiuto: risposta(500, { esito: 'errore_telefoni' }) };
+    }
+    if (!c.registrato) return { rifiuto: risposta(403, { esito: 'dispositivo_non_registrato' }) };
+    if (!c.moduli.includes(MODULO)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo: MODULO }) };
+    await identita.ultimoUso(v.riga, log);
+    return { contesto: c };
+  }
+
+  const errore = (e, log, passo) => {
+    log.registra(passo, e);
+    const caso = causaErroreMagazzino(e);
+    const corpo = { esito: caso };
+    if (e && e.lista) corpo.lista = e.lista;
+    if (e && e.campiMancanti) corpo.campi = e.campiMancanti;
+    return risposta(caso === 'occupato' ? 503 : 502, corpo);
+  };
+
+  async function gestisci(dati, { registra = () => {}, accesso = () => {} } = {}) {
+    const log = { registra };
+    const c = await chi(dati, log);
+    if (c.rifiuto) return c.rifiuto;
+    const p = dati.parametri || {};
+    const persona = c.contesto.firma;
+    if (dati.azione === 'riepilogo') {
+      accesso(`${persona} riepilogo`);
+      try {
+        const r = await liste.riepilogo(inizioMese(ora()));
+        return risposta(200, { esito: 'ok', cantieri: vistaRiepilogo(r), letto: new Date(ora()).toISOString() });
+      } catch (e) {
+        return errore(e, log, 'riepilogo');
+      }
+    }
+    const commessa = String(p.commessa || '');
+    if (!COMMESSA.test(commessa)) return risposta(400, { esito: 'payload_incompleto', campo: 'commessa' });
+    accesso(`${persona} ${dati.azione} ${commessa}`);
+    const letto = new Date(ora()).toISOString();
+    try {
+      if (dati.azione === 'bolle') {
+        const r = await liste.bolle(commessa);
+        return risposta(200, { esito: 'ok', commessa, bolle: r.righe.map(vistaBolla), troncato: r.troncato, letto });
+      }
+      if (dati.azione === 'ordini') {
+        const r = await liste.ordiniAperti(commessa);
+        const ordini = vistaOrdini(r.ordini, r.righe);
+        return risposta(200, { esito: 'ok', commessa, ordini, troncato: r.troncato, letto });
+      }
+      // arrivato
+      if (ora() < Date.parse(CARICHI_DAL)) {
+        return risposta(200, { esito: 'ok', commessa, nonAncora: true, dal: CARICHI_DAL, carichi: [], troncato: false, letto });
+      }
+      const r = await liste.carichi(commessa);
+      return risposta(200, { esito: 'ok', commessa, carichi: r.righe.map(vistaCarico), troncato: r.troncato, letto });
+    } catch (e) {
+      return errore(e, log, dati.azione);
+    }
+  }
+
+  return { gestisci };
+}
