@@ -1,0 +1,901 @@
+// La validazione delle fatture nell'app (dalla 0.60.0, specifica del pannello
+// di validazione, §3, fase 1).
+//
+// Grafica: indicazioni del Designer `GraficaIndicazioniPannelloValidazione0600…`
+// (08/12/2026 15:15) e decisioni di Francesco del 08/12/2026 15:29 e 15:31
+// (`SistemaPassaggioDecisioniGrafica0600…`):
+//   - da PC sempre due colonne, come Segnalazioni B: a sinistra l'elenco delle
+//     girate, a destra la scheda della fattura aperta (o «Scegli una fattura
+//     dall'elenco.»). Le colonne scorrono ognuna per conto suo;
+//   - una riga per persona; la riga è la stessa da PC e al telefono, quattro
+//     righe corte: fornitore e importo; numero, data e «girata il»; lo stato
+//     (pillola tonda); l'esito con la sua etichetta («Validazione:» o il nome);
+//   - l'esito è un quadratino pieno con la parola, mai una pillola: non si
+//     confonde con lo stato. «Da fare» è il quadrato tratteggiato;
+//   - la scheda: testa, [posto della 0.61.0], la tua validazione (il riquadro
+//     primario), «Validazioni N», le fatture precedenti;
+//   - «Gira a…» è un pannello che entra da destra (come «Nuova segnalazione»),
+//     solo per Francesco e solo da PC;
+//   - la fattura si vede nella pagina, letta dal server dopo il controllo del
+//     giro (azione `copia`). Disposizione A, scelta da Francesco (Designer,
+//     08/12/2026 15:4x): aperta una fattura, l'elenco si richiude in una
+//     striscia verticale «☰ Elenco · N da fare» da 56 px; scheda (560 px) e
+//     fattura (il resto) affiancate, la fattura ferma mentre la scheda scorre.
+//     Da 1900 px tre colonne: elenco 440, scheda 560, fattura. Nella scheda
+//     «‹ Precedente» e «Successiva ›». Al telefono «Apri la fattura» la apre a
+//     parte. Le misure fini arrivano col ritorno del Designer.
+//
+// Chi vede cosa lo decide il server (funzioni/src/validazione.js): qui si
+// mostra quello che arriva. La chiave della fattura aperta sta solo in memoria,
+// non nell'indirizzo: contiene la partita IVA del fornitore, e la cronologia
+// del browser non la deve tenere. Ricaricando la scheda si torna all'elenco.
+//
+// Niente copie (§2.2): le risposte vivono solo nella vista; il PDF è un Blob
+// in memoria, il suo indirizzo `blob:` si revoca quando si cambia fattura.
+//
+// Spazio per la 0.61.0: `#sf-righe-fattura`, vuoto e nascosto, fra la testa e
+// la validazione (righe colorate col motivo, listino, contratto, SAL).
+
+export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
+export const NOTA_MAX = 500;
+// Il contatore della nota compare oltre il 90% del limite (Designer, 08/12).
+const NOTA_AVVISO = 450;
+const PRECEDENTI_SUBITO = 10;
+const CLASSE_ESITO = { 'Va bene': 'va-bene', 'Da rivedere': 'da-rivedere', 'Non va bene': 'non-va-bene' };
+
+// La chiave della fattura aperta e da dove si è arrivati (in memoria, vedi sopra).
+let chiaveAperta = '';
+let daRicerca = false;
+export function apriScheda(chiave, naviga, { ricerca = true } = {}) {
+  chiaveAperta = String(chiave || '');
+  daRicerca = ricerca;
+  naviga('#/stato-fatture/scheda');
+}
+
+const due = n => String(n).padStart(2, '0');
+const giornoIt = iso => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+const oraIt = iso => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${giornoIt(iso)} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
+};
+
+const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, ch => (ch ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (ch / 4)))).toString(16)));
+
+// Un errore a video: la frase del caso, senza codice; il codice tecnico resta
+// nell'elemento (`data-caso`), per chi diagnostica (regola della 0.59.0).
+function mostraErrore(c, dove, e, frase = '') {
+  if (!dove) return;
+  c.avviso(dove, frase || c.fraseCorta(e), c.tipoAvviso(e.caso));
+  const p = dove.querySelector('p');
+  if (p) p.dataset.caso = [e.caso, e.stato ? `HTTP ${e.stato}` : '', e.campo ? `campo ${e.campo}` : ''].filter(Boolean).join(', ');
+}
+
+// --- L'esito: quadratino + parola (Designer, 08/12, §0.1) -------------------------
+// Il segno è un SVG nel colore dell'esito (`currentColor`), il simbolo dentro nel
+// colore della scheda; «Da fare» è il quadrato tratteggiato. Mai emoji.
+const DENTRO = {
+  'va-bene': '<path class="sf-quadro-dentro" d="M4.2 8.3l2.5 2.5 5-5.4"/>',
+  'da-rivedere': '<path class="sf-quadro-dentro" d="M6 6.2a2 2 0 1 1 2.8 1.8c-.6.3-.8.7-.8 1.3v.4"/><circle class="sf-quadro-punto" cx="8" cy="11.9" r="0.9"/>',
+  'non-va-bene': '<path class="sf-quadro-dentro" d="M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2"/>',
+};
+function quadro(classe) {
+  if (!classe) return '<svg class="sf-quadro sf-quadro-da-fare" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/></svg>';
+  return `<svg class="sf-quadro sf-quadro-${classe}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="0" y="0" width="16" height="16" rx="3" fill="currentColor"/>${DENTRO[classe]}</svg>`;
+}
+// v: { esito, quando } o null (Da fare). `data`: aggiungere la data.
+export function esitoHtml(c, v, { data = true, ora = false } = {}) {
+  if (!v || !v.esito) return `<span class="sf-v-esito sf-v-esito-da-fare">${quadro('')}<span class="sf-v-esito-parola">Da fare</span></span>`;
+  const classe = CLASSE_ESITO[v.esito] || '';
+  const quando = data && v.quando ? `<span class="sf-v-esito-data">${ora ? oraIt(v.quando) : giornoIt(v.quando)}</span>` : '';
+  return `<span class="sf-v-esito sf-v-esito-${classe}">${quadro(classe)}<span class="sf-v-esito-parola">${c.scappaHtml(v.esito)}</span>${quando}</span>`;
+}
+
+const pillolaStato = (c, stato) => (stato ? `<span class="sf-stato ${c.classeStato(stato)}">${c.segnoStato(stato)}${c.scappaHtml(stato)}</span>` : '');
+
+// Le due schede in testa, per chi amministra: «Cerca le fatture» e «Girate»
+// (testi del Designer approvati da Francesco l'08/12): stesso aspetto del
+// filtro, la scelta su fondo tenue con la spunta.
+// Chi legge lo Stato fatture e valida, senza amministrare, ha «Da validare».
+export function schede(attiva, { amministra = true } = {}) {
+  const voce = (dove, testo, chi) => `<a class="sf-scheda-voce" href="${dove}"${attiva === chi ? ' aria-current="page"' : ''}>${attiva === chi ? '<span class="sf-spunta" aria-hidden="true">&#10003;</span>' : ''}${testo}</a>`;
+  return `<nav class="sf-schede" aria-label="Stato fatture">${voce('#/stato-fatture', 'Cerca le fatture', 'ricerca')}${voce('#/stato-fatture/da-validare', amministra ? 'Girate' : 'Da validare', 'girate')}</nav>`;
+}
+
+// --- Le viste --------------------------------------------------------------------
+// #/stato-fatture/da-validare: da PC le due colonne; al telefono l'elenco.
+export function vistaDaValidare(el, c, opzioni = {}) {
+  if (c.daPc()) {
+    chiaveAperta = '';
+    vistaDueColonne(el, c, opzioni);
+    return;
+  }
+  vistaElencoTelefono(el, c, opzioni);
+}
+// #/stato-fatture/scheda: da PC le due colonne con la scheda aperta; al
+// telefono la scheda è la pagina.
+export function vistaScheda(el, c, opzioni = {}) {
+  const { amministra = false } = opzioni;
+  if (!chiaveAperta) {
+    c.naviga(amministra && daRicerca ? '#/stato-fatture' : '#/stato-fatture/da-validare', true);
+    return;
+  }
+  if (c.daPc()) {
+    vistaDueColonne(el, c, opzioni);
+    return;
+  }
+  el.classList.add('vista-scorre');
+  const torna = amministra && daRicerca ? ['#/stato-fatture', 'Torna alla ricerca'] : ['#/stato-fatture/da-validare', amministra ? 'Torna a Girate' : 'Torna a Da validare'];
+  el.innerHTML = `
+    <div class="sf-validazione sf-v-telefono" id="sf-scheda-fattura">
+      <a class="btn btn-secondario sf-v-torna" id="sf-torna" href="${torna[0]}">${torna[1]}</a>
+      <div id="sf-esito" aria-live="polite"></div>
+      <div id="sf-scheda-corpo"></div>
+    </div>`;
+  creaScheda(el.querySelector('#sf-scheda-fattura'), c, { ...opzioni, chiave: chiaveAperta, telefono: true }).carica();
+}
+
+// --- L'elenco (V1) -----------------------------------------------------------------
+// Prima le «Da fare», poi le altre; dentro ciascun gruppo dalla girata più
+// recente. Una riga validata qui resta visibile anche con «Da fare» finché
+// l'elenco si aggiorna (`restano`): non sparisce sotto la mano.
+function ordina(righe) {
+  const daFare = r => (r.validazione ? 1 : 0);
+  return [...righe].sort((a, b) => daFare(a) - daFare(b) || String(b.giratoIl).localeCompare(String(a.giratoIl)));
+}
+
+function rigaHtml(c, r, { amministra, aperta }) {
+  const nome = r.nellaLista ? c.scappaHtml(r.fornitore) : '<span class="tenue">Non più nella lista</span>';
+  const etichetta = amministra ? `${c.scappaHtml(r.persona)}:` : 'Validazione:';
+  const tag = r.nellaLista ? 'button type="button"' : 'div';
+  const chiudi = r.nellaLista ? 'button' : 'div';
+  return `
+    <li><${tag} class="sf-v-riga${aperta ? ' sf-v-riga-aperta' : ''}" data-chiave="${c.scappaHtml(r.chiave)}" data-persona="${c.scappaHtml(r.idPersona || '')}"${aperta ? ' aria-current="true"' : ''}>
+      <span class="sf-v-riga-1"><strong class="sf-v-fornitore">${nome}</strong><strong class="sf-v-importo">${c.euro(r.totale)}</strong></span>
+      <span class="sf-v-riga-2">${c.scappaHtml(r.numero || '—')}${r.data ? ` · ${c.dataIt(r.data)}` : ''} · girata il ${giornoIt(r.giratoIl) || '—'}</span>
+      ${r.stato ? `<span class="sf-v-riga-3">${pillolaStato(c, r.stato)}</span>` : ''}
+      <span class="sf-v-riga-4"><span class="sf-v-etichetta">${etichetta}</span> ${esitoHtml(c, r.validazione)}</span>
+    </${chiudi}></li>`;
+}
+
+// Il pezzo dell'elenco, uguale nelle due disposizioni. `apri(r)` al tocco.
+function creaElenco(dove, c, {
+  amministra, apri, aperta = () => false, dopo = () => {},
+}) {
+  let solo = 'da-fare';
+  let righe = [];
+  let ordineMostrate = [];
+  let restano = new Set();
+  let lettoAlle = '';
+  const titolo = amministra ? 'Girate' : 'Da validare';
+  dove.innerHTML = `
+    <div class="sf-v-elenco-testa">
+      <h2 class="sf-v-titolo">${titolo}</h2>
+      <div class="sf-v-filtro" role="group" aria-label="Quali fatture">
+        <button type="button" class="sf-v-filtro-tasto" data-solo="da-fare" aria-pressed="true"></button>
+        <button type="button" class="sf-v-filtro-tasto" data-solo="tutte" aria-pressed="false"></button>
+      </div>
+    </div>
+    <div id="sf-elenco-esito" aria-live="polite"><p class="tenue sf-v-carico">Carico le fatture&hellip;</p></div>
+    <ul class="sf-v-righe" id="sf-elenco"></ul>
+    <div class="sf-v-piede nascosto" id="sf-elenco-piede">
+      <p class="sf-v-aggiornato" id="sf-aggiornato"></p>
+      <button type="button" class="btn btn-secondario" id="sf-aggiorna-elenco">Aggiorna l'elenco</button>
+    </div>`;
+  const chiave = r => `${r.chiave}\u0000${r.idPersona || ''}`;
+  const daFare = () => righe.filter(r => !r.validazione || restano.has(chiave(r)));
+  function disegna() {
+    const nFare = righe.filter(r => !r.validazione).length;
+    for (const b of dove.querySelectorAll('[data-solo]')) {
+      const acceso = b.dataset.solo === solo;
+      b.setAttribute('aria-pressed', String(acceso));
+      b.innerHTML = `${acceso ? '<span class="sf-spunta" aria-hidden="true">&#10003;</span>' : ''}${b.dataset.solo === 'tutte' ? `Tutte ${righe.length}` : `Da fare ${nFare}`}`;
+    }
+    const mostrate = solo === 'tutte' ? ordina(righe) : ordina(daFare());
+    ordineMostrate = [...new Set(mostrate.filter(r => r.nellaLista).map(r => r.chiave))];
+    const ul = dove.querySelector('#sf-elenco');
+    if (mostrate.length === 0) {
+      const frase = solo === 'tutte' ? (amministra ? 'Nessuna fattura girata.' : 'Nessuna fattura girata a te.') : 'Nessuna fattura da validare.';
+      ul.innerHTML = `<li class="sf-v-vuoto" id="sf-vuoto"><svg class="sf-v-vuoto-spunta" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${frase}</span></li>`;
+    } else {
+      ul.innerHTML = mostrate.map(r => rigaHtml(c, r, { amministra, aperta: aperta(r) })).join('');
+    }
+    for (const b of ul.querySelectorAll('button.sf-v-riga')) {
+      b.addEventListener('click', () => {
+        const r = righe.find(x => x.chiave === b.dataset.chiave && String(x.idPersona || '') === b.dataset.persona);
+        if (r) apri(r);
+      });
+    }
+    const piede = dove.querySelector('#sf-elenco-piede');
+    piede.classList.toggle('nascosto', !lettoAlle);
+    dove.querySelector('#sf-aggiornato').textContent = lettoAlle ? `Elenco aggiornato alle ${lettoAlle}.` : '';
+    dopo();
+  }
+  for (const b of dove.querySelectorAll('[data-solo]')) {
+    b.addEventListener('click', () => {
+      solo = b.dataset.solo;
+      disegna();
+    });
+  }
+  async function carica() {
+    try {
+      const r = await c.chiama('da-validare');
+      if (!dove.isConnected) return;
+      righe = r.righe || [];
+      restano = new Set();
+      const adesso = new Date();
+      lettoAlle = `${due(adesso.getHours())}:${due(adesso.getMinutes())}`;
+      c.avviso(dove.querySelector('#sf-elenco-esito'), r.oltre ? `Mostro le ${righe.length} girate più recenti; ce ne sono altre ${r.oltre}.` : '', 'tenue');
+      disegna();
+    } catch (e) {
+      if (!dove.isConnected) return;
+      mostraErrore(c, dove.querySelector('#sf-elenco-esito'), e);
+    }
+  }
+  dove.querySelector('#sf-aggiorna-elenco').addEventListener('click', carica);
+  return {
+    carica,
+    ridisegna: disegna,
+    daFare: () => righe.filter(r => !r.validazione).length,
+    // La fattura prima e dopo nell'ordine dell'elenco mostrato.
+    vicine(chiaveFattura) {
+      const i = ordineMostrate.indexOf(chiaveFattura);
+      if (i < 0) return { prima: '', dopo: '', posizione: 0, totale: ordineMostrate.length, daFare: solo === 'da-fare' };
+      return {
+        prima: ordineMostrate[i - 1] || '', dopo: ordineMostrate[i + 1] || '', posizione: i + 1, totale: ordineMostrate.length, daFare: solo === 'da-fare',
+      };
+    },
+    // Dopo «Valida»: la riga cambia esito subito e resta visibile (vedi sopra).
+    validata(chiaveFattura, idPersona, v) {
+      for (const r of righe) {
+        if (r.chiave === chiaveFattura && String(r.idPersona || '') === String(idPersona || '')) {
+          if (!r.validazione) restano.add(chiave(r));
+          r.validazione = v;
+        }
+      }
+      disegna();
+    },
+  };
+}
+
+function vistaElencoTelefono(el, c, { amministra = false, conSchede = false } = {}) {
+  el.classList.add('vista-scorre');
+  el.innerHTML = `<div class="sf-validazione sf-v-telefono" id="sf-da-validare">${conSchede ? schede('girate', { amministra }) : ''}<div id="sf-elenco-pezzo" class="sf-v-elenco"></div></div>`;
+  const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, { amministra, apri: r => apriScheda(r.chiave, c.naviga, { ricerca: false }) });
+  elenco.carica();
+}
+
+// --- Da PC: elenco, scheda e fattura (disposizione A) --------------------------------
+// I casi della colonna della fattura (ritorno del Designer del 08/12/2026 15:45):
+// la frase prende il posto del lettore, e la validazione si fa lo stesso.
+// `pagina`: 'funzione' riapre il PDF dalla funzione in una pagina nuova (vale per
+// tutti); 'diretto' apre il collegamento di SharePoint (solo per chi amministra:
+// chi valida non ha il permesso sulla raccolta, e legge «avvisa Francesco»).
+const CASI_COPIA = {
+  copia_assente: { tipo: 'info' },
+  copia_non_trovata: { tipo: 'errore' },
+  copia_troppo_grande: { tipo: 'attenzione', pagina: 'diretto' },
+  copia_non_pdf: { tipo: 'attenzione', pagina: 'diretto' },
+  copia_accesso_negato: { tipo: 'errore' },
+  errore_copia: { tipo: 'attenzione', pagina: 'funzione' },
+};
+const FRASI_COPIA_CHI_VALIDA = {
+  copia_troppo_grande: 'La fattura è troppo pesante per vederla qui: avvisa Francesco.',
+  copia_non_pdf: 'La copia non è un PDF: avvisa Francesco.',
+};
+
+// Il PDF in una pagina nuova, dalla funzione: la finestra si apre al tocco,
+// l'indirizzo arriva quando il PDF è letto.
+async function pdfInPaginaNuova(c, parametri) {
+  const finestra = window.open('', '_blank');
+  try {
+    const blob = await c.chiama('copia', parametri, { binario: true });
+    const url = URL.createObjectURL(blob);
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    if (finestra) finestra.close();
+    throw e;
+  }
+}
+
+// La colonna della fattura: il PDF in una cornice, da un indirizzo `blob:` che
+// si revoca quando cambia. `mostra(quale, girata, descrizione)`: `girata` è la
+// fattura della scheda (per una precedente il server la controlla).
+function creaColonnaPdf(dove, c, { amministra = false } = {}) {
+  let url = '';
+  let di = '';
+  let turno = 0;
+  dove.innerHTML = `
+    <div class="sf-v-pdf-testa">
+      <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
+      <div class="sf-v-pdf-comandi">
+        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
+        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+      </div>
+    </div>
+    <div id="sf-pdf-esito" aria-live="polite"></div>
+    <iframe class="sf-v-pdf nascosto" id="sf-pdf" title="Copia leggibile della fattura"></iframe>`;
+  const cornice = dove.querySelector('#sf-pdf');
+  const esito = dove.querySelector('#sf-pdf-esito');
+  const torna = dove.querySelector('#sf-pdf-torna');
+  let tornaA = null;
+  torna.addEventListener('click', () => { if (tornaA) tornaA(); });
+  // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
+  // tutti). C'è quando può servire: PDF letto, oppure «non si carica» o un
+  // errore di rete. Non c'è quando la funzione il file lo rifiuta (assente,
+  // non trovato, troppo pesante, non PDF, accesso negato).
+  const nuova = dove.querySelector('#sf-pdf-nuova');
+  let parametri = null;
+  nuova.addEventListener('click', () => {
+    if (url) {
+      window.open(url, '_blank');
+      return;
+    }
+    if (parametri) pdfInPaginaNuova(c, parametri).catch(errore => mostraErrore(c, esito, errore));
+  });
+  const libera = () => {
+    if (url) URL.revokeObjectURL(url);
+    url = '';
+    di = '';
+  };
+  return {
+    async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '' } = {}) {
+      dove.querySelector('#sf-pdf-di').innerHTML = descrizione;
+      tornaA = allaGirata;
+      torna.classList.toggle('nascosto', !allaGirata);
+      if (di === quale && url) return;
+      const mio = ++turno;
+      libera();
+      cornice.classList.add('nascosto');
+      cornice.removeAttribute('src');
+      nuova.classList.add('nascosto');
+      c.avviso(esito, 'Carico la fattura…', 'tenue');
+      parametri = quale === girata ? { chiave: quale } : { chiave: quale, girata };
+      try {
+        const blob = await c.chiama('copia', parametri, { binario: true });
+        if (mio !== turno || !dove.isConnected) return;
+        url = URL.createObjectURL(blob);
+        di = quale;
+        c.avviso(esito, '');
+        cornice.src = url;
+        cornice.classList.remove('nascosto');
+        nuova.classList.remove('nascosto');
+      } catch (e) {
+        if (mio !== turno || !dove.isConnected) return;
+        const caso = CASI_COPIA[e.caso];
+        if (!caso) {
+          mostraErrore(c, esito, e);
+          nuova.classList.remove('nascosto');
+          return;
+        }
+        // «Troppo pesante» e «non PDF»: la funzione il file lo rifiuta; per
+        // chi amministra il collegamento diretto, sotto la frase.
+        const diretto = caso.pagina === 'diretto' && amministra ? c.copiaApribile(collegamento) : '';
+        const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
+        esito.innerHTML = `<p class="avviso avviso-${caso.tipo}" data-caso="${c.scappaHtml(e.caso)}">${c.scappaHtml(frase)}</p>${
+          diretto ? `<a class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina" href="${c.scappaHtml(diretto)}" target="_blank" rel="noopener noreferrer">Apri in una pagina nuova</a>` : ''}`;
+        nuova.classList.toggle('nascosto', caso.pagina !== 'funzione');
+      }
+    },
+    libera() {
+      turno += 1;
+      libera();
+      parametri = null;
+      cornice.removeAttribute('src');
+      cornice.classList.add('nascosto');
+      nuova.classList.add('nascosto');
+      c.avviso(esito, '');
+    },
+  };
+}
+
+function vistaDueColonne(el, c, opzioni) {
+  const { amministra = false, conSchede = amministra } = opzioni;
+  el.classList.add('vista-larga');
+  el.classList.remove('vista-scorre');
+  el.innerHTML = `
+    <div class="sf-validazione sf-v-pc" id="sf-da-validare">
+      ${conSchede ? schede('girate', { amministra }) : ''}
+      <div class="sf-v-colonne" id="sf-colonne">
+        <aside class="sf-v-elenco" aria-label="${amministra ? 'Fatture girate' : 'Fatture da validare'}">
+          <button type="button" class="sf-v-striscia" id="sf-striscia" aria-expanded="false" aria-controls="sf-elenco-pezzo"></button>
+          <div id="sf-elenco-pezzo" class="sf-v-elenco-pezzo"></div>
+        </aside>
+        <section class="sf-v-destra" id="sf-destra" aria-label="Scheda della fattura"></section>
+        <section class="sf-v-fattura nascosto" id="sf-fattura-colonna" aria-label="La fattura"></section>
+      </div>
+    </div>`;
+  const colonne = el.querySelector('#sf-colonne');
+  const destra = el.querySelector('#sf-destra');
+  const colonnaPdf = el.querySelector('#sf-fattura-colonna');
+  const pdf = creaColonnaPdf(colonnaPdf, c, { amministra });
+  const striscia = el.querySelector('#sf-striscia');
+  let scheda = null;
+  // La striscia: «☰ Elenco · N da fare», riapre l'elenco (e lo richiude).
+  const disegnaStriscia = () => {
+    const n = elenco ? elenco.daFare() : 0;
+    const aperto = colonne.classList.contains('sf-v-elenco-aperto');
+    striscia.setAttribute('aria-expanded', String(aperto));
+    striscia.innerHTML = `<span class="sf-v-striscia-segno" aria-hidden="true">&#9776;</span><span class="sf-v-striscia-testo">Elenco · ${n} da fare</span>`;
+  };
+  striscia.addEventListener('click', () => {
+    colonne.classList.toggle('sf-v-elenco-aperto');
+    disegnaStriscia();
+  });
+  const vuota = () => {
+    colonne.classList.remove('sf-v-aperta', 'sf-v-elenco-aperto');
+    colonnaPdf.classList.add('nascosto');
+    destra.innerHTML = '<section class="scheda sf-v-scegli" id="sf-scegli"><h2>Scegli una fattura dall\'elenco.</h2></section>';
+  };
+  const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, {
+    amministra,
+    aperta: r => r.chiave === chiaveAperta,
+    apri: r => apri(r.chiave),
+    dopo: () => {
+      disegnaStriscia();
+      if (scheda) scheda.aggiornaVicine();
+    },
+  });
+  function apri(chiave) {
+    if (scheda) scheda.chiudi();
+    pdf.libera();
+    chiaveAperta = chiave;
+    colonne.classList.add('sf-v-aperta');
+    colonne.classList.remove('sf-v-elenco-aperto');
+    colonnaPdf.classList.remove('nascosto');
+    destra.innerHTML = `
+      <div id="sf-scheda-fattura" class="sf-v-scheda">
+        <div id="sf-esito" aria-live="polite"></div>
+        <div id="sf-scheda-corpo"></div>
+      </div>`;
+    scheda = creaScheda(destra.querySelector('#sf-scheda-fattura'), c, {
+      ...opzioni,
+      chiave,
+      telefono: false,
+      vediPdf: (quale, descrizione, extra) => pdf.mostra(quale, chiave, descrizione, extra),
+      vicine: () => elenco.vicine(chiave),
+      vai: apri,
+      dopoValida: (v, idPersona) => elenco.validata(chiave, idPersona, v),
+      dopoGiro: () => elenco.carica(),
+    });
+    scheda.carica();
+    elenco.ridisegna();
+    disegnaStriscia();
+    destra.scrollTop = 0;
+  }
+  if (chiaveAperta) apri(chiaveAperta);
+  else vuota();
+  disegnaStriscia();
+  elenco.carica();
+}
+
+// --- La scheda (V2) ----------------------------------------------------------------
+function creaScheda(radice, c, {
+  amministra = false, persona = '', idPersona = '', chiave, telefono = false, dopoValida = () => {}, dopoGiro = () => {},
+  vediPdf = null, vicine = null, vai = null,
+}) {
+  const corpo = radice.querySelector('#sf-scheda-corpo');
+  const ancora = () => radice.isConnected;
+  let dati = null;
+  let chiudiPannello = () => {};
+  const conPdf = Boolean(vediPdf);
+
+  function testaHtml(s) {
+    const f = s.fattura;
+    const girate = s.girate || [];
+    const mia = girate.find(g => g.mia);
+    // «girata il … · Va bene il …», nell'ordine in cui sono successe (Designer, 08/12 16:15).
+    const girataHtml = g => {
+      const v = g.validazione;
+      const esito = v && v.esito
+        ? `${esitoHtml(c, v, { data: false })}${v.quando ? ` <span class="sf-v-girata-il">il ${giornoIt(v.quando)}</span>` : ''}`
+        : esitoHtml(c, null);
+      return `<strong>${c.scappaHtml(g.persona)}</strong> <span class="sf-v-girata-il">girata il ${giornoIt(g.giratoIl)} ·</span> ${esito}`;
+    };
+    const dato = (etichetta, valore) => `<div class="sf-v-dato"><span class="sf-v-dato-nome">${etichetta}</span><span class="sf-v-dato-valore">${valore}</span></div>`;
+    const copia = c.copiaApribile(f.fattura);
+    // Col PDF accanto «Apri la fattura» esce dalla testa: sopra il PDF c'è
+    // «Apri in una pagina nuova» (Designer, 08/12 16:15). Al telefono resta.
+    const comandi = [
+      copia && !conPdf ? '<button type="button" class="btn btn-secondario" id="sf-apri-fattura">Apri la fattura</button>' : '',
+      amministra && !telefono ? '<button type="button" class="btn btn-secondario" id="sf-gira-apri">Gira a&hellip;</button>' : '',
+    ].join('');
+    return `
+      <section class="scheda sf-v-testa" aria-labelledby="sf-scheda-fornitore">
+        <p class="sf-v-cantiere">${c.scappaHtml(f.commesse || f.commessa || 'Senza cantiere')}</p>
+        <h2 id="sf-scheda-fornitore">${c.scappaHtml(f.fornitore)}</h2>
+        <div class="sf-v-dati">
+          ${dato('Numero', c.scappaHtml(f.numero || '—'))}
+          ${dato('Data', c.dataIt(f.data) || '—')}
+          ${dato('Importo', `<strong class="sf-v-cifre">${c.euro(f.totale)}</strong>`)}
+          ${f.stato ? `<div class="sf-v-dato sf-v-dato-stato"><span class="sf-v-dato-nome">Stato</span><span class="sf-v-dato-valore">${pillolaStato(c, f.stato)}</span></div>` : ''}
+        </div>
+        ${!amministra && mia ? `
+        <div class="sf-v-giro" id="sf-giro-mio">
+          <p class="sf-v-giro-chi">Girata da ${c.scappaHtml(mia.giratoDa || 'Francesco')} il ${giornoIt(mia.giratoIl)}</p>
+          ${mia.notaGiro ? `<p class="sf-v-giro-nota">${c.scappaHtml(mia.notaGiro)}</p>` : ''}
+        </div>` : ''}
+        ${amministra ? `
+        <div class="sf-v-girata-a" id="sf-girate">
+          <h3 class="sf-v-sotto-titolo">Girata a</h3>
+          ${girate.length === 0 ? '<p class="tenue">Non è girata a nessuno.</p>' : `<ul class="sf-v-girate">${girate.map(g => `<li>${girataHtml(g)}</li>`).join('')}</ul>`}
+        </div>` : ''}
+        ${comandi ? `<div class="sf-v-testa-comandi">${comandi}</div>` : ''}
+        ${amministra && telefono ? '<p class="tenue" id="sf-gira-pc">Le fatture si girano dal PC.</p>' : ''}
+        <div id="sf-gira-fatto" aria-live="polite"></div>
+      </section>`;
+  }
+
+  function validaHtml(s) {
+    const mie = (s.storico || []).filter(v => (amministra ? v.persona === persona : v.mia));
+    const ultima = mie[0];
+    const destra = ultima ? `<span class="sf-v-ultima">Ultima: ${esitoHtml(c, ultima, { ora: true })}</span>` : `<span class="sf-v-ultima">${esitoHtml(c, null)}</span>`;
+    return `
+      <section class="scheda sf-v-valida" id="sf-valida-scheda" aria-labelledby="sf-valida-titolo">
+        <div class="sf-v-valida-testa"><h3 id="sf-valida-titolo">La tua validazione</h3>${destra}</div>
+        <div id="sf-valida-fatto" aria-live="polite"></div>
+        <form id="sf-valida" novalidate>
+          <div class="selettore-tema sf-v-scelte" role="radiogroup" aria-labelledby="sf-valida-titolo" id="sf-scelte">
+            ${ESITI.map(e => `<button type="button" role="radio" aria-checked="false" data-esito="${e}">${e}</button>`).join('')}
+          </div>
+          <div id="sf-scelte-errore" aria-live="polite"></div>
+          <div class="campo sf-v-nota">
+            <label for="sf-valida-nota">Nota</label>
+            <textarea id="sf-valida-nota" rows="3" placeholder="Facoltativa"></textarea>
+            <div class="sf-v-nota-sotto"><div id="sf-nota-errore" aria-live="polite"></div><span class="sf-v-conta nascosto" id="sf-conta-nota"></span></div>
+          </div>
+          <button class="btn btn-primario sf-v-valida-invia" id="sf-valida-invia" type="submit">Valida</button>
+          <div id="sf-valida-esito" aria-live="polite"></div>
+        </form>
+      </section>`;
+  }
+
+  function storicoHtml(s) {
+    const storico = s.storico || [];
+    if (storico.length === 0) return '';
+    return `
+      <section class="scheda sf-v-storico" id="sf-storico" aria-labelledby="sf-storico-titolo">
+        <h3 id="sf-storico-titolo">Validazioni <span class="sf-v-numero">${storico.length}</span></h3>
+        <ol class="sf-v-storico-voci">${storico.map((v, i) => `
+          <li class="${i === 0 ? 'sf-v-storico-ultima' : 'sf-v-storico-prima'}">
+            <p class="sf-v-storico-riga">${i === 0 ? '<strong>Ultima</strong> ' : ''}${esitoHtml(c, v, { data: false })} <span class="sf-v-storico-chi">${c.scappaHtml(v.persona)} · ${oraIt(v.quando)}</span></p>
+            ${v.nota ? `<p class="sf-v-storico-nota">${c.scappaHtml(v.nota)}</p>` : ''}
+          </li>`).join('')}</ol>
+      </section>`;
+  }
+
+  function precedentiHtml(s) {
+    const precedenti = s.precedenti || [];
+    const riga = n => (n === 0 ? 'Nessuna fattura precedente' : `${n === 1 ? '1 fattura' : `${n} fatture`}`);
+    const voce = (p, i) => `
+      <li class="sf-v-prec${i >= PRECEDENTI_SUBITO ? ' sf-v-prec-oltre nascosto' : ''}">
+        <span class="sf-v-prec-numero">${c.scappaHtml(p.numero || '—')}</span>
+        <span class="sf-v-prec-data">${c.dataIt(p.data) || '—'}</span>
+        <span class="sf-v-prec-importo">${c.euro(p.totale)}</span>
+        <span class="sf-v-prec-stato">${pillolaStato(c, p.stato)}</span>
+        <span class="sf-v-prec-azione">${c.copiaApribile(p.fattura) ? `<button type="button" class="btn btn-secondario sf-v-prec-apri" data-chiave="${c.scappaHtml(p.chiave)}">Apri la fattura</button>` : ''}</span>
+      </li>`;
+    return `
+      <section class="scheda sf-v-precedenti" id="sf-precedenti" aria-labelledby="sf-precedenti-titolo">
+        <h3 id="sf-precedenti-titolo">Fatture precedenti di ${c.scappaHtml(s.fattura.fornitore)}</h3>
+        <p class="sf-v-prec-quante">${riga(precedenti.length)} · ultimi due anni e le aperte</p>
+        ${precedenti.length ? `<ul class="sf-v-prec-elenco sf-precedenti">${precedenti.map(voce).join('')}</ul>` : ''}
+        ${precedenti.length > PRECEDENTI_SUBITO ? `<button type="button" class="btn btn-secondario sf-v-altre" id="sf-prec-altre">Mostra le altre ${precedenti.length - PRECEDENTI_SUBITO}</button>` : ''}
+      </section>`;
+  }
+
+  // «‹ Precedente» e «Successiva ›»: nell'ordine dell'elenco (Francesco, 08/12).
+  const navigaHtml = () => (vicine ? `
+      <nav class="sf-v-naviga" aria-label="Fatture dell'elenco">
+        <button type="button" class="btn btn-secondario" id="sf-prima" disabled>&lsaquo; Precedente</button>
+        <span class="sf-v-posizione" id="sf-posizione"></span>
+        <button type="button" class="btn btn-secondario" id="sf-dopo" disabled>Successiva &rsaquo;</button>
+      </nav>` : '');
+  function aggiornaVicine() {
+    if (!vicine || !ancora()) return;
+    const v = vicine();
+    const prima = radice.querySelector('#sf-prima');
+    const dopoB = radice.querySelector('#sf-dopo');
+    if (prima) { prima.disabled = !v.prima; prima.dataset.chiave = v.prima; }
+    if (dopoB) { dopoB.disabled = !v.dopo; dopoB.dataset.chiave = v.dopo; }
+    // «1 di 3 da fare» in mezzo (ritorno del Designer, 08/12 15:45).
+    const pos = radice.querySelector('#sf-posizione');
+    if (pos) pos.textContent = v.posizione ? `${v.posizione} di ${v.totale}${v.daFare ? ' da fare' : ''}` : '';
+  }
+
+  function disegna(s) {
+    dati = s;
+    corpo.innerHTML = `
+      ${navigaHtml()}
+      ${testaHtml(s)}
+      <section class="scheda nascosto" id="sf-righe-fattura" aria-hidden="true"></section>
+      ${persona ? validaHtml(s) : ''}
+      ${storicoHtml(s)}
+      ${precedentiHtml(s)}`;
+    collega();
+    aggiornaVicine();
+  }
+
+  const descrizioneDi = quale => {
+    if (quale === chiave) return `Fattura ${c.scappaHtml(dati.fattura.numero || '—')}`;
+    const p = (dati.precedenti || []).find(x => x.chiave === quale) || {};
+    return `Fattura precedente ${c.scappaHtml(p.numero || '—')} · ${c.dataIt(p.data)}`;
+  };
+
+  // Il PDF dal server (azione `copia`), dopo il controllo del giro. Per una
+  // precedente si manda anche la fattura girata (`girata`). Da PC va nella
+  // colonna accanto; al telefono si apre a parte.
+  async function apriPdf(quale) {
+    const precedente = quale !== chiave;
+    if (conPdf) {
+      const collegamento = precedente ? ((dati.precedenti || []).find(x => x.chiave === quale) || {}).fattura : dati.fattura.fattura;
+      vediPdf(quale, descrizioneDi(quale), { allaGirata: precedente ? () => apriPdf(chiave) : null, collegamento });
+      return;
+    }
+    // Al telefono la fattura si apre a parte, sempre dalla funzione.
+    try {
+      await pdfInPaginaNuova(c, precedente ? { chiave: quale, girata: chiave } : { chiave: quale });
+    } catch (e) {
+      if (!ancora()) return;
+      const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : '';
+      mostraErrore(c, radice.querySelector('#sf-esito'), e, frase);
+    }
+  }
+
+  function collega() {
+    for (const id of ['#sf-prima', '#sf-dopo']) {
+      const b = radice.querySelector(id);
+      if (b && vai) b.addEventListener('click', () => { if (b.dataset.chiave) vai(b.dataset.chiave); });
+    }
+    const apriFattura = radice.querySelector('#sf-apri-fattura');
+    if (apriFattura) apriFattura.addEventListener('click', () => apriPdf(chiave));
+    for (const b of radice.querySelectorAll('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
+    const altre = radice.querySelector('#sf-prec-altre');
+    if (altre) {
+      altre.addEventListener('click', () => {
+        for (const li of radice.querySelectorAll('.sf-v-prec-oltre')) li.classList.remove('nascosto');
+        altre.remove();
+      });
+    }
+    if (persona) collegaValida();
+    const gira = radice.querySelector('#sf-gira-apri');
+    if (gira) gira.addEventListener('click', () => apriPannello(gira));
+  }
+
+  // --- «Valida» ---------------------------------------------------------------------
+  // Lo stesso idEvento finché la richiesta non riesce: un secondo clic dopo un
+  // errore di rete non scrive una riga in più (il server la riconosce).
+  function collegaValida() {
+    const modulo = radice.querySelector('#sf-valida');
+    const nota = radice.querySelector('#sf-valida-nota');
+    const scelte = radice.querySelector('#sf-scelte');
+    const conta = radice.querySelector('#sf-conta-nota');
+    let scelto = '';
+    let idEvento = nuovoId();
+    const nuovo = () => { idEvento = nuovoId(); };
+    const pulisci = (id, campo) => {
+      c.avviso(radice.querySelector(id), '');
+      if (campo) campo.classList.remove('sf-v-in-errore');
+    };
+    for (const b of scelte.querySelectorAll('[role="radio"]')) {
+      b.addEventListener('click', () => {
+        scelto = b.dataset.esito;
+        for (const x of scelte.querySelectorAll('[role="radio"]')) x.setAttribute('aria-checked', String(x === b));
+        pulisci('#sf-scelte-errore', scelte);
+        nuovo();
+      });
+    }
+    // Frecce dentro il gruppo, come un radiogroup.
+    scelte.addEventListener('keydown', e => {
+      if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+      const tasti = [...scelte.querySelectorAll('[role="radio"]')];
+      const i = tasti.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const dopo = tasti[(i + (['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : tasti.length - 1)) % tasti.length];
+      dopo.focus();
+      dopo.click();
+    });
+    nota.addEventListener('input', () => {
+      const n = nota.value.length;
+      conta.textContent = `${n} / ${NOTA_MAX}`;
+      conta.classList.toggle('nascosto', n <= NOTA_AVVISO);
+      conta.classList.toggle('sf-v-conta-oltre', n > NOTA_MAX);
+      if (n <= NOTA_MAX) pulisci('#sf-nota-errore', nota);
+      nuovo();
+    });
+    modulo.addEventListener('submit', async evento => {
+      evento.preventDefault();
+      const esitoEl = radice.querySelector('#sf-valida-esito');
+      c.avviso(esitoEl, '');
+      let fermo = false;
+      if (!scelto) {
+        c.avviso(radice.querySelector('#sf-scelte-errore'), c.FRASI.esito_mancante, 'errore');
+        scelte.classList.add('sf-v-in-errore');
+        fermo = true;
+      }
+      if (nota.value.trim().length > NOTA_MAX) {
+        c.avviso(radice.querySelector('#sf-nota-errore'), c.FRASI.nota_lunga, 'errore');
+        nota.classList.add('sf-v-in-errore');
+        fermo = true;
+      }
+      if (fermo) return;
+      const pulsante = radice.querySelector('#sf-valida-invia');
+      pulsante.disabled = true;
+      try {
+        const r = await c.chiama('valida', { chiave, esito: scelto, nota: nota.value.trim(), idEvento });
+        if (!ancora()) return;
+        nuovo();
+        dopoValida({ esito: scelto, nota: nota.value.trim(), quando: r.quando }, idPersona || (dati.girate || []).find(g => g.mia)?.idPersona);
+        await carica({ validata: true });
+      } catch (e) {
+        if (!ancora()) return;
+        // Per chi valida una frase sola quando il salvataggio non va (testo
+        // approvato l'08/12); Francesco legge il caso preciso.
+        const delServer = /^validazioni_|^errore_validazioni$/.test(e.caso || '');
+        mostraErrore(c, esitoEl, e, !amministra && delServer ? c.FRASI.validazione_non_salvata : '');
+      } finally {
+        if (pulsante.isConnected) pulsante.disabled = false;
+      }
+    });
+  }
+
+  // Dopo «Valida» il riquadro si chiude su sé stesso: «Ultima:» col nuovo
+  // esito, l'avviso «Validazione salvata.» e «Valida di nuovo».
+  function chiudiValida() {
+    const modulo = radice.querySelector('#sf-valida');
+    if (!modulo) return;
+    modulo.classList.add('nascosto');
+    radice.querySelector('#sf-valida-fatto').innerHTML = `
+      <p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Validazione salvata.</p>
+      <button type="button" class="btn btn-secondario sf-v-di-nuovo" id="sf-valida-di-nuovo">Valida di nuovo</button>`;
+    radice.querySelector('#sf-valida-di-nuovo').addEventListener('click', () => {
+      radice.querySelector('#sf-valida-fatto').innerHTML = '';
+      modulo.classList.remove('nascosto');
+      const primo = modulo.querySelector('[role="radio"]');
+      if (primo) primo.focus();
+    });
+  }
+
+  // --- «Gira a…» (V3): pannello da destra, solo da PC ---------------------------------
+  function apriPannello(daDove) {
+    chiudiPannello();
+    const f = dati.fattura;
+    const gia = new Map((dati.girate || []).map(g => [g.idPersona, g]));
+    const pannello = document.createElement('div');
+    pannello.className = 'sf-v-pannello';
+    pannello.id = 'sf-gira-pannello';
+    pannello.setAttribute('role', 'dialog');
+    pannello.setAttribute('aria-modal', 'false');
+    pannello.setAttribute('aria-labelledby', 'sf-gira-titolo');
+    pannello.innerHTML = `
+      <form id="sf-gira" class="sf-v-pannello-modulo" novalidate>
+        <div class="sf-v-pannello-corpo">
+          <h2 id="sf-gira-titolo">Gira a&hellip;</h2>
+          <p class="sf-v-pannello-di">${c.scappaHtml(f.fornitore)} · ${c.scappaHtml(f.numero || '—')} · ${c.euro(f.totale)}</p>
+          <div class="campo"><label for="sf-gira-persona">A chi</label><select id="sf-gira-persona" disabled><option value="">Carico le persone&hellip;</option></select></div>
+          <div id="sf-gira-esito" aria-live="polite"></div>
+          <div class="campo"><label for="sf-gira-nota">Nota</label><textarea id="sf-gira-nota" rows="3" placeholder="Facoltativa"></textarea></div>
+          <div id="sf-gira-nota-errore" aria-live="polite"></div>
+        </div>
+        <div class="sf-v-pannello-barra">
+          <button type="button" class="btn btn-secondario" id="sf-gira-annulla">Annulla</button>
+          <button type="submit" class="btn btn-primario" id="sf-gira-invia" disabled>Gira la fattura</button>
+        </div>
+      </form>`;
+    document.body.appendChild(pannello);
+    document.documentElement.classList.add('sf-v-con-pannello');
+    const scelta = pannello.querySelector('#sf-gira-persona');
+    const nota = pannello.querySelector('#sf-gira-nota');
+    const pulsante = pannello.querySelector('#sf-gira-invia');
+    const esitoEl = pannello.querySelector('#sf-gira-esito');
+    let idEvento = nuovoId();
+    const nuovo = () => { idEvento = nuovoId(); };
+    let persone = [];
+    // Esc chiude (col menu aperto, Esc chiude prima il menu: il browser non
+    // passa il tasto alla pagina).
+    const esc = e => {
+      if (e.key === 'Escape') chiudiPannello();
+    };
+    chiudiPannello = (fuoco = true) => {
+      document.removeEventListener('keydown', esc);
+      pannello.remove();
+      document.documentElement.classList.remove('sf-v-con-pannello');
+      chiudiPannello = () => {};
+      if (fuoco && daDove && daDove.isConnected) daDove.focus();
+    };
+    document.addEventListener('keydown', esc);
+    pannello.querySelector('#sf-gira-annulla').addEventListener('click', () => chiudiPannello());
+    // Già girata a quella persona: la frase sotto il menu e «Gira la fattura» spento.
+    const controlla = () => {
+      nuovo();
+      const g = gia.get(scelta.value);
+      if (g) {
+        c.avviso(esitoEl, c.fraseCorta({ caso: 'gia_girata', persona: g.persona, giratoIl: g.giratoIl }), 'errore');
+        scelta.classList.add('sf-v-in-errore');
+      } else {
+        c.avviso(esitoEl, '');
+        scelta.classList.remove('sf-v-in-errore');
+      }
+      pulsante.disabled = !scelta.value || Boolean(g);
+    };
+    scelta.addEventListener('change', controlla);
+    nota.addEventListener('input', () => {
+      nuovo();
+      if (nota.value.length <= NOTA_MAX) c.avviso(pannello.querySelector('#sf-gira-nota-errore'), '');
+    });
+    c.chiama('validatori').then(r => {
+      if (!pannello.isConnected) return;
+      persone = r.persone || [];
+      scelta.innerHTML = persone.length === 0 ? '<option value="">Nessuno ha la validazione accesa</option>'
+        : `<option value="">Scegli&hellip;</option>${persone.map(p => `<option value="${c.scappaHtml(p.id)}">${c.scappaHtml(p.firma)}${gia.has(p.id) ? ' · già girata' : ''}</option>`).join('')}`;
+      scelta.disabled = persone.length === 0;
+      scelta.focus();
+    }).catch(e => {
+      if (!pannello.isConnected) return;
+      scelta.innerHTML = '<option value="">Elenco non disponibile</option>';
+      mostraErrore(c, esitoEl, e);
+    });
+    pannello.querySelector('#sf-gira').addEventListener('submit', async evento => {
+      evento.preventDefault();
+      if (!scelta.value || gia.has(scelta.value)) return;
+      if (nota.value.trim().length > NOTA_MAX) {
+        c.avviso(pannello.querySelector('#sf-gira-nota-errore'), c.FRASI.nota_lunga, 'errore');
+        return;
+      }
+      pulsante.disabled = true;
+      try {
+        const r = await c.chiama('gira', { chiave, persona: scelta.value, nota: nota.value.trim(), idEvento });
+        if (!pannello.isConnected) return;
+        nuovo();
+        chiudiPannello(false);
+        await carica({ girata: `Girata a ${r.persona}.` });
+        dopoGiro();
+      } catch (e) {
+        if (!pannello.isConnected) return;
+        mostraErrore(c, esitoEl, e);
+        if (e.caso === 'gia_girata') scelta.classList.add('sf-v-in-errore');
+        else pulsante.disabled = false;
+      }
+    });
+  }
+
+  async function carica({ validata = false, girata = '' } = {}) {
+    const esito = radice.querySelector('#sf-esito');
+    if (!dati) c.avviso(esito, 'Carico la fattura…', 'tenue');
+    try {
+      const s = await c.chiama('scheda', { chiave });
+      if (!ancora()) return;
+      c.avviso(esito, '');
+      const prima = !dati;
+      disegna(s);
+      // Da PC la fattura si vede da subito, accanto (Francesco, 08/12).
+      if (prima && conPdf) apriPdf(chiave);
+      if (validata) chiudiValida();
+      if (girata) {
+        const dove = radice.querySelector('#sf-gira-fatto');
+        dove.innerHTML = `<p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${c.scappaHtml(girata)}</p>`;
+        const g = radice.querySelector('#sf-gira-apri');
+        if (g) g.focus();
+      }
+    } catch (e) {
+      if (!ancora()) return;
+      // «Non girata a te», modulo spento, persona disattivata: l'avviso prende il
+      // posto della scheda.
+      corpo.innerHTML = '';
+      mostraErrore(c, esito, e);
+    }
+  }
+
+  return {
+    carica,
+    aggiornaVicine,
+    chiudi() {
+      chiudiPannello(false);
+    },
+  };
+}

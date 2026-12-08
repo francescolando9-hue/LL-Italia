@@ -25,7 +25,10 @@ import { registrato, statoAccesso, aggiornaAccesso } from '../../core/accesso.js
 import { daPc } from '../../core/schermo.js';
 import { vistaRicercaPc } from './da-pc.js';
 import {
-  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI, tipoAvviso, statiDelMenu,
+  vistaDaValidare, vistaScheda, schede, apriScheda,
+} from './validazione.js';
+import {
+  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu,
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
@@ -143,8 +146,16 @@ async function allaRegistrazione(el) {
   naviga('#/registrazione?da=stato-fatture', true);
 }
 
-// --- Vista principale: decide fra richiesta e ricerca -----------------------------
-async function vista(el) {
+// Gli aiuti che le viste della validazione ricevono (validazione.js non importa
+// il modulo: niente import circolare, come da-pc.js).
+const aiuti = () => ({
+  FRASI, scappaHtml, chiama, fraseDi, fraseCorta, tipoAvviso, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, naviga, daPc,
+});
+
+// --- Vista principale: decide fra richiesta, ricerca e validazione ----------------
+// `sotto` (dalla 0.60.0): '' la ricerca, 'da-validare' l'elenco delle girate,
+// 'scheda' la scheda della fattura aperta.
+async function vista(el, sotto = '') {
   assicuraStile();
   const manca = disponibile();
   if (manca) {
@@ -154,8 +165,9 @@ async function vista(el) {
   const locale = statoLocale();
   // Dalla 0.57.0 chi non legge lo Stato fatture si registra (specifica
   // identità §5): la richiesta dello Stato fatture confluisce lì. Un
-  // dispositivo abilitato prima della 0.57.0 continua da qui.
-  const daRegistrato = registrato() && statoAccesso().statoFatture;
+  // dispositivo abilitato prima della 0.57.0 continua da qui. Dalla 0.60.0
+  // entra anche chi valida soltanto (modulo «Validazione fatture»).
+  const daRegistrato = registrato() && (statoAccesso().statoFatture || statoAccesso().validaFatture);
   if (registrato() && !daRegistrato) {
     vistaSpento(el);
     return;
@@ -177,8 +189,27 @@ async function vista(el) {
     el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
     return;
   }
+  const info = s.risposta || {};
+  const valida = Boolean(info.validaFatture) || Boolean(info.amministratore);
+  const persona = info.validaFatture || (info.amministratore && info.persona) ? String(info.persona || '') : '';
+  // Le due rotte da PC disegnano la stessa pagina a colonne (elenco, scheda,
+  // fattura): servono a tutte e due la persona e le schede in testa.
+  const opzioni = { amministra: Boolean(info.amministratore), conSchede: Boolean(s.abilitato), persona };
+  if (sotto === 'da-validare' && valida) {
+    vistaDaValidare(el, aiuti(), opzioni);
+    return;
+  }
+  if (sotto === 'scheda' && valida) {
+    vistaScheda(el, aiuti(), opzioni);
+    return;
+  }
   if (s.abilitato) {
     vistaRicerca(el, s.risposta);
+    return;
+  }
+  // Chi valida soltanto non ha la ricerca: apre sulle fatture girate a lui.
+  if (info.validaFatture) {
+    vistaDaValidare(el, aiuti(), { amministra: false, persona });
     return;
   }
   await allaRegistrazione(el);
@@ -193,10 +224,17 @@ async function vista(el) {
 // «Cambia» non c'è più. La nota sull'aggiornamento dei dati sta in fondo.
 function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   assicuraStile();
+  const amministra = Boolean(info && info.amministratore);
+  // «Cerca le fatture | Girate» per chi amministra (Designer, 08/12); chi
+  // legge e valida ha «Da validare».
+  const testa = amministra || (info && info.validaFatture) ? schede('ricerca', { amministra }) : '';
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
+      // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
+      // «Scheda» su ogni riga (per girarla o validarla).
+      testa, amministra, apriScheda: chiave => apriScheda(chiave, naviga),
     }, { filtri: iniziali });
     return;
   }
@@ -213,7 +251,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
 
   // --- Lo stato «ricerca»
   function disegnaRicerca(daAprire = '') {
-    el.innerHTML = `
+    el.innerHTML = `${testa}
       <section class="scheda" id="sf-ricerca">
         <h2>Stato fatture</h2>
         <form id="sf-modulo">
@@ -274,6 +312,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
+      ${amministra && r.chiave ? `<button type="button" class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}
     </article>`).join('');
 
   const fasciaRicerca = () => {
@@ -290,7 +329,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
 
   function disegnaRisultati(r) {
     mostrate = 0;
-    el.innerHTML = `
+    el.innerHTML = `${testa}
       <div id="sf-risultati" aria-live="polite">
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
@@ -327,6 +366,10 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       viste = continua ? [...viste, ...r.righe] : [...r.righe];
       scriviFraseApertura(el, viste);
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
+      for (const b of el.querySelectorAll('.sf-apri-scheda:not([data-collegato])')) {
+        b.dataset.collegato = '1';
+        b.addEventListener('click', () => apriScheda(b.dataset.chiave, naviga));
+      }
       el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
         : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
       el.querySelector('#sf-coda').innerHTML = r.continua
@@ -357,7 +400,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
 // Dalla 0.57.0, su un dispositivo registrato: se la sua persona ha lo Stato
 // fatture acceso (lo dice la funzione `accesso`, campo `statoFatture`).
 const visibile = () => {
-  if (registrato()) return Boolean(statoAccesso().statoFatture);
+  if (registrato()) return Boolean(statoAccesso().statoFatture || statoAccesso().validaFatture);
   return Boolean(statoLocale() && statoLocale().abilitato);
 };
 
@@ -397,7 +440,7 @@ export default {
         naviga('#/gestione', true);
         return;
       }
-      vista(el);
+      vista(el, ['da-validare', 'scheda'].includes(sotto) ? sotto : '');
     });
     ricontrollaAllAvvio();
   },

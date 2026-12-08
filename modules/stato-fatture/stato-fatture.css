@@ -263,5 +263,244 @@
   .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }
   .sf-pc #sf-aggiornata { margin: 0 4px; max-width: 72ch; font-size: 15px; color: var(--app-testo-2); }
 
+/* --- Validazione delle fatture (dalla 0.60.0) ----------------------------------
+   Indicazioni del Designer del 08/12/2026 15:15 e disposizione A scelta da
+   Francesco (08/12, 15:4x). Solo gettoni `app-…`, tocchi da 56, 8 px fra due
+   cose da toccare, testo 17/15 e mai sotto 14. Le misure fini (striscia,
+   colonne a 1900) le conferma il ritorno del Designer. */
+
+/* Le due schede in testa («Cerca le fatture | Girate»): l'aspetto del filtro
+   «Tocca a te», la scelta su fondo tenue col bordo d'azione e la spunta. */
+.sf-schede { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.sf-scheda-voce {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--tocco); padding: 0 18px;
+  border: 1px solid var(--app-bordo-campo); border-radius: var(--raggio);
+  color: var(--app-testo); background: var(--app-scheda); font-weight: 650; text-decoration: none;
+}
+.sf-scheda-voce[aria-current="page"] { border: 2px solid var(--app-bordo-azione); background: var(--app-tenue); }
+.sf-spunta { color: var(--app-bordo-azione); font-weight: 800; }
+.sf-tabella td.sf-col-azione .sf-apri-scheda { margin-left: 8px; }
+
+/* L'esito: quadratino pieno 16 px + parola, mai una pillola (§0.1). */
+.sf-v-esito { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.sf-quadro { flex: none; width: 16px; height: 16px; }
+.sf-quadro-va-bene { color: var(--app-ok); }
+.sf-quadro-da-rivedere { color: var(--app-attesa); }
+.sf-quadro-non-va-bene { color: var(--app-errore); }
+.sf-quadro-da-fare { color: var(--app-neutro); }
+.sf-quadro-dentro { fill: none; stroke: var(--app-scheda); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sf-quadro-punto { fill: var(--app-scheda); }
+.sf-v-esito-parola { font-size: 17px; font-weight: 600; color: var(--app-testo); }
+.sf-v-esito-data { font-size: 15px; color: var(--app-testo-2); }
+
+/* --- L'elenco ---------------------------------------------------------------------- */
+.sf-v-elenco-testa { padding: 12px; background: var(--app-tenue); border-bottom: 1px solid var(--app-bordo-scheda); }
+.sf-v-titolo { margin: 0 0 8px; font-size: 1.25rem; }
+.sf-v-filtro { display: flex; gap: 8px; flex-wrap: wrap; }
+.sf-v-filtro-tasto {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--tocco); padding: 8px 14px;
+  border: 1px solid var(--app-bordo-campo); border-radius: var(--raggio);
+  background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 650; cursor: pointer;
+}
+.sf-v-filtro-tasto[aria-pressed="true"] { border: 2px solid var(--app-bordo-azione); }
+#sf-elenco-esito:empty { display: none; }
+#sf-elenco-esito { padding: 8px 12px 0; }
+#sf-elenco-esito .avviso { margin: 0; }
+.sf-v-carico { margin: 0; }
+.sf-v-righe { list-style: none; margin: 0; padding: 0; }
+.sf-v-righe > li + li { border-top: 1px solid var(--app-divisorio); }
+.sf-v-riga {
+  position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: var(--tocco);
+  padding: 12px 16px; border: 0; background: var(--app-scheda); color: var(--app-testo);
+  font: inherit; text-align: left; cursor: pointer;
+}
+div.sf-v-riga { cursor: default; }
+.sf-v-riga:hover { background: var(--app-tenue); }
+/* La riga aperta: filo blu da 4 px a sinistra e fondo tenue (Segnalazioni B). */
+.sf-v-riga-aperta { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.sf-v-riga-1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sf-v-fornitore { min-width: 0; overflow-wrap: anywhere; }
+.sf-v-importo { flex: none; font-variant-numeric: tabular-nums; }
+.sf-v-riga-2 { font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; }
+.sf-v-riga-4 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sf-v-etichetta { font-size: 15px; color: var(--app-testo-2); }
+.sf-v-vuoto { display: flex; align-items: center; gap: 12px; margin: 12px; padding: 16px; background: var(--app-tenue); border-radius: var(--raggio); font-weight: 650; }
+.sf-v-vuoto-spunta { flex: none; color: var(--app-ok); }
+.sf-v-piede { padding: 12px; border-top: 1px solid var(--app-divisorio); }
+.sf-v-aggiornato { margin: 0 0 8px; font-size: 15px; color: var(--app-testo-2); }
+
+/* --- Da PC: elenco, scheda, fattura ---------------------------------------------------- */
+.sf-v-pc { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sf-v-colonne {
+  flex: 1 1 auto; min-height: 0; display: grid; gap: 16px;
+  grid-template-columns: var(--larg-elenco) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+.sf-v-pc .sf-v-elenco {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); overflow: hidden;
+}
+.sf-v-elenco-pezzo { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.sf-v-destra { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.sf-v-destra > .scheda, .sf-v-scheda .scheda { margin: 0 0 16px; }
+.sf-v-scegli h2 { margin: 0; font-size: 1.15rem; }
+.sf-v-fattura {
+  min-height: 0; display: flex; flex-direction: column; gap: 8px;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 12px; overflow: hidden;
+}
+.sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+.sf-v-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
+/* «Fattura P-…» a sinistra, «Apri in una pagina nuova» a destra (Designer, 08/12 16:15). */
+.sf-v-pdf-di { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+#sf-pdf-esito:empty { display: none; }
+#sf-pdf-esito .avviso, #sf-pdf-esito p { margin: 0; }
+.sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); background: var(--app-pagina); }
+/* La striscia «☰ Elenco · N da fare»: c'è solo con una fattura aperta. */
+.sf-v-striscia { display: none; }
+/* Aperta una fattura: l'elenco si richiude in una striscia da 56 px; scheda
+   560, fattura il resto, ferma mentre la scheda scorre. */
+/* 58 = 56 di striscia + il bordo da 1 px del riquadro per lato. */
+.sf-v-aperta { grid-template-columns: 58px 560px minmax(0, 1fr); }
+.sf-v-aperta .sf-v-elenco-pezzo { display: none; }
+.sf-v-aperta .sf-v-striscia {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1 1 auto; width: 100%;
+  padding: 16px 0; border: 0; background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 650; cursor: pointer;
+}
+.sf-v-aperta .sf-v-striscia:hover { background: var(--app-tenue); }
+.sf-v-striscia-segno { font-size: 1.3rem; }
+.sf-v-striscia-testo { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+/* La striscia riapre l'elenco: elenco e scheda, la fattura si toglie. */
+.sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--larg-elenco) 560px; }
+.sf-v-aperta.sf-v-elenco-aperto .sf-v-elenco-pezzo { display: block; }
+.sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia { flex: none; flex-direction: row; justify-content: flex-start; min-height: var(--tocco); padding: 0 16px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia-testo { writing-mode: horizontal-tb; transform: none; }
+.sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: none; }
+/* Da 1900 px tre colonne: elenco 440, scheda 560, fattura il resto. */
+@media (min-width: 1900px) {
+  .sf-v-aperta, .sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: 440px 560px minmax(0, 1fr); }
+  .sf-v-aperta .sf-v-striscia { display: none; }
+  .sf-v-aperta .sf-v-elenco-pezzo { display: block; }
+  .sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: flex; }
+}
+
+/* --- La scheda --------------------------------------------------------------------- */
+.sf-v-naviga { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 12px; }
+.sf-v-naviga .btn { width: auto; margin: 0; min-height: var(--tocco); }
+/* Spento resta un secondario: niente fondo pieno, bordo e testo con meno
+   contrasto (correzione del Designer, 08/12 15:45: non fa concorrenza a «Valida»). */
+.sf-v-naviga .btn:disabled { background: transparent; border: 1px solid var(--app-bordo-scheda); color: var(--app-testo-2); cursor: default; }
+.sf-v-posizione { font-size: 15px; color: var(--app-testo-2); text-align: center; }
+.sf-v-pagina-nuova { width: auto; margin: 8px 0 0; }
+.sf-v-cantiere { margin: 0 0 4px; font-size: 15px; color: var(--app-testo-2); }
+.sf-v-testa h2 { margin: 0 0 8px; font-size: 24px; overflow-wrap: anywhere; }
+.sf-v-dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, auto)); gap: 8px 20px; margin: 0 0 10px; }
+.sf-v-dato { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sf-v-dato-nome { font-size: 15px; color: var(--app-testo-2); }
+.sf-v-dato-valore { font-size: 17px; overflow-wrap: anywhere; }
+.sf-v-cifre { font-variant-numeric: tabular-nums; }
+/* «Girata da … il …» e la nota in un riquadro solo (Designer, 08/12 16:15). */
+.sf-v-giro { margin: 0 0 10px; padding: 10px 12px; background: var(--app-tenue); border-radius: var(--raggio); }
+.sf-v-giro-chi { margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.sf-v-giro-nota { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-v-sotto-titolo { margin: 0 0 6px; font-size: 17px; }
+.sf-v-girate { list-style: none; margin: 0 0 12px; padding: 0; }
+.sf-v-girate li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+.sf-v-girate .sf-v-esito { font-size: 15px; }
+.sf-v-girata-il { font-size: 15px; color: var(--app-testo-2); }
+.sf-v-testa-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sf-v-testa-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+/* Batte `:not(.barra-comandi):not(.azioni-riga) > .btn + .btn` di ui.css (0,3,0), che abbassava «Gira a…». */
+.sf-v-testa-comandi.sf-v-testa-comandi.sf-v-testa-comandi > .btn + .btn { margin-top: 0; }
+/* Lo stato a tutta riga: la pillola non va a capo dentro una colonna stretta. */
+.sf-v-dato-stato { grid-column: 1 / -1; align-items: flex-start; }
+#sf-gira-fatto:empty, #sf-valida-fatto:empty { display: none; }
+#sf-gira-fatto { margin-top: 12px; }
+.sf-v-fatto { display: flex; align-items: center; gap: 8px; margin: 0; }
+.sf-v-fatto-spunta { flex: none; color: var(--app-ok); }
+.sf-v-di-nuovo { width: auto; margin: 8px 0 0; }
+
+.sf-v-valida-testa { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.sf-v-valida-testa h3 { margin: 0; }
+/* Lo spazio sopra i titoli come negli altri riquadri (Designer, 08/12 16:15). */
+.sf-v-storico h3, .sf-v-precedenti h3 { margin-top: 0; }
+.sf-v-ultima { font-size: 15px; color: var(--app-testo-2); display: inline-flex; align-items: center; gap: 6px; }
+/* Le tre scelte: il selettore del tema, senza quadratino; scelta = fondo tenue,
+   bordo d'azione, parola in grassetto e ✓ blu a destra. */
+.sf-v-scelte { margin: 0 0 8px; }
+.sf-v-scelte button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 1rem; padding: 8px 10px; }
+.sf-v-scelte button[aria-checked="true"] { font-weight: 800; }
+.sf-v-scelte button[aria-checked="true"]::before { content: none; }
+.sf-v-scelte button[aria-checked="true"]::after { content: '\2713'; color: var(--app-bordo-azione); }
+.sf-v-scelte.sf-v-in-errore button { border-color: var(--app-errore); }
+#sf-scelte-errore:empty, #sf-nota-errore:empty, #sf-valida-esito:empty, #sf-gira-esito:empty, #sf-gira-nota-errore:empty { display: none; }
+#sf-scelte-errore .avviso, #sf-nota-errore .avviso, #sf-valida-esito .avviso, #sf-gira-esito .avviso, #sf-gira-nota-errore .avviso { margin: 0 0 8px; }
+.sf-validazione textarea {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 2px solid var(--app-bordo-campo);
+  border-radius: var(--raggio); background: var(--app-scheda); color: var(--app-testo); font: inherit;
+}
+.sf-validazione textarea.sf-v-in-errore, .sf-validazione select.sf-v-in-errore { border-color: var(--app-errore); }
+/* Il contatore sulla riga della frase d'errore, a destra (Designer, 08/12 16:15). */
+.sf-v-nota-sotto { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0 8px; }
+#sf-nota-errore .avviso { margin: 0; }
+.sf-v-nota-sotto > div { flex: 1 1 auto; }
+.sf-v-conta { flex: none; font-size: 15px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
+.sf-v-conta-oltre { color: var(--app-errore-testo); font-weight: 700; }
+.sf-v-valida-invia { width: auto; min-width: 160px; }
+
+.sf-v-numero { font-weight: 400; color: var(--app-testo-2); }
+.sf-v-storico-voci { list-style: none; margin: 0; padding: 0; }
+.sf-v-storico-voci li { padding: 10px 12px; border-radius: var(--raggio); }
+.sf-v-storico-ultima { background: var(--app-tenue); }
+.sf-v-storico-prima .sf-v-esito-parola, .sf-v-storico-prima { color: var(--app-testo-2); }
+.sf-v-storico-riga { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sf-v-storico-chi { font-size: 15px; color: var(--app-testo-2); }
+.sf-v-storico-nota { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.sf-v-prec-quante { margin: 0 0 8px; font-size: 15px; color: var(--app-testo-2); }
+.sf-v-prec-elenco { list-style: none; margin: 0; padding: 0; }
+.sf-v-prec {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "numero importo azione" "data stato azione";
+  align-items: center; gap: 2px 12px; min-height: 64px; padding: 4px 0; border-top: 1px solid var(--app-divisorio);
+}
+.sf-v-prec:first-child { border-top: 0; }
+.sf-v-prec-numero { grid-area: numero; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-v-prec-data { grid-area: data; font-size: 15px; color: var(--app-testo-2); }
+.sf-v-prec-importo { grid-area: importo; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sf-v-prec-stato { grid-area: stato; justify-self: end; }
+.sf-v-prec-azione { grid-area: azione; }
+.sf-v-prec-apri { width: auto; margin: 0; min-height: var(--tocco); padding: 0 14px; }
+.sf-v-altre { width: auto; margin: 8px 0 0; }
+
+/* --- «Gira a…»: il pannello da destra, 560 px, come «Nuova segnalazione» ----------- */
+.sf-v-pannello {
+  position: fixed; top: 60px; right: 0; bottom: 0; z-index: 30; display: flex; flex-direction: column;
+  width: min(560px, 100%); background: var(--app-scheda); border-left: 1px solid var(--app-bordo-scheda);
+}
+.sf-v-pannello-modulo { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.sf-v-pannello-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px; }
+.sf-v-pannello-corpo h2 { margin: 0 0 4px; }
+.sf-v-pannello-di { margin: 0 0 16px; font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; }
+.sf-v-pannello select {
+  width: 100%; min-height: var(--tocco); padding: 8px 10px; border: 2px solid var(--app-bordo-campo);
+  border-radius: var(--raggio); background: var(--app-scheda); color: var(--app-testo); font: inherit;
+}
+.sf-v-pannello-barra { flex: none; display: flex; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--app-bordo-scheda); }
+.sf-v-pannello-barra .btn { flex: 1 1 0; width: auto; margin: 0; min-height: var(--tocco); }
+@media (prefers-reduced-motion: no-preference) { .sf-v-pannello { animation: sf-v-entra 0.15s ease-out; } }
+@keyframes sf-v-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* --- Al telefono (solo chi valida) --------------------------------------------------- */
+.sf-v-telefono .sf-v-elenco { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); overflow: hidden; }
+.sf-v-torna { margin: 0 0 12px; }
+.sf-v-telefono .scheda { margin: 0 0 12px; }
+@media (max-width: 1023px) {
+  .sf-v-scelte { grid-template-columns: 1fr; }
+  .sf-v-valida-invia { width: 100%; }
+  .sf-v-prec { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "numero importo" "data data" "stato stato" "azione azione"; padding: 8px 0; }
+  .sf-v-prec-stato { justify-self: start; }
+  .sf-v-prec-apri { margin-top: 4px; }
+}
+
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }

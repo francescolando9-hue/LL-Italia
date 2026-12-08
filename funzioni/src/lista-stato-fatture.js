@@ -63,7 +63,19 @@ const valoriDi = stato => VALORI_DEL_FILTRO[stato] || [stato];
 
 // `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
 // ci sono già nella lista dalla 0.50.0; la 0.52.0 le legge.
-export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura'];
+// `Chiave` (dalla 0.60.0): la chiave della fattura delle Fatture
+// (`[paese+IVA]|[tipo]|[anno]|[numero]`, colonna unica e indicizzata, ritorno
+// delle Fatture dell'08/12/2026 14:50): il giro a una persona e la sua
+// validazione si legano lì.
+export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura', 'Chiave'];
+// La forma della chiave che il server accetta da un'app: testo stampabile, con
+// le tre `|` della forma delle Fatture, al massimo 255 caratteri. Nel filtro va
+// fra apici, con l'apice raddoppiato.
+export const CHIAVE_FATTURA = /^[^|\u0000-\u001f<>]{1,80}\|[^|\u0000-\u001f<>]{1,40}\|[^|\u0000-\u001f<>]{1,20}\|[^|\u0000-\u001f<>]{1,100}$/;
+// Quante fatture per chiave in una lettura (`Chiave eq` in OR) e quante
+// precedenti dello stesso fornitore si mostrano.
+export const PER_CHIAVI = 20;
+export const PER_PRECEDENTI = 20;
 
 // Il collegamento alla copia leggibile passa solo se è un indirizzo web
 // (`http:` o `https:`), intero e senza spazi: è testo scritto nella lista, e il
@@ -279,25 +291,63 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       }
       const testo = await descrizione().catch(() => '');
       return {
-        righe: ((pagina && pagina.value) || []).slice(0, PER_PAGINA).map(r => ({
-          fornitore: String(r.Title || ''),
-          numero: String(r.Numero || ''),
-          data: giorno(r.DataFattura),
-          commessa: String(r.Commessa || ''),
-          commesse: String(r.Commesse || ''),
-          totale: typeof r.Totale === 'number' ? r.Totale : (r.Totale === null || r.Totale === undefined || r.Totale === '' ? null : Number(r.Totale)),
-          stato: String(r.Stato || ''),
-          pagataIl: giorno(r.PagataIl),
-          scadenza: giorno(r.Scadenza),
-          // Testo, o colonna «collegamento» di SharePoint, che in REST arriva
-          // come `{ Description, Url }` (le Fatture la chiamano «collegamento,
-          // testo “Apri PDF”», ritorno del 05/12 18:32): si prende `Url`.
-          fattura: collegamentoValido(r.Fattura && typeof r.Fattura === 'object' ? r.Fattura.Url : r.Fattura),
-        })),
+        righe: ((pagina && pagina.value) || []).slice(0, PER_PAGINA).map(vistaRiga),
         continua: SKIPTOKEN.test(prossima) ? prossima : '',
         nota: testo,
         aggiornata: aggiornataDa(testo),
       };
     },
+    // Le fatture di queste chiavi (dalla 0.60.0: le girate a una persona, la
+    // scheda). Filtro `Chiave eq` in OR sulla colonna indicizzata, a gruppi di
+    // `PER_CHIAVI`. Una chiave che la lista non ha più semplicemente manca.
+    async perChiavi(chiavi) {
+      await controllaCampi();
+      const uniche = [...new Set(chiavi.map(String))];
+      const trovate = [];
+      for (let i = 0; i < uniche.length; i += PER_CHIAVI) {
+        const gruppo = uniche.slice(i, i + PER_CHIAVI);
+        const filtro = gruppo.length === 1 ? `Chiave eq ${odata(gruppo[0])}` : `(${gruppo.map(k => `Chiave eq ${odata(k)}`).join(' or ')})`;
+        const pagina = await chiama(`${base}/items?$select=${CAMPI.join(',')}&$filter=${encodeURIComponent(filtro)}&$top=${PER_CHIAVI}`);
+        trovate.push(...((pagina && pagina.value) || []).map(vistaRiga));
+      }
+      return trovate;
+    },
+    // Le fatture dello stesso fornitore fino al giorno di questa, dalla più
+    // recente, senza questa (dalla 0.60.0). Il fornitore è il `Title` della
+    // fattura com'è scritto nella lista: `Title eq`, indicizzata, per prima.
+    async precedenti({ fornitore, data, chiave }) {
+      await controllaCampi();
+      if (!String(fornitore || '').trim()) return [];
+      const parti = [`Title eq ${odata(fornitore)}`];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) parti.push(`DataFattura le datetime'${data}T23:59:59Z'`);
+      const query = [
+        `$select=${CAMPI.join(',')}`,
+        `$filter=${encodeURIComponent(parti.join(' and '))}`,
+        `$orderby=${encodeURIComponent('DataFattura desc')}`,
+        `$top=${PER_PRECEDENTI + 1}`,
+      ].join('&');
+      const pagina = await chiama(`${base}/items?${query}`);
+      return ((pagina && pagina.value) || []).map(vistaRiga).filter(r => r.chiave !== chiave).slice(0, PER_PRECEDENTI);
+    },
+  };
+}
+
+// Una riga della lista, com'è consegnata all'app.
+function vistaRiga(r) {
+  return {
+    chiave: String(r.Chiave || ''),
+    fornitore: String(r.Title || ''),
+    numero: String(r.Numero || ''),
+    data: giorno(r.DataFattura),
+    commessa: String(r.Commessa || ''),
+    commesse: String(r.Commesse || ''),
+    totale: typeof r.Totale === 'number' ? r.Totale : (r.Totale === null || r.Totale === undefined || r.Totale === '' ? null : Number(r.Totale)),
+    stato: String(r.Stato || ''),
+    pagataIl: giorno(r.PagataIl),
+    scadenza: giorno(r.Scadenza),
+    // Testo, o colonna «collegamento» di SharePoint, che in REST arriva
+    // come `{ Description, Url }` (le Fatture la chiamano «collegamento,
+    // testo “Apri PDF”», ritorno del 05/12 18:32): si prende `Url`.
+    fattura: collegamentoValido(r.Fattura && typeof r.Fattura === 'object' ? r.Fattura.Url : r.Fattura),
   };
 }

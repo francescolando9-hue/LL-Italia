@@ -23,6 +23,8 @@ import {
 } from './tabelle.js';
 import { creaStatoFatture } from './stato-fatture.js';
 import { creaListaStatoFatture } from './lista-stato-fatture.js';
+import { creaListaValidazioni } from './lista-validazioni.js';
+import { creaLettoreCopie } from './copia-fattura.js';
 import {
   creaIdentita, creaNonceTabella, amministratoriDa, TABELLE,
 } from './identita.js';
@@ -145,9 +147,61 @@ function statoFattureVero() {
         return r.json();
       },
     });
+    // La lista delle validazioni (dalla 0.60.0), stesso sito e stessa identità:
+    // lettura e scrittura di righe nuove, mai modifiche né cancellazioni.
+    // Facoltativa LISTA_VALIDAZIONI_FATTURE (predefinito `ValidazioniFatture`).
+    const validazioni = creaListaValidazioni({
+      sito,
+      lista: process.env.LISTA_VALIDAZIONI_FATTURE || 'ValidazioniFatture',
+      chiama: async (indirizzo, { metodo = 'GET', corpo } = {}) => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, {
+          method: metodo,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json;odata=nometadata',
+            ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
+          },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const testo = await r.text();
+        return testo ? JSON.parse(testo) : null;
+      },
+    });
+    // Le copie leggibili (dalla 0.60.0): stesso sito e stessa identità, solo
+    // lettura dalla raccolta CopieLeggibiliFatture. Il peso si controlla prima
+    // di leggere il corpo, quando SharePoint lo dice, e di nuovo dopo.
+    const copie = creaLettoreCopie({
+      sito,
+      chiama: async (indirizzo, { massimo }) => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint GET ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const dichiarato = Number(r.headers.get('content-length') || 0);
+        if (dichiarato > massimo) {
+          const e = new Error(`copia di ${dichiarato} byte`);
+          e.troppoGrande = true;
+          throw e;
+        }
+        return { byte: new Uint8Array(await r.arrayBuffer()) };
+      },
+    });
     statoFatture = creaStatoFatture({
       identita: identitaVera(),
       lista,
+      validazioni,
+      copie,
       token: process.env.TOKEN_SEGNALAZIONI,
     });
   }
@@ -172,7 +226,15 @@ app.http('stato-fatture', {
       contesto.error(`stato-fatture avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
-    // Niente copie: né cache condivise né del browser.
+    // Niente copie: né cache condivise né del browser. Il PDF (azione `copia`)
+    // va in binario, da mostrare nella pagina e non da salvare.
+    if (esito.binario) {
+      return {
+        status: esito.stato,
+        body: esito.binario,
+        headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' },
+      };
+    }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },
 });

@@ -38,6 +38,7 @@
 // della 0.57.0 e non ancora assegnato — come prima.
 import { tokenValido } from './regole.js';
 import { causaErroreLista } from './lista-stato-fatture.js';
+import { creaValidazione, AZIONI_VALIDAZIONE } from './validazione.js';
 import {
   creaIdentita, creaNonceVisti, VERSIONE_FIRMA as VERSIONE_UNICA, VERSIONE_FIRMA_STATO_FATTURE, IMPRONTA, ID_DISPOSITIVO, CODICE,
   testoDaFirmare as testoUnico, nuovoCodice,
@@ -46,7 +47,8 @@ import {
 export {
   FINESTRA_MS, ALFABETO_CODICE, ordinato, improntaDi, chiavePubblica, firmaValida, nuovoCodice, creaNonceVisti, amministratoriDa,
 } from './identita.js';
-export const AZIONI = ['chiedi', 'stato', 'abilita', 'revoca', 'elenco-telefoni', 'cerca'];
+// Dalla 0.60.0 anche le azioni della validazione (src/validazione.js).
+export const AZIONI = ['chiedi', 'stato', 'abilita', 'revoca', 'elenco-telefoni', 'cerca', ...AZIONI_VALIDAZIONE];
 // La firma di prima (0.50.0–0.56.0), ancora accettata qui.
 export const VERSIONE_FIRMA = VERSIONE_FIRMA_STATO_FATTURE;
 export const VERSIONI_ACCETTATE = [VERSIONE_UNICA, VERSIONE_FIRMA_STATO_FATTURE];
@@ -63,11 +65,17 @@ export const testoDaFirmareUnica = d => testoUnico(d, VERSIONE_UNICA);
 // `vecchiTelefoni` quella dello Stato fatture, letta solo per la migrazione.
 // `identita` si passa quando è condivisa con l'accesso e le segnalazioni.
 export function creaStatoFatture({
-  telefoni, vecchiTelefoni = null, identita = null, lista, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
+  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
 }) {
   const id = identita || creaIdentita({
     dispositivi: telefoni, vecchiTelefoni, amministratori, nonce, ora,
   });
+  // `validazioni` è la lista ValidazioniFatture (src/lista-validazioni.js):
+  // senza, le azioni della validazione rispondono `validazione_non_configurata`.
+  // `copie` legge i PDF (src/copia-fattura.js) per l'azione `copia`.
+  const validazione = validazioni ? creaValidazione({
+    lista, validazioni, identita: id, copie, ora,
+  }) : null;
   telefoni = id.dispositivi; // eslint-disable-line no-param-reassign
   const eAdmin = impronta => id.scorta.has(impronta);
   const abilitato = riga => id.abilitato(riga);
@@ -229,11 +237,16 @@ export function creaStatoFatture({
         case 'stato': return risposta(200, {
           esito: 'ok', abilitato: c.statoFatture, amministratore: c.amministra, partizione: riga.partizione, nome: riga.Nome || '',
           codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '', stati: lista.STATI_FILTRO, persona: c.firma,
+          // Dalla 0.60.0: valida le fatture girate a lui (modulo acceso).
+          validaFatture: c.validaFatture,
         });
         case 'abilita':
         case 'revoca': return abilitaORevoca(d, d.impronta, log, c);
         case 'elenco-telefoni': return elencoTelefoni(d, log, c);
-        default: return cerca(d, riga, log, c);
+        case 'cerca': return cerca(d, riga, log, c);
+        default:
+          if (!validazione) return risposta(503, { esito: 'validazione_non_configurata' });
+          return validazione.gestisci(d, c, log);
       }
     },
   };

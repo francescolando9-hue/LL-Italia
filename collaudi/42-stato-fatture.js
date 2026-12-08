@@ -997,6 +997,9 @@ module.exports = {
       ...[...corpoCausa.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]),
       // Dalla 0.58.0 gli esiti della ricerca del fornitore (nessuno, troppi, corto).
       ...[...sorgenteLista.matchAll(/erroreFornitore\('([a-z_]+)'/g)].map(m => m[1]),
+      // Dalla 0.60.0 la validazione (validazione.js) e le cause della sua lista.
+      ...[...fs.readFileSync(path.join(base, 'src', 'validazione.js'), 'utf8').matchAll(/esito: '([a-z_]+)'/g)].map(m => m[1]),
+      ...[...((/export function causaErroreValidazioni[\s\S]*?\n\}/.exec(fs.readFileSync(path.join(base, 'src', 'lista-validazioni.js'), 'utf8')) || [''])[0]).matchAll(/'([a-z_]+)'/g)].map(m => m[1]),
     ])].filter(e => !['ok', 'in_attesa'].includes(e) && !e.startsWith('gia_'));
     const frasi = await A.pagina.evaluate(async () => Object.keys((await import('./modules/stato-fatture/servizio.js')).FRASI));
     const senza = esiti.filter(e => !frasi.includes(e));

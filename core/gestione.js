@@ -32,8 +32,8 @@ const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'inv
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
-export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture' };
-const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture' };
+export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture' };
+const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione' };
 export const ETICHETTE_RUOLI = {
   firma: 'Firma bolle e foto', apre: 'Apre segnalazioni', riceve: 'Riceve segnalazioni', coordina: 'Coordina (riapre)', todo: 'Riceve i to do', amministra: 'Amministra',
 };

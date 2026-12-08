@@ -29,7 +29,11 @@ export const VERSIONE_FIRMA = 'llitalia-1';
 // solo sulla funzione `stato-fatture` (i telefoni ancora alla 0.56.0).
 export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture'];
+// `validazione-fatture` (dalla 0.60.0, specifica del pannello di validazione
+// §2.5): chi lo ha acceso vede SOLO le fatture girate a lui e le precedenti
+// dello stesso fornitore, e le valida. Non è lo Stato fatture: quello dà la
+// ricerca su tutta la lista, e chi valida non deve averla.
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];
@@ -290,6 +294,9 @@ export function creaIdentita({
       // Lo Stato fatture: con una persona, se ce l'ha acceso; senza (dispositivo
       // abilitato prima della 0.57.0 e non ancora assegnato), come prima.
       statoFatture: su && (p ? (p.attiva && p.moduli.includes('stato-fatture')) : true),
+      // La validazione delle fatture (dalla 0.60.0): solo con una persona
+      // attiva che ce l'ha accesa. Senza persona no: la validazione si firma.
+      validaFatture: registrato && p.moduli.includes('validazione-fatture'),
     };
   }
 
