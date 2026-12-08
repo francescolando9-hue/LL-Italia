@@ -129,7 +129,8 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       <h2>Registra questo dispositivo</h2>
       <div class="campo">
         <label for="reg-nome">Nome del dispositivo</label>
-        <input id="reg-nome" type="text" maxlength="40" autocomplete="off" placeholder="Telefono di Giovanni">
+        <input id="reg-nome" aria-describedby="reg-nome-aiuto" type="text" maxlength="40" autocomplete="off" placeholder="Telefono di Giovanni">
+        <p class="aiuto tenue" id="reg-nome-aiuto">Almeno 3 lettere.</p>
       </div>
       <button class="btn btn-primario" id="reg-chiedi" type="button" disabled>Chiedi la registrazione</button>
       <div id="reg-esito"></div>

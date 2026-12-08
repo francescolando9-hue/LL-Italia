@@ -27,6 +27,10 @@
 //  43  il menù «deve passare» non offre chi agisce né chi ce l'ha in carico (nuovo);
 //  46  cambio data del to do: 01/01/2020 → «La data è già passata…» senza
 //      richiesta (nuovo); data vuota → «Scegli la nuova data.»;
+//   1  benvenuto da PC, «Salva e continua» senza nome: la pagina dice «Scegli il
+//      tuo nome dall'elenco.» (nuovo);
+//   2  prima del nome la barra a sinistra non ha voci (nuovo); dopo sì;
+//   9  la registrazione dice «Almeno 3 lettere.» (nuovo);
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -161,6 +165,26 @@ module.exports = {
     });
     registro.controlla('46: data del 01/01/2020 → «La data è già passata…», niente richiesta', date.passata.caso === 'passata' && /già passata/.test(date.passata.frase), JSON.stringify(date.passata));
     registro.controlla('46: data vuota → «Scegli la nuova data.»', date.vuota.caso === 'vuota', JSON.stringify(date.vuota));
+
+    // --- 1, 2 e 9 Primo avvio ------------------------------------------------------------------
+    registro.titolo('1, 2, 9 Primo avvio da PC: nome mancante detto, barra senza voci, «Almeno 3 lettere.»');
+    const B = await apri({ pc: true, autore: '', conSegn: false });
+    const b = B.pagina;
+    await vai(b, '#/');
+    await b.waitForSelector('#modulo-benvenuto');
+    await b.click('#modulo-benvenuto button[type=submit]');
+    await b.waitForTimeout(200);
+    const errore1 = await b.$eval('#benvenuto-errore', e => (e.classList.contains('nascosto') ? '' : e.innerText)).catch(() => '');
+    registro.controlla('1: «Salva e continua» senza nome → «Scegli il tuo nome dall\'elenco.» nella pagina', errore1 === 'Scegli il tuo nome dall\'elenco.', `«${errore1}»`);
+    const vociPrima = await b.$$eval('#barra-moduli .voce-moduli', x => x.length);
+    registro.controlla('2: prima del nome la barra non ha voci da toccare', vociPrima === 0, `${vociPrima} voci`);
+    await b.selectOption('#autore', 'Paolo Sanzarello');
+    await b.click('#modulo-benvenuto button[type=submit]');
+    await b.waitForSelector('#barra-moduli .voce-moduli', { timeout: 5000 }).catch(() => {});
+    const vociDopo = await b.$$eval('#barra-moduli .voce-moduli', x => x.length);
+    registro.controlla('2: scelto il nome, le voci ci sono', vociDopo > 0, `${vociDopo} voci`);
+    await vai(N.pagina, '#/registrazione');
+    registro.controlla('9: la registrazione dice «Almeno 3 lettere.» accanto al nome', (await testo(N.pagina, '#registrazione')).includes('Almeno 3 lettere.'), (await testo(N.pagina, '#registrazione')).slice(0, 120));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

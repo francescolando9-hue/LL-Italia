@@ -59,7 +59,9 @@ export function montaBarraModuli(nav, tuttiIModuli) {
         </div>` : '';
       return voce(`#/${m.id}`, m.icona, m.titolo, corrente, Number(d.numero) || 0, m.id) + figli;
     };
-    const html = `
+    // Prima del nome la barra non ha voci (dalla 0.62.0, prova a occhi nuovi,
+    // rilievo 2): erano cliccabili e rimandavano in silenzio al benvenuto.
+    const html = !impostazioniApp.autore ? '<p class="barra-operatore" id="barra-prima-del-nome">Scegli il tuo nome per iniziare.</p>' : `
       ${voce('#/home', '🏠', 'Home', inHome)}
       ${sopra.map(voci).join('')}
       <hr class="barra-filo">
@@ -89,6 +91,8 @@ export function montaBarraModuli(nav, tuttiIModuli) {
   window.addEventListener('hashchange', () => { disegna(); rileggi(); });
   // Il modulo avvisa quando l'elenco cambia (lettura, passo arrivato).
   window.addEventListener('llitalia:elenco', rileggi);
+  // Il nome scelto al benvenuto (dalla 0.62.0): prima la barra è senza voci.
+  window.addEventListener('llitalia:nome', disegna);
   rileggi();
   return { ridisegna: disegna, rileggi };
 }
