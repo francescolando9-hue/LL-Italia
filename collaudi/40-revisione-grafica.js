@@ -101,7 +101,8 @@ async function leggiToccaATe(pagina, selettore = '#tocca-a-te') {
     return {
       subito,
       testo: r.innerText.replace(/\s+/g, ' ').trim(),
-      sintesi: r.querySelector('.segn-tocca-sintesi').textContent.trim(),
+      // L'elenco unico (P15, 0.62.0) non ha la riga di sintesi del riquadro della Home.
+      sintesi: (r.querySelector('.segn-tocca-sintesi') || { textContent: '' }).textContent.trim(),
       gruppi: [...r.querySelectorAll('.segn-tocca-cantiere')].map(g => ({
         commessa: g.dataset.commessa,
         numero: g.querySelector('.segn-tocca-numero').textContent.trim(),
@@ -408,7 +409,10 @@ module.exports = {
 
     registro.titolo('Lo stesso riquadro nella pagina Segnalazioni, e l’elenco del cantiere senza «n.»');
     await p.goto(app.indirizzo + '/index.html#/segnalazioni');
-    await p.waitForSelector('#segn-cantieri');
+    await p.waitForSelector('#pc-gruppi');
+    // Dalla 0.62.0 (P15) la pagina del telefono è l'elenco unico: «Tocca a te» acceso mostra le stesse righe del riquadro.
+    await p.click('#pc-tocca');
+    await p.waitForSelector('#pc-tocca[aria-pressed="true"]');
     // Nella pagina del modulo l'elenco resta intero, raggruppato per attesa
     // (era la regola della 0.49.0, ora vale qui e non in home).
     const rm = await leggiToccaATe(p, '.segn-tocca');
@@ -425,11 +429,11 @@ module.exports = {
     const nelModulo = await p.$$eval('.segn-tocca a.segn-riga', a => a.length);
     registro.controlla('5 righe anche nel modulo', nelModulo === 5, String(nelModulo));
     await p.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MNG');
-    await p.waitForSelector('#segn-titoli');
-    const meta = await p.$$eval('#segn-titoli .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+    await p.waitForSelector('#pc-gruppi');
+    const meta = await p.$$eval('#pc-gruppi .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
     registro.dice('righe di MNG', meta);
     registro.controlla('nessun «n.» nelle righe del cantiere', meta.length >= 3 && meta.every(m => !/n\.\s*\d/.test(m)));
-    await p.click('#segn-titoli a.segn-riga');
+    await p.click('#pc-gruppi a.segn-riga');
     await p.waitForSelector('#segn-titolo-scheda');
     registro.controlla('nella scheda il numero resta', /Segnalazione n\. \d/.test(await p.innerText('.vista')));
     errori.push(...molti.errori);

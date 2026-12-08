@@ -503,8 +503,9 @@ async function vista(el) {
       <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni del modulo</a>`;
     return;
   }
-  // Da PC (0.53.0): elenco a sinistra e scheda a destra.
-  if (daPc()) await pc.vistaElenco(el); else await ridisegna();
+  // Da PC (0.53.0): elenco a sinistra e scheda a destra. Al telefono (P15, dalla
+  // 0.62.0) lo stesso elenco coi quattro filtri, in una colonna.
+  await pc.vistaElenco(el);
   invio.avvia();
   try {
     await invio.leggiElenco();
@@ -518,63 +519,10 @@ async function vista(el) {
 }
 
 async function ridisegna() {
-  // Da PC l'elenco sta a sinistra in tutte le pagine delle Segnalazioni che hanno
-  // le due colonne; un ridisegno ne rinfresca solo l'elenco, mai la scheda aperta.
-  if (daPc() && inDueColonne()) { await pc.ridisegnaElenco(); return; }
-  if (inVista(`${ROTTA}/cantiere`)) { await ridisegnaCantiere(); return; }
-  const el = radice;
-  if (!el || !el.isConnected || !inVista()) return;
-  const { passi, elenco, segnalazioni } = await statoAttuale();
-  // La lettura della coda è asincrona: nel frattempo si può essere andati altrove.
-  if (!inVista()) return;
-  const nome = io();
-  const mie = toccanoA(segnalazioni, nome);
-  const chiuse = segnalazioni.filter(s => s.stato === 'Chiusa');
-  const inCoda = passi.filter(p => p.stato !== 'inviata');
-  const rifiutati = passi.filter(p => p.stato === 'inviata' && invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
-
-  const perCantiere = elenco => {
-    const gruppi = new Map();
-    for (const s of elenco) {
-      if (!gruppi.has(s.commessa)) gruppi.set(s.commessa, []);
-      gruppi.get(s.commessa).push(s);
-    }
-    return [...gruppi.keys()].sort().map(c => `
-      <h3 class="segn-gruppo">${scappaHtml(etichettaCantiere(c))}</h3>
-      <ul class="segn-elenco">${gruppi.get(c).map(rigaTitolo).join('')}</ul>`).join('');
-  };
-  const cantieri = contaPerCantiere(segnalazioni, nome);
-
-  el.innerHTML = `
-    ${puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
-    ${mie.length > 0 ? riquadroToccaATe(mie) : ''}
-    ${inCoda.length > 0 ? `
-      <section class="scheda" id="segn-coda">
-        <h2>Da inviare</h2>
-        <ul class="segn-elenco">${righeCoda(inCoda).join('')}</ul>
-      </section>` : ''}
-    ${rifiutati.length > 0 ? `
-      <section class="scheda" id="segn-rifiutati">
-        <h2>Non registrati</h2>
-        <ul class="segn-elenco">${righeRifiutati(rifiutati).join('')}</ul>
-      </section>` : ''}
-    <section class="scheda" id="segn-cantieri">
-      <h2>Aperte</h2>
-      ${cantieri.length > 0 ? `
-        <p class="tenue">Scegli il cantiere.</p>
-        <ul class="segn-elenco">${cantieri.map(rigaCantiere).join('')}</ul>` : '<p class="tenue">Nessuna segnalazione aperta.</p>'}
-    </section>
-    ${chiuse.length > 0 ? `
-      <details class="scheda">
-        <summary><strong>Chiuse negli ultimi 30 giorni (${chiuse.length})</strong></summary>
-        ${perCantiere(chiuse)}
-      </details>` : ''}
-    <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
-    <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
-    ${sezioneNotifiche(nome)}
-    <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni</a>`;
-
-  collegaElenco(el, nome, ridisegna);
+  // L'elenco sta a sinistra in tutte le pagine delle Segnalazioni che da PC hanno
+  // le due colonne, e al telefono (P15) nelle pagine dell'elenco; un ridisegno ne
+  // rinfresca solo l'elenco, mai la scheda aperta. Dove l'elenco non c'è, non fa niente.
+  if (inDueColonne()) await pc.ridisegnaElenco();
 }
 
 // I comandi dell'elenco: attiva notifiche, aggiorna, riprova, togli. Li usano
@@ -632,11 +580,11 @@ function collegaElenco(el, nome, ridisegna) {
   }));
 }
 
-// --- Prima il cantiere, poi l'elenco per titolo (dalla 0.46.0) -------------------
-// Specifica 0.46.0 §4 e §6. La prima schermata ha una riga per cantiere, col
-// numero delle aperte e di quelle che toccano a chi ha il telefono; il tocco
-// porta all'elenco di quel cantiere, una riga per segnalazione col solo
-// titolo, il luogo breve e lo stato.
+// --- Le aperte per cantiere (dalla 0.46.0) ----------------------------------------
+// Il conto delle aperte e di quelle che toccano a chi ha il dispositivo, per
+// cantiere: lo usano la Home e la barra. Dalla 0.62.0 (P15) al telefono non c'è
+// più il passo della scelta del cantiere: il cantiere è uno dei quattro filtri
+// dell'elenco unico (da-pc.js).
 
 export function contaPerCantiere(segnalazioni, nome) {
   const conti = new Map();
@@ -648,34 +596,6 @@ export function contaPerCantiere(segnalazioni, nome) {
     if (nome && s.toccaA === nome) c.mie += 1;
   }
   return [...conti.values()].sort((a, b) => String(a.commessa).localeCompare(String(b.commessa)));
-}
-
-function rigaCantiere(c) {
-  return `
-    <li>
-      <a class="segn-riga segn-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}" data-commessa="${scappaHtml(c.commessa)}">
-        <span class="segn-dove">${scappaHtml(etichettaCantiere(c.commessa))}</span>
-        <span class="segn-meta"><span class="segn-conta-aperte">${c.aperte} ${c.aperte === 1 ? 'aperta' : 'aperte'}</span>${c.mie > 0 ? ` · <strong class="segn-conta-mie">${c.mie} ${c.mie === 1 ? 'tocca' : 'toccano'} a te</strong>` : ''}</span>
-      </a>
-    </li>`;
-}
-
-function statoBreve(s) {
-  if (s.stato === 'Chiusa') return 'chiusa';
-  return s.toccaA ? `tocca a ${s.toccaA}` : 'aperta';
-}
-
-// Senza il numero della segnalazione dalla 0.49.0 (proposta 15): resta nella
-// scheda. Una segnalazione non ancora arrivata al server si dice «nuova».
-function rigaTitolo(s) {
-  const nuova = s.id ? '' : ' · nuova';
-  return `
-    <li>
-      <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
-        <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-        <span class="segn-meta tenue">${scappaHtml(luogo(s))} · ${scappaHtml(statoBreve(s))}${nuova}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
-      </a>
-    </li>`;
 }
 
 // I filtri dell'elenco di un cantiere. Ognuno ha le sue opzioni, ricavate
@@ -716,83 +636,16 @@ export function filtra(segnalazioni, scelte) {
   return segnalazioni.filter(s => FILTRI.every(f => !scelte[f.chiave] || f.passa(s, scelte[f.chiave])));
 }
 
-// Le scelte dei filtri restano finché si resta nello stesso cantiere: si
-// apre una scheda, si torna indietro, e l'elenco è filtrato come prima.
-let filtriCantiere = { commessa: '', scelte: {} };
-let radiceCantiere = null;
-
+// #/segnalazioni/cantiere?c=MNG[&tocca=me]: l'elenco già filtrato sul cantiere,
+// da PC e al telefono (P15, dalla 0.62.0: al telefono non c'è più la pagina del
+// cantiere con i suoi due filtri, c'è l'elenco unico coi quattro).
 async function vistaCantiere(el, _sotto, parametri) {
   assicuraStile();
   fermaDettatura();
-  if (daPc()) {
-    await pc.vistaCantiere(el, parametri);
-    if (configurato() && navigator.onLine) {
-      try { await invio.leggiElenco(); avvisaBarra(); await pc.ridisegnaElenco(); } catch { /* resta l'elenco salvato */ }
-    }
-    return;
-  }
-  radiceCantiere = el;
-  const commessa = parametri.get('c') || '';
-  if (filtriCantiere.commessa !== commessa) filtriCantiere = { commessa, scelte: {} };
-  // «Tocca a te» come scorciatoia: `?tocca=me` apre il cantiere già filtrato.
-  if (parametri.get('tocca') === 'me' && io()) filtriCantiere.scelte.tocca = io();
-  await ridisegnaCantiere();
+  await pc.vistaCantiere(el, parametri);
   if (configurato() && navigator.onLine) {
-    try {
-      await invio.leggiElenco();
-      await ridisegnaCantiere();
-    } catch {
-      // Resta l'elenco salvato, con la sua ora in fondo.
-    }
+    try { await invio.leggiElenco(); avvisaBarra(); await pc.ridisegnaElenco(); } catch { /* resta l'elenco salvato */ }
   }
-}
-
-async function ridisegnaCantiere() {
-  const el = radiceCantiere;
-  if (!el || !el.isConnected || !inVista(`${ROTTA}/cantiere`)) return;
-  const { elenco, segnalazioni } = await statoAttuale();
-  if (!inVista(`${ROTTA}/cantiere`)) return;
-  const nome = io();
-  const { commessa, scelte } = filtriCantiere;
-  const aperte = segnalazioni.filter(s => s.stato === 'Aperta' && s.commessa === commessa);
-  const mie = aperte.filter(s => nome && s.toccaA === nome).length;
-  // Una scelta rimasta da un elenco precedente che non ha più righe (la
-  // segnalazione è stata chiusa) si lascia nel menù: sparirebbe da sotto il
-  // dito di chi l'ha scelta.
-  const selettore = f => {
-    const opzioni = f.opzioni(aperte, nome);
-    const scelta = scelte[f.chiave] || '';
-    if (scelta && !opzioni.some(o => o.valore === scelta)) {
-      opzioni.push({ valore: scelta, testo: f.chiave === 'alloggio' ? (ETICHETTE_ZONA[scelta] || scelta.slice(2)) : scelta });
-    }
-    return `
-      <div class="campo segn-filtro">
-        <label for="filtro-${f.chiave}">${f.etichetta}</label>
-        <select id="filtro-${f.chiave}" data-filtro="${f.chiave}">
-          <option value="">Tutti</option>
-          ${opzioni.map(o => `<option value="${scappaHtml(o.valore)}"${o.valore === scelta ? ' selected' : ''}>${scappaHtml(o.testo)}</option>`).join('')}
-        </select>
-      </div>`;
-  };
-  const visibili = filtra(aperte, scelte);
-  el.innerHTML = `
-    <section class="scheda" id="segn-cantiere">
-      <h2>${scappaHtml(etichettaCantiere(commessa))}</h2>
-      <p class="tenue">${aperte.length} ${aperte.length === 1 ? 'aperta' : 'aperte'}${mie > 0 ? ` · ${mie} ${mie === 1 ? 'tocca' : 'toccano'} a te` : ''}</p>
-      ${mie > 0 && scelte.tocca !== nome ? `<button class="btn btn-secondario btn-piccolo" type="button" id="solo-mie">Tocca a te (${mie})</button>` : ''}
-      <div class="segn-filtri">${FILTRI.map(selettore).join('')}</div>
-      ${visibili.length > 0
-    ? `<ul class="segn-elenco" id="segn-titoli">${visibili.map(rigaTitolo).join('')}</ul>`
-    : `<p class="tenue" id="segn-nessuna">${aperte.length > 0 ? 'Nessuna segnalazione aperta con questi filtri.' : 'Nessuna segnalazione aperta in questo cantiere.'}</p>`}
-    </section>
-    <p class="tenue">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
-    <a class="btn btn-secondario" id="indietro" href="${ROTTA}">Indietro</a>`;
-  el.querySelectorAll('[data-filtro]').forEach(s => s.addEventListener('change', () => {
-    filtriCantiere.scelte[s.dataset.filtro] = s.value;
-    ridisegnaCantiere();
-  }));
-  const soloMie = el.querySelector('#solo-mie');
-  if (soloMie) soloMie.addEventListener('click', () => { filtriCantiere.scelte.tocca = nome; ridisegnaCantiere(); });
 }
 
 const NOMI_AZIONE = {
@@ -1575,7 +1428,7 @@ function vistaImpostazioni(el) {
 const pc = creaVistaPc({
   ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
   titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, righeCoda, righeRifiutati, sezioneNotifiche,
-  invio, collegaElenco, assicuraStile,
+  invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
   vistaNuova: el => vistaNuova(el),
 });

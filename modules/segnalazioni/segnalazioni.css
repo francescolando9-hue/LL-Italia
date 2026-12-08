@@ -269,3 +269,31 @@ details.scheda[open] summary { margin-bottom: 8px; }
 .segn-annulla-testo { flex: 1 1 auto; font-weight: 600; }
 .segn-annulla .segn-annulla-btn { flex: none; width: auto; min-height: 56px; margin: 0; padding: 8px 16px; }
 .segn-annulla-sec { display: inline-block; min-width: 1ch; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+/* P15 (0.62.0): al telefono l'elenco unico coi quattro filtri, in una colonna.
+   «Tocca a te» e «Nuova segnalazione» a tutta larghezza, i filtri 2 × 2. La
+   forma «Ordine quieto» la dà il rinnovo; qui ciò che serve perché funzioni. */
+@media (max-width: 1023.98px) {
+  .segn-una-colonna .pc-elenco-testa { padding: 0 0 8px; }
+  .segn-una-colonna .pc-testa-riga { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .segn-una-colonna .pc-testa-riga .btn { width: 100%; margin: 0; min-height: 56px; }
+  .segn-una-colonna .pc-tocca { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+  .segn-una-colonna .pc-tocca[aria-pressed="true"] { border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione); }
+  .segn-una-colonna .pc-tocca-spunta { font-weight: 800; }
+  .segn-una-colonna .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .segn-una-colonna .pc-filtri select {
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 8px 10px;
+    border: 2px solid var(--app-bordo-campo);
+    border-radius: var(--raggio);
+    background: var(--app-scheda);
+    color: var(--app-testo);
+    font: inherit;
+    font-size: 1rem;
+  }
+  .segn-una-colonna .pc-gruppi .segn-urgenza-chiusa::before { background: var(--app-bordo-scheda); }
+  .segn-una-colonna .pc-piede { padding-top: 8px; }
+  .segn-una-colonna .pc-piede .btn { margin-bottom: 8px; }
+}

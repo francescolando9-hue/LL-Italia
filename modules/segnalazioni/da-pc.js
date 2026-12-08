@@ -110,7 +110,7 @@ export function creaVistaPc(c) {
     };
     // Il menù dice sempre di cosa si tratta, anche chiuso; «a te» è il filtro di «Tocca a te».
     const opzTocca = comprendi(fTocca.opzioni(perCantiere, nome), filtri.tocca, v => v)
-      .map(o => ({ valore: o.valore, testo: `A chi tocca: ${o.valore === nome ? 'a te' : o.valore}` }));
+      .map(o => ({ valore: o.valore, testo: `Tocca a: ${o.valore === nome ? 'te' : o.valore}` }));
     const opzAlloggio = comprendi(fAlloggio.opzioni(perCantiere), filtri.alloggio, v => c.ETICHETTE_ZONA[v] || v.slice(2));
     const opzCantieri = comprendi(commesse.map(x => ({ valore: x, testo: c.etichettaCantiere(x) })), filtri.commessa, v => v);
 
@@ -131,7 +131,7 @@ export function creaVistaPc(c) {
         <div class="pc-filtri">
           ${menu('pc-f-commessa', 'Cantiere', opzCantieri, filtri.commessa, 'Cantiere: tutti')}
           ${menu('pc-f-stato', 'Stato', STATI.map(s => ({ valore: s.valore, testo: s.testo })), filtri.stato, null)}
-          ${menu('pc-f-tocca', 'A chi tocca', opzTocca, filtri.tocca, 'A chi tocca: tutti')}
+          ${menu('pc-f-tocca', 'Tocca a', opzTocca, filtri.tocca, 'Tocca a: tutti')}
           ${menu('pc-f-alloggio', 'Alloggio', opzAlloggio, filtri.alloggio, 'Alloggio: tutti')}
         </div>
       </div>
@@ -180,6 +180,15 @@ export function creaVistaPc(c) {
   // --- Lo scheletro a due colonne ----------------------------------------------------
   function scheletro(el, { dettaglio = '', pannello = false } = {}) {
     c.assicuraStile();
+    // Al telefono (P15, Francesco 08/12/2026: «subito in questa versione»): lo
+    // stesso elenco coi quattro filtri, in una colonna sola; la scheda si apre
+    // nella sua pagina, come prima. Sparisce il passo della scelta del cantiere.
+    if (!c.daPc()) {
+      el.classList.remove('vista-larga');
+      el.innerHTML = '<section class="pc-elenco segn-una-colonna" id="pc-elenco" aria-label="Elenco delle segnalazioni"></section>';
+      radice = el;
+      return;
+    }
     el.classList.add('vista-larga');
     el.innerHTML = `
       <div class="pc-segn">

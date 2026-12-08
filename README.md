@@ -438,6 +438,12 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
   - «Risolto, chiudi» solo a chi tiene la segnalazione e a chi amministra; il server rifiuta gli altri con `chiusura_non_ammessa`.
   - «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi». Il passo aspetta nella coda del dispositivo e si ritira lì, quindi funziona anche senza rete; ricaricando la pagina il passo parte una volta sola.
   - Nel gestionale «Persona / Uso condiviso», col segno «condiviso»; nei dati resta `servizio`.
+- **P15, Segnalazioni al telefono coi quattro filtri** (Francesco, 08/12/2026: «subito in questa versione»; rilievo 51). Non c'è più il passo della scelta del cantiere. Al telefono si vede lo stesso elenco del PC, in una colonna:
+  - «Tocca a te» e «Nuova segnalazione»;
+  - i filtri Cantiere, Stato, Tocca a, Alloggio;
+  - le righe raggruppate per cantiere.
+
+  La scheda si apre nella sua pagina, come prima. `#/segnalazioni/cantiere?c=…` apre l'elenco già filtrato sul cantiere.
 - **Testi decisi dal Designer** (08/12/2026, 23:38).
   - «Questo modulo non è attivo per te.» senza riga di spiegazione.
   - In Segnalazioni:
