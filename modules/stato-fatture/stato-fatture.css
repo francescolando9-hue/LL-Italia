@@ -651,5 +651,7 @@ div.sf-v-riga { cursor: default; }
 .sf-r-aperta-testo { display: none; }
 .sf-r-telefono[open] .sf-r-chiusa-testo { display: none; }
 .sf-r-telefono[open] .sf-r-aperta-testo { display: inline; }
-.sf-r-giu::before { content: '\25BE'; font-size: 16px; }
-.sf-r-telefono[open] .sf-r-giu::before { content: '\25B4'; }
+.sf-r-giu { flex: none; width: 20px; height: 20px; color: var(--app-testo-2); }
+.sf-r-giu-aperta { display: none; }
+.sf-r-telefono[open] .sf-r-giu-chiusa { display: none; }
+.sf-r-telefono[open] .sf-r-giu-aperta { display: block; }

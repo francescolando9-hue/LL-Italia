@@ -39,8 +39,14 @@ const TRATTI = {
 const disegno = (segno, classe = 'sf-r-segno') => `<svg class="${classe}" data-segno="${segno}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TRATTI[segno]}</svg>`;
 // Dentro una voce del riassunto lo spazio non si spezza: si va a capo solo fra
 // una voce e l'altra.
+// La freccia della testa al telefono: chevron da 20 col tratto da 2 (Designer, 08/12 21:20).
+const freccia = (segno, classe, tratto) => `<svg class="sf-r-giu ${classe}" data-segno="${segno}" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${tratto}"/></svg>`;
+const CHEVRON = freccia('▾', 'sf-r-giu-chiusa', 'M5 7.5l5 5 5-5') + freccia('▴', 'sf-r-giu-aperta', 'M5 12.5l5-5 5 5');
 const intera = t => String(t).replace(/ /g, ' ');
 export const FRASE_RIGHE_GUASTE = 'Le righe controllate non si possono leggere adesso.';
+// SharePoint ha risposto «troppe richieste» anche dopo l'attesa (dalla 0.61.0):
+// niente righe a metà, e si dice che basta riprovare più tardi.
+export const FRASE_RIGHE_OCCUPATE = 'Le righe controllate non si possono leggere adesso: riapri la fattura fra qualche minuto.';
 export const FRASE_RIGHE_VUOTE = 'Il controllo non ha ancora guardato le righe di questa fattura.';
 
 // `FontePrezzo` come la scrive il giro (schema di Fatture, 08/12/2026 21:25) e
@@ -90,7 +96,8 @@ export function riferimento(r, c) {
   const um = r.unitaMisura ? `/${r.unitaMisura}` : '';
   const atteso = r.prezzoAtteso !== null && r.prezzoAtteso !== undefined ? `${c.euro(r.prezzoAtteso)}${um}` : '';
   const scarto = (r.colore === 'Giallo' || r.colore === 'Rosso') && Number.isFinite(r.differenza) && r.differenza !== 0
-    ? ` · ${PERCENTO.format(r.differenza)} %` : '';
+    // Lo scarto resta attaccato alla voce prima (Designer, 08/12 21:20).
+    ? `\u00a0·\u00a0${PERCENTO.format(r.differenza)}\u00a0%` : '';
   if (r.documentoConcordato) {
     const pagina = r.paginaConcordato ? `, ${/^[0-9]+$/.test(r.paginaConcordato) ? `pag. ${r.paginaConcordato}` : r.paginaConcordato}` : '';
     return `${r.documentoConcordato}${pagina}${atteso ? ` · ${atteso}` : ''}${scarto}`;
@@ -147,7 +154,7 @@ export function righeHtml(c, s, { telefono = false } = {}) {
   let dentro;
   let corto;
   if (!righe) {
-    dentro = `<p class="avviso avviso-info" id="sf-righe-caso">${FRASE_RIGHE_GUASTE}</p>`;
+    dentro = `<p class="avviso avviso-info" id="sf-righe-caso">${s.casoRighe === 'righe_occupata' ? FRASE_RIGHE_OCCUPATE : FRASE_RIGHE_GUASTE}</p>`;
     corto = 'da leggere più tardi';
   } else if (righe.length === 0) {
     dentro = `<p class="avviso avviso-info" id="sf-righe-caso">${FRASE_RIGHE_VUOTE}</p>`;
@@ -177,7 +184,7 @@ export function righeHtml(c, s, { telefono = false } = {}) {
   if (telefono) {
     return `
       <details class="scheda sf-r sf-r-telefono" id="sf-righe-fattura">
-        <summary class="sf-r-testa-chiusa"><span class="sf-r-chiusa-testo">${titolo} · ${corto}</span><span class="sf-r-aperta-testo">${titolo}</span><span class="sf-r-giu" aria-hidden="true"></span></summary>
+        <summary class="sf-r-testa-chiusa"><span class="sf-r-chiusa-testo">${titolo} · ${corto}</span><span class="sf-r-aperta-testo">${titolo}</span>${CHEVRON}</summary>
         ${dentro}
       </details>`;
   }

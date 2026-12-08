@@ -704,7 +704,32 @@ module.exports = {
         PrezzoAtteso: c === 'Giallo' ? null : 10, FontePrezzo: 'Concordato', DataPrezzo: '2025-09-01T00:00:00Z', Differenza: c === 'Rosso' ? 15 : 0,
       };
     });
-    rfinta.stato.righe.push(...righeMat, ...righeApp, ...righeLunga);
+    // Una fattura quasi tutta gialla (nella lista vera lo è circa l'80 % delle
+    // righe, Responsabile 08/12): 9 righe, 7 da guardare, 1 in regola, 1 da
+    // ricontrollare. Motivi inventati, anche lunghi: devono leggersi tutti.
+    const kGialla = finta.righe[3006].Chiave;
+    const MOTIVI_GIALLI = [
+      'Nessuno storico per questo articolo',
+      'Articolo nuovo per questo fornitore',
+      'Unità di misura diversa da quella del listino: da confrontare a mano',
+      'Prezzo sopra la mediana degli ultimi 12 mesi, entro la soglia',
+      'Descrizione troppo generica per trovare il prezzo di riferimento',
+      'Nessuno storico per questo articolo',
+      'Sconto in fattura diverso da quello del preventivo',
+    ];
+    let giallo = 0;
+    const righeGialla = Array.from({ length: 9 }, (_, i) => {
+      const n = i + 1;
+      const c = n === 1 ? 'Verde' : n === 6 ? 'Rosso' : 'Giallo';
+      const motivo = c === 'Verde' ? 'In linea col listino' : c === 'Rosso' ? 'Prezzo sopra il massimo degli ultimi 12 mesi' : MOTIVI_GIALLI[giallo++];
+      const mediana = c === 'Rosso' || motivo.startsWith('Prezzo sopra la mediana');
+      return {
+        ID: 400 + n, Chiave: kGialla, NumeroLinea: String(n), ChiaveRiga: `${kGialla}|${n}`, Descrizione: `Materiale di prova ${n}`, Quantita: 2 * n, UnitaMisura: 'nr', PrezzoUnitario: 12, PrezzoTotale: 24 * n,
+        Colore: c, Motivo: motivo, PrezzoAtteso: c === 'Verde' ? 12 : mediana ? 10 : null, FontePrezzo: c === 'Verde' ? 'Concordato' : mediana ? 'Mediana12Mesi' : '',
+        DataPrezzo: c === 'Verde' ? '2025-09-01T00:00:00Z' : '', Differenza: mediana ? 20 : 0,
+      };
+    });
+    rfinta.stato.righe.push(...righeMat, ...righeApp, ...righeLunga, ...righeGialla);
     const kGuasta = finta.righe[3004].Chiave;
     await misura(F, 1536, 864);
 
@@ -719,6 +744,8 @@ module.exports = {
     registro.controlla('verde: «12 mc × 100,00 €» e «Listino 100,00 €/mc · 10/01/2026», niente motivo', rMat[0] && rMat[0].testi.length === 3 && rMat[0].testi[1] === '12 mc × 100,00 €' && rMat[0].testi[2] === 'Listino 100,00 €/mc · 10/01/2026', JSON.stringify(rMat[0]));
     registro.controlla('gialla senza prezzo atteso: niente riferimento, il motivo', rMat[1] && rMat[1].testi.length === 3 && rMat[1].testi[2] === 'Nessuno storico per questo articolo', JSON.stringify(rMat[1]));
     registro.controlla('rossa: «Prezzo abituale 1,00 €/kg · ultimi 12 mesi · +20 %», senza data, e il motivo', rMat[2] && rMat[2].testi[2] === 'Prezzo abituale 1,00 €/kg · ultimi 12 mesi · +20 %' && rMat[2].testi[3] === 'Sopra il massimo degli ultimi 12 mesi', JSON.stringify(rMat[2]));
+    const scartoCrudo = await F.pagina.$$eval('#sf-righe-fattura .sf-r-riga[data-colore="Rosso"] p', x => x.map(p => p.textContent).find(t => t.includes('%')) || '');
+    registro.controlla('lo scarto « · +20 %» resta attaccato alla voce prima (spazi non divisibili)', scartoCrudo.endsWith('mesi\u00a0·\u00a0+20\u00a0%'), JSON.stringify(scartoCrudo));
     registro.controlla('«Concordato» non si scrive, e nessuna parola della validazione', !/Concordato|Va bene|Da rivedere|Non va bene/.test(await testo(F.pagina, '#sf-righe-fattura')));
     const postoR = await F.pagina.evaluate(() => {
       const r = document.querySelector('#sf-righe-fattura');
@@ -770,29 +797,54 @@ module.exports = {
     await F.pagina.screenshot({ path: path.join(CARTELLA, '1536x864', '13-righe-guaste-scuro.png') });
     await F.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
     rfinta.stato.guasto = '';
+    // Troppe richieste anche dopo l'attesa (429 due volte): la frase dice di
+    // riprovare più tardi, e nessuna riga a metà.
+    rfinta.stato.troppe = 2;
+    rfinta.stato.riprovaDopo = 0;
+    await apriSchedaDi(F, kMat);
+    const occupataR = (await testo(F.pagina, '#sf-righe-caso')).trim();
+    registro.controlla('429 due volte: «…: riapri la fattura fra qualche minuto.», nessuna riga', occupataR === 'Le righe controllate non si possono leggere adesso: riapri la fattura fra qualche minuto.' && (await F.pagina.$$('#sf-righe-fattura .sf-r-riga')).length === 0 && rfinta.stato.troppe === 0, occupataR);
+    rfinta.stato.troppe = 1;
+    await apriSchedaDi(F, kMat);
+    registro.controlla('429 una volta: dopo l\'attesa le tre righe intere', (await righeA(F)).length === 3 && rfinta.stato.troppe === 0);
     const kVuota = finta.righe[3005].Chiave;
     await apriSchedaDi(F, kVuota);
     registro.controlla('nessuna riga: «Il controllo non ha ancora guardato le righe di questa fattura.»', (await testo(F.pagina, '#sf-righe-caso')).trim() === 'Il controllo non ha ancora guardato le righe di questa fattura.');
+
+    // Quasi tutta gialla: ogni motivo si legge per intero, nel colore del testo.
+    await apriSchedaDi(F, kGialla);
+    const gialle = await righeA(F);
+    const motiviG = await F.pagina.$$eval('#sf-righe-fattura .sf-r-riga[data-colore="Giallo"]', x => x.map(li => { const m = li.querySelector('.sf-r-4'); if (!m) return null; const s = getComputedStyle(m); return { testo: m.innerText.trim(), px: s.fontSize, tagliato: m.scrollWidth > m.clientWidth + 1 || s.textOverflow === 'ellipsis', uguale: s.color === getComputedStyle(li.querySelector('.sf-r-descrizione')).color }; }));
+    registro.controlla('quasi tutta gialla: «9 righe · 1 da ricontrollare · 7 da guardare · 1 in regola»', (await testo(F.pagina, '#sf-righe-riassunto')).trim().replace(/\u00a0/g, ' ') === '9 righe · 1 da ricontrollare · 7 da guardare · 1 in regola');
+    registro.controlla('quasi tutta gialla: le 7 gialle hanno il loro motivo intero, a 15 px, nel colore del testo', motiviG.length === 7 && motiviG.every((m, i) => m && m.testo === MOTIVI_GIALLI[i] && m.px === '15px' && !m.tagliato && m.uguale) && gialle.length === 8 && (await F.pagina.$$('#sf-righe-fattura .sf-r-richiuse')).length === 1, JSON.stringify(motiviG));
+    await guarda(F, '16-righe-quasi-tutte-gialle', 1536, 1500);
+    await misura(F, 1536, 864);
 
     // Al telefono: chiusa, alta 56, col riassunto nella testa; si apre al tocco.
     const FT = await dispositivo('FT', 'Amministratore di prova', { amministra: true, opzioni: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
     await vai(FT, '#/stato-fatture', '#sf-fornitore');
     await apriSchedaDi(FT, kMat);
-    const chiusaR = await FT.pagina.$eval('#sf-righe-fattura', d => ({ tag: d.tagName, aperta: d.open, ...(d => { const g = d.querySelector('.sf-r-giu'); return { testa: `${d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim()} ${getComputedStyle(g, '::before').content.replace(/"/g, '')}`, freccia: getComputedStyle(g, '::before').fontSize }; })(d), alta: Math.round(d.querySelector('summary').getBoundingClientRect().height), scheda: Math.round(d.getBoundingClientRect().height) })).catch(e => ({ errore: String(e) }));
-    registro.controlla('telefono: «Righe della fattura · 1 da ricontrollare ▾», chiusa, alta 56, freccia da 16', chiusaR && chiusaR.tag === 'DETAILS' && !chiusaR.aperta && chiusaR.testa === 'Righe della fattura · 1 da ricontrollare ▾' && chiusaR.freccia === '16px' && chiusaR.alta >= 56 && chiusaR.scheda <= 60, JSON.stringify(chiusaR));
+    const chiusaR = await FT.pagina.$eval('#sf-righe-fattura', d => ({ tag: d.tagName, aperta: d.open, ...(d => { const g = [...d.querySelectorAll('svg.sf-r-giu')].find(x => getComputedStyle(x).display !== 'none'); const q = g ? g.getBoundingClientRect() : {}; const prova = document.createElement('span'); prova.style.color = 'var(--app-testo-2)'; d.appendChild(prova); const t2 = getComputedStyle(prova).color; prova.remove(); return { testa: `${d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim()} ${g ? g.dataset.segno : ''}`, freccia: g ? `${Math.round(q.width)}x${Math.round(q.height)} tratto ${g.getAttribute('stroke-width')} ${getComputedStyle(g).color === t2 ? 'testo-2' : getComputedStyle(g).color}` : '' }; })(d), alta: Math.round(d.querySelector('summary').getBoundingClientRect().height), scheda: Math.round(d.getBoundingClientRect().height) })).catch(e => ({ errore: String(e) }));
+    registro.controlla('telefono: «Righe della fattura · 1 da ricontrollare ▾», chiusa, alta 56, chevron da 20 col tratto 2 in app-testo-2', chiusaR && chiusaR.tag === 'DETAILS' && !chiusaR.aperta && chiusaR.testa === 'Righe della fattura · 1 da ricontrollare ▾' && chiusaR.freccia === '20x20 tratto 2 testo-2' && chiusaR.alta >= 56 && chiusaR.scheda <= 60, JSON.stringify(chiusaR));
     await guarda(FT, '14-righe-telefono-chiusa', 390, 844);
     await FT.pagina.click('#sf-righe-fattura summary', { timeout: 3000 }).catch(() => {});
     await FT.pagina.waitForTimeout(150);
     await FT.pagina.$eval('#sf-righe-fattura', d => d.scrollIntoView()).catch(() => {});
     registro.controlla('telefono: al tocco si apre con le tre righe', (await righeA(FT)).length === 3 && await FT.pagina.$eval('#sf-righe-fattura', d => d.open));
-    const apertaT = await FT.pagina.$eval('#sf-righe-fattura', d => (d => { const g = d.querySelector('.sf-r-giu'); return { testa: `${d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim()} ${getComputedStyle(g, '::before').content.replace(/"/g, '')}`, freccia: getComputedStyle(g, '::before').fontSize }; })(d)).catch(e => ({ testa: String(e) }));
-    registro.controlla('telefono aperta: la testa dice «Righe della fattura ▴»', apertaT.testa === 'Righe della fattura ▴', JSON.stringify(apertaT));
+    const apertaT = await FT.pagina.$eval('#sf-righe-fattura', d => (d => { const g = [...d.querySelectorAll('svg.sf-r-giu')].find(x => getComputedStyle(x).display !== 'none'); const q = g ? g.getBoundingClientRect() : {}; const prova = document.createElement('span'); prova.style.color = 'var(--app-testo-2)'; d.appendChild(prova); const t2 = getComputedStyle(prova).color; prova.remove(); return { testa: `${d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim()} ${g ? g.dataset.segno : ''}`, freccia: g ? `${Math.round(q.width)}x${Math.round(q.height)} tratto ${g.getAttribute('stroke-width')} ${getComputedStyle(g).color === t2 ? 'testo-2' : getComputedStyle(g).color}` : '' }; })(d)).catch(e => ({ testa: String(e) }));
+    registro.controlla('telefono aperta: la testa dice «Righe della fattura ▴», chevron da 20', apertaT.testa === 'Righe della fattura ▴' && apertaT.freccia === '20x20 tratto 2 testo-2', JSON.stringify(apertaT));
     await guarda(FT, '15-righe-telefono-aperta', 390, 1400);
+    await misura(FT, 390, 844);
+    await apriSchedaDi(FT, kGialla);
+    if (!(await FT.pagina.$eval('#sf-righe-fattura', d => d.open))) await FT.pagina.click('#sf-righe-fattura summary', { timeout: 3000 }).catch(() => {});
+    await FT.pagina.waitForTimeout(150);
+    registro.controlla('telefono, quasi tutta gialla: aperta, le 8 da guardare coi motivi e «+ 1 in regola»', (await righeA(FT)).length === 8 && (await FT.pagina.$$('#sf-righe-fattura .sf-r-4')).length === 8);
+    await guarda(FT, '17-righe-telefono-gialle', 390, 1900);
 
     // Nel punto 12 sono voluti: la lista degli esiti assente (404) e le fatture
     // di prova senza copia (copia_assente). Si tolgono solo quelli, dopo averli contati.
     const voluti12 = registroFunzioni.slice(registroPrima12);
-    registro.controlla('punto 12: nel registro solo la lista assente voluta e le copie assenti', voluti12.length > 0 && voluti12.every(x => /^righe: SharePoint GET 404 /.test(x) || x === 'copia: copia_assente'), voluti12.join(' | '));
+    registro.controlla('punto 12: nel registro solo la lista assente e il 429 voluti, e le copie assenti', voluti12.length > 0 && voluti12.every(x => /^righe: SharePoint GET (404|429) /.test(x) || x === 'copia: copia_assente'), voluti12.join(' | '));
     registroFunzioni.splice(registroPrima12);
     const console12 = F.errori.splice(erroriPrima12);
     registro.controlla('punto 12: in console solo i 404 voluti', console12.every(x => /status of 404 \(Not Found\)/.test(String(x))), console12.join(' | '));
