@@ -2,6 +2,27 @@
    Grafica: ritorno del Designer del 07/12/2026 16:27, §1A–§1D. Solo gettoni e
    componenti che l'app ha già (core/ui.css): niente colori nuovi. */
 
+/* --- «Collega questo dispositivo» (0.62.0, momento 2; Designer 08/12/2026 22:26) */
+.collega-passi { margin: 0 0 16px; padding-left: 1.4em; font-size: 17px; }
+.collega-passi li + li { margin-top: 8px; }
+#collega .campo label { font-size: 15px; font-weight: 600; }
+.collega-campo { min-height: var(--tocco); border: 2px solid var(--app-bordo-campo); }
+.collega-campo.in-errore { border-color: var(--app-errore); }
+.collega-errore-testo { color: var(--app-errore-testo); font-size: 15px; margin: 8px 0 0; }
+.collega-pulsante { display: flex; width: 100%; margin-top: 20px; }
+#collega-qr { margin-top: 8px; }
+#collega-lettore video { width: 100%; max-height: 50vh; margin-top: 8px; border-radius: var(--raggio); }
+.collega-riga {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: var(--tocco); margin-top: 16px; padding: 0 4px;
+  border-top: 1px solid var(--app-bordo-campo);
+  color: var(--app-testo); font-size: 17px; text-decoration: none;
+}
+.collega-riga span[aria-hidden] { font-size: 1.4rem; color: var(--app-testo-2); }
+@media (min-width: 1024px) {
+  .collega-pulsante { display: inline-flex; width: auto; }
+}
+
 /* --- La spunta disegnata («Fatto», «Salvato») -------------------------------- */
 .spunta-ok { flex: none; width: 22px; height: 22px; }
 .spunta-ok path { stroke: var(--app-ok); }

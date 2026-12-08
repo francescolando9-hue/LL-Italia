@@ -6,6 +6,7 @@
 import { naviga } from './router.js';
 import { OPERATORI, operatoreValido, riconosciOperatore, ePersona } from './operatori.js';
 import { personaDelDispositivo, haRuolo } from './accesso.js';
+import { linkCompleto } from './configurazione-completa.js';
 import { riquadriImpostazioni } from './registrazione.js';
 import { seguiConferma, mostraConferma } from './dati-tecnici.js';
 
@@ -179,11 +180,11 @@ export function vistaImpostazioniApp(el, moduli = []) {
     </section>
     <div id="riquadri-identita"></div>
     ${moduli.filter(m => typeof m.inImpostazioni === 'function').map(m => `<div class="in-impostazioni" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
-    <section class="scheda" id="configura-altro">
+    ${linkCompleto(moduli).link ? `<section class="scheda" id="configura-altro">
       <h2>Configura un altro telefono</h2>
       <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
       <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">Mostra il codice QR</a>
-    </section>
+    </section>` : ''}
     <a class="collegamento" href="#/informazioni">Informazioni sull'app</a>
   `;
   // Il tema si applica subito, senza «Salva», e resta sul telefono (capitolo

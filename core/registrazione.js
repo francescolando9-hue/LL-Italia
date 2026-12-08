@@ -15,6 +15,7 @@ import {
   tipoDispositivo, chiamaAccesso, salvaStatoAccesso, soloRegistratiAcceso,
 } from './accesso.js';
 import { chiaveTelefono } from './chiave-telefono.js';
+import { ROTTA_COLLEGA } from './collega.js';
 
 export const ROTTA_REGISTRAZIONE = '#/registrazione';
 // Il QR della registrazione: prefisso, impronta e codice. Il gestionale accetta
@@ -72,8 +73,10 @@ export function riquadriImpostazioni(el) {
     dentro = `<p><span class="badge badge-errore" id="stato-registrazione">Registrazione revocata</span></p>
       <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Chiedi di nuovo la registrazione</a>`;
   } else {
+    // Dalla 0.62.0 (momento 2): un solo ingresso, la pagina «Collega questo
+    // dispositivo» (invito o, in fondo, la registrazione col codice).
     dentro = `<p><span class="badge" id="stato-registrazione">Non registrato</span></p>
-      <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Registra questo dispositivo</a>`;
+      <a class="btn btn-secondario" id="vai-collega" href="${ROTTA_COLLEGA}">Collega questo dispositivo</a>`;
   }
   el.innerHTML = `
     <section class="scheda" id="questo-dispositivo">
@@ -270,5 +273,5 @@ async function disegnaQr(contenitore, codice) {
 export function guardiaRegistrazione(percorso) {
   if (!soloRegistratiAcceso() || registrato()) return '';
   // Anche l'invito (0.58.0): è un altro modo di registrarsi.
-  return ['#/registrazione', '#/invito', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
+  return ['#/registrazione', '#/invito', '#/collega', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
 }

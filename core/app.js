@@ -5,6 +5,7 @@ import {
 import { vistaRegistrazione, guardiaRegistrazione } from './registrazione.js';
 import { vistaGestione } from './gestione.js';
 import { vistaInvito } from './invito.js';
+import { vistaCollega } from './collega.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
@@ -51,6 +52,7 @@ registraRotta('#/gestione', el => vistaGestione(el));
 // Dalla 0.58.0: la registrazione con un invito (link o QR del gestionale). I
 // moduli servono per salvare l'indirizzo delle funzioni che il link porta.
 registraRotta('#/invito', (el, _sotto, parametri) => vistaInvito(el, moduli, parametri));
+registraRotta('#/collega', vistaCollega);
 impostaGuardia(guardiaRegistrazione);
 // Dalla 0.62.0 (prova a occhi nuovi, rilievo 66): su un dispositivo registrato
 // le pagine di un modulo che la persona non ha non si aprono nemmeno scrivendo

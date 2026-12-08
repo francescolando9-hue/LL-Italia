@@ -47,6 +47,8 @@
 //  10  attesa della registrazione: il codice si scrive nella pagina Gestione (nuovo);
 //  29  doppio tocco su «Invia»: «scattate» 2 e numeri 1, 2 per 2 bolle (nuovo:
 //      la seconda conferma riservava un numero in più e contava una foto in più);
+//  M2  non registrato: «Collega questo dispositivo» apre #/collega (nuovo);
+//      un testo qualunque → frase sotto il campo; il link → #/invito (nuovo);
 //   0  nessun errore in console.
 const { nuovoTelefono, materiale } = require('./aiuto');
 
@@ -267,6 +269,34 @@ module.exports = {
     });
     registro.controlla('7: «non configurato» offre il link, non solo il QR', /il link o il QR/.test(reg.acc), reg.acc);
     registro.controlla('10: la pagina d\'attesa dice dove si usa il codice', /pagina Gestione/.test(reg.codice), reg.codice);
+
+    // --- Momento 2 «Collega questo dispositivo» ---------------------------------------------
+    registro.titolo('Momento 2 «Collega questo dispositivo»: il link incollato, anche da PC');
+    const C = await apri({ pc: true, autore: 'Paolo Sanzarello', conSegn: false });
+    const cp = C.pagina;
+    await vai(cp, '#/impostazioni');
+    const vaiCollega = await cp.$eval('#vai-collega', a => a.getAttribute('href')).catch(() => '');
+    registro.controlla('impostazioni: «Collega questo dispositivo» verso #/collega; senza configurazione niente «Configura un altro telefono»',
+      vaiCollega === '#/collega' && !(await cp.$('#configura-altro')), `«${vaiCollega}»`);
+    await vai(cp, '#/collega');
+    await cp.waitForSelector('#collega', { timeout: 5000 }).catch(() => {});
+    const collega = await testo(cp, '#collega');
+    registro.controlla('pagina: «Collega questo dispositivo», i tre passi, «Collega» unico pieno e la riga per la registrazione',
+      /Collega questo dispositivo/.test(collega) && (await cp.$$eval('#collega ol li', l => l.length).catch(() => 0)) === 3
+      && (await cp.$$eval('#vista .btn-primario', l => l.map(b => b.id))).join() === 'collega-vai'
+      && (await cp.$eval('#vai-registrazione', a => a.getAttribute('href')).catch(() => '')) === '#/registrazione', collega.slice(0, 160));
+    registro.controlla('da PC niente «Inquadra il QR»', !(await cp.$('#collega-qr')));
+    if (await cp.$('#collega-link')) {
+      await cp.fill('#collega-link', 'ciao, ecco il link');
+      await cp.click('#collega-vai');
+      const errLink = await testo(cp, '#collega-errore');
+      registro.controlla('un testo che non è un invito: la frase sotto il campo, si resta qui', /^Questo non è un link d'invito/.test(errLink) && (await cp.evaluate(() => location.hash)) === '#/collega', `«${errLink}»`);
+      await cp.fill('#collega-link', `https://esempio.it/app/index.html#/invito?i=${'A'.repeat(43)}&n=Mario%20Rossi`);
+      registro.controlla('modificato il campo, l\'errore sparisce', (await testo(cp, '#collega-errore')) === '');
+      await cp.click('#collega-vai');
+      await cp.waitForFunction(() => location.hash.startsWith('#/invito'), null, { timeout: 5000 }).catch(() => {});
+      registro.controlla('un link d\'invito incollato porta alla pagina dell\'invito', /^#\/invito/.test(await cp.evaluate(() => location.hash)), await cp.evaluate(() => location.hash));
+    }
 
     // --- 29, 30 Doppio tocco su Invia ------------------------------------------------------
     // Sequenza della prova: una bozza, cantiere, doppio clic su «Invia»; poi una

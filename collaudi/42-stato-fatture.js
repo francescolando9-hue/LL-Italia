@@ -240,11 +240,11 @@ module.exports = {
     await P.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
     await P.pagina.waitForSelector('#questo-dispositivo');
     await P.pagina.waitForTimeout(300);
-    // Dalla 0.57.0 (specifica identità §5): nelle impostazioni «Questo
-    // dispositivo» con «Non registrato»; niente voce dello Stato fatture, niente
-    // «Gestione» per chi non amministra.
-    registro.controlla('impostazioni di P: «Questo dispositivo» non registrato, niente «Gestione» né «Telefoni abilitati»',
-      /Non registrato/.test(await testo(P.pagina, '#questo-dispositivo')) && !(await P.pagina.$('#riquadro-gestione')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')), await testo(P.pagina, '#questo-dispositivo'));
+    // Dalla 0.57.0 (specifica identità §5) niente voce dello Stato fatture, niente
+    // «Gestione» per chi non amministra; dalla 0.62.0 (momento 2) il non
+    // registrato vede «Collega questo dispositivo».
+    registro.controlla('impostazioni di P: «Non registrato» e «Collega questo dispositivo», niente «Gestione» né «Telefoni abilitati»',
+      /Non registrato/.test(await testo(P.pagina, '#questo-dispositivo')) && (await testo(P.pagina, '#vai-collega')) === 'Collega questo dispositivo' && !(await P.pagina.$('#riquadro-gestione')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')), await testo(P.pagina, '#questo-dispositivo'));
     registro.controlla('all\'avvio di P: 0 richieste allo Stato fatture e ad «accesso»', chiamate.length === 0 && chiamateAccesso.length === 0, `${chiamate.length} + ${chiamateAccesso.length}`);
     const dbP = await P.pagina.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
     registro.controlla('P: nessuna chiave creata (database del dispositivo non aperto)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
