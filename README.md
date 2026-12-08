@@ -416,10 +416,26 @@ Specifica «identità per dispositivo e gestionale», §4 e §8 punto 2 (fase 2)
 - **Foto grandi e video.** Con le due fasi accese, dal ponte passano solo `preparaCaricamento` e `completaCaricamento` (pochi byte); i blocchi vanno dal telefono all'indirizzo di caricamento, come prima.
 - **Gli URL dei flow lasciano i dispositivi registrati** al primo invio riuscito dal ponte (`dimenticaFlowBolle`, `dimenticaFlowFoto`): prima no, perché finché il ponte non ha mai risposto bene sono la sola strada sicura. Sui dispositivi non registrati restano, per il ripiego e per il QR di configurazione.
 - **Impostazioni del server** (nomi; i valori stanno solo su Azure): `PONTE_BOLLE_FLOW_URL`, `PONTE_BOLLE_FLOW_TOKEN`, `PONTE_FOTO_FLOW_URL`, `PONTE_FOTO_FLOW_TOKEN`.
-- **Frasi:** una per esito del ponte (`FRASI_PONTE` in `core/ponte.js`), col caso e lo stato fra parentesi. In «Dati tecnici» di Bolle e Foto la riga «Invio: dal server dell'app» dice quale strada si usa (con la firma o senza), e il campo dell'indirizzo del flow si chiama «Endpoint di invio (URL), di riserva»; «Collegato all'ufficio» vale anche senza l'indirizzo del flow.
+- **Frasi:** una per esito del ponte (`FRASI_PONTE` in `core/ponte.js`), col caso e lo stato fra parentesi. In «Dati tecnici» di Bolle e Foto la riga «Invio: dal server dell'app» dice quale strada si usa (con la firma o senza), e il campo dell'indirizzo del flow si chiama «Indirizzo di invio (URL), di riserva» (dalla 0.62.0; prima «Endpoint di invio»); «Collegato all'ufficio» vale anche senza l'indirizzo del flow.
 - **Seguiti della 0.57.0 chiusi qui:** lo Stato fatture col server irraggiungibile e la rete accesa dice «il server non si raggiunge», non più «Serve la connessione»; da PC, a interruttore acceso, chi non è registrato non vede più le voci dei moduli nella barra laterale.
 
 **Prova da telefono:** con un telefono registrato, manda una bolla: arriva in raccolta col nome della persona del dispositivo; poi Bolle → Impostazioni → «Dati tecnici»: la riga «Invio: dal server dell'app, con la firma di questo dispositivo» e il campo dell'indirizzo vuoto.
+
+## Correzioni della prova a occhi nuovi (dalla 0.62.0)
+
+La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due momenti da ridisegnare. Il collaudo `collaudi/55-prova-occhi-nuovi.js` ha un caso per rilievo, numerato come nella prova; i casi del gestionale e della validazione stanno in `collaudi/56-stato-fatture-prova.js`. Ogni caso è stato visto fallire sul codice della 0.61.0.
+
+- **Momento 2, «Collega questo dispositivo»** (`core/collega.js`, rotta `#/collega`). Un solo ingresso dalle Impostazioni per chi non è registrato: i tre passi, il campo dove incollare il link d'invito (anche da PC), «Inquadra il QR» solo su un telefono con la fotocamera, e in fondo la registrazione col codice. Un testo che non è un invito ha la sua frase. «Configura un altro telefono» compare solo se il dispositivo ha qualcosa da passare.
+- **Momento 8, una bolla o più bolle** (`modules/bolle/index.js`). Con due o più foto l'app chiede «Queste N foto sono: una bolla / N bolle diverse» e non sceglie da sola; «Invia» senza la scelta porta alla domanda e lo dice. Lo storico ha una riga per bolla («n. 1–2 · 2 pagine»), e il conteggio del giorno conta le bolle.
+- **Doppio tocco su «Invia»** (rilievi 29, 30): le conferme di Bolle e Foto passano una alla volta, quindi un doppio tocco non salta un numero e «scattate» resta giusto.
+- **«Deve passare a» dal gestionale** (punto 3; Francesco, 08/12/2026: «Sì, dal gestionale»). Un dispositivo registrato offre le persone attive con le Segnalazioni, più la Riunione (`destinatariSegnalazioni` in `funzioni/src/identita.js`); il server rifiuta un nome fuori elenco con `destinatario_non_ammesso`. Un dispositivo non registrato tiene l'elenco fisso, e lì il server non controlla.
+- **Chi non firma non vede Bolle e Foto** (rilievo 4): la Riunione non ha le due tessere; aperte da un indirizzo, le pagine dicono ancora «non firma».
+- **Stessi nomi dei campi** (rilievo 21): «Indirizzo di invio (URL)» e «Codice di accesso» in Bolle, Foto e Segnalazioni. Su un dispositivo registrato la riga «L'app usa questo nome…» spiega perché la tendina del nome non c'è più (rilievo 11).
+- **Gestionale** (rilievi 67, 68, 69, 73): «Scrivi il nome.» senza andare al server; una riga spiega Persona e Servizio, una moduli e ruoli; il registro traduce le chiavi in parole («Operaio Prova: «Apre segnalazioni» acceso»), anche per le righe già scritte.
+- **«Funzionamento offline»** (rilievo 15): una frase per caso: browser senza service worker, pagina aperta scavalcandolo, ancora in installazione, attivo.
+- Le altre frasi della prova (rilievi 1, 2, 3, 7, 9, 10, 14, 16, 17, 18, 19, 23, 25, 31, 43, 44, 45, 46, 48, 50, 58, 59, 61, 63, 66, 71, 72, 75) sono elencate, una per commit, nella storia del ramo.
+
+**Prova da telefono:** fotografa due bolle e tocca «Invia» senza scegliere. L'app deve scorrere alla domanda «Queste 2 foto sono:». Scegli «2 bolle diverse» e invia; nello storico devono comparire due righe. Poi, da un PC non registrato, apri Impostazioni → «Collega questo dispositivo», incolla un testo qualsiasi e tocca «Collega»: sotto il campo deve comparire «Questo non è un link d'invito…».
 
 ## Collaudi
 
@@ -545,6 +561,8 @@ Due dettagli nati dal collaudo: il pulsante di scatto **nasce spento** e si acce
 ### Bolla su più pagine
 
 Una bolla di consegna può essere su più fogli. La scelta è offerta **subito dopo la prima foto**, non dopo la seconda: il riquadro dice sempre cosa sta per partire (*una bolla di una pagina*, *una sola bolla di 3 pagine*, *3 bolle diverse*) e il pulsante **«+ Aggiungi pagina a questa bolla»** aggiunge il foglio successivo aprendo direttamente la fotocamera. Se l'operatore raggruppa per sbaglio, la via d'uscita è scritta lì: *«Non sono la stessa bolla: mandale separate»*.
+
+**Dalla 0.62.0 (momento 8 della prova a occhi nuovi):** con due o più foto l'app non decide da sola. Chiede «Queste N foto sono: una bolla / N bolle diverse», anche quando le foto arrivano dalla galleria tutte insieme. Finché non si sceglie, «+ Aggiungi pagina» non c'è, e «Invia» porta alla domanda. Nello storico ogni bolla occupa una riga, con i numeri delle sue pagine.
 
 **Il contratto non cambia — resta un file per richiesta**, quindi una bolla di tre pagine sono tre invii, ognuno col suo `idClient` e col suo `progressivo`, legati da `idBolla` (uguale per tutte le pagine) più `pagina` e `pagine`.
 
