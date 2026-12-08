@@ -47,7 +47,9 @@ export function righeInventate(quante, perCantiere = { MNG: 2400, MAR: 1500, 'SN
       PagataIl: stato === 'Pagata' ? new Date(giorno.getTime() + 30 * 86400000).toISOString().replace('.000Z', 'Z') : null,
       StatoMatrix: '',
       Fattura: i % 2 === 0 ? COPIA_FINTA(i + 1) : '',
-      Chiave: `chiave-${i + 1}`,
+      // Dalla 0.60.0 nella forma delle Fatture, con un «paese+IVA» inventato
+      // (lettere, niente partita IVA vera): `ZZPROVA007|TD01|2025|P-8`.
+      Chiave: `ZZPROVA${String(i % 120).padStart(3, '0')}|TD01|${giorno.getUTCFullYear()}|P-${i + 1}`,
     });
   }
   return righe;
@@ -96,6 +98,12 @@ function leggiFiltro(testo) {
     }
     let m = /^(\w+) eq '((?:[^']|'')*)'$/.exec(parte);
     if (m) return { colonna: m[1], prova: v => String(v ?? '') === m[2].replace(/''/g, "'") };
+    // Dalla 0.60.0: `DataFattura le datetime'…'` (le precedenti di un fornitore).
+    m = /^(\w+) le datetime'([0-9T:Z-]+)'$/.exec(parte);
+    if (m) {
+      const limite = m[2];
+      return { colonna: m[1], prova: v => v !== null && v !== undefined && String(v) <= limite };
+    }
     m = /^startswith\((\w+),'((?:[^']|'')*)'\)$/.exec(parte);
     if (m) {
       const inizio = m[2].replace(/''/g, "'").toLowerCase();

@@ -23,6 +23,7 @@ import {
 } from './tabelle.js';
 import { creaStatoFatture } from './stato-fatture.js';
 import { creaListaStatoFatture } from './lista-stato-fatture.js';
+import { creaListaValidazioni } from './lista-validazioni.js';
 import {
   creaIdentita, creaNonceTabella, amministratoriDa, TABELLE,
 } from './identita.js';
@@ -145,9 +146,37 @@ function statoFattureVero() {
         return r.json();
       },
     });
+    // La lista delle validazioni (dalla 0.60.0), stesso sito e stessa identità:
+    // lettura e scrittura di righe nuove, mai modifiche né cancellazioni.
+    // Facoltativa LISTA_VALIDAZIONI_FATTURE (predefinito `ValidazioniFatture`).
+    const validazioni = creaListaValidazioni({
+      sito,
+      lista: process.env.LISTA_VALIDAZIONI_FATTURE || 'ValidazioniFatture',
+      chiama: async (indirizzo, { metodo = 'GET', corpo } = {}) => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, {
+          method: metodo,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json;odata=nometadata',
+            ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
+          },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const testo = await r.text();
+        return testo ? JSON.parse(testo) : null;
+      },
+    });
     statoFatture = creaStatoFatture({
       identita: identitaVera(),
       lista,
+      validazioni,
       token: process.env.TOKEN_SEGNALAZIONI,
     });
   }

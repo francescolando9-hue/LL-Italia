@@ -85,6 +85,8 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       moduli: c.moduli,
       ruoli: c.ruoli,
       statoFatture: c.statoFatture,
+      // Dalla 0.60.0: la tessera dello Stato fatture si vede anche a chi valida.
+      validaFatture: c.validaFatture,
       soloRegistrati: await identita.soloRegistrati(),
     });
   }
