@@ -192,12 +192,15 @@ async function vista(el, sotto = '') {
   const info = s.risposta || {};
   const valida = Boolean(info.validaFatture) || Boolean(info.amministratore);
   const persona = info.validaFatture || (info.amministratore && info.persona) ? String(info.persona || '') : '';
+  // Le due rotte da PC disegnano la stessa pagina a colonne (elenco, scheda,
+  // fattura): servono a tutte e due la persona e le schede in testa.
+  const opzioni = { amministra: Boolean(info.amministratore), conSchede: Boolean(s.abilitato), persona };
   if (sotto === 'da-validare' && valida) {
-    vistaDaValidare(el, aiuti(), { amministra: Boolean(info.amministratore), conSchede: Boolean(info.abilitato) });
+    vistaDaValidare(el, aiuti(), opzioni);
     return;
   }
   if (sotto === 'scheda' && valida) {
-    vistaScheda(el, aiuti(), { amministra: Boolean(info.amministratore), persona });
+    vistaScheda(el, aiuti(), opzioni);
     return;
   }
   if (s.abilitato) {
@@ -206,7 +209,7 @@ async function vista(el, sotto = '') {
   }
   // Chi valida soltanto non ha la ricerca: apre sulle fatture girate a lui.
   if (info.validaFatture) {
-    vistaDaValidare(el, aiuti(), { amministra: false });
+    vistaDaValidare(el, aiuti(), { amministra: false, persona });
     return;
   }
   await allaRegistrazione(el);
@@ -222,7 +225,9 @@ async function vista(el, sotto = '') {
 function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   assicuraStile();
   const amministra = Boolean(info && info.amministratore);
-  const testa = amministra || (info && info.validaFatture) ? schede('ricerca') : '';
+  // «Cerca le fatture | Girate» per chi amministra (Designer, 08/12); chi
+  // legge e valida ha «Da validare».
+  const testa = amministra || (info && info.validaFatture) ? schede('ricerca', { amministra }) : '';
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {

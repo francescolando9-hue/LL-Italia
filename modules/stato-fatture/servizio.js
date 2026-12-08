@@ -115,6 +115,20 @@ export const FRASI = {
   validazioni_campi_mancanti: 'La lista delle validazioni è cambiata e non si legge più: avvisa Francesco.',
   validazioni_soglia: 'La lista delle validazioni è troppo grande per questa lettura: avvisa Francesco.',
   errore_validazioni: 'La lista delle validazioni non risponde: riprova fra qualche minuto.',
+  // La copia della fattura in pagina (decisione di Francesco del 08/12/2026 15:31).
+  // Frasi del Designer (ritorno del 08/12/2026 15:45), da portare a Francesco.
+  // Per chi valida, «troppo pesante» e «non PDF» finiscono con «avvisa
+  // Francesco» (FRASI_COPIA_CHI_VALIDA in validazione.js): la pagina nuova
+  // porterebbe dritto a SharePoint, dove chi valida non ha il permesso.
+  copia_assente: 'Questa fattura non ha la copia in PDF.',
+  copia_non_trovata: 'La copia della fattura non si trova: avvisa Francesco.',
+  copia_troppo_grande: 'La fattura è troppo pesante per vederla qui: aprila in una pagina nuova.',
+  copia_non_pdf: 'La copia non è un PDF: aprila in una pagina nuova.',
+  copia_accesso_negato: 'Non puoi vedere questa fattura: avvisa Francesco.',
+  errore_copia: 'La fattura non si carica: aprila in una pagina nuova.',
+  // Per chi valida, quando il salvataggio non va (testo del Designer approvato
+  // da Francesco l'08/12/2026 15:29): una frase sola al posto delle validazioni_*.
+  validazione_non_salvata: 'La validazione non si è salvata: avvisa Francesco.',
   inatteso: 'Il server ha risposto in modo inatteso.',
 };
 
@@ -180,7 +194,9 @@ export function disponibile() {
 }
 
 // --- La richiesta firmata -----------------------------------------------------------
-export async function chiama(azione, parametri = {}, { conChiavePubblica = false } = {}) {
+// `binario` (dalla 0.60.0, azione `copia`): la risposta buona è un PDF e torna
+// come Blob, da mostrare e non da salvare; gli errori restano JSON.
+export async function chiama(azione, parametri = {}, { conChiavePubblica = false, binario = false } = {}) {
   const manca = disponibile();
   if (manca) throw errore(manca);
   if (navigator.onLine === false) throw errore('rete');
@@ -212,6 +228,7 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
   } finally {
     clearTimeout(timer);
   }
+  if (binario && r.ok && /^application\/pdf\b/i.test(r.headers.get('content-type') || '')) return r.blob();
   let dati = null;
   try {
     dati = await r.json();
