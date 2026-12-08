@@ -950,9 +950,16 @@ function azzeraFoto() {
 
 // `esclusi`: un nome o un elenco (dalla 0.62.0, prova a occhi nuovi, rilievo 43:
 // il menù «deve passare» non offre chi ce l'ha già in carico).
+// Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): su un dispositivo
+// registrato i nomi sono quelli del gestionale letti dal server (invio.js,
+// leggiDestinatari); finché non sono stati letti, e sui non registrati, resta
+// l'elenco fisso.
+export function nomiPassaggio() {
+  return (personaDelDispositivo() && invio.destinatariSalvati()) || OPERATORI;
+}
 export function opzioniPassaggio(esclusi, segnaposto) {
   const fuori = (Array.isArray(esclusi) ? esclusi : [esclusi]).filter(Boolean);
-  return `<option value="">${segnaposto}</option>` + OPERATORI
+  return `<option value="">${segnaposto}</option>` + nomiPassaggio()
     .filter(n => !fuori.includes(n))
     .map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('');
 }

@@ -264,6 +264,48 @@ test('segnalazioni firmate: operatore dalla persona; modulo spento 403; senza «
   assert.equal(rev.corpo.esito, 'dispositivo_non_registrato');
 });
 
+// Dalla 0.62.0 (decisione di Francesco dell'08/12/2026, «Sì, dal gestionale»).
+// Previsione: prima della 0.62.0 `destinatari` non esiste (la lettura va
+// all'elenco) e un passaggio a «Mario Inventato» firmato passa (ok).
+test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo firmato verso altri → 403 destinatario_non_ammesso; senza firma come prima', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const enzo = await env.identita.persona('enzo-santovito');
+  await env.accesso.gestisci(richiesta(env.F, 'persona', { ...enzo, moduli: enzo.moduli.filter(m => m !== 'segnalazioni') }));
+  const rosario = await env.identita.persona('rosario-incarbone');
+  await env.accesso.gestisci(richiesta(env.F, 'persona', { ...rosario, attiva: false }));
+  const l = await leggi(firmaInvio(C, { token: TOKEN, destinatari: true }, 'segnalazioni-elenco'), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(l.corpo.modalita, 'destinatari', JSON.stringify(l.corpo));
+  const nomi = l.corpo.nomi;
+  for (const n of ['Paolo Sanzarello', 'Francesco Lando', 'Roberta (Contabilità)', 'Riunione']) assert.ok(nomi.includes(n), `manca ${n}: ${nomi}`);
+  for (const n of ['Enzo Santovito', 'Rosario Incarbone', 'Telefono aziendale']) assert.ok(!nomi.includes(n), `c'è ${n}: ${nomi}`);
+  assert.deepEqual(Object.keys(l.corpo).sort(), ['esito', 'modalita', 'nomi'], 'solo i nomi');
+  // Senza identità: nomi null, l'app tiene l'elenco fisso.
+  assert.equal((await leggi({ token: TOKEN, destinatari: true }, env.archivio, { token: TOKEN })).corpo.nomi, null);
+
+  const ap = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  assert.equal((await riceviPasso(ap, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  const passa = (a, extra = {}) => firmaInvio(C, {
+    token: TOKEN, azione: 'passaggio', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione: ap.idSegnalazione,
+    dataIntervento: '2026-12-07T16:05:00+01:00', operatore: 'Paolo Sanzarello', passaA: a, testo: 'Passo', foto: [], ...extra,
+  });
+  for (const a of ['Mario Inventato', 'Enzo Santovito', 'Rosario Incarbone', 'Telefono aziendale']) {
+    const r = await riceviPasso(passa(a), env.archivio, { token: TOKEN, identita: env.identita });
+    assert.equal(r.stato, 403, `${a}: ${JSON.stringify(r)}`);
+    assert.equal(r.corpo.esito, 'destinatario_non_ammesso');
+  }
+  const seg = await env.archivio.cercaSegnalazione(ap.idSegnalazione);
+  assert.equal(seg.ToccaA, 'Riunione', 'i rifiuti non hanno cambiato la segnalazione');
+  assert.equal((await riceviPasso(passa('Francesco Lando'), env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  // Apertura firmata verso uno che non c'è: rifiutata anche lei.
+  const apNo = await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Mario Inventato' })), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(apNo.corpo.esito, 'destinatario_non_ammesso');
+  // Senza firma (interruttore spento): come prima, l'elenco è dell'app.
+  const libero = await riceviPasso(apertura('Paolo Sanzarello', { passaA: 'Enzo Santovito', idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(libero.corpo.esito, 'ok');
+});
+
 test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {
   const env = ambiente();
   const senza = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });

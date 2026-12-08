@@ -167,6 +167,19 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);
   if (d.azione === 'apertura' && !apre) return risposta(403, { esito: 'operatore_non_ammesso' });
   if (d.azione === 'riapertura' && !coordina) return risposta(403, { esito: 'operatore_non_ammesso' });
+  // Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): da un dispositivo
+  // registrato si passa solo a una persona attiva con le Segnalazioni accese, o a
+  // «Riunione». Senza firma resta l'elenco fisso dell'app, come prima.
+  if (ruoli && identita && testo(d.passaA) && ['apertura', 'passaggio', 'riapertura'].includes(d.azione)) {
+    let ammessi;
+    try {
+      ammessi = await identita.destinatariSegnalazioni();
+    } catch (e) {
+      registra('destinatari', e);
+      return risposta(500, { esito: 'errore_lettura' });
+    }
+    if (!ammessi.includes(String(d.passaA).trim())) return risposta(403, { esito: 'destinatario_non_ammesso' });
+  }
 
   const foto = Array.isArray(d.foto) ? d.foto : [];
   let gia;
@@ -731,6 +744,17 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
   const chi = await chiFirma(dati, identita, 'segnalazioni-elenco', { registra });
   if (chi.rifiuto) return chi.rifiuto;
   const { d } = chi;
+  // Dalla 0.62.0: il menù «Deve passare a» dei dispositivi registrati. Senza
+  // l'identità (funzione di prima) `nomi` è null e l'app tiene l'elenco fisso.
+  if (d.destinatari !== undefined) {
+    if (!identita) return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: null });
+    try {
+      return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: await identita.destinatariSegnalazioni() });
+    } catch (e) {
+      registra('destinatari', e);
+      return risposta(500, { esito: 'errore_lettura' });
+    }
+  }
   if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
   if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
   // Le notifiche (dalla 0.48.0): chiave pubblica, iscrizione, iscrizione tolta.

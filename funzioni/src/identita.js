@@ -98,6 +98,9 @@ export const PERSONE_INIZIALI = [
   { nome: 'Telefono aziendale', ufficio: '', tipo: 'servizio', moduli: ['bolle'], ruoli: ['firma'] },
 ];
 
+// Il destinatario che c'è sempre, oltre alle persone (decisione dell'08/12/2026).
+export const DESTINATARIO_SEMPRE = 'Riunione';
+
 // Il nome con cui si firma: «Roberta (Contabilità)», «Paolo Sanzarello».
 export const firmaDi = p => (p && p.ufficio ? `${p.nome} (${p.ufficio})` : String((p && p.nome) || ''));
 
@@ -437,6 +440,19 @@ export function creaIdentita({
     }
   }
 
+  // --- A chi può passare una segnalazione (dalla 0.62.0) -----------------------
+  // Decisione di Francesco dell'08/12/2026 («Sì, dal gestionale»): il menù «Deve
+  // passare a» dei dispositivi registrati sono le persone attive con le
+  // Segnalazioni accese, più «Riunione»; solo i nomi, nella forma con cui si
+  // firma. Il server controlla il destinatario dei passi firmati con lo stesso
+  // elenco (src/regole.js).
+  async function destinatariSegnalazioni() {
+    const nomi = (await elencoPersone())
+      .filter(p => p.attiva && p.tipo === 'persona' && p.moduli.includes('segnalazioni'))
+      .map(firmaDi);
+    return [...new Set([...nomi, DESTINATARIO_SEMPRE])].sort((a, b) => a.localeCompare(b, 'it'));
+  }
+
   async function elencoSenzaRegistrazione() {
     if (!senzaRegistrazione) return [];
     const dal = ora() - GIORNI_SENZA_REGISTRAZIONE * 86400000;
@@ -479,6 +495,7 @@ export function creaIdentita({
     segnaSenzaRegistrazione,
     elencoSenzaRegistrazione,
     elencoPersone,
+    destinatariSegnalazioni,
     persona,
     salvaPersona,
     registra,

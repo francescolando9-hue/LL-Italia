@@ -49,6 +49,8 @@
 //      la seconda conferma riservava un numero in più e contava una foto in più);
 //  M2  non registrato: «Collega questo dispositivo» apre #/collega (nuovo);
 //      un testo qualunque → frase sotto il campo; il link → #/invito (nuovo);
+//  §3  «Deve passare a»: registrato → i nomi letti dal server (`destinatari`);
+//      non registrato → l'elenco fisso; frase di destinatario_non_ammesso (nuovo);
 //   0  nessun errore in console.
 const { nuovoTelefono, materiale } = require('./aiuto');
 
@@ -269,6 +271,32 @@ module.exports = {
     });
     registro.controlla('7: «non configurato» offre il link, non solo il QR', /il link o il QR/.test(reg.acc), reg.acc);
     registro.controlla('10: la pagina d\'attesa dice dove si usa il codice', /pagina Gestione/.test(reg.codice), reg.codice);
+
+    // --- §3 «Deve passare a» dal gestionale (decisione di Francesco dell'08/12/2026) ---------
+    registro.titolo('§3 «Deve passare a»: registrato → nomi del gestionale; non registrato → elenco fisso');
+    flow.stato.risposte = async (dati, _n, url) => (url.startsWith('/segnalazioni-elenco') && dati && dati.destinatari
+      ? { stato: 200, corpo: { esito: 'ok', modalita: 'destinatari', nomi: ['Mario Inventato', 'Riunione'] } } : 202);
+    const letti = await N.pagina.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).leggiDestinatari().catch(e => `errore ${e.message}`));
+    flow.stato.risposte = null;
+    registro.controlla('la lettura `destinatari` salva i nomi del server', JSON.stringify(letti) === '["Mario Inventato","Riunione"]', JSON.stringify(letti));
+    const menuDi = p => p.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/index.js');
+      const d = document.createElement('select');
+      d.innerHTML = m.opzioniPassaggio(['Carla Neri'], '— scegli chi —');
+      return [...d.options].map(o => o.value).filter(Boolean);
+    });
+    const menuNonReg = await menuDi(N.pagina);
+    registro.controlla('non registrato: l\'elenco fisso, anche coi nomi del server salvati', menuNonReg.includes('Enzo Santovito') && !menuNonReg.includes('Mario Inventato'), JSON.stringify(menuNonReg));
+    // Un registrato senza letture (niente indirizzo): la firma mancante del finto
+    // registrato lo farebbe tornare «non registrato» alla prima lettura.
+    const R3 = await apri({ registrato: true, moduli: ['segnalazioni'], conSegn: false });
+    const r3 = R3.pagina;
+    await vai(r3, '#/informazioni');
+    await r3.evaluate(() => localStorage.setItem('llitalia.segnalazioni.destinatari', JSON.stringify(['Carla Neri', 'Mario Inventato', 'Riunione'])));
+    const menuReg = await menuDi(r3);
+    registro.controlla('registrato: i nomi del gestionale, senza chi la tiene', JSON.stringify(menuReg) === '["Mario Inventato","Riunione"]', JSON.stringify(menuReg));
+    const fraseRifiuto = await r3.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.destinatario_non_ammesso || '');
+    registro.controlla('il rifiuto «destinatario_non_ammesso» ha la sua frase', /^Non registrato: la persona scelta non riceve segnalazioni/.test(fraseRifiuto), fraseRifiuto);
 
     // --- Momento 2 «Collega questo dispositivo» ---------------------------------------------
     registro.titolo('Momento 2 «Collega questo dispositivo»: il link incollato, anche da PC');

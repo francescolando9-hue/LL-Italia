@@ -23,7 +23,7 @@ import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import {
-  conFirma, effettiRifiutoIdentita, rifiutoLettura,
+  conFirma, effettiRifiutoIdentita, rifiutoLettura, personaDelDispositivo,
 } from '../../core/accesso.js';
 import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '../../core/coda-invio.js';
 
@@ -36,6 +36,9 @@ export const RIFIUTI_DEFINITIVI = {
   // ancora fra i «Non registrati» di un telefono aggiornato.
   troppe_foto: 'Non registrato: la segnalazione aveva già 3 foto.',
   operatore_non_ammesso: 'Non registrato: il tuo nome non può aprire o riaprire segnalazioni.',
+  // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
+  // server sulle persone del gestionale.
+  destinatario_non_ammesso: 'Non registrato: la persona scelta non riceve segnalazioni (non è attiva o non ha le Segnalazioni). Scegline un\'altra.',
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
   passo_non_registrato: 'Foto non mandata: l’apertura a cui apparteneva non è stata registrata, e la segnalazione non esiste.',
@@ -322,9 +325,44 @@ export function leggiElenco() {
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.segnalazioni)) throw new Error('Risposta dell’elenco non leggibile');
     salvaElenco(dati.segnalazioni);
+    // Il menù «Deve passare a» dei registrati, dietro all'elenco (dalla 0.62.0).
+    if (personaDelDispositivo()) leggiDestinatari().catch(() => {});
     return elencoSalvato();
   })().finally(() => { letturaInCorso = null; });
   return letturaInCorso;
+}
+
+// --- A chi si può passare (dalla 0.62.0) -------------------------------------------
+// Decisione di Francesco dell'08/12/2026: sui dispositivi registrati il menù
+// «Deve passare a» sono le persone attive con le Segnalazioni accese, più
+// «Riunione», lette dal server; l'elenco fisso (core/operatori.js) resta per i
+// dispositivi non registrati. L'ultimo elenco letto resta sul dispositivo, così
+// il menù c'è anche senza rete.
+const CHIAVE_DESTINATARI = 'llitalia.segnalazioni.destinatari';
+export function destinatariSalvati() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_DESTINATARI));
+    return Array.isArray(v) && v.every(n => typeof n === 'string') ? v : null;
+  } catch {
+    return null;
+  }
+}
+export async function leggiDestinatari() {
+  const impostazioni = impostazioniSegnalazioni();
+  if (!impostazioni.endpointElenco || !navigator.onLine) return destinatariSalvati();
+  try {
+    const risposta = await fetchConScadenza(normalizzaEndpoint(impostazioni.endpointElenco), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(await conFirma({ token: impostazioni.token, operatore: impostazioniApp.autore, destinatari: true }, 'segnalazioni-elenco')),
+    }, 30000);
+    if (!risposta.ok) return destinatariSalvati();
+    const dati = await risposta.json();
+    if (dati && Array.isArray(dati.nomi)) {
+      try { localStorage.setItem(CHIAVE_DESTINATARI, JSON.stringify(dati.nomi)); } catch { /* resta l'ultimo */ }
+    }
+  } catch { /* senza risposta resta l'ultimo elenco letto */ }
+  return destinatariSalvati();
 }
 
 export async function leggiStoria(idSegnalazione) {
