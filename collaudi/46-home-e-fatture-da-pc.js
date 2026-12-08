@@ -302,6 +302,10 @@ module.exports = {
           ['', 'Stato: tutti'], ['Da pagare', 'Stato: Da pagare'], ['Autorizzata, ancora da pagare', 'Stato: Autorizzata, ancora da pagare'],
           ['Scaduta', 'Stato: Scaduta'], ['Pagata', 'Stato: Pagata'], ['Nota di credito', 'Stato: Nota di credito'],
         ]), JSON.stringify(menuPc));
+        // Dalla 0.58.0 il fornitore si trova da qualsiasi pezzo del nome: il
+        // testo d'esempio non dice più «le prime lettere» (Responsabile, 08/12/2026).
+        const esempioPc = await p.getAttribute('#sf-fornitore', 'placeholder');
+        registro.controlla('0.58.1 PC: il campo Fornitore dice «Fornitore: una parte del nome, almeno 3 lettere»', esempioPc === 'Fornitore: una parte del nome, almeno 3 lettere', esempioPc);
 
         await p.fill('#sf-fornitore', 'Al');
         await p.press('#sf-fornitore', 'Enter');
@@ -508,6 +512,8 @@ module.exports = {
           ['', 'Tutti gli stati'], ['Da pagare', 'Da pagare'], ['Autorizzata, ancora da pagare', 'Autorizzata, ancora da pagare'],
           ['Scaduta', 'Scaduta'], ['Pagata', 'Pagata'], ['Nota di credito', 'Nota di credito'],
         ]), JSON.stringify(menuTel));
+        const esempioTel = await t.pagina.getAttribute('#sf-fornitore', 'placeholder');
+        registro.controlla('0.58.1 telefono: il campo Fornitore dice «Una parte del nome, almeno 3 lettere»', esempioTel === 'Una parte del nome, almeno 3 lettere', esempioTel);
         await t.pagina.selectOption('#sf-cantiere', 'MNG');
         await t.pagina.click('#sf-cerca');
         await t.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 10000 });
