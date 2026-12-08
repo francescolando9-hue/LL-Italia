@@ -33,7 +33,7 @@ export function vistaImpostazioniBolle(el) {
           <p class="aiuto tenue">${aiutoEndpoint('bolle', 'Lo dà Francesco e resta solo su questo dispositivo.')}</p>
         </div>
         <div class="campo">
-          <label for="token">Token</label>
+          <label for="token">Codice di accesso</label>
           <input id="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                  value="${scappaHtml(impostazioni.token)}">
           <p class="aiuto tenue">Lo dà Francesco, insieme all'indirizzo.</p>

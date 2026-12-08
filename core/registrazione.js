@@ -24,6 +24,9 @@ export const PREFISSO_QR = 'LLID1';
 // La richiesta partita senza rete: la stessa per la registrazione e per l'invito.
 export const FRASE_RICHIESTA_SENZA_RETE = 'Richiesta non partita: serve la connessione. Riprova.';
 // Dalla 0.62.0 (prova, rilievo 10): dove si usa il codice, quando chi abilita non è davanti.
+// Prova a occhi nuovi, rilievo 11: dopo la registrazione la tendina del nome
+// sparisce; la riga dice perché e chi lo cambia.
+export const FRASE_NOME_DAL_GESTIONALE = 'L\'app usa questo nome al posto di quello scelto prima. Lo cambia Francesco dal gestionale.';
 export const FRASE_CODICE_A_DISTANZA = 'Se Francesco non è qui, mandagli il codice e il nome del dispositivo: lo scrive nella pagina Gestione, e con questa pagina aperta il dispositivo si abilita da solo.';
 // Mentre si aspetta l'abilitazione, l'app ricontrolla da sola (§5).
 const RICONTROLLO_ATTESA_MS = 15000;
@@ -65,7 +68,8 @@ export function riquadriImpostazioni(el) {
   if (stato === 'registrato') {
     const d = s.dispositivo || {};
     const sotto = [d.nome, d.abilitato ? `registrato il ${dataIt(d.abilitato)}` : ''].filter(Boolean).join(' · ');
-    dentro = `<p class="valore-unico" id="dispositivo-di">Questo dispositivo è di <span id="persona-dispositivo">${scappaHtml(s.persona.firma)}</span>${sotto ? `<span class="tenue" id="nome-dispositivo">${scappaHtml(sotto)}</span>` : ''}</p>`;
+    dentro = `<p class="valore-unico" id="dispositivo-di">Questo dispositivo è di <span id="persona-dispositivo">${scappaHtml(s.persona.firma)}</span>${sotto ? `<span class="tenue" id="nome-dispositivo">${scappaHtml(sotto)}</span>` : ''}</p>
+      <p class="aiuto tenue" id="nome-dal-gestionale">${FRASE_NOME_DAL_GESTIONALE}</p>`;
   } else if (stato === 'in-attesa') {
     dentro = `<p><span class="badge badge-invio" id="stato-registrazione">Richiesta in attesa</span></p>
       <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Riapri la richiesta</a>`;

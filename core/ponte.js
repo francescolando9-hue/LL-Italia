@@ -70,7 +70,7 @@ export function rigaPonte(servizio) {
 
 // L'etichetta del campo dell'indirizzo del flow: col ponte è di riserva.
 export function etichettaEndpoint(servizio) {
-  return indirizzoPonte(servizio) ? 'Endpoint di invio (URL), di riserva' : 'Endpoint di invio (URL)';
+  return indirizzoPonte(servizio) ? 'Indirizzo di invio (URL), di riserva' : 'Indirizzo di invio (URL)';
 }
 
 // La riga d'aiuto sotto l'indirizzo del flow (0.59.0, Designer): col ponte il

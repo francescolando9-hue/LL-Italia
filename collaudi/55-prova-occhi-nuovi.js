@@ -230,6 +230,27 @@ module.exports = {
     flow.stato.risposte = null;
     registro.controlla('non dice «non ci sono bolle» con 2 bolle a video: dice che qui ce ne sono 2', !/^Sul server non ci sono/.test(esito31) && /qui ce ne sono 2/.test(esito31), esito31);
 
+    // --- 11 Registrato: perché il campo del nome non c'è più --------------------------------
+    registro.titolo('11 Registrato: la riga dice che il nome viene dal gestionale');
+    const R11 = await apri({ registrato: true, moduli: ['segnalazioni'], conSegn: false });
+    await vai(R11.pagina, '#/impostazioni');
+    await R11.pagina.waitForSelector('#dispositivo-di', { timeout: 5000 }).catch(() => {});
+    const riga11 = await testo(R11.pagina, '#nome-dal-gestionale');
+    registro.controlla('«L\'app usa questo nome al posto di quello scelto prima. Lo cambia Francesco dal gestionale.»',
+      /^L'app usa questo nome al posto di quello scelto prima\. Lo cambia Francesco dal gestionale\.$/.test(riga11) && !(await R11.pagina.$('#autore')), `«${riga11}»`);
+
+    // --- 21 Gli stessi nomi dei campi in Bolle, Foto e Segnalazioni ---------------------------
+    // Le Segnalazioni collegate alle funzioni portano il ponte: Bolle e Foto dicono «di riserva».
+    registro.titolo('21 «Indirizzo di invio» e «Codice di accesso» in tutti i moduli');
+    const P21 = await apri({ pc: true, autore: 'Paolo Sanzarello' });
+    const etichette21 = [];
+    for (const hash of ['#/bolle/impostazioni', '#/foto/impostazioni', '#/segnalazioni/impostazioni']) {
+      await vai(P21.pagina, hash);
+      etichette21.push(await P21.pagina.$$eval('label[for="endpoint"], label[for="token"]', l => l.map(e => e.textContent.trim()).join(' + ')).catch(() => ''));
+    }
+    registro.controlla('«Indirizzo di invio (URL)» (di riserva col ponte) + «Codice di accesso», nei tre moduli',
+      etichette21.every(e => /^Indirizzo di invio \(URL\)(, di riserva)? \+ Codice di accesso$/.test(e)), JSON.stringify(etichette21));
+
     // --- Frasi della prova: 16, 25, 44, 45, 48, 50, 23 -------------------------------------
     registro.titolo('16, 25, 44, 45, 48, 50, 23 Le frasi che non si capivano');
     const frasi = await v.evaluate(async () => {

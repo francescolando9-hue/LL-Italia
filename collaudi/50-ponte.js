@@ -239,7 +239,7 @@ module.exports = {
     // Dentro «Dati tecnici», chiuso quando è collegata: innerText sarebbe vuoto.
     const riga = await R.pagina.$eval('#via-ponte', e => e.textContent).catch(() => '');
     registro.controlla('«Collegato all\'ufficio» senza indirizzo del flow, e la riga del ponte con la firma', /Collegato all/.test(statoImp) && riga === 'Invio: dal server dell’app, con la firma di questo dispositivo'
-      && (await R.pagina.$eval('label[for="endpoint"]', e => e.textContent)) === 'Endpoint di invio (URL), di riserva', `${statoImp} | ${riga}`);
+      && (await R.pagina.$eval('label[for="endpoint"]', e => e.textContent)) === 'Indirizzo di invio (URL), di riserva', `${statoImp} | ${riga}`);
 
     // --- 6 Q registrato: una foto ----------------------------------------------------
     registro.titolo('6 Registrato: la foto è firmata, col suo nome, e il flow delle foto sparisce');
