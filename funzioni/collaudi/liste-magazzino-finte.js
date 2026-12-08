@@ -27,7 +27,7 @@ const OPERATORI = ['Operaio Uno', 'Operaio Due'];
 
 // Righe inventate: per ogni commessa `ordini` ordini (l'ultimo evaso), con tre
 // righe ciascuno; `bolle` bolle nei quattro stati; `carichi` carichi.
-export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle = 5, carichi = 6 } = {}) {
+export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle = 5, carichi = 6, righePerOrdine = 3 } = {}) {
   const d = { Ordini: [], OrdiniRighe: [], BolleInArrivo: [], Carichi: [] };
   let id = 1;
   const stati = ['Nuova', 'Proposta', 'Lavorata', 'Scartata'];
@@ -35,11 +35,11 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
     for (let i = 0; i < ordini; i += 1) {
       const ordine = {
         ID: id++, Title: `ORD20261${String(i + 1).padStart(3, '0')}${commessa.length}`, Commessa: commessa,
-        DataOrdine: `2026-11-${String(10 + i).padStart(2, '0')}T00:00:00Z`, Stato: i === ordini - 1 ? 'Evaso' : (i % 2 ? 'Parziale' : 'Pending'),
+        DataOrdine: `2026-11-${String(9 + i).padStart(2, '0')}T23:00:00Z`, Stato: i === ordini - 1 ? 'Evaso' : (i % 2 ? 'Parziale' : 'Pending'),
         FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] }, Created: '2026-11-10T08:00:00Z',
       };
       d.Ordini.push(ordine);
-      for (let k = 0; k < 3; k += 1) {
+      for (let k = 0; k < righePerOrdine; k += 1) {
         const [articolo, unita] = ARTICOLI[(i + k) % ARTICOLI.length];
         const q = 10 * (k + 1);
         d.OrdiniRighe.push({
@@ -59,7 +59,7 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
     for (let i = 0; i < carichi; i += 1) {
       const [articolo, unita] = ARTICOLI[i % ARTICOLI.length];
       d.Carichi.push({
-        ID: id++, Title: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T00:00:00Z`, FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] },
+        ID: id++, Title: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T23:00:00Z`, FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] },
         NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: { Title: 'Bonifica' },
         StatoAttribuzione: i === 0 ? 'Proposto' : 'Automatico',
       });
@@ -116,11 +116,18 @@ export function creaListeMagazzinoFinte({ dati = datiInventati(), colonne = COLO
     negata: '', // nome di una lista che risponde 403
     pagina: 500, // righe per pagina (per provare la paginazione)
     ignoraFiltro: false, // una lista che non applica il $filter
+    alterne: false, // un 429 a ogni richiesta nuova; il nuovo tentativo passa
+    tokenStrano: false, // un $skiptoken che il controllo della forma scarta
   };
+  let ultimo429 = '';
   async function chiama(indirizzo) {
     stato.richieste.push(indirizzo);
     if (stato.troppe > 0) {
       stato.troppe -= 1;
+      throw Object.assign(new Error('SharePoint GET 429'), { stato: 429, riprovaDopo: stato.riprovaDopo });
+    }
+    if (stato.alterne && ultimo429 !== indirizzo) {
+      ultimo429 = indirizzo;
       throw Object.assign(new Error('SharePoint GET 429'), { stato: 429, riprovaDopo: stato.riprovaDopo });
     }
     const u = new URL(indirizzo);
@@ -168,7 +175,12 @@ export function creaListeMagazzinoFinte({ dati = datiInventati(), colonne = COLO
     const corpo = { value: pezzo };
     if (inizio + top < righe.length) {
       const prossimo = new URL(indirizzo);
-      prossimo.searchParams.set('$skiptoken', `Paged=TRUE&p_Pos=${inizio + top}`);
+      // Come SharePoint: `p_ID` dell'ultima riga e, se c'è un ordine, il suo
+      // valore (`p_DataConsegna=…`). `p_Pos` è del finto, per ripartire.
+      const coda = righe[inizio + top - 1];
+      const perOrdine = campo !== 'ID' ? `&p_${campo}=${encodeURIComponent(String(coda[campo] ?? ''))}` : '';
+      const strano = stato.tokenStrano ? '&p_Campo2=x' : '';
+      prossimo.searchParams.set('$skiptoken', `Paged=TRUE${perOrdine}&p_ID=${coda.ID}&p_Pos=${inizio + top}${strano}`);
       corpo['odata.nextLink'] = prossimo.toString();
     }
     return corpo;

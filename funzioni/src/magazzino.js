@@ -51,6 +51,18 @@ const giorno = v => {
   const s = testo(v, 40);
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(s) ? s : '';
 };
+// Il giorno, a Roma, di una colonna Data di SharePoint: il REST la dà in UTC,
+// e il 10/12 a mezzanotte arriva come `2026-12-09T23:00:00Z`. Tenerne i primi
+// dieci caratteri porterebbe la consegna al giorno prima (lo slittamento già
+// pagato da `DataScatto`, passata a testo per questo).
+const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function giornoRoma(v) {
+  const s = giorno(v);
+  if (!s) return '';
+  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) return s;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? GIORNO_ROMA.format(new Date(t)) : s.slice(0, 10);
+}
 
 // --- Le righe come le usa l'app -----------------------------------------------
 export function vistaBolla(r) {
@@ -93,7 +105,7 @@ export function vistaOrdini(ordini, righe) {
       id: Number(o.ID) || 0,
       numero: testo(o.Title, 40),
       fornitore: testo(o.FornitoreRif && o.FornitoreRif.Title, 120),
-      data: giorno(o.DataOrdine),
+      data: giornoRoma(o.DataOrdine),
       stato: testo(o.Stato, 20),
       righe: sue,
       arrivate: sue.filter(x => x.manca === 0).length,
@@ -104,7 +116,7 @@ export function vistaOrdini(ordini, righe) {
 export function vistaCarico(r) {
   return {
     id: Number(r.ID) || 0,
-    arrivato: giorno(r.DataConsegna),
+    arrivato: giornoRoma(r.DataConsegna),
     articolo: testo(r.Title, 200),
     quantita: numero(r.Quantita),
     unita: testo(r.UnitaMisura, 20),
@@ -181,7 +193,7 @@ export function creaMagazzino({
       accesso(`${persona} riepilogo`);
       try {
         const r = await liste.riepilogo(inizioMese(ora()));
-        return risposta(200, { esito: 'ok', cantieri: vistaRiepilogo(r), letto: new Date(ora()).toISOString() });
+        return risposta(200, { esito: 'ok', cantieri: vistaRiepilogo(r), troncato: Boolean(r.troncato), letto: new Date(ora()).toISOString() });
       } catch (e) {
         return errore(e, log, 'riepilogo');
       }

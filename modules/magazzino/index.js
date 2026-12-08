@@ -34,7 +34,11 @@ export const VISTE = [
 // tiene conto delle uscite»). Testo proposto: lo decide la sessione principale
 // col Designer.
 export const SCRITTA_ARRIVATO = 'È quello che è arrivato in cantiere, non quello che c\'è ancora: le uscite non si contano.';
-export const FRASE_NON_ANCORA = 'L\'arrivato in cantiere si vede dal 10/12/2026.';
+// Il giorno viene dal server (`dal`, CARICHI_DAL in funzioni/src/magazzino.js):
+// qui non se ne tiene una seconda copia.
+export const fraseNonAncora = dal => (giornoDiRoma(dal)
+  ? `L'arrivato in cantiere si vede dal ${dataIt(giornoDiRoma(dal))}.`
+  : 'L\'arrivato in cantiere non si vede ancora.');
 export const FRASE_SENZA_REGISTRAZIONE = 'Il Magazzino si legge da un dispositivo registrato: registralo dalle Impostazioni.';
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -51,6 +55,17 @@ function assicuraStile() {
 // --- Piccoli aiuti --------------------------------------------------------------
 const e = scappaHtml;
 export const dataIt = iso => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+// Il giorno a Roma di un istante ISO, «AAAA-MM-GG» ('' se non è una data).
+const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function giornoDiRoma(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? GIORNO_ROMA.format(new Date(t)) : '';
+}
+// Il mese di adesso a Roma (0–11), come lo conta il server per «bolle a <mese>».
+const meseDiRoma = () => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', month: 'numeric' }).format(new Date())) - 1;
+// La forma delle commesse che la funzione accetta (COMMESSA in
+// funzioni/src/magazzino.js): una che non la rispetta non si può aprire.
+const COMMESSA_LEGGIBILE = /^[A-Za-z0-9.]{2,12}$/;
 // Data e ora dell'ora di Roma, da un istante ISO: «08/12/2026 alle 10:14».
 export function dataOraIt(iso) {
   const t = Date.parse(iso);
@@ -125,11 +140,18 @@ function vista(el, sotto, parametri) {
     return;
   }
   const viste = VISTE.map(v => v.id);
-  if (!viste.includes(quale)) {
-    naviga(`${ROTTA}/${encodeURIComponent(commessa)}/bolle`, true);
+  // Un indirizzo scritto a mano con una codifica rotta (`%E0`) torna alla scelta.
+  let cod;
+  try {
+    cod = decodeURIComponent(commessa);
+  } catch {
+    naviga(ROTTA, true);
     return;
   }
-  const cod = decodeURIComponent(commessa);
+  if (!viste.includes(quale)) {
+    naviga(`${ROTTA}/${encodeURIComponent(cod)}/bolle`, true);
+    return;
+  }
   el.innerHTML = `
     <div class="mg-largo">
       <h1 class="mg-titolo">Magazzino</h1>
@@ -171,7 +193,7 @@ function opzioniCantieri(scelto) {
 
 // --- Scelta del cantiere (M2) ----------------------------------------------------
 function sceltaCantiere(el, ancora) {
-  const mese = MESI[new Date().getMonth()];
+  const mese = MESI[meseDiRoma()];
   const righe = riepilogo => {
     const per = new Map((riepilogo || []).map(r => [r.commessa, r]));
     // I cantieri dell'anagrafica, più una commessa che compare nelle liste e non
@@ -179,13 +201,19 @@ function sceltaCantiere(el, ancora) {
     const codici = [...CANTIERI.map(c => c.codice), ...[...per.keys()].filter(c => !CANTIERI.some(x => x.codice === c))];
     return codici.map(c => {
       const r = per.get(c);
-      const sotto = r ? `${r.ordiniAperti === 0 ? 'nessun ordine aperto' : plurale(r.ordiniAperti, 'ordine aperto', 'ordini aperti')} · ${plurale(r.bolleDelMese, 'bolla', 'bolle')} a ${mese}` : '';
+      const sotto = r ? `${plurale(r.ordiniAperti, 'ordine aperto', 'ordini aperti')} · ${plurale(r.bolleDelMese, 'bolla', 'bolle')} a ${mese}` : '';
+      if (!COMMESSA_LEGGIBILE.test(c)) {
+        // Una commessa scritta in una forma che il Magazzino non apre (per
+        // esempio con uno spazio): si mostra, ma non si tocca.
+        return `<div class="mg-riga mg-non-apribile" data-commessa="${e(c)}">
+          <span class="mg-corpo-riga"><span class="mg-tit">${e(c)}</span><span class="mg-sec">${e(sotto)} · commessa scritta in una forma che il Magazzino non apre</span></span></div>`;
+      }
       return `<a class="mg-riga" href="${ROTTA}/${encodeURIComponent(c)}/bolle" data-commessa="${e(c)}">
         <span class="mg-corpo-riga"><span class="mg-tit">${e(etichettaCantiere(c))}</span>${sotto ? `<span class="mg-sec">${e(sotto)}</span>` : ''}</span>
         <span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('');
   };
-  const disegna = (riepilogo, avviso = '') => {
+  const disegna = (riepilogo, avviso = '', troncato = false) => {
     el.innerHTML = `
       <div class="mg-colonna">
         <h1 class="mg-titolo">Magazzino</h1>
@@ -194,6 +222,7 @@ function sceltaCantiere(el, ancora) {
           <div class="mg-scheda-testa"><h2 id="mg-scegli">Scegli il cantiere</h2></div>
           <div class="mg-righe">${righe(riepilogo)}</div>
         </section>
+        ${troncato ? '<div class="mg-piede">I conteggi sono parziali: le liste hanno più righe di quelle lette.</div>' : ''}
       </div>`;
     const r = el.querySelector('.mg-riprova');
     if (r) r.addEventListener('click', carica);
@@ -202,7 +231,7 @@ function sceltaCantiere(el, ancora) {
     disegna(null);
     try {
       const d = await chiama('riepilogo');
-      if (ancora()) disegna(d.cantieri);
+      if (ancora()) disegna(d.cantieri, '', Boolean(d.troncato));
     } catch (err) {
       // I cantieri si scelgono lo stesso: manca solo il riassunto.
       if (ancora()) disegna(null, avvisoErrore(err, true));
@@ -325,7 +354,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
 function disegnaArrivato(corpo, dati, pc) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato"><span class="mg-i" aria-hidden="true">i</span>${e(SCRITTA_ARRIVATO)}</p>`;
   if (dati.nonAncora) {
-    corpo.innerHTML = `${scritta}${vuotoNeutro(FRASE_NON_ANCORA)}`;
+    corpo.innerHTML = `${scritta}${vuotoNeutro(fraseNonAncora(dati.dal))}`;
     return;
   }
   const carichi = (dati.carichi || []).map(c => ({ ...c, faseTesto: fase(c.fase) }));

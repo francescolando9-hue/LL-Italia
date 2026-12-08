@@ -13,31 +13,26 @@
 import { accessoServer } from '../../core/storico-server.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
-import { effettiRifiutoIdentita } from '../../core/accesso.js';
+import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
 
 const SCADENZA_MS = 30000;
+
+// I casi della firma e della rete hanno già la loro frase in core/accesso.js:
+// si prendono da lì, non si copiano (regola «non duplicare»: due copie
+// divergono). Qui solo le frasi che dicono «Magazzino» e quelle delle liste.
+const DA_ACCESSO = [
+  'rete', 'non_configurato', 'chiave_non_supportata', 'scaduta', 'non_raggiungibile', 'token_non_valido',
+  'payload_incompleto', 'istante_fuori_finestra', 'telefono_sconosciuto', 'chiave_non_valida', 'impronta_diversa',
+  'firma_non_valida', 'nonce_ripetuto', 'errore_nonce', 'errore_telefoni',
+];
 
 // --- Le frasi: una per caso (regola «un messaggio d'errore dice il caso
 // preciso»). Il collaudo 57 controlla che ogni esito che la funzione può dare
 // abbia la sua. `{lista}` diventa il nome della lista per le persone.
 export const FRASI = {
-  rete: 'Serve la connessione.',
-  non_configurato: 'Su questo dispositivo l\'app non è ancora configurata: chiedi a Francesco il link o il QR di configurazione.',
-  chiave_non_supportata: 'Questo browser non sa custodire la chiave del dispositivo: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
-  scaduta: 'Il server non ha risposto in tempo: riprova.',
-  non_raggiungibile: 'Il dispositivo ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',
+  ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
   chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo del Magazzino: avvisa Francesco.',
   funzione_assente: 'Il server non ha ancora il Magazzino: avvisa Francesco.',
-  token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
-  payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
-  istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata di più di 2 minuti: correggila e riprova.',
-  telefono_sconosciuto: 'Il server non conosce questo dispositivo: registralo dalle Impostazioni.',
-  chiave_non_valida: 'Il server non accetta la chiave di questo dispositivo.',
-  impronta_diversa: 'La chiave di questo dispositivo non corrisponde alla sua impronta: registralo di nuovo.',
-  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: registralo di nuovo.',
-  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
-  errore_nonce: 'Il server non è riuscito a controllare la richiesta: riprova fra qualche minuto.',
-  errore_telefoni: 'Il server non è riuscito a leggere i dispositivi registrati: riprova fra qualche minuto.',
   errore_identita: 'Il server non riesce a riconoscere i dispositivi: avvisa Francesco.',
   dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: registralo dalle Impostazioni.',
   modulo_spento: 'Il Magazzino è spento per te: chiedi a Francesco.',
@@ -47,7 +42,9 @@ export const FRASI = {
   lista_non_trovata: 'Il server non trova {lista}: avvisa Francesco.',
   campi_mancanti: 'In {lista} mancano delle colonne: avvisa Francesco.',
   soglia: '{lista} è troppo grande per essere letta così: avvisa Francesco.',
-  errore_lista: 'Elenco non aggiornato. Riprova tra poco.',
+  // Non un limite di SharePoint ma un guasto (l'identità del server, una
+  // risposta 500): riprovare può bastare, ma se si ripete serve Francesco.
+  errore_lista: 'Il server non è riuscito a leggere {lista}: riprova, e se si ripete avvisa Francesco.',
   errore_avvio: 'Il server del Magazzino non è partito: avvisa Francesco.',
   inatteso: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
 };

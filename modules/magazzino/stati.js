@@ -27,11 +27,11 @@ const SEGNI = {
   croce: '<path d="M3.2 3.2l7.6 7.6M10.8 3.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 
-export const parolaStato = valore => (STATI_BOLLE[valore] ? STATI_BOLLE[valore].parola : '');
+export const parolaStato = valore => (Object.hasOwn(STATI_BOLLE, String(valore)) ? STATI_BOLLE[valore].parola : '');
 
 // La pillola di uno stato, o '' se il valore non è dei quattro.
 export function pillolaStato(valore) {
-  const s = STATI_BOLLE[valore];
+  const s = Object.hasOwn(STATI_BOLLE, String(valore)) ? STATI_BOLLE[valore] : null;
   if (!s) return '';
   return `<span class="mg-pillola ${s.classe}" data-stato="${valore}"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${SEGNI[s.segno]}</svg>${s.parola}</span>`;
 }

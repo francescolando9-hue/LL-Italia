@@ -5,6 +5,8 @@
    Tutte le classi cominciano con `mg-`: il modulo non tocca gli altri. */
 
 .mg-vista { font-feature-settings: "tnum" 1; }
+.mg-vista b { font-weight: 600; } /* M5: il «Manca» e l'articolo in 600, non nel 700 del <b> */
+.mg-non-apribile { cursor: default; }
 .mg-colonna { max-width: 704px; margin: 0 auto; }
 .mg-largo { max-width: 1440px; margin: 0 auto; }
 

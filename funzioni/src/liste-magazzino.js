@@ -9,12 +9,15 @@
 // Tre cose prese dalla 0.61.0 (src/lista-esiti-righe.js):
 //   - il filtro sta sul server (`$filter` su `Commessa`), mai sull'app: con le
 //     liste oltre le 5.000 righe SharePoint vuole il filtro su una colonna
-//     indicizzata, e se l'indice manca lo dice il registro (`indicizzate`);
+//     indicizzata: se l'indice manca la lettura risponde `soglia` (oggi
+//     nessuna lista ha `Commessa` indicizzata, e tutte sono sotto le 5.000);
 //   - la paginazione segue il `$skiptoken` di SharePoint, controllato nella
-//     forma, fino a un tetto per vista: oltre, la risposta dice `troncato`;
+//     forma, fino a un tetto per vista: oltre — o se la pagina dopo c'è ma il
+//     suo indirizzo è scartato — la risposta dice `troncato`;
 //   - 429 (o 503 col Retry-After): si aspetta quanto dice SharePoint e si
-//     riprova UNA volta; oltre ATTESA_MASSIMA_MS non si aspetta, e la vista dice
-//     che il server è occupato, senza righe a metà.
+//     riprova UNA volta; oltre ATTESA_MASSIMA_MS per lettura, o ATTESA_TOTALE_MS
+//     di attese sommate nella richiesta, non si aspetta, e la vista dice che il
+//     server è occupato, senza righe a metà.
 //
 // I nomi delle colonne stanno tutti in CAMPI, qui sotto, e si controllano
 // prima di leggere: una colonna che manca è un errore che la nomina (nel
@@ -73,6 +76,11 @@ export const ORDINI_PER_FILTRO = 20;
 
 const RILETTURA_CAMPI_MS = 10 * 60 * 1000;
 export const ATTESA_MASSIMA_MS = 10 * 1000;
+// Le attese di tutte le letture di una richiesta, sommate. L'app aspetta la
+// risposta al più 30 s (modules/magazzino/servizio.js): oltre 15 s di attese
+// si risponde «occupato» invece di lasciar scadere il telefono e continuare a
+// interrogare SharePoint mentre limita.
+export const ATTESA_TOTALE_MS = 15 * 1000;
 const ATTESA_SENZA_INDICAZIONE_MS = 2 * 1000;
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
 const troppe = e => Boolean(e) && (e.stato === 429 || (e.stato === 503 && e.riprovaDopo !== undefined && e.riprovaDopo !== null));
@@ -101,26 +109,46 @@ export function creaListeMagazzino({
   const base = quale => `${radice}/_api/web/lists/getbytitle('${encodeURIComponent(nomi[quale])}')`;
   const campiLetti = {};
 
-  async function leggi(indirizzo) {
+  // `conto` è di una richiesta sola: { atteso } in ms, per ATTESA_TOTALE_MS.
+  const nuovoConto = () => ({ atteso: 0 });
+
+  async function leggi(indirizzo, conto) {
     try {
       return await chiama(indirizzo);
     } catch (e) {
       if (!troppe(e)) throw e;
       const ms = attesaDopo(e);
-      if (ms > ATTESA_MASSIMA_MS) throw e;
+      if (ms > ATTESA_MASSIMA_MS || conto.atteso + ms > ATTESA_TOTALE_MS) throw e;
+      conto.atteso += ms;
       await attendi(ms);
       return chiama(indirizzo);
     }
   }
 
+  // Il `$skiptoken` della pagina dopo: '' se non ce n'è. `scartato` se la
+  // pagina dopo c'era ma il suo indirizzo non passa il controllo: la lettura
+  // si ferma e lo dice (`troncato`), non perde righe in silenzio.
+  function paginaDopo(p) {
+    if (!p || !p['odata.nextLink']) return { salto: '', scartato: false };
+    let salto = '';
+    try {
+      salto = new URL(p['odata.nextLink']).searchParams.get('$skiptoken') || '';
+    } catch {
+      salto = '';
+    }
+    return SKIPTOKEN.test(salto) ? { salto, scartato: false } : { salto: '', scartato: true };
+  }
+
   // Le colonne della lista ci sono tutte? Si legge l'elenco dei campi al più
-  // ogni dieci minuti per istanza. Restituisce le colonne indicizzate.
-  async function controllaCampi(quale) {
+  // ogni dieci minuti per istanza. Restituisce le colonne indicizzate (oggi
+  // nessuno le usa: `Commessa` non è indicizzata in nessuna lista, e sotto le
+  // 5.000 righe non serve; oltre, la lettura risponde `soglia`).
+  async function controllaCampi(quale, conto = nuovoConto()) {
     const c = campiLetti[quale];
     if (!c || ora() - c.quando > RILETTURA_CAMPI_MS) {
       let r;
       try {
-        r = await leggi(`${base(quale)}/fields?$select=InternalName,Indexed`);
+        r = await leggi(`${base(quale)}/fields?$select=InternalName,Indexed`, conto);
       } catch (e) {
         e.lista = quale;
         throw e;
@@ -145,8 +173,8 @@ export function creaListeMagazzino({
 
   // Tutte le pagine di una lettura, fino a `massimo` righe. Restituisce
   // { righe, troncato }.
-  async function tutte(quale, { filtro, ordine, massimo }) {
-    await controllaCampi(quale);
+  async function tutte(quale, { filtro, ordine, massimo }, conto) {
+    await controllaCampi(quale, conto);
     const { leggi: sel, espandi } = CAMPI[quale];
     const primo = [
       `$select=${sel.join(',')}`,
@@ -158,31 +186,31 @@ export function creaListeMagazzino({
     const righe = [];
     let indirizzo = `${base(quale)}/items?${primo}`;
     let altre = false;
+    let scartata = false;
     while (indirizzo) {
       let p;
       try {
-        p = await leggi(indirizzo);
+        p = await leggi(indirizzo, conto);
       } catch (e) {
         e.lista = quale;
         // Una colonna tolta dopo l'ultima lettura dei campi si dice per nome.
         if (e && e.stato === 400 && /does not exist|non esiste/i.test(String(e.message || ''))) {
           campiLetti[quale] = null;
-          await controllaCampi(quale);
+          await controllaCampi(quale, conto);
         }
         throw e;
       }
       righe.push(...((p && p.value) || []));
-      let salto = '';
-      try {
-        salto = p && p['odata.nextLink'] ? new URL(p['odata.nextLink']).searchParams.get('$skiptoken') || '' : '';
-      } catch {
-        salto = '';
-      }
-      altre = Boolean(salto && SKIPTOKEN.test(salto));
+      const { salto, scartato } = paginaDopo(p);
+      altre = Boolean(salto);
+      scartata = scartato;
       if (righe.length >= massimo) break;
       indirizzo = altre ? `${base(quale)}/items?${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
     }
-    return { righe: righe.slice(0, massimo), troncato: righe.length > massimo || (righe.length >= massimo && altre) };
+    return {
+      righe: righe.slice(0, massimo),
+      troncato: scartata || righe.length > massimo || (righe.length >= massimo && altre),
+    };
   }
 
   // Solo le righe della commessa chiesta: un filtro che la lista ignorasse non
@@ -193,66 +221,71 @@ export function creaListeMagazzino({
     controllaCampi,
     // Le bolle di una commessa, dalla più recente.
     async bolle(commessa) {
-      const r = await tutte('bolle', { filtro: `Commessa eq ${odata(commessa)}`, ordine: 'ID desc', massimo: MASSIMI.bolle });
+      const r = await tutte('bolle', { filtro: `Commessa eq ${odata(commessa)}`, ordine: 'ID desc', massimo: MASSIMI.bolle }, nuovoConto());
       return { righe: dellaCommessa(r.righe, commessa), troncato: r.troncato };
     },
     // Gli ordini non evasi di una commessa, con le loro righe.
     async ordiniAperti(commessa) {
+      const conto = nuovoConto();
       const o = await tutte('ordini', {
         filtro: `(Commessa eq ${odata(commessa)}) and (Stato ne ${odata(STATO_EVASO)})`, ordine: 'ID desc', massimo: MASSIMI.ordini,
-      });
+      }, conto);
       const ordini = dellaCommessa(o.righe, commessa).filter(r => String(r.Stato || '') !== STATO_EVASO);
       const ids = ordini.map(r => Number(r.ID)).filter(Number.isSafeInteger);
       const righe = [];
       let troncato = o.troncato;
-      for (let i = 0; i < ids.length && righe.length < MASSIMI.righe; i += ORDINI_PER_FILTRO) {
+      let i = 0;
+      for (; i < ids.length && righe.length < MASSIMI.righe; i += ORDINI_PER_FILTRO) {
         const gruppo = ids.slice(i, i + ORDINI_PER_FILTRO);
         const r = await tutte('righe', {
           filtro: gruppo.map(id => `(OrdineId eq ${id})`).join(' or '), ordine: 'ID asc', massimo: MASSIMI.righe - righe.length,
-        });
+        }, conto);
         righe.push(...r.righe.filter(x => gruppo.includes(Number(x.OrdineId))));
         troncato = troncato || r.troncato;
       }
+      // Gruppi di ordini rimasti da leggere: i loro ordini sembrerebbero senza
+      // righe. Si dice.
+      if (i < ids.length) troncato = true;
       return { ordini, righe, troncato };
     },
     // Le righe di carico di una commessa, dalla consegna più recente.
     async carichi(commessa) {
-      const r = await tutte('carichi', { filtro: `Commessa eq ${odata(commessa)}`, ordine: 'DataConsegna desc', massimo: MASSIMI.carichi });
+      const r = await tutte('carichi', { filtro: `Commessa eq ${odata(commessa)}`, ordine: 'DataConsegna desc', massimo: MASSIMI.carichi }, nuovoConto());
       return { righe: dellaCommessa(r.righe, commessa), troncato: r.troncato };
     },
     // Per la scelta del cantiere: le commesse degli ordini aperti e delle
     // bolle arrivate da `dal`. Solo la colonna Commessa.
     async riepilogo(dal) {
       const quando = new Date(dal).toISOString().slice(0, 19) + 'Z';
+      const conto = nuovoConto();
+      let troncato = false;
       const leggiCommesse = async (quale, filtro) => {
-        await controllaCampi(quale);
+        await controllaCampi(quale, conto);
         const primo = `$select=Commessa&$filter=${encodeURIComponent(filtro)}&$top=500`;
         const commesse = [];
         let indirizzo = `${base(quale)}/items?${primo}`;
         let giri = 0;
-        while (indirizzo && giri < 20) {
+        while (indirizzo) {
+          // 20 pagine da 500: oltre, la scelta del cantiere conta meno e lo dice.
+          if (giri >= 20) { troncato = true; break; }
           giri += 1;
           let p;
           try {
-            p = await leggi(indirizzo);
+            p = await leggi(indirizzo, conto);
           } catch (e) {
             e.lista = quale;
             throw e;
           }
           commesse.push(...((p && p.value) || []).map(x => String(x.Commessa || '').trim()));
-          let salto = '';
-          try {
-            salto = p && p['odata.nextLink'] ? new URL(p['odata.nextLink']).searchParams.get('$skiptoken') || '' : '';
-          } catch {
-            salto = '';
-          }
-          indirizzo = salto && SKIPTOKEN.test(salto) ? `${base(quale)}/items?${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
+          const { salto, scartato } = paginaDopo(p);
+          if (scartato) troncato = true;
+          indirizzo = salto ? `${base(quale)}/items?${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
         }
         return commesse;
       };
       const ordini = await leggiCommesse('ordini', `Stato ne ${odata(STATO_EVASO)}`);
       const bolle = await leggiCommesse('bolle', `Created ge datetime'${quando}'`);
-      return { ordini, bolle };
+      return { ordini, bolle, troncato };
     },
   };
 }

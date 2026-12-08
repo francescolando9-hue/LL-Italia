@@ -29,7 +29,7 @@ import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeMagazzino, CAMPI, causaErroreMagazzino } from '../src/liste-magazzino.js';
 import {
-  creaMagazzino, inizioMese, CARICHI_DAL, vistaBolla, AZIONI_MAGAZZINO,
+  creaMagazzino, inizioMese, CARICHI_DAL, vistaBolla, AZIONI_MAGAZZINO, giornoRoma,
 } from '../src/magazzino.js';
 import { creaListeMagazzinoFinte, datiInventati, COLONNE } from './liste-magazzino-finte.js';
 
@@ -161,7 +161,12 @@ test('arrivato: prima del 10/12 non legge Carichi; dopo, dal più recente e con 
   assert.equal(dopo.corpo.nonAncora, undefined);
   assert.equal(dopo.corpo.carichi.length, 6);
   const date = dopo.corpo.carichi.map(c => c.arrivato);
-  assert.deepEqual(date, [...date].sort().reverse());
+  // DataConsegna arriva in UTC (`2026-12-01T23:00:00Z` è il 02/12 a Roma): il
+  // giorno è quello di Roma, non i primi dieci caratteri.
+  assert.deepEqual(date, ['2026-12-07', '2026-12-06', '2026-12-05', '2026-12-04', '2026-12-03', '2026-12-02']);
+  assert.equal(giornoRoma('2026-07-14T22:30:00Z'), '2026-07-15');
+  assert.equal(giornoRoma('2026-12-10'), '2026-12-10');
+  assert.equal(giornoRoma(''), '');
   assert.equal(dopo.corpo.carichi.filter(c => c.daConfermare).length, 1);
   // Articolo da `Title`, fornitore e fase dalle ricerche `FornitoreRif` e `Fase`.
   for (const c of dopo.corpo.carichi) {
@@ -209,6 +214,65 @@ test('troppe richieste: un 429 si riprova una volta, due danno «occupato»', as
   const lunga = await env.chiedi(env.L, 'ordini', { commessa: 'MNG' });
   assert.equal(lunga.corpo.esito, 'occupato');
   assert.deepEqual(env.attese, [1000, 1000]);
+});
+
+test('le attese dei 429 di una richiesta si sommano: oltre 15 s «occupato», prima che il telefono scada a 30', async () => {
+  // Ogni lettura prende un 429 con Retry-After 8: il riepilogo ne farebbe
+  // quattro (32 s). Si aspetta la prima (8 s); la seconda porterebbe a 16.
+  const env = await ambiente();
+  env.finte.stato.alterne = true;
+  env.finte.stato.riprovaDopo = 8;
+  const r = await env.chiedi(env.L, 'riepilogo', {});
+  assert.equal(r.stato, 503, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.esito, 'occupato');
+  assert.deepEqual(env.attese, [8000]);
+  // Con 4 s a lettura: 4 attese da 4 = 16 > 15, la quarta non si fa.
+  const env2 = await ambiente();
+  env2.finte.stato.alterne = true;
+  env2.finte.stato.riprovaDopo = 4;
+  const r2 = await env2.chiedi(env2.L, 'riepilogo', {});
+  assert.equal(r2.corpo.esito, 'occupato');
+  assert.deepEqual(env2.attese, [4000, 4000, 4000]);
+  // Ogni richiesta ha il suo conto: la successiva riparte da zero.
+  env2.finte.stato.alterne = false;
+  env2.finte.stato.troppe = 1;
+  const r3 = await env2.chiedi(env2.L, 'bolle', { commessa: 'MNG' });
+  assert.equal(r3.stato, 200);
+});
+
+test('una pagina dopo scartata, o gruppi d\'ordini non letti, dicono «troncato»', async () => {
+  // Il $skiptoken nella forma di SharePoint (p_DataConsegna, p_ID) passa.
+  orologio = DOPO;
+  const vere = creaListeMagazzinoFinte();
+  vere.stato.pagina = 2;
+  const envV = await ambiente({ finte: vere });
+  const c = await envV.chiedi(envV.L, 'arrivato', { commessa: 'MNG' });
+  assert.equal(c.corpo.carichi.length, 6);
+  assert.equal(c.corpo.troncato, false);
+  assert.ok(vere.stato.richieste.some(i => decodeURIComponent(i).includes('p_DataConsegna=')));
+  orologio = PRIMA;
+  // Un token che il controllo scarta: 2 bolle su 5, e lo dice.
+  const strane = creaListeMagazzinoFinte();
+  strane.stato.pagina = 2;
+  strane.stato.tokenStrano = true;
+  const env = await ambiente({ finte: strane });
+  const b = await env.chiedi(env.L, 'bolle', { commessa: 'MNG' });
+  assert.equal(b.corpo.bolle.length, 2);
+  assert.equal(b.corpo.troncato, true);
+  const r = await env.chiedi(env.L, 'riepilogo', {});
+  assert.equal(r.corpo.troncato, true);
+  // 220 ordini aperti da 15 righe: 10 gruppi da 20 fanno esattamente 3.000
+  // righe, l'undicesimo gruppo resta da leggere.
+  const molti = creaListeMagazzinoFinte({ dati: datiInventati({ commesse: ['MNG'], ordini: 221, righePerOrdine: 15 }) });
+  const env2 = await ambiente({ finte: molti });
+  const o = await env2.chiedi(env2.L, 'ordini', { commessa: 'MNG' });
+  assert.equal(o.stato, 200, JSON.stringify(o.corpo));
+  assert.equal(o.corpo.ordini.length, 220);
+  assert.equal(o.corpo.ordini.reduce((n, x) => n + x.righe.length, 0), 3000);
+  assert.equal(o.corpo.troncato, true);
+  // Senza troncamento il riepilogo lo dice falso.
+  const env3 = await ambiente();
+  assert.equal((await env3.chiedi(env3.L, 'riepilogo', {})).corpo.troncato, false);
 });
 
 test('lettura negata su Carichi e colonna mancante: si dice quale lista e quale colonna', async () => {

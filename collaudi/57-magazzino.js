@@ -260,6 +260,12 @@ module.exports = {
     const senza = esiti.filter(x => !frasi.includes(x));
     registro.dice('esiti della funzione', esiti.length);
     registro.controlla('ogni esito ha la sua frase', esiti.length >= 15 && senza.length === 0, senza.join(', ') || esiti.join(', '));
+    // «Mai una frase unica per cause diverse»: due esiti, due frasi.
+    const vociFrasi = await f.evaluate(async () => Object.entries((await import('./modules/magazzino/servizio.js')).FRASI));
+    const perFrase = new Map();
+    for (const [k, v] of vociFrasi) perFrase.set(v, [...(perFrase.get(v) || []), k]);
+    const doppie = [...perFrase.values()].filter(x => x.length > 1);
+    registro.controlla('nessuna frase vale per due esiti', doppie.length === 0, doppie.map(x => x.join(' = ')).join('; '));
 
     // --- 7 Gestionale ------------------------------------------------------------------------------
     registro.titolo('7 Il gestionale ha l\'interruttore «Magazzino»');
