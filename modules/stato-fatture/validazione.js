@@ -33,10 +33,11 @@
 // Niente copie (§2.2): le risposte vivono solo nella vista; il PDF è un Blob
 // in memoria, il suo indirizzo `blob:` si revoca quando si cambia fattura.
 //
-// Spazio per la 0.61.0: `#sf-righe-fattura`, vuoto e nascosto, fra la testa e
-// la validazione (righe colorate col motivo, listino, contratto, SAL).
+// Dalla 0.61.0 fra la testa e la validazione `#sf-righe-fattura`: le righe
+// colorate col motivo, il riferimento (listino, contratto) e il SAL (righe.js).
 
 import { creaManiglia } from './larghezze.js';
+import { righeHtml, collegaRighe } from './righe.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -708,7 +709,7 @@ function creaScheda(radice, c, {
     corpo.innerHTML = `
       ${navigaHtml()}
       ${testaHtml(s)}
-      <section class="scheda nascosto" id="sf-righe-fattura" aria-hidden="true"></section>
+      ${righeHtml(c, s, { telefono })}
       ${persona ? validaHtml(s) : ''}
       ${storicoHtml(s)}
       ${precedentiHtml(s)}`;
@@ -750,6 +751,7 @@ function creaScheda(radice, c, {
     const apriFattura = radice.querySelector('#sf-apri-fattura');
     if (apriFattura) apriFattura.addEventListener('click', () => apriPdf(chiave));
     for (const b of radice.querySelectorAll('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
+    collegaRighe(radice);
     const altre = radice.querySelector('#sf-prec-altre');
     if (altre) {
       altre.addEventListener('click', () => {

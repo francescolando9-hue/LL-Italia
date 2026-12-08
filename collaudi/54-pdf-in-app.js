@@ -37,7 +37,13 @@
 //     azione); il trascinamento cambia la larghezza, le minime tengono (Fornitore
 //     120, Importo e Stato interi, elenco 320, scheda 440, PDF 420), alla
 //     riapertura le misure sono quelle lasciate, il doppio clic le riporta; mai
-//     scorrimento orizzontale, anche stringendo la finestra.
+//     scorrimento orizzontale, anche stringendo la finestra;
+// 12  le righe nella scheda (Designer, 08/12 20:52): riassunto col rosso prima,
+//     ordine della fattura, segni ✓ ! ✕, «12 mc × 100,00 €», il riferimento in
+//     una riga («Listino …», «Contratto …», «Preventivo …», scarto solo nelle
+//     gialle e rosse), il motivo solo nelle gialle e rosse; il SAL sotto con
+//     «Apri il SAL»; 14 righe: le in regola richiuse in «+ N in regola»; lista
+//     guasta: la scheda si apre con la frase; al telefono chiusa, alta 56.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -85,6 +91,9 @@ module.exports = {
     const { creaLettoreCopie } = await imp('src/copia-fattura.js');
     const { creaListaFinta } = await imp('collaudi/lista-finta.js');
     const { creaListaValidazioniFinta } = await imp('collaudi/lista-validazioni-finta.js');
+    const { creaListaEsitiRighe } = await imp('src/lista-esiti-righe.js');
+    const { creaListaEsitiRigheFinta, righeDiProva } = await imp('collaudi/lista-esiti-righe-finta.js');
+    const rfinta = creaListaEsitiRigheFinta();
     const regole = await imp('src/regole.js');
     const { creaMemoria } = await imp('src/memoria.js');
     const archivio = creaMemoria();
@@ -123,7 +132,7 @@ module.exports = {
     });
     const registroFunzioni = [];
     const sf = sfMod.creaStatoFatture({
-      identita, lista: creaListaStatoFatture({ sito, chiama: finta.chiama }), validazioni: creaListaValidazioni({ sito, chiama: vfinta.chiama }), copie, token: TOKEN,
+      identita, lista: creaListaStatoFatture({ sito, chiama: finta.chiama }), validazioni: creaListaValidazioni({ sito, chiama: vfinta.chiama }), copie, righe: creaListaEsitiRighe({ sito, chiama: rfinta.chiama }), token: TOKEN,
       registra: (passo, e) => registroFunzioni.push(`${passo}: ${e && e.message}`),
     });
     const acc = creaAccesso({ identita, token: TOKEN });
@@ -655,6 +664,125 @@ module.exports = {
     await misura(F, 1536, 864);
     await doppio(F, MS).catch(() => {});
 
+    // --- 12 Le righe della fattura nella scheda ---------------------------------------------
+    // Francesco, 08/12/2026: «una colorazione delle righe verde gialla e rossa che mi
+    // indica quali righe […] vanno bene e quali invece sono da ricontrollare e perché».
+    // Designer, 08/12 20:52.
+    registro.titolo('12 Le righe della fattura: colori, riferimento, motivo, SAL');
+    const registroPrima12 = registroFunzioni.length;
+    const erroriPrima12 = F.errori.length;
+    const apriSchedaDi = async (t, chiave) => {
+      await t.pagina.evaluate(() => { location.hash = '#/stato-fatture'; });
+      await t.pagina.waitForSelector('#sf-fornitore', { timeout: 20000 });
+      await t.pagina.evaluate(async k => {
+        const v = await import('./modules/stato-fatture/validazione.js');
+        v.apriScheda(k, h => { location.hash = h; });
+      }, chiave);
+      await t.pagina.waitForSelector('#sf-righe-fattura', { state: 'attached', timeout: 20000 });
+      await t.pagina.waitForTimeout(300);
+    };
+    const righeA = t => t.pagina.$$eval('#sf-righe-fattura .sf-r-riga:not(.nascosto)', x => x.map(li => ({
+      colore: li.dataset.colore, segno: li.querySelector('.sf-r-segno').dataset.segno,
+      testi: [...li.querySelectorAll('p')].map(p => p.innerText.replace(/\s+/g, ' ').trim()),
+    })));
+    // Materiali: le tre righe di prova, senza documento (riferimento di listino).
+    const kMat = k1.Chiave;
+    const righeMat = righeDiProva(kMat, { sito, primoId: 1 }).map(r => ({ ...r, DocumentoConcordato: '', PaginaConcordato: '', FontePrezzo: r.FontePrezzo }));
+    // Appaltatore: due righe col contratto e il SAL 7 con la voce ripetuta.
+    const kApp = finta.righe[3002].Chiave;
+    const righeApp = righeDiProva(kApp, { sito, sal: true, primoId: 100 }).filter(r => r.NumeroLinea !== '2').map(r => (r.NumeroLinea === '1'
+      ? { ...r, Descrizione: 'Opere murarie di prova, acconto', Quantita: 1, UnitaMisura: '', PrezzoUnitario: 1650, PrezzoTotale: 1650, PrezzoAtteso: 1650, DocumentoConcordato: 'Contratto 14/2026', PaginaConcordato: 'art. 3' }
+      : r.NumeroLinea === '3' ? { ...r, Descrizione: 'Ponteggio di prova', Quantita: 20, UnitaMisura: 'h', PrezzoUnitario: 30, PrezzoTotale: 600, PrezzoAtteso: 28, DocumentoConcordato: 'Preventivo 31/10/2026', PaginaConcordato: '2', Differenza: 7.1, Motivo: 'Prezzo orario sopra il preventivo' } : r));
+    // Una fattura lunga: 14 righe, 11 in regola, 2 da guardare, 1 da ricontrollare.
+    const kLunga = finta.righe[3003].Chiave;
+    const righeLunga = Array.from({ length: 14 }, (_, i) => {
+      const n = i + 1;
+      const c = n === 5 || n === 11 ? 'Giallo' : n === 8 ? 'Rosso' : 'Verde';
+      return {
+        ID: 300 + n, Chiave: kLunga, NumeroLinea: String(n), ChiaveRiga: `${kLunga}|${n}`, Descrizione: `Articolo di prova ${n}`, Quantita: n, UnitaMisura: 'nr', PrezzoUnitario: 10, PrezzoTotale: 10 * n,
+        Colore: c, Motivo: c === 'Verde' ? 'In linea col listino' : c === 'Giallo' ? 'Nessuno storico per questo articolo' : 'Prezzo sopra il listino',
+        PrezzoAtteso: c === 'Giallo' ? null : 10, FontePrezzo: 'Concordato', DataPrezzo: '2026-09-01T00:00:00Z', Differenza: c === 'Rosso' ? 15 : 0,
+      };
+    });
+    rfinta.stato.righe.push(...righeMat, ...righeApp, ...righeLunga);
+    const kGuasta = finta.righe[3004].Chiave;
+    await misura(F, 1536, 864);
+
+    await apriSchedaDi(F, kMat);
+    const rMat = await righeA(F);
+    const riassR = (await testo(F.pagina, '#sf-righe-riassunto')).trim();
+    registro.controlla('materiali: «3 righe · 1 da ricontrollare · 1 da guardare · 1 in regola»', riassR === '3 righe · 1 da ricontrollare · 1 da guardare · 1 in regola', riassR);
+    registro.controlla('ordine della fattura e segni ✓ ! ✕', rMat.map(r => `${r.colore}${r.segno}`).join(' ') === 'Verde✓ Giallo! Rosso✕', JSON.stringify(rMat.map(r => r.segno)));
+    registro.controlla('verde: «12 mc × 100,00 €» e «Listino 100,00 €/mc · 01/03/2026», niente motivo', rMat[0] && rMat[0].testi.length === 3 && rMat[0].testi[1] === '12 mc × 100,00 €' && rMat[0].testi[2] === 'Listino 100,00 €/mc · 01/03/2026', JSON.stringify(rMat[0]));
+    registro.controlla('gialla senza prezzo atteso: niente riferimento, il motivo', rMat[1] && rMat[1].testi.length === 3 && rMat[1].testi[2] === 'Nessuno storico per questo articolo', JSON.stringify(rMat[1]));
+    registro.controlla('rossa: riferimento con lo scarto « · +20 %» e il motivo', rMat[2] && rMat[2].testi[2] === 'Mediana 12 mesi 1,00 €/kg · 15/10/2026 · +20 %' && rMat[2].testi[3] === 'Sopra il massimo degli ultimi 12 mesi', JSON.stringify(rMat[2]));
+    registro.controlla('«Concordato» non si scrive, e nessuna parola della validazione', !/Concordato|Va bene|Da rivedere|Non va bene/.test(await testo(F.pagina, '#sf-righe-fattura')));
+    const postoR = await F.pagina.evaluate(() => {
+      const r = document.querySelector('#sf-righe-fattura');
+      const prima = r.previousElementSibling;
+      const dopo = r.nextElementSibling;
+      return [prima && prima.className, dopo && dopo.id];
+    });
+    registro.controlla('fra la testa della fattura e la validazione', /sf-v-testa|scheda/.test(postoR[0] || '') && /sf-valida|sf-storico|sf-precedenti/.test(postoR[1] || ''), JSON.stringify(postoR));
+    const coloriR = await F.pagina.$$eval('#sf-righe-fattura .sf-r-riga', x => x.map(li => [getComputedStyle(li).borderLeftWidth, getComputedStyle(li.querySelector('.sf-r-segno')).fontSize, getComputedStyle(li.querySelector('.sf-r-descrizione')).color === getComputedStyle(li.querySelector('.sf-r-segno')).color]));
+    registro.controlla('filo da 4 px, segno da 16, il testo non prende il colore', coloriR.every(([b, f, uguale]) => b === '4px' && f === '16px' && !uguale), JSON.stringify(coloriR));
+    await guarda(F, '10-righe-materiali', 1536, 864);
+
+    await apriSchedaDi(F, kApp);
+    const rApp = await righeA(F);
+    const testoApp = await testo(F.pagina, '#sf-righe-fattura');
+    registro.controlla('appaltatore: «Contratto 14/2026, art. 3 · 1.650,00 €»', rApp[0] && rApp[0].testi.includes('Contratto 14/2026, art. 3 · 1.650,00 €'), JSON.stringify(rApp[0]));
+    registro.controlla('«Preventivo 31/10/2026, pag. 2 · 28,00 €/h · +7,1 %» e il motivo', rApp[1] && rApp[1].testi.includes('Preventivo 31/10/2026, pag. 2 · 28,00 €/h · +7,1 %') && rApp[1].testi.includes('Prezzo orario sopra il preventivo'), JSON.stringify(rApp[1]));
+    const salR = await F.pagina.$eval('#sf-righe-fattura .sf-r-sal', d => ({ titolo: d.querySelector('h4').innerText, apri: (d.querySelector('a') || {}).innerText, href: (d.querySelector('a') || {}).href, nuova: (d.querySelector('a') || {}).target })).catch(() => null);
+    registro.controlla('sotto, «SAL 7» con «Apri il SAL» in una pagina nuova', salR && salR.titolo === 'SAL 7' && salR.apri === 'Apri il SAL' && salR.nuova === '_blank' && salR.href.startsWith(sito), JSON.stringify(salR));
+    registro.controlla('le due voci del SAL (riga 12 due volte) sotto il SAL', rApp.length === 4 && rApp[2].testi[0].includes('Muratura di prova') && rApp[3].testi[0].includes('Muratura di prova, secondo tratto'), testoApp.slice(0, 300));
+    await guarda(F, '11-righe-appaltatore', 1536, 864);
+
+    await apriSchedaDi(F, kLunga);
+    const visLunga = await righeA(F);
+    const chiuseR = (await F.pagina.$$eval('#sf-righe-fattura .sf-r-richiuse', x => x.map(e => e.innerText.trim())));
+    registro.controlla(`14 righe: si vedono le 3 da guardare, le in regola richiuse (${chiuseR.join(' | ')})`, visLunga.length === 3 && chiuseR.join('|') === '+ 4 in regola|+ 2 in regola|+ 2 in regola|+ 3 in regola', `${visLunga.length} ${chiuseR.join('|')}`);
+    registro.controlla('riassunto «14 righe · 1 da ricontrollare · 2 da guardare · 11 in regola»', (await testo(F.pagina, '#sf-righe-riassunto')).trim() === '14 righe · 1 da ricontrollare · 2 da guardare · 11 in regola');
+    await guarda(F, '12-righe-richiuse', 1536, 864);
+    await F.pagina.click('#sf-righe-tutte', { timeout: 3000 }).catch(() => {});
+    await F.pagina.waitForTimeout(150);
+    registro.controlla('«Mostra tutte le righe»: le 14, nell\'ordine', (await righeA(F)).length === 14 && !(await F.pagina.$('#sf-righe-tutte')));
+
+    rfinta.stato.guasto = 'non_trovata';
+    await apriSchedaDi(F, kGuasta);
+    const casoR = (await testo(F.pagina, '#sf-righe-caso')).trim();
+    registro.controlla('lista che non risponde: la scheda si apre, «Le righe controllate non si possono leggere adesso.»', casoR === 'Le righe controllate non si possono leggere adesso.' && Boolean(await F.pagina.$('#sf-righe-caso.avviso-info')) && Boolean(await F.pagina.$('#sf-valida, #sf-storico, #sf-precedenti')), casoR);
+    await F.pagina.evaluate(() => window.temaApp.imposta('scuro'));
+    await F.pagina.waitForTimeout(150);
+    fs.mkdirSync(path.join(CARTELLA, '1536x864'), { recursive: true });
+    await F.pagina.screenshot({ path: path.join(CARTELLA, '1536x864', '13-righe-guaste-scuro.png') });
+    await F.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
+    rfinta.stato.guasto = '';
+    const kVuota = finta.righe[3005].Chiave;
+    await apriSchedaDi(F, kVuota);
+    registro.controlla('nessuna riga: «Il controllo non ha ancora guardato le righe di questa fattura.»', (await testo(F.pagina, '#sf-righe-caso')).trim() === 'Il controllo non ha ancora guardato le righe di questa fattura.');
+
+    // Al telefono: chiusa, alta 56, col riassunto nella testa; si apre al tocco.
+    const FT = await dispositivo('FT', 'Amministratore di prova', { amministra: true, opzioni: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
+    await vai(FT, '#/stato-fatture', '#sf-fornitore');
+    await apriSchedaDi(FT, kMat);
+    const chiusaR = await FT.pagina.$eval('#sf-righe-fattura', d => ({ tag: d.tagName, aperta: d.open, testa: d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim(), alta: Math.round(d.querySelector('summary').getBoundingClientRect().height), scheda: Math.round(d.getBoundingClientRect().height) })).catch(() => null);
+    registro.controlla('telefono: «Righe della fattura · 1 da ricontrollare ▾», chiusa, alta 56', chiusaR && chiusaR.tag === 'DETAILS' && !chiusaR.aperta && chiusaR.testa === 'Righe della fattura · 1 da ricontrollare ▾' && chiusaR.alta >= 56 && chiusaR.scheda <= 60, JSON.stringify(chiusaR));
+    await guarda(FT, '14-righe-telefono-chiusa', 390, 844);
+    await FT.pagina.click('#sf-righe-fattura summary', { timeout: 3000 }).catch(() => {});
+    await FT.pagina.waitForTimeout(150);
+    await FT.pagina.$eval('#sf-righe-fattura', d => d.scrollIntoView()).catch(() => {});
+    registro.controlla('telefono: al tocco si apre con le tre righe', (await righeA(FT)).length === 3 && await FT.pagina.$eval('#sf-righe-fattura', d => d.open));
+    await guarda(FT, '15-righe-telefono-aperta', 390, 844);
+
+    // Nel punto 12 sono voluti: la lista degli esiti assente (404) e le fatture
+    // di prova senza copia (copia_assente). Si tolgono solo quelli, dopo averli contati.
+    const voluti12 = registroFunzioni.slice(registroPrima12);
+    registro.controlla('punto 12: nel registro solo la lista assente voluta e le copie assenti', voluti12.length > 0 && voluti12.every(x => /^righe: SharePoint GET 404 /.test(x) || x === 'copia: copia_assente'), voluti12.join(' | '));
+    registroFunzioni.splice(registroPrima12);
+    const console12 = F.errori.splice(erroriPrima12);
+    registro.controlla('punto 12: in console solo i 404 voluti', console12.every(x => /status of 404 \(Not Found\)/.test(String(x))), console12.join(' | '));
+    FT.errori.splice(0, FT.errori.length, ...FT.errori.filter(x => !/status of 404 \(Not Found\)/.test(String(x))));
     // --- 9 Console -------------------------------------------------------------------------
     registro.controlla('nessuna pagina nuova aperta in tutto il collaudo', tutti.every(t => t.nuove === 0));
     registro.controlla('registro delle funzioni pulito', registroFunzioni.length === 0, registroFunzioni.join(' | '));

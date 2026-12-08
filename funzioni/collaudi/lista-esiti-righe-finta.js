@@ -7,9 +7,10 @@
 //   - niente scritture: la lista la scrive solo il giro delle Fatture;
 //   - guasti: `non_trovata` (404), `negato` (403), `soglia` (500 con il
 //     messaggio della soglia).
-// Righe solo inventate.
+// Le colonne sono quelle vere (schema di Fatture del 08/12/2026 21:25):
+// `NumeroLinea` è testo, `Colore` una scelta, `DataPrezzo` una data. Righe solo inventate.
 export const COLONNE_ESITI_RIGHE = [
-  'ID', 'Chiave', 'NumeroLinea', 'ChiaveRiga', 'Descrizione', 'Quantita', 'UnitaMisura', 'PrezzoUnitario', 'PrezzoTotale',
+  'ID', 'Title', 'Chiave', 'NumeroLinea', 'ChiaveRiga', 'Descrizione', 'Quantita', 'UnitaMisura', 'PrezzoUnitario', 'PrezzoTotale', 'Famiglia',
   'Colore', 'Motivo', 'PrezzoAtteso', 'FontePrezzo', 'DataPrezzo', 'Differenza',
   'DocumentoConcordato', 'PaginaConcordato', 'CertificatoSal', 'LinkSal',
   'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'IdGiro',
@@ -27,7 +28,7 @@ const errore = (stato, testo, metodo = 'GET') => {
 export function righeDiProva(chiave, { sito = 'https://esempio.sharepoint.invalid/sites/prova', sal = false, primoId = 1 } = {}) {
   let id = primoId;
   const riga = (n, campi) => ({
-    ID: id++, Chiave: chiave, NumeroLinea: n, ChiaveRiga: `${chiave}|${n}`, IdGiro: 'giro-di-prova', Commessa: 'MNG', Fase: 'Strutture', Attivita: 'Getti', Lavorazione: 'Calcestruzzo', ...campi,
+    ID: id++, Chiave: chiave, NumeroLinea: String(n), ChiaveRiga: `${chiave}|${n}`, Famiglia: 'B', IdGiro: 'giro-di-prova', Commessa: 'MNG', Fase: 'Strutture', Attivita: 'Getti', Lavorazione: 'Calcestruzzo', ...campi,
   });
   const righe = [
     riga(1, {
@@ -41,17 +42,17 @@ export function righeDiProva(chiave, { sito = 'https://esempio.sharepoint.invali
     }),
     riga(3, {
       Descrizione: 'Ferro di prova B450C', Quantita: 800, UnitaMisura: 'kg', PrezzoUnitario: 1.2, PrezzoTotale: 960,
-      Colore: 'Rosso', Motivo: 'Sopra il massimo degli ultimi 12 mesi', PrezzoAtteso: 1, FontePrezzo: 'Storico', DataPrezzo: '2026-10-15T12:00:00Z', Differenza: 20,
+      Colore: 'Rosso', Motivo: 'Sopra il massimo degli ultimi 12 mesi', PrezzoAtteso: 1, FontePrezzo: 'Mediana12Mesi', DataPrezzo: '2026-10-15T00:00:00Z', Differenza: 20,
     }),
   ];
   if (sal) {
     const voce = (r, ripetuta, campi) => ({
       ID: id++, Chiave: chiave, NumeroLinea: null, ChiaveRiga: `${chiave}|S7|${r}${ripetuta ? `#${ripetuta}` : ''}`, IdGiro: 'giro-di-prova',
-      CertificatoSal: 'SAL 7', LinkSal: `${sito}/CertificatiSal/sal-di-prova-7.pdf`, Commessa: 'MNG', ...campi,
+      CertificatoSal: 'SAL 7', Famiglia: 'A', LinkSal: `${sito}/CertificatiSal/sal-di-prova-7.pdf`, Commessa: 'MNG', ...campi,
     });
     righe.push(
-      voce('12', 0, { Descrizione: 'Muratura di prova', Quantita: 40, UnitaMisura: 'mq', PrezzoUnitario: 30, PrezzoTotale: 1200, Colore: 'Verde', Motivo: 'Voce uguale al listino delle lavorazioni', PrezzoAtteso: 30, FontePrezzo: 'Listino lavorazioni', Differenza: 0 }),
-      voce('12', 2, { Descrizione: 'Muratura di prova, secondo tratto', Quantita: 10, UnitaMisura: 'mq', PrezzoUnitario: 33, PrezzoTotale: 330, Colore: 'Rosso', Motivo: 'Voce sopra il listino delle lavorazioni', PrezzoAtteso: 30, FontePrezzo: 'Listino lavorazioni', Differenza: 10 }),
+      voce('12', 0, { Descrizione: 'Muratura di prova', Quantita: 40, UnitaMisura: 'mq', PrezzoUnitario: 30, PrezzoTotale: 1200, Colore: 'Verde', Motivo: 'Voce uguale al listino delle lavorazioni', PrezzoAtteso: 30, FontePrezzo: 'Concordato', Differenza: 0 }),
+      voce('12', 2, { Descrizione: 'Muratura di prova, secondo tratto', Quantita: 10, UnitaMisura: 'mq', PrezzoUnitario: 33, PrezzoTotale: 330, Colore: 'Rosso', Motivo: 'Voce sopra il listino delle lavorazioni', PrezzoAtteso: 30, FontePrezzo: 'Concordato', Differenza: 10 }),
     );
   }
   return righe;

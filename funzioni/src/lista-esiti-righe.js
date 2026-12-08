@@ -12,9 +12,12 @@
 // vanno bene e quali invece sono da ricontrollare e perché», «il listino
 // prezzi collegato a quella fattura», «il riferimento contrattuale se presente».
 //
-// Colonne: quelle del §1 della specifica di Fatture. La lista resta in
-// assestamento fino al riscontro del giro del 09/12: i nomi interni si
-// controllano prima di leggere, e un campo che manca è un errore che dice
+// Colonne: lo schema vero, letto da Fatture su Graph (ritorno del 08/12/2026
+// 21:25, «nomi e tipi definitivi»): `NumeroLinea` è testo (vuoto per le voci
+// del SAL), `Colore` una scelta (Verde, Giallo, Rosso), `DataPrezzo` una data,
+// `LinkSal` testo. `Motivo` è una frase per le persone, da mostrare così com'è.
+// Le colonne `Title` e `Famiglia` ci sono ma l'app non le legge. I nomi interni
+// si controllano prima di leggere: un campo che manca è un errore che dice
 // quale (la scheda della fattura si apre lo stesso, senza le righe).
 //
 // Soglia delle 5.000 righe (decine di migliaia di righe): un solo filtro, su

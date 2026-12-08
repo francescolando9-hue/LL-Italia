@@ -469,7 +469,7 @@ test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concor
   const env = await ambiente();
   const altra = env.finta.righe[3001].Chiave;
   env.rfinta.stato.righe.push(...righeDiProva(env.K1, { sito: SITO, sal: true }), ...righeDiProva(altra, { sito: SITO, primoId: 100 }));
-  env.rfinta.stato.righe.push({ ...righeDiProva(env.K1, { sito: SITO, primoId: 200 })[0], NumeroLinea: 4, ChiaveRiga: `${env.K1}|4`, Colore: 'Viola', LinkSal: 'https://altro-sito.invalid/x.pdf' });
+  env.rfinta.stato.righe.push({ ...righeDiProva(env.K1, { sito: SITO, primoId: 200 })[0], NumeroLinea: '4', ChiaveRiga: `${env.K1}|4`, Colore: 'Viola', LinkSal: 'https://altro-sito.invalid/x.pdf' });
   await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
   const lettePrima = env.rfinta.stato.richieste.length;
   const d = await env.chiama(env.D, 'scheda', { chiave: env.K1 });
