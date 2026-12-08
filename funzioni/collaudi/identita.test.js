@@ -351,7 +351,16 @@ test('chiusura: firmata da chi non la tiene → 403 chiusura_non_ammessa; chi la
   const a3 = firmaInvio(C, apertura('Paolo Sanzarello'));
   await riceviPasso(a3, env.archivio, opz);
   assert.equal((await riceviPasso(chiudi(C, a3.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
-  // 4. Senza firma, a interruttore spento: come prima.
+  // 4. Revisore B, 5: il dispositivo di scorta di chi amministra (STATO_FATTURE_
+  // AMMINISTRATORI) amministra anche se la persona a cui è assegnato non ha il
+  // ruolo: per l'app (contesto.amministra) vede «Risolto, chiudi», e il server
+  // deve accettarlo. Previsione prima della correzione: 403.
+  const a4 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  await riceviPasso(a4, env.archivio, opz);
+  await registra(env, env.F, 'paolo-sanzarello');
+  const scorta = await riceviPasso(chiudi(env.F, a4.idSegnalazione, 'x'), env.archivio, opz);
+  assert.equal(scorta.corpo.esito, 'ok', JSON.stringify(scorta));
+  // 5. Senza firma, a interruttore spento: come prima.
   assert.equal((await riceviPasso(chiudi(null, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
 });
 

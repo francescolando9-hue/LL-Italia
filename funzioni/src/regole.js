@@ -148,14 +148,14 @@ async function chiFirma(d, identita, azione, { registra, modulo = '' } = {}) {
   if (modulo && !c.moduli.includes(modulo)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo }) };
   const { firmaDispositivo, ...resto } = d;
   void firmaDispositivo;
-  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli };
+  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, amministra: c.amministra === true };
 }
 
 export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
   if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
   const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
   if (chi.rifiuto) return chi.rifiuto;
-  const { d, ruoli } = chi;
+  const { d, ruoli, amministra } = chi;
   const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
   const coordina = ruoli ? ruoli.includes('coordina') : COORDINANO.includes(d.operatore);
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
@@ -207,7 +207,8 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       // Dalla 0.62.0 (Francesco, 08/12/2026 23:40): chiude solo chi ha in carico
       // la segnalazione o chi amministra. Vale per i passi firmati; senza firma,
       // a interruttore spento, resta come prima (come per i destinatari).
-      if (d.azione === 'chiusura' && ruoli && !ruoli.includes('amministra')
+      // Chi amministra lo dice il contesto, come all'app (anche la scorta; revisore B, 5).
+      if (d.azione === 'chiusura' && ruoli && !amministra
         && testo(seg.ToccaA).trim() !== testo(d.operatore).trim()) {
         return risposta(403, { esito: 'chiusura_non_ammessa' });
       }
