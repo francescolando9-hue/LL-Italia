@@ -1008,3 +1008,57 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 /* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
    browser (3,48:1 nello scuro). */
 ::placeholder { color: var(--app-testo-2); opacity: 1; }
+
+/* Scheda «Oggi» di Bolle e Foto (rinnovo 0.62.0, P5): testata alta 64 con
+   «Oggi» 19/600 e, a destra, i conti del giorno in 15 `app-testo-2`
+   («3 scattate · 2 inviate · 1 in attesa»); sotto la coda, le pagine del
+   modulo come righe alte 56 con l'icona e la freccia ›. */
+.scheda-oggi { padding-top: 0; padding-bottom: 0; }
+.oggi-testa {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  column-gap: 12px; row-gap: 2px; min-height: 64px; padding: 8px 0;
+}
+.oggi-testa h2 { margin: 0; }
+.oggi-conti {
+  display: flex; flex-wrap: wrap; justify-content: flex-start; margin: 0;
+  font-size: 0.9375rem; color: var(--app-testo-2);
+}
+.oggi-conti > span { display: inline; padding: 0; border: 0; }
+.oggi-conti > span + span::before { content: '\00a0·\00a0'; color: var(--app-testo-2); }
+.oggi-conti .valore, .oggi-conti .etichetta { font-size: inherit; font-weight: 400; color: var(--app-testo-2); }
+.oggi-righe { display: flex; flex-direction: column; margin: 8px -16px 0; border-top: 1px solid var(--app-divisorio); }
+.riga-vai {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; width: 100%;
+  padding: 0 16px; margin: 0; border: 0; border-radius: 0; background: none;
+  font: inherit; font-size: 1.0625rem; font-weight: 400; color: var(--app-testo);
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+.riga-vai + .riga-vai { border-top: 1px solid var(--app-divisorio); }
+.riga-vai::after { content: '›'; margin-left: auto; font-size: 1.5rem; line-height: 1; color: var(--app-testo-2); }
+.riga-vai-segno { width: 24px; font-size: 1.25rem; text-align: center; }
+.riga-vai:hover { background: var(--app-tenue); }
+.riga-vai:disabled { color: var(--app-testo-2); cursor: default; background: none; }
+.riga-vai:disabled::after { content: none; }
+.oggi-righe > .tenue { margin: 0 16px 12px; }
+/* Una riga per invio (B5): miniatura 40, cantiere 17/600 troncato, sotto ora e
+   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola
+   (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
+   che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
+.scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
+.scheda-oggi .coda-cantiere { display: block; font-size: 1.0625rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scheda-oggi .coda-sotto { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); }
+.scheda-oggi .badge {
+  min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); white-space: nowrap;
+}
+.scheda-oggi .badge::before { display: inline-block; width: 16px; margin-right: 4px; font-weight: 600; text-align: center; }
+.scheda-oggi .badge-inviata::before { content: '✓'; color: var(--app-ok); }
+.scheda-oggi .badge-coda::before, .scheda-oggi .badge-invio::before { content: '!'; color: var(--app-attesa); }
+.scheda-oggi .badge-errore { color: var(--app-errore-testo); font-weight: 600; }
+.scheda-oggi .badge-errore::before { content: '!'; }
+.scheda-oggi .bolle-azioni .btn, .scheda-oggi .foto-azioni .btn { min-height: 56px; }
+@media (min-width: 1024px) {
+  .oggi-righe { margin: 8px -20px 0; }
+  .riga-vai { padding: 0 20px; }
+  .oggi-righe > .tenue { margin: 0 20px 12px; }
+}

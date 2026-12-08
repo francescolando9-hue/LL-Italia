@@ -226,11 +226,16 @@ module.exports = {
       dopoInvio === flow.stato.ricevuti[0].idDispositivo, dopoInvio);
     registro.controlla('e «Copia identificativo» si accende', !(await pagina.$eval('#copia-dispositivo', b => b.disabled)));
     await pagina.goto(app.indirizzo + '/index.html#/bolle');
-    await pagina.waitForSelector('#bolle-contatori .bolle-chip.errore');
+    // Dalla 0.62.0 (P5) «· 1 errore» si scrive solo quando c'è: a zero il
+    // conto resta nel documento, nascosto e non rosso.
+    await pagina.waitForSelector('#bolle-contatori .bolle-chip.errore', { state: 'attached' });
     const erroriZero = await pagina.$eval('#bolle-contatori .bolle-chip.errore', e => ({
       attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
+      visibile: e.getClientRects().length > 0, conti: document.querySelector('#bolle-contatori').innerText.trim(),
     }));
-    registro.controlla('contatore «Errore» a 0: non rosso', !erroriZero.attivo && erroriZero.colore !== 'rgb(177, 2, 14)', JSON.stringify(erroriZero));
+    registro.controlla('conti «1 scattata · 1 inviata · 0 in attesa»; l’errore a 0 non scritto e non rosso',
+      !erroriZero.attivo && !erroriZero.visibile && erroriZero.colore !== 'rgb(177, 2, 14)' && !/error/.test(erroriZero.conti) && /^1 scattata\s+1 inviata\s+0 in attesa$/.test(erroriZero.conti),
+      JSON.stringify(erroriZero));
 
     flow.stato.stato = 500;   // il flow rifiuta: le foto restano in errore
     await pagina.goto(app.indirizzo + '/index.html#/foto');

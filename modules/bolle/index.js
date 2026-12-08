@@ -191,15 +191,23 @@ async function vista(el) {
         <p id="separa-pagine"></p>
       </div>
     </section>
-    <a class="btn btn-secondario btn-minore bolle-vai-storico" href="#/bolle/storico">&#128203; Bolle inviate</a>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5): i conti del giorno nella testata,
+         una riga per invio, poi le due pagine del modulo. I conti restano
+         quelli del collaudo (decisione del 26/10/2026), ma non più in fondo
+         staccati: stanno accanto alla coda che contano. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="bolle-contatori" class="bolle-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
+      <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
+        <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
+        <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
+      </nav>
     </section>
-    <div id="bolle-contatori" class="bolle-contatori"></div>
-    <a class="collegamento" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-cantiere" class="barra-avviso"></div>
@@ -438,12 +446,10 @@ async function ridisegna() {
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#bolle-contatori').innerHTML = `
-    <div class="bolle-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // «3 scattate · 2 inviate · 1 in attesa», e «· 1 errore» solo quando c'è
+  // (P5): l'elemento dell'errore resta nel documento, nascosto, perché i
+  // collaudi lo leggono anche a zero.
+  radice.querySelector('#bolle-contatori').innerHTML = `<span class="bolle-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="bolle-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="bolle-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il riquadro di composizione compare dalla PRIMA foto: è lì che serve la
   // scelta fra "aggiungo una pagina" e "la mando così".

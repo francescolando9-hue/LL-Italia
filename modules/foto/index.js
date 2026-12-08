@@ -316,8 +316,13 @@ async function vista(el) {
         <p class="aiuto tenue">Vale per tutte le foto di questo invio.</p>
       </div>
     </section>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5), come in Bolle: i conti del giorno
+         nella testata, una riga per invio, poi le pagine del modulo. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="foto-contatori" class="foto-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
@@ -326,12 +331,11 @@ async function vista(el) {
         <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
       </div>
       <p id="esito-server" class="tenue" aria-live="polite"></p>
+      <nav class="oggi-righe foto-ultime" aria-label="Altre pagine del modulo Foto">
+        ${pulsanteUltime()}
+        <a class="riga-vai" href="#/foto/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Foto</a>
+      </nav>
     </section>
-    <section class="scheda foto-ultime">
-      ${pulsanteUltime()}
-    </section>
-    <div id="foto-contatori" class="foto-contatori"></div>
-    <a class="collegamento" href="#/foto/impostazioni">Impostazioni del modulo Foto</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-invio" class="barra-avviso"></div>
@@ -726,12 +730,8 @@ async function ridisegna() {
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#foto-contatori').innerHTML = `
-    <div class="foto-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // Come in Bolle (P5): «· N errori» solo quando ci sono.
+  radice.querySelector('#foto-contatori').innerHTML = `<span class="foto-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="foto-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="foto-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il cantiere si legge qui perché da lui dipendono TUTTI i menù sotto: per
   // un'urbanizzazione al posto delle fasi ci sono i lotti, e per un edificio

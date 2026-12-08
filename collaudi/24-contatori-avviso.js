@@ -24,7 +24,7 @@ const { nuovoTelefono, configura, materiale } = require('./aiuto');
 
 const MINUTO = 60 * 1000;
 const DATABASE = { bolle: 'llitalia-bolle', foto: 'llitalia-foto' };
-const ETICHETTE = ['Scattate oggi', 'Inviate oggi', 'In attesa', 'Errore'];
+const ETICHETTE = ['scattate', 'inviate', 'in attesa', 'errori'];
 
 module.exports = {
   nome: 'Contatori in fondo, e in cima un avviso solo quando un elemento non arriva in 10 minuti',
@@ -146,13 +146,18 @@ module.exports = {
         etichette: [...contatori.querySelectorAll('.etichetta')].map(e => e.textContent.trim()),
         valori: Object.fromEntries([...contatori.querySelectorAll(`.${m}-chip`)].map(c =>
           [c.querySelector('.etichetta').textContent.trim(), Number(c.querySelector('.valore').textContent)])),
-        dopoLaCoda: dopo(coda, contatori),
+        // Dalla 0.62.0 (P5) i conti stanno nella testata della scheda «Oggi»:
+        // dentro #sezione-coda, prima della lista degli invii e prima delle
+        // impostazioni, che ora sono una riga in fondo alla stessa scheda.
+        dopoLaCoda: Boolean(coda && coda.contains(contatori)
+          && dopo(contatori, document.querySelector('#lista-coda'))
+          && coda.querySelector('.oggi-testa h2')?.textContent.trim() === 'Oggi'),
         primaDelleImpostazioni: dopo(contatori, impostazioni),
         sottoLaCoda: contatori.getBoundingClientRect().top > coda.getBoundingClientRect().top,
         // Il primo elemento visibile della vista: in cima non c'è niente se
         // tutto è in ordine, quindi è la scheda del cantiere.
         primoVisibile: (() => {
-          const e = [...document.querySelector(`#${m}-contatori`).parentElement.children].find(visibile);
+          const e = [...document.querySelector(`#${m}-avviso`).parentElement.children].find(visibile);
           return e ? (e.id || e.className) : '';
         })(),
       };
@@ -207,9 +212,9 @@ module.exports = {
       const v = await vista(modulo);
       registro.dice('in vista', JSON.stringify({ avviso: v.avvisoVisibile, primo: v.primoVisibile, etichette: v.etichette }));
       registro.controlla(`caso ${numero} · nessun avviso in cima`, !v.avvisoVisibile && v.righe.length === 0);
-      registro.controlla(`caso ${numero} · i quattro contatori ci sono, con i loro nomi`,
+      registro.controlla(`caso ${numero} · i quattro conti ci sono, con i loro nomi (P5)`,
         v.etichette.join('|') === ETICHETTE.join('|'), v.etichette.join(', '));
-      registro.controlla(`caso ${numero} · e stanno in fondo: dopo «Coda invii» e prima delle impostazioni`,
+      registro.controlla(`caso ${numero} · e stanno nella testata della scheda «Oggi», prima della coda e delle impostazioni`,
         v.dopoLaCoda && v.primaDelleImpostazioni && v.sottoLaCoda,
         `dopo la coda ${v.dopoLaCoda} · prima delle impostazioni ${v.primaDelleImpostazioni} · più in basso ${v.sottoLaCoda}`);
       registro.controlla(`caso ${numero} · in cima, quando tutto è in ordine, non c’è niente prima della scheda`,
@@ -270,8 +275,8 @@ module.exports = {
     registro.dice('contatori in fondo', JSON.stringify(v.valori));
     registro.controlla('caso 5 · nessun avviso: un errore di 2 minuti si risolve ancora da solo',
       !v.avvisoVisibile && v.righe.length === 0, v.righe.join(' | ') || 'nessuna riga');
-    registro.controlla('caso 5 · «Errore 1» nei contatori in fondo', v.valori.Errore === 1 && v.dopoLaCoda,
-      `Errore ${v.valori.Errore}`);
+    registro.controlla('caso 5 · «1 errore» nei conti della scheda «Oggi»', v.valori.errore === 1 && v.dopoLaCoda,
+      `errore ${v.valori.errore}`);
 
     registro.titolo('Caso 6 · Foto · due in coda e uno in errore, tutti da più di 10 minuti');
     await conRetiSpente('foto', [
