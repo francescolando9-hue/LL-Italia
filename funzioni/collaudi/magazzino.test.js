@@ -137,6 +137,8 @@ test('ordini aperti: l\'evaso no, righe con ordinato, arrivato e quanto manca', 
     assert.equal(o.arrivate, 1);
     assert.deepEqual(o.righe.map(x => x.manca), [0, 10, 30]);
     assert.ok(o.fornitore.endsWith('srl') || o.fornitore.endsWith('spa'));
+    // L'articolo viene da `Title` di OrdiniRighe (schema vivo dell'08/12).
+    assert.ok(o.righe.every(x => x.articolo.length > 0 && x.unita.length > 0), JSON.stringify(o.righe));
   }
   // Dal più recente: 12/11, 11/11, 10/11.
   assert.deepEqual(r.corpo.ordini.map(o => o.data.slice(0, 10)), ['2026-11-12', '2026-11-11', '2026-11-10']);
@@ -161,6 +163,12 @@ test('arrivato: prima del 10/12 non legge Carichi; dopo, dal più recente e con 
   const date = dopo.corpo.carichi.map(c => c.arrivato);
   assert.deepEqual(date, [...date].sort().reverse());
   assert.equal(dopo.corpo.carichi.filter(c => c.daConfermare).length, 1);
+  // Articolo da `Title`, fornitore e fase dalle ricerche `FornitoreRif` e `Fase`.
+  for (const c of dopo.corpo.carichi) {
+    assert.ok(c.articolo.length > 0, JSON.stringify(c));
+    assert.ok(c.fornitore.endsWith('srl') || c.fornitore.endsWith('spa'), JSON.stringify(c));
+    assert.equal(c.fase, 'Bonifica');
+  }
   orologio = PRIMA;
 });
 

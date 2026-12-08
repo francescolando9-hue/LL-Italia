@@ -54,7 +54,8 @@ const giorno = v => {
 
 // --- Le righe come le usa l'app -----------------------------------------------
 export function vistaBolla(r) {
-  const fase = testo(r.FaseCorretta, 80) || testo(r.Fase, 80) || testo(r.FaseProposta, 80);
+  // `FaseCorretta` è la ricerca su `Fasi`: arriva come { Title }.
+  const fase = testo(r.FaseCorretta && r.FaseCorretta.Title, 80) || testo(r.Fase, 80) || testo(r.FaseProposta, 80);
   return {
     id: Number(r.ID) || 0,
     idClient: testo(r.IdClient, 80),
@@ -71,7 +72,7 @@ export function vistaRigaOrdine(r) {
   const arrivata = numero(r.QuantitaConsegnata) ?? 0;
   return {
     id: Number(r.ID) || 0,
-    articolo: testo(r.Articolo, 200),
+    articolo: testo(r.Title, 200),
     ordinata,
     arrivata,
     manca: ordinata === null ? null : Math.max(0, ordinata - arrivata),
@@ -104,12 +105,12 @@ export function vistaCarico(r) {
   return {
     id: Number(r.ID) || 0,
     arrivato: giorno(r.DataConsegna),
-    articolo: testo(r.Articolo, 200),
+    articolo: testo(r.Title, 200),
     quantita: numero(r.Quantita),
     unita: testo(r.UnitaMisura, 20),
-    fornitore: testo(r.Fornitore, 120),
+    fornitore: testo(r.FornitoreRif && r.FornitoreRif.Title, 120),
     bolla: testo(r.NumeroBolla, 40),
-    fase: testo(r.Fase, 80),
+    fase: testo(r.Fase && r.Fase.Title, 80),
     // «Proposto» = da confermare da Francesco: l'app la distingue (ritorno del
     // Magazzino, §4: «l'app mostra tutte le righe e distingue le Proposto»).
     daConfermare: r.StatoAttribuzione === 'Proposto',

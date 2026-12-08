@@ -10,11 +10,13 @@
 
 export const COLONNE = {
   Ordini: ['ID', 'Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif', 'Richiedente', 'TaskRif', 'Created', 'Modified'],
-  OrdiniRighe: ['ID', 'Title', 'Ordine', 'Articolo', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata', 'Attivita', 'Created', 'Modified'],
+  // Schema vivo dell'08/12/2026: l'articolo è `Title`; `Ordine`, `FornitoreRif`
+  // e `Fase` (in `Carichi`), `FaseCorretta` (in `BolleInArrivo`) sono ricerche.
+  OrdiniRighe: ['ID', 'Title', 'Ordine', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata', 'Attivita', 'Fase', 'Natura', 'NoteRiga', 'Created', 'Modified'],
   BolleInArrivo: ['ID', 'Title', 'Created', 'Modified', 'FileLeafRef', 'FileRef', 'Commessa', 'Operatore', 'IdClient', 'Stato', 'MotivoScarto',
     'RigheGenerate', 'Progressivo', 'DataScatto', 'IdDispositivo', 'VersioneApp', 'EsitoVerifica', 'NotaVerifica', 'RighePreviste', 'RiepilogoRighe',
     'Fase', 'FaseProposta', 'FaseCorretta'],
-  Carichi: ['ID', 'Title', 'Articolo', 'DataConsegna', 'Fornitore', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'Attivita',
+  Carichi: ['ID', 'Title', 'DataConsegna', 'FornitoreRif', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'Attivita',
     'CodiceArticolo', 'Ordine', 'StatoAttribuzione', 'IdClient', 'RigaBolla', 'Created', 'Modified'],
 };
 export const INDICIZZATE = { Ordini: ['ID', 'Commessa'], OrdiniRighe: ['ID', 'Ordine'], BolleInArrivo: ['ID', 'Commessa', 'IdClient'], Carichi: ['ID', 'Commessa'] };
@@ -41,7 +43,7 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
         const [articolo, unita] = ARTICOLI[(i + k) % ARTICOLI.length];
         const q = 10 * (k + 1);
         d.OrdiniRighe.push({
-          ID: id++, OrdineId: ordine.ID, Articolo: articolo, Quantita: q, UnitaMisura: unita,
+          ID: id++, OrdineId: ordine.ID, Title: articolo, Quantita: q, UnitaMisura: unita,
           QuantitaConsegnata: k === 0 ? q : (k === 1 ? q / 2 : null),
         });
       }
@@ -50,15 +52,15 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
       d.BolleInArrivo.push({
         ID: id++, IdClient: `bolla-${commessa}-${i}`, Commessa: commessa, Operatore: OPERATORI[i % 2],
         DataScatto: `2026-12-0${(i % 8) + 1}T09:1${i % 10}:00+01:00`, Stato: stati[i % 4],
-        Fase: i % 3 === 0 ? '' : 'Bonifica', FaseProposta: 'Bonifica', FaseCorretta: i === 2 ? 'ImpiantoIdrosanitario' : '',
+        Fase: i % 3 === 0 ? '' : 'Bonifica', FaseProposta: 'Bonifica', FaseCorretta: i === 2 ? { Title: 'ImpiantoIdrosanitario' } : null,
         RigheGenerate: i % 4 === 0 ? null : i + 2, Created: `2026-12-0${(i % 8) + 1}T09:20:00Z`,
       });
     }
     for (let i = 0; i < carichi; i += 1) {
       const [articolo, unita] = ARTICOLI[i % ARTICOLI.length];
       d.Carichi.push({
-        ID: id++, Articolo: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T00:00:00Z`, Fornitore: FORNITORI[i % FORNITORI.length],
-        NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: 'Bonifica',
+        ID: id++, Title: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T00:00:00Z`, FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] },
+        NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: { Title: 'Bonifica' },
         StatoAttribuzione: i === 0 ? 'Proposto' : 'Automatico',
       });
     }
@@ -130,8 +132,13 @@ export function creaListeMagazzinoFinte({ dati = datiInventati(), colonne = COLO
     }
     const q = u.searchParams;
     const select = (q.get('$select') || '').split(',').filter(Boolean);
+    const espansi = (q.get('$expand') || '').split(',').filter(Boolean);
     for (const c of select) {
       const base = c.split('/')[0];
+      // Come SharePoint: `Ricerca/Title` senza `$expand=Ricerca` è un 400.
+      if (c.includes('/') && !espansi.includes(base)) {
+        throw Object.assign(new Error(`SharePoint GET 400 The query to field '${base}' is not valid`), { stato: 400 });
+      }
       const vero = base.endsWith('Id') && colonne[nome].includes(base.slice(0, -2)) ? base.slice(0, -2) : base;
       if (!colonne[nome].includes(vero)) throw Object.assign(new Error(`SharePoint GET 400 The field '${base}' does not exist`), { stato: 400 });
     }

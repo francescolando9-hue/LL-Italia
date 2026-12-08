@@ -20,9 +20,19 @@
 // prima di leggere: una colonna che manca è un errore che la nomina (nel
 // registro e nella risposta, per nome; mai un dato). Fonte dei nomi: ritorno
 // del Magazzino del 08/12/2026 20:31 (§1) e collaudi/campi-veri.test.js per
-// `BolleInArrivo` (riscontro del 02/12/2026). I nomi di `Ordini`, `OrdiniRighe`
-// e `Carichi` aspettano la conferma dello schema vivo dal Responsabile del
-// Magazzino: sono scritti in un posto solo perché si allineano qui.
+// `BolleInArrivo` (riscontro del 02/12/2026). Schema vivo di `Ordini`,
+// `OrdiniRighe`, `Carichi` e delle ricerche di `BolleInArrivo`: ritorno del
+// Responsabile del Magazzino dell'08/12/2026 23:47, colonne lette alle 23:45.
+//   - l'articolo è `Title` (in `OrdiniRighe` e in `Carichi`): una colonna
+//     `Articolo` non c'è;
+//   - il fornitore è la ricerca `FornitoreRif` su `Fornitori.Title` (in
+//     `Ordini` e in `Carichi`);
+//   - `Fase` di `Carichi` e `FaseCorretta` di `BolleInArrivo` sono ricerche su
+//     `Fasi.Title`; `FaseProposta` e `Fase` di `BolleInArrivo` sono testo;
+//   - `Ordine` di `OrdiniRighe` è la ricerca su `Ordini`: l'id arriva in `OrdineId`.
+// Indici: `Commessa` non è indicizzata in nessuna lista; tutte sotto le 5.000
+// righe (282 bolle, 87 ordini, 501 righe d'ordine, 463 carichi, 08/12/2026).
+// Sopra le 5.000 il filtro su `Commessa` vuole l'indice: la vista dice `soglia`.
 
 export const LISTE = {
   ordini: 'Ordini', righe: 'OrdiniRighe', bolle: 'BolleInArrivo', carichi: 'Carichi',
@@ -37,20 +47,19 @@ export const CAMPI = {
     richieste: ['Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif'],
   },
   righe: {
-    // `Ordine` è la ricerca su `Ordini`: col REST il suo id arriva in `OrdineId`.
-    leggi: ['ID', 'OrdineId', 'Articolo', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata'],
+    leggi: ['ID', 'OrdineId', 'Title', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata'],
     espandi: [],
-    richieste: ['Ordine', 'Articolo', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata'],
+    richieste: ['Ordine', 'Title', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata'],
   },
   bolle: {
-    leggi: ['ID', 'IdClient', 'Commessa', 'Operatore', 'DataScatto', 'Stato', 'Fase', 'FaseProposta', 'FaseCorretta', 'RigheGenerate', 'Created'],
-    espandi: [],
+    leggi: ['ID', 'IdClient', 'Commessa', 'Operatore', 'DataScatto', 'Stato', 'Fase', 'FaseProposta', 'FaseCorretta/Title', 'RigheGenerate', 'Created'],
+    espandi: ['FaseCorretta'],
     richieste: ['IdClient', 'Commessa', 'Operatore', 'DataScatto', 'Stato', 'Fase', 'FaseProposta', 'FaseCorretta', 'RigheGenerate'],
   },
   carichi: {
-    leggi: ['ID', 'Articolo', 'DataConsegna', 'Fornitore', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'StatoAttribuzione'],
-    espandi: [],
-    richieste: ['Articolo', 'DataConsegna', 'Fornitore', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'StatoAttribuzione'],
+    leggi: ['ID', 'Title', 'DataConsegna', 'FornitoreRif/Title', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase/Title', 'StatoAttribuzione'],
+    espandi: ['FornitoreRif', 'Fase'],
+    richieste: ['Title', 'DataConsegna', 'FornitoreRif', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'StatoAttribuzione'],
   },
 };
 
