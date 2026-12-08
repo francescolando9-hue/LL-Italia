@@ -15,8 +15,8 @@
 // Azioni:
 //   chiedi           registra la richiesta (chiave pubblica, idDispositivo,
 //                    nome, data) in `in-attesa`, con un codice da confrontare
-//   stato            abilitato? amministratore? (e gli stati della lista, per
-//                    il menù: l'app non ne tiene una copia)
+//   stato            abilitato? amministratore? (e le scelte del filtro Stato,
+//                    per il menù: dalla 0.58.1 STATI_FILTRO, non tutta la lista)
 //   abilita, revoca  solo se firmate da un telefono amministratore
 //   elenco-telefoni  solo per un amministratore
 //   cerca            legge la lista, solo per un telefono abilitato
@@ -173,7 +173,9 @@ export function creaStatoFatture({
       filtri.fornitore = f;
     }
     if (p.stato) {
-      if (!lista.STATI.includes(p.stato)) return risposta(400, { esito: 'payload_incompleto', campo: 'stato' });
+      // Dalla 0.58.1 solo le cinque scelte del filtro: un valore della lista che
+      // non è fra queste (o un'app vecchia) ha il suo caso, non un errore generico.
+      if (!lista.STATI_FILTRO.includes(p.stato)) return risposta(400, { esito: 'stato_non_filtrabile', campo: 'stato' });
       filtri.stato = String(p.stato);
     }
     if (Object.keys(filtri).length === 0) return risposta(400, { esito: 'filtro_mancante' });
@@ -226,7 +228,7 @@ export function creaStatoFatture({
         // home dipende da questo. `persona` dalla 0.57.0, per chi è registrato.
         case 'stato': return risposta(200, {
           esito: 'ok', abilitato: c.statoFatture, amministratore: c.amministra, partizione: riga.partizione, nome: riga.Nome || '',
-          codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '', stati: lista.STATI, persona: c.firma,
+          codice: riga.partizione === 'in-attesa' ? riga.Codice || '' : '', stati: lista.STATI_FILTRO, persona: c.firma,
         });
         case 'abilita':
         case 'revoca': return abilitaORevoca(d, d.impronta, log, c);
