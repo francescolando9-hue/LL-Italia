@@ -33,6 +33,8 @@
 //   9  la registrazione dice «Almeno 3 lettere.» (nuovo);
 //  14  «Cerca aggiornamenti» con la stessa versione sul server: «Sei aggiornato:
 //      … (0.x.y).» (nuovo: diceva la regola, non l'esito);
+//  31  «Ricarica dal server» con 0 bolle sul server e 2 nello storico: la frase
+//      dice che qui ce ne sono 2 (nuovo: diceva «non ci sono bolle»);
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -195,6 +197,22 @@ module.exports = {
     await N.pagina.waitForFunction(() => !/in corso/.test(document.querySelector('#esito-aggiornamento').innerText), null, { timeout: 15000 }).catch(() => {});
     const esito14 = await testo(N.pagina, '#esito-aggiornamento');
     registro.controlla('stessa versione sul server: «Sei aggiornato…» con il numero', /^Sei aggiornato: .*\(\d+\.\d+\.\d+\)\.$/.test(esito14), esito14);
+
+    // --- 31 Ricarica dal server senza contraddire lo storico ------------------------------------
+    registro.titolo('31 «Ricarica dal server» con 0 bolle sul server e 2 qui: la frase non contraddice l\'elenco');
+    await N.pagina.evaluate(async () => {
+      const c = await import('./modules/bolle/coda.js');
+      for (const n of [1, 2]) {
+        await c.registraInvio({ id: `prova-31-${n}`, cantiere: 'MAR', autore: 'Paolo Sanzarello', timestampDispositivo: new Date().toISOString(), inviatoIl: Date.now(), progressivo: n });
+      }
+    });
+    flow.stato.risposte = async (dati, _n, url) => (url.startsWith('/segnalazioni-elenco') && dati && dati.storico ? { stato: 200, corpo: { modalita: 'storico', righe: [], giorni: 60 } } : 202);
+    await vai(N.pagina, '#/bolle/storico');
+    await N.pagina.click('#ricarica-server');
+    await N.pagina.waitForFunction(() => !/in corso/.test(document.querySelector('#esito-server').innerText), null, { timeout: 15000 }).catch(() => {});
+    const esito31 = await testo(N.pagina, '#esito-server');
+    flow.stato.risposte = null;
+    registro.controlla('non dice «non ci sono bolle» con 2 bolle a video: dice che qui ce ne sono 2', !/^Sul server non ci sono/.test(esito31) && /qui ce ne sono 2/.test(esito31), esito31);
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

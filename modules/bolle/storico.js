@@ -153,9 +153,16 @@ async function ricaricaDalServer(el) {
     const aggiunte = await coda.aggiungiDalServer(dalServer.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })));
     righe = await coda.elencaStorico();
     if (!el.isConnected) return;
+    // Dalla 0.62.0 (prova a occhi nuovi, rilievo 31): se il server non ne ha
+    // nessuna ma qui ce ne sono, la frase lo dice invece di contraddire l'elenco.
+    const limite = Date.now() - giorni * 86400000;
+    const quiRecenti = righe.filter(r => Number(r.inviatoIl) >= limite && !r.dalServer).length;
     esito.textContent = dalServer.length === 0
-      ? `Sul server non ci sono bolle di questo telefono negli ultimi ${giorni} giorni.`
-      : `Sul server ${dalServer.length} ${dalServer.length === 1 ? 'bolla' : 'bolle'} di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0 ? 'c\'erano già tutte' : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} allo storico, senza foto`}.`;
+      ? (quiRecenti > 0
+        ? `Il server non riconosce bolle di questo dispositivo negli ultimi ${giorni} giorni, ma qui ce ne sono ${quiRecenti} confermate: restano nello storico. Se manca qualcosa in ufficio, avvisa chi amministra.`
+        : `Sul server non ci sono bolle di questo dispositivo negli ultimi ${giorni} giorni.`)
+      : `Sul server ${dalServer.length} ${dalServer.length === 1 ? 'bolla' : 'bolle'} di questo dispositivo negli ultimi ${giorni} giorni: ${aggiunte === 0 ? 'c\'erano già tutte' : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} allo storico, senza foto`}.`;
+    esito.dataset.caso = dalServer.length === 0 ? (quiRecenti > 0 ? 'server_vuoto_qui_no' : 'vuoto') : 'trovate';
     if (aggiunte > 0) {
       giornoScelto = '';
       apriSulMeseDellUltima();

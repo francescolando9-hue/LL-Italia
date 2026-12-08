@@ -696,8 +696,8 @@ async function ricaricaDalServer(el) {
     const aggiunte = await coda.aggiungiDalServer(righe.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })), tenute);
     if (!el.isConnected) return;
     esito.textContent = righe.length === 0
-      ? `Sul server non ci sono foto di questo telefono negli ultimi ${giorni} giorni.`
-      : `Sul server ${righe.length} foto di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0
+      ? `Sul server non ci sono foto di questo dispositivo negli ultimi ${giorni} giorni.`
+      : `Sul server ${righe.length} foto di questo dispositivo negli ultimi ${giorni} giorni: ${aggiunte === 0
         ? 'qui c\'erano già le più recenti'
         : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il telefono ne tiene ${tenute})` : ''}.`;
     if (aggiunte > 0) await ridisegna();
