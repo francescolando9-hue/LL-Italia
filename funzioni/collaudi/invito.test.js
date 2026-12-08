@@ -219,3 +219,66 @@ test('il gestionale elenca solo gli inviti aperti, senza l\'invito', async () =>
     orologio -= 16 * 60 * 1000;
   }
 });
+
+// 0.59.0 (consegna dell'08/12/2026, punto 4; O4 del revisore della 0.58.0):
+// le tabelle degli inviti non si puliscono (non si cancella niente), ma il
+// server legge solo gli inviti con la scadenza negli ultimi 30 giorni e gli usi
+// dello stesso periodo. PREVISIONE: con un invito usato e uno annullato di 31
+// giorni fa e uno aperto di adesso, l'elenco del gestionale legge 1 riga di
+// `inviti` e 0 di `inviti-usati`, mostra l'aperto, e le righe vecchie sono
+// ancora in tabella. Prima della 0.59.0 le righe lette erano 3 e 1.
+test('inviti di più di 30 giorni: non si leggono più, ma restano in tabella', async () => {
+  const env = await ambiente();
+  const vecchio = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  await accetta(env, nuovoDispositivo('V'), vecchio.invito);
+  const annullato = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  await env.fai(env.F, 'annullaInvito', { invito: annullato.id });
+  const indietro = 31 * 24 * 60 * 60 * 1000;
+  orologio += indietro;
+  try {
+    const aperto = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+    const lette = {};
+    const elenca = env.gestione.elenca.bind(env.gestione);
+    env.gestione.elenca = async (pk, o) => {
+      const r = await elenca(pk, o);
+      lette[pk] = r.length;
+      return r;
+    };
+    const el = (await env.fai(env.F, 'elenco')).corpo;
+    env.gestione.elenca = elenca;
+    assert.deepEqual(el.inviti.map(x => x.id), [aperto.id]);
+    assert.deepEqual([lette.inviti, lette['inviti-usati']], [1, 0], JSON.stringify(lette));
+    const inTabella = [...env.gestione.righe.values()].filter(r => r.pk === 'inviti' || r.pk === 'inviti-usati').length;
+    assert.equal(inTabella, 4, 'le righe vecchie restano: tre inviti e un uso');
+  } finally {
+    orologio -= indietro;
+  }
+});
+
+// 0.59.0, vincolo del Responsabile App (08/12/2026): ogni invito letto si porta
+// dietro il suo uso. PREVISIONE: un invito usato appena creato, guardato quando
+// la sua scadenza è 1 minuto dentro i 30 giorni, ha l'uso 14 minuti FUORI dai 30
+// giorni: lo si legge lo stesso (margine di 15 minuti), quindi 1 riga di
+// `inviti` e 1 di `inviti-usati`, e non torna fra gli aperti.
+test('invito usato al bordo dei 30 giorni: il suo uso si legge, e non torna aperto', async () => {
+  const env = await ambiente();
+  const usato = (await env.fai(env.F, 'invita', { persona: env.mario })).corpo;
+  assert.equal((await accetta(env, nuovoDispositivo('W'), usato.invito)).corpo.esito, 'ok');
+  const avanti = SCADENZA_INVITO_MS + 30 * 24 * 60 * 60 * 1000 - 60 * 1000;
+  orologio += avanti;
+  try {
+    const lette = {};
+    const elenca = env.gestione.elenca.bind(env.gestione);
+    env.gestione.elenca = async (pk, o) => {
+      const r = await elenca(pk, o);
+      lette[pk] = r.length;
+      return r;
+    };
+    const el = (await env.fai(env.F, 'elenco')).corpo;
+    env.gestione.elenca = elenca;
+    assert.deepEqual([lette.inviti, lette['inviti-usati']], [1, 1], JSON.stringify(lette));
+    assert.deepEqual(el.inviti, []);
+  } finally {
+    orologio -= avanti;
+  }
+});

@@ -9,7 +9,7 @@ import {
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
 import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
-import { modoCollegato, rigaPonte, etichettaEndpoint } from '../../core/ponte.js';
+import { modoCollegato, rigaPonte, etichettaEndpoint, aiutoEndpoint } from '../../core/ponte.js';
 import * as coda from './coda.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): indirizzo e codice
@@ -28,13 +28,13 @@ export function vistaImpostazioniBolle(el) {
           <label for="endpoint">${etichettaEndpoint('bolle')}</label>
           <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;"
                  value="${scappaHtml(impostazioni.endpoint)}">
-          <p class="aiuto tenue">Lo comunica Francesco. Contiene una firma di accesso: vive solo su questo dispositivo, mai nel repo. La versione API viene corretta in automatico a <code>${API_VERSION}</code> (il designer di Power Automate mostra <code>api-version=1</code>, che il servizio rifiuta con 400).</p>
+          <p class="aiuto tenue">${aiutoEndpoint('bolle', 'Lo dà Francesco e resta solo su questo dispositivo.')}</p>
         </div>
         <div class="campo">
           <label for="token">Token</label>
           <input id="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                  value="${scappaHtml(impostazioni.token)}">
-          <p class="aiuto tenue">Inviato nel corpo di ogni richiesta; in collaudo vale <code>collaudo</code>.</p>
+          <p class="aiuto tenue">Lo dà Francesco, insieme all'indirizzo.</p>
         </div>`)}
         <div class="campo">
           <label for="conserva">Foto inviate da conservare (ultime N)</label>

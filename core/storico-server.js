@@ -83,7 +83,8 @@ export async function leggiInviiDalServer(tipo) {
   }
   // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
   const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
-  if (identita) throw errore(corpo.esito, `${identita} (HTTP ${risposta.status})`);
+  // Senza «(HTTP …)» a video dalla 0.59.0: il caso sta in `e.caso`.
+  if (identita) throw errore(corpo.esito, identita);
   if (risposta.status === 401) throw errore('rifiutato', `${FRASI_STORICO.rifiutato} (HTTP 401)`);
   if (!risposta.ok) throw errore('errore_server', `${FRASI_STORICO.errore_server} (HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''})`);
   if (!corpo || typeof corpo !== 'object') throw errore('risposta_illeggibile', FRASI_STORICO.risposta_illeggibile);

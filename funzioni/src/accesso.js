@@ -42,6 +42,8 @@ import {
 export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
 const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito'];
 export const SCADENZA_INVITO_MS = 15 * 60 * 1000;
+// Quanto indietro si leggono le tabelle degli inviti (0.59.0, consegna punto 4).
+export const LETTURA_INVITI_MS = 30 * 24 * 60 * 60 * 1000;
 const INVITO = /^[A-Za-z0-9_-]{43}$/;
 const improntaInvito = segreto => crypto.createHash('sha256').update(String(segreto), 'utf8').digest('base64url');
 const NOME_DISPOSITIVO = /^[^\u0000-\u001f<>]{3,40}$/;
@@ -288,8 +290,8 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
 
   // Annulla gli inviti ancora aperti di una persona, con il motivo nel registro.
   async function annullaApertiDi(idPersona, firma, chi, motivo) {
-    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
-    for (const r of await identita.gestione.elenca('inviti')) {
+    const { usati, inviti } = await invitiRecenti();
+    for (const r of inviti) {
       if (r.Persona !== idPersona || r.Annullato || usati.has(r.rk) || !(Date.parse(r.Scade) > ora())) continue;
       await identita.gestione.scrivi('inviti', r.rk, { Persona: r.Persona, Scade: r.Scade, Creato: r.Creato, CreatoDa: r.CreatoDa, Annullato: adessoIso() });
       await identita.registra(chi, 'invito annullato', firma, motivo);
@@ -307,10 +309,22 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     return risposta(200, { esito: 'ok' });
   }
 
+  // Le tabelle degli inviti non si puliscono (non si cancella niente): dalla
+  // 0.59.0 si leggono solo gli inviti con la scadenza negli ultimi 30 giorni e
+  // gli usi dello stesso periodo (un uso viene prima della scadenza, al più di
+  // 15 minuti: il margine lo copre). Gli aperti sono tutti dentro.
+  async function invitiRecenti() {
+    const da = new Date(ora() - LETTURA_INVITI_MS).toISOString();
+    const daUsi = new Date(ora() - LETTURA_INVITI_MS - SCADENZA_INVITO_MS).toISOString();
+    const usati = new Set((await identita.gestione.elenca('inviti-usati', { dal: { campo: 'Usato', da: daUsi } })).map(r => r.rk));
+    const inviti = await identita.gestione.elenca('inviti', { dal: { campo: 'Scade', da } });
+    return { usati, inviti };
+  }
+
   async function invitiAperti(perId) {
     const adesso = ora();
-    const usati = new Set((await identita.gestione.elenca('inviti-usati')).map(r => r.rk));
-    return (await identita.gestione.elenca('inviti'))
+    const { usati, inviti } = await invitiRecenti();
+    return inviti
       .filter(r => !r.Annullato && !usati.has(r.rk) && Date.parse(r.Scade) > adesso)
       .map(r => ({ id: r.rk, persona: perId.has(r.Persona) ? firmaDi(perId.get(r.Persona)) : r.Persona, idPersona: r.Persona, scade: r.Scade }))
       .sort((a, b) => a.scade.localeCompare(b.scade));
