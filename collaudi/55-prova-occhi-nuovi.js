@@ -22,6 +22,8 @@
 //  19  dopo un salvataggio riuscito, indirizzo «abc» e «Salva»: il browser
 //      blocca; a video NON resta «Impostazioni salvate.», c'è «Non salvato:
 //      controlla …» (nuovo); lo stesso con «conserva» a -5;
+//  12  il tipo del dispositivo: telefono 390 a tocco → «telefono» (nuovo: il
+//      browser di prova non dice «Mobile»); PC 1536 col mouse → «pc»;
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -66,12 +68,17 @@ module.exports = {
     registro.titolo('66 Registrato con le sole Segnalazioni: le pagine degli altri moduli non si aprono');
     const R = await apri({ registrato: true, moduli: ['segnalazioni'] });
     const r = R.pagina;
-    for (const hash of ['#/bolle', '#/bolle/impostazioni', '#/foto', '#/stato-fatture']) {
+    for (const hash of ['#/bolle', '#/bolle/impostazioni', '#/foto']) {
       await vai(r, hash);
       const chiuso = await testo(r, '#modulo-non-attivo');
       const comandi = await r.$$eval('#invia, #scatta, #fotografa, input[type=file], #modulo-imp-bolle', l => l.length);
       registro.controlla(`${hash}: «Questo modulo non è attivo per te.» e 0 comandi del modulo`, chiuso.includes('Questo modulo non è attivo per te.') && comandi === 0, `${comandi} comandi; ${chiuso.slice(0, 80)}`);
     }
+    // Lo Stato fatture spento lo dice il modulo, con la sua frase (collaudo 49).
+    await vai(r, '#/stato-fatture');
+    await r.waitForTimeout(1500);
+    const sfSpento = await testo(r, '#vista');
+    registro.controlla('#/stato-fatture: niente ricerca, la frase del modulo «spento per te»', !(await r.$('#sf-cerca')) && /spento per te/.test(sfSpento), sfSpento.slice(0, 120));
     await vai(r, '#/segnalazioni');
     registro.controlla('#/segnalazioni (assegnato) si apre', !(await r.$('#modulo-non-attivo')));
     // Non registrato: la firma viene dall'elenco chiuso dei nomi (core/operatori.js).
@@ -125,6 +132,13 @@ module.exports = {
       registro.controlla(`${campo} = ${valore}: niente «Impostazioni salvate.», c'è «Non salvato: controlla …»`, c.vis && !/Impostazioni salvate/.test(c.t) && /^Non salvato: controlla/.test(c.t), JSON.stringify(c));
       registro.controlla(`${campo} = ${valore}: il valore sbagliato non è salvato`, salvato.endpoint !== 'abc' && salvato.conservaUltime !== -5, JSON.stringify(salvato));
     }
+
+    // --- 12 Telefono o PC ---------------------------------------------------------------------
+    registro.titolo('12 Il tipo del dispositivo: telefono a tocco e stretto, PC largo');
+    const tipo = p => p.evaluate(async () => (await import('./core/accesso.js')).tipoDispositivo());
+    registro.controlla('telefono 390×844 a tocco (user agent senza «Mobile»): «telefono»', (await tipo(v)) === 'telefono', await tipo(v));
+    const P = await apri({ pc: true, autore: 'Paolo Sanzarello' });
+    registro.controlla('PC 1536×864 col mouse: «pc»', (await tipo(P.pagina)) === 'pc', await tipo(P.pagina));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

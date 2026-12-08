@@ -228,7 +228,8 @@ module.exports = {
     registro.controlla('al flow: operatore Roberta (Contabilità), token del flow, senza firma', fR.operatore === 'Roberta (Contabilità)' && fR.token === TOKEN_FLOW.bolle && !('firmaDispositivo' in fR), `${fR.operatore} ${fR.token}`);
     registro.controlla('al flow diretto: nessuna in più', conti.diretti.bolle.length === primaR[2]);
     const flowR = await R.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.bolle')));
-    registro.controlla('su R l\'indirizzo e il token del flow delle bolle non ci sono più', flowR.endpoint === '' && flowR.token === 'collaudo', `${flowR.endpoint} ${flowR.token}`);
+    // Dalla 0.62.0 il token predefinito è vuoto (prova a occhi nuovi, rilievo 17).
+    registro.controlla('su R l\'indirizzo e il token del flow delle bolle non ci sono più', flowR.endpoint === '' && flowR.token === '', `${flowR.endpoint} ${flowR.token}`);
 
     // --- 10 Impostazioni di R --------------------------------------------------------
     registro.titolo('10 Impostazioni delle bolle su R: collegata dal server dell\'app');

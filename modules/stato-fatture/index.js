@@ -447,6 +447,9 @@ export default {
   descrizione: 'Le fatture dei fornitori: stato e data di pagamento',
   icona: '🧾',
   visibile,
+  // Il modulo spento per la persona lo dice lui, con la sua frase («Lo Stato
+  // fatture è spento per te», collaudo 49): la shell non mette la sua pagina.
+  dicePaginaSpenta: true,
   // Dalla 0.54.0 la ricerca ha due forme (telefono e PC), ma passando i 1024 px
   // a finestra aperta NON si ridisegna (niente `cambiaConLoSchermo`): i risultati
   // vivono solo nella vista e il ridisegno li perderebbe, con una richiesta in

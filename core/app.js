@@ -56,10 +56,11 @@ impostaGuardia(guardiaRegistrazione);
 // le pagine di un modulo che la persona non ha non si aprono nemmeno scrivendo
 // l'indirizzo a mano. Il server rifiuta già gli invii (`modulo_spento`); qui si
 // chiude l'interfaccia. Chi decide è il descrittore (`visibile()`), come per la
-// barra e la home: la shell non sa perché un modulo è spento.
+// barra e la home: la shell non sa perché un modulo è spento. Un modulo che ha
+// già la sua pagina «spento per te» lo dichiara (`dicePaginaSpenta`).
 for (const modulo of moduli) {
   modulo.registra((prefisso, render) => registraRotta(prefisso, (el, ...resto) => {
-    if (registrato() && !moduloVisibile(modulo)) {
+    if (registrato() && !modulo.dicePaginaSpenta && !moduloVisibile(modulo)) {
       vistaModuloNonAttivo(el, modulo);
       return;
     }

@@ -296,7 +296,18 @@ export async function chiediRegistrazione(nome, tipo) {
 }
 
 // Il tipo del dispositivo, dal browser: «telefono» o «pc».
-export const tipoDispositivo = () => (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ? 'telefono' : 'pc');
+// Dalla 0.62.0 (prova a occhi nuovi, rilievo 12) non basta più l'user agent:
+// un telefono che si presenta come «desktop» (Safari dell'iPad, «versione
+// desktop» di Chrome, il browser di prova) si riconosce anche dal browser che
+// dice `mobile`, o dal dito come puntatore su uno schermo stretto. Un PC con lo
+// schermo a tocco resta PC: è largo.
+export const tipoDispositivo = () => {
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return 'telefono';
+  if (navigator.userAgentData && navigator.userAgentData.mobile === true) return 'telefono';
+  const dito = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const stretto = typeof screen !== 'undefined' && Math.min(screen.width || 0, screen.height || 0) > 0 && Math.min(screen.width, screen.height) < 768;
+  return dito && stretto ? 'telefono' : 'pc';
+};
 
 // Lo stato come lo dice il server, salvato sul dispositivo.
 const daRisposta = s => ({
