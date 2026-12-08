@@ -597,8 +597,8 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-v-pannello-corpo h2 { margin: 0 0 4px; }
 .sf-v-pannello-di { margin: 0 0 16px; font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; }
 .sf-v-pannello select {
-  width: 100%; min-height: var(--tocco); padding: 8px 10px; border: 2px solid var(--app-bordo-campo);
-  border-radius: var(--raggio); background: var(--app-scheda); color: var(--app-testo); font: inherit;
+  width: 100%; min-height: var(--tocco); padding: 8px 48px 8px 16px; border: 2px solid var(--app-bordo-campo);
+  border-radius: var(--raggio); background-color: var(--app-scheda); color: var(--app-testo); font: inherit; font-size: 17px;
 }
 .sf-v-pannello-barra { flex: none; display: flex; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--app-bordo-scheda); }
 .sf-v-pannello-barra .btn { flex: 1 1 0; width: auto; margin: 0; min-height: var(--tocco); }

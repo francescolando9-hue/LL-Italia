@@ -174,3 +174,33 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
   .g-dispositivo .g-comandi { margin: 0; }
   .g-dispositivo .g-aperto, .g-dispositivo .g-esito-riga { grid-column: 1 / -1; }
 }
+
+/* --- Rinnovo «Ordine quieto» (0.62.0) ------------------------------------------------ */
+/* GE3 e C9: le persone in righe senza riquadro dentro una scheda sola, col filo
+   app-divisorio fra l'una e l'altra; imbottitura 12 16 (PC 12 20), alte almeno
+   72; nome 17/600, sotto 15 app-testo-2 su una riga, troncata; › di 24. */
+.g-apribile { border: 0; border-radius: 0; background: transparent; margin: 0 -16px; border-top: 1px solid var(--app-divisorio); }
+#g-persone > h2 + .g-apribile { border-top: 0; }
+.g-apribile > summary { min-height: 72px; padding: 12px 16px; gap: 12px; }
+.g-apribile > summary::after { font-size: 24px; }
+.g-apribile[open] > summary { background: var(--app-tenue); }
+.g-apribile > .g-dentro { padding: 0 16px 16px; }
+.persona-nome { font-size: 17px; }
+.persona-sotto { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (min-width: 1024px) {
+  .g-elenco { padding: 0; overflow: hidden; }
+  .g-voce { min-height: 72px; padding: 12px 20px; gap: 12px; border-radius: 0; }
+  /* La persona aperta: app-tenue col filo di 4 in app-bordo-azione (come V7, S1). */
+  .g-voce-aperta { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+  .g-freccia { font-size: 24px; }
+  /* P7 (GE1): «Inquadra un dispositivo» nella testata di «Richieste in attesa»,
+     a destra, pieno; il titolo a sinistra. */
+  #g-richieste { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; }
+  #g-richieste > * { grid-column: 1 / -1; }
+  #g-richieste > h2 { grid-column: 1; grid-row: 1; margin: 0; }
+  #g-richieste > #g-inquadra { grid-column: 2; grid-row: 1; width: auto; max-width: none; margin: 0 0 4px; }
+}
+@media (max-width: 1023.98px) {
+  /* P7 al telefono: pieno a tutta larghezza sotto la testata. */
+  #g-richieste > #g-inquadra { max-width: none; width: 100%; }
+}

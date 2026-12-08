@@ -446,7 +446,7 @@ function rigaSegnalazione(s) {
             <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
-          ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
+          ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
         </span>
         <span class="segn-freccia" aria-hidden="true">›</span>
       </a>
