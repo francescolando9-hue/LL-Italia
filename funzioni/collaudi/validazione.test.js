@@ -510,6 +510,9 @@ test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concor
   env.rfinta.stato.colonne.delete('Motivo');
   const manca = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
   assert.deepEqual([manca.stato, manca.corpo.casoRighe], [200, 'righe_campi_mancanti']);
+  // Nel registro le colonne che mancano, per nome, senza dati della fattura.
+  const riga = env.registro.filter(x => x.startsWith('righe: ')).pop();
+  assert.equal(riga, 'righe: campi mancanti nella lista EsitiRigheFatture: Motivo');
 });
 
 test('0.61.0 senza la lista degli esiti la scheda dice righe_non_configurate', async () => {

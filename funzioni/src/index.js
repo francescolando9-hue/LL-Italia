@@ -128,6 +128,10 @@ app.http('segnalazioni', {
 // scritte dal PC 24/7 al rilascio); facoltativa LISTA_STATO_FATTURE (il nome
 // della lista, predefinito `StatoFatture`). Il token è TOKEN_SEGNALAZIONI.
 let statoFatture = null;
+// La lista degli esiti per riga e se le sue colonne sono già state guardate in
+// questa istanza (dalla 0.61.0: la lista è in assestamento fino al 09/12).
+let listaRighe = null;
+let righeGuardate = false;
 function statoFattureVero() {
   if (!statoFatture) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
@@ -201,7 +205,7 @@ function statoFattureVero() {
     // Gli esiti per riga (dalla 0.61.0): stesso sito e stessa identità, sola
     // lettura. Li scrive il giro delle Fatture. Facoltativa
     // LISTA_ESITI_RIGHE_FATTURE (predefinito `EsitiRigheFatture`).
-    const righe = creaListaEsitiRighe({
+    const righe = listaRighe = creaListaEsitiRighe({
       sito,
       lista: process.env.LISTA_ESITI_RIGHE_FATTURE || 'EsitiRigheFatture',
       chiama: async indirizzo => {
@@ -236,7 +240,20 @@ app.http('stato-fatture', {
     const dati = await corpoJson(richiesta);
     let esito;
     try {
-      esito = await statoFattureVero().gestisci(dati, {
+      const servizio = statoFattureVero();
+      // Al primo avvio dell'istanza: le colonne che mancano in EsitiRigheFatture,
+      // per nome, nel registro (nessun dato delle fatture). La risposta non aspetta
+      // altro che questa lettura dei campi, una volta per istanza.
+      if (!righeGuardate && listaRighe) {
+        righeGuardate = true;
+        try {
+          await listaRighe.controllaCampi();
+          contesto.log('stato-fatture righe_avvio: colonne di EsitiRigheFatture tutte presenti');
+        } catch (e) {
+          contesto.error(`stato-fatture righe_avvio: ${e && e.message}`);
+        }
+      }
+      esito = await servizio.gestisci(dati, {
         // La causa vera va nel registro; il registro degli accessi dice chi ha
         // cercato cosa (non i risultati).
         registra: (passo, e) => contesto.error(`stato-fatture ${passo}: ${e && e.message}`),
