@@ -265,8 +265,9 @@
 
 /* --- «Cerca le fatture» col PDF accanto (dalla 0.61.0) --------------------------
    Designer, 08/12/2026 20:05, punto 2: la fascia resta in cima a tutta
-   larghezza; da lì in giù la pagina si divide. Tabella 760 da 1900 px, 600 da
-   1280 a 1899 (senza «Data»); fra le due 24 px; il PDF fermo mentre la tabella
+   larghezza; da lì in giù la pagina si divide. Tabella 760 da 1900 px, 580 da
+   1280 a 1899 (600 fino al 08/12 20:34: i tre pulsanti di Francesco non ci
+   stavano su una riga) (senza «Data»); fra le due 24 px; il PDF fermo mentre la tabella
    scorre, alto quanto la vista (60 di testata, 24 + 24 di margine della vista).
    Sotto i 1280 il PDF prende tutta l'area, con «‹ Torna ai risultati». */
 .sf-pc #sf-risultati { display: flex; flex-direction: column; gap: 14px; }
@@ -274,7 +275,7 @@
 .sf-pc-sinistra { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sf-pc-pdf.nascosto { display: none; }
 .sf-pc-torna { display: none; }
-.sf-pc-diviso { display: grid; grid-template-columns: 600px minmax(0, 1fr); gap: 24px; align-items: start; }
+.sf-pc-diviso { display: grid; grid-template-columns: var(--sf-larg-tabella, 580px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .sf-pc-diviso .sf-pc-pdf { position: sticky; top: 0; height: calc(100vh - 60px - 48px); display: flex; flex-direction: column; min-width: 0; }
 .sf-pc-diviso .sf-pc-pdf > .sf-v-fattura { flex: 1 1 auto; }
 /* Con la pagina divisa tre colonne: Fornitore (su due righe: il nome e, sotto,
@@ -297,7 +298,7 @@
 .sf-pc-pdf .sf-v-pdf-comandi { margin-left: auto; justify-content: flex-end; }
 .sf-pc-pdf .sf-v-pdf-comandi:has(#sf-pdf-scheda) { flex: 1 1 auto; }
 @media (min-width: 1900px) {
-  .sf-pc-diviso { grid-template-columns: 760px minmax(0, 1fr); }
+  .sf-pc-diviso { grid-template-columns: var(--sf-larg-tabella, 760px) minmax(0, 1fr); }
 }
 @media (max-width: 1279px) {
   .sf-pc-diviso { grid-template-columns: minmax(0, 1fr); }
@@ -379,7 +380,7 @@ div.sf-v-riga { cursor: default; }
 .sf-v-pc { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sf-v-colonne {
   flex: 1 1 auto; min-height: 0; display: grid; gap: 16px;
-  grid-template-columns: var(--larg-elenco) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: var(--sf-larg-elenco, var(--larg-elenco)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
 }
 .sf-v-pc .sf-v-elenco {
   display: flex; flex-direction: column; min-height: 0;
@@ -401,12 +402,19 @@ div.sf-v-riga { cursor: default; }
 .sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 72px; padding: 8px 12px; border-bottom: 1px solid var(--app-bordo-scheda); }
 .sf-v-fattura #sf-pdf-esito { padding: 8px 12px 12px; }
 .sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
-.sf-v-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-v-pdf-comandi { display: flex; flex-wrap: nowrap; gap: 8px; max-width: 100%; min-width: 0; }
+.sf-v-pdf-comandi .btn { flex: none; white-space: nowrap; }
 .sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
 /* «Torna», «Apri in una pagina nuova» e «Chiudi la fattura» vanno a capo insieme;
    «Apri la scheda» (Francesco, in «Cerca») sta a sinistra, su una riga sua se
    non c'è posto (Designer, 08/12 20:29). */
-.sf-v-pdf-gruppo { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
+.sf-v-pdf-gruppo { display: flex; flex-wrap: nowrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
+/* Se il gruppo non sta su una riga va a capo intero: uno sotto l'altro, a destra
+   (Designer, 08/12 20:34). La classe la mette validazione.js misurando. */
+.sf-v-pdf-comandi.sf-v-pdf-pila, .sf-v-pdf-pila .sf-v-pdf-gruppo { flex-direction: column; align-items: flex-end; }
+.sf-v-pdf-comandi.sf-v-pdf-pila { margin-left: auto; }
+.sf-v-pdf-pila #sf-pdf-scheda { margin-right: 0; }
+.sf-v-pdf-pila .sf-v-pdf-gruppo { margin-left: 0; }
 .sf-v-pdf-gruppo.sf-v-pdf-gruppo.sf-v-pdf-gruppo > .btn + .btn { margin-top: 0; }
 #sf-pdf-scheda { margin-right: auto; }
 /* «Fattura P-…» a sinistra, «Apri in una pagina nuova» a destra (Designer, 08/12 16:15). */
@@ -419,7 +427,7 @@ div.sf-v-riga { cursor: default; }
 /* Aperta una fattura: l'elenco si richiude in una striscia da 56 px; scheda
    560, fattura il resto, ferma mentre la scheda scorre. */
 /* 58 = 56 di striscia + il bordo da 1 px del riquadro per lato. */
-.sf-v-aperta { grid-template-columns: 58px 560px minmax(0, 1fr); }
+.sf-v-aperta { grid-template-columns: 58px var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
 .sf-v-aperta .sf-v-elenco-pezzo { display: none; }
 .sf-v-aperta .sf-v-striscia {
   display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1 1 auto; width: 100%;
@@ -429,14 +437,14 @@ div.sf-v-riga { cursor: default; }
 .sf-v-striscia-segno { font-size: 1.3rem; }
 .sf-v-striscia-testo { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
 /* La striscia riapre l'elenco: elenco e scheda, la fattura si toglie. */
-.sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--larg-elenco) 560px; }
+.sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--sf-larg-elenco, var(--larg-elenco)) var(--sf-larg-scheda, 560px); }
 .sf-v-aperta.sf-v-elenco-aperto .sf-v-elenco-pezzo { display: block; }
 .sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia { flex: none; flex-direction: row; justify-content: flex-start; min-height: var(--tocco); padding: 0 16px; border-bottom: 1px solid var(--app-bordo-scheda); }
 .sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia-testo { writing-mode: horizontal-tb; transform: none; }
 .sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: none; }
 /* Da 1900 px tre colonne: elenco 440, scheda 560, fattura il resto. */
 @media (min-width: 1900px) {
-  .sf-v-aperta, .sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: 440px 560px minmax(0, 1fr); }
+  .sf-v-aperta, .sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--sf-larg-elenco, 440px) var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
   .sf-v-aperta .sf-v-striscia { display: none; }
   .sf-v-aperta .sf-v-elenco-pezzo { display: block; }
   .sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: flex; }
@@ -562,3 +570,39 @@ div.sf-v-riga { cursor: default; }
 
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }
+
+/* --- Le larghezze a trascinamento (dalla 0.61.0) ----------------------------------
+   Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+   piacimento con un drag molto semplice». Designer, 08/12 20:34: fra due
+   colonne una zona da 16 px centrata sullo stacco; a riposo solo tre puntini da
+   4 px (24 px in tutto) in app-bordo-campo, a metà dell'altezza visibile; al
+   passaggio e durante il trascinamento il filo da 3 px e i puntini in
+   app-bordo-azione, cursore ↔. Nelle intestazioni la zona è da 12 px sul bordo
+   destro, e si vede solo al passaggio: il filo da 2 px. */
+.sf-maniglia {
+  position: absolute; top: 0; bottom: 0; z-index: 3; width: 16px; margin-left: -8px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: col-resize; touch-action: none; user-select: none; outline: none;
+}
+.sf-maniglia[hidden] { display: none; }
+.sf-maniglia-filo { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--app-bordo-azione); opacity: 0; }
+.sf-maniglia-punti { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.sf-maniglia-punti i { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--app-bordo-campo); }
+.sf-maniglia:hover .sf-maniglia-filo, .sf-maniglia-presa .sf-maniglia-filo, .sf-maniglia:focus-visible .sf-maniglia-filo { opacity: 1; }
+.sf-maniglia:hover .sf-maniglia-punti i, .sf-maniglia-presa .sf-maniglia-punti i, .sf-maniglia:focus-visible .sf-maniglia-punti i { background: var(--app-bordo-azione); }
+/* I puntini stanno fuori dal filo: un po' di fondo della scheda dietro. */
+.sf-maniglia:hover .sf-maniglia-punti, .sf-maniglia-presa .sf-maniglia-punti { padding: 4px 0; background: var(--app-pagina); }
+/* Nelle intestazioni: niente puntini, la zona da 12 px sul bordo destro. */
+.sf-tabella thead th { position: relative; }
+.sf-maniglia-testa { width: 12px; margin-left: -6px; }
+.sf-maniglia-testa .sf-maniglia-punti { display: none; }
+.sf-maniglia-testa .sf-maniglia-filo { width: 2px; margin-left: -1px; }
+.sf-tabella thead th:hover .sf-maniglia-testa .sf-maniglia-filo { opacity: 1; }
+/* Con una misura scelta la tabella ha misure fisse (da-pc.js, disponi). */
+.sf-tabella.sf-tabella-misurata { table-layout: fixed; }
+/* Allargato a mano, il nome del fornitore non si ferma più a 34 ch. */
+.sf-tabella.sf-fornitore-largo .sf-fornitore-testo { max-width: none; }
+/* Durante il trascinamento il lettore non si prende il mouse (velo), e niente
+   testo selezionato. */
+.sf-trascina, .sf-trascina * { cursor: col-resize !important; user-select: none !important; }
+.sf-trascina iframe { pointer-events: none; }

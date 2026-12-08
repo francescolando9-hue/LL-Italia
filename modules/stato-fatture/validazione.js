@@ -36,6 +36,8 @@
 // Spazio per la 0.61.0: `#sf-righe-fattura`, vuoto e nascosto, fra la testa e
 // la validazione (righe colorate col motivo, listino, contratto, SAL).
 
+import { creaManiglia } from './larghezze.js';
+
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
 // Il contatore della nota compare oltre il 90% del limite (Designer, 08/12).
@@ -337,6 +339,23 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
   const cornice = dove.querySelector('#sf-pdf');
   const esito = dove.querySelector('#sf-pdf-esito');
   const torna = dove.querySelector('#sf-pdf-torna');
+  // I pulsanti sono un gruppo solo (Designer, 08/12 20:34): su una riga se ci
+  // stanno; se no tutti a capo, uno sotto l'altro, allineati a destra. Mai una scala.
+  const comandi = dove.querySelector('.sf-v-pdf-comandi');
+  const impila = () => {
+    if (!comandi.isConnected) return;
+    comandi.classList.remove('sf-v-pdf-pila');
+    // Lo spazio è la riga del titolo intera (i pulsanti vanno sotto il titolo se
+    // non stanno accanto); serve la somma dei pulsanti visibili e degli stacchi.
+    const testa = comandi.parentElement;
+    const s = getComputedStyle(testa);
+    const spazio = testa.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const pulsanti = [...comandi.querySelectorAll('.btn')].filter(b => b.getClientRects().length > 0);
+    const serve = pulsanti.reduce((t, b) => t + b.getBoundingClientRect().width, 0) + 8 * Math.max(0, pulsanti.length - 1);
+    if (serve > spazio + 0.5) comandi.classList.add('sf-v-pdf-pila');
+  };
+  new ResizeObserver(() => requestAnimationFrame(impila)).observe(dove);
+  new MutationObserver(m => { if (m.some(x => x.target !== comandi)) requestAnimationFrame(impila); }).observe(comandi, { subtree: true, attributes: true, attributeFilter: ['class'] });
   if (chiudi) dove.querySelector('#sf-pdf-chiudi').addEventListener('click', () => chiudi());
   if (apriScheda) dove.querySelector('#sf-pdf-scheda').addEventListener('click', () => { if (attuale) apriScheda(attuale); });
   let tornaA = null;
@@ -437,6 +456,7 @@ function vistaDueColonne(el, c, opzioni) {
   const pdf = creaColonnaPdf(colonnaPdf, c, { amministra });
   const striscia = el.querySelector('#sf-striscia');
   let scheda = null;
+  const maniglie = larghezzeValidazione(colonne, el.querySelector('.sf-v-elenco'), destra, colonnaPdf);
   // La striscia: «☰ Elenco · N da fare», riapre l'elenco (e lo richiude).
   const disegnaStriscia = () => {
     const n = elenco ? elenco.daFare() : 0;
@@ -447,10 +467,12 @@ function vistaDueColonne(el, c, opzioni) {
   striscia.addEventListener('click', () => {
     colonne.classList.toggle('sf-v-elenco-aperto');
     disegnaStriscia();
+    maniglie.riadatta();
   });
   const vuota = () => {
     colonne.classList.remove('sf-v-aperta', 'sf-v-elenco-aperto');
     colonnaPdf.classList.add('nascosto');
+    maniglie.riadatta();
     destra.innerHTML = '<section class="scheda sf-v-scegli" id="sf-scegli"><h2>Scegli una fattura dall\'elenco.</h2></section>';
   };
   const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, {
@@ -488,11 +510,63 @@ function vistaDueColonne(el, c, opzioni) {
     elenco.ridisegna();
     disegnaStriscia();
     destra.scrollTop = 0;
+    maniglie.riadatta();
   }
   if (chiaveAperta) apri(chiaveAperta);
   else vuota();
   disegnaStriscia();
   elenco.carica();
+}
+
+// --- Le larghezze a trascinamento (dalla 0.61.0) ------------------------------------
+// Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+// piacimento con un drag molto semplice». Due maniglie: fra l'elenco e ciò che
+// gli sta accanto, fra la scheda e il PDF. Le minime del Designer (08/12 20:34):
+// elenco 320, scheda 440, PDF 420; i massimi lasciano alle altre la minima,
+// quindi niente scorrimento orizzontale.
+export const MINIME_VALIDAZIONE = { elenco: 320, scheda: 440, pdf: 420 };
+const STACCO_VALIDAZIONE = 16;
+function larghezzeValidazione(colonne, elenco, destra, pdf) {
+  const M = MINIME_VALIDAZIONE;
+  const w = x => x.getBoundingClientRect().width;
+  const si = x => !x.classList.contains('nascosto') && x.getClientRects().length > 0 && w(x) > 0;
+  const aperta = () => colonne.classList.contains('sf-v-aperta');
+  // L'elenco intero (non la striscia da 56).
+  const elencoIntero = () => {
+    const pezzo = elenco.querySelector('#sf-elenco-pezzo');
+    return pezzo && pezzo.getClientRects().length > 0;
+  };
+  const visibili = () => [elenco, destra, pdf].filter(si).length;
+  const libero = () => w(colonne) - STACCO_VALIDAZIONE * (visibili() - 1);
+  const x = (col, quando) => () => (quando() ? col.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO_VALIDAZIONE / 2 : null);
+  const imposta = variabile => px => {
+    if (px === null) colonne.style.removeProperty(variabile);
+    else colonne.style.setProperty(variabile, `${Math.round(px)}px`);
+  };
+  colonne.style.position = 'relative';
+  const conElenco = creaManiglia(colonne, {
+    vista: 'validazione', nome: 'elenco', colonna: () => elenco, applica: imposta('--sf-larg-elenco'),
+    bordo: x(elenco, () => elencoIntero() && si(destra)),
+    minimo: M.elenco,
+    // Senza fattura aperta la scheda prende il resto (minima 440); aperta, la
+    // scheda ha la sua misura e il PDF, se c'è, prende il resto (minima 420).
+    massimo: () => libero() - (aperta() ? w(destra) + (si(pdf) ? M.pdf : 0) : M.scheda),
+    osserva: [elenco, destra, pdf],
+  });
+  const conScheda = creaManiglia(colonne, {
+    vista: 'validazione', nome: 'scheda', colonna: () => destra, applica: imposta('--sf-larg-scheda'),
+    bordo: x(destra, () => aperta() && si(pdf)),
+    minimo: M.scheda,
+    massimo: () => libero() - w(elenco) - M.pdf,
+    osserva: [elenco, destra, pdf],
+  });
+  return {
+    riadatta() {
+      conElenco.riadatta();
+      conScheda.riadatta();
+      conElenco.riadatta();
+    },
+  };
 }
 
 // --- La scheda (V2) ----------------------------------------------------------------

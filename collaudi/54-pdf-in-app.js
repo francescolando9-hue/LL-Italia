@@ -11,7 +11,7 @@
 // PREVISIONE, scritta prima di girarlo:
 //  1  Erre cerca un fornitore: «Apri la fattura» è un pulsante, nessun
 //     collegamento a SharePoint nella tabella; al clic la pagina si divide:
-//     tabella ≈ 600 a 1536 (Fornitore, Numero, Importo, Stato; niente Data,
+//     tabella ≈ 580 a 1536 (Fornitore, Numero, Importo, Stato; niente Data,
 //     Pagata il, colonna azione), 24 px, il PDF il resto; il PDF arriva dalla
 //     funzione (blob:) con `#toolbar=0&navpanes=0&view=FitH`; sopra il PDF
 //     «Fattura N · Fornitore», «Apri in una pagina nuova», «Chiudi la fattura»;
@@ -29,7 +29,15 @@
 //  7  la scheda della validazione (F, forma A) usa lo stesso PDF pulito;
 //  8  Gamma (valida soltanto) non legge la copia di una fattura non girata
 //     (non_girata);
-//  9  le misure del 44 nei due temi; 0 errori in console oltre al 403 voluto.
+//  9  le misure del 44 nei due temi; 0 errori in console oltre al 403 voluto;
+// 11  le larghezze a trascinamento (Designer, 08/12 20:34): la maniglia fra
+//     tabella e PDF (zona 16, puntini a metà, filo solo al passaggio, velo sul
+//     PDF), fra scheda e PDF e accanto all'elenco nella validazione, e sulle
+//     intestazioni (12 px, solo al passaggio, non ordina, non sulla colonna
+//     azione); il trascinamento cambia la larghezza, le minime tengono (Fornitore
+//     120, Importo e Stato interi, elenco 320, scheda 440, PDF 420), alla
+//     riapertura le misure sono quelle lasciate, il doppio clic le riporta; mai
+//     scorrimento orizzontale, anche stringendo la finestra.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -199,6 +207,28 @@ module.exports = {
     }).catch(() => false);
     const intestazioni = t => t.pagina.$$eval('#sf-intestazioni th', x => x.filter(th => getComputedStyle(th).display !== 'none').map(th => th.className.replace('sf-col-', '')));
 
+    // Per le larghezze a trascinamento (punti 7 e 11).
+    const centro = (t, sel) => t.pagina.$eval(sel, e => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const trascina = async (t, sel, dx) => {
+      const b = await centro(t, sel);
+      await t.pagina.mouse.move(b.x, b.y);
+      await t.pagina.mouse.down();
+      await t.pagina.mouse.move(b.x + dx / 2, b.y, { steps: 4 });
+      await t.pagina.mouse.move(b.x + dx, b.y, { steps: 4 });
+      await t.pagina.mouse.up();
+      await t.pagina.waitForTimeout(150);
+    };
+    const doppio = async (t, sel) => {
+      const b = await centro(t, sel);
+      await t.pagina.mouse.dblclick(b.x, b.y);
+      await t.pagina.waitForTimeout(150);
+    };
+    const orizzontale = t => t.pagina.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth,
+      ...[...document.querySelectorAll('#vista, #sf-colonne, #sf-corpo, .sf-pc-tabella-scheda')].map(e => e.scrollWidth - e.clientWidth)));
+
     const F = await dispositivo('F', 'Amministratore di prova', { amministra: true });
     const R = await dispositivo('R', 'Lettrice Erre');
     const G = await dispositivo('G', 'Validatore Gamma');
@@ -223,7 +253,7 @@ module.exports = {
     const lTab = await larghezza(R, '.sf-pc-sinistra');
     const lPdf = await larghezza(R, '#sf-pc-pdf');
     const stacco = await R.pagina.evaluate(() => Math.round(document.querySelector('#sf-pc-pdf').getBoundingClientRect().left - document.querySelector('.sf-pc-sinistra').getBoundingClientRect().right));
-    registro.controlla(`a 1536 tabella ≈ 600 (${lTab}), 24 px (${stacco}), PDF il resto (${lPdf})`, Math.abs(lTab - 600) <= 2 && Math.abs(stacco - 24) <= 1 && lPdf > 500);
+    registro.controlla(`a 1536 tabella ≈ 580 (${lTab}), 24 px (${stacco}), PDF il resto (${lPdf})`, Math.abs(lTab - 580) <= 2 && Math.abs(stacco - 24) <= 1 && lPdf > 500);
     const col1536 = await intestazioni(R);
     registro.controlla('colonne: Fornitore (su due righe), Importo, Stato', col1536.join(',') === 'fornitore,totale,stato', col1536.join(','));
     const titolo = (await testo(R.pagina, '#sf-pc-pdf #sf-pdf-di')).trim();
@@ -367,7 +397,14 @@ module.exports = {
     await F.pagina.waitForFunction(() => /^blob:/.test((document.querySelector('#sf-pc-pdf #sf-pdf') || {}).src || ''), null, { timeout: 20000 });
     const comandiF = (await testo(F.pagina, '#sf-pc-pdf .sf-v-pdf-comandi')).replace(/\s+/g, ' ').trim();
     registro.controlla('Francesco: «Apri la scheda», «Apri in una pagina nuova», «Chiudi la fattura»', comandiF === 'Apri la scheda Apri in una pagina nuova Chiudi la fattura', comandiF);
+    const rigaF = await F.pagina.$$eval('#sf-pc-pdf .sf-v-pdf-comandi .btn', x => x.filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top)));
+    registro.controlla(`a 1536 i tre pulsanti di Francesco stanno su una riga (${rigaF.join(', ')})`, rigaF.length === 3 && new Set(rigaF).size === 1, rigaF.join(', '));
     await guarda(F, '05-cerca-diviso-francesco', 1536, 864);
+    // Il PDF stretto a mano: il gruppo va a capo intero, a destra, senza scala.
+    await trascina(F, '#sf-corpo > .sf-maniglia-stacco', 2000).catch(() => {});
+    const pila = await F.pagina.$$eval('#sf-pc-pdf .sf-v-pdf-comandi .btn', x => x.filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().right)));
+    registro.controlla(`PDF stretto: i pulsanti uno sotto l'altro, allineati a destra (${pila.join(', ')})`, pila.length === 3 && new Set(pila).size === 1 && (await orizzontale(F)) <= 0, `${pila.join(', ')}, scorrimento ${await orizzontale(F)}`);
+    await doppio(F, '#sf-corpo > .sf-maniglia-stacco').catch(() => {});
     await F.pagina.click('#sf-pc-pdf #sf-pdf-scheda');
     await F.pagina.waitForFunction(() => /^blob:/.test((document.querySelector('#sf-fattura-colonna #sf-pdf') || {}).src || ''), null, { timeout: 20000 });
     const srcScheda = await F.pagina.$eval('#sf-fattura-colonna #sf-pdf', i => i.src);
@@ -403,6 +440,220 @@ module.exports = {
     await vai(R, '#/stato-fatture', '#sf-fornitore');
     const daPc = await contaRighe(R, '#sf-elenco tr');
     registro.controlla(`da PC tutte le ${diU.length} righe, UFF comprese`, daPc.length === diU.length, daPc.length);
+
+    // --- 11 Le larghezze a trascinamento -------------------------------------------------
+    // Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+    // piacimento con un drag molto semplice». Designer, 08/12 20:34.
+    registro.titolo('11 Le larghezze delle colonne a trascinamento');
+    const filo = (t, sel) => t.pagina.$eval(`${sel} .sf-maniglia-filo`, e => getComputedStyle(e).opacity).catch(() => 'manca');
+    const ordinata = t => t.pagina.$eval('#sf-intestazioni th[aria-sort]', th => th.className).catch(() => '');
+    const STACCO = '#sf-corpo > .sf-maniglia-stacco';
+    const apriCerca = async t => {
+      await vai(t, '#/stato-fatture', '#sf-fornitore');
+      await t.pagina.fill('#sf-fornitore', k1.Title);
+      await t.pagina.click('#sf-cerca');
+      await t.pagina.waitForSelector('#sf-elenco .sf-apri-pdf', { timeout: 20000 });
+      await t.pagina.waitForTimeout(200);
+    };
+    await misura(R, 1536, 864);
+    await R.pagina.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
+    await apriCerca(R);
+    await R.pagina.click('#sf-elenco .sf-apri-pdf');
+    await pdfPronto(R);
+    await R.pagina.waitForTimeout(200);
+    registro.controlla('pagina divisa: la maniglia fra tabella e PDF c\'è', await visibile(R, STACCO));
+    const posto = await R.pagina.evaluate(s => {
+      const m = document.querySelector(s);
+      if (!m) return null;
+      const r = m.getBoundingClientRect();
+      const t = document.querySelector('.sf-pc-sinistra').getBoundingClientRect();
+      const p = document.querySelector('#sf-pc-pdf').getBoundingClientRect();
+      const punti = m.querySelector('.sf-maniglia-punti').getBoundingClientRect();
+      const v = document.querySelector('#vista').getBoundingClientRect();
+      const c = document.querySelector('#sf-corpo').getBoundingClientRect();
+      const su = Math.max(c.top, v.top);
+      const giu = Math.min(c.bottom, v.bottom, window.innerHeight);
+      return {
+        largo: Math.round(r.width), centro: Math.round(r.left + r.width / 2), stacco: Math.round((t.right + p.left) / 2),
+        punti: Math.round(punti.height), metaPunti: Math.round(punti.top + punti.height / 2), metaVisibile: Math.round((su + giu) / 2),
+        etichetta: m.getAttribute('aria-label'), ruolo: m.getAttribute('role'),
+      };
+    }, STACCO);
+    registro.controlla('zona da 16 px centrata sullo stacco, «Larghezza della colonna»', Boolean(posto) && posto.largo === 16 && Math.abs(posto.centro - posto.stacco) <= 1 && posto.etichetta === 'Larghezza della colonna' && posto.ruolo === 'separator', JSON.stringify(posto));
+    registro.controlla('i tre puntini (24 px) a metà dell\'altezza visibile', Boolean(posto) && posto.punti === 24 && Math.abs(posto.metaPunti - posto.metaVisibile) <= 2, JSON.stringify(posto));
+    await R.pagina.mouse.move(5, 5);
+    await R.pagina.waitForTimeout(100);
+    registro.controlla('a riposo niente filo', (await filo(R, STACCO)) === '0', await filo(R, STACCO));
+    const bS = await centro(R, STACCO).catch(() => ({ x: 0, y: 0 }));
+    await R.pagina.mouse.move(bS.x, bS.y);
+    await R.pagina.waitForTimeout(150);
+    const cursore = await R.pagina.$eval(STACCO, e => getComputedStyle(e).cursor).catch(() => '');
+    registro.controlla('al passaggio il filo, cursore ↔', (await filo(R, STACCO)) === '1' && cursore === 'col-resize', `${await filo(R, STACCO)} ${cursore}`);
+    await guarda(R, '07-cerca-maniglia', 1536, 864);
+    const l0 = await larghezza(R, '.sf-pc-sinistra');
+    await trascina(R, STACCO, 160).catch(() => {});
+    const l1 = await larghezza(R, '.sf-pc-sinistra');
+    registro.controlla(`trascinata di 160: la tabella passa da ${l0} a ${l1}`, Math.abs(l1 - (l0 + 160)) <= 2, `${l0} → ${l1}`);
+    const bS2 = await centro(R, STACCO).catch(() => ({ x: 0, y: 0 }));
+    await R.pagina.mouse.move(bS2.x, bS2.y);
+    await R.pagina.waitForTimeout(150);
+    await guarda(R, '08-cerca-tabella-allargata', 1536, 864);
+    // Il velo: durante il trascinamento il lettore non prende il mouse.
+    await R.pagina.mouse.move(bS2.x, bS2.y);
+    await R.pagina.mouse.down();
+    await R.pagina.mouse.move(bS2.x + 10, bS2.y);
+    const velo = await R.pagina.$eval('#sf-pc-pdf #sf-pdf', i => getComputedStyle(i).pointerEvents).catch(() => '');
+    await R.pagina.mouse.move(bS2.x + 400, bS2.y, { steps: 6 });
+    await R.pagina.mouse.up();
+    await R.pagina.waitForTimeout(150);
+    registro.controlla('durante il trascinamento il PDF ha il velo', velo === 'none', velo);
+    const lMax = await larghezza(R, '#sf-pc-pdf');
+    registro.controlla(`fino in fondo a destra il PDF resta ≥ 420 (${lMax}), niente scorrimento orizzontale`, lMax >= 419 && (await orizzontale(R)) <= 0, `${lMax} ${await orizzontale(R)}`);
+    await trascina(R, STACCO, -900).catch(() => {});
+    const minimo = await R.pagina.evaluate(() => {
+      const celle = [...document.querySelectorAll('#sf-elenco td.sf-col-totale, #sf-elenco td.sf-col-stato')];
+      const tronca = celle.filter(td => td.scrollWidth > td.clientWidth + 1).length;
+      const forn = document.querySelector('#sf-intestazioni th.sf-col-fornitore').getBoundingClientRect().width;
+      return { tab: Math.round(document.querySelector('.sf-pc-sinistra').getBoundingClientRect().width), tronca, forn: Math.round(forn), celle: celle.length };
+    });
+    registro.controlla(`la minima tiene: tabella ${minimo.tab}, Fornitore ${minimo.forn} ≥ 120, Importo e Stato interi`, minimo.forn >= 119 && minimo.forn <= 125 && minimo.tronca === 0 && minimo.celle > 0, JSON.stringify(minimo));
+    await trascina(R, STACCO, 120).catch(() => {});
+    const lasciata = await larghezza(R, '.sf-pc-sinistra');
+    await apriCerca(R);
+    await R.pagina.click('#sf-elenco .sf-apri-pdf');
+    await pdfPronto(R);
+    await R.pagina.waitForTimeout(250);
+    const riaperta = await larghezza(R, '.sf-pc-sinistra');
+    registro.controlla(`alla riapertura la tabella è quella lasciata (${lasciata} → ${riaperta})`, Math.abs(riaperta - lasciata) <= 2 && Math.abs(lasciata - l0) > 10, `${lasciata} → ${riaperta}`);
+    const ricordo = await R.pagina.evaluate(() => localStorage.getItem('llitalia.larghezze') || '');
+    registro.controlla('nel browser solo misure, nessun dato delle fatture', /^\{"cerca-divisa":\{"tabella":[0-9]+\}\}$/.test(ricordo), ricordo);
+    await doppio(R, STACCO).catch(() => {});
+    const dopoDoppio = await larghezza(R, '.sf-pc-sinistra');
+    registro.controlla(`doppio clic: la tabella torna a 580 (${dopoDoppio})`, Math.abs(dopoDoppio - 580) <= 2 && Math.abs(lasciata - 580) > 10, String(dopoDoppio));
+    registro.controlla('con la pagina divisa le intestazioni non hanno maniglie visibili', (await R.pagina.$$eval('#sf-intestazioni .sf-maniglia', x => x.filter(m => m.getClientRects().length > 0).length)) === 0);
+    // La finestra si stringe: le misure scendono, niente scorrimento.
+    await trascina(R, STACCO, 400).catch(() => {});
+    await misura(R, 1300, 864);
+    await R.pagina.waitForTimeout(300);
+    const stretta = { pdf: await larghezza(R, '#sf-pc-pdf'), oriz: await orizzontale(R) };
+    registro.controlla(`a 1300 la tabella scende: PDF ${stretta.pdf} ≥ 420, niente scorrimento orizzontale`, stretta.pdf >= 419 && stretta.oriz <= 0, JSON.stringify(stretta));
+    await misura(R, 1536, 864);
+    await doppio(R, STACCO).catch(() => {});
+    await R.pagina.keyboard.press('Escape');
+    await R.pagina.waitForTimeout(200);
+
+    // Le intestazioni (tabella intera).
+    const TF = '#sf-intestazioni th.sf-col-fornitore > .sf-maniglia';
+    const TT = '#sf-intestazioni th.sf-col-totale > .sf-maniglia';
+    registro.controlla('tabella intera: maniglie su sei intestazioni, non sulla colonna azione', (await R.pagina.$$('#sf-intestazioni th > .sf-maniglia')).length === 6 && !(await R.pagina.$('#sf-intestazioni th.sf-col-azione .sf-maniglia')));
+    await R.pagina.mouse.move(5, 5);
+    await R.pagina.waitForTimeout(100);
+    registro.controlla('intestazione a riposo: niente filo', (await filo(R, TF)) === '0', await filo(R, TF));
+    const bTh = await centro(R, '#sf-intestazioni th.sf-col-fornitore .sf-ordina');
+    await R.pagina.mouse.move(bTh.x, bTh.y);
+    await R.pagina.waitForTimeout(150);
+    const zonaT = await R.pagina.$eval(TF, e => Math.round(e.getBoundingClientRect().width)).catch(() => 0);
+    const filoT = await R.pagina.$eval(`${TF} .sf-maniglia-filo`, e => Math.round(e.getBoundingClientRect().width)).catch(() => 0);
+    registro.controlla(`al passaggio sull'intestazione il filo da 2 px (${filoT}); zona da 12 px (${zonaT})`, (await filo(R, TF)) === '1' && zonaT === 12 && filoT === 2, `${await filo(R, TF)} ${zonaT} ${filoT}`);
+    await R.pagina.evaluate(() => window.temaApp.imposta('scuro'));
+    await R.pagina.waitForTimeout(150);
+    fs.mkdirSync(path.join(CARTELLA, '1536x864'), { recursive: true });
+    await R.pagina.screenshot({ path: path.join(CARTELLA, '1536x864', '09-intestazione-maniglia-scuro.png') });
+    await R.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
+    const ordinePrima = await ordinata(R);
+    const bT = await centro(R, TF).catch(() => null);
+    if (bT) await R.pagina.mouse.click(bT.x, bT.y);
+    await R.pagina.waitForTimeout(150);
+    const ordineDopo = await ordinata(R);
+    registro.controlla(`un clic sulla maniglia non ordina (${ordineDopo})`, Boolean(bT) && ordinePrima === ordineDopo && ordineDopo === 'sf-col-data', `${ordinePrima} → ${ordineDopo}`);
+    const f0 = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    // A 1536 la tabella intera è quasi piena: Fornitore ha circa 50 px da prendere
+    // prima che le altre colonne arrivino alla loro minima.
+    await trascina(R, TF, 40).catch(() => {});
+    const f1 = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    registro.controlla(`trascinata di 40: Fornitore da ${f0} a ${f1}, l'ordine non cambia`, Math.abs(f1 - (f0 + 40)) <= 3 && (await ordinata(R)) === 'sf-col-data', `${f0} → ${f1}`);
+    await trascina(R, TF, 2000).catch(() => {});
+    const interi = () => R.pagina.evaluate(() => [...document.querySelectorAll('#sf-elenco td.sf-col-totale, #sf-elenco td.sf-col-stato, #sf-elenco td.sf-col-data')].filter(td => td.scrollWidth > td.clientWidth + 1).length);
+    registro.controlla('fino in fondo a destra: niente scorrimento orizzontale, Importo, Stato e date interi', (await orizzontale(R)) <= 0 && (await interi()) === 0, `${await orizzontale(R)} ${await interi()}`);
+    await doppio(R, TF).catch(() => {});
+    const t0 = await larghezza(R, '#sf-intestazioni th.sf-col-totale');
+    await trascina(R, TT, 80).catch(() => {});
+    const t1 = await larghezza(R, '#sf-intestazioni th.sf-col-totale');
+    await trascina(R, TT, -600).catch(() => {});
+    const t2 = await larghezza(R, '#sf-intestazioni th.sf-col-totale');
+    registro.controlla(`Importo: allargato (${t0} → ${t1}), poi stretto fino in fondo (${t2}): la cifra più larga resta intera`, t1 >= t0 + 60 && t2 < t1 && (await interi()) === 0, `${t0} → ${t1} → ${t2}, troncate ${await interi()}`);
+    await doppio(R, TT).catch(() => {});
+    await trascina(R, TF, -2000).catch(() => {});
+    const fMin = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    registro.controlla(`Fornitore stretto fino in fondo: ${fMin}, la minima è 120`, fMin >= 119 && fMin <= 125, String(fMin));
+    await trascina(R, TF, 180).catch(() => {});
+    const fLasciata = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    await apriCerca(R);
+    const fRiaperta = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    registro.controlla(`intestazione: alla riapertura la misura lasciata (${fLasciata} → ${fRiaperta})`, Math.abs(fRiaperta - fLasciata) <= 3 && Math.abs(fLasciata - f0) > 10, `${fLasciata} → ${fRiaperta}`);
+    await R.pagina.click('#sf-elenco .sf-apri-pdf');
+    await pdfPronto(R);
+    await R.pagina.waitForTimeout(200);
+    const colDivise = await intestazioni(R);
+    const lDivisa = await larghezza(R, '.sf-pc-sinistra');
+    registro.controlla(`aprendo il PDF le misure della tabella intera non pesano sulla divisa (${lDivisa})`, colDivise.join(',') === 'fornitore,totale,stato' && (await orizzontale(R)) <= 0 && Math.abs(lDivisa - 580) <= 2, `${colDivise.join(',')} ${lDivisa}`);
+    await R.pagina.keyboard.press('Escape');
+    await R.pagina.waitForTimeout(200);
+    const fDopo = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    registro.controlla(`chiudendo il PDF la misura torna (${fDopo})`, Math.abs(fDopo - fLasciata) <= 3, String(fDopo));
+    await doppio(R, TF).catch(() => {});
+    const fDoppio = await larghezza(R, '#sf-intestazioni th.sf-col-fornitore');
+    registro.controlla(`doppio clic sull'intestazione: Fornitore torna com'era (${fDoppio}, prima ${f0}) e non ordina`, Math.abs(fDoppio - f0) <= 3 && (await ordinata(R)) === 'sf-col-data', `${fDoppio} ${f0}`);
+
+    // La validazione: la scheda e il PDF, l'elenco.
+    const MS = '#sf-colonne > .sf-maniglia[data-colonna="scheda"]';
+    const ME = '#sf-colonne > .sf-maniglia[data-colonna="elenco"]';
+    const apriForma = async () => {
+      await vai(F, '#/stato-fatture', '#sf-fornitore');
+      await F.pagina.fill('#sf-fornitore', k1.Title);
+      await F.pagina.click('#sf-cerca');
+      await F.pagina.waitForSelector('#sf-elenco .sf-apri-scheda', { timeout: 20000 });
+      await F.pagina.click('#sf-elenco .sf-apri-scheda');
+      await F.pagina.waitForFunction(() => /^blob:/.test((document.querySelector('#sf-fattura-colonna #sf-pdf') || {}).src || ''), null, { timeout: 20000 });
+      await F.pagina.waitForTimeout(250);
+    };
+    await misura(F, 1536, 864);
+    await F.pagina.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
+    await apriForma();
+    registro.controlla('forma A: la maniglia fra scheda e PDF c\'è; quella dell\'elenco no (c\'è la striscia)', await visibile(F, MS) && !(await visibile(F, ME)));
+    const s0 = await larghezza(F, '#sf-destra');
+    await trascina(F, MS, 120).catch(() => {});
+    const s1 = await larghezza(F, '#sf-destra');
+    registro.controlla(`scheda trascinata di 120: da ${s0} a ${s1}`, Math.abs(s1 - (s0 + 120)) <= 2, `${s0} → ${s1}`);
+    await trascina(F, MS, 2000).catch(() => {});
+    const pdfV = await larghezza(F, '#sf-fattura-colonna');
+    registro.controlla(`fino in fondo a destra il PDF resta ≥ 420 (${pdfV}), niente scorrimento orizzontale`, pdfV >= 419 && (await orizzontale(F)) <= 0, `${pdfV} ${await orizzontale(F)}`);
+    await trascina(F, MS, -2000).catch(() => {});
+    const sMin = await larghezza(F, '#sf-destra');
+    registro.controlla(`la scheda non scende sotto 440 (${sMin})`, sMin >= 439 && sMin <= 442, String(sMin));
+    await trascina(F, MS, 80).catch(() => {});
+    const sLasciata = await larghezza(F, '#sf-destra');
+    await F.pagina.click('#sf-striscia');
+    await F.pagina.waitForTimeout(200);
+    registro.controlla('elenco riaperto: la maniglia dell\'elenco c\'è', await visibile(F, ME));
+    await trascina(F, ME, -600).catch(() => {});
+    const eMin = await larghezza(F, '.sf-v-elenco');
+    registro.controlla(`l'elenco non scende sotto 320 (${eMin})`, eMin >= 319 && eMin <= 322, String(eMin));
+    await F.pagina.click('#sf-striscia');
+    await F.pagina.waitForTimeout(200);
+    await apriForma();
+    const sRiaperta = await larghezza(F, '#sf-destra');
+    registro.controlla(`scheda: alla riapertura la misura lasciata (${sLasciata} → ${sRiaperta})`, Math.abs(sRiaperta - sLasciata) <= 2 && Math.abs(sLasciata - s0) > 10, `${sLasciata} → ${sRiaperta}`);
+    await doppio(F, MS).catch(() => {});
+    const sDoppio = await larghezza(F, '#sf-destra');
+    registro.controlla(`doppio clic: la scheda torna a 560 (${sDoppio})`, Math.abs(sDoppio - 560) <= 2, String(sDoppio));
+    await trascina(F, MS, 2000).catch(() => {});
+    await misura(F, 1280, 800);
+    await F.pagina.waitForTimeout(300);
+    const v1280 = { pdf: await larghezza(F, '#sf-fattura-colonna'), oriz: await orizzontale(F) };
+    registro.controlla(`a 1280 la scheda scende: PDF ${v1280.pdf} ≥ 420, niente scorrimento orizzontale`, v1280.pdf >= 419 && v1280.oriz <= 0, JSON.stringify(v1280));
+    await misura(F, 1536, 864);
+    await doppio(F, MS).catch(() => {});
 
     // --- 9 Console -------------------------------------------------------------------------
     registro.controlla('nessuna pagina nuova aperta in tutto il collaudo', tutti.every(t => t.nuove === 0));
