@@ -38,7 +38,9 @@ module.exports = {
 
   async esegui({ browser, app, flow, registro }) {
     const tutti = [];
-    const apri = async ({ registrato }) => {
+    // `elenco`: il percorso dell'elenco delle segnalazioni; solo
+    // «segnalazioni-elenco» dà il ponte di Bolle e Foto (core/ponte.js).
+    const apri = async ({ registrato, elenco = 'segnalazioni-elenco' }) => {
       const t = await nuovoTelefono(browser);
       tutti.push(t);
       await t.pagina.goto(app.indirizzo + '/index.html');
@@ -57,7 +59,7 @@ module.exports = {
         }
       }, {
         registrato,
-        segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
+        segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint(elenco), token: TOKEN },
         // Il registrato ha già dimenticato i flow (primo invio riuscito dal ponte).
         bolle: registrato ? { endpoint: '', token: 'collaudo', conservaUltime: 20 } : { endpoint: flow.endpoint('flow-bolle-vecchio'), token: 'BOLLE-VECCHIO', conservaUltime: 20 },
         foto: registrato ? { endpoint: '', token: '', conservaUltime: 10, limiteMB: 20 } : { endpoint: flow.endpoint('flow-foto-vecchio'), token: 'FOTO-VECCHIO', conservaUltime: 10, limiteMB: 20 },
@@ -73,7 +75,7 @@ module.exports = {
       v: 1,
       b: { e: flow.endpoint('flow-bolle-nel-qr'), t: 'BOLLE-NEL-QR' },
       f: { e: flow.endpoint('flow-foto-nel-qr'), t: 'FOTO-NEL-QR' },
-      s: { e: flow.endpoint('segnalazioni-ricevitore-nuovo'), t: 'SEGN-NEL-QR', l: flow.endpoint('segnalazioni-elenco-nuovo') },
+      s: { e: flow.endpoint('segnalazioni-ricevitore-nuovo'), t: 'SEGN-NEL-QR', l: flow.endpoint('segnalazioni-elenco') },
     };
     const qrCompleto = c => `${app.indirizzo}/index.html#/configura-tutto?c=${b64(JSON.stringify(c))}`;
 
@@ -85,13 +87,14 @@ module.exports = {
     await r.goto(qrCompleto(contenuto));
     await r.waitForSelector('#configura-tutto');
     registro.controlla('la schermata dice che Bolle e Foto non cambiano', Boolean(await r.$('#qr-registrato')), await testo(r, '#configura-tutto'));
-    registro.controlla('fra i moduli da applicare non ci sono Bolle e Foto', !/Bolle|Foto/.test(await testo(r, '#moduli-nel-link')), await testo(r, '#moduli-nel-link'));
+    const daApplicare = await testo(r, '#moduli-nel-link');
+    registro.controlla('fra i moduli da applicare solo Segnalazioni, non Bolle e Foto', /Segnalazioni/.test(daApplicare) && !/Bolle|Foto/.test(daApplicare), daApplicare);
     await r.click('#applica');
     await r.waitForSelector('text=Telefono configurato');
     const dopoR = await leggi(r);
     registro.controlla('bolle di R come prima (indirizzo vuoto, token di prima)', JSON.stringify(dopoR.bolle) === JSON.stringify(primaR.bolle), JSON.stringify(dopoR.bolle));
     registro.controlla('foto di R come prima', JSON.stringify(dopoR.foto) === JSON.stringify(primaR.foto), JSON.stringify(dopoR.foto));
-    registro.controlla('segnalazioni di R: le nuove del QR', dopoR.segn.token === 'SEGN-NEL-QR' && /segnalazioni-elenco-nuovo/.test(dopoR.segn.endpointElenco), JSON.stringify(dopoR.segn));
+    registro.controlla('segnalazioni di R: le nuove del QR', dopoR.segn.token === 'SEGN-NEL-QR' && /segnalazioni-ricevitore-nuovo/.test(dopoR.segn.endpoint), JSON.stringify(dopoR.segn));
     registro.controlla('nessun indirizzo di flow nel dispositivo registrato', !/flow-/.test(JSON.stringify(dopoR)), '');
 
     // --- 2 Registrato, QR con sole bolle e foto ---------------------------------------
@@ -111,6 +114,24 @@ module.exports = {
       registro.controlla(`${modulo}: niente «Applica», la frase del registrato`, !(await r.$('#applica')) && Boolean(await r.$('#link-registrato')), await testo(r, 'main'));
     }
     registro.controlla('niente scritto dai due link', JSON.stringify(await leggi(r)) === JSON.stringify(dopoR), JSON.stringify(await leggi(r)));
+
+    // --- 3b Registrato senza ponte (rilievo del revisore) ---------------------------------
+    registro.titolo('3b Registrato senza ponte: il link e il QR rimettono il flow, unica strada');
+    const S = await apri({ registrato: true, elenco: 'elenco-senza-ponte' });
+    const s = S.pagina;
+    await s.goto(`${app.indirizzo}/index.html#/bolle/configura?e=${b64(flow.endpoint('flow-bolle-link'))}&t=${b64('BOLLE-LINK')}`);
+    await s.waitForSelector('#applica');
+    await s.click('#applica');
+    await s.waitForSelector('text=Telefono configurato');
+    registro.controlla('vecchio link delle bolle: applicato', (await leggi(s)).bolle.token === 'BOLLE-LINK', JSON.stringify((await leggi(s)).bolle));
+    // Un QR che sostituisce le segnalazioni con un elenco senza ponte: R perderebbe il
+    // ponte, quindi bolle e foto si scrivono.
+    await r.goto(qrCompleto({ ...contenuto, s: { ...contenuto.s, l: flow.endpoint('elenco-senza-ponte') } }));
+    await r.waitForSelector('#applica');
+    registro.controlla('QR con segnalazioni senza ponte su R: nessuna riga del registrato', !(await r.$('#qr-registrato')));
+    await r.click('#applica');
+    await r.waitForSelector('text=Telefono configurato');
+    registro.controlla('e bolle e foto di R sono quelle del QR', (await leggi(r)).bolle.token === 'BOLLE-NEL-QR' && (await leggi(r)).foto.token === 'FOTO-NEL-QR', JSON.stringify((await leggi(r)).bolle));
 
     // --- 4 Non registrato: come prima -------------------------------------------------
     registro.titolo('4 Non registrato: lo stesso QR completo configura Bolle e Foto come prima');
@@ -158,13 +179,13 @@ module.exports = {
 
     // Una lettura rifiutata (foto dal server; R non più riconosciuto): la frase
     // del caso, senza «(HTTP 401)».
-    flow.stato.risposte = async (_d, _n, url) => (url.startsWith('/segnalazioni-elenco') ? { stato: 401, corpo: { esito: 'dispositivo_non_registrato' } } : 202);
+    flow.stato.risposte = async () => ({ stato: 401, corpo: { esito: 'dispositivo_non_registrato' } });
     const lettura401 = await r.evaluate(async () => {
       const m = await import('./core/foto-server.js');
       try { await m.ultimeFotoCantiere('MAR'); return ''; } catch (e) { return e.message || String(e); }
     }).catch(e => `illeggibile: ${e.message}`);
     flow.stato.risposte = null;
-    registro.controlla('lettura rifiutata: la frase del caso, senza HTTP', lettura401 && !/HTTP|\(/.test(lettura401), lettura401);
+    registro.controlla('lettura rifiutata: esattamente la frase del caso, senza HTTP', lettura401 === frasi.letture.dispositivo_non_registrato, lettura401);
 
     // --- 6 Righe d'aiuto -----------------------------------------------------------------
     registro.titolo('6 Righe d\'aiuto sotto Endpoint e Token, corte');

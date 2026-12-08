@@ -16,12 +16,13 @@
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri, naviga } from './router.js';
 import { registrato } from './accesso.js';
+import { indirizzoPonte } from './ponte.js';
 
 // Un dispositivo registrato manda Bolle e Foto dal server dell'app (ponti della
 // 0.58.0) e ha dimenticato gli indirizzi dei flow: dalla 0.59.0 nessun QR e
 // nessun link li rimette (seguito 0.58.0 §8 punto 2). Testi: Designer.
 export const frasePassaDalServer = etichette => `${etichette.join(' e ')} ${etichette.length > 1 ? 'passano' : 'passa'} dal server dell'app: il QR non ${etichette.length > 1 ? 'le' : 'la'} cambia.`;
-export const FRASE_LINK_REGISTRATO = cosa => `Questo dispositivo è registrato: ${cosa} passano dal server dell'app e il link non serve.`;
+export const FRASE_LINK_REGISTRATO = cosa => `Questo dispositivo è registrato: ${cosa} passano dal server dell'app. Il link non serve.`;
 
 export function inBase64Url(testo) {
   return btoa(unescape(encodeURIComponent(testo)))
@@ -53,9 +54,15 @@ export function configurazioneTrasferibile(descrittore) {
     secondoEndpoint = '',
     // Bolle e Foto (dalla 0.59.0): sul dispositivo registrato passano dal
     // server dell'app, e il link non scrive il loro flow. `cosa`: «le bolle».
-    passaDalServer = null, // { cosa, titolo } o null
+    passaDalServer = null, // { servizio, cosa, titolo } o null
   } = descrittore;
-  const lasciaStare = () => Boolean(passaDalServer) && registrato();
+  // Solo se il ponte ci sarà davvero dopo il link: `ponteDopo` lo dice il QR
+  // completo quando porta anche le Segnalazioni (che sostituiscono quelle di
+  // oggi); altrimenti (null) vale il ponte che il dispositivo ha adesso. Un
+  // registrato senza l'indirizzo delle funzioni non ha altra strada che il
+  // flow, e il link deve poterlo rimettere (rilievo del revisore della 0.59.0).
+  const lasciaStare = (ponteDopo = null) => Boolean(passaDalServer) && registrato()
+    && (ponteDopo === null ? Boolean(indirizzoPonte(passaDalServer.servizio)) : ponteDopo);
 
   function linkConfigurazione(correnti) {
     const base = `${location.origin}${location.pathname}`;

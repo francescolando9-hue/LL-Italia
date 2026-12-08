@@ -18,7 +18,7 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = co
   salva: salvaImpostazioniFoto,
   normalizzaEndpoint,
   // Sul dispositivo registrato le foto passano dal server dell'app (0.59.0).
-  passaDalServer: { cosa: 'le foto', titolo: 'Foto cantiere già collegate' },
+  passaDalServer: { servizio: 'foto', cosa: 'le foto', titolo: 'Foto cantiere già collegate' },
 });
 
 // La parte del modulo nel QR completo (dalla 0.46.0): la chiave `f` è il suo

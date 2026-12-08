@@ -168,11 +168,11 @@ export const FRASI_BREVI = {
 };
 const FRASI_BREVI_FUORI = {
   rete: 'serve la connessione. Riprova.',
-  non_configurato: 'l\'app qui non è configurata: chiedi il QR a Francesco.',
-  chiave_non_supportata: 'questo browser non custodisce la chiave: usa Chrome o Safari aggiornati.',
+  non_configurato: 'l\'app qui non è configurata, chiedi il QR a Francesco.',
+  chiave_non_supportata: 'questo browser non custodisce la chiave, usa Chrome o Safari aggiornati.',
   chiave_funzione_rifiutata: 'indirizzo della registrazione rifiutato, avvisa Francesco.',
   funzione_assente: 'la registrazione non è ancora attiva, avvisa Francesco.',
-  token_non_valido: 'codice dell\'app rifiutato: chiedi il QR a Francesco.',
+  token_non_valido: 'codice dell\'app rifiutato, chiedi il QR a Francesco.',
   payload_incompleto: 'richiesta incompleta, avvisa Francesco.',
   telefono_sconosciuto: 'dispositivo non riconosciuto, registralo di nuovo.',
   chiave_non_valida: 'chiave del dispositivo non accettata, avvisa Francesco.',
@@ -412,7 +412,7 @@ export const RIFIUTI_LETTURA = {
   modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
   // Dalla 0.59.0 corte e senza «(HTTP …)» a video (Designer, passaggio
   // GraficaPassaggioTesti0590DaApp202612081452Claude, §A2).
-  solo_registrati: 'Serve la registrazione: registra questo dispositivo dalle impostazioni.',
+  solo_registrati: 'Serve un dispositivo registrato: registralo dalle Impostazioni.',
   dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: riprova, si legge senza firma.',
   telefono_sconosciuto: 'Dispositivo non riconosciuto: riprova, si legge senza firma.',
   firma_non_valida: 'Firma non riconosciuta: riprova, si legge senza firma.',

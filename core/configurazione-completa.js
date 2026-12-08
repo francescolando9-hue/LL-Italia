@@ -77,7 +77,11 @@ export function vistaConfiguraTutto(el, moduli, parametri) {
   const voci = leggiLinkCompleto(moduli, parametri.get('c'));
   // Dalla 0.59.0, su un dispositivo registrato Bolle e Foto passano dal server
   // dell'app: il QR non scrive il loro flow (`lasciaStare` del modulo).
-  const lasciate = (voci || []).filter(v => v.modulo.configurazione.lasciaStare && v.modulo.configurazione.lasciaStare());
+  // Il ponte arriva anche con lo stesso QR, se porta l'elenco delle
+  // segnalazioni (l'indirizzo delle funzioni).
+  const s = (voci || []).find(v => v.modulo.configurazione.chiave === 's' && v.dati);
+  const ponteDopo = s ? /\/segnalazioni-elenco\/?(\?|$)/.test(String(s.dati.secondo || '')) : null;
+  const lasciate = (voci || []).filter(v => v.modulo.configurazione.lasciaStare && v.modulo.configurazione.lasciaStare(ponteDopo));
   const valide = (voci || []).filter(v => v.dati && !lasciate.includes(v));
   const rigaLasciate = lasciate.length > 0
     ? `<p class="tenue" id="qr-registrato">${scappaHtml(frasePassaDalServer(lasciate.map(v => v.modulo.configurazione.etichetta)))}</p>`
