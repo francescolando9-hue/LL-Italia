@@ -228,6 +228,19 @@ module.exports = {
     registro.controlla('una sola «da confermare»', (await conta(f, '.mg-tabella .mg-da-confermare')) === 1);
     await vai(L, '#/magazzino/MNG/arrivato', '.mg-righe .mg-riga');
     registro.controlla('al telefono 6 righe divise per giorno', (await conta(l, '.mg-righe .mg-riga')) === 6 && (await conta(l, '.mg-gruppo-testa')) >= 2);
+    // Collaudo da telefono del 09/12: «da confermare» e il numero di bolla
+    // finivano tagliati dai puntini. Niente di tagliato, il marcatore intero.
+    const tagli = await l.evaluate(() => {
+      const fuori = [];
+      for (const s of document.querySelectorAll('.mg-righe .mg-riga .mg-corpo-riga > span')) {
+        if (s.scrollWidth > s.clientWidth + 1) fuori.push(s.textContent.trim());
+      }
+      const m = document.querySelector('.mg-righe .mg-da-confermare');
+      const r = m && m.getBoundingClientRect();
+      const riga = m && m.closest('.mg-riga').getBoundingClientRect();
+      return { fuori, marcatore: Boolean(m && r.width > 40 && r.right <= riga.right) };
+    });
+    registro.controlla('al telefono nessuna riga tagliata e «da confermare» intera', tagli.fuori.length === 0 && tagli.marcatore, JSON.stringify(tagli));
 
     // --- 6 Guasti ----------------------------------------------------------------------------------
     registro.titolo('6 Guasti: SharePoint occupato, lettura negata, una frase per esito');

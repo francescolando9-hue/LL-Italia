@@ -372,7 +372,7 @@ function disegnaArrivato(corpo, dati, pc) {
     }
     corpo.innerHTML = `${scritta}<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
-        <span class="mg-sec mg-tronca">${e([c.fornitore, c.bolla ? `bolla n. ${c.bolla}` : '', c.faseTesto].filter(Boolean).join(' · '))}${daConfermare(c)}</span></span>
+        <span class="mg-sec">${e([c.fornitore, c.bolla ? `bolla n. ${c.bolla}` : '', c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">da confermare</span>' : ''}</span>
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return;
   }
