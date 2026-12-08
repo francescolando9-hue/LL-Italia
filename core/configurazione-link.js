@@ -15,6 +15,13 @@
 // quella che perde un carattere della firma senza dirlo.
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri, naviga } from './router.js';
+import { registrato } from './accesso.js';
+
+// Un dispositivo registrato manda Bolle e Foto dal server dell'app (ponti della
+// 0.58.0) e ha dimenticato gli indirizzi dei flow: dalla 0.59.0 nessun QR e
+// nessun link li rimette (seguito 0.58.0 §8 punto 2). Testi: Designer.
+export const frasePassaDalServer = etichette => `${etichette.join(' e ')} ${etichette.length > 1 ? 'passano' : 'passa'} dal server dell'app: il QR non ${etichette.length > 1 ? 'le' : 'la'} cambia.`;
+export const FRASE_LINK_REGISTRATO = cosa => `Questo dispositivo è registrato: ${cosa} passano dal server dell'app e il link non serve.`;
 
 export function inBase64Url(testo) {
   return btoa(unescape(encodeURIComponent(testo)))
@@ -44,7 +51,11 @@ export function configurazioneTrasferibile(descrittore) {
     // l'elenco). Viaggia nel parametro `l`. Foto e Bolle non lo dichiarano, e
     // per loro link e schermate restano esattamente come prima.
     secondoEndpoint = '',
+    // Bolle e Foto (dalla 0.59.0): sul dispositivo registrato passano dal
+    // server dell'app, e il link non scrive il loro flow. `cosa`: «le bolle».
+    passaDalServer = null, // { cosa, titolo } o null
   } = descrittore;
+  const lasciaStare = () => Boolean(passaDalServer) && registrato();
 
   function linkConfigurazione(correnti) {
     const base = `${location.origin}${location.pathname}`;
@@ -55,6 +66,17 @@ export function configurazioneTrasferibile(descrittore) {
   // --- Ricezione: applica la configurazione arrivata dal link ---------------
 
   function vistaConfigura(el, _sotto, parametri) {
+    if (lasciaStare()) {
+      // Il link non serve e non si applica; non resta nell'indirizzo.
+      pulisciParametri();
+      el.innerHTML = `
+        <section class="scheda" id="link-registrato">
+          <h2>${scappaHtml(passaDalServer.titolo)}</h2>
+          <p>${scappaHtml(FRASE_LINK_REGISTRATO(passaDalServer.cosa))}</p>
+        </section>
+        <a class="btn btn-primario" href="${rotta}">Vai a ${scappaHtml(etichettaModulo)}</a>`;
+      return;
+    }
     let endpoint = '';
     let token = '';
     let secondo = '';
@@ -166,6 +188,8 @@ export function configurazioneTrasferibile(descrittore) {
     applica({ endpoint, token, secondo }) {
       salva({ endpoint, token, ...(secondoEndpoint ? { [secondoEndpoint]: secondo } : {}), ...extraDaSalvare });
     },
+    // Vero se su questo dispositivo il QR completo non deve toccare il modulo.
+    lasciaStare,
     giaConfigurato: () => Boolean(impostazioni().endpoint),
     stessaDestinazione: ({ endpoint }) => impostazioni().endpoint === endpoint,
   };

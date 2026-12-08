@@ -16,6 +16,8 @@ const { linkConfigurazione, vistaConfigura, vistaCondividi, parteCompleta } = co
   // La modalità di prova va spenta su un telefono che viene configurato per il
   // cantiere: accesa, l'app darebbe per inviate bolle che non partono.
   extraDaSalvare: { mock: false },
+  // Sul dispositivo registrato le bolle passano dal server dell'app (0.59.0).
+  passaDalServer: { cosa: 'le bolle', titolo: 'Bolle già collegate' },
 });
 
 // La parte del modulo nel QR completo (dalla 0.46.0): la chiave `b` è il suo
