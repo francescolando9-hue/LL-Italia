@@ -23,6 +23,7 @@ const PREFISSO_QR_STATO_FATTURE = 'LLISF1';
 const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
 const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
 const SECONDO_TOCCO_MS = 5000;
+export const FRASE_NOME_MANCANTE = 'Scrivi il nome.';
 const SALVATO_MS = 3000;
 // Con un invito aperto da qui, il gestionale rilegge l'elenco ogni 10 secondi:
 // usato, il riquadro sparisce e il dispositivo nuovo compare (Designer, 19:44).
@@ -779,6 +780,13 @@ export async function vistaGestione(el) {
       conferma.onclick = async () => {
         const form = el.querySelector('#g-form-aggiungi');
         const tipo = (el.querySelector('[data-tipo][aria-checked="true"]') || {}).dataset.tipo || 'persona';
+        // Il nome vuoto si dice qui, senza andare al server (dalla 0.62.0, prova a
+        // occhi nuovi, rilievo 67: tornava «payload_incompleto, HTTP 400»).
+        if (!el.querySelector('#g-nuovo-nome').value.trim()) {
+          esitoSotto(form, FRASE_NOME_MANCANTE);
+          el.querySelector('#g-nuovo-nome').focus();
+          return;
+        }
         conferma.disabled = true;
         try {
           const r = await chiamaAccesso('persona', {

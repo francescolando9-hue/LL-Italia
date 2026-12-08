@@ -19,6 +19,8 @@
 //      (nuovo), che richiude senza un salvataggio nuovo;
 //  63  G valida l'unica fattura da fare: la barra sopra la scheda dice «0 da
 //      fare» come la striscia (nuovo: diceva «1 di 1 da fare»);
+//  67  gestionale, «Aggiungi» a nome vuoto: «Scrivi il nome.» (nuovo: tornava
+//      «payload_incompleto, HTTP 400» dal server), nessuna persona nuova;
 //   0  nessun errore in console oltre ai rifiuti voluti.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -217,6 +219,18 @@ module.exports = {
     const striscia = (await testo(g, '#sf-striscia')).trim();
     const nStriscia = (striscia.match(/(\d+) da fare/) || [])[1];
     registro.controlla(`barra «${posizione}» e striscia «${striscia}»: stesso numero da fare`, nStriscia !== undefined && posizione === `${nStriscia} da fare`, `${posizione} | ${striscia}`);
+
+    // --- 67 Gestionale: «Aggiungi» a nome vuoto -------------------------------------------
+    registro.titolo('67 Gestionale: «Aggiungi» a nome vuoto dice «Scrivi il nome.» senza andare al server');
+    await vai(F, '#/gestione', '#g-aggiungi');
+    await f.click('#g-aggiungi');
+    await f.waitForSelector('#g-aggiungi-conferma');
+    const richiestePrima = persone.length;
+    await f.click('#g-aggiungi-conferma');
+    await f.waitForTimeout(800);
+    const esito67 = (await testo(f, '#g-esito-aggiungi')).trim();
+    registro.controlla('a video «Scrivi il nome.», senza codici', esito67 === 'Scrivi il nome.', esito67);
+    registro.controlla('nessuna persona nuova', (await identita.elencoPersone()).length === richiestePrima);
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
