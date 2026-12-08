@@ -41,6 +41,7 @@ import {
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
+import { confermaFatto } from '../../core/conferma.js';
 import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma,
 } from '../../core/dati-tecnici.js';
@@ -455,7 +456,7 @@ function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
@@ -598,8 +599,9 @@ export function contaPerCantiere(segnalazioni, nome) {
   return [...conti.values()].sort((a, b) => String(a.commessa).localeCompare(String(b.commessa)));
 }
 
-// I filtri dell'elenco di un cantiere. Ognuno ha le sue opzioni, ricavate
-// dalle aperte di quel cantiere, e la sua prova; si combinano (vale la
+// I filtri «Tocca a» e «Alloggio» dell'elenco unico (da-pc.js, che scrive i testi
+// dei menù). Ognuno ha le sue opzioni, ricavate
+// dalle segnalazioni dello stato e del cantiere scelti, e la sua prova; si combinano (vale la
 // segnalazione che passa tutti). Il valore '' è sempre «Tutti».
 //
 // Posto per il terzo filtro: «a carico di» (l'impresa), che arriverà col campo
@@ -610,7 +612,7 @@ const ETICHETTE_ZONA = { pc: 'Parti comuni', tc: 'Tutto il cantiere' };
 export const FILTRI = [
   {
     chiave: 'tocca',
-    etichetta: 'A chi tocca',
+    etichetta: 'Tocca a',
     opzioni(aperte, nome) {
       const persone = [...new Set(aperte.map(s => s.toccaA).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       return persone.map(p => ({ valore: p, testo: p === nome ? `${p} (tu)` : p }));
@@ -994,10 +996,11 @@ function vistaNuova(el) {
     bottone.disabled = true;
     fermaDettatura();
     try {
-      await coda.accoda({
+      const passo = await coda.accoda({
         azione: 'apertura', autore: io(), passaA, titolo, testo,
         commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob), todo,
       });
+      aperturaDaConfermare = passo.id;
     } catch (e) {
       bottone.disabled = false;
       return mostra(messaggioSalvataggio(e, 'la segnalazione'));
@@ -1259,8 +1262,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     azzeraFoto();
     invio.avvia();
     if (annullabile) {
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, avvia: () => invio.avvia() })
-        .catch(() => {});
+      // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
@@ -1433,7 +1436,22 @@ const pc = creaVistaPc({
   vistaNuova: el => vistaNuova(el),
 });
 
-invio.alCambiamento(() => { ridisegna(); avvisaBarra(); });
+// «Segnalazione inviata.» (P13, testo deciso dal Designer): si dice quando il
+// server ha confermato l'apertura, non al tocco — senza rete l'apertura è solo
+// in coda, e «inviata» sarebbe falso. Se arriva mentre si è altrove, non si dice.
+let aperturaDaConfermare = '';
+async function confermaApertura() {
+  if (!aperturaDaConfermare) return;
+  const passo = (await coda.elenca()).find(r => r.id === aperturaDaConfermare);
+  if (!passo) { aperturaDaConfermare = ''; return; }
+  if (passo.stato !== 'inviata') return;
+  aperturaDaConfermare = '';
+  if (passo.esitoServer && passo.esitoServer !== 'ok' && passo.esitoServer !== 'gia_presente') return;
+  if (inVista()) confermaFatto({ frase: FRASE_SEGNALAZIONE_INVIATA, paginaDove: ROTTA });
+}
+export const FRASE_SEGNALAZIONE_INVIATA = 'Segnalazione inviata.';
+
+invio.alCambiamento(() => { ridisegna(); avvisaBarra(); confermaApertura().catch(() => {}); });
 
 export default {
   id: 'segnalazioni',

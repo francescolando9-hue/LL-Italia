@@ -744,10 +744,17 @@ module.exports = {
       await f.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=MNG`);
       await f.waitForSelector('#pc-gruppi a.segn-riga');
       registro.controlla('#/segnalazioni/cantiere?c=MNG: l\'elenco unico già filtrato su MNG', (await f.$eval('#pc-f-commessa', s => s.value)) === 'MNG');
+      await f.selectOption('#pc-f-alloggio', 'u:7B');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-alloggio').value === 'u:7B', 'alloggio 7B prima della scheda');
       await f.click('#pc-gruppi a.segn-riga');
       await f.waitForSelector('#segn-titolo-scheda');
       registro.controlla('il tocco apre la scheda, col titolo in testa', (await f.textContent('#segn-titolo-scheda')).trim().length > 0
         && (await f.$$('#torna-cantiere')).length === 1);
+      // Revisione B, osservazione 2: tornando dalla scheda allo stesso cantiere i filtri restano.
+      await f.click('#torna-cantiere');
+      await f.waitForSelector('#pc-f-alloggio');
+      const tornati = await f.evaluate(() => ({ c: document.querySelector('#pc-f-commessa').value, a: document.querySelector('#pc-f-alloggio').value }));
+      registro.controlla('«Torna» dalla scheda: cantiere MNG e alloggio 7B ancora scelti', tornati.c === 'MNG' && tornati.a === 'u:7B', JSON.stringify(tornati));
       await f.goto(`${app.indirizzo}/index.html#/home`);
       await f.waitForSelector('#tocca-a-te', { timeout: 30000 });
       // textContent e non innerText: dalla 0.51.0 le righe normali stanno sotto

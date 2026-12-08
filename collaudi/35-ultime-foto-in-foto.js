@@ -99,7 +99,7 @@ module.exports = {
     await pagina.$eval('#ultime-foto', b => b.scrollIntoView({ block: 'center' }));
     await schermata(pagina, '01-foto-con-ultime-foto');
     await pagina.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MAR');
-    await pagina.waitForSelector('#segn-cantiere, #segn-cantieri, .scheda');
+    await pagina.waitForSelector('#pc-elenco [data-pc-filtro]');
     await pagina.waitForTimeout(500);
     registro.controlla('in Segnalazioni › MAR il pulsante non c’è più', (await pagina.$('#ultime-foto')) === null);
 

@@ -285,7 +285,7 @@ async function apriScatto() {
   try {
     esito = await apriFotocamera({
       titolo: 'Fotografa la bolla',
-      suggerimento: 'Scatta una pagina dopo l’altra, poi tocca Fine.',
+      suggerimento: 'Fotografa una pagina dopo l’altra, poi tocca Fine.',
     });
   } catch (errore) {
     // Fotocamera interna non disponibile o permesso negato: si ripiega su

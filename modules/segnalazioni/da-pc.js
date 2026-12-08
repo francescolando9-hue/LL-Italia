@@ -219,7 +219,9 @@ export function creaVistaPc(c) {
   // #/segnalazioni/cantiere?c=MNG[&tocca=me]: l'elenco già filtrato.
   async function vistaCantiere(el, parametri) {
     const commessa = parametri.get('c') || '';
-    filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
+    // Lo stesso cantiere di prima (si torna dalla sua scheda): i filtri restano. Un
+    // cantiere diverso riparte dalle aperte (revisione B, osservazione 2).
+    if (filtri.commessa !== commessa) filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
     if (parametri.get('tocca') === 'me' && c.io()) filtri.tocca = c.io();
     scorrimento = 0;
     await vistaElenco(el);

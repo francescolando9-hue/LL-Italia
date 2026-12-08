@@ -431,7 +431,7 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
 - **«Deve passare a» dal gestionale** (punto 3; Francesco, 08/12/2026: «Sì, dal gestionale»). Un dispositivo registrato offre le persone attive con le Segnalazioni, più la Riunione (`destinatariSegnalazioni` in `funzioni/src/identita.js`); il server rifiuta un nome fuori elenco con `destinatario_non_ammesso`. Un dispositivo non registrato tiene l'elenco fisso, e lì il server non controlla.
 - **Chi non firma non vede Bolle e Foto** (rilievo 4): la Riunione non ha le due tessere; aperte da un indirizzo, le pagine dicono ancora «non firma».
 - **Stessi nomi dei campi** (rilievo 21): «Indirizzo di invio (URL)» e «Codice di accesso» in Bolle, Foto e Segnalazioni. Su un dispositivo registrato la riga «L'app usa questo nome…» spiega perché la tendina del nome non c'è più (rilievo 11).
-- **Gestionale** (rilievi 67, 68, 69, 73): «Scrivi il nome.» senza andare al server; una riga spiega Persona e Servizio, una moduli e ruoli; il registro traduce le chiavi in parole («Operaio Prova: «Apre segnalazioni» acceso»), anche per le righe già scritte.
+- **Gestionale** (rilievi 67, 68, 69, 73): «Scrivi il nome.» senza andare al server; una riga spiega Persona e Uso condiviso, una moduli e ruoli; il registro traduce le chiavi in parole («Operaio Prova: «Apre segnalazioni» acceso»), anche per le righe già scritte.
 - **«Funzionamento offline»** (rilievo 15): una frase per caso: browser senza service worker, pagina aperta scavalcandolo, ancora in installazione, attivo.
 - **Decisioni di Francesco dell'08/12/2026 (23:40).**
   - «Fotografa» ovunque.
@@ -459,6 +459,14 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
 - Le altre frasi della prova (rilievi 1, 2, 3, 7, 9, 10, 14, 16, 17, 18, 19, 23, 25, 31, 43, 44, 45, 46, 48, 50, 58, 59, 61, 63, 66, 71, 72, 75) sono elencate, una per commit, nella storia del ramo.
 
 **Prova da telefono:** fotografa due bolle e tocca «Invia» senza scegliere. L'app deve scorrere alla domanda «Queste 2 foto sono:». Scegli «2 bolle diverse» e invia; nello storico devono comparire due righe. Poi, da un PC non registrato, apri Impostazioni → «Collega questo dispositivo», incolla un testo qualsiasi e tocca «Collega»: sotto il campo deve comparire «Questo non è un link d'invito…».
+
+**Prova da telefono (Segnalazioni).**
+- **Elenco (P15).** Apri Segnalazioni: in testa ci sono «Tocca a te», «Nuova segnalazione» e i filtri Cantiere, Stato, Tocca a, Alloggio. Non c'è più il passo della scelta del cantiere. Scegli un cantiere e un alloggio, apri una segnalazione e torna indietro: i due filtri devono essere ancora quelli.
+- **«Annulla».** Su una segnalazione che tocca a te, scegli a chi passarla e tocca «Passa».
+  - Sopra l'elenco compare «Passata a [nome].» con «Annulla 5». Toccalo prima che arrivi a 0: la frase diventa «Annullato: la segnalazione resta com'era.» e la segnalazione è ancora tua.
+  - Rifallo senza toccare «Annulla»: dopo 5 secondi il pulsante sparisce e la frase resta finché non lasci la pagina.
+  - Rifallo in modalità aereo: il passo resta fra «Da inviare» e parte quando torna la rete, una volta sola.
+- **«Risolto, chiudi».** Su una segnalazione che non tocca a te, e senza essere chi amministra, il pulsante non c'è.
 
 ## Collaudi
 
