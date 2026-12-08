@@ -167,7 +167,18 @@ export function progressivoRaggiunto() {
 // Resta comunque un invio per pagina — il contratto è un file per richiesta —
 // e ogni pagina consuma il suo progressivo, così il controllo di continuità
 // non cambia: una pagina mai arrivata è un buco come qualsiasi altro.
-export async function confermaBozze(cantiere, autore, unaSolaBolla = false, fase = '') {
+// Le conferme si fanno una alla volta (dalla 0.62.0, prova, rilievi 29–30): con
+// un doppio tocco su Invia due conferme leggevano la stessa bozza, riservavano
+// due numeri e ne scrivevano uno solo; il numero saltato restava un buco e
+// «scattate» contava una foto in più. In fila, la seconda non trova più bozze.
+let filaConferme = Promise.resolve();
+export function confermaBozze(cantiere, autore, unaSolaBolla = false, fase = '') {
+  const turno = filaConferme.then(() => confermaBozzeOra(cantiere, autore, unaSolaBolla, fase));
+  filaConferme = turno.catch(() => {});
+  return turno;
+}
+
+async function confermaBozzeOra(cantiere, autore, unaSolaBolla, fase) {
   const bozze = (await elenca()).filter(r => r.stato === 'bozza');
   if (bozze.length === 0) return 0;
   const primo = await riservaProgressivi(bozze.length);
