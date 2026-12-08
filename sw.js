@@ -24,6 +24,7 @@ const RISORSE = [
   './core/barra-moduli.js',
   './core/tema.js',
   './core/app.js',
+  './core/modulo-non-attivo.js',
   './core/router.js',
   './core/home.js',
   './core/impostazioni.js',

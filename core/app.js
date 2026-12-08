@@ -13,7 +13,8 @@ import { alCambioDiSchermo } from './schermo.js';
 import { montaBarraModuli } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
-import { ricontrollaAccesso } from './accesso.js';
+import { ricontrollaAccesso, registrato } from './accesso.js';
+import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -51,8 +52,19 @@ registraRotta('#/gestione', el => vistaGestione(el));
 // moduli servono per salvare l'indirizzo delle funzioni che il link porta.
 registraRotta('#/invito', (el, _sotto, parametri) => vistaInvito(el, moduli, parametri));
 impostaGuardia(guardiaRegistrazione);
+// Dalla 0.62.0 (prova a occhi nuovi, rilievo 66): su un dispositivo registrato
+// le pagine di un modulo che la persona non ha non si aprono nemmeno scrivendo
+// l'indirizzo a mano. Il server rifiuta già gli invii (`modulo_spento`); qui si
+// chiude l'interfaccia. Chi decide è il descrittore (`visibile()`), come per la
+// barra e la home: la shell non sa perché un modulo è spento.
 for (const modulo of moduli) {
-  modulo.registra(registraRotta);
+  modulo.registra((prefisso, render) => registraRotta(prefisso, (el, ...resto) => {
+    if (registrato() && !moduloVisibile(modulo)) {
+      vistaModuloNonAttivo(el, modulo);
+      return;
+    }
+    render(el, ...resto);
+  }));
 }
 
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
