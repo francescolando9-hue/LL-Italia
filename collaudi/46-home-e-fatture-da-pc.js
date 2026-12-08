@@ -292,6 +292,16 @@ module.exports = {
         registro.controlla('«Cantiere: tutti ▾» e «Stato: tutti ▾», alti 56', fascia.chip.length === 2 && fascia.chip[0].testo === 'Cantiere: tutti' && fascia.chip[1].testo === 'Stato: tutti' && fascia.chip.every(c => c.segno === '▾' && c.h >= 56), JSON.stringify(fascia.chip));
         registro.controlla('il campo «Fornitore» e «Cerca» pieno blu alto 56', /^Fornitore/.test(fascia.fornitore) && fascia.cerca >= 56);
         registro.controlla('sotto la fascia «Una fattura su più cantieri si trova sotto il cantiere principale.»; nessun risultato prima di cercare', fascia.nota === 'Una fattura su più cantieri si trova sotto il cantiere principale.' && !fascia.tabella);
+        // 0.58.1: il menù «Stato» ha sei scelte, in quest'ordine (Francesco,
+        // 08/12/2026, «Quattro più note credito»). La funzione finta manda
+        // ancora 8 valori, come un server non aggiornato: l'app mostra le sue
+        // scelte e basta, e «Scaduta, autorizzata» sta dentro «Scaduta».
+        const menuPc = await p.$$eval('#sf-stato option', o => o.map(x => [x.value, x.textContent.trim()]));
+        registro.dice('menù Stato da PC', JSON.stringify(menuPc));
+        registro.controlla('0.58.1 PC: il menù Stato ha le 6 scelte nell’ordine (tutti, Da pagare, Autorizzata, Scaduta, Pagata, Nota di credito)', JSON.stringify(menuPc) === JSON.stringify([
+          ['', 'Stato: tutti'], ['Da pagare', 'Stato: Da pagare'], ['Autorizzata, ancora da pagare', 'Stato: Autorizzata, ancora da pagare'],
+          ['Scaduta', 'Stato: Scaduta'], ['Pagata', 'Stato: Pagata'], ['Nota di credito', 'Stato: Nota di credito'],
+        ]), JSON.stringify(menuPc));
 
         await p.fill('#sf-fornitore', 'Al');
         await p.press('#sf-fornitore', 'Enter');
@@ -493,6 +503,11 @@ module.exports = {
         await t.pagina.waitForSelector('#sf-cantiere', { timeout: 15000 });
         const v = await t.pagina.evaluate(() => ({ pc: document.querySelectorAll('.sf-pc, .sf-tabella').length, campo: Boolean(document.querySelector('.campo #sf-cantiere')) }));
         registro.controlla('390: la ricerca del telefono, senza tabella', v.pc === 0 && v.campo, JSON.stringify(v));
+        const menuTel = await t.pagina.$$eval('#sf-stato option', o => o.map(x => [x.value, x.textContent.trim()]));
+        registro.controlla('0.58.1 telefono: il menù Stato ha le 6 scelte nell’ordine, anche se il server ne manda 8', JSON.stringify(menuTel) === JSON.stringify([
+          ['', 'Tutti gli stati'], ['Da pagare', 'Da pagare'], ['Autorizzata, ancora da pagare', 'Autorizzata, ancora da pagare'],
+          ['Scaduta', 'Scaduta'], ['Pagata', 'Pagata'], ['Nota di credito', 'Nota di credito'],
+        ]), JSON.stringify(menuTel));
         await t.pagina.selectOption('#sf-cantiere', 'MNG');
         await t.pagina.click('#sf-cerca');
         await t.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 10000 });

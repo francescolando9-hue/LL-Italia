@@ -383,6 +383,18 @@ Nello Stato fatture il campo «Fornitore» trova il fornitore con un pezzo qualu
 
 **Prova da telefono:** Stato fatture → Fornitore. Scrivi un pezzo dal mezzo del nome di un fornitore noto: deve trovarlo. Poi scrivi «zzzz»: deve rispondere «Nessun fornitore con «zzzz».».
 
+## Sei scelte nel filtro «Stato» (dalla 0.58.1)
+
+Francesco, 08/12/2026, guardando il filtro sul telefono: troppe scelte, che confondono. Col riquadro ha scelto «Quattro più note credito», e gli altri valori restano nella lista. Il menù «Stato», al telefono e da PC, ha solo: Tutti gli stati, Da pagare, Autorizzata, ancora da pagare, Scaduta, Pagata, Nota di credito.
+
+- **«Scaduta» comprende anche «Scaduta, autorizzata».** Il server mette nel filtro `(Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')`, sulla colonna indicizzata, a ogni pagina («Altre» compresa): `VALORI_DEL_FILTRO` in `funzioni/src/lista-stato-fatture.js`.
+- **La lista e i suoi valori non cambiano** (sono dell'area Fatture): `STATI` resta l'elenco dei dieci valori. Le fatture con «Annullata», «Nulla da pagare», «Chiedere a Contabilità», «Fuori da Matrix» e «Scaduta, autorizzata» si vedono con «Tutti gli stati», e sulla scheda lo stato resta scritto com'è, con colori e segni di prima.
+- **Le scelte:** `STATI_FILTRO`, uguale nelle funzioni e nell'app (`modules/stato-fatture/servizio.js`). La funzione `stato` manda queste; l'app tiene solo queste, nel loro ordine, anche se un server non aggiornato manda la lista intera.
+- **Un valore fuori dalle scelte** (un'app vecchia): `400 stato_non_filtrabile`, con la frase «Questo stato non si sceglie più nel filtro: scegli uno stato del menù, o «Tutti gli stati».».
+- **Collaudi:** `funzioni/collaudi/stato-fatture.test.js` (0.58.1, «Scaduta» su 6.000 righe pagina per pagina), collaudo 42 (menù e seconda pagina al telefono) e 46 (menù da PC e al telefono con un server che manda 8 valori).
+
+**Prova da telefono:** Stato fatture → Stato. Devono esserci sei scelte. Scegli «Scaduta» e tocca «Altre»: devono comparire anche le «Scaduta, autorizzata».
+
 ## Bolle e Foto dietro la firma (dalla 0.58.0)
 
 Specifica «identità per dispositivo e gestionale», §4 e §8 punto 2 (fase 2). Lato server i ponti `bolle` e `foto` (`funzioni/src/ponte.js`); lato app `core/ponte.js`.

@@ -37,6 +37,20 @@ export function salvaStatoLocale(modifiche) {
   return dati;
 }
 
+// --- Le scelte del filtro «Stato» (dalla 0.58.1), in quest'ordine, dopo
+// «Tutti gli stati». Francesco, 08/12/2026: «Non avevamo deciso di avere da
+// pagare, pagato, autorizzato ma non pagato e scaduto? […] se vogliamo tenere
+// anche le note di credito, va bene»; col riquadro «Quattro più note credito».
+// «Scaduta» comprende anche «Scaduta, autorizzata»: lo fa il server, in OR.
+// Le fatture con gli altri valori della lista si vedono con «Tutti gli stati».
+// Il server manda le sue (`stati`); il menù tiene solo queste, nel loro
+// ordine, anche se un server non aggiornato manda la lista intera.
+export const STATI_FILTRO = ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Pagata', 'Nota di credito'];
+export function statiDelMenu(info) {
+  const dalServer = Array.isArray(info && info.stati) ? info.stati : [];
+  return STATI_FILTRO.filter(s => dalServer.includes(s));
+}
+
 // --- Le frasi: una per caso (regola «un messaggio d'errore dice il caso
 // preciso»). Il collaudo 42 controlla che ogni esito che la funzione può dare
 // abbia la sua.
@@ -62,6 +76,8 @@ export const FRASI = {
   amministratore_non_revocabile: 'Il telefono di Francesco non si revoca da qui.',
   filtro_mancante: 'Scegli almeno un cantiere, uno stato o un fornitore.',
   fornitore_corto: 'Per il fornitore scrivi almeno 3 lettere.',
+  // Dalla 0.58.1 il filtro Stato ha solo le scelte del menù (STATI_FILTRO).
+  stato_non_filtrabile: 'Questo stato non si sceglie più nel filtro: scegli uno stato del menù, o «Tutti gli stati».',
   // Dalla 0.58.0 il fornitore si cerca da qualsiasi parte del nome: il server
   // dice se non ne trova nessuno o ne trova troppi, col testo cercato.
   fornitore_nessuno: 'Nessun fornitore con «{cercato}».',

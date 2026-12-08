@@ -25,7 +25,7 @@ import { registrato, statoAccesso, aggiornaAccesso } from '../../core/accesso.js
 import { daPc } from '../../core/schermo.js';
 import { vistaRicercaPc } from './da-pc.js';
 import {
-  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI, tipoAvviso,
+  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, disponibile, FRASI, tipoAvviso, statiDelMenu,
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
@@ -196,11 +196,12 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
-      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
     }, { filtri: iniziali });
     return;
   }
-  const stati = Array.isArray(info && info.stati) ? info.stati : [];
+  // Dalla 0.58.1 le sei scelte del filtro (servizio.js, STATI_FILTRO).
+  const stati = statiDelMenu(info);
   let filtri = iniziali;
   let mostrate = 0;
   let viste = [];

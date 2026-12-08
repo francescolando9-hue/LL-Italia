@@ -82,7 +82,8 @@ export function fraseAggiornata(valore) {
 }
 
 export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
-  const stati = Array.isArray(info && info.stati) ? info.stati : [];
+  // Dalla 0.58.1 le stesse scelte del telefono (servizio.js, STATI_FILTRO).
+  const stati = c.statiDelMenu(info);
   let filtri = iniziali;
   let righe = [];
   let ordine = ORDINE_INIZIALE;
