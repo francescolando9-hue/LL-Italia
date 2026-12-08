@@ -282,16 +282,24 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, or
   // la precedente deve essere dello stesso fornitore e non più recente. Il
   // controllo del giro si fa PRIMA di leggere la lista e il file.
   async function copia(d, c, log) {
-    const no = rifiutoDi(c);
-    if (no) return no;
-    if (!copie) return risposta(503, { esito: 'validazione_non_configurata' });
     const p = d.parametri || {};
+    const senzaGirata = p.girata === undefined || p.girata === null || p.girata === '';
+    // Dalla 0.61.0 (Francesco, 08/12/2026: «Tutti dovrebbero poterle vedere»):
+    // da «Cerca le fatture» chi ha il modulo Stato fatture legge la copia di
+    // qualsiasi fattura, come la trova nella ricerca. `statoFatture` è già
+    // falso per la persona disattivata. Chi valida soltanto: solo le girate.
+    const daCerca = senzaGirata && c.statoFatture;
+    if (!daCerca) {
+      const no = rifiutoDi(c);
+      if (no) return no;
+    }
+    if (!copie) return risposta(503, { esito: 'validazione_non_configurata' });
     const chiave = chiaveDi(p);
     if (!chiave) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
-    const girata = p.girata === undefined || p.girata === null || p.girata === '' ? chiave : chiaveDi({ chiave: p.girata });
+    const girata = senzaGirata ? chiave : chiaveDi({ chiave: p.girata });
     if (!girata) return risposta(400, { esito: 'payload_incompleto', campo: 'girata' });
     try {
-      if (!c.amministra && !(await giroA(girata, c.persona.id))) {
+      if (!c.amministra && !daCerca && !(await giroA(girata, c.persona.id))) {
         log.accesso(`copia rifiutata impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)}`);
         return risposta(403, { esito: 'non_girata' });
       }

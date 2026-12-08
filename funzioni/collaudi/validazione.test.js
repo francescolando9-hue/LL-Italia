@@ -382,6 +382,31 @@ test('la copia: a chi è girata sì, agli altri no e senza leggere niente; le pr
   assert.equal(f.stato, 200, 'chi amministra legge qualsiasi fattura');
 });
 
+// Dalla 0.61.0 (decisione di Francesco del 08/12/2026: «Tutti dovrebbero
+// poterle vedere»): da «Cerca le fatture» chi ha il modulo Stato fatture legge
+// la copia di qualsiasi fattura, senza giro. Chi valida soltanto resta com'era.
+test('la copia da «Cerca»: chi ha Stato fatture sì, chi valida soltanto no, la persona disattivata no', async () => {
+  const env = await ambiente();
+  const k1 = env.finta.righe[3000];
+  const altra = env.finta.righe.find(r => r.Title !== k1.Title && r.Fattura);
+  const r = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.equal(r.stato, 200, 'chi ha Stato fatture legge una fattura non girata');
+  assert.equal(Buffer.from(r.binario.slice(0, 5)).toString(), '%PDF-');
+  assert.ok(env.accessi.some(a => a.startsWith('copia ') && a.includes('Lettrice Erre')), 'la lettura è nel registro');
+
+  const prima = env.copieFinte.letti.length;
+  const g = await env.chiama(env.G, 'copia', { chiave: altra.Chiave });
+  assert.deepEqual([g.stato, g.corpo.esito], [403, 'non_girata'], 'chi valida soltanto: solo le girate');
+  const p = await env.identita.persona(env.id('Lettrice Erre'));
+  await env.identita.salvaPersona({ ...p, attiva: false });
+  const spenta = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.deepEqual([spenta.stato, spenta.corpo.esito], [403, 'persona_non_attiva']);
+  await env.identita.salvaPersona({ ...p, attiva: true, moduli: ['bolle'] });
+  const senzaModulo = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.equal(senzaModulo.stato, 403, 'senza il modulo Stato fatture no');
+  assert.equal(env.copieFinte.letti.length, prima, 'ai rifiutati nessuna lettura della copia');
+});
+
 test('la copia: i casi del file, ognuno col suo esito', async () => {
   const env = await ambiente();
   const senza = env.finta.righe.find(r => !r.Fattura);
