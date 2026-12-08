@@ -399,7 +399,7 @@ module.exports = {
         const alfa = tab.righe.find(r => r.celle[0] === 'Alfa Laterizi Srl');
         registro.controlla('la fattura senza copia leggibile non ha niente nella colonna azione', beta && beta.pulsante === null && beta.vuotaAzione);
         registro.controlla('«Apri la fattura» apre l’indirizzo della colonna Fattura in una pagina nuova, alto 56', alfa && alfa.pulsante && alfa.pulsante.testo === 'Apri la fattura' && alfa.pulsante.href === 'https://esempio.invalid/fatture/prova-156.pdf' && alfa.pulsante.target === '_blank' && alfa.pulsante.h >= 56, JSON.stringify(alfa && alfa.pulsante));
-        registro.controlla('Alfa: 18/11/2026, 4.180,50 €, Pagata, pagata il 30/11/2026', alfa && alfa.celle.join('|') === 'Alfa Laterizi Srl|156/A|18/11/2026|4.180,50 €|Pagata|30/11/2026', alfa && alfa.celle.join('|'));
+        registro.controlla('Alfa: 18/11/2026, 4.180,50 (colonna «Importo €», P10), Pagata, pagata il 30/11/2026', alfa && alfa.celle.join('|') === 'Alfa Laterizi Srl|156/A|18/11/2026|4.180,50|Pagata|30/11/2026', alfa && alfa.celle.join('|'));
 
         await p.click('#sf-altre');
         await p.waitForFunction(() => document.querySelectorAll('#sf-elenco tr').length === 4);

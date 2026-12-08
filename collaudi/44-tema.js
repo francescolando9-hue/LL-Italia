@@ -540,7 +540,7 @@ module.exports = {
           const f = riga.querySelector('.segn-freccia');
           const r = riga.getBoundingClientRect();
           const q = f ? f.getBoundingClientRect() : null;
-          return { c: riga.className.replace('segn-riga ', ''), vera: Boolean(f), primaRiga: q ? q.top - r.top < 30 : false, adestra: q ? r.right - q.right < 12 : false, pseudo: getComputedStyle(riga, '::after').content !== 'none' };
+          return { c: riga.className.replace('segn-riga ', ''), vera: Boolean(f), primaRiga: q ? q.top - r.top < 30 : false, adestra: q ? (r.right - parseFloat(getComputedStyle(riga).paddingRight)) - q.right < 12 : false, pseudo: getComputedStyle(riga, '::after').content !== 'none' };
         }));
         registro.controlla(`tema ${tema} a ${w}×${h}: la freccia › è un elemento vero, a destra sulla prima riga (${frecce.length} righe con la pillola)`, frecce.length === 4 && frecce.every(x => x.vera && x.primaRiga && x.adestra && !x.pseudo), JSON.stringify(frecce.filter(x => !(x.vera && x.primaRiga && x.adestra && !x.pseudo))));
         const nPillole = await t.pagina.$$eval('#prova-pillole .sf-stato, #prova-pillole .badge, #prova-pillole .segn-attesa', e => e.length);

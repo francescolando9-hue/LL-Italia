@@ -37,8 +37,8 @@
   /* Spento: bordo da 2 px come i campi (C11). Acceso (S2, 0.62.0, come la scelta
      di V4): bordo 2 app-bordo-azione, fondo app-tenue, testo 600, la spunta di 20
      prima del testo e il contatore; niente blu pieno. */
-  .pc-testa-riga .pc-tocca { display: inline-flex; align-items: center; gap: 8px; background: var(--app-scheda); border: 2px solid var(--app-bordo-campo); color: var(--app-testo); font-size: 17px; }
-  .pc-testa-riga .pc-tocca[aria-pressed="true"] { background: var(--app-tenue); border: 2px solid var(--app-bordo-azione); color: var(--app-testo); font-weight: 600; }
+  .pc-testa-riga .pc-tocca { display: inline-flex; align-items: center; gap: 8px; background: var(--app-scheda); border: 1px solid var(--app-bordo-campo); color: var(--app-testo); font-size: 17px; }
+  .pc-testa-riga .pc-tocca[aria-pressed="true"] { background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); color: var(--app-testo); font-weight: 600; }
   .pc-tocca-spunta { font-weight: 600; font-size: 20px; line-height: 1; color: var(--app-bordo-azione); }
   /* S3: i filtri in griglia di due colonne, 8 px fra l'uno e l'altro. */
   .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
