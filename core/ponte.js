@@ -73,6 +73,12 @@ export function etichettaEndpoint(servizio) {
   return indirizzoPonte(servizio) ? 'Endpoint di invio (URL), di riserva' : 'Endpoint di invio (URL)';
 }
 
+// La riga d'aiuto sotto l'indirizzo del flow (0.59.0, Designer): col ponte il
+// campo è di riserva e la riga dice quando serve; senza, `normale`.
+export function aiutoEndpoint(servizio, normale) {
+  return indirizzoPonte(servizio) ? 'Serve solo se il server dell’app non risponde.' : normale;
+}
+
 // Il corpo per il ponte: il codice dell'app al posto del token del flow, e la
 // firma del dispositivo se è registrato. Va chiamata a OGNI tentativo: la firma
 // porta un istante e un nonce che il server accetta una volta sola.

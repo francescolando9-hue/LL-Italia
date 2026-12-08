@@ -11,7 +11,7 @@
 import { scappaHtml } from './impostazioni.js';
 import { naviga } from './router.js';
 import {
-  statoAccesso, registrato, amministra, chiediRegistrazione, aggiornaAccesso, accessoDisponibile, fraseAccesso, FRASI_ACCESSO,
+  statoAccesso, registrato, amministra, chiediRegistrazione, aggiornaAccesso, accessoDisponibile, avvisoBreve, FRASI_ACCESSO,
   tipoDispositivo, chiamaAccesso, salvaStatoAccesso, soloRegistratiAcceso,
 } from './accesso.js';
 import { chiaveTelefono } from './chiave-telefono.js';
@@ -162,7 +162,9 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       }
       vistaRegistrazione(el, '', new URLSearchParams());
     } catch (e) {
-      esito.innerHTML = `<p class="avviso avviso-errore" id="reg-errore">${scappaHtml(e.caso === 'rete' ? FRASE_RICHIESTA_SENZA_RETE : fraseAccesso(e))}</p>`;
+      esito.innerHTML = e.caso === 'rete'
+        ? `<p class="avviso avviso-errore" id="reg-errore" data-caso="rete">${scappaHtml(FRASE_RICHIESTA_SENZA_RETE)}</p>`
+        : avvisoBreve('Richiesta non partita: ', e, 'reg-errore');
       chiedi.disabled = nome.value.trim().length < 3;
     }
   });
@@ -226,7 +228,7 @@ async function disegnaAttesa(el, torna) {
       if (!viva()) return;
       if (aMano) {
         nonAncora.classList.add('nascosto');
-        esito.innerHTML = `<p class="avviso avviso-errore">${scappaHtml(fraseAccesso(e))}</p>`;
+        esito.innerHTML = avvisoBreve('Non controllato: ', e, 'reg-errore-controllo');
       }
     }
     if (viva()) {

@@ -120,7 +120,8 @@ async function corpoFoto(risposta) {
   }
   // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
   const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
-  if (identita) throw errore(corpo.esito, `HTTP ${risposta.status}`, identita);
+  // Senza «(HTTP …)» a video dalla 0.59.0: il caso sta in `e.caso`.
+  if (identita) throw errore(corpo.esito, '', identita);
   if (risposta.status === 401) throw errore('token_non_valido', 'HTTP 401');
   if (!risposta.ok && corpo && typeof corpo.esito === 'string') {
     const dettaglio = `HTTP ${risposta.status}${corpo.campo ? `, campo ${corpo.campo}` : ''}`;

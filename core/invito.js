@@ -24,7 +24,7 @@ import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
 import { accessoServer } from './storico-server.js';
 import {
-  registrato, statoAccesso, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, fraseAccesso, FRASI_ACCESSO, tipoDispositivo,
+  registrato, statoAccesso, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, FRASI_ACCESSO, tipoDispositivo,
 } from './accesso.js';
 import { chiaveSupportata } from './chiave-telefono.js';
 import { assicuraStileIdentita, SPUNTA, FRASE_RICHIESTA_SENZA_RETE } from './registrazione.js';
@@ -235,7 +235,9 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
         disegnaCaso(el, CASI_FINALI[e.caso], FRASI_ACCESSO[e.caso], 'invito-caso');
         return;
       }
-      esito.innerHTML = `<p class="avviso avviso-errore" id="invito-errore">${h(e.caso === 'rete' ? FRASE_RICHIESTA_SENZA_RETE : fraseAccesso(e))}</p>`;
+      esito.innerHTML = e.caso === 'rete'
+        ? `<p class="avviso avviso-errore" id="invito-errore" data-caso="rete">${h(FRASE_RICHIESTA_SENZA_RETE)}</p>`
+        : avvisoBreve('Non registrato: ', e, 'invito-errore');
       aggiornaTasto();
       return;
     }

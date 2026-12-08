@@ -126,7 +126,7 @@ async function chiedi(corpo) {
 function rifiutoDi(r) {
   const esito = r && r.dati && r.dati.esito;
   const frase = rifiutoLettura(esito);
-  return frase ? { caso: esito, frase: `${frase} (HTTP ${r.stato})` } : null;
+  return frase ? { caso: esito, frase } : null; // senza «(HTTP …)» dalla 0.59.0
 }
 
 function caso(c, dettaglio = '') {
