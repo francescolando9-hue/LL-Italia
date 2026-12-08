@@ -1,4 +1,4 @@
-// Collaudo 52 — La validazione delle fatture (dalla 0.60.0, specifica del
+// Collaudo 53 — La validazione delle fatture (dalla 0.60.0, specifica del
 // pannello di validazione §3, fase 1; grafica del Designer del 08/12/2026 15:45,
 // decisioni di Francesco del 08/12 15:29 e 15:31).
 //
