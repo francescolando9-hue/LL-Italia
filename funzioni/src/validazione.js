@@ -8,6 +8,8 @@
 //   scheda       { chiave }: la fattura, le sue validazioni, le precedenti dello
 //                stesso fornitore
 //   valida       { chiave, esito, nota?, idEvento }
+//   copia        { chiave, girata? }: il PDF della fattura (o di una precedente),
+//                in binario, senza conservarlo (dalla decisione delle 15:31)
 //
 // Parole di Francesco (08/12/2026): «Giovanni e Domenico e Maurizio dall'app
 // desktop dovrebbero poter validare alcune fatture di loro competenza che io
@@ -27,8 +29,9 @@
 import { firmaDi, ID_PERSONA } from './identita.js';
 import { CHIAVE_FATTURA, causaErroreLista } from './lista-stato-fatture.js';
 import { ESITI, NOTA_MAX, ID_EVENTO, causaErroreValidazioni } from './lista-validazioni.js';
+import { STATO_COPIA } from './copia-fattura.js';
 
-export const AZIONI_VALIDAZIONE = ['validatori', 'gira', 'da-validare', 'scheda', 'valida'];
+export const AZIONI_VALIDAZIONE = ['validatori', 'gira', 'da-validare', 'scheda', 'valida', 'copia'];
 export const MODULO = 'validazione-fatture';
 // Quante fatture al massimo nell'elenco «Da validare» (le più recenti girate).
 export const MAX_ELENCO = 100;
@@ -53,7 +56,7 @@ export function riassumi(righe) {
   return [...coppie.values()];
 }
 
-export function creaValidazione({ lista, validazioni, identita, ora = () => Date.now() }) {
+export function creaValidazione({ lista, validazioni, identita, copie = null, ora = () => Date.now() }) {
   // Chi può usare la validazione, e perché no. `c` è il contesto dell'identità.
   function rifiutoDi(c) {
     if (c.amministra) return null;
@@ -213,18 +216,22 @@ export function creaValidazione({ lista, validazioni, identita, ora = () => Date
     } catch (e) {
       return guastoLista(e, log, 'lista');
     }
-    // Chi non amministra vede le sue righe, non i pareri degli altri.
-    const sue = (c.amministra ? righe : righe.filter(r => r.idPersona === c.persona.id)).filter(r => r.numeroLinea === null).sort(piuRecente);
+    // Sulla fattura girata a lei, chi valida vede anche le validazioni degli
+    // altri (decisione di Francesco del 08/12, riferita dal Designer). La nota
+    // del giro, invece, la legge solo la persona a cui è scritta (e chi amministra).
+    const tutte = righe.filter(r => r.numeroLinea === null).sort(piuRecente);
+    const mia = idPersona => !c.amministra && idPersona === c.persona.id;
     log.accesso(`scheda impronta=${d.impronta} persona=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
     return risposta(200, {
       esito: 'ok',
       amministra: c.amministra,
       fattura,
-      girate: riassumi(sue).filter(x => x.giro).map(x => ({
-        persona: x.persona, idPersona: x.idPersona, giratoDa: x.giro.giratoDa, giratoIl: x.giro.giratoIl, notaGiro: x.giro.nota,
+      girate: riassumi(tutte).filter(x => x.giro).map(x => ({
+        persona: x.persona, idPersona: x.idPersona, mia: mia(x.idPersona), giratoDa: x.giro.giratoDa, giratoIl: x.giro.giratoIl,
+        notaGiro: c.amministra || mia(x.idPersona) ? x.giro.nota : '',
         validazione: x.ultima ? { esito: x.ultima.esito, nota: x.ultima.nota, quando: x.ultima.quando } : null,
       })),
-      storico: sue.filter(r => r.esito).map(r => ({ persona: r.persona, esito: r.esito, nota: r.nota, quando: r.quando })),
+      storico: tutte.filter(r => r.esito).map(r => ({ persona: r.persona, mia: mia(r.idPersona), esito: r.esito, nota: r.nota, quando: r.quando })),
       precedenti,
     });
   }
@@ -269,6 +276,52 @@ export function creaValidazione({ lista, validazioni, identita, ora = () => Date
     }
   }
 
+  // { chiave, girata? }: il PDF della fattura (decisione di Francesco del
+  // 08/12/2026 15:31). Chi non amministra legge la fattura girata a lui o una
+  // delle sue precedenti: per una precedente `girata` è la fattura girata, e
+  // la precedente deve essere dello stesso fornitore e non più recente. Il
+  // controllo del giro si fa PRIMA di leggere la lista e il file.
+  async function copia(d, c, log) {
+    const no = rifiutoDi(c);
+    if (no) return no;
+    if (!copie) return risposta(503, { esito: 'validazione_non_configurata' });
+    const p = d.parametri || {};
+    const chiave = chiaveDi(p);
+    if (!chiave) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    const girata = p.girata === undefined || p.girata === null || p.girata === '' ? chiave : chiaveDi({ chiave: p.girata });
+    if (!girata) return risposta(400, { esito: 'payload_incompleto', campo: 'girata' });
+    try {
+      if (!c.amministra && !(await giroA(girata, c.persona.id))) {
+        log.accesso(`copia rifiutata impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)}`);
+        return risposta(403, { esito: 'non_girata' });
+      }
+    } catch (e) {
+      return guastoValidazioni(e, log, 'validazioni');
+    }
+    let fattura;
+    try {
+      const righe = await lista.perChiavi(girata === chiave ? [chiave] : [chiave, girata]);
+      fattura = righe.find(r => r.chiave === chiave);
+      const base = righe.find(r => r.chiave === girata);
+      if (!fattura || !base) return risposta(404, { esito: 'fattura_non_trovata' });
+      if (girata !== chiave && (fattura.fornitore !== base.fornitore || String(fattura.data) > String(base.data))) {
+        log.accesso(`copia rifiutata (non precedente) impronta=${d.impronta} chiave=${JSON.stringify(chiave)}`);
+        return risposta(403, { esito: 'non_girata' });
+      }
+    } catch (e) {
+      return guastoLista(e, log, 'lista');
+    }
+    try {
+      const byte = await copie.leggi(fattura.fattura);
+      log.accesso(`copia impronta=${d.impronta} persona=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)} byte=${byte.length}`);
+      return { stato: 200, binario: byte, tipo: 'application/pdf' };
+    } catch (e) {
+      log.registra('copia', e);
+      const caso = e && e.caso in STATO_COPIA ? e.caso : 'errore_copia';
+      return risposta(STATO_COPIA[caso], { esito: caso });
+    }
+  }
+
   return {
     async gestisci(d, c, log) {
       switch (d.azione) {
@@ -276,6 +329,7 @@ export function creaValidazione({ lista, validazioni, identita, ora = () => Date
         case 'gira': return gira(d, c, log);
         case 'da-validare': return daValidare(d, c, log);
         case 'scheda': return scheda(d, c, log);
+        case 'copia': return copia(d, c, log);
         default: return valida(d, c, log);
       }
     },

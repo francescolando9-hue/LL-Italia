@@ -38,10 +38,12 @@ import { creaIdentita, creaNonceTabella } from '../src/identita.js';
 import { creaListaStatoFatture, CHIAVE_FATTURA } from '../src/lista-stato-fatture.js';
 import { creaListaValidazioni, NOTA_MAX } from '../src/lista-validazioni.js';
 import { riassumi } from '../src/validazione.js';
+import { creaLettoreCopie, percorsoNellaRaccolta } from '../src/copia-fattura.js';
 import { creaListaFinta } from './lista-finta.js';
 import { creaListaValidazioniFinta } from './lista-validazioni-finta.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0600';
+const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
 let orologio = Date.UTC(2026, 11, 8, 15, 0, 0);
 const nuovoNonce = () => crypto.randomBytes(16).toString('base64url');
 
@@ -94,8 +96,23 @@ async function ambiente() {
   const senzaPersona = await dev('X', null);
   const registro = [];
   const accessi = [];
+  // Le copie leggibili: nella raccolta del sito, come le vere (06/12/2026), con
+  // un PDF inventato per ciascuna; `file` dice cosa risponde il server finto.
+  for (const r of finta.righe) if (r.Fattura) r.Fattura = r.Fattura.replace('http://server-di-prova.invalid/fatture/', `${SITO}/CopieLeggibiliFatture/`);
+  const copieFinte = { letti: [], file: new Map(), guasto: null };
+  const copie = creaLettoreCopie({
+    sito: SITO,
+    massimo: 4096,
+    chiama: async indirizzo => {
+      const percorso = decodeURIComponent(/decodedurl='([^']*)'/.exec(indirizzo)[1]).replace(/''/g, "'");
+      copieFinte.letti.push(percorso);
+      if (copieFinte.guasto) throw copieFinte.guasto;
+      const byte = copieFinte.file.get(percorso) || Buffer.from(`%PDF-1.7\n% copia inventata di ${percorso}\n%%EOF\n`);
+      return { byte: new Uint8Array(byte) };
+    },
+  });
   const sf = creaStatoFatture({
-    identita, lista, validazioni, token: TOKEN,
+    identita, lista, validazioni, copie, token: TOKEN,
     registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), accesso: t => accessi.push(t), ora: () => orologio,
   });
   const chiama = async (devX, azione, parametri) => {
@@ -105,7 +122,7 @@ async function ambiente() {
   // K1: una fattura di un fornitore con molte fatture, a metà dell'elenco.
   const K1 = finta.righe[3000].Chiave;
   return {
-    finta, vfinta, identita, F, G, D, R, senzaPersona, sf, chiama, registro, accessi, id, K1,
+    finta, vfinta, identita, F, G, D, R, senzaPersona, sf, chiama, registro, accessi, id, K1, copieFinte, lista, validazioni,
   };
 }
 
@@ -275,17 +292,20 @@ test('lista delle validazioni: assente, scrittura negata, campo mancante', async
   assert.deepEqual([nc.stato, nc.corpo.esito], [503, 'validazione_non_configurata']);
 });
 
-test('una fattura girata a due: chi valida vede solo le sue righe, chi amministra tutte', async () => {
+test('una fattura girata a due: chi valida vede le validazioni di tutti, non la nota del giro altrui', async () => {
   const env = await ambiente();
-  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
-  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Delta'), idEvento: evento() });
+  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), nota: 'Nota per Gamma.', idEvento: evento() });
+  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Delta'), nota: 'Nota per Delta.', idEvento: evento() });
   await env.chiama(env.D, 'valida', { chiave: env.K1, esito: 'Non va bene', nota: 'Parere di Delta.', idEvento: evento() });
   await env.chiama(env.G, 'valida', { chiave: env.K1, esito: 'Va bene', idEvento: evento() });
   const g = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
-  assert.deepEqual(g.corpo.storico.map(x => x.persona), ['Validatore Gamma']);
-  assert.deepEqual(g.corpo.girate.map(x => x.persona), ['Validatore Gamma']);
-  assert.ok(!JSON.stringify(g.corpo).includes('Parere di Delta'), 'niente pareri degli altri');
+  assert.deepEqual(g.corpo.storico.map(x => [x.persona, x.mia]), [['Validatore Gamma', true], ['Validatore Delta', false]]);
+  assert.deepEqual(g.corpo.girate.map(x => [x.persona, x.mia]).sort(), [['Validatore Delta', false], ['Validatore Gamma', true]]);
+  assert.ok(JSON.stringify(g.corpo).includes('Parere di Delta'), 'il parere di Delta si vede');
+  assert.ok(JSON.stringify(g.corpo).includes('Nota per Gamma.'), 'la sua nota del giro sì');
+  assert.ok(!JSON.stringify(g.corpo).includes('Nota per Delta.'), 'la nota del giro a Delta no');
   const f = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
+  assert.ok(JSON.stringify(f.corpo).includes('Nota per Delta.'), 'chi amministra legge tutte le note del giro');
   assert.deepEqual(f.corpo.storico.map(x => x.persona), ['Validatore Gamma', 'Validatore Delta']);
   assert.deepEqual(f.corpo.girate.map(x => [x.persona, x.validazione.esito]).sort(), [['Validatore Delta', 'Non va bene'], ['Validatore Gamma', 'Va bene']]);
   const dv = await env.chiama(env.F, 'da-validare');
@@ -295,6 +315,104 @@ test('una fattura girata a due: chi valida vede solo le sue righe, chi amministr
   const fv = await env.chiama(env.F, 'valida', { chiave: altra, esito: 'Va bene', idEvento: evento() });
   assert.equal(fv.stato, 200);
   assert.equal(env.vfinta.stato.righe.at(-1).GiratoDa, undefined, 'niente giro');
+});
+
+// --- La copia leggibile in pagina (decisione di Francesco del 08/12/2026 15:31) ---
+// PREVISIONE, scritta prima di girarlo:
+//   - percorsoNellaRaccolta accetta solo https, stesso host del sito, dentro
+//     /sites/prova/CopieLeggibiliFatture/, .pdf, senza «..»; tutto il resto ''.
+//   - G (K1 girata a lui) riceve il PDF di K1: 200, binario «%PDF-», tipo PDF;
+//   - D chiede K1 → 403 non_girata e NESSUNA lettura: né della lista dello
+//     Stato fatture né del file;
+//   - G chiede una precedente di K1 con girata=K1 → 200; una fattura di un altro
+//     fornitore con girata=K1 → 403; una dello stesso fornitore più recente → 403;
+//   - F (amministra) legge qualsiasi fattura con copia;
+//   - fattura senza copia → 404 copia_assente; file oltre il massimo → 413
+//     copia_troppo_grande; file che non comincia con %PDF- → 502 copia_non_pdf;
+//     404 di SharePoint → 404 copia_non_trovata; 403 → 502 copia_accesso_negato.
+test('percorsoNellaRaccolta: solo dentro la raccolta del sito, solo PDF', () => {
+  const ok = `${SITO}/CopieLeggibiliFatture/Societ%C3%A0/2026/P-1.pdf`;
+  assert.equal(percorsoNellaRaccolta(ok, SITO), '/sites/prova/CopieLeggibiliFatture/Società/2026/P-1.pdf');
+  for (const no of [
+    'http://esempio.sharepoint.invalid/sites/prova/CopieLeggibiliFatture/P-1.pdf',
+    'https://altro.sharepoint.invalid/sites/prova/CopieLeggibiliFatture/P-1.pdf',
+    `${SITO}/Documenti/P-1.pdf`,
+    `${SITO}/CopieLeggibiliFatture/../Documenti/P-1.pdf`,
+    `${SITO}/CopieLeggibiliFatture/%2E%2E/Documenti/P-1.pdf`,
+    `${SITO}/CopieLeggibiliFatture/P-1.exe`,
+    'http://server-di-prova.invalid/fatture/Prova/P-1.pdf',
+    '', 'non è un indirizzo',
+  ]) assert.equal(percorsoNellaRaccolta(no, SITO), '', no);
+});
+
+test('la copia: a chi è girata sì, agli altri no e senza leggere niente; le precedenti solo dello stesso fornitore', async () => {
+  const env = await ambiente();
+  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
+  const g = await env.chiama(env.G, 'copia', { chiave: env.K1 });
+  assert.equal(g.stato, 200);
+  assert.equal(g.tipo, 'application/pdf');
+  assert.equal(Buffer.from(g.binario.slice(0, 5)).toString(), '%PDF-');
+  assert.equal(env.copieFinte.letti.length, 1);
+
+  const prima = { lista: env.finta.stato.richieste.length, file: env.copieFinte.letti.length };
+  const d = await env.chiama(env.D, 'copia', { chiave: env.K1 });
+  assert.deepEqual([d.stato, d.corpo.esito], [403, 'non_girata']);
+  assert.equal(env.finta.stato.richieste.length, prima.lista, 'la lista dello Stato fatture non è letta');
+  assert.equal(env.copieFinte.letti.length, prima.file, 'il file non è letto');
+
+  const s = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
+  const conCopia = s.corpo.precedenti.find(p => p.fattura);
+  assert.ok(conCopia, 'una precedente con la copia');
+  const p = await env.chiama(env.G, 'copia', { chiave: conCopia.chiave, girata: env.K1 });
+  assert.equal(p.stato, 200, 'la precedente sì');
+  const k1 = env.finta.righe[3000];
+  const altroFornitore = env.finta.righe.find(r => r.Title !== k1.Title && r.Fattura);
+  const a = await env.chiama(env.G, 'copia', { chiave: altroFornitore.Chiave, girata: env.K1 });
+  assert.deepEqual([a.stato, a.corpo.esito], [403, 'non_girata'], 'altro fornitore no');
+  const dopo = env.finta.righe.find(r => r.Title === k1.Title && r.Fattura && r.DataFattura > k1.DataFattura);
+  assert.ok(dopo, 'una fattura più recente dello stesso fornitore');
+  const piuRecente = await env.chiama(env.G, 'copia', { chiave: dopo.Chiave, girata: env.K1 });
+  assert.deepEqual([piuRecente.stato, piuRecente.corpo.esito], [403, 'non_girata'], 'più recente no');
+  const senzaGirata = await env.chiama(env.G, 'copia', { chiave: conCopia.chiave });
+  assert.deepEqual([senzaGirata.stato, senzaGirata.corpo.esito], [403, 'non_girata'], 'la precedente da sola no');
+
+  const f = await env.chiama(env.F, 'copia', { chiave: altroFornitore.Chiave });
+  assert.equal(f.stato, 200, 'chi amministra legge qualsiasi fattura');
+});
+
+test('la copia: i casi del file, ognuno col suo esito', async () => {
+  const env = await ambiente();
+  const senza = env.finta.righe.find(r => !r.Fattura);
+  const conCopia = env.finta.righe.find(r => r.Fattura && r.Chiave !== env.K1);
+  const percorso = decodeURIComponent(new URL(conCopia.Fattura).pathname);
+  const casi = [];
+  casi.push(['senza copia', await env.chiama(env.F, 'copia', { chiave: senza.Chiave })]);
+  env.copieFinte.file.set(percorso, Buffer.alloc(5000, 0x25));
+  casi.push(['troppo grande', await env.chiama(env.F, 'copia', { chiave: conCopia.Chiave })]);
+  env.copieFinte.file.set(percorso, Buffer.from('<html>non un PDF</html>'));
+  casi.push(['non PDF', await env.chiama(env.F, 'copia', { chiave: conCopia.Chiave })]);
+  env.copieFinte.file.delete(percorso);
+  env.copieFinte.guasto = Object.assign(new Error('SharePoint GET 404'), { stato: 404 });
+  casi.push(['non trovata', await env.chiama(env.F, 'copia', { chiave: conCopia.Chiave })]);
+  env.copieFinte.guasto = Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
+  casi.push(['negata', await env.chiama(env.F, 'copia', { chiave: conCopia.Chiave })]);
+  env.copieFinte.guasto = Object.assign(new Error('copia di 9999999 byte'), { troppoGrande: true });
+  casi.push(['dichiarata grande', await env.chiama(env.F, 'copia', { chiave: conCopia.Chiave })]);
+  assert.deepEqual(casi.map(([n, r]) => [n, r.stato, r.corpo && r.corpo.esito]), [
+    ['senza copia', 404, 'copia_assente'],
+    ['troppo grande', 413, 'copia_troppo_grande'],
+    ['non PDF', 502, 'copia_non_pdf'],
+    ['non trovata', 404, 'copia_non_trovata'],
+    ['negata', 502, 'copia_accesso_negato'],
+    ['dichiarata grande', 413, 'copia_troppo_grande'],
+  ]);
+  assert.ok(casi.every(([, r]) => !r.binario), 'nessun byte con un errore');
+  const senzaCopie = creaStatoFatture({
+    identita: env.identita, lista: env.lista, validazioni: env.validazioni, token: TOKEN, ora: () => orologio,
+  });
+  orologio += 1000;
+  const nc = await senzaCopie.gestisci(richiesta(env.F, 'copia', { chiave: conCopia.Chiave }));
+  assert.deepEqual([nc.stato, nc.corpo.esito], [503, 'validazione_non_configurata']);
 });
 
 test('riassumi: per coppia il giro e l\'ultima validazione; le righe di linea si saltano', () => {
