@@ -391,6 +391,22 @@ module.exports = {
     const tessereP = await P4.pagina.$$eval('.tessera', l => l.map(a => a.getAttribute('href')));
     registro.controlla('home di chi firma: Bolle e Foto ci sono', tessereP.includes('#/bolle') && tessereP.includes('#/foto'), JSON.stringify(tessereP));
 
+    // --- 15 «Funzionamento offline»: una frase per caso --------------------------------------
+    registro.titolo('15 «Funzionamento offline»: senza service worker, scavalcato, in installazione, attivo');
+    const casi15 = await P4.pagina.evaluate(async () => {
+      const m = await import('./core/informazioni.js').catch(() => ({}));
+      if (!m.casoOffline) return null;
+      const casi = await Promise.all([
+        {},
+        { serviceWorker: { controller: {}, getRegistration: async () => ({ active: {} }) } },
+        { serviceWorker: { controller: null, getRegistration: async () => ({ active: {} }) } },
+        { serviceWorker: { controller: null, getRegistration: async () => undefined } },
+      ].map(n => m.casoOffline(n)));
+      return { casi, frasi: casi.map(c => m.FRASI_OFFLINE[c] || '') };
+    });
+    registro.controlla('4 casi → non_supportato, attivo, scavalcato, in_installazione, ognuno con la sua frase',
+      Boolean(casi15) && casi15.casi.join() === 'non_supportato,attivo,scavalcato,in_installazione' && new Set(casi15.frasi.filter(Boolean)).size === 4, JSON.stringify(casi15));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
     registro.controllaConsole(tutti.flatMap(t => t.errori));

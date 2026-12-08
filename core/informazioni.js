@@ -22,6 +22,22 @@ const dd = valore => {
   return `<dd${testo.length > LUNGHEZZA_A_DESTRA ? ' class="valore-lungo"' : ''}>${scappaHtml(testo)}</dd>`;
 };
 
+// «Funzionamento offline», una frase per caso (prova a occhi nuovi, rilievo 15:
+// «riapri una seconda volta» restava anche dopo molte riaperture, perché le
+// cause sono diverse e riaprire ne risolve una sola).
+export const FRASI_OFFLINE = {
+  attivo: 'Attivo — l\'app funziona anche senza rete',
+  non_supportato: 'Non disponibile — questo browser non lo consente (senza service worker)',
+  scavalcato: 'Installato, ma non in uso in questa pagina — ricaricala con un tocco normale, non con la ricarica forzata',
+  in_installazione: 'Non ancora attivo — riapri l\'app una seconda volta',
+};
+export async function casoOffline(nav = navigator) {
+  if (!('serviceWorker' in nav)) return 'non_supportato';
+  if (nav.serviceWorker.controller) return 'attivo';
+  const reg = await Promise.resolve(nav.serviceWorker.getRegistration()).catch(() => null);
+  return reg && reg.active ? 'scavalcato' : 'in_installazione';
+}
+
 export async function vistaInformazioni(el, moduli = []) {
   el.innerHTML = '<section class="scheda"><h2>Informazioni</h2><p class="tenue">Lettura in corso&hellip;</p></section>';
 
@@ -44,9 +60,7 @@ export async function vistaInformazioni(el, moduli = []) {
       .catch(() => null))),
   ]);
 
-  const offline = 'serviceWorker' in navigator && navigator.serviceWorker.controller
-    ? 'Attivo — l\'app funziona anche senza rete'
-    : 'Non ancora attivo — riapri l\'app una seconda volta';
+  const offline = FRASI_OFFLINE[await casoOffline()];
 
   const schedeModuli = conStato.map((modulo, indice) => {
     const stato = stati[indice];
