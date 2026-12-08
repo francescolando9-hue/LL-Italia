@@ -65,8 +65,8 @@ export default {
   azzeraGiorno: {
     titolo: 'Riparti col conteggio di oggi',
     spiegazione: [
-      'Da usare quando l\'ufficio ha tolto delle bolle mandate per sbaglio e queste vanno rimandate: i contatori di oggi contano anche gli invii annullati, e non si capisce più quanti siano quelli veri.',
-      'Azzera <strong>solo i contatori del giorno</strong> e toglie dall\'elenco le bolle già arrivate in ufficio. <strong>Non</strong> tocca le foto ancora da inviare o in errore, lo storico delle bolle inviate, la numerazione progressiva.',
+      // Testo deciso dal Designer (A6, 08/12/2026): una riga, senza spiegazione.
+      'Azzera i contatori di oggi. Storico e numeri restano.',
     ],
     async esegui() {
       const prima = coda.azzeraContatoriOggi();

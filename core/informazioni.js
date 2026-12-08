@@ -69,7 +69,7 @@ export async function vistaInformazioni(el, moduli = []) {
       return `
         <section class="scheda">
           <h2>${titolo}</h2>
-          <p class="avviso avviso-attenzione">Numeri non leggibili su questo telefono: apri il modulo e riprova.</p>
+          <p class="avviso avviso-attenzione">Numeri non leggibili su questo dispositivo: apri il modulo e riprova.</p>
         </section>`;
     }
     const extra = (stato.righe || [])
@@ -130,12 +130,12 @@ export async function vistaInformazioni(el, moduli = []) {
         <dt>Operatore</dt>${dd(impostazioniApp.autore || '—')}
         <dt>Funzionamento offline</dt>${dd(offline)}
         <dt>Rete in questo momento</dt><dd>${navigator.onLine ? 'connesso' : 'assente'}</dd>
-        <dt>Spazio usato sul telefono</dt>${dd(spazio)}
+        <dt>Spazio usato sul dispositivo</dt>${dd(spazio)}
         <dt>Dati protetti</dt><dd id="dati-protetti">${protetti ? 'sì' : 'no'}</dd>
         <dt>Fotocamera in-app</dt>${dd(descriviFotocamera(diagnosticaFotocamera()))}
-        <dt>Identificativo del telefono</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
+        <dt>Identificativo del dispositivo</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
       </dl>
-      <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo telefono la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
+      <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo dispositivo la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
       <button id="copia-dispositivo" class="btn btn-secondario" type="button"${identificativo === 'non disponibile' || identificativo === 'non ancora assegnato' ? ' disabled' : ''}>Copia identificativo</button>
       <button id="cerca-aggiornamenti" class="btn btn-secondario">Cerca aggiornamenti</button>
       <p id="esito-aggiornamento" class="tenue"></p>
@@ -223,7 +223,7 @@ async function spazioUsato() {
 // fare all'operatore: le etichette variano per produttore e lingua, e qui si
 // leggono così come il telefono le dichiara.
 function descriviFotocamera(diagnostica) {
-  if (!diagnostica) return 'non ancora aperta su questo telefono';
+  if (!diagnostica) return 'non ancora aperta su questo dispositivo';
   const quando = diagnostica.quando ? new Date(diagnostica.quando) : null;
   const ora = quando && !Number.isNaN(quando.getTime())
     ? ` (${quando.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })})`

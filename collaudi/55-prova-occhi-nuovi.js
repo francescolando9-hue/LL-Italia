@@ -41,7 +41,7 @@
 //      (nuovo: la funzione non c'era); con un cantiere: «… con questi filtri.»;
 //  45  to do «— per Nome»: «per conto di Nome», «non ancora in Planner» (nuovo);
 //  25  coda vuota: accanto a «Invia» spento il perché (nuovo);
-//  44  sotto il testo non più «Scrivi l'alloggio…» (nuovo);
+//  44  sotto il testo «Scrivi l'alloggio, non il nome del cliente.»: lo tiene il Designer (S9, 08/12 23:38), che protegge i dati dei clienti;
 //  23  indirizzi delle Segnalazioni con aria-label (nuovo);
 //   7  «non configurato»: «il link o il QR» (nuovo: solo il QR, che un PC non inquadra);
 //  10  attesa della registrazione: il codice si scrive nella pagina Gestione (nuovo);
@@ -278,7 +278,7 @@ module.exports = {
     registro.controlla('25: a coda vuota «Invia» spento si spiega', (await v.$eval('#invia', e => e.disabled)) && /fotografa la bolla/.test(perche), `«${perche}»`);
     await vai(v, '#/segnalazioni/nuova');
     const detta = await testo(v, '#avviso-detta');
-    registro.controlla('44: sotto il testo non dice «Scrivi l\'alloggio»', detta !== '' && !/^Scrivi l'alloggio/.test(detta), `«${detta}»`);
+    registro.controlla('44: sotto il testo la frase tenuta dal Designer (S9): «Scrivi l\'alloggio, non il nome del cliente.»', detta === 'Scrivi l\'alloggio, non il nome del cliente.', `«${detta}»`);
     await vai(v, '#/segnalazioni/impostazioni');
     const nomi = await v.$$eval('#endpoint, #endpoint-elenco', l => l.map(e => e.getAttribute('aria-label') || ''));
     registro.controlla('23: i due indirizzi hanno un nome per il lettore di schermo', nomi.length === 2 && nomi.every(n => /Indirizzo/.test(n)), JSON.stringify(nomi));
@@ -513,6 +513,50 @@ module.exports = {
     });
     registro.controlla('4 casi → non_supportato, attivo, scavalcato, in_installazione, ognuno con la sua frase',
       Boolean(casi15) && casi15.casi.join() === 'non_supportato,attivo,scavalcato,in_installazione' && new Set(casi15.frasi.filter(Boolean)).size === 4, JSON.stringify(casi15));
+
+    // --- Testi decisi dal Designer (GraficaDecisioneTesti…2338, §2) --------------------------
+    registro.titolo('Testi decisi: C25, S6, S9, S10, F4, A4, A6, A7');
+    const R25 = await apri({ registrato: true, moduli: ['segnalazioni'] });
+    await vai(R25.pagina, '#/bolle');
+    await R25.pagina.waitForSelector('#modulo-non-attivo', { timeout: 10000 }).catch(() => {});
+    const c25 = await testo(R25.pagina, '#vista');
+    registro.controlla('C25: «Questo modulo non è attivo per te.» con «Torna alla Home», senza la riga di spiegazione',
+      /Questo modulo non è attivo per te\./.test(c25) && /Torna alla Home/.test(c25) && !/chiedi a chi amministra/.test(c25), c25.slice(0, 120));
+    const n = N.pagina;
+    await vai(n, '#/segnalazioni/nuova');
+    await n.waitForSelector('#passa-a', { timeout: 10000 }).catch(() => {});
+    const s9 = await n.evaluate(() => ({
+      foto: [...document.querySelectorAll('.campo > label')].map(l => l.textContent.trim()).find(t => /^Foto/.test(t)) || '',
+      galleria: (document.querySelector('label[for="galleria"]') || {}).textContent || '',
+      passa: (document.querySelector('label[for="passa-a"]') || {}).textContent || '',
+      conta: (document.querySelector('#titolo-conta') || {}).parentElement ? document.querySelector('#titolo-conta').parentElement.textContent.trim() : '',
+      clienti: (document.querySelector('#avviso-detta') || {}).textContent || '',
+      spiega: /Se scegli un nome/.test(document.body.textContent),
+    }));
+    registro.controlla('S9: etichette «Foto» e «Deve passare»; «0/40» da solo; «Scrivi l\'alloggio, non il nome del cliente.»; niente «Se scegli un nome»',
+      s9.foto === 'Foto' && s9.passa.trim() === 'Deve passare' && /^0\/\d+$/.test(s9.conta) && s9.clienti.trim() === 'Scrivi l\'alloggio, non il nome del cliente.' && !s9.spiega, JSON.stringify(s9));
+    registro.controlla('S6: «🖼️ Scegli dalla galleria», come in Bolle', s9.galleria.trim() === '🖼️ Scegli dalla galleria', s9.galleria);
+    const s10 = await n.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/index.js');
+      if (!m.eAncoraApertura) return null;
+      const base = { apertaDa: 'Carla Neri', apertaIl: '20261208090000', testo: 'Perde il sifone' };
+      return [
+        m.eAncoraApertura({ ...base, ultimoOperatore: 'Carla Neri', ultimoIntervento: '20261208090000', ultimaNota: 'Perde il sifone' }),
+        m.eAncoraApertura({ ...base, ultimoOperatore: 'Carla Neri', ultimoIntervento: '20261208110000', ultimaNota: 'Passa a Riccardo' }),
+        m.eAncoraApertura({ ...base, ultimoOperatore: 'Riccardo Bianchi', ultimoIntervento: '20261208110000', ultimaNota: 'Fatto' }),
+      ];
+    });
+    registro.controlla('S10: aperta da (apertura) · passata da (passo dopo, anche di chi l\'ha aperta)', JSON.stringify(s10) === '[true,false,false]', JSON.stringify(s10));
+    await vai(n, '#/foto');
+    const f4 = await n.evaluate(() => ({ etichetta: (document.querySelector('label[for="nota"]') || {}).textContent || '', segnaposto: (document.querySelector('#nota') || {}).placeholder || '' }));
+    registro.controlla('F4: etichetta «Nota», segnaposto «Facoltativa»', f4.etichetta.trim() === 'Nota' && f4.segnaposto === 'Facoltativa', JSON.stringify(f4));
+    await vai(n, '#/informazioni');
+    await n.waitForSelector('#id-dispositivo', { timeout: 10000 }).catch(() => {});
+    const info = await testo(n, '#vista');
+    registro.controlla('A6: «Azzera i contatori di oggi. Storico e numeri restano.»', /Azzera i contatori di oggi\. Storico e numeri restano\./.test(info), info.match(/Riparti col conteggio di oggi.{0,120}/s)?.[0] || '');
+    registro.controlla('A4: Informazioni dice «dispositivo», non «telefono», dove l\'app non lo sa', /Identificativo del dispositivo/.test(info) && /Spazio usato sul dispositivo/.test(info) && !/del telefono|sul telefono|questo telefono/.test(info));
+    const a7 = await n.evaluate(async () => (await (await fetch('./modules/segnalazioni/index.js')).text()));
+    registro.controlla('A7: nessun «SharePoint» nei testi a video di Segnalazioni', !/solo in SharePoint/.test(a7));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

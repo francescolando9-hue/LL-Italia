@@ -433,6 +433,23 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
 - **Stessi nomi dei campi** (rilievo 21): «Indirizzo di invio (URL)» e «Codice di accesso» in Bolle, Foto e Segnalazioni. Su un dispositivo registrato la riga «L'app usa questo nome…» spiega perché la tendina del nome non c'è più (rilievo 11).
 - **Gestionale** (rilievi 67, 68, 69, 73): «Scrivi il nome.» senza andare al server; una riga spiega Persona e Servizio, una moduli e ruoli; il registro traduce le chiavi in parole («Operaio Prova: «Apre segnalazioni» acceso»), anche per le righe già scritte.
 - **«Funzionamento offline»** (rilievo 15): una frase per caso: browser senza service worker, pagina aperta scavalcandolo, ancora in installazione, attivo.
+- **Decisioni di Francesco dell'08/12/2026 (23:40).**
+  - «Fotografa» ovunque.
+  - «Risolto, chiudi» solo a chi tiene la segnalazione e a chi amministra; il server rifiuta gli altri con `chiusura_non_ammessa`.
+  - «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi». Il passo aspetta nella coda del dispositivo e si ritira lì, quindi funziona anche senza rete; ricaricando la pagina il passo parte una volta sola.
+  - Nel gestionale «Persona / Uso condiviso», col segno «condiviso»; nei dati resta `servizio`.
+- **Testi decisi dal Designer** (08/12/2026, 23:38).
+  - «Questo modulo non è attivo per te.» senza riga di spiegazione.
+  - In Segnalazioni:
+    - etichette «Foto» e «Deve passare»;
+    - «Scegli dalla galleria»;
+    - «Scrivi o detta» in «Cosa hai fatto»;
+    - «aperta da» o «passata da» nell'elenco;
+    - restano «0/40» e «Scrivi l'alloggio, non il nome del cliente.».
+  - In Foto, «Nota» con «Facoltativa».
+  - In Informazioni:
+    - «dispositivo» al posto di «telefono»;
+    - «Azzera i contatori di oggi. Storico e numeri restano.».
 - Le altre frasi della prova (rilievi 1, 2, 3, 7, 9, 10, 14, 16, 17, 18, 19, 23, 25, 31, 43, 44, 45, 46, 48, 50, 58, 59, 61, 63, 66, 71, 72, 75) sono elencate, una per commit, nella storia del ramo.
 
 **Prova da telefono:** fotografa due bolle e tocca «Invia» senza scegliere. L'app deve scorrere alla domanda «Queste 2 foto sono:». Scegli «2 bolle diverse» e invia; nello storico devono comparire due righe. Poi, da un PC non registrato, apri Impostazioni → «Collega questo dispositivo», incolla un testo qualsiasi e tocca «Collega»: sotto il campo deve comparire «Questo non è un link d'invito…».

@@ -25,7 +25,6 @@ export function vistaModuloNonAttivo(el, modulo) {
     <section class="scheda" id="modulo-non-attivo" data-modulo="${scappaHtml(modulo.id)}">
       <h2>${scappaHtml(modulo.titolo)}</h2>
       <p>${FRASE_NON_ATTIVO}</p>
-      <p class="tenue">Se ti serve, chiedi a chi amministra l'app di accenderlo per te.</p>
     </section>
     <a class="btn btn-secondario" href="#/home">Torna alla Home</a>`;
 }

@@ -311,8 +311,8 @@ async function vista(el) {
       <div id="avviso-senza-data"></div>
       <div id="anteprime" class="foto-anteprime"></div>
       <div class="campo" id="campo-nota">
-        <label for="nota">Nota (facoltativa)</label>
-        <input id="nota" type="text" maxlength="255" placeholder="Es. Getto solaio piano 3 completato">
+        <label for="nota">Nota</label>
+        <input id="nota" type="text" maxlength="255" placeholder="Facoltativa">
         <p class="aiuto tenue">Vale per tutte le foto di questo invio.</p>
       </div>
     </section>

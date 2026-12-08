@@ -431,10 +431,21 @@ export function riquadroAperteNeiCantieri(segnalazioni, nome) {
 // Una riga: il titolo, sotto il luogo e da chi arriva, a destra da quanto
 // aspetta. Il numero della segnalazione non c'è più (dalla 0.49.0, proposta
 // 15): resta nella scheda e nei dati dell'ufficio.
+// «aperta da» o «passata da» (testi decisi dal Designer, S10, 08/12/2026): l'ultimo
+// passo è ancora l'apertura quando l'ha fatto chi l'ha aperta e porta la data
+// o il testo dell'apertura (il server, all'apertura, scrive UltimoIntervento e
+// UltimaNota uguali ad ApertaIl e Testo).
+export function eAncoraApertura(s) {
+  if (!s.ultimoOperatore || s.ultimoOperatore !== s.apertaDa) return false;
+  if (s.ultimoIntervento && s.apertaIl) return s.ultimoIntervento === s.apertaIl;
+  return (s.ultimaNota || '') === (s.testo || '');
+}
+
 function rigaSegnalazione(s) {
   const u = urgenzaDi(s);
   const attesa = fraseAttesa(u);
-  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA ? `da ${s.ultimoOperatore}` : '';
+  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA
+    ? `${eAncoraApertura(s) ? 'aperta' : 'passata'} da ${s.ultimoOperatore}` : '';
   // L'ultima nota resta sotto, più tenue, quando dice qualcosa di diverso dal
   // testo d'apertura (è il «ho fatto la mia parte» di chi l'ha passata).
   const nota = s.ultimaNota && s.ultimaNota !== s.testo ? String(s.ultimaNota).slice(0, 90) : '';
@@ -892,12 +903,12 @@ let fermaDettatura = () => {};
 function campiFoto(prefisso = '') {
   return `
     <div class="campo">
-      <label>Foto <span class="tenue">(facoltative, quante servono)</span></label>
+      <label>Foto</label>
       <div class="segn-foto" id="${prefisso}anteprime"></div>
       <div class="segn-pulsanti">
         <label class="btn btn-secondario btn-piccolo" for="${prefisso}scatta">📷 Fotografa</label>
         <input id="${prefisso}scatta" class="nascosto" type="file" accept="image/*" capture="environment">
-        <label class="btn btn-secondario btn-piccolo" for="${prefisso}galleria">🖼️ Dalla galleria</label>
+        <label class="btn btn-secondario btn-piccolo" for="${prefisso}galleria">🖼️ Scegli dalla galleria</label>
         <input id="${prefisso}galleria" class="nascosto" type="file" accept="image/*" multiple>
       </div>
       <p class="avviso avviso-attenzione nascosto" id="${prefisso}avviso-foto"></p>
@@ -973,7 +984,7 @@ function campiTesto(prefisso, etichetta, segnaposto) {
       <div class="segn-pulsanti">
         <button class="btn btn-secondario btn-piccolo" type="button" id="${prefisso}detta" aria-pressed="false">🎤 Detta</button>
       </div>
-      <p class="aiuto tenue" id="${prefisso}avviso-detta">Non scrivere nomi di clienti: se serve, indica l'alloggio.</p>
+      <p class="aiuto tenue" id="${prefisso}avviso-detta">Scrivi l'alloggio, non il nome del cliente.</p>
     </div>`;
 }
 
@@ -1012,14 +1023,13 @@ function vistaNuova(el) {
         <div class="campo">
           <label for="titolo">Titolo</label>
           <input id="titolo" type="text" maxlength="${TITOLO_MASSIMO}" autocomplete="off" placeholder="Per esempio: condizionatore non parte">
-          <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO} · è la riga che gli altri vedono nell'elenco.</p>
+          <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO}</p>
         </div>
         ${campiTesto('', 'Cosa c\'è','Per esempio: il condizionatore non parte, sentiti gli elettrici')}
         ${campiFoto('')}
         <div class="campo">
-          <label for="passa-a">Deve passare <span class="tenue">(facoltativo)</span></label>
+          <label for="passa-a">Deve passare</label>
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
-          <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
@@ -1221,7 +1231,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const azioniHtml = puoAgire ? `
       <section class="scheda" id="segn-azioni">
         <h2>Il tuo intervento</h2>
-        ${campiTesto('a-', 'Cosa hai fatto', 'Per esempio: collegamenti a posto, sentire quelli delle macchine')}
+        ${campiTesto('a-', 'Cosa hai fatto', 'Scrivi o detta')}
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
@@ -1489,7 +1499,7 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
   const nonVisibili = miniature.filter(m => m.errore).length;
   // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
   const fuori = escluse
-    ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo in SharePoint`
+    ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo dall'ufficio`
     : '';
   esito.className = 'tenue';
   esito.textContent = totale === 0
