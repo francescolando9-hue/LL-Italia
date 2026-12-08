@@ -367,9 +367,9 @@ module.exports = {
       const g = await import('./core/gestione.js');
       return (await a.chiamaAccesso('registro')).registro.filter(r => r.azione.startsWith('invito')).map(g.rigaRegistro);
     });
-    registro.controlla('registro: «Invito creato per Mario Rossi, scade alle …», «Invito per Mario Rossi annullato», «… registrato con l\'invito, a Mario Rossi»',
+    registro.controlla('registro: «Invito creato per Mario Rossi, scade alle …», «Invito per Mario Rossi annullato», «…, registrato con l\'invito di Mario Rossi»',
       righeRegistro.some(r => /Invito creato per Mario Rossi, scade alle \d\d:\d\d$/.test(r)) && righeRegistro.some(r => /Invito per Mario Rossi annullato/.test(r))
-      && righeRegistro.some(r => /Telefono di Mario registrato con l'invito, a Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
+      && righeRegistro.some(r => /Telefono di Mario, registrato con l'invito di Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
 
     registro.titolo('8 Console');
     const errori = tutti.flatMap(t => t.errori).filter(e => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(e));

@@ -41,6 +41,11 @@ export const ETICHETTE_RUOLI = {
 // Un ruolo che dipende da un modulo spento è grigio e non si tocca (§1C).
 const SERVONO = { firma: ['bolle', 'foto'], apre: ['segnalazioni'], riceve: ['segnalazioni'], coordina: ['segnalazioni'], todo: ['segnalazioni'], amministra: [] };
 const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
+// Prova a occhi nuovi, rilievi 68 e 69: le differenze dette dove si sceglie.
+// Servizio: chi non compare fra i nomi a cui passare una segnalazione né fra le
+// persone della validazione (funzioni/src/identita.js e validazione.js).
+export const FRASE_PERSONA_SERVIZIO = 'Persona: chi usa l\'app col proprio nome. Servizio: un dispositivo di tutti, come il Telefono aziendale; non compare fra i nomi a cui passare il lavoro.';
+export const FRASE_MODULI_RUOLI = 'I moduli dicono quali pagine vede; i ruoli che cosa può fare. Un ruolo grigio aspetta che sia acceso il suo modulo.';
 
 const h = scappaHtml;
 const giorno = d => d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -120,6 +125,20 @@ export function senzaRegistrazionePerNome(righe) {
 
 // La riga del registro: «07/12 16:05 · Francesco Lando · Bolle accese per …».
 const dataOra = iso => { const d = new Date(iso || ''); return Number.isNaN(d.getTime()) ? '' : ora(d); };
+// Prova a occhi nuovi, rilievo 73: il server scrive i cambiamenti di una persona
+// con le chiavi («apre sì», «bolle acceso»); qui diventano le parole che si
+// leggono sugli interruttori. Si traduce a video, così valgono anche le righe vecchie.
+export function cambiamentiInChiaro(dettaglio) {
+  return String(dettaglio || '').split(', ').map(parte => {
+    const m = /^(\S+) (sì|no|acceso|spento)$/.exec(parte);
+    if (!m) return parte.replace(/^tipo (persona|servizio)$/, 'ora è un $1');
+    const acceso = m[2] === 'sì' || m[2] === 'acceso';
+    if (ETICHETTE_RUOLI[m[1]]) return `«${ETICHETTE_RUOLI[m[1]]}» ${acceso ? 'acceso' : 'spento'}`;
+    if (ETICHETTE_MODULI[m[1]]) return `modulo ${ETICHETTE_MODULI[m[1]]} ${acceso ? 'acceso' : 'spento'}`;
+    return parte;
+  }).join(', ');
+}
+
 export function rigaRegistro(r) {
   const d = new Date(r.quando);
   const quando = Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} ${ora(d)}`;
@@ -133,7 +152,9 @@ export function rigaRegistro(r) {
     // Gli inviti (0.58.0; Designer: «Invito creato per Mario Rossi»).
     'invito creato': `Invito creato per ${r.oggetto}${dataOra(r.dettaglio) ? `, scade alle ${dataOra(r.dettaglio)}` : ''}`,
     'invito annullato': `Invito per ${r.oggetto} annullato${r.dettaglio ? `, ${r.dettaglio}` : ''}`,
-    'invito usato': `${r.oggetto} registrato con l'invito, ${r.dettaglio}`,
+    // Rilievo 73: «Telefono di Mario, registrato con l'invito di Mario Rossi».
+    'invito usato': `${r.oggetto}, registrato con l'invito di ${String(r.dettaglio || '').replace(/^a /, '')}`,
+    persona: `${r.oggetto}: ${cambiamentiInChiaro(r.dettaglio)}`,
   }[r.azione] || `${r.oggetto}: ${r.dettaglio}`;
   return [quando, r.chi, cosa.trim()].filter(Boolean).join(' · ');
 }
@@ -333,7 +354,7 @@ export async function vistaGestione(el) {
     const disp = p.dispositivi.length ? p.dispositivi.map(rigaDispositivo).join('') : '<p class="tenue">Nessun dispositivo.</p>';
     return `<div class="g-persona" data-persona="${h(p.id)}">
       <div class="g-sezione"><h3>Moduli</h3>${moduli}</div>
-      <div class="g-sezione"><h3>Ruoli</h3>${ruoli}</div>
+      <div class="g-sezione"><h3>Ruoli</h3><p class="aiuto tenue g-ruoli-aiuto">${FRASE_MODULI_RUOLI}</p>${ruoli}</div>
       <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}${invitoPersona(p)}</div>
       <div class="g-fondo-persona">
         ${p.attiva
@@ -352,7 +373,8 @@ export async function vistaGestione(el) {
         <div class="selettore-tema selettore-due" role="radiogroup" aria-labelledby="g-tipo-etichetta">
           <button type="button" role="radio" data-tipo="persona" aria-checked="true">Persona</button>
           <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Servizio</button>
-        </div></div>
+        </div>
+        <p class="aiuto tenue" id="g-tipo-aiuto">${FRASE_PERSONA_SERVIZIO}</p></div>
       <button class="btn btn-secondario" id="g-aggiungi-conferma" type="button">Aggiungi</button>
       <div class="g-esito-riga" id="g-esito-aggiungi"></div>
     </div>`;

@@ -232,6 +232,24 @@ module.exports = {
     registro.controlla('a video «Scrivi il nome.», senza codici', esito67 === 'Scrivi il nome.', esito67);
     registro.controlla('nessuna persona nuova', (await identita.elencoPersone()).length === richiestePrima);
 
+    // --- 68, 69, 73 Gestionale: le differenze dette, il registro senza gergo ------------------
+    registro.titolo('68, 69, 73 Gestionale: Persona e Servizio, moduli e ruoli, il registro in chiaro');
+    const tipo68 = (await testo(f, '#g-tipo-aiuto')).trim();
+    registro.controlla('sotto «Tipo» la differenza fra Persona e Servizio', /^Persona: chi usa l'app col proprio nome\. Servizio: un dispositivo di tutti/.test(tipo68), `«${tipo68}»`);
+    await f.click('.g-voce[data-apri]');
+    await f.waitForSelector('.g-ruoli-aiuto', { timeout: 5000 }).catch(() => {});
+    const ruoli69 = (await testo(f, '.g-ruoli-aiuto')).trim();
+    registro.controlla('sopra i ruoli: che cosa fanno moduli e ruoli, e perché un ruolo è grigio', /^I moduli dicono quali pagine vede; i ruoli che cosa può fare\. Un ruolo grigio/.test(ruoli69), `«${ruoli69}»`);
+    const righe73 = await f.evaluate(async () => {
+      const g = await import('./core/gestione.js');
+      return [
+        g.rigaRegistro({ quando: '', chi: '', azione: 'persona', oggetto: 'Operaio Prova', dettaglio: 'apre sì, bolle spento' }),
+        g.rigaRegistro({ quando: '', chi: '', azione: 'invito usato', oggetto: 'PC di prova', dettaglio: 'a Mario Rossi' }),
+      ];
+    });
+    registro.controlla('«Operaio Prova: «Apre segnalazioni» acceso, modulo Bolle spento» e «PC di prova, registrato con l\'invito di Mario Rossi»',
+      righe73[0] === 'Operaio Prova: «Apre segnalazioni» acceso, modulo Bolle spento' && righe73[1] === 'PC di prova, registrato con l\'invito di Mario Rossi', righe73.join(' | '));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
     registro.controllaConsole(tutti.flatMap(x => x.errori), ['status of 403 (Forbidden)']);
