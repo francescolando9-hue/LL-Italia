@@ -86,6 +86,9 @@ module.exports = {
     finta.stato.descrizione = 'Estratto di prova; lista aggiornata il 08/12/2026 21:00.';
     for (const r of finta.righe) if (r.Fattura) r.Fattura = r.Fattura.replace('http://server-di-prova.invalid/fatture/', `${sito}/CopieLeggibiliFatture/`);
     // Il fornitore della prova: le sue righe, una senza copia.
+    // Un nome lungo, inventato (Designer, 08/12 20:29).
+    const nomeBreve = finta.righe[3000].Title;
+    for (const r of finta.righe) if (r.Title === nomeBreve) r.Title = 'Impresa Edile di Prova Costruzioni srl';
     const k1 = finta.righe[3000];
     const delFornitore = finta.righe.filter(r => r.Title === k1.Title);
     const conCopia = delFornitore.filter(r => r.Fattura);
@@ -222,16 +225,33 @@ module.exports = {
     const stacco = await R.pagina.evaluate(() => Math.round(document.querySelector('#sf-pc-pdf').getBoundingClientRect().left - document.querySelector('.sf-pc-sinistra').getBoundingClientRect().right));
     registro.controlla(`a 1536 tabella ≈ 600 (${lTab}), 24 px (${stacco}), PDF il resto (${lPdf})`, Math.abs(lTab - 600) <= 2 && Math.abs(stacco - 24) <= 1 && lPdf > 500);
     const col1536 = await intestazioni(R);
-    registro.controlla('colonne: Fornitore, Numero, Importo, Stato', col1536.join(',') === 'fornitore,numero,totale,stato', col1536.join(','));
+    registro.controlla('colonne: Fornitore (su due righe), Importo, Stato', col1536.join(',') === 'fornitore,totale,stato', col1536.join(','));
     const titolo = (await testo(R.pagina, '#sf-pc-pdf #sf-pdf-di')).trim();
-    const prima = (await R.pagina.$$eval('#sf-elenco tr[data-chiave]', x => x.map(tr => ({ c: tr.dataset.chiave, n: tr.querySelector('.sf-col-numero').innerText.trim() }))));
+    const prima = (await R.pagina.$$eval('#sf-elenco tr[data-chiave]', x => x.map(tr => ({ c: tr.dataset.chiave, n: tr.querySelector(".sf-col-numero").textContent.trim() }))));
     const aperta1 = await R.pagina.$eval('#sf-elenco tr.sf-pc-riga-aperta', tr => tr.dataset.chiave).catch(() => '');
     const numero1 = (prima.find(x => x.c === aperta1) || {}).n;
     registro.controlla(`sopra il PDF «Fattura ${numero1} · ${k1.Title}»`, titolo === `Fattura ${numero1} · ${k1.Title}`, titolo);
     const comandi = (await testo(R.pagina, '#sf-pc-pdf .sf-v-pdf-comandi')).replace(/\s+/g, ' ').trim();
     registro.controlla('«Apri in una pagina nuova» e «Chiudi la fattura»', comandi === 'Apri in una pagina nuova Chiudi la fattura', comandi);
-    const riga56 = await R.pagina.$eval('#sf-pc-pdf .sf-v-pdf-testa', e => Math.round(e.getBoundingClientRect().height));
-    registro.controlla(`la riga del titolo è alta 56 (${riga56})`, riga56 === 56);
+    const testa = await R.pagina.evaluate(() => {
+      const t = document.querySelector('#sf-pc-pdf .sf-v-pdf-testa');
+      const h = document.querySelector('#sf-pc-pdf #sf-pdf-di');
+      const s = getComputedStyle(t);
+      const forn = h.querySelector('.sf-pc-pdf-fornitore');
+      const bottoni = [...t.querySelectorAll('.btn')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+      const r = t.getBoundingClientRect();
+      return {
+        alta: Math.round(r.height), sopra: s.paddingTop, lati: s.paddingLeft,
+        intero: h.scrollWidth <= h.clientWidth + 1, fornitorePx: forn ? getComputedStyle(forn).fontSize : '',
+        dentro: bottoni.every(b => b.top >= r.top + 7.5 && b.bottom <= r.bottom - 7.5),
+      };
+    });
+    registro.controlla(`riga del titolo: 8 px sopra e sotto, 12 ai lati, pulsanti dentro, titolo intero (${testa.alta} px)`, testa.sopra === '8px' && testa.lati === '12px' && testa.dentro && testa.intero && testa.alta >= 72, JSON.stringify(testa));
+    registro.controlla('il fornitore nel titolo è a 15 px', testa.fornitorePx === '15px', testa.fornitorePx);
+    const dueRighe = await R.pagina.$eval('#sf-elenco tr.sf-pc-riga-aperta .sf-col-fornitore', td => ({
+      nome: td.querySelector('.sf-fornitore-testo').innerText, sotto: td.querySelector('.sf-pc-sotto').innerText, px: getComputedStyle(td.querySelector('.sf-pc-sotto')).fontSize, alta: Math.round(td.getBoundingClientRect().height),
+    }));
+    registro.controlla(`prima colonna su due righe: «${dueRighe.nome}» e «${dueRighe.sotto}» a 15 px, riga alta 64`, dueRighe.nome === k1.Title && dueRighe.sotto.startsWith(`${numero1} · `) && /^[0-9]{2}[/][0-9]{2}[/][0-9]{4}$/.test(dueRighe.sotto.slice(`${numero1} · `.length)) && dueRighe.px === '15px' && dueRighe.alta === 64, JSON.stringify(dueRighe));
     const evidenza = await R.pagina.$eval('#sf-elenco tr.sf-pc-riga-aperta td', td => getComputedStyle(td).boxShadow).catch(() => '');
     registro.controlla('la riga aperta ha il filo da 4 px', /inset 4px 0px 0px/.test(evidenza) || /4px 0px 0px 0px inset/.test(evidenza), evidenza);
     registro.controlla('nessuna pagina nuova aperta', R.nuove === 0, String(R.nuove));
@@ -241,13 +261,13 @@ module.exports = {
     registro.titolo('2 Con la pagina divisa si apre toccando la riga; il PDF resta fermo');
     const altra = prima.find(x => x.c !== aperta1 && x.c !== senza.Chiave);
     const srcPrima = await pdfDi(R);
-    await R.pagina.click(`#sf-elenco tr[data-chiave="${altra.c}"] .sf-col-numero`);
+    await R.pagina.click(`#sf-elenco tr[data-chiave="${altra.c}"] .sf-col-totale`);
     await pdfPronto(R, srcPrima);
     const titolo2 = (await testo(R.pagina, '#sf-pc-pdf #sf-pdf-di')).trim();
     const aperta2 = await R.pagina.$eval('#sf-elenco tr.sf-pc-riga-aperta', tr => tr.dataset.chiave).catch(() => '');
     registro.controlla(`un'altra riga: «Fattura ${altra.n} · …» e l'evidenza si sposta`, titolo2.startsWith(`Fattura ${altra.n} · `) && aperta2 === altra.c && (await R.pagina.$$('#sf-elenco tr.sf-pc-riga-aperta')).length === 1, titolo2);
     const letti2 = copieFinte.letti;
-    await R.pagina.click(`#sf-elenco tr[data-chiave="${altra.c}"] .sf-col-numero`);
+    await R.pagina.click(`#sf-elenco tr[data-chiave="${altra.c}"] .sf-col-totale`);
     await R.pagina.waitForTimeout(300);
     registro.controlla('la stessa riga non ricarica il PDF', copieFinte.letti === letti2);
     await R.pagina.focus(`#sf-elenco tr[data-chiave="${aperta1}"]`);
@@ -280,7 +300,7 @@ module.exports = {
     // --- 3 La riga senza copia ---------------------------------------------------------------
     registro.titolo('3 Una riga senza copia si apre e dice il caso');
     const letti3 = copieFinte.letti;
-    await R.pagina.click(`#sf-elenco tr[data-chiave="${senza.Chiave}"] .sf-col-numero`);
+    await R.pagina.click(`#sf-elenco tr[data-chiave="${senza.Chiave}"] .sf-col-totale`);
     await R.pagina.waitForFunction(() => /copia/.test((document.querySelector('#sf-pc-pdf #sf-pdf-esito') || {}).innerText || ''), null, { timeout: 20000 });
     const caso = (await testo(R.pagina, '#sf-pc-pdf #sf-pdf-esito')).trim();
     registro.controlla('«Questa fattura non ha la copia in PDF.», senza il lettore', caso === 'Questa fattura non ha la copia in PDF.' && !(await visibile(R, '#sf-pc-pdf #sf-pdf')), caso);
@@ -289,7 +309,7 @@ module.exports = {
 
     // --- 4 Esc e «Chiudi la fattura» --------------------------------------------------------
     registro.titolo('4 Esc e «Chiudi la fattura» tornano alla tabella intera');
-    await R.pagina.click(`#sf-elenco tr[data-chiave="${aperta1}"] .sf-col-numero`);
+    await R.pagina.click(`#sf-elenco tr[data-chiave="${aperta1}"] .sf-col-totale`);
     await pdfPronto(R);
     await R.pagina.evaluate(() => { document.querySelector('#vista').scrollTop = 120; });
     const sc0 = await R.pagina.evaluate(() => document.querySelector('#vista').scrollTop);
@@ -313,7 +333,7 @@ module.exports = {
       await pdfPronto(R);
       const lt = await larghezza(R, '.sf-pc-sinistra');
       const col = await intestazioni(R);
-      registro.controlla(`a ${l}: tabella ≈ 760 (${lt}), colonne con «Data»`, Math.abs(lt - 760) <= 2 && col.join(',') === 'fornitore,numero,data,totale,stato', col.join(','));
+      registro.controlla(`a ${l}: tabella ≈ 760 (${lt}), colonne Fornitore, Importo, Stato`, Math.abs(lt - 760) <= 2 && col.join(',') === 'fornitore,totale,stato', col.join(','));
       await guarda(R, '01-cerca-diviso', l, a);
       await R.pagina.keyboard.press('Escape');
       await R.pagina.waitForTimeout(150);
@@ -329,6 +349,7 @@ module.exports = {
       tabella: await visibile(R, '.sf-pc-sinistra'), pdf: await larghezza(R, '#sf-pc-pdf'), area: await larghezza(R, '#sf-ricerca'),
     };
     registro.controlla('a 1180: «‹ Torna ai risultati», la tabella non si vede, il PDF largo quanto l\'area', a1180.torna === '‹ Torna ai risultati' && a1180.tornaVisibile && !a1180.tabella && Math.abs(a1180.pdf - a1180.area) <= 2, JSON.stringify(a1180));
+    registro.controlla('a 1180 «Chiudi la fattura» non c\'è: si chiude con «‹ Torna ai risultati»', !(await visibile(R, '#sf-pdf-chiudi')) && (await testo(R.pagina, '#sf-pc-pdf .sf-v-pdf-comandi')).trim() === 'Apri in una pagina nuova');
     await guarda(R, '03-cerca-pdf-intero', 1180, 800);
     await R.pagina.click('#sf-pc-torna');
     await R.pagina.waitForTimeout(200);
@@ -341,7 +362,13 @@ module.exports = {
     await F.pagina.fill('#sf-fornitore', k1.Title);
     await F.pagina.click('#sf-cerca');
     await F.pagina.waitForSelector('#sf-elenco .sf-apri-scheda', { timeout: 20000 });
-    await F.pagina.click('#sf-elenco .sf-apri-scheda');
+    // Francesco ha «Apri la scheda» anche con la pagina divisa, primo nella riga del titolo.
+    await F.pagina.click('#sf-elenco .sf-apri-pdf');
+    await F.pagina.waitForFunction(() => /^blob:/.test((document.querySelector('#sf-pc-pdf #sf-pdf') || {}).src || ''), null, { timeout: 20000 });
+    const comandiF = (await testo(F.pagina, '#sf-pc-pdf .sf-v-pdf-comandi')).replace(/\s+/g, ' ').trim();
+    registro.controlla('Francesco: «Apri la scheda», «Apri in una pagina nuova», «Chiudi la fattura»', comandiF === 'Apri la scheda Apri in una pagina nuova Chiudi la fattura', comandiF);
+    await guarda(F, '05-cerca-diviso-francesco', 1536, 864);
+    await F.pagina.click('#sf-pc-pdf #sf-pdf-scheda');
     await F.pagina.waitForFunction(() => /^blob:/.test((document.querySelector('#sf-fattura-colonna #sf-pdf') || {}).src || ''), null, { timeout: 20000 });
     const srcScheda = await F.pagina.$eval('#sf-fattura-colonna #sf-pdf', i => i.src);
     registro.controlla('nella forma A il PDF ha i parametri del lettore pulito', srcScheda.endsWith(PULITO), srcScheda.replace(/^blob:[^#]*/, 'blob:…'));

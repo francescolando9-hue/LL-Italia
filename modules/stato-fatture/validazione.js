@@ -315,17 +315,21 @@ export const PDF_PULITO = '#toolbar=0&navpanes=0&view=FitH';
 // diretto (dalla 0.61.0 anche `diretto`, per «Cerca le fatture», dove il
 // collegamento c'era già per tutti). `chiudi` (dalla 0.61.0): il pulsante
 // «Chiudi la fattura» nella riga del titolo, con la sua azione.
-export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPerTutti = false, chiudi = null } = {}) {
+export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPerTutti = false, chiudi = null, apriScheda = null } = {}) {
   let url = '';
   let di = '';
+  let attuale = '';
   let turno = 0;
   dove.innerHTML = `
     <div class="sf-v-pdf-testa">
       <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
       <div class="sf-v-pdf-comandi">
-        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
-        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
-        ${chiudi ? '<button type="button" class="btn btn-secondario" id="sf-pdf-chiudi">Chiudi la fattura</button>' : ''}
+        ${apriScheda ? '<button type="button" class="btn btn-secondario" id="sf-pdf-scheda">Apri la scheda</button>' : ''}
+        <span class="sf-v-pdf-gruppo">
+          <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
+          <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+          ${chiudi ? '<button type="button" class="btn btn-secondario" id="sf-pdf-chiudi">Chiudi la fattura</button>' : ''}
+        </span>
       </div>
     </div>
     <div id="sf-pdf-esito" aria-live="polite"></div>
@@ -334,6 +338,7 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
   const esito = dove.querySelector('#sf-pdf-esito');
   const torna = dove.querySelector('#sf-pdf-torna');
   if (chiudi) dove.querySelector('#sf-pdf-chiudi').addEventListener('click', () => chiudi());
+  if (apriScheda) dove.querySelector('#sf-pdf-scheda').addEventListener('click', () => { if (attuale) apriScheda(attuale); });
   let tornaA = null;
   torna.addEventListener('click', () => { if (tornaA) tornaA(); });
   // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
@@ -359,6 +364,7 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
     // senza chiederla alla funzione.
     async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '', senzaCopia = false } = {}) {
       dove.querySelector('#sf-pdf-di').innerHTML = descrizione;
+      attuale = quale;
       tornaA = allaGirata;
       torna.classList.toggle('nascosto', !allaGirata);
       if (di === quale && url) return;

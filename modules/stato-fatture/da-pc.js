@@ -153,7 +153,12 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   const corpo = el.querySelector('#sf-corpo');
   const zonaPdf = el.querySelector('#sf-pc-pdf');
   let aperta = '';
-  const pdf = creaColonnaPdf(el.querySelector('#sf-pc-pdf-colonna'), c, { amministra: Boolean(c.amministra), diretto: true, chiudi: () => chiudiPdf() });
+  // «Apri la scheda» nella riga del titolo, per chi lo ha nella tabella intera
+  // (Designer, 08/12 20:29): il giro di Francesco è cerca, guarda, gira.
+  const pdf = creaColonnaPdf(el.querySelector('#sf-pc-pdf-colonna'), c, {
+    amministra: Boolean(c.amministra), diretto: true, chiudi: () => chiudiPdf(),
+    apriScheda: c.amministra ? chiave => c.apriScheda(chiave) : null,
+  });
   el.querySelector('#sf-pc-torna').addEventListener('click', () => chiudiPdf());
   const scorrimento = () => el.scrollTop;
   function evidenzia() {
@@ -236,7 +241,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
           : `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>`;
       return `
       <tr class="sf-pc-riga"${r.chiave ? ` data-chiave="${c.scappaHtml(r.chiave)}" data-i="${i}"` : ''}>
-        ${cella('sf-col-fornitore', r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : '')}
+        ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
         ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
         ${cella('sf-col-data', c.dataIt(r.data))}
         <td class="sf-col-totale">${c.euro(r.totale)}</td>

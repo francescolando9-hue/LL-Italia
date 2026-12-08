@@ -277,8 +277,13 @@
 .sf-pc-diviso { display: grid; grid-template-columns: 600px minmax(0, 1fr); gap: 24px; align-items: start; }
 .sf-pc-diviso .sf-pc-pdf { position: sticky; top: 0; height: calc(100vh - 60px - 48px); display: flex; flex-direction: column; min-width: 0; }
 .sf-pc-diviso .sf-pc-pdf > .sf-v-fattura { flex: 1 1 auto; }
-.sf-pc-diviso .sf-col-pagataIl, .sf-pc-diviso .sf-col-azione, .sf-pc-diviso .sf-col-data { display: none; }
-.sf-pc-diviso .sf-fornitore-testo { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Con la pagina divisa tre colonne: Fornitore (su due righe: il nome e, sotto,
+   «P-5521 · 12/11/2026» in 15 px), Importo, Stato (Designer, 08/12 20:29). */
+.sf-pc-sotto { display: none; }
+.sf-pc-diviso .sf-col-pagataIl, .sf-pc-diviso .sf-col-azione, .sf-pc-diviso .sf-col-data, .sf-pc-diviso .sf-col-numero { display: none; }
+.sf-pc-diviso .sf-fornitore-testo, .sf-pc-diviso .sf-pc-sotto { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-pc-diviso .sf-fornitore-testo { font-size: 17px; font-weight: 650; }
+.sf-pc-diviso .sf-pc-sotto { font-size: 15px; font-weight: 400; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
 .sf-pc-diviso .sf-col-fornitore { max-width: 0; width: 100%; overflow-wrap: normal; }
 .sf-pc-diviso #sf-elenco tr[data-chiave] { cursor: pointer; }
 .sf-pc-diviso #sf-elenco tr[data-chiave]:hover { background: var(--app-tenue); }
@@ -287,14 +292,12 @@
 .sf-pc-riga-aperta, .sf-pc-diviso #sf-elenco tr.sf-pc-riga-aperta:hover { background: var(--app-tenue); }
 .sf-pc-riga-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
 .sf-pc-pdf-fornitore { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
-/* La riga del titolo alta 56 su una riga sola: il titolo si tronca, i comandi no
-   (il nome intero del fornitore resta nella riga della tabella). */
-.sf-pc-pdf .sf-v-pdf-testa { flex-wrap: nowrap; }
-.sf-pc-pdf .sf-v-pdf-di { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-.sf-pc-pdf .sf-v-pdf-comandi { flex: none; flex-wrap: nowrap; }
+/* Il titolo non si tronca: se non sta accanto ai pulsanti va su una riga sua,
+   sopra, e i pulsanti restano a destra (Designer, 08/12 20:29). */
+.sf-pc-pdf .sf-v-pdf-comandi { margin-left: auto; justify-content: flex-end; }
+.sf-pc-pdf .sf-v-pdf-comandi:has(#sf-pdf-scheda) { flex: 1 1 auto; }
 @media (min-width: 1900px) {
   .sf-pc-diviso { grid-template-columns: 760px minmax(0, 1fr); }
-  .sf-pc-diviso .sf-col-data { display: table-cell; }
 }
 @media (max-width: 1279px) {
   .sf-pc-diviso { grid-template-columns: minmax(0, 1fr); }
@@ -302,6 +305,8 @@
   .sf-pc-meta:has(+ .sf-pc-diviso) { display: none; }
   .sf-pc-diviso .sf-pc-torna { display: inline-flex; align-self: flex-start; width: auto; margin: 0 0 12px; min-height: var(--tocco); }
   .sf-pc-diviso .sf-pc-pdf { position: static; }
+  /* Sotto 1280 si chiude solo con «‹ Torna ai risultati» (o Esc). */
+  .sf-pc-diviso #sf-pdf-chiudi { display: none; }
 }
 
 /* --- Validazione delle fatture (dalla 0.60.0) ----------------------------------
@@ -391,16 +396,24 @@ div.sf-v-riga { cursor: default; }
   min-height: 0; display: flex; flex-direction: column;
   background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 0; overflow: hidden;
 }
-.sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 56px; padding: 0 12px; }
-.sf-v-fattura #sf-pdf-esito { padding: 0 12px 12px; }
+/* La riga del titolo: 8 px sopra e sotto, 12 ai lati; coi pulsanti da 56 è alta
+   72 (Designer, 08/12 20:29). La frase del caso comincia 8 px sotto il filo. */
+.sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 72px; padding: 8px 12px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.sf-v-fattura #sf-pdf-esito { padding: 8px 12px 12px; }
 .sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
 .sf-v-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
 .sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
+/* «Torna», «Apri in una pagina nuova» e «Chiudi la fattura» vanno a capo insieme;
+   «Apri la scheda» (Francesco, in «Cerca») sta a sinistra, su una riga sua se
+   non c'è posto (Designer, 08/12 20:29). */
+.sf-v-pdf-gruppo { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
+.sf-v-pdf-gruppo.sf-v-pdf-gruppo.sf-v-pdf-gruppo > .btn + .btn { margin-top: 0; }
+#sf-pdf-scheda { margin-right: auto; }
 /* «Fattura P-…» a sinistra, «Apri in una pagina nuova» a destra (Designer, 08/12 16:15). */
 .sf-v-pdf-di { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 #sf-pdf-esito:empty { display: none; }
 #sf-pdf-esito .avviso, #sf-pdf-esito p { margin: 0; }
-.sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--app-bordo-scheda); border-radius: 0; background: var(--app-pagina); }
+.sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; border-radius: 0; background: var(--app-pagina); }
 /* La striscia «☰ Elenco · N da fare»: c'è solo con una fattura aperta. */
 .sf-v-striscia { display: none; }
 /* Aperta una fattura: l'elenco si richiude in una striscia da 56 px; scheda
