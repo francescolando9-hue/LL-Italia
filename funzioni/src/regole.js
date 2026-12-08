@@ -167,20 +167,6 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);
   if (d.azione === 'apertura' && !apre) return risposta(403, { esito: 'operatore_non_ammesso' });
   if (d.azione === 'riapertura' && !coordina) return risposta(403, { esito: 'operatore_non_ammesso' });
-  // Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): da un dispositivo
-  // registrato si passa solo a una persona attiva con le Segnalazioni accese, o a
-  // «Riunione». Senza firma resta l'elenco fisso dell'app, come prima.
-  if (ruoli && identita && testo(d.passaA) && ['apertura', 'passaggio', 'riapertura'].includes(d.azione)) {
-    let ammessi;
-    try {
-      ammessi = await identita.destinatariSegnalazioni();
-    } catch (e) {
-      registra('destinatari', e);
-      return risposta(500, { esito: 'errore_lettura' });
-    }
-    if (!ammessi.includes(String(d.passaA).trim())) return risposta(403, { esito: 'destinatario_non_ammesso' });
-  }
-
   const foto = Array.isArray(d.foto) ? d.foto : [];
   let gia;
   let seg;
@@ -198,11 +184,33 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   // scritto, quindi la guardia sui doppioni lo lascia passare. Non ha
   // conflitti e non conta le foto due volte.
   const ripresa = Boolean(seg) && seg.IdClient === d.idClient;
+  // Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): da un dispositivo
+  // registrato si passa solo a una persona attiva con le Segnalazioni accese, o a
+  // «Riunione». Senza firma resta l'elenco fisso dell'app, come prima. Si
+  // controlla DOPO la ricerca del doppione (revisore 0.62.0): un passo già
+  // scritto, ripetuto dopo che il destinatario è stato spento, è `gia_presente`.
+  if (!ripresa && ruoli && identita && testo(d.passaA) && ['apertura', 'passaggio', 'riapertura'].includes(d.azione)) {
+    let ammessi;
+    try {
+      ammessi = await identita.destinatariSegnalazioni();
+    } catch (e) {
+      registra('destinatari', e);
+      return risposta(500, { esito: 'errore_lettura' });
+    }
+    if (!ammessi.includes(String(d.passaA).trim())) return risposta(403, { esito: 'destinatario_non_ammesso' });
+  }
   if (!ripresa) {
     if (!seg && d.azione !== 'apertura') return risposta(409, { esito: 'segnalazione_sconosciuta' });
     if (seg && d.azione !== 'apertura') {
       if ((d.azione === 'passaggio' || d.azione === 'chiusura') && seg.Stato === 'Chiusa') return risposta(409, { esito: 'gia_chiusa' });
       if (d.azione === 'riapertura' && seg.Stato === 'Aperta') return risposta(409, { esito: 'gia_aperta' });
+      // Dalla 0.62.0 (Francesco, 08/12/2026 23:40): chiude solo chi ha in carico
+      // la segnalazione o chi amministra. Vale per i passi firmati; senza firma,
+      // a interruttore spento, resta come prima (come per i destinatari).
+      if (d.azione === 'chiusura' && ruoli && !ruoli.includes('amministra')
+        && testo(seg.ToccaA).trim() !== testo(d.operatore).trim()) {
+        return risposta(403, { esito: 'chiusura_non_ammessa' });
+      }
       // Dalla 0.44.0 non c'è più «troppe foto»: il limite per segnalazione è tolto.
     }
   }

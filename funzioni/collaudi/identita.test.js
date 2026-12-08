@@ -301,9 +301,58 @@ test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo f
   // Apertura firmata verso uno che non c'è: rifiutata anche lei.
   const apNo = await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Mario Inventato' })), env.archivio, { token: TOKEN, identita: env.identita });
   assert.equal(apNo.corpo.esito, 'destinatario_non_ammesso');
+  // Revisore 0.62.0: un passo già scritto, ripetuto dopo che il destinatario è
+  // stato spento, è `gia_presente`, non un rifiuto (idempotenza via idClient).
+  const aRoberta = passa('Roberta (Contabilità)');
+  assert.equal((await riceviPasso(aRoberta, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  const roberta = (await env.identita.elencoPersone()).find(p => p.nome === 'Roberta' && p.ufficio === 'Contabilità');
+  assert.ok(roberta, 'Roberta fra le persone');
+  const spenta = await env.accesso.gestisci(richiesta(env.F, 'persona', { ...roberta, attiva: false }));
+  assert.equal(spenta.corpo.esito, 'ok', JSON.stringify(spenta.corpo));
+  assert.ok(!(await env.identita.destinatariSegnalazioni()).includes('Roberta (Contabilità)'), 'Roberta spenta non è più fra i destinatari');
+  const { firmaDispositivo: _vecchia, ...corpoRoberta } = aRoberta;
+  void _vecchia;
+  const ripetuto = firmaInvio(C, corpoRoberta);
+  assert.equal((await riceviPasso(ripetuto, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'gia_presente');
   // Senza firma (interruttore spento): come prima, l'elenco è dell'app.
   const libero = await riceviPasso(apertura('Paolo Sanzarello', { passaA: 'Enzo Santovito', idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
   assert.equal(libero.corpo.esito, 'ok');
+});
+
+// Dalla 0.62.0 (Francesco, 08/12/2026 23:40): «Risolto, chiudi» solo per chi ha
+// in carico la segnalazione e chi amministra. Previsione: prima, la chiusura
+// firmata di Paolo su una segnalazione che tocca a Francesco passa (ok).
+test('chiusura: firmata da chi non la tiene → 403 chiusura_non_ammessa; chi la tiene e chi amministra chiudono; senza firma come prima', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const chiudi = (dev, idSegnalazione, operatore) => {
+    const d = {
+      token: TOKEN, azione: 'chiusura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione,
+      dataIntervento: '2026-12-08T23:50:00+01:00', operatore, passaA: '', testo: 'Fatto', foto: [],
+    };
+    return dev ? firmaInvio(dev, d) : { ...d, idDispositivo: 'disp-vecchio-0001' };
+  };
+  const opz = { token: TOKEN, identita: env.identita };
+  // 1. Tocca a Francesco: Paolo (firmato) non chiude, la segnalazione resta aperta.
+  const a1 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Francesco Lando' }));
+  assert.equal((await riceviPasso(a1, env.archivio, opz)).corpo.esito, 'ok');
+  const no = await riceviPasso(chiudi(C, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz);
+  assert.equal(no.stato, 403, JSON.stringify(no));
+  assert.equal(no.corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Aperta');
+  // 2. Chi amministra (F) la chiude anche se non tocca a lui.
+  const a2 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  await riceviPasso(a2, env.archivio, opz);
+  const T = nuovoDispositivo('T');
+  await registra(env, T, 'francesco-lando');
+  assert.equal((await riceviPasso(chiudi(T, a2.idSegnalazione, 'x'), env.archivio, opz)).corpo.esito, 'ok');
+  // 3. Tocca a Paolo: Paolo chiude.
+  const a3 = firmaInvio(C, apertura('Paolo Sanzarello'));
+  await riceviPasso(a3, env.archivio, opz);
+  assert.equal((await riceviPasso(chiudi(C, a3.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  // 4. Senza firma, a interruttore spento: come prima.
+  assert.equal((await riceviPasso(chiudi(null, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
 });
 
 test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {
