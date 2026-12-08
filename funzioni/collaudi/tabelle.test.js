@@ -69,3 +69,25 @@ test('tabella che non c\'è ancora: nessuno iscritto; un guasto vero si dice', a
   const rotta = creaIscrizioniTabelle(CONNESSIONE, { fetchFn: async () => new Response('{}', { status: 403 }) });
   await assert.rejects(() => rotta.elenca('Paolo Sanzarello'), /lettura 403/);
 });
+
+// 0.59.0: `elenca` con `dal` legge solo le righe con quel campo dalla data in
+// poi, con il filtro nella richiesta (le altre non arrivano alle funzioni).
+// PREVISIONE: la query porta «and Scade ge '…'»; in memoria le righe prima
+// della data non tornano.
+test('elenca con «dal»: il filtro sta nella richiesta, e in memoria vale lo stesso', async () => {
+  const { creaTabella, creaTabellaInMemoria } = await import('../src/tabelle.js');
+  const viste = [];
+  const fetchFn = async indirizzo => {
+    viste.push(String(indirizzo));
+    return new Response(JSON.stringify({ value: [] }));
+  };
+  const t = creaTabella(CONNESSIONE, { fetchFn, tabella: 'Gestione' });
+  await t.elenca('inviti', { dal: { campo: 'Scade', da: '2026-11-08T00:00:00.000Z' } });
+  assert.match(decodeURIComponent(viste[0]), /\$filter=PartitionKey eq 'inviti' and Scade ge '2026-11-08T00:00:00\.000Z'/);
+  const m = creaTabellaInMemoria();
+  await m.scrivi('inviti', 'a', { Scade: '2026-10-01T00:00:00.000Z' });
+  await m.scrivi('inviti', 'b', { Scade: '2026-12-01T00:00:00.000Z' });
+  await m.scrivi('inviti', 'c', {});
+  assert.deepEqual((await m.elenca('inviti', { dal: { campo: 'Scade', da: '2026-11-08T00:00:00.000Z' } })).map(r => r.rk), ['b']);
+  assert.equal((await m.elenca('inviti')).length, 3);
+});

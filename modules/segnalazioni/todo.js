@@ -125,7 +125,7 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
   if (risposta.ok && esito === 'ok') return corpo.invariata ? { caso: 'invariata', frase: FRASI_SCADENZA.invariata } : { caso: 'ok', frase: FRASI_SCADENZA.ok };
   // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
   const identita = rifiutoLettura(esito);
-  if (identita) return { caso: esito, frase: `${identita} (HTTP ${risposta.status})` };
+  if (identita) return { caso: esito, frase: identita }; // senza «(HTTP …)» dalla 0.59.0
   if (risposta.status === 401) return { caso: 'token_non_valido', frase: FRASI_SCADENZA.token_non_valido };
   // Le funzioni di prima della 0.48.0 non conoscono `scadenza`: la prendono per
   // un passo senza i suoi campi.

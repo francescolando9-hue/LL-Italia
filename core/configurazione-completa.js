@@ -19,7 +19,7 @@
 // parte `configurazione` del suo descrittore; la shell non conosce i moduli.
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
-import { inBase64Url, daBase64Url } from './configurazione-link.js';
+import { inBase64Url, daBase64Url, frasePassaDalServer } from './configurazione-link.js';
 
 const VERSIONE_LINK = 1;
 
@@ -75,7 +75,27 @@ function dominio(url) {
 
 export function vistaConfiguraTutto(el, moduli, parametri) {
   const voci = leggiLinkCompleto(moduli, parametri.get('c'));
-  const valide = (voci || []).filter(v => v.dati);
+  // Dalla 0.59.0, su un dispositivo registrato Bolle e Foto passano dal server
+  // dell'app: il QR non scrive il loro flow (`lasciaStare` del modulo).
+  // Il ponte arriva anche con lo stesso QR, se porta l'elenco delle
+  // segnalazioni (l'indirizzo delle funzioni).
+  const s = (voci || []).find(v => v.modulo.configurazione.chiave === 's' && v.dati);
+  const ponteDopo = s ? /\/segnalazioni-elenco\/?(\?|$)/.test(String(s.dati.secondo || '')) : null;
+  const lasciate = (voci || []).filter(v => v.modulo.configurazione.lasciaStare && v.modulo.configurazione.lasciaStare(ponteDopo));
+  const valide = (voci || []).filter(v => v.dati && !lasciate.includes(v));
+  const rigaLasciate = lasciate.length > 0
+    ? `<p class="tenue" id="qr-registrato">${scappaHtml(frasePassaDalServer(lasciate.map(v => v.modulo.configurazione.etichetta)))}</p>`
+    : '';
+  if (voci && valide.length === 0 && lasciate.length > 0) {
+    pulisciParametri();
+    el.innerHTML = `
+      <section class="scheda" id="configura-tutto">
+        <h2>Niente da configurare</h2>
+        ${rigaLasciate}
+      </section>
+      <a class="btn btn-primario" href="#/">Vai all'app</a>`;
+    return;
+  }
   if (!voci || valide.length === 0) {
     el.innerHTML = `
       <section class="scheda">
@@ -85,7 +105,7 @@ export function vistaConfiguraTutto(el, moduli, parametri) {
       <a class="btn btn-secondario" href="#/">Vai all'app</a>`;
     return;
   }
-  const scartate = voci.filter(v => !v.dati);
+  const scartate = voci.filter(v => !v.dati && !lasciate.includes(v));
   const sostituite = valide.filter(v => v.modulo.configurazione.giaConfigurato() && !v.modulo.configurazione.stessaDestinazione(v.dati));
   const assenti = parti(moduli).filter(m => !voci.some(v => v.modulo === m));
   el.innerHTML = `
@@ -95,6 +115,7 @@ export function vistaConfiguraTutto(el, moduli, parametri) {
       <dl class="info-elenco" id="moduli-nel-link">
         ${valide.map(v => `<dt>${scappaHtml(v.modulo.configurazione.etichetta)}</dt><dd>${scappaHtml(dominio(v.dati.endpoint))} · ${scappaHtml(mascherato(v.dati.token))}</dd>`).join('')}
       </dl>
+      ${rigaLasciate}
       ${scartate.length > 0 ? `<p class="avviso avviso-attenzione">Dati incompleti per ${scartate.map(v => scappaHtml(v.modulo.configurazione.etichetta)).join(', ')}: quel modulo resta com'è.</p>` : ''}
       ${assenti.length > 0 ? `<p class="tenue">Non nel link, e quindi lasciati come sono: ${assenti.map(m => scappaHtml(m.configurazione.etichetta)).join(', ')}.</p>` : ''}
       ${sostituite.length > 0 ? `<p class="avviso avviso-attenzione">Questo telefono era già configurato con una destinazione diversa per ${sostituite.map(v => scappaHtml(v.modulo.configurazione.etichetta)).join(', ')}: applicando, quella precedente viene sostituita.</p>` : ''}

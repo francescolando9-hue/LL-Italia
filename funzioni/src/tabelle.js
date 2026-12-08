@@ -44,6 +44,8 @@ export const chiavePartizione = nome => Buffer.from(String(nome), 'utf8').toStri
 
 // I caratteri che le chiavi delle tabelle non ammettono.
 const CHIAVE_VALIDA = /^[^/\\#?\u0000-\u001f\u007f-\u009f]{1,200}$/;
+// Il nome di un campo nel filtro di `elenca({ dal })`: solo lettere e cifre.
+const CAMPO_VALIDO = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 
 // Il collegamento a una tabella: richiesta firmata e creazione alla prima
 // scrittura. Dalla 0.50.0 lo usano due tabelle (le iscrizioni e i telefoni
@@ -246,12 +248,15 @@ export function creaTabella(connessione, { fetchFn = globalThis.fetch, tabella }
       return daRiga(await r.json());
     },
     // Le righe di una partizione (tutte, seguendo le pagine del servizio), o
-    // solo le prime `quante`.
-    async elenca(pk, { quante = 0 } = {}) {
+    // solo le prime `quante`. `dal` (dalla 0.59.0): { campo, da } legge solo
+    // le righe col campo (data ISO, confronto fra testi) da `da` in poi; il
+    // filtro va al servizio, le altre righe restano in tabella e non si leggono.
+    async elenca(pk, { quante = 0, dal = null } = {}) {
       const tutte = [];
       let seguito = '';
+      const oltre = dal ? ` and ${CAMPO_VALIDO.test(dal.campo) ? dal.campo : 'campo_non_valido'} ge '${String(dal.da).replace(/'/g, "''")}'` : '';
       do {
-        const filtro = `?$filter=${encodeURIComponent(`PartitionKey eq '${String(pk).replace(/'/g, "''")}'`)}${quante ? `&$top=${quante}` : ''}${seguito}`;
+        const filtro = `?$filter=${encodeURIComponent(`PartitionKey eq '${String(pk).replace(/'/g, "''")}'${oltre}`)}${quante ? `&$top=${quante}` : ''}${seguito}`;
         const r = await chiama('GET', `${tabella}()`, { query: filtro });
         if (r.status === 404) return [];
         if (!r.ok) throw new Error(`${tabella}: lettura ${r.status}`);
@@ -297,9 +302,9 @@ export function creaTabellaInMemoria() {
       const r = righe.get(k(pk, rk));
       return r ? { ...r } : null;
     },
-    async elenca(pk, { quante = 0 } = {}) {
+    async elenca(pk, { quante = 0, dal = null } = {}) {
       fallisci('elenca');
-      const tutte = [...righe.values()].filter(r => r.pk === String(pk)).sort((a, b) => a.rk.localeCompare(b.rk)).map(r => ({ ...r }));
+      const tutte = [...righe.values()].filter(r => r.pk === String(pk) && (!dal || (typeof r[dal.campo] === 'string' && r[dal.campo] >= String(dal.da)))).sort((a, b) => a.rk.localeCompare(b.rk)).map(r => ({ ...r }));
       return quante ? tutte.slice(0, quante) : tutte;
     },
     async scrivi(pk, rk, campi) {

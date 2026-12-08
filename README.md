@@ -383,6 +383,18 @@ Nello Stato fatture il campo «Fornitore» trova il fornitore con un pezzo qualu
 
 **Prova da telefono:** Stato fatture → Fornitore. Scrivi un pezzo dal mezzo del nome di un fornitore noto: deve trovarlo. Poi scrivi «zzzz»: deve rispondere «Nessun fornitore con «zzzz».».
 
+## Quattro seguiti (dalla 0.59.0)
+
+Confermati da Francesco l'08/12/2026; testi dal Designer della squadra Assistente.
+
+- **QR su un dispositivo registrato.** Il QR completo e i vecchi link di Bolle e Foto (`#/bolle/configura`, `#/foto/configura`) non scrivono più indirizzo e token dei flow su un dispositivo registrato: Bolle e Foto passano dal server dell'app. Il resto del QR (Segnalazioni, cioè l'indirizzo delle funzioni) si applica come prima. Su un dispositivo non registrato non cambia niente. Il campo «…, di riserva» scritto a mano resta: lo scrive solo chi lo apre in «Dati tecnici», e il primo invio riuscito dal ponte lo dimentica come prima.
+- **Frasi corte fuori dal gestionale.** Registrazione, «Controlla adesso» e invito dicono un prefisso («Richiesta non partita: », «Non controllato: », «Non registrato: ») più la frase breve del caso, senza il codice tecnico a video: il caso sta nell'attributo `data-caso` dell'avviso (`avvisoBreve` in `core/accesso.js`). Le letture firmate (foto e storico dal server, notifiche, scadenza di un to do) dicono la frase corta del rifiuto senza «(HTTP …)». Il gestionale resta com'era (codice fra parentesi, scelta del Responsabile App).
+- **Righe d'aiuto corte** sotto «Endpoint» e «Token» di Bolle e Foto; col ponte, sotto il campo di riserva: «Serve solo se il server dell’app non risponde.».
+- **Inviti di più di 30 giorni non si leggono più.** Le tabelle `inviti` e `inviti-usati` non si puliscono (non si cancella niente): le funzioni leggono solo le righe con la scadenza (o l'uso) negli ultimi 30 giorni, col filtro nella richiesta alle tabelle (`elenca(pk, { dal })` in `funzioni/src/tabelle.js`). L'elenco del gestionale mostrava già solo gli inviti aperti.
+- **Collaudi:** 52 (nuovo); `funzioni/collaudi/invito.test.js` e `tabelle.test.js`.
+
+**Prova da telefono:** su un telefono registrato apri il QR completo da un altro telefono: deve dire «Bolle e Foto cantiere passano dal server dell'app: il QR non le cambia.», e in Bolle → Impostazioni → Dati tecnici l'indirizzo deve restare vuoto.
+
 ## Sei scelte nel filtro «Stato» (dalla 0.58.1)
 
 Francesco, 08/12/2026, guardando il filtro sul telefono: troppe scelte, che confondono. Col riquadro ha scelto «Quattro più note credito», e gli altri valori restano nella lista. Il menù «Stato», al telefono e da PC, ha solo: Tutti gli stati, Da pagare, Autorizzata, ancora da pagare, Scaduta, Pagata, Nota di credito.

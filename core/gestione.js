@@ -13,7 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
-import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, tecnicoAccesso } from './accesso.js';
+import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, FRASI_BREVI, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
 import {
   linkInvito, ricordaInvito, segretoDi, dimenticaInviti, disegnaQrInvito,
@@ -62,16 +62,8 @@ const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
 // caso preciso»: niente frase unica per cause diverse). La frase della
 // connessione solo se il dispositivo è senza rete (revisore). Dove la frase
 // comune è lunga, qui ce n'è una corta per lo stesso caso.
-const FRASI_BREVI = {
-  non_raggiungibile: 'il server non si raggiunge, riprova fra poco.',
-  scaduta: 'il server non ha risposto in tempo, riprova.',
-  errore_gestione: 'il server non ce l\'ha fatta, riprova fra poco.',
-  errore_telefoni: 'il server non legge i dispositivi, riprova fra poco.',
-  errore_nonce: 'il server non ha controllato la richiesta, riprova fra poco.',
-  nonce_ripetuto: 'richiesta doppia, riprova.',
-  istante_fuori_finestra: 'l\'ora di questo dispositivo è sbagliata.',
-  inatteso: 'risposta inattesa del server.',
-};
+// Dalla 0.59.0 FRASI_BREVI sta in core/accesso.js, comune con registrazione e
+// invito.
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
 export function fraseGestione(e) {
   if (e && e.caso === 'rete') return FRASE_RETE;

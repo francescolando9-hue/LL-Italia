@@ -147,6 +147,55 @@ export function tecnicoAccesso(errore) {
     .filter(Boolean).join(', ');
 }
 
+// --- Le frasi brevi (dalla 0.59.0) -------------------------------------------
+// Fuori dal gestionale (registrazione, «Controlla adesso», invito) l'errore è
+// un prefisso del momento più la frase breve del caso, in minuscolo, SENZA il
+// codice tecnico a video (Designer, 0.57.0: «il codice tecnico non va mai sullo
+// schermo»): il caso resta nell'attributo `data-caso` dell'avviso. Le prime
+// otto sono quelle del gestionale (core/gestione.js le usa così, col codice
+// fra parentesi per scelta del Responsabile App); le altre sono della 0.59.0.
+// Testi: Designer della squadra Assistente (passaggio
+// GraficaPassaggioTesti0590DaApp202612081452Claude).
+export const FRASI_BREVI = {
+  non_raggiungibile: 'il server non si raggiunge, riprova fra poco.',
+  scaduta: 'il server non ha risposto in tempo, riprova.',
+  errore_gestione: 'il server non ce l\'ha fatta, riprova fra poco.',
+  errore_telefoni: 'il server non legge i dispositivi, riprova fra poco.',
+  errore_nonce: 'il server non ha controllato la richiesta, riprova fra poco.',
+  nonce_ripetuto: 'richiesta doppia, riprova.',
+  istante_fuori_finestra: 'l\'ora di questo dispositivo è sbagliata.',
+  inatteso: 'risposta inattesa del server.',
+};
+const FRASI_BREVI_FUORI = {
+  rete: 'serve la connessione. Riprova.',
+  non_configurato: 'l\'app qui non è configurata, chiedi il QR a Francesco.',
+  chiave_non_supportata: 'questo browser non custodisce la chiave, usa Chrome o Safari aggiornati.',
+  chiave_funzione_rifiutata: 'indirizzo della registrazione rifiutato, avvisa Francesco.',
+  funzione_assente: 'la registrazione non è ancora attiva, avvisa Francesco.',
+  token_non_valido: 'codice dell\'app rifiutato, chiedi il QR a Francesco.',
+  payload_incompleto: 'richiesta incompleta, avvisa Francesco.',
+  telefono_sconosciuto: 'dispositivo non riconosciuto, registralo di nuovo.',
+  chiave_non_valida: 'chiave del dispositivo non accettata, avvisa Francesco.',
+  impronta_diversa: 'chiave diversa da quella registrata, registralo di nuovo.',
+  firma_non_valida: 'firma non riconosciuta, registralo di nuovo.',
+  errore_avvio: 'la registrazione è ferma sul server, avvisa Francesco.',
+};
+// I casi che possono arrivare a registrazione, «Controlla adesso» e invito
+// (il collaudo 52 controlla che abbiano tutti una frase breve, diversa).
+export const CASI_FUORI_DAL_GESTIONALE = [...Object.keys(FRASI_BREVI), ...Object.keys(FRASI_BREVI_FUORI).filter(c => c !== 'rete')];
+const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
+export function fraseBreve(errore) {
+  const caso = errore && (errore.caso in FRASI_BREVI || errore.caso in FRASI_BREVI_FUORI || errore.caso in FRASI_ACCESSO) ? errore.caso : 'inatteso';
+  return FRASI_BREVI[caso] || FRASI_BREVI_FUORI[caso] || minuscola(FRASI_ACCESSO[caso]);
+}
+// L'avviso d'errore fuori dal gestionale: `<p … data-caso="…">prefisso frase</p>`.
+export function avvisoBreve(prefisso, errore, id = '') {
+  const caso = String((errore && errore.caso) || 'inatteso').replace(/[^a-z_]/g, '');
+  const tecnico = tecnicoAccesso(errore).replace(/[^\w ,.]/g, '');
+  const testo = `${prefisso}${fraseBreve(errore)}`.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
+  return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}">${testo}</p>`;
+}
+
 export function fraseAccesso(errore) {
   const caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
   const tecnico = tecnicoAccesso(errore);
@@ -361,12 +410,14 @@ export function effettiRifiutoIdentita(esito, firmato) {
 // `modulo_spento` arriva solo dove il server controlla il modulo (il to do).
 export const RIFIUTI_LETTURA = {
   modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
-  solo_registrati: 'Il server accetta solo dispositivi registrati: registra questo dispositivo dalle impostazioni.',
-  dispositivo_non_registrato: 'Il server non riconosce più questo dispositivo come registrato: riprova, si legge senza la sua firma.',
-  telefono_sconosciuto: 'Il server non conosce questo dispositivo: riprova, si legge senza la sua firma.',
-  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: riprova, si legge senza.',
-  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata di più di 2 minuti: correggila, poi riprova.',
-  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
+  // Dalla 0.59.0 corte e senza «(HTTP …)» a video (Designer, passaggio
+  // GraficaPassaggioTesti0590DaApp202612081452Claude, §A2).
+  solo_registrati: 'Serve un dispositivo registrato: registralo dalle Impostazioni.',
+  dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: riprova, si legge senza firma.',
+  telefono_sconosciuto: 'Dispositivo non riconosciuto: riprova, si legge senza firma.',
+  firma_non_valida: 'Firma non riconosciuta: riprova, si legge senza firma.',
+  istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata: correggila, poi riprova.',
+  nonce_ripetuto: 'Richiesta doppia: riprova.',
 };
 
 // La frase di un rifiuto dell'identità in una lettura, o '' se l'esito non lo
