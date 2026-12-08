@@ -162,7 +162,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         <td class="sf-col-totale">${c.euro(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
-        <td class="sf-col-azione">${copia ? `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Scheda</button>` : ''}</td>
+        <td class="sf-col-azione">${copia ? `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>
       </tr>`;
     }).join('');
     // Dalla 0.60.0, per chi amministra: la scheda della fattura (gira, valida).

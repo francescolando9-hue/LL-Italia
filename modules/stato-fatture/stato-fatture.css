@@ -348,8 +348,11 @@ div.sf-v-riga { cursor: default; }
   background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 12px; overflow: hidden;
 }
 .sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.sf-v-pdf-testa .btn { width: auto; margin: 0; }
-.sf-v-pdf-di { margin: 0; font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; }
+.sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+.sf-v-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
+/* «Fattura P-…» a sinistra, «Apri in una pagina nuova» a destra (Designer, 08/12 16:15). */
+.sf-v-pdf-di { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 #sf-pdf-esito:empty { display: none; }
 #sf-pdf-esito .avviso, #sf-pdf-esito p { margin: 0; }
 .sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); background: var(--app-pagina); }
@@ -390,18 +393,20 @@ div.sf-v-riga { cursor: default; }
 .sf-v-posizione { font-size: 15px; color: var(--app-testo-2); text-align: center; }
 .sf-v-pagina-nuova { width: auto; margin: 8px 0 0; }
 .sf-v-cantiere { margin: 0 0 4px; font-size: 15px; color: var(--app-testo-2); }
-.sf-v-testa h2 { margin: 0 0 12px; font-size: 24px; overflow-wrap: anywhere; }
-.sf-v-dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, auto)); gap: 12px 20px; margin: 0 0 12px; }
+.sf-v-testa h2 { margin: 0 0 8px; font-size: 24px; overflow-wrap: anywhere; }
+.sf-v-dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, auto)); gap: 8px 20px; margin: 0 0 10px; }
 .sf-v-dato { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sf-v-dato-nome { font-size: 15px; color: var(--app-testo-2); }
 .sf-v-dato-valore { font-size: 17px; overflow-wrap: anywhere; }
 .sf-v-cifre { font-variant-numeric: tabular-nums; }
-.sf-v-giro { margin: 0 0 12px; }
-.sf-v-giro-chi { margin: 0 0 6px; font-size: 15px; color: var(--app-testo-2); }
-.sf-v-giro-nota { margin: 0; padding: 10px 12px; background: var(--app-tenue); border-radius: var(--raggio); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* «Girata da … il …» e la nota in un riquadro solo (Designer, 08/12 16:15). */
+.sf-v-giro { margin: 0 0 10px; padding: 10px 12px; background: var(--app-tenue); border-radius: var(--raggio); }
+.sf-v-giro-chi { margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.sf-v-giro-nota { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sf-v-sotto-titolo { margin: 0 0 6px; font-size: 17px; }
 .sf-v-girate { list-style: none; margin: 0 0 12px; padding: 0; }
-.sf-v-girate li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.sf-v-girate li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+.sf-v-girate .sf-v-esito { font-size: 15px; }
 .sf-v-girata-il { font-size: 15px; color: var(--app-testo-2); }
 .sf-v-testa-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sf-v-testa-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
@@ -417,6 +422,8 @@ div.sf-v-riga { cursor: default; }
 
 .sf-v-valida-testa { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .sf-v-valida-testa h3 { margin: 0; }
+/* Lo spazio sopra i titoli come negli altri riquadri (Designer, 08/12 16:15). */
+.sf-v-storico h3, .sf-v-precedenti h3 { margin-top: 0; }
 .sf-v-ultima { font-size: 15px; color: var(--app-testo-2); display: inline-flex; align-items: center; gap: 6px; }
 /* Le tre scelte: il selettore del tema, senza quadratino; scelta = fondo tenue,
    bordo d'azione, parola in grassetto e ✓ blu a destra. */
@@ -433,7 +440,9 @@ div.sf-v-riga { cursor: default; }
   border-radius: var(--raggio); background: var(--app-scheda); color: var(--app-testo); font: inherit;
 }
 .sf-validazione textarea.sf-v-in-errore, .sf-validazione select.sf-v-in-errore { border-color: var(--app-errore); }
-.sf-v-nota-sotto { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-top: 4px; }
+/* Il contatore sulla riga della frase d'errore, a destra (Designer, 08/12 16:15). */
+.sf-v-nota-sotto { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0 8px; }
+#sf-nota-errore .avviso { margin: 0; }
 .sf-v-nota-sotto > div { flex: 1 1 auto; }
 .sf-v-conta { flex: none; font-size: 15px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
 .sf-v-conta-oltre { color: var(--app-errore-testo); font-weight: 700; }

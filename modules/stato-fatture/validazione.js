@@ -310,7 +310,13 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
   let di = '';
   let turno = 0;
   dove.innerHTML = `
-    <div class="sf-v-pdf-testa"><p class="sf-v-pdf-di" id="sf-pdf-di"></p><button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button></div>
+    <div class="sf-v-pdf-testa">
+      <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
+      <div class="sf-v-pdf-comandi">
+        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
+        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+      </div>
+    </div>
     <div id="sf-pdf-esito" aria-live="polite"></div>
     <iframe class="sf-v-pdf nascosto" id="sf-pdf" title="Copia leggibile della fattura"></iframe>`;
   const cornice = dove.querySelector('#sf-pdf');
@@ -318,6 +324,19 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
   const torna = dove.querySelector('#sf-pdf-torna');
   let tornaA = null;
   torna.addEventListener('click', () => { if (tornaA) tornaA(); });
+  // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
+  // tutti). C'è quando può servire: PDF letto, oppure «non si carica» o un
+  // errore di rete. Non c'è quando la funzione il file lo rifiuta (assente,
+  // non trovato, troppo pesante, non PDF, accesso negato).
+  const nuova = dove.querySelector('#sf-pdf-nuova');
+  let parametri = null;
+  nuova.addEventListener('click', () => {
+    if (url) {
+      window.open(url, '_blank');
+      return;
+    }
+    if (parametri) pdfInPaginaNuova(c, parametri).catch(errore => mostraErrore(c, esito, errore));
+  });
   const libera = () => {
     if (url) URL.revokeObjectURL(url);
     url = '';
@@ -333,8 +352,9 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
       libera();
       cornice.classList.add('nascosto');
       cornice.removeAttribute('src');
+      nuova.classList.add('nascosto');
       c.avviso(esito, 'Carico la fattura…', 'tenue');
-      const parametri = quale === girata ? { chiave: quale } : { chiave: quale, girata };
+      parametri = quale === girata ? { chiave: quale } : { chiave: quale, girata };
       try {
         const blob = await c.chiama('copia', parametri, { binario: true });
         if (mio !== turno || !dove.isConnected) return;
@@ -343,29 +363,31 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
         c.avviso(esito, '');
         cornice.src = url;
         cornice.classList.remove('nascosto');
+        nuova.classList.remove('nascosto');
       } catch (e) {
         if (mio !== turno || !dove.isConnected) return;
         const caso = CASI_COPIA[e.caso];
         if (!caso) {
           mostraErrore(c, esito, e);
+          nuova.classList.remove('nascosto');
           return;
         }
+        // «Troppo pesante» e «non PDF»: la funzione il file lo rifiuta; per
+        // chi amministra il collegamento diretto, sotto la frase.
         const diretto = caso.pagina === 'diretto' && amministra ? c.copiaApribile(collegamento) : '';
-        const conComando = caso.pagina === 'funzione' || Boolean(diretto);
         const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
         esito.innerHTML = `<p class="avviso avviso-${caso.tipo}" data-caso="${c.scappaHtml(e.caso)}">${c.scappaHtml(frase)}</p>${
-          conComando ? (diretto
-            ? `<a class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina" href="${c.scappaHtml(diretto)}" target="_blank" rel="noopener noreferrer">Apri in una pagina nuova</a>`
-            : '<button type="button" class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina">Apri in una pagina nuova</button>') : ''}`;
-        const b = esito.querySelector('button#sf-pdf-pagina');
-        if (b) b.addEventListener('click', () => pdfInPaginaNuova(c, parametri).catch(errore => mostraErrore(c, esito, errore)));
+          diretto ? `<a class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina" href="${c.scappaHtml(diretto)}" target="_blank" rel="noopener noreferrer">Apri in una pagina nuova</a>` : ''}`;
+        nuova.classList.toggle('nascosto', caso.pagina !== 'funzione');
       }
     },
     libera() {
       turno += 1;
       libera();
+      parametri = null;
       cornice.removeAttribute('src');
       cornice.classList.add('nascosto');
+      nuova.classList.add('nascosto');
       c.avviso(esito, '');
     },
   };
@@ -466,8 +488,22 @@ function creaScheda(radice, c, {
     const f = s.fattura;
     const girate = s.girate || [];
     const mia = girate.find(g => g.mia);
+    // «girata il … · Va bene il …», nell'ordine in cui sono successe (Designer, 08/12 16:15).
+    const girataHtml = g => {
+      const v = g.validazione;
+      const esito = v && v.esito
+        ? `${esitoHtml(c, v, { data: false })}${v.quando ? ` <span class="sf-v-girata-il">il ${giornoIt(v.quando)}</span>` : ''}`
+        : esitoHtml(c, null);
+      return `<strong>${c.scappaHtml(g.persona)}</strong> <span class="sf-v-girata-il">girata il ${giornoIt(g.giratoIl)} ·</span> ${esito}`;
+    };
     const dato = (etichetta, valore) => `<div class="sf-v-dato"><span class="sf-v-dato-nome">${etichetta}</span><span class="sf-v-dato-valore">${valore}</span></div>`;
     const copia = c.copiaApribile(f.fattura);
+    // Col PDF accanto «Apri la fattura» esce dalla testa: sopra il PDF c'è
+    // «Apri in una pagina nuova» (Designer, 08/12 16:15). Al telefono resta.
+    const comandi = [
+      copia && !conPdf ? '<button type="button" class="btn btn-secondario" id="sf-apri-fattura">Apri la fattura</button>' : '',
+      amministra && !telefono ? '<button type="button" class="btn btn-secondario" id="sf-gira-apri">Gira a&hellip;</button>' : '',
+    ].join('');
     return `
       <section class="scheda sf-v-testa" aria-labelledby="sf-scheda-fornitore">
         <p class="sf-v-cantiere">${c.scappaHtml(f.commesse || f.commessa || 'Senza cantiere')}</p>
@@ -486,12 +522,9 @@ function creaScheda(radice, c, {
         ${amministra ? `
         <div class="sf-v-girata-a" id="sf-girate">
           <h3 class="sf-v-sotto-titolo">Girata a</h3>
-          ${girate.length === 0 ? '<p class="tenue">Non è girata a nessuno.</p>' : `<ul class="sf-v-girate">${girate.map(g => `<li><strong>${c.scappaHtml(g.persona)}</strong> ${esitoHtml(c, g.validazione)} <span class="sf-v-girata-il">girata il ${giornoIt(g.giratoIl)}</span></li>`).join('')}</ul>`}
+          ${girate.length === 0 ? '<p class="tenue">Non è girata a nessuno.</p>' : `<ul class="sf-v-girate">${girate.map(g => `<li>${girataHtml(g)}</li>`).join('')}</ul>`}
         </div>` : ''}
-        <div class="sf-v-testa-comandi">
-          ${copia ? `<button type="button" class="btn btn-secondario" id="sf-apri-fattura">Apri la fattura</button>` : ''}
-          ${amministra && !telefono ? '<button type="button" class="btn btn-secondario" id="sf-gira-apri">Gira a&hellip;</button>' : ''}
-        </div>
+        ${comandi ? `<div class="sf-v-testa-comandi">${comandi}</div>` : ''}
         ${amministra && telefono ? '<p class="tenue" id="sf-gira-pc">Le fatture si girano dal PC.</p>' : ''}
         <div id="sf-gira-fatto" aria-live="polite"></div>
       </section>`;
@@ -588,9 +621,9 @@ function creaScheda(radice, c, {
   }
 
   const descrizioneDi = quale => {
-    if (quale === chiave) return `${c.scappaHtml(dati.fattura.fornitore)} · ${c.scappaHtml(dati.fattura.numero || '—')} · ${c.euro(dati.fattura.totale)}`;
+    if (quale === chiave) return `Fattura ${c.scappaHtml(dati.fattura.numero || '—')}`;
     const p = (dati.precedenti || []).find(x => x.chiave === quale) || {};
-    return `Precedente: ${c.scappaHtml(dati.fattura.fornitore)} · ${c.scappaHtml(p.numero || '—')} · ${c.dataIt(p.data)}`;
+    return `Fattura precedente ${c.scappaHtml(p.numero || '—')} · ${c.dataIt(p.data)}`;
   };
 
   // Il PDF dal server (azione `copia`), dopo il controllo del giro. Per una
