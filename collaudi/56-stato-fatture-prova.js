@@ -235,7 +235,12 @@ module.exports = {
     // --- 68, 69, 73 Gestionale: le differenze dette, il registro senza gergo ------------------
     registro.titolo('68, 69, 73 Gestionale: Persona e Servizio, moduli e ruoli, il registro in chiaro');
     const tipo68 = (await testo(f, '#g-tipo-aiuto')).trim();
-    registro.controlla('sotto «Tipo» la differenza fra Persona e Servizio', /^Persona: chi usa l'app col proprio nome\. Servizio: un dispositivo di tutti/.test(tipo68), `«${tipo68}»`);
+    registro.controlla('sotto «Tipo» la differenza fra Persona e Uso condiviso', /^Persona: chi usa l'app col proprio nome\. Uso condiviso: un dispositivo di tutti/.test(tipo68), `«${tipo68}»`);
+    // Francesco, 08/12/2026 23:40: «Persona / Uso condiviso», segno «condiviso»; nei dati resta 'servizio'.
+    const tipi68 = await f.$$eval('#g-form-aggiungi [data-tipo]', l => l.map(b => `${b.dataset.tipo}=${b.textContent.trim()}`));
+    registro.controlla('le due scelte: «Persona» e «Uso condiviso», col valore «servizio» nei dati', tipi68.join() === 'persona=Persona,servizio=Uso condiviso', tipi68.join());
+    const segno68 = await f.evaluate(async () => (await import('./core/gestione.js')).testaPersona?.({ firma: 'Telefono di prova', tipo: 'servizio', attiva: true, moduli: [], ruoli: [], dispositivi: [] }) || '');
+    registro.controlla('il segno accanto al nome è «condiviso»', /badge">condiviso</.test(segno68) && !/servizio</.test(segno68), segno68);
     await f.click('.g-voce[data-apri]');
     await f.waitForSelector('.g-ruoli-aiuto', { timeout: 5000 }).catch(() => {});
     const ruoli69 = (await testo(f, '.g-ruoli-aiuto')).trim();

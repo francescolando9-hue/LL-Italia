@@ -44,7 +44,7 @@ const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
 // Prova a occhi nuovi, rilievi 68 e 69: le differenze dette dove si sceglie.
 // Servizio: chi non compare fra i nomi a cui passare una segnalazione né fra le
 // persone della validazione (funzioni/src/identita.js e validazione.js).
-export const FRASE_PERSONA_SERVIZIO = 'Persona: chi usa l\'app col proprio nome. Servizio: un dispositivo di tutti, come il Telefono aziendale; non compare fra i nomi a cui passare il lavoro.';
+export const FRASE_PERSONA_SERVIZIO = 'Persona: chi usa l\'app col proprio nome. Uso condiviso: un dispositivo di tutti, come il Telefono aziendale; non compare fra i nomi a cui passare il lavoro.';
 export const FRASE_MODULI_RUOLI = 'I moduli dicono quali pagine vede; i ruoli che cosa può fare. Un ruolo grigio aspetta che sia acceso il suo modulo.';
 
 const h = scappaHtml;
@@ -92,8 +92,8 @@ function sottoPersona(p) {
   if (p.moduli.length === 0) return `<span class="persona-sotto">Nessun modulo · ${disp}${amm}</span>`;
   return `<span class="persona-sotto">${p.moduli.map(m => CORTI_MODULI[m]).join(' · ')}</span><span class="persona-sotto">${n === 0 ? 'Nessun dispositivo' : disp}${amm}</span>`;
 }
-function testaPersona(p) {
-  return `<span class="persona-testa"><span class="persona-nome">${h(p.firma)}</span>${p.tipo === 'servizio' ? ' <span class="badge">servizio</span>' : ''}${p.attiva ? '' : ' <span class="badge">disattivata</span>'}${sottoPersona(p)}</span>`;
+export function testaPersona(p) {
+  return `<span class="persona-testa"><span class="persona-nome">${h(p.firma)}</span>${p.tipo === 'servizio' ? ' <span class="badge">condiviso</span>' : ''}${p.attiva ? '' : ' <span class="badge">disattivata</span>'}${sottoPersona(p)}</span>`;
 }
 const opzioniPersona = persone => `<option value="" selected>Scegli…</option>${ordinePersone(persone).filter(p => p.attiva)
   .map(p => `<option value="${h(p.id)}">${h(p.firma)}</option>`).join('')}`;
@@ -372,7 +372,7 @@ export async function vistaGestione(el) {
       <div class="campo"><span class="etichetta-campo" id="g-tipo-etichetta">Tipo</span>
         <div class="selettore-tema selettore-due" role="radiogroup" aria-labelledby="g-tipo-etichetta">
           <button type="button" role="radio" data-tipo="persona" aria-checked="true">Persona</button>
-          <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Servizio</button>
+          <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Uso condiviso</button>
         </div>
         <p class="aiuto tenue" id="g-tipo-aiuto">${FRASE_PERSONA_SERVIZIO}</p></div>
       <button class="btn btn-secondario" id="g-aggiungi-conferma" type="button">Aggiungi</button>
