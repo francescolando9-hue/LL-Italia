@@ -24,6 +24,7 @@ export default {
   // Dalla 0.62.0 (prova, rilievo 4) chi non firma (la «Riunione») non vede la
   // tessera e la voce: la pagina, aperta da un indirizzo, dice ancora perché.
   visibile: () => moduloAcceso('bolle') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
+  aperto: () => moduloAcceso('bolle'),
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',
@@ -274,10 +275,10 @@ async function gestisciFile(evento) {
   await aggiungiFile(file);
 }
 
-// La fotocamera interna: si scatta più volte di fila senza uscire, e gli
-// scatti di una stessa sessione sono le pagine di una sola bolla — è la
-// ragione per cui la sessione esiste. La scelta resta visibile e reversibile
-// nel riquadro di composizione.
+// La fotocamera interna: si scatta più volte di fila senza uscire. Dalla
+// 0.62.0 (momento 8) gli scatti di una sessione NON sono più da soli le pagine
+// di una bolla: con due o più foto l'operatore sceglie «una bolla» o «N bolle
+// diverse» nel riquadro di composizione (specifica Bolle, rev. 13).
 async function apriScatto() {
   const avviso = radice.querySelector('#avviso-foto');
   let esito;

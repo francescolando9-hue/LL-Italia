@@ -59,10 +59,12 @@ impostaGuardia(guardiaRegistrazione);
 // l'indirizzo a mano. Il server rifiuta già gli invii (`modulo_spento`); qui si
 // chiude l'interfaccia. Chi decide è il descrittore (`visibile()`), come per la
 // barra e la home: la shell non sa perché un modulo è spento. Un modulo che ha
-// già la sua pagina «spento per te» lo dichiara (`dicePaginaSpenta`).
+// già la sua pagina «spento per te» lo dichiara (`dicePaginaSpenta`). Dalla
+// 0.62.0 un modulo che si nasconde per altri motivi (Bolle e Foto a chi non
+// firma) dichiara `aperto()`: la pagina si apre e dice il caso suo.
 for (const modulo of moduli) {
   modulo.registra((prefisso, render) => registraRotta(prefisso, (el, ...resto) => {
-    if (registrato() && !modulo.dicePaginaSpenta && !moduloVisibile(modulo)) {
+    if (registrato() && !modulo.dicePaginaSpenta && !(typeof modulo.aperto === 'function' ? modulo.aperto() : moduloVisibile(modulo))) {
       vistaModuloNonAttivo(el, modulo);
       return;
     }

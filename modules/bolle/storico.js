@@ -247,7 +247,9 @@ function disegnaCalendario() {
 export function raggruppaPerBolla(righe) {
   const gruppi = new Map();
   for (const riga of righe) {
-    const chiave = riga.idBolla || `solo-${riga.idClient}`;
+    // Revisore 0.62.0: una pagina mandata corretta tiene l'idBolla ma cambia
+    // cantiere o fase; con la sola idBolla si univa alla bolla di prima.
+    const chiave = riga.idBolla ? `${riga.idBolla}|${riga.commessa || ''}|${riga.fase || ''}` : `solo-${riga.idClient}`;
     if (!gruppi.has(chiave)) gruppi.set(chiave, []);
     gruppi.get(chiave).push(riga);
   }
@@ -260,7 +262,7 @@ function contenutoBolla(pagine) {
   const numeri = pagine.map(r => r.progressivo).filter(Number.isInteger).sort((a, b) => a - b);
   const n = numeri.length ? `<span class="bolle-progressivo">n. ${numeri[0]}${numeri.length > 1 ? `–${numeri[numeri.length - 1]}` : ''}</span> ` : '';
   return `<span class="ora">${scappaHtml(String(prima.dataInvio).slice(11, 16))}</span>
-            <span class="cantiere">${n}<span class="bolle-pagina-riga">${pagine.length} pagine</span> ${scappaHtml(etichettaCantiere(prima.commessa))}${prima.fase ? ` · ${scappaHtml(etichettaFaseOLotto(prima.fase))}` : ''}</span>
+            <span class="cantiere">${n}<span class="bolle-pagina-riga">${Math.max(pagine.length, Number(prima.pagine) || 0)} pagine</span> ${scappaHtml(etichettaCantiere(prima.commessa))}${prima.fase ? ` · ${scappaHtml(etichettaFaseOLotto(prima.fase))}` : ''}</span>
             <span class="tenue">${scappaHtml(prima.operatore)}</span>`;
 }
 
