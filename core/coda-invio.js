@@ -160,6 +160,7 @@ export function creaMotore(descrittore) {
   let recuperoFatto = false;
   let richiestaRiprocesso = false;
   let timerRetry = null;
+  let timerAttesa = null;
   let ritardoMs = RITARDO_MINIMO_MS;
   let ascoltatore = () => {};
 
@@ -244,8 +245,19 @@ export function creaMotore(descrittore) {
       }
       do {
         richiestaRiprocesso = false;
-        const daInviare = (await coda.elenca())
-          .filter(r => r.stato === 'in_coda' || r.stato === 'errore');
+        // Dalla 0.62.0: un elemento con `partireDopo` nel futuro aspetta (i 5
+        // secondi di «Annulla» delle segnalazioni). È già salvato: se la pagina
+        // si chiude, alla riapertura l'ora è passata e parte.
+        const adesso = Date.now();
+        const tutti = await coda.elenca();
+        const inAttesa = tutti.filter(r => r.stato === 'in_coda' && Number(r.partireDopo) > adesso);
+        const daInviare = tutti
+          .filter(r => (r.stato === 'in_coda' || r.stato === 'errore') && !(Number(r.partireDopo) > adesso));
+        if (inAttesa.length > 0) {
+          const prossimo = Math.min(...inAttesa.map(r => Number(r.partireDopo)));
+          clearTimeout(timerAttesa);
+          timerAttesa = setTimeout(() => { timerAttesa = null; processa(); }, Math.max(0, prossimo - adesso) + 20);
+        }
         let falliti = false;
         for (const record of daInviare) {
           // Senza rete gli elementi restano «In coda», non vanno in errore:

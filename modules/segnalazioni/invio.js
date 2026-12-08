@@ -38,7 +38,8 @@ export const RIFIUTI_DEFINITIVI = {
   operatore_non_ammesso: 'Non registrato: il tuo nome non può aprire o riaprire segnalazioni.',
   // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
-  destinatario_non_ammesso: 'Non registrato: la persona scelta non riceve segnalazioni (non è attiva o non ha le Segnalazioni). Scegline un\'altra.',
+  chiusura_non_ammessa: 'Non chiusa: la chiude solo chi la tiene o chi amministra. Passala a chi deve chiuderla.',
+  destinatario_non_ammesso:'Non registrato: la persona scelta non riceve segnalazioni (non è attiva o non ha le Segnalazioni). Scegline un\'altra.',
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
   passo_non_registrato: 'Foto non mandata: l’apertura a cui apparteneva non è stata registrata, e la segnalazione non esiste.',

@@ -80,6 +80,7 @@ const RISORSE = [
   './modules/segnalazioni/da-pc.css',
   './modules/segnalazioni/coda.js',
   './modules/segnalazioni/invio.js',
+  './modules/segnalazioni/annulla.js',
   './modules/segnalazioni/impostazioni.js',
   './modules/segnalazioni/configurazione.js',
   './modules/segnalazioni/dettatura.js',

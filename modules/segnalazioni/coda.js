@@ -137,6 +137,12 @@ export function accoda(dati) {
     dataIntervento: passo.dataIntervento,
     foto: [blob],
   }, ora + i + primaFoto));
+  // Dalla 0.62.0 (Francesco, 08/12/2026 23:40): «Passa» e «Risolto, chiudi»
+  // partono dopo 5 secondi, in cui si possono ritirare. Il passo, il to do e le
+  // foto aspettano insieme, già salvati sul telefono.
+  if (Number(dati.partireDopo) > 0) {
+    for (const r of [passo, todo, ...foto]) if (r) r.partireDopo = Number(dati.partireDopo);
+  }
   return transazione('readwrite', store => {
     store.add(passo);
     if (todo) store.add(todo);
@@ -161,6 +167,27 @@ export function aggiorna(record) {
 
 export function elimina(id) {
   return transazione('readwrite', store => store.delete(id));
+}
+
+// «Annulla» (dalla 0.62.0): ritira un passo che aspetta ancora di partire, con
+// il suo to do e le sue foto, e toglie dai contatori quello che aveva aggiunto.
+// Il margine evita la gara col motore, che lo prende allo scadere: sotto i
+// MARGINE_RITIRO_MS restanti il passo si considera partito.
+export const MARGINE_RITIRO_MS = 300;
+export async function ritira(idPasso, ora = Date.now()) {
+  const tutti = await elenca();
+  const passo = tutti.find(r => r.id === idPasso);
+  if (!passo) return { esito: 'sparito' };
+  if (passo.stato !== 'in_coda' || !(Number(passo.partireDopo) - ora > MARGINE_RITIRO_MS)) return { esito: 'partito' };
+  const accessori = tutti.filter(r => r.idPasso === idPasso);
+  await transazione('readwrite', store => {
+    store.delete(idPasso);
+    for (const r of accessori) store.delete(r.id);
+  });
+  incrementa('fatti', -1);
+  const foto = accessori.filter(r => r.azione === AZIONE_FOTO).length;
+  if (foto > 0) incrementa('foto', -foto);
+  return { esito: 'ritirato', foto };
 }
 
 // Dopo la conferma del server le foto non servono più sul telefono: stanno

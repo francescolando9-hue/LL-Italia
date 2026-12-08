@@ -24,7 +24,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, amministra } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { creaVistaPc } from './da-pc.js';
@@ -40,6 +40,7 @@ import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
+import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
 import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma,
 } from '../../core/dati-tecnici.js';
@@ -894,7 +895,7 @@ function campiFoto(prefisso = '') {
       <label>Foto <span class="tenue">(facoltative, quante servono)</span></label>
       <div class="segn-foto" id="${prefisso}anteprime"></div>
       <div class="segn-pulsanti">
-        <label class="btn btn-secondario btn-piccolo" for="${prefisso}scatta">📷 Scatta foto</label>
+        <label class="btn btn-secondario btn-piccolo" for="${prefisso}scatta">📷 Fotografa</label>
         <input id="${prefisso}scatta" class="nascosto" type="file" accept="image/*" capture="environment">
         <label class="btn btn-secondario btn-piccolo" for="${prefisso}galleria">🖼️ Dalla galleria</label>
         <input id="${prefisso}galleria" class="nascosto" type="file" accept="image/*" multiple>
@@ -1172,6 +1173,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const aperta = s.stato === 'Aperta';
   const puoAgire = aperta && (s.toccaA === nome || coordina(nome));
   const puoRiaprire = !aperta && coordina(nome);
+  // Dalla 0.62.0 (Francesco, 08/12/2026 23:40; prova, rilievo 42): «Risolto,
+  // chiudi» solo per chi la tiene e per chi amministra; il server lo controlla.
+  const puoChiudere = aperta && (s.toccaA === nome || amministra());
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
   const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
@@ -1266,7 +1270,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <div class="barra-comandi" id="barra-scheda">
         ${tornaCantiereHtml(' pc-torna')}
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
     el.innerHTML = `
@@ -1278,7 +1282,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : ''}
     ${riapriHtml}
     ${tornaCantiereHtml('')}
@@ -1376,8 +1380,12 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     const errore = el.querySelector(`#${idErrore}`);
     errore.classList.add('nascosto');
     fermaDettatura();
+    // «Passa» e «Risolto, chiudi» aspettano 5 secondi, in cui si annullano.
+    const annullabile = dati.azione === 'passaggio' || dati.azione === 'chiusura';
+    const partireDopo = annullabile ? Date.now() + SECONDI_ANNULLA * 1000 : 0;
+    let passo;
     try {
-      await coda.accoda({ idSegnalazione, autore: nome, commessa: s.commessa, ...dati, foto: fotoNuove.map(f => f.blob) });
+      passo = await coda.accoda({ idSegnalazione, autore: nome, commessa: s.commessa, ...dati, partireDopo, foto: fotoNuove.map(f => f.blob) });
     } catch (e) {
       inCorso = false;
       comandi().forEach(b => { b.disabled = false; });
@@ -1387,6 +1395,10 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     }
     azzeraFoto();
     invio.avvia();
+    if (annullabile) {
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, avvia: () => invio.avvia() })
+        .catch(() => {});
+    }
     naviga(ROTTA);
   };
 
@@ -1408,7 +1420,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       const todo = todoDelPasso(s.commessa, passaA);
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
     });
-    el.querySelector('#chiudi').addEventListener('click', () => {
+    el.querySelector('#chiudi')?.addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');
     });
   }

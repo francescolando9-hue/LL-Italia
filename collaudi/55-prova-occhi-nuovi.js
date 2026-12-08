@@ -62,7 +62,7 @@ module.exports = {
 
   async esegui({ browser, app, flow, registro }) {
     const tutti = [];
-    const apri = async ({ registrato = false, moduli = ['bolle', 'foto', 'segnalazioni'], pc = false, extra = {}, autore = 'Carla Neri', conSegn = true } = {}) => {
+    const apri = async ({ registrato = false, moduli = ['bolle', 'foto', 'segnalazioni'], pc = false, extra = {}, autore = 'Carla Neri', conSegn = true, ruoli = ['firma', 'apre'] } = {}) => {
       const t = await nuovoTelefono(browser, pc ? { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false } : {});
       tutti.push(t);
       await t.pagina.goto(app.indirizzo + '/index.html');
@@ -75,12 +75,12 @@ module.exports = {
           localStorage.setItem('llitalia.accesso', JSON.stringify({
             registrato: true, controllatoIl: new Date().toISOString(),
             persona: { id: 'carla-neri', nome: 'Carla Neri', ufficio: '', tipo: 'persona', firma: 'Carla Neri' },
-            moduli: d.moduli, ruoli: ['firma', 'apre'],
+            moduli: d.moduli, ruoli: d.ruoli,
             dispositivo: { nome: 'Telefono di Carla', tipo: 'telefono', abilitato: '2026-12-01T08:00:00.000Z' },
           }));
         }
       }, {
-        registrato, moduli, extra, autore, conSegn,
+        registrato, moduli, extra, autore, conSegn, ruoli,
         segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
       });
       return t;
@@ -385,11 +385,118 @@ module.exports = {
     await vai(r4, '#/bolle');
     await r4.waitForSelector('#senza-firma', { timeout: 10000 }).catch(() => {});
     registro.controlla('#/bolle aperto da indirizzo: il riquadro «non firma» resta', Boolean(await r4.$('#senza-firma')));
+    // Revisore 0.62.0: un registrato con Bolle acceso ma senza «firma» apre la
+    // pagina e legge «non firma», non «Questo modulo non è attivo per te».
+    const R4b = await apri({ registrato: true, moduli: ['bolle', 'segnalazioni'], ruoli: ['apre'], conSegn: false });
+    await vai(R4b.pagina, '#/bolle');
+    await R4b.pagina.waitForSelector('#senza-firma, #modulo-non-attivo', { timeout: 10000 }).catch(() => {});
+    const caso4b = { senzaFirma: Boolean(await R4b.pagina.$('#senza-firma')), nonAttivo: Boolean(await R4b.pagina.$('#modulo-non-attivo')) };
+    registro.controlla('registrato con Bolle acceso e senza «firma»: #/bolle dice «non firma», non «modulo non attivo»', caso4b.senzaFirma && !caso4b.nonAttivo, JSON.stringify(caso4b));
     const P4 = await apri({ autore: 'Paolo Sanzarello', conSegn: false });
     await vai(P4.pagina, '#/');
     await P4.pagina.waitForSelector('.tessera', { timeout: 10000 }).catch(() => {});
     const tessereP = await P4.pagina.$$eval('.tessera', l => l.map(a => a.getAttribute('href')));
     registro.controlla('home di chi firma: Bolle e Foto ci sono', tessereP.includes('#/bolle') && tessereP.includes('#/foto'), JSON.stringify(tessereP));
+
+    // --- 42 «Risolto, chiudi» solo per chi la tiene e chi amministra -------------------------
+    // Francesco, 08/12/2026 23:40. Paolo coordina: su una segnalazione che tocca a
+    // Riccardo vede «Passa», non «Risolto, chiudi»; su una sua, sì. Senza rete
+    // (elenco salvato): la scheda non chiede niente al server.
+    registro.titolo('42 «Risolto, chiudi» solo a chi la tiene e a chi amministra');
+    const S42 = await nuovoTelefono(browser);
+    tutti.push(S42);
+    await S42.contesto.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false }); });
+    await S42.pagina.goto(app.indirizzo + '/index.html');
+    const seg42 = (n, toccaA) => ({
+      id: n, idSegnalazione: `00000000-0000-4000-8000-0000000004${n}0`, titolo: `Prova ${n}`, commessa: 'MAR', ambito: 'Alloggio', piano: '', unita: '1A', parteComune: '',
+      testo: `Prova ${n}`, apertaDa: 'Enzo Santovito', apertaIl: '20261208100000', stato: 'Aperta', toccaA,
+      ultimoIntervento: '20261208100000', ultimoOperatore: 'Enzo Santovito', ultimaNota: '', chiusaDa: '', chiusaIl: '', numeroFoto: 0,
+    });
+    await S42.pagina.evaluate(el => {
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Paolo Sanzarello' }));
+      localStorage.setItem('llitalia.segnalazioni', JSON.stringify({ endpoint: 'http://127.0.0.1:9/segnalazioni-ricevitore', endpointElenco: 'http://127.0.0.1:9/segnalazioni-elenco', token: 'PROVA' }));
+      localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: el }));
+    }, [seg42(1, 'Riccardo Zaccaro'), seg42(2, 'Paolo Sanzarello')]);
+    const comandi42 = async n => {
+      await S42.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=00000000-0000-4000-8000-0000000004${n}0`);
+      await S42.pagina.waitForSelector('#passa', { timeout: 10000 }).catch(() => {});
+      return { passa: Boolean(await S42.pagina.$('#passa')), chiudi: Boolean(await S42.pagina.$('#chiudi')) };
+    };
+    const altrui42 = await comandi42(1);
+    const mia42 = await comandi42(2);
+    registro.controlla('tocca a Riccardo: Paolo (coordina) vede «Passa» ma non «Risolto, chiudi»', altrui42.passa && !altrui42.chiudi, JSON.stringify(altrui42));
+    registro.controlla('tocca a Paolo: «Risolto, chiudi» c\'è', mia42.passa && mia42.chiudi, JSON.stringify(mia42));
+    const frase42 = await S42.pagina.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.chiusura_non_ammessa || '');
+    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', /^Non chiusa: la chiude solo chi la tiene o chi amministra/.test(frase42), frase42);
+
+    // --- «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» ----------------------------
+    // Francesco, 08/12/2026 23:40. Il passo è salvato subito con `partireDopo`;
+    // il motore lo lascia fermo, «Annulla» lo ritira. Numeri: arrivi al flow finto
+    // per idSegnalazione, elementi in coda, contatore «fatti».
+    registro.titolo('«Annulla»: ritirato entro 5 s → 0 arrivi; allo scadere → 1; pagina chiusa prima → 1');
+    const A5 = await apri({ autore: 'Paolo Sanzarello' });
+    const a5 = A5.pagina;
+    await vai(a5, '#/segnalazioni');
+    const arrivi5 = id => flow.stato.ricevuti.filter(r => r && r.idSegnalazione === id && (r.azione === 'passaggio' || r.azione === 'chiusura')).length;
+    const accoda5 = (id, azione, ms) => a5.evaluate(async ({ id, azione, ms }) => {
+      const c = await import('./modules/segnalazioni/coda.js');
+      if (typeof c.ritira !== 'function') return null;
+      const i = await import('./modules/segnalazioni/invio.js');
+      const prima = c.contatoriOggi().scattate;
+      const p = await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione, passaA: azione === 'passaggio' ? 'Riunione' : '', testo: 'prova', partireDopo: Date.now() + ms, foto: [] });
+      i.avvia();
+      return { idPasso: p.id, prima };
+    }, { id, azione, ms });
+    const id1 = '00000000-0000-4000-8000-000000005001';
+    const p1 = await accoda5(id1, 'passaggio', 5000);
+    await a5.waitForTimeout(1000);
+    const r1 = p1 && await a5.evaluate(async ({ idPasso, prima }) => {
+      const c = await import('./modules/segnalazioni/coda.js');
+      const r = await c.ritira(idPasso);
+      return { esito: r.esito, restano: (await c.elenca()).filter(x => x.id === idPasso).length, fatti: c.contatoriOggi().scattate - prima };
+    }, p1);
+    await a5.waitForTimeout(5500);
+    registro.controlla('ritirato dopo 1 s: esito «ritirato», 0 in coda, «fatti» +0, 0 arrivi dopo 6,5 s',
+      Boolean(r1) && r1.esito === 'ritirato' && r1.restano === 0 && r1.fatti === 0 && arrivi5(id1) === 0, `${JSON.stringify(r1)} · arrivi ${arrivi5(id1)}`);
+    const id2 = '00000000-0000-4000-8000-000000005002';
+    const p2 = await accoda5(id2, 'chiusura', 2000);
+    await a5.waitForTimeout(500);
+    const prima2 = arrivi5(id2);
+    await a5.waitForTimeout(3500);
+    const tardi2 = p2 && await a5.evaluate(async ({ idPasso }) => (await (await import('./modules/segnalazioni/coda.js')).ritira(idPasso)).esito, p2);
+    registro.controlla('non ritirato: 0 arrivi prima dei 2 s, 1 dopo; «Annulla» dopo dice «partito»',
+      Boolean(p2) && prima2 === 0 && arrivi5(id2) === 1 && tardi2 === 'partito', `prima ${prima2} · dopo ${arrivi5(id2)} · ${tardi2}`);
+    const id3 = '00000000-0000-4000-8000-000000005003';
+    const p3 = await accoda5(id3, 'passaggio', 3000);
+    await a5.reload();
+    await a5.waitForTimeout(6000);
+    registro.controlla('pagina ricaricata prima dello scadere: il passo parte una volta (1 arrivo)', Boolean(p3) && arrivi5(id3) === 1, `arrivi ${arrivi5(id3)}`);
+    const frasi5 = await a5.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/annulla.js').catch(() => ({}));
+      return m.FRASI_ANNULLA ? [m.FRASI_ANNULLA.passaggio('Riunione'), m.FRASI_ANNULLA.chiusura(), m.FRASI_ANNULLA.ritirato, m.FRASI_ANNULLA.partito] : [];
+    });
+    registro.controlla('una frase per caso: passata, chiusa, annullato, troppo tardi', frasi5.length === 4 && new Set(frasi5).size === 4, frasi5.join(' | '));
+
+    // --- 24 «Fotografa» in tutta l'app (Francesco, 08/12/2026 23:40) -------------------------
+    registro.titolo('24 «Fotografa» al posto di «Scatta» e «Scatta foto»');
+    await vai(P4.pagina, '#/foto');
+    await P4.pagina.waitForSelector('#apri-fotocamera, label.btn-primario[for="input-camera"]', { timeout: 10000 }).catch(() => {});
+    const foto24 = (await P4.pagina.$eval('#apri-fotocamera, label.btn-primario[for="input-camera"]', e => e.textContent.trim()).catch(() => ''));
+    const frasi24 = await P4.pagina.evaluate(async () => {
+      const e = await import('./core/errori.js');
+      return JSON.stringify(e);
+    });
+    registro.controlla('Foto: il pulsante dice «📷 Fotografa»', foto24 === '📷 Fotografa', `«${foto24}»`);
+    registro.controlla('nelle frasi d\'errore nessun «Scatta foto»', !/Scatta foto/.test(frasi24) && /Fotografa/.test(frasi24));
+
+    // --- Momento 8, revisore: la pagina corretta non si unisce alla bolla di prima --------
+    registro.titolo('Momento 8: una bolla mandata su MNG e corretta su MAR sono due righe');
+    const gruppi8 = await P4.pagina.evaluate(async () => {
+      const s = await import('./modules/bolle/storico.js');
+      const r = (idClient, commessa, progressivo) => ({ idClient, idBolla: 'b-prova-1', pagina: 1, pagine: 1, commessa, fase: '', progressivo });
+      return s.raggruppaPerBolla([r('c1', 'MNG', 4), r('c2', 'MAR', 9)]).map(g => g.map(x => x.commessa).join('+'));
+    });
+    registro.controlla('2 gruppi: «MNG» e «MAR»', JSON.stringify(gruppi8) === '["MNG","MAR"]', JSON.stringify(gruppi8));
 
     // --- 15 «Funzionamento offline»: una frase per caso --------------------------------------
     registro.titolo('15 «Funzionamento offline»: senza service worker, scavalcato, in installazione, attivo');

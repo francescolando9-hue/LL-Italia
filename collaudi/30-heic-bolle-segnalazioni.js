@@ -65,8 +65,8 @@ module.exports = {
       `motivi ${frasi.motivi.length} · frasi ${frasi.chiavi.length}`,
       'un caso nuovo senza la sua frase deve far fallire questo collaudo, non finire nella frase generica');
     registro.controlla('e sono tutte diverse', new Set(frasi.frasi).size === frasi.motivi.length);
-    registro.controlla('ognuna dice cosa fare (scattare con «Scatta foto» o riprovare con la rete)',
-      frasi.frasi.every(f => /Scatta foto|riprova/.test(f)));
+    registro.controlla('ognuna dice cosa fare (scattare con «Fotografa» o riprovare con la rete)',
+      frasi.frasi.every(f => /Fotografa|riprova/.test(f)));
 
     // --- Senza un HEIC la libreria non si carica ----------------------------
     registro.titolo('Una bolla JPEG non scarica né esegue la libreria');

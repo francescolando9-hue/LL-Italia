@@ -246,3 +246,26 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 .segn-dati .segn-dati-nota { display: block; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
 details.scheda summary h2 { margin: 0; }
 details.scheda[open] summary { margin-bottom: 8px; }
+
+/* «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» (0.62.0): in alto,
+   sotto la testata, sopra la pagina; non copre la barra dei comandi in basso. */
+.segn-annulla {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(480px, calc(100% - 24px));
+  box-sizing: border-box;
+  padding: 8px 8px 8px 16px;
+  background: var(--app-scheda);
+  color: var(--app-testo);
+  border: 1px solid var(--app-bordo-scheda);
+  border-radius: var(--raggio);
+}
+.segn-annulla-testo { flex: 1 1 auto; font-weight: 600; }
+.segn-annulla .segn-annulla-btn { flex: none; width: auto; min-height: 56px; margin: 0; padding: 8px 16px; }
+.segn-annulla-sec { display: inline-block; min-width: 1ch; margin-left: 4px; font-variant-numeric: tabular-nums; }

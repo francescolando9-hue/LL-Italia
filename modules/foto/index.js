@@ -84,8 +84,8 @@ const GRUPPI = {
       ? 'Il telefono non ha lasciato leggere questa foto all’app.'
       : 'Il telefono non ha lasciato leggere queste foto all’app.',
     seguito: una => una
-      ? 'La foto è a posto: riprova a sceglierla, oppure usa <strong>Scatta</strong>.'
-      : 'Le foto sono a posto: riprova a sceglierle, oppure usa <strong>Scatta</strong>.',
+      ? 'La foto è a posto: riprova a sceglierla, oppure usa <strong>Fotografa</strong>.'
+      : 'Le foto sono a posto: riprova a sceglierle, oppure usa <strong>Fotografa</strong>.',
     spiegazione: () => 'Succede quando il riferimento al file scade fra una lettura e l’altra: '
       + 'l’app ha già riprovato da sola, senza riuscirci. Non è un problema della foto, '
       + 'e l’ora dello scatto dentro il file c’è: per questo non si manda «comunque».',
@@ -116,7 +116,7 @@ const GRUPPI = {
   formato: {
     mandabile: true,
     titolo: una => una ? 'Questo file non è una foto JPEG.' : 'Questi file non sono foto JPEG.',
-    seguito: una => `Cerca ${una ? 'l’originale' : 'gli originali'} nell’album <strong>Fotocamera</strong>, oppure usa <strong>Scatta</strong>.`,
+    seguito: una => `Cerca ${una ? 'l’originale' : 'gli originali'} nell’album <strong>Fotocamera</strong>, oppure usa <strong>Fotografa</strong>.`,
     spiegazione: () => 'Da un PNG o da un formato che non riconosce l’app non sa leggere l’ora dello scatto. '
       + 'La foto si può mandare lo stesso — viene convertita in JPEG — ma con l’ora stimata.',
   },
@@ -336,8 +336,8 @@ async function vista(el) {
     <div class="barra-comandi">
       <div id="avviso-invio" class="barra-avviso"></div>
       ${fotocameraDisponibile()
-        ? '<button id="apri-fotocamera" class="btn btn-primario" type="button">&#128247; Scatta</button>'
-        : '<label class="btn btn-primario" for="input-camera">&#128247; Scatta</label>'}
+        ? '<button id="apri-fotocamera" class="btn btn-primario" type="button">&#128247; Fotografa</button>'
+        : '<label class="btn btn-primario" for="input-camera">&#128247; Fotografa</label>'}
       <button id="invia" class="btn btn-successo" disabled>Invia</button>
     </div>
   `;
@@ -699,7 +699,7 @@ async function ricaricaDalServer(el) {
       ? `Sul server non ci sono foto di questo dispositivo negli ultimi ${giorni} giorni.`
       : `Sul server ${righe.length} foto di questo dispositivo negli ultimi ${giorni} giorni: ${aggiunte === 0
         ? 'qui c\'erano già le più recenti'
-        : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il telefono ne tiene ${tenute})` : ''}.`;
+        : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il dispositivo ne tiene ${tenute})` : ''}.`;
     if (aggiunte > 0) await ridisegna();
   } catch (errore) {
     if (el.isConnected) esito.textContent = errore.message;
@@ -1104,6 +1104,7 @@ export default {
   // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
   // Dalla 0.62.0 (prova, rilievo 4): come Bolle, chi non firma non vede la tessera.
   visibile: () => moduloAcceso('foto') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
+  aperto: () => moduloAcceso('foto'),
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',

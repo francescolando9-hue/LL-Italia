@@ -25,7 +25,7 @@ export async function preparaFoto(file) {
     if (await eHeic(file)) {
       immagine = await decodificaHeic(file); // l'errore porta già la sua frase
     } else {
-      throw new Error('Questa foto non si può leggere su questo telefono: scattala con «Scatta foto».');
+      throw new Error('Questa foto non si può leggere su questo telefono: scattala con «Fotografa».');
     }
   }
   const scala = Math.min(1, LATO_MASSIMO / Math.max(immagine.width, immagine.height));
