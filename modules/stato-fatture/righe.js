@@ -28,6 +28,18 @@ const COLORE = {
   '': { classe: 'sf-r-grigio', segno: '–', parola: 'non controllata' },
 };
 const colore = r => COLORE[r.colore] || COLORE[''];
+// I segni disegnati in un quadrato di 16 px col tratto da 2 (Designer, 08/12
+// 21:05): un «!» come carattere era troppo sottile.
+const TRATTI = {
+  '✓': '<path d="M3 8.5 6.5 12 13 4.5"/>',
+  '!': '<path d="M8 2.5v7"/><path d="M8 12.6v.9"/>',
+  '✕': '<path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/>',
+  '–': '<path d="M3.5 8h9"/>',
+};
+const disegno = (segno, classe = 'sf-r-segno') => `<svg class="${classe}" data-segno="${segno}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TRATTI[segno]}</svg>`;
+// Dentro una voce del riassunto lo spazio non si spezza: si va a capo solo fra
+// una voce e l'altra.
+const intera = t => String(t).replace(/ /g, ' ');
 export const FRASE_RIGHE_GUASTE = 'Le righe controllate non si possono leggere adesso.';
 export const FRASE_RIGHE_VUOTE = 'Il controllo non ha ancora guardato le righe di questa fattura.';
 
@@ -35,9 +47,12 @@ export const FRASE_RIGHE_VUOTE = 'Il controllo non ha ancora guardato le righe d
 // la parola che dice da dove viene il prezzo. «Concordato» non si scrive: col
 // documento si scrive il documento («Contratto 14/2026, art. 3»), senza si
 // scrive «Listino» (Designer, 08/12 20:52).
+// La data si scrive solo dove il prezzo ne ha una sua (listino, contratto,
+// preventivo); la mediana dei 12 mesi è «Prezzo abituale … · ultimi 12 mesi»
+// (Designer, 08/12 21:05, da portare a Francesco).
 export const PAROLA_FONTE = {
   Concordato: 'Listino',
-  Mediana12Mesi: 'Mediana 12 mesi',
+  Mediana12Mesi: 'Prezzo abituale',
   FatturePrecedenti: 'Fatture precedenti',
   PeriodoPrecedente: 'Periodo precedente',
   CreditoSal: 'Credito SAL',
@@ -50,9 +65,9 @@ const PERCENTO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1, sign
 export function riassunto(righe) {
   const n = righe.length;
   const conta = k => righe.filter(r => (COLORE[r.colore] ? r.colore : '') === k).length;
-  const quante = `${n} ${n === 1 ? 'riga' : 'righe'}`;
-  if (n > 0 && conta('Verde') === n) return `${quante} · ${n === 1 ? 'in regola' : 'tutte in regola'}`;
-  const voci = ['Rosso', 'Giallo', 'Verde', ''].map(k => [conta(k), COLORE[k].parola]).filter(([v]) => v > 0).map(([v, p]) => `${v} ${p}`);
+  const quante = intera(`${n} ${n === 1 ? 'riga' : 'righe'}`);
+  if (n > 0 && conta('Verde') === n) return `${quante} · ${intera(n === 1 ? 'in regola' : 'tutte in regola')}`;
+  const voci = ['Rosso', 'Giallo', 'Verde', ''].map(k => [conta(k), COLORE[k].parola]).filter(([v]) => v > 0).map(([v, p]) => intera(`${v} ${p}`));
   return [quante, ...voci].join(' · ');
 }
 
@@ -81,8 +96,9 @@ export function riferimento(r, c) {
     return `${r.documentoConcordato}${pagina}${atteso ? ` · ${atteso}` : ''}${scarto}`;
   }
   if (!atteso) return '';
-  const parola = PAROLA_FONTE[String(r.fontePrezzo || '')] || 'Riferimento';
-  const quando = dataIt(r.dataPrezzo);
+  const fonte = String(r.fontePrezzo || '');
+  const parola = PAROLA_FONTE[fonte] || 'Riferimento';
+  const quando = fonte === 'Mediana12Mesi' ? 'ultimi 12 mesi' : fonte === 'Concordato' ? dataIt(r.dataPrezzo) : '';
   return `${parola} ${atteso}${quando ? ` · ${quando}` : ''}${scarto}`;
 }
 
@@ -94,7 +110,7 @@ function rigaHtml(r, c) {
   const motivo = (r.colore === 'Giallo' || r.colore === 'Rosso') && r.motivo ? r.motivo : '';
   return `
     <li class="sf-r-riga ${k.classe}" data-colore="${c.scappaHtml(r.colore || '')}">
-      <p class="sf-r-1"><span class="sf-r-segno" aria-hidden="true" data-segno="${k.segno}"></span><span class="sf-r-descrizione">${c.scappaHtml(r.descrizione || '—')}<span class="sf-r-parola"> (${k.parola})</span></span><strong class="sf-r-totale">${c.euro(r.prezzoTotale)}</strong></p>
+      <p class="sf-r-1">${disegno(k.segno)}<span class="sf-r-descrizione">${c.scappaHtml(r.descrizione || '—')}<span class="sf-r-parola"> (${k.parola})</span></span><strong class="sf-r-totale">${c.euro(r.prezzoTotale)}</strong></p>
       ${quantita ? `<p class="sf-r-2">${quantita}</p>` : ''}
       ${rif ? `<p class="sf-r-3">${c.scappaHtml(rif)}</p>` : ''}
       ${motivo ? `<p class="sf-r-4">${c.scappaHtml(motivo)}</p>` : ''}
@@ -109,7 +125,7 @@ function elencoHtml(righe, c, richiudi) {
   const chiudiVerdi = () => {
     if (!verdi.length) return;
     if (richiudi) {
-      pezzi.push(`<li class="sf-r-richiuse">+ ${verdi.length} in regola</li>`);
+      pezzi.push(`<li class="sf-r-richiuse">${disegno('✓', 'sf-r-segno sf-r-segno-piccolo')}<span>+ ${verdi.length} in regola</span></li>`);
       pezzi.push(...verdi.map(r => rigaHtml(r, c).replace('class="sf-r-riga ', 'class="sf-r-riga sf-r-chiusa nascosto ')));
     } else pezzi.push(...verdi.map(r => rigaHtml(r, c)));
     verdi = [];
@@ -161,7 +177,7 @@ export function righeHtml(c, s, { telefono = false } = {}) {
   if (telefono) {
     return `
       <details class="scheda sf-r sf-r-telefono" id="sf-righe-fattura">
-        <summary class="sf-r-testa-chiusa"><span>${titolo} · ${corto}</span><span class="sf-r-giu" aria-hidden="true">&#9662;</span></summary>
+        <summary class="sf-r-testa-chiusa"><span class="sf-r-chiusa-testo">${titolo} · ${corto}</span><span class="sf-r-aperta-testo">${titolo}</span><span class="sf-r-giu" aria-hidden="true"></span></summary>
         ${dentro}
       </details>`;
   }

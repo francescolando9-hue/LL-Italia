@@ -33,7 +33,7 @@ export function righeDiProva(chiave, { sito = 'https://esempio.sharepoint.invali
   const righe = [
     riga(1, {
       Descrizione: 'Calcestruzzo di prova C25/30', Quantita: 12, UnitaMisura: 'mc', PrezzoUnitario: 100, PrezzoTotale: 1200,
-      Colore: 'Verde', Motivo: 'Prezzo uguale al concordato', PrezzoAtteso: 100, FontePrezzo: 'Concordato', DataPrezzo: '2026-03-01T12:00:00Z', Differenza: 0,
+      Colore: 'Verde', Motivo: 'Prezzo uguale al concordato', PrezzoAtteso: 100, FontePrezzo: 'Concordato', DataPrezzo: '2026-01-10T12:00:00Z', Differenza: 0,
       DocumentoConcordato: 'Listino di prova 2026', PaginaConcordato: '3',
     }),
     riga(2, {
@@ -42,7 +42,7 @@ export function righeDiProva(chiave, { sito = 'https://esempio.sharepoint.invali
     }),
     riga(3, {
       Descrizione: 'Ferro di prova B450C', Quantita: 800, UnitaMisura: 'kg', PrezzoUnitario: 1.2, PrezzoTotale: 960,
-      Colore: 'Rosso', Motivo: 'Sopra il massimo degli ultimi 12 mesi', PrezzoAtteso: 1, FontePrezzo: 'Mediana12Mesi', DataPrezzo: '2026-10-15T00:00:00Z', Differenza: 20,
+      Colore: 'Rosso', Motivo: 'Sopra il massimo degli ultimi 12 mesi', PrezzoAtteso: 1, FontePrezzo: 'Mediana12Mesi', DataPrezzo: '2026-01-15T00:00:00Z', Differenza: 20,
     }),
   ];
   if (sal) {

@@ -484,7 +484,7 @@ test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concor
   assert.deepEqual(righe.map(r => r.colore), ['Verde', 'Giallo', 'Rosso', '', 'Verde', 'Rosso']);
   assert.ok(righe.every(r => r.motivo), 'ogni riga ha il motivo');
   assert.deepEqual([righe[0].prezzoAtteso, righe[0].fontePrezzo, righe[0].dataPrezzo, righe[0].documentoConcordato, righe[0].paginaConcordato],
-    [100, 'Concordato', '2026-03-01', 'Listino di prova 2026', '3']);
+    [100, 'Concordato', '2026-01-10', 'Listino di prova 2026', '3']);
   assert.deepEqual([righe[2].differenza, righe[1].prezzoAtteso], [20, null]);
   assert.deepEqual(righe[4].voceSal, { certificato: '7', riga: '12', ripetuta: null });
   assert.deepEqual(righe[5].voceSal, { certificato: '7', riga: '12', ripetuta: 2 });

@@ -612,17 +612,18 @@ div.sf-v-riga { cursor: default; }
    non prende mai il colore. Al massimo quattro righe di testo per riga. */
 .sf-r h3 { margin: 0 0 4px; }
 .sf-r-riassunto { margin: 0 0 12px; font-size: 15px; color: var(--app-testo-2); }
-.sf-r-elenco { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sf-r-riga { padding: 10px 12px 10px 16px; border-left: 4px solid var(--app-neutro); border-radius: 0 var(--raggio) var(--raggio) 0; background: var(--app-scheda); box-shadow: inset 0 0 0 1px var(--app-divisorio); }
+.sf-r-elenco { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* Niente riquadro per riga (Designer, 08/12 21:05): un filo fra l'una e l'altra. */
+.sf-r-elenco > li + li { border-top: 1px solid var(--app-divisorio); }
+.sf-r-riga { padding: 12px 12px 12px 12px; border-left: 4px solid var(--app-neutro); }
 .sf-r-riga p { margin: 0; }
 .sf-r-verde { border-left-color: var(--app-ok); }
 .sf-r-giallo { border-left-color: var(--app-attesa); }
 .sf-r-rosso { border-left-color: var(--app-errore); }
-.sf-r-1 { display: flex; align-items: baseline; gap: 8px; }
-/* Il segno è un segno, non testo (basta il 3:1, Designer 08/12 20:52): sta in
-   ::before, come le icone. */
-.sf-r-segno::before { content: attr(data-segno); }
-.sf-r-segno { flex: none; width: 16px; font-size: 16px; font-weight: 800; line-height: 1; text-align: center; color: var(--app-neutro); }
+.sf-r-1 { display: flex; align-items: flex-start; gap: 8px; }
+.sf-r-1 .sf-r-segno { align-self: auto; margin-top: 4px; }
+/* Il segno è disegnato (16 px, tratto 2): è un segno, non testo (3:1). */
+.sf-r-segno { flex: none; width: 16px; height: 16px; align-self: center; color: var(--app-neutro); }
 .sf-r-verde .sf-r-segno { color: var(--app-ok); }
 .sf-r-giallo .sf-r-segno { color: var(--app-attesa); }
 .sf-r-rosso .sf-r-segno { color: var(--app-errore); }
@@ -632,7 +633,8 @@ div.sf-v-riga { cursor: default; }
 .sf-r-4 { padding-left: 24px; font-size: 15px; color: var(--app-testo); }
 /* La parola del colore per chi non vede il segno (lettore di schermo). */
 .sf-r-parola { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sf-r-richiuse { padding: 4px 16px; font-size: 15px; color: var(--app-testo-2); border-left: 4px solid var(--app-ok); }
+.sf-r-richiuse { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 15px; color: var(--app-testo-2); border-left: 4px solid var(--app-ok); }
+.sf-r-richiuse .sf-r-segno { color: var(--app-ok); }
 .sf-r-sal { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 8px; }
 .sf-r-sal-titolo { margin: 0; font-size: 17px; }
 .sf-r-sal .btn, .sf-r-tutte { width: auto; margin: 0; min-height: var(--tocco); }
@@ -645,4 +647,9 @@ div.sf-v-riga { cursor: default; }
 .sf-r-telefono > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tocco); font-weight: 650; cursor: pointer; list-style: none; }
 .sf-r-telefono > summary::-webkit-details-marker { display: none; }
 .sf-r-telefono[open] > summary { margin-bottom: 12px; }
-.sf-r-telefono[open] .sf-r-giu { transform: rotate(180deg); }
+/* Aperta, la testa dice solo «Righe della fattura ▴» (Designer, 08/12 21:05). */
+.sf-r-aperta-testo { display: none; }
+.sf-r-telefono[open] .sf-r-chiusa-testo { display: none; }
+.sf-r-telefono[open] .sf-r-aperta-testo { display: inline; }
+.sf-r-giu::before { content: '\25BE'; font-size: 16px; }
+.sf-r-telefono[open] .sf-r-giu::before { content: '\25B4'; }
