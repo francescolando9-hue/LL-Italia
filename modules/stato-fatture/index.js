@@ -44,7 +44,7 @@ const ricorda = filtri => { ultimaRicerca = filtri ? { ...filtri } : null; };
 // Solo tornando dalla scheda: chi riapre lo Stato fatture dalla home o dalla
 // barra riparte dal modulo vuoto, come prima (collaudo 42).
 let tornoDallaScheda = false;
-const apriDallaRicerca = chiave => { tornoDallaScheda = true; apriScheda(chiave, naviga); };
+const apriDallaRicerca = (chiave, lista = null) => { tornoDallaScheda = true; apriScheda(chiave, naviga, { lista }); };
 
 function assicuraStile() {
   if (!document.getElementById('stile-stato-fatture')) {

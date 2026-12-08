@@ -87,6 +87,10 @@
   .voce-cantiere-nome, .voce-cantiere-nota { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .voce-cantiere-nome { font-weight: 600; }
   .voce-cantiere-nota { font-size: 0.9rem; color: var(--app-testo-2); }
+  /* Il posto del modulo (0.62.0, V7): sotto le voci, dopo un filo, a tutta
+     larghezza della barra; sugli schermi bassi scorre con le voci. */
+  .barra-pezzo { margin: 8px -8px 0; border-top: 1px solid var(--app-divisorio); }
+  .barra-pezzo[hidden] { display: none; }
   .barra-operatore { margin: auto 0 0; padding: 12px; font-size: 0.9rem; color: var(--app-testo-2); overflow-wrap: anywhere; }
 
   /* Il fuoco da tastiera si vede: 2 px nel colore d'azione. */

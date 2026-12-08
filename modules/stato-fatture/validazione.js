@@ -24,6 +24,14 @@
 //     Da 1900 px tre colonne: elenco 440, scheda 560, fattura. Nella scheda
 //     «‹ Precedente» e «Successiva ›». Al telefono «Apri la fattura» la apre a
 //     parte. Le misure fini arrivano col ritorno del Designer.
+//   - dalla 0.62.0 (rinnovo, forma B, Francesco 08/12/2026 alle 23:23; righe
+//     V7–V9 dell'elenco del Designer) la striscia esce: da PC, con una fattura
+//     aperta, l'elenco sta nella barra di sinistra, sotto le voci dei moduli, e
+//     segue da dove si arriva: le girate con «Da fare | Tutte» (V7) o i risultati
+//     della ricerca col filtro in breve (V8). Senza fattura aperta le girate sono
+//     la pagina. Le righe della fattura ci sono sempre (V9); per chi valida «La
+//     tua validazione» resta ferma in fondo alla colonna; con la finestra bassa
+//     (fino a 800 px) Precedente e Successiva salgono nella testa della pagina.
 //
 // Chi vede cosa lo decide il server (funzioni/src/validazione.js): qui si
 // mostra quello che arriva. La chiave della fattura aperta sta solo in memoria,
@@ -38,6 +46,7 @@
 
 import { creaManiglia } from './larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
+import { postoNellaBarra } from '../../core/barra-moduli.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -49,9 +58,13 @@ const CLASSE_ESITO = { 'Va bene': 'va-bene', 'Da rivedere': 'da-rivedere', 'Non 
 // La chiave della fattura aperta e da dove si è arrivati (in memoria, vedi sopra).
 let chiaveAperta = '';
 let daRicerca = false;
-export function apriScheda(chiave, naviga, { ricerca = true } = {}) {
+// I risultati della ricerca da cui si è aperta la scheda (V8): { breve, righe,
+// altre }. Solo in memoria, come la chiave.
+let listaRicerca = null;
+export function apriScheda(chiave, naviga, { ricerca = true, lista = null } = {}) {
   chiaveAperta = String(chiave || '');
   daRicerca = ricerca;
+  listaRicerca = ricerca && lista && Array.isArray(lista.righe) ? lista : null;
   naviga('#/stato-fatture/scheda');
 }
 
@@ -113,9 +126,13 @@ export function schede(attiva, { amministra = true } = {}) {
 // --- Le viste --------------------------------------------------------------------
 // #/stato-fatture/da-validare: da PC le due colonne; al telefono l'elenco.
 export function vistaDaValidare(el, c, opzioni = {}) {
+  chiaveAperta = '';
+  listaRicerca = null;
+  // Da PC, senza fattura aperta, l'elenco è la pagina (V7: «fuori dalla scheda
+  // della fattura l'elenco [nella barra] non c'è»); aperta una fattura passa
+  // nella barra.
   if (c.daPc()) {
-    chiaveAperta = '';
-    vistaDueColonne(el, c, opzioni);
+    vistaElencoTelefono(el, c, { conSchede: Boolean(opzioni.amministra), ...opzioni, pc: true });
     return;
   }
   vistaElencoTelefono(el, c, opzioni);
@@ -170,22 +187,51 @@ function rigaHtml(c, r, { amministra, aperta }) {
     </${chiudi}></li>`;
 }
 
-// Il pezzo dell'elenco, uguale nelle due disposizioni. `apri(r)` al tocco.
+// La riga dell'elenco nella barra (V7, V8): alta 56 su due linee, il segno di
+// 16 e il fornitore 17/600 troncato, sotto l'importo 15 col «€». Il segno è
+// l'esito della validazione (dalle girate) o lo stato della fattura (dalla
+// ricerca). Il resto (cantiere, numero, data) è nella scheda accanto.
+function rigaBarraHtml(c, { chiave, persona = '', fornitore, totale, segno, parola, aperta, apribile = true }) {
+  const tag = apribile ? 'button type="button"' : 'div';
+  const chiudi = apribile ? 'button' : 'div';
+  const nome = fornitore ? c.scappaHtml(fornitore) : '—';
+  return `
+    <li><${tag} class="sf-b-riga${aperta ? ' sf-b-riga-aperta' : ''}" data-chiave="${c.scappaHtml(chiave)}" data-persona="${c.scappaHtml(persona)}"${aperta ? ' aria-current="true"' : ''} title="${nome}">
+      <span class="sf-b-riga-1"><span class="sf-b-segno">${segno}</span><span class="sf-b-parola">${c.scappaHtml(parola)}</span><span class="sf-b-fornitore">${nome}</span></span>
+      <span class="sf-b-riga-2">${c.euro(totale)}</span>
+    </${chiudi}></li>`;
+}
+
+// Il pezzo dell'elenco. `forma`: 'pagina' (la pagina delle girate, e il
+// telefono) o 'barra' (accanto alla fattura aperta, da PC). `apri(r)` al tocco.
 function creaElenco(dove, c, {
-  amministra, apri, aperta = () => false, dopo = () => {},
+  amministra, apri, aperta = () => false, dopo = () => {}, forma = 'pagina',
 }) {
   let solo = 'da-fare';
   let righe = [];
   let ordineMostrate = [];
   let restano = new Set();
   let lettoAlle = '';
+  let caricato = false;
   const titolo = amministra ? 'Girate' : 'Da validare';
-  dove.innerHTML = `
+  const inBarra = forma === 'barra';
+  dove.innerHTML = inBarra ? `
+    <section class="sf-b" aria-label="${amministra ? 'Fatture girate' : 'Fatture da validare'}">
+      <div class="sf-b-testa">
+        <p class="sf-b-titolo"><span class="sf-b-nome">${titolo}</span> <span class="sf-b-conta" id="sf-b-conta"></span></p>
+        <div class="segmenti sf-b-filtro" role="group" aria-label="Quali fatture">
+          <button type="button" data-solo="da-fare" aria-pressed="true">Da fare</button>
+          <button type="button" data-solo="tutte" aria-pressed="false">Tutte</button>
+        </div>
+      </div>
+      <div id="sf-elenco-esito" aria-live="polite"><p class="tenue sf-v-carico">Carico le fatture&hellip;</p></div>
+      <ul class="sf-b-righe" id="sf-elenco"></ul>
+    </section>` : `
     <div class="sf-v-elenco-testa">
       <h2 class="sf-v-titolo">${titolo}</h2>
-      <div class="sf-v-filtro" role="group" aria-label="Quali fatture">
-        <button type="button" class="sf-v-filtro-tasto" data-solo="da-fare" aria-pressed="true"></button>
-        <button type="button" class="sf-v-filtro-tasto" data-solo="tutte" aria-pressed="false"></button>
+      <div class="sf-v-filtro segmenti" role="group" aria-label="Quali fatture">
+        <button type="button" data-solo="da-fare" aria-pressed="true"></button>
+        <button type="button" data-solo="tutte" aria-pressed="false"></button>
       </div>
     </div>
     <div id="sf-elenco-esito" aria-live="polite"><p class="tenue sf-v-carico">Carico le fatture&hellip;</p></div>
@@ -201,26 +247,43 @@ function creaElenco(dove, c, {
     for (const b of dove.querySelectorAll('[data-solo]')) {
       const acceso = b.dataset.solo === solo;
       b.setAttribute('aria-pressed', String(acceso));
-      b.innerHTML = `${acceso ? '<span class="sf-spunta" aria-hidden="true">&#10003;</span>' : ''}${b.dataset.solo === 'tutte' ? `Tutte ${righe.length}` : `Da fare ${nFare}`}`;
+      // A segmenti (C15, 0.62.0): la scelta si vede dal fondo, non da una spunta.
+      if (!inBarra) b.innerHTML = b.dataset.solo === 'tutte' ? `Tutte <span class="segmenti-numero">${righe.length}</span>` : `Da fare <span class="segmenti-numero">${nFare}</span>`;
     }
+    const conta = dove.querySelector('#sf-b-conta');
+    if (conta) conta.textContent = `· ${nFare} da fare`;
     const mostrate = solo === 'tutte' ? ordina(righe) : ordina(daFare());
     ordineMostrate = [...new Set(mostrate.filter(r => r.nellaLista).map(r => r.chiave))];
     const ul = dove.querySelector('#sf-elenco');
-    if (mostrate.length === 0) {
+    // Prima della risposta l'elenco resta vuoto: «Nessuna fattura» sarebbe falso.
+    if (!caricato) {
+      ul.innerHTML = '';
+    } else if (mostrate.length === 0) {
       const frase = solo === 'tutte' ? (amministra ? 'Nessuna fattura girata.' : 'Nessuna fattura girata a te.') : 'Nessuna fattura da validare.';
       ul.innerHTML = `<li class="sf-v-vuoto" id="sf-vuoto"><svg class="sf-v-vuoto-spunta" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${frase}</span></li>`;
+    } else if (inBarra) {
+      ul.innerHTML = mostrate.map(r => {
+        const v = r.validazione;
+        const classe = v && v.esito ? CLASSE_ESITO[v.esito] || '' : '';
+        return rigaBarraHtml(c, {
+          chiave: r.chiave, persona: r.idPersona || '', fornitore: r.nellaLista ? r.fornitore : 'Non più nella lista', totale: r.totale,
+          segno: quadro(classe), parola: `${amministra ? `${r.persona}: ` : ''}${v && v.esito ? v.esito : 'Da fare'}`, aperta: aperta(r), apribile: r.nellaLista,
+        });
+      }).join('');
     } else {
       ul.innerHTML = mostrate.map(r => rigaHtml(c, r, { amministra, aperta: aperta(r) })).join('');
     }
-    for (const b of ul.querySelectorAll('button.sf-v-riga')) {
+    for (const b of ul.querySelectorAll('button.sf-v-riga, button.sf-b-riga')) {
       b.addEventListener('click', () => {
         const r = righe.find(x => x.chiave === b.dataset.chiave && String(x.idPersona || '') === b.dataset.persona);
         if (r) apri(r);
       });
     }
     const piede = dove.querySelector('#sf-elenco-piede');
-    piede.classList.toggle('nascosto', !lettoAlle);
-    dove.querySelector('#sf-aggiornato').textContent = lettoAlle ? `Elenco aggiornato alle ${lettoAlle}.` : '';
+    if (piede) {
+      piede.classList.toggle('nascosto', !lettoAlle);
+      dove.querySelector('#sf-aggiornato').textContent = lettoAlle ? `Elenco aggiornato alle ${lettoAlle}.` : '';
+    }
     dopo();
   }
   for (const b of dove.querySelectorAll('[data-solo]')) {
@@ -234,6 +297,7 @@ function creaElenco(dove, c, {
       const r = await c.chiama('da-validare');
       if (!dove.isConnected) return;
       righe = r.righe || [];
+      caricato = true;
       restano = new Set();
       const adesso = new Date();
       lettoAlle = `${due(adesso.getHours())}:${due(adesso.getMinutes())}`;
@@ -244,7 +308,8 @@ function creaElenco(dove, c, {
       mostraErrore(c, dove.querySelector('#sf-elenco-esito'), e);
     }
   }
-  dove.querySelector('#sf-aggiorna-elenco').addEventListener('click', carica);
+  const aggiorna = dove.querySelector('#sf-aggiorna-elenco');
+  if (aggiorna) aggiorna.addEventListener('click', carica);
   return {
     carica,
     ridisegna: disegna,
@@ -275,9 +340,45 @@ function creaElenco(dove, c, {
   };
 }
 
-function vistaElencoTelefono(el, c, { amministra = false, conSchede = false } = {}) {
+// I risultati della ricerca nella barra (V8): la lista che c'era nella tabella,
+// nello stesso ordine, senza «Da fare | Tutte». In testa la ricerca in breve e
+// il numero. Si apre solo una riga con la chiave (le altre non hanno scheda).
+// Oltre le prime della ricerca, l'ultima riga lo dice (SF11).
+function creaListaRisultati(dove, c, lista, { apri, aperta = () => false, dopo = () => {} }) {
+  const righe = lista.righe;
+  const apribili = righe.filter(r => r.chiave).map(r => r.chiave);
+  dove.innerHTML = `
+    <section class="sf-b" aria-label="Risultati della ricerca">
+      <div class="sf-b-testa">
+        <p class="sf-b-titolo"><span class="sf-b-nome">${c.scappaHtml(lista.breve)}</span> <span class="sf-b-conta">· ${righe.length}</span></p>
+      </div>
+      <ul class="sf-b-righe" id="sf-elenco"></ul>
+    </section>`;
+  function disegna() {
+    const ul = dove.querySelector('#sf-elenco');
+    ul.innerHTML = righe.map(r => rigaBarraHtml(c, {
+      chiave: r.chiave, fornitore: r.fornitore, totale: r.totale,
+      segno: r.stato ? `<span class="${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}</span>` : '', parola: r.stato || '', aperta: aperta(r), apribile: Boolean(r.chiave),
+    })).join('') + (lista.altre ? `<li class="sf-b-oltre" id="sf-b-oltre">Sono le prime ${righe.length}: restringi la ricerca.</li>` : '');
+    for (const b of ul.querySelectorAll('button.sf-b-riga')) b.addEventListener('click', () => apri({ chiave: b.dataset.chiave }));
+    dopo();
+  }
+  return {
+    carica: () => disegna(),
+    ridisegna: disegna,
+    daFare: () => 0,
+    vicine(chiaveFattura) {
+      const i = apribili.indexOf(chiaveFattura);
+      if (i < 0) return { prima: '', dopo: '', posizione: 0, totale: apribili.length, daFare: false, fatta: false, rimaste: 0 };
+      return { prima: apribili[i - 1] || '', dopo: apribili[i + 1] || '', posizione: i + 1, totale: apribili.length, daFare: false, fatta: false, rimaste: 0 };
+    },
+    validata: () => {},
+  };
+}
+
+function vistaElencoTelefono(el, c, { amministra = false, conSchede = false, pc = false } = {}) {
   el.classList.add('vista-scorre');
-  el.innerHTML = `<div class="sf-validazione sf-v-telefono" id="sf-da-validare">${conSchede ? schede('girate', { amministra }) : ''}<div id="sf-elenco-pezzo" class="sf-v-elenco"></div></div>`;
+  el.innerHTML = `<div class="sf-validazione sf-v-telefono${pc ? ' sf-v-lista-pc' : ''}" id="sf-da-validare">${conSchede ? schede('girate', { amministra }) : ''}<div id="sf-elenco-pezzo" class="sf-v-elenco"></div></div>`;
   const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, { amministra, apri: r => apriScheda(r.chiave, c.naviga, { ricerca: false }) });
   elenco.carica();
 }
@@ -451,60 +552,45 @@ function vistaDueColonne(el, c, opzioni) {
   const { amministra = false, conSchede = amministra, dallaRicerca = false } = opzioni;
   el.classList.add('vista-larga');
   el.classList.remove('vista-scorre');
+  // La testa della pagina c'è sempre: con la finestra bassa ci salgono
+  // Precedente e Successiva (V9, la b decisa alle 23:44).
   el.innerHTML = `
     <div class="sf-validazione sf-v-pc" id="sf-da-validare">
-      ${conSchede ? schede(dallaRicerca ? 'ricerca' : 'girate', { amministra }) : ''}
-      ${dallaRicerca ? '<a class="btn btn-secondario sf-v-torna" id="sf-torna" href="#/stato-fatture">&lsaquo; Torna ai risultati</a>' : ''}
-      <div class="sf-v-colonne" id="sf-colonne">
-        <aside class="sf-v-elenco" aria-label="${amministra ? 'Fatture girate' : 'Fatture da validare'}">
-          <button type="button" class="sf-v-striscia" id="sf-striscia" aria-expanded="false" aria-controls="sf-elenco-pezzo"></button>
-          <div id="sf-elenco-pezzo" class="sf-v-elenco-pezzo"></div>
-        </aside>
+      ${conSchede ? schede(dallaRicerca ? 'ricerca' : 'girate', { amministra }) : '<div class="testa-pagina"><h1 class="titolo-pagina">Stato fatture</h1></div>'}
+      <div class="sf-v-colonne sf-v-aperta" id="sf-colonne">
         <section class="sf-v-destra" id="sf-destra" aria-label="Scheda della fattura"></section>
-        <section class="sf-v-fattura nascosto" id="sf-fattura-colonna" aria-label="La fattura"></section>
+        <section class="sf-v-fattura" id="sf-fattura-colonna" aria-label="La fattura"></section>
       </div>
     </div>`;
   const colonne = el.querySelector('#sf-colonne');
   const destra = el.querySelector('#sf-destra');
   const colonnaPdf = el.querySelector('#sf-fattura-colonna');
+  const testaPagina = el.querySelector('.testa-pagina');
   const pdf = creaColonnaPdf(colonnaPdf, c, { amministra });
-  const striscia = el.querySelector('#sf-striscia');
   let scheda = null;
-  const maniglie = larghezzeValidazione(colonne, el.querySelector('.sf-v-elenco'), destra, colonnaPdf);
-  // La striscia: «☰ Elenco · N da fare», riapre l'elenco (e lo richiude).
-  const disegnaStriscia = () => {
-    const n = elenco ? elenco.daFare() : 0;
-    const aperto = colonne.classList.contains('sf-v-elenco-aperto');
-    striscia.setAttribute('aria-expanded', String(aperto));
-    striscia.innerHTML = `<span class="sf-v-striscia-segno" aria-hidden="true">&#9776;</span><span class="sf-v-striscia-testo">Elenco · ${n} da fare</span>`;
-  };
-  striscia.addEventListener('click', () => {
-    colonne.classList.toggle('sf-v-elenco-aperto');
-    disegnaStriscia();
-    maniglie.riadatta();
-  });
-  const vuota = () => {
-    colonne.classList.remove('sf-v-aperta', 'sf-v-elenco-aperto');
-    colonnaPdf.classList.add('nascosto');
-    maniglie.riadatta();
-    destra.innerHTML = '<section class="scheda sf-v-scegli" id="sf-scegli"><h2>Scegli una fattura dall\'elenco.</h2></section>';
-  };
-  const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, {
-    amministra,
+  const maniglie = larghezzeValidazione(colonne, destra, colonnaPdf);
+  // L'elenco nella barra, che segue da dove si arriva (V7, V8). Dalla ricerca
+  // senza risultati in memoria (la finestra è passata dal telefono al PC) la
+  // barra resta senza elenco e la scheda senza Precedente e Successiva.
+  const posto = postoNellaBarra();
+  let elenco = null;
+  const comuni = {
     aperta: r => r.chiave === chiaveAperta,
     apri: r => apri(r.chiave),
-    dopo: () => {
-      disegnaStriscia();
-      if (scheda) scheda.aggiornaVicine();
-    },
-  });
+    dopo: () => { if (scheda) scheda.aggiornaVicine(); },
+  };
+  if (posto && (!dallaRicerca || listaRicerca)) {
+    const pezzo = document.createElement('div');
+    pezzo.id = 'sf-elenco-pezzo';
+    pezzo.className = 'sf-b-pezzo';
+    posto.replaceChildren(pezzo);
+    posto.hidden = false;
+    elenco = dallaRicerca ? creaListaRisultati(pezzo, c, listaRicerca, comuni) : creaElenco(pezzo, c, { amministra, forma: 'barra', ...comuni });
+  }
   function apri(chiave) {
     if (scheda) scheda.chiudi();
     pdf.libera();
     chiaveAperta = chiave;
-    colonne.classList.add('sf-v-aperta');
-    colonne.classList.remove('sf-v-elenco-aperto');
-    colonnaPdf.classList.remove('nascosto');
     destra.innerHTML = `
       <div id="sf-scheda-fattura" class="sf-v-scheda">
         <div id="sf-esito" aria-live="polite"></div>
@@ -514,71 +600,49 @@ function vistaDueColonne(el, c, opzioni) {
       ...opzioni,
       chiave,
       telefono: false,
+      testaPagina,
       vediPdf: (quale, descrizione, extra) => pdf.mostra(quale, chiave, descrizione, extra),
-      vicine: () => elenco.vicine(chiave),
+      vicine: elenco ? () => elenco.vicine(chiave) : null,
       vai: apri,
-      dopoValida: (v, idPersona) => elenco.validata(chiave, idPersona, v),
-      dopoGiro: () => elenco.carica(),
+      dopoValida: (v, idPersona) => { if (elenco) elenco.validata(chiave, idPersona, v); },
+      dopoGiro: () => { if (elenco) elenco.carica(); },
     });
     scheda.carica();
-    elenco.ridisegna();
-    disegnaStriscia();
+    if (elenco) elenco.ridisegna();
     destra.scrollTop = 0;
     maniglie.riadatta();
+    // La riga aperta si vede nella barra (Successiva può portare oltre il bordo).
+    const riga = posto && posto.querySelector('[aria-current="true"]');
+    if (riga) riga.scrollIntoView({ block: 'nearest' });
   }
-  if (chiaveAperta) apri(chiaveAperta);
-  else vuota();
-  disegnaStriscia();
-  elenco.carica();
+  apri(chiaveAperta);
+  if (elenco) elenco.carica();
 }
 
 // --- Le larghezze a trascinamento (dalla 0.61.0) ------------------------------------
 // Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
-// piacimento con un drag molto semplice». Due maniglie: fra l'elenco e ciò che
-// gli sta accanto, fra la scheda e il PDF. Le minime del Designer (08/12 20:34):
+// piacimento con un drag molto semplice». Le minime del Designer (08/12 20:34):
 // elenco 320, scheda 440, PDF 420; i massimi lasciano alle altre la minima,
-// quindi niente scorrimento orizzontale.
+// quindi niente scorrimento orizzontale. Dalla 0.62.0 (V7) l'elenco sta nella
+// barra: resta la maniglia fra la scheda e il PDF.
 export const MINIME_VALIDAZIONE = { elenco: 320, scheda: 440, pdf: 420 };
 const STACCO_VALIDAZIONE = 16;
-function larghezzeValidazione(colonne, elenco, destra, pdf) {
+function larghezzeValidazione(colonne, destra, pdf) {
   const M = MINIME_VALIDAZIONE;
   const w = x => x.getBoundingClientRect().width;
   const si = x => !x.classList.contains('nascosto') && x.getClientRects().length > 0 && w(x) > 0;
-  const aperta = () => colonne.classList.contains('sf-v-aperta');
-  // L'elenco intero (non la striscia da 56).
-  const elencoIntero = () => {
-    const pezzo = elenco.querySelector('#sf-elenco-pezzo');
-    return pezzo && pezzo.getClientRects().length > 0;
-  };
-  const visibili = () => [elenco, destra, pdf].filter(si).length;
-  const libero = () => w(colonne) - STACCO_VALIDAZIONE * (visibili() - 1);
-  const x = (col, quando) => () => (quando() ? col.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO_VALIDAZIONE / 2 : null);
-  const imposta = variabile => px => {
-    if (px === null) colonne.style.removeProperty(variabile);
-    else colonne.style.setProperty(variabile, `${Math.round(px)}px`);
-  };
   colonne.style.position = 'relative';
-  const conElenco = creaManiglia(colonne, {
-    vista: 'validazione', nome: 'elenco', colonna: () => elenco, applica: imposta('--sf-larg-elenco'),
-    bordo: x(elenco, () => elencoIntero() && si(destra)),
-    minimo: M.elenco,
-    // Senza fattura aperta la scheda prende il resto (minima 440); aperta, la
-    // scheda ha la sua misura e il PDF, se c'è, prende il resto (minima 420).
-    massimo: () => libero() - (aperta() ? w(destra) + (si(pdf) ? M.pdf : 0) : M.scheda),
-    osserva: [elenco, destra, pdf],
-  });
   const conScheda = creaManiglia(colonne, {
-    vista: 'validazione', nome: 'scheda', colonna: () => destra, applica: imposta('--sf-larg-scheda'),
-    bordo: x(destra, () => aperta() && si(pdf)),
+    vista: 'validazione', nome: 'scheda', colonna: () => destra,
+    applica: px => (px === null ? colonne.style.removeProperty('--sf-larg-scheda') : colonne.style.setProperty('--sf-larg-scheda', `${Math.round(px)}px`)),
+    bordo: () => (si(destra) && si(pdf) ? destra.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO_VALIDAZIONE / 2 : null),
     minimo: M.scheda,
-    massimo: () => libero() - w(elenco) - M.pdf,
-    osserva: [elenco, destra, pdf],
+    massimo: () => w(colonne) - STACCO_VALIDAZIONE - M.pdf,
+    osserva: [destra, pdf],
   });
   return {
     riadatta() {
-      conElenco.riadatta();
       conScheda.riadatta();
-      conElenco.riadatta();
     },
   };
 }
@@ -586,10 +650,27 @@ function larghezzeValidazione(colonne, elenco, destra, pdf) {
 // --- La scheda (V2) ----------------------------------------------------------------
 function creaScheda(radice, c, {
   amministra = false, persona = '', idPersona = '', chiave, telefono = false, dopoValida = () => {}, dopoGiro = () => {},
-  vediPdf = null, vicine = null, vai = null,
+  vediPdf = null, vicine = null, vai = null, testaPagina = null,
 }) {
   const corpo = radice.querySelector('#sf-scheda-corpo');
   const ancora = () => radice.isConnected;
+  // Precedente e Successiva: in cima alla scheda; con la finestra bassa (fino a
+  // 800 px) nella testa della pagina, accanto al titolo (V9, la b).
+  let navEl = null;
+  const bassa = testaPagina && window.matchMedia ? window.matchMedia('(max-height: 800px)') : null;
+  function mettiNaviga() {
+    if (!navEl) return;
+    const su = Boolean(bassa && bassa.matches);
+    navEl.classList.toggle('sf-v-naviga-testa', su);
+    if (su && navEl.parentNode !== testaPagina) testaPagina.insertBefore(navEl, testaPagina.querySelector('.titolo-pagina') ? testaPagina.querySelector('.titolo-pagina').nextSibling : testaPagina.firstChild);
+    if (!su && navEl.parentNode !== corpo) corpo.prepend(navEl);
+  }
+  const alCambioAltezza = () => {
+    if (!ancora()) { bassa.removeEventListener('change', alCambioAltezza); return; }
+    mettiNaviga();
+  };
+  if (bassa) bassa.addEventListener('change', alCambioAltezza);
+  const togliNaviga = () => { if (navEl && navEl.parentNode && navEl.parentNode !== corpo) navEl.remove(); navEl = null; };
   let dati = null;
   let chiudiPannello = () => {};
   const conPdf = Boolean(vediPdf);
@@ -708,17 +789,19 @@ function creaScheda(radice, c, {
   function aggiornaVicine() {
     if (!vicine || !ancora()) return;
     const v = vicine();
-    const prima = radice.querySelector('#sf-prima');
-    const dopoB = radice.querySelector('#sf-dopo');
+    if (!navEl) return;
+    const prima = navEl.querySelector('#sf-prima');
+    const dopoB = navEl.querySelector('#sf-dopo');
     if (prima) { prima.disabled = !v.prima; prima.dataset.chiave = v.prima; }
     if (dopoB) { dopoB.disabled = !v.dopo; dopoB.dataset.chiave = v.dopo; }
     // «1 di 3 da fare» in mezzo (ritorno del Designer, 08/12 15:45).
-    const pos = radice.querySelector('#sf-posizione');
+    const pos = navEl.querySelector('#sf-posizione');
     if (pos) pos.textContent = v.daFare && v.fatta ? `${v.rimaste} da fare` : v.posizione ? `${v.posizione} di ${v.totale}${v.daFare ? ' da fare' : ''}` : '';
   }
 
   function disegna(s) {
     dati = s;
+    togliNaviga();
     corpo.innerHTML = `
       ${navigaHtml()}
       ${testaHtml(s)}
@@ -726,7 +809,9 @@ function creaScheda(radice, c, {
       ${persona ? validaHtml(s) : ''}
       ${storicoHtml(s)}
       ${precedentiHtml(s)}`;
+    navEl = corpo.querySelector('.sf-v-naviga');
     collega();
+    mettiNaviga();
     aggiornaVicine();
   }
 
@@ -1054,6 +1139,8 @@ function creaScheda(radice, c, {
     aggiornaVicine,
     chiudi() {
       chiudiPannello(false);
+      togliNaviga();
+      if (bassa) bassa.removeEventListener('change', alCambioAltezza);
     },
   };
 }

@@ -32,6 +32,23 @@ const aperto = (hash, id) => hash === `#/${id}` || hash.startsWith(`#/${id}/`) |
 
 let ultimoDisegno = 0;
 
+// Il posto del modulo nella barra (dalla 0.62.0, rinnovo V7 e V8): sotto le voci
+// dei moduli, sopra il nome. La shell lo tiene vuoto e lo svuota a ogni cambio
+// di pagina (router.js); il modulo aperto ci mette ciò che gli serve (lo Stato
+// fatture: l'elenco delle girate o dei risultati accanto alla fattura). Fuori
+// dal PC la barra non si vede e il posto non c'è: `null`.
+export function postoNellaBarra() {
+  const posto = document.getElementById('barra-pezzo');
+  if (!posto || !posto.parentElement || getComputedStyle(posto.parentElement).display === 'none') return null;
+  return posto;
+}
+export function liberaPostoNellaBarra() {
+  const posto = document.getElementById('barra-pezzo');
+  if (!posto) return;
+  posto.innerHTML = '';
+  posto.hidden = true;
+}
+
 export function montaBarraModuli(nav, tuttiIModuli) {
   // Le voci si calcolano a ogni disegno: un modulo che diventa visibile a sessione
   // aperta (lo Stato fatture, abilitato da un link) compare senza ricaricare.
@@ -67,16 +84,24 @@ export function montaBarraModuli(nav, tuttiIModuli) {
       ${voce('#/home', '🏠', 'Home', inHome)}
       ${sopra.map(voci).join('')}
       <hr class="barra-filo">
-      ${sotto.map(voci).join('')}
-      <p class="barra-operatore">${scappaHtml(impostazioniApp.autore || '')}</p>`;
+      ${sotto.map(voci).join('')}`;
+    // Tre parti: le voci (ridisegnate qui), il posto del modulo (suo, qui non si
+    // tocca) e il nome in fondo.
+    if (!nav.querySelector('.barra-voci')) {
+      nav.innerHTML = '<div class="barra-voci"></div><div class="barra-pezzo" id="barra-pezzo" hidden></div><p class="barra-operatore" id="barra-nome"></p>';
+    }
+    const nome = nav.querySelector('#barra-nome');
+    nome.textContent = impostazioniApp.autore || '';
+    nome.hidden = !impostazioniApp.autore;
     // Niente da cambiare: la barra resta com'è e il fuoco non si perde. Se cambia,
     // la voce che aveva il fuoco lo riprende (si riconosce dall'indirizzo).
-    if (html === ultimoHtml && nav.childElementCount > 0) return;
+    const vociEl = nav.querySelector('.barra-voci');
+    if (html === ultimoHtml && vociEl.childElementCount > 0) return;
     ultimoHtml = html;
-    const href = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
-    nav.innerHTML = html;
+    const href = vociEl.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    vociEl.innerHTML = html;
     if (href) {
-      const viva = [...nav.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+      const viva = [...vociEl.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
       if (viva) viva.focus();
     }
   };

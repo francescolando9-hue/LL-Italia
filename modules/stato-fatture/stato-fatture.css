@@ -349,9 +349,9 @@ div#sf-elenco:not(:empty) {
 .sf-v-esito-data { font-size: 15px; color: var(--app-testo-2); }
 
 /* --- L'elenco ---------------------------------------------------------------------- */
-.sf-v-elenco-testa { padding: 12px; background: var(--app-tenue); border-bottom: 1px solid var(--app-bordo-scheda); }
-.sf-v-titolo { margin: 0 0 8px; font-size: 1.25rem; }
-.sf-v-filtro { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Testata su app-scheda (C7, 0.62.0), titolo 19/600, filtro a segmenti (C15). */
+.sf-v-elenco-testa { padding: 16px; background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio); }
+.sf-v-titolo { margin: 0 0 12px; font-size: 19px; }
 .sf-v-filtro-tasto {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--tocco); padding: 8px 14px;
   border: 1px solid var(--app-bordo-campo); border-radius: var(--raggio);
@@ -430,33 +430,74 @@ div.sf-v-riga { cursor: default; }
 #sf-pdf-esito:empty { display: none; }
 #sf-pdf-esito .avviso, #sf-pdf-esito p { margin: 0; }
 .sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; border-radius: 0; background: var(--app-pagina); }
-/* La striscia «☰ Elenco · N da fare»: c'è solo con una fattura aperta. */
-.sf-v-striscia { display: none; }
-/* Aperta una fattura: l'elenco si richiude in una striscia da 56 px; scheda
-   560, fattura il resto, ferma mentre la scheda scorre. */
-/* 58 = 56 di striscia + il bordo da 1 px del riquadro per lato. */
-.sf-v-aperta { grid-template-columns: 58px var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
-.sf-v-aperta .sf-v-elenco-pezzo { display: none; }
-.sf-v-aperta .sf-v-striscia {
-  display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1 1 auto; width: 100%;
-  padding: 16px 0; border: 0; background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 600; cursor: pointer;
+/* Dalla 0.62.0 (rinnovo V7, forma B) la striscia esce: l'elenco sta nella barra
+   di sinistra. Scheda 560, fattura il resto, ferma mentre la scheda scorre: i
+   72 px della striscia vanno al PDF. */
+.sf-v-aperta { grid-template-columns: var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
+
+/* --- L'elenco nella barra (V7 dalle girate, V8 dalla ricerca) ------------------------ */
+/* In testa «Girate» 17/600 e «· 3 da fare» 15; dalla ricerca il filtro in breve
+   e il numero, che vanno a capo nella barra di 216. */
+.sf-b-testa { padding: 16px 12px 12px; }
+.sf-b-titolo { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.sf-b-nome { font-weight: 600; }
+.sf-b-conta { font-size: 15px; color: var(--app-testo-2); }
+/* «Da fare | Tutte» a segmenti (C15), a tutta larghezza, alto 56, voci da 15. */
+.sf-b-filtro { display: flex; width: 100%; margin: 12px 0 0; }
+.sf-b-filtro > button { flex: 1 1 0; padding: 0 8px; font-size: 15px; }
+.sf-b #sf-elenco-esito p { margin: 0 12px 12px; }
+.sf-b-righe { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--app-divisorio); }
+.sf-b-righe > li + li { border-top: 1px solid var(--app-divisorio); }
+/* Righe alte 56 su due linee: il segno di 16 e il fornitore 17/600 troncato;
+   sotto l'importo 15 col «€», allineato al fornitore. */
+.sf-b-riga {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  width: 100%; min-height: 56px; margin: 0; padding: 6px 12px 6px 16px;
+  border: 0; border-radius: 0; background: transparent; color: var(--app-testo); font: inherit; text-align: left; cursor: pointer;
 }
-.sf-v-aperta .sf-v-striscia:hover { background: var(--app-tenue); }
-.sf-v-striscia-segno { font-size: 1.3rem; }
-.sf-v-striscia-testo { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
-/* La striscia riapre l'elenco: elenco e scheda, la fattura si toglie. */
-.sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--sf-larg-elenco, var(--larg-elenco)) var(--sf-larg-scheda, 560px); }
-.sf-v-aperta.sf-v-elenco-aperto .sf-v-elenco-pezzo { display: block; }
-.sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia { flex: none; flex-direction: row; justify-content: flex-start; min-height: var(--tocco); padding: 0 16px; border-bottom: 1px solid var(--app-bordo-scheda); }
-.sf-v-aperta.sf-v-elenco-aperto .sf-v-striscia-testo { writing-mode: horizontal-tb; transform: none; }
-.sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: none; }
-/* Da 1900 px tre colonne: elenco 440, scheda 560, fattura il resto. */
-@media (min-width: 1900px) {
-  .sf-v-aperta, .sf-v-aperta.sf-v-elenco-aperto { grid-template-columns: var(--sf-larg-elenco, 440px) var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
-  .sf-v-aperta .sf-v-striscia { display: none; }
-  .sf-v-aperta .sf-v-elenco-pezzo { display: block; }
-  .sf-v-aperta.sf-v-elenco-aperto .sf-v-fattura { display: flex; }
+div.sf-b-riga { cursor: default; color: var(--app-testo-2); }
+button.sf-b-riga:hover { background: var(--app-tenue); }
+/* La fattura aperta: app-tenue e il filo di 4 in app-bordo-azione. */
+.sf-b-riga-aperta { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.sf-b-riga-1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sf-b-segno { flex: none; display: inline-flex; width: 16px; height: 16px; }
+.sf-b-segno svg, .sf-b-segno .sf-segno { width: 16px; height: 16px; margin: 0; vertical-align: 0; }
+.sf-b-segno > span { display: inline-flex; }
+.sf-b-parola { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sf-b-fornitore { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; font-weight: 600; }
+.sf-b-riga-2 { padding-left: 24px; font-size: 15px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
+.sf-b-oltre { padding: 12px 12px 12px 16px; font-size: 15px; color: var(--app-testo-2); }
+.sf-b .sf-v-vuoto { margin: 12px; }
+
+/* --- Pagina delle girate da PC, senza fattura aperta -------------------------------- */
+.sf-v-lista-pc .sf-v-elenco { max-width: 960px; }
+
+/* --- «La tua validazione» ferma in fondo alla colonna (V9, V4) ------------------------ */
+/* Da PC il riquadro sta sotto le righe e resta fermo in fondo mentre le righe
+   scorrono sopra: imbottitura 12 16, ombra in alto. Titolo, a 8 le tre scelte,
+   a 8 la nota e «Valida» sulla stessa riga. */
+.sf-v-pc .sf-v-valida {
+  position: sticky; bottom: 0; z-index: 2; padding: 12px 16px;
+  box-shadow: 0 -4px 12px color-mix(in srgb, var(--app-testo) 12%, transparent);
 }
+.sf-v-pc .sf-v-valida-testa { margin: 0 0 8px; }
+.sf-v-pc #sf-valida {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px;
+  grid-template-areas: "scelte scelte" "errore errore" "nota invia" "esito esito";
+}
+.sf-v-pc #sf-scelte { grid-area: scelte; }
+.sf-v-pc #sf-scelte-errore { grid-area: errore; }
+.sf-v-pc #sf-valida > .sf-v-nota { grid-area: nota; margin: 0; }
+.sf-v-pc #sf-valida-esito { grid-area: esito; }
+/* «Valida» all'altezza del campo: sotto l'etichetta «Nota» (15 e 4 di stacco). */
+.sf-v-pc #sf-valida > .sf-v-valida-invia { grid-area: invia; align-self: start; margin: 25px 0 0; min-width: 120px; min-height: 56px; }
+.sf-v-pc #sf-valida .sf-v-nota textarea { height: 56px; min-height: 56px; resize: vertical; }
+.sf-v-pc #sf-valida .sf-v-nota label { margin-bottom: 4px; }
+.sf-v-pc .sf-v-scelte { margin: 0 0 8px; }
+.sf-v-pc .sf-v-scelte button { min-height: 56px; }
+
+/* --- Finestra bassa: Precedente e Successiva nella testa della pagina (V9, la b) ------- */
+.sf-v-naviga.sf-v-naviga-testa { flex: 1 1 auto; justify-content: flex-start; gap: 12px; margin: 0 16px; }
 
 /* --- La scheda --------------------------------------------------------------------- */
 .sf-v-naviga { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 12px; }
