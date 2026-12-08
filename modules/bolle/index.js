@@ -108,9 +108,13 @@ function revocaUrl() {
 }
 
 // Le foto in attesa formano una sola bolla di più pagine oppure altrettante
-// bolle da una pagina. Lo decide l'operatore con "Aggiungi pagina", e la
-// scelta è sempre scritta a video: mai da indovinare al momento di Invia.
-let unaSolaBolla = false;
+// bolle da una pagina. Dalla 0.62.0 (momento 8 della prova, sì di Francesco
+// dell'08/12/2026) con due o più foto lo si sceglie sempre, fra «Una bolla, N
+// pagine» e «N bolle diverse»: nessuna scelta predefinita. `null` = non scelto;
+// con una foto sola vale una bolla di una pagina, salvo «Aggiungi pagina».
+let unaSolaBolla = null;
+let bozzeInAttesa = 0;
+export const FRASE_SCEGLI_PRIMA = n => `Scegli prima: una bolla o ${n} bolle diverse.`;
 
 // La fase (o il lotto) all'ultimo ridisegno, e la bolla inviata che si sta
 // rimandando. Il riquadro di «Rimanda» sta fuori dalla lista della coda, che
@@ -180,6 +184,7 @@ async function vista(el) {
       <div id="anteprime" class="bolle-anteprime"></div>
       <div id="riquadro-pagine" class="nascosto">
         <p id="stato-bolla" class="bolle-stato-bolla"></p>
+        <div id="scelta-bolle"></div>
         <button id="aggiungi-pagina" class="btn btn-secondario btn-minore" type="button">&#43; Aggiungi pagina a questa bolla</button>
         <p id="separa-pagine"></p>
       </div>
@@ -290,7 +295,7 @@ async function apriScatto() {
     return;
   }
   if (esito.file.length === 0) return;
-  if (esito.file.length > 1) unaSolaBolla = true;
+  // Dalla 0.62.0 più scatti non diventano da soli una bolla: lo si sceglie.
   await aggiungiFile(esito.file);
 }
 
@@ -370,12 +375,23 @@ async function invia() {
   const selezioneFase = radice.querySelector('#fase');
   const fase = selezioneFase ? selezioneFase.value : '';
   if (!cantiere) return;
+  // Due o più foto senza scelta: «Invia» resta attivo e porta alla domanda,
+  // con la frase sotto (strada (a) del Designer, 08/12/2026).
+  if (bozzeInAttesa > 1 && unaSolaBolla === null) {
+    const errore = radice.querySelector('#scelta-errore');
+    if (errore) {
+      errore.innerHTML = `<p class="bolle-scelta-errore">${FRASE_SCEGLI_PRIMA(bozzeInAttesa)}</p>`;
+      const domanda = radice.querySelector('#scelta-bolle');
+      if (domanda && typeof domanda.scrollIntoView === 'function') domanda.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    return;
+  }
   // La guardia della firma anche qui, non solo all'ingresso: il nome si può
   // cambiare in «Riunione» da un'altra scheda, e la bolla partirebbe senza nome.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
   // Con una sola foto in attesa il raggruppamento non fa differenza:
   // pagina 1 di 1 in ogni caso.
-  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla, fase);
+  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
   if (quante > 0) {
     coda.incrementaScattate(quante);
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
@@ -388,7 +404,7 @@ async function invia() {
     azzeraFase(radice);
     // La bolla dopo è un'altra: la composizione si chiude qui, altrimenti
     // basterebbe distrarsi per unire due bolle diverse.
-    unaSolaBolla = false;
+    unaSolaBolla = null;
   }
   await ridisegna();
   invio.avvia();
@@ -429,19 +445,37 @@ async function ridisegna() {
 
   // Il riquadro di composizione compare dalla PRIMA foto: è lì che serve la
   // scelta fra "aggiungo una pagina" e "la mando così".
-  if (bozze.length === 0) unaSolaBolla = false;
+  if (bozze.length === 0) unaSolaBolla = null;
+  bozzeInAttesa = bozze.length;
+  const piu = bozze.length > 1;
   const riquadroPagine = radice.querySelector('#riquadro-pagine');
   riquadroPagine.classList.toggle('nascosto', bozze.length === 0);
-  const numeraPagine = unaSolaBolla && bozze.length > 1;
-  radice.querySelector('#stato-bolla').innerHTML = bozze.length === 0 ? '' : unaSolaBolla
-    ? `Stai componendo <strong>una sola bolla di ${bozze.length} ${bozze.length === 1 ? 'pagina' : 'pagine'}</strong>.`
-    : bozze.length === 1
-      ? 'Questa foto è <strong>una bolla di una pagina</strong>. Se la bolla continua su un altro foglio, aggiungi la pagina.'
-      : `Queste ${bozze.length} foto sono <strong>${bozze.length} bolle diverse</strong>, una pagina ciascuna. Se invece sono i fogli di una sola bolla, aggiungi la pagina.`;
+  const numeraPagine = unaSolaBolla === true && piu;
+  // Con due o più foto: la domanda e le due risposte, nella forma della scelta
+  // della validazione (Designer, 08/12/2026); uno sotto l'altro al telefono.
+  const sceltaBolle = radice.querySelector('#scelta-bolle');
+  const erroreDiPrima = radice.querySelector('#scelta-errore');
+  const restaErrore = piu && unaSolaBolla === null && erroreDiPrima ? erroreDiPrima.innerHTML : '';
+  sceltaBolle.innerHTML = piu ? `
+    <p class="bolle-domanda" id="scelta-domanda">Queste ${bozze.length} foto sono:</p>
+    <div class="selettore-tema bolle-scelta" role="radiogroup" aria-labelledby="scelta-domanda">
+      <button type="button" role="radio" data-scelta="una" aria-checked="${unaSolaBolla === true}">Una bolla, ${bozze.length} pagine</button>
+      <button type="button" role="radio" data-scelta="separate" aria-checked="${unaSolaBolla === false}">${bozze.length} bolle diverse</button>
+    </div>
+    <div id="scelta-errore" aria-live="polite">${restaErrore}</div>` : '';
+  for (const b of sceltaBolle.querySelectorAll('[data-scelta]')) {
+    b.addEventListener('click', () => { unaSolaBolla = b.dataset.scelta === 'una'; ridisegna(); });
+  }
+  radice.querySelector('#stato-bolla').innerHTML = piu ? '' : bozze.length === 0 ? '' : unaSolaBolla === true
+    ? 'Stai componendo <strong>una sola bolla di 1 pagina</strong>.'
+    : 'Questa foto è <strong>una bolla di una pagina</strong>. Se la bolla continua su un altro foglio, aggiungi la pagina.';
+  // «Aggiungi pagina» solo dove non è ambiguo: una foto sola, o una bolla già
+  // scelta (prova, rilievo 28: con 3 bolle diverse non si capiva a quale).
+  radice.querySelector('#aggiungi-pagina').classList.toggle('nascosto', piu && unaSolaBolla !== true);
   // Via d'uscita se "Aggiungi pagina" è stato premuto per sbaglio: senza,
   // l'unico rimedio sarebbe cancellare le foto e rifarle.
-  radice.querySelector('#separa-pagine').innerHTML = unaSolaBolla && bozze.length > 1
-    ? '<button id="separa" class="btn-collegamento" type="button">Non sono la stessa bolla: mandale separate</button>'
+  radice.querySelector('#separa-pagine').innerHTML = unaSolaBolla === true && piu
+    ? '<button id="separa" class="btn btn-secondario btn-minore" type="button">Non sono la stessa bolla: mandale separate</button>'
     : '';
   const separa = radice.querySelector('#separa');
   if (separa) {
@@ -479,7 +513,9 @@ async function ridisegna() {
       ? `Invia 1 bolla di ${bozze.length} pagine`
       : bozze.length === 1
         ? 'Invia 1 bolla'
-        : `Invia ${bozze.length} bolle separate`;
+        : unaSolaBolla === null
+          ? 'Invia'
+          : `Invia ${bozze.length} bolle separate`;
   const avvisoCantiere = radice.querySelector('#avviso-cantiere');
   avvisoCantiere.innerHTML = bozze.length > 0 && !cantiereScelto
     ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>'

@@ -415,3 +415,14 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Momento 8 (0.62.0): «Queste N foto sono:» e le due risposte, nella forma
+   della scelta della validazione; uno sotto l'altro al telefono, affiancati da
+   PC (Designer, 08/12/2026). */
+.bolle-domanda { font-size: 17px; font-weight: 600; margin: 12px 0 8px; }
+.bolle-scelta { grid-template-columns: 1fr; }
+.bolle-scelta button { min-height: 56px; font-size: 17px; }
+.bolle-scelta-errore { color: var(--app-errore-testo); font-size: 15px; margin: 8px 0 0; }
+@media (min-width: 1024px) {
+  .bolle-scelta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

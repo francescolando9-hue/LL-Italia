@@ -93,7 +93,7 @@ module.exports = {
     }, { righe: RIGHE.map(r => ({ ...r, idClient: idClient(r.id) })), b64, idBolla: ID_BOLLA_DI_TRE });
 
     await pagina.evaluate(() => { location.hash = '#/bolle/storico'; });
-    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 8, 'elenco del mese', 10000);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 6, 'elenco del mese', 10000);
 
     // ------------------------------------------------------------- strumenti
     const idDi = id => idClient(id);
@@ -147,7 +147,17 @@ module.exports = {
     };
     const versoSinistra = () => gesto(300, 400, 120, 410);
     const versoDestra = () => gesto(90, 400, 270, 410);
+    // Dalla 0.62.0 (momento 8) l'elenco ha una riga per bolla: la bolla di tre
+    // pagine (r3, r4, r5) è una riga sola, con la pagina 1 (r5) come data-id; nel
+    // visore le pagine si scorrono una per una, in ordine di pagina (r5, r4, r3).
+    const PAGINE_DI_TRE = ['r5', 'r4', 'r3'];
     const apri = async id => {
+      if (PAGINE_DI_TRE.includes(id)) {
+        await pagina.click(`.bolle-riga[data-id="${idDi('r5')}"]`);
+        await attendiContenuto();
+        for (let i = 0; i < PAGINE_DI_TRE.indexOf(id); i += 1) await versoSinistra();
+        return;
+      }
       await pagina.click(`.bolle-riga[data-id="${idDi(id)}"]`);
       await attendiContenuto();
     };
@@ -155,26 +165,33 @@ module.exports = {
       await pagina.click('#chiudi-visore');
       await aiuto.attendi(pagina, () => document.querySelector('#visore').classList.contains('nascosto'), 'visore chiuso', 5000);
     };
-    // La testa deve dire la stessa riga dell'elenco e la posizione.
+    // La testa deve dire la riga della bolla (per una pagina della bolla di tre:
+    // il suo n. e la sua pagina) e la posizione.
+    const rigaGiusta = async (id, riga) => {
+      if (PAGINE_DI_TRE.includes(id)) {
+        const r = RIGHE.find(x => x.id === id);
+        return new RegExp(`n\\. ${r.progressivo} pag\\. ${r.pagina}/3 `).test(riga);
+      }
+      return riga === await testoRiga(`.bolle-riga[data-id="${idDi(id)}"]`);
+    };
     const controllaTesta = async (caso, id, posizione) => {
       const s = await statoVisore();
-      const attesa = await testoRiga(`.bolle-riga[data-id="${idDi(id)}"]`);
       registro.controlla(`${caso} · in cima la riga di ${id} e «${posizione}»`,
-        s.riga === attesa && s.posizione === posizione, `«${s.riga}» · «${s.posizione}»`);
+        (await rigaGiusta(id, s.riga)) && s.posizione === posizione, `«${s.riga}» · «${s.posizione}»`);
       return s;
     };
 
     // ================================================================ 11–14
     registro.titolo('Casi 11–14 · elenco di 5 righe (mese, filtro MNG)');
     await pagina.selectOption('#commessa', 'MNG');
-    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 5, 'elenco MNG', 10000);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 3, 'elenco MNG', 10000);
     const elencoMNG = await elenco();
     registro.dice('righe mostrate', elencoMNG.map(nomeDi).join(' '));
     await apri('r4');
     await controllaTesta('caso 11', 'r4', '3 di 5');
 
     await versoSinistra();
-    await controllaTesta('caso 12 · dito verso sinistra', 'r5', '4 di 5');
+    await controllaTesta('caso 12 · dito verso sinistra', 'r3', '4 di 5');
     await versoDestra();
     await controllaTesta('caso 12 · poi verso destra', 'r4', '3 di 5');
 
@@ -203,7 +220,7 @@ module.exports = {
     // ================================================================ 15–17
     registro.titolo('Casi 15–17 · gesti che non devono cambiare bolla');
     await versoSinistra();
-    await controllaTesta('punto di partenza', 'r3', '2 di 5');
+    await controllaTesta('punto di partenza', 'r5', '2 di 5');
     await gesto(200, 150, 180, 650);
     s = await statoVisore();
     registro.controlla('caso 15 · scorrimento verticale lungo (500 px, 20 di lato): la bolla non cambia', s.posizione === '2 di 5', s.posizione);
@@ -237,17 +254,16 @@ module.exports = {
 
     // ================================================================ 18–19
     registro.titolo('Casi 18–19 · giorno scelto e filtro MNG: si scorre solo fra le righe mostrate');
-    // Quale riga dell'elenco sta mostrando la testa: la si riconosce dal testo,
-    // che è unico per riga (il n. progressivo è diverso).
+    // Quale bolla (o pagina della bolla di tre) sta mostrando la testa: la si
+    // riconosce dal n. progressivo, unico per foto.
     const quale = async () => {
       const s = await statoVisore();
-      for (const id of await elenco()) {
-        if (await testoRiga(`.bolle-riga[data-id="${id}"]`) === s.riga) return { id, ...s };
-      }
-      return { id: '(nessuna riga dell’elenco)', ...s };
+      const n = Number((s.riga.match(/n\. (\d+)/) || [])[1]);
+      const r = RIGHE.find(x => x.progressivo === n);
+      return { id: r ? idClient(r.id) : '(nessuna riga dell’elenco)', ...s };
     };
     await pagina.click('.bolle-giorno-cella[data-giorno="2026-10-21"]');
-    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 3, 'elenco del 21 per MNG', 10000);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 1, 'elenco del 21 per MNG', 10000);
     const elenco21 = await elenco();
     registro.dice('righe mostrate', elenco21.map(nomeDi).join(' '));
     await pagina.click(`.bolle-riga[data-id="${elenco21[0]}"]`);
@@ -258,8 +274,11 @@ module.exports = {
       await versoSinistra();
     }
     registro.dice('righe viste scorrendo verso sinistra', viste.map(v => `${nomeDi(v.id)} (${v.posizione})`).join(' → '));
-    registro.controlla('caso 18 · si scorre solo fra le righe mostrate, nel loro ordine, e all’ultima ci si ferma',
-      viste.map(v => v.id).join('|') === [...elenco21, elenco21[2], elenco21[2]].join('|')
+    // Il 21 per MNG è la sola bolla di tre pagine: si scorrono le sue pagine.
+    const pagine21 = PAGINE_DI_TRE.map(idDi);
+    registro.controlla('caso 18 · una riga per la bolla di tre; si scorre solo fra le sue pagine, in ordine, e all’ultima ci si ferma',
+      elenco21.length === 1 && elenco21[0] === idDi('r5')
+        && viste.map(v => v.id).join('|') === [...pagine21, pagine21[2], pagine21[2]].join('|')
         && viste.map(v => v.posizione).join('|') === '1 di 3|2 di 3|3 di 3|3 di 3|3 di 3',
       'né la riga SNZ2.2 dello stesso giorno né quelle di altri giorni');
     const pagineViste = viste.slice(0, 3).map(v => (v.riga.match(/pag\. \d\/\d/) || [''])[0]);
@@ -315,14 +334,14 @@ module.exports = {
     // ================================================================ 21
     registro.titolo('Caso 21 · bolle senza la foto intera sul telefono');
     await pagina.selectOption('#commessa', '');
-    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 8, 'elenco del mese', 10000);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 6, 'elenco del mese', 10000);
     await pagina.evaluate(() => { window.__url = { creati: 0, revocati: 0 }; });
     await apri('r2');
     s = await statoVisore();
     registro.controlla('caso 21 · la sola miniatura: il messaggio di oggi, con l’immagine ridotta',
       s.immagine && /Anteprima ridotta conservata sul telefono/.test(s.contenuto) && s.menu === undefined, s.contenuto);
     await versoSinistra();
-    await controllaTesta('caso 21 · e lo scorrimento funziona', 'r3', '3 di 8');
+    await controllaTesta('caso 21 · e lo scorrimento funziona', 'r5', '3 di 8');
     for (let i = 0; i < 4; i += 1) await versoSinistra();
     s = await controllaTesta('caso 21 · una bolla senza nessuna immagine', 'r7', '7 di 8');
     registro.controlla('caso 21 · dice che la foto non è più sul dispositivo, senza immagine',

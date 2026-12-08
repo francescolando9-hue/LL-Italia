@@ -240,10 +240,35 @@ function disegnaCalendario() {
   }
 }
 
+// Una riga per bolla (dalla 0.62.0, momento 8 della prova, sì di Francesco
+// dell'08/12/2026): le pagine con lo stesso idBolla stanno insieme, in ordine di
+// pagina. Una riga senza idBolla (storico vecchio) è una bolla da sola. I
+// progressivi restano uno per pagina: si leggono «n. 1–2».
+export function raggruppaPerBolla(righe) {
+  const gruppi = new Map();
+  for (const riga of righe) {
+    const chiave = riga.idBolla || `solo-${riga.idClient}`;
+    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
+    gruppi.get(chiave).push(riga);
+  }
+  return [...gruppi.values()].map(pagine => pagine.sort((a, b) => (a.pagina || 1) - (b.pagina || 1)));
+}
+
+function contenutoBolla(pagine) {
+  if (pagine.length === 1) return contenutoRiga(pagine[0]);
+  const prima = pagine[0];
+  const numeri = pagine.map(r => r.progressivo).filter(Number.isInteger).sort((a, b) => a - b);
+  const n = numeri.length ? `<span class="bolle-progressivo">n. ${numeri[0]}${numeri.length > 1 ? `–${numeri[numeri.length - 1]}` : ''}</span> ` : '';
+  return `<span class="ora">${scappaHtml(String(prima.dataInvio).slice(11, 16))}</span>
+            <span class="cantiere">${n}<span class="bolle-pagina-riga">${pagine.length} pagine</span> ${scappaHtml(etichettaCantiere(prima.commessa))}${prima.fase ? ` · ${scappaHtml(etichettaFaseOLotto(prima.fase))}` : ''}</span>
+            <span class="tenue">${scappaHtml(prima.operatore)}</span>`;
+}
+
 function disegnaElenco() {
   const selezionate = filtrate();
+  const bolle = raggruppaPerBolla(selezionate);
   const perCommessa = new Map();
-  for (const riga of selezionate) {
+  for (const [riga] of bolle) {
     perCommessa.set(riga.commessa, (perCommessa.get(riga.commessa) || 0) + 1);
   }
   const dettaglio = [...perCommessa.entries()]
@@ -256,8 +281,8 @@ function disegnaElenco() {
 
   radice.querySelector('#riepilogo').innerHTML = `
     <div class="bolle-riepilogo">
-      <span class="totale">${selezionate.length}</span>
-      <span class="etichetta">${selezionate.length === 1 ? 'bolla' : 'bolle'} — ${scappaHtml(ambito)}${dettaglio ? ` · ${dettaglio}` : ''}</span>
+      <span class="totale">${bolle.length}</span>
+      <span class="etichetta">${bolle.length === 1 ? 'bolla' : 'bolle'} — ${scappaHtml(ambito)}${dettaglio ? ` · ${dettaglio}` : ''}</span>
       ${giornoScelto ? '<button id="tutto-mese" class="btn btn-secondario btn-piccolo">Tutto il mese</button>' : ''}
     </div>
   `;
@@ -281,14 +306,16 @@ function disegnaElenco() {
 
   // L'ordine dello scorrimento è quello in cui le righe si vedono: giorno
   // per giorno, e dentro il giorno come sono elencate.
-  mostrate = [...giorni.values()].flat();
-  elenco.innerHTML = [...giorni.entries()].map(([giorno, delGiorno]) => `
+  // Le pagine di una bolla nel visore si scorrono una dopo l'altra.
+  const bolleDelGiorno = new Map([...giorni.entries()].map(([g, r]) => [g, raggruppaPerBolla(r)]));
+  mostrate = [...bolleDelGiorno.values()].flat(2);
+  elenco.innerHTML = [...bolleDelGiorno.entries()].map(([giorno, delGiorno]) => `
     <h3 class="bolle-giorno">${formattaGiorno(giorno)} <span class="tenue">(${delGiorno.length})</span></h3>
     <ul class="bolle-storico">
-      ${delGiorno.map(riga => `
+      ${delGiorno.map(pagine => `
         <li>
-          <button class="bolle-riga" data-id="${scappaHtml(riga.idClient)}">
-            ${contenutoRiga(riga)}
+          <button class="bolle-riga" data-id="${scappaHtml(pagine[0].idClient)}" data-pagine="${pagine.length}">
+            ${contenutoBolla(pagine)}
             <span class="lente" aria-hidden="true">&#128269;</span>
           </button>
         </li>
