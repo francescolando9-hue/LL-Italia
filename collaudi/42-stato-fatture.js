@@ -534,6 +534,47 @@ module.exports = {
     await A.pagina.$eval('#sf-risultati', e => e.scrollIntoView({ block: 'start' }));
     await misura(registro, A.pagina, '04-risultati');
 
+    // --- 0.58.1: il menù Stato con sei scelte; «Scaduta» comprende «Scaduta,
+    // autorizzata» anche alla seconda pagina (filtro in OR sul server, funzioni
+    // vere e lista finta di 6.000 righe); un valore fuori dalle scelte ha la sua frase.
+    registro.titolo('0.58.1 Menù Stato a sei scelte; «Scaduta» comprende «Scaduta, autorizzata» anche dopo «Altre»');
+    await tornaAllaRicerca(A.pagina, 'stato');
+    const menu0581 = await A.pagina.$$eval('#sf-stato option', o => o.map(x => [x.value, x.textContent.trim()]));
+    registro.dice('menù Stato', JSON.stringify(menu0581));
+    registro.controlla('il menù Stato ha le 6 scelte nell’ordine: Tutti gli stati, Da pagare, Autorizzata ancora da pagare, Scaduta, Pagata, Nota di credito', JSON.stringify(menu0581) === JSON.stringify([
+      ['', 'Tutti gli stati'], ['Da pagare', 'Da pagare'], ['Autorizzata, ancora da pagare', 'Autorizzata, ancora da pagare'],
+      ['Scaduta', 'Scaduta'], ['Pagata', 'Pagata'], ['Nota di credito', 'Nota di credito'],
+    ]), JSON.stringify(menu0581));
+    await A.pagina.selectOption('#sf-cantiere', '');
+    await A.pagina.selectOption('#sf-stato', 'Scaduta');
+    await A.pagina.click('#sf-cerca');
+    await A.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 20000 });
+    await A.pagina.click('#sf-altre');
+    await aiuto.attendi(A.pagina, () => document.querySelectorAll('#sf-elenco .sf-riga').length > 50, 'la seconda pagina di «Scaduta»', 20000);
+    const scadute = await A.pagina.evaluate(() => {
+      const stati = [...document.querySelectorAll('#sf-elenco .sf-riga .sf-stato')].map(s => s.textContent.trim());
+      const conta = a => a.reduce((o, x) => ({ ...o, [x]: (o[x] || 0) + 1 }), {});
+      return { prima: conta(stati.slice(0, 50)), seconda: conta(stati.slice(50)), fascia: [...document.querySelectorAll('.sf-etichetta-testo')].map(e => e.textContent.trim()) };
+    });
+    registro.dice('«Scaduta», pagina per pagina', JSON.stringify(scadute));
+    const solo = o => Object.keys(o).every(k => k === 'Scaduta' || k === 'Scaduta, autorizzata');
+    registro.controlla('«Scaduta», prima pagina: solo scadute, delle due parole', solo(scadute.prima) && scadute.prima.Scaduta > 0 && scadute.prima['Scaduta, autorizzata'] > 0, JSON.stringify(scadute.prima));
+    registro.controlla('«Scaduta», seconda pagina («Altre»): ancora le due parole e nient’altro', solo(scadute.seconda) && scadute.seconda.Scaduta > 0 && scadute.seconda['Scaduta, autorizzata'] > 0, JSON.stringify(scadute.seconda));
+    registro.controlla('la fascia dice «Scaduta»', scadute.fascia.includes('Scaduta'), JSON.stringify(scadute.fascia));
+    // Un valore che non è più una scelta (un'app vecchia, un link vecchio): la frase del caso.
+    const fuoriScelta = await A.pagina.evaluate(async () => {
+      const s = await import('./modules/stato-fatture/servizio.js');
+      try { await s.chiama('cerca', { stato: 'Annullata' }); return 'risposta'; } catch (e) { return `${e.caso} | ${s.fraseDi(e)}`; }
+    });
+    registro.dice('stato «Annullata» chiesto a mano', fuoriScelta);
+    registro.controlla('un valore fuori dalle scelte: «stato_non_filtrabile» con la sua frase, non un errore generico', /^stato_non_filtrabile \| Questo stato non si sceglie più/.test(fuoriScelta), fuoriScelta);
+    // L'app mostra le sue scelte anche se il server manda la lista intera (un server non aggiornato).
+    const daServerVecchio = await A.pagina.evaluate(async () => {
+      const m = await import('./modules/stato-fatture/servizio.js');
+      return typeof m.statiDelMenu === 'function' ? m.statiDelMenu({ stati: ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata', 'Nota di credito', 'Annullata', 'Nulla da pagare', 'Fuori da Matrix', 'Chiedere a Contabilità'] }) : 'manca statiDelMenu';
+    });
+    registro.controlla('coi 10 valori della lista dal server, il menù resta di 5 scelte nell’ordine', JSON.stringify(daServerVecchio) === JSON.stringify(['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Pagata', 'Nota di credito']), JSON.stringify(daServerVecchio));
+
     // --- 0.51.0: la fascia con la ricerca fatta, le etichette toccabili, gli importi
     // Rilievo del revisore: una ricerca lenta non deve ridisegnarsi sopra la pagina dove sei finito.
     registro.titolo('0.51.0 Una ricerca lenta, e intanto si va in home: la risposta non si disegna sopra la home');
@@ -607,8 +648,10 @@ module.exports = {
     registro.controlla('registro degli accessi: impronta, nome e filtri, senza risultati',
       // 6: la ricerca, le due del ritorno ai risultati (390 e 360), «Altre» e le due
       // di «tocco sull'etichetta» (stato e cantiere, dalla 0.51.0), la ricerca lenta
-      // lasciata a metà andando in home e quella che la rifà.
-      accessi.length === 8 && accessi[0] === `cerca impronta=${impA} nome="Telefono di prova A" persona="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
+      // lasciata a metà andando in home e quella che la rifà; dalla 0.58.1
+      // «Scaduta» e la sua seconda pagina (lo stato fuori dalle scelte è rifiutato
+      // prima del registro).
+      accessi.length === 10 && accessi[0] === `cerca impronta=${impA} nome="Telefono di prova A" persona="Maurizio Lando" filtri={"cantiere":"MNG"}` && !accessi.join('').includes('Fornitore'), accessi.join(' | '));
 
     // Fornitore e stato.
     await tornaAllaRicerca(A.pagina);

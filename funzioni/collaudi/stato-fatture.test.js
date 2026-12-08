@@ -111,7 +111,8 @@ test('§6.2 chiedi → abilita → cerca; revoca → cerca 403; la riga si spost
   await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
   const sf = await env.sf.gestisci(richiesta(env.F, 'stato'));
   assert.deepEqual([sf.corpo.abilitato, sf.corpo.amministratore], [true, true]);
-  assert.deepEqual(sf.corpo.stati, STATI);
+  // Dalla 0.58.1 il menù ha le cinque scelte del filtro, non i dieci valori della lista.
+  assert.deepEqual(sf.corpo.stati, ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Pagata', 'Nota di credito']);
 
   const elenco = await env.sf.gestisci(richiesta(env.F, 'elenco-telefoni'));
   assert.equal(elenco.corpo.inAttesa.length, 1, 'l\'amministratore non è fra le richieste da abilitare');
@@ -357,14 +358,16 @@ test('0.52.0: cinque stati di Francesco, scadenza e collegamento alla copia legg
   assert.equal(per(2).fattura, '', 'javascript: scartato');
   assert.deepEqual([per(3).fattura, per(3).scadenza], ['', '']);
   assert.equal(per(4).fattura, COPIA_FINTA(4), 'colonna collegamento: si prende Url');
-  // Il filtro sul nuovo stato passa; quello sulla parola vecchia è rifiutato.
+  // Il filtro «Scaduta» passa e, dalla 0.58.1, prende anche «Scaduta,
+  // autorizzata» (prima trovava solo la sua: Francesco, 08/12/2026).
   const s = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta' }));
-  assert.deepEqual([s.stato, s.corpo.righe.map(x => x.numero)], [200, ['P-1']], '«Scaduta» non prende «Scaduta, autorizzata»');
-  // Il quinto stato, con la virgola dentro, passa nel filtro e trova solo la sua.
-  const sa = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta, autorizzata' }));
-  assert.deepEqual([sa.stato, sa.corpo.righe.map(x => [x.numero, x.stato])], [200, [['P-4', 'Scaduta, autorizzata']]]);
-  const fm = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Fuori da Matrix' }));
-  assert.deepEqual([fm.stato, fm.corpo.righe.map(x => [x.numero, x.stato])], [200, [['P-3', 'Fuori da Matrix']]]);
+  assert.deepEqual([s.stato, s.corpo.righe.map(x => x.numero).sort()], [200, ['P-1', 'P-4']], '«Scaduta» prende anche «Scaduta, autorizzata»');
+  // «Scaduta, autorizzata» e «Fuori da Matrix» restano valori della lista ma
+  // non sono più scelte del filtro.
+  for (const fuori of ['Scaduta, autorizzata', 'Fuori da Matrix']) {
+    const r = await env.sf.gestisci(richiesta(A, 'cerca', { stato: fuori }));
+    assert.deepEqual([r.stato, r.corpo.campo], [400, 'stato'], fuori);
+  }
   const maiuscola = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Fuori Da Matrix' }));
   assert.deepEqual([maiuscola.stato, maiuscola.corpo.campo], [400, 'stato'], '«Da» maiuscolo non è il valore');
   const vecchia = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Autorizzata, non ancora pagata' }));
@@ -441,4 +444,68 @@ test('tabella vera dei telefoni: richieste REST (PUT, MERGE, DELETE, filtro sull
   assert.equal(viste[viste.length - 1].metodo, 'MERGE');
   await assert.rejects(t.scrivi('altra', imp, {}), /partizione/);
   assert.equal(await t.leggi('corta'), null);
+});
+
+// 0.58.1: il filtro «Stato» ha sei scelte (Francesco, 08/12/2026, col riquadro:
+// «Quattro più note credito»; gli altri valori restano nella lista). «Scaduta»
+// comprende anche «Scaduta, autorizzata»: `Stato` in OR, a ogni pagina.
+//
+// PREVISIONE, scritta prima di girarlo: col codice della 0.58.0 fallisce
+// (`STATI_FILTRO` non c'è, «stato» manda i 10 valori, «Scaduta» trova solo le
+// sue); con la 0.58.1 «Scaduta» su 6.000 righe trova tutte le scadute delle due
+// parole, pagina dopo pagina, nessuna lettura sopra la soglia, e un valore
+// fuori dai cinque è `stato_non_filtrabile` (400, campo stato).
+test('0.58.1: filtro Stato a cinque valori (più «Tutti»), «Scaduta» comprende «Scaduta, autorizzata» a ogni pagina', async () => {
+  const modulo = await import('../src/lista-stato-fatture.js');
+  assert.deepEqual(modulo.STATI_FILTRO, ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Pagata', 'Nota di credito']);
+  // La lista e i suoi valori non cambiano: sono dell'area Fatture.
+  assert.deepEqual(STATI, ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata',
+    'Nota di credito', 'Annullata', 'Nulla da pagare', 'Fuori da Matrix', 'Chiedere a Contabilità']);
+  assert.ok(modulo.STATI_FILTRO.every(s => STATI.includes(s)), 'ogni scelta del filtro è un valore della lista');
+  assert.equal(filtroDi({ stato: 'Scaduta' }), "(Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')");
+  assert.equal(filtroDi({ cantiere: 'MNG', stato: 'Scaduta' }), "Commessa eq 'MNG' and (Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')");
+  assert.equal(filtroDi({ stato: 'Da pagare' }), "Stato eq 'Da pagare'");
+
+  const env = await ambiente();
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Persona F', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+  const s = await env.sf.gestisci(richiesta(A, 'stato'));
+  assert.deepEqual(s.corpo.stati, modulo.STATI_FILTRO, 'il telefono riceve le cinque scelte, nell\'ordine');
+
+  // «Scaduta» su tutta la lista finta (6.000 righe), pagina dopo pagina.
+  const attese = env.finta.righe.filter(r => r.Stato === 'Scaduta' || r.Stato === 'Scaduta, autorizzata').map(r => r.Numero).sort();
+  assert.ok(attese.length > 100, `abbastanza scadute per più pagine: ${attese.length}`);
+  const viste = [];
+  const perPagina = [];
+  let continua = '';
+  for (let giro = 0; giro < 50; giro += 1) {
+    const r = await env.sf.gestisci(richiesta(A, 'cerca', { stato: 'Scaduta', ...(continua ? { continua } : {}) }));
+    assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+    perPagina.push(new Set(r.corpo.righe.map(x => x.stato)));
+    viste.push(...r.corpo.righe.map(x => x.numero));
+    continua = r.corpo.continua;
+    if (!continua) break;
+  }
+  assert.deepEqual([...viste].sort(), attese, 'tutte le scadute, delle due parole, una volta sola');
+  assert.ok(perPagina.length >= 2, `più di una pagina: ${perPagina.length}`);
+  for (const [i, stati] of perPagina.entries()) {
+    assert.ok([...stati].every(x => x === 'Scaduta' || x === 'Scaduta, autorizzata'), `pagina ${i + 1}: ${[...stati]}`);
+  }
+  assert.ok(perPagina[1].has('Scaduta') && perPagina[1].has('Scaduta, autorizzata'), 'anche alla seconda pagina ci sono le due parole');
+  const letture = env.finta.stato.richieste.filter(u => u.includes('/items?') && u.includes('$filter='));
+  assert.ok(letture.length >= 2 && letture.every(u => decodeURIComponent(u).includes("(Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')") && u.includes('$top=50')),
+    'ogni pagina rifà il filtro in OR, 50 righe per volta');
+
+  // Con il cantiere: solo le scadute di MNG.
+  const mng = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG', stato: 'Scaduta' }));
+  assert.equal(mng.stato, 200);
+  assert.ok(mng.corpo.righe.length > 0 && mng.corpo.righe.every(x => x.commessa === 'MNG' && /^Scaduta/.test(x.stato)));
+
+  // Un valore fuori dalle scelte (un'app vecchia o un link vecchio): il caso
+  // preciso, non un errore generico.
+  for (const fuori of ['Scaduta, autorizzata', 'Annullata', 'Fuori da Matrix', 'Chiedere a Contabilità', 'Nulla da pagare', 'Inventato']) {
+    const r = await env.sf.gestisci(richiesta(A, 'cerca', { stato: fuori }));
+    assert.deepEqual([r.stato, r.corpo.esito, r.corpo.campo], [400, 'stato_non_filtrabile', 'stato'], fuori);
+  }
 });

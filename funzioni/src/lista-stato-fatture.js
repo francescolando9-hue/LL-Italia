@@ -47,6 +47,20 @@ export const STATI = [
   'Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata',
   'Nota di credito', 'Annullata', 'Nulla da pagare', 'Fuori da Matrix', 'Chiedere a Contabilità',
 ];
+// Dalla 0.58.1 il filtro «Stato» dell'app ha solo queste scelte, in
+// quest'ordine, più «Tutti gli stati» (Francesco, 08/12/2026: «Non avevamo
+// deciso di avere da pagare, pagato, autorizzato ma non pagato e scaduto? […]
+// se vogliamo tenere anche le note di credito, va bene»; col riquadro «Quattro
+// più note credito», e gli altri valori restano nella lista). `STATI` resta
+// l'elenco dei valori della lista, che sono dell'area Fatture: le fatture con
+// gli altri valori si vedono con «Tutti gli stati».
+export const STATI_FILTRO = ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Pagata', 'Nota di credito'];
+// Una scelta del filtro che comprende più valori della lista: «Scaduta» prende
+// anche «Scaduta, autorizzata». Nel filtro va come `Stato eq` in OR, sulla
+// colonna indicizzata, a ogni pagina (come i fornitori dalla 0.58.0).
+export const VALORI_DEL_FILTRO = { Scaduta: ['Scaduta', 'Scaduta, autorizzata'] };
+const valoriDi = stato => VALORI_DEL_FILTRO[stato] || [stato];
+
 // `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
 // ci sono già nella lista dalla 0.50.0; la 0.52.0 le legge.
 export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura'];
@@ -84,7 +98,10 @@ export function filtroDi({ cantiere, stato, fornitori = [] }) {
   if (fornitori.length === 1) parti.push(`Title eq ${odata(fornitori[0])}`);
   if (fornitori.length > 1) parti.push(`(${fornitori.map(n => `Title eq ${odata(n)}`).join(' or ')})`);
   if (cantiere) parti.push(`Commessa eq ${odata(cantiere)}`);
-  if (stato) parti.push(`Stato eq ${odata(stato)}`);
+  if (stato) {
+    const valori = valoriDi(stato);
+    parti.push(valori.length === 1 ? `Stato eq ${odata(valori[0])}` : `(${valori.map(v => `Stato eq ${odata(v)}`).join(' or ')})`);
+  }
   return parti.join(' and ');
 }
 
@@ -222,6 +239,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
 
   return {
     STATI,
+    STATI_FILTRO,
     continuaValido: t => typeof t === 'string' && SKIPTOKEN.test(t),
     // Quante righe e quanti nomi ha letto l'ultimo elenco, e in quanto tempo
     // (per la misura sul server vero e per il registro).

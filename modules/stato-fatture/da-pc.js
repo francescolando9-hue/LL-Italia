@@ -82,7 +82,8 @@ export function fraseAggiornata(valore) {
 }
 
 export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
-  const stati = Array.isArray(info && info.stati) ? info.stati : [];
+  // Dalla 0.58.1 le stesse scelte del telefono (servizio.js, STATI_FILTRO).
+  const stati = c.statiDelMenu(info);
   let filtri = iniziali;
   let righe = [];
   let ordine = ORDINE_INIZIALE;
@@ -103,7 +104,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
             <select id="sf-stato" aria-label="Stato">${opzioni('Stato: tutti', stati.map(s => ({ valore: s, testo: `Stato: ${s}` })), filtri && filtri.stato)}</select>
             <span class="sf-pc-giu" aria-hidden="true">&#9662;</span>
           </label>
-          <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: le prime lettere, almeno 3" value="${c.scappaHtml((filtri && filtri.fornitore) || '')}">
+          <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: almeno 3 lettere del nome" value="${c.scappaHtml((filtri && filtri.fornitore) || '')}">
           <button class="btn btn-primario sf-pc-cerca" id="sf-cerca" type="submit">Cerca</button>
         </div>
         <p class="tenue sf-pc-nota">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
