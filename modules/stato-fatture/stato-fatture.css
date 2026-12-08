@@ -704,3 +704,29 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-r-giu-aperta { display: none; }
 .sf-r-telefono[open] .sf-r-giu-chiusa { display: none; }
 .sf-r-telefono[open] .sf-r-giu-aperta { display: block; }
+
+/* Rinnovo 0.62.0, R1–R7: le righe arrivano ai bordi della scheda (niente
+   riquadro dentro la scheda), il filo da 4 alto quanto la riga; titolo 19/600
+   con imbottitura 20 20 14; «+ N in regola» con imbottitura 8; «Mostra tutte
+   le righe» nel piede, col filo sopra. Al telefono 16 ai lati. */
+.sf-r:not(.sf-r-telefono) { padding: 0; overflow: hidden; }
+.sf-r:not(.sf-r-telefono) > h3 { margin: 0; padding: 20px 20px 4px; font-size: 19px; font-weight: 600; line-height: 1.3; }
+.sf-r:not(.sf-r-telefono) > .sf-r-riassunto { margin: 0; padding: 0 20px 14px; }
+.sf-r:not(.sf-r-telefono) > #sf-righe-caso { margin: 0 20px 20px; }
+.sf-r .sf-r-elenco { border-top: 1px solid var(--app-divisorio); }
+.sf-r .sf-r-riga { padding: 12px 20px 12px 20px; }
+.sf-r-2 { margin-top: 2px !important; }
+.sf-r .sf-r-richiuse { padding: 8px 20px; }
+.sf-r:not(.sf-r-telefono) > .sf-r-sal { margin: 16px 20px 8px; }
+.sf-r .sf-r-tutte { display: flex; width: calc(100% - 40px); margin: 0 20px 16px; }
+.sf-r .sf-r-elenco:has(+ .sf-r-tutte), .sf-r .sf-r-elenco:last-of-type { border-bottom: 1px solid var(--app-divisorio); }
+.sf-r .sf-r-elenco + .sf-r-tutte { margin-top: 12px; }
+.sf-r-riassunto { white-space: normal; }
+.sf-r-telefono { padding-left: 0; padding-right: 0; overflow: hidden; }
+.sf-r-telefono > summary { padding: 0 16px; }
+.sf-r-telefono > .sf-r-riassunto { margin: 0; padding: 0 16px 12px; }
+.sf-r-telefono > #sf-righe-caso { margin: 0 16px; }
+.sf-r-telefono .sf-r-riga { padding: 12px 16px; }
+.sf-r-telefono .sf-r-richiuse { padding: 8px 16px; }
+.sf-r-telefono > .sf-r-sal { margin: 16px 16px 8px; }
+.sf-r-telefono .sf-r-tutte { width: calc(100% - 32px); margin: 12px 16px 0; }
