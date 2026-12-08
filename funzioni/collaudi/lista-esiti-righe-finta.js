@@ -59,7 +59,10 @@ export function righeDiProva(chiave, { sito = 'https://esempio.sharepoint.invali
 }
 
 export function creaListaEsitiRigheFinta() {
-  const stato = { colonne: new Set(COLONNE_ESITI_RIGHE), richieste: [], guasto: '', righe: [] };
+  // `troppe`: quante risposte 429 dare ancora alle letture delle righe
+  // (`troppeDopo`: solo dalla pagina che ha il $skiptoken); `riprovaDopo`: il
+  // Retry-After, in secondi (null: senza); `indicizzate`: le colonne con l'indice.
+  const stato = { colonne: new Set(COLONNE_ESITI_RIGHE), richieste: [], guasto: '', righe: [], troppe: 0, troppeDopo: false, riprovaDopo: 1, indicizzate: new Set(INDICIZZATE_ESITI_RIGHE) };
   async function chiama(indirizzo, { metodo = 'GET' } = {}) {
     stato.richieste.push(`${metodo} ${indirizzo}`);
     if (metodo !== 'GET') throw errore(405, 'la lista degli esiti si legge e basta', metodo);
@@ -67,10 +70,16 @@ export function creaListaEsitiRigheFinta() {
     if (stato.guasto === 'negato') throw errore(403, 'Access denied.');
     const url = new URL(indirizzo);
     const percorso = decodeURIComponent(url.pathname);
-    if (percorso.endsWith('/fields')) return { value: [...stato.colonne].map(c => ({ InternalName: c })) };
+    if (percorso.endsWith('/fields')) return { value: [...stato.colonne].map(c => ({ InternalName: c, Indexed: stato.indicizzate.has(c) })) };
     if (!percorso.endsWith('/items')) throw errore(400, 'indirizzo non capito');
     if (stato.guasto === 'soglia') throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
     const q = url.searchParams;
+    if (stato.troppe > 0 && (!stato.troppeDopo || q.get('$skiptoken'))) {
+      stato.troppe -= 1;
+      const e = errore(429, 'The request has been throttled.');
+      if (stato.riprovaDopo !== null) e.riprovaDopo = stato.riprovaDopo;
+      throw e;
+    }
     const select = (q.get('$select') || '').split(',').filter(Boolean);
     const assente = select.find(c => !stato.colonne.has(c));
     if (assente) throw errore(400, `The field or property '${assente}' does not exist.`);

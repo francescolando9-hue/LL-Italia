@@ -533,3 +533,87 @@ test('0.61.0 le righe a pagine: oltre 500 si leggono tutte fino al tetto, in ord
   assert.deepEqual(righe.slice(0, 3).map(r => r.numeroLinea), [121, 122, 123]);
   assert.ok(rf.stato.richieste.filter(r => r.includes('/items')).length >= 1);
 });
+
+// Troppe richieste (nota del Capo del 08/12/2026: alla prima scrittura grossa
+// di Fatture SharePoint ha risposto 429). Si aspetta il Retry-After e si
+// riprova una volta sola; poi `righe_occupata`, senza righe a metà.
+const listaConAttese = rf => {
+  const attese = [];
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: rf.chiama, attendi: async ms => { attese.push(ms); } });
+  return { l, attese };
+};
+const letture = rf => rf.stato.richieste.filter(r => r.includes('/items')).length;
+
+test('0.61.0 429: si aspetta il Retry-After e si riprova una volta, poi le righe intere', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-2';
+  rf.stato.righe.push(...righeDiProva(chiave, { sito: SITO }));
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = 3;
+  const { l, attese } = listaConAttese(rf);
+  const righe = await l.dellaFattura(chiave);
+  assert.equal(righe.length, 3);
+  assert.deepEqual(attese, [3000], 'l\'attesa è quella del Retry-After');
+  assert.equal(letture(rf), 2, 'una lettura e un solo nuovo tentativo');
+});
+
+test('0.61.0 429 due volte: righe_occupata, niente righe, nessun terzo tentativo', async () => {
+  const env = await ambiente();
+  env.rfinta.stato.righe.push(...righeDiProva(env.K1, { sito: SITO }));
+  env.rfinta.stato.troppe = 2;
+  env.rfinta.stato.riprovaDopo = 0;
+  const s = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
+  assert.equal(s.stato, 200, 'la scheda si apre lo stesso');
+  assert.deepEqual([s.corpo.righe, s.corpo.casoRighe], [null, 'righe_occupata']);
+  assert.equal(letture(env.rfinta), 2);
+  assert.equal(env.rfinta.stato.troppe, 0);
+  assert.ok(env.registro.some(x => /^righe: SharePoint GET 429 /.test(x)), env.registro.join(' | '));
+});
+
+test('0.61.0 429 sulla seconda pagina: nessuna riga a metà', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-3';
+  for (let i = 1; i <= 520; i += 1) rf.stato.righe.push({ ID: i, Chiave: chiave, NumeroLinea: String(i), ChiaveRiga: `${chiave}|${i}`, Colore: 'Giallo', Motivo: 'prova' });
+  // Con $top=500 e il tetto a 500 la seconda pagina non si legge: si abbassa il
+  // passo della finta per avere davvero due pagine.
+  const chiamaPiccola = async indirizzo => rf.chiama(indirizzo.replace('%24top=500', '%24top=300').replace('$top=500', '$top=300'));
+  rf.stato.troppe = 2;
+  rf.stato.troppeDopo = true;
+  rf.stato.riprovaDopo = 0;
+  const attese = [];
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: chiamaPiccola, attendi: async ms => { attese.push(ms); } });
+  await assert.rejects(l.dellaFattura(chiave), e => e.stato === 429);
+  assert.equal(letture(rf), 3, 'prima pagina, seconda, un solo nuovo tentativo');
+  assert.deepEqual(attese, [0]);
+});
+
+test('0.61.0 429 con un Retry-After oltre i 10 s: non si aspetta; senza Retry-After: 2 s', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-4';
+  rf.stato.righe.push(...righeDiProva(chiave, { sito: SITO }));
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = 120;
+  const a = listaConAttese(rf);
+  await assert.rejects(a.l.dellaFattura(chiave), e => e.stato === 429);
+  assert.deepEqual(a.attese, [], 'oltre il tetto non si aspetta: la scheda non resta ferma');
+  assert.equal(letture(rf), 1);
+  // Senza Retry-After: 2 s.
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = null;
+  const b = listaConAttese(rf);
+  assert.equal((await b.l.dellaFattura(chiave)).length, 3);
+  assert.deepEqual(b.attese, [2000]);
+});
+
+test('0.61.0 la lettura dei campi dice se Chiave è indicizzata', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: rf.chiama });
+  await l.controllaCampi();
+  assert.equal(l.chiaveIndicizzata(), true);
+  assert.ok(rf.stato.richieste.some(r => r.includes('Indexed')));
+  const rf2 = creaListaEsitiRigheFinta();
+  rf2.stato.indicizzate = new Set(['ID']);
+  const l2 = creaListaEsitiRighe({ sito: SITO, chiama: rf2.chiama });
+  await l2.controllaCampi();
+  assert.equal(l2.chiaveIndicizzata(), false);
+});

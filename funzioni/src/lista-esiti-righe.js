@@ -21,7 +21,14 @@
 // quale (la scheda della fattura si apre lo stesso, senza le righe).
 //
 // Soglia delle 5.000 righe (decine di migliaia di righe): un solo filtro, su
-// `Chiave` (indicizzata), ordinamento per ID.
+// `Chiave` (indicizzata), ordinamento per ID. Se l'indice c'è lo dice la
+// lettura dei campi (`Indexed`): finisce nel registro al primo avvio.
+//
+// Troppe richieste (429, o 503 col Retry-After; nota del Capo del 08/12: alla
+// prima scrittura grossa di Fatture SharePoint ha risposto 429): si aspetta
+// quanto dice Retry-After e si riprova UNA volta; se non basta, la scheda dice
+// `righe_occupata` e non mostra righe a metà. Un'attesa più lunga di
+// ATTESA_MASSIMA_MS non si fa: la scheda non resta ferma.
 
 export const CAMPI_ESITI_RIGHE = [
   'ID', 'Chiave', 'NumeroLinea', 'ChiaveRiga', 'Descrizione', 'Quantita', 'UnitaMisura', 'PrezzoUnitario', 'PrezzoTotale',
@@ -33,6 +40,9 @@ export const COLORI = ['Verde', 'Giallo', 'Rosso'];
 // Quante righe al massimo per una fattura (un SAL ha decine di voci).
 export const MAX_RIGHE_FATTURA = 500;
 const RILETTURA_MS = 10 * 60 * 1000;
+export const ATTESA_MASSIMA_MS = 10 * 1000;
+const ATTESA_SENZA_INDICAZIONE_MS = 2 * 1000;
+const troppe = e => Boolean(e) && (e.stato === 429 || (e.stato === 503 && e.riprovaDopo !== undefined && e.riprovaDopo !== null));
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
 // La voce di un SAL: `Chiave|S<certificato>|<riga>`, con `#n` se la riga si ripete.
 const VOCE_SAL = /\|S([^|]{1,40})\|([^|#]{1,20})(?:#([0-9]{1,4}))?$/;
@@ -67,6 +77,7 @@ export function linkSicuro(v, sito) {
 export function causaErroreRighe(e) {
   if (e && e.campiMancanti) return 'righe_campi_mancanti';
   if (e && e.stato === 404) return 'righe_non_trovata';
+  if (troppe(e)) return 'righe_occupata';
   if (e && (e.stato === 401 || e.stato === 403)) return 'righe_accesso_negato';
   if (e && /threshold|SPQueryThrottledException/i.test(String(e.message || ''))) return 'righe_soglia';
   return 'errore_righe';
@@ -116,14 +127,35 @@ function ordine(a, b) {
     || (a.voceSal.ripetuta || 0) - (b.voceSal.ripetuta || 0) || a.id - b.id;
 }
 
-export function creaListaEsitiRighe({ sito, lista = 'EsitiRigheFatture', chiama, ora = () => Date.now() }) {
+// Quanto aspettare dopo un 429: Retry-After in secondi (dalla risposta), o 2 s
+// se SharePoint non lo dice. Oltre il tetto non si aspetta.
+export function attesaDopo(e) {
+  const s = Number(e && e.riprovaDopo);
+  return e && e.riprovaDopo !== undefined && e.riprovaDopo !== null && Number.isFinite(s) && s >= 0 ? s * 1000 : ATTESA_SENZA_INDICAZIONE_MS;
+}
+
+export function creaListaEsitiRighe({ sito, lista = 'EsitiRigheFatture', chiama, ora = () => Date.now(), attendi = ms => new Promise(r => setTimeout(r, ms)) }) {
   const base = `${String(sito).replace(/\/+$/, '')}/_api/web/lists/getbytitle('${encodeURIComponent(lista)}')`;
   let campiLetti = null;
 
+  // Una lettura, con al massimo un secondo tentativo dopo un 429.
+  async function leggi(indirizzo) {
+    try {
+      return await chiama(indirizzo);
+    } catch (e) {
+      if (!troppe(e)) throw e;
+      const ms = attesaDopo(e);
+      if (ms > ATTESA_MASSIMA_MS) throw e;
+      await attendi(ms);
+      return chiama(indirizzo);
+    }
+  }
+
   async function controllaCampi() {
     if (!campiLetti || ora() - campiLetti.quando > RILETTURA_MS) {
-      const r = await chiama(`${base}/fields?$select=InternalName`);
-      campiLetti = { quando: ora(), presenti: new Set(((r && r.value) || []).map(c => c.InternalName)) };
+      const r = await leggi(`${base}/fields?$select=InternalName,Indexed`);
+      const campi = (r && r.value) || [];
+      campiLetti = { quando: ora(), presenti: new Set(campi.map(c => c.InternalName)), indicizzate: new Set(campi.filter(c => c.Indexed === true).map(c => c.InternalName)) };
     }
     const mancanti = CAMPI_ESITI_RIGHE.filter(c => !campiLetti.presenti.has(c));
     if (mancanti.length > 0) {
@@ -136,6 +168,8 @@ export function creaListaEsitiRighe({ sito, lista = 'EsitiRigheFatture', chiama,
 
   return {
     controllaCampi,
+    // Dopo controllaCampi: se la colonna del filtro ha l'indice (per il registro).
+    chiaveIndicizzata: () => Boolean(campiLetti && campiLetti.indicizzate.has('Chiave')),
     // Le righe di una fattura, nell'ordine della fattura e poi del SAL.
     async dellaFattura(chiave) {
       await controllaCampi();
@@ -150,7 +184,7 @@ export function creaListaEsitiRighe({ sito, lista = 'EsitiRigheFatture', chiama,
       while (indirizzo && tutte.length < MAX_RIGHE_FATTURA) {
         let p;
         try {
-          p = await chiama(indirizzo);
+          p = await leggi(indirizzo);
         } catch (e) {
           // La lista è in assestamento: un campo tolto dopo l'ultima lettura dei
           // campi si dice per nome, non come errore generico.

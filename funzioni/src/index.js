@@ -215,6 +215,12 @@ function statoFattureVero() {
           const testo = (await r.text().catch(() => '')).slice(0, 300);
           const e = new Error(`SharePoint GET ${r.status} ${testo}`);
           e.stato = r.status;
+          // Retry-After: secondi, oppure una data HTTP.
+          const dopo = r.headers.get('retry-after');
+          if (dopo !== null) {
+            const s = /^[0-9]+$/.test(dopo.trim()) ? Number(dopo) : Math.max(0, Math.ceil((Date.parse(dopo) - Date.now()) / 1000));
+            if (Number.isFinite(s)) e.riprovaDopo = s;
+          }
           throw e;
         }
         return r.json();
@@ -249,6 +255,8 @@ app.http('stato-fatture', {
         try {
           await listaRighe.controllaCampi();
           contesto.log('stato-fatture righe_avvio: colonne di EsitiRigheFatture tutte presenti');
+          if (listaRighe.chiaveIndicizzata()) contesto.log('stato-fatture righe_avvio: Chiave indicizzata');
+          else contesto.error('stato-fatture righe_avvio: Chiave NON indicizzata in EsitiRigheFatture (il filtro rischia la soglia delle 5.000 righe)');
         } catch (e) {
           contesto.error(`stato-fatture righe_avvio: ${e && e.message}`);
         }
