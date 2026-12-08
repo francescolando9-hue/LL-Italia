@@ -116,8 +116,8 @@ test('bolle per commessa: solo quelle del cantiere, fase corretta prima della pr
   assert.deepEqual(r.corpo.bolle.map(b => b.stato).sort(), ['Lavorata', 'Nuova', 'Nuova', 'Proposta', 'Scartata']);
   const tutte = env.finte.dati.BolleInArrivo.filter(b => b.Commessa === 'MNG');
   assert.deepEqual(r.corpo.bolle.map(b => b.id).sort((a, b) => a - b), tutte.map(b => b.ID).sort((a, b) => a - b));
-  assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-2').fase, 'ImpiantiIdraulici');
-  assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-0').fase, 'Murature');
+  assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-2').fase, 'ImpiantoIdrosanitario');
+  assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-0').fase, 'Bonifica');
   assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-0').righe, null);
   for (const i of righeLette(env.finte, 'BolleInArrivo')) assert.match(decodeURIComponent(i), /\$filter=Commessa eq 'MNG'/);
 });

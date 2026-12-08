@@ -50,7 +50,7 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
       d.BolleInArrivo.push({
         ID: id++, IdClient: `bolla-${commessa}-${i}`, Commessa: commessa, Operatore: OPERATORI[i % 2],
         DataScatto: `2026-12-0${(i % 8) + 1}T09:1${i % 10}:00+01:00`, Stato: stati[i % 4],
-        Fase: i % 3 === 0 ? '' : 'Murature', FaseProposta: 'Murature', FaseCorretta: i === 2 ? 'ImpiantiIdraulici' : '',
+        Fase: i % 3 === 0 ? '' : 'Bonifica', FaseProposta: 'Bonifica', FaseCorretta: i === 2 ? 'ImpiantoIdrosanitario' : '',
         RigheGenerate: i % 4 === 0 ? null : i + 2, Created: `2026-12-0${(i % 8) + 1}T09:20:00Z`,
       });
     }
@@ -58,7 +58,7 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
       const [articolo, unita] = ARTICOLI[i % ARTICOLI.length];
       d.Carichi.push({
         ID: id++, Articolo: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T00:00:00Z`, Fornitore: FORNITORI[i % FORNITORI.length],
-        NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: 'Murature',
+        NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: 'Bonifica',
         StatoAttribuzione: i === 0 ? 'Proposto' : 'Automatico',
       });
     }
