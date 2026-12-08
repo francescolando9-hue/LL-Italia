@@ -125,12 +125,16 @@ export function vistaScheda(el, c, opzioni = {}) {
     c.naviga(amministra && daRicerca ? '#/stato-fatture' : '#/stato-fatture/da-validare', true);
     return;
   }
+  // Dalla 0.62.0 (prova a occhi nuovi, rilievi 58 e 59): la scheda aperta da
+  // «Cerca le fatture» resta sotto quella linguetta, non passa a «Girate», e
+  // «Torna ai risultati» ritrova la ricerca (la rifà: index.js, `ultimaRicerca`).
+  const dallaRicerca = amministra && daRicerca;
   if (c.daPc()) {
-    vistaDueColonne(el, c, opzioni);
+    vistaDueColonne(el, c, { ...opzioni, dallaRicerca });
     return;
   }
   el.classList.add('vista-scorre');
-  const torna = amministra && daRicerca ? ['#/stato-fatture', 'Torna alla ricerca'] : ['#/stato-fatture/da-validare', amministra ? 'Torna a Girate' : 'Torna a Da validare'];
+  const torna = dallaRicerca ? ['#/stato-fatture', 'Torna ai risultati'] :['#/stato-fatture/da-validare', amministra ? 'Torna a Girate' : 'Torna a Da validare'];
   el.innerHTML = `
     <div class="sf-validazione sf-v-telefono" id="sf-scheda-fattura">
       <a class="btn btn-secondario sf-v-torna" id="sf-torna" href="${torna[0]}">${torna[1]}</a>
@@ -436,12 +440,13 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
 }
 
 function vistaDueColonne(el, c, opzioni) {
-  const { amministra = false, conSchede = amministra } = opzioni;
+  const { amministra = false, conSchede = amministra, dallaRicerca = false } = opzioni;
   el.classList.add('vista-larga');
   el.classList.remove('vista-scorre');
   el.innerHTML = `
     <div class="sf-validazione sf-v-pc" id="sf-da-validare">
-      ${conSchede ? schede('girate', { amministra }) : ''}
+      ${conSchede ? schede(dallaRicerca ? 'ricerca' : 'girate', { amministra }) : ''}
+      ${dallaRicerca ? '<a class="btn btn-secondario sf-v-torna" id="sf-torna" href="#/stato-fatture">&lsaquo; Torna ai risultati</a>' : ''}
       <div class="sf-v-colonne" id="sf-colonne">
         <aside class="sf-v-elenco" aria-label="${amministra ? 'Fatture girate' : 'Fatture da validare'}">
           <button type="button" class="sf-v-striscia" id="sf-striscia" aria-expanded="false" aria-controls="sf-elenco-pezzo"></button>

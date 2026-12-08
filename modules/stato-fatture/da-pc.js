@@ -456,6 +456,9 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     // Una ricerca nuova chiude la fattura aperta: le righe cambiano.
     chiudiPdf();
     tornaA = 0;
+    if (c.ricorda) c.ricorda(filtri);
     carica('');
   });
+  // Tornando dalla scheda (rilievo 59) i filtri ci sono già: la ricerca si rifà.
+  if (filtri) carica('');
 }

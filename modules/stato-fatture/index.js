@@ -34,6 +34,18 @@ import {
 const ROTTA = '#/stato-fatture';
 const RICONTROLLO_MS = 5 * 60 * 1000;
 
+// L'ultima ricerca fatta, solo i filtri e solo in memoria (dalla 0.62.0, prova
+// a occhi nuovi, rilievo 59): tornando dalla scheda — con «Torna ai risultati»
+// o con l'indietro del browser — la ricerca si rifà con gli stessi filtri. Le
+// risposte non si tengono (niente copie): si richiedono. Ricaricando la pagina
+// si riparte dal modulo vuoto.
+let ultimaRicerca = null;
+const ricorda = filtri => { ultimaRicerca = filtri ? { ...filtri } : null; };
+// Solo tornando dalla scheda: chi riapre lo Stato fatture dalla home o dalla
+// barra riparte dal modulo vuoto, come prima (collaudo 42).
+let tornoDallaScheda = false;
+const apriDallaRicerca = chiave => { tornoDallaScheda = true; apriScheda(chiave, naviga); };
+
 function assicuraStile() {
   if (!document.getElementById('stile-stato-fatture')) {
     const collegamento = document.createElement('link');
@@ -204,7 +216,8 @@ async function vista(el, sotto = '') {
     return;
   }
   if (s.abilitato) {
-    vistaRicerca(el, s.risposta);
+    vistaRicerca(el, s.risposta, { filtri: tornoDallaScheda ? ultimaRicerca : null });
+    tornoDallaScheda = false;
     return;
   }
   // Chi valida soltanto non ha la ricerca: apre sulle fatture girate a lui.
@@ -236,7 +249,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
-      testa, amministra, apriScheda: chiave => apriScheda(chiave, naviga),
+      testa, amministra, ricorda, apriScheda: apriDallaRicerca,
     }, { filtri: iniziali });
     return;
   }
@@ -294,6 +307,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         return;
       }
       filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+      ricorda(filtri);
       carica('');
     });
     const campo = daAprire ? el.querySelector(`#sf-${daAprire}`) : null;
@@ -373,7 +387,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
       for (const b of el.querySelectorAll('.sf-apri-scheda:not([data-collegato])')) {
         b.dataset.collegato = '1';
-        b.addEventListener('click', () => apriScheda(b.dataset.chiave, naviga));
+        b.addEventListener('click', () => apriDallaRicerca(b.dataset.chiave));
       }
       el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
         : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
@@ -398,6 +412,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   }
 
   disegnaRicerca(apri);
+  // Tornando dalla scheda (rilievo 59) i filtri ci sono già: la ricerca si rifà.
+  if (filtri && !apri) carica('');
 }
 
 // In home solo per i telefoni abilitati; il server lo ricontrolla comunque a
