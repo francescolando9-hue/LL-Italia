@@ -14,6 +14,14 @@
 //      `#/foto` e `#/stato-fatture` mostrano «Questo modulo non è attivo per
 //      te.» e nessun comando del modulo (nuovo); `#/segnalazioni` si apre; un
 //      dispositivo NON registrato apre `#/bolle` come prima;
+//  17  dispositivo nuovo (niente salvato): il campo Token di Bolle e di Foto è
+//      vuoto (nuovo); un dispositivo col vecchio «collaudo» salvato lo vede
+//      vuoto (nuovo);
+//  18  «Salva» con l'indirizzo vuoto, senza ponte: la conferma dice che le
+//      bolle non partono, tono «attenzione» (nuovo);
+//  19  dopo un salvataggio riuscito, indirizzo «abc» e «Salva»: il browser
+//      blocca; a video NON resta «Impostazioni salvate.», c'è «Non salvato:
+//      controlla …» (nuovo); lo stesso con «conserva» a -5;
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -25,14 +33,14 @@ module.exports = {
 
   async esegui({ browser, app, flow, registro }) {
     const tutti = [];
-    const apri = async ({ registrato = false, moduli = ['bolle', 'foto', 'segnalazioni'], pc = false, extra = {}, autore = 'Carla Neri' } = {}) => {
+    const apri = async ({ registrato = false, moduli = ['bolle', 'foto', 'segnalazioni'], pc = false, extra = {}, autore = 'Carla Neri', conSegn = true } = {}) => {
       const t = await nuovoTelefono(browser, pc ? { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false } : {});
       tutti.push(t);
       await t.pagina.goto(app.indirizzo + '/index.html');
       await t.pagina.evaluate(d => {
         localStorage.clear();
         localStorage.setItem('llitalia.app', JSON.stringify({ autore: d.autore }));
-        localStorage.setItem('llitalia.segnalazioni', JSON.stringify(d.segn));
+        if (d.conSegn) localStorage.setItem('llitalia.segnalazioni', JSON.stringify(d.segn));
         for (const [k, v] of Object.entries(d.extra)) localStorage.setItem(k, JSON.stringify(v));
         if (d.registrato) {
           localStorage.setItem('llitalia.accesso', JSON.stringify({
@@ -43,7 +51,7 @@ module.exports = {
           }));
         }
       }, {
-        registrato, moduli, extra, autore,
+        registrato, moduli, extra, autore, conSegn,
         segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
       });
       return t;
@@ -70,6 +78,53 @@ module.exports = {
     const N = await apri({ registrato: false, autore: 'Paolo Sanzarello' });
     await vai(N.pagina, '#/bolle');
     registro.controlla('non registrato: #/bolle si apre come prima', !(await N.pagina.$('#modulo-non-attivo')) && Boolean(await N.pagina.$('#invia')));
+
+    // --- 17 Token predefinito ----------------------------------------------------------------
+    registro.titolo('17 Dispositivo nuovo: il Token di Bolle e di Foto è vuoto');
+    const V = await apri({ autore: 'Paolo Sanzarello', conSegn: false });
+    const v = V.pagina;
+    for (const modulo of ['bolle', 'foto']) {
+      await vai(v, `#/${modulo}/impostazioni`);
+      const token = await v.$eval('#token', e => e.value).catch(() => 'assente');
+      registro.controlla(`${modulo}: Token vuoto su un dispositivo nuovo`, token === '', `«${token}»`);
+    }
+    const W = await apri({ autore: 'Paolo Sanzarello', conSegn: false, extra: { 'llitalia.bolle': { endpoint: '', token: 'collaudo', conservaUltime: 20 }, 'llitalia.foto': { endpoint: '', token: 'collaudo', conservaUltime: 10 } } });
+    for (const modulo of ['bolle', 'foto']) {
+      await vai(W.pagina, `#/${modulo}/impostazioni`);
+      const token = await W.pagina.$eval('#token', e => e.value).catch(() => 'assente');
+      registro.controlla(`${modulo}: il vecchio «collaudo» salvato si legge vuoto`, token === '', `«${token}»`);
+    }
+
+    // --- 18 e 19 Conferma del salvataggio -----------------------------------------------------
+    // La conferma si svuota prima del tocco: si legge solo quella che il tocco produce.
+    const salvaBolle = async p => {
+      await p.$eval('#conferma', e => { e.textContent = ''; e.classList.add('nascosto'); });
+      await p.click('#modulo-imp-bolle button[type=submit]');
+      await p.waitForSelector('#conferma:not(.nascosto)', { timeout: 5000 }).catch(() => {});
+    };
+    registro.titolo('18 «Salva» senza indirizzo: la conferma dice che le bolle non partono');
+    await vai(v, '#/bolle/impostazioni');
+    await salvaBolle(v);
+    const c18 = await v.$eval('#conferma', e => ({ t: e.innerText, tono: e.dataset.tono || '', vis: !e.classList.contains('nascosto') }));
+    registro.controlla('conferma visibile, tono «attenzione», dice che non partono', c18.vis && c18.tono === 'attenzione' && /non partono/.test(c18.t), JSON.stringify(c18));
+
+    registro.titolo('19 Salvataggio bloccato dal browser: a video non resta «Impostazioni salvate.»');
+    await v.fill('#endpoint', flow.endpoint('flow-bolle-19'));
+    await salvaBolle(v);
+    const salvata = await v.$eval('#conferma', e => e.innerText);
+    registro.controlla('primo salvataggio riuscito: «Impostazioni salvate.»', salvata.startsWith('Impostazioni salvate.'), salvata);
+    for (const [campo, valore] of [['#endpoint', 'abc'], ['#conserva', '-5']]) {
+      await vai(v, '#/bolle/impostazioni');
+      await v.fill('#endpoint', flow.endpoint('flow-bolle-19'));
+      await salvaBolle(v);
+      await v.fill(campo, valore);
+      await v.click('#modulo-imp-bolle button[type=submit]'); // senza svuotare: è il caso del rilievo
+      await v.waitForTimeout(200);
+      const c = await v.$eval('#conferma', e => ({ t: e.innerText, vis: !e.classList.contains('nascosto') }));
+      const salvato = await v.evaluate(() => JSON.parse(localStorage.getItem('llitalia.bolle') || '{}'));
+      registro.controlla(`${campo} = ${valore}: niente «Impostazioni salvate.», c'è «Non salvato: controlla …»`, c.vis && !/Impostazioni salvate/.test(c.t) && /^Non salvato: controlla/.test(c.t), JSON.stringify(c));
+      registro.controlla(`${campo} = ${valore}: il valore sbagliato non è salvato`, salvato.endpoint !== 'abc' && salvato.conservaUltime !== -5, JSON.stringify(salvato));
+    }
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

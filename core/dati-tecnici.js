@@ -30,3 +30,38 @@ export function aggiornaStatoCollegamento(el, collegato) {
   const riga = el.querySelector('#stato-collegamento');
   if (riga) riga.outerHTML = rigaStato(collegato);
 }
+
+// La conferma sotto «Salva» dice solo quello che è vero adesso (dalla 0.62.0,
+// prova a occhi nuovi, rilievo 19). Fino alla 0.61.0 «Impostazioni salvate.»
+// del salvataggio prima restava a video quando il browser bloccava il
+// salvataggio dopo (un indirizzo non valido, un numero sotto il minimo): sembrava
+// salvato e non lo era. Adesso un campo che cambia toglie la conferma, e un
+// salvataggio bloccato la sostituisce col campo da correggere.
+export function seguiConferma(form, conferma) {
+  const nascondi = () => conferma.classList.add('nascosto');
+  form.addEventListener('input', nascondi);
+  form.addEventListener('change', nascondi);
+  let giro = 0;
+  form.addEventListener('invalid', evento => {
+    // Il browser manda un `invalid` per ogni campo sbagliato: si nomina il primo.
+    const adesso = Date.now();
+    if (adesso - giro < 500) return;
+    giro = adesso;
+    const campo = evento.target;
+    const etichetta = (campo.id && form.querySelector(`label[for="${campo.id}"]`)) ? form.querySelector(`label[for="${campo.id}"]`).textContent.trim() : 'un campo';
+    const dettagli = campo.closest('details');
+    if (dettagli) dettagli.open = true;
+    mostraConferma(conferma, `Non salvato: controlla «${etichetta}».`, 'errore');
+  }, true);
+}
+
+// Scrive la conferma col suo tono: 'info' (salvato), 'attenzione' (salvato ma
+// con una conseguenza da sapere), 'errore' (non salvato).
+export function mostraConferma(conferma, testo, tono = 'info') {
+  conferma.textContent = testo;
+  conferma.className = `avviso avviso-${tono}`;
+  conferma.dataset.tono = tono;
+}
+
+// Salvato senza un indirizzo di invio (rilievo 18): si dice cosa succede.
+export const FRASE_SALVATO_SENZA_INDIRIZZO = cosa => `Impostazioni salvate, ma senza indirizzo di invio ${cosa} non partono: restano in coda su questo dispositivo.`;

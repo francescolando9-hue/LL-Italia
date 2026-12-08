@@ -8,7 +8,9 @@ import {
   impostazioniBolle, salvaImpostazioniBolle, normalizzaEndpoint,
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
-import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
+import {
+  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, FRASE_SALVATO_SENZA_INDIRIZZO,
+} from '../../core/dati-tecnici.js';
 import { modoCollegato, rigaPonte, etichettaEndpoint, aiutoEndpoint } from '../../core/ponte.js';
 import * as coda from './coda.js';
 
@@ -49,6 +51,7 @@ export function vistaImpostazioniBolle(el) {
     <a class="btn btn-secondario" href="#/bolle">Torna a Bolle</a>
   `;
 
+  seguiConferma(el.querySelector('#modulo-imp-bolle'), el.querySelector('#conferma'));
   el.querySelector('#modulo-imp-bolle').addEventListener('submit', async evento => {
     evento.preventDefault();
     const endpointInserito = el.querySelector('#endpoint').value.trim();
@@ -56,7 +59,7 @@ export function vistaImpostazioniBolle(el) {
     const conserva = parseInt(el.querySelector('#conserva').value, 10);
     const nuove = salvaImpostazioniBolle({
       endpoint: endpointInserito,
-      token: el.querySelector('#token').value.trim() || 'collaudo',
+      token: el.querySelector('#token').value.trim(),
       conservaUltime: Number.isInteger(conserva) && conserva >= 0
         ? conserva : impostazioniBolle().conservaUltime,
     });
@@ -66,9 +69,9 @@ export function vistaImpostazioniBolle(el) {
     await coda.potaInviate(nuove.conservaUltime);
     aggiornaStatoCollegamento(el, modoCollegato('bolle', nuove));
     const conferma = el.querySelector('#conferma');
-    conferma.textContent = corretto
+    if (!modoCollegato('bolle', nuove)) mostraConferma(conferma, FRASE_SALVATO_SENZA_INDIRIZZO('le bolle'), 'attenzione');
+    else mostraConferma(conferma, corretto
       ? `Impostazioni salvate. Versione API dell'endpoint corretta a ${API_VERSION}.`
-      : 'Impostazioni salvate.';
-    conferma.classList.remove('nascosto');
+      : 'Impostazioni salvate.');
   });
 }

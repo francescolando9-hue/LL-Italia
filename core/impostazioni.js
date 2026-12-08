@@ -7,6 +7,7 @@ import { naviga } from './router.js';
 import { OPERATORI, operatoreValido, riconosciOperatore, ePersona } from './operatori.js';
 import { personaDelDispositivo, haRuolo } from './accesso.js';
 import { riquadriImpostazioni } from './registrazione.js';
+import { seguiConferma, mostraConferma } from './dati-tecnici.js';
 
 const CHIAVE = 'llitalia.app';
 
@@ -172,17 +173,18 @@ export function vistaImpostazioniApp(el, moduli = []) {
       }
     });
   }
+  seguiConferma(el.querySelector('#modulo-impostazioni'), el.querySelector('#conferma'));
   el.querySelector('#modulo-impostazioni').addEventListener('submit', evento => {
     evento.preventDefault();
     const menu = el.querySelector('#autore');
     if (!menu) {
-      el.querySelector('#conferma').classList.remove('nascosto');
+      mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
       return;
     }
     const autore = menu.value;
     if (!operatoreValido(autore)) return;
     impostazioniApp.autore = autore;
-    el.querySelector('#conferma').classList.remove('nascosto');
+    mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
   });
   // «Questo dispositivo» e, per chi amministra, «Gestione» (dalla 0.57.0).
   riquadriImpostazioni(el.querySelector('#riquadri-identita'));

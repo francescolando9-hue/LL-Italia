@@ -40,7 +40,9 @@ import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
-import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
+import {
+  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma,
+} from '../../core/dati-tecnici.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
 } from '../../core/foto-vista.js';
@@ -1522,6 +1524,7 @@ function vistaImpostazioni(el) {
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
     </section>
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
+  seguiConferma(el.querySelector('#form-imp-segnalazioni'), el.querySelector('#conferma'));
   el.querySelector('#form-imp-segnalazioni').addEventListener('submit', evento => {
     evento.preventDefault();
     const nuove = salvaImpostazioniSegnalazioni({
@@ -1532,7 +1535,7 @@ function vistaImpostazioni(el) {
     el.querySelector('#endpoint').value = nuove.endpoint ? normalizzaEndpoint(nuove.endpoint) : '';
     el.querySelector('#endpoint-elenco').value = nuove.endpointElenco ? normalizzaEndpoint(nuove.endpointElenco) : '';
     aggiornaStatoCollegamento(el, configurato());
-    el.querySelector('#conferma').classList.remove('nascosto');
+    mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
   });
 }
 
