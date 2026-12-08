@@ -264,6 +264,8 @@ const daRisposta = s => ({
   moduli: Array.isArray(s.moduli) ? s.moduli.map(String) : [],
   ruoli: Array.isArray(s.ruoli) ? s.ruoli.map(String) : [],
   statoFatture: s.statoFatture === true,
+  // Dalla 0.60.0: valida le fatture girate a lui.
+  validaFatture: s.validaFatture === true,
   soloRegistrati: s.soloRegistrati === true,
   // Detto dal server: non scade come quello imparato da un rifiuto.
   soloDaRifiuto: '',
@@ -277,7 +279,7 @@ export async function aggiornaAccesso() {
   } catch (e) {
     // Il server non conosce o non riconosce più il dispositivo: non è registrato.
     if (['telefono_sconosciuto', 'firma_non_valida', 'impronta_diversa'].includes(e.caso)) {
-      salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: false });
+      salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: false, validaFatture: false });
     }
     throw e;
   }
@@ -297,7 +299,7 @@ function haChiesto() {
 }
 
 // L'impronta di ciò che cambia l'aspetto dell'app: se cambia, si ridisegna.
-const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.statoFatture] : null);
+const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.statoFatture, s.validaFatture] : null);
 
 // All'avvio, al massimo ogni 5 minuti (§5). `alCambio` riceve lo stato nuovo
 // quando cambia qualcosa che si vede (moduli, persona, ruoli).
@@ -339,7 +341,7 @@ export async function conFirma(corpo, azione) {
 // disattivata): dal prossimo invio si va senza firma e si ricontrolla.
 export function segnaNonRegistrato() {
   if (!statoAccesso()) return;
-  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], controllatoIl: '' });
+  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, validaFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], controllatoIl: '' });
 }
 
 // Gli esiti con cui un invio firmato dice «questo dispositivo non è registrato».

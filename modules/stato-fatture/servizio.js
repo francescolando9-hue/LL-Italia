@@ -95,6 +95,26 @@ export const FRASI = {
   errore_telefoni: 'Il server non riesce a leggere i telefoni abilitati: riprova fra qualche minuto.',
   payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
   errore_avvio: 'Il server dello Stato fatture non è partito: avvisa Francesco.',
+  // Dalla 0.60.0, la validazione delle fatture (frasi proposte al Designer
+  // l'08/12/2026 14:56, da confermare).
+  non_girata: 'Questa fattura non è girata a te.',
+  validazione_spenta: 'La validazione delle fatture è spenta per te: chiedi a Francesco.',
+  persona_non_attiva: 'La tua persona non è attiva: chiedi a Francesco.',
+  dispositivo_non_registrato: 'Questo dispositivo non è registrato a una persona: registralo dalle impostazioni.',
+  persona_sconosciuta: 'Il server non conosce questa persona: ricarica l\'elenco.',
+  persona_disattivata: '{persona} non è attiva: non le si girano fatture.',
+  persona_senza_validazione: '{persona} non ha la validazione delle fatture accesa.',
+  gia_girata: 'Già girata a {persona} il {giratoIl}.',
+  fattura_non_trovata: 'La fattura non è più nella lista dello Stato fatture.',
+  esito_mancante: 'Scegli Va bene, Da rivedere o Non va bene.',
+  nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
+  validazione_non_configurata: 'Il server non ha ancora la validazione delle fatture: avvisa Francesco.',
+  validazioni_non_trovata: 'Il server non trova la lista delle validazioni: avvisa Francesco.',
+  validazioni_accesso_negato: 'Il server non ha il permesso di leggere le validazioni: avvisa Francesco.',
+  validazioni_scrittura_negata: 'Il server non ha il permesso di scrivere le validazioni: avvisa Francesco.',
+  validazioni_campi_mancanti: 'La lista delle validazioni è cambiata e non si legge più: avvisa Francesco.',
+  validazioni_soglia: 'La lista delle validazioni è troppo grande per questa lettura: avvisa Francesco.',
+  errore_validazioni: 'La lista delle validazioni non risponde: riprova fra qualche minuto.',
   inatteso: 'Il server ha risposto in modo inatteso.',
 };
 
@@ -104,11 +124,23 @@ export function fraseDi(errore) {
     .filter(Boolean).join(', ');
   // Il testo cercato dentro la frase (fornitore_nessuno, fornitore_troppi);
   // quanti nomi ha trovato il server, fra i fatti tecnici.
-  const testo = FRASI[caso].replace('{cercato}', () => String((errore && errore.cercato) || '').slice(0, 60));
+  // Dalla 0.60.0 anche la persona e il giorno del giro (`gia_girata`).
+  const giorno = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
+  const testo = FRASI[caso].replace('{cercato}', () => String((errore && errore.cercato) || '').slice(0, 60))
+    .replace('{persona}', () => String((errore && errore.persona) || 'Questa persona').slice(0, 80))
+    .replace('{giratoIl}', () => giorno(errore && errore.giratoIl) || 'un giorno precedente');
   const fatti = [tecnico, errore && errore.quanti ? `${errore.quanti} nomi` : ''].filter(Boolean).join(', ');
   // Nessun fornitore è un risultato vuoto, non un errore: niente motivo tecnico
   // (proposta del Designer del 07/12/2026).
   return caso === 'rete' || caso === 'fornitore_nessuno' ? testo : `${testo}${fatti ? ` (${fatti})` : ''}`;
+}
+
+// Dalla 0.60.0, per le viste della validazione: la sola frase del caso, senza
+// il motivo tecnico a video (regola della 0.59.0: «caso preciso, niente codice
+// a vista»). Il codice resta nell'elemento come attributo (`data-caso`).
+export function fraseCorta(errore) {
+  return fraseDi({ ...errore, caso: errore && errore.caso, stato: 0, campo: '', quanti: 0, cercato: errore && errore.cercato, persona: errore && errore.persona, giratoIl: errore && errore.giratoIl })
+    .replace(/ \([a-z_]+\)$/, '');
 }
 
 // Come si mostra la frase: «Troppi fornitori» chiede una cosa da fare (giallo,
@@ -191,7 +223,9 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
   if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
   if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
   if (!r.ok || !dati || (dati.esito !== 'ok' && dati.esito !== 'in_attesa' && !String(dati.esito || '').startsWith('gia_'))) {
-    throw errore(dati && dati.esito ? dati.esito : 'inatteso', { stato: r.status, campo: dati && dati.campo, cercato: dati && dati.cercato, quanti: dati && dati.quanti });
+    throw errore(dati && dati.esito ? dati.esito : 'inatteso', {
+      stato: r.status, campo: dati && dati.campo, cercato: dati && dati.cercato, quanti: dati && dati.quanti, persona: dati && dati.persona, giratoIl: dati && dati.giratoIl,
+    });
   }
   return dati;
 }

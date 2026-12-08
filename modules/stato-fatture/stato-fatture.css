@@ -263,5 +263,59 @@
   .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }
   .sf-pc #sf-aggiornata { margin: 0 4px; max-width: 72ch; font-size: 15px; color: var(--app-testo-2); }
 
+/* --- Validazione delle fatture (dalla 0.60.0) ----------------------------------
+   Sui componenti di oggi, in attesa della grafica del Designer (passaggio
+   dell'08/12/2026 14:56). Solo gettoni `app-…`, tocchi da 56. */
+.sf-schede { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; }
+.sf-scheda-voce {
+  display: inline-flex; align-items: center; min-height: var(--tocco); padding: 0 18px;
+  border: 2px solid var(--app-bordo-azione); border-radius: var(--raggio);
+  color: var(--app-bordo-azione); background: var(--app-scheda); font-weight: 650; text-decoration: none;
+}
+.sf-scheda-voce.attiva { background: var(--app-bordo-azione); color: var(--app-scheda); }
+.sf-titolo { margin: 0 0 10px; }
+.sf-filtro-giro { display: flex; gap: 8px; flex-wrap: wrap; }
+.sf-filtro-giro .sf-etichetta[aria-pressed="true"] { background: var(--app-tenue); color: var(--app-testo); }
+.sf-col-th { padding: 0 14px; color: var(--app-testo-2); font-size: 15px; font-weight: 700; }
+.sf-validazione .sf-riga .sf-apri-scheda, .sf-riga .sf-apri-scheda { display: inline-flex; width: auto; margin-top: 8px; margin-left: 8px; }
+.sf-tabella td.sf-col-azione .sf-apri-scheda { margin-left: 8px; }
+/* L'esito: la parola sempre scritta, il colore nel bordo (come gli stati). */
+.sf-esito {
+  display: inline-block; padding: 2px 10px; min-height: 28px; line-height: 20px; border-radius: 999px;
+  border: 2px solid var(--app-neutro); background: var(--carta); color: var(--testo); font-size: 15px; font-weight: 600;
+}
+.sf-esito-va-bene { border-color: var(--app-ok); }
+.sf-esito-da-rivedere { border-color: var(--app-attesa); }
+.sf-esito-non-va-bene { border-color: var(--app-errore); }
+.sf-esito-da-fare { border-style: dashed; }
+.sf-indietro { width: auto; min-height: var(--tocco); }
+.sf-scheda-testa h2 { margin: 0 0 6px; overflow-wrap: anywhere; }
+.sf-scheda-dati { margin: 0 0 6px; color: var(--app-testo-2); }
+.sf-scheda-importo { margin: 0 0 12px; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.sf-scheda-testa .sf-apri { display: inline-flex; width: auto; text-decoration: none; }
+.sf-elenco-semplice { list-style: none; margin: 8px 0 0; padding: 0; }
+.sf-elenco-semplice li { padding: 10px 0; border-top: 1px solid var(--app-divisorio); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sf-elenco-semplice li:first-child { border-top: 0; }
+.sf-nota-riga { flex: 1 1 100%; color: var(--app-testo-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.sf-precedenti li { justify-content: space-between; }
+.sf-precedenti .sf-apri { display: inline-flex; width: auto; min-height: var(--tocco); text-decoration: none; }
+.sf-prec-dati { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Le tre scelte: pulsanti radio grandi, uno per riga al telefono. */
+.sf-esiti { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-esito-scelta {
+  display: inline-flex; align-items: center; gap: 10px; min-height: var(--tocco); padding: 0 18px; flex: 1 1 160px;
+  border: 2px solid var(--app-bordo-campo); border-radius: var(--raggio); background: var(--app-scheda); font-weight: 650; cursor: pointer;
+}
+.sf-esito-scelta input { width: 22px; height: 22px; margin: 0; }
+.sf-esito-scelta.sf-esito-va-bene:has(input:checked) { border-color: var(--app-ok); background: var(--app-tenue); }
+.sf-esito-scelta.sf-esito-da-rivedere:has(input:checked) { border-color: var(--app-attesa); background: var(--app-tenue); }
+.sf-esito-scelta.sf-esito-non-va-bene:has(input:checked) { border-color: var(--app-errore); background: var(--app-tenue); }
+.sf-validazione textarea {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 2px solid var(--app-bordo-campo);
+  border-radius: var(--raggio); background: var(--app-scheda); color: var(--app-testo); font: inherit;
+}
+.sf-conta-nota { margin: 4px 0 0; text-align: right; }
+#sf-valida-invia, #sf-gira-invia { width: auto; min-width: 160px; }
+
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }
