@@ -305,7 +305,7 @@ module.exports = {
         // Dalla 0.58.0 il fornitore si trova da qualsiasi pezzo del nome: il
         // testo d'esempio non dice più «le prime lettere» (Responsabile, 08/12/2026).
         const esempioPc = await p.getAttribute('#sf-fornitore', 'placeholder');
-        registro.controlla('0.58.1 PC: il campo Fornitore dice «Fornitore: una parte del nome, almeno 3 lettere»', esempioPc === 'Fornitore: una parte del nome, almeno 3 lettere', esempioPc);
+        registro.controlla('0.58.1 PC: il campo Fornitore dice «Fornitore: almeno 3 lettere del nome»', esempioPc === 'Fornitore: almeno 3 lettere del nome', esempioPc);
 
         await p.fill('#sf-fornitore', 'Al');
         await p.press('#sf-fornitore', 'Enter');
@@ -513,7 +513,24 @@ module.exports = {
           ['Scaduta', 'Scaduta'], ['Pagata', 'Pagata'], ['Nota di credito', 'Nota di credito'],
         ]), JSON.stringify(menuTel));
         const esempioTel = await t.pagina.getAttribute('#sf-fornitore', 'placeholder');
-        registro.controlla('0.58.1 telefono: il campo Fornitore dice «Una parte del nome, almeno 3 lettere»', esempioTel === 'Una parte del nome, almeno 3 lettere', esempioTel);
+        registro.controlla('0.58.1 telefono: il campo Fornitore dice «Almeno 3 lettere del nome»', esempioTel === 'Almeno 3 lettere del nome', esempioTel);
+        // Il testo d'esempio deve stare tutto nel campo, anche a 360: «Una parte
+        // del nome, almeno 3 lettere» a 390 restava tagliato (schermate 0.58.1).
+        const sta = [];
+        for (const [w, h] of [[390, 844], [360, 800]]) {
+          await t.pagina.setViewportSize({ width: w, height: h });
+          await t.pagina.waitForTimeout(200);
+          sta.push(await t.pagina.$eval('#sf-fornitore', i => {
+            const st = getComputedStyle(i);
+            const c = document.createElement('canvas').getContext('2d');
+            c.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+            const testo = Math.ceil(c.measureText(i.placeholder).width);
+            const posto = Math.floor(i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight));
+            return { w: window.innerWidth, testo, posto };
+          }));
+        }
+        await t.pagina.setViewportSize({ width: 390, height: 844 });
+        registro.controlla('0.58.1 telefono: il testo d’esempio del Fornitore sta tutto nel campo a 390 e a 360', sta.every(x => x.testo <= x.posto), JSON.stringify(sta));
         await t.pagina.selectOption('#sf-cantiere', 'MNG');
         await t.pagina.click('#sf-cerca');
         await t.pagina.waitForSelector('#sf-elenco .sf-riga', { timeout: 10000 });

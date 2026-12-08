@@ -227,7 +227,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
           </div>
           <div class="campo">
             <label for="sf-fornitore">Fornitore</label>
-            <input id="sf-fornitore" type="search" autocomplete="off" placeholder="Una parte del nome, almeno 3 lettere">
+            <input id="sf-fornitore" type="search" autocomplete="off" placeholder="Almeno 3 lettere del nome">
           </div>
           <p class="tenue">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
           <button class="btn btn-primario" id="sf-cerca" type="submit">Cerca</button>
