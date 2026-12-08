@@ -9,7 +9,7 @@
 // in errore compariva al supporto come «0 in errore», proprio nella pagina che
 // esiste per capire cosa è bloccato.
 import { impostazioniApp, scappaHtml } from './impostazioni.js';
-import { versioneApp, versioneInstallata } from './versione.js';
+import { versioneApp, versioneInstallata, aggiornamentoPronto, VERSIONE_CODICE } from './versione.js';
 import { diagnosticaFotocamera } from './fotocamera.js';
 import { datiProtetti } from './memoria-persistente.js';
 import { leggiIdDispositivo } from './dispositivo.js';
@@ -180,7 +180,13 @@ export async function vistaInformazioni(el, moduli = []) {
     try {
       const registrazione = await navigator.serviceWorker.getRegistration();
       if (registrazione) await registrazione.update();
-      esito.textContent = 'Controllo eseguito: se c\'è una versione nuova compare l\'avviso in alto. Finché non la applichi, la versione qui sopra è quella che sta davvero girando.';
+      // L'esito, non la regola (dalla 0.62.0, prova a occhi nuovi, rilievo 14):
+      // una versione nuova che sta scendendo o aspetta, oppure niente di nuovo.
+      const nuova = Boolean(registrazione && (registrazione.installing || registrazione.waiting)) || await aggiornamentoPronto();
+      esito.textContent = nuova
+        ? 'C\'è una versione nuova: tocca «Aggiorna» nell\'avviso in alto per usarla.'
+        : `Sei aggiornato: questa è l'ultima versione (${VERSIONE_CODICE}).`;
+      esito.dataset.esito = nuova ? 'nuova' : 'aggiornato';
     } catch {
       esito.textContent = 'Controllo non riuscito: riprova quando hai rete.';
     }

@@ -31,6 +31,8 @@
 //      tuo nome dall'elenco.» (nuovo);
 //   2  prima del nome la barra a sinistra non ha voci (nuovo); dopo sì;
 //   9  la registrazione dice «Almeno 3 lettere.» (nuovo);
+//  14  «Cerca aggiornamenti» con la stessa versione sul server: «Sei aggiornato:
+//      … (0.x.y).» (nuovo: diceva la regola, non l'esito);
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -185,6 +187,14 @@ module.exports = {
     registro.controlla('2: scelto il nome, le voci ci sono', vociDopo > 0, `${vociDopo} voci`);
     await vai(N.pagina, '#/registrazione');
     registro.controlla('9: la registrazione dice «Almeno 3 lettere.» accanto al nome', (await testo(N.pagina, '#registrazione')).includes('Almeno 3 lettere.'), (await testo(N.pagina, '#registrazione')).slice(0, 120));
+
+    // --- 14 Cerca aggiornamenti ------------------------------------------------------------------
+    registro.titolo('14 «Cerca aggiornamenti» dice l\'esito');
+    await vai(N.pagina, '#/informazioni');
+    await N.pagina.click('#cerca-aggiornamenti');
+    await N.pagina.waitForFunction(() => !/in corso/.test(document.querySelector('#esito-aggiornamento').innerText), null, { timeout: 15000 }).catch(() => {});
+    const esito14 = await testo(N.pagina, '#esito-aggiornamento');
+    registro.controlla('stessa versione sul server: «Sei aggiornato…» con il numero', /^Sei aggiornato: .*\(\d+\.\d+\.\d+\)\.$/.test(esito14), esito14);
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
