@@ -37,7 +37,7 @@
      fondo tenue della testa dell'elenco) e la spunta prima del testo; niente blu pieno. */
   .pc-testa-riga .pc-tocca { background: var(--app-scheda); border: 1px solid var(--app-bordo-campo); color: var(--app-testo); }
   .pc-testa-riga .pc-tocca[aria-pressed="true"] { background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione); }
-  .pc-tocca-spunta { font-weight: 800; }
+  .pc-tocca-spunta { font-weight: 600; }
   .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pc-filtri select {
     width: 100%;
@@ -136,7 +136,7 @@
      alto quanto il suo contenuto, spunta app-ok e la parola. */
   .segn-niente { display: flex; align-items: center; gap: 12px; padding: 16px; }
   .segn-niente-spunta { flex: none; display: block; color: var(--app-ok); }
-  .segn-niente h2 { margin: 0; font-size: 1.15rem; font-weight: 650; }
+  .segn-niente h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 
   /* Home da PC, «Aperte nei tuoi cantieri» (0.54.0): una riga da 56 per
      cantiere, nome coi puntini e il numero di aperte; porta all'elenco filtrato. */
@@ -152,7 +152,7 @@
     text-decoration: none;
   }
   .segn-aperte-riga:hover { background: var(--app-tenue); }
-  .segn-aperte-nome { flex: 1 1 auto; min-width: 0; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .segn-aperte-nome { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .segn-aperte-numero { flex: none; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
   .segn-aperte-riga .segn-freccia { align-self: center; padding-top: 0; }
   .segn-aperte-vuoto { margin: 0; padding: 16px; }

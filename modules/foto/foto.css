@@ -20,9 +20,9 @@
 }
 
 .foto-chip + .foto-chip { border-left: 1px solid var(--bordo); }
-.foto-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
+.foto-chip .valore { font-size: 0.95rem; font-weight: 600; color: var(--testo); }
 .foto-chip .etichetta { font-size: 0.875rem; color: var(--testo-tenue); }
-.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
+.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 600; }
 
 .foto-anteprime {
   display: grid;
@@ -104,7 +104,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Video: riconoscibile a colpo d'occhio fra le anteprime */
@@ -169,7 +169,7 @@
   height: 56px;
   padding: 0;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Numero progressivo sulla riga della coda. Stesse regole di .bolle-progressivo
@@ -184,7 +184,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

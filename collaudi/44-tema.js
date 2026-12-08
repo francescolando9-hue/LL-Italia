@@ -57,6 +57,7 @@ const TAVOLOZZA = {
   'app-errore-testo': ['#B1020E', '#FFD2D5'],
   'app-errore-fondo': ['#FDEDEE', '#3A151B'],
   'app-neutro': ['#55636F', '#8E9BB5'],
+  'app-distruttivo': ['#B1020E', '#FF8A91'],
 };
 // Uguali nei due temi: non si ridefiniscono nel blocco scuro.
 const FISSI = ['app-marchio', 'app-filetto-verde', 'app-filetto-rosso', 'app-bianco', 'app-su-foto-attesa'];
@@ -67,7 +68,7 @@ const COPPIE = [
   ['app-testo', 'app-scheda', 4.5], ['app-testo', 'app-pagina', 4.5], ['app-testo', 'app-tenue', 4.5],
   ['app-testo-2', 'app-scheda', 4.5], ['app-testo-2', 'app-pagina', 4.5], ['app-testo-2', 'app-tenue', 4.5],
   ['app-bordo-azione', 'app-scheda', 4.5], ['app-bordo-azione', 'app-pagina', 4.5],
-  ['app-bordo-azione', 'app-tenue', 4.5],
+  ['app-bordo-azione', 'app-tenue', 4.5], ['app-distruttivo', 'app-scheda', 4.5],
   ['app-bianco', 'app-azione', 4.5], ['app-bianco', 'app-verde-pieno', 4.5],
   ['app-attesa-testo', 'app-attesa-fondo', 4.5], ['app-errore-testo', 'app-errore-fondo', 4.5],
   ['app-testo-2', 'app-divisorio', 4.5], // «Invia» spento: grigio, che si legge
@@ -81,6 +82,7 @@ const RAPPORTI_DEL_CAPITOLO = [
   ['app-bianco', 'app-azione', 10.75, 6.11], ['app-bianco', 'app-verde-pieno', 5.46, 5.46],
   ['app-bordo-campo', 'app-scheda', 3.67, 3.82], ['app-attesa-testo', 'app-attesa-fondo', 7.03, 11.60],
   ['app-errore-testo', 'app-errore-fondo', 6.42, 11.84], ['app-verde-bordo', 'app-scheda', null, 5.27],
+  ['app-distruttivo', 'app-scheda', 7.28, 7.10],
 ];
 
 // --- Aritmetica dei colori (stessa del collaudo 42) ---------------------------

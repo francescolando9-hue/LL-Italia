@@ -27,28 +27,38 @@
   gap: 8px;
   min-height: var(--tocco);
   max-width: 100%;
-  padding: 8px 14px;
-  border: 2px solid var(--app-bordo-azione);
+  padding: 8px 14px 8px 16px;
+  /* Filtri come campi (C11, rinnovo 0.62.0): bordo grigio da campo, non blu. */
+  border: 2px solid var(--app-bordo-campo);
   border-radius: var(--raggio);
   background: var(--app-scheda);
-  color: var(--app-bordo-azione);
+  color: var(--app-testo);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
+.sf-etichetta > [aria-hidden] { color: var(--app-testo-2); }
 .sf-etichetta-testo { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-.sf-conta { margin: 10px 4px 0; font-weight: 650; }
+.sf-conta { margin: 12px 4px 0; font-size: 19px; font-weight: 600; }
 
-.sf-riga {
+/* Al telefono le fatture sono righe dentro una scheda sola, col filo fra l'una
+   e l'altra (C9, SF9): niente riquadro per riga. */
+div#sf-elenco:not(:empty) {
   background: var(--carta);
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  overflow: hidden;
+  margin-bottom: 16px;
 }
+.sf-riga {
+  background: var(--carta);
+  padding: 12px 16px;
+}
+.sf-riga + .sf-riga { border-top: 1px solid var(--app-divisorio); }
+.sf-riga-testa .sf-fornitore { font-weight: 600; }
 .sf-riga-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .sf-fornitore { min-width: 0; overflow-wrap: anywhere; }
-.sf-totale { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sf-totale { flex: 0 0 auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sf-riga-sotto { margin-top: 4px; color: var(--testo-tenue); font-size: 0.95rem; overflow-wrap: anywhere; }
 
 /* Lo stato a parole, col colore come aiuto e non come unico segnale. */
@@ -147,7 +157,7 @@
 .sf-trovato { border: 2px solid var(--app-ok); border-radius: var(--raggio); padding: 12px 14px; margin: 12px 0; }
 .sf-trovato p { margin: 4px 0; }
 
-#sf-revocati summary { min-height: var(--tocco); display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+#sf-revocati summary { min-height: var(--tocco); display: flex; align-items: center; font-weight: 600; cursor: pointer; }
 
 /* --- Da PC (dalla 0.54.0): layout B del master, fascia + tabella ------------- */
 /* Queste classi esistono solo nella pagina disegnata da PC (da-pc.js), quindi
@@ -171,17 +181,19 @@
     min-height: 56px;
     max-width: calc(40ch + 56px);
     padding: 0 40px 0 16px;
-    border: 2px solid var(--app-bordo-azione);
+    /* Filtri come campi (C11): bordo app-bordo-campo, fondo della scheda; la
+       freccia è quella dei menu (core/ui.css). */
+    border: 2px solid var(--app-bordo-campo);
     border-radius: var(--raggio);
-    background: var(--app-tenue);
+    background-color: var(--app-scheda);
     color: var(--app-testo);
     font: inherit;
-    font-size: 1rem;
+    font-size: 17px;
     font-weight: 600;
     text-overflow: ellipsis;
     cursor: pointer;
   }
-  .sf-pc-giu { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--app-testo); }
+  .sf-pc-giu { display: none; }
   .sf-pc-fornitore {
     flex: 1 1 240px;
     min-width: 240px;
@@ -199,7 +211,7 @@
   .sf-pc #sf-esito:empty { display: none; }
   .sf-pc #sf-esito .avviso { margin: 0; }
   .sf-pc-meta { padding: 0 4px; }
-  .sf-pc-meta .sf-conta { margin: 0; font-size: 1.15rem; }
+  .sf-pc-meta .sf-conta { margin: 0; font-size: 19px; }
   .sf-pc-meta .sf-solo-ufficio { margin: 2px 0 0; }
   #sf-risultati:not(.nascosto) { display: flex; flex-direction: column; gap: 14px; }
   .sf-pc-tabella-scheda { margin: 0; padding: 0; overflow-x: auto; }
@@ -228,7 +240,7 @@
     color: var(--app-testo-2);
     font: inherit;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
   }
@@ -250,12 +262,12 @@
   .sf-tabella tbody tr:last-child td { border-bottom: 0; }
   /* Al massimo 34 ch: il tetto sta sul testo (in una tabella la larghezza della
      cella è solo una preferenza); i nomi più lunghi vanno a capo. */
-  .sf-col-fornitore { font-weight: 700; overflow-wrap: anywhere; }
+  .sf-col-fornitore { font-weight: 600; overflow-wrap: anywhere; }
   .sf-fornitore-testo { display: block; max-width: 34ch; }
   .sf-col-numero { overflow-wrap: anywhere; }
   .sf-col-data, .sf-col-pagataIl { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--app-testo-2); }
   .sf-tabella td.sf-col-data, .sf-tabella td.sf-col-pagataIl { color: var(--app-testo-2); }
-  .sf-col-totale { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+  .sf-col-totale { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .sf-col-stato { white-space: nowrap; }
   .sf-col-azione { width: 186px; text-align: right; white-space: nowrap; }
   .sf-tabella td.sf-col-azione .sf-apri { display: inline-flex; width: auto; min-height: 56px; margin: 0; padding: 0 14px; font-size: 16px; text-decoration: none; }
@@ -283,7 +295,7 @@
 .sf-pc-sotto { display: none; }
 .sf-pc-diviso .sf-col-pagataIl, .sf-pc-diviso .sf-col-azione, .sf-pc-diviso .sf-col-data, .sf-pc-diviso .sf-col-numero { display: none; }
 .sf-pc-diviso .sf-fornitore-testo, .sf-pc-diviso .sf-pc-sotto { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-pc-diviso .sf-fornitore-testo { font-size: 17px; font-weight: 650; }
+.sf-pc-diviso .sf-fornitore-testo { font-size: 17px; font-weight: 600; }
 .sf-pc-diviso .sf-pc-sotto { font-size: 15px; font-weight: 400; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
 .sf-pc-diviso .sf-col-fornitore { max-width: 0; width: 100%; overflow-wrap: normal; }
 .sf-pc-diviso #sf-elenco tr[data-chiave] { cursor: pointer; }
@@ -318,14 +330,10 @@
 
 /* Le due schede in testa («Cerca le fatture | Girate»): l'aspetto del filtro
    «Tocca a te», la scelta su fondo tenue col bordo d'azione e la spunta. */
-.sf-schede { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
-.sf-scheda-voce {
-  display: inline-flex; align-items: center; gap: 6px; min-height: var(--tocco); padding: 0 18px;
-  border: 1px solid var(--app-bordo-campo); border-radius: var(--raggio);
-  color: var(--app-testo); background: var(--app-scheda); font-weight: 650; text-decoration: none;
-}
-.sf-scheda-voce[aria-current="page"] { border: 2px solid var(--app-bordo-azione); background: var(--app-tenue); }
-.sf-spunta { color: var(--app-bordo-azione); font-weight: 800; }
+/* Dalla 0.62.0 il controllo a segmenti del rinnovo (C15, `.segmenti` in
+   core/ui.css), accanto al titolo «Stato fatture». */
+.sf-schede { margin: 0; }
+.sf-spunta { color: var(--app-bordo-azione); font-weight: 600; }
 .sf-tabella td.sf-col-azione .sf-apri-scheda { margin-left: 8px; }
 
 /* L'esito: quadratino pieno 16 px + parola, mai una pillola (§0.1). */
@@ -347,7 +355,7 @@
 .sf-v-filtro-tasto {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--tocco); padding: 8px 14px;
   border: 1px solid var(--app-bordo-campo); border-radius: var(--raggio);
-  background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 650; cursor: pointer;
+  background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 600; cursor: pointer;
 }
 .sf-v-filtro-tasto[aria-pressed="true"] { border: 2px solid var(--app-bordo-azione); }
 #sf-elenco-esito:empty { display: none; }
@@ -371,7 +379,7 @@ div.sf-v-riga { cursor: default; }
 .sf-v-riga-2 { font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; }
 .sf-v-riga-4 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sf-v-etichetta { font-size: 15px; color: var(--app-testo-2); }
-.sf-v-vuoto { display: flex; align-items: center; gap: 12px; margin: 12px; padding: 16px; background: var(--app-tenue); border-radius: var(--raggio); font-weight: 650; }
+.sf-v-vuoto { display: flex; align-items: center; gap: 12px; margin: 12px; padding: 16px; background: var(--app-tenue); border-radius: var(--raggio); font-weight: 600; }
 .sf-v-vuoto-spunta { flex: none; color: var(--app-ok); }
 .sf-v-piede { padding: 12px; border-top: 1px solid var(--app-divisorio); }
 .sf-v-aggiornato { margin: 0 0 8px; font-size: 15px; color: var(--app-testo-2); }
@@ -431,7 +439,7 @@ div.sf-v-riga { cursor: default; }
 .sf-v-aperta .sf-v-elenco-pezzo { display: none; }
 .sf-v-aperta .sf-v-striscia {
   display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1 1 auto; width: 100%;
-  padding: 16px 0; border: 0; background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 650; cursor: pointer;
+  padding: 16px 0; border: 0; background: var(--app-scheda); color: var(--app-testo); font: inherit; font-weight: 600; cursor: pointer;
 }
 .sf-v-aperta .sf-v-striscia:hover { background: var(--app-tenue); }
 .sf-v-striscia-segno { font-size: 1.3rem; }
@@ -495,7 +503,7 @@ div.sf-v-riga { cursor: default; }
    bordo d'azione, parola in grassetto e ✓ blu a destra. */
 .sf-v-scelte { margin: 0 0 8px; }
 .sf-v-scelte button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 1rem; padding: 8px 10px; }
-.sf-v-scelte button[aria-checked="true"] { font-weight: 800; }
+.sf-v-scelte button[aria-checked="true"] { font-weight: 600; }
 .sf-v-scelte button[aria-checked="true"]::before { content: none; }
 .sf-v-scelte button[aria-checked="true"]::after { content: '\2713'; color: var(--app-bordo-azione); }
 .sf-v-scelte.sf-v-in-errore button { border-color: var(--app-errore); }
@@ -511,7 +519,7 @@ div.sf-v-riga { cursor: default; }
 #sf-nota-errore .avviso { margin: 0; }
 .sf-v-nota-sotto > div { flex: 1 1 auto; }
 .sf-v-conta { flex: none; font-size: 15px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
-.sf-v-conta-oltre { color: var(--app-errore-testo); font-weight: 700; }
+.sf-v-conta-oltre { color: var(--app-errore-testo); font-weight: 600; }
 .sf-v-valida-invia { width: auto; min-width: 160px; }
 
 .sf-v-numero { font-weight: 400; color: var(--app-testo-2); }
@@ -530,9 +538,9 @@ div.sf-v-riga { cursor: default; }
   align-items: center; gap: 2px 12px; min-height: 64px; padding: 4px 0; border-top: 1px solid var(--app-divisorio);
 }
 .sf-v-prec:first-child { border-top: 0; }
-.sf-v-prec-numero { grid-area: numero; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-v-prec-numero { grid-area: numero; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-v-prec-data { grid-area: data; font-size: 15px; color: var(--app-testo-2); }
-.sf-v-prec-importo { grid-area: importo; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sf-v-prec-importo { grid-area: importo; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sf-v-prec-stato { grid-area: stato; justify-self: end; }
 .sf-v-prec-azione { grid-area: azione; }
 .sf-v-prec-apri { width: auto; margin: 0; min-height: var(--tocco); padding: 0 14px; }
@@ -627,7 +635,7 @@ div.sf-v-riga { cursor: default; }
 .sf-r-verde .sf-r-segno { color: var(--app-ok); }
 .sf-r-giallo .sf-r-segno { color: var(--app-attesa); }
 .sf-r-rosso .sf-r-segno { color: var(--app-errore); }
-.sf-r-descrizione { flex: 1 1 auto; min-width: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.sf-r-descrizione { flex: 1 1 auto; min-width: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .sf-r-totale { flex: none; font-variant-numeric: tabular-nums; }
 .sf-r-2, .sf-r-3 { padding-left: 24px; font-size: 15px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
 .sf-r-4 { padding-left: 24px; font-size: 15px; color: var(--app-testo); }
@@ -644,7 +652,7 @@ div.sf-v-riga { cursor: default; }
 /* La scheda chiusa è alta quanto la sua testa: 56. */
 .sf-r-telefono { padding-top: 0; padding-bottom: 0; }
 .sf-r-telefono[open] { padding-bottom: 16px; }
-.sf-r-telefono > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tocco); font-weight: 650; cursor: pointer; list-style: none; }
+.sf-r-telefono > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tocco); font-weight: 600; cursor: pointer; list-style: none; }
 .sf-r-telefono > summary::-webkit-details-marker { display: none; }
 .sf-r-telefono[open] > summary { margin-bottom: 12px; }
 /* Aperta, la testa dice solo «Righe della fattura ▴» (Designer, 08/12 21:05). */

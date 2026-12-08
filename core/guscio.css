@@ -41,30 +41,36 @@
     background: var(--app-scheda);
     border-right: 1px solid var(--app-bordo-scheda);
   }
+  /* Voci della barra (C5, rinnovo 0.62.0): alte 56, testo 17/400, l'emoji di
+     28 (P1 variante a, Francesco 08/12/2026 alle 23:22) a 12 px dal testo, 4 px
+     fra una voce e l'altra. La voce scelta: app-tenue e testo 600. */
   .voce-moduli {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-height: 56px;
-    padding: 8px 10px;
+    margin: 0 0 4px;
+    padding: 0 12px;
     border-radius: var(--raggio);
     color: var(--app-testo);
     text-decoration: none;
-    font-weight: 650;
+    font-weight: 400;
   }
-  .voce-moduli[aria-current="page"] { background: var(--app-tenue); }
-  .voce-icona { flex: none; width: 1.3em; text-align: center; font-size: 1.3rem; }
+  .voce-moduli[aria-current="page"] { background: var(--app-tenue); font-weight: 600; }
+  .voce-icona { flex: none; width: 32px; text-align: center; font-size: 28px; line-height: 1; }
   .voce-titolo { flex: 1 1 auto; min-width: 0; }
+  /* Contatore (C13): pieno solo per ciò che chiede, alto 26, 15/600 bianco. */
   .voce-numero {
     flex: none;
-    min-width: 1.8em;
-    padding: 0 7px;
-    border-radius: 999px;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 13px;
     background: var(--app-azione);
     color: var(--app-bianco);
-    font-size: 0.9rem;
-    font-weight: 700;
-    line-height: 1.6;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 26px;
     text-align: center;
   }
   .barra-filo { width: 100%; border: 0; border-top: 1px solid var(--app-divisorio); margin: 8px 0; }
@@ -79,7 +85,7 @@
     text-decoration: none;
   }
   .voce-cantiere-nome, .voce-cantiere-nota { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .voce-cantiere-nome { font-weight: 650; }
+  .voce-cantiere-nome { font-weight: 600; }
   .voce-cantiere-nota { font-size: 0.9rem; color: var(--app-testo-2); }
   .barra-operatore { margin: auto 0 0; padding: 12px; font-size: 0.9rem; color: var(--app-testo-2); overflow-wrap: anywhere; }
 
@@ -122,6 +128,10 @@
      nella barra. Una colonna centrata, al massimo 72 ch; la pagina scorre
      intera e ogni riquadro è alto quanto il suo contenuto. */
   .guscio .vista.vista-larga.vista-scorre { overflow-y: auto; }
+  /* Col titolo di pagina (0.62.0, C1) la pagina a colonne è una pila: il
+     titolo in cima, le colonne prendono il resto dell'altezza. */
+  .guscio .vista.vista-larga:not(.vista-scorre) { display: flex; flex-direction: column; }
+  .guscio .vista.vista-larga:not(.vista-scorre) > :not(.titolo-pagina):not(.testa-pagina) { flex: 1 1 0; min-height: 0; height: auto; }
   /* 72 ch di testo più i margini interni dei riquadri (16 + 16 e i 12 del filo
      d'urgenza = 44 px): le righe restano entro 72 caratteri. */
   .home-pc {

@@ -19,7 +19,7 @@
   background: var(--app-tenue);
   border-bottom: 1px solid var(--bordo);
 }
-.segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .segn-conta {
   display: inline-block;
   min-width: 1.8em;
@@ -28,7 +28,7 @@
   background: var(--app-azione);
   color: var(--app-bianco);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
   text-align: center;
 }
@@ -43,7 +43,7 @@
   gap: 10px;
   margin: 0 0 2px;
   font-size: 0.95rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--blu);
 }
 .segn-tocca-nome { min-width: 0; overflow-wrap: anywhere; }
@@ -55,7 +55,7 @@
   background: var(--app-tenue);
   color: var(--blu);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
   text-align: center;
 }
@@ -85,7 +85,7 @@
 .segn-riga-dati { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .segn-freccia { flex: none; align-self: flex-start; padding-top: 4px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
 .segn-riga-corpo { flex: 1 1 60%; min-width: 0; }
-.segn-tocca .segn-titolo { font-size: 1rem; font-weight: 650; }
+.segn-tocca .segn-titolo { font-size: 1rem; font-weight: 600; }
 .segn-nota { display: block; font-size: 0.9rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Pillole di stato come da capitolo: testo app-testo sul fondo della scheda,
    bordo da 2 px del colore dell'attesa; 15 px semibold, alte almeno 28. */
@@ -120,7 +120,7 @@
   padding: 8px 16px;
   cursor: pointer;
   list-style: none;
-  font-weight: 650;
+  font-weight: 600;
 }
 .segn-altre > summary::-webkit-details-marker { display: none; }
 /* Il testo (frase e sigle) può andare su due righe; la freccia › sta a destra
@@ -145,7 +145,7 @@
   text-decoration: none;
   min-width: 0;
 }
-.segn-dove { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.segn-dove { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .segn-testo { display: block; overflow-wrap: anywhere; }
 .segn-meta { display: block; font-size: 0.9rem; margin-top: 2px; }
 .segn-errore { font-size: 0.9rem; overflow-wrap: anywhere; }
@@ -156,7 +156,7 @@
 .segn-storia li { margin: 6px 0; overflow-wrap: anywhere; }
 
 .segn-ambito { border: 0; padding: 0; }
-.segn-ambito legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.segn-ambito legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .segn-ambito label {
   display: flex;
   align-items: center;
@@ -184,7 +184,7 @@
   border: 2px solid var(--app-errore);
   background: var(--app-errore-fondo);
   color: var(--app-errore-testo);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 /* Le tendine della scheda (To do, Interventi): il segno ▾ a destra, che ruota da
@@ -205,7 +205,7 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 .segn-nome { white-space: nowrap; }
 
 /* Dalla 0.46.0: prima il cantiere, poi l'elenco per titolo, coi filtri. */
-.segn-titolo { display: block; font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
+.segn-titolo { display: block; font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
 .segn-cantiere .segn-dove { font-size: 1.05rem; }
 .segn-conta-mie { color: var(--blu); }
 .segn-filtri { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0; }
@@ -241,7 +241,7 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 }
 .segn-dati > div { min-width: 0; }
 .segn-dati dt { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
-.segn-dati dd { margin: 2px 0 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
+.segn-dati dd { margin: 2px 0 0; font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
 .segn-dati .segn-dati-largo { grid-column: 1 / -1; }
 .segn-dati .segn-dati-nota { display: block; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
 details.scheda summary h2 { margin: 0; }

@@ -44,7 +44,7 @@
 .segn-foto-riga .segn-mini { width: 96px; flex: none; }
 .segn-mini-video { font-size: 2rem; cursor: default; }
 .segn-foto-info { min-width: 0; flex: 1; }
-.segn-foto-info .segn-dove { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.segn-foto-info .segn-dove { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .segn-foto-info .segn-meta { display: block; font-size: 0.875rem; margin-top: 2px; }
 
 /* La foto intera, a tutto schermo, sopra la pagina. La barra con «Indietro»

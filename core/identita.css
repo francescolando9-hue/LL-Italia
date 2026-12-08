@@ -50,7 +50,7 @@
 .g-largo { max-width: 420px; }
 .g-riga { padding: 12px 0; border-top: 1px solid var(--app-divisorio); }
 .g-righe > .g-riga:first-child, .g-sezione > h3 + .g-riga { border-top: 0; }
-.g-riga-nome { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.g-riga-nome { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .g-riga-sotto { display: block; color: var(--app-testo-2); font-size: 0.9rem; margin-top: 2px; }
 .g-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* Classe ripetuta apposta: la regola generale di ui.css
@@ -81,7 +81,7 @@
 .g-apribile[open] > summary::after { transform: rotate(90deg); }
 .g-dentro { padding: 0 14px 14px; border-top: 1px solid var(--app-divisorio); }
 .persona-testa { display: block; flex: 1; min-width: 0; text-align: left; }
-.persona-nome { font-weight: 650; }
+.persona-nome { font-weight: 600; }
 .persona-sotto { display: block; font-size: 0.9rem; color: var(--app-testo-2); font-weight: 400; }
 .g-off .persona-nome { color: var(--app-testo-2); }
 
@@ -121,7 +121,7 @@
 .g-registro-riga:first-child { border-top: 0; }
 
 /* Revocati e Registro: chiusi, riga da 56. */
-details.g-chiusa > summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: var(--tocco); font-size: 1.15rem; font-weight: 650; cursor: pointer; }
+details.g-chiusa > summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: var(--tocco); font-size: 1.15rem; font-weight: 600; cursor: pointer; }
 details.g-chiusa > summary::-webkit-details-marker { display: none; }
 details.g-chiusa > summary::after { content: '\203A'; margin-left: auto; font-size: 1.4rem; color: var(--app-testo-2); }
 details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
@@ -139,12 +139,12 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 .qr-invito svg { display: block; width: 100%; height: auto; }
 .g-invito-scade { margin: 4px 0 8px; }
 .g-invito .g-comandi .btn { width: auto; }
-.g-nome-invito { background: none; border: 0; padding: 0; min-height: var(--tocco); font: inherit; font-weight: 650; color: var(--app-testo); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.g-nome-invito { background: none; border: 0; padding: 0; min-height: var(--tocco); font: inherit; font-weight: 600; color: var(--app-testo); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .g-riga-invito .g-riga-sotto { display: block; }
 .g-registrato { margin-left: 8px; }
 
 .g-persone-pc { margin-bottom: 16px; }
-.g-titolo-pc { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; }
+.g-titolo-pc { font-size: 1.15rem; font-weight: 600; margin: 8px 0 10px; }
 .g-aggiungi, .g-elenco + #g-aggiungi { margin-top: 8px; }
 
 /* --- Da PC: da 1024 px ------------------------------------------------------ */

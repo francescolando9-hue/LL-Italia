@@ -103,8 +103,11 @@ const pillolaStato = (c, stato) => (stato ? `<span class="sf-stato ${c.classeSta
 // filtro, la scelta su fondo tenue con la spunta.
 // Chi legge lo Stato fatture e valida, senza amministrare, ha «Da validare».
 export function schede(attiva, { amministra = true } = {}) {
-  const voce = (dove, testo, chi) => `<a class="sf-scheda-voce" href="${dove}"${attiva === chi ? ' aria-current="page"' : ''}>${attiva === chi ? '<span class="sf-spunta" aria-hidden="true">&#10003;</span>' : ''}${testo}</a>`;
-  return `<nav class="sf-schede" aria-label="Stato fatture">${voce('#/stato-fatture', 'Cerca le fatture', 'ricerca')}${voce('#/stato-fatture/da-validare', amministra ? 'Girate' : 'Da validare', 'girate')}</nav>`;
+  // Dalla 0.62.0 (rinnovo, C1 e C15): il titolo della pagina e, a destra, le
+  // due parti del modulo nel controllo a segmenti. La parte scelta si vede dal
+  // fondo, non da una spunta.
+  const voce = (dove, testo, chi) => `<a class="sf-scheda-voce" href="${dove}"${attiva === chi ? ' aria-current="page"' : ''}>${testo}</a>`;
+  return `<div class="testa-pagina"><h1 class="titolo-pagina">Stato fatture</h1><nav class="sf-schede segmenti" aria-label="Stato fatture">${voce('#/stato-fatture', 'Cerca le fatture', 'ricerca')}${voce('#/stato-fatture/da-validare', amministra ? 'Girate' : 'Da validare', 'girate')}</nav></div>`;
 }
 
 // --- Le viste --------------------------------------------------------------------

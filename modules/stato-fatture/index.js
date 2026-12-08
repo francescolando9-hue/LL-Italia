@@ -147,7 +147,7 @@ function avviso(el, testo, tipo = 'errore') {
 // registrazione direbbe «Fatto» e basta: si mostra la frase del modulo spento.
 export const FRASE_SPENTO = 'Lo Stato fatture è spento per te: chiedi a Francesco.';
 function vistaSpento(el) {
-  el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
+  el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
 }
 async function allaRegistrazione(el) {
   if (registrato()) await aggiornaAccesso().catch(() => null);
@@ -171,7 +171,7 @@ async function vista(el, sotto = '') {
   assicuraStile();
   const manca = disponibile();
   if (manca) {
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
     return;
   }
   const locale = statoLocale();
@@ -188,7 +188,7 @@ async function vista(el, sotto = '') {
     naviga('#/registrazione?da=stato-fatture', true);
     return;
   }
-  el.innerHTML = '<section class="scheda"><h2>Stato fatture</h2><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
+  el.innerHTML = '<section class="scheda"><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
   let s;
   try {
     s = await aggiornaStato();
@@ -198,7 +198,7 @@ async function vista(el, sotto = '') {
       return;
     }
     // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
     return;
   }
   const info = s.risposta || {};
@@ -268,7 +268,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   function disegnaRicerca(daAprire = '') {
     el.innerHTML = `${testa}
       <section class="scheda" id="sf-ricerca">
-        <h2>Stato fatture</h2>
+
         <form id="sf-modulo">
           <div class="campo">
             <label for="sf-cantiere">Cantiere</label>
