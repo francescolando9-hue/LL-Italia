@@ -111,7 +111,10 @@ module.exports = {
       await r.goto(`${app.indirizzo}/index.html${rotta}/configura?e=${b64(flow.endpoint(`flow-${modulo}-link`))}&t=${b64(`${modulo.toUpperCase()}-LINK`)}`);
       await r.waitForSelector('h2');
       await r.waitForTimeout(300);
-      registro.controlla(`${modulo}: niente «Applica», la frase del registrato`, !(await r.$('#applica')) && Boolean(await r.$('#link-registrato')), await testo(r, 'main'));
+      const cosa = modulo === 'bolle' ? ['Bolle già collegate', 'le bolle'] : ['Foto cantiere già collegate', 'le foto'];
+      const scheda = await testo(r, '#link-registrato');
+      registro.controlla(`${modulo}: niente «Applica»; «${cosa[0]}» e le due frasi del Designer`, !(await r.$('#applica'))
+        && scheda.includes(cosa[0]) && scheda.includes(`Questo dispositivo è registrato: ${cosa[1]} passano dal server dell'app. Il link non serve.`), scheda);
     }
     registro.controlla('niente scritto dai due link', JSON.stringify(await leggi(r)) === JSON.stringify(dopoR), JSON.stringify(await leggi(r)));
 
@@ -161,6 +164,12 @@ module.exports = {
     registro.controlla('frasi brevi tutte diverse', new Set(brevi).size === brevi.length);
     registro.controlla('nessuna porta il codice tecnico', brevi.every(f => !/\(|HTTP|_/.test(f)), brevi.filter(f => /\(|HTTP|_/.test(f)).join(' | '));
     const lettura = Object.values(frasi.letture);
+    // I ritocchi del Designer (AppRitornoTesti0590DaGrafica202612081510Claude):
+    // dopo il prefisso con «:» l'azione va dopo la virgola.
+    const virgola = ['non_configurato', 'chiave_non_supportata', 'token_non_valido'].map(k => frasi.brevi[k]);
+    registro.controlla('tre frasi brevi con l\'azione dopo la virgola, nessuna con «:»', virgola.every(f => f && !f.includes(':') && /, (chiedi|usa)/.test(f)), virgola.join(' | '));
+    registro.controlla('nessuna frase breve con un secondo «:»', brevi.every(f => !f.includes(':')), brevi.filter(f => f.includes(':')).join(' | '));
+    registro.controlla('lettura «solo registrati»: la frase del Designer', frasi.letture.solo_registrati === 'Serve un dispositivo registrato: registralo dalle Impostazioni.', frasi.letture.solo_registrati);
     registro.controlla('frasi delle letture tutte diverse e senza «server»', new Set(lettura).size === lettura.length && lettura.every(f => !/\bserver\b/i.test(f)), lettura.join(' | '));
 
     // La registrazione con il server che risponde 503 senza JSON: errore a video
@@ -198,7 +207,8 @@ module.exports = {
         return aiuto ? aiuto.textContent.trim() : '';
       })));
     }
-    const lunghe = righe.filter(t => t.length > 90 || /api-version|repo/i.test(t));
+    // Apostrofo dritto, come nel resto dell'app (Designer, 15:15).
+    const lunghe = righe.filter(t => t.length > 90 || /api-version|repo|’/i.test(t));
     registro.controlla(`${righe.length} campi, righe d'aiuto entro 90 caratteri, senza api-version né repo`, righe.length === 4 && lunghe.length === 0, lunghe.join(' | '));
 
     // --- 7 Console -----------------------------------------------------------------------

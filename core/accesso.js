@@ -416,7 +416,7 @@ export const RIFIUTI_LETTURA = {
   dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: riprova, si legge senza firma.',
   telefono_sconosciuto: 'Dispositivo non riconosciuto: riprova, si legge senza firma.',
   firma_non_valida: 'Firma non riconosciuta: riprova, si legge senza firma.',
-  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata: correggila, poi riprova.',
+  istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata: correggila, poi riprova.',
   nonce_ripetuto: 'Richiesta doppia: riprova.',
 };
 

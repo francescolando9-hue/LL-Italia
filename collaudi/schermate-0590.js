@@ -146,7 +146,7 @@ async function main() {
   };
   flow.stato.risposte = async (dati, _n, url) => {
     if (url.startsWith('/accesso')) {
-      if (leva.registrazione && dati && dati.azione === 'chiedi') return { stato: 500, corpo: { esito: leva.registrazione } };
+      if (leva.registrazione && dati && (dati.azione === 'chiedi' || dati.azione === 'accetta')) return { stato: 500, corpo: { esito: leva.registrazione } };
       return acc.gestisci(dati);
     }
     if (url.startsWith('/segnalazioni-elenco')) return { stato: 200, corpo: { esito: 'ok', modalita: 'elenco', segnalazioni: [] } };
@@ -216,6 +216,12 @@ async function main() {
         await vai(A, '#/bolle/impostazioni', '#modulo-imp-bolle');
         await apriDatiTecnici(A);
         await salva(A, `08-${dove}-impostazioni-bolle-registrato`, tema, w, h);
+        // L'invito per Luca Bianchi, creato da A (amministra: è di scorta).
+        const link = await A.pagina.evaluate(async p => {
+          const r = await (await import('./core/accesso.js')).chiamaAccesso('invita', { persona: p });
+          return (await import('./core/invito.js')).linkInvito(r.invito, r.persona);
+        }, idPersona('Luca Bianchi'));
+        if (!link) throw new Error('invito senza link');
         raccogli(A);
         await A.contesto.close();
 
@@ -230,6 +236,18 @@ async function main() {
         await salva(B, `04-${dove}-registrazione-errore`, tema, w, h);
         raccogli(B);
         await B.contesto.close();
+
+        // 05 invito col server fermo: lo stesso componente, prefisso «Non registrato: ».
+        const D = await dispositivo(browser, app, flow, { tema, w, h, mobile, autore: 'Luca Bianchi' });
+        await D.pagina.goto(link.replace(/^https?:\/\/[^/]+/, app.indirizzo));
+        await D.pagina.waitForSelector('#invito-registra', { timeout: 20000 });
+        leva.registrazione = 'errore_avvio';
+        await D.pagina.click('#invito-registra');
+        await D.pagina.waitForSelector('#invito-errore', { timeout: 20000 });
+        leva.registrazione = '';
+        await salva(D, `05-${dove}-invito-errore`, tema, w, h);
+        raccogli(D);
+        await D.contesto.close();
 
         // 06, 07 impostazioni di bolle e foto su un dispositivo col flow diretto.
         const C = await dispositivo(browser, app, flow, { tema, w, h, mobile, autore: 'Luca Bianchi', segnalazioni: false });
