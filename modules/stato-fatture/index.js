@@ -65,6 +65,10 @@ const FORMATO_EURO = new Intl.NumberFormat('it-IT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
 });
 export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_EURO.format(n) : '—');
+// Solo la cifra, senza «€» (P10, Francesco 08/12/2026 alle 22:40): nella tabella
+// delle fatture da PC il «€» sta nell'intestazione «Importo €».
+const FORMATO_CIFRA = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+export const cifra = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_CIFRA.format(n) : '—');
 // Stati delle fatture dalla 0.52.0 (capitolo «App di cantiere», *Stati delle
 // fatture*, 05/12/2026): parola, segno e colore. I colori li ha decisi Francesco
 // («Verde pagata, rossa scaduta, giallo da pagare»), il grigio di «Autorizzata»
@@ -246,7 +250,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     vistaRicercaPc(el, info, {
       // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
       ...aiuti(),
-      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
       testa, amministra, ricorda, apriScheda: apriDallaRicerca,

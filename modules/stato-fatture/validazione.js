@@ -91,14 +91,16 @@ function mostraErrore(c, dove, e, frase = '') {
 
 // --- L'esito: quadratino + parola (Designer, 08/12, §0.1) -------------------------
 // Il segno è un SVG nel colore dell'esito (`currentColor`), il simbolo dentro nel
-// colore della scheda; «Da fare» è il quadrato tratteggiato. Mai emoji.
+// colore della scheda. «Da fare» dalla 0.62.0 (P11, V5) è il quadrato pieno in
+// app-neutro coi tre punti: il tratteggiato vuoto sembrava una casella da spuntare.
+// Mai emoji.
 const DENTRO = {
   'va-bene': '<path class="sf-quadro-dentro" d="M4.2 8.3l2.5 2.5 5-5.4"/>',
   'da-rivedere': '<path class="sf-quadro-dentro" d="M6 6.2a2 2 0 1 1 2.8 1.8c-.6.3-.8.7-.8 1.3v.4"/><circle class="sf-quadro-punto" cx="8" cy="11.9" r="0.9"/>',
   'non-va-bene': '<path class="sf-quadro-dentro" d="M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2"/>',
 };
 function quadro(classe) {
-  if (!classe) return '<svg class="sf-quadro sf-quadro-da-fare" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/></svg>';
+  if (!classe) return '<svg class="sf-quadro sf-quadro-da-fare" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="0" y="0" width="16" height="16" rx="3" fill="currentColor"/><circle class="sf-quadro-punto" cx="4.4" cy="8" r="1.3"/><circle class="sf-quadro-punto" cx="8" cy="8" r="1.3"/><circle class="sf-quadro-punto" cx="11.6" cy="8" r="1.3"/></svg>';
   return `<svg class="sf-quadro sf-quadro-${classe}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="0" y="0" width="16" height="16" rx="3" fill="currentColor"/>${DENTRO[classe]}</svg>`;
 }
 // v: { esito, quando } o null (Da fare). `data`: aggiungere la data.
@@ -248,7 +250,7 @@ function creaElenco(dove, c, {
       const acceso = b.dataset.solo === solo;
       b.setAttribute('aria-pressed', String(acceso));
       // A segmenti (C15, 0.62.0): la scelta si vede dal fondo, non da una spunta.
-      if (!inBarra) b.innerHTML = b.dataset.solo === 'tutte' ? `Tutte <span class="segmenti-numero">${righe.length}</span>` : `Da fare <span class="segmenti-numero">${nFare}</span>`;
+      if (!inBarra) b.innerHTML = b.dataset.solo === 'tutte' ? `<span>Tutte <span class="segmenti-numero">${righe.length}</span></span>` : `<span>Da fare <span class="segmenti-numero">${nFare}</span></span>`;
     }
     const conta = dove.querySelector('#sf-b-conta');
     if (conta) conta.textContent = `· ${nFare} da fare`;

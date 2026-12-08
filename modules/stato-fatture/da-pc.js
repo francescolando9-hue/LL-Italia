@@ -37,7 +37,8 @@ export const COLONNE = [
   { chiave: 'fornitore', titolo: 'Fornitore', tipo: 'testo', verso: 1 },
   { chiave: 'numero', titolo: 'Numero', tipo: 'testo', verso: 1 },
   { chiave: 'data', titolo: 'Data', tipo: 'data', verso: -1 },
-  { chiave: 'totale', titolo: 'Importo', tipo: 'numero', verso: -1 },
+  // «Importo €» (P10): il «€» nell'intestazione, nelle celle solo la cifra.
+  { chiave: 'totale', titolo: 'Importo €', tipo: 'numero', verso: -1 },
   { chiave: 'stato', titolo: 'Stato', tipo: 'testo', verso: 1 },
   { chiave: 'pagataIl', titolo: 'Pagata il', tipo: 'data', verso: -1 },
 ];
@@ -392,7 +393,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
         ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
         ${cella('sf-col-data', c.dataIt(r.data))}
-        <td class="sf-col-totale">${c.euro(r.totale)}</td>
+        <td class="sf-col-totale">${c.cifra(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
         <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>

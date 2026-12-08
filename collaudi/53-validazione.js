@@ -15,7 +15,9 @@
 //     «Nessuna fattura da validare.», a destra «Scegli una fattura
 //     dall'elenco.»; `cerca` dal suo browser → non_abilitato;
 //  2  F ha «Cerca le fatture | Girate»; cerca un fornitore, ogni riga ha
-//     «Apri la scheda»; la scheda apre la forma A: striscia «☰ Elenco · N da fare»,
+//     «Apri la scheda»; la scheda apre la forma B (dalla 0.62.0, V8): nella
+//     barra i risultati della ricerca col filtro in breve e il numero, senza
+//     «Da fare | Tutte», «1 di N», niente «‹ Torna ai risultati» da PC;
 //     scheda e PDF (cornice con un indirizzo blob:); «Gira a…» apre il pannello
 //     da destra; gira a G con una nota → il pannello si chiude, «Girata a
 //     Validatore Gamma.», «Girata a» elenca G con «Da fare»; riaperto, G ha
@@ -220,14 +222,16 @@ module.exports = {
     const D = await dispositivo('D', 'Validatore Delta');
 
     // --- 1 G valida soltanto ---------------------------------------------------------
-    registro.titolo('1 Chi valida soltanto: due colonne «Da validare», niente ricerca');
+    registro.titolo('1 Chi valida soltanto: la pagina «Da validare», niente ricerca');
     const vG = await voci(G);
     registro.controlla('G ha la voce «Stato fatture» nella barra', vG.includes('#/stato-fatture'), vG.join(' '));
     await vai(G, '#/stato-fatture', '#sf-da-validare');
     await elencoPronto(G);
-    registro.controlla('G: due colonne, senza schede né ricerca', Boolean(await G.pagina.$('.sf-v-colonne')) && !(await G.pagina.$('.sf-schede')) && !(await G.pagina.$('#sf-cerca')), await testo(G.pagina, '#vista'));
+    // Dalla 0.62.0 (V7): senza fattura aperta l'elenco è la pagina, e la barra
+    // non ha l'elenco.
+    registro.controlla('G: l\'elenco è la pagina, senza colonne, schede né ricerca', !(await G.pagina.$('.sf-v-colonne')) && Boolean(await G.pagina.$('.sf-v-lista-pc')) && !(await G.pagina.$('.sf-schede')) && !(await G.pagina.$('#sf-cerca')), await testo(G.pagina, '#vista'));
     registro.controlla('G: «Da fare 0», «Nessuna fattura da validare.»', /Da fare 0/.test(await testo(G.pagina, '[data-solo="da-fare"]')) && (await testo(G.pagina, '#sf-vuoto')).trim() === 'Nessuna fattura da validare.', await testo(G.pagina, '#sf-elenco'));
-    registro.controlla('a destra «Scegli una fattura dall\'elenco.»', (await testo(G.pagina, '#sf-scegli')).trim() === 'Scegli una fattura dall\'elenco.');
+    registro.controlla('senza fattura aperta la barra non ha l\'elenco', await G.pagina.$eval('#barra-pezzo', e => e.hidden && e.childElementCount === 0));
     registro.controlla('G: `cerca` dal suo browser → non_abilitato', (await chiamaDa(G, 'cerca', { fornitore: 'Fornitore' })) === 'non_abilitato');
     await guarda(G, '01-da-validare-vuoto', 1536, 864);
 
@@ -247,7 +251,19 @@ module.exports = {
     await F.pagina.click('#sf-elenco .sf-apri-scheda');
     await F.pagina.waitForSelector('#sf-gira-apri', { timeout: 20000 });
     await pdfPronto(F);
-    registro.controlla('forma A: striscia «☰ Elenco · N da fare», scheda e PDF accanto', Boolean(await F.pagina.$('.sf-v-aperta')) && /Elenco · \d+ da fare/.test(await testo(F.pagina, '#sf-striscia')) && await F.pagina.$eval('#sf-striscia', e => Math.round(e.getBoundingClientRect().width) === 56), await testo(F.pagina, '#sf-striscia'));
+    // Dalla 0.62.0 (forma B, V8): niente striscia; nella barra i risultati della
+    // ricerca, col filtro in breve e il numero, la fattura aperta segnata.
+    const barraF = await F.pagina.evaluate(() => ({
+      striscia: Boolean(document.querySelector('#sf-striscia')),
+      titolo: (document.querySelector('#barra-pezzo .sf-b-titolo') || {}).innerText || '',
+      righe: document.querySelectorAll('#barra-pezzo .sf-b-riga').length,
+      filtro: Boolean(document.querySelector('#barra-pezzo [data-solo]')),
+      aperta: document.querySelectorAll('#barra-pezzo .sf-b-riga[aria-current="true"]').length,
+    }));
+    registro.controlla(`forma B: nella barra «${barraF.titolo.replace(/\s+/g, ' ')}», ${barraF.righe} righe, senza «Da fare | Tutte»; scheda e PDF accanto`,
+      Boolean(await F.pagina.$('.sf-v-aperta')) && !barraF.striscia && barraF.titolo.replace(/\s+/g, ' ').trim() === `Tutti gli stati · tutti i cantieri · «${k1.Title}» · ${righeF}` && barraF.righe === righeF && !barraF.filtro && barraF.aperta === 1, JSON.stringify(barraF));
+    registro.controlla(`Precedente e Successiva sui risultati: «1 di ${righeF}»`, (await testo(F.pagina, '#sf-posizione')).trim() === `1 di ${righeF}`, await testo(F.pagina, '#sf-posizione'));
+    registro.controlla('da PC niente «‹ Torna ai risultati» (deciso alle 23:38)', !(await F.pagina.$('#sf-torna')));
     const larghezze = await F.pagina.evaluate(() => ['#sf-destra', '#sf-fattura-colonna'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().width)));
     registro.controlla(`scheda ≈ 560 px e fattura il resto (${larghezze.join(' e ')})`, Math.abs(larghezze[0] - 560) <= 2 && larghezze[1] > 300, larghezze.join(','));
     const chiaveScheda = (await testo(F.pagina, '#sf-scheda-fornitore')).trim();
@@ -309,6 +325,9 @@ module.exports = {
     const riga4 = await testo(G.pagina, '.sf-v-riga .sf-v-riga-4');
     registro.controlla('la riga dice «Validazione: Da fare» (esito con la sua etichetta)', /^Validazione:\s*Da fare/.test(riga4.trim()), riga4);
     registro.controlla('lo stato è la pillola, l\'esito il quadratino', Boolean(await G.pagina.$('.sf-v-riga .sf-stato')) && Boolean(await G.pagina.$('.sf-v-riga .sf-quadro-da-fare')));
+    // P11 (0.62.0): «Da fare» è un quadrato pieno coi tre punti, non più tratteggiato.
+    const daFareSegno = await G.pagina.$eval('.sf-v-riga .sf-quadro-da-fare', s => ({ pieno: s.querySelector('rect').getAttribute('fill') === 'currentColor', tratteggio: Boolean(s.querySelector('[stroke-dasharray]')), punti: s.querySelectorAll('.sf-quadro-punto').length }));
+    registro.controlla('«Da fare»: quadrato pieno coi tre punti (P11)', daFareSegno.pieno && !daFareSegno.tratteggio && daFareSegno.punti === 3, JSON.stringify(daFareSegno));
     await guarda(G, '06-da-validare', 1536, 864);
     // La prima girata (con la nota) sta seconda: l'elenco va dalla girata più recente.
     const chiaveK1 = vfinta.stato.righe[0].Chiave;
@@ -347,8 +366,9 @@ module.exports = {
     await G.pagina.waitForFunction(() => /Validazione salvata\./.test((document.querySelector('#sf-valida-fatto') || {}).innerText || ''), null, { timeout: 20000 });
     registro.controlla('«Validazione salvata.», «Valida di nuovo», il modulo chiuso', Boolean(await G.pagina.$('#sf-valida-di-nuovo')) && await G.pagina.$eval('#sf-valida', f => f.classList.contains('nascosto')));
     registro.controlla('«Ultima:» col nuovo esito', /Ultima:\s*Da rivedere/.test(await testo(G.pagina, '.sf-v-ultima')), await testo(G.pagina, '.sf-v-ultima'));
-    const rigaDopo = await G.pagina.$$eval('.sf-v-riga', x => x.map(r => r.innerText));
-    registro.controlla('in elenco la riga dice «Da rivedere» e resta con «Da fare»', rigaDopo.length === 2 && rigaDopo.some(r => /Validazione:\s*Da rivedere/.test(r)), rigaDopo.join(' | '));
+    // Nella barra (V7): il segno dell'esito, la parola per i lettori di schermo.
+    const rigaDopo = await G.pagina.$$eval('#barra-pezzo .sf-b-riga', x => x.map(r => ({ t: r.innerText, rivedere: Boolean(r.querySelector('.sf-quadro-da-rivedere')) })));
+    registro.controlla('in elenco la riga dice «Da rivedere» e resta con «Da fare»', rigaDopo.length === 2 && rigaDopo.some(r => r.rivedere && /Da rivedere/.test(r.t)), JSON.stringify(rigaDopo));
     await G.pagina.$eval('#sf-valida-scheda', e => e.scrollIntoView());
     await guarda(G, '09-dopo-valida', 1536, 864);
     await G.pagina.click('#sf-valida-di-nuovo');
@@ -389,9 +409,10 @@ module.exports = {
     await F.pagina.waitForFunction(() => /Girata a Validatore Delta\./.test((document.querySelector('#sf-gira-fatto') || {}).innerText || ''), null, { timeout: 20000 });
     const girateDue = (await testo(F.pagina, '#sf-girate')).replace(/\s+/g, ' ');
     registro.controlla('«Girata a»: «girata il … · Va bene il …» per Gamma, «Da fare» per Delta', /Validatore Gamma girata il \d\d\/\d\d\/\d{4} · Va bene il \d\d\/\d\d\/\d{4}/.test(girateDue) && /Validatore Delta girata il \d\d\/\d\d\/\d{4} · Da fare/.test(girateDue), girateDue);
-    await F.pagina.waitForFunction(k => document.querySelectorAll(`.sf-v-riga[data-chiave="${k}"]`).length === 2, chiaveG, { timeout: 20000 });
-    await F.pagina.click('#sf-striscia');
-    const dueRighe = await F.pagina.$$eval(`.sf-v-riga[data-chiave="${chiaveG}"]`, x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
+    // Nella barra (V7): «Tutte» per vedere anche la riga già validata.
+    await F.pagina.click('#barra-pezzo [data-solo="tutte"]');
+    await F.pagina.waitForFunction(k => document.querySelectorAll(`#barra-pezzo .sf-b-riga[data-chiave="${k}"]`).length === 2, chiaveG, { timeout: 20000 });
+    const dueRighe = await F.pagina.$$eval(`#barra-pezzo .sf-b-riga[data-chiave="${chiaveG}"]`, x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
     registro.controlla('la fattura girata a due: due righe, Gamma «Va bene» e Delta «Da fare»', dueRighe.length === 2 && dueRighe.some(r => /Validatore Gamma: Va bene/.test(r)) && dueRighe.some(r => /Validatore Delta: Da fare/.test(r)), dueRighe.join(' | '));
     await guarda(F, '10b-girata-a-due', 1536, 864);
     const elencoF = await testo(F.pagina, '#sf-elenco');
@@ -399,16 +420,17 @@ module.exports = {
     await F.pagina.click('[data-solo="da-fare"]');
     await guarda(F, '10-girate-francesco', 1536, 864);
     await F.pagina.setViewportSize({ width: 1920, height: 1080 });
-    await F.pagina.click(`.sf-v-riga[data-chiave="${chiaveG}"]`);
+    await F.pagina.click(`#barra-pezzo .sf-b-riga[data-chiave="${chiaveG}"]`);
     await F.pagina.waitForSelector('#sf-girate', { timeout: 20000 });
     await pdfPronto(F);
+    // Dalla 0.62.0 (V7) l'elenco sta nella barra a ogni larghezza da PC.
     const tre = await F.pagina.evaluate(() => ({
-      striscia: getComputedStyle(document.querySelector('#sf-striscia')).display,
-      elenco: Math.round(document.querySelector('#sf-elenco-pezzo').getBoundingClientRect().width),
+      striscia: Boolean(document.querySelector('#sf-striscia')),
+      elenco: Math.round(document.querySelector('#barra-pezzo .sf-b').getBoundingClientRect().width),
       scheda: Math.round(document.querySelector('#sf-destra').getBoundingClientRect().width),
       pdf: Math.round(document.querySelector('#sf-fattura-colonna').getBoundingClientRect().width),
     }));
-    registro.controlla('a 1920: elenco, scheda 560, PDF; niente striscia', tre.striscia === 'none' && tre.elenco > 400 && Math.abs(tre.scheda - 560) <= 2 && tre.pdf > 400, JSON.stringify(tre));
+    registro.controlla('a 1920: elenco nella barra, scheda 560, PDF; niente striscia', !tre.striscia && tre.elenco >= 200 && Math.abs(tre.scheda - 560) <= 2 && tre.pdf > 400, JSON.stringify(tre));
     registro.controlla('Francesco vede lo storico di Gamma', /Validazioni\s*2/.test(await testo(F.pagina, '#sf-storico-titolo')));
     await guarda(F, '11-tre-colonne', 1920, 1080);
     await guarda(F, '11-tre-colonne', 2560, 1440);

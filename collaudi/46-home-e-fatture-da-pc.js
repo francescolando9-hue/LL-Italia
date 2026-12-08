@@ -337,7 +337,7 @@ module.exports = {
         let tab = await leggi();
         registro.dice('tabella', tab);
         registro.controlla('«3 fatture, ce ne sono altre» e la riga dell’ufficio', tab.conta === '3 fatture, ce ne sono altre' && tab.ufficio === 'Le fatture si aprono solo dalla rete dell\'ufficio.', tab.conta);
-        registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo ↕, Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
+        registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo € ↕ (P10), Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo € ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
         registro.controlla('«Data» ordinata (aria-sort descending), le altre no', tab.sort.join(',') === ',,descending,,,,', tab.sort.join(','));
         registro.controlla('colonna azione da 186 px', Math.abs(tab.azione - 186) <= 1, String(tab.azione));
         registro.controlla('righe da 64 (65 col filo), col pulsante e senza', tab.righe.every(r => r.h >= 64 && r.h <= 65), tab.righe.map(r => r.h).join(','));
@@ -415,7 +415,7 @@ module.exports = {
         tab = await ordina('fornitore');
         registro.controlla('un secondo clic sulla colonna ordinata non cambia niente (master: solo ↕ e ↓)', tab.righe.map(r => r.celle[0].split(' ')[0]).join(',') === 'Alfa,Beta,Delta,Gamma' && tab.intestazioni[0] === 'Fornitore ↓' && !tab.intestazioni.some(x => x.includes('↑')), tab.intestazioni.join('|'));
         tab = await ordina('totale');
-        registro.controlla('Importo: 4.180,50 / 1.250,00 / -142,80 / — (vuoto in fondo), «Importo ↓» descending', tab.righe.map(r => r.celle[3]).join(' / ') === '4.180,50 € / 1.250,00 € / -142,80 € / —' && tab.sort[3] === 'descending', tab.righe.map(r => r.celle[3]).join(' / '));
+        registro.controlla('Importo: 4.180,50 / 1.250,00 / -142,80 / — senza «€» nelle celle (P10), vuoto in fondo, «Importo € ↓» descending', tab.righe.map(r => r.celle[3]).join(' / ') === '4.180,50 / 1.250,00 / -142,80 / —' && tab.sort[3] === 'descending', tab.righe.map(r => r.celle[3]).join(' / '));
         tab = await ordina('pagataIl');
         registro.controlla('Pagata il: Alfa in testa, le altre senza data dopo nell’ordine d’arrivo', tab.righe[0].celle[0] === 'Alfa Laterizi Srl' && tab.righe.slice(1).every(r => r.celle[5] === '—'), tab.righe.map(r => r.celle[5]).join(','));
         tab = await ordina('data');
