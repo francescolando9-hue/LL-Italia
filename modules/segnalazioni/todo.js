@@ -39,6 +39,8 @@ export function scadenzaDaCampo(valore) {
   return `${m[1]}${m[2]}${m[3]}`;
 }
 
+// Oggi sul dispositivo, AAAAMMGG (ora locale: la scadenza è un giorno, non un istante).
+export const oggiAaaammgg = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 export const campoDaScadenza = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '');
 export const scadenzaLeggibile = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}` : '');
 
@@ -92,6 +94,9 @@ export const FRASI_SCADENZA = {
   ok: 'Data cambiata.',
   invariata: 'La data era già questa.',
   vuota: 'Scegli la nuova data.',
+  // Dalla 0.62.0 (prova a occhi nuovi, rilievo 46): una data già passata non si
+  // accetta più in silenzio.
+  passata: 'La data è già passata: scegli oggi o un giorno dopo.',
   non_valida: 'La data non è valida.',
   senza_rete: 'Senza rete la data non si cambia: riprova dove c\'è campo.',
   scadenza_cambiata: 'Qualcuno ha cambiato la data nel frattempo: riapri la scheda per vedere quella nuova.',
@@ -108,6 +113,7 @@ export const FRASI_SCADENZA = {
 export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenza }) {
   const i = impostazioniSegnalazioni();
   if (!scadenza) return { caso: 'vuota', frase: FRASI_SCADENZA.vuota };
+  if (/^\d{8}$/.test(scadenza) && scadenza < oggiAaaammgg()) return { caso: 'passata', frase: FRASI_SCADENZA.passata };
   if (!navigator.onLine) return { caso: 'senza_rete', frase: FRASI_SCADENZA.senza_rete };
   let risposta;
   try {

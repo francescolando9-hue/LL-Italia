@@ -948,9 +948,12 @@ function azzeraFoto() {
   fotoNuove = [];
 }
 
-function opzioniPassaggio(escluso, segnaposto) {
+// `esclusi`: un nome o un elenco (dalla 0.62.0, prova a occhi nuovi, rilievo 43:
+// il menù «deve passare» non offre chi ce l'ha già in carico).
+export function opzioniPassaggio(esclusi, segnaposto) {
+  const fuori = (Array.isArray(esclusi) ? esclusi : [esclusi]).filter(Boolean);
   return `<option value="">${segnaposto}</option>` + OPERATORI
-    .filter(n => n !== escluso)
+    .filter(n => !fuori.includes(n))
     .map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('');
 }
 
@@ -1211,7 +1214,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
-          <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
+          <select id="a-passa">${opzioniPassaggio([nome, s.toccaA], '— scegli chi —')}</select>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
       </section>` : '';

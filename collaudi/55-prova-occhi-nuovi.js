@@ -24,6 +24,9 @@
 //      controlla …» (nuovo); lo stesso con «conserva» a -5;
 //  12  il tipo del dispositivo: telefono 390 a tocco → «telefono» (nuovo: il
 //      browser di prova non dice «Mobile»); PC 1536 col mouse → «pc»;
+//  43  il menù «deve passare» non offre chi agisce né chi ce l'ha in carico (nuovo);
+//  46  cambio data del to do: 01/01/2020 → «La data è già passata…» senza
+//      richiesta (nuovo); data vuota → «Scegli la nuova data.»;
 //   0  nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
 
@@ -139,6 +142,25 @@ module.exports = {
     registro.controlla('telefono 390×844 a tocco (user agent senza «Mobile»): «telefono»', (await tipo(v)) === 'telefono', await tipo(v));
     const P = await apri({ pc: true, autore: 'Paolo Sanzarello' });
     registro.controlla('PC 1536×864 col mouse: «pc»', (await tipo(P.pagina)) === 'pc', await tipo(P.pagina));
+
+    // --- 43 e 46 Segnalazioni ------------------------------------------------------------------
+    registro.titolo('43 Il menù «deve passare» non offre chi la tiene già; 46 la data passata del to do');
+    const menu = await v.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/index.js');
+      if (typeof m.opzioniPassaggio !== 'function') return null;
+      const d = document.createElement('select');
+      d.innerHTML = m.opzioniPassaggio(['Paolo Sanzarello', 'Riccardo Zaccaro'], '— scegli chi —');
+      return [...d.options].map(o => o.value).filter(Boolean);
+    }).catch(() => null);
+    registro.controlla('43: né chi agisce né chi ce l\'ha in carico fra le scelte', Array.isArray(menu) && menu.length > 0 && !menu.includes('Paolo Sanzarello') && !menu.includes('Riccardo Zaccaro'), JSON.stringify(menu));
+    const date = await v.evaluate(async () => {
+      const t = await import('./modules/segnalazioni/todo.js');
+      const passata = await t.cambiaScadenza({ idTask: 'T-prova', operatore: 'Paolo Sanzarello', scadenzaPrima: '', scadenza: '20200101' });
+      const vuota = await t.cambiaScadenza({ idTask: 'T-prova', operatore: 'Paolo Sanzarello', scadenzaPrima: '', scadenza: '' });
+      return { passata, vuota };
+    });
+    registro.controlla('46: data del 01/01/2020 → «La data è già passata…», niente richiesta', date.passata.caso === 'passata' && /già passata/.test(date.passata.frase), JSON.stringify(date.passata));
+    registro.controlla('46: data vuota → «Scegli la nuova data.»', date.vuota.caso === 'vuota', JSON.stringify(date.vuota));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
