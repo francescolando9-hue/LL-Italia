@@ -166,9 +166,11 @@ async function main() {
     await t.pagina.screenshot({ path: path.join(DESTINAZIONE, file), fullPage: true });
     elenco.push(file);
   };
+  // I link di configurazione si aprono senza ricaricare: la pagina li toglie
+  // dall'indirizzo appena letti, e un ricarico aprirebbe la home.
   const vai = async (t, rotta, selettore = '#vista > *') => {
     await t.pagina.goto(app.indirizzo + '/index.html' + rotta);
-    await t.pagina.reload();
+    if (!/configura/.test(rotta)) await t.pagina.reload();
     await t.pagina.waitForSelector(selettore, { timeout: 20000 });
     await t.pagina.waitForTimeout(400);
   };
