@@ -75,7 +75,7 @@ export const testoDaFirmareUnica = d => testoUnico(d, VERSIONE_UNICA);
 // `vecchiTelefoni` quella dello Stato fatture, letta solo per la migrazione.
 // `identita` si passa quando è condivisa con l'accesso e le segnalazioni.
 export function creaStatoFatture({
-  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
+  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, righe = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
 }) {
   const id = identita || creaIdentita({
     dispositivi: telefoni, vecchiTelefoni, amministratori, nonce, ora,
@@ -84,7 +84,7 @@ export function creaStatoFatture({
   // senza, le azioni della validazione rispondono `validazione_non_configurata`.
   // `copie` legge i PDF (src/copia-fattura.js) per l'azione `copia`.
   const validazione = validazioni ? creaValidazione({
-    lista, validazioni, identita: id, copie, ora,
+    lista, validazioni, identita: id, copie, righe, ora,
   }) : null;
   telefoni = id.dispositivi; // eslint-disable-line no-param-reassign
   const eAdmin = impronta => id.scorta.has(impronta);

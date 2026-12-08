@@ -24,6 +24,7 @@ import {
 import { creaStatoFatture } from './stato-fatture.js';
 import { creaListaStatoFatture } from './lista-stato-fatture.js';
 import { creaListaValidazioni } from './lista-validazioni.js';
+import { creaListaEsitiRighe } from './lista-esiti-righe.js';
 import { creaLettoreCopie } from './copia-fattura.js';
 import {
   creaIdentita, creaNonceTabella, amministratoriDa, TABELLE,
@@ -197,11 +198,30 @@ function statoFattureVero() {
         return { byte: new Uint8Array(await r.arrayBuffer()) };
       },
     });
+    // Gli esiti per riga (dalla 0.61.0): stesso sito e stessa identità, sola
+    // lettura. Li scrive il giro delle Fatture. Facoltativa
+    // LISTA_ESITI_RIGHE_FATTURE (predefinito `EsitiRigheFatture`).
+    const righe = creaListaEsitiRighe({
+      sito,
+      lista: process.env.LISTA_ESITI_RIGHE_FATTURE || 'EsitiRigheFatture',
+      chiama: async indirizzo => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint GET ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        return r.json();
+      },
+    });
     statoFatture = creaStatoFatture({
       identita: identitaVera(),
       lista,
       validazioni,
       copie,
+      righe,
       token: process.env.TOKEN_SEGNALAZIONI,
     });
   }
