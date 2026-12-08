@@ -263,6 +263,47 @@
   .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }
   .sf-pc #sf-aggiornata { margin: 0 4px; max-width: 72ch; font-size: 15px; color: var(--app-testo-2); }
 
+/* --- «Cerca le fatture» col PDF accanto (dalla 0.61.0) --------------------------
+   Designer, 08/12/2026 20:05, punto 2: la fascia resta in cima a tutta
+   larghezza; da lì in giù la pagina si divide. Tabella 760 da 1900 px, 600 da
+   1280 a 1899 (senza «Data»); fra le due 24 px; il PDF fermo mentre la tabella
+   scorre, alto quanto la vista (60 di testata, 24 + 24 di margine della vista).
+   Sotto i 1280 il PDF prende tutta l'area, con «‹ Torna ai risultati». */
+.sf-pc #sf-risultati { display: flex; flex-direction: column; gap: 14px; }
+.sf-pc #sf-risultati.nascosto { display: none; }
+.sf-pc-sinistra { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sf-pc-pdf.nascosto { display: none; }
+.sf-pc-torna { display: none; }
+.sf-pc-diviso { display: grid; grid-template-columns: 600px minmax(0, 1fr); gap: 24px; align-items: start; }
+.sf-pc-diviso .sf-pc-pdf { position: sticky; top: 0; height: calc(100vh - 60px - 48px); display: flex; flex-direction: column; min-width: 0; }
+.sf-pc-diviso .sf-pc-pdf > .sf-v-fattura { flex: 1 1 auto; }
+.sf-pc-diviso .sf-col-pagataIl, .sf-pc-diviso .sf-col-azione, .sf-pc-diviso .sf-col-data { display: none; }
+.sf-pc-diviso .sf-fornitore-testo { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-pc-diviso .sf-col-fornitore { max-width: 0; width: 100%; overflow-wrap: normal; }
+.sf-pc-diviso #sf-elenco tr[data-chiave] { cursor: pointer; }
+.sf-pc-diviso #sf-elenco tr[data-chiave]:hover { background: var(--app-tenue); }
+.sf-pc-diviso #sf-elenco tr:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+/* La riga aperta: filo blu da 4 px e fondo tenue, come nell'elenco delle validazioni. */
+.sf-pc-riga-aperta, .sf-pc-diviso #sf-elenco tr.sf-pc-riga-aperta:hover { background: var(--app-tenue); }
+.sf-pc-riga-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.sf-pc-pdf-fornitore { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
+/* La riga del titolo alta 56 su una riga sola: il titolo si tronca, i comandi no
+   (il nome intero del fornitore resta nella riga della tabella). */
+.sf-pc-pdf .sf-v-pdf-testa { flex-wrap: nowrap; }
+.sf-pc-pdf .sf-v-pdf-di { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.sf-pc-pdf .sf-v-pdf-comandi { flex: none; flex-wrap: nowrap; }
+@media (min-width: 1900px) {
+  .sf-pc-diviso { grid-template-columns: 760px minmax(0, 1fr); }
+  .sf-pc-diviso .sf-col-data { display: table-cell; }
+}
+@media (max-width: 1279px) {
+  .sf-pc-diviso { grid-template-columns: minmax(0, 1fr); }
+  .sf-pc-diviso .sf-pc-sinistra { display: none; }
+  .sf-pc-meta:has(+ .sf-pc-diviso) { display: none; }
+  .sf-pc-diviso .sf-pc-torna { display: inline-flex; align-self: flex-start; width: auto; margin: 0 0 12px; min-height: var(--tocco); }
+  .sf-pc-diviso .sf-pc-pdf { position: static; }
+}
+
 /* --- Validazione delle fatture (dalla 0.60.0) ----------------------------------
    Indicazioni del Designer del 08/12/2026 15:15 e disposizione A scelta da
    Francesco (08/12, 15:4x). Solo gettoni `app-…`, tocchi da 56, 8 px fra due
@@ -343,11 +384,15 @@ div.sf-v-riga { cursor: default; }
 .sf-v-destra { min-height: 0; overflow-y: auto; padding-right: 4px; }
 .sf-v-destra > .scheda, .sf-v-scheda .scheda { margin: 0 0 16px; }
 .sf-v-scegli h2 { margin: 0; font-size: 1.15rem; }
+/* Dalla 0.61.0 (Designer, 08/12 20:05): la colonna è una scheda, e il lettore
+   sta a filo dentro, sotto la riga del titolo alta 56, senza imbottitura: il
+   grigio del lettore non fa una seconda cornice dentro la prima. */
 .sf-v-fattura {
-  min-height: 0; display: flex; flex-direction: column; gap: 8px;
-  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 12px; overflow: hidden;
+  min-height: 0; display: flex; flex-direction: column;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); padding: 0; overflow: hidden;
 }
-.sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sf-v-pdf-testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 56px; padding: 0 12px; }
+.sf-v-fattura #sf-pdf-esito { padding: 0 12px 12px; }
 .sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
 .sf-v-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
 .sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
@@ -355,7 +400,7 @@ div.sf-v-riga { cursor: default; }
 .sf-v-pdf-di { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 #sf-pdf-esito:empty { display: none; }
 #sf-pdf-esito .avviso, #sf-pdf-esito p { margin: 0; }
-.sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); background: var(--app-pagina); }
+.sf-v-pdf { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--app-bordo-scheda); border-radius: 0; background: var(--app-pagina); }
 /* La striscia «☰ Elenco · N da fare»: c'è solo con una fattura aperta. */
 .sf-v-striscia { display: none; }
 /* Aperta una fattura: l'elenco si richiude in una striscia da 56 px; scheda

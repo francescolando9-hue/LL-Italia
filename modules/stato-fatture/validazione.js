@@ -305,7 +305,17 @@ async function pdfInPaginaNuova(c, parametri) {
 // La colonna della fattura: il PDF in una cornice, da un indirizzo `blob:` che
 // si revoca quando cambia. `mostra(quale, girata, descrizione)`: `girata` è la
 // fattura della scheda (per una precedente il server la controlla).
-function creaColonnaPdf(dove, c, { amministra = false } = {}) {
+// Dalla 0.61.0 (Francesco, 08/12: «voglio vedere il pdf aperto pulito»; Designer,
+// 20:05): il lettore del browser senza barra e senza miniature, col foglio alla
+// larghezza della cornice. I parametri vanno dopo il `#` dell'indirizzo `blob:`.
+// «Apri in una pagina nuova» apre invece il lettore intero (stampa, scarica).
+export const PDF_PULITO = '#toolbar=0&navpanes=0&view=FitH';
+
+// `amministra`: i casi «troppo pesante» e «non PDF» mostrano il collegamento
+// diretto (dalla 0.61.0 anche `diretto`, per «Cerca le fatture», dove il
+// collegamento c'era già per tutti). `chiudi` (dalla 0.61.0): il pulsante
+// «Chiudi la fattura» nella riga del titolo, con la sua azione.
+export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPerTutti = false, chiudi = null } = {}) {
   let url = '';
   let di = '';
   let turno = 0;
@@ -315,6 +325,7 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
       <div class="sf-v-pdf-comandi">
         <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
         <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+        ${chiudi ? '<button type="button" class="btn btn-secondario" id="sf-pdf-chiudi">Chiudi la fattura</button>' : ''}
       </div>
     </div>
     <div id="sf-pdf-esito" aria-live="polite"></div>
@@ -322,6 +333,7 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
   const cornice = dove.querySelector('#sf-pdf');
   const esito = dove.querySelector('#sf-pdf-esito');
   const torna = dove.querySelector('#sf-pdf-torna');
+  if (chiudi) dove.querySelector('#sf-pdf-chiudi').addEventListener('click', () => chiudi());
   let tornaA = null;
   torna.addEventListener('click', () => { if (tornaA) tornaA(); });
   // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
@@ -343,7 +355,9 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
     di = '';
   };
   return {
-    async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '' } = {}) {
+    // `senzaCopia` (dalla 0.61.0): la riga non ha la copia, si dice il caso
+    // senza chiederla alla funzione.
+    async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '', senzaCopia = false } = {}) {
       dove.querySelector('#sf-pdf-di').innerHTML = descrizione;
       tornaA = allaGirata;
       torna.classList.toggle('nascosto', !allaGirata);
@@ -356,12 +370,13 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
       c.avviso(esito, 'Carico la fattura…', 'tenue');
       parametri = quale === girata ? { chiave: quale } : { chiave: quale, girata };
       try {
+        if (senzaCopia) throw Object.assign(new Error('copia_assente'), { caso: 'copia_assente' });
         const blob = await c.chiama('copia', parametri, { binario: true });
         if (mio !== turno || !dove.isConnected) return;
         url = URL.createObjectURL(blob);
         di = quale;
         c.avviso(esito, '');
-        cornice.src = url;
+        cornice.src = url + PDF_PULITO;
         cornice.classList.remove('nascosto');
         nuova.classList.remove('nascosto');
       } catch (e) {
@@ -374,8 +389,9 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
         }
         // «Troppo pesante» e «non PDF»: la funzione il file lo rifiuta; per
         // chi amministra il collegamento diretto, sotto la frase.
-        const diretto = caso.pagina === 'diretto' && amministra ? c.copiaApribile(collegamento) : '';
-        const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
+        const conDiretto = amministra || direttoPerTutti;
+        const diretto = caso.pagina === 'diretto' && conDiretto ? c.copiaApribile(collegamento) : '';
+        const frase = !conDiretto && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
         esito.innerHTML = `<p class="avviso avviso-${caso.tipo}" data-caso="${c.scappaHtml(e.caso)}">${c.scappaHtml(frase)}</p>${
           diretto ? `<a class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina" href="${c.scappaHtml(diretto)}" target="_blank" rel="noopener noreferrer">Apri in una pagina nuova</a>` : ''}`;
         nuova.classList.toggle('nascosto', caso.pagina !== 'funzione');

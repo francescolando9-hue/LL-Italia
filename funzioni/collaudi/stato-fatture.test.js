@@ -509,3 +509,33 @@ test('0.58.1: filtro Stato a cinque valori (più «Tutti»), «Scaduta» compren
     assert.deepEqual([r.stato, r.corpo.esito, r.corpo.campo], [400, 'stato_non_filtrabile', 'stato'], fuori);
   }
 });
+
+// Dalla 0.61.0 (Francesco, 08/12/2026: «spese tecniche e generali intendo.
+// insomma UFF. Che non essendoci nemmeno come filtro commessa non ha senso che
+// mostri le sue fatture. Nella versione desktop invece si»): il telefono manda
+// `senzaUff` e il server toglie le fatture che sono tutte UFF. Una fattura con
+// UFF e un'altra commessa resta; da PC (`senzaUff` assente) si vede tutto.
+// Se una pagina intera è di UFF, il server legge la successiva (fino a 5).
+test('0.61.0 senzaUff: al telefono niente fatture tutte UFF, le miste restano, da PC tutto', async () => {
+  const base = righeInventate(200);
+  const riga = (i, commessa, commesse, giorni) => ({
+    ...base[0], ID: 9000 + i, Title: 'Fornitore UFF di prova', Numero: `U-${i}`, Commessa: commessa, Commesse: commesse,
+    DataFattura: new Date(Date.UTC(2026, 10, 30) - giorni * 86400000).toISOString().replace('.000Z', 'Z'), Chiave: `ZZPROVA-U-${i}`,
+  });
+  // 60 tutte UFF, le più recenti: la prima pagina (50) è tutta da togliere.
+  const uff = Array.from({ length: 60 }, (_, i) => riga(i, 'UFF', 'UFF', i));
+  const altre = [riga(100, 'UFF', 'UFF; MNG', 70), riga(101, 'MNG', 'MNG', 71), riga(102, 'uff', '', 72)];
+  const env = await ambiente({ righe: [...base, ...uff, ...altre] });
+  const A = nuovoTelefono('A');
+  await env.sf.gestisci(richiesta(env.F, 'chiedi', { nome: 'Francesco Lando', idDispositivo: 'disp-f-0001' }));
+  await abilitato(env, A);
+  const tel = await env.sf.gestisci(richiesta(A, 'cerca', { fornitore: 'Fornitore UFF', senzaUff: true }));
+  assert.equal(tel.stato, 200);
+  assert.deepEqual(tel.corpo.righe.map(r => r.numero), ['U-100', 'U-101'], 'al telefono restano la mista e la MNG');
+  assert.equal(tel.corpo.continua, '', 'niente «Altre» vuote');
+  const pc = await env.sf.gestisci(richiesta(A, 'cerca', { fornitore: 'Fornitore UFF' }));
+  assert.equal(pc.corpo.righe.length, 50, 'da PC la prima pagina intera');
+  assert.ok(pc.corpo.continua, 'da PC ce ne sono altre');
+  const sbagliato = await env.sf.gestisci(richiesta(A, 'cerca', { fornitore: 'Fornitore UFF', senzaUff: 'sì' }));
+  assert.deepEqual([sbagliato.stato, sbagliato.corpo.campo], [400, 'senzaUff']);
+});
