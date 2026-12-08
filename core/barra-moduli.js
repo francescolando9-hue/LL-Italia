@@ -15,7 +15,8 @@ import { soloRegistratiAcceso, registrato } from './accesso.js';
 
 // L'ordine della barra: i moduli che contano per primi, poi il filo, poi quelli
 // che si usano in cantiere. Un modulo non elencato va dopo il filo.
-const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture'];
+// Il Magazzino (dalla 0.62.0) subito dopo lo Stato fatture (P4, Francesco 08/12/2026).
+const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture', 'magazzino'];
 
 // Dalla 0.58.0 (seguito della 0.57.0): con «Solo dispositivi registrati» acceso,
 // un dispositivo non registrato non vede le voci dei moduli, come in home: la

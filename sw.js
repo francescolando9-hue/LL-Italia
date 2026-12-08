@@ -101,6 +101,10 @@ const RISORSE = [
   './modules/stato-fatture/da-pc.js',
   './modules/stato-fatture/validazione.js',
   './modules/stato-fatture/stato-fatture.css',
+  './modules/magazzino/index.js',
+  './modules/magazzino/servizio.js',
+  './modules/magazzino/stati.js',
+  './modules/magazzino/magazzino.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -199,6 +203,8 @@ self.addEventListener('fetch', evento => {
   // passa mai dalla cache: le sue richieste sono POST verso le funzioni, che
   // qui sotto non si toccano già; la riga lo dice anche per una GET futura.
   if (new URL(request.url).pathname.endsWith('/api/stato-fatture')) return;
+  // Il Magazzino (dalla 0.62.0) uguale: sempre in rete, niente copie.
+  if (new URL(request.url).pathname.endsWith('/api/magazzino')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (new URL(request.url).pathname.includes(PERCORSO_HEIC)) {
