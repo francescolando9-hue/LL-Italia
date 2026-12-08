@@ -249,9 +249,14 @@ function creaElenco(dove, c, {
     // La fattura prima e dopo nell'ordine dell'elenco mostrato.
     vicine(chiaveFattura) {
       const i = ordineMostrate.indexOf(chiaveFattura);
-      if (i < 0) return { prima: '', dopo: '', posizione: 0, totale: ordineMostrate.length, daFare: solo === 'da-fare' };
+      // `fatta`: la fattura aperta è già validata (resta in elenco finché non si
+      // aggiorna); allora la barra dice quante ne restano, come la striscia
+      // (prova a occhi nuovi, rilievo 63: «1 di 1 da fare» accanto a «0 da fare»).
+      const fatta = righe.some(r => r.chiave === chiaveFattura && r.validazione) && !righe.some(r => r.chiave === chiaveFattura && !r.validazione);
+      const rimaste = righe.filter(r => !r.validazione).length;
+      if (i < 0) return { prima: '', dopo: '', posizione: 0, totale: ordineMostrate.length, daFare: solo === 'da-fare', fatta, rimaste };
       return {
-        prima: ordineMostrate[i - 1] || '', dopo: ordineMostrate[i + 1] || '', posizione: i + 1, totale: ordineMostrate.length, daFare: solo === 'da-fare',
+        prima: ordineMostrate[i - 1] || '', dopo: ordineMostrate[i + 1] || '', posizione: i + 1, totale: ordineMostrate.length, daFare: solo === 'da-fare', fatta, rimaste,
       };
     },
     // Dopo «Valida»: la riga cambia esito subito e resta visibile (vedi sopra).
@@ -706,7 +711,7 @@ function creaScheda(radice, c, {
     if (dopoB) { dopoB.disabled = !v.dopo; dopoB.dataset.chiave = v.dopo; }
     // «1 di 3 da fare» in mezzo (ritorno del Designer, 08/12 15:45).
     const pos = radice.querySelector('#sf-posizione');
-    if (pos) pos.textContent = v.posizione ? `${v.posizione} di ${v.totale}${v.daFare ? ' da fare' : ''}` : '';
+    if (pos) pos.textContent = v.daFare && v.fatta ? `${v.rimaste} da fare` : v.posizione ? `${v.posizione} di ${v.totale}${v.daFare ? ' da fare' : ''}` : '';
   }
 
   function disegna(s) {
@@ -849,19 +854,61 @@ function creaScheda(radice, c, {
 
   // Dopo «Valida» il riquadro si chiude su sé stesso: «Ultima:» col nuovo
   // esito, l'avviso «Validazione salvata.» e «Valida di nuovo».
-  function chiudiValida() {
+  // `annullata`: si richiude senza un salvataggio nuovo, quindi senza l'avviso.
+  function chiudiValida({ annullata = false } = {}) {
     const modulo = radice.querySelector('#sf-valida');
     if (!modulo) return;
     modulo.classList.add('nascosto');
     radice.querySelector('#sf-valida-fatto').innerHTML = `
-      <p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Validazione salvata.</p>
+      ${annullata ? '' : '<p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Validazione salvata.</p>'}
       <button type="button" class="btn btn-secondario sf-v-di-nuovo" id="sf-valida-di-nuovo">Valida di nuovo</button>`;
     radice.querySelector('#sf-valida-di-nuovo').addEventListener('click', () => {
       radice.querySelector('#sf-valida-fatto').innerHTML = '';
       modulo.classList.remove('nascosto');
+      // «Annulla» accanto a «Valida» (rilievo 61): si torna alla validazione
+      // salvata senza toccarla.
+      if (!modulo.querySelector('#sf-valida-annulla')) {
+        modulo.querySelector('#sf-valida-invia').insertAdjacentHTML('afterend', '<button type="button" class="btn btn-secondario sf-v-annulla" id="sf-valida-annulla">Annulla</button>');
+        modulo.querySelector('#sf-valida-annulla').addEventListener('click', () => chiudiValida({ annullata: true }));
+      }
       const primo = modulo.querySelector('[role="radio"]');
       if (primo) primo.focus();
     });
+  }
+
+  // La bozza della validazione: { aperta, esito, nota, diNuovo } o null.
+  function leggiBozza() {
+    const modulo = radice.querySelector('#sf-valida');
+    if (!modulo) return null;
+    const scelta = modulo.querySelector('[role="radio"][aria-checked="true"]');
+    const nota = modulo.querySelector('#sf-valida-nota');
+    return {
+      aperta: !modulo.classList.contains('nascosto'),
+      diNuovo: Boolean(modulo.querySelector('#sf-valida-annulla')),
+      esito: scelta ? scelta.dataset.esito : '',
+      nota: nota ? nota.value : '',
+    };
+  }
+  function rimettiBozza(b) {
+    const modulo = radice.querySelector('#sf-valida');
+    if (!modulo) return;
+    if (!b.aperta) {
+      chiudiValida({ annullata: true });
+      return;
+    }
+    if (b.diNuovo) {
+      chiudiValida({ annullata: true });
+      radice.querySelector('#sf-valida-di-nuovo').click();
+    }
+    if (b.esito) {
+      const tasto = [...modulo.querySelectorAll('[role="radio"]')].find(x => x.dataset.esito === b.esito);
+      if (tasto) tasto.click();
+    }
+    if (b.nota) {
+      const nota = modulo.querySelector('#sf-valida-nota');
+      nota.value = b.nota;
+      nota.dispatchEvent(new Event('input'));
+    }
   }
 
   // --- «Gira a…» (V3): pannello da destra, solo da PC ---------------------------------
@@ -975,7 +1022,12 @@ function creaScheda(radice, c, {
       if (!ancora()) return;
       c.avviso(esito, '');
       const prima = !dati;
+      // La validazione a metà non si perde quando la scheda si ridisegna dopo
+      // «Gira a…» (dalla 0.62.0, prova a occhi nuovi, rilievo 61): scelta, nota
+      // e riquadro chiuso o aperto tornano com'erano. Dopo «Valida» no: è salvata.
+      const bozza = validata ? null : leggiBozza();
       disegna(s);
+      if (bozza) rimettiBozza(bozza);
       // Da PC la fattura si vede da subito, accanto (Francesco, 08/12).
       if (prima && conPdf) apriPdf(chiave);
       if (validata) chiudiValida();

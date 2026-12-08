@@ -14,6 +14,11 @@
 //      Fornitore ha ancora il nome e la tabella ha le stesse righe (nuovo); lo
 //      stesso con «Torna ai risultati»; al telefono l'indietro ritrova i
 //      risultati (nuovo); ricaricando la pagina si riparte dal modulo vuoto;
+//  61  F sceglie «Da rivedere», scrive una nota e gira la fattura a G: dopo il
+//      giro scelta e nota sono ancora lì (nuovo); «Valida di nuovo» ha «Annulla»
+//      (nuovo), che richiude senza un salvataggio nuovo;
+//  63  G valida l'unica fattura da fare: la barra sopra la scheda dice «0 da
+//      fare» come la striscia (nuovo: diceva «1 di 1 da fare»);
 //   0  nessun errore in console oltre ai rifiuti voluti.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -125,6 +130,14 @@ module.exports = {
     const tornate = await attendiRighe(f);
     const campo = await f.$eval('#sf-fornitore', e => e.value).catch(() => '');
     registro.controlla(`indietro del browser: Fornitore ancora «${k1.Title}» e le stesse ${prima} righe`, tornate && campo === k1.Title && (await contaRighe(f)) === prima, `campo «${campo}», righe ${await contaRighe(f)}`);
+    // Sul codice di prima i risultati non tornano: si rifà la ricerca a mano per
+    // arrivare comunque ai casi dopo.
+    if (!tornate) {
+      await vai(F, '#/stato-fatture', '#sf-fornitore');
+      await f.fill('#sf-fornitore', k1.Title);
+      await f.click('#sf-cerca');
+      await attendiRighe(f);
+    }
     await f.click('#sf-elenco .sf-apri-scheda');
     await f.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 });
     if (await f.$('#sf-torna')) {
@@ -134,6 +147,8 @@ module.exports = {
     } else {
       registro.controlla('«Torna ai risultati»: le stesse righe', false, 'manca il comando');
     }
+    // Sulla ricerca, poi si ricarica: si riparte dal modulo vuoto.
+    await f.goto(`${app.indirizzo}/index.html#/stato-fatture`);
     await f.reload();
     await f.waitForSelector('#sf-fornitore', { timeout: 20000 });
     await f.waitForTimeout(500);
@@ -152,6 +167,56 @@ module.exports = {
     await t.goBack();
     const tornateT = await attendiRighe(t);
     registro.controlla(`telefono: indietro ritrova le stesse ${primaT} righe`, tornateT && (await contaRighe(t)) === primaT && primaT > 0, String(await contaRighe(t)));
+
+    // --- 61 La bozza della validazione resta dopo «Gira a…» ----------------------------------
+    registro.titolo('61 F sceglie «Da rivedere» e scrive la nota, poi gira: la bozza resta');
+    await vai(F, '#/stato-fatture', '#sf-fornitore');
+    await f.fill('#sf-fornitore', k1.Title);
+    await f.click('#sf-cerca');
+    await attendiRighe(f);
+    await f.click('#sf-elenco .sf-apri-scheda');
+    await f.waitForSelector('#sf-valida [data-esito="Da rivedere"]', { timeout: 20000 });
+    const NOTA = 'Bozza di prova: manca il trasporto.';
+    await f.click('#sf-valida [data-esito="Da rivedere"]');
+    await f.fill('#sf-valida-nota', NOTA);
+    await f.click('#sf-gira-apri');
+    await f.waitForSelector('#sf-gira-persona:not([disabled])', { timeout: 20000 });
+    await f.selectOption('#sf-gira-persona', idDi('Validatore Gamma'));
+    await f.click('#sf-gira-invia');
+    await f.waitForFunction(() => /Girata a Validatore Gamma\./.test((document.querySelector('#sf-gira-fatto') || {}).innerText || ''), null, { timeout: 20000 });
+    const bozza = await f.evaluate(() => ({
+      esito: (document.querySelector('#sf-valida [role="radio"][aria-checked="true"]') || {}).dataset?.esito || '',
+      nota: (document.querySelector('#sf-valida-nota') || {}).value || '',
+    }));
+    registro.controlla('dopo il giro: scelta «Da rivedere» e la nota ancora lì', bozza.esito === 'Da rivedere' && bozza.nota === NOTA, JSON.stringify(bozza));
+    // «Valida di nuovo» ha «Annulla». (Sul codice di prima la scelta è persa: la si rifà.)
+    if (!bozza.esito) await f.click('#sf-valida [data-esito="Da rivedere"]');
+    await f.click('#sf-valida-invia');
+    await f.waitForSelector('#sf-valida-di-nuovo', { timeout: 20000 });
+    await f.click('#sf-valida-di-nuovo');
+    registro.controlla('«Valida di nuovo» mostra «Annulla»', Boolean(await f.$('#sf-valida-annulla')));
+    if (await f.$('#sf-valida-annulla')) {
+      await f.click('#sf-valida-annulla');
+      registro.controlla('«Annulla» richiude: torna «Valida di nuovo», senza un salvataggio nuovo', Boolean(await f.$('#sf-valida-di-nuovo')) && !/Validazione salvata/.test(await testo(f, '#sf-valida-fatto')), await testo(f, '#sf-valida-fatto'));
+    }
+
+    // --- 63 Contatori dopo la validazione ---------------------------------------------------
+    registro.titolo('63 G valida: la barra sopra la scheda e la striscia dicono lo stesso numero');
+    const G = await dispositivo('G', 'Validatore Gamma');
+    const g = G.pagina;
+    await vai(G, '#/stato-fatture', '#sf-da-validare');
+    await g.waitForSelector('#sf-elenco button.sf-v-riga', { timeout: 20000 });
+    await g.click('#sf-elenco button.sf-v-riga');
+    await g.waitForSelector('#sf-valida [data-esito="Va bene"]', { timeout: 20000 });
+    registro.dice('prima', `${await testo(g, '#sf-posizione')} | ${await testo(g, '#sf-striscia')}`);
+    await g.click('#sf-valida [data-esito="Va bene"]');
+    await g.click('#sf-valida-invia');
+    await g.waitForSelector('#sf-valida-di-nuovo', { timeout: 20000 });
+    await g.waitForTimeout(300);
+    const posizione = (await testo(g, '#sf-posizione')).trim();
+    const striscia = (await testo(g, '#sf-striscia')).trim();
+    const nStriscia = (striscia.match(/(\d+) da fare/) || [])[1];
+    registro.controlla(`barra «${posizione}» e striscia «${striscia}»: stesso numero da fare`, nStriscia !== undefined && posizione === `${nStriscia} da fare`, `${posizione} | ${striscia}`);
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
