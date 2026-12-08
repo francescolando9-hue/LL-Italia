@@ -254,10 +254,12 @@ test('persona disattivata, modulo spento, dispositivo senza persona: ognuno col 
   await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
   const p = await env.identita.persona(env.id('Validatore Gamma'));
   await env.identita.salvaPersona({ ...p, attiva: false });
-  for (const azione of ['da-validare', 'scheda', 'valida']) {
+  const lettureCopie = env.copieFinte.letti.length;
+  for (const azione of ['da-validare', 'scheda', 'valida', 'copia']) {
     const r = await env.chiama(env.G, azione, { chiave: env.K1, esito: 'Va bene', idEvento: evento() });
     assert.deepEqual([azione, r.stato, r.corpo.esito], [azione, 403, 'persona_non_attiva']);
   }
+  assert.equal(env.copieFinte.letti.length, lettureCopie, 'alla persona disattivata nessuna lettura della copia');
   await env.identita.salvaPersona({ ...p, attiva: true, moduli: ['bolle'] });
   const spento = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
   assert.deepEqual([spento.stato, spento.corpo.esito], [403, 'validazione_spenta']);
