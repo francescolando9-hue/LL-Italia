@@ -251,6 +251,8 @@ module.exports = {
     registro.controlla(`scheda ≈ 560 px e fattura il resto (${larghezze.join(' e ')})`, Math.abs(larghezze[0] - 560) <= 2 && larghezze[1] > 300, larghezze.join(','));
     const chiaveScheda = (await testo(F.pagina, '#sf-scheda-fornitore')).trim();
     registro.controlla('la scheda è del fornitore cercato', chiaveScheda === k1.Title, chiaveScheda);
+    const cime = await F.pagina.evaluate(() => ['#sf-apri-fattura', '#sf-gira-apri'].map(s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().top) : null; }));
+    registro.controlla(`«Apri la fattura» e «Gira a…» sulla stessa riga (cime ${cime.join(' e ')})`, cime[0] !== null && cime[0] === cime[1], cime.join(','));
     await F.pagina.click('#sf-gira-apri');
     await F.pagina.waitForSelector('#sf-gira-pannello #sf-gira-persona:not([disabled])', { timeout: 20000 });
     const scelte = await F.pagina.$$eval('#sf-gira-persona option', x => x.map(o => o.textContent));

@@ -405,6 +405,8 @@ div.sf-v-riga { cursor: default; }
 .sf-v-girata-il { font-size: 15px; color: var(--app-testo-2); }
 .sf-v-testa-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sf-v-testa-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+/* Batte `:not(.barra-comandi):not(.azioni-riga) > .btn + .btn` di ui.css (0,3,0), che abbassava «Gira a…». */
+.sf-v-testa-comandi.sf-v-testa-comandi.sf-v-testa-comandi > .btn + .btn { margin-top: 0; }
 /* Lo stato a tutta riga: la pillola non va a capo dentro una colonna stretta. */
 .sf-v-dato-stato { grid-column: 1 / -1; align-items: flex-start; }
 #sf-gira-fatto:empty, #sf-valida-fatto:empty { display: none; }
