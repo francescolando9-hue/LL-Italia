@@ -444,7 +444,7 @@ module.exports = {
           return m.sezioneNotifiche('Mario Rossi');
         });
         registro.controlla('3 (ritocco): da PC, permesso negato: «impostazioni del browser (lucchetto accanto all’indirizzo, Notifiche)»',
-          /impostazioni del browser: riattivale lì [(]lucchetto accanto all(’|&#39;|')indirizzo, Notifiche[)], poi premi di nuovo/.test(frasePc) && !/del telefono/.test(frasePc), frasePc.replace(/[ \n]+/g, ' ').slice(0, 300));
+          /impostazioni del browser: riattivale lì [(]lucchetto accanto all(’|&#39;|')indirizzo, Notifiche[)], poi premi «Attiva le notifiche»/.test(frasePc) && !/del telefono/.test(frasePc), frasePc.replace(/[ \n]+/g, ' ').slice(0, 300));
         errori.push(...c.errori);
         await c.contesto.close();
       }

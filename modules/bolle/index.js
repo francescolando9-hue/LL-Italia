@@ -62,8 +62,8 @@ export default {
   azzeraGiorno: {
     titolo: 'Riparti col conteggio di oggi',
     spiegazione: [
-      'Da usare quando l\'ufficio ha tolto da SharePoint delle bolle mandate per sbaglio e queste vanno rimandate: i contatori di oggi contano anche gli invii annullati, e non si capisce più quanti siano quelli veri.',
-      'Azzera <strong>solo i contatori del giorno</strong> e toglie dall\'elenco le bolle già confermate dal server. <strong>Non</strong> tocca le foto ancora da inviare o in errore, lo storico delle bolle inviate, la numerazione progressiva.',
+      'Da usare quando l\'ufficio ha tolto delle bolle mandate per sbaglio e queste vanno rimandate: i contatori di oggi contano anche gli invii annullati, e non si capisce più quanti siano quelli veri.',
+      'Azzera <strong>solo i contatori del giorno</strong> e toglie dall\'elenco le bolle già arrivate in ufficio. <strong>Non</strong> tocca le foto ancora da inviare o in errore, lo storico delle bolle inviate, la numerazione progressiva.',
     ],
     async esegui() {
       const prima = coda.azzeraContatoriOggi();
@@ -71,7 +71,7 @@ export default {
       const rimaste = (await coda.elenca().catch(() => []))
         .filter(r => r.stato !== 'inviata').length;
       return `Conteggio ripartito da zero (erano ${prima.scattate} scattate e ${prima.inviate} inviate). `
-        + `Tolte dall'elenco ${tolte} bolle già confermate; ${rimaste} foto restano sul telefono.`;
+        + `Tolte dall'elenco ${tolte} bolle già arrivate in ufficio; ${rimaste} foto restano sul dispositivo.`;
     },
   },
 };
@@ -482,7 +482,9 @@ async function ridisegna() {
         : `Invia ${bozze.length} bolle separate`;
   const avvisoCantiere = radice.querySelector('#avviso-cantiere');
   avvisoCantiere.innerHTML = bozze.length > 0 && !cantiereScelto
-    ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>' : '';
+    ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>'
+    // Dalla 0.62.0 (prova, rilievo 25): «Invia» spento si spiega anche a coda vuota.
+    : bozze.length === 0 ? '<p class="tenue" id="invia-perche">Prima fotografa la bolla, poi scegli il cantiere.</p>' : '';
 
   const azioni = radice.querySelector('#coda-azioni');
   azioni.innerHTML = inErrore.length > 0

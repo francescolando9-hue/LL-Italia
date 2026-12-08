@@ -60,7 +60,8 @@ export function todoDelPasso(commessa, destinatario) {
 // Lo stato della riga `Task` come si legge nella scheda. Lo stato del task in
 // Planner non si copia nell'app: questo è lo stato della riga.
 const STATI = {
-  Pending: 'in preparazione',
+  // Dalla 0.62.0 (prova, rilievo 45) «in preparazione» dice che cosa aspetta.
+  Pending: 'in preparazione, non ancora in Planner',
   Creato: 'in Planner',
   Errore: 'non creato in Planner',
   Annullato: 'annullato',
@@ -69,14 +70,21 @@ const STATI = {
 const nomeDa = indirizzo => String(indirizzo || '').split('@')[0].split('.')
   .map(p => (p ? p[0].toUpperCase() + p.slice(1) : p)).join(' ');
 
+// Il titolo scritto dalle funzioni finisce con «— per Nome» quando il to do va
+// a qualcun altro per conto di chi non ha un indirizzo (funzioni/src/todo.js,
+// titoloTodo). Nella scheda lo si dice in chiaro accanto al destinatario.
+const PER_CONTO = /\s—\sper\s(.+)$/;
+export const perConto = titolo => (String(titolo || '').match(PER_CONTO) || [])[1] || '';
+export const senzaPerConto = titolo => String(titolo || '').replace(PER_CONTO, '');
+
 // I to do della scheda. `todo` è quello della storia (null: non letti).
 export function righeTodo(todo, puoCambiare) {
   return todo.map(t => {
     const modificabile = puoCambiare && (t.stato === 'Pending' || t.stato === 'Creato');
     return `
       <li class="segn-todo-riga" data-id-task="${scappaHtml(t.idTask)}" data-stato="${scappaHtml(t.stato)}">
-        <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong> · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
-        <br><span class="tenue">${scappaHtml(t.titolo || '')}</span>
+        <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong>${perConto(t.titolo) ? ` per conto di ${scappaHtml(perConto(t.titolo))}, che non ha un indirizzo di posta` : ''} · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
+        <br><span class="tenue">${scappaHtml(senzaPerConto(t.titolo))}</span>
         <br><span>Entro il: <span class="segn-todo-data">${t.scadenza ? scappaHtml(scadenzaLeggibile(t.scadenza)) : 'nessuna data'}</span></span>
         ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')}</p>` : ''}
         ${modificabile ? `

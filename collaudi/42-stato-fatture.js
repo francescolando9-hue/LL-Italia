@@ -833,8 +833,10 @@ module.exports = {
       return c;
     };
     const conUno = await leggiConferma();
-    registro.controlla('uno senza registrazione: «questo vedrà solo la registrazione finché non registra il dispositivo», «Accendi lo stesso»; Annulla lascia spento',
-      conUno.testo.includes('Acceso, questo vedrà solo la registrazione finché non registra il dispositivo.') && conUno.pulsante === 'Accendi lo stesso' && conUno.distruttivo && conUno.spento === 'true', JSON.stringify(conUno));
+    registro.controlla('uno senza registrazione: «Se accendi, <nome> vedrà nell’app solo la pagina di registrazione…» (rilievo 71), «Accendi lo stesso»; Annulla lascia spento',
+      /^Se accendi, [^,]+ vedrà nell'app solo la pagina di registrazione, finché non registra il suo dispositivo\./.test(conUno.testo) && conUno.pulsante === 'Accendi lo stesso' && conUno.distruttivo && conUno.spento === 'true', JSON.stringify(conUno));
+    const inviiCosa = await testo(F.pagina, '#g-invii-cosa');
+    registro.controlla('sotto «Ancora senza registrazione» si dice che cosa conta «Invii» (prova, rilievo 72)', /^«Invii» conta le bolle, le foto e le operazioni sulle segnalazioni/.test(inviiCosa), inviiCosa);
     const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
     await F.pagina.route(soloAccesso, async r => {
       const risposta = await r.fetch();

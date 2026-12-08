@@ -132,6 +132,8 @@ module.exports = {
     const riquadro = await testo(F.pagina, '.g-invito');
     registro.controlla('riquadro «Invito per Mario Rossi», «Scade alle …· si usa una volta», Copia e Annulla; «Invita» sparito',
       /Invito per Mario Rossi/.test(riquadro) && /Scade alle \d\d:\d\d · si usa una volta/.test(riquadro) && /Copia il link/.test(riquadro) && /Annulla l'invito/.test(riquadro) && !(await F.pagina.$('[data-invita]')), riquadro.replace(/\s+/g, ' '));
+    registro.controlla('dice cosa fare se scade: «… tocca «Invita un dispositivo» per farne uno nuovo.» (prova, rilievo 75)',
+      /Se scade prima di essere usato, .*«Invita un dispositivo» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
     const inviti = await testo(F.pagina, '#g-inviti');
     registro.controlla('«Inviti aperti (1)»: Mario Rossi, scade alle …', /Inviti aperti \(1\)/.test(inviti) && /Mario Rossi/.test(inviti) && /scade alle \d\d:\d\d/.test(inviti), inviti.replace(/\s+/g, ' '));
     const link = await F.pagina.evaluate(async () => {

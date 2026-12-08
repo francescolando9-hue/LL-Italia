@@ -35,7 +35,7 @@ export const FRASI_NOTIFICHE = {
   attive: 'Notifiche attive su questo telefono',
   iphone_senza_home: 'Su iPhone le notifiche arrivano solo all\'app aggiunta alla schermata Home: in Safari tocca Condividi, poi «Aggiungi alla schermata Home», e apri l\'app da lì.',
   non_supportate: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome (Android) o dalla schermata Home (iPhone).',
-  negate: 'Le notifiche per questa app sono bloccate nelle impostazioni del telefono: riattivale lì (Impostazioni del sito, Notifiche), poi tocca di nuovo.',
+  negate: 'Le notifiche per questa app sono bloccate nelle impostazioni del telefono: riattivale lì (Impostazioni del sito, Notifiche), poi tocca «Attiva le notifiche».',
   rifiutate: 'Non hai dato il permesso: le notifiche restano spente. Puoi riprovare quando vuoi.',
   senza_rete: 'Senza rete le notifiche non si attivano: riprova dove c\'è campo.',
   non_attive_sul_server: 'Il server non ha ancora le notifiche attive: riprova nei prossimi giorni.',
@@ -72,7 +72,7 @@ function daHome() {
 
 // Da PC il permesso non sta nelle impostazioni del telefono ma in quelle del
 // browser: la frase è un'altra (Designer, 06/12/2026). Il telefono resta com'è.
-const FRASE_NEGATE_PC = "Le notifiche per questa app sono bloccate nelle impostazioni del browser: riattivale lì (lucchetto accanto all'indirizzo, Notifiche), poi premi di nuovo.";
+const FRASE_NEGATE_PC = "Le notifiche per questa app sono bloccate nelle impostazioni del browser: riattivale lì (lucchetto accanto all'indirizzo, Notifiche), poi premi «Attiva le notifiche».";
 export function fraseDi(c) {
   if (!daPc()) return FRASI_NOTIFICHE[c];
   if (c === 'negate') return FRASE_NEGATE_PC;

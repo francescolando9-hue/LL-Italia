@@ -56,7 +56,7 @@ export function statiDelMenu(info) {
 // abbia la sua.
 export const FRASI = {
   rete: 'Serve la connessione.',
-  non_configurato: 'Su questo telefono l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
+  non_configurato: 'Su questo dispositivo l\'app non è ancora configurata: chiedi a Francesco il link o il QR di configurazione.',
   chiave_non_supportata: 'Questo browser non sa custodire la chiave del telefono: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
   scaduta: 'Il server non ha risposto in tempo: riprova.',
   non_raggiungibile: 'Il telefono ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',

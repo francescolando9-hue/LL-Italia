@@ -138,7 +138,7 @@ export function creaCanale(servizio, impostazioniModulo, { normalizza = x => x, 
 // Il collaudo 50 controlla che ogni esito che funzioni/src/ponte.js e la firma
 // possono dare abbia la sua. `cosa`: «bolle» o «foto».
 export const FRASI_PONTE = {
-  token_non_valido: () => 'Il server ha rifiutato il codice di accesso dell’app: chiedi a Francesco il QR di configurazione.',
+  token_non_valido: () => 'Il server ha rifiutato il codice di accesso dell’app: chiedi a Francesco il link o il QR di configurazione.',
   payload_incompleto: () => 'Il server ha scartato un invio incompleto: avvisa Francesco.',
   ponte_non_configurato: cosa => `Il server non ha ancora l’indirizzo del flow delle ${cosa}: avvisa Francesco.`,
   funzione_assente: cosa => `Il server non è ancora aggiornato per ricevere le ${cosa}: avvisa Francesco.`,

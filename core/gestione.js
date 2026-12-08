@@ -98,6 +98,8 @@ const opzioniPersona = persone => `<option value="" selected>Scegli…</option>$
 // frase vale per tutti i moduli (fino alla 0.57.0: «Nessuno manda segnalazioni
 // senza registrazione. Bolle e Foto si contano dalla 0.58.0.»).
 export const FRASE_NESSUNO_FUORI = 'Nessuno usa l\'app senza registrazione.';
+export const FRASE_INVII_COSA = '«Invii» conta le bolle, le foto e le operazioni sulle segnalazioni (apertura, passaggio, chiusura, cambio di data) mandate da un dispositivo non registrato con quel nome. Il numero può risultare più basso del vero.';
+export const FRASE_INVITO_SE_SCADE = 'Se scade prima di essere usato, riapri questa pagina e tocca «Invita un dispositivo» per farne uno nuovo.';
 // Chi non si conta: l'app vecchia e i telefoni che non conoscono l'indirizzo
 // delle funzioni (configurati con le sole bolle o foto) vanno diretti ai flow.
 // Sta dentro la conferma dell'interruttore, in una riga, e non sotto la tabella
@@ -272,6 +274,7 @@ export async function vistaGestione(el) {
       <h3>Invito per ${h(p.firma)}</h3>
       ${link ? `<div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>` : `<p class="tenue" id="g-qr-altrove">${h(FRASE_QR_ALTROVE)}</p>`}
       <p class="tenue g-invito-scade">${h(`${scadeAlle(inv.scade).replace(/^s/, 'S')} · si usa una volta`)}</p>
+      <p class="tenue g-invito-se-scade">${h(FRASE_INVITO_SE_SCADE)}</p>
       <div class="g-comandi">
         ${link ? '<button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>' : ''}
         <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
@@ -305,7 +308,7 @@ export async function vistaGestione(el) {
   // --- Una persona aperta
   function interruttore(gruppo, chiave, etichetta, acceso, spento = false) {
     return `<div class="g-interruttore-riga" data-riga="${gruppo}-${chiave}">
-      <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
+      <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" aria-label="${h(etichetta)}" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
       <div class="g-esito-riga"></div>
     </div>`;
   }
@@ -381,7 +384,9 @@ export async function vistaGestione(el) {
     const d = pagina.dati;
     const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
-      ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
+      ? h(fuori.length === 1
+        ? `Se accendi, ${fuori[0].nome} vedrà nell'app solo la pagina di registrazione, finché non registra il suo dispositivo.`
+        : `Se accendi, le ${fuori.length} persone dell'elenco «Ancora senza registrazione» vedranno nell'app solo la pagina di registrazione, finché non registrano il loro dispositivo.`)
       : FRASE_NESSUNO_FUORI}
       <p class="g-non-contati" id="g-non-contati">${FRASE_NON_CONTATI}</p>
       <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
@@ -394,6 +399,7 @@ export async function vistaGestione(el) {
       ${conferma}
       <div class="g-esito-riga" id="g-esito-interruttore"></div>
       <h3 class="g-sottotitolo">Ancora senza registrazione · ultimi 14 giorni</h3>
+      ${fuori.length ? `<p class="tenue" id="g-invii-cosa">${FRASE_INVII_COSA}</p>` : ''}
       ${fuori.length ? `<table class="g-tabellina" id="g-senza-registrazione"><thead><tr><th>Nome dichiarato</th><th>Ultimo invio</th><th class="g-num">Invii</th></tr></thead>
         <tbody>${fuori.map(r => `<tr><td>${h(r.nome)}</td><td>${h(dataIt(r.ultimo))}</td><td class="g-num">${r.invii}</td></tr>`).join('')}</tbody></table>`
     : '<p class="tenue" id="g-senza-registrazione">Nessuno.</p>'}

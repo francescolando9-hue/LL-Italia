@@ -21,6 +21,18 @@ const STATI = [
   { valore: 'Tutte', testo: 'Stato: tutte' },
 ];
 
+// Elenco vuoto: con il solo filtro dello stato si dice lo stato, non «questi
+// filtri» (prova, rilievo 48: dopo l'ultima chiusura, coi filtri di partenza).
+const VUOTO_PER_STATO = {
+  Aperta: 'Nessuna segnalazione aperta.',
+  Chiusa: 'Nessuna segnalazione chiusa.',
+  Tutte: 'Nessuna segnalazione.',
+};
+export function fraseVuoto(f) {
+  const soloStato = !f.commessa && !f.tocca && !f.alloggio;
+  return (soloStato && VUOTO_PER_STATO[f.stato]) || 'Nessuna segnalazione con questi filtri.';
+}
+
 export function creaVistaPc(c) {
   // I filtri restano finché si resta nella pagina: si apre una scheda, e
   // l'elenco a sinistra è filtrato come prima.
@@ -136,7 +148,7 @@ export function creaVistaPc(c) {
           </section>` : ''}
         ${gruppi.length > 0
     ? `<div class="segn-tocca pc-gruppi" id="pc-gruppi">${gruppi.map(gruppo).join('')}</div>`
-    : `<p class="tenue pc-vuoto" id="segn-nessuna">${segnalazioni.length > 0 ? 'Nessuna segnalazione con questi filtri.' : 'Nessuna segnalazione aperta.'}</p>`}
+    : `<p class="tenue pc-vuoto" id="segn-nessuna">${fraseVuoto(filtri)}</p>`}
       </div>
       <div class="pc-piede">
         <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${c.oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>

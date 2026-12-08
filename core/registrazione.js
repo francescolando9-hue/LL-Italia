@@ -22,6 +22,8 @@ export const ROTTA_REGISTRAZIONE = '#/registrazione';
 export const PREFISSO_QR = 'LLID1';
 // La richiesta partita senza rete: la stessa per la registrazione e per l'invito.
 export const FRASE_RICHIESTA_SENZA_RETE = 'Richiesta non partita: serve la connessione. Riprova.';
+// Dalla 0.62.0 (prova, rilievo 10): dove si usa il codice, quando chi abilita non è davanti.
+export const FRASE_CODICE_A_DISTANZA = 'Se Francesco non è qui, mandagli il codice e il nome del dispositivo: lo scrive nella pagina Gestione, e con questa pagina aperta il dispositivo si abilita da solo.';
 // Mentre si aspetta l'abilitazione, l'app ricontrolla da sola (§5).
 const RICONTROLLO_ATTESA_MS = 15000;
 
@@ -190,6 +192,7 @@ async function disegnaAttesa(el, torna) {
       ${d.nome ? `<p class="tenue" id="reg-nome-dispositivo">${scappaHtml(d.nome)}</p>` : ''}
       <div id="reg-qr" class="qr-registrazione" role="img" aria-label="Codice QR della richiesta"></div>
       <p class="codice-registrazione">Codice <strong id="reg-codice">${scappaHtml(s.codice || '')}</strong></p>
+      <p class="tenue" id="reg-codice-aiuto">${FRASE_CODICE_A_DISTANZA}</p>
       <button class="btn btn-secondario" id="reg-controlla" type="button">Controlla adesso</button>
       <p class="tenue nascosto" id="reg-non-ancora">Non ancora abilitato.</p>
       <div id="reg-esito"></div>

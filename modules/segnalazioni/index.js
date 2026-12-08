@@ -965,7 +965,7 @@ function campiTesto(prefisso, etichetta, segnaposto) {
       <div class="segn-pulsanti">
         <button class="btn btn-secondario btn-piccolo" type="button" id="${prefisso}detta" aria-pressed="false">🎤 Detta</button>
       </div>
-      <p class="aiuto tenue" id="${prefisso}avviso-detta">Scrivi l'alloggio, non il nome del cliente.</p>
+      <p class="aiuto tenue" id="${prefisso}avviso-detta">Non scrivere nomi di clienti: se serve, indica l'alloggio.</p>
     </div>`;
 }
 
@@ -1511,11 +1511,11 @@ function vistaImpostazioni(el) {
         ${datiTecnici(configurato(), `
         <div class="campo">
           <label for="endpoint">Indirizzo di invio (URL)</label>
-          <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpoint)}">
+          <input id="endpoint" aria-label="Indirizzo di invio (URL)" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpoint)}">
         </div>
         <div class="campo">
           <label for="endpoint-elenco">Indirizzo dell'elenco (URL)</label>
-          <input id="endpoint-elenco" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpointElenco)}">
+          <input id="endpoint-elenco" aria-label="Indirizzo dell'elenco (URL)" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpointElenco)}">
           <p class="aiuto tenue">Tutti e due li comunica Francesco, o arrivano col codice da un altro telefono. Contengono una firma di accesso: vivono solo su questo dispositivo.</p>
         </div>
         <div class="campo">

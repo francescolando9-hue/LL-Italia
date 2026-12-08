@@ -35,8 +35,20 @@
 //      … (0.x.y).» (nuovo: diceva la regola, non l'esito);
 //  31  «Ricarica dal server» con 0 bolle sul server e 2 nello storico: la frase
 //      dice che qui ce ne sono 2 (nuovo: diceva «non ci sono bolle»);
+//  16  «Riparti col conteggio di oggi» senza «SharePoint» e «server» (nuovo);
+//  50  notifiche negate: «tocca «Attiva le notifiche»», non «di nuovo» (nuovo);
+//  48  elenco vuoto coi filtri di partenza: «Nessuna segnalazione aperta.»
+//      (nuovo: la funzione non c'era); con un cantiere: «… con questi filtri.»;
+//  45  to do «— per Nome»: «per conto di Nome», «non ancora in Planner» (nuovo);
+//  25  coda vuota: accanto a «Invia» spento il perché (nuovo);
+//  44  sotto il testo non più «Scrivi l'alloggio…» (nuovo);
+//  23  indirizzi delle Segnalazioni con aria-label (nuovo);
+//   7  «non configurato»: «il link o il QR» (nuovo: solo il QR, che un PC non inquadra);
+//  10  attesa della registrazione: il codice si scrive nella pagina Gestione (nuovo);
+//  29  doppio tocco su «Invia»: «scattate» 2 e numeri 1, 2 per 2 bolle (nuovo:
+//      la seconda conferma riservava un numero in più e contava una foto in più);
 //   0  nessun errore in console.
-const { nuovoTelefono } = require('./aiuto');
+const { nuovoTelefono, materiale } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -213,6 +225,72 @@ module.exports = {
     const esito31 = await testo(N.pagina, '#esito-server');
     flow.stato.risposte = null;
     registro.controlla('non dice «non ci sono bolle» con 2 bolle a video: dice che qui ce ne sono 2', !/^Sul server non ci sono/.test(esito31) && /qui ce ne sono 2/.test(esito31), esito31);
+
+    // --- Frasi della prova: 16, 25, 44, 45, 48, 50, 23 -------------------------------------
+    registro.titolo('16, 25, 44, 45, 48, 50, 23 Le frasi che non si capivano');
+    const frasi = await v.evaluate(async () => {
+      const bolle = (await import('./modules/bolle/index.js')).default;
+      const noti = await import('./modules/segnalazioni/notifiche.js');
+      const pc = await import('./modules/segnalazioni/da-pc.js');
+      const todo = await import('./modules/segnalazioni/todo.js');
+      const d = document.createElement('ul');
+      d.innerHTML = todo.righeTodo([{ idTask: 'T-45', assegnatario: 'paolo.sanzarello@esempio.it', stato: 'Pending', titolo: 'Perdita in bagno — per Riccardo Zaccaro', scadenza: '' }], false);
+      return {
+        azzera: bolle.azzeraGiorno.spiegazione.join(' '),
+        negate: noti.FRASI_NOTIFICHE.negate,
+        vuoto: typeof pc.fraseVuoto === 'function' ? pc.fraseVuoto({ commessa: '', stato: 'Aperta', tocca: '', alloggio: '' }) : 'assente',
+        vuotoFiltri: typeof pc.fraseVuoto === 'function' ? pc.fraseVuoto({ commessa: 'MAR', stato: 'Aperta', tocca: '', alloggio: '' }) : 'assente',
+        todo: d.innerText.replace(/\s+/g, ' ').trim(),
+      };
+    });
+    registro.controlla('16: «Riparti col conteggio» senza «SharePoint» né «server»', !/SharePoint|server/.test(frasi.azzera), frasi.azzera.slice(0, 120));
+    registro.controlla('50: notifiche negate: dice quale pulsante toccare, non «di nuovo»', !/di nuovo/.test(frasi.negate) && /«Attiva le notifiche»/.test(frasi.negate), frasi.negate);
+    registro.controlla('48: elenco vuoto coi filtri di partenza → «Nessuna segnalazione aperta.»', frasi.vuoto === 'Nessuna segnalazione aperta.', frasi.vuoto);
+    registro.controlla('48: con un cantiere scelto → «… con questi filtri.»', frasi.vuotoFiltri === 'Nessuna segnalazione con questi filtri.', frasi.vuotoFiltri);
+    registro.controlla('45: il to do dice per conto di chi, e cosa aspetta «in preparazione»', /To do per Paolo Sanzarello per conto di Riccardo Zaccaro/.test(frasi.todo) && /non ancora in Planner/.test(frasi.todo) && !/— per /.test(frasi.todo), frasi.todo);
+    await vai(v, '#/bolle');
+    const perche = await testo(v, '#avviso-cantiere');
+    registro.controlla('25: a coda vuota «Invia» spento si spiega', (await v.$eval('#invia', e => e.disabled)) && /fotografa la bolla/.test(perche), `«${perche}»`);
+    await vai(v, '#/segnalazioni/nuova');
+    const detta = await testo(v, '#avviso-detta');
+    registro.controlla('44: sotto il testo non dice «Scrivi l\'alloggio»', detta !== '' && !/^Scrivi l'alloggio/.test(detta), `«${detta}»`);
+    await vai(v, '#/segnalazioni/impostazioni');
+    const nomi = await v.$$eval('#endpoint, #endpoint-elenco', l => l.map(e => e.getAttribute('aria-label') || ''));
+    registro.controlla('23: i due indirizzi hanno un nome per il lettore di schermo', nomi.length === 2 && nomi.every(n => /Indirizzo/.test(n)), JSON.stringify(nomi));
+
+    registro.titolo('7, 10 La registrazione da PC: link oltre al QR, il codice a distanza');
+    const reg = await v.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const r = await import('./core/registrazione.js');
+      const sf = await import('./modules/stato-fatture/servizio.js').catch(() => ({}));
+      return { acc: a.FRASI_ACCESSO.non_configurato, codice: r.FRASE_CODICE_A_DISTANZA || '', sf: (sf.FRASI || sf.FRASI_SERVIZIO || {}).non_configurato || '' };
+    });
+    registro.controlla('7: «non configurato» offre il link, non solo il QR', /il link o il QR/.test(reg.acc), reg.acc);
+    registro.controlla('10: la pagina d\'attesa dice dove si usa il codice', /pagina Gestione/.test(reg.codice), reg.codice);
+
+    // --- 29, 30 Doppio tocco su Invia ------------------------------------------------------
+    // Sequenza della prova: una bozza, cantiere, doppio clic su «Invia»; poi una
+    // seconda bozza e un clic. Prima: scattate 3, numeri con un buco.
+    registro.titolo('29, 30 Doppio tocco su «Invia»: un numero per bolla, «scattate» giuste');
+    const D = await apri({ autore: 'Paolo Sanzarello', conSegn: false });
+    const d = D.pagina;
+    const unaBozzaEInvia = async doppio => {
+      await vai(d, '#/bolle');
+      await d.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+      await d.waitForFunction(() => document.querySelectorAll('.bolle-anteprima').length === 1, null, { timeout: 60000 });
+      await d.selectOption('#cantiere', 'MAR');
+      await d.waitForFunction(() => !document.querySelector('#invia').disabled, null, { timeout: 5000 });
+      if (doppio) await d.dblclick('#invia'); else await d.click('#invia');
+      await d.waitForTimeout(1500);
+    };
+    await unaBozzaEInvia(true);
+    await unaBozzaEInvia(false);
+    const dopo = await d.evaluate(async () => {
+      const c = await import('./modules/bolle/coda.js');
+      const righe = (await c.elenca()).filter(r => r.stato !== 'bozza');
+      return { scattate: c.contatoriOggi().scattate, numeri: righe.map(r => r.progressivo).sort((a, b) => a - b) };
+    });
+    registro.controlla('2 bolle (una col doppio tocco): «scattate» 2 e numeri 1, 2 senza buchi', dopo.scattate === 2 && JSON.stringify(dopo.numeri) === '[1,2]', JSON.stringify(dopo));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
