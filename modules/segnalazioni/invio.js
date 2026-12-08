@@ -106,6 +106,9 @@ const motore = creaMotore({
   coda,
   conservaUltime: () => impostazioniSegnalazioni().conservaUltime,
   inviaRecord: record => inviaSingola(record),
+  // I passi di una segnalazione partono nell'ordine in cui sono stati fatti,
+  // anche quando uno aspetta i 5 secondi di «Annulla» (dalla 0.62.0).
+  filaDi: record => record.idSegnalazione,
   async segnaInviato(record, risposta) {
     record.idRiga = risposta.id || null;
     record.esitoServer = risposta.rifiutato || (risposta.giaPresente ? 'gia_presente' : 'ok');
@@ -132,7 +135,7 @@ const motore = creaMotore({
   },
 });
 
-export const { alCambiamento, avvia, riprova } = motore;
+export const { alCambiamento, avvia, riprova, notifica } = motore;
 
 // Le foto viaggiano con un nome che il server usa per l'allegato: le prime otto
 // lettere dell'idClient e il numero della foto. Diverse fra loro nello stesso

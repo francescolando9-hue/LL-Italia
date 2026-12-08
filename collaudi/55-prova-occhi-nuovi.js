@@ -431,51 +431,111 @@ module.exports = {
 
     // --- «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» ----------------------------
     // Francesco, 08/12/2026 23:40. Il passo è salvato subito con `partireDopo`;
-    // il motore lo lascia fermo, «Annulla» lo ritira. Numeri: arrivi al flow finto
-    // per idSegnalazione, elementi in coda, contatore «fatti».
-    registro.titolo('«Annulla»: ritirato entro 5 s → 0 arrivi; allo scadere → 1; pagina chiusa prima → 1');
+    // il motore lo lascia fermo, «Annulla» lo ritira. Dall'interfaccia (revisione
+    // B, 7): si tocca «Passa» nella scheda e «Annulla» nella conferma. Numeri:
+    // arrivi al flow finto per segnalazione, righe «Da inviare», contatore.
+    registro.titolo('«Annulla»: dall\'interfaccia ritirato → 0 arrivi; senza tocco → 1; pagina ricaricata → 1; ordine; gara col motore');
     const A5 = await apri({ autore: 'Paolo Sanzarello' });
     const a5 = A5.pagina;
-    await vai(a5, '#/segnalazioni');
-    const arrivi5 = id => flow.stato.ricevuti.filter(r => r && r.idSegnalazione === id && (r.azione === 'passaggio' || r.azione === 'chiusura')).length;
-    const accoda5 = (id, azione, ms) => a5.evaluate(async ({ id, azione, ms }) => {
-      const c = await import('./modules/segnalazioni/coda.js');
-      if (typeof c.ritira !== 'function') return null;
-      const i = await import('./modules/segnalazioni/invio.js');
-      const prima = c.contatoriOggi().scattate;
-      const p = await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione, passaA: azione === 'passaggio' ? 'Riunione' : '', testo: 'prova', partireDopo: Date.now() + ms, foto: [] });
-      i.avvia();
-      return { idPasso: p.id, prima };
-    }, { id, azione, ms });
-    const id1 = '00000000-0000-4000-8000-000000005001';
-    const p1 = await accoda5(id1, 'passaggio', 5000);
+    const idSeg5 = n => `00000000-0000-4000-8000-00000000500${n}`;
+    const seg5 = n => ({
+      id: 500 + n, idSegnalazione: idSeg5(n), titolo: `Annulla ${n}`, commessa: 'MAR', ambito: 'Alloggio', piano: '', unita: '1A', parteComune: '',
+      testo: `Annulla ${n}`, apertaDa: 'Enzo Santovito', apertaIl: '20261208100000', stato: 'Aperta', toccaA: 'Paolo Sanzarello',
+      ultimoIntervento: '20261208100000', ultimoOperatore: 'Enzo Santovito', ultimaNota: '', chiusaDa: '', chiusaIl: '', numeroFoto: 0,
+    });
+    await a5.evaluate(el => localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: el })),
+      [1, 2, 4].map(seg5));
+    const arrivi5 = (id, azioni = ['passaggio', 'chiusura']) => flow.stato.ricevuti.filter(r => r && r.idSegnalazione === id && azioni.includes(r.azione)).length;
+    const scattate5 = () => a5.evaluate(async () => (await import('./modules/segnalazioni/coda.js')).contatoriOggi().scattate);
+    const passa5 = async n => {
+      await vai(a5, `#/segnalazioni/scheda?id=${idSeg5(n)}`);
+      await a5.waitForSelector('#passa', { timeout: 10000 });
+      await a5.selectOption('#a-passa', { index: 1 });
+      await a5.fill('#a-testo', 'Passa');
+      await a5.click('#passa');
+      await a5.waitForSelector('#conferma-annulla', { timeout: 5000 }).catch(() => {});
+    };
+    // 1. Ritirato dall'interfaccia dopo 1 s.
+    const primaScattate = await scattate5();
+    await passa5(1);
     await a5.waitForTimeout(1000);
-    const r1 = p1 && await a5.evaluate(async ({ idPasso, prima }) => {
-      const c = await import('./modules/segnalazioni/coda.js');
-      const r = await c.ritira(idPasso);
-      return { esito: r.esito, restano: (await c.elenca()).filter(x => x.id === idPasso).length, fatti: c.contatoriOggi().scattate - prima };
-    }, p1);
-    await a5.waitForTimeout(5500);
-    registro.controlla('ritirato dopo 1 s: esito «ritirato», 0 in coda, «fatti» +0, 0 arrivi dopo 6,5 s',
-      Boolean(r1) && r1.esito === 'ritirato' && r1.restano === 0 && r1.fatti === 0 && arrivi5(id1) === 0, `${JSON.stringify(r1)} · arrivi ${arrivi5(id1)}`);
-    const id2 = '00000000-0000-4000-8000-000000005002';
-    const p2 = await accoda5(id2, 'chiusura', 2000);
-    await a5.waitForTimeout(500);
-    const prima2 = arrivi5(id2);
-    await a5.waitForTimeout(3500);
-    const tardi2 = p2 && await a5.evaluate(async ({ idPasso }) => (await (await import('./modules/segnalazioni/coda.js')).ritira(idPasso)).esito, p2);
-    registro.controlla('non ritirato: 0 arrivi prima dei 2 s, 1 dopo; «Annulla» dopo dice «partito»',
-      Boolean(p2) && prima2 === 0 && arrivi5(id2) === 1 && tardi2 === 'partito', `prima ${prima2} · dopo ${arrivi5(id2)} · ${tardi2}`);
-    const id3 = '00000000-0000-4000-8000-000000005003';
-    const p3 = await accoda5(id3, 'passaggio', 3000);
-    await a5.reload();
+    await a5.click('#conferma-annulla');
+    await a5.waitForSelector('#conferma-fatto[data-esito]', { timeout: 5000 }).catch(() => {});
+    const dopoTocco = await a5.evaluate(async () => {
+      const c = document.querySelector('#conferma-fatto');
+      const v = document.querySelector('#vista').getBoundingClientRect();
+      const r = c ? c.getBoundingClientRect() : null;
+      return {
+        esito: c ? c.dataset.esito : '', testo: c ? c.textContent.trim() : '', pagina: location.hash,
+        sopraLaVista: Boolean(r) && r.bottom <= v.top + 1,
+        daInviare: document.querySelectorAll('#segn-coda a, #segn-coda li').length,
+      };
+    });
     await a5.waitForTimeout(6000);
-    registro.controlla('pagina ricaricata prima dello scadere: il passo parte una volta (1 arrivo)', Boolean(p3) && arrivi5(id3) === 1, `arrivi ${arrivi5(id3)}`);
+    const fraseRitirato = await a5.evaluate(async () => (await import('./modules/segnalazioni/annulla.js')).FRASI_ANNULLA.ritirato);
+    registro.controlla('ritirato dall\'interfaccia: «Annullato…», elenco senza «Da inviare», conferma sopra la vista, 0 arrivi dopo 7 s, «scattate» come prima',
+      dopoTocco.esito === 'ritirato' && dopoTocco.testo === fraseRitirato && dopoTocco.daInviare === 0 && dopoTocco.sopraLaVista
+      && /#\/segnalazioni$/.test(dopoTocco.pagina) && arrivi5(idSeg5(1)) === 0 && (await scattate5()) === primaScattate,
+      `${JSON.stringify(dopoTocco)} · arrivi ${arrivi5(idSeg5(1))} · scattate ${primaScattate}→${await scattate5()}`);
+    // 2. Senza tocco: fermo fino ai 5 s, poi parte una volta; la conferma resta, senza «Annulla».
+    await passa5(2);
+    await a5.waitForTimeout(3000);
+    const prima2 = arrivi5(idSeg5(2));
+    await a5.waitForTimeout(4000);
+    const conferma2 = await a5.evaluate(() => ({ testo: (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '', annulla: Boolean(document.querySelector('#conferma-annulla')) }));
+    registro.controlla('senza tocco: 0 arrivi a 3 s, 1 a 7 s; resta «Passata a …» senza «Annulla»',
+      prima2 === 0 && arrivi5(idSeg5(2)) === 1 && /^Passata a .+\.$/.test(conferma2.testo) && !conferma2.annulla,
+      `prima ${prima2} · dopo ${arrivi5(idSeg5(2))} · ${JSON.stringify(conferma2)}`);
+    // 3. Pagina ricaricata prima dello scadere: il passo resta salvato e parte una volta.
+    await passa5(4);
+    await a5.waitForTimeout(1000);
+    await a5.reload();
+    await a5.waitForTimeout(7000);
+    registro.controlla('pagina ricaricata prima dello scadere: il passo parte una volta (1 arrivo)', arrivi5(idSeg5(4)) === 1, `arrivi ${arrivi5(idSeg5(4))}`);
+    // 4. Ordine (revisione B, 2): una chiusura in attesa e una riapertura subito
+    // dopo, sulla stessa segnalazione: la riapertura aspetta la chiusura.
+    const ordine = await a5.evaluate(async id => {
+      const c = await import('./modules/segnalazioni/coda.js');
+      const i = await import('./modules/segnalazioni/invio.js');
+      await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'chiusura', testo: 'chiusa', partireDopo: Date.now() + 3000, foto: [] });
+      await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'riapertura', testo: 'riaperta', foto: [] });
+      i.avvia();
+      return true;
+    }, idSeg5(5));
+    await a5.waitForTimeout(1500);
+    const riapPrima = arrivi5(idSeg5(5), ['riapertura']);
+    await a5.waitForTimeout(4500);
+    const sequenza = flow.stato.ricevuti.filter(r => r && r.idSegnalazione === idSeg5(5)).map(r => r.azione);
+    registro.controlla('stessa segnalazione: la riapertura non passa davanti alla chiusura in attesa (0 a 1,5 s, poi chiusura → riapertura)',
+      ordine && riapPrima === 0 && sequenza.join(',') === 'chiusura,riapertura', `a 1,5 s ${riapPrima} · ${sequenza.join(',')}`);
+    // 5. Gara col motore (revisione B, 1): preso dal motore → «Annulla» non ritira;
+    // ritirato → il motore non lo prende e non lo ricrea.
+    const gara = await a5.evaluate(async ([idA, idB]) => {
+      const c = await import('./modules/segnalazioni/coda.js');
+      if (typeof c.prendiPerInvio !== 'function') return null;
+      const a = await c.accoda({ idSegnalazione: idA, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'passaggio', passaA: 'Riunione', testo: 'a', partireDopo: Date.now() + 8000, foto: [] });
+      const recA = (await c.elenca()).find(r => r.id === a.id);
+      const presoA = await c.prendiPerInvio({ ...recA, stato: 'invio' });
+      const ritiroA = (await c.ritira(a.id)).esito;
+      const restaA = (await c.elenca()).filter(r => r.id === a.id).length;
+      const b = await c.accoda({ idSegnalazione: idB, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'passaggio', passaA: 'Riunione', testo: 'b', partireDopo: Date.now() + 8000, foto: [] });
+      const recB = (await c.elenca()).find(r => r.id === b.id);
+      const ritiroB = (await c.ritira(b.id)).esito;
+      const presoB = await c.prendiPerInvio({ ...recB, stato: 'invio' });
+      const restaB = (await c.elenca()).filter(r => r.id === b.id).length;
+      const sparito = (await c.ritira(b.id)).esito;
+      return { presoA, ritiroA, restaA, ritiroB, presoB, restaB, sparito };
+    }, [idSeg5(6), idSeg5(7)]);
+    registro.controlla('preso dal motore → «partito» e il passo resta; ritirato → il motore non lo prende né lo ricrea; ritirato due volte → «sparito»',
+      Boolean(gara) && gara.presoA === true && gara.ritiroA === 'partito' && gara.restaA === 1
+      && gara.ritiroB === 'ritirato' && gara.presoB === false && gara.restaB === 0 && gara.sparito === 'sparito', JSON.stringify(gara));
+    // 6. Una frase per caso.
     const frasi5 = await a5.evaluate(async () => {
       const m = await import('./modules/segnalazioni/annulla.js').catch(() => ({}));
-      return m.FRASI_ANNULLA ? [m.FRASI_ANNULLA.passaggio('Riunione'), m.FRASI_ANNULLA.chiusura(), m.FRASI_ANNULLA.ritirato, m.FRASI_ANNULLA.partito] : [];
+      const f = m.FRASI_ANNULLA;
+      return f ? [f.passaggio('Riunione'), f.chiusura(), f.ritirato, f.partito, f.sparito, f.errore({ motivo: 'x' })] : [];
     });
-    registro.controlla('una frase per caso: passata, chiusa, annullato, troppo tardi', frasi5.length === 4 && new Set(frasi5).size === 4, frasi5.join(' | '));
+    registro.controlla('una frase per caso: passata, chiusa, annullato, troppo tardi, non più sul dispositivo, coda illeggibile', frasi5.length === 6 && new Set(frasi5).size === 6, frasi5.join(' | '));
 
     // --- 24 «Fotografa» in tutta l'app (Francesco, 08/12/2026 23:40) -------------------------
     registro.titolo('24 «Fotografa» al posto di «Scatta» e «Scatta foto»');
@@ -488,6 +548,19 @@ module.exports = {
     });
     registro.controlla('Foto: il pulsante dice «📷 Fotografa»', foto24 === '📷 Fotografa', `«${foto24}»`);
     registro.controlla('nelle frasi d\'errore nessun «Scatta foto»', !/Scatta foto/.test(frasi24) && /Fotografa/.test(frasi24));
+    // Revisione B, 6: «Scatta» nei testi a video di tutta l'app (righe di commento escluse).
+    const scatta24 = await P4.pagina.evaluate(async file => {
+      const trovati = [];
+      for (const f of file) {
+        const testo = await (await fetch(`./${f}`)).text();
+        testo.split('\n').forEach((riga, i) => {
+          if (/^\s*(\/\/|\*|\/\*)/.test(riga)) return;
+          if (/['"`>]\s*Scatta\b|aria-label="Scatta"|\bScatta (una|foto)/.test(riga)) trovati.push(`${f}:${i + 1}`);
+        });
+      }
+      return trovati;
+    }, ['core/fotocamera.js', 'core/errori.js', 'modules/bolle/index.js', 'modules/foto/index.js', 'modules/segnalazioni/index.js', 'modules/segnalazioni/immagini.js']);
+    registro.controlla('nessun «Scatta» a video: fotocamera interna, Bolle, Foto, Segnalazioni', scatta24.length === 0, scatta24.join(', '));
 
     // --- Momento 8, revisore: la pagina corretta non si unisce alla bolla di prima --------
     registro.titolo('Momento 8: una bolla mandata su MNG e corretta su MAR sono due righe');

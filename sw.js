@@ -36,6 +36,7 @@ const RISORSE = [
   './core/fotocamera.js',
   './core/dispositivo.js',
   './core/errori.js',
+  './core/conferma.js',
   './core/orario.js',
   './core/exif.js',
   './core/byte.js',

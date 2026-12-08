@@ -373,6 +373,25 @@ body {
 
 .avviso-noscript { padding: 24px; text-align: center; }
 
+/* Conferma dopo il tocco (P13, riga C17 del rinnovo; core/conferma.js): sopra
+   la vista, nel flusso; alta almeno 56, spunta di 24 in `app-ok`, testo 17/600.
+   «Annulla N» a destra, alto 56, finché dura. */
+.conferma-fatto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.conferma-segno { flex: none; font-size: 24px; line-height: 1; color: var(--app-ok); }
+.conferma-testo { flex: 1 1 auto; min-width: 0; }
+.conferma-fatto .conferma-annulla { flex: none; width: auto; min-height: 56px; margin: 0; padding: 8px 16px; }
+.conferma-secondi { display: inline-block; min-width: 1ch; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
 /* L'avviso in cima ai moduli (dalla 0.41.0): compare solo quando un elemento
    della coda non è arrivato 10 minuti dopo esserci entrato. È un pulsante —
    un tocco porta alla coda — e dice il caso a parole, una riga per caso. */

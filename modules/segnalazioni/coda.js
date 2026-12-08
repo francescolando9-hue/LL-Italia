@@ -143,6 +143,9 @@ export function accoda(dati) {
   if (Number(dati.partireDopo) > 0) {
     for (const r of [passo, todo, ...foto]) if (r) r.partireDopo = Number(dati.partireDopo);
   }
+  // Il giorno dei contatori a cui il passo è stato aggiunto: «Annulla» lo
+  // toglie solo da quel giorno.
+  passo.giornoContatori = oggi();
   return transazione('readwrite', store => {
     store.add(passo);
     if (todo) store.add(todo);
@@ -169,25 +172,60 @@ export function elimina(id) {
   return transazione('readwrite', store => store.delete(id));
 }
 
-// «Annulla» (dalla 0.62.0): ritira un passo che aspetta ancora di partire, con
-// il suo to do e le sue foto, e toglie dai contatori quello che aveva aggiunto.
-// Il margine evita la gara col motore, che lo prende allo scadere: sotto i
-// MARGINE_RITIRO_MS restanti il passo si considera partito.
-export const MARGINE_RITIRO_MS = 300;
-export async function ritira(idPasso, ora = Date.now()) {
-  const tutti = await elenca();
-  const passo = tutti.find(r => r.id === idPasso);
-  if (!passo) return { esito: 'sparito' };
-  if (passo.stato !== 'in_coda' || !(Number(passo.partireDopo) - ora > MARGINE_RITIRO_MS)) return { esito: 'partito' };
-  const accessori = tutti.filter(r => r.idPasso === idPasso);
-  await transazione('readwrite', store => {
-    store.delete(idPasso);
-    for (const r of accessori) store.delete(r.id);
+// «Annulla» (dalla 0.62.0): ritira un passo che non è ancora partito, con il
+// suo to do e le sue foto, e toglie dai contatori quello che aveva aggiunto.
+// Controllo e cancellazione stanno in UNA transazione, e il motore prende un
+// elemento con `prendiPerInvio`, anche lei una transazione sola: IndexedDB le
+// mette in fila, quindi o il passo è ancora «in_coda» e si ritira, o il motore
+// l'ha già preso e non si tocca. Niente margine di tempo: decide lo stato.
+// Esiti: 'ritirato'; 'partito' (il motore l'ha preso o è arrivato); 'sparito'
+// (non è più in coda: già potato dopo l'arrivo, o tolto a mano).
+export function ritira(idPasso) {
+  return transazione('readwrite', store => {
+    const esito = { esito: 'sparito', foto: 0, giorno: '' };
+    const richiesta = store.get(idPasso);
+    richiesta.onsuccess = () => {
+      const passo = richiesta.result;
+      if (!passo) return;
+      if (passo.stato !== 'in_coda') { esito.esito = 'partito'; return; }
+      esito.giorno = passo.giornoContatori || '';
+      const accessori = store.index('idSegnalazione').getAll(passo.idSegnalazione);
+      accessori.onsuccess = () => {
+        for (const r of accessori.result.filter(x => x.idPasso === idPasso && x.stato !== 'inviata')) {
+          store.delete(r.id);
+          if (r.azione === AZIONE_FOTO) esito.foto += 1;
+        }
+        store.delete(idPasso);
+        esito.esito = 'ritirato';
+      };
+    };
+    return esito;
+  }).then(esito => {
+    // I contatori sono del giorno: un passo di ieri ritirato dopo mezzanotte
+    // non toglie niente a oggi.
+    if (esito.esito === 'ritirato' && esito.giorno === oggi()) {
+      decrementa('fatti', 1);
+      if (esito.foto > 0) decrementa('foto', esito.foto);
+    }
+    return esito;
   });
-  incrementa('fatti', -1);
-  const foto = accessori.filter(r => r.azione === AZIONE_FOTO).length;
-  if (foto > 0) incrementa('foto', -foto);
-  return { esito: 'ritirato', foto };
+}
+
+// Il motore (core/coda-invio.js) prende un elemento per inviarlo solo se c'è
+// ancora ed è da inviare: controllo e scrittura in una transazione sola, così
+// un «Annulla» arrivato nel frattempo vince e il passo non viene ricreato.
+export function prendiPerInvio(record) {
+  return transazione('readwrite', store => {
+    const esito = { preso: false };
+    const richiesta = store.get(record.id);
+    richiesta.onsuccess = () => {
+      const attuale = richiesta.result;
+      if (!attuale || (attuale.stato !== 'in_coda' && attuale.stato !== 'errore')) return;
+      store.put(record);
+      esito.preso = true;
+    };
+    return esito;
+  }).then(esito => esito.preso);
 }
 
 // Dopo la conferma del server le foto non servono più sul telefono: stanno
@@ -234,6 +272,17 @@ function leggiContatori() {
 function incrementa(campo, quanti) {
   const dati = leggiContatori();
   dati[campo] = (dati[campo] || 0) + quanti;
+  try {
+    localStorage.setItem(CHIAVE_CONTATORI, JSON.stringify(dati));
+  } catch {
+    // Un contatore non salvato non fa perdere niente.
+  }
+}
+
+// Mai sotto zero: un contatore azzerato a mano non diventa negativo.
+function decrementa(campo, quanti) {
+  const dati = leggiContatori();
+  dati[campo] = Math.max(0, (dati[campo] || 0) - quanti);
   try {
     localStorage.setItem(CHIAVE_CONTATORI, JSON.stringify(dati));
   } catch {

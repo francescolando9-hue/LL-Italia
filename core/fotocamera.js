@@ -199,7 +199,7 @@ export function fotocameraDisponibile() {
 // fotocamera non disponibile solleva un errore con un messaggio leggibile:
 // chi chiama deve poter ripiegare sulla fotocamera di sistema.
 export async function apriFotocamera(opzioni = {}) {
-  const titolo = opzioni.titolo || 'Scatta';
+  const titolo = opzioni.titolo || 'Fotografa';
   const suggerimento = opzioni.suggerimento || '';
   if (!fotocameraDisponibile()) {
     throw new Error('Questo telefono non consente la fotocamera dentro l’app');
@@ -229,7 +229,7 @@ export async function apriFotocamera(opzioni = {}) {
     <div class="fotocamera-rullino"></div>
     <div class="fotocamera-comandi">
       <button type="button" class="btn btn-successo fotocamera-fine" disabled>Fine</button>
-      <button type="button" class="fotocamera-scatta" aria-label="Scatta"><span></span></button>
+      <button type="button" class="fotocamera-scatta" aria-label="Fotografa"><span></span></button>
       <span class="fotocamera-spazio" aria-hidden="true"></span>
     </div>
   `;
