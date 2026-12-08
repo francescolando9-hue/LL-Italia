@@ -41,6 +41,8 @@ import { riassumi } from '../src/validazione.js';
 import { creaLettoreCopie, percorsoNellaRaccolta } from '../src/copia-fattura.js';
 import { creaListaFinta } from './lista-finta.js';
 import { creaListaValidazioniFinta } from './lista-validazioni-finta.js';
+import { creaListaEsitiRighe } from '../src/lista-esiti-righe.js';
+import { creaListaEsitiRigheFinta, righeDiProva } from './lista-esiti-righe-finta.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0600';
 const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
@@ -111,8 +113,12 @@ async function ambiente() {
       return { byte: new Uint8Array(byte) };
     },
   });
+  // Gli esiti per riga (dalla 0.61.0): righe inventate, scritte qui come le
+  // scriverebbe il giro.
+  const rfinta = creaListaEsitiRigheFinta();
+  const righe = creaListaEsitiRighe({ sito: SITO, chiama: rfinta.chiama, ora: () => orologio });
   const sf = creaStatoFatture({
-    identita, lista, validazioni, copie, token: TOKEN,
+    identita, lista, validazioni, copie, righe, token: TOKEN,
     registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), accesso: t => accessi.push(t), ora: () => orologio,
   });
   const chiama = async (devX, azione, parametri) => {
@@ -122,7 +128,7 @@ async function ambiente() {
   // K1: una fattura di un fornitore con molte fatture, a metà dell'elenco.
   const K1 = finta.righe[3000].Chiave;
   return {
-    finta, vfinta, identita, F, G, D, R, senzaPersona, sf, chiama, registro, accessi, id, K1, copieFinte, lista, validazioni,
+    finta, vfinta, rfinta, identita, F, G, D, R, senzaPersona, sf, chiama, registro, accessi, id, K1, copieFinte, lista, validazioni,
   };
 }
 
@@ -382,6 +388,31 @@ test('la copia: a chi è girata sì, agli altri no e senza leggere niente; le pr
   assert.equal(f.stato, 200, 'chi amministra legge qualsiasi fattura');
 });
 
+// Dalla 0.61.0 (decisione di Francesco del 08/12/2026: «Tutti dovrebbero
+// poterle vedere»): da «Cerca le fatture» chi ha il modulo Stato fatture legge
+// la copia di qualsiasi fattura, senza giro. Chi valida soltanto resta com'era.
+test('la copia da «Cerca»: chi ha Stato fatture sì, chi valida soltanto no, la persona disattivata no', async () => {
+  const env = await ambiente();
+  const k1 = env.finta.righe[3000];
+  const altra = env.finta.righe.find(r => r.Title !== k1.Title && r.Fattura);
+  const r = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.equal(r.stato, 200, 'chi ha Stato fatture legge una fattura non girata');
+  assert.equal(Buffer.from(r.binario.slice(0, 5)).toString(), '%PDF-');
+  assert.ok(env.accessi.some(a => a.startsWith('copia ') && a.includes('Lettrice Erre')), 'la lettura è nel registro');
+
+  const prima = env.copieFinte.letti.length;
+  const g = await env.chiama(env.G, 'copia', { chiave: altra.Chiave });
+  assert.deepEqual([g.stato, g.corpo.esito], [403, 'non_girata'], 'chi valida soltanto: solo le girate');
+  const p = await env.identita.persona(env.id('Lettrice Erre'));
+  await env.identita.salvaPersona({ ...p, attiva: false });
+  const spenta = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.deepEqual([spenta.stato, spenta.corpo.esito], [403, 'persona_non_attiva']);
+  await env.identita.salvaPersona({ ...p, attiva: true, moduli: ['bolle'] });
+  const senzaModulo = await env.chiama(env.R, 'copia', { chiave: altra.Chiave });
+  assert.equal(senzaModulo.stato, 403, 'senza il modulo Stato fatture no');
+  assert.equal(env.copieFinte.letti.length, prima, 'ai rifiutati nessuna lettura della copia');
+});
+
 test('la copia: i casi del file, ognuno col suo esito', async () => {
   const env = await ambiente();
   const senza = env.finta.righe.find(r => !r.Fattura);
@@ -422,4 +453,167 @@ test('riassumi: per coppia il giro e l\'ultima validazione; le righe di linea si
   const c = riassumi([r(1, '2026-12-08T10:00:00Z'), r(2, '2026-12-08T11:00:00Z', { esito: 'Va bene' }), r(3, '2026-12-08T11:00:00Z', { esito: 'Non va bene' }), r(4, '2026-12-08T12:00:00Z', { esito: 'Da rivedere', numeroLinea: 3 })]);
   assert.equal(c.length, 1);
   assert.deepEqual([c[0].giro.id, c[0].ultima.id], [1, 3], 'a parità di ora conta l\'ID più alto');
+});
+
+// --- 0.61.0: le righe colorate, il listino, il concordato e il SAL ----------------------
+// PREVISIONE, scritta prima di girarlo:
+//   - G apre K1 girata a lui: 5 righe, prima le 3 della fattura (1, 2, 3: verde,
+//     giallo, rosso, col motivo), poi le 2 voci del SAL 7 (12 e 12#2), col link al
+//     SAL sul sito; le righe di un'altra fattura non ci sono;
+//   - D (non girata) → 403 non_girata e 0 letture degli esiti;
+//   - un colore fuori elenco resta vuoto; un link al SAL fuori dal sito sparisce;
+//   - lista assente → la scheda si apre lo stesso (200), righe null, casoRighe
+//     righe_non_trovata, e la riga nel registro; un campo che manca →
+//     righe_campi_mancanti; nessuna scrittura sugli esiti, mai.
+test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concordato e il SAL', async () => {
+  const env = await ambiente();
+  const altra = env.finta.righe[3001].Chiave;
+  env.rfinta.stato.righe.push(...righeDiProva(env.K1, { sito: SITO, sal: true }), ...righeDiProva(altra, { sito: SITO, primoId: 100 }));
+  env.rfinta.stato.righe.push({ ...righeDiProva(env.K1, { sito: SITO, primoId: 200 })[0], NumeroLinea: '4', ChiaveRiga: `${env.K1}|4`, Colore: 'Viola', LinkSal: 'https://altro-sito.invalid/x.pdf' });
+  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
+  const lettePrima = env.rfinta.stato.richieste.length;
+  const d = await env.chiama(env.D, 'scheda', { chiave: env.K1 });
+  assert.deepEqual([d.stato, d.corpo.esito], [403, 'non_girata']);
+  assert.equal(env.rfinta.stato.richieste.length, lettePrima, '0 letture degli esiti per una fattura non girata');
+
+  const s = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
+  assert.equal(s.stato, 200);
+  assert.equal(s.corpo.casoRighe, undefined);
+  const righe = s.corpo.righe;
+  assert.deepEqual(righe.map(r => r.chiaveRiga.slice(env.K1.length)), ['|1', '|2', '|3', '|4', '|S7|12', '|S7|12#2']);
+  assert.deepEqual(righe.map(r => r.colore), ['Verde', 'Giallo', 'Rosso', '', 'Verde', 'Rosso']);
+  assert.ok(righe.every(r => r.motivo), 'ogni riga ha il motivo');
+  assert.deepEqual([righe[0].prezzoAtteso, righe[0].fontePrezzo, righe[0].dataPrezzo, righe[0].documentoConcordato, righe[0].paginaConcordato],
+    [100, 'Concordato', '2026-01-10', 'Listino di prova 2026', '3']);
+  assert.deepEqual([righe[2].differenza, righe[1].prezzoAtteso], [20, null]);
+  assert.deepEqual(righe[4].voceSal, { certificato: '7', riga: '12', ripetuta: null });
+  assert.deepEqual(righe[5].voceSal, { certificato: '7', riga: '12', ripetuta: 2 });
+  assert.equal(righe[4].linkSal, `${SITO}/CertificatiSal/sal-di-prova-7.pdf`);
+  assert.equal(righe[3].linkSal, '', 'un link fuori dal sito non passa');
+  assert.ok(!JSON.stringify(s.corpo).includes(altra), 'niente righe di altre fatture');
+  assert.ok(env.rfinta.stato.richieste.every(r => r.startsWith('GET ')), 'gli esiti si leggono e basta');
+  assert.ok(env.rfinta.stato.richieste.some(r => decodeURIComponent(r).includes(`$filter=Chiave eq '${env.K1}'`)), 'un filtro solo, su Chiave');
+
+  // F (amministra) le vede anche senza giro.
+  const f = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
+  assert.equal(f.corpo.righe.length, 6);
+
+  // La lista non risponde: la scheda si apre lo stesso, e dice perché.
+  env.rfinta.stato.guasto = 'non_trovata';
+  const senza = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
+  assert.deepEqual([senza.stato, senza.corpo.righe, senza.corpo.casoRighe], [200, null, 'righe_non_trovata']);
+  assert.ok(senza.corpo.fattura && senza.corpo.fattura.chiave === env.K1);
+  assert.ok(env.registro.some(x => x.startsWith('righe: ')));
+  env.rfinta.stato.guasto = 'soglia';
+  assert.equal((await env.chiama(env.G, 'scheda', { chiave: env.K1 })).corpo.casoRighe, 'righe_soglia');
+  env.rfinta.stato.guasto = '';
+  env.rfinta.stato.colonne.delete('Motivo');
+  const manca = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
+  assert.deepEqual([manca.stato, manca.corpo.casoRighe], [200, 'righe_campi_mancanti']);
+  // Nel registro le colonne che mancano, per nome, senza dati della fattura.
+  const riga = env.registro.filter(x => x.startsWith('righe: ')).pop();
+  assert.equal(riga, 'righe: campi mancanti nella lista EsitiRigheFatture: Motivo');
+});
+
+test('0.61.0 senza la lista degli esiti la scheda dice righe_non_configurate', async () => {
+  const env = await ambiente();
+  const sf = creaStatoFatture({ identita: env.identita, lista: env.lista, validazioni: env.validazioni, token: TOKEN, ora: () => orologio });
+  orologio += 1000;
+  const s = await sf.gestisci(richiesta(env.F, 'scheda', { chiave: env.K1 }));
+  assert.deepEqual([s.stato, s.corpo.righe, s.corpo.casoRighe], [200, null, 'righe_non_configurate']);
+});
+
+test('0.61.0 le righe a pagine: oltre 500 si leggono tutte fino al tetto, in ordine', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-1';
+  for (let i = 1; i <= 620; i += 1) rf.stato.righe.push({ ID: i, Chiave: chiave, NumeroLinea: 621 - i, ChiaveRiga: `${chiave}|${621 - i}`, Colore: 'Verde', Motivo: 'ok' });
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: rf.chiama });
+  const righe = await l.dellaFattura(chiave);
+  assert.equal(righe.length, 500, 'il tetto per fattura');
+  assert.deepEqual(righe.slice(0, 3).map(r => r.numeroLinea), [121, 122, 123]);
+  assert.ok(rf.stato.richieste.filter(r => r.includes('/items')).length >= 1);
+});
+
+// Troppe richieste (nota del Capo del 08/12/2026: alla prima scrittura grossa
+// di Fatture SharePoint ha risposto 429). Si aspetta il Retry-After e si
+// riprova una volta sola; poi `righe_occupata`, senza righe a metà.
+const listaConAttese = rf => {
+  const attese = [];
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: rf.chiama, attendi: async ms => { attese.push(ms); } });
+  return { l, attese };
+};
+const letture = rf => rf.stato.richieste.filter(r => r.includes('/items')).length;
+
+test('0.61.0 429: si aspetta il Retry-After e si riprova una volta, poi le righe intere', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-2';
+  rf.stato.righe.push(...righeDiProva(chiave, { sito: SITO }));
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = 3;
+  const { l, attese } = listaConAttese(rf);
+  const righe = await l.dellaFattura(chiave);
+  assert.equal(righe.length, 3);
+  assert.deepEqual(attese, [3000], 'l\'attesa è quella del Retry-After');
+  assert.equal(letture(rf), 2, 'una lettura e un solo nuovo tentativo');
+});
+
+test('0.61.0 429 due volte: righe_occupata, niente righe, nessun terzo tentativo', async () => {
+  const env = await ambiente();
+  env.rfinta.stato.righe.push(...righeDiProva(env.K1, { sito: SITO }));
+  env.rfinta.stato.troppe = 2;
+  env.rfinta.stato.riprovaDopo = 0;
+  const s = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
+  assert.equal(s.stato, 200, 'la scheda si apre lo stesso');
+  assert.deepEqual([s.corpo.righe, s.corpo.casoRighe], [null, 'righe_occupata']);
+  assert.equal(letture(env.rfinta), 2);
+  assert.equal(env.rfinta.stato.troppe, 0);
+  assert.ok(env.registro.some(x => /^righe: SharePoint GET 429 /.test(x)), env.registro.join(' | '));
+});
+
+test('0.61.0 429 sulla seconda pagina: nessuna riga a metà', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-3';
+  for (let i = 1; i <= 520; i += 1) rf.stato.righe.push({ ID: i, Chiave: chiave, NumeroLinea: String(i), ChiaveRiga: `${chiave}|${i}`, Colore: 'Giallo', Motivo: 'prova' });
+  // Con $top=500 e il tetto a 500 la seconda pagina non si legge: si abbassa il
+  // passo della finta per avere davvero due pagine.
+  const chiamaPiccola = async indirizzo => rf.chiama(indirizzo.replace('%24top=500', '%24top=300').replace('$top=500', '$top=300'));
+  rf.stato.troppe = 2;
+  rf.stato.troppeDopo = true;
+  rf.stato.riprovaDopo = 0;
+  const attese = [];
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: chiamaPiccola, attendi: async ms => { attese.push(ms); } });
+  await assert.rejects(l.dellaFattura(chiave), e => e.stato === 429);
+  assert.equal(letture(rf), 3, 'prima pagina, seconda, un solo nuovo tentativo');
+  assert.deepEqual(attese, [0]);
+});
+
+test('0.61.0 429 con un Retry-After oltre i 10 s: non si aspetta; senza Retry-After: 2 s', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const chiave = 'ZZPROVA001|TD01|2026|P-4';
+  rf.stato.righe.push(...righeDiProva(chiave, { sito: SITO }));
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = 120;
+  const a = listaConAttese(rf);
+  await assert.rejects(a.l.dellaFattura(chiave), e => e.stato === 429);
+  assert.deepEqual(a.attese, [], 'oltre il tetto non si aspetta: la scheda non resta ferma');
+  assert.equal(letture(rf), 1);
+  // Senza Retry-After: 2 s.
+  rf.stato.troppe = 1;
+  rf.stato.riprovaDopo = null;
+  const b = listaConAttese(rf);
+  assert.equal((await b.l.dellaFattura(chiave)).length, 3);
+  assert.deepEqual(b.attese, [2000]);
+});
+
+test('0.61.0 la lettura dei campi dice se Chiave è indicizzata', async () => {
+  const rf = creaListaEsitiRigheFinta();
+  const l = creaListaEsitiRighe({ sito: SITO, chiama: rf.chiama });
+  await l.controllaCampi();
+  assert.equal(l.chiaveIndicizzata(), true);
+  assert.ok(rf.stato.richieste.some(r => r.includes('Indexed')));
+  const rf2 = creaListaEsitiRigheFinta();
+  rf2.stato.indicizzate = new Set(['ID']);
+  const l2 = creaListaEsitiRighe({ sito: SITO, chiama: rf2.chiama });
+  await l2.controllaCampi();
+  assert.equal(l2.chiaveIndicizzata(), false);
 });

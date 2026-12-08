@@ -48,6 +48,16 @@ export {
   FINESTRA_MS, ALFABETO_CODICE, ordinato, improntaDi, chiavePubblica, firmaValida, nuovoCodice, creaNonceVisti, amministratoriDa,
 } from './identita.js';
 // Dalla 0.60.0 anche le azioni della validazione (src/validazione.js).
+// Una fattura «tutta UFF» (spese generali e tecniche): la commessa principale è
+// UFF e fra tutte le commesse non ce n'è un'altra. Il separatore di `Commesse`
+// non è fissato qui: vale qualsiasi carattere che non sia lettera, cifra o punto.
+export function tuttaUff(r) {
+  const uff = v => String(v || '').trim().toUpperCase() === 'UFF';
+  if (!uff(r.commessa)) return false;
+  const tutte = String(r.commesse || '').split(/[^A-Za-z0-9.]+/).filter(Boolean);
+  return tutte.every(uff);
+}
+
 export const AZIONI = ['chiedi', 'stato', 'abilita', 'revoca', 'elenco-telefoni', 'cerca', ...AZIONI_VALIDAZIONE];
 // La firma di prima (0.50.0–0.56.0), ancora accettata qui.
 export const VERSIONE_FIRMA = VERSIONE_FIRMA_STATO_FATTURE;
@@ -65,7 +75,7 @@ export const testoDaFirmareUnica = d => testoUnico(d, VERSIONE_UNICA);
 // `vecchiTelefoni` quella dello Stato fatture, letta solo per la migrazione.
 // `identita` si passa quando è condivisa con l'accesso e le segnalazioni.
 export function creaStatoFatture({
-  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
+  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, righe = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
 }) {
   const id = identita || creaIdentita({
     dispositivi: telefoni, vecchiTelefoni, amministratori, nonce, ora,
@@ -74,7 +84,7 @@ export function creaStatoFatture({
   // senza, le azioni della validazione rispondono `validazione_non_configurata`.
   // `copie` legge i PDF (src/copia-fattura.js) per l'azione `copia`.
   const validazione = validazioni ? creaValidazione({
-    lista, validazioni, identita: id, copie, ora,
+    lista, validazioni, identita: id, copie, righe, ora,
   }) : null;
   telefoni = id.dispositivi; // eslint-disable-line no-param-reassign
   const eAdmin = impronta => id.scorta.has(impronta);
@@ -187,12 +197,23 @@ export function creaStatoFatture({
       filtri.stato = String(p.stato);
     }
     if (Object.keys(filtri).length === 0) return risposta(400, { esito: 'filtro_mancante' });
+    if (p.senzaUff !== undefined && typeof p.senzaUff !== 'boolean') return risposta(400, { esito: 'payload_incompleto', campo: 'senzaUff' });
+    const senzaUff = p.senzaUff === true;
     if (p.continua !== undefined && p.continua !== '' && !lista.continuaValido(p.continua)) return risposta(400, { esito: 'payload_incompleto', campo: 'continua' });
     // Il registro: chi ha guardato cosa (non i risultati).
     log.accesso(`cerca impronta=${d.impronta} nome=${JSON.stringify(riga.Nome || '')}${c.firma ? ` persona=${JSON.stringify(c.firma)}` : ''} filtri=${JSON.stringify(filtri)}${p.continua ? ' (altre)' : ''}`);
     let esito;
     try {
       esito = await lista.cerca(filtri, p.continua || '');
+      // Dalla 0.61.0, al telefono (`senzaUff`): via le fatture tutte UFF. Una
+      // pagina rimasta vuota non dice niente: si legge la successiva, fino a 5.
+      if (senzaUff) {
+        esito = { ...esito, righe: esito.righe.filter(r => !tuttaUff(r)) };
+        for (let giri = 1; esito.righe.length === 0 && esito.continua && giri < 5; giri += 1) {
+          const dopo = await lista.cerca(filtri, esito.continua);
+          esito = { ...esito, righe: dopo.righe.filter(r => !tuttaUff(r)), continua: dopo.continua };
+        }
+      }
     } catch (e) {
       // Nessun fornitore o troppi: è la risposta, non un guasto della lista.
       if (e && e.esitoRicerca) return risposta(e.statoRicerca, { esito: e.esitoRicerca, cercato: e.cercato, ...(e.quanti ? { quanti: e.quanti } : {}) });

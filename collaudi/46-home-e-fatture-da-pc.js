@@ -326,7 +326,7 @@ module.exports = {
             sort: th.map(x => x.getAttribute('aria-sort') || ''),
             azione: Math.round(th[6].getBoundingClientRect().width),
             righe: [...document.querySelectorAll('#sf-elenco tr')].map(tr => ({
-              celle: [...tr.children].slice(0, 6).map(td => td.textContent.replace(/\s+/g, ' ').trim()),
+              celle: [...tr.children].slice(0, 6).map(td => { const k = td.cloneNode(true); k.querySelectorAll('.sf-pc-sotto').forEach(x => x.remove()); return k.textContent.replace(/\s+/g, ' ').trim(); }),
               pulsante: tr.children[6].querySelector('a') ? { testo: tr.children[6].textContent.trim(), href: tr.children[6].querySelector('a').getAttribute('href'), target: tr.children[6].querySelector('a').getAttribute('target'), h: Math.round(tr.children[6].querySelector('a').getBoundingClientRect().height) } : null,
               vuotaAzione: tr.children[6].innerHTML.trim() === '',
               h: Math.round(tr.getBoundingClientRect().height),

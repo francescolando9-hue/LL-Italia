@@ -30,6 +30,7 @@ import { firmaDi, ID_PERSONA } from './identita.js';
 import { CHIAVE_FATTURA, causaErroreLista } from './lista-stato-fatture.js';
 import { ESITI, NOTA_MAX, ID_EVENTO, causaErroreValidazioni } from './lista-validazioni.js';
 import { STATO_COPIA } from './copia-fattura.js';
+import { causaErroreRighe } from './lista-esiti-righe.js';
 
 export const AZIONI_VALIDAZIONE = ['validatori', 'gira', 'da-validare', 'scheda', 'valida', 'copia'];
 export const MODULO = 'validazione-fatture';
@@ -56,7 +57,9 @@ export function riassumi(righe) {
   return [...coppie.values()];
 }
 
-export function creaValidazione({ lista, validazioni, identita, copie = null, ora = () => Date.now() }) {
+// `righe` (dalla 0.61.0): la lista EsitiRigheFatture (src/lista-esiti-righe.js),
+// sola lettura; senza, la scheda arriva senza righe (`casoRighe`).
+export function creaValidazione({ lista, validazioni, identita, copie = null, righe: esitiRighe = null, ora = () => Date.now() }) {
   // Chi può usare la validazione, e perché no. `c` è il contesto dell'identità.
   function rifiutoDi(c) {
     if (c.amministra) return null;
@@ -216,6 +219,20 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, or
     } catch (e) {
       return guastoLista(e, log, 'lista');
     }
+    // Dalla 0.61.0 le righe colorate col motivo, il listino, il concordato e il
+    // SAL (EsitiRigheFatture, scritta dal giro). Dopo il controllo del giro,
+    // come la fattura. Se la lista non risponde la scheda si apre lo stesso, e
+    // dice perché le righe mancano.
+    let righeFattura = null;
+    let casoRighe = esitiRighe ? '' : 'righe_non_configurate';
+    if (esitiRighe) {
+      try {
+        righeFattura = await esitiRighe.dellaFattura(chiave);
+      } catch (e) {
+        log.registra('righe', e);
+        casoRighe = causaErroreRighe(e);
+      }
+    }
     // Sulla fattura girata a lei, chi valida vede anche le validazioni degli
     // altri (decisione di Francesco del 08/12, riferita dal Designer). La nota
     // del giro, invece, la legge solo la persona a cui è scritta (e chi amministra).
@@ -233,6 +250,8 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, or
       })),
       storico: tutte.filter(r => r.esito).map(r => ({ persona: r.persona, mia: mia(r.idPersona), esito: r.esito, nota: r.nota, quando: r.quando })),
       precedenti,
+      righe: righeFattura,
+      ...(casoRighe ? { casoRighe } : {}),
     });
   }
 
@@ -282,16 +301,24 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, or
   // la precedente deve essere dello stesso fornitore e non più recente. Il
   // controllo del giro si fa PRIMA di leggere la lista e il file.
   async function copia(d, c, log) {
-    const no = rifiutoDi(c);
-    if (no) return no;
-    if (!copie) return risposta(503, { esito: 'validazione_non_configurata' });
     const p = d.parametri || {};
+    const senzaGirata = p.girata === undefined || p.girata === null || p.girata === '';
+    // Dalla 0.61.0 (Francesco, 08/12/2026: «Tutti dovrebbero poterle vedere»):
+    // da «Cerca le fatture» chi ha il modulo Stato fatture legge la copia di
+    // qualsiasi fattura, come la trova nella ricerca. `statoFatture` è già
+    // falso per la persona disattivata. Chi valida soltanto: solo le girate.
+    const daCerca = senzaGirata && c.statoFatture;
+    if (!daCerca) {
+      const no = rifiutoDi(c);
+      if (no) return no;
+    }
+    if (!copie) return risposta(503, { esito: 'validazione_non_configurata' });
     const chiave = chiaveDi(p);
     if (!chiave) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
-    const girata = p.girata === undefined || p.girata === null || p.girata === '' ? chiave : chiaveDi({ chiave: p.girata });
+    const girata = senzaGirata ? chiave : chiaveDi({ chiave: p.girata });
     if (!girata) return risposta(400, { esito: 'payload_incompleto', campo: 'girata' });
     try {
-      if (!c.amministra && !(await giroA(girata, c.persona.id))) {
+      if (!c.amministra && !daCerca && !(await giroA(girata, c.persona.id))) {
         log.accesso(`copia rifiutata impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)}`);
         return risposta(403, { esito: 'non_girata' });
       }

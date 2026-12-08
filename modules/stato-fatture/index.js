@@ -231,6 +231,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
     vistaRicercaPc(el, info, {
+      // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
+      ...aiuti(),
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
@@ -359,7 +361,10 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     if (pulsante) pulsante.disabled = true;
     avviso(esito, '');
     try {
-      const r = await chiama('cerca', { ...filtri, ...(continua ? { continua } : {}) });
+      // Dalla 0.61.0 il telefono non mostra le fatture tutte UFF (Francesco,
+      // 08/12/2026: «UFF … non ha senso che mostri le sue fatture. Nella
+      // versione desktop invece si»): le toglie il server (`senzaUff`).
+      const r = await chiama('cerca', { ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
       if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;

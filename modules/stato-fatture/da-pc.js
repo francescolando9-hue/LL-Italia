@@ -23,6 +23,9 @@
 // Questo file non conosce il modulo: riceve da `index.js` ciò che gli serve
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
+import { creaColonnaPdf } from './validazione.js';
+import { creaManiglia } from './larghezze.js';
+
 // Le colonne che si ordinano. `verso` è l'ordine della colonna al clic (segno ↓,
 // «ordinata per questa»): il testo dalla A alla Z, date e importi dal più
 // recente o dal più alto. Come il master («col segno ↕ o ↓») c'è un verso solo:
@@ -39,6 +42,14 @@ export const COLONNE = [
   { chiave: 'pagataIl', titolo: 'Pagata il', tipo: 'data', verso: -1 },
 ];
 export const ORDINE_INIZIALE = 'data';
+
+// Le minime delle colonne quando si trascinano (Designer, 08/12/2026 20:34).
+// Importo e Stato non hanno un numero: la minima è la cifra e la pillola più
+// larghe della pagina, perché non si troncano mai. Le date non vanno a capo:
+// la loro minima è anche la data scritta intera. PDF accanto: almeno 420.
+export const MINIME_COLONNE = { fornitore: 120, numero: 90, data: 100, pagataIl: 100 };
+export const MINIMA_PDF = 420;
+const STACCO_DIVISA = 24;
 
 // Vuoto è ciò che a video diventa «—»: per le date anche una data che non è
 // ISO (la tabella non la sa scrivere, quindi non la può nemmeno ordinare).
@@ -115,19 +126,215 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
           <p id="sf-conta" class="sf-conta"></p>
           <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </div>
-        <section class="scheda sf-pc-tabella-scheda">
-          <table class="sf-tabella" id="sf-tabella">
-            <thead><tr id="sf-intestazioni"></tr></thead>
-            <tbody id="sf-elenco"></tbody>
-          </table>
-        </section>
-        <div id="sf-coda"></div>
-        <p class="tenue" id="sf-aggiornata"></p>
+        <div class="sf-pc-corpo" id="sf-corpo">
+          <div class="sf-pc-sinistra">
+            <section class="scheda sf-pc-tabella-scheda">
+              <table class="sf-tabella" id="sf-tabella">
+                <thead><tr id="sf-intestazioni"></tr></thead>
+                <tbody id="sf-elenco"></tbody>
+              </table>
+            </section>
+            <div id="sf-coda"></div>
+            <p class="tenue" id="sf-aggiornata"></p>
+          </div>
+          <section class="sf-pc-pdf nascosto" id="sf-pc-pdf" aria-label="La fattura">
+            <button type="button" class="btn btn-secondario sf-pc-torna" id="sf-pc-torna">‹ Torna ai risultati</button>
+            <div class="sf-v-fattura" id="sf-pc-pdf-colonna"></div>
+          </section>
+        </div>
       </div>
     </div>`;
 
   const pagina = el.querySelector('#sf-ricerca');
   const ancora = () => el.contains(pagina);
+
+  // --- Il PDF dentro l'app (dalla 0.61.0) ---------------------------------------------
+  // Francesco, 08/12/2026: «voglio rimanere nell'app»; indicazioni del Designer
+  // delle 20:05 (punto 2). «Apri la fattura» divide la pagina: a sinistra la
+  // tabella (760 da 1900 px, 580 sotto, senza «Pagata il» né la colonna azione,
+  // e sotto i 1900 senza «Data»), a destra la colonna del PDF, ferma mentre la
+  // tabella scorre. Con la pagina divisa si apre toccando la riga intera; anche
+  // le righe senza copia, che mostrano il caso. Sotto i 1280 px il PDF prende
+  // tutta l'area, con «‹ Torna ai risultati». «Chiudi la fattura» ed Esc tornano
+  // alla tabella intera allo stesso punto di scorrimento.
+  // Il PDF arriva dalla funzione (azione `copia`): dalla 0.61.0 lo dà a chiunque
+  // ha Stato fatture («Tutti dovrebbero poterle vedere», Francesco, 08/12).
+  const corpo = el.querySelector('#sf-corpo');
+  const zonaPdf = el.querySelector('#sf-pc-pdf');
+  let aperta = '';
+  // «Apri la scheda» nella riga del titolo, per chi lo ha nella tabella intera
+  // (Designer, 08/12 20:29): il giro di Francesco è cerca, guarda, gira.
+  const pdf = creaColonnaPdf(el.querySelector('#sf-pc-pdf-colonna'), c, {
+    amministra: Boolean(c.amministra), diretto: true, chiudi: () => chiudiPdf(),
+    apriScheda: c.amministra ? chiave => c.apriScheda(chiave) : null,
+  });
+  el.querySelector('#sf-pc-torna').addEventListener('click', () => chiudiPdf());
+
+  // --- Le larghezze a trascinamento (dalla 0.61.0) --------------------------------------
+  // Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+  // piacimento con un drag molto semplice». Due posti: lo stacco fra la tabella e
+  // il PDF (pagina divisa) e le intestazioni (tabella intera). Le misure stanno
+  // nel browser; i massimi lasciano alle altre la loro minima: mai scorrimento
+  // orizzontale.
+  const sinistra = el.querySelector('.sf-pc-sinistra');
+  const tabella = el.querySelector('#sf-tabella');
+  const w = x => x.getBoundingClientRect().width;
+  const visibili = sel => [...el.querySelectorAll(sel)].filter(x => x.getClientRects().length > 0);
+  const diviso = () => corpo.classList.contains('sf-pc-diviso');
+  // La misura naturale del contenuto più largo di una colonna, con l'imbottitura.
+  const naturale = chiave => {
+    const r = document.createRange();
+    let max = 0;
+    for (const x of visibili(`#sf-tabella .sf-col-${chiave}`)) {
+      const dentro = x.querySelector('.sf-ordina') || x;
+      r.selectNodeContents(dentro);
+      const pad = e => {
+        const s = getComputedStyle(e);
+        return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth);
+      };
+      max = Math.max(max, r.getBoundingClientRect().width + pad(dentro) + (dentro === x ? 0 : pad(x)));
+    }
+    return Math.ceil(max);
+  };
+  const minimaColonna = chiave => {
+    if (chiave === 'totale' || chiave === 'stato' || chiave === 'azione') return naturale(chiave);
+    const m = MINIME_COLONNE[chiave] || 90;
+    return chiave === 'data' || chiave === 'pagataIl' ? Math.max(m, naturale(chiave)) : m;
+  };
+  const chiaveDi = th => (th.className.match(/sf-col-([A-Za-z]+)/) || [])[1];
+  // La tabella divisa: la somma delle minime delle sue colonne, con l'imbottitura.
+  const minimaTabella = () => {
+    const th = visibili('#sf-intestazioni th');
+    const colonne = th.reduce((t, x) => t + w(x), 0);
+    return Math.ceil(th.reduce((t, x) => t + minimaColonna(chiaveDi(x)), 0) + (w(sinistra) - colonne));
+  };
+  corpo.style.position = 'relative';
+  creaManiglia(corpo, {
+    vista: 'cerca-divisa', nome: 'tabella', colonna: () => sinistra,
+    applica: px => (px === null ? corpo.style.removeProperty('--sf-larg-tabella') : corpo.style.setProperty('--sf-larg-tabella', `${Math.round(px)}px`)),
+    bordo: () => (diviso() && sinistra.getClientRects().length > 0 && w(sinistra) > 0 && zonaPdf.getClientRects().length > 0
+      ? sinistra.getBoundingClientRect().right - corpo.getBoundingClientRect().left + STACCO_DIVISA / 2 : null),
+    minimo: minimaTabella,
+    massimo: () => w(corpo) - STACCO_DIVISA - MINIMA_PDF,
+    osserva: [sinistra, zonaPdf], scorre: el, classe: 'sf-maniglia-stacco',
+  });
+  // Le intestazioni: la maniglia sul bordo destro, solo al passaggio; la colonna
+  // azione non ce l'ha. Con la pagina divisa no: lì conta lo stacco.
+  // Appena una colonna ha una misura scelta, la tabella passa a misure fisse
+  // (disponi): una colonna trascinata di 100 px si allarga di 100 px, e non di
+  // una parte decisa dal browser.
+  let testate = [];
+  const misure = {};
+  const intestazioniVisibili = () => visibili('#sf-intestazioni th');
+  function disponi() {
+    const th = [...el.querySelectorAll('#sf-intestazioni th')];
+    for (const x of th) x.style.width = '';
+    tabella.classList.remove('sf-tabella-misurata', 'sf-fornitore-largo');
+    if (diviso() || !Object.keys(misure).length) return;
+    // Le misure del browser, poi quelle scelte; ciò che manca o avanza lo danno
+    // o lo prendono le colonne senza misura scelta, mai sotto la loro minima.
+    const vis = intestazioniVisibili();
+    const fin = new Map(vis.map(x => [x, misure[chiaveDi(x)] || w(x)]));
+    const libere = vis.filter(x => !misure[chiaveDi(x)]);
+    let resto = w(tabella) - [...fin.values()].reduce((t, v) => t + v, 0);
+    if (resto < 0) {
+      for (const x of libere) {
+        const giu = Math.min(-resto, fin.get(x) - minimaColonna(chiaveDi(x)));
+        if (giu > 0) {
+          fin.set(x, fin.get(x) - giu);
+          resto += giu;
+        }
+        if (resto >= 0) break;
+      }
+    } else if (resto > 0) {
+      const prende = libere.find(x => chiaveDi(x) === 'fornitore') || libere.find(x => chiaveDi(x) === 'azione') || vis[vis.length - 1];
+      if (prende) fin.set(prende, fin.get(prende) + resto);
+    }
+    tabella.classList.add('sf-tabella-misurata');
+    if (misure.fornitore) tabella.classList.add('sf-fornitore-largo');
+    for (const [x, v] of fin) x.style.width = `${Math.floor(v)}px`;
+  }
+  function maniglieIntestazioni() {
+    for (const m of testate) m.togli();
+    testate = [];
+    for (const th of el.querySelectorAll('#sf-intestazioni th')) {
+      const chiave = chiaveDi(th);
+      if (!chiave || chiave === 'azione') continue;
+      testate.push(creaManiglia(th, {
+        vista: 'cerca-tabella', nome: chiave, colonna: () => th, classe: 'sf-maniglia-testa',
+        applica: px => {
+          if (px === null) delete misure[chiave];
+          else misure[chiave] = Math.round(px);
+          disponi();
+        },
+        bordo: () => (diviso() || !th.getClientRects().length ? null : w(th)),
+        minimo: () => minimaColonna(chiave),
+        // Le altre colonne scendono fino alla loro minima; quelle con una misura
+        // scelta la tengono.
+        massimo: () => w(tabella) - intestazioniVisibili().filter(x => x !== th)
+          .reduce((t, x) => t + (misure[chiaveDi(x)] || minimaColonna(chiaveDi(x))), 0),
+      }));
+    }
+  }
+  // Con la pagina divisa le misure della tabella intera non valgono; si
+  // rimettono alla chiusura.
+  function intestazioniDivise(si) {
+    // Le maniglie delle intestazioni si tolgono subito: quella dell'ultima
+    // colonna visibile uscirebbe dalla tabella.
+    if (si) {
+      disponi();
+      for (const m of testate) m.posa();
+    } else for (const m of testate) m.riadatta();
+  }
+  const scorrimento = () => el.scrollTop;
+  function evidenzia() {
+    for (const tr of el.querySelectorAll('#sf-elenco tr')) {
+      if (tr.dataset.chiave) tr.tabIndex = aperta ? 0 : -1;
+      const questa = Boolean(aperta) && tr.dataset.chiave === aperta;
+      tr.classList.toggle('sf-pc-riga-aperta', questa);
+      if (questa) tr.setAttribute('aria-current', 'true');
+      else tr.removeAttribute('aria-current');
+    }
+  }
+  function apriPdf(r) {
+    if (!r || !r.chiave) return;
+    if (aperta === r.chiave) return;
+    const primaVolta = !aperta;
+    if (primaVolta) tornaA = scorrimento();
+    aperta = r.chiave;
+    corpo.classList.add('sf-pc-diviso');
+    zonaPdf.classList.remove('nascosto');
+    intestazioniDivise(true);
+    evidenzia();
+    const fornitore = r.fornitore ? `<span class="sf-pc-pdf-fornitore"> · ${c.scappaHtml(r.fornitore)}</span>` : '';
+    pdf.mostra(r.chiave, r.chiave, `Fattura ${c.scappaHtml(r.numero || '—')}${fornitore}`, {
+      collegamento: r.fattura, senzaCopia: !c.copiaApribile(r.fattura),
+    });
+    if (primaVolta) document.addEventListener('keydown', esc);
+  }
+  let tornaA = 0;
+  function chiudiPdf() {
+    if (!aperta) return;
+    const riga = aperta;
+    aperta = '';
+    pdf.libera();
+    corpo.classList.remove('sf-pc-diviso');
+    zonaPdf.classList.add('nascosto');
+    intestazioniDivise(false);
+    document.removeEventListener('keydown', esc);
+    evidenzia();
+    el.scrollTop = tornaA;
+    const tr = [...el.querySelectorAll('#sf-elenco tr')].find(x => x.dataset.chiave === riga);
+    const fuoco = tr && (tr.querySelector('.sf-apri-pdf') || tr);
+    if (fuoco) fuoco.focus({ preventScroll: true });
+  }
+  function esc(e) {
+    if (!ancora()) {
+      document.removeEventListener('keydown', esc);
+      return;
+    }
+    if (e.key === 'Escape' && aperta) chiudiPdf();
+  }
 
   // --- Intestazioni: un pulsante per colonna, col segno dell'ordine
   function disegnaIntestazioni() {
@@ -147,26 +354,50 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         if (dopo) dopo.focus();
       });
     }
+    maniglieIntestazioni();
+    if (diviso()) intestazioniDivise(true);
   }
 
   const cella = (classe, testo) => `<td class="${classe}">${testo || T}</td>`;
   function disegnaTabella() {
     disegnaIntestazioni();
-    el.querySelector('#sf-elenco').innerHTML = ordinaRighe(righe, ordine).map(r => {
+    const ordinate = ordinaRighe(righe, ordine);
+    el.querySelector('#sf-elenco').innerHTML = ordinate.map((r, i) => {
       const copia = c.copiaApribile(r.fattura);
+      // Dalla 0.61.0 «Apri la fattura» apre il PDF dentro l'app (dalla funzione,
+      // per chiave). Una riga senza chiave tiene il collegamento di prima.
+      const apri = !copia ? ''
+        : r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-pdf" data-i="${i}">Apri la fattura</button>`
+          : `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>`;
       return `
-      <tr class="sf-pc-riga">
-        ${cella('sf-col-fornitore', r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : '')}
+      <tr class="sf-pc-riga"${r.chiave ? ` data-chiave="${c.scappaHtml(r.chiave)}" data-i="${i}"` : ''}>
+        ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
         ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
         ${cella('sf-col-data', c.dataIt(r.data))}
         <td class="sf-col-totale">${c.euro(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
-        <td class="sf-col-azione">${copia ? `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>
+        <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>
       </tr>`;
     }).join('');
     // Dalla 0.60.0, per chi amministra: la scheda della fattura (gira, valida).
     for (const b of el.querySelectorAll('.sf-apri-scheda')) b.addEventListener('click', () => c.apriScheda(b.dataset.chiave));
+    for (const b of el.querySelectorAll('.sf-apri-pdf')) b.addEventListener('click', () => apriPdf(ordinate[Number(b.dataset.i)]));
+    // Con la pagina divisa si apre toccando la riga intera (anche da tastiera).
+    for (const tr of el.querySelectorAll('#sf-elenco tr[data-chiave]')) {
+      const r = ordinate[Number(tr.dataset.i)];
+      tr.addEventListener('click', e => {
+        if (!corpo.classList.contains('sf-pc-diviso') || e.target.closest('button, a')) return;
+        apriPdf(r);
+      });
+      tr.addEventListener('keydown', e => {
+        if (corpo.classList.contains('sf-pc-diviso') && (e.key === 'Enter' || e.key === ' ') && e.target === tr) {
+          e.preventDefault();
+          apriPdf(r);
+        }
+      });
+    }
+    evidenzia();
   }
 
   async function carica(continua) {
@@ -184,7 +415,10 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       el.querySelector('#sf-tabella').classList.toggle('nascosto', righe.length === 0);
       el.querySelector('#sf-conta').textContent = righe.length === 0 ? 'Nessuna fattura con questi filtri.'
         : `${righe.length} ${righe.length === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
-      c.scriviFraseApertura(el, righe);
+      // Dalla 0.61.0 da PC le fatture si aprono dentro l'app, dalla funzione: la
+      // riga su dove si aprono (ufficio, account) non serve più. Resta al telefono.
+      // Si scrive (o si toglie) solo per le righe che tengono il collegamento.
+      c.scriviFraseApertura(el, righe.filter(r => !r.chiave));
       el.querySelector('#sf-coda').innerHTML = r.continua
         ? '<button class="btn btn-secondario sf-pc-altre" id="sf-altre" type="button">Altre</button>' : '';
       const altre = el.querySelector('#sf-altre');
@@ -219,6 +453,9 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       return;
     }
     filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+    // Una ricerca nuova chiude la fattura aperta: le righe cambiano.
+    chiudiPdf();
+    tornaA = 0;
     carica('');
   });
 }

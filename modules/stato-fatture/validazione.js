@@ -33,8 +33,11 @@
 // Niente copie (§2.2): le risposte vivono solo nella vista; il PDF è un Blob
 // in memoria, il suo indirizzo `blob:` si revoca quando si cambia fattura.
 //
-// Spazio per la 0.61.0: `#sf-righe-fattura`, vuoto e nascosto, fra la testa e
-// la validazione (righe colorate col motivo, listino, contratto, SAL).
+// Dalla 0.61.0 fra la testa e la validazione `#sf-righe-fattura`: le righe
+// colorate col motivo, il riferimento (listino, contratto) e il SAL (righe.js).
+
+import { creaManiglia } from './larghezze.js';
+import { righeHtml, collegaRighe } from './righe.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -305,16 +308,31 @@ async function pdfInPaginaNuova(c, parametri) {
 // La colonna della fattura: il PDF in una cornice, da un indirizzo `blob:` che
 // si revoca quando cambia. `mostra(quale, girata, descrizione)`: `girata` è la
 // fattura della scheda (per una precedente il server la controlla).
-function creaColonnaPdf(dove, c, { amministra = false } = {}) {
+// Dalla 0.61.0 (Francesco, 08/12: «voglio vedere il pdf aperto pulito»; Designer,
+// 20:05): il lettore del browser senza barra e senza miniature, col foglio alla
+// larghezza della cornice. I parametri vanno dopo il `#` dell'indirizzo `blob:`.
+// «Apri in una pagina nuova» apre invece il lettore intero (stampa, scarica).
+export const PDF_PULITO = '#toolbar=0&navpanes=0&view=FitH';
+
+// `amministra`: i casi «troppo pesante» e «non PDF» mostrano il collegamento
+// diretto (dalla 0.61.0 anche `diretto`, per «Cerca le fatture», dove il
+// collegamento c'era già per tutti). `chiudi` (dalla 0.61.0): il pulsante
+// «Chiudi la fattura» nella riga del titolo, con la sua azione.
+export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPerTutti = false, chiudi = null, apriScheda = null } = {}) {
   let url = '';
   let di = '';
+  let attuale = '';
   let turno = 0;
   dove.innerHTML = `
     <div class="sf-v-pdf-testa">
       <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
       <div class="sf-v-pdf-comandi">
-        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
-        <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+        ${apriScheda ? '<button type="button" class="btn btn-secondario" id="sf-pdf-scheda">Apri la scheda</button>' : ''}
+        <span class="sf-v-pdf-gruppo">
+          <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
+          <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
+          ${chiudi ? '<button type="button" class="btn btn-secondario" id="sf-pdf-chiudi">Chiudi la fattura</button>' : ''}
+        </span>
       </div>
     </div>
     <div id="sf-pdf-esito" aria-live="polite"></div>
@@ -322,6 +340,25 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
   const cornice = dove.querySelector('#sf-pdf');
   const esito = dove.querySelector('#sf-pdf-esito');
   const torna = dove.querySelector('#sf-pdf-torna');
+  // I pulsanti sono un gruppo solo (Designer, 08/12 20:34): su una riga se ci
+  // stanno; se no tutti a capo, uno sotto l'altro, allineati a destra. Mai una scala.
+  const comandi = dove.querySelector('.sf-v-pdf-comandi');
+  const impila = () => {
+    if (!comandi.isConnected) return;
+    comandi.classList.remove('sf-v-pdf-pila');
+    // Lo spazio è la riga del titolo intera (i pulsanti vanno sotto il titolo se
+    // non stanno accanto); serve la somma dei pulsanti visibili e degli stacchi.
+    const testa = comandi.parentElement;
+    const s = getComputedStyle(testa);
+    const spazio = testa.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const pulsanti = [...comandi.querySelectorAll('.btn')].filter(b => b.getClientRects().length > 0);
+    const serve = pulsanti.reduce((t, b) => t + b.getBoundingClientRect().width, 0) + 8 * Math.max(0, pulsanti.length - 1);
+    if (serve > spazio + 0.5) comandi.classList.add('sf-v-pdf-pila');
+  };
+  new ResizeObserver(() => requestAnimationFrame(impila)).observe(dove);
+  new MutationObserver(m => { if (m.some(x => x.target !== comandi)) requestAnimationFrame(impila); }).observe(comandi, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  if (chiudi) dove.querySelector('#sf-pdf-chiudi').addEventListener('click', () => chiudi());
+  if (apriScheda) dove.querySelector('#sf-pdf-scheda').addEventListener('click', () => { if (attuale) apriScheda(attuale); });
   let tornaA = null;
   torna.addEventListener('click', () => { if (tornaA) tornaA(); });
   // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
@@ -343,8 +380,11 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
     di = '';
   };
   return {
-    async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '' } = {}) {
+    // `senzaCopia` (dalla 0.61.0): la riga non ha la copia, si dice il caso
+    // senza chiederla alla funzione.
+    async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '', senzaCopia = false } = {}) {
       dove.querySelector('#sf-pdf-di').innerHTML = descrizione;
+      attuale = quale;
       tornaA = allaGirata;
       torna.classList.toggle('nascosto', !allaGirata);
       if (di === quale && url) return;
@@ -356,12 +396,13 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
       c.avviso(esito, 'Carico la fattura…', 'tenue');
       parametri = quale === girata ? { chiave: quale } : { chiave: quale, girata };
       try {
+        if (senzaCopia) throw Object.assign(new Error('copia_assente'), { caso: 'copia_assente' });
         const blob = await c.chiama('copia', parametri, { binario: true });
         if (mio !== turno || !dove.isConnected) return;
         url = URL.createObjectURL(blob);
         di = quale;
         c.avviso(esito, '');
-        cornice.src = url;
+        cornice.src = url + PDF_PULITO;
         cornice.classList.remove('nascosto');
         nuova.classList.remove('nascosto');
       } catch (e) {
@@ -374,8 +415,9 @@ function creaColonnaPdf(dove, c, { amministra = false } = {}) {
         }
         // «Troppo pesante» e «non PDF»: la funzione il file lo rifiuta; per
         // chi amministra il collegamento diretto, sotto la frase.
-        const diretto = caso.pagina === 'diretto' && amministra ? c.copiaApribile(collegamento) : '';
-        const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
+        const conDiretto = amministra || direttoPerTutti;
+        const diretto = caso.pagina === 'diretto' && conDiretto ? c.copiaApribile(collegamento) : '';
+        const frase = !conDiretto && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : c.FRASI[e.caso];
         esito.innerHTML = `<p class="avviso avviso-${caso.tipo}" data-caso="${c.scappaHtml(e.caso)}">${c.scappaHtml(frase)}</p>${
           diretto ? `<a class="btn btn-secondario sf-v-pagina-nuova" id="sf-pdf-pagina" href="${c.scappaHtml(diretto)}" target="_blank" rel="noopener noreferrer">Apri in una pagina nuova</a>` : ''}`;
         nuova.classList.toggle('nascosto', caso.pagina !== 'funzione');
@@ -415,6 +457,7 @@ function vistaDueColonne(el, c, opzioni) {
   const pdf = creaColonnaPdf(colonnaPdf, c, { amministra });
   const striscia = el.querySelector('#sf-striscia');
   let scheda = null;
+  const maniglie = larghezzeValidazione(colonne, el.querySelector('.sf-v-elenco'), destra, colonnaPdf);
   // La striscia: «☰ Elenco · N da fare», riapre l'elenco (e lo richiude).
   const disegnaStriscia = () => {
     const n = elenco ? elenco.daFare() : 0;
@@ -425,10 +468,12 @@ function vistaDueColonne(el, c, opzioni) {
   striscia.addEventListener('click', () => {
     colonne.classList.toggle('sf-v-elenco-aperto');
     disegnaStriscia();
+    maniglie.riadatta();
   });
   const vuota = () => {
     colonne.classList.remove('sf-v-aperta', 'sf-v-elenco-aperto');
     colonnaPdf.classList.add('nascosto');
+    maniglie.riadatta();
     destra.innerHTML = '<section class="scheda sf-v-scegli" id="sf-scegli"><h2>Scegli una fattura dall\'elenco.</h2></section>';
   };
   const elenco = creaElenco(el.querySelector('#sf-elenco-pezzo'), c, {
@@ -466,11 +511,63 @@ function vistaDueColonne(el, c, opzioni) {
     elenco.ridisegna();
     disegnaStriscia();
     destra.scrollTop = 0;
+    maniglie.riadatta();
   }
   if (chiaveAperta) apri(chiaveAperta);
   else vuota();
   disegnaStriscia();
   elenco.carica();
+}
+
+// --- Le larghezze a trascinamento (dalla 0.61.0) ------------------------------------
+// Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+// piacimento con un drag molto semplice». Due maniglie: fra l'elenco e ciò che
+// gli sta accanto, fra la scheda e il PDF. Le minime del Designer (08/12 20:34):
+// elenco 320, scheda 440, PDF 420; i massimi lasciano alle altre la minima,
+// quindi niente scorrimento orizzontale.
+export const MINIME_VALIDAZIONE = { elenco: 320, scheda: 440, pdf: 420 };
+const STACCO_VALIDAZIONE = 16;
+function larghezzeValidazione(colonne, elenco, destra, pdf) {
+  const M = MINIME_VALIDAZIONE;
+  const w = x => x.getBoundingClientRect().width;
+  const si = x => !x.classList.contains('nascosto') && x.getClientRects().length > 0 && w(x) > 0;
+  const aperta = () => colonne.classList.contains('sf-v-aperta');
+  // L'elenco intero (non la striscia da 56).
+  const elencoIntero = () => {
+    const pezzo = elenco.querySelector('#sf-elenco-pezzo');
+    return pezzo && pezzo.getClientRects().length > 0;
+  };
+  const visibili = () => [elenco, destra, pdf].filter(si).length;
+  const libero = () => w(colonne) - STACCO_VALIDAZIONE * (visibili() - 1);
+  const x = (col, quando) => () => (quando() ? col.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO_VALIDAZIONE / 2 : null);
+  const imposta = variabile => px => {
+    if (px === null) colonne.style.removeProperty(variabile);
+    else colonne.style.setProperty(variabile, `${Math.round(px)}px`);
+  };
+  colonne.style.position = 'relative';
+  const conElenco = creaManiglia(colonne, {
+    vista: 'validazione', nome: 'elenco', colonna: () => elenco, applica: imposta('--sf-larg-elenco'),
+    bordo: x(elenco, () => elencoIntero() && si(destra)),
+    minimo: M.elenco,
+    // Senza fattura aperta la scheda prende il resto (minima 440); aperta, la
+    // scheda ha la sua misura e il PDF, se c'è, prende il resto (minima 420).
+    massimo: () => libero() - (aperta() ? w(destra) + (si(pdf) ? M.pdf : 0) : M.scheda),
+    osserva: [elenco, destra, pdf],
+  });
+  const conScheda = creaManiglia(colonne, {
+    vista: 'validazione', nome: 'scheda', colonna: () => destra, applica: imposta('--sf-larg-scheda'),
+    bordo: x(destra, () => aperta() && si(pdf)),
+    minimo: M.scheda,
+    massimo: () => libero() - w(elenco) - M.pdf,
+    osserva: [elenco, destra, pdf],
+  });
+  return {
+    riadatta() {
+      conElenco.riadatta();
+      conScheda.riadatta();
+      conElenco.riadatta();
+    },
+  };
 }
 
 // --- La scheda (V2) ----------------------------------------------------------------
@@ -612,7 +709,7 @@ function creaScheda(radice, c, {
     corpo.innerHTML = `
       ${navigaHtml()}
       ${testaHtml(s)}
-      <section class="scheda nascosto" id="sf-righe-fattura" aria-hidden="true"></section>
+      ${righeHtml(c, s, { telefono })}
       ${persona ? validaHtml(s) : ''}
       ${storicoHtml(s)}
       ${precedentiHtml(s)}`;
@@ -654,6 +751,7 @@ function creaScheda(radice, c, {
     const apriFattura = radice.querySelector('#sf-apri-fattura');
     if (apriFattura) apriFattura.addEventListener('click', () => apriPdf(chiave));
     for (const b of radice.querySelectorAll('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
+    collegaRighe(radice);
     const altre = radice.querySelector('#sf-prec-altre');
     if (altre) {
       altre.addEventListener('click', () => {
