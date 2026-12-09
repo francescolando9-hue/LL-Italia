@@ -497,8 +497,22 @@ module.exports = {
     const ordine = await a5.evaluate(async id => {
       const c = await import('./modules/segnalazioni/coda.js');
       const i = await import('./modules/segnalazioni/invio.js');
-      await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'chiusura', testo: 'chiusa', partireDopo: Date.now() + 3000, foto: [] });
-      await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'riapertura', testo: 'riaperta', foto: [] });
+      // Il caso peggiore, reso fisso: i due passi nello stesso millisecondo, e
+      // l'uuid della riapertura che nell'archivio viene prima di quello della
+      // chiusura. Il caso che a volte era rosso diventa sempre lo stesso.
+      const oraVera = Date.now;
+      const uuidVero = crypto.randomUUID.bind(crypto);
+      const fisso = oraVera();
+      const uuid = ['ffffffff-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001'];
+      Date.now = () => fisso;
+      crypto.randomUUID = () => uuid.shift() || uuidVero();
+      try {
+        await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'chiusura', testo: 'chiusa', partireDopo: fisso + 3000, foto: [] });
+        await c.accoda({ idSegnalazione: id, autore: 'Paolo Sanzarello', commessa: 'MAR', azione: 'riapertura', testo: 'riaperta', foto: [] });
+      } finally {
+        Date.now = oraVera;
+        crypto.randomUUID = uuidVero;
+      }
       i.avvia();
       return true;
     }, idSeg5(5));
@@ -686,6 +700,35 @@ module.exports = {
       JSON.stringify(ge6) === JSON.stringify(['Può: firmare bolle e foto, aprire segnalazioni e ricevere segnalazioni', 'Può: firmare bolle e foto', '',
         'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '']), JSON.stringify(ge6));
     registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
+
+    // --- C18/P12: modulo non collegato ---------------------------------------------------
+    registro.titolo('C18/P12: «… non è collegato» in testa alla pagina del modulo, solo quando manca il collegamento');
+    const NC = await apri({ conSegn: false, extra: { 'llitalia.bolle': { endpoint: '', token: '', mock: false }, 'llitalia.foto': { endpoint: flow.endpoint('foto'), token: TOKEN, mock: false } } });
+    const leggiNC = async (p, rotta) => {
+      await vai(p, rotta);
+      await p.waitForTimeout(300);
+      return p.evaluate(() => {
+        const a = document.querySelector('#non-collegato');
+        const v = document.querySelector('#vista').getBoundingClientRect();
+        const b = a && a.querySelector('a');
+        return a ? { testo: a.querySelector('.non-collegato-testo').textContent, apri: b.textContent, href: b.getAttribute('href'), sopra: a.getBoundingClientRect().bottom <= v.top + 1, alto: Math.round(b.getBoundingClientRect().height) } : null;
+      });
+    };
+    const ncBolle = await leggiNC(NC.pagina, '#/bolle');
+    registro.controlla('Bolle senza indirizzo: «Bolle non è collegato: le bolle non partono.» con «Apri le impostazioni» (alto ≥ 44), sopra la pagina',
+      Boolean(ncBolle) && ncBolle.testo === 'Bolle non è collegato: le bolle non partono.' && ncBolle.apri === 'Apri le impostazioni' && ncBolle.href === '#/bolle/impostazioni' && ncBolle.sopra && ncBolle.alto >= 44, JSON.stringify(ncBolle));
+    const ncImp = await leggiNC(NC.pagina, '#/bolle/impostazioni');
+    registro.controlla('sulla pagina delle impostazioni di Bolle l\'avviso non c\'è', ncImp === null, JSON.stringify(ncImp));
+    const ncHome = await leggiNC(NC.pagina, '#/');
+    registro.controlla('in Home l\'avviso non resta', ncHome === null, JSON.stringify(ncHome));
+    const ncFoto = await leggiNC(NC.pagina, '#/foto');
+    registro.controlla('Foto collegato (il telefono del collaudo ha l\'indirizzo): nessun avviso', ncFoto === null, JSON.stringify(ncFoto));
+    const ncSegn = await leggiNC(NC.pagina, '#/segnalazioni');
+    const segnPagina = await testo(NC.pagina, '#vista');
+    registro.controlla('Segnalazioni non configurate: l\'avviso deciso, e la pagina non ripete «non è ancora configurato»',
+      Boolean(ncSegn) && ncSegn.testo === 'Segnalazioni non è collegato: le segnalazioni non arrivano.' && ncSegn.href === '#/segnalazioni/impostazioni' && !/non è ancora configurato/.test(segnPagina), `${JSON.stringify(ncSegn)} · ${segnPagina.replace(/\s+/g, ' ').slice(0, 120)}`);
+    const frasiNC = await NC.pagina.evaluate(async () => Promise.all(['bolle', 'foto', 'segnalazioni'].map(async m => (await import(`./modules/${m}/index.js`)).default.nonCollegato?.frase || '')));
+    registro.controlla('le tre frasi decise', JSON.stringify(frasiNC) === JSON.stringify(['Bolle non è collegato: le bolle non partono.', 'Foto cantiere non è collegato: le foto non partono.', 'Segnalazioni non è collegato: le segnalazioni non arrivano.']), JSON.stringify(frasiNC));
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

@@ -6,6 +6,7 @@ import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
+import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
@@ -26,6 +27,12 @@ export default {
   // tessera e la voce: la pagina, aperta da un indirizzo, dice ancora perché.
   visibile: () => moduloAcceso('bolle') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
   aperto: () => moduloAcceso('bolle'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Bolle non è collegato: le bolle non partono.',
+    rotta: '#/bolle/impostazioni',
+    vero: () => { const i = impostazioniBolle(); return !i.mock && !modoCollegato('bolle', i); },
+  },
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',

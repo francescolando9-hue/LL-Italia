@@ -507,10 +507,8 @@ async function vista(el) {
     el.innerHTML = `
       <section class="scheda">
         <h2>Segnalazioni</h2>
-        <p>Questo telefono non è ancora configurato per le segnalazioni.</p>
         <p class="tenue">Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».</p>
-      </section>
-      <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni del modulo</a>`;
+      </section>`;
     return;
   }
   // Da PC (0.53.0): elenco a sinistra e scheda a destra. Al telefono (P15, dalla
@@ -1472,6 +1470,12 @@ export default {
   // L'indirizzo del server lo dà comunque (registraAccessoServer, qui sotto):
   // serve alla registrazione e agli altri moduli.
   visibile: () => moduloAcceso('segnalazioni'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Segnalazioni non è collegato: le segnalazioni non arrivano.',
+    rotta: `${ROTTA}/impostazioni`,
+    vero: () => !configurato(),
+  },
   // La sua parte nel QR di configurazione completo (dalla 0.46.0).
   configurazione,
   registra(registraRotta) {

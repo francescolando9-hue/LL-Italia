@@ -16,6 +16,7 @@ import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
 import { ricontrollaAccesso, registrato } from './accesso.js';
 import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
+import { segnalaNonCollegato } from './non-collegato.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -68,7 +69,10 @@ for (const modulo of moduli) {
       vistaModuloNonAttivo(el, modulo);
       return;
     }
-    render(el, ...resto);
+    const esito = render(el, ...resto);
+    // C18/P12 (dalla 0.62.0): il modulo dice se non è collegato.
+    segnalaNonCollegato(modulo);
+    return esito;
   }));
 }
 

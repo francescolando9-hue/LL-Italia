@@ -26,6 +26,7 @@ import { TIPO_ARCHIVIO, etichettaCategoria } from './categorie.js';
 import { preparaImmagine, creaAnteprima, creaAnteprimaHeic, formatoFoto } from './immagini.js';
 import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.js';
 import { impostazioniFoto } from './impostazioni.js';
+import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
@@ -1113,6 +1114,12 @@ export default {
   // Dalla 0.62.0 (prova, rilievo 4): come Bolle, chi non firma non vede la tessera.
   visibile: () => moduloAcceso('foto') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
   aperto: () => moduloAcceso('foto'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Foto cantiere non è collegato: le foto non partono.',
+    rotta: '#/foto/impostazioni',
+    vero: () => { const i = impostazioniFoto(); return !i.mock && !modoCollegato('foto', i); },
+  },
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',
