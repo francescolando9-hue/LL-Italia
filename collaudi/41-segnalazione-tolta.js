@@ -149,7 +149,7 @@ module.exports = {
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=2`);
     await attendi(() => p.evaluate(f => document.body.innerText.includes(f), FRASE), 'frase fra i Non registrati', 10000);
     const testo = await p.evaluate(() => document.body.innerText);
-    registro.controlla('la pagina mostra «Non registrati» con la frase', /Non registrati/.test(testo) && testo.includes(FRASE));
+    registro.controlla('la pagina mostra «Non accettati» con la frase (regola 6 del Designer)', /Non accettati/.test(testo) && testo.includes(FRASE));
     registro.controlla('nessun «non è ancora arrivata in ufficio»', !testo.includes('non è ancora arrivata in ufficio'));
     registro.controlla('la segnalazione tolta non resta in «Tocca a te» né fra le aperte', !testo.includes('Prova da togliere'));
     // Con un localizzatore e non con un handle: la pagina si ridisegna quando

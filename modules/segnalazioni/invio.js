@@ -21,7 +21,8 @@ import {
 import { impostazioniApp } from '../../core/impostazioni.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
-import { nascondiTecnico } from '../../core/tecnico.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
+import { FRASI_RIGA } from '../../core/riga-errore.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import {
   conFirma, effettiRifiutoIdentita, rifiutoLettura, personaDelDispositivo,
@@ -241,9 +242,11 @@ export function attesaDelPasso(record, elementi) {
 }
 
 // Le frasi di C19 (Francesco, 09/12/2026, «Frase per caso, codice nascosto»).
-export const FRASE_ELENCO_NON_AGGIORNATO = 'Elenco non aggiornato. Riprova tra poco.';
-export const FRASE_SERVIZIO_NON_RISPONDE = 'Il servizio non risponde: riparte da sola.';
-export const FRASE_NON_ACCETTATA = 'Non accettata: avvisa Francesco.';
+// Lette da una fonte sola (revisore 0.62.0, punto 6): core/tecnico.js e la
+// riga in errore di «Oggi» (core/riga-errore.js).
+export { FRASE_ELENCO_NON_AGGIORNATO };
+export const FRASE_SERVIZIO_NON_RISPONDE = FRASI_RIGA.servizioNonRisponde();
+export const FRASE_NON_ACCETTATA = FRASI_RIGA.nonAccettata();
 
 async function inviaSingola(record) {
   const impostazioni = impostazioniSegnalazioni();

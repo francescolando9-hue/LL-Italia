@@ -119,6 +119,14 @@ module.exports = {
     const segn2 = await p.evaluate(() => (document.querySelector('#segn-lettura') || {}).textContent || '');
     registro.controlla(`16: letto alle ${ora}, «Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.», senza «aggiornato alle»`,
       segn2.trim() === `Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.`, segn2);
+    // Punto 6 del revisore: ogni frase comune scritta in un posto solo.
+    const copie = await p.evaluate(async () => {
+      const file = ['core/tecnico.js', 'core/gestione.js', 'core/riga-errore.js', 'modules/segnalazioni/invio.js', 'modules/segnalazioni/index.js', 'modules/magazzino/servizio.js', 'modules/stato-fatture/servizio.js'];
+      const testi = await Promise.all(file.map(async f => [f, await (await fetch(`./${f}`)).text()]));
+      const frasi = ['Elenco non aggiornato. Riprova tra poco.', 'Il servizio non risponde: riparte da sola.', 'Non accettata: avvisa Francesco.'];
+      return frasi.map(fr => [fr, testi.filter(([, t]) => t.split('\n').some(r => r.includes(`'${fr}'`) && !/^\s*\/\//.test(r))).map(([f]) => f)]);
+    });
+    for (const [fr, dove] of copie) registro.controlla(`6: «${fr}» scritta in un file solo`, dove.length === 1, dove.join(', '));
     const sorgPc = await p.evaluate(async () => (await (await fetch('./modules/segnalazioni/da-pc.js')).text()));
     registro.controlla('5: da PC i passi respinti sotto «Non accettati»', sorgPc.includes('<h2>Non accettati</h2>') && !sorgPc.includes('<h2>Non registrati</h2>'), '');
 

@@ -16,7 +16,7 @@
 import { accessoServer } from '../../core/storico-server.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata, inBase64Url } from '../../core/chiave-telefono.js';
 import { testoDaFirmare } from './firma.js';
-import { nascondiTecnico } from '../../core/tecnico.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 import { aDavanti } from '../../core/parole.js';
 
 const CHIAVE_STATO = 'llitalia.statoFatture';
@@ -89,7 +89,7 @@ export const FRASI = {
   lista_non_trovata: 'L\'elenco delle fatture non si trova: avvisa Francesco.',
   lista_elenco_fornitori: 'L\'elenco dei fornitori non si legge: avvisa Francesco.',
   lista_accesso_negato: 'Manca il permesso di leggere l\'elenco delle fatture: avvisa Francesco.',
-  errore_lista: 'Elenco non aggiornato. Riprova tra poco.',
+  errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
   chiave_funzione_rifiutata: 'Lo Stato fatture non è configurato bene: avvisa Francesco.',
   funzione_assente: 'Lo Stato fatture non è ancora attivo: avvisa Francesco.',
   codice_da_scrivere: 'Scrivi il codice di 6 caratteri che vedi sotto il QR, sullo schermo di chi ha chiesto.',

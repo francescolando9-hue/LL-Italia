@@ -13,7 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
-import { nascondiTecnico } from './tecnico.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from './tecnico.js';
 import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, FRASI_BREVI, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
 import {
@@ -101,7 +101,7 @@ const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
 // Dalla 0.59.0 FRASI_BREVI sta in core/accesso.js, comune con registrazione e
 // invito.
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
-export const FRASE_ELENCO_NON_AGGIORNATO = 'Elenco non aggiornato. Riprova tra poco.';
+export { FRASE_ELENCO_NON_AGGIORNATO };
 
 // L'elenco del gestionale che non si legge. C19 (Francesco, 09/12/2026; G9
 // della prova): un guasto del server o della lista, cioè un caso senza frase

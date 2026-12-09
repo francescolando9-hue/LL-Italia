@@ -12,6 +12,10 @@
 // dovunque e comunque il modulo la scriva. Nessun import: lo usano anche i
 // file più in basso (core/accesso.js, i servizi dei moduli).
 
+// La frase dell'elenco che non si aggiorna (C19, G9), comune a tutti i
+// moduli: una copia sola (revisore 0.62.0, punto 6).
+export const FRASE_ELENCO_NON_AGGIORNATO = 'Elenco non aggiornato. Riprova tra poco.';
+
 const TECNICI = new Map();
 const MASSIMO = 100;
 

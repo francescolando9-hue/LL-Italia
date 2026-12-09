@@ -45,7 +45,7 @@ import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
 import { confermaFatto } from '../../core/conferma.js';
 import { quando } from '../../core/orario.js';
-import { nascondiTecnico, tecnicoDi } from '../../core/tecnico.js';
+import { nascondiTecnico, tecnicoDi, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
@@ -197,7 +197,7 @@ function oraLeggibile(ms) {
 // sola, con l'ora dell'elenco che si vede; il codice resta nel title.
 export function fraseElencoNonAggiornato(ms, errore = null, adesso = new Date()) {
   const q = ms ? quando(ms, adesso) : null;
-  const frase = !q ? 'Elenco non aggiornato. Riprova tra poco.'
+  const frase = !q ? FRASE_ELENCO_NON_AGGIORNATO
     : q.oggi ? `Elenco non aggiornato: è quello delle ${q.ora}. Riprova tra poco.`
       : `Elenco non aggiornato: è quello del ${q.data} alle ${q.ora}. Riprova tra poco.`;
   return nascondiTecnico(frase, tecnicoDi(errore && errore.message));

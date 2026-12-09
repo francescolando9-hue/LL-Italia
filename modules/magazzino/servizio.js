@@ -14,7 +14,7 @@ import { accessoServer } from '../../core/storico-server.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
-import { nascondiTecnico } from '../../core/tecnico.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 
 const SCADENZA_MS = 30000;
 
@@ -38,7 +38,7 @@ export const FRASI = {
   dispositivo_non_registrato: 'Dispositivo non più registrato: registralo dalle impostazioni.',
   modulo_spento: 'Il Magazzino è spento per te: chiedi a Francesco.',
   // Le liste (ritorno del server, con `lista`).
-  occupato: 'Elenco non aggiornato. Riprova tra poco.',
+  occupato: FRASE_ELENCO_NON_AGGIORNATO,
   lettura_negata: 'Manca il permesso di leggere {lista}: avvisa Francesco.',
   // {elenco} è «l'elenco delle bolle in arrivo», «l'elenco dei carichi»: con
   // {lista} al plurale il verbo al singolare non tornava (09/12/2026).
@@ -49,7 +49,7 @@ export const FRASI = {
   soglia: '{elenco} di questo cantiere è troppo lungo: non si mostra, perché non sarebbe completo. Avvisa Francesco.',
   // Non un limite di SharePoint ma un guasto (l'identità del server, una
   // risposta 500): riprovare può bastare, ma se si ripete serve Francesco.
-  errore_lista: 'Elenco non aggiornato. Riprova tra poco.',
+  errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
   errore_avvio: 'Il Magazzino è fermo: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
