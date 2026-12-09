@@ -42,25 +42,39 @@ async function serverVero() {
   const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
   const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
   const archivio = creaMemoria();
+  // Dalla 0.63.0 (consegna §12) chiude e riapre solo chi supervisiona da un
+  // dispositivo registrato: niente più elenco di nomi. Le funzioni vere di
+  // identità e accesso, su tabelle in memoria con le persone iniziali; i
+  // telefoni di chi chiude e riapre si registrano (`telefono(…, { registra })`),
+  // gli altri restano non registrati, come prima.
+  const idMod = await import(pathToFileURL(path.join(base, 'identita.js')).href);
+  const { creaAccesso } = await import(pathToFileURL(path.join(base, 'accesso.js')).href);
+  const { creaTelefoniInMemoria, creaTabellaInMemoria } = await import(pathToFileURL(path.join(base, 'tabelle.js')).href);
+  const identita = idMod.creaIdentita({
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+  });
+  const accesso = creaAccesso({ identita, token: TOKEN });
   const s = {
     regole,
     archivio,
+    identita,
     interventi: archivio.interventi,
     forza: null,
     letture: 0,
     segnalazione: idSegnalazione => [...archivio.segnalazioni.values()].find(x => x.IdSegnalazione === idSegnalazione),
   };
   s.risposte = (dati, _n, url) => {
+    if (url.startsWith('/accesso')) return accesso.gestisci(dati);
     if (url.startsWith('/segnalazioni-elenco')) {
       s.letture += 1;
-      return regole.leggi(dati, archivio, { token: TOKEN });
+      return regole.leggi(dati, archivio, { token: TOKEN, identita });
     }
     if (s.forza) { const f = s.forza; s.forza = null; return f; }
-    return regole.riceviPasso(dati, archivio, { token: TOKEN });
+    return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
   };  return s;
 }
 
-async function telefono(browser, app, flow, autore, { conDettatura = 'finta' } = {}) {
+async function telefono(browser, app, flow, autore, { conDettatura = 'finta', registra = null } = {}) {
   const t = await nuovoTelefono(browser);
   if (conDettatura === 'finta') {
     await t.contesto.addInitScript(() => {
@@ -89,6 +103,23 @@ async function telefono(browser, app, flow, autore, { conDettatura = 'finta' } =
     autore,
     segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
   });
+  // `registra`: l'identità del server. Il telefono chiede la registrazione e
+  // si abilita per la persona con quel nome, come fa chi amministra.
+  if (registra) {
+    const impronta = await t.pagina.evaluate(async n => {
+      const a = await import('./core/accesso.js');
+      const { idDispositivo } = await import('./core/dispositivo.js');
+      await a.chiamaAccesso('chiedi', { nome: n, tipo: 'telefono', idDispositivo: await idDispositivo() });
+      return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
+    }, `Telefono di ${autore}`);
+    const persona = (await registra.elencoPersone()).find(x => x.nome === autore);
+    const riga = await registra.dispositivo(impronta);
+    await registra.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: persona.id });
+    await t.pagina.evaluate(async () => {
+      await (await import('./core/accesso.js')).aggiornaAccesso();
+      await (await import('./modules/segnalazioni/invio.js')).leggiDestinatari();
+    });
+  }
   return t;
 }
 
@@ -156,7 +187,7 @@ module.exports = {
       errori.push(...nuovo.errori);
 
       registro.titolo('Paolo apre una segnalazione sul 7B di MNG, con una foto, e la passa a Enzo');
-      const paolo = await telefono(browser, app, flow, 'Paolo Sanzarello');
+      const paolo = await telefono(browser, app, flow, 'Paolo Sanzarello', { registra: server.identita });
       telefoni.push(paolo);
       const p = paolo.pagina;
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
@@ -197,7 +228,10 @@ module.exports = {
       registro.dice('campi', Object.keys(apertura));
       registro.controlla('ci sono tutti i campi del contratto', CAMPI_ATTESI.every(c => c in apertura),
         CAMPI_ATTESI.filter(c => !(c in apertura)).join(', ') || 'nessuno mancante');
-      registro.controlla('e nessuno in più', Object.keys(apertura).every(c => CAMPI_ATTESI.includes(c)),
+      // Dalla 0.63.0 (§12) il telefono di Paolo è registrato: in più c'è solo la
+      // firma del dispositivo.
+      const FIRMATO = [...CAMPI_ATTESI, 'firmaDispositivo'];
+      registro.controlla('e nessuno in più (oltre alla firma del dispositivo registrato)', Object.keys(apertura).every(c => FIRMATO.includes(c)) && 'firmaDispositivo' in apertura,
         Object.keys(apertura).filter(c => !CAMPI_ATTESI.includes(c)).join(', ') || 'nessuno');
       registro.controlla('luogo dall’anagrafica: alloggio 7B, piano P7',
         apertura.commessa === 'MNG' && apertura.ambito === 'Alloggio' && apertura.unita === '7B' && apertura.piano === 'P7',
@@ -212,7 +246,7 @@ module.exports = {
       const indiceApertura = flow.stato.ricevuti.indexOf(apertura);
       registro.dice('campi della foto', Object.keys(richiestaFoto));
       registro.controlla('la foto ha esattamente i campi del contratto delle foto',
-        CAMPI_FOTO.every(c => c in richiestaFoto) && Object.keys(richiestaFoto).every(c => CAMPI_FOTO.includes(c)),
+        CAMPI_FOTO.every(c => c in richiestaFoto) && Object.keys(richiestaFoto).every(c => [...CAMPI_FOTO, 'firmaDispositivo'].includes(c)),
         Object.keys(richiestaFoto).join(','));
       registro.controlla('azione foto, idPasso = idClient dell’apertura, idClient suo',
         richiestaFoto.azione === 'foto' && richiestaFoto.idPasso === apertura.idClient
@@ -324,7 +358,7 @@ module.exports = {
       // Dalla 0.63.0 (consegna §8) chiude solo chi supervisiona: Rosario non ha
       // «Risolto, chiudi», usa «Lavoro finito» verso Paolo, e chiude Paolo.
       registro.titolo('Rosario: «Lavoro finito» a Paolo, che chiude; Rosario non può riaprire');
-      const rosario = await telefono(browser, app, flow, 'Rosario Incarbone');
+      const rosario = await telefono(browser, app, flow, 'Rosario Incarbone', { registra: server.identita });
       telefoni.push(rosario);
       const r = rosario.pagina;
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
@@ -451,16 +485,18 @@ module.exports = {
         && server.segnalazione(aperturaF.IdSegnalazione).ToccaA === 'Francesco Lando',
         JSON.stringify({ a: aperturaF.Azione, o: aperturaF.Operatore }));
       registro.controlla('nessun rifiuto in coda', (await f.$$('#segn-rifiutati')).length === 0);
-      // Chi apre e chi riapre stanno scritti in due posti: nell'app, per non
-      // mostrare un pulsante che porta a un rifiuto, e nelle funzioni, dove
-      // sono la regola. Una correzione fatta in un posto solo deve dare rosso.
+      // Chi apre sta scritto in due posti: nell'app, per non mostrare un
+      // pulsante che porta a un rifiuto, e nelle funzioni, dove è la regola.
+      // Una correzione fatta in un posto solo deve dare rosso. Chi riapre e
+      // chiude non ha più un elenco di nomi (0.63.0, consegna §12): né l'app
+      // né le funzioni devono averlo.
       const nellApp = await f.evaluate(async () => {
         const m = await import('./modules/segnalazioni/impostazioni.js');
         return { aprono: m.POSSONO_APRIRE, coordinano: m.COORDINANO };
       });
-      registro.controlla('app e funzioni hanno lo stesso elenco di chi apre e di chi riapre',
+      registro.controlla('app e funzioni hanno lo stesso elenco di chi apre; nessuno dei due ha un elenco di chi coordina',
         JSON.stringify(nellApp.aprono) === JSON.stringify(server.regole.POSSONO_APRIRE)
-        && JSON.stringify(nellApp.coordinano) === JSON.stringify(server.regole.COORDINANO),
+        && nellApp.coordinano === undefined && server.regole.COORDINANO === undefined,
         JSON.stringify(nellApp.aprono));
 
       registro.titolo('Foto senza limite (12); senza «Detta» resta la tastiera');
@@ -543,9 +579,13 @@ module.exports = {
       await aiuto.attendi(d, () => document.querySelectorAll('#a-anteprime img').length === 1, 'anteprima della foto della chiusura', 60000);
       const richiestePrimaRifiuto = flow.stato.ricevuti.length;
       const fotoPrimaRifiuto = server.segnalazione(comune.IdSegnalazione).NumeroFoto;
-      // Dalla 0.63.0 Domenico non chiude: il rifiuto si prova su «Lavoro finito».
-      await d.selectOption('#a-supervisore', 'Paolo Sanzarello');
-      await d.click('#finito');
+      // Dalla 0.63.0 Domenico non chiude e, non registrato, non ha «Lavoro
+      // finito» (consegna §12: nessun elenco fisso di supervisori): il rifiuto
+      // si prova su «Passa».
+      registro.controlla('Domenico, non registrato, non ha «Lavoro finito» né «Risolto, chiudi»',
+        (await d.$$('#finito')).length === 0 && (await d.$$('#chiudi')).length === 0 && (await d.$$('#a-supervisore')).length === 0);
+      await d.selectOption('#a-passa', 'Paolo Sanzarello');
+      await d.click('#passa');
       await d.waitForSelector('#segn-rifiutati', { timeout: 60000 });
       // Con un guasto la foto non arriva: l'attesa scade e lo dicono i controlli qui sotto,
       // invece di fermare il collaudo.

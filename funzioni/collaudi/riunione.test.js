@@ -17,12 +17,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { riceviPasso, leggi, POSSONO_APRIRE, COORDINANO } from '../src/regole.js';
+import * as regole from '../src/regole.js';
 import { creaMemoria } from '../src/memoria.js';
 import { SENZA_TODO, destinatarioDelPasso } from '../src/todo.js';
 import { creaNotifiche } from '../src/notifiche.js';
 import { creaIscrizioniInMemoria } from '../src/tabelle.js';
 import { generaChiaviVapid } from '../src/webpush.js';
+import { identitaDiPrima } from './identita-di-prima.js';
+
+const { riceviPasso: riceviPassoVero, leggi, POSSONO_APRIRE } = regole;
+
+// Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
+// qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
+const DI_PRIMA = identitaDiPrima();
+const riceviPasso = (d, a, o = {}) => riceviPassoVero(d, a, { identita: DI_PRIMA, ...o });
 
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 let contatore = 0;
@@ -72,7 +80,8 @@ test('la Riunione apre una segnalazione; non la riapre', async () => {
   assert.equal(riapre.stato, 403);
   assert.equal(riapre.corpo.esito, 'operatore_non_ammesso');
   assert.ok(POSSONO_APRIRE.includes('Riunione'));
-  assert.ok(!COORDINANO.includes('Riunione'));
+  // Dalla 0.63.0 (consegna §12) l'elenco dei nomi di chi coordina non c'è più.
+  assert.equal(regole.COORDINANO, undefined);
 });
 
 test('passaggio alla Riunione: ToccaA e una notifica ai suoi dispositivi, senza indirizzo', async () => {

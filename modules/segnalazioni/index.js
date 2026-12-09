@@ -20,7 +20,7 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
   impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, configurato, elencoSalvato, storiaSalvata,
-  normalizzaEndpoint, POSSONO_APRIRE, COORDINANO,
+  normalizzaEndpoint, POSSONO_APRIRE,
 } from './impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { collegaDettatura } from './dettatura.js';
@@ -95,7 +95,8 @@ export const puoAprire = nome => (daPersona(nome) ? haRuolo('apre') : POSSONO_AP
 // Dalla 0.63.0 (consegna §8 e §9 B) chi coordina è chi supervisiona le
 // Segnalazioni: chiude, risolve e riapre. Lo dice il server; il ruolo
 // `coordina` resta, ricavato dal livello, per le risposte di prima.
-export const coordina = nome => (daPersona(nome) ? haRuolo('coordina') || supervisiona('segnalazioni') : COORDINANO.includes(nome));
+// Dalla 0.63.0 (§12) chi non è registrato non coordina: niente elenco di nomi.
+export const coordina = nome => Boolean(daPersona(nome) && (haRuolo('coordina') || supervisiona('segnalazioni')));
 
 // Le date dal server sono 14 cifre AAAAMMGGHHMMSS (il server non passa mai al
 // connettore un valore che somigli a una data). A video «GG/MM/AAAA alle HH:MM».
@@ -863,10 +864,11 @@ export function nomiPassaggio() {
   return (personaDelDispositivo() && invio.destinatariSalvati()) || OPERATORI;
 }
 // I supervisori, a cui passa «Lavoro finito» chi non può chiudere (0.63.0, §8):
-// quelli letti dal server (invio.js, leggiDestinatari); finché non sono stati
-// letti, e sui non registrati, l'elenco fisso di chi coordina.
+// quelli letti dal server (invio.js, leggiDestinatari), che se nessuno
+// supervisiona dà chi amministra. Finché non sono stati letti, e sui non
+// registrati, nessuno: dalla 0.63.0 (§12) non c'è un elenco fisso di nomi.
 export function supervisoriPassaggio() {
-  return (personaDelDispositivo() && invio.supervisoriSalvati()) || COORDINANO;
+  return (personaDelDispositivo() && invio.supervisoriSalvati()) || [];
 }
 // La data prevista a video: «14/12/2026», da AAAA-MM-GG.
 export function dataPrevistaLeggibile(iso) {
@@ -1109,6 +1111,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // chi la teneva.
   const puoChiudere = aperta && coordina(nome);
   const supervisori = puoAgire && !puoChiudere ? supervisoriPassaggio() : [];
+  // Dalla 0.63.0 (§12): senza supervisori (dispositivo non registrato, nessun
+  // elenco di nomi) «Lavoro finito» non si mostra: resta «Passa».
+  const conFinito = supervisori.length > 0;
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
   const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
@@ -1165,7 +1170,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-data-prevista">${FRASE_DATA_PREVISTA}</label>
           <input id="a-data-prevista" type="date" value="${scappaHtml(s.dataPrevista || '')}">
         </div>
-        ${puoChiudere ? '' : `<div class="campo" id="segn-finito-campo">
+        ${puoChiudere || !conFinito ? '' : `<div class="campo" id="segn-finito-campo">
           <label for="a-supervisore">${FRASE_SUPERVISORE}</label>
           <select id="a-supervisore">${opzioniDa(supervisori, '— scegli il supervisore —')}</select>
         </div>`}
@@ -1212,7 +1217,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <div class="barra-comandi" id="barra-scheda">
         ${tornaCantiereHtml(' pc-torna')}
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>`}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : conFinito ? `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>` : ''}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
     el.innerHTML = `
@@ -1224,7 +1229,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>`}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : conFinito ? `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>` : ''}
       </div>` : ''}
     ${riapriHtml}
     ${tornaCantiereHtml('')}

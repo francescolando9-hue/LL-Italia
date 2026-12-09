@@ -32,7 +32,9 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria, creaTabella } from '../src
 import { creaListaStatoFatture } from '../src/lista-stato-fatture.js';
 import { creaListaFinta } from './lista-finta.js';
 import { creaMemoria } from '../src/memoria.js';
-import { riceviPasso, leggi, POSSONO_APRIRE, COORDINANO } from '../src/regole.js';
+import * as regole from '../src/regole.js';
+
+const { riceviPasso, leggi, POSSONO_APRIRE } = regole;
 import { SENZA_TODO } from '../src/todo.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0570';
@@ -111,7 +113,9 @@ test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il
   for (const p of PERSONE_INIZIALI) {
     const f = firmaDi(p);
     assert.equal(p.ruoli.includes('apre'), POSSONO_APRIRE.includes(f), `apre: ${f}`);
-    assert.equal(p.ruoli.includes('coordina'), COORDINANO.includes(f), `coordina: ${f}`);
+    // `coordina` alla semina (decisione 8 del 20/11/2026): dato della tabella
+    // vuota, non più un elenco di regole (consegna 0.63.0 §12).
+    assert.equal(p.ruoli.includes('coordina'), ['Francesco Lando', 'Paolo Sanzarello'].includes(f), `coordina: ${f}`);
     if (SENZA_TODO.includes(f)) assert.ok(!p.ruoli.includes('todo'), `todo: ${f}`);
     assert.equal(p.ruoli.includes('amministra'), f === 'Francesco Lando', `amministra: ${f}`);
   }
@@ -358,7 +362,7 @@ test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo f
 // Segnalazioni (livello ricavato da «coordina», o dato nel gestionale).
 // Previsione sulla 0.62.0: Roberta chiude quella che ha in carico (ok), e il
 // primo controllo è rosso.
-test('chiusura: solo chi supervisiona; chi la tiene e non supervisiona → 403; la scorta chiude; senza firma solo chi coordina', async () => {
+test('chiusura: solo chi supervisiona; chi la tiene e non supervisiona → 403; la scorta chiude; senza firma nessuno', async () => {
   const env = ambiente();
   const C = nuovoDispositivo('C');
   await registra(env, C, 'paolo-sanzarello');
@@ -393,11 +397,15 @@ test('chiusura: solo chi supervisiona; chi la tiene e non supervisiona → 403; 
   await registra(env, env.F, 'roberta-contabilita');
   const scorta = await riceviPasso(chiudi(env.F, a4.idSegnalazione, 'x'), env.archivio, opz);
   assert.equal(scorta.corpo.esito, 'ok', JSON.stringify(scorta));
-  // 5. Senza firma, a interruttore spento: chiude solo chi coordina.
+  // 5. Senza firma, a interruttore spento: dalla 0.63.0 (consegna §12) non
+  // chiude nessuno, nemmeno col nome di chi supervisiona: il server rifiuta.
   const a5 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Roberta (Contabilità)' }));
   await riceviPasso(a5, env.archivio, opz);
   assert.equal((await riceviPasso(chiudi(null, a5.idSegnalazione, 'Roberta (Contabilità)'), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
-  assert.equal((await riceviPasso(chiudi(null, a5.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  const nonRegistrato = await riceviPasso(chiudi(null, a5.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz);
+  assert.equal(nonRegistrato.stato, 403, JSON.stringify(nonRegistrato));
+  assert.equal(nonRegistrato.corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await env.archivio.cercaSegnalazione(a5.idSegnalazione)).Stato, 'Aperta');
   // 6. Le segnalazioni già chiuse restano chiuse.
   assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Chiusa');
 });
@@ -647,4 +655,40 @@ test('livelli: per ogni modulo e livello, permesso e rifiuto nel contesto del se
   // Spento: il passo è rifiutato.
   await metti({});
   assert.equal((await riceviPasso(firmaInvio(D, apertura('Alessio Ferrara')), env.archivio, opz)).corpo.esito, 'modulo_spento');
+});
+// Dalla 0.63.0 (consegna §12, Responsabile App 09/12/2026): niente nomi nel
+// codice. Se nessuno supervisiona le Segnalazioni, il ripiego è il ruolo
+// amministra; se qualcuno supervisiona, chi amministra senza supervisionare no.
+test('nessun supervisore: ripiego su chi amministra, nell\'elenco e nella chiusura; con un supervisore il ripiego non vale', async () => {
+  const env = ambiente();
+  // Coi livelli ricavati dai ruoli chi amministra supervisiona già
+  // (src/livelli.js): il caso nasce coi livelli salvati nel gestionale, dove a
+  // nessuno resta Supervisiona sulle Segnalazioni.
+  const tutte = await env.identita.elencoPersone();
+  for (const p of tutte.filter(x => x.livelli.segnalazioni === 'supervisiona')) {
+    await env.identita.salvaPersona({ ...p, scriviLivelli: true, livelli: { ...p.livelli, segnalazioni: 'lavora' } });
+  }
+  assert.deepEqual(await env.identita.supervisoriSegnalazioni({ conRipiego: false }), []);
+  assert.deepEqual(await env.identita.supervisoriSegnalazioni(), ['Francesco Lando']);
+  const T = nuovoDispositivo('T');
+  await registra(env, T, 'francesco-lando');
+  const R = nuovoDispositivo('R');
+  await registra(env, R, 'roberta-contabilita');
+  const opz = { token: TOKEN, identita: env.identita };
+  const chiudi = (dev, idSegnalazione) => firmaInvio(dev, {
+    token: TOKEN, azione: 'chiusura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione,
+    dataIntervento: '2026-12-09T23:50:00+01:00', operatore: 'x', passaA: '', testo: 'Fatto', foto: [],
+  });
+  const a1 = firmaInvio(T, apertura('Francesco Lando', { passaA: 'Roberta (Contabilità)' }));
+  assert.equal((await riceviPasso(a1, env.archivio, opz)).corpo.esito, 'ok');
+  assert.equal((await riceviPasso(chiudi(R, a1.idSegnalazione), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await riceviPasso(chiudi(T, a1.idSegnalazione), env.archivio, opz)).corpo.esito, 'ok');
+  // Paolo torna a supervisionare: il ripiego non vale più.
+  const paolo = (await env.identita.elencoPersone()).find(p => p.id === 'paolo-sanzarello');
+  await env.identita.salvaPersona({ ...paolo, scriviLivelli: true, livelli: { ...paolo.livelli, segnalazioni: 'supervisiona' } });
+  assert.deepEqual(await env.identita.supervisoriSegnalazioni(), ['Paolo Sanzarello']);
+  const a2 = firmaInvio(T, apertura('Francesco Lando', { passaA: 'Roberta (Contabilità)' }));
+  await riceviPasso(a2, env.archivio, opz);
+  assert.equal((await riceviPasso(chiudi(T, a2.idSegnalazione), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
+  assert.equal(regole.COORDINANO, undefined);
 });

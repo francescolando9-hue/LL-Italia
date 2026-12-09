@@ -4,8 +4,14 @@
 // guasti a metà che il revisore aveva trovato il 20/11/2026.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { riceviPasso, leggi, payloadIncompleto, cifre14, tokenValido } from '../src/regole.js';
+import { riceviPasso as riceviPassoVero, leggi, payloadIncompleto, cifre14, tokenValido } from '../src/regole.js';
 import { creaMemoria } from '../src/memoria.js';
+import { identitaDiPrima } from './identita-di-prima.js';
+
+// Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
+// qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
+const DI_PRIMA = identitaDiPrima();
+const riceviPasso = (d, a, o = {}) => riceviPassoVero(d, a, { identita: DI_PRIMA, ...o });
 
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9]).toString('base64');

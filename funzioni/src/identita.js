@@ -20,7 +20,7 @@
 //     (tabella `Gestione`), e chi usa ancora l'app senza registrazione
 //     (`UsiSenzaRegistrazione`).
 import crypto from 'node:crypto';
-import { POSSONO_APRIRE, COORDINANO } from './regole.js';
+import { POSSONO_APRIRE } from './regole.js';
 import { SENZA_TODO } from './todo.js';
 import {
   livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, livelliDaTesto, livelliVersoTesto, almeno, MODULI_CON_LIVELLI,
@@ -80,18 +80,22 @@ const RILETTURA_INTERRUTTORE_MS = 60 * 1000;
 // «Riunione» (servizio, come oggi, niente to do). Le altre persone partono come
 // oggi: Bolle, Foto e Segnalazioni accese, Stato fatture spento (oggi lo apre
 // solo il telefono abilitato, e chi era abilitato lo ritrova: vedi `assegna`).
-// I ruoli vengono dagli elenchi di oggi (POSSONO_APRIRE, COORDINANO, SENZA_TODO):
-// il collaudo identita.test.js confronta le due parti finché ci sono tutte e due.
+// I ruoli vengono dagli elenchi di oggi (POSSONO_APRIRE, SENZA_TODO): il
+// collaudo identita.test.js confronta le due parti finché ci sono tutte e due.
+// `coordina` alla prima semina: dalla 0.63.0 non c'è più l'elenco COORDINANO
+// (consegna §12); resta solo qui, come dato della semina della tabella vuota
+// (decisione 8 del 20/11/2026), e non vale per chi non è registrato.
 const COME_OGGI = ['bolle', 'foto', 'segnalazioni'];
 const NOMI_DI_OGGI = [
   'Alessio Ferrara', 'Andrea Gondos', 'Domenico Caminiti', 'Emanuele Zaccaro', 'Enzo Santovito', 'Florin Zaharia',
   'Francesco Lando', 'Giovanni Lippolis', 'Maurizio Lando', 'Paolo Sanzarello', 'Riccardo Zaccaro', 'Roberto Borinschi',
   'Rosario Incarbone',
 ];
+const COORDINANO_ALLA_SEMINA = ['Francesco Lando', 'Paolo Sanzarello'];
 const ruoliDiOggi = nome => [
   'firma', 'riceve',
   ...(POSSONO_APRIRE.includes(nome) ? ['apre'] : []),
-  ...(COORDINANO.includes(nome) ? ['coordina'] : []),
+  ...(COORDINANO_ALLA_SEMINA.includes(nome) ? ['coordina'] : []),
   ...(SENZA_TODO.includes(nome) ? [] : ['todo']),
   ...(nome === 'Francesco Lando' ? ['amministra'] : []),
 ];
@@ -524,11 +528,14 @@ export function creaIdentita({
 
   // I supervisori delle Segnalazioni (dalla 0.63.0, consegna §8): chi può
   // chiuderle, cioè le persone attive a livello Supervisiona. A loro si passa
-  // «Lavoro finito».
-  async function supervisoriSegnalazioni() {
-    return (await elencoPersone())
-      .filter(p => p.attiva && almeno(p.livelli, 'segnalazioni', 'supervisiona'))
-      .map(firmaDi).sort((a, b) => a.localeCompare(b, 'it'));
+  // «Lavoro finito». Se non ce n'è nessuno, il ripiego sono le persone attive
+  // col ruolo amministra (consegna §12): niente nomi nel codice.
+  async function supervisoriSegnalazioni({ conRipiego = true } = {}) {
+    const persone = await elencoPersone();
+    const ordina = l => l.map(firmaDi).sort((a, b) => a.localeCompare(b, 'it'));
+    const sup = persone.filter(p => p.attiva && almeno(p.livelli, 'segnalazioni', 'supervisiona'));
+    if (sup.length > 0 || !conRipiego) return ordina(sup);
+    return ordina(persone.filter(p => p.attiva && p.tipo === 'persona' && p.ruoli.includes('amministra')));
   }
 
   async function elencoSenzaRegistrazione() {

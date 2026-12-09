@@ -33,8 +33,12 @@ export const POSSONO_APRIRE = [
   'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
   'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
-// Chi riapre: decisione 8.
-export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];
+// Chi riapre e chi chiude: dalla 0.63.0 (consegna §12, Responsabile App,
+// 09/12/2026) nessun elenco di nomi, nemmeno come ripiego per chi non è
+// registrato: lo dice il gestionale (livello Supervisiona delle Segnalazioni).
+// Chi non è registrato in `Persone` non supervisiona niente. Se nessuno
+// supervisiona, il ripiego è il ruolo amministra (src/identita.js,
+// `supervisoriSegnalazioni`).
 // Dalla 0.44.0 le foto non hanno limite (Francesco, 20/11/2026: «le foto non
 // devono essere massimo 3, numero libero») e viaggiano una per richiesta, con
 // l'azione `foto`. I passi dei telefoni ancora alla 0.43.x portano le foto
@@ -181,7 +185,18 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   const { d, ruoli, supervisiona } = chi;
   const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
   // Dalla 0.63.0 anche la scorta di chi amministra supervisiona (src/identita.js).
-  const coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : COORDINANO.includes(d.operatore);
+  // Senza firma (ruoli null) non coordina nessuno (consegna §12).
+  let coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : false;
+  // Il ripiego: se nessuno supervisiona le Segnalazioni, chiude e riapre chi
+  // amministra. Si chiede al gestionale solo quando serve.
+  if (!coordina && ruoli && ruoli.includes('amministra') && ['chiusura', 'riapertura'].includes(d.azione)
+    && identita && typeof identita.supervisoriSegnalazioni === 'function') {
+    try {
+      coordina = (await identita.supervisoriSegnalazioni({ conRipiego: false })).length === 0;
+    } catch (e) {
+      registra('supervisori', e);
+    }
+  }
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
@@ -232,8 +247,8 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       // risolvibile, chiudi, solo da me e Paolo»): chiude solo chi supervisiona
       // le Segnalazioni, cioè ha il ruolo ricavato `coordina` (src/livelli.js).
       // Niente nomi: lo dice il gestionale. Senza firma (interruttore spento)
-      // vale l'elenco di chi coordina, come per la riapertura. Le segnalazioni
-      // già chiuse restano chiuse: cambia solo chi chiude da ora.
+      // non chiude nessuno (consegna §12). Le segnalazioni già chiuse restano
+      // chiuse: cambia solo chi chiude da ora.
       if (d.azione === 'chiusura' && !coordina) {
         return risposta(403, { esito: 'chiusura_non_ammessa' });
       }

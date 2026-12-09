@@ -7,9 +7,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leggi, riceviPasso, ordinaFoto, MINIATURE_PER_SCHEDA, MASSIMO_INTERA, MASSIMO_RIGHE_FOTO_CANTIERE } from '../src/regole.js';
+import { leggi, riceviPasso as riceviPassoVero, ordinaFoto, MINIATURE_PER_SCHEDA, MASSIMO_INTERA, MASSIMO_RIGHE_FOTO_CANTIERE } from '../src/regole.js';
 import { creaMemoria } from '../src/memoria.js';
 import { codificaJpeg, MASSIMO_MINIATURA, tipoDaiByte } from '../src/miniature.js';
+import { identitaDiPrima } from './identita-di-prima.js';
+
+// Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
+// qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
+const DI_PRIMA = identitaDiPrima();
+const riceviPasso = (d, a, o = {}) => riceviPassoVero(d, a, { identita: DI_PRIMA, ...o });
 
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 const CAMPIONE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'jpeg', 'base420.jpg'));

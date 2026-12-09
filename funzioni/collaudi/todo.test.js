@@ -14,11 +14,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { riceviPasso, leggi } from '../src/regole.js';
+import { riceviPasso as riceviPassoVero, leggi } from '../src/regole.js';
 import { creaMemoria, SCELTE_TASK } from '../src/memoria.js';
 import {
   idTaskDi, scadenzaValida, INDIRIZZI_TASK, COMMESSE_CON_PIANO, COMMESSE_SENZA_PIANO, titoloTodo,
 } from '../src/todo.js';
+import { identitaDiPrima } from './identita-di-prima.js';
+
+// Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
+// qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
+const DI_PRIMA = identitaDiPrima();
+const riceviPasso = (d, a, o = {}) => riceviPassoVero(d, a, { identita: DI_PRIMA, ...o });
 
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 let contatore = 0;

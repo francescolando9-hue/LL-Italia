@@ -36,9 +36,9 @@ export const POSSONO_APRIRE = [
   'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
 ];
 
-// Chi riapre una segnalazione chiusa, e chi può agire su tutte anche quando
-// non l'ha in mano: Francesco e Paolo (decisione 8 del 20/11/2026).
-export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];
+// Chi riapre e chi chiude: dalla 0.63.0 (consegna §12) nessun elenco di nomi.
+// Lo dice il gestionale, sui dispositivi registrati (core/accesso.js); chi non
+// è registrato non coordina.
 
 // Le foto non hanno più un massimo (dalla 0.44.0; Francesco, 20/11/2026: «le
 // foto non devono essere massimo 3, numero libero»).
