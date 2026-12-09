@@ -27,6 +27,7 @@ import { preparaImmagine, creaAnteprima, creaAnteprimaHeic, formatoFoto } from '
 import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.js';
 import { impostazioniFoto } from './impostazioni.js';
 import { oraNellaRiga } from '../../core/orario.js';
+import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
 import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
@@ -650,6 +651,9 @@ async function riprovaLettura() {
   await aggiungiFile(attesa.map(voce => voce.file), attesa[0].provenienza || 'galleria');
 }
 
+// C17 (testo deciso: «Foto inviate.»); con una foto sola, «Foto inviata.».
+export const fraseFotoInviate = n => (n === 1 ? 'Foto inviata.' : 'Foto inviate.');
+
 async function invia() {
   const commessa = radice.querySelector('#commessa').value;
   // Facoltativa per l'avanzamento — vuota è legittima, e si ricorda anche
@@ -663,6 +667,7 @@ async function invia() {
   // La guardia della firma anche qui: il nome si può cambiare da un'altra scheda.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
+  const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
   const quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
     piano: livelliCorrenti.piano,
     unita: livelliCorrenti.unita,
@@ -670,6 +675,8 @@ async function invia() {
     scala: livelliCorrenti.scala,
   });
   if (quante > 0) {
+    // C17: la conferma quando il server ha preso tutte le foto.
+    aspettaConfermaInvio({ ids: daConfermare, frase: fraseFotoInviate(daConfermare.length), paginaDove: '#/foto' });
     coda.incrementaScattate(quante);
     // Cantiere, fase e livelli valgono per QUESTO invio — anche se porta più
     // foto — e quello dopo riparte da «— scegli il cantiere —» e «— scegli la
@@ -730,6 +737,7 @@ async function ridisegna() {
   // elementi di una vista che non c'è più e va in errore. Capita davvero,
   // perché durante il caricamento di un video i ridisegni sono continui.
   if (radice !== vista || !vista.querySelector('#foto-contatori')) return;
+  controllaConfermaInvio('#/foto', record);
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');

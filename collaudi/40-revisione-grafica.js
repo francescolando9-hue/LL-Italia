@@ -210,7 +210,10 @@ module.exports = {
     await aiuto.attendi(pagina,
       () => document.querySelector('#bolle-contatori .bolle-chip:nth-child(2) .valore').textContent === '1',
       'bolla inviata', 60000);
-    const riga = await pagina.$eval('#lista-coda .bolle-voce', v => ({
+    await pagina.waitForSelector('#conferma-fatto', { timeout: 5000 }).catch(() => {});
+    const c17 = await pagina.evaluate(() => (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '');
+    registro.controlla('C17: alla conferma del server «Bolla inviata.» sopra la pagina', c17 === 'Bolla inviata.', c17);
+    const riga =await pagina.$eval('#lista-coda .bolle-voce', v => ({
       cantiere: v.querySelector('.coda-cantiere').textContent.trim(),
       peso: getComputedStyle(v.querySelector('.coda-cantiere')).fontWeight,
       sotto: v.querySelector('.coda-sotto').textContent.trim(),

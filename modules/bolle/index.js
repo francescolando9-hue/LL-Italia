@@ -7,6 +7,7 @@ import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { oraNellaRiga } from '../../core/orario.js';
+import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
 import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
@@ -386,6 +387,9 @@ function messaggioDuplicato(gia) {
   return `Questa foto ${dove}.\n\nVuoi aggiungerla di nuovo?`;
 }
 
+// C17 (testo deciso: «Bolla inviata.»). Più bolle in un invio: «N bolle inviate.».
+export const fraseBolleInviate = n => (n === 1 ? 'Bolla inviata.' : `${n} bolle inviate.`);
+
 async function invia() {
   const selezione = radice.querySelector('#cantiere');
   const cantiere = selezione ? selezione.value : '';
@@ -410,8 +414,12 @@ async function invia() {
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
   // Con una sola foto in attesa il raggruppamento non fa differenza:
   // pagina 1 di 1 in ogni caso.
+  const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
+  const unaBolla = unaSolaBolla === true || daConfermare.length === 1;
   const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
   if (quante > 0) {
+    // C17: la conferma quando il server ha preso tutte le pagine.
+    aspettaConfermaInvio({ ids: daConfermare, frase: fraseBolleInviate(unaBolla ? 1 : daConfermare.length), paginaDove: '#/bolle' });
     coda.incrementaScattate(quante);
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
     // quello dopo riparte da «— scegli il cantiere —» e «— nessuna fase —».
@@ -449,6 +457,7 @@ async function ridisegna() {
   // usciti dal modulo: senza questo controllo il ridisegno cerca elementi di
   // una vista che non c'è più.
   if (radice !== vista || !vista.querySelector('#bolle-contatori')) return;
+  controllaConfermaInvio('#/bolle', record);
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');

@@ -52,7 +52,7 @@
 //  §3  «Deve passare a»: registrato → i nomi letti dal server (`destinatari`);
 //      non registrato → l'elenco fisso; frase di destinatario_non_ammesso (nuovo);
 //   0  nessun errore in console.
-const { nuovoTelefono, materiale } = require('./aiuto');
+const { nuovoTelefono, materiale, attendi } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -703,7 +703,7 @@ module.exports = {
 
     // --- C18/P12: modulo non collegato ---------------------------------------------------
     registro.titolo('C18/P12: «… non è collegato» in testa alla pagina del modulo, solo quando manca il collegamento');
-    const NC = await apri({ conSegn: false, extra: { 'llitalia.bolle': { endpoint: '', token: '', mock: false }, 'llitalia.foto': { endpoint: flow.endpoint('foto'), token: TOKEN, mock: false } } });
+    const NC = await apri({ autore: 'Paolo Sanzarello', conSegn: false, extra: { 'llitalia.bolle': { endpoint: '', token: '', mock: false }, 'llitalia.foto': { endpoint: flow.endpoint('foto'), token: TOKEN, mock: false } } });
     const leggiNC = async (p, rotta) => {
       await vai(p, rotta);
       await p.waitForTimeout(300);
@@ -730,9 +730,35 @@ module.exports = {
     const frasiNC = await NC.pagina.evaluate(async () => Promise.all(['bolle', 'foto', 'segnalazioni'].map(async m => (await import(`./modules/${m}/index.js`)).default.nonCollegato?.frase || '')));
     registro.controlla('le tre frasi decise', JSON.stringify(frasiNC) === JSON.stringify(['Bolle non è collegato: le bolle non partono.', 'Foto cantiere non è collegato: le foto non partono.', 'Segnalazioni non è collegato: le segnalazioni non arrivano.']), JSON.stringify(frasiNC));
 
+    // --- C17: «Bolla inviata.» solo alla conferma del server ------------------------------
+    registro.titolo('C17: «Bolla inviata.» non al tocco: con il server che risponde 500 non compare');
+    const C17 = await apri({ autore: 'Paolo Sanzarello', extra: { 'llitalia.bolle': { endpoint: flow.endpoint('bolle'), token: TOKEN, mock: false } } });
+    const statoPrima = flow.stato.stato;
+    flow.stato.stato = 500;
+    try {
+      await vai(C17.pagina, '#/bolle');
+      await C17.pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+      await attendi(C17.pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'anteprima', 60000);
+      await C17.pagina.selectOption('#cantiere', 'MAR');
+      await C17.pagina.click('#invia');
+      await attendi(C17.pagina, () => document.querySelector('#bolle-contatori .bolle-chip.errore.attivo'), 'bolla in errore', 30000);
+      const c17e = await C17.pagina.evaluate(() => (document.querySelector('#conferma-fatto') || {}).textContent || '');
+      registro.controlla('server 500: nessuna conferma (la bolla è in errore, non «inviata»)', c17e === '', c17e);
+    } finally {
+      flow.stato.stato = statoPrima;
+    }
+    const frasiC17 = await C17.pagina.evaluate(async () => {
+      const b = await import('./modules/bolle/index.js');
+      const f = await import('./modules/foto/index.js');
+      return b.fraseBolleInviate && f.fraseFotoInviate ? [b.fraseBolleInviate(1), b.fraseBolleInviate(2), f.fraseFotoInviate(1), f.fraseFotoInviate(3)] : null;
+    });
+    registro.controlla('le frasi: «Bolla inviata.», «2 bolle inviate.», «Foto inviata.», «Foto inviate.»',
+      JSON.stringify(frasiC17) === JSON.stringify(['Bolla inviata.', '2 bolle inviate.', 'Foto inviata.', 'Foto inviate.']), JSON.stringify(frasiC17));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
-    registro.controllaConsole(tutti.flatMap(t => t.errori));
+    // Il 500 del caso C17 è voluto: si toglie solo quello, e solo da quel telefono.
+    registro.controllaConsole(tutti.flatMap(t => (t === C17 ? t.errori.filter(e => !/status of 500/.test(String(e))) : t.errori)));
     for (const t of tutti) await t.contesto.close();
   },
 };

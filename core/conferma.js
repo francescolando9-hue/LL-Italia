@@ -78,3 +78,36 @@ export function confermaFatto({ frase, paginaDove = pagina(), annulla = null }) 
   });
   return stato;
 }
+
+// --- «Bolla inviata.», «Foto inviate.»: alla conferma del server -----------------
+// (C17, testi decisi il 08/12/2026 23:38.) Al tocco su «Invia» il modulo dice
+// quali elementi aspetta; a ogni cambiamento della coda passa i record a
+// `controllaConfermaInvio`. Quando sono tutti «inviata» la conferma compare,
+// se si è ancora su quella pagina: «Inviata» è la risposta del server, non il
+// tocco. Un elemento in errore la tiene in sospeso: il motore ritenta, e la
+// riga in errore dice già il suo caso.
+const inAttesaDiConferma = new Map();
+
+export function aspettaConfermaInvio({ ids, frase, paginaDove }) {
+  if (!ids || ids.length === 0) return;
+  inAttesaDiConferma.set(paginaDove, { ids: new Set(ids), arrivati: new Set(), frase, paginaDove });
+}
+
+export function controllaConfermaInvio(paginaDove, record) {
+  const a = inAttesaDiConferma.get(paginaDove);
+  if (!a) return false;
+  const presenti = new Map(record.filter(r => a.ids.has(r.id)).map(r => [r.id, r]));
+  for (const [id, r] of presenti) if (r.stato === 'inviata') a.arrivati.add(id);
+  // Un elemento uscito dalla coda conta come arrivato solo se era già stato
+  // visto «inviata» (si tengono le ultime N inviate). Uno tolto prima
+  // dell'invio non è arrivato: la conferma non compare.
+  for (const id of a.ids) {
+    if (a.arrivati.has(id)) continue;
+    if (!presenti.has(id)) { inAttesaDiConferma.delete(paginaDove); return false; }
+    return false;
+  }
+  inAttesaDiConferma.delete(paginaDove);
+  if (pagina() !== paginaDove) return false;
+  confermaFatto({ frase: a.frase, paginaDove });
+  return true;
+}
