@@ -512,6 +512,22 @@ Consegna 0.63.0, §8, §9 B e §10; tabella di conversione approvata da Francesc
 - **«Cosa cambia coi livelli nuovi · N»:** per chi amministra, le persone non ancora salvate coi livelli e ciò che cambia per loro. «Conferma» su ogni riga e «Conferma tutte» (azione `conferma` della funzione `accesso`, solo amministratori) scrivono in `Livelli` i livelli già ricavati: nessun permesso cambia (collaudo nelle funzioni: livelli, caselle, moduli e ruoli uguali prima e dopo). Il riquadro sparisce quando non resta nessuno.
 - **Segnalazioni:** «Passa» mostra tutte le persone che ricevono segnalazioni, anche chi la tiene e chi passa; «Risolto, chiudi» solo a chi supervisiona le Segnalazioni, e il server rifiuta gli altri («Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».»). Chi non chiude ha «Lavoro finito» col menù «Lavoro finito, lo controlla» («Passata a … da controllare.»).
 - **Data prevista dell'intervento,** facoltativa, solo con «Passa»: colonna `DataPrevista` della lista delle segnalazioni, scritta a mezzogiorno UTC; «Lavoro finito» e la chiusura la tolgono. Nella scheda «Intervento previsto», nell'elenco «intervento previsto il …». Senza la colonna la data non si scrive e il registro lo dice.
+
+## Modulo «SAL» (dalla 0.63.0)
+
+Consegna 0.63.0, §1–6. I conteggi dei SAL li prepara il giro sul PC dei giri; l'app li mostra, li gira a chi li valida, raccoglie le validazioni riga per riga e chiede la bozza. **L'app non scrive mai `ConteggiSal` né `RigheConteggiSal`.**
+
+- **Livelli:** «Lavora» (vede solo i conteggi girati a sé, valida) e «Supervisiona» (vede tutti i conteggi, gira, valida, chiede la bozza). «Amministra l'app» supervisiona anche il SAL.
+- **Funzione `sal`** (`funzioni/src/sal.js`), stesso indirizzo e codice delle altre, con la firma del dispositivo. Azioni: `elenco`, `conta`, `scheda`, `persone`, `gira`, `valida`, `valida-verdi`, `bozza`, `verifica`. Le liste passano da un punto solo, `funzioni/src/liste-sal.js`: con `SAL_LISTE` diverso da `esercizio` (anche assente) si usano le **gemelle «…Prova»**. Si accendono le liste vere solo col sì di Francesco.
+- **Scritture:** `ValidazioniSal` (un evento per riga: giro, «Va bene», «Non va bene» con nota obbligatoria; il giro di tutto il conteggio ha `ChiaveRiga` uguale alla chiave del conteggio ed esito vuoto) e `RichiesteGiroSal` (tipo `PreparaBozza`, stato `Nuova`; una sola richiesta aperta per conteggio). `RichiestaDa` (colonna persona) non si scrive: le persone dell'app non sono utenti M365, chi chiede sta in `Esito` finché non si decide altrimenti.
+- **Bozza pronta** con la stessa regola del giro: conteggio Verificato, Girato o Validato; ogni riga non sospesa con l'ultima validazione «Va bene» o «Non va bene»; almeno una «Va bene». Ultima validazione: la più recente per `Quando`, a pari ora il `Title` più alto.
+- **Scheda:** testata, percorsi del file con «Copia» (i percorsi del server non si aprono dal telefono), totali, «Gira a…» con nota, righe con i tre confronti (importo, prezzo, quantità cumulata = dichiarata + già contabilizzata) e i pulsanti «Va bene» / «Non va bene», «Va bene per tutte le verdi (N)».
+- **Barra:** il numero è, per chi supervisiona, i conteggi da guardare (verificati e non ancora girati); per chi lavora, i girati ancora da validare. Riletto ogni 60 secondi.
+- **Verifica delle gemelle:** azione `verifica` (solo amministratori). Con `scrivi: true` e solo in prova scrive una riga di sonda (`verifica-app`) in ciascuna gemella, da togliere a mano dopo.
+- Collaudi: `funzioni/collaudi/sal.test.js` (liste finte, dati inventati) e `collaudi/61-sal.js`.
+
+**Prova da telefono:** con una persona di prova al livello «Lavora», da PC un supervisore apre «SAL», sceglie un conteggio «da guardare» e lo gira alla persona con una nota. Sul telefono della persona compare il numero sulla barra; nella scheda «Non va bene» chiede la nota, «Va bene per tutte le verdi» valida le verdi. Tornato al PC, con tutte le righe validate «Prepara la bozza» si accende e, chiesta, mostra «Bozza richiesta, in attesa del PC dei giri».
+
 ## Moduli e permessi che arrivano senza reinstallare (dalla 0.62.1, esce con la 0.63.0)
 
 Consegna 0.63.0, §9 A. Caso di Francesco del 09/12/2026: acceso il Magazzino a un account, l'app installata non lo mostrava finché non la si reinstallava.
