@@ -1,0 +1,335 @@
+// La funzione del SAL (dalla 0.63.0, consegna §1–6). Dispositivi finti con
+// chiavi P-256 generate qui; persone, dispositivi e nonce in memoria; liste
+// finte con DATI INVENTATI (collaudi/liste-sal-finte.js).
+//
+// PREVISIONE, scritta prima di girarlo (dati: conteggio A di SNZ2.2 Verificato
+// con 6 righe, 4 verdi e 2 gialle; B di MNG Verificato con 3 verdi; uno
+// Sospeso senza commessa; uno Emesso con 1 riga):
+//   - chi supervisiona vede 4 conteggi, 2 «da guardare» (A e B); chi lavora
+//     nel SAL e non ha giri vede 0 conteggi;
+//   - la scheda di A a chi non l'ha ricevuta: 403 `non_girato`, e la lista dei
+//     conteggi NON viene letta;
+//   - gira A a Validatore Uno: ok; stesso idEvento: `gia`; idEvento nuovo:
+//     409 `gia_girato`; a chi non ha il SAL: 409; il Sospeso: 409; chi lavora
+//     non gira: 403;
+//   - Validatore Uno vede A: 6 righe in ordine, cumulato della 1 = 10 + 50,
+//     quantità di progetto della 2 = 120, motivo della 3 «non nel modello»;
+//   - «Non va bene» senza nota: 400; con la nota: ok; una riga di B: 403;
+//     una riga che non c'è: 404;
+//   - «Va bene per tutte le verdi» sulle 6 righe: 4 scritte, 2 saltate; di
+//     nuovo con gli stessi idEvento: 0 scritte, 4 già, 2 saltate;
+//   - bozza: con una riga senza validazione 409 `mancanti`; con «Da rivedere»
+//     409 `da_rivedere`; tutte validate: ok, una riga Nuova PreparaBozza;
+//     ripetuta: `gia`, sempre una riga sola;
+//   - guasti: 403 su ValidazioniSalProva → 502 `lettura_negata` con la lista;
+//     scrittura negata → 502 `scrittura_negata`; colonna tolta → 502
+//     `campi_mancanti` che la nomina;
+//   - le gemelle con SAL_LISTE vuota, le vere solo con «esercizio»;
+//   - le colonne lette e scritte dall'app sono tutte nelle definizioni del giro.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../src/identita.js';
+import { creaAccesso } from '../src/accesso.js';
+import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
+import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
+import { creaSal, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
+import {
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO,
+} from './liste-sal-finte.js';
+
+const TOKEN = 'LLI-SEGN-collaudo-0630';
+let orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
+
+function nuovoDispositivo(id) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+  return { id, privateKey, spki, impronta: improntaDi(spki) };
+}
+function richiesta(dev, azione, parametri = {}, { token = TOKEN } = {}) {
+  const d = { token, azione, impronta: dev.impronta, istante: orologio, nonce: crypto.randomBytes(16).toString('base64url'), parametri };
+  d.firma = crypto.sign('sha256', Buffer.from(testoDaFirmare(d), 'utf8'), { key: dev.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  if (azione === 'chiedi') d.chiavePubblica = dev.spki;
+  return d;
+}
+const uuid = () => crypto.randomUUID();
+
+const PERSONE = [
+  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
+  { nome: 'Validatore Uno', ufficio: '', tipo: 'persona', moduli: ['sal'], ruoli: [] },
+  { nome: 'Validatore Due', ufficio: '', tipo: 'persona', moduli: ['sal'], ruoli: [] },
+  { nome: 'Senza SAL', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: ['firma'] },
+  { nome: 'Servizio Prova', ufficio: '', tipo: 'servizio', moduli: ['sal'], ruoli: [] },
+];
+
+async function ambiente({ finte = creaListeSalFinte(), modalita = '' } = {}) {
+  const dispositivi = creaTelefoniInMemoria();
+  const F = nuovoDispositivo('F');
+  await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
+  const identita = creaIdentita({
+    dispositivi, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+    nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
+  });
+  const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
+  const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, modalita, ora: () => orologio });
+  const registro = [];
+  const accessi = [];
+  const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio });
+  const chiedi = (dev, azione, parametri, opz) => sal.gestisci(richiesta(dev, azione, parametri, opz), {
+    registra: (p, e) => registro.push(`${p}: ${e && e.message}`), accesso: t => accessi.push(t),
+  });
+  const registra = async (dev, persona) => {
+    const c = await accesso.gestisci(richiesta(dev, 'chiedi', { nome: `Telefono ${dev.id}`, tipo: 'telefono', idDispositivo: `disp-${dev.id}-0001` }));
+    assert.equal(c.corpo.esito, 'in_attesa', JSON.stringify(c.corpo));
+    const a = await accesso.gestisci(richiesta(F, 'abilita', { dispositivo: dev.impronta, codice: c.corpo.codice, persona }));
+    assert.equal(a.corpo.esito, 'ok', JSON.stringify(a.corpo));
+  };
+  const A = nuovoDispositivo('A'); await registra(A, 'amministratore-di-prova');
+  const V1 = nuovoDispositivo('V1'); await registra(V1, 'validatore-uno');
+  const V2 = nuovoDispositivo('V2'); await registra(V2, 'validatore-due');
+  const S = nuovoDispositivo('S'); await registra(S, 'senza-sal');
+  return { finte, chiedi, A, V1, V2, S, F, registro, accessi, identita };
+}
+
+const letture = (finte, lista) => finte.stato.richieste.filter(i => i.startsWith('GET') && i.includes(`getbytitle('${lista}')/items`));
+const scritture = (finte, lista) => finte.stato.richieste.filter(i => i.startsWith('POST') && i.includes(`getbytitle('${lista}')/items`));
+
+test('elenco: chi supervisiona vede tutti i conteggi, chi lavora solo i girati', async () => {
+  const env = await ambiente();
+  const r = await env.chiedi(env.A, 'elenco');
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.supervisiona, true);
+  assert.equal(r.corpo.modalita, 'prova');
+  assert.equal(r.corpo.conteggi.length, 4);
+  assert.equal(r.corpo.daGuardare, 2);
+  const a = r.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.verdi, a.gialle, a.rosse, a.totale, a.validate, a.girato, a.daGuardare], [4, 2, 0, 6, 0, false, true]);
+  const v = await env.chiedi(env.V1, 'elenco');
+  assert.equal(v.stato, 200, JSON.stringify(v.corpo));
+  assert.equal(v.corpo.supervisiona, false);
+  assert.equal(v.corpo.conteggi.length, 0);
+  // Chi lavora non legge la lista dei conteggi se non ha giri.
+  assert.equal(letture(env.finte, 'ConteggiSalProva').length, 1);
+});
+
+test('persona senza il SAL: 403 modulo_spento; scorta senza persona: vede ma non valida', async () => {
+  const env = await ambiente();
+  const s = await env.chiedi(env.S, 'elenco');
+  assert.deepEqual([s.stato, s.corpo.esito], [403, 'modulo_spento']);
+  const f = await env.chiedi(env.F, 'elenco');
+  assert.equal(f.stato, 200);
+  const val = await env.chiedi(env.F, 'valida', { chiave: `${CHIAVE_A}|1`, esito: 'Va bene', idEvento: uuid() });
+  assert.deepEqual([val.stato, val.corpo.esito], [403, 'dispositivo_non_registrato']);
+});
+
+test('scheda non girata: 403 prima di leggere il conteggio', async () => {
+  const env = await ambiente();
+  const prima = letture(env.finte, 'ConteggiSalProva').length;
+  const r = await env.chiedi(env.V1, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([r.stato, r.corpo.esito], [403, 'non_girato']);
+  assert.equal(letture(env.finte, 'ConteggiSalProva').length, prima);
+  assert.equal(letture(env.finte, 'RigheConteggiSalProva').length, 0);
+});
+
+test('gira: una volta per persona, solo a chi ha il SAL, solo un conteggio lavorabile', async () => {
+  const env = await ambiente();
+  const id = uuid();
+  const g = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', nota: 'guarda le gialle', idEvento: id });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  assert.equal(g.corpo.persona, 'Validatore Uno');
+  const ripetuta = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: id });
+  assert.equal(ripetuta.corpo.gia, true);
+  const di2 = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  assert.deepEqual([di2.stato, di2.corpo.esito], [409, 'gia_girato']);
+  const senza = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'senza-sal', idEvento: uuid() });
+  assert.deepEqual([senza.stato, senza.corpo.esito], [409, 'persona_senza_sal']);
+  const sospeso = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_SOSPESO, persona: 'validatore-uno', idEvento: uuid() });
+  assert.deepEqual([sospeso.stato, sospeso.corpo.esito, sospeso.corpo.stato], [409, 'conteggio_non_lavorabile', 'Sospeso']);
+  const daChiLavora = await env.chiedi(env.V1, 'gira', { chiave: CHIAVE_A, persona: 'validatore-due', idEvento: uuid() });
+  assert.deepEqual([daChiLavora.stato, daChiLavora.corpo.esito], [403, 'non_supervisore']);
+  // L'evento del giro: ChiaveRiga = la chiave del conteggio, Esito vuoto.
+  const giri = env.finte.dati.ValidazioniSalProva;
+  assert.equal(giri.length, 1);
+  assert.deepEqual([giri[0].ChiaveRiga, giri[0].Esito, giri[0].IdPersona, giri[0].GiratoDa], [CHIAVE_A, undefined, 'validatore-uno', 'Amministratore di prova']);
+  // L'app non scrive mai nei conteggi né nelle righe.
+  assert.equal(scritture(env.finte, 'ConteggiSalProva').length + scritture(env.finte, 'RigheConteggiSalProva').length, 0);
+  const p = await env.chiedi(env.A, 'persone');
+  assert.deepEqual(p.corpo.persone.map(x => x.firma), ['Amministratore di prova', 'Validatore Due', 'Validatore Uno']);
+});
+
+test('scheda girata: righe, cumulato, progetto e motivo senza quantità; nota del giro solo a chi l\'ha ricevuta', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', nota: 'guarda le gialle', idEvento: uuid() });
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-due', nota: 'nota per il due', idEvento: uuid() });
+  const r = await env.chiedi(env.V1, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.righe.map(x => x.n), [1, 2, 3, 4, 5, 6]);
+  assert.equal(r.corpo.righe[0].quantitaCumulata, 60);
+  assert.equal(r.corpo.righe[1].quantitaProgetto, 120);
+  assert.equal(r.corpo.righe[2].quantitaProgetto, null);
+  assert.equal(r.corpo.righe[2].fonteQuantita, 'non nel modello');
+  assert.equal(r.corpo.righe[0].lavorazione, 'N/D');
+  const mio = r.corpo.girati.find(g => g.mio);
+  const altro = r.corpo.girati.find(g => !g.mio);
+  assert.deepEqual([mio.nota, altro.nota], ['guarda le gialle', '']);
+  assert.equal(r.corpo.bozza.puoChiedere, false);
+  const l = await env.chiedi(env.V1, 'elenco');
+  assert.deepEqual(l.corpo.conteggi.map(x => x.chiave), [CHIAVE_A]);
+  assert.equal(l.corpo.daValidare, 1);
+});
+
+test('valida: nota obbligatoria per «Non va bene», solo righe girate, riga che non c\'è', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const senzaNota = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Non va bene', idEvento: uuid() });
+  assert.deepEqual([senzaNota.stato, senzaNota.corpo.esito], [400, 'nota_obbligatoria']);
+  const ok = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Non va bene', nota: 'prezzo non da contratto', idEvento: uuid() });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  const diB = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_B}|1`, esito: 'Va bene', idEvento: uuid() });
+  assert.deepEqual([diB.stato, diB.corpo.esito], [403, 'non_girato']);
+  const nove = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|9`, esito: 'Va bene', idEvento: uuid() });
+  assert.deepEqual([nove.stato, nove.corpo.esito], [404, 'riga_non_trovata']);
+  const ev = env.finte.dati.ValidazioniSalProva.find(x => x.Esito === 'Non va bene');
+  assert.deepEqual([ev.ChiaveRiga, ev.Persona, ev.Nota], [`${CHIAVE_A}|3`, 'Validatore Uno', 'prezzo non da contratto']);
+});
+
+test('«Va bene per tutte le verdi»: solo le verdi senza validazione, una volta sola', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|1`, esito: 'Da rivedere', idEvento: uuid() });
+  const eventi = [1, 2, 3, 4, 5, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() }));
+  const r = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  // Verdi: 1, 2, 4, 6; la 1 ha già una validazione.
+  assert.deepEqual([r.corpo.scritte, r.corpo.gia, r.corpo.saltate], [3, 0, 3]);
+  const di = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
+  assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 3, 3]);
+  const altra = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_B}|1`, idEvento: uuid() }] });
+  assert.deepEqual([altra.stato, altra.corpo.campo], [400, 'eventi']);
+});
+
+test('revisore 0.63.0: le sospese fuori dal totale, idEvento altrui, niente giri ai servizi', async () => {
+  const env = await ambiente();
+  const r5 = env.finte.dati.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|5`);
+  r5.RigaSospesa = 'in attesa del direttore lavori';
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const servizio = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'servizio-prova', idEvento: uuid() });
+  assert.deepEqual([servizio.stato, servizio.corpo.esito], [409, 'persona_senza_sal']);
+  const id1 = uuid();
+  for (const n of [1, 2, 3, 4, 6]) {
+    const v = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: n === 1 ? id1 : uuid() });
+    assert.equal(v.stato, 200, JSON.stringify(v.corpo));
+  }
+  const l = await env.chiedi(env.V1, 'elenco');
+  const a = l.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.totale, a.validate, a.validato, l.corpo.daValidare], [5, 5, true, 0]);
+  const sv = await env.chiedi(env.A, 'elenco');
+  assert.equal(sv.corpo.conteggi.find(x => x.chiave === CHIAVE_A).validato, true);
+  // L'idEvento della riga 1 riusato per un'altra riga: rifiutato, non «già fatto».
+  const altro = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|2`, esito: 'Va bene', idEvento: id1 });
+  assert.deepEqual([altro.stato, altro.corpo.campo], [400, 'idEvento']);
+  const stesso = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|1`, esito: 'Va bene', idEvento: id1 });
+  assert.equal(stesso.corpo.gia, true);
+});
+
+test('bozza: solo quando il giro la prepara davvero, una richiesta aperta per conteggio', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [1, 2, 4, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() })) });
+  await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Non va bene', nota: 'no', idEvento: uuid() });
+  const manca = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([manca.stato, manca.corpo.esito, manca.corpo.motivo, manca.corpo.mancanti], [409, 'bozza_non_pronta', 'mancanti', 1]);
+  await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', idEvento: uuid() });
+  const rivedere = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([rivedere.stato, rivedere.corpo.motivo], [409, 'da_rivedere']);
+  orologio += 60000;
+  // Chi supervisiona valida anche senza giro; conta l'ultima.
+  const sua = await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Va bene', idEvento: uuid() });
+  assert.equal(sua.stato, 200, JSON.stringify(sua.corpo));
+  const daChiLavora = await env.chiedi(env.V1, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([daChiLavora.stato, daChiLavora.corpo.esito], [403, 'non_supervisore']);
+  const ok = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  assert.equal(ok.corpo.richiesta.stato, 'Nuova');
+  const di = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(di.corpo.gia, true);
+  const righe = env.finte.dati.RichiesteGiroSalProva;
+  assert.equal(righe.length, 1);
+  assert.deepEqual([righe[0].Title, righe[0].Tipo, righe[0].Stato, righe[0].RichiestaDa], [CHIAVE_A, 'PreparaBozza', 'Nuova', undefined]);
+  const l = await env.chiedi(env.A, 'elenco');
+  const a = l.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.girato, a.validate, a.validato, a.daGuardare, a.richiesta.stato], [true, 6, true, false, 'Nuova']);
+  assert.equal(l.corpo.daGuardare, 1);
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([s.corpo.bozza.pronto, s.corpo.bozza.puoChiedere, s.corpo.bozza.richiesta.stato], [true, false, 'Nuova']);
+  const c = await env.chiedi(env.A, 'conta');
+  assert.deepEqual([c.corpo.daGuardare, c.corpo.supervisiona], [1, true]);
+});
+
+test('guasti delle liste: lettura negata, scrittura negata, colonna tolta', async () => {
+  const env = await ambiente();
+  env.finte.stato.negata = 'ValidazioniSalProva';
+  const r = await env.chiedi(env.A, 'elenco');
+  assert.deepEqual([r.stato, r.corpo.esito, r.corpo.lista], [502, 'lettura_negata', 'validazioni']);
+  env.finte.stato.negata = '';
+  env.finte.stato.scritturaNegata = 'ValidazioniSalProva';
+  const g = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  assert.deepEqual([g.stato, g.corpo.esito, g.corpo.lista], [502, 'scrittura_negata', 'validazioni']);
+  const env2 = await ambiente();
+  env2.finte.stato.senza = { lista: 'RigheConteggiSalProva', colonna: 'QuantitaGiaContabilizzata' };
+  const s = await env2.chiedi(env2.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([s.stato, s.corpo.esito, s.corpo.lista, s.corpo.campi], [502, 'campi_mancanti', 'righe', ['QuantitaGiaContabilizzata']]);
+});
+
+test('gemelle e liste vere: le vere solo con SAL_LISTE=esercizio', async () => {
+  assert.equal(modalitaDa(''), 'prova');
+  assert.equal(modalitaDa(undefined), 'prova');
+  assert.equal(modalitaDa('Esercizio '), 'esercizio');
+  assert.equal(modalitaDa('vere'), 'prova');
+  const env = await ambiente();
+  await env.chiedi(env.A, 'elenco');
+  assert.ok(env.finte.stato.richieste.every(i => /getbytitle\('[A-Za-z]+Prova'\)/.test(i)), 'solo gemelle');
+  const vere = creaListeSalFinte({ dati: { ConteggiSal: [], RigheConteggiSal: [], ValidazioniSal: [], RichiesteGiroSal: [] }, colonne: Object.fromEntries(Object.entries(COLONNE).map(([k, v]) => [k.replace(/Prova$/, ''), v])) });
+  const envV = await ambiente({ finte: vere, modalita: 'esercizio' });
+  const r = await envV.chiedi(envV.A, 'elenco');
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.modalita, 'esercizio');
+  const w = await envV.chiedi(envV.A, 'verifica', { scrivi: true });
+  assert.deepEqual([w.stato, w.corpo.esito], [409, 'solo_gemelle']);
+});
+
+test('verifica sulle gemelle: le quattro liste si leggono e due si scrivono, con righe riconoscibili', async () => {
+  const env = await ambiente();
+  const no = await env.chiedi(env.V1, 'verifica');
+  assert.equal(no.stato, 403);
+  const r = await env.chiedi(env.A, 'verifica', { scrivi: true });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(Object.entries(r.corpo.verifiche).map(([k, v]) => `${k}:${v.ok}`),
+    ['conteggi:true', 'righe:true', 'validazioni:true', 'richieste:true', 'scrittura_validazioni:true', 'scrittura_richieste:true']);
+  assert.equal(env.finte.dati.ValidazioniSalProva.at(-1).ChiaveRiga, 'verifica-app');
+  assert.deepEqual([env.finte.dati.RichiesteGiroSalProva.at(-1).Title, env.finte.dati.RichiesteGiroSalProva.at(-1).Stato], ['verifica-app', 'Rifiutata']);
+  // La riga di prova non diventa un giro né una validazione.
+  const l = await env.chiedi(env.A, 'elenco');
+  assert.equal(l.corpo.daGuardare, 2);
+});
+
+test('ultima validazione: Quando più recente, a parità il Title più alto (come il giro)', () => {
+  const ev = (titolo, quando, esito) => vistaEvento({ ID: 1, Title: titolo, ChiaveRiga: `${CHIAVE_A}|1`, IdPersona: 'x', Esito: esito, Quando: quando });
+  const u = ultimeValidazioni([ev('b', '2026-12-10T09:00:00Z', 'Va bene'), ev('a', '2026-12-10T10:00:00Z', 'Non va bene'), ev('c', '2026-12-10T10:00:00Z', 'Da rivedere')]);
+  assert.equal(u.get(`${CHIAVE_A}|1`).esito, 'Da rivedere');
+  assert.equal(conteggioDellaRiga(`${CHIAVE_A}|12`), CHIAVE_A);
+  assert.equal(conteggioDellaRiga(CHIAVE_A), '');
+});
+
+test('le colonne che l\'app legge e scrive sono nelle definizioni del giro (ModuloAppSal.psm1)', () => {
+  const sistema = ['ID', 'Created', 'Modified'];
+  const definite = {
+    conteggi: COLONNE.ConteggiSalProva, righe: COLONNE.RigheConteggiSalProva, validazioni: COLONNE.ValidazioniSalProva, richieste: COLONNE.RichiesteGiroSalProva,
+  };
+  for (const [quale, campi] of Object.entries(CAMPI)) {
+    const fuori = [...campi, ...(SCRITTE[quale] || [])].filter(c => !definite[quale].includes(c) && !sistema.includes(c));
+    assert.deepEqual(fuori, [], `${quale}: ${fuori.join(', ')}`);
+  }
+  assert.deepEqual(Object.values(NOMI.prova), ['ConteggiSalProva', 'RigheConteggiSalProva', 'ValidazioniSalProva', 'RichiesteGiroSalProva']);
+  assert.deepEqual(Object.values(NOMI.esercizio), ['ConteggiSal', 'RigheConteggiSal', 'ValidazioniSal', 'RichiesteGiroSal']);
+});

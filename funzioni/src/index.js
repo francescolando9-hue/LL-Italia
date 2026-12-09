@@ -33,6 +33,8 @@ import { creaAccesso } from './accesso.js';
 import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
+import { creaSal } from './sal.js';
+import { creaListeSal } from './liste-sal.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -335,6 +337,67 @@ app.http('magazzino', {
       });
     } catch (e) {
       contesto.error(`magazzino avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- SAL (dalla 0.63.0, consegna 0.63.0 §1–6) -------------------------------------
+// Stesso indirizzo delle altre con `sal` al posto di `segnalazioni-elenco`, stessa
+// chiave (`?code=`) e stesso codice. Le quattro liste del SAL sul sito Cantieri LL,
+// con l'identità gestita, tutte da QUESTO `chiama` (src/liste-sal.js): lettura di
+// ConteggiSal e RigheConteggiSal, righe nuove in ValidazioniSal e RichiesteGiroSal.
+// Impostazione facoltativa SAL_LISTE: `esercizio` per le liste vere; senza, le
+// gemelle «…Prova» (le vere si accendono solo col sì di Francesco).
+let salFunzione = null;
+function salVero() {
+  if (!salFunzione) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const liste = creaListeSal({
+      sito,
+      modalita: process.env.SAL_LISTE || 'prova',
+      chiama: async (indirizzo, { metodo = 'GET', corpo } = {}) => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, {
+          method: metodo,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json;odata=nometadata',
+            ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
+          },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const testo = await r.text();
+        return testo ? JSON.parse(testo) : null;
+      },
+    });
+    salFunzione = creaSal({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+  }
+  return salFunzione;
+}
+
+app.http('sal', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'sal',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await salVero().gestisci(dati, {
+        registra: (passo, e) => contesto.error(`sal ${passo}: ${e && e.message}`),
+        // Chi ha guardato o validato quale conteggio (non prezzi né importi).
+        accesso: testo => contesto.log(`sal ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`sal avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
