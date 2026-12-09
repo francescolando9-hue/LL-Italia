@@ -59,6 +59,7 @@ const PERSONE = [
   { nome: 'Validatore Uno', ufficio: '', tipo: 'persona', moduli: ['sal'], ruoli: [] },
   { nome: 'Validatore Due', ufficio: '', tipo: 'persona', moduli: ['sal'], ruoli: [] },
   { nome: 'Senza SAL', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: ['firma'] },
+  { nome: 'Servizio Prova', ufficio: '', tipo: 'servizio', moduli: ['sal'], ruoli: [] },
 ];
 
 async function ambiente({ finte = creaListeSalFinte(), modalita = '' } = {}) {
@@ -205,6 +206,30 @@ test('«Va bene per tutte le verdi»: solo le verdi senza validazione, una volta
   assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 3, 3]);
   const altra = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_B}|1`, idEvento: uuid() }] });
   assert.deepEqual([altra.stato, altra.corpo.campo], [400, 'eventi']);
+});
+
+test('revisore 0.63.0: le sospese fuori dal totale, idEvento altrui, niente giri ai servizi', async () => {
+  const env = await ambiente();
+  const r5 = env.finte.dati.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|5`);
+  r5.RigaSospesa = 'in attesa del direttore lavori';
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const servizio = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'servizio-prova', idEvento: uuid() });
+  assert.deepEqual([servizio.stato, servizio.corpo.esito], [409, 'persona_senza_sal']);
+  const id1 = uuid();
+  for (const n of [1, 2, 3, 4, 6]) {
+    const v = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: n === 1 ? id1 : uuid() });
+    assert.equal(v.stato, 200, JSON.stringify(v.corpo));
+  }
+  const l = await env.chiedi(env.V1, 'elenco');
+  const a = l.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.totale, a.validate, a.validato, l.corpo.daValidare], [5, 5, true, 0]);
+  const sv = await env.chiedi(env.A, 'elenco');
+  assert.equal(sv.corpo.conteggi.find(x => x.chiave === CHIAVE_A).validato, true);
+  // L'idEvento della riga 1 riusato per un'altra riga: rifiutato, non «già fatto».
+  const altro = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|2`, esito: 'Va bene', idEvento: id1 });
+  assert.deepEqual([altro.stato, altro.corpo.campo], [400, 'idEvento']);
+  const stesso = await env.chiedi(env.V1, 'valida', { chiave: `${CHIAVE_A}|1`, esito: 'Va bene', idEvento: id1 });
+  assert.equal(stesso.corpo.gia, true);
 });
 
 test('bozza: solo quando il giro la prepara davvero, una richiesta aperta per conteggio', async () => {

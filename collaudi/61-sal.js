@@ -123,6 +123,12 @@ module.exports = {
     };
     const conta = (p, sel) => p.$$eval(sel, x => x.length).catch(() => 0);
     const aspetta = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 }).then(() => true).catch(() => false);
+    // Schermate per Francesco e il Designer, solo dati inventati.
+    const CARTELLA = path.join(__dirname, 'materiale', 'schermate0630-sal');
+    const foto = async (t, nome) => {
+      fs.mkdirSync(CARTELLA, { recursive: true });
+      await t.pagina.screenshot({ path: path.join(CARTELLA, `${nome}.png`), fullPage: true });
+    };
 
     const F = await dispositivo('F', 'Amministratore di prova');
     const V = await dispositivo('V', 'Validatore Uno', { opzioni: TELEFONO });
@@ -155,12 +161,19 @@ module.exports = {
     // --- 2 Elenco ---------------------------------------------------------------------------
     registro.titolo('2 Elenco da PC, «da guardare», filtri');
     await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await foto(F, 'pc-1536-elenco');
+    const cantiereScelto = await f.$eval('#sal-filtro-cantiere', s => s.options[s.selectedIndex].text);
+    registro.controlla('il filtro «Cantiere» parte da «Tutti» anche con un conteggio senza commessa', cantiereScelto === 'Tutti', cantiereScelto);
     registro.controlla('4 conteggi', (await conta(f, '#sal-tabella tbody tr')) === 4, String(await conta(f, '#sal-tabella tbody tr')));
     const avviso = await testo(f, '#sal-avviso-da-guardare');
     registro.controlla('«Ci sono 2 conteggi da guardare.»', /Ci sono 2 conteggi da guardare\./.test(avviso), avviso);
     await f.click('#sal-avviso-da-guardare a');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 2);
     registro.controlla('«Mostrali» lascia 2 righe', (await conta(f, '#sal-tabella tbody tr')) === 2);
+    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await f.selectOption('#sal-filtro-cantiere', 'senza');
+    await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 1);
+    registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /senza cantiere/.test(await testo(f, '#sal-tabella tbody')));
     await vai(F, '#/sal?stato=fermi', '#sal-tabella tbody tr');
     registro.controlla('dall\'indirizzo ?stato=fermi: 1 riga, «Sospeso»', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Sospeso/.test(await testo(f, '#sal-tabella tbody')));
     await vai(V, '#/sal', '#sal-vuoto');
@@ -170,6 +183,7 @@ module.exports = {
     registro.titolo('3 Scheda del conteggio: righe, confronti, quantità di progetto mancante');
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
     await vai(F, hrefA, '.sal-riga');
+    await foto(F, 'pc-1536-scheda');
     registro.controlla('6 righe', (await conta(f, '.sal-riga')) === 6);
     const q = n => testo(f, `.sal-riga[data-riga="${n}"] [data-confronto="quantita"]`);
     registro.controlla('riga 2: 120 da progetto', /Da progetto\s*120/.test(await q(2)), await q(2));
@@ -198,12 +212,13 @@ module.exports = {
     registro.titolo('4b Home da PC: «da guardare» in «Tocca a te», il girato in «Hai girato tu»; al telefono niente');
     await vai(F, '#/home', '#sal-tocca');
     await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
+    await foto(F, 'pc-1536-home');
     const daGuardareHome = await testo(f, '#sal-tocca');
-    registro.controlla('«Conteggi SAL da guardare» con 1 riga, nella colonna «Tocca a te»',
-      /Conteggi SAL da guardare\s*1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
+    registro.controlla('«Conteggi del SAL da guardare» con 1 riga, nella colonna «Tocca a te»',
+      /Conteggi del SAL da guardare\s*1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
     const giratiHome = await testo(f, '#sal-girati');
-    registro.controlla('«Conteggi SAL che hai girato»: Fornitore Prova Alfa, «ce l\'ha Validatore Uno», da oggi',
-      /Fornitore Prova Alfa[\s\S]*ce l'ha Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);
+    registro.controlla('«Conteggi del SAL che hai girato»: Fornitore Prova Alfa, «girato a Validatore Uno», da oggi',
+      /Fornitore Prova Alfa[\s\S]*girato a Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);
     const hrefGirato = await f.$eval('#sal-girati a.rie-riga', a => a.getAttribute('href')).catch(() => '');
     registro.controlla('la riga apre la scheda del conteggio', hrefGirato === hrefA, hrefGirato);
     await vai(V, '#/home', '.tessera');
@@ -274,6 +289,7 @@ module.exports = {
     for (const [t, larghezza] of [[V, 390], [T, 360]]) {
       for (const [hash, sel] of [['#/sal', '#sal-lista .sal-voce'], [hrefA, '.sal-riga .sal-confronto']]) {
         await vai(t, hash, sel);
+        await foto(t, `telefono-${larghezza}-${hash === '#/sal' ? 'elenco' : 'scheda'}`);
         const m = await t.pagina.evaluate(() => {
           const largo = document.documentElement.scrollWidth > window.innerWidth + 1;
           const piccoli = [...document.querySelectorAll('#vista a, #vista button, #vista select, #vista summary')]
