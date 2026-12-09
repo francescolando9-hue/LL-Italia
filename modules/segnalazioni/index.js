@@ -840,8 +840,11 @@ function azzeraFoto() {
   fotoNuove = [];
 }
 
-// `esclusi`: un nome o un elenco (dalla 0.62.0, prova a occhi nuovi, rilievo 43:
-// il menù «deve passare» non offre chi ce l'ha già in carico).
+// `esclusi`: un nome o un elenco. Dalla 0.63.0 (consegna §8, Francesco
+// 09/12/2026: «la segnalazione dovrebbe essere libera con le persone a cui lo
+// si vuole assegnare, indipendentemente da chi è assegnata») il menù «deve
+// passare» offre tutti, compresi chi ce l'ha in carico e chi la passa; il
+// rilievo 43 della 0.62.0 è superato.
 // Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): su un dispositivo
 // registrato i nomi sono quelli del gestionale letti dal server (invio.js,
 // leggiDestinatari); finché non sono stati letti, e sui non registrati, resta
@@ -1130,7 +1133,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
-          <select id="a-passa">${opzioniPassaggio([nome, s.toccaA], '— scegli chi —')}</select>
+          <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
       </section>` : '';
@@ -1321,8 +1324,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.scrollIntoView({ block: 'center' });
         return;
       }
-      // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti.
-      const todo = todoDelPasso(s.commessa, passaA);
+      // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti. Dalla
+      // 0.63.0 (consegna §8) la si può ripassare a chi ce l'ha già, per aggiungere
+      // dettagli: resta a lui, con un passaggio nuovo nella storia, senza un to do
+      // in più.
+      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
     });
     el.querySelector('#chiudi')?.addEventListener('click', () => {

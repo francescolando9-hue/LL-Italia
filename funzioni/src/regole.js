@@ -148,16 +148,17 @@ async function chiFirma(d, identita, azione, { registra, modulo = '' } = {}) {
   if (modulo && !c.moduli.includes(modulo)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo }) };
   const { firmaDispositivo, ...resto } = d;
   void firmaDispositivo;
-  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, amministra: c.amministra === true };
+  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, supervisiona: Array.isArray(c.supervisiona) ? c.supervisiona : [] };
 }
 
 export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
   if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
   const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
   if (chi.rifiuto) return chi.rifiuto;
-  const { d, ruoli, amministra } = chi;
+  const { d, ruoli, supervisiona } = chi;
   const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
-  const coordina = ruoli ? ruoli.includes('coordina') : COORDINANO.includes(d.operatore);
+  // Dalla 0.63.0 anche la scorta di chi amministra supervisiona (src/identita.js).
+  const coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : COORDINANO.includes(d.operatore);
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
@@ -204,12 +205,13 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     if (seg && d.azione !== 'apertura') {
       if ((d.azione === 'passaggio' || d.azione === 'chiusura') && seg.Stato === 'Chiusa') return risposta(409, { esito: 'gia_chiusa' });
       if (d.azione === 'riapertura' && seg.Stato === 'Aperta') return risposta(409, { esito: 'gia_aperta' });
-      // Dalla 0.62.0 (Francesco, 08/12/2026 23:40): chiude solo chi ha in carico
-      // la segnalazione o chi amministra. Vale per i passi firmati; senza firma,
-      // a interruttore spento, resta come prima (come per i destinatari).
-      // Chi amministra lo dice il contesto, come all'app (anche la scorta; revisore B, 5).
-      if (d.azione === 'chiusura' && ruoli && !amministra
-        && testo(seg.ToccaA).trim() !== testo(d.operatore).trim()) {
+      // Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
+      // risolvibile, chiudi, solo da me e Paolo»): chiude solo chi supervisiona
+      // le Segnalazioni, cioè ha il ruolo ricavato `coordina` (src/livelli.js).
+      // Niente nomi: lo dice il gestionale. Senza firma (interruttore spento)
+      // vale l'elenco di chi coordina, come per la riapertura. Le segnalazioni
+      // già chiuse restano chiuse: cambia solo chi chiude da ora.
+      if (d.azione === 'chiusura' && !coordina) {
         return risposta(403, { esito: 'chiusura_non_ammessa' });
       }
       // Dalla 0.44.0 non c'è più «troppe foto»: il limite per segnalazione è tolto.
@@ -758,7 +760,11 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
   if (d.destinatari !== undefined) {
     if (!identita) return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: null });
     try {
-      return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: await identita.destinatariSegnalazioni() });
+      return risposta(200, {
+      esito: 'ok', modalita: 'destinatari', nomi: await identita.destinatariSegnalazioni(),
+      // Dalla 0.63.0 (§8): a chi si passa «Lavoro finito».
+      supervisori: typeof identita.supervisoriSegnalazioni === 'function' ? await identita.supervisoriSegnalazioni() : [],
+    });
     } catch (e) {
       registra('destinatari', e);
       return risposta(500, { esito: 'errore_lettura' });

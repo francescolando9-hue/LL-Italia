@@ -312,7 +312,9 @@ test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo f
   const nomi = l.corpo.nomi;
   for (const n of ['Paolo Sanzarello', 'Francesco Lando', 'Roberta (Contabilità)', 'Riunione']) assert.ok(nomi.includes(n), `manca ${n}: ${nomi}`);
   for (const n of ['Enzo Santovito', 'Rosario Incarbone', 'Telefono aziendale']) assert.ok(!nomi.includes(n), `c'è ${n}: ${nomi}`);
-  assert.deepEqual(Object.keys(l.corpo).sort(), ['esito', 'modalita', 'nomi'], 'solo i nomi');
+  // Dalla 0.63.0 anche i supervisori, a cui si passa «Lavoro finito» (§8).
+  assert.deepEqual(Object.keys(l.corpo).sort(), ['esito', 'modalita', 'nomi', 'supervisori'], 'solo i nomi');
+  assert.deepEqual(l.corpo.supervisori, ['Francesco Lando', 'Paolo Sanzarello']);
   // Senza identità: nomi null, l'app tiene l'elenco fisso.
   assert.equal((await leggi({ token: TOKEN, destinatari: true }, env.archivio, { token: TOKEN })).corpo.nomi, null);
 
@@ -351,49 +353,53 @@ test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo f
   assert.equal(libero.corpo.esito, 'ok');
 });
 
-// Dalla 0.62.0 (Francesco, 08/12/2026 23:40): «Risolto, chiudi» solo per chi ha
-// in carico la segnalazione e chi amministra. Previsione: prima, la chiusura
-// firmata di Paolo su una segnalazione che tocca a Francesco passa (ok).
-test('chiusura: firmata da chi non la tiene → 403 chiusura_non_ammessa; chi la tiene e chi amministra chiudono; senza firma come prima', async () => {
+// Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
+// risolvibile, chiudi, solo da me e Paolo»): chiude solo chi supervisiona le
+// Segnalazioni (livello ricavato da «coordina», o dato nel gestionale).
+// Previsione sulla 0.62.0: Roberta chiude quella che ha in carico (ok), e il
+// primo controllo è rosso.
+test('chiusura: solo chi supervisiona; chi la tiene e non supervisiona → 403; la scorta chiude; senza firma solo chi coordina', async () => {
   const env = ambiente();
   const C = nuovoDispositivo('C');
   await registra(env, C, 'paolo-sanzarello');
+  const R = nuovoDispositivo('R');
+  await registra(env, R, 'roberta-contabilita');
   const chiudi = (dev, idSegnalazione, operatore) => {
     const d = {
       token: TOKEN, azione: 'chiusura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione,
-      dataIntervento: '2026-12-08T23:50:00+01:00', operatore, passaA: '', testo: 'Fatto', foto: [],
+      dataIntervento: '2026-12-09T23:50:00+01:00', operatore, passaA: '', testo: 'Fatto', foto: [],
     };
     return dev ? firmaInvio(dev, d) : { ...d, idDispositivo: 'disp-vecchio-0001' };
   };
   const opz = { token: TOKEN, identita: env.identita };
-  // 1. Tocca a Francesco: Paolo (firmato) non chiude, la segnalazione resta aperta.
-  const a1 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Francesco Lando' }));
+  // 1. Tocca a Roberta (Lavora): non la chiude, anche con la chiamata diretta.
+  const a1 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Roberta (Contabilità)' }));
   assert.equal((await riceviPasso(a1, env.archivio, opz)).corpo.esito, 'ok');
-  const no = await riceviPasso(chiudi(C, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz);
+  const no = await riceviPasso(chiudi(R, a1.idSegnalazione, 'Roberta (Contabilità)'), env.archivio, opz);
   assert.equal(no.stato, 403, JSON.stringify(no));
   assert.equal(no.corpo.esito, 'chiusura_non_ammessa');
   assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Aperta');
-  // 2. Chi amministra (F) la chiude anche se non tocca a lui.
+  // 2. Paolo (Supervisiona) la chiude anche se tocca a Roberta.
+  assert.equal((await riceviPasso(chiudi(C, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  // 3. Francesco (Supervisiona) chiude anche se non tocca a lui.
   const a2 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
   await riceviPasso(a2, env.archivio, opz);
   const T = nuovoDispositivo('T');
   await registra(env, T, 'francesco-lando');
   assert.equal((await riceviPasso(chiudi(T, a2.idSegnalazione, 'x'), env.archivio, opz)).corpo.esito, 'ok');
-  // 3. Tocca a Paolo: Paolo chiude.
-  const a3 = firmaInvio(C, apertura('Paolo Sanzarello'));
-  await riceviPasso(a3, env.archivio, opz);
-  assert.equal((await riceviPasso(chiudi(C, a3.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
-  // 4. Revisore B, 5: il dispositivo di scorta di chi amministra (STATO_FATTURE_
-  // AMMINISTRATORI) amministra anche se la persona a cui è assegnato non ha il
-  // ruolo: per l'app (contesto.amministra) vede «Risolto, chiudi», e il server
-  // deve accettarlo. Previsione prima della correzione: 403.
+  // 4. La scorta di chi amministra, assegnata a una persona che non supervisiona: chiude.
   const a4 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
   await riceviPasso(a4, env.archivio, opz);
-  await registra(env, env.F, 'paolo-sanzarello');
+  await registra(env, env.F, 'roberta-contabilita');
   const scorta = await riceviPasso(chiudi(env.F, a4.idSegnalazione, 'x'), env.archivio, opz);
   assert.equal(scorta.corpo.esito, 'ok', JSON.stringify(scorta));
-  // 5. Senza firma, a interruttore spento: come prima.
-  assert.equal((await riceviPasso(chiudi(null, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  // 5. Senza firma, a interruttore spento: chiude solo chi coordina.
+  const a5 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Roberta (Contabilità)' }));
+  await riceviPasso(a5, env.archivio, opz);
+  assert.equal((await riceviPasso(chiudi(null, a5.idSegnalazione, 'Roberta (Contabilità)'), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await riceviPasso(chiudi(null, a5.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  // 6. Le segnalazioni già chiuse restano chiuse.
+  assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Chiusa');
 });
 
 test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {
@@ -493,4 +499,118 @@ test('tabella generica: inserimento doppio → falso (409); elenco segue le pagi
   assert.equal(await t.inserisci('p', 'x', {}), false);
   assert.deepEqual((await t.elenca('p')).map(r => r.rk), ['a', 'b']);
   assert.ok(chiamate.some(c => c.includes('NextRowKey=b')));
+});
+
+
+// --- Livelli per modulo (dalla 0.63.0, consegna §9 B) -----------------------
+// Previsione, scritta prima: la conversione dai Moduli e Ruoli veri dà la
+// tabella del §3; salvare coi livelli scrive `Livelli` e lascia `Ruoli`
+// ricavati; «Cosa cambia» elenca solo chi cambia; per ogni modulo e livello
+// una prova di permesso e una di rifiuto. Sulla 0.62.0 non c'è niente di tutto
+// questo: il file livelli.js non esiste e i controlli sono rossi.
+test('livelli: conversione dei ruoli di oggi secondo la tabella approvata', async () => {
+  const { livelliDaRuoli, ruoliDaLivelli, caselleDaRuoli } = await import('../src/livelli.js');
+  const caso = (moduli, ruoli) => livelliDaRuoli({ moduli, ruoli });
+  assert.deepEqual(caso(['bolle', 'foto'], ['firma']), { bolle: 'lavora', foto: 'lavora' });
+  assert.deepEqual(caso(['bolle', 'foto'], []), {}, 'Bolle e Foto senza firma: modulo spento');
+  assert.deepEqual(caso(['segnalazioni'], ['riceve']), { segnalazioni: 'vede' });
+  assert.deepEqual(caso(['segnalazioni'], ['apre', 'riceve']), { segnalazioni: 'lavora' });
+  assert.deepEqual(caso(['segnalazioni'], ['apre']), { segnalazioni: 'lavora' });
+  assert.deepEqual(caso(['segnalazioni'], ['riceve', 'coordina']), { segnalazioni: 'supervisiona' });
+  assert.deepEqual(caso(['stato-fatture', 'validazione-fatture', 'magazzino'], []), { 'stato-fatture': 'vede', 'validazione-fatture': 'lavora', magazzino: 'vede' });
+  assert.deepEqual(caso([], ['amministra']), { 'validazione-fatture': 'supervisiona', sal: 'supervisiona' });
+  assert.deepEqual(caselleDaRuoli(['firma', 'todo', 'amministra']), ['todo', 'amministra']);
+  // Chi apre senza ricevere entra fra chi riceve (decisione del 09/12).
+  assert.ok(ruoliDaLivelli({ segnalazioni: 'lavora' }).ruoli.includes('riceve'));
+  assert.deepEqual(ruoliDaLivelli({ segnalazioni: 'supervisiona', bolle: 'lavora' }, ['todo']).ruoli, ['firma', 'apre', 'riceve', 'coordina', 'todo']);
+});
+
+test('livelli: il gestionale salva livelli e caselle; «Cosa cambia» dai dati veri; le app di prima salvano ancora', async () => {
+  const env = ambiente();
+  const el0 = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  assert.ok(el0.livelliDelModulo.sal && el0.caselle.includes('amministra'));
+  const per = (el, id) => el.persone.find(p => p.id === id);
+  // Paolo: guadagna la chiusura di tutte; Rosario: perde la chiusura delle sue;
+  // Francesco: niente; il Telefono aziendale (senza Segnalazioni): niente.
+  assert.match(per(el0, 'paolo-sanzarello').cosaCambia.join(' | '), /chiude e risolve qualunque/);
+  assert.match(per(el0, 'rosario-incarbone').cosaCambia.join(' | '), /non chiude più/);
+  assert.deepEqual(per(el0, 'francesco-lando').cosaCambia, []);
+  assert.deepEqual(per(el0, 'telefono-aziendale').cosaCambia, []);
+  assert.equal(per(el0, 'rosario-incarbone').convertita, false);
+  // Maurizio Lando: deve poter aprire (Francesco, 09/12/2026) → Segnalazioni Lavora.
+  const mau = per(el0, 'maurizio-lando');
+  assert.equal(mau.livelli.segnalazioni, 'vede');
+  const r = await env.accesso.gestisci(richiesta(env.F, 'persona', {
+    id: mau.id, nome: mau.nome, ufficio: mau.ufficio, tipo: mau.tipo, attiva: true,
+    livelli: { ...mau.livelli, segnalazioni: 'lavora' }, caselle: mau.caselle,
+  }));
+  assert.equal(r.corpo.esito, 'ok', JSON.stringify(r.corpo));
+  const riga = await env.persone.leggi('persone', mau.id);
+  assert.match(riga.Livelli, /segnalazioni:lavora/);
+  assert.ok(riga.Ruoli.split(',').includes('apre'), riga.Ruoli);
+  const el1 = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  assert.equal(per(el1, mau.id).convertita, true);
+  assert.deepEqual(per(el1, mau.id).cosaCambia, [], 'una persona salvata non ha più «cosa cambia»');
+  const reg = (await env.accesso.gestisci(richiesta(env.F, 'registro'))).corpo.registro;
+  assert.match(reg[0].dettaglio, /segnalazioni lavora/);
+  // Un livello che il modulo non ha: rifiutato.
+  const male = await env.accesso.gestisci(richiesta(env.F, 'persona', {
+    id: mau.id, nome: mau.nome, ufficio: mau.ufficio, tipo: mau.tipo, attiva: true, livelli: { bolle: 'supervisiona' }, caselle: [],
+  }));
+  assert.deepEqual([male.stato, male.corpo.esito, male.corpo.campo], [400, 'payload_incompleto', 'livelli']);
+  // Un'app di prima (moduli e ruoli): Foto spenta, e la riga si converte.
+  const enzo = per(el1, 'enzo-santovito');
+  const vecchia = await env.accesso.gestisci(richiesta(env.F, 'persona', {
+    id: enzo.id, nome: enzo.nome, ufficio: enzo.ufficio, tipo: enzo.tipo, attiva: true, moduli: enzo.moduli.filter(m => m !== 'foto'), ruoli: enzo.ruoli,
+  }));
+  assert.equal(vecchia.corpo.esito, 'ok');
+  assert.equal((await env.identita.persona(enzo.id)).livelli.foto, undefined);
+  // Chi amministra non si toglie la casella «Amministra l'app».
+  const T = nuovoDispositivo('T');
+  await registra(env, T, 'francesco-lando');
+  const fra = await env.identita.persona('francesco-lando');
+  const via = await env.accesso.gestisci(richiesta(T, 'persona', {
+    id: fra.id, nome: fra.nome, ufficio: fra.ufficio, tipo: fra.tipo, attiva: true, livelli: fra.livelli, caselle: fra.caselle.filter(x => x !== 'amministra'),
+  }));
+  assert.equal(via.corpo.esito, 'non_su_se_stesso');
+});
+
+test('livelli: per ogni modulo e livello, permesso e rifiuto nel contesto del server; Segnalazioni fino al passo', async () => {
+  const env = ambiente();
+  const D = nuovoDispositivo('D');
+  await registra(env, D, 'alessio-ferrara');
+  const p0 = await env.identita.persona('alessio-ferrara');
+  const metti = async (livelli, caselle = []) => {
+    const r = await env.accesso.gestisci(richiesta(env.F, 'persona', { id: p0.id, nome: p0.nome, ufficio: p0.ufficio, tipo: p0.tipo, attiva: true, livelli, caselle }));
+    assert.equal(r.corpo.esito, 'ok', JSON.stringify(r.corpo));
+    return (await env.accesso.gestisci(richiesta(D, 'stato'))).corpo;
+  };
+  const { LIVELLI_DEL_MODULO } = await import('../src/livelli.js');
+  for (const [modulo, livelli] of Object.entries(LIVELLI_DEL_MODULO)) {
+    for (const livello of livelli) {
+      const s = await metti({ [modulo]: livello });
+      assert.ok(s.moduli.includes(modulo), `${modulo} ${livello}: acceso`);
+      assert.equal(s.livelli[modulo], livello);
+      assert.equal(s.supervisiona.includes(modulo), livello === 'supervisiona', `${modulo} ${livello}: supervisiona`);
+    }
+    const s = await metti({});
+    assert.ok(!s.moduli.includes(modulo), `${modulo} spento: rifiutato`);
+  }
+  // Segnalazioni: Vede non apre, Lavora apre; Lavora non chiude, Supervisiona chiude.
+  const opz = { token: TOKEN, identita: env.identita };
+  await metti({ segnalazioni: 'vede' });
+  assert.equal((await riceviPasso(firmaInvio(D, apertura('Alessio Ferrara')), env.archivio, opz)).corpo.esito, 'operatore_non_ammesso');
+  await metti({ segnalazioni: 'lavora' });
+  const ap = firmaInvio(D, apertura('Alessio Ferrara'));
+  assert.equal((await riceviPasso(ap, env.archivio, opz)).corpo.esito, 'ok');
+  const chiudi = () => firmaInvio(D, {
+    token: TOKEN, azione: 'chiusura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione: ap.idSegnalazione,
+    dataIntervento: '2026-12-09T23:55:00+01:00', operatore: 'Alessio Ferrara', passaA: '', testo: 'Fatto', foto: [],
+  });
+  assert.equal((await riceviPasso(chiudi(), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
+  await metti({ segnalazioni: 'supervisiona' });
+  assert.equal((await riceviPasso(chiudi(), env.archivio, opz)).corpo.esito, 'ok');
+  // Spento: il passo è rifiutato.
+  await metti({});
+  assert.equal((await riceviPasso(firmaInvio(D, apertura('Alessio Ferrara')), env.archivio, opz)).corpo.esito, 'modulo_spento');
 });

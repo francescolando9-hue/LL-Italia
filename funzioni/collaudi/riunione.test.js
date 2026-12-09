@@ -65,7 +65,9 @@ test('la Riunione apre una segnalazione; non la riapre', async () => {
   const seg = [...a.segnalazioni.values()][0];
   assert.equal(seg.ApertaDa, 'Riunione');
   assert.equal(seg.ToccaA, 'Riunione', 'senza passaggio tocca a chi apre');
-  assert.equal((await manda(a, { token: TOKEN, azione: 'chiusura', idClient: id(), idSegnalazione: SEG, operatore: 'Riunione', testo: '', dataIntervento: '2026-12-06T21:05:00+01:00', foto: [] })).corpo.esito, 'ok');
+  // Dalla 0.63.0 (consegna §8) la Riunione non chiude: chiude solo chi supervisiona.
+  assert.equal((await manda(a, { token: TOKEN, azione: 'chiusura', idClient: id(), idSegnalazione: SEG, operatore: 'Riunione', testo: '', dataIntervento: '2026-12-06T21:05:00+01:00', foto: [] })).corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await manda(a, { token: TOKEN, azione: 'chiusura', idClient: id(), idSegnalazione: SEG, operatore: 'Paolo Sanzarello', testo: '', dataIntervento: '2026-12-06T21:05:00+01:00', foto: [] })).corpo.esito, 'ok');
   const riapre = await manda(a, { token: TOKEN, azione: 'riapertura', idClient: id(), idSegnalazione: SEG, operatore: 'Riunione', passaA: '', testo: 'di nuovo', dataIntervento: '2026-12-06T21:06:00+01:00', foto: [] });
   assert.equal(riapre.stato, 403);
   assert.equal(riapre.corpo.esito, 'operatore_non_ammesso');

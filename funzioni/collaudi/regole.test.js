@@ -107,10 +107,10 @@ test('il giro intero: apre con foto, passa, chiude, non si passa una chiusa, ria
   assert.equal(a.segnalazioni.get(1).NumeroFoto, 4);
   assert.equal(a.segnalazioni.get(1).ToccaA, 'Enzo Santovito');
 
-  r = await manda(a, { idSegnalazione: s, azione: 'chiusura', operatore: 'Rosario Incarbone', testo: 'Sifone sostituito' });
+  r = await manda(a, { idSegnalazione: s, azione: 'chiusura', operatore: 'Paolo Sanzarello', testo: 'Sifone sostituito' });
   assert.equal(r.stato, 200);
   const chiusa = a.segnalazioni.get(1);
-  assert.deepEqual([chiusa.Stato, chiusa.ToccaA, chiusa.ChiusaDa], ['Chiusa', null, 'Rosario Incarbone']);
+  assert.deepEqual([chiusa.Stato, chiusa.ToccaA, chiusa.ChiusaDa], ['Chiusa', null, 'Paolo Sanzarello']);
 
   r = await manda(a, { idSegnalazione: s, azione: 'passaggio', operatore: 'Enzo Santovito', passaA: 'Paolo Sanzarello' });
   assert.deepEqual([r.stato, r.corpo.esito], [409, 'gia_chiusa']);
@@ -185,9 +185,9 @@ test('elenco: le aperte e le chiuse da meno di 30 giorni, coi campi per l\'app; 
   const a = creaMemoria();
   await manda(a, { idSegnalazione: 'seg-el-0001', testo: 'virgolette "e" a capo\nseconda riga' });
   await manda(a, { idSegnalazione: 'seg-el-0002' });
-  await manda(a, { idSegnalazione: 'seg-el-0002', azione: 'chiusura' });
+  await manda(a, { idSegnalazione: 'seg-el-0002', azione: 'chiusura', operatore: 'Paolo Sanzarello' });
   await manda(a, { idSegnalazione: 'seg-el-0003' });
-  await manda(a, { idSegnalazione: 'seg-el-0003', azione: 'chiusura' });
+  await manda(a, { idSegnalazione: 'seg-el-0003', azione: 'chiusura', operatore: 'Paolo Sanzarello' });
   a.segnalazioni.get(3).Modified = new Date(Date.now() - 40 * 86400000);
 
   let r = await leggi({ token: TOKEN, operatore: 'Paolo Sanzarello' }, a, { token: TOKEN });
@@ -315,11 +315,11 @@ test('foto: chiunque abbia il codice, anche su una chiusa; doppione → gia_pres
   const a = creaMemoria();
   const apertura = passo({ idSegnalazione: 'seg-foto-0002' });
   await riceviPasso(apertura, a, { token: TOKEN });
-  const chiusura = passo({ idSegnalazione: 'seg-foto-0002', azione: 'chiusura', operatore: 'Giovanni Lippolis' });
+  const chiusura = passo({ idSegnalazione: 'seg-foto-0002', azione: 'chiusura', operatore: 'Paolo Sanzarello' });
   assert.equal((await riceviPasso(chiusura, a, { token: TOKEN })).stato, 200);
   const f = fotoDi(chiusura);
   let r = await riceviPasso(f, a, { token: TOKEN });
-  assert.deepEqual([r.stato, r.corpo.esito], [200, 'ok'], 'foto di una chiusura, dopo la chiusura, da uno che non apre');
+  assert.deepEqual([r.stato, r.corpo.esito], [200, 'ok'], 'foto di una chiusura, dopo la chiusura, mandata da chi ha il codice');
   assert.equal(a.segnalazioni.get(1).Stato, 'Chiusa');
   r = await riceviPasso(f, a, { token: TOKEN });
   assert.deepEqual([r.stato, r.corpo.esito], [200, 'gia_presente']);
@@ -396,7 +396,7 @@ test('foto: una foto non sporca la ripresa di un passo (IdClient della segnalazi
   const a = creaMemoria();
   const apertura = passo({ idSegnalazione: 'seg-foto-0004' });
   await riceviPasso(apertura, a, { token: TOKEN });
-  const chiusura = passo({ idSegnalazione: 'seg-foto-0004', azione: 'chiusura' });
+  const chiusura = passo({ idSegnalazione: 'seg-foto-0004', azione: 'chiusura', operatore: 'Paolo Sanzarello' });
   a.stato.guasto = 'creaIntervento';
   assert.equal((await riceviPasso(chiusura, a, { token: TOKEN })).stato, 500);
   // Nel frattempo arriva la foto di quella chiusura.
@@ -411,7 +411,7 @@ test('foto: un giro con 12 foto su una segnalazione, in tre passi', async () => 
   const passi = [
     passo({ idSegnalazione: s, passaA: 'Enzo Santovito' }),
     passo({ idSegnalazione: s, azione: 'passaggio', operatore: 'Enzo Santovito', passaA: 'Rosario Incarbone' }),
-    passo({ idSegnalazione: s, azione: 'chiusura', operatore: 'Rosario Incarbone' }),
+    passo({ idSegnalazione: s, azione: 'chiusura', operatore: 'Paolo Sanzarello' }),
   ];
   const quante = [5, 4, 3];
   for (let i = 0; i < passi.length; i += 1) {

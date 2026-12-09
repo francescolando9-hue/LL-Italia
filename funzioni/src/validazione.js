@@ -60,9 +60,15 @@ export function riassumi(righe) {
 // `righe` (dalla 0.61.0): la lista EsitiRigheFatture (src/lista-esiti-righe.js),
 // sola lettura; senza, la scheda arriva senza righe (`casoRighe`).
 export function creaValidazione({ lista, validazioni, identita, copie = null, righe: esitiRighe = null, ora = () => Date.now() }) {
+  // Chi supervisiona la Validazione fatture (dalla 0.63.0, §9 B, scelta 4: chi
+  // amministrava ce l'ha dalla conversione): gira, vede tutte le validazioni,
+  // apre ogni scheda. Fino alla 0.62.0 era «chi amministra». Un contesto senza
+  // livelli (collaudi di prima) vale come prima.
+  const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes('validazione-fatture') : c.amministra === true);
+
   // Chi può usare la validazione, e perché no. `c` è il contesto dell'identità.
   function rifiutoDi(c) {
-    if (c.amministra) return null;
+    if (sv(c)) return null;
     if (c.persona && !c.persona.attiva) return risposta(403, { esito: 'persona_non_attiva' });
     if (!c.registrato) return risposta(403, { esito: 'dispositivo_non_registrato' });
     if (!c.validaFatture) return risposta(403, { esito: 'validazione_spenta' });
@@ -95,7 +101,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
   }
 
   async function validatori(d, c, log) {
-    if (!c.amministra) return risposta(403, { esito: 'non_amministratore' });
+    if (!sv(c)) return risposta(403, { esito: 'non_amministratore' });
     let persone;
     try {
       persone = await identita.elencoPersone();
@@ -112,7 +118,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
   }
 
   async function gira(d, c, log) {
-    if (!c.amministra) return risposta(403, { esito: 'non_amministratore' });
+    if (!sv(c)) return risposta(403, { esito: 'non_amministratore' });
     const p = d.parametri || {};
     const chiave = chiaveDi(p);
     if (!chiave) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
@@ -162,8 +168,8 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     try {
       // Chi amministra: le ultime righe di tutti. Gli altri: SOLO le proprie
       // (filtro `IdPersona` nella lettura, non dopo).
-      const righe = c.amministra ? await validazioni.ultime() : await validazioni.diPersona(c.persona.id);
-      coppie = riassumi(righe).filter(x => x.giro && (c.amministra || x.idPersona === c.persona.id));
+      const righe = sv(c) ? await validazioni.ultime() : await validazioni.diPersona(c.persona.id);
+      coppie = riassumi(righe).filter(x => x.giro && (sv(c) || x.idPersona === c.persona.id));
     } catch (e) {
       return guastoValidazioni(e, log, 'validazioni');
     }
@@ -179,7 +185,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     log.accesso(`da-validare impronta=${d.impronta} persona=${JSON.stringify(c.firma || '')} righe=${coppie.length}`);
     return risposta(200, {
       esito: 'ok',
-      amministra: c.amministra,
+      amministra: sv(c),
       righe: coppie.map(x => ({
         ...(fatture.get(x.chiave) || { chiave: x.chiave }),
         nellaLista: fatture.has(x.chiave),
@@ -202,7 +208,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     let righe;
     try {
       // Il filtro per persona PRIMA di leggere la fattura.
-      if (!c.amministra && !(await giroA(chiave, c.persona.id))) {
+      if (!sv(c) && !(await giroA(chiave, c.persona.id))) {
         log.accesso(`scheda rifiutata impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)}`);
         return risposta(403, { esito: 'non_girata' });
       }
@@ -237,15 +243,15 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     // altri (decisione di Francesco del 08/12, riferita dal Designer). La nota
     // del giro, invece, la legge solo la persona a cui è scritta (e chi amministra).
     const tutte = righe.filter(r => r.numeroLinea === null).sort(piuRecente);
-    const mia = idPersona => !c.amministra && idPersona === c.persona.id;
+    const mia = idPersona => !sv(c) && idPersona === c.persona.id;
     log.accesso(`scheda impronta=${d.impronta} persona=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
     return risposta(200, {
       esito: 'ok',
-      amministra: c.amministra,
+      amministra: sv(c),
       fattura,
       girate: riassumi(tutte).filter(x => x.giro).map(x => ({
         persona: x.persona, idPersona: x.idPersona, mia: mia(x.idPersona), giratoDa: x.giro.giratoDa, giratoIl: x.giro.giratoIl,
-        notaGiro: c.amministra || mia(x.idPersona) ? x.giro.nota : '',
+        notaGiro: sv(c) || mia(x.idPersona) ? x.giro.nota : '',
         validazione: x.ultima ? { esito: x.ultima.esito, nota: x.ultima.nota, quando: x.ultima.quando } : null,
       })),
       storico: tutte.filter(r => r.esito).map(r => ({ persona: r.persona, mia: mia(r.idPersona), esito: r.esito, nota: r.nota, quando: r.quando })),
@@ -272,7 +278,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
       if (gia) return risposta(200, { esito: 'ok', gia: true, quando: gia.quando });
       // Il filtro per persona PRIMA di scrivere.
       const giro = await giroA(chiave, c.persona.id);
-      if (!giro && !c.amministra) return risposta(403, { esito: 'non_girata' });
+      if (!giro && !sv(c)) return risposta(403, { esito: 'non_girata' });
       if (!giro) {
         // Chi amministra valida anche una fattura non girata: deve esistere.
         let fattura;
@@ -318,7 +324,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     const girata = senzaGirata ? chiave : chiaveDi({ chiave: p.girata });
     if (!girata) return risposta(400, { esito: 'payload_incompleto', campo: 'girata' });
     try {
-      if (!c.amministra && !daCerca && !(await giroA(girata, c.persona.id))) {
+      if (!sv(c) && !daCerca && !(await giroA(girata, c.persona.id))) {
         log.accesso(`copia rifiutata impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)}`);
         return risposta(403, { esito: 'non_girata' });
       }

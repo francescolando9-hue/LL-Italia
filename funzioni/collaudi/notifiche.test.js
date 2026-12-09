@@ -79,7 +79,7 @@ test('passaggio e riapertura notificano; chiusura no; il titolo viene dalla segn
   await manda(amb, { azione: 'passaggio', passaA: 'Domenico Caminiti', titolo: '' });
   assert.equal(amb.mandate.length, 1);
   assert.equal(amb.mandate[0].messaggio.titolo, 'MAR · Umidità e muffa');
-  await manda(amb, { azione: 'chiusura', operatore: 'Domenico Caminiti', passaA: '' });
+  await manda(amb, { azione: 'chiusura', operatore: 'Paolo Sanzarello', passaA: '' });
   assert.equal(amb.mandate.length, 1, 'la chiusura non notifica');
   await manda(amb, { azione: 'riapertura', passaA: 'Rosario Incarbone' });
   assert.equal(amb.mandate.length, 2);

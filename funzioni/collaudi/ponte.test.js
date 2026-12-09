@@ -208,7 +208,8 @@ test('rifiuti: modulo spento, chi non firma, corpo cambiato, richiesta doppia, i
   await registra(env, U, 'riunione');
   const nonFirma = await ponte(env, 'bolle', flow).gestisci(firmaInvio(U, bolla('Riunione'), 'bolle'));
   assert.equal(nonFirma.stato, 403);
-  assert.equal(nonFirma.corpo.esito, 'senza_firma');
+  // Dalla 0.63.0 (§9 B, tabella approvata): Bolle senza firma = modulo spento.
+  assert.equal(nonFirma.corpo.esito, 'modulo_spento');
   const alterato = firmaInvio(R, bolla('Roberta (Contabilità)'), 'bolle');
   alterato.commessa = 'SNZ';
   assert.equal((await ponte(env, 'bolle', flow).gestisci(alterato)).corpo.esito, 'firma_non_valida');
