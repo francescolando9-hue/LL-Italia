@@ -194,6 +194,22 @@ module.exports = {
     await aspetta(f, () => ((document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero') || {}).innerText || '').trim() === '1');
     registro.controlla('il numero sulla barra scende a 1', (await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')).trim() === '1');
 
+    // --- 4b In Home da PC (consegna §11) ------------------------------------------------------
+    registro.titolo('4b Home da PC: «da guardare» in «Tocca a te», il girato in «Hai girato tu»; al telefono niente');
+    await vai(F, '#/home', '#sal-tocca');
+    await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
+    const daGuardareHome = await testo(f, '#sal-tocca');
+    registro.controlla('«Conteggi SAL da guardare» con 1 riga, nella colonna «Tocca a te»',
+      /Conteggi SAL da guardare\s*1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
+    const giratiHome = await testo(f, '#sal-girati');
+    registro.controlla('«Conteggi SAL che hai girato»: Fornitore Prova Alfa, «ce l\'ha Validatore Uno», da oggi',
+      /Fornitore Prova Alfa[\s\S]*ce l'ha Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);
+    const hrefGirato = await f.$eval('#sal-girati a.rie-riga', a => a.getAttribute('href')).catch(() => '');
+    registro.controlla('la riga apre la scheda del conteggio', hrefGirato === hrefA, hrefGirato);
+    await vai(V, '#/home', '.tessera');
+    await v.waitForTimeout(500);
+    registro.controlla('al telefono la Home resta l\'elenco dei moduli', (await conta(v, '#sal-tocca, #sal-girati')) === 0);
+
     // --- 5 Chi riceve --------------------------------------------------------------------------
     registro.titolo('5 Validatore Uno al telefono: valida riga per riga e le verdi insieme');
     await vai(V, '#/sal', '#sal-lista .sal-voce');

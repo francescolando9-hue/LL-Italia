@@ -316,7 +316,7 @@ export function creaSal({
       const validato = totale > 0 && nValidate >= totale;
       return {
         ...x,
-        girati: [...g.values()].map(ev => ({ persona: ev.persona, idPersona: ev.idPersona, giratoIl: ev.giratoIl })),
+        girati: [...g.values()].map(ev => ({ persona: ev.persona, idPersona: ev.idPersona, giratoIl: ev.giratoIl, giratoDa: ev.giratoDa })),
         girato: g.size > 0,
         validate: nValidate,
         totale,

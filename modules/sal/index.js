@@ -18,7 +18,8 @@
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
-import { registrato, moduloAcceso } from '../../core/accesso.js';
+import { registrato, moduloAcceso, personaDelDispositivo } from '../../core/accesso.js';
+import { riquadroRiepilogo, giorniDa } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import {
   chiama, fraseDi, DA_RIPROVARE, MOTIVI_BOZZA, nuovoIdEvento,
@@ -480,7 +481,84 @@ function ricordaConta(d) {
 }
 function invalidaConta() {
   conta = { quando: 0, numero: conta.numero };
+  elencoHome = { quando: 0, promessa: null };
   window.dispatchEvent(new CustomEvent('llitalia:elenco'));
+}
+
+// --- In Home da PC (consegna §11) ---------------------------------------------------
+// «Tocca a te»: per chi lavora i conteggi girati a lui e non ancora validati;
+// per chi supervisiona i conteggi «da guardare» (§3.2) e quelli girati a sé.
+// «Hai girato tu»: per chi supervisiona, i conteggi che ha girato e che non
+// sono ancora validati, con chi li ha. Una lettura dell'elenco per le due zone:
+// la stessa funzione e gli stessi permessi del modulo. Al telefono niente.
+let elencoHome = { quando: 0, promessa: null };
+function elencoPerHome() {
+  if (!elencoHome.promessa || Date.now() - elencoHome.quando > 5000) {
+    elencoHome = { quando: Date.now(), promessa: chiama('elenco') };
+  }
+  return elencoHome.promessa;
+}
+const perAttesa = (a, b) => String(a.data || '').localeCompare(String(b.data || ''));
+const sottoConteggio = (c, coda) => [cantiere(c.commessa), c.numero ? `SAL n. ${c.numero}` : '', coda].filter(Boolean).join(' · ');
+
+export function righeHomeSal(dati, persona) {
+  const conteggi = (dati && dati.conteggi) || [];
+  const aperto = c => !c.validato && STATI_LAVORABILI.includes(c.stato);
+  const id = persona ? persona.id : '';
+  const firma = persona ? persona.firma : '';
+  const tocca = [];
+  const girate = [];
+  for (const c of conteggi) {
+    const girati = c.girati || [];
+    const mio = id ? girati.find(g => g.idPersona === id) : null;
+    if (dati.supervisiona && c.daGuardare) {
+      tocca.push({ c, data: c.arrivato, sotto: sottoConteggio(c, 'da guardare') });
+    } else if (aperto(c) && (dati.supervisiona ? mio : true)) {
+      const g = mio || girati[0] || {};
+      tocca.push({ c, data: g.giratoIl || c.giratoIl, sotto: sottoConteggio(c, c.giratoDa || g.giratoDa ? `girato da ${c.giratoDa || g.giratoDa}` : '') });
+    }
+    if (dati.supervisiona && firma && aperto(c)) {
+      const miei = girati.filter(g => g.giratoDa === firma && g.idPersona !== id);
+      if (miei.length) {
+        const primo = [...miei].sort((a, b) => String(a.giratoIl).localeCompare(String(b.giratoIl)))[0];
+        girate.push({ c, data: primo.giratoIl, sotto: sottoConteggio(c, `ce l'ha ${miei.map(g => g.persona).join(', ')}`) });
+      }
+    }
+  }
+  return { tocca: tocca.sort(perAttesa), girate: girate.sort(perAttesa) };
+}
+
+async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
+  if (!pc || !visibile()) { el.innerHTML = ''; return false; }
+  let dati;
+  try {
+    dati = await elencoPerHome();
+  } catch {
+    // Senza rete la Home non dice niente del SAL: lo dice il modulo, aprendolo.
+    el.innerHTML = '';
+    return true;
+  }
+  if (!el.isConnected) return true;
+  const { tocca, girate } = righeHomeSal(dati, personaDelDispositivo());
+  const riga = r => ({ href: hrefScheda(r.c.chiave), titolo: fornitore(r.c), sotto: r.sotto, giorni: giorniDa(r.data) });
+  if (zona === 'tocca') {
+    el.innerHTML = riquadroRiepilogo({
+      id: 'sal-tocca',
+      titolo: dati.supervisiona ? 'Conteggi SAL da guardare' : 'Conteggi SAL da validare',
+      tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
+      righe: tocca.map(riga),
+    });
+  } else if (zona === 'girato') {
+    el.innerHTML = riquadroRiepilogo({
+      id: 'sal-girati',
+      titolo: 'Conteggi SAL che hai girato',
+      tutte: `${ROTTA}?stato=da-validare`,
+      righe: girate.map(riga),
+    });
+  } else {
+    el.innerHTML = '';
+  }
+  return true;
 }
 
 // --- Il descrittore ------------------------------------------------------------------------
@@ -492,6 +570,9 @@ export default {
   descrizione: 'Conteggi dei fornitori da validare, riga per riga',
   icona: '📐',
   visibile,
+  // Dalla 0.63.0, in Home da PC (sopra).
+  inCima,
+  zoneDaPc: ['tocca', 'girato'],
   cambiaConLoSchermo: hash => hash === ROTTA || hash.startsWith(`${ROTTA}/`) || hash.startsWith(`${ROTTA}?`),
   async perBarra() {
     if (Date.now() - conta.quando > CONTA_MS) {
