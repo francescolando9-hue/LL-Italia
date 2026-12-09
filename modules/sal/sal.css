@@ -163,10 +163,6 @@
 .sal-azioni-esito .btn-esito-errore.btn-esito-pieno { background: var(--app-errore); border-color: var(--app-errore); color: #fff; }
 .sal-azioni-esito .btn:disabled { opacity: .55; cursor: default; }
 .sal-cambia { margin-top: 10px; }
-.sal-righe-validate { margin-top: 16px; }
-.sal-righe-validate > summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font-weight: 600; cursor: pointer;
-  border: 1px solid var(--app-bordo-scheda); border-radius: 12px; background: var(--app-fondo-scheda, #fff); color: var(--app-ok); }
-.sal-righe-validate[open] > summary { margin-bottom: 12px; }
 .sal-scelte-sospeso { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .sal-scelte-sospeso .btn { width: 100%; min-height: 48px; text-align: left; justify-content: flex-start; white-space: normal; height: auto; padding: 10px 14px; }
 .sal-riepilogo { margin: 16px 0; }
@@ -175,3 +171,38 @@
 .sal-riepilogo-resto { margin-top: 8px; }
 .sal-riepilogo-resto > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--app-azione); }
 .sal-riepilogo-meno { margin: 10px 0 0; color: var(--app-testo-2); }
+/* Tutti della stessa misura: la regola comune «.btn + .btn» mette 8 px sopra
+   il secondo e il terzo pulsante e li fa più bassi del primo (Francesco, 10/12). */
+.sal-azioni.sal-azioni.sal-azioni > .btn + .btn,
+.sal-scelte-sospeso.sal-scelte-sospeso.sal-scelte-sospeso > .btn + .btn { margin-top: 0; }
+.sal-azioni-esito { align-items: stretch; }
+/* Tutto il SAL nella scheda: le righe da rivedere grandi, le altre compatte. */
+.sal-vista-righe { margin: 0 0 16px; }
+.sal-sotto-titolo { margin: 20px 0 10px; font-size: 17px; font-weight: 600; }
+.sal-compatte { border: 1px solid var(--app-bordo-scheda); border-radius: 12px; background: var(--app-fondo-scheda, #fff); overflow: hidden; }
+.sal-compatta + .sal-compatta { border-top: 1px solid var(--app-divisorio); }
+.sal-compatta > summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 12px; align-items: center;
+  min-height: 48px; padding: 6px 16px; cursor: pointer; list-style: none;
+}
+.sal-compatta > summary::-webkit-details-marker { display: none; }
+.sal-compatta > summary:hover { background: var(--app-fondo-tenue, rgba(0, 0, 0, .03)); }
+.sal-breve-n { font-weight: 600; white-space: nowrap; }
+.sal-breve-voce { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sal-breve-punto { color: var(--app-testo-2); white-space: nowrap; font-size: 15px; }
+.sal-breve-ok { color: var(--app-ok); font-weight: 600; }
+.sal-breve-importo { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.sal-compatta[open] > summary { border-bottom: 1px solid var(--app-divisorio); }
+.sal-compatta > .sal-riga { margin: 12px; }
+@media (max-width: 700px) {
+  .sal-compatta > summary { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
+  .sal-breve-punto { grid-column: 2; }
+  .sal-breve-importo { grid-column: 3; }
+}
+/* «Il nostro SAL»: per corpo e piano, con i totali. */
+.sal-nostro .sal-gruppo-riga th { text-align: left; font-weight: 600; padding-top: 16px; background: var(--app-fondo-tenue, transparent); }
+.sal-nostro .sal-totale-riga td { font-weight: 600; border-top: 1px solid var(--app-divisorio); }
+.sal-nostro .sal-totale-corpo td { color: var(--app-testo); }
+.sal-nostro .sal-totale-sal td { font-size: 17px; border-top: 2px solid var(--app-bordo-scheda); }
+.sal-nostro .sal-fuori td { color: var(--app-testo-2); text-decoration: line-through; }
+.sal-nostro .sal-fuori td:first-child { text-decoration: none; }

@@ -33,7 +33,7 @@ import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../s
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
-import { creaSal, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
+import { creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
 import {
   creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA,
 } from './liste-sal-finte.js';
@@ -62,7 +62,7 @@ const PERSONE = [
   { nome: 'Servizio Prova', ufficio: '', tipo: 'servizio', moduli: ['sal'], ruoli: [] },
 ];
 
-async function ambiente({ finte = creaListeSalFinte(), modalita = '' } = {}) {
+async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = '' } = {}) {
   const dispositivi = creaTelefoniInMemoria();
   const F = nuovoDispositivo('F');
   await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
@@ -74,7 +74,7 @@ async function ambiente({ finte = creaListeSalFinte(), modalita = '' } = {}) {
   const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, modalita, ora: () => orologio });
   const registro = [];
   const accessi = [];
-  const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio });
+  const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, excel });
   const chiedi = (dev, azione, parametri, opz) => sal.gestisci(richiesta(dev, azione, parametri, opz), {
     registra: (p, e) => registro.push(`${p}: ${e && e.message}`), accesso: t => accessi.push(t),
   });
@@ -479,4 +479,20 @@ test('decisione di un Sospeso: scelte dal resoconto, solo con le colonne, una ri
   assert.deepEqual([nove.stato, nove.corpo.campo], [400, 'scelta']);
   const ver = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_A, scelta: 1 });
   assert.deepEqual([ver.stato, ver.corpo.esito], [409, 'conteggio_non_sospeso']);
+});
+
+// --- «Apri in Excel» (0.63.1) ----------------------------------------------------------
+// SAL_EXCEL_CONDIVISIONE: solo \server\condivisione; senza (o «no»), nessun tasto.
+test('«Apri in Excel»: la condivisione arriva alla scheda solo se ben scritta', async () => {
+  const B = String.fromCharCode(92);
+  const unc = `${B}${B}SRVPROVA${B}CONDIV`;
+  assert.equal(condivisioneExcel(unc), unc);
+  assert.equal(condivisioneExcel(`${unc}${B}`), unc);
+  for (const no of ['', 'no', 'L:', `${B}${B}SRVPROVA`, 'file://SRVPROVA/CONDIV', `${unc}${B}sotto`]) assert.equal(condivisioneExcel(no), '', no);
+  const senza = await ambiente();
+  const s0 = await senza.chiedi(senza.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s0.corpo.apriExcel, null);
+  const con = await ambiente({ excel: unc });
+  const s1 = await con.chiedi(con.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual(s1.corpo.apriExcel, { unita: 'L:', condivisione: unc });
 });

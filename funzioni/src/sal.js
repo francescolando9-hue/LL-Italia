@@ -318,9 +318,17 @@ export function scelteDi(motivo) {
 export const richiestaAperta = r => Boolean(r) && (r.stato === 'Nuova' || r.stato === 'Presa');
 
 // --- La funzione ----------------------------------------------------------------
+// La condivisione per «Apri in Excel»: solo server e condivisione, con le due
+// barre rovesce in testa e una in mezzo; niente altro.
+export function condivisioneExcel(v) {
+  const s = String(v || '').trim().replace(/\\+$/, '');
+  return /^\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._$ -]+$/.test(s) ? s : '';
+}
+
 export function creaSal({
-  identita, liste, token, ora = () => Date.now(),
+  identita, liste, token, ora = () => Date.now(), excel = '',
 }) {
+  const apriExcel = condivisioneExcel(excel);
   const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
 
   function rifiutoDi(c) {
@@ -590,6 +598,8 @@ export function creaSal({
       })),
       bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
       sospeso,
+      // «Apri in Excel» (da PC): l'unità L: e la condivisione che ci sta dietro.
+      apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
       emessi: emessiQui && emessiQui.map(x => ({
         id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,
       })),

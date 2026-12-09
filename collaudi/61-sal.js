@@ -195,6 +195,8 @@ module.exports = {
     await vai(F, hrefA, '.sal-riga');
     await foto(F, 'pc-1536-scheda');
     registro.controlla('6 righe', (await conta(f, '.sal-riga')) === 6);
+    // Dalla 0.63.1 le righe verdi stanno tra le compatte: si aprono tutte per leggerle.
+    await f.$$eval('.sal-compatta', x => x.forEach(d => { d.open = true; }));
     const q = n => testo(f, `.sal-riga[data-riga="${n}"] [data-confronto="quantita"]`);
     registro.controlla('riga 2: 120 da progetto', /Da progetto\s*120/.test(await q(2)), await q(2));
     registro.controlla('riga 3: «non nel modello», nessun numero inventato', /Da progetto\s*non nel modello/.test(await q(3)), await q(3));
@@ -299,7 +301,7 @@ module.exports = {
     registro.titolo('8 A 390 e a 360: niente scorrimento di lato, comandi di almeno 44 × 44');
     const T = await dispositivo('T', 'Validatore Uno', { opzioni: STRETTO });
     for (const [t, larghezza] of [[V, 390], [T, 360]]) {
-      for (const [hash, sel] of [['#/sal', '#sal-lista .sal-voce'], [hrefA, '.sal-riga .sal-confronto']]) {
+      for (const [hash, sel] of [['#/sal', '#sal-lista .sal-voce'], [hrefA, '#sal-altre-titolo']]) {
         await vai(t, hash, sel);
         await foto(t, `telefono-${larghezza}-${hash === '#/sal' ? 'elenco' : 'scheda'}`);
         const m = await t.pagina.evaluate(() => {

@@ -120,6 +120,7 @@ const RISORSE = [
   './modules/sal/servizio.js',
   './modules/sal/registri.js',
   './modules/sal/riepilogo.js',
+  './modules/sal/nostro.js',
   './modules/sal/sal.css',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -47,6 +47,7 @@ export const TESTI = {
   senzaConteggio: 'conteggio non indicato',
   pdf: 'PDF del SAL',
   copiaPercorso: 'Copia il percorso',
+  apriExcel: 'Apri in Excel',
   percorsoCopiato: 'Percorso copiato: incollalo in Esplora file.',
   percorsoNonCopiato: 'Percorso non copiato: riprova.',
 };
@@ -115,9 +116,30 @@ function leggiEDisegna(corpo, azione, ancora, disegna, parametri = {}) {
 }
 
 // «Copia il percorso» senza il percorso a video; l'esito accanto al pulsante.
-export function bloccoPercorso(titolo, valore, id) {
+// «Apri in Excel» (dalla 0.63.1, solo da PC): l'originale sul server, in
+// modifica, con `ms-excel:ofe|u|file://server/condivisione/…`. Solo per i
+// percorsi sotto l'unità L: o sotto la condivisione dell'impostazione, solo per
+// .xls, .xlsx e .xlsm; niente «..». Altrimenti nessun tasto (resta «Copia»).
+export function linkExcel(percorso, cfg) {
+  if (!cfg || !cfg.condivisione || typeof percorso !== 'string') return '';
+  const p = percorso.trim().replace(/\//g, '\\');
+  if (!/\.(xls|xlsx|xlsm)$/i.test(p)) return '';
+  const unita = `${String(cfg.unita || 'L:').toLowerCase()}\\`;
+  const radice = `${cfg.condivisione.toLowerCase()}\\`;
+  let resto = '';
+  if (p.toLowerCase().startsWith(unita)) resto = p.slice(unita.length);
+  else if (p.toLowerCase().startsWith(radice)) resto = p.slice(radice.length);
+  else return '';
+  const parti = resto.split('\\').filter(Boolean);
+  if (parti.length === 0 || parti.some(x => x === '.' || x === '..')) return '';
+  const server = cfg.condivisione.replace(/^\\\\/, '').split('\\').map(encodeURIComponent).join('/');
+  return `ms-excel:ofe|u|file://${server}/${parti.map(encodeURIComponent).join('/')}`;
+}
+
+export function bloccoPercorso(titolo, valore, id, excel = '') {
   if (!valore) return '';
   return `<div class="sal-file" data-percorso="${e(id)}"><span class="sal-sec">${e(titolo)}</span>
+    ${excel ? `<a class="btn btn-primario btn-piccolo sal-apri-excel" href="${e(excel)}">${e(TESTI.apriExcel)}</a>` : ''}
     <button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(valore)}">${e(TESTI.copiaPercorso)}</button>
     <span class="sal-sec sal-copia-esito" role="status"></span></div>`;
 }
