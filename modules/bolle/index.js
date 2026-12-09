@@ -185,9 +185,9 @@ async function vista(el) {
            che viene scartato all'arrivo. -->
       ${campiLivelli('', false)}
       <div class="azioni-alternative">
-        ${fotocameraDisponibile() && tipoDispositivo() !== 'pc'
-          ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera del telefono</label>'
-          : ''}
+        ${tipoDispositivo() === 'pc'
+          ? (fotocameraDisponibile() ? '<button id="usa-fotocamera" class="btn btn-secondario btn-minore nascosto" type="button">&#128247; Usa la fotocamera</button>' : '')
+          : (fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : '')}
         <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
@@ -224,12 +224,16 @@ async function vista(el) {
   el.querySelector('#fase').addEventListener('change', () => { ridisegna(); });
   const pulsanteScatto = el.querySelector('#apri-fotocamera');
   if (pulsanteScatto) pulsanteScatto.addEventListener('click', apriScatto);
-  // B8: da PC il comando della fotocamera c'è solo se il PC ne ha una.
+  // B3/B8 (testi decisi il 08/12/2026 23:38): da PC «Usa la fotocamera» c'è solo
+  // se il PC ne ha una, e apre la fotocamera dell'app (un <input capture> da PC
+  // apre la scelta dei file). Senza fotocamera sparisce anche «Fotografa».
+  const usaFotocamera = el.querySelector('#usa-fotocamera');
+  if (usaFotocamera) usaFotocamera.addEventListener('click', apriScatto);
   if (tipoDispositivo() === 'pc') {
     haFotocamera().then(si => {
-      if (si) return;
+      if (usaFotocamera) usaFotocamera.classList.toggle('nascosto', !si);
       const scatto = el.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]');
-      if (scatto) scatto.classList.add('nascosto');
+      if (scatto && !si) scatto.classList.add('nascosto');
     });
   }
   el.querySelector('#input-camera').addEventListener('change', gestisciFile);
