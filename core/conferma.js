@@ -93,6 +93,19 @@ export function aspettaConfermaInvio({ ids, frase, paginaDove }) {
   inAttesaDiConferma.set(paginaDove, { ids: new Set(ids), arrivati: new Set(), frase, paginaDove });
 }
 
+// L'arrivo lo annuncia il motore (core/coda-invio.js) prima di togliere le
+// inviate oltre le «da conservare»: con 0 l'elemento sparisce subito
+// (revisione C, 3). Se a quell'istante si è su un'altra pagina, la conferma
+// non resta in serbo per il ritorno: si guarda «Oggi».
+window.addEventListener('llitalia:inviato', ev => {
+  const id = ev.detail && ev.detail.id;
+  for (const a of inAttesaDiConferma.values()) {
+    if (!a.ids.has(id)) continue;
+    a.arrivati.add(id);
+    if (a.arrivati.size === a.ids.size && pagina() !== a.paginaDove) inAttesaDiConferma.delete(a.paginaDove);
+  }
+});
+
 export function controllaConfermaInvio(paginaDove, record) {
   const a = inAttesaDiConferma.get(paginaDove);
   if (!a) return false;

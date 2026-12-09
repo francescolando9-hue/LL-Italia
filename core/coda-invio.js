@@ -317,6 +317,10 @@ export function creaMotore(descrittore) {
             record.nonContare = false;
             await coda.aggiorna(record);
             if (daContare) coda.incrementaInviate(1);
+            // Prima di potare (revisione C, 3): con «da conservare» a 0 l'elemento
+            // sparisce subito, e chi aspetta la conferma del server non lo vedrebbe
+            // mai «inviata». L'evento lo dice nell'istante giusto.
+            window.dispatchEvent(new CustomEvent('llitalia:inviato', { detail: { id: record.id } }));
             await coda.potaInviate(conservaUltime());
           } catch (errore) {
             record.stato = 'errore';
