@@ -36,7 +36,10 @@
 // Chi vede cosa lo decide il server (funzioni/src/validazione.js): qui si
 // mostra quello che arriva. La chiave della fattura aperta sta solo in memoria,
 // non nell'indirizzo: contiene la partita IVA del fornitore, e la cronologia
-// del browser non la deve tenere. Ricaricando la scheda si torna all'elenco.
+// del browser non la deve tenere. Dalla 0.62.0 (N3, 2° giro della prova)
+// ricaricando la scheda si riapre la stessa fattura: la chiave sta anche in
+// sessionStorage, che vive solo in questa scheda del browser, sopravvive al
+// ricaricamento e non entra nella cronologia; chiusa la scheda, sparisce.
 //
 // Niente copie (§2.2): le risposte vivono solo nella vista; il PDF è un Blob
 // in memoria, il suo indirizzo `blob:` si revoca quando si cambia fattura.
@@ -64,9 +67,20 @@ let daRicerca = false;
 // I risultati della ricerca da cui si è aperta la scheda (V8): { breve, righe,
 // altre }. Solo in memoria, come la chiave.
 let listaRicerca = null;
+const CHIAVE_SESSIONE = 'llitalia.stato-fatture.scheda';
+function ricordaScheda() {
+  try { sessionStorage.setItem(CHIAVE_SESSIONE, JSON.stringify({ chiave: chiaveAperta, daRicerca })); } catch { /* niente sessionStorage: si torna all'elenco */ }
+}
+function ritrovaScheda() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(CHIAVE_SESSIONE) || 'null');
+    if (s && typeof s.chiave === 'string' && s.chiave) { chiaveAperta = s.chiave; daRicerca = s.daRicerca === true; }
+  } catch { /* come sopra */ }
+}
 export function apriScheda(chiave, naviga, { ricerca = true, lista = null } = {}) {
   chiaveAperta = String(chiave || '');
   daRicerca = ricerca;
+  ricordaScheda();
   listaRicerca = ricerca && lista && Array.isArray(lista.righe) ? lista : null;
   naviga('#/stato-fatture/scheda');
 }
@@ -132,6 +146,7 @@ export function schede(attiva, { amministra = true } = {}) {
 // #/stato-fatture/da-validare: da PC le due colonne; al telefono l'elenco.
 export function vistaDaValidare(el, c, opzioni = {}) {
   chiaveAperta = '';
+  try { sessionStorage.removeItem(CHIAVE_SESSIONE); } catch { /* niente sessionStorage */ }
   listaRicerca = null;
   // Da PC, senza fattura aperta, l'elenco è la pagina (V7: «fuori dalla scheda
   // della fattura l'elenco [nella barra] non c'è»); aperta una fattura passa
@@ -146,6 +161,7 @@ export function vistaDaValidare(el, c, opzioni = {}) {
 // telefono la scheda è la pagina.
 export function vistaScheda(el, c, opzioni = {}) {
   const { amministra = false } = opzioni;
+  if (!chiaveAperta) ritrovaScheda();
   if (!chiaveAperta) {
     c.naviga(amministra && daRicerca ? '#/stato-fatture' : '#/stato-fatture/da-validare', true);
     return;
@@ -631,6 +647,7 @@ function vistaDueColonne(el, c, opzioni) {
     // passare alla scheda nuova (revisore, 09/12).
     postoRighe.innerHTML = '';
     chiaveAperta = chiave;
+    ricordaScheda();
     destra.innerHTML = `
       <div id="sf-scheda-fattura" class="sf-v-scheda">
         <div id="sf-esito" aria-live="polite"></div>

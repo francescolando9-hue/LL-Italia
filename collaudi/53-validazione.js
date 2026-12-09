@@ -277,6 +277,14 @@ module.exports = {
       return { di: di.innerText.trim(), nuova: b.innerText.trim(), visibile: !b.classList.contains('nascosto') && r2.width > 0, aDestra: r2.left > r1.right, stessaRiga: Math.abs((r1.top + r1.bottom) / 2 - (r2.top + r2.bottom) / 2) <= 4 };
     });
     registro.controlla(`sopra il PDF «${testaPdf.di}» a sinistra e «Apri in una pagina nuova» a destra`, /^Fattura P-\d+$/.test(testaPdf.di) && testaPdf.nuova === 'Apri in una pagina nuova' && testaPdf.visibile && testaPdf.aDestra && testaPdf.stessaRiga, JSON.stringify(testaPdf));
+    // N3 (2° giro della prova): ricaricata la pagina, la stessa fattura; la
+    // chiave (con la partita IVA) mai nell'indirizzo.
+    const numeroPrima = (await testo(F.pagina, '#sf-scheda-fornitore')).trim();
+    await F.pagina.reload();
+    await F.pagina.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 }).catch(() => {});
+    const dopoRicarica = { url: F.pagina.url(), fornitore: (await testo(F.pagina, '#sf-scheda-fornitore').catch(() => '')).trim() };
+    registro.controlla('N3: ricaricata la pagina resta la stessa fattura, e l\'indirizzo non ha la chiave',
+      /#\/stato-fatture\/scheda$/.test(dopoRicarica.url) && dopoRicarica.fornitore === numeroPrima && !dopoRicarica.url.includes(k1.Title), JSON.stringify(dopoRicarica));
     await F.pagina.click('#sf-gira-apri');
     await F.pagina.waitForSelector('#sf-gira-pannello #sf-gira-persona:not([disabled])', { timeout: 20000 });
     const scelte = await F.pagina.$$eval('#sf-gira-persona option', x => x.map(o => o.textContent));
