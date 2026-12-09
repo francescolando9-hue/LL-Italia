@@ -212,6 +212,10 @@ module.exports = {
       const v = await vista(modulo);
       registro.dice('in vista', JSON.stringify({ avviso: v.avvisoVisibile, primo: v.primoVisibile, etichette: v.etichette }));
       registro.controlla(`caso ${numero} · nessun avviso in cima`, !v.avvisoVisibile && v.righe.length === 0);
+      // Rinnovo 0.62.0 (C1): la shell mette il titolo della pagina, uno solo.
+      const titoli = await pagina.$$eval('h1.titolo-pagina', h => h.map(x => x.textContent.trim()));
+      registro.controlla(`caso ${numero} · un titolo di pagina, «${modulo === 'bolle' ? 'Bolle' : 'Foto cantiere'}»`,
+        titoli.length === 1 && titoli[0] === (modulo === 'bolle' ? 'Bolle' : 'Foto cantiere'), titoli.join(' | '));
       registro.controlla(`caso ${numero} · i quattro conti ci sono, con i loro nomi (P5)`,
         v.etichette.join('|') === ETICHETTE.join('|'), v.etichette.join(', '));
       registro.controlla(`caso ${numero} · e stanno nella testata della scheda «Oggi», prima della coda e delle impostazioni`,
