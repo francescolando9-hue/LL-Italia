@@ -26,7 +26,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso, amministra } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, amministra, tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { creaVistaPc } from './da-pc.js';
@@ -46,7 +46,7 @@ import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
 import { confermaFatto } from '../../core/conferma.js';
 import { quando } from '../../core/orario.js';
 import {
-  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma,
+  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
@@ -507,7 +507,7 @@ async function vista(el) {
     el.innerHTML = `
       <section class="scheda">
         <h2>Segnalazioni</h2>
-        <p class="tenue">Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».</p>
+        <p class="tenue">${tipoDispositivo() === 'pc' ? fraseNonCollegatoHtml() : 'Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».'}</p>
       </section>`;
     return;
   }

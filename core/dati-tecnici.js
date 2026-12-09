@@ -8,11 +8,21 @@
 // riquadro parte aperto, perché lì c'è proprio da scrivere.
 //
 // Un punto solo per i tre moduli: tre copie della stessa frase divergerebbero.
+import { tipoDispositivo } from './accesso.js';
+import { ROTTA_COLLEGA } from './collega.js';
+
 export const FRASE_COLLEGATO = 'Collegato all\'ufficio';
 export const FRASE_NON_COLLEGATO = 'Non ancora collegato: fatti mostrare il codice QR da chi usa già l\'app (Impostazioni ⚙ → «Configura un altro telefono»).';
+// N8 (2° giro della prova): un PC non inquadra un QR; si collega col link
+// d'invito in «Collega questo dispositivo». Testo proposto, va al Designer.
+export const FRASE_NON_COLLEGATO_PC = 'Non ancora collegato: apri «Collega questo dispositivo» e incolla il link d\'invito.';
+export function fraseNonCollegatoHtml() {
+  if (tipoDispositivo() !== 'pc') return FRASE_NON_COLLEGATO;
+  return FRASE_NON_COLLEGATO_PC.replace('«Collega questo dispositivo»', `<a href="${ROTTA_COLLEGA}">«Collega questo dispositivo»</a>`);
+}
 
 function rigaStato(collegato) {
-  return `<p class="stato-collegamento ${collegato ? 'collegato' : 'non-collegato'}" id="stato-collegamento">${collegato ? FRASE_COLLEGATO : FRASE_NON_COLLEGATO}</p>`;
+  return `<p class="stato-collegamento ${collegato ? 'collegato' : 'non-collegato'}" id="stato-collegamento">${collegato ? FRASE_COLLEGATO : fraseNonCollegatoHtml()}</p>`;
 }
 
 export function datiTecnici(collegato, contenuto) {

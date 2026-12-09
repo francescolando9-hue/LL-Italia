@@ -303,6 +303,27 @@ module.exports = {
     await PCn.pagina.waitForTimeout(200);
     registro.controlla('R38: scelto il cantiere, «Scegli il cantiere.» non c\'è più', await PCn.pagina.$eval('#errore-nuova', e => e.classList.contains('nascosto') || !e.textContent));
 
+    // N8 (2° giro): da PC le impostazioni dei moduli rimandano all'invito
+    // («Collega questo dispositivo»), non al QR; al telefono resta il QR.
+    registro.titolo('N8 Da PC «Non ancora collegato» rimanda all\'invito');
+    const n8 = await PCn.pagina.evaluate(async () => {
+      const d = await import('./core/dati-tecnici.js');
+      const box = document.createElement('div');
+      box.innerHTML = d.datiTecnici(false, '');
+      const riga = box.querySelector('#stato-collegamento');
+      const a = riga.querySelector('a');
+      return { testo: riga.textContent, link: a ? a.getAttribute('href') : '' };
+    });
+    registro.controlla('N8: da PC «Collega questo dispositivo» col link a #/collega, niente QR',
+      /Collega questo dispositivo/.test(n8.testo) && n8.link === '#/collega' && !/QR|telefono/.test(n8.testo), JSON.stringify(n8));
+    const n8tel = await v.evaluate(async () => (await import('./core/dati-tecnici.js')).datiTecnici(false, ''));
+    registro.controlla('N8: al telefono resta il QR', /codice QR/.test(n8tel), n8tel.slice(0, 160));
+    const PCs = await apri({ pc: true, registrato: true, conSegn: false });
+    await vai(PCs.pagina, '#/segnalazioni');
+    const segnPc = await testo(PCs.pagina, '#vista');
+    registro.controlla('N8: Segnalazioni non collegata da PC rimanda a «Collega questo dispositivo», non al QR',
+      /Collega questo dispositivo/.test(segnPc) && !/codice QR/.test(segnPc), segnPc.replace(/\s+/g, ' ').slice(0, 200));
+
     registro.titolo('7, 10 La registrazione da PC: link oltre al QR, il codice a distanza');
     const reg = await v.evaluate(async () => {
       const a = await import('./core/accesso.js');
