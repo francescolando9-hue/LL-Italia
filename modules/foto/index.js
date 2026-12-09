@@ -283,7 +283,7 @@ async function vista(el) {
     + CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}">${scappaHtml(c.etichetta)}</option>`).join('');
 
   // In cima, solo quando c'è un problema (dalla 0.41.0): il perché è scritto
-  // nel modulo Bolle. I contatori del giorno stanno in fondo.
+  // nel modulo Bolle. I conti del giorno stanno nella scheda «Oggi».
   el.innerHTML = `
     <button id="foto-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     <section class="scheda">

@@ -156,7 +156,7 @@ async function vista(el) {
   // **In cima, solo quando c'è un problema** (dalla 0.41.0, decisione di
   // Francesco del 26/10/2026): un elemento non arrivato 10 minuti dopo essere
   // entrato in coda. Quando tutto è in ordine qui non c'è niente; i contatori
-  // del giorno stanno in fondo, dopo «Coda invii». Un tocco porta alla coda.
+  // del giorno stanno nella scheda «Oggi» (P5). Un tocco porta alla coda.
   el.innerHTML = `
     <button id="bolle-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     ${bannerMock}

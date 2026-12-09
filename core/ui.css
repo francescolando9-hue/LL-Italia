@@ -1094,7 +1094,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .rq-fantasma {
   position: fixed; left: 0; top: 0; z-index: 1000; width: 360px; pointer-events: none;
   background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); border-radius: var(--raggio);
-  padding: 8px; box-shadow: 0 8px 24px rgba(20, 26, 43, 0.22);
+  padding: 8px; box-shadow: 0 8px 24px color-mix(in srgb, var(--app-testo) 22%, transparent);
 }
 .rq-fantasma .rq-maniglia { margin: 0; }
 .rq-fantasma p { margin: 8px 8px 4px; font-size: 15px; color: var(--app-testo-2); }

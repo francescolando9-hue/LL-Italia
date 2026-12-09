@@ -7,7 +7,7 @@
 .bolle-chip.errore.attivo .valore, .bolle-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 600; }
 
 /* I contatori sono il riferimento del collaudo, non l'azione: compatti, e
-   dalla 0.41.0 in fondo, dopo «Coda invii». In cima c'è solo l'avviso, e solo
+   dalla 0.62.0 nella testata della scheda «Oggi». In cima c'è solo l'avviso, e solo
    quando c'è un problema (core/ui.css, .avviso-ritardo). */
 
 /* Anteprime delle foto in attesa di Invia */
