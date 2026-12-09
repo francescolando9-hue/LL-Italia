@@ -13,7 +13,9 @@
 //   - `chiamaAccesso(azione, parametri)`: la richiesta firmata (`llitalia-1`)
 //     alla funzione `accesso` (stesso indirizzo e codice delle segnalazioni, con
 //     `accesso` al posto di `segnalazioni-elenco`);
-//   - il RICONTROLLO all'avvio, al massimo ogni 5 minuti (§5), solo su un
+//   - il RICONTROLLO all'apertura, al ritorno in primo piano e ogni 2 minuti
+//     a app aperta (dalla 0.62.1; fino alla 0.62.0 solo all'avvio, al
+//     massimo ogni 5 minuti, §5), solo su un
 //     dispositivo che ha una chiave (ha chiesto la registrazione o lo Stato
 //     fatture): chi non ha mai chiesto niente non tocca la rete;
 //   - `moduloAcceso(id)`: su un dispositivo NON registrato risponde sempre sì,
@@ -33,7 +35,9 @@ const CHIAVE_STATO = 'llitalia.accesso';
 // Lo stato dello Stato fatture della 0.50.0: un dispositivo che l'aveva chiesto
 // ha già una chiave, e dalla 0.57.0 è nella tabella dei dispositivi.
 const CHIAVE_STATO_FATTURE = 'llitalia.statoFatture';
-export const RICONTROLLO_MS = 5 * 60 * 1000;
+// Ogni quanto si rilegge mentre l'app è aperta e visibile (dalla 0.62.1:
+// prima era il limite dell'avvio, vedi avviaRicontrolliAccesso).
+export const RICONTROLLO_MS = 2 * 60 * 1000;
 const SCADENZA_MS = 20000;
 
 // --- Stato sul dispositivo ----------------------------------------------------------
@@ -370,17 +374,61 @@ function haChiesto() {
 // L'impronta di ciò che cambia l'aspetto dell'app: se cambia, si ridisegna.
 const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.statoFatture, s.validaFatture] : null);
 
-// All'avvio, al massimo ogni 5 minuti (§5). `alCambio` riceve lo stato nuovo
-// quando cambia qualcosa che si vede (moduli, persona, ruoli).
+// Quando rileggere (dalla 0.62.1, consegna 0.63.0 §9 A). Fino alla 0.62.0 si
+// rileggeva SOLO al caricamento della pagina, e nemmeno sempre: la data
+// dell'ultimo controllo stava in localStorage, quindi riaprendo l'app entro 5
+// minuti non si chiedeva niente, e un'app installata che torna dal secondo
+// piano non ricarica la pagina, quindi non rileggeva mai. Un modulo acceso nel
+// gestionale non compariva finché non si reinstallava l'app (caso della
+// Riunione col Magazzino, Francesco 09/12/2026); uno spento restava a video.
+// La regola adesso: la fonte di moduli e permessi è il server; l'app li
+// rilegge a ogni apertura, a ogni ritorno in primo piano e ogni
+// RICONTROLLO_MS mentre è aperta e visibile. La copia in localStorage serve
+// solo a mostrare qualcosa mentre aspetta. L'ultima richiesta si tiene in
+// memoria (si azzera a ogni apertura), mai in localStorage.
+// Il limite minimo evita due richieste di fila per eventi vicini (il ritorno
+// in primo piano porta insieme `visibilitychange` e `focus`).
+export const RICONTROLLO_MINIMO_MS = 10 * 1000;
+let ultimaRichiesta = 0;
+let richiestaInCorso = null;
+
+// `alCambio` riceve lo stato nuovo e quello di prima quando cambia qualcosa
+// che si vede (moduli, persona, ruoli). `forza` salta anche il limite minimo.
 export function ricontrollaAccesso({ alCambio = () => {}, forza = false } = {}) {
   if (!haChiesto() || navigator.onLine === false || accessoDisponibile()) return Promise.resolve(null);
-  const s = statoAccesso();
-  if (!forza && s && s.controllatoIl && Date.now() - new Date(s.controllatoIl).getTime() < RICONTROLLO_MS) return Promise.resolve(null);
-  const prima = firmaStato(s);
-  return aggiornaAccesso().then(n => {
-    if (firmaStato(n) !== prima) alCambio(n);
+  if (richiestaInCorso) return richiestaInCorso;
+  if (!forza && Date.now() - ultimaRichiesta < RICONTROLLO_MINIMO_MS) return Promise.resolve(null);
+  ultimaRichiesta = Date.now();
+  const vecchio = statoAccesso();
+  const prima = firmaStato(vecchio);
+  richiestaInCorso = aggiornaAccesso().then(n => {
+    if (firmaStato(n) !== prima) alCambio(n, vecchio);
     return n;
-  }).catch(() => null);
+  }).catch(() => null).finally(() => { richiestaInCorso = null; });
+  return richiestaInCorso;
+}
+
+// I momenti della rilettura, una volta sola per pagina: subito (l'apertura),
+// al ritorno in primo piano (`visibilitychange`, `pageshow` dalla cache del
+// browser, `focus` della finestra su PC), al ritorno della rete e ogni
+// RICONTROLLO_MS finché la pagina è visibile. Restituisce la funzione che li
+// spegne (per i collaudi).
+export function avviaRicontrolliAccesso({ alCambio = () => {}, ogniMs = RICONTROLLO_MS } = {}) {
+  const ricontrolla = () => ricontrollaAccesso({ alCambio });
+  const seVisibile = () => { if (document.visibilityState !== 'hidden') ricontrolla(); };
+  ricontrollaAccesso({ alCambio, forza: true });
+  document.addEventListener('visibilitychange', seVisibile);
+  window.addEventListener('pageshow', seVisibile);
+  window.addEventListener('focus', seVisibile);
+  window.addEventListener('online', ricontrolla);
+  const timer = setInterval(seVisibile, ogniMs);
+  return () => {
+    document.removeEventListener('visibilitychange', seVisibile);
+    window.removeEventListener('pageshow', seVisibile);
+    window.removeEventListener('focus', seVisibile);
+    window.removeEventListener('online', ricontrolla);
+    clearInterval(timer);
+  };
 }
 
 // --- La firma dentro un invio (Segnalazioni e il loro elenco) ----------------------
