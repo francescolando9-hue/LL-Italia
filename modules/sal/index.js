@@ -579,6 +579,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       titolo: dati.supervisiona ? 'Conteggi del SAL da guardare' : 'Conteggi del SAL da validare',
       tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
       righe: tocca.map(riga),
+      tutteTesto: 'Vedi tutti',
     });
   } else if (zona === 'girato') {
     el.innerHTML = riquadroRiepilogo({
@@ -586,6 +587,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       titolo: 'Conteggi del SAL che hai girato',
       tutte: `${ROTTA}?stato=da-validare`,
       righe: girate.map(riga),
+      tutteTesto: 'Vedi tutti',
     });
   } else {
     el.innerHTML = '';
