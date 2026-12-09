@@ -31,14 +31,8 @@ export const VISTE = [
   { id: 'arrivato', titolo: 'Arrivato' },
 ];
 // La scritta della vista «Arrivato» (consegna §B: «con la scritta che non
-// tiene conto delle uscite»). Testo proposto: lo decide la sessione principale
-// col Designer.
-export const SCRITTA_ARRIVATO = 'È quello che è arrivato in cantiere, non quello che c\'è ancora: le uscite non si contano.';
-// Il giorno viene dal server (`dal`, CARICHI_DAL in funzioni/src/magazzino.js):
-// qui non se ne tiene una seconda copia.
-export const fraseNonAncora = dal => (giornoDiRoma(dal)
-  ? `L'arrivato in cantiere si vede dal ${dataIt(giornoDiRoma(dal))}.`
-  : 'L\'arrivato in cantiere non si vede ancora.');
+// tiene conto delle uscite»). Testo del Designer, 09/12/2026: una riga.
+export const SCRITTA_ARRIVATO = 'Solo gli arrivi: le uscite non sono contate.';
 export const FRASE_SENZA_REGISTRAZIONE = 'Il Magazzino si legge da un dispositivo registrato: registralo dalle Impostazioni.';
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -352,11 +346,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
 
 // --- Arrivato in cantiere (M6) -----------------------------------------------------
 function disegnaArrivato(corpo, dati, pc) {
-  const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato"><span class="mg-i" aria-hidden="true">i</span>${e(SCRITTA_ARRIVATO)}</p>`;
-  if (dati.nonAncora) {
-    corpo.innerHTML = `${scritta}${vuotoNeutro(fraseNonAncora(dati.dal))}`;
-    return;
-  }
+  const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;
   const carichi = (dati.carichi || []).map(c => ({ ...c, faseTesto: fase(c.fase) }));
   if (carichi.length === 0) {
     corpo.innerHTML = `${scritta}${vuotoNeutro('Ancora niente di arrivato in questo cantiere.')}`;

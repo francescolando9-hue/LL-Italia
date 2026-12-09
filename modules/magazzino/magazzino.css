@@ -107,15 +107,8 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-freccia { font-weight: 400; color: var(--app-testo-2); }
 th.mg-attiva .mg-freccia { color: var(--app-testo); }
 
-/* La scritta dell'Arrivato: le uscite non si contano */
-.mg-scritta {
-  display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 12px 16px; border-radius: 14px;
-  background: var(--app-tenue); color: var(--app-testo); font-size: 17px; font-weight: 600; line-height: 1.45;
-}
-.mg-i {
-  flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione);
-  display: grid; place-items: center; font-size: 14px; font-weight: 700; font-style: italic; box-sizing: border-box; margin-top: 1px;
-}
+/* La scritta dell'Arrivato (Designer, 09/12/2026): una riga, 15 px, testo secondario */
+.mg-scritta { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: var(--app-testo-2); }
 
 /* C16: stati vuoti neutri */
 .mg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }

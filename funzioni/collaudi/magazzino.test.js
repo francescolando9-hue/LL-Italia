@@ -9,7 +9,7 @@
 //   - bolle MNG: 5 righe, tutte di MNG; la fase corretta prevale sulla proposta;
 //   - ordini MNG: 3 ordini (l'evaso no), 3 righe ciascuno, «1 di 3 arrivate»,
 //     manca 0, 10 e 30; righe lette in UNA richiesta (3 ordini ≤ 20 per filtro);
-//   - arrivato prima del 10/12: `nonAncora`, nessuna richiesta a Carichi; dopo:
+//   - arrivato: Carichi si legge già il 09/12 (blocco del 10/12 tolto il 09/12/2026);
 //     6 carichi dal più recente, il primo «da confermare»;
 //   - chi ha il modulo spento: 403 `modulo_spento`; dispositivo sconosciuto 403
 //     `telefono_sconosciuto`; codice sbagliato 401; commessa con l'apice 400;
@@ -29,7 +29,7 @@ import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeMagazzino, CAMPI, causaErroreMagazzino } from '../src/liste-magazzino.js';
 import {
-  creaMagazzino, inizioMese, CARICHI_DAL, vistaBolla, AZIONI_MAGAZZINO, giornoRoma,
+  creaMagazzino, inizioMese, vistaBolla, AZIONI_MAGAZZINO, giornoRoma,
 } from '../src/magazzino.js';
 import { creaListeMagazzinoFinte, datiInventati, COLONNE } from './liste-magazzino-finte.js';
 
@@ -83,7 +83,7 @@ async function ambiente({ finte = creaListeMagazzinoFinte() } = {}) {
   };
   const L = nuovoDispositivo('L');
   await registra(L, 'lettore-magazzino');
-  return { finte, chiedi, registra, L, registro, accessi, attese };
+  return { finte, chiedi, registra, L, registro, accessi, attese, identita };
 }
 
 const righeLette = (finte, lista) => finte.stato.richieste.filter(i => i.includes(`getbytitle('${lista}')/items`));
@@ -118,6 +118,11 @@ test('bolle per commessa: solo quelle del cantiere, fase corretta prima della pr
   assert.deepEqual(r.corpo.bolle.map(b => b.id).sort((a, b) => a - b), tutte.map(b => b.ID).sort((a, b) => a - b));
   assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-2').fase, 'ImpiantoIdrosanitario');
   assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-0').fase, 'Bonifica');
+  // «Annullata» è nello schema vivo di BolleInArrivo (ritorno del Magazzino,
+  // 08/12/2026): passa all'app, che la dice grigia col cerchio barrato. Un
+  // valore che la lista non ha resta vuoto.
+  assert.equal(vistaBolla({ ID: 9, Stato: 'Annullata' }).stato, 'Annullata');
+  assert.equal(vistaBolla({ ID: 9, Stato: 'Inventato' }).stato, '');
   assert.equal(r.corpo.bolle.find(b => b.idClient === 'bolla-MNG-0').righe, null);
   for (const i of righeLette(env.finte, 'BolleInArrivo')) assert.match(decodeURIComponent(i), /\$filter=Commessa eq 'MNG'/);
 });
@@ -147,14 +152,15 @@ test('ordini aperti: l\'evaso no, righe con ordinato, arrivato e quanto manca', 
   assert.match(decodeURIComponent(righe[0]), /\(OrdineId eq [0-9]+\) or \(OrdineId eq [0-9]+\) or \(OrdineId eq [0-9]+\)/);
 });
 
-test('arrivato: prima del 10/12 non legge Carichi; dopo, dal più recente e con le righe da confermare', async () => {
+// Dal 09/12/2026 niente blocco del 10/12: Carichi si legge da subito.
+test('arrivato: legge Carichi già il 09/12, dal più recente e con le righe da confermare', async () => {
   orologio = PRIMA;
   const env = await ambiente();
   const prima = await env.chiedi(env.L, 'arrivato', { commessa: 'MNG' });
   assert.equal(prima.stato, 200);
-  assert.equal(prima.corpo.nonAncora, true);
-  assert.equal(prima.corpo.dal, CARICHI_DAL);
-  assert.equal(env.finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length, 0);
+  assert.equal(prima.corpo.nonAncora, undefined);
+  assert.equal(prima.corpo.carichi.length, 6);
+  assert.ok(env.finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length >= 1);
   orologio = DOPO;
   const dopo = await env.chiedi(env.L, 'arrivato', { commessa: 'MNG' });
   assert.equal(dopo.stato, 200, JSON.stringify(dopo.corpo));
@@ -180,6 +186,10 @@ test('arrivato: prima del 10/12 non legge Carichi; dopo, dal più recente e con 
 test('chi non può: modulo spento, dispositivo sconosciuto, codice sbagliato, commessa sbagliata, azione sconosciuta', async () => {
   const env = await ambiente();
   const S = nuovoDispositivo('S');
+  // Dalla 0.62.0 il Magazzino è acceso per tutte le persone: lo spegne chi
+  // amministra, come qui.
+  const p = await env.identita.persona('senza-magazzino');
+  await env.identita.salvaPersona({ ...p, moduli: p.moduli.filter(m => m !== 'magazzino') });
   await env.registra(S, 'senza-magazzino');
   const spento = await env.chiedi(S, 'bolle', { commessa: 'MNG' });
   assert.equal(spento.stato, 403);

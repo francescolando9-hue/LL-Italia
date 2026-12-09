@@ -32,12 +32,11 @@ export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato'];
 export const MODULO = 'magazzino';
 // Una commessa come la scrive l'app (core/cantieri.js): lettere, cifre, punto.
 export const COMMESSA = /^[A-Za-z0-9.]{2,12}$/;
-// `Carichi` si legge dal riscontro del primo giro 4.0 del Magazzino (consegna
-// 0.62.0 §B e ritorno del Magazzino del 08/12/2026 20:34, §4: «l'app legga
-// `Carichi` dopo il riscontro del primo giro 4.0, cioè dal 10/12»). Prima di
-// questo istante la vista «Arrivato» lo dice e non legge la lista.
-export const CARICHI_DAL = '2026-12-09T23:00:00Z'; // 10/12/2026 00:00 a Roma
-export const STATI_BOLLA = ['Nuova', 'Proposta', 'Lavorata', 'Scartata'];
+// `Carichi` si legge da subito: il blocco «dal 10/12» è stato tolto il
+// 09/12/2026 (Responsabile App, su decisione di Francesco).
+// «Annullata» è nello schema vivo (ritorno del Magazzino del 08/12/2026, §2):
+// la bolla tolta dall'ufficio. L'app la dice grigia (Designer, 09/12/2026).
+export const STATI_BOLLA = ['Nuova', 'Proposta', 'Lavorata', 'Scartata', 'Annullata'];
 export const STATI_ATTRIBUZIONE = ['Proposto', 'Automatico', 'Confermato'];
 
 const risposta = (stato, corpo) => ({ stato, corpo });
@@ -213,9 +212,6 @@ export function creaMagazzino({
         return risposta(200, { esito: 'ok', commessa, ordini, troncato: r.troncato, letto });
       }
       // arrivato
-      if (ora() < Date.parse(CARICHI_DAL)) {
-        return risposta(200, { esito: 'ok', commessa, nonAncora: true, dal: CARICHI_DAL, carichi: [], troncato: false, letto });
-      }
       const r = await liste.carichi(commessa);
       return risposta(200, { esito: 'ok', commessa, carichi: r.righe.map(vistaCarico), troncato: r.troncato, letto });
     } catch (e) {

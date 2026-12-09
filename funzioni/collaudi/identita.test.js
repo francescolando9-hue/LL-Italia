@@ -130,6 +130,31 @@ test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il
   assert.equal(idPersonaDa('Roberta (Contabilità)'), 'roberta-contabilita');
 });
 
+// «Tutti tutto» (Francesco, 08/12/2026; Responsabile App 09/12/2026): il
+// Magazzino parte acceso per tutte le persone attive, anche quelle già in
+// tabella, senza riscrivere le righe; chi amministra lo spegne, e lo spento
+// resta scritto. I servizi (Riunione, Telefono aziendale) non lo prendono.
+test('magazzino: acceso per le persone già in tabella; spento da chi amministra resta spento; i servizi no', async () => {
+  const env = ambiente();
+  await env.persone.inserisci('persone', 'prova-vecchia', { Nome: 'Prova vecchia', Ufficio: '', Tipo: 'persona', Moduli: 'bolle,segnalazioni', Ruoli: 'firma', FiltroFatture: '', Attiva: true });
+  await env.persone.inserisci('persone', 'servizio-prova', { Nome: 'Servizio prova', Ufficio: '', Tipo: 'servizio', Moduli: 'bolle', Ruoli: 'firma', FiltroFatture: '', Attiva: true });
+  const vecchia = await env.identita.persona('prova-vecchia');
+  assert.ok(vecchia.moduli.includes('magazzino'), JSON.stringify(vecchia.moduli));
+  assert.ok(!(await env.identita.persona('servizio-prova')).moduli.includes('magazzino'));
+  await env.identita.salvaPersona({ ...vecchia, moduli: vecchia.moduli.filter(m => m !== 'magazzino') });
+  const spenta = await env.identita.persona('prova-vecchia');
+  assert.ok(!spenta.moduli.includes('magazzino'), JSON.stringify(spenta.moduli));
+  assert.deepEqual(spenta.moduli, ['bolle', 'segnalazioni']);
+  await env.identita.salvaPersona({ ...spenta, moduli: [...spenta.moduli, 'magazzino'] });
+  assert.ok((await env.identita.persona('prova-vecchia')).moduli.includes('magazzino'));
+  // Tabella nuova, seminata: le persone attive lo hanno, i servizi no.
+  const nuovo = ambiente();
+  const tutte = await nuovo.identita.elencoPersone();
+  const conta = tutte.filter(p => p.tipo === 'persona' && p.attiva && p.moduli.includes('magazzino')).length;
+  assert.equal(conta, tutte.filter(p => p.tipo === 'persona').length);
+  assert.ok(tutte.filter(p => p.tipo === 'servizio').every(p => !p.moduli.includes('magazzino')));
+});
+
 test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sbagliato 409; con persona → registrato coi suoi moduli', async () => {
   const env = ambiente();
   const C = nuovoDispositivo('C');
@@ -153,7 +178,8 @@ test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sba
   const s = await env.accesso.gestisci(richiesta(C, 'stato'));
   assert.equal(s.corpo.registrato, true);
   assert.equal(s.corpo.persona.firma, 'Paolo Sanzarello');
-  assert.deepEqual(s.corpo.moduli, ['bolle', 'foto', 'segnalazioni']);
+  // Il Magazzino si aggiunge da sé alle persone («Tutti tutto», dalla 0.62.0).
+  assert.deepEqual(s.corpo.moduli, ['bolle', 'foto', 'segnalazioni', 'magazzino']);
   assert.ok(s.corpo.ruoli.includes('coordina'));
   assert.equal(s.corpo.amministra, false);
   assert.equal(s.corpo.soloRegistrati, false);

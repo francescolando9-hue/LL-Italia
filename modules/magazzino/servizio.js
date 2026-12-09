@@ -14,6 +14,7 @@ import { accessoServer } from '../../core/storico-server.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
 
 const SCADENZA_MS = 30000;
 
@@ -31,27 +32,35 @@ const DA_ACCESSO = [
 // abbia la sua. `{lista}` diventa il nome della lista per le persone.
 export const FRASI = {
   ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
-  chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo del Magazzino: avvisa Francesco.',
-  funzione_assente: 'Il server non ha ancora il Magazzino: avvisa Francesco.',
-  errore_identita: 'Il server non riesce a riconoscere i dispositivi: avvisa Francesco.',
-  dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: registralo dalle Impostazioni.',
+  chiave_funzione_rifiutata: 'Il Magazzino non è configurato bene: avvisa Francesco.',
+  funzione_assente: 'Il Magazzino non è ancora attivo: avvisa Francesco.',
+  errore_identita: 'Il servizio non riconosce i dispositivi: avvisa Francesco.',
+  dispositivo_non_registrato: 'Dispositivo non più registrato: registralo dalle impostazioni.',
   modulo_spento: 'Il Magazzino è spento per te: chiedi a Francesco.',
   // Le liste (ritorno del server, con `lista`).
   occupato: 'Elenco non aggiornato. Riprova tra poco.',
-  lettura_negata: 'Il server non ha il permesso di leggere {lista}: avvisa Francesco.',
-  lista_non_trovata: 'Il server non trova {lista}: avvisa Francesco.',
-  campi_mancanti: 'In {lista} mancano delle colonne: avvisa Francesco.',
-  soglia: '{lista} è troppo grande per essere letta così: avvisa Francesco.',
+  lettura_negata: 'Manca il permesso di leggere {lista}: avvisa Francesco.',
+  // {elenco} è «l'elenco delle bolle in arrivo», «l'elenco dei carichi»: con
+  // {lista} al plurale il verbo al singolare non tornava (09/12/2026).
+  lista_non_trovata: '{elenco} non si trova: avvisa Francesco.',
+  campi_mancanti: '{elenco} è cambiato e non si legge più: avvisa Francesco.',
+  // Oltre le 5.000 righe senza indice su Commessa: niente righe a metà, e si
+  // dice che l'elenco non sarebbe completo (Responsabile App, 09/12/2026).
+  soglia: '{elenco} di questo cantiere è troppo lungo: non si mostra, perché non sarebbe completo. Avvisa Francesco.',
   // Non un limite di SharePoint ma un guasto (l'identità del server, una
   // risposta 500): riprovare può bastare, ma se si ripete serve Francesco.
-  errore_lista: 'Il server non è riuscito a leggere {lista}: riprova, e se si ripete avvisa Francesco.',
-  errore_avvio: 'Il server del Magazzino non è partito: avvisa Francesco.',
-  inatteso: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
+  errore_lista: 'Elenco non aggiornato. Riprova tra poco.',
+  errore_avvio: 'Il Magazzino è fermo: avvisa Francesco.',
+  inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
-// Le liste come le chiamano le persone.
+// Le liste come le chiamano in cantiere, mai col nome della lista (Designer,
+// C19, 09/12/2026 08:30): «le bolle in arrivo», «gli ordini», «i carichi».
 export const NOMI_LISTE = {
-  ordini: 'gli ordini', righe: 'le righe degli ordini', bolle: 'le bolle', carichi: 'l\'arrivato in cantiere',
+  ordini: 'gli ordini', righe: 'le righe degli ordini', bolle: 'le bolle in arrivo', carichi: 'i carichi',
+};
+const ELENCHI = {
+  ordini: 'l\'elenco degli ordini', righe: 'l\'elenco delle righe degli ordini', bolle: 'l\'elenco delle bolle in arrivo', carichi: 'l\'elenco dei carichi',
 };
 
 // Prima lettera maiuscola, per le frasi che cominciano con la lista.
@@ -59,9 +68,11 @@ const maiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function fraseDi(errore) {
   const caso = errore && Object.prototype.hasOwnProperty.call(FRASI, errore.caso) ? errore.caso : 'inatteso';
-  const lista = NOMI_LISTE[errore && errore.lista] || 'la lista';
-  let testo = FRASI[caso].replace('{lista}', lista);
-  if (testo.startsWith(lista)) testo = maiuscola(testo);
+  const quale = errore && errore.lista;
+  const lista = NOMI_LISTE[quale] || 'l\'elenco';
+  const elenco = ELENCHI[quale] || 'l\'elenco';
+  let testo = FRASI[caso].replace('{lista}', lista).replace('{elenco}', elenco);
+  if (testo.startsWith(lista) || testo.startsWith(elenco)) testo = maiuscola(testo);
   // Il motivo tecnico fra parentesi, con i fatti misurati (le colonne che mancano).
   const fatti = [
     caso,
@@ -69,7 +80,8 @@ export function fraseDi(errore) {
     errore && Array.isArray(errore.campi) && errore.campi.length ? errore.campi.join(', ') : '',
     errore && errore.campo ? `campo ${errore.campo}` : '',
   ].filter(Boolean).join(', ');
-  return caso === 'rete' ? testo : `${testo} (${fatti})`;
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return caso === 'rete' ? testo : nascondiTecnico(testo, fatti);
 }
 
 // I casi che chiedono solo di riprovare (giallo, con «Riprova»); il resto è un errore.

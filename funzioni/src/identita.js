@@ -35,7 +35,8 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // ricerca su tutta la lista, e chi valida non deve averla.
 // `magazzino` (dalla 0.62.0, consegna §B): sola lettura di ordini, bolle e
 // carichi di tutti i cantieri («Tutti tutto», Francesco 08/12/2026), per chi
-// lo ha acceso nel gestionale. Le persone già in tabella partono spente.
+// non l'ha spento nel gestionale: dalla 0.62.0 parte acceso per tutte le
+// persone, anche quelle già in tabella (vedi moduliDaRiga).
 export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
@@ -207,14 +208,28 @@ export function creaIdentita({
   let sequenza = 0;
 
   // --- Persone
+  // «Tutti tutto» (Francesco, 08/12/2026): il Magazzino è acceso per ogni
+  // persona (non per i servizi) finché chi amministra non lo spegne. Lo spento
+  // si scrive nella riga come SPENTO_MAGAZZINO; una riga che non ne dice niente
+  // (le persone già in tabella prima della 0.62.0) lo ha acceso, senza doverla
+  // riscrivere.
+  const SPENTO_MAGAZZINO = 'senza-magazzino';
+  const moduliDaRiga = r => {
+    const scritti = elencoDa(r.Moduli);
+    const moduli = scritti.filter(m => MODULI.includes(m));
+    const persona = !TIPI_PERSONA.includes(r.Tipo) || r.Tipo === 'persona';
+    if (persona && !moduli.includes('magazzino') && !scritti.includes(SPENTO_MAGAZZINO)) moduli.push('magazzino');
+    return moduli;
+  };
   const daRigaPersona = r => ({
     id: r.rk, nome: r.Nome || '', ufficio: r.Ufficio || '', tipo: TIPI_PERSONA.includes(r.Tipo) ? r.Tipo : 'persona',
-    moduli: elencoDa(r.Moduli).filter(m => MODULI.includes(m)), ruoli: elencoDa(r.Ruoli).filter(x => RUOLI.includes(x)),
+    moduli: moduliDaRiga(r), ruoli: elencoDa(r.Ruoli).filter(x => RUOLI.includes(x)),
     filtroFatture: r.FiltroFatture || '', attiva: r.Attiva !== false,
   });
   const versoRiga = p => ({
-    Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo, Moduli: p.moduli.join(','), Ruoli: p.ruoli.join(','),
-    FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
+    Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo,
+    Moduli: [...p.moduli, ...(p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [SPENTO_MAGAZZINO] : [])].join(','),
+    Ruoli: p.ruoli.join(','), FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
   });
 
   // La prima volta la tabella si semina: `inserisci` non tocca una persona che
@@ -224,7 +239,9 @@ export function creaIdentita({
     const presenti = await persone.elenca('persone');
     if (presenti.length === 0) {
       for (const p of personeIniziali) {
-        await persone.inserisci('persone', idPersonaDa(firmaDi(p)), versoRiga({ ...p, attiva: true }));
+        // Si semina come si legge: il Magazzino acceso per le persone.
+        const moduli = p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [...p.moduli, 'magazzino'] : p.moduli;
+        await persone.inserisci('persone', idPersonaDa(firmaDi(p)), versoRiga({ ...p, moduli, attiva: true }));
       }
     }
     seminate = true;

@@ -31,7 +31,7 @@
 //      sola «da confermare»;
 //   6  guasti: due 429 → «Elenco non aggiornato. Riprova tra poco.» con
 //      «Riprova», che poi mostra le righe; lettura negata su Carichi → frase che
-//      nomina «l'arrivato in cantiere»; ogni esito che la funzione può dare ha la
+//      nomina «i carichi» (Designer, C19); ogni esito che la funzione può dare ha la
 //      sua frase (si leggono i sorgenti delle funzioni);
 //   7  gestionale: la persona ha l'interruttore «Magazzino»; acceso a «Senza
 //      Magazzino», il suo dispositivo dopo il ricontrollo ha la tessera;
@@ -133,6 +133,14 @@ module.exports = {
     const conta = (p, sel) => p.$$eval(sel, x => x.length).catch(() => 0);
     const parole = (p, sel) => p.$$eval(sel, x => x.map(e => e.innerText.trim())).catch(() => []);
 
+    // «Tutti tutto» (dalla 0.62.0): la tabella seminata ha il Magazzino acceso
+    // per ogni persona; «Senza Magazzino» lo spegne chi amministra, qui.
+    const seminate = await identita.elencoPersone();
+    registro.controlla('dalla semina, Magazzino acceso per tutte le persone attive',
+      seminate.filter(p => p.tipo === 'persona' && p.attiva).every(p => p.moduli.includes('magazzino')), seminate.map(p => `${p.nome}: ${p.moduli.join(',')}`).join('; '));
+    const daSpegnere = seminate.find(p => p.nome === 'Senza Magazzino');
+    await identita.salvaPersona({ ...daSpegnere, moduli: daSpegnere.moduli.filter(m => m !== 'magazzino') });
+
     const F = await dispositivo('F', 'Amministratore di prova', { amministra: true });
     const L = await dispositivo('L', 'Lettore Magazzino', { opzioni: TELEFONO });
     const S = await dispositivo('S', 'Senza Magazzino', { opzioni: TELEFONO });
@@ -179,6 +187,15 @@ module.exports = {
     registro.controlla('5 righe', nBolle === 5, String(nBolle));
     registro.controlla('2 Arrivata, 1 In lavorazione, 1 Registrata, 1 Scartata',
       conteggio.Arrivata === 2 && conteggio['In lavorazione'] === 1 && conteggio.Registrata === 1 && conteggio.Scartata === 1, JSON.stringify(conteggio));
+    const annullata = await f.evaluate(async () => {
+      const m = await import('./modules/magazzino/stati.js');
+      const box = document.createElement('div');
+      box.innerHTML = m.pillolaStato('Annullata');
+      const p = box.querySelector('.mg-pillola');
+      return p ? { parola: p.textContent, neutro: p.classList.contains('mg-stato-neutro'), linee: p.querySelectorAll('svg circle, svg path, svg line').length, inventato: m.pillolaStato('Inventato') } : null;
+    });
+    registro.controlla('«Annullata»: grigia (neutro), cerchio barrato disegnato; un valore sconosciuto senza pillola',
+      Boolean(annullata) && annullata.parola === 'Annullata' && annullata.neutro && annullata.linee >= 2 && annullata.inventato === '', JSON.stringify(annullata));
     const tuttoF = await testo(f, '#mg-corpo');
     registro.controlla('a video mai «Nuova», «Proposta», «Lavorata»', !/\b(Nuova|Proposta|Lavorata)\b/.test(tuttoF));
     const segmento = (await testo(f, '.mg-segmento[aria-current="page"]')).trim();
@@ -209,13 +226,35 @@ module.exports = {
     registro.controlla('al telefono il tocco apre 3 sottorighe e il secondo le chiude', sotto === 3 && espanso === 'true' && chiuso === 0, `${sotto}, ${espanso}, ${chiuso}`);
 
     // --- 5 Arrivato ------------------------------------------------------------------------------
-    registro.titolo('5 Arrivato in cantiere: prima del 10/12 e dopo');
+    // Dal 09/12/2026 (Responsabile, 08:5x) niente blocco del 10/12: «Arrivato»
+    // legge Carichi da subito. Il caso che può fallire è il 09/12.
+    // Frasi delle liste con parole da cantiere, al singolare giusto; oltre la
+    // soglia si dice che l'elenco non è completo (Responsabile App, 09/12/2026).
+    const frasiListe = await f.evaluate(async () => {
+      const m = await import('./modules/magazzino/servizio.js');
+      return {
+        soglia: m.fraseDi({ caso: 'soglia', lista: 'bolle' }),
+        nonTrovata: m.fraseDi({ caso: 'lista_non_trovata', lista: 'carichi' }),
+        cambiata: m.fraseDi({ caso: 'campi_mancanti', lista: 'ordini' }),
+        permesso: m.fraseDi({ caso: 'lettura_negata', lista: 'bolle' }),
+        senzaLista: m.fraseDi({ caso: 'soglia' }),
+      };
+    });
+    registro.controlla('soglia: «L\'elenco delle bolle in arrivo di questo cantiere è troppo lungo: non si mostra, perché non sarebbe completo. Avvisa Francesco.»',
+      frasiListe.soglia === 'L\'elenco delle bolle in arrivo di questo cantiere è troppo lungo: non si mostra, perché non sarebbe completo. Avvisa Francesco.', frasiListe.soglia);
+    registro.controlla('«L\'elenco dei carichi non si trova», «L\'elenco degli ordini è cambiato…», «…di leggere le bolle in arrivo»; senza lista «L\'elenco»',
+      frasiListe.nonTrovata === 'L\'elenco dei carichi non si trova: avvisa Francesco.'
+      && frasiListe.cambiata === 'L\'elenco degli ordini è cambiato e non si legge più: avvisa Francesco.'
+      && frasiListe.permesso === 'Manca il permesso di leggere le bolle in arrivo: avvisa Francesco.'
+      && /^L'elenco di questo cantiere è troppo lungo/.test(frasiListe.senzaLista), JSON.stringify(frasiListe));
+
+    registro.titolo('5 Arrivato in cantiere: si legge già il 09/12');
     orologioServer = PRIMA;
-    await vai(F, '#/magazzino/MNG/arrivato', '.mg-vuoto');
+    await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr, .mg-vuoto');
     const scrittaPrima = await testo(f, '#mg-scritta-arrivato');
-    registro.controlla('il 09/12: «L\'arrivato in cantiere si vede dal 10/12/2026.» e la scritta delle uscite',
-      /si vede dal 10\/12\/2026/.test(await testo(f, '.mg-vuoto')) && /le uscite non si contano/.test(scrittaPrima), scrittaPrima);
-    registro.controlla('e Carichi non è stata letta', finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length === 0);
+    registro.controlla('il 09/12: le righe, non l\'attesa, e sopra «Solo gli arrivi: le uscite non sono contate.»',
+      (await conta(f, '.mg-tabella tbody tr')) === 6 && (await conta(f, '.mg-vuoto')) === 0 && scrittaPrima === 'Solo gli arrivi: le uscite non sono contate.', scrittaPrima);
+    registro.controlla('e Carichi è stata letta', finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length >= 1);
     orologioServer = DOPO;
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     const nCarichi = await conta(f, '.mg-tabella tbody tr');
@@ -256,7 +295,7 @@ module.exports = {
     finte.stato.negata = 'Carichi';
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-avviso');
     const negata = await testo(f, '.mg-avviso');
-    registro.controlla('lettura negata: la frase nomina «l\'arrivato in cantiere»', /permesso di leggere l'arrivato in cantiere/.test(negata), negata);
+    registro.controlla('lettura negata: la frase nomina «i carichi», mai il nome della lista', /permesso di leggere i carichi/.test(negata) && !/Carichi/.test(negata), negata);
     finte.stato.negata = '';
     // Gli esiti che la funzione può dare: quelli scritti in src/magazzino.js,
     // quelli delle liste (causaErroreMagazzino) e quelli della firma (verifica
@@ -277,8 +316,12 @@ module.exports = {
     const vociFrasi = await f.evaluate(async () => Object.entries((await import('./modules/magazzino/servizio.js')).FRASI));
     const perFrase = new Map();
     for (const [k, v] of vociFrasi) perFrase.set(v, [...(perFrase.get(v) || []), k]);
-    const doppie = [...perFrase.values()].filter(x => x.length > 1);
-    registro.controlla('nessuna frase vale per due esiti', doppie.length === 0, doppie.map(x => x.join(' = ')).join('; '));
+    // Eccezione decisa (Francesco, C19, 09/12/2026): server occupato e lista in
+    // errore dicono entrambi «Elenco non aggiornato. Riprova tra poco.»; il caso
+    // si distingue dal codice nel title e in console.
+    const DECISE = ['occupato = errore_lista'];
+    const doppie = [...perFrase.values()].filter(x => x.length > 1 && !DECISE.includes(x.join(' = ')));
+    registro.controlla('nessuna frase vale per due esiti (salvo «Elenco non aggiornato», deciso)', doppie.length === 0, doppie.map(x => x.join(' = ')).join('; '));
 
     // --- 7 Gestionale ------------------------------------------------------------------------------
     registro.titolo('7 Il gestionale ha l\'interruttore «Magazzino»');
