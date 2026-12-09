@@ -151,7 +151,7 @@ export function creaVistaPc(c) {
     : `<p class="tenue pc-vuoto" id="segn-nessuna">${fraseVuoto(filtri)}</p>`}
       </div>
       <div class="pc-piede">
-        <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${c.oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
+        <p class="tenue" id="segn-lettura">${elenco.lettoIl ? c.fraseElencoAggiornato(elenco.lettoIl) : 'Elenco non ancora letto dal server'}</p>
         <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
         ${c.sezioneNotifiche(nome)}
         <a class="btn btn-secondario" href="${c.ROTTA}/impostazioni">Impostazioni</a>

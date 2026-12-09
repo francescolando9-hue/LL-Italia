@@ -187,6 +187,16 @@ function oraLeggibile(ms) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// «Elenco aggiornato alle 21:02», con la data solo se non è oggi (testo deciso
+// dal Designer, H6, 08/12/2026 23:38).
+export function fraseElencoAggiornato(ms, adesso = new Date()) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  const ora = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const oggi = d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate();
+  return oggi ? `Elenco aggiornato alle ${ora}` : `Elenco aggiornato il ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${ora}`;
+}
+
 // Le segnalazioni come le vede il telefono: quelle del server, più quelle
 // aperte da qui e non ancora arrivate, con i passi in coda già applicati. Così
 // una segnalazione appena passata a Enzo sparisce subito da «Tocca a te» di chi
@@ -383,7 +393,6 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
         <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
-        <p class="segn-tocca-sintesi">${scappaHtml(sintesiToccaATe(mie))}</p>
       </div>
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
@@ -391,7 +400,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
-      ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
+      ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto dal server'}</p>` : ''}
     </section>`;
 }
 
@@ -1430,7 +1439,7 @@ function vistaImpostazioni(el) {
 // L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
 const pc = creaVistaPc({
   ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
-  titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, righeCoda, righeRifiutati, sezioneNotifiche,
+  titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
   invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
   vistaNuova: el => vistaNuova(el),

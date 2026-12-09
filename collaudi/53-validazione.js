@@ -456,7 +456,7 @@ module.exports = {
       return { colonna: tasti.every((r, i) => i === 0 || r.top >= tasti[i - 1].bottom), valida: Math.round(valida.width), modulo: Math.round(modulo.width) };
     });
     registro.controlla('scelte una sotto l\'altra, «Valida» a tutta larghezza', misure.colonna && Math.abs(misure.valida - misure.modulo) <= 2, JSON.stringify(misure));
-    registro.controlla('«Torna a Da validare» e «Apri la fattura»', (await testo(Gt.pagina, '#sf-torna')).trim() === 'Torna a Da validare' && Boolean(await Gt.pagina.$('#sf-apri-fattura')));
+    registro.controlla('«Torna all\'elenco» (V6, testo deciso) e «Apri la fattura»', (await testo(Gt.pagina, '#sf-torna')).trim() === 'Torna all\'elenco' && Boolean(await Gt.pagina.$('#sf-apri-fattura')));
     await guarda(Gt, '16-scheda-telefono', 390, 844);
     await guarda(Gt, '16-scheda-telefono', 360, 780);
     const Ft = await dispositivo('Ft', 'Amministratore di prova', { opzioni: TELEFONO, amministra: true });

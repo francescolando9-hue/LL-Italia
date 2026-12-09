@@ -134,7 +134,7 @@ export function vistaScheda(el, c, opzioni = {}) {
     return;
   }
   el.classList.add('vista-scorre');
-  const torna = dallaRicerca ? ['#/stato-fatture', 'Torna ai risultati'] :['#/stato-fatture/da-validare', amministra ? 'Torna a Girate' : 'Torna a Da validare'];
+  const torna = dallaRicerca ? ['#/stato-fatture', 'Torna ai risultati'] :['#/stato-fatture/da-validare', 'Torna all\'elenco'];
   el.innerHTML = `
     <div class="sf-validazione sf-v-telefono" id="sf-scheda-fattura">
       <a class="btn btn-secondario sf-v-torna" id="sf-torna" href="${torna[0]}">${torna[1]}</a>

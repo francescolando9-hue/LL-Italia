@@ -194,6 +194,20 @@ export function fotocameraDisponibile() {
   );
 }
 
+// Il dispositivo ha almeno una fotocamera? (B8, dalla 0.62.0: da PC il comando
+// della fotocamera c'è solo se il PC ne ha una.) Senza l'elenco dei dispositivi
+// si risponde sì: meglio un comando che poi dice il suo errore che un comando
+// tolto a chi la fotocamera ce l'ha.
+export async function haFotocamera() {
+  try {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return true;
+    const dispositivi = await navigator.mediaDevices.enumerateDevices();
+    return dispositivi.some(d => d.kind === 'videoinput');
+  } catch {
+    return true;
+  }
+}
+
 // Apre la fotocamera e risolve con gli scatti fatti, in ordine.
 // Array vuoto = l'utente ha annullato. In caso di permesso negato o
 // fotocamera non disponibile solleva un errore con un messaggio leggibile:

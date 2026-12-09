@@ -631,6 +631,49 @@ module.exports = {
     const a7 = await n.evaluate(async () => (await (await fetch('./modules/segnalazioni/index.js')).text()));
     registro.controlla('A7: nessun «SharePoint» nei testi a video di Segnalazioni', !/solo in SharePoint/.test(a7));
 
+    // --- Testi decisi passati dal Rinnovo: H6, B2, B8 ------------------------------------
+    registro.titolo('H6 «Elenco aggiornato alle», B2 senza «Altri modi», B8 «Scegli un file» da PC');
+    const h6 = await n.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/index.js');
+      if (!m.fraseElencoAggiornato) return null;
+      const adesso = new Date(2026, 11, 9, 21, 30);
+      return [m.fraseElencoAggiornato(new Date(2026, 11, 9, 21, 2).getTime(), adesso), m.fraseElencoAggiornato(new Date(2026, 11, 8, 7, 5).getTime(), adesso)];
+    });
+    registro.controlla('H6: oggi «alle 21:02», ieri con la data', JSON.stringify(h6) === JSON.stringify(['Elenco aggiornato alle 21:02', 'Elenco aggiornato il 08/12/2026 alle 07:05']), JSON.stringify(h6));
+    const leggiAggiunta = async (p, rotta) => {
+      await vai(p, rotta);
+      await p.waitForSelector('#input-galleria', { state: 'attached', timeout: 10000 }).catch(() => {});
+      return p.evaluate(() => ({
+        altri: /Altri modi per aggiungere/.test(document.querySelector('#vista').innerText),
+        galleria: ((document.querySelector('label[for="input-galleria"]') || {}).textContent || '').trim(),
+        telefono: Boolean(document.querySelector('label[for="input-camera"].btn-secondario')),
+      }));
+    };
+    for (const rotta of ['#/bolle', '#/foto']) {
+      const tel = await leggiAggiunta(n, rotta);
+      registro.controlla(`B2 ${rotta} al telefono: niente «Altri modi…», resta «Scegli dalla galleria»`, !tel.altri && /Scegli dalla galleria$/.test(tel.galleria), JSON.stringify(tel));
+    }
+    const PCb8 = await apri({ pc: true, registrato: true });
+    for (const rotta of ['#/bolle', '#/foto']) {
+      const pc = await leggiAggiunta(PCb8.pagina, rotta);
+      registro.controlla(`B8 ${rotta} da PC: «Scegli un file», niente «Usa la fotocamera del telefono»`, !pc.altri && /Scegli un file$/.test(pc.galleria) && !pc.telefono, JSON.stringify(pc));
+    }
+    const b8 = await PCb8.pagina.evaluate(async () => {
+      const m = await import('./core/fotocamera.js');
+      if (!m.haFotocamera) return null;
+      const md = navigator.mediaDevices;
+      const vero = md.enumerateDevices;
+      md.enumerateDevices = async () => [{ kind: 'audioinput' }];
+      const senza = await m.haFotocamera();
+      md.enumerateDevices = async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }];
+      const con = await m.haFotocamera();
+      md.enumerateDevices = async () => { throw new Error('negato'); };
+      const errore = await m.haFotocamera();
+      md.enumerateDevices = vero;
+      return { senza, con, errore };
+    });
+    registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
     registro.controllaConsole(tutti.flatMap(t => t.errori));

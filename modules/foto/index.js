@@ -9,7 +9,8 @@
 // non il campo).
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
 import { moduloAcceso } from '../../core/accesso.js';
-import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
+import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
+import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
@@ -296,13 +297,12 @@ async function vista(el) {
            contratto con la funzione che li accende e li spegne secondo
            l'anagrafica. -->
       ${campiLivelli()}
-      <p class="didascalia-alternative">Altri modi per aggiungere foto o video</p>
       <div class="azioni-alternative">
-        ${fotocameraDisponibile()
+        ${fotocameraDisponibile() && tipoDispositivo() !== 'pc'
           ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera del telefono</label>'
           : ''}
         <label class="btn btn-secondario btn-minore" for="input-video">&#127909; Registra un video</label>
-        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; Scegli dalla galleria</label>
+        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
       <input id="input-video" class="nascosto" type="file" accept="video/*" capture="environment">
@@ -349,6 +349,14 @@ async function vista(el) {
   }
   const pulsanteScatto = el.querySelector('#apri-fotocamera');
   if (pulsanteScatto) pulsanteScatto.addEventListener('click', apriScatto);
+  // B8: da PC il comando della fotocamera c'è solo se il PC ne ha una.
+  if (tipoDispositivo() === 'pc') {
+    haFotocamera().then(si => {
+      if (si) return;
+      const scatto = el.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]');
+      if (scatto) scatto.classList.add('nascosto');
+    });
+  }
   el.querySelector('#input-camera').addEventListener('change', gestisciFile);
   el.querySelector('#input-video').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
