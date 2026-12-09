@@ -264,12 +264,11 @@ module.exports = {
     registro.dice('riga foto', rigaFoto);
     registro.controlla('anche in Foto niente progressivo né peso', !/n\.\s*\d/.test(rigaFoto) && !/\b\d+\s*(KB|MB)\b/.test(rigaFoto));
 
-    // «Ricarica dal server»: 54 sulla pagina di Foto (tetto del collaudo 13),
-    // 56 in Bolle inviate — anche aperta dopo Foto, col foglio di Foto ancora
+    // «Ricarica dal server»: dalla 0.62.0 (F6) non è più nella scheda di Foto;
+    // in Bolle inviate 56 — anche aperta dopo Foto, col foglio di Foto ancora
     // nel documento.
     const altezzaRicarica = () => pagina.$eval('#ricarica-server', e => Math.round(e.getBoundingClientRect().height));
-    const ricaricaFoto = await altezzaRicarica();
-    registro.controlla('«Ricarica dal server» in Foto: 54 px, entro il tetto dei pulsanti di contorno', ricaricaFoto === 54, `${ricaricaFoto} px`);
+    registro.controlla('«Ricarica dal server» non è nella scheda «Oggi» di Foto (F6)', !(await pagina.$('#ricarica-server')));
     await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
     await pagina.waitForSelector('#ricarica-server');
     await aiuto.attendi(pagina, () => Math.round(document.querySelector('#ricarica-server').getBoundingClientRect().height) >= 56,

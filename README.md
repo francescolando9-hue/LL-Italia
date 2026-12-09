@@ -49,7 +49,7 @@ Il registro è **locale al dispositivo**: mostra ciò che quel telefono ha invia
 Il caso di Paolo del 01/12/2026: un telefono che perde i dati dell'app perdeva anche la lista delle foto e delle bolle inviate. Dalla 0.46.0:
 
 - l'app chiede al browser la **memoria persistente**, e Informazioni dice se l'ha avuta («Dati protetti: sì/no»);
-- quando lo storico è vuoto, e col pulsante «Ricarica dal server», foto e bolle **confermate degli ultimi 60 giorni di questo telefono** si rileggono dal server, passando dalla funzione `segnalazioni-elenco` col campo `storico` e con indirizzo e codice delle **Segnalazioni già configurati**: nessuna chiave nuova, niente da rifare sul telefono. Il filtro (stesso `idDispositivo`, 60 giorni) lo fanno le regole delle funzioni, non l'app;
+- quando lo storico è vuoto, e col pulsante «Ricarica dal server» (dalla 0.62.0 solo in «Bolle inviate»: in Foto la rilettura resta solo automatica, all'apertura, finché la pagina «Foto inviate» arriva nella 0.63.0), foto e bolle **confermate degli ultimi 60 giorni di questo telefono** si rileggono dal server, passando dalla funzione `segnalazioni-elenco` col campo `storico` e con indirizzo e codice delle **Segnalazioni già configurati**: nessuna chiave nuova, niente da rifare sul telefono. Il filtro (stesso `idDispositivo`, 60 giorni) lo fanno le regole delle funzioni, non l'app;
 - le righe rilette dicono «riletta dal server», non hanno l'immagine e non si correggono; rileggere non le raddoppia;
 - ogni guasto ha la sua frase (`core/storico-server.js`, `FRASI_STORICO`): server in errore, funzioni di prima della 0.46.0, senza rete, Segnalazioni non configurate.
 
@@ -267,7 +267,7 @@ Decisione di Francesco del 03/12/2026 sulle proposte della revisione grafica: s�
 
 - **Aspetto (1, 4, 5):** schede con un bordo sottile al posto dell'ombra, titoli meno pesanti, aiuti più piccoli; pulsanti secondari con bordo blu da 1,5 px (stessa misura, stesso posto); «Invia» spento **grigio** invece che verde sbiadito. Le misure del collaudo 13 non cambiano: barra 64 px, vie alternative 52 px col bordo blu.
 - **Coda invii (6):** in grassetto il cantiere, sotto fase, ora e nome; il numero progressivo e il peso non stanno più nella riga (il progressivo raggiunto è in Informazioni).
-- **«Ricarica dal server» (7):** una riga in fondo alla coda, «Non trovi un invio fatto da questo telefono?», col pulsante; via il paragrafo. Il pulsante è alto 56 px in Bolle inviate e 54 sulla pagina di Foto, dove il collaudo 13 tiene i pulsanti di contorno entro 54. La riga «Dati tecnici (per l'ufficio)» è alta 56 px (controllo del Designer).
+- **«Ricarica dal server» (7):** una riga in fondo alla coda, «Non trovi un invio fatto da questo telefono?», col pulsante; via il paragrafo. Il pulsante è alto 56 px in Bolle inviate. Dalla 0.62.0 (F6) non è più nella scheda «Oggi» di Foto. La riga «Dati tecnici (per l'ufficio)» è alta 56 px (controllo del Designer).
 - **Contatori (8):** restano quattro e in fondo (decisione del 26/10), in una riga sola; «Errore» è rosso solo quando è più di zero.
 - **Impostazioni dei moduli (9, 10):** «Collegato all'ufficio» e ciò che l'operatore cambia; il resto in «Dati tecnici (per l'ufficio)». Tolte le schede «Foto e video» e «Che fine fanno le foto», l'elenco dei cantieri in Bolle e la frase «Sul server la foto finisce nella cartella della fase».
 - **QR (11, 12) e Informazioni (13):** vedi «Configurare un altro telefono» e «Informazioni e aggiornamenti».

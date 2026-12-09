@@ -544,7 +544,7 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;

@@ -326,11 +326,9 @@ async function vista(el) {
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
-      <div class="ricarica-server">
-        <p>Non trovi un invio fatto da questo telefono?</p>
-        <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
-      </div>
-      <p id="esito-server" class="tenue" aria-live="polite"></p>
+      <!-- F6 (Designer, 09/12 01:41): niente «Ricarica dal server» nella scheda;
+           la rilettura automatica all'apertura resta. Il comando a mano torna
+           nella pagina «Foto inviate» della 0.63.0. -->
       <nav class="oggi-righe foto-ultime" aria-label="Altre pagine del modulo Foto">
         ${pulsanteUltime()}
         <a class="riga-vai" href="#/foto/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Foto</a>
@@ -360,7 +358,6 @@ async function vista(el) {
   el.querySelector('#foto-avviso').addEventListener('click', () => {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
-  el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
 
   await ridisegna();
   avviaControlloRitardo();
@@ -689,9 +686,10 @@ async function eliminaBozza(id) {
 let rilettoDaSolo = false;
 
 async function ricaricaDalServer(el) {
-  const esito = el.querySelector('#esito-server');
-  const pulsante = el.querySelector('#ricarica-server');
-  if (!esito || !pulsante) return;
+  // Dalla 0.62.0 (F6) la scheda non ha più il pulsante né la riga d'esito:
+  // la rilettura gira lo stesso, e l'esito si dice solo se c'è dove dirlo.
+  const esito = el.querySelector('#esito-server') || { textContent: '' };
+  const pulsante = el.querySelector('#ricarica-server') || {};
   pulsante.disabled = true;
   esito.textContent = 'Lettura dal server in corso…';
   try {
@@ -878,7 +876,7 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
