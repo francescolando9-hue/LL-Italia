@@ -77,7 +77,9 @@ export function livelloAttesa(giorni) {
 // «Vedi tutte (N)» porta a `tutte` (l'indirizzo del modulo già filtrato).
 // Una riga con `chiave` e senza `href` è un pulsante: il modulo ci collega
 // l'apertura (data-chiave), come fa nelle sue pagine. Senza righe: niente.
-export function riquadroRiepilogo({ id, titolo, righe, tutte = '' }) {
+// «Vedi tutte» senza numero, che c'è già nel titolo; per i conteggi del SAL
+// «Vedi tutti» (`tutteTesto`). Testi del Designer, 09/12/2026 20:46.
+export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 'Vedi tutte' }) {
   if (!righe || righe.length === 0) return '';
   const visibili = righe.slice(0, MASSIME_RIGHE);
   const riga = r => {
@@ -98,7 +100,7 @@ export function riquadroRiepilogo({ id, titolo, righe, tutte = '' }) {
     <section class="rie-riquadro" id="${scappaHtml(id)}">
       <div class="rie-testa"><h2>${scappaHtml(titolo)} <span class="rie-conta">${righe.length}</span></h2></div>
       <ul class="rie-elenco">${visibili.map(riga).join('')}</ul>
-      ${righe.length > visibili.length && tutte ? `<a class="rie-tutte" href="${scappaHtml(tutte)}">Vedi tutte (${righe.length})</a>` : ''}
+      ${righe.length > visibili.length && tutte ? `<a class="rie-tutte" href="${scappaHtml(tutte)}">${scappaHtml(tutteTesto)}</a>` : ''}
     </section>`;
 }
 

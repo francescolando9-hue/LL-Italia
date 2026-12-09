@@ -219,10 +219,14 @@
   .rie-ferma .rie-attesa { border-color: var(--app-errore); }
   .rie-freccia { flex: none; font-size: 24px; color: var(--app-testo-2); }
   .rie-riga:hover .rie-titolo, .rie-riga:focus-visible .rie-titolo { text-decoration: underline; }
+  /* «Vedi tutte»: il link dell'app (blu, 600, senza sottolineatura; Designer
+     09/12/2026 20:46), a sinistra, zona da 56. */
   .rie-tutte {
     display: flex; align-items: center; min-height: 56px; padding: 0 20px;
     border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600;
+    color: var(--blu); text-decoration: none;
   }
+  .rie-tutte:hover, .rie-tutte:focus-visible { text-decoration: underline; }
 
   /* Righe di testo: non oltre 72 caratteri; lo spazio in più va alle colonne. */
   .segn-testo-pieno, .segn-nota, .pc-scheda p.tenue { max-width: 72ch; }

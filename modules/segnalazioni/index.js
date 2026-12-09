@@ -304,7 +304,7 @@ export async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       if (zona === 'tocca') {
         const mie = toccanoA(segnalazioni, io());
         el.innerHTML = mie.length === 0 ? ''
-          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true });
+          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true, titolo: 'Segnalazioni che toccano a te' });
       } else if (zona === 'girato') {
         el.innerHTML = riquadroPassateDaTe(passateDa(segnalazioni, io()));
       } else if (zona === 'cantieri') {
@@ -355,13 +355,12 @@ export function riquadroPassateDaTe(passate) {
   return riquadroRiepilogo({
     id: 'segnalazioni-passate',
     titolo: 'Segnalazioni che hai passato',
-    // «Vedi tutte» apre l'elenco di tutte le aperte: un filtro «passate da me»
-    // nel modulo non c'è ancora (scritto nel ritorno).
-    tutte: ROTTA,
+    // «Vedi tutte» apre l'elenco già filtrato su «Passate da te».
+    tutte: `${ROTTA}/cantiere?c=&passate=me`,
     righe: passate.map(s => ({
       href: `${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}`,
       titolo: titoloDi(s),
-      sotto: `${etichettaCantiere(s.commessa)} · ${luogo(s)} · ce l'ha ${s.toccaA}`,
+      sotto: `${etichettaCantiere(s.commessa)} · ${luogo(s)} · tocca a ${s.toccaA}`,
       giorni: urgenzaDi(s).giorni,
     })),
   });
@@ -449,7 +448,9 @@ const titoloAltre = (n, ferme) => (ferme === 0
   ? `${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'}, nessuna ferma`
   : (n === 1 ? 'Un\'altra segnalazione' : `Altre ${n} segnalazioni`));
 
-export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {}) {
+// `titolo`: in Home da PC «Segnalazioni che toccano a te» (Designer, 09/12/2026
+// 20:46: accanto ci sono le fatture, che toccano a te pure loro); altrove «Tocca a te».
+export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false, titolo = 'Tocca a te' } = {}) {
   let visibili = mie;
   let altre = [];
   // Da PC (`tutte`) c'è lo spazio: le segnalazioni raggruppate per cantiere,
@@ -459,7 +460,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
   let vediTutte = '';
   if (id && tutte && mie.length > MASSIME_RIGHE) {
     visibili = [...mie].sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b))).slice(0, MASSIME_RIGHE);
-    vediTutte = `<a class="rie-tutte" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me">Vedi tutte (${mie.length})</a>`;
+    vediTutte = `<a class="rie-tutte" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me">Vedi tutte</a>`;
   }
   if (id && !tutte) {
     const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
@@ -472,7 +473,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
   return `
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
-        <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
+        <h2>${titolo} <span class="segn-conta">${mie.length}</span></h2>
       </div>
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
@@ -1573,7 +1574,7 @@ function vistaImpostazioni(el) {
 
 // L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
 const pc = creaVistaPc({
-  ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
+  ROTTA, io, puoAprire, statoAttuale, toccanoA, passateDa, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
   titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
   invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
