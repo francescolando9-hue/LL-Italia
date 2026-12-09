@@ -42,6 +42,7 @@ import {
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
 import { confermaFatto } from '../../core/conferma.js';
+import { quando } from '../../core/orario.js';
 import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma,
 } from '../../core/dati-tecnici.js';
@@ -190,11 +191,8 @@ function oraLeggibile(ms) {
 // «Elenco aggiornato alle 21:02», con la data solo se non è oggi (testo deciso
 // dal Designer, H6, 08/12/2026 23:38).
 export function fraseElencoAggiornato(ms, adesso = new Date()) {
-  const d = new Date(ms);
-  const p = n => String(n).padStart(2, '0');
-  const ora = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  const oggi = d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate();
-  return oggi ? `Elenco aggiornato alle ${ora}` : `Elenco aggiornato il ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${ora}`;
+  const q = quando(ms, adesso);
+  return q.oggi ? `Elenco aggiornato alle ${q.ora}` : `Elenco aggiornato il ${q.data} alle ${q.ora}`;
 }
 
 // Le segnalazioni come le vede il telefono: quelle del server, più quelle

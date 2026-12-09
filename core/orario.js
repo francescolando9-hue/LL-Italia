@@ -37,9 +37,19 @@ export function timestampConOffset(pezzi, offsetMinuti) {
 // Un elemento rimasto in coda da un altro giorno tiene la data: senza, «01:23»
 // sembrerebbe di oggi.
 export function oraNellaRiga(ms, adesso = new Date()) {
+  const q = quando(ms, adesso);
+  return q.oggi ? q.ora : `${q.data} ${q.ora}`;
+}
+
+// Un momento letto per i testi a video: «HH:MM», «GG/MM/AAAA» e se è di oggi.
+// In un posto solo (revisione C): la usano la riga di «Oggi» e «Elenco
+// aggiornato alle …» delle segnalazioni (H6).
+export function quando(ms, adesso = new Date()) {
   const d = new Date(ms);
   const p = n => String(n).padStart(2, '0');
-  const ora = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  const oggi = d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate();
-  return oggi ? ora : `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${ora}`;
+  return {
+    ora: `${p(d.getHours())}:${p(d.getMinutes())}`,
+    data: `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`,
+    oggi: d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate(),
+  };
 }

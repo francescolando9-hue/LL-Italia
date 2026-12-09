@@ -45,13 +45,24 @@ const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
 // parole. «Può: …» elenca ciò che i ruoli accesi permettono davvero, cioè con
 // il loro modulo acceso; un ruolo grigio dice quale modulo gli serve.
 const VERBI_RUOLI = {
-  firma: 'firmare bolle e foto', apre: 'aprire segnalazioni', riceve: 'ricevere segnalazioni', coordina: 'riaprire segnalazioni', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
+  firma: 'firmare bolle e foto', apre: 'aprire', riceve: 'ricevere', coordina: 'riaprire', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
 };
+// I tre ruoli delle segnalazioni si dicono insieme: «aprire e ricevere
+// segnalazioni», non «aprire segnalazioni e ricevere segnalazioni» (revisione C, 7).
+const RUOLI_SEGNALAZIONI = ['apre', 'riceve', 'coordina'];
 const ruoloSenzaModulo = (r, moduli) => SERVONO[r].length > 0 && !SERVONO[r].some(m => moduli.includes(m));
 const elencoIt = v => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} e ${v[v.length - 1]}`);
 export function frasePuo(p) {
-  const verbi = Object.keys(VERBI_RUOLI).filter(r => p.ruoli.includes(r) && !ruoloSenzaModulo(r, p.moduli)).map(r => VERBI_RUOLI[r]);
-  return verbi.length ? `Può: ${elencoIt(verbi)}` : '';
+  // Una persona disattivata non può niente (revisione C, 6).
+  if (p.attiva === false) return '';
+  const valgono = Object.keys(VERBI_RUOLI).filter(r => p.ruoli.includes(r) && !ruoloSenzaModulo(r, p.moduli));
+  const segn = valgono.filter(r => RUOLI_SEGNALAZIONI.includes(r));
+  const parti = [];
+  for (const r of valgono) {
+    if (!RUOLI_SEGNALAZIONI.includes(r)) parti.push(VERBI_RUOLI[r]);
+    else if (r === segn[0]) parti.push(`${elencoIt(segn.map(x => VERBI_RUOLI[x]))} segnalazioni`);
+  }
+  return parti.length ? `Può: ${parti.join(', ')}` : '';
 }
 export function fraseServeModulo(r) {
   return SERVONO[r].length ? `Serve il modulo ${SERVONO[r].map(m => ETICHETTE_MODULI[m]).join(' o ')}` : '';
