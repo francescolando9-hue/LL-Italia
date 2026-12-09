@@ -6,6 +6,8 @@ import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
+import { rigaErrore } from '../../core/riga-errore.js';
+import { daPc } from '../../core/schermo.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
@@ -551,10 +553,16 @@ async function ridisegna() {
       const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
         day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
       });
-      const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
-        ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
-      const riprova = r.stato === 'errore'
-        ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>` : '';
+      // Dalla 0.62.0 la riga dice la causa in parole e il comando che serve
+      // (core/riga-errore.js); il motivo tecnico resta in `ultimoErrore`.
+      const errRiga = r.stato === 'errore' ? rigaErrore(r, { modulo: 'bolle', daPc: daPc() }) : null;
+      const messaggioErrore = errRiga
+        ? `<div class="errore-msg" data-gruppo="${errRiga.gruppo}">${scappaHtml(errRiga.frase)}</div>` : '';
+      const riprova = !errRiga ? ''
+        : errRiga.comando === 'riprova'
+          ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>`
+          : errRiga.comando === 'impostazioni'
+            ? '<a class="btn btn-secondario btn-piccolo" href="#/bolle/impostazioni">Apri le impostazioni</a>' : '';
       // «Correggi» su OGNI bolla confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle bolle non
       // arrivate resta «Riprova». Classe e id restano quelli di prima.

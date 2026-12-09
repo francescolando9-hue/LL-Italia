@@ -283,6 +283,9 @@ export function creaMotore(descrittore) {
             record.stato = 'errore';
             record.tentativi += 1;
             record.ultimoErrore = errore.message;
+            // Dalla 0.62.0: il caso e lo stato, per la frase della riga (core/riga-errore.js).
+            record.erroreCaso = (errore && errore.caso) || '';
+            record.erroreStato = (errore && errore.stato) || 0;
             await coda.aggiorna(record);
             falliti = true;
           }

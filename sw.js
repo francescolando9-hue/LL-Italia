@@ -23,6 +23,7 @@ const RISORSE = [
   './core/schermo.js',
   './core/barra-moduli.js',
   './core/riquadri.js',
+  './core/riga-errore.js',
   './core/tema.js',
   './core/app.js',
   './core/modulo-non-attivo.js',

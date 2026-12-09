@@ -25,7 +25,10 @@ const { nuovoTelefono, configura, materiale } = require('./aiuto');
 const MINUTO = 60 * 1000;
 const DATABASE = { bolle: 'llitalia-bolle', foto: 'llitalia-foto' };
 const ETICHETTE = ['scattate', 'inviate', 'in attesa', 'errori'];
-const LUNGO = 'Il server ha risposto 500 (errore interno del flow): riprova più tardi, e se si ripete avvisa l’ufficio';
+// Un messaggio tecnico vero (invio.js con spiegazioneStato(500)) e la frase che la
+// riga deve mostrare al suo posto (Designer, 09/12 01:41; core/riga-errore.js).
+const LUNGO = 'Errore del server: 500 — il flow non è arrivato in fondo: guarda la cronologia del flow';
+const FRASE_LUNGO = 'Il servizio non risponde: riparte da sola.';
 // Il motivo dell'errore nella scheda «Oggi»: intero, su più righe se serve, nel
 // colore degli errori (collaudo da telefono del 09/12: in Bolle troncato, in Foto
 // senza stile).
@@ -37,7 +40,8 @@ async function motivoErrore(pagina) {
     e.append(prova);
     const atteso = getComputedStyle(prova).color;
     prova.remove();
-    return { testo: e.textContent, intero: e.scrollWidth <= e.clientWidth && s.whiteSpace !== 'nowrap', colore: s.color === atteso };
+    const voce = e.closest('li');
+    return { testo: e.textContent, intero: e.scrollWidth <= e.clientWidth && s.whiteSpace !== 'nowrap', colore: s.color === atteso, riprova: Boolean(voce && [...voce.querySelectorAll('button')].some(b => b.textContent.trim() === 'Riprova')) };
   });
 }
 
@@ -299,7 +303,7 @@ module.exports = {
     {
       const me = await motivoErrore(pagina);
       registro.controlla('caso 5 · Bolle: il motivo dell\'errore si legge intero e nel colore degli errori',
-        me.testo === LUNGO && me.intero && me.colore, JSON.stringify(me));
+        me.testo === FRASE_LUNGO && me.intero && me.colore && me.riprova, JSON.stringify(me));
       // Designer, 09/12 01:31 (punto 3): il cantiere va a capo, al massimo due righe, poi «…».
       const cant = await pagina.$eval('#sezione-coda .coda-cantiere', e => {
         const s = getComputedStyle(e);
@@ -324,7 +328,7 @@ module.exports = {
     {
       const me = await motivoErrore(pagina);
       registro.controlla('caso 6 · Foto: il motivo dell\'errore si legge intero e nel colore degli errori',
-        me.testo === LUNGO && me.intero && me.colore, JSON.stringify(me));
+        me.testo === FRASE_LUNGO && me.intero && me.colore && me.riprova, JSON.stringify(me));
     }
 
     registro.titolo('Caso 8 · Bolle · un elemento salvato dalla 0.40.0, senza accodatoIl, creato 11 minuti fa');
