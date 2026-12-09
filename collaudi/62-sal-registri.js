@@ -383,9 +383,9 @@ module.exports = {
     // Il Sospeso: le scelte del resoconto, spente finché le colonne non ci sono.
     const hrefS = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_SOSPESO)}`;
     await vai(F, hrefS, '#sal-sospeso');
-    const scelteS = await f.$$eval('.sal-decidi', x => x.map(b => ({ t: b.innerText.trim(), off: b.disabled })));
-    registro.controlla('tre scelte dal resoconto, spente col motivo (colonne assenti)',
-      scelteS.length === 3 && scelteS.every(x => x.off) && /^\(2\) si assegna a mano la commessa MNG$/.test(scelteS[1].t) && /non è ancora attiva/.test(await testo(f, '#sal-sospeso-motivo')), JSON.stringify(scelteS));
+    const scelteS = await f.$$eval('.sal-scelte-testo li', x => x.map(li => li.innerText.trim()));
+    registro.controlla('colonne assenti: le tre scelte si leggono, nessun pulsante, «si decide dal PC dei giri»',
+      scelteS.length === 3 && scelteS[1] === '(2) si assegna a mano la commessa MNG' && (await conta(f, '.sal-decidi')) === 0 && /si decide dal PC dei giri/.test(await testo(f, '#sal-sospeso-motivo')), JSON.stringify(scelteS));
     finte.stato.decisione = true;
     avanti += 11 * 60 * 1000;
     await vai(F, hrefS, '#sal-sospeso');

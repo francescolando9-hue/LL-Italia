@@ -402,9 +402,15 @@ function scheda(el, chiave, ancora, pc) {
       return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
         <p class="sal-sec" id="sal-sospeso-motivo">Il resoconto non propone scelte: decidi dal PC dei giri.</p></section>`;
     }
+    // Senza la regola del giro (colonne della decisione assenti) i pulsanti non
+    // compaiono: le scelte si leggono, e si decide dal PC dei giri.
+    if (!s.attiva) {
+      return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
+        <ul class="sal-scelte-testo">${s.scelte.map(x => `<li>(${x.n}) ${e(x.testo)}</li>`).join('')}</ul>
+        <p class="sal-sec" id="sal-sospeso-motivo">Per ora si decide dal PC dei giri: la scelta dall'app compare qui quando il giro è pronto a riceverla.</p></section>`;
+    }
     const spento = s.puoDecidere ? '' : ' disabled';
     return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-      ${s.attiva ? '' : '<p class="sal-sec" id="sal-sospeso-motivo">La scelta dall\'app non è ancora attiva: si accende quando il giro è pronto a riceverla.</p>'}
       <div class="sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>(${x.n}) ${e(x.testo)}</button>`).join('')}</div>
       <label class="sal-sec" for="sal-nota-decisione">Nota (facoltativa)</label>
       <textarea class="sal-nota" id="sal-nota-decisione" maxlength="500"${spento}></textarea></section>`;
