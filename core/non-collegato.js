@@ -10,6 +10,8 @@
 // (direzione «Ordine quieto»: meno testo). Sulla pagina delle impostazioni del
 // modulo l'avviso non c'è: è già lì che si rimedia.
 
+import { scappaHtml } from './impostazioni.js';
+
 const ID = 'non-collegato';
 
 export function togliNonCollegato() {
@@ -21,14 +23,41 @@ export function togliNonCollegato() {
 // l'avviso si toglie, e la pagina nuova lo rimette se è del modulo e serve.
 window.addEventListener('hashchange', togliNonCollegato);
 
-const scappa = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Dove l'avviso non va: fuori dal modulo, e nelle pagine in cui il collegamento
+// si fa (impostazioni, configurazione da link, condivisione). Revisione C, 1 e 2:
+// un modulo può portare altrove con `naviga(…, true)`, che cambia l'indirizzo
+// senza hashchange; e la configurazione da link riscrive la pagina senza
+// cambiarla. Per questo si guarda l'indirizzo vero a ogni ridisegno della vista.
+const paginaOra = () => (location.hash || '#/').split('?')[0];
+const baseDi = rotta => String(rotta).split('/').slice(0, 2).join('/');
+function alSuoPosto(d) {
+  const pagina = paginaOra();
+  const base = baseDi(d.rotta);
+  if (pagina !== base && !pagina.startsWith(`${base}/`)) return false;
+  return ![d.rotta, `${base}/configura`, `${base}/condividi`].includes(pagina);
+}
+
+let osservatore = null;
+let mostrato = null;
+function sorveglia() {
+  if (osservatore || typeof MutationObserver !== 'function') return;
+  const vista = document.getElementById('vista');
+  if (!vista) return;
+  osservatore = new MutationObserver(() => {
+    if (!mostrato || !document.getElementById(ID)) return;
+    let manca = true;
+    try { manca = Boolean(mostrato.vero()); } catch { manca = true; }
+    if (!alSuoPosto(mostrato) || !manca) { togliNonCollegato(); mostrato = null; }
+  });
+  osservatore.observe(vista, { childList: true });
+}
 
 export function segnalaNonCollegato(modulo) {
   togliNonCollegato();
+  mostrato = null;
   const d = modulo && modulo.nonCollegato;
   if (!d || typeof d.vero !== 'function') return null;
-  const pagina = (location.hash || '#/').split('?')[0];
-  if (pagina === d.rotta) return null;
+  if (!alSuoPosto(d)) return null;
   let manca = false;
   try { manca = Boolean(d.vero()); } catch { manca = false; }
   if (!manca) return null;
@@ -38,8 +67,10 @@ export function segnalaNonCollegato(modulo) {
   nodo.id = ID;
   nodo.className = 'avviso avviso-attenzione non-collegato';
   nodo.setAttribute('role', 'status');
-  nodo.innerHTML = `<span class="non-collegato-segno" aria-hidden="true">!</span><span class="non-collegato-testo">${scappa(d.frase)}</span>`
-    + `<a class="btn btn-secondario non-collegato-apri" href="${scappa(d.rotta)}">Apri le impostazioni</a>`;
+  nodo.innerHTML = `<span class="non-collegato-segno" aria-hidden="true">!</span><span class="non-collegato-testo">${scappaHtml(d.frase)}</span>`
+    + `<a class="btn btn-secondario non-collegato-apri" href="${scappaHtml(d.rotta)}">Apri le impostazioni</a>`;
   vista.parentNode.insertBefore(nodo, vista);
+  mostrato = d;
+  sorveglia();
   return nodo;
 }
