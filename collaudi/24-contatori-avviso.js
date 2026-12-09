@@ -233,6 +233,18 @@ module.exports = {
       registro.controlla(`caso ${numero} · nessun avviso in cima`, !v.avvisoVisibile && v.righe.length === 0);
       // Rinnovo 0.62.0 (C1): la shell mette il titolo della pagina, uno solo.
       const titoli = await pagina.$$eval('h1.titolo-pagina', h => h.map(x => x.textContent.trim()));
+      // Designer, 09/12 03:00: l'emoji delle righe di «Oggi» disegna fra 20 e
+      // 24 px nel suo riquadro da 24, centrata.
+      const segni = await pagina.$$eval('#sezione-coda .riga-vai-segno', s => s.map(e => {
+        const st = getComputedStyle(e);
+        const c = document.createElement('canvas').getContext('2d');
+        c.font = `${st.fontSize} ${st.fontFamily}`;
+        const m = c.measureText(e.textContent.trim());
+        const r = e.getBoundingClientRect();
+        return { t: e.textContent.trim(), l: Math.round(m.actualBoundingBoxLeft + m.actualBoundingBoxRight), a: Math.round(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent), box: `${Math.round(r.width)}x${Math.round(r.height)}`, centro: st.justifyContent };
+      }));
+      registro.controlla(`caso ${numero} · emoji delle righe fra 20 e 24 px nel riquadro 24×24`,
+        segni.length >= 1 && segni.every(x => Math.max(x.l, x.a) <= 24 && Math.max(x.l, x.a) >= 20 && x.box === '24x24' && x.centro === 'center'), JSON.stringify(segni));
       registro.controlla(`caso ${numero} · un titolo di pagina, «${modulo === 'bolle' ? 'Bolle' : 'Foto cantiere'}»`,
         titoli.length === 1 && titoli[0] === (modulo === 'bolle' ? 'Bolle' : 'Foto cantiere'), titoli.join(' | '));
       registro.controlla(`caso ${numero} · i quattro conti ci sono, con i loro nomi (P5)`,
