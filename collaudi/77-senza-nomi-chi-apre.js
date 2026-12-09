@@ -56,8 +56,8 @@ module.exports = {
     const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
     const tutti = [];
 
-    async function dispositivo(nome, { registra = true } = {}) {
-      const t = await nuovoTelefono(browser, TELEFONO);
+    async function dispositivo(nome, { registra = true, opzioni = TELEFONO } = {}) {
+      const t = await nuovoTelefono(browser, opzioni);
       tutti.push(t);
       await t.pagina.goto(app.indirizzo + '/index.html');
       await aiuto.attendiInstallazione(t.pagina);
@@ -103,7 +103,11 @@ module.exports = {
       return p.evaluate(async () => {
         const m = await import('./modules/segnalazioni/index.js');
         const v = document.querySelector('#vista');
-        return { modulo: Boolean(document.querySelector('#form-nuova')), testo: v ? v.textContent.replace(/\s+/g, ' ') : '', frasi: m.FRASI_APRIRE };
+        const imp = document.querySelector('#segn-apri-impostazioni');
+        return {
+          modulo: Boolean(document.querySelector('#form-nuova')), testo: v ? v.textContent.replace(/\s+/g, ' ') : '', frasi: m.FRASI_APRIRE,
+          impostazioni: imp ? `${imp.textContent.trim()}→${imp.getAttribute('href')}` : '',
+        };
       });
     };
 
@@ -124,20 +128,33 @@ module.exports = {
     const puoN = await nn.evaluate(async () => (await import('./modules/segnalazioni/index.js')).puoAprire('Operaio Uno'));
     registro.controlla('per l\'app non apre', puoN === false, String(puoN));
     const vN = await vistaNuova(nn);
-    registro.controlla('«Nuova segnalazione»: la frase del dispositivo da registrare, niente modulo',
-      !vN.modulo && vN.frasi && vN.testo.includes(vN.frasi.nonRegistrato) && !vN.testo.includes('Paolo'), vN.testo.slice(0, 200));
+    registro.controlla('«Nuova segnalazione»: «Per aprire segnalazioni, registra questo telefono.», «Apri le impostazioni», l\'elenco; niente modulo',
+      !vN.modulo && vN.testo.includes('Per aprire segnalazioni, registra questo telefono.') && vN.impostazioni === 'Apri le impostazioni→#/impostazioni'
+        && vN.testo.includes('Quelle che toccano a te sono nell\'elenco.') && !vN.testo.includes('Paolo'), `${vN.testo.slice(0, 200)} · ${vN.impostazioni}`);
     const no1 = await apri(nn, 'seg-0770-a', 'Operaio Uno', false);
     registro.controlla('apertura senza firma: 403 operatore_non_ammesso, niente scritto',
       no1.stato === 403 && no1.esito === 'operatore_non_ammesso' && !esiste('seg-0770-a'), JSON.stringify(no1));
     const no1b = await apri(nn, 'seg-0770-b', 'Capo Prova', false);
     registro.controlla('nemmeno col nome di chi amministra', no1b.stato === 403 && !esiste('seg-0770-b'), JSON.stringify(no1b));
 
+    // Dal PC la frase dice «questo PC» (R8, Designer 09/12/2026 22:04).
+    const NP = await dispositivo('Operaio Uno', { registra: false, opzioni: { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false } });
+    await NP.pagina.evaluate(() => { location.hash = '#/segnalazioni/nuova'; });
+    await NP.pagina.waitForSelector('#segn-non-apre', { timeout: 10000 }).catch(() => {});
+    const pcN = await NP.pagina.evaluate(() => ({
+      frase: (document.querySelector('#segn-non-apre') || {}).textContent || '',
+      imp: Boolean(document.querySelector('#segn-apri-impostazioni')),
+      modulo: Boolean(document.querySelector('#form-nuova')),
+    }));
+    registro.controlla('dal PC: «Per aprire segnalazioni, registra questo PC.», con «Apri le impostazioni», niente modulo',
+      pcN.frase === 'Per aprire segnalazioni, registra questo PC.' && pcN.imp && !pcN.modulo, JSON.stringify(pcN));
+
     // --- 3 Registrato senza «apre» ----------------------------------------------------
     registro.titolo('3 Registrato senza il ruolo «apre»: non apre');
     const T = await dispositivo('Operaio Tre');
     const vT = await vistaNuova(T.pagina);
-    registro.controlla('«Nuova segnalazione»: la frase dei permessi, niente modulo',
-      !vT.modulo && vT.testo.includes(vT.frasi.senzaPermesso), vT.testo.slice(0, 200));
+    registro.controlla('«Nuova segnalazione»: «Non puoi aprire segnalazioni: se ti serve, chiedi a Francesco.», senza «Apri le impostazioni»; niente modulo',
+      !vT.modulo && vT.testo.includes('Non puoi aprire segnalazioni: se ti serve, chiedi a Francesco.') && !vT.impostazioni, vT.testo.slice(0, 200));
     const no2 = await apri(T.pagina, 'seg-0770-c', 'Operaio Tre', true);
     registro.controlla('apertura firmata senza ruolo: 403', no2.stato === 403 && no2.esito === 'operatore_non_ammesso' && !esiste('seg-0770-c'), JSON.stringify(no2));
 

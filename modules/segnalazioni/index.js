@@ -93,11 +93,14 @@ const io = () => impostazioniApp.autore;
 // ricontrolla dalla firma. Dalla 0.63.0 chi non è registrato non apre e non
 // coordina: niente elenchi di nomi.
 const daPersona = nome => personaDelDispositivo() && personaDelDispositivo().firma === nome;
-// Le frasi di chi non può aprire (0.63.0): da far rileggere al Designer.
+// Le frasi di chi non può aprire (0.63.0): testi definitivi del Designer
+// (ritorno del 09/12/2026 alle 22:04). Telefono o PC come nelle C19 (R8).
 export const FRASI_APRIRE = {
-  nonRegistrato: 'Le segnalazioni si aprono da un dispositivo registrato.',
-  senzaPermesso: 'Aprire segnalazioni non è fra i tuoi permessi.',
-  elenco: 'Se ne vedi una che tocca a te, la trovi nell\'elenco.',
+  nonRegistrato: 'Per aprire segnalazioni, registra questo telefono.',
+  nonRegistratoPc: 'Per aprire segnalazioni, registra questo PC.',
+  apriImpostazioni: 'Apri le impostazioni',
+  senzaPermesso: 'Non puoi aprire segnalazioni: se ti serve, chiedi a Francesco.',
+  elenco: 'Quelle che toccano a te sono nell\'elenco.',
 };
 export const puoAprire = nome => Boolean(daPersona(nome) && haRuolo('apre'));
 // Dalla 0.63.0 (consegna §8 e §9 B) chi coordina è chi supervisiona le
@@ -957,10 +960,15 @@ function vistaNuova(el) {
   fermaDettatura();
   azzeraFoto();
   if (!puoAprire(io())) {
+    const registrato = Boolean(personaDelDispositivo());
+    const frase = registrato ? FRASI_APRIRE.senzaPermesso
+      : (tipoDispositivo() === 'pc' ? FRASI_APRIRE.nonRegistratoPc : FRASI_APRIRE.nonRegistrato);
     el.innerHTML = `
       <section class="scheda">
         <h2>Nuova segnalazione</h2>
-        <p>${personaDelDispositivo() ? FRASI_APRIRE.senzaPermesso : FRASI_APRIRE.nonRegistrato} ${FRASI_APRIRE.elenco}</p>
+        <p id="segn-non-apre">${frase}</p>
+        ${registrato ? '' : `<a class="btn btn-secondario" id="segn-apri-impostazioni" href="#/impostazioni">${FRASI_APRIRE.apriImpostazioni}</a>`}
+        <p>${FRASI_APRIRE.elenco}</p>
       </section>
       <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
     return;

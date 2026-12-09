@@ -427,8 +427,8 @@ module.exports = {
       await giovanni.pagina.waitForSelector('h2');
       // Dalla 0.63.0 nessun elenco di nomi: Giovanni, non registrato, legge
       // che le segnalazioni si aprono da un dispositivo registrato (collaudo 77).
-      registro.controlla('e la pagina dice che si aprono da un dispositivo registrato, senza nomi',
-        await (async () => { const b = await giovanni.pagina.innerText('body'); return b.includes('Le segnalazioni si aprono da un dispositivo registrato.') && !/le aprono Paolo/i.test(b); })());
+      registro.controlla('e la pagina dice di registrare il telefono, con «Apri le impostazioni», senza nomi',
+        await (async () => { const b = await giovanni.pagina.innerText('body'); return b.includes('Per aprire segnalazioni, registra questo telefono.') && b.includes('Apri le impostazioni') && !/le aprono Paolo/i.test(b); })());
 
       // Correzione di Francesco del 20/11/2026 (0.43.1): «No le segnalazioni
       // devo poterle aprire anche io» e «Aggiungi anche Florin e Roberto
