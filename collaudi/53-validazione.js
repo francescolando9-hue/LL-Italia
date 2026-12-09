@@ -375,7 +375,7 @@ module.exports = {
     await G.pagina.click('#sf-valida-invia');
     await G.pagina.waitForTimeout(400);
     registro.controlla('«Non va bene» con la nota vuota: la frase sotto la nota, niente salvato (R60)',
-      (await testo(G.pagina, '#sf-nota-errore')).trim() === 'Con «Non va bene» serve la nota: scrivi cosa non va.' && vfinta.stato.righe.length === 2 && !/Validazione salvata/.test(await testo(G.pagina, '#sf-valida-fatto')),
+      (await testo(G.pagina, '#sf-nota-errore')).trim() === 'Scrivi nella nota cosa non va.' && vfinta.stato.righe.length === 2 && !/Validazione salvata/.test(await testo(G.pagina, '#sf-valida-fatto')),
       `${(await testo(G.pagina, '#sf-nota-errore')).trim()} · righe ${vfinta.stato.righe.length}`);
     await G.pagina.click('[data-esito="Da rivedere"]');
     await G.pagina.fill('#sf-valida-nota', 'Il trasporto non era nel preventivo.');

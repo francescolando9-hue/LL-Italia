@@ -296,7 +296,24 @@ module.exports = {
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-avviso');
     const negata = await testo(f, '.mg-avviso');
     registro.controlla('lettura negata: la frase nomina «i carichi», mai il nome della lista', /permesso di leggere i carichi/.test(negata) && !/Carichi/.test(negata), negata);
+    // Regola 7 del Designer (revisore 0.62.0, punto 7): con «avvisa Francesco» nessun comando.
+    registro.controlla('lettura negata («avvisa Francesco»): niente «Riprova»', (await conta(f, '.mg-riprova')) === 0, `${await conta(f, '.mg-riprova')} pulsanti`);
     finte.stato.negata = '';
+    // Punto 8 (testo del Designer, 09/12 10:09): riepilogo troncato.
+    await f.route(u => /magazzino/i.test(String(u)), async (route) => {
+      const req = route.request();
+      if (req.method() !== 'POST' || !/"azione":"riepilogo"/.test(req.postData() || '')) return route.continue();
+      const r = await route.fetch();
+      const j = await r.json();
+      await route.fulfill({ response: r, json: { ...j, troncato: true } });
+    });
+    await vai(F, '#/magazzino', '.mg-righe');
+    await f.waitForSelector('.mg-piede', { timeout: 8000 }).catch(() => {});
+    const piede = await testo(f, '.mg-piede');
+    registro.controlla('riepilogo troncato: «Conteggi parziali: l\'elenco è più lungo di quanto l\'app legge. Avvisa Francesco.»',
+      piede.trim() === 'Conteggi parziali: l\'elenco è più lungo di quanto l\'app legge. Avvisa Francesco.', piede);
+    await f.unroute(u => /magazzino/i.test(String(u))).catch(() => {});
+    await f.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     // Gli esiti che la funzione può dare: quelli scritti in src/magazzino.js,
     // quelli delle liste (causaErroreMagazzino) e quelli della firma (verifica
     // in src/identita.js).

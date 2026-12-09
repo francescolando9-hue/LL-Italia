@@ -334,6 +334,15 @@ module.exports = {
     // Il rilievo 7 voleva «il link o il QR»; il testo del Designer della C19
     // (09/12/2026 08:30) dice solo il QR: vale il più recente, segnalato nel ritorno.
     registro.controlla('7: «non configurato» col testo del Designer (C19)', reg.acc === 'L\'app non è ancora collegata su questo dispositivo: chiedi a Francesco il QR per collegarlo.', reg.acc);
+    // Rilievo 7, deciso dal Designer il 09/12 alle 10:09: da PC si parla del link (R8).
+    const accPc = await PCn.pagina.evaluate(async () => (await import('./core/accesso.js')).fraseAccesso({ caso: 'non_configurato' }));
+    registro.controlla('7: da PC «L\'app non è ancora collegata su questo PC: chiedi a Francesco il link d\'invito.»',
+      accPc === 'L\'app non è ancora collegata su questo PC: chiedi a Francesco il link d\'invito.', accPc);
+    const accTel = await v.evaluate(async () => (await import('./core/accesso.js')).fraseAccesso({ caso: 'non_configurato' }));
+    registro.controlla('7: al telefono resta il QR', /QR/.test(accTel), accTel);
+    // Punto 9 del revisore: avvisoBreve mette il codice anche nel title.
+    const breve = await PCn.pagina.evaluate(async () => (await import('./core/accesso.js')).avvisoBreve('', { caso: 'errore_identita', stato: 503 }));
+    registro.controlla('9: avvisoBreve col codice nel title', /title="[^"]*503/.test(breve), breve);
     registro.controlla('10: la pagina d\'attesa dice dove si usa il codice', /pagina Gestione/.test(reg.codice), reg.codice);
 
     // --- §3 «Deve passare a» dal gestionale (decisione di Francesco dell'08/12/2026) ---------

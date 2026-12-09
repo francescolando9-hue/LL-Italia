@@ -104,6 +104,23 @@ module.exports = {
       Boolean(segn) && segn.testo.includes('Elenco non aggiornato. Riprova tra poco.') && !/Errore del server|502/.test(segn.testo), JSON.stringify(segn));
     registro.controlla('il codice nel title della riga', Boolean(segn) && /502/.test(segn.title), JSON.stringify(segn));
     registro.controlla('e in console', informazioni.some(m => m.includes('Elenco non aggiornato') && m.includes('502')), informazioni.slice(-3).join(' | '));
+    // Punto 16 (Designer, 09/12 10:09): una frase sola. Mai letto: la frase
+    // senza ora; letto alle HH:MM: «Elenco non aggiornato: è quello delle HH:MM.»
+    registro.controlla('16: mai letto, una frase sola: «Elenco non aggiornato. Riprova tra poco.»',
+      Boolean(segn) && segn.testo === 'Elenco non aggiornato. Riprova tra poco.', JSON.stringify(segn));
+    const ora = await p.evaluate(async () => {
+      const imp = await import('./modules/segnalazioni/impostazioni.js');
+      const d = new Date(); d.setHours(7, 5, 0, 0);
+      imp.salvaElenco([], d.getTime());
+      return '07:05';
+    });
+    await p.reload();
+    await p.waitForFunction(() => /non aggiornato/.test((document.querySelector('#segn-lettura') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    const segn2 = await p.evaluate(() => (document.querySelector('#segn-lettura') || {}).textContent || '');
+    registro.controlla(`16: letto alle ${ora}, «Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.», senza «aggiornato alle»`,
+      segn2.trim() === `Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.`, segn2);
+    const sorgPc = await p.evaluate(async () => (await (await fetch('./modules/segnalazioni/da-pc.js')).text()));
+    registro.controlla('5: da PC i passi respinti sotto «Non accettati»', sorgPc.includes('<h2>Non accettati</h2>') && !sorgPc.includes('<h2>Non registrati</h2>'), '');
 
     registro.titolo('Console');
     registro.controllaConsole(t.errori);

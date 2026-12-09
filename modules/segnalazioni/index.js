@@ -45,6 +45,7 @@ import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
 import { confermaFatto } from '../../core/conferma.js';
 import { quando } from '../../core/orario.js';
+import { nascondiTecnico, tecnicoDi } from '../../core/tecnico.js';
 import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
@@ -192,6 +193,15 @@ function oraLeggibile(ms) {
 
 // «Elenco aggiornato alle 21:02», con la data solo se non è oggi (testo deciso
 // dal Designer, H6, 08/12/2026 23:38).
+// Punto 16 (Designer, 09/12 10:09): se l'aggiornamento non riesce, una frase
+// sola, con l'ora dell'elenco che si vede; il codice resta nel title.
+export function fraseElencoNonAggiornato(ms, errore = null, adesso = new Date()) {
+  const q = ms ? quando(ms, adesso) : null;
+  const frase = !q ? 'Elenco non aggiornato. Riprova tra poco.'
+    : q.oggi ? `Elenco non aggiornato: è quello delle ${q.ora}. Riprova tra poco.`
+      : `Elenco non aggiornato: è quello del ${q.data} alle ${q.ora}. Riprova tra poco.`;
+  return nascondiTecnico(frase, tecnicoDi(errore && errore.message));
+}
 export function fraseElencoAggiornato(ms, adesso = new Date()) {
   const q = quando(ms, adesso);
   return q.oggi ? `Elenco aggiornato alle ${q.ora}` : `Elenco aggiornato il ${q.data} alle ${q.ora}`;
@@ -523,7 +533,7 @@ async function vista(el) {
     if (!inVista()) return;
     const avviso = el.querySelector('#segn-lettura');
     if (avviso) avviso.textContent = errore.caso === 'elenco_non_aggiornato'
-      ? `${avviso.textContent} — ${errore.message}`
+      ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore)
       : `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
   }
 }
@@ -556,7 +566,7 @@ function collegaElenco(el, nome, ridisegna) {
       await invio.leggiElenco();
       await ridisegna();
     } catch (errore) {
-      avviso.textContent = errore.caso === 'elenco_non_aggiornato' ? errore.message : `Elenco non riletto: ${errore.message}.`;
+      avviso.textContent = errore.caso === 'elenco_non_aggiornato' ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore) : `Elenco non riletto: ${errore.message}.`;
     }
   });
   el.querySelectorAll('[data-riprova]').forEach(b => b.addEventListener('click', async () => {

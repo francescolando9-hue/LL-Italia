@@ -83,6 +83,8 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 // L'avviso di un errore, con «Riprova» quando basta riprovare (C19).
 function avvisoErrore(err, riprova) {
   const giallo = DA_RIPROVARE.includes(err.caso);
+  // Regola 7 del Designer: con «avvisa Francesco» nessun comando (revisore 0.62.0, punto 7).
+  if (/avvisa Francesco|chiedi a Francesco/i.test(fraseDi(err))) riprova = false;
   return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} mg-avviso" role="alert" data-caso="${e(err.caso || 'inatteso')}">
     <span>${e(fraseDi(err))}</span>
     ${riprova ? '<button type="button" class="btn btn-secondario btn-piccolo mg-riprova">Riprova</button>' : ''}
@@ -174,7 +176,8 @@ function vista(el, sotto, parametri) {
     } catch (err) {
       if (!ancora()) return;
       corpo.innerHTML = avvisoErrore(err, true);
-      corpo.querySelector('.mg-riprova').addEventListener('click', carica);
+      const riprova = corpo.querySelector('.mg-riprova');
+      if (riprova) riprova.addEventListener('click', carica);
     }
   };
   carica();
@@ -216,7 +219,7 @@ function sceltaCantiere(el, ancora) {
           <div class="mg-scheda-testa"><h2 id="mg-scegli">Scegli il cantiere</h2></div>
           <div class="mg-righe">${righe(riepilogo)}</div>
         </section>
-        ${troncato ? '<div class="mg-piede">I conteggi sono parziali: le liste hanno più righe di quelle lette.</div>' : ''}
+        ${troncato ? '<div class="mg-piede">Conteggi parziali: l\'elenco è più lungo di quanto l\'app legge. Avvisa Francesco.</div>' : ''}
       </div>`;
     const r = el.querySelector('.mg-riprova');
     if (r) r.addEventListener('click', carica);

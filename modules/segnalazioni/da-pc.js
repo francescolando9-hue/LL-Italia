@@ -143,7 +143,7 @@ export function creaVistaPc(c) {
           </section>` : ''}
         ${rifiutati.length > 0 ? `
           <section class="scheda" id="segn-rifiutati">
-            <h2>Non registrati</h2>
+            <h2>Non accettati</h2>
             <ul class="segn-elenco">${c.righeRifiutati(rifiutati).join('')}</ul>
           </section>` : ''}
         ${gruppi.length > 0

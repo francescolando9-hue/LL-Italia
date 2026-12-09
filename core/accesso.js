@@ -105,6 +105,8 @@ export function soloRegistratiAcceso(adesso = Date.now()) {
 export const FRASI_ACCESSO = {
   rete: 'Nessuna rete: riprova quando c\'è campo.',
   non_configurato: 'L\'app non è ancora collegata su questo dispositivo: chiedi a Francesco il QR per collegarlo.',
+  // Da PC (rilievo 7, Designer 09/12 10:09): si parla del link, non del QR (R8).
+  non_configurato_pc: 'L\'app non è ancora collegata su questo PC: chiedi a Francesco il link d\'invito.',
   chiave_non_supportata: 'Questo browser non può registrare il dispositivo: apri l\'app con Chrome o Safari aggiornati.',
   scaduta: 'Il servizio non ha risposto in tempo. Riprova tra poco.',
   non_raggiungibile: 'Il servizio non si raggiunge. Riprova tra poco.',
@@ -169,6 +171,8 @@ export const FRASI_BREVI = {
 const FRASI_BREVI_FUORI = {
   rete: 'nessuna rete, riprova quando c\'è campo.',
   non_configurato: 'l\'app qui non è collegata, chiedi il QR a Francesco.',
+  // Da PC il link (rilievo 7, stessa regola R8; forma breve nostra, da confermare).
+  non_configurato_pc: 'l\'app qui non è collegata, chiedi a Francesco il link d\'invito.',
   chiave_non_supportata: 'questo browser non va bene, usa Chrome o Safari aggiornati.',
   chiave_funzione_rifiutata: 'registrazione non configurata bene, avvisa Francesco.',
   funzione_assente: 'la registrazione non è ancora attiva, avvisa Francesco.',
@@ -185,19 +189,22 @@ const FRASI_BREVI_FUORI = {
 export const CASI_FUORI_DAL_GESTIONALE = [...Object.keys(FRASI_BREVI), ...Object.keys(FRASI_BREVI_FUORI).filter(c => c !== 'rete')];
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
 export function fraseBreve(errore) {
-  const caso = errore && (errore.caso in FRASI_BREVI || errore.caso in FRASI_BREVI_FUORI || errore.caso in FRASI_ACCESSO) ? errore.caso : 'inatteso';
+  let caso = errore && (errore.caso in FRASI_BREVI || errore.caso in FRASI_BREVI_FUORI || errore.caso in FRASI_ACCESSO) ? errore.caso : 'inatteso';
+  if (caso === 'non_configurato' && tipoDispositivo() === 'pc') caso = 'non_configurato_pc';
   return FRASI_BREVI[caso] || FRASI_BREVI_FUORI[caso] || minuscola(FRASI_ACCESSO[caso]);
 }
 // L'avviso d'errore fuori dal gestionale: `<p … data-caso="…">prefisso frase</p>`.
 export function avvisoBreve(prefisso, errore, id = '') {
   const caso = String((errore && errore.caso) || 'inatteso').replace(/[^a-z_]/g, '');
   const tecnico = tecnicoAccesso(errore).replace(/[^\w ,.]/g, '');
-  const testo = `${prefisso}${fraseBreve(errore)}`.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
-  return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}">${testo}</p>`;
+  // C19 (revisore 0.62.0, punto 9): il codice anche nel title e in console.
+  const testo = nascondiTecnico(`${prefisso}${fraseBreve(errore)}`, tecnico).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
+  return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}" title="${tecnico}">${testo}</p>`;
 }
 
 export function fraseAccesso(errore) {
-  const caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
+  let caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
+  if (caso === 'non_configurato' && tipoDispositivo() === 'pc') caso = 'non_configurato_pc';
   const tecnico = tecnicoAccesso(errore);
   // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
   return caso === 'rete' ? FRASI_ACCESSO.rete : nascondiTecnico(FRASI_ACCESSO[caso], tecnico);
