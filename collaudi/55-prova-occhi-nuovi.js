@@ -472,7 +472,7 @@ module.exports = {
         sopraLaVista: Boolean(r) && (() => {
           const vista = document.querySelector('#vista');
           const t = vista.querySelector(':scope > .titolo-pagina');
-          if (!t) return r.bottom <= v.top + 1;
+          if (!t) return false; // pagina di modulo: il titolo c'è (revisione D, 4)
           const altri = [...vista.children].filter(x => x !== t && x !== c && !x.matches('.non-collegato') && x.getBoundingClientRect().height > 0);
           return r.top >= t.getBoundingClientRect().bottom - 1 && altri.every(x => x.getBoundingClientRect().top >= r.bottom - 1);
         })(),
@@ -748,7 +748,7 @@ module.exports = {
           const vista = document.querySelector('#vista');
           const t = vista.querySelector(':scope > .titolo-pagina');
           const r = a.getBoundingClientRect();
-          if (!t) return r.bottom <= v.top + 1;
+          if (!t) return false; // pagina di modulo: il titolo c'è (revisione D, 4)
           const altri = [...vista.children].filter(x => x !== t && x !== a && !x.matches('.conferma-fatto') && x.getBoundingClientRect().height > 0);
           return r.top >= t.getBoundingClientRect().bottom - 1 && altri.every(x => x.getBoundingClientRect().top >= r.bottom - 1);
         };
@@ -784,6 +784,42 @@ module.exports = {
     const segnPagina = await testo(NC.pagina, '#vista');
     registro.controlla('Segnalazioni non configurate: l\'avviso deciso, e la pagina non ripete «non è ancora configurato»',
       Boolean(ncSegn) && ncSegn.testo === 'Segnalazioni non è collegato: le segnalazioni non arrivano.' && ncSegn.href === '#/segnalazioni/impostazioni' && !/non è ancora configurato/.test(segnPagina), `${JSON.stringify(ncSegn)} · ${segnPagina.replace(/\s+/g, ' ').slice(0, 120)}`);
+    // Revisione D, 3: l'ordine sotto il titolo è fisso, chiunque arrivi per
+    // ultimo: prima «non collegato» (uno stato), poi la conferma (un fatto).
+    // Il caso che può fallire: la conferma arriva prima, l'avviso dopo.
+    const ordineSotto = await NC.pagina.evaluate(async () => {
+      const m = await import('./core/sotto-titolo.js');
+      const nc = document.querySelector('#non-collegato');
+      if (!nc) return null;
+      m.lascia(nc);
+      const conferma = document.createElement('div');
+      conferma.className = 'avviso conferma-fatto prova-ordine-sotto';
+      m.posaSottoTitolo(conferma);
+      m.posaSottoTitolo(nc);
+      const leggi = () => [...document.querySelectorAll('#vista > .titolo-pagina, #vista > #non-collegato, #vista > .prova-ordine-sotto')].map(x => x.matches('.titolo-pagina') ? 'titolo' : x.matches('#non-collegato') ? 'avviso' : 'conferma').join(',');
+      const prima = leggi();
+      m.posaSottoTitolo(conferma);
+      const dopo = leggi();
+      m.lascia(conferma);
+      return { prima, dopo };
+    });
+    registro.controlla('sotto il titolo, prima «non collegato» e poi la conferma, anche se la conferma arriva prima',
+      Boolean(ordineSotto) && ordineSotto.prima === 'titolo,avviso,conferma' && ordineSotto.dopo === 'titolo,avviso,conferma', JSON.stringify(ordineSotto));
+    // Revisione D, 2: da PC, nell'elenco a colonne delle Segnalazioni, la
+    // conferma è alta quanto il suo testo, non metà della pagina.
+    const SP = await apri({ autore: 'Paolo Sanzarello', pc: true });
+    await vai(SP.pagina, '#/segnalazioni');
+    await SP.pagina.waitForTimeout(600);
+    const altoPc = await SP.pagina.evaluate(async () => {
+      const c = await import('./core/conferma.js');
+      c.confermaFatto({ frase: 'Passata a Paolo Sanzarello.', paginaDove: location.hash });
+      await new Promise(r => setTimeout(r, 200));
+      const a = document.querySelector('#conferma-fatto');
+      return a ? { alto: Math.round(a.getBoundingClientRect().height), larga: document.querySelector('#vista').classList.contains('vista-larga') } : null;
+    });
+    registro.controlla('da PC, elenco delle Segnalazioni a colonne: la conferma è alta al più 120 px',
+      Boolean(altoPc) && altoPc.larga && altoPc.alto <= 120, JSON.stringify(altoPc));
+    await NC.pagina.setViewportSize({ width: 390, height: 844 });
     const frasiNC = await NC.pagina.evaluate(async () => Promise.all(['bolle', 'foto', 'segnalazioni'].map(async m => (await import(`./modules/${m}/index.js`)).default.nonCollegato?.frase || '')));
     registro.controlla('le tre frasi decise', JSON.stringify(frasiNC) === JSON.stringify(['Bolle non è collegato: le bolle non partono.', 'Foto cantiere non è collegato: le foto non partono.', 'Segnalazioni non è collegato: le segnalazioni non arrivano.']), JSON.stringify(frasiNC));
 
