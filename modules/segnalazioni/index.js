@@ -463,7 +463,7 @@ export function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
