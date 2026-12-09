@@ -282,9 +282,11 @@ module.exports = {
     const numeroPrima = (await testo(F.pagina, '#sf-scheda-fornitore')).trim();
     await F.pagina.reload();
     await F.pagina.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 }).catch(() => {});
-    const dopoRicarica = { url: F.pagina.url(), fornitore: (await testo(F.pagina, '#sf-scheda-fornitore').catch(() => '')).trim() };
-    registro.controlla('N3: ricaricata la pagina resta la stessa fattura, e l\'indirizzo non ha la chiave',
-      /#\/stato-fatture\/scheda$/.test(dopoRicarica.url) && dopoRicarica.fornitore === numeroPrima && !dopoRicarica.url.includes(k1.Title), JSON.stringify(dopoRicarica));
+    await F.pagina.waitForFunction(() => /^Fattura P-\d+$/.test(((document.querySelector('#sf-pdf-di') || {}).innerText || '').trim()), null, { timeout: 20000 }).catch(() => {});
+    const dopoRicarica = { url: F.pagina.url(), fornitore: (await testo(F.pagina, '#sf-scheda-fornitore').catch(() => '')).trim(), numero: (await testo(F.pagina, '#sf-pdf-di').catch(() => '')).trim() };
+    // Revisore 0.62.0, punto 15: col numero della fattura, non solo col fornitore.
+    registro.controlla(`N3: ricaricata la pagina resta la stessa fattura («${testaPdf.di}»), e l'indirizzo non ha la chiave`,
+      /#\/stato-fatture\/scheda$/.test(dopoRicarica.url) && dopoRicarica.fornitore === numeroPrima && dopoRicarica.numero === testaPdf.di && !dopoRicarica.url.includes(k1.Title), JSON.stringify(dopoRicarica));
     await F.pagina.click('#sf-gira-apri');
     await F.pagina.waitForSelector('#sf-gira-pannello #sf-gira-persona:not([disabled])', { timeout: 20000 });
     const scelte = await F.pagina.$$eval('#sf-gira-persona option', x => x.map(o => o.textContent));

@@ -68,6 +68,17 @@ module.exports = {
     for (const f of frasi) {
       registro.controlla(`${f.nome}: la frase senza codice, il codice a parte`, f.frase && !CODICE.test(f.frase) && Boolean(f.tecnico), `«${f.frase}» · title «${f.tecnico}»`);
     }
+    // Revisore 0.62.0, bloccante 2: il to do con 500 dice la frase del 5xx, il resto nel tecnico.
+    const todo = await p.evaluate(async () => {
+      const inv = await import('./modules/segnalazioni/invio.js');
+      const tec = await import('./core/tecnico.js');
+      const f = inv.fraseRispostaNonOk(500, 'errore_scrittura_task');
+      const g = inv.fraseRispostaNonOk(400, 'errore_scrittura_taskrif');
+      return { f, tf: tec.tecnicoDi(f), g };
+    });
+    registro.controlla('to do con 500: «Il servizio non risponde: riparte da sola.», la riga del to do nel tecnico',
+      todo.f === 'Il servizio non risponde: riparte da sola.' && /errore_scrittura_task/.test(todo.tf) && /500/.test(todo.tf), JSON.stringify(todo));
+    registro.controlla('to do con 400: «Non accettata: avvisa Francesco.»', todo.g === 'Non accettata: avvisa Francesco.', todo.g);
     // Revisore 0.62.0, bloccante 3: «ad» anche in «Già girata».
     const giaGirata = await p.evaluate(async () => (await import('./modules/stato-fatture/servizio.js')).fraseCorta({ caso: 'gia_girata', persona: 'Andrea Inventato', giratoIl: '2026-12-01' }));
     registro.controlla('«Già girata ad Andrea Inventato il 01/12/2026.»', String(giaGirata).startsWith('Già girata ad Andrea Inventato il 01/12/2026'), String(giaGirata));

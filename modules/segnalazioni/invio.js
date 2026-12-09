@@ -248,6 +248,17 @@ export { FRASE_ELENCO_NON_AGGIORNATO };
 export const FRASE_SERVIZIO_NON_RISPONDE = FRASI_RIGA.servizioNonRisponde();
 export const FRASE_NON_ACCETTATA = FRASI_RIGA.nonAccettata();
 
+// Una risposta non 2xx dell'invio. C19 (Francesco, 09/12/2026): una frase per
+// caso a video, il codice nel title e in console (core/tecnico.js): servizio
+// che non risponde (5xx) e richiesta non accettata (il resto). Per il to do,
+// cosa non è riuscito (la riga o il collegamento) va nel tecnico, non a video
+// (revisore 0.62.0, bloccante 2).
+export function fraseRispostaNonOk(status, esito) {
+  const quale = { errore_scrittura_task: ': la riga del to do non si è scritta', errore_scrittura_taskrif: ': il to do non si è collegato alla segnalazione', errore_lettura_task: ': la lista dei to do non si è letta' }[esito] || '';
+  const tecnico = `HTTP ${status}${esito ? `, ${esito}` : ''}${quale}${spiegazioneStato(status)}`;
+  return nascondiTecnico(status >= 500 ? FRASE_SERVIZIO_NON_RISPONDE : FRASE_NON_ACCETTATA, tecnico);
+}
+
 async function inviaSingola(record) {
   const impostazioni = impostazioniSegnalazioni();
   if (!impostazioni.endpoint) {
@@ -290,17 +301,7 @@ async function inviaSingola(record) {
   if (risposta.status === 409 && esito === 'passo_non_arrivato') {
     throw new Error('Il passo del to do non è ancora nella storia della segnalazione: si riprova da solo.');
   }
-  if (!risposta.ok) {
-    // Per il to do la frase dice cosa non è riuscito (la riga o il collegamento).
-    const quale = { errore_scrittura_task: ': la riga del to do non si è scritta', errore_scrittura_taskrif: ': il to do non si è collegato alla segnalazione', errore_lettura_task: ': la lista dei to do non si è letta' }[esito] || '';
-    // C19 (Francesco, 09/12/2026): una frase per caso a video, il codice nel title
-    // e in console (core/tecnico.js). Le frasi sono quelle della riga in errore
-    // di «Oggi» (core/riga-errore.js, Designer 09/12 01:41): servizio che non
-    // risponde (5xx) e richiesta non accettata (il resto).
-    // Il to do: cosa non è riuscito va nel tecnico, non a video (revisore 0.62.0, bloccante 2).
-    const tecnico = `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}${quale}${spiegazioneStato(risposta.status)}`;
-    throw new Error(nascondiTecnico(risposta.status >= 500 ? FRASE_SERVIZIO_NON_RISPONDE : FRASE_NON_ACCETTATA, tecnico));
-  }
+  if (!risposta.ok) throw new Error(fraseRispostaNonOk(risposta.status, esito));
   let id = null;
   let idTask = '';
   try {
