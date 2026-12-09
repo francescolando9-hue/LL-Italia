@@ -57,10 +57,18 @@ const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde',
 export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
 };
+// Niente «PC dei giri» a video: è una parola nostra (Designer, 10/12/2026).
 export const PAROLE_RICHIESTA = {
-  Nuova: 'richiesta, in attesa del PC dei giri', Presa: 'il PC dei giri la sta preparando', Fatta: 'bozza fatta',
-  Rifiutata: 'il PC dei giri non l\'ha preparata', Errore: 'il PC dei giri si è fermato con un errore',
+  Nuova: 'chiesta, arriva al prossimo giro', Presa: 'in preparazione', Fatta: 'fatta',
+  Rifiutata: 'non preparata', Errore: 'non preparata per un errore',
 };
+// Le pillole della richiesta: «Bozza: chiesta», «Decisione: inviata».
+const PILLOLA_RICHIESTA = {
+  PreparaBozza: { Nuova: 'chiesta', Presa: 'in preparazione', Fatta: 'fatta', Rifiutata: 'non preparata', Errore: 'non preparata' },
+  DecisioneSospeso: { Nuova: 'inviata', Presa: 'in corso', Fatta: 'applicata', Rifiutata: 'non applicata', Errore: 'non applicata' },
+};
+// L'esito proposto dal giro, in parole (non il colore): Designer, 10/12/2026.
+export const PAROLE_ESITO = { Verde: 'Torna', Giallo: 'Da guardare', Rosso: 'Non torna' };
 // I tre esiti di una riga e il colore del loro pulsante (classi comuni btn-esito-*).
 const ESITI_VALIDAZIONE = [['Va bene', 'ok'], ['Da rivedere', 'attesa'], ['Non va bene', 'errore']];
 // Perché la bozza non si chiede, stato per stato (bug della validazione, 0.63.1).
@@ -110,9 +118,10 @@ export function dataOraIt(iso) {
 }
 const periodo = c => (c.periodoDa || c.periodoA ? `${dataIt(c.periodoDa) || '…'} – ${dataIt(c.periodoA) || '…'}` : '');
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+const maiuscola = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const cantiere = c => (c ? etichettaCantiere(c) || c : 'Cantiere non indicato');
 const fornitore = c => c.fornitore || 'Fornitore non indicato';
-const nonCerto = v => (!v || v === 'N/D' ? '<span class="sal-sec">non certa</span>' : e(v));
+const nonCerto = v => (!v || v === 'N/D' ? '<span class="sal-sec">da confermare</span>' : e(v));
 // Nell'elenco, per i Sospeso, la prima riga del resoconto (una riga, coi puntini).
 export const primaRiga = t => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 const motivoBreve = c => (c.stato === 'Sospeso' && primaRiga(c.motivoStato)
@@ -124,10 +133,29 @@ export function pillolaStato(c) {
   if (c.girato && c.girati && c.girati.length) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="girato">Girato${c.girati.length > 1 ? ` a ${c.girati.length}` : ''}</span>`);
   if (c.validato) p.push('<span class="sal-pillola sal-c-verde" data-pillola="validato">Validato</span>');
   else if (c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
-  if (c.richiesta && c.richiesta.stato) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="richiesta">${c.richiesta.tipo === 'DecisioneSospeso' ? 'Decisione' : 'Bozza'}: ${e((c.richiesta.stato || '').toLowerCase())}</span>`);
+  if (c.richiesta && c.richiesta.stato) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="richiesta">${c.richiesta.tipo === 'DecisioneSospeso' ? 'Decisione' : 'Bozza'}: ${e((PILLOLA_RICHIESTA[c.richiesta.tipo === 'DecisioneSospeso' ? 'DecisioneSospeso' : 'PreparaBozza'][c.richiesta.stato]) || c.richiesta.stato.toLowerCase())}</span>`);
   return `<span class="sal-pillole">${p.join('')}</span>`;
 }
-const pallini = c => `<span class="sal-pallini" aria-label="${c.verdi} verdi, ${c.gialle} gialle, ${c.rosse} rosse">
+// Il resoconto di un Sospeso per intero, con gli a capo; l'elenco «Cosa non
+// torna» oltre le prime 5 righe si chiude in «Altre N righe» (Designer, 10/12).
+const RESOCONTO_RIGHE = 5;
+function resoconto(testo) {
+  const righe = String(testo).split(/\r?\n/);
+  const da = righe.findIndex(x => /^cosa non torna\s*:?\s*$/i.test(x.trim()));
+  let a = da;
+  if (da >= 0) while (a + 1 < righe.length && /^\s*-\s/.test(righe[a + 1])) a += 1;
+  const elenco = da >= 0 ? a - da : 0;
+  if (elenco <= RESOCONTO_RIGHE) return `<div class="sal-resoconto" id="sal-motivo-stato">${e(testo)}</div>`;
+  const prima = righe.slice(0, da + 1 + RESOCONTO_RIGHE).join('\n');
+  const chiuse = righe.slice(da + 1 + RESOCONTO_RIGHE, a + 1);
+  const dopo = righe.slice(a + 1).join('\n');
+  return `<div class="sal-resoconto" id="sal-motivo-stato">${e(prima)}<details class="sal-resoconto-altre" id="sal-resoconto-altre"><summary>Altre ${chiuse.length} righe</summary>${e(chiuse.join('\n'))}</details>${e(dopo)}</div>`;
+}
+
+// Nella scheda le righe si contano in parole, col segno colorato prima del numero.
+const righeInParole = c => `<span class="sal-righe-parole"><span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>
+  · <span class="sal-pallino sal-c-giallo">${c.gialle} da guardare</span> · <span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span></span>`;
+const pallini = c => `<span class="sal-pallini" aria-label="${c.verdi} tornano, ${c.gialle} da guardare, ${c.rosse} non tornano">
   <span class="sal-pallino sal-c-verde">${c.verdi}</span><span class="sal-pallino sal-c-giallo">${c.gialle}</span><span class="sal-pallino sal-c-rosso">${c.rosse}</span></span>`;
 
 function avvisoErrore(err, riprova) {
@@ -303,33 +331,31 @@ function scheda(el, chiave, ancora, pc) {
     // Tutto il SAL nella stessa scheda (Francesco, 10/12): in alto, grandi, le
     // righe da rivedere (gialle e rosse non ancora validate, e le «Da rivedere»);
     // sotto tutte le altre, una riga ciascuna, che si apre al tocco.
-    const fatta = r => !r.sospesa && r.validazione && r.validazione.esito === 'Va bene';
     const grande = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
     const grandi = dati.righe.filter(grande);
     const altre = dati.righe.filter(r => !grande(r));
     const righeFornitore = dati.righe.length === 0
       ? '<section class="sal-scheda"><p class="sal-pad sal-sec">Questo conteggio non ha righe.</p></section>'
-      : `${grandi.length ? `<h3 class="sal-sotto-titolo" id="sal-da-rivedere">Da rivedere (${grandi.length})</h3>${grandi.map(r => rigaHtml(r, validabile)).join('')}`
+      : `${grandi.length ? `<h3 class="sal-sotto-titolo" id="sal-da-rivedere">Da rivedere · ${grandi.length}</h3>${grandi.map(r => rigaHtml(r, validabile)).join('')}`
         : '<p class="sal-sec" id="sal-niente-da-rivedere">Nessuna riga da rivedere.</p>'}
-        ${altre.length ? `<h3 class="sal-sotto-titolo" id="sal-altre-titolo">Tutte le altre righe (${altre.length})</h3>
+        ${altre.length ? `<h3 class="sal-sotto-titolo" id="sal-altre-titolo">Tutte le altre righe · ${altre.length}</h3>
         <div class="sal-compatte" id="sal-compatte">${altre.map(r => `<details class="sal-compatta" data-compatta="${r.n}"${stato.aperte.has(r.n) ? ' open' : ''}>
-          <summary>${rigaBreve(r)}</summary>${rigaHtml(r, validabile, fatta(r))}</details>`).join('')}</div>` : ''}`;
+          <summary>${rigaBreve(r)}</summary>${rigaHtml(r, validabile)}</details>`).join('')}</div>` : ''}`;
     corpo.innerHTML = `
       ${stato.esito}
       <div class="sal-testa-scheda">
         <div>
         <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
-          <div class="sal-meta"><span>${e(cantiere(c.commessa))}</span>${ok(c.numero) ? `<span>SAL n. ${e(c.numero)}${c.serie ? ` · ${e(c.serie)}` : ''}</span>` : ''}
-            ${periodo(c) ? `<span>${e(periodo(c))}</span>` : ''}${c.arrivato ? `<span>arrivato il ${e(dataOraIt(c.arrivato))}</span>` : ''}</div>
+          <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato)}` : ''].filter(Boolean).join(' · '))}</p>
           <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
-          ${c.motivoStato ? `<div class="sal-resoconto" id="sal-motivo-stato">${e(c.motivoStato)}</div>` : ''}
+          ${c.motivoStato ? resoconto(c.motivoStato) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}
           <div class="sal-numeri">
             <div class="sal-numero"><span class="sal-sec">Dichiarato</span><b id="sal-tot-dichiarato">${e(euro(c.totaleDichiarato))}</b></div>
             <div class="sal-numero"><span class="sal-sec">Ricalcolato</span><b id="sal-tot-ricalcolato">${e(euro(c.totaleRicalcolato))}</b></div>
-            <div class="sal-numero"><span class="sal-sec">Righe</span><b>${pallini(c)}</b></div>
+            <div class="sal-numero"><span class="sal-sec">Righe</span><b id="sal-righe-parole">${righeInParole(c)}</b></div>
             <div class="sal-numero"><span class="sal-sec">Validate</span><b id="sal-validate">${validate} di ${daValidareTot}</b></div>
           </div>
         </section>
@@ -343,7 +369,7 @@ function scheda(el, chiave, ancora, pc) {
         </div>
       </div>
       <div class="sal-righe-testa"><h2>Righe del conteggio</h2>
-        ${validabile && verdiDaValidare.length > 0 ? `<button type="button" class="btn btn-secondario" id="sal-tutte-verdi">Va bene per tutte le verdi (${verdiDaValidare.length})</button>` : ''}</div>
+        ${validabile && verdiDaValidare.length > 0 ? `<button type="button" class="btn btn-secondario" id="sal-tutte-verdi">${verdiDaValidare.length === 1 ? 'Va bene per la riga che torna' : `Va bene per le ${verdiDaValidare.length} righe che tornano`}</button>` : ''}</div>
       <div class="segmenti sal-vista-righe" role="group" aria-label="Come vedere le righe">
         <button type="button" data-vista="fornitore" aria-pressed="${stato.vista !== 'nostro'}">Righe del fornitore</button>
         <button type="button" data-vista="nostro" aria-pressed="${stato.vista === 'nostro'}">Il nostro SAL</button></div>
@@ -368,10 +394,9 @@ function scheda(el, chiave, ancora, pc) {
     const titolo = '<h3 class="sal-blocco-titolo">Bozza del SAL</h3>';
     if (c.stato === 'BozzaPronta') {
       return `<section class="sal-scheda sal-pad" id="sal-bozza" style="margin-top:16px">${titolo}
-        <p class="sal-esito-testo" id="sal-bozza-pronta"><b>Bozza già pronta</b></p>
-        ${c.bozza ? bloccoPercorso('La bozza è nella cartella del SAL', c.bozza, 'bozza-pronta', xl(c.bozza)) : '<p class="sal-sec">Il percorso della bozza non è ancora scritto nel conteggio.</p>'}</section>`;
+        ${c.bozza ? bloccoPercorso('', c.bozza, 'bozza-pronta', xl(c.bozza), true) : '<p class="sal-sec">Il percorso della bozza non è ancora scritto nel conteggio.</p>'}</section>`;
     }
-    const statoRichiesta = r ? `<p class="sal-esito-testo" id="sal-richiesta" data-stato="${e(r.stato)}"><b>Bozza ${e(PAROLE_RICHIESTA[r.stato] || r.stato)}</b>${r.richiesta ? ` · chiesta il ${e(dataOraIt(r.richiesta))}` : ''}</p>
+    const statoRichiesta = r ? `<p class="sal-esito-testo" id="sal-richiesta" data-stato="${e(r.stato)}"><b>Bozza ${e(PAROLE_RICHIESTA[r.stato] || r.stato)}</b>${r.richiesta ? ` · il ${e(dataOraIt(r.richiesta))}` : ''}</p>
       ${r.esito ? `<p class="sal-sec" id="sal-richiesta-esito">${e(r.esito)}</p>` : ''}` : '';
     let manca = '';
     if (!b.pronto) {
@@ -380,7 +405,7 @@ function scheda(el, chiave, ancora, pc) {
       else if (b.motivo === 'da_rivedere' && b.daRivedere) manca = `${b.daRivedere === 1 ? 'c\'è 1 riga' : `ci sono ${b.daRivedere} righe`} «Da rivedere»: va decisa «Va bene» o «Non va bene»`;
       else manca = MOTIVI_BOZZA[b.motivo] || b.motivo;
     } else if (!b.puoChiedere && r) {
-      manca = 'c\'è già una richiesta aperta: si aspetta il PC dei giri';
+      manca = 'la bozza è già chiesta, arriva al prossimo giro';
     }
     const motivo = manca ? `<p class="sal-sec" id="sal-bozza-motivo">Non ancora: ${e(manca)}.</p>` : '';
     return `<section class="sal-scheda sal-pad" id="sal-bozza" style="margin-top:16px">${titolo}
@@ -396,22 +421,22 @@ function scheda(el, chiave, ancora, pc) {
     const titolo = '<h3 class="sal-blocco-titolo">Cosa fare di questo conteggio</h3>';
     if (s.richiesta) {
       return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-        <p class="sal-esito-testo" id="sal-decisione-inviata"><b>Decisione inviata, la applica il giro</b>${s.richiesta.richiesta ? ` · il ${e(dataOraIt(s.richiesta.richiesta))}` : ''}</p></section>`;
+        <p class="sal-esito-testo" id="sal-decisione-inviata"><b>Decisione inviata: la applica il prossimo giro.</b>${s.richiesta.richiesta ? ` · il ${e(dataOraIt(s.richiesta.richiesta))}` : ''}</p></section>`;
     }
     if (!s.scelte.length) {
       return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-        <p class="sal-sec" id="sal-sospeso-motivo">Il resoconto non propone scelte: decidi dal PC dei giri.</p></section>`;
+        <p class="sal-sec" id="sal-sospeso-motivo">Il resoconto non propone scelte: decidi in chat con l'area SAL.</p></section>`;
     }
     // Senza la regola del giro (colonne della decisione assenti) i pulsanti non
-    // compaiono: le scelte si leggono, e si decide dal PC dei giri.
+    // compaiono: le scelte si leggono, e si decide in chat con l'area SAL.
     if (!s.attiva) {
       return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-        <ul class="sal-scelte-testo">${s.scelte.map(x => `<li>(${x.n}) ${e(x.testo)}</li>`).join('')}</ul>
-        <p class="sal-sec" id="sal-sospeso-motivo">Per ora si decide dal PC dei giri: la scelta dall'app compare qui quando il giro è pronto a riceverla.</p></section>`;
+        <ul class="sal-scelte-testo">${s.scelte.map(x => `<li>${e(maiuscola(x.testo))}</li>`).join('')}</ul>
+        <p class="sal-sec" id="sal-sospeso-motivo">Per ora si decide in chat con l'area SAL.</p></section>`;
     }
     const spento = s.puoDecidere ? '' : ' disabled';
     return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-      <div class="sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>(${x.n}) ${e(x.testo)}</button>`).join('')}</div>
+      <div class="sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
       <label class="sal-sec" for="sal-nota-decisione">Nota (facoltativa)</label>
       <textarea class="sal-nota" id="sal-nota-decisione" maxlength="500"${spento}></textarea></section>`;
   };
@@ -420,13 +445,13 @@ function scheda(el, chiave, ancora, pc) {
   const rigaBreve = r => {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const v = r.validazione;
-    const aPunto = r.sospesa ? 'sospesa' : v ? `${v.esito}${v.mia ? ' (tu)' : ` · ${v.persona}`}` : 'da validare';
+    const aPunto = r.sospesa ? 'sospesa' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da validare';
     return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce">${e(r.voceFornitore || '—')}</span>
-      <span class="sal-pillola sal-c-${colore}">${e(r.esito || 'Senza esito')}</span><span class="sal-breve-punto${v && v.esito === 'Va bene' ? ' sal-breve-ok' : ''}">${e(aPunto)}</span>
+      <span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[r.esito] || 'Senza esito')}</span><span class="sal-breve-punto${v && v.esito === 'Va bene' ? ' sal-breve-ok' : ''}">${e(aPunto)}</span>
       <span class="sal-breve-importo">${e(euro(ok(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato))}</span>`;
   };
 
-  const rigaHtml = (r, validabile, validata = false) => {
+  const rigaHtml = (r, validabile) => {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const diverso = (a, b) => ok(a) && ok(b) && Math.abs(a - b) > 0.005;
     const progetto = ok(r.quantitaProgetto)
@@ -435,13 +460,12 @@ function scheda(el, chiave, ancora, pc) {
     const v = r.validazione;
     const storico = r.storico.length > 1 ? `<details class="sal-storico"><summary>Storico (${r.storico.length})</summary><ul>${r.storico.map(s => `<li>${e(s.esito)} · ${e(s.persona)}${s.mia ? ' (tu)' : ''} · ${e(dataOraIt(s.quando))}${s.nota ? ` · «${e(s.nota)}»` : ''}</li>`).join('')}</ul></details>` : '';
     return `<article class="sal-scheda sal-pad sal-riga sal-c-${colore}" data-riga="${r.n}" data-esito="${e(r.esito)}">
-      <div class="sal-riga-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(r.esito || 'Senza esito')}</span>
+      <div class="sal-riga-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[r.esito] || 'Senza esito')}</span>
         ${r.sospesa ? '<span class="sal-pillola sal-c-neutro">Sospesa</span>' : ''}</div>
       ${r.motivoEsito ? `<p class="sal-motivo">${e(r.motivoEsito)}</p>` : ''}
       <p class="sal-voce-fornitore">${e(r.voceFornitore || '—')}</p>
       ${r.voceDizionario ? `<div class="sal-sec">${e(r.voceDizionario)}</div>` : ''}
-      <div class="sal-meta" style="margin-top:6px"><span>Fase: ${r.fase ? e(r.fase) : '—'}</span><span>Attività: ${r.attivita ? e(r.attivita) : '—'}</span>
-        <span>Lavorazione: ${nonCerto(r.lavorazione)}</span><span>Posizione: ${r.posizione ? e(r.posizione) : '—'}</span></div>
+      <p class="sal-sec sal-meta-riga" data-meta-riga>Fase: ${r.fase ? e(r.fase) : '—'} · Attività: ${r.attivita ? e(r.attivita) : '—'} · Lavorazione: ${nonCerto(r.lavorazione)} · ${r.posizione ? `Posizione: ${e(r.posizione)}` : 'Posizione non indicata'}</p>
       <div class="sal-confronti">
         <div class="sal-confronto" data-confronto="importo"><h3>Importo</h3>
           <div class="sal-coppia"><span>Dichiarato</span><b${diverso(r.importoDichiarato, r.importoRicalcolato) ? ' class="sal-diverso"' : ''}>${e(euro(r.importoDichiarato))}</b></div>
@@ -459,8 +483,8 @@ function scheda(el, chiave, ancora, pc) {
       <div class="sal-validazione" data-validazione>${v ? `Ultima validazione: <b>${e(v.esito)}</b> · ${e(v.persona)}${v.mia ? ' (tu)' : ''} · ${e(dataOraIt(v.quando))}${v.nota ? `<div>«${e(v.nota)}»</div>` : ''}` : '<span class="sal-sec">Non ancora validata.</span>'}</div>
       ${storico}
       ${r.sospesa ? '<p class="sal-sec">Riga sospesa: la segue il registro delle righe sospese.</p>' : ''}
-      ${validabile && !r.sospesa ? `${validata ? '<button type="button" class="btn btn-secondario btn-piccolo sal-cambia" aria-expanded="false">Cambia</button>' : ''}
-        <div class="sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}"${validata ? ' hidden' : ''}>
+      ${validabile && !r.sospesa ? `
+        <div class="sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI_VALIDAZIONE.map(([esitoV, classe]) => {
           const registrato = v && v.esito === esitoV;
           return `<button type="button" class="btn sal-scelta btn-esito-${classe}${registrato ? ' btn-esito-pieno' : ''}" data-esito="${esitoV}"${registrato ? ' aria-pressed="true"' : ''}>${esitoV}</button>`;
@@ -500,7 +524,7 @@ function scheda(el, chiave, ancora, pc) {
         // Spenti subito, e il pulsante toccato dice che sta registrando.
         art.querySelectorAll('button, textarea').forEach(b => { b.disabled = true; });
         const toccato = art.querySelector(`.sal-scelta[data-esito="${esitoScelto}"]`);
-        if (toccato) { toccato.setAttribute('aria-busy', 'true'); toccato.textContent = 'Registro…'; }
+        if (toccato) toccato.setAttribute('aria-busy', 'true');
         try {
           const tentativo = `valida|${riga.chiave}|${esitoScelto}|${nota}`;
           let risposta;
@@ -508,19 +532,13 @@ function scheda(el, chiave, ancora, pc) {
             risposta = await chiama('valida', { chiave: riga.chiave, esito: esitoScelto, nota, idEvento: idPer(tentativo) });
             risposto(tentativo);
           } catch (err) { risposto(tentativo, err); throw err; }
-          esito(risposta && risposta.gia ? `Riga ${n}: era già «${esitoScelto}», niente di nuovo da registrare.` : `Riga ${n}: «${esitoScelto}» registrata.`);
+          esito(risposta && risposta.gia ? `Riga ${n} era già «${esitoScelto}».` : `Riga ${n} segnata «${esitoScelto}».`);
         } catch (err) {
           esito(`Riga ${n}: ${fraseDi(err)}`, true);
         }
         invalidaConta();
         carica(String(n));
       };
-      const cambia = art.querySelector('.sal-cambia');
-      if (cambia) cambia.addEventListener('click', () => {
-        const scelte = art.querySelector('.sal-azioni-esito');
-        scelte.hidden = !scelte.hidden;
-        cambia.setAttribute('aria-expanded', String(!scelte.hidden));
-      });
       art.querySelectorAll('.sal-scelta').forEach(b => b.addEventListener('click', () => {
         if (b.dataset.esito === 'Va bene') { manda('Va bene'); return; }
         scelto = b.dataset.esito;
@@ -561,7 +579,7 @@ function scheda(el, chiave, ancora, pc) {
           blocco.forEach(x => risposto(`verdi|${x.chiave}`));
           r.scritte += parte.scritte || 0;
         }
-        esito(`${plurale(r.scritte, 'riga verde validata', 'righe verdi validate')} «Va bene».`);
+        esito(`${plurale(r.scritte, 'riga che torna segnata', 'righe che tornano segnate')} «Va bene».`);
       } catch (err) {
         esito(fraseDi(err), true);
       }
@@ -580,7 +598,7 @@ function scheda(el, chiave, ancora, pc) {
       b.setAttribute('aria-busy', 'true');
       try {
         const r = await chiama('decidi', { chiave, scelta: Number(b.dataset.scelta), nota: nota.trim() });
-        esito(r.gia ? 'C\'era già una richiesta aperta per questo conteggio: la applica il giro.' : 'Decisione inviata, la applica il giro.');
+        esito(r.gia ? 'C\'era già una decisione inviata per questo conteggio: la applica il prossimo giro.' : 'Decisione inviata: la applica il prossimo giro.');
       } catch (err) {
         esito(fraseDi(err), true);
       }
@@ -591,10 +609,9 @@ function scheda(el, chiave, ancora, pc) {
     if (bozza) bozza.addEventListener('click', async () => {
       if (bozza.disabled) return;
       bozza.disabled = true;
-      bozza.textContent = 'Chiedo la bozza…';
       try {
         const r = await chiama('bozza', { chiave });
-        esito(r.gia ? 'La bozza era già stata chiesta.' : 'Bozza chiesta: la prepara il PC dei giri, di solito entro mezz\'ora.');
+        esito(r.gia ? 'La bozza era già stata chiesta.' : 'Bozza chiesta: arriva al prossimo giro.');
       } catch (err) {
         esito(fraseDi(err), true);
       }

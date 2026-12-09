@@ -181,6 +181,9 @@ module.exports = {
     registro.controlla('nell\'elenco il Sospeso ha la prima riga del resoconto, su una riga coi puntini',
       Boolean(breve) && breve.t === finteMod.MOTIVO_SOSPESO.split('\n')[0] && breve.una && breve.taglia, JSON.stringify(breve));
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_SOSPESO)}`, '#sal-motivo-stato');
+    const chiuso = await f.$eval('#sal-motivo-stato', x => ({ righe: x.innerText.split('\n').filter(r => /^- voce di prova/.test(r)).length, altre: (x.querySelector('#sal-resoconto-altre > summary') || {}).innerText }));
+    registro.controlla('il resoconto lungo mostra 5 righe di «Cosa non torna» e «Altre 19 righe»', chiuso.righe === 5 && chiuso.altre === 'Altre 19 righe', JSON.stringify(chiuso));
+    await f.click('#sal-resoconto-altre > summary');
     const resoconto = await f.$eval('#sal-motivo-stato', x => ({ t: x.innerText, ws: getComputedStyle(x).whiteSpace, righe: x.innerText.split('\n').length }));
     registro.controlla('nella scheda il resoconto intero (oltre 2000 caratteri), con gli a capo',
       finteMod.MOTIVO_SOSPESO.length > 2000 && resoconto.ws === 'pre-line' && /Fine del resoconto di prova\./.test(resoconto.t) && resoconto.righe >= 28,
@@ -201,7 +204,7 @@ module.exports = {
     registro.controlla('riga 2: 120 da progetto', /Da progetto\s*120/.test(await q(2)), await q(2));
     registro.controlla('riga 3: «non nel modello», nessun numero inventato', /Da progetto\s*non nel modello/.test(await q(3)), await q(3));
     registro.controlla('riga 1: cumulata 60 (10 + 50)', /Cumulata\s*60/.test(await q(1)), await q(1));
-    registro.controlla('lavorazione «N/D» detta «non certa»', /Lavorazione: non certa/.test(await testo(f, '.sal-riga[data-riga="1"]')));
+    registro.controlla('lavorazione «N/D» detta «da confermare»', /Lavorazione: da confermare/.test(await testo(f, '.sal-riga[data-riga="1"]')));
     registro.controlla('tre confronti per riga', (await conta(f, '.sal-riga[data-riga="1"] .sal-confronto')) === 3);
     // Dalla 0.63.1 il percorso non si scrive a video: si copia (Designer, 10/12/2026).
     const copiaFile = await f.$eval('[data-percorso="file"] .sal-copia-percorso', b => b.dataset.testo).catch(() => '');
@@ -253,14 +256,14 @@ module.exports = {
     registro.controlla('«Non va bene» senza nota non parte', scritteVuote === 0 && await v.$eval('.sal-riga[data-riga="3"] textarea', t => t.getAttribute('aria-invalid') === 'true'));
     await v.fill('.sal-riga[data-riga="3"] textarea', 'prezzo non da contratto');
     await v.click('.sal-riga[data-riga="3"] .sal-conferma');
-    await aspetta(v, () => /Riga 3: «Non va bene» registrata\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('con la nota: «Riga 3: «Non va bene» registrata.»', /Riga 3: «Non va bene» registrata\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
+    await aspetta(v, () => /Riga 3 segnata «Non va bene»\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    registro.controlla('con la nota: «Riga 3 segnata «Non va bene».»', /Riga 3 segnata «Non va bene»\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
     await v.waitForSelector('#sal-tutte-verdi', { timeout: 15000 });
     const tutte = await testo(v, '#sal-tutte-verdi');
-    registro.controlla('«Va bene per tutte le verdi (4)»', /\(4\)/.test(tutte), tutte);
+    registro.controlla('«Va bene per le 4 righe che tornano»', tutte.trim() === 'Va bene per le 4 righe che tornano', tutte);
     await v.click('#sal-tutte-verdi');
-    await aspetta(v, () => /4 righe verdi validate/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('«4 righe verdi validate «Va bene».»', /4 righe verdi validate «Va bene»\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
+    await aspetta(v, () => /4 righe che tornano segnate/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    registro.controlla('«4 righe che tornano segnate «Va bene».»', /4 righe che tornano segnate «Va bene»\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
     registro.controlla('nella lista: 1 giro e 5 validazioni', finte.dati.ValidazioniSalProva.length === 6 && finte.dati.ValidazioniSalProva.filter(x => x.Esito).length === 5,
       String(finte.dati.ValidazioniSalProva.length));
 
@@ -272,13 +275,13 @@ module.exports = {
     registro.controlla('tutte validate: «Prepara la bozza» acceso', await f.$eval('#sal-prepara-bozza', b => !b.disabled).catch(() => false));
     await f.click('#sal-prepara-bozza');
     await aspetta(f, () => /Bozza chiesta/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('«Bozza chiesta…» e lo stato della richiesta', /Bozza chiesta/.test(await testo(f, '#sal-esito')) && /in attesa del PC dei giri/.test(await testo(f, '#sal-richiesta')), await testo(f, '#sal-richiesta'));
+    registro.controlla('«Bozza chiesta…» e lo stato della richiesta', /Bozza chiesta/.test(await testo(f, '#sal-esito')) && /chiesta, arriva al prossimo giro/.test(await testo(f, '#sal-richiesta')), await testo(f, '#sal-richiesta'));
     const richieste = finte.dati.RichiesteGiroSalProva;
     registro.controlla('una sola riga Nuova PreparaBozza', richieste.length === 1 && richieste[0].Stato === 'Nuova' && richieste[0].Tipo === 'PreparaBozza', JSON.stringify(richieste.map(r => r.Stato)));
     registro.controlla('e il pulsante torna spento (una richiesta aperta)', await f.$eval('#sal-prepara-bozza', b => b.disabled));
     await vai(F, '#/sal', '#sal-tabella tbody tr');
     const rigaA = await f.$eval(`#sal-tabella tr[data-chiave="${CHIAVE_A}"]`, r => r.innerText).catch(() => '');
-    registro.controlla('nell\'elenco A ha «Validato» e la bozza chiesta', /Validato/.test(rigaA) && /Bozza: nuova/.test(rigaA), rigaA.replace(/\s+/g, ' '));
+    registro.controlla('nell\'elenco A ha «Validato» e la bozza chiesta', /Validato/.test(rigaA) && /Bozza: chiesta/.test(rigaA), rigaA.replace(/\s+/g, ' '));
     // L'app non ha scritto nei conteggi né nelle righe.
     registro.controlla('nessuna scrittura in ConteggiSal e RigheConteggiSal', finte.stato.richieste.filter(x => x.startsWith('POST') && /(ConteggiSalProva|RigheConteggiSalProva)'/.test(x)).length === 0);
 

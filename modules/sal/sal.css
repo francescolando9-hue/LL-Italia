@@ -208,3 +208,11 @@
 .sal-nostro .sal-fuori td:first-child { text-decoration: none; }
 .sal-scelte-testo { margin: 8px 0; padding-left: 20px; line-height: 1.5; }
 .sal-nostro th.sal-num { text-align: right; }
+/* I due pulsanti del percorso sulla stessa riga (la regola comune «.btn + .btn»
+   metteva il secondo più in basso). */
+.sal-file.sal-file.sal-file > .btn + .btn { margin-top: 0; }
+/* Il resoconto lungo: oltre le prime 5 righe di «Cosa non torna», «Altre N righe». */
+.sal-resoconto-altre > summary { cursor: pointer; color: var(--app-azione); min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; }
+.sal-righe-parole { font-size: 15px; font-weight: 600; }
+.sal-meta-riga { margin: 6px 0 0; }
+.sal-righe-parole .sal-pallino { white-space: nowrap; }

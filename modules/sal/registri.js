@@ -136,10 +136,12 @@ export function linkExcel(percorso, cfg) {
   return `ms-excel:ofe|u|file://${server}/${parti.map(encodeURIComponent).join('/')}`;
 }
 
-export function bloccoPercorso(titolo, valore, id, excel = '') {
+// «Apri in Excel» è pieno solo dove aprire è l'azione principale (la bozza
+// pronta); altrove è secondario come «Copia il percorso» (Designer, 10/12).
+export function bloccoPercorso(titolo, valore, id, excel = '', pieno = false) {
   if (!valore) return '';
-  return `<div class="sal-file" data-percorso="${e(id)}"><span class="sal-sec">${e(titolo)}</span>
-    ${excel ? `<a class="btn btn-primario btn-piccolo sal-apri-excel" href="${e(excel)}">${e(TESTI.apriExcel)}</a>` : ''}
+  return `<div class="sal-file" data-percorso="${e(id)}">${titolo ? `<span class="sal-sec">${e(titolo)}</span>` : ''}
+    ${excel ? `<a class="btn ${pieno ? 'btn-primario' : 'btn-secondario'} btn-piccolo sal-apri-excel" href="${e(excel)}">${e(TESTI.apriExcel)}</a>` : ''}
     <button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(valore)}">${e(TESTI.copiaPercorso)}</button>
     <span class="sal-sec sal-copia-esito" role="status"></span></div>`;
 }

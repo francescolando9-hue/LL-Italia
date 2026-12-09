@@ -318,18 +318,18 @@ module.exports = {
     await foto(F, 'pc-1536-nostro-sal');
     const gruppiB = await f.$$eval('#sal-nostro tbody[data-gruppo]', x => x.map(t => t.dataset.gruppo));
     const rigaB1 = await testo(f, '#sal-nostro tr[data-nostro-riga="1"]');
-    registro.controlla('B nel nostro SAL: corpo B, piani 1, 2, 3, «Totale corpo B», totale 394,00 €',
-      gruppiB.join(',') === 'B|1,B|2,B|3' && /Totale corpo B\s/.test(await testo(f, '#sal-nostro')) && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
-    registro.controlla('per riga: unità, fase, attività, lavorazione, UM, quantità, prezzo, importo',
-      /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+m²\s+10\s+13,50\s€\s+135,00\s€/.test(rigaB1), rigaB1.replace(/\s+/g, ' '));
+    registro.controlla('B nel nostro SAL: scala B, piani 1, 2, 3, «Totale scala B», totale 394,00 €',
+      gruppiB.join(',') === 'B|1,B|2,B|3' && /Totale scala B\s/.test(await testo(f, '#sal-nostro')) && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+    registro.controlla('per riga: alloggio, fase, attività, lavorazione, quantità con l\'unità, prezzo, importo',
+      /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /Ripristini di prova/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && /parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
     await vai(F, hrefA, '#sal-riepilogo');
     const riepA = await testo(f, '#sal-riepilogo');
     registro.controlla('A senza scala, piano né alloggio: 6 frasi, nessun «—» vuoto né posizione inventata',
       (await conta(f, '#sal-riepilogo .sal-riepilogo-frasi li')) === 6 && !/—|scala|piano|parti comuni|N\/D/.test(riepA) && /Lavorazione di prova 6/.test(riepA), riepA.replace(/\s+/g, ' '));
     // Tutto il SAL nella scheda: le gialle (3 e 5) grandi in alto, le altre compatte.
-    registro.controlla('«Da rivedere (2)» con le righe 3 e 5, «Tutte le altre righe (4)» compatte',
-      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere (2)' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le altre righe (4)'
+    registro.controlla('«Da rivedere · 2» con le righe 3 e 5, «Tutte le altre righe · 4» compatte',
+      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le altre righe · 4'
       && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 4,
       await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(',')));
     const misure = await f.$$eval('.sal-riga[data-riga="5"] .sal-scelta', x => x.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
@@ -339,29 +339,28 @@ module.exports = {
     // Validazione: un doppio tocco scrive una volta; la riga scende tra le compatte.
     await f.evaluate(() => { const b = document.querySelector('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Va bene"]'); b.click(); b.click(); });
     const spenti = await f.$$eval('.sal-riga[data-riga="3"] .sal-scelta', x => x.every(b => b.disabled)).catch(() => true);
-    await aspetta(f, () => /Riga 3: «Va bene» registrata\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    await aspetta(f, () => /Riga 3 segnata «Va bene»\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
     const scritteR3 = () => finte.dati.ValidazioniSalProva.filter(x => x.ChiaveRiga === `${CHIAVE_A}|3` && x.Esito).length;
     registro.controlla('doppio tocco su «Va bene»: pulsanti spenti subito, una sola scrittura', spenti && scritteR3() === 1, String(scritteR3()));
     const breve3 = await testo(f, '[data-compatta="3"] > summary');
-    registro.controlla('la riga 3 scende tra le compatte, chiusa, con «Va bene (tu)» in verde',
-      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene \(tu\)/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere (1)', breve3.replace(/\s+/g, ' '));
+    registro.controlla('la riga 3 scende tra le compatte, chiusa, con «Va bene · tu» in verde',
+      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene · tu/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 1', breve3.replace(/\s+/g, ' '));
     registro.controlla('la riga 2 aperta resta aperta dopo il ridisegno', await f.$eval('[data-compatta="2"]', d => d.open).catch(() => false));
     await f.click('[data-compatta="3"] > summary');
-    await f.click('.sal-riga[data-riga="3"] .sal-cambia');
     const pieno = await f.$eval('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Va bene"]', b => b.classList.contains('btn-esito-pieno') && b.getAttribute('aria-pressed') === 'true').catch(() => false);
     const colori = await f.$$eval('.sal-riga[data-riga="5"] .sal-scelta', x => x.map(b => getComputedStyle(b).color));
-    registro.controlla('«Cambia» riapre i tre pulsanti, «Va bene» pieno; tre colori diversi', pieno && new Set(colori).size === 3, colori.join(' | '));
+    registro.controlla('riaperta, i tre pulsanti restano con «Va bene» pieno; tre colori diversi', pieno && new Set(colori).size === 3, colori.join(' | '));
     await foto(F, 'pc-1536-validate');
     await f.click('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Va bene"]');
     await aspetta(f, () => /era già «Va bene»/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('«Va bene» ripetuto: «era già», nessun doppione', /Riga 3: era già «Va bene»/.test(await testo(f, '#sal-esito')) && scritteR3() === 1, await testo(f, '#sal-esito'));
+    registro.controlla('«Va bene» ripetuto: «era già», nessun doppione', /Riga 3 era già «Va bene»\./.test(await testo(f, '#sal-esito')) && scritteR3() === 1, await testo(f, '#sal-esito'));
     // «Il nostro SAL»: A senza posizioni, tutto in «Corpo — · piano —».
     await f.click('.sal-vista-righe [data-vista="nostro"]');
     await f.waitForSelector('#sal-nostro', { timeout: 15000 });
     const gruppiA = await f.$$eval('#sal-nostro tbody[data-gruppo]', x => x.map(t => t.dataset.gruppo));
     const unitaA = await f.$$eval('#sal-nostro tr[data-nostro-riga] td:nth-child(2)', x => x.map(t => t.innerText.trim()));
-    registro.controlla('A nel nostro SAL: un gruppo «—|—», unità «—», totale 3.455,00 €',
-      gruppiA.join(',') === '—|—' && unitaA.length === 6 && unitaA.every(x => x === '—') && /3\.455,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+    registro.controlla('A nel nostro SAL: un gruppo «—|—», alloggio «parti comuni», totale 3.455,00 €',
+      gruppiA.join(',') === '—|—' && unitaA.length === 6 && unitaA.every(x => x === 'parti comuni') && /3\.455,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     // «Bozza già pronta»: niente pulsante, il percorso da copiare.
     const contB = finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_B);
     const primaB = { Stato: contB.Stato, BozzaSal: contB.BozzaSal };
@@ -369,10 +368,12 @@ module.exports = {
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_B)}`, '#sal-bozza');
     await foto(F, 'pc-1536-bozza-pronta');
     const pronta = await f.$eval('[data-percorso="bozza-pronta"] .sal-copia-percorso', b => b.dataset.testo).catch(() => '');
-    registro.controlla('«Bozza già pronta», senza «Prepara la bozza», col percorso da copiare',
-      (await testo(f, '#sal-bozza-pronta')).trim() === 'Bozza già pronta' && (await conta(f, '#sal-prepara-bozza')) === 0 && /SalProvaBeta1\.xlsx/.test(pronta) && !/\.xlsx/.test(await testo(f, '#sal-bozza')), pronta);
+    registro.controlla('bozza pronta: niente frase né «Prepara la bozza», il percorso da copiare',
+      !/Bozza già pronta|cartella del SAL/.test(await testo(f, '#sal-bozza')) && (await conta(f, '#sal-prepara-bozza')) === 0 && /SalProvaBeta1\.xlsx/.test(pronta) && !/\.xlsx/.test(await testo(f, '#sal-bozza')), pronta);
     // «Apri in Excel» da PC, con la condivisione inventata dell'impostazione; al telefono no.
     const apri = await f.$eval('[data-percorso="bozza-pronta"] .sal-apri-excel', a => ({ t: a.innerText.trim(), h: a.getAttribute('href') })).catch(() => null);
+    const riga = await f.$$eval('[data-percorso="bozza-pronta"] .btn', x => x.map(b => ({ c: b.className, t: Math.round(b.getBoundingClientRect().top) })));
+    registro.controlla('«Apri in Excel» pieno e «Copia il percorso» sulla stessa riga', riga.length === 2 && /btn-primario/.test(riga[0].c) && riga[0].t === riga[1].t, JSON.stringify(riga));
     registro.controlla('da PC «Apri in Excel» accanto a «Copia il percorso», sull\'originale sotto la condivisione',
       Boolean(apri) && apri.t === 'Apri in Excel' && apri.h === 'ms-excel:ofe|u|file://SRVPROVA/CONDIV/ArchivioProva/SL/Bozza%20SalProvaBeta1.xlsx', JSON.stringify(apri));
     registro.controlla('il file del conteggio fuori da L: (percorso di prova): nessun «Apri in Excel»', (await conta(f, '[data-percorso="file"] .sal-apri-excel')) === 0);
@@ -385,8 +386,8 @@ module.exports = {
     const hrefS = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_SOSPESO)}`;
     await vai(F, hrefS, '#sal-sospeso');
     const scelteS = await f.$$eval('.sal-scelte-testo li', x => x.map(li => li.innerText.trim()));
-    registro.controlla('colonne assenti: le tre scelte si leggono, nessun pulsante, «si decide dal PC dei giri»',
-      scelteS.length === 3 && scelteS[1] === '(2) si assegna a mano la commessa MNG' && (await conta(f, '.sal-decidi')) === 0 && /si decide dal PC dei giri/.test(await testo(f, '#sal-sospeso-motivo')), JSON.stringify(scelteS));
+    registro.controlla('colonne assenti: le tre scelte si leggono, senza numero, nessun pulsante, «in chat con l\'area SAL»',
+      scelteS.length === 3 && scelteS[1] === 'Si assegna a mano la commessa MNG' && (await conta(f, '.sal-decidi')) === 0 && /Per ora si decide in chat con l'area SAL\./.test(await testo(f, '#sal-sospeso-motivo')), JSON.stringify(scelteS));
     finte.stato.decisione = true;
     avanti += 11 * 60 * 1000;
     await vai(F, hrefS, '#sal-sospeso');
@@ -399,7 +400,7 @@ module.exports = {
     registro.controlla('una sola richiesta DecisioneSospeso, Scelta 2, Nuova, con testo e nota',
       decisioni.length === 1 && decisioni[0].Scelta === 2 && decisioni[0].TestoScelta === 'si assegna a mano la commessa MNG' && decisioni[0].Nota === 'nota di prova' && decisioni[0].Stato === 'Nuova' && decisioni[0].Title === CHIAVE_SOSPESO,
       JSON.stringify(decisioni.map(x => ({ s: x.Scelta, st: x.Stato }))));
-    registro.controlla('«Decisione inviata, la applica il giro», niente più pulsanti', /Decisione inviata, la applica il giro/.test(await testo(f, '#sal-sospeso')) && (await conta(f, '.sal-decidi')) === 0);
+    registro.controlla('«Decisione inviata: la applica il prossimo giro.», niente più pulsanti', /Decisione inviata: la applica il prossimo giro\./.test(await testo(f, '#sal-sospeso')) && (await conta(f, '.sal-decidi')) === 0);
     finte.stato.decisione = false;
 
     // --- 12 Telefono ------------------------------------------------------------------------------
