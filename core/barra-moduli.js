@@ -17,7 +17,8 @@ import { soloRegistratiAcceso, registrato } from './accesso.js';
 // che si usano in cantiere. Un modulo non elencato va dopo il filo.
 // Dalla 0.62.0 (P4, Francesco 08/12/2026) il Magazzino sta nel primo gruppo,
 // dopo Stato fatture: si guarda e si decide, non si manda dal cantiere.
-const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture', 'magazzino'];
+// Dalla 0.63.0 il SAL, dopo il Magazzino: si guarda e si valida dal PC.
+const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture', 'magazzino', 'sal'];
 
 // Dalla 0.58.0 (seguito della 0.57.0): con «Solo dispositivi registrati» acceso,
 // un dispositivo non registrato non vede le voci dei moduli, come in home: la

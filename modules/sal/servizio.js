@@ -1,0 +1,179 @@
+// Il collegamento del modulo SAL con la funzione `sal` (dalla 0.63.0, consegna
+// 0.63.0 §3).
+//
+// Indirizzo e codice: quelli delle segnalazioni, già sui dispositivi col QR di
+// configurazione. L'indirizzo della funzione è quello dell'elenco con `sal` al
+// posto di `segnalazioni-elenco`, con la stessa chiave (`code=`). La richiesta
+// porta la firma del dispositivo (`llitalia-1`): senza un dispositivo
+// registrato il SAL non si legge.
+//
+// Niente copie: prezzi e importi sono riservati. Le risposte vivono solo nella
+// vista: niente IndexedDB, localStorage o cache del service worker (che le POST
+// non le tocca, e `/api/sal` lo dice anche per una GET futura).
+import { accessoServer } from '../../core/storico-server.js';
+import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
+import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
+import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
+
+const SCADENZA_MS = 30000;
+
+// I casi della firma e della rete hanno già la loro frase in core/accesso.js.
+const DA_ACCESSO = [
+  'rete', 'non_configurato', 'chiave_non_supportata', 'scaduta', 'non_raggiungibile', 'token_non_valido',
+  'payload_incompleto', 'istante_fuori_finestra', 'telefono_sconosciuto', 'chiave_non_valida', 'impronta_diversa',
+  'firma_non_valida', 'nonce_ripetuto', 'errore_nonce', 'errore_telefoni',
+];
+
+// Le frasi: una per caso. Il collaudo 61 controlla che ogni esito che la
+// funzione può dare (si legge funzioni/src/sal.js) abbia la sua.
+export const FRASI = {
+  ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
+  chiave_funzione_rifiutata: 'Il SAL non è configurato bene: avvisa Francesco.',
+  funzione_assente: 'Il SAL non è ancora attivo: avvisa Francesco.',
+  errore_identita: 'Il servizio non riconosce i dispositivi: avvisa Francesco.',
+  errore_avvio: 'Il SAL è fermo: avvisa Francesco.',
+  persona_non_attiva: 'La tua persona è disattivata: chiedi a Francesco.',
+  dispositivo_non_registrato: 'Per validare serve un dispositivo registrato: registralo dalle impostazioni.',
+  modulo_spento: 'Il SAL è spento per te: chiedi a Francesco.',
+  non_girato: 'Questo conteggio non è stato girato a te.',
+  non_supervisore: 'Lo può fare solo chi supervisiona il SAL.',
+  conteggio_non_trovato: 'Questo conteggio non c\'è più: il giro può averlo sostituito. Torna all\'elenco.',
+  conteggio_non_lavorabile: 'Questo conteggio ora non si gira né si valida (stato: {stato}).',
+  persona_sconosciuta: 'Questa persona non c\'è più nel gestionale.',
+  persona_disattivata: '{persona} è disattivata: non riceve conteggi.',
+  persona_senza_sal: '{persona} non ha il SAL: accendilo nel gestionale.',
+  gia_girato: 'Già girato a {persona}.',
+  esito_mancante: 'Scegli com\'è la riga.',
+  nota_obbligatoria: 'Con «Non va bene» scrivi cosa non torna.',
+  nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
+  riga_non_trovata: 'Questa riga non c\'è più nel conteggio: ricarica la scheda.',
+  riga_sospesa: 'Questa riga è sospesa: la segue il registro delle righe sospese.',
+  bozza_non_pronta: 'La bozza non si può ancora chiedere: {motivo}.',
+  solo_gemelle: 'La prova di scrittura si fa solo sulle liste di prova.',
+  // Le liste (con `lista`).
+  occupato: FRASE_ELENCO_NON_AGGIORNATO,
+  errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
+  lettura_negata: 'Manca il permesso di leggere {lista}: avvisa Francesco.',
+  scrittura_negata: 'Manca il permesso di scrivere {lista}: avvisa Francesco.',
+  lista_non_trovata: '{Elenco} non si trova: avvisa Francesco.',
+  campi_mancanti: '{Elenco} è cambiato e non si legge più: avvisa Francesco.',
+  soglia: '{Elenco} è troppo lungo per essere letto tutto: avvisa Francesco.',
+  inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
+};
+
+// Le liste con le parole di chi le usa, mai col nome della lista.
+export const NOMI_LISTE = {
+  conteggi: 'i conteggi', righe: 'le righe dei conteggi', validazioni: 'le validazioni', richieste: 'le richieste di bozza',
+};
+const ELENCHI = {
+  conteggi: 'l\'elenco dei conteggi', righe: 'l\'elenco delle righe', validazioni: 'l\'elenco delle validazioni', richieste: 'l\'elenco delle richieste di bozza',
+};
+// Il motivo per cui la bozza non si chiede, in parole (statoBozza in src/sal.js).
+export const MOTIVI_BOZZA = {
+  stato: 'il conteggio non è in uno stato da bozza',
+  senza_righe: 'il conteggio non ha righe',
+  mancanti: 'ci sono righe senza validazione',
+  da_rivedere: 'ci sono righe «Da rivedere»',
+  nessuna_approvata: 'nessuna riga è «Va bene»',
+};
+
+const maiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function fraseDi(errore) {
+  const caso = errore && Object.prototype.hasOwnProperty.call(FRASI, errore.caso) ? errore.caso : 'inatteso';
+  const quale = errore && errore.lista;
+  const elenco = ELENCHI[quale] || 'l\'elenco';
+  let motivo = MOTIVI_BOZZA[errore && errore.motivo] || 'mancano delle validazioni';
+  if (errore && errore.motivo === 'mancanti' && errore.mancanti) motivo = `${errore.mancanti === 1 ? 'c\'è 1 riga' : `ci sono ${errore.mancanti} righe`} senza validazione`;
+  const testo = FRASI[caso]
+    .replace('{lista}', NOMI_LISTE[quale] || 'l\'elenco')
+    .replace('{Elenco}', maiuscola(elenco))
+    .replace('{persona}', (errore && errore.persona) || 'Questa persona')
+    .replace('{stato}', (errore && errore.statoConteggio) || '—')
+    .replace('{motivo}', motivo);
+  const fatti = [
+    caso,
+    errore && errore.stato ? `HTTP ${errore.stato}` : '',
+    errore && Array.isArray(errore.campi) && errore.campi.length ? errore.campi.join(', ') : '',
+    errore && errore.campo ? `campo ${errore.campo}` : '',
+  ].filter(Boolean).join(', ');
+  return caso === 'rete' ? testo : nascondiTecnico(testo, fatti);
+}
+
+// I casi che chiedono solo di riprovare.
+export const DA_RIPROVARE = ['rete', 'scaduta', 'non_raggiungibile', 'occupato', 'errore_lista', 'nonce_ripetuto'];
+
+function errore(caso, extra = {}) {
+  const e = new Error(caso);
+  e.caso = caso;
+  Object.assign(e, extra);
+  return e;
+}
+
+export function indirizzoSal() {
+  const a = accessoServer();
+  if (!a) return null;
+  let url;
+  try {
+    url = new URL(a.indirizzo);
+  } catch {
+    return null;
+  }
+  if (!/\/segnalazioni-elenco\/?$/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/segnalazioni-elenco\/?$/, 'sal');
+  return { indirizzo: url.toString(), token: a.token };
+}
+
+export async function chiama(azione, parametri = {}) {
+  if (!chiaveSupportata()) throw errore('chiave_non_supportata');
+  if (!indirizzoSal()) throw errore('non_configurato');
+  if (navigator.onLine === false) throw errore('rete');
+  const { indirizzo, token } = indirizzoSal();
+  const chiave = await chiaveTelefono();
+  if (!chiave) throw errore('telefono_sconosciuto');
+  const corpo = {
+    token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
+  };
+  corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
+  let r;
+  try {
+    r = await fetch(indirizzo, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
+    });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw errore('scaduta');
+    throw errore(navigator.onLine === false ? 'rete' : 'non_raggiungibile');
+  } finally {
+    clearTimeout(timer);
+  }
+  let dati = null;
+  try {
+    dati = await r.json();
+  } catch {
+    dati = null;
+  }
+  if (!dati && r.status === 401) throw errore('chiave_funzione_rifiutata', { stato: r.status });
+  if (!dati && r.status === 404) throw errore('funzione_assente', { stato: r.status });
+  if (!r.ok || !dati || dati.esito !== 'ok') {
+    const caso = dati && dati.esito ? dati.esito : 'inatteso';
+    effettiRifiutoIdentita(caso, true);
+    throw errore(caso, {
+      stato: r.status,
+      campo: dati && dati.campo,
+      lista: dati && dati.lista,
+      campi: dati && dati.campi,
+      persona: dati && dati.persona,
+      statoConteggio: dati && typeof dati.stato === 'string' ? dati.stato : '',
+      motivo: dati && dati.motivo,
+      mancanti: dati && dati.mancanti,
+    });
+  }
+  return dati;
+}
+
+// Un identificativo per evento (giro o validazione): una richiesta ripetuta per
+// la rete caduta non si raddoppia sul server.
+export const nuovoIdEvento = () => crypto.randomUUID();

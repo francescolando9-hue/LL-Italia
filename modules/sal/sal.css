@@ -1,0 +1,122 @@
+/* Modulo SAL (dalla 0.63.0): la forma «Ordine quieto» del Magazzino e dello
+   Stato fatture. Solo le variabili `--app-*`: il tema scuro segue da sé.
+   Tutte le classi cominciano con `sal-`: il modulo non tocca gli altri. */
+
+.sal-vista { font-feature-settings: "tnum" 1; }
+.sal-vista b { font-weight: 600; }
+.sal-largo { max-width: 1440px; margin: 0 auto; }
+
+/* Testa dell'elenco: filtri */
+.sal-testa { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.sal-filtro {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; width: 100%; max-width: 100%;
+  padding: 0 12px 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
+}
+.sal-filtro .sal-k { color: var(--app-testo-2); white-space: nowrap; }
+.sal-filtro select {
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
+  min-height: 52px; padding: 0 28px 0 0; min-width: 0; flex: 1; text-overflow: ellipsis; cursor: pointer;
+}
+.sal-filtro::after { content: "⌄"; position: absolute; right: 14px; top: 50%; transform: translateY(-62%); color: var(--app-testo-2); font-size: 20px; pointer-events: none; }
+.sal-filtro:focus-within { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+.sal-filtro select:focus { outline: none; }
+
+/* «C'è un conteggio da guardare» */
+.sal-da-guardare { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; font-weight: 600; }
+.sal-da-guardare .btn { width: auto; }
+
+/* Schede e righe */
+.sal-scheda { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; overflow: hidden; }
+.sal-scheda + .sal-scheda, .sal-scheda + .sal-righe-testa { margin-top: 16px; }
+.sal-pad { padding: 16px; }
+.sal-righe > .sal-voce + .sal-voce { border-top: 1px solid var(--app-divisorio); }
+.sal-voce {
+  display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; box-sizing: border-box;
+  color: var(--app-testo); text-decoration: none;
+}
+.sal-corpo-voce { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 4px; }
+.sal-tit { font-size: 17px; font-weight: 600; }
+.sal-sec { font-size: 15px; color: var(--app-testo-2); }
+.sal-va { font-size: 24px; color: var(--app-testo-2); flex: none; }
+.sal-piede { padding: 14px 16px; border-top: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
+.sal-attesa { padding: 16px; color: var(--app-testo-2); }
+.sal-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 0 0 16px; font-weight: 600; }
+.sal-avviso .btn { width: auto; }
+
+/* Pillole: stato del conteggio ed esito della riga */
+.sal-pillola {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 14px; box-sizing: border-box;
+  border: 2px solid var(--sal-c, var(--app-neutro)); font-size: 15px; font-weight: 600; line-height: 1; color: var(--app-testo); background: var(--app-scheda); white-space: nowrap;
+}
+.sal-pillole { display: flex; flex-wrap: wrap; gap: 6px; }
+.sal-c-verde { --sal-c: var(--app-ok); }
+.sal-c-giallo { --sal-c: var(--app-attesa); }
+.sal-c-rosso { --sal-c: var(--app-errore); }
+.sal-c-neutro { --sal-c: var(--app-neutro); }
+.sal-pallini { display: inline-flex; gap: 10px; white-space: nowrap; }
+.sal-pallino::before { content: "●"; margin-right: 3px; color: var(--sal-c); }
+
+/* Tabella dell'elenco da PC */
+.sal-tabella-scorre { overflow-x: auto; }
+.sal-tabella { border-collapse: collapse; width: 100%; font-size: 16px; }
+.sal-tabella th { height: 52px; text-align: left; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px; border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; }
+.sal-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; }
+.sal-tabella tbody tr { cursor: pointer; }
+.sal-tabella tbody tr:hover { background: var(--app-tenue); }
+.sal-tabella tbody tr:last-child td { border-bottom: 0; }
+.sal-tabella a { color: var(--app-testo); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.sal-num { text-align: right; white-space: nowrap; }
+
+/* Scheda del conteggio */
+.sal-indietro { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 8px; color: var(--app-testo-2); text-decoration: none; font-weight: 600; }
+.sal-titolo { margin: 0 0 6px; font-size: 22px; font-weight: 600; line-height: 1.3; }
+.sal-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 15px; color: var(--app-testo-2); }
+.sal-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.sal-file code { font-size: 14px; overflow-wrap: anywhere; background: var(--app-tenue); padding: 4px 8px; border-radius: 6px; }
+.sal-file .btn { width: auto; }
+.sal-numeri { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+.sal-numero { display: flex; flex-direction: column; gap: 2px; }
+.sal-numero b { font-size: 19px; }
+.sal-blocco-titolo { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.sal-gira-persone { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.sal-gira-persone label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sal-gira-persone input { width: 22px; height: 22px; }
+.sal-nota { width: 100%; min-height: 72px; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 2px solid var(--app-bordo-campo); border-radius: 12px; background: var(--app-scheda); color: var(--app-testo); }
+.sal-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sal-comandi .btn { width: auto; min-height: 44px; }
+.sal-esito-testo { margin-top: 8px; font-size: 15px; }
+
+/* Le righe del conteggio */
+.sal-righe-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 12px; }
+.sal-righe-testa h2 { margin: 0; font-size: 19px; font-weight: 600; }
+.sal-righe-testa .btn { width: auto; }
+.sal-riga { border-left: 6px solid var(--sal-c, var(--app-neutro)); }
+.sal-riga + .sal-riga { margin-top: 12px; }
+.sal-riga-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.sal-riga-n { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.sal-motivo { margin: 6px 0 0; font-size: 15px; }
+.sal-voce-fornitore { margin: 10px 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.sal-confronti { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+.sal-confronto { background: var(--app-tenue); border-radius: 10px; padding: 10px 12px; }
+.sal-confronto h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.sal-coppia { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; }
+.sal-coppia + .sal-coppia { margin-top: 2px; }
+.sal-diverso { color: var(--app-errore-testo); font-weight: 600; }
+.sal-validazione { margin-top: 12px; font-size: 15px; }
+.sal-storico summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--app-testo-2); }
+.sal-storico ul { margin: 0; padding-left: 20px; }
+.sal-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sal-azioni .btn { width: auto; min-height: 44px; }
+.sal-scelta[aria-pressed="true"] { outline: 3px solid var(--app-bordo-azione); outline-offset: 1px; }
+.sal-nota-riga { margin-top: 8px; }
+.sal-nota-riga[hidden] { display: none; }
+
+@media (min-width: 1024px) {
+  .sal-testa { margin-bottom: 24px; }
+  .sal-filtro { width: auto; }
+  .sal-pad { padding: 20px; }
+  .sal-voce { padding: 12px 20px; }
+  .sal-confronti { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sal-testa-scheda { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 24px; align-items: start; }
+  .sal-testa-scheda > .sal-scheda + .sal-scheda { margin-top: 0; }
+}

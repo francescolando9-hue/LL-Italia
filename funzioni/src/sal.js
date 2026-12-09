@@ -1,0 +1,670 @@
+// La funzione del SAL (dalla 0.63.0, consegna 0.63.0 §1–6): la validazione dei
+// conteggi dei fornitori, sullo stile della validazione delle fatture.
+//
+//   POST /api/sal   { token, azione, impronta, istante, nonce, parametri, firma }
+//
+// Parole di Francesco (09/12/2026): «arrivano i conteggi, claude code li
+// verifica e noi li validiamo in app con il compare fra conteggio inviato,
+// prezzo da contratto/listino e quantità dichiarate vs da progetto secondo
+// Revit»; «vorrei poi che mi fosse segnalato che c'è un conteggio da guardare»;
+// «lo posso girare a Domenico». Col riquadro: chi vede «Chi viene girato»,
+// validazione «Riga per riga», «Claude prepara il SAL», lista «ValidazioniSal a
+// parte»; le soglie dei colori le applica il giro: qui si mostra l'`Esito`.
+//
+// Tre serrature, come il Magazzino: chiave della funzione (`?code=`), codice di
+// accesso nel corpo (TOKEN_SEGNALAZIONI), firma del dispositivo (`llitalia-1`).
+//
+// Chi fa cosa (consegna §3 e §4; livelli del §9 B: SAL «Lavora» e
+// «Supervisiona», e chi amministrava supervisiona dalla conversione):
+//   - chi SUPERVISIONA il SAL vede tutti i conteggi, gira, valida, chiede la
+//     bozza;
+//   - chi LAVORA nel SAL vede un conteggio, le sue righe e le validazioni degli
+//     altri SOLO se gli è stato girato, e valida solo quelli. Il controllo si fa
+//     PRIMA di leggere il conteggio e prima di ogni scrittura: prezzi e importi
+//     sono riservati.
+//
+// Azioni (parametri):
+//   elenco        {}                       i conteggi (tutti, o i girati a me)
+//   conta         {}                       i numeri per la barra e la Home
+//   scheda        { chiave }               conteggio, righe, validazioni, giri, bozza
+//   persone       {}                       (supervisiona) a chi si può girare
+//   gira          { chiave, persona, nota?, idEvento }
+//   valida        { chiave (della riga), esito, nota?, idEvento }
+//   valida-verdi  { chiave, eventi: [{ chiaveRiga, idEvento }] }
+//   bozza         { chiave }               (supervisiona) «Prepara la bozza»
+//   verifica      { scrivi? }              (supervisiona) le liste si leggono e,
+//                                          solo sulle gemelle, si scrivono
+//
+// L'app NON scrive mai in ConteggiSal né in RigheConteggiSal: le riscrive il
+// giro. «Girato» e «validato» si ricavano da ValidazioniSal (consegna §2).
+// Il giro di un conteggio intero si registra in ValidazioniSal come per le
+// fatture: `ChiaveRiga` = la chiave del conteggio (senza «|n»), `Esito` vuoto,
+// `IdPersona` di chi riceve, `GiratoDa` e `GiratoIl` (accordo con SAL, 09/12
+// sera, provato dal giro col collaudo V1).
+import { tokenValido } from './regole.js';
+import { firmaDi, ID_PERSONA } from './identita.js';
+import { causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA } from './liste-sal.js';
+
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica'];
+export const MODULO = 'sal';
+export const NOTA_MAX = 500;
+export const ID_EVENTO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// Le chiavi (ModuloAppSal.psm1, Test-ChiaveConteggio e Test-ChiaveRiga):
+// `[Cartella]/[file]|[Commessa]` e `…|[n]`. La commessa vuota è dei conteggi
+// fermi interi (Sospeso o Sostituito, senza righe).
+export const CHIAVE_CONTEGGIO = /^[^/\\|]+\/[^/\\|]+\|[^|]*$/;
+export const CHIAVE_RIGA = /^([^/\\|]+\/[^/\\|]+\|[^|]+)\|([1-9][0-9]{0,4})$/;
+const CHIAVE_MAX = 255;
+// Gli stati in cui un conteggio si gira e si valida: ci sono le righe e il giro
+// non le riscrive più da sé (Arrivato e Sospeso non sono ancora pronti;
+// Sostituito ed Emesso sono chiusi).
+export const STATI_LAVORABILI = ['Verificato', 'Girato', 'Validato', 'BozzaPronta'];
+// Gli stati da cui il giro prepara la bozza (Get-StatoValidazioneConteggi).
+export const STATI_BOZZA = ['Verificato', 'Girato', 'Validato'];
+export const MAX_VERDI = 300;
+// Quanti conteggi girati a una persona si leggono al massimo.
+export const MAX_GIRATI = 100;
+
+const risposta = (stato, corpo) => ({ stato, corpo });
+const testoValido = s => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f<>]/.test(s);
+const testo = (v, max = 400) => String(v === null || v === undefined ? '' : v).trim().slice(0, max);
+const numero = v => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const chiaveConteggioValida = k => typeof k === 'string' && k.length <= CHIAVE_MAX && CHIAVE_CONTEGGIO.test(k);
+const chiaveRigaValida = k => typeof k === 'string' && k.length <= CHIAVE_MAX && CHIAVE_RIGA.test(k);
+export const conteggioDellaRiga = k => (CHIAVE_RIGA.exec(String(k)) || [])[1] || '';
+const numeroRiga = k => Number((CHIAVE_RIGA.exec(String(k)) || [])[2] || 0);
+
+// --- Le righe delle liste come le usa l'app ------------------------------------------
+export function vistaConteggio(f) {
+  return {
+    chiave: testo(f.Title, CHIAVE_MAX),
+    fornitore: testo(f.Fornitore, 160),
+    commessa: testo(f.Commessa, 12),
+    serie: testo(f.SerieSal, 80),
+    numero: numero(f.NumeroSal),
+    periodoDa: testo(f.PeriodoDa, 30),
+    periodoA: testo(f.PeriodoA, 30),
+    arrivato: testo(f.Arrivato, 30),
+    stato: STATI_CONTEGGIO.includes(f.Stato) ? f.Stato : '',
+    motivoStato: testo(f.MotivoStato, 2000),
+    totaleDichiarato: numero(f.TotaleDichiarato),
+    totaleRicalcolato: numero(f.TotaleRicalcolato),
+    verdi: numero(f.RigheVerdi) || 0,
+    gialle: numero(f.RigheGialle) || 0,
+    rosse: numero(f.RigheRosse) || 0,
+    file: testo(f.FileConteggio, 1000),
+    bozza: testo(f.BozzaSal, 1000),
+    ultimoGiro: testo(f.UltimoGiro, 30),
+  };
+}
+
+export function vistaRiga(f) {
+  const dichiarata = numero(f.QuantitaDichiarata);
+  const gia = numero(f.QuantitaGiaContabilizzata);
+  return {
+    chiave: testo(f.Title, CHIAVE_MAX),
+    n: numeroRiga(f.Title),
+    voceFornitore: testo(f.VoceFornitore, 2000),
+    voceDizionario: testo(f.VoceDizionario, 255),
+    fase: testo(f.Fase, 120),
+    attivita: testo(f.Attivita, 120),
+    lavorazione: testo(f.Lavorazione, 120),
+    posizione: testo(f.Posizione, 255),
+    scala: testo(f.Scala, 40),
+    piano: testo(f.Piano, 40),
+    unita: testo(f.Unita, 40),
+    um: testo(f.UM, 20),
+    quantitaDichiarata: dichiarata,
+    quantitaGia: gia,
+    // Il confronto col progetto si fa sul cumulato (ritorno SAL del 09/12 10:10).
+    quantitaCumulata: dichiarata === null ? null : dichiarata + (gia || 0),
+    quantitaProgetto: numero(f.QuantitaProgetto),
+    fonteQuantita: testo(f.FonteQuantita, 255),
+    prezzoDichiarato: numero(f.PrezzoDichiarato),
+    prezzoRiferimento: numero(f.PrezzoRiferimento),
+    fontePrezzo: testo(f.FontePrezzo, 40),
+    documentoPrezzo: testo(f.DocumentoPrezzo, 255),
+    importoDichiarato: numero(f.ImportoDichiarato),
+    importoRicalcolato: numero(f.ImportoRicalcolato),
+    esito: ESITI_RIGA.includes(f.Esito) ? f.Esito : '',
+    motivoEsito: testo(f.MotivoEsito, 2000),
+    sospesa: testo(f.RigaSospesa, 80) !== '',
+  };
+}
+
+export function vistaEvento(f) {
+  return {
+    id: Number(f.ID) || 0,
+    idEvento: testo(f.Title, 80),
+    chiaveRiga: testo(f.ChiaveRiga, CHIAVE_MAX),
+    idPersona: testo(f.IdPersona, 80),
+    persona: testo(f.Persona, 120),
+    esito: ESITI_VALIDAZIONE.includes(f.Esito) ? f.Esito : '',
+    nota: testo(f.Nota, NOTA_MAX),
+    quando: testo(f.Quando, 30),
+    giratoDa: testo(f.GiratoDa, 120),
+    giratoIl: testo(f.GiratoIl, 30),
+  };
+}
+
+// Più recente prima: `Quando`, a parità il Title più alto (la stessa regola di
+// Get-UltimeValidazioniSal del giro, così app e giro contano la stessa ultima).
+const ordineDi = q => {
+  const t = Date.parse(q);
+  return Number.isFinite(t) ? t : -Infinity;
+};
+export const piuRecente = (a, b) => (ordineDi(b.quando) - ordineDi(a.quando)) || (b.idEvento > a.idEvento ? 1 : b.idEvento < a.idEvento ? -1 : 0);
+
+const eGiro = ev => !ev.esito && chiaveConteggioValida(ev.chiaveRiga) && Boolean(ev.idPersona);
+const eValidazione = ev => Boolean(ev.esito) && chiaveRigaValida(ev.chiaveRiga);
+
+// Ultima validazione per riga: Map chiaveRiga → evento.
+export function ultimeValidazioni(eventi) {
+  const m = new Map();
+  for (const ev of [...eventi].filter(eValidazione).sort(piuRecente)) if (!m.has(ev.chiaveRiga)) m.set(ev.chiaveRiga, ev);
+  return m;
+}
+
+// I giri: Map chiaveConteggio → Map idPersona → giro più recente.
+export function giriPerConteggio(eventi) {
+  const m = new Map();
+  for (const ev of [...eventi].filter(eGiro).sort(piuRecente)) {
+    if (!m.has(ev.chiaveRiga)) m.set(ev.chiaveRiga, new Map());
+    const per = m.get(ev.chiaveRiga);
+    if (!per.has(ev.idPersona)) per.set(ev.idPersona, ev);
+  }
+  return m;
+}
+
+// Le righe validate (almeno una validazione) per conteggio: Map chiave → n.
+export function validatePerConteggio(eventi, { idPersona = '' } = {}) {
+  const viste = new Map();
+  for (const ev of eventi) {
+    if (!eValidazione(ev) || (idPersona && ev.idPersona !== idPersona)) continue;
+    const k = conteggioDellaRiga(ev.chiaveRiga);
+    if (!viste.has(k)) viste.set(k, new Set());
+    viste.get(k).add(ev.chiaveRiga);
+  }
+  return new Map([...viste].map(([k, s]) => [k, s.size]));
+}
+
+// Pronto per la bozza? La stessa regola del giro (Get-StatoValidazioneConteggi):
+// stato Verificato, Girato o Validato; ogni riga non sospesa con l'ultima
+// validazione «Va bene» o «Non va bene»; almeno una «Va bene». La consegna dice
+// «tutte le righe hanno almeno una validazione»: con la regola del giro una
+// riga rimasta «Da rivedere» ferma la richiesta qui, invece di farla rifiutare
+// dal PC 24/7 un quarto d'ora dopo.
+export function statoBozza(conteggio, righe, ultime) {
+  const n = { approvate: 0, contestate: 0, daRivedere: 0, mancanti: 0, sospese: 0 };
+  for (const r of righe) {
+    const v = ultime.get(r.chiave);
+    if (r.sospesa) n.sospese += 1;
+    else if (!v) n.mancanti += 1;
+    else if (v.esito === 'Va bene') n.approvate += 1;
+    else if (v.esito === 'Non va bene') n.contestate += 1;
+    else n.daRivedere += 1;
+  }
+  let motivo = '';
+  if (!STATI_BOZZA.includes(conteggio.stato)) motivo = 'stato';
+  else if (righe.length === 0) motivo = 'senza_righe';
+  else if (n.mancanti > 0) motivo = 'mancanti';
+  else if (n.daRivedere > 0) motivo = 'da_rivedere';
+  else if (n.approvate === 0) motivo = 'nessuna_approvata';
+  return { pronto: motivo === '', motivo, ...n };
+}
+
+export function vistaRichiesta(f) {
+  return {
+    id: Number(f.ID) || 0,
+    tipo: testo(f.Tipo, 40),
+    richiesta: testo(f.Richiesta, 30),
+    stato: STATI_RICHIESTA.includes(f.Stato) ? f.Stato : '',
+    esito: testo(f.Esito, 2000),
+  };
+}
+const ultimaRichiesta = righe => righe.map(vistaRichiesta).sort((a, b) => b.id - a.id)[0] || null;
+export const richiestaAperta = r => Boolean(r) && (r.stato === 'Nuova' || r.stato === 'Presa');
+
+// --- La funzione ----------------------------------------------------------------
+export function creaSal({
+  identita, liste, token, ora = () => Date.now(),
+}) {
+  const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
+
+  function rifiutoDi(c) {
+    if (sv(c)) return null;
+    if (c.persona && !c.persona.attiva) return risposta(403, { esito: 'persona_non_attiva' });
+    if (!c.registrato) return risposta(403, { esito: 'dispositivo_non_registrato' });
+    if (!Array.isArray(c.moduli) || !c.moduli.includes(MODULO)) return risposta(403, { esito: 'modulo_spento', modulo: MODULO });
+    return null;
+  }
+
+  async function chi(d, log) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'corpo' }) };
+    if (!tokenValido(token, d.token)) return { rifiuto: risposta(401, { esito: 'token_non_valido' }) };
+    if (!AZIONI_SAL.includes(d.azione)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'azione' }) };
+    if (!identita) return { rifiuto: risposta(500, { esito: 'errore_identita' }) };
+    const v = await identita.verifica(d, { log });
+    if (v.rifiuto) return v;
+    let c;
+    try {
+      c = await identita.contestoDi(v.riga);
+    } catch (e) {
+      log.registra('persone_lettura', e);
+      return { rifiuto: risposta(500, { esito: 'errore_telefoni' }) };
+    }
+    const no = rifiutoDi(c);
+    if (no) return { rifiuto: no };
+    if (c.registrato) await identita.ultimoUso(v.riga, log);
+    return { contesto: c };
+  }
+
+  const guasto = (e, log, passo) => {
+    log.registra(passo, e);
+    const caso = causaErroreSal(e);
+    return risposta(caso === 'occupato' ? 503 : 502, {
+      esito: caso, ...(e && e.lista ? { lista: e.lista } : {}), ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}),
+    });
+  };
+
+  function notaDi(p, obbligatoria = false) {
+    const nota = String(p.nota === undefined || p.nota === null ? '' : p.nota).trim();
+    if (nota.length > NOTA_MAX) return { rifiuto: risposta(400, { esito: 'nota_lunga', massimo: NOTA_MAX }) };
+    if (!testoValido(nota)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'nota' }) };
+    if (obbligatoria && !nota) return { rifiuto: risposta(400, { esito: 'nota_obbligatoria' }) };
+    return { nota };
+  }
+
+  // Il giro di questo conteggio a questa persona, o null (dagli eventi già letti).
+  const giroA = (eventi, chiave, idPersona) => (giriPerConteggio(eventi).get(chiave) || new Map()).get(idPersona) || null;
+
+  // Il controllo «girato a te» PRIMA di leggere il conteggio: gli eventi della
+  // chiave del conteggio (i giri) dall'indice ChiaveRiga.
+  async function accessoAlConteggio(c, chiave) {
+    const { righe } = await liste.validazioniPer([chiave]);
+    const eventi = righe.map(vistaEvento);
+    if (sv(c)) return { ok: true, eventiGiro: eventi, giro: c.persona ? giroA(eventi, chiave, c.persona.id) : null };
+    const giro = giroA(eventi, chiave, c.persona.id);
+    return { ok: Boolean(giro), eventiGiro: eventi, giro };
+  }
+
+  async function leggiConteggio(chiave) {
+    const { righe } = await liste.conteggi([chiave]);
+    const f = righe.find(r => String(r.Title) === chiave);
+    return f ? vistaConteggio(f) : null;
+  }
+
+  // --- elenco e conta -----------------------------------------------------------
+  async function elencoSupervisore() {
+    const [cont, val, ric] = await Promise.all([liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime()]);
+    const eventi = val.righe.map(vistaEvento);
+    const giri = giriPerConteggio(eventi);
+    const validate = validatePerConteggio(eventi);
+    const richieste = new Map();
+    for (const r of [...ric.righe].sort((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0))) {
+      const k = String(r.Title || '');
+      if (!richieste.has(k)) richieste.set(k, vistaRichiesta(r));
+    }
+    const conteggi = cont.righe.map(vistaConteggio).map(x => {
+      const g = giri.get(x.chiave) || new Map();
+      const totale = x.verdi + x.gialle + x.rosse;
+      const nValidate = validate.get(x.chiave) || 0;
+      const validato = totale > 0 && nValidate >= totale;
+      return {
+        ...x,
+        girati: [...g.values()].map(ev => ({ persona: ev.persona, idPersona: ev.idPersona, giratoIl: ev.giratoIl, giratoDa: ev.giratoDa })),
+        girato: g.size > 0,
+        validate: nValidate,
+        totale,
+        validato,
+        daGuardare: x.stato === 'Verificato' && g.size === 0 && !validato,
+        richiesta: richieste.get(x.chiave) || null,
+      };
+    });
+    return { conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato };
+  }
+
+  async function elencoPersona(c) {
+    const val = await liste.validazioniDi(c.persona.id);
+    const eventi = val.righe.map(vistaEvento);
+    const giri = giriPerConteggio(eventi);
+    const chiavi = [...giri.keys()].filter(k => giri.get(k).has(c.persona.id)).slice(0, MAX_GIRATI);
+    if (chiavi.length === 0) return { conteggi: [], troncato: false, validazioniTroncate: val.troncato };
+    const cont = await liste.conteggi(chiavi);
+    const mie = validatePerConteggio(eventi, { idPersona: c.persona.id });
+    const conteggi = cont.righe.map(vistaConteggio).map(x => {
+      const g = giri.get(x.chiave).get(c.persona.id);
+      const totale = x.verdi + x.gialle + x.rosse;
+      const nMie = mie.get(x.chiave) || 0;
+      return {
+        ...x,
+        girati: [{ persona: g.persona, idPersona: g.idPersona, giratoIl: g.giratoIl }],
+        giratoDa: g.giratoDa,
+        giratoIl: g.giratoIl,
+        notaGiro: g.nota,
+        girato: true,
+        validate: nMie,
+        totale,
+        validato: totale > 0 && nMie >= totale,
+        daGuardare: false,
+        richiesta: null,
+      };
+    }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
+    return { conteggi, troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
+  }
+
+  async function elenco(d, c, log) {
+    try {
+      const r = sv(c) ? await elencoSupervisore() : await elencoPersona(c);
+      log.accesso(`elenco persona=${JSON.stringify(c.firma || '')} conteggi=${r.conteggi.length}`);
+      return risposta(200, {
+        esito: 'ok',
+        supervisiona: sv(c),
+        modalita: liste.modalita,
+        ...r,
+        daGuardare: r.conteggi.filter(x => x.daGuardare).length,
+        daValidare: sv(c) ? 0 : r.conteggi.filter(x => !x.validato && STATI_LAVORABILI.includes(x.stato)).length,
+        letto: new Date(ora()).toISOString(),
+      });
+    } catch (e) {
+      return guasto(e, log, 'elenco');
+    }
+  }
+
+  async function conta(d, c, log) {
+    const r = await elenco(d, c, log);
+    if (r.stato !== 200) return r;
+    const { daGuardare, daValidare, supervisiona } = r.corpo;
+    return risposta(200, { esito: 'ok', supervisiona, daGuardare, daValidare });
+  }
+
+  // --- scheda -------------------------------------------------------------------
+  async function scheda(d, c, log) {
+    const chiave = String((d.parametri || {}).chiave || '');
+    if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    let accesso;
+    try {
+      accesso = await accessoAlConteggio(c, chiave);
+    } catch (e) {
+      return guasto(e, log, 'validazioni');
+    }
+    if (!accesso.ok) {
+      log.accesso(`scheda rifiutata persona=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
+      return risposta(403, { esito: 'non_girato' });
+    }
+    let conteggio; let righe; let eventi; let richieste;
+    try {
+      conteggio = await leggiConteggio(chiave);
+      if (!conteggio) return risposta(404, { esito: 'conteggio_non_trovato' });
+      const r = await liste.righeDi(chiave);
+      righe = r.righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiave).sort((a, b) => a.n - b.n);
+      eventi = (await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento);
+      richieste = (await liste.richiesteDi(chiave)).righe;
+    } catch (e) {
+      return guasto(e, log, 'scheda');
+    }
+    const ultime = ultimeValidazioni(eventi);
+    const mio = id => Boolean(c.persona) && id === c.persona.id;
+    const perRiga = new Map();
+    for (const ev of eventi.filter(eValidazione).sort(piuRecente)) {
+      if (!perRiga.has(ev.chiaveRiga)) perRiga.set(ev.chiaveRiga, []);
+      perRiga.get(ev.chiaveRiga).push({ persona: ev.persona, mia: mio(ev.idPersona), esito: ev.esito, nota: ev.nota, quando: ev.quando });
+    }
+    const giri = giriPerConteggio(accesso.eventiGiro).get(chiave) || new Map();
+    const bozza = statoBozza(conteggio, righe, ultime);
+    const richiesta = ultimaRichiesta(richieste);
+    log.accesso(`scheda persona=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
+    return risposta(200, {
+      esito: 'ok',
+      supervisiona: sv(c),
+      conteggio,
+      righe: righe.map(x => {
+        const u = ultime.get(x.chiave);
+        return {
+          ...x,
+          validazione: u ? { persona: u.persona, mia: mio(u.idPersona), esito: u.esito, nota: u.nota, quando: u.quando } : null,
+          storico: perRiga.get(x.chiave) || [],
+        };
+      }),
+      // La nota del giro la legge solo chi l'ha ricevuta, e chi supervisiona.
+      girati: [...giri.values()].map(g => ({
+        persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
+        nota: sv(c) || mio(g.idPersona) ? g.nota : '',
+      })),
+      bozza: { ...bozza, richiesta, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
+      letto: new Date(ora()).toISOString(),
+    });
+  }
+
+  // --- persone e gira -------------------------------------------------------------
+  async function persone(d, c, log) {
+    if (!sv(c)) return risposta(403, { esito: 'non_supervisore' });
+    let tutte;
+    try {
+      tutte = await identita.elencoPersone();
+    } catch (e) {
+      log.registra('persone_lettura', e);
+      return risposta(500, { esito: 'errore_telefoni' });
+    }
+    return risposta(200, {
+      esito: 'ok',
+      persone: tutte.filter(p => p.attiva && p.tipo === 'persona' && p.moduli.includes(MODULO))
+        .map(p => ({ id: p.id, firma: firmaDi(p) }))
+        .sort((a, b) => a.firma.localeCompare(b.firma, 'it')),
+    });
+  }
+
+  async function gira(d, c, log) {
+    if (!sv(c)) return risposta(403, { esito: 'non_supervisore' });
+    const p = d.parametri || {};
+    const chiave = String(p.chiave || '');
+    if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    if (!ID_PERSONA.test(String(p.persona || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'persona' });
+    if (!ID_EVENTO.test(String(p.idEvento || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
+    const n = notaDi(p);
+    if (n.rifiuto) return n.rifiuto;
+    let persona;
+    try {
+      persona = await identita.persona(p.persona);
+    } catch (e) {
+      log.registra('persone_lettura', e);
+      return risposta(500, { esito: 'errore_telefoni' });
+    }
+    if (!persona) return risposta(404, { esito: 'persona_sconosciuta' });
+    if (!persona.attiva) return risposta(409, { esito: 'persona_disattivata', persona: firmaDi(persona) });
+    if (!persona.moduli.includes(MODULO)) return risposta(409, { esito: 'persona_senza_sal', persona: firmaDi(persona) });
+    try {
+      const gia = await liste.validazionePerEvento(p.idEvento);
+      if (gia) {
+        const ev = vistaEvento(gia);
+        return risposta(200, { esito: 'ok', gia: true, persona: ev.persona, giratoIl: ev.giratoIl });
+      }
+      const conteggio = await leggiConteggio(chiave);
+      if (!conteggio) return risposta(404, { esito: 'conteggio_non_trovato' });
+      if (!STATI_LAVORABILI.includes(conteggio.stato)) return risposta(409, { esito: 'conteggio_non_lavorabile', stato: conteggio.stato });
+      const eventi = (await liste.validazioniPer([chiave])).righe.map(vistaEvento);
+      const prima = giroA(eventi, chiave, persona.id);
+      if (prima) return risposta(409, { esito: 'gia_girato', persona: firmaDi(persona), giratoIl: prima.giratoIl });
+      const adesso = new Date(ora()).toISOString();
+      await liste.scriviValidazione({
+        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: persona.id, Persona: firmaDi(persona), Nota: n.nota,
+        Quando: adesso, GiratoDa: c.firma || 'Amministratore', GiratoIl: adesso, Dispositivo: d.impronta,
+      });
+      log.accesso(`gira da=${JSON.stringify(c.firma || '')} a=${persona.id} chiave=${JSON.stringify(chiave)}`);
+      return risposta(200, { esito: 'ok', persona: firmaDi(persona), giratoIl: adesso });
+    } catch (e) {
+      return guasto(e, log, 'gira');
+    }
+  }
+
+  // --- valida e valida-verdi ----------------------------------------------------------
+  // Il conteggio di una validazione: accesso, stato, righe ed eventi già letti.
+  async function perValidare(c, chiaveConteggio) {
+    const accesso = await accessoAlConteggio(c, chiaveConteggio);
+    if (!accesso.ok) return { rifiuto: risposta(403, { esito: 'non_girato' }) };
+    const conteggio = await leggiConteggio(chiaveConteggio);
+    if (!conteggio) return { rifiuto: risposta(404, { esito: 'conteggio_non_trovato' }) };
+    if (!STATI_LAVORABILI.includes(conteggio.stato)) return { rifiuto: risposta(409, { esito: 'conteggio_non_lavorabile', stato: conteggio.stato }) };
+    return { accesso, conteggio };
+  }
+
+  async function valida(d, c, log) {
+    // La validazione si firma: serve una persona.
+    if (!c.registrato) return risposta(403, { esito: 'dispositivo_non_registrato' });
+    const p = d.parametri || {};
+    const chiave = String(p.chiave || '');
+    if (!chiaveRigaValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    if (!ESITI_VALIDAZIONE.includes(p.esito)) return risposta(400, { esito: 'esito_mancante' });
+    if (!ID_EVENTO.test(String(p.idEvento || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
+    const n = notaDi(p, p.esito === 'Non va bene');
+    if (n.rifiuto) return n.rifiuto;
+    try {
+      const gia = await liste.validazionePerEvento(p.idEvento);
+      if (gia) return risposta(200, { esito: 'ok', gia: true, quando: vistaEvento(gia).quando });
+      const v = await perValidare(c, conteggioDellaRiga(chiave));
+      if (v.rifiuto) return v.rifiuto;
+      const righe = (await liste.righeDi(v.conteggio.chiave)).righe.map(vistaRiga);
+      const riga = righe.find(x => x.chiave === chiave);
+      if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
+      if (riga.sospesa) return risposta(409, { esito: 'riga_sospesa' });
+      const adesso = new Date(ora()).toISOString();
+      const g = v.accesso.giro;
+      await liste.scriviValidazione({
+        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: p.esito, Nota: n.nota,
+        Quando: adesso, GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+      });
+      log.accesso(`valida persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiave)} esito=${JSON.stringify(p.esito)}`);
+      return risposta(200, { esito: 'ok', quando: adesso });
+    } catch (e) {
+      return guasto(e, log, 'valida');
+    }
+  }
+
+  // «Va bene per tutte le verdi»: un evento «Va bene» per ogni riga verde ancora
+  // senza validazione. L'app manda gli idEvento (uno per riga): una richiesta
+  // ripetuta non raddoppia, perché un idEvento già scritto si salta.
+  async function validaVerdi(d, c, log) {
+    if (!c.registrato) return risposta(403, { esito: 'dispositivo_non_registrato' });
+    const p = d.parametri || {};
+    const chiave = String(p.chiave || '');
+    if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    const chieste = Array.isArray(p.eventi) ? p.eventi : null;
+    if (!chieste || chieste.length === 0 || chieste.length > MAX_VERDI
+      || chieste.some(x => !x || !chiaveRigaValida(String(x.chiaveRiga || '')) || conteggioDellaRiga(x.chiaveRiga) !== chiave || !ID_EVENTO.test(String(x.idEvento || '')))) {
+      return risposta(400, { esito: 'payload_incompleto', campo: 'eventi' });
+    }
+    try {
+      const v = await perValidare(c, chiave);
+      if (v.rifiuto) return v.rifiuto;
+      const righe = new Map((await liste.righeDi(chiave)).righe.map(vistaRiga).map(x => [x.chiave, x]));
+      const eventi = (await liste.validazioniPer([...righe.keys()])).righe.map(vistaEvento);
+      const ultime = ultimeValidazioni(eventi);
+      const scritti = new Set(eventi.map(x => x.idEvento));
+      const g = v.accesso.giro;
+      let scritte = 0; let gia = 0; let saltate = 0;
+      const fatte = new Set();
+      for (const x of chieste) {
+        const r = righe.get(x.chiaveRiga);
+        if (scritti.has(x.idEvento)) { gia += 1; continue; }
+        if (!r || r.esito !== 'Verde' || r.sospesa || ultime.has(r.chiave) || fatte.has(r.chiave)) { saltate += 1; continue; }
+        await liste.scriviValidazione({
+          Title: x.idEvento, ChiaveRiga: r.chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: 'Va bene', Nota: '',
+          Quando: new Date(ora()).toISOString(), GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+        });
+        fatte.add(r.chiave);
+        scritte += 1;
+      }
+      log.accesso(`valida-verdi persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)} scritte=${scritte} gia=${gia} saltate=${saltate}`);
+      return risposta(200, { esito: 'ok', scritte, gia, saltate });
+    } catch (e) {
+      return guasto(e, log, 'valida-verdi');
+    }
+  }
+
+  // --- bozza --------------------------------------------------------------------------
+  async function bozza(d, c, log) {
+    if (!sv(c)) return risposta(403, { esito: 'non_supervisore' });
+    const chiave = String((d.parametri || {}).chiave || '');
+    if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    try {
+      const conteggio = await leggiConteggio(chiave);
+      if (!conteggio) return risposta(404, { esito: 'conteggio_non_trovato' });
+      const aperta = ultimaRichiesta((await liste.richiesteDi(chiave)).righe);
+      // Una sola richiesta Nuova o Presa per conteggio: una ripetuta risponde con quella.
+      if (richiestaAperta(aperta)) return risposta(200, { esito: 'ok', gia: true, richiesta: aperta });
+      const righe = (await liste.righeDi(chiave)).righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiave);
+      const ultime = ultimeValidazioni((await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento));
+      const s = statoBozza(conteggio, righe, ultime);
+      if (!s.pronto) return risposta(409, { esito: 'bozza_non_pronta', motivo: s.motivo, mancanti: s.mancanti, daRivedere: s.daRivedere, stato: conteggio.stato });
+      const adesso = new Date(ora()).toISOString();
+      const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' });
+      log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
+      return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
+    } catch (e) {
+      return guasto(e, log, 'bozza');
+    }
+  }
+
+  // --- verifica (consegna §2, «Primo compito») --------------------------------------
+  // Le quattro liste si leggono? E, solo sulle gemelle e solo se chiesto, si
+  // scrivono? Le righe di prova hanno nomi riconoscibili, per toglierle a mano:
+  // in ValidazioniSalProva `ChiaveRiga` «verifica-app», in RichiesteGiroSalProva
+  // Title «verifica-app» con Stato «Rifiutata» (il PC 24/7 prende solo le Nuova).
+  async function verifica(d, c, log) {
+    if (!sv(c)) return risposta(403, { esito: 'non_supervisore' });
+    const scrivi = (d.parametri || {}).scrivi === true;
+    if (scrivi && liste.modalita !== 'prova') return risposta(409, { esito: 'solo_gemelle' });
+    const esiti = {};
+    const prova = async (nome, fn) => {
+      try {
+        const r = await fn();
+        esiti[nome] = { ok: true, ...(r === undefined ? {} : { righe: r }) };
+      } catch (e) {
+        log.registra(`verifica ${nome}`, e);
+        esiti[nome] = { ok: false, caso: causaErroreSal(e), ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}) };
+      }
+    };
+    await prova('conteggi', async () => (await liste.conteggiRecenti()).righe.length);
+    await prova('righe', async () => {
+      const k = (await liste.conteggiRecenti()).righe.map(x => String(x.Title))[0];
+      return k ? (await liste.righeDi(k)).righe.length : 0;
+    });
+    await prova('validazioni', async () => (await liste.validazioniUltime()).righe.length);
+    await prova('richieste', async () => (await liste.richiesteUltime()).righe.length);
+    if (scrivi) {
+      const adesso = new Date(ora()).toISOString();
+      await prova('scrittura_validazioni', async () => {
+        await liste.scriviValidazione({ Title: String((d.parametri || {}).idEvento || `verifica-${ora()}`).slice(0, 80), ChiaveRiga: 'verifica-app', IdPersona: c.persona ? c.persona.id : 'scorta', Persona: c.firma || 'Amministratore', Nota: 'prova di scrittura dell\'app, da togliere', Quando: adesso, Dispositivo: d.impronta });
+      });
+      await prova('scrittura_richieste', async () => {
+        await liste.scriviRichiesta({ Title: 'verifica-app', Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Rifiutata' });
+      });
+    }
+    log.accesso(`verifica modalita=${liste.modalita} scrivi=${scrivi} ${JSON.stringify(esiti)}`);
+    return risposta(200, { esito: 'ok', modalita: liste.modalita, liste: liste.nomi, verifiche: esiti });
+  }
+
+  async function gestisci(dati, { registra = () => {}, accesso = () => {} } = {}) {
+    const log = { registra, accesso };
+    const c = await chi(dati, log);
+    if (c.rifiuto) return c.rifiuto;
+    const ctx = c.contesto;
+    switch (dati.azione) {
+      case 'elenco': return elenco(dati, ctx, log);
+      case 'conta': return conta(dati, ctx, log);
+      case 'scheda': return scheda(dati, ctx, log);
+      case 'persone': return persone(dati, ctx, log);
+      case 'gira': return gira(dati, ctx, log);
+      case 'valida': return valida(dati, ctx, log);
+      case 'valida-verdi': return validaVerdi(dati, ctx, log);
+      case 'bozza': return bozza(dati, ctx, log);
+      default: return verifica(dati, ctx, log);
+    }
+  }
+
+  return { gestisci };
+}
