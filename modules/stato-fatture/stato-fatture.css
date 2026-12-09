@@ -38,6 +38,7 @@
 }
 .sf-etichetta-testo { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .sf-conta { margin: 10px 4px 0; font-weight: 650; }
+.sf-prime { margin: 4px 4px 0; font-size: 15px; color: var(--app-testo-2, inherit); }
 
 .sf-riga {
   background: var(--carta);

@@ -21,7 +21,7 @@
 //     «Fornitore», «Cerca» pieno; sotto la riga del cantiere principale;
 //   - Invio nel campo con 2 lettere: la frase delle 3 lettere, nessuna
 //     richiesta; con «Alfa»: una richiesta `cerca` con fornitore Alfa;
-//   - 3 righe, «3 fatture, ce ne sono altre», «Le fatture si aprono solo dalla
+//   - 3 righe, «3 fatture» e «Sono le prime 3: restringi la ricerca.», «Le fatture si aprono solo dalla
 //     rete dell'ufficio.»; 6 intestazioni più la colonna azione da 186 px;
 //     «Data ↓» (aria-sort descending), le altre ↕; righe alte 64;
 //     importo allineato a destra, cifre tabellari;
@@ -321,6 +321,7 @@ module.exports = {
           const th = [...document.querySelectorAll('#sf-intestazioni th')];
           return {
             conta: document.querySelector('#sf-conta').textContent.trim(),
+            prime: (document.querySelector('#sf-prime:not(.nascosto)') || { textContent: '' }).textContent.trim(),
             ufficio: document.querySelector('#sf-solo-ufficio').textContent.trim(),
             intestazioni: th.map(x => x.textContent.replace(/\s+/g, ' ').trim()),
             sort: th.map(x => x.getAttribute('aria-sort') || ''),
@@ -336,7 +337,7 @@ module.exports = {
         });
         let tab = await leggi();
         registro.dice('tabella', tab);
-        registro.controlla('«3 fatture, ce ne sono altre» e la riga dell’ufficio', tab.conta === '3 fatture, ce ne sono altre' && tab.ufficio === 'Le fatture si aprono solo dalla rete dell\'ufficio.', tab.conta);
+        registro.controlla('«3 fatture» e sotto «Sono le prime 3: restringi la ricerca.» (SF11), e la riga dell’ufficio', tab.conta === '3 fatture' && tab.prime === 'Sono le prime 3: restringi la ricerca.' &&tab.ufficio === 'Le fatture si aprono solo dalla rete dell\'ufficio.', tab.conta);
         registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo ↕, Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
         registro.controlla('«Data» ordinata (aria-sort descending), le altre no', tab.sort.join(',') === ',,descending,,,,', tab.sort.join(','));
         registro.controlla('colonna azione da 186 px', Math.abs(tab.azione - 186) <= 1, String(tab.azione));

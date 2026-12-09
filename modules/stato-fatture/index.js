@@ -58,6 +58,22 @@ function assicuraStile() {
 
 // --- Piccoli aiuti --------------------------------------------------------------
 const dataIt = iso => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+// Il conteggio dei risultati e, se ce ne sono altri, la frase decisa (SF11,
+// Decisione testi del 08/12/2026 23:38) sotto: «Sono le prime 50: restringi la
+// ricerca.». Dopo «Altre» il numero segue le righe mostrate.
+export function frasiConteggio(mostrate, continua) {
+  return {
+    conta: mostrate === 0 ? 'Nessuna fattura con questi filtri.' : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}`,
+    prime: continua ? `Sono le prime ${mostrate}: restringi la ricerca.` : '',
+  };
+}
+export function scriviConteggio(el, mostrate, continua) {
+  const f = frasiConteggio(mostrate, continua);
+  el.querySelector('#sf-conta').textContent = f.conta;
+  const prime = el.querySelector('#sf-prime');
+  if (prime) { prime.textContent = f.prime; prime.classList.toggle('nascosto', !f.prime); }
+}
+
 // Col punto delle migliaia anche a quattro cifre: `4.180,50 €`, `-1.234,00 €`
 // (Francesco, 04/12/2026). In italiano il browser non raggruppa da solo le
 // cifre a quattro posti: serve `useGrouping: 'always'`.
@@ -246,7 +262,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     vistaRicercaPc(el, info, {
       // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
       ...aiuti(),
-      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
       testa, amministra, ricorda, apriScheda: apriDallaRicerca,
@@ -350,6 +366,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
           <p id="sf-conta" class="sf-conta"></p>
+          <p id="sf-prime" class="sf-prime tenue nascosto"></p>
           <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </section>
         <div id="sf-elenco"></div>
@@ -389,8 +406,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         b.dataset.collegato = '1';
         b.addEventListener('click', () => apriDallaRicerca(b.dataset.chiave));
       }
-      el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
-        : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      scriviConteggio(el, mostrate, r.continua);
       el.querySelector('#sf-coda').innerHTML = r.continua
         ? '<button class="btn btn-secondario" id="sf-altre" type="button">Altre</button>' : '';
       const altre = el.querySelector('#sf-altre');

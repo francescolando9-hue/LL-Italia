@@ -124,6 +124,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       <div id="sf-risultati" class="nascosto" aria-live="polite">
         <div class="sf-pc-meta">
           <p id="sf-conta" class="sf-conta"></p>
+          <p id="sf-prime" class="sf-prime tenue nascosto"></p>
           <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </div>
         <div class="sf-pc-corpo" id="sf-corpo">
@@ -413,8 +414,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       el.querySelector('#sf-risultati').classList.remove('nascosto');
       disegnaTabella();
       el.querySelector('#sf-tabella').classList.toggle('nascosto', righe.length === 0);
-      el.querySelector('#sf-conta').textContent = righe.length === 0 ? 'Nessuna fattura con questi filtri.'
-        : `${righe.length} ${righe.length === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      c.scriviConteggio(el, righe.length, r.continua);
       // Dalla 0.61.0 da PC le fatture si aprono dentro l'app, dalla funzione: la
       // riga su dove si aprono (ufficio, account) non serve più. Resta al telefono.
       // Si scrive (o si toglie) solo per le righe che tengono il collegamento.

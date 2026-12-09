@@ -512,7 +512,7 @@ module.exports = {
       });
       const conta = document.querySelector('#sf-conta');
       const riga = document.querySelector('#sf-solo-ufficio');
-      return { righe: righe.length, con: con.length, misure, riga: riga ? riga.textContent : '', dopoConta: Boolean(conta && riga && conta.nextElementSibling === riga) };
+      return { righe: righe.length, con: con.length, misure, riga: riga ? riga.textContent : '', dopoConta: Boolean(conta && riga && (conta.nextElementSibling === riga || (conta.nextElementSibling.id === 'sf-prime' && conta.nextElementSibling.nextElementSibling === riga))), prime: (document.querySelector('#sf-prime:not(.nascosto)') || { textContent: '' }).textContent.trim() };
     });
     registro.dice('«Apri la fattura»', `${apriFattura.con} righe su ${apriFattura.righe}; prima: ${JSON.stringify(apriFattura.misure[0])}`);
     registro.controlla('«Apri la fattura» solo sulle righe con la copia leggibile (né tutte né nessuna)', apriFattura.con > 0 && apriFattura.con < apriFattura.righe, `${apriFattura.con} su ${apriFattura.righe}`);
@@ -527,6 +527,7 @@ module.exports = {
     registro.controlla('nessun pulsante con un indirizzo che non sia http o https', cattivi.length === 0, cattivi.join(' | '));
     const pagata = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText).find(t => /Pagata/.test(t)) || '');
     registro.controlla('una riga pagata dice «pagata il …»', /pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata), pagata.replace(/\s+/g, ' '));
+    registro.controlla('SF11: sotto «50 fatture», «Sono le prime 50: restringi la ricerca.»', apriFattura.prime === 'Sono le prime 50: restringi la ricerca.', apriFattura.prime);
     await A.pagina.click('#sf-altre');
     await aiuto.attendi(A.pagina, () => document.querySelectorAll('#sf-elenco .sf-riga').length === 100, '100 righe dopo «Altre»', 20000);
     righe = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.length);
