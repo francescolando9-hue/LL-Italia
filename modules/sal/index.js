@@ -140,6 +140,7 @@ function vista(el, sotto, parametri) {
 }
 
 // --- Elenco (§3.1) ----------------------------------------------------------------------
+const SENZA = 'senza';
 function elenco(el, ancora, pc, parametri) {
   const filtro = {
     cantiere: (parametri && parametri.get && parametri.get('cantiere')) || '',
@@ -157,7 +158,9 @@ function elenco(el, ancora, pc, parametri) {
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || String(a).localeCompare(String(b), 'it');
     });
     const regola = filtri.find(f => f.id === filtro.stato);
-    const righe = dati.conteggi.filter(c => (!filtro.cantiere || c.commessa === filtro.cantiere) && regola.vale(c));
+    // I conteggi senza commessa hanno nel filtro il valore SENZA, non il vuoto di «Tutti».
+    const valoreDi = c => c || SENZA;
+    const righe = dati.conteggi.filter(c => (!filtro.cantiere || valoreDi(c.commessa) === filtro.cantiere) && regola.vale(c));
     const daGuardare = sv && dati.daGuardare > 0 && filtro.stato !== 'da-guardare'
       ? `<div class="avviso avviso-attenzione sal-da-guardare" id="sal-avviso-da-guardare" role="status"><span>${dati.daGuardare === 1 ? 'C\'è 1 conteggio da guardare.' : `Ci sono ${dati.daGuardare} conteggi da guardare.`}</span>
         <a class="btn btn-secondario btn-piccolo" href="${ROTTA}?stato=da-guardare">Mostrali</a></div>` : '';
@@ -168,7 +171,7 @@ function elenco(el, ancora, pc, parametri) {
       ${daGuardare}
       <div class="sal-testa">
         <label class="sal-filtro"><span class="sal-k">Cantiere</span><select id="sal-filtro-cantiere" aria-label="Cantiere">
-          <option value="">Tutti</option>${commesse.map(c => `<option value="${e(c)}"${c === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
+          <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         <label class="sal-filtro"><span class="sal-k">Stato</span><select id="sal-filtro-stato" aria-label="Stato">
           ${filtri.map(f => `<option value="${f.id}"${f.id === filtro.stato ? ' selected' : ''}>${e(f.titolo)}</option>`).join('')}</select></label>
       </div>
