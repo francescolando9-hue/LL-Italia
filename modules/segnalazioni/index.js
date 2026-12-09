@@ -29,6 +29,7 @@ import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
+import { riquadroRiepilogo, MASSIME_RIGHE } from '../../core/home.js';
 import { creaVistaPc } from './da-pc.js';
 import { OPERATORI } from '../../core/operatori.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
@@ -290,34 +291,80 @@ async function statoAttuale() {
 // che ti servono», senza scorrere).
 let ultimaRilettura = 0;
 
-export async function inCima(el, { pc = false } = {}) {
+export async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   assicuraStile();
   const disegna = async () => {
     if (!configurato() || !io()) { el.innerHTML = ''; return; }
     const { elenco, segnalazioni } = await statoAttuale();
     if (!el.isConnected) return;
-    const mie = toccanoA(segnalazioni, io());
-    // Da PC (dalla 0.54.0): sotto, sempre, «Aperte nei tuoi cantieri»; senza niente
-    // che ti tocchi, sopra c'è il riquadro piccolo «Niente tocca a te».
+    // Da PC (dalla 0.63.0, consegna §11) una zona per volta: «Tocca a te», le
+    // segnalazioni che hai passato tu, «Aperte nei tuoi cantieri». «Niente tocca
+    // a te» lo mette la shell quando nessun modulo ha niente in «Tocca a te».
     if (pc) {
-      el.innerHTML = `${mie.length === 0 ? riquadroNienteToccaATe()
-        : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true })}${riquadroAperteNeiCantieri(segnalazioni, io())}`;
+      if (zona === 'tocca') {
+        const mie = toccanoA(segnalazioni, io());
+        el.innerHTML = mie.length === 0 ? ''
+          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true });
+      } else if (zona === 'girato') {
+        el.innerHTML = riquadroPassateDaTe(passateDa(segnalazioni, io()));
+      } else if (zona === 'cantieri') {
+        el.innerHTML = riquadroAperteNeiCantieri(segnalazioni, io());
+      }
       return;
     }
+    const mie = toccanoA(segnalazioni, io());
     if (mie.length === 0) { el.innerHTML = ''; return; }
     el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl });
   };
+  // Da PC le zone sono tre riquadri dello stesso elenco: una lettura dal server
+  // le ridisegna tutte (prima lo rileggeva chi la chiedeva per primo, e gli
+  // altri restavano col vecchio).
+  disegnatori.set(el, disegna);
   await disegna();
   if (configurato() && navigator.onLine && Date.now() - ultimaRilettura > RILETTURA_MINIMA_MS) {
     ultimaRilettura = Date.now();
     try {
       await invio.leggiElenco();
-      if (el.isConnected) await disegna();
+      for (const [dove, ridisegna] of [...disegnatori]) {
+        if (dove.isConnected) await ridisegna();
+        else disegnatori.delete(dove);
+      }
     } catch {
       // Senza rete o col server che non risponde resta l'ultimo elenco letto,
       // con la sua ora: è quello che c'è, e lo si dice.
     }
   }
+  return Boolean(configurato() && io());
+}
+const disegnatori = new Map();
+
+// --- Da PC, «Hai girato tu»: le segnalazioni che hai passato (dalla 0.63.0) ------
+// Consegna §11: «quello che la persona ha passato o girato ad altri e che è
+// ancora aperto, con chi lo ha adesso e da quanti giorni». Dall'elenco che il
+// server già manda (niente dati nuovi): aperte, l'ultimo passo è tuo e ce l'ha
+// un altro. Se dopo di te l'ha passata qualcun altro, l'ultimo passo non è più
+// tuo e qui non c'è: la palla non l'hai più girata tu. Più vecchie in cima.
+export function passateDa(segnalazioni, nome) {
+  if (!nome) return [];
+  return segnalazioni
+    .filter(s => s.stato === 'Aperta' && s.ultimoOperatore === nome && s.toccaA && s.toccaA !== nome)
+    .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
+}
+
+export function riquadroPassateDaTe(passate) {
+  return riquadroRiepilogo({
+    id: 'segnalazioni-passate',
+    titolo: 'Segnalazioni che hai passato',
+    // «Vedi tutte» apre l'elenco di tutte le aperte: un filtro «passate da me»
+    // nel modulo non c'è ancora (scritto nel ritorno).
+    tutte: ROTTA,
+    righe: passate.map(s => ({
+      href: `${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}`,
+      titolo: titoloDi(s),
+      sotto: `${etichettaCantiere(s.commessa)} · ${luogo(s)} · ce l'ha ${s.toccaA}`,
+      giorni: urgenzaDi(s).giorni,
+    })),
+  });
 }
 
 // --- Il riquadro «Tocca a te» (dalla 0.49.0) ------------------------------------
@@ -405,8 +452,15 @@ const titoloAltre = (n, ferme) => (ferme === 0
 export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {}) {
   let visibili = mie;
   let altre = [];
-  // Da PC (`tutte`) c'è lo spazio: tutte le segnalazioni, raggruppate per
-  // cantiere, senza la riga «Altre N segnalazioni» del telefono.
+  // Da PC (`tutte`) c'è lo spazio: le segnalazioni raggruppate per cantiere,
+  // senza la riga «Altre N segnalazioni» del telefono. Dalla 0.63.0 (consegna
+  // §11, punto 2) al massimo MASSIME_RIGHE, le più ferme, e «Vedi tutte (N)»
+  // che apre l'elenco filtrato su «Tocca a te».
+  let vediTutte = '';
+  if (id && tutte && mie.length > MASSIME_RIGHE) {
+    visibili = [...mie].sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b))).slice(0, MASSIME_RIGHE);
+    vediTutte = `<a class="rie-tutte" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me">Vedi tutte (${mie.length})</a>`;
+  }
   if (id && !tutte) {
     const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
       .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
@@ -426,21 +480,13 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
+      ${vediTutte}
       ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto'}</p>` : ''}
     </section>`;
 }
 
-// Da PC, senza segnalazioni che ti toccano (dalla 0.54.0): un riquadro piccolo,
-// alto quanto il suo contenuto, con la spunta (disegnata, con la parola: il
-// colore non è l'unico segno). Il link «N segnalazioni aperte nei tuoi cantieri»
-// della 0.53.0 non c'è più: lo sostituisce l'elenco «Aperte nei tuoi cantieri».
-export function riquadroNienteToccaATe() {
-  return `
-    <section class="segn-tocca segn-niente" id="tocca-a-te-vuoto">
-      <svg class="segn-niente-spunta" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 21l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <h2>Niente tocca a te</h2>
-    </section>`;
-}
+// Da PC, senza segnalazioni che ti toccano: dalla 0.63.0 «Niente tocca a te» lo
+// disegna la shell (core/home.js), perché in «Tocca a te» ci sono anche altri moduli.
 
 // Da PC, in Home sotto «Tocca a te» (dalla 0.54.0): un elenco per cantiere, col
 // nome e il numero di segnalazioni aperte; ogni riga porta all'elenco filtrato
@@ -1596,6 +1642,8 @@ export default {
     if (configurato()) invio.avvia();
   },
   inCima,
+  // Da PC (dalla 0.63.0) le tre zone della Home: core/home.js.
+  zoneDaPc: ['tocca', 'girato', 'cantieri'],
   // Le pagine che da PC hanno un'altra forma (elenco e scheda affiancati): passando i
   // 1024 px solo queste si ridisegnano. «Nuova» e le impostazioni restano com'erano.
   cambiaConLoSchermo(hash) {
