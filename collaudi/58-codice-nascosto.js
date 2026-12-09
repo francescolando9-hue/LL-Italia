@@ -68,6 +68,9 @@ module.exports = {
     for (const f of frasi) {
       registro.controlla(`${f.nome}: la frase senza codice, il codice a parte`, f.frase && !CODICE.test(f.frase) && Boolean(f.tecnico), `«${f.frase}» · title «${f.tecnico}»`);
     }
+    // Revisore 0.62.0, bloccante 3: «ad» anche in «Già girata».
+    const giaGirata = await p.evaluate(async () => (await import('./modules/stato-fatture/servizio.js')).fraseCorta({ caso: 'gia_girata', persona: 'Andrea Inventato', giratoIl: '2026-12-01' }));
+    registro.controlla('«Già girata ad Andrea Inventato il 01/12/2026.»', String(giaGirata).startsWith('Già girata ad Andrea Inventato il 01/12/2026'), String(giaGirata));
 
     registro.titolo('Gestionale, elenco che non si legge (G9)');
     const g9 = await p.evaluate(async () => {

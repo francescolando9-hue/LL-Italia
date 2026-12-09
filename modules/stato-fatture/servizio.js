@@ -17,6 +17,7 @@ import { accessoServer } from '../../core/storico-server.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata, inBase64Url } from '../../core/chiave-telefono.js';
 import { testoDaFirmare } from './firma.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
+import { aDavanti } from '../../core/parole.js';
 
 const CHIAVE_STATO = 'llitalia.statoFatture';
 const SCADENZA_MS = 20000;
@@ -104,7 +105,7 @@ export const FRASI = {
   persona_sconosciuta: 'Questa persona non si trova: aggiorna l\'elenco.',
   persona_disattivata: '{persona} non è attiva: scegli un\'altra persona.',
   persona_senza_validazione: '{persona} non ha la validazione delle fatture: scegli un\'altra persona.',
-  gia_girata: 'Già girata a {persona} il {giratoIl}.',
+  gia_girata: 'Già girata {a} {persona} il {giratoIl}.',
   fattura_non_trovata: 'Questa fattura non è più nell\'elenco: aggiorna l\'elenco.',
   esito_mancante: 'Scegli Va bene, Da rivedere o Non va bene.',
   nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
@@ -143,6 +144,8 @@ export function fraseDi(errore) {
   // Dalla 0.60.0 anche la persona e il giorno del giro (`gia_girata`).
   const giorno = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
   const testo = FRASI[caso].replace('{cercato}', () => String((errore && errore.cercato) || '').slice(0, 60))
+    // «ad» davanti a un nome in «a» (core/parole.js), prima del nome.
+    .replace('{a}', () => aDavanti(String((errore && errore.persona) || '')))
     .replace('{persona}', () => String((errore && errore.persona) || 'Questa persona').slice(0, 80))
     .replace('{giratoIl}', () => giorno(errore && errore.giratoIl) || 'un giorno precedente');
   const fatti = [tecnico, errore && errore.quanti ? `${errore.quanti} nomi` : ''].filter(Boolean).join(', ');

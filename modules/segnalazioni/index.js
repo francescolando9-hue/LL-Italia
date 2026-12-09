@@ -1188,7 +1188,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       : interventi.map(i => `
         <li>
           <strong>${NOMI_AZIONE[i.azione] || scappaHtml(i.azione)}</strong>
-          ${i.azione === 'passaggio' || (i.azione !== 'chiusura' && i.azione !== 'foto' && i.passaA) ? ` a ${scappaHtml(i.passaA || '')}` : ''}
+          ${i.azione === 'passaggio' || (i.azione !== 'chiusura' && i.azione !== 'foto' && i.passaA) ? ` ${aDavanti(i.passaA)} ${scappaHtml(i.passaA || '')}` : ''}
           · ${scappaHtml(i.operatore || '')} · ${dataLeggibile(i.data)}
           ${i.testo ? `<br><span>${scappaHtml(i.testo)}</span>` : ''}
           ${Number(i.numeroFoto) ? `<br><span class="tenue segn-foto-passo">${i.numeroFoto} foto</span>` : ''}

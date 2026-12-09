@@ -261,7 +261,11 @@ export function creaIdentita({
   }
 
   async function salvaPersona(p) {
-    await persone.scrivi('persone', p.id, versoRiga(p));
+    // Una persona nuova (nessuna riga) nasce col Magazzino acceso, come le
+    // seminate: lo spegne poi chi amministra (revisore 0.62.0, bloccante 1).
+    const nuova = !(await persone.leggi('persone', p.id));
+    const moduli = nuova && p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [...p.moduli, 'magazzino'] : p.moduli;
+    await persone.scrivi('persone', p.id, versoRiga({ ...p, moduli }));
   }
 
   // --- Dispositivi, con la migrazione dalla tabella dello Stato fatture

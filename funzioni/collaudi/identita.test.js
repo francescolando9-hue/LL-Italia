@@ -147,6 +147,12 @@ test('magazzino: acceso per le persone già in tabella; spento da chi amministra
   assert.deepEqual(spenta.moduli, ['bolle', 'segnalazioni']);
   await env.identita.salvaPersona({ ...spenta, moduli: [...spenta.moduli, 'magazzino'] });
   assert.ok((await env.identita.persona('prova-vecchia')).moduli.includes('magazzino'));
+  // Persona creata dal gestionale (moduli: []): nasce col Magazzino acceso
+  // (revisore, bloccante 1); un servizio nuovo no.
+  await env.identita.salvaPersona({ id: 'persona-creata', nome: 'Persona creata', ufficio: '', tipo: 'persona', moduli: [], ruoli: [], filtroFatture: '', attiva: true });
+  assert.ok((await env.identita.persona('persona-creata')).moduli.includes('magazzino'));
+  await env.identita.salvaPersona({ id: 'servizio-creato', nome: 'Servizio creato', ufficio: '', tipo: 'servizio', moduli: [], ruoli: [], filtroFatture: '', attiva: true });
+  assert.ok(!(await env.identita.persona('servizio-creato')).moduli.includes('magazzino'));
   // Tabella nuova, seminata: le persone attive lo hanno, i servizi no.
   const nuovo = ambiente();
   const tutte = await nuovo.identita.elencoPersone();

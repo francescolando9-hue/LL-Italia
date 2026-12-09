@@ -265,8 +265,9 @@ async function inviaSingola(record) {
     });
   } catch (errore) {
     if (errore && errore.name === 'AbortError') throw new Error(messaggioScaduto());
+    // C19 (revisore 0.62.0, bloccante 2): il motivo tecnico fuori dal video.
     throw new Error(navigator.onLine
-      ? 'Invio bloccato: nessuna risposta dall’indirizzo (rete assente o CORS)'
+      ? nascondiTecnico(FRASE_SERVIZIO_NON_RISPONDE, 'nessuna risposta dall’indirizzo: rete assente o CORS')
       : 'Rete non disponibile');
   }
   const esito = await leggiEsito(risposta);
@@ -293,8 +294,8 @@ async function inviaSingola(record) {
     // e in console (core/tecnico.js). Le frasi sono quelle della riga in errore
     // di «Oggi» (core/riga-errore.js, Designer 09/12 01:41): servizio che non
     // risponde (5xx) e richiesta non accettata (il resto).
-    const tecnico = `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}${spiegazioneStato(risposta.status)}`;
-    if (quale) throw new Error(nascondiTecnico(`Errore del server${quale}.`, tecnico));
+    // Il to do: cosa non è riuscito va nel tecnico, non a video (revisore 0.62.0, bloccante 2).
+    const tecnico = `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}${quale}${spiegazioneStato(risposta.status)}`;
     throw new Error(nascondiTecnico(risposta.status >= 500 ? FRASE_SERVIZIO_NON_RISPONDE : FRASE_NON_ACCETTATA, tecnico));
   }
   let id = null;
