@@ -249,7 +249,6 @@ export function attesaDelPasso(record, elementi) {
 // Le frasi di C19 (Francesco, 09/12/2026, «Frase per caso, codice nascosto»).
 // Lette da una fonte sola (revisore 0.62.0, punto 6): core/tecnico.js e la
 // riga in errore di «Oggi» (core/riga-errore.js).
-export { FRASE_ELENCO_NON_AGGIORNATO };
 export const FRASE_SERVIZIO_NON_RISPONDE = FRASI_RIGA.servizioNonRisponde();
 export const FRASE_NON_ACCETTATA = FRASI_RIGA.nonAccettata();
 
@@ -286,7 +285,7 @@ async function inviaSingola(record) {
     if (errore && errore.name === 'AbortError') throw new Error(messaggioScaduto());
     // C19 (revisore 0.62.0, bloccante 2): il motivo tecnico fuori dal video.
     throw new Error(navigator.onLine
-      ? nascondiTecnico(FRASE_SERVIZIO_NON_RISPONDE, 'nessuna risposta dall’indirizzo: rete assente o CORS')
+      ? nascondiTecnico(FRASI_RIGA.nessunaRisposta(), 'nessuna risposta dall’indirizzo: rete assente o CORS')
       : 'Rete non disponibile');
   }
   const esito = await leggiEsito(risposta);

@@ -69,7 +69,7 @@ export function avvisaFotoNonCaricate(contenitore, dove) {
     return;
   }
   const caso = mancanti[0].dataset.caso;
-  if (avviso && avviso.dataset.caso === caso) return;
+  if (avviso && avviso.dataset.caso === caso && avviso.dataset.mancanti === String(mancanti.length)) return;
   if (!avviso) {
     avviso = document.createElement('div');
     avviso.className = 'avviso avviso-attenzione segn-foto-avviso';
@@ -77,9 +77,26 @@ export function avvisaFotoNonCaricate(contenitore, dove) {
     contenitore.before(avviso);
   }
   avviso.dataset.caso = caso;
-  avviso.innerHTML = `<span>${scappaHtml(FRASI_FOTO[caso] || FRASI_FOTO.caso_sconosciuto)}</span>
-    <button type="button" class="btn btn-secondario btn-piccolo segn-foto-riprova">Riprova</button>`;
-  avviso.querySelector('.segn-foto-riprova').addEventListener('click', () => riprovaMiniature(contenitore, dove));
+  avviso.dataset.mancanti = String(mancanti.length);
+  avviso.innerHTML = `<span>${scappaHtml(fraseFotoMancanti(caso, mancanti.length, contenitore.querySelectorAll('.segn-mini').length))}</span>
+    ${DA_RIPROVARE_FOTO.includes(caso) ? '<button type="button" class="btn btn-secondario btn-piccolo segn-foto-riprova">Riprova</button>' : ''}`;
+  const riprova = avviso.querySelector('.segn-foto-riprova');
+  if (riprova) riprova.addEventListener('click', () => riprovaMiniature(contenitore, dove));
+}
+
+// «Riprova» solo dove riprovare può servire (regola 7 del Designer: con
+// «chiedi a Francesco» o «avvisa Francesco», o una foto che non c'è più,
+// nessun comando). Seconda revisione 0.62.0, D1.
+const DA_RIPROVARE_FOTO = ['senza_rete', 'non_raggiungibile', 'lento', 'errore_server', 'errore_lettura_foto'];
+
+// Designer, 09/12 11:20: se ne mancano solo alcune, la frase dice quante.
+function fraseFotoMancanti(caso, mancanti, tutte) {
+  if (caso === 'errore_server' && mancanti < tutte) {
+    return mancanti === 1
+      ? '1 foto non si è caricata per un errore del servizio. Riprova tra poco.'
+      : `${mancanti} foto non si sono caricate per un errore del servizio. Riprova tra poco.`;
+  }
+  return FRASI_FOTO[caso] || FRASI_FOTO.caso_sconosciuto;
 }
 
 async function riprovaMiniature(contenitore, dove) {
@@ -131,7 +148,7 @@ export async function apriIntera(dove, nome, didascalia) {
       <button class="btn btn-primario" type="button" id="intera-indietro">Indietro</button>
       <span class="segn-intera-titolo">${scappaHtml(didascalia)}</span>
     </div>
-    <div class="segn-intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo dal server…</p></div>`;
+    <div class="segn-intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>`;
   document.body.appendChild(velo);
   document.body.classList.add('segn-intera-aperta');
   const questa = { velo, url: null };

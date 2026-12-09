@@ -152,7 +152,7 @@ module.exports = {
     }));
     registro.controlla('3 foto su 30 non arrivano: 3 segni senza testo, 27 foto, un avviso solo con la frase del servizio',
       guasto.avvisi === 1 && guasto.segni === 3 && guasto.testo === '' && guasto.buone === 27
-      && guasto.frase === 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.' && /502/.test(guasto.title), JSON.stringify(guasto));
+      && guasto.frase === '3 foto non si sono caricate per un errore del servizio. Riprova tra poco.' && /502/.test(guasto.title), JSON.stringify(guasto));
     for (const [tema, schema] of [['chiaro', 'light'], ['scuro', 'dark']]) {
       await pagina.emulateMedia({ colorScheme: schema });
       await pagina.evaluate(t => { localStorage.setItem('llitalia.tema', t); document.documentElement.dataset.tema = t; }, tema === 'scuro' ? 'scuro' : 'chiaro');

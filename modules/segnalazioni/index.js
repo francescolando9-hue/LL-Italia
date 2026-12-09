@@ -200,8 +200,14 @@ export function fraseElencoNonAggiornato(ms, errore = null, adesso = new Date())
   const frase = !q ? FRASE_ELENCO_NON_AGGIORNATO
     : q.oggi ? `Elenco non aggiornato: è quello delle ${q.ora}. Riprova tra poco.`
       : `Elenco non aggiornato: è quello del ${q.data} alle ${q.ora}. Riprova tra poco.`;
-  return nascondiTecnico(frase, tecnicoDi(errore && errore.message));
+  // Un errore senza caso (rete, DNS, `Failed to fetch`): il suo messaggio è il tecnico.
+  const messaggio = errore ? String(errore.message || '') : '';
+  return nascondiTecnico(frase, tecnicoDi(messaggio) || (errore && !errore.caso ? messaggio : ''));
 }
+// Seconda revisione 0.62.0, B1: la frase sola vale anche quando la risposta
+// non arriva (rete, DNS, scadenza), non solo per la risposta non 2xx. I casi
+// con una frase propria (identità, configurazione) restano com'erano.
+export const senzaElencoNuovo = errore => Boolean(errore) && (errore.caso === 'elenco_non_aggiornato' || !errore.caso);
 export function fraseElencoAggiornato(ms, adesso = new Date()) {
   const q = quando(ms, adesso);
   return q.oggi ? `Elenco aggiornato alle ${q.ora}` : `Elenco aggiornato il ${q.data} alle ${q.ora}`;
@@ -410,7 +416,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
-      ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto dal server'}</p>` : ''}
+      ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto'}</p>` : ''}
     </section>`;
 }
 
@@ -532,7 +538,7 @@ async function vista(el) {
   } catch (errore) {
     if (!inVista()) return;
     const avviso = el.querySelector('#segn-lettura');
-    if (avviso) avviso.textContent = errore.caso === 'elenco_non_aggiornato'
+    if (avviso) avviso.textContent = senzaElencoNuovo(errore)
       ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore)
       : `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
   }
@@ -566,7 +572,7 @@ function collegaElenco(el, nome, ridisegna) {
       await invio.leggiElenco();
       await ridisegna();
     } catch (errore) {
-      avviso.textContent = errore.caso === 'elenco_non_aggiornato' ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore) : `Elenco non riletto: ${errore.message}.`;
+      avviso.textContent = senzaElencoNuovo(errore) ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore) : `Elenco non riletto: ${errore.message}.`;
     }
   });
   el.querySelectorAll('[data-riprova]').forEach(b => b.addEventListener('click', async () => {
@@ -681,7 +687,7 @@ function badgeStato(p, ids = [p.id]) {
   if (p.stato === 'errore' && p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO) return '<span class="badge badge-coda">In coda</span>';
   return p.stato === 'errore'
     ? `<span class="badge badge-errore">Errore</span> <span class="segn-errore">${scappaHtml(p.ultimoErrore)}</span>
-       <button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`
+       ${p.ultimoErrore === invio.FRASE_NON_ACCETTATA ? '' : `<button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`}`
     : p.stato === 'invio' ? '<span class="badge badge-invio">Invio in corso</span>' : '<span class="badge badge-coda">In coda</span>';
 }
 
@@ -1102,7 +1108,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       ${fotoArrivate > 0 ? `
         <div class="segn-foto-server" id="segn-foto-server">
           <div class="segn-griglia" id="segn-griglia"></div>
-          <p class="tenue" id="segn-foto-esito">Foto in arrivo dal server…</p>
+          <p class="tenue" id="segn-foto-esito">Foto in arrivo…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
         </div>` : ''}`;
   const todoHtml = `
@@ -1377,7 +1383,7 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
     altre.addEventListener('click', () => {
       altre.classList.add('nascosto');
       esito.className = 'tenue';
-      esito.textContent = 'Foto in arrivo dal server…';
+      esito.textContent = 'Foto in arrivo…';
       delete esito.dataset.caso;
       caricaFotoScheda(el, s, false);
     }, { once: true });
@@ -1386,15 +1392,14 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
   if (!griglia.isConnected) return;
   const { totale, escluse, nomi, miniature } = risultato;
   griglia.innerHTML = miniature.map((m, i) => cellaMiniatura(m, i + 1)).join('');
-  const nonVisibili = miniature.filter(m => m.errore).length;
   // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
   const fuori = escluse
     ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo dall'ufficio`
     : '';
   esito.className = 'tenue';
   esito.textContent = totale === 0
-    ? `Sul server non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
-    : `${totale} foto sul server${nonVisibili ? ` · ${nonVisibili} senza anteprima` : ''}${fuori} · tocca una foto per vederla intera.`;
+    ? `Non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
+    : `${totale} foto${fuori} · tocca una foto per vederla intera.`;
   // Le foto che mancano: un avviso solo sopra la griglia (Designer, 09/12 11:00).
   avvisaFotoNonCaricate(griglia, dove);
   const restanti = nomi.slice(miniature.length);

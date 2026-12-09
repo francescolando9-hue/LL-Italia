@@ -107,7 +107,29 @@ module.exports = {
     });
     registro.controlla('miniatura in errore: niente testo, solo il segno; un avviso solo sopra l\'elenco con «Riprova»',
       mini.testiCelle.length === 2 && mini.testiCelle.every(t => t === '') && mini.segni === 2 && mini.avvisi === 1
-      && mini.frase === 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.' && mini.riprova === 1, JSON.stringify(mini));
+      && mini.frase === '2 foto non si sono caricate per un errore del servizio. Riprova tra poco.' && mini.riprova === 1, JSON.stringify(mini));
+    // Designer 11:20: quante ne mancano («1 foto non si è caricata…»); «Le foto…» solo se non ne arriva nessuna.
+    // Revisione 2, D1: «Riprova» solo per i casi che si riprovano (non con «chiedi a Francesco»).
+    const conti = await p.evaluate(async () => {
+      const vista = await import('./core/foto-vista.js');
+      const prova = celle => {
+        const box = document.createElement('div'); const ul = document.createElement('ul'); box.append(ul); document.body.append(box);
+        ul.innerHTML = celle.map((c, i) => `<li>${c.ok ? vista.cellaMiniatura({ nome: `n${i}`, src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, i + 1) : vista.cellaMiniatura({ nome: `n${i}`, errore: c.caso }, i + 1)}</li>`).join('');
+        vista.avvisaFotoNonCaricate(ul, { foto: 'cantiere', commessa: 'MNG' });
+        const a = box.querySelector('.segn-foto-avviso');
+        const r = { frase: a ? a.querySelector('span').textContent : '', riprova: a ? a.querySelectorAll('button').length : 0 };
+        box.remove();
+        return r;
+      };
+      return {
+        una: prova([{ ok: true }, { caso: 'errore_server' }]),
+        tutte: prova([{ caso: 'errore_server' }, { caso: 'errore_server' }]),
+        token: prova([{ caso: 'token_non_valido' }]),
+      };
+    });
+    registro.controlla('una sola che manca: «1 foto non si è caricata per un errore del servizio. Riprova tra poco.»', conti.una.frase === '1 foto non si è caricata per un errore del servizio. Riprova tra poco.' && conti.una.riprova === 1, JSON.stringify(conti.una));
+    registro.controlla('nessuna arrivata: «Le foto non si sono caricate…»', conti.tutte.frase === 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.', JSON.stringify(conti.tutte));
+    registro.controlla('«chiedi a Francesco» (token_non_valido): niente «Riprova»', conti.token.riprova === 0 && /chiedi a Francesco/.test(conti.token.frase), JSON.stringify(conti.token));
     // Collaudo mobile 0.62.0: niente «server» nell'aiuto delle impostazioni di Bolle.
     const impBolle = await (await fetch(`${app.indirizzo}/modules/bolle/vista-impostazioni.js`)).text();
     registro.controlla('impostazioni di Bolle: l\'aiuto delle foto da conservare senza «server»', !/confermate dal server/.test(impBolle), '');
@@ -162,6 +184,25 @@ module.exports = {
     const segn2 = await p.evaluate(() => (document.querySelector('#segn-lettura') || {}).textContent || '');
     registro.controlla(`16: letto alle ${ora}, «Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.», senza «aggiornato alle»`,
       segn2.trim() === `Elenco non aggiornato: è quello delle ${ora}. Riprova tra poco.`, segn2);
+    // Revisione 2, B1: senza risposta (rete, DNS) la stessa frase, non «non riletto: Failed to fetch».
+    await p.addInitScript(() => {
+      const prima = window.fetch.bind(window);
+      window.fetch = (url, opz) => (String(url).includes('segnalazioni-elenco') ? Promise.reject(new TypeError('Failed to fetch')) : prima(url, opz));
+    });
+    await p.reload();
+    await p.waitForFunction(() => /non aggiornato|non riletto/.test((document.querySelector('#segn-lettura') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    const segn3 = await p.evaluate(() => { const a = document.querySelector('#segn-lettura'); return a ? { testo: a.textContent.trim(), title: a.getAttribute('title') || '' } : {}; });
+    registro.controlla('B1: nessuna risposta: «Elenco non aggiornato: è quello delle 07:05. Riprova tra poco.», il motivo nel title',
+      segn3.testo === 'Elenco non aggiornato: è quello delle 07:05. Riprova tra poco.' && /Failed to fetch/.test(segn3.title), JSON.stringify(segn3));
+    // Revisione 2, D3–D6, sul sorgente servito.
+    const sorg = await p.evaluate(async () => Object.fromEntries(await Promise.all(['modules/segnalazioni/invio.js', 'modules/segnalazioni/index.js', 'modules/segnalazioni/da-pc.js', 'core/foto-vista.js'].map(async f => [f, await (await fetch(`./${f}`)).text()]))));
+    const aVideo = t => t.split('\n').filter(r => !/^\s*\/\//.test(r)).join('\n');
+    registro.controlla('D3: «nessuna risposta» con la sua frase (A2), non quella del 5xx', /FRASI_RIGA\.nessunaRisposta\(\)/.test(sorg['modules/segnalazioni/invio.js']), '');
+    registro.controlla('D4: niente «Riprova» accanto a «Non accettata: avvisa Francesco.»', /FRASE_NON_ACCETTATA/.test(sorg['modules/segnalazioni/index.js']), '');
+    registro.controlla('D5: niente «senza anteprima» nella riga sotto le foto (lo dice l\'avviso)', !/senza anteprima/.test(aVideo(sorg['modules/segnalazioni/index.js'])), '');
+    registro.controlla('D6: niente «server» nei testi a video di Segnalazioni e foto',
+      !['modules/segnalazioni/index.js', 'modules/segnalazioni/da-pc.js', 'core/foto-vista.js'].some(f => /(dal|sul|Sul) server/.test(aVideo(sorg[f]).replace(/\/\/[^\n]*/g, ''))), '');
+    registro.controlla('R1: da PC niente «Si apre qui, accanto all\'elenco.»', !sorg['modules/segnalazioni/da-pc.js'].includes('Si apre qui, accanto'), '');
     // Punto 6 del revisore: ogni frase comune scritta in un posto solo.
     const copie = await p.evaluate(async () => {
       const file = ['core/tecnico.js', 'core/gestione.js', 'core/riga-errore.js', 'modules/segnalazioni/invio.js', 'modules/segnalazioni/index.js', 'modules/magazzino/servizio.js', 'modules/stato-fatture/servizio.js'];

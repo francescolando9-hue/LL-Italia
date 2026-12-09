@@ -11,7 +11,6 @@
 .mg-largo { max-width: 1440px; margin: 0 auto; }
 
 /* C1: titolo di pagina */
-.mg-titolo { margin: 0 4px 16px; font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--app-testo); }
 
 /* M3: testa comune, filtro del cantiere (C11) e segmenti (C15) */
 .mg-testa { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 16px; }
@@ -122,7 +121,6 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 
 /* Da PC (1024 px e più): margini C8, titolo 24, segmento accanto al filtro */
 @media (min-width: 1024px) {
-  .mg-titolo { font-size: 24px; margin: 0 0 20px; }
   .mg-testa { margin-bottom: 24px; }
   .mg-filtro { width: auto; }
   .mg-segmenti { display: inline-grid; width: auto; }

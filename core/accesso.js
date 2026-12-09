@@ -172,7 +172,7 @@ export const FRASI_BREVI = {
 const FRASI_BREVI_FUORI = {
   rete: 'nessuna rete, riprova quando c\'è campo.',
   non_configurato: 'l\'app qui non è collegata, chiedi il QR a Francesco.',
-  // Da PC il link (rilievo 7, stessa regola R8; forma breve nostra, da confermare).
+  // Da PC il link (rilievo 7, stessa regola R8; confermata dal Designer il 09/12 alle 11:00).
   non_configurato_pc: 'l\'app qui non è collegata, chiedi a Francesco il link d\'invito.',
   chiave_non_supportata: 'questo browser non va bene, usa Chrome o Safari aggiornati.',
   chiave_funzione_rifiutata: 'registrazione non configurata bene, avvisa Francesco.',

@@ -101,7 +101,6 @@ const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
 // Dalla 0.59.0 FRASI_BREVI sta in core/accesso.js, comune con registrazione e
 // invito.
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
-export { FRASE_ELENCO_NON_AGGIORNATO };
 
 // L'elenco del gestionale che non si legge. C19 (Francesco, 09/12/2026; G9
 // della prova): un guasto del server o della lista, cioè un caso senza frase
