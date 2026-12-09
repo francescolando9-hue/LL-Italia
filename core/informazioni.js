@@ -9,7 +9,7 @@
 // in errore compariva al supporto come «0 in errore», proprio nella pagina che
 // esiste per capire cosa è bloccato.
 import { impostazioniApp, scappaHtml } from './impostazioni.js';
-import { versioneApp, versioneInstallata } from './versione.js';
+import { versioneApp, versioneInstallata, aggiornamentoPronto, VERSIONE_CODICE } from './versione.js';
 import { diagnosticaFotocamera } from './fotocamera.js';
 import { datiProtetti } from './memoria-persistente.js';
 import { leggiIdDispositivo } from './dispositivo.js';
@@ -21,6 +21,22 @@ const dd = valore => {
   const testo = String(valore);
   return `<dd${testo.length > LUNGHEZZA_A_DESTRA ? ' class="valore-lungo"' : ''}>${scappaHtml(testo)}</dd>`;
 };
+
+// «Funzionamento offline», una frase per caso (prova a occhi nuovi, rilievo 15:
+// «riapri una seconda volta» restava anche dopo molte riaperture, perché le
+// cause sono diverse e riaprire ne risolve una sola).
+export const FRASI_OFFLINE = {
+  attivo: 'Attivo: l\'app funziona anche senza rete',
+  non_supportato: 'Non disponibile: questo browser non lo consente',
+  scavalcato: 'Installato, ma non in uso in questa pagina: ricaricala con un tocco normale, non con la ricarica forzata',
+  in_installazione: 'Non ancora attivo: riapri l\'app una seconda volta',
+};
+export async function casoOffline(nav = navigator) {
+  if (!('serviceWorker' in nav)) return 'non_supportato';
+  if (nav.serviceWorker.controller) return 'attivo';
+  const reg = await Promise.resolve(nav.serviceWorker.getRegistration()).catch(() => null);
+  return reg && reg.active ? 'scavalcato' : 'in_installazione';
+}
 
 export async function vistaInformazioni(el, moduli = []) {
   el.innerHTML = '<section class="scheda"><h2>Informazioni</h2><p class="tenue">Lettura in corso&hellip;</p></section>';
@@ -44,9 +60,7 @@ export async function vistaInformazioni(el, moduli = []) {
       .catch(() => null))),
   ]);
 
-  const offline = 'serviceWorker' in navigator && navigator.serviceWorker.controller
-    ? 'Attivo — l\'app funziona anche senza rete'
-    : 'Non ancora attivo — riapri l\'app una seconda volta';
+  const offline = FRASI_OFFLINE[await casoOffline()];
 
   const schedeModuli = conStato.map((modulo, indice) => {
     const stato = stati[indice];
@@ -55,7 +69,7 @@ export async function vistaInformazioni(el, moduli = []) {
       return `
         <section class="scheda">
           <h2>${titolo}</h2>
-          <p class="avviso avviso-attenzione">Numeri non leggibili su questo telefono: apri il modulo e riprova.</p>
+          <p class="avviso avviso-attenzione">Numeri non leggibili su questo dispositivo: apri il modulo e riprova.</p>
         </section>`;
     }
     const extra = (stato.righe || [])
@@ -116,12 +130,12 @@ export async function vistaInformazioni(el, moduli = []) {
         <dt>Operatore</dt>${dd(impostazioniApp.autore || '—')}
         <dt>Funzionamento offline</dt>${dd(offline)}
         <dt>Rete in questo momento</dt><dd>${navigator.onLine ? 'connesso' : 'assente'}</dd>
-        <dt>Spazio usato sul telefono</dt>${dd(spazio)}
+        <dt>Spazio usato sul dispositivo</dt>${dd(spazio)}
         <dt>Dati protetti</dt><dd id="dati-protetti">${protetti ? 'sì' : 'no'}</dd>
         <dt>Fotocamera in-app</dt>${dd(descriviFotocamera(diagnosticaFotocamera()))}
-        <dt>Identificativo del telefono</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
+        <dt>Identificativo del dispositivo</dt><dd class="valore-codice" id="id-dispositivo">${scappaHtml(identificativo)}</dd>
       </dl>
-      <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo telefono la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
+      <p class="aiuto tenue">L'identificativo non cambia se correggi il nome: l'ufficio lo usa per ricondurre a questo dispositivo la numerazione degli invii. Per un riscontro a voce bastano le prime cifre.</p>
       <button id="copia-dispositivo" class="btn btn-secondario" type="button"${identificativo === 'non disponibile' || identificativo === 'non ancora assegnato' ? ' disabled' : ''}>Copia identificativo</button>
       <button id="cerca-aggiornamenti" class="btn btn-secondario">Cerca aggiornamenti</button>
       <p id="esito-aggiornamento" class="tenue"></p>
@@ -180,7 +194,13 @@ export async function vistaInformazioni(el, moduli = []) {
     try {
       const registrazione = await navigator.serviceWorker.getRegistration();
       if (registrazione) await registrazione.update();
-      esito.textContent = 'Controllo eseguito: se c\'è una versione nuova compare l\'avviso in alto. Finché non la applichi, la versione qui sopra è quella che sta davvero girando.';
+      // L'esito, non la regola (dalla 0.62.0, prova a occhi nuovi, rilievo 14):
+      // una versione nuova che sta scendendo o aspetta, oppure niente di nuovo.
+      const nuova = Boolean(registrazione && (registrazione.installing || registrazione.waiting)) || await aggiornamentoPronto();
+      esito.textContent = nuova
+        ? 'C\'è una versione nuova: tocca «Aggiorna» nell\'avviso in alto per usarla.'
+        : `Sei aggiornato: questa è l'ultima versione (${VERSIONE_CODICE}).`;
+      esito.dataset.esito = nuova ? 'nuova' : 'aggiornato';
     } catch {
       esito.textContent = 'Controllo non riuscito: riprova quando hai rete.';
     }
@@ -203,7 +223,7 @@ async function spazioUsato() {
 // fare all'operatore: le etichette variano per produttore e lingua, e qui si
 // leggono così come il telefono le dichiara.
 function descriviFotocamera(diagnostica) {
-  if (!diagnostica) return 'non ancora aperta su questo telefono';
+  if (!diagnostica) return 'non ancora aperta su questo dispositivo';
   const quando = diagnostica.quando ? new Date(diagnostica.quando) : null;
   const ora = quando && !Number.isNaN(quando.getTime())
     ? ` (${quando.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })})`

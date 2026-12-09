@@ -132,6 +132,8 @@ module.exports = {
     const riquadro = await testo(F.pagina, '.g-invito');
     registro.controlla('riquadro «Invito per Mario Rossi», «Scade alle …· si usa una volta», Copia e Annulla; «Invita» sparito',
       /Invito per Mario Rossi/.test(riquadro) && /Scade alle \d\d:\d\d · si usa una volta/.test(riquadro) && /Copia il link/.test(riquadro) && /Annulla l'invito/.test(riquadro) && !(await F.pagina.$('[data-invita]')), riquadro.replace(/\s+/g, ' '));
+    registro.controlla('dice cosa fare se scade: «… tocca «Invita un dispositivo» per farne uno nuovo.» (prova, rilievo 75)',
+      /Se scade prima di essere usato, .*«Invita un dispositivo» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
     const inviti = await testo(F.pagina, '#g-inviti');
     registro.controlla('«Inviti aperti (1)»: Mario Rossi, scade alle …', /Inviti aperti \(1\)/.test(inviti) && /Mario Rossi/.test(inviti) && /scade alle \d\d:\d\d/.test(inviti), inviti.replace(/\s+/g, ' '));
     const link = await F.pagina.evaluate(async () => {
@@ -210,7 +212,7 @@ module.exports = {
     const statoN = await N.pagina.evaluate(async () => (await import('./core/accesso.js')).statoAccesso());
     registro.controlla('N registrato, persona Mario Rossi, nome «Telefono di Mario»', statoN.registrato === true && statoN.persona.firma === 'Mario Rossi' && statoN.dispositivo.nome === 'Telefono di Mario', JSON.stringify({ r: statoN.registrato, p: statoN.persona && statoN.persona.firma }));
     const tN = await tessere(N.pagina, app);
-    registro.controlla('home di N: Bolle e Foto (i moduli di Mario Rossi)', tN.length === 2 && tN.includes('#/bolle') && tN.includes('#/foto'), tN.join(' '));
+    registro.controlla('home di N: Bolle, Foto e Magazzino (i moduli di Mario Rossi; Magazzino a tutte le persone, «Tutti tutto»)', tN.length === 3 && tN.includes('#/bolle') && tN.includes('#/foto') && tN.includes('#/magazzino'), tN.join(' '));
     const segnN = await N.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
     const rotte = require('fs').readFileSync(path.join(base, 'src', 'index.js'), 'utf8');
     registro.controlla('N: salvati l\'indirizzo dell\'elenco del link e quello delle segnalazioni ricavato, sulla rotta «segnalazioni» delle funzioni',
@@ -291,7 +293,10 @@ module.exports = {
     await O.pagina.evaluate(s => localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s)), segn);
     await apriLink(O, ann.link.replace('&f=http://127.0.0.1:', '&f=http://localhost:'));
     const altroServer = await testo(O.pagina, '#invito-altro-server');
-    registro.controlla('collegato a un altro server: lo dice col nome del server nuovo, prima di «Registra»', /collegato a un altro server: registrandolo passa a localhost:\d+\./.test(altroServer), altroServer);
+    // C19: la frase del Designer a video, l'indirizzo del server nuovo solo nel title.
+    const titoloAltro = await O.pagina.$eval('#invito-altro-server', e => e.getAttribute('title') || '').catch(() => '');
+    registro.controlla('collegato a un altro server: la frase del Designer prima di «Registra», l\'indirizzo nuovo solo nel title',
+      altroServer === 'Questo dispositivo è collegato a un\'altra app LL Italia: se lo registri, passa a questa.' && /server localhost:\d+/.test(titoloAltro), `${altroServer} · title ${titoloAltro}`);
     await registra(O);
     const dopoO = await O.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni')).endpointElenco);
     registro.controlla('e se l\'invito è rifiutato la configurazione di prima resta', dopoO === segn.endpointElenco, dopoO);
@@ -312,8 +317,8 @@ module.exports = {
     const N8 = segui(await nuovo(browser));
     await apriLink(N8, dis.link);
     await registra(N8);
-    registro.controlla('persona disattivata: «La persona non è più attiva.» in giallo, con «Vai alla home»',
-      (await testo(N8.pagina, '#invito-caso')) === 'La persona non è più attiva.' && /avviso-attenzione/.test(await classi(N8.pagina, '#invito-caso')) && Boolean(await N8.pagina.$('#vai-home')),
+    registro.controlla('persona disattivata: «La persona non è più attiva: chiedi a Francesco.» in giallo, con «Vai alla home»',
+      (await testo(N8.pagina, '#invito-caso')) === 'La persona non è più attiva: chiedi a Francesco.' && /avviso-attenzione/.test(await classi(N8.pagina, '#invito-caso')) && Boolean(await N8.pagina.$('#vai-home')),
       await testo(N8.pagina, '#invito-caso'));
     registro.controlla('persona disattivata: N8 non registrato', !(await N8.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())));
     registro.controlla('persona riattivata per i passi dopo', (await cambia(true)) === 'ok');
@@ -365,9 +370,9 @@ module.exports = {
       const g = await import('./core/gestione.js');
       return (await a.chiamaAccesso('registro')).registro.filter(r => r.azione.startsWith('invito')).map(g.rigaRegistro);
     });
-    registro.controlla('registro: «Invito creato per Mario Rossi, scade alle …», «Invito per Mario Rossi annullato», «… registrato con l\'invito, a Mario Rossi»',
+    registro.controlla('registro: «Invito creato per Mario Rossi, scade alle …», «Invito per Mario Rossi annullato», «…, registrato con l\'invito di Mario Rossi»',
       righeRegistro.some(r => /Invito creato per Mario Rossi, scade alle \d\d:\d\d$/.test(r)) && righeRegistro.some(r => /Invito per Mario Rossi annullato/.test(r))
-      && righeRegistro.some(r => /Telefono di Mario registrato con l'invito, a Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
+      && righeRegistro.some(r => /Telefono di Mario, registrato con l'invito di Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
 
     registro.titolo('8 Console');
     const errori = tutti.flatMap(t => t.errori).filter(e => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(e));

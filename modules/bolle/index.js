@@ -3,9 +3,15 @@
 // Il cantiere non si preseleziona (dalla 0.38.0): si sceglie a ogni invio.
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
 import { moduloAcceso } from '../../core/accesso.js';
-import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
+import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
+import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
+import { oraNellaRiga } from '../../core/orario.js';
+import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
+import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
+import { rigaErrore } from '../../core/riga-errore.js';
+import { daPc } from '../../core/schermo.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
@@ -21,7 +27,16 @@ export default {
   id: 'bolle',
   // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
   // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
-  visibile: () => moduloAcceso('bolle'),
+  // Dalla 0.62.0 (prova, rilievo 4) chi non firma (la «Riunione») non vede la
+  // tessera e la voce: la pagina, aperta da un indirizzo, dice ancora perché.
+  visibile: () => moduloAcceso('bolle') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
+  aperto: () => moduloAcceso('bolle'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Bolle non è collegato: le bolle non partono.',
+    rotta: '#/bolle/impostazioni',
+    vero: () => { const i = impostazioniBolle(); return !i.mock && !modoCollegato('bolle', i); },
+  },
   titolo: 'Bolle',
   descrizione: 'Foto delle bolle di consegna verso il magazzino',
   icona: '📷',
@@ -62,8 +77,8 @@ export default {
   azzeraGiorno: {
     titolo: 'Riparti col conteggio di oggi',
     spiegazione: [
-      'Da usare quando l\'ufficio ha tolto da SharePoint delle bolle mandate per sbaglio e queste vanno rimandate: i contatori di oggi contano anche gli invii annullati, e non si capisce più quanti siano quelli veri.',
-      'Azzera <strong>solo i contatori del giorno</strong> e toglie dall\'elenco le bolle già confermate dal server. <strong>Non</strong> tocca le foto ancora da inviare o in errore, lo storico delle bolle inviate, la numerazione progressiva.',
+      // Testo deciso dal Designer (A6, 08/12/2026): una riga, senza spiegazione.
+      'Azzera i contatori di oggi. Storico e numeri restano.',
     ],
     async esegui() {
       const prima = coda.azzeraContatoriOggi();
@@ -71,7 +86,7 @@ export default {
       const rimaste = (await coda.elenca().catch(() => []))
         .filter(r => r.stato !== 'inviata').length;
       return `Conteggio ripartito da zero (erano ${prima.scattate} scattate e ${prima.inviate} inviate). `
-        + `Tolte dall'elenco ${tolte} bolle già confermate; ${rimaste} foto restano sul telefono.`;
+        + `Tolte dall'elenco ${tolte} bolle già arrivate in ufficio; ${rimaste} foto restano sul dispositivo.`;
     },
   },
 };
@@ -108,9 +123,13 @@ function revocaUrl() {
 }
 
 // Le foto in attesa formano una sola bolla di più pagine oppure altrettante
-// bolle da una pagina. Lo decide l'operatore con "Aggiungi pagina", e la
-// scelta è sempre scritta a video: mai da indovinare al momento di Invia.
-let unaSolaBolla = false;
+// bolle da una pagina. Dalla 0.62.0 (momento 8 della prova, sì di Francesco
+// dell'08/12/2026) con due o più foto lo si sceglie sempre, fra «Una bolla, N
+// pagine» e «N bolle diverse»: nessuna scelta predefinita. `null` = non scelto;
+// con una foto sola vale una bolla di una pagina, salvo «Aggiungi pagina».
+let unaSolaBolla = null;
+let bozzeInAttesa = 0;
+export const FRASE_SCEGLI_PRIMA = n => `Scegli prima: una bolla o ${n} bolle diverse.`;
 
 // La fase (o il lotto) all'ultimo ridisegno, e la bolla inviata che si sta
 // rimandando. Il riquadro di «Rimanda» sta fuori dalla lista della coda, che
@@ -150,7 +169,7 @@ async function vista(el) {
   // **In cima, solo quando c'è un problema** (dalla 0.41.0, decisione di
   // Francesco del 26/10/2026): un elemento non arrivato 10 minuti dopo essere
   // entrato in coda. Quando tutto è in ordine qui non c'è niente; i contatori
-  // del giorno stanno in fondo, dopo «Coda invii». Un tocco porta alla coda.
+  // del giorno stanno nella scheda «Oggi» (P5). Un tocco porta alla coda.
   el.innerHTML = `
     <button id="bolle-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     ${bannerMock}
@@ -167,12 +186,9 @@ async function vista(el) {
            le colonne per riceverli. Chiederli bloccherebbe l'invio per un dato
            che viene scartato all'arrivo. -->
       ${campiLivelli('', false)}
-      <p class="didascalia-alternative">Altri modi per aggiungere una foto</p>
       <div class="azioni-alternative">
-        ${fotocameraDisponibile()
-          ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera del telefono</label>'
-          : ''}
-        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; Scegli dalla galleria</label>
+        ${tipoDispositivo() !== 'pc' && fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : ''}
+        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
       <input id="input-galleria" class="nascosto" type="file" accept="image/*" multiple>
@@ -180,19 +196,28 @@ async function vista(el) {
       <div id="anteprime" class="bolle-anteprime"></div>
       <div id="riquadro-pagine" class="nascosto">
         <p id="stato-bolla" class="bolle-stato-bolla"></p>
+        <div id="scelta-bolle"></div>
         <button id="aggiungi-pagina" class="btn btn-secondario btn-minore" type="button">&#43; Aggiungi pagina a questa bolla</button>
         <p id="separa-pagine"></p>
       </div>
     </section>
-    <a class="btn btn-secondario btn-minore bolle-vai-storico" href="#/bolle/storico">&#128203; Bolle inviate</a>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5): i conti del giorno nella testata,
+         una riga per invio, poi le due pagine del modulo. I conti restano
+         quelli del collaudo (decisione del 26/10/2026), ma non più in fondo
+         staccati: stanno accanto alla coda che contano. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="bolle-contatori" class="bolle-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
+      <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
+        <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
+        <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
+      </nav>
     </section>
-    <div id="bolle-contatori" class="bolle-contatori"></div>
-    <a class="collegamento" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-cantiere" class="barra-avviso"></div>
@@ -207,6 +232,15 @@ async function vista(el) {
   el.querySelector('#fase').addEventListener('change', () => { ridisegna(); });
   const pulsanteScatto = el.querySelector('#apri-fotocamera');
   if (pulsanteScatto) pulsanteScatto.addEventListener('click', apriScatto);
+  // B8 (Designer, 09/12/2026 08:24, corregge le 23:38): da PC solo «Fotografa»,
+  // quando il PC ha una fotocamera, più «Scegli un file»; «Usa la fotocamera»
+  // c'è solo al telefono. Senza fotocamera sparisce anche «Fotografa».
+  if (tipoDispositivo() === 'pc') {
+    haFotocamera().then(si => {
+      const scatto = el.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]');
+      if (scatto && !si) scatto.classList.add('nascosto');
+    });
+  }
   el.querySelector('#input-camera').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
   el.querySelector('#invia').addEventListener('click', invia);
@@ -267,22 +301,22 @@ async function gestisciFile(evento) {
   await aggiungiFile(file);
 }
 
-// La fotocamera interna: si scatta più volte di fila senza uscire, e gli
-// scatti di una stessa sessione sono le pagine di una sola bolla — è la
-// ragione per cui la sessione esiste. La scelta resta visibile e reversibile
-// nel riquadro di composizione.
+// La fotocamera interna: si scatta più volte di fila senza uscire. Dalla
+// 0.62.0 (momento 8) gli scatti di una sessione NON sono più da soli le pagine
+// di una bolla: con due o più foto l'operatore sceglie «una bolla» o «N bolle
+// diverse» nel riquadro di composizione (specifica Bolle, rev. 13).
 async function apriScatto() {
   const avviso = radice.querySelector('#avviso-foto');
   let esito;
   try {
     esito = await apriFotocamera({
       titolo: 'Fotografa la bolla',
-      suggerimento: 'Scatta una pagina dopo l’altra, poi tocca Fine.',
+      suggerimento: 'Fotografa una pagina dopo l’altra, poi tocca Fine.',
     });
   } catch (errore) {
     // Fotocamera interna non disponibile o permesso negato: si ripiega su
     // quella di sistema, che non richiede permessi al browser.
-    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}.</p>`;
+    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>`;
     // Il comando sta in fondo allo schermo, il messaggio in cima alla scheda:
     // senza portarlo sotto gli occhi, chi preme vede l'app non fare niente.
     if (typeof avviso.scrollIntoView === 'function') avviso.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -290,7 +324,7 @@ async function apriScatto() {
     return;
   }
   if (esito.file.length === 0) return;
-  if (esito.file.length > 1) unaSolaBolla = true;
+  // Dalla 0.62.0 più scatti non diventano da soli una bolla: lo si sceglie.
   await aggiungiFile(esito.file);
 }
 
@@ -362,6 +396,9 @@ function messaggioDuplicato(gia) {
   return `Questa foto ${dove}.\n\nVuoi aggiungerla di nuovo?`;
 }
 
+// C17 (testo deciso: «Bolla inviata.»). Più bolle in un invio: «N bolle inviate.».
+export const fraseBolleInviate = n => (n === 1 ? 'Bolla inviata.' : `${n} bolle inviate.`);
+
 async function invia() {
   const selezione = radice.querySelector('#cantiere');
   const cantiere = selezione ? selezione.value : '';
@@ -370,13 +407,28 @@ async function invia() {
   const selezioneFase = radice.querySelector('#fase');
   const fase = selezioneFase ? selezioneFase.value : '';
   if (!cantiere) return;
+  // Due o più foto senza scelta: «Invia» resta attivo e porta alla domanda,
+  // con la frase sotto (strada (a) del Designer, 08/12/2026).
+  if (bozzeInAttesa > 1 && unaSolaBolla === null) {
+    const errore = radice.querySelector('#scelta-errore');
+    if (errore) {
+      errore.innerHTML = `<p class="bolle-scelta-errore">${FRASE_SCEGLI_PRIMA(bozzeInAttesa)}</p>`;
+      const domanda = radice.querySelector('#scelta-bolle');
+      if (domanda && typeof domanda.scrollIntoView === 'function') domanda.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    return;
+  }
   // La guardia della firma anche qui, non solo all'ingresso: il nome si può
   // cambiare in «Riunione» da un'altra scheda, e la bolla partirebbe senza nome.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
   // Con una sola foto in attesa il raggruppamento non fa differenza:
   // pagina 1 di 1 in ogni caso.
-  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla, fase);
+  const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
+  const unaBolla = unaSolaBolla === true || daConfermare.length === 1;
+  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
   if (quante > 0) {
+    // C17: la conferma quando il server ha preso tutte le pagine.
+    aspettaConfermaInvio({ ids: daConfermare, frase: fraseBolleInviate(unaBolla ? 1 : daConfermare.length), paginaDove: '#/bolle' });
     coda.incrementaScattate(quante);
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
     // quello dopo riparte da «— scegli il cantiere —» e «— nessuna fase —».
@@ -388,7 +440,7 @@ async function invia() {
     azzeraFase(radice);
     // La bolla dopo è un'altra: la composizione si chiude qui, altrimenti
     // basterebbe distrarsi per unire due bolle diverse.
-    unaSolaBolla = false;
+    unaSolaBolla = null;
   }
   await ridisegna();
   invio.avvia();
@@ -414,34 +466,51 @@ async function ridisegna() {
   // usciti dal modulo: senza questo controllo il ridisegno cerca elementi di
   // una vista che non c'è più.
   if (radice !== vista || !vista.querySelector('#bolle-contatori')) return;
+  controllaConfermaInvio('#/bolle', record);
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#bolle-contatori').innerHTML = `
-    <div class="bolle-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // «3 scattate · 2 inviate · 1 in attesa», e «· 1 errore» solo quando c'è
+  // (P5): l'elemento dell'errore resta nel documento, nascosto, perché i
+  // collaudi lo leggono anche a zero.
+  radice.querySelector('#bolle-contatori').innerHTML = `<span class="bolle-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="bolle-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="bolle-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il riquadro di composizione compare dalla PRIMA foto: è lì che serve la
   // scelta fra "aggiungo una pagina" e "la mando così".
-  if (bozze.length === 0) unaSolaBolla = false;
+  if (bozze.length === 0) unaSolaBolla = null;
+  bozzeInAttesa = bozze.length;
+  const piu = bozze.length > 1;
   const riquadroPagine = radice.querySelector('#riquadro-pagine');
   riquadroPagine.classList.toggle('nascosto', bozze.length === 0);
-  const numeraPagine = unaSolaBolla && bozze.length > 1;
-  radice.querySelector('#stato-bolla').innerHTML = bozze.length === 0 ? '' : unaSolaBolla
-    ? `Stai componendo <strong>una sola bolla di ${bozze.length} ${bozze.length === 1 ? 'pagina' : 'pagine'}</strong>.`
-    : bozze.length === 1
-      ? 'Questa foto è <strong>una bolla di una pagina</strong>. Se la bolla continua su un altro foglio, aggiungi la pagina.'
-      : `Queste ${bozze.length} foto sono <strong>${bozze.length} bolle diverse</strong>, una pagina ciascuna. Se invece sono i fogli di una sola bolla, aggiungi la pagina.`;
+  const numeraPagine = unaSolaBolla === true && piu;
+  // Con due o più foto: la domanda e le due risposte, nella forma della scelta
+  // della validazione (Designer, 08/12/2026); uno sotto l'altro al telefono.
+  const sceltaBolle = radice.querySelector('#scelta-bolle');
+  const erroreDiPrima = radice.querySelector('#scelta-errore');
+  const restaErrore = piu && unaSolaBolla === null && erroreDiPrima ? erroreDiPrima.innerHTML : '';
+  sceltaBolle.innerHTML = piu ? `
+    <p class="bolle-domanda" id="scelta-domanda">Queste ${bozze.length} foto sono:</p>
+    <div class="selettore-tema bolle-scelta" role="radiogroup" aria-labelledby="scelta-domanda">
+      <button type="button" role="radio" data-scelta="una" aria-checked="${unaSolaBolla === true}">Una bolla, ${bozze.length} pagine</button>
+      <button type="button" role="radio" data-scelta="separate" aria-checked="${unaSolaBolla === false}">${bozze.length} bolle diverse</button>
+    </div>
+    <div id="scelta-errore" aria-live="polite">${restaErrore}</div>` : '';
+  for (const b of sceltaBolle.querySelectorAll('[data-scelta]')) {
+    b.addEventListener('click', () => { unaSolaBolla = b.dataset.scelta === 'una'; ridisegna(); });
+  }
+  radice.querySelector('#stato-bolla').innerHTML = piu ? '' : bozze.length === 0 ? '' : unaSolaBolla === true
+    ? 'Stai componendo <strong>una sola bolla di 1 pagina</strong>.'
+    : 'Questa foto è <strong>una bolla di una pagina</strong>. Se la bolla continua su un altro foglio, aggiungi la pagina.';
+  // «Aggiungi pagina» solo dove non è ambiguo: una foto sola, o una bolla già
+  // scelta (prova, rilievo 28: con 3 bolle diverse non si capiva a quale).
+  radice.querySelector('#aggiungi-pagina').classList.toggle('nascosto', piu && unaSolaBolla !== true);
   // Via d'uscita se "Aggiungi pagina" è stato premuto per sbaglio: senza,
   // l'unico rimedio sarebbe cancellare le foto e rifarle.
-  radice.querySelector('#separa-pagine').innerHTML = unaSolaBolla && bozze.length > 1
-    ? '<button id="separa" class="btn-collegamento" type="button">Non sono la stessa bolla: mandale separate</button>'
+  radice.querySelector('#separa-pagine').innerHTML = unaSolaBolla === true && piu
+    ? '<button id="separa" class="btn btn-secondario btn-minore" type="button">Non sono la stessa bolla: mandale separate</button>'
     : '';
   const separa = radice.querySelector('#separa');
   if (separa) {
@@ -479,13 +548,18 @@ async function ridisegna() {
       ? `Invia 1 bolla di ${bozze.length} pagine`
       : bozze.length === 1
         ? 'Invia 1 bolla'
-        : `Invia ${bozze.length} bolle separate`;
+        : unaSolaBolla === null
+          ? 'Invia'
+          : `Invia ${bozze.length} bolle separate`;
   const avvisoCantiere = radice.querySelector('#avviso-cantiere');
   avvisoCantiere.innerHTML = bozze.length > 0 && !cantiereScelto
-    ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>' : '';
+    ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>'
+    // Dalla 0.62.0 (prova, rilievo 25): «Invia» spento si spiega anche a coda vuota.
+    : bozze.length === 0 ? '<p class="tenue" id="invia-perche">Prima fotografa la bolla, poi scegli il cantiere.</p>' : '';
 
   const azioni = radice.querySelector('#coda-azioni');
-  azioni.innerHTML = inErrore.length > 0
+  // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).
+  azioni.innerHTML = inErrore.some(r => rigaErrore(r, { modulo: 'bolle' }).comando === 'riprova')
     ? '<button id="riprova-tutti" class="btn btn-secondario btn-piccolo">Riprova tutti</button>'
     : '';
   const riprovaTutti = azioni.querySelector('#riprova-tutti');
@@ -498,17 +572,21 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
-      const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-      const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
-        ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
-      const riprova = r.stato === 'errore'
-        ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>` : '';
+      const ora = oraNellaRiga(r.creatoIl);
+      // Dalla 0.62.0 la riga dice la causa in parole e il comando che serve
+      // (core/riga-errore.js); il motivo tecnico resta in `ultimoErrore`.
+      const errRiga = r.stato === 'errore' ? rigaErrore(r, { modulo: 'bolle', daPc: daPc() }) : null;
+      const messaggioErrore = errRiga
+        ? `<div class="errore-msg" data-gruppo="${errRiga.gruppo}">${scappaHtml(errRiga.frase)}</div>` : '';
+      const riprova = !errRiga ? ''
+        : errRiga.comando === 'riprova'
+          ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>`
+          : errRiga.comando === 'impostazioni'
+            ? '<a class="btn btn-secondario btn-piccolo" href="#/bolle/impostazioni">Apri le impostazioni</a>' : '';
       // «Correggi» su OGNI bolla confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle bolle non
       // arrivate resta «Riprova». Classe e id restano quelli di prima.
@@ -525,8 +603,9 @@ async function ridisegna() {
           <div class="bolle-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
-              <span class="coda-sotto">${scappaHtml(
-                [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean).join(' · '))}</span>
+              <span class="coda-sotto">${
+                [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean)
+                  .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
             ${giaPresente}
             ${ripreso}

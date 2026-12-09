@@ -539,7 +539,7 @@ module.exports = {
       const dopoRifiuto = flow.stato.ricevuti.slice(richiestePrimaRifiuto).filter(x => x && x.azione);
       const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'chiusura');
       registro.controlla('il passo va fra i «Non registrati», con la frase giusta, e non in errore',
-        /era già stata chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
+        /la segnalazione era già chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
       registro.controlla('«già chiusa»: la segnalazione esiste, e la foto della chiusura parte lo stesso, dopo il passo, col suo idPasso',
         dopoRifiuto.map(x => x.azione).join(',') === 'chiusura,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
         && server.interventi.at(-1).Testo === chiusuraRifiutata.idClient, dopoRifiuto.map(x => x.azione).join(' → '));
@@ -661,7 +661,7 @@ module.exports = {
       // Dalla 0.46.0 (specifica §4 e §6): prima il cantiere, poi l'elenco per
       // titolo, coi due filtri. Una segnalazione aperta da una 0.45.0, senza
       // titolo, entra dalle regole vere come la manderebbe quell'app.
-      registro.titolo('Elenco per cantiere, righe per titolo, filtri «A chi tocca» e «Alloggio»');
+      registro.titolo('P15: elenco unico coi quattro filtri anche al telefono');
       const vecchiaApp = await server.regole.riceviPasso({
         token: TOKEN, azione: 'apertura', idClient: '0b1c2d3e-0000-4000-8000-000000000045', idSegnalazione: '0b1c2d3e-0000-4000-8000-000000000046',
         operatore: 'Paolo Sanzarello', passaA: 'Francesco Lando',
@@ -678,30 +678,54 @@ module.exports = {
         if (x.ToccaA === 'Francesco Lando') attesiCantieri[x.Commessa].mie += 1;
       }
       await f.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-      await f.waitForSelector('#segn-cantieri');
+      await f.waitForSelector('#pc-elenco [data-pc-filtro]');
       const lettePrima = server.letture;
       await f.click('#aggiorna');
       await attendiServer(() => server.letture > lettePrima, 'elenco riletto');
       await f.waitForTimeout(1000);
-      await f.waitForSelector('#segn-cantieri');
-      const righeCantieri = await f.$$eval('#segn-cantieri .segn-cantiere', r => r.map(x => ({
-        c: x.dataset.commessa,
-        aperte: Number((x.querySelector('.segn-conta-aperte')?.textContent || '0').split(' ')[0]),
-        mie: Number((x.querySelector('.segn-conta-mie')?.textContent || '0').split(' ')[0]),
+      await f.waitForSelector('#pc-elenco [data-pc-filtro]');
+      // P15 (Francesco, 08/12/2026: «subito in questa versione»): al telefono non c'è più il
+      // passo della scelta del cantiere; c'è l'elenco unico coi quattro filtri, raggruppato
+      // per cantiere, come da PC.
+      const filtriAVideo = await f.$$eval('#pc-elenco [data-pc-filtro]', l => l.map(x => x.dataset.pcFiltro));
+      registro.controlla('P15: al telefono i quattro filtri (cantiere, stato, tocca a, alloggio) e niente passo del cantiere',
+        filtriAVideo.join(',') === 'commessa,stato,tocca,alloggio' && (await f.$$('#segn-cantieri, .segn-cantiere')).length === 0, filtriAVideo.join(','));
+      const righeCantieri = await f.$$eval('#pc-gruppi .segn-tocca-cantiere', r => r.map(x => ({
+        c: x.dataset.commessa, aperte: Number(x.querySelector('.segn-tocca-numero')?.textContent || '0'),
       })));
       registro.dice('cantieri a video', JSON.stringify(righeCantieri));
       registro.dice('cantieri sul server', JSON.stringify(attesiCantieri));
-      registro.controlla('una riga per cantiere con le aperte e quelle che toccano a te, come sul server',
+      registro.controlla('un gruppo per cantiere col numero delle aperte, come sul server',
         righeCantieri.length === Object.keys(attesiCantieri).length
-        && righeCantieri.every(r => attesiCantieri[r.c] && attesiCantieri[r.c].aperte === r.aperte && attesiCantieri[r.c].mie === r.mie));
-      registro.controlla('nella prima schermata non ci sono righe di segnalazioni aperte, solo cantieri',
-        (await f.$$('#segn-cantieri a.segn-riga:not(.segn-cantiere)')).length === 0);
-      await schermata(f, '01-elenco-dei-cantieri');
+        && righeCantieri.every(r => attesiCantieri[r.c] && attesiCantieri[r.c].aperte === r.aperte));
+      const opzioniCantiere = await f.$$eval('#pc-f-commessa option', o => o.map(x => x.value).filter(Boolean));
+      registro.controlla('il menù «Cantiere» ha i cantieri delle aperte', opzioniCantiere.sort().join(',') === Object.keys(attesiCantieri).sort().join(','), opzioniCantiere.join(','));
+      // Collaudo mobile sullo stato unito (09/12): a 360 «Cantiere: tutti» e
+      // «Alloggio: tutti» si leggevano «tutt». Il testo scelto deve entrare
+      // nello spazio fra l'imbottitura sinistra e la freccia.
+      {
+        const prima = f.viewportSize();
+        await f.setViewportSize({ width: 360, height: 800 });
+        await f.waitForTimeout(300);
+        const menu = await f.evaluate(() => ['#pc-f-commessa', '#pc-f-alloggio'].map(sel => {
+          const s = document.querySelector(sel);
+          const st = getComputedStyle(s);
+          const c = document.createElement('canvas').getContext('2d');
+          c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+          const testo = s.options[s.selectedIndex].text;
+          const spazio = s.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+          return { sel, testo, largo: Math.ceil(c.measureText(testo).width), spazio: Math.floor(spazio) };
+        }));
+        await f.setViewportSize(prima);
+        await f.waitForTimeout(300);
+        registro.controlla('a 360 «Cantiere: tutti» e «Alloggio: tutti» entrano interi nel menù',
+          menu.every(m => m.largo <= m.spazio), JSON.stringify(menu));
+      }
+      await schermata(f, '01-elenco-coi-quattro-filtri');
 
-      await f.click('#segn-cantieri .segn-cantiere[data-commessa="MNG"]');
-      await f.waitForSelector('#segn-cantiere');
-      registro.controlla('il tocco porta all’elenco di MNG', /#\/segnalazioni\/cantiere\?c=MNG/.test(f.url()), f.url());
-      const titoliMng = async () => f.$$eval('#segn-titoli .segn-titolo', t => t.map(x => x.textContent.trim()));
+      await f.selectOption('#pc-f-commessa', 'MNG');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-commessa').value === 'MNG', 'cantiere scelto');
+      const titoliMng = async () => f.$$eval('#pc-gruppi .segn-titolo', t => t.map(x => x.textContent.trim()));
       const tuttiMng = await titoliMng();
       registro.dice('titoli di MNG', JSON.stringify(tuttiMng));
       registro.controlla('una riga per ogni aperta di MNG', tuttiMng.length === attesiCantieri.MNG.aperte, String(tuttiMng.length));
@@ -709,47 +733,49 @@ module.exports = {
       registro.controlla('una segnalazione senza titolo mostra le prime parole del testo, fino a 40 caratteri',
         tuttiMng.includes('Infiltrazione dal terrazzo condominiale…') && tuttiMng.every(t => t.replace('…', '').length <= 40),
         tuttiMng.join(' | '));
-      const metaRiga = await f.$$eval('#segn-titoli .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
-      registro.controlla('sotto il titolo il luogo breve e lo stato', metaRiga.some(m => /alloggio 7B · tocca a Francesco Lando/.test(m)), metaRiga.join(' | '));
-      const opzioniTocca = await f.$$eval('#filtro-tocca option', o => o.map(x => x.textContent.trim()));
-      const opzioniAlloggio = await f.$$eval('#filtro-alloggio option', o => o.map(x => x.textContent.trim()));
+      const metaRiga = await f.$$eval('#pc-gruppi .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      registro.controlla('sotto il titolo il luogo breve', metaRiga.some(m => /^alloggio 7B/.test(m)), metaRiga.join(' | '));
+      const opzioniTocca = await f.$$eval('#pc-f-tocca option', o => o.map(x => x.textContent.trim()));
+      const opzioniAlloggio = await f.$$eval('#pc-f-alloggio option', o => o.map(x => x.textContent.trim()));
       registro.dice('filtri', `${opzioniTocca.join(', ')} || ${opzioniAlloggio.join(', ')}`);
-      registro.controlla('«A chi tocca»: «Tutti» più le persone di ToccaA fra le aperte di MNG',
-        opzioniTocca[0] === 'Tutti' && opzioniTocca.some(o => /Francesco Lando \(tu\)/.test(o)));
-      registro.controlla('«Alloggio»: «Tutti», gli alloggi presenti e «Parti comuni»; niente «Tutto il cantiere» se nei dati non c’è',
-        opzioniAlloggio[0] === 'Tutti' && opzioniAlloggio.includes('7B') && opzioniAlloggio.includes('Parti comuni') && !opzioniAlloggio.includes('Tutto il cantiere'));
-      await f.selectOption('#filtro-alloggio', 'pc');
-      await aiuto.attendi(f, () => document.querySelector('#filtro-alloggio').value === 'pc', 'filtro alloggio scelto');
+      registro.controlla('«Tocca a»: «tutti» più le persone di ToccaA fra le aperte di MNG, «te» per chi ha il telefono (testo deciso S3)',
+        opzioniTocca[0] === 'Tocca a: tutti' && opzioniTocca.includes('Tocca a: te'), opzioniTocca.join(' | '));
+      registro.controlla('«Alloggio»: «tutti», gli alloggi presenti e «Parti comuni»; niente «Tutto il cantiere» se nei dati non c’è',
+        opzioniAlloggio[0] === 'Alloggio: tutti' && opzioniAlloggio.includes('7B') && opzioniAlloggio.includes('Parti comuni') && !opzioniAlloggio.includes('Tutto il cantiere'));
+      await f.selectOption('#pc-f-alloggio', 'pc');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-alloggio').value === 'pc', 'filtro alloggio scelto');
       const soloComuni = await titoliMng();
       registro.controlla('filtro «Parti comuni»: solo la segnalazione della scala', soloComuni.length === 1 && soloComuni[0].startsWith('Infiltrazione'), soloComuni.join(' | '));
-      await f.selectOption('#filtro-alloggio', 'u:7B');
-      await f.selectOption('#filtro-tocca', 'Francesco Lando');
-      await aiuto.attendi(f, () => document.querySelector('#filtro-tocca').value === 'Francesco Lando', 'filtro tocca scelto');
+      await f.selectOption('#pc-f-alloggio', 'u:7B');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-alloggio').value === 'u:7B', 'filtro alloggio 7B');
+      await f.selectOption('#pc-f-tocca', 'Francesco Lando');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-tocca').value === 'Francesco Lando', 'filtro tocca scelto');
       const combinati = await titoliMng();
       const attesiCombinati = aperteServer.filter(x => x.Commessa === 'MNG' && x.Unita === '7B' && x.ToccaA === 'Francesco Lando').length;
-      registro.controlla('i due filtri si combinano: alloggio 7B e tocca a Francesco', combinati.length === attesiCombinati && combinati.includes('Maniglia porta finestra'),
+      registro.controlla('i filtri si combinano: MNG, alloggio 7B e tocca a Francesco', combinati.length === attesiCombinati && combinati.includes('Maniglia porta finestra'),
         `${combinati.join(' | ')} (attesi ${attesiCombinati})`);
-      await schermata(f, '02-elenco-per-titolo-coi-filtri');
-      await f.selectOption('#filtro-alloggio', 'pc');
-      await f.selectOption('#filtro-tocca', 'Francesco Lando');
-      await aiuto.attendi(f, () => document.querySelector('#filtro-alloggio').value === 'pc', 'filtri ricombinati');
+      await schermata(f, '02-elenco-coi-filtri-combinati');
+      await f.selectOption('#pc-f-alloggio', 'pc');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-alloggio').value === 'pc', 'filtri ricombinati');
       const nessuna = await f.$$('#segn-nessuna');
       const quanteVisibili = (await titoliMng()).length;
       const attesePc = aperteServer.filter(x => x.Commessa === 'MNG' && x.Ambito !== 'Alloggio' && x.ToccaA === 'Francesco Lando').length;
       registro.controlla('una combinazione senza righe lo dice', attesePc === quanteVisibili && (quanteVisibili > 0 || nessuna.length === 1),
         `${quanteVisibili} righe, attese ${attesePc}`);
-      const chiaviFiltri = await f.evaluate(async () => (await import('./modules/segnalazioni/index.js')).FILTRI.map(x => x.chiave));
-      registro.controlla('due filtri disegnati; il terzo («a carico di») ha il posto nel codice, non a video',
-        chiaviFiltri.join(',') === 'tocca,alloggio' && (await f.$$('.segn-filtro')).length === 2, chiaviFiltri.join(','));
-      await f.click('#indietro');
-      await f.waitForSelector('#segn-cantieri');
-      registro.controlla('«Indietro» torna ai cantieri', /#\/segnalazioni$/.test(f.url()) && (await f.$$('#segn-cantieri .segn-cantiere')).length > 0, f.url());
       await f.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=MNG`);
-      await f.waitForSelector('#segn-titoli');
-      await f.click('#segn-titoli a.segn-riga');
+      await f.waitForSelector('#pc-gruppi a.segn-riga');
+      registro.controlla('#/segnalazioni/cantiere?c=MNG: l\'elenco unico già filtrato su MNG', (await f.$eval('#pc-f-commessa', s => s.value)) === 'MNG');
+      await f.selectOption('#pc-f-alloggio', 'u:7B');
+      await aiuto.attendi(f, () => document.querySelector('#pc-f-alloggio').value === 'u:7B', 'alloggio 7B prima della scheda');
+      await f.click('#pc-gruppi a.segn-riga');
       await f.waitForSelector('#segn-titolo-scheda');
       registro.controlla('il tocco apre la scheda, col titolo in testa', (await f.textContent('#segn-titolo-scheda')).trim().length > 0
         && (await f.$$('#torna-cantiere')).length === 1);
+      // Revisione B, osservazione 2: tornando dalla scheda allo stesso cantiere i filtri restano.
+      await f.click('#torna-cantiere');
+      await f.waitForSelector('#pc-f-alloggio');
+      const tornati = await f.evaluate(() => ({ c: document.querySelector('#pc-f-commessa').value, a: document.querySelector('#pc-f-alloggio').value }));
+      registro.controlla('«Torna» dalla scheda: cantiere MNG e alloggio 7B ancora scelti', tornati.c === 'MNG' && tornati.a === 'u:7B', JSON.stringify(tornati));
       await f.goto(`${app.indirizzo}/index.html#/home`);
       await f.waitForSelector('#tocca-a-te', { timeout: 30000 });
       // textContent e non innerText: dalla 0.51.0 le righe normali stanno sotto

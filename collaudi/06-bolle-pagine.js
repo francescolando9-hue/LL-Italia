@@ -99,9 +99,53 @@ module.exports = {
       separate[0].idBolla !== separate[1].idBolla
       && separate.every(r => `${r.pagina}/${r.pagine}` === '1/1'));
 
+    // Dalla 0.62.0 (momento 8, sì di Francesco dell'08/12/2026): con due o più
+    // foto nessuna scelta predefinita. «Invia» non manda niente finché non si
+    // sceglie, e dice di scegliere. Prima: partivano due bolle separate.
+    registro.titolo('Due foto insieme: si sceglie «Una bolla» o «2 bolle diverse» prima di inviare');
+    await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg'), materiale('bolla2.jpg')]);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
+    const domanda = await testo('#scelta-bolle');
+    registro.controlla('la domanda «Queste 2 foto sono:» con le due risposte, nessuna scelta',
+      /Queste 2 foto sono:/.test(domanda) && /Una bolla, 2 pagine/.test(domanda) && /2 bolle diverse/.test(domanda)
+      && (await pagina.$$eval('[data-scelta][aria-checked="true"]', e => e.length)) === 0, domanda);
+    registro.controlla('«Aggiungi pagina» non c\'è finché non si sceglie (rilievo 28)',
+      await pagina.$eval('#aggiungi-pagina', e => e.classList.contains('nascosto')).catch(() => false));
+    await pagina.selectOption('#cantiere', 'MAR');
+    await pagina.click('#invia');
+    await pagina.waitForTimeout(800);
+    const avvisoScelta = await testo('#scelta-errore');
+    registro.controlla('«Invia» senza scelta: niente parte, «Scegli prima: una bolla o 2 bolle diverse.»',
+      flow.stato.ricevuti.length === 5 && avvisoScelta === 'Scegli prima: una bolla o 2 bolle diverse.'
+      && (await pagina.$$eval('.bolle-anteprima', e => e.length)) === 2, `${flow.stato.ricevuti.length} ricevuti; «${avvisoScelta}»`);
+    await pagina.click('[data-scelta="una"]');
+    const dopoScelta = await aiuto.attendi(pagina, () => {
+      const t = document.querySelector('#invia').textContent.trim();
+      return /pagine/.test(t) ? t : false;
+    }, 'pulsante dopo la scelta', 10000).catch(() => testo('#invia'));
+    registro.controlla('scelta «Una bolla»: «Invia 1 bolla di 2 pagine», pagine numerate',
+      dopoScelta === 'Invia 1 bolla di 2 pagine' && (await pagina.$$eval('.bolle-pagina', e => e.length)) === 2, dopoScelta);
+    await pagina.click('#invia');
+    await aiuto.attendi(pagina,
+      () => document.querySelector('#bolle-contatori .bolle-chip:nth-child(2) .valore').textContent === '7',
+      'bolla di due pagine scelta', 60000);
+    const scelta = flow.stato.ricevuti.slice(5, 7);
+    registro.controlla('partono come una bolla: un idBolla, 1/2 e 2/2',
+      scelta[0].idBolla === scelta[1].idBolla && scelta.map(r => `${r.pagina}/${r.pagine}`).join(',') === '1/2,2/2');
+
     registro.dice('progressivi in tutto', flow.stato.ricevuti.map(r => r.progressivo));
     registro.controlla('nessun buco nella sequenza',
-      flow.stato.ricevuti.map(r => r.progressivo).join(',') === '1,2,3,4,5');
+      flow.stato.ricevuti.map(r => r.progressivo).join(',') === '1,2,3,4,5,6,7');
+
+    // Storico: una riga per bolla (momento 8). 7 foto = 5 bolle: 2 pagine, 1,
+    // 1, 1, 2 pagine. Prima: 7 righe.
+    registro.titolo('Storico: una riga per bolla, «n. 1–2 · 2 pagine»');
+    await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
+    await pagina.waitForSelector('#elenco-storico .bolle-riga', { timeout: 20000 });
+    const righe = await pagina.$$eval('#elenco-storico .bolle-riga', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+    const totale = await testo('#riepilogo .totale');
+    registro.controlla('5 righe per 7 foto, e il riepilogo dice 5 bolle', righe.length === 5 && totale === '5', `${righe.length} righe, totale ${totale}: ${righe.join(' | ')}`);
+    registro.controlla('la bolla di due pagine si legge «n. 1–2 · 2 pagine»', righe.some(r => /n\. 1–2 2 pagine/.test(r)) && righe.some(r => /n\. 6–7 2 pagine/.test(r)), righe.join(' | '));
 
     registro.controllaConsole(errori);
     await contesto.close();

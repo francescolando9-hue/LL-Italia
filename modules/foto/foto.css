@@ -1,28 +1,11 @@
 /* Modulo Foto cantiere: stessa impostazione visiva del modulo Bolle, classi
    proprie perché i due moduli non devono dipendere l'uno dallo stile dell'altro. */
 
-.foto-contatori {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin: 6px 0 12px;
-}
-
-/* Dalla 0.49.0 (revisione grafica, proposta 8): restano quattro e restano in
-   fondo (decisione di Francesco del 26/10), ma in una riga sola e discreta. Il
-   rosso compare solo quando gli errori sono davvero più di zero: un rosso
-   fisso su «0» insegna a non guardarlo. */
-.foto-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 2px 6px;
-}
-
-.foto-chip + .foto-chip { border-left: 1px solid var(--bordo); }
-.foto-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
-.foto-chip .etichetta { font-size: 0.875rem; color: var(--testo-tenue); }
-.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
+/* I conti del giorno stanno nella testata della scheda «Oggi» (rinnovo
+   0.62.0, P5; stili comuni in core/ui.css, .oggi-conti). Il rosso compare
+   solo quando gli errori sono davvero più di zero: un rosso fisso su «0»
+   insegna a non guardarlo. */
+.foto-chip.errore.attivo .valore, .foto-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 600; }
 
 .foto-anteprime {
   display: grid;
@@ -104,7 +87,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Video: riconoscibile a colpo d'occhio fra le anteprime */
@@ -169,7 +152,7 @@
   height: 56px;
   padding: 0;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Numero progressivo sulla riga della coda. Stesse regole di .bolle-progressivo
@@ -184,7 +167,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

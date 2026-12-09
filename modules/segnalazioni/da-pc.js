@@ -21,6 +21,18 @@ const STATI = [
   { valore: 'Tutte', testo: 'Stato: tutte' },
 ];
 
+// Elenco vuoto: con il solo filtro dello stato si dice lo stato, non «questi
+// filtri» (prova, rilievo 48: dopo l'ultima chiusura, coi filtri di partenza).
+const VUOTO_PER_STATO = {
+  Aperta: 'Nessuna segnalazione aperta.',
+  Chiusa: 'Nessuna segnalazione chiusa.',
+  Tutte: 'Nessuna segnalazione.',
+};
+export function fraseVuoto(f) {
+  const soloStato = !f.commessa && !f.tocca && !f.alloggio;
+  return (soloStato && VUOTO_PER_STATO[f.stato]) || 'Nessuna segnalazione con questi filtri.';
+}
+
 export function creaVistaPc(c) {
   // I filtri restano finché si resta nella pagina: si apre una scheda, e
   // l'elenco a sinistra è filtrato come prima.
@@ -98,7 +110,7 @@ export function creaVistaPc(c) {
     };
     // Il menù dice sempre di cosa si tratta, anche chiuso; «a te» è il filtro di «Tocca a te».
     const opzTocca = comprendi(fTocca.opzioni(perCantiere, nome), filtri.tocca, v => v)
-      .map(o => ({ valore: o.valore, testo: `A chi tocca: ${o.valore === nome ? 'a te' : o.valore}` }));
+      .map(o => ({ valore: o.valore, testo: `Tocca a: ${o.valore === nome ? 'te' : o.valore}` }));
     const opzAlloggio = comprendi(fAlloggio.opzioni(perCantiere), filtri.alloggio, v => c.ETICHETTE_ZONA[v] || v.slice(2));
     const opzCantieri = comprendi(commesse.map(x => ({ valore: x, testo: c.etichettaCantiere(x) })), filtri.commessa, v => v);
 
@@ -119,7 +131,7 @@ export function creaVistaPc(c) {
         <div class="pc-filtri">
           ${menu('pc-f-commessa', 'Cantiere', opzCantieri, filtri.commessa, 'Cantiere: tutti')}
           ${menu('pc-f-stato', 'Stato', STATI.map(s => ({ valore: s.valore, testo: s.testo })), filtri.stato, null)}
-          ${menu('pc-f-tocca', 'A chi tocca', opzTocca, filtri.tocca, 'A chi tocca: tutti')}
+          ${menu('pc-f-tocca', 'Tocca a', opzTocca, filtri.tocca, 'Tocca a: tutti')}
           ${menu('pc-f-alloggio', 'Alloggio', opzAlloggio, filtri.alloggio, 'Alloggio: tutti')}
         </div>
       </div>
@@ -131,15 +143,15 @@ export function creaVistaPc(c) {
           </section>` : ''}
         ${rifiutati.length > 0 ? `
           <section class="scheda" id="segn-rifiutati">
-            <h2>Non registrati</h2>
+            <h2>Non accettati</h2>
             <ul class="segn-elenco">${c.righeRifiutati(rifiutati).join('')}</ul>
           </section>` : ''}
         ${gruppi.length > 0
     ? `<div class="segn-tocca pc-gruppi" id="pc-gruppi">${gruppi.map(gruppo).join('')}</div>`
-    : `<p class="tenue pc-vuoto" id="segn-nessuna">${segnalazioni.length > 0 ? 'Nessuna segnalazione con questi filtri.' : 'Nessuna segnalazione aperta.'}</p>`}
+    : `<p class="tenue pc-vuoto" id="segn-nessuna">${fraseVuoto(filtri)}</p>`}
       </div>
       <div class="pc-piede">
-        <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${c.oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
+        <p class="tenue" id="segn-lettura">${elenco.lettoIl ? c.fraseElencoAggiornato(elenco.lettoIl) : 'Elenco non ancora letto'}</p>
         <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
         ${c.sezioneNotifiche(nome)}
         <a class="btn btn-secondario" href="${c.ROTTA}/impostazioni">Impostazioni</a>
@@ -168,6 +180,15 @@ export function creaVistaPc(c) {
   // --- Lo scheletro a due colonne ----------------------------------------------------
   function scheletro(el, { dettaglio = '', pannello = false } = {}) {
     c.assicuraStile();
+    // Al telefono (P15, Francesco 08/12/2026: «subito in questa versione»): lo
+    // stesso elenco coi quattro filtri, in una colonna sola; la scheda si apre
+    // nella sua pagina, come prima. Sparisce il passo della scelta del cantiere.
+    if (!c.daPc()) {
+      el.classList.remove('vista-larga');
+      el.innerHTML = '<section class="pc-elenco segn-una-colonna" id="pc-elenco" aria-label="Elenco delle segnalazioni"></section>';
+      radice = el;
+      return;
+    }
     el.classList.add('vista-larga');
     el.innerHTML = `
       <div class="pc-segn">
@@ -186,19 +207,21 @@ export function creaVistaPc(c) {
   const vuoto = (titolo, frase) => `
     <section class="scheda pc-vuoto-scheda">
       <h2>${titolo}</h2>
-      <p class="tenue">${frase}</p>
+      ${frase ? `<p class="tenue">${frase}</p>` : ''}
     </section>`;
 
   // #/segnalazioni
   async function vistaElenco(el) {
-    scheletro(el, { dettaglio: vuoto('Scegli una segnalazione dall\'elenco', 'Si apre qui, accanto all\'elenco.') });
+    scheletro(el, { dettaglio: vuoto('Scegli una segnalazione dall\'elenco', '') });
     await ridisegnaElenco();
   }
 
   // #/segnalazioni/cantiere?c=MNG[&tocca=me]: l'elenco già filtrato.
   async function vistaCantiere(el, parametri) {
     const commessa = parametri.get('c') || '';
-    filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
+    // Lo stesso cantiere di prima (si torna dalla sua scheda): i filtri restano. Un
+    // cantiere diverso riparte dalle aperte (revisione B, osservazione 2).
+    if (filtri.commessa !== commessa) filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
     if (parametri.get('tocca') === 'me' && c.io()) filtri.tocca = c.io();
     scorrimento = 0;
     await vistaElenco(el);

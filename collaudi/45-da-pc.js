@@ -343,8 +343,8 @@ module.exports = {
         await q.click('#pc-tocca');
         await q.waitForTimeout(250);
         const accesoMisure = await misura();
-        registro.controlla('1 (ritocco): acceso: bordo 2 px, fondo della scheda diverso da quello della testa, spunta prima del testo, stessa altezza',
-          accesoMisure.bordo === '2px' && accesoMisure.fondo === accesoMisure.scheda && accesoMisure.fondo !== accesoMisure.testa && accesoMisure.spunta && accesoMisure.testo.startsWith('✓') && accesoMisure.h === spento.h, JSON.stringify(accesoMisure));
+        registro.controlla('1 (ritocco): acceso: bordo 2 px, fondo della scheda come la testa (C7, 0.62.0), spunta prima del testo, stessa altezza',
+          accesoMisure.bordo === '2px' && accesoMisure.fondo === accesoMisure.scheda && accesoMisure.testa === accesoMisure.scheda && accesoMisure.spunta && accesoMisure.testo.startsWith('✓') && accesoMisure.h === spento.h, JSON.stringify(accesoMisure));
         const acceso = await q.evaluate(() => {
           const b = document.querySelector('#pc-tocca');
           const s = getComputedStyle(b);
@@ -353,8 +353,8 @@ module.exports = {
           const azione = getComputedStyle(sonda).color; sonda.remove();
           return { premuto: b.getAttribute('aria-pressed'), bordo: s.borderTopWidth, colore: s.borderTopColor, azione, menu: sel.selectedOptions[0].textContent.trim() };
         });
-        registro.controlla('1: acceso: aria-pressed, filo blu da 2 px e il menù dice «A chi tocca: a te»',
-          acceso.premuto === 'true' && acceso.bordo === '2px' && acceso.colore === acceso.azione && acceso.menu === 'A chi tocca: a te', JSON.stringify(acceso));
+        registro.controlla('1: acceso: aria-pressed, filo blu da 2 px e il menù dice «Tocca a: te»',
+          acceso.premuto === 'true' && acceso.bordo === '2px' && acceso.colore === acceso.azione && acceso.menu === 'Tocca a: te', JSON.stringify(acceso));
         await q.click('#pc-tocca');
         await q.waitForTimeout(250);
 
@@ -444,7 +444,7 @@ module.exports = {
           return m.sezioneNotifiche('Mario Rossi');
         });
         registro.controlla('3 (ritocco): da PC, permesso negato: «impostazioni del browser (lucchetto accanto all’indirizzo, Notifiche)»',
-          /impostazioni del browser: riattivale lì [(]lucchetto accanto all(’|&#39;|')indirizzo, Notifiche[)], poi premi di nuovo/.test(frasePc) && !/del telefono/.test(frasePc), frasePc.replace(/[ \n]+/g, ' ').slice(0, 300));
+          /impostazioni del browser: riattivale lì [(]lucchetto accanto all(’|&#39;|')indirizzo, Notifiche[)], poi premi «Attiva le notifiche»/.test(frasePc) && !/del telefono/.test(frasePc), frasePc.replace(/[ \n]+/g, ' ').slice(0, 300));
         errori.push(...c.errori);
         await c.contesto.close();
       }
@@ -489,7 +489,7 @@ module.exports = {
         registro.controlla(`${larghezza}: barra nascosta, niente Home da PC, «Altre N» c’è, tessere in una colonna`, m.barra === 'none' && !m.pc && m.altre && m.colonne === 1, JSON.stringify(m));
         registro.controlla(`${larghezza}: nessuno scorrimento orizzontale`, (await scorrimentoOrizzontale(q)) <= 0);
         await q.goto(app.indirizzo + '/index.html#/segnalazioni');
-        await q.waitForSelector('#segn-cantieri');
+        await q.waitForSelector('.segn-una-colonna');
         registro.controlla(`${larghezza}: Segnalazioni a una colonna, col pulsante a tutta larghezza e nessun pannello`,
           (await q.$$('.pc-segn')).length === 0 && (await larghezzaDi(q, '#nuova')) >= larghezza - 40);
         errori.push(...tel.errori);
@@ -605,12 +605,12 @@ module.exports = {
       const sposta = await apri(browser, app, { larghezza: 800, altezza: 900 });
       chiudi.push(sposta);
       await sposta.pagina.goto(app.indirizzo + '/index.html#/segnalazioni');
-      await sposta.pagina.waitForSelector('#segn-cantieri');
+      await sposta.pagina.waitForSelector('.segn-una-colonna');
       await sposta.pagina.setViewportSize({ width: 1400, height: 900 });
       await sposta.pagina.waitForSelector('#pc-gruppi');
-      registro.controlla('da 800 a 1400 px compare l’elenco da PC', (await sposta.pagina.$$('#segn-cantieri')).length === 0);
+      registro.controlla('da 800 a 1400 px compare l’elenco da PC', (await sposta.pagina.$$('.segn-una-colonna')).length === 0);
       await sposta.pagina.setViewportSize({ width: 800, height: 900 });
-      await sposta.pagina.waitForSelector('#segn-cantieri');
+      await sposta.pagina.waitForSelector('.segn-una-colonna');
       registro.controlla('e tornando a 800 px torna la pagina del telefono', (await sposta.pagina.$$('.pc-segn')).length === 0);
       errori.push(...sposta.errori);
       await sposta.contesto.close();

@@ -27,6 +27,7 @@
 import { accessoServer } from './storico-server.js';
 import { chiaveTelefono, chiaveSupportata, firmaConTelefono } from './chiave-telefono.js';
 import { firmaRichiesta, testoDaFirmare, nuovoNonce, comeDalServer } from './firma.js';
+import { nascondiTecnico } from './tecnico.js';
 
 const CHIAVE_STATO = 'llitalia.accesso';
 // Lo stato dello Stato fatture della 0.50.0: un dispositivo che l'aveva chiesto
@@ -102,23 +103,25 @@ export function soloRegistratiAcceso(adesso = Date.now()) {
 // preciso»). Il collaudo 49 controlla che ogni esito che la funzione `accesso`
 // può dare abbia la sua.
 export const FRASI_ACCESSO = {
-  rete: 'Serve la connessione.',
-  non_configurato: 'Su questo dispositivo l\'app non è ancora configurata: chiedi a Francesco il QR di configurazione.',
-  chiave_non_supportata: 'Questo browser non sa custodire la chiave del dispositivo: usa Chrome o Safari aggiornati, dall\'indirizzo dell\'app.',
-  scaduta: 'Il server non ha risposto in tempo: aggiorna la pagina e riprova.',
-  non_raggiungibile: 'Il dispositivo ha rete, ma il server non si raggiunge: riprova fra qualche minuto.',
-  chiave_funzione_rifiutata: 'Il server ha rifiutato l\'indirizzo della registrazione: avvisa Francesco.',
-  funzione_assente: 'Il server non ha ancora la registrazione dei dispositivi: avvisa Francesco.',
-  token_non_valido: 'Il server ha rifiutato il codice di accesso dell\'app: chiedi a Francesco.',
-  payload_incompleto: 'Il server ha scartato una richiesta incompleta.',
-  istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata di più di 2 minuti: correggila e riprova.',
-  telefono_sconosciuto: 'Il server non conosce questo dispositivo: registralo.',
-  chiave_non_valida: 'Il server non accetta la chiave di questo dispositivo.',
-  impronta_diversa: 'La chiave di questo dispositivo non corrisponde alla sua impronta: registralo di nuovo.',
-  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: registralo di nuovo.',
-  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: riprova.',
-  errore_nonce: 'Il server non è riuscito a controllare la richiesta: riprova fra qualche minuto.',
-  errore_telefoni: 'Il server non riesce a leggere i dispositivi registrati: riprova fra qualche minuto.',
+  rete: 'Nessuna rete: riprova quando c\'è campo.',
+  non_configurato: 'L\'app non è ancora collegata su questo dispositivo: chiedi a Francesco il QR per collegarlo.',
+  // Da PC (rilievo 7, Designer 09/12 10:09): si parla del link, non del QR (R8).
+  non_configurato_pc: 'L\'app non è ancora collegata su questo PC: chiedi a Francesco il link d\'invito.',
+  chiave_non_supportata: 'Questo browser non può registrare il dispositivo: apri l\'app con Chrome o Safari aggiornati.',
+  scaduta: 'Il servizio non ha risposto in tempo. Riprova tra poco.',
+  non_raggiungibile: 'Il servizio non si raggiunge. Riprova tra poco.',
+  chiave_funzione_rifiutata: 'La registrazione dei dispositivi non è configurata bene: avvisa Francesco.',
+  funzione_assente: 'La registrazione dei dispositivi non è ancora attiva: avvisa Francesco.',
+  token_non_valido: 'Dispositivo non autorizzato: chiedi a Francesco il QR per collegarlo.',
+  payload_incompleto: 'Richiesta incompleta: avvisa Francesco.',
+  istante_fuori_finestra: 'L\'ora del dispositivo è sbagliata: correggila e riprova.',
+  telefono_sconosciuto: 'Dispositivo non riconosciuto: registralo dalle impostazioni.',
+  chiave_non_valida: 'Registrazione non valida: registra di nuovo il dispositivo dalle impostazioni.',
+  impronta_diversa: 'La registrazione del dispositivo non corrisponde: registralo di nuovo dalle impostazioni.',
+  firma_non_valida: 'Dispositivo non riconosciuto dal servizio: registralo di nuovo dalle impostazioni.',
+  nonce_ripetuto: 'Richiesta mandata due volte: riprova.',
+  errore_nonce: 'Il servizio non ha potuto controllare la richiesta. Riprova tra poco.',
+  errore_telefoni: 'Il servizio non legge i dispositivi registrati. Riprova tra poco.',
   non_amministratore: 'Solo chi amministra può gestire dispositivi e persone.',
   codice_diverso: 'Il codice non è quello della richiesta: fai mostrare di nuovo il QR a quel dispositivo.',
   non_in_attesa: 'Quel dispositivo non ha una richiesta in attesa: deve registrarsi di nuovo.',
@@ -128,17 +131,17 @@ export const FRASI_ACCESSO = {
   persona_doppia: 'Esiste già una persona con questo nome e ufficio.',
   non_su_se_stesso: 'Non puoi togliere a te stesso il gestionale né il dispositivo da cui lavori.',
   amministratore_non_revocabile: 'Il dispositivo di scorta di Francesco non si revoca da qui.',
-  filtro_non_attivo: 'Il filtro delle fatture non è ancora attivo: aspetta la colonna dall\'area Fatture.',
-  errore_gestione: 'Il server non è riuscito a salvare: riprova fra qualche minuto.',
-  errore_avvio: 'Il server della registrazione non è partito: avvisa Francesco.',
+  filtro_non_attivo: 'Il filtro delle fatture non è ancora attivo: riprova nei prossimi giorni.',
+  errore_gestione: 'Il servizio non ha salvato. Riprova tra poco.',
+  errore_avvio: 'La registrazione dei dispositivi è ferma: avvisa Francesco.',
   // Gli inviti (dalla 0.58.0; testi del Designer del 07/12/2026 19:44).
   invito_scaduto: 'L\'invito è scaduto: chiedine uno nuovo a Francesco.',
   invito_usato: 'L\'invito è già stato usato: chiedine uno nuovo a Francesco.',
   invito_annullato: 'L\'invito è stato annullato: chiedine uno nuovo a Francesco.',
   invito_non_valido: 'L\'invito non è valido: fatti mandare di nuovo il link o il QR.',
   // Decisione di Francesco del 07/12/2026: la persona dell'invito è stata disattivata.
-  invito_persona_disattivata: 'La persona non è più attiva.',
-  inatteso: 'Il server ha risposto in modo inatteso.',
+  invito_persona_disattivata: 'La persona non è più attiva: chiedi a Francesco.',
+  inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
 // Il motivo tecnico che va fra parentesi: il caso, lo stato HTTP, il campo.
@@ -157,49 +160,55 @@ export function tecnicoAccesso(errore) {
 // Testi: Designer della squadra Assistente (passaggio
 // GraficaPassaggioTesti0590DaApp202612081452Claude).
 export const FRASI_BREVI = {
-  non_raggiungibile: 'il server non si raggiunge, riprova fra poco.',
-  scaduta: 'il server non ha risposto in tempo, riprova.',
-  errore_gestione: 'il server non ce l\'ha fatta, riprova fra poco.',
-  errore_telefoni: 'il server non legge i dispositivi, riprova fra poco.',
-  errore_nonce: 'il server non ha controllato la richiesta, riprova fra poco.',
-  nonce_ripetuto: 'richiesta doppia, riprova.',
-  istante_fuori_finestra: 'l\'ora di questo dispositivo è sbagliata.',
-  inatteso: 'risposta inattesa del server.',
+  non_raggiungibile: 'il servizio non si raggiunge, riprova tra poco.',
+  scaduta: 'il servizio non ha risposto in tempo, riprova tra poco.',
+  errore_gestione: 'il servizio non ha salvato, riprova tra poco.',
+  errore_telefoni: 'il servizio non legge i dispositivi, riprova tra poco.',
+  errore_nonce: 'il servizio non ha controllato la richiesta, riprova tra poco.',
+  nonce_ripetuto: 'richiesta mandata due volte, riprova.',
+  istante_fuori_finestra: 'l\'ora del dispositivo è sbagliata, correggila.',
+  inatteso: 'risposta inattesa, riprova tra poco.',
 };
 const FRASI_BREVI_FUORI = {
-  rete: 'serve la connessione. Riprova.',
-  non_configurato: 'l\'app qui non è configurata, chiedi il QR a Francesco.',
-  chiave_non_supportata: 'questo browser non custodisce la chiave, usa Chrome o Safari aggiornati.',
-  chiave_funzione_rifiutata: 'indirizzo della registrazione rifiutato, avvisa Francesco.',
+  rete: 'nessuna rete, riprova quando c\'è campo.',
+  non_configurato: 'l\'app qui non è collegata, chiedi il QR a Francesco.',
+  // Da PC il link (rilievo 7, stessa regola R8; confermata dal Designer il 09/12 alle 11:00).
+  non_configurato_pc: 'l\'app qui non è collegata, chiedi a Francesco il link d\'invito.',
+  chiave_non_supportata: 'questo browser non va bene, usa Chrome o Safari aggiornati.',
+  chiave_funzione_rifiutata: 'registrazione non configurata bene, avvisa Francesco.',
   funzione_assente: 'la registrazione non è ancora attiva, avvisa Francesco.',
-  token_non_valido: 'codice dell\'app rifiutato, chiedi il QR a Francesco.',
+  token_non_valido: 'dispositivo non autorizzato, chiedi il QR a Francesco.',
   payload_incompleto: 'richiesta incompleta, avvisa Francesco.',
-  telefono_sconosciuto: 'dispositivo non riconosciuto, registralo di nuovo.',
-  chiave_non_valida: 'chiave del dispositivo non accettata, avvisa Francesco.',
-  impronta_diversa: 'chiave diversa da quella registrata, registralo di nuovo.',
-  firma_non_valida: 'firma non riconosciuta, registralo di nuovo.',
-  errore_avvio: 'la registrazione è ferma sul server, avvisa Francesco.',
+  telefono_sconosciuto: 'dispositivo non riconosciuto, registralo dalle impostazioni.',
+  chiave_non_valida: 'registrazione non valida, registralo di nuovo.',
+  impronta_diversa: 'registrazione che non corrisponde, registralo di nuovo.',
+  firma_non_valida: 'dispositivo non riconosciuto dal servizio, registralo di nuovo.',
+  errore_avvio: 'registrazione ferma, avvisa Francesco.',
 };
 // I casi che possono arrivare a registrazione, «Controlla adesso» e invito
 // (il collaudo 52 controlla che abbiano tutti una frase breve, diversa).
 export const CASI_FUORI_DAL_GESTIONALE = [...Object.keys(FRASI_BREVI), ...Object.keys(FRASI_BREVI_FUORI).filter(c => c !== 'rete')];
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
 export function fraseBreve(errore) {
-  const caso = errore && (errore.caso in FRASI_BREVI || errore.caso in FRASI_BREVI_FUORI || errore.caso in FRASI_ACCESSO) ? errore.caso : 'inatteso';
+  let caso = errore && (errore.caso in FRASI_BREVI || errore.caso in FRASI_BREVI_FUORI || errore.caso in FRASI_ACCESSO) ? errore.caso : 'inatteso';
+  if (caso === 'non_configurato' && tipoDispositivo() === 'pc') caso = 'non_configurato_pc';
   return FRASI_BREVI[caso] || FRASI_BREVI_FUORI[caso] || minuscola(FRASI_ACCESSO[caso]);
 }
 // L'avviso d'errore fuori dal gestionale: `<p … data-caso="…">prefisso frase</p>`.
 export function avvisoBreve(prefisso, errore, id = '') {
   const caso = String((errore && errore.caso) || 'inatteso').replace(/[^a-z_]/g, '');
   const tecnico = tecnicoAccesso(errore).replace(/[^\w ,.]/g, '');
-  const testo = `${prefisso}${fraseBreve(errore)}`.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
-  return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}">${testo}</p>`;
+  // C19 (revisore 0.62.0, punto 9): il codice anche nel title e in console.
+  const testo = nascondiTecnico(`${prefisso}${fraseBreve(errore)}`, tecnico).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
+  return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}" title="${tecnico}">${testo}</p>`;
 }
 
 export function fraseAccesso(errore) {
-  const caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
+  let caso = errore && errore.caso in FRASI_ACCESSO ? errore.caso : 'inatteso';
+  if (caso === 'non_configurato' && tipoDispositivo() === 'pc') caso = 'non_configurato_pc';
   const tecnico = tecnicoAccesso(errore);
-  return caso === 'rete' ? FRASI_ACCESSO.rete : `${FRASI_ACCESSO[caso]}${tecnico ? ` (${tecnico})` : ''}`;
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return caso === 'rete' ? FRASI_ACCESSO.rete : nascondiTecnico(FRASI_ACCESSO[caso], tecnico);
 }
 
 function errore(caso, extra = {}) {
@@ -296,7 +305,18 @@ export async function chiediRegistrazione(nome, tipo) {
 }
 
 // Il tipo del dispositivo, dal browser: «telefono» o «pc».
-export const tipoDispositivo = () => (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ? 'telefono' : 'pc');
+// Dalla 0.62.0 (prova a occhi nuovi, rilievo 12) non basta più l'user agent:
+// un telefono che si presenta come «desktop» (Safari dell'iPad, «versione
+// desktop» di Chrome, il browser di prova) si riconosce anche dal browser che
+// dice `mobile`, o dal dito come puntatore su uno schermo stretto. Un PC con lo
+// schermo a tocco resta PC: è largo.
+export const tipoDispositivo = () => {
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return 'telefono';
+  if (navigator.userAgentData && navigator.userAgentData.mobile === true) return 'telefono';
+  const dito = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const stretto = typeof screen !== 'undefined' && Math.min(screen.width || 0, screen.height || 0) > 0 && Math.min(screen.width, screen.height) < 768;
+  return dito && stretto ? 'telefono' : 'pc';
+};
 
 // Lo stato come lo dice il server, salvato sul dispositivo.
 const daRisposta = s => ({
@@ -414,12 +434,12 @@ export const RIFIUTI_LETTURA = {
   modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
   // Dalla 0.59.0 corte e senza «(HTTP …)» a video (Designer, passaggio
   // GraficaPassaggioTesti0590DaApp202612081452Claude, §A2).
-  solo_registrati: 'Serve un dispositivo registrato: registralo dalle Impostazioni.',
-  dispositivo_non_registrato: 'Il dispositivo non risulta più registrato: riprova, si legge senza firma.',
-  telefono_sconosciuto: 'Dispositivo non riconosciuto: riprova, si legge senza firma.',
-  firma_non_valida: 'Firma non riconosciuta: riprova, si legge senza firma.',
+  solo_registrati: 'Serve un dispositivo registrato: registralo dalle impostazioni.',
+  dispositivo_non_registrato: 'Dispositivo non più registrato: riprova, l\'elenco si legge lo stesso.',
+  telefono_sconosciuto: 'Dispositivo non riconosciuto: riprova, l\'elenco si legge lo stesso.',
+  firma_non_valida: 'Dispositivo non riconosciuto dal servizio: riprova, l\'elenco si legge lo stesso.',
   istante_fuori_finestra: 'L\'ora di questo dispositivo è sbagliata: correggila, poi riprova.',
-  nonce_ripetuto: 'Richiesta doppia: riprova.',
+  nonce_ripetuto: 'Richiesta mandata due volte: riprova.',
 };
 
 // La frase di un rifiuto dell'identità in una lettura, o '' se l'esito non lo

@@ -23,6 +23,7 @@ import { NON_PERSONE } from '../../core/operatori.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
 import { conFirma, rifiutoLettura } from '../../core/accesso.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 export const AZIONE_TODO = 'todo';
@@ -39,6 +40,8 @@ export function scadenzaDaCampo(valore) {
   return `${m[1]}${m[2]}${m[3]}`;
 }
 
+// Oggi sul dispositivo, AAAAMMGG (ora locale: la scadenza è un giorno, non un istante).
+export const oggiAaaammgg = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 export const campoDaScadenza = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '');
 export const scadenzaLeggibile = s => (/^\d{8}$/.test(String(s || '')) ? `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}` : '');
 
@@ -58,7 +61,8 @@ export function todoDelPasso(commessa, destinatario) {
 // Lo stato della riga `Task` come si legge nella scheda. Lo stato del task in
 // Planner non si copia nell'app: questo è lo stato della riga.
 const STATI = {
-  Pending: 'in preparazione',
+  // Dalla 0.62.0 (prova, rilievo 45) «in preparazione» dice che cosa aspetta.
+  Pending: 'in preparazione, non ancora in Planner',
   Creato: 'in Planner',
   Errore: 'non creato in Planner',
   Annullato: 'annullato',
@@ -67,14 +71,21 @@ const STATI = {
 const nomeDa = indirizzo => String(indirizzo || '').split('@')[0].split('.')
   .map(p => (p ? p[0].toUpperCase() + p.slice(1) : p)).join(' ');
 
+// Il titolo scritto dalle funzioni finisce con «— per Nome» quando il to do va
+// a qualcun altro per conto di chi non ha un indirizzo (funzioni/src/todo.js,
+// titoloTodo). Nella scheda lo si dice in chiaro accanto al destinatario.
+const PER_CONTO = /\s—\sper\s(.+)$/;
+export const perConto = titolo => (String(titolo || '').match(PER_CONTO) || [])[1] || '';
+export const senzaPerConto = titolo => String(titolo || '').replace(PER_CONTO, '');
+
 // I to do della scheda. `todo` è quello della storia (null: non letti).
 export function righeTodo(todo, puoCambiare) {
   return todo.map(t => {
     const modificabile = puoCambiare && (t.stato === 'Pending' || t.stato === 'Creato');
     return `
       <li class="segn-todo-riga" data-id-task="${scappaHtml(t.idTask)}" data-stato="${scappaHtml(t.stato)}">
-        <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong> · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
-        <br><span class="tenue">${scappaHtml(t.titolo || '')}</span>
+        <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong>${perConto(t.titolo) ? ` per conto di ${scappaHtml(perConto(t.titolo))}, che non ha un indirizzo di posta` : ''} · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
+        <br><span class="tenue">${scappaHtml(senzaPerConto(t.titolo))}</span>
         <br><span>Entro il: <span class="segn-todo-data">${t.scadenza ? scappaHtml(scadenzaLeggibile(t.scadenza)) : 'nessuna data'}</span></span>
         ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')}</p>` : ''}
         ${modificabile ? `
@@ -92,15 +103,18 @@ export const FRASI_SCADENZA = {
   ok: 'Data cambiata.',
   invariata: 'La data era già questa.',
   vuota: 'Scegli la nuova data.',
+  // Dalla 0.62.0 (prova a occhi nuovi, rilievo 46): una data già passata non si
+  // accetta più in silenzio.
+  passata: 'La data è già passata: scegli oggi o un giorno dopo.',
   non_valida: 'La data non è valida.',
   senza_rete: 'Senza rete la data non si cambia: riprova dove c\'è campo.',
   scadenza_cambiata: 'Qualcuno ha cambiato la data nel frattempo: riapri la scheda per vedere quella nuova.',
-  task_non_modificabile: 'Il to do non si può più cambiare da qui (è chiuso o in errore).',
-  task_sconosciuto: 'Il server non trova questo to do: riapri la scheda.',
+  task_non_modificabile: 'Questo to do è chiuso o in errore: non si cambia da qui.',
+  task_sconosciuto: 'Questo to do non si trova: riapri la scheda.',
   operatore_non_ammesso: 'La data la cambia chi può aprire le segnalazioni.',
-  token_non_valido: 'Il server ha rifiutato il cambio (codice di accesso): chiedi a Francesco.',
-  server_vecchio: 'Il server non è ancora aggiornato per cambiare la data: riprova nei prossimi giorni.',
-  errore_server: 'Il server non è riuscito a cambiare la data: riprova più tardi.',
+  token_non_valido: 'Cambio non autorizzato: chiedi a Francesco.',
+  server_vecchio: 'La data non si cambia ancora da qui: riprova nei prossimi giorni.',
+  errore_server: 'La data non è cambiata. Riprova tra poco.',
 };
 
 // Cambia «Entro il» di una riga: una richiesta diretta, non in coda (la data
@@ -108,6 +122,7 @@ export const FRASI_SCADENZA = {
 export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenza }) {
   const i = impostazioniSegnalazioni();
   if (!scadenza) return { caso: 'vuota', frase: FRASI_SCADENZA.vuota };
+  if (/^\d{8}$/.test(scadenza) && scadenza < oggiAaaammgg()) return { caso: 'passata', frase: FRASI_SCADENZA.passata };
   if (!navigator.onLine) return { caso: 'senza_rete', frase: FRASI_SCADENZA.senza_rete };
   let risposta;
   try {
@@ -133,7 +148,8 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
     return { caso: 'server_vecchio', frase: FRASI_SCADENZA.server_vecchio };
   }
   if (FRASI_SCADENZA[esito]) return { caso: esito, frase: FRASI_SCADENZA[esito] };
-  return { caso: 'errore_server', frase: `${FRASI_SCADENZA.errore_server} (HTTP ${risposta.status}${esito ? `, ${esito}` : ''})` };
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return { caso: 'errore_server', frase: nascondiTecnico(FRASI_SCADENZA.errore_server, `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}`) };
 }
 
 // Per la riga della coda: «To do per Nome · cantiere».

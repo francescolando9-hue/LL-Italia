@@ -65,8 +65,8 @@ module.exports = {
       `motivi ${frasi.motivi.length} · frasi ${frasi.chiavi.length}`,
       'un caso nuovo senza la sua frase deve far fallire questo collaudo, non finire nella frase generica');
     registro.controlla('e sono tutte diverse', new Set(frasi.frasi).size === frasi.motivi.length);
-    registro.controlla('ognuna dice cosa fare (scattare con «Scatta foto» o riprovare con la rete)',
-      frasi.frasi.every(f => /Scatta foto|riprova/.test(f)));
+    registro.controlla('ognuna dice cosa fare (scattare con «Fotografa» o riprovare con la rete)',
+      frasi.frasi.every(f => /Fotografa|riprova/.test(f)));
 
     // --- Senza un HEIC la libreria non si carica ----------------------------
     registro.titolo('Una bolla JPEG non scarica né esegue la libreria');
@@ -88,9 +88,11 @@ module.exports = {
     registro.dice('messaggio', avvisoBolle);
     registro.controlla('la libreria è stata chiesta (una volta)', richieste.length >= 1, String(richieste.length));
     registro.controlla('e adesso è in pagina', await pagina.evaluate(async () => (await import('./core/heic.js')).libreriaCaricata()));
-    registro.controlla('il messaggio è la frase «decodifica» di questo caso',
-      avvisoBolle.includes('Questa foto HEIC non si riesce ad aprire'), avvisoBolle);
-    registro.controlla('col motivo tecnico fra parentesi', /\(decodifica(: [^)]+)?\)/.test(avvisoBolle), avvisoBolle);
+    registro.controlla('il messaggio è la frase «decodifica» di questo caso (Designer, C19)',
+      avvisoBolle.includes('Questa foto è rovinata o di un tipo che l\'app non apre: usa «Fotografa».'), avvisoBolle);
+    // C19: il motivo tecnico nel title (e in console), non a video.
+    const titoloBolle = await pagina.$$eval('#avviso-foto, #avviso-foto [title]', l => l.map(e => e.getAttribute('title') || '').join(' | '));
+    registro.controlla('il motivo tecnico nel title, non a video', /decodifica/.test(titoloBolle) && !/\(decodifica/.test(avvisoBolle), `${avvisoBolle} · title ${titoloBolle}`);
     registro.controlla('non dice «non si può leggere» e non dà la colpa a una causa che non si sa',
       !/non si può leggere|forse/.test(avvisoBolle));
     registro.controlla('la foto non è entrata fra le bozze',
@@ -107,7 +109,7 @@ module.exports = {
     });
     registro.dice('esito', negata);
     registro.controlla('il motivo è «lettura» e la frase non parla di file rovinato',
-      negata.motivo === 'lettura' && !/rovinato/.test(negata.messaggio) && /non lascia leggere/.test(negata.messaggio), negata.messaggio);
+      negata.motivo === 'lettura' && !/rovinat/.test(negata.messaggio) && /non è più leggibile/.test(negata.messaggio), negata.messaggio);
 
     // --- Segnalazioni: lo stesso HEIC ---------------------------------------
     registro.titolo('Segnalazioni: la stessa frase, nel suo avviso');
@@ -128,7 +130,7 @@ module.exports = {
     const avvisoSegn = await pagina.$eval('#avviso-foto', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('avviso', avvisoSegn);
     registro.controlla('è la stessa frase, scritta una volta sola in core/errori.js',
-      avvisoSegn.includes('Questa foto HEIC non si riesce ad aprire'), avvisoSegn);
+      avvisoSegn.includes('Questa foto è rovinata o di un tipo che l\'app non apre: usa «Fotografa».'), avvisoSegn);
     registro.controlla('e nessuna anteprima è comparsa', (await pagina.$$('#anteprime img')).length === 0);
     // Un file che non è né un'immagine leggibile né un HEIC resta col messaggio di prima.
     await pagina.setInputFiles('#galleria', [{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('non sono una foto') }]);
@@ -155,13 +157,13 @@ module.exports = {
     const avvisoSenza = await senza.pagina.$eval('#avviso-foto', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('messaggio', avvisoSenza);
     registro.controlla('la frase è quella della libreria, che dice di riprovare con la rete',
-      avvisoSenza.includes('serve scaricare un programma') && /\(libreria/.test(avvisoSenza), avvisoSenza);
-    registro.controlla('non quella della decodifica', !avvisoSenza.includes('non si riesce ad aprire'));
+      avvisoSenza.includes('Questa foto ora non si può preparare: riprova quando c\'è campo') && !/\(libreria/.test(avvisoSenza), avvisoSenza);
+    registro.controlla('non quella della decodifica', !avvisoSenza.includes('è rovinata'));
     registro.controlla('la libreria non risulta caricata: un secondo tentativo, con la rete, deve poter riuscire',
       await senza.pagina.evaluate(async () => !(await import('./core/heic.js')).libreriaCaricata()));
     await senza.contesto.unroute('**/libheif-bundle.mjs*');
     await senza.pagina.setInputFiles('#input-galleria', [{ name: '20261124_090003.heic', mimeType: 'image/heic', buffer: heicFinto({ data: '2026:11:24 09:00:03' }) }]);
-    await aiuto.attendi(senza.pagina, () => /non si riesce ad aprire/.test((document.querySelector('#avviso-foto') || {}).textContent || ''),
+    await aiuto.attendi(senza.pagina, () => /è rovinata o di un tipo/.test((document.querySelector('#avviso-foto') || {}).textContent || ''),
       'con la rete tornata il secondo tentativo scarica la libreria e arriva alla decodifica', 60000);
     await senza.contesto.close();
 
@@ -207,7 +209,7 @@ module.exports = {
     const avvisoOffline = await inst.pagina.$eval('#avviso-foto', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('messaggio', avvisoOffline);
     registro.controlla('senza rete il decodificatore si carica dalla cache: il caso è «decodifica», non «libreria»',
-      avvisoOffline.includes('non si riesce ad aprire') && !avvisoOffline.includes('serve scaricare'), avvisoOffline);
+      avvisoOffline.includes('è rovinata o di un tipo') && !avvisoOffline.includes('non si può preparare'), avvisoOffline);
     await inst.contesto.setOffline(false);
     await app.riavvia();
     await flow.riprendi();

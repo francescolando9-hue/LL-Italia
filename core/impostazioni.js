@@ -6,7 +6,9 @@
 import { naviga } from './router.js';
 import { OPERATORI, operatoreValido, riconosciOperatore, ePersona } from './operatori.js';
 import { personaDelDispositivo, haRuolo } from './accesso.js';
+import { linkCompleto } from './configurazione-completa.js';
 import { riquadriImpostazioni } from './registrazione.js';
+import { seguiConferma, mostraConferma } from './dati-tecnici.js';
 
 const CHIAVE = 'llitalia.app';
 
@@ -86,6 +88,8 @@ function opzioniOperatori(scelto) {
 }
 
 // Prima apertura: chiede nome e cognome prima di usare i moduli.
+export const FRASE_NOME_DA_SCEGLIERE = 'Scegli il tuo nome dall\'elenco.';
+
 export function vistaBenvenuto(el) {
   el.innerHTML = `
     <section class="scheda">
@@ -96,17 +100,38 @@ export function vistaBenvenuto(el) {
         <div class="campo">
           <label for="autore">Il tuo nome</label>
           <select id="autore" name="autore" required>${opzioniOperatori('')}</select>
-          <p class="aiuto tenue">Se il tuo nome non c'è, chiedi in ufficio: l'elenco si aggiorna dall'app, non dal telefono.</p>
+          <p class="aiuto tenue">Se il tuo nome non c'è, chiedi in ufficio di aggiungerlo.</p>
+          <p id="benvenuto-errore" class="avviso avviso-errore nascosto" role="alert"></p>
         </div>
         <button class="btn btn-primario" type="submit">Salva e continua</button>
       </form>
     </section>
   `;
+  // Senza nome la pagina lo dice (dalla 0.62.0, prova a occhi nuovi, rilievo 1):
+  // prima c'era al massimo il fumetto del browser.
+  const errore = el.querySelector('#benvenuto-errore');
+  const menuNome = el.querySelector('#autore');
+  const dici = testo => {
+    errore.textContent = testo;
+    errore.classList.toggle('nascosto', !testo);
+  };
+  menuNome.addEventListener('invalid', evento => {
+    evento.preventDefault();
+    dici(FRASE_NOME_DA_SCEGLIERE);
+    menuNome.focus();
+  });
+  menuNome.addEventListener('change', () => dici(''));
   el.querySelector('#modulo-benvenuto').addEventListener('submit', evento => {
     evento.preventDefault();
-    const autore = el.querySelector('#autore').value;
-    if (!operatoreValido(autore)) return;
+    const autore = menuNome.value;
+    if (!operatoreValido(autore)) {
+      dici(FRASE_NOME_DA_SCEGLIERE);
+      return;
+    }
     impostazioniApp.autore = autore;
+    // La barra a sinistra si ridisegna con le voci (rilievo 2): la navigazione
+    // qui sotto sostituisce l'indirizzo e non manda `hashchange`.
+    window.dispatchEvent(new Event('llitalia:nome'));
     naviga('#/', true);
   });
 }
@@ -155,11 +180,11 @@ export function vistaImpostazioniApp(el, moduli = []) {
     </section>
     <div id="riquadri-identita"></div>
     ${moduli.filter(m => typeof m.inImpostazioni === 'function').map(m => `<div class="in-impostazioni" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
-    <section class="scheda" id="configura-altro">
+    ${linkCompleto(moduli).link ? `<section class="scheda" id="configura-altro">
       <h2>Configura un altro telefono</h2>
       <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
       <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">Mostra il codice QR</a>
-    </section>
+    </section>` : ''}
     <a class="collegamento" href="#/informazioni">Informazioni sull'app</a>
   `;
   // Il tema si applica subito, senza «Salva», e resta sul telefono (capitolo
@@ -172,17 +197,18 @@ export function vistaImpostazioniApp(el, moduli = []) {
       }
     });
   }
+  seguiConferma(el.querySelector('#modulo-impostazioni'), el.querySelector('#conferma'));
   el.querySelector('#modulo-impostazioni').addEventListener('submit', evento => {
     evento.preventDefault();
     const menu = el.querySelector('#autore');
     if (!menu) {
-      el.querySelector('#conferma').classList.remove('nascosto');
+      mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
       return;
     }
     const autore = menu.value;
     if (!operatoreValido(autore)) return;
     impostazioniApp.autore = autore;
-    el.querySelector('#conferma').classList.remove('nascosto');
+    mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
   });
   // «Questo dispositivo» e, per chi amministra, «Gestione» (dalla 0.57.0).
   riquadriImpostazioni(el.querySelector('#riquadri-identita'));

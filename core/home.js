@@ -29,7 +29,6 @@ export function vistaHome(el, tuttiIModuli) {
       <span class="icona" aria-hidden="true">${modulo.icona}</span>
       <span>
         <span class="nome">${scappaHtml(modulo.titolo)}</span>
-        <p class="descrizione">${scappaHtml(modulo.descrizione)}</p>
       </span>
     </a>
   `).join('');

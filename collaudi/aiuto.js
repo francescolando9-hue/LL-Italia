@@ -94,8 +94,11 @@ const path = require('path');
 
 const RADICE = path.join(__dirname, '..');
 const MATERIALE = path.join(__dirname, 'materiale');
-const PORTA_APP = 8123;
-const PORTA_FLOW = 8124;
+// La porta si sceglie con COLLAUDI_PORTA quando due copie di lavoro fanno
+// girare i collaudi insieme (0.62.0, tre sessioni in parallelo): il flow finto
+// sta sempre sulla porta dopo. Senza la variabile restano 8123 e 8124.
+const PORTA_APP = Number(process.env.COLLAUDI_PORTA) || 8123;
+const PORTA_FLOW = PORTA_APP + 1;
 
 const TIPI = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

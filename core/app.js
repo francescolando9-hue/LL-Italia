@@ -5,6 +5,7 @@ import {
 import { vistaRegistrazione, guardiaRegistrazione } from './registrazione.js';
 import { vistaGestione } from './gestione.js';
 import { vistaInvito } from './invito.js';
+import { vistaCollega } from './collega.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
@@ -13,16 +14,21 @@ import { alCambioDiSchermo } from './schermo.js';
 import { montaBarraModuli } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
-import { ricontrollaAccesso } from './accesso.js';
+import { ricontrollaAccesso, registrato } from './accesso.js';
+import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
+import { segnalaNonCollegato } from './non-collegato.js';
+import { segnaTecnici } from './tecnico.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
 import moduloStatoFatture from '../modules/stato-fatture/index.js';
+import moduloMagazzino from '../modules/magazzino/index.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
 // (`visibile` nel descrittore).
-const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture];
+// Il Magazzino (dalla 0.62.0) in fondo, dopo lo Stato fatture (P4 e H1).
+const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {
@@ -50,13 +56,52 @@ registraRotta('#/gestione', el => vistaGestione(el));
 // Dalla 0.58.0: la registrazione con un invito (link o QR del gestionale). I
 // moduli servono per salvare l'indirizzo delle funzioni che il link porta.
 registraRotta('#/invito', (el, _sotto, parametri) => vistaInvito(el, moduli, parametri));
+registraRotta('#/collega', vistaCollega);
 impostaGuardia(guardiaRegistrazione);
+// Dalla 0.62.0 (prova a occhi nuovi, rilievo 66): su un dispositivo registrato
+// le pagine di un modulo che la persona non ha non si aprono nemmeno scrivendo
+// l'indirizzo a mano. Il server rifiuta già gli invii (`modulo_spento`); qui si
+// chiude l'interfaccia. Chi decide è il descrittore (`visibile()`), come per la
+// barra e la home: la shell non sa perché un modulo è spento. Un modulo che ha
+// già la sua pagina «spento per te» lo dichiara (`dicePaginaSpenta`). Dalla
+// 0.62.0 un modulo che si nasconde per altri motivi (Bolle e Foto a chi non
+// firma) dichiara `aperto()`: la pagina si apre e dice il caso suo.
 for (const modulo of moduli) {
-  modulo.registra(registraRotta);
+  modulo.registra((prefisso, render) => registraRotta(prefisso, (el, ...resto) => {
+    // Titolo di pagina (rinnovo 0.62.0, C1): il nome del modulo, in cima a
+    // ogni sua pagina. Lo mette la shell, che il nome lo conosce dal
+    // descrittore; una pagina con comandi accanto al titolo lo disegna da sé.
+    el.dataset.titolo = modulo.titolo;
+    if (registrato() && !modulo.dicePaginaSpenta && !(typeof modulo.aperto === 'function' ? modulo.aperto() : moduloVisibile(modulo))) {
+      vistaModuloNonAttivo(el, modulo);
+      mettiTitoloPagina(el);
+      return;
+    }
+    const esito = render(el, ...resto);
+    mettiTitoloPagina(el);
+    // C18/P12 (dalla 0.62.0): il modulo dice se non è collegato.
+    segnalaNonCollegato(modulo);
+    return esito;
+  }));
 }
+
+// Il titolo torna anche quando la pagina si ridisegna da sola (una lettura
+// arrivata, un passo fatto): basta che il modulo cambi il contenuto della vista.
+function mettiTitoloPagina(el) {
+  const titolo = el.dataset.titolo;
+  if (!titolo || el.querySelector('.titolo-pagina')) return;
+  const h1 = document.createElement('h1');
+  h1.className = 'titolo-pagina';
+  h1.textContent = titolo;
+  el.prepend(h1);
+}
+new MutationObserver(() => mettiTitoloPagina(document.getElementById('vista')))
+  .observe(document.getElementById('vista'), { childList: true });
 
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
 chiediMemoriaPersistente();
+// C19 (Francesco, 09/12/2026): il codice tecnico degli errori nel title, non a video.
+segnaTecnici();
 
 // Chi è questo dispositivo (dalla 0.57.0, specifica identità §5): all'avvio, al
 // massimo ogni 5 minuti, e solo se ha una chiave. Se cambia qualcosa che si

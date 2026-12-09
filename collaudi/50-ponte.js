@@ -228,7 +228,8 @@ module.exports = {
     registro.controlla('al flow: operatore Roberta (Contabilità), token del flow, senza firma', fR.operatore === 'Roberta (Contabilità)' && fR.token === TOKEN_FLOW.bolle && !('firmaDispositivo' in fR), `${fR.operatore} ${fR.token}`);
     registro.controlla('al flow diretto: nessuna in più', conti.diretti.bolle.length === primaR[2]);
     const flowR = await R.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.bolle')));
-    registro.controlla('su R l\'indirizzo e il token del flow delle bolle non ci sono più', flowR.endpoint === '' && flowR.token === 'collaudo', `${flowR.endpoint} ${flowR.token}`);
+    // Dalla 0.62.0 il token predefinito è vuoto (prova a occhi nuovi, rilievo 17).
+    registro.controlla('su R l\'indirizzo e il token del flow delle bolle non ci sono più', flowR.endpoint === '' && flowR.token === '', `${flowR.endpoint} ${flowR.token}`);
 
     // --- 10 Impostazioni di R --------------------------------------------------------
     registro.titolo('10 Impostazioni delle bolle su R: collegata dal server dell\'app');
@@ -238,7 +239,7 @@ module.exports = {
     // Dentro «Dati tecnici», chiuso quando è collegata: innerText sarebbe vuoto.
     const riga = await R.pagina.$eval('#via-ponte', e => e.textContent).catch(() => '');
     registro.controlla('«Collegato all\'ufficio» senza indirizzo del flow, e la riga del ponte con la firma', /Collegato all/.test(statoImp) && riga === 'Invio: dal server dell’app, con la firma di questo dispositivo'
-      && (await R.pagina.$eval('label[for="endpoint"]', e => e.textContent)) === 'Endpoint di invio (URL), di riserva', `${statoImp} | ${riga}`);
+      && (await R.pagina.$eval('label[for="endpoint"]', e => e.textContent)) === 'Indirizzo di invio (URL), di riserva', `${statoImp} | ${riga}`);
 
     // --- 6 Q registrato: una foto ----------------------------------------------------
     registro.titolo('6 Registrato: la foto è firmata, col suo nome, e il flow delle foto sparisce');
@@ -303,7 +304,7 @@ module.exports = {
     await new Promise(r => setTimeout(r, 1500));
     const statiN = await statiBolle(N.pagina);
     const ultimo = statiN.find(s => s.startsWith('errore')) || '';
-    registro.controlla('la bolla di N è in errore con «solo dispositivi registrati»', /Il server accetta solo dispositivi registrati/.test(ultimo) && /solo_registrati, HTTP 401/.test(ultimo), statiN.join(' | '));
+    registro.controlla('la bolla di N è in errore con «solo dispositivi registrati»', /Dispositivo non registrato: registralo dalle impostazioni./.test(ultimo) && /solo_registrati, HTTP 401/.test(ultimo), statiN.join(' | '));
     registro.controlla('e NON è arrivata al flow diretto', conti.diretti.bolle.length === primaDiretti, String(conti.diretti.bolle.length - primaDiretti));
 
     // --- 12 Barra da PC con l'interruttore acceso (seguito della 0.57.0) ----------------

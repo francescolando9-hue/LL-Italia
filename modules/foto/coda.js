@@ -202,7 +202,16 @@ export function progressivoRaggiunto() {
 // Invia: le bozze passano in coda con categoria, commessa, autore e nota
 // correnti. La categoria è già sul record dallo scatto, perché decide come
 // l'immagine è stata preparata.
-export async function confermaBozze(commessa, autore, nota, fase = '', livelli = {}) {
+// Una conferma alla volta, come in Bolle (dalla 0.62.0, prova, rilievi 29–30):
+// un doppio tocco su Invia non riserva due numeri per le stesse bozze.
+let filaConferme = Promise.resolve();
+export function confermaBozze(commessa, autore, nota, fase = '', livelli = {}) {
+  const turno = filaConferme.then(() => confermaBozzeOra(commessa, autore, nota, fase, livelli));
+  filaConferme = turno.catch(() => {});
+  return turno;
+}
+
+async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
   const bozze = (await elenca()).filter(r => r.stato === 'bozza');
   if (bozze.length === 0) return 0;
   // I numeri si prendono tutti insieme e si distribuiscono in ordine di

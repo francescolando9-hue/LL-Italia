@@ -130,6 +130,37 @@ test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il
   assert.equal(idPersonaDa('Roberta (Contabilità)'), 'roberta-contabilita');
 });
 
+// «Tutti tutto» (Francesco, 08/12/2026; Responsabile App 09/12/2026): il
+// Magazzino parte acceso per tutte le persone attive, anche quelle già in
+// tabella, senza riscrivere le righe; chi amministra lo spegne, e lo spento
+// resta scritto. I servizi (Riunione, Telefono aziendale) non lo prendono.
+test('magazzino: acceso per le persone già in tabella; spento da chi amministra resta spento; i servizi no', async () => {
+  const env = ambiente();
+  await env.persone.inserisci('persone', 'prova-vecchia', { Nome: 'Prova vecchia', Ufficio: '', Tipo: 'persona', Moduli: 'bolle,segnalazioni', Ruoli: 'firma', FiltroFatture: '', Attiva: true });
+  await env.persone.inserisci('persone', 'servizio-prova', { Nome: 'Servizio prova', Ufficio: '', Tipo: 'servizio', Moduli: 'bolle', Ruoli: 'firma', FiltroFatture: '', Attiva: true });
+  const vecchia = await env.identita.persona('prova-vecchia');
+  assert.ok(vecchia.moduli.includes('magazzino'), JSON.stringify(vecchia.moduli));
+  assert.ok(!(await env.identita.persona('servizio-prova')).moduli.includes('magazzino'));
+  await env.identita.salvaPersona({ ...vecchia, moduli: vecchia.moduli.filter(m => m !== 'magazzino') });
+  const spenta = await env.identita.persona('prova-vecchia');
+  assert.ok(!spenta.moduli.includes('magazzino'), JSON.stringify(spenta.moduli));
+  assert.deepEqual(spenta.moduli, ['bolle', 'segnalazioni']);
+  await env.identita.salvaPersona({ ...spenta, moduli: [...spenta.moduli, 'magazzino'] });
+  assert.ok((await env.identita.persona('prova-vecchia')).moduli.includes('magazzino'));
+  // Persona creata dal gestionale (moduli: []): nasce col Magazzino acceso
+  // (revisore, bloccante 1); un servizio nuovo no.
+  await env.identita.salvaPersona({ id: 'persona-creata', nome: 'Persona creata', ufficio: '', tipo: 'persona', moduli: [], ruoli: [], filtroFatture: '', attiva: true });
+  assert.ok((await env.identita.persona('persona-creata')).moduli.includes('magazzino'));
+  await env.identita.salvaPersona({ id: 'servizio-creato', nome: 'Servizio creato', ufficio: '', tipo: 'servizio', moduli: [], ruoli: [], filtroFatture: '', attiva: true });
+  assert.ok(!(await env.identita.persona('servizio-creato')).moduli.includes('magazzino'));
+  // Tabella nuova, seminata: le persone attive lo hanno, i servizi no.
+  const nuovo = ambiente();
+  const tutte = await nuovo.identita.elencoPersone();
+  const conta = tutte.filter(p => p.tipo === 'persona' && p.attiva && p.moduli.includes('magazzino')).length;
+  assert.equal(conta, tutte.filter(p => p.tipo === 'persona').length);
+  assert.ok(tutte.filter(p => p.tipo === 'servizio').every(p => !p.moduli.includes('magazzino')));
+});
+
 test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sbagliato 409; con persona → registrato coi suoi moduli', async () => {
   const env = ambiente();
   const C = nuovoDispositivo('C');
@@ -153,7 +184,8 @@ test('registrazione: chiedi → in attesa; abilita senza persona 400, codice sba
   const s = await env.accesso.gestisci(richiesta(C, 'stato'));
   assert.equal(s.corpo.registrato, true);
   assert.equal(s.corpo.persona.firma, 'Paolo Sanzarello');
-  assert.deepEqual(s.corpo.moduli, ['bolle', 'foto', 'segnalazioni']);
+  // Il Magazzino si aggiunge da sé alle persone («Tutti tutto», dalla 0.62.0).
+  assert.deepEqual(s.corpo.moduli, ['bolle', 'foto', 'segnalazioni', 'magazzino']);
   assert.ok(s.corpo.ruoli.includes('coordina'));
   assert.equal(s.corpo.amministra, false);
   assert.equal(s.corpo.soloRegistrati, false);
@@ -262,6 +294,106 @@ test('segnalazioni firmate: operatore dalla persona; modulo spento 403; senza «
   await env.accesso.gestisci(richiesta(env.F, 'revoca', { dispositivo: G.impronta }));
   const rev = await riceviPasso(firmaInvio(G, apertura('Emanuele Zaccaro')), env.archivio, { token: TOKEN, identita: env.identita });
   assert.equal(rev.corpo.esito, 'dispositivo_non_registrato');
+});
+
+// Dalla 0.62.0 (decisione di Francesco dell'08/12/2026, «Sì, dal gestionale»).
+// Previsione: prima della 0.62.0 `destinatari` non esiste (la lettura va
+// all'elenco) e un passaggio a «Mario Inventato» firmato passa (ok).
+test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo firmato verso altri → 403 destinatario_non_ammesso; senza firma come prima', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const enzo = await env.identita.persona('enzo-santovito');
+  await env.accesso.gestisci(richiesta(env.F, 'persona', { ...enzo, moduli: enzo.moduli.filter(m => m !== 'segnalazioni') }));
+  const rosario = await env.identita.persona('rosario-incarbone');
+  await env.accesso.gestisci(richiesta(env.F, 'persona', { ...rosario, attiva: false }));
+  const l = await leggi(firmaInvio(C, { token: TOKEN, destinatari: true }, 'segnalazioni-elenco'), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(l.corpo.modalita, 'destinatari', JSON.stringify(l.corpo));
+  const nomi = l.corpo.nomi;
+  for (const n of ['Paolo Sanzarello', 'Francesco Lando', 'Roberta (Contabilità)', 'Riunione']) assert.ok(nomi.includes(n), `manca ${n}: ${nomi}`);
+  for (const n of ['Enzo Santovito', 'Rosario Incarbone', 'Telefono aziendale']) assert.ok(!nomi.includes(n), `c'è ${n}: ${nomi}`);
+  assert.deepEqual(Object.keys(l.corpo).sort(), ['esito', 'modalita', 'nomi'], 'solo i nomi');
+  // Senza identità: nomi null, l'app tiene l'elenco fisso.
+  assert.equal((await leggi({ token: TOKEN, destinatari: true }, env.archivio, { token: TOKEN })).corpo.nomi, null);
+
+  const ap = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  assert.equal((await riceviPasso(ap, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  const passa = (a, extra = {}) => firmaInvio(C, {
+    token: TOKEN, azione: 'passaggio', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione: ap.idSegnalazione,
+    dataIntervento: '2026-12-07T16:05:00+01:00', operatore: 'Paolo Sanzarello', passaA: a, testo: 'Passo', foto: [], ...extra,
+  });
+  for (const a of ['Mario Inventato', 'Enzo Santovito', 'Rosario Incarbone', 'Telefono aziendale']) {
+    const r = await riceviPasso(passa(a), env.archivio, { token: TOKEN, identita: env.identita });
+    assert.equal(r.stato, 403, `${a}: ${JSON.stringify(r)}`);
+    assert.equal(r.corpo.esito, 'destinatario_non_ammesso');
+  }
+  const seg = await env.archivio.cercaSegnalazione(ap.idSegnalazione);
+  assert.equal(seg.ToccaA, 'Riunione', 'i rifiuti non hanno cambiato la segnalazione');
+  assert.equal((await riceviPasso(passa('Francesco Lando'), env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  // Apertura firmata verso uno che non c'è: rifiutata anche lei.
+  const apNo = await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Mario Inventato' })), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(apNo.corpo.esito, 'destinatario_non_ammesso');
+  // Revisore 0.62.0: un passo già scritto, ripetuto dopo che il destinatario è
+  // stato spento, è `gia_presente`, non un rifiuto (idempotenza via idClient).
+  const aRoberta = passa('Roberta (Contabilità)');
+  assert.equal((await riceviPasso(aRoberta, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'ok');
+  const roberta = (await env.identita.elencoPersone()).find(p => p.nome === 'Roberta' && p.ufficio === 'Contabilità');
+  assert.ok(roberta, 'Roberta fra le persone');
+  const spenta = await env.accesso.gestisci(richiesta(env.F, 'persona', { ...roberta, attiva: false }));
+  assert.equal(spenta.corpo.esito, 'ok', JSON.stringify(spenta.corpo));
+  assert.ok(!(await env.identita.destinatariSegnalazioni()).includes('Roberta (Contabilità)'), 'Roberta spenta non è più fra i destinatari');
+  const { firmaDispositivo: _vecchia, ...corpoRoberta } = aRoberta;
+  void _vecchia;
+  const ripetuto = firmaInvio(C, corpoRoberta);
+  assert.equal((await riceviPasso(ripetuto, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'gia_presente');
+  // Senza firma (interruttore spento): come prima, l'elenco è dell'app.
+  const libero = await riceviPasso(apertura('Paolo Sanzarello', { passaA: 'Enzo Santovito', idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
+  assert.equal(libero.corpo.esito, 'ok');
+});
+
+// Dalla 0.62.0 (Francesco, 08/12/2026 23:40): «Risolto, chiudi» solo per chi ha
+// in carico la segnalazione e chi amministra. Previsione: prima, la chiusura
+// firmata di Paolo su una segnalazione che tocca a Francesco passa (ok).
+test('chiusura: firmata da chi non la tiene → 403 chiusura_non_ammessa; chi la tiene e chi amministra chiudono; senza firma come prima', async () => {
+  const env = ambiente();
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  const chiudi = (dev, idSegnalazione, operatore) => {
+    const d = {
+      token: TOKEN, azione: 'chiusura', idClient: `cli-${crypto.randomBytes(4).toString('hex')}`, idSegnalazione,
+      dataIntervento: '2026-12-08T23:50:00+01:00', operatore, passaA: '', testo: 'Fatto', foto: [],
+    };
+    return dev ? firmaInvio(dev, d) : { ...d, idDispositivo: 'disp-vecchio-0001' };
+  };
+  const opz = { token: TOKEN, identita: env.identita };
+  // 1. Tocca a Francesco: Paolo (firmato) non chiude, la segnalazione resta aperta.
+  const a1 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Francesco Lando' }));
+  assert.equal((await riceviPasso(a1, env.archivio, opz)).corpo.esito, 'ok');
+  const no = await riceviPasso(chiudi(C, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz);
+  assert.equal(no.stato, 403, JSON.stringify(no));
+  assert.equal(no.corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Aperta');
+  // 2. Chi amministra (F) la chiude anche se non tocca a lui.
+  const a2 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  await riceviPasso(a2, env.archivio, opz);
+  const T = nuovoDispositivo('T');
+  await registra(env, T, 'francesco-lando');
+  assert.equal((await riceviPasso(chiudi(T, a2.idSegnalazione, 'x'), env.archivio, opz)).corpo.esito, 'ok');
+  // 3. Tocca a Paolo: Paolo chiude.
+  const a3 = firmaInvio(C, apertura('Paolo Sanzarello'));
+  await riceviPasso(a3, env.archivio, opz);
+  assert.equal((await riceviPasso(chiudi(C, a3.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
+  // 4. Revisore B, 5: il dispositivo di scorta di chi amministra (STATO_FATTURE_
+  // AMMINISTRATORI) amministra anche se la persona a cui è assegnato non ha il
+  // ruolo: per l'app (contesto.amministra) vede «Risolto, chiudi», e il server
+  // deve accettarlo. Previsione prima della correzione: 403.
+  const a4 = firmaInvio(C, apertura('Paolo Sanzarello', { passaA: 'Riunione' }));
+  await riceviPasso(a4, env.archivio, opz);
+  await registra(env, env.F, 'paolo-sanzarello');
+  const scorta = await riceviPasso(chiudi(env.F, a4.idSegnalazione, 'x'), env.archivio, opz);
+  assert.equal(scorta.corpo.esito, 'ok', JSON.stringify(scorta));
+  // 5. Senza firma, a interruttore spento: come prima.
+  assert.equal((await riceviPasso(chiudi(null, a1.idSegnalazione, 'Paolo Sanzarello'), env.archivio, opz)).corpo.esito, 'ok');
 });
 
 test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {

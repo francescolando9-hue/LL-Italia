@@ -8,9 +8,14 @@ export { API_VERSION, normalizzaEndpoint, endpointDaCorreggere };
 
 const CHIAVE = 'llitalia.foto';
 
+const TOKEN_VECCHIO_PREDEFINITO = 'collaudo';
+
 const PREDEFINITE = {
   endpoint: '',
-  token: 'collaudo',
+  // Vuoto (dalla 0.62.0, prova a occhi nuovi, rilievo 17): fino alla 0.61.0
+  // valeva «collaudo», un valore e non un segnaposto, che restava salvato e
+  // faceva sembrare il modulo configurato. Il token vero lo dà l'ufficio.
+  token: '',
   conservaUltime: 10,
   // `ultimaFase` (dalla 0.37.9) e `ultimaCommessa` (dalla 0.38.0) non ci sono
   // più: né la fase né il cantiere si ricordano. Sui telefoni che le avevano
@@ -41,7 +46,11 @@ export function impostazioniFoto() {
   } catch {
     salvate = {};
   }
-  return { ...PREDEFINITE, ...salvate };
+  const impostazioni = { ...PREDEFINITE, ...salvate };
+  // Il vecchio predefinito salvato sui dispositivi fino alla 0.61.0 non è un
+  // token: il flow vero ne ha uno riservato (README, «Deciso e chiuso»).
+  if (impostazioni.token === TOKEN_VECCHIO_PREDEFINITO) impostazioni.token = '';
+  return impostazioni;
 }
 
 export function salvaImpostazioniFoto(modifiche) {

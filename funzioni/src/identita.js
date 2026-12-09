@@ -33,7 +33,11 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // §2.5): chi lo ha acceso vede SOLO le fatture girate a lui e le precedenti
 // dello stesso fornitore, e le valida. Non è lo Stato fatture: quello dà la
 // ricerca su tutta la lista, e chi valida non deve averla.
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture'];
+// `magazzino` (dalla 0.62.0, consegna §B): sola lettura di ordini, bolle e
+// carichi di tutti i cantieri («Tutti tutto», Francesco 08/12/2026), per chi
+// non l'ha spento nel gestionale: dalla 0.62.0 parte acceso per tutte le
+// persone, anche quelle già in tabella (vedi moduliDaRiga).
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];
@@ -97,6 +101,9 @@ export const PERSONE_INIZIALI = [
   { nome: 'Riunione', ufficio: '', tipo: 'servizio', moduli: [...COME_OGGI], ruoli: ['apre', 'riceve'] },
   { nome: 'Telefono aziendale', ufficio: '', tipo: 'servizio', moduli: ['bolle'], ruoli: ['firma'] },
 ];
+
+// Il destinatario che c'è sempre, oltre alle persone (decisione dell'08/12/2026).
+export const DESTINATARIO_SEMPRE = 'Riunione';
 
 // Il nome con cui si firma: «Roberta (Contabilità)», «Paolo Sanzarello».
 export const firmaDi = p => (p && p.ufficio ? `${p.nome} (${p.ufficio})` : String((p && p.nome) || ''));
@@ -201,14 +208,28 @@ export function creaIdentita({
   let sequenza = 0;
 
   // --- Persone
+  // «Tutti tutto» (Francesco, 08/12/2026): il Magazzino è acceso per ogni
+  // persona (non per i servizi) finché chi amministra non lo spegne. Lo spento
+  // si scrive nella riga come SPENTO_MAGAZZINO; una riga che non ne dice niente
+  // (le persone già in tabella prima della 0.62.0) lo ha acceso, senza doverla
+  // riscrivere.
+  const SPENTO_MAGAZZINO = 'senza-magazzino';
+  const moduliDaRiga = r => {
+    const scritti = elencoDa(r.Moduli);
+    const moduli = scritti.filter(m => MODULI.includes(m));
+    const persona = !TIPI_PERSONA.includes(r.Tipo) || r.Tipo === 'persona';
+    if (persona && !moduli.includes('magazzino') && !scritti.includes(SPENTO_MAGAZZINO)) moduli.push('magazzino');
+    return moduli;
+  };
   const daRigaPersona = r => ({
     id: r.rk, nome: r.Nome || '', ufficio: r.Ufficio || '', tipo: TIPI_PERSONA.includes(r.Tipo) ? r.Tipo : 'persona',
-    moduli: elencoDa(r.Moduli).filter(m => MODULI.includes(m)), ruoli: elencoDa(r.Ruoli).filter(x => RUOLI.includes(x)),
+    moduli: moduliDaRiga(r), ruoli: elencoDa(r.Ruoli).filter(x => RUOLI.includes(x)),
     filtroFatture: r.FiltroFatture || '', attiva: r.Attiva !== false,
   });
   const versoRiga = p => ({
-    Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo, Moduli: p.moduli.join(','), Ruoli: p.ruoli.join(','),
-    FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
+    Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo,
+    Moduli: [...p.moduli, ...(p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [SPENTO_MAGAZZINO] : [])].join(','),
+    Ruoli: p.ruoli.join(','), FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
   });
 
   // La prima volta la tabella si semina: `inserisci` non tocca una persona che
@@ -218,7 +239,9 @@ export function creaIdentita({
     const presenti = await persone.elenca('persone');
     if (presenti.length === 0) {
       for (const p of personeIniziali) {
-        await persone.inserisci('persone', idPersonaDa(firmaDi(p)), versoRiga({ ...p, attiva: true }));
+        // Si semina come si legge: il Magazzino acceso per le persone.
+        const moduli = p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [...p.moduli, 'magazzino'] : p.moduli;
+        await persone.inserisci('persone', idPersonaDa(firmaDi(p)), versoRiga({ ...p, moduli, attiva: true }));
       }
     }
     seminate = true;
@@ -238,7 +261,11 @@ export function creaIdentita({
   }
 
   async function salvaPersona(p) {
-    await persone.scrivi('persone', p.id, versoRiga(p));
+    // Una persona nuova (nessuna riga) nasce col Magazzino acceso, come le
+    // seminate: lo spegne poi chi amministra (revisore 0.62.0, bloccante 1).
+    const nuova = !(await persone.leggi('persone', p.id));
+    const moduli = nuova && p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [...p.moduli, 'magazzino'] : p.moduli;
+    await persone.scrivi('persone', p.id, versoRiga({ ...p, moduli }));
   }
 
   // --- Dispositivi, con la migrazione dalla tabella dello Stato fatture
@@ -437,6 +464,19 @@ export function creaIdentita({
     }
   }
 
+  // --- A chi può passare una segnalazione (dalla 0.62.0) -----------------------
+  // Decisione di Francesco dell'08/12/2026 («Sì, dal gestionale»): il menù «Deve
+  // passare a» dei dispositivi registrati sono le persone attive con le
+  // Segnalazioni accese, più «Riunione»; solo i nomi, nella forma con cui si
+  // firma. Il server controlla il destinatario dei passi firmati con lo stesso
+  // elenco (src/regole.js).
+  async function destinatariSegnalazioni() {
+    const nomi = (await elencoPersone())
+      .filter(p => p.attiva && p.tipo === 'persona' && p.moduli.includes('segnalazioni'))
+      .map(firmaDi);
+    return [...new Set([...nomi, DESTINATARIO_SEMPRE])].sort((a, b) => a.localeCompare(b, 'it'));
+  }
+
   async function elencoSenzaRegistrazione() {
     if (!senzaRegistrazione) return [];
     const dal = ora() - GIORNI_SENZA_REGISTRAZIONE * 86400000;
@@ -479,6 +519,7 @@ export function creaIdentita({
     segnaSenzaRegistrazione,
     elencoSenzaRegistrazione,
     elencoPersone,
+    destinatariSegnalazioni,
     persona,
     salvaPersona,
     registra,

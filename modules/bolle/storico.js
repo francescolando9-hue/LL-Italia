@@ -7,7 +7,7 @@ import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere }
 import { fraseFaseDaRivedere } from '../../core/errori.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
-import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 
 // Lo storico vuoto si rilegge dal server da solo una volta per apertura
 // dell'app (dalla 0.46.0): un telefono che non ha mai mandato bolle non deve
@@ -153,16 +153,23 @@ async function ricaricaDalServer(el) {
     const aggiunte = await coda.aggiungiDalServer(dalServer.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })));
     righe = await coda.elencaStorico();
     if (!el.isConnected) return;
+    // Dalla 0.62.0 (prova a occhi nuovi, rilievo 31): se il server non ne ha
+    // nessuna ma qui ce ne sono, la frase lo dice invece di contraddire l'elenco.
+    const limite = Date.now() - giorni * 86400000;
+    const quiRecenti = righe.filter(r => Number(r.inviatoIl) >= limite && !r.dalServer).length;
     esito.textContent = dalServer.length === 0
-      ? `Sul server non ci sono bolle di questo telefono negli ultimi ${giorni} giorni.`
-      : `Sul server ${dalServer.length} ${dalServer.length === 1 ? 'bolla' : 'bolle'} di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0 ? 'c\'erano già tutte' : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} allo storico, senza foto`}.`;
+      ? (quiRecenti > 0
+        ? `Il server non riconosce bolle di questo dispositivo negli ultimi ${giorni} giorni, ma qui ce ne sono ${quiRecenti} confermate: restano nello storico. Se manca qualcosa in ufficio, avvisa chi amministra.`
+        : `Sul server non ci sono bolle di questo dispositivo negli ultimi ${giorni} giorni.`)
+      : `Sul server ${dalServer.length} ${dalServer.length === 1 ? 'bolla' : 'bolle'} di questo dispositivo negli ultimi ${giorni} giorni: ${aggiunte === 0 ? 'c\'erano già tutte' : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} allo storico, senza foto`}.`;
+    esito.dataset.caso = dalServer.length === 0 ? (quiRecenti > 0 ? 'server_vuoto_qui_no' : 'vuoto') : 'trovate';
     if (aggiunte > 0) {
       giornoScelto = '';
       apriSulMeseDellUltima();
       disegna();
     }
   } catch (errore) {
-    if (el.isConnected) esito.textContent = errore.message;
+    if (el.isConnected) { esito.textContent = errore.message; mettiComandoCaso(esito, errore.caso); }
   } finally {
     pulsante.disabled = false;
   }
@@ -233,10 +240,37 @@ function disegnaCalendario() {
   }
 }
 
+// Una riga per bolla (dalla 0.62.0, momento 8 della prova, sì di Francesco
+// dell'08/12/2026): le pagine con lo stesso idBolla stanno insieme, in ordine di
+// pagina. Una riga senza idBolla (storico vecchio) è una bolla da sola. I
+// progressivi restano uno per pagina: si leggono «n. 1–2».
+export function raggruppaPerBolla(righe) {
+  const gruppi = new Map();
+  for (const riga of righe) {
+    // Revisore 0.62.0: una pagina mandata corretta tiene l'idBolla ma cambia
+    // cantiere o fase; con la sola idBolla si univa alla bolla di prima.
+    const chiave = riga.idBolla ? `${riga.idBolla}|${riga.commessa || ''}|${riga.fase || ''}` : `solo-${riga.idClient}`;
+    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
+    gruppi.get(chiave).push(riga);
+  }
+  return [...gruppi.values()].map(pagine => pagine.sort((a, b) => (a.pagina || 1) - (b.pagina || 1)));
+}
+
+function contenutoBolla(pagine) {
+  if (pagine.length === 1) return contenutoRiga(pagine[0]);
+  const prima = pagine[0];
+  const numeri = pagine.map(r => r.progressivo).filter(Number.isInteger).sort((a, b) => a - b);
+  const n = numeri.length ? `<span class="bolle-progressivo">n. ${numeri[0]}${numeri.length > 1 ? `–${numeri[numeri.length - 1]}` : ''}</span> ` : '';
+  return `<span class="ora">${scappaHtml(String(prima.dataInvio).slice(11, 16))}</span>
+            <span class="cantiere">${n}<span class="bolle-pagina-riga">${Math.max(pagine.length, Number(prima.pagine) || 0)} pagine</span> ${scappaHtml(etichettaCantiere(prima.commessa))}${prima.fase ? ` · ${scappaHtml(etichettaFaseOLotto(prima.fase))}` : ''}</span>
+            <span class="tenue">${scappaHtml(prima.operatore)}</span>`;
+}
+
 function disegnaElenco() {
   const selezionate = filtrate();
+  const bolle = raggruppaPerBolla(selezionate);
   const perCommessa = new Map();
-  for (const riga of selezionate) {
+  for (const [riga] of bolle) {
     perCommessa.set(riga.commessa, (perCommessa.get(riga.commessa) || 0) + 1);
   }
   const dettaglio = [...perCommessa.entries()]
@@ -249,8 +283,8 @@ function disegnaElenco() {
 
   radice.querySelector('#riepilogo').innerHTML = `
     <div class="bolle-riepilogo">
-      <span class="totale">${selezionate.length}</span>
-      <span class="etichetta">${selezionate.length === 1 ? 'bolla' : 'bolle'} — ${scappaHtml(ambito)}${dettaglio ? ` · ${dettaglio}` : ''}</span>
+      <span class="totale">${bolle.length}</span>
+      <span class="etichetta">${bolle.length === 1 ? 'bolla' : 'bolle'} — ${scappaHtml(ambito)}${dettaglio ? ` · ${dettaglio}` : ''}</span>
       ${giornoScelto ? '<button id="tutto-mese" class="btn btn-secondario btn-piccolo">Tutto il mese</button>' : ''}
     </div>
   `;
@@ -274,14 +308,16 @@ function disegnaElenco() {
 
   // L'ordine dello scorrimento è quello in cui le righe si vedono: giorno
   // per giorno, e dentro il giorno come sono elencate.
-  mostrate = [...giorni.values()].flat();
-  elenco.innerHTML = [...giorni.entries()].map(([giorno, delGiorno]) => `
+  // Le pagine di una bolla nel visore si scorrono una dopo l'altra.
+  const bolleDelGiorno = new Map([...giorni.entries()].map(([g, r]) => [g, raggruppaPerBolla(r)]));
+  mostrate = [...bolleDelGiorno.values()].flat(2);
+  elenco.innerHTML = [...bolleDelGiorno.entries()].map(([giorno, delGiorno]) => `
     <h3 class="bolle-giorno">${formattaGiorno(giorno)} <span class="tenue">(${delGiorno.length})</span></h3>
     <ul class="bolle-storico">
-      ${delGiorno.map(riga => `
+      ${delGiorno.map(pagine => `
         <li>
-          <button class="bolle-riga" data-id="${scappaHtml(riga.idClient)}">
-            ${contenutoRiga(riga)}
+          <button class="bolle-riga" data-id="${scappaHtml(pagine[0].idClient)}" data-pagine="${pagine.length}">
+            ${contenutoBolla(pagine)}
             <span class="lente" aria-hidden="true">&#128269;</span>
           </button>
         </li>

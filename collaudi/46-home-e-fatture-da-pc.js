@@ -21,7 +21,7 @@
 //     «Fornitore», «Cerca» pieno; sotto la riga del cantiere principale;
 //   - Invio nel campo con 2 lettere: la frase delle 3 lettere, nessuna
 //     richiesta; con «Alfa»: una richiesta `cerca` con fornitore Alfa;
-//   - 3 righe, «3 fatture, ce ne sono altre», «Le fatture si aprono solo dalla
+//   - 3 righe, «3 fatture» e «Sono le prime 3: restringi la ricerca.», «Le fatture si aprono solo dalla
 //     rete dell'ufficio.»; 6 intestazioni più la colonna azione da 186 px;
 //     «Data ↓» (aria-sort descending), le altre ↕; righe alte 64;
 //     importo allineato a destra, cifre tabellari;
@@ -321,6 +321,7 @@ module.exports = {
           const th = [...document.querySelectorAll('#sf-intestazioni th')];
           return {
             conta: document.querySelector('#sf-conta').textContent.trim(),
+            prime: (document.querySelector('#sf-prime:not(.nascosto)') || { textContent: '' }).textContent.trim(),
             ufficio: document.querySelector('#sf-solo-ufficio').textContent.trim(),
             intestazioni: th.map(x => x.textContent.replace(/\s+/g, ' ').trim()),
             sort: th.map(x => x.getAttribute('aria-sort') || ''),
@@ -336,8 +337,8 @@ module.exports = {
         });
         let tab = await leggi();
         registro.dice('tabella', tab);
-        registro.controlla('«3 fatture, ce ne sono altre» e la riga dell’ufficio', tab.conta === '3 fatture, ce ne sono altre' && tab.ufficio === 'Le fatture si aprono solo dalla rete dell\'ufficio.', tab.conta);
-        registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo ↕, Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
+        registro.controlla('«3 fatture» e sotto «Sono le prime 3: restringi la ricerca.» (SF11), e la riga dell’ufficio', tab.conta === '3 fatture' && tab.prime === 'Sono le prime 3: restringi la ricerca.' &&tab.ufficio === 'Le fatture si aprono solo dalla rete dell\'ufficio.', tab.conta);
+        registro.controlla('intestazioni Fornitore ↕, Numero ↕, Data ↓, Importo € ↕ (P10), Stato ↕, Pagata il ↕ e la colonna azione', tab.intestazioni.join('|') === 'Fornitore ↕|Numero ↕|Data ↓|Importo € ↕|Stato ↕|Pagata il ↕|', tab.intestazioni.join('|'));
         registro.controlla('«Data» ordinata (aria-sort descending), le altre no', tab.sort.join(',') === ',,descending,,,,', tab.sort.join(','));
         registro.controlla('colonna azione da 186 px', Math.abs(tab.azione - 186) <= 1, String(tab.azione));
         registro.controlla('righe da 64 (65 col filo), col pulsante e senza', tab.righe.every(r => r.h >= 64 && r.h <= 65), tab.righe.map(r => r.h).join(','));
@@ -399,7 +400,7 @@ module.exports = {
         const alfa = tab.righe.find(r => r.celle[0] === 'Alfa Laterizi Srl');
         registro.controlla('la fattura senza copia leggibile non ha niente nella colonna azione', beta && beta.pulsante === null && beta.vuotaAzione);
         registro.controlla('«Apri la fattura» apre l’indirizzo della colonna Fattura in una pagina nuova, alto 56', alfa && alfa.pulsante && alfa.pulsante.testo === 'Apri la fattura' && alfa.pulsante.href === 'https://esempio.invalid/fatture/prova-156.pdf' && alfa.pulsante.target === '_blank' && alfa.pulsante.h >= 56, JSON.stringify(alfa && alfa.pulsante));
-        registro.controlla('Alfa: 18/11/2026, 4.180,50 €, Pagata, pagata il 30/11/2026', alfa && alfa.celle.join('|') === 'Alfa Laterizi Srl|156/A|18/11/2026|4.180,50 €|Pagata|30/11/2026', alfa && alfa.celle.join('|'));
+        registro.controlla('Alfa: 18/11/2026, 4.180,50 (colonna «Importo €», P10), Pagata, pagata il 30/11/2026', alfa && alfa.celle.join('|') === 'Alfa Laterizi Srl|156/A|18/11/2026|4.180,50|Pagata|30/11/2026', alfa && alfa.celle.join('|'));
 
         await p.click('#sf-altre');
         await p.waitForFunction(() => document.querySelectorAll('#sf-elenco tr').length === 4);
@@ -415,7 +416,7 @@ module.exports = {
         tab = await ordina('fornitore');
         registro.controlla('un secondo clic sulla colonna ordinata non cambia niente (master: solo ↕ e ↓)', tab.righe.map(r => r.celle[0].split(' ')[0]).join(',') === 'Alfa,Beta,Delta,Gamma' && tab.intestazioni[0] === 'Fornitore ↓' && !tab.intestazioni.some(x => x.includes('↑')), tab.intestazioni.join('|'));
         tab = await ordina('totale');
-        registro.controlla('Importo: 4.180,50 / 1.250,00 / -142,80 / — (vuoto in fondo), «Importo ↓» descending', tab.righe.map(r => r.celle[3]).join(' / ') === '4.180,50 € / 1.250,00 € / -142,80 € / —' && tab.sort[3] === 'descending', tab.righe.map(r => r.celle[3]).join(' / '));
+        registro.controlla('Importo: 4.180,50 / 1.250,00 / -142,80 / — senza «€» nelle celle (P10), vuoto in fondo, «Importo € ↓» descending', tab.righe.map(r => r.celle[3]).join(' / ') === '4.180,50 / 1.250,00 / -142,80 / —' && tab.sort[3] === 'descending', tab.righe.map(r => r.celle[3]).join(' / '));
         tab = await ordina('pagataIl');
         registro.controlla('Pagata il: Alfa in testa, le altre senza data dopo nell’ordine d’arrivo', tab.righe[0].celle[0] === 'Alfa Laterizi Srl' && tab.righe.slice(1).every(r => r.celle[5] === '—'), tab.righe.map(r => r.celle[5]).join(','));
         tab = await ordina('data');

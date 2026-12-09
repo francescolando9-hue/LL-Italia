@@ -142,7 +142,7 @@ module.exports = {
     const avvisoB = await t1.pagina.$eval('#avviso-foto', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('avviso di Bolle', avvisoB);
     registro.controlla('Bolle non resta su «Elaborazione di N foto…»', finito && !/Elaborazione di/.test(avvisoB), avvisoB);
-    registro.controlla('dice la frase «decodifica» per la foto guasta', avvisoB.includes('non si riesce ad aprire') && /\(decodifica/.test(avvisoB), avvisoB);
+    registro.controlla('dice la frase «decodifica» per la foto guasta', avvisoB.includes('è rovinata o di un tipo che l\'app non apre') && !/\(decodifica/.test(avvisoB), avvisoB);
     registro.controlla('le due foto che seguono sono entrate fra le bozze',
       (await t1.pagina.$$eval('.bolle-anteprima', e => e.length)) === anteprimeBolle + 2, `${anteprimeBolle} prima`);
 
@@ -155,7 +155,7 @@ module.exports = {
       && document.querySelector('#galleria').value === '', 25000);
     const avvisoS = await t1.pagina.$eval('#avviso-foto', e => ({ testo: e.textContent.replace(/\s+/g, ' ').trim(), nascosto: e.classList.contains('nascosto') }));
     registro.dice('avviso di Segnalazioni', avvisoS);
-    registro.controlla('Segnalazioni dà il messaggio «decodifica»', !avvisoS.nascosto && avvisoS.testo.includes('non si riesce ad aprire'), avvisoS.testo);
+    registro.controlla('Segnalazioni dà il messaggio «decodifica»', !avvisoS.nascosto && avvisoS.testo.includes('è rovinata o di un tipo che l\'app non apre'), avvisoS.testo);
     registro.controlla('le due foto che seguono hanno la loro anteprima e la scelta è chiusa (si può riscegliere lo stesso file)',
       finitaS && (await t1.pagina.$$('#anteprime img')).length === 2, `${(await t1.pagina.$$('#anteprime img')).length} anteprime`);
     t1.errori.length = 0;

@@ -9,9 +9,12 @@
 // non il campo).
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
 import { moduloAcceso } from '../../core/accesso.js';
-import { fotocameraDisponibile, apriFotocamera } from '../../core/fotocamera.js';
+import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
+import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
+import { rigaErrore } from '../../core/riga-errore.js';
+import { daPc } from '../../core/schermo.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
 import { dataScattoDaFoto, spiegazioneMotivo } from '../../core/exif.js';
@@ -25,9 +28,12 @@ import { TIPO_ARCHIVIO, etichettaCategoria } from './categorie.js';
 import { preparaImmagine, creaAnteprima, creaAnteprimaHeic, formatoFoto } from './immagini.js';
 import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.js';
 import { impostazioniFoto } from './impostazioni.js';
+import { oraNellaRiga } from '../../core/orario.js';
+import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
+import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
-import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
@@ -84,8 +90,8 @@ const GRUPPI = {
       ? 'Il telefono non ha lasciato leggere questa foto all’app.'
       : 'Il telefono non ha lasciato leggere queste foto all’app.',
     seguito: una => una
-      ? 'La foto è a posto: riprova a sceglierla, oppure usa <strong>Scatta</strong>.'
-      : 'Le foto sono a posto: riprova a sceglierle, oppure usa <strong>Scatta</strong>.',
+      ? 'La foto è a posto: riprova a sceglierla, oppure usa <strong>Fotografa</strong>.'
+      : 'Le foto sono a posto: riprova a sceglierle, oppure usa <strong>Fotografa</strong>.',
     spiegazione: () => 'Succede quando il riferimento al file scade fra una lettura e l’altra: '
       + 'l’app ha già riprovato da sola, senza riuscirci. Non è un problema della foto, '
       + 'e l’ora dello scatto dentro il file c’è: per questo non si manda «comunque».',
@@ -116,7 +122,7 @@ const GRUPPI = {
   formato: {
     mandabile: true,
     titolo: una => una ? 'Questo file non è una foto JPEG.' : 'Questi file non sono foto JPEG.',
-    seguito: una => `Cerca ${una ? 'l’originale' : 'gli originali'} nell’album <strong>Fotocamera</strong>, oppure usa <strong>Scatta</strong>.`,
+    seguito: una => `Cerca ${una ? 'l’originale' : 'gli originali'} nell’album <strong>Fotocamera</strong>, oppure usa <strong>Fotografa</strong>.`,
     spiegazione: () => 'Da un PNG o da un formato che non riconosce l’app non sa leggere l’ora dello scatto. '
       + 'La foto si può mandare lo stesso — viene convertita in JPEG — ma con l’ora stimata.',
   },
@@ -283,7 +289,7 @@ async function vista(el) {
     + CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}">${scappaHtml(c.etichetta)}</option>`).join('');
 
   // In cima, solo quando c'è un problema (dalla 0.41.0): il perché è scritto
-  // nel modulo Bolle. I contatori del giorno stanno in fondo.
+  // nel modulo Bolle. I conti del giorno stanno nella scheda «Oggi».
   el.innerHTML = `
     <button id="foto-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     <section class="scheda">
@@ -296,13 +302,10 @@ async function vista(el) {
            contratto con la funzione che li accende e li spegne secondo
            l'anagrafica. -->
       ${campiLivelli()}
-      <p class="didascalia-alternative">Altri modi per aggiungere foto o video</p>
       <div class="azioni-alternative">
-        ${fotocameraDisponibile()
-          ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera del telefono</label>'
-          : ''}
+        ${tipoDispositivo() !== 'pc' && fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : ''}
         <label class="btn btn-secondario btn-minore" for="input-video">&#127909; Registra un video</label>
-        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; Scegli dalla galleria</label>
+        <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
       <input id="input-video" class="nascosto" type="file" accept="video/*" capture="environment">
@@ -311,33 +314,35 @@ async function vista(el) {
       <div id="avviso-senza-data"></div>
       <div id="anteprime" class="foto-anteprime"></div>
       <div class="campo" id="campo-nota">
-        <label for="nota">Nota (facoltativa)</label>
-        <input id="nota" type="text" maxlength="255" placeholder="Es. Getto solaio piano 3 completato">
+        <label for="nota">Nota</label>
+        <input id="nota" type="text" maxlength="255" placeholder="Facoltativa">
         <p class="aiuto tenue">Vale per tutte le foto di questo invio.</p>
       </div>
     </section>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5), come in Bolle: i conti del giorno
+         nella testata, una riga per invio, poi le pagine del modulo. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="foto-contatori" class="foto-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
-      <div class="ricarica-server">
-        <p>Non trovi un invio fatto da questo telefono?</p>
-        <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
-      </div>
-      <p id="esito-server" class="tenue" aria-live="polite"></p>
+      <!-- F6 (Designer, 09/12 01:41): niente «Ricarica dal server» nella scheda;
+           la rilettura automatica all'apertura resta. Il comando a mano torna
+           nella pagina «Foto inviate» della 0.63.0. -->
+      <nav class="oggi-righe foto-ultime" aria-label="Altre pagine del modulo Foto">
+        ${pulsanteUltime()}
+        <a class="riga-vai" href="#/foto/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Foto</a>
+      </nav>
     </section>
-    <section class="scheda foto-ultime">
-      ${pulsanteUltime()}
-    </section>
-    <div id="foto-contatori" class="foto-contatori"></div>
-    <a class="collegamento" href="#/foto/impostazioni">Impostazioni del modulo Foto</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-invio" class="barra-avviso"></div>
       ${fotocameraDisponibile()
-        ? '<button id="apri-fotocamera" class="btn btn-primario" type="button">&#128247; Scatta</button>'
-        : '<label class="btn btn-primario" for="input-camera">&#128247; Scatta</label>'}
+        ? '<button id="apri-fotocamera" class="btn btn-primario" type="button">&#128247; Fotografa</button>'
+        : '<label class="btn btn-primario" for="input-camera">&#128247; Fotografa</label>'}
       <button id="invia" class="btn btn-successo" disabled>Invia</button>
     </div>
   `;
@@ -349,6 +354,15 @@ async function vista(el) {
   }
   const pulsanteScatto = el.querySelector('#apri-fotocamera');
   if (pulsanteScatto) pulsanteScatto.addEventListener('click', apriScatto);
+  // B8 (Designer, 09/12/2026 08:24, corregge le 23:38): da PC solo «Fotografa»,
+  // quando il PC ha una fotocamera, più «Scegli un file»; «Usa la fotocamera»
+  // c'è solo al telefono. Senza fotocamera sparisce anche «Fotografa».
+  if (tipoDispositivo() === 'pc') {
+    haFotocamera().then(si => {
+      const scatto = el.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]');
+      if (scatto && !si) scatto.classList.add('nascosto');
+    });
+  }
   el.querySelector('#input-camera').addEventListener('change', gestisciFile);
   el.querySelector('#input-video').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
@@ -356,7 +370,6 @@ async function vista(el) {
   el.querySelector('#foto-avviso').addEventListener('click', () => {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
-  el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
 
   await ridisegna();
   avviaControlloRitardo();
@@ -422,7 +435,7 @@ async function apriScatto() {
       suggerimento: 'Risoluzione originale: scatta pure più foto, poi tocca Fine.',
     });
   } catch (errore) {
-    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}.</p>`;
+    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>`;
     portaInVista(avviso);
     radice.querySelector('#input-camera').click();
     return;
@@ -640,6 +653,10 @@ async function riprovaLettura() {
   await aggiungiFile(attesa.map(voce => voce.file), attesa[0].provenienza || 'galleria');
 }
 
+// C17: «Foto inviata.»; più foto «3 foto inviate.», col numero come le bolle
+// (Designer, 09/12/2026 08:24).
+export const fraseFotoInviate = n => (n === 1 ? 'Foto inviata.' : `${n} foto inviate.`);
+
 async function invia() {
   const commessa = radice.querySelector('#commessa').value;
   // Facoltativa per l'avanzamento — vuota è legittima, e si ricorda anche
@@ -653,6 +670,7 @@ async function invia() {
   // La guardia della firma anche qui: il nome si può cambiare da un'altra scheda.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
+  const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
   const quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
     piano: livelliCorrenti.piano,
     unita: livelliCorrenti.unita,
@@ -660,6 +678,8 @@ async function invia() {
     scala: livelliCorrenti.scala,
   });
   if (quante > 0) {
+    // C17: la conferma quando il server ha preso tutte le foto.
+    aspettaConfermaInvio({ ids: daConfermare, frase: fraseFotoInviate(daConfermare.length), paginaDove: '#/foto' });
     coda.incrementaScattate(quante);
     // Cantiere, fase e livelli valgono per QUESTO invio — anche se porta più
     // foto — e quello dopo riparte da «— scegli il cantiere —» e «— scegli la
@@ -685,9 +705,10 @@ async function eliminaBozza(id) {
 let rilettoDaSolo = false;
 
 async function ricaricaDalServer(el) {
-  const esito = el.querySelector('#esito-server');
-  const pulsante = el.querySelector('#ricarica-server');
-  if (!esito || !pulsante) return;
+  // Dalla 0.62.0 (F6) la scheda non ha più il pulsante né la riga d'esito:
+  // la rilettura gira lo stesso, e l'esito si dice solo se c'è dove dirlo.
+  const esito = el.querySelector('#esito-server') || { textContent: '' };
+  const pulsante = el.querySelector('#ricarica-server') || {};
   pulsante.disabled = true;
   esito.textContent = 'Lettura dal server in corso…';
   try {
@@ -696,13 +717,13 @@ async function ricaricaDalServer(el) {
     const aggiunte = await coda.aggiungiDalServer(righe.map(r => ({ ...r, inviatoIl: msDa(r.arrivatoIl) })), tenute);
     if (!el.isConnected) return;
     esito.textContent = righe.length === 0
-      ? `Sul server non ci sono foto di questo telefono negli ultimi ${giorni} giorni.`
-      : `Sul server ${righe.length} foto di questo telefono negli ultimi ${giorni} giorni: ${aggiunte === 0
+      ? `Sul server non ci sono foto di questo dispositivo negli ultimi ${giorni} giorni.`
+      : `Sul server ${righe.length} foto di questo dispositivo negli ultimi ${giorni} giorni: ${aggiunte === 0
         ? 'qui c\'erano già le più recenti'
-        : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il telefono ne tiene ${tenute})` : ''}.`;
+        : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il dispositivo ne tiene ${tenute})` : ''}.`;
     if (aggiunte > 0) await ridisegna();
   } catch (errore) {
-    if (el.isConnected) esito.textContent = errore.message;
+    if (el.isConnected) { esito.textContent = errore.message; mettiComandoCaso(esito, errore.caso); }
   } finally {
     pulsante.disabled = false;
   }
@@ -720,18 +741,15 @@ async function ridisegna() {
   // elementi di una vista che non c'è più e va in errore. Capita davvero,
   // perché durante il caricamento di un video i ridisegni sono continui.
   if (radice !== vista || !vista.querySelector('#foto-contatori')) return;
+  controllaConfermaInvio('#/foto', record);
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#foto-contatori').innerHTML = `
-    <div class="foto-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // Come in Bolle (P5): «· N errori» solo quando ci sono.
+  radice.querySelector('#foto-contatori').innerHTML = `<span class="foto-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="foto-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="foto-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il cantiere si legge qui perché da lui dipendono TUTTI i menù sotto: per
   // un'urbanizzazione al posto delle fasi ci sono i lotti, e per un edificio
@@ -865,7 +883,8 @@ async function ridisegna() {
     : '';
 
   const azioni = radice.querySelector('#coda-azioni');
-  azioni.innerHTML = inErrore.length > 0
+  // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).
+  azioni.innerHTML = inErrore.some(r => rigaErrore(r, { modulo: 'foto' }).comando === 'riprova')
     ? '<button id="riprova-tutti" class="btn btn-secondario btn-piccolo">Riprova tutti</button>'
     : '';
   const riprovaTutti = azioni.querySelector('#riprova-tutti');
@@ -878,23 +897,27 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
-      const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-      const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
-        ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
+      const ora = oraNellaRiga(r.creatoIl);
+      // Dalla 0.62.0 la riga dice la causa in parole e il comando che serve
+      // (core/riga-errore.js); il motivo tecnico resta in `ultimoErrore`.
+      const errRiga = r.stato === 'errore' ? rigaErrore(r, { modulo: 'foto', daPc: daPc() }) : null;
+      const messaggioErrore = errRiga
+        ? `<div class="errore-msg" data-gruppo="${errRiga.gruppo}">${scappaHtml(errRiga.frase)}</div>` : '';
       // Su un video di decine di MB "in corso" senza altro non dice nulla:
       // la percentuale fa capire che sta salendo e non che è bloccato.
       const percentuale = r.byte > 0 && r.byteInviati > 0
         ? Math.min(100, Math.round((r.byteInviati / r.byte) * 100)) : 0;
       const avanzamento = r.stato === 'invio' && percentuale > 0 && !r.byteCaricati
         ? `<div class="tenue">Caricato ${percentuale}%</div>` : '';
-      const riprova = r.stato === 'errore'
-        ? `<button class="btn btn-secondario btn-piccolo foto-riprova" data-id="${r.id}">Riprova</button>` : '';
+      const riprova = !errRiga ? ''
+        : errRiga.comando === 'riprova'
+          ? `<button class="btn btn-secondario btn-piccolo foto-riprova" data-id="${r.id}">Riprova</button>`
+          : errRiga.comando === 'impostazioni'
+            ? '<a class="btn btn-secondario btn-piccolo" href="#/foto/impostazioni">Apri le impostazioni</a>' : '';
       // «Correggi» su OGNI foto confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle foto non
       // arrivate resta «Riprova». Serve la foto sul dispositivo: rimandare una
@@ -926,9 +949,9 @@ async function ridisegna() {
               <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
-                ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${scappaHtml(
+                ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
-                  .filter(Boolean).join(' · '))}</span>
+                  .filter(Boolean).map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
             ${r.dalServer
               ? '<div class="tenue">Foto riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge.</div>' : ''}
@@ -1102,7 +1125,15 @@ export default {
   id: 'foto',
   // Dalla 0.57.0: spento per la persona del dispositivo registrato, sparisce da
   // home e barra (specifica identità §2.5). Non registrato: sempre, come prima.
-  visibile: () => moduloAcceso('foto'),
+  // Dalla 0.62.0 (prova, rilievo 4): come Bolle, chi non firma non vede la tessera.
+  visibile: () => moduloAcceso('foto') && (!impostazioniApp.autore || Boolean(impostazioniApp.firma)),
+  aperto: () => moduloAcceso('foto'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Foto cantiere non è collegato: le foto non partono.',
+    rotta: '#/foto/impostazioni',
+    vero: () => { const i = impostazioniFoto(); return !i.mock && !modoCollegato('foto', i); },
+  },
   titolo: 'Foto cantiere',
   descrizione: 'Foto di avanzamento e da archiviare, verso l\'ufficio',
   icona: '🏗️',

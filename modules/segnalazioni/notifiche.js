@@ -19,6 +19,7 @@ import { idDispositivo } from '../../core/dispositivo.js';
 import { daPc } from '../../core/schermo.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
 import { conFirma, rifiutoLettura } from '../../core/accesso.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 const CHIAVE = 'llitalia.notifiche';
@@ -28,21 +29,21 @@ const FRASI_PC = {
   attive: 'Notifiche attive su questo browser',
   non_supportate: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome, Edge o Firefox aggiornati.',
   iphone_senza_home: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome, Edge o Firefox aggiornati.',
-  iscrizione_rifiutata: 'Il browser non è riuscito a iscriversi al servizio delle notifiche: riprova più tardi.',
+  iscrizione_rifiutata: 'Il browser non ha attivato le notifiche. Riprova tra poco.',
 };
 export const FRASI_NOTIFICHE = {
   da_attivare: 'Attivale per sapere subito quando una segnalazione tocca a te.',
   attive: 'Notifiche attive su questo telefono',
   iphone_senza_home: 'Su iPhone le notifiche arrivano solo all\'app aggiunta alla schermata Home: in Safari tocca Condividi, poi «Aggiungi alla schermata Home», e apri l\'app da lì.',
   non_supportate: 'Questo browser non sa ricevere notifiche: apri l\'app con Chrome (Android) o dalla schermata Home (iPhone).',
-  negate: 'Le notifiche per questa app sono bloccate nelle impostazioni del telefono: riattivale lì (Impostazioni del sito, Notifiche), poi tocca di nuovo.',
-  rifiutate: 'Non hai dato il permesso: le notifiche restano spente. Puoi riprovare quando vuoi.',
+  negate: 'Le notifiche per questa app sono bloccate nelle impostazioni del telefono: riattivale lì (Impostazioni del sito, Notifiche), poi tocca «Attiva le notifiche».',
+  rifiutate: 'Non hai dato il permesso: le notifiche restano spente.',
   senza_rete: 'Senza rete le notifiche non si attivano: riprova dove c\'è campo.',
-  non_attive_sul_server: 'Il server non ha ancora le notifiche attive: riprova nei prossimi giorni.',
-  server_vecchio: 'Il server non è ancora aggiornato per le notifiche: riprova nei prossimi giorni.',
-  iscrizione_rifiutata: 'Il telefono non è riuscito a iscriversi al servizio delle notifiche: riprova più tardi.',
-  errore_server: 'Il server non ha registrato le notifiche: riprova più tardi.',
-  token_non_valido: 'Il server ha rifiutato l\'attivazione (codice di accesso): chiedi a Francesco.',
+  non_attive_sul_server: 'Le notifiche non sono ancora attive: riprova nei prossimi giorni.',
+  server_vecchio: 'Le notifiche non si attivano ancora: riprova nei prossimi giorni.',
+  iscrizione_rifiutata: 'Il telefono non ha attivato le notifiche. Riprova tra poco.',
+  errore_server: 'Le notifiche non si sono attivate. Riprova tra poco.',
+  token_non_valido: 'Attivazione non autorizzata: chiedi a Francesco.',
 };
 
 function salvate() {
@@ -72,7 +73,7 @@ function daHome() {
 
 // Da PC il permesso non sta nelle impostazioni del telefono ma in quelle del
 // browser: la frase è un'altra (Designer, 06/12/2026). Il telefono resta com'è.
-const FRASE_NEGATE_PC = "Le notifiche per questa app sono bloccate nelle impostazioni del browser: riattivale lì (lucchetto accanto all'indirizzo, Notifiche), poi premi di nuovo.";
+const FRASE_NEGATE_PC = "Le notifiche per questa app sono bloccate nelle impostazioni del browser: riattivale lì (lucchetto accanto all'indirizzo, Notifiche), poi premi «Attiva le notifiche».";
 export function fraseDi(c) {
   if (!daPc()) return FRASI_NOTIFICHE[c];
   if (c === 'negate') return FRASE_NEGATE_PC;
@@ -130,7 +131,8 @@ function rifiutoDi(r) {
 }
 
 function caso(c, dettaglio = '') {
-  return { caso: c, frase: `${fraseDi(c)}${dettaglio ? ` (${dettaglio})` : ''}` };
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return { caso: c, frase: nascondiTecnico(fraseDi(c), dettaglio) };
 }
 
 // Base64url della chiave pubblica → byte, per `applicationServerKey`.

@@ -34,6 +34,18 @@ import {
 const ROTTA = '#/stato-fatture';
 const RICONTROLLO_MS = 5 * 60 * 1000;
 
+// L'ultima ricerca fatta, solo i filtri e solo in memoria (dalla 0.62.0, prova
+// a occhi nuovi, rilievo 59): tornando dalla scheda — con «Torna ai risultati»
+// o con l'indietro del browser — la ricerca si rifà con gli stessi filtri. Le
+// risposte non si tengono (niente copie): si richiedono. Ricaricando la pagina
+// si riparte dal modulo vuoto.
+let ultimaRicerca = null;
+const ricorda = filtri => { ultimaRicerca = filtri ? { ...filtri } : null; };
+// Solo tornando dalla scheda: chi riapre lo Stato fatture dalla home o dalla
+// barra riparte dal modulo vuoto, come prima (collaudo 42).
+let tornoDallaScheda = false;
+const apriDallaRicerca = (chiave, lista = null) => { tornoDallaScheda = true; apriScheda(chiave, naviga, { lista }); };
+
 function assicuraStile() {
   if (!document.getElementById('stile-stato-fatture')) {
     const collegamento = document.createElement('link');
@@ -46,6 +58,22 @@ function assicuraStile() {
 
 // --- Piccoli aiuti --------------------------------------------------------------
 const dataIt = iso => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+// Il conteggio dei risultati e, se ce ne sono altri, la frase decisa (SF11,
+// Decisione testi del 08/12/2026 23:38) sotto: «Sono le prime 50: restringi la
+// ricerca.». Dopo «Altre» il numero segue le righe mostrate.
+export function frasiConteggio(mostrate, continua) {
+  return {
+    conta: mostrate === 0 ? 'Nessuna fattura con questi filtri.' : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}`,
+    prime: continua ? `Sono le prime ${mostrate}: restringi la ricerca.` : '',
+  };
+}
+export function scriviConteggio(el, mostrate, continua) {
+  const f = frasiConteggio(mostrate, continua);
+  el.querySelector('#sf-conta').textContent = f.conta;
+  const prime = el.querySelector('#sf-prime');
+  if (prime) { prime.textContent = f.prime; prime.classList.toggle('nascosto', !f.prime); }
+}
+
 // Col punto delle migliaia anche a quattro cifre: `4.180,50 €`, `-1.234,00 €`
 // (Francesco, 04/12/2026). In italiano il browser non raggruppa da solo le
 // cifre a quattro posti: serve `useGrouping: 'always'`.
@@ -53,6 +81,10 @@ const FORMATO_EURO = new Intl.NumberFormat('it-IT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
 });
 export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_EURO.format(n) : '—');
+// Solo la cifra, senza «€» (P10, Francesco 08/12/2026 alle 22:40): nella tabella
+// delle fatture da PC il «€» sta nell'intestazione «Importo €».
+const FORMATO_CIFRA = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+export const cifra = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_CIFRA.format(n) : '—');
 // Stati delle fatture dalla 0.52.0 (capitolo «App di cantiere», *Stati delle
 // fatture*, 05/12/2026): parola, segno e colore. I colori li ha decisi Francesco
 // («Verde pagata, rossa scaduta, giallo da pagare»), il grigio di «Autorizzata»
@@ -135,7 +167,7 @@ function avviso(el, testo, tipo = 'errore') {
 // registrazione direbbe «Fatto» e basta: si mostra la frase del modulo spento.
 export const FRASE_SPENTO = 'Lo Stato fatture è spento per te: chiedi a Francesco.';
 function vistaSpento(el) {
-  el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
+  el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
 }
 async function allaRegistrazione(el) {
   if (registrato()) await aggiornaAccesso().catch(() => null);
@@ -159,7 +191,7 @@ async function vista(el, sotto = '') {
   assicuraStile();
   const manca = disponibile();
   if (manca) {
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
     return;
   }
   const locale = statoLocale();
@@ -176,7 +208,7 @@ async function vista(el, sotto = '') {
     naviga('#/registrazione?da=stato-fatture', true);
     return;
   }
-  el.innerHTML = '<section class="scheda"><h2>Stato fatture</h2><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
+  el.innerHTML = '<section class="scheda"><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
   let s;
   try {
     s = await aggiornaStato();
@@ -186,7 +218,7 @@ async function vista(el, sotto = '') {
       return;
     }
     // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
     return;
   }
   const info = s.risposta || {};
@@ -204,7 +236,8 @@ async function vista(el, sotto = '') {
     return;
   }
   if (s.abilitato) {
-    vistaRicerca(el, s.risposta);
+    vistaRicerca(el, s.risposta, { filtri: tornoDallaScheda ? ultimaRicerca : null });
+    tornoDallaScheda = false;
     return;
   }
   // Chi valida soltanto non ha la ricerca: apre sulle fatture girate a lui.
@@ -233,10 +266,10 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     vistaRicercaPc(el, info, {
       // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
       ...aiuti(),
-      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, statiDelMenu,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
-      testa, amministra, apriScheda: chiave => apriScheda(chiave, naviga),
+      testa, amministra, ricorda, apriScheda: apriDallaRicerca,
     }, { filtri: iniziali });
     return;
   }
@@ -255,7 +288,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   function disegnaRicerca(daAprire = '') {
     el.innerHTML = `${testa}
       <section class="scheda" id="sf-ricerca">
-        <h2>Stato fatture</h2>
+
         <form id="sf-modulo">
           <div class="campo">
             <label for="sf-cantiere">Cantiere</label>
@@ -294,6 +327,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         return;
       }
       filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+      ricorda(filtri);
       carica('');
     });
     const campo = daAprire ? el.querySelector(`#sf-${daAprire}`) : null;
@@ -312,7 +346,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     <article class="sf-riga">
       <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
-      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
+      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
       ${amministra && r.chiave ? `<button type="button" class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}
     </article>`).join('');
@@ -336,6 +370,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         <section class="scheda sf-fascia" id="sf-fascia">
           <div class="sf-etichette">${fasciaRicerca()}</div>
           <p id="sf-conta" class="sf-conta"></p>
+          <p id="sf-prime" class="sf-prime tenue nascosto"></p>
           <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
         </section>
         <div id="sf-elenco"></div>
@@ -373,10 +408,9 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
       for (const b of el.querySelectorAll('.sf-apri-scheda:not([data-collegato])')) {
         b.dataset.collegato = '1';
-        b.addEventListener('click', () => apriScheda(b.dataset.chiave, naviga));
+        b.addEventListener('click', () => apriDallaRicerca(b.dataset.chiave));
       }
-      el.querySelector('#sf-conta').textContent = mostrate === 0 ? 'Nessuna fattura con questi filtri.'
-        : `${mostrate} ${mostrate === 1 ? 'fattura' : 'fatture'}${r.continua ? ', ce ne sono altre' : ''}`;
+      scriviConteggio(el, mostrate, r.continua);
       el.querySelector('#sf-coda').innerHTML = r.continua
         ? '<button class="btn btn-secondario" id="sf-altre" type="button">Altre</button>' : '';
       const altre = el.querySelector('#sf-altre');
@@ -398,6 +432,8 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   }
 
   disegnaRicerca(apri);
+  // Tornando dalla scheda (rilievo 59) i filtri ci sono già: la ricerca si rifà.
+  if (filtri && !apri) carica('');
 }
 
 // In home solo per i telefoni abilitati; il server lo ricontrolla comunque a
@@ -431,6 +467,9 @@ export default {
   descrizione: 'Le fatture dei fornitori: stato e data di pagamento',
   icona: '🧾',
   visibile,
+  // Il modulo spento per la persona lo dice lui, con la sua frase («Lo Stato
+  // fatture è spento per te», collaudo 49): la shell non mette la sua pagina.
+  dicePaginaSpenta: true,
   // Dalla 0.54.0 la ricerca ha due forme (telefono e PC), ma passando i 1024 px
   // a finestra aperta NON si ridisegna (niente `cambiaConLoSchermo`): i risultati
   // vivono solo nella vista e il ridisegno li perderebbe, con una richiesta in

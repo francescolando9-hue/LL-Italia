@@ -25,6 +25,9 @@
   --app-errore-testo: #b1020e;
   --app-errore-fondo: #fdedee;
   --app-neutro: #55636f;
+  /* Bordo e testo dei distruttivi (P14, Francesco 08/12/2026): in chiaro il
+     testo d'errore, in scuro il rosso d'errore, che sulla scheda resta rosso. */
+  --app-distruttivo: #b1020e;
   /* Uguali nei due temi: testata, logo e filetto tricolore (valori del master,
      D4 di Francesco del 04/12/2026), il bianco del QR e della scritta sui pieni. */
   --app-marchio: #1b3982;
@@ -77,6 +80,7 @@
   --app-errore-testo: #ffd2d5;
   --app-errore-fondo: #3a151b;
   --app-neutro: #8e9bb5;
+  --app-distruttivo: #ff8a91;
   color-scheme: dark;
 }
 
@@ -92,6 +96,115 @@ body {
   color: var(--testo);
   background: var(--sfondo);
   min-height: 100vh;
+  /* Rinnovo «Ordine quieto» (0.62.0, C4): cifre tabellari su tutto il corpo,
+     così importi e ore si allineano in colonna. */
+  font-feature-settings: "tnum" 1;
+}
+
+/* Due pesi soli, 400 e 600 (C2): il grassetto del browser (700) non c'è più,
+   né nei titoli né nei <strong>. La testata resta com'è (Francesco, 03/12). */
+strong, b, h1, h2, h3, h4, th { font-weight: 600; }
+
+/* Titolo di pagina (C1): uno per schermata, tranne la Home. Lo mette la shell
+   col nome del modulo (core/app.js), o la pagina stessa quando ha comandi a
+   destra (Stato fatture, Magazzino). Al telefono 22, da PC 24. */
+.titolo-pagina {
+  margin: 4px 4px 16px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--app-testo);
+}
+.testa-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 0 0 16px;
+}
+.testa-pagina > .titolo-pagina { margin: 0 4px; }
+@media (min-width: 1024px) {
+  .titolo-pagina { font-size: 24px; margin: 0 0 20px; min-height: 40px; display: flex; align-items: center; }
+  .testa-pagina { margin: 0 0 20px; min-height: 40px; }
+  .testa-pagina > .titolo-pagina { margin: 0; }
+}
+
+/* Controllo a segmenti (C15): le parti di un modulo («Cerca le fatture /
+   Girate», «Bolle / Ordini aperti / Arrivato»). Binario app-divisorio, la
+   scelta su app-scheda con un'ombra appena accennata; il numero in 400. */
+.segmenti {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--app-divisorio);
+  max-width: 100%;
+}
+.segmenti > a, .segmenti > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--app-testo-2);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.segmenti > [aria-current="page"], .segmenti > [aria-pressed="true"], .segmenti > [aria-selected="true"] {
+  background: var(--app-scheda);
+  color: var(--app-testo);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--app-testo) 14%, transparent);
+}
+.segmenti .segmenti-numero { font-weight: 400; }
+@media (max-width: 1023.98px) {
+  .segmenti { display: flex; width: 100%; }
+  .segmenti > a, .segmenti > button { flex: 1 1 0; padding: 0 8px; font-size: 15px; }
+}
+
+/* Stato vuoto neutro (C16): nessun risultato, niente scelto, modulo non
+   attivo. Un cerchio di 56 su app-tenue col segno, una riga in 17/600,
+   l'azione sotto se c'è. «Niente da fare» resta l'avviso con la spunta. */
+.vuoto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+}
+.vuoto-segno {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--app-tenue);
+  color: var(--app-bordo-azione);
+  font-size: 24px;
+  line-height: 1;
+}
+.vuoto-frase { margin: 0; font-size: 17px; font-weight: 600; color: var(--app-testo); }
+
+/* Riga che si apre (C9): tutta la riga si tocca, con la freccia › di 24 in
+   app-testo-2 a destra. Righe senza riquadro, fra l'una e l'altra un filo. */
+.freccia-riga {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--app-testo-2);
+  font-size: 24px;
+  line-height: 24px;
+  text-align: center;
 }
 
 /* Testata della shell */
@@ -172,9 +285,15 @@ body {
   margin-bottom: 16px;
 }
 
-.scheda h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 650; }
+/* Titolo di scheda 19/600, interlinea 1,3 (C3). */
+.scheda h2 { margin: 0 0 12px; font-size: 19px; font-weight: 600; line-height: 1.3; }
 .scheda p { margin: 8px 0; }
-.tenue { color: var(--testo-tenue); font-size: 0.9rem; }
+/* Secondario: 15 px in app-testo-2, mai sotto (C3). */
+.tenue { color: var(--testo-tenue); font-size: 15px; }
+@media (min-width: 1024px) {
+  /* Da PC l'imbottitura della scheda è 20 e fra due schede ci sono 24 (C8). */
+  .scheda { padding: 20px; margin-bottom: 24px; }
+}
 
 /* Pulsanti: grandi, ad alto contrasto */
 .btn {
@@ -188,8 +307,8 @@ body {
   border: none;
   border-radius: var(--raggio);
   font: inherit;
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -267,22 +386,38 @@ body {
 }
 
 /* Campi modulo */
-.campo { margin: 14px 0; }
-.campo label { display: block; font-weight: 600; margin-bottom: 6px; }
+.campo { margin: 16px 0; }
+/* Etichetta sopra il campo, 15/600 a 8 px (C3, C12). */
+.campo label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
 
 .campo input,
 .campo select,
 .campo textarea {
   width: 100%;
   min-height: var(--tocco);
-  padding: 12px;
+  padding: 12px 14px 12px 16px;
   border: 2px solid var(--app-bordo-campo);
   border-radius: var(--raggio);
   font: inherit;
-  font-size: 1.1rem;
+  font-size: 17px;
   background: var(--app-scheda);
   color: var(--app-testo);
 }
+/* Menu (C12): la freccia la disegna l'app, in app-testo-2, coi gettoni: due
+   triangoli di sfondo fanno la ⌄. Il valore vuoto («Scegli…») è secondario. */
+select, .campo select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 48px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--app-testo-2) 50%, var(--app-testo-2) calc(50% + 2px), transparent calc(50% + 2px)),
+    linear-gradient(-45deg, transparent 50%, var(--app-testo-2) 50%, var(--app-testo-2) calc(50% + 2px), transparent calc(50% + 2px));
+  background-size: 9px 9px, 9px 9px;
+  background-position: calc(100% - 26px) calc(50% - 2px), calc(100% - 18px) calc(50% - 2px);
+  background-repeat: no-repeat;
+}
+select:has(option[value=""]:checked) { color: var(--app-testo-2); }
+select option { color: var(--app-testo); }
 
 .campo textarea { min-height: 90px; }
 .campo input:focus, .campo select:focus, .campo textarea:focus {
@@ -314,29 +449,43 @@ body {
   align-items: center;
   gap: 12px;
   min-height: var(--tocco);
-  font-weight: 700;
+  font-weight: 600;
 }
 .campo-interruttore input { width: 28px; height: 28px; flex: none; }
 
 /* Tessere dei moduli in home */
-.griglia-moduli { display: grid; grid-template-columns: 1fr; gap: 16px; }
+/* P2 (Francesco, 08/12/2026): tessere alte 72, l'emoji di 28 in un quadrato
+   di 48 su app-tenue, il nome e la ›; senza descrizione. */
+.griglia-moduli { display: grid; grid-template-columns: 1fr; gap: 12px; }
 
 .tessera {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   background: var(--carta);
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  padding: 18px 16px;
-  min-height: 84px;
+  padding: 12px 16px;
+  min-height: 72px;
   text-decoration: none;
   color: var(--testo);
 }
 
-.tessera .icona { font-size: 2.2rem; }
-.tessera .nome { font-size: 1.2rem; font-weight: 700; margin: 0; }
-.tessera .descrizione { margin: 2px 0 0; color: var(--testo-tenue); font-size: 0.95rem; }
+.tessera .icona {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--app-tenue);
+  font-size: 28px;
+  line-height: 1;
+}
+.tessera > span:not(.icona) { flex: 1 1 auto; min-width: 0; }
+.tessera .nome { font-size: 19px; font-weight: 600; margin: 0; }
+.tessera .descrizione { display: none; }
+.tessera::after { content: '›'; flex: none; width: 24px; text-align: center; font-size: 28px; line-height: 1; color: var(--app-testo-2); }
 
 /* Pillole di stato (capitolo «App di cantiere», «Colori»): la parola dice lo
    stato e il colore lo ripete, nel bordo da 2 px. Il testo è sempre app-testo
@@ -373,6 +522,43 @@ body {
 
 .avviso-noscript { padding: 24px; text-align: center; }
 
+/* Conferma dopo il tocco (P13, riga C17 del rinnovo; core/conferma.js): sotto
+   il titolo di pagina, nel flusso (core/sotto-titolo.js); alta almeno 56, spunta di 24 in `app-ok`, testo 17/600.
+   «Annulla N» a destra, alto 56, finché dura. */
+.conferma-fatto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.conferma-segno { flex: none; font-size: 24px; line-height: 1; color: var(--app-ok); }
+.conferma-testo { flex: 1 1 auto; min-width: 0; }
+.conferma-fatto .conferma-annulla { flex: none; width: auto; min-height: 56px; margin: 0; padding: 8px 16px; }
+/* Modulo non collegato (C18/P12; core/non-collegato.js): stessa forma della
+   conferma, nei colori dell'attesa; «Apri le impostazioni» a destra, sotto al telefono. */
+.non-collegato {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.non-collegato-segno { flex: none; font-size: 24px; line-height: 1; }
+.non-collegato-testo { flex: 1 1 14em; min-width: 0; }
+.non-collegato .non-collegato-apri { flex: none; width: auto; min-height: 56px; margin: 0; padding: 8px 16px; }
+@media (max-width: 599.98px) { .non-collegato .non-collegato-apri { width: 100%; } }
+.conferma-secondi { display: inline-block; min-width: 1ch; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
 /* L'avviso in cima ai moduli (dalla 0.41.0): compare solo quando un elemento
    della coda non è arrivato 10 minuti dopo esserci entrato. È un pulsante —
    un tocco porta alla coda — e dice il caso a parole, una riga per caso. */
@@ -383,7 +569,7 @@ body {
   margin: 0 0 12px;
   border: 0;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
@@ -427,7 +613,7 @@ body {
   background: var(--app-bianco);
   color: var(--app-marchio);
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -513,7 +699,7 @@ body {
 
 /* Righe della coda invii (dalla 0.49.0, proposta 6): il cantiere in evidenza,
    sotto fase, ora e nome. Numero progressivo e peso stanno in Informazioni. */
-.coda-cantiere { display: block; font-weight: 650; line-height: 1.3; }
+.coda-cantiere { display: block; font-weight: 600; line-height: 1.3; }
 .coda-sotto { display: block; margin-top: 2px; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
 
 /* «Ricarica dal server» (dalla 0.49.0, proposta 7): una riga in fondo alla
@@ -535,7 +721,7 @@ body {
 
 /* Il numero per cui si telefona al supporto: deve saltare all'occhio, non
    annegare fra gli altri. */
-.info-elenco dd.valore-errore { color: var(--errore); font-weight: 700; }
+.info-elenco dd.valore-errore { color: var(--errore); font-weight: 600; }
 
 /* Coppia annulla/conferma per le azioni che non si tornano indietro */
 .azioni-riga {
@@ -579,7 +765,7 @@ body {
   cursor: pointer;
 }
 
-.fotocamera-titolo { flex: 1 1 auto; font-weight: 700; }
+.fotocamera-titolo { flex: 1 1 auto; font-weight: 600; }
 
 .fotocamera-conta {
   min-width: 28px;
@@ -588,7 +774,7 @@ body {
   place-items: center;
   border-radius: 14px;
   background: var(--app-azione);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
 }
 
@@ -819,7 +1005,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 
 /* Distruttivo («Revoca», «Togli la foto»): bordo e testo di errore, mai pieno,
    sempre a due tocchi (capitolo, «Gerarchia dei pulsanti»). */
-.btn-distruttivo { color: var(--app-errore-testo); border-color: var(--app-errore); }
+.btn-distruttivo { color: var(--app-distruttivo); border-color: var(--app-distruttivo); }
 
 /* Tema dello schermo in Impostazioni app: tre tasti da 56 px. Il tasto scelto
    porta anche la spunta, perché lo stato non sta nel solo colore. */
@@ -859,3 +1045,108 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 /* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
    browser (3,48:1 nello scuro). */
 ::placeholder { color: var(--app-testo-2); opacity: 1; }
+
+/* Scheda «Oggi» di Bolle e Foto (rinnovo 0.62.0, P5): testata alta 64 con
+   «Oggi» 19/600 e, a destra, i conti del giorno in 15 `app-testo-2`
+   («3 scattate · 2 inviate · 1 in attesa»); sotto la coda, le pagine del
+   modulo come righe alte 56 con l'icona e la freccia ›. */
+.scheda-oggi { padding-top: 0; padding-bottom: 0; }
+.oggi-testa {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  column-gap: 12px; row-gap: 2px; min-height: 64px; padding: 8px 0;
+}
+.oggi-testa h2 { margin: 0; }
+.oggi-conti {
+  display: flex; flex-wrap: wrap; justify-content: flex-start; margin: 0;
+  font-size: 0.9375rem; color: var(--app-testo-2);
+}
+.oggi-conti > span { display: inline; padding: 0; border: 0; }
+.oggi-conti > span + span::before { content: '\00a0·\00a0'; color: var(--app-testo-2); }
+.oggi-conti .valore, .oggi-conti .etichetta { font-size: inherit; font-weight: 400; color: var(--app-testo-2); }
+.oggi-righe { display: flex; flex-direction: column; margin: 8px -16px 0; border-top: 1px solid var(--app-divisorio); }
+.riga-vai {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; width: 100%;
+  padding: 0 16px; margin: 0; border: 0; border-radius: 0; background: none;
+  font: inherit; font-size: 1.0625rem; font-weight: 400; color: var(--app-testo);
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+.riga-vai + .riga-vai { border-top: 1px solid var(--app-divisorio); }
+.riga-vai::after { content: '›'; margin-left: auto; font-size: 1.5rem; line-height: 1; color: var(--app-testo-2); }
+/* Emoji alla misura del riquadro (Designer, 09/12 03:00): disegno visibile 23–24 px a 22 px di font, centrato col flex anche se il passo del glifo è più largo. */
+.riga-vai-segno { width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
+.riga-vai:hover { background: var(--app-tenue); }
+.riga-vai:disabled { color: var(--app-testo-2); cursor: default; background: none; }
+.riga-vai:disabled::after { content: none; }
+.oggi-righe > .tenue { margin: 0 16px 12px; }
+/* Una riga per invio (B5): miniatura 40, cantiere 17/600 troncato, sotto ora e
+   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola
+   (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
+   che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
+.scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
+.scheda-oggi .coda-cantiere { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 1.0625rem; font-weight: 600; overflow: hidden; overflow-wrap: break-word; }
+.scheda-oggi .coda-sotto { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); }
+/* I pezzi della riga (fase, ora, nome) vanno a capo fra loro, non dentro: «Paolo Sanzarello» resta intero (collaudo mobile, 09/12). */
+.scheda-oggi .coda-pezzo { white-space: nowrap; }
+.scheda-oggi .badge {
+  min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); white-space: nowrap;
+}
+.scheda-oggi .badge::before { display: inline-block; width: 16px; margin-right: 4px; font-weight: 600; text-align: center; }
+.scheda-oggi .badge-inviata::before { content: '✓'; color: var(--app-ok); }
+.scheda-oggi .badge-coda::before, .scheda-oggi .badge-invio::before { content: '!'; color: var(--app-attesa); }
+.scheda-oggi .badge-errore { color: var(--app-distruttivo); font-weight: 600; }
+.scheda-oggi .badge-errore::before { content: '!'; }
+.scheda-oggi .bolle-azioni .btn, .scheda-oggi .foto-azioni .btn { min-height: 56px; }
+/* Il motivo dell'errore si legge intero, nei due moduli (collaudo da telefono,
+   09/12: in Bolle era troncato, in Foto senza stile). */
+#sezione-coda.scheda-oggi .errore-msg {
+  color: var(--app-distruttivo); font-size: 0.9375rem; font-weight: 400;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+/* «Apri le impostazioni» va su due righe invece di stringere la colonna del
+   testo (le parole si spezzavano a metà a 360). */
+.scheda-oggi .bolle-azioni a.btn, .scheda-oggi .foto-azioni a.btn {
+  max-width: 120px; white-space: normal; text-align: center; line-height: 1.2;
+}
+@media (min-width: 1024px) {
+  .oggi-righe { margin: 8px -20px 0; }
+  .riga-vai { padding: 0 20px; }
+  .oggi-righe > .tenue { margin: 0 20px 12px; }
+}
+
+/* Riquadri spostabili delle pagine da PC (0.62.0, core/riquadri.js; DESIGN.md,
+   «Riquadri spostabili»). Fuori dal momento «Disponi la pagina» non si vede
+   niente. Dentro: bordo 2 `app-bordo-azione` staccato di 4, in testa la fascia
+   alta 56 su `app-tenue` con la presa e il nome, il contenuto più tenue. */
+.rq-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.rq-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+.rq-comandi.rq-comandi.rq-comandi > .btn + .btn { margin-top: 0; }
+.rq-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.rq-avviso { margin: 0 0 16px; }
+.rq-disponi .rq { outline: 2px solid var(--app-bordo-azione); outline-offset: 4px; border-radius: var(--raggio); }
+.rq-maniglia {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; margin: 0 0 8px;
+  background: var(--app-tenue); border-radius: var(--raggio); color: var(--app-testo);
+  font-size: 17px; font-weight: 600; cursor: grab; touch-action: none; user-select: none;
+}
+.rq-maniglia:active, .rq-in-corso .rq-maniglia { cursor: grabbing; }
+.rq-presa { flex: none; fill: currentColor; color: var(--app-testo-2); }
+.rq-disponi .rq > :not(.rq-maniglia) { opacity: 0.55; }
+.rq-preso { outline-style: dashed !important; }
+.rq-preso > .rq-maniglia { background: var(--app-bordo-azione); color: #fff; }
+.rq-preso > .rq-maniglia .rq-presa { color: #fff; }
+.rq-in-viaggio { display: none !important; }
+.rq-partenza { flex: none; border: 2px dashed var(--app-bordo-campo); border-radius: var(--raggio); }
+.rq-ammessa { outline: 2px dashed var(--app-bordo-campo); outline-offset: 2px; border-radius: var(--raggio); }
+.rq-posto {
+  flex: none; min-height: 72px; background: var(--app-tenue); border: 2px dashed var(--app-bordo-azione);
+  border-top: 4px solid var(--app-bordo-azione); border-radius: var(--raggio);
+}
+.rq-fantasma {
+  position: fixed; left: 0; top: 0; z-index: 1000; width: 360px; pointer-events: none;
+  background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); border-radius: var(--raggio);
+  padding: 8px; box-shadow: 0 8px 24px color-mix(in srgb, var(--app-testo) 22%, transparent);
+}
+.rq-fantasma .rq-maniglia { margin: 0; }
+.rq-fantasma p { margin: 8px 8px 4px; font-size: 15px; color: var(--app-testo-2); }
+@media (max-width: 1023.98px) { .rq-comandi { display: none; } }

@@ -73,7 +73,7 @@ test('invito valido: abilitato a nome della persona; nella tabella solo l\'impro
   const a = await accetta(env, D, i.corpo.invito, 'Telefono di Mario');
   assert.deepEqual([a.stato, a.corpo.esito, a.corpo.persona, a.corpo.nome], [200, 'ok', 'Mario Rossi', 'Telefono di Mario']);
   const s = await env.fai(D, 'stato');
-  assert.deepEqual([s.corpo.registrato, s.corpo.persona && s.corpo.persona.nome, s.corpo.moduli], [true, 'Mario Rossi', ['bolle', 'foto']]);
+  assert.deepEqual([s.corpo.registrato, s.corpo.persona && s.corpo.persona.nome, s.corpo.moduli], [true, 'Mario Rossi', ['bolle', 'foto', 'magazzino']]);
   const azioni = (await env.fai(env.F, 'registro')).corpo.registro.map(r => r.azione);
   assert.ok(azioni.includes('invito creato') && azioni.includes('invito usato'), azioni.join(','));
 });

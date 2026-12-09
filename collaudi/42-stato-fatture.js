@@ -240,11 +240,11 @@ module.exports = {
     await P.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
     await P.pagina.waitForSelector('#questo-dispositivo');
     await P.pagina.waitForTimeout(300);
-    // Dalla 0.57.0 (specifica identità §5): nelle impostazioni «Questo
-    // dispositivo» con «Non registrato»; niente voce dello Stato fatture, niente
-    // «Gestione» per chi non amministra.
-    registro.controlla('impostazioni di P: «Questo dispositivo» non registrato, niente «Gestione» né «Telefoni abilitati»',
-      /Non registrato/.test(await testo(P.pagina, '#questo-dispositivo')) && !(await P.pagina.$('#riquadro-gestione')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')), await testo(P.pagina, '#questo-dispositivo'));
+    // Dalla 0.57.0 (specifica identità §5) niente voce dello Stato fatture, niente
+    // «Gestione» per chi non amministra; dalla 0.62.0 (momento 2) il non
+    // registrato vede «Collega questo dispositivo».
+    registro.controlla('impostazioni di P: «Non registrato» e «Collega questo dispositivo», niente «Gestione» né «Telefoni abilitati»',
+      /Non registrato/.test(await testo(P.pagina, '#questo-dispositivo')) && (await testo(P.pagina, '#vai-collega')) === 'Collega questo dispositivo' && !(await P.pagina.$('#riquadro-gestione')) && !/Telefoni abilitati/.test(await testo(P.pagina, '#vista')), await testo(P.pagina, '#questo-dispositivo'));
     registro.controlla('all\'avvio di P: 0 richieste allo Stato fatture e ad «accesso»', chiamate.length === 0 && chiamateAccesso.length === 0, `${chiamate.length} + ${chiamateAccesso.length}`);
     const dbP = await P.pagina.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
     registro.controlla('P: nessuna chiave creata (database del dispositivo non aperto)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
@@ -414,13 +414,20 @@ module.exports = {
       await A.pagina.waitForTimeout(300);
       const s = await A.pagina.evaluate(() => {
         const r = document.querySelector('#sf-elenco .sf-riga').getBoundingClientRect();
-        return { scrollY: Math.round(window.scrollY), primaRiga: Math.round(r.top), alto: window.innerHeight };
+        // Il fondo visibile: sopra la barra fissa in basso, se c'è.
+        const barre = [...document.querySelectorAll('body *')].filter(e => {
+          const st = getComputedStyle(e);
+          const b = e.getBoundingClientRect();
+          return (st.position === 'fixed' || st.position === 'sticky') && b.height > 0 && b.bottom >= window.innerHeight - 1 && b.top > window.innerHeight / 2;
+        });
+        const fondo = Math.min(window.innerHeight, ...barre.map(e => e.getBoundingClientRect().top));
+        return { scrollY: Math.round(window.scrollY), primaRiga: Math.round(r.top), fineRiga: Math.round(r.bottom), fondo: Math.round(fondo), alto: window.innerHeight };
       });
       scorrimento.push({ w, h, ...s });
-      // Dalla 0.51.0 i risultati sostituiscono il modulo e partono dall'alto: la
-      // pagina non ha più bisogno di scorrere da sola (prima il modulo restava
-      // sopra l'elenco). Conta che la prima fattura stia nella metà alta.
-      registro.controlla(`dopo «Cerca» a ${w}×${h} la prima fattura sta nella metà alta dello schermo`, s.primaRiga >= 0 && s.primaRiga < s.alto / 2, JSON.stringify(s));
+      // Criterio del Responsabile App (09/12/2026): il titolo di pagina resta, e
+      // dopo «Cerca» la prima fattura si vede INTERA senza scorrere (prima: «nella
+      // metà alta», che col titolo e il conteggio non regge più e non serve).
+      registro.controlla(`dopo «Cerca» a ${w}×${h} la prima fattura si vede intera senza scorrere`, s.scrollY === 0 && s.primaRiga >= 0 && s.fineRiga <= s.fondo, JSON.stringify(s));
     }
     await A.pagina.setViewportSize({ width: 390, height: 844 });
     registro.dice('scorrimento', JSON.stringify(scorrimento));
@@ -512,7 +519,7 @@ module.exports = {
       });
       const conta = document.querySelector('#sf-conta');
       const riga = document.querySelector('#sf-solo-ufficio');
-      return { righe: righe.length, con: con.length, misure, riga: riga ? riga.textContent : '', dopoConta: Boolean(conta && riga && conta.nextElementSibling === riga) };
+      return { righe: righe.length, con: con.length, misure, riga: riga ? riga.textContent : '', dopoConta: Boolean(conta && riga && (conta.nextElementSibling === riga || (conta.nextElementSibling.id === 'sf-prime' && conta.nextElementSibling.nextElementSibling === riga))), prime: (document.querySelector('#sf-prime:not(.nascosto)') || { textContent: '' }).textContent.trim() };
     });
     registro.dice('«Apri la fattura»', `${apriFattura.con} righe su ${apriFattura.righe}; prima: ${JSON.stringify(apriFattura.misure[0])}`);
     registro.controlla('«Apri la fattura» solo sulle righe con la copia leggibile (né tutte né nessuna)', apriFattura.con > 0 && apriFattura.con < apriFattura.righe, `${apriFattura.con} su ${apriFattura.righe}`);
@@ -526,7 +533,9 @@ module.exports = {
     const cattivi = await A.pagina.$$eval('#sf-elenco a.sf-apri', a => a.map(x => x.getAttribute('href')).filter(h => !/^https?:\/\//.test(h)));
     registro.controlla('nessun pulsante con un indirizzo che non sia http o https', cattivi.length === 0, cattivi.join(' | '));
     const pagata = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText).find(t => /Pagata/.test(t)) || '');
-    registro.controlla('una riga pagata dice «pagata il …»', /pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata), pagata.replace(/\s+/g, ' '));
+    // R56 (prova a occhi nuovi, 2° giro): «Pagata pagata il …» → «Pagata il …».
+    registro.controlla('una riga pagata dice «Pagata il …», senza la parola doppia (R56)', /Pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata.replace(/\s+/g, ' ')) && !/pagata\s+pagata/i.test(pagata), pagata.replace(/\s+/g, ' '));
+    registro.controlla('SF11: sotto «50 fatture», «Sono le prime 50: restringi la ricerca.»', apriFattura.prime === 'Sono le prime 50: restringi la ricerca.', apriFattura.prime);
     await A.pagina.click('#sf-altre');
     await aiuto.attendi(A.pagina, () => document.querySelectorAll('#sf-elenco .sf-riga').length === 100, '100 righe dopo «Altre»', 20000);
     righe = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.length);
@@ -754,8 +763,15 @@ module.exports = {
     await A.pagina.fill('#sf-fornitore', '');
     await A.pagina.selectOption('#sf-cantiere', 'MAR');
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /ora di questo telefono/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase dell\'ora', 20000);
-    registro.controlla('orologio di A avanti di 3 minuti: la frase dell\'ora, col caso tecnico', /ora di questo telefono è sbagliata di più di 2 minuti.*istante_fuori_finestra, HTTP 401/.test(await testo(A.pagina, '#sf-esito')), await testo(A.pagina, '#sf-esito'));
+    await aiuto.attendi(A.pagina, () => /ora del telefono/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase dell\'ora', 20000);
+    // C19 (09/12/2026): la frase del Designer a video, il caso tecnico nel title.
+    const ora = await A.pagina.evaluate(() => {
+      const e = document.querySelector('#sf-esito');
+      const t = e && e.querySelector('[data-tecnico]');
+      return { testo: e ? e.innerText : '', tecnico: t ? t.getAttribute('title') : '' };
+    });
+    registro.controlla('orologio di A avanti di 3 minuti: la frase dell\'ora a video, il caso tecnico nel title',
+      /L'ora del telefono è sbagliata: correggila nelle impostazioni del telefono e riprova\./.test(ora.testo) && !/istante_fuori_finestra|HTTP/.test(ora.testo) && /istante_fuori_finestra, HTTP 401/.test(ora.tecnico), JSON.stringify(ora));
     await A.pagina.evaluate(() => { Date.now = window.__dateNow; });
 
     // --- senza rete ------------------------------------------------------------------------
@@ -769,13 +785,14 @@ module.exports = {
     await tornaAllaRicerca(A.pagina);
     await A.pagina.selectOption('#sf-stato', 'Pagata');
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete', 10000);
-    registro.controlla('telefono senza rete: esattamente «Serve la connessione.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Serve la connessione.', await testo(A.pagina, '#sf-esito'));
+    await aiuto.attendi(A.pagina, () => /Nessuna rete/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete', 10000);
+    // Testo del Designer (C19, 09/12/2026).
+    registro.controlla('telefono senza rete: esattamente «Nessuna rete: riprova quando c\'è campo.»', (await testo(A.pagina, '#sf-esito')).trim() === 'Nessuna rete: riprova quando c\'è campo.', await testo(A.pagina, '#sf-esito'));
     registro.controlla('senza rete: nessun elenco di prima sotto filtri che non sono i suoi', (await A.pagina.$$('.sf-riga')).length === 0, String((await A.pagina.$$('.sf-riga')).length));
     await A.pagina.goto(app.indirizzo + '/index.html#/home');
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
-    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-frase') || {}).innerText || ''), 'frase all\'apertura senza rete', 10000);
-    registro.controlla('modulo aperto senza rete: la frase e nessun pulsante', (await testo(A.pagina, '#sf-frase')).trim() === 'Serve la connessione.' && (await A.pagina.$$('#vista button')).length === 0);
+    await aiuto.attendi(A.pagina, () => /Nessuna rete/.test((document.querySelector('#sf-frase') || {}).innerText || ''), 'frase all\'apertura senza rete', 10000);
+    registro.controlla('modulo aperto senza rete: la frase e nessun pulsante', (await testo(A.pagina, '#sf-frase')).trim() === 'Nessuna rete: riprova quando c\'è campo.' && (await A.pagina.$$('#vista button')).length === 0);
     await A.contesto.setOffline(false);
     await A.pagina.goto(app.indirizzo + '/index.html#/home');
     await A.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
@@ -786,7 +803,7 @@ module.exports = {
     await A.contesto.setOffline(true);
     await tornaAllaRicerca(A.pagina);
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /connessione/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete (schermata)', 10000);
+    await aiuto.attendi(A.pagina, () => /Nessuna rete/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase senza rete (schermata)', 10000);
     await misura(registro, A.pagina, '08-serve-la-connessione');
     await A.contesto.setOffline(false);
     await flow.sospendi();
@@ -796,16 +813,24 @@ module.exports = {
     // Dalla 0.58.0 (seguito della 0.57.0): con la rete accesa e il server
     // spento non manca la connessione, manca il server. Fino alla 0.57.0 qui si
     // controllava «Serve la connessione.», cioè il difetto.
-    registro.controlla('server spento, rete accesa: «il server non si raggiunge», non «Serve la connessione.»',
-      /^Il telefono ha rete, ma il server non si raggiunge: riprova fra qualche minuto\. \(non_raggiungibile\)$/.test((await testo(A.pagina, '#sf-esito')).trim()), await testo(A.pagina, '#sf-esito'));
+    // C19: la frase del Designer, il caso tecnico nel title.
+    registro.controlla('server spento, rete accesa: «Il servizio non si raggiunge», non «Nessuna rete»',
+      (await testo(A.pagina, '#sf-esito')).trim() === 'Il servizio non si raggiunge. Riprova tra poco.', await testo(A.pagina, '#sf-esito'));
     await flow.riprendi();
 
     // --- §6.8 campo mancante ---------------------------------------------------------------
     registro.titolo('§6.8 Un campo che manca nella lista: errore chiaro, non un elenco vuoto');
     finta.stato.colonne.delete('Totale');
     await A.pagina.click('#sf-cerca');
-    await aiuto.attendi(A.pagina, () => /cambiata/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase del campo mancante', 20000);
-    registro.controlla('a video: la lista è cambiata e non si legge più (lista_campi_mancanti, HTTP 502)', /cambiata e non si legge più.*lista_campi_mancanti, HTTP 502/.test(await testo(A.pagina, '#sf-esito')), await testo(A.pagina, '#sf-esito'));
+    await aiuto.attendi(A.pagina, () => /è cambiato/.test((document.querySelector('#sf-esito') || {}).innerText || ''), 'frase del campo mancante', 20000);
+    // C19: la frase del Designer a video, il caso e lo stato nel title.
+    const campoMancante = await A.pagina.evaluate(() => {
+      const e = document.querySelector('#sf-esito');
+      const t = e && (e.matches('[data-tecnico]') ? e : e.querySelector('[data-tecnico]'));
+      return { testo: e ? e.innerText.trim() : '', tecnico: t ? t.getAttribute('title') : '' };
+    });
+    registro.controlla('a video: «L\'elenco delle fatture è cambiato e non si legge più: avvisa Francesco.»; nel title lista_campi_mancanti, HTTP 502',
+      campoMancante.testo === 'L\'elenco delle fatture è cambiato e non si legge più: avvisa Francesco.' && /lista_campi_mancanti, HTTP 502/.test(campoMancante.tecnico), JSON.stringify(campoMancante));
     registro.controlla('nel registro: «campi mancanti nella lista StatoFatture: Totale»', registroFunzioni.includes('lista: campi mancanti nella lista StatoFatture: Totale'), registroFunzioni.join(' | '));
     finta.stato.colonne.add('Totale');
 
@@ -833,8 +858,10 @@ module.exports = {
       return c;
     };
     const conUno = await leggiConferma();
-    registro.controlla('uno senza registrazione: «questo vedrà solo la registrazione finché non registra il dispositivo», «Accendi lo stesso»; Annulla lascia spento',
-      conUno.testo.includes('Acceso, questo vedrà solo la registrazione finché non registra il dispositivo.') && conUno.pulsante === 'Accendi lo stesso' && conUno.distruttivo && conUno.spento === 'true', JSON.stringify(conUno));
+    registro.controlla('uno senza registrazione: «Se accendi, <nome> vedrà nell’app solo la pagina di registrazione…» (rilievo 71), «Accendi lo stesso»; Annulla lascia spento',
+      /^Se accendi, [^,]+ vedrà nell'app solo la pagina di registrazione, finché non registra il suo dispositivo\./.test(conUno.testo) && conUno.pulsante === 'Accendi lo stesso' && conUno.distruttivo && conUno.spento === 'true', JSON.stringify(conUno));
+    const inviiCosa = await testo(F.pagina, '#g-invii-cosa');
+    registro.controlla('sotto «Ancora senza registrazione» si dice che cosa conta «Invii» (prova, rilievo 72)', /^«Invii» conta le bolle, le foto e le operazioni sulle segnalazioni/.test(inviiCosa), inviiCosa);
     const soloAccesso = u => new URL(u).pathname.endsWith('/accesso');
     await F.pagina.route(soloAccesso, async r => {
       const risposta = await r.fetch();
@@ -1019,13 +1046,14 @@ module.exports = {
       await F.pagina.route('**/stato-fatture**', r => r.fulfill({ status: stato, contentType: 'text/html', body: corpo }));
       senzaJson[stato] = await F.pagina.evaluate(async () => {
         const s = await import('./modules/stato-fatture/servizio.js');
-        try { await s.chiama('stato'); return 'risposta'; } catch (e) { return s.fraseDi(e); }
+        // C19: la frase a video, il codice nel tecnico (title e console).
+        try { await s.chiama('stato'); return 'risposta'; } catch (e) { const f = s.fraseDi(e); return `${f} [${(await import('./core/tecnico.js')).tecnicoDi(f)}]`; }
       });
       await F.pagina.unroute('**/stato-fatture**');
     }
     registro.dice('senza JSON', JSON.stringify(senzaJson));
-    registro.controlla('401 senza JSON: «ha rifiutato l\'indirizzo» (chiave_funzione_rifiutata)', /rifiutato l'indirizzo.*chiave_funzione_rifiutata, HTTP 401/.test(senzaJson[401]), senzaJson[401]);
-    registro.controlla('404 senza JSON: «non ha ancora lo Stato fatture» (funzione_assente)', /non ha ancora lo Stato fatture.*funzione_assente, HTTP 404/.test(senzaJson[404]), senzaJson[404]);
+    registro.controlla('401 senza JSON: «ha rifiutato l\'indirizzo» (chiave_funzione_rifiutata)', /^Lo Stato fatture non è configurato bene: avvisa Francesco\. \[chiave_funzione_rifiutata, HTTP 401\]$/.test(senzaJson[401]), senzaJson[401]);
+    registro.controlla('404 senza JSON: «non ha ancora lo Stato fatture» (funzione_assente)', /^Lo Stato fatture non è ancora attivo: avvisa Francesco\. \[funzione_assente, HTTP 404\]$/.test(senzaJson[404]), senzaJson[404]);
     const casi = [
       { azione: 'cerca', impronta: 'x'.repeat(43), istante: 1, nonce: 'n'.repeat(16), parametri: { stato: 'Chiedere a Contabilità', cantiere: 'SNZ2.1', fornitore: "L'Edile" } },
       { azione: 'chiedi', impronta: 'y'.repeat(43), istante: 1764800000000, nonce: 'm'.repeat(20), parametri: { nome: 'Contabilità', idDispositivo: 'abc-12345' } },

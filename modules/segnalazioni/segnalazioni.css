@@ -19,7 +19,7 @@
   background: var(--app-tenue);
   border-bottom: 1px solid var(--bordo);
 }
-.segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.segn-tocca h2 { margin: 0; font-size: 1.15rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .segn-conta {
   display: inline-block;
   min-width: 1.8em;
@@ -28,7 +28,7 @@
   background: var(--app-azione);
   color: var(--app-bianco);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
   text-align: center;
 }
@@ -43,7 +43,7 @@
   gap: 10px;
   margin: 0 0 2px;
   font-size: 0.95rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--blu);
 }
 .segn-tocca-nome { min-width: 0; overflow-wrap: anywhere; }
@@ -55,7 +55,7 @@
   background: var(--app-tenue);
   color: var(--blu);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
   text-align: center;
 }
@@ -85,7 +85,7 @@
 .segn-riga-dati { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .segn-freccia { flex: none; align-self: flex-start; padding-top: 4px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); }
 .segn-riga-corpo { flex: 1 1 60%; min-width: 0; }
-.segn-tocca .segn-titolo { font-size: 1rem; font-weight: 650; }
+.segn-tocca .segn-titolo { font-size: 1rem; font-weight: 600; }
 .segn-nota { display: block; font-size: 0.9rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Pillole di stato come da capitolo: testo app-testo sul fondo della scheda,
    bordo da 2 px del colore dell'attesa; 15 px semibold, alte almeno 28. */
@@ -120,7 +120,7 @@
   padding: 8px 16px;
   cursor: pointer;
   list-style: none;
-  font-weight: 650;
+  font-weight: 600;
 }
 .segn-altre > summary::-webkit-details-marker { display: none; }
 /* Il testo (frase e sigle) può andare su due righe; la freccia › sta a destra
@@ -145,7 +145,7 @@
   text-decoration: none;
   min-width: 0;
 }
-.segn-dove { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.segn-dove { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .segn-testo { display: block; overflow-wrap: anywhere; }
 .segn-meta { display: block; font-size: 0.9rem; margin-top: 2px; }
 .segn-errore { font-size: 0.9rem; overflow-wrap: anywhere; }
@@ -156,7 +156,7 @@
 .segn-storia li { margin: 6px 0; overflow-wrap: anywhere; }
 
 .segn-ambito { border: 0; padding: 0; }
-.segn-ambito legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.segn-ambito legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .segn-ambito label {
   display: flex;
   align-items: center;
@@ -184,7 +184,7 @@
   border: 2px solid var(--app-errore);
   background: var(--app-errore-fondo);
   color: var(--app-errore-testo);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 /* Le tendine della scheda (To do, Interventi): il segno ▾ a destra, che ruota da
@@ -205,7 +205,7 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 .segn-nome { white-space: nowrap; }
 
 /* Dalla 0.46.0: prima il cantiere, poi l'elenco per titolo, coi filtri. */
-.segn-titolo { display: block; font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
+.segn-titolo { display: block; font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
 .segn-cantiere .segn-dove { font-size: 1.05rem; }
 .segn-conta-mie { color: var(--blu); }
 .segn-filtri { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0; }
@@ -241,8 +241,91 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 }
 .segn-dati > div { min-width: 0; }
 .segn-dati dt { margin: 0; font-size: 0.9rem; color: var(--testo-tenue); }
-.segn-dati dd { margin: 2px 0 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
+.segn-dati dd { margin: 2px 0 0; font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
 .segn-dati .segn-dati-largo { grid-column: 1 / -1; }
 .segn-dati .segn-dati-nota { display: block; font-weight: 400; font-size: 0.9rem; color: var(--testo-tenue); }
 details.scheda summary h2 { margin: 0; }
 details.scheda[open] summary { margin-bottom: 8px; }
+
+/* P15 (0.62.0): al telefono l'elenco unico coi quattro filtri, in una colonna.
+   «Tocca a te» e «Nuova segnalazione» a tutta larghezza, i filtri 2 × 2. Valori
+   del rinnovo (da-pc.css, C7, S2, S3) estesi a .segn-una-colonna all'unione:
+   padding dei menù 8 48 8 16 e `background-color`, non lo shorthand, che
+   toglierebbe la freccia del menù. La testata qui non è sticky. */
+@media (max-width: 1023.98px) {
+  .segn-una-colonna .pc-elenco-testa { padding: 0 0 12px; border-bottom: 1px solid var(--app-divisorio); margin-bottom: 8px; }
+  .segn-una-colonna .pc-testa-riga { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .segn-una-colonna .pc-testa-riga .btn { width: 100%; margin: 0; min-height: 56px; }
+  .segn-una-colonna .pc-tocca { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; background: var(--app-scheda); border: 1px solid var(--app-bordo-campo); color: var(--app-testo); font-size: 17px; }
+  .segn-una-colonna .pc-tocca[aria-pressed="true"] { background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); color: var(--app-testo); font-weight: 600; }
+  .segn-una-colonna .pc-tocca-spunta { font-weight: 600; font-size: 20px; line-height: 1; color: var(--app-bordo-azione); }
+  .segn-una-colonna .pc-filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .segn-una-colonna .pc-filtri select {
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 8px 48px 8px 16px;
+    border: 2px solid var(--app-bordo-campo);
+    border-radius: var(--raggio);
+    background-color: var(--app-scheda);
+    color: var(--app-testo);
+    font: inherit;
+    font-size: 17px;
+  }
+  .segn-una-colonna .pc-gruppi .segn-urgenza-chiusa::before { background: var(--app-bordo-scheda); }
+  .segn-una-colonna .pc-piede { padding-top: 8px; }
+  .segn-una-colonna .pc-piede .btn { margin-bottom: 8px; }
+}
+
+/* --- Rinnovo «Ordine quieto» (0.62.0) ------------------------------------------------ */
+/* C7: la testata della scheda su app-scheda, alta almeno 64, imbottitura 16 20
+   (tel 14 16), filo app-divisorio sotto, titolo 19/600; il contatore se chiede. */
+.segn-tocca { background: var(--app-scheda); border-color: var(--app-bordo-scheda); }
+.segn-tocca-testa {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 64px; padding: 14px 16px; background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio);
+}
+.segn-tocca h2 { font-size: 19px; line-height: 1.3; gap: 12px; }
+/* Contatore (C13): alto 26, 15/600, pieno solo per ciò che chiede. */
+.segn-conta { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; font-size: 15px; line-height: 26px; }
+.segn-tocca-sintesi { font-size: 15px; color: var(--app-testo-2); }
+/* C10: testa di gruppo 15/600 app-testo-2, imbottitura 16 20 4 (tel 14 16 2);
+   il numero a destra in 15/400, senza pillola. Niente filo sotto la testa. */
+.segn-tocca-cantiere { padding: 0; }
+.segn-tocca-cantiere + .segn-tocca-cantiere { border-top: 1px solid var(--app-divisorio); }
+.segn-tocca-cantiere h3 { margin: 0; padding: 14px 16px 2px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.segn-tocca-numero { min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--app-testo-2); font-size: 15px; font-weight: 400; line-height: inherit; }
+/* C9, H3: righe senza riquadro, filo fra l'una e l'altra; imbottitura 12 20
+   (tel 12 16), alte almeno 72 con due righe di testo. Titolo 17/600 su una riga,
+   sotto il luogo e da chi 15 app-testo-2; la nota esce (H3, S1). */
+.segn-tocca .segn-riga { min-height: 72px; padding: 12px 16px; gap: 12px; }
+.segn-tocca .segn-titolo { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; }
+.segn-tocca .segn-meta { font-size: 15px; color: var(--app-testo-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.segn-tocca .segn-nota { display: none; }
+.segn-tocca .segn-riga-dati { gap: 6px 12px; }
+/* H5: la barra d'urgenza di 4 a filo del bordo sinistro, da 12 sopra a 12
+   sotto, angoli 0 4 4 0. */
+.segn-tocca .segn-riga::before { left: 0; top: 12px; bottom: 12px; border-radius: 0 4px 4px 0; }
+/* C14, H4: l'età normale è testo 15 app-testo-2, non una pillola; la pillola
+   resta solo per ciò che chiede (ferma, in invio). */
+.segn-attesa.segn-attesa-testo { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--app-testo-2); font-weight: 400; }
+.segn-freccia { font-size: 24px; color: var(--app-testo-2); }
+@media (max-width: 1023.98px) {
+  /* Al telefono la pillola va sotto il nome, a 6 px (C14). */
+  .segn-tocca .segn-riga-corpo { flex-basis: 100%; }
+}
+@media (min-width: 1024px) {
+  .segn-tocca-testa { padding: 16px 20px; }
+  .segn-tocca-cantiere h3 { padding: 16px 20px 4px; }
+  .segn-tocca .segn-riga { padding: 12px 20px; }
+}
+/* Sotto i 380 px i due menù dei filtri affiancati restano larghi circa 164 px:
+   con l'imbottitura di 48 a destra «Cantiere: tutti» si leggeva «tutt»
+   (collaudo mobile sullo stato unito, 09/12). Freccia e imbottitura più
+   strette lasciano al testo 118 px. */
+@media (max-width: 379.98px) {
+  .pc-filtri select, .segn-una-colonna .pc-filtri select {
+    padding: 8px 30px 8px 12px;
+    background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 10px) calc(50% - 2px);
+  }
+}

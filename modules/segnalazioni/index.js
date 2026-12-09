@@ -14,6 +14,8 @@
 // Fase, attività e «a carico di» NON li sceglie chi apre: li propone l'IA nel
 // giro delle 20:00 e li conferma Francesco. Per questo qui non c'è nessun menù
 // della fase.
+import { aDavanti } from '../../core/parole.js';
+import { mettiComandoCaso } from '../../core/storico-server.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
@@ -24,7 +26,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, amministra, tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { creaVistaPc } from './da-pc.js';
@@ -40,9 +42,15 @@ import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
-import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
+import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
+import { confermaFatto } from '../../core/conferma.js';
+import { quando } from '../../core/orario.js';
+import { nascondiTecnico, tecnicoDi, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 import {
-  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
+  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
+} from '../../core/dati-tecnici.js';
+import {
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 const ROTTA = '#/segnalazioni';
@@ -181,6 +189,28 @@ function oraLeggibile(ms) {
   const d = new Date(ms);
   const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// «Elenco aggiornato alle 21:02», con la data solo se non è oggi (testo deciso
+// dal Designer, H6, 08/12/2026 23:38).
+// Punto 16 (Designer, 09/12 10:09): se l'aggiornamento non riesce, una frase
+// sola, con l'ora dell'elenco che si vede; il codice resta nel title.
+export function fraseElencoNonAggiornato(ms, errore = null, adesso = new Date()) {
+  const q = ms ? quando(ms, adesso) : null;
+  const frase = !q ? FRASE_ELENCO_NON_AGGIORNATO
+    : q.oggi ? `Elenco non aggiornato: è quello delle ${q.ora}. Riprova tra poco.`
+      : `Elenco non aggiornato: è quello del ${q.data} alle ${q.ora}. Riprova tra poco.`;
+  // Un errore senza caso (rete, DNS, `Failed to fetch`): il suo messaggio è il tecnico.
+  const messaggio = errore ? String(errore.message || '') : '';
+  return nascondiTecnico(frase, tecnicoDi(messaggio) || (errore && !errore.caso ? messaggio : ''));
+}
+// Seconda revisione 0.62.0, B1: la frase sola vale anche quando la risposta
+// non arriva (rete, DNS, scadenza), non solo per la risposta non 2xx. I casi
+// con una frase propria (identità, configurazione) restano com'erano.
+export const senzaElencoNuovo = errore => Boolean(errore) && (errore.caso === 'elenco_non_aggiornato' || !errore.caso);
+export function fraseElencoAggiornato(ms, adesso = new Date()) {
+  const q = quando(ms, adesso);
+  return q.oggi ? `Elenco aggiornato alle ${q.ora}` : `Elenco aggiornato il ${q.data} alle ${q.ora}`;
 }
 
 // Le segnalazioni come le vede il telefono: quelle del server, più quelle
@@ -379,7 +409,6 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
         <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
-        <p class="segn-tocca-sintesi">${scappaHtml(sintesiToccaATe(mie))}</p>
       </div>
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
@@ -387,7 +416,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
-      ${id ? `<p class="tenue segn-letto">${letto ? `Elenco aggiornato ${oraLeggibile(letto)}` : 'Elenco non ancora letto dal server'}</p>` : ''}
+      ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto'}</p>` : ''}
     </section>`;
 }
 
@@ -428,10 +457,21 @@ export function riquadroAperteNeiCantieri(segnalazioni, nome) {
 // Una riga: il titolo, sotto il luogo e da chi arriva, a destra da quanto
 // aspetta. Il numero della segnalazione non c'è più (dalla 0.49.0, proposta
 // 15): resta nella scheda e nei dati dell'ufficio.
-function rigaSegnalazione(s) {
+// «aperta da» o «passata da» (testi decisi dal Designer, S10, 08/12/2026): l'ultimo
+// passo è ancora l'apertura quando l'ha fatto chi l'ha aperta e porta la data
+// o il testo dell'apertura (il server, all'apertura, scrive UltimoIntervento e
+// UltimaNota uguali ad ApertaIl e Testo).
+export function eAncoraApertura(s) {
+  if (!s.ultimoOperatore || s.ultimoOperatore !== s.apertaDa) return false;
+  if (s.ultimoIntervento && s.apertaIl) return s.ultimoIntervento === s.apertaIl;
+  return (s.ultimaNota || '') === (s.testo || '');
+}
+
+export function rigaSegnalazione(s) {
   const u = urgenzaDi(s);
   const attesa = fraseAttesa(u);
-  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA ? `da ${s.ultimoOperatore}` : '';
+  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA
+    ? `${eAncoraApertura(s) ? 'aperta' : 'passata'} da ${s.ultimoOperatore}` : '';
   // L'ultima nota resta sotto, più tenue, quando dice qualcosa di diverso dal
   // testo d'apertura (è il «ho fatto la mia parte» di chi l'ha passata).
   const nota = s.ultimaNota && s.ultimaNota !== s.testo ? String(s.ultimaNota).slice(0, 90) : '';
@@ -441,10 +481,10 @@ function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
-          ${attesa ? `<span class="segn-attesa">${scappaHtml(attesa)}</span>` : ''}
+          ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
         </span>
         <span class="segn-freccia" aria-hidden="true">›</span>
       </a>
@@ -483,14 +523,13 @@ async function vista(el) {
     el.innerHTML = `
       <section class="scheda">
         <h2>Segnalazioni</h2>
-        <p>Questo telefono non è ancora configurato per le segnalazioni.</p>
-        <p class="tenue">Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».</p>
-      </section>
-      <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni del modulo</a>`;
+        <p class="tenue">${tipoDispositivo() === 'pc' ? fraseNonCollegatoHtml() : 'Fatti mostrare il codice QR da chi le usa già: Impostazioni ⚙ → «Configura un altro telefono».'}</p>
+      </section>`;
     return;
   }
-  // Da PC (0.53.0): elenco a sinistra e scheda a destra.
-  if (daPc()) await pc.vistaElenco(el); else await ridisegna();
+  // Da PC (0.53.0): elenco a sinistra e scheda a destra. Al telefono (P15, dalla
+  // 0.62.0) lo stesso elenco coi quattro filtri, in una colonna.
+  await pc.vistaElenco(el);
   invio.avvia();
   try {
     await invio.leggiElenco();
@@ -499,68 +538,17 @@ async function vista(el) {
   } catch (errore) {
     if (!inVista()) return;
     const avviso = el.querySelector('#segn-lettura');
-    if (avviso) avviso.textContent = `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
+    if (avviso) avviso.textContent = senzaElencoNuovo(errore)
+      ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore)
+      : `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
   }
 }
 
 async function ridisegna() {
-  // Da PC l'elenco sta a sinistra in tutte le pagine delle Segnalazioni che hanno
-  // le due colonne; un ridisegno ne rinfresca solo l'elenco, mai la scheda aperta.
-  if (daPc() && inDueColonne()) { await pc.ridisegnaElenco(); return; }
-  if (inVista(`${ROTTA}/cantiere`)) { await ridisegnaCantiere(); return; }
-  const el = radice;
-  if (!el || !el.isConnected || !inVista()) return;
-  const { passi, elenco, segnalazioni } = await statoAttuale();
-  // La lettura della coda è asincrona: nel frattempo si può essere andati altrove.
-  if (!inVista()) return;
-  const nome = io();
-  const mie = toccanoA(segnalazioni, nome);
-  const chiuse = segnalazioni.filter(s => s.stato === 'Chiusa');
-  const inCoda = passi.filter(p => p.stato !== 'inviata');
-  const rifiutati = passi.filter(p => p.stato === 'inviata' && invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
-
-  const perCantiere = elenco => {
-    const gruppi = new Map();
-    for (const s of elenco) {
-      if (!gruppi.has(s.commessa)) gruppi.set(s.commessa, []);
-      gruppi.get(s.commessa).push(s);
-    }
-    return [...gruppi.keys()].sort().map(c => `
-      <h3 class="segn-gruppo">${scappaHtml(etichettaCantiere(c))}</h3>
-      <ul class="segn-elenco">${gruppi.get(c).map(rigaTitolo).join('')}</ul>`).join('');
-  };
-  const cantieri = contaPerCantiere(segnalazioni, nome);
-
-  el.innerHTML = `
-    ${puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
-    ${mie.length > 0 ? riquadroToccaATe(mie) : ''}
-    ${inCoda.length > 0 ? `
-      <section class="scheda" id="segn-coda">
-        <h2>Da inviare</h2>
-        <ul class="segn-elenco">${righeCoda(inCoda).join('')}</ul>
-      </section>` : ''}
-    ${rifiutati.length > 0 ? `
-      <section class="scheda" id="segn-rifiutati">
-        <h2>Non registrati</h2>
-        <ul class="segn-elenco">${righeRifiutati(rifiutati).join('')}</ul>
-      </section>` : ''}
-    <section class="scheda" id="segn-cantieri">
-      <h2>Aperte</h2>
-      ${cantieri.length > 0 ? `
-        <p class="tenue">Scegli il cantiere.</p>
-        <ul class="segn-elenco">${cantieri.map(rigaCantiere).join('')}</ul>` : '<p class="tenue">Nessuna segnalazione aperta.</p>'}
-    </section>
-    ${chiuse.length > 0 ? `
-      <details class="scheda">
-        <summary><strong>Chiuse negli ultimi 30 giorni (${chiuse.length})</strong></summary>
-        ${perCantiere(chiuse)}
-      </details>` : ''}
-    <p class="tenue" id="segn-lettura">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
-    <button class="btn btn-secondario" id="aggiorna" type="button">Aggiorna l'elenco</button>
-    ${sezioneNotifiche(nome)}
-    <a class="btn btn-secondario" href="${ROTTA}/impostazioni">Impostazioni</a>`;
-
-  collegaElenco(el, nome, ridisegna);
+  // L'elenco sta a sinistra in tutte le pagine delle Segnalazioni che da PC hanno
+  // le due colonne, e al telefono (P15) nelle pagine dell'elenco; un ridisegno ne
+  // rinfresca solo l'elenco, mai la scheda aperta. Dove l'elenco non c'è, non fa niente.
+  if (inDueColonne()) await pc.ridisegnaElenco();
 }
 
 // I comandi dell'elenco: attiva notifiche, aggiorna, riprova, togli. Li usano
@@ -584,7 +572,7 @@ function collegaElenco(el, nome, ridisegna) {
       await invio.leggiElenco();
       await ridisegna();
     } catch (errore) {
-      avviso.textContent = `Elenco non riletto: ${errore.message}.`;
+      avviso.textContent = senzaElencoNuovo(errore) ? fraseElencoNonAggiornato(elencoSalvato().lettoIl, errore) : `Elenco non riletto: ${errore.message}.`;
     }
   });
   el.querySelectorAll('[data-riprova]').forEach(b => b.addEventListener('click', async () => {
@@ -618,11 +606,11 @@ function collegaElenco(el, nome, ridisegna) {
   }));
 }
 
-// --- Prima il cantiere, poi l'elenco per titolo (dalla 0.46.0) -------------------
-// Specifica 0.46.0 §4 e §6. La prima schermata ha una riga per cantiere, col
-// numero delle aperte e di quelle che toccano a chi ha il telefono; il tocco
-// porta all'elenco di quel cantiere, una riga per segnalazione col solo
-// titolo, il luogo breve e lo stato.
+// --- Le aperte per cantiere (dalla 0.46.0) ----------------------------------------
+// Il conto delle aperte e di quelle che toccano a chi ha il dispositivo, per
+// cantiere: lo usano la Home e la barra. Dalla 0.62.0 (P15) al telefono non c'è
+// più il passo della scelta del cantiere: il cantiere è uno dei quattro filtri
+// dell'elenco unico (da-pc.js).
 
 export function contaPerCantiere(segnalazioni, nome) {
   const conti = new Map();
@@ -636,36 +624,9 @@ export function contaPerCantiere(segnalazioni, nome) {
   return [...conti.values()].sort((a, b) => String(a.commessa).localeCompare(String(b.commessa)));
 }
 
-function rigaCantiere(c) {
-  return `
-    <li>
-      <a class="segn-riga segn-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}" data-commessa="${scappaHtml(c.commessa)}">
-        <span class="segn-dove">${scappaHtml(etichettaCantiere(c.commessa))}</span>
-        <span class="segn-meta"><span class="segn-conta-aperte">${c.aperte} ${c.aperte === 1 ? 'aperta' : 'aperte'}</span>${c.mie > 0 ? ` · <strong class="segn-conta-mie">${c.mie} ${c.mie === 1 ? 'tocca' : 'toccano'} a te</strong>` : ''}</span>
-      </a>
-    </li>`;
-}
-
-function statoBreve(s) {
-  if (s.stato === 'Chiusa') return 'chiusa';
-  return s.toccaA ? `tocca a ${s.toccaA}` : 'aperta';
-}
-
-// Senza il numero della segnalazione dalla 0.49.0 (proposta 15): resta nella
-// scheda. Una segnalazione non ancora arrivata al server si dice «nuova».
-function rigaTitolo(s) {
-  const nuova = s.id ? '' : ' · nuova';
-  return `
-    <li>
-      <a class="segn-riga" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}">
-        <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-        <span class="segn-meta tenue">${scappaHtml(luogo(s))} · ${scappaHtml(statoBreve(s))}${nuova}${s.inInvio ? ' · <strong>in invio</strong>' : ''}</span>
-      </a>
-    </li>`;
-}
-
-// I filtri dell'elenco di un cantiere. Ognuno ha le sue opzioni, ricavate
-// dalle aperte di quel cantiere, e la sua prova; si combinano (vale la
+// I filtri «Tocca a» e «Alloggio» dell'elenco unico (da-pc.js, che scrive i testi
+// dei menù). Ognuno ha le sue opzioni, ricavate
+// dalle segnalazioni dello stato e del cantiere scelti, e la sua prova; si combinano (vale la
 // segnalazione che passa tutti). Il valore '' è sempre «Tutti».
 //
 // Posto per il terzo filtro: «a carico di» (l'impresa), che arriverà col campo
@@ -676,7 +637,7 @@ const ETICHETTE_ZONA = { pc: 'Parti comuni', tc: 'Tutto il cantiere' };
 export const FILTRI = [
   {
     chiave: 'tocca',
-    etichetta: 'A chi tocca',
+    etichetta: 'Tocca a',
     opzioni(aperte, nome) {
       const persone = [...new Set(aperte.map(s => s.toccaA).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       return persone.map(p => ({ valore: p, testo: p === nome ? `${p} (tu)` : p }));
@@ -702,83 +663,16 @@ export function filtra(segnalazioni, scelte) {
   return segnalazioni.filter(s => FILTRI.every(f => !scelte[f.chiave] || f.passa(s, scelte[f.chiave])));
 }
 
-// Le scelte dei filtri restano finché si resta nello stesso cantiere: si
-// apre una scheda, si torna indietro, e l'elenco è filtrato come prima.
-let filtriCantiere = { commessa: '', scelte: {} };
-let radiceCantiere = null;
-
+// #/segnalazioni/cantiere?c=MNG[&tocca=me]: l'elenco già filtrato sul cantiere,
+// da PC e al telefono (P15, dalla 0.62.0: al telefono non c'è più la pagina del
+// cantiere con i suoi due filtri, c'è l'elenco unico coi quattro).
 async function vistaCantiere(el, _sotto, parametri) {
   assicuraStile();
   fermaDettatura();
-  if (daPc()) {
-    await pc.vistaCantiere(el, parametri);
-    if (configurato() && navigator.onLine) {
-      try { await invio.leggiElenco(); avvisaBarra(); await pc.ridisegnaElenco(); } catch { /* resta l'elenco salvato */ }
-    }
-    return;
-  }
-  radiceCantiere = el;
-  const commessa = parametri.get('c') || '';
-  if (filtriCantiere.commessa !== commessa) filtriCantiere = { commessa, scelte: {} };
-  // «Tocca a te» come scorciatoia: `?tocca=me` apre il cantiere già filtrato.
-  if (parametri.get('tocca') === 'me' && io()) filtriCantiere.scelte.tocca = io();
-  await ridisegnaCantiere();
+  await pc.vistaCantiere(el, parametri);
   if (configurato() && navigator.onLine) {
-    try {
-      await invio.leggiElenco();
-      await ridisegnaCantiere();
-    } catch {
-      // Resta l'elenco salvato, con la sua ora in fondo.
-    }
+    try { await invio.leggiElenco(); avvisaBarra(); await pc.ridisegnaElenco(); } catch { /* resta l'elenco salvato */ }
   }
-}
-
-async function ridisegnaCantiere() {
-  const el = radiceCantiere;
-  if (!el || !el.isConnected || !inVista(`${ROTTA}/cantiere`)) return;
-  const { elenco, segnalazioni } = await statoAttuale();
-  if (!inVista(`${ROTTA}/cantiere`)) return;
-  const nome = io();
-  const { commessa, scelte } = filtriCantiere;
-  const aperte = segnalazioni.filter(s => s.stato === 'Aperta' && s.commessa === commessa);
-  const mie = aperte.filter(s => nome && s.toccaA === nome).length;
-  // Una scelta rimasta da un elenco precedente che non ha più righe (la
-  // segnalazione è stata chiusa) si lascia nel menù: sparirebbe da sotto il
-  // dito di chi l'ha scelta.
-  const selettore = f => {
-    const opzioni = f.opzioni(aperte, nome);
-    const scelta = scelte[f.chiave] || '';
-    if (scelta && !opzioni.some(o => o.valore === scelta)) {
-      opzioni.push({ valore: scelta, testo: f.chiave === 'alloggio' ? (ETICHETTE_ZONA[scelta] || scelta.slice(2)) : scelta });
-    }
-    return `
-      <div class="campo segn-filtro">
-        <label for="filtro-${f.chiave}">${f.etichetta}</label>
-        <select id="filtro-${f.chiave}" data-filtro="${f.chiave}">
-          <option value="">Tutti</option>
-          ${opzioni.map(o => `<option value="${scappaHtml(o.valore)}"${o.valore === scelta ? ' selected' : ''}>${scappaHtml(o.testo)}</option>`).join('')}
-        </select>
-      </div>`;
-  };
-  const visibili = filtra(aperte, scelte);
-  el.innerHTML = `
-    <section class="scheda" id="segn-cantiere">
-      <h2>${scappaHtml(etichettaCantiere(commessa))}</h2>
-      <p class="tenue">${aperte.length} ${aperte.length === 1 ? 'aperta' : 'aperte'}${mie > 0 ? ` · ${mie} ${mie === 1 ? 'tocca' : 'toccano'} a te` : ''}</p>
-      ${mie > 0 && scelte.tocca !== nome ? `<button class="btn btn-secondario btn-piccolo" type="button" id="solo-mie">Tocca a te (${mie})</button>` : ''}
-      <div class="segn-filtri">${FILTRI.map(selettore).join('')}</div>
-      ${visibili.length > 0
-    ? `<ul class="segn-elenco" id="segn-titoli">${visibili.map(rigaTitolo).join('')}</ul>`
-    : `<p class="tenue" id="segn-nessuna">${aperte.length > 0 ? 'Nessuna segnalazione aperta con questi filtri.' : 'Nessuna segnalazione aperta in questo cantiere.'}</p>`}
-    </section>
-    <p class="tenue">${elenco.lettoIl ? `Elenco aggiornato ${oraLeggibile(elenco.lettoIl)}` : 'Elenco non ancora letto dal server'}</p>
-    <a class="btn btn-secondario" id="indietro" href="${ROTTA}">Indietro</a>`;
-  el.querySelectorAll('[data-filtro]').forEach(s => s.addEventListener('change', () => {
-    filtriCantiere.scelte[s.dataset.filtro] = s.value;
-    ridisegnaCantiere();
-  }));
-  const soloMie = el.querySelector('#solo-mie');
-  if (soloMie) soloMie.addEventListener('click', () => { filtriCantiere.scelte.tocca = nome; ridisegnaCantiere(); });
 }
 
 const NOMI_AZIONE = {
@@ -793,7 +687,7 @@ function badgeStato(p, ids = [p.id]) {
   if (p.stato === 'errore' && p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO) return '<span class="badge badge-coda">In coda</span>';
   return p.stato === 'errore'
     ? `<span class="badge badge-errore">Errore</span> <span class="segn-errore">${scappaHtml(p.ultimoErrore)}</span>
-       <button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`
+       ${p.ultimoErrore === invio.FRASE_NON_ACCETTATA ? '' : `<button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`}`
     : p.stato === 'invio' ? '<span class="badge badge-invio">Invio in corso</span>' : '<span class="badge badge-coda">In coda</span>';
 }
 
@@ -805,7 +699,7 @@ function rigaPasso(p) {
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
   }
-  const verso = p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : '';
+  const verso = p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : '';
   return `
     <li class="segn-passo" data-id="${p.id}">
       <span class="segn-dove">${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}</span>
@@ -872,7 +766,7 @@ export function righeRifiutati(elementi) {
 function rigaRifiuto(p, ids = [p.id]) {
   const dove = invio.eFoto(p)
     ? `${dicituraFoto(p)} · <span class="segn-quante">${ids.length}</span> foto`
-    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : ''}`;
+    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : ''}`;
   return `
     <li class="segn-passo">
       <span class="segn-dove">${dove}</span>
@@ -889,12 +783,12 @@ let fermaDettatura = () => {};
 function campiFoto(prefisso = '') {
   return `
     <div class="campo">
-      <label>Foto <span class="tenue">(facoltative, quante servono)</span></label>
+      <label>Foto</label>
       <div class="segn-foto" id="${prefisso}anteprime"></div>
       <div class="segn-pulsanti">
-        <label class="btn btn-secondario btn-piccolo" for="${prefisso}scatta">📷 Scatta foto</label>
+        <label class="btn btn-secondario btn-piccolo" for="${prefisso}scatta">📷 Fotografa</label>
         <input id="${prefisso}scatta" class="nascosto" type="file" accept="image/*" capture="environment">
-        <label class="btn btn-secondario btn-piccolo" for="${prefisso}galleria">🖼️ Dalla galleria</label>
+        <label class="btn btn-secondario btn-piccolo" for="${prefisso}galleria">🖼️ Scegli dalla galleria</label>
         <input id="${prefisso}galleria" class="nascosto" type="file" accept="image/*" multiple>
       </div>
       <p class="avviso avviso-attenzione nascosto" id="${prefisso}avviso-foto"></p>
@@ -946,9 +840,19 @@ function azzeraFoto() {
   fotoNuove = [];
 }
 
-function opzioniPassaggio(escluso, segnaposto) {
-  return `<option value="">${segnaposto}</option>` + OPERATORI
-    .filter(n => n !== escluso)
+// `esclusi`: un nome o un elenco (dalla 0.62.0, prova a occhi nuovi, rilievo 43:
+// il menù «deve passare» non offre chi ce l'ha già in carico).
+// Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): su un dispositivo
+// registrato i nomi sono quelli del gestionale letti dal server (invio.js,
+// leggiDestinatari); finché non sono stati letti, e sui non registrati, resta
+// l'elenco fisso.
+export function nomiPassaggio() {
+  return (personaDelDispositivo() && invio.destinatariSalvati()) || OPERATORI;
+}
+export function opzioniPassaggio(esclusi, segnaposto) {
+  const fuori = (Array.isArray(esclusi) ? esclusi : [esclusi]).filter(Boolean);
+  return `<option value="">${segnaposto}</option>` + nomiPassaggio()
+    .filter(n => !fuori.includes(n))
     .map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('');
 }
 
@@ -999,14 +903,13 @@ function vistaNuova(el) {
         <div class="campo">
           <label for="titolo">Titolo</label>
           <input id="titolo" type="text" maxlength="${TITOLO_MASSIMO}" autocomplete="off" placeholder="Per esempio: condizionatore non parte">
-          <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO} · è la riga che gli altri vedono nell'elenco.</p>
+          <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO}</p>
         </div>
         ${campiTesto('', 'Cosa c\'è','Per esempio: il condizionatore non parte, sentiti gli elettrici')}
         ${campiFoto('')}
         <div class="campo">
-          <label for="passa-a">Deve passare <span class="tenue">(facoltativo)</span></label>
+          <label for="passa-a">Deve passare</label>
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
-          <p class="aiuto tenue">Se scegli un nome, la segnalazione compare in cima alla sua app.</p>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
@@ -1075,10 +978,24 @@ function vistaNuova(el) {
     el.querySelector('#titolo-conta').textContent = String(campoTitolo.value.length);
   });
 
-  el.querySelector('#form-nuova').addEventListener('submit', async evento => {
+  // R38 (2° giro della prova): la frase d'errore se ne va appena si tocca un campo.
+  const formNuova = el.querySelector('#form-nuova');
+  const togliErrore = () => {
+    const e = el.querySelector('#errore-nuova');
+    if (e && !e.classList.contains('nascosto')) { e.classList.add('nascosto'); e.textContent = ''; }
+  };
+  formNuova.addEventListener('input', togliErrore);
+  formNuova.addEventListener('change', togliErrore);
+
+  formNuova.addEventListener('submit', async evento => {
     evento.preventDefault();
     const errore = el.querySelector('#errore-nuova');
-    const mostra = testo => { errore.textContent = testo; errore.classList.remove('nascosto'); };
+    // R37 (2° giro della prova): da PC la frase finiva sotto la finestra; si porta in vista.
+    const mostra = testo => {
+      errore.textContent = testo;
+      errore.classList.remove('nascosto');
+      if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
+    };
     errore.classList.add('nascosto');
     const c = commessa.value;
     const a = ambito();
@@ -1118,10 +1035,11 @@ function vistaNuova(el) {
     bottone.disabled = true;
     fermaDettatura();
     try {
-      await coda.accoda({
+      const passo = await coda.accoda({
         azione: 'apertura', autore: io(), passaA, titolo, testo,
         commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob), todo,
       });
+      aperturaDaConfermare = passo.id;
     } catch (e) {
       bottone.disabled = false;
       return mostra(messaggioSalvataggio(e, 'la segnalazione'));
@@ -1160,6 +1078,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const aperta = s.stato === 'Aperta';
   const puoAgire = aperta && (s.toccaA === nome || coordina(nome));
   const puoRiaprire = !aperta && coordina(nome);
+  // Dalla 0.62.0 (Francesco, 08/12/2026 23:40; prova, rilievo 42): «Risolto,
+  // chiudi» solo per chi la tiene e per chi amministra; il server lo controlla.
+  const puoChiudere = aperta && (s.toccaA === nome || amministra());
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
   const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
@@ -1187,7 +1108,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       ${fotoArrivate > 0 ? `
         <div class="segn-foto-server" id="segn-foto-server">
           <div class="segn-griglia" id="segn-griglia"></div>
-          <p class="tenue" id="segn-foto-esito">Foto in arrivo dal server…</p>
+          <p class="tenue" id="segn-foto-esito">Foto in arrivo…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
         </div>` : ''}`;
   const todoHtml = `
@@ -1205,11 +1126,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const azioniHtml = puoAgire ? `
       <section class="scheda" id="segn-azioni">
         <h2>Il tuo intervento</h2>
-        ${campiTesto('a-', 'Cosa hai fatto', 'Per esempio: collegamenti a posto, sentire quelli delle macchine')}
+        ${campiTesto('a-', 'Cosa hai fatto', 'Scrivi o detta')}
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
-          <select id="a-passa">${opzioniPassaggio(nome, '— scegli chi —')}</select>
+          <select id="a-passa">${opzioniPassaggio([nome, s.toccaA], '— scegli chi —')}</select>
         </div>
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
       </section>` : '';
@@ -1254,7 +1175,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <div class="barra-comandi" id="barra-scheda">
         ${tornaCantiereHtml(' pc-torna')}
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
     el.innerHTML = `
@@ -1266,7 +1187,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        <button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : ''}
     ${riapriHtml}
     ${tornaCantiereHtml('')}
@@ -1283,7 +1204,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       : interventi.map(i => `
         <li>
           <strong>${NOMI_AZIONE[i.azione] || scappaHtml(i.azione)}</strong>
-          ${i.azione === 'passaggio' || (i.azione !== 'chiusura' && i.azione !== 'foto' && i.passaA) ? ` a ${scappaHtml(i.passaA || '')}` : ''}
+          ${i.azione === 'passaggio' || (i.azione !== 'chiusura' && i.azione !== 'foto' && i.passaA) ? ` ${aDavanti(i.passaA)} ${scappaHtml(i.passaA || '')}` : ''}
           · ${scappaHtml(i.operatore || '')} · ${dataLeggibile(i.data)}
           ${i.testo ? `<br><span>${scappaHtml(i.testo)}</span>` : ''}
           ${Number(i.numeroFoto) ? `<br><span class="tenue segn-foto-passo">${i.numeroFoto} foto</span>` : ''}
@@ -1364,8 +1285,12 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     const errore = el.querySelector(`#${idErrore}`);
     errore.classList.add('nascosto');
     fermaDettatura();
+    // «Passa» e «Risolto, chiudi» aspettano 5 secondi, in cui si annullano.
+    const annullabile = dati.azione === 'passaggio' || dati.azione === 'chiusura';
+    const partireDopo = annullabile ? Date.now() + SECONDI_ANNULLA * 1000 : 0;
+    let passo;
     try {
-      await coda.accoda({ idSegnalazione, autore: nome, commessa: s.commessa, ...dati, foto: fotoNuove.map(f => f.blob) });
+      passo = await coda.accoda({ idSegnalazione, autore: nome, commessa: s.commessa, ...dati, partireDopo, foto: fotoNuove.map(f => f.blob) });
     } catch (e) {
       inCorso = false;
       comandi().forEach(b => { b.disabled = false; });
@@ -1375,6 +1300,10 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     }
     azzeraFoto();
     invio.avvia();
+    if (annullabile) {
+      // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
+    }
     naviga(ROTTA);
   };
 
@@ -1396,7 +1325,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       const todo = todoDelPasso(s.commessa, passaA);
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
     });
-    el.querySelector('#chiudi').addEventListener('click', () => {
+    el.querySelector('#chiudi')?.addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');
     });
   }
@@ -1447,13 +1376,14 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
     esito.textContent = e.message;
     esito.className = 'avviso avviso-attenzione segn-foto-guasto';
     esito.dataset.caso = e.caso || '';
+    mettiComandoCaso(esito, e.caso);
     // La frase dice di riprovare: il modo c'è, senza uscire dalla scheda.
     altre.textContent = 'Riprova a leggere le foto';
     altre.classList.remove('nascosto');
     altre.addEventListener('click', () => {
       altre.classList.add('nascosto');
       esito.className = 'tenue';
-      esito.textContent = 'Foto in arrivo dal server…';
+      esito.textContent = 'Foto in arrivo…';
       delete esito.dataset.caso;
       caricaFotoScheda(el, s, false);
     }, { once: true });
@@ -1462,15 +1392,16 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
   if (!griglia.isConnected) return;
   const { totale, escluse, nomi, miniature } = risultato;
   griglia.innerHTML = miniature.map((m, i) => cellaMiniatura(m, i + 1)).join('');
-  const nonVisibili = miniature.filter(m => m.errore).length;
   // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
   const fuori = escluse
-    ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo in SharePoint`
+    ? ` · ${escluse} ${escluse === 1 ? 'foto ha' : 'foto hanno'} un nome che l'app non sa leggere: si vede${escluse === 1 ? '' : 'no'} solo dall'ufficio`
     : '';
   esito.className = 'tenue';
   esito.textContent = totale === 0
-    ? `Sul server non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
-    : `${totale} foto sul server${nonVisibili ? ` · ${nonVisibili} senza anteprima` : ''}${fuori} · tocca una foto per vederla intera.`;
+    ? `Non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
+    : `${totale} foto${fuori} · tocca una foto per vederla intera.`;
+  // Le foto che mancano: un avviso solo sopra la griglia (Designer, 09/12 11:00).
+  avvisaFotoNonCaricate(griglia, dove);
   const restanti = nomi.slice(miniature.length);
   if (restanti.length === 0) return;
   altre.textContent = `Altre ${restanti.length} foto`;
@@ -1486,11 +1417,12 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
       try {
         m = await unaMiniatura(dove, nome);
       } catch (e) {
-        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
+        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile', motivo: e.tecnico || '' };
       }
       const cella = [...griglia.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === nome);
       if (cella) cella.outerHTML = cellaMiniatura(m, numero);
     });
+    avvisaFotoNonCaricate(griglia, dove);
   }, { once: true });
 }
 
@@ -1506,11 +1438,11 @@ function vistaImpostazioni(el) {
         ${datiTecnici(configurato(), `
         <div class="campo">
           <label for="endpoint">Indirizzo di invio (URL)</label>
-          <input id="endpoint" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpoint)}">
+          <input id="endpoint" aria-label="Indirizzo di invio (URL)" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpoint)}">
         </div>
         <div class="campo">
           <label for="endpoint-elenco">Indirizzo dell'elenco (URL)</label>
-          <input id="endpoint-elenco" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpointElenco)}">
+          <input id="endpoint-elenco" aria-label="Indirizzo dell'elenco (URL)" type="url" inputmode="url" placeholder="https://&hellip;" value="${scappaHtml(i.endpointElenco)}">
           <p class="aiuto tenue">Tutti e due li comunica Francesco, o arrivano col codice da un altro telefono. Contengono una firma di accesso: vivono solo su questo dispositivo.</p>
         </div>
         <div class="campo">
@@ -1522,6 +1454,7 @@ function vistaImpostazioni(el) {
       <p id="conferma" class="avviso avviso-info nascosto">Impostazioni salvate.</p>
     </section>
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
+  seguiConferma(el.querySelector('#form-imp-segnalazioni'), el.querySelector('#conferma'));
   el.querySelector('#form-imp-segnalazioni').addEventListener('submit', evento => {
     evento.preventDefault();
     const nuove = salvaImpostazioniSegnalazioni({
@@ -1532,20 +1465,35 @@ function vistaImpostazioni(el) {
     el.querySelector('#endpoint').value = nuove.endpoint ? normalizzaEndpoint(nuove.endpoint) : '';
     el.querySelector('#endpoint-elenco').value = nuove.endpointElenco ? normalizzaEndpoint(nuove.endpointElenco) : '';
     aggiornaStatoCollegamento(el, configurato());
-    el.querySelector('#conferma').classList.remove('nascosto');
+    mostraConferma(el.querySelector('#conferma'), 'Impostazioni salvate.');
   });
 }
 
 // L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
 const pc = creaVistaPc({
   ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
-  titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, righeCoda, righeRifiutati, sezioneNotifiche,
-  invio, collegaElenco, assicuraStile,
+  titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
+  invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
   vistaNuova: el => vistaNuova(el),
 });
 
-invio.alCambiamento(() => { ridisegna(); avvisaBarra(); });
+// «Segnalazione inviata.» (P13, testo deciso dal Designer): si dice quando il
+// server ha confermato l'apertura, non al tocco — senza rete l'apertura è solo
+// in coda, e «inviata» sarebbe falso. Se arriva mentre si è altrove, non si dice.
+let aperturaDaConfermare = '';
+async function confermaApertura() {
+  if (!aperturaDaConfermare) return;
+  const passo = (await coda.elenca()).find(r => r.id === aperturaDaConfermare);
+  if (!passo) { aperturaDaConfermare = ''; return; }
+  if (passo.stato !== 'inviata') return;
+  aperturaDaConfermare = '';
+  if (passo.esitoServer && passo.esitoServer !== 'ok' && passo.esitoServer !== 'gia_presente') return;
+  if (inVista()) confermaFatto({ frase: FRASE_SEGNALAZIONE_INVIATA, paginaDove: ROTTA });
+}
+export const FRASE_SEGNALAZIONE_INVIATA = 'Segnalazione inviata.';
+
+invio.alCambiamento(() => { ridisegna(); avvisaBarra(); confermaApertura().catch(() => {}); });
 
 export default {
   id: 'segnalazioni',
@@ -1557,6 +1505,12 @@ export default {
   // L'indirizzo del server lo dà comunque (registraAccessoServer, qui sotto):
   // serve alla registrazione e agli altri moduli.
   visibile: () => moduloAcceso('segnalazioni'),
+  // Dalla 0.62.0 (C18/P12): la shell lo chiede a ogni pagina del modulo.
+  nonCollegato: {
+    frase: 'Segnalazioni non è collegato: le segnalazioni non arrivano.',
+    rotta: `${ROTTA}/impostazioni`,
+    vero: () => !configurato(),
+  },
   // La sua parte nel QR di configurazione completo (dalla 0.46.0).
   configurazione,
   registra(registraRotta) {

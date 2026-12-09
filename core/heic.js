@@ -21,6 +21,7 @@
 // troppo grande per la memoria. La frase per l'operatore sta in `core/errori.js`.
 
 import { fraseHeic } from './errori.js';
+import { nascondiTecnico } from './tecnico.js';
 
 const PERCORSO_LIBRERIA = './vendor/libheif/libheif-bundle.mjs';
 // Oltre questo il canvas RGBA (4 byte a pixel) rischia di non entrare in memoria
@@ -29,11 +30,14 @@ const PIXEL_MASSIMI = 64_000_000;
 
 export const MOTIVI_HEIC = ['libreria', 'avvio', 'lettura', 'decodifica', 'troppo-grande'];
 
-// Il messaggio è la frase per l'operatore (`core/errori.js`) e, fra parentesi,
-// il motivo tecnico: i moduli lo mostrano com'è.
+// Il messaggio è la frase per l'operatore (`core/errori.js`): i moduli lo
+// mostrano com'è. Il motivo tecnico va nel title e in console, non a video
+// (C19, Francesco 09/12/2026; core/tecnico.js); resta anche in `tecnico`.
 export class ErroreHeic extends Error {
   constructor(motivo, dettaglio = '') {
-    super(`${fraseHeic(motivo)} (${motivo}${dettaglio ? `: ${dettaglio}` : ''})`);
+    const tecnico = `${motivo}${dettaglio ? `: ${dettaglio}` : ''}`;
+    super(nascondiTecnico(fraseHeic(motivo), tecnico));
+    this.tecnico = tecnico;
     this.name = 'ErroreHeic';
     this.motivo = motivo;
   }

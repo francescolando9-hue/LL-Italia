@@ -31,6 +31,8 @@ import {
 } from './identita.js';
 import { creaAccesso } from './accesso.js';
 import { creaPonte, SERVIZI_PONTE } from './ponte.js';
+import { creaMagazzino } from './magazzino.js';
+import { creaListeMagazzino } from './liste-magazzino.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -279,6 +281,61 @@ app.http('stato-fatture', {
         body: esito.binario,
         headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' },
       };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Magazzino (dalla 0.62.0, consegna §B) ----------------------------------------
+// Stesso indirizzo delle altre con `magazzino` al posto di `segnalazioni-elenco`,
+// stessa chiave (`?code=`) e stesso codice. Sola lettura di Ordini, OrdiniRighe,
+// BolleInArrivo e Carichi sul sito Cantieri LL, con l'identità gestita (src/
+// liste-magazzino.js). Nessuna impostazione nuova: i nomi delle liste sono
+// quelli veri, scritti nel codice.
+let magazzinoFunzione = null;
+function magazzinoVero() {
+  if (!magazzinoFunzione) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const liste = creaListeMagazzino({
+      sito,
+      chiama: async indirizzo => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint GET ${r.status} ${testo}`);
+          e.stato = r.status;
+          const dopo = r.headers.get('retry-after');
+          if (dopo !== null) {
+            const s = /^[0-9]+$/.test(dopo.trim()) ? Number(dopo) : Math.max(0, Math.ceil((Date.parse(dopo) - Date.now()) / 1000));
+            if (Number.isFinite(s)) e.riprovaDopo = s;
+          }
+          throw e;
+        }
+        return r.json();
+      },
+    });
+    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+  }
+  return magazzinoFunzione;
+}
+
+app.http('magazzino', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'magazzino',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await magazzinoVero().gestisci(dati, {
+        registra: (passo, e) => contesto.error(`magazzino ${passo}: ${e && e.message}`),
+        // Chi ha guardato quale cantiere (non i risultati).
+        accesso: testo => contesto.log(`magazzino ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`magazzino avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },

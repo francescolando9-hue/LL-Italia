@@ -15,6 +15,7 @@ import {
   tipoDispositivo, chiamaAccesso, salvaStatoAccesso, soloRegistratiAcceso,
 } from './accesso.js';
 import { chiaveTelefono } from './chiave-telefono.js';
+import { ROTTA_COLLEGA } from './collega.js';
 
 export const ROTTA_REGISTRAZIONE = '#/registrazione';
 // Il QR della registrazione: prefisso, impronta e codice. Il gestionale accetta
@@ -22,6 +23,11 @@ export const ROTTA_REGISTRAZIONE = '#/registrazione';
 export const PREFISSO_QR = 'LLID1';
 // La richiesta partita senza rete: la stessa per la registrazione e per l'invito.
 export const FRASE_RICHIESTA_SENZA_RETE = 'Richiesta non partita: serve la connessione. Riprova.';
+// Dalla 0.62.0 (prova, rilievo 10): dove si usa il codice, quando chi abilita non è davanti.
+// Prova a occhi nuovi, rilievo 11: dopo la registrazione la tendina del nome
+// sparisce; la riga dice perché e chi lo cambia.
+export const FRASE_NOME_DAL_GESTIONALE = 'L\'app usa questo nome al posto di quello scelto prima. Lo cambia Francesco dal gestionale.';
+export const FRASE_CODICE_A_DISTANZA = 'Se Francesco non è qui, mandagli il codice e il nome del dispositivo: lo scrive nella pagina Gestione, e con questa pagina aperta il dispositivo si abilita da solo.';
 // Mentre si aspetta l'abilitazione, l'app ricontrolla da sola (§5).
 const RICONTROLLO_ATTESA_MS = 15000;
 
@@ -62,7 +68,8 @@ export function riquadriImpostazioni(el) {
   if (stato === 'registrato') {
     const d = s.dispositivo || {};
     const sotto = [d.nome, d.abilitato ? `registrato il ${dataIt(d.abilitato)}` : ''].filter(Boolean).join(' · ');
-    dentro = `<p class="valore-unico" id="dispositivo-di">Questo dispositivo è di <span id="persona-dispositivo">${scappaHtml(s.persona.firma)}</span>${sotto ? `<span class="tenue" id="nome-dispositivo">${scappaHtml(sotto)}</span>` : ''}</p>`;
+    dentro = `<p class="valore-unico" id="dispositivo-di">Questo dispositivo è di <span id="persona-dispositivo">${scappaHtml(s.persona.firma)}</span>${sotto ? `<span class="tenue" id="nome-dispositivo">${scappaHtml(sotto)}</span>` : ''}</p>
+      <p class="aiuto tenue" id="nome-dal-gestionale">${FRASE_NOME_DAL_GESTIONALE}</p>`;
   } else if (stato === 'in-attesa') {
     dentro = `<p><span class="badge badge-invio" id="stato-registrazione">Richiesta in attesa</span></p>
       <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Riapri la richiesta</a>`;
@@ -70,8 +77,10 @@ export function riquadriImpostazioni(el) {
     dentro = `<p><span class="badge badge-errore" id="stato-registrazione">Registrazione revocata</span></p>
       <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Chiedi di nuovo la registrazione</a>`;
   } else {
+    // Dalla 0.62.0 (momento 2): un solo ingresso, la pagina «Collega questo
+    // dispositivo» (invito o, in fondo, la registrazione col codice).
     dentro = `<p><span class="badge" id="stato-registrazione">Non registrato</span></p>
-      <a class="btn btn-secondario" id="vai-registrazione" href="${ROTTA_REGISTRAZIONE}">Registra questo dispositivo</a>`;
+      <a class="btn btn-secondario" id="vai-collega" href="${ROTTA_COLLEGA}">Collega questo dispositivo</a>`;
   }
   el.innerHTML = `
     <section class="scheda" id="questo-dispositivo">
@@ -129,7 +138,8 @@ export function vistaRegistrazione(el, _sotto, parametri = new URLSearchParams()
       <h2>Registra questo dispositivo</h2>
       <div class="campo">
         <label for="reg-nome">Nome del dispositivo</label>
-        <input id="reg-nome" type="text" maxlength="40" autocomplete="off" placeholder="Telefono di Giovanni">
+        <input id="reg-nome" aria-describedby="reg-nome-aiuto" type="text" maxlength="40" autocomplete="off" placeholder="Telefono di Giovanni">
+        <p class="aiuto tenue" id="reg-nome-aiuto">Almeno 3 lettere.</p>
       </div>
       <button class="btn btn-primario" id="reg-chiedi" type="button" disabled>Chiedi la registrazione</button>
       <div id="reg-esito"></div>
@@ -189,6 +199,7 @@ async function disegnaAttesa(el, torna) {
       ${d.nome ? `<p class="tenue" id="reg-nome-dispositivo">${scappaHtml(d.nome)}</p>` : ''}
       <div id="reg-qr" class="qr-registrazione" role="img" aria-label="Codice QR della richiesta"></div>
       <p class="codice-registrazione">Codice <strong id="reg-codice">${scappaHtml(s.codice || '')}</strong></p>
+      <p class="tenue" id="reg-codice-aiuto">${FRASE_CODICE_A_DISTANZA}</p>
       <button class="btn btn-secondario" id="reg-controlla" type="button">Controlla adesso</button>
       <p class="tenue nascosto" id="reg-non-ancora">Non ancora abilitato.</p>
       <div id="reg-esito"></div>
@@ -266,5 +277,5 @@ async function disegnaQr(contenitore, codice) {
 export function guardiaRegistrazione(percorso) {
   if (!soloRegistratiAcceso() || registrato()) return '';
   // Anche l'invito (0.58.0): è un altro modo di registrarsi.
-  return ['#/registrazione', '#/invito', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
+  return ['#/registrazione', '#/invito', '#/collega', '#/informazioni'].includes(percorso) ? '' : ROTTA_REGISTRAZIONE;
 }

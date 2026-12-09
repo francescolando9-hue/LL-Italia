@@ -12,13 +12,14 @@
 // niente impostazioni nuove. Senza segnalazioni configurate la pagina lo dice.
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
+import { mettiComandoCaso } from '../../core/storico-server.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
   ultimeFotoCantiere, fotoServerDisponibile, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
 } from '../../core/foto-server.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
-  MINIATURE_INSIEME,
+  MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 export const ROTTA_ULTIME = '#/foto/ultime';
@@ -29,9 +30,9 @@ export const FRASE_SENZA_SEGNALAZIONI = 'Per vedere le ultime foto serve la conf
 // Il pulsante nella vista principale di Foto cantiere.
 export function pulsanteUltime() {
   if (fotoServerDisponibile()) {
-    return `<a class="btn btn-secondario btn-minore" id="ultime-foto" href="${ROTTA_ULTIME}">&#128247; Ultime foto del cantiere</a>`;
+    return `<a class="riga-vai" id="ultime-foto" href="${ROTTA_ULTIME}">&#128247; Ultime foto del cantiere</a>`;
   }
-  return `<button class="btn btn-secondario btn-minore" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
+  return `<button class="riga-vai" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
     <p class="tenue" id="ultime-foto-spiega">${scappaHtml(FRASE_SENZA_SEGNALAZIONI)}</p>`;
 }
 
@@ -85,6 +86,7 @@ export async function vistaUltime(el, _sotto, parametri) {
     esito.textContent = e.message;
     esito.className = 'avviso avviso-attenzione segn-foto-guasto';
     esito.dataset.caso = e.caso || '';
+    mettiComandoCaso(esito, e.caso);
     // «Riprova» riparte da dove si era arrivati: le righe già a video restano.
     if (riprovabile) {
       altre.textContent = 'Riprova a leggere le foto';
@@ -136,6 +138,8 @@ export async function vistaUltime(el, _sotto, parametri) {
       const cella = [...righe.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === r.idClient);
       if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome: r.idClient });
     });
+    // Le foto che mancano: un avviso solo sopra l'elenco (Designer, 09/12 11:00).
+    avvisaFotoNonCaricate(righe, dove);
   };
   altre.addEventListener('click', () => { altre.classList.add('nascosto'); pagina(); });
   await pagina();

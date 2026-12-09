@@ -68,6 +68,9 @@ module.exports = {
     await p.goto(app.indirizzo + '/index.html');
     await p.evaluate(([nome, segn]) => {
       localStorage.setItem('llitalia.app', JSON.stringify({ autore: nome }));
+      // Dalla 0.62.0 «Risolto, chiudi» lo vede solo chi la tiene o chi amministra:
+      // qui chiude il telefono di chi amministra (le chiusure del collaudo non sono di chi la tiene).
+      localStorage.setItem('llitalia.accesso', JSON.stringify({ amministra: true }));
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
     }, [IO, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN }]);
 

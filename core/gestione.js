@@ -13,6 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
+import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from './tecnico.js';
 import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, FRASI_BREVI, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
 import {
@@ -23,6 +24,7 @@ const PREFISSO_QR_STATO_FATTURE = 'LLISF1';
 const ALFABETO_CODICE = 'ACDEFGHJKMNPQRSTUVWXYZ2345679';
 const CODICE_VALIDO = new RegExp(`^[${ALFABETO_CODICE}]{6}$`);
 const SECONDO_TOCCO_MS = 5000;
+export const FRASE_NOME_MANCANTE = 'Scrivi il nome.';
 const SALVATO_MS = 3000;
 // Con un invito aperto da qui, il gestionale rilegge l'elenco ogni 10 secondi:
 // usato, il riquadro sparisce e il dispositivo nuovo compare (Designer, 19:44).
@@ -32,14 +34,48 @@ const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'inv
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
-export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture' };
-const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione' };
+export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino' };
+const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione', magazzino: 'Magazzino' };
 export const ETICHETTE_RUOLI = {
   firma: 'Firma bolle e foto', apre: 'Apre segnalazioni', riceve: 'Riceve segnalazioni', coordina: 'Coordina (riapre)', todo: 'Riceve i to do', amministra: 'Amministra',
 };
 // Un ruolo che dipende da un modulo spento è grigio e non si tocca (§1C).
 const SERVONO = { firma: ['bolle', 'foto'], apre: ['segnalazioni'], riceve: ['segnalazioni'], coordina: ['segnalazioni'], todo: ['segnalazioni'], amministra: [] };
 const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
+// GE6 (testi decisi, 08/12/2026 23:38): il legame fra moduli e ruoli detto a
+// parole. «Può: …» elenca ciò che i ruoli accesi permettono davvero, cioè con
+// il loro modulo acceso; un ruolo grigio dice quale modulo gli serve.
+// Testi del Designer (09/12/2026 08:24): «Può: inviare bolle e foto a suo nome ·
+// aprire e ricevere segnalazioni · riaprire segnalazioni · ricevere i to do ·
+// amministrare l'app». «Firmare» è una parola tecnica.
+const VERBI_RUOLI = {
+  firma: 'inviare bolle e foto a suo nome', apre: 'aprire', riceve: 'ricevere', coordina: 'riaprire segnalazioni', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
+};
+// «Aprire» e «ricevere» si dicono insieme: «aprire e ricevere segnalazioni»,
+// non «aprire segnalazioni · ricevere segnalazioni» (revisione C, 7).
+const RUOLI_SEGNALAZIONI = ['apre', 'riceve'];
+const ruoloSenzaModulo = (r, moduli) => SERVONO[r].length > 0 && !SERVONO[r].some(m => moduli.includes(m));
+const elencoIt = v => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} e ${v[v.length - 1]}`);
+export function frasePuo(p) {
+  // Una persona disattivata non può niente (revisione C, 6).
+  if (p.attiva === false) return '';
+  const valgono = Object.keys(VERBI_RUOLI).filter(r => p.ruoli.includes(r) && !ruoloSenzaModulo(r, p.moduli));
+  const segn = valgono.filter(r => RUOLI_SEGNALAZIONI.includes(r));
+  const parti = [];
+  for (const r of valgono) {
+    if (!RUOLI_SEGNALAZIONI.includes(r)) parti.push(VERBI_RUOLI[r]);
+    else if (r === segn[0]) parti.push(`${elencoIt(segn.map(x => VERBI_RUOLI[x]))} segnalazioni`);
+  }
+  return parti.length ? `Può: ${parti.join(' · ')}` : '';
+}
+export function fraseServeModulo(r) {
+  return SERVONO[r].length ? `Serve il modulo ${SERVONO[r].map(m => ETICHETTE_MODULI[m]).join(' o ')}` : '';
+}
+// Prova a occhi nuovi, rilievi 68 e 69: le differenze dette dove si sceglie.
+// Servizio: chi non compare fra i nomi a cui passare una segnalazione né fra le
+// persone della validazione (funzioni/src/identita.js e validazione.js).
+export const FRASE_PERSONA_SERVIZIO = 'Persona: chi usa l\'app col proprio nome. Uso condiviso: un dispositivo di tutti, come il Telefono aziendale; non compare fra i nomi a cui passare il lavoro.';
+export const FRASE_MODULI_RUOLI = 'I moduli dicono quali pagine vede; i ruoli che cosa può fare. Un ruolo grigio aspetta che sia acceso il suo modulo.';
 
 const h = scappaHtml;
 const giorno = d => d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -65,12 +101,24 @@ const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
 // Dalla 0.59.0 FRASI_BREVI sta in core/accesso.js, comune con registrazione e
 // invito.
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
+
+// L'elenco del gestionale che non si legge. C19 (Francesco, 09/12/2026; G9
+// della prova): un guasto del server o della lista, cioè un caso senza frase
+// propria, è «Elenco non aggiornato. Riprova tra poco.» con «Riprova»; il
+// codice va nel title e in console (core/tecnico.js). Un caso che ha la sua
+// frase la tiene: mai una frase unica per cause diverse.
+export function fraseElencoGestione(e) {
+  const guasto = Boolean(e) && e.caso !== 'rete' && (!(e.caso in FRASI_ACCESSO) || e.caso === 'inatteso');
+  return { guasto, frase: guasto ? nascondiTecnico(FRASE_ELENCO_NON_AGGIORNATO, tecnicoAccesso(e)) : fraseAccesso(e) };
+}
+
 export function fraseGestione(e) {
   if (e && e.caso === 'rete') return FRASE_RETE;
   const caso = e && e.caso in FRASI_ACCESSO ? e.caso : 'inatteso';
   const testo = FRASI_BREVI[caso] || minuscola(FRASI_ACCESSO[caso]);
   const tecnico = tecnicoAccesso(e);
-  return `Non salvato: ${testo}${tecnico ? ` (${tecnico})` : ''}`;
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return nascondiTecnico(`Non salvato: ${testo}`, tecnico);
 }
 const frase = fraseGestione;
 
@@ -86,8 +134,8 @@ function sottoPersona(p) {
   if (p.moduli.length === 0) return `<span class="persona-sotto">Nessun modulo · ${disp}${amm}</span>`;
   return `<span class="persona-sotto">${p.moduli.map(m => CORTI_MODULI[m]).join(' · ')}</span><span class="persona-sotto">${n === 0 ? 'Nessun dispositivo' : disp}${amm}</span>`;
 }
-function testaPersona(p) {
-  return `<span class="persona-testa"><span class="persona-nome">${h(p.firma)}</span>${p.tipo === 'servizio' ? ' <span class="badge">servizio</span>' : ''}${p.attiva ? '' : ' <span class="badge">disattivata</span>'}${sottoPersona(p)}</span>`;
+export function testaPersona(p) {
+  return `<span class="persona-testa"><span class="persona-nome">${h(p.firma)}</span>${p.tipo === 'servizio' ? ' <span class="badge">condiviso</span>' : ''}${p.attiva ? '' : ' <span class="badge">disattivata</span>'}${sottoPersona(p)}</span>`;
 }
 const opzioniPersona = persone => `<option value="" selected>Scegli…</option>${ordinePersone(persone).filter(p => p.attiva)
   .map(p => `<option value="${h(p.id)}">${h(p.firma)}</option>`).join('')}`;
@@ -97,6 +145,8 @@ const opzioniPersona = persone => `<option value="" selected>Scegli…</option>$
 // frase vale per tutti i moduli (fino alla 0.57.0: «Nessuno manda segnalazioni
 // senza registrazione. Bolle e Foto si contano dalla 0.58.0.»).
 export const FRASE_NESSUNO_FUORI = 'Nessuno usa l\'app senza registrazione.';
+export const FRASE_INVII_COSA = '«Invii» conta le bolle, le foto e le operazioni sulle segnalazioni (apertura, passaggio, chiusura, cambio di data) mandate da un dispositivo non registrato con quel nome. Il numero può risultare più basso del vero.';
+export const FRASE_INVITO_SE_SCADE = 'Se scade prima di essere usato, riapri questa pagina e tocca «Invita un dispositivo» per farne uno nuovo.';
 // Chi non si conta: l'app vecchia e i telefoni che non conoscono l'indirizzo
 // delle funzioni (configurati con le sole bolle o foto) vanno diretti ai flow.
 // Sta dentro la conferma dell'interruttore, in una riga, e non sotto la tabella
@@ -117,6 +167,20 @@ export function senzaRegistrazionePerNome(righe) {
 
 // La riga del registro: «07/12 16:05 · Francesco Lando · Bolle accese per …».
 const dataOra = iso => { const d = new Date(iso || ''); return Number.isNaN(d.getTime()) ? '' : ora(d); };
+// Prova a occhi nuovi, rilievo 73: il server scrive i cambiamenti di una persona
+// con le chiavi («apre sì», «bolle acceso»); qui diventano le parole che si
+// leggono sugli interruttori. Si traduce a video, così valgono anche le righe vecchie.
+export function cambiamentiInChiaro(dettaglio) {
+  return String(dettaglio || '').split(', ').map(parte => {
+    const m = /^(\S+) (sì|no|acceso|spento)$/.exec(parte);
+    if (!m) return parte.replace(/^tipo (persona|servizio)$/, 'ora è un $1');
+    const acceso = m[2] === 'sì' || m[2] === 'acceso';
+    if (ETICHETTE_RUOLI[m[1]]) return `«${ETICHETTE_RUOLI[m[1]]}» ${acceso ? 'acceso' : 'spento'}`;
+    if (ETICHETTE_MODULI[m[1]]) return `modulo ${ETICHETTE_MODULI[m[1]]} ${acceso ? 'acceso' : 'spento'}`;
+    return parte;
+  }).join(', ');
+}
+
 export function rigaRegistro(r) {
   const d = new Date(r.quando);
   const quando = Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} ${ora(d)}`;
@@ -130,7 +194,9 @@ export function rigaRegistro(r) {
     // Gli inviti (0.58.0; Designer: «Invito creato per Mario Rossi»).
     'invito creato': `Invito creato per ${r.oggetto}${dataOra(r.dettaglio) ? `, scade alle ${dataOra(r.dettaglio)}` : ''}`,
     'invito annullato': `Invito per ${r.oggetto} annullato${r.dettaglio ? `, ${r.dettaglio}` : ''}`,
-    'invito usato': `${r.oggetto} registrato con l'invito, ${r.dettaglio}`,
+    // Rilievo 73: «Telefono di Mario, registrato con l'invito di Mario Rossi».
+    'invito usato': `${r.oggetto}, registrato con l'invito di ${String(r.dettaglio || '').replace(/^a /, '')}`,
+    persona: `${r.oggetto}: ${cambiamentiInChiaro(r.dettaglio)}`,
   }[r.azione] || `${r.oggetto}: ${r.dettaglio}`;
   return [quando, r.chi, cosa.trim()].filter(Boolean).join(' · ');
 }
@@ -163,8 +229,11 @@ export async function vistaGestione(el) {
       nuovi = await chiamaAccesso('elenco');
     } catch (e) {
       if (silenziosa) return false;
-      el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseAccesso(e))}</p></section>
+      const { guasto, frase: fraseElenco } = fraseElencoGestione(e);
+      el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseElenco)}</p>${guasto ? '<button class="btn btn-secondario" type="button" id="g-riprova">Riprova</button>' : ''}</section>
         <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
+      const riprova = el.querySelector('#g-riprova');
+      if (riprova) riprova.addEventListener('click', () => { riprova.disabled = true; ricarica(); });
       return false;
     }
     if (!viva() && silenziosa) return false;
@@ -271,6 +340,7 @@ export async function vistaGestione(el) {
       <h3>Invito per ${h(p.firma)}</h3>
       ${link ? `<div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>` : `<p class="tenue" id="g-qr-altrove">${h(FRASE_QR_ALTROVE)}</p>`}
       <p class="tenue g-invito-scade">${h(`${scadeAlle(inv.scade).replace(/^s/, 'S')} · si usa una volta`)}</p>
+      <p class="tenue g-invito-se-scade">${h(FRASE_INVITO_SE_SCADE)}</p>
       <div class="g-comandi">
         ${link ? '<button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>' : ''}
         <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
@@ -302,9 +372,10 @@ export async function vistaGestione(el) {
   }
 
   // --- Una persona aperta
-  function interruttore(gruppo, chiave, etichetta, acceso, spento = false) {
+  function interruttore(gruppo, chiave, etichetta, acceso, spento = false, sotto = '') {
     return `<div class="g-interruttore-riga" data-riga="${gruppo}-${chiave}">
-      <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
+      <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" aria-label="${h(etichetta)}" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
+      ${sotto ? `<p class="g-serve tenue">${h(sotto)}</p>` : ''}
       <div class="g-esito-riga"></div>
     </div>`;
   }
@@ -323,13 +394,15 @@ export async function vistaGestione(el) {
   function dentroPersona(p) {
     const moduli = Object.keys(ETICHETTE_MODULI).map(m => interruttore('moduli', m, ETICHETTE_MODULI[m], p.moduli.includes(m), !p.attiva)).join('');
     const ruoli = Object.keys(ETICHETTE_RUOLI).map(r => {
-      const manca = SERVONO[r].length > 0 && !SERVONO[r].some(m => p.moduli.includes(m));
-      return interruttore('ruoli', r, ETICHETTE_RUOLI[r], p.ruoli.includes(r), manca || !p.attiva);
+      const manca = ruoloSenzaModulo(r, p.moduli);
+      return interruttore('ruoli', r, ETICHETTE_RUOLI[r], p.ruoli.includes(r), manca || !p.attiva, manca ? fraseServeModulo(r) : '');
     }).join('');
     const disp = p.dispositivi.length ? p.dispositivi.map(rigaDispositivo).join('') : '<p class="tenue">Nessun dispositivo.</p>';
+    const puo = frasePuo(p);
     return `<div class="g-persona" data-persona="${h(p.id)}">
+      ${puo ? `<p class="g-puo tenue">${h(puo)}</p>` : ''}
       <div class="g-sezione"><h3>Moduli</h3>${moduli}</div>
-      <div class="g-sezione"><h3>Ruoli</h3>${ruoli}</div>
+      <div class="g-sezione"><h3>Ruoli</h3><p class="aiuto tenue g-ruoli-aiuto">${FRASE_MODULI_RUOLI}</p>${ruoli}</div>
       <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}${invitoPersona(p)}</div>
       <div class="g-fondo-persona">
         ${p.attiva
@@ -347,8 +420,9 @@ export async function vistaGestione(el) {
       <div class="campo"><span class="etichetta-campo" id="g-tipo-etichetta">Tipo</span>
         <div class="selettore-tema selettore-due" role="radiogroup" aria-labelledby="g-tipo-etichetta">
           <button type="button" role="radio" data-tipo="persona" aria-checked="true">Persona</button>
-          <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Servizio</button>
-        </div></div>
+          <button type="button" role="radio" data-tipo="servizio" aria-checked="false">Uso condiviso</button>
+        </div>
+        <p class="aiuto tenue" id="g-tipo-aiuto">${FRASE_PERSONA_SERVIZIO}</p></div>
       <button class="btn btn-secondario" id="g-aggiungi-conferma" type="button">Aggiungi</button>
       <div class="g-esito-riga" id="g-esito-aggiungi"></div>
     </div>`;
@@ -380,7 +454,9 @@ export async function vistaGestione(el) {
     const d = pagina.dati;
     const fuori = senzaRegistrazionePerNome(d.senzaRegistrazione);
     const conferma = pagina.conferma ? `<div class="avviso avviso-attenzione" id="g-conferma">${fuori.length
-      ? `Acceso, ${fuori.length === 1 ? 'questo vedrà solo la registrazione finché non registra il dispositivo' : `questi ${fuori.length} vedranno solo la registrazione finché non registrano il dispositivo`}.`
+      ? h(fuori.length === 1
+        ? `Se accendi, ${fuori[0].nome} vedrà nell'app solo la pagina di registrazione, finché non registra il suo dispositivo.`
+        : `Se accendi, le ${fuori.length} persone dell'elenco «Ancora senza registrazione» vedranno nell'app solo la pagina di registrazione, finché non registrano il loro dispositivo.`)
       : FRASE_NESSUNO_FUORI}
       <p class="g-non-contati" id="g-non-contati">${FRASE_NON_CONTATI}</p>
       <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
@@ -393,6 +469,7 @@ export async function vistaGestione(el) {
       ${conferma}
       <div class="g-esito-riga" id="g-esito-interruttore"></div>
       <h3 class="g-sottotitolo">Ancora senza registrazione · ultimi 14 giorni</h3>
+      ${fuori.length ? `<p class="tenue" id="g-invii-cosa">${FRASE_INVII_COSA}</p>` : ''}
       ${fuori.length ? `<table class="g-tabellina" id="g-senza-registrazione"><thead><tr><th>Nome dichiarato</th><th>Ultimo invio</th><th class="g-num">Invii</th></tr></thead>
         <tbody>${fuori.map(r => `<tr><td>${h(r.nome)}</td><td>${h(dataIt(r.ultimo))}</td><td class="g-num">${r.invii}</td></tr>`).join('')}</tbody></table>`
     : '<p class="tenue" id="g-senza-registrazione">Nessuno.</p>'}
@@ -779,6 +856,13 @@ export async function vistaGestione(el) {
       conferma.onclick = async () => {
         const form = el.querySelector('#g-form-aggiungi');
         const tipo = (el.querySelector('[data-tipo][aria-checked="true"]') || {}).dataset.tipo || 'persona';
+        // Il nome vuoto si dice qui, senza andare al server (dalla 0.62.0, prova a
+        // occhi nuovi, rilievo 67: tornava «payload_incompleto, HTTP 400»).
+        if (!el.querySelector('#g-nuovo-nome').value.trim()) {
+          esitoSotto(form, FRASE_NOME_MANCANTE);
+          el.querySelector('#g-nuovo-nome').focus();
+          return;
+        }
         conferma.disabled = true;
         try {
           const r = await chiamaAccesso('persona', {

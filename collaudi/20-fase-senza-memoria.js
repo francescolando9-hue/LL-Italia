@@ -158,6 +158,9 @@ module.exports = {
     await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 3, 'tre anteprime', 90000);
     // Un'immagine già mandata chiede conferma (doppione): `nuovoTelefono`
     // accetta i dialog, quindi passano tutte e tre.
+    // Dalla 0.62.0 (momento 8) con più foto si sceglie: qui sono 3 bolle diverse.
+    await pagina.click('[data-scelta="separate"]');
+    await aiuto.attendi(pagina, () => /3 bolle separate/.test(document.querySelector('#invia').textContent), 'scelta fatta', 10000);
     await pagina.click('#invia');
     await attendiInviate(6, 'tre bolle inviate');
     const tre = ultimi(3);

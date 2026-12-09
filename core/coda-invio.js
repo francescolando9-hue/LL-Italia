@@ -146,6 +146,9 @@ export function elementiInRitardo(record, ora = Date.now()) {
 
 const RITARDO_MINIMO_MS = 5000;
 const RITARDO_MASSIMO_MS = 5 * 60 * 1000;
+// L'attesa più lunga che `partireDopo` può chiedere: oltre, l'orologio è stato
+// spostato e l'elemento parte subito.
+export const ATTESA_MASSIMA_MS = 10 * 1000;
 
 export function creaMotore(descrittore) {
   const {
@@ -154,12 +157,14 @@ export function creaMotore(descrittore) {
     inviaRecord,      // async (record) => risposta ({ id } o niente)
     preparaRecord,    // async (record) => void — facoltativo: sistemazioni prima dell'invio
     segnaInviato,     // async (record, risposta) => void — facoltativo: storico, id del server
+    filaDi,           // (record) => chiave — facoltativo: gli elementi della stessa fila partono in ordine
   } = descrittore;
 
   let inCorso = false;
   let recuperoFatto = false;
   let richiestaRiprocesso = false;
   let timerRetry = null;
+  let timerAttesa = null;
   let ritardoMs = RITARDO_MINIMO_MS;
   let ascoltatore = () => {};
 
@@ -244,8 +249,35 @@ export function creaMotore(descrittore) {
       }
       do {
         richiestaRiprocesso = false;
-        const daInviare = (await coda.elenca())
-          .filter(r => r.stato === 'in_coda' || r.stato === 'errore');
+        // Dalla 0.62.0: un elemento con `partireDopo` nel futuro aspetta (i 5
+        // secondi di «Annulla» delle segnalazioni). È già salvato: se la pagina
+        // si chiude, alla riapertura l'ora è passata e parte. Un'attesa più
+        // lunga di ATTESA_MASSIMA_MS (orologio spostato dopo il tocco) non vale:
+        // il passo parte. Gli elementi della stessa fila (`filaDi`, per le
+        // segnalazioni la segnalazione) che vengono DOPO uno in attesa aspettano
+        // con lui: l'ordine in cui sono stati fatti non si rompe.
+        const adesso = Date.now();
+        const tutti = await coda.elenca();
+        const inAttesa = [];
+        const daInviare = [];
+        const fileFerme = new Set();
+        for (const r of tutti) {
+          const attesa = Number(r.partireDopo) - adesso;
+          const fila = filaDi ? filaDi(r) : '';
+          if (r.stato === 'in_coda' && attesa > 0 && attesa <= ATTESA_MASSIMA_MS) {
+            inAttesa.push(r);
+            if (fila) fileFerme.add(fila);
+            continue;
+          }
+          if (r.stato !== 'in_coda' && r.stato !== 'errore') continue;
+          if (fila && fileFerme.has(fila)) continue;
+          daInviare.push(r);
+        }
+        if (inAttesa.length > 0) {
+          const prossimo = Math.min(...inAttesa.map(r => Number(r.partireDopo)));
+          clearTimeout(timerAttesa);
+          timerAttesa = setTimeout(() => { timerAttesa = null; processa(); }, Math.max(0, prossimo - adesso) + 20);
+        }
         let falliti = false;
         for (const record of daInviare) {
           // Senza rete gli elementi restano «In coda», non vanno in errore:
@@ -258,7 +290,14 @@ export function creaMotore(descrittore) {
           if (preparaRecord) await preparaRecord(record);
           record.stato = 'invio';
           record.ultimoErrore = '';
-          await coda.aggiorna(record);
+          // Una coda che sa ritirare (Segnalazioni, «Annulla») si fa prendere
+          // l'elemento in una transazione sola: se intanto è stato ritirato, non
+          // si manda e non si ricrea.
+          if (coda.prendiPerInvio) {
+            if (!(await coda.prendiPerInvio(record))) continue;
+          } else {
+            await coda.aggiorna(record);
+          }
           notifica();
           try {
             const risposta = (await inviaRecord(record)) || {};
@@ -278,11 +317,18 @@ export function creaMotore(descrittore) {
             record.nonContare = false;
             await coda.aggiorna(record);
             if (daContare) coda.incrementaInviate(1);
+            // Prima di potare (revisione C, 3): con «da conservare» a 0 l'elemento
+            // sparisce subito, e chi aspetta la conferma del server non lo vedrebbe
+            // mai «inviata». L'evento lo dice nell'istante giusto.
+            window.dispatchEvent(new CustomEvent('llitalia:inviato', { detail: { id: record.id } }));
             await coda.potaInviate(conservaUltime());
           } catch (errore) {
             record.stato = 'errore';
             record.tentativi += 1;
             record.ultimoErrore = errore.message;
+            // Dalla 0.62.0: il caso e lo stato, per la frase della riga (core/riga-errore.js).
+            record.erroreCaso = (errore && errore.caso) || '';
+            record.erroreStato = (errore && errore.stato) || 0;
             await coda.aggiorna(record);
             falliti = true;
           }

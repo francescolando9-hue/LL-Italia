@@ -91,7 +91,8 @@ const leggiRiga = pagina => pagina.evaluate(() => {
   return {
     testo: p ? p.textContent.trim() : null,
     visibile: Boolean(p) && getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().height > 0,
-    dopoConta: Boolean(p && conta && conta.nextElementSibling === p),
+    // Dalla 0.62.0 fra le due può stare «Sono le prime N: restringi la ricerca.» (SF11).
+    dopoConta: Boolean(p && conta && (conta.nextElementSibling === p || (conta.nextElementSibling.id === 'sf-prime' && conta.nextElementSibling.nextElementSibling === p))),
     conta: conta ? conta.textContent.trim() : '',
     link: [...document.querySelectorAll('#sf-elenco a.sf-apri')].map(a => ({ href: a.getAttribute('href'), target: a.target })),
   };
@@ -184,6 +185,9 @@ module.exports = {
           registro.controlla('mai abilitato: nessuna tessera «Stato fatture» in home', tes.length > 0 && !tes.includes('#/stato-fatture'), tes.join(' '));
         }
         await p.goto(app.indirizzo + '/index.html#/impostazioni');
+        // Dalla 0.62.0 (momento 2) il pulsante è «Collega questo dispositivo»
+        // e apre la pagina #/collega; la registrazione col codice è la riga in
+        // fondo a quella pagina.
         await p.waitForSelector('#questo-dispositivo', { timeout: 10000 }).catch(() => {});
         const voce = await p.evaluate(() => {
           const s = document.querySelector('#questo-dispositivo');
@@ -192,9 +196,17 @@ module.exports = {
           return { titolo: s.querySelector('h2').textContent.trim(), pillola: s.querySelector('#stato-registrazione').textContent.trim(), pulsante: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) };
         });
         registro.dice('riquadro', voce);
-        registro.controlla('«Questo dispositivo», «Non registrato», «Registra questo dispositivo» verso #/registrazione, alto almeno 56', Boolean(voce) && voce.titolo === 'Questo dispositivo' && voce.pillola === 'Non registrato' && voce.pulsante === 'Registra questo dispositivo' && voce.href === '#/registrazione' && voce.h >= 56, JSON.stringify(voce));
+        registro.controlla('«Questo dispositivo», «Non registrato», «Collega questo dispositivo» verso #/collega, alto almeno 56', Boolean(voce) && voce.titolo === 'Questo dispositivo' && voce.pillola === 'Non registrato' && voce.pulsante === 'Collega questo dispositivo' && voce.href === '#/collega' && voce.h >= 56, JSON.stringify(voce));
         registro.controlla('niente più la voce «Chiedi l\'accesso» della 0.56.0', await senzaVoceVecchia(p));
         await p.click('#questo-dispositivo a');
+        await p.waitForSelector('#vai-registrazione', { timeout: 10000 }).catch(() => {});
+        const riga = await p.evaluate(() => {
+          const a = document.querySelector('#collega #vai-registrazione');
+          return a ? { testo: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) } : null;
+        });
+        registro.controlla('la pagina «Collega»: la riga «Non hai un invito? Chiedi la registrazione» verso #/registrazione, alta almeno 56',
+          Boolean(riga) && /^Non hai un invito\? Chiedi la registrazione/.test(riga.testo) && riga.href === '#/registrazione' && riga.h >= 56, JSON.stringify(riga));
+        await p.click('#vai-registrazione');
         await p.waitForSelector('#reg-chiedi', { timeout: 10000 }).catch(() => {});
         registro.controlla('il tocco apre la registrazione', Boolean(await p.$('#reg-chiedi')));
         // La richiesta fatta: come la lascia «Chiedi la registrazione», chiesta e

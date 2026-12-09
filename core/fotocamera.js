@@ -13,6 +13,8 @@
 // quella dello scatto nativo. Per questo la fotocamera di sistema resta
 // raggiungibile in un tocco: su una bolla poco leggibile è l'alternativa.
 
+import { tipoDispositivo } from './accesso.js';
+
 // Si chiede il massimo: il browser concede quello che può, e la risoluzione
 // ottenuta viene riportata a chi chiama per poterla misurare.
 const RISOLUZIONE = { width: { ideal: 4096 }, height: { ideal: 3072 } };
@@ -194,15 +196,36 @@ export function fotocameraDisponibile() {
   );
 }
 
+// Il dispositivo ha almeno una fotocamera? (B8, dalla 0.62.0: da PC il comando
+// della fotocamera c'è solo se il PC ne ha una.) Senza l'elenco dei dispositivi
+// si risponde sì: meglio un comando che poi dice il suo errore che un comando
+// tolto a chi la fotocamera ce l'ha.
+export async function haFotocamera() {
+  try {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return true;
+    const dispositivi = await navigator.mediaDevices.enumerateDevices();
+    return dispositivi.some(d => d.kind === 'videoinput');
+  } catch {
+    return true;
+  }
+}
+
+// Il comando a cui rimandano gli errori della fotocamera: quello che si vede
+// (Designer, 09/12/2026 08:24). Al telefono «Usa la fotocamera» (quella di
+// sistema), da PC «Scegli un file»; il tipo lo dice core/accesso.js.
+export function rimandoFotocamera() {
+  return tipoDispositivo() === 'pc' ? '«Scegli un file»' : '«Usa la fotocamera»';
+}
+
 // Apre la fotocamera e risolve con gli scatti fatti, in ordine.
 // Array vuoto = l'utente ha annullato. In caso di permesso negato o
 // fotocamera non disponibile solleva un errore con un messaggio leggibile:
 // chi chiama deve poter ripiegare sulla fotocamera di sistema.
 export async function apriFotocamera(opzioni = {}) {
-  const titolo = opzioni.titolo || 'Scatta';
+  const titolo = opzioni.titolo || 'Fotografa';
   const suggerimento = opzioni.suggerimento || '';
   if (!fotocameraDisponibile()) {
-    throw new Error('Questo telefono non consente la fotocamera dentro l’app');
+    throw new Error(`Qui la fotocamera dell’app non funziona: prova con ${rimandoFotocamera()}.`);
   }
 
   let flusso;
@@ -211,8 +234,8 @@ export async function apriFotocamera(opzioni = {}) {
   } catch (errore) {
     // NotAllowedError = permesso negato; NotFoundError = nessuna fotocamera.
     throw new Error(errore && errore.name === 'NotAllowedError'
-      ? 'Permesso per la fotocamera negato: usa la fotocamera del telefono'
-      : 'Fotocamera non disponibile: usa la fotocamera del telefono');
+      ? `Permesso per la fotocamera negato: prova con ${rimandoFotocamera()}.`
+      : `Fotocamera non disponibile: prova con ${rimandoFotocamera()}.`);
   }
 
   const strato = document.createElement('div');
@@ -229,7 +252,7 @@ export async function apriFotocamera(opzioni = {}) {
     <div class="fotocamera-rullino"></div>
     <div class="fotocamera-comandi">
       <button type="button" class="btn btn-successo fotocamera-fine" disabled>Fine</button>
-      <button type="button" class="fotocamera-scatta" aria-label="Scatta"><span></span></button>
+      <button type="button" class="fotocamera-scatta" aria-label="Fotografa"><span></span></button>
       <span class="fotocamera-spazio" aria-hidden="true"></span>
     </div>
   `;
@@ -272,7 +295,7 @@ export async function apriFotocamera(opzioni = {}) {
   const risoluzione = { larghezza: video.videoWidth, altezza: video.videoHeight };
   suggerimentoElemento.textContent = pronta
     ? suggerimento
-    : 'La fotocamera non manda immagini: usa la fotocamera del telefono.';
+    : `La fotocamera non manda immagini: prova con ${rimandoFotocamera()}.`;
   scatta.disabled = !pronta;
 
   const chiudi = () => {

@@ -169,7 +169,7 @@ module.exports = {
     const virgola = ['non_configurato', 'chiave_non_supportata', 'token_non_valido'].map(k => frasi.brevi[k]);
     registro.controlla('tre frasi brevi con l\'azione dopo la virgola, nessuna con «:»', virgola.every(f => f && !f.includes(':') && /, (chiedi|usa)/.test(f)), virgola.join(' | '));
     registro.controlla('nessuna frase breve con un secondo «:»', brevi.every(f => !f.includes(':')), brevi.filter(f => f.includes(':')).join(' | '));
-    registro.controlla('lettura «solo registrati»: la frase del Designer', frasi.letture.solo_registrati === 'Serve un dispositivo registrato: registralo dalle Impostazioni.', frasi.letture.solo_registrati);
+    registro.controlla('lettura «solo registrati»: la frase del Designer', frasi.letture.solo_registrati === 'Serve un dispositivo registrato: registralo dalle impostazioni.', frasi.letture.solo_registrati);
     registro.controlla('frasi delle letture tutte diverse e senza «server»', new Set(lettura).size === lettura.length && lettura.every(f => !/\bserver\b/i.test(f)), lettura.join(' | '));
 
     // La registrazione con il server che risponde 503 senza JSON: errore a video

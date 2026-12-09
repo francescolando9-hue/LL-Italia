@@ -30,6 +30,40 @@ module.exports = {
       'se falliscono qui, una delle due costanti non è stata incrementata al rilascio');
     registro.controlla('nessun aggiornamento in attesa quando coincidono', versioni.aggiornamento === false);
 
+    // Dalla 0.62.0 (revisione D, 5): la terza copia del numero sta in
+    // funzioni/package.json, e un rilascio correttivo la porta con le altre due.
+    const fs = require('fs');
+    const path = require('path');
+    const radice = path.join(__dirname, '..');
+    const delSw = (fs.readFileSync(path.join(radice, 'sw.js'), 'utf8').match(/const VERSIONE = '([^']+)'/) || [])[1];
+    const delleFunzioni = JSON.parse(fs.readFileSync(path.join(radice, 'funzioni', 'package.json'), 'utf8')).version;
+    registro.controlla('funzioni/package.json dice lo stesso numero di sw.js e core/versione.js',
+      delleFunzioni === delSw && delSw === versioni.codice, `sw.js ${delSw} · versione.js ${versioni.codice} · funzioni ${delleFunzioni}`);
+
+    // Dalla 0.62.0 (revisione D, 1): ogni file che la shell importa in modo
+    // statico, a qualunque profondità, sta nel precache. Uno solo che manca e,
+    // senza rete, il grafo dei moduli non si carica: non si apre nessuna pagina.
+    registro.titolo('Ogni import statico della shell è nel precache');
+    const testoSw = fs.readFileSync(path.join(radice, 'sw.js'), 'utf8');
+    const elenco = (testoSw.match(/const RISORSE = \[([\s\S]*?)\];/) || [])[1] || '';
+    const risorse = new Set([...elenco.matchAll(/'\.\/([^']+)'/g)].map(m => m[1]));
+    const visti = new Set();
+    const daVedere = ['core/app.js'];
+    while (daVedere.length) {
+      const rel = daVedere.pop();
+      if (visti.has(rel)) continue;
+      visti.add(rel);
+      const testo = fs.readFileSync(path.join(radice, rel), 'utf8');
+      const statici = [...testo.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm)].map(m => m[1]);
+      for (const s of statici) {
+        if (!s.startsWith('.')) continue;
+        daVedere.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), s)));
+      }
+    }
+    const mancanti = [...visti].filter(f => !risorse.has(f)).sort();
+    registro.dice('file importati dalla shell', String(visti.size));
+    registro.controlla('nessun file importato manca da RISORSE di sw.js', visti.size > 20 && mancanti.length === 0, mancanti.join(', ') || 'nessuno');
+
     registro.titolo('Pacchetto nuovo sceso, pagina ancora vecchia');
     // È il caso del difetto: si finge una cache di versione superiore, come
     // dopo un aggiornamento arrivato mentre l'app era in secondo piano.

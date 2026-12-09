@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.61.0';
+const VERSIONE = '0.62.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -22,8 +22,15 @@ const RISORSE = [
   './core/guscio.css',
   './core/schermo.js',
   './core/barra-moduli.js',
+  './core/riquadri.js',
+  './core/riga-errore.js',
   './core/tema.js',
   './core/app.js',
+  './core/modulo-non-attivo.js',
+  './core/non-collegato.js',
+  './core/sotto-titolo.js',
+  './core/tecnico.js',
+  './core/parole.js',
   './core/router.js',
   './core/home.js',
   './core/impostazioni.js',
@@ -35,6 +42,7 @@ const RISORSE = [
   './core/fotocamera.js',
   './core/dispositivo.js',
   './core/errori.js',
+  './core/conferma.js',
   './core/orario.js',
   './core/exif.js',
   './core/byte.js',
@@ -79,6 +87,7 @@ const RISORSE = [
   './modules/segnalazioni/da-pc.css',
   './modules/segnalazioni/coda.js',
   './modules/segnalazioni/invio.js',
+  './modules/segnalazioni/annulla.js',
   './modules/segnalazioni/impostazioni.js',
   './modules/segnalazioni/configurazione.js',
   './modules/segnalazioni/dettatura.js',
@@ -90,6 +99,7 @@ const RISORSE = [
   './core/accesso.js',
   './core/ponte.js',
   './core/registrazione.js',
+  './core/collega.js',
   './core/gestione.js',
   './core/invito.js',
   './core/identita.css',
@@ -98,7 +108,13 @@ const RISORSE = [
   './modules/stato-fatture/firma.js',
   './modules/stato-fatture/da-pc.js',
   './modules/stato-fatture/validazione.js',
+  './modules/stato-fatture/larghezze.js',
+  './modules/stato-fatture/righe.js',
   './modules/stato-fatture/stato-fatture.css',
+  './modules/magazzino/index.js',
+  './modules/magazzino/servizio.js',
+  './modules/magazzino/stati.js',
+  './modules/magazzino/magazzino.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -197,6 +213,8 @@ self.addEventListener('fetch', evento => {
   // passa mai dalla cache: le sue richieste sono POST verso le funzioni, che
   // qui sotto non si toccano già; la riga lo dice anche per una GET futura.
   if (new URL(request.url).pathname.endsWith('/api/stato-fatture')) return;
+  // Il Magazzino (dalla 0.62.0) uguale: sempre in rete, niente copie.
+  if (new URL(request.url).pathname.endsWith('/api/magazzino')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (new URL(request.url).pathname.includes(PERCORSO_HEIC)) {

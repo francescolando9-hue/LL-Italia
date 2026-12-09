@@ -101,7 +101,8 @@ async function leggiToccaATe(pagina, selettore = '#tocca-a-te') {
     return {
       subito,
       testo: r.innerText.replace(/\s+/g, ' ').trim(),
-      sintesi: r.querySelector('.segn-tocca-sintesi').textContent.trim(),
+      // L'elenco unico (P15, 0.62.0) non ha la riga di sintesi del riquadro della Home.
+      sintesi: (r.querySelector('.segn-tocca-sintesi') || { textContent: '' }).textContent.trim(),
       gruppi: [...r.querySelectorAll('.segn-tocca-cantiere')].map(g => ({
         commessa: g.dataset.commessa,
         numero: g.querySelector('.segn-tocca-numero').textContent.trim(),
@@ -209,7 +210,10 @@ module.exports = {
     await aiuto.attendi(pagina,
       () => document.querySelector('#bolle-contatori .bolle-chip:nth-child(2) .valore').textContent === '1',
       'bolla inviata', 60000);
-    const riga = await pagina.$eval('#lista-coda .bolle-voce', v => ({
+    await pagina.waitForSelector('#conferma-fatto', { timeout: 5000 }).catch(() => {});
+    const c17 = await pagina.evaluate(() => (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '');
+    registro.controlla('C17: alla conferma del server «Bolla inviata.» sopra la pagina', c17 === 'Bolla inviata.', c17);
+    const riga =await pagina.$eval('#lista-coda .bolle-voce', v => ({
       cantiere: v.querySelector('.coda-cantiere').textContent.trim(),
       peso: getComputedStyle(v.querySelector('.coda-cantiere')).fontWeight,
       sotto: v.querySelector('.coda-sotto').textContent.trim(),
@@ -217,7 +221,9 @@ module.exports = {
     }));
     registro.dice('riga', JSON.stringify(riga));
     registro.controlla('in evidenza il cantiere', /^MAR\b/.test(riga.cantiere) && Number(riga.peso) >= 600);
-    registro.controlla('sotto ora e nome', riga.sotto.includes(IO) && /\d\d:\d\d/.test(riga.sotto));
+    registro.controlla('sotto ora e nome, senza la data (Designer 09/12 01:31: la scheda è «Oggi»)', riga.sotto.includes(IO) && /\d\d:\d\d/.test(riga.sotto) && !/\d{2}\/\d{2}\/\d{4}/.test(riga.sotto), riga.sotto);
+    const altroGiorno = await pagina.evaluate(async () => (await import('./core/orario.js')).oraNellaRiga(new Date(2026, 11, 8, 7, 5).getTime(), new Date(2026, 11, 9, 1, 23)));
+    registro.controlla('un elemento rimasto da un altro giorno tiene la data', altroGiorno === '08/12/2026 07:05', altroGiorno);
     registro.controlla('niente «n.» col progressivo né il peso', !/n\.\s*\d/.test(riga.tutto) && !/\b\d+\s*(KB|MB)\b/.test(riga.tutto));
 
     await pagina.goto(app.indirizzo + '/index.html#/informazioni');
@@ -226,11 +232,16 @@ module.exports = {
       dopoInvio === flow.stato.ricevuti[0].idDispositivo, dopoInvio);
     registro.controlla('e «Copia identificativo» si accende', !(await pagina.$eval('#copia-dispositivo', b => b.disabled)));
     await pagina.goto(app.indirizzo + '/index.html#/bolle');
-    await pagina.waitForSelector('#bolle-contatori .bolle-chip.errore');
+    // Dalla 0.62.0 (P5) «· 1 errore» si scrive solo quando c'è: a zero il
+    // conto resta nel documento, nascosto e non rosso.
+    await pagina.waitForSelector('#bolle-contatori .bolle-chip.errore', { state: 'attached' });
     const erroriZero = await pagina.$eval('#bolle-contatori .bolle-chip.errore', e => ({
       attivo: e.classList.contains('attivo'), colore: getComputedStyle(e.querySelector('.valore')).color,
+      visibile: e.getClientRects().length > 0, conti: document.querySelector('#bolle-contatori').innerText.trim(),
     }));
-    registro.controlla('contatore «Errore» a 0: non rosso', !erroriZero.attivo && erroriZero.colore !== 'rgb(177, 2, 14)', JSON.stringify(erroriZero));
+    registro.controlla('conti «1 scattata · 1 inviata · 0 in attesa»; l’errore a 0 non scritto e non rosso',
+      !erroriZero.attivo && !erroriZero.visibile && erroriZero.colore !== 'rgb(177, 2, 14)' && !/error/.test(erroriZero.conti) && /^1 scattata\s+1 inviata\s+0 in attesa$/.test(erroriZero.conti),
+      JSON.stringify(erroriZero));
 
     flow.stato.stato = 500;   // il flow rifiuta: le foto restano in errore
     await pagina.goto(app.indirizzo + '/index.html#/foto');
@@ -259,12 +270,11 @@ module.exports = {
     registro.dice('riga foto', rigaFoto);
     registro.controlla('anche in Foto niente progressivo né peso', !/n\.\s*\d/.test(rigaFoto) && !/\b\d+\s*(KB|MB)\b/.test(rigaFoto));
 
-    // «Ricarica dal server»: 54 sulla pagina di Foto (tetto del collaudo 13),
-    // 56 in Bolle inviate — anche aperta dopo Foto, col foglio di Foto ancora
+    // «Ricarica dal server»: dalla 0.62.0 (F6) non è più nella scheda di Foto;
+    // in Bolle inviate 56 — anche aperta dopo Foto, col foglio di Foto ancora
     // nel documento.
     const altezzaRicarica = () => pagina.$eval('#ricarica-server', e => Math.round(e.getBoundingClientRect().height));
-    const ricaricaFoto = await altezzaRicarica();
-    registro.controlla('«Ricarica dal server» in Foto: 54 px, entro il tetto dei pulsanti di contorno', ricaricaFoto === 54, `${ricaricaFoto} px`);
+    registro.controlla('«Ricarica dal server» non è nella scheda «Oggi» di Foto (F6)', !(await pagina.$('#ricarica-server')));
     await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
     await pagina.waitForSelector('#ricarica-server');
     await aiuto.attendi(pagina, () => Math.round(document.querySelector('#ricarica-server').getBoundingClientRect().height) >= 56,
@@ -292,8 +302,8 @@ module.exports = {
     await uno.pagina.waitForSelector('#tocca-a-te');
     const r1 = await leggiToccaATe(uno.pagina);
     registro.dice('riquadro', r1.testo);
-    registro.controlla('«Tocca a te 1», «1 segnalazione in 1 cantiere»',
-      /Tocca a te 1/.test(r1.testo) && r1.sintesi === '1 segnalazione in 1 cantiere', r1.sintesi);
+    registro.controlla('«Tocca a te 1», senza il sottotitolo (H2, testo deciso: lo dicono contatore e pillole)',
+      /Tocca a te 1/.test(r1.testo) && r1.sintesi === '' && !/segnalazione in 1 cantiere/.test(r1.testo), r1.sintesi);
     registro.controlla('un gruppo MNG con 1, la riga col titolo e «da oggi»',
       r1.gruppi.length === 1 && r1.gruppi[0].commessa === 'MNG' && r1.gruppi[0].numero === '1'
       && r1.gruppi[0].righe[0].titolo === 'Maniglia porta finestra' && r1.gruppi[0].righe[0].attesa === 'da oggi'
@@ -375,8 +385,8 @@ module.exports = {
     registro.dice('riquadro', r5.testo);
     registro.dice('gruppi', r5.gruppi.map(g => `${g.commessa} (${g.numero}): ${g.righe.map(x => `${x.titolo} [${x.urgenza}, ${x.attesa}]`).join('; ')}`));
     registro.controlla('«Tocca a te 5»', /Tocca a te 5/.test(r5.testo));
-    registro.controlla('sintesi «5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana»',
-      r5.sintesi === '5 segnalazioni in 3 cantieri · 1 ferma da più di una settimana', r5.sintesi);
+    registro.controlla('H2: nessun sottotitolo «N segnalazioni in N cantieri…» nel riquadro',
+      r5.sintesi === '' && !/segnalazioni in 3 cantieri/.test(r5.testo), r5.sintesi);
     // Home, alternativa A (0.51.0): subito le ferme — ambra o rossa — al massimo
     // tre; le altre sotto «Altre N segnalazioni» con le sigle.
     registro.controlla('in home subito a vista le due ferme, nell’ordine: «Scarico doccia lento» (ferma) e «Crepa intonaco bagno» (attenzione)',
@@ -408,7 +418,10 @@ module.exports = {
 
     registro.titolo('Lo stesso riquadro nella pagina Segnalazioni, e l’elenco del cantiere senza «n.»');
     await p.goto(app.indirizzo + '/index.html#/segnalazioni');
-    await p.waitForSelector('#segn-cantieri');
+    await p.waitForSelector('#pc-gruppi');
+    // Dalla 0.62.0 (P15) la pagina del telefono è l'elenco unico: «Tocca a te» acceso mostra le stesse righe del riquadro.
+    await p.click('#pc-tocca');
+    await p.waitForSelector('#pc-tocca[aria-pressed="true"]');
     // Nella pagina del modulo l'elenco resta intero, raggruppato per attesa
     // (era la regola della 0.49.0, ora vale qui e non in home).
     const rm = await leggiToccaATe(p, '.segn-tocca');
@@ -425,11 +438,11 @@ module.exports = {
     const nelModulo = await p.$$eval('.segn-tocca a.segn-riga', a => a.length);
     registro.controlla('5 righe anche nel modulo', nelModulo === 5, String(nelModulo));
     await p.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MNG');
-    await p.waitForSelector('#segn-titoli');
-    const meta = await p.$$eval('#segn-titoli .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+    await p.waitForSelector('#pc-gruppi');
+    const meta = await p.$$eval('#pc-gruppi .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
     registro.dice('righe di MNG', meta);
     registro.controlla('nessun «n.» nelle righe del cantiere', meta.length >= 3 && meta.every(m => !/n\.\s*\d/.test(m)));
-    await p.click('#segn-titoli a.segn-riga');
+    await p.click('#pc-gruppi a.segn-riga');
     await p.waitForSelector('#segn-titolo-scheda');
     registro.controlla('nella scheda il numero resta', /Segnalazione n\. \d/.test(await p.innerText('.vista')));
     errori.push(...molti.errori);

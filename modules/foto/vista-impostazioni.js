@@ -7,7 +7,9 @@ import {
   impostazioniFoto, salvaImpostazioniFoto, normalizzaEndpoint,
   endpointDaCorreggere, API_VERSION,
 } from './impostazioni.js';
-import { datiTecnici, aggiornaStatoCollegamento } from '../../core/dati-tecnici.js';
+import {
+  datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, FRASE_SALVATO_SENZA_INDIRIZZO,
+} from '../../core/dati-tecnici.js';
 import { modoCollegato, rigaPonte, etichettaEndpoint, aiutoEndpoint } from '../../core/ponte.js';
 
 // Dalla 0.49.0 (revisione grafica, proposte 9, 10 e 11): in vista solo le foto
@@ -30,7 +32,7 @@ export function vistaImpostazioniFoto(el) {
           <p class="aiuto tenue">${aiutoEndpoint('foto', 'Diverso da quello delle bolle. Lo dà Francesco e resta solo su questo dispositivo.')}</p>
         </div>
         <div class="campo">
-          <label for="token">Token</label>
+          <label for="token">Codice di accesso</label>
           <input id="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                  value="${scappaHtml(impostazioni.token)}">
           <p class="aiuto tenue">Lo dà Francesco, insieme all'indirizzo.</p>
@@ -74,6 +76,7 @@ export function vistaImpostazioniFoto(el) {
     <a class="btn btn-secondario" href="#/foto">Torna a Foto cantiere</a>
   `;
 
+  seguiConferma(el.querySelector('#modulo-imp-foto'), el.querySelector('#conferma'));
   el.querySelector('#modulo-imp-foto').addEventListener('submit', evento => {
     evento.preventDefault();
     const endpointInserito = el.querySelector('#endpoint').value.trim();
@@ -89,7 +92,7 @@ export function vistaImpostazioniFoto(el) {
       bloccoMB: Number.isInteger(blocco) && blocco >= 1
         ? blocco : impostazioniFoto().bloccoMB,
       endpoint: endpointInserito,
-      token: el.querySelector('#token').value.trim() || 'collaudo',
+      token: el.querySelector('#token').value.trim(),
       conservaUltime: Number.isInteger(conserva) && conserva >= 0
         ? conserva : impostazioniFoto().conservaUltime,
       limiteMB: Number.isInteger(limite) && limite >= 1
@@ -99,9 +102,9 @@ export function vistaImpostazioniFoto(el) {
     el.querySelector('#token').value = nuove.token;
     aggiornaStatoCollegamento(el, modoCollegato('foto', nuove));
     const conferma = el.querySelector('#conferma');
-    conferma.textContent = corretto
+    if (!modoCollegato('foto', nuove)) mostraConferma(conferma, FRASE_SALVATO_SENZA_INDIRIZZO('le foto'), 'attenzione');
+    else mostraConferma(conferma, corretto
       ? `Impostazioni salvate. L'indirizzo è stato corretto a api-version=${API_VERSION}.`
-      : 'Impostazioni salvate.';
-    conferma.classList.remove('nascosto');
+      : 'Impostazioni salvate.');
   });
 }
