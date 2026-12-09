@@ -212,7 +212,7 @@ module.exports = {
     const statoN = await N.pagina.evaluate(async () => (await import('./core/accesso.js')).statoAccesso());
     registro.controlla('N registrato, persona Mario Rossi, nome «Telefono di Mario»', statoN.registrato === true && statoN.persona.firma === 'Mario Rossi' && statoN.dispositivo.nome === 'Telefono di Mario', JSON.stringify({ r: statoN.registrato, p: statoN.persona && statoN.persona.firma }));
     const tN = await tessere(N.pagina, app);
-    registro.controlla('home di N: Bolle e Foto (i moduli di Mario Rossi)', tN.length === 2 && tN.includes('#/bolle') && tN.includes('#/foto'), tN.join(' '));
+    registro.controlla('home di N: Bolle, Foto e Magazzino (i moduli di Mario Rossi; Magazzino a tutte le persone, «Tutti tutto»)', tN.length === 3 && tN.includes('#/bolle') && tN.includes('#/foto') && tN.includes('#/magazzino'), tN.join(' '));
     const segnN = await N.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
     const rotte = require('fs').readFileSync(path.join(base, 'src', 'index.js'), 'utf8');
     registro.controlla('N: salvati l\'indirizzo dell\'elenco del link e quello delle segnalazioni ricavato, sulla rotta «segnalazioni» delle funzioni',
