@@ -40,11 +40,14 @@ export function disposizioneValida(disp, idColonne, idRiquadri) {
   const attesi = [...idRiquadri].sort().join('|');
   if (!Array.isArray(disp.riquadri) || [...disp.riquadri].sort().join('|') !== attesi) return false;
   if (Object.keys(disp.colonne).sort().join('|') !== [...idColonne].sort().join('|')) return false;
+  if (!Object.values(disp.colonne).every(v => Array.isArray(v) && v.every(x => typeof x === 'string'))) return false;
   const tutti = Object.values(disp.colonne).flat();
   return Array.isArray(tutti) && tutti.length === idRiquadri.length && [...tutti].sort().join('|') === attesi;
 }
 
 const icona = '<svg class="rq-presa" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="5.5" cy="3.5" r="1.4"/><circle cx="10.5" cy="3.5" r="1.4"/><circle cx="5.5" cy="8" r="1.4"/><circle cx="10.5" cy="8" r="1.4"/><circle cx="5.5" cy="12.5" r="1.4"/><circle cx="10.5" cy="12.5" r="1.4"/></svg>';
+
+const scappa = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, comandi, avvisi = null, dopo = () => {} }) {
   const idColonne = colonne.map(c => c.id);
@@ -121,9 +124,16 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
       m.setAttribute('role', 'button');
       m.setAttribute('aria-roledescription', 'riquadro da spostare');
       m.dataset.per = r.id;
-      m.innerHTML = `${icona}<span class="rq-nome">${r.nome}</span>`;
+      m.innerHTML = `${icona}<span class="rq-nome">${scappa(r.nome)}</span>`;
       m.addEventListener('pointerdown', e => inizia(e, r));
       m.addEventListener('keydown', e => tasto(e, r));
+      // Uscire dalla maniglia con un riquadro preso lo lascia dov'è: con Tab si
+      // passa a un altro riquadro senza restare bloccati.
+      // Spostare il riquadro nel documento toglie il fuoco per un attimo (le
+      // frecce lo rimettono subito): si guarda dopo, non nel momento.
+      m.addEventListener('blur', () => setTimeout(() => {
+        if (preso && preso.id === r.id && m.isConnected && document.activeElement !== m) lascia(r, m, `${r.nome} lasciato. ${descrivi(r)}`, false);
+      }, 0));
       r.el.prepend(m);
     }
     disegnaComandi();
@@ -131,6 +141,7 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
     if (prima) prima.focus();
   }
   function chiudi() {
+    if (trascina) trascina.annulla();
     inMomento = false;
     preso = null;
     contenitore.classList.remove('rq-disponi', 'rq-in-corso');
@@ -171,7 +182,7 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
     posto.className = 'rq-posto';
     const fantasma = document.createElement('div');
     fantasma.className = 'rq-fantasma';
-    fantasma.innerHTML = `<div class="rq-maniglia">${icona}<span class="rq-nome">${r.nome}</span></div>${r.riassunto ? `<p>${r.riassunto()}</p>` : ''}`;
+    fantasma.innerHTML = `<div class="rq-maniglia">${icona}<span class="rq-nome">${scappa(r.nome)}</span></div>${r.riassunto ? `<p>${r.riassunto()}</p>` : ''}`;
     document.body.append(fantasma);
     const origine = { colonna: r.el.parentElement, prima: r.el.nextElementSibling };
     r.el.before(partenza);
@@ -186,10 +197,14 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
       if (!b) { posto.remove(); return; }
       if (b.prima) b.prima.before(posto); else b.colonna.el.append(posto);
     };
+    // Finisce una volta sola: col rilascio, con l'annullamento del sistema, con
+    // la cattura persa (maniglia tolta, finestra cambiata) o con chiudi().
     const fine = ev => {
+      if (!trascina || trascina.r !== r) return;
       maniglia.removeEventListener('pointermove', muovi);
       maniglia.removeEventListener('pointerup', fine);
       maniglia.removeEventListener('pointercancel', fine);
+      maniglia.removeEventListener('lostpointercapture', fine);
       const b = ev.type === 'pointerup' ? trascina.bersaglio : null;
       if (b) posto.replaceWith(r.el);
       else if (origine.prima && origine.prima.parentElement === origine.colonna) origine.prima.before(r.el);
@@ -206,6 +221,8 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
     maniglia.addEventListener('pointermove', muovi);
     maniglia.addEventListener('pointerup', fine);
     maniglia.addEventListener('pointercancel', fine);
+    maniglia.addEventListener('lostpointercapture', fine);
+    trascina.annulla = () => fine({ type: 'annulla' });
   }
 
   // --- Da tastiera ------------------------------------------------------------
@@ -262,11 +279,11 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
       dopo();
     }
   }
-  function lascia(r, maniglia, frase) {
+  function lascia(r, maniglia, frase, fuoco = true) {
     preso = null;
     r.el.classList.remove('rq-preso');
     maniglia.removeAttribute('aria-pressed');
-    maniglia.focus();
+    if (fuoco) maniglia.focus();
     dici(frase);
   }
 
@@ -275,7 +292,12 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
   const alRidimensionare = () => {
     if (!contenitore.isConnected) { window.removeEventListener('resize', alRidimensionare); annuncio.remove(); return; }
     const ora = window.innerWidth < DA_PC ? 'telefono' : fascia();
-    if (ora === fasciaDi) return;
+    if (ora === fasciaDi) {
+      // Dentro la stessa fascia la finestra può stringersi sotto la
+      // disposizione salvata: si torna alla base e lo si dice (revisore, 09/12).
+      if (ora !== 'telefono' && !inMomento && !entra(attuale())) { disponi(base); avvisa(FRASE_NON_ENTRA); }
+      return;
+    }
     fasciaDi = ora;
     if (inMomento) { disponi(primaDelMomento); chiudi(); }
     if (ora === 'telefono') { disponi(base); avvisa(''); disegnaComandi(); return; }

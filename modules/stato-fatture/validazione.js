@@ -353,7 +353,7 @@ function creaListaRisultati(dove, c, lista, { apri, aperta = () => false, dopo =
   dove.innerHTML = `
     <section class="sf-b" aria-label="Risultati della ricerca">
       <div class="sf-b-testa">
-        <p class="sf-b-titolo"><span class="sf-b-nome">${c.scappaHtml(lista.breve)}</span> <span class="sf-b-conta">· ${righe.length}</span></p>
+        <p class="sf-b-titolo"><span class="sf-b-nome">${c.scappaHtml(lista.breve)}</span> <span class="sf-b-conta">· ${apribili.length}</span></p>
       </div>
       <ul class="sf-b-righe" id="sf-elenco"></ul>
     </section>`;
@@ -596,7 +596,7 @@ function vistaDueColonne(el, c, opzioni) {
     riquadri: [
       { id: 'fattura', nome: 'Fattura', el: el.querySelector('#sf-rq-fattura'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-scheda-fornitore') },
       { id: 'righe', nome: 'Righe', el: el.querySelector('#sf-rq-righe'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-righe-riassunto') },
-      { id: 'pdf', nome: 'PDF', el: el.querySelector('#sf-rq-pdf'), minimo: 360, riassunto: () => testoDi('#sf-pdf-di') },
+      { id: 'pdf', nome: 'PDF', el: el.querySelector('#sf-rq-pdf'), minimo: MINIME_VALIDAZIONE.pdf, riassunto: () => testoDi('#sf-pdf-di') },
     ],
     base: { riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura', 'righe'], b: ['pdf'] } },
     comandi: comandiRq,
@@ -624,6 +624,10 @@ function vistaDueColonne(el, c, opzioni) {
   function apri(chiave) {
     if (scheda) scheda.chiudi();
     pdf.libera();
+    // Il riquadro «Righe» della fattura di prima si svuota subito: finché la
+    // nuova non arriva, la sua validazione non deve restare visibile né
+    // passare alla scheda nuova (revisore, 09/12).
+    postoRighe.innerHTML = '';
     chiaveAperta = chiave;
     destra.innerHTML = `
       <div id="sf-scheda-fattura" class="sf-v-scheda">

@@ -382,6 +382,19 @@ module.exports = {
     await G.pagina.click('#sf-prima');
     await G.pagina.waitForFunction(() => /^1 di 2/.test((document.querySelector('#sf-posizione') || {}).innerText || ''), null, { timeout: 20000 });
     registro.controlla('«‹ Precedente» apre l\'altra: «1 di 2», «‹ Precedente» spento', await G.pagina.$eval('#sf-prima', b => b.disabled) && !(await G.pagina.$eval('#sf-dopo', b => b.disabled)));
+    // Revisore, 09/12: la fattura appena validata ha il modulo chiuso («Valida
+    // di nuovo»); quella aperta con «Precedente» è ancora da fare e deve avere
+    // le tre scelte, vuote, senza la nota dell'altra.
+    await G.pagina.waitForSelector('#sf-valida-scheda #sf-scelte', { timeout: 20000 });
+    const modAltra = await G.pagina.evaluate(() => ({
+      aperto: !document.querySelector('#sf-valida').classList.contains('nascosto'),
+      diNuovo: Boolean(document.querySelector('#sf-valida-di-nuovo')),
+      scelta: Boolean(document.querySelector('#sf-scelte [aria-checked="true"]')),
+      nota: document.querySelector('#sf-valida-nota').value,
+      riquadriValida: document.querySelectorAll('#sf-valida').length,
+    }));
+    registro.controlla('l\'altra fattura non eredita la validazione di prima: tre scelte, nessuna scelta, nota vuota',
+      modAltra.aperto && !modAltra.diNuovo && !modAltra.scelta && modAltra.nota === '' && modAltra.riquadriValida === 1, JSON.stringify(modAltra));
     await guarda(G, '09b-precedente-spento', 1536, 864);
 
     // --- 4 D non vede ---------------------------------------------------------------------
@@ -540,6 +553,33 @@ module.exports = {
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await riapriScheda();
     registro.controlla('salvata con un riquadro in meno: base, senza messaggi', (await disposizione()) === baseRq && (await testo(F.pagina, '#sf-rq-avvisi')).trim() === '', await disposizione());
+    // Revisore, 09/12: una salvata malformata (una colonna non è un elenco) non
+    // rompe la scheda; un trascinamento interrotto da un cambio di fascia non
+    // perde il riquadro.
+    await F.pagina.evaluate(k => localStorage.setItem(k, JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: 'fattura', b: ['righe', 'pdf'] } })), CHIAVE_RQ);
+    await riapriScheda();
+    registro.controlla('salvata malformata: base, la scheda si apre', (await disposizione()) === baseRq, await disposizione());
+    await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+    await F.pagina.click('#rq-disponi');
+    {
+      const m = await F.pagina.locator('.rq-maniglia[data-per="righe"]').boundingBox();
+      const b = await F.pagina.locator('#sf-col-b').boundingBox();
+      await F.pagina.mouse.move(m.x + 40, m.y + 28);
+      await F.pagina.mouse.down();
+      await F.pagina.mouse.move(b.x + 100, b.y + 30, { steps: 6 });
+      await F.pagina.setViewportSize({ width: 1700, height: 900 });
+      await F.pagina.waitForTimeout(400);
+      await F.pagina.mouse.up();
+    }
+    const interrotto = await F.pagina.evaluate(() => ({
+      disp: ['#sf-col-a', '#sf-col-b'].map(s => [...document.querySelector(s).children].filter(e => e.dataset.riquadro).map(e => e.dataset.riquadro).join(',')).join(' | '),
+      nascosti: document.querySelectorAll('.rq-in-viaggio').length,
+      resti: document.querySelectorAll('.rq-fantasma, .rq-partenza, .rq-posto').length,
+      maniglie: document.querySelectorAll('.rq-maniglia').length,
+      righeVisibili: document.querySelector('#sf-rq-righe').getClientRects().length > 0,
+    }));
+    registro.controlla('trascinamento interrotto dal cambio di fascia: base, nessun riquadro nascosto, nessun resto',
+      interrotto.disp === baseRq && interrotto.nascosti === 0 && interrotto.resti === 0 && interrotto.maniglie === 0 && interrotto.righeVisibili, JSON.stringify(interrotto));
     await F.pagina.setViewportSize({ width: 1000, height: 800 });
     await F.pagina.waitForTimeout(300);
     registro.controlla('sotto i 1024 niente «Disponi la pagina»', !(await F.pagina.$('#rq-disponi')));
