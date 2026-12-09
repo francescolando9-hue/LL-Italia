@@ -280,7 +280,8 @@ module.exports = {
     await F.pagina.click('#sf-gira-apri');
     await F.pagina.waitForSelector('#sf-gira-pannello #sf-gira-persona:not([disabled])', { timeout: 20000 });
     const scelte = await F.pagina.$$eval('#sf-gira-persona option', x => x.map(o => o.textContent));
-    registro.controlla('«A chi» parte da «Scegli…» e ha chi ha la validazione accesa', scelte[0] === 'Scegli…' && ['Amministratore di prova', 'Validatore Delta', 'Validatore Gamma'].every(n => scelte.includes(n)), scelte.join(', '));
+    // R62 (prova a occhi nuovi, 2° giro): chi gira non compare fra i destinatari.
+    registro.controlla('«A chi» parte da «Scegli…», ha chi ha la validazione accesa e non chi gira (R62)', scelte[0] === 'Scegli…' && ['Validatore Delta', 'Validatore Gamma'].every(n => scelte.includes(n)) && !scelte.some(n => n.startsWith('Amministratore di prova')), scelte.join(', '));
     const largoPannello = await F.pagina.$eval('#sf-gira-pannello', e => Math.round(e.getBoundingClientRect().width));
     registro.controlla(`il pannello entra da destra, 560 px (${largoPannello})`, largoPannello === 560);
     registro.controlla('«Gira la fattura» spento finché non si sceglie', await F.pagina.$eval('#sf-gira-invia', b => b.disabled));
@@ -360,6 +361,14 @@ module.exports = {
     await G.pagina.$eval('#sf-valida-scheda', e => e.scrollIntoView());
     await guarda(G, '08-errori-validazione', 1536, 864);
     registro.controlla('niente scritto con gli errori', vfinta.stato.righe.length === 2);
+    // R60 (prova a occhi nuovi, 2° giro): «Non va bene» non si salva senza nota.
+    await G.pagina.click('[data-esito="Non va bene"]');
+    await G.pagina.fill('#sf-valida-nota', '   ');
+    await G.pagina.click('#sf-valida-invia');
+    await G.pagina.waitForTimeout(400);
+    registro.controlla('«Non va bene» con la nota vuota: la frase sotto la nota, niente salvato (R60)',
+      (await testo(G.pagina, '#sf-nota-errore')).trim() === 'Con «Non va bene» serve la nota: scrivi cosa non va.' && vfinta.stato.righe.length === 2 && !/Validazione salvata/.test(await testo(G.pagina, '#sf-valida-fatto')),
+      `${(await testo(G.pagina, '#sf-nota-errore')).trim()} · righe ${vfinta.stato.righe.length}`);
     await G.pagina.click('[data-esito="Da rivedere"]');
     await G.pagina.fill('#sf-valida-nota', 'Il trasporto non era nel preventivo.');
     await G.pagina.click('#sf-valida-invia');

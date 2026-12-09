@@ -108,6 +108,9 @@ export const FRASI = {
   fattura_non_trovata: 'Questa fattura non è più nell\'elenco: aggiorna l\'elenco.',
   esito_mancante: 'Scegli Va bene, Da rivedere o Non va bene.',
   nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
+  // R60 (prova a occhi nuovi, 2° giro): «Non va bene» chiede il perché. Testo
+  // proposto, da confermare col Designer.
+  nota_mancante: 'Con «Non va bene» serve la nota: scrivi cosa non va.',
   validazione_non_configurata: 'La validazione delle fatture non è ancora attiva: avvisa Francesco.',
   validazioni_non_trovata: 'L\'elenco delle validazioni non si trova: avvisa Francesco.',
   validazioni_accesso_negato: 'Manca il permesso di leggere le validazioni: avvisa Francesco.',

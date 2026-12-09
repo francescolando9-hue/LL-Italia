@@ -346,7 +346,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     <article class="sf-riga">
       <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
-      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` pagata il ${dataIt(r.pagataIl)}` : ''}</div>
+      <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
       ${amministra && r.chiave ? `<button type="button" class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}
     </article>`).join('');

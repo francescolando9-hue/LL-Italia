@@ -49,6 +49,7 @@ import { righeHtml, collegaRighe } from './righe.js';
 import { postoNellaBarra } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';
 import { aDavanti } from '../../core/parole.js';
+import { statoAccesso } from '../../core/accesso.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -966,6 +967,11 @@ function creaScheda(radice, c, {
         c.avviso(trova('#sf-nota-errore'), c.FRASI.nota_lunga, 'errore');
         nota.classList.add('sf-v-in-errore');
         fermo = true;
+      } else if (scelto === 'Non va bene' && !nota.value.trim()) {
+        // R60: un «Non va bene» muto non dice a nessuno cosa correggere.
+        c.avviso(trova('#sf-nota-errore'), c.FRASI.nota_mancante, 'errore');
+        nota.classList.add('sf-v-in-errore');
+        fermo = true;
       }
       if (fermo) return;
       const pulsante = trova('#sf-valida-invia');
@@ -1116,7 +1122,9 @@ function creaScheda(radice, c, {
     });
     c.chiama('validatori').then(r => {
       if (!pannello.isConnected) return;
-      persone = r.persone || [];
+      // R62 (prova a occhi nuovi, 2° giro): non si gira una fattura a sé stessi.
+      const io = (statoAccesso() || {}).persona;
+      persone = (r.persone || []).filter(p => !(io && io.id && p.id === io.id));
       scelta.innerHTML = persone.length === 0 ? '<option value="">Nessuno ha la validazione accesa</option>'
         : `<option value="">Scegli&hellip;</option>${persone.map(p => `<option value="${c.scappaHtml(p.id)}">${c.scappaHtml(p.firma)}${gia.has(p.id) ? ' · già girata' : ''}</option>`).join('')}`;
       scelta.disabled = persone.length === 0;

@@ -533,7 +533,8 @@ module.exports = {
     const cattivi = await A.pagina.$$eval('#sf-elenco a.sf-apri', a => a.map(x => x.getAttribute('href')).filter(h => !/^https?:\/\//.test(h)));
     registro.controlla('nessun pulsante con un indirizzo che non sia http o https', cattivi.length === 0, cattivi.join(' | '));
     const pagata = await A.pagina.$$eval('#sf-elenco .sf-riga', r => r.map(x => x.innerText).find(t => /Pagata/.test(t)) || '');
-    registro.controlla('una riga pagata dice «pagata il …»', /pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata), pagata.replace(/\s+/g, ' '));
+    // R56 (prova a occhi nuovi, 2° giro): «Pagata pagata il …» → «Pagata il …».
+    registro.controlla('una riga pagata dice «Pagata il …», senza la parola doppia (R56)', /Pagata il \d{2}\/\d{2}\/\d{4}/.test(pagata.replace(/\s+/g, ' ')) && !/pagata\s+pagata/i.test(pagata), pagata.replace(/\s+/g, ' '));
     registro.controlla('SF11: sotto «50 fatture», «Sono le prime 50: restringi la ricerca.»', apriFattura.prime === 'Sono le prime 50: restringi la ricerca.', apriFattura.prime);
     await A.pagina.click('#sf-altre');
     await aiuto.attendi(A.pagina, () => document.querySelectorAll('#sf-elenco .sf-riga').length === 100, '100 righe dopo «Altre»', 20000);
