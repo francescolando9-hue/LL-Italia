@@ -9,8 +9,8 @@
 // Tre cose prese dalla 0.61.0 (src/lista-esiti-righe.js):
 //   - il filtro sta sul server (`$filter` su `Commessa`), mai sull'app: con le
 //     liste oltre le 5.000 righe SharePoint vuole il filtro su una colonna
-//     indicizzata: se l'indice manca la lettura risponde `soglia` (oggi
-//     nessuna lista ha `Commessa` indicizzata, e tutte sono sotto le 5.000);
+//     indicizzata: se l'indice manca la lettura risponde `soglia` (indici
+//     creati da Francesco il 09/12/2026, vedi sotto);
 //   - la paginazione segue il `$skiptoken` di SharePoint, controllato nella
 //     forma, fino a un tetto per vista: oltre — o se la pagina dopo c'è ma il
 //     suo indirizzo è scartato — la risposta dice `troncato`;
@@ -33,9 +33,13 @@
 //   - `Fase` di `Carichi` e `FaseCorretta` di `BolleInArrivo` sono ricerche su
 //     `Fasi.Title`; `FaseProposta` e `Fase` di `BolleInArrivo` sono testo;
 //   - `Ordine` di `OrdiniRighe` è la ricerca su `Ordini`: l'id arriva in `OrdineId`.
-// Indici: `Commessa` non è indicizzata in nessuna lista; tutte sotto le 5.000
-// righe (282 bolle, 87 ordini, 501 righe d'ordine, 463 carichi, 08/12/2026).
-// Sopra le 5.000 il filtro su `Commessa` vuole l'indice: la vista dice `soglia`.
+// Indici (creati da Francesco, verificati da Magazzino · Responsabile il
+// 09/12/2026 alle 10:04): Carichi su Commessa, IdClient, FornitoreRif; Ordini su
+// Commessa, FornitoreRif; BolleInArrivo su Commessa, IdClient, Stato,
+// IdDispositivo; OrdiniRighe su Ordine (lì `Commessa` non c'è: le righe si
+// filtrano per `OrdineId`, dopo aver letto gli ordini della commessa).
+// Righe all'08/12/2026: 282 bolle, 87 ordini, 501 righe d'ordine, 463 carichi.
+// `soglia` resta come protezione, se un indice venisse tolto.
 
 export const LISTE = {
   ordini: 'Ordini', righe: 'OrdiniRighe', bolle: 'BolleInArrivo', carichi: 'Carichi',
@@ -141,8 +145,8 @@ export function creaListeMagazzino({
 
   // Le colonne della lista ci sono tutte? Si legge l'elenco dei campi al più
   // ogni dieci minuti per istanza. Restituisce le colonne indicizzate (oggi
-  // nessuno le usa: `Commessa` non è indicizzata in nessuna lista, e sotto le
-  // 5.000 righe non serve; oltre, la lettura risponde `soglia`).
+  // nessuno le usa; gli indici sono descritti in testa al file; senza indice,
+  // oltre le 5.000 righe, la lettura risponde `soglia`).
   async function controllaCampi(quale, conto = nuovoConto()) {
     const c = campiLetti[quale];
     if (!c || ora() - c.quando > RILETTURA_CAMPI_MS) {
