@@ -26,7 +26,8 @@
 //  5  a 1920 e a 2560 la tabella è ≈ 760 e c'è «Data»;
 //  6  a 1180 il PDF prende tutta l'area con «‹ Torna ai risultati», la
 //     tabella non si vede; «‹ Torna ai risultati» torna alla tabella;
-//  7  la scheda della validazione (F, forma A) usa lo stesso PDF pulito;
+//  7  la scheda della validazione (F, forma A; dalla 0.62.0 forma B, con
+//     l'elenco nella barra) usa lo stesso PDF pulito;
 //  8  Gamma (valida soltanto) non legge la copia di una fattura non girata
 //     (non_girata);
 //  9  le misure del 44 nei due temi; 0 errori in console oltre al 403 voluto;
@@ -629,7 +630,7 @@ module.exports = {
     await misura(F, 1536, 864);
     await F.pagina.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
     await apriForma();
-    registro.controlla('forma A: la maniglia fra scheda e PDF c\'è; quella dell\'elenco no (c\'è la striscia)', await visibile(F, MS) && !(await visibile(F, ME)));
+    registro.controlla('forma B: la maniglia fra scheda e PDF c\'è; quella dell\'elenco no (l\'elenco sta nella barra)', await visibile(F, MS) && !(await F.pagina.$(ME)) && Boolean(await F.pagina.$('#barra-pezzo .sf-b')));
     const s0 = await larghezza(F, '#sf-destra');
     await trascina(F, MS, 120).catch(() => {});
     const s1 = await larghezza(F, '#sf-destra');
@@ -642,14 +643,8 @@ module.exports = {
     registro.controlla(`la scheda non scende sotto 440 (${sMin})`, sMin >= 439 && sMin <= 442, String(sMin));
     await trascina(F, MS, 80).catch(() => {});
     const sLasciata = await larghezza(F, '#sf-destra');
-    await F.pagina.click('#sf-striscia');
-    await F.pagina.waitForTimeout(200);
-    registro.controlla('elenco riaperto: la maniglia dell\'elenco c\'è', await visibile(F, ME));
-    await trascina(F, ME, -600).catch(() => {});
-    const eMin = await larghezza(F, '.sf-v-elenco');
-    registro.controlla(`l'elenco non scende sotto 320 (${eMin})`, eMin >= 319 && eMin <= 322, String(eMin));
-    await F.pagina.click('#sf-striscia');
-    await F.pagina.waitForTimeout(200);
+    // Dalla 0.62.0 (V7) niente striscia né elenco accanto: la maniglia
+    // dell'elenco e la sua minima (320) escono con lui.
     await apriForma();
     const sRiaperta = await larghezza(F, '#sf-destra');
     registro.controlla(`scheda: alla riapertura la misura lasciata (${sLasciata} → ${sRiaperta})`, Math.abs(sRiaperta - sLasciata) <= 2 && Math.abs(sLasciata - s0) > 10, `${sLasciata} → ${sRiaperta}`);
@@ -749,9 +744,12 @@ module.exports = {
     registro.controlla('«Concordato» non si scrive, e nessuna parola della validazione', !/Concordato|Va bene|Da rivedere|Non va bene/.test(await testo(F.pagina, '#sf-righe-fattura')));
     const postoR = await F.pagina.evaluate(() => {
       const r = document.querySelector('#sf-righe-fattura');
-      const prima = r.previousElementSibling;
+      // Da PC (riquadri spostabili, 0.62.0) le righe aprono il riquadro «Righe»,
+      // che nella disposizione di base sta subito sotto il riquadro «Fattura».
+      const rq = r.parentElement && r.parentElement.id === 'sf-righe-posto' ? r.parentElement.parentElement : null;
+      const prima = rq ? (rq.previousElementSibling && rq.previousElementSibling.id === 'sf-rq-fattura' ? 'scheda (riquadro Fattura)' : null) : r.previousElementSibling;
       const dopo = r.nextElementSibling;
-      return [prima && prima.className, dopo && dopo.id];
+      return [typeof prima === 'string' ? prima : prima && prima.className, dopo && dopo.id];
     });
     registro.controlla('fra la testa della fattura e la validazione', /sf-v-testa|scheda/.test(postoR[0] || '') && /sf-valida|sf-storico|sf-precedenti/.test(postoR[1] || ''), JSON.stringify(postoR));
     const coloriR = await F.pagina.$$eval('#sf-righe-fattura .sf-r-riga', x => x.map(li => { const s = li.querySelector('.sf-r-segno'); const q = s.getBoundingClientRect(); return [getComputedStyle(li).borderLeftWidth, s.tagName.toLowerCase(), Math.round(q.width), Math.round(q.height), s.getAttribute('stroke-width'), getComputedStyle(li.querySelector('.sf-r-descrizione')).color === getComputedStyle(s).color]; }));

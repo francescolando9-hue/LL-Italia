@@ -67,16 +67,35 @@ impostaGuardia(guardiaRegistrazione);
 // firma) dichiara `aperto()`: la pagina si apre e dice il caso suo.
 for (const modulo of moduli) {
   modulo.registra((prefisso, render) => registraRotta(prefisso, (el, ...resto) => {
+    // Titolo di pagina (rinnovo 0.62.0, C1): il nome del modulo, in cima a
+    // ogni sua pagina. Lo mette la shell, che il nome lo conosce dal
+    // descrittore; una pagina con comandi accanto al titolo lo disegna da sé.
+    el.dataset.titolo = modulo.titolo;
     if (registrato() && !modulo.dicePaginaSpenta && !(typeof modulo.aperto === 'function' ? modulo.aperto() : moduloVisibile(modulo))) {
       vistaModuloNonAttivo(el, modulo);
+      mettiTitoloPagina(el);
       return;
     }
     const esito = render(el, ...resto);
+    mettiTitoloPagina(el);
     // C18/P12 (dalla 0.62.0): il modulo dice se non è collegato.
     segnalaNonCollegato(modulo);
     return esito;
   }));
 }
+
+// Il titolo torna anche quando la pagina si ridisegna da sola (una lettura
+// arrivata, un passo fatto): basta che il modulo cambi il contenuto della vista.
+function mettiTitoloPagina(el) {
+  const titolo = el.dataset.titolo;
+  if (!titolo || el.querySelector('.titolo-pagina')) return;
+  const h1 = document.createElement('h1');
+  h1.className = 'titolo-pagina';
+  h1.textContent = titolo;
+  el.prepend(h1);
+}
+new MutationObserver(() => mettiTitoloPagina(document.getElementById('vista')))
+  .observe(document.getElementById('vista'), { childList: true });
 
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
 chiediMemoriaPersistente();

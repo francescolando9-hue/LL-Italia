@@ -1,30 +1,13 @@
 /* Stili del modulo Bolle (caricati dal modulo, isolati dalla shell) */
 
-.bolle-contatori {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin: 6px 0 12px;
-}
-
-/* Dalla 0.49.0 (revisione grafica, proposta 8): restano quattro e restano in
-   fondo (decisione di Francesco del 26/10), ma in una riga sola e discreta. Il
-   rosso compare solo quando gli errori sono davvero più di zero: un rosso
-   fisso su «0» insegna a non guardarlo. */
-.bolle-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 2px 6px;
-}
-
-.bolle-chip + .bolle-chip { border-left: 1px solid var(--bordo); }
-.bolle-chip .valore { font-size: 0.95rem; font-weight: 650; color: var(--testo); }
-.bolle-chip .etichetta { font-size: 0.875rem; color: var(--testo-tenue); }
-.bolle-chip.errore.attivo .valore, .bolle-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 700; }
+/* I conti del giorno stanno nella testata della scheda «Oggi» (rinnovo
+   0.62.0, P5; stili comuni in core/ui.css, .oggi-conti). Il rosso compare
+   solo quando gli errori sono davvero più di zero: un rosso fisso su «0»
+   insegna a non guardarlo. */
+.bolle-chip.errore.attivo .valore, .bolle-chip.errore.attivo .etichetta { color: var(--app-errore-testo); font-weight: 600; }
 
 /* I contatori sono il riferimento del collaudo, non l'azione: compatti, e
-   dalla 0.41.0 in fondo, dopo «Coda invii». In cima c'è solo l'avviso, e solo
+   dalla 0.62.0 nella testata della scheda «Oggi». In cima c'è solo l'avviso, e solo
    quando c'è un problema (core/ui.css, .avviso-ritardo). */
 
 /* Anteprime delle foto in attesa di Invia */
@@ -57,7 +40,7 @@
   background: var(--app-su-foto-attesa);
   color: var(--app-bianco);
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
   padding: 3px 4px;
   text-align: center;
@@ -77,7 +60,7 @@
   background: rgba(0, 0, 0, 0.7);
   color: #fff;
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -104,7 +87,7 @@
 }
 
 .bolle-dettagli { flex: 1; min-width: 0; }
-.bolle-dettagli .riga { font-weight: 700; }
+.bolle-dettagli .riga { font-weight: 600; }
 .bolle-dettagli .errore-msg {
   color: var(--app-errore-testo);
   font-size: 0.9rem;
@@ -116,7 +99,7 @@
 .bolle-azioni { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 
 /* Storico delle bolle inviate */
-.bolle-vai-storico { margin-bottom: 16px; }
+/* «Bolle inviate» è una riga della scheda «Oggi» (P5): niente margine suo. */
 
 .bolle-mese {
   display: flex;
@@ -151,7 +134,7 @@
 .bolle-intestazione {
   text-align: center;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--testo-tenue);
   padding-bottom: 0;
 }
@@ -178,7 +161,7 @@
 .bolle-giorno-cella.con-bolle {
   background: var(--app-azione);
   color: var(--app-bianco);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -206,7 +189,7 @@
 
 .bolle-riepilogo .totale {
   font-size: 1.8rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--blu);
   font-variant-numeric: tabular-nums;
 }
@@ -235,7 +218,7 @@
   cursor: pointer;
 }
 
-.bolle-riga .ora { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.bolle-riga .ora { font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
 .bolle-riga .cantiere { flex: 1; min-width: 0; }
 .bolle-riga .lente { flex: none; opacity: 0.55; }
 
@@ -289,7 +272,7 @@
 .bolle-visore-testa .tenue { flex-basis: 100%; color: rgba(255, 255, 255, 0.75); }
 .bolle-visore-posizione {
   margin: 2px 0 0;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .bolle-visore-contenuto {
@@ -335,18 +318,18 @@
   text-align: left;
 }
 
-.bolle-correzione .titolo { font-weight: 700; margin: 0; }
+.bolle-correzione .titolo { font-weight: 600; margin: 0; }
 .bolle-correzione p { margin: 4px 0; }
 
 .bolle-correzione select {
   width: 100%;
   min-height: var(--tocco);
   margin: 10px 0;
-  padding: 10px;
+  padding: 10px 48px 10px 16px;
   border: 2px solid var(--app-bordo-campo);
   border-radius: 10px;
   font: inherit;
-  background: var(--app-scheda);
+  background-color: var(--app-scheda);
   color: var(--app-testo);
 }
 
@@ -359,7 +342,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -374,7 +357,7 @@
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Stesso dato nelle righe della coda e dello storico */
@@ -386,7 +369,7 @@
   padding: 0 6px;
   margin-right: 4px;
   font-size: 0.875em;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 

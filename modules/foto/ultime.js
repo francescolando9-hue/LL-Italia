@@ -29,9 +29,9 @@ export const FRASE_SENZA_SEGNALAZIONI = 'Per vedere le ultime foto serve la conf
 // Il pulsante nella vista principale di Foto cantiere.
 export function pulsanteUltime() {
   if (fotoServerDisponibile()) {
-    return `<a class="btn btn-secondario btn-minore" id="ultime-foto" href="${ROTTA_ULTIME}">&#128247; Ultime foto del cantiere</a>`;
+    return `<a class="riga-vai" id="ultime-foto" href="${ROTTA_ULTIME}">&#128247; Ultime foto del cantiere</a>`;
   }
-  return `<button class="btn btn-secondario btn-minore" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
+  return `<button class="riga-vai" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
     <p class="tenue" id="ultime-foto-spiega">${scappaHtml(FRASE_SENZA_SEGNALAZIONI)}</p>`;
 }
 

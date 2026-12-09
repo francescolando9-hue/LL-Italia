@@ -124,7 +124,9 @@ module.exports = {
     await f.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 });
     const corrente = (await testo(f, '.sf-schede [aria-current="page"]')).replace(/✓/g, '').trim();
     registro.controlla('la linguetta corrente è «Cerca le fatture»', corrente === 'Cerca le fatture', corrente);
-    registro.controlla('c\'è «‹ Torna ai risultati»', /Torna ai risultati/.test(await testo(f, '#sf-torna')), await testo(f, '#sf-torna'));
+    // Dalla 0.62.0 (V8, deciso alle 23:38): da PC «‹ Torna ai risultati» non
+    // c'è; i risultati sono nella barra, accanto, e la linguetta riporta alla ricerca.
+    registro.controlla('da PC niente «‹ Torna ai risultati»: i risultati sono nella barra', !(await f.$('#sf-torna')) && (await f.$$eval('#barra-pezzo .sf-b-riga', x => x.length)) === prima, String(await f.$$eval('#barra-pezzo .sf-b-riga', x => x.length)));
 
     // --- 59 Indietro ritrova la ricerca --------------------------------------------------------
     registro.titolo('59 Dalla scheda, indietro e «Torna ai risultati» ritrovano la ricerca');
@@ -142,13 +144,10 @@ module.exports = {
     }
     await f.click('#sf-elenco .sf-apri-scheda');
     await f.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 });
-    if (await f.$('#sf-torna')) {
-      await f.click('#sf-torna');
-      const ancora = await attendiRighe(f);
-      registro.controlla('«Torna ai risultati»: le stesse righe', ancora && (await contaRighe(f)) === prima, String(await contaRighe(f)));
-    } else {
-      registro.controlla('«Torna ai risultati»: le stesse righe', false, 'manca il comando');
-    }
+    // La linguetta «Cerca le fatture» riporta alla ricerca fatta (V8).
+    await f.click('.sf-schede a[href="#/stato-fatture"]');
+    const ancora = await attendiRighe(f);
+    registro.controlla('la linguetta «Cerca le fatture»: le stesse righe', ancora && (await contaRighe(f)) === prima, String(await contaRighe(f)));
     // Sulla ricerca, poi si ricarica: si riparte dal modulo vuoto.
     await f.goto(`${app.indirizzo}/index.html#/stato-fatture`);
     await f.reload();
@@ -210,15 +209,17 @@ module.exports = {
     await g.waitForSelector('#sf-elenco button.sf-v-riga', { timeout: 20000 });
     await g.click('#sf-elenco button.sf-v-riga');
     await g.waitForSelector('#sf-valida [data-esito="Va bene"]', { timeout: 20000 });
-    registro.dice('prima', `${await testo(g, '#sf-posizione')} | ${await testo(g, '#sf-striscia')}`);
+    // Dalla 0.62.0 (V7) la striscia esce: il numero da fare lo dice la testa
+    // dell'elenco nella barra, «Girate · N da fare» / «Da validare · N da fare».
+    registro.dice('prima', `${await testo(g, '#sf-posizione')} | ${await testo(g, '#barra-pezzo .sf-b-titolo')}`);
     await g.click('#sf-valida [data-esito="Va bene"]');
     await g.click('#sf-valida-invia');
     await g.waitForSelector('#sf-valida-di-nuovo', { timeout: 20000 });
     await g.waitForTimeout(300);
     const posizione = (await testo(g, '#sf-posizione')).trim();
-    const striscia = (await testo(g, '#sf-striscia')).trim();
-    const nStriscia = (striscia.match(/(\d+) da fare/) || [])[1];
-    registro.controlla(`barra «${posizione}» e striscia «${striscia}»: stesso numero da fare`, nStriscia !== undefined && posizione === `${nStriscia} da fare`, `${posizione} | ${striscia}`);
+    const testaElenco = (await testo(g, '#barra-pezzo .sf-b-titolo')).replace(/\s+/g, ' ').trim();
+    const nElenco = (testaElenco.match(/· (\d+) da fare/) || [])[1];
+    registro.controlla(`sopra la scheda «${posizione}» e nella barra «${testaElenco}»: stesso numero da fare`, nElenco !== undefined && posizione === `${nElenco} da fare`, `${posizione} | ${testaElenco}`);
 
     // --- 67 Gestionale: «Aggiungi» a nome vuoto -------------------------------------------
     registro.titolo('67 Gestionale: «Aggiungi» a nome vuoto dice «Scrivi il nome.» senza andare al server');

@@ -467,7 +467,15 @@ module.exports = {
       const r = c ? c.getBoundingClientRect() : null;
       return {
         esito: c ? c.dataset.esito : '', testo: c ? c.textContent.trim() : '', pagina: location.hash,
-        sopraLaVista: Boolean(r) && r.bottom <= v.top + 1,
+        // In testa alla pagina, sotto il titolo (dalla unione col rinnovo, C1): dopo
+        // `h1.titolo-pagina` e prima di tutto il resto; senza titolo, sopra la vista.
+        sopraLaVista: Boolean(r) && (() => {
+          const vista = document.querySelector('#vista');
+          const t = vista.querySelector(':scope > .titolo-pagina');
+          if (!t) return r.bottom <= v.top + 1;
+          const altri = [...vista.children].filter(x => x !== t && x !== c && !x.matches('.non-collegato') && x.getBoundingClientRect().height > 0);
+          return r.top >= t.getBoundingClientRect().bottom - 1 && altri.every(x => x.getBoundingClientRect().top >= r.bottom - 1);
+        })(),
         daInviare: document.querySelectorAll('#segn-coda a, #segn-coda li').length,
       };
     });
@@ -735,12 +743,21 @@ module.exports = {
         const a = document.querySelector('#non-collegato');
         const v = document.querySelector('#vista').getBoundingClientRect();
         const b = a && a.querySelector('a');
-        return a ? { testo: a.querySelector('.non-collegato-testo').textContent, apri: b.textContent, href: b.getAttribute('href'), sopra: a.getBoundingClientRect().bottom <= v.top + 1, alto: Math.round(b.getBoundingClientRect().height) } : null;
+        // In testa alla pagina, sotto il titolo (C18: «sotto il titolo»), prima di tutto il resto.
+        const sopra = () => {
+          const vista = document.querySelector('#vista');
+          const t = vista.querySelector(':scope > .titolo-pagina');
+          const r = a.getBoundingClientRect();
+          if (!t) return r.bottom <= v.top + 1;
+          const altri = [...vista.children].filter(x => x !== t && x !== a && !x.matches('.conferma-fatto') && x.getBoundingClientRect().height > 0);
+          return r.top >= t.getBoundingClientRect().bottom - 1 && altri.every(x => x.getBoundingClientRect().top >= r.bottom - 1);
+        };
+        return a ? { testo: a.querySelector('.non-collegato-testo').textContent, apri: b.textContent, href: b.getAttribute('href'), sopra: sopra(), sottoTitolo: Boolean(document.querySelector('#vista > .titolo-pagina + #non-collegato')), alto: Math.round(b.getBoundingClientRect().height) } : null;
       });
     };
     const ncBolle = await leggiNC(NC.pagina, '#/bolle');
     registro.controlla('Bolle senza indirizzo: «Bolle non è collegato: le bolle non partono.» con «Apri le impostazioni» (alto ≥ 44), sopra la pagina',
-      Boolean(ncBolle) && ncBolle.testo === 'Bolle non è collegato: le bolle non partono.' && ncBolle.apri === 'Apri le impostazioni' && ncBolle.href === '#/bolle/impostazioni' && ncBolle.sopra && ncBolle.alto >= 44, JSON.stringify(ncBolle));
+      Boolean(ncBolle) && ncBolle.testo === 'Bolle non è collegato: le bolle non partono.' && ncBolle.apri === 'Apri le impostazioni' && ncBolle.href === '#/bolle/impostazioni' && ncBolle.sopra && ncBolle.sottoTitolo && ncBolle.alto >= 44, JSON.stringify(ncBolle));
     const ncImp = await leggiNC(NC.pagina, '#/bolle/impostazioni');
     registro.controlla('sulla pagina delle impostazioni di Bolle l\'avviso non c\'è', ncImp === null, JSON.stringify(ncImp));
     const ncHome = await leggiNC(NC.pagina, '#/');

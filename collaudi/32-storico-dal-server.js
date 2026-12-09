@@ -89,14 +89,17 @@ module.exports = {
     registro.controlla('dicono che sono rilette dal server, senza immagine', righe.every(t => /riletta dal server/.test(t)));
     registro.controlla('e non hanno «Correggi»: senza l’immagine non si corregge da qui',
       (await pagina.$$('.foto-dal-server .foto-rimanda')).length === 0);
-    const esito1 = await pagina.textContent('#esito-server');
-    registro.controlla('la riga d’esito conta le foto trovate e quelle aggiunte', /3 foto .* 3 aggiunte/.test(esito1), esito1);
+    // F6 (0.62.0): nella scheda «Oggi» di Foto non ci sono più il pulsante e
+    // la riga d'esito; la rilettura automatica resta (le 3 righe qui sopra).
+    registro.controlla('Foto: nella scheda «Oggi» niente «Ricarica dal server» né riga d’esito',
+      !(await pagina.$('#ricarica-server')) && !(await pagina.$('#esito-server')));
     await schermata(pagina, '06-storico-ricostruito-dal-server');
 
-    registro.titolo('Ricaricare non raddoppia');
-    await pagina.click('#ricarica-server');
-    await aiuto.attendi(pagina, () => /c'erano già/.test(document.querySelector('#esito-server').textContent), 'seconda lettura', 20000);
-    registro.controlla('ancora 3 righe, e lo dice', (await pagina.$$('.foto-dal-server')).length === 3, await pagina.textContent('#esito-server'));
+    registro.titolo('Foto: riaprire non raddoppia');
+    await pagina.reload();
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.foto-dal-server').length > 0, 'righe dopo la riapertura', 30000);
+    await pagina.waitForTimeout(1500);
+    registro.controlla('ancora 3 righe', (await pagina.$$('.foto-dal-server')).length === 3);
 
     registro.titolo('Bolle: lo storico vuoto si rilegge da solo');
     await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
@@ -104,16 +107,27 @@ module.exports = {
     const esitoBolle = await pagina.textContent('#esito-server');
     registro.controlla('2 bolle di questo telefono, aggiunte allo storico', /2 bolle .* 2 aggiunte/.test(esitoBolle), esitoBolle);
 
+    registro.titolo('Bolle: ricaricare non raddoppia');
+    const righeBolle = () => pagina.evaluate(async () => (await (await import('./modules/bolle/coda.js')).elencaStorico()).length);
+    const bolleUna = await righeBolle();
+    await pagina.click('#ricarica-server');
+    await aiuto.attendi(pagina, () => /c'erano già/.test(document.querySelector('#esito-server').textContent), 'seconda lettura', 20000);
+    registro.controlla('le stesse righe, e lo dice', (await righeBolle()) === bolleUna && bolleUna > 0, `${bolleUna} · ${await pagina.textContent('#esito-server')}`);
+
+    // Dalla 0.62.0 il comando a mano sta solo in «Bolle inviate»: i guasti si
+    // provano lì (la lettura dal server è la stessa, core/storico-server.js).
     registro.titolo('Guasti provati apposta: ognuno la sua frase, nessuna riga in più');
     const frasi = await pagina.evaluate(async () => (await import('./core/storico-server.js')).FRASI_STORICO);
     const provaGuasto = async (nome, prepara, attesa, ripristina) => {
-      await pagina.goto(app.indirizzo + '/index.html#/foto');
+      await pagina.goto(app.indirizzo + '/index.html#/bolle/storico');
       await pagina.waitForSelector('#ricarica-server');
+      await pagina.waitForTimeout(500);
+      const prima = await righeBolle();
       await prepara();
       await pagina.click('#ricarica-server');
       await aiuto.attendi(pagina, f => (document.querySelector('#esito-server').textContent || '').includes(f), `frase del caso ${nome}`, 70000, attesa);
-      registro.controlla(`${nome}: la frase del caso, e le righe restano 3`,
-        (await pagina.$$('.foto-dal-server')).length === 3, await pagina.textContent('#esito-server'));
+      registro.controlla(`${nome}: la frase del caso, e le righe restano ${prima}`,
+        (await righeBolle()) === prima, await pagina.textContent('#esito-server'));
       await ripristina();
     };
     await provaGuasto('errore del server', async () => { modo = 'errore'; }, frasi.errore_server, async () => { modo = 'vero'; });

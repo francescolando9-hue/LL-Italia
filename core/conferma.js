@@ -12,6 +12,7 @@
 // conferma resta. Una sola conferma alla volta: la nuova prende il posto della
 // vecchia (il passo della vecchia parte all'ora sua).
 import { scappaHtml } from './impostazioni.js';
+import { posaSottoTitolo, lascia } from './sotto-titolo.js';
 
 let attiva = null;
 
@@ -21,7 +22,7 @@ export function togliConferma() {
   if (!attiva) return;
   clearInterval(attiva.timer);
   window.removeEventListener('hashchange', attiva.suCambioPagina);
-  attiva.nodo.remove();
+  lascia(attiva.nodo);
   attiva = null;
 }
 
@@ -37,7 +38,7 @@ export function confermaFatto({ frase, paginaDove = pagina(), annulla = null }) 
   nodo.className = 'avviso avviso-info conferma-fatto';
   nodo.setAttribute('role', 'status');
   nodo.innerHTML = `<span class="conferma-segno" aria-hidden="true">✓</span><span class="conferma-testo">${scappaHtml(frase)}</span>`;
-  vista.parentNode.insertBefore(nodo, vista);
+  posaSottoTitolo(nodo);
   const stato = { nodo, timer: null, suCambioPagina: null };
   stato.suCambioPagina = () => { if (pagina() !== paginaDove && attiva === stato) togliConferma(); };
   window.addEventListener('hashchange', stato.suCambioPagina);

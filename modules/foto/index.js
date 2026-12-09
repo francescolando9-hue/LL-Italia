@@ -13,6 +13,8 @@ import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
+import { rigaErrore } from '../../core/riga-errore.js';
+import { daPc } from '../../core/schermo.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
 import { dataScattoDaFoto, spiegazioneMotivo } from '../../core/exif.js';
@@ -287,7 +289,7 @@ async function vista(el) {
     + CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}">${scappaHtml(c.etichetta)}</option>`).join('');
 
   // In cima, solo quando c'è un problema (dalla 0.41.0): il perché è scritto
-  // nel modulo Bolle. I contatori del giorno stanno in fondo.
+  // nel modulo Bolle. I conti del giorno stanno nella scheda «Oggi».
   el.innerHTML = `
     <button id="foto-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     <section class="scheda">
@@ -319,22 +321,24 @@ async function vista(el) {
         <p class="aiuto tenue">Vale per tutte le foto di questo invio.</p>
       </div>
     </section>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5), come in Bolle: i conti del giorno
+         nella testata, una riga per invio, poi le pagine del modulo. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="foto-contatori" class="foto-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
-      <div class="ricarica-server">
-        <p>Non trovi un invio fatto da questo telefono?</p>
-        <button id="ricarica-server" class="btn btn-secondario btn-piccolo" type="button">Ricarica dal server</button>
-      </div>
-      <p id="esito-server" class="tenue" aria-live="polite"></p>
+      <!-- F6 (Designer, 09/12 01:41): niente «Ricarica dal server» nella scheda;
+           la rilettura automatica all'apertura resta. Il comando a mano torna
+           nella pagina «Foto inviate» della 0.63.0. -->
+      <nav class="oggi-righe foto-ultime" aria-label="Altre pagine del modulo Foto">
+        ${pulsanteUltime()}
+        <a class="riga-vai" href="#/foto/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Foto</a>
+      </nav>
     </section>
-    <section class="scheda foto-ultime">
-      ${pulsanteUltime()}
-    </section>
-    <div id="foto-contatori" class="foto-contatori"></div>
-    <a class="collegamento" href="#/foto/impostazioni">Impostazioni del modulo Foto</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-invio" class="barra-avviso"></div>
@@ -371,7 +375,6 @@ async function vista(el) {
   el.querySelector('#foto-avviso').addEventListener('click', () => {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
-  el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
 
   await ridisegna();
   avviaControlloRitardo();
@@ -706,9 +709,10 @@ async function eliminaBozza(id) {
 let rilettoDaSolo = false;
 
 async function ricaricaDalServer(el) {
-  const esito = el.querySelector('#esito-server');
-  const pulsante = el.querySelector('#ricarica-server');
-  if (!esito || !pulsante) return;
+  // Dalla 0.62.0 (F6) la scheda non ha più il pulsante né la riga d'esito:
+  // la rilettura gira lo stesso, e l'esito si dice solo se c'è dove dirlo.
+  const esito = el.querySelector('#esito-server') || { textContent: '' };
+  const pulsante = el.querySelector('#ricarica-server') || {};
   pulsante.disabled = true;
   esito.textContent = 'Lettura dal server in corso…';
   try {
@@ -748,12 +752,8 @@ async function ridisegna() {
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#foto-contatori').innerHTML = `
-    <div class="foto-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="foto-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // Come in Bolle (P5): «· N errori» solo quando ci sono.
+  radice.querySelector('#foto-contatori').innerHTML = `<span class="foto-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="foto-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="foto-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="foto-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il cantiere si legge qui perché da lui dipendono TUTTI i menù sotto: per
   // un'urbanizzazione al posto delle fasi ci sono i lotti, e per un edificio
@@ -887,7 +887,8 @@ async function ridisegna() {
     : '';
 
   const azioni = radice.querySelector('#coda-azioni');
-  azioni.innerHTML = inErrore.length > 0
+  // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).
+  azioni.innerHTML = inErrore.some(r => rigaErrore(r, { modulo: 'foto' }).comando === 'riprova')
     ? '<button id="riprova-tutti" class="btn btn-secondario btn-piccolo">Riprova tutti</button>'
     : '';
   const riprovaTutti = azioni.querySelector('#riprova-tutti');
@@ -900,21 +901,27 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = oraNellaRiga(r.creatoIl);
-      const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
-        ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
+      // Dalla 0.62.0 la riga dice la causa in parole e il comando che serve
+      // (core/riga-errore.js); il motivo tecnico resta in `ultimoErrore`.
+      const errRiga = r.stato === 'errore' ? rigaErrore(r, { modulo: 'foto', daPc: daPc() }) : null;
+      const messaggioErrore = errRiga
+        ? `<div class="errore-msg" data-gruppo="${errRiga.gruppo}">${scappaHtml(errRiga.frase)}</div>` : '';
       // Su un video di decine di MB "in corso" senza altro non dice nulla:
       // la percentuale fa capire che sta salendo e non che è bloccato.
       const percentuale = r.byte > 0 && r.byteInviati > 0
         ? Math.min(100, Math.round((r.byteInviati / r.byte) * 100)) : 0;
       const avanzamento = r.stato === 'invio' && percentuale > 0 && !r.byteCaricati
         ? `<div class="tenue">Caricato ${percentuale}%</div>` : '';
-      const riprova = r.stato === 'errore'
-        ? `<button class="btn btn-secondario btn-piccolo foto-riprova" data-id="${r.id}">Riprova</button>` : '';
+      const riprova = !errRiga ? ''
+        : errRiga.comando === 'riprova'
+          ? `<button class="btn btn-secondario btn-piccolo foto-riprova" data-id="${r.id}">Riprova</button>`
+          : errRiga.comando === 'impostazioni'
+            ? '<a class="btn btn-secondario btn-piccolo" href="#/foto/impostazioni">Apri le impostazioni</a>' : '';
       // «Correggi» su OGNI foto confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle foto non
       // arrivate resta «Riprova». Serve la foto sul dispositivo: rimandare una

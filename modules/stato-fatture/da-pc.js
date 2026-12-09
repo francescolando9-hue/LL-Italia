@@ -37,7 +37,8 @@ export const COLONNE = [
   { chiave: 'fornitore', titolo: 'Fornitore', tipo: 'testo', verso: 1 },
   { chiave: 'numero', titolo: 'Numero', tipo: 'testo', verso: 1 },
   { chiave: 'data', titolo: 'Data', tipo: 'data', verso: -1 },
-  { chiave: 'totale', titolo: 'Importo', tipo: 'numero', verso: -1 },
+  // «Importo €» (P10): il «€» nell'intestazione, nelle celle solo la cifra.
+  { chiave: 'totale', titolo: 'Importo €', tipo: 'numero', verso: -1 },
   { chiave: 'stato', titolo: 'Stato', tipo: 'testo', verso: 1 },
   { chiave: 'pagataIl', titolo: 'Pagata il', tipo: 'data', verso: -1 },
 ];
@@ -100,6 +101,23 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   let ordine = ORDINE_INIZIALE;
   let aggiornata = null;
   const T = '—';
+  // Dalla 0.62.0 (rinnovo V8, Francesco 08/12/2026 alle 23:26): la scheda
+  // aperta da qui ha nella barra i risultati di questa ricerca, nell'ordine
+  // della tabella, col filtro in breve in testa; Precedente e Successiva li
+  // scorrono. Solo in memoria, come i filtri (niente copie).
+  let mostrate = [];
+  let ceNeSonoAltre = false;
+  const listaPerLaBarra = () => {
+    const f = filtri || {};
+    const cantiere = f.cantiere ? (c.CANTIERI.find(x => x.codice === f.cantiere) || {}).etichetta || f.cantiere : '';
+    const parti = [f.stato || 'tutti gli stati', cantiere || 'tutti i cantieri', f.fornitore ? `«${f.fornitore}»` : ''].filter(Boolean);
+    const breve = parti.join(' · ');
+    return {
+      breve: breve.charAt(0).toUpperCase() + breve.slice(1),
+      righe: mostrate.map(r => ({ chiave: r.chiave || '', fornitore: r.fornitore || '', totale: r.totale, stato: r.stato || '' })),
+      altre: ceNeSonoAltre,
+    };
+  };
 
   el.classList.add('vista-larga', 'vista-scorre');
   const opzioni = (prima, voci, scelta) => `<option value="">${prima}</option>${voci.map(v => `<option value="${c.scappaHtml(v.valore)}"${v.valore === scelta ? ' selected' : ''}>${c.scappaHtml(v.testo)}</option>`).join('')}`;
@@ -167,7 +185,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   // (Designer, 08/12 20:29): il giro di Francesco è cerca, guarda, gira.
   const pdf = creaColonnaPdf(el.querySelector('#sf-pc-pdf-colonna'), c, {
     amministra: Boolean(c.amministra), diretto: true, chiudi: () => chiudiPdf(),
-    apriScheda: c.amministra ? chiave => c.apriScheda(chiave) : null,
+    apriScheda: c.amministra ? chiave => c.apriScheda(chiave, listaPerLaBarra()) : null,
   });
   el.querySelector('#sf-pc-torna').addEventListener('click', () => chiudiPdf());
 
@@ -363,6 +381,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   function disegnaTabella() {
     disegnaIntestazioni();
     const ordinate = ordinaRighe(righe, ordine);
+    mostrate = ordinate;
     el.querySelector('#sf-elenco').innerHTML = ordinate.map((r, i) => {
       const copia = c.copiaApribile(r.fattura);
       // Dalla 0.61.0 «Apri la fattura» apre il PDF dentro l'app (dalla funzione,
@@ -375,14 +394,14 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
         ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
         ${cella('sf-col-data', c.dataIt(r.data))}
-        <td class="sf-col-totale">${c.euro(r.totale)}</td>
+        <td class="sf-col-totale">${c.cifra(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
         <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>
       </tr>`;
     }).join('');
     // Dalla 0.60.0, per chi amministra: la scheda della fattura (gira, valida).
-    for (const b of el.querySelectorAll('.sf-apri-scheda')) b.addEventListener('click', () => c.apriScheda(b.dataset.chiave));
+    for (const b of el.querySelectorAll('.sf-apri-scheda')) b.addEventListener('click', () => c.apriScheda(b.dataset.chiave, listaPerLaBarra()));
     for (const b of el.querySelectorAll('.sf-apri-pdf')) b.addEventListener('click', () => apriPdf(ordinate[Number(b.dataset.i)]));
     // Con la pagina divisa si apre toccando la riga intera (anche da tastiera).
     for (const tr of el.querySelectorAll('#sf-elenco tr[data-chiave]')) {
@@ -410,6 +429,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       const r = await c.chiama('cerca', { ...filtri, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
       righe = continua ? [...righe, ...r.righe] : [...r.righe];
+      ceNeSonoAltre = Boolean(r.continua);
       if (!continua) aggiornata = r;
       el.querySelector('#sf-risultati').classList.remove('nascosto');
       disegnaTabella();

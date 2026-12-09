@@ -1,4 +1,5 @@
 // Router hash della shell: le rotte si registrano per prefisso (es. "#/bolle").
+import { liberaPostoNellaBarra } from './barra-moduli.js';
 let rotte = [];
 let outlet = null;
 
@@ -53,6 +54,10 @@ function gestisci() {
   // Una vista larga (Home e Segnalazioni da PC) si segna da sola; ogni cambio di
   // pagina riparte dalla colonna normale (0.53.0).
   outlet.className = 'vista';
+  // Il titolo di pagina lo dichiara di nuovo la rotta che si apre (0.62.0, C1).
+  delete outlet.dataset.titolo;
+  // Il posto del modulo nella barra si svuota: lo riempie la pagina che si apre.
+  liberaPostoNellaBarra();
   const sottoPercorso = percorso.slice(rotta.prefisso.length).replace(/^\//, '');
   rotta.render(outlet, sottoPercorso, parametri);
   window.scrollTo(0, 0);

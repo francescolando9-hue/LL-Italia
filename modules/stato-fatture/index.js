@@ -44,7 +44,7 @@ const ricorda = filtri => { ultimaRicerca = filtri ? { ...filtri } : null; };
 // Solo tornando dalla scheda: chi riapre lo Stato fatture dalla home o dalla
 // barra riparte dal modulo vuoto, come prima (collaudo 42).
 let tornoDallaScheda = false;
-const apriDallaRicerca = chiave => { tornoDallaScheda = true; apriScheda(chiave, naviga); };
+const apriDallaRicerca = (chiave, lista = null) => { tornoDallaScheda = true; apriScheda(chiave, naviga, { lista }); };
 
 function assicuraStile() {
   if (!document.getElementById('stile-stato-fatture')) {
@@ -81,6 +81,10 @@ const FORMATO_EURO = new Intl.NumberFormat('it-IT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
 });
 export const euro = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_EURO.format(n) : '—');
+// Solo la cifra, senza «€» (P10, Francesco 08/12/2026 alle 22:40): nella tabella
+// delle fatture da PC il «€» sta nell'intestazione «Importo €».
+const FORMATO_CIFRA = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+export const cifra = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_CIFRA.format(n) : '—');
 // Stati delle fatture dalla 0.52.0 (capitolo «App di cantiere», *Stati delle
 // fatture*, 05/12/2026): parola, segno e colore. I colori li ha decisi Francesco
 // («Verde pagata, rossa scaduta, giallo da pagare»), il grigio di «Autorizzata»
@@ -163,7 +167,7 @@ function avviso(el, testo, tipo = 'errore') {
 // registrazione direbbe «Fatto» e basta: si mostra la frase del modulo spento.
 export const FRASE_SPENTO = 'Lo Stato fatture è spento per te: chiedi a Francesco.';
 function vistaSpento(el) {
-  el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
+  el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASE_SPENTO)}</p></section>`;
 }
 async function allaRegistrazione(el) {
   if (registrato()) await aggiornaAccesso().catch(() => null);
@@ -187,7 +191,7 @@ async function vista(el, sotto = '') {
   assicuraStile();
   const manca = disponibile();
   if (manca) {
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-attenzione" id="sf-frase">${scappaHtml(FRASI[manca])}</p></section>`;
     return;
   }
   const locale = statoLocale();
@@ -204,7 +208,7 @@ async function vista(el, sotto = '') {
     naviga('#/registrazione?da=stato-fatture', true);
     return;
   }
-  el.innerHTML = '<section class="scheda"><h2>Stato fatture</h2><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
+  el.innerHTML = '<section class="scheda"><p class="tenue" id="sf-frase">Controllo l\'accesso&hellip;</p></section>';
   let s;
   try {
     s = await aggiornaStato();
@@ -214,7 +218,7 @@ async function vista(el, sotto = '') {
       return;
     }
     // Solo la frase (specifica §5: «Serve la connessione.», niente di più).
-    el.innerHTML = `<section class="scheda"><h2>Stato fatture</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
+    el.innerHTML = `<section class="scheda"><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="sf-frase">${scappaHtml(fraseDi(e))}</p></section>`;
     return;
   }
   const info = s.risposta || {};
@@ -262,7 +266,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     vistaRicercaPc(el, info, {
       // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
       ...aiuti(),
-      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
+      CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
       testa, amministra, ricorda, apriScheda: apriDallaRicerca,
@@ -284,7 +288,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   function disegnaRicerca(daAprire = '') {
     el.innerHTML = `${testa}
       <section class="scheda" id="sf-ricerca">
-        <h2>Stato fatture</h2>
+
         <form id="sf-modulo">
           <div class="campo">
             <label for="sf-cantiere">Cantiere</label>

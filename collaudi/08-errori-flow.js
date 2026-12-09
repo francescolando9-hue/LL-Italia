@@ -26,8 +26,17 @@ module.exports = {
       return e && e.textContent.trim() ? e.textContent.trim() : false;
     }, 'messaggio di errore', 60000);
     registro.dice('messaggio a video', messaggio);
-    registro.controlla('dice il numero', messaggio.includes('502'));
-    registro.controlla('e dice dove guardare', messaggio.includes('cronologia del flow'),
+    // Dalla 0.62.0 (Designer, 09/12 01:41): a video la causa in parole, senza
+    // codici; il numero e dove guardare restano nel motivo tecnico del record.
+    registro.controlla('a video «Il servizio non risponde: riparte da sola.», senza il codice',
+      messaggio === 'Il servizio non risponde: riparte da sola.' && !/502/.test(messaggio), messaggio);
+    const tecnico = await pagina.evaluate(async () => {
+      const righe = await (await import('./modules/bolle/coda.js')).elenca();
+      const r = righe.find(x => x.stato === 'errore');
+      return r ? r.ultimoErrore : '';
+    });
+    registro.controlla('il motivo tecnico nel record dice il numero', tecnico.includes('502'), tecnico);
+    registro.controlla('e dice dove guardare', tecnico.includes('cronologia del flow'),
       'un 502 non è la rete: è il flow terminato senza rispondere');
     registro.controlla('la bolla è ancora sul telefono',
       (await pagina.$$eval('.bolle-voce', e => e.length)) === 1);

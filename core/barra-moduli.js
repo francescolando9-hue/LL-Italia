@@ -15,7 +15,8 @@ import { soloRegistratiAcceso, registrato } from './accesso.js';
 
 // L'ordine della barra: i moduli che contano per primi, poi il filo, poi quelli
 // che si usano in cantiere. Un modulo non elencato va dopo il filo.
-// Il Magazzino (dalla 0.62.0) subito dopo lo Stato fatture (P4, Francesco 08/12/2026).
+// Dalla 0.62.0 (P4, Francesco 08/12/2026) il Magazzino sta nel primo gruppo,
+// dopo Stato fatture: si guarda e si decide, non si manda dal cantiere.
 const PRIMA_DEL_FILO = ['segnalazioni', 'stato-fatture', 'magazzino'];
 
 // Dalla 0.58.0 (seguito della 0.57.0): con «Solo dispositivi registrati» acceso,
@@ -30,6 +31,23 @@ const visibile = modulo => {
 const aperto = (hash, id) => hash === `#/${id}` || hash.startsWith(`#/${id}/`) || hash.startsWith(`#/${id}?`);
 
 let ultimoDisegno = 0;
+
+// Il posto del modulo nella barra (dalla 0.62.0, rinnovo V7 e V8): sotto le voci
+// dei moduli, sopra il nome. La shell lo tiene vuoto e lo svuota a ogni cambio
+// di pagina (router.js); il modulo aperto ci mette ciò che gli serve (lo Stato
+// fatture: l'elenco delle girate o dei risultati accanto alla fattura). Fuori
+// dal PC la barra non si vede e il posto non c'è: `null`.
+export function postoNellaBarra() {
+  const posto = document.getElementById('barra-pezzo');
+  if (!posto || !posto.parentElement || getComputedStyle(posto.parentElement).display === 'none') return null;
+  return posto;
+}
+export function liberaPostoNellaBarra() {
+  const posto = document.getElementById('barra-pezzo');
+  if (!posto) return;
+  posto.innerHTML = '';
+  posto.hidden = true;
+}
 
 export function montaBarraModuli(nav, tuttiIModuli) {
   // Le voci si calcolano a ogni disegno: un modulo che diventa visibile a sessione
@@ -66,16 +84,24 @@ export function montaBarraModuli(nav, tuttiIModuli) {
       ${voce('#/home', '🏠', 'Home', inHome)}
       ${sopra.map(voci).join('')}
       <hr class="barra-filo">
-      ${sotto.map(voci).join('')}
-      <p class="barra-operatore">${scappaHtml(impostazioniApp.autore || '')}</p>`;
+      ${sotto.map(voci).join('')}`;
+    // Tre parti: le voci (ridisegnate qui), il posto del modulo (suo, qui non si
+    // tocca) e il nome in fondo.
+    if (!nav.querySelector('.barra-voci')) {
+      nav.innerHTML = '<div class="barra-voci"></div><div class="barra-pezzo" id="barra-pezzo" hidden></div><p class="barra-operatore" id="barra-nome"></p>';
+    }
+    const nome = nav.querySelector('#barra-nome');
+    nome.textContent = impostazioniApp.autore || '';
+    nome.hidden = !impostazioniApp.autore;
     // Niente da cambiare: la barra resta com'è e il fuoco non si perde. Se cambia,
     // la voce che aveva il fuoco lo riprende (si riconosce dall'indirizzo).
-    if (html === ultimoHtml && nav.childElementCount > 0) return;
+    const vociEl = nav.querySelector('.barra-voci');
+    if (html === ultimoHtml && vociEl.childElementCount > 0) return;
     ultimoHtml = html;
-    const href = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
-    nav.innerHTML = html;
+    const href = vociEl.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    vociEl.innerHTML = html;
     if (href) {
-      const viva = [...nav.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+      const viva = [...vociEl.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
       if (viva) viva.focus();
     }
   };

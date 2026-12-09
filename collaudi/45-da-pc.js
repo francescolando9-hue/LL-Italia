@@ -343,8 +343,8 @@ module.exports = {
         await q.click('#pc-tocca');
         await q.waitForTimeout(250);
         const accesoMisure = await misura();
-        registro.controlla('1 (ritocco): acceso: bordo 2 px, fondo della scheda diverso da quello della testa, spunta prima del testo, stessa altezza',
-          accesoMisure.bordo === '2px' && accesoMisure.fondo === accesoMisure.scheda && accesoMisure.fondo !== accesoMisure.testa && accesoMisure.spunta && accesoMisure.testo.startsWith('✓') && accesoMisure.h === spento.h, JSON.stringify(accesoMisure));
+        registro.controlla('1 (ritocco): acceso: bordo 2 px, fondo della scheda come la testa (C7, 0.62.0), spunta prima del testo, stessa altezza',
+          accesoMisure.bordo === '2px' && accesoMisure.fondo === accesoMisure.scheda && accesoMisure.testa === accesoMisure.scheda && accesoMisure.spunta && accesoMisure.testo.startsWith('✓') && accesoMisure.h === spento.h, JSON.stringify(accesoMisure));
         const acceso = await q.evaluate(() => {
           const b = document.querySelector('#pc-tocca');
           const s = getComputedStyle(b);

@@ -11,12 +11,13 @@
 // modulo l'avviso non c'è: è già lì che si rimedia.
 
 import { scappaHtml } from './impostazioni.js';
+import { posaSottoTitolo, lascia } from './sotto-titolo.js';
 
 const ID = 'non-collegato';
 
 export function togliNonCollegato() {
   const vecchio = document.getElementById(ID);
-  if (vecchio) vecchio.remove();
+  if (vecchio) lascia(vecchio);
 }
 
 // Registrato all'importazione, quindi prima del router: a ogni cambio di pagina
@@ -69,7 +70,7 @@ export function segnalaNonCollegato(modulo) {
   nodo.setAttribute('role', 'status');
   nodo.innerHTML = `<span class="non-collegato-segno" aria-hidden="true">!</span><span class="non-collegato-testo">${scappaHtml(d.frase)}</span>`
     + `<a class="btn btn-secondario non-collegato-apri" href="${scappaHtml(d.rotta)}">Apri le impostazioni</a>`;
-  vista.parentNode.insertBefore(nodo, vista);
+  posaSottoTitolo(nodo);
   mostrato = d;
   sorveglia();
   return nodo;

@@ -10,6 +10,8 @@ import { oraNellaRiga } from '../../core/orario.js';
 import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
 import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
+import { rigaErrore } from '../../core/riga-errore.js';
+import { daPc } from '../../core/schermo.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
@@ -167,7 +169,7 @@ async function vista(el) {
   // **In cima, solo quando c'è un problema** (dalla 0.41.0, decisione di
   // Francesco del 26/10/2026): un elemento non arrivato 10 minuti dopo essere
   // entrato in coda. Quando tutto è in ordine qui non c'è niente; i contatori
-  // del giorno stanno in fondo, dopo «Coda invii». Un tocco porta alla coda.
+  // del giorno stanno nella scheda «Oggi» (P5). Un tocco porta alla coda.
   el.innerHTML = `
     <button id="bolle-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     ${bannerMock}
@@ -201,15 +203,23 @@ async function vista(el) {
         <p id="separa-pagine"></p>
       </div>
     </section>
-    <a class="btn btn-secondario btn-minore bolle-vai-storico" href="#/bolle/storico">&#128203; Bolle inviate</a>
-    <section id="sezione-coda" class="scheda">
-      <h2>Coda invii</h2>
+    <!-- Scheda «Oggi» (rinnovo 0.62.0, P5): i conti del giorno nella testata,
+         una riga per invio, poi le due pagine del modulo. I conti restano
+         quelli del collaudo (decisione del 26/10/2026), ma non più in fondo
+         staccati: stanno accanto alla coda che contano. -->
+    <section id="sezione-coda" class="scheda scheda-oggi">
+      <div class="oggi-testa">
+        <h2>Oggi</h2>
+        <p id="bolle-contatori" class="bolle-contatori oggi-conti"></p>
+      </div>
       <div id="coda-azioni"></div>
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
+      <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
+        <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
+        <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
+      </nav>
     </section>
-    <div id="bolle-contatori" class="bolle-contatori"></div>
-    <a class="collegamento" href="#/bolle/impostazioni">Impostazioni del modulo Bolle</a>
     <div class="spazio-barra" aria-hidden="true"></div>
     <div class="barra-comandi">
       <div id="avviso-cantiere" class="barra-avviso"></div>
@@ -468,12 +478,10 @@ async function ridisegna() {
   const contatori = coda.contatoriOggi();
   aggiornaAvviso(record);
 
-  radice.querySelector('#bolle-contatori').innerHTML = `
-    <div class="bolle-chip"><span class="valore">${contatori.scattate}</span><span class="etichetta">Scattate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${contatori.inviate}</span><span class="etichetta">Inviate oggi</span></div>
-    <div class="bolle-chip"><span class="valore">${inAttesa.length}</span><span class="etichetta">In attesa</span></div>
-    <div class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ''}"><span class="valore">${inErrore.length}</span><span class="etichetta">Errore</span></div>
-  `;
+  // «3 scattate · 2 inviate · 1 in attesa», e «· 1 errore» solo quando c'è
+  // (P5): l'elemento dell'errore resta nel documento, nascosto, perché i
+  // collaudi lo leggono anche a zero.
+  radice.querySelector('#bolle-contatori').innerHTML = `<span class="bolle-chip"><span class="valore">${contatori.scattate}</span> <span class="etichetta">${contatori.scattate === 1 ? 'scattata' : 'scattate'}</span></span><span class="bolle-chip"><span class="valore">${contatori.inviate}</span> <span class="etichetta">${contatori.inviate === 1 ? 'inviata' : 'inviate'}</span></span><span class="bolle-chip"><span class="valore">${inAttesa.length}</span> <span class="etichetta">in attesa</span></span><span class="bolle-chip errore${inErrore.length > 0 ? ' attivo' : ' nascosto'}"><span class="valore">${inErrore.length}</span> <span class="etichetta">${inErrore.length === 1 ? 'errore' : 'errori'}</span></span>`;
 
   // Il riquadro di composizione compare dalla PRIMA foto: è lì che serve la
   // scelta fra "aggiungo una pagina" e "la mando così".
@@ -555,7 +563,8 @@ async function ridisegna() {
     : bozze.length === 0 ? '<p class="tenue" id="invia-perche">Prima fotografa la bolla, poi scegli il cantiere.</p>' : '';
 
   const azioni = radice.querySelector('#coda-azioni');
-  azioni.innerHTML = inErrore.length > 0
+  // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).
+  azioni.innerHTML = inErrore.some(r => rigaErrore(r, { modulo: 'bolle' }).comando === 'riprova')
     ? '<button id="riprova-tutti" class="btn btn-secondario btn-piccolo">Riprova tutti</button>'
     : '';
   const riprovaTutti = azioni.querySelector('#riprova-tutti');
@@ -568,15 +577,21 @@ async function ridisegna() {
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
   if (inCoda.length === 0) {
-    lista.innerHTML = '<li class="tenue">Nessun invio ancora.</li>';
+    lista.innerHTML = '';
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = oraNellaRiga(r.creatoIl);
-      const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
-        ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
-      const riprova = r.stato === 'errore'
-        ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>` : '';
+      // Dalla 0.62.0 la riga dice la causa in parole e il comando che serve
+      // (core/riga-errore.js); il motivo tecnico resta in `ultimoErrore`.
+      const errRiga = r.stato === 'errore' ? rigaErrore(r, { modulo: 'bolle', daPc: daPc() }) : null;
+      const messaggioErrore = errRiga
+        ? `<div class="errore-msg" data-gruppo="${errRiga.gruppo}">${scappaHtml(errRiga.frase)}</div>` : '';
+      const riprova = !errRiga ? ''
+        : errRiga.comando === 'riprova'
+          ? `<button class="btn btn-secondario btn-piccolo bolle-riprova" data-id="${r.id}">Riprova</button>`
+          : errRiga.comando === 'impostazioni'
+            ? '<a class="btn btn-secondario btn-piccolo" href="#/bolle/impostazioni">Apri le impostazioni</a>' : '';
       // «Correggi» su OGNI bolla confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle bolle non
       // arrivate resta «Riprova». Classe e id restano quelli di prima.
