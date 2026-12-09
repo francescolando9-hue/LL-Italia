@@ -176,6 +176,16 @@ module.exports = {
     registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /senza cantiere/.test(await testo(f, '#sal-tabella tbody')));
     await vai(F, '#/sal?stato=fermi', '#sal-tabella tbody tr');
     registro.controlla('dall\'indirizzo ?stato=fermi: 1 riga, «Sospeso»', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Sospeso/.test(await testo(f, '#sal-tabella tbody')));
+    // «Il mini report deve essere visibile in app» (Francesco, 09/12/2026).
+    const breve = await f.$eval('#sal-tabella [data-motivo]', x => ({ t: x.textContent, una: x.getBoundingClientRect().height < 30, taglia: x.scrollWidth > x.clientWidth })).catch(() => null);
+    registro.controlla('nell\'elenco il Sospeso ha la prima riga del resoconto, su una riga coi puntini',
+      Boolean(breve) && breve.t === finteMod.MOTIVO_SOSPESO.split('\n')[0] && breve.una && breve.taglia, JSON.stringify(breve));
+    await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_SOSPESO)}`, '#sal-motivo-stato');
+    const resoconto = await f.$eval('#sal-motivo-stato', x => ({ t: x.innerText, ws: getComputedStyle(x).whiteSpace, righe: x.innerText.split('\n').length }));
+    registro.controlla('nella scheda il resoconto intero (oltre 2000 caratteri), con gli a capo',
+      finteMod.MOTIVO_SOSPESO.length > 2000 && resoconto.ws === 'pre-line' && /Fine del resoconto di prova\./.test(resoconto.t) && resoconto.righe >= 28,
+      `${finteMod.MOTIVO_SOSPESO.length} caratteri, ${resoconto.righe} righe, ${resoconto.ws}`);
+    await foto(F, 'pc-1536-sospeso');
     await vai(V, '#/sal', '#sal-vuoto');
     registro.controlla('chi non ha giri: «Nessun conteggio girato a te.»', (await testo(v, '#sal-vuoto')).trim() === 'Nessun conteggio girato a te.', await testo(v, '#sal-vuoto'));
 

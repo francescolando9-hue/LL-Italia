@@ -22,6 +22,17 @@ export const COLONNE = {
 export const CHIAVE_A = 'FornitoreProvaAlfa/202612091948ConteggioProva1.xlsx|SNZ2.2';
 export const CHIAVE_B = 'FornitoreProvaBeta/202612091950ConteggioProva2.xlsx|MNG';
 export const CHIAVE_SOSPESO = 'FornitoreProvaGamma/202612091952ConteggioProva3.xlsx|';
+// Il resoconto del Sospeso (dalla 0.63.0 si mostra per intero): più righe e
+// più di 2000 caratteri, DATI INVENTATI.
+export const MOTIVO_SOSPESO = [
+  'Foglio senza cantiere: la commessa non si ricava né dal nome del file né dalle voci.',
+  '',
+  'Cosa non torna:',
+  ...Array.from({ length: 24 }, (_, i) => `- voce di prova ${i + 1}: dichiarati ${(i + 1) * 10} m² a 12,50 €/m², nel listino di prova 12,00 €/m²; differenza ${(i + 1) * 5} €.`),
+  '',
+  'Scelte possibili: 1) il fornitore manda il foglio col cantiere; 2) si assegna a mano la commessa; 3) si scarta il foglio.',
+  'Fine del resoconto di prova.',
+].join('\n');
 export const CHIAVE_EMESSO = 'FornitoreProvaAlfa/202611161000ConteggioProva0.xlsx|SNZ2.2';
 
 // Una riga inventata del conteggio `chiave`, numero `n`.
@@ -56,7 +67,7 @@ export function datiSalInventati() {
   conteggio(CHIAVE_B, { Fornitore: 'Fornitore Prova Beta', Stato: 'Verificato', NumeroSal: 1, TotaleDichiarato: 500, TotaleRicalcolato: 500, RigheVerdi: 3, RigheGialle: 0, RigheRosse: 0 });
   righe(CHIAVE_B, ['Verde', 'Verde', 'Verde']);
   // Un conteggio fermo intero (senza commessa, senza righe) e uno già emesso.
-  conteggio(CHIAVE_SOSPESO, { Fornitore: 'Fornitore Prova Gamma', Commessa: '', Stato: 'Sospeso', MotivoStato: 'foglio senza cantiere', RigheVerdi: 0, RigheGialle: 0, RigheRosse: 0 });
+  conteggio(CHIAVE_SOSPESO, { Fornitore: 'Fornitore Prova Gamma', Commessa: '', Stato: 'Sospeso', MotivoStato: MOTIVO_SOSPESO, RigheVerdi: 0, RigheGialle: 0, RigheRosse: 0 });
   conteggio(CHIAVE_EMESSO, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Emesso', NumeroSal: 2, RigheVerdi: 1, RigheGialle: 0, RigheRosse: 0 });
   righe(CHIAVE_EMESSO, ['Verde']);
   return d;

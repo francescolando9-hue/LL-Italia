@@ -62,6 +62,7 @@ export const STATI_LAVORABILI = ['Verificato', 'Girato', 'Validato', 'BozzaPront
 // Gli stati da cui il giro prepara la bozza (Get-StatoValidazioneConteggi).
 export const STATI_BOZZA = ['Verificato', 'Girato', 'Validato'];
 export const MAX_VERDI = 300;
+export const MOTIVO_STATO_MAX = 8000;
 // Quanti conteggi girati a una persona si leggono al massimo.
 export const MAX_GIRATI = 100;
 
@@ -90,7 +91,9 @@ export function vistaConteggio(f) {
     periodoA: testo(f.PeriodoA, 30),
     arrivato: testo(f.Arrivato, 30),
     stato: STATI_CONTEGGIO.includes(f.Stato) ? f.Stato : '',
-    motivoStato: testo(f.MotivoStato, 2000),
+    // Il resoconto del giro sui Sospeso, su più righe (1.213 caratteri in un caso
+    // vero): «il mini report deve essere visibile in app» (Francesco, 09/12/2026).
+    motivoStato: testo(f.MotivoStato, MOTIVO_STATO_MAX),
     totaleDichiarato: numero(f.TotaleDichiarato),
     totaleRicalcolato: numero(f.TotaleRicalcolato),
     verdi: numero(f.RigheVerdi) || 0,

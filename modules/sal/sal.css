@@ -95,6 +95,18 @@
 .sal-riga-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .sal-riga-n { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 .sal-motivo { margin: 6px 0 0; font-size: 15px; }
+/* Il resoconto del Sospeso (dalla 0.63.0): per intero, con gli a capo. */
+.sal-resoconto {
+  margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--app-tenue); color: var(--app-testo);
+  font-size: 15px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere;
+}
+/* Nell'elenco, la prima riga del resoconto dei Sospeso: una riga, coi puntini. */
+.sal-motivo-breve {
+  display: block; max-width: 34ch; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 14px; color: var(--app-testo-2);
+}
+.sal-righe .sal-motivo-breve { max-width: 100%; }
+.sal-corpo-voce { min-width: 0; }
 .sal-voce-fornitore { margin: 10px 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .sal-confronti { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
 .sal-confronto { background: var(--app-tenue); border-radius: 10px; padding: 10px 12px; }

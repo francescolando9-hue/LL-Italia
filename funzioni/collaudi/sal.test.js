@@ -35,7 +35,7 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
 import { creaSal, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
 import {
-  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO,
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO,
 } from './liste-sal-finte.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
@@ -104,6 +104,10 @@ test('elenco: chi supervisiona vede tutti i conteggi, chi lavora solo i girati',
   assert.equal(r.corpo.daGuardare, 2);
   const a = r.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
   assert.deepEqual([a.verdi, a.gialle, a.rosse, a.totale, a.validate, a.girato, a.daGuardare], [4, 2, 0, 6, 0, false, true]);
+  // Il resoconto del Sospeso arriva intero, con gli a capo (oltre 2000 caratteri).
+  const sosp = r.corpo.conteggi.find(x => x.chiave === CHIAVE_SOSPESO);
+  assert.ok(MOTIVO_SOSPESO.length > 2000, String(MOTIVO_SOSPESO.length));
+  assert.equal(sosp.motivoStato, MOTIVO_SOSPESO);
   const v = await env.chiedi(env.V1, 'elenco');
   assert.equal(v.stato, 200, JSON.stringify(v.corpo));
   assert.equal(v.corpo.supervisiona, false);

@@ -93,6 +93,10 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 const cantiere = c => (c ? etichettaCantiere(c) || c : 'senza cantiere');
 const fornitore = c => c.fornitore || 'Fornitore non indicato';
 const nonCerto = v => (!v || v === 'N/D' ? '<span class="sal-sec">non certa</span>' : e(v));
+// Nell'elenco, per i Sospeso, la prima riga del resoconto (una riga, coi puntini).
+export const primaRiga = t => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
+const motivoBreve = c => (c.stato === 'Sospeso' && primaRiga(c.motivoStato)
+  ? `<span class="sal-motivo-breve" data-motivo>${e(primaRiga(c.motivoStato))}</span>` : '');
 const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
 
 export function pillolaStato(c) {
@@ -214,7 +218,7 @@ function tabellaElenco(righe, sv) {
     <thead><tr><th scope="col">Fornitore</th><th scope="col">Cantiere</th><th scope="col">SAL</th><th scope="col">Periodo</th><th scope="col">Arrivato</th>
       <th scope="col">Stato</th><th scope="col">Righe</th><th scope="col" class="sal-num">Dichiarato</th><th scope="col" class="sal-num">Ricalcolato</th></tr></thead>
     <tbody>${righe.map(c => `<tr data-chiave="${e(c.chiave)}">
-      <td><a href="${hrefScheda(c.chiave)}">${e(fornitore(c))}</a>${!sv && c.giratoIl ? `<div class="sal-sec">girato il ${e(dataIt(c.giratoIl))}</div>` : ''}</td>
+      <td><a href="${hrefScheda(c.chiave)}">${e(fornitore(c))}</a>${motivoBreve(c)}${!sv && c.giratoIl ? `<div class="sal-sec">girato il ${e(dataIt(c.giratoIl))}</div>` : ''}</td>
       <td>${e(cantiere(c.commessa))}</td><td>${ok(c.numero) ? `n. ${e(c.numero)}` : '—'}</td><td class="sal-sec">${e(periodo(c) || '—')}</td>
       <td class="sal-sec">${e(dataIt(c.arrivato) || '—')}</td><td>${pillolaStato(c)}</td><td>${pallini(c)}</td>
       <td class="sal-num">${e(euro(c.totaleDichiarato))}</td><td class="sal-num">${e(euro(c.totaleRicalcolato))}</td></tr>`).join('')}</tbody></table></div>`;
@@ -224,7 +228,7 @@ function listaElenco(righe) {
   return `<div class="sal-righe" id="sal-lista">${righe.map(c => `<a class="sal-voce" href="${hrefScheda(c.chiave)}" data-chiave="${e(c.chiave)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(c))}</span>
       <span class="sal-sec">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', periodo(c)].filter(Boolean).join(' · '))}</span>
-      ${pillolaStato(c)}
+      ${pillolaStato(c)}${motivoBreve(c)}
       <span class="sal-sec">${pallini(c)} · dichiarato ${e(euro(c.totaleDichiarato))}</span></span>
     <span class="sal-va" aria-hidden="true">›</span></a>`).join('')}</div>`;
 }
@@ -270,7 +274,7 @@ function scheda(el, chiave, ancora, pc) {
           <div class="sal-meta"><span>${e(cantiere(c.commessa))}</span>${ok(c.numero) ? `<span>SAL n. ${e(c.numero)}${c.serie ? ` · ${e(c.serie)}` : ''}</span>` : ''}
             ${periodo(c) ? `<span>${e(periodo(c))}</span>` : ''}${c.arrivato ? `<span>arrivato il ${e(dataOraIt(c.arrivato))}</span>` : ''}</div>
           <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
-          ${c.motivoStato ? `<p class="sal-motivo">${e(c.motivoStato)}</p>` : ''}
+          ${c.motivoStato ? `<div class="sal-resoconto" id="sal-motivo-stato">${e(c.motivoStato)}</div>` : ''}
           ${percorso('File del conteggio', c.file, 'file')}
           ${c.bozza ? percorso('Bozza del SAL', c.bozza, 'bozza') : ''}
           <div class="sal-numeri">
