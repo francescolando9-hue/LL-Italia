@@ -31,3 +31,15 @@ export function timestampConOffset(pezzi, offsetMinuti) {
     `T${p(pezzi.ore)}:${p(pezzi.minuti)}:${p(pezzi.secondi)}` +
     `${segno}${p(Math.floor(Math.abs(offsetMinuti) / 60))}:${p(Math.abs(offsetMinuti) % 60)}`;
 }
+
+// L'ora nella riga di «Oggi» in Bolle e Foto (testo deciso dal Designer il
+// 09/12/2026 alle 01:31: la scheda si chiama già «Oggi», la data non si ripete).
+// Un elemento rimasto in coda da un altro giorno tiene la data: senza, «01:23»
+// sembrerebbe di oggi.
+export function oraNellaRiga(ms, adesso = new Date()) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  const ora = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const oggi = d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate();
+  return oggi ? ora : `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${ora}`;
+}

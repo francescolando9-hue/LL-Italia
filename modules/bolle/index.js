@@ -6,6 +6,7 @@ import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
+import { oraNellaRiga } from '../../core/orario.js';
 import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
@@ -558,9 +559,7 @@ async function ridisegna() {
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
-      const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
+      const ora = oraNellaRiga(r.creatoIl);
       const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
         ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
       const riprova = r.stato === 'errore'

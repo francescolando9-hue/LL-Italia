@@ -26,6 +26,7 @@ import { TIPO_ARCHIVIO, etichettaCategoria } from './categorie.js';
 import { preparaImmagine, creaAnteprima, creaAnteprimaHeic, formatoFoto } from './immagini.js';
 import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.js';
 import { impostazioniFoto } from './impostazioni.js';
+import { oraNellaRiga } from '../../core/orario.js';
 import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
@@ -891,9 +892,7 @@ async function ridisegna() {
   } else {
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
-      const ora = new Date(r.creatoIl).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
+      const ora = oraNellaRiga(r.creatoIl);
       const messaggioErrore = r.stato === 'errore' && r.ultimoErrore
         ? `<div class="errore-msg">${scappaHtml(r.ultimoErrore)}</div>` : '';
       // Su un video di decine di MB "in corso" senza altro non dice nulla:

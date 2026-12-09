@@ -218,7 +218,9 @@ module.exports = {
     }));
     registro.dice('riga', JSON.stringify(riga));
     registro.controlla('in evidenza il cantiere', /^MAR\b/.test(riga.cantiere) && Number(riga.peso) >= 600);
-    registro.controlla('sotto ora e nome', riga.sotto.includes(IO) && /\d\d:\d\d/.test(riga.sotto));
+    registro.controlla('sotto ora e nome, senza la data (Designer 09/12 01:31: la scheda è «Oggi»)', riga.sotto.includes(IO) && /\d\d:\d\d/.test(riga.sotto) && !/\d{2}\/\d{2}\/\d{4}/.test(riga.sotto), riga.sotto);
+    const altroGiorno = await pagina.evaluate(async () => (await import('./core/orario.js')).oraNellaRiga(new Date(2026, 11, 8, 7, 5).getTime(), new Date(2026, 11, 9, 1, 23)));
+    registro.controlla('un elemento rimasto da un altro giorno tiene la data', altroGiorno === '08/12/2026 07:05', altroGiorno);
     registro.controlla('niente «n.» col progressivo né il peso', !/n\.\s*\d/.test(riga.tutto) && !/\b\d+\s*(KB|MB)\b/.test(riga.tutto));
 
     await pagina.goto(app.indirizzo + '/index.html#/informazioni');
