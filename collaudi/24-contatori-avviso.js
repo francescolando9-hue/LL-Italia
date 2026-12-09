@@ -25,6 +25,21 @@ const { nuovoTelefono, configura, materiale } = require('./aiuto');
 const MINUTO = 60 * 1000;
 const DATABASE = { bolle: 'llitalia-bolle', foto: 'llitalia-foto' };
 const ETICHETTE = ['scattate', 'inviate', 'in attesa', 'errori'];
+const LUNGO = 'Il server ha risposto 500 (errore interno del flow): riprova più tardi, e se si ripete avvisa l’ufficio';
+// Il motivo dell'errore nella scheda «Oggi»: intero, su più righe se serve, nel
+// colore degli errori (collaudo da telefono del 09/12: in Bolle troncato, in Foto
+// senza stile).
+async function motivoErrore(pagina) {
+  return pagina.$eval('#sezione-coda .errore-msg', e => {
+    const s = getComputedStyle(e);
+    const prova = document.createElement('span');
+    prova.style.color = 'var(--app-errore-testo)';
+    e.append(prova);
+    const atteso = getComputedStyle(prova).color;
+    prova.remove();
+    return { testo: e.textContent, intero: e.scrollWidth <= e.clientWidth && s.whiteSpace !== 'nowrap', colore: s.color === atteso };
+  });
+}
 
 module.exports = {
   nome: 'Contatori in fondo, e in cima un avviso solo quando un elemento non arriva in 10 minuti',
@@ -273,7 +288,7 @@ module.exports = {
       v.avvisoVisibile && v.righe.join('|') === '1 bolla in errore da più di 10 minuti', v.righe.join(' | '));
 
     registro.titolo('Caso 5 · Bolle · un elemento in errore da 2 minuti');
-    await conRetiSpente('bolle', [{ stato: 'errore', tentativi: 1, ultimoErrore: 'HTTP 500', creatoMinutiFa: 40, accodatoMinutiFa: 2 }]);
+    await conRetiSpente('bolle', [{ stato: 'errore', tentativi: 1, ultimoErrore: LUNGO, creatoMinutiFa: 40, accodatoMinutiFa: 2 }]);
     await aiuto.attendi(pagina, () => document.querySelectorAll('#lista-coda li').length === 1, 'riga in coda', 10000);
     v = await vista('bolle');
     registro.dice('contatori in fondo', JSON.stringify(v.valori));
@@ -281,12 +296,17 @@ module.exports = {
       !v.avvisoVisibile && v.righe.length === 0, v.righe.join(' | ') || 'nessuna riga');
     registro.controlla('caso 5 · «1 errore» nei conti della scheda «Oggi»', v.valori.errore === 1 && v.dopoLaCoda,
       `errore ${v.valori.errore}`);
+    {
+      const me = await motivoErrore(pagina);
+      registro.controlla('caso 5 · Bolle: il motivo dell\'errore si legge intero e nel colore degli errori',
+        me.testo === LUNGO && me.intero && me.colore, JSON.stringify(me));
+    }
 
     registro.titolo('Caso 6 · Foto · due in coda e uno in errore, tutti da più di 10 minuti');
     await conRetiSpente('foto', [
       { stato: 'in_coda', creatoMinutiFa: 30, accodatoMinutiFa: 12 },
       { stato: 'in_coda', creatoMinutiFa: 30, accodatoMinutiFa: 15 },
-      { stato: 'errore', tentativi: 2, ultimoErrore: 'HTTP 502', creatoMinutiFa: 30, accodatoMinutiFa: 20 },
+      { stato: 'errore', tentativi: 2, ultimoErrore: LUNGO, creatoMinutiFa: 30, accodatoMinutiFa: 20 },
     ]);
     await attendiAvviso('foto', true);
     v = await vista('foto');
@@ -295,6 +315,11 @@ module.exports = {
       v.avvisoVisibile && v.righe.join('|')
         === '2 foto o video in attesa da più di 10 minuti|1 foto o video in errore da più di 10 minuti',
       v.righe.join(' | '));
+    {
+      const me = await motivoErrore(pagina);
+      registro.controlla('caso 6 · Foto: il motivo dell\'errore si legge intero e nel colore degli errori',
+        me.testo === LUNGO && me.intero && me.colore, JSON.stringify(me));
+    }
 
     registro.titolo('Caso 8 · Bolle · un elemento salvato dalla 0.40.0, senza accodatoIl, creato 11 minuti fa');
     await conRetiSpente('bolle', [{ stato: 'in_coda', creatoMinutiFa: 11 }]);
