@@ -5,7 +5,7 @@
 //
 // La shell non sa com'è fatto un modulo: chiede al descrittore
 // `nonCollegato: { frase, rotta, vero() }`. Se `vero()` dice sì, in testa alla
-// pagina del modulo (sopra la vista, come la conferma di P13) compare l'avviso
+// pagina del modulo (sotto il titolo di pagina, come la conferma di P13) compare l'avviso
 // con «Apri le impostazioni». Quando il modulo è collegato non si scrive niente
 // (direzione «Ordine quieto»: meno testo). Sulla pagina delle impostazioni del
 // modulo l'avviso non c'è: è già lì che si rimedia.

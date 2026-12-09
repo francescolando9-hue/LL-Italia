@@ -463,14 +463,14 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
 **Prova da telefono (Segnalazioni).**
 - **Elenco (P15).** Apri Segnalazioni: in testa ci sono «Tocca a te», «Nuova segnalazione» e i filtri Cantiere, Stato, Tocca a, Alloggio. Non c'è più il passo della scelta del cantiere. Scegli un cantiere e un alloggio, apri una segnalazione e torna indietro: i due filtri devono essere ancora quelli.
 - **«Annulla».** Su una segnalazione che tocca a te, scegli a chi passarla e tocca «Passa».
-  - Sopra l'elenco compare «Passata a [nome].» con «Annulla 5». Toccalo prima che arrivi a 0: la frase diventa «Annullato: la segnalazione resta com'era.» e la segnalazione è ancora tua.
+  - Sotto il titolo «Segnalazioni» compare «Passata a [nome].» con «Annulla 5». Toccalo prima che arrivi a 0: la frase diventa «Annullato: la segnalazione resta com'era.» e la segnalazione è ancora tua.
   - Rifallo senza toccare «Annulla»: dopo 5 secondi il pulsante sparisce e la frase resta finché non lasci la pagina.
   - Rifallo in modalità aereo: il passo resta fra «Da inviare» e parte quando torna la rete, una volta sola.
 - **«Risolto, chiudi».** Su una segnalazione che non tocca a te, e senza essere chi amministra, il pulsante non c'è.
 
 **Testi decisi (Decisione testi del 08/12/2026 23:38, più la riga di «Oggi» del 09/12 01:31): come si provano.**
-- **Modulo non collegato (C18/P12).** Su un telefono senza indirizzo per Bolle (e senza Segnalazioni, che danno il ponte) apri Bolle: sopra la pagina deve comparire «Bolle non è collegato: le bolle non partono.» con «Apri le impostazioni». Nelle impostazioni del modulo l'avviso non c'è. Lo stesso vale per Foto cantiere e per Segnalazioni, con le loro frasi.
-- **Conferma dell'invio (C17).** Manda una bolla: «Bolla inviata.» compare sopra la pagina solo quando il server l'ha presa, non al tocco. In modalità aereo non compare, e la bolla resta «In attesa». In Foto la frase è «Foto inviate.», oppure «Foto inviata.» per una sola.
+- **Modulo non collegato (C18/P12).** Su un telefono senza indirizzo per Bolle (e senza Segnalazioni, che danno il ponte) apri Bolle: sotto il titolo «Bolle» deve comparire «Bolle non è collegato: le bolle non partono.» con «Apri le impostazioni». Nelle impostazioni del modulo l'avviso non c'è. Lo stesso vale per Foto cantiere e per Segnalazioni, con le loro frasi.
+- **Conferma dell'invio (C17).** Manda una bolla: «Bolla inviata.» compare sotto il titolo solo quando il server l'ha presa, non al tocco. In modalità aereo non compare, e la bolla resta «In attesa». In Foto la frase è «Foto inviate.», oppure «Foto inviata.» per una sola.
 - **Riga di «Oggi».** Sotto il cantiere c'è solo l'ora: «01:23 · Paolo Sanzarello». Un elemento rimasto da un altro giorno tiene la data.
 - **Da PC (B8).** In Bolle e Foto il comando è «Scegli un file», e «Usa la fotocamera del telefono» non c'è. «Fotografa» compare solo se il PC ha una fotocamera. «Altri modi per aggiungere…» non c'è più, né al telefono né da PC (B2).
 - **Altri testi.**

@@ -3,7 +3,7 @@
 // Un avviso «fatto» in testa alla pagina dove si lavora, che resta finché si
 // lascia quella pagina: «Passata a [nome].», «Segnalazione chiusa.», «Bolla
 // inviata.»… (testi decisi dal Designer, 08/12/2026 23:38). Sta nel flusso,
-// subito sopra la vista, non sopra i comandi: non copre niente.
+// subito sotto il titolo di pagina (core/sotto-titolo.js), non sopra i comandi: non copre niente.
 //
 // Con `annulla` porta il pulsante «Annulla N» per i secondi indicati
 // (Francesco, 08/12/2026 23:40, per «Passa» e «Risolto, chiudi»): al tocco

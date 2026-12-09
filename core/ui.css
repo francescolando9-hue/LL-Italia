@@ -522,8 +522,8 @@ select option { color: var(--app-testo); }
 
 .avviso-noscript { padding: 24px; text-align: center; }
 
-/* Conferma dopo il tocco (P13, riga C17 del rinnovo; core/conferma.js): sopra
-   la vista, nel flusso; alta almeno 56, spunta di 24 in `app-ok`, testo 17/600.
+/* Conferma dopo il tocco (P13, riga C17 del rinnovo; core/conferma.js): sotto
+   il titolo di pagina, nel flusso (core/sotto-titolo.js); alta almeno 56, spunta di 24 in `app-ok`, testo 17/600.
    «Annulla N» a destra, alto 56, finché dura. */
 .conferma-fatto {
   display: flex;
