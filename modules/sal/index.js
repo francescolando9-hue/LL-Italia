@@ -26,6 +26,14 @@ import {
 } from './servizio.js';
 
 const ROTTA = '#/sal';
+
+// Lo stesso idEvento finché la stessa scrittura non ha una risposta del server:
+// un nuovo tentativo dopo un tempo scaduto non scrive due volte (revisore, 0.63.0).
+const tentativi = new Map();
+const idPer = chiave => { if (!tentativi.has(chiave)) tentativi.set(chiave, nuovoIdEvento()); return tentativi.get(chiave); };
+const risposto = (chiave, err) => { if (!err || typeof err.stato === 'number') tentativi.delete(chiave); };
+// Lo stesso tetto della funzione (MAX_VERDI): più verdi vanno a blocchi.
+const BLOCCO_VERDI = 300;
 export const FRASE_SENZA_REGISTRAZIONE = 'Il SAL si legge da un dispositivo registrato: registralo dalle Impostazioni.';
 export const STATI_LAVORABILI = ['Verificato', 'Girato', 'Validato', 'BozzaPronta'];
 
@@ -249,6 +257,8 @@ function scheda(el, chiave, ancora, pc) {
     const validabile = lavorabile && registrato();
     const verdiDaValidare = dati.righe.filter(r => r.esito === 'Verde' && !r.sospesa && !r.validazione);
     const validate = dati.righe.filter(r => r.validazione).length;
+    // Le sospese non si validano: non contano nel totale (revisore, 0.63.0).
+    const daValidareTot = dati.righe.filter(r => !r.sospesa).length;
     corpo.innerHTML = `
       ${stato.esito}
       <div class="sal-testa-scheda">
@@ -256,7 +266,7 @@ function scheda(el, chiave, ancora, pc) {
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
           <div class="sal-meta"><span>${e(cantiere(c.commessa))}</span>${ok(c.numero) ? `<span>SAL n. ${e(c.numero)}${c.serie ? ` · ${e(c.serie)}` : ''}</span>` : ''}
             ${periodo(c) ? `<span>${e(periodo(c))}</span>` : ''}${c.arrivato ? `<span>arrivato il ${e(dataOraIt(c.arrivato))}</span>` : ''}</div>
-          <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= dati.righe.length, validate, totale: dati.righe.length, richiesta: null })}</div>
+          <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
           ${c.motivoStato ? `<p class="sal-motivo">${e(c.motivoStato)}</p>` : ''}
           ${percorso('File del conteggio', c.file, 'file')}
           ${c.bozza ? percorso('Bozza del SAL', c.bozza, 'bozza') : ''}
@@ -264,7 +274,7 @@ function scheda(el, chiave, ancora, pc) {
             <div class="sal-numero"><span class="sal-sec">Dichiarato</span><b id="sal-tot-dichiarato">${e(euro(c.totaleDichiarato))}</b></div>
             <div class="sal-numero"><span class="sal-sec">Ricalcolato</span><b id="sal-tot-ricalcolato">${e(euro(c.totaleRicalcolato))}</b></div>
             <div class="sal-numero"><span class="sal-sec">Righe</span><b>${pallini(c)}</b></div>
-            <div class="sal-numero"><span class="sal-sec">Validate</span><b id="sal-validate">${validate} di ${dati.righe.length}</b></div>
+            <div class="sal-numero"><span class="sal-sec">Validate</span><b id="sal-validate">${validate} di ${daValidareTot}</b></div>
           </div>
         </section>
         <div>
@@ -364,7 +374,11 @@ function scheda(el, chiave, ancora, pc) {
         const nota = area ? area.querySelector('textarea').value.trim() : '';
         art.querySelectorAll('button').forEach(b => { b.disabled = true; });
         try {
-          await chiama('valida', { chiave: riga.chiave, esito: esitoScelto, nota, idEvento: nuovoIdEvento() });
+          const tentativo = `valida|${riga.chiave}|${esitoScelto}|${nota}`;
+          try {
+            await chiama('valida', { chiave: riga.chiave, esito: esitoScelto, nota, idEvento: idPer(tentativo) });
+            risposto(tentativo);
+          } catch (err) { risposto(tentativo, err); throw err; }
           esito(`Riga ${n}: «${esitoScelto}» registrata.`);
         } catch (err) {
           esito(`Riga ${n}: ${fraseDi(err)}`, true);
@@ -401,7 +415,17 @@ function scheda(el, chiave, ancora, pc) {
     if (tutte) tutte.addEventListener('click', async () => {
       tutte.disabled = true;
       try {
-        const r = await chiama('valida-verdi', { chiave, eventi: verdi.map(x => ({ chiaveRiga: x.chiave, idEvento: nuovoIdEvento() })) });
+        const r = { scritte: 0 };
+        for (let i = 0; i < verdi.length; i += BLOCCO_VERDI) {
+          const blocco = verdi.slice(i, i + BLOCCO_VERDI);
+          const eventi = blocco.map(x => ({ chiaveRiga: x.chiave, idEvento: idPer(`verdi|${x.chiave}`) }));
+          let parte;
+          try {
+            parte = await chiama('valida-verdi', { chiave, eventi });
+          } catch (err) { blocco.forEach(x => risposto(`verdi|${x.chiave}`, err)); throw err; }
+          blocco.forEach(x => risposto(`verdi|${x.chiave}`));
+          r.scritte += parte.scritte || 0;
+        }
         esito(`${plurale(r.scritte, 'riga verde validata', 'righe verdi validate')} «Va bene».`);
       } catch (err) {
         esito(fraseDi(err), true);
@@ -455,7 +479,11 @@ function scheda(el, chiave, ancora, pc) {
       const fatti = []; const errori = [];
       for (const s of scelte) {
         try {
-          await chiama('gira', { chiave, persona: s.value, nota, idEvento: nuovoIdEvento() });
+          const tentativo = `gira|${chiave}|${s.value}`;
+          try {
+            await chiama('gira', { chiave, persona: s.value, nota, idEvento: idPer(tentativo) });
+            risposto(tentativo);
+          } catch (err) { risposto(tentativo, err); throw err; }
           fatti.push(s.dataset.firma);
         } catch (err) {
           errori.push(`${s.dataset.firma}: ${fraseDi(err)}`);
@@ -475,6 +503,7 @@ function scheda(el, chiave, ancora, pc) {
 // Chi supervisiona: i conteggi da guardare. Chi lavora: i girati ancora da
 // validare. Una lettura al minuto al più: la barra chiede a ogni cambio di pagina.
 let conta = { quando: 0, numero: 0 };
+let contaInCorso = null;
 const CONTA_MS = 60 * 1000;
 function ricordaConta(d) {
   conta = { quando: Date.now(), numero: d.supervisiona ? d.daGuardare : d.daValidare };
@@ -575,8 +604,10 @@ export default {
   zoneDaPc: ['tocca', 'girato'],
   cambiaConLoSchermo: hash => hash === ROTTA || hash.startsWith(`${ROTTA}/`) || hash.startsWith(`${ROTTA}?`),
   async perBarra() {
+    // Una lettura sola anche con due richieste quasi insieme (revisore, 0.63.0).
     if (Date.now() - conta.quando > CONTA_MS) {
-      const d = await chiama('conta');
+      if (!contaInCorso) contaInCorso = chiama('conta').finally(() => { contaInCorso = null; });
+      const d = await contaInCorso;
       conta = { quando: Date.now(), numero: d.supervisiona ? d.daGuardare : d.daValidare };
     }
     return { numero: conta.numero };

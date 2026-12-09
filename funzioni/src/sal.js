@@ -299,6 +299,22 @@ export function creaSal({
   }
 
   // --- elenco e conta -----------------------------------------------------------
+  // Le righe sospese non si validano (409 riga_sospesa): il totale da raggiungere
+  // le esclude. ConteggiSal non le conta, quindi si leggono le righe, ma solo dei
+  // conteggi lavorabili già iniziati e non ancora completi (revisore, 0.63.0).
+  const MAX_CON_SOSPESE = 20;
+  async function togliSospese(conteggi) {
+    const iniziati = conteggi.filter(x => !x.validato && x.validate > 0 && STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_CON_SOSPESE);
+    await Promise.all(iniziati.map(async x => {
+      const sospese = (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => r.sospesa).length;
+      if (!sospese) return;
+      x.totale = Math.max(0, x.totale - sospese);
+      x.validato = x.totale > 0 && x.validate >= x.totale;
+      if (x.validato) x.daGuardare = false;
+    }));
+    return conteggi;
+  }
+
   async function elencoSupervisore() {
     const [cont, val, ric] = await Promise.all([liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime()]);
     const eventi = val.righe.map(vistaEvento);
@@ -325,6 +341,7 @@ export function creaSal({
         richiesta: richieste.get(x.chiave) || null,
       };
     });
+    await togliSospese(conteggi);
     return { conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato };
   }
 
@@ -354,6 +371,7 @@ export function creaSal({
         richiesta: null,
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
+    await togliSospese(conteggi);
     return { conteggi, troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 
@@ -476,7 +494,8 @@ export function creaSal({
     }
     if (!persona) return risposta(404, { esito: 'persona_sconosciuta' });
     if (!persona.attiva) return risposta(409, { esito: 'persona_disattivata', persona: firmaDi(persona) });
-    if (!persona.moduli.includes(MODULO)) return risposta(409, { esito: 'persona_senza_sal', persona: firmaDi(persona) });
+    // Si gira solo a persone (non ai servizi), come nell'elenco di «persone».
+    if (persona.tipo !== 'persona' || !persona.moduli.includes(MODULO)) return risposta(409, { esito: 'persona_senza_sal', persona: firmaDi(persona) });
     try {
       const gia = await liste.validazionePerEvento(p.idEvento);
       if (gia) {
@@ -523,10 +542,15 @@ export function creaSal({
     const n = notaDi(p, p.esito === 'Non va bene');
     if (n.rifiuto) return n.rifiuto;
     try {
-      const gia = await liste.validazionePerEvento(p.idEvento);
-      if (gia) return risposta(200, { esito: 'ok', gia: true, quando: vistaEvento(gia).quando });
+      // Prima l'accesso, poi l'idEvento: chi non ha il conteggio non sa niente
+      // nemmeno degli eventi altrui (revisore, 0.63.0).
       const v = await perValidare(c, conteggioDellaRiga(chiave));
       if (v.rifiuto) return v.rifiuto;
+      const gia = await liste.validazionePerEvento(p.idEvento);
+      if (gia) {
+        if (String(gia.ChiaveRiga) !== chiave || String(gia.IdPersona) !== c.persona.id) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
+        return risposta(200, { esito: 'ok', gia: true, quando: vistaEvento(gia).quando });
+      }
       const righe = (await liste.righeDi(v.conteggio.chiave)).righe.map(vistaRiga);
       const riga = righe.find(x => x.chiave === chiave);
       if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
