@@ -311,6 +311,17 @@ module.exports = {
       });
       registro.controlla('caso 5 · il cantiere della riga va a capo fino a due righe', cant.clamp === '2' && cant.spazi !== 'nowrap', JSON.stringify(cant));
       registro.controlla('caso 5 · «Riprova tutti» c\'è: la riga ha «Riprova»', Boolean(await pagina.$('#riprova-tutti')));
+      // Collaudo mobile sullo stato unito (09/12): a 360 la seconda riga va a
+      // capo fra i pezzi, mai dentro il nome.
+      {
+        const prima = pagina.viewportSize();
+        await pagina.setViewportSize({ width: 360, height: 800 });
+        await pagina.waitForTimeout(300);
+        const pezzi = await pagina.$$eval('#sezione-coda .coda-sotto .coda-pezzo', p => p.map(x => ({ t: x.textContent, righe: x.getClientRects().length })));
+        await pagina.setViewportSize(prima);
+        registro.controlla('caso 5 · a 360 ora e nome restano interi (ogni pezzo su una riga)',
+          pezzi.length >= 2 && pezzi.every(x => x.righe === 1), JSON.stringify(pezzi));
+      }
       // Designer, 09/12 01:53 (DESIGN.md riga 902): in scuro il motivo è rosso
       // (app-distruttivo, #FF8A91), non quasi bianco (app-errore-testo).
       await pagina.evaluate(() => window.temaApp && window.temaApp.imposta('scuro'));

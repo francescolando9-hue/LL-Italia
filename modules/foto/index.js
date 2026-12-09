@@ -953,9 +953,9 @@ async function ridisegna() {
               <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
-                ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${scappaHtml(
+                ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
-                  .filter(Boolean).join(' · '))}</span>
+                  .filter(Boolean).map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
             ${r.dalServer
               ? '<div class="tenue">Foto riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge.</div>' : ''}
