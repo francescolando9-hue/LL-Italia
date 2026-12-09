@@ -830,6 +830,18 @@ module.exports = {
     registro.controlla('le frasi: «Bolla inviata.», «2 bolle inviate.», «Foto inviata.», «Foto inviate.»',
       JSON.stringify(frasiC17) === JSON.stringify(['Bolla inviata.', '2 bolle inviate.', 'Foto inviata.', 'Foto inviate.']), JSON.stringify(frasiC17));
 
+    // --- Riga in invio: «in invio» una volta sola (collaudo-mobile, 09/12) --------------------
+    registro.titolo('Segnalazioni: una riga in invio dice «in invio» una volta, nella pillola');
+    const rigaInInvio = await C17.pagina.evaluate(async () => {
+      const m = await import('./modules/segnalazioni/index.js');
+      if (typeof m.rigaSegnalazione !== 'function') return null;
+      const d = document.createElement('div');
+      d.innerHTML = m.rigaSegnalazione({ idSegnalazione: 'S-1', id: 1, titolo: 'Prova', commessa: 'MNG', alloggio: '4A', apertaDa: 'Enzo Santovito', ultimoOperatore: 'Enzo Santovito', toccaA: 'Paolo Sanzarello', inInvio: true });
+      const testo = d.textContent.replace(/\s+/g, ' ');
+      return { volte: (testo.match(/in invio/g) || []).length, pillola: (d.querySelector('.segn-attesa') || {}).textContent || '' };
+    });
+    registro.controlla('«in invio» compare una volta, ed è la pillola', Boolean(rigaInInvio) && rigaInInvio.volte === 1 && rigaInInvio.pillola === 'in invio', JSON.stringify(rigaInInvio));
+
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');
     // Il 500 del caso C17 è voluto: si toglie solo quello, e solo da quel telefono.

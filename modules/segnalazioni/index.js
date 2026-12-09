@@ -449,7 +449,7 @@ export function eAncoraApertura(s) {
   return (s.ultimaNota || '') === (s.testo || '');
 }
 
-function rigaSegnalazione(s) {
+export function rigaSegnalazione(s) {
   const u = urgenzaDi(s);
   const attesa = fraseAttesa(u);
   const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA
