@@ -341,3 +341,30 @@ test('i campi chiesti sono quelli dichiarati, e le cause degli errori hanno un n
   assert.equal(causaErroreMagazzino({ stato: 500, message: 'SPQueryThrottledException' }), 'soglia');
   assert.equal(causaErroreMagazzino({ stato: 500 }), 'errore_lista');
 });
+
+// Dalla 0.63.0 (consegna §7, vista «Per fornitore»): due colonne facoltative.
+test('per fornitore: consegna prevista degli ordini e chiave della bolla dei carichi; senza le colonne la vista regge', async () => {
+  const env = await ambiente();
+  const o = await env.chiedi(env.L, 'ordini', { commessa: 'MNG' });
+  assert.equal(o.stato, 200, JSON.stringify(o.corpo));
+  // Dal più recente: il terzo (15/12 a mezzogiorno UTC), il secondo (vuota), il
+  // primo (mezzanotte di Roma del 10/12, che in UTC è il 09/12).
+  assert.deepEqual(o.corpo.ordini.map(x => x.consegnaPrevista), ['2026-12-15', '', '2026-12-10']);
+  const a = await env.chiedi(env.L, 'arrivato', { commessa: 'MNG' });
+  assert.equal(a.stato, 200, JSON.stringify(a.corpo));
+  assert.ok(a.corpo.carichi.every(c => /^bolla-MNG-[0-4]$/.test(c.idClient)), JSON.stringify(a.corpo.carichi.map(c => c.idClient)));
+  assert.ok(righeLette(env.finte, 'Ordini').every(i => decodeURIComponent(i).includes('ConsegnaPrevista')));
+  assert.ok(righeLette(env.finte, 'Carichi').every(i => decodeURIComponent(i).includes('IdClient')));
+
+  // Liste senza le due colonne: niente errore, il dato resta vuoto.
+  const colonne = { ...COLONNE, Ordini: COLONNE.Ordini.filter(c => c !== 'ConsegnaPrevista'), Carichi: COLONNE.Carichi.filter(c => c !== 'IdClient') };
+  const senza = await ambiente({ finte: creaListeMagazzinoFinte({ colonne }) });
+  const o2 = await senza.chiedi(senza.L, 'ordini', { commessa: 'MNG' });
+  assert.equal(o2.stato, 200, JSON.stringify(o2.corpo));
+  assert.ok(o2.corpo.ordini.every(x => x.consegnaPrevista === ''));
+  const a2 = await senza.chiedi(senza.L, 'arrivato', { commessa: 'MNG' });
+  assert.equal(a2.stato, 200, JSON.stringify(a2.corpo));
+  assert.equal(a2.corpo.carichi.length, 6);
+  assert.ok(a2.corpo.carichi.every(c => c.idClient === ''));
+  assert.ok(righeLette(senza.finte, 'Ordini').every(i => !decodeURIComponent(i).includes('ConsegnaPrevista')));
+});

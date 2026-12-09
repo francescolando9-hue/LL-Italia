@@ -46,12 +46,19 @@ export const LISTE = {
 };
 
 // Per ogni lista: le colonne lette (`$select`), quelle che devono esistere
-// (`richieste`, per il controllo), le ricerche da espandere.
+// (`richieste`, per il controllo), le ricerche da espandere. `facoltative`
+// (dalla 0.63.0, vista «Per fornitore», consegna §7): colonne lette solo se la
+// lista le ha; se mancano la vista resta in piedi senza quel dato.
+//   - `Ordini.ConsegnaPrevista` (sola data, spesso vuota): la settimana in cui
+//     si aspetta l'ordine;
+//   - `Carichi.IdClient`: la chiave della foto della bolla in `BolleInArrivo`,
+//     per arrivare alla bolla dal blocco del fornitore.
 export const CAMPI = {
   ordini: {
     leggi: ['ID', 'Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif/Title'],
     espandi: ['FornitoreRif'],
     richieste: ['Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif'],
+    facoltative: ['ConsegnaPrevista'],
   },
   righe: {
     leggi: ['ID', 'OrdineId', 'Title', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata'],
@@ -67,6 +74,7 @@ export const CAMPI = {
     leggi: ['ID', 'Title', 'DataConsegna', 'FornitoreRif/Title', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase/Title', 'StatoAttribuzione'],
     espandi: ['FornitoreRif', 'Fase'],
     richieste: ['Title', 'DataConsegna', 'FornitoreRif', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'StatoAttribuzione'],
+    facoltative: ['IdClient'],
   },
 };
 
@@ -179,7 +187,8 @@ export function creaListeMagazzino({
   // { righe, troncato }.
   async function tutte(quale, { filtro, ordine, massimo }, conto) {
     await controllaCampi(quale, conto);
-    const { leggi: sel, espandi } = CAMPI[quale];
+    const { leggi: fisse, espandi, facoltative = [] } = CAMPI[quale];
+    const sel = [...fisse, ...facoltative.filter(x => campiLetti[quale] && campiLetti[quale].presenti.has(x))];
     const primo = [
       `$select=${sel.join(',')}`,
       ...(espandi.length ? [`$expand=${espandi.join(',')}`] : []),

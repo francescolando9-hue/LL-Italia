@@ -5,7 +5,9 @@
 // PREVISIONE, scritta prima di girarlo:
 //  Home da PC (1536, 1920, 2560; chiaro e scuro):
 //   - nessuna tessera e nessun titolo «Moduli»; una colonna sola, centrata
-//     (margini uguali a ±2 px), larga non più di 72 ch;
+//     (margini uguali a ±2 px), larga non più di 72 ch; dalla 0.63.0 (§11, il
+//     riepilogo) da 1600 px due colonne da 72 ch, centrate: «Tocca a te» a
+//     sinistra, «Aperte nei tuoi cantieri» a destra, in cima;
 //   - con 5 segnalazioni mie: «Tocca a te» con tutte e 5 le righe, alto quanto
 //     il suo contenuto (non quanto la finestra); sotto, «Aperte nei tuoi
 //     cantieri» con 3 righe — MAR 2 aperte, MNG 3 aperte, SNZ2.1 1 aperta —
@@ -171,7 +173,14 @@ module.exports = {
           registro.controlla('la riga «Scegli un modulo» non compare mai, nemmeno mentre il modulo legge', await p.evaluate(() => window.__vistaRiga === false));
           await p.waitForSelector('#aperte-nei-cantieri');
           const m = await p.evaluate(() => {
-            const col = document.querySelector('.home-pc').getBoundingClientRect();
+            // Dalla 0.63.0 (§11) da 1600 px due colonne: «Tocca a te» a sinistra,
+            // «Aperte nei tuoi cantieri» a destra; sotto, una colonna sola.
+            const home = document.querySelector('.home-pc');
+            const due = getComputedStyle(home).display === 'grid';
+            const sinistra = document.querySelector('.home-colonna-tocca').getBoundingClientRect();
+            const destra = document.querySelector('.home-colonna-altro').getBoundingClientRect();
+            const col = due ? sinistra : home.getBoundingClientRect();
+            const fuori = due ? { left: sinistra.left, right: destra.right } : col;
             const vista = document.querySelector('#vista').getBoundingClientRect();
             const sonda = document.createElement('div');
             sonda.style.width = '72ch';
@@ -188,19 +197,24 @@ module.exports = {
               tessere: document.querySelectorAll('#vista .tessera, #vista .griglia-moduli').length,
               titoloModuli: [...document.querySelectorAll('#vista h2')].some(h => h.textContent.trim() === 'Moduli'),
               larghezza: Math.round(col.width), settantadue: Math.ceil(settantadue),
-              margini: [Math.round(col.left - vista.left), Math.round(vista.right - col.right)],
+              due, larghezzaDestra: Math.round(destra.width),
+              margini: [Math.round(fuori.left - vista.left), Math.round(vista.right - fuori.right)],
               righe: tocca.querySelectorAll('a.segn-riga').length,
               altezzaTocca: Math.round(tocca.getBoundingClientRect().height), contenuto: Math.round(contenuto),
               sottoTocca: document.querySelector('#aperte-nei-cantieri').getBoundingClientRect().top >= tocca.getBoundingClientRect().bottom,
+              aDestra: document.querySelector('#aperte-nei-cantieri').getBoundingClientRect().left >= tocca.getBoundingClientRect().right
+                && Math.abs(document.querySelector('#aperte-nei-cantieri').getBoundingClientRect().top - tocca.getBoundingClientRect().top) <= 2,
               aperte,
               vuota: getComputedStyle(document.querySelector('#home-pc-vuota')).display,
             };
           });
           registro.dice('home', m);
           registro.controlla('nessuna tessera e nessun titolo «Moduli»', m.tessere === 0 && !m.titoloModuli);
-          registro.controlla('una colonna larga 72 ch di testo più i margini interni (44 px), centrata', Math.abs(m.larghezza - (m.settantadue + 44)) <= 2 && Math.abs(m.margini[0] - m.margini[1]) <= 2, `${m.larghezza} contro ${m.settantadue} + 44, margini ${m.margini}`);
+          registro.controlla(larghezza >= 1600 ? 'due colonne da 72 ch più i margini interni (44 px), centrate' : 'una colonna larga 72 ch di testo più i margini interni (44 px), centrata',
+            m.due === (larghezza >= 1600) && Math.abs(m.larghezza - (m.settantadue + 44)) <= 2 && (!m.due || Math.abs(m.larghezzaDestra - (m.settantadue + 44)) <= 2) && Math.abs(m.margini[0] - m.margini[1]) <= 2,
+            `due ${m.due}, ${m.larghezza}/${m.larghezzaDestra} contro ${m.settantadue} + 44, margini ${m.margini}`);
           registro.controlla('«Tocca a te» con tutte e 5 le righe, alto quanto il contenuto', m.righe === 5 && Math.abs(m.altezzaTocca - m.contenuto) <= 3, `${m.altezzaTocca} contro ${m.contenuto}`);
-          registro.controlla('«Aperte nei tuoi cantieri» sta sotto «Tocca a te»', m.sottoTocca);
+          registro.controlla(m.due ? '«Aperte nei tuoi cantieri» sta a destra di «Tocca a te», in cima' : '«Aperte nei tuoi cantieri» sta sotto «Tocca a te»', m.due ? m.aDestra : m.sottoTocca);
           const atteso = 'MAR - Caselle Torinese:2 aperte|MNG - via Monginevro 181:3 aperte|SNZ2.1 - via Eva Mameli Calvino 7:1 aperta';
           const letto = m.aperte.map(a => `${a.nome}:${a.numero}`).join('|');
           registro.controlla('«Aperte nei tuoi cantieri»: MAR 2, MNG 3, SNZ2.1 1', /^MAR[^:]*:2 aperte\|MNG[^:]*:3 aperte\|SNZ2\.1[^:]*:1 aperta$/.test(letto), `${letto} (atteso del tipo ${atteso})`);

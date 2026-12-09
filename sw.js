@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.62.0';
+const VERSIONE = '0.63.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -114,7 +114,11 @@ const RISORSE = [
   './modules/magazzino/index.js',
   './modules/magazzino/servizio.js',
   './modules/magazzino/stati.js',
+  './modules/magazzino/fornitori.js',
   './modules/magazzino/magazzino.css',
+  './modules/sal/index.js',
+  './modules/sal/servizio.js',
+  './modules/sal/sal.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -215,6 +219,8 @@ self.addEventListener('fetch', evento => {
   if (new URL(request.url).pathname.endsWith('/api/stato-fatture')) return;
   // Il Magazzino (dalla 0.62.0) uguale: sempre in rete, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/magazzino')) return;
+  // Il SAL (dalla 0.63.0) uguale: prezzi e importi riservati, niente copie.
+  if (new URL(request.url).pathname.endsWith('/api/sal')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (new URL(request.url).pathname.includes(PERCORSO_HEIC)) {

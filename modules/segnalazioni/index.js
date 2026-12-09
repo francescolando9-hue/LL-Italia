@@ -20,15 +20,16 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
   impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, configurato, elencoSalvato, storiaSalvata,
-  normalizzaEndpoint, POSSONO_APRIRE, COORDINANO,
+  normalizzaEndpoint,
 } from './impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso, amministra, tipoDispositivo } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
+import { riquadroRiepilogo, MASSIME_RIGHE } from '../../core/home.js';
 import { creaVistaPc } from './da-pc.js';
 import { OPERATORI } from '../../core/operatori.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
@@ -79,13 +80,34 @@ function assicuraStile() {
 
 // --- Piccoli aiuti ---------------------------------------------------------------
 
+// Testi della 0.63.0 (§8), provvisori: vanno al Designer per la rilettura.
+export const FRASE_FINITO = 'Lavoro finito';
+export const FRASE_SUPERVISORE = 'Lavoro finito, lo controlla';
+export const FRASE_SCEGLI_SUPERVISORE = 'Scegli chi lo controlla.';
+export const FRASE_DATA_PREVISTA = 'Data prevista dell\'intervento (facoltativa)';
+const opzioniDa = (nomi, segnaposto) => `<option value="">${segnaposto}</option>${nomi.map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('')}`;
+
 const io = () => impostazioniApp.autore;
 // Dalla 0.57.0, su un dispositivo registrato (sempre chiamate col nome di chi
 // usa l'app): i ruoli della persona (`apre`, `coordina`), che il server
-// ricontrolla dalla firma. Non registrato: gli elenchi di prima.
+// ricontrolla dalla firma. Dalla 0.63.0 chi non è registrato non apre e non
+// coordina: niente elenchi di nomi.
 const daPersona = nome => personaDelDispositivo() && personaDelDispositivo().firma === nome;
-export const puoAprire = nome => (daPersona(nome) ? haRuolo('apre') : POSSONO_APRIRE.includes(nome));
-export const coordina = nome => (daPersona(nome) ? haRuolo('coordina') : COORDINANO.includes(nome));
+// Le frasi di chi non può aprire (0.63.0): testi definitivi del Designer
+// (ritorno del 09/12/2026 alle 22:04). Telefono o PC come nelle C19 (R8).
+export const FRASI_APRIRE = {
+  nonRegistrato: 'Per aprire segnalazioni, registra questo telefono.',
+  nonRegistratoPc: 'Per aprire segnalazioni, registra questo PC.',
+  apriImpostazioni: 'Apri le impostazioni',
+  senzaPermesso: 'Non puoi aprire segnalazioni: se ti serve, chiedi a Francesco.',
+  elenco: 'Quelle che toccano a te sono nell\'elenco.',
+};
+export const puoAprire = nome => Boolean(daPersona(nome) && haRuolo('apre'));
+// Dalla 0.63.0 (consegna §8 e §9 B) chi coordina è chi supervisiona le
+// Segnalazioni: chiude, risolve e riapre. Lo dice il server; il ruolo
+// `coordina` resta, ricavato dal livello, per le risposte di prima.
+// Dalla 0.63.0 (§12) chi non è registrato non coordina: niente elenco di nomi.
+export const coordina = nome => Boolean(daPersona(nome) && (haRuolo('coordina') || supervisiona('segnalazioni')));
 
 // Le date dal server sono 14 cifre AAAAMMGGHHMMSS (il server non passa mai al
 // connettore un valore che somigli a una data). A video «GG/MM/AAAA alle HH:MM».
@@ -280,34 +302,79 @@ async function statoAttuale() {
 // che ti servono», senza scorrere).
 let ultimaRilettura = 0;
 
-export async function inCima(el, { pc = false } = {}) {
+export async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   assicuraStile();
   const disegna = async () => {
     if (!configurato() || !io()) { el.innerHTML = ''; return; }
     const { elenco, segnalazioni } = await statoAttuale();
     if (!el.isConnected) return;
-    const mie = toccanoA(segnalazioni, io());
-    // Da PC (dalla 0.54.0): sotto, sempre, «Aperte nei tuoi cantieri»; senza niente
-    // che ti tocchi, sopra c'è il riquadro piccolo «Niente tocca a te».
+    // Da PC (dalla 0.63.0, consegna §11) una zona per volta: «Tocca a te», le
+    // segnalazioni che hai passato tu, «Aperte nei tuoi cantieri». «Niente tocca
+    // a te» lo mette la shell quando nessun modulo ha niente in «Tocca a te».
     if (pc) {
-      el.innerHTML = `${mie.length === 0 ? riquadroNienteToccaATe()
-        : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true })}${riquadroAperteNeiCantieri(segnalazioni, io())}`;
+      if (zona === 'tocca') {
+        const mie = toccanoA(segnalazioni, io());
+        el.innerHTML = mie.length === 0 ? ''
+          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true, titolo: 'Segnalazioni che toccano a te' });
+      } else if (zona === 'girato') {
+        el.innerHTML = riquadroPassateDaTe(passateDa(segnalazioni, io()));
+      } else if (zona === 'cantieri') {
+        el.innerHTML = riquadroAperteNeiCantieri(segnalazioni, io());
+      }
       return;
     }
+    const mie = toccanoA(segnalazioni, io());
     if (mie.length === 0) { el.innerHTML = ''; return; }
     el.innerHTML = riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl });
   };
+  // Da PC le zone sono tre riquadri dello stesso elenco: una lettura dal server
+  // le ridisegna tutte (prima lo rileggeva chi la chiedeva per primo, e gli
+  // altri restavano col vecchio).
+  disegnatori.set(el, disegna);
   await disegna();
   if (configurato() && navigator.onLine && Date.now() - ultimaRilettura > RILETTURA_MINIMA_MS) {
     ultimaRilettura = Date.now();
     try {
       await invio.leggiElenco();
-      if (el.isConnected) await disegna();
+      for (const [dove, ridisegna] of [...disegnatori]) {
+        if (dove.isConnected) await ridisegna();
+        else disegnatori.delete(dove);
+      }
     } catch {
       // Senza rete o col server che non risponde resta l'ultimo elenco letto,
       // con la sua ora: è quello che c'è, e lo si dice.
     }
   }
+  return Boolean(configurato() && io());
+}
+const disegnatori = new Map();
+
+// --- Da PC, «Hai girato tu»: le segnalazioni che hai passato (dalla 0.63.0) ------
+// Consegna §11: «quello che la persona ha passato o girato ad altri e che è
+// ancora aperto, con chi lo ha adesso e da quanti giorni». Dall'elenco che il
+// server già manda (niente dati nuovi): aperte, l'ultimo passo è tuo e ce l'ha
+// un altro. Se dopo di te l'ha passata qualcun altro, l'ultimo passo non è più
+// tuo e qui non c'è: la palla non l'hai più girata tu. Più vecchie in cima.
+export function passateDa(segnalazioni, nome) {
+  if (!nome) return [];
+  return segnalazioni
+    .filter(s => s.stato === 'Aperta' && s.ultimoOperatore === nome && s.toccaA && s.toccaA !== nome)
+    .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
+}
+
+export function riquadroPassateDaTe(passate) {
+  return riquadroRiepilogo({
+    id: 'segnalazioni-passate',
+    titolo: 'Segnalazioni che hai passato',
+    // «Vedi tutte» apre l'elenco già filtrato su «Passate da te».
+    tutte: `${ROTTA}/cantiere?c=&passate=me`,
+    righe: passate.map(s => ({
+      href: `${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}`,
+      titolo: titoloDi(s),
+      sotto: `${etichettaCantiere(s.commessa)} · ${luogo(s)} · tocca a ${s.toccaA}`,
+      giorni: urgenzaDi(s).giorni,
+    })),
+  });
 }
 
 // --- Il riquadro «Tocca a te» (dalla 0.49.0) ------------------------------------
@@ -392,11 +459,20 @@ const titoloAltre = (n, ferme) => (ferme === 0
   ? `${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'}, nessuna ferma`
   : (n === 1 ? 'Un\'altra segnalazione' : `Altre ${n} segnalazioni`));
 
-export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {}) {
+// `titolo`: in Home da PC «Segnalazioni che toccano a te» (Designer, 09/12/2026
+// 20:46: accanto ci sono le fatture, che toccano a te pure loro); altrove «Tocca a te».
+export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false, titolo = 'Tocca a te' } = {}) {
   let visibili = mie;
   let altre = [];
-  // Da PC (`tutte`) c'è lo spazio: tutte le segnalazioni, raggruppate per
-  // cantiere, senza la riga «Altre N segnalazioni» del telefono.
+  // Da PC (`tutte`) c'è lo spazio: le segnalazioni raggruppate per cantiere,
+  // senza la riga «Altre N segnalazioni» del telefono. Dalla 0.63.0 (consegna
+  // §11, punto 2) al massimo MASSIME_RIGHE, le più ferme, e «Vedi tutte (N)»
+  // che apre l'elenco filtrato su «Tocca a te».
+  let vediTutte = '';
+  if (id && tutte && mie.length > MASSIME_RIGHE) {
+    visibili = [...mie].sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b))).slice(0, MASSIME_RIGHE);
+    vediTutte = `<a class="rie-tutte" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me">Vedi tutte</a>`;
+  }
   if (id && !tutte) {
     const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
       .sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b)));
@@ -408,7 +484,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
   return `
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
-        <h2>Tocca a te <span class="segn-conta">${mie.length}</span></h2>
+        <h2>${titolo} <span class="segn-conta">${mie.length}</span></h2>
       </div>
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `
@@ -416,21 +492,13 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false } = {
         <summary><span class="segn-altre-testo"><span class="segn-altre-titolo">${titoloAltre(altre.length, visibili.length)}</span><span class="segn-altre-sigle">${sigle}</span></span><span class="segn-altre-freccia" aria-hidden="true">›</span></summary>
         ${gruppiToccaATe(altre).map(gruppoHtml).join('')}
       </details>` : ''}
+      ${vediTutte}
       ${id ? `<p class="tenue segn-letto">${letto ? fraseElencoAggiornato(letto) : 'Elenco non ancora letto'}</p>` : ''}
     </section>`;
 }
 
-// Da PC, senza segnalazioni che ti toccano (dalla 0.54.0): un riquadro piccolo,
-// alto quanto il suo contenuto, con la spunta (disegnata, con la parola: il
-// colore non è l'unico segno). Il link «N segnalazioni aperte nei tuoi cantieri»
-// della 0.53.0 non c'è più: lo sostituisce l'elenco «Aperte nei tuoi cantieri».
-export function riquadroNienteToccaATe() {
-  return `
-    <section class="segn-tocca segn-niente" id="tocca-a-te-vuoto">
-      <svg class="segn-niente-spunta" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 21l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <h2>Niente tocca a te</h2>
-    </section>`;
-}
+// Da PC, senza segnalazioni che ti toccano: dalla 0.63.0 «Niente tocca a te» lo
+// disegna la shell (core/home.js), perché in «Tocca a te» ci sono anche altri moduli.
 
 // Da PC, in Home sotto «Tocca a te» (dalla 0.54.0): un elenco per cantiere, col
 // nome e il numero di segnalazioni aperte; ogni riga porta all'elenco filtrato
@@ -481,7 +549,7 @@ export function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
@@ -840,14 +908,29 @@ function azzeraFoto() {
   fotoNuove = [];
 }
 
-// `esclusi`: un nome o un elenco (dalla 0.62.0, prova a occhi nuovi, rilievo 43:
-// il menù «deve passare» non offre chi ce l'ha già in carico).
+// `esclusi`: un nome o un elenco. Dalla 0.63.0 (consegna §8, Francesco
+// 09/12/2026: «la segnalazione dovrebbe essere libera con le persone a cui lo
+// si vuole assegnare, indipendentemente da chi è assegnata») il menù «deve
+// passare» offre tutti, compresi chi ce l'ha in carico e chi la passa; il
+// rilievo 43 della 0.62.0 è superato.
 // Dalla 0.62.0 (decisione di Francesco dell'08/12/2026): su un dispositivo
 // registrato i nomi sono quelli del gestionale letti dal server (invio.js,
 // leggiDestinatari); finché non sono stati letti, e sui non registrati, resta
 // l'elenco fisso.
 export function nomiPassaggio() {
   return (personaDelDispositivo() && invio.destinatariSalvati()) || OPERATORI;
+}
+// I supervisori, a cui passa «Lavoro finito» chi non può chiudere (0.63.0, §8):
+// quelli letti dal server (invio.js, leggiDestinatari), che se nessuno
+// supervisiona dà chi amministra. Finché non sono stati letti, e sui non
+// registrati, nessuno: dalla 0.63.0 (§12) non c'è un elenco fisso di nomi.
+export function supervisoriPassaggio() {
+  return (personaDelDispositivo() && invio.supervisoriSalvati()) || [];
+}
+// La data prevista a video: «14/12/2026», da AAAA-MM-GG.
+export function dataPrevistaLeggibile(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 export function opzioniPassaggio(esclusi, segnaposto) {
   const fuori = (Array.isArray(esclusi) ? esclusi : [esclusi]).filter(Boolean);
@@ -877,10 +960,15 @@ function vistaNuova(el) {
   fermaDettatura();
   azzeraFoto();
   if (!puoAprire(io())) {
+    const registrato = Boolean(personaDelDispositivo());
+    const frase = registrato ? FRASI_APRIRE.senzaPermesso
+      : (tipoDispositivo() === 'pc' ? FRASI_APRIRE.nonRegistratoPc : FRASI_APRIRE.nonRegistrato);
     el.innerHTML = `
       <section class="scheda">
         <h2>Nuova segnalazione</h2>
-        <p>Le segnalazioni le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto, Francesco e la Riunione. Se ne vedi una che tocca a te, la trovi nell'elenco.</p>
+        <p id="segn-non-apre">${frase}</p>
+        ${registrato ? '' : `<a class="btn btn-secondario" id="segn-apri-impostazioni" href="#/impostazioni">${FRASI_APRIRE.apriImpostazioni}</a>`}
+        <p>${FRASI_APRIRE.elenco}</p>
       </section>
       <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
     return;
@@ -1078,9 +1166,16 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const aperta = s.stato === 'Aperta';
   const puoAgire = aperta && (s.toccaA === nome || coordina(nome));
   const puoRiaprire = !aperta && coordina(nome);
-  // Dalla 0.62.0 (Francesco, 08/12/2026 23:40; prova, rilievo 42): «Risolto,
-  // chiudi» solo per chi la tiene e per chi amministra; il server lo controlla.
-  const puoChiudere = aperta && (s.toccaA === nome || amministra());
+  // Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
+  // risolvibile, chiudi, solo da me e Paolo»): «Risolto, chiudi» solo per chi
+  // supervisiona le Segnalazioni; il server lo controlla. Chi non può chiudere
+  // ha «Lavoro finito, passa a un supervisore». Fino alla 0.62.0 chiudeva anche
+  // chi la teneva.
+  const puoChiudere = aperta && coordina(nome);
+  const supervisori = puoAgire && !puoChiudere ? supervisoriPassaggio() : [];
+  // Dalla 0.63.0 (§12): senza supervisori (dispositivo non registrato, nessun
+  // elenco di nomi) «Lavoro finito» non si mostra: resta «Passa».
+  const conFinito = supervisori.length > 0;
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
   const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
@@ -1101,6 +1196,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <dl class="segn-dati">
         <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
         ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
+        ${aperta && s.dataPrevista ? `<div><dt>Intervento previsto</dt><dd id="segn-data-prevista">${dataPrevistaLeggibile(s.dataPrevista)}</dd></div>` : ''}
         <div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>
         ${!aperta && s.chiusaDa ? `<div class="segn-dati-largo"><dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd></div>` : ''}
       </dl>
@@ -1130,8 +1226,16 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
-          <select id="a-passa">${opzioniPassaggio([nome, s.toccaA], '— scegli chi —')}</select>
+          <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
+        <div class="campo">
+          <label for="a-data-prevista">${FRASE_DATA_PREVISTA}</label>
+          <input id="a-data-prevista" type="date" value="${scappaHtml(s.dataPrevista || '')}">
+        </div>
+        ${puoChiudere || !conFinito ? '' : `<div class="campo" id="segn-finito-campo">
+          <label for="a-supervisore">${FRASE_SUPERVISORE}</label>
+          <select id="a-supervisore">${opzioniDa(supervisori, '— scegli il supervisore —')}</select>
+        </div>`}
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
       </section>` : '';
   const riapriHtml = puoRiaprire ? `
@@ -1175,7 +1279,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <div class="barra-comandi" id="barra-scheda">
         ${tornaCantiereHtml(' pc-torna')}
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : conFinito ? `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>` : ''}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
     el.innerHTML = `
@@ -1187,7 +1291,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : conFinito ? `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>` : ''}
       </div>` : ''}
     ${riapriHtml}
     ${tornaCantiereHtml('')}
@@ -1277,8 +1381,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // doppio tocco darebbe due passi e, col to do automatico, due to do. Si
   // riaccendono solo se il salvataggio non riesce.
   let inCorso = false;
-  const comandi = () => ['#passa', '#chiudi', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
-  const registra = async (dati, idErrore) => {
+  const comandi = () => ['#passa', '#chiudi', '#finito', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
+  const registra = async (dati, idErrore, { daControllare = false } = {}) => {
     if (inCorso) return;
     inCorso = true;
     comandi().forEach(b => { b.disabled = true; });
@@ -1302,11 +1406,12 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     invio.avvia();
     if (annullabile) {
       // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', daControllare, partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
 
+  const dataScelta = () => (el.querySelector('#a-data-prevista') || {}).value || '';
   if (puoAgire) {
     fermaDettatura = collegaDettatura(el.querySelector('#a-detta'), el.querySelector('#a-testo'), el.querySelector('#a-avviso-detta'));
     collegaFoto(el, 'a-');
@@ -1321,9 +1426,27 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         errore.scrollIntoView({ block: 'center' });
         return;
       }
-      // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti.
-      const todo = todoDelPasso(s.commessa, passaA);
-      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
+      // Il to do va a chi tocca adesso: un secondo task, -02 e seguenti. Dalla
+      // 0.63.0 (consegna §8) la si può ripassare a chi ce l'ha già, per aggiungere
+      // dettagli: resta a lui, con un passaggio nuovo nella storia, senza un to do
+      // in più.
+      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
+    });
+    // «Lavoro finito» (0.63.0, §8 e §10): un passaggio al supervisore scelto,
+    // con la nota. Senza data prevista: il lavoro è fatto, e la data che c'era
+    // si toglie (Designer, 09/12/2026 19:05).
+    el.querySelector('#finito')?.addEventListener('click', () => {
+      const passaA = el.querySelector('#a-supervisore').value;
+      if (!passaA) {
+        const errore = el.querySelector('#errore-azione');
+        errore.textContent = FRASE_SCEGLI_SUPERVISORE;
+        errore.classList.remove('nascosto');
+        errore.scrollIntoView({ block: 'center' });
+        return;
+      }
+      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: '', todo }, 'errore-azione', { daControllare: true });
     });
     el.querySelector('#chiudi')?.addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');
@@ -1471,7 +1594,7 @@ function vistaImpostazioni(el) {
 
 // L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
 const pc = creaVistaPc({
-  ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
+  ROTTA, io, puoAprire, statoAttuale, toccanoA, passateDa, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
   titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
   invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
@@ -1540,6 +1663,8 @@ export default {
     if (configurato()) invio.avvia();
   },
   inCima,
+  // Da PC (dalla 0.63.0) le tre zone della Home: core/home.js.
+  zoneDaPc: ['tocca', 'girato', 'cantieri'],
   // Le pagine che da PC hanno un'altra forma (elenco e scheda affiancati): passando i
   // 1024 px solo queste si ridisegnano. «Nuova» e le impostazioni restano com'erano.
   cambiaConLoSchermo(hash) {

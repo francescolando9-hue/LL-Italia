@@ -14,7 +14,7 @@ import { alCambioDiSchermo } from './schermo.js';
 import { montaBarraModuli } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
-import { ricontrollaAccesso, registrato } from './accesso.js';
+import { avviaRicontrolliAccesso, registrato } from './accesso.js';
 import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
 import { segnalaNonCollegato } from './non-collegato.js';
 import { segnaTecnici } from './tecnico.js';
@@ -23,12 +23,15 @@ import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
 import moduloStatoFatture from '../modules/stato-fatture/index.js';
 import moduloMagazzino from '../modules/magazzino/index.js';
+import moduloSal from '../modules/sal/index.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
 // (`visibile` nel descrittore).
 // Il Magazzino (dalla 0.62.0) in fondo, dopo lo Stato fatture (P4 e H1).
-const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino];
+// Il SAL (dalla 0.63.0) dopo il Magazzino: il Magazzino resta subito dopo lo
+// Stato fatture (P4, Francesco 08/12/2026).
+const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {
@@ -103,22 +106,34 @@ chiediMemoriaPersistente();
 // C19 (Francesco, 09/12/2026): il codice tecnico degli errori nel title, non a video.
 segnaTecnici();
 
-// Chi è questo dispositivo (dalla 0.57.0, specifica identità §5): all'avvio, al
-// massimo ogni 5 minuti, e solo se ha una chiave. Se cambia qualcosa che si
-// vede — moduli, persona, ruoli — la home, la barra e le impostazioni si
-// ridisegnano; le altre pagine restano com'erano fino al prossimo passaggio.
-// (Il ricontrollo parte qui sotto, dopo la barra.)
+// Chi è questo dispositivo (dalla 0.57.0, specifica identità §5), solo se ha
+// una chiave: dalla 0.62.1 all'apertura, al ritorno in primo piano e ogni 2
+// minuti. (Il ricontrollo parte qui sotto, dopo la barra.)
 
 avviaRouter(document.getElementById('vista'));
 
 // Barra laterale dei moduli (0.53.0): si disegna sempre, ma si vede solo da 1024 px.
 const barra = montaBarraModuli(document.getElementById('barra-moduli'), moduli);
-ricontrollaAccesso({
+// Dalla 0.62.1 (consegna 0.63.0 §9 A): la rilettura all'apertura, al ritorno in
+// primo piano e ogni 2 minuti (core/accesso.js). Quando cambia qualcosa si
+// ridisegnano barra, home e impostazioni, e anche la pagina del modulo aperto
+// se quel modulo è stato acceso o spento: uno acceso compare senza ricaricare,
+// uno spento si chiude subito (il server rifiuta comunque le sue richieste).
+let visibiliPrima = moduli.map(m => moduloVisibile(m));
+avviaRicontrolliAccesso({
   alCambio: () => {
     barra.rileggi();
-    if (['', '#/', '#/home', '#/impostazioni'].includes(location.hash) || guardiaRegistrazione((location.hash || '#/').split('?')[0])) ridisegnaRotta();
+    const visibiliOra = moduli.map(m => moduloVisibile(m));
+    const hash = (location.hash || '#/').split('?')[0];
+    const dalModulo = moduli.findIndex(m => hash === `#/${m.id}` || hash.startsWith(`#/${m.id}/`));
+    const cambiatoQui = dalModulo >= 0 && visibiliOra[dalModulo] !== visibiliPrima[dalModulo];
+    visibiliPrima = visibiliOra;
+    if (cambiatoQui || ['', '#/', '#/home', '#/impostazioni'].includes(location.hash) || guardiaRegistrazione(hash)) ridisegnaRotta();
   },
 });
+// Anche le altre strade che cambiano l'accesso (registrazione, invito,
+// gestionale) tengono allineato il confronto.
+window.addEventListener('llitalia:accesso', () => { visibiliPrima = moduli.map(m => moduloVisibile(m)); });
 // La registrazione appena abilitata: la barra si ridisegna con la persona.
 window.addEventListener('llitalia:accesso', () => barra.rileggi());
 // Passando i 1024 px la vista in corso si ridisegna nella forma giusta.

@@ -10,11 +10,17 @@
 // dell'elenco.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { riceviPasso, leggi } from '../src/regole.js';
+import { riceviPasso as riceviPassoVero, leggi } from '../src/regole.js';
 import { creaMemoria } from '../src/memoria.js';
 import { creaNotifiche, destinatarioDi } from '../src/notifiche.js';
 import { creaIscrizioniInMemoria } from '../src/tabelle.js';
 import { generaChiaviVapid } from '../src/webpush.js';
+import { identitaDiPrima } from './identita-di-prima.js';
+
+// Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
+// qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
+const DI_PRIMA = identitaDiPrima();
+const riceviPasso = (d, a, o = {}) => riceviPassoVero(d, a, { identita: DI_PRIMA, ...o });
 
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 const CHIAVI = { ...generaChiaviVapid(), soggetto: 'mailto:app@example.invalid' };
@@ -79,7 +85,7 @@ test('passaggio e riapertura notificano; chiusura no; il titolo viene dalla segn
   await manda(amb, { azione: 'passaggio', passaA: 'Domenico Caminiti', titolo: '' });
   assert.equal(amb.mandate.length, 1);
   assert.equal(amb.mandate[0].messaggio.titolo, 'MAR · Umidità e muffa');
-  await manda(amb, { azione: 'chiusura', operatore: 'Domenico Caminiti', passaA: '' });
+  await manda(amb, { azione: 'chiusura', operatore: 'Paolo Sanzarello', passaA: '' });
   assert.equal(amb.mandate.length, 1, 'la chiusura non notifica');
   await manda(amb, { azione: 'riapertura', passaA: 'Rosario Incarbone' });
   assert.equal(amb.mandate.length, 2);

@@ -22,6 +22,7 @@
 // «Riunione», 0 richieste todo per il passaggio, righe Task sempre 1; sul
 // dispositivo «Riunione» «Tocca a te» conta 2. Nessun errore in console.
 const { nuovoTelefono } = require('./aiuto');
+const { statoRegistrato } = require('./persona-registrata');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -33,6 +34,9 @@ module.exports = {
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni', 'src');
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
+    // Dalla 0.63.0 chi non è registrato non apre: i passi portano l'identità
+    // finta di una persona registrata coi ruoli di prima (la Riunione apre).
+    const DI_PRIMA = (await import(pathToFileURL(path.join(base, '..', 'collaudi', 'identita-di-prima.js')).href)).identitaDiPrima();
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const archivio = creaMemoria();
     const richiesteTodo = [];
@@ -47,7 +51,7 @@ module.exports = {
       if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN });
       if (dati && dati.azione === 'todo') richiesteTodo.push(dati);
       if (dati && ['apertura', 'passaggio', 'chiusura', 'riapertura'].includes(dati.azione) && dati.idClient) passi.set(dati.idClient, dati);
-      return regole.riceviPasso(dati, archivio, { token: TOKEN });
+      return regole.riceviPasso(dati, archivio, { token: TOKEN, identita: DI_PRIMA });
     };
     const righeTask = () => [...archivio.task.values()];
     const segnalazione = titolo => [...archivio.segnalazioni.values()].find(s => s.Titolo === titolo);
@@ -195,6 +199,9 @@ module.exports = {
     registro.controlla('il caso todo_riunione ha la sua frase', /Riunione/.test(todoDelPasso.frase), todoDelPasso.frase);
     registro.controlla('motivo riunione → todo_riunione; senza piano → todo_non_previsto; ok → ok; niente → vuoto',
       todoDelPasso.esiti.join('|') === 'todo_riunione|todo_non_previsto|ok|', todoDelPasso.esiti.join('|'));
+    // Dalla 0.63.0 apre solo un dispositivo registrato: la Riunione registrata
+    // come servizio, coi ruoli «apre» e «riceve» (persone iniziali).
+    await statoRegistrato(s, 'Riunione', { tipo: 'servizio', ruoli: ['apre', 'riceve'] });
     await s.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
     await s.waitForSelector('#commessa, .scheda p');
     registro.controlla('la Riunione vede il modulo di apertura', Boolean(await s.$('#form-nuova')));
@@ -211,6 +218,7 @@ module.exports = {
     const paolo = await nuovoTelefono(browser);
     const p = paolo.pagina;
     await prepara(p, 'Paolo Sanzarello');
+    await statoRegistrato(p, 'Paolo Sanzarello');
     await apri(p, 'Crepa nel cappotto');
     await attendiArchivio(() => righeTask().length === 1, 'to do -01 di Paolo');
     const sua = segnalazione('Crepa nel cappotto');

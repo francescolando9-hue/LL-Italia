@@ -42,25 +42,39 @@ async function serverVero() {
   const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
   const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
   const archivio = creaMemoria();
+  // Dalla 0.63.0 (consegna §12) chiude e riapre solo chi supervisiona da un
+  // dispositivo registrato: niente più elenco di nomi. Le funzioni vere di
+  // identità e accesso, su tabelle in memoria con le persone iniziali; i
+  // telefoni di chi chiude e riapre si registrano (`telefono(…, { registra })`),
+  // gli altri restano non registrati, come prima.
+  const idMod = await import(pathToFileURL(path.join(base, 'identita.js')).href);
+  const { creaAccesso } = await import(pathToFileURL(path.join(base, 'accesso.js')).href);
+  const { creaTelefoniInMemoria, creaTabellaInMemoria } = await import(pathToFileURL(path.join(base, 'tabelle.js')).href);
+  const identita = idMod.creaIdentita({
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+  });
+  const accesso = creaAccesso({ identita, token: TOKEN });
   const s = {
     regole,
     archivio,
+    identita,
     interventi: archivio.interventi,
     forza: null,
     letture: 0,
     segnalazione: idSegnalazione => [...archivio.segnalazioni.values()].find(x => x.IdSegnalazione === idSegnalazione),
   };
   s.risposte = (dati, _n, url) => {
+    if (url.startsWith('/accesso')) return accesso.gestisci(dati);
     if (url.startsWith('/segnalazioni-elenco')) {
       s.letture += 1;
-      return regole.leggi(dati, archivio, { token: TOKEN });
+      return regole.leggi(dati, archivio, { token: TOKEN, identita });
     }
     if (s.forza) { const f = s.forza; s.forza = null; return f; }
-    return regole.riceviPasso(dati, archivio, { token: TOKEN });
+    return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
   };  return s;
 }
 
-async function telefono(browser, app, flow, autore, { conDettatura = 'finta' } = {}) {
+async function telefono(browser, app, flow, autore, { conDettatura = 'finta', registra = null } = {}) {
   const t = await nuovoTelefono(browser);
   if (conDettatura === 'finta') {
     await t.contesto.addInitScript(() => {
@@ -89,6 +103,23 @@ async function telefono(browser, app, flow, autore, { conDettatura = 'finta' } =
     autore,
     segn: { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN },
   });
+  // `registra`: l'identità del server. Il telefono chiede la registrazione e
+  // si abilita per la persona con quel nome, come fa chi amministra.
+  if (registra) {
+    const impronta = await t.pagina.evaluate(async n => {
+      const a = await import('./core/accesso.js');
+      const { idDispositivo } = await import('./core/dispositivo.js');
+      await a.chiamaAccesso('chiedi', { nome: n, tipo: 'telefono', idDispositivo: await idDispositivo() });
+      return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
+    }, `Telefono di ${autore}`);
+    const persona = (await registra.elencoPersone()).find(x => x.nome === autore);
+    const riga = await registra.dispositivo(impronta);
+    await registra.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: persona.id });
+    await t.pagina.evaluate(async () => {
+      await (await import('./core/accesso.js')).aggiornaAccesso();
+      await (await import('./modules/segnalazioni/invio.js')).leggiDestinatari();
+    });
+  }
   return t;
 }
 
@@ -156,7 +187,7 @@ module.exports = {
       errori.push(...nuovo.errori);
 
       registro.titolo('Paolo apre una segnalazione sul 7B di MNG, con una foto, e la passa a Enzo');
-      const paolo = await telefono(browser, app, flow, 'Paolo Sanzarello');
+      const paolo = await telefono(browser, app, flow, 'Paolo Sanzarello', { registra: server.identita });
       telefoni.push(paolo);
       const p = paolo.pagina;
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
@@ -197,7 +228,10 @@ module.exports = {
       registro.dice('campi', Object.keys(apertura));
       registro.controlla('ci sono tutti i campi del contratto', CAMPI_ATTESI.every(c => c in apertura),
         CAMPI_ATTESI.filter(c => !(c in apertura)).join(', ') || 'nessuno mancante');
-      registro.controlla('e nessuno in più', Object.keys(apertura).every(c => CAMPI_ATTESI.includes(c)),
+      // Dalla 0.63.0 (§12) il telefono di Paolo è registrato: in più c'è solo la
+      // firma del dispositivo.
+      const FIRMATO = [...CAMPI_ATTESI, 'firmaDispositivo'];
+      registro.controlla('e nessuno in più (oltre alla firma del dispositivo registrato)', Object.keys(apertura).every(c => FIRMATO.includes(c)) && 'firmaDispositivo' in apertura,
         Object.keys(apertura).filter(c => !CAMPI_ATTESI.includes(c)).join(', ') || 'nessuno');
       registro.controlla('luogo dall’anagrafica: alloggio 7B, piano P7',
         apertura.commessa === 'MNG' && apertura.ambito === 'Alloggio' && apertura.unita === '7B' && apertura.piano === 'P7',
@@ -212,7 +246,7 @@ module.exports = {
       const indiceApertura = flow.stato.ricevuti.indexOf(apertura);
       registro.dice('campi della foto', Object.keys(richiestaFoto));
       registro.controlla('la foto ha esattamente i campi del contratto delle foto',
-        CAMPI_FOTO.every(c => c in richiestaFoto) && Object.keys(richiestaFoto).every(c => CAMPI_FOTO.includes(c)),
+        CAMPI_FOTO.every(c => c in richiestaFoto) && Object.keys(richiestaFoto).every(c => [...CAMPI_FOTO, 'firmaDispositivo'].includes(c)),
         Object.keys(richiestaFoto).join(','));
       registro.controlla('azione foto, idPasso = idClient dell’apertura, idClient suo',
         richiestaFoto.azione === 'foto' && richiestaFoto.idPasso === apertura.idClient
@@ -241,7 +275,8 @@ module.exports = {
       registro.controlla('sul server tocca a Enzo', server.segnalazione(idSegnalazione).ToccaA === 'Enzo Santovito');
 
       registro.titolo('Enzo apre l’app: la trova in cima, senza scorrere');
-      const enzo = await telefono(browser, app, flow, 'Enzo Santovito');
+      // Dalla 0.63.0 apre solo un dispositivo registrato col ruolo «apre».
+      const enzo = await telefono(browser, app, flow, 'Enzo Santovito', { registra: server.identita });
       telefoni.push(enzo);
       const e = enzo.pagina;
       await e.goto(`${app.indirizzo}/index.html#/home`);
@@ -321,8 +356,10 @@ module.exports = {
       registro.controlla('Enzo, che è fra i cinque, vede «Nuova segnalazione»',
         await (async () => { await e.goto(`${app.indirizzo}/index.html#/segnalazioni`); await e.waitForSelector('#aggiorna'); return (await e.$$('#nuova')).length === 1; })());
 
-      registro.titolo('Rosario chiude; non può riaprire');
-      const rosario = await telefono(browser, app, flow, 'Rosario Incarbone');
+      // Dalla 0.63.0 (consegna §8) chiude solo chi supervisiona: Rosario non ha
+      // «Risolto, chiudi», usa «Lavoro finito» verso Paolo, e chiude Paolo.
+      registro.titolo('Rosario: «Lavoro finito» a Paolo, che chiude; Rosario non può riaprire');
+      const rosario = await telefono(browser, app, flow, 'Rosario Incarbone', { registra: server.identita });
       telefoni.push(rosario);
       const r = rosario.pagina;
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
@@ -334,20 +371,36 @@ module.exports = {
         await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       }
       await r.waitForSelector('#segn-azioni');
+      registro.controlla('Rosario non ha «Risolto, chiudi» ma «Lavoro finito»',
+        (await r.$$('#chiudi')).length === 0 && /Lavoro finito/.test(await r.innerText('#finito')));
       await r.fill('#a-testo', 'Sifone sostituito');
       const primaR = server.interventi.length;
-      await r.click('#chiudi');
-      await attendiServer(() => server.interventi.length === primaR + 1, 'chiusura arrivata');
-      registro.controlla('sul server è chiusa, chiusa da Rosario, e non tocca più a nessuno',
+      await r.selectOption('#a-supervisore', 'Paolo Sanzarello');
+      await r.click('#finito');
+      await attendiServer(() => server.interventi.length === primaR + 1, 'passaggio a Paolo arrivato', 30000);
+      registro.controlla('al server arriva un passaggio a Paolo, la segnalazione resta aperta',
+        server.interventi.at(-1).Azione === 'passaggio' && server.interventi.at(-1).PassaA === 'Paolo Sanzarello'
+        && server.segnalazione(idSegnalazione).Stato !== 'Chiusa');
+      await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
+      await aiuto.attendi(p, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco di Paolo prima della chiusura');
+      await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
+      await p.waitForSelector('#chiudi');
+      const primaChiusura = server.interventi.length;
+      await p.click('#chiudi');
+      await attendiServer(() => server.interventi.length === primaChiusura + 1, 'chiusura arrivata');
+      registro.controlla('sul server è chiusa, chiusa da Paolo, e non tocca più a nessuno',
         server.segnalazione(idSegnalazione).Stato === 'Chiusa'
-        && server.segnalazione(idSegnalazione).ChiusaDa === 'Rosario Incarbone'
+        && server.segnalazione(idSegnalazione).ChiusaDa === 'Paolo Sanzarello'
         && !server.segnalazione(idSegnalazione).ToccaA);
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni`);
       await aiuto.attendi(r, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco riletto');
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       await r.waitForSelector('#segn-stato');
+      // Dalla 0.63.0 la scheda di Rosario si rilegge dopo la chiusura di Paolo: si aspetta.
+      await aiuto.attendi(r, () => /Chiusa/.test(document.querySelector('#segn-stato').innerText), 'scheda di Rosario chiusa', 15000).catch(() => {});
       registro.controlla('Rosario la vede chiusa e senza «Riapri»',
-        /Chiusa/.test(await r.innerText('#segn-stato')) && (await r.$$('#segn-riapri')).length === 0);
+        /Chiusa/.test(await r.innerText('#segn-stato')) && (await r.$$('#segn-riapri')).length === 0,
+        `stato «${await r.innerText('#segn-stato')}» · riapri ${(await r.$$('#segn-riapri')).length}`);
 
       registro.titolo('Paolo la riapre e la ripassa a Rosario');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
@@ -372,9 +425,10 @@ module.exports = {
       registro.controlla('nessun «Nuova segnalazione» per Giovanni', (await giovanni.pagina.$$('#nuova')).length === 0);
       await giovanni.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
       await giovanni.pagina.waitForSelector('h2');
-      registro.controlla('e la pagina dice chi le apre',
-        // Dalla 0.55.0 anche la Riunione (collaudo 47).
-        /le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto, Francesco e la Riunione/i.test(await giovanni.pagina.innerText('body')));
+      // Dalla 0.63.0 nessun elenco di nomi: Giovanni, non registrato, legge
+      // che le segnalazioni si aprono da un dispositivo registrato (collaudo 77).
+      registro.controlla('e la pagina dice di registrare il telefono, con «Apri le impostazioni», senza nomi',
+        await (async () => { const b = await giovanni.pagina.innerText('body'); return b.includes('Per aprire segnalazioni, registra questo telefono.') && b.includes('Apri le impostazioni') && !/le aprono Paolo/i.test(b); })());
 
       // Correzione di Francesco del 20/11/2026 (0.43.1): «No le segnalazioni
       // devo poterle aprire anche io» e «Aggiungi anche Florin e Roberto
@@ -382,7 +436,7 @@ module.exports = {
       // niente pulsante per loro, e il server avrebbe risposto 403.
       registro.titolo('Florin e Roberto: il pulsante c’è');
       for (const nome of ['Florin Zaharia', 'Roberto Borinschi']) {
-        const t = await telefono(browser, app, flow, nome);
+        const t = await telefono(browser, app, flow, nome, { registra: server.identita });
         telefoni.push(t);
         await t.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni`);
         await t.pagina.waitForSelector('#aggiorna');
@@ -390,7 +444,7 @@ module.exports = {
       }
 
       registro.titolo('Francesco apre: il pulsante c’è e il server accetta');
-      const francesco = await telefono(browser, app, flow, 'Francesco Lando');
+      const francesco = await telefono(browser, app, flow, 'Francesco Lando', { registra: server.identita });
       telefoni.push(francesco);
       const f = francesco.pagina;
       await f.goto(`${app.indirizzo}/index.html#/segnalazioni`);
@@ -433,20 +487,22 @@ module.exports = {
         && server.segnalazione(aperturaF.IdSegnalazione).ToccaA === 'Francesco Lando',
         JSON.stringify({ a: aperturaF.Azione, o: aperturaF.Operatore }));
       registro.controlla('nessun rifiuto in coda', (await f.$$('#segn-rifiutati')).length === 0);
-      // Chi apre e chi riapre stanno scritti in due posti: nell'app, per non
-      // mostrare un pulsante che porta a un rifiuto, e nelle funzioni, dove
-      // sono la regola. Una correzione fatta in un posto solo deve dare rosso.
+      // Chi apre sta scritto in due posti: nell'app, per non mostrare un
+      // pulsante che porta a un rifiuto, e nelle funzioni, dove è la regola.
+      // Una correzione fatta in un posto solo deve dare rosso. Chi riapre e
+      // chiude non ha più un elenco di nomi (0.63.0, consegna §12): né l'app
+      // né le funzioni devono averlo.
       const nellApp = await f.evaluate(async () => {
         const m = await import('./modules/segnalazioni/impostazioni.js');
         return { aprono: m.POSSONO_APRIRE, coordinano: m.COORDINANO };
       });
-      registro.controlla('app e funzioni hanno lo stesso elenco di chi apre e di chi riapre',
-        JSON.stringify(nellApp.aprono) === JSON.stringify(server.regole.POSSONO_APRIRE)
-        && JSON.stringify(nellApp.coordinano) === JSON.stringify(server.regole.COORDINANO),
+      registro.controlla('né l\'app né le funzioni hanno un elenco di chi apre o di chi coordina (0.63.0)',
+        nellApp.aprono === undefined && server.regole.POSSONO_APRIRE === undefined
+        && nellApp.coordinano === undefined && server.regole.COORDINANO === undefined,
         JSON.stringify(nellApp.aprono));
 
       registro.titolo('Foto senza limite (12); senza «Detta» resta la tastiera');
-      const domenico = await telefono(browser, app, flow, 'Domenico Caminiti', { conDettatura: 'assente' });
+      const domenico = await telefono(browser, app, flow, 'Domenico Caminiti', { conDettatura: 'assente', registra: server.identita });
       telefoni.push(domenico);
       const d = domenico.pagina;
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
@@ -525,7 +581,13 @@ module.exports = {
       await aiuto.attendi(d, () => document.querySelectorAll('#a-anteprime img').length === 1, 'anteprima della foto della chiusura', 60000);
       const richiestePrimaRifiuto = flow.stato.ricevuti.length;
       const fotoPrimaRifiuto = server.segnalazione(comune.IdSegnalazione).NumeroFoto;
-      await d.click('#chiudi');
+      // Dalla 0.63.0 Domenico non chiude: non supervisiona (consegna §8). È
+      // registrato, perché apre (chi non è registrato non apre più); il rifiuto
+      // si prova su «Passa».
+      registro.controlla('Domenico, registrato senza Supervisiona, non ha «Risolto, chiudi»',
+        (await d.$$('#chiudi')).length === 0);
+      await d.selectOption('#a-passa', 'Paolo Sanzarello');
+      await d.click('#passa');
       await d.waitForSelector('#segn-rifiutati', { timeout: 60000 });
       // Con un guasto la foto non arriva: l'attesa scade e lo dicono i controlli qui sotto,
       // invece di fermare il collaudo.
@@ -537,11 +599,11 @@ module.exports = {
       await d.waitForSelector('#segn-rifiutati');
       const rifiutati = await d.innerText('#segn-rifiutati');
       const dopoRifiuto = flow.stato.ricevuti.slice(richiestePrimaRifiuto).filter(x => x && x.azione);
-      const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'chiusura');
+      const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'passaggio');
       registro.controlla('il passo va fra i «Non registrati», con la frase giusta, e non in errore',
         /la segnalazione era già chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
-      registro.controlla('«già chiusa»: la segnalazione esiste, e la foto della chiusura parte lo stesso, dopo il passo, col suo idPasso',
-        dopoRifiuto.map(x => x.azione).join(',') === 'chiusura,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
+      registro.controlla('«già chiusa»: la segnalazione esiste, e la foto del passo parte lo stesso, dopo il passo, col suo idPasso',
+        dopoRifiuto.map(x => x.azione).join(',') === 'passaggio,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
         && server.interventi.at(-1).Testo === chiusuraRifiutata.idClient, dopoRifiuto.map(x => x.azione).join(' → '));
       registro.controlla('fra i «Non registrati» resta solo il passo, non la foto',
         (await d.$$('#segn-rifiutati li')).length === 1 && !/Foto non mandata/.test(rifiutati), rifiutati.replace(/\s+/g, ' '));
@@ -668,7 +730,10 @@ module.exports = {
         testo: 'Infiltrazione dal terrazzo condominiale sopra il vano scala, da verificare con la pioggia',
         commessa: 'MNG', ambito: 'Parte comune', piano: '', unita: '', parteComune: 'Tutto l\'edificio',
         dataIntervento: '2026-12-01T09:00:00+01:00', idDispositivo: 'dispositivo-045', versioneApp: '0.45.0', foto: [],
-      }, server.archivio, { token: TOKEN });
+      // Dalla 0.63.0 un telefono non registrato non apre: qui l'identità finta
+      // di un Paolo registrato (funzioni/collaudi/identita-di-prima.js), perché
+      // si prova la regola del titolo, non chi apre.
+      }, server.archivio, { token: TOKEN, identita: (await import(pathToFileURL(path.join(__dirname, '..', 'funzioni', 'collaudi', 'identita-di-prima.js')).href)).identitaDiPrima() });
       registro.controlla('un’apertura di una 0.45.0, senza titolo, il server la accetta', vecchiaApp.stato === 200, JSON.stringify(vecchiaApp));
       const aperteServer = [...server.archivio.segnalazioni.values()].filter(x => x.Stato === 'Aperta');
       const attesiCantieri = {};

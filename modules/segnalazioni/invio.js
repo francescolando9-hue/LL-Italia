@@ -40,7 +40,7 @@ export const RIFIUTI_DEFINITIVI = {
   operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.',
   // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
-  chiusura_non_ammessa: 'Non chiusa: la chiude solo chi la tiene o chi amministra. Passala a chi deve chiuderla.',
+  chiusura_non_ammessa: 'Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».',
   destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.',
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
@@ -197,6 +197,8 @@ export async function corpoInvio(record, impostazioni, dispositivo, versione) {
     // coda da una 0.45.0 non ce l'ha e parte con ''. Le funzioni di prima lo
     // ignorano.
     titolo: record.titolo || '',
+    // Dalla 0.63.0: la data prevista, solo se c'è (le funzioni di prima la ignorano).
+    ...(record.dataPrevista ? { dataPrevista: record.dataPrevista } : {}),
     testo: record.testo || '',
     commessa: record.commessa || '',
     ambito: record.ambito || '',
@@ -365,6 +367,17 @@ export function leggiElenco() {
 // dispositivi non registrati. L'ultimo elenco letto resta sul dispositivo, così
 // il menù c'è anche senza rete.
 const CHIAVE_DESTINATARI = 'llitalia.segnalazioni.destinatari';
+// Dalla 0.63.0 (§8): i supervisori, a cui si passa «Lavoro finito». Letti con i
+// destinatari, salvati accanto.
+const CHIAVE_SUPERVISORI = 'llitalia.segnalazioni.supervisori';
+export function supervisoriSalvati() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_SUPERVISORI));
+    return Array.isArray(v) && v.every(n => typeof n === 'string') ? v : null;
+  } catch {
+    return null;
+  }
+}
 export function destinatariSalvati() {
   try {
     const v = JSON.parse(localStorage.getItem(CHIAVE_DESTINATARI));
@@ -386,6 +399,9 @@ export async function leggiDestinatari() {
     const dati = await risposta.json();
     if (dati && Array.isArray(dati.nomi)) {
       try { localStorage.setItem(CHIAVE_DESTINATARI, JSON.stringify(dati.nomi)); } catch { /* resta l'ultimo */ }
+      if (Array.isArray(dati.supervisori)) {
+        try { localStorage.setItem(CHIAVE_SUPERVISORI, JSON.stringify(dati.supervisori)); } catch { /* resta l'ultimo */ }
+      }
     }
   } catch { /* senza risposta resta l'ultimo elenco letto */ }
   return destinatariSalvati();

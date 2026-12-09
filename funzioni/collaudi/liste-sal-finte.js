@@ -1,0 +1,162 @@
+// Le liste del SAL finte, per i collaudi (dalla 0.63.0). DATI INVENTATI:
+// fornitori, voci, quantità e prezzi non vengono da nessun archivio.
+//
+// `chiama(indirizzo, { metodo, corpo })` risponde come il REST di SharePoint in
+// `nometadata` a quello che manda src/liste-sal.js: elenco dei campi, righe con
+// `$select`, `$filter` (eq fra apici, or, parentesi), `$orderby` su ID, `$top`
+// e `$skiptoken` (`Paged=TRUE&p_ID=…`); POST di una riga nuova. Conta le
+// richieste e sa rispondere 403 o senza una colonna, per i casi che falliscono.
+
+// Le colonne delle gemelle come le crea il giro (ModuloAppSal.psm1, commit
+// 4ac2497 del ramo modulo-app di GiroSal), più quelle di sistema.
+export const COLONNE = {
+  ConteggiSalProva: ['ID', 'Title', 'Fornitore', 'FornitoreRif', 'Commessa', 'SerieSal', 'NumeroSal', 'PeriodoDa', 'PeriodoA', 'Arrivato', 'Stato', 'MotivoStato',
+    'TotaleDichiarato', 'TotaleRicalcolato', 'RigheVerdi', 'RigheGialle', 'RigheRosse', 'FileConteggio', 'BozzaSal', 'GiratoA', 'UltimoGiro', 'Created', 'Modified'],
+  RigheConteggiSalProva: ['ID', 'Title', 'ChiaveConteggio', 'VoceFornitore', 'VoceDizionario', 'Fase', 'Attivita', 'Lavorazione', 'Posizione', 'Scala', 'Piano', 'Unita', 'UM',
+    'QuantitaDichiarata', 'QuantitaGiaContabilizzata', 'QuantitaProgetto', 'FonteQuantita', 'PrezzoDichiarato', 'PrezzoRiferimento', 'FontePrezzo', 'DocumentoPrezzo',
+    'ImportoDichiarato', 'ImportoRicalcolato', 'Esito', 'MotivoEsito', 'RigaSospesa', 'Created', 'Modified'],
+  RichiesteGiroSalProva: ['ID', 'Title', 'Tipo', 'RichiestaDa', 'Richiesta', 'Stato', 'Esito', 'Created', 'Modified'],
+  ValidazioniSalProva: ['ID', 'Title', 'ChiaveRiga', 'IdPersona', 'Persona', 'Esito', 'Nota', 'Quando', 'GiratoDa', 'GiratoIl', 'Dispositivo', 'Created', 'Modified'],
+};
+
+export const CHIAVE_A = 'FornitoreProvaAlfa/202612091948ConteggioProva1.xlsx|SNZ2.2';
+export const CHIAVE_B = 'FornitoreProvaBeta/202612091950ConteggioProva2.xlsx|MNG';
+export const CHIAVE_SOSPESO = 'FornitoreProvaGamma/202612091952ConteggioProva3.xlsx|';
+// Il resoconto del Sospeso (dalla 0.63.0 si mostra per intero): più righe e
+// più di 2000 caratteri, DATI INVENTATI.
+export const MOTIVO_SOSPESO = [
+  'Foglio senza cantiere: la commessa non si ricava né dal nome del file né dalle voci.',
+  '',
+  'Cosa non torna:',
+  ...Array.from({ length: 24 }, (_, i) => `- voce di prova ${i + 1}: dichiarati ${(i + 1) * 10} m² a 12,50 €/m², nel listino di prova 12,00 €/m²; differenza ${(i + 1) * 5} €.`),
+  '',
+  'Scelte possibili: 1) il fornitore manda il foglio col cantiere; 2) si assegna a mano la commessa; 3) si scarta il foglio.',
+  'Fine del resoconto di prova.',
+].join('\n');
+export const CHIAVE_EMESSO = 'FornitoreProvaAlfa/202611161000ConteggioProva0.xlsx|SNZ2.2';
+
+// Una riga inventata del conteggio `chiave`, numero `n`.
+function riga(chiave, n, esito, extra = {}) {
+  const q = 10 * n;
+  const prezzo = 12.5 + n;
+  return {
+    Title: `${chiave}|${n}`, ChiaveConteggio: chiave, VoceFornitore: `Voce di prova numero ${n}`, VoceDizionario: `Lavorazione di prova ${n}`,
+    Fase: n % 2 ? 'Strutture' : 'Murature', Attivita: n % 2 ? 'Pilastri' : 'Tramezzi', Lavorazione: 'N/D', Posizione: `Scala A, piano ${n}`,
+    Scala: 'N/D', Piano: 'N/D', Unita: 'N/D', UM: 'm²',
+    QuantitaDichiarata: q, QuantitaGiaContabilizzata: n === 1 ? 50 : 0, QuantitaProgetto: null, FonteQuantita: n % 3 === 0 ? 'non nel modello' : '',
+    PrezzoDichiarato: prezzo, PrezzoRiferimento: esito === 'Verde' ? prezzo : prezzo - 1, FontePrezzo: 'SchedaFornitore', DocumentoPrezzo: 'Scheda di prova',
+    ImportoDichiarato: q * prezzo, ImportoRicalcolato: q * (esito === 'Verde' ? prezzo : prezzo - 1),
+    Esito: esito, MotivoEsito: esito === 'Verde' ? '' : 'prezzo sopra il riferimento del 4 %', RigaSospesa: '',
+    ...extra,
+  };
+}
+
+export function datiSalInventati() {
+  const d = { ConteggiSalProva: [], RigheConteggiSalProva: [], RichiesteGiroSalProva: [], ValidazioniSalProva: [] };
+  let id = 1;
+  const conteggio = (chiave, campi) => d.ConteggiSalProva.push({
+    ID: id++, Title: chiave, Fornitore: '', Commessa: chiave.split('|')[1], SerieSal: 'Serie di prova', NumeroSal: 1,
+    PeriodoDa: '2026-11-01T12:00:00Z', PeriodoA: '2026-11-30T12:00:00Z', Arrivato: '2026-12-09T18:48:00Z', MotivoStato: '',
+    FileConteggio: `Archivio/${chiave.split('|')[0]}`, BozzaSal: '', UltimoGiro: '2026-12-09T18:58:00Z', ...campi,
+  });
+  const righe = (chiave, esiti, extra = () => ({})) => esiti.forEach((e, i) => d.RigheConteggiSalProva.push({ ID: id++, ...riga(chiave, i + 1, e, extra(i + 1)) }));
+  // A: 6 righe, 4 verdi e 2 gialle; la 2 ha la quantità di progetto.
+  conteggio(CHIAVE_A, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Verificato', NumeroSal: 3, TotaleDichiarato: 1000, TotaleRicalcolato: 980, RigheVerdi: 4, RigheGialle: 2, RigheRosse: 0 });
+  righe(CHIAVE_A, ['Verde', 'Verde', 'Giallo', 'Verde', 'Giallo', 'Verde'], n => (n === 2 ? { QuantitaProgetto: 120, FonteQuantita: 'Snz22QuantitaProgettoProvaClaude.csv' } : {}));
+  // B: 3 righe verdi.
+  conteggio(CHIAVE_B, { Fornitore: 'Fornitore Prova Beta', Stato: 'Verificato', NumeroSal: 1, TotaleDichiarato: 500, TotaleRicalcolato: 500, RigheVerdi: 3, RigheGialle: 0, RigheRosse: 0 });
+  righe(CHIAVE_B, ['Verde', 'Verde', 'Verde']);
+  // Un conteggio fermo intero (senza commessa, senza righe) e uno già emesso.
+  conteggio(CHIAVE_SOSPESO, { Fornitore: 'Fornitore Prova Gamma', Commessa: '', Stato: 'Sospeso', MotivoStato: MOTIVO_SOSPESO, RigheVerdi: 0, RigheGialle: 0, RigheRosse: 0 });
+  conteggio(CHIAVE_EMESSO, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Emesso', NumeroSal: 2, RigheVerdi: 1, RigheGialle: 0, RigheRosse: 0 });
+  righe(CHIAVE_EMESSO, ['Verde']);
+  return d;
+}
+
+// --- Un interprete del poco OData che serve ------------------------------------
+function chiusa(s) {
+  let p = 0; let dentro = false;
+  for (let i = 0; i < s.length; i += 1) {
+    if (s[i] === '\'') dentro = !dentro;
+    if (dentro) continue;
+    if (s[i] === '(') p += 1;
+    if (s[i] === ')') { p -= 1; if (p === 0) return i; }
+  }
+  return -1;
+}
+function dividi(s, op) {
+  const parti = []; let p = 0; let da = 0; let dentro = false;
+  for (let i = 0; i < s.length; i += 1) {
+    if (s[i] === '\'') dentro = !dentro;
+    if (dentro) continue;
+    if (s[i] === '(') p += 1;
+    if (s[i] === ')') p -= 1;
+    if (p === 0 && s.startsWith(op, i)) { parti.push(s.slice(da, i)); da = i + op.length; i += op.length - 1; }
+  }
+  parti.push(s.slice(da));
+  return parti;
+}
+function valuta(espr, riga) {
+  const s = espr.trim();
+  if (s.startsWith('(') && chiusa(s) === s.length - 1) return valuta(s.slice(1, -1), riga);
+  for (const op of [' or ', ' and ']) {
+    const parti = dividi(s, op);
+    if (parti.length > 1) return op === ' or ' ? parti.some(p => valuta(p, riga)) : parti.every(p => valuta(p, riga));
+  }
+  const m = /^([A-Za-z_]+)\s+eq\s+'((?:[^']|'')*)'$/.exec(s);
+  if (!m) throw Object.assign(new Error(`filtro non capito: ${s}`), { stato: 400 });
+  return String(riga[m[1]] ?? '') === m[2].replace(/''/g, "'");
+}
+
+export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE } = {}) {
+  const stato = {
+    richieste: [], // ogni indirizzo chiamato, col metodo
+    negata: '', // nome di una lista che risponde 403
+    scritturaNegata: '', // nome di una lista che rifiuta le scritture
+    senza: null, // { lista, colonna } tolta
+    pagina: 500,
+  };
+  let prossimoId = 10000;
+  async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
+    stato.richieste.push(`${metodo} ${indirizzo}`);
+    const u = new URL(indirizzo);
+    const m = /getbytitle\('([^']+)'\)\/(fields|items)$/.exec(decodeURIComponent(u.pathname));
+    if (!m) throw Object.assign(new Error(`indirizzo non capito: ${indirizzo}`), { stato: 400 });
+    const [, lista, cosa] = m;
+    if (!dati[lista]) throw Object.assign(new Error(`SharePoint GET 404 lista ${lista}`), { stato: 404 });
+    if (stato.negata === lista) throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
+    const cols = colonne[lista].filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
+    if (cosa === 'fields') return { value: cols.map(c => ({ InternalName: c })) };
+    if (metodo === 'POST') {
+      if (stato.scritturaNegata === lista) throw Object.assign(new Error('SharePoint POST 403'), { stato: 403 });
+      const fuori = Object.keys(corpo).filter(k => !cols.includes(k));
+      if (fuori.length) throw Object.assign(new Error(`SharePoint POST 400 colonne ${fuori.join(',')}`), { stato: 400 });
+      const nuova = { ID: prossimoId++, ...corpo };
+      dati[lista].push(nuova);
+      return nuova;
+    }
+    const q = u.searchParams;
+    let righe = [...dati[lista]];
+    const filtro = q.get('$filter');
+    if (filtro) righe = righe.filter(r => valuta(filtro, r));
+    const ordine = q.get('$orderby') || 'ID asc';
+    righe.sort((a, b) => (ordine.endsWith('desc') ? b.ID - a.ID : a.ID - b.ID));
+    const salto = q.get('$skiptoken');
+    if (salto) {
+      const dopo = Number(/p_ID=(\d+)/.exec(salto)[1]);
+      righe = righe.filter(r => (ordine.endsWith('desc') ? r.ID < dopo : r.ID > dopo));
+    }
+    const top = Math.min(Number(q.get('$top') || 100), stato.pagina);
+    const pagina = righe.slice(0, top);
+    const sel = (q.get('$select') || '').split(',').filter(Boolean);
+    const value = pagina.map(r => Object.fromEntries(sel.map(c => [c, r[c] === undefined ? null : r[c]])));
+    const risposta = { value };
+    if (righe.length > top) {
+      const resto = new URL(indirizzo);
+      resto.searchParams.set('$skiptoken', `Paged=TRUE&p_ID=${pagina[pagina.length - 1].ID}`);
+      risposta['odata.nextLink'] = resto.toString();
+    }
+    return risposta;
+  }
+  return { chiama, stato, dati };
+}

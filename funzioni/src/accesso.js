@@ -38,9 +38,12 @@ import { tokenValido } from './regole.js';
 import {
   nuovoCodice, firmaDi, idPersonaDa, MODULI, RUOLI, TIPI_PERSONA, TIPI_DISPOSITIVO, ID_DISPOSITIVO, IMPRONTA, CODICE, ID_PERSONA,
 } from './identita.js';
+import {
+  livelliNonValidi, livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, cosaCambia, CASELLE, LIVELLI_DEL_MODULO,
+} from './livelli.js';
 
-export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
-const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito'];
+export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'conferma', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
+const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'conferma', 'interruttore', 'registro', 'invita', 'annullaInvito'];
 export const SCADENZA_INVITO_MS = 15 * 60 * 1000;
 // Quanto indietro si leggono le tabelle degli inviti (0.59.0, consegna punto 4).
 export const LETTURA_INVITI_MS = 30 * 24 * 60 * 60 * 1000;
@@ -86,6 +89,9 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       } : null,
       moduli: c.moduli,
       ruoli: c.ruoli,
+      livelli: c.livelli,
+      caselle: c.caselle,
+      supervisiona: c.supervisiona,
       statoFatture: c.statoFatture,
       // Dalla 0.60.0: la tessera dello Stato fatture si vede anche a chi valida.
       validaFatture: c.validaFatture,
@@ -137,7 +143,10 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
   // interrompe»): se la persona non ce l'ha acceso, si accende, e si scrive.
   async function conservaStatoFatture(riga, p, chi) {
     if (!riga.LeggevaStatoFatture || p.moduli.includes('stato-fatture')) return '';
-    await identita.salvaPersona({ ...p, moduli: [...p.moduli, 'stato-fatture'] });
+    // Una persona non ancora convertita resta coi moduli e i ruoli di prima.
+    await identita.salvaPersona(p.convertita
+      ? { ...p, livelli: { ...p.livelli, 'stato-fatture': 'vede' }, scriviLivelli: true }
+      : { ...p, moduli: [...p.moduliDiPrima, 'stato-fatture'], ruoli: p.ruoliDiPrima });
     await identita.registra(chi, 'modulo', firmaDi(p), `Stato fatture acceso: il dispositivo «${riga.Nome || riga.NomeDichiarato || ''}» lo leggeva già`);
     return 'stato-fatture';
   }
@@ -164,12 +173,17 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
       inAttesa: tutte.filter(r => posto(r) === 'in-attesa').map(r => vistaDispositivo(r, perId)).sort(piuNuove),
       daAssegnare: abilitati.filter(r => !perId.has(r.Persona)).map(r => vistaDispositivo(r, perId)).sort(piuNuove),
       revocati: tutte.filter(r => posto(r) === 'revocati').map(r => vistaDispositivo(r, perId)).sort(piuNuove),
-      persone: persone.map(p => ({
+      // «Cosa cambia coi livelli nuovi» (dalla 0.63.0): per chi non è ancora
+      // stato salvato col gestionale nuovo, calcolato dai suoi Moduli e Ruoli veri.
+      persone: persone.map(({ moduliDiPrima, ruoliDiPrima, ...p }) => ({
         ...p, firma: firmaDi(p),
+        cosaCambia: p.convertita || !p.attiva ? [] : cosaCambia({ moduli: moduliDiPrima, ruoli: ruoliDiPrima, tipo: p.tipo }),
         dispositivi: abilitati.filter(r => r.Persona === p.id).map(r => vistaDispositivo(r, perId)).sort(piuNuove),
       })).sort((a, b) => a.firma.localeCompare(b.firma, 'it', { sensitivity: 'base' })),
       moduli: MODULI,
       ruoli: RUOLI,
+      livelliDelModulo: LIVELLI_DEL_MODULO,
+      caselle: CASELLE,
       soloRegistrati: await identita.soloRegistrati(),
       senzaRegistrazione: await identita.elencoSenzaRegistrazione(),
       // Gli inviti aperti (dalla 0.58.0): mai l'invito, solo il suo id.
@@ -237,10 +251,29 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     if (!NOME_PERSONA.test(nome)) return risposta(400, { esito: 'payload_incompleto', campo: 'nome' });
     if (!UFFICIO.test(ufficio)) return risposta(400, { esito: 'payload_incompleto', campo: 'ufficio' });
     if (!TIPI_PERSONA.includes(p.tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
-    if (!Array.isArray(p.moduli) || p.moduli.some(m => !MODULI.includes(m))) return risposta(400, { esito: 'payload_incompleto', campo: 'moduli' });
-    if (!Array.isArray(p.ruoli) || p.ruoli.some(r => !RUOLI.includes(r))) return risposta(400, { esito: 'payload_incompleto', campo: 'ruoli' });
+    // Dalla 0.63.0 il gestionale manda livelli e caselle (§9 B); le app di prima
+    // mandano ancora moduli e ruoli, che si traducono in livelli con la stessa
+    // tabella della conversione.
+    let livelli;
+    let caselle;
+    // Chi manda i moduli o i ruoli parla come le app di prima, anche se nel corpo
+    // ci sono i livelli letti dall'elenco: valgono i moduli e i ruoli.
+    if (p.livelli !== undefined && p.moduli === undefined && p.ruoli === undefined) {
+      const campo = livelliNonValidi(p.livelli, p.caselle);
+      if (campo) return risposta(400, { esito: 'payload_incompleto', campo });
+      livelli = { ...p.livelli };
+      caselle = [...new Set(p.caselle)];
+    } else {
+      if (!Array.isArray(p.moduli) || p.moduli.some(m => !MODULI.includes(m))) return risposta(400, { esito: 'payload_incompleto', campo: 'moduli' });
+      if (!Array.isArray(p.ruoli) || p.ruoli.some(r => !RUOLI.includes(r))) return risposta(400, { esito: 'payload_incompleto', campo: 'ruoli' });
+      livelli = livelliDaRuoli({ moduli: p.moduli, ruoli: p.ruoli });
+      caselle = caselleDaRuoli(p.ruoli);
+    }
     if (p.filtroFatture) return risposta(409, { esito: 'filtro_non_attivo' });
-    const nuova = { nome, ufficio, tipo: p.tipo, moduli: [...new Set(p.moduli)], ruoli: [...new Set(p.ruoli)], filtroFatture: '', attiva: p.attiva !== false };
+    const { moduli, ruoli } = ruoliDaLivelli(livelli, caselle);
+    const nuova = {
+      nome, ufficio, tipo: p.tipo, moduli, ruoli, livelli, caselle, scriviLivelli: true, filtroFatture: '', attiva: p.attiva !== false,
+    };
     const tutte = await identita.elencoPersone();
     let prima = null;
     if (p.id) {
@@ -263,14 +296,40 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     if (prima && prima.attiva && !nuova.attiva) await annullaApertiDi(id, firmaDi(nuova), chi, 'persona disattivata');
     const cosa = !prima ? 'nuova persona'
       : [
-        ...MODULI.filter(m => prima.moduli.includes(m) !== nuova.moduli.includes(m)).map(m => `${m} ${nuova.moduli.includes(m) ? 'acceso' : 'spento'}`),
-        ...RUOLI.filter(r => prima.ruoli.includes(r) !== nuova.ruoli.includes(r)).map(r => `${r} ${nuova.ruoli.includes(r) ? 'sì' : 'no'}`),
+        ...MODULI.filter(m => (prima.livelli[m] || '') !== (nuova.livelli[m] || '')).map(m => (nuova.livelli[m] ? `${m} ${nuova.livelli[m]}` : `${m} spento`)),
+        ...CASELLE.filter(x => prima.caselle.includes(x) !== nuova.caselle.includes(x)).map(x => `${x} ${nuova.caselle.includes(x) ? 'sì' : 'no'}`),
+        ...(!prima.convertita ? ['livelli nuovi'] : []),
         ...(prima.attiva !== nuova.attiva ? [nuova.attiva ? 'riattivata' : 'disattivata'] : []),
         ...(firmaDi(prima) !== firmaDi(nuova) ? [`era «${firmaDi(prima)}»`] : []),
         ...(prima.tipo !== nuova.tipo ? [`tipo ${nuova.tipo}`] : []),
       ].join(', ') || 'nessun cambiamento';
     await identita.registra(chi, prima ? 'persona' : 'aggiungi', firmaDi(nuova), cosa);
-    return risposta(200, { esito: 'ok', persona: { ...nuova, id, firma: firmaDi(nuova) } });
+    const { scriviLivelli, ...vista } = nuova;
+    void scriviLivelli;
+    return risposta(200, { esito: 'ok', persona: { ...vista, id, convertita: true, firma: firmaDi(nuova) } });
+  }
+
+  // «Conferma» del riquadro «Cosa cambia coi livelli nuovi» (0.63.0, consegna
+  // §10): scrive in `Livelli` i livelli che il server ha già ricavato dai
+  // `Ruoli`, come un salvataggio dal gestionale senza cambiare nulla. Confermare
+  // non dà né toglie accessi: i livelli e le caselle restano quelli letti. Una
+  // persona già convertita non si tocca.
+  async function confermaLivelli(p, chi) {
+    const ids = Array.isArray(p.persone) ? [...new Set(p.persone)] : [];
+    if (!ids.length || ids.some(id => !ID_PERSONA.test(String(id || '')))) return risposta(400, { esito: 'payload_incompleto', campo: 'persone' });
+    const tutte = await identita.elencoPersone();
+    const trovate = ids.map(id => tutte.find(x => x.id === id));
+    if (trovate.some(x => !x)) return risposta(404, { esito: 'persona_sconosciuta' });
+    const confermate = [];
+    for (const prima of trovate) {
+      if (prima.convertita) continue;
+      const { moduliDiPrima, ruoliDiPrima, ...resto } = prima;
+      void moduliDiPrima; void ruoliDiPrima;
+      await identita.salvaPersona({ ...resto, livelli: { ...prima.livelli }, caselle: [...prima.caselle], scriviLivelli: true });
+      await identita.registra(chi, 'persona', firmaDi(prima), 'livelli nuovi');
+      confermate.push(prima.id);
+    }
+    return risposta(200, { esito: 'ok', confermate });
   }
 
   // --- Gli inviti (dalla 0.58.0) ------------------------------------------------
@@ -402,6 +461,7 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
           case 'rinomina': return await rinomina(p, chi);
           case 'revoca': return await revoca(p, chi);
           case 'persona': return await salvaPersona(p, chi, c);
+          case 'conferma': return await confermaLivelli(p, chi);
           case 'interruttore': return await interruttore(p, chi);
           case 'invita': return await invita(p, chi);
           case 'annullaInvito': return await annullaInvito(p, chi);

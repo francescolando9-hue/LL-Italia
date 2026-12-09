@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const { nuovoTelefono, configura } = require('./aiuto');
+const { statoRegistrato } = require('./persona-registrata');
 const { heicFinto } = require('./heic-finto');
 
 const BUNDLE = path.join(__dirname, '..', 'core', 'vendor', 'libheif', 'libheif-bundle.mjs');
@@ -54,6 +55,8 @@ async function telefono(browser, app, flow, corpoBundle) {
   }, {
     endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: 'PROVA',
   });
+  // Dalla 0.63.0 apre solo un dispositivo registrato.
+  await statoRegistrato(t.pagina, 'Paolo Sanzarello');
   return t;
 }
 

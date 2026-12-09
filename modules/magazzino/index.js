@@ -7,6 +7,8 @@
 // Pagine (forma «Ordine quieto», DESIGN.md capitolo «App di cantiere» ed
 // elenco del rinnovo, righe M1–M7):
 //   #/magazzino                       scelta del cantiere (M2)
+//   #/magazzino/<commessa>/fornitori  per fornitore (dalla 0.63.0, consegna §7):
+//                                     la vista con cui si apre il cantiere
 //   #/magazzino/<commessa>/bolle      le bolle mandate dal cantiere (M4, stati P9)
 //   #/magazzino/<commessa>/ordini     gli ordini non evasi, con le righe (M5)
 //   #/magazzino/<commessa>/arrivato   cosa è arrivato da `Carichi` (M6), con la
@@ -23,9 +25,16 @@ import { registrato, moduloAcceso } from '../../core/accesso.js';
 import { daPc } from '../../core/schermo.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
 import { pillolaStato, parolaStato } from './stati.js';
+import {
+  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, SENZA_SETTIMANA,
+} from './fornitori.js';
 
 const ROTTA = '#/magazzino';
+// «Per fornitore» per prima: è quella con cui si apre il cantiere (consegna
+// 0.63.0 §7: «quando apro il magazzino, mi sono sulle bolle … non me ne frega
+// niente»).
 export const VISTE = [
+  { id: 'fornitori', titolo: 'Per fornitore' },
   { id: 'bolle', titolo: 'Bolle' },
   { id: 'ordini', titolo: 'Ordini aperti' },
   { id: 'arrivato', titolo: 'Arrivato' },
@@ -145,7 +154,7 @@ function vista(el, sotto, parametri) {
     return;
   }
   if (!viste.includes(quale)) {
-    naviga(`${ROTTA}/${encodeURIComponent(cod)}/bolle`, true);
+    naviga(`${ROTTA}/${encodeURIComponent(cod)}/${VISTE[0].id}`, true);
     return;
   }
   el.innerHTML = `
@@ -167,9 +176,15 @@ function vista(el, sotto, parametri) {
   const carica = async () => {
     corpo.innerHTML = '<p class="mg-attesa">Sto leggendo…</p>';
     try {
+      if (quale === 'fornitori') {
+        // Le tre azioni di sempre, insieme: i blocchi si fanno qui.
+        const [o, a, b] = await Promise.all(['ordini', 'arrivato', 'bolle'].map(az => chiama(az, { commessa: cod })));
+        if (ancora()) disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod);
+        return;
+      }
       const dati = await chiama(quale, { commessa: cod });
       if (!ancora()) return;
-      if (quale === 'bolle') disegnaBolle(corpo, dati, pc);
+      if (quale === 'bolle') disegnaBolle(corpo, dati, pc, parametri);
       else if (quale === 'ordini') disegnaOrdini(corpo, dati, pc, parametri);
       else disegnaArrivato(corpo, dati, pc);
     } catch (err) {
@@ -204,7 +219,7 @@ function sceltaCantiere(el, ancora) {
         return `<div class="mg-riga mg-non-apribile" data-commessa="${e(c)}">
           <span class="mg-corpo-riga"><span class="mg-tit">${e(c)}</span><span class="mg-sec">${e(sotto)} · commessa scritta in una forma che il Magazzino non apre</span></span></div>`;
       }
-      return `<a class="mg-riga" href="${ROTTA}/${encodeURIComponent(c)}/bolle" data-commessa="${e(c)}">
+      return `<a class="mg-riga" href="${ROTTA}/${encodeURIComponent(c)}/${VISTE[0].id}" data-commessa="${e(c)}">
         <span class="mg-corpo-riga"><span class="mg-tit">${e(etichettaCantiere(c))}</span>${sotto ? `<span class="mg-sec">${e(sotto)}</span>` : ''}</span>
         <span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('');
@@ -236,17 +251,20 @@ function sceltaCantiere(el, ancora) {
 }
 
 // --- Bolle (M4) ---------------------------------------------------------------------
-function disegnaBolle(corpo, dati, pc) {
+function disegnaBolle(corpo, dati, pc, parametri) {
   const bolle = dati.bolle || [];
   if (bolle.length === 0) {
     corpo.innerHTML = vuotoNeutro('Nessuna bolla da questo cantiere.');
     return;
   }
   const righe = bolle.map(b => ({ ...b, faseTesto: fase(b.fase), statoTesto: parolaStato(b.stato) }));
+  // Dalla 0.63.0: la bolla aperta dal blocco di un fornitore (`?bolla=<id>`).
+  const chiesta = Number(parametri && parametri.get && parametri.get('bolla')) || 0;
+  evidenzia(corpo, chiesta);
   if (!pc) {
     corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${righe.map(b => {
       const sotto = [b.da, b.faseTesto, b.righe !== null && b.righe !== undefined ? plurale(b.righe, 'riga', 'righe') : ''].filter(Boolean).join(' · ');
-      return `<div class="mg-riga" data-bolla="${b.id}"><span class="mg-corpo-riga"><span class="mg-tit">${e(dataOraIt(b.scattata))}</span>
+      return `<div class="mg-riga${b.id === chiesta ? ' mg-evidenza' : ''}" data-bolla="${b.id}"${b.id === chiesta ? ' aria-current="true"' : ''}><span class="mg-corpo-riga"><span class="mg-tit">${e(dataOraIt(b.scattata))}</span>
         ${sotto ? `<span class="mg-sec mg-tronca">${e(sotto)}</span>` : ''}
         ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span></div>`;
     }).join('')}</div>${piede(dati, bolle.length, 'bolle')}</section>`;
@@ -259,7 +277,7 @@ function disegnaBolle(corpo, dati, pc) {
     { chiave: 'righe', titolo: 'Righe', num: true },
     { chiave: 'statoTesto', titolo: 'Stato', ordina: true },
   ];
-  tabella(corpo, dati, righe, colonne, { chiave: 'scattata', verso: 'giu' }, b => `<tr data-bolla="${b.id}">
+  tabella(corpo, dati, righe, colonne, { chiave: 'scattata', verso: 'giu' }, b => `<tr data-bolla="${b.id}"${b.id === chiesta ? ' class="mg-evidenza" aria-current="true"' : ''}>
     <td>${e(dataOraIt(b.scattata))}</td><td>${vuoto(b.da)}</td><td>${vuoto(b.faseTesto)}</td>
     <td class="mg-num">${b.righe === null || b.righe === undefined ? '<span class="mg-sec">—</span>' : e(quantita(b.righe))}</td>
     <td>${pillolaStato(b.stato) || '<span class="mg-sec">—</span>'}</td></tr>`, 'bolle');
@@ -281,6 +299,64 @@ function tabella(corpo, dati, righe, colonne, iniziale, riga, cosa, sopra = '') 
       if (di) di.focus();
     }));
   };
+  disegna();
+}
+
+// Porta in vista la bolla chiesta, appena è disegnata.
+function evidenzia(corpo, id) {
+  if (!id) return;
+  setTimeout(() => {
+    const r = corpo.querySelector(`[data-bolla="${id}"]`);
+    if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center' });
+  }, 0);
+}
+
+// --- Per fornitore (dalla 0.63.0, consegna §7) ---------------------------------------
+// I testi di questa vista vanno al Designer prima del rilascio.
+// Testi definitivi del Designer (ritorno del 09/12/2026 alle 22:04).
+export const FRASI_FORNITORI = {
+  vuoto: 'Nessun materiale arrivato e nessun ordine aperto per questo cantiere.',
+  nessuno: cercato => `Nessun fornitore o materiale con «${cercato}».`,
+  parziale: 'Dati parziali: alcuni elenchi sono più lunghi di quanto l\'app legge. Avvisa Francesco.',
+  filtro: 'Consegna prevista',
+  senzaData: 'Senza data',
+};
+function disegnaFornitori(corpo, risposte, pc, commessa) {
+  const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: risposte.bolle.bolle || [] });
+  if (blocchi.length === 0) {
+    corpo.innerHTML = vuotoNeutro(FRASI_FORNITORI.vuoto);
+    return;
+  }
+  const settimane = settimaneDi(blocchi);
+  const stato = { cerca: '', settimana: '', aperti: new Set() };
+  const letti = Object.values(risposte).map(r => r.letto).filter(Boolean).sort();
+  const ora = oraIt(letti[0]);
+  const troncato = Object.values(risposte).some(r => r.troncato);
+  corpo.innerHTML = `<div class="mg-pf-filtri">
+      <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
+        <input type="search" id="mg-pf-cerca" placeholder="Fornitore o materiale" aria-label="Cerca fornitore o materiale" autocomplete="off" enterkeyhint="search"></label>
+      ${settimane.length ? `<label class="mg-filtro mg-pf-settimane"><span class="mg-k">${e(FRASI_FORNITORI.filtro)}</span>
+        <select id="mg-pf-settimana" aria-label="Settimana di consegna degli ordini"><option value="">Tutte le settimane</option>
+          ${settimane.map(s => `<option value="${e(s)}">${e(s === SENZA_SETTIMANA ? FRASI_FORNITORI.senzaData : etichettaSettimana(s))}</option>`).join('')}</select></label>` : ''}
+    </div>
+    <div id="mg-pf-blocchi" class="mg-pf-blocchi"></div>
+    <div class="mg-piede mg-pf-piede">${ora ? `Elenco aggiornato alle ${ora}` : ''}${troncato ? ` · ${e(FRASI_FORNITORI.parziale)}` : ''}</div>`;
+  const posto = corpo.querySelector('#mg-pf-blocchi');
+  const disegna = () => {
+    const visti = filtra(blocchi, stato);
+    const filtrato = Boolean(stato.cerca.trim() || stato.settimana);
+    posto.innerHTML = visti.length
+      ? disegnaBlocchi(visti, { pc, commessa, aperti: stato.aperti, tuttiAperti: filtrato })
+      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
+    posto.querySelectorAll('.mg-pf-blocco').forEach(d => d.addEventListener('toggle', () => {
+      if (filtrato) return;
+      if (d.open) stato.aperti.add(d.dataset.fornitore);
+      else stato.aperti.delete(d.dataset.fornitore);
+    }));
+  };
+  corpo.querySelector('#mg-pf-cerca').addEventListener('input', ev => { stato.cerca = ev.target.value; disegna(); });
+  const sel = corpo.querySelector('#mg-pf-settimana');
+  if (sel) sel.addEventListener('change', ev => { stato.settimana = ev.target.value; disegna(); });
   disegna();
 }
 
@@ -389,7 +465,7 @@ const visibile = () => registrato() && moduloAcceso('magazzino');
 export default {
   id: 'magazzino',
   titolo: 'Magazzino',
-  descrizione: 'Bolle, ordini aperti e arrivato in cantiere, per cantiere',
+  descrizione: 'Per fornitore, bolle, ordini aperti e arrivato, per cantiere',
   icona: '📦',
   visibile,
   // Le tabelle da PC e le righe del telefono sono due forme: passando i 1024 px

@@ -29,6 +29,7 @@ const VUOTO_PER_STATO = {
   Tutte: 'Nessuna segnalazione.',
 };
 export function fraseVuoto(f) {
+  if (f.passate) return 'Nessuna segnalazione aperta passata da te.';
   const soloStato = !f.commessa && !f.tocca && !f.alloggio;
   return (soloStato && VUOTO_PER_STATO[f.stato]) || 'Nessuna segnalazione con questi filtri.';
 }
@@ -36,7 +37,11 @@ export function fraseVuoto(f) {
 export function creaVistaPc(c) {
   // I filtri restano finché si resta nella pagina: si apre una scheda, e
   // l'elenco a sinistra è filtrato come prima.
-  let filtri = { commessa: '', stato: 'Aperta', tocca: '', alloggio: '' };
+  // `passate` (dalla 0.63.0): solo le segnalazioni che hai passato tu e ce
+  // l'ha un altro — le stesse di «Segnalazioni che hai passato» in Home da PC
+  // (`passateDa`, una verità sola). Si accende con «Passate da te» o con
+  // `passate=me` nell'indirizzo, ed esclude «Tocca a te».
+  let filtri = { commessa: '', stato: 'Aperta', tocca: '', alloggio: '', passate: '' };
   let scorrimento = 0;
   let radice = null;
   let ascoltoEsc = null;
@@ -92,6 +97,8 @@ export function creaVistaPc(c) {
     }
     const nome = c.io();
     const mie = c.toccanoA(segnalazioni, nome);
+    const passate = c.passateDa(segnalazioni, nome);
+    const idPassate = new Set(passate.map(s => s.idSegnalazione));
     const inCoda = passi.filter(p => p.stato !== 'inviata');
     const rifiutati = passi.filter(p => p.stato === 'inviata' && c.invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
 
@@ -116,16 +123,22 @@ export function creaVistaPc(c) {
 
     const visibili = perCantiere
       .filter(s => !filtri.tocca || fTocca.passa(s, filtri.tocca))
-      .filter(s => !filtri.alloggio || fAlloggio.passa(s, filtri.alloggio));
+      .filter(s => !filtri.alloggio || fAlloggio.passa(s, filtri.alloggio))
+      .filter(s => !filtri.passate || idPassate.has(s.idSegnalazione));
     const aperte = visibili.filter(s => s.stato !== 'Chiusa');
     const chiuse = visibili.filter(s => s.stato === 'Chiusa');
     const gruppi = [...c.gruppiToccaATe(aperte), ...c.gruppiToccaATe(chiuse)];
     const soloMie = Boolean(nome) && filtri.tocca === nome;
+    const soloPassate = Boolean(nome) && filtri.passate === nome;
+    // Il pulsante c'è da PC, e solo se ce n'è almeno una o il filtro è acceso.
+    const pulsantePassate = c.daPc() && (soloPassate || passate.length > 0)
+      ? `<button type="button" class="btn btn-secondario pc-tocca pc-passate" id="pc-passate" aria-pressed="${soloPassate}">${soloPassate ? '<span class="pc-tocca-spunta" aria-hidden="true">✓</span>' : ''}Passate da te <span class="segn-conta">${passate.length}</span></button>` : '';
 
     pane.innerHTML = `
       <div class="pc-elenco-testa">
         <div class="pc-testa-riga">
           <button type="button" class="btn btn-secondario pc-tocca" id="pc-tocca" aria-pressed="${soloMie}">${soloMie ? '<span class="pc-tocca-spunta" aria-hidden="true">✓</span>' : ''}Tocca a te <span class="segn-conta">${mie.length}</span></button>
+          ${pulsantePassate}
           ${c.puoAprire(nome) ? `<a class="btn btn-primario" id="nuova" href="${c.ROTTA}/nuova">＋ Nuova segnalazione</a>` : ''}
         </div>
         <div class="pc-filtri">
@@ -170,8 +183,15 @@ export function creaVistaPc(c) {
       if (s.dataset.pcFiltro === 'commessa') filtri.alloggio = '';
       ridisegnaElenco(true).then(() => { const dopo = pane.querySelector(`#${s.id}`); if (dopo) dopo.focus(); });
     }));
+    const bottonePassate = pane.querySelector('#pc-passate');
+    if (bottonePassate) bottonePassate.addEventListener('click', () => {
+      filtri.passate = soloPassate ? '' : nome;
+      if (filtri.passate) filtri.tocca = '';
+      ridisegnaElenco(true).then(() => { const dopo = pane.querySelector('#pc-passate'); if (dopo) dopo.focus(); });
+    });
     pane.querySelector('#pc-tocca').addEventListener('click', () => {
       filtri.tocca = soloMie ? '' : nome;
+      if (filtri.tocca) filtri.passate = '';
       ridisegnaElenco(true).then(() => { const dopo = pane.querySelector('#pc-tocca'); if (dopo) dopo.focus(); });
     });
     c.collegaElenco(pane, nome, ridisegnaElenco);
@@ -221,8 +241,10 @@ export function creaVistaPc(c) {
     const commessa = parametri.get('c') || '';
     // Lo stesso cantiere di prima (si torna dalla sua scheda): i filtri restano. Un
     // cantiere diverso riparte dalle aperte (revisione B, osservazione 2).
-    if (filtri.commessa !== commessa) filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '' };
-    if (parametri.get('tocca') === 'me' && c.io()) filtri.tocca = c.io();
+    if (filtri.commessa !== commessa) filtri = { commessa, stato: 'Aperta', tocca: '', alloggio: '', passate: '' };
+    if (parametri.get('tocca') === 'me' && c.io()) { filtri.tocca = c.io(); filtri.passate = ''; }
+    // Da «Vedi tutte» delle segnalazioni passate, in Home da PC (0.63.0).
+    if (parametri.get('passate') === 'me' && c.io()) { filtri = { ...filtri, stato: 'Aperta', tocca: '', passate: c.io() }; }
     scorrimento = 0;
     await vistaElenco(el);
   }

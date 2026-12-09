@@ -17,9 +17,9 @@
 //     in RIFIUTI_IDENTITA;
 //  2  interruttore spento, P non registrato: home con 3 tessere come oggi, 0
 //     richieste ad `accesso` all'avvio, nessun database del dispositivo aperto,
-//     tendina del nome in Impostazioni; un'apertura di P arriva SENZA firma e
-//     con l'operatore del corpo (Paolo Sanzarello); P è fra chi usa l'app senza
-//     registrazione;
+//     tendina del nome in Impostazioni; un'apertura di P arriva SENZA firma e,
+//     dalla 0.63.0, è rifiutata (403 operatore_non_ammesso: chi non è
+//     registrato non apre); P è fra chi usa l'app senza registrazione;
 //  3  R chiede la registrazione (codice di 6), F abilita assegnando
 //     «Roberta (Contabilità)»; R ricaricata: lo stato dice registrata, home con
 //     Bolle, Segnalazioni e Stato fatture e SENZA Foto (spenta per lei), autore
@@ -32,9 +32,11 @@
 //     `modulo_spento` con la sua frase; ricontrollato l'accesso, la tessera
 //     Segnalazioni sparisce;
 //  6  interruttore acceso: P senza firma → 401 `solo_registrati`; spento di
-//     nuovo, P passa ancora;
+//     nuovo, P non è più fermato dall'interruttore (dalla 0.63.0 l'apertura
+//     senza firma è 403 operatore_non_ammesso, non 401);
 //  7  Francesco revoca R: l'invio firmato → 403 `dispositivo_non_registrato`, R
-//     si segna non registrata e il tentativo dopo parte senza firma e passa;
+//     si segna non registrata e il tentativo dopo parte senza firma (dalla
+//     0.63.0 rifiutato: 403 operatore_non_ammesso);
 //     senza registrazione R torna a vedere tutti i moduli (come oggi);
 //  8  0 errori in console.
 const path = require('path');
@@ -177,7 +179,8 @@ module.exports = {
     registro.controlla('P: database del dispositivo non aperto (nessuna chiave)', !dbP.includes('llitalia-dispositivo'), dbP.join(', '));
     const aP = await apertura(P.pagina, 1, 'Paolo Sanzarello');
     const intP = await archivio.cercaIntervento('cli-1-0570');
-    registro.controlla('apertura di P: senza firma, 200, operatore dal corpo', !aP.firmato && aP.stato === 200 && intP && intP.Operatore === 'Paolo Sanzarello', `${JSON.stringify(aP)} ${intP && intP.Operatore}`);
+    // Dalla 0.63.0 chi non è registrato non apre (Responsabile App, 09/12/2026).
+    registro.controlla('apertura di P: senza firma, 403 operatore_non_ammesso, niente in archivio', !aP.firmato && aP.stato === 403 && aP.esito === 'operatore_non_ammesso' && !intP, `${JSON.stringify(aP)} ${intP && intP.Operatore}`);
     const senzaReg = await identita.elencoSenzaRegistrazione();
     registro.controlla('P è fra chi usa l\'app senza registrazione', senzaReg.some(r => r.nome === 'Paolo Sanzarello'), JSON.stringify(senzaReg));
 
@@ -318,7 +321,7 @@ module.exports = {
     });
     registro.controlla('interruttore spento, rifiuto di 11 minuti fa: P torna in home', await dove('#/home') === '#/home');
     const aP5 = await apertura(P.pagina, 5, 'Paolo Sanzarello');
-    registro.controlla('interruttore spento di nuovo: P passa (200)', aP5.stato === 200, JSON.stringify(aP5));
+    registro.controlla('interruttore spento di nuovo: P non è fermato dall\'interruttore (403 operatore_non_ammesso, non 401)', aP5.stato === 403 && aP5.esito === 'operatore_non_ammesso', JSON.stringify(aP5));
 
     // --- 7 Revoca --------------------------------------------------------------------
     registro.titolo('7 R revocata: il tentativo firmato è rifiutato, quello dopo parte senza firma');
@@ -333,7 +336,7 @@ module.exports = {
     const aR6 = await apertura(R.pagina, 6, 'Roberta (Contabilità)');
     registro.controlla('revocata: invio firmato → 403 dispositivo_non_registrato, R si segna non registrata', revoca === 'ok' && aR6.firmato && aR6.stato === 403 && aR6.esito === 'dispositivo_non_registrato' && aR6.registrato === false, JSON.stringify(aR6));
     const aR7 = await apertura(R.pagina, 7, 'Roberta (Contabilità)');
-    registro.controlla('il tentativo dopo parte senza firma e passa (interruttore spento)', !aR7.firmato && aR7.stato === 200, JSON.stringify(aR7));
+    registro.controlla('il tentativo dopo parte senza firma, e da non registrata non apre (403)', !aR7.firmato && aR7.stato === 403 && aR7.esito === 'operatore_non_ammesso', JSON.stringify(aR7));
     const tR3 = await tessere(R.pagina, app);
     registro.controlla('R non registrata: vede di nuovo Bolle, Foto e Segnalazioni come oggi', ['#/bolle', '#/foto', '#/segnalazioni'].every(h => tR3.includes(h)), tR3.join(' '));
 

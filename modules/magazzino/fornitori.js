@@ -1,0 +1,206 @@
+// Il Magazzino per fornitore (dalla 0.63.0, consegna 0.63.0 §7). SOLA LETTURA.
+//
+// Parole di chi usa il Magazzino (registrazione del 09/12/2026 alle 17:49):
+// «Più che altro è vedere il magazzino per fornitore»; «io devo arrivare a
+// blocchi, quindi sul fornitore»; «la data settimanale … ordini … così vedo
+// cosa c'ho»; «per fornitore, per materiale, per il materiale che c'è».
+//
+// Un blocco richiudibile per fornitore della commessa, in ordine di nome. Dentro:
+//   - materiale arrivato: i carichi raggruppati per materiale (e unità), con le
+//     quantità sommate e l'ultima data di arrivo;
+//   - ordini aperti, raggruppati per settimana di consegna prevista (da lunedì
+//     a domenica; senza data in fondo), con ordinato, arrivato e mancante;
+//   - bolle: in fondo e chiuse; da lì si arriva alla bolla nella vista «Bolle».
+// Cerca nel nome del fornitore e nel materiale; la settimana filtra gli ordini.
+//
+// Dati: le stesse tre azioni della funzione che il modulo usa già (`ordini`,
+// `arrivato`, `bolle`), sempre per commessa. I raggruppamenti si fanno qui:
+// nessuna lista nuova, niente scritture, niente copie (le risposte vivono solo
+// nella vista). Le bolle non hanno il fornitore: si legano ai carichi con la
+// chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
+import { scappaHtml } from '../../core/impostazioni.js';
+import { pillolaStato } from './stati.js';
+
+const e = scappaHtml;
+export const SENZA_FORNITORE = 'Fornitore non indicato';
+export const SENZA_SETTIMANA = 'senza';
+const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
+const numero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.format(n) : '—');
+const dataIt = g => (/^\d{4}-\d{2}-\d{2}/.test(String(g || '')) ? `${g.slice(8, 10)}/${g.slice(5, 7)}/${g.slice(0, 4)}` : '');
+const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
+const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
+
+// Il lunedì della settimana di un giorno «AAAA-MM-GG» ('' se non è un giorno).
+export function lunediDi(giorno) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(giorno || ''));
+  if (!m) return '';
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(t);
+  const passo = (d.getUTCDay() + 6) % 7; // lunedì 0 … domenica 6
+  return new Date(t - passo * 86400000).toISOString().slice(0, 10);
+}
+
+// «Settimana dal 07/12 al 13/12»; senza data, «Senza data prevista».
+export function etichettaSettimana(lunedi) {
+  if (!lunedi || lunedi === SENZA_SETTIMANA) return 'Senza data prevista';
+  const fine = new Date(Date.parse(`${lunedi}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
+  return `Settimana dal ${giornoMese(lunedi)} al ${giornoMese(fine)}`;
+}
+
+// --- I blocchi ---------------------------------------------------------------------
+// Da { ordini, carichi, bolle } (le risposte delle tre azioni) ai blocchi per
+// fornitore, in ordine di nome; quello senza nome in fondo.
+export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
+  const blocchi = new Map();
+  const blocco = nome => {
+    const chiave = chiaveTesto(nome) || '';
+    if (!blocchi.has(chiave)) {
+      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), materiali: new Map(), ordini: [], bolle: new Map() });
+    }
+    return blocchi.get(chiave);
+  };
+  const perIdClient = new Map(bolle.filter(b => b.idClient).map(b => [b.idClient, b]));
+  for (const c of carichi) {
+    const b = blocco(c.fornitore);
+    const k = `${chiaveTesto(c.articolo)}|${chiaveTesto(c.unita)}`;
+    if (!b.materiali.has(k)) b.materiali.set(k, { articolo: String(c.articolo || '').trim(), unita: c.unita || '', quantita: null, righe: 0, ultimo: '', daConfermare: 0 });
+    const m = b.materiali.get(k);
+    if (typeof c.quantita === 'number' && Number.isFinite(c.quantita)) m.quantita = (m.quantita || 0) + c.quantita;
+    m.righe += 1;
+    if ((c.arrivato || '') > m.ultimo) m.ultimo = c.arrivato;
+    if (c.daConfermare) m.daConfermare += 1;
+    // La bolla: per chiave della foto, o almeno per numero.
+    const kb = c.idClient ? `id:${c.idClient}` : (c.bolla ? `n:${c.bolla}` : '');
+    if (kb) {
+      if (!b.bolle.has(kb)) b.bolle.set(kb, { numero: c.bolla || '', arrivato: '', bolla: c.idClient ? perIdClient.get(c.idClient) || null : null });
+      const x = b.bolle.get(kb);
+      if ((c.arrivato || '') > x.arrivato) x.arrivato = c.arrivato;
+      if (!x.numero && c.bolla) x.numero = c.bolla;
+    }
+  }
+  for (const o of ordini) {
+    blocco(o.fornitore).ordini.push({ ...o, settimana: lunediDi(o.consegnaPrevista) || SENZA_SETTIMANA });
+  }
+  return [...blocchi.values()].map(b => ({
+    nome: b.nome,
+    senzaNome: b.senzaNome,
+    materiali: [...b.materiali.values()].sort((x, y) => x.articolo.localeCompare(y.articolo, 'it', { numeric: true })),
+    ordini: b.ordini.sort(perSettimana),
+    bolle: [...b.bolle.values()].sort((x, y) => (y.arrivato || '').localeCompare(x.arrivato || '') || String(x.numero).localeCompare(String(y.numero), 'it', { numeric: true })),
+  })).sort((x, y) => (x.senzaNome - y.senzaNome) || x.nome.localeCompare(y.nome, 'it', { sensitivity: 'base', numeric: true }));
+}
+
+// Le settimane in ordine di data, «senza data» in fondo; nella settimana, per
+// consegna prevista e poi per data d'ordine.
+function perSettimana(x, y) {
+  const sx = x.settimana === SENZA_SETTIMANA ? '9999' : x.settimana;
+  const sy = y.settimana === SENZA_SETTIMANA ? '9999' : y.settimana;
+  return sx.localeCompare(sy) || (x.consegnaPrevista || '').localeCompare(y.consegnaPrevista || '') || (x.data || '').localeCompare(y.data || '') || x.id - y.id;
+}
+
+// Le settimane che compaiono negli ordini, per il filtro.
+export function settimaneDi(blocchi) {
+  const s = new Set();
+  for (const b of blocchi) for (const o of b.ordini) s.add(o.settimana);
+  return [...s].sort((x, y) => (x === SENZA_SETTIMANA ? 1 : y === SENZA_SETTIMANA ? -1 : x.localeCompare(y)));
+}
+
+// Cerca e settimana. Il nome del fornitore che corrisponde tiene il blocco
+// intero; altrimenti restano solo i materiali e gli ordini col materiale
+// cercato. La settimana filtra gli ordini: con una settimana scelta restano
+// i fornitori che hanno ordini in quella settimana.
+export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
+  const q = chiaveTesto(cerca);
+  const ha = s => chiaveTesto(s).includes(q);
+  const out = [];
+  for (const b of blocchi) {
+    let { materiali, ordini, bolle } = b;
+    if (q && !ha(b.nome)) {
+      materiali = materiali.filter(m => ha(m.articolo));
+      ordini = ordini.filter(o => o.righe.some(r => ha(r.articolo)));
+      bolle = [];
+      if (materiali.length === 0 && ordini.length === 0) continue;
+    }
+    if (settimana) {
+      ordini = ordini.filter(o => o.settimana === settimana);
+      if (ordini.length === 0) continue;
+    }
+    out.push({ ...b, materiali, ordini, bolle });
+  }
+  return out;
+}
+
+// --- Il disegno --------------------------------------------------------------------
+// La riga in testa al blocco: cosa c'è dentro, in breve.
+function sommario(b) {
+  const parti = [];
+  if (b.materiali.length) parti.push(plurale(b.materiali.length, 'materiale arrivato', 'materiali arrivati'));
+  if (b.ordini.length) parti.push(plurale(b.ordini.length, 'ordine aperto', 'ordini aperti'));
+  const ultimo = b.materiali.reduce((u, m) => (m.ultimo > u ? m.ultimo : u), '');
+  if (ultimo) parti.push(`ultimo arrivo ${dataIt(ultimo)}`);
+  return parti.join(' · ') || 'Niente di arrivato e nessun ordine aperto';
+}
+
+function materiali(b, pc) {
+  if (b.materiali.length === 0) return '<p class="mg-pf-niente">Ancora niente di arrivato da questo fornitore.</p>';
+  const conferma = m => (m.daConfermare ? ' <span class="mg-da-confermare">da confermare</span>' : '');
+  if (pc) {
+    return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
+      <tbody>${b.materiali.map(m => `<tr data-materiale="${e(m.articolo)}"><td><b>${e(m.articolo || '—')}</b>${conferma(m)}</td>
+        <td class="mg-num mg-q">${e(numero(m.quantita))}</td><td class="mg-sec">${e(m.unita)}</td><td>${e(dataIt(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
+  }
+  return `<div class="mg-righe">${b.materiali.map(m => `<div class="mg-riga mg-pf-riga" data-materiale="${e(m.articolo)}"><span class="mg-corpo-riga"><span class="mg-tit">${e(m.articolo || '—')}</span>
+    <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? '<span class="mg-da-confermare">da confermare</span>' : ''}</span>
+    <b class="mg-q">${e(numero(m.quantita))} ${e(m.unita)}</b></div>`).join('')}</div>`;
+}
+
+function righeOrdine(o, pc) {
+  if (o.righe.length === 0) return '<p class="mg-pf-niente">Quest\'ordine non ha righe.</p>';
+  if (pc) {
+    return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Manca</th><th scope="col">Unità</th></tr></thead>
+      <tbody>${o.righe.map(r => `<tr><td>${e(r.articolo || '—')}</td><td class="mg-num">${e(numero(r.ordinata))}</td><td class="mg-num">${e(numero(r.arrivata))}</td>
+        <td class="mg-num">${r.manca > 0 ? `<b>${e(numero(r.manca))}</b>` : `<span class="mg-sec">${e(numero(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  return o.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
+    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · manca <b>${e(numero(r.manca))}</b>` : ''}</span></div>`).join('');
+}
+
+function ordini(b, pc) {
+  if (b.ordini.length === 0) return '<p class="mg-pf-niente">Nessun ordine aperto con questo fornitore.</p>';
+  const gruppi = [];
+  for (const o of b.ordini) {
+    const g = gruppi[gruppi.length - 1];
+    if (g && g.settimana === o.settimana) g.ordini.push(o);
+    else gruppi.push({ settimana: o.settimana, ordini: [o] });
+  }
+  return gruppi.map(g => `<div class="mg-gruppo-testa mg-pf-settimana" data-settimana="${e(g.settimana)}">${e(etichettaSettimana(g.settimana))}</div>
+    ${g.ordini.map(o => `<div class="mg-pf-ordine" data-ordine="${o.id}">
+      <div class="mg-pf-ordine-testa"><span class="mg-tit">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''}</span>
+        <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}</span></div>
+      <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
+}
+
+function bolle(b, commessa) {
+  if (b.bolle.length === 0) return '';
+  return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>
+    <div class="mg-righe">${b.bolle.map(x => {
+      const titolo = `${x.numero ? `Bolla n. ${e(x.numero)}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
+      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">foto della bolla non trovata fra quelle inviate</span></span></div>`;
+      return `<a class="mg-riga mg-pf-bolla" href="#/magazzino/${encodeURIComponent(commessa)}/bolle?bolla=${x.bolla.id}" data-bolla="${x.bolla.id}">
+        <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;
+    }).join('')}</div></details>`;
+}
+
+// I blocchi, ognuno un <details>: `aperti` è l'insieme dei nomi aperti.
+export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = false }) {
+  return blocchi.map(b => `<details class="mg-scheda mg-pf-blocco" data-fornitore="${e(b.nome)}"${tuttiAperti || aperti.has(b.nome) ? ' open' : ''}>
+    <summary class="mg-pf-testa"><span class="mg-corpo-riga"><span class="mg-tit${b.senzaNome ? ' mg-sec' : ''}">${e(b.nome)}</span><span class="mg-sec">${e(sommario(b))}</span></span>
+      <span class="mg-va mg-pf-freccia" aria-hidden="true">⌄</span></summary>
+    <div class="mg-pf-dentro">
+      <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b, pc)}</section>
+      <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc)}</section>
+    </div>
+    ${bolle(b, commessa)}
+  </details>`).join('');
+}

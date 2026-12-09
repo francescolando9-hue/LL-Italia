@@ -20,8 +20,10 @@
 //     (tabella `Gestione`), e chi usa ancora l'app senza registrazione
 //     (`UsiSenzaRegistrazione`).
 import crypto from 'node:crypto';
-import { POSSONO_APRIRE, COORDINANO } from './regole.js';
 import { SENZA_TODO } from './todo.js';
+import {
+  livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, livelliDaTesto, livelliVersoTesto, almeno, MODULI_CON_LIVELLI,
+} from './livelli.js';
 
 export const FINESTRA_MS = 2 * 60 * 1000;
 export const VERSIONE_FIRMA = 'llitalia-1';
@@ -37,7 +39,9 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // carichi di tutti i cantieri («Tutti tutto», Francesco 08/12/2026), per chi
 // non l'ha spento nel gestionale: dalla 0.62.0 parte acceso per tutte le
 // persone, anche quelle già in tabella (vedi moduliDaRiga).
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino'];
+// sal (dalla 0.63.0, consegna «modulo SAL»): spento per tutti finché Francesco
+// non lo accende; chi amministra lo ha a livello Supervisiona (scelta 4 del §9 B).
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino', 'sal'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];
@@ -75,18 +79,29 @@ const RILETTURA_INTERRUTTORE_MS = 60 * 1000;
 // «Riunione» (servizio, come oggi, niente to do). Le altre persone partono come
 // oggi: Bolle, Foto e Segnalazioni accese, Stato fatture spento (oggi lo apre
 // solo il telefono abilitato, e chi era abilitato lo ritrova: vedi `assegna`).
-// I ruoli vengono dagli elenchi di oggi (POSSONO_APRIRE, COORDINANO, SENZA_TODO):
-// il collaudo identita.test.js confronta le due parti finché ci sono tutte e due.
+// I ruoli vengono dagli elenchi di allora (chi apriva, SENZA_TODO).
+// `apre` e `coordina` alla prima semina: dalla 0.63.0 non ci sono più gli
+// elenchi POSSONO_APRIRE e COORDINANO; restano solo qui, come dato della semina
+// della tabella vuota, e non valgono per chi non è registrato. Da togliere con
+// la pulizia della 0.64.0 (Responsabile App, 09/12/2026).
+// `coordina` alla prima semina: dalla 0.63.0 non c'è più l'elenco COORDINANO
+// (consegna §12); resta solo qui, come dato della semina della tabella vuota
+// (decisione 8 del 20/11/2026), e non vale per chi non è registrato.
 const COME_OGGI = ['bolle', 'foto', 'segnalazioni'];
 const NOMI_DI_OGGI = [
   'Alessio Ferrara', 'Andrea Gondos', 'Domenico Caminiti', 'Emanuele Zaccaro', 'Enzo Santovito', 'Florin Zaharia',
   'Francesco Lando', 'Giovanni Lippolis', 'Maurizio Lando', 'Paolo Sanzarello', 'Riccardo Zaccaro', 'Roberto Borinschi',
   'Rosario Incarbone',
 ];
+const APRONO_ALLA_SEMINA = [
+  'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia', 'Francesco Lando', 'Paolo Sanzarello',
+  'Roberto Borinschi', 'Rosario Incarbone',
+];
+const COORDINANO_ALLA_SEMINA = ['Francesco Lando', 'Paolo Sanzarello'];
 const ruoliDiOggi = nome => [
   'firma', 'riceve',
-  ...(POSSONO_APRIRE.includes(nome) ? ['apre'] : []),
-  ...(COORDINANO.includes(nome) ? ['coordina'] : []),
+  ...(APRONO_ALLA_SEMINA.includes(nome) ? ['apre'] : []),
+  ...(COORDINANO_ALLA_SEMINA.includes(nome) ? ['coordina'] : []),
   ...(SENZA_TODO.includes(nome) ? [] : ['todo']),
   ...(nome === 'Francesco Lando' ? ['amministra'] : []),
 ];
@@ -221,16 +236,45 @@ export function creaIdentita({
     if (persona && !moduli.includes('magazzino') && !scritti.includes(SPENTO_MAGAZZINO)) moduli.push('magazzino');
     return moduli;
   };
-  const daRigaPersona = r => ({
-    id: r.rk, nome: r.Nome || '', ufficio: r.Ufficio || '', tipo: TIPI_PERSONA.includes(r.Tipo) ? r.Tipo : 'persona',
-    moduli: moduliDaRiga(r), ruoli: elencoDa(r.Ruoli).filter(x => RUOLI.includes(x)),
-    filtroFatture: r.FiltroFatture || '', attiva: r.Attiva !== false,
-  });
-  const versoRiga = p => ({
-    Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo,
-    Moduli: [...p.moduli, ...(p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [SPENTO_MAGAZZINO] : [])].join(','),
-    Ruoli: p.ruoli.join(','), FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
-  });
+  // Dalla 0.63.0 (consegna §9 B) i permessi sono livelli per modulo, nella
+  // colonna `Livelli` («-» per una persona salvata senza moduli). Una riga senza
+  // `Livelli` ha i livelli ricavati da `Moduli` e `Ruoli` (src/livelli.js); in
+  // tutte e due i casi `moduli` e `ruoli` restano, ricavati dai livelli, così il
+  // resto del server e le app di prima leggono come prima.
+  const convertita = r => r.Livelli !== undefined && r.Livelli !== null && String(r.Livelli) !== '';
+  const daRigaPersona = r => {
+    const tipo = TIPI_PERSONA.includes(r.Tipo) ? r.Tipo : 'persona';
+    const ruoliScritti = elencoDa(r.Ruoli).filter(x => RUOLI.includes(x));
+    const moduliScritti = moduliDaRiga(r);
+    const livelli = convertita(r) ? livelliDaTesto(r.Livelli) : livelliDaRuoli({ moduli: moduliScritti, ruoli: ruoliScritti });
+    const caselle = caselleDaRuoli(ruoliScritti);
+    const { moduli, ruoli } = ruoliDaLivelli(livelli, caselle);
+    return {
+      id: r.rk, nome: r.Nome || '', ufficio: r.Ufficio || '', tipo,
+      moduli, ruoli, livelli, caselle, convertita: convertita(r),
+      // Com'era prima della conversione: serve a «Cosa cambia coi livelli nuovi».
+      ...(convertita(r) ? {} : { moduliDiPrima: moduliScritti, ruoliDiPrima: ruoliScritti }),
+      filtroFatture: r.FiltroFatture || '', attiva: r.Attiva !== false,
+    };
+  };
+  // Si scrive coi livelli quando lo chiede chi salva (scriviLivelli: il
+  // gestionale dalla 0.63.0), altrimenti coi moduli e i ruoli (semina, app di
+  // prima, una persona non ancora convertita): una riga scritta coi livelli ha
+  // anche `Moduli` e `Ruoli` ricavati.
+  const versoRiga = p => {
+    let { moduli, ruoli } = p;
+    let testoLivelli = null;
+    if (p.scriviLivelli === true) {
+      ({ moduli, ruoli } = ruoliDaLivelli(p.livelli, p.caselle || []));
+      testoLivelli = livelliVersoTesto(p.livelli) || '-';
+    }
+    return {
+      Nome: p.nome, Ufficio: p.ufficio || '', Tipo: p.tipo,
+      Moduli: [...moduli, ...(p.tipo === 'persona' && !moduli.includes('magazzino') ? [SPENTO_MAGAZZINO] : [])].join(','),
+      Ruoli: ruoli.join(','), FiltroFatture: p.filtroFatture || '', Attiva: p.attiva !== false,
+      ...(testoLivelli !== null ? { Livelli: testoLivelli } : {}),
+    };
+  };
 
   // La prima volta la tabella si semina: `inserisci` non tocca una persona che
   // c'è già (cambiata da Francesco), quindi si può ripetere senza danni.
@@ -264,6 +308,11 @@ export function creaIdentita({
     // Una persona nuova (nessuna riga) nasce col Magazzino acceso, come le
     // seminate: lo spegne poi chi amministra (revisore 0.62.0, bloccante 1).
     const nuova = !(await persone.leggi('persone', p.id));
+    if (p.scriviLivelli === true) {
+      const livelli = nuova && p.tipo === 'persona' && !p.livelli.magazzino ? { ...p.livelli, magazzino: 'vede' } : p.livelli;
+      await persone.scrivi('persone', p.id, versoRiga({ ...p, livelli }));
+      return;
+    }
     const moduli = nuova && p.tipo === 'persona' && !p.moduli.includes('magazzino') ? [...p.moduli, 'magazzino'] : p.moduli;
     await persone.scrivi('persone', p.id, versoRiga({ ...p, moduli }));
   }
@@ -318,6 +367,12 @@ export function creaIdentita({
       firma: registrato ? firmaDi(p) : '',
       moduli: registrato ? p.moduli : [],
       ruoli: registrato ? p.ruoli : [],
+      // Dalla 0.63.0 (§9 B): i livelli per modulo e i moduli dove supervisiona.
+      // La scorta di chi amministra senza persona supervisiona dappertutto.
+      livelli: registrato ? p.livelli : {},
+      caselle: registrato ? p.caselle : [],
+      supervisiona: (su && scorta.has(riga.impronta)) ? [...MODULI_CON_LIVELLI]
+        : registrato ? MODULI_CON_LIVELLI.filter(m => almeno(p.livelli, m, 'supervisiona')) : [],
       // Lo Stato fatture: con una persona, se ce l'ha acceso; senza (dispositivo
       // abilitato prima della 0.57.0 e non ancora assegnato), come prima.
       statoFatture: su && (p ? (p.attiva && p.moduli.includes('stato-fatture')) : true),
@@ -477,6 +532,18 @@ export function creaIdentita({
     return [...new Set([...nomi, DESTINATARIO_SEMPRE])].sort((a, b) => a.localeCompare(b, 'it'));
   }
 
+  // I supervisori delle Segnalazioni (dalla 0.63.0, consegna §8): chi può
+  // chiuderle, cioè le persone attive a livello Supervisiona. A loro si passa
+  // «Lavoro finito». Se non ce n'è nessuno, il ripiego sono le persone attive
+  // col ruolo amministra (consegna §12): niente nomi nel codice.
+  async function supervisoriSegnalazioni({ conRipiego = true } = {}) {
+    const persone = await elencoPersone();
+    const ordina = l => l.map(firmaDi).sort((a, b) => a.localeCompare(b, 'it'));
+    const sup = persone.filter(p => p.attiva && almeno(p.livelli, 'segnalazioni', 'supervisiona'));
+    if (sup.length > 0 || !conRipiego) return ordina(sup);
+    return ordina(persone.filter(p => p.attiva && p.tipo === 'persona' && p.ruoli.includes('amministra')));
+  }
+
   async function elencoSenzaRegistrazione() {
     if (!senzaRegistrazione) return [];
     const dal = ora() - GIORNI_SENZA_REGISTRAZIONE * 86400000;
@@ -520,6 +587,7 @@ export function creaIdentita({
     elencoSenzaRegistrazione,
     elencoPersone,
     destinatariSegnalazioni,
+    supervisoriSegnalazioni,
     persona,
     salvaPersona,
     registra,

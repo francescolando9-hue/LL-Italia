@@ -17,24 +17,17 @@ import { miniatura, tipoDaiByte, ErroreMiniatura, MASSIMO_BYTE_ORIGINALE } from 
 import { AZIONE_TODO, AZIONE_SCADENZA, riceviTodo, cambiaScadenza, todoDellaSegnalazione } from './todo.js';
 import { destinatarioDi } from './notifiche.js';
 
-// Chi apre: decisione 1 di Francesco del 20/11/2026, corretta da lui la sera
-// stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
-// «Aggiungi anche Florin e Roberto Borinschi a quelli che possono aprire
-// segnalazioni». Otto, coi nomi di core/operatori.js. I clienti no.
-// Dalla 0.55.0 anche la «Riunione» (regola 3 di Francesco del 06/12/2026), che
-// non è una persona e non coordina. Come chi apre, cambia la data dei to do
-// (`cambiaScadenza`, possono: POSSONO_APRIRE): decisione di Francesco del
-// 06/12/2026, «si può cambiare la data del to do e assegnarli è corretto».
-// Dalla 0.57.0 anche Roberta (Contabilità) e Alessia (Segreteria): «Aprire e
-// ricevere» (Francesco, 07/12/2026). Per i dispositivi registrati vale il ruolo
-// «apre» della persona (src/identita.js); questo elenco resta per chi non è
-// registrato, e identita.test.js lo confronta con le persone iniziali.
-export const POSSONO_APRIRE = [
-  'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
-];
-// Chi riapre: decisione 8.
-export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];
+// Chi apre: dalla 0.63.0 (decisione del Responsabile App del 09/12/2026, con
+// la regola della consegna §12) nessun elenco di nomi, nemmeno come ripiego per
+// chi non è registrato: apre chi ha il ruolo «apre» nel gestionale (src/identita.js).
+// Chi non è registrato non apre e non cambia la data dei to do. Fino alla 0.62.0
+// c'era l'elenco POSSONO_APRIRE (decisioni di Francesco del 20/11, 06/12 e 07/12/2026).
+// Chi riapre e chi chiude: dalla 0.63.0 (consegna §12, Responsabile App,
+// 09/12/2026) nessun elenco di nomi, nemmeno come ripiego per chi non è
+// registrato: lo dice il gestionale (livello Supervisiona delle Segnalazioni).
+// Chi non è registrato in `Persone` non supervisiona niente. Se nessuno
+// supervisiona, il ripiego è il ruolo amministra (src/identita.js,
+// `supervisoriSegnalazioni`).
 // Dalla 0.44.0 le foto non hanno limite (Francesco, 20/11/2026: «le foto non
 // devono essere massimo 3, numero libero») e viaggiano una per richiesta, con
 // l'azione `foto`. I passi dei telefoni ancora alla 0.43.x portano le foto
@@ -52,6 +45,28 @@ export const GIORNI_CHIUSE = 30;
 // 40 e lo scrive nella colonna `Titolo` solo se la colonna c'è.
 export const TITOLO_MASSIMO = 40;
 export const COLONNA_TITOLO = 'Titolo';
+// La data prevista dell'intervento (dalla 0.63.0, consegna §8; Francesco,
+// 09/12/2026: «Sì, aggiungila»): facoltativa, AAAA-MM-GG, detta da chi passa la
+// segnalazione («il 14/12 è lì»). Sta nella colonna `DataPrevista` della lista
+// Segnalazioni, che crea Francesco: finché manca non si scrive e lo si annota,
+// come per `Titolo`. Le segnalazioni di prima restano senza data. Ogni passaggio,
+// riapertura e chiusura la riscrive: quella che vale è dell'ultimo passaggio.
+export const COLONNA_DATA_PREVISTA = 'DataPrevista';
+// La lista può restituire la data come mezzanotte italiana in UTC
+// («2026-12-13T23:00:00Z») o com'è stata scritta: il giorno si legge
+// sempre all'ora italiana.
+export function giornoDaLista(v) {
+  const d = new Date(String(v || ''));
+  if (!v || Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+const DATA_PREVISTA = /^(\d{4})-(\d{2})-(\d{2})$/;
+export function dataPrevistaValida(v) {
+  const m = DATA_PREVISTA.exec(String(v || ''));
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
 // Lo storico degli invii riletto dal server (dalla 0.46.0, decisione 1): bolle
 // o foto confermate di un dispositivo negli ultimi 60 giorni. In sola lettura.
 export const GIORNI_STORICO = 60;
@@ -113,6 +128,7 @@ export function payloadIncompleto(d) {
   if (!AZIONI.includes(d.azione) && d.azione !== AZIONE_FOTO) return 'azione';
   if (d.azione === 'apertura' && !testo(d.commessa)) return 'commessa';
   if (d.azione === 'passaggio' && !testo(d.passaA)) return 'passaA';
+  if (d.dataPrevista !== undefined && d.dataPrevista !== '' && d.dataPrevista !== null && !dataPrevistaValida(d.dataPrevista)) return 'dataPrevista';
   if (d.azione === AZIONE_FOTO && !ID_VALIDO.test(String(d.idPasso || ''))) return 'idPasso';
   const foto = d.foto === undefined ? [] : d.foto;
   if (!Array.isArray(foto)) return 'foto';
@@ -148,20 +164,33 @@ async function chiFirma(d, identita, azione, { registra, modulo = '' } = {}) {
   if (modulo && !c.moduli.includes(modulo)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo }) };
   const { firmaDispositivo, ...resto } = d;
   void firmaDispositivo;
-  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, amministra: c.amministra === true };
+  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, supervisiona: Array.isArray(c.supervisiona) ? c.supervisiona : [] };
 }
 
 export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
   if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
   const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
   if (chi.rifiuto) return chi.rifiuto;
-  const { d, ruoli, amministra } = chi;
-  const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
-  const coordina = ruoli ? ruoli.includes('coordina') : COORDINANO.includes(d.operatore);
+  const { d, ruoli, supervisiona } = chi;
+  // Senza firma (ruoli null) non apre nessuno (0.63.0, come il §12).
+  const apre = ruoli ? ruoli.includes('apre') : false;
+  // Dalla 0.63.0 anche la scorta di chi amministra supervisiona (src/identita.js).
+  // Senza firma (ruoli null) non coordina nessuno (consegna §12).
+  let coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : false;
+  // Il ripiego: se nessuno supervisiona le Segnalazioni, chiude e riapre chi
+  // amministra. Si chiede al gestionale solo quando serve.
+  if (!coordina && ruoli && ruoli.includes('amministra') && ['chiusura', 'riapertura'].includes(d.azione)
+    && identita && typeof identita.supervisoriSegnalazioni === 'function') {
+    try {
+      coordina = (await identita.supervisoriSegnalazioni({ conRipiego: false })).length === 0;
+    } catch (e) {
+      registra('supervisori', e);
+    }
+  }
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
-  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: ruoli ? (apre ? [d.operatore] : []) : POSSONO_APRIRE, registra });
+  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: apre ? [d.operatore] : [], registra });
   const manca = payloadIncompleto(d);
   if (manca) return risposta(400, { esito: 'payload_incompleto', campo: manca });
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);
@@ -204,12 +233,13 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     if (seg && d.azione !== 'apertura') {
       if ((d.azione === 'passaggio' || d.azione === 'chiusura') && seg.Stato === 'Chiusa') return risposta(409, { esito: 'gia_chiusa' });
       if (d.azione === 'riapertura' && seg.Stato === 'Aperta') return risposta(409, { esito: 'gia_aperta' });
-      // Dalla 0.62.0 (Francesco, 08/12/2026 23:40): chiude solo chi ha in carico
-      // la segnalazione o chi amministra. Vale per i passi firmati; senza firma,
-      // a interruttore spento, resta come prima (come per i destinatari).
-      // Chi amministra lo dice il contesto, come all'app (anche la scorta; revisore B, 5).
-      if (d.azione === 'chiusura' && ruoli && !amministra
-        && testo(seg.ToccaA).trim() !== testo(d.operatore).trim()) {
+      // Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
+      // risolvibile, chiudi, solo da me e Paolo»): chiude solo chi supervisiona
+      // le Segnalazioni, cioè ha il ruolo ricavato `coordina` (src/livelli.js).
+      // Niente nomi: lo dice il gestionale. Senza firma (interruttore spento)
+      // non chiude nessuno (consegna §12). Le segnalazioni già chiuse restano
+      // chiuse: cambia solo chi chiude da ora.
+      if (d.azione === 'chiusura' && !coordina) {
         return risposta(403, { esito: 'chiusura_non_ammessa' });
       }
       // Dalla 0.44.0 non c'è più «troppe foto»: il limite per segnalazione è tolto.
@@ -227,6 +257,16 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     UltimaNota: testo(d.testo),
     NumeroFoto: fotoTotali,
   };
+  // La data prevista: solo se la colonna c'è (a mezzogiorno UTC, così il
+  // giorno non cambia col fuso della lista). Senza data si svuota.
+  let conData = {};
+  if (['apertura', 'passaggio', 'riapertura', 'chiusura'].includes(d.azione) && (d.dataPrevista || seg)) {
+    if (await colonnaPresente(archivio, COLONNA_DATA_PREVISTA, registra)) {
+      conData = { [COLONNA_DATA_PREVISTA]: d.azione !== 'chiusura' && d.dataPrevista ? `${d.dataPrevista}T12:00:00Z` : null };
+    } else if (d.dataPrevista) {
+      registra('data_prevista', new Error(`colonna ${COLONNA_DATA_PREVISTA} assente dalla lista: data non scritta`));
+    }
+  }
   let id;
   try {
     if (!seg) {
@@ -243,6 +283,7 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       }
       id = await archivio.creaSegnalazione({
         ...(colonnaTitolo ? { [COLONNA_TITOLO]: titolo } : {}),
+        ...(conData[COLONNA_DATA_PREVISTA] ? conData : {}),
         Title: `${testo(d.commessa, 100)} · ${luogo}`.slice(0, 255),
         IdSegnalazione: d.idSegnalazione,
         Commessa: testo(d.commessa, 255),
@@ -261,14 +302,14 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     } else {
       id = seg.ID;
       if (d.azione === 'passaggio') {
-        await archivio.aggiornaSegnalazione(id, { ToccaA: testo(d.passaA, 255), ...comuni });
+        await archivio.aggiornaSegnalazione(id, { ToccaA: testo(d.passaA, 255), ...comuni, ...conData });
       } else if (d.azione === 'chiusura') {
         await archivio.aggiornaSegnalazione(id, {
-          Stato: 'Chiusa', ToccaA: null, ChiusaDa: testo(d.operatore, 255), ChiusaIl: data, ...comuni,
+          Stato: 'Chiusa', ToccaA: null, ChiusaDa: testo(d.operatore, 255), ChiusaIl: data, ...comuni, ...conData,
         });
       } else if (d.azione === 'riapertura') {
         await archivio.aggiornaSegnalazione(id, {
-          Stato: 'Aperta', ToccaA: testo(d.passaA, 255) || testo(d.operatore, 255), ChiusaDa: null, ChiusaIl: null, ...comuni,
+          Stato: 'Aperta', ToccaA: testo(d.passaA, 255) || testo(d.operatore, 255), ChiusaDa: null, ChiusaIl: null, ...comuni, ...conData,
         });
       }
       // apertura ripresa: la segnalazione c'è già, si va avanti senza crearne un'altra.
@@ -425,6 +466,8 @@ export function perApp(s) {
     // Vuoto per le segnalazioni aperte prima della 0.46.0, o finché la
     // colonna non c'è: l'app mostra allora l'inizio del testo.
     titolo: s[COLONNA_TITOLO] || '',
+    // AAAA-MM-GG, o vuoto (dalla 0.63.0).
+    dataPrevista: giornoDaLista(s[COLONNA_DATA_PREVISTA]),
     commessa: s.Commessa || '',
     ambito: s.Ambito || '',
     piano: s.Piano || '',
@@ -758,7 +801,11 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
   if (d.destinatari !== undefined) {
     if (!identita) return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: null });
     try {
-      return risposta(200, { esito: 'ok', modalita: 'destinatari', nomi: await identita.destinatariSegnalazioni() });
+      return risposta(200, {
+      esito: 'ok', modalita: 'destinatari', nomi: await identita.destinatariSegnalazioni(),
+      // Dalla 0.63.0 (§8): a chi si passa «Lavoro finito».
+      supervisori: typeof identita.supervisoriSegnalazioni === 'function' ? await identita.supervisoriSegnalazioni() : [],
+    });
     } catch (e) {
       registra('destinatari', e);
       return risposta(500, { esito: 'errore_lettura' });

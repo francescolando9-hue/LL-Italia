@@ -160,4 +160,10 @@
   .segn-aperte-numero { flex: none; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
   .segn-aperte-riga .segn-freccia { align-self: center; padding-top: 0; }
   .segn-aperte-vuoto { margin: 0; padding: 16px; }
+  /* Designer, 09/12/2026 (0.63.0): da PC la freccia sta all'altezza di «da oggi»,
+     come nei riquadri del riepilogo; e un rientro solo, 20 px come la testata,
+     per i nomi dei cantieri, la riga vuota e «Elenco aggiornato alle …». */
+  .segn-tocca .segn-riga .segn-freccia { align-self: center; padding-top: 0; }
+  .segn-aperte-riga { padding-left: 20px; padding-right: 20px; }
+  .segn-aperte-vuoto, .segn-letto { padding-left: 20px; padding-right: 20px; }
 }

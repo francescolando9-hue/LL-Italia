@@ -16,29 +16,15 @@ const CHIAVE_ELENCO = 'llitalia.segnalazioni.elenco';
 const CHIAVE_STORIE = 'llitalia.segnalazioni.storie';
 const STORIE_DA_TENERE = 50;
 
-// Chi apre una segnalazione: decisione di Francesco del 20/11/2026, i cinque
-// che passano negli alloggi e parlano coi clienti; corretta da lui la sera
-// stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
-// «Aggiungi anche Florin e Roberto Borinschi a quelli che possono aprire
-// segnalazioni». Otto. I clienti no. Il server rifiuta comunque un'apertura da
-// un altro nome (403): l'elenco sta qui per non mostrare un pulsante che porta
-// a un rifiuto, e deve restare uguale a quello di funzioni/src/regole.js (il
-// collaudo 29 li confronta). Dalla 0.55.0 anche la «Riunione» (regola 3 di
-// Francesco del 06/12/2026: «può aprire segnalazioni anche riunione»); non
-// coordina. Chi può aprire può anche cambiare la data di un to do, Riunione
-// compresa: decisione di Francesco del 06/12/2026, «si può cambiare la data del
-// to do e assegnarli è corretto» (assegnare = passare le segnalazioni).
-// Dalla 0.57.0 anche Roberta (Contabilità) e Alessia (Segreteria) («Aprire e
-// ricevere», Francesco, 07/12/2026); sui dispositivi registrati vale il ruolo
-// «apre» della persona (core/accesso.js).
-export const POSSONO_APRIRE = [
-  'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
-];
+// Chi apre: dalla 0.63.0 (Responsabile App, 09/12/2026, con la regola della
+// consegna §12) nessun elenco di nomi. Apre chi ha il ruolo «apre» nel
+// gestionale, su un dispositivo registrato (core/accesso.js); chi non è
+// registrato non apre e non cambia la data dei to do. Fino alla 0.62.0 c'era
+// l'elenco POSSONO_APRIRE.
 
-// Chi riapre una segnalazione chiusa, e chi può agire su tutte anche quando
-// non l'ha in mano: Francesco e Paolo (decisione 8 del 20/11/2026).
-export const COORDINANO = ['Francesco Lando', 'Paolo Sanzarello'];
+// Chi riapre e chi chiude: dalla 0.63.0 (consegna §12) nessun elenco di nomi.
+// Lo dice il gestionale, sui dispositivi registrati (core/accesso.js); chi non
+// è registrato non coordina.
 
 // Le foto non hanno più un massimo (dalla 0.44.0; Francesco, 20/11/2026: «le
 // foto non devono essere massimo 3, numero libero»).

@@ -41,6 +41,9 @@ module.exports = {
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni', 'src');
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
+    // Dalla 0.63.0 chi non è registrato non apre: i passi mandati qui portano
+    // l'identità finta di una persona registrata coi ruoli di prima.
+    const DI_PRIMA = (await import(pathToFileURL(path.join(base, '..', 'collaudi', 'identita-di-prima.js')).href)).identitaDiPrima();
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const { codificaJpeg } = await import(pathToFileURL(path.join(base, 'miniature.js')).href);
     const archivio = creaMemoria();
@@ -73,14 +76,14 @@ module.exports = {
         token: TOKEN, azione: 'apertura', idClient: idPasso, idSegnalazione, operatore: 'Rosario Incarbone', titolo,
         commessa, ambito: 'Alloggio', unita: '7B', piano: 'P7', testo: `${titolo}: vedi le foto`, passaA: 'Paolo Sanzarello',
         dataIntervento: '2026-12-01T10:00:00+01:00', foto: [],
-      }, archivio, { token: TOKEN });
+      }, archivio, { token: TOKEN, identita: DI_PRIMA });
       if (r.corpo.esito !== 'ok') throw new Error(`apertura: ${JSON.stringify(r.corpo)}`);
       for (let k = 0; k < foto.length; k++) {
         const idClient = `f${String(n).padStart(3, '0')}${String(k).padStart(4, '0')}-0000-4000-8000-000000000000`;
         const e = await regole.riceviPasso({
           token: TOKEN, azione: 'foto', idClient, idSegnalazione, idPasso, operatore: 'Rosario Incarbone',
           dataIntervento: '2026-12-01T10:00:00+01:00', foto: [{ nome: idClient, contenutoBase64: foto[k].toString('base64') }],
-        }, archivio, { token: TOKEN });
+        }, archivio, { token: TOKEN, identita: DI_PRIMA });
         if (e.corpo.esito !== 'ok') throw new Error(`foto: ${JSON.stringify(e.corpo)}`);
       }
       return { idSegnalazione, id: r.corpo.id };
