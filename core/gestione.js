@@ -49,39 +49,39 @@ export const LIVELLI_DEL_MODULO = {
 export const ETICHETTE_LIVELLI = { vede: 'Vede', lavora: 'Lavora', supervisiona: 'Supervisiona' };
 // Una riga per modulo e livello: che cosa permette, comprese le cose dei livelli sotto.
 export const SPIEGAZIONI_LIVELLI = {
-  bolle: { lavora: 'Manda le bolle a suo nome.' },
-  foto: { lavora: 'Manda le foto a suo nome.' },
+  bolle: { lavora: 'Invia le bolle a suo nome.' },
+  foto: { lavora: 'Invia le foto a suo nome.' },
   segnalazioni: {
-    vede: 'Riceve le segnalazioni, le passa, aggiunge note e date.',
-    lavora: 'In più apre segnalazioni e cambia la data dei to do.',
-    supervisiona: 'In più chiude, risolve e riapre le segnalazioni.',
+    vede: 'Riceve e passa le segnalazioni, con note e data prevista.',
+    lavora: 'Tutto quello di «Vede»; in più apre segnalazioni e cambia la data dei to do.',
+    supervisiona: 'Tutto quello di «Lavora»; in più chiude e riapre le segnalazioni.',
   },
   'stato-fatture': { vede: 'Cerca e legge tutte le fatture.' },
   'validazione-fatture': {
-    lavora: 'Valida le fatture girate a lui.',
-    supervisiona: 'In più gira le fatture e vede le validazioni di tutti.',
+    lavora: 'Valida le fatture che riceve.',
+    supervisiona: 'Tutto quello di «Lavora»; in più gira le fatture e vede le validazioni di tutti.',
   },
   magazzino: { vede: 'Legge ordini, bolle e carichi.' },
   sal: {
-    lavora: 'Valida i conteggi girati a lui.',
-    supervisiona: 'In più vede tutti i conteggi, li gira e chiede la bozza.',
+    lavora: 'Valida i conteggi del SAL che riceve.',
+    supervisiona: 'Tutto quello di «Lavora»; in più vede tutti i conteggi, li gira e chiede la bozza del SAL.',
   },
 };
 export const ETICHETTE_CASELLE = { todo: 'Riceve i to do', amministra: 'Amministra l\'app' };
 export const SPIEGAZIONI_CASELLE = {
-  todo: 'Gli arriva un to do per ogni segnalazione che gli tocca.',
+  todo: 'Un to do per ogni segnalazione che tocca a questa persona.',
   amministra: 'Gestisce persone, dispositivi e inviti.',
 };
 const RANGO_LIVELLO = { vede: 1, lavora: 2, supervisiona: 3 };
 // «Può: …» detto coi livelli: un verbo per modulo acceso.
 const VERBI_LIVELLI = {
-  bolle: { lavora: 'mandare bolle a suo nome' },
-  foto: { lavora: 'mandare foto a suo nome' },
-  segnalazioni: { vede: 'ricevere e passare segnalazioni', lavora: 'aprire, ricevere e passare segnalazioni', supervisiona: 'aprire, passare e chiudere segnalazioni' },
+  bolle: { lavora: 'inviare bolle a suo nome' },
+  foto: { lavora: 'inviare foto a suo nome' },
+  segnalazioni: { vede: 'ricevere e passare segnalazioni', lavora: 'aprire, ricevere e passare segnalazioni', supervisiona: 'aprire, ricevere, passare, chiudere e riaprire segnalazioni' },
   'stato-fatture': { vede: 'cercare le fatture' },
-  'validazione-fatture': { lavora: 'validare le fatture girate a lui', supervisiona: 'girare e validare le fatture' },
+  'validazione-fatture': { lavora: 'validare le fatture che riceve', supervisiona: 'girare e validare le fatture' },
   magazzino: { vede: 'leggere il magazzino' },
-  sal: { lavora: 'validare i conteggi girati a lui', supervisiona: 'girare e validare i conteggi SAL' },
+  sal: { lavora: 'validare i conteggi del SAL che riceve', supervisiona: 'girare e validare i conteggi del SAL' },
 };
 // I livelli di una persona come li manda il server; per una riga senza livelli
 // (un elenco di prima), ricavati dai moduli e dai ruoli con la stessa tabella
@@ -124,7 +124,10 @@ export function frasePuo(p) {
   // Una persona disattivata non può niente (revisione C, 6).
   if (p.attiva === false) return '';
   const l = livelliDi(p);
-  const parti = Object.keys(VERBI_LIVELLI).filter(m => l[m] && VERBI_LIVELLI[m][l[m]]).map(m => VERBI_LIVELLI[m][l[m]]);
+  // Designer, 09/12/2026 19:05: con Bolle e Foto tutte e due accese, una voce sola.
+  const insieme = l.bolle === 'lavora' && l.foto === 'lavora';
+  const parti = Object.keys(VERBI_LIVELLI).filter(m => l[m] && VERBI_LIVELLI[m][l[m]] && !(insieme && m === 'foto'))
+    .map(m => (insieme && m === 'bolle' ? 'inviare bolle e foto a suo nome' : VERBI_LIVELLI[m][l[m]]));
   const c = caselleDi(p);
   if (c.includes('todo') && l.segnalazioni) parti.push(VERBI_RUOLI.todo);
   if (c.includes('amministra')) parti.push(VERBI_RUOLI.amministra);
@@ -134,8 +137,6 @@ export function frasePuo(p) {
 // Servizio: chi non compare fra i nomi a cui passare una segnalazione né fra le
 // persone della validazione (funzioni/src/identita.js e validazione.js).
 export const FRASE_PERSONA_SERVIZIO = 'Persona: chi usa l\'app col proprio nome. Uso condiviso: un dispositivo di tutti, come il Telefono aziendale; non compare fra i nomi a cui passare il lavoro.';
-// Dalla 0.63.0 (testo provvisorio, al Designer): moduli e livelli al posto di moduli e ruoli.
-export const FRASE_MODULI_LIVELLI = 'Spunta i moduli che usa e scegli il livello: ogni livello comprende quelli prima.';
 
 const h = scappaHtml;
 const giorno = d => d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -216,19 +217,25 @@ export const FRASE_NON_CONTATI = 'Non si contano i telefoni con l\'app prima del
 // «Cosa cambia coi livelli nuovi» (dalla 0.63.0, decisione di Francesco del
 // 09/12/2026): per chi amministra, le persone non ancora salvate col gestionale
 // nuovo e ciò che i livelli ricavati cambiano per loro, frase per frase (le
-// frasi le scrive il server, funzioni/src/livelli.js, cosaCambia). Sparisce
-// quando non resta nessuno. Testi provvisori, al Designer.
-export const FRASE_COSA_CAMBIA = 'Da questa versione i permessi sono per modulo e livello. Per queste persone cambia qualcosa: guarda e, se va bene, non serve fare niente.';
+// frasi le scrive il server, funzioni/src/livelli.js, cosaCambia). Testi del
+// Designer (09/12/2026 19:05) e consegna §10: «Conferma» su ogni riga e
+// «Conferma tutte» scrivono i livelli che il server ha già ricavato, senza
+// cambiare nessun permesso (azione `conferma`); il riquadro resta finché
+// qualcuno non è confermato o salvato, poi sparisce. Il nome apre la persona.
+export const FRASE_COSA_CAMBIA = 'Per queste persone cambia qualcosa. Conferma, oppure apri la persona e cambia il livello.';
 export function sezioneCosaCambia(persone) {
   const con = ordinePersone((persone || []).filter(p => p.attiva !== false && Array.isArray(p.cosaCambia) && p.cosaCambia.length));
   if (!con.length) return '';
   return `<section class="scheda" id="g-cosa-cambia">
-    <h2>Cosa cambia coi livelli nuovi <span class="g-conta">(${con.length})</span></h2>
+    <h2>Cosa cambia coi livelli nuovi · <span class="g-conta">${con.length}</span></h2>
     <p class="aiuto tenue">${scappaHtml(FRASE_COSA_CAMBIA)}</p>
-    ${con.map(p => `<div class="g-riga g-cosa-cambia-riga" data-persona-cambia="${scappaHtml(p.id)}"><span class="g-riga-nome">${scappaHtml(p.firma)}</span><span class="g-riga-sotto">${scappaHtml(p.cosaCambia.map(f => f.charAt(0).toUpperCase() + f.slice(1)).join('. '))}.</span></div>`).join('')}
+    ${con.map(p => `<div class="g-riga g-cosa-cambia-riga" data-persona-cambia="${scappaHtml(p.id)}"><div><button type="button" class="g-nome-invito g-riga-nome" data-apri-cambia="${scappaHtml(p.id)}">${scappaHtml(p.firma)}</button><span class="g-riga-sotto">${scappaHtml(p.cosaCambia.map(f => f.charAt(0).toUpperCase() + f.slice(1)).join('. '))}.</span></div>
+      <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-livelli="${scappaHtml(p.id)}">Conferma</button></div>
+      <div class="g-esito-riga"></div></div>`).join('')}
+    ${con.length > 1 ? '<div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga" type="button" id="g-conferma-tutte">Conferma tutte</button></div>' : ''}
+    <div class="g-esito-riga" id="g-esito-cosa-cambia"></div>
   </section>`;
 }
-
 // La riga di un elenco «senza registrazione»: un nome, l'ultimo invio, gli invii.
 export function senzaRegistrazionePerNome(righe) {
   const perNome = new Map();
@@ -249,11 +256,14 @@ const dataOra = iso => { const d = new Date(iso || ''); return Number.isNaN(d.ge
 export function cambiamentiInChiaro(dettaglio) {
   return String(dettaglio || '').split(', ').map(parte => {
     // Dalla 0.63.0: «segnalazioni supervisiona», «todo sì», «livelli nuovi».
-    if (parte === 'livelli nuovi') return 'salvata coi livelli nuovi';
+    if (parte === 'livelli nuovi') return 'Salvata coi livelli nuovi';
+    // Testi del Designer (09/12/2026 19:05): «voce: valore».
+    const tolto = /^(\S+) tolto$/.exec(parte);
+    if (tolto && ETICHETTE_MODULI[tolto[1]]) return `${ETICHETTE_MODULI[tolto[1]]}: tolto`;
     const lv = /^(\S+) (vede|lavora|supervisiona)$/.exec(parte);
     if (lv && ETICHETTE_MODULI[lv[1]]) return `${ETICHETTE_MODULI[lv[1]]}: ${ETICHETTE_LIVELLI[lv[2]]}`;
     const cs = /^(todo|amministra) (sì|no)$/.exec(parte);
-    if (cs) return `«${ETICHETTE_CASELLE[cs[1]]}» ${cs[2] === 'sì' ? 'acceso' : 'spento'}`;
+    if (cs) return `${ETICHETTE_CASELLE[cs[1]]}: ${cs[2]}`;
     const m = /^(\S+) (sì|no|acceso|spento)$/.exec(parte);
     if (!m) return parte.replace(/^tipo (persona|servizio)$/, 'ora è un $1');
     const acceso = m[2] === 'sì' || m[2] === 'acceso';
@@ -500,8 +510,8 @@ export async function vistaGestione(el) {
     const puo = frasePuo(p);
     return `<div class="g-persona" data-persona="${h(p.id)}">
       ${puo ? `<p class="g-puo tenue">${h(puo)}</p>` : ''}
-      <div class="g-sezione"><h3>Moduli e livelli</h3><p class="aiuto tenue g-ruoli-aiuto">${FRASE_MODULI_LIVELLI}</p>${moduli}</div>
-      <div class="g-sezione"><h3>In più</h3>${caselle}</div>
+      <div class="g-sezione"><h3>Moduli e livelli</h3>${moduli}</div>
+      <div class="g-sezione"><h3>Altri permessi</h3>${caselle}</div>
       <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}${invitoPersona(p)}</div>
       <div class="g-fondo-persona">
         ${p.attiva
@@ -770,6 +780,38 @@ export async function vistaGestione(el) {
           || el.querySelector(`.g-persona[data-persona="${CSS.escape(pagina.aperta)}"]`);
         if (dove) dove.scrollIntoView({ block: 'center' });
       };
+    }
+    // «Cosa cambia coi livelli nuovi» (0.63.0, §10): il nome apre la persona;
+    // «Conferma» e «Conferma tutte» scrivono i livelli già ricavati dal server.
+    for (const b of el.querySelectorAll('[data-apri-cambia]')) {
+      b.onclick = () => {
+        pagina.aperta = b.dataset.apriCambia;
+        disegna();
+        const dove = el.querySelector(`.g-persona[data-persona="${CSS.escape(pagina.aperta)}"]`);
+        if (dove) dove.scrollIntoView({ block: 'center' });
+      };
+    }
+    const confermaLivelli = async (ids, b, riga) => {
+      b.disabled = true;
+      esitoSotto(riga, '');
+      try {
+        const r = await chiamaAccesso('conferma', { persone: ids });
+        for (const id of [...ids, ...((r && r.confermate) || [])]) {
+          const p = personaDi(id);
+          if (p) Object.assign(p, { convertita: true, cosaCambia: [] });
+        }
+        disegna();
+      } catch (e) {
+        b.disabled = false;
+        esitoSotto(riga, frase(e));
+      }
+    };
+    for (const b of el.querySelectorAll('[data-conferma-livelli]')) {
+      b.onclick = () => confermaLivelli([b.dataset.confermaLivelli], b, b.closest('.g-cosa-cambia-riga'));
+    }
+    const tutte = el.querySelector('#g-conferma-tutte');
+    if (tutte) {
+      tutte.onclick = () => confermaLivelli([...el.querySelectorAll('[data-conferma-livelli]')].map(x => x.dataset.confermaLivelli), tutte, el.querySelector('#g-cosa-cambia'));
     }
     // Inquadra
     const inquadra = el.querySelector('#g-inquadra');

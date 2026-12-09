@@ -92,19 +92,20 @@ export function livelliDaTesto(t) {
 // «Cosa cambia coi livelli nuovi» (Francesco, 09/12/2026, per chi amministra):
 // per una persona non ancora salvata col gestionale nuovo, ciò che i livelli
 // ricavati le danno o le tolgono rispetto a oggi, in parole. Solo i cambiamenti
-// che si sentono: un modulo Bolle o Foto senza firma che si spegne non cambia
+// che si sentono (testi del Designer del 09/12/2026 19:05; `tipo` non cambia più
+// la frase, resta per le chiamate di prima): un modulo Bolle o Foto senza firma che si spegne non cambia
 // niente (la pagina già non si vedeva).
 export function cosaCambia({ moduli = [], ruoli = [], tipo = 'persona' } = {}) {
   const l = livelliDaRuoli({ moduli, ruoli });
   const frasi = [];
   if (l.segnalazioni) {
     if (l.segnalazioni === 'supervisiona') {
-      if (!ruoli.includes('amministra')) frasi.push('in più chiude e risolve qualunque segnalazione, non solo quelle che ha in carico');
+      if (!ruoli.includes('amministra')) frasi.push('da ora chiude qualunque segnalazione, non solo quelle che ha in carico');
     } else {
       frasi.push('non chiude più le segnalazioni che ha in carico: le passa a un supervisore');
     }
-    if (!ruoli.includes('riceve')) frasi.push(tipo === 'servizio' ? 'riceve le segnalazioni' : 'entra fra chi riceve le segnalazioni');
-    if (ruoli.includes('coordina') && !ruoli.includes('apre')) frasi.push('in più apre segnalazioni');
+    if (!ruoli.includes('riceve')) frasi.push('da ora riceve le segnalazioni');
+    if (ruoli.includes('coordina') && !ruoli.includes('apre')) frasi.push('da ora apre segnalazioni');
   }
   return frasi;
 }

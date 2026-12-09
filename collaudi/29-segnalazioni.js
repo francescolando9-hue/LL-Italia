@@ -321,7 +321,9 @@ module.exports = {
       registro.controlla('Enzo, che è fra i cinque, vede «Nuova segnalazione»',
         await (async () => { await e.goto(`${app.indirizzo}/index.html#/segnalazioni`); await e.waitForSelector('#aggiorna'); return (await e.$$('#nuova')).length === 1; })());
 
-      registro.titolo('Rosario chiude; non può riaprire');
+      // Dalla 0.63.0 (consegna §8) chiude solo chi supervisiona: Rosario non ha
+      // «Risolto, chiudi», usa «Lavoro finito» verso Paolo, e chiude Paolo.
+      registro.titolo('Rosario: «Lavoro finito» a Paolo, che chiude; Rosario non può riaprire');
       const rosario = await telefono(browser, app, flow, 'Rosario Incarbone');
       telefoni.push(rosario);
       const r = rosario.pagina;
@@ -334,20 +336,36 @@ module.exports = {
         await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       }
       await r.waitForSelector('#segn-azioni');
+      registro.controlla('Rosario non ha «Risolto, chiudi» ma «Lavoro finito»',
+        (await r.$$('#chiudi')).length === 0 && /Lavoro finito/.test(await r.innerText('#finito')));
       await r.fill('#a-testo', 'Sifone sostituito');
       const primaR = server.interventi.length;
-      await r.click('#chiudi');
-      await attendiServer(() => server.interventi.length === primaR + 1, 'chiusura arrivata');
-      registro.controlla('sul server è chiusa, chiusa da Rosario, e non tocca più a nessuno',
+      await r.selectOption('#a-supervisore', 'Paolo Sanzarello');
+      await r.click('#finito');
+      await attendiServer(() => server.interventi.length === primaR + 1, 'passaggio a Paolo arrivato', 30000);
+      registro.controlla('al server arriva un passaggio a Paolo, la segnalazione resta aperta',
+        server.interventi.at(-1).Azione === 'passaggio' && server.interventi.at(-1).PassaA === 'Paolo Sanzarello'
+        && server.segnalazione(idSegnalazione).Stato !== 'Chiusa');
+      await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
+      await aiuto.attendi(p, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco di Paolo prima della chiusura');
+      await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
+      await p.waitForSelector('#chiudi');
+      const primaChiusura = server.interventi.length;
+      await p.click('#chiudi');
+      await attendiServer(() => server.interventi.length === primaChiusura + 1, 'chiusura arrivata');
+      registro.controlla('sul server è chiusa, chiusa da Paolo, e non tocca più a nessuno',
         server.segnalazione(idSegnalazione).Stato === 'Chiusa'
-        && server.segnalazione(idSegnalazione).ChiusaDa === 'Rosario Incarbone'
+        && server.segnalazione(idSegnalazione).ChiusaDa === 'Paolo Sanzarello'
         && !server.segnalazione(idSegnalazione).ToccaA);
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni`);
       await aiuto.attendi(r, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco riletto');
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       await r.waitForSelector('#segn-stato');
+      // Dalla 0.63.0 la scheda di Rosario si rilegge dopo la chiusura di Paolo: si aspetta.
+      await aiuto.attendi(r, () => /Chiusa/.test(document.querySelector('#segn-stato').innerText), 'scheda di Rosario chiusa', 15000).catch(() => {});
       registro.controlla('Rosario la vede chiusa e senza «Riapri»',
-        /Chiusa/.test(await r.innerText('#segn-stato')) && (await r.$$('#segn-riapri')).length === 0);
+        /Chiusa/.test(await r.innerText('#segn-stato')) && (await r.$$('#segn-riapri')).length === 0,
+        `stato «${await r.innerText('#segn-stato')}» · riapri ${(await r.$$('#segn-riapri')).length}`);
 
       registro.titolo('Paolo la riapre e la ripassa a Rosario');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
@@ -525,7 +543,9 @@ module.exports = {
       await aiuto.attendi(d, () => document.querySelectorAll('#a-anteprime img').length === 1, 'anteprima della foto della chiusura', 60000);
       const richiestePrimaRifiuto = flow.stato.ricevuti.length;
       const fotoPrimaRifiuto = server.segnalazione(comune.IdSegnalazione).NumeroFoto;
-      await d.click('#chiudi');
+      // Dalla 0.63.0 Domenico non chiude: il rifiuto si prova su «Lavoro finito».
+      await d.selectOption('#a-supervisore', 'Paolo Sanzarello');
+      await d.click('#finito');
       await d.waitForSelector('#segn-rifiutati', { timeout: 60000 });
       // Con un guasto la foto non arriva: l'attesa scade e lo dicono i controlli qui sotto,
       // invece di fermare il collaudo.
@@ -537,11 +557,11 @@ module.exports = {
       await d.waitForSelector('#segn-rifiutati');
       const rifiutati = await d.innerText('#segn-rifiutati');
       const dopoRifiuto = flow.stato.ricevuti.slice(richiestePrimaRifiuto).filter(x => x && x.azione);
-      const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'chiusura');
+      const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'passaggio');
       registro.controlla('il passo va fra i «Non registrati», con la frase giusta, e non in errore',
         /la segnalazione era già chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
-      registro.controlla('«già chiusa»: la segnalazione esiste, e la foto della chiusura parte lo stesso, dopo il passo, col suo idPasso',
-        dopoRifiuto.map(x => x.azione).join(',') === 'chiusura,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
+      registro.controlla('«già chiusa»: la segnalazione esiste, e la foto del passo parte lo stesso, dopo il passo, col suo idPasso',
+        dopoRifiuto.map(x => x.azione).join(',') === 'passaggio,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
         && server.interventi.at(-1).Testo === chiusuraRifiutata.idClient, dopoRifiuto.map(x => x.azione).join(' → '));
       registro.controlla('fra i «Non registrati» resta solo il passo, non la foto',
         (await d.$$('#segn-rifiutati li')).length === 1 && !/Foto non mandata/.test(rifiutati), rifiutati.replace(/\s+/g, ' '));

@@ -243,18 +243,27 @@ module.exports = {
     const segno68 = await f.evaluate(async () => (await import('./core/gestione.js')).testaPersona?.({ firma: 'Telefono di prova', tipo: 'servizio', attiva: true, moduli: [], ruoli: [], dispositivi: [] }) || '');
     registro.controlla('il segno accanto al nome è «condiviso»', /badge">condiviso</.test(segno68) && !/servizio</.test(segno68), segno68);
     await f.click('.g-voce[data-apri]');
-    await f.waitForSelector('.g-ruoli-aiuto', { timeout: 5000 }).catch(() => {});
-    const ruoli69 = (await testo(f, '.g-ruoli-aiuto')).trim();
-    registro.controlla('sopra i ruoli: che cosa fanno moduli e ruoli, e perché un ruolo è grigio', /^I moduli dicono quali pagine vede; i ruoli che cosa può fare\. Un ruolo grigio/.test(ruoli69), `«${ruoli69}»`);
+    // Dalla 0.63.0 (testi del Designer, 09/12/2026 19:05): «Moduli e livelli» senza
+    // frase in testa, «Altri permessi»; ogni modulo acceso ha la sua riga sotto.
+    await f.waitForSelector('.g-persona .g-sezione h3', { timeout: 5000 }).catch(() => {});
+    const sezioni69 = await f.$$eval('.g-persona .g-sezione', l => l.map(s => ({ titolo: s.querySelector('h3').textContent, aiuto: Boolean(s.querySelector(':scope > p')) })));
+    const righe69 = await f.$$eval('.g-riga-modulo', l => l.map(r => ({ acceso: r.querySelector('input').checked, riga: (r.querySelector('.g-serve') || {}).textContent || '' })));
+    registro.controlla('«Moduli e livelli» senza frase in testa e «Altri permessi»',
+      sezioni69[0] && sezioni69[0].titolo === 'Moduli e livelli' && !sezioni69[0].aiuto && sezioni69[1] && sezioni69[1].titolo === 'Altri permessi', JSON.stringify(sezioni69));
+    registro.controlla('ogni modulo acceso ha la riga che dice cosa permette, quelli spenti no',
+      righe69.length > 0 && righe69.every(r => (r.acceso ? r.riga.length > 0 : r.riga === '')), JSON.stringify(righe69));
     const righe73 = await f.evaluate(async () => {
       const g = await import('./core/gestione.js');
       return [
         g.rigaRegistro({ quando: '', chi: '', azione: 'persona', oggetto: 'Operaio Prova', dettaglio: 'apre sì, bolle spento' }),
         g.rigaRegistro({ quando: '', chi: '', azione: 'invito usato', oggetto: 'PC di prova', dettaglio: 'a Mario Rossi' }),
+        g.rigaRegistro({ quando: '', chi: '', azione: 'persona', oggetto: 'Operaio Prova', dettaglio: 'segnalazioni supervisiona, sal tolto, todo sì, livelli nuovi' }),
       ];
     });
     registro.controlla('«Operaio Prova: «Apre segnalazioni» acceso, modulo Bolle spento» e «PC di prova, registrato con l\'invito di Mario Rossi»',
       righe73[0] === 'Operaio Prova: «Apre segnalazioni» acceso, modulo Bolle spento' && righe73[1] === 'PC di prova, registrato con l\'invito di Mario Rossi', righe73.join(' | '));
+    registro.controlla('righe coi livelli: «voce: valore» (Designer, 09/12/2026 19:05)',
+      righe73[2] === 'Operaio Prova: Segnalazioni: Supervisiona, SAL: tolto, Riceve i to do: sì, Salvata coi livelli nuovi', righe73[2]);
 
     // --- Console ---------------------------------------------------------------------------
     registro.titolo('Console');

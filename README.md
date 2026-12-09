@@ -504,7 +504,15 @@ Decisione di Francesco del 09/12/2026: a video va solo la frase del caso, una pe
 
 **Prova da telefono:** in modalità aereo apri le Segnalazioni da PC e tocca «Aggiorna»: compare «Elenco non aggiornato: è quello delle HH:MM. Riprova tra poco.», senza codici. Da PC, col mouse fermo sulla frase, il suggerimento mostra il codice; in console (F12) c'è la riga «[LL Italia] …». Sul telefono il codice non si vede: lo trova l'assistenza col telefono collegato al PC (Chrome, chrome://inspect).
 
-## Moduli e permessi che arrivano senza reinstallare (dalla 0.62.1)
+## Permessi per modulo e livello, segnalazioni chiuse dai supervisori (dalla 0.63.0)
+
+Consegna 0.63.0, §8, §9 B e §10; tabella di conversione approvata da Francesco il 09/12/2026; testi del Designer del 09/12/2026 19:05.
+
+- **Gestionale:** per ogni persona, «Moduli e livelli» (una riga per modulo: la spunta, il livello fra «Vede», «Lavora», «Supervisiona» dove il modulo ne ha più di uno, e sotto una riga che dice cosa permette) e «Altri permessi» («Riceve i to do», «Amministra l'app»). Si salvano `livelli` e `caselle`; il server ricava `Moduli` e `Ruoli` per le app di prima (`funzioni/src/livelli.js`). Nel registro: «Segnalazioni: Supervisiona», «SAL: tolto», «Riceve i to do: sì», «Salvata coi livelli nuovi».
+- **«Cosa cambia coi livelli nuovi · N»:** per chi amministra, le persone non ancora salvate coi livelli e ciò che cambia per loro. «Conferma» su ogni riga e «Conferma tutte» (azione `conferma` della funzione `accesso`, solo amministratori) scrivono in `Livelli` i livelli già ricavati: nessun permesso cambia (collaudo nelle funzioni: livelli, caselle, moduli e ruoli uguali prima e dopo). Il riquadro sparisce quando non resta nessuno.
+- **Segnalazioni:** «Passa» mostra tutte le persone che ricevono segnalazioni, anche chi la tiene e chi passa; «Risolto, chiudi» solo a chi supervisiona le Segnalazioni, e il server rifiuta gli altri («Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».»). Chi non chiude ha «Lavoro finito» col menù «Lavoro finito, lo controlla» («Passata a … da controllare.»).
+- **Data prevista dell'intervento,** facoltativa, solo con «Passa»: colonna `DataPrevista` della lista delle segnalazioni, scritta a mezzogiorno UTC; «Lavoro finito» e la chiusura la tolgono. Nella scheda «Intervento previsto», nell'elenco «intervento previsto il …». Senza la colonna la data non si scrive e il registro lo dice.
+## Moduli e permessi che arrivano senza reinstallare (dalla 0.62.1, esce con la 0.63.0)
 
 Consegna 0.63.0, §9 A. Caso di Francesco del 09/12/2026: acceso il Magazzino a un account, l'app installata non lo mostrava finché non la si reinstallava.
 
@@ -512,6 +520,7 @@ Consegna 0.63.0, §9 A. Caso di Francesco del 09/12/2026: acceso il Magazzino a 
 - **Regola:** la fonte di moduli e permessi è il server. L'app li rilegge a ogni apertura, a ogni ritorno in primo piano (`visibilitychange`, `pageshow`, `focus`), al ritorno della rete e ogni 2 minuti mentre è aperta e visibile (`avviaRicontrolliAccesso` in `core/accesso.js`), con un limite minimo di 10 secondi fra due riletture. L'ora dell'ultima rilettura sta in memoria, non nel salvataggio locale. La copia locale serve solo a mostrare qualcosa mentre aspetta.
 - **Al cambio** si ridisegnano barra, home e impostazioni, e anche la pagina del modulo aperto se quel modulo è stato acceso o spento: uno acceso compare, uno spento si chiude con «Questo modulo non è attivo per te.». Il server rifiuta comunque le richieste di un modulo spento (`modulo_spento`).
 - **Collaudo 59** (`collaudi/59-permessi-senza-reinstallare.js`): rosso sulla 0.62.0, verde dopo.
+
 ## Rinnovo «Ordine quieto» (dalla 0.62.0)
 
 Direzione grafica decisa da Francesco l'08/12/2026 alle 21:52, sull'elenco del Designer (righe C, H, S, GE, P, V, B, F, R); le icone restano le emoji, a 28 px (Francesco, 23:22). Funzioni invariate: cambia la forma.

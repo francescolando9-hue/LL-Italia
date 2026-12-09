@@ -532,7 +532,7 @@ test('livelli: il gestionale salva livelli e caselle; «Cosa cambia» dai dati v
   const per = (el, id) => el.persone.find(p => p.id === id);
   // Paolo: guadagna la chiusura di tutte; Rosario: perde la chiusura delle sue;
   // Francesco: niente; il Telefono aziendale (senza Segnalazioni): niente.
-  assert.match(per(el0, 'paolo-sanzarello').cosaCambia.join(' | '), /chiude e risolve qualunque/);
+  assert.match(per(el0, 'paolo-sanzarello').cosaCambia.join(' | '), /da ora chiude qualunque/);
   assert.match(per(el0, 'rosario-incarbone').cosaCambia.join(' | '), /non chiude più/);
   assert.deepEqual(per(el0, 'francesco-lando').cosaCambia, []);
   assert.deepEqual(per(el0, 'telefono-aziendale').cosaCambia, []);
@@ -575,6 +575,40 @@ test('livelli: il gestionale salva livelli e caselle; «Cosa cambia» dai dati v
   assert.equal(via.corpo.esito, 'non_su_se_stesso');
 });
 
+// «Conferma» del riquadro «Cosa cambia» (consegna §10). Previsione, scritta
+// prima: confermare scrive `Livelli` e toglie la persona dal riquadro, ma i
+// livelli, le caselle, i moduli e i ruoli che il server legge sono gli stessi
+// prima e dopo; chi non amministra riceve 403; un id che non c'è, 404. Sulla
+// 0.62.0 l'azione non esiste: 400 `azione`.
+test('livelli: «Conferma» segna la persona come vista senza cambiare i permessi', async () => {
+  const env = ambiente();
+  const el0 = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  const con = el0.persone.filter(p => p.cosaCambia.length).map(p => p.id);
+  assert.ok(con.length >= 2, 'servono almeno due persone nel riquadro');
+  const prima = {};
+  for (const id of con) prima[id] = await env.identita.persona(id);
+  const una = await env.accesso.gestisci(richiesta(env.F, 'conferma', { persone: [con[0]] }));
+  assert.deepEqual([una.stato, una.corpo.confermate], [200, [con[0]]]);
+  const tutte = await env.accesso.gestisci(richiesta(env.F, 'conferma', { persone: con }));
+  assert.deepEqual(tutte.corpo.confermate, con.slice(1), 'chi è già confermato non si riscrive');
+  for (const id of con) {
+    const dopo = await env.identita.persona(id);
+    assert.deepEqual([dopo.livelli, dopo.caselle, dopo.moduli, dopo.ruoli], [prima[id].livelli, prima[id].caselle, prima[id].moduli, prima[id].ruoli], id);
+    assert.equal(dopo.convertita, true);
+    assert.ok((await env.persone.leggi('persone', id)).Livelli);
+  }
+  const el1 = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
+  assert.deepEqual(el1.persone.filter(p => p.cosaCambia.length), []);
+  const reg = (await env.accesso.gestisci(richiesta(env.F, 'registro'))).corpo.registro;
+  assert.equal(reg.filter(r => r.dettaglio === 'livelli nuovi').length, con.length);
+  assert.equal((await env.accesso.gestisci(richiesta(env.F, 'conferma', { persone: ['nessuno-qui'] }))).stato, 404);
+  assert.equal((await env.accesso.gestisci(richiesta(env.F, 'conferma', { persone: [] }))).stato, 400);
+  // Chi non amministra: rifiutato.
+  const R = nuovoDispositivo('R');
+  await registra(env, R, 'rosario-incarbone');
+  const no = await env.accesso.gestisci(richiesta(R, 'conferma', { persone: con }));
+  assert.deepEqual([no.stato, no.corpo.esito], [403, 'non_amministratore']);
+});
 test('livelli: per ogni modulo e livello, permesso e rifiuto nel contesto del server; Segnalazioni fino al passo', async () => {
   const env = ambiente();
   const D = nuovoDispositivo('D');

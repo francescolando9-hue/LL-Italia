@@ -461,7 +461,7 @@ module.exports = {
     // Francesco, 08/12/2026 23:40. Paolo coordina: su una segnalazione che tocca a
     // Riccardo vede «Passa», non «Risolto, chiudi»; su una sua, sì. Senza rete
     // (elenco salvato): la scheda non chiede niente al server.
-    registro.titolo('42 «Risolto, chiudi» solo a chi la tiene e a chi amministra');
+    registro.titolo('42 «Risolto, chiudi» solo a chi supervisiona (dalla 0.63.0)');
     const S42 = await nuovoTelefono(browser);
     tutti.push(S42);
     await S42.contesto.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false }); });
@@ -479,14 +479,26 @@ module.exports = {
     const comandi42 = async n => {
       await S42.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=00000000-0000-4000-8000-0000000004${n}0`);
       await S42.pagina.waitForSelector('#passa', { timeout: 10000 }).catch(() => {});
-      return { passa: Boolean(await S42.pagina.$('#passa')), chiudi: Boolean(await S42.pagina.$('#chiudi')) };
+      return { passa: Boolean(await S42.pagina.$('#passa')), chiudi: Boolean(await S42.pagina.$('#chiudi')), finito: Boolean(await S42.pagina.$('#finito')) };
     };
+    // Dalla 0.63.0 (consegna §8): chiude solo chi supervisiona, ma qualunque
+    // segnalazione; chi non supervisiona ha «Lavoro finito» al posto di «Risolto, chiudi».
     const altrui42 = await comandi42(1);
     const mia42 = await comandi42(2);
-    registro.controlla('tocca a Riccardo: Paolo (coordina) vede «Passa» ma non «Risolto, chiudi»', altrui42.passa && !altrui42.chiudi, JSON.stringify(altrui42));
+    registro.controlla('tocca a Riccardo: Paolo (supervisiona) vede «Passa» e «Risolto, chiudi»', altrui42.passa && altrui42.chiudi && !altrui42.finito, JSON.stringify(altrui42));
     registro.controlla('tocca a Paolo: «Risolto, chiudi» c\'è', mia42.passa && mia42.chiudi, JSON.stringify(mia42));
+    await S42.pagina.evaluate(() => localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Riccardo Zaccaro' })));
+    const riccardo42 = await comandi42(1);
+    registro.controlla('tocca a Riccardo, che non supervisiona: «Passa» e «Lavoro finito», niente «Risolto, chiudi»', riccardo42.passa && !riccardo42.chiudi && riccardo42.finito, JSON.stringify(riccardo42));
+    const finito42 = await S42.pagina.evaluate(() => ({
+      etichetta: (document.querySelector('label[for="a-supervisore"]') || {}).textContent || '',
+      pulsante: (document.querySelector('#finito') || {}).textContent || '',
+      segnaposto: (document.querySelector('#a-supervisore option') || {}).textContent || '',
+    }));
+    registro.controlla('testi del Designer: «Lavoro finito, lo controlla», «Lavoro finito», «— scegli il supervisore —»',
+      finito42.etichetta === 'Lavoro finito, lo controlla' && finito42.pulsante.trim() === 'Lavoro finito' && finito42.segnaposto === '— scegli il supervisore —', JSON.stringify(finito42));
     const frase42 = await S42.pagina.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.chiusura_non_ammessa || '');
-    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', /^Non chiusa: la chiude solo chi la tiene o chi amministra/.test(frase42), frase42);
+    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', frase42 === 'Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».', frase42);
 
     // --- «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» ----------------------------
     // Francesco, 08/12/2026 23:40. Il passo è salvato subito con `partireDopo`;
@@ -788,17 +800,19 @@ module.exports = {
       if (!m.frasePuo) return null;
       return [
         m.frasePuo({ moduli: ['bolle', 'segnalazioni'], ruoli: ['firma', 'apre', 'riceve'] }),
-        m.frasePuo({ moduli: ['bolle'], ruoli: ['firma', 'apre'] }),
+        m.frasePuo({ moduli: ['bolle', 'foto'], ruoli: ['firma'] }),
         m.frasePuo({ moduli: [], ruoli: ['apre'] }),
-        m.fraseServeModulo('apre'), m.fraseServeModulo('firma'), m.fraseServeModulo('amministra'),
         m.frasePuo({ attiva: false, moduli: ['bolle'], ruoli: ['firma'] }),
         m.frasePuo({ moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'coordina', 'amministra'] }),
+        m.frasePuo({ livelli: { segnalazioni: 'vede' }, caselle: ['todo'] }),
       ];
     });
-    registro.controlla('GE6: «Può: …» solo coi ruoli il cui modulo è acceso, segnalazioni dette una volta, niente per chi è disattivato; «Serve il modulo …» sotto il ruolo grigio',
-      // Testi del Designer, 09/12/2026 08:24.
-      JSON.stringify(ge6) === JSON.stringify(['Può: inviare bolle e foto a suo nome · aprire e ricevere segnalazioni', 'Può: inviare bolle e foto a suo nome', '',
-        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '', '', 'Può: aprire e ricevere segnalazioni · riaprire segnalazioni · amministrare l\'app']), JSON.stringify(ge6));
+    // Dalla 0.63.0 «Può: …» si ricava dai livelli (testi del Designer, 09/12/2026 19:05):
+    // un verbo per modulo, Bolle e Foto insieme in una voce; «fraseServeModulo» non c'è più.
+    registro.controlla('GE6: «Può: …» dai livelli, Bolle e Foto in una voce, niente per chi è disattivato',
+      JSON.stringify(ge6) === JSON.stringify(['Può: inviare bolle a suo nome · aprire, ricevere e passare segnalazioni', 'Può: inviare bolle e foto a suo nome', '', '',
+        'Può: aprire, ricevere, passare, chiudere e riaprire segnalazioni · girare e validare le fatture · girare e validare i conteggi del SAL · amministrare l\'app',
+        'Può: ricevere e passare segnalazioni · ricevere i to do']), JSON.stringify(ge6));
     registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
 
     // --- C18/P12: modulo non collegato ---------------------------------------------------

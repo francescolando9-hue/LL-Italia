@@ -80,9 +80,9 @@ function assicuraStile() {
 // --- Piccoli aiuti ---------------------------------------------------------------
 
 // Testi della 0.63.0 (§8), provvisori: vanno al Designer per la rilettura.
-export const FRASE_FINITO = 'Lavoro finito, passa a un supervisore';
-export const FRASE_SUPERVISORE = 'Lavoro finito: a quale supervisore';
-export const FRASE_SCEGLI_SUPERVISORE = 'Scegli il supervisore a cui passarla.';
+export const FRASE_FINITO = 'Lavoro finito';
+export const FRASE_SUPERVISORE = 'Lavoro finito, lo controlla';
+export const FRASE_SCEGLI_SUPERVISORE = 'Scegli chi lo controlla.';
 export const FRASE_DATA_PREVISTA = 'Data prevista dell\'intervento (facoltativa)';
 const opzioniDa = (nomi, segnaposto) => `<option value="">${segnaposto}</option>${nomi.map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('')}`;
 
@@ -491,7 +491,7 @@ export function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">prevista il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
@@ -1129,7 +1129,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <dl class="segn-dati">
         <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
         ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
-        ${aperta && s.dataPrevista ? `<div><dt>Data prevista</dt><dd id="segn-data-prevista">${dataPrevistaLeggibile(s.dataPrevista)}</dd></div>` : ''}
+        ${aperta && s.dataPrevista ? `<div><dt>Intervento previsto</dt><dd id="segn-data-prevista">${dataPrevistaLeggibile(s.dataPrevista)}</dd></div>` : ''}
         <div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>
         ${!aperta && s.chiusaDa ? `<div class="segn-dati-largo"><dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd></div>` : ''}
       </dl>
@@ -1315,7 +1315,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // riaccendono solo se il salvataggio non riesce.
   let inCorso = false;
   const comandi = () => ['#passa', '#chiudi', '#finito', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
-  const registra = async (dati, idErrore) => {
+  const registra = async (dati, idErrore, { daControllare = false } = {}) => {
     if (inCorso) return;
     inCorso = true;
     comandi().forEach(b => { b.disabled = true; });
@@ -1339,7 +1339,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     invio.avvia();
     if (annullabile) {
       // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', daControllare, partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
@@ -1366,8 +1366,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
     });
-    // «Lavoro finito, passa a un supervisore» (0.63.0, §8): un passaggio al
-    // supervisore scelto, con la nota e la data come «Passa».
+    // «Lavoro finito» (0.63.0, §8 e §10): un passaggio al supervisore scelto,
+    // con la nota. Senza data prevista: il lavoro è fatto, e la data che c'era
+    // si toglie (Designer, 09/12/2026 19:05).
     el.querySelector('#finito')?.addEventListener('click', () => {
       const passaA = el.querySelector('#a-supervisore').value;
       if (!passaA) {
@@ -1378,7 +1379,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         return;
       }
       const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
-      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: '', todo }, 'errore-azione', { daControllare: true });
     });
     el.querySelector('#chiudi')?.addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');

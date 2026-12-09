@@ -42,8 +42,8 @@ import {
   livelliNonValidi, livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, cosaCambia, CASELLE, LIVELLI_DEL_MODULO,
 } from './livelli.js';
 
-export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
-const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'interruttore', 'registro', 'invita', 'annullaInvito'];
+export const AZIONI_ACCESSO = ['chiedi', 'stato', 'elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'conferma', 'interruttore', 'registro', 'invita', 'annullaInvito', 'accetta'];
+const DI_CHI_AMMINISTRA = ['elenco', 'abilita', 'assegna', 'rinomina', 'revoca', 'persona', 'conferma', 'interruttore', 'registro', 'invita', 'annullaInvito'];
 export const SCADENZA_INVITO_MS = 15 * 60 * 1000;
 // Quanto indietro si leggono le tabelle degli inviti (0.59.0, consegna punto 4).
 export const LETTURA_INVITI_MS = 30 * 24 * 60 * 60 * 1000;
@@ -309,6 +309,29 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     return risposta(200, { esito: 'ok', persona: { ...vista, id, convertita: true, firma: firmaDi(nuova) } });
   }
 
+  // «Conferma» del riquadro «Cosa cambia coi livelli nuovi» (0.63.0, consegna
+  // §10): scrive in `Livelli` i livelli che il server ha già ricavato dai
+  // `Ruoli`, come un salvataggio dal gestionale senza cambiare nulla. Confermare
+  // non dà né toglie accessi: i livelli e le caselle restano quelli letti. Una
+  // persona già convertita non si tocca.
+  async function confermaLivelli(p, chi) {
+    const ids = Array.isArray(p.persone) ? [...new Set(p.persone)] : [];
+    if (!ids.length || ids.some(id => !ID_PERSONA.test(String(id || '')))) return risposta(400, { esito: 'payload_incompleto', campo: 'persone' });
+    const tutte = await identita.elencoPersone();
+    const trovate = ids.map(id => tutte.find(x => x.id === id));
+    if (trovate.some(x => !x)) return risposta(404, { esito: 'persona_sconosciuta' });
+    const confermate = [];
+    for (const prima of trovate) {
+      if (prima.convertita) continue;
+      const { moduliDiPrima, ruoliDiPrima, ...resto } = prima;
+      void moduliDiPrima; void ruoliDiPrima;
+      await identita.salvaPersona({ ...resto, livelli: { ...prima.livelli }, caselle: [...prima.caselle], scriviLivelli: true });
+      await identita.registra(chi, 'persona', firmaDi(prima), 'livelli nuovi');
+      confermate.push(prima.id);
+    }
+    return risposta(200, { esito: 'ok', confermate });
+  }
+
   // --- Gli inviti (dalla 0.58.0) ------------------------------------------------
   async function invita(p, chi) {
     const lp = await leggiPersona(p.persona);
@@ -438,6 +461,7 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
           case 'rinomina': return await rinomina(p, chi);
           case 'revoca': return await revoca(p, chi);
           case 'persona': return await salvaPersona(p, chi, c);
+          case 'conferma': return await confermaLivelli(p, chi);
           case 'interruttore': return await interruttore(p, chi);
           case 'invita': return await invita(p, chi);
           case 'annullaInvito': return await annullaInvito(p, chi);
