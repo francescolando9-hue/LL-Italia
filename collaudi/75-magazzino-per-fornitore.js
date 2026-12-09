@@ -166,7 +166,8 @@ module.exports = {
     const segmenti = await parole(f, '.mg-segmento');
     const corrente = (await testo(f, '.mg-segmento[aria-current="page"]')).trim();
     registro.controlla('quattro segmenti, «Per fornitore» primo e corrente', segmenti.join('|') === 'Per fornitore|Bolle|Ordini aperti|Arrivato' && corrente === 'Per fornitore', `${segmenti.join('|')} · ${corrente}`);
-    registro.controlla('tre letture: ordini, arrivato, bolle', JSON.stringify([...azioni].sort()) === JSON.stringify(['arrivato', 'bolle', 'ordini']), azioni.join(','));
+    // `vai` apre e ricarica: la prima apertura può essere interrotta; contano le azioni.
+    registro.controlla('solo le tre letture di sempre: ordini, arrivato, bolle', JSON.stringify([...new Set(azioni)].sort()) === JSON.stringify(['arrivato', 'bolle', 'ordini']), azioni.join(','));
 
     // --- 2 I blocchi -----------------------------------------------------------------------------
     registro.titolo('2 Cinque blocchi chiusi, in ordine di nome');

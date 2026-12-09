@@ -476,6 +476,20 @@ module.exports = {
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify({ endpoint: 'http://127.0.0.1:9/segnalazioni-ricevitore', endpointElenco: 'http://127.0.0.1:9/segnalazioni-elenco', token: 'PROVA' }));
       localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: el }));
     }, [seg42(1, 'Riccardo Zaccaro'), seg42(2, 'Paolo Sanzarello')]);
+    // Dalla 0.63.0 (consegna §12) chi coordina lo dice il gestionale, non un
+    // elenco di nomi: il telefono è registrato, prima per Paolo (Supervisiona),
+    // poi per Riccardo (Lavora), con Paolo fra i supervisori letti dal server.
+    const comePersona = (nome, id, ruoli, supervisiona) => S42.pagina.evaluate(d => {
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: d.nome }));
+      localStorage.setItem('llitalia.accesso', JSON.stringify({
+        registrato: true, controllatoIl: new Date().toISOString(),
+        persona: { id: d.id, nome: d.nome, ufficio: '', tipo: 'persona', firma: d.nome },
+        moduli: ['segnalazioni'], ruoli: d.ruoli, supervisiona: d.supervisiona, livelli: { segnalazioni: d.supervisiona.length ? 'supervisiona' : 'lavora' },
+        dispositivo: { nome: 'Telefono di prova', tipo: 'telefono', abilitato: '2026-12-01T08:00:00.000Z' },
+      }));
+      localStorage.setItem('llitalia.segnalazioni.supervisori', JSON.stringify(['Paolo Sanzarello']));
+    }, { nome, id, ruoli, supervisiona });
+    await comePersona('Paolo Sanzarello', 'paolo-sanzarello', ['firma', 'apre', 'riceve', 'coordina'], ['segnalazioni']);
     const comandi42 = async n => {
       await S42.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=00000000-0000-4000-8000-0000000004${n}0`);
       await S42.pagina.waitForSelector('#passa', { timeout: 10000 }).catch(() => {});
@@ -487,7 +501,7 @@ module.exports = {
     const mia42 = await comandi42(2);
     registro.controlla('tocca a Riccardo: Paolo (supervisiona) vede «Passa» e «Risolto, chiudi»', altrui42.passa && altrui42.chiudi && !altrui42.finito, JSON.stringify(altrui42));
     registro.controlla('tocca a Paolo: «Risolto, chiudi» c\'è', mia42.passa && mia42.chiudi, JSON.stringify(mia42));
-    await S42.pagina.evaluate(() => localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Riccardo Zaccaro' })));
+    await comePersona('Riccardo Zaccaro', 'riccardo-zaccaro', ['firma', 'riceve'], []);
     const riccardo42 = await comandi42(1);
     registro.controlla('tocca a Riccardo, che non supervisiona: «Passa» e «Lavoro finito», niente «Risolto, chiudi»', riccardo42.passa && !riccardo42.chiudi && riccardo42.finito, JSON.stringify(riccardo42));
     const finito42 = await S42.pagina.evaluate(() => ({

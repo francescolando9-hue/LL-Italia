@@ -72,6 +72,16 @@ async function apri(browser, app, { larghezza, altezza, tema = 'chiaro', elenco 
     }));
     localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: e }));
     localStorage.setItem('llitalia.tema', th === 'scuro' ? 'scuro' : 'chiaro');
+    // Dalla 0.63.0 (consegna §12) chi chiude lo dice il gestionale, non un
+    // elenco di nomi: il PC è registrato per chi usa l'app, che supervisiona le
+    // Segnalazioni; moduli come quelli che vedeva da non registrato.
+    localStorage.setItem('llitalia.accesso', JSON.stringify({
+      registrato: true, controllatoIl: new Date().toISOString(),
+      persona: { id: 'persona-di-prova', nome: io, ufficio: '', tipo: 'persona', firma: io },
+      moduli: ['bolle', 'foto', 'segnalazioni'], ruoli: ['firma', 'apre', 'riceve', 'coordina', 'todo'], supervisiona: ['segnalazioni'],
+      livelli: { segnalazioni: 'supervisiona', bolle: 'lavora', foto: 'lavora' },
+      dispositivo: { nome: 'PC di prova', tipo: 'pc', abilitato: '2026-12-01T08:00:00.000Z' },
+    }));
   }, { io: IO, elenco, tema });
   // Il tema e il nome si leggono all'apertura della pagina: si ricarica.
   await t.pagina.reload();
@@ -533,13 +543,20 @@ module.exports = {
 
         // Stato fatture compare nella barra appena il dispositivo è abilitato, senza ricaricare
         const senza = await q.$$eval('.voce-moduli', vs => vs.map(v => v.getAttribute('href')));
-        await q.evaluate(() => localStorage.setItem('llitalia.statoFatture', JSON.stringify({ abilitato: true, chiesto: true })));
+        // È il percorso dei dispositivi abilitati senza persona (prima della
+        // 0.57.0): per questo controllo il PC torna non registrato (0.63.0, §12).
+        const accessoSalvato = await q.evaluate(() => {
+          const a = localStorage.getItem('llitalia.accesso');
+          localStorage.removeItem('llitalia.accesso');
+          localStorage.setItem('llitalia.statoFatture', JSON.stringify({ abilitato: true, chiesto: true }));
+          return a;
+        });
         await q.goto(app.indirizzo + '/index.html#/segnalazioni');
         await q.waitForSelector('#pc-gruppi');
         await q.waitForTimeout(400);
         const con = await q.$$eval('.voce-moduli', vs => vs.map(v => v.getAttribute('href')));
         registro.controlla('barra: «Stato fatture» compare appena il dispositivo è abilitato, senza ricaricare', !senza.includes('#/stato-fatture') && con.includes('#/stato-fatture'), JSON.stringify({ senza, con }));
-        await q.evaluate(() => localStorage.removeItem('llitalia.statoFatture'));
+        await q.evaluate(a => { localStorage.removeItem('llitalia.statoFatture'); if (a) localStorage.setItem('llitalia.accesso', a); }, accessoSalvato);
 
         // Un menù aperto non si chiude per una rilettura dell'elenco
         await q.goto(app.indirizzo + '/index.html#/segnalazioni');

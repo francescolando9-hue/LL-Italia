@@ -47,6 +47,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { identitaVera, registraTelefono } = require('./persona-registrata');
 const { nuovoTelefono } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0491';
@@ -67,10 +68,14 @@ module.exports = {
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const archivio = creaMemoria();
+    // Dalla 0.63.0 (consegna §12) chiude e riapre solo chi supervisiona da un
+    // dispositivo registrato: identità vera e telefono registrato (persona-registrata.js).
+    const { identita, accesso } = await identitaVera(TOKEN);
     const chiusure = [];
     flow.stato.risposte = async (dati, _n, url) => {
-      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN });
-      const r = await regole.riceviPasso(dati, archivio, { token: TOKEN });
+      if (url.startsWith('/accesso')) return accesso.gestisci(dati);
+      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN, identita });
+      const r = await regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
       if (dati && dati.azione === 'chiusura') chiusure.push(r.stato);
       return r;
     };
@@ -89,6 +94,7 @@ module.exports = {
       localStorage.setItem('llitalia.app', JSON.stringify({ autore: nome }));
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
     }, [IO, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN }]);
+    await registraTelefono(p, identita, IO);
 
     registro.titolo('aperturaInCoda: si aspetta solo se l’apertura è ancora sul telefono');
     const casi = await p.evaluate(async () => {

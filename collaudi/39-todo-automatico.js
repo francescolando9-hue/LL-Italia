@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { identitaVera, registraTelefono } = require('./persona-registrata');
 const { nuovoTelefono } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0482';
@@ -43,15 +44,19 @@ module.exports = {
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const archivio = creaMemoria();
+    // Dalla 0.63.0 (consegna §12) chiude e riapre solo chi supervisiona da un
+    // dispositivo registrato: identità vera e telefono registrato (persona-registrata.js).
+    const { identita, accesso } = await identitaVera(TOKEN);
     const richiesteTodo = [];
     // I passi distinti arrivati (per idClient: un nuovo tentativo dello
     // stesso passo non conta due volte).
     const passiArrivati = new Map();
     flow.stato.risposte = async (dati, _n, url) => {
-      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN });
+      if (url.startsWith('/accesso')) return accesso.gestisci(dati);
+      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN, identita });
       if (dati && dati.azione === 'todo') richiesteTodo.push(dati);
       if (dati && ['apertura', 'passaggio', 'chiusura', 'riapertura'].includes(dati.azione) && dati.idClient) passiArrivati.set(dati.idClient, dati);
-      return regole.riceviPasso(dati, archivio, { token: TOKEN });
+      return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
     };
     const righeTask = () => [...archivio.task.values()];
     const segnalazione = titolo => [...archivio.segnalazioni.values()].find(s => s.Titolo === titolo);
@@ -73,6 +78,7 @@ module.exports = {
       localStorage.setItem('llitalia.accesso', JSON.stringify({ amministra: true }));
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
     }, [IO, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN }]);
+    await registraTelefono(p, identita, IO);
 
     const campiTodoIn = sezione => p.$$eval(`${sezione} :is(${CAMPI_TODO})`, l => l.map(e => e.id || e.className));
     const testoIn = sezione => p.$eval(sezione, e => e.innerText);

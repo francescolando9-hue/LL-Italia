@@ -40,6 +40,7 @@
 // -04 a paolo.sanzarello@ (chi riapre).
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { identitaVera, registraTelefono } = require('./persona-registrata');
 const { nuovoTelefono } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0480';
@@ -54,11 +55,15 @@ module.exports = {
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const archivio = creaMemoria();
+    // Dalla 0.63.0 (consegna §12) chiude e riapre solo chi supervisiona da un
+    // dispositivo registrato: identità vera e telefono registrato (persona-registrata.js).
+    const { identita, accesso } = await identitaVera(TOKEN);
     const richiesteTodo = [];
     flow.stato.risposte = async (dati, _n, url) => {
-      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN });
+      if (url.startsWith('/accesso')) return accesso.gestisci(dati);
+      if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN, identita });
       if (dati && dati.azione === 'todo') richiesteTodo.push(dati);
-      return regole.riceviPasso(dati, archivio, { token: TOKEN });
+      return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
     };
     const righeTask = () => [...archivio.task.values()];
     const segnalazione = idSeg => [...archivio.segnalazioni.values()].find(s => s.IdSegnalazione === idSeg);
@@ -72,6 +77,7 @@ module.exports = {
       localStorage.setItem('llitalia.accesso', JSON.stringify({ amministra: true }));
       localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
     }, [IO, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN }]);
+    await registraTelefono(p, identita, IO);
 
     const apri = async ({ commessa, unita, titolo, passaA = '' }) => {
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
