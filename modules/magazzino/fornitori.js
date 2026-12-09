@@ -176,7 +176,7 @@ function ordini(b, pc) {
   }
   return gruppi.map(g => `<div class="mg-gruppo-testa mg-pf-settimana" data-settimana="${e(g.settimana)}">${e(etichettaSettimana(g.settimana))}</div>
     ${g.ordini.map(o => `<div class="mg-pf-ordine" data-ordine="${o.id}">
-      <div class="mg-pf-ordine-testa"><span class="mg-tit">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</span>
+      <div class="mg-pf-ordine-testa"><span class="mg-tit">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''}</span>
         <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}</span></div>
       <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
 }
@@ -186,7 +186,7 @@ function bolle(b, commessa) {
   return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>
     <div class="mg-righe">${b.bolle.map(x => {
       const titolo = `${x.numero ? `Bolla n. ${e(x.numero)}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
-      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">la foto della bolla non è fra quelle mandate dal cantiere</span></span></div>`;
+      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">foto della bolla non trovata fra quelle inviate</span></span></div>`;
       return `<a class="mg-riga mg-pf-bolla" href="#/magazzino/${encodeURIComponent(commessa)}/bolle?bolla=${x.bolla.id}" data-bolla="${x.bolla.id}">
         <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('')}</div></details>`;

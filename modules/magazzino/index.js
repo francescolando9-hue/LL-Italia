@@ -26,7 +26,7 @@ import { daPc } from '../../core/schermo.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
-  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi,
+  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, SENZA_SETTIMANA,
 } from './fornitori.js';
 
 const ROTTA = '#/magazzino';
@@ -313,10 +313,13 @@ function evidenzia(corpo, id) {
 
 // --- Per fornitore (dalla 0.63.0, consegna §7) ---------------------------------------
 // I testi di questa vista vanno al Designer prima del rilascio.
+// Testi definitivi del Designer (ritorno del 09/12/2026 alle 22:04).
 export const FRASI_FORNITORI = {
-  vuoto: 'Niente di arrivato e nessun ordine aperto per questo cantiere.',
-  nessuno: 'Nessun fornitore corrisponde alla ricerca.',
-  parziale: 'Alcuni elenchi sono più lunghi di quanto l\'app legge: i blocchi potrebbero non essere completi. Avvisa Francesco.',
+  vuoto: 'Nessun materiale arrivato e nessun ordine aperto per questo cantiere.',
+  nessuno: cercato => `Nessun fornitore o materiale con «${cercato}».`,
+  parziale: 'Dati parziali: alcuni elenchi sono più lunghi di quanto l\'app legge. Avvisa Francesco.',
+  filtro: 'Consegna prevista',
+  senzaData: 'Senza data',
 };
 function disegnaFornitori(corpo, risposte, pc, commessa) {
   const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: risposte.bolle.bolle || [] });
@@ -332,9 +335,9 @@ function disegnaFornitori(corpo, risposte, pc, commessa) {
   corpo.innerHTML = `<div class="mg-pf-filtri">
       <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
         <input type="search" id="mg-pf-cerca" placeholder="Fornitore o materiale" aria-label="Cerca fornitore o materiale" autocomplete="off" enterkeyhint="search"></label>
-      ${settimane.length ? `<label class="mg-filtro mg-pf-settimane"><span class="mg-k">Ordini</span>
+      ${settimane.length ? `<label class="mg-filtro mg-pf-settimane"><span class="mg-k">${e(FRASI_FORNITORI.filtro)}</span>
         <select id="mg-pf-settimana" aria-label="Settimana di consegna degli ordini"><option value="">Tutte le settimane</option>
-          ${settimane.map(s => `<option value="${e(s)}">${e(etichettaSettimana(s))}</option>`).join('')}</select></label>` : ''}
+          ${settimane.map(s => `<option value="${e(s)}">${e(s === SENZA_SETTIMANA ? FRASI_FORNITORI.senzaData : etichettaSettimana(s))}</option>`).join('')}</select></label>` : ''}
     </div>
     <div id="mg-pf-blocchi" class="mg-pf-blocchi"></div>
     <div class="mg-piede mg-pf-piede">${ora ? `Elenco aggiornato alle ${ora}` : ''}${troncato ? ` · ${e(FRASI_FORNITORI.parziale)}` : ''}</div>`;
@@ -344,7 +347,7 @@ function disegnaFornitori(corpo, risposte, pc, commessa) {
     const filtrato = Boolean(stato.cerca.trim() || stato.settimana);
     posto.innerHTML = visti.length
       ? disegnaBlocchi(visti, { pc, commessa, aperti: stato.aperti, tuttiAperti: filtrato })
-      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno)}</p>`;
+      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
     posto.querySelectorAll('.mg-pf-blocco').forEach(d => d.addEventListener('toggle', () => {
       if (filtrato) return;
       if (d.open) stato.aperti.add(d.dataset.fornitore);

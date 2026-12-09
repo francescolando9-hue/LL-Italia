@@ -226,10 +226,10 @@ module.exports = {
     registro.controlla('«GAMMA»: il blocco intero', gamma.length === 1 && gamma[0].n === 'Gamma Idraulica srl' && gamma[0].mat === 1 && gamma[0].ord === 1, JSON.stringify(gamma));
     await cerca('zzz');
     const nessuno = (await testo(f, '.mg-pf-nessuno')).trim();
-    registro.controlla('«zzz»: «Nessun fornitore corrisponde alla ricerca.»', nessuno === 'Nessun fornitore corrisponde alla ricerca.', nessuno);
+    registro.controlla('«zzz»: «Nessun fornitore o materiale con «zzz».»', nessuno === 'Nessun fornitore o materiale con «zzz».', nessuno);
     await cerca('');
     const opzioni = await f.$$eval('#mg-pf-settimana option', x => x.map(o => o.textContent.trim()));
-    registro.controlla('settimane: tutte, 07/12, 14/12, senza data', opzioni.join('|') === 'Tutte le settimane|Settimana dal 07/12 al 13/12|Settimana dal 14/12 al 20/12|Senza data prevista', opzioni.join('|'));
+    registro.controlla('settimane: tutte, 07/12, 14/12, senza data', opzioni.join('|') === 'Tutte le settimane|Settimana dal 07/12 al 13/12|Settimana dal 14/12 al 20/12|Senza data', opzioni.join('|'));
     await f.selectOption('#mg-pf-settimana', '2026-12-14');
     await f.waitForTimeout(100);
     const sett = await f.$$eval('.mg-pf-blocco', x => x.map(d => d.dataset.fornitore));
