@@ -234,6 +234,26 @@ module.exports = {
       registro.controlla('«Fatture che hai girato 2», tutte e due «girata a Operaio Uno», con «da oggi»',
         c1.girate && c1.girate.titolo === 'Fatture che hai girato 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
       registro.controlla('niente «Niente tocca a te»', !c1.niente);
+      // Ritocchi del Designer (09/12/2026): freccia all'altezza dell'età in tutte e
+      // due le colonne; in «Aperte nei tuoi cantieri» un rientro solo col titolo.
+      const misure = await C.pagina.evaluate(() => {
+        const centro = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+        const scarti = [...document.querySelectorAll('.home-pc a.segn-riga, .home-pc .rie-riga')].map(r => {
+          const f = r.querySelector('.segn-freccia, .rie-freccia');
+          const a = r.querySelector('.segn-attesa, .rie-attesa');
+          return f && a ? Math.round(Math.abs(centro(f) - centro(a))) : null;
+        }).filter(x => x !== null);
+        const box = document.querySelector('#aperte-nei-cantieri');
+        const titolo = box.querySelector('h2').getBoundingClientRect().left;
+        const nomi = [...box.querySelectorAll('.segn-aperte-nome')].map(n => Math.round(n.getBoundingClientRect().left - titolo));
+        const tocca = document.querySelector('#tocca-a-te');
+        const letto = tocca.querySelector('.segn-letto');
+        const rLetto = document.createRange();
+        rLetto.selectNodeContents(letto);
+        return { scarti, nomi, letto: Math.round(rLetto.getBoundingClientRect().left - tocca.querySelector('h2').getBoundingClientRect().left) };
+      });
+      registro.controlla(`freccia e «da oggi» alla stessa altezza in ${misure.scarti.length} righe (scarto ≤ 2 px)`, misure.scarti.length > 0 && misure.scarti.every(x => x <= 2), misure.scarti.join(','));
+      registro.controlla('nomi dei cantieri e «Elenco aggiornato» allineati al titolo del riquadro (±1 px)', misure.nomi.length > 0 && misure.nomi.every(x => Math.abs(x) <= 1) && Math.abs(misure.letto) <= 1, JSON.stringify(misure));
       await guarda(C, '01-molte-cose', 1920, 1080);
       await guarda(C, '01-molte-cose', 1536, 864);
       await C.pagina.setViewportSize({ width: 1920, height: 1080 });
