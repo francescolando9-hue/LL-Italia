@@ -94,8 +94,11 @@ const path = require('path');
 
 const RADICE = path.join(__dirname, '..');
 const MATERIALE = path.join(__dirname, 'materiale');
-const PORTA_APP = 8123;
-const PORTA_FLOW = 8124;
+// Dalla 0.62.0 la porta si può spostare (COLLAUDI_PORTA, per esempio 8133):
+// più sessioni sullo stesso computer collaudano insieme. Il finto flow sta
+// sulla porta dopo.
+const PORTA_APP = Number(process.env.COLLAUDI_PORTA) || 8123;
+const PORTA_FLOW = PORTA_APP + 1;
 
 const TIPI = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

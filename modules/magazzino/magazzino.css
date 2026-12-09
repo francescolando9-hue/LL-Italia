@@ -1,0 +1,145 @@
+/* Modulo Magazzino (dalla 0.62.0): nasce nella forma «Ordine quieto».
+   Valori: elenco del rinnovo 0.62.0, righe M1–M7, e le comuni C1–C16
+   (titolo, scala, righe senza riquadro, teste di gruppo, filtri, segmenti,
+   pillole, vuoti). Solo le variabili `--app-*`: il tema scuro segue da sé.
+   Tutte le classi cominciano con `mg-`: il modulo non tocca gli altri. */
+
+.mg-vista { font-feature-settings: "tnum" 1; }
+.mg-vista b { font-weight: 600; } /* M5: il «Manca» e l'articolo in 600, non nel 700 del <b> */
+.mg-non-apribile { cursor: default; }
+.mg-colonna { max-width: 704px; margin: 0 auto; }
+.mg-largo { max-width: 1440px; margin: 0 auto; }
+
+/* C1: titolo di pagina */
+.mg-titolo { margin: 0 4px 16px; font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--app-testo); }
+
+/* M3: testa comune, filtro del cantiere (C11) e segmenti (C15) */
+.mg-testa { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 16px; }
+.mg-filtro {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; min-width: 0; max-width: 100%;
+  padding: 0 12px 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
+}
+.mg-filtro .mg-k { color: var(--app-testo-2); font-weight: 400; white-space: nowrap; }
+.mg-filtro select {
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
+  min-height: 52px; padding: 0 28px 0 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+}
+.mg-filtro::after { content: "⌄"; position: absolute; right: 14px; top: 50%; transform: translateY(-62%); color: var(--app-testo-2); font-size: 20px; pointer-events: none; }
+.mg-filtro:focus-within { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+.mg-filtro select:focus { outline: none; }
+
+.mg-segmenti { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--app-divisorio); width: 100%; box-sizing: border-box; }
+.mg-segmento {
+  min-height: 56px; padding: 0 8px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 600; color: var(--app-testo-2); text-decoration: none; white-space: nowrap;
+}
+.mg-segmento[aria-current="page"] { background: var(--app-scheda); color: var(--app-testo); box-shadow: 0 1px 2px rgba(20, 26, 43, .14); }
+.mg-filtro { width: 100%; }
+
+/* Schede e righe senza riquadro (C7, C9) */
+.mg-scheda { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; overflow: hidden; }
+.mg-scheda + .mg-scheda { margin-top: 16px; }
+.mg-scheda-testa { display: flex; align-items: center; min-height: 64px; padding: 14px 16px; border-bottom: 1px solid var(--app-divisorio); box-sizing: border-box; }
+.mg-scheda-testa h2 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.3; color: var(--app-testo); }
+.mg-righe > .mg-riga + .mg-riga,
+.mg-righe > .mg-sotto-righe + .mg-riga { border-top: 1px solid var(--app-divisorio); }
+.mg-riga {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; box-sizing: border-box;
+  color: var(--app-testo); text-decoration: none; background: none; border: 0; font: inherit; text-align: left; position: relative;
+}
+a.mg-riga, button.mg-riga { cursor: pointer; }
+.mg-corpo-riga { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+.mg-tit { font-size: 17px; font-weight: 600; }
+.mg-sec { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
+.mg-tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }
+.mg-aperta { background: var(--app-tenue); }
+.mg-aperta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--app-bordo-azione); }
+.mg-q { font-size: 17px; font-weight: 600; white-space: nowrap; flex: none; }
+
+/* C10: teste di gruppo (i giorni dell'Arrivato) */
+.mg-gruppo-testa { padding: 14px 16px 2px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.mg-righe + .mg-gruppo-testa { border-top: 1px solid var(--app-divisorio); }
+
+/* M7: il piede */
+.mg-piede { padding: 14px 16px; border-top: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
+
+/* P9: pillole degli stati delle bolle */
+.mg-pillola {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 14px; box-sizing: border-box;
+  border: 2px solid var(--mg-c); font-size: 15px; font-weight: 600; line-height: 1; color: var(--app-testo); background: var(--app-scheda); white-space: nowrap;
+}
+.mg-pillola svg { color: var(--mg-c); flex: none; }
+.mg-stato-neutro { --mg-c: var(--app-neutro); }
+.mg-stato-ok { --mg-c: var(--app-ok); }
+.mg-stato-errore { --mg-c: var(--app-errore); }
+.mg-sotto-pill { margin-top: 6px; }
+
+/* Da confermare (Arrivato): testo, non pillola: chiede solo a Francesco */
+.mg-da-confermare { font-size: 15px; font-weight: 400; color: var(--app-attesa-testo); white-space: nowrap; }
+
+/* M5: misuratore e righe dell'ordine aperte al telefono */
+.mg-misura-riga { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.mg-misura { display: block; width: 120px; height: 6px; border-radius: 3px; background: var(--app-bordo-scheda); overflow: hidden; flex: none; }
+.mg-misura b { display: block; height: 100%; background: var(--app-azione); }
+.mg-sotto-righe { background: var(--app-tenue); padding: 4px 16px 12px; }
+.mg-sottoriga { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--app-divisorio); }
+.mg-pad { padding: 16px; }
+.mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
+
+/* Tabelle da PC (M4, M5, M6) */
+.mg-tabella-scorre { overflow-x: auto; }
+.mg-tabella { border-collapse: collapse; width: 100%; font-size: 17px; }
+.mg-tabella th {
+  height: 56px; text-align: left; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px;
+  border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; background: var(--app-scheda);
+}
+.mg-tabella th.mg-attiva { color: var(--app-testo); background: var(--app-tenue); }
+.mg-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; }
+.mg-tabella tbody tr:last-child td { border-bottom: 0; }
+.mg-num { text-align: right; }
+.mg-tabella th.mg-num .mg-ordina { justify-content: flex-end; }
+.mg-ordina {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; margin: 0; border: 0; background: none;
+  font: inherit; font-weight: 600; color: inherit; cursor: pointer;
+}
+.mg-freccia { font-weight: 400; color: var(--app-testo-2); }
+th.mg-attiva .mg-freccia { color: var(--app-testo); }
+
+/* La scritta dell'Arrivato: le uscite non si contano */
+.mg-scritta {
+  display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 12px 16px; border-radius: 14px;
+  background: var(--app-tenue); color: var(--app-testo); font-size: 17px; font-weight: 600; line-height: 1.45;
+}
+.mg-i {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione);
+  display: grid; place-items: center; font-size: 14px; font-weight: 700; font-style: italic; box-sizing: border-box; margin-top: 1px;
+}
+
+/* C16: stati vuoti neutri */
+.mg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
+.mg-tondo { width: 56px; height: 56px; border-radius: 50%; background: var(--app-tenue); display: grid; place-items: center; font-size: 24px; }
+.mg-vuoto-frase { margin: 0; font-size: 17px; font-weight: 600; color: var(--app-testo); }
+
+/* Avvisi (C19) e attesa */
+.mg-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 0 0 16px; font-weight: 600; }
+.mg-avviso .btn { width: auto; }
+.mg-attesa { padding: 16px; color: var(--app-testo-2); }
+
+/* Da PC (1024 px e più): margini C8, titolo 24, segmento accanto al filtro */
+@media (min-width: 1024px) {
+  .mg-titolo { font-size: 24px; margin: 0 0 20px; }
+  .mg-testa { margin-bottom: 24px; }
+  .mg-filtro { width: auto; }
+  .mg-segmenti { display: inline-grid; width: auto; }
+  .mg-segmento { padding: 0 16px; font-size: 17px; }
+  .mg-scheda-testa { padding: 16px 20px; }
+  .mg-riga { padding: 12px 20px; }
+  .mg-gruppo-testa { padding: 16px 20px 4px; }
+  .mg-piede { padding: 14px 20px; }
+  .mg-pad { padding: 20px 20px 12px; }
+  .mg-scheda + .mg-scheda { margin-top: 24px; }
+  .mg-due { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .mg-due > .mg-scheda + .mg-scheda { margin-top: 0; }
+}

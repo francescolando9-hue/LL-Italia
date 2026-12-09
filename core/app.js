@@ -21,11 +21,13 @@ import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
 import moduloStatoFatture from '../modules/stato-fatture/index.js';
+import moduloMagazzino from '../modules/magazzino/index.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
 // (`visibile` nel descrittore).
-const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture];
+// Il Magazzino (dalla 0.62.0) in fondo, dopo lo Stato fatture (P4 e H1).
+const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {

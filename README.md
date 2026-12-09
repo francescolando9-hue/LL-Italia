@@ -479,6 +479,17 @@ La prova a occhi nuovi dell'08/12/2026 ha lasciato all'App 49 rilievi e due mome
   - Stato fatture: con più di 50 risultati, sotto il conteggio «Sono le prime 50: restringi la ricerca.» (SF11).
   - Gestionale: «Può: …» in testa alla persona, e «Serve il modulo …» sotto un ruolo grigio (GE6).
 
+## Modulo «Magazzino» (dalla 0.62.0)
+
+Sola lettura, per cantiere: **Bolle** (le bolle mandate dal cantiere, con lo stato in parole da cantiere: Arrivata, In lavorazione, Registrata, Scartata), **Ordini aperti** (gli ordini non evasi, riga per riga: ordinato, arrivato, quanto manca) e **Arrivato** (le righe di carico, con la scritta che le uscite non si contano: non è la giacenza). Lo vede chi ha il modulo «Magazzino» acceso nel gestionale, da un dispositivo registrato: le persone già in tabella partono spente.
+
+- Funzione `magazzino` (`funzioni/src/magazzino.js`), stesso indirizzo e codice delle altre, con la firma del dispositivo. Legge `Ordini`, `OrdiniRighe`, `BolleInArrivo` e `Carichi` sul sito Cantieri LL (`funzioni/src/liste-magazzino.js`): filtro sulla commessa sul server, pagine seguite fino a un tetto (oltre, il piede lo dice), 429 riprovato una volta dopo il Retry-After. Le colonne si controllano prima di leggere: una che manca si dice per nome.
+- `Carichi` si legge dal 10/12/2026 (riscontro del primo giro 4.0 del Magazzino): prima la vista «Arrivato» lo dice.
+- La traduzione degli stati delle bolle sta in un posto solo, `modules/magazzino/stati.js`.
+- Collaudi: `funzioni/collaudi/magazzino.test.js` (liste finte, dati inventati) e `collaudi/57-magazzino.js`.
+
+**Prova da telefono:** dal gestionale accendi «Magazzino» alla tua persona, poi sul telefono registrato apri la tessera «Magazzino» (l'ultima). Devono comparire gli otto cantieri, con gli ordini aperti e le bolle del mese. Tocca un cantiere e passa per «Bolle», «Ordini aperti», «Arrivato»: nell'«Arrivato» la scritta delle uscite sta sopra l'elenco.
+
 ## Collaudi
 
 Le prove automatiche stanno in `collaudi/`: guidano l'app da un browser vero, come farebbe un telefono, e **dicono i numeri** invece di limitarsi a passare.
@@ -557,10 +568,13 @@ modules/segnalazioni/ modulo Segnalazioni (0.43.0): apre, passa, chiude, riapre;
 modules/stato-fatture/ modulo Stato fatture (0.50.0): richiesta d'accesso col QR,
                       telefoni abilitati, ricerca; firma in firma.js (seconda copia
                       di quella delle funzioni, confrontata dal collaudo 42)
+modules/magazzino/    modulo Magazzino (0.62.0): bolle, ordini aperti e arrivato
+                      per cantiere, sola lettura; stati delle bolle in stati.js
 core/chiave-telefono.js  la chiave ECDSA del telefono, non esportabile
 funzioni/             le Azure Functions: Segnalazioni (regole pure in src/regole.js,
                       archivio SharePoint in src/sharepoint.js) e Stato fatture
-                      (src/stato-fatture.js, src/lista-stato-fatture.js);
+                      (src/stato-fatture.js, src/lista-stato-fatture.js), Magazzino
+                      (src/magazzino.js, src/liste-magazzino.js, sola lettura);
                       collaudi con node --test "collaudi/*.test.js"
 collaudi/             prove automatiche su browser vero (node collaudi/esegui.js)
 collaudi/riservatezza.js  controllo di riservatezza (vedi sopra), senza browser
