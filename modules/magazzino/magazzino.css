@@ -134,3 +134,58 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
   .mg-due { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 24px; align-items: start; }
   .mg-due > .mg-scheda + .mg-scheda { margin-top: 0; }
 }
+
+/* Per fornitore (dalla 0.63.0, consegna §7): un blocco richiudibile per fornitore.
+   Stessi valori delle schede, righe e tabelle qui sopra; niente colori nuovi. */
+.mg-pf-filtri { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.mg-pf-cerca input {
+  border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
+  min-height: 52px; min-width: 0; width: 100%; padding: 0; outline: none;
+}
+.mg-pf-cerca input::placeholder { color: var(--app-testo-2); font-weight: 400; }
+.mg-pf-cerca::after { content: none; }
+.mg-pf-blocco > summary { list-style: none; }
+.mg-pf-blocco > summary::-webkit-details-marker { display: none; }
+.mg-pf-testa { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; cursor: pointer; box-sizing: border-box; }
+.mg-pf-testa:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-pf-blocco[open] > .mg-pf-testa { border-bottom: 1px solid var(--app-divisorio); background: var(--app-tenue); }
+.mg-pf-blocco[open] .mg-pf-freccia { transform: rotate(180deg); }
+.mg-pf-dentro { display: grid; gap: 0; }
+.mg-pf-parte + .mg-pf-parte { border-top: 1px solid var(--app-divisorio); }
+.mg-pf-titolo { margin: 0; padding: 14px 16px 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); text-transform: none; }
+.mg-pf-niente { margin: 0; padding: 8px 16px 16px; font-size: 15px; color: var(--app-testo-2); }
+.mg-pf-riga { min-height: 64px; }
+.mg-pf-settimana { padding-top: 10px; }
+.mg-pf-ordine { padding: 8px 16px 12px; }
+.mg-pf-ordine + .mg-pf-ordine { border-top: 1px solid var(--app-divisorio); }
+.mg-pf-ordine-testa { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.mg-pf-sottorighe .mg-sottoriga { flex-wrap: wrap; }
+.mg-pf-tabella { font-size: 16px; }
+.mg-pf-bolle { border-top: 1px solid var(--app-divisorio); }
+.mg-pf-sommario-bolle { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 16px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); cursor: pointer; list-style: none; }
+.mg-pf-sommario-bolle::-webkit-details-marker { display: none; }
+.mg-pf-bolle[open] .mg-pf-sommario-bolle .mg-va { transform: rotate(90deg); }
+.mg-pf-bolla { min-height: 56px; }
+.mg-pf-piede { border-top: 0; }
+.mg-pf-blocchi > .mg-scheda + .mg-scheda { margin-top: 12px; }
+/* La bolla aperta dal blocco di un fornitore */
+.mg-evidenza, .mg-tabella tr.mg-evidenza td { background: var(--app-tenue); }
+tr.mg-evidenza td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--app-bordo-azione); }
+
+/* Quattro segmenti al telefono: due per riga, così non escono dallo schermo */
+@media (max-width: 1023px) {
+  .mg-segmenti { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mg-pf-filtri > .mg-filtro { width: 100%; }
+}
+@media (min-width: 1024px) {
+  .mg-pf-cerca { min-width: 360px; }
+  .mg-pf-testa { padding: 12px 20px; }
+  .mg-pf-titolo { padding: 16px 20px 4px; }
+  .mg-pf-niente { padding: 8px 20px 16px; }
+  .mg-pf-ordine { padding: 8px 20px 12px; }
+  .mg-pf-sommario-bolle { padding: 0 20px; }
+  .mg-pf-dentro { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .mg-pf-parte + .mg-pf-parte { border-top: 0; border-left: 1px solid var(--app-divisorio); }
+  .mg-pf-blocchi > .mg-scheda + .mg-scheda { margin-top: 16px; }
+}

@@ -114,6 +114,7 @@ const RISORSE = [
   './modules/magazzino/index.js',
   './modules/magazzino/servizio.js',
   './modules/magazzino/stati.js',
+  './modules/magazzino/fornitori.js',
   './modules/magazzino/magazzino.css',
   './icons/icon-192.png',
   './icons/icon-512.png',

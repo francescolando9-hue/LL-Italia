@@ -105,6 +105,9 @@ export function vistaOrdini(ordini, righe) {
       numero: testo(o.Title, 40),
       fornitore: testo(o.FornitoreRif && o.FornitoreRif.Title, 120),
       data: giornoRoma(o.DataOrdine),
+      // Dalla 0.63.0 (vista «Per fornitore»): '' se non è indicata o se la
+      // lista non ha la colonna.
+      consegnaPrevista: giornoRoma(o.ConsegnaPrevista),
       stato: testo(o.Stato, 20),
       righe: sue,
       arrivate: sue.filter(x => x.manca === 0).length,
@@ -121,6 +124,8 @@ export function vistaCarico(r) {
     unita: testo(r.UnitaMisura, 20),
     fornitore: testo(r.FornitoreRif && r.FornitoreRif.Title, 120),
     bolla: testo(r.NumeroBolla, 40),
+    // La chiave della bolla in `BolleInArrivo` (dalla 0.63.0): '' se manca.
+    idClient: testo(r.IdClient, 80),
     fase: testo(r.Fase && r.Fase.Title, 80),
     // «Proposto» = da confermare da Francesco: l'app la distingue (ritorno del
     // Magazzino, §4: «l'app mostra tutte le righe e distingue le Proposto»).

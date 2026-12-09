@@ -9,7 +9,7 @@
 // rispondere 429, 403 o senza una colonna, per i casi che possono fallire.
 
 export const COLONNE = {
-  Ordini: ['ID', 'Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif', 'Richiedente', 'TaskRif', 'Created', 'Modified'],
+  Ordini: ['ID', 'Title', 'Commessa', 'DataOrdine', 'ConsegnaPrevista', 'Stato', 'FornitoreRif', 'Richiedente', 'TaskRif', 'Created', 'Modified'],
   // Schema vivo dell'08/12/2026: l'articolo è `Title`; `Ordine`, `FornitoreRif`
   // e `Fase` (in `Carichi`), `FaseCorretta` (in `BolleInArrivo`) sono ricerche.
   OrdiniRighe: ['ID', 'Title', 'Ordine', 'Quantita', 'UnitaMisura', 'QuantitaConsegnata', 'Attivita', 'Fase', 'Natura', 'NoteRiga', 'Created', 'Modified'],
@@ -37,6 +37,9 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
         ID: id++, Title: `ORD20261${String(i + 1).padStart(3, '0')}${commessa.length}`, Commessa: commessa,
         DataOrdine: `2026-11-${String(9 + i).padStart(2, '0')}T23:00:00Z`, Stato: i === ordini - 1 ? 'Evaso' : (i % 2 ? 'Parziale' : 'Pending'),
         FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] }, Created: '2026-11-10T08:00:00Z',
+        // Dalla 0.63.0: la consegna prevista, a mezzanotte di Roma (il primo), a
+        // mezzogiorno UTC (il terzo) o non indicata.
+        ConsegnaPrevista: ['2026-12-09T23:00:00Z', null, '2026-12-15T12:00:00Z'][i % 3],
       };
       d.Ordini.push(ordine);
       for (let k = 0; k < righePerOrdine; k += 1) {
@@ -61,7 +64,7 @@ export function datiInventati({ commesse = ['MNG', 'SNZ2.2'], ordini = 4, bolle 
       d.Carichi.push({
         ID: id++, Title: articolo, DataConsegna: `2026-12-0${(i % 8) + 1}T23:00:00Z`, FornitoreRif: { Title: FORNITORI[i % FORNITORI.length] },
         NumeroBolla: `${100 + i}`, Quantita: 5 * (i + 1), UnitaMisura: unita, Commessa: commessa, Fase: { Title: 'Bonifica' },
-        StatoAttribuzione: i === 0 ? 'Proposto' : 'Automatico',
+        StatoAttribuzione: i === 0 ? 'Proposto' : 'Automatico', IdClient: `bolla-${commessa}-${i % bolle}`,
       });
     }
   }
