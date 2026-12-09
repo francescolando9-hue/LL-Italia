@@ -355,9 +355,8 @@ export function riquadroPassateDaTe(passate) {
   return riquadroRiepilogo({
     id: 'segnalazioni-passate',
     titolo: 'Segnalazioni che hai passato',
-    // «Vedi tutte» apre l'elenco di tutte le aperte: un filtro «passate da me»
-    // nel modulo non c'è ancora (scritto nel ritorno).
-    tutte: ROTTA,
+    // «Vedi tutte» apre l'elenco già filtrato su «Passate da te».
+    tutte: `${ROTTA}/cantiere?c=&passate=me`,
     righe: passate.map(s => ({
       href: `${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}`,
       titolo: titoloDi(s),
@@ -1573,7 +1572,7 @@ function vistaImpostazioni(el) {
 
 // L'elenco e la scheda da PC (0.53.0): da-pc.js riceve da qui ciò che gli serve.
 const pc = creaVistaPc({
-  ROTTA, io, puoAprire, statoAttuale, toccanoA, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
+  ROTTA, io, puoAprire, statoAttuale, toccanoA, passateDa, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
   titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
   invio, collegaElenco, assicuraStile, daPc,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),

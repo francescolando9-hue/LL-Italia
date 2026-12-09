@@ -12,6 +12,8 @@
 //     a sé; a destra «Segnalazioni che hai passato» (1, «ce l'ha Operaio Uno»),
 //     «Fatture che hai girato» (2, «ce l'ha Operaio Uno») e «Aperte nei tuoi
 //     cantieri». Niente «Niente tocca a te»;
+//  1b «Vedi tutte» delle segnalazioni passate porta a `passate=me`: l'elenco ha
+//     solo quelle, «Passate da te» acceso; «Tocca a te» lo spegne;
 //  2  Operaio Uno (valida, non supervisiona): «Tocca a te» con la sua
 //     segnalazione e «Fatture da validare» con le sue 2; niente «Fatture che
 //     hai girato» (non supervisiona) e il server gli ha dato solo le sue girate;
@@ -240,6 +242,35 @@ module.exports = {
       await C.pagina.waitForTimeout(300);
       const filtrate = await C.pagina.$$eval('#pc-gruppi a.segn-riga', l => l.length);
       registro.controlla('«Vedi tutte» apre l\'elenco con «Tocca a te» acceso: 11 righe', filtrate === 11 && (await C.pagina.getAttribute('#pc-tocca', 'aria-pressed')) === 'true', String(filtrate));
+
+      registro.titolo("1b «Vedi tutte» delle segnalazioni passate: l'elenco filtrato su «Passate da te»");
+      const tutteHref = await C.pagina.evaluate(async () => {
+        const m = await import('./modules/segnalazioni/index.js');
+        const finte = Array.from({ length: 9 }, (_, i) => ({ idSegnalazione: `f${i}`, stato: 'Aperta', titolo: `F${i}`, commessa: 'MNG', ambito: 'Alloggio', unita: '1A', toccaA: 'Altro', apertaIl: '' }));
+        const d = document.createElement('div');
+        d.innerHTML = m.riquadroPassateDaTe(finte);
+        const a = d.querySelector('.rie-tutte');
+        return a ? `${a.textContent.trim()} ${a.getAttribute('href')}` : '';
+      });
+      registro.controlla('con 9 passate: «Vedi tutte (9)» verso #/segnalazioni/cantiere?c=&passate=me', tutteHref === 'Vedi tutte (9) #/segnalazioni/cantiere?c=&passate=me', tutteHref);
+      await C.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=&passate=me`);
+      await C.pagina.waitForSelector('#pc-passate', { timeout: 15000 });
+      await C.pagina.waitForTimeout(300);
+      const filtroPassate = await C.pagina.evaluate(() => ({
+        righe: [...document.querySelectorAll('#pc-gruppi a.segn-riga .segn-titolo')].map(t => t.textContent.trim()),
+        passate: document.querySelector('#pc-passate').getAttribute('aria-pressed'),
+        testo: document.querySelector('#pc-passate').innerText.replace(/\s+/g, ' ').trim(),
+        tocca: document.querySelector('#pc-tocca').getAttribute('aria-pressed'),
+      }));
+      registro.controlla("l'elenco ha la sola segnalazione passata, «Passate da te» acceso, «Tocca a te» spento",
+        filtroPassate.righe.join(',') === 'Piastrella da sostituire' && filtroPassate.passate === 'true' && /^✓?\s*Passate da te 1$/.test(filtroPassate.testo) && filtroPassate.tocca === 'false', JSON.stringify(filtroPassate));
+      await C.pagina.click('#pc-tocca');
+      await C.pagina.waitForTimeout(300);
+      const dopoTocca = await C.pagina.evaluate(() => ({
+        righe: document.querySelectorAll('#pc-gruppi a.segn-riga').length,
+        passate: document.querySelector('#pc-passate').getAttribute('aria-pressed'),
+      }));
+      registro.controlla('«Tocca a te» spegne «Passate da te»: 11 righe', dopoTocca.righe === 11 && dopoTocca.passate === 'false', JSON.stringify(dopoTocca));
 
       // --- 2 Operaio Uno ------------------------------------------------------------
       registro.titolo('2 Operaio Uno: la sua segnalazione, le sue 2 fatture, niente «Fatture che hai girato»');
