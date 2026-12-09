@@ -437,6 +437,115 @@ module.exports = {
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await guarda(F, '12-forma-a-francesco', 1536, 864);
 
+    // --- 5b Riquadri spostabili (0.62.0, core/riquadri.js) ----------------------------
+    // PREVISIONE, scritta prima di girarlo: base «fattura,righe | pdf» e
+    // «Disponi la pagina»; dentro il momento tre maniglie (Fattura, Righe, PDF),
+    // i comandi «Disposizione di base», «Annulla», «Fatto», il contenuto inerte;
+    // Righe trascinata col mouse sopra il PDF → «fattura | righe,pdf»; «Annulla»
+    // torna alla base e non salva niente; «Disposizione di base» rimette la base
+    // dentro il momento; «Fatto» salva per la fascia 1024–1619 e la disposizione
+    // resta dopo una riapertura; da tastiera Invio, freccia a sinistra, Esc la
+    // rimette dov'era, Invio, freccia, Invio la lascia, con l'annuncio; a 1920
+    // (altra fascia) la base; salvata che non entra a 1280 → base e «La tua
+    // disposizione non entra: c'è quella di base.»; salvata con un riquadro in
+    // meno → base senza messaggi; sotto i 1024 nessun «Disponi la pagina».
+    registro.titolo('5b Riquadri spostabili nella scheda da PC');
+    const CHIAVE_RQ = 'llitalia.riquadri.stato-fatture.scheda.1024-1619';
+    const disposizione = () => F.pagina.evaluate(() => ['#sf-col-a', '#sf-col-b'].map(s => [...document.querySelector(s).children]
+      .filter(e => e.dataset.riquadro).map(e => e.dataset.riquadro).join(',')).join(' | '));
+    const salvata = () => F.pagina.evaluate(k => localStorage.getItem(k), CHIAVE_RQ);
+    const riapriScheda = async () => {
+      await vai(F, '#/stato-fatture/da-validare', '#sf-da-validare');
+      await elencoPronto(F);
+      await F.pagina.click('[data-solo="tutte"]');
+      await F.pagina.waitForSelector(`.sf-v-riga[data-chiave="${chiaveG}"]`, { timeout: 20000 });
+      await F.pagina.click(`.sf-v-riga[data-chiave="${chiaveG}"]`);
+      await F.pagina.waitForSelector('#sf-girate', { timeout: 20000 });
+    };
+    const trascinaRighe = async () => {
+      const m = await F.pagina.locator('.rq-maniglia[data-per="righe"]').boundingBox();
+      const b = await F.pagina.locator('#sf-col-b').boundingBox();
+      await F.pagina.mouse.move(m.x + 40, m.y + 28);
+      await F.pagina.mouse.down();
+      await F.pagina.mouse.move(b.x + 100, b.y + 30, { steps: 8 });
+      await F.pagina.mouse.up();
+      await F.pagina.waitForTimeout(200);
+    };
+    await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+    await riapriScheda();
+    const baseRq = await disposizione();
+    registro.controlla('disposizione di base: Fattura e sotto Righe, PDF a destra', baseRq === 'fattura,righe | pdf', baseRq);
+    registro.controlla('«Disponi la pagina» in testa alla pagina, nessuna maniglia fuori dal momento',
+      (await testo(F.pagina, '#sf-rq-comandi')).trim() === 'Disponi la pagina' && (await F.pagina.$$('.rq-maniglia')).length === 0);
+    await F.pagina.click('#rq-disponi');
+    const momento = await F.pagina.evaluate(() => ({
+      maniglie: [...document.querySelectorAll('.rq-maniglia')].map(m => m.innerText.trim()).join(','),
+      comandi: [...document.querySelectorAll('#sf-rq-comandi .btn')].map(b => b.innerText.trim()).join(','),
+      inerte: document.querySelector('#sf-destra').inert && document.querySelector('#sf-righe-posto').inert && document.querySelector('#sf-fattura-colonna').inert,
+    }));
+    registro.controlla('nel momento: maniglie Fattura, Righe, PDF; «Disposizione di base», «Annulla», «Fatto»; il contenuto non si tocca',
+      momento.maniglie === 'Fattura,Righe,PDF' && momento.comandi === 'Disposizione di base,Annulla,Fatto' && momento.inerte, JSON.stringify(momento));
+    await trascinaRighe();
+    await guarda(F, '12b-riquadri-spostati', 1536, 864);
+    const spostata = await disposizione();
+    registro.controlla('col mouse: Righe sopra il PDF', spostata === 'fattura | righe,pdf', spostata);
+    await F.pagina.click('#rq-annulla');
+    registro.controlla('«Annulla»: torna com\'era e non salva niente', (await disposizione()) === baseRq && (await salvata()) === null && (await F.pagina.$$('.rq-maniglia')).length === 0,
+      `${await disposizione()} · ${await salvata()}`);
+    await F.pagina.click('#rq-disponi');
+    await trascinaRighe();
+    await F.pagina.click('#rq-base');
+    registro.controlla('«Disposizione di base» la rimette subito, ancora dentro il momento', (await disposizione()) === baseRq && (await F.pagina.$$('.rq-maniglia')).length === 3);
+    await trascinaRighe();
+    await F.pagina.click('#rq-fatto');
+    const dopoFatto = await salvata();
+    registro.controlla('«Fatto» salva per la fascia 1024–1619, sul dispositivo',
+      dopoFatto === JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura'], b: ['righe', 'pdf'] } }), dopoFatto);
+    await riapriScheda();
+    registro.controlla('riaperta la scheda, la disposizione resta', (await disposizione()) === 'fattura | righe,pdf', await disposizione());
+    registro.controlla('la validazione resta attaccata a Righe e funziona da dove sta', await F.pagina.evaluate(() =>
+      Boolean(document.querySelector('#sf-col-b #sf-righe-posto #sf-righe-fattura')) && !document.querySelector('#sf-righe-posto').inert));
+
+    // Da tastiera.
+    await F.pagina.click('#rq-disponi');
+    await F.pagina.focus('.rq-maniglia[data-per="righe"]');
+    await F.pagina.keyboard.press('Enter');
+    await F.pagina.keyboard.press('ArrowLeft');
+    const conFreccia = await disposizione();
+    const annuncio = await F.pagina.waitForFunction(() => {
+      const t = (document.querySelector('.rq-annuncio') || {}).textContent || '';
+      return /colonna 1 di 2/.test(t) ? t : false;
+    }, null, { timeout: 3000 }).then(h => h.jsonValue()).catch(() => '');
+    await F.pagina.keyboard.press('Escape');
+    const conEsc = await disposizione();
+    registro.controlla('tastiera: Invio prende, la freccia a sinistra porta Righe nella colonna 1 e lo annuncia, Esc la rimette dov\'era',
+      conFreccia === 'righe,fattura | pdf' && /Righe: colonna 1 di 2/.test(annuncio) && conEsc === 'fattura | righe,pdf', `${conFreccia} · «${annuncio}» · ${conEsc}`);
+    await F.pagina.keyboard.press('Enter');
+    await F.pagina.keyboard.press('ArrowLeft');
+    await F.pagina.keyboard.press('ArrowDown');
+    await F.pagina.keyboard.press('Enter');
+    await F.pagina.click('#rq-fatto');
+    registro.controlla('tastiera: Invio, freccia a sinistra, freccia giù, Invio, «Fatto» → la base', (await disposizione()) === baseRq && JSON.parse(await salvata()).colonne.a.join(',') === 'fattura,righe', await salvata());
+
+    // Un'altra fascia, una salvata che non entra, una con un riquadro in meno.
+    await F.pagina.evaluate(k => localStorage.setItem(k, JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['righe'], b: ['fattura', 'pdf'] } })), CHIAVE_RQ);
+    await F.pagina.setViewportSize({ width: 1920, height: 1080 });
+    await riapriScheda();
+    registro.controlla('a 1920 (fascia da 1620) vale la base: la salvata è della fascia 1024–1619', (await disposizione()) === baseRq, await disposizione());
+    await F.pagina.setViewportSize({ width: 1280, height: 800 });
+    await riapriScheda();
+    const nonEntra = { disp: await disposizione(), avviso: (await testo(F.pagina, '#sf-rq-avvisi')).trim() };
+    registro.controlla('a 1280 la salvata non entra (Fattura nella colonna del PDF): base e la frase', nonEntra.disp === baseRq && nonEntra.avviso === 'La tua disposizione non entra: c’è quella di base.', JSON.stringify(nonEntra));
+    await F.pagina.evaluate(k => localStorage.setItem(k, JSON.stringify({ riquadri: ['fattura', 'pdf'], colonne: { a: ['pdf'], b: ['fattura'] } })), CHIAVE_RQ);
+    await F.pagina.setViewportSize({ width: 1536, height: 864 });
+    await riapriScheda();
+    registro.controlla('salvata con un riquadro in meno: base, senza messaggi', (await disposizione()) === baseRq && (await testo(F.pagina, '#sf-rq-avvisi')).trim() === '', await disposizione());
+    await F.pagina.setViewportSize({ width: 1000, height: 800 });
+    await F.pagina.waitForTimeout(300);
+    registro.controlla('sotto i 1024 niente «Disponi la pagina»', !(await F.pagina.$('#rq-disponi')));
+    await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+    await F.pagina.setViewportSize({ width: 1536, height: 864 });
+
     // --- 6 I casi del PDF ---------------------------------------------------------------
     registro.titolo('6 I casi del PDF, ognuno con la sua frase');
     copieFinte.guasto = 'grande';

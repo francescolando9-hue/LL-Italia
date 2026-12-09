@@ -744,9 +744,12 @@ module.exports = {
     registro.controlla('«Concordato» non si scrive, e nessuna parola della validazione', !/Concordato|Va bene|Da rivedere|Non va bene/.test(await testo(F.pagina, '#sf-righe-fattura')));
     const postoR = await F.pagina.evaluate(() => {
       const r = document.querySelector('#sf-righe-fattura');
-      const prima = r.previousElementSibling;
+      // Da PC (riquadri spostabili, 0.62.0) le righe aprono il riquadro «Righe»,
+      // che nella disposizione di base sta subito sotto il riquadro «Fattura».
+      const rq = r.parentElement && r.parentElement.id === 'sf-righe-posto' ? r.parentElement.parentElement : null;
+      const prima = rq ? (rq.previousElementSibling && rq.previousElementSibling.id === 'sf-rq-fattura' ? 'scheda (riquadro Fattura)' : null) : r.previousElementSibling;
       const dopo = r.nextElementSibling;
-      return [prima && prima.className, dopo && dopo.id];
+      return [typeof prima === 'string' ? prima : prima && prima.className, dopo && dopo.id];
     });
     registro.controlla('fra la testa della fattura e la validazione', /sf-v-testa|scheda/.test(postoR[0] || '') && /sf-valida|sf-storico|sf-precedenti/.test(postoR[1] || ''), JSON.stringify(postoR));
     const coloriR = await F.pagina.$$eval('#sf-righe-fattura .sf-r-riga', x => x.map(li => { const s = li.querySelector('.sf-r-segno'); const q = s.getBoundingClientRect(); return [getComputedStyle(li).borderLeftWidth, s.tagName.toLowerCase(), Math.round(q.width), Math.round(q.height), s.getAttribute('stroke-width'), getComputedStyle(li.querySelector('.sf-r-descrizione')).color === getComputedStyle(s).color]; }));

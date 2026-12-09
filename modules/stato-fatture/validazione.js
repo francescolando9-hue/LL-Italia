@@ -47,6 +47,7 @@
 import { creaManiglia } from './larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
 import { postoNellaBarra } from '../../core/barra-moduli.js';
+import { creaRiquadri } from '../../core/riquadri.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -559,18 +560,49 @@ function vistaDueColonne(el, c, opzioni) {
   el.innerHTML = `
     <div class="sf-validazione sf-v-pc" id="sf-da-validare">
       ${conSchede ? schede(dallaRicerca ? 'ricerca' : 'girate', { amministra }) : '<div class="testa-pagina"><h1 class="titolo-pagina">Stato fatture</h1></div>'}
+      <div id="sf-rq-avvisi"></div>
       <div class="sf-v-colonne sf-v-aperta" id="sf-colonne">
-        <section class="sf-v-destra" id="sf-destra" aria-label="Scheda della fattura"></section>
-        <section class="sf-v-fattura" id="sf-fattura-colonna" aria-label="La fattura"></section>
+        <div class="sf-rq-colonna" id="sf-col-a">
+          <div class="sf-rq" id="sf-rq-fattura"><section class="sf-v-destra" id="sf-destra" aria-label="Scheda della fattura"></section></div>
+          <div class="sf-rq" id="sf-rq-righe"><div class="sf-v-scheda" id="sf-righe-posto"></div></div>
+        </div>
+        <div class="sf-rq-colonna" id="sf-col-b">
+          <div class="sf-rq sf-rq-pdf" id="sf-rq-pdf"><section class="sf-v-fattura" id="sf-fattura-colonna" aria-label="La fattura"></section></div>
+        </div>
       </div>
     </div>`;
   const colonne = el.querySelector('#sf-colonne');
   const destra = el.querySelector('#sf-destra');
+  const colA = el.querySelector('#sf-col-a');
+  const colB = el.querySelector('#sf-col-b');
+  const postoRighe = el.querySelector('#sf-righe-posto');
   const colonnaPdf = el.querySelector('#sf-fattura-colonna');
   const testaPagina = el.querySelector('.testa-pagina');
   const pdf = creaColonnaPdf(colonnaPdf, c, { amministra });
   let scheda = null;
-  const maniglie = larghezzeValidazione(colonne, destra, colonnaPdf);
+  const maniglie = larghezzeValidazione(colonne, colA, colB);
+  // Riquadri spostabili (0.62.0, core/riquadri.js): «Fattura», «Righe» (con
+  // «La tua validazione» attaccata) e «PDF», in due colonne. Base: la colonna
+  // di 560 con Fattura e sotto Righe, il PDF a destra.
+  const comandiRq = document.createElement('div');
+  comandiRq.className = 'rq-comandi';
+  comandiRq.id = 'sf-rq-comandi';
+  testaPagina.append(comandiRq);
+  const testoDi = sel => { const e = el.querySelector(sel); return e ? c.scappaHtml(e.textContent.trim()) : ''; };
+  creaRiquadri({
+    pagina: 'stato-fatture.scheda',
+    contenitore: colonne,
+    colonne: [{ id: 'a', el: colA }, { id: 'b', el: colB }],
+    riquadri: [
+      { id: 'fattura', nome: 'Fattura', el: el.querySelector('#sf-rq-fattura'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-scheda-fornitore') },
+      { id: 'righe', nome: 'Righe', el: el.querySelector('#sf-rq-righe'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-righe-riassunto') },
+      { id: 'pdf', nome: 'PDF', el: el.querySelector('#sf-rq-pdf'), minimo: 360, riassunto: () => testoDi('#sf-pdf-di') },
+    ],
+    base: { riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura', 'righe'], b: ['pdf'] } },
+    comandi: comandiRq,
+    avvisi: el.querySelector('#sf-rq-avvisi'),
+    dopo: () => maniglie.riadatta(),
+  });
   // L'elenco nella barra, che segue da dove si arriva (V7, V8). Dalla ricerca
   // senza risultati in memoria (la finestra è passata dal telefono al PC) la
   // barra resta senza elenco e la scheda senza Precedente e Successiva.
@@ -603,6 +635,7 @@ function vistaDueColonne(el, c, opzioni) {
       chiave,
       telefono: false,
       testaPagina,
+      postoRighe,
       vediPdf: (quale, descrizione, extra) => pdf.mostra(quale, chiave, descrizione, extra),
       vicine: elenco ? () => elenco.vicine(chiave) : null,
       vai: apri,
@@ -611,7 +644,7 @@ function vistaDueColonne(el, c, opzioni) {
     });
     scheda.carica();
     if (elenco) elenco.ridisegna();
-    destra.scrollTop = 0;
+    colA.scrollTop = 0;
     maniglie.riadatta();
     // La riga aperta si vede nella barra (Successiva può portare oltre il bordo).
     const riga = posto && posto.querySelector('[aria-current="true"]');
@@ -652,10 +685,15 @@ function larghezzeValidazione(colonne, destra, pdf) {
 // --- La scheda (V2) ----------------------------------------------------------------
 function creaScheda(radice, c, {
   amministra = false, persona = '', idPersona = '', chiave, telefono = false, dopoValida = () => {}, dopoGiro = () => {},
-  vediPdf = null, vicine = null, vai = null, testaPagina = null,
+  vediPdf = null, vicine = null, vai = null, testaPagina = null, postoRighe = null,
 }) {
   const corpo = radice.querySelector('#sf-scheda-corpo');
   const ancora = () => radice.isConnected;
+  // Da PC (riquadri spostabili, 0.62.0) le righe con «La tua validazione», lo
+  // storico e le precedenti stanno in un riquadro loro, `postoRighe`: ogni
+  // ricerca dentro la scheda guarda in tutti e due i posti.
+  const trova = sel => radice.querySelector(sel) || (postoRighe ? postoRighe.querySelector(sel) : null);
+  const trovaTutti = sel => [...radice.querySelectorAll(sel), ...(postoRighe ? postoRighe.querySelectorAll(sel) : [])];
   // Precedente e Successiva: in cima alla scheda; con la finestra bassa (fino a
   // 800 px) nella testa della pagina, accanto al titolo (V9, la b).
   let navEl = null;
@@ -804,13 +842,16 @@ function creaScheda(radice, c, {
   function disegna(s) {
     dati = s;
     togliNaviga();
-    corpo.innerHTML = `
-      ${navigaHtml()}
-      ${testaHtml(s)}
+    const sotto = `
       ${righeHtml(c, s, { telefono })}
       ${persona ? validaHtml(s) : ''}
       ${storicoHtml(s)}
       ${precedentiHtml(s)}`;
+    corpo.innerHTML = `
+      ${navigaHtml()}
+      ${testaHtml(s)}
+      ${postoRighe ? '' : sotto}`;
+    if (postoRighe) postoRighe.innerHTML = sotto;
     navEl = corpo.querySelector('.sf-v-naviga');
     collega();
     mettiNaviga();
@@ -839,28 +880,28 @@ function creaScheda(radice, c, {
     } catch (e) {
       if (!ancora()) return;
       const frase = !amministra && FRASI_COPIA_CHI_VALIDA[e.caso] ? FRASI_COPIA_CHI_VALIDA[e.caso] : '';
-      mostraErrore(c, radice.querySelector('#sf-esito'), e, frase);
+      mostraErrore(c, trova('#sf-esito'), e, frase);
     }
   }
 
   function collega() {
     for (const id of ['#sf-prima', '#sf-dopo']) {
-      const b = radice.querySelector(id);
+      const b = trova(id);
       if (b && vai) b.addEventListener('click', () => { if (b.dataset.chiave) vai(b.dataset.chiave); });
     }
-    const apriFattura = radice.querySelector('#sf-apri-fattura');
+    const apriFattura = trova('#sf-apri-fattura');
     if (apriFattura) apriFattura.addEventListener('click', () => apriPdf(chiave));
-    for (const b of radice.querySelectorAll('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
-    collegaRighe(radice);
-    const altre = radice.querySelector('#sf-prec-altre');
+    for (const b of trovaTutti('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
+    collegaRighe(postoRighe || radice);
+    const altre = trova('#sf-prec-altre');
     if (altre) {
       altre.addEventListener('click', () => {
-        for (const li of radice.querySelectorAll('.sf-v-prec-oltre')) li.classList.remove('nascosto');
+        for (const li of trovaTutti('.sf-v-prec-oltre')) li.classList.remove('nascosto');
         altre.remove();
       });
     }
     if (persona) collegaValida();
-    const gira = radice.querySelector('#sf-gira-apri');
+    const gira = trova('#sf-gira-apri');
     if (gira) gira.addEventListener('click', () => apriPannello(gira));
   }
 
@@ -868,15 +909,15 @@ function creaScheda(radice, c, {
   // Lo stesso idEvento finché la richiesta non riesce: un secondo clic dopo un
   // errore di rete non scrive una riga in più (il server la riconosce).
   function collegaValida() {
-    const modulo = radice.querySelector('#sf-valida');
-    const nota = radice.querySelector('#sf-valida-nota');
-    const scelte = radice.querySelector('#sf-scelte');
-    const conta = radice.querySelector('#sf-conta-nota');
+    const modulo = trova('#sf-valida');
+    const nota = trova('#sf-valida-nota');
+    const scelte = trova('#sf-scelte');
+    const conta = trova('#sf-conta-nota');
     let scelto = '';
     let idEvento = nuovoId();
     const nuovo = () => { idEvento = nuovoId(); };
     const pulisci = (id, campo) => {
-      c.avviso(radice.querySelector(id), '');
+      c.avviso(trova(id), '');
       if (campo) campo.classList.remove('sf-v-in-errore');
     };
     for (const b of scelte.querySelectorAll('[role="radio"]')) {
@@ -908,21 +949,21 @@ function creaScheda(radice, c, {
     });
     modulo.addEventListener('submit', async evento => {
       evento.preventDefault();
-      const esitoEl = radice.querySelector('#sf-valida-esito');
+      const esitoEl = trova('#sf-valida-esito');
       c.avviso(esitoEl, '');
       let fermo = false;
       if (!scelto) {
-        c.avviso(radice.querySelector('#sf-scelte-errore'), c.FRASI.esito_mancante, 'errore');
+        c.avviso(trova('#sf-scelte-errore'), c.FRASI.esito_mancante, 'errore');
         scelte.classList.add('sf-v-in-errore');
         fermo = true;
       }
       if (nota.value.trim().length > NOTA_MAX) {
-        c.avviso(radice.querySelector('#sf-nota-errore'), c.FRASI.nota_lunga, 'errore');
+        c.avviso(trova('#sf-nota-errore'), c.FRASI.nota_lunga, 'errore');
         nota.classList.add('sf-v-in-errore');
         fermo = true;
       }
       if (fermo) return;
-      const pulsante = radice.querySelector('#sf-valida-invia');
+      const pulsante = trova('#sf-valida-invia');
       pulsante.disabled = true;
       try {
         const r = await c.chiama('valida', { chiave, esito: scelto, nota: nota.value.trim(), idEvento });
@@ -946,14 +987,14 @@ function creaScheda(radice, c, {
   // esito, l'avviso «Validazione salvata.» e «Valida di nuovo».
   // `annullata`: si richiude senza un salvataggio nuovo, quindi senza l'avviso.
   function chiudiValida({ annullata = false } = {}) {
-    const modulo = radice.querySelector('#sf-valida');
+    const modulo = trova('#sf-valida');
     if (!modulo) return;
     modulo.classList.add('nascosto');
-    radice.querySelector('#sf-valida-fatto').innerHTML = `
+    trova('#sf-valida-fatto').innerHTML = `
       ${annullata ? '' : '<p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Validazione salvata.</p>'}
       <button type="button" class="btn btn-secondario sf-v-di-nuovo" id="sf-valida-di-nuovo">Valida di nuovo</button>`;
-    radice.querySelector('#sf-valida-di-nuovo').addEventListener('click', () => {
-      radice.querySelector('#sf-valida-fatto').innerHTML = '';
+    trova('#sf-valida-di-nuovo').addEventListener('click', () => {
+      trova('#sf-valida-fatto').innerHTML = '';
       modulo.classList.remove('nascosto');
       // «Annulla» accanto a «Valida» (rilievo 61): si torna alla validazione
       // salvata senza toccarla.
@@ -968,7 +1009,7 @@ function creaScheda(radice, c, {
 
   // La bozza della validazione: { aperta, esito, nota, diNuovo } o null.
   function leggiBozza() {
-    const modulo = radice.querySelector('#sf-valida');
+    const modulo = trova('#sf-valida');
     if (!modulo) return null;
     const scelta = modulo.querySelector('[role="radio"][aria-checked="true"]');
     const nota = modulo.querySelector('#sf-valida-nota');
@@ -980,7 +1021,7 @@ function creaScheda(radice, c, {
     };
   }
   function rimettiBozza(b) {
-    const modulo = radice.querySelector('#sf-valida');
+    const modulo = trova('#sf-valida');
     if (!modulo) return;
     if (!b.aperta) {
       chiudiValida({ annullata: true });
@@ -988,7 +1029,7 @@ function creaScheda(radice, c, {
     }
     if (b.diNuovo) {
       chiudiValida({ annullata: true });
-      radice.querySelector('#sf-valida-di-nuovo').click();
+      trova('#sf-valida-di-nuovo').click();
     }
     if (b.esito) {
       const tasto = [...modulo.querySelectorAll('[role="radio"]')].find(x => x.dataset.esito === b.esito);
@@ -1105,7 +1146,7 @@ function creaScheda(radice, c, {
   }
 
   async function carica({ validata = false, girata = '' } = {}) {
-    const esito = radice.querySelector('#sf-esito');
+    const esito = trova('#sf-esito');
     if (!dati) c.avviso(esito, 'Carico la fattura…', 'tenue');
     try {
       const s = await c.chiama('scheda', { chiave });
@@ -1122,9 +1163,9 @@ function creaScheda(radice, c, {
       if (prima && conPdf) apriPdf(chiave);
       if (validata) chiudiValida();
       if (girata) {
-        const dove = radice.querySelector('#sf-gira-fatto');
+        const dove = trova('#sf-gira-fatto');
         dove.innerHTML = `<p class="avviso avviso-info sf-v-fatto"><svg class="sf-v-fatto-spunta" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${c.scappaHtml(girata)}</p>`;
-        const g = radice.querySelector('#sf-gira-apri');
+        const g = trova('#sf-gira-apri');
         if (g) g.focus();
       }
     } catch (e) {
@@ -1132,6 +1173,7 @@ function creaScheda(radice, c, {
       // «Non girata a te», modulo spento, persona disattivata: l'avviso prende il
       // posto della scheda.
       corpo.innerHTML = '';
+      if (postoRighe) postoRighe.innerHTML = '';
       mostraErrore(c, esito, e);
     }
   }

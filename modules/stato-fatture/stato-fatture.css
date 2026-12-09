@@ -434,6 +434,19 @@ div.sf-v-riga { cursor: default; }
    di sinistra. Scheda 560, fattura il resto, ferma mentre la scheda scorre: i
    72 px della striscia vanno al PDF. */
 .sf-v-aperta { grid-template-columns: var(--sf-larg-scheda, 560px) minmax(0, 1fr); }
+/* Riquadri spostabili (0.62.0): ogni colonna è un elenco di riquadri e scorre
+   da sé; la scheda non scorre più per conto suo. Il PDF riempie la colonna, e
+   quando la divide con un altro riquadro tiene almeno 480 di altezza. */
+.sf-rq-colonna { display: flex; flex-direction: column; gap: 0; min-height: 0; min-width: 0; overflow-y: auto; }
+.sf-rq { display: flex; flex-direction: column; min-width: 0; flex: none; }
+.sf-rq > .sf-v-destra { overflow: visible; padding-right: 0; min-height: auto; }
+.sf-rq-pdf { flex: 1 1 auto; min-height: 480px; }
+.sf-rq-pdf:only-child { min-height: 0; }
+.sf-rq-pdf > .sf-v-fattura { flex: 1 1 auto; }
+#sf-righe-posto:empty { display: none; }
+.sf-rq:has(> #sf-righe-posto:empty):not(.rq-disponi .sf-rq) { display: none; }
+.rq-disponi .sf-rq-colonna { padding: 6px; gap: 16px; }
+.testa-pagina:has(.rq-comandi) { flex-wrap: wrap; }
 
 /* --- L'elenco nella barra (V7 dalle girate, V8 dalla ricerca) ------------------------ */
 /* In testa «Girate» 17/600 e «· 3 da fare» 15; dalla ricerca il filtro in breve
