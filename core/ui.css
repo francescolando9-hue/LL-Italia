@@ -1084,6 +1084,8 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
 .scheda-oggi .coda-cantiere { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 1.0625rem; font-weight: 600; overflow: hidden; overflow-wrap: break-word; }
 .scheda-oggi .coda-sotto { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); }
+/* I pezzi della riga (fase, ora, nome) vanno a capo fra loro, non dentro: «Paolo Sanzarello» resta intero (collaudo mobile, 09/12). */
+.scheda-oggi .coda-pezzo { white-space: nowrap; }
 .scheda-oggi .badge {
   min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
   font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); white-space: nowrap;

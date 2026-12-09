@@ -700,6 +700,27 @@ module.exports = {
         && righeCantieri.every(r => attesiCantieri[r.c] && attesiCantieri[r.c].aperte === r.aperte));
       const opzioniCantiere = await f.$$eval('#pc-f-commessa option', o => o.map(x => x.value).filter(Boolean));
       registro.controlla('il menù «Cantiere» ha i cantieri delle aperte', opzioniCantiere.sort().join(',') === Object.keys(attesiCantieri).sort().join(','), opzioniCantiere.join(','));
+      // Collaudo mobile sullo stato unito (09/12): a 360 «Cantiere: tutti» e
+      // «Alloggio: tutti» si leggevano «tutt». Il testo scelto deve entrare
+      // nello spazio fra l'imbottitura sinistra e la freccia.
+      {
+        const prima = f.viewportSize();
+        await f.setViewportSize({ width: 360, height: 800 });
+        await f.waitForTimeout(300);
+        const menu = await f.evaluate(() => ['#pc-f-commessa', '#pc-f-alloggio'].map(sel => {
+          const s = document.querySelector(sel);
+          const st = getComputedStyle(s);
+          const c = document.createElement('canvas').getContext('2d');
+          c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+          const testo = s.options[s.selectedIndex].text;
+          const spazio = s.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+          return { sel, testo, largo: Math.ceil(c.measureText(testo).width), spazio: Math.floor(spazio) };
+        }));
+        await f.setViewportSize(prima);
+        await f.waitForTimeout(300);
+        registro.controlla('a 360 «Cantiere: tutti» e «Alloggio: tutti» entrano interi nel menù',
+          menu.every(m => m.largo <= m.spazio), JSON.stringify(menu));
+      }
       await schermata(f, '01-elenco-coi-quattro-filtri');
 
       await f.selectOption('#pc-f-commessa', 'MNG');

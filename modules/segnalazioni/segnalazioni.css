@@ -319,3 +319,13 @@ details.scheda[open] summary { margin-bottom: 8px; }
   .segn-tocca-cantiere h3 { padding: 16px 20px 4px; }
   .segn-tocca .segn-riga { padding: 12px 20px; }
 }
+/* Sotto i 380 px i due menù dei filtri affiancati restano larghi circa 164 px:
+   con l'imbottitura di 48 a destra «Cantiere: tutti» si leggeva «tutt»
+   (collaudo mobile sullo stato unito, 09/12). Freccia e imbottitura più
+   strette lasciano al testo 118 px. */
+@media (max-width: 379.98px) {
+  .pc-filtri select, .segn-una-colonna .pc-filtri select {
+    padding: 8px 30px 8px 12px;
+    background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 10px) calc(50% - 2px);
+  }
+}
