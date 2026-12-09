@@ -26,10 +26,10 @@ const dd = valore => {
 // «riapri una seconda volta» restava anche dopo molte riaperture, perché le
 // cause sono diverse e riaprire ne risolve una sola).
 export const FRASI_OFFLINE = {
-  attivo: 'Attivo — l\'app funziona anche senza rete',
-  non_supportato: 'Non disponibile — questo browser non lo consente (senza service worker)',
-  scavalcato: 'Installato, ma non in uso in questa pagina — ricaricala con un tocco normale, non con la ricarica forzata',
-  in_installazione: 'Non ancora attivo — riapri l\'app una seconda volta',
+  attivo: 'Attivo: l\'app funziona anche senza rete',
+  non_supportato: 'Non disponibile: questo browser non lo consente',
+  scavalcato: 'Installato, ma non in uso in questa pagina: ricaricala con un tocco normale, non con la ricarica forzata',
+  in_installazione: 'Non ancora attivo: riapri l\'app una seconda volta',
 };
 export async function casoOffline(nav = navigator) {
   if (!('serviceWorker' in nav)) return 'non_supportato';

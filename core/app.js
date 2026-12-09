@@ -17,6 +17,7 @@ import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-compl
 import { ricontrollaAccesso, registrato } from './accesso.js';
 import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
 import { segnalaNonCollegato } from './non-collegato.js';
+import { segnaTecnici } from './tecnico.js';
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -99,6 +100,8 @@ new MutationObserver(() => mettiTitoloPagina(document.getElementById('vista')))
 
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
 chiediMemoriaPersistente();
+// C19 (Francesco, 09/12/2026): il codice tecnico degli errori nel title, non a video.
+segnaTecnici();
 
 // Chi è questo dispositivo (dalla 0.57.0, specifica identità §5): all'avvio, al
 // massimo ogni 5 minuti, e solo se ha una chiave. Se cambia qualcosa che si

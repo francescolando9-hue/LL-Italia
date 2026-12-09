@@ -15,16 +15,20 @@
 // all'elenco finché si lascia la pagina.
 import * as coda from './coda.js';
 import { confermaFatto } from '../../core/conferma.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
+import { aDavanti } from '../../core/parole.js';
 
 export const SECONDI_ANNULLA = 5;
 // Una frase per caso (CLAUDE.md, «Un messaggio d'errore dice il caso preciso»).
 export const FRASI_ANNULLA = {
-  passaggio: nome => `Passata a ${nome}.`,
+  // «ad» solo davanti a un nome che comincia per «a» (Designer, 09/12 08:24, D).
+  passaggio: nome => `Passata ${aDavanti(nome)} ${nome}.`,
   chiusura: () => 'Segnalazione chiusa.',
   ritirato: 'Annullato: la segnalazione resta com\'era.',
   partito: 'Troppo tardi per annullare: il passo è già partito.',
   sparito: 'Non annullato: il passo non è più sul dispositivo.',
-  errore: esito => `Non annullato: il dispositivo non è riuscito a leggere la sua coda${esito && esito.motivo ? ` (${esito.motivo})` : ''}.`,
+  // C19: il motivo tecnico nel title e in console, non a video (core/tecnico.js).
+  errore: esito => nascondiTecnico('Non annullato: il dispositivo non ritrova i passi in attesa.', esito && esito.motivo),
 };
 
 // paginaDove: la pagina in cui si va dopo il tocco (l'elenco delle segnalazioni).

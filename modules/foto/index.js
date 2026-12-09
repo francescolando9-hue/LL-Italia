@@ -33,7 +33,7 @@ import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferm
 import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
-import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
@@ -303,9 +303,7 @@ async function vista(el) {
            l'anagrafica. -->
       ${campiLivelli()}
       <div class="azioni-alternative">
-        ${tipoDispositivo() === 'pc'
-          ? (fotocameraDisponibile() ? '<button id="usa-fotocamera" class="btn btn-secondario btn-minore nascosto" type="button">&#128247; Usa la fotocamera</button>' : '')
-          : (fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : '')}
+        ${tipoDispositivo() !== 'pc' && fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : ''}
         <label class="btn btn-secondario btn-minore" for="input-video">&#127909; Registra un video</label>
         <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
@@ -356,14 +354,11 @@ async function vista(el) {
   }
   const pulsanteScatto = el.querySelector('#apri-fotocamera');
   if (pulsanteScatto) pulsanteScatto.addEventListener('click', apriScatto);
-  // B3/B8 (testi decisi il 08/12/2026 23:38): da PC «Usa la fotocamera» c'è solo
-  // se il PC ne ha una, e apre la fotocamera dell'app (un <input capture> da PC
-  // apre la scelta dei file). Senza fotocamera sparisce anche «Fotografa».
-  const usaFotocamera = el.querySelector('#usa-fotocamera');
-  if (usaFotocamera) usaFotocamera.addEventListener('click', apriScatto);
+  // B8 (Designer, 09/12/2026 08:24, corregge le 23:38): da PC solo «Fotografa»,
+  // quando il PC ha una fotocamera, più «Scegli un file»; «Usa la fotocamera»
+  // c'è solo al telefono. Senza fotocamera sparisce anche «Fotografa».
   if (tipoDispositivo() === 'pc') {
     haFotocamera().then(si => {
-      if (usaFotocamera) usaFotocamera.classList.toggle('nascosto', !si);
       const scatto = el.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]');
       if (scatto && !si) scatto.classList.add('nascosto');
     });
@@ -440,7 +435,7 @@ async function apriScatto() {
       suggerimento: 'Risoluzione originale: scatta pure più foto, poi tocca Fine.',
     });
   } catch (errore) {
-    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}.</p>`;
+    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>`;
     portaInVista(avviso);
     radice.querySelector('#input-camera').click();
     return;
@@ -658,8 +653,9 @@ async function riprovaLettura() {
   await aggiungiFile(attesa.map(voce => voce.file), attesa[0].provenienza || 'galleria');
 }
 
-// C17 (testo deciso: «Foto inviate.»); con una foto sola, «Foto inviata.».
-export const fraseFotoInviate = n => (n === 1 ? 'Foto inviata.' : 'Foto inviate.');
+// C17: «Foto inviata.»; più foto «3 foto inviate.», col numero come le bolle
+// (Designer, 09/12/2026 08:24).
+export const fraseFotoInviate = n => (n === 1 ? 'Foto inviata.' : `${n} foto inviate.`);
 
 async function invia() {
   const commessa = radice.querySelector('#commessa').value;
@@ -727,7 +723,7 @@ async function ricaricaDalServer(el) {
         : `${aggiunte} ${aggiunte === 1 ? 'aggiunta' : 'aggiunte'} qui sopra, senza immagine`}${righe.length > aggiunte && aggiunte > 0 ? ` (il dispositivo ne tiene ${tenute})` : ''}.`;
     if (aggiunte > 0) await ridisegna();
   } catch (errore) {
-    if (el.isConnected) esito.textContent = errore.message;
+    if (el.isConnected) { esito.textContent = errore.message; mettiComandoCaso(esito, errore.caso); }
   } finally {
     pulsante.disabled = false;
   }

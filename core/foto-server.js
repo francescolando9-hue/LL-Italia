@@ -17,6 +17,7 @@
 import { accessoServer } from './storico-server.js';
 import { fetchConScadenza } from './coda-invio.js';
 import { conFirma, rifiutoLettura } from './accesso.js';
+import { nascondiTecnico } from './tecnico.js';
 
 // Quanto si aspetta prima di dire «server lento». Le miniature di una scheda
 // sono fino a 12 foto da scaricare e ridurre: il primo avvio delle funzioni
@@ -47,26 +48,24 @@ export const GIORNI_FOTO_CANTIERE = 7;
 // ultime per la singola foto.
 export const FRASI_FOTO = {
   // Visti dal telefono.
-  non_configurato: 'Le segnalazioni non sono configurate su questo telefono: le foto si leggono da lì.',
+  non_configurato: 'Segnalazioni non è collegato: le foto non si vedono.',
   senza_rete: 'Senza rete le foto non si vedono: riprova dove c\'è campo.',
-  non_raggiungibile: 'Il telefono ha rete, ma il server delle foto non si raggiunge: riprova più tardi.',
-  lento: 'Il server è lento a rispondere: le foto non sono arrivate. Riprova fra poco.',
-  server_vecchio: 'Il server non è ancora aggiornato per mostrare le foto: riprova nei prossimi giorni.',
-  errore_server: 'Il server ha risposto con un errore che l\'app non si aspetta: riprova più tardi.',
-  risposta_illeggibile: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
-  caso_sconosciuto: 'Il server ha risposto con un caso che questa versione dell\'app non conosce: aggiorna l\'app.',
-  // Restituiti dalle funzioni per tutta la richiesta.
-  token_non_valido: 'Il server ha rifiutato la lettura delle foto (codice di accesso): chiedi a Francesco.',
-  payload_incompleto: 'Il server ha scartato la richiesta delle foto (un dato non valido): aggiorna l\'app.',
-  errore_lettura_foto: 'Il server non è riuscito a leggere le foto dall\'archivio: riprova più tardi.',
-  segnalazione_sconosciuta: 'Il server non trova questa segnalazione: torna all\'elenco e aggiornalo.',
-  // Sulla singola foto.
-  allegato_sparito: 'Questa foto non c\'è più sul server.',
+  non_raggiungibile: 'Il servizio delle foto non si raggiunge. Riprova tra poco.',
+  lento: 'Il servizio è lento: le foto non sono arrivate. Riprova tra poco.',
+  server_vecchio: 'Le foto non si vedono ancora: riprova nei prossimi giorni.',
+  errore_server: 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.',
+  risposta_illeggibile: 'Le foto sono arrivate illeggibili: riprova tra poco, e se si ripete avvisa Francesco.',
+  caso_sconosciuto: 'Questa versione dell\'app non capisce la risposta: aggiorna l\'app.', // Restituiti dalle funzioni per tutta la richiesta.
+  token_non_valido: 'Lettura delle foto non autorizzata: chiedi a Francesco.',
+  payload_incompleto: 'Richiesta delle foto non valida: aggiorna l\'app.',
+  errore_lettura_foto: 'Le foto non si leggono dall\'archivio. Riprova tra poco.',
+  segnalazione_sconosciuta: 'Questa segnalazione non si trova più: aggiorna l\'elenco.', // Sulla singola foto.
+  allegato_sparito: 'Questa foto non c\'è più.',
   foto_troppo_grande: 'Foto troppo grande per vederla nell\'app.',
-  formato_non_leggibile: 'Anteprima non disponibile: il file non è un JPEG.',
-  jpeg_non_leggibile: 'Anteprima non disponibile: il server non sa leggere questo JPEG.',
-  errore_miniatura: 'Il server ha avuto un guasto preparando l\'anteprima di questa foto.',
-  errore_lettura: 'Il server non è riuscito a leggere questa foto dall\'archivio.',
+  formato_non_leggibile: 'Anteprima non disponibile per questo tipo di file.',
+  jpeg_non_leggibile: 'Anteprima non disponibile per questa foto.',
+  errore_miniatura: 'Anteprima non riuscita per questa foto.',
+  errore_lettura: 'Questa foto non si legge dall\'archivio.',
   video: 'È un video: nell\'app compare solo la riga.',
   non_mostrabile: 'Il telefono non sa mostrare questo tipo di foto.',
 };
@@ -75,7 +74,9 @@ export const FRASI_FOTO = {
 const secondi = ms => (ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 
 function errore(caso, dettaglio = '', frase = FRASI_FOTO[caso]) {
-  const e = new Error(`${frase}${dettaglio ? ` (${dettaglio})` : ''}`);
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  const e = new Error(nascondiTecnico(frase, dettaglio));
+  e.tecnico = dettaglio;
   e.caso = caso;
   return e;
 }

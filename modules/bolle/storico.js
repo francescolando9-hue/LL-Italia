@@ -7,7 +7,7 @@ import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere }
 import { fraseFaseDaRivedere } from '../../core/errori.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
-import { leggiInviiDalServer, storicoServerDisponibile, msDa } from '../../core/storico-server.js';
+import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 
 // Lo storico vuoto si rilegge dal server da solo una volta per apertura
 // dell'app (dalla 0.46.0): un telefono che non ha mai mandato bolle non deve
@@ -169,7 +169,7 @@ async function ricaricaDalServer(el) {
       disegna();
     }
   } catch (errore) {
-    if (el.isConnected) esito.textContent = errore.message;
+    if (el.isConnected) { esito.textContent = errore.message; mettiComandoCaso(esito, errore.caso); }
   } finally {
     pulsante.disabled = false;
   }

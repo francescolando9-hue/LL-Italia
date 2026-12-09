@@ -21,6 +21,7 @@ import {
 import { impostazioniApp } from '../../core/impostazioni.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
 import { idDispositivo } from '../../core/dispositivo.js';
 import {
   conFirma, effettiRifiutoIdentita, rifiutoLettura, personaDelDispositivo,
@@ -30,45 +31,40 @@ import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '..
 // I rifiuti che non cambiano ritentando: un passo così, rimandato all'infinito,
 // consumerebbe batteria e terrebbe acceso «in errore» per sempre.
 export const RIFIUTI_DEFINITIVI = {
-  gia_chiusa: 'Non registrato: la segnalazione era già stata chiusa.',
-  gia_aperta: 'Non registrato: la segnalazione era già aperta.',
-  // Dalla 0.44.0 il server non lo manda più; resta per un rifiuto di una 0.43.x
+  gia_chiusa: 'Non accettato: la segnalazione era già chiusa.',
+  gia_aperta: 'Non accettato: la segnalazione era già aperta.', // Dalla 0.44.0 il server non lo manda più; resta per un rifiuto di una 0.43.x
   // ancora fra i «Non registrati» di un telefono aggiornato.
-  troppe_foto: 'Non registrato: la segnalazione aveva già 3 foto.',
-  operatore_non_ammesso: 'Non registrato: il tuo nome non può aprire o riaprire segnalazioni.',
-  // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
+  troppe_foto: 'Non accettato: la segnalazione ha già 3 foto.',
+  operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.', // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
   chiusura_non_ammessa: 'Non chiusa: la chiude solo chi la tiene o chi amministra. Passala a chi deve chiuderla.',
-  destinatario_non_ammesso:'Non registrato: la persona scelta non riceve segnalazioni (non è attiva o non ha le Segnalazioni). Scegline un\'altra.',
-  // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
+  destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.', // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
-  passo_non_registrato: 'Foto non mandata: l’apertura a cui apparteneva non è stata registrata, e la segnalazione non esiste.',
-  // Dalla 0.48.0, il to do (specifica §2). Il primo lo decide il telefono: il
+  passo_non_registrato: 'Foto non inviata: la segnalazione non è stata aperta.', // Dalla 0.48.0, il to do (specifica §2). Il primo lo decide il telefono: il
   // passo del to do è stato rifiutato, e il to do cercherebbe per sempre un
   // passo che non c'è. Il secondo lo dicono le funzioni (un cantiere senza
   // piano in Planner): il telefono non lo manda, ma un elemento rimasto in
   // coda o un elenco cambiato sul server possono arrivarci.
-  todo_passo_rifiutato: 'To do non creato: il passo a cui apparteneva non è stato registrato.',
-  todo_non_previsto: 'To do non creato: il cantiere non ha un piano in Planner.',
-  // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
+  todo_passo_rifiutato: 'To do non creato: il passo non è stato accettato.',
+  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.', // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
   todo_riunione: 'To do non creato: tocca alla Riunione, che non riceve to do.',
   // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
   // e la sua apertura non è più nella coda di questo telefono (inviata, o mai
   // stata qui). Succede quando la segnalazione è stata tolta in ufficio.
-  segnalazione_tolta: 'Non registrato: la segnalazione non c’è più in ufficio.',
+  segnalazione_tolta: 'Non accettato: la segnalazione non c\'è più in ufficio.',
 };
 
 // I rifiuti dell'identità (dalla 0.57.0): si ritenta, perché non dipendono dal
 // passo ma dal dispositivo, e Francesco può rimediare dal gestionale. Una
 // frase per caso (il collaudo 49 controlla che ogni esito abbia la sua).
 export const RIFIUTI_IDENTITA = {
-  modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco. Resta in coda e riparte quando le riaccende.',
-  solo_registrati: 'Il server accetta solo dispositivi registrati: registra questo dispositivo dalle impostazioni. Resta in coda.',
-  dispositivo_non_registrato: 'Il server non riconosce più questo dispositivo come registrato: si riprova senza la sua firma.',
-  telefono_sconosciuto: 'Il server non conosce questo dispositivo: si riprova senza la sua firma.',
-  firma_non_valida: 'Il server non ha riconosciuto la firma di questo dispositivo: si riprova senza.',
-  istante_fuori_finestra: 'L’ora di questo dispositivo è sbagliata di più di 2 minuti: correggila, poi si riprova.',
-  nonce_ripetuto: 'Il server ha scartato una richiesta doppia: si riprova.',
+  modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco. Riparte quando le riaccende.',
+  solo_registrati: 'Dispositivo non registrato: registralo dalle impostazioni. Resta in coda.',
+  dispositivo_non_registrato: 'Dispositivo non più registrato: riparte da sola.',
+  telefono_sconosciuto: 'Dispositivo non riconosciuto: riparte da sola.',
+  firma_non_valida: 'Dispositivo non riconosciuto dal servizio: riparte da sola.',
+  istante_fuori_finestra: 'L\'ora del dispositivo è sbagliata: correggila e riparte.',
+  nonce_ripetuto: 'Invio doppio scartato: riparte da sola.',
 };
 
 // La frase di un rifiuto dell'identità, o ''. Un dispositivo che il server non
@@ -244,6 +240,11 @@ export function attesaDelPasso(record, elementi) {
   return 'in_attesa';
 }
 
+// Le frasi di C19 (Francesco, 09/12/2026, «Frase per caso, codice nascosto»).
+export const FRASE_ELENCO_NON_AGGIORNATO = 'Elenco non aggiornato. Riprova tra poco.';
+export const FRASE_SERVIZIO_NON_RISPONDE = 'Il servizio non risponde: riparte da sola.';
+export const FRASE_NON_ACCETTATA = 'Non accettata: avvisa Francesco.';
+
 async function inviaSingola(record) {
   const impostazioni = impostazioniSegnalazioni();
   if (!impostazioni.endpoint) {
@@ -288,7 +289,13 @@ async function inviaSingola(record) {
   if (!risposta.ok) {
     // Per il to do la frase dice cosa non è riuscito (la riga o il collegamento).
     const quale = { errore_scrittura_task: ': la riga del to do non si è scritta', errore_scrittura_taskrif: ': il to do non si è collegato alla segnalazione', errore_lettura_task: ': la lista dei to do non si è letta' }[esito] || '';
-    throw new Error(`Errore del server: ${risposta.status}${quale || spiegazioneStato(risposta.status)}`);
+    // C19 (Francesco, 09/12/2026): una frase per caso a video, il codice nel title
+    // e in console (core/tecnico.js). Le frasi sono quelle della riga in errore
+    // di «Oggi» (core/riga-errore.js, Designer 09/12 01:41): servizio che non
+    // risponde (5xx) e richiesta non accettata (il resto).
+    const tecnico = `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}${spiegazioneStato(risposta.status)}`;
+    if (quale) throw new Error(nascondiTecnico(`Errore del server${quale}.`, tecnico));
+    throw new Error(nascondiTecnico(risposta.status >= 500 ? FRASE_SERVIZIO_NON_RISPONDE : FRASE_NON_ACCETTATA, tecnico));
   }
   let id = null;
   let idTask = '';
@@ -325,7 +332,13 @@ export function leggiElenco() {
       const identita = rifiutoLettura(await leggiEsito(risposta));
       if (identita) throw new Error(identita);
     }
-    if (!risposta.ok) throw new Error(`Errore del server: ${risposta.status}${spiegazioneStato(risposta.status)}`);
+    // C19 (Francesco, 09/12/2026): «Elenco non aggiornato. Riprova tra poco.»,
+    // il codice nel title e in console (core/tecnico.js).
+    if (!risposta.ok) {
+      const e = new Error(nascondiTecnico(FRASE_ELENCO_NON_AGGIORNATO, `HTTP ${risposta.status}${spiegazioneStato(risposta.status)}`));
+      e.caso = 'elenco_non_aggiornato';
+      throw e;
+    }
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.segnalazioni)) throw new Error('Risposta dell’elenco non leggibile');
     salvaElenco(dati.segnalazioni);

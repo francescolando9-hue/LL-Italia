@@ -252,9 +252,10 @@ module.exports = {
     await scheda(una);
     await aiuto.attendi(pagina, () => document.querySelector('[data-caso="foto_troppo_grande"]'), 'miniatura troppo grande', 30000);
     const fraseGrande = await pagina.textContent('[data-caso="foto_troppo_grande"]');
-    // La frase, poi il motivo tecnico fra parentesi (i byte misurati).
-    registro.controlla('foto troppo grande: la sua frase col motivo, sulla sua cella; l’altra foto si vede',
-      fraseGrande.startsWith(frasi.foto_troppo_grande) && /\(\d+ byte\)$/.test(fraseGrande) && (await contaImg()) === 1, `${fraseGrande} · ${await contaImg()} miniatura`);
+    // C19: la frase a video, il motivo tecnico (i byte misurati) solo nel title.
+    const titoloGrande = await pagina.$eval('[data-caso="foto_troppo_grande"]', e => e.getAttribute('title') || '');
+    registro.controlla('foto troppo grande: la sua frase sulla sua cella, i byte nel title; l’altra foto si vede',
+      fraseGrande.trim() === frasi.foto_troppo_grande && /\d+ byte/.test(titoloGrande) && (await contaImg()) === 1, `${fraseGrande} · title ${titoloGrande} · ${await contaImg()} miniatura`);
     allegati.delete('enorme.jpg');
 
     // Server lento: la scadenza accorciata a 1,5 s (leva `llitalia.scadenzaFotoMs`)

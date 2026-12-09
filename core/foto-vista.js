@@ -7,6 +7,7 @@
 // quelle della 0.47.0 (`segn-mini`, `segn-intera`, …): i collaudi e chi ha
 // visto le schermate le conoscono già. Il foglio è core/foto-vista.css.
 import { scappaHtml } from './impostazioni.js';
+import { nascondiTecnico } from './tecnico.js';
 import { FRASI_FOTO, unaMiniatura, fotoIntera } from './foto-server.js';
 import {
   pianiDi, etichettaScala, codiceTutti, tutti, etichettaFaseOLotto,
@@ -40,9 +41,11 @@ export function cellaMiniatura(m, numero = null) {
   }
   if (m.errore) {
     const caso = FRASI_FOTO[m.errore] ? m.errore : 'caso_sconosciuto';
-    // Il motivo tecnico, quando il server lo dà, fra parentesi (regola di gruppo).
-    const motivo = m.motivo ? ` <small>(${scappaHtml(String(m.motivo).slice(0, 60))})</small>` : '';
-    return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(caso)}">${scappaHtml(FRASI_FOTO[caso])}${motivo}</span>`;
+    // Il motivo tecnico, quando il server lo dà, nel title e in console, non a
+    // video (C19, Francesco 09/12/2026; core/tecnico.js).
+    const motivo = m.motivo ? String(m.motivo).slice(0, 60) : '';
+    const frase = nascondiTecnico(FRASI_FOTO[caso], motivo);
+    return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(caso)}"${motivo ? ` title="${scappaHtml(motivo)}" data-tecnico="${scappaHtml(motivo)}"` : ''}>${scappaHtml(frase)}</span>`;
   }
   return `<span class="segn-mini segn-mini-attesa" data-attesa="${scappaHtml(m.nome)}">…</span>`;
 }

@@ -139,8 +139,8 @@ module.exports = {
     await pagina.goto(app.indirizzo + '/index.html#/foto/ultime?c=MAR&mie=1&v=2');
     await aiuto.attendi(pagina, () => (document.querySelector('#fc-esito') || {}).dataset?.caso === 'server_vecchio', 'server vecchio', 30000);
     const fraseVecchio = await pagina.textContent('#fc-esito');
-    registro.controlla('la frase «non ancora aggiornato», nessuna riga (non le foto di tutti come tue)',
-      /non è ancora aggiornato/.test(fraseVecchio) && (await pagina.$$('.segn-foto-riga')).length === 0, fraseVecchio);
+    registro.controlla('la frase «non si vedono ancora» (Designer, C19), nessuna riga (non le foto di tutti come tue)',
+      /Le foto non si vedono ancora: riprova nei prossimi giorni\./.test(fraseVecchio) && (await pagina.$$('.segn-foto-riga')).length === 0, fraseVecchio);
     modo = 'vero';
 
     registro.titolo('Telefono senza segnalazioni configurate');
@@ -154,7 +154,9 @@ module.exports = {
       spento === 'BUTTON|true' && /configurazione delle segnalazioni/.test(spiega), `${spento} · ${spiega}`);
     await pagina.goto(app.indirizzo + '/index.html#/foto/ultime?c=MAR');
     await aiuto.attendi(pagina, () => (document.querySelector('#fc-esito') || {}).dataset?.caso === 'non_configurato', 'non configurato', 10000);
-    registro.controlla('la pagina, aperta da un link, dice «non configurate»', /non sono configurate/.test(await pagina.textContent('#fc-esito')));
+    const comando = await pagina.$eval('#fc-esito + a.comando-caso', a => `${a.textContent}|${a.getAttribute('href')}`).catch(() => '');
+    registro.controlla('la pagina, aperta da un link, dice «Segnalazioni non è collegato» con «Apri le impostazioni» (Designer, C19)',
+      (await pagina.textContent('#fc-esito')) === 'Segnalazioni non è collegato: le foto non si vedono.' && comando === 'Apri le impostazioni|#/segnalazioni/impostazioni', comando);
 
     const veri = errori.filter(e => !/Failed to load resource|net::/.test(e));
     registro.controlla('nessun errore in console', veri.length === 0, veri.join(' | '));

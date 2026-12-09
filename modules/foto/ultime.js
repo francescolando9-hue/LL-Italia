@@ -12,6 +12,7 @@
 // niente impostazioni nuove. Senza segnalazioni configurate la pagina lo dice.
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
+import { mettiComandoCaso } from '../../core/storico-server.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
   ultimeFotoCantiere, fotoServerDisponibile, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
@@ -85,6 +86,7 @@ export async function vistaUltime(el, _sotto, parametri) {
     esito.textContent = e.message;
     esito.className = 'avviso avviso-attenzione segn-foto-guasto';
     esito.dataset.caso = e.caso || '';
+    mettiComandoCaso(esito, e.caso);
     // «Riprova» riparte da dove si era arrivati: le righe già a video restano.
     if (riprovabile) {
       altre.textContent = 'Riprova a leggere le foto';

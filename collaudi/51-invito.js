@@ -293,7 +293,10 @@ module.exports = {
     await O.pagina.evaluate(s => localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s)), segn);
     await apriLink(O, ann.link.replace('&f=http://127.0.0.1:', '&f=http://localhost:'));
     const altroServer = await testo(O.pagina, '#invito-altro-server');
-    registro.controlla('collegato a un altro server: lo dice col nome del server nuovo, prima di «Registra»', /collegato a un altro server: registrandolo passa a localhost:\d+\./.test(altroServer), altroServer);
+    // C19: la frase del Designer a video, l'indirizzo del server nuovo solo nel title.
+    const titoloAltro = await O.pagina.$eval('#invito-altro-server', e => e.getAttribute('title') || '').catch(() => '');
+    registro.controlla('collegato a un altro server: la frase del Designer prima di «Registra», l\'indirizzo nuovo solo nel title',
+      altroServer === 'Questo dispositivo è collegato a un\'altra app LL Italia: se lo registri, passa a questa.' && /server localhost:\d+/.test(titoloAltro), `${altroServer} · title ${titoloAltro}`);
     await registra(O);
     const dopoO = await O.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni')).endpointElenco);
     registro.controlla('e se l\'invito è rifiutato la configurazione di prima resta', dopoO === segn.endpointElenco, dopoO);
@@ -314,8 +317,8 @@ module.exports = {
     const N8 = segui(await nuovo(browser));
     await apriLink(N8, dis.link);
     await registra(N8);
-    registro.controlla('persona disattivata: «La persona non è più attiva.» in giallo, con «Vai alla home»',
-      (await testo(N8.pagina, '#invito-caso')) === 'La persona non è più attiva.' && /avviso-attenzione/.test(await classi(N8.pagina, '#invito-caso')) && Boolean(await N8.pagina.$('#vai-home')),
+    registro.controlla('persona disattivata: «La persona non è più attiva: chiedi a Francesco.» in giallo, con «Vai alla home»',
+      (await testo(N8.pagina, '#invito-caso')) === 'La persona non è più attiva: chiedi a Francesco.' && /avviso-attenzione/.test(await classi(N8.pagina, '#invito-caso')) && Boolean(await N8.pagina.$('#vai-home')),
       await testo(N8.pagina, '#invito-caso'));
     registro.controlla('persona disattivata: N8 non registrato', !(await N8.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())));
     registro.controlla('persona riattivata per i passi dopo', (await cambia(true)) === 'ok');

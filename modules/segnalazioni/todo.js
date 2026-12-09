@@ -23,6 +23,7 @@ import { NON_PERSONE } from '../../core/operatori.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { fetchConScadenza } from '../../core/coda-invio.js';
 import { conFirma, rifiutoLettura } from '../../core/accesso.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
 import { impostazioniSegnalazioni, normalizzaEndpoint } from './impostazioni.js';
 
 export const AZIONE_TODO = 'todo';
@@ -108,12 +109,12 @@ export const FRASI_SCADENZA = {
   non_valida: 'La data non è valida.',
   senza_rete: 'Senza rete la data non si cambia: riprova dove c\'è campo.',
   scadenza_cambiata: 'Qualcuno ha cambiato la data nel frattempo: riapri la scheda per vedere quella nuova.',
-  task_non_modificabile: 'Il to do non si può più cambiare da qui (è chiuso o in errore).',
-  task_sconosciuto: 'Il server non trova questo to do: riapri la scheda.',
+  task_non_modificabile: 'Questo to do è chiuso o in errore: non si cambia da qui.',
+  task_sconosciuto: 'Questo to do non si trova: riapri la scheda.',
   operatore_non_ammesso: 'La data la cambia chi può aprire le segnalazioni.',
-  token_non_valido: 'Il server ha rifiutato il cambio (codice di accesso): chiedi a Francesco.',
-  server_vecchio: 'Il server non è ancora aggiornato per cambiare la data: riprova nei prossimi giorni.',
-  errore_server: 'Il server non è riuscito a cambiare la data: riprova più tardi.',
+  token_non_valido: 'Cambio non autorizzato: chiedi a Francesco.',
+  server_vecchio: 'La data non si cambia ancora da qui: riprova nei prossimi giorni.',
+  errore_server: 'La data non è cambiata. Riprova tra poco.',
 };
 
 // Cambia «Entro il» di una riga: una richiesta diretta, non in coda (la data
@@ -147,7 +148,8 @@ export async function cambiaScadenza({ idTask, operatore, scadenzaPrima, scadenz
     return { caso: 'server_vecchio', frase: FRASI_SCADENZA.server_vecchio };
   }
   if (FRASI_SCADENZA[esito]) return { caso: esito, frase: FRASI_SCADENZA[esito] };
-  return { caso: 'errore_server', frase: `${FRASI_SCADENZA.errore_server} (HTTP ${risposta.status}${esito ? `, ${esito}` : ''})` };
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return { caso: 'errore_server', frase: nascondiTecnico(FRASI_SCADENZA.errore_server, `HTTP ${risposta.status}${esito ? `, ${esito}` : ''}`) };
 }
 
 // Per la riga della coda: «To do per Nome · cantiere».

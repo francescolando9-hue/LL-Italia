@@ -14,6 +14,8 @@
 // Fase, attività e «a carico di» NON li sceglie chi apre: li propone l'IA nel
 // giro delle 20:00 e li conferma Francesco. Per questo qui non c'è nessun menù
 // della fase.
+import { aDavanti } from '../../core/parole.js';
+import { mettiComandoCaso } from '../../core/storico-server.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
@@ -520,7 +522,9 @@ async function vista(el) {
   } catch (errore) {
     if (!inVista()) return;
     const avviso = el.querySelector('#segn-lettura');
-    if (avviso) avviso.textContent = `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
+    if (avviso) avviso.textContent = errore.caso === 'elenco_non_aggiornato'
+      ? `${avviso.textContent} — ${errore.message}`
+      : `${avviso.textContent} — non riletto adesso: ${errore.message}.`;
   }
 }
 
@@ -552,7 +556,7 @@ function collegaElenco(el, nome, ridisegna) {
       await invio.leggiElenco();
       await ridisegna();
     } catch (errore) {
-      avviso.textContent = `Elenco non riletto: ${errore.message}.`;
+      avviso.textContent = errore.caso === 'elenco_non_aggiornato' ? errore.message : `Elenco non riletto: ${errore.message}.`;
     }
   });
   el.querySelectorAll('[data-riprova]').forEach(b => b.addEventListener('click', async () => {
@@ -679,7 +683,7 @@ function rigaPasso(p) {
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
   }
-  const verso = p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : '';
+  const verso = p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : '';
   return `
     <li class="segn-passo" data-id="${p.id}">
       <span class="segn-dove">${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}</span>
@@ -746,7 +750,7 @@ export function righeRifiutati(elementi) {
 function rigaRifiuto(p, ids = [p.id]) {
   const dove = invio.eFoto(p)
     ? `${dicituraFoto(p)} · <span class="segn-quante">${ids.length}</span> foto`
-    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` a ${scappaHtml(p.passaA)}` : ''}`;
+    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : ''}`;
   return `
     <li class="segn-passo">
       <span class="segn-dove">${dove}</span>
@@ -1342,6 +1346,7 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
     esito.textContent = e.message;
     esito.className = 'avviso avviso-attenzione segn-foto-guasto';
     esito.dataset.caso = e.caso || '';
+    mettiComandoCaso(esito, e.caso);
     // La frase dice di riprovare: il modo c'è, senza uscire dalla scheda.
     altre.textContent = 'Riprova a leggere le foto';
     altre.classList.remove('nascosto');

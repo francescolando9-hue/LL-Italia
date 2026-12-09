@@ -102,11 +102,11 @@ export function memoriaPiena(errore) {
 // in cui `core/heic.js` non riesce, con cosa fare. I casi sono quelli di
 // `MOTIVI_HEIC` e il collaudo 30 verifica che ognuno abbia la sua frase.
 export const FRASI_HEIC = {
-  libreria: 'Questa foto è in formato HEIC e per leggerla serve scaricare un programma, ma ora non è stato possibile: riprova quando c’è rete, oppure scattala con «Fotografa».',
-  avvio: 'Questa foto è in formato HEIC e il programma che la legge è stato scaricato ma su questo telefono non parte: scattala con «Fotografa».',
-  lettura: 'Il telefono non lascia leggere questa foto (il file non è più accessibile): sceglila di nuovo dalla galleria, oppure scattala con «Fotografa».',
-  decodifica: 'Questa foto HEIC non si riesce ad aprire (file rovinato o di un tipo non supportato): scattala di nuovo con «Fotografa».',
-  'troppo-grande': 'Questa foto HEIC è troppo grande per essere preparata su questo telefono: scattala con «Fotografa».',
+  libreria: 'Questa foto ora non si può preparare: riprova quando c\'è campo, o usa «Fotografa».',
+  avvio: 'Questa foto non si apre su questo telefono: usa «Fotografa».',
+  lettura: 'Questa foto non è più leggibile: sceglila di nuovo dalla galleria, o usa «Fotografa».',
+  decodifica: 'Questa foto è rovinata o di un tipo che l\'app non apre: usa «Fotografa».',
+  'troppo-grande': 'Questa foto è troppo grande per questo telefono: usa «Fotografa».',
 };
 
 export function fraseHeic(motivo) {

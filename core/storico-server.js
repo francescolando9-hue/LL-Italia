@@ -21,6 +21,7 @@
 import { idDispositivo } from './dispositivo.js';
 import { fetchConScadenza } from './coda-invio.js';
 import { conFirma, rifiutoLettura } from './accesso.js';
+import { nascondiTecnico } from './tecnico.js';
 
 let accesso = () => null;
 
@@ -49,14 +50,35 @@ function errore(caso, frase) {
   return e;
 }
 
+// Il comando che accompagna la frase, dove il Designer lo chiede (C19,
+// 09/12/2026 08:30): «Apri le impostazioni» quando Segnalazioni non è
+// collegato, «Aggiorna l'elenco» per una segnalazione che non si trova più.
+// Si mette subito dopo l'elemento della frase, una volta sola.
+const COMANDI_CASO = {
+  non_configurato: ['#/segnalazioni/impostazioni', 'Apri le impostazioni'],
+  segnalazione_sconosciuta: ['#/segnalazioni', 'Aggiorna l\'elenco'],
+};
+export function mettiComandoCaso(esito, caso) {
+  if (!esito || !esito.parentNode) return;
+  const vecchio = esito.nextElementSibling;
+  if (vecchio && vecchio.classList.contains('comando-caso')) vecchio.remove();
+  const c = COMANDI_CASO[caso];
+  if (!c) return;
+  const a = document.createElement('a');
+  a.className = 'btn btn-secondario btn-piccolo comando-caso';
+  a.href = c[0];
+  a.textContent = c[1];
+  esito.after(a);
+}
+
 // Le frasi, una per caso (regola di gruppo: un messaggio dice il caso preciso).
 export const FRASI_STORICO = {
-  non_configurato: 'Le segnalazioni non sono configurate su questo telefono: lo storico si rilegge da lì. Chiedi il QR a chi le usa già.',
+  non_configurato: 'Segnalazioni non è collegato: lo storico non si rilegge.',
   senza_rete: 'Senza rete lo storico non si rilegge: riprova dove c\'è campo.',
-  server_vecchio: 'Il server non è ancora aggiornato per rileggere lo storico: riprova nei prossimi giorni.',
-  rifiutato: 'Il server ha rifiutato la lettura dello storico (codice di accesso): chiedi a Francesco.',
-  errore_server: 'Il server non è riuscito a leggere lo storico: riprova più tardi.',
-  risposta_illeggibile: 'Il server ha risposto in un modo che l\'app non capisce: riprova più tardi.',
+  server_vecchio: 'Lo storico non si rilegge ancora: riprova nei prossimi giorni.',
+  rifiutato: 'Lettura dello storico non autorizzata: chiedi a Francesco.',
+  errore_server: 'Lo storico non si è letto. Riprova tra poco.',
+  risposta_illeggibile: 'Lo storico è arrivato illeggibile: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
 // Gli invii confermati di questo telefono, dal server: `{ righe, giorni }`.
@@ -85,8 +107,9 @@ export async function leggiInviiDalServer(tipo) {
   const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
   // Senza «(HTTP …)» a video dalla 0.59.0: il caso sta in `e.caso`.
   if (identita) throw errore(corpo.esito, identita);
-  if (risposta.status === 401) throw errore('rifiutato', `${FRASI_STORICO.rifiutato} (HTTP 401)`);
-  if (!risposta.ok) throw errore('errore_server', `${FRASI_STORICO.errore_server} (HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''})`);
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  if (risposta.status === 401) throw errore('rifiutato', nascondiTecnico(FRASI_STORICO.rifiutato, 'HTTP 401'));
+  if (!risposta.ok) throw errore('errore_server', nascondiTecnico(FRASI_STORICO.errore_server, `HTTP ${risposta.status}${corpo && corpo.esito ? `, ${corpo.esito}` : ''}`));
   if (!corpo || typeof corpo !== 'object') throw errore('risposta_illeggibile', FRASI_STORICO.risposta_illeggibile);
   // Le funzioni di prima della 0.46.0 non conoscono `storico` e rispondono
   // con l'elenco delle segnalazioni: lo si riconosce, non lo si scambia per

@@ -290,7 +290,9 @@ module.exports = {
       const sf = await import('./modules/stato-fatture/servizio.js').catch(() => ({}));
       return { acc: a.FRASI_ACCESSO.non_configurato, codice: r.FRASE_CODICE_A_DISTANZA || '', sf: (sf.FRASI || sf.FRASI_SERVIZIO || {}).non_configurato || '' };
     });
-    registro.controlla('7: «non configurato» offre il link, non solo il QR', /il link o il QR/.test(reg.acc), reg.acc);
+    // Il rilievo 7 voleva «il link o il QR»; il testo del Designer della C19
+    // (09/12/2026 08:30) dice solo il QR: vale il più recente, segnalato nel ritorno.
+    registro.controlla('7: «non configurato» col testo del Designer (C19)', reg.acc === 'L\'app non è ancora collegata su questo dispositivo: chiedi a Francesco il QR per collegarlo.', reg.acc);
     registro.controlla('10: la pagina d\'attesa dice dove si usa il codice', /pagina Gestione/.test(reg.codice), reg.codice);
 
     // --- §3 «Deve passare a» dal gestionale (decisione di Francesco dell'08/12/2026) ---------
@@ -317,7 +319,14 @@ module.exports = {
     const menuReg = await menuDi(r3);
     registro.controlla('registrato: i nomi del gestionale, senza chi la tiene', JSON.stringify(menuReg) === '["Mario Inventato","Riunione"]', JSON.stringify(menuReg));
     const fraseRifiuto = await r3.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.destinatario_non_ammesso || '');
-    registro.controlla('il rifiuto «destinatario_non_ammesso» ha la sua frase', /^Non registrato: la persona scelta non riceve segnalazioni/.test(fraseRifiuto), fraseRifiuto);
+    registro.controlla('il rifiuto «destinatario_non_ammesso» ha la sua frase (Designer, C19)', fraseRifiuto === 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.', fraseRifiuto);
+    // «ad» solo davanti a un nome che comincia per «a» (Designer, 09/12/2026 08:24).
+    const ad = await r3.evaluate(async () => {
+      const a = await import('./modules/segnalazioni/annulla.js');
+      return ['Alessia', 'Andrea Rossi', 'Enzo', 'Ottavio'].map(n => a.FRASI_ANNULLA.passaggio(n));
+    });
+    registro.controlla('«Passata ad Alessia», «ad Andrea Rossi», «a Enzo», «a Ottavio»',
+      JSON.stringify(ad) === JSON.stringify(['Passata ad Alessia.', 'Passata ad Andrea Rossi.', 'Passata a Enzo.', 'Passata a Ottavio.']), JSON.stringify(ad));
 
     // --- Momento 2 «Collega questo dispositivo» ---------------------------------------------
     registro.titolo('Momento 2 «Collega questo dispositivo»: il link incollato, anche da PC');
@@ -492,7 +501,7 @@ module.exports = {
     await a5.waitForTimeout(4000);
     const conferma2 = await a5.evaluate(() => ({ testo: (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '', annulla: Boolean(document.querySelector('#conferma-annulla')) }));
     registro.controlla('senza tocco: 0 arrivi a 3 s, 1 a 7 s; resta «Passata a …» senza «Annulla»',
-      prima2 === 0 && arrivi5(idSeg5(2)) === 1 && /^Passata a .+\.$/.test(conferma2.testo) && !conferma2.annulla,
+      prima2 === 0 && arrivi5(idSeg5(2)) === 1 && /^Passata ad? .+\.$/.test(conferma2.testo) && !conferma2.annulla,
       `prima ${prima2} · dopo ${arrivi5(idSeg5(2))} · ${JSON.stringify(conferma2)}`);
     // 3. Pagina ricaricata prima dello scadere: il passo resta salvato e parte una volta.
     await passa5(4);
@@ -697,11 +706,19 @@ module.exports = {
       registro.controlla(`B8 ${rotta} da PC senza fotocamera: «Scegli un file», né «Usa la fotocamera» né «Fotografa»`,
         !senza.altri && /Scegli un file$/.test(senza.galleria) && !senza.telefono && !senza.usaPc && !senza.fotografa, JSON.stringify(senza));
       const con = await leggiAggiunta(PCcam.pagina, rotta);
-      registro.controlla(`B8 ${rotta} da PC con fotocamera: «Scegli un file», «Usa la fotocamera» e «Fotografa»`,
-        /Scegli un file$/.test(con.galleria) && !con.telefono && con.usaPc && con.fotografa, JSON.stringify(con));
+      // B8 corretto dal Designer (09/12/2026 08:24): da PC solo «Fotografa» e
+      // «Scegli un file», niente «Usa la fotocamera».
+      const usaPcTesto = await PCcam.pagina.evaluate(() => /Usa la fotocamera/.test(document.querySelector('#vista').innerText));
+      registro.controlla(`B8 ${rotta} da PC con fotocamera: «Fotografa» e «Scegli un file», niente «Usa la fotocamera»`,
+        /Scegli un file$/.test(con.galleria) && !con.telefono && !con.usaPc && con.fotografa && !usaPcTesto, JSON.stringify({ ...con, usaPcTesto }));
     }
-    const testoUsaPc = await PCcam.pagina.evaluate(() => (document.querySelector('#usa-fotocamera') || {}).textContent || '');
-    registro.controlla('B3: da PC il testo è «Usa la fotocamera»', /^\S+ Usa la fotocamera$/.test(testoUsaPc.trim()), testoUsaPc);
+    // Gli errori della fotocamera rimandano al comando che si vede.
+    const rimandi = {
+      pc: await PCcam.pagina.evaluate(async () => (await import('./core/fotocamera.js')).rimandoFotocamera()),
+      telefono: await n.evaluate(async () => (await import('./core/fotocamera.js')).rimandoFotocamera()),
+    };
+    registro.controlla('errori della fotocamera: «prova con «Scegli un file»» da PC, «prova con «Usa la fotocamera»» al telefono',
+      rimandi.pc === '«Scegli un file»' && rimandi.telefono === '«Usa la fotocamera»', JSON.stringify(rimandi));
     const b8 = await PCb8.pagina.evaluate(async () => {
       const m = await import('./core/fotocamera.js');
       if (!m.haFotocamera) return null;
@@ -729,8 +746,9 @@ module.exports = {
       ];
     });
     registro.controlla('GE6: «Può: …» solo coi ruoli il cui modulo è acceso, segnalazioni dette una volta, niente per chi è disattivato; «Serve il modulo …» sotto il ruolo grigio',
-      JSON.stringify(ge6) === JSON.stringify(['Può: firmare bolle e foto, aprire e ricevere segnalazioni', 'Può: firmare bolle e foto', '',
-        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '', '', 'Può: aprire, ricevere e riaprire segnalazioni, amministrare l\'app']), JSON.stringify(ge6));
+      // Testi del Designer, 09/12/2026 08:24.
+      JSON.stringify(ge6) === JSON.stringify(['Può: inviare bolle e foto a suo nome · aprire e ricevere segnalazioni', 'Può: inviare bolle e foto a suo nome', '',
+        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '', '', 'Può: aprire e ricevere segnalazioni · riaprire segnalazioni · amministrare l\'app']), JSON.stringify(ge6));
     registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
 
     // --- C18/P12: modulo non collegato ---------------------------------------------------
@@ -856,15 +874,16 @@ module.exports = {
       testo: (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '',
       inCoda: document.querySelectorAll('#lista-coda li').length,
     }));
-    registro.controlla('Foto, 2 foto, «da conservare» 0: niente al tocco, poi «Foto inviate.» alla conferma del server',
-      subitoF === '' && c17f.testo === 'Foto inviate.', `al tocco «${subitoF}» · ${JSON.stringify(c17f)}`);
+    registro.controlla('Foto, 2 foto, «da conservare» 0: niente al tocco, poi «2 foto inviate.» alla conferma del server',
+      subitoF === '' && c17f.testo === '2 foto inviate.', `al tocco «${subitoF}» · ${JSON.stringify(c17f)}`);
     const frasiC17 = await C17.pagina.evaluate(async () => {
       const b = await import('./modules/bolle/index.js');
       const f = await import('./modules/foto/index.js');
       return b.fraseBolleInviate && f.fraseFotoInviate ? [b.fraseBolleInviate(1), b.fraseBolleInviate(2), f.fraseFotoInviate(1), f.fraseFotoInviate(3)] : null;
     });
-    registro.controlla('le frasi: «Bolla inviata.», «2 bolle inviate.», «Foto inviata.», «Foto inviate.»',
-      JSON.stringify(frasiC17) === JSON.stringify(['Bolla inviata.', '2 bolle inviate.', 'Foto inviata.', 'Foto inviate.']), JSON.stringify(frasiC17));
+    // Designer, 09/12/2026 08:24: «3 foto inviate.», col numero come le bolle.
+    registro.controlla('le frasi: «Bolla inviata.», «2 bolle inviate.», «Foto inviata.», «3 foto inviate.»',
+      JSON.stringify(frasiC17) === JSON.stringify(['Bolla inviata.', '2 bolle inviate.', 'Foto inviata.', '3 foto inviate.']), JSON.stringify(frasiC17));
 
     // --- Riga in invio: «in invio» una volta sola (collaudo-mobile, 09/12) --------------------
     registro.titolo('Segnalazioni: una riga in invio dice «in invio» una volta, nella pillola');

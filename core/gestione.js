@@ -13,6 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
+import { nascondiTecnico } from './tecnico.js';
 import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, FRASI_BREVI, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
 import {
@@ -44,12 +45,15 @@ const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
 // GE6 (testi decisi, 08/12/2026 23:38): il legame fra moduli e ruoli detto a
 // parole. «Può: …» elenca ciò che i ruoli accesi permettono davvero, cioè con
 // il loro modulo acceso; un ruolo grigio dice quale modulo gli serve.
+// Testi del Designer (09/12/2026 08:24): «Può: inviare bolle e foto a suo nome ·
+// aprire e ricevere segnalazioni · riaprire segnalazioni · ricevere i to do ·
+// amministrare l'app». «Firmare» è una parola tecnica.
 const VERBI_RUOLI = {
-  firma: 'firmare bolle e foto', apre: 'aprire', riceve: 'ricevere', coordina: 'riaprire', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
+  firma: 'inviare bolle e foto a suo nome', apre: 'aprire', riceve: 'ricevere', coordina: 'riaprire segnalazioni', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
 };
-// I tre ruoli delle segnalazioni si dicono insieme: «aprire e ricevere
-// segnalazioni», non «aprire segnalazioni e ricevere segnalazioni» (revisione C, 7).
-const RUOLI_SEGNALAZIONI = ['apre', 'riceve', 'coordina'];
+// «Aprire» e «ricevere» si dicono insieme: «aprire e ricevere segnalazioni»,
+// non «aprire segnalazioni · ricevere segnalazioni» (revisione C, 7).
+const RUOLI_SEGNALAZIONI = ['apre', 'riceve'];
 const ruoloSenzaModulo = (r, moduli) => SERVONO[r].length > 0 && !SERVONO[r].some(m => moduli.includes(m));
 const elencoIt = v => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} e ${v[v.length - 1]}`);
 export function frasePuo(p) {
@@ -62,7 +66,7 @@ export function frasePuo(p) {
     if (!RUOLI_SEGNALAZIONI.includes(r)) parti.push(VERBI_RUOLI[r]);
     else if (r === segn[0]) parti.push(`${elencoIt(segn.map(x => VERBI_RUOLI[x]))} segnalazioni`);
   }
-  return parti.length ? `Può: ${parti.join(', ')}` : '';
+  return parti.length ? `Può: ${parti.join(' · ')}` : '';
 }
 export function fraseServeModulo(r) {
   return SERVONO[r].length ? `Serve il modulo ${SERVONO[r].map(m => ETICHETTE_MODULI[m]).join(' o ')}` : '';
@@ -97,12 +101,25 @@ const tipoIt = t => (t === 'pc' ? 'PC' : t === 'telefono' ? 'telefono' : '');
 // Dalla 0.59.0 FRASI_BREVI sta in core/accesso.js, comune con registrazione e
 // invito.
 const minuscola = s => s.charAt(0).toLowerCase() + s.slice(1);
+export const FRASE_ELENCO_NON_AGGIORNATO = 'Elenco non aggiornato. Riprova tra poco.';
+
+// L'elenco del gestionale che non si legge. C19 (Francesco, 09/12/2026; G9
+// della prova): un guasto del server o della lista, cioè un caso senza frase
+// propria, è «Elenco non aggiornato. Riprova tra poco.» con «Riprova»; il
+// codice va nel title e in console (core/tecnico.js). Un caso che ha la sua
+// frase la tiene: mai una frase unica per cause diverse.
+export function fraseElencoGestione(e) {
+  const guasto = Boolean(e) && e.caso !== 'rete' && (!(e.caso in FRASI_ACCESSO) || e.caso === 'inatteso');
+  return { guasto, frase: guasto ? nascondiTecnico(FRASE_ELENCO_NON_AGGIORNATO, tecnicoAccesso(e)) : fraseAccesso(e) };
+}
+
 export function fraseGestione(e) {
   if (e && e.caso === 'rete') return FRASE_RETE;
   const caso = e && e.caso in FRASI_ACCESSO ? e.caso : 'inatteso';
   const testo = FRASI_BREVI[caso] || minuscola(FRASI_ACCESSO[caso]);
   const tecnico = tecnicoAccesso(e);
-  return `Non salvato: ${testo}${tecnico ? ` (${tecnico})` : ''}`;
+  // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
+  return nascondiTecnico(`Non salvato: ${testo}`, tecnico);
 }
 const frase = fraseGestione;
 
@@ -213,8 +230,11 @@ export async function vistaGestione(el) {
       nuovi = await chiamaAccesso('elenco');
     } catch (e) {
       if (silenziosa) return false;
-      el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseAccesso(e))}</p></section>
+      const { guasto, frase: fraseElenco } = fraseElencoGestione(e);
+      el.innerHTML = `<section class="scheda" id="gestione"><h2>Persone e dispositivi</h2><p class="avviso avviso-${e.caso === 'rete' ? 'attenzione' : 'errore'}" id="g-errore">${h(fraseElenco)}</p>${guasto ? '<button class="btn btn-secondario" type="button" id="g-riprova">Riprova</button>' : ''}</section>
         <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
+      const riprova = el.querySelector('#g-riprova');
+      if (riprova) riprova.addEventListener('click', () => { riprova.disabled = true; ricarica(); });
       return false;
     }
     if (!viva() && silenziosa) return false;

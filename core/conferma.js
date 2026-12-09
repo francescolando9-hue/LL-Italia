@@ -80,7 +80,7 @@ export function confermaFatto({ frase, paginaDove = pagina(), annulla = null }) 
   return stato;
 }
 
-// --- «Bolla inviata.», «Foto inviate.»: alla conferma del server -----------------
+// --- «Bolla inviata.», «3 foto inviate.»: alla conferma del server --------------
 // (C17, testi decisi il 08/12/2026 23:38.) Al tocco su «Invia» il modulo dice
 // quali elementi aspetta; a ogni cambiamento della coda passa i record a
 // `controllaConfermaInvio`. Quando sono tutti «inviata» la conferma compare,

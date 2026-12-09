@@ -29,6 +29,8 @@ const RISORSE = [
   './core/modulo-non-attivo.js',
   './core/non-collegato.js',
   './core/sotto-titolo.js',
+  './core/tecnico.js',
+  './core/parole.js',
   './core/router.js',
   './core/home.js',
   './core/impostazioni.js',

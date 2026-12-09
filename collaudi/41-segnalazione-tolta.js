@@ -51,7 +51,7 @@ const { nuovoTelefono } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0491';
 const IO = 'Paolo Sanzarello';
-const FRASE = 'la segnalazione non c’è più in ufficio';
+const FRASE = 'la segnalazione non c\'è più in ufficio'; // testo del Designer (C19)
 
 async function schermata(pagina, nome) {
   const cartella = path.join(__dirname, 'materiale', 'schermate0491');

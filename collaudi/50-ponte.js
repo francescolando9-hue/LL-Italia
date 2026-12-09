@@ -304,7 +304,7 @@ module.exports = {
     await new Promise(r => setTimeout(r, 1500));
     const statiN = await statiBolle(N.pagina);
     const ultimo = statiN.find(s => s.startsWith('errore')) || '';
-    registro.controlla('la bolla di N è in errore con «solo dispositivi registrati»', /Il server accetta solo dispositivi registrati/.test(ultimo) && /solo_registrati, HTTP 401/.test(ultimo), statiN.join(' | '));
+    registro.controlla('la bolla di N è in errore con «solo dispositivi registrati»', /Dispositivo non registrato: registralo dalle impostazioni./.test(ultimo) && /solo_registrati, HTTP 401/.test(ultimo), statiN.join(' | '));
     registro.controlla('e NON è arrivata al flow diretto', conti.diretti.bolle.length === primaDiretti, String(conti.diretti.bolle.length - primaDiretti));
 
     // --- 12 Barra da PC con l'interruttore acceso (seguito della 0.57.0) ----------------

@@ -539,7 +539,7 @@ module.exports = {
       const dopoRifiuto = flow.stato.ricevuti.slice(richiestePrimaRifiuto).filter(x => x && x.azione);
       const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'chiusura');
       registro.controlla('il passo va fra i «Non registrati», con la frase giusta, e non in errore',
-        /era già stata chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
+        /la segnalazione era già chiusa/.test(rifiutati) && (await d.$$('#segn-coda .badge-errore')).length === 0);
       registro.controlla('«già chiusa»: la segnalazione esiste, e la foto della chiusura parte lo stesso, dopo il passo, col suo idPasso',
         dopoRifiuto.map(x => x.azione).join(',') === 'chiusura,foto' && dopoRifiuto[1].idPasso === chiusuraRifiutata.idClient
         && server.interventi.at(-1).Testo === chiusuraRifiutata.idClient, dopoRifiuto.map(x => x.azione).join(' → '));

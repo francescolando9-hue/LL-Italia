@@ -144,17 +144,22 @@ module.exports = {
     const senzaFraseInvio = DEGLI_INVII.filter(e => !frasiApp.invii.includes(e));
     registro.controlla(`${DEGLI_INVII.length} rifiuti dell'identità di un invio, tutti con la loro frase`, DEGLI_INVII.every(e => esitiAccesso.includes(e) || e === 'modulo_spento') && senzaFraseInvio.length === 0, senzaFraseInvio.join(', '));
     // Il gestionale (scelta A del Responsabile, 07/12/2026): «Non salvato: » più
-    // la frase del caso e il codice fra parentesi; una frase per caso, mai la
-    // stessa per due casi; senza rete la frase della connessione, senza codice.
+    // la frase del caso; una frase per caso, mai la stessa per due casi; senza
+    // rete la frase della connessione. Dalla C19 (Francesco, 09/12/2026) il
+    // codice non è a video: sta nel title e in console (core/tecnico.js).
     const gestione = await P.pagina.evaluate(async () => {
       const a = await import('./core/accesso.js');
       const g = await import('./core/gestione.js');
+      const t = await import('./core/tecnico.js');
       const casi = Object.keys(a.FRASI_ACCESSO).filter(c => c !== 'rete');
-      return { frasi: casi.map(c => [c, g.fraseGestione({ caso: c, stato: 500 })]), rete: g.fraseGestione({ caso: 'rete' }) };
+      return {
+        frasi: casi.map(c => { const f = g.fraseGestione({ caso: c, stato: 500 }); return [c, f, t.tecnicoDi(f)]; }),
+        rete: g.fraseGestione({ caso: 'rete' }),
+      };
     });
-    const maleGestione = gestione.frasi.filter(([c, f]) => !f.startsWith('Non salvato: ') || !f.includes(`(${c}, HTTP 500)`));
-    const testiGestione = gestione.frasi.map(([c, f]) => f.replace(` (${c}, HTTP 500)`, ''));
-    registro.controlla(`gestionale: ${gestione.frasi.length} casi, ognuno «Non salvato: …» col suo codice e una frase diversa; senza rete «serve la connessione», senza codice`,
+    const maleGestione = gestione.frasi.filter(([c, f, tec]) => !f.startsWith('Non salvato: ') || /HTTP|\(/.test(f) || !String(tec || '').includes(c));
+    const testiGestione = gestione.frasi.map(([, f]) => f);
+    registro.controlla(`gestionale: ${gestione.frasi.length} casi, ognuno «Non salvato: …» con una frase diversa e il codice solo nel tecnico; senza rete «serve la connessione»`,
       gestione.frasi.length >= 20 && maleGestione.length === 0 && new Set(testiGestione).size === testiGestione.length && gestione.rete === 'Non salvato: serve la connessione. Riprova.',
       JSON.stringify({ maleGestione, doppie: testiGestione.filter((x, i) => testiGestione.indexOf(x) !== i), rete: gestione.rete }));
     const senzaFraseLettura = DEGLI_INVII.filter(e => !frasiApp.letture.includes(e));
@@ -211,7 +216,8 @@ module.exports = {
     });
     registro.controlla('R ricaricata: lo stato dice registrata, persona Roberta (Contabilità)', statoR && statoR.registrato === true && statoR.persona && statoR.persona.firma === 'Roberta (Contabilità)', JSON.stringify(statoR && statoR.persona));
     const tR = await tessere(R.pagina, app);
-    registro.controlla('home di R: Bolle, Segnalazioni, Stato fatture; Foto spenta e nascosta', tR.length === 3 && ['#/bolle', '#/segnalazioni', '#/stato-fatture'].every(h => tR.includes(h)) && !tR.includes('#/foto'), tR.join(' '));
+    // Dalla 0.62.0 il Magazzino è acceso per tutte le persone («Tutti tutto»).
+    registro.controlla('home di R: Bolle, Segnalazioni, Stato fatture, Magazzino; Foto spenta e nascosta', tR.length === 4 && ['#/bolle', '#/segnalazioni', '#/stato-fatture', '#/magazzino'].every(h => tR.includes(h)) && !tR.includes('#/foto'), tR.join(' '));
     const autoreR = await R.pagina.evaluate(async () => { const i = await import('./core/impostazioni.js'); return { autore: i.impostazioniApp.autore, firma: i.impostazioniApp.firma }; });
     registro.controlla('autore e firma di R: Roberta (Contabilità), non il «Paolo Sanzarello» della tendina', autoreR.autore === 'Roberta (Contabilità)' && autoreR.firma === 'Roberta (Contabilità)', JSON.stringify(autoreR));
     await R.pagina.goto(app.indirizzo + '/index.html#/impostazioni');

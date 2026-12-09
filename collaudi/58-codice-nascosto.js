@@ -1,0 +1,109 @@
+// Collaudo 58 — C19: frase per caso, codice nascosto (0.62.0).
+//
+// Decisione di Francesco del 09/12/2026, poco dopo mezzanotte («Frase per
+// caso, codice nascosto»): a video la frase del caso, mai una frase unica per
+// cause diverse; il codice tecnico non va a video ma nell'attributo `title` e
+// in console. Dati inventati.
+//
+// PREVISIONE, scritta prima di girarlo (sul codice di prima falliscono tutti i
+// casi «nessun codice»: le frasi portavano « (caso, HTTP n)»):
+//  - accesso, gestionale, Stato fatture, Magazzino, scadenza del to do,
+//    notifiche, «Annulla», HEIC, foto dal server: la frase senza parentesi né
+//    «HTTP»; `tecnicoDi(frase)` restituisce il codice;
+//  - gestionale, elenco che non si legge per un guasto (G9, 502
+//    `lista_non_raggiungibile`): «Elenco non aggiornato. Riprova tra poco.» con
+//    «Riprova»; un caso con frase propria (token_non_valido) la tiene;
+//  - Segnalazioni, elenco con il server che risponde 502: a video «Elenco non
+//    aggiornato. Riprova tra poco.», senza «Errore del server» né «502»; il
+//    codice nel `title` di quella riga e in console;
+//  - nessun errore in console.
+const { nuovoTelefono } = require('./aiuto');
+
+const TOKEN = 'LLI-SEGN-collaudo-0620';
+// Un codice a video: un caso col trattino basso, «HTTP» con lo stato, o fra
+// parentesi un caso di una parola sola com'era per i motivi HEIC («(decodifica»).
+const CODICE = /\b[a-z]+_[a-z_]+\b|HTTP\s*\d{3}|\((?:HTTP|decodifica|libreria|avvio|lettura|troppo-grande)\b/;
+
+module.exports = {
+  nome: 'C19: frase per caso a video, codice nel title e in console (0.62.0)',
+
+  async esegui({ browser, app, flow, registro }) {
+    const t = await nuovoTelefono(browser);
+    const p = t.pagina;
+    const informazioni = [];
+    p.on('console', m => { if (m.type() === 'info') informazioni.push(m.text()); });
+    await p.goto(app.indirizzo + '/index.html');
+    await p.evaluate(segn => {
+      localStorage.clear();
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Paolo Sanzarello' }));
+      localStorage.setItem('llitalia.segnalazioni', JSON.stringify(segn));
+    }, { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN });
+    await p.reload();
+    await p.waitForSelector('#vista > *', { state: 'attached' });
+
+    registro.titolo('Le frasi dei messaggi d\'errore: niente codice a video, il codice da tecnicoDi');
+    const frasi = await p.evaluate(async () => {
+      const tec = await import('./core/tecnico.js');
+      const accesso = await import('./core/accesso.js');
+      const gestione = await import('./core/gestione.js');
+      const sf = await import('./modules/stato-fatture/servizio.js');
+      const mag = await import('./modules/magazzino/servizio.js');
+      const ann = await import('./modules/segnalazioni/annulla.js');
+      const heic = await import('./core/heic.js');
+      const vista = await import('./core/foto-vista.js');
+      const caso = (nome, frase) => ({ nome, frase: String(frase), tecnico: tec.tecnicoDi(String(frase)) });
+      const cella = document.createElement('div');
+      cella.innerHTML = vista.cellaMiniatura({ errore: 'errore_server', motivo: 'HTTP 503, errore_lista' });
+      const span = cella.firstElementChild;
+      return [
+        caso('accesso', accesso.fraseAccesso({ caso: 'errore_identita', stato: 500 })),
+        caso('gestionale, salvataggio', gestione.fraseGestione({ caso: 'errore_gestione', stato: 500 })),
+        caso('Stato fatture', sf.fraseDi({ caso: 'errore_lista', stato: 502 })),
+        caso('Magazzino', mag.fraseDi({ caso: 'errore_lista', stato: 502, lista: 'ordini' })),
+        caso('Annulla', ann.FRASI_ANNULLA.errore({ motivo: 'QuotaExceededError' })),
+        caso('HEIC', new heic.ErroreHeic('decodifica', 'formato sconosciuto').message),
+        { nome: 'foto dal server', frase: span ? span.textContent : '', tecnico: span ? span.getAttribute('title') || '' : '' },
+      ];
+    });
+    for (const f of frasi) {
+      registro.controlla(`${f.nome}: la frase senza codice, il codice a parte`, f.frase && !CODICE.test(f.frase) && Boolean(f.tecnico), `«${f.frase}» · title «${f.tecnico}»`);
+    }
+
+    registro.titolo('Gestionale, elenco che non si legge (G9)');
+    const g9 = await p.evaluate(async () => {
+      const g = await import('./core/gestione.js');
+      const tec = await import('./core/tecnico.js');
+      const guasto = g.fraseElencoGestione({ caso: 'lista_non_raggiungibile', stato: 502 });
+      const proprio = g.fraseElencoGestione({ caso: 'token_non_valido', stato: 401 });
+      return { guasto, tecnico: tec.tecnicoDi(guasto.frase), proprio };
+    });
+    registro.controlla('502 lista_non_raggiungibile: «Elenco non aggiornato. Riprova tra poco.», con «Riprova», codice a parte',
+      g9.guasto.guasto && g9.guasto.frase === 'Elenco non aggiornato. Riprova tra poco.' && /lista_non_raggiungibile/.test(g9.tecnico) && /502/.test(g9.tecnico), JSON.stringify(g9.guasto) + ' · ' + g9.tecnico);
+    registro.controlla('un caso con la sua frase (token_non_valido) la tiene, senza codice', !g9.proprio.guasto && g9.proprio.frase && g9.proprio.frase !== 'Elenco non aggiornato. Riprova tra poco.' && !CODICE.test(g9.proprio.frase), JSON.stringify(g9.proprio));
+
+    registro.titolo('Segnalazioni, elenco col server che risponde 502');
+    await p.addInitScript(() => {
+      const vero = window.fetch.bind(window);
+      window.fetch = (url, opz) => (String(url).includes('segnalazioni-elenco')
+        ? Promise.resolve(new Response(JSON.stringify({ esito: 'errore_lista' }), { status: 502, headers: { 'Content-Type': 'application/json' } }))
+        : vero(url, opz));
+    });
+    await p.goto(app.indirizzo + '/index.html#/segnalazioni');
+    await p.reload();
+    await p.waitForSelector('#segn-lettura', { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => /Elenco|Errore|riletto/.test((document.querySelector('#segn-lettura') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(300);
+    const segn = await p.evaluate(() => {
+      const a = document.querySelector('#segn-lettura');
+      return a ? { testo: a.textContent.trim(), title: a.getAttribute('title') || '' } : null;
+    });
+    registro.controlla('a video «Elenco non aggiornato. Riprova tra poco.», senza «Errore del server» né «502»',
+      Boolean(segn) && segn.testo.includes('Elenco non aggiornato. Riprova tra poco.') && !/Errore del server|502/.test(segn.testo), JSON.stringify(segn));
+    registro.controlla('il codice nel title della riga', Boolean(segn) && /502/.test(segn.title), JSON.stringify(segn));
+    registro.controlla('e in console', informazioni.some(m => m.includes('Elenco non aggiornato') && m.includes('502')), informazioni.slice(-3).join(' | '));
+
+    registro.titolo('Console');
+    registro.controllaConsole(t.errori);
+    await t.contesto.close();
+  },
+};

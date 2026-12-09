@@ -48,6 +48,7 @@ import { creaManiglia } from './larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
 import { postoNellaBarra } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';
+import { aDavanti } from '../../core/parole.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -1138,7 +1139,7 @@ function creaScheda(radice, c, {
         if (!pannello.isConnected) return;
         nuovo();
         chiudiPannello(false);
-        await carica({ girata: `Girata a ${r.persona}.` });
+        await carica({ girata: `Girata ${aDavanti(r.persona)} ${r.persona}.` });
         dopoGiro();
       } catch (e) {
         if (!pannello.isConnected) return;

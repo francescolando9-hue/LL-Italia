@@ -27,6 +27,7 @@ import {
   registrato, statoAccesso, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, FRASI_ACCESSO, tipoDispositivo,
 } from './accesso.js';
 import { chiaveSupportata } from './chiave-telefono.js';
+import { nascondiTecnico } from './tecnico.js';
 import { assicuraStileIdentita, SPUNTA, FRASE_RICHIESTA_SENZA_RETE } from './registrazione.js';
 
 export const ROTTA_INVITO = '#/invito';
@@ -43,8 +44,9 @@ const h = scappaHtml;
 export const FRASI_INVITO = {
   gia_registrato: 'Questo dispositivo è già di {persona}: l\'invito non serve.',
   link_non_valido: FRASI_ACCESSO.invito_non_valido,
-  // Proposta, da vedere col Designer.
-  altro_server: 'Questo dispositivo è collegato a un altro server: registrandolo passa a {server}.',
+  // Designer, C19 (09/12/2026 08:30): l'indirizzo del server non va sullo
+  // schermo; resta nel title e in console (core/tecnico.js).
+  altro_server: 'Questo dispositivo è collegato a un\'altra app LL Italia: se lo registri, passa a questa.',
 };
 
 // --- Il link ---------------------------------------------------------------------
@@ -205,7 +207,7 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     <section class="scheda" id="invito">
       <h2>Registra questo dispositivo</h2>
       ${dati.persona ? `<p class="valore-unico" id="invito-per">Invito per <strong>${h(dati.persona)}</strong></p>` : ''}
-      ${altro ? `<p class="avviso avviso-attenzione" id="invito-altro-server">${h(FRASI_INVITO.altro_server.replace('{server}', () => altro))}</p>` : ''}
+      ${altro ? `<p class="avviso avviso-attenzione" id="invito-altro-server">${h(nascondiTecnico(FRASI_INVITO.altro_server, `server ${altro}`))}</p>` : ''}
       <div class="campo">
         <label for="invito-nome">Nome del dispositivo</label>
         <input id="invito-nome" type="text" maxlength="40" autocomplete="off" value="${h(proposto)}">
