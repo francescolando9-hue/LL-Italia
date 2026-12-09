@@ -34,8 +34,9 @@ import { creaListaFinta } from './lista-finta.js';
 import { creaMemoria } from '../src/memoria.js';
 import * as regole from '../src/regole.js';
 
-const { riceviPasso, leggi, POSSONO_APRIRE } = regole;
+const { riceviPasso, leggi } = regole;
 import { SENZA_TODO } from '../src/todo.js';
+import { APRONO_DI_PROVA } from './identita-di-prima.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0570';
 let orologio = Date.UTC(2026, 11, 7, 16, 0, 0);
@@ -112,7 +113,7 @@ test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il
   assert.deepEqual([...operatori].sort(), firme.filter(f => f !== 'Telefono aziendale').sort());
   for (const p of PERSONE_INIZIALI) {
     const f = firmaDi(p);
-    assert.equal(p.ruoli.includes('apre'), POSSONO_APRIRE.includes(f), `apre: ${f}`);
+    assert.equal(p.ruoli.includes('apre'), APRONO_DI_PROVA.includes(f), `apre: ${f}`);
     // `coordina` alla semina (decisione 8 del 20/11/2026): dato della tabella
     // vuota, non più un elenco di regole (consegna 0.63.0 §12).
     assert.equal(p.ruoli.includes('coordina'), ['Francesco Lando', 'Paolo Sanzarello'].includes(f), `coordina: ${f}`);
@@ -352,9 +353,11 @@ test('destinatari: persone attive con Segnalazioni più «Riunione»; un passo f
   void _vecchia;
   const ripetuto = firmaInvio(C, corpoRoberta);
   assert.equal((await riceviPasso(ripetuto, env.archivio, { token: TOKEN, identita: env.identita })).corpo.esito, 'gia_presente');
-  // Senza firma (interruttore spento): come prima, l'elenco è dell'app.
+  // Senza firma (interruttore spento): dalla 0.63.0 chi non è registrato non
+  // apre (Responsabile App, 09/12/2026, con la regola del §12).
   const libero = await riceviPasso(apertura('Paolo Sanzarello', { passaA: 'Enzo Santovito', idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
-  assert.equal(libero.corpo.esito, 'ok');
+  assert.equal(libero.stato, 403);
+  assert.equal(libero.corpo.esito, 'operatore_non_ammesso');
 });
 
 // Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
@@ -410,10 +413,38 @@ test('chiusura: solo chi supervisiona; chi la tiene e non supervisiona → 403; 
   assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Chiusa');
 });
 
+// Dalla 0.63.0 (Responsabile App, 09/12/2026, con la regola della consegna
+// §12): niente elenco POSSONO_APRIRE. Apre chi ha il ruolo «apre», da un
+// dispositivo registrato; chi non è registrato non apre e non cambia la data
+// dei to do, nemmeno col nome di chi apriva. Previsione sulla 0.62.0: l'apertura
+// senza firma col nome di Paolo è «ok», e il primo controllo è rosso.
+test('apertura: senza firma nessuno apre, nemmeno col nome di chi apriva; da registrato apre chi ha il ruolo', async () => {
+  const env = ambiente();
+  const opz = { token: TOKEN, identita: env.identita };
+  for (const nome of ['Paolo Sanzarello', 'Francesco Lando', 'Riunione']) {
+    const no = await riceviPasso(apertura(nome, { idDispositivo: 'disp-vecchio-0003' }), env.archivio, opz);
+    assert.equal(no.stato, 403, `${nome}: ${JSON.stringify(no)}`);
+    assert.equal(no.corpo.esito, 'operatore_non_ammesso');
+  }
+  assert.equal(regole.POSSONO_APRIRE, undefined);
+  const scadenza = await riceviPasso({ token: TOKEN, azione: 'scadenza', idTask: 'SegnalazioneAbCd1234202612091800-01', operatore: 'Paolo Sanzarello', scadenza: '2026-12-20', idDispositivo: 'disp-vecchio-0003' }, env.archivio, opz);
+  assert.equal(scadenza.stato, 403, JSON.stringify(scadenza));
+  assert.equal(scadenza.corpo.esito, 'operatore_non_ammesso');
+  const C = nuovoDispositivo('C');
+  await registra(env, C, 'paolo-sanzarello');
+  assert.equal((await riceviPasso(firmaInvio(C, apertura('Paolo Sanzarello')), env.archivio, opz)).corpo.esito, 'ok');
+  // Registrata ma senza il ruolo «apre»: rifiutata.
+  const G = nuovoDispositivo('G');
+  await registra(env, G, 'giovanni-lippolis');
+  const senzaRuolo = await riceviPasso(firmaInvio(G, apertura('Giovanni Lippolis')), env.archivio, opz);
+  assert.equal(senzaRuolo.corpo.esito, 'operatore_non_ammesso', JSON.stringify(senzaRuolo));
+});
+
 test('interruttore: spento = come oggi (e si conta chi non è registrato); acceso = senza firma 401; elenco firmato usa la persona', async () => {
   const env = ambiente();
+  // Dalla 0.63.0 chi non è registrato non apre, ma l'invio si conta lo stesso.
   const senza = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0001' }), env.archivio, { token: TOKEN, identita: env.identita });
-  assert.equal(senza.corpo.esito, 'ok');
+  assert.equal(senza.corpo.esito, 'operatore_non_ammesso');
   const el = (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo;
   assert.equal(el.soloRegistrati, false);
   assert.deepEqual(el.senzaRegistrazione.map(x => x.nome), ['Paolo Sanzarello']);
@@ -430,8 +461,9 @@ test('interruttore: spento = come oggi (e si conta chi non è registrato); acces
   assert.equal(ok.corpo.esito, 'ok');
   const elenco = await leggi(firmaInvio(C, { token: TOKEN }, 'segnalazioni-elenco'), env.archivio, { token: TOKEN, identita: env.identita });
   assert.equal(elenco.corpo.esito, 'ok');
-  // Senza identità (memoria tabelle assente) tutto come prima della 0.57.0.
-  assert.equal((await riceviPasso(apertura('Paolo Sanzarello'), env.archivio, { token: TOKEN })).corpo.esito, 'ok');
+  // Senza identità (memoria tabelle assente) nessuno è registrato: dalla 0.63.0
+  // non apre nessuno.
+  assert.equal((await riceviPasso(apertura('Paolo Sanzarello'), env.archivio, { token: TOKEN })).corpo.esito, 'operatore_non_ammesso');
 });
 
 test('senza registrazione: gli invii si contano in memoria e si sommano alla riga a ogni scrittura (al massimo una all\'ora); un guasto non perde il conto', async () => {
@@ -439,8 +471,9 @@ test('senza registrazione: gli invii si contano in memoria e si sommano alla rig
   const inizio = orologio;
   const invia = async n => {
     for (let i = 0; i < n; i += 1) {
+      // Dalla 0.63.0 l'apertura senza firma è rifiutata, ma si conta lo stesso.
       const r = await riceviPasso(apertura('Paolo Sanzarello', { idDispositivo: 'disp-vecchio-0002' }), env.archivio, { token: TOKEN, identita: env.identita });
-      assert.equal(r.corpo.esito, 'ok');
+      assert.equal(r.corpo.esito, 'operatore_non_ammesso');
     }
   };
   const invii = async () => (await env.accesso.gestisci(richiesta(env.F, 'elenco'))).corpo.senzaRegistrazione.map(x => x.invii);

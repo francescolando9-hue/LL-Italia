@@ -17,22 +17,11 @@ import { miniatura, tipoDaiByte, ErroreMiniatura, MASSIMO_BYTE_ORIGINALE } from 
 import { AZIONE_TODO, AZIONE_SCADENZA, riceviTodo, cambiaScadenza, todoDellaSegnalazione } from './todo.js';
 import { destinatarioDi } from './notifiche.js';
 
-// Chi apre: decisione 1 di Francesco del 20/11/2026, corretta da lui la sera
-// stessa (0.43.1): «No le segnalazioni devo poterle aprire anche io» e
-// «Aggiungi anche Florin e Roberto Borinschi a quelli che possono aprire
-// segnalazioni». Otto, coi nomi di core/operatori.js. I clienti no.
-// Dalla 0.55.0 anche la «Riunione» (regola 3 di Francesco del 06/12/2026), che
-// non è una persona e non coordina. Come chi apre, cambia la data dei to do
-// (`cambiaScadenza`, possono: POSSONO_APRIRE): decisione di Francesco del
-// 06/12/2026, «si può cambiare la data del to do e assegnarli è corretto».
-// Dalla 0.57.0 anche Roberta (Contabilità) e Alessia (Segreteria): «Aprire e
-// ricevere» (Francesco, 07/12/2026). Per i dispositivi registrati vale il ruolo
-// «apre» della persona (src/identita.js); questo elenco resta per chi non è
-// registrato, e identita.test.js lo confronta con le persone iniziali.
-export const POSSONO_APRIRE = [
-  'Alessia (Segreteria)', 'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Paolo Sanzarello', 'Riunione', 'Roberta (Contabilità)', 'Roberto Borinschi', 'Rosario Incarbone',
-];
+// Chi apre: dalla 0.63.0 (decisione del Responsabile App del 09/12/2026, con
+// la regola della consegna §12) nessun elenco di nomi, nemmeno come ripiego per
+// chi non è registrato: apre chi ha il ruolo «apre» nel gestionale (src/identita.js).
+// Chi non è registrato non apre e non cambia la data dei to do. Fino alla 0.62.0
+// c'era l'elenco POSSONO_APRIRE (decisioni di Francesco del 20/11, 06/12 e 07/12/2026).
 // Chi riapre e chi chiude: dalla 0.63.0 (consegna §12, Responsabile App,
 // 09/12/2026) nessun elenco di nomi, nemmeno come ripiego per chi non è
 // registrato: lo dice il gestionale (livello Supervisiona delle Segnalazioni).
@@ -183,7 +172,8 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
   if (chi.rifiuto) return chi.rifiuto;
   const { d, ruoli, supervisiona } = chi;
-  const apre = ruoli ? ruoli.includes('apre') : POSSONO_APRIRE.includes(d.operatore);
+  // Senza firma (ruoli null) non apre nessuno (0.63.0, come il §12).
+  const apre = ruoli ? ruoli.includes('apre') : false;
   // Dalla 0.63.0 anche la scorta di chi amministra supervisiona (src/identita.js).
   // Senza firma (ruoli null) non coordina nessuno (consegna §12).
   let coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : false;
@@ -200,7 +190,7 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
-  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: ruoli ? (apre ? [d.operatore] : []) : POSSONO_APRIRE, registra });
+  if (d.azione === AZIONE_SCADENZA) return cambiaScadenza(d, archivio, { possono: apre ? [d.operatore] : [], registra });
   const manca = payloadIncompleto(d);
   if (manca) return risposta(400, { esito: 'payload_incompleto', campo: manca });
   if (d.azione === AZIONE_FOTO) return riceviFoto(d, archivio, registra);

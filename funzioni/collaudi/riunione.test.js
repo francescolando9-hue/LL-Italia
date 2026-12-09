@@ -10,8 +10,8 @@
 //     (perConto vuoto, indirizzo di Paolo) e il passo della storia tocca a lei;
 //   - un passaggio successivo a una persona → to do -03, non -02: il numero
 //     del passo della Riunione resta occupato;
-//   - SENZA_TODO è uguale a NON_PERSONE di core/operatori.js, e POSSONO_APRIRE
-//     uguale nell'app e nelle funzioni.
+//   - SENZA_TODO è uguale a NON_PERSONE di core/operatori.js; dalla 0.63.0
+//     nessun elenco di chi apre, né nell'app né nelle funzioni.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ import { creaIscrizioniInMemoria } from '../src/tabelle.js';
 import { generaChiaviVapid } from '../src/webpush.js';
 import { identitaDiPrima } from './identita-di-prima.js';
 
-const { riceviPasso: riceviPassoVero, leggi, POSSONO_APRIRE } = regole;
+const { riceviPasso: riceviPassoVero, leggi } = regole;
 
 // Dalla 0.63.0 (consegna §12) senza identità non chiude e non riapre nessuno:
 // qui l'operatore è una persona registrata coi ruoli di prima (identita-di-prima.js).
@@ -79,9 +79,10 @@ test('la Riunione apre una segnalazione; non la riapre', async () => {
   const riapre = await manda(a, { token: TOKEN, azione: 'riapertura', idClient: id(), idSegnalazione: SEG, operatore: 'Riunione', passaA: '', testo: 'di nuovo', dataIntervento: '2026-12-06T21:06:00+01:00', foto: [] });
   assert.equal(riapre.stato, 403);
   assert.equal(riapre.corpo.esito, 'operatore_non_ammesso');
-  assert.ok(POSSONO_APRIRE.includes('Riunione'));
-  // Dalla 0.63.0 (consegna §12) l'elenco dei nomi di chi coordina non c'è più.
+  // Dalla 0.63.0 (consegna §12) gli elenchi dei nomi di chi coordina e di chi
+  // apre non ci sono più: la Riunione apre col suo ruolo «apre» del gestionale.
   assert.equal(regole.COORDINANO, undefined);
+  assert.equal(regole.POSSONO_APRIRE, undefined);
 });
 
 test('passaggio alla Riunione: ToccaA e una notifica ai suoi dispositivi, senza indirizzo', async () => {
@@ -158,11 +159,11 @@ test('chi tocca dopo un passo della storia', () => {
   assert.equal(destinatarioDelPasso({ Azione: 'passaggio', Operatore: 'A', PassaA: '' }), '');
 });
 
-test('le copie coincidono: SENZA_TODO = NON_PERSONE dell\'app, POSSONO_APRIRE uguale, la Riunione nell\'elenco', () => {
+test('le copie coincidono: SENZA_TODO = NON_PERSONE dell\'app, nessun elenco di chi apre, la Riunione nell\'elenco', () => {
   const operatori = sorgente('core/operatori.js');
   assert.match(operatori, /export const RIUNIONE = 'Riunione';/);
   assert.match(operatori, /export const NON_PERSONE = \[RIUNIONE\];/);
   assert.deepEqual(SENZA_TODO, ['Riunione']);
   assert.ok(elencoIn(operatori, 'OPERATORI').includes('Riunione'));
-  assert.deepEqual(elencoIn(sorgente('modules/segnalazioni/impostazioni.js'), 'POSSONO_APRIRE'), POSSONO_APRIRE);
+  assert.ok(!/POSSONO_APRIRE\s*=/.test(sorgente('modules/segnalazioni/impostazioni.js')));
 });

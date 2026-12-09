@@ -275,7 +275,8 @@ module.exports = {
       registro.controlla('sul server tocca a Enzo', server.segnalazione(idSegnalazione).ToccaA === 'Enzo Santovito');
 
       registro.titolo('Enzo apre l’app: la trova in cima, senza scorrere');
-      const enzo = await telefono(browser, app, flow, 'Enzo Santovito');
+      // Dalla 0.63.0 apre solo un dispositivo registrato col ruolo «apre».
+      const enzo = await telefono(browser, app, flow, 'Enzo Santovito', { registra: server.identita });
       telefoni.push(enzo);
       const e = enzo.pagina;
       await e.goto(`${app.indirizzo}/index.html#/home`);
@@ -424,9 +425,10 @@ module.exports = {
       registro.controlla('nessun «Nuova segnalazione» per Giovanni', (await giovanni.pagina.$$('#nuova')).length === 0);
       await giovanni.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
       await giovanni.pagina.waitForSelector('h2');
-      registro.controlla('e la pagina dice chi le apre',
-        // Dalla 0.55.0 anche la Riunione (collaudo 47).
-        /le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto, Francesco e la Riunione/i.test(await giovanni.pagina.innerText('body')));
+      // Dalla 0.63.0 nessun elenco di nomi: Giovanni, non registrato, legge
+      // che le segnalazioni si aprono da un dispositivo registrato (collaudo 77).
+      registro.controlla('e la pagina dice che si aprono da un dispositivo registrato, senza nomi',
+        await (async () => { const b = await giovanni.pagina.innerText('body'); return b.includes('Le segnalazioni si aprono da un dispositivo registrato.') && !/le aprono Paolo/i.test(b); })());
 
       // Correzione di Francesco del 20/11/2026 (0.43.1): «No le segnalazioni
       // devo poterle aprire anche io» e «Aggiungi anche Florin e Roberto
@@ -434,7 +436,7 @@ module.exports = {
       // niente pulsante per loro, e il server avrebbe risposto 403.
       registro.titolo('Florin e Roberto: il pulsante c’è');
       for (const nome of ['Florin Zaharia', 'Roberto Borinschi']) {
-        const t = await telefono(browser, app, flow, nome);
+        const t = await telefono(browser, app, flow, nome, { registra: server.identita });
         telefoni.push(t);
         await t.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni`);
         await t.pagina.waitForSelector('#aggiorna');
@@ -442,7 +444,7 @@ module.exports = {
       }
 
       registro.titolo('Francesco apre: il pulsante c’è e il server accetta');
-      const francesco = await telefono(browser, app, flow, 'Francesco Lando');
+      const francesco = await telefono(browser, app, flow, 'Francesco Lando', { registra: server.identita });
       telefoni.push(francesco);
       const f = francesco.pagina;
       await f.goto(`${app.indirizzo}/index.html#/segnalazioni`);
@@ -494,13 +496,13 @@ module.exports = {
         const m = await import('./modules/segnalazioni/impostazioni.js');
         return { aprono: m.POSSONO_APRIRE, coordinano: m.COORDINANO };
       });
-      registro.controlla('app e funzioni hanno lo stesso elenco di chi apre; nessuno dei due ha un elenco di chi coordina',
-        JSON.stringify(nellApp.aprono) === JSON.stringify(server.regole.POSSONO_APRIRE)
+      registro.controlla('né l\'app né le funzioni hanno un elenco di chi apre o di chi coordina (0.63.0)',
+        nellApp.aprono === undefined && server.regole.POSSONO_APRIRE === undefined
         && nellApp.coordinano === undefined && server.regole.COORDINANO === undefined,
         JSON.stringify(nellApp.aprono));
 
       registro.titolo('Foto senza limite (12); senza «Detta» resta la tastiera');
-      const domenico = await telefono(browser, app, flow, 'Domenico Caminiti', { conDettatura: 'assente' });
+      const domenico = await telefono(browser, app, flow, 'Domenico Caminiti', { conDettatura: 'assente', registra: server.identita });
       telefoni.push(domenico);
       const d = domenico.pagina;
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
@@ -579,11 +581,11 @@ module.exports = {
       await aiuto.attendi(d, () => document.querySelectorAll('#a-anteprime img').length === 1, 'anteprima della foto della chiusura', 60000);
       const richiestePrimaRifiuto = flow.stato.ricevuti.length;
       const fotoPrimaRifiuto = server.segnalazione(comune.IdSegnalazione).NumeroFoto;
-      // Dalla 0.63.0 Domenico non chiude e, non registrato, non ha «Lavoro
-      // finito» (consegna §12: nessun elenco fisso di supervisori): il rifiuto
+      // Dalla 0.63.0 Domenico non chiude: non supervisiona (consegna §8). È
+      // registrato, perché apre (chi non è registrato non apre più); il rifiuto
       // si prova su «Passa».
-      registro.controlla('Domenico, non registrato, non ha «Lavoro finito» né «Risolto, chiudi»',
-        (await d.$$('#finito')).length === 0 && (await d.$$('#chiudi')).length === 0 && (await d.$$('#a-supervisore')).length === 0);
+      registro.controlla('Domenico, registrato senza Supervisiona, non ha «Risolto, chiudi»',
+        (await d.$$('#chiudi')).length === 0);
       await d.selectOption('#a-passa', 'Paolo Sanzarello');
       await d.click('#passa');
       await d.waitForSelector('#segn-rifiutati', { timeout: 60000 });
@@ -728,7 +730,10 @@ module.exports = {
         testo: 'Infiltrazione dal terrazzo condominiale sopra il vano scala, da verificare con la pioggia',
         commessa: 'MNG', ambito: 'Parte comune', piano: '', unita: '', parteComune: 'Tutto l\'edificio',
         dataIntervento: '2026-12-01T09:00:00+01:00', idDispositivo: 'dispositivo-045', versioneApp: '0.45.0', foto: [],
-      }, server.archivio, { token: TOKEN });
+      // Dalla 0.63.0 un telefono non registrato non apre: qui l'identità finta
+      // di un Paolo registrato (funzioni/collaudi/identita-di-prima.js), perché
+      // si prova la regola del titolo, non chi apre.
+      }, server.archivio, { token: TOKEN, identita: (await import(pathToFileURL(path.join(__dirname, '..', 'funzioni', 'collaudi', 'identita-di-prima.js')).href)).identitaDiPrima() });
       registro.controlla('un’apertura di una 0.45.0, senza titolo, il server la accetta', vecchiaApp.stato === 200, JSON.stringify(vecchiaApp));
       const aperteServer = [...server.archivio.segnalazioni.values()].filter(x => x.Stato === 'Aperta');
       const attesiCantieri = {};

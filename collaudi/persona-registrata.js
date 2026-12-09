@@ -43,4 +43,20 @@ async function registraTelefono(pagina, identita, nome) {
   });
 }
 
-module.exports = { identitaVera, registraTelefono };
+// Solo per l'app: scrive lo stato «registrato» come lo scrive l'app dopo il
+// controllo col server (`llitalia.accesso`), per i collaudi che aprono dalla
+// vista e mandano al flow finto che accetta tutto. Dalla 0.63.0 chi non è
+// registrato non apre (Responsabile App, 09/12/2026). La registrazione vera
+// la provano il 49, il 51 e il 77.
+async function statoRegistrato(pagina, nome, { ruoli = ['firma', 'apre', 'riceve', 'todo'], moduli = ['bolle', 'foto', 'segnalazioni'], tipo = 'persona' } = {}) {
+  await pagina.evaluate(d => {
+    localStorage.setItem('llitalia.accesso', JSON.stringify({
+      registrato: true, controllatoIl: new Date().toISOString(),
+      persona: { id: d.nome.toLowerCase().replace(/[^a-z]+/g, '-'), nome: d.nome, ufficio: '', tipo: d.tipo, firma: d.nome },
+      moduli: d.moduli, ruoli: d.ruoli, supervisiona: [],
+      dispositivo: { nome: `Telefono di ${d.nome}`, tipo: 'telefono', abilitato: '2026-12-01T08:00:00.000Z' },
+    }));
+  }, { nome, ruoli, moduli, tipo });
+}
+
+module.exports = { identitaVera, registraTelefono, statoRegistrato };

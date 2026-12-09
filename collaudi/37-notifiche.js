@@ -94,6 +94,9 @@ module.exports = {
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni', 'src');
     const regole = await import(pathToFileURL(path.join(base, 'regole.js')).href);
+    // Dalla 0.63.0 chi non è registrato non apre: i passi mandati qui portano
+    // l'identità finta di una persona registrata coi ruoli di prima.
+    const DI_PRIMA = (await import(pathToFileURL(path.join(base, '..', 'collaudi', 'identita-di-prima.js')).href)).identitaDiPrima();
     const { creaMemoria } = await import(pathToFileURL(path.join(base, 'memoria.js')).href);
     const { creaNotifiche } = await import(pathToFileURL(path.join(base, 'notifiche.js')).href);
     const webpush = await import(pathToFileURL(path.join(base, 'webpush.js')).href);
@@ -129,7 +132,7 @@ module.exports = {
     });
     flow.stato.risposte = async (dati, _n, url) => {
       if (url.startsWith('/segnalazioni-elenco')) return regole.leggi(dati, archivio, { token: TOKEN, notifiche });
-      return regole.riceviPasso(dati, archivio, { token: TOKEN, notifiche });
+      return regole.riceviPasso(dati, archivio, { token: TOKEN, notifiche, identita: DI_PRIMA });
     };
 
     const { pagina: p, contesto, errori } = await nuovoTelefono(browser);
@@ -170,7 +173,7 @@ module.exports = {
         token: TOKEN, azione: 'apertura', idClient: `ap-0480-${String(n).padStart(4, '0')}`, idSegnalazione, operatore: 'Paolo Sanzarello', titolo,
         commessa: 'MNG', ambito: 'Alloggio', unita: '7B', piano: 'P7', testo: `${titolo}: vedi sul posto`, passaA,
         dataIntervento: '2026-12-03T10:00:00+01:00', foto: [],
-      }, archivio, { token: TOKEN, notifiche, registra: (dove, e) => registroFunzioni.push(`${dove}: ${e && e.message}`) });
+      }, archivio, { token: TOKEN, notifiche, identita: DI_PRIMA, registra: (dove, e) => registroFunzioni.push(`${dove}: ${e && e.message}`) });
       return { r, idSegnalazione };
     };
     const a = await apri('Enzo Santovito', 'Scarico della doccia lento');

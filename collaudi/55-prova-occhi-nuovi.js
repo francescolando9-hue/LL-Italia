@@ -53,6 +53,7 @@
 //      non registrato → l'elenco fisso; frase di destinatario_non_ammesso (nuovo);
 //   0  nessun errore in console.
 const { nuovoTelefono, materiale, attendi, scegliFase } = require('./aiuto');
+const { statoRegistrato } = require('./persona-registrata');
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -276,6 +277,8 @@ module.exports = {
     await vai(v, '#/bolle');
     const perche = await testo(v, '#avviso-cantiere');
     registro.controlla('25: a coda vuota «Invia» spento si spiega', (await v.$eval('#invia', e => e.disabled)) && /fotografa la bolla/.test(perche), `«${perche}»`);
+    // Dalla 0.63.0 apre solo un dispositivo registrato.
+    await statoRegistrato(v, 'Paolo Sanzarello');
     await vai(v, '#/segnalazioni/nuova');
     const detta = await testo(v, '#avviso-detta');
     registro.controlla('44: sotto il testo la frase tenuta dal Designer (S9): «Scrivi l\'alloggio, non il nome del cliente.»', detta === 'Scrivi l\'alloggio, non il nome del cliente.', `«${detta}»`);
@@ -703,6 +706,8 @@ module.exports = {
     registro.controlla('C25: «Questo modulo non è attivo per te.» con «Torna alla Home», senza la riga di spiegazione',
       /Questo modulo non è attivo per te\./.test(c25) && /Torna alla Home/.test(c25) && !/chiedi a chi amministra/.test(c25), c25.slice(0, 120));
     const n = N.pagina;
+    // Dalla 0.63.0 apre solo un dispositivo registrato.
+    await statoRegistrato(n, 'Paolo Sanzarello');
     await vai(n, '#/segnalazioni/nuova');
     await n.waitForSelector('#passa-a', { timeout: 10000 }).catch(() => {});
     const s9 = await n.evaluate(() => ({

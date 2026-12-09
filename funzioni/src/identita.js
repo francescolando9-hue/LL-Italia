@@ -20,7 +20,6 @@
 //     (tabella `Gestione`), e chi usa ancora l'app senza registrazione
 //     (`UsiSenzaRegistrazione`).
 import crypto from 'node:crypto';
-import { POSSONO_APRIRE } from './regole.js';
 import { SENZA_TODO } from './todo.js';
 import {
   livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, livelliDaTesto, livelliVersoTesto, almeno, MODULI_CON_LIVELLI,
@@ -80,8 +79,11 @@ const RILETTURA_INTERRUTTORE_MS = 60 * 1000;
 // «Riunione» (servizio, come oggi, niente to do). Le altre persone partono come
 // oggi: Bolle, Foto e Segnalazioni accese, Stato fatture spento (oggi lo apre
 // solo il telefono abilitato, e chi era abilitato lo ritrova: vedi `assegna`).
-// I ruoli vengono dagli elenchi di oggi (POSSONO_APRIRE, SENZA_TODO): il
-// collaudo identita.test.js confronta le due parti finché ci sono tutte e due.
+// I ruoli vengono dagli elenchi di allora (chi apriva, SENZA_TODO).
+// `apre` e `coordina` alla prima semina: dalla 0.63.0 non ci sono più gli
+// elenchi POSSONO_APRIRE e COORDINANO; restano solo qui, come dato della semina
+// della tabella vuota, e non valgono per chi non è registrato. Da togliere con
+// la pulizia della 0.64.0 (Responsabile App, 09/12/2026).
 // `coordina` alla prima semina: dalla 0.63.0 non c'è più l'elenco COORDINANO
 // (consegna §12); resta solo qui, come dato della semina della tabella vuota
 // (decisione 8 del 20/11/2026), e non vale per chi non è registrato.
@@ -91,10 +93,14 @@ const NOMI_DI_OGGI = [
   'Francesco Lando', 'Giovanni Lippolis', 'Maurizio Lando', 'Paolo Sanzarello', 'Riccardo Zaccaro', 'Roberto Borinschi',
   'Rosario Incarbone',
 ];
+const APRONO_ALLA_SEMINA = [
+  'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia', 'Francesco Lando', 'Paolo Sanzarello',
+  'Roberto Borinschi', 'Rosario Incarbone',
+];
 const COORDINANO_ALLA_SEMINA = ['Francesco Lando', 'Paolo Sanzarello'];
 const ruoliDiOggi = nome => [
   'firma', 'riceve',
-  ...(POSSONO_APRIRE.includes(nome) ? ['apre'] : []),
+  ...(APRONO_ALLA_SEMINA.includes(nome) ? ['apre'] : []),
   ...(COORDINANO_ALLA_SEMINA.includes(nome) ? ['coordina'] : []),
   ...(SENZA_TODO.includes(nome) ? [] : ['todo']),
   ...(nome === 'Francesco Lando' ? ['amministra'] : []),

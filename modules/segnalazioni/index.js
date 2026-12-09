@@ -20,7 +20,7 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
   impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, configurato, elencoSalvato, storiaSalvata,
-  normalizzaEndpoint, POSSONO_APRIRE,
+  normalizzaEndpoint,
 } from './impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { collegaDettatura } from './dettatura.js';
@@ -90,9 +90,16 @@ const opzioniDa = (nomi, segnaposto) => `<option value="">${segnaposto}</option>
 const io = () => impostazioniApp.autore;
 // Dalla 0.57.0, su un dispositivo registrato (sempre chiamate col nome di chi
 // usa l'app): i ruoli della persona (`apre`, `coordina`), che il server
-// ricontrolla dalla firma. Non registrato: gli elenchi di prima.
+// ricontrolla dalla firma. Dalla 0.63.0 chi non è registrato non apre e non
+// coordina: niente elenchi di nomi.
 const daPersona = nome => personaDelDispositivo() && personaDelDispositivo().firma === nome;
-export const puoAprire = nome => (daPersona(nome) ? haRuolo('apre') : POSSONO_APRIRE.includes(nome));
+// Le frasi di chi non può aprire (0.63.0): da far rileggere al Designer.
+export const FRASI_APRIRE = {
+  nonRegistrato: 'Le segnalazioni si aprono da un dispositivo registrato.',
+  senzaPermesso: 'Aprire segnalazioni non è fra i tuoi permessi.',
+  elenco: 'Se ne vedi una che tocca a te, la trovi nell\'elenco.',
+};
+export const puoAprire = nome => Boolean(daPersona(nome) && haRuolo('apre'));
 // Dalla 0.63.0 (consegna §8 e §9 B) chi coordina è chi supervisiona le
 // Segnalazioni: chiude, risolve e riapre. Lo dice il server; il ruolo
 // `coordina` resta, ricavato dal livello, per le risposte di prima.
@@ -953,7 +960,7 @@ function vistaNuova(el) {
     el.innerHTML = `
       <section class="scheda">
         <h2>Nuova segnalazione</h2>
-        <p>Le segnalazioni le aprono Paolo, Domenico, Rosario, Enzo, Andrea, Florin, Roberto, Francesco e la Riunione. Se ne vedi una che tocca a te, la trovi nell'elenco.</p>
+        <p>${personaDelDispositivo() ? FRASI_APRIRE.senzaPermesso : FRASI_APRIRE.nonRegistrato} ${FRASI_APRIRE.elenco}</p>
       </section>
       <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`;
     return;

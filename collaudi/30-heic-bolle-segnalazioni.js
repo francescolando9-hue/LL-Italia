@@ -23,6 +23,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
+const { statoRegistrato } = require('./persona-registrata');
 const { heicFinto } = require('./heic-finto');
 
 const RADICE = path.join(__dirname, '..');
@@ -119,6 +120,8 @@ module.exports = {
     }, {
       endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: 'PROVA',
     });
+    // Dalla 0.63.0 apre solo un dispositivo registrato.
+    await statoRegistrato(pagina, 'Paolo Sanzarello');
     await pagina.goto(app.indirizzo + '/index.html#/segnalazioni/nuova');
     await pagina.waitForSelector('#commessa');
     await pagina.waitForSelector('#galleria', { state: 'attached' });
