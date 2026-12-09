@@ -35,7 +35,7 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
 import { creaSal, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
 import {
-  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO,
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA,
 } from './liste-sal-finte.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
@@ -302,14 +302,14 @@ test('gemelle e liste vere: le vere solo con SAL_LISTE=esercizio', async () => {
   assert.deepEqual([w.stato, w.corpo.esito], [409, 'solo_gemelle']);
 });
 
-test('verifica sulle gemelle: le quattro liste si leggono e due si scrivono, con righe riconoscibili', async () => {
+test('verifica sulle gemelle: le sei liste si leggono e due si scrivono, con righe riconoscibili', async () => {
   const env = await ambiente();
   const no = await env.chiedi(env.V1, 'verifica');
   assert.equal(no.stato, 403);
   const r = await env.chiedi(env.A, 'verifica', { scrivi: true });
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
   assert.deepEqual(Object.entries(r.corpo.verifiche).map(([k, v]) => `${k}:${v.ok}`),
-    ['conteggi:true', 'righe:true', 'validazioni:true', 'richieste:true', 'scrittura_validazioni:true', 'scrittura_richieste:true']);
+    ['conteggi:true', 'righe:true', 'validazioni:true', 'richieste:true', 'sospese:true', 'emessi:true', 'scrittura_validazioni:true', 'scrittura_richieste:true']);
   assert.equal(env.finte.dati.ValidazioniSalProva.at(-1).ChiaveRiga, 'verifica-app');
   assert.deepEqual([env.finte.dati.RichiesteGiroSalProva.at(-1).Title, env.finte.dati.RichiesteGiroSalProva.at(-1).Stato], ['verifica-app', 'Rifiutata']);
   // La riga di prova non diventa un giro né una validazione.
@@ -329,11 +329,91 @@ test('le colonne che l\'app legge e scrive sono nelle definizioni del giro (Modu
   const sistema = ['ID', 'Created', 'Modified'];
   const definite = {
     conteggi: COLONNE.ConteggiSalProva, righe: COLONNE.RigheConteggiSalProva, validazioni: COLONNE.ValidazioniSalProva, richieste: COLONNE.RichiesteGiroSalProva,
+    sospese: COLONNE.RigheSospeseSalProva, emessi: COLONNE.SalEmessiSalProva,
   };
   for (const [quale, campi] of Object.entries(CAMPI)) {
     const fuori = [...campi, ...(SCRITTE[quale] || [])].filter(c => !definite[quale].includes(c) && !sistema.includes(c));
     assert.deepEqual(fuori, [], `${quale}: ${fuori.join(', ')}`);
   }
-  assert.deepEqual(Object.values(NOMI.prova), ['ConteggiSalProva', 'RigheConteggiSalProva', 'ValidazioniSalProva', 'RichiesteGiroSalProva']);
-  assert.deepEqual(Object.values(NOMI.esercizio), ['ConteggiSal', 'RigheConteggiSal', 'ValidazioniSal', 'RichiesteGiroSal']);
+  assert.deepEqual(Object.values(NOMI.prova), ['ConteggiSalProva', 'RigheConteggiSalProva', 'ValidazioniSalProva', 'RichiesteGiroSalProva', 'RigheSospeseSalProva', 'SalEmessiSalProva']);
+  assert.deepEqual(Object.values(NOMI.esercizio), ['ConteggiSal', 'RigheConteggiSal', 'ValidazioniSal', 'RichiesteGiroSal', 'RigheSospeseSal', 'SalEmessiSal']);
+});
+
+// --- Righe sospese e SAL emessi (dalla 0.63.1, consegna 0.63.1 §1–4) ---------------
+// PREVISIONE, scritta prima di girarlo (dati: 4 righe sospese, 3 aperte, una
+// agganciata ad A, una a B, una all'Emesso chiusa, una senza conteggio; 3 SAL
+// emessi del 15/10, 01/12 e 20/11, l'ultimo agganciato all'Emesso):
+//   - chi supervisiona: `sospese` 4 righe, 3 aperte, motivo con gli a capo;
+//     `emessi` 3 SAL dal più recente (01/12, 20/11, 15/10);
+//   - chi lavora senza giri: 0 e 0, senza leggere le due liste; con A girato:
+//     1 riga sospesa (quella di A) e nessun SAL; con un SAL agganciato ad A, 1;
+//   - `elenco` e `conta` di chi supervisiona: sospeseAperte 3; chi lavora non
+//     ha il numero;
+//   - scheda dell'Emesso: «SAL n. 2», 1 sospesa chiusa; scheda di A: 1 aperta;
+//   - lista delle sospese negata: `sospese` 502 lettura_negata con la lista,
+//     `elenco` e scheda restano 200 (sospeseAperte null, sospese null);
+//   - `verifica` legge anche le due liste nuove.
+test('sospese ed emessi: chi supervisiona vede tutto, dal più recente', async () => {
+  const env = await ambiente();
+  const s = await env.chiedi(env.A, 'sospese');
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  assert.deepEqual([s.corpo.righe.length, s.corpo.aperte, s.corpo.supervisiona], [4, 3, true]);
+  const uno = s.corpo.righe.find(x => x.id === 'RS-PROVA-001');
+  assert.equal(uno.motivo, MOTIVO_SOSPESA);
+  assert.equal(uno.chiaveConteggio, CHIAVE_A);
+  assert.equal(uno.importo, 250);
+  assert.ok(uno.proposta.includes('\n'));
+  assert.equal(s.corpo.righe.find(x => x.id === 'RS-PROVA-002').aperta, false);
+  const m = await env.chiedi(env.A, 'emessi');
+  assert.equal(m.stato, 200, JSON.stringify(m.corpo));
+  assert.deepEqual(m.corpo.sal.map(x => x.id), ['202612011200SalProvaBeta1', '202611201200SalProvaAlfa2', '202610151200SalProvaAlfa1']);
+  const due = m.corpo.sal[1];
+  assert.deepEqual([due.numero, due.genere, due.importo, due.credito, due.ritenuta, due.chiaveConteggio], [2, 'Lavori', 800, 760, 40, CHIAVE_EMESSO]);
+  assert.equal(m.corpo.sal[0].genere, 'Noleggio');
+});
+
+test('sospese ed emessi: chi lavora vede solo ciò che è agganciato ai conteggi girati a lui', async () => {
+  const env = await ambiente();
+  const s0 = await env.chiedi(env.V1, 'sospese');
+  const m0 = await env.chiedi(env.V1, 'emessi');
+  assert.deepEqual([s0.stato, s0.corpo.righe.length, m0.stato, m0.corpo.sal.length], [200, 0, 200, 0]);
+  assert.equal(letture(env.finte, 'RigheSospeseSalProva').length, 0);
+  assert.equal(letture(env.finte, 'SalEmessiSalProva').length, 0);
+  const g = await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  const s1 = await env.chiedi(env.V1, 'sospese');
+  assert.deepEqual(s1.corpo.righe.map(x => x.id), ['RS-PROVA-001']);
+  assert.equal((await env.chiedi(env.V1, 'emessi')).corpo.sal.length, 0);
+  env.finte.dati.SalEmessiSalProva.push({ ID: 900, Title: '202612101200SalProvaAlfa3', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', NumeroSal: 3, DataSal: '2026-12-10T12:00:00Z', ChiaveConteggio: CHIAVE_A });
+  assert.deepEqual((await env.chiedi(env.V1, 'emessi')).corpo.sal.map(x => x.id), ['202612101200SalProvaAlfa3']);
+  // Validatore Due, senza giri, non vede niente.
+  assert.equal((await env.chiedi(env.V2, 'sospese')).corpo.righe.length, 0);
+  assert.equal((await env.chiedi(env.V1, 'conta')).corpo.sospeseAperte, undefined);
+});
+
+test('sospese aperte in elenco e conta; scheda con SAL emessi e sospese del conteggio', async () => {
+  const env = await ambiente();
+  assert.equal((await env.chiedi(env.A, 'elenco')).corpo.sospeseAperte, 3);
+  assert.equal((await env.chiedi(env.A, 'conta')).corpo.sospeseAperte, 3);
+  const e = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_EMESSO });
+  assert.equal(e.stato, 200, JSON.stringify(e.corpo));
+  assert.deepEqual(e.corpo.emessi.map(x => [x.id, x.numero]), [['202611201200SalProvaAlfa2', 2]]);
+  assert.deepEqual(e.corpo.sospese, { aperte: 0, totale: 1 });
+  const a = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([a.corpo.emessi.length, a.corpo.sospese.aperte], [0, 1]);
+});
+
+test('lista delle sospese negata: la sua vista dà l\'errore, il resto del SAL no', async () => {
+  const env = await ambiente();
+  env.finte.stato.negata = 'RigheSospeseSalProva';
+  const s = await env.chiedi(env.A, 'sospese');
+  assert.deepEqual([s.stato, s.corpo.esito, s.corpo.lista], [502, 'lettura_negata', 'sospese']);
+  const l = await env.chiedi(env.A, 'elenco');
+  assert.deepEqual([l.stato, l.corpo.sospeseAperte], [200, null]);
+  const sc = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([sc.stato, sc.corpo.sospese], [200, null]);
+  assert.equal(sc.corpo.emessi.length, 0);
+  env.finte.stato.negata = '';
+  const v = await env.chiedi(env.A, 'verifica');
+  assert.deepEqual([v.corpo.verifiche.sospese, v.corpo.verifiche.emessi], [{ ok: true, righe: 4 }, { ok: true, righe: 3 }]);
 });

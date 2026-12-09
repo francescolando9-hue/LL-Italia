@@ -34,6 +34,13 @@
 //   bozza         { chiave }               (supervisiona) «Prepara la bozza»
 //   verifica      { scrivi? }              (supervisiona) le liste si leggono e,
 //                                          solo sulle gemelle, si scrivono
+//   sospese       {}                       (dalla 0.63.1) le righe sospese
+//   emessi        {}                       (dalla 0.63.1) i SAL emessi
+//
+// Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
+// scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
+// chi supervisiona le vede tutte; chi lavora solo quelle agganciate
+// (ChiaveConteggio) a un conteggio girato a lui, e niente senza giri.
 //
 // L'app NON scrive mai in ConteggiSal né in RigheConteggiSal: le riscrive il
 // giro. «Girato» e «validato» si ricavano da ValidazioniSal (consegna §2).
@@ -43,9 +50,13 @@
 // sera, provato dal giro col collaudo V1).
 import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
-import { causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA } from './liste-sal.js';
+import {
+  causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL,
+} from './liste-sal.js';
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica'];
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi'];
+// I testi lunghi del registro delle righe sospese (motivo, proposta, dettaglio).
+export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
 export const NOTA_MAX = 500;
 export const ID_EVENTO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -220,6 +231,61 @@ export function statoBozza(conteggio, righe, ultime) {
   return { pronto: motivo === '', motivo, ...n };
 }
 
+// Una riga sospesa (RigheSospeseSal). `Aperta` è sì/no; se mancasse, aperta
+// vuol dire «Esito vuoto» (formato del registro).
+export function vistaSospesa(f) {
+  const esito = testo(f.Esito, 255);
+  const a = f.Aperta;
+  let aperta = esito === '';
+  if (a === true || a === 1 || a === '1' || a === 'true') aperta = true;
+  else if (a === false || a === 0 || a === '0' || a === 'false') aperta = false;
+  return {
+    id: testo(f.Title, CHIAVE_MAX),
+    fornitore: testo(f.Fornitore, 160),
+    commessa: testo(f.Commessa, 12),
+    conteggio: testo(f.Conteggio, 255),
+    chiaveConteggio: chiaveConteggioValida(String(f.ChiaveConteggio || '')) ? String(f.ChiaveConteggio) : '',
+    rigaConteggio: testo(f.RigaConteggio, 2000),
+    importo: numero(f.Importo),
+    motivo: testo(f.Motivo, TESTO_SOSPESA_MAX),
+    proposta: testo(f.PropostaRun, TESTO_SOSPESA_MAX),
+    decisione: testo(f.Decisione, 255),
+    dettaglioDecisione: testo(f.DettaglioDecisione, TESTO_SOSPESA_MAX),
+    esito,
+    aperta,
+    ultimoGiro: testo(f.UltimoGiro, 30),
+  };
+}
+
+// Un SAL emesso (SalEmessiSal).
+export function vistaEmesso(f) {
+  return {
+    id: testo(f.Title, CHIAVE_MAX),
+    fornitore: testo(f.Fornitore, 160),
+    commessa: testo(f.Commessa, 12),
+    serie: testo(f.SerieSal, 80),
+    genere: GENERI_SAL.includes(f.Genere) ? f.Genere : '',
+    numero: numero(f.NumeroSal),
+    data: testo(f.DataSal, 30),
+    periodoDa: testo(f.PeriodoDa, 30),
+    periodoA: testo(f.PeriodoA, 30),
+    importo: numero(f.ImportoSal),
+    credito: numero(f.Credito),
+    ritenuta: numero(f.Ritenuta),
+    pdf: testo(f.PercorsoPdf, 1000),
+    emessoIl: testo(f.EmessoIl, 30),
+    chiaveConteggio: chiaveConteggioValida(String(f.ChiaveConteggio || '')) ? String(f.ChiaveConteggio) : '',
+    ultimoGiro: testo(f.UltimoGiro, 30),
+  };
+}
+// Dal più recente: data del SAL, poi «emesso il», poi il nome del file.
+const tempo = v => {
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : -Infinity;
+};
+const differenza = (a, b) => (a === b ? 0 : b - a);
+export const emessoPiuRecente = (a, b) => differenza(tempo(a.data), tempo(b.data)) || differenza(tempo(a.emessoIl), tempo(b.emessoIl)) || b.id.localeCompare(a.id);
+
 export function vistaRichiesta(f) {
   return {
     id: Number(f.ID) || 0,
@@ -345,7 +411,19 @@ export function creaSal({
       };
     });
     await togliSospese(conteggi);
-    return { conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato };
+    return {
+      conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: await sospeseAperteOppureNull(),
+    };
+  }
+
+  // Quante righe sospese sono aperte, per la Home di chi supervisiona (consegna
+  // 0.63.1 §4). Un guasto della lista nuova non toglie l'elenco: null.
+  async function sospeseAperteOppureNull() {
+    try {
+      return (await liste.righeSospese()).righe.map(vistaSospesa).filter(x => x.aperta).length;
+    } catch {
+      return null;
+    }
   }
 
   async function elencoPersona(c) {
@@ -399,8 +477,12 @@ export function creaSal({
   async function conta(d, c, log) {
     const r = await elenco(d, c, log);
     if (r.stato !== 200) return r;
-    const { daGuardare, daValidare, supervisiona } = r.corpo;
-    return risposta(200, { esito: 'ok', supervisiona, daGuardare, daValidare });
+    const {
+      daGuardare, daValidare, supervisiona, sospeseAperte,
+    } = r.corpo;
+    return risposta(200, {
+      esito: 'ok', supervisiona, daGuardare, daValidare, ...(supervisiona ? { sospeseAperte } : {}),
+    });
   }
 
   // --- scheda -------------------------------------------------------------------
@@ -427,6 +509,19 @@ export function creaSal({
       richieste = (await liste.richiesteDi(chiave)).righe;
     } catch (e) {
       return guasto(e, log, 'scheda');
+    }
+    // I SAL emessi e le righe sospese di questo conteggio (dalla 0.63.1): un
+    // guasto delle liste nuove non toglie la scheda (null = non letto).
+    let emessiQui = null; let sospeseQui = null;
+    try {
+      emessiQui = (await liste.emessiPer([chiave])).righe.map(vistaEmesso).filter(x => x.chiaveConteggio === chiave).sort(emessoPiuRecente);
+    } catch (e) {
+      log.registra('scheda emessi', e);
+    }
+    try {
+      sospeseQui = (await liste.sospesePer([chiave])).righe.map(vistaSospesa).filter(x => x.chiaveConteggio === chiave);
+    } catch (e) {
+      log.registra('scheda sospese', e);
     }
     const ultime = ultimeValidazioni(eventi);
     const mio = id => Boolean(c.persona) && id === c.persona.id;
@@ -457,8 +552,51 @@ export function creaSal({
         nota: sv(c) || mio(g.idPersona) ? g.nota : '',
       })),
       bozza: { ...bozza, richiesta, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
+      emessi: emessiQui && emessiQui.map(x => ({
+        id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,
+      })),
+      sospese: sospeseQui && { aperte: sospeseQui.filter(x => x.aperta).length, totale: sospeseQui.length },
       letto: new Date(ora()).toISOString(),
     });
+  }
+
+  // --- righe sospese e SAL emessi (dalla 0.63.1) ------------------------------------
+  // Chi supervisiona legge tutto; chi lavora solo ciò che è agganciato ai
+  // conteggi girati a lui (gli stessi dell'elenco).
+  async function leggiPerChi(c, tutte, perChiavi) {
+    if (sv(c)) return tutte();
+    const val = await liste.validazioniDi(c.persona.id);
+    const giri = giriPerConteggio(val.righe.map(vistaEvento));
+    const chiavi = [...giri.keys()].filter(k => giri.get(k).has(c.persona.id)).slice(0, MAX_GIRATI);
+    if (chiavi.length === 0) return { righe: [], troncato: false };
+    const r = await perChiavi(chiavi);
+    return { righe: r.righe.filter(x => chiavi.includes(String(x.ChiaveConteggio || ''))), troncato: r.troncato };
+  }
+
+  async function sospese(d, c, log) {
+    try {
+      const r = await leggiPerChi(c, liste.righeSospese, liste.sospesePer);
+      const righe = r.righe.map(vistaSospesa);
+      log.accesso(`sospese persona=${JSON.stringify(c.firma || '')} righe=${righe.length}`);
+      return risposta(200, {
+        esito: 'ok', supervisiona: sv(c), righe, aperte: righe.filter(x => x.aperta).length, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+      });
+    } catch (e) {
+      return guasto(e, log, 'sospese');
+    }
+  }
+
+  async function emessi(d, c, log) {
+    try {
+      const r = await leggiPerChi(c, liste.salEmessi, liste.emessiPer);
+      const sal = r.righe.map(vistaEmesso).sort(emessoPiuRecente);
+      log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
+      return risposta(200, {
+        esito: 'ok', supervisiona: sv(c), sal, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+      });
+    } catch (e) {
+      return guasto(e, log, 'emessi');
+    }
   }
 
   // --- persone e gira -------------------------------------------------------------
@@ -662,6 +800,8 @@ export function creaSal({
     });
     await prova('validazioni', async () => (await liste.validazioniUltime()).righe.length);
     await prova('richieste', async () => (await liste.richiesteUltime()).righe.length);
+    await prova('sospese', async () => (await liste.righeSospese()).righe.length);
+    await prova('emessi', async () => (await liste.salEmessi()).righe.length);
     if (scrivi) {
       const adesso = new Date(ora()).toISOString();
       await prova('scrittura_validazioni', async () => {
@@ -689,6 +829,8 @@ export function creaSal({
       case 'valida': return valida(dati, ctx, log);
       case 'valida-verdi': return validaVerdi(dati, ctx, log);
       case 'bozza': return bozza(dati, ctx, log);
+      case 'sospese': return sospese(dati, ctx, log);
+      case 'emessi': return emessi(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }
   }
