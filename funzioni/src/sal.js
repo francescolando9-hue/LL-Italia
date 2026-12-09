@@ -404,7 +404,7 @@ export function creaSal({
   }
 
   async function elencoSupervisore(log) {
-    const [cont, val, ric, sospeseAperte] = await Promise.all([
+    const [cont, val, ric, sospeseConta] = await Promise.all([
       liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime(), sospeseAperteOppureNull(log),
     ]);
     const eventi = val.righe.map(vistaEvento);
@@ -433,7 +433,7 @@ export function creaSal({
     });
     await togliSospese(conteggi);
     return {
-      conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte,
+      conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
   }
 
@@ -554,7 +554,10 @@ export function creaSal({
     }
     const giri = giriPerConteggio(accesso.eventiGiro).get(chiave) || new Map();
     const bozza = statoBozza(conteggio, righe, ultime);
+    // Una sola richiesta aperta per conteggio, di qualunque tipo; il blocco della
+    // bozza mostra solo le sue (PreparaBozza, o senza tipo: le prime).
     const richiesta = ultimaRichiesta(richieste);
+    const richiestaBozza = ultimaRichiesta(richieste.filter(x => x.Tipo !== 'DecisioneSospeso'));
     // Un Sospeso si decide da qui (chi supervisiona): le scelte del resoconto.
     let sospeso = null;
     if (conteggio.stato === 'Sospeso') {
@@ -585,7 +588,7 @@ export function creaSal({
         persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
         nota: sv(c) || mio(g.idPersona) ? g.nota : '',
       })),
-      bozza: { ...bozza, richiesta, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
+      bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
       sospeso,
       emessi: emessiQui && emessiQui.map(x => ({
         id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,

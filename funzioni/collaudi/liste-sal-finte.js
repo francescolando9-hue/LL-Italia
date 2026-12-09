@@ -77,10 +77,15 @@ export function datiSalInventati() {
   const righe = (chiave, esiti, extra = () => ({})) => esiti.forEach((e, i) => d.RigheConteggiSalProva.push({ ID: id++, ...riga(chiave, i + 1, e, extra(i + 1)) }));
   // A: 6 righe, 4 verdi e 2 gialle; la 2 ha la quantità di progetto.
   conteggio(CHIAVE_A, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Verificato', NumeroSal: 3, TotaleDichiarato: 1000, TotaleRicalcolato: 980, RigheVerdi: 4, RigheGialle: 2, RigheRosse: 0 });
-  righe(CHIAVE_A, ['Verde', 'Verde', 'Giallo', 'Verde', 'Giallo', 'Verde'], n => (n === 2 ? { QuantitaProgetto: 120, FonteQuantita: 'Snz22QuantitaProgettoProvaClaude.csv' } : {}));
+  // Nessuna posizione (per «Cosa stai pagando» senza scala, piano né alloggio).
+  righe(CHIAVE_A, ['Verde', 'Verde', 'Giallo', 'Verde', 'Giallo', 'Verde'], n => ({ Posizione: '', ...(n === 2 ? { QuantitaProgetto: 120, FonteQuantita: 'Snz22QuantitaProgettoProvaClaude.csv' } : {}) }));
   // B: 3 righe verdi.
   conteggio(CHIAVE_B, { Fornitore: 'Fornitore Prova Beta', Stato: 'Verificato', NumeroSal: 1, TotaleDichiarato: 500, TotaleRicalcolato: 500, RigheVerdi: 3, RigheGialle: 0, RigheRosse: 0 });
-  righe(CHIAVE_B, ['Verde', 'Verde', 'Verde']);
+  // Posizioni piene; la 3 senza alloggio («parti comuni») e in meno («Si scala»).
+  righe(CHIAVE_B, ['Verde', 'Verde', 'Verde'], n => ({
+    Lavorazione: n < 3 ? 'Intonaci di prova' : 'Ripristini di prova', Scala: 'B', Piano: String(n), Unita: n < 3 ? `B${n}1` : '',
+    ...(n === 3 ? { QuantitaDichiarata: -2, ImportoDichiarato: -31, ImportoRicalcolato: -31 } : {}),
+  }));
   // Un conteggio fermo intero (senza commessa, senza righe) e uno già emesso.
   conteggio(CHIAVE_SOSPESO, { Fornitore: 'Fornitore Prova Gamma', Commessa: '', Stato: 'Sospeso', MotivoStato: MOTIVO_SOSPESO, RigheVerdi: 0, RigheGialle: 0, RigheRosse: 0 });
   conteggio(CHIAVE_EMESSO, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Emesso', NumeroSal: 2, RigheVerdi: 1, RigheGialle: 0, RigheRosse: 0 });

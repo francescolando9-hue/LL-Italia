@@ -173,7 +173,7 @@ module.exports = {
     await vai(F, '#/sal', '#sal-tabella tbody tr');
     await f.selectOption('#sal-filtro-cantiere', 'senza');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 1);
-    registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /senza cantiere/.test(await testo(f, '#sal-tabella tbody')));
+    registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Cantiere non indicato/.test(await testo(f, '#sal-tabella tbody')));
     await vai(F, '#/sal?stato=fermi', '#sal-tabella tbody tr');
     registro.controlla('dall\'indirizzo ?stato=fermi: 1 riga, «Sospeso»', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Sospeso/.test(await testo(f, '#sal-tabella tbody')));
     // «Il mini report deve essere visibile in app» (Francesco, 09/12/2026).
@@ -201,7 +201,9 @@ module.exports = {
     registro.controlla('riga 1: cumulata 60 (10 + 50)', /Cumulata\s*60/.test(await q(1)), await q(1));
     registro.controlla('lavorazione «N/D» detta «non certa»', /Lavorazione: non certa/.test(await testo(f, '.sal-riga[data-riga="1"]')));
     registro.controlla('tre confronti per riga', (await conta(f, '.sal-riga[data-riga="1"] .sal-confronto')) === 3);
-    registro.controlla('il file del conteggio a video', /ConteggioProva1\.xlsx/.test(await testo(f, '[data-percorso="file"]')));
+    // Dalla 0.63.1 il percorso non si scrive a video: si copia (Designer, 10/12/2026).
+    const copiaFile = await f.$eval('[data-percorso="file"] .sal-copia-percorso', b => b.dataset.testo).catch(() => '');
+    registro.controlla('il file del conteggio si copia, senza percorso a video', /ConteggioProva1\.xlsx/.test(copiaFile) && !/ConteggioProva1\.xlsx/.test(await testo(f, '[data-percorso="file"]')), copiaFile);
     const motivo = await testo(f, '#sal-bozza-motivo');
     registro.controlla('«Prepara la bozza» spento, col motivo', await f.$eval('#sal-prepara-bozza', b => b.disabled) && /6 righe senza validazione/.test(motivo), motivo);
 

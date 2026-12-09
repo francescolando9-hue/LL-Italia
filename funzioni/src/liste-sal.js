@@ -223,8 +223,11 @@ export function creaListeSal({
     // Le aperte si filtrano sul server (indice su `Aperta`): il registro non
     // cancella mai e le aperte sono spesso le più vecchie (revisore, 0.63.1).
     righeSospese: ({ chiuse = false } = {}) => tutte('sospese', chiuse ? {} : { filtro: 'Aperta eq 1' }),
-    // Solo quante sono aperte (per la Home): una colonna, niente note lunghe.
-    contaSospeseAperte: async () => (await tutte('sospese', { filtro: 'Aperta eq 1', campi: ['ID'] })).righe.length,
+    // Quante sono aperte e di quanti fornitori (per la Home): niente note lunghe.
+    contaSospeseAperte: async () => {
+      const { righe } = await tutte('sospese', { filtro: 'Aperta eq 1', campi: ['ID', 'Fornitore'] });
+      return { aperte: righe.length, fornitori: new Set(righe.map(x => String(x.Fornitore || ''))).size };
+    },
     sospesePer: chiavi => perChiavi('sospese', 'ChiaveConteggio', chiavi),
     salEmessi: () => tutte('emessi'),
     emessiPer: chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi),

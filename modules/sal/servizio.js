@@ -51,6 +51,9 @@ export const FRASI = {
   riga_sospesa: 'Questa riga è sospesa: la segue il registro delle righe sospese.',
   bozza_non_pronta: 'La bozza non si può ancora chiedere: {motivo}.',
   solo_gemelle: 'La prova di scrittura si fa solo sulle liste di prova.',
+  // Dalla 0.63.1: la scelta per un conteggio Sospeso.
+  conteggio_non_sospeso: 'Questo conteggio non è più sospeso (stato: {stato}): ricarica la scheda.',
+  decisione_non_attiva: 'La scelta dall\'app non è ancora attiva: la si accende quando il giro è pronto a riceverla.',
   // Le liste (con `lista`).
   occupato: FRASE_ELENCO_NON_AGGIORNATO,
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,

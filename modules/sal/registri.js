@@ -3,9 +3,9 @@
 // quali SAL sono stati emessi ultimamente».
 //
 // Pagine:
-//   #/sal/sospese                 le righe sospese per fornitore; `?chiuse=1`
-//                                 anche le chiuse, `?conteggio=…` solo quelle
-//                                 di un conteggio
+//   #/sal/sospese                 le righe sospese aperte per fornitore;
+//                                 `?chiuse=1` anche le chiuse, `?conteggio=…`
+//                                 solo quelle di un conteggio
 //   #/sal/sospesa?id=…            la scheda di una riga sospesa, tutto per intero
 //   #/sal/emessi                  i SAL emessi dal più recente; `?fornitore=…`
 //                                 e `?cantiere=…`
@@ -16,9 +16,11 @@
 // nei conteggi: le risposte vivono solo nella vista, niente copie.
 //
 // Regole della parte B (consegna, «Come si lavora la parte B»): l'Indietro lo
-// disegna la shell per ogni pagina sotto #/sal/…; l'indirizzo dice dove si è (filtri compresi), quindi
-// ricaricando si resta lì; la riga intera si tocca; l'azione principale è un
-// pulsante pieno; da una scheda si va con un tocco al conteggio collegato.
+// disegna la shell per ogni pagina sotto #/sal/…; l'indirizzo dice dove si è
+// (filtri compresi), quindi ricaricando si resta lì; la riga intera si tocca;
+// l'azione principale è un pulsante pieno; da una scheda si va con un tocco al
+// conteggio collegato. Testi del Designer del 10/12/2026 00:00 (niente nomi di
+// file né percorsi a video).
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
@@ -28,7 +30,7 @@ import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
 const ROTTA = '#/sal';
 const e = scappaHtml;
 
-// --- Testi (provvisori: al Designer prima del sì) ---------------------------------------
+// --- Testi (Designer, 10/12/2026 00:00) ------------------------------------------------
 export const TESTI = {
   schede: { conteggi: 'Conteggi', sospese: 'Righe sospese', emessi: 'SAL emessi' },
   sospeseVuote: 'Nessuna riga sospesa aperta.',
@@ -40,9 +42,13 @@ export const TESTI = {
   nonTrovata: 'Questa riga sospesa non c\'è più nell\'elenco. Torna alle righe sospese.',
   nonTrovato: 'Questo SAL emesso non c\'è più nell\'elenco. Torna ai SAL emessi.',
   apriConteggio: 'Apri il conteggio',
-  copia: 'Copia',
-  copiato: 'Copiato',
-  nonCopiato: 'Non copiato',
+  tuttiIConteggi: 'Tutti i conteggi',
+  senzaCantiere: 'Cantiere non indicato',
+  senzaConteggio: 'conteggio non indicato',
+  pdf: 'PDF del SAL',
+  copiaPercorso: 'Copia il percorso',
+  percorsoCopiato: 'Percorso copiato: incollalo in Esplora file.',
+  percorsoNonCopiato: 'Percorso non copiato: riprova.',
 };
 
 // --- Piccoli aiuti ------------------------------------------------------------------
@@ -52,7 +58,7 @@ const euro = n => (ok(n) ? EURO.format(n) : '—');
 const GIORNO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' });
 const dataIt = iso => (Number.isFinite(Date.parse(iso)) ? GIORNO.format(new Date(iso)) : '');
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
-const cantiere = c => (c ? etichettaCantiere(c) || c : 'senza cantiere');
+export const cantiere = c => (c ? etichettaCantiere(c) || c : TESTI.senzaCantiere);
 const fornitore = x => x.fornitore || 'Fornitore non indicato';
 const primaRiga = t => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 const periodo = x => (x.periodoDa || x.periodoA ? `${dataIt(x.periodoDa) || '…'} – ${dataIt(x.periodoA) || '…'}` : '');
@@ -66,6 +72,21 @@ export const hrefEmesso = id => `${ROTTA}/emesso?id=${encodeURIComponent(id)}`;
 export const hrefSospeseDi = chiave => `${ROTTA}/sospese?conteggio=${encodeURIComponent(chiave)}&chiuse=1`;
 export const etichettaSal = x => [ok(x.numero) ? `SAL n. ${x.numero}` : 'SAL', x.serie].filter(Boolean).join(' · ');
 
+// «conteggio del 09/12/2026» dal nome del file (le prime 12 cifre sono
+// AAAAMMGGHHMM); con `conOra` anche «alle 19:48». Senza data, «conteggio».
+export function nomeConteggio(file, conOra = false) {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(file || '').replace(/^.*[\\/]/, ''));
+  if (!m) return file ? 'conteggio' : '';
+  return `conteggio del ${m[3]}/${m[2]}/${m[1]}${conOra ? ` alle ${m[4]}:${m[5]}` : ''}`;
+}
+// L'ora serve solo se lo stesso fornitore ha due conteggi nello stesso giorno.
+function conOraPer(righe) {
+  const conta = new Map();
+  const chiave = r => `${r.fornitore}|${nomeConteggio(r.conteggio)}`;
+  for (const r of righe) if (r.conteggio) conta.set(chiave(r), (conta.get(chiave(r)) || 0) + 1);
+  return r => (conta.get(chiave(r)) || 0) > 1;
+}
+
 function avvisoErrore(err, riprova) {
   const giallo = DA_RIPROVARE.includes(err.caso);
   const frase = fraseDi(err);
@@ -74,12 +95,13 @@ function avvisoErrore(err, riprova) {
     <span>${e(frase)}</span>${ancheRiprova ? '<button type="button" class="btn btn-secondario btn-piccolo sal-riprova">Riprova</button>' : ''}</div>`;
 }
 
-// Legge con `azione`, disegna con `disegna(dati)`; in errore l'avviso con «Riprova».
-function leggiEDisegna(corpo, azione, ancora, disegna) {
+// Legge con `azione` e `parametri`, disegna con `disegna(dati)`; in errore
+// l'avviso con «Riprova».
+function leggiEDisegna(corpo, azione, ancora, disegna, parametri = {}) {
   const carica = async () => {
     corpo.innerHTML = '<p class="sal-attesa">Sto leggendo…</p>';
     try {
-      const dati = await chiama(azione);
+      const dati = await chiama(azione, parametri);
       if (!ancora()) return;
       disegna(dati);
     } catch (err) {
@@ -92,72 +114,95 @@ function leggiEDisegna(corpo, azione, ancora, disegna) {
   carica();
 }
 
-function collegaCopia(radice) {
-  radice.querySelectorAll('.sal-copia').forEach(b => b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(b.dataset.testo); b.textContent = TESTI.copiato; } catch { b.textContent = TESTI.nonCopiato; }
+// «Copia il percorso» senza il percorso a video; l'esito accanto al pulsante.
+export function bloccoPercorso(titolo, valore, id) {
+  if (!valore) return '';
+  return `<div class="sal-file" data-percorso="${e(id)}"><span class="sal-sec">${e(titolo)}</span>
+    <button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(valore)}">${e(TESTI.copiaPercorso)}</button>
+    <span class="sal-sec sal-copia-esito" role="status"></span></div>`;
+}
+export function collegaCopia(radice) {
+  radice.querySelectorAll('.sal-copia-percorso').forEach(b => b.addEventListener('click', async () => {
+    const esito = b.parentElement.querySelector('.sal-copia-esito');
+    try {
+      await navigator.clipboard.writeText(b.dataset.testo);
+      esito.textContent = TESTI.percorsoCopiato;
+    } catch {
+      esito.textContent = TESTI.percorsoNonCopiato;
+    }
   }));
 }
 
-// Le tre pagine prime del modulo, come schede in cima: si passa con un tocco.
+// Le tre pagine prime del modulo nel selettore a segmenti comune (C15), come
+// Stato fatture e Magazzino (Designer, 10/12/2026 §4).
 export function schedeSal(attiva) {
   const voci = [['conteggi', ROTTA], ['sospese', `${ROTTA}/sospese`], ['emessi', `${ROTTA}/emessi`]];
-  return `<nav class="sal-schede" aria-label="Pagine del SAL">${voci.map(([id, href]) => `<a class="sal-schede-voce${id === attiva ? ' attiva' : ''}" href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>`;
+  return `<nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>`;
 }
 
 const testo = (titolo, valore, id) => (valore ? `<section class="sal-blocco" data-campo="${id}"><h3 class="sal-blocco-titolo">${e(titolo)}</h3><div class="sal-resoconto">${e(valore)}</div></section>` : '');
+const sostituisci = indirizzo => history.replaceState(history.state, '', indirizzo);
 
 // --- Righe sospese (§2) ---------------------------------------------------------------
+// Dove sta una riga: «SNZ2.2 - Settimo Torinese · conteggio del 09/12/2026»;
+// senza cantiere né conteggio «Cantiere non indicato · conteggio non indicato».
+function doveSospesa(r, conOra) {
+  const nome = nomeConteggio(r.conteggio, conOra);
+  return [cantiere(r.commessa), nome || (r.commessa ? '' : TESTI.senzaConteggio)].filter(Boolean).join(' · ');
+}
+
 export function vistaSospese(el, ancora, parametri) {
   const pc = daPc();
   const filtro = {
     chiuse: parametri.get('chiuse') === '1',
     conteggio: parametri.get('conteggio') || '',
   };
+  const indirizzo = () => {
+    const q = new URLSearchParams();
+    if (filtro.conteggio) q.set('conteggio', filtro.conteggio);
+    if (filtro.chiuse) q.set('chiuse', '1');
+    return `${ROTTA}/sospese${q.toString() ? `?${q}` : ''}`;
+  };
   el.innerHTML = `<div class="sal-largo">${schedeSal('sospese')}<div id="sal-corpo" aria-live="polite"></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
   leggiEDisegna(corpo, 'sospese', ancora, dati => {
-    const disegna = () => {
-      const tutte = dati.righe.filter(r => !filtro.conteggio || r.chiaveConteggio === filtro.conteggio);
-      const righe = tutte.filter(r => filtro.chiuse || r.aperta);
-      const gruppi = new Map();
-      for (const r of righe) {
-        const k = fornitore(r);
-        if (!gruppi.has(k)) gruppi.set(k, []);
-        gruppi.get(k).push(r);
-      }
-      const ordinati = [...gruppi].sort((a, b) => a[0].localeCompare(b[0], 'it'));
-      let vuoto = filtro.chiuse ? TESTI.sospeseVuoteTutte : TESTI.sospeseVuote;
-      if (filtro.conteggio) vuoto = TESTI.sospeseVuoteConteggio;
-      const aperte = tutte.filter(r => r.aperta).length;
-      corpo.innerHTML = `
-        <div class="sal-testa">
-          <label class="sal-interruttore"><input type="checkbox" id="sal-mostra-chiuse"${filtro.chiuse ? ' checked' : ''}> <span>${e(TESTI.mostraChiuse)}</span></label>
-          ${filtro.conteggio ? `<a class="btn btn-secondario btn-piccolo sal-filtro-via" href="${ROTTA}/sospese${filtro.chiuse ? '?chiuse=1' : ''}" id="sal-togli-conteggio">Tutti i conteggi</a>
-            <a class="btn btn-secondario btn-piccolo" href="${hrefScheda(filtro.conteggio)}" id="sal-al-conteggio">${e(TESTI.apriConteggio)}</a>` : ''}
-        </div>
-        ${righe.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>`
+    const tutte = dati.righe.filter(r => !filtro.conteggio || r.chiaveConteggio === filtro.conteggio);
+    const righe = tutte.filter(r => filtro.chiuse || r.aperta);
+    const conOra = conOraPer(righe);
+    const gruppi = new Map();
+    for (const r of righe) {
+      const k = fornitore(r);
+      if (!gruppi.has(k)) gruppi.set(k, []);
+      gruppi.get(k).push(r);
+    }
+    const ordinati = [...gruppi].sort((a, b) => a[0].localeCompare(b[0], 'it'));
+    let vuoto = filtro.chiuse ? TESTI.sospeseVuoteTutte : TESTI.sospeseVuote;
+    if (filtro.conteggio) vuoto = TESTI.sospeseVuoteConteggio;
+    const aperte = tutte.filter(r => r.aperta).length;
+    corpo.innerHTML = `
+      <div class="sal-testa">
+        <label class="sal-interruttore"><input type="checkbox" id="sal-mostra-chiuse"${filtro.chiuse ? ' checked' : ''}> <span>${e(TESTI.mostraChiuse)}</span></label>
+        ${filtro.conteggio ? `<a class="btn btn-secondario btn-piccolo" href="${ROTTA}/sospese${filtro.chiuse ? '?chiuse=1' : ''}" id="sal-togli-conteggio">${e(TESTI.tuttiIConteggi)}</a>
+          <a class="btn btn-secondario btn-piccolo" href="${hrefScheda(filtro.conteggio)}" id="sal-al-conteggio">${e(TESTI.apriConteggio)}</a>` : ''}
+      </div>
+      ${righe.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>`
     : ordinati.map(([nome, rr]) => `<section class="sal-scheda sal-gruppo" data-fornitore="${e(nome)}">
-          <h2 class="sal-gruppo-titolo">${e(nome)} <span class="sal-sec">${plurale(rr.length, 'riga', 'righe')}</span></h2>
-          <div class="sal-righe">${rr.map(r => vocesospesa(r, pc)).join('')}</div></section>`).join('')}
-        <p class="sal-sec sal-piede-libero" id="sal-sospese-piede">${plurale(aperte, 'aperta', 'aperte')}${filtro.chiuse ? ` · ${plurale(tutte.length - aperte, 'chiusa', 'chiuse')}` : ''}${dati.troncato ? ' · Sono le più recenti: le altre non si mostrano.' : ''}</p>`;
-      corpo.querySelector('#sal-mostra-chiuse').addEventListener('change', ev => {
-        filtro.chiuse = ev.target.checked;
-        const q = new URLSearchParams();
-        if (filtro.conteggio) q.set('conteggio', filtro.conteggio);
-        if (filtro.chiuse) q.set('chiuse', '1');
-        history.replaceState(null, '', `${ROTTA}/sospese${q.toString() ? `?${q}` : ''}`);
-        disegna();
-      });
-    };
-    disegna();
-  });
+        <h2 class="sal-gruppo-titolo">${e(nome)} <span class="sal-sec">${plurale(rr.length, 'riga', 'righe')}</span></h2>
+        <div class="sal-righe">${rr.map(r => voceSospesa(r, pc, conOra(r))).join('')}</div></section>`).join('')}
+      <p class="sal-sec sal-piede-libero" id="sal-sospese-piede">${plurale(aperte, 'aperta', 'aperte')}${filtro.chiuse ? ` · ${plurale(tutte.length - aperte, 'chiusa', 'chiuse')}` : ''}${dati.troncato ? ' · Sono le più recenti: le altre non si mostrano.' : ''}</p>`;
+    // Le chiuse le legge il server solo a richiesta: si rilegge la pagina.
+    corpo.querySelector('#sal-mostra-chiuse').addEventListener('change', ev => {
+      filtro.chiuse = ev.target.checked;
+      sostituisci(indirizzo());
+      vistaSospese(el, ancora, new URLSearchParams(indirizzo().split('?')[1] || ''));
+    });
+  }, { chiuse: filtro.chiuse });
 }
 
-function vocesospesa(r, pc) {
-  const dove = [cantiere(r.commessa), r.conteggio].filter(Boolean).join(' · ');
-  return `<a class="sal-voce sal-voce-sospesa" href="${hrefSospesa(r.id)}" data-id="${e(r.id)}" data-aperta="${r.aperta ? '1' : '0'}">
+function voceSospesa(r, pc, conOra) {
+  return `<a class="sal-voce sal-voce-sospesa" href="${hrefSospesa(r.id)}" data-id="${e(r.id)}" data-aperta="${r.aperta ? '1' : '0'}"${r.conteggio ? ` title="${e(r.conteggio)}"` : ''}>
     <span class="sal-corpo-voce">
-      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(dove)}</span>${r.aperta ? '' : '<span class="sal-pillola sal-c-neutro">Chiusa</span>'}</span>
+      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(doveSospesa(r, conOra))}</span>${r.aperta ? '' : '<span class="sal-pillola sal-c-neutro">Chiusa</span>'}</span>
       ${r.motivo ? `<span class="sal-motivo-breve" data-motivo>${e(primaRiga(r.motivo))}</span>` : ''}
       ${!pc && ok(r.importo) ? `<span class="sal-sec">${e(euro(r.importo))}</span>` : ''}
     </span>
@@ -167,7 +212,7 @@ function vocesospesa(r, pc) {
 
 export function vistaSospesa(el, ancora, parametri) {
   const id = parametri.get('id') || '';
-  el.innerHTML = `<div class="sal-largo"><div id="sal-corpo" aria-live="polite"></div></div>`;
+  el.innerHTML = '<div class="sal-largo"><div id="sal-corpo" aria-live="polite"></div></div>';
   const corpo = el.querySelector('#sal-corpo');
   leggiEDisegna(corpo, 'sospese', ancora, dati => {
     const r = dati.righe.find(x => x.id === id);
@@ -175,10 +220,12 @@ export function vistaSospesa(el, ancora, parametri) {
       corpo.innerHTML = `<div class="avviso avviso-attenzione sal-avviso" role="status" data-caso="non_trovata"><span>${e(TESTI.nonTrovata)}</span></div>`;
       return;
     }
+    const conOra = conOraPer(dati.righe)(r);
+    const nome = nomeConteggio(r.conteggio, conOra);
     corpo.innerHTML = `
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(r))}</h2>
-        <div class="sal-meta"><span>${e(cantiere(r.commessa))}</span>${r.conteggio ? `<span>${e(r.conteggio)}</span>` : ''}
+        <div class="sal-meta"><span>${e(cantiere(r.commessa))}</span>${nome ? `<span title="${e(r.conteggio)}" id="sal-nome-conteggio">${e(nome.charAt(0).toUpperCase() + nome.slice(1))}</span>` : ''}
           ${r.ultimoGiro ? `<span>aggiornata il ${e(dataIt(r.ultimoGiro))}</span>` : ''}</div>
         <div class="sal-pillole" style="margin-top:10px"><span class="sal-pillola ${r.aperta ? 'sal-c-giallo' : 'sal-c-neutro'}" data-stato-sospesa>${r.aperta ? 'Aperta' : 'Chiusa'}</span></div>
         <div class="sal-numeri"><div class="sal-numero"><span class="sal-sec">Importo</span><b id="sal-importo-sospesa">${e(euro(r.importo))}</b></div></div>
@@ -191,7 +238,7 @@ export function vistaSospesa(el, ancora, parametri) {
         ${testo('Decisione', [r.decisione, r.dettaglioDecisione].filter(Boolean).join('\n'), 'decisione')}
         ${testo('Esito', r.esito, 'esito')}
       </section>`;
-  });
+  }, { chiuse: true });
 }
 
 // --- SAL emessi (§3) ---------------------------------------------------------------------
@@ -222,7 +269,7 @@ export function vistaEmessi(el, ancora, parametri) {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
         if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
-        history.replaceState(null, '', `${ROTTA}/emessi${q.toString() ? `?${q}` : ''}`);
+        sostituisci(`${ROTTA}/emessi${q.toString() ? `?${q}` : ''}`);
         disegna();
       };
       corpo.querySelector('#sal-filtro-fornitore').addEventListener('change', ev => { filtro.fornitore = ev.target.value; cambia(); });
@@ -256,7 +303,7 @@ function listaEmessi(sal) {
 
 export function vistaEmesso(el, ancora, parametri) {
   const id = parametri.get('id') || '';
-  el.innerHTML = `<div class="sal-largo"><div id="sal-corpo" aria-live="polite"></div></div>`;
+  el.innerHTML = '<div class="sal-largo"><div id="sal-corpo" aria-live="polite"></div></div>';
   const corpo = el.querySelector('#sal-corpo');
   leggiEDisegna(corpo, 'emessi', ancora, dati => {
     const x = dati.sal.find(s => s.id === id);
@@ -264,18 +311,17 @@ export function vistaEmesso(el, ancora, parametri) {
       corpo.innerHTML = `<div class="avviso avviso-attenzione sal-avviso" role="status" data-caso="non_trovato"><span>${e(TESTI.nonTrovato)}</span></div>`;
       return;
     }
+    const meta = [cantiere(x.commessa), etichettaSal(x), x.genere, x.data ? `del ${dataIt(x.data)}` : '', periodo(x) ? `periodo ${periodo(x)}` : ''].filter(Boolean).join(' · ');
     corpo.innerHTML = `
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(x))}</h2>
-        <div class="sal-meta"><span>${e(cantiere(x.commessa))}</span><span id="sal-etichetta-emesso">${e(etichettaSal(x))}</span>${x.genere ? `<span>${e(x.genere)}</span>` : ''}
-          ${x.data ? `<span>del ${e(dataIt(x.data))}</span>` : ''}${periodo(x) ? `<span>periodo ${e(periodo(x))}</span>` : ''}</div>
+        <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${e(meta)}</p>
         <div class="sal-numeri">
           <div class="sal-numero"><span class="sal-sec">Importo del SAL</span><b id="sal-importo-emesso">${e(euro(x.importo))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Credito</span><b>${e(euro(x.credito))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Ritenuta</span><b>${e(euro(x.ritenuta))}</b></div>
         </div>
-        ${x.pdf ? `<div class="sal-file" data-percorso="pdf"><span class="sal-sec">PDF del SAL</span><code>${e(x.pdf)}</code>
-          <button type="button" class="btn btn-secondario btn-piccolo sal-copia" data-testo="${e(x.pdf)}">${e(TESTI.copia)}</button></div>` : ''}
+        ${bloccoPercorso(TESTI.pdf, x.pdf, 'pdf')}
         ${x.chiaveConteggio ? `<div class="sal-comandi"><a class="btn btn-primario" href="${hrefScheda(x.chiaveConteggio)}" id="sal-apri-conteggio">${e(TESTI.apriConteggio)}</a></div>` : ''}
       </section>`;
     collegaCopia(corpo);
@@ -291,7 +337,7 @@ export function bloccoCollegati(dati) {
     ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${e(etichettaSal(x))}</span>
       <span class="sal-sec">${e([x.genere, x.data ? `del ${dataIt(x.data)}` : '', ok(x.importo) ? euro(x.importo) : ''].filter(Boolean).join(' · '))}</span></span><span class="sal-va" aria-hidden="true">›</span></a>`),
     ...(s && s.totale ? [`<a class="sal-voce" href="${hrefSospeseDi(dati.conteggio.chiave)}" data-sospese-conteggio><span class="sal-corpo-voce"><span class="sal-tit">Righe sospese: ${plurale(s.aperte, 'aperta', 'aperte')}</span>
-      <span class="sal-sec">${plurale(s.totale, 'riga', 'righe')} nel registro</span></span><span class="sal-va" aria-hidden="true">›</span></a>`] : []),
+      <span class="sal-sec">${s.totale} in tutto, con le chiuse</span></span><span class="sal-va" aria-hidden="true">›</span></a>`] : []),
   ];
   if (voci.length === 0) return '';
   return `<section class="sal-scheda" id="sal-collegati" style="margin-top:16px"><div class="sal-righe">${voci.join('')}</div></section>`;

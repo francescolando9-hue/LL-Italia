@@ -135,13 +135,7 @@
 
 /* Dalla 0.63.1: le pagine del modulo come schede in cima (Conteggi · Righe
    sospese · SAL emessi), righe sospese per fornitore, SAL emessi. */
-.sal-schede { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--app-bordo-scheda); overflow-x: auto; }
-.sal-schede-voce {
-  display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--app-testo-2); text-decoration: none;
-  font-weight: 600; white-space: nowrap; border-bottom: 3px solid transparent; margin-bottom: -1px;
-}
-.sal-schede-voce:hover { color: var(--app-testo); }
-.sal-schede-voce.attiva { color: var(--app-testo); border-bottom-color: var(--app-azione); }
+.sal-schede { margin: 0 0 16px; }
 .sal-interruttore { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 600; cursor: pointer; }
 .sal-interruttore input { width: 22px; height: 22px; margin: 0; }
 .sal-testa .btn { width: auto; }
@@ -155,3 +149,29 @@
 .sal-blocco + .sal-blocco { margin-top: 16px; }
 .sal-dettagli { margin-top: 16px; }
 .sal-comandi .btn-primario { min-height: 48px; }
+
+/* Dalla 0.63.1: la scheda del conteggio. I tre esiti di una riga, grandi e col
+   loro colore (le classi btn-esito-* sono comuni: se ui.css le porta, valgono
+   quelle); il pieno è l'esito già registrato. */
+.sal-azioni-esito { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sal-azioni-esito .btn { flex: 1 1 140px; min-height: 52px; font-size: 17px; font-weight: 600; background: var(--app-fondo-scheda, #fff); border: 2px solid currentColor; }
+.sal-azioni-esito .btn-esito-ok { color: var(--app-ok); }
+.sal-azioni-esito .btn-esito-attesa { color: var(--app-attesa-testo); }
+.sal-azioni-esito .btn-esito-errore { color: var(--app-errore-testo); }
+.sal-azioni-esito .btn-esito-ok.btn-esito-pieno { background: var(--app-ok); border-color: var(--app-ok); color: #fff; }
+.sal-azioni-esito .btn-esito-attesa.btn-esito-pieno { background: var(--app-attesa); border-color: var(--app-attesa); color: #1d1d1f; }
+.sal-azioni-esito .btn-esito-errore.btn-esito-pieno { background: var(--app-errore); border-color: var(--app-errore); color: #fff; }
+.sal-azioni-esito .btn:disabled { opacity: .55; cursor: default; }
+.sal-cambia { margin-top: 10px; }
+.sal-righe-validate { margin-top: 16px; }
+.sal-righe-validate > summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--app-bordo-scheda); border-radius: 12px; background: var(--app-fondo-scheda, #fff); color: var(--app-ok); }
+.sal-righe-validate[open] > summary { margin-bottom: 12px; }
+.sal-scelte-sospeso { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.sal-scelte-sospeso .btn { width: 100%; min-height: 48px; text-align: left; justify-content: flex-start; white-space: normal; height: auto; padding: 10px 14px; }
+.sal-riepilogo { margin: 16px 0; }
+.sal-riepilogo-frasi { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; }
+.sal-riepilogo-frasi li + li { margin-top: 4px; }
+.sal-riepilogo-resto { margin-top: 8px; }
+.sal-riepilogo-resto > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--app-azione); }
+.sal-riepilogo-meno { margin: 10px 0 0; color: var(--app-testo-2); }
