@@ -534,7 +534,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       tutte: `${ROTTA}/da-validare`,
       righe: girate.map(r => ({
         chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
-        sotto: sottoFattura(r, `ce l'ha ${r.persona}`),
+        sotto: sottoFattura(r, `girata a ${r.persona}`),
       })),
     });
   } else {

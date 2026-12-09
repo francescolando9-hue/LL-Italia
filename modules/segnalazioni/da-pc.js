@@ -29,7 +29,7 @@ const VUOTO_PER_STATO = {
   Tutte: 'Nessuna segnalazione.',
 };
 export function fraseVuoto(f) {
-  if (f.passate) return 'Nessuna segnalazione passata da te è ancora aperta.';
+  if (f.passate) return 'Nessuna segnalazione aperta passata da te.';
   const soloStato = !f.commessa && !f.tocca && !f.alloggio;
   return (soloStato && VUOTO_PER_STATO[f.stato]) || 'Nessuna segnalazione con questi filtri.';
 }

@@ -7,10 +7,10 @@
 // PREVISIONE, scritta prima di girarlo (sulla 0.63.0 di partenza la Home da PC
 // ha solo «Tocca a te» e «Aperte nei tuoi cantieri», in una colonna: rosso):
 //  1  Capo Prova (supervisiona, con molte cose) a 1920: due colonne. A sinistra
-//     «Tocca a te» con 8 righe su 11 e «Vedi tutte (11)» che apre l'elenco
+//     «Segnalazioni che toccano a te» con 8 righe su 11 e «Vedi tutte» che apre l'elenco
 //     filtrato su «Tocca a te», poi «Fatture da validare» con la fattura girata
-//     a sé; a destra «Segnalazioni che hai passato» (1, «ce l'ha Operaio Uno»),
-//     «Fatture che hai girato» (2, «ce l'ha Operaio Uno») e «Aperte nei tuoi
+//     a sé; a destra «Segnalazioni che hai passato» (1, «tocca a Operaio Uno»),
+//     «Fatture che hai girato» (2, «girata a Operaio Uno») e «Aperte nei tuoi
 //     cantieri». Niente «Niente tocca a te»;
 //  1b «Vedi tutte» delle segnalazioni passate porta a `passate=me`: l'elenco ha
 //     solo quelle, «Passate da te» acceso; «Tocca a te» lo spegne;
@@ -19,7 +19,7 @@
 //     hai girato» (non supervisiona) e il server gli ha dato solo le sue girate;
 //     il clic su una fattura apre la sua scheda;
 //  3  Operaio Uno passa la segnalazione a Operaio Due: in Home di Uno compare
-//     fra le «Segnalazioni che hai passato» («ce l'ha Operaio Due»); in Home di
+//     fra le «Segnalazioni che hai passato» («tocca a Operaio Due»); in Home di
 //     Capo Prova non c'è più (l'ultimo passo non è suo);
 //  4  Operaio Tre (niente): «Niente tocca a te» e «Aperte nei tuoi cantieri»,
 //     nessun altro riquadro;
@@ -223,16 +223,16 @@ module.exports = {
       const c1 = await leggiHome(C);
       registro.dice('Capo', c1);
       registro.controlla('due colonne', c1.due);
-      registro.controlla('«Tocca a te» con 8 righe su 11 e «Vedi tutte (11)» verso l\'elenco filtrato',
-        c1.tocca && c1.tocca.righe.length === 8 && c1.tocca.tutte && c1.tocca.tutte.testo === 'Vedi tutte (11)' && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.righe.length, c1.tocca.tutte]));
+      registro.controlla('«Segnalazioni che toccano a te» con 8 righe su 11 e «Vedi tutte» verso l\'elenco filtrato',
+        c1.tocca && c1.tocca.titolo === 'Segnalazioni che toccano a te 11' && c1.tocca.righe.length === 8 && c1.tocca.tutte && c1.tocca.tutte.testo === 'Vedi tutte' && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.righe.length, c1.tocca.tutte]));
       registro.controlla('a sinistra «Tocca a te», poi «Fatture da validare»', c1.ordineSinistra.join(',') === 'tocca-a-te,fatture-da-validare', c1.ordineSinistra.join(','));
       registro.controlla('«Fatture da validare 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Fatture da validare 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
       registro.controlla('a destra «Segnalazioni che hai passato», «Fatture che hai girato», «Aperte nei tuoi cantieri»',
         c1.ordineDestra.join(',') === 'segnalazioni-passate,fatture-girate,aperte-nei-cantieri', c1.ordineDestra.join(','));
-      registro.controlla('«Segnalazioni che hai passato 1», «ce l\'ha Operaio Uno»',
-        c1.passate && c1.passate.titolo === 'Segnalazioni che hai passato 1' && /Piastrella da sostituire.*ce l'ha Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
-      registro.controlla('«Fatture che hai girato 2», tutte e due «ce l\'ha Operaio Uno», con «da oggi»',
-        c1.girate && c1.girate.titolo === 'Fatture che hai girato 2' && c1.girate.righe.every(r => /ce l'ha Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
+      registro.controlla('«Segnalazioni che hai passato 1», «tocca a Operaio Uno»',
+        c1.passate && c1.passate.titolo === 'Segnalazioni che hai passato 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
+      registro.controlla('«Fatture che hai girato 2», tutte e due «girata a Operaio Uno», con «da oggi»',
+        c1.girate && c1.girate.titolo === 'Fatture che hai girato 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
       registro.controlla('niente «Niente tocca a te»', !c1.niente);
       await guarda(C, '01-molte-cose', 1920, 1080);
       await guarda(C, '01-molte-cose', 1536, 864);
@@ -252,7 +252,7 @@ module.exports = {
         const a = d.querySelector('.rie-tutte');
         return a ? `${a.textContent.trim()} ${a.getAttribute('href')}` : '';
       });
-      registro.controlla('con 9 passate: «Vedi tutte (9)» verso #/segnalazioni/cantiere?c=&passate=me', tutteHref === 'Vedi tutte (9) #/segnalazioni/cantiere?c=&passate=me', tutteHref);
+      registro.controlla('con 9 passate: «Vedi tutte» verso #/segnalazioni/cantiere?c=&passate=me', tutteHref === 'Vedi tutte #/segnalazioni/cantiere?c=&passate=me', tutteHref);
       await C.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=&passate=me`);
       await C.pagina.waitForSelector('#pc-passate', { timeout: 15000 });
       await C.pagina.waitForTimeout(300);
@@ -300,8 +300,8 @@ module.exports = {
       registro.controlla('passaggio accettato', passo.stato === 200, JSON.stringify(passo));
       await apriHome(U, ['#segnalazioni-passate']);
       const u2 = await leggiHome(U);
-      registro.controlla('in Home di Uno: «Segnalazioni che hai passato 1», «ce l\'ha Operaio Due»; niente più in «Tocca a te»',
-        u2.passate && u2.passate.titolo === 'Segnalazioni che hai passato 1' && /ce l'ha Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
+      registro.controlla('in Home di Uno: «Segnalazioni che hai passato 1», «tocca a Operaio Due»; niente più in «Tocca a te»',
+        u2.passate && u2.passate.titolo === 'Segnalazioni che hai passato 1' && /tocca a Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
       // La Home di Capo rilegge l'elenco solo dopo un minuto: si ricarica la pagina.
       await C.pagina.evaluate(() => sessionStorage.clear());
       const c3ok = await attendi(async () => {
