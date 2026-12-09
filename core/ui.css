@@ -1045,7 +1045,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
    che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
 .scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
-.scheda-oggi .coda-cantiere { display: block; font-size: 1.0625rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scheda-oggi .coda-cantiere { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 1.0625rem; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; }
 .scheda-oggi .coda-sotto { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); }
 .scheda-oggi .badge {
   min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;

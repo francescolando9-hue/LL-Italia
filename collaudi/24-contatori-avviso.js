@@ -300,6 +300,12 @@ module.exports = {
       const me = await motivoErrore(pagina);
       registro.controlla('caso 5 · Bolle: il motivo dell\'errore si legge intero e nel colore degli errori',
         me.testo === LUNGO && me.intero && me.colore, JSON.stringify(me));
+      // Designer, 09/12 01:31 (punto 3): il cantiere va a capo, al massimo due righe, poi «…».
+      const cant = await pagina.$eval('#sezione-coda .coda-cantiere', e => {
+        const s = getComputedStyle(e);
+        return { clamp: s.webkitLineClamp, spazi: s.whiteSpace };
+      });
+      registro.controlla('caso 5 · il cantiere della riga va a capo fino a due righe', cant.clamp === '2' && cant.spazi !== 'nowrap', JSON.stringify(cant));
     }
 
     registro.titolo('Caso 6 · Foto · due in coda e uno in errore, tutti da più di 10 minuti');
