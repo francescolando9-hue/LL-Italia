@@ -41,6 +41,21 @@ export const ETICHETTE_RUOLI = {
 // Un ruolo che dipende da un modulo spento è grigio e non si tocca (§1C).
 const SERVONO = { firma: ['bolle', 'foto'], apre: ['segnalazioni'], riceve: ['segnalazioni'], coordina: ['segnalazioni'], todo: ['segnalazioni'], amministra: [] };
 const FRASE_RETE = 'Non salvato: serve la connessione. Riprova.';
+// GE6 (testi decisi, 08/12/2026 23:38): il legame fra moduli e ruoli detto a
+// parole. «Può: …» elenca ciò che i ruoli accesi permettono davvero, cioè con
+// il loro modulo acceso; un ruolo grigio dice quale modulo gli serve.
+const VERBI_RUOLI = {
+  firma: 'firmare bolle e foto', apre: 'aprire segnalazioni', riceve: 'ricevere segnalazioni', coordina: 'riaprire segnalazioni', todo: 'ricevere i to do', amministra: 'amministrare l\'app',
+};
+const ruoloSenzaModulo = (r, moduli) => SERVONO[r].length > 0 && !SERVONO[r].some(m => moduli.includes(m));
+const elencoIt = v => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} e ${v[v.length - 1]}`);
+export function frasePuo(p) {
+  const verbi = Object.keys(VERBI_RUOLI).filter(r => p.ruoli.includes(r) && !ruoloSenzaModulo(r, p.moduli)).map(r => VERBI_RUOLI[r]);
+  return verbi.length ? `Può: ${elencoIt(verbi)}` : '';
+}
+export function fraseServeModulo(r) {
+  return SERVONO[r].length ? `Serve il modulo ${SERVONO[r].map(m => ETICHETTE_MODULI[m]).join(' o ')}` : '';
+}
 // Prova a occhi nuovi, rilievi 68 e 69: le differenze dette dove si sceglie.
 // Servizio: chi non compare fra i nomi a cui passare una segnalazione né fra le
 // persone della validazione (funzioni/src/identita.js e validazione.js).
@@ -327,9 +342,10 @@ export async function vistaGestione(el) {
   }
 
   // --- Una persona aperta
-  function interruttore(gruppo, chiave, etichetta, acceso, spento = false) {
+  function interruttore(gruppo, chiave, etichetta, acceso, spento = false, sotto = '') {
     return `<div class="g-interruttore-riga" data-riga="${gruppo}-${chiave}">
       <label class="g-interruttore${spento ? ' g-spento' : ''}"><input type="checkbox" aria-label="${h(etichetta)}" data-gruppo="${gruppo}" data-chiave="${h(chiave)}"${acceso ? ' checked' : ''}${spento ? ' disabled' : ''}><span class="g-nome">${h(etichetta)}</span><span class="g-salvato nascosto">${SPUNTA}Salvato</span></label>
+      ${sotto ? `<p class="g-serve tenue">${h(sotto)}</p>` : ''}
       <div class="g-esito-riga"></div>
     </div>`;
   }
@@ -348,11 +364,13 @@ export async function vistaGestione(el) {
   function dentroPersona(p) {
     const moduli = Object.keys(ETICHETTE_MODULI).map(m => interruttore('moduli', m, ETICHETTE_MODULI[m], p.moduli.includes(m), !p.attiva)).join('');
     const ruoli = Object.keys(ETICHETTE_RUOLI).map(r => {
-      const manca = SERVONO[r].length > 0 && !SERVONO[r].some(m => p.moduli.includes(m));
-      return interruttore('ruoli', r, ETICHETTE_RUOLI[r], p.ruoli.includes(r), manca || !p.attiva);
+      const manca = ruoloSenzaModulo(r, p.moduli);
+      return interruttore('ruoli', r, ETICHETTE_RUOLI[r], p.ruoli.includes(r), manca || !p.attiva, manca ? fraseServeModulo(r) : '');
     }).join('');
     const disp = p.dispositivi.length ? p.dispositivi.map(rigaDispositivo).join('') : '<p class="tenue">Nessun dispositivo.</p>';
+    const puo = frasePuo(p);
     return `<div class="g-persona" data-persona="${h(p.id)}">
+      ${puo ? `<p class="g-puo tenue">${h(puo)}</p>` : ''}
       <div class="g-sezione"><h3>Moduli</h3>${moduli}</div>
       <div class="g-sezione"><h3>Ruoli</h3><p class="aiuto tenue g-ruoli-aiuto">${FRASE_MODULI_RUOLI}</p>${ruoli}</div>
       <div class="g-sezione g-sezione-intera"><h3>Dispositivi</h3>${disp}${invitoPersona(p)}</div>

@@ -104,6 +104,8 @@
 .g-interruttore input:disabled { cursor: default; }
 .g-interruttore input:disabled::before { border-color: var(--app-bordo-scheda); background: var(--app-divisorio); }
 .g-interruttore .g-nome { flex: 1; }
+.g-puo { margin: 0 0 12px; font-size: 15px; color: var(--app-testo-2); }
+.g-serve { margin: 4px 0 0; font-size: 15px; color: var(--app-testo-2); }
 .g-interruttore.g-spento { color: var(--app-testo-2); cursor: default; }
 .g-salvato { font-size: 0.9rem; font-weight: 600; color: var(--app-testo-2); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .g-salvato .spunta-ok { width: 16px; height: 16px; }

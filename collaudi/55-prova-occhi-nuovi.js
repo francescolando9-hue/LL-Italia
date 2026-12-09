@@ -672,6 +672,19 @@ module.exports = {
       md.enumerateDevices = vero;
       return { senza, con, errore };
     });
+    const ge6 = await n.evaluate(async () => {
+      const m = await import('./core/gestione.js');
+      if (!m.frasePuo) return null;
+      return [
+        m.frasePuo({ moduli: ['bolle', 'segnalazioni'], ruoli: ['firma', 'apre', 'riceve'] }),
+        m.frasePuo({ moduli: ['bolle'], ruoli: ['firma', 'apre'] }),
+        m.frasePuo({ moduli: [], ruoli: ['apre'] }),
+        m.fraseServeModulo('apre'), m.fraseServeModulo('firma'), m.fraseServeModulo('amministra'),
+      ];
+    });
+    registro.controlla('GE6: «Può: …» solo coi ruoli il cui modulo è acceso; «Serve il modulo …» sotto il ruolo grigio',
+      JSON.stringify(ge6) === JSON.stringify(['Può: firmare bolle e foto, aprire segnalazioni e ricevere segnalazioni', 'Può: firmare bolle e foto', '',
+        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '']), JSON.stringify(ge6));
     registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
 
     // --- Console ---------------------------------------------------------------------------
