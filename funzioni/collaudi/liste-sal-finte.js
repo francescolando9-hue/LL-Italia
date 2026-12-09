@@ -43,6 +43,7 @@ export const MOTIVO_SOSPESO = [
   ...Array.from({ length: 24 }, (_, i) => `- voce di prova ${i + 1}: dichiarati ${(i + 1) * 10} m² a 12,50 €/m², nel listino di prova 12,00 €/m²; differenza ${(i + 1) * 5} €.`),
   '',
   'Scelte possibili: 1) il fornitore manda il foglio col cantiere; 2) si assegna a mano la commessa; 3) si scarta il foglio.',
+  'Da decidere: (1) si chiede al fornitore il foglio col cantiere (2) si assegna a mano la commessa MNG (3) si scarta il foglio',
   'Fine del resoconto di prova.',
 ].join('\n');
 export const CHIAVE_EMESSO = 'FornitoreProvaAlfa/202611161000ConteggioProva0.xlsx|SNZ2.2';
@@ -154,6 +155,9 @@ function valuta(espr, riga) {
     const parti = dividi(s, op);
     if (parti.length > 1) return op === ' or ' ? parti.some(p => valuta(p, riga)) : parti.every(p => valuta(p, riga));
   }
+  // Un sì/no: `Campo eq 1` (o 0), come lo scrive src/liste-sal.js per `Aperta`.
+  const b = /^([A-Za-z_]+)\s+eq\s+([01])$/.exec(s);
+  if (b) return (riga[b[1]] === true || riga[b[1]] === 1) === (b[2] === '1');
   const m = /^([A-Za-z_]+)\s+eq\s+'((?:[^']|'')*)'$/.exec(s);
   if (!m) throw Object.assign(new Error(`filtro non capito: ${s}`), { stato: 400 });
   return String(riga[m[1]] ?? '') === m[2].replace(/''/g, "'");
@@ -166,6 +170,9 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     scritturaNegata: '', // nome di una lista che rifiuta le scritture
     senza: null, // { lista, colonna } tolta
     pagina: 500,
+    // Le colonne della decisione dei Sospeso in RichiesteGiroSalProva (dalla
+    // 0.63.1): finché non ci sono, la decisione non si scrive.
+    decisione: false,
   };
   let prossimoId = 10000;
   async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
@@ -176,7 +183,8 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     const [, lista, cosa] = m;
     if (!dati[lista]) throw Object.assign(new Error(`SharePoint GET 404 lista ${lista}`), { stato: 404 });
     if (stato.negata === lista) throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
-    const cols = colonne[lista].filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
+    const cols = [...colonne[lista], ...(stato.decisione && lista === 'RichiesteGiroSalProva' ? ['Scelta', 'TestoScelta', 'Nota'] : [])]
+      .filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
     if (cosa === 'fields') return { value: cols.map(c => ({ InternalName: c })) };
     if (metodo === 'POST') {
       if (stato.scritturaNegata === lista) throw Object.assign(new Error('SharePoint POST 403'), { stato: 403 });

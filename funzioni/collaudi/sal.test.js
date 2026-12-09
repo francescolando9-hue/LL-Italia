@@ -357,13 +357,17 @@ test('sospese ed emessi: chi supervisiona vede tutto, dal più recente', async (
   const env = await ambiente();
   const s = await env.chiedi(env.A, 'sospese');
   assert.equal(s.stato, 200, JSON.stringify(s.corpo));
-  assert.deepEqual([s.corpo.righe.length, s.corpo.aperte, s.corpo.supervisiona], [4, 3, true]);
+  // Le aperte si filtrano sul server (revisore, 0.63.1): senza `chiuse`, 3.
+  assert.deepEqual([s.corpo.righe.length, s.corpo.aperte, s.corpo.supervisiona], [3, 3, true]);
+  assert.ok(letture(env.finte, 'RigheSospeseSalProva').some(i => decodeURIComponent(i).includes('Aperta eq 1')));
+  const conChiuse = await env.chiedi(env.A, 'sospese', { chiuse: true });
+  assert.deepEqual([conChiuse.corpo.righe.length, conChiuse.corpo.aperte], [4, 3]);
   const uno = s.corpo.righe.find(x => x.id === 'RS-PROVA-001');
   assert.equal(uno.motivo, MOTIVO_SOSPESA);
   assert.equal(uno.chiaveConteggio, CHIAVE_A);
   assert.equal(uno.importo, 250);
   assert.ok(uno.proposta.includes('\n'));
-  assert.equal(s.corpo.righe.find(x => x.id === 'RS-PROVA-002').aperta, false);
+  assert.equal(conChiuse.corpo.righe.find(x => x.id === 'RS-PROVA-002').aperta, false);
   const m = await env.chiedi(env.A, 'emessi');
   assert.equal(m.stato, 200, JSON.stringify(m.corpo));
   assert.deepEqual(m.corpo.sal.map(x => x.id), ['202612011200SalProvaBeta1', '202611201200SalProvaAlfa2', '202610151200SalProvaAlfa1']);
@@ -415,5 +419,64 @@ test('lista delle sospese negata: la sua vista dà l\'errore, il resto del SAL n
   assert.equal(sc.corpo.emessi.length, 0);
   env.finte.stato.negata = '';
   const v = await env.chiedi(env.A, 'verifica');
-  assert.deepEqual([v.corpo.verifiche.sospese, v.corpo.verifiche.emessi], [{ ok: true, righe: 4 }, { ok: true, righe: 3 }]);
+  assert.deepEqual([v.corpo.verifiche.sospese, v.corpo.verifiche.emessi], [{ ok: true, righe: 3 }, { ok: true, righe: 3 }]);
+});
+
+// --- Bug della 0.63.0 e decisione dei Sospeso (0.63.1) ------------------------------
+// PREVISIONE, scritta prima di girarlo:
+//   - «Va bene» due volte di fila sulla stessa riga, con idEvento diversi: la
+//     seconda risponde `gia` e nella lista c'è UNA validazione; «Non va bene» dopo
+//     si scrive (esito diverso);
+//   - le scelte del Sospeso dal resoconto: 3, «(2) si assegna a mano la commessa MNG»;
+//   - scheda del Sospeso a chi supervisiona: 3 scelte, attiva false finché la lista
+//     non ha le colonne, puoDecidere false; `decidi` 409 decisione_non_attiva e
+//     NESSUNA scrittura;
+//   - con le colonne: `decidi` scelta 2 scrive DecisioneSospeso / Nuova con Scelta 2
+//     e il testo; ripetuta: `gia`, sempre una riga; la scheda dice la richiesta aperta;
+//   - chi lavora: 403; scelta 9: 400; un conteggio Verificato: 409 conteggio_non_sospeso.
+test('doppio tocco su «Va bene»: una sola validazione', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const riga = `${CHIAVE_A}|3`;
+  const uno = await env.chiedi(env.V1, 'valida', { chiave: riga, esito: 'Va bene', idEvento: uuid() });
+  const due = await env.chiedi(env.V1, 'valida', { chiave: riga, esito: 'Va bene', idEvento: uuid() });
+  assert.deepEqual([uno.stato, due.stato, Boolean(due.corpo.gia)], [200, 200, true]);
+  const diRiga = () => env.finte.dati.ValidazioniSalProva.filter(x => x.ChiaveRiga === riga).length;
+  assert.equal(diRiga(), 1);
+  const tre = await env.chiedi(env.V1, 'valida', { chiave: riga, esito: 'Non va bene', nota: 'ci ho ripensato', idEvento: uuid() });
+  assert.deepEqual([tre.stato, Boolean(tre.corpo.gia), diRiga()], [200, false, 2]);
+});
+
+test('decisione di un Sospeso: scelte dal resoconto, solo con le colonne, una richiesta aperta', async () => {
+  const env = await ambiente();
+  const { scelteDi } = await import('../src/sal.js');
+  const scelte = scelteDi(MOTIVO_SOSPESO);
+  assert.equal(scelte.length, 3);
+  assert.deepEqual(scelte[1], { n: 2, testo: 'si assegna a mano la commessa MNG' });
+  const s0 = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_SOSPESO });
+  assert.equal(s0.stato, 200, JSON.stringify(s0.corpo));
+  assert.deepEqual([s0.corpo.sospeso.scelte.length, s0.corpo.sospeso.attiva, s0.corpo.sospeso.puoDecidere], [3, false, false]);
+  const no = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 2 });
+  assert.deepEqual([no.stato, no.corpo.esito], [409, 'decisione_non_attiva']);
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
+  env.finte.stato.decisione = true;
+  env.finte.stato.richieste.length = 0;
+  // La lista dei campi si rilegge dopo dieci minuti.
+  orologio += 11 * 60 * 1000;
+  const ok = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 2, nota: 'come detto al telefono' });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  const r = env.finte.dati.RichiesteGiroSalProva;
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].Title, r[0].Tipo, r[0].Scelta, r[0].TestoScelta, r[0].Nota, r[0].Stato],
+    [CHIAVE_SOSPESO, 'DecisioneSospeso', 2, 'si assegna a mano la commessa MNG', 'come detto al telefono', 'Nuova']);
+  const ancora = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 1 });
+  assert.deepEqual([ancora.stato, Boolean(ancora.corpo.gia), r.length], [200, true, 1]);
+  const s1 = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_SOSPESO });
+  assert.deepEqual([s1.corpo.sospeso.attiva, s1.corpo.sospeso.puoDecidere, s1.corpo.sospeso.richiesta.stato], [true, false, 'Nuova']);
+  assert.equal((await env.chiedi(env.V1, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 1 })).stato, 403);
+  env.finte.dati.RichiesteGiroSalProva.length = 0;
+  const nove = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 9 });
+  assert.deepEqual([nove.stato, nove.corpo.campo], [400, 'scelta']);
+  const ver = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_A, scelta: 1 });
+  assert.deepEqual([ver.stato, ver.corpo.esito], [409, 'conteggio_non_sospeso']);
 });

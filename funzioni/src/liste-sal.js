@@ -54,6 +54,8 @@ export const CAMPI = {
   // `RichiestaDa` è di tipo persona (utente di Microsoft 365): l'app non la
   // scrive, perché le persone dell'app non sono utenti del sito. Chi ha
   // chiesto resta nel registro della funzione (punto aperto nel ritorno).
+  // Le colonne della decisione dei Sospeso (CAMPI_DECISIONE) non si leggono:
+  // finché non esistono, leggerle romperebbe anche la bozza.
   richieste: ['ID', 'Title', 'Tipo', 'Richiesta', 'Stato', 'Esito'],
   sospese: ['ID', 'Title', 'Fornitore', 'Commessa', 'Conteggio', 'ChiaveConteggio', 'RigaConteggio', 'Importo', 'Motivo', 'PropostaRun',
     'Decisione', 'DettaglioDecisione', 'Esito', 'Aperta', 'UltimoGiro'],
@@ -72,7 +74,13 @@ export const ESITI_RIGA = ['Verde', 'Giallo', 'Rosso'];
 export const FONTI_PREZZO = ['ListinoFirmato', 'SchedaFornitore', 'Modello', 'Nessuno'];
 export const ESITI_VALIDAZIONE = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const STATI_RICHIESTA = ['Nuova', 'Presa', 'Fatta', 'Rifiutata', 'Errore'];
-export const GENERI_SAL = ['Lavori', 'Noleggio', 'Finale', 'Svincolo'];
+// La decisione di un conteggio Sospeso dall'app (dalla 0.63.1; formato di SAL ·
+// Responsabile, 10/12/2026): in RichiesteGiroSal Tipo «DecisioneSospeso» con tre
+// colonne nuove. Finché la lista non le ha, la decisione non si scrive: le
+// altre richieste (PreparaBozza) continuano come prima.
+export const TIPI_RICHIESTA = ['PreparaBozza', 'DecisioneSospeso'];
+export const CAMPI_DECISIONE = ['Scelta', 'TestoScelta', 'Nota'];
+export const GENERI_SAL =['Lavori', 'Noleggio', 'Finale', 'Svincolo'];
 export const MOTIVI_SENZA_QUANTITA = ['non nel modello', 'modello parziale', 'posizione non certa'];
 export const NON_CERTO = 'N/D';
 
@@ -127,10 +135,12 @@ export function creaListeSal({
   }
 
   // Tutte le pagine di una lettura, fino a `massimo`. { righe, troncato }.
-  async function tutte(quale, { filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale] } = {}) {
+  async function tutte(quale, {
+    filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale], campi = CAMPI[quale],
+  } = {}) {
     await controllaCampi(quale);
     const primo = [
-      `$select=${CAMPI[quale].join(',')}`,
+      `$select=${campi.join(',')}`,
       ...(filtro ? [`$filter=${encodeURIComponent(filtro)}`] : []),
       `$orderby=${encodeURIComponent(ordine)}`,
       `$top=${Math.min(500, massimo)}`,
@@ -210,11 +220,20 @@ export function creaListeSal({
     richiesteUltime: () => tutte('richieste'),
     // Le righe sospese e i SAL emessi (dalla 0.63.1): tutte le più recenti, o
     // quelle agganciate a questi conteggi (indice ChiaveConteggio).
-    righeSospese: () => tutte('sospese'),
+    // Le aperte si filtrano sul server (indice su `Aperta`): il registro non
+    // cancella mai e le aperte sono spesso le più vecchie (revisore, 0.63.1).
+    righeSospese: ({ chiuse = false } = {}) => tutte('sospese', chiuse ? {} : { filtro: 'Aperta eq 1' }),
+    // Solo quante sono aperte (per la Home): una colonna, niente note lunghe.
+    contaSospeseAperte: async () => (await tutte('sospese', { filtro: 'Aperta eq 1', campi: ['ID'] })).righe.length,
     sospesePer: chiavi => perChiavi('sospese', 'ChiaveConteggio', chiavi),
     salEmessi: () => tutte('emessi'),
     emessiPer: chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi),
     scriviValidazione: campi => scrivi('validazioni', campi),
     scriviRichiesta: campi => scrivi('richieste', campi),
+    // RichiesteGiroSal ha già le colonne della decisione dei Sospeso?
+    decisioneAttiva: async () => {
+      await controllaCampi('richieste');
+      return CAMPI_DECISIONE.every(x => campiLetti.richieste.presenti.has(x));
+    },
   };
 }
