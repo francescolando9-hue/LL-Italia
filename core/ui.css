@@ -1054,13 +1054,13 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .scheda-oggi .badge::before { display: inline-block; width: 16px; margin-right: 4px; font-weight: 600; text-align: center; }
 .scheda-oggi .badge-inviata::before { content: '✓'; color: var(--app-ok); }
 .scheda-oggi .badge-coda::before, .scheda-oggi .badge-invio::before { content: '!'; color: var(--app-attesa); }
-.scheda-oggi .badge-errore { color: var(--app-errore-testo); font-weight: 600; }
+.scheda-oggi .badge-errore { color: var(--app-distruttivo); font-weight: 600; }
 .scheda-oggi .badge-errore::before { content: '!'; }
 .scheda-oggi .bolle-azioni .btn, .scheda-oggi .foto-azioni .btn { min-height: 56px; }
 /* Il motivo dell'errore si legge intero, nei due moduli (collaudo da telefono,
    09/12: in Bolle era troncato, in Foto senza stile). */
 #sezione-coda.scheda-oggi .errore-msg {
-  color: var(--app-errore-testo); font-size: 0.9375rem; font-weight: 400;
+  color: var(--app-distruttivo); font-size: 0.9375rem; font-weight: 400;
   white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
 }
 /* «Apri le impostazioni» va su due righe invece di stringere la colonna del

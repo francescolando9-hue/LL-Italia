@@ -865,7 +865,8 @@ async function ridisegna() {
     : '';
 
   const azioni = radice.querySelector('#coda-azioni');
-  azioni.innerHTML = inErrore.length > 0
+  // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).
+  azioni.innerHTML = inErrore.some(r => rigaErrore(r, { modulo: 'foto' }).comando === 'riprova')
     ? '<button id="riprova-tutti" class="btn btn-secondario btn-piccolo">Riprova tutti</button>'
     : '';
   const riprovaTutti = azioni.querySelector('#riprova-tutti');

@@ -36,7 +36,7 @@ async function motivoErrore(pagina) {
   return pagina.$eval('#sezione-coda .errore-msg', e => {
     const s = getComputedStyle(e);
     const prova = document.createElement('span');
-    prova.style.color = 'var(--app-errore-testo)';
+    prova.style.color = 'var(--app-distruttivo)';
     e.append(prova);
     const atteso = getComputedStyle(prova).color;
     prova.remove();
@@ -310,6 +310,27 @@ module.exports = {
         return { clamp: s.webkitLineClamp, spazi: s.whiteSpace };
       });
       registro.controlla('caso 5 · il cantiere della riga va a capo fino a due righe', cant.clamp === '2' && cant.spazi !== 'nowrap', JSON.stringify(cant));
+      registro.controlla('caso 5 · «Riprova tutti» c\'è: la riga ha «Riprova»', Boolean(await pagina.$('#riprova-tutti')));
+      // Designer, 09/12 01:53 (DESIGN.md riga 902): in scuro il motivo è rosso
+      // (app-distruttivo, #FF8A91), non quasi bianco (app-errore-testo).
+      await pagina.evaluate(() => window.temaApp && window.temaApp.imposta('scuro'));
+      await pagina.waitForTimeout(300);
+      const scuro = await pagina.$eval('#sezione-coda .errore-msg', e => getComputedStyle(e).color);
+      await pagina.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
+      registro.controlla('caso 5 · in scuro il motivo è rosso #FF8A91', scuro === 'rgb(255, 138, 145)', scuro);
+    }
+
+    registro.titolo('Caso 5b · Bolle · un solo errore che non si risolve riprovando');
+    await conRetiSpente('bolle', [{ stato: 'errore', tentativi: 1, ultimoErrore: 'Endpoint non configurato: apri le impostazioni del modulo', creatoMinutiFa: 40, accodatoMinutiFa: 2 }]);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('#lista-coda li').length === 1, 'riga in coda', 10000);
+    {
+      const r = await pagina.evaluate(() => ({
+        tutti: Boolean(document.querySelector('#riprova-tutti')),
+        frase: (document.querySelector('#sezione-coda .errore-msg') || {}).textContent,
+        comando: [...document.querySelectorAll('#lista-coda li a.btn, #lista-coda li button')].map(b => b.textContent.trim()).join('|'),
+      }));
+      registro.controlla('caso 5b · niente «Riprova tutti»; la riga dice «Bolle non è collegato…» con «Apri le impostazioni»',
+        !r.tutti && r.frase === 'Bolle non è collegato: apri le impostazioni.' && r.comando === 'Apri le impostazioni', JSON.stringify(r));
     }
 
     registro.titolo('Caso 6 · Foto · due in coda e uno in errore, tutti da più di 10 minuti');
