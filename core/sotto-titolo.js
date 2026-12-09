@@ -13,11 +13,18 @@ function vista() {
   return document.getElementById('vista');
 }
 
+// Ordine fisso (revisione D, 3), qualunque sia l'ordine d'arrivo: prima lo
+// stato del modulo («non collegato»), poi il fatto appena successo (la conferma).
+function peso(nodo) {
+  return nodo.classList && nodo.classList.contains('non-collegato') ? 0 : 1;
+}
+
 function colloca() {
   const v = vista();
   if (!v || !v.parentNode) return;
   const titolo = v.querySelector(':scope > .titolo-pagina');
   let dopo = titolo;
+  tenuti.sort((a, b) => peso(a) - peso(b));
   for (const nodo of tenuti) {
     if (dopo) {
       if (dopo.nextElementSibling !== nodo) dopo.after(nodo);
