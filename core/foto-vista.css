@@ -25,9 +25,11 @@
 .segn-mini-attesa { color: var(--app-testo-2); font-size: 1.4rem; cursor: default; }
 .segn-mini-errore {
   cursor: default;
-  padding: 6px;
-  font-size: 0.875rem;
-  line-height: 1.2;
+  /* La frase intera dentro il riquadro di 96×96 (collaudo mobile 0.62.0:
+     a 0.875rem era alta 113 px e si tagliava). */
+  padding: 4px;
+  font-size: 0.72rem;
+  line-height: 1.15;
   text-align: center;
   color: var(--app-attesa-testo);
   background: var(--app-attesa-fondo);

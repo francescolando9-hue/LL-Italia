@@ -947,6 +947,8 @@ function creaScheda(radice, c, {
       b.addEventListener('click', () => {
         scelto = b.dataset.esito;
         for (const x of scelte.querySelectorAll('[role="radio"]')) x.setAttribute('aria-checked', String(x === b));
+        // Con «Non va bene» la nota serve (R60): il segnaposto non la dice «Facoltativa» (collaudo mobile 0.62.0).
+        if (nota) nota.placeholder = scelto === 'Non va bene' ? 'Obbligatoria' : 'Facoltativa';
         pulisci('#sf-scelte-errore', scelte);
         nuovo();
       });

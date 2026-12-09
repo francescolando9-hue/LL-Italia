@@ -42,7 +42,7 @@ export function vistaImpostazioniBolle(el) {
           <label for="conserva">Foto inviate da conservare (ultime N)</label>
           <input id="conserva" type="number" inputmode="numeric" min="0" step="1"
                  value="${impostazioni.conservaUltime}">
-          <p class="aiuto tenue">Le foto confermate dal server oltre le ultime N vengono eliminate dal dispositivo.</p>
+          <p class="aiuto tenue">Le foto arrivate in ufficio oltre le ultime N vengono eliminate dal dispositivo.</p>
         </div>
         <button class="btn btn-primario" type="submit">Salva</button>
       </form>

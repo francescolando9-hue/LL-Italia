@@ -79,6 +79,27 @@ module.exports = {
     registro.controlla('to do con 500: «Il servizio non risponde: riparte da sola.», la riga del to do nel tecnico',
       todo.f === 'Il servizio non risponde: riparte da sola.' && /errore_scrittura_task/.test(todo.tf) && /500/.test(todo.tf), JSON.stringify(todo));
     registro.controlla('to do con 400: «Non accettata: avvisa Francesco.»', todo.g === 'Non accettata: avvisa Francesco.', todo.g);
+    // Collaudo mobile 0.62.0: la frase della miniatura in errore sta tutta nel riquadro (96×96).
+    const mini = await p.evaluate(async () => {
+      const vista = await import('./core/foto-vista.js');
+      if (!document.querySelector('link[href$="core/foto-vista.css"]')) {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = './core/foto-vista.css';
+        await new Promise(r => { l.onload = r; l.onerror = r; document.head.append(l); });
+      }
+      const box = document.createElement('div');
+      box.style.width = '96px';
+      box.innerHTML = vista.cellaMiniatura({ errore: 'errore_server', motivo: 'HTTP 502' });
+      document.body.append(box);
+      const s = box.firstElementChild;
+      s.style.width = '96px'; s.style.height = '96px';
+      const r = { alta: s.scrollHeight, riquadro: s.clientHeight, testo: s.textContent };
+      box.remove();
+      return r;
+    });
+    registro.controlla(`miniatura in errore: il testo (${mini.alta} px) sta nel riquadro (${mini.riquadro} px)`, mini.alta <= mini.riquadro, JSON.stringify(mini));
+    // Collaudo mobile 0.62.0: niente «server» nell'aiuto delle impostazioni di Bolle.
+    const impBolle = await (await fetch(`${app.indirizzo}/modules/bolle/vista-impostazioni.js`)).text();
+    registro.controlla('impostazioni di Bolle: l\'aiuto delle foto da conservare senza «server»', !/confermate dal server/.test(impBolle), '');
     // Revisore 0.62.0, bloccante 3: «ad» anche in «Già girata».
     const giaGirata = await p.evaluate(async () => (await import('./modules/stato-fatture/servizio.js')).fraseCorta({ caso: 'gia_girata', persona: 'Andrea Inventato', giratoIl: '2026-12-01' }));
     registro.controlla('«Già girata ad Andrea Inventato il 01/12/2026.»', String(giaGirata).startsWith('Già girata ad Andrea Inventato il 01/12/2026'), String(giaGirata));

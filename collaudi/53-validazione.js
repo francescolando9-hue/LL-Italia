@@ -379,7 +379,12 @@ module.exports = {
     registro.controlla('«Non va bene» con la nota vuota: la frase sotto la nota, niente salvato (R60)',
       (await testo(G.pagina, '#sf-nota-errore')).trim() === 'Scrivi nella nota cosa non va.' && vfinta.stato.righe.length === 2 && !/Validazione salvata/.test(await testo(G.pagina, '#sf-valida-fatto')),
       `${(await testo(G.pagina, '#sf-nota-errore')).trim()} · righe ${vfinta.stato.righe.length}`);
+    // Collaudo mobile 0.62.0: con «Non va bene» la nota non si dice «Facoltativa».
+    const segnaposto = await G.pagina.$eval('#sf-valida-nota', t => t.getAttribute('placeholder') || '');
+    registro.controlla('con «Non va bene» il segnaposto della nota non dice «Facoltativa»', segnaposto === 'Obbligatoria', segnaposto);
     await G.pagina.click('[data-esito="Da rivedere"]');
+    const segnaposto2 = await G.pagina.$eval('#sf-valida-nota', t => t.getAttribute('placeholder') || '');
+    registro.controlla('con «Da rivedere» torna «Facoltativa»', segnaposto2 === 'Facoltativa', segnaposto2);
     await G.pagina.fill('#sf-valida-nota', 'Il trasporto non era nel preventivo.');
     await G.pagina.click('#sf-valida-invia');
     await G.pagina.waitForFunction(() => /Validazione salvata\./.test((document.querySelector('#sf-valida-fatto') || {}).innerText || ''), null, { timeout: 20000 });

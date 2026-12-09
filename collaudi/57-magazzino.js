@@ -297,6 +297,9 @@ module.exports = {
     const negata = await testo(f, '.mg-avviso');
     registro.controlla('lettura negata: la frase nomina «i carichi», mai il nome della lista', /permesso di leggere i carichi/.test(negata) && !/Carichi/.test(negata), negata);
     // Regola 7 del Designer (revisore 0.62.0, punto 7): con «avvisa Francesco» nessun comando.
+    // Collaudo mobile 0.62.0 (N1 della prova): un titolo «Magazzino» solo, quello della shell.
+    const titoli = await f.$$eval('#vista h1', x => x.map(h => h.textContent.trim()));
+    registro.controlla('un titolo di pagina solo', titoli.length === 1 && titoli[0] === 'Magazzino', titoli.join(' | '));
     registro.controlla('lettura negata («avvisa Francesco»): niente «Riprova»', (await conta(f, '.mg-riprova')) === 0, `${await conta(f, '.mg-riprova')} pulsanti`);
     finte.stato.negata = '';
     // Punto 8 (testo del Designer, 09/12 10:09): riepilogo troncato.

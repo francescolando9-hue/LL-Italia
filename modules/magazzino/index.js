@@ -126,7 +126,7 @@ function vista(el, sotto, parametri) {
   if (pc) el.classList.add('vista-larga', 'vista-scorre');
   const [commessa, quale] = String(sotto || '').split('/');
   if (!registrato()) {
-    el.innerHTML = `<div class="mg-colonna"><h1 class="mg-titolo">Magazzino</h1>
+    el.innerHTML = `<div class="mg-colonna">
       <div class="avviso avviso-attenzione mg-avviso" data-caso="non_registrato"><span>${e(FRASE_SENZA_REGISTRAZIONE)}</span>
       <a class="btn btn-secondario btn-piccolo" href="#/impostazioni">Apri le impostazioni</a></div></div>`;
     return;
@@ -150,7 +150,6 @@ function vista(el, sotto, parametri) {
   }
   el.innerHTML = `
     <div class="mg-largo">
-      <h1 class="mg-titolo">Magazzino</h1>
       <div class="mg-testa">
         <label class="mg-filtro"><span class="mg-k">Cantiere</span>
           <select id="mg-cantiere" aria-label="Cantiere">
@@ -213,7 +212,6 @@ function sceltaCantiere(el, ancora) {
   const disegna = (riepilogo, avviso = '', troncato = false) => {
     el.innerHTML = `
       <div class="mg-colonna">
-        <h1 class="mg-titolo">Magazzino</h1>
         <div id="mg-esito">${avviso}</div>
         <section class="mg-scheda" aria-labelledby="mg-scegli">
           <div class="mg-scheda-testa"><h2 id="mg-scegli">Scegli il cantiere</h2></div>
