@@ -65,9 +65,11 @@ export const FRASI = {
 // Le liste con le parole di chi le usa, mai col nome della lista.
 export const NOMI_LISTE = {
   conteggi: 'i conteggi', righe: 'le righe dei conteggi', validazioni: 'le validazioni', richieste: 'le richieste di bozza',
+  sospese: 'le righe sospese', emessi: 'i SAL emessi',
 };
 const ELENCHI = {
   conteggi: 'l\'elenco dei conteggi', righe: 'l\'elenco delle righe', validazioni: 'l\'elenco delle validazioni', richieste: 'l\'elenco delle richieste di bozza',
+  sospese: 'l\'elenco delle righe sospese', emessi: 'l\'elenco dei SAL emessi',
 };
 // Il motivo per cui la bozza non si chiede, in parole (statoBozza in src/sal.js).
 export const MOTIVI_BOZZA = {

@@ -10,6 +10,8 @@
 // Pagine:
 //   #/sal                         l'elenco dei conteggi, coi filtri (cantiere e
 //                                 stato, anche dall'indirizzo: `?cantiere=…&stato=…`)
+//   #/sal/sospese, #/sal/sospesa, #/sal/emessi, #/sal/emesso
+//                                 righe sospese e SAL emessi (dalla 0.63.1, registri.js)
 //   #/sal/scheda?chiave=…         la scheda del conteggio: righe, confronti,
 //                                 validazione, «Gira a…», «Prepara la bozza»
 //
@@ -24,8 +26,15 @@ import { daPc } from '../../core/schermo.js';
 import {
   chiama, fraseDi, DA_RIPROVARE, MOTIVI_BOZZA, nuovoIdEvento,
 } from './servizio.js';
+import {
+  vistaSospese, vistaSospesa, vistaEmessi, vistaEmesso, schedeSal, bloccoCollegati,
+} from './registri.js';
 
 const ROTTA = '#/sal';
+// Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
+const REGISTRI = {
+  sospese: vistaSospese, sospesa: vistaSospesa, emessi: vistaEmessi, emesso: vistaEmesso,
+};
 
 // Lo stesso idEvento finché la stessa scrittura non ha una risposta del server:
 // un nuovo tentativo dopo un tempo scaduto non scrive due volte (revisore, 0.63.0).
@@ -139,6 +148,10 @@ function vista(el, sotto, parametri) {
     scheda(el, chiave, ancora, pc);
     return;
   }
+  if (sotto && REGISTRI[sotto]) {
+    REGISTRI[sotto](el, ancora, parametri && parametri.get ? parametri : new URLSearchParams());
+    return;
+  }
   if (sotto) { naviga(ROTTA, true); return; }
   elenco(el, ancora, pc, parametri);
 }
@@ -150,7 +163,7 @@ function elenco(el, ancora, pc, parametri) {
     cantiere: (parametri && parametri.get && parametri.get('cantiere')) || '',
     stato: (parametri && parametri.get && parametri.get('stato')) || '',
   };
-  el.innerHTML = '<div class="sal-largo"><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>';
+  el.innerHTML = `<div class="sal-largo">${schedeSal('conteggi')}<div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
   let dati = null;
   const disegna = () => {
@@ -287,6 +300,7 @@ function scheda(el, chiave, ancora, pc) {
         <div>
           ${bloccoGiri(sv, lavorabile)}
           ${sv ? bloccoBozza() : ''}
+          ${bloccoCollegati(dati)}
         </div>
       </div>
       <div class="sal-righe-testa"><h2>Righe del conteggio</h2>
@@ -564,6 +578,22 @@ export function righeHomeSal(dati, persona) {
   return { tocca: tocca.sort(perAttesa), girate: girate.sort(perAttesa) };
 }
 
+// Le righe sospese aperte, per chi supervisiona (consegna 0.63.1 §4): solo il
+// numero e il passaggio alla pagina; niente se sono zero o se la lista non si
+// legge (`sospeseAperte` null). Testi provvisori, al Designer.
+export function riquadroSospese(dati) {
+  const n = dati && dati.supervisiona ? dati.sospeseAperte : null;
+  if (typeof n !== 'number' || n <= 0) return '';
+  return `
+    <section class="rie-riquadro" id="sal-sospese-home">
+      <div class="rie-testa"><h2>Righe sospese del SAL <span class="rie-conta">${n}</span></h2></div>
+      <ul class="rie-elenco"><li><a class="rie-riga rie-normale" href="${ROTTA}/sospese" data-attesa="normale">
+        <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga sospesa aperta' : `${n} righe sospese aperte`}</span>
+          <span class="rie-sotto tenue">Da decidere, per fornitore</span></span>
+        <span class="rie-freccia" aria-hidden="true">›</span></a></li></ul>
+    </section>`;
+}
+
 async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   if (!pc || !visibile()) { el.innerHTML = ''; return false; }
   let dati;
@@ -584,7 +614,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
       righe: tocca.map(riga),
       tutteTesto: 'Vedi tutti',
-    });
+    }) + riquadroSospese(dati);
   } else if (zona === 'girato') {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-girati',

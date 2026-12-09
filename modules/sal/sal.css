@@ -132,3 +132,26 @@
   .sal-testa-scheda { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 24px; align-items: start; }
   .sal-testa-scheda > .sal-scheda + .sal-scheda { margin-top: 0; }
 }
+
+/* Dalla 0.63.1: le pagine del modulo come schede in cima (Conteggi · Righe
+   sospese · SAL emessi), righe sospese per fornitore, SAL emessi. */
+.sal-schede { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--app-bordo-scheda); overflow-x: auto; }
+.sal-schede-voce {
+  display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--app-testo-2); text-decoration: none;
+  font-weight: 600; white-space: nowrap; border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.sal-schede-voce:hover { color: var(--app-testo); }
+.sal-schede-voce.attiva { color: var(--app-testo); border-bottom-color: var(--app-azione); }
+.sal-interruttore { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 600; cursor: pointer; }
+.sal-interruttore input { width: 22px; height: 22px; margin: 0; }
+.sal-testa .btn { width: auto; }
+.sal-gruppo + .sal-gruppo { margin-top: 16px; }
+.sal-gruppo-titolo { margin: 0; padding: 14px 16px; font-size: 17px; font-weight: 600; border-bottom: 1px solid var(--app-divisorio); }
+.sal-gruppo-titolo .sal-sec { font-weight: 400; margin-left: 6px; }
+.sal-riga-sospesa-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sal-importo { flex: none; font-weight: 600; white-space: nowrap; }
+.sal-voce:hover { background: var(--app-tenue); }
+.sal-piede-libero { margin: 12px 4px 0; }
+.sal-blocco + .sal-blocco { margin-top: 16px; }
+.sal-dettagli { margin-top: 16px; }
+.sal-comandi .btn-primario { min-height: 48px; }

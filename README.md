@@ -528,6 +528,17 @@ Consegna 0.63.0, §1–6. I conteggi dei SAL li prepara il giro sul PC dei giri;
 - **Verifica delle gemelle:** azione `verifica` (solo amministratori). Con `scrivi: true` e solo in prova scrive una riga di sonda (`verifica-app`) in ciascuna gemella, da togliere a mano dopo.
 - Collaudi: `funzioni/collaudi/sal.test.js` (liste finte, dati inventati) e `collaudi/61-sal.js`.
 
+### Righe sospese e SAL emessi (dalla 0.63.1)
+
+Consegna 0.63.1, parte A. Due liste in **sola lettura**, che scrive il giro: `RigheSospeseSal` (copia del registro delle righe sospese) e `SalEmessiSal` (un SAL per ogni PDF accanto al suo .xlsx nella cartella delle SL), con le gemelle «…Prova». Passano dallo stesso punto unico (`funzioni/src/liste-sal.js`).
+
+- **Funzione `sal`:** azioni `sospese` ed `emessi`. Chi supervisiona vede tutto; chi lavora solo le righe e i SAL agganciati (`ChiaveConteggio`) a un conteggio girato a sé. `elenco` e `conta` danno a chi supervisiona `sospeseAperte`; `scheda` dà i SAL emessi del conteggio e quante righe sospese ha. Un guasto delle liste nuove non toglie elenco e scheda.
+- **Pagine** (`modules/sal/registri.js`), con le schede in cima al modulo «Conteggi · Righe sospese · SAL emessi»: `#/sal/sospese` (aperte, per fornitore; «Mostra anche le chiuse» = `?chiuse=1`; `?conteggio=…`), `#/sal/sospesa?id=…` (motivo, proposta, decisione, esito per intero), `#/sal/emessi` (dal più recente, filtri `?fornitore=…&cantiere=…`), `#/sal/emesso?id=…` (importi, PDF da copiare). Da riga sospesa e SAL emesso «Apri il conteggio»; dalla scheda del conteggio «Emesso: SAL n. …» e «Righe sospese».
+- **Home da PC:** per chi supervisiona, «Righe sospese del SAL» col numero delle aperte.
+- Niente copie: come il resto del SAL. Collaudo: `collaudi/62-sal-registri.js`.
+
+**Prova da PC:** apri «SAL» › «Righe sospese», accendi «Mostra anche le chiuse», apri una riga e da lì il conteggio; poi «SAL emessi», filtra per fornitore e ricarica la pagina: il filtro resta.
+
 **Prova da telefono:** con una persona di prova al livello «Lavora», da PC un supervisore apre «SAL», sceglie un conteggio «da guardare» e lo gira alla persona con una nota. Sul telefono della persona compare il numero sulla barra; nella scheda «Non va bene» chiede la nota, «Va bene per tutte le verdi» valida le verdi. Tornato al PC, con tutte le righe validate «Prepara la bozza» si accende e, chiesta, mostra «Bozza richiesta, in attesa del PC dei giri».
 
 ## Moduli e permessi che arrivano senza reinstallare (dalla 0.62.1, esce con la 0.63.0)
