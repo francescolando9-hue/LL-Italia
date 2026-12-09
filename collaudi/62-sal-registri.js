@@ -314,6 +314,7 @@ module.exports = {
       /Si scala: Ripristini di prova — scala B, piano 3, parti comuni \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
     await f.click('.sal-vista-righe [data-vista="nostro"]');
     await f.waitForSelector('#sal-nostro', { timeout: 15000 });
+    await f.$eval('#sal-righe-vista', x => x.scrollIntoView({ block: 'start' }));
     await foto(F, 'pc-1536-nostro-sal');
     const gruppiB = await f.$$eval('#sal-nostro tbody[data-gruppo]', x => x.map(t => t.dataset.gruppo));
     const rigaB1 = await testo(f, '#sal-nostro tr[data-nostro-riga="1"]');

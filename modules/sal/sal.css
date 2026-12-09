@@ -207,3 +207,4 @@
 .sal-nostro .sal-fuori td { color: var(--app-testo-2); text-decoration: line-through; }
 .sal-nostro .sal-fuori td:first-child { text-decoration: none; }
 .sal-scelte-testo { margin: 8px 0; padding-left: 20px; line-height: 1.5; }
+.sal-nostro th.sal-num { text-align: right; }
