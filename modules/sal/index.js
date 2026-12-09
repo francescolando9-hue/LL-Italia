@@ -521,7 +521,7 @@ export function righeHomeSal(dati, persona) {
       const miei = girati.filter(g => g.giratoDa === firma && g.idPersona !== id);
       if (miei.length) {
         const primo = [...miei].sort((a, b) => String(a.giratoIl).localeCompare(String(b.giratoIl)))[0];
-        girate.push({ c, data: primo.giratoIl, sotto: sottoConteggio(c, `ce l'ha ${miei.map(g => g.persona).join(', ')}`) });
+        girate.push({ c, data: primo.giratoIl, sotto: sottoConteggio(c, `girato a ${miei.map(g => g.persona).join(', ')}`) });
       }
     }
   }
@@ -544,14 +544,14 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   if (zona === 'tocca') {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-tocca',
-      titolo: dati.supervisiona ? 'Conteggi SAL da guardare' : 'Conteggi SAL da validare',
+      titolo: dati.supervisiona ? 'Conteggi del SAL da guardare' : 'Conteggi del SAL da validare',
       tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
       righe: tocca.map(riga),
     });
   } else if (zona === 'girato') {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-girati',
-      titolo: 'Conteggi SAL che hai girato',
+      titolo: 'Conteggi del SAL che hai girato',
       tutte: `${ROTTA}?stato=da-validare`,
       righe: girate.map(riga),
     });
