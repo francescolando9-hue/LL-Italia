@@ -52,7 +52,7 @@
 //  §3  «Deve passare a»: registrato → i nomi letti dal server (`destinatari`);
 //      non registrato → l'elenco fisso; frase di destinatario_non_ammesso (nuovo);
 //   0  nessun errore in console.
-const { nuovoTelefono, materiale, attendi } = require('./aiuto');
+const { nuovoTelefono, materiale, attendi, scegliFase } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -657,21 +657,43 @@ module.exports = {
     const leggiAggiunta = async (p, rotta) => {
       await vai(p, rotta);
       await p.waitForSelector('#input-galleria', { state: 'attached', timeout: 10000 }).catch(() => {});
-      return p.evaluate(() => ({
-        altri: /Altri modi per aggiungere/.test(document.querySelector('#vista').innerText),
-        galleria: ((document.querySelector('label[for="input-galleria"]') || {}).textContent || '').trim(),
-        telefono: Boolean(document.querySelector('label[for="input-camera"].btn-secondario')),
-      }));
+      await p.waitForTimeout(300);
+      return p.evaluate(() => {
+        const visibile = e => Boolean(e) && !e.classList.contains('nascosto') && e.getBoundingClientRect().height > 0;
+        const tel = document.querySelector('label[for="input-camera"].btn-secondario');
+        return {
+          altri: /Altri modi per aggiungere/.test(document.querySelector('#vista').innerText),
+          galleria: ((document.querySelector('label[for="input-galleria"]') || {}).textContent || '').trim(),
+          telefono: Boolean(tel),
+          telefonoTesto: tel ? tel.textContent.trim() : '',
+          usaPc: visibile(document.querySelector('#usa-fotocamera')),
+          fotografa: visibile(document.querySelector('#apri-fotocamera, label.btn-primario[for="input-camera"]')),
+        };
+      });
     };
     for (const rotta of ['#/bolle', '#/foto']) {
       const tel = await leggiAggiunta(n, rotta);
-      registro.controlla(`B2 ${rotta} al telefono: niente «Altri modi…», resta «Scegli dalla galleria»`, !tel.altri && /Scegli dalla galleria$/.test(tel.galleria), JSON.stringify(tel));
+      registro.controlla(`B2/B3 ${rotta} al telefono: niente «Altri modi…», «Usa la fotocamera» e «Scegli dalla galleria»`,
+        !tel.altri && /Scegli dalla galleria$/.test(tel.galleria) && /^\S+ Usa la fotocamera$/.test(tel.telefonoTesto), JSON.stringify(tel));
     }
+    // B8 da PC, con e senza fotocamera: l'elenco dei dispositivi si finge prima che la pagina parta.
+    const finto = conVideo => `(() => { const md = navigator.mediaDevices; if (md) md.enumerateDevices = async () => ${conVideo ? "[{ kind: 'audioinput' }, { kind: 'videoinput' }]" : "[{ kind: 'audioinput' }]"}; })()`;
     const PCb8 = await apri({ pc: true, registrato: true });
+    await PCb8.pagina.addInitScript(finto(false));
+    await PCb8.pagina.reload();
+    const PCcam = await apri({ pc: true, registrato: true });
+    await PCcam.pagina.addInitScript(finto(true));
+    await PCcam.pagina.reload();
     for (const rotta of ['#/bolle', '#/foto']) {
-      const pc = await leggiAggiunta(PCb8.pagina, rotta);
-      registro.controlla(`B8 ${rotta} da PC: «Scegli un file», niente «Usa la fotocamera del telefono»`, !pc.altri && /Scegli un file$/.test(pc.galleria) && !pc.telefono, JSON.stringify(pc));
+      const senza = await leggiAggiunta(PCb8.pagina, rotta);
+      registro.controlla(`B8 ${rotta} da PC senza fotocamera: «Scegli un file», né «Usa la fotocamera» né «Fotografa»`,
+        !senza.altri && /Scegli un file$/.test(senza.galleria) && !senza.telefono && !senza.usaPc && !senza.fotografa, JSON.stringify(senza));
+      const con = await leggiAggiunta(PCcam.pagina, rotta);
+      registro.controlla(`B8 ${rotta} da PC con fotocamera: «Scegli un file», «Usa la fotocamera» e «Fotografa»`,
+        /Scegli un file$/.test(con.galleria) && !con.telefono && con.usaPc && con.fotografa, JSON.stringify(con));
     }
+    const testoUsaPc = await PCcam.pagina.evaluate(() => (document.querySelector('#usa-fotocamera') || {}).textContent || '');
+    registro.controlla('B3: da PC il testo è «Usa la fotocamera»', /^\S+ Usa la fotocamera$/.test(testoUsaPc.trim()), testoUsaPc);
     const b8 = await PCb8.pagina.evaluate(async () => {
       const m = await import('./core/fotocamera.js');
       if (!m.haFotocamera) return null;
@@ -694,11 +716,13 @@ module.exports = {
         m.frasePuo({ moduli: ['bolle'], ruoli: ['firma', 'apre'] }),
         m.frasePuo({ moduli: [], ruoli: ['apre'] }),
         m.fraseServeModulo('apre'), m.fraseServeModulo('firma'), m.fraseServeModulo('amministra'),
+        m.frasePuo({ attiva: false, moduli: ['bolle'], ruoli: ['firma'] }),
+        m.frasePuo({ moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'coordina', 'amministra'] }),
       ];
     });
-    registro.controlla('GE6: «Può: …» solo coi ruoli il cui modulo è acceso; «Serve il modulo …» sotto il ruolo grigio',
-      JSON.stringify(ge6) === JSON.stringify(['Può: firmare bolle e foto, aprire segnalazioni e ricevere segnalazioni', 'Può: firmare bolle e foto', '',
-        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '']), JSON.stringify(ge6));
+    registro.controlla('GE6: «Può: …» solo coi ruoli il cui modulo è acceso, segnalazioni dette una volta, niente per chi è disattivato; «Serve il modulo …» sotto il ruolo grigio',
+      JSON.stringify(ge6) === JSON.stringify(['Può: firmare bolle e foto, aprire e ricevere segnalazioni', 'Può: firmare bolle e foto', '',
+        'Serve il modulo Segnalazioni', 'Serve il modulo Bolle o Foto cantiere', '', '', 'Può: aprire, ricevere e riaprire segnalazioni, amministrare l\'app']), JSON.stringify(ge6));
     registro.controlla('B8: fotocamera da PC solo se c\'è (senza → no, con → sì, elenco illeggibile → sì)', JSON.stringify(b8) === JSON.stringify({ senza: false, con: true, errore: true }), JSON.stringify(b8));
 
     // --- C18/P12: modulo non collegato ---------------------------------------------------
@@ -723,6 +747,22 @@ module.exports = {
     registro.controlla('in Home l\'avviso non resta', ncHome === null, JSON.stringify(ncHome));
     const ncFoto = await leggiNC(NC.pagina, '#/foto');
     registro.controlla('Foto collegato (il telefono del collaudo ha l\'indirizzo): nessun avviso', ncFoto === null, JSON.stringify(ncFoto));
+    // Revisione C, 1 e 2: né dove ci si collega, né sulle pagine dove il modulo porta altrove.
+    const ncConfigura = await leggiNC(NC.pagina, '#/bolle/configura');
+    registro.controlla('su «Configura questo telefono» (#/bolle/configura) l\'avviso non c\'è', ncConfigura === null, JSON.stringify(ncConfigura));
+    const ncCondividi = await leggiNC(NC.pagina, '#/bolle/condividi');
+    registro.controlla('#/bolle/condividi, che porta altrove: l\'avviso di Bolle non va sull\'altra pagina', ncCondividi === null, `${JSON.stringify(ncCondividi)} · ${await NC.pagina.evaluate(() => location.hash)}`);
+    const NB = await apri({ conSegn: false, extra: { 'llitalia.bolle': { endpoint: '', token: '', mock: false } } });
+    const ncBenvenuto = await leggiNC(NB.pagina, '#/bolle');
+    registro.controlla('telefono senza nome che apre #/bolle: va al benvenuto, e lì l\'avviso di Bolle non c\'è',
+      ncBenvenuto === null && (await NB.pagina.evaluate(() => location.hash)) === '#/benvenuto', `${JSON.stringify(ncBenvenuto)} · ${await NB.pagina.evaluate(() => location.hash)}`);
+    // Foto senza collegamento; Bolle senza indirizzo ma col ponte delle Segnalazioni.
+    const NF = await apri({ autore: 'Paolo Sanzarello', conSegn: false, extra: { 'llitalia.foto': { endpoint: '', token: '', mock: false } } });
+    const ncFotoNo = await leggiNC(NF.pagina, '#/foto');
+    registro.controlla('Foto senza indirizzo: «Foto cantiere non è collegato: le foto non partono.»', Boolean(ncFotoNo) && ncFotoNo.testo === 'Foto cantiere non è collegato: le foto non partono.' && ncFotoNo.href === '#/foto/impostazioni', JSON.stringify(ncFotoNo));
+    const NP = await apri({ autore: 'Paolo Sanzarello', extra: { 'llitalia.bolle': { endpoint: '', token: '', mock: false } } });
+    const ncPonte = await leggiNC(NP.pagina, '#/bolle');
+    registro.controlla('Bolle senza indirizzo ma col ponte delle Segnalazioni: collegato, nessun avviso', ncPonte === null, JSON.stringify(ncPonte));
     const ncSegn = await leggiNC(NC.pagina, '#/segnalazioni');
     const segnPagina = await testo(NC.pagina, '#vista');
     registro.controlla('Segnalazioni non configurate: l\'avviso deciso, e la pagina non ripete «non è ancora configurato»',
@@ -747,6 +787,24 @@ module.exports = {
     } finally {
       flow.stato.stato = statoPrima;
     }
+    // Foto, sul flusso intero (revisione C, 8), con «da conservare» a 0 (revisione C, 3):
+    // l'elemento esce dalla coda appena inviato, e la conferma deve comparire lo stesso.
+    const F17 = await apri({ autore: 'Paolo Sanzarello', conSegn: false, extra: { 'llitalia.foto': { endpoint: flow.endpoint('foto'), token: TOKEN, mock: false, conservaUltime: 0 } } });
+    await vai(F17.pagina, '#/foto');
+    await F17.pagina.selectOption('#commessa', 'MRS');
+    await scegliFase(F17.pagina, 'Bonifica');
+    await F17.pagina.setInputFiles('#input-galleria', [materiale('foto-cantiere.jpg'), materiale('foto-cantiere.jpg')]);
+    await attendi(F17.pagina, () => document.querySelectorAll('.foto-anteprima').length === 2, 'due anteprime', 90000);
+    await attendi(F17.pagina, () => !document.querySelector('#invia').disabled, 'Invia acceso', 10000);
+    await F17.pagina.click('#invia');
+    const subitoF = await F17.pagina.evaluate(() => (document.querySelector('#conferma-fatto') || {}).textContent || '');
+    await F17.pagina.waitForSelector('#conferma-fatto', { timeout: 60000 }).catch(() => {});
+    const c17f = await F17.pagina.evaluate(() => ({
+      testo: (document.querySelector('#conferma-fatto .conferma-testo') || {}).textContent || '',
+      inCoda: document.querySelectorAll('#lista-coda li').length,
+    }));
+    registro.controlla('Foto, 2 foto, «da conservare» 0: niente al tocco, poi «Foto inviate.» alla conferma del server',
+      subitoF === '' && c17f.testo === 'Foto inviate.', `al tocco «${subitoF}» · ${JSON.stringify(c17f)}`);
     const frasiC17 = await C17.pagina.evaluate(async () => {
       const b = await import('./modules/bolle/index.js');
       const f = await import('./modules/foto/index.js');
