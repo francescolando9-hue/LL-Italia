@@ -75,6 +75,8 @@ function transazione(modo, operazione) {
 export const AZIONE_FOTO = 'foto';
 export const AZIONE_TODO = 'todo';
 
+let ultimoCreatoIl = 0;
+
 function nuovoRecord(campi, ora) {
   return segnaIngressoInCoda({
     stato: 'in_coda',
@@ -89,7 +91,10 @@ function nuovoRecord(campi, ora) {
 }
 
 export function accoda(dati) {
-  const ora = Date.now();
+  // `creatoIl` strettamente crescente sul dispositivo (dalla 0.62.0): due passi
+  // nello stesso millisecondo — una chiusura con «Annulla» e una riapertura
+  // subito dopo — avevano lo stesso `creatoIl`, e l'ordine ricadeva sull'uuid.
+  const ora = Math.max(Date.now(), ultimoCreatoIl + 1);
   const passo = nuovoRecord({
     id: crypto.randomUUID(),
     idSegnalazione: dati.idSegnalazione || crypto.randomUUID(),
@@ -146,6 +151,7 @@ export function accoda(dati) {
   // Il giorno dei contatori a cui il passo è stato aggiunto: «Annulla» lo
   // toglie solo da quel giorno.
   passo.giornoContatori = oggi();
+  ultimoCreatoIl = Math.max(ultimoCreatoIl, ...[passo, todo, ...foto].filter(Boolean).map(r => r.creatoIl));
   return transazione('readwrite', store => {
     store.add(passo);
     if (todo) store.add(todo);
