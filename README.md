@@ -537,6 +537,14 @@ Consegna 0.63.1, parte A. Due liste in **sola lettura**, che scrive il giro: `Ri
 - **Home da PC:** per chi supervisiona, «Righe sospese del SAL» col numero delle aperte.
 - Niente copie: come il resto del SAL. Collaudo: `collaudi/62-sal-registri.js`.
 
+**La scheda del conteggio nella 0.63.1** (richieste di Francesco del 09–10/12/2026):
+- **Tutto il SAL in una scheda:** in alto, grandi, le righe da rivedere (gialle e rosse non ancora validate, e le «Da rivedere»); sotto tutte le altre, una riga ciascuna, che si apre al tocco. Una riga validata «Va bene» scende tra le compatte, in verde. I tre pulsanti di validazione hanno il colore dell'esito e la stessa misura; si spengono al tocco; un «Va bene» ripetuto non scrive un doppione (`gia: true`).
+- **«Righe del fornitore» / «Il nostro SAL»** (`modules/sal/nostro.js`): le righe riconvertite per corpo (scala) e piano, con unità, fase, attività, lavorazione, UM, quantità, prezzo di riferimento, importo ricalcolato e i totali; «—» per i campi vuoti; le «Non va bene» barrate e fuori dai totali.
+- **«Cosa stai pagando»** (`modules/sal/riepilogo.js`): riepilogo a regole, senza IA, per lavorazione e posizione; le righe in meno in «Si scala: …»; oltre 7 frasi il resto in «e altre n voci».
+- **Bozza:** con il conteggio in BozzaPronta, «Bozza già pronta» e il percorso da copiare; altrimenti il blocco dice sempre cosa manca, stato per stato.
+- **Conteggio Sospeso** (chi supervisiona): le scelte della riga «Da decidere:» del resoconto. Diventano pulsanti solo quando `RichiesteGiroSal` ha le colonne `Scelta`, `TestoScelta`, `Nota`; il tocco scrive una richiesta `DecisioneSospeso` / `Nuova` (una sola aperta per conteggio), che applica il giro.
+- **Percorsi:** nessun nome di file né percorso a video; «Copia il percorso» sempre. Da PC, per i file Excel sotto l'unità di rete, anche «Apri in Excel» (`ms-excel:ofe|u|file://…`, l'originale in modifica), se la funzione ha l'impostazione `SAL_EXCEL_CONDIVISIONE` (la condivisione dietro l'unità, scritta come in Esplora file). Togliendola il tasto sparisce, senza rilascio.
+
 **Prova da PC:** apri «SAL» › «Righe sospese», accendi «Mostra anche le chiuse», apri una riga e da lì il conteggio; poi «SAL emessi», filtra per fornitore e ricarica la pagina: il filtro resta.
 
 **Prova da telefono:** con una persona di prova al livello «Lavora», da PC un supervisore apre «SAL», sceglie un conteggio «da guardare» e lo gira alla persona con una nota. Sul telefono della persona compare il numero sulla barra; nella scheda «Non va bene» chiede la nota, «Va bene per tutte le verdi» valida le verdi. Tornato al PC, con tutte le righe validate «Prepara la bozza» si accende e, chiesta, mostra «Bozza richiesta, in attesa del PC dei giri».
