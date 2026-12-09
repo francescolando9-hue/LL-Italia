@@ -283,6 +283,26 @@ module.exports = {
     const nomi = await v.$$eval('#endpoint, #endpoint-elenco', l => l.map(e => e.getAttribute('aria-label') || ''));
     registro.controlla('23: i due indirizzi hanno un nome per il lettore di schermo', nomi.length === 2 && nomi.every(n => /Indirizzo/.test(n)), JSON.stringify(nomi));
 
+    // R37, R38 (2° giro): da PC l'errore della nuova segnalazione dentro la
+    // vista, e via appena si corregge il campo.
+    registro.titolo('R37, R38 Nuova segnalazione da PC: l\'errore si vede e poi sparisce');
+    const PCn = await apri({ pc: true, registrato: true });
+    await PCn.pagina.setViewportSize({ width: 1536, height: 864 });
+    await vai(PCn.pagina, '#/segnalazioni/nuova');
+    await PCn.pagina.waitForSelector('#invia-segnalazione');
+    await PCn.pagina.click('#invia-segnalazione');
+    await PCn.pagina.waitForTimeout(800);
+    const r37 = await PCn.pagina.evaluate(() => {
+      const e = document.querySelector('#errore-nuova');
+      const b = e.getBoundingClientRect();
+      return { testo: e.textContent, visibile: !e.classList.contains('nascosto'), top: Math.round(b.top), fondo: Math.round(b.bottom), alto: window.innerHeight };
+    });
+    registro.controlla('R37: «Scegli il cantiere.» dentro la finestra (1536×864)', r37.testo === 'Scegli il cantiere.' && r37.visibile && r37.top >= 0 && r37.fondo <= r37.alto, JSON.stringify(r37));
+    const primoCantiere = await PCn.pagina.$eval('#commessa', s => [...s.options].find(o => o.value).value);
+    await PCn.pagina.selectOption('#commessa', primoCantiere);
+    await PCn.pagina.waitForTimeout(200);
+    registro.controlla('R38: scelto il cantiere, «Scegli il cantiere.» non c\'è più', await PCn.pagina.$eval('#errore-nuova', e => e.classList.contains('nascosto') || !e.textContent));
+
     registro.titolo('7, 10 La registrazione da PC: link oltre al QR, il codice a distanza');
     const reg = await v.evaluate(async () => {
       const a = await import('./core/accesso.js');

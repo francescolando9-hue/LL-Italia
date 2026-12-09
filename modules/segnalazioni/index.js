@@ -962,10 +962,24 @@ function vistaNuova(el) {
     el.querySelector('#titolo-conta').textContent = String(campoTitolo.value.length);
   });
 
-  el.querySelector('#form-nuova').addEventListener('submit', async evento => {
+  // R38 (2° giro della prova): la frase d'errore se ne va appena si tocca un campo.
+  const formNuova = el.querySelector('#form-nuova');
+  const togliErrore = () => {
+    const e = el.querySelector('#errore-nuova');
+    if (e && !e.classList.contains('nascosto')) { e.classList.add('nascosto'); e.textContent = ''; }
+  };
+  formNuova.addEventListener('input', togliErrore);
+  formNuova.addEventListener('change', togliErrore);
+
+  formNuova.addEventListener('submit', async evento => {
     evento.preventDefault();
     const errore = el.querySelector('#errore-nuova');
-    const mostra = testo => { errore.textContent = testo; errore.classList.remove('nascosto'); };
+    // R37 (2° giro della prova): da PC la frase finiva sotto la finestra; si porta in vista.
+    const mostra = testo => {
+      errore.textContent = testo;
+      errore.classList.remove('nascosto');
+      if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
+    };
     errore.classList.add('nascosto');
     const c = commessa.value;
     const a = ambito();
