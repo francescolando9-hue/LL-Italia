@@ -91,7 +91,8 @@ const leggiRiga = pagina => pagina.evaluate(() => {
   return {
     testo: p ? p.textContent.trim() : null,
     visibile: Boolean(p) && getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().height > 0,
-    dopoConta: Boolean(p && conta && conta.nextElementSibling === p),
+    // Dalla 0.62.0 fra le due può stare «Sono le prime N: restringi la ricerca.» (SF11).
+    dopoConta: Boolean(p && conta && (conta.nextElementSibling === p || (conta.nextElementSibling.id === 'sf-prime' && conta.nextElementSibling.nextElementSibling === p))),
     conta: conta ? conta.textContent.trim() : '',
     link: [...document.querySelectorAll('#sf-elenco a.sf-apri')].map(a => ({ href: a.getAttribute('href'), target: a.target })),
   };
