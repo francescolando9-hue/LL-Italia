@@ -106,6 +106,8 @@ const RISORSE = [
   './modules/stato-fatture/firma.js',
   './modules/stato-fatture/da-pc.js',
   './modules/stato-fatture/validazione.js',
+  './modules/stato-fatture/larghezze.js',
+  './modules/stato-fatture/righe.js',
   './modules/stato-fatture/stato-fatture.css',
   './modules/magazzino/index.js',
   './modules/magazzino/servizio.js',
