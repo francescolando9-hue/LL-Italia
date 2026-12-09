@@ -1072,7 +1072,8 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 }
 .riga-vai + .riga-vai { border-top: 1px solid var(--app-divisorio); }
 .riga-vai::after { content: '›'; margin-left: auto; font-size: 1.5rem; line-height: 1; color: var(--app-testo-2); }
-.riga-vai-segno { width: 24px; font-size: 1.25rem; text-align: center; }
+/* Emoji alla misura del riquadro (Designer, 09/12 03:00): disegno visibile 23–24 px a 22 px di font, centrato col flex anche se il passo del glifo è più largo. */
+.riga-vai-segno { width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
 .riga-vai:hover { background: var(--app-tenue); }
 .riga-vai:disabled { color: var(--app-testo-2); cursor: default; background: none; }
 .riga-vai:disabled::after { content: none; }

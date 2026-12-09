@@ -57,7 +57,7 @@
     font-weight: 400;
   }
   .voce-moduli[aria-current="page"] { background: var(--app-tenue); font-weight: 600; }
-  .voce-icona { flex: none; width: 32px; text-align: center; font-size: 28px; line-height: 1; }
+  .voce-icona { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; line-height: 1; }
   .voce-titolo { flex: 1 1 auto; min-width: 0; }
   /* Contatore (C13): pieno solo per ciò che chiede, alto 26, 15/600 bianco. */
   .voce-numero {
