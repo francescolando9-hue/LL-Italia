@@ -72,8 +72,11 @@ module.exports = {
 
     let modo = 'vero';
     const richieste = [];
+    // Le miniature che il servizio non dà (Designer, 09/12 11:00: segno «!» e un avviso solo).
+    const guaste = new Set();
     flow.stato.risposte = async (dati, _n, url) => {
       if (!url.startsWith('/segnalazioni-elenco')) return 200;
+      if (dati && dati.formato === 'miniatura' && guaste.has(dati.nome)) return { stato: 502, corpo: 'Bad gateway' };
       if (dati && dati.foto === 'cantiere') richieste.push(dati);
       if (dati && dati.foto !== undefined && modo === 'vecchio') {
         // Le funzioni 0.47.0: `operatore` non lo conoscono e non lo ripetono.
@@ -133,6 +136,36 @@ module.exports = {
     registro.controlla('la richiesta dell’elenco porta `operatore` = chi ha il telefono', elenchi.length === 1 && elenchi[0].operatore === IO, JSON.stringify(elenchi.map(d => d.operatore)));
     await pagina.evaluate(() => window.scrollTo(0, 0));
     await schermata(pagina, '02-ultime-foto-solo-le-mie');
+
+    registro.titolo('Miniature che non arrivano: il segno «!» e un avviso solo, con «Riprova» (Designer, 09/12 11:00)');
+    for (const k of [2, 3, 5]) guaste.add(`m${String(k).padStart(7, '0')}-0000-4000-8000-000000000000`);
+    await pagina.goto(app.indirizzo + '/index.html#/foto/ultime?c=MAR&g=1');
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.segn-foto-riga').length >= 30
+      && document.querySelectorAll('.segn-foto-riga .segn-mini-attesa').length === 0 && document.querySelector('.segn-foto-avviso'), 'miniature guaste', 60000);
+    const guasto = await pagina.evaluate(() => ({
+      avvisi: document.querySelectorAll('.segn-foto-avviso').length,
+      frase: (document.querySelector('.segn-foto-avviso span') || {}).textContent || '',
+      segni: document.querySelectorAll('.segn-mini-errore svg').length,
+      testo: [...document.querySelectorAll('.segn-mini-errore')].map(c => c.textContent.trim()).join(''),
+      title: (document.querySelector('.segn-mini-errore') || { getAttribute: () => '' }).getAttribute('title') || '',
+      buone: document.querySelectorAll('.segn-foto-riga img').length,
+    }));
+    registro.controlla('3 foto su 30 non arrivano: 3 segni senza testo, 27 foto, un avviso solo con la frase del servizio',
+      guasto.avvisi === 1 && guasto.segni === 3 && guasto.testo === '' && guasto.buone === 27
+      && guasto.frase === 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.' && /502/.test(guasto.title), JSON.stringify(guasto));
+    for (const [tema, schema] of [['chiaro', 'light'], ['scuro', 'dark']]) {
+      await pagina.emulateMedia({ colorScheme: schema });
+      await pagina.evaluate(t => { localStorage.setItem('llitalia.tema', t); document.documentElement.dataset.tema = t; }, tema === 'scuro' ? 'scuro' : 'chiaro');
+      await pagina.evaluate(() => window.scrollTo(0, 0));
+      await pagina.waitForTimeout(200);
+      await schermata(pagina, `designer-c19-foto-miniatura-${tema}`);
+    }
+    await pagina.emulateMedia({ colorScheme: 'light' });
+    guaste.clear();
+    await pagina.click('.segn-foto-riprova');
+    await aiuto.attendi(pagina, () => !document.querySelector('.segn-foto-avviso') && document.querySelectorAll('.segn-mini-errore').length === 0
+      && document.querySelectorAll('.segn-foto-riga .segn-mini-attesa').length === 0, 'riprova', 30000);
+    registro.controlla('«Riprova» richiede solo le 3 che mancano: arrivano, segni e avviso spariscono', (await pagina.$$('.segn-foto-riga img')).length === 30);
 
     registro.titolo('Funzioni di prima con «Solo le mie»');
     modo = 'vecchio';

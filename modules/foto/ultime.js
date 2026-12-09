@@ -19,7 +19,7 @@ import {
 } from '../../core/foto-server.js';
 import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
-  MINIATURE_INSIEME,
+  MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 export const ROTTA_ULTIME = '#/foto/ultime';
@@ -138,6 +138,8 @@ export async function vistaUltime(el, _sotto, parametri) {
       const cella = [...righe.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === r.idClient);
       if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome: r.idClient });
     });
+    // Le foto che mancano: un avviso solo sopra l'elenco (Designer, 09/12 11:00).
+    avvisaFotoNonCaricate(righe, dove);
   };
   altre.addEventListener('click', () => { altre.classList.add('nascosto'); pagina(); });
   await pagina();

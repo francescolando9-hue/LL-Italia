@@ -251,10 +251,11 @@ module.exports = {
     allegati.set('enorme.jpg', enorme);
     await scheda(una);
     await aiuto.attendi(pagina, () => document.querySelector('[data-caso="foto_troppo_grande"]'), 'miniatura troppo grande', 30000);
-    const fraseGrande = await pagina.textContent('[data-caso="foto_troppo_grande"]');
-    // C19: la frase a video, il motivo tecnico (i byte misurati) solo nel title.
-    const titoloGrande = await pagina.$eval('[data-caso="foto_troppo_grande"]', e => e.getAttribute('title') || '');
-    registro.controlla('foto troppo grande: la sua frase sulla sua cella, i byte nel title; l’altra foto si vede',
+    // Dalla 0.62.0 (Designer, 09/12 11:00) la frase sta una volta sola sopra
+    // la griglia; sulla cella il segno «!». C19: i byte misurati nel title.
+    const fraseGrande = await pagina.textContent('.segn-foto-avviso[data-caso="foto_troppo_grande"] span');
+    const titoloGrande = await pagina.$eval('.segn-mini-errore[data-caso="foto_troppo_grande"]', e => e.getAttribute('title') || '');
+    registro.controlla('foto troppo grande: la sua frase sopra la griglia, il segno sulla sua cella, i byte nel title; l’altra foto si vede',
       fraseGrande.trim() === frasi.foto_troppo_grande && /\d+ byte/.test(titoloGrande) && (await contaImg()) === 1, `${fraseGrande} · title ${titoloGrande} · ${await contaImg()} miniatura`);
     allegati.delete('enorme.jpg');
 

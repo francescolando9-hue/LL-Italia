@@ -62,7 +62,7 @@ module.exports = {
         caso('Magazzino', mag.fraseDi({ caso: 'errore_lista', stato: 502, lista: 'ordini' })),
         caso('Annulla', ann.FRASI_ANNULLA.errore({ motivo: 'QuotaExceededError' })),
         caso('HEIC', new heic.ErroreHeic('decodifica', 'formato sconosciuto').message),
-        { nome: 'foto dal server', frase: span ? span.textContent : '', tecnico: span ? span.getAttribute('title') || '' : '' },
+        { nome: 'foto dal server', frase: span ? (await import('./core/foto-server.js')).FRASI_FOTO[span.dataset.caso] : '', tecnico: span ? span.getAttribute('title') || '' : '' },
       ];
     });
     for (const f of frasi) {
@@ -79,24 +79,35 @@ module.exports = {
     registro.controlla('to do con 500: «Il servizio non risponde: riparte da sola.», la riga del to do nel tecnico',
       todo.f === 'Il servizio non risponde: riparte da sola.' && /errore_scrittura_task/.test(todo.tf) && /500/.test(todo.tf), JSON.stringify(todo));
     registro.controlla('to do con 400: «Non accettata: avvisa Francesco.»', todo.g === 'Non accettata: avvisa Francesco.', todo.g);
-    // Collaudo mobile 0.62.0: la frase della miniatura in errore sta tutta nel riquadro (96×96).
+    // Designer, 09/12 11:00: nella miniatura in errore solo il segno «!»; la
+    // frase una volta sola sopra l'elenco, con «Riprova»; due foto su tre che
+    // mancano: un avviso solo e due segni.
     const mini = await p.evaluate(async () => {
       const vista = await import('./core/foto-vista.js');
-      if (!document.querySelector('link[href$="core/foto-vista.css"]')) {
-        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = './core/foto-vista.css';
-        await new Promise(r => { l.onload = r; l.onerror = r; document.head.append(l); });
-      }
+      const ul = document.createElement('ul');
       const box = document.createElement('div');
-      box.style.width = '96px';
-      box.innerHTML = vista.cellaMiniatura({ errore: 'errore_server', motivo: 'HTTP 502' });
+      box.append(ul);
       document.body.append(box);
-      const s = box.firstElementChild;
-      s.style.width = '96px'; s.style.height = '96px';
-      const r = { alta: s.scrollHeight, riquadro: s.clientHeight, testo: s.textContent };
+      ul.innerHTML = [
+        vista.cellaMiniatura({ nome: 'a', errore: 'errore_server', motivo: 'HTTP 502' }, 1),
+        vista.cellaMiniatura({ nome: 'b', src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, 2),
+        vista.cellaMiniatura({ nome: 'c', errore: 'errore_server', motivo: 'HTTP 502' }, 3),
+      ].map(c => `<li>${c}</li>`).join('');
+      vista.avvisaFotoNonCaricate(ul, { foto: 'cantiere', commessa: 'MNG' });
+      vista.avvisaFotoNonCaricate(ul, { foto: 'cantiere', commessa: 'MNG' });
+      const celle = [...ul.querySelectorAll('.segn-mini-errore')];
+      const avvisi = [...box.querySelectorAll('.segn-foto-avviso')];
+      const r = {
+        testiCelle: celle.map(c => c.textContent.trim()), segni: celle.filter(c => c.querySelector('svg')).length,
+        avvisi: avvisi.length, frase: avvisi[0] ? avvisi[0].querySelector('span').textContent : '',
+        riprova: avvisi[0] ? avvisi[0].querySelectorAll('button').length : 0,
+      };
       box.remove();
       return r;
     });
-    registro.controlla(`miniatura in errore: il testo (${mini.alta} px) sta nel riquadro (${mini.riquadro} px)`, mini.alta <= mini.riquadro, JSON.stringify(mini));
+    registro.controlla('miniatura in errore: niente testo, solo il segno; un avviso solo sopra l\'elenco con «Riprova»',
+      mini.testiCelle.length === 2 && mini.testiCelle.every(t => t === '') && mini.segni === 2 && mini.avvisi === 1
+      && mini.frase === 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.' && mini.riprova === 1, JSON.stringify(mini));
     // Collaudo mobile 0.62.0: niente «server» nell'aiuto delle impostazioni di Bolle.
     const impBolle = await (await fetch(`${app.indirizzo}/modules/bolle/vista-impostazioni.js`)).text();
     registro.controlla('impostazioni di Bolle: l\'aiuto delle foto da conservare senza «server»', !/confermate dal server/.test(impBolle), '');

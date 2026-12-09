@@ -41,13 +41,59 @@ export function cellaMiniatura(m, numero = null) {
   }
   if (m.errore) {
     const caso = FRASI_FOTO[m.errore] ? m.errore : 'caso_sconosciuto';
-    // Il motivo tecnico, quando il server lo dà, nel title e in console, non a
-    // video (C19, Francesco 09/12/2026; core/tecnico.js).
+    // Dalla 0.62.0 (Designer, 09/12 11:00): nella miniatura niente testo, solo
+    // il segno «!»; la frase sta una volta sola sopra l'elenco
+    // (`avvisaFotoNonCaricate`). Il motivo tecnico nel title e in console (C19).
     const motivo = m.motivo ? String(m.motivo).slice(0, 60) : '';
-    const frase = nascondiTecnico(FRASI_FOTO[caso], motivo);
-    return `<span class="segn-mini segn-mini-errore" data-caso="${scappaHtml(caso)}"${motivo ? ` title="${scappaHtml(motivo)}" data-tecnico="${scappaHtml(motivo)}"` : ''}>${scappaHtml(frase)}</span>`;
+    nascondiTecnico(FRASI_FOTO[caso], motivo);
+    return `<span class="segn-mini segn-mini-errore" role="img" aria-label="Foto${quale} non caricata" data-caso="${scappaHtml(caso)}" data-nome="${scappaHtml(m.nome || '')}"${numero ? ` data-numero="${numero}"` : ''}${motivo ? ` title="${scappaHtml(motivo)}" data-tecnico="${scappaHtml(motivo)}"` : ''}>${SEGNO_ERRORE}</span>`;
   }
   return `<span class="segn-mini segn-mini-attesa" data-attesa="${scappaHtml(m.nome)}">…</span>`;
+}
+
+// Il segno «!» disegnato (cerchio e punto esclamativo), colore del testo
+// d'attesa: lo dà il CSS di `.segn-mini-errore`.
+const SEGNO_ERRORE = '<svg class="segn-mini-segno" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 6.5v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.4" fill="currentColor"/></svg>';
+
+// Sopra l'elenco delle foto, una volta sola: la frase del caso e «Riprova»,
+// che richiede solo le miniature che mancano. Con più casi diversi la frase è
+// quella della prima miniatura che manca (le frasi sono per caso, C19). Se
+// non manca più niente l'avviso sparisce.
+export function avvisaFotoNonCaricate(contenitore, dove) {
+  if (!contenitore || !contenitore.isConnected) return;
+  let avviso = contenitore.previousElementSibling;
+  if (!avviso || !avviso.classList.contains('segn-foto-avviso')) avviso = null;
+  const mancanti = [...contenitore.querySelectorAll('.segn-mini-errore')];
+  if (mancanti.length === 0) {
+    if (avviso) avviso.remove();
+    return;
+  }
+  const caso = mancanti[0].dataset.caso;
+  if (avviso && avviso.dataset.caso === caso) return;
+  if (!avviso) {
+    avviso = document.createElement('div');
+    avviso.className = 'avviso avviso-attenzione segn-foto-avviso';
+    avviso.setAttribute('role', 'alert');
+    contenitore.before(avviso);
+  }
+  avviso.dataset.caso = caso;
+  avviso.innerHTML = `<span>${scappaHtml(FRASI_FOTO[caso] || FRASI_FOTO.caso_sconosciuto)}</span>
+    <button type="button" class="btn btn-secondario btn-piccolo segn-foto-riprova">Riprova</button>`;
+  avviso.querySelector('.segn-foto-riprova').addEventListener('click', () => riprovaMiniature(contenitore, dove));
+}
+
+async function riprovaMiniature(contenitore, dove) {
+  const mancanti = [...contenitore.querySelectorAll('.segn-mini-errore')];
+  const avviso = contenitore.previousElementSibling;
+  if (avviso && avviso.classList.contains('segn-foto-avviso')) avviso.remove();
+  for (const c of mancanti) c.outerHTML = cellaMiniatura({ nome: c.dataset.nome });
+  await aGruppi(mancanti.map(c => ({ nome: c.dataset.nome, numero: Number(c.dataset.numero) || null })), MINIATURE_INSIEME, async ({ nome, numero }) => {
+    if (!contenitore.isConnected) return;
+    const m = await miniaturaOErrore(dove, nome);
+    const cella = [...contenitore.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === nome);
+    if (cella) cella.outerHTML = cellaMiniatura({ ...m, nome }, numero);
+  });
+  avvisaFotoNonCaricate(contenitore, dove);
 }
 
 // Una miniatura sola chiesta al server, o la cella del suo errore.
@@ -55,7 +101,8 @@ export async function miniaturaOErrore(dove, nome) {
   try {
     return await unaMiniatura(dove, nome);
   } catch (e) {
-    return { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
+    // Il codice tecnico resta con la miniatura (title e console, C19).
+    return { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile', motivo: e.tecnico || '' };
   }
 }
 

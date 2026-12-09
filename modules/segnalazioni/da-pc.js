@@ -207,12 +207,12 @@ export function creaVistaPc(c) {
   const vuoto = (titolo, frase) => `
     <section class="scheda pc-vuoto-scheda">
       <h2>${titolo}</h2>
-      <p class="tenue">${frase}</p>
+      ${frase ? `<p class="tenue">${frase}</p>` : ''}
     </section>`;
 
   // #/segnalazioni
   async function vistaElenco(el) {
-    scheletro(el, { dettaglio: vuoto('Scegli una segnalazione dall\'elenco', 'Si apre qui, accanto all\'elenco.') });
+    scheletro(el, { dettaglio: vuoto('Scegli una segnalazione dall\'elenco', '') });
     await ridisegnaElenco();
   }
 

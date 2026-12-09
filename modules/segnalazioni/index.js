@@ -50,7 +50,7 @@ import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
 import {
-  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME,
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 const ROTTA = '#/segnalazioni';
@@ -1395,6 +1395,8 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
   esito.textContent = totale === 0
     ? `Sul server non ci sono foto per questa segnalazione${fuori ? ` che l'app possa mostrare${fuori}` : ''}.`
     : `${totale} foto sul server${nonVisibili ? ` · ${nonVisibili} senza anteprima` : ''}${fuori} · tocca una foto per vederla intera.`;
+  // Le foto che mancano: un avviso solo sopra la griglia (Designer, 09/12 11:00).
+  avvisaFotoNonCaricate(griglia, dove);
   const restanti = nomi.slice(miniature.length);
   if (restanti.length === 0) return;
   altre.textContent = `Altre ${restanti.length} foto`;
@@ -1410,11 +1412,12 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
       try {
         m = await unaMiniatura(dove, nome);
       } catch (e) {
-        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile' };
+        m = { nome, errore: e.caso && FRASI_FOTO[e.caso] ? e.caso : 'risposta_illeggibile', motivo: e.tecnico || '' };
       }
       const cella = [...griglia.querySelectorAll('[data-attesa]')].find(c => c.dataset.attesa === nome);
       if (cella) cella.outerHTML = cellaMiniatura(m, numero);
     });
+    avvisaFotoNonCaricate(griglia, dove);
   }, { once: true });
 }
 
