@@ -21,7 +21,8 @@
 import { CANTIERI } from '../../core/cantieri.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
-import { registrato, statoAccesso, aggiornaAccesso } from '../../core/accesso.js';
+import { registrato, statoAccesso, aggiornaAccesso, personaDelDispositivo, supervisiona } from '../../core/accesso.js';
+import { riquadroRiepilogo, giorniDa } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import { vistaRicercaPc } from './da-pc.js';
 import {
@@ -461,12 +462,99 @@ function ricontrollaAllAvvio() {
   }).catch(() => {});
 }
 
+// --- In Home da PC: il riepilogo delle fatture girate (dalla 0.63.0, §11) ------
+// «le fatture che mi hanno girato … le fatture che ho girato io a qualcuno».
+// Una sola richiesta, `da-validare`, la stessa della pagina «Da validare» /
+// «Girate»: il server dà a chi valida SOLO le sue girate e a chi supervisiona la
+// validazione quelle di tutti (funzioni/src/validazione.js, `daValidare`). La
+// Home non vede niente di più del modulo.
+//   - zona 'tocca': le fatture girate a te e non ancora validate;
+//   - zona 'girato': per chi supervisiona, quelle che hai girato tu ad altri e
+//     che nessuno ha ancora validato, con chi le ha e da quanti giorni.
+// La risposta resta solo in memoria, al massimo un minuto (le due zone fanno una
+// richiesta sola): niente copie nel telefono (§4 della specifica 0.50.0).
+const LETTURA_HOME_MS = 60 * 1000;
+let letturaHome = null;
+function girateDaServer() {
+  if (letturaHome && Date.now() - letturaHome.quando < LETTURA_HOME_MS) return letturaHome.promessa;
+  const promessa = chiama('da-validare');
+  letturaHome = { quando: Date.now(), promessa };
+  promessa.catch(() => { if (letturaHome && letturaHome.promessa === promessa) letturaHome = null; });
+  return promessa;
+}
+
+// Chi può avere qualcosa in Home: chi valida le fatture o le supervisiona.
+const validaOSupervisiona = () => registrato()
+  && Boolean(statoAccesso().validaFatture || supervisiona('validazione-fatture'));
+
+const sottoFattura = (r, altro) => [r.numero ? `n. ${r.numero}` : '', r.data ? `del ${dataIt(r.data)}` : '',
+  typeof r.totale === 'number' ? euro(r.totale) : '', altro].filter(Boolean).join(' · ');
+
+export function righeHome(risposta, persona) {
+  const righe = (risposta && Array.isArray(risposta.righe) ? risposta.righe : [])
+    .filter(r => !r.validazione && r.nellaLista !== false);
+  // Le più vecchie in cima: aspettano da più tempo.
+  const perAttesa = (a, b) => String(a.giratoIl || '').localeCompare(String(b.giratoIl || ''));
+  const id = persona ? persona.id : '';
+  const firma = persona ? persona.firma : 'Amministratore';
+  const tocca = righe.filter(r => id && r.idPersona === id).sort(perAttesa);
+  const girate = risposta && risposta.amministra
+    ? righe.filter(r => r.idPersona !== id && r.giratoDa === firma).sort(perAttesa) : [];
+  return { tocca, girate };
+}
+
+async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
+  // Al telefono la Home resta l'elenco dei moduli (§11, punto 6).
+  if (!pc || !validaOSupervisiona()) { el.innerHTML = ''; return false; }
+  let risposta;
+  try {
+    risposta = await girateDaServer();
+  } catch {
+    // Senza rete o col servizio che non risponde la Home non dice niente delle
+    // fatture: lo dice il modulo, aprendolo, con la frase del caso.
+    el.innerHTML = '';
+    return true;
+  }
+  if (!el.isConnected) return true;
+  const { tocca, girate } = righeHome(risposta, personaDelDispositivo());
+  if (zona === 'tocca') {
+    el.innerHTML = riquadroRiepilogo({
+      id: 'fatture-da-validare',
+      titolo: 'Fatture da validare',
+      tutte: `${ROTTA}/da-validare`,
+      righe: tocca.map(r => ({
+        chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        sotto: sottoFattura(r, r.giratoDa ? `girata da ${r.giratoDa}` : ''),
+      })),
+    });
+  } else if (zona === 'girato') {
+    el.innerHTML = riquadroRiepilogo({
+      id: 'fatture-girate',
+      titolo: 'Fatture che hai girato',
+      tutte: `${ROTTA}/da-validare`,
+      righe: girate.map(r => ({
+        chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        sotto: sottoFattura(r, `ce l'ha ${r.persona}`),
+      })),
+    });
+  } else {
+    el.innerHTML = '';
+  }
+  for (const b of el.querySelectorAll('button.rie-riga[data-chiave]')) {
+    b.addEventListener('click', () => apriScheda(b.dataset.chiave, naviga, { ricerca: false }));
+  }
+  return true;
+}
+
 export default {
   id: 'stato-fatture',
   titolo: 'Stato fatture',
   descrizione: 'Le fatture dei fornitori: stato e data di pagamento',
   icona: '🧾',
   visibile,
+  // Dalla 0.63.0, in Home da PC (sopra).
+  inCima,
+  zoneDaPc: ['tocca', 'girato'],
   // Il modulo spento per la persona lo dice lui, con la sua frase («Lo Stato
   // fatture è spento per te», collaudo 49): la shell non mette la sua pagina.
   dicePaginaSpenta: true,
