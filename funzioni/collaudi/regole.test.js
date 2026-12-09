@@ -194,7 +194,7 @@ test('elenco: le aperte e le chiuse da meno di 30 giorni, coi campi per l\'app; 
   assert.equal(r.stato, 200);
   assert.deepEqual(r.corpo.segnalazioni.map(s => s.idSegnalazione), ['seg-el-0002', 'seg-el-0001']);
   assert.deepEqual(Object.keys(r.corpo.segnalazioni[0]).sort(), [
-    'ambito', 'apertaDa', 'apertaIl', 'chiusaDa', 'chiusaIl', 'commessa', 'id', 'idSegnalazione', 'numeroFoto',
+    'ambito', 'apertaDa', 'apertaIl', 'chiusaDa', 'chiusaIl', 'commessa', 'dataPrevista', 'id', 'idSegnalazione', 'numeroFoto',
     'parteComune', 'piano', 'stato', 'testo', 'titolo', 'toccaA', 'ultimaNota', 'ultimoIntervento', 'ultimoOperatore', 'unita',
   ]);
   assert.equal(r.corpo.segnalazioni[1].testo, 'virgolette "e" a capo\nseconda riga');
@@ -453,4 +453,48 @@ test('passi dei telefoni 0.43.x: fino a 3 foto accettate, 4 rifiutate; le foto n
 
 test('cifre14', () => {
   assert.equal(cifre14('2026-11-20T08:05:09+01:00'), '20261120080509');
+});
+
+// --- Data prevista (0.63.0, consegna §8) ---------------------------------------
+test('data prevista: col passaggio si scrive se la colonna c\'è, si legge come AAAA-MM-GG, si svuota senza data e alla chiusura', async () => {
+  const a = creaMemoria();
+  await manda(a, { idSegnalazione: 'seg-dp-0001' });
+  let r = await manda(a, { idSegnalazione: 'seg-dp-0001', azione: 'passaggio', passaA: 'Paolo Sanzarello', dataPrevista: '2026-12-14' });
+  assert.equal(r.stato, 200);
+  const riga = [...a.segnalazioni.values()].find(s => s.IdSegnalazione === 'seg-dp-0001');
+  assert.equal(riga.DataPrevista, '2026-12-14T12:00:00Z', 'a mezzogiorno UTC: il giorno non cambia col fuso');
+  let elenco = await leggi({ token: TOKEN }, a, { token: TOKEN });
+  assert.equal(elenco.corpo.segnalazioni.find(s => s.idSegnalazione === 'seg-dp-0001').dataPrevista, '2026-12-14');
+  // Una lista che la restituisce come mezzanotte italiana in UTC.
+  riga.DataPrevista = '2026-12-13T23:00:00Z';
+  elenco = await leggi({ token: TOKEN }, a, { token: TOKEN });
+  assert.equal(elenco.corpo.segnalazioni.find(s => s.idSegnalazione === 'seg-dp-0001').dataPrevista, '2026-12-14');
+  // Ripassata senza data: la data dell'ultimo passaggio vale, quindi si svuota.
+  r = await manda(a, { idSegnalazione: 'seg-dp-0001', azione: 'passaggio', passaA: 'Paolo Sanzarello' });
+  assert.equal(riga.DataPrevista, null);
+  await manda(a, { idSegnalazione: 'seg-dp-0001', azione: 'passaggio', passaA: 'Paolo Sanzarello', dataPrevista: '2026-12-15' });
+  await manda(a, { idSegnalazione: 'seg-dp-0001', azione: 'chiusura', operatore: 'Paolo Sanzarello' });
+  assert.equal(riga.DataPrevista, null, 'chiusa: niente data');
+  // Le segnalazioni di prima restano senza data.
+  await manda(a, { idSegnalazione: 'seg-dp-0002' });
+  assert.equal('DataPrevista' in [...a.segnalazioni.values()].find(s => s.IdSegnalazione === 'seg-dp-0002'), false);
+});
+
+test('data prevista: una data non valida si rifiuta; senza colonna la segnalazione passa e il registro lo dice', async () => {
+  const a = creaMemoria();
+  await manda(a, { idSegnalazione: 'seg-dp-0003' });
+  for (const sbagliata of ['14/12/2026', '2026-02-30', '2026-12-14T10:00', 'domani']) {
+    const r = await manda(a, { idSegnalazione: 'seg-dp-0003', azione: 'passaggio', passaA: 'Paolo Sanzarello', dataPrevista: sbagliata });
+    assert.equal(r.stato, 400, sbagliata);
+    assert.equal(r.corpo.campo, 'dataPrevista');
+  }
+  const b = creaMemoria();
+  b.stato.colonne.delete('DataPrevista');
+  await manda(b, { idSegnalazione: 'seg-dp-0004' });
+  const registro = [];
+  const r = await riceviPasso(passo({ idSegnalazione: 'seg-dp-0004', azione: 'passaggio', passaA: 'Paolo Sanzarello', dataPrevista: '2026-12-14' }), b,
+    { token: TOKEN, registra: (p, e) => registro.push(`${p}: ${e.message}`) });
+  assert.equal(r.stato, 200);
+  assert.equal('DataPrevista' in [...b.segnalazioni.values()].find(s => s.IdSegnalazione === 'seg-dp-0004'), false);
+  assert.deepEqual(registro, ['data_prevista: colonna DataPrevista assente dalla lista: data non scritta']);
 });

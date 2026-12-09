@@ -106,6 +106,10 @@
 .g-interruttore .g-nome { flex: 1; }
 .g-puo { margin: 0 0 12px; font-size: 15px; color: var(--app-testo-2); }
 .g-serve { margin: 4px 0 0; font-size: 15px; color: var(--app-testo-2); }
+/* 0.63.0, §9 B: il livello accanto al modulo; la spiegazione sotto. */
+.g-riga-modulo .g-livelli { margin: 4px 0 0 40px; max-width: 380px; }
+.g-riga-modulo .g-serve { margin-left: 40px; margin-bottom: 8px; }
+.g-cosa-cambia-riga .g-riga-sotto { white-space: normal; }
 .g-interruttore.g-spento { color: var(--app-testo-2); cursor: default; }
 .g-salvato { font-size: 0.9rem; font-weight: 600; color: var(--app-testo-2); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .g-salvato .spunta-ok { width: 16px; height: 16px; }

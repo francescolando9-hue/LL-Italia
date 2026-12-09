@@ -52,6 +52,28 @@ export const GIORNI_CHIUSE = 30;
 // 40 e lo scrive nella colonna `Titolo` solo se la colonna c'è.
 export const TITOLO_MASSIMO = 40;
 export const COLONNA_TITOLO = 'Titolo';
+// La data prevista dell'intervento (dalla 0.63.0, consegna §8; Francesco,
+// 09/12/2026: «Sì, aggiungila»): facoltativa, AAAA-MM-GG, detta da chi passa la
+// segnalazione («il 14/12 è lì»). Sta nella colonna `DataPrevista` della lista
+// Segnalazioni, che crea Francesco: finché manca non si scrive e lo si annota,
+// come per `Titolo`. Le segnalazioni di prima restano senza data. Ogni passaggio,
+// riapertura e chiusura la riscrive: quella che vale è dell'ultimo passaggio.
+export const COLONNA_DATA_PREVISTA = 'DataPrevista';
+// La lista può restituire la data come mezzanotte italiana in UTC
+// («2026-12-13T23:00:00Z») o com'è stata scritta: il giorno si legge
+// sempre all'ora italiana.
+export function giornoDaLista(v) {
+  const d = new Date(String(v || ''));
+  if (!v || Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+const DATA_PREVISTA = /^(\d{4})-(\d{2})-(\d{2})$/;
+export function dataPrevistaValida(v) {
+  const m = DATA_PREVISTA.exec(String(v || ''));
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
 // Lo storico degli invii riletto dal server (dalla 0.46.0, decisione 1): bolle
 // o foto confermate di un dispositivo negli ultimi 60 giorni. In sola lettura.
 export const GIORNI_STORICO = 60;
@@ -113,6 +135,7 @@ export function payloadIncompleto(d) {
   if (!AZIONI.includes(d.azione) && d.azione !== AZIONE_FOTO) return 'azione';
   if (d.azione === 'apertura' && !testo(d.commessa)) return 'commessa';
   if (d.azione === 'passaggio' && !testo(d.passaA)) return 'passaA';
+  if (d.dataPrevista !== undefined && d.dataPrevista !== '' && d.dataPrevista !== null && !dataPrevistaValida(d.dataPrevista)) return 'dataPrevista';
   if (d.azione === AZIONE_FOTO && !ID_VALIDO.test(String(d.idPasso || ''))) return 'idPasso';
   const foto = d.foto === undefined ? [] : d.foto;
   if (!Array.isArray(foto)) return 'foto';
@@ -229,6 +252,16 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     UltimaNota: testo(d.testo),
     NumeroFoto: fotoTotali,
   };
+  // La data prevista: solo se la colonna c'è (a mezzogiorno UTC, così il
+  // giorno non cambia col fuso della lista). Senza data si svuota.
+  let conData = {};
+  if (['apertura', 'passaggio', 'riapertura', 'chiusura'].includes(d.azione) && (d.dataPrevista || seg)) {
+    if (await colonnaPresente(archivio, COLONNA_DATA_PREVISTA, registra)) {
+      conData = { [COLONNA_DATA_PREVISTA]: d.azione !== 'chiusura' && d.dataPrevista ? `${d.dataPrevista}T12:00:00Z` : null };
+    } else if (d.dataPrevista) {
+      registra('data_prevista', new Error(`colonna ${COLONNA_DATA_PREVISTA} assente dalla lista: data non scritta`));
+    }
+  }
   let id;
   try {
     if (!seg) {
@@ -245,6 +278,7 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       }
       id = await archivio.creaSegnalazione({
         ...(colonnaTitolo ? { [COLONNA_TITOLO]: titolo } : {}),
+        ...(conData[COLONNA_DATA_PREVISTA] ? conData : {}),
         Title: `${testo(d.commessa, 100)} · ${luogo}`.slice(0, 255),
         IdSegnalazione: d.idSegnalazione,
         Commessa: testo(d.commessa, 255),
@@ -263,14 +297,14 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     } else {
       id = seg.ID;
       if (d.azione === 'passaggio') {
-        await archivio.aggiornaSegnalazione(id, { ToccaA: testo(d.passaA, 255), ...comuni });
+        await archivio.aggiornaSegnalazione(id, { ToccaA: testo(d.passaA, 255), ...comuni, ...conData });
       } else if (d.azione === 'chiusura') {
         await archivio.aggiornaSegnalazione(id, {
-          Stato: 'Chiusa', ToccaA: null, ChiusaDa: testo(d.operatore, 255), ChiusaIl: data, ...comuni,
+          Stato: 'Chiusa', ToccaA: null, ChiusaDa: testo(d.operatore, 255), ChiusaIl: data, ...comuni, ...conData,
         });
       } else if (d.azione === 'riapertura') {
         await archivio.aggiornaSegnalazione(id, {
-          Stato: 'Aperta', ToccaA: testo(d.passaA, 255) || testo(d.operatore, 255), ChiusaDa: null, ChiusaIl: null, ...comuni,
+          Stato: 'Aperta', ToccaA: testo(d.passaA, 255) || testo(d.operatore, 255), ChiusaDa: null, ChiusaIl: null, ...comuni, ...conData,
         });
       }
       // apertura ripresa: la segnalazione c'è già, si va avanti senza crearne un'altra.
@@ -427,6 +461,8 @@ export function perApp(s) {
     // Vuoto per le segnalazioni aperte prima della 0.46.0, o finché la
     // colonna non c'è: l'app mostra allora l'inizio del testo.
     titolo: s[COLONNA_TITOLO] || '',
+    // AAAA-MM-GG, o vuoto (dalla 0.63.0).
+    dataPrevista: giornoDaLista(s[COLONNA_DATA_PREVISTA]),
     commessa: s.Commessa || '',
     ambito: s.Ambito || '',
     piano: s.Piano || '',

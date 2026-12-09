@@ -103,7 +103,7 @@ test('colonna Titolo (0.46.0): si chiede ai campi della lista, una volta, e poi 
   risposte.push({ value: [{ InternalName: 'Titolo' }] });
   assert.equal(await a.colonnaPresente('Titolo'), true);
   const campi = richieste.filter(r => r.indirizzo.startsWith(SITO));
-  assert.match(campi[0].indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/fields\?\$select=InternalName&\$filter=InternalName eq 'Titolo'$/);
+  assert.match(campi[0].indirizzo, /lists\/getbytitle\('Segnalazioni'\)\/fields\?\$select=InternalName&\$filter=InternalName eq 'Titolo' or InternalName eq 'DataPrevista'$/);
   risposte.push({ value: [] });
   await a.elenco(new Date('2026-10-21T10:00:00Z'));
   const sp = richieste.filter(r => r.indirizzo.startsWith(SITO));

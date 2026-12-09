@@ -15,7 +15,7 @@ export function creaMemoria() {
   // 0.46.0 `Titolo`, che crea Francesco). Un collaudo la toglie per provare le
   // funzioni prima che la colonna ci sia: allora una scrittura che la porta
   // fallisce, come farebbe SharePoint.
-  const stato = { guasto: '', colonne: new Set(['Titolo']), scrittureTask: [] };
+  const stato = { guasto: '', colonne: new Set(['Titolo', 'DataPrevista']), scrittureTask: [] };
   // La lista `Task` (dalla 0.48.0): ID → riga.
   const task = new Map();
   let prossimoTask = 1;

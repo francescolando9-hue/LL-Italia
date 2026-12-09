@@ -31,7 +31,8 @@ const CAMPI_SEGNALAZIONE = [
 // chiede nel `$select`, che con una colonna inesistente fallirebbe tutto
 // l'elenco (400). Se c'è lo si sa leggendo i campi della lista, una volta ogni
 // dieci minuti.
-const COLONNE_FACOLTATIVE = ['Titolo'];
+// Dalla 0.63.0 anche `DataPrevista` (data, solo data), stessa regola.
+const COLONNE_FACOLTATIVE = ['Titolo', 'DataPrevista'];
 const RILETTURA_COLONNE_MS = 10 * 60 * 1000;
 // Lo storico degli invii (dalla 0.46.0): le colonne delle due raccolte, come
 // le scrivono i due flow. `Created` è l'arrivo in raccolta.

@@ -26,7 +26,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso, amministra, tipoDispositivo } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { creaVistaPc } from './da-pc.js';
@@ -79,13 +79,23 @@ function assicuraStile() {
 
 // --- Piccoli aiuti ---------------------------------------------------------------
 
+// Testi della 0.63.0 (§8), provvisori: vanno al Designer per la rilettura.
+export const FRASE_FINITO = 'Lavoro finito, passa a un supervisore';
+export const FRASE_SUPERVISORE = 'Lavoro finito: a quale supervisore';
+export const FRASE_SCEGLI_SUPERVISORE = 'Scegli il supervisore a cui passarla.';
+export const FRASE_DATA_PREVISTA = 'Data prevista dell\'intervento (facoltativa)';
+const opzioniDa = (nomi, segnaposto) => `<option value="">${segnaposto}</option>${nomi.map(n => `<option value="${scappaHtml(n)}">${scappaHtml(n)}</option>`).join('')}`;
+
 const io = () => impostazioniApp.autore;
 // Dalla 0.57.0, su un dispositivo registrato (sempre chiamate col nome di chi
 // usa l'app): i ruoli della persona (`apre`, `coordina`), che il server
 // ricontrolla dalla firma. Non registrato: gli elenchi di prima.
 const daPersona = nome => personaDelDispositivo() && personaDelDispositivo().firma === nome;
 export const puoAprire = nome => (daPersona(nome) ? haRuolo('apre') : POSSONO_APRIRE.includes(nome));
-export const coordina = nome => (daPersona(nome) ? haRuolo('coordina') : COORDINANO.includes(nome));
+// Dalla 0.63.0 (consegna §8 e §9 B) chi coordina è chi supervisiona le
+// Segnalazioni: chiude, risolve e riapre. Lo dice il server; il ruolo
+// `coordina` resta, ricavato dal livello, per le risposte di prima.
+export const coordina = nome => (daPersona(nome) ? haRuolo('coordina') || supervisiona('segnalazioni') : COORDINANO.includes(nome));
 
 // Le date dal server sono 14 cifre AAAAMMGGHHMMSS (il server non passa mai al
 // connettore un valore che somigli a una data). A video «GG/MM/AAAA alle HH:MM».
@@ -481,7 +491,7 @@ export function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">prevista il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
             ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
           </span>
           ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
@@ -852,6 +862,17 @@ function azzeraFoto() {
 export function nomiPassaggio() {
   return (personaDelDispositivo() && invio.destinatariSalvati()) || OPERATORI;
 }
+// I supervisori, a cui passa «Lavoro finito» chi non può chiudere (0.63.0, §8):
+// quelli letti dal server (invio.js, leggiDestinatari); finché non sono stati
+// letti, e sui non registrati, l'elenco fisso di chi coordina.
+export function supervisoriPassaggio() {
+  return (personaDelDispositivo() && invio.supervisoriSalvati()) || COORDINANO;
+}
+// La data prevista a video: «14/12/2026», da AAAA-MM-GG.
+export function dataPrevistaLeggibile(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
 export function opzioniPassaggio(esclusi, segnaposto) {
   const fuori = (Array.isArray(esclusi) ? esclusi : [esclusi]).filter(Boolean);
   return `<option value="">${segnaposto}</option>` + nomiPassaggio()
@@ -1081,9 +1102,13 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const aperta = s.stato === 'Aperta';
   const puoAgire = aperta && (s.toccaA === nome || coordina(nome));
   const puoRiaprire = !aperta && coordina(nome);
-  // Dalla 0.62.0 (Francesco, 08/12/2026 23:40; prova, rilievo 42): «Risolto,
-  // chiudi» solo per chi la tiene e per chi amministra; il server lo controlla.
-  const puoChiudere = aperta && (s.toccaA === nome || amministra());
+  // Dalla 0.63.0 (consegna §8, Francesco 09/12/2026: «dovrebbe essere
+  // risolvibile, chiudi, solo da me e Paolo»): «Risolto, chiudi» solo per chi
+  // supervisiona le Segnalazioni; il server lo controlla. Chi non può chiudere
+  // ha «Lavoro finito, passa a un supervisore». Fino alla 0.62.0 chiudeva anche
+  // chi la teneva.
+  const puoChiudere = aperta && coordina(nome);
+  const supervisori = puoAgire && !puoChiudere ? supervisoriPassaggio() : [];
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
   const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
@@ -1104,6 +1129,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <dl class="segn-dati">
         <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
         ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
+        ${aperta && s.dataPrevista ? `<div><dt>Data prevista</dt><dd id="segn-data-prevista">${dataPrevistaLeggibile(s.dataPrevista)}</dd></div>` : ''}
         <div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>
         ${!aperta && s.chiusaDa ? `<div class="segn-dati-largo"><dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd></div>` : ''}
       </dl>
@@ -1135,6 +1161,14 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-passa">Ho fatto la mia parte, deve passare</label>
           <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
+        <div class="campo">
+          <label for="a-data-prevista">${FRASE_DATA_PREVISTA}</label>
+          <input id="a-data-prevista" type="date" value="${scappaHtml(s.dataPrevista || '')}">
+        </div>
+        ${puoChiudere ? '' : `<div class="campo" id="segn-finito-campo">
+          <label for="a-supervisore">${FRASE_SUPERVISORE}</label>
+          <select id="a-supervisore">${opzioniDa(supervisori, '— scegli il supervisore —')}</select>
+        </div>`}
         <p class="avviso avviso-errore nascosto" id="errore-azione"></p>
       </section>` : '';
   const riapriHtml = puoRiaprire ? `
@@ -1178,7 +1212,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <div class="barra-comandi" id="barra-scheda">
         ${tornaCantiereHtml(' pc-torna')}
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>`}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
     el.innerHTML = `
@@ -1190,7 +1224,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
-        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
+        ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : `<button class="btn btn-successo" type="button" id="finito">${FRASE_FINITO}</button>`}
       </div>` : ''}
     ${riapriHtml}
     ${tornaCantiereHtml('')}
@@ -1280,7 +1314,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // doppio tocco darebbe due passi e, col to do automatico, due to do. Si
   // riaccendono solo se il salvataggio non riesce.
   let inCorso = false;
-  const comandi = () => ['#passa', '#chiudi', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
+  const comandi = () => ['#passa', '#chiudi', '#finito', '#riapri'].map(q => el.querySelector(q)).filter(Boolean);
   const registra = async (dati, idErrore) => {
     if (inCorso) return;
     inCorso = true;
@@ -1310,6 +1344,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     naviga(ROTTA);
   };
 
+  const dataScelta = () => (el.querySelector('#a-data-prevista') || {}).value || '';
   if (puoAgire) {
     fermaDettatura = collegaDettatura(el.querySelector('#a-detta'), el.querySelector('#a-testo'), el.querySelector('#a-avviso-detta'));
     collegaFoto(el, 'a-');
@@ -1329,7 +1364,21 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       // dettagli: resta a lui, con un passaggio nuovo nella storia, senza un to do
       // in più.
       const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
-      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), todo }, 'errore-azione');
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
+    });
+    // «Lavoro finito, passa a un supervisore» (0.63.0, §8): un passaggio al
+    // supervisore scelto, con la nota e la data come «Passa».
+    el.querySelector('#finito')?.addEventListener('click', () => {
+      const passaA = el.querySelector('#a-supervisore').value;
+      if (!passaA) {
+        const errore = el.querySelector('#errore-azione');
+        errore.textContent = FRASE_SCEGLI_SUPERVISORE;
+        errore.classList.remove('nascosto');
+        errore.scrollIntoView({ block: 'center' });
+        return;
+      }
+      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
+      registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
     });
     el.querySelector('#chiudi')?.addEventListener('click', () => {
       registra({ azione: 'chiusura', testo: el.querySelector('#a-testo').value.trim() }, 'errore-azione');

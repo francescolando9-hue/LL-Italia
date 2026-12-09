@@ -103,6 +103,8 @@ export function accoda(dati) {
     passaA: dati.passaA || '',
     // Il titolo (dalla 0.46.0): lo ha solo l'apertura, fino a 40 caratteri.
     titolo: String(dati.titolo || '').slice(0, 40),
+    // La data prevista dell'intervento (dalla 0.63.0): AAAA-MM-GG o vuota.
+    dataPrevista: /^\d{4}-\d{2}-\d{2}$/.test(String(dati.dataPrevista || '')) ? dati.dataPrevista : '',
     testo: dati.testo || '',
     commessa: dati.commessa || '',
     ambito: dati.ambito || '',

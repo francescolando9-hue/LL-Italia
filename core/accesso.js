@@ -83,6 +83,18 @@ export function moduloAcceso(id) {
   return Array.isArray(s.moduli) && s.moduli.includes(id);
 }
 
+// Dalla 0.63.0: la persona supervisiona questo modulo? Lo dice il server.
+export function supervisiona(modulo) {
+  const s = statoAccesso();
+  return registrato() && Array.isArray(s.supervisiona) && s.supervisiona.includes(modulo);
+}
+
+// Il livello della persona nel modulo ('vede', 'lavora', 'supervisiona'), o ''.
+export function livelloNelModulo(modulo) {
+  const s = statoAccesso();
+  return registrato() && s.livelli && typeof s.livelli === 'object' ? String(s.livelli[modulo] || '') : '';
+}
+
 export function amministra() {
   const s = statoAccesso();
   return Boolean(s && s.amministra === true);
@@ -336,6 +348,12 @@ const daRisposta = s => ({
   } : null,
   moduli: Array.isArray(s.moduli) ? s.moduli.map(String) : [],
   ruoli: Array.isArray(s.ruoli) ? s.ruoli.map(String) : [],
+  // Dalla 0.63.0 (§9 B): il livello per modulo, le caselle a parte e i moduli
+  // dove la persona supervisiona. Li decide il server; qui servono a mostrare.
+  livelli: s.livelli && typeof s.livelli === 'object' && !Array.isArray(s.livelli)
+    ? Object.fromEntries(Object.entries(s.livelli).map(([m, v]) => [String(m), String(v)])) : {},
+  caselle: Array.isArray(s.caselle) ? s.caselle.map(String) : [],
+  supervisiona: Array.isArray(s.supervisiona) ? s.supervisiona.map(String) : [],
   statoFatture: s.statoFatture === true,
   // Dalla 0.60.0: valida le fatture girate a lui.
   validaFatture: s.validaFatture === true,
@@ -352,7 +370,7 @@ export async function aggiornaAccesso() {
   } catch (e) {
     // Il server non conosce o non riconosce più il dispositivo: non è registrato.
     if (['telefono_sconosciuto', 'firma_non_valida', 'impronta_diversa'].includes(e.caso)) {
-      salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, persona: null, moduli: [], ruoli: [], statoFatture: false, validaFatture: false });
+      salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, persona: null, moduli: [], ruoli: [], livelli: {}, caselle: [], supervisiona: [], statoFatture: false, validaFatture: false });
     }
     throw e;
   }
@@ -372,7 +390,7 @@ function haChiesto() {
 }
 
 // L'impronta di ciò che cambia l'aspetto dell'app: se cambia, si ridisegna.
-const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.statoFatture, s.validaFatture] : null);
+const firmaStato = s => JSON.stringify(s ? [s.registrato, s.amministra, s.persona && s.persona.firma, s.moduli, s.ruoli, s.livelli, s.caselle, s.supervisiona, s.statoFatture, s.validaFatture] : null);
 
 // Quando rileggere (dalla 0.62.1, consegna 0.63.0 §9 A). Fino alla 0.62.0 si
 // rileggeva SOLO al caricamento della pagina, e nemmeno sempre: la data
@@ -458,7 +476,7 @@ export async function conFirma(corpo, azione) {
 // disattivata): dal prossimo invio si va senza firma e si ricontrolla.
 export function segnaNonRegistrato() {
   if (!statoAccesso()) return;
-  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, validaFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], controllatoIl: '' });
+  salvaStatoAccesso({ registrato: false, abilitato: false, amministra: false, statoFatture: false, validaFatture: false, partizione: '', persona: null, moduli: [], ruoli: [], livelli: {}, caselle: [], supervisiona: [], controllatoIl: '' });
 }
 
 // Gli esiti con cui un invio firmato dice «questo dispositivo non è registrato».
