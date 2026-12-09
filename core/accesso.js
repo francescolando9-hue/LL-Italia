@@ -133,7 +133,8 @@ export const FRASI_ACCESSO = {
   amministratore_non_revocabile: 'Il dispositivo di scorta di Francesco non si revoca da qui.',
   filtro_non_attivo: 'Il filtro delle fatture non è ancora attivo: riprova nei prossimi giorni.',
   errore_gestione: 'Il servizio non ha salvato. Riprova tra poco.',
-  errore_avvio: 'La registrazione dei dispositivi è ferma: avvisa Francesco.', // Gli inviti (dalla 0.58.0; testi del Designer del 07/12/2026 19:44).
+  errore_avvio: 'La registrazione dei dispositivi è ferma: avvisa Francesco.',
+  // Gli inviti (dalla 0.58.0; testi del Designer del 07/12/2026 19:44).
   invito_scaduto: 'L\'invito è scaduto: chiedine uno nuovo a Francesco.',
   invito_usato: 'L\'invito è già stato usato: chiedine uno nuovo a Francesco.',
   invito_annullato: 'L\'invito è stato annullato: chiedine uno nuovo a Francesco.',

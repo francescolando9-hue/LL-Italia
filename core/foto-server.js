@@ -55,11 +55,13 @@ export const FRASI_FOTO = {
   server_vecchio: 'Le foto non si vedono ancora: riprova nei prossimi giorni.',
   errore_server: 'Le foto non si sono caricate per un errore del servizio. Riprova tra poco.',
   risposta_illeggibile: 'Le foto sono arrivate illeggibili: riprova tra poco, e se si ripete avvisa Francesco.',
-  caso_sconosciuto: 'Questa versione dell\'app non capisce la risposta: aggiorna l\'app.', // Restituiti dalle funzioni per tutta la richiesta.
+  caso_sconosciuto: 'Questa versione dell\'app non capisce la risposta: aggiorna l\'app.',
+  // Restituiti dalle funzioni per tutta la richiesta.
   token_non_valido: 'Lettura delle foto non autorizzata: chiedi a Francesco.',
   payload_incompleto: 'Richiesta delle foto non valida: aggiorna l\'app.',
   errore_lettura_foto: 'Le foto non si leggono dall\'archivio. Riprova tra poco.',
-  segnalazione_sconosciuta: 'Questa segnalazione non si trova più: aggiorna l\'elenco.', // Sulla singola foto.
+  segnalazione_sconosciuta: 'Questa segnalazione non si trova più: aggiorna l\'elenco.',
+  // Sulla singola foto.
   allegato_sparito: 'Questa foto non c\'è più.',
   foto_troppo_grande: 'Foto troppo grande per vederla nell\'app.',
   formato_non_leggibile: 'Anteprima non disponibile per questo tipo di file.',

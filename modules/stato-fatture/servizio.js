@@ -96,7 +96,8 @@ export const FRASI = {
   database_bloccato: 'L\'app è aperta anche in un\'altra scheda o finestra con una versione vecchia: chiudila e riprova.',
   errore_telefoni: 'Il servizio non legge i telefoni registrati. Riprova tra poco.',
   payload_incompleto: 'Richiesta incompleta: avvisa Francesco.',
-  errore_avvio: 'Lo Stato fatture è fermo: avvisa Francesco.', // Dalla 0.60.0, la validazione delle fatture (frasi proposte al Designer
+  errore_avvio: 'Lo Stato fatture è fermo: avvisa Francesco.',
+  // Dalla 0.60.0, la validazione delle fatture (frasi proposte al Designer
   // l'08/12/2026 14:56, da confermare).
   non_girata: 'Questa fattura non è girata a te.',
   validazione_spenta: 'La validazione delle fatture è spenta per te: chiedi a Francesco.',
@@ -118,7 +119,8 @@ export const FRASI = {
   validazioni_scrittura_negata: 'Manca il permesso di salvare le validazioni: avvisa Francesco.',
   validazioni_campi_mancanti: 'L\'elenco delle validazioni è cambiato e non si legge più: avvisa Francesco.',
   validazioni_soglia: 'L\'elenco delle validazioni è troppo grande: avvisa Francesco.',
-  errore_validazioni: 'Validazioni non aggiornate. Riprova tra poco.', // La copia della fattura in pagina (decisione di Francesco del 08/12/2026 15:31).
+  errore_validazioni: 'Validazioni non aggiornate. Riprova tra poco.',
+  // La copia della fattura in pagina (decisione di Francesco del 08/12/2026 15:31).
   // Frasi del Designer (ritorno del 08/12/2026 15:45), da portare a Francesco.
   // Per chi valida, «troppo pesante» e «non PDF» finiscono con «avvisa
   // Francesco» (FRASI_COPIA_CHI_VALIDA in validazione.js): la pagina nuova

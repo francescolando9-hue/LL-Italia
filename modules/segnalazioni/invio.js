@@ -33,21 +33,26 @@ import { creaMotore, eGiaPresente, fetchConScadenza, messaggioScaduto } from '..
 // consumerebbe batteria e terrebbe acceso «in errore» per sempre.
 export const RIFIUTI_DEFINITIVI = {
   gia_chiusa: 'Non accettato: la segnalazione era già chiusa.',
-  gia_aperta: 'Non accettato: la segnalazione era già aperta.', // Dalla 0.44.0 il server non lo manda più; resta per un rifiuto di una 0.43.x
+  gia_aperta: 'Non accettato: la segnalazione era già aperta.',
+  // Dalla 0.44.0 il server non lo manda più; resta per un rifiuto di una 0.43.x
   // ancora fra i «Non registrati» di un telefono aggiornato.
   troppe_foto: 'Non accettato: la segnalazione ha già 3 foto.',
-  operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.', // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
+  operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.',
+  // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
   chiusura_non_ammessa: 'Non chiusa: la chiude solo chi la tiene o chi amministra. Passala a chi deve chiuderla.',
-  destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.', // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
+  destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.',
+  // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
-  passo_non_registrato: 'Foto non inviata: la segnalazione non è stata aperta.', // Dalla 0.48.0, il to do (specifica §2). Il primo lo decide il telefono: il
+  passo_non_registrato: 'Foto non inviata: la segnalazione non è stata aperta.',
+  // Dalla 0.48.0, il to do (specifica §2). Il primo lo decide il telefono: il
   // passo del to do è stato rifiutato, e il to do cercherebbe per sempre un
   // passo che non c'è. Il secondo lo dicono le funzioni (un cantiere senza
   // piano in Planner): il telefono non lo manda, ma un elemento rimasto in
   // coda o un elenco cambiato sul server possono arrivarci.
   todo_passo_rifiutato: 'To do non creato: il passo non è stato accettato.',
-  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.', // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
+  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.',
+  // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
   todo_riunione: 'To do non creato: tocca alla Riunione, che non riceve to do.',
   // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
   // e la sua apertura non è più nella coda di questo telefono (inviata, o mai
