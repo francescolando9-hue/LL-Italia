@@ -1062,3 +1062,40 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
   .riga-vai { padding: 0 20px; }
   .oggi-righe > .tenue { margin: 0 20px 12px; }
 }
+
+/* Riquadri spostabili delle pagine da PC (0.62.0, core/riquadri.js; DESIGN.md,
+   «Riquadri spostabili»). Fuori dal momento «Disponi la pagina» non si vede
+   niente. Dentro: bordo 2 `app-bordo-azione` staccato di 4, in testa la fascia
+   alta 56 su `app-tenue` con la presa e il nome, il contenuto più tenue. */
+.rq-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.rq-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
+.rq-comandi.rq-comandi.rq-comandi > .btn + .btn { margin-top: 0; }
+.rq-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.rq-avviso { margin: 0 0 16px; }
+.rq-disponi .rq { outline: 2px solid var(--app-bordo-azione); outline-offset: 4px; border-radius: var(--raggio); }
+.rq-maniglia {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; margin: 0 0 8px;
+  background: var(--app-tenue); border-radius: var(--raggio); color: var(--app-testo);
+  font-size: 17px; font-weight: 600; cursor: grab; touch-action: none; user-select: none;
+}
+.rq-maniglia:active, .rq-in-corso .rq-maniglia { cursor: grabbing; }
+.rq-presa { flex: none; fill: currentColor; color: var(--app-testo-2); }
+.rq-disponi .rq > :not(.rq-maniglia) { opacity: 0.55; }
+.rq-preso { outline-style: dashed !important; }
+.rq-preso > .rq-maniglia { background: var(--app-bordo-azione); color: #fff; }
+.rq-preso > .rq-maniglia .rq-presa { color: #fff; }
+.rq-in-viaggio { display: none !important; }
+.rq-partenza { flex: none; border: 2px dashed var(--app-bordo-campo); border-radius: var(--raggio); }
+.rq-ammessa { outline: 2px dashed var(--app-bordo-campo); outline-offset: 2px; border-radius: var(--raggio); }
+.rq-posto {
+  flex: none; min-height: 72px; background: var(--app-tenue); border: 2px dashed var(--app-bordo-azione);
+  border-top: 4px solid var(--app-bordo-azione); border-radius: var(--raggio);
+}
+.rq-fantasma {
+  position: fixed; left: 0; top: 0; z-index: 1000; width: 360px; pointer-events: none;
+  background: var(--app-scheda); border: 2px solid var(--app-bordo-azione); border-radius: var(--raggio);
+  padding: 8px; box-shadow: 0 8px 24px rgba(20, 26, 43, 0.22);
+}
+.rq-fantasma .rq-maniglia { margin: 0; }
+.rq-fantasma p { margin: 8px 8px 4px; font-size: 15px; color: var(--app-testo-2); }
+@media (max-width: 1023.98px) { .rq-comandi { display: none; } }
