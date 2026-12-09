@@ -44,7 +44,7 @@ Tre sotto-agenti di Claude Code, definiti in .claude/agents/ e versionati; li ch
 - esploratore (Read, Grep, Glob: sola lettura; modello haiku): per le domande sul codice («dove si fa…», «chi chiama…») che riempirebbero il contesto dello sviluppatore. Risponde con file, riga e brevi citazioni.
 Il ritorno a Cowork riporta l'esito di revisore e, quando le modifiche toccano l'interfaccia, di collaudo-mobile: i rilievi o «nessun rilievo», e i numeri.
 
-# Regole di condotta (estratto dalla skill organizzativa ll-italia v3.5 del 02/11/2026)
+# Regole di condotta (estratto dalla skill organizzativa ll-italia v3.13 dell'08/12/2026)
 
 Stanno qui perché una sessione di Claude Code non carica la skill organizzativa del gruppo e non vede il server aziendale. Riportate come sono state consegnate.
 
