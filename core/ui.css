@@ -1045,7 +1045,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
    che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
 .scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
-.scheda-oggi .coda-cantiere { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 1.0625rem; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; }
+.scheda-oggi .coda-cantiere { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 1.0625rem; font-weight: 600; overflow: hidden; overflow-wrap: break-word; }
 .scheda-oggi .coda-sotto { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); }
 .scheda-oggi .badge {
   min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
@@ -1061,7 +1061,12 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    09/12: in Bolle era troncato, in Foto senza stile). */
 #sezione-coda.scheda-oggi .errore-msg {
   color: var(--app-errore-testo); font-size: 0.9375rem; font-weight: 400;
-  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+/* «Apri le impostazioni» va su due righe invece di stringere la colonna del
+   testo (le parole si spezzavano a metà a 360). */
+.scheda-oggi .bolle-azioni a.btn, .scheda-oggi .foto-azioni a.btn {
+  max-width: 120px; white-space: normal; text-align: center; line-height: 1.2;
 }
 @media (min-width: 1024px) {
   .oggi-righe { margin: 8px -20px 0; }
