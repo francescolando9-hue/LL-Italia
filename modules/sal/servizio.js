@@ -54,6 +54,12 @@ export const FRASI = {
   // Dalla 0.63.1: la scelta per un conteggio Sospeso.
   conteggio_non_sospeso: 'Questo conteggio non è più sospeso (stato: {stato}): ricarica la scheda.',
   decisione_non_attiva: 'La scelta dall\'app non è ancora attiva: la si accende quando il giro è pronto a riceverla.',
+  // Dalla 0.63.2: «Invia al fornitore» (testi del Designer, 10/12/2026 10:46).
+  invio_non_attivo: "Invio dall'app non ancora attivo: per ora invia il PDF a mano.",
+  sal_non_trovato: "Questo SAL non è più nell'elenco: aggiorna l'elenco.",
+  manca_indirizzo: "Manca l'indirizzo del fornitore: invia il PDF a mano.",
+  manca_pdf: "Manca il PDF del SAL: il pulsante si accende quando c'è.",
+  gia_inviato: "Questo SAL è già stato inviato: aggiorna l'elenco per inviarlo di nuovo.",
   // Le liste (con `lista`).
   occupato: FRASE_ELENCO_NON_AGGIORNATO,
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,

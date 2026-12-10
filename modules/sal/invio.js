@@ -1,0 +1,293 @@
+// «Invia al fornitore» (dalla 0.63.2): il PDF di un SAL emesso parte dalla
+// casella dell'assistente verso il fornitore. Francesco, voce 14 (D3,
+// 09/12/2026); contratto con il lanciatore del SAL:
+// AppPassaggioModelloMailInviaSalDaSal202612101027Claude.md (passaggi dell'area App).
+// Testi: ritorno del Designer del 10/12/2026 10:46
+// (AppRitornoTestiInviaAlFornitore0632DaGrafica202612101046Claude.md) e stati
+// del §3 dello schizzo «SAL come centro» del 10/12/2026 10:32.
+//
+// L'app non invia niente: scrive una richiesta (RichiesteGiroSal, Tipo
+// «InviaSal», Title = Title del SAL emesso) e il lanciatore la prende entro un
+// quarto d'ora (dalle 7 alle 21). Lo stato si legge da SalEmessiSal (InviatoIl,
+// InviatoA, EsitoInvio, MotivoInvio) e dall'ultima richiesta InviaSal.
+//
+// Solo chi supervisiona il SAL vede il blocco: il server toglie `invio` agli
+// altri, e finché le colonne non ci sono (`invioAttivo` falso) non c'è per
+// nessuno. Gli stati dello schizzo:
+//   1 «Invia al fornitore» → 2 anteprima (A, Cc, oggetto, testo, nota) con
+//   «Invia il PDF» → 3 rotellina mentre il server controlla SENZA scrivere
+//   (`controlla`) → 4 «Invio richiesto…» con «Annulla» per 5 secondi, sotto la
+//   riga → 5 allo scadere la richiesta si scrive, e resta «Invio in corso»;
+//   6 errore «PDF non inviato: riprova tra poco.» con «Riprova» (il motivo nel
+//   title); 7 «Invio annullato: il PDF non è partito.»; 8 senza indirizzo,
+//   pulsante spento e «Manca l'indirizzo di …: invia il PDF a mano.».
+// Chiudendo la pagina prima dei 5 secondi non parte niente. Un doppio tocco
+// non scrive due volte: il pulsante si spegne al primo tocco e il server, con
+// una richiesta aperta, risponde `gia`.
+import { scappaHtml } from '../../core/impostazioni.js';
+import { nascondiTecnico } from '../../core/tecnico.js';
+import { chiama, fraseDi } from './servizio.js';
+
+const e = scappaHtml;
+export const SECONDI_ANNULLA_INVIO = 5;
+
+export const TESTI_INVIO = {
+  titolo: 'Invia al fornitore',
+  invia: 'Invia al fornitore',
+  inviaDiNuovo: 'Invia di nuovo',
+  riprova: 'Riprova',
+  inviaPdf: 'Invia il PDF',
+  chiudi: 'Chiudi',
+  annulla: 'Annulla',
+  da: 'casella dell\'assistente (LL Italia)',
+  mai: 'Non ancora inviato al fornitore.',
+  nota: 'Nota per il fornitore (facoltativa)',
+  notaEsempio: 'Va nel testo della mail',
+  annullato: 'Invio annullato: il PDF non è partito.',
+  tardi: 'Troppo tardi per annullare: l\'invio è già richiesto.',
+  nonInviato: 'PDF non inviato: riprova tra poco.',
+  mancaPdf: 'Manca il PDF del SAL: il pulsante si accende quando c\'è.',
+  richiesto: quando => `Invio richiesto: il PDF parte ${quando}.`,
+  inCorso: quando => `Invio in corso: il PDF parte ${quando}.`,
+  inviato: (nome, il) => `Inviato a ${nome} il ${il}.`,
+  mancaIndirizzo: nome => `Manca l'indirizzo di ${nome}: invia il PDF a mano.`,
+  giaInviato: il => `Questo SAL è già stato inviato il ${il}: con «Invia di nuovo» il fornitore lo riceve una seconda volta.`,
+};
+// I casi della funzione che hanno una frase loro (servizio.js); gli altri
+// errori della scrittura sono «PDF non inviato: riprova tra poco.».
+const CASI_DETTI = ['invio_non_attivo', 'sal_non_trovato', 'manca_indirizzo', 'manca_pdf', 'gia_inviato', 'non_supervisore', 'nota_lunga'];
+
+const ROMA = { timeZone: 'Europe/Rome' };
+const GIORNO = new Intl.DateTimeFormat('it-IT', { ...ROMA, day: '2-digit', month: '2-digit', year: 'numeric' });
+const ORA = new Intl.DateTimeFormat('it-IT', { ...ROMA, hour: '2-digit', minute: '2-digit' });
+const ORA_SOLA = new Intl.DateTimeFormat('it-IT', { ...ROMA, hour: 'numeric', hourCycle: 'h23' });
+const valida = iso => Number.isFinite(Date.parse(iso));
+const dataIt = iso => (valida(iso) ? GIORNO.format(new Date(iso)) : '');
+const dataOraIt = iso => (valida(iso) ? `${GIORNO.format(new Date(iso))} alle ${ORA.format(new Date(iso))}` : '');
+
+// Quando parte: il lanciatore guarda le richieste dalle 7 alle 21 (ora italiana).
+// Dalle 21 «domani alle 7» (Designer); da mezzanotte alle 7 «alle 7».
+export function quandoParte(adesso = Date.now()) {
+  const h = Number(ORA_SOLA.format(new Date(adesso)));
+  if (h >= 21) return 'domani alle 7';
+  if (h < 7) return 'alle 7';
+  return 'entro un quarto d\'ora';
+}
+
+// «A: x@y.it; z@y.it | Cc: w@y.it» → { a: [...], cc: [...] }.
+export function indirizzi(testo) {
+  const r = { a: [], cc: [] };
+  for (const pezzo of String(testo || '').split('|')) {
+    const m = /^\s*(A|Cc)\s*:\s*(.*)$/i.exec(pezzo);
+    if (!m) continue;
+    r[m[1].toLowerCase() === 'a' ? 'a' : 'cc'].push(...m[2].split(/[;,]/).map(x => x.trim()).filter(Boolean));
+  }
+  return r;
+}
+
+const nomeDi = x => (x.invio && x.invio.nome) || x.fornitore || 'il fornitore';
+
+// Oggetto e testo come li scrive il lanciatore (contratto §1).
+export function mailDi(x, nota = '') {
+  const n = Number.isFinite(x.numero) ? x.numero : '';
+  const data = dataIt(x.data);
+  const nome = (x.invio && x.invio.nome) || '';
+  const oggetto = [`SAL n. ${n} del ${data}`, `cantiere ${x.commessa || ''}`, nome].filter(Boolean).join(' — ');
+  const periodo = dataIt(x.periodoDa) && dataIt(x.periodoA) ? `, periodo dal ${dataIt(x.periodoDa)} al ${dataIt(x.periodoA)}` : '';
+  const rigaNota = String(nota || '').trim() ? `${String(nota).trim()}\n\n` : '';
+  const testo = `Buongiorno,\n\nin allegato il SAL n. ${n} del ${data} per il cantiere ${x.commessa || ''}${periodo}.\n\n${rigaNota}Cordiali saluti\nLL Italia`;
+  return { oggetto, testo };
+}
+
+// A che punto è l'invio (dai dati di `emessi`).
+// caso: aperta | senza_indirizzo | senza_pdf | inviato | errore | mai.
+export function statoInvio(x) {
+  const v = x.invio;
+  if (!v) return null;
+  if (v.richiesta && v.richiesta.aperta) return { caso: 'aperta' };
+  if (!String(v.a || '').trim()) return { caso: 'senza_indirizzo' };
+  if (!x.pdf) return { caso: 'senza_pdf' };
+  if (v.esito === 'Inviato') return { caso: 'inviato' };
+  // «PDF tra 3 e 25 MB: va mandato a mano» (area SAL, 10/12/2026): il motivo
+  // si mostra così com'è e al posto di «Riprova» c'è «Copia il percorso».
+  if (v.esito === 'Errore' && /a mano/i.test(v.motivo || '')) return { caso: 'errore', aMano: true, motivo: String(v.motivo).trim() };
+  if (v.esito === 'Errore' || v.esito === 'Rifiutato') return { caso: 'errore', tecnico: [v.esito, v.motivo].filter(Boolean).join(': ') };
+  return { caso: 'mai' };
+}
+
+// La frase breve per la colonna da PC e la riga al telefono: un esito ha
+// sempre il segno e la parola nel suo colore (Designer, 10/12/2026 dopo le
+// 10:52); «Da inviare» resta senza segno, lo dice già il pulsante.
+const BREVE = {
+  aperta: { segno: '◷', tono: 'neutro' }, senza_indirizzo: { segno: '▲', tono: 'attesa' }, senza_pdf: { segno: '▲', tono: 'attesa' },
+  inviato: { segno: '✓', tono: 'ok' }, errore: { segno: '×', tono: 'errore' }, mai: { segno: '', tono: 'mai' },
+};
+export function fraseBreve(x) {
+  const s = statoInvio(x);
+  if (!s) return '';
+  return {
+    aperta: 'In invio', senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
+    inviato: `Inviato il ${dataIt(x.invio.inviatoIl) || '—'}`, errore: 'Non inviato', mai: 'Da inviare',
+  }[s.caso];
+}
+
+// La frase breve e il pulsante che porta alla scheda con l'anteprima aperta.
+export function comandoRiga(x, href) {
+  const s = statoInvio(x);
+  if (!s) return '';
+  const parola = s.caso === 'errore' && !s.aMano ? TESTI_INVIO.riprova : s.caso === 'mai' ? TESTI_INVIO.invia : '';
+  const b = BREVE[s.caso];
+  return `<span class="sal-invio-riga" data-invio="${e(s.caso)}"><span class="sal-invio-breve sal-invio-${b.tono}">${b.segno ? `<span class="sal-invio-segno" aria-hidden="true">${b.segno}</span>` : ''}${e(fraseBreve(x))}</span>${parola
+    ? `<a class="btn btn-secondario btn-piccolo sal-manda-riga" href="${href}&manda=1">${e(parola)}</a>` : ''}</span>`;
+}
+
+// Il blocco nella scheda del SAL emesso. `apri`: anteprima subito aperta
+// (dall'elenco con `&manda=1`). `ridisegna`: rilegge la pagina. `copia`:
+// { html, collega } di «Copia il percorso» del PDF (da registri.js).
+export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, copia = null } = {}) {
+  let s = statoInvio(x);
+  if (!s) { sezione.remove(); return; }
+  // fase: riposo | anteprima | controllo | annullabile | scrittura
+  let fase = 'riposo';
+  let notaScritta = '';
+  let avviso = null; // { frase, tecnico, tipo: 'errore' | 'info' }
+  let timer = null;
+  let conto = null;
+  let scadeAlle = 0;
+
+  const pulsantePrincipale = () => {
+    if (s.caso === 'inviato') return `<button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.inviaDiNuovo)}</button>`;
+    if (s.aMano) return copia ? copia.html : '';
+    const spento = ['aperta', 'senza_indirizzo', 'senza_pdf'].includes(s.caso);
+    const parola = s.caso === 'errore' ? TESTI_INVIO.riprova : TESTI_INVIO.invia;
+    return `<button type="button" class="btn btn-primario" id="sal-manda"${spento ? ' disabled aria-describedby="sal-invio-stato"' : ''}>${e(parola)}</button>`;
+  };
+  const fraseStato = () => {
+    if (s.caso === 'aperta') return { testo: TESTI_INVIO.inCorso(quandoParte()), forte: true };
+    if (s.caso === 'senza_indirizzo') return { testo: TESTI_INVIO.mancaIndirizzo(nomeDi(x)) };
+    if (s.caso === 'senza_pdf') return { testo: TESTI_INVIO.mancaPdf };
+    if (s.caso === 'inviato') return { testo: TESTI_INVIO.inviato(nomeDi(x), dataOraIt(x.invio.inviatoIl) || '—'), spunta: true };
+    if (s.caso === 'errore' && s.aMano) return { testo: s.motivo, forte: true, rosso: true };
+    if (s.caso === 'errore') return { testo: TESTI_INVIO.nonInviato, tecnico: s.tecnico, forte: true, rosso: true };
+    return { testo: TESTI_INVIO.mai };
+  };
+
+  const disegna = () => {
+    const titolo = `<h3 class="sal-blocco-titolo">${e(TESTI_INVIO.titolo)}</h3>`;
+    const st = fraseStato();
+    const stato = `<p class="${st.forte || st.spunta ? 'sal-esito-testo' : 'sal-sec'}${st.rosso ? ' sal-invio-errore' : ''}" id="sal-invio-stato" data-invio="${e(s.caso)}"${st.tecnico ? ` title="${e(st.tecnico)}"` : ''}>${st.spunta ? '<span class="sal-invio-spunta" aria-hidden="true">✓</span> ' : ''}${e(st.testo)}</p>`;
+    const msg = avviso ? `<div class="avviso ${avviso.tipo === 'errore' ? 'avviso-errore' : 'avviso-info'} sal-avviso" role="${avviso.tipo === 'errore' ? 'alert' : 'status'}" id="sal-invio-avviso"${avviso.tecnico ? ` title="${e(avviso.tecnico)}"` : ''}><span>${e(avviso.frase)}</span></div>` : '';
+    let corpo;
+    if (fase === 'riposo') corpo = `<div class="sal-comandi">${pulsantePrincipale()}</div>`;
+    else if (fase === 'annullabile' || fase === 'scrittura') {
+      corpo = `<div class="sal-invio-annullabile" id="sal-invio-annullabile" role="status"><span class="sal-esito-testo">${e(TESTI_INVIO.richiesto(quandoParte()))}</span>
+        <button type="button" class="btn btn-secondario" id="sal-invio-annulla"${fase === 'scrittura' ? ' disabled' : ''}>${e(TESTI_INVIO.annulla)} <span class="sal-invio-secondi" aria-hidden="true">${SECONDI_ANNULLA_INVIO}</span></button></div>`;
+    } else corpo = htmlAnteprima(x, s.caso === 'inviato', notaScritta, fase);
+    sezione.innerHTML = `${titolo}${fase === 'annullabile' || fase === 'scrittura' ? '' : stato}${msg}${corpo}`;
+    collega();
+    if (copia && s.aMano) copia.collega(sezione);
+  };
+
+  const collega = () => {
+    const manda = sezione.querySelector('#sal-manda:not([disabled])');
+    if (manda) manda.addEventListener('click', () => { fase = 'anteprima'; avviso = null; disegna(); const n = sezione.querySelector('#sal-invio-nota'); if (n) n.focus(); });
+    const nota = sezione.querySelector('#sal-invio-nota');
+    if (nota) nota.addEventListener('input', () => { notaScritta = nota.value; sezione.querySelector('#sal-ant-testo').textContent = mailDi(x, nota.value).testo; });
+    const chiudi = sezione.querySelector('#sal-ant-chiudi');
+    if (chiudi) chiudi.addEventListener('click', () => { fase = 'riposo'; avviso = null; disegna(); });
+    const vai = sezione.querySelector('#sal-ant-manda');
+    if (vai) vai.addEventListener('click', controlla);
+    const annulla = sezione.querySelector('#sal-invio-annulla');
+    if (annulla) annulla.addEventListener('click', ritira);
+  };
+
+  const errore = err => {
+    const tecnico = [err && err.caso, err && err.stato ? `HTTP ${err.stato}` : ''].filter(Boolean).join(', ');
+    avviso = CASI_DETTI.includes(err && err.caso)
+      ? { frase: fraseDi(err), tipo: 'errore' }
+      : { frase: TESTI_INVIO.nonInviato, tecnico, tipo: 'errore' };
+  };
+
+  // Stato 3: rotellina mentre il server controlla, senza scrivere.
+  const controlla = async () => {
+    if (fase !== 'anteprima') return;
+    fase = 'controllo';
+    disegna();
+    try {
+      await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+    } catch (err) {
+      fase = 'anteprima';
+      errore(err);
+      if (sezione.isConnected) disegna();
+      if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
+      return;
+    }
+    if (!sezione.isConnected) return;
+    // Stato 4: «Invio richiesto…» con «Annulla» per 5 secondi; niente è scritto.
+    fase = 'annullabile';
+    avviso = null;
+    scadeAlle = Date.now() + SECONDI_ANNULLA_INVIO * 1000;
+    disegna();
+    conto = setInterval(() => {
+      const sec = sezione.querySelector('.sal-invio-secondi');
+      if (sec) sec.textContent = String(Math.max(0, Math.ceil((scadeAlle - Date.now()) / 1000)));
+    }, 250);
+    timer = setTimeout(scrivi, SECONDI_ANNULLA_INVIO * 1000);
+  };
+
+  // Stato 7: «Annulla» entro i 5 secondi.
+  const ritira = () => {
+    if (fase !== 'annullabile') return;
+    clearTimeout(timer);
+    clearInterval(conto);
+    fase = 'riposo';
+    avviso = { frase: TESTI_INVIO.annullato, tipo: 'info' };
+    disegna();
+  };
+
+  // Stato 5 (o 6): allo scadere si scrive la richiesta.
+  const scrivi = async () => {
+    if (fase !== 'annullabile') return;
+    fase = 'scrittura';
+    clearInterval(conto);
+    if (sezione.isConnected) disegna();
+    try {
+      const testoNota = notaScritta.trim();
+      await chiama('invia', { id: x.id, ...(testoNota ? { nota: testoNota } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+      x.invio.richiesta = { stato: 'Nuova', aperta: true };
+      s = statoInvio(x);
+      notaScritta = '';
+      avviso = null;
+      fase = 'riposo';
+    } catch (err) {
+      errore(err);
+      fase = 'anteprima';
+      if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
+    }
+    if (sezione.isConnected) disegna();
+  };
+
+  if (apri && (s.caso === 'mai' || (s.caso === 'errore' && !s.aMano))) fase = 'anteprima';
+  disegna();
+}
+
+function htmlAnteprima(x, diNuovo, nota, fase) {
+  const i = indirizzi(x.invio.a);
+  const m = mailDi(x, nota);
+  const spento = fase === 'controllo' ? ' disabled' : '';
+  return `<div class="sal-anteprima" id="sal-anteprima" role="group" aria-label="Anteprima della mail">
+    ${diNuovo ? `<div class="avviso avviso-attenzione sal-avviso" role="status" id="sal-ant-di-nuovo"><span>${e(TESTI_INVIO.giaInviato(dataIt(x.invio.inviatoIl) || '—'))}</span></div>` : ''}
+    <dl class="sal-ant-testa">
+      <dt>Da</dt><dd id="sal-ant-da">${e(TESTI_INVIO.da)}</dd>
+      <dt>A</dt><dd id="sal-ant-a">${e(i.a.join(', ') || x.invio.a)}</dd>
+      ${i.cc.length ? `<dt>Cc</dt><dd id="sal-ant-cc">${e(i.cc.join(', '))}</dd>` : ''}
+      <dt>Oggetto</dt><dd id="sal-ant-oggetto">${e(m.oggetto)}</dd>
+      <dt>Allegato</dt><dd id="sal-ant-allegato">PDF del SAL n. ${e(Number.isFinite(x.numero) ? x.numero : '')}${x.commessa ? ` di ${e(x.commessa)}` : ''}</dd>
+    </dl>
+    <pre class="sal-ant-testo" id="sal-ant-testo">${e(m.testo)}</pre>
+    <label class="sal-sec" for="sal-invio-nota">${e(TESTI_INVIO.nota)}</label>
+    <textarea class="sal-nota" id="sal-invio-nota" maxlength="500" placeholder="${e(TESTI_INVIO.notaEsempio)}"${spento}>${e(nota)}</textarea>
+    <div class="sal-comandi"><button type="button" class="btn btn-successo" id="sal-ant-manda"${fase === 'controllo' ? ' disabled aria-busy="true"' : ''}>${e(diNuovo ? TESTI_INVIO.inviaDiNuovo : TESTI_INVIO.inviaPdf)}</button>
+      <button type="button" class="btn btn-secondario" id="sal-ant-chiudi"${spento}>${e(TESTI_INVIO.chiudi)}</button></div>
+  </div>`;
+}

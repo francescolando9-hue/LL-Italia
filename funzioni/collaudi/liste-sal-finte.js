@@ -114,18 +114,24 @@ export function datiSalInventati() {
     ID: id++, SerieSal: 'Serie di prova', Genere: 'Lavori', PeriodoDa: '', PeriodoA: '', Credito: null, Ritenuta: null, ChiaveConteggio: '',
     EmessoIl: '', UltimoGiro: '2026-12-09T19:00:00Z', ...campi,
   });
+  // Dalla 0.63.2 le colonne dell'invio (si leggono solo con `stato.invio`):
+  // Alfa ha gli indirizzi (inventati, dominio .invalid), Beta no; Alfa 2 è già inviato.
+  const A_ALFA = 'A: ufficio@alfa-prova.invalid | Cc: amministrazione@alfa-prova.invalid';
   emesso({
     Title: '202610151200SalProvaAlfa1', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', NumeroSal: 1, DataSal: '2026-10-15T12:00:00Z',
     ImportoSal: 500, Credito: 475, Ritenuta: 25, PercorsoPdf: 'Archivio/SL/202610151200SalProvaAlfa1.pdf', EmessoIl: '2026-10-15T15:00:00Z',
+    InvioNome: 'Alfa Prova srl', InvioA: A_ALFA,
   });
   emesso({
     Title: '202612011200SalProvaBeta1', Fornitore: 'Fornitore Prova Beta', Commessa: 'MNG', Genere: 'Noleggio', NumeroSal: 1, DataSal: '2026-12-01T12:00:00Z',
     ImportoSal: 300, Credito: 285, Ritenuta: 15, PercorsoPdf: 'Archivio/SL/202612011200SalProvaBeta1.pdf',
+    InvioNome: 'Beta Prova srl', InvioA: '',
   });
   emesso({
     Title: '202611201200SalProvaAlfa2', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', NumeroSal: 2, DataSal: '2026-11-20T12:00:00Z',
     PeriodoDa: '2026-11-01T12:00:00Z', PeriodoA: '2026-11-15T12:00:00Z', ImportoSal: 800, Credito: 760, Ritenuta: 40,
     PercorsoPdf: 'Archivio/SL/202611201200SalProvaAlfa2.pdf', EmessoIl: '2026-11-20T16:00:00Z', ChiaveConteggio: CHIAVE_EMESSO,
+    InvioNome: 'Alfa Prova srl', InvioA: A_ALFA, InviatoIl: '2026-11-21T09:30:00Z', InviatoA: A_ALFA, EsitoInvio: 'Inviato',
   });
   return d;
 }
@@ -178,6 +184,11 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     // Le colonne della decisione dei Sospeso in RichiesteGiroSalProva (dalla
     // 0.63.1): finché non ci sono, la decisione non si scrive.
     decisione: false,
+    // Dalla 0.63.2: le colonne dell'invio in SalEmessiSalProva, `Nota` in
+    // RichiesteGiroSalProva e la scelta «InviaSal» di `Tipo` (`sceltaInvio`,
+    // se non detto uguale a `invio`).
+    invio: false,
+    sceltaInvio: undefined,
   };
   let prossimoId = 10000;
   async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
@@ -189,8 +200,17 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     if (!dati[lista]) throw Object.assign(new Error(`SharePoint GET 404 lista ${lista}`), { stato: 404 });
     if (stato.negata === lista) throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
     const cols = [...colonne[lista], ...(stato.decisione && lista === 'RichiesteGiroSalProva' ? ['Scelta', 'TestoScelta', 'Nota'] : [])]
+      .concat(stato.invio && lista === 'RichiesteGiroSalProva' && !stato.decisione ? ['Nota'] : [])
+      .concat(stato.invio && lista === 'SalEmessiSalProva' ? ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'] : [])
       .filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
-    if (cosa === 'fields') return { value: cols.map(c => ({ InternalName: c })) };
+    if (cosa === 'fields') {
+      // Le scelte di `Tipo` (dalla 0.63.2), come le dà il REST in nometadata.
+      const scelte = ['PreparaBozza', 'DecisioneSospeso', ...((stato.sceltaInvio ?? stato.invio) ? ['InviaSal'] : [])];
+      return { value: cols.map(c => ({ InternalName: c, ...(c === 'Tipo' ? { Choices: scelte } : {}) })) };
+    }
+    if (metodo === 'POST' && lista === 'RichiesteGiroSalProva' && corpo.Tipo && !['PreparaBozza', 'DecisioneSospeso', ...((stato.sceltaInvio ?? stato.invio) ? ['InviaSal'] : [])].includes(corpo.Tipo)) {
+      throw Object.assign(new Error('SharePoint POST 400 scelta di Tipo'), { stato: 400 });
+    }
     if (metodo === 'POST') {
       if (stato.scritturaNegata === lista) throw Object.assign(new Error('SharePoint POST 403'), { stato: 403 });
       const fuori = Object.keys(corpo).filter(k => !cols.includes(k));
