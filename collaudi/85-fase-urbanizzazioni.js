@@ -84,6 +84,7 @@ module.exports = {
     const snu = await aspettaArrivo(prima);
     registro.dice('payload', `fase ${JSON.stringify(snu && snu.fase)} · faseLotto ${JSON.stringify(snu && snu.faseLotto)}`);
     registro.controlla('al flow: fase Lotto2, faseLotto Strade', snu && snu.fase === 'Lotto2' && snu.faseLotto === 'Strade');
+    registro.controlla('e la fase del lotto viaggia anche in scala, la colonna che il flow già scrive', snu && snu.scala === 'Strade', JSON.stringify(snu && snu.scala));
     await aiuto.attendi(pagina, () => document.querySelector('#commessa').value === '', 'cantiere azzerato', 10000);
     registro.controlla('dopo l’invio la fase riparte vuota', (await pagina.$eval('#fase-lotto', e => e.value)) === '');
 
@@ -97,8 +98,8 @@ module.exports = {
     const prima2 = flow.stato.ricevuti.length;
     await pagina.click('#invia');
     const mar = await aspettaArrivo(prima2);
-    registro.controlla('al flow: faseLotto null (non stringa vuota)', mar && mar.fase === 'Ponteggio' && mar.faseLotto === null,
-      JSON.stringify(mar && mar.faseLotto));
+    registro.controlla('al flow: faseLotto null (non stringa vuota) e scala null', mar && mar.fase === 'Ponteggio' && mar.faseLotto === null && mar.scala === null,
+      JSON.stringify(mar && [mar.faseLotto, mar.scala]));
 
     registro.titolo('Correggi: la fase del lotto si cambia');
     await aiuto.attendi(pagina, () => document.querySelectorAll('.foto-rimanda').length >= 2, 'due «Correggi»', 60000);
@@ -115,8 +116,30 @@ module.exports = {
     await pagina.click('#r-manda');
     const corr = await aspettaArrivo(prima3, r => Boolean(r.correggeIdClient));
     registro.controlla('la correzione arriva con Lotto2 · Marciapiedi e dice quale foto corregge',
-      corr && corr.fase === 'Lotto2' && corr.faseLotto === 'Marciapiedi' && corr.correggeIdClient === snu.idClient,
+      corr && corr.fase === 'Lotto2' && corr.faseLotto === 'Marciapiedi' && corr.scala === 'Marciapiedi' && corr.correggeIdClient === snu.idClient,
       JSON.stringify(corr && { fase: corr.fase, faseLotto: corr.faseLotto, corregge: corr.correggeIdClient }));
+
+    registro.titolo('Una fase delle urbanizzazioni in scala solo sulle urbanizzazioni');
+    const guardia = await pagina.evaluate(async () => {
+      const { scalaDaInviare } = await import('./core/fasi-urbanizzazioni.js');
+      const { corpoInvio } = await import('./modules/foto/invio.js');
+      const corpo = r => corpoInvio({ idClient: 'x', tipo: 'ARCHIVIO', autore: 'Prova', ...r }, {}, '', 'disp', '0.64.0');
+      return {
+        tn1Palazzina: corpo({ commessa: 'TN1', fase: 'Strutture', piano: 'P1', scala: '4', faseLotto: 'Strade' }).scala,
+        tn1Fase: corpo({ commessa: 'TN1', fase: 'Strutture', piano: 'P1', scala: 'Strade' }).scala,
+        mngFase: corpo({ commessa: 'MNG', fase: 'Strutture', scala: 'Marciapiedi', faseLotto: 'Marciapiedi' }).scala,
+        snuSenzaFase: corpo({ commessa: 'SNU', fase: 'Lotto1' }).scala,
+        snuFaseIgnota: corpo({ commessa: 'SNU', fase: 'Lotto1', faseLotto: 'Giardino' }).scala,
+        snuPalazzina: corpo({ commessa: 'SNU', fase: 'Lotto1', scala: '4' }).scala,
+        bru: corpo({ commessa: 'BRU', fase: 'Lotto3', faseLotto: 'OpereAVerde' }).scala,
+        pura: [scalaDaInviare({ fase: 'Strutture', scala: 'Strade' }, false), scalaDaInviare({ fase: 'Lotto2', faseLotto: 'Strade' }, false)],
+      };
+    });
+    registro.dice('scala inviata', JSON.stringify(guardia));
+    registro.controlla('TN1 con palazzina 4: scala resta «4», anche con una faseLotto rimasta nel record', guardia.tn1Palazzina === '4');
+    registro.controlla('fuori dalle urbanizzazioni una fase in scala non parte mai (TN1, MNG)', guardia.tn1Fase === null && guardia.mngFase === null && guardia.pura.every(x => x === null));
+    registro.controlla('sulle urbanizzazioni senza fase, con una fase sconosciuta o con una palazzina: scala null', guardia.snuSenzaFase === null && guardia.snuFaseIgnota === null && guardia.snuPalazzina === null);
+    registro.controlla('su BRU la fase del lotto in scala', guardia.bru === 'OpereAVerde');
 
     registro.controllaConsole(errori);
     await contesto.close();

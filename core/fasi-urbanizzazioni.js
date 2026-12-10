@@ -44,6 +44,21 @@ export function faseUrbanizzazioneValida(codice) {
   return FASI_URBANIZZAZIONI.some(f => f.codice === String(codice || ''));
 }
 
+// DOPPIO USO DI `scala` (dalla 0.64.0, scelta tecnica dell'area App del
+// 10/12/2026): sulle urbanizzazioni (SNU, BRU) la colonna `Scala` della
+// raccolta è sempre vuota, perché non ci sono palazzine, e il flow la scrive
+// già. Lì il campo `scala` porta la FASE DEL LOTTO (`Strade`), così il flow non
+// si tocca; l'archiviatore la legge come fase solo su quei cantieri. Altrove
+// `scala` resta la palazzina (`"4"` di TN1) e una fase delle urbanizzazioni lì
+// non deve mai arrivare: questa funzione la toglie, e il collaudo 85 lo prova.
+export function scalaDaInviare(record, urbanizzazione) {
+  const r = record || {};
+  if (urbanizzazione) {
+    return LOTTO.test(String(r.fase || '')) && faseUrbanizzazioneValida(r.faseLotto) ? r.faseLotto : null;
+  }
+  return r.scala && !faseUrbanizzazioneValida(r.scala) ? r.scala : null;
+}
+
 // A video l'etichetta; un codice che non c'è più si mostra com'è.
 export function etichettaFaseUrbanizzazione(codice) {
   const f = FASI_URBANIZZAZIONI.find(x => x.codice === codice);
