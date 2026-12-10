@@ -46,6 +46,9 @@ param(
     [Parameter(Mandatory)] [string] $Sito,
     [string[]] $AppGiri = @(),
     [string] $AppIdFunzioni = '',
+    # In alternativa a -AppIdFunzioni (0.64.0, sessione A): il nome della Function App; l'Id applicazione della sua
+    # identità gestita lo trova lo script (chiede anche Application.Read.All, sola lettura).
+    [string] $NomeFunctionApp = '',
     [switch] $AccessoConCodice
 )
 
@@ -60,7 +63,7 @@ if ($Fase.Count -eq 0 -or $sconosciute.Count -gt 0) { Write-Host "ERRORE: fase s
 $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 if ($Fase -contains 'Permessi') {
     if ($AppGiri.Count -eq 0 -or @($AppGiri | Where-Object { $_ -notmatch $guid }).Count -gt 0) { Write-Host 'ERRORE: con Permessi serve -AppGiri con gli Id applicazione delle app dei giri.' -ForegroundColor Red; exit 1 }
-    if ($AppIdFunzioni -notmatch $guid) { Write-Host "ERRORE: con Permessi serve -AppIdFunzioni (l'identita' delle funzioni dell'app)." -ForegroundColor Red; exit 1 }
+    if ($AppIdFunzioni -notmatch $guid -and $NomeFunctionApp.Trim() -eq '') { Write-Host "ERRORE: con Permessi serve -AppIdFunzioni o -NomeFunctionApp (l'identita' delle funzioni dell'app)." -ForegroundColor Red; exit 1 }
 }
 
 $urlGraph = 'https://graph.microsoft.com/v1.0'
@@ -137,7 +140,7 @@ try {
         throw "manca il modulo Microsoft.Graph.Authentication $versioneModuloGraph in questo pwsh: pwsh -NoProfile -Command `"Install-Module Microsoft.Graph.Authentication -RequiredVersion $versioneModuloGraph -Scope CurrentUser`""
     }
     Import-Module Microsoft.Graph.Authentication -RequiredVersion $versioneModuloGraph
-    $ambiti = @('Sites.Manage.All') + $(if ($Fase -contains 'Permessi') { @('Sites.FullControl.All') } else { @() })
+    $ambiti = @('Sites.Manage.All') + $(if ($Fase -contains 'Permessi') { @('Sites.FullControl.All') } else { @() }) + $(if ($NomeFunctionApp.Trim() -ne '' -and $AppIdFunzioni -notmatch $guid) { @('Application.Read.All') } else { @() })
     Write-Host "== Accesso interattivo a Microsoft Graph ($($ambiti -join ', ')). NON spuntare «Consenso per conto dell'organizzazione»." -ForegroundColor Cyan
     $parametri = @{ Scopes = $ambiti; ContextScope = 'Process'; NoWelcome = $true }
     if ($AccessoConCodice) { $parametri.UseDeviceCode = $true }
@@ -146,6 +149,14 @@ try {
         if ($Sito -notmatch '^https://([^/]+)(/.+)$') { throw "indirizzo del sito non riconosciuto: $Sito" }
         $idS = [string](Get-Valore (Invoke-Mg GET "sites/$($Matches[1]):$($Matches[2])?`$select=id") 'id')
         Write-Esito "idSito $idS"
+        if ($AppIdFunzioni -notmatch $guid -and $NomeFunctionApp.Trim() -ne '') {
+            $filtro = [uri]::EscapeDataString("servicePrincipalType eq 'ManagedIdentity' and displayName eq '$($NomeFunctionApp.Trim())'")
+            $trovate = @(Get-Valore (Invoke-Mg GET "servicePrincipals?`$filter=$filtro&`$select=appId,displayName") 'value')
+            if ($trovate.Count -ne 1) { throw "identità gestita «$NomeFunctionApp»: trovate $($trovate.Count), attesa 1" }
+            $script:AppIdFunzioni = [string](Get-Valore $trovate[0] 'appId')
+            $AppIdFunzioni = $script:AppIdFunzioni
+            Write-Esito "identità delle funzioni «$NomeFunctionApp» trovata"
+        }
         $nomi = @()
         if ($Fase -contains 'Gemella') { $nomi += Get-NomiListeGiriEsiti -Modalita Prova }
         if ($Fase -contains 'Lista') { $nomi += Get-NomiListeGiriEsiti -Modalita Esercizio }

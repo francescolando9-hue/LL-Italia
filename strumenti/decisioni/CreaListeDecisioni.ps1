@@ -18,7 +18,8 @@
       Gemelle    DecisioniProva: solo dati di prova, per il collaudo dopo la distribuzione.
       Liste      Decisioni: la lista vera (le funzioni la usano solo con DECISIONI_LISTE=esercizio).
       Permesso   ruolo «write» per lista all'identità gestita delle funzioni (la Function App si indica con -NomeFunctionApp
-                 o -IdOggettoFunzioni; senza, lo script elenca le identità gestite e chiede quale).
+                 o -IdOggettoFunzioni; senza, lo script elenca le identità gestite e chiede quale) e a ogni app di -AppAree
+                 (le app con cui i giri delle aree scrivono le decisioni).
       Verifica   rilegge colonne, tipi, indici, scelte e il ruolo delle funzioni; stampa i nomi, non gli Id.
 
     Su una lista che esiste già: le colonne che mancano si aggiungono, le scelte di Stato si portano a quelle del modulo, Title
@@ -35,6 +36,9 @@ param(
     [Parameter(Mandatory)] [string] $Sito,
     [string] $NomeFunctionApp = '',
     [string] $IdOggettoFunzioni = '',
+    # Le app con cui i giri delle aree scrivono le decisioni (Id applicazione): ruolo «write» su tutte e due le liste.
+    # Un permesso dato a una lista ne rompe l'ereditarietà: chi scrive va nominato qui (le stesse app dei giri di GiriEsiti).
+    [string[]] $AppAree = @(),
     [switch] $AccessoConCodice
 )
 
@@ -46,6 +50,8 @@ $fasiAmmesse = @('Gemelle', 'Liste', 'Permesso', 'Verifica')
 $Fase = [string[]]@($Fase | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 $sconosciute = @($Fase | Where-Object { $fasiAmmesse -notcontains $_ })
 if ($Fase.Count -eq 0 -or $sconosciute.Count -gt 0) { Write-Host "ERRORE: fase sconosciuta o mancante ($($sconosciute -join ', ')): ammesse $($fasiAmmesse -join ', ')" -ForegroundColor Red; exit 1 }
+$AppAree = [string[]]@($AppAree | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+if (@($AppAree | Where-Object { $_ -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' }).Count -gt 0) { Write-Host 'ERRORE: -AppAree vuole gli Id applicazione (GUID) delle app dei giri.' -ForegroundColor Red; exit 1 }
 
 $urlGraph = 'https://graph.microsoft.com/v1.0'
 $versioneModuloGraph = '2.39.0'
@@ -186,7 +192,7 @@ function Set-PermessoFunzioni {
     $suoi = @(Get-Tutti $base | Where-Object { @(Get-IdApplicazioni $_) -contains $appId })
     if ($suoi.Count -eq 0) {
         Invoke-Mg POST $base @{ roles = @('write'); grantedToV2 = @{ application = @{ id = $appId; displayName = $nomeId } } } | Out-Null
-        Write-Esito "${Nome}: ruolo write concesso alle funzioni"
+        Write-Esito "${Nome}: ruolo write concesso a «$nomeId»"
         return
     }
     foreach ($p in $suoi) {
@@ -247,6 +253,13 @@ try {
                     Set-PermessoFunzioni -IdS $idS -IdL ([string](Get-ValoreGraph $l 'id')) -Nome $n -Identita $identita
                 }
             }
+            foreach ($a in $AppAree) {
+                foreach ($n in @($nomi.Prova, $nomi.Esercizio)) {
+                    $l = Find-Lista $idS $n
+                    if ($null -eq $l) { continue }
+                    Set-PermessoFunzioni -IdS $idS -IdL ([string](Get-ValoreGraph $l 'id')) -Nome $n -Identita ([pscustomobject]@{ appId = $a; displayName = "app delle aree $a" })
+                }
+            }
         }
         if ($Fase -contains 'Verifica') {
             Write-Passo 'Verifica'
@@ -256,6 +269,13 @@ try {
                     $suoi = @(Get-Tutti "sites/$idS/lists/$idL/permissions" | Where-Object { @(Get-IdApplicazioni $_) -contains [string](Get-ValoreGraph $identita 'appId') })
                     $ruoli = @($suoi | ForEach-Object { @((Get-ValoreGraph (Invoke-Mg GET "sites/$idS/lists/$idL/permissions/$((Get-ValoreGraph $_ 'id'))") 'roles')) })
                     Test-Previsione "ruolo delle funzioni su '$n'" 'write' ($(if ($ruoli -contains 'write') { 'write' } else { ($ruoli -join ',') + '(nessuno)' }))
+                }
+                if ($null -ne $idL) {
+                    foreach ($a in $AppAree) {
+                        $suoi = @(Get-Tutti "sites/$idS/lists/$idL/permissions" | Where-Object { @(Get-IdApplicazioni $_) -contains $a })
+                        $ruoli = @($suoi | ForEach-Object { @((Get-ValoreGraph (Invoke-Mg GET "sites/$idS/lists/$idL/permissions/$((Get-ValoreGraph $_ 'id'))") 'roles')) })
+                        Test-Previsione "ruolo dell'app delle aree $a su '$n'" 'write' ($(if ($ruoli -contains 'write') { 'write' } else { ($ruoli -join ',') + '(nessuno)' }))
+                    }
                 }
             }
             Write-Esito 'la concessione non prova l''effetto: la prova vera è la verifica dall''app dopo la distribuzione'
