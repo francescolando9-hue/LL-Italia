@@ -216,7 +216,7 @@ function vista(el, sotto, parametri) {
 function numeri(n) {
   const cella = (etichetta, valore, id) => `<div class="dec-numero" data-numero="${id}"><span class="dec-numero-etichetta">${e(etichetta)}</span><span class="dec-numero-valore">${valore}</span></div>`;
   return `<div class="dec-numeri" role="group" aria-label="Numeri delle decisioni">
-    ${cella('Da prendere', n.daPrendere, 'da-prendere')}${cella('In scadenza', n.inScadenza, 'in-scadenza')}${cella('Decise negli ultimi 7 giorni', n.deciseSettimana, 'decise')}</div>`;
+    ${cella('Da prendere', n.daPrendere, 'da-prendere')}${cella('In scadenza', n.inScadenza, 'in-scadenza')}${cella('Decise di recente', n.deciseSettimana, 'decise')}</div>`;
 }
 
 // La riga dell'elenco (Riga-decisione, con il tocco che apre la scheda).

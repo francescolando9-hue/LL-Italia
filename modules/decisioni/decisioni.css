@@ -60,7 +60,8 @@
 }
 .dec-gruppo[open] > summary { margin-bottom: 8px; }
 .dec-piede { margin: 0 0 24px; }
-.dec-piede a { display: inline-flex; align-items: center; min-height: 44px; color: var(--app-azione); font-weight: 600; }
+.dec-piede a { display: inline-flex; align-items: center; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; }
+.dec-piede a:hover, .dec-piede a:focus-visible { text-decoration: underline; }
 
 /* La scheda */
 .dec-scheda {
