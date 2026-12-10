@@ -62,7 +62,10 @@ $sconosciute = @($Fase | Where-Object { $fasiAmmesse -notcontains $_ })
 if ($Fase.Count -eq 0 -or $sconosciute.Count -gt 0) { Write-Host "ERRORE: fase sconosciuta o mancante ($($sconosciute -join ', ')): ammesse $($fasiAmmesse -join ', ')" -ForegroundColor Red; exit 1 }
 $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 if ($Fase -contains 'Permessi') {
-    if ($AppGiri.Count -eq 0 -or @($AppGiri | Where-Object { $_ -notmatch $guid }).Count -gt 0) { Write-Host 'ERRORE: con Permessi serve -AppGiri con gli Id applicazione delle app dei giri.' -ForegroundColor Red; exit 1 }
+    # Dalla 0.64.0 -AppGiri è facoltativo: senza, il permesso va solo alle funzioni, e le app dei giri si aggiungono
+    # rilanciando lo script con -AppGiri (niente si toglie).
+    if (@($AppGiri | Where-Object { $_ -notmatch $guid }).Count -gt 0) { Write-Host 'ERRORE: -AppGiri vuole gli Id applicazione (GUID) delle app dei giri.' -ForegroundColor Red; exit 1 }
+    if ($AppGiri.Count -eq 0) { Write-Host 'Nessuna app dei giri indicata: il permesso va solo alle funzioni; le app dei giri si aggiungono dopo.' -ForegroundColor Yellow }
     if ($AppIdFunzioni -notmatch $guid -and $NomeFunctionApp.Trim() -eq '') { Write-Host "ERRORE: con Permessi serve -AppIdFunzioni o -NomeFunctionApp (l'identita' delle funzioni dell'app)." -ForegroundColor Red; exit 1 }
 }
 
