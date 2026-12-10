@@ -95,6 +95,25 @@ export const NON_CERTO = 'N/D';
 export const MASSIMI = {
   conteggi: 500, righe: 2000, validazioni: 2000, richieste: 500, sospese: 2000, emessi: 1000,
 };
+
+// La raccolta documenti `EmissioniSal` (dalla 0.65.0, revisione di Francesco,
+// punti 2 e 7; passaggio del SAL del 10/12/2026 17:28, sezione a): il flusso
+// «Emissioni SAL - Posta inviata» ci deposita, per ogni mail con un
+// certificato, `[AAAAMMGGhhmmss]_[Title di SalEmessiSal].pdf` (uno per SAL,
+// anche più d'uno per mail) e `[AAAAMMGGhhmmss]_Mail.json` con `Inviata`
+// (UTC), `A`, `Cc`, `Oggetto`, `IdMessaggio`. SOLO lettura: qui non c'è niente
+// che la scriva.
+// Gemella di prova: non c'è. Con SAL_LISTE diverso da `esercizio` si legge la
+// STESSA raccolta, in sola lettura: i Title delle gemelle sono inventati e non
+// si abbinano a nessun PDF vero, quindi in prova l'abbinamento resta vuoto.
+export const RACCOLTA_EMISSIONI = 'EmissioniSal';
+// Quanti file si elencano al massimo (il 10/12/2026: 9 mail e 14 PDF) e quanti
+// `Mail.json` si leggono al massimo in una richiesta (gli altri alla prossima:
+// i file letti restano in memoria, perché il flusso non li riscrive).
+export const MASSIMO_FILE_EMISSIONI = 2000;
+export const MAIL_PER_RICHIESTA = 40;
+// Il nome di un file della raccolta: prefisso di 14 cifre, `_`, il resto.
+export const FILE_EMISSIONE = /^(\d{14})_(.+)\.(pdf|json)$/i;
 // Quante chiavi in un filtro `ChiaveRiga eq … or …` (l'indirizzo resta corto).
 export const CHIAVI_PER_FILTRO = 20;
 const RILETTURA_CAMPI_MS = 10 * 60 * 1000;
@@ -153,8 +172,13 @@ export function creaListeSal({
       `$orderby=${encodeURIComponent(ordine)}`,
       `$top=${Math.min(500, massimo)}`,
     ].join('&');
+    return pagine(`${base(quale)}/items`, primo, massimo, quale);
+  }
+
+  // Le pagine di una lettura da `items`, fino a `massimo`. { righe, troncato }.
+  async function pagine(items, primo, massimo, quale) {
     const righe = [];
-    let indirizzo = `${base(quale)}/items?${primo}`;
+    let indirizzo = `${items}?${primo}`;
     let troncato = false;
     while (indirizzo) {
       let p;
@@ -176,9 +200,55 @@ export function creaListeSal({
         if (!SKIPTOKEN.test(salto)) { troncato = true; break; }
       }
       if (righe.length >= massimo) { troncato = troncato || Boolean(salto) || righe.length > massimo; break; }
-      indirizzo = salto ? `${base(quale)}/items?${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
+      indirizzo = salto ? `${items}?${primo}&$skiptoken=${encodeURIComponent(salto)}` : '';
     }
     return { righe: righe.slice(0, massimo), troncato };
+  }
+
+  // --- EmissioniSal (dalla 0.65.0): i file della posta inviata, sola lettura ---
+  // I nomi dei file (non i PDF): `FileLeafRef` e `FileRef` sono colonne di
+  // sistema di ogni raccolta documenti, quindi non si controllano i campi.
+  // { pdf: Map titolo minuscolo → [prefissi crescenti], mail: Map prefisso →
+  //   { ref, modificato }, troncato }.
+  async function emissioniPosta() {
+    const items = `${radice}/_api/web/lists/getbytitle('${encodeURIComponent(RACCOLTA_EMISSIONI)}')/items`;
+    const primo = ['$select=ID,FileLeafRef,FileRef,Modified', `$orderby=${encodeURIComponent('ID desc')}`, '$top=500'].join('&');
+    const { righe, troncato } = await pagine(items, primo, MASSIMO_FILE_EMISSIONI, 'emissioni');
+    const pdf = new Map();
+    const mail = new Map();
+    for (const r of righe) {
+      const m = FILE_EMISSIONE.exec(String(r.FileLeafRef || ''));
+      if (!m) continue;
+      const [, prefisso, resto, est] = m;
+      if (est.toLowerCase() === 'json') {
+        if (resto === 'Mail') mail.set(prefisso, { ref: String(r.FileRef || ''), modificato: String(r.Modified || '') });
+      } else {
+        const k = resto.toLowerCase();
+        if (!pdf.has(k)) pdf.set(k, []);
+        pdf.get(k).push(prefisso);
+      }
+    }
+    for (const v of pdf.values()) v.sort();
+    return { pdf, mail, troncato };
+  }
+
+  // Il contenuto di un `Mail.json` (l'oggetto, già letto come JSON da `chiama`),
+  // tenuto in memoria per file e data di modifica.
+  const mailInMemoria = new Map();
+  async function mailEmissione({ ref, modificato }) {
+    const chiave = `${ref}|${modificato}`;
+    if (mailInMemoria.has(chiave)) return mailInMemoria.get(chiave);
+    const percorso = String(ref).split('/').map(p => encodeURIComponent(p.replace(/'/g, "''"))).join('/');
+    let r;
+    try {
+      r = await chiama(`${radice}/_api/web/GetFileByServerRelativeUrl('${percorso}')/$value`);
+    } catch (e) {
+      if (e && typeof e === 'object') e.lista = 'emissioni';
+      throw e;
+    }
+    if (mailInMemoria.size >= MASSIMO_FILE_EMISSIONI) mailInMemoria.clear();
+    mailInMemoria.set(chiave, r);
+    return r;
   }
 
   // Le righe di `quale` con `campo` uguale a una delle chiavi, a gruppi.
@@ -253,6 +323,9 @@ export function creaListeSal({
     // «Manda al fornitore» si può chiedere? (dalla 0.63.2) Le sei colonne in
     // SalEmessiSal, `Nota` in RichiesteGiroSal e la scelta «InviaSal» di `Tipo`.
     invioAttivo,
+    // La raccolta EmissioniSal (dalla 0.65.0): i nomi dei file e un `Mail.json`.
+    emissioniPosta,
+    mailEmissione,
   };
 
   async function campiEmessi() {

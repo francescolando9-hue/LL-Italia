@@ -48,11 +48,11 @@ export const FRASI = {
   nota_obbligatoria: 'Con «Non va bene» scrivi cosa non torna.',
   nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
   riga_non_trovata: 'Questa riga non c\'è più nel conteggio: ricarica la scheda.',
-  riga_sospesa: 'Questa riga è sospesa: la segue il registro delle righe sospese.',
+  riga_sospesa: 'Questa riga è nel registro: si decide in «Serve una tua verifica».',
   bozza_non_pronta: 'La bozza non si può ancora chiedere: {motivo}.',
   solo_gemelle: 'La prova di scrittura si fa solo sulle liste di prova.',
   // Dalla 0.63.1: la scelta per un conteggio Sospeso.
-  conteggio_non_sospeso: 'Questo conteggio non è più sospeso (stato: {stato}): ricarica la scheda.',
+  conteggio_non_sospeso: 'Questo conteggio non aspetta più una decisione (stato: {stato}): ricarica la scheda.',
   decisione_non_attiva: 'La scelta dall\'app non è ancora attiva: la si accende quando il giro è pronto a riceverla.',
   // Dalla 0.63.2: «Invia al fornitore» (testi del Designer, 10/12/2026 10:46).
   invio_non_attivo: "Invio dall'app non ancora attivo: per ora invia il PDF a mano.",
@@ -74,11 +74,11 @@ export const FRASI = {
 // Le liste con le parole di chi le usa, mai col nome della lista.
 export const NOMI_LISTE = {
   conteggi: 'i conteggi', righe: 'le righe dei conteggi', validazioni: 'le validazioni', richieste: 'le richieste di bozza',
-  sospese: 'le righe sospese', emessi: 'i SAL emessi',
+  sospese: 'il registro delle righe da verificare', emessi: 'i SAL emessi',
 };
 const ELENCHI = {
   conteggi: 'l\'elenco dei conteggi', righe: 'l\'elenco delle righe', validazioni: 'l\'elenco delle validazioni', richieste: 'l\'elenco delle richieste di bozza',
-  sospese: 'l\'elenco delle righe sospese', emessi: 'l\'elenco dei SAL emessi',
+  sospese: 'il registro delle righe da verificare', emessi: 'l\'elenco dei SAL emessi',
 };
 // Il motivo per cui la bozza non si chiede, in parole (statoBozza in src/sal.js).
 export const MOTIVI_BOZZA = {
@@ -182,7 +182,31 @@ export async function chiama(azione, parametri = {}) {
       mancanti: dati && dati.mancanti,
     });
   }
+  // Dal 10/12/2026 il giro scrive in RigheConteggiSal il codice della
+  // lavorazione (LAV01240), non il nome: a schermo va il nome, dal master
+  // (lavorazioni.js); il codice resta in `codiceLavorazione`. Un codice che il
+  // master non ha si dice «Lavorazione non trovata (LAV99999)», così si vede
+  // che manca (Designer, 10/12/2026 19:15, punto 8); se il master non si
+  // carica, resta il codice.
+  if (Array.isArray(dati.righe) && dati.righe.some(r => r && CODICE_LAV.test(String(r.lavorazione || '').trim()))) {
+    const nomi = await nomiLavorazioni();
+    for (const r of dati.righe) {
+      const v = String((r && r.lavorazione) || '').trim();
+      if (CODICE_LAV.test(v)) { r.codiceLavorazione = v; r.lavorazione = nomi ? nomi[v] || lavorazioneNonTrovata(v) : v; }
+    }
+  }
   return dati;
+}
+
+const CODICE_LAV = /^LAV\d{5}$/;
+export const lavorazioneNonTrovata = codice => `Lavorazione non trovata (${codice})`;
+let nomiPromessa = null;
+// Il file dei nomi (60 kB) si carica solo quando serve, una volta.
+function nomiLavorazioni() {
+  if (!nomiPromessa) {
+    nomiPromessa = import('./lavorazioni.js').then(m => m.NOMI_LAVORAZIONI).catch(() => { nomiPromessa = null; return null; });
+  }
+  return nomiPromessa;
 }
 
 // Un identificativo per evento (giro o validazione): una richiesta ripetuta per

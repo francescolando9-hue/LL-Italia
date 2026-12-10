@@ -302,7 +302,7 @@ async function statoAttuale() {
 // che ti servono», senza scorrere).
 let ultimaRilettura = 0;
 
-export async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
+export async function inCima(el, { pc = false, zona = 'tocca', telefono = false } = {}) {
   assicuraStile();
   const disegna = async () => {
     if (!configurato() || !io()) { el.innerHTML = ''; return; }
@@ -314,8 +314,10 @@ export async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
     if (pc) {
       if (zona === 'tocca') {
         const mie = toccanoA(segnalazioni, io());
+        // Al telefono (Home per aree, 0.65.0) la forma del telefono di sempre: in
+        // vista le ferme, le altre nella riga che si apre (Alternativa A, 0.51.0).
         el.innerHTML = mie.length === 0 ? ''
-          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: true, titolo: 'Segnalazioni che toccano a te' });
+          : riquadroToccaATe(mie, { id: 'tocca-a-te', letto: elenco.lettoIl, tutte: !telefono, titolo: 'Che toccano a te' });
       } else if (zona === 'girato') {
         el.innerHTML = riquadroPassateDaTe(passateDa(segnalazioni, io()));
       } else if (zona === 'cantieri') {
@@ -365,7 +367,9 @@ export function passateDa(segnalazioni, nome) {
 export function riquadroPassateDaTe(passate) {
   return riquadroRiepilogo({
     id: 'segnalazioni-passate',
-    titolo: 'Segnalazioni che hai passato',
+    // Dentro l'area «Segnalazioni» (0.65.0) il titolo non ripete l'area.
+    titolo: 'Che hai passato',
+    altri: 'segnalazioni',
     // «Vedi tutte» apre l'elenco già filtrato su «Passate da te».
     tutte: `${ROTTA}/cantiere?c=&passate=me`,
     righe: passate.map(s => ({
@@ -471,7 +475,9 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false, tito
   let vediTutte = '';
   if (id && tutte && mie.length > MASSIME_RIGHE) {
     visibili = [...mie].sort((a, b) => pesoAttesa(b) - pesoAttesa(a) || titoloDi(a).localeCompare(titoloDi(b))).slice(0, MASSIME_RIGHE);
-    vediTutte = `<a class="rie-tutte" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me">Vedi tutte</a>`;
+    // Dalla 0.65.0 (master, «Home per aree»): tre righe, poi «Altre N segnalazioni ›».
+    const resto = mie.length - MASSIME_RIGHE;
+    vediTutte = `<a class="rie-tutte rie-altri" id="tocca-a-te-tutte" href="${ROTTA}/cantiere?c=&amp;tocca=me"><span>${resto === 1 ? 'Un\'altra segnalazione' : `Altre ${resto} segnalazioni`}</span><span class="rie-freccia" aria-hidden="true">›</span></a>`;
   }
   if (id && !tutte) {
     const ferme = mie.filter(s => ['attenzione', 'ferma'].includes(urgenzaDi(s).livello))
@@ -506,11 +512,17 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false, tito
 // barra (contaPerCantiere): una verità sola.
 export function riquadroAperteNeiCantieri(segnalazioni, nome) {
   const conti = contaPerCantiere(segnalazioni, nome);
+  // Dalla 0.65.0 (master, «Home per aree»): tre righe, poi «Altri N cantieri ›»;
+  // il totale in `data-numero`, per il riassunto dell'area.
+  const visibili = conti.slice(0, MASSIME_RIGHE);
+  const resto = conti.length - visibili.length;
+  const totale = conti.reduce((t, c) => t + c.aperte, 0);
+  // Niente di aperto: la parte non c'è, e l'area si spegne se non ha altro.
+  if (conti.length === 0) return '';
   return `
-    <section class="segn-tocca segn-aperte-cantieri" id="aperte-nei-cantieri">
-      <div class="segn-tocca-testa"><h2>Aperte nei tuoi cantieri</h2></div>
-      ${conti.length === 0 ? '<p class="tenue segn-aperte-vuoto">Nessuna segnalazione aperta.</p>' : `
-      <ul class="segn-elenco">${conti.map(c => `
+    <section class="segn-tocca segn-aperte-cantieri" id="aperte-nei-cantieri" data-numero="${totale}">
+      <div class="segn-tocca-testa"><h2>Aperte nei tuoi cantieri <span class="rie-punto">·</span> <span class="rie-conta">${totale}</span></h2></div>
+      <ul class="segn-elenco">${visibili.map(c => `
         <li>
           <a class="segn-aperte-riga" href="${ROTTA}/cantiere?c=${encodeURIComponent(c.commessa)}" data-commessa="${scappaHtml(c.commessa)}">
             <span class="segn-aperte-nome" title="${scappaHtml(etichettaCantiere(c.commessa))}">${scappaHtml(etichettaCantiere(c.commessa))}</span>
@@ -518,7 +530,8 @@ export function riquadroAperteNeiCantieri(segnalazioni, nome) {
             <span class="segn-freccia" aria-hidden="true">›</span>
           </a>
         </li>`).join('')}
-      </ul>`}
+      </ul>
+      ${resto > 0 ? `<a class="rie-tutte rie-altri" id="aperte-altri" href="${ROTTA}"><span>${resto === 1 ? 'Un altro cantiere' : `Altri ${resto} cantieri`}</span><span class="rie-freccia" aria-hidden="true">›</span></a>` : ''}
     </section>`;
 }
 

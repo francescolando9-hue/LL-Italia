@@ -35,7 +35,10 @@
 //   verifica      { scrivi? }              (supervisiona) le liste si leggono e,
 //                                          solo sulle gemelle, si scrivono
 //   sospese       {}                       (dalla 0.63.1) le righe sospese
-//   emessi        {}                       (dalla 0.63.1) i SAL emessi
+//   emessi        {}                       (dalla 0.63.1) i SAL emessi; dalla
+//                                          0.65.0, per chi supervisiona, gli
+//                                          invii passati dalla raccolta
+//                                          EmissioniSal (`invioDallaPosta`)
 //   decidi        { chiave, scelta, nota? } (dalla 0.63.1, supervisiona) la
 //                                          scelta per un conteggio Sospeso
 //   invia         { id, nota?, ancora? }   (dalla 0.63.2, supervisiona) «Manda
@@ -55,7 +58,7 @@
 import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
-  causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO,
+  causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
 } from './liste-sal.js';
 
 export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia'];
@@ -299,6 +302,61 @@ const tempo = v => {
 const differenza = (a, b) => (a === b ? 0 : b - a);
 export const emessoPiuRecente = (a, b) => differenza(tempo(a.data), tempo(b.data)) || differenza(tempo(a.emessoIl), tempo(b.emessoIl)) || b.id.localeCompare(a.id);
 
+// --- Gli invii passati (dalla 0.65.0, revisione di Francesco, punti 2 e 7) ------------
+// Decisione di Francesco: «Tutti inviati, data se c'è». Due fonti, oltre a ciò
+// che scrive l'invio dell'app in SalEmessiSal (InviatoIl, InviatoA, EsitoInvio):
+//   1. la raccolta EmissioniSal (src/liste-sal.js): se `InviatoIl` è vuoto e c'è
+//      un PDF `[prefisso]_[Title].pdf`, il `[prefisso]_Mail.json` dà
+//      `inviatoIl` = `Inviata` e `inviatoA` = `A`, con `fonte` = 'posta'. Il
+//      Title si confronta senza badare alle maiuscole. Se lo stesso SAL è in
+//      più mail, vale la PRIMA (il prefisso più basso con un Mail.json
+//      leggibile): è il primo invio. Un PDF senza Mail.json leggibile dice
+//      comunque che la mail è partita: `fonte` = 'posta', data vuota;
+//   2. la regola della storia (`storico`): CRITERIO. Il «primo invio
+//      dell'app» è il più vecchio `InviatoIl` fra le righe con `EsitoInvio` =
+//      'Inviato' (oggi le scrive solo l'invio dell'app, InvioSal.psm1; se un
+//      giorno le scrivesse anche il giro con quell'esito, il criterio va
+//      rivisto). Un SAL è storico se l'app non ci ha mai provato (`EsitoInvio`
+//      vuoto) e il suo PDF è nato prima di quel primo invio; la nascita è
+//      `EmessoIl`, se manca `DataSal`; senza nessuna delle due il SAL è storico
+//      (nel dubbio non si propone un secondo invio: un SAL nuovo senza date lo
+//      si manda a mano, uno vecchio rimandato al fornitore non si ritira). Se
+//      l'app non ha mai mandato niente, tutti i SAL senza esito sono storici.
+//      Un SAL con un esito dell'app (Inviato, Errore, Rifiutato) non è mai
+//      storico: vale il suo esito, così un primo tentativo andato male resta
+//      da rifare.
+// `inviato` riassume: esito 'Inviato', oppure trovato nella posta, oppure
+// storico. L'app non propone «Invia al fornitore» se `inviato` è vero.
+const istanteIso = v => {
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : '';
+};
+// Il confine della storia quando l'app non ha ancora mandato niente (0.65.0).
+export const INIZIO_INVII_APP = Date.parse('2026-12-11T00:00:00Z');
+export function primoInvioDallApp(sal) {
+  let primo = Infinity;
+  for (const x of sal) {
+    if (!x.invio || x.invio.esito !== 'Inviato') continue;
+    const t = Date.parse(x.invio.inviatoIl);
+    if (Number.isFinite(t) && t < primo) primo = t;
+  }
+  return Number.isFinite(primo) ? primo : null;
+}
+const nascitaDi = x => {
+  for (const v of [x.emessoIl, x.data]) {
+    const t = Date.parse(v);
+    if (Number.isFinite(t)) return t;
+  }
+  return null;
+};
+export function eStorico(x, primo) {
+  if (x.invio && x.invio.esito) return false;
+  if (primo === null) return true;
+  const n = nascitaDi(x);
+  return n === null || n < primo;
+}
+const destinatari = a => testo(Array.isArray(a) ? a.join('; ') : a, 2000);
+
 export function vistaRichiesta(f) {
   return {
     id: Number(f.ID) || 0,
@@ -440,7 +498,44 @@ export function creaSal({
     return conteggi;
   }
 
-  async function elencoSupervisore(log) {
+  // «Serve una tua verifica» (0.65.0, punti 8 e 10 di Francesco): le righe
+  // gialle o rosse non ancora decise, cioè senza validazione o con l'ultima
+  // «Da rivedere». Le sospese le segue il registro: qui non contano. Senza
+  // validazioni sono tutte da decidere e non si leggono le righe; oltre il
+  // tetto di letture `daDecidere` è null (l'app ripiega sui numeri del giro).
+  // Con `raccogli` torna anche le righe, per la linguetta dell'app.
+  const RIGA_DECISA = ['Va bene', 'Non va bene'];
+  async function contaDaDecidere(conteggi, ultime, log, { raccogli = false } = {}) {
+    const trovate = [];
+    const candidati = conteggi.filter(x => x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato));
+    for (const x of conteggi) x.daDecidere = candidati.includes(x) ? null : 0;
+    let letti = 0;
+    await Promise.all(candidati.map(async x => {
+      if (x.validate === 0 && !raccogli) { x.daDecidere = x.gialle + x.rosse; return; }
+      if (letti >= MAX_CON_SOSPESE) return;
+      letti += 1;
+      try {
+        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga)
+          .filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso'))
+          .filter(r => { const v = ultime.get(r.chiave); return !v || !RIGA_DECISA.includes(v.esito); });
+        x.daDecidere = righe.length;
+        if (raccogli) {
+          for (const r of righe) {
+            trovate.push({
+              chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
+              n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
+              lavorazione: r.lavorazione, importo: r.importoDichiarato,
+            });
+          }
+        }
+      } catch (e) {
+        log.registra('elenco da decidere', e);
+      }
+    }));
+    return trovate;
+  }
+
+  async function elencoSupervisore(log, opz = {}) {
     const [cont, val, ric, sospeseConta] = await Promise.all([
       liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime(), sospeseAperteOppureNull(log),
     ]);
@@ -471,8 +566,9 @@ export function creaSal({
     });
     await togliSospese(conteggi);
     await prontiPerBozza(conteggi, eventi, log);
+    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
     return {
-      conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
+      conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
   }
 
@@ -487,7 +583,7 @@ export function creaSal({
     }
   }
 
-  async function elencoPersona(c) {
+  async function elencoPersona(c, log, opz = {}) {
     const val = await liste.validazioniDi(c.persona.id);
     const eventi = val.righe.map(vistaEvento);
     const giri = giriPerConteggio(eventi);
@@ -515,12 +611,13 @@ export function creaSal({
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
     await togliSospese(conteggi);
-    return { conteggi, troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
+    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    return { conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 
   async function elenco(d, c, log) {
     try {
-      const r = sv(c) ? await elencoSupervisore(log) : await elencoPersona(c);
+      const r = sv(c) ? await elencoSupervisore(log) : await elencoPersona(c, log);
       log.accesso(`elenco persona=${JSON.stringify(c.firma || '')} conteggi=${r.conteggi.length}`);
       return risposta(200, {
         esito: 'ok',
@@ -668,13 +765,75 @@ export function creaSal({
       };
       const r = await leggiPerChi(c, tutteDiSv, liste.sospesePer);
       const righe = r.righe.map(vistaSospesa).filter(x => chiuse || x.aperta);
-      log.accesso(`sospese persona=${JSON.stringify(c.firma || '')} righe=${righe.length}`);
+      // «Serve una tua verifica» (0.65.0): insieme al registro, le righe gialle
+      // e rosse dei conteggi non ancora decise. Un guasto qui non toglie il
+      // registro: `daVerificare` null.
+      let daVerificare = null;
+      try {
+        const el = sv(c) ? await elencoSupervisore(log, { raccogli: true }) : await elencoPersona(c, log, { raccogli: true });
+        daVerificare = el.daVerificare || [];
+      } catch (e) {
+        log.registra('sospese da verificare', e);
+      }
+      log.accesso(`sospese persona=${JSON.stringify(c.firma || '')} righe=${righe.length} daVerificare=${daVerificare ? daVerificare.length : 'n/d'}`);
       return risposta(200, {
-        esito: 'ok', supervisiona: sv(c), righe, aperte: righe.filter(x => x.aperta).length, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+        esito: 'ok', supervisiona: sv(c), righe, aperte: righe.filter(x => x.aperta).length, daVerificare, troncato: r.troncato, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'sospese');
     }
+  }
+
+  // Gli invii passati (dalla 0.65.0; regole sopra, a `primoInvioDallApp`). Solo
+  // lettura. Un guasto della raccolta non toglie l'elenco (come
+  // `sospeseAperteOppureNull`): `storico` si calcola lo stesso, dalla sola
+  // lista, e la risposta dice { letta: false }. Un `Mail.json` illeggibile si
+  // salta (resta la fonte 'posta' senza data). { letta, incompleta }.
+  async function invioDallaPosta(sal, log) {
+    // Se l'app non ha mai mandato niente (in esercizio, al 10/12/2026: 361 SAL,
+    // nessun esito d'invio), il confine della storia è l'avvio della 0.65.0:
+    // senza, nessun PDF nuovo si potrebbe mai mandare dall'app.
+    const primo = primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
+    for (const x of sal) {
+      x.invio.fonte = x.invio.inviatoIl ? 'app' : '';
+      x.invio.storico = eStorico(x, primo);
+    }
+    let letta = true;
+    let incompleta = false;
+    try {
+      const posta = await liste.emissioniPosta();
+      incompleta = posta.troncato;
+      let letture = 0;
+      for (const x of sal) {
+        if (x.invio.inviatoIl) continue;
+        const prefissi = posta.pdf.get(x.id.toLowerCase());
+        if (!prefissi) continue;
+        x.invio.fonte = 'posta';
+        for (const p of prefissi) {
+          const file = posta.mail.get(p);
+          if (!file) continue;
+          if (letture >= MAIL_PER_RICHIESTA) { incompleta = true; break; }
+          letture += 1;
+          let m;
+          try {
+            m = await liste.mailEmissione(file);
+          } catch (e) {
+            log.registra('emessi mail', e);
+            continue;
+          }
+          const quando = istanteIso(m && m.Inviata);
+          if (!quando) continue;
+          x.invio.inviatoIl = quando;
+          x.invio.inviatoA = destinatari(m.A);
+          break;
+        }
+      }
+    } catch (e) {
+      log.registra('emessi posta', e);
+      letta = false;
+    }
+    for (const x of sal) x.invio.inviato = x.invio.esito === 'Inviato' || x.invio.fonte === 'posta' || x.invio.storico;
+    return { letta, incompleta };
   }
 
   async function emessi(d, c, log) {
@@ -684,6 +843,8 @@ export function creaSal({
       // «Manda al fornitore» (dalla 0.63.2): solo chi supervisiona vede gli
       // indirizzi e lo stato dell'invio; per gli altri il blocco non c'è.
       let invioAttivo = false;
+      // La raccolta EmissioniSal (dalla 0.65.0): null se non si è letta.
+      let posta = null;
       if (sv(c)) {
         invioAttivo = await liste.invioAttivo();
         if (invioAttivo) {
@@ -696,12 +857,13 @@ export function creaSal({
             const q = ultime.get(x.id);
             x.invio.richiesta = q ? { id: q.id, stato: q.stato, esito: q.esito, richiesta: q.richiesta, aperta: richiestaAperta(q) } : null;
           }
+          posta = await invioDallaPosta(sal, log);
         }
       }
       if (!invioAttivo) for (const x of sal) delete x.invio;
       log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
       return risposta(200, {
-        esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+        esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, posta, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'emessi');

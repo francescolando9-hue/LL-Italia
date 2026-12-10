@@ -10,27 +10,35 @@
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di 63f285a non c'è niente:
 // tutti i casi falliscono):
-//   1  in cima all'elenco dei conteggi le schede «Conteggi · Righe sospese · SAL
-//      emessi»; il tocco su «Righe sospese» porta a #/sal/sospese;
-//   2  righe sospese da PC: 3 righe in 3 gruppi per fornitore, con la prima riga
-//      del motivo e l'importo; «Mostra anche le chiuse» → 4 righe e `chiuse=1`
-//      nell'indirizzo; ricaricando restano 4 e l'interruttore acceso;
+//   1  in cima all'elenco dei conteggi le schede «Conteggi · Serve una tua
+//      verifica · SAL emessi» (0.65.0, era «Righe sospese»); il tocco porta a
+//      #/sal/sospese;
+//   2  «Serve una tua verifica» da PC: 3 righe aperte del registro («Dal
+//      registro») e le 2 gialle di A non decise («Dal conteggio», che portano
+//      alla scheda di A sulla riga), in 3 gruppi per fornitore, con la prima riga
+//      del motivo e l'importo; il piede «2 righe dai conteggi · 3 aperte nel
+//      registro»; «Mostra anche le chiuse del registro» → 4 righe del registro e
+//      `chiuse=1` nell'indirizzo; ricaricando restano 4 e l'interruttore acceso;
 //   3  scheda della riga di A: motivo e proposta per intero con gli a capo;
 //      «Apri il conteggio» è un pulsante pieno e apre la scheda di A;
-//   4  nella scheda di A «Righe sospese: 1 aperta» porta alle sospese di A: 1 riga;
+//   4  nella scheda di A «Righe nel registro: 1 aperta» porta alla verifica di A:
+//      1 riga del registro e le 2 dal conteggio;
 //   5  SAL emessi da PC: 3 righe, Beta, Alfa n. 2, Alfa n. 1; fornitore «Fornitore
 //      Prova Alfa» → 2 righe e `fornitore=` nell'indirizzo, che resta ricaricando;
 //      cantiere MNG con fornitore «Tutti» → 1 riga;
 //   6  scheda di Alfa n. 2: «SAL n. 2 · Serie di prova», Lavori, 800,00 €, il
 //      PDF con «Copia»; «Apri il conteggio» → la scheda dell'Emesso, che dice
 //      «Emesso: SAL n. 2 · Serie di prova» e torna al SAL emesso;
-//   7  Home da PC di chi supervisiona: «Righe sospese del SAL» col numero 3, che
-//      porta a #/sal/sospese;
-//   8  chi lavora senza giri: «Nessuna riga sospesa aperta.» e «Nessun SAL emesso.»,
-//      nessun errore; con A girato vede 1 riga sospesa e 1 SAL agganciato ad A;
-//   9  liste vuote per chi supervisiona: le stesse frasi, niente riquadro in Home;
-//  10  lista delle sospese negata: la pagina dice «Manca il permesso di leggere le
-//      righe sospese: avvisa Francesco.»; l'elenco dei conteggi si apre lo stesso;
+//   7  Home da PC di chi supervisiona: «Serve una tua verifica · 3», «3 righe del
+//      registro da verificare», che porta a #/sal/sospese;
+//   8  chi lavora senza giri: «Niente da verificare.» e «Nessun SAL emesso.»,
+//      nessun errore; con A girato vede 1 riga del registro, le 2 di A dal
+//      conteggio e 1 SAL agganciato ad A;
+//   9  liste vuote per chi supervisiona: col registro vuoto restano le 2 righe dal
+//      conteggio; senza nemmeno quelle «Niente da verificare.» e «Nessun SAL
+//      emesso.», niente riquadro in Home;
+//  10  registro negato: la pagina dice «Manca il permesso di leggere il registro
+//      delle righe da verificare: avvisa Francesco.»; l'elenco dei conteggi si apre lo stesso;
 //  11  nessuna copia: niente di righe sospese e SAL emessi in localStorage,
 //      IndexedDB o nella cache del service worker;
 //  12  a 390 e a 360, nelle quattro pagine: niente scorrimento di lato, comandi di
@@ -140,31 +148,45 @@ module.exports = {
     registro.titolo('1 Le schede del modulo in cima all\'elenco');
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     const schede = await f.$$eval('.sal-schede a', x => x.map(a => a.innerText.trim()));
-    registro.controlla('da PC «Riepilogo · Conteggi · Righe sospese · SAL emessi» (0.64.1), «Conteggi» attiva',
-      schede.join('|') === 'Riepilogo|Conteggi|Righe sospese|SAL emessi' && (await testo(f, '.sal-schede a[aria-current="page"]')).trim() === 'Conteggi', schede.join('|'));
+    registro.controlla('da PC «Riepilogo · Conteggi · Serve una tua verifica · SAL emessi» (0.65.0), «Conteggi» attiva',
+      schede.join('|') === 'Riepilogo|Conteggi|Serve una tua verifica|SAL emessi' && (await testo(f, '.sal-schede a[aria-current="page"]')).trim() === 'Conteggi', schede.join('|'));
     await f.click('.sal-schede a[data-scheda="sospese"]');
     await aspetta(f, () => location.hash.startsWith('#/sal/sospese') && document.querySelector('.sal-voce-sospesa'));
-    registro.controlla('il tocco su «Righe sospese» porta a #/sal/sospese', (await hashDi(f)).startsWith('#/sal/sospese'), await hashDi(f));
+    registro.controlla('il tocco su «Serve una tua verifica» porta a #/sal/sospese', (await hashDi(f)).startsWith('#/sal/sospese'), await hashDi(f));
 
     // --- 2 Righe sospese ------------------------------------------------------------------------
-    registro.titolo('2 Righe sospese da PC: per fornitore, aperte, «Mostra anche le chiuse»');
+    registro.titolo('2 «Serve una tua verifica» da PC: per fornitore, le due fonti, «Mostra anche le chiuse del registro»');
     await vai(F, '#/sal/sospese', '.sal-voce-sospesa');
     await foto(F, 'pc-1536-sospese');
     const gruppi = await f.$$eval('.sal-gruppo', x => x.map(g => g.dataset.fornitore));
-    registro.controlla('3 righe aperte in 3 gruppi per fornitore', (await conta(f, '.sal-voce-sospesa')) === 3 && gruppi.join('|') === 'Fornitore Prova Alfa|Fornitore Prova Beta|Fornitore Prova Gamma', gruppi.join('|'));
+    registro.controlla('3 righe aperte del registro e 2 dal conteggio, in 3 gruppi per fornitore', (await conta(f, '.sal-voce-sospesa[data-fonte="registro"]')) === 3
+      && (await conta(f, '.sal-voce-sospesa[data-fonte="conteggio"]')) === 2 && (await conta(f, '.sal-voce-sospesa')) === 5
+      && gruppi.join('|') === 'Fornitore Prova Alfa|Fornitore Prova Beta|Fornitore Prova Gamma', gruppi.join('|'));
+    const fonti = await f.$$eval('.sal-voce-sospesa', x => x.map(a => `${a.dataset.fonte}:${(a.querySelector('[data-fonte-pillola]') || {}).innerText || ''}`));
+    registro.controlla('ogni riga con la sua fonte: «Dal registro» o «Dal conteggio»', fonti.length === 5
+      && fonti.every(s => s === 'registro:Dal registro' || s === 'conteggio:Dal conteggio'), fonti.join(' | '));
+    const daConteggio = await f.$$eval('.sal-voce-sospesa[data-fonte="conteggio"]', x => x.map(a => ({ h: a.getAttribute('href'), g: a.closest('.sal-gruppo').dataset.fornitore, t: a.innerText.replace(/\s+/g, ' ').trim() })));
+    registro.controlla('le 2 dal conteggio sono le gialle 3 e 5 di A, nel gruppo Alfa, e portano alla scheda sulla riga',
+      daConteggio.map(x => x.h).sort().join('|') === [3, 5].map(n => `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}&riga=${n}`).join('|')
+      && daConteggio.every(x => x.g === 'Fornitore Prova Alfa' && /SAL n\. 3/.test(x.t) && /da verificare/.test(x.t) && !/da guardare/.test(x.t) && /Voce di prova numero [35]/.test(x.t)), JSON.stringify(daConteggio));
+    const piede = (await testo(f, '#sal-sospese-piede')).trim();
+    registro.controlla('il piede: «2 righe dai conteggi · 3 aperte nel registro»', piede.startsWith('2 righe dai conteggi · 3 aperte nel registro'), piede);
     const rigaAlfa = await testo(f, '.sal-voce-sospesa[data-id="RS-PROVA-001"]');
     registro.controlla('con commessa, «conteggio del 09/12/2026» (nessun nome di file), importo e la prima riga del motivo',
       /SNZ2\.2|Settimo/.test(rigaAlfa) && /conteggio del 09\/12\/2026/.test(rigaAlfa) && !/\.xlsx/.test(rigaAlfa) && /250,00/.test(rigaAlfa) && rigaAlfa.includes(MOTIVO_SOSPESA.split('\n')[0]) && !rigaAlfa.includes(MOTIVO_SOSPESA.split('\n')[1]),
       rigaAlfa.replace(/\s+/g, ' '));
+    const etichetta = (await f.$eval('#sal-mostra-chiuse', c => c.closest('label').innerText).catch(() => '')).trim();
+    registro.controlla('l\'interruttore: «Mostra anche le chiuse del registro»', etichetta === 'Mostra anche le chiuse del registro', etichetta);
     await f.check('#sal-mostra-chiuse');
-    await aspetta(f, () => document.querySelectorAll('.sal-voce-sospesa').length === 4);
-    registro.controlla('«Mostra anche le chiuse»: 4 righe e chiuse=1 nell\'indirizzo', (await conta(f, '.sal-voce-sospesa')) === 4 && /chiuse=1/.test(await hashDi(f)), await hashDi(f));
+    await aspetta(f, () => document.querySelectorAll('.sal-voce-sospesa[data-fonte="registro"]').length === 4);
+    registro.controlla('«Mostra anche le chiuse del registro»: 4 righe del registro, le 2 dal conteggio, chiuse=1 nell\'indirizzo', (await conta(f, '.sal-voce-sospesa[data-fonte="registro"]')) === 4
+      && (await conta(f, '.sal-voce-sospesa[data-fonte="conteggio"]')) === 2 && /chiuse=1/.test(await hashDi(f)), await hashDi(f));
     await f.reload();
     await f.waitForSelector('.sal-voce-sospesa', { timeout: 20000 });
-    registro.controlla('ricaricando restano 4 righe e l\'interruttore acceso', (await conta(f, '.sal-voce-sospesa')) === 4 && await f.$eval('#sal-mostra-chiuse', c => c.checked));
+    registro.controlla('ricaricando restano 4 righe del registro e l\'interruttore acceso', (await conta(f, '.sal-voce-sospesa[data-fonte="registro"]')) === 4 && await f.$eval('#sal-mostra-chiuse', c => c.checked));
 
     // --- 3 Scheda della riga sospesa ------------------------------------------------------------
-    registro.titolo('3 Scheda della riga sospesa: tutto per intero, poi il conteggio');
+    registro.titolo('3 Scheda della riga del registro: tutto per intero, poi il conteggio');
     await f.click('.sal-voce-sospesa[data-id="RS-PROVA-001"]');
     await f.waitForSelector('[data-campo="motivo"]', { timeout: 15000 });
     await foto(F, 'pc-1536-sospesa');
@@ -179,12 +201,14 @@ module.exports = {
     registro.controlla('e apre la scheda di A', (await hashDi(f)) === `#/sal/scheda?chiave=${CHIAVE_A}`, await hashDi(f));
 
     // --- 4 Dalla scheda del conteggio alle sue sospese ------------------------------------------
-    registro.titolo('4 Dal conteggio alle sue righe sospese');
+    registro.titolo('4 Dal conteggio alle sue righe da verificare');
     const collegatiA = await testo(f, '#sal-collegati');
-    registro.controlla('«Righe sospese: 1 aperta»', /Righe sospese: 1 aperta/.test(collegatiA), collegatiA);
+    registro.controlla('«Righe nel registro: 1 aperta»', /Righe nel registro: 1 aperta/.test(collegatiA) && !/sospes/i.test(collegatiA), collegatiA);
     await f.click('#sal-collegati [data-sospese-conteggio]');
     await aspetta(f, () => location.hash.includes('conteggio=') && document.querySelector('.sal-voce-sospesa'));
-    registro.controlla('porta alle sospese di A: 1 riga', (await conta(f, '.sal-voce-sospesa')) === 1 && (await f.$eval('.sal-voce-sospesa', a => a.dataset.id)) === 'RS-PROVA-001');
+    registro.controlla('porta alla verifica di A: 1 riga del registro e le 2 dal conteggio', (await conta(f, '.sal-voce-sospesa[data-fonte="registro"]')) === 1
+      && (await f.$eval('.sal-voce-sospesa[data-fonte="registro"]', a => a.dataset.id)) === 'RS-PROVA-001' && (await conta(f, '.sal-voce-sospesa[data-fonte="conteggio"]')) === 2,
+      String(await conta(f, '.sal-voce-sospesa')));
 
     // --- 5 SAL emessi ---------------------------------------------------------------------------
     registro.titolo('5 SAL emessi da PC: dal più recente, filtri anche dall\'indirizzo');
@@ -229,17 +253,18 @@ module.exports = {
     registro.controlla('e torna al SAL emesso', /emesso\?id=202611201200SalProvaAlfa2/.test(await hashDi(f)), await hashDi(f));
 
     // --- 7 Home da PC -----------------------------------------------------------------------------
-    registro.titolo('7 Home da PC: righe sospese aperte per chi supervisiona');
+    registro.titolo('7 Home da PC: righe del registro da verificare per chi supervisiona');
     await vai(F, '#/home', '#sal-sospese-home');
     await foto(F, 'pc-1536-home');
     const home = await testo(f, '#sal-sospese-home');
-    registro.controlla('«Righe sospese del SAL» col numero 3, «di 3 fornitori»', /Righe sospese del SAL · 3/.test(home) && /3 righe sospese aperte/.test(home) && /di 3 fornitori/.test(home), home);
+    registro.controlla('«Serve una tua verifica · 3», «3 righe del registro da verificare», «di 3 fornitori»', /Serve una tua verifica · 3/.test(home) && /3 righe del registro da verificare/.test(home)
+      && /di 3 fornitori/.test(home) && !/sospes/i.test(home), home);
     registro.controlla('che porta a #/sal/sospese', (await f.$eval('#sal-sospese-home a', a => a.getAttribute('href'))) === '#/sal/sospese');
 
     // --- 8 Chi lavora -------------------------------------------------------------------------------
     registro.titolo('8 Chi lavora: solo ciò che è agganciato ai conteggi girati a lui');
     await vai(V, '#/sal/sospese', '#sal-vuoto');
-    registro.controlla('senza giri: «Nessuna riga sospesa aperta.»', (await testo(v, '#sal-vuoto')).trim() === 'Nessuna riga sospesa aperta.', await testo(v, '#sal-vuoto'));
+    registro.controlla('senza giri: «Niente da verificare.»', (await testo(v, '#sal-vuoto')).trim() === 'Niente da verificare.', await testo(v, '#sal-vuoto'));
     await foto(V, 'telefono-390-sospese-vuote');
     await vai(V, '#/sal/emessi', '#sal-vuoto');
     registro.controlla('e «Nessun SAL emesso.»', (await testo(v, '#sal-vuoto')).trim() === 'Nessun SAL emesso.', await testo(v, '#sal-vuoto'));
@@ -253,7 +278,8 @@ module.exports = {
       DataSal: '2026-12-10T12:00:00Z', ImportoSal: 980, Credito: 931, Ritenuta: 49, PercorsoPdf: 'Archivio/SL/202612101200SalProvaAlfa3.pdf', ChiaveConteggio: CHIAVE_A,
     });
     await vai(V, '#/sal/sospese', '.sal-voce-sospesa');
-    registro.controlla('con A girato: 1 riga sospesa', (await conta(v, '.sal-voce-sospesa')) === 1);
+    registro.controlla('con A girato: 1 riga del registro e le 2 gialle di A dal conteggio', (await conta(v, '.sal-voce-sospesa[data-fonte="registro"]')) === 1
+      && (await conta(v, '.sal-voce-sospesa[data-fonte="conteggio"]')) === 2, String(await conta(v, '.sal-voce-sospesa')));
     await vai(V, '#/sal/emessi', '#sal-lista-emessi .sal-voce');
     registro.controlla('e 1 SAL emesso, quello di A', (await conta(v, '#sal-lista-emessi .sal-voce')) === 1 && /SAL n\. 3/.test(await testo(v, '#sal-lista-emessi')));
 
@@ -261,8 +287,18 @@ module.exports = {
     registro.titolo('9 Liste vuote per chi supervisiona');
     const salvaS = finte.dati.RigheSospeseSalProva.splice(0);
     const salvaE = finte.dati.SalEmessiSalProva.splice(0);
+    // Col registro vuoto restano le righe gialle di A, dal conteggio.
+    await vai(F, '#/sal/sospese', '.sal-voce-sospesa');
+    registro.controlla('registro vuoto: restano le 2 righe dal conteggio, «2 righe dai conteggi · 0 aperte nel registro»',
+      (await conta(f, '.sal-voce-sospesa[data-fonte="conteggio"]')) === 2 && (await conta(f, '.sal-voce-sospesa[data-fonte="registro"]')) === 0
+      && (await testo(f, '#sal-sospese-piede')).trim().startsWith('2 righe dai conteggi · 0 aperte nel registro'), await testo(f, '#sal-sospese-piede'));
+    // Senza nemmeno righe gialle nei conteggi: niente da verificare.
+    const contA = finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A);
+    const gialleA = contA.RigheGialle;
+    contA.RigheGialle = 0;
     await vai(F, '#/sal/sospese', '#sal-vuoto');
-    registro.controlla('«Nessuna riga sospesa aperta.»', (await testo(f, '#sal-vuoto')).trim() === 'Nessuna riga sospesa aperta.');
+    registro.controlla('«Niente da verificare.»', (await testo(f, '#sal-vuoto')).trim() === 'Niente da verificare.', await testo(f, '#sal-vuoto'));
+    contA.RigheGialle = gialleA;
     await vai(F, '#/sal/emessi', '#sal-vuoto');
     registro.controlla('«Nessun SAL emesso.»', (await testo(f, '#sal-vuoto')).trim() === 'Nessun SAL emesso.');
     await vai(F, '#/home', '.home-pc');
@@ -272,11 +308,11 @@ module.exports = {
     finte.dati.SalEmessiSalProva.push(...salvaE);
 
     // --- 10 Lista negata ---------------------------------------------------------------------------
-    registro.titolo('10 Lista delle sospese negata');
+    registro.titolo('10 Registro delle righe da verificare negato');
     finte.stato.negata = 'RigheSospeseSalProva';
     await vai(F, '#/sal/sospese', '.sal-avviso');
     const negata = await testo(f, '.sal-avviso');
-    registro.controlla('«Manca il permesso di leggere le righe sospese: avvisa Francesco.»', /Manca il permesso di leggere le righe sospese: avvisa Francesco\./.test(negata), negata);
+    registro.controlla('«Manca il permesso di leggere il registro delle righe da verificare: avvisa Francesco.»', /Manca il permesso di leggere il registro delle righe da verificare: avvisa Francesco\./.test(negata), negata);
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     registro.controlla('l\'elenco dei conteggi si apre lo stesso', (await conta(f, '#sal-tabella tbody tr')) === 4);
     finte.stato.negata = '';
@@ -328,9 +364,9 @@ module.exports = {
     registro.controlla('A senza scala, piano né alloggio: 6 frasi, nessun «—» vuoto né posizione inventata',
       (await conta(f, '#sal-riepilogo .sal-riepilogo-frasi li')) === 6 && !/—|scala|piano|parti comuni|N\/D/.test(riepA) && /Lavorazione di prova 6/.test(riepA), riepA.replace(/\s+/g, ' '));
     // Tutto il SAL nella scheda: le gialle (3 e 5) grandi in alto, le altre compatte.
-    registro.controlla('«Da rivedere · 2» con le righe 3 e 5, «Tutte le altre righe · 4» compatte',
-      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le altre righe · 4'
-      && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 4,
+    registro.controlla('«Da verificare · 2» con le righe 3 e 5; sotto «Tutte le righe del fornitore · 6», chiuse (0.65.0)',
+      (await testo(f, '#sal-da-rivedere')).trim() === 'Da verificare · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
+      && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 6,
       await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(',')));
     const misure = await f.$$eval('.sal-riga[data-riga="5"] .sal-scelta', x => x.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
     registro.controlla('i tre pulsanti di validazione della stessa misura', misure.length === 3 && new Set(misure).size === 1, misure.join(' '));
@@ -344,7 +380,7 @@ module.exports = {
     registro.controlla('doppio tocco su «Va bene»: pulsanti spenti subito, una sola scrittura', spenti && scritteR3() === 1, String(scritteR3()));
     const breve3 = await testo(f, '[data-compatta="3"] > summary');
     registro.controlla('la riga 3 scende tra le compatte, chiusa, con «Va bene · tu» in verde',
-      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene · tu/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 1', breve3.replace(/\s+/g, ' '));
+      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene · tu/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da verificare · 1', breve3.replace(/\s+/g, ' '));
     registro.controlla('la riga 2 aperta resta aperta dopo il ridisegno', await f.$eval('[data-compatta="2"]', d => d.open).catch(() => false));
     await f.click('[data-compatta="3"] > summary');
     const pieno = await f.$eval('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Va bene"]', b => b.classList.contains('btn-esito-pieno') && b.getAttribute('aria-pressed') === 'true').catch(() => false);

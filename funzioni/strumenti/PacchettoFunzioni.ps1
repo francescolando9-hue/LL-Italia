@@ -1,0 +1,178 @@
+#requires -Version 7
+<#
+.SYNOPSIS
+  Prepara il pacchetto delle funzioni da un commit dichiarato. NON carica niente.
+
+.DESCRIPTION
+  Rifà lo stesso pacchetto dello script dei rilasci del PC 24/7 (copia di
+  `host.json`, `package.json` e `src` da `funzioni\`, `npm install --omit=dev
+  --no-audit --no-fund`, `Compress-Archive` del contenuto), ma da un checkout
+  pulito del commit dichiarato e non dalla copia di lavoro (CLAUDE.md, «Si
+  distribuisce un commit, non la copia di lavoro»):
+
+  1. risolve il commit e lo estrae in un worktree temporaneo, staccato;
+  2. copia i tre elementi in una cartella di lavoro nella cartella temporanea
+     di sistema e controlla che ogni file copiato abbia la stessa impronta
+     SHA-256 del checkout;
+  3. `npm install --omit=dev --no-audit --no-fund` nella cartella di lavoro;
+  4. comprime il contenuto della cartella di lavoro nello zip;
+  5. scrive accanto allo zip un file `.json` con commit, data, dimensione e
+     impronta dello zip, versioni di node, npm e `@azure/functions`, cartelle di
+     primo livello dello zip e impronta di ogni file sorgente;
+  6. toglie il worktree temporaneo con `git worktree remove` (senza `--force`),
+     anche dopo un errore.
+
+  La cartella di lavoro resta nella cartella temporanea di sistema, come nello
+  script del PC 24/7: questo script non cancella niente.
+
+  Il caricamento è un passo a parte (CaricaFunzioni.ps1), che si lancia solo
+  col sì di Francesco. Niente parametri per forzare un pacchetto «sporco».
+
+  Nota: nel repository non c'è `package-lock.json` per le funzioni; la versione
+  di `@azure/functions` la sceglie `npm install` al momento (`^4.5.0`), come sul
+  PC 24/7. Il file `.json` la registra.
+
+.PARAMETER Commit
+  Il commit da impacchettare (hash, ramo o etichetta: si risolve all'hash).
+
+.PARAMETER Repository
+  La copia del repository da cui prendere il commit. Senza, quella che
+  contiene questo script.
+
+.PARAMETER Destinazione
+  La cartella dello zip, fuori dal repository. Senza, `pacchetti-funzioni`
+  accanto alla cartella del repository.
+
+.EXAMPLE
+  pwsh -NoProfile -File funzioni\strumenti\PacchettoFunzioni.ps1 -Commit c6d25e1
+#>
+param(
+  [Parameter(Mandatory)] [string] $Commit,
+  [string] $Repository = '',
+  [string] $Destinazione = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Funzione semplice (senza blocco param): `-C` arriva a git com'è.
+function Invoke-Git {
+  $Argomenti = @($args)
+  $uscita = & git @Argomenti 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "git $($Argomenti -join ' '): uscita $LASTEXITCODE`n$($uscita -join "`n")" }
+  return @($uscita | ForEach-Object { [string]$_ })
+}
+
+function Get-Impronta([string] $Percorso) {
+  return (Get-FileHash -LiteralPath $Percorso -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# I file sotto una cartella, coi percorsi relativi in barre normali, in ordine.
+function Get-FileRelativi([string] $Radice) {
+  $base = (Resolve-Path -LiteralPath $Radice).Path.TrimEnd('\') + '\'
+  return @(Get-ChildItem -LiteralPath $Radice -Recurse -File -Force |
+    ForEach-Object { $_.FullName.Substring($base.Length).Replace('\', '/') } |
+    Sort-Object -CaseSensitive)
+}
+
+# Le chiamate a Invoke-Git stanno dentro @(…): un risultato di una riga sola
+# arriverebbe come stringa, e [0] darebbe il primo carattere.
+if (-not $Repository) { $Repository = @(Invoke-Git -C $PSScriptRoot rev-parse --show-toplevel)[0] }
+$Repository = (Resolve-Path -LiteralPath $Repository).Path
+if (-not $Destinazione) { $Destinazione = Join-Path (Split-Path $Repository -Parent) 'pacchetti-funzioni' }
+New-Item -ItemType Directory -Path $Destinazione -Force | Out-Null
+$Destinazione = (Resolve-Path -LiteralPath $Destinazione).Path
+if ($Destinazione.StartsWith($Repository.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+  throw "La destinazione sta dentro il repository ($Destinazione): sceglila fuori."
+}
+
+$hash = @(Invoke-Git -C $Repository rev-parse --verify "$Commit^{commit}")[0].Trim()
+$breve = $hash.Substring(0, 7)
+$istante = Get-Date -Format 'yyyyMMddHHmm'
+$nome = "PacchettoFunzioni$breve$istante"
+$zip = Join-Path $Destinazione "$nome.zip"
+$manifesto = Join-Path $Destinazione "$nome.json"
+if (Test-Path -LiteralPath $zip) { throw "Lo zip c'è già: $zip" }
+
+$temporanea = [IO.Path]::GetTempPath()
+$checkout = Join-Path $temporanea "PacchettoFunzioniCheckout$breve$(Get-Date -Format 'yyyyMMddHHmmss')"
+$lavoro = Join-Path $temporanea "SegnalazioniPacchetto$(Get-Date -Format 'yyyyMMddHHmmss')"
+
+Write-Host "Commit: $hash"
+Invoke-Git -C $Repository worktree add --detach $checkout $hash | Out-Host
+try {
+  # --- 1. Checkout pulito ------------------------------------------------------------
+  $sporco = @(Invoke-Git -C $checkout status --porcelain --untracked-files=all | Where-Object { $_ })
+  if ($sporco.Count -gt 0) { throw "Il checkout del commit non è pulito:`n$($sporco -join "`n")" }
+  $testa = @(Invoke-Git -C $checkout rev-parse HEAD)[0].Trim()
+  if ($testa -ne $hash) { throw "Il checkout è su $testa, non su $hash." }
+  $sorgente = Join-Path $checkout 'funzioni'
+
+  # --- 2. Copia, come lo script del PC 24/7, e controllo delle impronte ---------------
+  New-Item -ItemType Directory -Path $lavoro | Out-Null
+  foreach ($voce in 'host.json', 'package.json', 'src') { Copy-Item -LiteralPath (Join-Path $sorgente $voce) -Destination $lavoro -Recurse }
+  $impronte = [ordered]@{}
+  $diversi = @()
+  foreach ($voce in 'host.json', 'package.json') {
+    $a = Get-Impronta (Join-Path $sorgente $voce)
+    $b = Get-Impronta (Join-Path $lavoro $voce)
+    if ($a -ne $b) { $diversi += $voce }
+    $impronte["funzioni/$voce"] = $a
+  }
+  $nelCheckout = Get-FileRelativi (Join-Path $sorgente 'src')
+  $copiati = Get-FileRelativi (Join-Path $lavoro 'src')
+  if (($nelCheckout -join "`n") -cne ($copiati -join "`n")) { throw 'I file copiati di src non sono quelli del checkout.' }
+  foreach ($f in $nelCheckout) {
+    $a = Get-Impronta (Join-Path $sorgente "src/$f")
+    $b = Get-Impronta (Join-Path $lavoro "src/$f")
+    if ($a -ne $b) { $diversi += "src/$f" }
+    $impronte["funzioni/src/$f"] = $a
+  }
+  if ($diversi.Count -gt 0) { throw "Impronte diverse fra checkout e copia: $($diversi -join ', ')" }
+  Write-Host "Copiati e controllati: $($impronte.Count) file."
+
+  # --- 3. Dipendenze, come lo script del PC 24/7 ---------------------------------------
+  Push-Location $lavoro
+  try {
+    & npm install --omit=dev --no-audit --no-fund | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "npm install: uscita $LASTEXITCODE" }
+  } finally { Pop-Location }
+
+  # --- 4. Zip, come lo script del PC 24/7 -----------------------------------------------
+  Compress-Archive -Path (Join-Path $lavoro '*') -DestinationPath $zip
+  $byte = (Get-Item -LiteralPath $zip).Length
+
+  # --- 5. Commit e impronte accanto allo zip --------------------------------------------
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archivio = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $voci = @($archivio.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+  } finally { $archivio.Dispose() }
+  $primoLivello = @($voci | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique -CaseSensitive)
+  $azure = Join-Path $lavoro 'node_modules/@azure/functions/package.json'
+  $versioneAzure = if (Test-Path -LiteralPath $azure) { (Get-Content -LiteralPath $azure -Raw | ConvertFrom-Json).version } else { '' }
+  $dati = [ordered]@{
+    commit = $hash
+    creato = (Get-Date).ToString('yyyy-MM-ddTHH\:mm\:sszzz')
+    zip = Split-Path $zip -Leaf
+    byte = $byte
+    sha256 = Get-Impronta $zip
+    vociNelloZip = $voci.Count
+    primoLivello = $primoLivello
+    node = ((& node --version) | Out-String).Trim()
+    npm = ((& npm --version) | Out-String).Trim()
+    azureFunctions = $versioneAzure
+    comandi = @('Copy-Item host.json, package.json, src', 'npm install --omit=dev --no-audit --no-fund', 'Compress-Archive -Path <lavoro>\* -DestinationPath <zip>')
+    sorgenti = $impronte
+  }
+  $dati | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifesto -Encoding utf8NoBOM
+  Write-Host ("Pacchetto: {0} ({1:N0} byte), {2} voci; primo livello: {3}" -f $zip, $byte, $voci.Count, ($primoLivello -join ', '))
+  Write-Host "Commit e impronte: $manifesto"
+  Write-Host "Cartella di lavoro (resta nella cartella temporanea): $lavoro"
+}
+finally {
+  # Il worktree si toglie anche dopo un errore; senza --force: se fosse sporco,
+  # git rifiuta e lo dice, e il worktree resta da guardare.
+  & git -C $Repository worktree remove $checkout 2>&1 | Out-Host
+  if ($LASTEXITCODE -ne 0) { Write-Warning "Worktree temporaneo non tolto: $checkout" }
+}

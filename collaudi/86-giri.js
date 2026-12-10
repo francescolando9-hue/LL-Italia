@@ -20,6 +20,22 @@
 //  6  schermate a 1920 e 1536, chiaro e scuro: testi ≥ 4,5:1, niente sotto i
 //     14 px, nessuno scorrimento orizzontale;
 //  7  0 errori in console (tranne il 404 voluto del punto 5).
+//
+// Dalla 0.65.0 l'area «Giri» della Home per aree (master DESIGN.md; Francesco,
+// 10/12/2026: «1 · tutti i giri, per PC»). PREVISIONE 0.65.0, coi giri finti:
+//  1  scheda «Giri», riassunto «6 giri · 3 chiedono attenzione»; in testa
+//     «Chiede attenzione · 3»: Archiviazione delle foto (Errore), Guardia
+//     notturna e Ordini della settimana (Non è partito: 40 ore con cadenza 24,
+//     200 ore con cadenza 168, oltre la cadenza più 30 minuti), ognuno col
+//     motivo; sotto «PC non indicato · 6» (la lista non ha il PC) con
+//     Conteggi dei fornitori (Con avvisi), Bolle in arrivo, Controllo delle
+//     fatture della sera (Gira bene); piede «Esiti scritti dai giri · …»;
+//  1b con PC, orario e avvisi aggiunti alla risposta: «PC 24/7 · 5» e «PC di
+//     Francesco · 2», «ogni giorno alle 07:30», «Con avvisi · 3»;
+//  1c sei giri sullo stesso PC: tre righe e «Altri 3 giri»;
+//  3  al telefono la stessa area, sopra le tessere;
+//  4  tutti a posto: «nessuno chiede attenzione»; lista vuota: «Nessun giro
+//     ha ancora scritto il suo esito.».
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -56,7 +72,7 @@ module.exports = {
     });
     const acc = creaAccesso({ identita, token: TOKEN });
     // La lista si può cambiare a metà collaudo (tutto a posto, guasto).
-    const leva = { righe: corseDiProva(), guasto: null, assente: false };
+    const leva = { righe: corseDiProva(), guasto: null, assente: false, arricchisci: null };
     const giri = creaGiri({
       identita, token: TOKEN, ora: () => ORA_COLLAUDO,
       liste: creaListeGiri({ sito, chiama: (...a) => creaListaGiriFinta({ righe: leva.righe, guasto: leva.guasto }).chiama(...a) }),
@@ -66,7 +82,10 @@ module.exports = {
       if (url.startsWith('/giri')) {
         aGiri.push(dati && dati.impronta);
         if (leva.assente) return { stato: 404, corpo: {} };
-        return giri.gestisci(dati);
+        const esito = await giri.gestisci(dati);
+        // 1b: la risposta vera, coi campi che la lista non ha ancora (PC, orario, avvisi).
+        if (leva.arricchisci && esito.corpo && Array.isArray(esito.corpo.giri)) return { ...esito, corpo: { ...esito.corpo, giri: esito.corpo.giri.map(leva.arricchisci) } };
+        return esito;
       }
       if (url.startsWith('/accesso')) return acc.gestisci(dati);
       if (url.startsWith('/segnalazioni-ricevitore')) return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
@@ -109,16 +128,29 @@ module.exports = {
     const leggi = t => t.pagina.evaluate(() => {
       const s = document.querySelector('#riquadro-giri');
       if (!s) return null;
+      const scheda = s.closest('.area-scheda');
+      const riga = r => ({
+        giro: r.querySelector('.rie-titolo').textContent.trim(),
+        stato: r.dataset.stato,
+        segno: r.querySelector('.gir-segno').textContent.trim(),
+        sotto: r.querySelector('.rie-sotto').textContent.trim(),
+        esito: r.querySelector('.gir-esito').textContent.trim(),
+        ultima: r.querySelector('.gir-ultima').textContent.trim(),
+        apre: Boolean(r.closest('details.gir-voce')),
+      });
       return {
-        titolo: s.querySelector('h2').textContent.replace(/\s+/g, ' ').trim(),
-        colonna: s.closest('.home-colonna-altro') ? 'destra' : (s.closest('.home-colonna-tocca') ? 'sinistra' : ''),
-        righe: [...s.querySelectorAll('.gir-riga')].map(r => ({
-          giro: r.querySelector('.rie-titolo').textContent.trim(),
-          stato: r.dataset.stato,
-          parola: r.querySelector('.gir-stato').textContent.trim(),
-          icona: Boolean(r.querySelector('.gir-stato svg')),
-          testo: r.innerText.replace(/\s+/g, ' ').trim(),
+        area: scheda ? scheda.dataset.area : '',
+        nascosta: scheda ? scheda.hidden : true,
+        etichetta: scheda ? scheda.querySelector('.area-etichetta').textContent.trim() : '',
+        riassunto: scheda ? scheda.querySelector('.area-riassunto').textContent.trim() : '',
+        parti: [...s.querySelectorAll('.gir-parte')].map(p => ({
+          titolo: p.querySelector('.gir-parte-testa').textContent.replace(/\s+/g, ' ').trim(),
+          righe: [...p.querySelectorAll(':scope > ul > li .gir-riga')].map(riga),
+          altri: [...p.querySelectorAll(':scope > details.gir-altri .gir-riga')].map(riga),
+          altriTesto: p.querySelector(':scope > details.gir-altri > summary') ? p.querySelector(':scope > details.gir-altri > summary').textContent.replace(/\s+/g, ' ').trim() : '',
         })),
+        motivi: [...s.querySelectorAll('.gir-motivo')].map(m => m.textContent.trim()),
+        piede: s.querySelector('.gir-piede') ? s.querySelector('.gir-piede').textContent.trim() : '',
         tutto: s.innerText,
       };
     });
@@ -140,44 +172,104 @@ module.exports = {
       await t.pagina.evaluate(() => window.temaApp.imposta('chiaro'));
     }
 
-    registro.titolo('1 · Chi amministra, da PC');
+    // L'ora del collaudo (ORA_COLLAUDO) è quella che la funzione dà in `adesso`:
+    // l'app conta «Non è partito» e scrive «oggi/ieri» su quella.
+    const nomi = righe => righe.map(r => r.giro);
+    registro.titolo('1 · Chi amministra, da PC: la funzione di oggi (senza PC né orario)');
     const capo = await dispositivo('Capo Prova', PC, { amministra: true });
     await apriHome(capo, '#riquadro-giri');
     const h = await leggi(capo);
-    registro.dice('righe', h ? h.righe.map(r => `${r.giro} [${r.parola}]`).join(' · ') : '—');
-    registro.controlla('titolo «Giri · 3 da guardare», nella colonna di destra', h && h.titolo === 'Giri · 3 da guardare' && h.colonna === 'destra', h && `${h.titolo} · ${h.colonna}`);
-    registro.controlla('6 righe, i fermi e da guardare per primi',
-      h && JSON.stringify(h.righe.map(r => r.giro)) === JSON.stringify(['Archiviazione delle foto', 'Guardia notturna', 'Conteggi dei fornitori', 'Ordini della settimana', 'Controllo delle fatture della sera', 'Bolle in arrivo']));
-    registro.controlla('stati a video: Fermo, Fermo, Da guardare, poi Andato bene; ognuno con icona',
-      h && JSON.stringify(h.righe.map(r => r.parola)) === JSON.stringify(['Fermo', 'Fermo', 'Da guardare', 'Andato bene', 'Andato bene', 'Andato bene']) && h.righe.every(r => r.icona));
-    registro.controlla('il giro non partito dice perché', h && /non è ripartito: previsto una volta al giorno/.test(h.righe[1].testo), h && h.righe[1].testo);
-    registro.controlla('«Da fare: …» sul giro che ha lasciato qualcosa', h && /Da fare: Un conteggio senza listino/.test(h.righe[2].testo));
-    registro.controlla('a video niente «Con avvisi», «Ok» né nomi di lista', h && !/Con avvisi|\bOk\b|GiriEsiti/.test(h.tutto));
-    await guarda(capo, 'giri-da-guardare', 1920, 1080);
-    await guarda(capo, 'giri-da-guardare', 1536, 864);
+    registro.dice('giri', h ? h.parti.map(p => `${p.titolo}: ${p.righe.map(r => `${r.giro} [${r.esito}]`).join(', ')}`).join(' | ') : '—');
+    registro.controlla('scheda dell\'area «Giri», etichetta e riassunto «6 giri · 3 chiedono attenzione»',
+      h && h.area === 'giri' && !h.nascosta && h.etichetta === 'Giri' && h.riassunto === '6 giri · 3 chiedono attenzione', h && `${h.area} ${h.etichetta} «${h.riassunto}»`);
+    registro.controlla('due parti: «Chiede attenzione · 3» e «PC non indicato · 6» (la lista non ha il PC)',
+      h && h.parti.map(p => p.titolo).join(' | ') === 'Chiede attenzione · 3 | PC non indicato · 6', h && h.parti.map(p => p.titolo).join(' | '));
+    const [att, senzaPc] = h ? h.parti : [];
+    registro.controlla('in testa: Archiviazione delle foto (Errore), poi Guardia notturna e Ordini della settimana (Non è partito)',
+      att && JSON.stringify(nomi(att.righe)) === JSON.stringify(['Archiviazione delle foto', 'Guardia notturna', 'Ordini della settimana'])
+      && JSON.stringify(att.righe.map(r => r.esito)) === JSON.stringify(['Errore', 'Non è partito', 'Non è partito']) && att.righe.every(r => r.segno === '✕'), att && JSON.stringify(att.righe));
+    registro.controlla('Ordini della settimana: 200 ore fa con cadenza 168 è oltre la cadenza più 30 minuti', att && att.righe[2] && att.righe[2].stato === 'nonPartito' && /ogni settimana/.test(att.righe[2].sotto), att && JSON.stringify(att.righe[2]));
+    registro.controlla('un motivo per ognuno, in una riga', h && h.motivi.length === 3 && h.motivi[0] === 'Riavviare il giro dopo aver controllato la rete' && /^Doveva ripartire entro (oggi|ieri) alle \d\d:\d\d e non ha scritto l'esito\.$/.test(h.motivi[1]), h && h.motivi.join(' | '));
+    registro.controlla('«ultima corsa …» sui non partiti', att && /^ultima corsa /.test(att.righe[1].ultima), att && att.righe[1].ultima);
+    registro.controlla('sotto, gli altri tre: Conteggi dei fornitori (Con avvisi), poi Bolle in arrivo e Controllo delle fatture della sera (Gira bene)',
+      senzaPc && JSON.stringify(nomi(senzaPc.righe)) === JSON.stringify(['Conteggi dei fornitori', 'Bolle in arrivo', 'Controllo delle fatture della sera'])
+      && JSON.stringify(senzaPc.righe.map(r => `${r.segno} ${r.esito}`)) === JSON.stringify(['! Con avvisi', '✓ Gira bene', '✓ Gira bene']), senzaPc && JSON.stringify(senzaPc.righe));
+    registro.controlla('cadenze in parole: «ogni 5 minuti», «ogni giorno»', senzaPc && senzaPc.righe[1].sotto === 'ogni 5 minuti' && senzaPc.righe[2].sotto === 'ogni giorno', senzaPc && senzaPc.righe.map(r => r.sotto).join(' | '));
+    registro.controlla('chi chiede attenzione non si ripete nel gruppo del suo PC', senzaPc && !senzaPc.righe.some(r => nomi(att.righe).includes(r.giro)));
+    registro.controlla('il piede «Esiti scritti dai giri · aggiornato alle …»', h && /^Esiti scritti dai giri · aggiornato alle \d\d:\d\d$/.test(h.piede), h && h.piede);
+    registro.controlla('a video niente «Ok», «Fermo» né nomi di lista', h && !/\bOk\b|\bFermo\b|GiriEsiti/.test(h.tutto));
+    // La riga col riepilogo si apre: riepilogo e «Da fare».
+    await capo.pagina.click('#giri-pc-0 details.gir-voce > summary');
+    const aperto = await capo.pagina.evaluate(() => document.querySelector('#giri-pc-0 details.gir-voce').open && document.querySelector('#giri-pc-0 .gir-dettaglio').innerText);
+    registro.controlla('Conteggi dei fornitori si apre con riepilogo e «Da fare: …»', /3 conteggi, 1 da guardare/.test(aperto || '') && /Da fare: Un conteggio senza listino/.test(aperto || ''), aperto);
+    await capo.pagina.click('#giri-pc-0 details.gir-voce > summary');
+
+    // --- 1b · Il posto lasciato: PC, orario e numero di avvisi ------------------------
+    // La lista oggi non ha queste colonne: la funzione dei collaudi le aggiunge alla
+    // risposta vera, come farà la funzione quando le avrà. L'app non cambia.
+    registro.titolo('1b · Con PC, orario e avvisi (posto lasciato nel codice)');
+    const PC_DI = { Fatture: 'PC 24/7', SAL: 'PC 24/7', Magazzino: 'PC 24/7', Acquisti: 'PC 24/7', Sistema: 'PC 24/7', App: 'PC di Francesco' };
+    leva.arricchisci = c => ({ ...c, pc: PC_DI[c.area] || '', orario: c.cadenzaOre === 24 ? '07:30' : '', avvisi: c.esito === 'Con avvisi' ? 3 : undefined });
+    leva.righe = [...corseDiProva(), {
+      ID: 90, Title: 'App|Copia delle fatture leggibili|x', Area: 'App', Giro: 'Copia delle fatture leggibili', Inizio: new Date(ORA_COLLAUDO - 5 * 3600000).toISOString(),
+      Fine: new Date(ORA_COLLAUDO - 5 * 3600000 + 60000).toISOString(), Esito: 'Ok', Riepilogo: '', DaFare: '', UltimoAggiornamento: '', CadenzaOre: 24,
+    }];
+    await apriHome(capo, '#riquadro-giri');
+    const p = await leggi(capo);
+    registro.dice('giri', p ? p.parti.map(x => `${x.titolo}: ${x.righe.map(r => `${r.giro} [${r.esito}]`).join(', ')}`).join(' | ') : '—');
+    registro.controlla('parti: «Chiede attenzione · 3», «PC 24/7 · 5», «PC di Francesco · 2»', p && p.parti.map(x => x.titolo).join(' | ') === 'Chiede attenzione · 3 | PC 24/7 · 5 | PC di Francesco · 2', p && p.parti.map(x => x.titolo).join(' | '));
+    registro.controlla('in testa il PC accanto alla cadenza: «PC di Francesco · ogni giorno alle 07:30»', p && p.parti[0].righe[0].sotto === 'PC di Francesco · ogni giorno alle 07:30', p && p.parti[0].righe[0].sotto);
+    registro.controlla('«Con avvisi · 3» sui Conteggi dei fornitori', p && p.parti[1].righe[0].giro === 'Conteggi dei fornitori' && p.parti[1].righe[0].esito === 'Con avvisi · 3', p && JSON.stringify(p.parti[1].righe[0]));
+    registro.controlla('PC di Francesco: la Copia delle fatture leggibili (Gira bene); l\'Archiviazione sta solo in testa', p && JSON.stringify(nomi(p.parti[2].righe)) === JSON.stringify(['Copia delle fatture leggibili']), p && JSON.stringify(p.parti[2]));
+    await guarda(capo, 'giri-per-pc', 1920, 1080);
+    await guarda(capo, 'giri-per-pc', 1536, 864);
+    await guarda(capo, 'giri-per-pc', 360, 780);
+    await capo.pagina.setViewportSize(PC.viewport);
+
+    // --- 1c · Più di tre righe in un gruppo: «Altri N giri» ------------------------
+    registro.titolo('1c · Più di tre giri in un PC: tre righe, poi «Altri N giri»');
+    leva.righe = Array.from({ length: 6 }, (_, k) => ({
+      ID: 100 + k, Title: `Prova|Giro ${k + 1}|x`, Area: 'Prova', Giro: `Giro di prova ${k + 1}`, Inizio: new Date(ORA_COLLAUDO - 3600000).toISOString(),
+      Fine: '', Esito: 'Ok', Riepilogo: '', DaFare: '', UltimoAggiornamento: '', CadenzaOre: 24,
+    }));
+    leva.arricchisci = c => ({ ...c, pc: 'PC 24/7' });
+    await apriHome(capo, '#riquadro-giri');
+    const m = await leggi(capo);
+    registro.controlla('«PC 24/7 · 6»: tre righe e «Altri 3 giri» con le altre tre; niente «Chiede attenzione»',
+      m && m.parti.length === 1 && m.parti[0].titolo === 'PC 24/7 · 6' && m.parti[0].righe.length === 3 && m.parti[0].altri.length === 3 && /^Altri 3 giri/.test(m.parti[0].altriTesto) && m.riassunto === '6 giri · nessuno chiede attenzione',
+      m && JSON.stringify({ t: m.parti.map(x => x.titolo), r: m.parti[0] && m.parti[0].righe.length, a: m.parti[0] && m.parti[0].altriTesto, s: m.riassunto }));
+    leva.arricchisci = null;
+    leva.righe = corseDiProva();
 
     registro.titolo('2 · Chi non amministra, da PC');
     const prima = aGiri.length;
     const uno = await dispositivo('Operaio Uno', PC);
     await apriHome(uno);
-    registro.controlla('niente riquadro', (await leggi(uno)) === null);
+    registro.controlla('niente area «Giri»', (await leggi(uno)) === null && !(await uno.pagina.$('.area-scheda[data-area="giri"]:not([hidden])')));
     registro.controlla('e nessuna richiesta a /giri dal suo dispositivo', !aGiri.slice(prima).includes(uno.impronta));
 
-    registro.titolo('3 · Chi amministra, al telefono');
+    registro.titolo('3 · Chi amministra, al telefono: la stessa area sopra le tessere');
     await capo.pagina.setViewportSize(TELEFONO.viewport);
-    const primaTel = aGiri.length;
-    await capo.pagina.goto(`${app.indirizzo}/index.html#/home`);
-    await capo.pagina.reload();
-    await capo.pagina.waitForTimeout(1200);
-    registro.controlla('al telefono niente riquadro e nessuna richiesta', (await leggi(capo)) === null && aGiri.length === primaTel);
+    await apriHome(capo, '#riquadro-giri');
+    const tel = await leggi(capo);
+    const sopra = await capo.pagina.evaluate(() => document.querySelector('.area-scheda[data-area="giri"]').getBoundingClientRect().bottom <= document.querySelector('.griglia-moduli').getBoundingClientRect().top);
+    registro.controlla('al telefono l\'area «Giri» c\'è, con le stesse parti, sopra le tessere', tel && tel.parti.length === 2 && sopra, tel && tel.parti.map(x => x.titolo).join(' | '));
     await capo.pagina.setViewportSize(PC.viewport);
 
-    registro.titolo('4 · Tutto a posto');
-    leva.righe = corseDiProva().map(r => ({ ...r, Esito: 'Ok', Inizio: new Date(ORA_COLLAUDO - 3600000).toISOString(), DaFare: '' }));
+    registro.titolo('4 · Tutto a posto, e nessun esito');
+    // Un minuto fa: anche il giro ogni 5 minuti è a posto (un'ora fa sarebbe «Non è partito»).
+    leva.righe = corseDiProva().map(r => ({ ...r, Esito: 'Ok', Inizio: new Date(ORA_COLLAUDO - 60000).toISOString(), DaFare: '' }));
     await apriHome(capo, '#riquadro-giri');
     const ok = await leggi(capo);
-    registro.controlla('«Giri · tutto a posto», 6 righe «Andato bene»', ok && ok.titolo === 'Giri · tutto a posto' && ok.righe.length === 6 && ok.righe.every(r => r.parola === 'Andato bene'), ok && ok.titolo);
+    registro.controlla('«6 giri · nessuno chiede attenzione», niente parte «Chiede attenzione», 3 righe e «Altri 3 giri», tutte «Gira bene»',
+      ok && ok.riassunto === '6 giri · nessuno chiede attenzione' && ok.parti.length === 1 && ok.parti[0].righe.length === 3 && [...ok.parti[0].righe, ...ok.parti[0].altri].every(r => r.esito === 'Gira bene'),
+      ok && JSON.stringify({ r: ok.riassunto, p: ok.parti.map(x => x.titolo) }));
     await guarda(capo, 'giri-tutto-a-posto', 1920, 1080);
+    leva.righe = [];
+    await apriHome(capo, '#riquadro-giri');
+    const vuoto = await leggi(capo);
+    registro.controlla('lista vuota: «Nessun giro ha ancora scritto il suo esito.»', vuoto && /^Nessun giro ha ancora scritto il suo esito\.$/.test(vuoto.tutto.trim()) && vuoto.riassunto === 'nessun esito scritto', vuoto && `${vuoto.tutto} «${vuoto.riassunto}»`);
+    leva.righe = corseDiProva();
 
     registro.titolo('5 · Funzione assente, lista che non risponde');
     leva.assente = true;

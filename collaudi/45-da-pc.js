@@ -148,11 +148,13 @@ module.exports = {
             return {
               righe: r.querySelectorAll('a.segn-riga').length,
               altre: Boolean(document.querySelector('.segn-altre')),
+              tutte: (document.querySelector('#tocca-a-te-tutte') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(),
               tessere: document.querySelectorAll('#vista .tessera').length,
             };
           });
           registro.dice('home', home);
-          registro.controlla('«Tocca a te» mostra tutte e 5 le segnalazioni, senza «Altre N»', home.righe === 5 && !home.altre, `${home.righe} righe, altre: ${home.altre}`);
+          // Dalla 0.65.0 (Home per aree): tre righe per parte, poi «Altre N segnalazioni ›».
+          registro.controlla('«Che toccano a te»: 3 righe su 5 e «Altre 2 segnalazioni», senza la riga del telefono', home.righe === 3 && !home.altre && /^Altre 2 segnalazioni/.test(home.tutte), `${home.righe} righe, altre: ${home.altre}, «${home.tutte}»`);
           registro.controlla('in Home da PC nessuna tessera dei moduli (0.54.0)', home.tessere === 0, String(home.tessere));
           registro.controlla('nessuno scorrimento orizzontale in Home', (await scorrimentoOrizzontale(p)) <= 0);
 

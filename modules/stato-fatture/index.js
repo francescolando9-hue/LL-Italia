@@ -546,7 +546,9 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   if (zona === 'tocca') {
     el.innerHTML = riquadroRiepilogo({
       id: 'fatture-da-validare',
-      titolo: 'Fatture da validare',
+      // Dentro l'area «Fatture» (0.65.0) il titolo non ripete l'area.
+      titolo: 'Da validare',
+      altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: tocca.map(r => ({
         chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
@@ -556,7 +558,8 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   } else if (zona === 'girato') {
     el.innerHTML = riquadroRiepilogo({
       id: 'fatture-girate',
-      titolo: 'Fatture che hai girato',
+      titolo: 'Che hai girato',
+      altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: girate.map(r => ({
         chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),

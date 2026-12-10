@@ -58,6 +58,10 @@ module.exports = {
     const archivio = creaMemoria();
 
     const finte = finteMod.creaListeSalFinte();
+    // Dalla 0.65.0 un SAL nato prima del primo invio dell'app è della storia e
+    // non si manda («Tutti inviati, data se c'è»): Alfa 1 qui nasce dopo
+    // l'invio di Alfa 2 (21/11), così resta il SAL nuovo da mandare.
+    for (const r of finte.dati.SalEmessiSalProva || []) if (r.Title === '202610151200SalProvaAlfa1') r.EmessoIl = '2026-11-25T15:00:00Z';
     const identita = idMod.creaIdentita({
       dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
     });
@@ -139,6 +143,16 @@ module.exports = {
     registro.controlla('Alfa 2 «Inviato il 21/11/2026», senza pulsante', /Inviato il 21\/11\/2026/.test(await cella(ALFA2)) && (await conta(f, `tr[data-id="${ALFA2}"] .sal-manda-riga`)) === 0, await cella(ALFA2));
     registro.controlla('Beta «Manca l\'indirizzo», senza pulsante', /Manca l'indirizzo/.test(await cella(BETA1)) && (await conta(f, `tr[data-id="${BETA1}"] .sal-manda-riga`)) === 0, await cella(BETA1));
     registro.controlla('nessun «Manda» a video', !/Manda/.test(await testo(f, '#vista')));
+    // 0.65.0 (punti 2 e 7): «Pronti da inviare» e «Emessi», ognuno col suo titolo.
+    const parte = async id => f.evaluate(i => {
+      const b = document.getElementById(i);
+      return b ? { titolo: b.querySelector('.sal-parte-emessi').innerText.trim(), ids: [...b.querySelectorAll('tr[data-id]')].map(r => r.dataset.id) } : null;
+    }, id);
+    const pronti = await parte('sal-pronti-da-inviare');
+    const inviati = await parte('sal-emessi-inviati');
+    registro.controlla('«Pronti da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Pronti da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
+    registro.controlla('«Emessi» con Alfa 2 e i SAL della storia, senza «Invia»', inviati && /^Emessi · \d+$/.test(inviati.titolo) && inviati.ids.includes(ALFA2)
+      && (await conta(f, '#sal-emessi-inviati .sal-manda-riga')) === 0, JSON.stringify(inviati));
 
     // --- 3 Anteprima ------------------------------------------------------------------------
     registro.titolo('3 Dalla tabella all\'anteprima (stato 2)');
@@ -206,11 +220,22 @@ module.exports = {
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
     registro.controlla('in tabella «In invio», senza puntini, con l\'orologio', /^◷\s*In invio$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
     // Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026).
-    const toni = await f.$$eval('#sal-tabella-emessi tr[data-id] .sal-invio-breve', x => x.map(s => ({ c: s.className, segno: (s.querySelector('.sal-invio-segno') || {}).textContent || '', colore: getComputedStyle(s).color })));
+    // Dalla 0.65.0 (Designer, 10/12/2026 19:15, punto 3) «Inviato il …» ha il
+    // testo in app-testo-2, 15 px, e solo la spunta in app-ok: il verde sul
+    // bianco non arriva a 4,5:1.
+    const toni = await f.$$eval('#sal-tabella-emessi tr[data-id] .sal-invio-breve', x => x.map(s => {
+      const g = s.querySelector('.sal-invio-segno');
+      return { c: s.className, segno: g ? g.textContent : '', colore: getComputedStyle(s).color, coloreSegno: g ? getComputedStyle(g).color : '', px: getComputedStyle(s).fontSize };
+    }));
     const tono = t => toni.find(x => x.c.includes(`sal-invio-${t}`));
-    registro.controlla('«Inviato» verde con la spunta, «Manca l\'indirizzo» ambra col triangolo, «In invio» neutro con l\'orologio',
-      tono('ok')?.segno === '✓' && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('ok').colore !== tono('neutro').colore && tono('attesa').colore !== tono('neutro').colore,
-      JSON.stringify(toni));
+    const rgbVar = await f.evaluate(() => {
+      const v = n => { const h = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return h; const k = parseInt(m[1], 16); return `rgb(${k >> 16}, ${(k >> 8) & 255}, ${k & 255})`; };
+      return { testo2: v('--app-testo-2'), ok: v('--app-ok') };
+    });
+    registro.controlla('«Inviato»: spunta ✓ in app-ok, testo in app-testo-2 a 15 px; «Manca l\'indirizzo» ambra col triangolo, «In invio» neutro con l\'orologio',
+      tono('ok')?.segno === '✓' && tono('ok').colore === rgbVar.testo2 && tono('ok').coloreSegno === rgbVar.ok && tono('ok').px === '15px'
+      && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('attesa').colore !== tono('neutro').colore,
+      `${JSON.stringify(toni)} ${JSON.stringify(rgbVar)}`);
 
     // --- 6 Errore della scrittura ------------------------------------------------------------------
     registro.titolo('6 La scrittura non riesce: «PDF non inviato: riprova tra poco.» (stato 6)');
@@ -281,7 +306,7 @@ module.exports = {
     Object.assign(rigaAlfa1, { MotivoInvio: 'casella piena del destinatario (prova)' });
 
     // --- 9c Fonte del prezzo «UltimoCertificato» (area SAL, 10/12/2026) ------------------------------
-    registro.titolo('9c Fonte del prezzo: «ultimo prezzo pagato», senza il nome del file');
+    registro.titolo('9c Fonte del prezzo: «confronto con lo storico dei SAL» (0.65.0), senza il nome del file');
     const fonti = await f.evaluate(async () => {
       const m = await import('./modules/sal/index.js');
       return [
@@ -291,8 +316,8 @@ module.exports = {
         m.fontePrezzoTesto('Contratto', ''),
       ];
     });
-    registro.controlla('«ultimo prezzo pagato · SAL n. 3 del 20/11/2026», «contratto firmato», il resto come prima',
-      fonti[0] === 'ultimo prezzo pagato · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova' && fonti[3] === 'contratto firmato', JSON.stringify(fonti));
+    registro.controlla('«confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026», «contratto firmato», il resto come prima',
+      fonti[0] === 'confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova' && fonti[3] === 'contratto firmato', JSON.stringify(fonti));
 
     // --- 10 Chi lavora --------------------------------------------------------------------------------------
     registro.titolo('10 Chi lavora nel SAL: niente invio');

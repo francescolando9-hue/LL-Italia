@@ -43,6 +43,12 @@
 //   - Home: la riga «Scegli un modulo» non compare mai mentre il modulo legge;
 //   - nessuno scorrimento orizzontale a 1536, 1920, 2560, chiaro e scuro;
 //   - telefono 390: la ricerca del telefono (niente tabella).
+//
+// Dalla 0.65.0 la Home è PER AREE (master DESIGN.md, «Home per aree»): una
+// colonna sola, larga 704 px e centrata a ogni larghezza; «Che toccano a te»
+// e «Aperte nei tuoi cantieri» nella scheda «Segnalazioni», tre righe per
+// parte e poi «Altre N segnalazioni»; «Niente tocca a te» solo se nessuna area
+// ha niente; al telefono le stesse aree sopra le tessere.
 const { nuovoTelefono } = require('./aiuto');
 
 const IO = 'Paolo Sanzarello';
@@ -173,18 +179,16 @@ module.exports = {
           registro.controlla('la riga «Scegli un modulo» non compare mai, nemmeno mentre il modulo legge', await p.evaluate(() => window.__vistaRiga === false));
           await p.waitForSelector('#aperte-nei-cantieri');
           const m = await p.evaluate(() => {
-            // Dalla 0.63.0 (§11) da 1600 px due colonne: «Tocca a te» a sinistra,
-            // «Aperte nei tuoi cantieri» a destra; sotto, una colonna sola.
-            const home = document.querySelector('.home-pc');
-            const due = getComputedStyle(home).display === 'grid';
-            const sinistra = document.querySelector('.home-colonna-tocca').getBoundingClientRect();
-            const destra = document.querySelector('.home-colonna-altro').getBoundingClientRect();
-            const col = due ? sinistra : home.getBoundingClientRect();
-            const fuori = due ? { left: sinistra.left, right: destra.right } : col;
+            // Dalla 0.65.0 una colonna sola, larga 704 px, centrata.
+            const home = document.querySelector('.home-aree');
+            const due = false;
+            const col = home.getBoundingClientRect();
+            const fuori = col;
+            const destra = col;
             const vista = document.querySelector('#vista').getBoundingClientRect();
             const sonda = document.createElement('div');
             sonda.style.width = '72ch';
-            document.querySelector('.home-pc').appendChild(sonda);
+            document.querySelector('.home-aree').appendChild(sonda);
             const settantadue = sonda.getBoundingClientRect().width;
             sonda.remove();
             const tocca = document.querySelector('#tocca-a-te');
@@ -200,6 +204,8 @@ module.exports = {
               due, larghezzaDestra: Math.round(destra.width),
               margini: [Math.round(fuori.left - vista.left), Math.round(vista.right - fuori.right)],
               righe: tocca.querySelectorAll('a.segn-riga').length,
+              altre: tocca.querySelector('.rie-altri') ? tocca.querySelector('.rie-altri').textContent.replace(/\s+/g, ' ').trim() : '',
+              stessaScheda: tocca.closest('.area-scheda') === document.querySelector('#aperte-nei-cantieri').closest('.area-scheda') && tocca.closest('.area-scheda').dataset.area === 'segnalazioni',
               altezzaTocca: Math.round(tocca.getBoundingClientRect().height), contenuto: Math.round(contenuto),
               sottoTocca: document.querySelector('#aperte-nei-cantieri').getBoundingClientRect().top >= tocca.getBoundingClientRect().bottom,
               aDestra: document.querySelector('#aperte-nei-cantieri').getBoundingClientRect().left >= tocca.getBoundingClientRect().right
@@ -210,11 +216,10 @@ module.exports = {
           });
           registro.dice('home', m);
           registro.controlla('nessuna tessera e nessun titolo «Moduli»', m.tessere === 0 && !m.titoloModuli);
-          registro.controlla(larghezza >= 1600 ? 'due colonne da 72 ch più i margini interni (44 px), centrate' : 'una colonna larga 72 ch di testo più i margini interni (44 px), centrata',
-            m.due === (larghezza >= 1600) && Math.abs(m.larghezza - (m.settantadue + 44)) <= 2 && (!m.due || Math.abs(m.larghezzaDestra - (m.settantadue + 44)) <= 2) && Math.abs(m.margini[0] - m.margini[1]) <= 2,
-            `due ${m.due}, ${m.larghezza}/${m.larghezzaDestra} contro ${m.settantadue} + 44, margini ${m.margini}`);
-          registro.controlla('«Tocca a te» con tutte e 5 le righe, alto quanto il contenuto', m.righe === 5 && Math.abs(m.altezzaTocca - m.contenuto) <= 3, `${m.altezzaTocca} contro ${m.contenuto}`);
-          registro.controlla(m.due ? '«Aperte nei tuoi cantieri» sta a destra di «Tocca a te», in cima' : '«Aperte nei tuoi cantieri» sta sotto «Tocca a te»', m.due ? m.aDestra : m.sottoTocca);
+          registro.controlla('una colonna larga 704 px, centrata', Math.abs(m.larghezza - 704) <= 2 && Math.abs(m.margini[0] - m.margini[1]) <= 2,
+            `${m.larghezza} px, margini ${m.margini}`);
+          registro.controlla('«Che toccano a te»: 3 righe su 5 e «Altre 2 segnalazioni», alto quanto il contenuto', m.righe === 3 && /^Altre 2 segnalazioni\s*›$/.test(m.altre) && Math.abs(m.altezzaTocca - m.contenuto) <= 3, `${m.righe} «${m.altre}» ${m.altezzaTocca} contro ${m.contenuto}`);
+          registro.controlla('«Aperte nei tuoi cantieri» sta sotto, nella stessa scheda «Segnalazioni»', m.sottoTocca && m.stessaScheda);
           const atteso = 'MAR - Caselle Torinese:2 aperte|MNG - via Monginevro 181:3 aperte|SNZ2.1 - via Eva Mameli Calvino 7:1 aperta';
           const letto = m.aperte.map(a => `${a.nome}:${a.numero}`).join('|');
           registro.controlla('«Aperte nei tuoi cantieri»: MAR 2, MNG 3, SNZ2.1 1', /^MAR[^:]*:2 aperte\|MNG[^:]*:3 aperte\|SNZ2\.1[^:]*:1 aperta$/.test(letto), `${letto} (atteso del tipo ${atteso})`);
@@ -234,9 +239,26 @@ module.exports = {
       }
 
       // --- Home da PC senza niente che tocchi a te ---------------------------------------
-      registro.titolo('Home da PC senza niente che tocchi a te');
+      registro.titolo('Home da PC: niente che tocchi a te, ma aperte nei tuoi cantieri');
       {
         const t = await apri(browser, app, { larghezza: 1920, altezza: 1080, elenco: [segnalazione('MNG', '7B', 'Di un altro', 3, { toccaA: ALTRO }), segnalazione('MAR', '2A', 'Anche questa di un altro', 1, { toccaA: ALTRO })] });
+        chiudi.push(t);
+        await t.pagina.goto(app.indirizzo + '/index.html#/home');
+        await t.pagina.waitForSelector('#aperte-nei-cantieri');
+        await t.pagina.waitForTimeout(600);
+        const a = await t.pagina.evaluate(() => ({
+          niente: document.querySelectorAll('#tocca-a-te-vuoto').length, tocca: document.querySelectorAll('#tocca-a-te').length,
+          aperte: [...document.querySelectorAll('#aperte-nei-cantieri a.segn-aperte-riga')].map(x => x.dataset.commessa).join(','),
+          riassunto: document.querySelector('.area-scheda[data-area="segnalazioni"] .area-riassunto').textContent.trim(),
+        }));
+        registro.controlla('la scheda «Segnalazioni» con «Aperte nei tuoi cantieri» (MAR, MNG); niente «Niente tocca a te»: un\'area ha qualcosa',
+          a.niente === 0 && a.tocca === 0 && a.aperte === 'MAR,MNG' && a.riassunto === '2 aperte nei tuoi cantieri', JSON.stringify(a));
+        errori.push(...t.errori);
+        await t.contesto.close();
+      }
+      registro.titolo('Home da PC senza niente: «Niente tocca a te»');
+      {
+        const t = await apri(browser, app, { larghezza: 1920, altezza: 1080, elenco: [] });
         chiudi.push(t);
         await t.pagina.goto(app.indirizzo + '/index.html#/home');
         await t.pagina.waitForSelector('#tocca-a-te-vuoto');
@@ -253,7 +275,7 @@ module.exports = {
         registro.controlla('«Niente tocca a te», senza «Tocca a te» e senza link', n.titolo === 'Niente tocca a te' && n.tocca === 0 && n.link === 0, JSON.stringify(n));
         registro.controlla('il riquadro è piccolo: alto quanto il contenuto (meno di 100 px)', n.altezza < 100, String(n.altezza));
         registro.controlla('la spunta è del colore app-ok', n.spunta === (await coloreDi(t.pagina, '--app-ok')), n.spunta);
-        registro.controlla('sotto, «Aperte nei tuoi cantieri» coi 2 cantieri', n.aperte === 'MAR,MNG', n.aperte);
+        registro.controlla('nessuna scheda d\'area accesa', n.aperte === '' && (await t.pagina.$$('.area-scheda:not([hidden])')).length === 0, n.aperte);
         errori.push(...t.errori);
         await t.contesto.close();
       }
@@ -263,25 +285,25 @@ module.exports = {
         const t = await apri(browser, app, { larghezza: 1920, altezza: 1080, segnalazioni: false });
         chiudi.push(t);
         await t.pagina.goto(app.indirizzo + '/index.html#/home');
-        await t.pagina.waitForSelector('.home-pc');
+        await t.pagina.waitForSelector('.home-aree');
         await t.pagina.waitForTimeout(400);
         const v = await t.pagina.evaluate(() => ({
           riga: getComputedStyle(document.querySelector('#home-pc-vuota')).display, testo: document.querySelector('#home-pc-vuota').textContent.trim(),
-          riquadri: document.querySelectorAll('.home-pc section').length, tessere: document.querySelectorAll('#vista .tessera').length,
+          riquadri: document.querySelectorAll('.home-aree .in-cima > section, .area-scheda:not([hidden])').length, tessere: document.querySelectorAll('#vista .tessera').length,
         }));
         registro.controlla('la riga «Scegli un modulo dalla barra a sinistra.», nessun riquadro e nessuna tessera', v.riga !== 'none' && v.testo === 'Scegli un modulo dalla barra a sinistra.' && v.riquadri === 0 && v.tessere === 0, JSON.stringify(v));
         errori.push(...t.errori);
         await t.contesto.close();
       }
 
-      registro.titolo('Telefono 390: la Home non cambia');
+      registro.titolo('Telefono 390: le stesse aree, sopra le tessere');
       {
         const t = await apri(browser, app, { larghezza: 390, altezza: 844, telefono: true });
         chiudi.push(t);
         await t.pagina.goto(app.indirizzo + '/index.html#/home');
         await t.pagina.waitForSelector('#tocca-a-te');
         const v = await t.pagina.evaluate(() => ({ tessere: document.querySelectorAll('.griglia-moduli .tessera').length, aperte: document.querySelectorAll('#aperte-nei-cantieri').length, niente: document.querySelectorAll('#tocca-a-te-vuoto').length }));
-        registro.controlla('390: le tessere ci sono, «Aperte nei tuoi cantieri» no', v.tessere >= 3 && v.aperte === 0 && v.niente === 0, JSON.stringify(v));
+        registro.controlla('390: le tessere ci sono e, sopra, la scheda «Segnalazioni» con «Aperte nei tuoi cantieri»', v.tessere >= 3 && v.aperte === 1 && v.niente === 0, JSON.stringify(v));
         errori.push(...t.errori);
         await t.contesto.close();
       }

@@ -190,12 +190,16 @@ module.exports = {
     registro.controlla('«Decisioni» è la prima voce dei moduli nella barra', voceA && moduliVoci[0] === 'decisioni', voci.join(', '));
     registro.controlla('col numero 5', (await testo(a, '#barra-moduli .voce-moduli[data-modulo="decisioni"] .voce-numero')).trim() === '5');
     const riqA = await aspetta(a, () => Boolean(document.querySelector('#dec-home')));
-    const primo = await a.$eval('.home-colonna-tocca', c => { const r = [...c.querySelectorAll('.in-cima')].find(x => x.innerHTML.trim()); return r ? r.dataset.modulo : ''; }).catch(() => '');
-    registro.controlla('in Home il riquadro «Decisioni da prendere» è il primo della colonna', riqA && primo === 'decisioni', primo);
-    registro.controlla('titolo e 5 righe', /^Decisioni da prendere · 5$/.test(await testo(a, '#dec-home .rie-testa')) && await conta(a, '#dec-home .rie-riga') === 5, await testo(a, '#dec-home .rie-testa'));
+    // Dalla 0.65.0 (Home per aree) le Decisioni sono l'area grigia in testa
+    // (Francesco, 10/12/2026 alle 19:2x: «Grigia "Decisioni"»), con tre righe e
+    // «Altre N decisioni».
+    const primo = await a.$eval('.home-aree', c => { const r = [...c.querySelectorAll('.in-cima')].find(x => x.innerHTML.trim()); return r ? r.dataset.modulo : ''; }).catch(() => '');
+    const areaDec = await a.$eval('.area-scheda[data-area="decisioni"]', s => ({ etichetta: s.querySelector('.area-etichetta').textContent.trim(), classe: s.className, dentro: Boolean(s.querySelector('#dec-home')) })).catch(() => null);
+    registro.controlla('in Home il riquadro «Decisioni da prendere» è il primo, nell\'area grigia «Decisioni»', riqA && primo === 'decisioni' && areaDec && areaDec.dentro && areaDec.etichetta === 'Decisioni' && /area-neutro/.test(areaDec.classe), `${primo} ${JSON.stringify(areaDec)}`);
+    registro.controlla('titolo e 3 righe su 5', /^Decisioni da prendere · 5$/.test(await testo(a, '#dec-home .rie-testa')) && await conta(a, '#dec-home .rie-elenco .rie-riga') === 3, await testo(a, '#dec-home .rie-testa'));
     const righeHome = await a.$$eval('#dec-home .rie-riga', x => x.map(e => ({ attesa: (e.querySelector('.rie-attesa') || {}).innerText || '', livello: e.dataset.attesa, testo: e.innerText })));
     registro.controlla('in Home la scadenza: la prima «⚠ scaduta …» in ambra, la riservata «entro …» col lucchetto e «Riservata»', /^⚠ scaduta (il |l')\d\d\/\d\d$/.test(righeHome[0].attesa) && righeHome[0].livello === 'attenzione' && /^entro (il |l')/.test(righeHome[1].attesa) && /Riservata/.test(righeHome[1].testo) && await conta(a, '#dec-home .rie-lucchetto') === 1, JSON.stringify(righeHome.map(r => r.attesa)));
-    registro.controlla('in Home senza scadenza l\'età («da 3 giorni»), sopra area · argomento, «Vedi tutte» anche con 5 righe', righeHome[2].attesa === 'da 3 giorni' && /^Magazzino · Ringhiere/.test(righeHome[1].testo) && (await testo(a, '#dec-home .rie-tutte')).trim() === 'Vedi tutte');
+    registro.controlla('in Home senza scadenza l\'età («da 3 giorni»), sopra area · argomento, poi «Altre 2 decisioni»', righeHome[2].attesa === 'da 3 giorni' && /^Magazzino · Ringhiere/.test(righeHome[1].testo) && /^Altre 2 decisioni\s*›$/.test((await testo(a, '#dec-home .rie-tutte')).trim()));
 
     await vai(C, '#/home', '.griglia-moduli');
     await C.pagina.waitForTimeout(2500);
