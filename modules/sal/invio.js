@@ -50,6 +50,10 @@ export const TESTI_INVIO = {
   richiesto: quando => `Invio richiesto: il PDF parte ${quando}.`,
   inCorso: quando => `Invio in corso: il PDF parte ${quando}.`,
   inviato: (nome, il) => `Inviato a ${nome} il ${il}.`,
+  // «Tutti inviati, data se c'è» (Francesco, 10/12/2026): un SAL della storia
+  // o trovato nella posta senza data è «Inviato, data non registrata».
+  inviatoSenzaData: nome => `Inviato a ${nome}, data non registrata.`,
+  postaNonLetta: 'La posta inviata non si legge: «Invia al fornitore» torna quando si legge.',
   mancaIndirizzo: nome => `Manca l'indirizzo di ${nome}: invia il PDF a mano.`,
   giaInviato: il => `Questo SAL è già stato inviato il ${il}: con «Invia di nuovo» il fornitore lo riceve una seconda volta.`,
 };
@@ -105,6 +109,10 @@ export function statoInvio(x) {
   const v = x.invio;
   if (!v) return null;
   if (v.richiesta && v.richiesta.aperta) return { caso: 'aperta' };
+  // Dalla 0.65.0 (punti 2 e 7): la funzione dice `inviato` anche per i SAL
+  // trovati nella posta (`fonte` 'posta') e per quelli della storia (`storico`).
+  // Per questi l'app non propone mai di inviare (né di rimandare).
+  if (v.esito !== 'Inviato' && (v.inviato || v.storico || v.fonte === 'posta')) return { caso: 'inviato', dallaStoria: true };
   if (!String(v.a || '').trim()) return { caso: 'senza_indirizzo' };
   if (!x.pdf) return { caso: 'senza_pdf' };
   if (v.esito === 'Inviato') return { caso: 'inviato' };
@@ -127,7 +135,7 @@ export function fraseBreve(x) {
   if (!s) return '';
   return {
     aperta: 'In invio', senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
-    inviato: `Inviato il ${dataIt(x.invio.inviatoIl) || '—'}`, errore: 'Non inviato', mai: 'Da inviare',
+    inviato: dataIt(x.invio.inviatoIl) ? `Inviato il ${dataIt(x.invio.inviatoIl)}` : 'Inviato, data non registrata', errore: 'Non inviato', mai: 'Da inviare',
   }[s.caso];
 }
 
@@ -156,7 +164,7 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
   let scadeAlle = 0;
 
   const pulsantePrincipale = () => {
-    if (s.caso === 'inviato') return `<button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.inviaDiNuovo)}</button>`;
+    if (s.caso === 'inviato') return s.dallaStoria ? '' : `<button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.inviaDiNuovo)}</button>`;
     if (s.aMano) return copia ? copia.html : '';
     const spento = ['aperta', 'senza_indirizzo', 'senza_pdf'].includes(s.caso);
     const parola = s.caso === 'errore' ? TESTI_INVIO.riprova : TESTI_INVIO.invia;
@@ -166,7 +174,9 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
     if (s.caso === 'aperta') return { testo: TESTI_INVIO.inCorso(quandoParte()), forte: true };
     if (s.caso === 'senza_indirizzo') return { testo: TESTI_INVIO.mancaIndirizzo(nomeDi(x)) };
     if (s.caso === 'senza_pdf') return { testo: TESTI_INVIO.mancaPdf };
-    if (s.caso === 'inviato') return { testo: TESTI_INVIO.inviato(nomeDi(x), dataOraIt(x.invio.inviatoIl) || '—'), spunta: true };
+    if (s.caso === 'inviato') {
+      return { testo: x.invio.inviatoIl ? TESTI_INVIO.inviato(nomeDi(x), dataOraIt(x.invio.inviatoIl) || '—') : TESTI_INVIO.inviatoSenzaData(nomeDi(x)), spunta: true };
+    }
     if (s.caso === 'errore' && s.aMano) return { testo: s.motivo, forte: true, rosso: true };
     if (s.caso === 'errore') return { testo: TESTI_INVIO.nonInviato, tecnico: s.tecnico, forte: true, rosso: true };
     return { testo: TESTI_INVIO.mai };

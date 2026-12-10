@@ -33,9 +33,11 @@ import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../s
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
-import { creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
 import {
-  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA,
+  creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga, eStorico, primoInvioDallApp, INIZIO_INVII_APP,
+} from '../src/sal.js';
+import {
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione,
 } from './liste-sal-finte.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
@@ -558,4 +560,161 @@ test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indiriz
   assert.equal(mv.stato, 200, JSON.stringify(mv.corpo));
   assert.ok(mv.corpo.sal.every(x => !('invio' in x)));
   assert.equal(r.length, 2);
+});
+
+// --- Gli invii passati dalla raccolta EmissioniSal (0.65.0, punti 2 e 7) -------------------
+// DATI INVENTATI: titoli, date e indirizzi (domini .invalid) non vengono dalla raccolta vera.
+// Oltre ai tre SAL della base (Alfa 1 del 15/10 senza invio; Alfa 2 del 20/11
+// inviato dall'app il 21/11 09:30, il PRIMO invio dell'app; Beta 1 del 01/12):
+//   Gamma 1 (20/10) in due mail, la prima del 22/10 e una del 10/11;
+//   Gamma 2 e Delta 1 (05/11) nella stessa mail del 06/11, due PDF;
+//   Delta 2 (08/11) col PDF e senza Mail.json; Delta 3 (09/11) col Mail.json rotto;
+//   Epsilon 1 (25/11, dopo il primo invio dell'app) mandato a mano il 26/11.
+// PREVISIONE, scritta prima di girarlo:
+//   - Gamma 1: inviatoIl 2026-10-22T07:15:00.000Z (la PRIMA mail), fonte posta,
+//     storico, inviato; inviatoA dal suo Mail.json;
+//   - Gamma 2 e Delta 1: stessa data 2026-11-06T08:30:00.000Z e stessi destinatari;
+//   - Delta 2: fonte posta, data vuota, storico, inviato; Delta 3 uguale, e il
+//     registro dice `emessi mail`;
+//   - Alfa 1: nessuna mail, fonte vuota, storico, inviato, data vuota;
+//   - Alfa 2: fonte app, data della lista, non storico, inviato;
+//   - Beta 1: non storico, NON inviato (l'unico da proporre); Epsilon 1: fonte
+//     posta, non storico, inviato;
+//   - posta { letta: true, incompleta: false }; nessuna scrittura; la seconda
+//     richiesta non rilegge i Mail.json; chi lavora non legge la raccolta;
+//   - senza invii dell'app: Beta 1 storico e inviato;
+//   - raccolta negata: 200, posta { letta: false }, Gamma 1 senza data ma
+//     storico, Beta 1 non inviato, registro `emessi posta`.
+const MAIL = (inviata, a) => ({
+  Inviata: inviata, A: a, Cc: null, Oggetto: 'Certificato di pagamento di prova', IdMessaggio: '<prova@posta.invalid>',
+});
+async function ambientePosta() {
+  const env = await ambiente();
+  env.finte.stato.invio = true;
+  const d = env.finte.dati;
+  const emesso = (Title, EmessoIl) => d.SalEmessiSalProva.push({
+    ID: 700 + d.SalEmessiSalProva.length, Title, Fornitore: 'Fornitore Prova Gamma', Commessa: 'MNG', SerieSal: 'Serie di prova', Genere: 'Lavori',
+    NumeroSal: 1, DataSal: EmessoIl, EmessoIl, PercorsoPdf: `Archivio/SL/${Title}.pdf`, InvioNome: 'Gamma Prova srl', InvioA: 'A: ufficio@gamma-prova.invalid',
+  });
+  emesso('202610201200SalProvaGamma1', '2026-10-20T12:00:00Z');
+  emesso('202611051200SalProvaGamma2', '2026-11-05T12:00:00Z');
+  emesso('202611051300SalProvaDelta1', '2026-11-05T13:00:00Z');
+  emesso('202611081200SalProvaDelta2', '2026-11-08T12:00:00Z');
+  emesso('202611091200SalProvaDelta3', '2026-11-09T12:00:00Z');
+  emesso('202611251200SalProvaEpsilon1', '2026-11-25T12:00:00Z');
+  aggiungiEmissione(d, '20261022091500', ['202610201200SalProvaGamma1'], MAIL('2026-10-22T07:15:00+00:00', 'ufficio@gamma-prova.invalid'));
+  aggiungiEmissione(d, '20261110100000', ['202610201200SalProvaGamma1'], MAIL('2026-11-10T09:00:00+00:00', 'altro@gamma-prova.invalid'));
+  // Il nome del PDF con le maiuscole diverse dal Title: si abbina lo stesso.
+  aggiungiEmissione(d, '20261106093000', ['202611051200SalProvaGamma2', '202611051300salprovadelta1'],
+    MAIL('2026-11-06T08:30:00+00:00', 'ufficio@gamma-prova.invalid; ufficio@delta-prova.invalid'));
+  aggiungiEmissione(d, '20261108170000', ['202611081200SalProvaDelta2'], null);
+  aggiungiEmissione(d, '20261109170000', ['202611091200SalProvaDelta3'], '{ non è JSON');
+  aggiungiEmissione(d, '20261126110000', ['202611251200SalProvaEpsilon1'], MAIL('2026-11-26T10:00:00+00:00', 'ufficio@epsilon-prova.invalid'));
+  return env;
+}
+const perId = corpo => Object.fromEntries(corpo.sal.map(x => [x.id.replace(/^\d+SalProva/, ''), x.invio]));
+const sintesi = v => [v.fonte, v.inviatoIl, v.storico, v.inviato];
+const letturePosta = finte => finte.stato.richieste.filter(i => i.includes('GetFileByServerRelativeUrl'));
+
+test('invii passati: abbinati per nome dalla raccolta, prima mail, due PDF, senza Mail.json, storici', async () => {
+  const env = await ambientePosta();
+  const m = await env.chiedi(env.A, 'emessi');
+  assert.equal(m.stato, 200, JSON.stringify(m.corpo));
+  assert.deepEqual(m.corpo.posta, { letta: true, incompleta: false });
+  const v = perId(m.corpo);
+  assert.deepEqual(sintesi(v.Gamma1), ['posta', '2026-10-22T07:15:00.000Z', true, true]);
+  assert.equal(v.Gamma1.inviatoA, 'ufficio@gamma-prova.invalid');
+  assert.deepEqual(sintesi(v.Gamma2), ['posta', '2026-11-06T08:30:00.000Z', true, true]);
+  assert.deepEqual(sintesi(v.Delta1), ['posta', '2026-11-06T08:30:00.000Z', true, true]);
+  assert.equal(v.Delta1.inviatoA, v.Gamma2.inviatoA);
+  assert.deepEqual(sintesi(v.Delta2), ['posta', '', true, true]);
+  assert.deepEqual(sintesi(v.Delta3), ['posta', '', true, true]);
+  assert.ok(env.registro.some(x => x.startsWith('emessi mail')), env.registro.join('\n'));
+  assert.deepEqual(sintesi(v.Alfa1), ['', '', true, true]);
+  assert.deepEqual(sintesi(v.Alfa2), ['app', '2026-11-21T09:30:00Z', false, true]);
+  assert.deepEqual(sintesi(v.Beta1), ['', '', false, false]);
+  assert.deepEqual(sintesi(v.Epsilon1), ['posta', '2026-11-26T10:00:00.000Z', false, true]);
+  // L'esito della lista non cambia: la posta non lo scrive.
+  assert.deepEqual([v.Gamma1.esito, v.Alfa2.esito], ['', 'Inviato']);
+  // Solo lettura: nessuna scrittura; i Mail.json letti una volta sola
+  // (Gamma 1 la prima mail; Gamma 2 e Delta 1 la stessa, letta una volta;
+  // Delta 3; Epsilon 1: 4 letture; Delta 2 non ha Mail.json).
+  assert.equal(env.finte.stato.richieste.filter(i => i.startsWith('POST')).length, 0);
+  const prima = letturePosta(env.finte).length;
+  assert.equal(prima, 4);
+  const m2 = await env.chiedi(env.A, 'emessi');
+  assert.deepEqual(perId(m2.corpo).Gamma1.inviatoIl, '2026-10-22T07:15:00.000Z');
+  // Il Mail.json rotto si riprova (non è in memoria); gli altri no.
+  assert.equal(letturePosta(env.finte).length, prima + 1);
+  // Chi lavora non ha il blocco dell'invio e non legge la raccolta.
+  env.finte.stato.richieste.length = 0;
+  const mv = await env.chiedi(env.V1, 'emessi');
+  assert.equal(mv.stato, 200);
+  assert.equal(env.finte.stato.richieste.filter(i => i.includes('EmissioniSal')).length, 0);
+});
+
+test('invii passati: senza invii dell\'app tutti i SAL senza esito sono storici', async () => {
+  const env = await ambientePosta();
+  const alfa2 = env.finte.dati.SalEmessiSalProva.find(x => x.Title === '202611201200SalProvaAlfa2');
+  Object.assign(alfa2, { InviatoIl: '', InviatoA: '', EsitoInvio: '' });
+  const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
+  assert.deepEqual(sintesi(v.Beta1), ['', '', true, true]);
+  assert.deepEqual(sintesi(v.Alfa2), ['', '', true, true]);
+  assert.deepEqual(sintesi(v.Epsilon1), ['posta', '2026-11-26T10:00:00.000Z', true, true]);
+  // Un primo tentativo dell'app andato male non rende storico il SAL: resta da rifare.
+  Object.assign(alfa2, { EsitoInvio: 'Errore', MotivoInvio: 'prova' });
+  const w = perId((await env.chiedi(env.A, 'emessi')).corpo);
+  assert.deepEqual(sintesi(w.Alfa2), ['', '', false, false]);
+});
+
+test('invii passati: un guasto della raccolta non toglie gli emessi né la regola della storia', async () => {
+  const env = await ambientePosta();
+  env.finte.stato.negata = 'EmissioniSal';
+  const m = await env.chiedi(env.A, 'emessi');
+  assert.equal(m.stato, 200, JSON.stringify(m.corpo));
+  assert.equal(m.corpo.sal.length, 9);
+  assert.deepEqual(m.corpo.posta, { letta: false, incompleta: false });
+  const v = perId(m.corpo);
+  assert.deepEqual(sintesi(v.Gamma1), ['', '', true, true]);
+  assert.deepEqual(sintesi(v.Beta1), ['', '', false, false]);
+  assert.deepEqual(sintesi(v.Epsilon1), ['', '', false, false]);
+  assert.ok(env.registro.some(x => x.startsWith('emessi posta')), env.registro.join('\n'));
+});
+
+test('invii passati: un Mail.json che non risponde si salta, gli altri restano', async () => {
+  const env = await ambientePosta();
+  // Il Mail.json della prima mail di Gamma 1 sparisce: vale la seconda.
+  const ref = Object.keys(env.finte.dati.ContenutiFile).find(k => k.includes('20261022091500'));
+  delete env.finte.dati.ContenutiFile[ref];
+  const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
+  assert.deepEqual(sintesi(v.Gamma1), ['posta', '2026-11-10T09:00:00.000Z', true, true]);
+  assert.equal(v.Gamma1.inviatoA, 'altro@gamma-prova.invalid');
+});
+
+test('0.65.0 storia degli invii: senza invii dell\'app il confine è l\'avvio della 0.65.0', () => {
+  const vecchio = { emessoIl: '2026-11-13T15:07:13Z', invio: { esito: '' } };
+  const nuovo = { emessoIl: '2026-12-12T09:00:00Z', invio: { esito: '' } };
+  const primo = primoInvioDallApp([vecchio, nuovo]) ?? INIZIO_INVII_APP;
+  assert.equal(eStorico(vecchio, primo), true);
+  // Un PDF nato dopo l'avvio si può mandare dall'app, anche se l'app non ha mai mandato niente.
+  assert.equal(eStorico(nuovo, primo), false);
+});
+
+test('0.65.0 «Serve una tua verifica»: gialle e rosse non decise in elenco e in sospese', async () => {
+  const env = await ambiente();
+  const prima = await env.chiedi(env.A, 'elenco');
+  assert.equal(prima.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 2);
+  // Nell'elenco le righe non si mandano: solo il numero.
+  assert.equal(prima.corpo.daVerificare, undefined);
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Va bene', idEvento: uuid() });
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
+  const dopo = await env.chiedi(env.A, 'elenco');
+  assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 1);
+  const s = await env.chiedi(env.A, 'sospese');
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  const diA = s.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A);
+  assert.deepEqual(diA.map(x => [x.n, x.esito]), [[5, 'Giallo']]);
+  assert.equal(diA[0].fornitore, 'Fornitore Prova Alfa');
+  // Le righe del registro restano com'erano.
+  assert.ok(s.corpo.righe.length > 0);
 });

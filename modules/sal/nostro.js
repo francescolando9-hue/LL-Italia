@@ -17,6 +17,13 @@ export const campo = v => (vuoto(v) ? '—' : v.trim());
 const prezzoDi = r => (numero(r.prezzoRiferimento) ? r.prezzoRiferimento : r.prezzoDichiarato);
 const importoDi = r => (numero(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato);
 const fuori = r => Boolean(r.validazione && r.validazione.esito === 'Non va bene');
+// La stessa regola delle righe grandi della scheda: gialla o rossa non ancora
+// validata, o validata «Da rivedere».
+const daRivedere = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
+// Il «—» (punto 9, 10/12/2026): Francesco sperava fossero le righe sospese. Non
+// lo sono: le sospese qui non ci sono; il «—» è un campo che il giro non ha
+// assegnato. Lo dice la legenda, e la riga ancora da decidere porta «da rivedere».
+export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le righe con «da rivedere» sotto il numero sono fra le righe da rivedere, in «Righe del fornitore».';
 // «—» in fondo; i numeri in ordine di numero (piano 2 prima di piano 10).
 const ordine = (a, b) => (a === '—') - (b === '—') || a.localeCompare(b, 'it', { numeric: true });
 
@@ -48,7 +55,7 @@ export function nostroSal(righe) {
   const testa = `<thead><tr><th scope="col">Riga</th><th scope="col">Alloggio</th><th scope="col">Fase</th><th scope="col">Attività</th><th scope="col">Lavorazione</th>
     <th scope="col" class="sal-num">Quantità</th><th scope="col" class="sal-num">Prezzo</th><th scope="col" class="sal-num">Importo</th></tr></thead>`;
   const riga = r => `<tr data-nostro-riga="${r.n}"${fuori(r) ? ' class="sal-fuori"' : ''}>
-    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : ''}</td><td>${e(vuoto(r.unita) ? 'parti comuni' : r.unita.trim())}</td><td>${e(campo(r.fase))}</td><td>${e(campo(r.attivita))}</td>
+    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : daRivedere(r) ? '<div class="sal-sec" data-da-rivedere>da rivedere</div>' : ''}</td><td>${e(vuoto(r.unita) ? 'parti comuni' : r.unita.trim())}</td><td>${e(campo(r.fase))}</td><td>${e(campo(r.attivita))}</td>
     <td>${e(campo(r.lavorazione))}</td><td class="sal-num">${e([quantita(r.quantitaDichiarata), vuoto(r.um) ? '' : r.um.trim()].filter(Boolean).join(' '))}</td>
     <td class="sal-num">${e(euro(prezzoDi(r)))}</td><td class="sal-num">${e(euro(importoDi(r)))}</td></tr>`;
   const corpi8 = corpi.map(c => {
@@ -62,5 +69,6 @@ export function nostroSal(righe) {
   }).join('');
   return `<div class="sal-tabella-scorre"><table class="sal-tabella sal-nostro" id="sal-nostro">${testa}${corpi8}
     <tfoot><tr class="sal-totale-riga sal-totale-sal"><td colspan="7">Totale del SAL</td><td class="sal-num" id="sal-nostro-totale">${e(euro(totale))}</td></tr></tfoot></table></div>
-    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga sospesa resta fuori' : `${sospese} righe sospese restano fuori`}: le trovi in «Righe sospese».</p>` : ''}`;
+    <p class="sal-sec" id="sal-nostro-legenda">${e(LEGENDA_NOSTRO)}</p>
+    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga del registro resta fuori' : `${sospese} righe del registro restano fuori`}: le trovi in «Serve una tua verifica».</p>` : ''}`;
 }

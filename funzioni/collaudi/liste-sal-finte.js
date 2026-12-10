@@ -22,7 +22,11 @@ export const COLONNE = {
     'Decisione', 'DettaglioDecisione', 'Esito', 'Aperta', 'UltimoGiro', 'Created', 'Modified'],
   SalEmessiSalProva: ['ID', 'Title', 'Fornitore', 'Commessa', 'SerieSal', 'Genere', 'NumeroSal', 'DataSal', 'PeriodoDa', 'PeriodoA', 'ImportoSal', 'Credito',
     'Ritenuta', 'PercorsoPdf', 'EmessoIl', 'ChiaveConteggio', 'UltimoGiro', 'Created', 'Modified'],
+  // Dalla 0.65.0: la raccolta documenti della posta inviata (colonne di sistema).
+  EmissioniSal: ['ID', 'FileLeafRef', 'FileRef', 'Created', 'Modified'],
 };
+// Dove stanno i file della raccolta finta.
+export const CARTELLA_EMISSIONI = '/sites/prova/EmissioniSal';
 
 // Il motivo di una riga sospesa, su più righe (DATI INVENTATI).
 export const MOTIVO_SOSPESA = [
@@ -67,6 +71,8 @@ function riga(chiave, n, esito, extra = {}) {
 export function datiSalInventati() {
   const d = {
     ConteggiSalProva: [], RigheConteggiSalProva: [], RichiesteGiroSalProva: [], ValidazioniSalProva: [], RigheSospeseSalProva: [], SalEmessiSalProva: [],
+    // Dalla 0.65.0: la raccolta EmissioniSal (vuota) e il contenuto dei file per FileRef.
+    EmissioniSal: [], ContenutiFile: {},
   };
   let id = 1;
   const conteggio = (chiave, campi) => d.ConteggiSalProva.push({
@@ -136,6 +142,20 @@ export function datiSalInventati() {
   return d;
 }
 
+// Una mail della posta inviata nella raccolta finta (dalla 0.65.0): un PDF per
+// titolo e, se `mail` non è null, il `Mail.json` (testo; DATI INVENTATI, domini
+// .invalid). Come il flusso: tutti col prefisso `prefisso`.
+let prossimoFile = 50000;
+export function aggiungiEmissione(dati, prefisso, titoli, mail) {
+  const file = nome => {
+    const ref = `${CARTELLA_EMISSIONI}/${nome}`;
+    dati.EmissioniSal.push({ ID: prossimoFile++, FileLeafRef: nome, FileRef: ref, Modified: '2026-12-10T08:00:00Z' });
+    return ref;
+  };
+  for (const t of titoli) file(`${prefisso}_${t}.pdf`);
+  if (mail !== null) dati.ContenutiFile[file(`${prefisso}_Mail.json`)] = typeof mail === 'string' ? mail : JSON.stringify(mail);
+}
+
 // --- Un interprete del poco OData che serve ------------------------------------
 function chiusa(s) {
   let p = 0; let dentro = false;
@@ -194,6 +214,15 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
   async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
     stato.richieste.push(`${metodo} ${indirizzo}`);
     const u = new URL(indirizzo);
+    // Un file della raccolta EmissioniSal (dalla 0.65.0): il contenuto letto
+    // come JSON, come fa `chiama` in esercizio (src/index.js).
+    const f = /GetFileByServerRelativeUrl\('(.*)'\)\/\$value$/.exec(decodeURIComponent(u.pathname));
+    if (f) {
+      if (stato.negata === 'EmissioniSal') throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
+      const ref = f[1].replace(/''/g, "'");
+      if (!(ref in dati.ContenutiFile)) throw Object.assign(new Error('SharePoint GET 404'), { stato: 404 });
+      return JSON.parse(dati.ContenutiFile[ref]);
+    }
     const m = /getbytitle\('([^']+)'\)\/(fields|items)$/.exec(decodeURIComponent(u.pathname));
     if (!m) throw Object.assign(new Error(`indirizzo non capito: ${indirizzo}`), { stato: 400 });
     const [, lista, cosa] = m;

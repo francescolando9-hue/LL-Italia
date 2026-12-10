@@ -26,21 +26,32 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
-import { bloccoInvio, comandoRiga } from './invio.js';
+import { bloccoInvio, comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
 
 // --- Testi (Designer, 10/12/2026 00:00) ------------------------------------------------
 export const TESTI = {
-  schede: { riepilogo: 'Riepilogo', conteggi: 'Conteggi', sospese: 'Righe sospese', emessi: 'SAL emessi' },
-  sospeseVuote: 'Nessuna riga sospesa aperta.',
-  sospeseVuoteTutte: 'Nessuna riga sospesa.',
-  sospeseVuoteConteggio: 'Nessuna riga sospesa per questo conteggio.',
+  // «Righe sospese» diventa «Serve una tua verifica» (Francesco, 10/12/2026):
+  // le righe gialle e rosse dei conteggi non ancora decise, più le righe aperte
+  // del registro, con la fonte accanto. «Sospeso» non compare più a schermo.
+  schede: { riepilogo: 'Riepilogo', conteggi: 'Conteggi', sospese: 'Serve una tua verifica', emessi: 'SAL emessi' },
+  sospeseVuote: 'Niente da verificare.',
+  sospeseVuoteTutte: 'Niente da verificare, nemmeno fra le righe chiuse del registro.',
+  sospeseVuoteConteggio: 'Niente da verificare per questo conteggio.',
+  fonteConteggio: 'Dal conteggio',
+  fonteRegistro: 'Dal registro',
+  esitoRiga: { Giallo: 'da guardare', Rosso: 'non torna' },
+  daVerificareNonLette: 'Le righe dei conteggi non si sono lette: qui c\'è solo il registro.',
   emessiVuoti: 'Nessun SAL emesso.',
+  // Dalla 0.65.0 (Francesco: «Sì: Pronti da inviare / Emessi»): «emesso» vuol
+  // dire mandato al fornitore.
+  prontiDaInviare: 'Pronti da inviare',
+  emessiInviati: 'Emessi',
   emessiVuotiFiltri: 'Nessun SAL emesso con questi filtri.',
-  mostraChiuse: 'Mostra anche le chiuse',
-  nonTrovata: 'Questa riga sospesa non c\'è più nell\'elenco. Torna alle righe sospese.',
+  mostraChiuse: 'Mostra anche le chiuse del registro',
+  nonTrovata: 'Questa riga del registro non c\'è più nell\'elenco. Torna a «Serve una tua verifica».',
   nonTrovato: 'Questo SAL emesso non c\'è più nell\'elenco. Torna ai SAL emessi.',
   apriConteggio: 'Apri il conteggio',
   tuttiIConteggi: 'Tutti i conteggi',
@@ -196,13 +207,13 @@ export function vistaSospese(el, ancora, parametri) {
   leggiEDisegna(corpo, 'sospese', ancora, dati => {
     const tutte = dati.righe.filter(r => !filtro.conteggio || r.chiaveConteggio === filtro.conteggio);
     const righe = tutte.filter(r => filtro.chiuse || r.aperta);
+    // Le righe gialle e rosse dei conteggi, non ancora decise (0.65.0).
+    const daConteggio = (dati.daVerificare || []).filter(r => !filtro.conteggio || r.chiaveConteggio === filtro.conteggio);
     const conOra = conOraPer(righe);
     const gruppi = new Map();
-    for (const r of righe) {
-      const k = fornitore(r);
-      if (!gruppi.has(k)) gruppi.set(k, []);
-      gruppi.get(k).push(r);
-    }
+    const metti = (k, voce) => { if (!gruppi.has(k)) gruppi.set(k, []); gruppi.get(k).push(voce); };
+    for (const r of daConteggio) metti(fornitore(r), voceDaConteggio(r, pc));
+    for (const r of righe) metti(fornitore(r), voceSospesa(r, pc, conOra(r)));
     const ordinati = [...gruppi].sort((a, b) => a[0].localeCompare(b[0], 'it'));
     let vuoto = filtro.chiuse ? TESTI.sospeseVuoteTutte : TESTI.sospeseVuote;
     if (filtro.conteggio) vuoto = TESTI.sospeseVuoteConteggio;
@@ -213,11 +224,12 @@ export function vistaSospese(el, ancora, parametri) {
         ${filtro.conteggio ? `<a class="btn btn-secondario btn-piccolo" href="${ROTTA}/sospese${filtro.chiuse ? '?chiuse=1' : ''}" id="sal-togli-conteggio">${e(TESTI.tuttiIConteggi)}</a>
           <a class="btn btn-secondario btn-piccolo" href="${hrefScheda(filtro.conteggio)}" id="sal-al-conteggio">${e(TESTI.apriConteggio)}</a>` : ''}
       </div>
-      ${righe.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>`
+      ${dati.daVerificare === null ? `<div class="avviso avviso-attenzione" id="sal-da-verificare-guasto" role="status">${e(TESTI.daVerificareNonLette)}</div>` : ''}
+      ${righe.length + daConteggio.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>`
     : ordinati.map(([nome, rr]) => `<section class="sal-scheda sal-gruppo" data-fornitore="${e(nome)}">
         <h2 class="sal-gruppo-titolo">${e(nome)} <span class="sal-sec">${plurale(rr.length, 'riga', 'righe')}</span></h2>
-        <div class="sal-righe">${rr.map(r => voceSospesa(r, pc, conOra(r))).join('')}</div></section>`).join('')}
-      <p class="sal-sec sal-piede-libero" id="sal-sospese-piede">${plurale(aperte, 'aperta', 'aperte')}${filtro.chiuse ? ` · ${plurale(tutte.length - aperte, 'chiusa', 'chiuse')}` : ''}${dati.troncato ? ' · Sono le più recenti: le altre non si mostrano.' : ''}</p>`;
+        <div class="sal-righe">${rr.join('')}</div></section>`).join('')}
+      <p class="sal-sec sal-piede-libero" id="sal-sospese-piede">${plurale(daConteggio.length, 'riga', 'righe')} dai conteggi · ${plurale(aperte, 'aperta', 'aperte')} nel registro${filtro.chiuse ? ` · ${plurale(tutte.length - aperte, 'chiusa', 'chiuse')}` : ''}${dati.troncato ? ' · Sono le più recenti: le altre non si mostrano.' : ''}</p>`;
     // Le chiuse le legge il server solo a richiesta: si rilegge la pagina.
     corpo.querySelector('#sal-mostra-chiuse').addEventListener('change', ev => {
       filtro.chiuse = ev.target.checked;
@@ -227,10 +239,29 @@ export function vistaSospese(el, ancora, parametri) {
   }, { chiuse: filtro.chiuse });
 }
 
-function voceSospesa(r, pc, conOra) {
-  return `<a class="sal-voce sal-voce-sospesa" href="${hrefSospesa(r.id)}" data-id="${e(r.id)}" data-aperta="${r.aperta ? '1' : '0'}"${r.conteggio ? ` title="${e(r.conteggio)}"` : ''}>
+// Una riga gialla o rossa di un conteggio, non ancora decisa: porta alla
+// scheda del conteggio, sulla riga (0.65.0).
+function voceDaConteggio(r, pc) {
+  const colore = r.esito === 'Rosso' ? 'rosso' : 'giallo';
+  const dove = [cantiere(r.commessa), ok(r.numero) ? `SAL n. ${r.numero}` : '', `riga ${r.n}`].filter(Boolean).join(' · ');
+  return `<a class="sal-voce sal-voce-sospesa" href="${hrefScheda(r.chiaveConteggio)}&riga=${encodeURIComponent(r.n)}" data-fonte="conteggio" data-riga-conteggio="${e(r.chiave)}">
     <span class="sal-corpo-voce">
-      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(doveSospesa(r, conOra))}</span>${r.aperta ? '' : '<span class="sal-pillola sal-c-neutro">Chiusa</span>'}</span>
+      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(dove)}</span>
+        <span class="sal-pillola sal-c-neutro" data-fonte-pillola>${e(TESTI.fonteConteggio)}</span>
+        <span class="sal-pillola sal-c-${colore}">${e(TESTI.esitoRiga[r.esito] || r.esito)}</span></span>
+      ${r.voce ? `<span class="sal-motivo-breve">${e(primaRiga(r.voce))}</span>` : ''}
+      ${r.motivo ? `<span class="sal-sec" data-motivo>${e(primaRiga(r.motivo))}</span>` : ''}
+      ${!pc && ok(r.importo) ? `<span class="sal-sec">${e(euro(r.importo))}</span>` : ''}
+    </span>
+    ${pc ? `<span class="sal-importo">${e(euro(r.importo))}</span>` : ''}
+    <span class="sal-va" aria-hidden="true">›</span></a>`;
+}
+
+function voceSospesa(r, pc, conOra) {
+  return `<a class="sal-voce sal-voce-sospesa" href="${hrefSospesa(r.id)}" data-id="${e(r.id)}" data-fonte="registro" data-aperta="${r.aperta ? '1' : '0'}"${r.conteggio ? ` title="${e(r.conteggio)}"` : ''}>
+    <span class="sal-corpo-voce">
+      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(doveSospesa(r, conOra))}</span>
+        <span class="sal-pillola sal-c-neutro" data-fonte-pillola>${e(TESTI.fonteRegistro)}</span>${r.aperta ? '' : '<span class="sal-pillola sal-c-neutro">Chiusa</span>'}</span>
       ${r.motivo ? `<span class="sal-motivo-breve" data-motivo>${e(primaRiga(r.motivo))}</span>` : ''}
       ${!pc && ok(r.importo) ? `<span class="sal-sec">${e(euro(r.importo))}</span>` : ''}
     </span>
@@ -290,9 +321,9 @@ export function vistaEmessi(el, ancora, parametri) {
           <label class="sal-filtro"><span class="sal-k">Cantiere</span><select id="sal-filtro-cantiere" aria-label="Cantiere">
             <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         </div>
-        <section class="sal-scheda">${sal.length === 0 ? `<p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p>` : (pc ? tabellaEmessi(sal, dati.invioAttivo) : listaEmessi(sal, dati.invioAttivo))}
-          ${sal.length ? `<div class="sal-piede">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL emesso', 'SAL emessi') : `${sal.length} di ${plurale(dati.sal.length, 'SAL emesso', 'SAL emessi')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}
-        </section>`;
+        ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
+        ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
+        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(dati.sal.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
@@ -311,23 +342,41 @@ export function vistaEmessi(el, ancora, parametri) {
   });
 }
 
+// Con l'invio attivo (chi supervisiona) due parti, nella stessa tabella o
+// lista: «Pronti da inviare» (PDF pronto, mail non partita) e «Emessi» (mail
+// partita), ognuna col suo titolo (DESIGN.md, «SAL da PC, dalla 0.65.0»).
+// Senza l'invio, una parte sola come prima. Con la posta non letta niente
+// «Invia»: tutti stanno fra gli emessi finché non si legge (funzioni, 0.65.0).
+function gruppiEmessi(sal, dati, pc) {
+  if (!dati.invioAttivo) return `<section class="sal-scheda">${pc ? tabellaEmessi([[null, sal]], false) : listaEmessi([[null, sal]], false)}</section>`;
+  const postaOk = !(dati.posta && dati.posta.letta === false);
+  const caso = x => (statoInvio(x) || {}).caso;
+  const pronti = postaOk ? sal.filter(x => caso(x) !== 'inviato') : [];
+  const inviati = sal.filter(x => !pronti.includes(x));
+  const gruppi = [[{ id: 'sal-pronti-da-inviare', titolo: TESTI.prontiDaInviare }, pronti], [{ id: 'sal-emessi-inviati', titolo: TESTI.emessiInviati }, inviati]]
+    .filter(([, l]) => l.length);
+  return `<section class="sal-scheda">${pc ? tabellaEmessi(gruppi, true) : listaEmessi(gruppi, true)}</section>`;
+}
+const titoloParte = (g, n) => `${e(g.titolo)} · ${n}`;
+
 // Con l'invio attivo (0.63.2, solo chi supervisiona) la colonna «Invio».
-function tabellaEmessi(sal, invio = false) {
+function tabellaEmessi(gruppi, invio = false) {
+  const colonne = invio ? 10 : 9;
   return `<div class="sal-tabella-scorre"><table class="sal-tabella" id="sal-tabella-emessi">
     <thead><tr><th scope="col">Fornitore</th><th scope="col">Cantiere</th><th scope="col">SAL</th><th scope="col">Genere</th><th scope="col">Data</th><th scope="col">Periodo</th>
       <th scope="col" class="sal-num">Importo</th><th scope="col" class="sal-num">Credito</th><th scope="col" class="sal-num">Ritenuta</th>${invio ? '<th scope="col">Invio</th>' : ''}</tr></thead>
-    <tbody>${sal.map(x => `<tr data-id="${e(x.id)}">
+    ${gruppi.map(([g, sal]) => `<tbody${g ? ` id="${g.id}"` : ''}>${g ? `<tr class="sal-parte-emessi"><th scope="rowgroup" colspan="${colonne}">${titoloParte(g, sal.length)}</th></tr>` : ''}${sal.map(x => `<tr data-id="${e(x.id)}">
       <td><a href="${hrefEmesso(x.id)}">${e(fornitore(x))}</a></td><td>${e(cantiere(x.commessa))}</td><td>${e(etichettaSal(x))}</td><td>${e(x.genere || '—')}</td>
       <td class="sal-sec">${e(dataIt(x.data) || '—')}</td><td class="sal-sec">${e(periodo(x) || '—')}</td>
-      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
 }
 
-function listaEmessi(sal, invio = false) {
-  return `<div class="sal-righe" id="sal-lista-emessi">${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
+function listaEmessi(gruppi, invio = false) {
+  return `<div class="sal-righe" id="sal-lista-emessi">${gruppi.map(([g, sal]) => `${g ? `<h2 class="sal-gruppo-titolo sal-parte-emessi" id="${g.id}">${titoloParte(g, sal.length)}</h2>` : ''}${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
       <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
-    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}</div>`;
+    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}`).join('')}</div>`;
 }
 
 export function vistaEmesso(el, ancora, parametri) {
@@ -373,7 +422,7 @@ export function bloccoCollegati(dati) {
   const voci = [
     ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${e(etichettaSal(x))}</span>
       <span class="sal-sec">${e([x.genere, x.data ? `del ${dataIt(x.data)}` : '', ok(x.importo) ? euro(x.importo) : ''].filter(Boolean).join(' · '))}</span></span><span class="sal-va" aria-hidden="true">›</span></a>`),
-    ...(s && s.totale ? [`<a class="sal-voce" href="${hrefSospeseDi(dati.conteggio.chiave)}" data-sospese-conteggio><span class="sal-corpo-voce"><span class="sal-tit">Righe sospese: ${plurale(s.aperte, 'aperta', 'aperte')}</span>
+    ...(s && s.totale ? [`<a class="sal-voce" href="${hrefSospeseDi(dati.conteggio.chiave)}" data-sospese-conteggio><span class="sal-corpo-voce"><span class="sal-tit">Righe nel registro: ${plurale(s.aperte, 'aperta', 'aperte')}</span>
       <span class="sal-sec">${s.totale} in tutto, con le chiuse</span></span><span class="sal-va" aria-hidden="true">›</span></a>`] : []),
   ];
   if (voci.length === 0) return '';

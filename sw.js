@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.64.1';
+const VERSIONE = '0.65.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -123,6 +123,8 @@ const RISORSE = [
   './modules/sal/centro.js',
   './modules/sal/riepilogo.js',
   './modules/sal/nostro.js',
+  './modules/sal/stati.js',
+  './modules/sal/lavorazioni.js',
   './modules/sal/sal.css',
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',
