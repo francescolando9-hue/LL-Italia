@@ -53,6 +53,10 @@
 .sal-c-giallo { --sal-c: var(--app-attesa); }
 .sal-c-rosso { --sal-c: var(--app-errore); }
 .sal-c-neutro { --sal-c: var(--app-neutro); }
+/* Aspetta il gesto di qualcuno (Pronto per la bozza, Bozza pronta): il blu dell'azione (Designer, 10/12/2026). */
+.sal-c-azione { --sal-c: var(--app-bordo-azione); }
+/* Testo: in chiaro è --app-azione (#1b3982); in scuro --app-azione (#3a5bc0) sulla scheda non si legge, quindi --app-bordo-azione. */
+.sal-pillola.sal-c-azione { color: var(--app-bordo-azione); }
 .sal-pallini { display: inline-flex; gap: 10px; white-space: nowrap; }
 .sal-pallino::before { content: "●"; margin-right: 3px; color: var(--sal-c); }
 

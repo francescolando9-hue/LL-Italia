@@ -164,7 +164,10 @@ module.exports = {
     registro.controlla('nella scheda «Prepara la bozza» acceso e lo stato «Pronto per la bozza»', acceso && pS === 'Pronto per la bozza', `${acceso} ${pS}`);
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     const b2 = await pillola(CHIAVE_B);
-    registro.controlla('nell\'elenco Beta «Pronto per la bozza»', b2 && b2.t === 'Pronto per la bozza', JSON.stringify(b2));
+    // Aspetta qualcuno: il blu dell'azione (Designer, 10/12/2026); verde solo «Emesso».
+    registro.controlla('nell\'elenco Beta «Pronto per la bozza», nel blu dell\'azione', b2 && b2.t === 'Pronto per la bozza' && /sal-c-azione/.test(b2.c), JSON.stringify(b2));
+    const ep = await pillola(CHIAVE_BOZZA);
+    registro.controlla('«Bozza pronta» nel blu dell\'azione, non più verde', ep && ep.t === 'Bozza pronta' && /sal-c-azione/.test(ep.c), JSON.stringify(ep));
     await foto(F, 'pc-1536-chiaro-elenco');
     await f.evaluate(() => window.temaApp && window.temaApp.imposta('scuro'));
     await f.waitForTimeout(150);

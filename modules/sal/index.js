@@ -54,14 +54,14 @@ export const PAROLE_STATO = {
   Arrivato: 'Arrivato', Verificato: 'Verificato', Girato: 'Girato', Validato: 'Validato', BozzaPronta: 'Bozza pronta',
   Emesso: 'Emesso', Sospeso: 'Sospeso', Sostituito: 'Sostituito',
 };
-const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'verde' };
+const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'azione' };
 // Lo stato in parole, ovunque compaia (Francesco, 10/12/2026: «Ok bene,
 // approvo»). Solo testo: dati e regole restano. Verificato con righe gialle:
 // «Da validare · N»; Verificato pronto per la bozza (la condizione del pulsante,
 // `prontoBozza` dalla funzione o `puoChiedere` nella scheda): «Pronto per la
 // bozza»; Sostituito: «Superato da uno più nuovo», in grigio.
 export function statoInParole(c) {
-  if (c.stato === 'Verificato' && c.prontoBozza) return { testo: 'Pronto per la bozza', colore: 'verde' };
+  if (c.stato === 'Verificato' && c.prontoBozza) return { testo: 'Pronto per la bozza', colore: 'azione' };
   if (c.stato === 'Verificato' && c.gialle > 0) return { testo: `Da validare · ${c.gialle}`, colore: 'giallo' };
   if (c.stato === 'Sostituito') return { testo: 'Superato da uno più nuovo', colore: 'neutro' };
   return { testo: PAROLE_STATO[c.stato] || c.stato || '—', colore: COLORE_STATO[c.stato] || 'neutro' };
