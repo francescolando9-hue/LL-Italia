@@ -25,6 +25,9 @@ const CAMPI_ATTESI = [
   // Dalla 0.46.0: l'idClient dell'invio che questa foto corregge, `null` per
   // un invio normale. Viaggia sempre.
   'correggeIdClient',
+  // Dalla 0.64.0: la fase dentro il lotto delle urbanizzazioni (BRU, SNU),
+  // `null` altrove. Viaggia sempre.
+  'faseLotto',
   'versioneApp', 'nomeFile', 'contenutoBase64',
 ];
 

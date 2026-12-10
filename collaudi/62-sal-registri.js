@@ -233,7 +233,7 @@ module.exports = {
     await vai(F, '#/home', '#sal-sospese-home');
     await foto(F, 'pc-1536-home');
     const home = await testo(f, '#sal-sospese-home');
-    registro.controlla('«Righe sospese del SAL» col numero 3, «di 3 fornitori»', /Righe sospese del SAL\s*3/.test(home) && /3 righe sospese aperte/.test(home) && /di 3 fornitori/.test(home), home);
+    registro.controlla('«Righe sospese del SAL» col numero 3, «di 3 fornitori»', /Righe sospese del SAL · 3/.test(home) && /3 righe sospese aperte/.test(home) && /di 3 fornitori/.test(home), home);
     registro.controlla('che porta a #/sal/sospese', (await f.$eval('#sal-sospese-home a', a => a.getAttribute('href'))) === '#/sal/sospese');
 
     // --- 8 Chi lavora -------------------------------------------------------------------------------

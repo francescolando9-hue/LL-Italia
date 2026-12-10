@@ -93,6 +93,9 @@ module.exports = {
     // BRU è un'urbanizzazione: dalla 0.36.0 al posto delle fasi mostra i
     // LOTTI, e il lotto viaggia nello stesso campo `fase`.
     await pagina.selectOption('#fase', 'Lotto2');
+    // Dalla 0.64.0 sotto il lotto si sceglie la fase (collaudo 85).
+    await aiuto.attendi(pagina, () => document.querySelectorAll('#fase-lotto option').length > 1, 'menù Fase', 10000);
+    await pagina.selectOption('#fase-lotto', 'Strade');
     await pagina.setInputFiles('#input-galleria', [materiale('foto-cantiere.jpg')]);
     await aiuto.attendi(pagina, () => document.querySelectorAll('.foto-anteprima').length === 1, 'anteprima', 90000);
     await aiuto.attendi(pagina, () => !document.querySelector('#invia').disabled, 'Invia acceso', 10000);

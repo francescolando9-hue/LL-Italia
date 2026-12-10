@@ -51,6 +51,7 @@ async function serverVero() {
   const { creaAccesso } = await import(pathToFileURL(path.join(base, 'accesso.js')).href);
   const { creaTelefoniInMemoria, creaTabellaInMemoria } = await import(pathToFileURL(path.join(base, 'tabelle.js')).href);
   const identita = idMod.creaIdentita({
+    personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
   });
   const accesso = creaAccesso({ identita, token: TOKEN });
@@ -284,7 +285,7 @@ module.exports = {
       const banda = await e.$eval('#tocca-a-te', x => x.innerText.replace(/\s+/g, ' '));
       registro.dice('banda', banda);
       // Dalla 0.49.0 il cantiere è la testa del gruppo e la riga dice il luogo.
-      registro.controlla('«Tocca a te 1», con cantiere e alloggio', /Tocca a te 1/.test(banda)
+      registro.controlla('«Tocca a te · 1», con cantiere e alloggio', /Tocca a te · 1/.test(banda)
         && /MNG/.test(await e.$eval('#tocca-a-te .segn-tocca-cantiere h3', x => x.textContent))
         && /alloggio 7B/.test(await e.$eval('#tocca-a-te a.segn-riga', x => x.textContent)), banda);
       const sopra = await e.evaluate(() => document.querySelector('#tocca-a-te').getBoundingClientRect().top
@@ -367,7 +368,7 @@ module.exports = {
       if ((await r.$$('#segn-azioni')).length === 0) {
         // L'elenco non era ancora sul telefono: si legge dalla tessera, poi si torna.
         await r.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-        await aiuto.attendi(r, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco letto');
+        await aiuto.attendi(r, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco letto');
         await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       }
       await r.waitForSelector('#segn-azioni');
@@ -382,7 +383,7 @@ module.exports = {
         server.interventi.at(-1).Azione === 'passaggio' && server.interventi.at(-1).PassaA === 'Paolo Sanzarello'
         && server.segnalazione(idSegnalazione).Stato !== 'Chiusa');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-      await aiuto.attendi(p, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco di Paolo prima della chiusura');
+      await aiuto.attendi(p, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco di Paolo prima della chiusura');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       await p.waitForSelector('#chiudi');
       const primaChiusura = server.interventi.length;
@@ -393,7 +394,7 @@ module.exports = {
         && server.segnalazione(idSegnalazione).ChiusaDa === 'Paolo Sanzarello'
         && !server.segnalazione(idSegnalazione).ToccaA);
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-      await aiuto.attendi(r, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco riletto');
+      await aiuto.attendi(r, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco riletto');
       await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       await r.waitForSelector('#segn-stato');
       // Dalla 0.63.0 la scheda di Rosario si rilegge dopo la chiusura di Paolo: si aspetta.
@@ -404,7 +405,7 @@ module.exports = {
 
       registro.titolo('Paolo la riapre e la ripassa a Rosario');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-      await aiuto.attendi(p, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco di Paolo');
+      await aiuto.attendi(p, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco di Paolo');
       await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       await p.waitForSelector('#segn-riapri');
       await p.click('#riapri');
@@ -571,7 +572,7 @@ module.exports = {
       registro.titolo('Un rifiuto definitivo non si ritenta all’infinito');
       server.forza = { stato: 409, corpo: { esito: 'gia_chiusa' } };
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni`);
-      await aiuto.attendi(d, () => /aggiornato/.test(document.querySelector('#segn-lettura').innerText), 'elenco di Domenico');
+      await aiuto.attendi(d, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco di Domenico');
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${comune.IdSegnalazione}`);
       await d.waitForSelector('#segn-azioni');
       // Con una foto. Decisione di Francesco del 20/11/2026 («Sì, i consigli»): con

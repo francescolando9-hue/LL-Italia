@@ -3,7 +3,7 @@
 // alle 23:55).
 //
 // Banco: collaudi/banco-usabilita.js, funzioni VERE su dati INVENTATI, una
-// persona con tutti i moduli (porta dell'app + 6 e + 7, dentro il blocco del
+// persona con tutti i moduli (porta dell'app + 2 e + 3, dentro il blocco del
 // collaudo).
 //
 // PREVISIONE, scritta prima di girarlo (sulla 0.63.0 di partenza non c'è
@@ -35,7 +35,9 @@
 //   9  nessun errore in console.
 const { creaBanco, preparaDispositivo } = require('./banco-usabilita');
 
-const PORTA = (Number(process.env.COLLAUDI_PORTA) || 8123) + 6;
+// Dalla 0.64.0 dentro il blocco di cinque porte (base … base+4): +2 e +3.
+// Il banco si chiude in fondo, quindi il 79 può riusare le stesse.
+const PORTA = (Number(process.env.COLLAUDI_PORTA) || 8123) + 2;
 const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const STRETTO = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true };
 const PC = { viewport: { width: 1920, height: 1080 }, isMobile: false, hasTouch: false };

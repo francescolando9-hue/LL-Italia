@@ -24,8 +24,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
-  creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi, PERSONE_INIZIALI, firmaDi, idPersonaDa, VERSIONE_FIRMA_STATO_FATTURE,
+  creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi, firmaDi, idPersonaDa, VERSIONE_FIRMA_STATO_FATTURE,
 } from '../src/identita.js';
+import { PERSONE_DELLA_SEMINA } from './persone-della-semina.js';
 import { creaAccesso } from '../src/accesso.js';
 import { creaStatoFatture } from '../src/stato-fatture.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria, creaTabella } from '../src/tabelle.js';
@@ -76,7 +77,7 @@ function ambiente({ vecchi = null } = {}) {
   // e la sua impronta in STATO_FATTURE_AMMINISTRATORI (la scorta).
   void dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
   const opzioni = {
-    dispositivi, vecchiTelefoni: vecchi, persone, gestione, senzaRegistrazione, nonce: creaNonceTabella(nonceTab), amministratori: [F.impronta], ora: () => orologio,
+    personeIniziali: PERSONE_DELLA_SEMINA, dispositivi, vecchiTelefoni: vecchi, persone, gestione, senzaRegistrazione, nonce: creaNonceTabella(nonceTab), amministratori: [F.impronta], ora: () => orologio,
   };
   const identita = creaIdentita(opzioni);
   const registro = [];
@@ -103,15 +104,15 @@ const apertura = (operatore, extra = {}) => ({
 });
 
 test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il Telefono aziendale; ruoli uguali agli elenchi di oggi', async () => {
-  assert.equal(PERSONE_INIZIALI.length, 17);
+  assert.equal(PERSONE_DELLA_SEMINA.length, 17);
   const testo = await readFile(new URL('../../core/operatori.js', import.meta.url), 'utf8');
   const blocco = testo.slice(testo.indexOf('export const OPERATORI = ['), testo.indexOf('];', testo.indexOf('export const OPERATORI = [')));
   const operatori = [...blocco.matchAll(/'([^']+)'/g)].map(m => m[1]);
-  const firme = PERSONE_INIZIALI.map(firmaDi);
+  const firme = PERSONE_DELLA_SEMINA.map(firmaDi);
   // L'elenco dell'app è quello del server, meno il Telefono aziendale (che non
   // si sceglie dalla tendina: esiste solo per i dispositivi registrati).
   assert.deepEqual([...operatori].sort(), firme.filter(f => f !== 'Telefono aziendale').sort());
-  for (const p of PERSONE_INIZIALI) {
+  for (const p of PERSONE_DELLA_SEMINA) {
     const f = firmaDi(p);
     assert.equal(p.ruoli.includes('apre'), APRONO_DI_PROVA.includes(f), `apre: ${f}`);
     // `coordina` alla semina (decisione 8 del 20/11/2026): dato della tabella
@@ -120,7 +121,7 @@ test('persone iniziali: 17, nomi di core/operatori.js più Roberta, Alessia e il
     if (SENZA_TODO.includes(f)) assert.ok(!p.ruoli.includes('todo'), `todo: ${f}`);
     assert.equal(p.ruoli.includes('amministra'), f === 'Francesco Lando', `amministra: ${f}`);
   }
-  const di = f => PERSONE_INIZIALI.find(p => firmaDi(p) === f);
+  const di = f => PERSONE_DELLA_SEMINA.find(p => firmaDi(p) === f);
   for (const f of ['Roberta (Contabilità)', 'Alessia (Segreteria)']) {
     assert.deepEqual([...di(f).moduli].sort(), ['bolle', 'segnalazioni', 'stato-fatture']);
     assert.ok(di(f).ruoli.includes('apre') && di(f).ruoli.includes('riceve'));
@@ -724,4 +725,17 @@ test('nessun supervisore: ripiego su chi amministra, nell\'elenco e nella chiusu
   await riceviPasso(a2, env.archivio, opz);
   assert.equal((await riceviPasso(chiudi(T, a2.idSegnalazione), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
   assert.equal(regole.COORDINANO, undefined);
+});
+
+test('pulizia della semina (0.64.0): il server non ha più nomi da seminare; una tabella vuota resta vuota', async () => {
+  const { PERSONE_INIZIALI } = await import('../src/identita.js');
+  assert.deepEqual(PERSONE_INIZIALI, []);
+  const codice = await readFile(new URL('../src/identita.js', import.meta.url), 'utf8');
+  for (const nome of ['NOMI_DI_OGGI', 'COORDINANO_ALLA_SEMINA', 'APRONO_ALLA_SEMINA', "'Francesco Lando'", "'Paolo Sanzarello'"]) {
+    assert.ok(!codice.includes(nome), nome);
+  }
+  const identita = creaIdentita({
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+  });
+  assert.deepEqual(await identita.elencoPersone(), []);
 });

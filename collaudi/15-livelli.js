@@ -705,7 +705,9 @@ module.exports = {
     const bonifica = await mandaFoto('MAR', 'Bonifica');
     registro.controlla('una fase senza livelli non chiede niente',
       bonifica.piano === null && bonifica.unita === null && bonifica.prospetto === null);
-    const lotto = await mandaFoto('SNU', 'Lotto3');
+    // Dalla 0.64.0 sotto il lotto si sceglie anche la fase (collaudo 85): il
+    // menù compare dopo il lotto, per questo `fase-lotto` viene dopo `fase`.
+    const lotto = await mandaFoto('SNU', 'Lotto3', { 'fase-lotto': 'Strade' });
     registro.dice('SNU payload', `fase: ${JSON.stringify(lotto.fase)} · piano: ${JSON.stringify(lotto.piano)}`);
     registro.controlla('per un’urbanizzazione il lotto viaggia nel campo fase', lotto.fase === 'Lotto3');
     registro.controlla('e i tre livelli restano null', lotto.piano === null && lotto.unita === null);

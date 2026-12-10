@@ -10,6 +10,7 @@
 // tre zone (vedi sotto, «Il riepilogo da PC»). Il telefono non cambia.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
+import { riquadroGiriHome } from './giri.js';
 
 // --- Il riepilogo da PC (dalla 0.63.0) -------------------------------------------
 // Francesco, 09/12/2026: «visto che da PC abbiamo un sacco di spazio nella home,
@@ -79,16 +80,27 @@ export function livelloAttesa(giorni) {
 // l'apertura (data-chiave), come fa nelle sue pagine. Senza righe: niente.
 // «Vedi tutte» senza numero, che c'è già nel titolo; per i conteggi del SAL
 // «Vedi tutti» (`tutteTesto`). Testi del Designer, 09/12/2026 20:46.
-export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 'Vedi tutte' }) {
+// Dalla 0.64.0 (Home da PC allargata, Designer 10/12/2026 10:35):
+//   - il numero sta nel titolo dopo il «·» («Decisioni da prendere · 5»): il
+//     tondo resta solo nella barra dei moduli;
+//   - `sempreTutte`: «Vedi tutte» anche con poche righe (il modulo ha altro);
+//   - una riga può avere `sopra` (la riga piccola sopra il titolo), `attesa`
+//     e `livello` al posto dei giorni (la scadenza delle Decisioni),
+//     `riservata` (il lucchetto e la parola) prima del `sotto`.
+const LUCCHETTO_HOME = '<svg class="rie-lucchetto" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 'Vedi tutte', sempreTutte = false }) {
   if (!righe || righe.length === 0) return '';
   const visibili = righe.slice(0, MASSIME_RIGHE);
   const riga = r => {
-    const livello = livelloAttesa(r.giorni);
-    const attesa = fraseGiorni(r.giorni);
+    const livello = r.livello || livelloAttesa(r.giorni);
+    const attesa = r.attesa || fraseGiorni(r.giorni);
+    const sotto = r.riservata || r.sotto
+      ? `<span class="rie-sotto tenue">${r.riservata ? `<span class="rie-riservata">${LUCCHETTO_HOME}Riservata</span>` : ''}${scappaHtml(r.sotto || '')}</span>` : '';
     const dentro = `
         <span class="rie-corpo">
+          ${r.sopra ? `<span class="rie-sopra tenue">${scappaHtml(r.sopra)}</span>` : ''}
           <span class="rie-titolo">${scappaHtml(r.titolo || '—')}</span>
-          ${r.sotto ? `<span class="rie-sotto tenue">${scappaHtml(r.sotto)}</span>` : ''}
+          ${sotto}
         </span>
         ${attesa ? `<span class="rie-attesa">${scappaHtml(attesa)}</span>` : ''}
         <span class="rie-freccia" aria-hidden="true">›</span>`;
@@ -98,9 +110,9 @@ export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 
   };
   return `
     <section class="rie-riquadro" id="${scappaHtml(id)}">
-      <div class="rie-testa"><h2>${scappaHtml(titolo)} <span class="rie-conta">${righe.length}</span></h2></div>
+      <div class="rie-testa"><h2>${scappaHtml(titolo)} · <span class="rie-conta">${righe.length}</span></h2></div>
       <ul class="rie-elenco">${visibili.map(riga).join('')}</ul>
-      ${righe.length > visibili.length && tutte ? `<a class="rie-tutte" href="${scappaHtml(tutte)}">${scappaHtml(tutteTesto)}</a>` : ''}
+      ${(sempreTutte || righe.length > visibili.length) && tutte ? `<a class="rie-tutte" href="${scappaHtml(tutte)}">${scappaHtml(tutteTesto)}</a>` : ''}
     </section>`;
 }
 
@@ -129,6 +141,11 @@ const sicuro = modulo => {
   }
 };
 
+// L'ordine dei riquadri in «Tocca a te» (Designer, 10/12/2026 10:35, schizzo
+// della Home allargata): Decisioni, SAL, Segnalazioni, Fatture; poi gli altri
+// nell'ordine della barra. Nelle altre zone resta l'ordine della barra.
+export const ORDINE_TOCCA = ['decisioni', 'sal', 'segnalazioni', 'stato-fatture'];
+const postoInTocca = m => (ORDINE_TOCCA.includes(m.id) ? ORDINE_TOCCA.indexOf(m.id) : ORDINE_TOCCA.length);
 const zoneDi = modulo => (Array.isArray(modulo.zoneDaPc) ? modulo.zoneDaPc.filter(z => ZONE.includes(z)) : ['tocca']);
 
 function vistaHomePc(el, inCima) {
@@ -137,6 +154,7 @@ function vistaHomePc(el, inCima) {
   // destra «Hai girato tu» e «Aperte nei tuoi cantieri». Con la finestra
   // stretta le colonne si impilano nello stesso ordine.
   const contenitori = zona => inCima.filter(m => zoneDi(m).includes(zona))
+    .map((m, i) => ({ m, i })).sort((a, b) => (zona === 'tocca' ? postoInTocca(a.m) - postoInTocca(b.m) : 0) || a.i - b.i).map(x => x.m)
     .map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-zona="${zona}" data-pc="1"></div>`).join('');
   el.innerHTML = `
     <div class="home-pc">
@@ -197,7 +215,9 @@ export function vistaHome(el, tuttiIModuli) {
   // nessun modulo ha niente da dire, una riga rimanda alla barra: la pagina non
   // resta bianca.
   if (daPc()) {
-    vistaHomePc(el, inCima);
+    // Dalla 0.64.0 anche lo stato dei giri, per chi amministra (core/giri.js):
+    // non è un modulo, ma alla Home si presenta come un modulo che disegna a destra.
+    vistaHomePc(el, [...inCima, riquadroGiriHome]);
     return;
   }
   const tessere = moduli.map(modulo => `
