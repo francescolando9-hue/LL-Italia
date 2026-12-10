@@ -93,6 +93,9 @@ module.exports = {
         return esito;
       }
       if (url.startsWith('/accesso')) return acc.gestisci(dati);
+      // Il riquadro «Giri» (0.64.0) ha il suo collaudo, l'86: qui risponde
+      // «non_amministra» senza errore HTTP, e il riquadro non compare.
+      if (url.startsWith('/giri')) return { stato: 200, corpo: { esito: 'non_amministra' } };
       if (url.startsWith('/segnalazioni-ricevitore')) return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
       return regole.leggi(dati, archivio, { token: TOKEN, identita });
     };
