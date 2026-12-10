@@ -32,6 +32,7 @@ import {
 import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
 import { vistaRiepilogo, motivoSospeso, faseAttivitaDi } from './centro.js';
+import { PAROLE_STATO, NOMI_STATO, statoApp, statoInParole } from './stati.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -49,35 +50,26 @@ const BLOCCO_VERDI = 300;
 export const FRASE_SENZA_REGISTRAZIONE = 'Il SAL si legge da un dispositivo registrato: registralo dalle Impostazioni.';
 export const STATI_LAVORABILI = ['Verificato', 'Girato', 'Validato', 'BozzaPronta'];
 
-// Gli stati del giro in parole (le scelte di ConteggiSal).
-export const PAROLE_STATO = {
-  Arrivato: 'Arrivato', Verificato: 'Verificato', Girato: 'Girato', Validato: 'Validato', BozzaPronta: 'Bozza pronta',
-  Emesso: 'Emesso', Sospeso: 'Sospeso', Sostituito: 'Sostituito',
-};
-const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'azione' };
-// Lo stato in parole, ovunque compaia (Francesco, 10/12/2026: «Ok bene,
-// approvo»). Solo testo: dati e regole restano. Verificato con righe gialle:
-// «Da validare · N»; Verificato pronto per la bozza (la condizione del pulsante,
-// `prontoBozza` dalla funzione o `puoChiedere` nella scheda): «Pronto per la
-// bozza»; Sostituito: «Superato da uno più nuovo», in grigio.
-export function statoInParole(c) {
-  if (c.stato === 'Verificato' && c.prontoBozza) return { testo: 'Pronto per la bozza', colore: 'azione' };
-  if (c.stato === 'Verificato' && c.gialle > 0) return { testo: `Da validare · ${c.gialle}`, colore: 'giallo' };
-  if (c.stato === 'Sostituito') return { testo: 'Superato da uno più nuovo', colore: 'neutro' };
-  return { testo: PAROLE_STATO[c.stato] || c.stato || '—', colore: COLORE_STATO[c.stato] || 'neutro' };
-}
+// Gli stati a schermo (0.65.0) stanno in stati.js: li usa anche centro.js.
+export { PAROLE_STATO, NOMI_STATO, statoApp, statoInParole };
 export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
-  // Dalla 0.63.2 (area SAL, comando 1 di Francesco): il prezzo dell'ultimo SAL certificato.
-  UltimoCertificato: 'ultimo prezzo pagato',
+  // Dalla 0.63.2 il prezzo dell'ultimo SAL certificato. Dalla 0.65.0 (punto 11,
+  // Francesco: «senza listino, confronto con lo storico») non è un difetto.
+  UltimoCertificato: 'confronto con lo storico dei SAL',
   Contratto: 'contratto firmato',
 };
 // «ultimo prezzo pagato · SAL n. 3 del 20/11/2026»: del documento si tiene la
 // parte prima di «—», che dopo c'è il nome del file e a video non va (0.63.2).
 export function fontePrezzoTesto(fonte, documento) {
-  const doc = String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim();
-  return [PAROLE_FONTE_PREZZO[fonte] || fonte, doc].filter(Boolean).join(' · ');
+  const doc = motivoInParole(String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim());
+  const parola = PAROLE_FONTE_PREZZO[fonte] || fonte;
+  return [parola, doc === parola ? '' : doc].filter(Boolean).join(' · ');
 }
+// «scheda senza listino», come la scrive il giro per un fornitore senza
+// listino (RVM), a schermo diventa «confronto con lo storico dei SAL»: non è
+// un difetto (punto 11, 0.65.0).
+export const motivoInParole = t => String(t || '').replace(/scheda(\s+del\s+fornitore)?\s+senza\s+listino/gi, 'confronto con lo storico dei SAL');
 // Niente «PC dei giri» a video: è una parola nostra (Designer, 10/12/2026).
 export const PAROLE_RICHIESTA = {
   Nuova: 'chiesta, arriva al prossimo giro', Presa: 'in preparazione', Fatta: 'fatta',
@@ -95,21 +87,22 @@ const ESITI_VALIDAZIONE = [['Va bene', 'ok'], ['Da rivedere', 'attesa'], ['Non v
 // Perché la bozza non si chiede, stato per stato (bug della validazione, 0.63.1).
 export const MOTIVI_STATO_BOZZA = {
   Arrivato: 'il conteggio è appena arrivato, il giro non l\'ha ancora verificato',
-  Sospeso: 'il conteggio è sospeso, prima si decide cosa farne',
+  Sospeso: 'serve una tua verifica: prima si decide cosa fare del conteggio',
   Emesso: 'il SAL di questo conteggio è già emesso',
   Sostituito: 'questo conteggio è stato sostituito da uno più recente',
 };
-// I filtri di stato dell'elenco (anche nell'indirizzo: `?stato=da-validare`).
+// I filtri di stato dell'elenco (anche nell'indirizzo: `?stato=verifica`): uno
+// per stato, senza doppioni; «Da validare» e «Da guardare» non ci sono più
+// (Francesco, 10/12/2026). I superati restano fuori da tutti, salvo «Mostra
+// anche i superati» (`?superati=1`).
 export const FILTRI_STATO = [
   { id: '', titolo: 'Tutti', vale: () => true },
-  { id: 'da-guardare', titolo: 'Da guardare', vale: c => c.daGuardare, soloSupervisore: true },
-  { id: 'da-validare', titolo: 'Da validare', vale: c => !c.validato && STATI_LAVORABILI.includes(c.stato) },
-  { id: 'validati', titolo: 'Validati', vale: c => c.validato },
-  { id: 'bozza', titolo: 'Bozza chiesta o pronta', vale: c => c.stato === 'BozzaPronta' || Boolean(c.richiesta) },
-  { id: 'pronti', titolo: 'Pronti per la bozza', vale: c => c.stato === 'Verificato' && Boolean(c.prontoBozza), soloSupervisore: true },
-  { id: 'fermi', titolo: 'Sospesi o superati', vale: c => c.stato === 'Sospeso' || c.stato === 'Sostituito' },
-  { id: 'emessi', titolo: 'Emessi', vale: c => c.stato === 'Emesso' },
+  ...['nuovo', 'verifica', 'da-approvare', 'approvato'].map(id => ({ id, titolo: NOMI_STATO[id], vale: c => statoApp(c) === id })),
 ];
+// I nomi dei filtri fino alla 0.64.1, per i collegamenti già salvati.
+export const FILTRI_DI_PRIMA = {
+  'da-guardare': 'verifica', 'da-validare': '', validati: 'approvato', bozza: 'da-approvare', pronti: 'da-approvare', fermi: '', emessi: 'approvato',
+};
 
 function assicuraStile() {
   if (!document.getElementById('stile-sal')) {
@@ -152,10 +145,10 @@ const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave
 
 export function pillolaStato(c) {
   const s = statoInParole(c);
-  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}">${e(s.testo)}</span>`];
+  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}" data-stato-app="${e(s.id)}">${e(s.testo)}</span>`];
   if (c.girato && c.girati && c.girati.length) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="girato">Girato${c.girati.length > 1 ? ` a ${c.girati.length}` : ''}</span>`);
-  if (c.validato) p.push('<span class="sal-pillola sal-c-verde" data-pillola="validato">Validato</span>');
-  else if (c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
+  // «Approvato» lo dice già lo stato: niente pillola «Validato» accanto (0.65.0).
+  if (!c.validato && c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
   if (c.richiesta && c.richiesta.stato) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="richiesta">${c.richiesta.tipo === 'DecisioneSospeso' ? 'Decisione' : 'Bozza'}: ${e((PILLOLA_RICHIESTA[c.richiesta.tipo === 'DecisioneSospeso' ? 'DecisioneSospeso' : 'PreparaBozza'][c.richiesta.stato]) || c.richiesta.stato.toLowerCase())}</span>`);
   return `<span class="sal-pillole">${p.join('')}</span>`;
 }
@@ -225,7 +218,7 @@ function vista(el, sotto, parametri) {
   const conFiltri = parametri && parametri.get && (parametri.get('stato') || parametri.get('cantiere'));
   if (pc && !sotto && !conFiltri) {
     vistaRiepilogo(el, ancora, {
-      euro, dataIt, dataOraIt, fontePrezzoTesto, PAROLE_ESITO, STATI_LAVORABILI, avvisoErrore, invalidaConta, idPer, risposto,
+      euro, dataIt, dataOraIt, fontePrezzoTesto, motivoInParole, PAROLE_ESITO, STATI_LAVORABILI, avvisoErrore, invalidaConta, idPer, risposto,
       persona: personaDelDispositivo(),
     }, parametri && parametri.get ? parametri : new URLSearchParams());
     return;
@@ -240,13 +233,19 @@ function elenco(el, ancora, pc, parametri) {
   const filtro = {
     cantiere: (parametri && parametri.get && parametri.get('cantiere')) || '',
     stato: (parametri && parametri.get && parametri.get('stato')) || '',
+    superati: Boolean(parametri && parametri.get && parametri.get('superati')),
   };
+  // I collegamenti di prima della 0.65.0 portano allo stato nuovo che ne fa le veci.
+  if (Object.prototype.hasOwnProperty.call(FILTRI_DI_PRIMA, filtro.stato)) {
+    if (filtro.stato === 'fermi') filtro.superati = true;
+    filtro.stato = FILTRI_DI_PRIMA[filtro.stato];
+  }
   el.innerHTML = `<div class="sal-largo">${schedeSal('conteggi')}<div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
   let dati = null;
   const disegna = () => {
     const sv = dati.supervisiona;
-    const filtri = FILTRI_STATO.filter(f => sv || !f.soloSupervisore);
+    const filtri = FILTRI_STATO;
     if (!filtri.some(f => f.id === filtro.stato)) filtro.stato = '';
     const commesse = [...new Set(dati.conteggi.map(c => c.commessa))].sort((a, b) => {
       const ia = CANTIERI.findIndex(x => x.codice === a); const ib = CANTIERI.findIndex(x => x.codice === b);
@@ -255,10 +254,14 @@ function elenco(el, ancora, pc, parametri) {
     const regola = filtri.find(f => f.id === filtro.stato);
     // I conteggi senza commessa hanno nel filtro il valore SENZA, non il vuoto di «Tutti».
     const valoreDi = c => c || SENZA;
-    const righe = dati.conteggi.filter(c => (!filtro.cantiere || valoreDi(c.commessa) === filtro.cantiere) && regola.vale(c));
-    const daGuardare = sv && dati.daGuardare > 0 && filtro.stato !== 'da-guardare'
-      ? `<div class="avviso avviso-attenzione sal-da-guardare" id="sal-avviso-da-guardare" role="status"><span>${dati.daGuardare === 1 ? 'C\'è 1 conteggio da guardare.' : `Ci sono ${dati.daGuardare} conteggi da guardare.`}</span>
-        <a class="btn btn-secondario btn-piccolo" href="${BASE}?stato=da-guardare">Mostrali</a></div>` : '';
+    const visibili = dati.conteggi.filter(c => filtro.superati || statoApp(c) !== 'superato');
+    const righe = visibili.filter(c => (!filtro.cantiere || valoreDi(c.commessa) === filtro.cantiere) && regola.vale(c));
+    const superati = dati.conteggi.length - visibili.length;
+    // «Serve una tua verifica» in testa, se il filtro non la mostra già.
+    const daVerificare = visibili.filter(c => statoApp(c) === 'verifica').length;
+    const daGuardare = sv && daVerificare > 0 && filtro.stato !== 'verifica'
+      ? `<div class="avviso avviso-attenzione sal-da-guardare" id="sal-avviso-da-guardare" role="status"><span>${daVerificare === 1 ? '1 conteggio: serve una tua verifica.' : `${daVerificare} conteggi: serve una tua verifica.`}</span>
+        <a class="btn btn-secondario btn-piccolo" href="${BASE}?stato=verifica">Mostrali</a></div>` : '';
     const vuoto = dati.conteggi.length === 0
       ? (sv ? 'Nessun conteggio dal giro.' : 'Nessun conteggio girato a te.')
       : 'Nessun conteggio con questi filtri.';
@@ -269,19 +272,23 @@ function elenco(el, ancora, pc, parametri) {
           <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         <label class="sal-filtro"><span class="sal-k">Stato</span><select id="sal-filtro-stato" aria-label="Stato">
           ${filtri.map(f => `<option value="${f.id}"${f.id === filtro.stato ? ' selected' : ''}>${e(f.titolo)}</option>`).join('')}</select></label>
+        ${superati || filtro.superati ? `<label class="sal-filtro sal-filtro-spunta"><input type="checkbox" id="sal-filtro-superati"${filtro.superati ? ' checked' : ''}> <span>Mostra anche i superati${superati ? ` · ${superati}` : ''}</span></label>` : ''}
       </div>
       <section class="sal-scheda">${righe.length === 0 ? `<p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p>` : (pc ? tabellaElenco(righe, sv) : listaElenco(righe, sv))}
-        <div class="sal-piede">${righe.length === dati.conteggi.length ? plurale(righe.length, 'conteggio', 'conteggi') : `${righe.length} di ${plurale(dati.conteggi.length, 'conteggio', 'conteggi')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>
+        <div class="sal-piede">${righe.length === visibili.length ? plurale(righe.length, 'conteggio', 'conteggi') : `${righe.length} di ${plurale(visibili.length, 'conteggio', 'conteggi')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>
       </section>`;
     const cambia = () => {
       const q = new URLSearchParams();
       if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
       if (filtro.stato) q.set('stato', filtro.stato);
+      if (filtro.superati) q.set('superati', '1');
       history.replaceState(history.state, '', `${BASE}${q.toString() ? `?${q}` : ''}`);
       disegna();
     };
     corpo.querySelector('#sal-filtro-cantiere').addEventListener('change', ev => { filtro.cantiere = ev.target.value; cambia(); });
     corpo.querySelector('#sal-filtro-stato').addEventListener('change', ev => { filtro.stato = ev.target.value; cambia(); });
+    const spunta = corpo.querySelector('#sal-filtro-superati');
+    if (spunta) spunta.addEventListener('change', ev => { filtro.superati = ev.target.checked; cambia(); });
     corpo.querySelectorAll('tr[data-chiave]').forEach(tr => tr.addEventListener('click', ev => {
       if (ev.target.closest('a')) return;
       naviga(hrefScheda(tr.dataset.chiave));
@@ -337,6 +344,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
   const stato = { esito: '', aperte: new Set(), vista: chiesto('vista') === 'nostro' ? 'nostro' : 'fornitore' };
   // «Gira a…» dal riepilogo (0.64.1): la scheda si apre con le persone già lette.
   let giraSubito = chiesto('gira') === '1';
+  let rigaSubito = /^\d{1,5}$/.test(chiesto('riga') || '') ? chiesto('riga') : '';
   // «Apri in Excel» solo da PC e solo se la funzione ha la condivisione; al
   // telefono resta «Copia il percorso».
   const xl = percorso => (pc && dati && dati.apriExcel ? linkExcel(percorso, dati.apriExcel) : '');
@@ -346,6 +354,12 @@ function scheda(el, chiave, ancora, pc, parametri) {
       dati = await chiama('scheda', { chiave });
       if (!ancora()) return;
       disegna();
+      // Da «Serve una tua verifica» (0.65.0): `&riga=N` porta alla riga, una volta.
+      if (rigaSubito) {
+        const r = corpo.querySelector(`#sal-riga-${rigaSubito}`);
+        rigaSubito = '';
+        if (r) r.scrollIntoView({ block: 'center' });
+      }
       if (giraSubito && dati.supervisiona && corpo.querySelector('#sal-apri-gira')) {
         giraSubito = false;
         apriGira();
@@ -402,7 +416,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
         <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
           <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato).replace(' alle ', ' alle\u00a0')}` : ''].filter(Boolean).join(' · '))}</p>
-          <div style="margin-top:10px">${pillolaStato({ ...c, prontoBozza: Boolean(dati.bozza && dati.bozza.puoChiedere), girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
+          <div style="margin-top:10px">${pillolaStato({ ...c, daDecidere: dati.righe.filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso') && !(r.validazione && ['Va bene', 'Non va bene'].includes(r.validazione.esito))).length, prontoBozza: Boolean(dati.bozza && dati.bozza.puoChiedere), girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
           ${c.motivoStato ? resoconto(c.motivoStato, Boolean(sv && dati.sospeso && dati.sospeso.scelte.length)) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}
@@ -490,7 +504,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
     }
     const spento = s.puoDecidere ? '' : ' disabled';
     return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-      <div class="gruppo-pulsanti sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
+      <div class="gruppo-pulsanti sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
       <label class="sal-sec" for="sal-nota-decisione">Nota (facoltativa)</label>
       <textarea class="sal-nota" id="sal-nota-decisione" maxlength="500"${spento}></textarea></section>`;
   };
@@ -499,7 +513,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
   const rigaBreve = r => {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const v = r.validazione;
-    const aPunto = r.sospesa ? 'sospesa' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da validare';
+    const aPunto = r.sospesa ? 'nel registro' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da validare';
     const fal = faseAttivitaDi(r);
     return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce"><span class="sal-breve-testo">${e(r.voceFornitore || '—')}</span>
       <span class="sal-breve-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}</span></span>
@@ -517,8 +531,8 @@ function scheda(el, chiave, ancora, pc, parametri) {
     const storico = r.storico.length > 1 ? `<details class="sal-storico"><summary>Storico (${r.storico.length})</summary><ul>${r.storico.map(s => `<li>${e(s.esito)} · ${e(s.persona)}${s.mia ? ' (tu)' : ''} · ${e(dataOraIt(s.quando))}${s.nota ? ` · «${e(s.nota)}»` : ''}</li>`).join('')}</ul></details>` : '';
     return `<article class="sal-scheda sal-pad sal-riga sal-c-${colore}" data-riga="${r.n}" data-esito="${e(r.esito)}"${grande(r) ? ` id="sal-riga-${r.n}"` : ''}>
       <div class="sal-riga-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[r.esito] || 'Senza esito')}</span>
-        ${r.sospesa ? '<span class="sal-pillola sal-c-neutro">Sospesa</span>' : ''}</div>
-      ${r.motivoEsito ? `<p class="sal-motivo">${e(r.motivoEsito)}</p>` : ''}
+        ${r.sospesa ? '<span class="sal-pillola sal-c-neutro" data-pillola="registro">Nel registro</span>' : ''}</div>
+      ${r.motivoEsito ? `<p class="sal-motivo">${e(motivoInParole(r.motivoEsito))}</p>` : ''}
       <p class="sal-voce-fornitore">${e(r.voceFornitore || '—')}</p>
       ${r.voceDizionario ? `<div class="sal-sec">${e(r.voceDizionario)}</div>` : ''}
       <p class="sal-sec sal-meta-riga" data-meta-riga>Fase: ${r.fase ? e(r.fase) : '—'} · Attività: ${r.attivita ? e(r.attivita) : '—'} · Lavorazione: ${nonCerto(r.lavorazione)} · ${r.posizione ? `Posizione: ${e(r.posizione)}` : 'Posizione non indicata'}</p>
@@ -538,7 +552,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
       </div>
       <div class="sal-validazione" data-validazione>${v ? `Ultima validazione: <b>${e(v.esito)}</b> · ${e(v.persona)}${v.mia ? ' (tu)' : ''} · ${e(dataOraIt(v.quando))}${v.nota ? `<div>«${e(v.nota)}»</div>` : ''}` : '<span class="sal-sec">Non ancora validata.</span>'}</div>
       ${storico}
-      ${r.sospesa ? '<p class="sal-sec">Riga sospesa: la segue il registro delle righe sospese.</p>' : ''}
+      ${r.sospesa ? '<p class="sal-sec" data-nel-registro>Questa riga è nel registro: si decide in «Serve una tua verifica».</p>' : ''}
       ${validabile && !r.sospesa ? `
         <div class="gruppo-pulsanti sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI_VALIDAZIONE.map(([esitoV, classe]) => {
@@ -774,7 +788,7 @@ export function righeHomeSal(dati, persona) {
     const girati = c.girati || [];
     const mio = id ? girati.find(g => g.idPersona === id) : null;
     if (dati.supervisiona && c.daGuardare) {
-      tocca.push({ c, data: c.arrivato, sotto: sottoConteggio(c, 'da guardare') });
+      tocca.push({ c, data: c.arrivato, sotto: sottoConteggio(c, (statoInParole(c).testo || '').toLowerCase()) });
     } else if (aperto(c) && (dati.supervisiona ? mio : true)) {
       const g = mio || girati[0] || {};
       tocca.push({ c, data: g.giratoIl || c.giratoIl, sotto: sottoConteggio(c, c.giratoDa || g.giratoDa ? `girato da ${c.giratoDa || g.giratoDa}` : '') });
@@ -798,9 +812,9 @@ export function riquadroSospese(dati) {
   if (typeof n !== 'number' || n <= 0) return '';
   return `
     <section class="rie-riquadro" id="sal-sospese-home">
-      <div class="rie-testa"><h2>Righe sospese del SAL · <span class="rie-conta">${n}</span></h2></div>
+      <div class="rie-testa"><h2>Serve una tua verifica · <span class="rie-conta">${n}</span></h2></div>
       <ul class="rie-elenco"><li><a class="rie-riga rie-normale" href="${ROTTA}/sospese" data-attesa="normale">
-        <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga sospesa aperta' : `${n} righe sospese aperte`}</span>
+        <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga del registro da decidere' : `${n} righe del registro da decidere`}</span>
           ${typeof dati.sospeseFornitori === 'number' && dati.sospeseFornitori > 0 ? `<span class="rie-sotto tenue">di ${dati.sospeseFornitori === 1 ? '1 fornitore' : `${dati.sospeseFornitori} fornitori`}</span>` : ''}</span>
         <span class="rie-freccia" aria-hidden="true">›</span></a></li></ul>
     </section>`;
@@ -824,7 +838,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       id: 'sal-tocca',
       // «SAL che toccano a te» (schizzo della Home allargata, Designer 10/12/2026).
       titolo: 'SAL che toccano a te',
-      tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
+      tutte: dati.supervisiona ? `${ROTTA}?stato=verifica` : ROTTA,
       righe: tocca.map(riga),
       tutteTesto: 'Vedi tutti',
     }) + riquadroSospese(dati);
@@ -832,7 +846,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-girati',
       titolo: 'Conteggi del SAL che hai girato',
-      tutte: `${ROTTA}?stato=da-validare`,
+      tutte: ROTTA,
       righe: girate.map(riga),
       tutteTesto: 'Vedi tutti',
     });

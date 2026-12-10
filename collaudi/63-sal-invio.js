@@ -281,7 +281,7 @@ module.exports = {
     Object.assign(rigaAlfa1, { MotivoInvio: 'casella piena del destinatario (prova)' });
 
     // --- 9c Fonte del prezzo «UltimoCertificato» (area SAL, 10/12/2026) ------------------------------
-    registro.titolo('9c Fonte del prezzo: «ultimo prezzo pagato», senza il nome del file');
+    registro.titolo('9c Fonte del prezzo: «confronto con lo storico dei SAL» (0.65.0), senza il nome del file');
     const fonti = await f.evaluate(async () => {
       const m = await import('./modules/sal/index.js');
       return [
@@ -291,8 +291,8 @@ module.exports = {
         m.fontePrezzoTesto('Contratto', ''),
       ];
     });
-    registro.controlla('«ultimo prezzo pagato · SAL n. 3 del 20/11/2026», «contratto firmato», il resto come prima',
-      fonti[0] === 'ultimo prezzo pagato · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova' && fonti[3] === 'contratto firmato', JSON.stringify(fonti));
+    registro.controlla('«confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026», «contratto firmato», il resto come prima',
+      fonti[0] === 'confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova' && fonti[3] === 'contratto firmato', JSON.stringify(fonti));
 
     // --- 10 Chi lavora --------------------------------------------------------------------------------------
     registro.titolo('10 Chi lavora nel SAL: niente invio');

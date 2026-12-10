@@ -559,3 +559,22 @@ test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indiriz
   assert.ok(mv.corpo.sal.every(x => !('invio' in x)));
   assert.equal(r.length, 2);
 });
+
+test('0.65.0 «Serve una tua verifica»: gialle e rosse non decise in elenco e in sospese', async () => {
+  const env = await ambiente();
+  const prima = await env.chiedi(env.A, 'elenco');
+  assert.equal(prima.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 2);
+  // Nell'elenco le righe non si mandano: solo il numero.
+  assert.equal(prima.corpo.daVerificare, undefined);
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Va bene', idEvento: uuid() });
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
+  const dopo = await env.chiedi(env.A, 'elenco');
+  assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 1);
+  const s = await env.chiedi(env.A, 'sospese');
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  const diA = s.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A);
+  assert.deepEqual(diA.map(x => [x.n, x.esito]), [[5, 'Giallo']]);
+  assert.equal(diA[0].fornitore, 'Fornitore Prova Alfa');
+  // Le righe del registro restano com'erano.
+  assert.ok(s.corpo.righe.length > 0);
+});

@@ -70,5 +70,5 @@ export function nostroSal(righe) {
   return `<div class="sal-tabella-scorre"><table class="sal-tabella sal-nostro" id="sal-nostro">${testa}${corpi8}
     <tfoot><tr class="sal-totale-riga sal-totale-sal"><td colspan="7">Totale del SAL</td><td class="sal-num" id="sal-nostro-totale">${e(euro(totale))}</td></tr></tfoot></table></div>
     <p class="sal-sec" id="sal-nostro-legenda">${e(LEGENDA_NOSTRO)}</p>
-    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga sospesa resta fuori' : `${sospese} righe sospese restano fuori`}: le trovi in «Righe sospese».</p>` : ''}`;
+    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga del registro resta fuori' : `${sospese} righe del registro restano fuori`}: le trovi in «Serve una tua verifica».</p>` : ''}`;
 }
