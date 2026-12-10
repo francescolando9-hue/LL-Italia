@@ -232,8 +232,8 @@ module.exports = {
     await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
     await foto(F, 'pc-1536-home');
     const daGuardareHome = await testo(f, '#sal-tocca');
-    registro.controlla('«SAL che toccano a te · 1» (era «Conteggi del SAL da guardare»), nella colonna «Tocca a te»',
-      /^SAL che toccano a te · 1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
+    registro.controlla('«SAL che toccano a te · 1» (era «Conteggi del SAL da guardare»), nella scheda dell\'area SAL (Home per aree, 0.65.0)',
+      /^SAL che toccano a te · 1/.test(daGuardareHome) && (await conta(f, '.area-scheda[data-area="sal"] #sal-tocca .rie-riga')) === 1, daGuardareHome);
     const giratiHome = await testo(f, '#sal-girati');
     registro.controlla('«Conteggi del SAL che hai girato»: Fornitore Prova Alfa, «girato a Validatore Uno», da oggi',
       /Fornitore Prova Alfa[\s\S]*girato a Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);
@@ -241,7 +241,9 @@ module.exports = {
     registro.controlla('la riga apre la scheda del conteggio', hrefGirato === hrefA, hrefGirato);
     await vai(V, '#/home', '.tessera');
     await v.waitForTimeout(500);
-    registro.controlla('al telefono la Home resta l\'elenco dei moduli', (await conta(v, '#sal-tocca, #sal-girati')) === 0);
+    // Dalla 0.65.0 al telefono le stesse aree sopra le tessere: il SAL, se c'è, sta nella sua scheda.
+    registro.controlla('al telefono le tessere ci sono e il SAL, se c\'è, sta nella scheda dell\'area SAL',
+      (await conta(v, '.tessera')) > 0 && (await conta(v, '#sal-tocca, #sal-girati')) === (await conta(v, '.area-scheda[data-area="sal"] #sal-tocca, .area-scheda[data-area="sal"] #sal-girati')));
 
     // --- 5 Chi riceve --------------------------------------------------------------------------
     registro.titolo('5 Validatore Uno al telefono: valida riga per riga e le verdi insieme');

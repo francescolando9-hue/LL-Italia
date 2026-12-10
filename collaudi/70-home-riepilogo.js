@@ -28,6 +28,19 @@
 //  6  schermate a 1920 e 1536, chiaro e scuro, «molte cose» e «niente»: testi
 //     ≥ 4,5:1, niente sotto i 14 px, nessuno scorrimento orizzontale;
 //  7  0 errori in console.
+//
+// Dalla 0.65.0 la Home è PER AREE (master DESIGN.md, «Home per aree»): le stesse
+// persone e gli stessi dati, ma ogni riquadro sta nella scheda della sua area,
+// al massimo tre righe per parte e poi «Altri N …›», titoli che non ripetono
+// l'area, e al telefono le stesse aree sopra le tessere. PREVISIONE 0.65.0:
+//  1  Capo Prova: scheda «Segnalazioni» (Che toccano a te · 11 con 3 righe e
+//     «Altre 8 segnalazioni», Che hai passato · 1, Aperte nei tuoi cantieri),
+//     poi scheda «Fatture» (Da validare · 1, Che hai girato · 2); riassunti
+//     «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri» e
+//     «1 da validare · 2 girate da te»;
+//  4  Operaio Tre: solo la scheda «Segnalazioni» con «Aperte nei tuoi
+//     cantieri»; niente «Niente tocca a te» (un'area ha qualcosa);
+//  5  telefono: le stesse schede sopra le tessere.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -151,7 +164,7 @@ module.exports = {
     const apriHome = async (t, attesi = []) => {
       await t.pagina.goto(`${app.indirizzo}/index.html#/home`);
       await t.pagina.reload();
-      await t.pagina.waitForSelector('.home-pc', { timeout: 20000 });
+      await t.pagina.waitForSelector('.home-aree', { timeout: 20000 });
       for (const sel of attesi) await t.pagina.waitForSelector(sel, { timeout: 20000 });
       await t.pagina.waitForTimeout(600);
     };
@@ -163,16 +176,16 @@ module.exports = {
           titolo: (s.querySelector('h2') || {}).textContent ? s.querySelector('h2').textContent.replace(/\s+/g, ' ').trim() : '',
           righe: [...s.querySelectorAll('.rie-riga, a.segn-riga')].map(r => r.innerText.replace(/\s+/g, ' ').trim()),
           tutte: s.querySelector('.rie-tutte') ? { testo: s.querySelector('.rie-tutte').textContent.trim(), href: s.querySelector('.rie-tutte').getAttribute('href') } : null,
-          colonna: s.closest('.home-colonna-tocca') ? 'sinistra' : (s.closest('.home-colonna-altro') ? 'destra' : ''),
+          area: s.closest('.area-scheda') ? s.closest('.area-scheda').dataset.area : '',
         };
       };
-      const home = document.querySelector('.home-pc');
       return {
-        due: home ? getComputedStyle(home).display === 'grid' : false,
+        aree: [...document.querySelectorAll('.area-scheda:not([hidden])')].map(a => ({
+          area: a.dataset.area, etichetta: a.querySelector('.area-etichetta').textContent.trim(), riassunto: a.querySelector('.area-riassunto').textContent.trim(),
+          parti: [...a.querySelectorAll('.in-cima > section')].map(x => x.id),
+        })),
         tocca: riq('#tocca-a-te'), fatture: riq('#fatture-da-validare'), passate: riq('#segnalazioni-passate'), girate: riq('#fatture-girate'),
         cantieri: riq('#aperte-nei-cantieri'), niente: riq('#tocca-a-te-vuoto'),
-        ordineSinistra: [...document.querySelectorAll('.home-colonna-tocca section')].map(s => s.id),
-        ordineDestra: [...document.querySelectorAll('.home-colonna-altro section')].map(s => s.id),
       };
     });
     const attendi = async (cond, ms = 15000) => {
@@ -221,27 +234,30 @@ module.exports = {
       registro.controlla('tre giri accettati dal server', giri.every(g => g.esito === 'ok'), JSON.stringify(giri.map(g => g.esito)));
 
       // --- 1 Capo Prova, con molte cose -----------------------------------------------
-      registro.titolo('1 Capo Prova a 1920: due colonne, «Tocca a te» con «Vedi tutte», le fatture, «Hai girato tu»');
+      registro.titolo('1 Capo Prova a 1920: le schede «Segnalazioni» e «Fatture», tre righe per parte');
       await apriHome(C, ['#tocca-a-te', '#fatture-da-validare', '#fatture-girate', '#segnalazioni-passate', '#aperte-nei-cantieri']);
       const c1 = await leggiHome(C);
       registro.dice('Capo', c1);
-      registro.controlla('due colonne', c1.due);
-      registro.controlla('«Segnalazioni che toccano a te» con 8 righe su 11 e «Vedi tutte» verso l\'elenco filtrato',
-        c1.tocca && c1.tocca.titolo === 'Segnalazioni che toccano a te · 11' && c1.tocca.righe.length === 8 && c1.tocca.tutte && c1.tocca.tutte.testo === 'Vedi tutte' && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.righe.length, c1.tocca.tutte]));
-      registro.controlla('a sinistra «Tocca a te», poi «Fatture da validare»', c1.ordineSinistra.join(',') === 'tocca-a-te,fatture-da-validare', c1.ordineSinistra.join(','));
-      registro.controlla('«Fatture da validare 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Fatture da validare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
-      registro.controlla('a destra «Segnalazioni che hai passato», «Fatture che hai girato», «Aperte nei tuoi cantieri»',
-        c1.ordineDestra.join(',') === 'segnalazioni-passate,fatture-girate,aperte-nei-cantieri', c1.ordineDestra.join(','));
-      registro.controlla('«Segnalazioni che hai passato 1», «tocca a Operaio Uno»',
-        c1.passate && c1.passate.titolo === 'Segnalazioni che hai passato · 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
-      registro.controlla('«Fatture che hai girato 2», tutte e due «girata a Operaio Uno», con «da oggi»',
-        c1.girate && c1.girate.titolo === 'Fatture che hai girato · 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
+      registro.controlla('due schede, in ordine: Segnalazioni, Fatture', c1.aree.map(a => a.area).join(',') === 'segnalazioni,fatture', JSON.stringify(c1.aree));
+      const [aS, aF] = c1.aree;
+      registro.controlla('scheda Segnalazioni: Che toccano a te, Che hai passato, Aperte nei tuoi cantieri', aS && aS.parti.join(',') === 'tocca-a-te,segnalazioni-passate,aperte-nei-cantieri', aS && aS.parti.join(','));
+      registro.controlla('scheda Fatture: Da validare, Che hai girato', aF && aF.parti.join(',') === 'fatture-da-validare,fatture-girate', aF && aF.parti.join(','));
+      registro.controlla('riassunto Segnalazioni «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri»', aS && aS.riassunto === '11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri', aS && aS.riassunto);
+      registro.controlla('riassunto Fatture «1 da validare · 2 girate da te»', aF && aF.riassunto === '1 da validare · 2 girate da te', aF && aF.riassunto);
+      registro.controlla('«Che toccano a te · 11» con 3 righe e «Altre 8 segnalazioni» verso l\'elenco filtrato',
+        c1.tocca && c1.tocca.titolo === 'Che toccano a te · 11' && c1.tocca.righe.length === 3 && c1.tocca.tutte && /^Altre 8 segnalazioni\s*›$/.test(c1.tocca.tutte.testo) && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.titolo, c1.tocca.righe.length, c1.tocca.tutte]));
+      registro.controlla('«Da validare · 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Da validare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
+      registro.controlla('«Che hai passato · 1», «tocca a Operaio Uno»',
+        c1.passate && c1.passate.titolo === 'Che hai passato · 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
+      registro.controlla('«Che hai girato · 2», tutte e due «girata a Operaio Uno», con «da oggi»',
+        c1.girate && c1.girate.titolo === 'Che hai girato · 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
+      registro.controlla('«Aperte nei tuoi cantieri · 12» con 2 cantieri', c1.cantieri && c1.cantieri.titolo === 'Aperte nei tuoi cantieri · 12', JSON.stringify(c1.cantieri));
       registro.controlla('niente «Niente tocca a te»', !c1.niente);
       // Ritocchi del Designer (09/12/2026): freccia all'altezza dell'età in tutte e
       // due le colonne; in «Aperte nei tuoi cantieri» un rientro solo col titolo.
       const misure = await C.pagina.evaluate(() => {
         const centro = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
-        const scarti = [...document.querySelectorAll('.home-pc a.segn-riga, .home-pc .rie-riga')].map(r => {
+        const scarti = [...document.querySelectorAll('.home-aree a.segn-riga, .home-aree .rie-riga')].map(r => {
           const f = r.querySelector('.segn-freccia, .rie-freccia');
           const a = r.querySelector('.segn-attesa, .rie-attesa');
           return f && a ? Math.round(Math.abs(centro(f) - centro(a))) : null;
@@ -264,7 +280,7 @@ module.exports = {
       await C.pagina.waitForSelector('#pc-gruppi', { timeout: 15000 });
       await C.pagina.waitForTimeout(300);
       const filtrate = await C.pagina.$$eval('#pc-gruppi a.segn-riga', l => l.length);
-      registro.controlla('«Vedi tutte» apre l\'elenco con «Tocca a te» acceso: 11 righe', filtrate === 11 && (await C.pagina.getAttribute('#pc-tocca', 'aria-pressed')) === 'true', String(filtrate));
+      registro.controlla('«Altre 8 segnalazioni» apre l\'elenco con «Tocca a te» acceso: 11 righe', filtrate === 11 && (await C.pagina.getAttribute('#pc-tocca', 'aria-pressed')) === 'true', String(filtrate));
 
       registro.titolo("1b «Vedi tutte» delle segnalazioni passate: l'elenco filtrato su «Passate da te»");
       const tutteHref = await C.pagina.evaluate(async () => {
@@ -275,7 +291,7 @@ module.exports = {
         const a = d.querySelector('.rie-tutte');
         return a ? `${a.textContent.trim()} ${a.getAttribute('href')}` : '';
       });
-      registro.controlla('con 9 passate: «Vedi tutte» verso #/segnalazioni/cantiere?c=&passate=me', tutteHref === 'Vedi tutte #/segnalazioni/cantiere?c=&passate=me', tutteHref);
+      registro.controlla('con 9 passate: «Altre 6 segnalazioni ›» verso #/segnalazioni/cantiere?c=&passate=me', /^Altre 6 segnalazioni\s*› #\/segnalazioni\/cantiere\?c=&passate=me$/.test(tutteHref), tutteHref);
       await C.pagina.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=&passate=me`);
       await C.pagina.waitForSelector('#pc-passate', { timeout: 15000 });
       await C.pagina.waitForTimeout(300);
@@ -296,7 +312,7 @@ module.exports = {
       registro.controlla('«Tocca a te» spegne «Passate da te»: 11 righe', dopoTocca.righe === 11 && dopoTocca.passate === 'false', JSON.stringify(dopoTocca));
 
       // --- 2 Operaio Uno ------------------------------------------------------------
-      registro.titolo('2 Operaio Uno: la sua segnalazione, le sue 2 fatture, niente «Fatture che hai girato»');
+      registro.titolo('2 Operaio Uno: la sua segnalazione, le sue 2 fatture, niente «Che hai girato»');
       await apriHome(U, ['#tocca-a-te', '#fatture-da-validare']);
       // Una richiesta per ogni apertura della Home (le due zone delle fatture ne
       // fanno una sola): si conta su un caricamento solo.
@@ -307,7 +323,7 @@ module.exports = {
       const u1 = await leggiHome(U);
       registro.dice('Uno', u1);
       registro.controlla('«Tocca a te» con la segnalazione passata da Capo Prova', u1.tocca && u1.tocca.righe.length === 1 && /Piastrella da sostituire/.test(u1.tocca.righe[0]), JSON.stringify(u1.tocca));
-      registro.controlla('«Fatture da validare 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Fatture da validare · 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
+      registro.controlla('«Da validare · 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Da validare · 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
       registro.controlla('niente «Fatture che hai girato» e niente «Segnalazioni che hai passato»', !u1.girate && !u1.passate);
       const suoi = daValidare.slice(richiestePrima).filter(x => x.impronta === U.impronta);
       registro.controlla('una sola richiesta `da-validare` per la Home, e il server gli ha dato solo le sue girate',
@@ -323,8 +339,8 @@ module.exports = {
       registro.controlla('passaggio accettato', passo.stato === 200, JSON.stringify(passo));
       await apriHome(U, ['#segnalazioni-passate']);
       const u2 = await leggiHome(U);
-      registro.controlla('in Home di Uno: «Segnalazioni che hai passato 1», «tocca a Operaio Due»; niente più in «Tocca a te»',
-        u2.passate && u2.passate.titolo === 'Segnalazioni che hai passato · 1' && /tocca a Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
+      registro.controlla('in Home di Uno: «Che hai passato · 1», «tocca a Operaio Due»; niente più in «Che toccano a te»',
+        u2.passate && u2.passate.titolo === 'Che hai passato · 1' && /tocca a Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
       // La Home di Capo rilegge l'elenco solo dopo un minuto: si ricarica la pagina.
       await C.pagina.evaluate(() => sessionStorage.clear());
       const c3ok = await attendi(async () => {
@@ -334,33 +350,37 @@ module.exports = {
       registro.controlla('in Home di Capo Prova la segnalazione non è più fra quelle passate da lui', c3ok);
 
       // --- 4 Operaio Tre, con niente --------------------------------------------------
-      registro.titolo('4 Operaio Tre: «Niente tocca a te» e «Aperte nei tuoi cantieri»');
+      registro.titolo('4 Operaio Tre: la sola scheda «Segnalazioni», con «Aperte nei tuoi cantieri»');
       const T = await dispositivo('Operaio Tre', PC);
-      await apriHome(T, ['#tocca-a-te-vuoto', '#aperte-nei-cantieri']);
+      await apriHome(T, ['#aperte-nei-cantieri']);
       const t1 = await leggiHome(T);
       registro.dice('Tre', t1);
-      registro.controlla('«Niente tocca a te» a sinistra, «Aperte nei tuoi cantieri» a destra, nient\'altro',
-        t1.niente && t1.niente.titolo === 'Niente tocca a te' && t1.niente.colonna === 'sinistra' && t1.cantieri && t1.cantieri.colonna === 'destra'
+      registro.controlla('una scheda sola, Segnalazioni, con «Aperte nei tuoi cantieri»; niente «Niente tocca a te» (un\'area ha qualcosa)',
+        !t1.niente && t1.aree.length === 1 && t1.cantieri && t1.cantieri.area === 'segnalazioni'
         && !t1.tocca && !t1.fatture && !t1.passate && !t1.girate, JSON.stringify(t1));
       await guarda(T, '02-niente', 1920, 1080);
       await guarda(T, '02-niente', 1536, 864);
 
       // --- 5 Telefono -------------------------------------------------------------------
-      registro.titolo('5 Telefono 390 di Capo Prova: la Home non cambia');
+      registro.titolo('5 Telefono 390 di Capo Prova: le stesse aree, sopra le tessere');
       const CT = await dispositivo('Capo Prova', TELEFONO, { amministra: true });
       const primaTel = daValidare.filter(x => x.impronta === CT.impronta).length;
       await CT.pagina.goto(`${app.indirizzo}/index.html#/home`);
       await CT.pagina.reload();
       await CT.pagina.waitForSelector('.griglia-moduli .tessera', { timeout: 20000 });
       await CT.pagina.waitForTimeout(1200);
+      await CT.pagina.waitForSelector('#fatture-da-validare', { timeout: 20000 });
       const tel = await CT.pagina.evaluate(() => ({
+        aree: [...document.querySelectorAll('.area-scheda:not([hidden])')].map(a => a.dataset.area).join(','),
+        sopra: (() => { const a = document.querySelector('.area-scheda:not([hidden])'); const g = document.querySelector('.griglia-moduli'); return Boolean(a && g && a.getBoundingClientRect().bottom <= g.getBoundingClientRect().top); })(),
         tessere: document.querySelectorAll('.griglia-moduli .tessera').length,
         riepilogo: document.querySelectorAll('#fatture-da-validare, #fatture-girate, #segnalazioni-passate, #aperte-nei-cantieri, #tocca-a-te-vuoto').length,
         tocca: document.querySelectorAll('#tocca-a-te').length,
       }));
       const richiesteTel = daValidare.filter(x => x.impronta === CT.impronta).length - primaTel;
-      registro.controlla('390: le tessere, «Tocca a te» come prima, nessun riquadro del riepilogo', tel.tessere >= 2 && tel.tocca === 1 && tel.riepilogo === 0, JSON.stringify(tel));
-      registro.controlla('390: nessuna richiesta `da-validare` dalla Home', richiesteTel === 0, String(richiesteTel));
+      registro.controlla('390: le schede Segnalazioni e Fatture sopra le tessere, coi loro riquadri', tel.aree === 'segnalazioni,fatture' && tel.sopra && tel.tessere >= 2 && tel.tocca === 1 && tel.riepilogo >= 3, JSON.stringify(tel));
+      registro.controlla('390: una richiesta `da-validare` dalla Home (le due parti delle fatture ne fanno una)', richiesteTel === 1, String(richiesteTel));
+      await guarda(CT, '03-telefono', 360, 780);
 
       // --- 6 Console ----------------------------------------------------------------------
       const errori = tutti.flatMap(t => t.errori || []);

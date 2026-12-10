@@ -1,46 +1,84 @@
-// Home/launcher della shell: una tessera per modulo.
+// Home/launcher della shell.
 //
 // Dalla 0.43.0 un modulo può dichiarare `inCima(el)`: la home gli dà un
-// riquadro sopra le tessere, e il modulo ci disegna quello che chi apre l'app
-// deve vedere subito — oggi «Tocca a te» delle Segnalazioni. Il modulo decide
-// se disegnare qualcosa: senza niente da dire il riquadro resta vuoto e la
-// home è quella di prima. La shell non sa cosa ci finisce dentro.
+// riquadro e il modulo ci disegna quello che chi apre l'app deve vedere subito.
+// Il modulo decide se disegnare qualcosa; la shell non sa cosa ci finisce dentro.
 //
 // Dalla 0.63.0 (consegna §11) la Home da PC è il RIEPILOGO della persona, in
-// tre zone (vedi sotto, «Il riepilogo da PC»). Il telefono non cambia.
+// tre zone (vedi sotto). Dalla 0.65.0 la Home è PER AREE, da PC e al telefono
+// (Francesco, 10/12/2026 alle 17:3x: «B · una scheda per area», colori «Sì,
+// come proposti»; forma nel master DESIGN.md, «Home per aree»): ogni area è un
+// riquadro solo, con la fascia e l'etichetta nel suo colore, e dentro le parti
+// che i moduli disegnano. Un'area che per la persona non ha niente non si
+// mostra; se nessuna ha niente, «Niente tocca a te».
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
 import { riquadroGiriHome } from './giri.js';
 
-// --- Il riepilogo da PC (dalla 0.63.0) -------------------------------------------
-// Francesco, 09/12/2026: «visto che da PC abbiamo un sacco di spazio nella home,
-// ci starebbe che oltre alle segnalazioni aperte, mi elencasse anche le fatture
-// … un riepilogo della mia situazione»; «le fatture che mi hanno girato, le
-// segnalazioni che mi hanno girato, le fatture che ho girato io a qualcuno, le
-// segnalazioni che ho girato io a qualcuno».
-//
-// Le ZONE, nell'ordine:
+// --- Le zone dei moduli (dalla 0.63.0) ----------------------------------------------
+// Francesco, 09/12/2026: «un riepilogo della mia situazione».
 //   - 'tocca'    ciò che aspetta un'azione della persona;
 //   - 'girato'   ciò che ha passato o girato ad altri, ancora aperto;
 //   - 'cantieri' «Aperte nei tuoi cantieri».
-// Un modulo che ha qualcosa da dire in Home da PC dichiara `zoneDaPc` (le zone
-// in cui disegna) e `inCima(el, { pc: true, zona })`: la shell gli dà un
-// riquadro per zona e non sa cosa ci finisce dentro, come prima. `inCima`
-// risponde `true` se il modulo è in uso per la persona (anche quando non ha
-// niente da mostrare): serve a dire «Niente tocca a te» invece di «Scegli un
-// modulo». Il modulo legge dalle SUE funzioni, con i filtri e i permessi che il
-// server applica già nel modulo: la Home non ha dati suoi e non mostra niente
-// che la persona non vedrebbe aprendo il modulo (§11, punti 3 e 4).
-// Un modulo con `inCima` e senza `zoneDaPc` disegna in 'tocca', come prima.
-//
-// Sotto, i pezzi comuni ai riquadri: il riquadro con titolo, numero, al massimo
-// MASSIME_RIGHE righe e «Vedi tutte»; la frase dei giorni. Il SAL, quando
-// arriva, dichiara le sue zone e usa gli stessi pezzi.
+// Un modulo che ha qualcosa da dire in Home dichiara `zoneDaPc` (le zone in cui
+// disegna) e `inCima(el, { pc: true, zona, area })`: la shell gli dà un
+// contenitore per zona, dentro la scheda della sua area, nell'ordine delle
+// zone. `inCima` risponde `true` se il modulo è in uso per la persona (anche
+// quando non ha niente da mostrare): serve a dire «Niente tocca a te» invece di
+// «Scegli un modulo». Il modulo legge dalle SUE funzioni, con i filtri e i
+// permessi che il server applica già nel modulo: la Home non ha dati suoi e non
+// mostra niente che la persona non vedrebbe aprendo il modulo (§11, punti 3 e 4).
+// Un modulo con `inCima` e senza `zoneDaPc` disegna in 'tocca'.
+// `pc: true` vuol dire «la Home riepilogo», anche al telefono dalla 0.65.0.
 export const ZONE = ['tocca', 'girato', 'cantieri'];
 
-// §11, punto 2: «al massimo 5-8 righe, ordinate per la più vecchia o la più
-// urgente, e un “vedi tutte” che apre il modulo già filtrato».
-export const MASSIME_RIGHE = 8;
+// Master, «Home per aree»: «Al massimo tre righe per parte, poi “Altri N …›”».
+export const MASSIME_RIGHE = 3;
+
+// --- Le aree (dalla 0.65.0) -----------------------------------------------------------
+// Ordine fisso (master: «SAL; Segnalazioni; Fatture; Giri; le altre quando
+// arrivano»). Il colore viene dalle serie dei grafici (`c1`…`c5`, variabili
+// --area-c1… in guscio.css): non è mai l'unico segnale, c'è sempre il nome.
+// Magazzino (c5) entra quando il suo modulo disegna in Home: oggi non lo fa.
+export const AREE = [
+  { id: 'sal', nome: 'SAL', colore: 'c4', moduli: ['sal'] },
+  { id: 'segnalazioni', nome: 'Segnalazioni', colore: 'c3', moduli: ['segnalazioni'] },
+  { id: 'fatture', nome: 'Fatture', colore: 'c2', moduli: ['stato-fatture'] },
+  { id: 'giri', nome: 'Giri', colore: 'c1', moduli: ['giri'] },
+  { id: 'magazzino', nome: 'Magazzino', colore: 'c5', moduli: ['magazzino'] },
+];
+const areaDi = modulo => AREE.find(a => a.moduli.includes(modulo.id)) || null;
+
+// Il riassunto accanto all'etichetta («4 SAL da guardare · 2 righe sospese»):
+// una frase per parte, dal numero che la parte mostra nel titolo. La parte può
+// dare la sua frase con `data-riassunto` (lo fa il riquadro «Giri»); se no si
+// guarda il suo id; se l'id non è noto, il titolo stesso col numero.
+const pl = (n, uno, piu) => (n === 1 ? uno : piu);
+const FRASI_PARTI = {
+  'sal-tocca': n => `${n} SAL da guardare`,
+  'sal-sospese-home': n => `${n} ${pl(n, 'riga sospesa', 'righe sospese')}`,
+  'sal-girati': n => `${n} ${pl(n, 'girato', 'girati')} da te`,
+  'tocca-a-te': n => `${n} ${pl(n, 'tocca', 'toccano')} a te`,
+  'segnalazioni-passate': n => `${n} ${pl(n, 'passata', 'passate')} da te`,
+  'aperte-nei-cantieri': n => `${n} ${pl(n, 'aperta', 'aperte')} nei tuoi cantieri`,
+  'fatture-da-validare': n => `${n} da validare`,
+  'fatture-girate': n => `${n} ${pl(n, 'girata', 'girate')} da te`,
+};
+function numeroDellaParte(parte) {
+  if (parte.dataset.numero) return Number(parte.dataset.numero);
+  const c = parte.querySelector('.rie-conta, .segn-conta-testo');
+  const n = c ? parseInt(c.textContent, 10) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+export function fraseDellaParte(parte) {
+  if (parte.dataset.riassunto) return parte.dataset.riassunto;
+  const n = numeroDellaParte(parte);
+  if (n === null) return '';
+  const f = FRASI_PARTI[parte.id];
+  if (f) return f(n);
+  const h = parte.querySelector('h2');
+  return h ? h.textContent.trim() : '';
+}
 
 // Giorni interi fra una data (ISO, o 14 cifre AAAAMMGGHHMMSS) e oggi, contati
 // sul calendario del PC; null se la data non si legge.
@@ -73,24 +111,31 @@ export function livelloAttesa(giorni) {
   return 'normale';
 }
 
-// Un riquadro del riepilogo. `righe`: [{ href | chiave, titolo, sotto, giorni }]
-// già ordinate; se sono più di MASSIME_RIGHE se ne mostrano le prime e
-// «Vedi tutte (N)» porta a `tutte` (l'indirizzo del modulo già filtrato).
-// Una riga con `chiave` e senza `href` è un pulsante: il modulo ci collega
-// l'apertura (data-chiave), come fa nelle sue pagine. Senza righe: niente.
-// «Vedi tutte» senza numero, che c'è già nel titolo; per i conteggi del SAL
-// «Vedi tutti» (`tutteTesto`). Testi del Designer, 09/12/2026 20:46.
-// Dalla 0.64.0 (Home da PC allargata, Designer 10/12/2026 10:35):
-//   - il numero sta nel titolo dopo il «·» («Decisioni da prendere · 5»): il
-//     tondo resta solo nella barra dei moduli;
-//   - `sempreTutte`: «Vedi tutte» anche con poche righe (il modulo ha altro);
-//   - una riga può avere `sopra` (la riga piccola sopra il titolo), `attesa`
-//     e `livello` al posto dei giorni (la scadenza delle Decisioni),
-//     `riservata` (il lucchetto e la parola) prima del `sotto`.
+// «Altri 2 SAL», «Altre 3 fatture»: il genere da «Vedi tutti» / «Vedi tutte»,
+// il nome da `altri` o dalla prima parola del titolo («SAL che toccano a te»
+// → SAL, «Decisioni da prendere» → decisioni).
+export function fraseAltri(n, { titolo = '', tutteTesto = 'Vedi tutte', altri = '' } = {}) {
+  const maschile = /tutti\b/i.test(tutteTesto);
+  const prima = String(titolo).trim().split(/\s+/)[0] || '';
+  const nome = altri || (prima && prima === prima.toUpperCase() ? prima : prima.toLowerCase());
+  return `${maschile ? 'Altri' : 'Altre'} ${n}${nome ? ` ${nome}` : ''}`;
+}
+
+// Un riquadro (una parte di un'area). `righe`: [{ href | chiave, titolo, sotto,
+// giorni }] già ordinate; se sono più di MASSIME_RIGHE se ne mostrano le prime
+// e la riga «Altri N …›» porta a `tutte` (il modulo già filtrato). Una riga con
+// `chiave` e senza `href` è un pulsante: il modulo ci collega l'apertura
+// (data-chiave). Senza righe: niente.
+// Dalla 0.64.0: il numero nel titolo dopo il «·»; `sempreTutte` mette «Vedi
+// tutte» anche con poche righe; una riga può avere `sopra`, `attesa` e
+// `livello` al posto dei giorni, `riservata`.
 const LUCCHETTO_HOME = '<svg class="rie-lucchetto" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 'Vedi tutte', sempreTutte = false }) {
+export function riquadroRiepilogo({
+  id, titolo, righe, tutte = '', tutteTesto = 'Vedi tutte', sempreTutte = false, altri = '',
+}) {
   if (!righe || righe.length === 0) return '';
   const visibili = righe.slice(0, MASSIME_RIGHE);
+  const resto = righe.length - visibili.length;
   const riga = r => {
     const livello = r.livello || livelloAttesa(r.giorni);
     const attesa = r.attesa || fraseGiorni(r.giorni);
@@ -108,18 +153,22 @@ export function riquadroRiepilogo({ id, titolo, righe, tutte = '', tutteTesto = 
       ? `<li><a class="rie-riga rie-${livello}" href="${scappaHtml(r.href)}" data-attesa="${livello}">${dentro}</a></li>`
       : `<li><button type="button" class="rie-riga rie-${livello}" data-attesa="${livello}" data-chiave="${scappaHtml(r.chiave || '')}">${dentro}</button></li>`;
   };
+  let piede = '';
+  if (tutte && resto > 0) {
+    piede = `<a class="rie-tutte rie-altri" href="${scappaHtml(tutte)}"><span>${scappaHtml(fraseAltri(resto, { titolo, tutteTesto, altri }))}</span><span class="rie-freccia" aria-hidden="true">›</span></a>`;
+  } else if (tutte && sempreTutte) {
+    piede = `<a class="rie-tutte" href="${scappaHtml(tutte)}">${scappaHtml(tutteTesto)}</a>`;
+  }
   return `
     <section class="rie-riquadro" id="${scappaHtml(id)}">
-      <div class="rie-testa"><h2>${scappaHtml(titolo)} · <span class="rie-conta">${righe.length}</span></h2></div>
+      <div class="rie-testa"><h2>${scappaHtml(titolo)} <span class="rie-punto">·</span> <span class="rie-conta">${righe.length}</span></h2></div>
       <ul class="rie-elenco">${visibili.map(riga).join('')}</ul>
-      ${(sempreTutte || righe.length > visibili.length) && tutte ? `<a class="rie-tutte" href="${scappaHtml(tutte)}">${scappaHtml(tutteTesto)}</a>` : ''}
+      ${piede}
     </section>`;
 }
 
-// «Niente tocca a te» (dalla 0.54.0 lo disegnava il modulo Segnalazioni; dalla
-// 0.63.0 la zona «Tocca a te» raccoglie più moduli, e il riquadro lo mette la
-// shell quando nessuno ha niente in quella zona). Piccolo, alto quanto il suo
-// contenuto, con la spunta disegnata e la parola: il colore non è l'unico segno.
+// «Niente tocca a te»: piccolo, con la spunta disegnata e la parola (il colore
+// non è l'unico segno). Lo mette la shell quando nessuna area ha niente.
 function riquadroNienteToccaATe() {
   return `
     <section class="segn-tocca segn-niente rie-niente" id="tocca-a-te-vuoto">
@@ -129,9 +178,8 @@ function riquadroNienteToccaATe() {
 }
 
 // Dalla 0.50.0 un modulo può dichiarare `visibile()`: se risponde falso, la
-// tessera non c'è (lo Stato fatture, che vede solo chi è abilitato). Anche qui
-// la shell chiede al descrittore e non sa perché; un modulo che sbaglia nella
-// risposta resta nascosto, non toglie la home agli altri.
+// tessera non c'è. Un modulo che sbaglia nella risposta resta nascosto, non
+// toglie la home agli altri.
 const sicuro = modulo => {
   if (typeof modulo.visibile !== 'function') return true;
   try {
@@ -141,85 +189,95 @@ const sicuro = modulo => {
   }
 };
 
-// L'ordine dei riquadri in «Tocca a te» (Designer, 10/12/2026 10:35, schizzo
-// della Home allargata): Decisioni, SAL, Segnalazioni, Fatture; poi gli altri
-// nell'ordine della barra. Nelle altre zone resta l'ordine della barra.
-export const ORDINE_TOCCA = ['decisioni', 'sal', 'segnalazioni', 'stato-fatture'];
-const postoInTocca = m => (ORDINE_TOCCA.includes(m.id) ? ORDINE_TOCCA.indexOf(m.id) : ORDINE_TOCCA.length);
 const zoneDi = modulo => (Array.isArray(modulo.zoneDaPc) ? modulo.zoneDaPc.filter(z => ZONE.includes(z)) : ['tocca']);
+const contenitore = (m, zona) => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-zona="${zona}" data-pc="1"></div>`;
 
-function vistaHomePc(el, inCima) {
-  el.classList.add('vista-larga', 'vista-scorre');
-  // Due colonne quando c'è posto (guscio.css): a sinistra «Tocca a te», a
-  // destra «Hai girato tu» e «Aperte nei tuoi cantieri». Con la finestra
-  // stretta le colonne si impilano nello stesso ordine.
-  const contenitori = zona => inCima.filter(m => zoneDi(m).includes(zona))
-    .map((m, i) => ({ m, i })).sort((a, b) => (zona === 'tocca' ? postoInTocca(a.m) - postoInTocca(b.m) : 0) || a.i - b.i).map(x => x.m)
-    .map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-zona="${zona}" data-pc="1"></div>`).join('');
+// Le schede delle aree. I moduli che non stanno in nessuna area (oggi le
+// Decisioni, che non sono un'area: chiedono la parola di chi decide su tutte)
+// restano in cima, coi loro riquadri di sempre.
+function htmlAree(inCima) {
+  const fuori = inCima.filter(m => !areaDi(m));
+  const inTesta = fuori.map(m => zoneDi(m).map(z => contenitore(m, z)).join('')).join('');
+  const schede = AREE.map(a => {
+    const moduli = inCima.filter(m => a.moduli.includes(m.id));
+    if (moduli.length === 0) return '';
+    const parti = ZONE.flatMap(z => moduli.filter(m => zoneDi(m).includes(z)).map(m => contenitore(m, z))).join('');
+    return `
+      <section class="area-scheda area-${a.colore}" data-area="${a.id}" aria-labelledby="area-${a.id}-nome" hidden>
+        <div class="area-testa">
+          <span class="area-etichetta" id="area-${a.id}-nome">${scappaHtml(a.nome)}</span>
+          <span class="area-riassunto"></span>
+        </div>
+        ${parti}
+      </section>`;
+  }).join('');
+  return { inTesta, schede };
+}
+
+// Da PC il contenitore porta anche `home-pc`, il nome di sempre (lo cercano i
+// collaudi che aprono la Home da PC prima di andare altrove).
+function vistaHomeAree(el, inCima, { tessere = '' } = {}) {
+  const { inTesta, schede } = htmlAree(inCima);
   el.innerHTML = `
-    <div class="home-pc">
-      <div class="home-colonna home-colonna-tocca" data-zona="tocca">
-        ${contenitori('tocca')}
-        <div class="home-niente" id="home-niente"></div>
-      </div>
-      <div class="home-colonna home-colonna-altro">
-        <div class="home-zona" data-zona="girato">${contenitori('girato')}</div>
-        <div class="home-zona" data-zona="cantieri">${contenitori('cantieri')}</div>
-      </div>
-      <p class="tenue home-pc-vuota" id="home-pc-vuota">Scegli un modulo dalla barra a sinistra.</p>
-    </div>`;
-  const contenitore = el.querySelector('.home-pc');
-  const riquadri = [...el.querySelectorAll('.in-cima')];
+    <div class="home-aree ${tessere ? 'home-aree-telefono' : 'home-pc'}">
+      <div class="home-fuori-area">${inTesta}</div>
+      ${schede}
+      <div class="home-niente" id="home-niente"></div>
+      ${tessere ? '' : '<p class="tenue home-pc-vuota" id="home-pc-vuota">Scegli un modulo dalla barra a sinistra.</p>'}
+    </div>
+    ${tessere}`;
+  const casa = el.querySelector('.home-aree');
+  const riquadri = [...el.querySelectorAll('.home-aree .in-cima')];
   const pieno = r => r.innerHTML.trim() !== '';
   const niente = el.querySelector('#home-niente');
-  // La riga «Scegli un modulo» e «Niente tocca a te» compaiono solo quando
-  // TUTTI i moduli hanno risposto: mentre leggono non si mostra una frase che
-  // fra un attimo sarebbe falsa (revisore, 0.54.0). Se poi un modulo disegna o
-  // svuota il suo riquadro, le frasi seguono.
+  // «Niente tocca a te» e «Scegli un modulo» compaiono solo quando TUTTI i
+  // moduli hanno risposto: mentre leggono non si mostra una frase che fra un
+  // attimo sarebbe falsa (revisore, 0.54.0).
   let risposto = false;
   let inUso = false;
   const guarda = () => {
-    const tocca = riquadri.filter(r => r.dataset.zona === 'tocca');
-    const altri = riquadri.filter(r => r.dataset.zona !== 'tocca');
-    const nienteInTocca = risposto && !tocca.some(pieno);
-    // «Niente tocca a te» se almeno un modulo è in uso per la persona (o ha
-    // disegnato altrove); se nessuno lo è, la riga che rimanda alla barra.
-    const serveNiente = nienteInTocca && (inUso || altri.some(pieno));
+    for (const scheda of el.querySelectorAll('.area-scheda')) {
+      const parti = [...scheda.querySelectorAll('.in-cima')].filter(pieno);
+      scheda.hidden = parti.length === 0;
+      const frasi = parti.flatMap(p => [...p.children].filter(x => x.tagName === 'SECTION')).map(fraseDellaParte).filter(Boolean);
+      const testo = frasi.join(' · ');
+      const dove = scheda.querySelector('.area-riassunto');
+      if (dove.textContent !== testo) dove.textContent = testo;
+    }
+    const qualcosa = riquadri.some(pieno);
+    const serveNiente = risposto && !qualcosa && inUso;
     if (serveNiente && !niente.innerHTML) niente.innerHTML = riquadroNienteToccaATe();
     if (!serveNiente && niente.innerHTML) niente.innerHTML = '';
-    contenitore.classList.toggle('senza-niente', risposto && !riquadri.some(pieno) && !serveNiente);
-    // Una colonna sola se l'altra è vuota: lo spazio non resta bianco a metà.
-    const destra = altri.some(pieno);
-    const sinistra = tocca.some(pieno) || serveNiente;
-    contenitore.classList.toggle('home-due-colonne', destra && sinistra);
-    contenitore.classList.toggle('home-solo-destra', destra && !sinistra);
+    casa.classList.toggle('senza-niente', risposto && !qualcosa && !serveNiente);
   };
   const chiamate = [];
   for (const riquadro of riquadri) {
     const modulo = inCima.find(m => m.id === riquadro.dataset.modulo);
+    const area = areaDi(modulo);
     new MutationObserver(guarda).observe(riquadro, { childList: true, subtree: true });
     chiamate.push(Promise.resolve()
-      .then(() => modulo.inCima(riquadro, { pc: true, zona: riquadro.dataset.zona }))
+      .then(() => modulo.inCima(riquadro, { pc: true, telefono: Boolean(tessere), zona: riquadro.dataset.zona, area: area ? area.id : '' }))
       .then(r => { if (r === true) inUso = true; })
       .catch(() => { riquadro.innerHTML = ''; }));
   }
+  guarda();
   Promise.allSettled(chiamate).then(() => { risposto = true; guarda(); });
 }
 
 export function vistaHome(el, tuttiIModuli) {
   const moduli = tuttiIModuli.filter(sicuro);
-  const inCima = moduli.filter(m => typeof m.inCima === 'function');
-  // Da PC (dalla 0.54.0, decisione di Francesco del 06/12/2026: «perchè ho due
-  // volte i moduli, non ha senso»): niente tessere e niente titolo «Moduli», che
-  // stanno già nella barra laterale. Dalla 0.63.0 il riepilogo (sopra). Se
-  // nessun modulo ha niente da dire, una riga rimanda alla barra: la pagina non
-  // resta bianca.
+  // Lo stato dei giri non è un modulo (core/giri.js), ma alla Home si presenta
+  // come un modulo che disegna nell'area «Giri», per chi amministra.
+  const inCima = [...moduli.filter(m => typeof m.inCima === 'function'), riquadroGiriHome];
+  // Da PC (dalla 0.54.0, Francesco, 06/12/2026: «perchè ho due volte i moduli,
+  // non ha senso»): niente tessere, i moduli stanno nella barra laterale.
   if (daPc()) {
-    // Dalla 0.64.0 anche lo stato dei giri, per chi amministra (core/giri.js):
-    // non è un modulo, ma alla Home si presenta come un modulo che disegna a destra.
-    vistaHomePc(el, [...inCima, riquadroGiriHome]);
+    el.classList.add('vista-larga', 'vista-scorre');
+    vistaHomeAree(el, inCima);
     return;
   }
+  // Al telefono (dalla 0.65.0, master «Home per aree»: «le stesse aree, una
+  // sotto l'altra, sopra le tessere dei moduli»).
   const tessere = moduli.map(modulo => `
     <a class="tessera" href="#/${modulo.id}">
       <span class="icona" aria-hidden="true">${modulo.icona}</span>
@@ -228,17 +286,8 @@ export function vistaHome(el, tuttiIModuli) {
       </span>
     </a>
   `).join('');
-  // Al telefono (§11, punto 6: «Nella versione mobile invece rimane solo
-  // l'elenco moduli») solo i moduli che disegnano in 'tocca', come prima.
-  const sulTelefono = inCima.filter(m => zoneDi(m).includes('tocca'));
-  el.innerHTML = `
-    ${sulTelefono.map(m => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
-    <h2 class="tenue" style="margin:4px 4px 12px">Moduli</h2>
-    <nav class="griglia-moduli">${tessere}</nav>
-  `;
-  for (const modulo of sulTelefono) {
-    const riquadro = el.querySelector(`.in-cima[data-modulo="${modulo.id}"]`);
-    // Un modulo che sbaglia qui non deve togliere la home a nessuno.
-    Promise.resolve().then(() => modulo.inCima(riquadro)).catch(() => { riquadro.innerHTML = ''; });
-  }
+  vistaHomeAree(el, inCima, {
+    tessere: `<h2 class="tenue" style="margin:4px 4px 12px">Moduli</h2>
+    <nav class="griglia-moduli">${tessere}</nav>`,
+  });
 }

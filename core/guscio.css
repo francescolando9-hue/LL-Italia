@@ -141,114 +141,223 @@
   .guscio .vista.vista-larga:not(.vista-scorre) > .conferma-fatto,
   .guscio .vista.vista-larga:not(.vista-scorre) > .non-collegato,
   .guscio .vista.vista-larga:not(.vista-scorre) > .barra-indietro { flex: none; }
-  /* 72 ch di testo più i margini interni dei riquadri (16 + 16 e i 12 del filo
-     d'urgenza = 44 px): le righe restano entro 72 caratteri. */
-  .home-pc {
-    max-width: calc(72ch + 44px);
-    margin: 0 auto;
-  }
-  /* Dalla 0.63.0 (consegna §11) il riepilogo: con qualcosa in tutte e due le
-     colonne e il posto per due colonne da 72 ch (più il passo di 24 px), «Tocca
-     a te» a sinistra e «Hai girato tu» con «Aperte nei tuoi cantieri» a destra.
-     Altrimenti una colonna sola, come prima. */
-  .home-pc.home-due-colonne {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, calc(72ch + 44px)));
-    gap: 0 24px;
-    justify-content: center;
-    align-items: start;
-    max-width: none;
-  }
-  .home-pc.home-due-colonne > .home-pc-vuota { grid-column: 1 / -1; }
-  .home-pc.home-solo-destra .home-colonna-tocca { display: none; }
-  .home-pc .in-cima:empty, .home-pc .home-niente:empty { display: none; }
-  .home-pc .in-cima > section, .home-pc .home-niente > section { margin: 0 0 24px; }
-  .home-pc-vuota { display: none; margin: 8px 4px; }
-  .home-pc.senza-niente .home-pc-vuota { display: block; }
-  .rie-niente { display: flex; align-items: center; gap: 12px; padding: 16px; }
-  .rie-niente .segn-niente-spunta { flex: none; display: block; color: var(--app-ok); }
-  .rie-niente h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
-  @media (max-width: 1599px) {
-    /* Sotto i 1600 px due colonne da 72 ch non ci stanno accanto alla barra:
-       una colonna, «Tocca a te» in cima. */
-    .home-pc.home-due-colonne { display: block; max-width: calc(72ch + 44px); }
-  }
-
-  /* I riquadri del riepilogo: lo stesso disegno di «Tocca a te» delle
-     Segnalazioni da PC, rinnovo «Ordine quieto» della 0.62.0 (C7, C9, C10,
-     C13, C14, H3-H5): testata su app-scheda alta almeno 64, titolo 19/600,
-     contatore da 26; righe alte almeno 72 con imbottitura 12 20, titolo 17/600
-     su una riga, sotto 15 app-testo-2; la barra dell'attesa a filo del bordo;
-     l'età normale è testo, la pillola solo per ciò che chiede. */
-  .rie-riquadro, .rie-niente {
-    background: var(--app-scheda);
-    border: 1px solid var(--app-bordo-scheda, var(--bordo));
-    border-radius: var(--raggio);
-    overflow: hidden;
-  }
-  .rie-testa {
-    display: flex; flex-direction: column; justify-content: center;
-    min-height: 64px; padding: 16px 20px; background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio);
-  }
-  .rie-testa h2 { margin: 0; font-size: 19px; line-height: 1.3; font-weight: 600; display: flex; align-items: center; gap: 12px; }
-  /* Dalla 0.64.0 il numero è testo dopo il «·», non più il tondo. */
-  .rie-testa h2 { display: block; }
-  .rie-conta { font: inherit; }
-  .rie-elenco { margin: 0; padding: 0; list-style: none; }
-  .rie-elenco li + li { border-top: 1px solid var(--app-divisorio); }
-  .rie-riga {
-    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px;
-    padding: 12px 20px; position: relative; text-align: left;
-    background: none; border: 0; color: inherit; font: inherit; text-decoration: none; cursor: pointer;
-  }
-  .rie-riga::before {
-    content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0;
-    background: var(--app-bordo-scheda, var(--bordo));
-  }
-  .rie-attenzione::before { background: var(--app-attesa); }
-  .rie-ferma::before { background: var(--app-errore); }
-  .rie-corpo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .rie-titolo { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; font-weight: 600; }
-  .rie-sotto { font-size: 15px; color: var(--app-testo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rie-attesa { flex: none; font-size: 15px; color: var(--app-testo-2); }
-  .rie-sopra { font-size: 15px; color: var(--app-testo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rie-riservata { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; }
-  .rie-lucchetto { flex: none; }
-  .rie-attenzione .rie-attesa, .rie-ferma .rie-attesa {
-    min-height: 28px; padding: 2px 10px; border-radius: 999px; background: var(--app-scheda);
-    color: var(--app-testo); border: 2px solid var(--app-attesa); font-weight: 600;
-    display: inline-flex; align-items: center;
-  }
-  .rie-ferma .rie-attesa { border-color: var(--app-errore); }
-  .rie-freccia { flex: none; font-size: 24px; color: var(--app-testo-2); }
-  .rie-riga:hover .rie-titolo, .rie-riga:focus-visible .rie-titolo { text-decoration: underline; }
-  /* «Vedi tutte»: il link dell'app (blu, 600, senza sottolineatura; Designer
-     09/12/2026 20:46), a sinistra, zona da 56. */
-  .rie-tutte {
-    display: flex; align-items: center; min-height: 56px; padding: 0 20px;
-    border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600;
-    color: var(--blu); text-decoration: none;
-  }
-  .rie-tutte:hover, .rie-tutte:focus-visible { text-decoration: underline; }
-
-  /* Il riquadro «Giri» (dalla 0.64.0), per chi amministra: le righe non si
-     aprono; lo stato con icona e parola (il colore non è l'unico segno). */
-  .gir-riga { cursor: default; align-items: flex-start; }
-  .gir-riga .rie-titolo, .gir-riga .rie-sotto { white-space: normal; }
-  .gir-nota { font-size: 15px; color: var(--app-testo); max-width: 72ch; }
-  .gir-dafare strong { font-weight: 600; }
-  .gir-stato {
-    flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px;
-    border-radius: 999px; font-size: 15px; font-weight: 600; border: 2px solid currentColor;
-  }
-  .gir-bene { color: var(--app-testo); border-color: transparent; }
-  .gir-bene svg { color: var(--app-ok); }
-  .gir-guarda { color: var(--app-testo); border-color: var(--app-attesa); }
-  .gir-guarda svg { color: var(--app-attesa); }
-  .gir-fermo { color: var(--app-errore); }
-  .gir-vuoto { margin: 0; padding: 16px 20px; }
-  .gir-altri > summary { min-height: 56px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600; color: var(--blu); cursor: pointer; }
-
+  /* La Home da PC a due colonne (0.63.0–0.64.x) non c'è più: dalla 0.65.0 la
+     Home per aree, stili sotto, fuori da questo blocco. */
   /* Righe di testo: non oltre 72 caratteri; lo spazio in più va alle colonne. */
   .segn-testo-pieno, .segn-nota, .pc-scheda p.tenue { max-width: 72ch; }
+}
+
+/* --- Riquadri della Home: da PC e al telefono (dalla 0.65.0 la Home per aree
+   vale anche al telefono; prima questi stili stavano nel blocco da PC). --- */
+.rie-niente { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.rie-niente .segn-niente-spunta { flex: none; display: block; color: var(--app-ok); }
+.rie-niente h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+/* I riquadri del riepilogo: lo stesso disegno di «Tocca a te» delle
+   Segnalazioni da PC, rinnovo «Ordine quieto» della 0.62.0 (C7, C9, C10,
+   C13, C14, H3-H5): testata su app-scheda alta almeno 64, titolo 19/600,
+   contatore da 26; righe alte almeno 72 con imbottitura 12 20, titolo 17/600
+   su una riga, sotto 15 app-testo-2; la barra dell'attesa a filo del bordo;
+   l'età normale è testo, la pillola solo per ciò che chiede. */
+.rie-riquadro, .rie-niente {
+  background: var(--app-scheda);
+  border: 1px solid var(--app-bordo-scheda, var(--bordo));
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+.rie-testa {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 64px; padding: 16px 20px; background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio);
+}
+.rie-testa h2 { margin: 0; font-size: 19px; line-height: 1.3; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+/* Dalla 0.64.0 il numero è testo dopo il «·», non più il tondo. */
+.rie-testa h2 { display: block; }
+.rie-conta { font: inherit; }
+.rie-elenco { margin: 0; padding: 0; list-style: none; }
+.rie-elenco li + li { border-top: 1px solid var(--app-divisorio); }
+.rie-riga {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px;
+  padding: 12px 20px; position: relative; text-align: left;
+  background: none; border: 0; color: inherit; font: inherit; text-decoration: none; cursor: pointer;
+}
+.rie-riga::before {
+  content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0;
+  background: var(--app-bordo-scheda, var(--bordo));
+}
+.rie-attenzione::before { background: var(--app-attesa); }
+.rie-ferma::before { background: var(--app-errore); }
+.rie-corpo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rie-titolo { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; font-weight: 600; }
+.rie-sotto { font-size: 15px; color: var(--app-testo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rie-attesa { flex: none; font-size: 15px; color: var(--app-testo-2); }
+.rie-sopra { font-size: 15px; color: var(--app-testo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rie-riservata { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; }
+.rie-lucchetto { flex: none; }
+.rie-attenzione .rie-attesa, .rie-ferma .rie-attesa {
+  min-height: 28px; padding: 2px 10px; border-radius: 999px; background: var(--app-scheda);
+  color: var(--app-testo); border: 2px solid var(--app-attesa); font-weight: 600;
+  display: inline-flex; align-items: center;
+}
+.rie-ferma .rie-attesa { border-color: var(--app-errore); }
+.rie-freccia { flex: none; font-size: 24px; color: var(--app-testo-2); }
+.rie-riga:hover .rie-titolo, .rie-riga:focus-visible .rie-titolo { text-decoration: underline; }
+/* «Vedi tutte»: il link dell'app (blu, 600, senza sottolineatura; Designer
+   09/12/2026 20:46), a sinistra, zona da 56. */
+.rie-tutte {
+  display: flex; align-items: center; min-height: 56px; padding: 0 20px;
+  border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600;
+  color: var(--blu); text-decoration: none;
+}
+.rie-tutte:hover, .rie-tutte:focus-visible { text-decoration: underline; }
+
+/* Il riquadro «Giri» (dalla 0.64.0), per chi amministra: le righe non si
+   aprono; lo stato con icona e parola (il colore non è l'unico segno). */
+.gir-riga { cursor: default; align-items: flex-start; }
+.gir-riga .rie-titolo, .gir-riga .rie-sotto { white-space: normal; }
+.gir-nota { font-size: 15px; color: var(--app-testo); max-width: 72ch; }
+.gir-dafare strong { font-weight: 600; }
+.gir-stato {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px;
+  border-radius: 999px; font-size: 15px; font-weight: 600; border: 2px solid currentColor;
+}
+.gir-bene { color: var(--app-testo); border-color: transparent; }
+.gir-bene svg { color: var(--app-ok); }
+.gir-guarda { color: var(--app-testo); border-color: var(--app-attesa); }
+.gir-guarda svg { color: var(--app-attesa); }
+.gir-fermo { color: var(--app-errore); }
+.gir-vuoto { margin: 0; padding: 16px 20px; }
+.gir-altri > summary { min-height: 56px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600; color: var(--blu); cursor: pointer; }
+
+
+/* --- Home per aree (dalla 0.65.0; master DESIGN.md, «Home per aree»; Francesco,
+   10/12/2026 alle 17:3x: «B · una scheda per area», colori «Sì, come proposti»).
+   Ogni area è un riquadro solo: fascia di 6 px nel colore dell'area, etichetta
+   piena (angoli 6, alta 28, 15 semibold, 0 10) col nome e accanto il riassunto
+   in 15 app-testo-2; dentro le parti divise dal filo, titoli 16 semibold e il
+   numero in app-testo-2. Il colore non va alle barre d'urgenza, alle pillole,
+   ai segni e agli esiti. Colonna centrata di 704 px (72 ch e i margini). --- */
+:root {
+  --area-c1: #2D5AC8; --area-c1-scritta: #ffffff;
+  --area-c2: #B9780A; --area-c2-scritta: #000000;
+  --area-c3: #00889E; --area-c3-scritta: #000000;
+  --area-c4: #9A5FD0; --area-c4-scritta: #000000;
+  --area-c5: #A8336A; --area-c5-scritta: #ffffff;
+}
+:root[data-tema="scuro"] {
+  --area-c1: #6787E2; --area-c1-scritta: #000000;
+  --area-c2: #B87C22; --area-c2-scritta: #000000;
+  --area-c3: #0A98AC; --area-c3-scritta: #000000;
+  --area-c4: #A576E8; --area-c4-scritta: #000000;
+  --area-c5: #C2457F; --area-c5-scritta: #ffffff;
+}
+.area-c1 { --area: var(--area-c1); --area-scritta: var(--area-c1-scritta); }
+.area-c2 { --area: var(--area-c2); --area-scritta: var(--area-c2-scritta); }
+.area-c3 { --area: var(--area-c3); --area-scritta: var(--area-c3-scritta); }
+.area-c4 { --area: var(--area-c4); --area-scritta: var(--area-c4-scritta); }
+.area-c5 { --area: var(--area-c5); --area-scritta: var(--area-c5-scritta); }
+.home-aree { max-width: 704px; margin: 0 auto; }
+.home-aree .in-cima:empty, .home-aree .home-niente:empty, .home-fuori-area:empty { display: none; }
+.home-fuori-area > .in-cima > section, .home-aree .home-niente > section { margin: 0 0 24px; }
+.home-aree .home-pc-vuota { display: none; margin: 8px 4px; }
+.home-aree.senza-niente .home-pc-vuota { display: block; }
+.home-aree-telefono { margin-bottom: 8px; }
+.area-scheda {
+  margin: 0 0 24px;
+  background: var(--app-scheda);
+  border: 1px solid var(--app-bordo-scheda, var(--bordo));
+  border-top: 6px solid var(--area);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+.area-scheda[hidden] { display: none; }
+.area-testa {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  min-height: 56px; padding: 12px 20px; border-bottom: 1px solid var(--app-divisorio);
+}
+.area-etichetta {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 6px;
+  background: var(--area); color: var(--area-scritta); font-size: 15px; font-weight: 600; line-height: 1;
+}
+.area-riassunto { font-size: 15px; color: var(--app-testo-2); min-width: 0; }
+/* Le parti dentro la scheda: niente cornice propria, il filo fra l'una e l'altra. */
+.area-scheda .in-cima > section {
+  margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.area-scheda .in-cima + .in-cima > section,
+.area-scheda .in-cima > section + section { border-top: 1px solid var(--app-divisorio); }
+.area-scheda .rie-testa, .area-scheda .segn-tocca-testa {
+  min-height: 0; padding: 14px 20px 10px; background: none; border-bottom: 1px solid var(--app-divisorio);
+}
+.area-scheda .rie-testa h2, .area-scheda .segn-tocca-testa h2, .gir-parte-testa {
+  margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; display: block;
+}
+.area-scheda .rie-conta, .area-scheda .segn-conta-testo, .area-scheda .rie-punto,
+.gir-parte-testa .rie-conta, .gir-parte-testa .rie-punto { color: var(--app-testo-2); font-weight: 400; }
+.rie-altri { justify-content: space-between; gap: 12px; color: var(--app-testo-2); font-weight: 400; }
+.rie-altri .rie-freccia { font-size: 24px; }
+.area-scheda .segn-aperte-cantieri .segn-elenco { margin: 0; padding: 0; list-style: none; }
+.area-scheda .segn-aperte-cantieri li + li { border-top: 1px solid var(--app-divisorio); }
+.area-scheda .segn-aperte-riga {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 20px;
+  color: var(--app-testo); text-decoration: none;
+}
+.area-scheda .segn-aperte-nome { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.area-scheda .segn-aperte-numero { flex: none; color: var(--app-testo-2); }
+
+/* L'area «Giri» (0.65.0): «Chiede attenzione» in testa, poi un gruppo per PC.
+   Il piede a 14 px e non 13 come nel master: la regola dell'app è «mai sotto
+   14 px» (collaudi, SCANSIONE_TESTI); detto al Designer nel ritorno.
+   Ogni giro: quadrato d'esito (segno e parola: il colore non è l'unico segno),
+   nome e cadenza, esito, ultima corsa, ›. */
+.gir-parte + .gir-parte { border-top: 1px solid var(--app-divisorio); }
+.gir-parte-testa { padding: 14px 20px 10px; border-bottom: 1px solid var(--app-divisorio); }
+.gir-elemento { list-style: none; }
+.gir-riga {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto 16px; gap: 4px 16px;
+  align-items: center; min-height: 64px; cursor: default;
+}
+details.gir-voce > summary { cursor: pointer; list-style: none; }
+details.gir-voce > summary::-webkit-details-marker { display: none; }
+details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
+.gir-apri { text-align: center; }
+.gir-segno {
+  width: 20px; height: 20px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; line-height: 1;
+}
+/* Verde pieno e non app-ok: col bianco sopra app-ok sta a 4,2:1. */
+.gir-bene { background: var(--app-verde-pieno); color: var(--app-bianco); }
+:root[data-tema="scuro"] .gir-bene { background: var(--app-ok); }
+.gir-avvisi { background: var(--app-attesa); color: #000000; }
+.gir-errore { background: var(--app-errore); color: var(--app-bianco); }
+:root[data-tema="scuro"] .gir-bene, :root[data-tema="scuro"] .gir-errore { color: #000000; }
+.gir-esito { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.gir-ultima { font-size: 15px; color: var(--app-testo-2); white-space: nowrap; text-align: right; }
+.gir-riga .rie-titolo { white-space: normal; }
+.gir-motivo {
+  margin: 0 20px 12px 56px; padding: 8px 12px; border-radius: 6px;
+  background: var(--app-errore-fondo); color: var(--app-errore-testo); font-size: 15px;
+}
+.gir-dettaglio { padding: 0 20px 12px 56px; }
+.gir-nota { margin: 0 0 4px; font-size: 15px; color: var(--app-testo); max-width: 72ch; }
+.gir-dafare strong { font-weight: 600; }
+.gir-vuoto { margin: 0; padding: 16px 20px; }
+.gir-piede { margin: 0; padding: 12px 20px; border-top: 1px solid var(--app-divisorio); font-size: 14px; color: var(--app-testo-2); }
+.gir-altri > summary {
+  min-height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+  border-top: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); cursor: pointer; list-style: none;
+}
+.gir-altri > summary::-webkit-details-marker { display: none; }
+.gir-altri[open] > summary .rie-freccia { transform: rotate(90deg); }
+/* Al telefono esito e ultima corsa vanno sotto il nome. */
+@media (max-width: 599px) {
+  .area-testa { padding: 10px 16px; }
+  .area-scheda .rie-testa, .area-scheda .segn-tocca-testa, .gir-parte-testa { padding: 12px 16px 8px; }
+  .gir-riga { grid-template-columns: 20px minmax(0, 1fr) 16px; padding: 12px 16px; }
+  .gir-riga .gir-segno { grid-row: 1 / span 2; align-self: start; margin-top: 2px; }
+  .gir-riga .gir-esito, .gir-riga .gir-ultima { grid-column: 2; text-align: left; white-space: normal; }
+  .gir-riga .gir-esito { grid-row: 2; }
+  .gir-riga .gir-ultima { grid-row: 3; }
+  .gir-riga .gir-apri { grid-column: 3; grid-row: 1; }
+  .gir-motivo { margin: 0 16px 12px 52px; }
+  .gir-dettaglio { padding: 0 16px 12px 52px; }
+  .area-scheda .rie-riga, .area-scheda .segn-aperte-riga, .rie-tutte, .gir-piede, .gir-altri > summary { padding-left: 16px; padding-right: 16px; }
 }
