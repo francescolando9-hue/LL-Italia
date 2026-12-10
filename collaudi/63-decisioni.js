@@ -158,7 +158,7 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
     await t.pagina.waitForSelector(sel, { timeout: 20000 });
     await t.pagina.waitForTimeout(150);
   };
-  const conta = (p, sel) => p.$eval(sel, x => x.length).catch(() => 0);
+  const conta = (p, sel) => p.$$eval(sel, x => x.length).catch(() => 0);
   const aspetta = (p, fn, arg, ms = 15000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
   const scritture = () => finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length;
 
