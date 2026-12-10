@@ -331,6 +331,8 @@ const istanteIso = v => {
   const t = Date.parse(v);
   return Number.isFinite(t) ? new Date(t).toISOString() : '';
 };
+// Il confine della storia quando l'app non ha ancora mandato niente (0.65.0).
+export const INIZIO_INVII_APP = Date.parse('2026-12-11T00:00:00Z');
 export function primoInvioDallApp(sal) {
   let primo = Infinity;
   for (const x of sal) {
@@ -739,7 +741,10 @@ export function creaSal({
   // lista, e la risposta dice { letta: false }. Un `Mail.json` illeggibile si
   // salta (resta la fonte 'posta' senza data). { letta, incompleta }.
   async function invioDallaPosta(sal, log) {
-    const primo = primoInvioDallApp(sal);
+    // Se l'app non ha mai mandato niente (in esercizio, al 10/12/2026: 361 SAL,
+    // nessun esito d'invio), il confine della storia è l'avvio della 0.65.0:
+    // senza, nessun PDF nuovo si potrebbe mai mandare dall'app.
+    const primo = primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
     for (const x of sal) {
       x.invio.fonte = x.invio.inviatoIl ? 'app' : '';
       x.invio.storico = eStorico(x, primo);

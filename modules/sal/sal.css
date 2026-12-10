@@ -351,3 +351,7 @@
 /* Dalla 0.65.0 un emesso di recente è un collegamento alla sua scheda: niente sottolineatura. */
 a.sal-emesso-scegli { text-decoration: none; }
 a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
+
+/* 0.65.0: «Pronti da inviare» / «Emessi» nella stessa tabella degli emessi. */
+.sal-tabella tr.sal-parte-emessi th { text-align: left; font-size: 16px; font-weight: 600; padding: 16px 12px 8px; background: transparent; }
+.sal-righe h2.sal-parte-emessi { margin: 16px 16px 8px; }

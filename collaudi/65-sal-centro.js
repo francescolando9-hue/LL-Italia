@@ -240,7 +240,9 @@ module.exports = {
     const cantieri = await f.$$eval('#sal-emessi-recenti .sal-emessi-cantiere .sal-gruppo-titolo', x => x.map(h => h.innerText.trim()));
     registro.controlla('raggruppati per cantiere', cantieri.length === 2, cantieri.join(' | '));
     registro.controlla('senza SAL aperto: «Apri un SAL per vedere i suoi documenti.»', (await testo(f, '#sal-documenti-vuoto')).trim() === 'Apri un SAL per vedere i suoi documenti.');
-    registro.controlla('con l\'invio acceso, «Invia al fornitore» su chi non è inviato', /Invia al fornitore/.test(await testo(f, '#sal-emessi-recenti')));
+    // Dalla 0.65.0 («Tutti inviati, data se c'è»): i SAL nati prima del primo
+    // invio dell'app sono della storia, «Inviato», e non si propone di mandarli.
+    registro.controlla('con l\'invio acceso, nessun «Invia al fornitore» sui SAL della storia', !/Invia al fornitore/.test(await testo(f, '#sal-emessi-recenti')) && /Inviato/.test(await testo(f, '#sal-emessi-recenti')), await testo(f, '#sal-emessi-recenti'));
     registro.controlla('un emesso porta alla sua scheda', (await f.$eval(`[data-emesso="${ALFA2}"] a.sal-emesso-scegli`, a => a.getAttribute('href'))) === `#/sal/emesso?id=${ALFA2}`);
     await f.click(`[data-linguetta="${CHIAVE_B}"]`);
     await f.waitForSelector('#sal-documenti [data-documento="pdf"]', { timeout: 15000 });

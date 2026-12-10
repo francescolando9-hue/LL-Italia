@@ -58,6 +58,10 @@ module.exports = {
     const archivio = creaMemoria();
 
     const finte = finteMod.creaListeSalFinte();
+    // Dalla 0.65.0 un SAL nato prima del primo invio dell'app è della storia e
+    // non si manda («Tutti inviati, data se c'è»): Alfa 1 qui nasce dopo
+    // l'invio di Alfa 2 (21/11), così resta il SAL nuovo da mandare.
+    for (const r of finte.dati.SalEmessiSalProva || []) if (r.Title === '202610151200SalProvaAlfa1') r.EmessoIl = '2026-11-25T15:00:00Z';
     const identita = idMod.creaIdentita({
       dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
     });
@@ -139,6 +143,16 @@ module.exports = {
     registro.controlla('Alfa 2 «Inviato il 21/11/2026», senza pulsante', /Inviato il 21\/11\/2026/.test(await cella(ALFA2)) && (await conta(f, `tr[data-id="${ALFA2}"] .sal-manda-riga`)) === 0, await cella(ALFA2));
     registro.controlla('Beta «Manca l\'indirizzo», senza pulsante', /Manca l'indirizzo/.test(await cella(BETA1)) && (await conta(f, `tr[data-id="${BETA1}"] .sal-manda-riga`)) === 0, await cella(BETA1));
     registro.controlla('nessun «Manda» a video', !/Manda/.test(await testo(f, '#vista')));
+    // 0.65.0 (punti 2 e 7): «Pronti da inviare» e «Emessi», ognuno col suo titolo.
+    const parte = async id => f.evaluate(i => {
+      const b = document.getElementById(i);
+      return b ? { titolo: b.querySelector('.sal-parte-emessi').innerText.trim(), ids: [...b.querySelectorAll('tr[data-id]')].map(r => r.dataset.id) } : null;
+    }, id);
+    const pronti = await parte('sal-pronti-da-inviare');
+    const inviati = await parte('sal-emessi-inviati');
+    registro.controlla('«Pronti da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Pronti da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
+    registro.controlla('«Emessi» con Alfa 2 e i SAL della storia, senza «Invia»', inviati && /^Emessi · \d+$/.test(inviati.titolo) && inviati.ids.includes(ALFA2)
+      && (await conta(f, '#sal-emessi-inviati .sal-manda-riga')) === 0, JSON.stringify(inviati));
 
     // --- 3 Anteprima ------------------------------------------------------------------------
     registro.titolo('3 Dalla tabella all\'anteprima (stato 2)');

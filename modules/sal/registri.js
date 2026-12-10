@@ -26,7 +26,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
-import { bloccoInvio, comandoRiga } from './invio.js';
+import { bloccoInvio, comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -38,6 +38,10 @@ export const TESTI = {
   sospeseVuoteTutte: 'Nessuna riga sospesa.',
   sospeseVuoteConteggio: 'Nessuna riga sospesa per questo conteggio.',
   emessiVuoti: 'Nessun SAL emesso.',
+  // Dalla 0.65.0 (Francesco: «Sì: Pronti da inviare / Emessi»): «emesso» vuol
+  // dire mandato al fornitore.
+  prontiDaInviare: 'Pronti da inviare',
+  emessiInviati: 'Emessi',
   emessiVuotiFiltri: 'Nessun SAL emesso con questi filtri.',
   mostraChiuse: 'Mostra anche le chiuse',
   nonTrovata: 'Questa riga sospesa non c\'è più nell\'elenco. Torna alle righe sospese.',
@@ -290,9 +294,9 @@ export function vistaEmessi(el, ancora, parametri) {
           <label class="sal-filtro"><span class="sal-k">Cantiere</span><select id="sal-filtro-cantiere" aria-label="Cantiere">
             <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         </div>
-        <section class="sal-scheda">${sal.length === 0 ? `<p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p>` : (pc ? tabellaEmessi(sal, dati.invioAttivo) : listaEmessi(sal, dati.invioAttivo))}
-          ${sal.length ? `<div class="sal-piede">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL emesso', 'SAL emessi') : `${sal.length} di ${plurale(dati.sal.length, 'SAL emesso', 'SAL emessi')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}
-        </section>`;
+        ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
+        ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
+        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(dati.sal.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
@@ -311,23 +315,41 @@ export function vistaEmessi(el, ancora, parametri) {
   });
 }
 
+// Con l'invio attivo (chi supervisiona) due parti, nella stessa tabella o
+// lista: «Pronti da inviare» (PDF pronto, mail non partita) e «Emessi» (mail
+// partita), ognuna col suo titolo (DESIGN.md, «SAL da PC, dalla 0.65.0»).
+// Senza l'invio, una parte sola come prima. Con la posta non letta niente
+// «Invia»: tutti stanno fra gli emessi finché non si legge (funzioni, 0.65.0).
+function gruppiEmessi(sal, dati, pc) {
+  if (!dati.invioAttivo) return `<section class="sal-scheda">${pc ? tabellaEmessi([[null, sal]], false) : listaEmessi([[null, sal]], false)}</section>`;
+  const postaOk = !(dati.posta && dati.posta.letta === false);
+  const caso = x => (statoInvio(x) || {}).caso;
+  const pronti = postaOk ? sal.filter(x => caso(x) !== 'inviato') : [];
+  const inviati = sal.filter(x => !pronti.includes(x));
+  const gruppi = [[{ id: 'sal-pronti-da-inviare', titolo: TESTI.prontiDaInviare }, pronti], [{ id: 'sal-emessi-inviati', titolo: TESTI.emessiInviati }, inviati]]
+    .filter(([, l]) => l.length);
+  return `<section class="sal-scheda">${pc ? tabellaEmessi(gruppi, true) : listaEmessi(gruppi, true)}</section>`;
+}
+const titoloParte = (g, n) => `${e(g.titolo)} · ${n}`;
+
 // Con l'invio attivo (0.63.2, solo chi supervisiona) la colonna «Invio».
-function tabellaEmessi(sal, invio = false) {
+function tabellaEmessi(gruppi, invio = false) {
+  const colonne = invio ? 10 : 9;
   return `<div class="sal-tabella-scorre"><table class="sal-tabella" id="sal-tabella-emessi">
     <thead><tr><th scope="col">Fornitore</th><th scope="col">Cantiere</th><th scope="col">SAL</th><th scope="col">Genere</th><th scope="col">Data</th><th scope="col">Periodo</th>
       <th scope="col" class="sal-num">Importo</th><th scope="col" class="sal-num">Credito</th><th scope="col" class="sal-num">Ritenuta</th>${invio ? '<th scope="col">Invio</th>' : ''}</tr></thead>
-    <tbody>${sal.map(x => `<tr data-id="${e(x.id)}">
+    ${gruppi.map(([g, sal]) => `<tbody${g ? ` id="${g.id}"` : ''}>${g ? `<tr class="sal-parte-emessi"><th scope="rowgroup" colspan="${colonne}">${titoloParte(g, sal.length)}</th></tr>` : ''}${sal.map(x => `<tr data-id="${e(x.id)}">
       <td><a href="${hrefEmesso(x.id)}">${e(fornitore(x))}</a></td><td>${e(cantiere(x.commessa))}</td><td>${e(etichettaSal(x))}</td><td>${e(x.genere || '—')}</td>
       <td class="sal-sec">${e(dataIt(x.data) || '—')}</td><td class="sal-sec">${e(periodo(x) || '—')}</td>
-      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
 }
 
-function listaEmessi(sal, invio = false) {
-  return `<div class="sal-righe" id="sal-lista-emessi">${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
+function listaEmessi(gruppi, invio = false) {
+  return `<div class="sal-righe" id="sal-lista-emessi">${gruppi.map(([g, sal]) => `${g ? `<h2 class="sal-gruppo-titolo sal-parte-emessi" id="${g.id}">${titoloParte(g, sal.length)}</h2>` : ''}${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
       <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
-    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}</div>`;
+    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}`).join('')}</div>`;
 }
 
 export function vistaEmesso(el, ancora, parametri) {

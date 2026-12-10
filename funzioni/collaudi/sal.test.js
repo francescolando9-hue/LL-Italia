@@ -33,7 +33,9 @@ import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../s
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
-import { creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga } from '../src/sal.js';
+import {
+  creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga, eStorico, primoInvioDallApp, INIZIO_INVII_APP,
+} from '../src/sal.js';
 import {
   creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione,
 } from './liste-sal-finte.js';
@@ -687,4 +689,13 @@ test('invii passati: un Mail.json che non risponde si salta, gli altri restano',
   const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
   assert.deepEqual(sintesi(v.Gamma1), ['posta', '2026-11-10T09:00:00.000Z', true, true]);
   assert.equal(v.Gamma1.inviatoA, 'altro@gamma-prova.invalid');
+});
+
+test('0.65.0 storia degli invii: senza invii dell\'app il confine è l\'avvio della 0.65.0', () => {
+  const vecchio = { emessoIl: '2026-11-13T15:07:13Z', invio: { esito: '' } };
+  const nuovo = { emessoIl: '2026-12-12T09:00:00Z', invio: { esito: '' } };
+  const primo = primoInvioDallApp([vecchio, nuovo]) ?? INIZIO_INVII_APP;
+  assert.equal(eStorico(vecchio, primo), true);
+  // Un PDF nato dopo l'avvio si può mandare dall'app, anche se l'app non ha mai mandato niente.
+  assert.equal(eStorico(nuovo, primo), false);
 });
