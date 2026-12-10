@@ -120,22 +120,7 @@ function Set-ListaGiri { param([string] $IdS, [string] $Nome)
     return $idL
 }
 
-function Get-PermessiLista { param([string] $IdS, [string] $IdL)
-    $mappa = @{}
-    foreach ($p in @(Get-Valore (Invoke-Mg GET "sites/$IdS/lists/$IdL/permissions") 'value')) {
-        foreach ($chi in @(Get-Valore $p 'grantedToIdentitiesV2') + @(Get-Valore $p 'grantedToIdentities')) {
-            $app = Get-Valore $chi 'application'
-            if ($null -ne $app) { $mappa[[string](Get-Valore $app 'id')] = @(Get-Valore $p 'roles') }
-        }
-    }
-    return $mappa
-}
-function Set-PermessoLista { param([string] $IdS, [string] $IdL, [string] $Nome, [string] $AppId, [string] $Ruolo)
-    $attuali = Get-PermessiLista $IdS $IdL
-    if ($attuali.ContainsKey($AppId) -and @($attuali[$AppId]) -contains $Ruolo) { Write-Esito "$Nome`: $AppId ha gia' $Ruolo"; return }
-    Invoke-Mg POST "sites/$IdS/lists/$IdL/permissions" @{ roles = @($Ruolo); grantedToIdentities = @(@{ application = @{ id = $AppId; displayName = $AppId } }) } | Out-Null
-    Write-Esito "$Nome`: $Ruolo a $AppId"
-}
+# I permessi stanno in GiriEsiti.psm1 (Set-PermessoListaGiri, Get-RuoliListaGiri): stesso corpo di CreaListeDecisioni.ps1.
 
 $codice = 0
 try {
@@ -143,7 +128,7 @@ try {
         throw "manca il modulo Microsoft.Graph.Authentication $versioneModuloGraph in questo pwsh: pwsh -NoProfile -Command `"Install-Module Microsoft.Graph.Authentication -RequiredVersion $versioneModuloGraph -Scope CurrentUser`""
     }
     Import-Module Microsoft.Graph.Authentication -RequiredVersion $versioneModuloGraph
-    $ambiti = @('Sites.Manage.All') + $(if ($Fase -contains 'Permessi') { @('Sites.FullControl.All') } else { @() }) + $(if ($NomeFunctionApp.Trim() -ne '' -and $AppIdFunzioni -notmatch $guid) { @('Application.Read.All') } else { @() })
+    $ambiti = @('Sites.Manage.All') + $(if ($Fase -contains 'Permessi') { @('Sites.FullControl.All') } else { @() }) + $(if ($Fase -contains 'Permessi') { @('Application.Read.All') } else { @() })
     Write-Host "== Accesso interattivo a Microsoft Graph ($($ambiti -join ', ')). NON spuntare «Consenso per conto dell'organizzazione»." -ForegroundColor Cyan
     $parametri = @{ Scopes = $ambiti; ContextScope = 'Process'; NoWelcome = $true }
     if ($AccessoConCodice) { $parametri.UseDeviceCode = $true }
@@ -160,6 +145,13 @@ try {
             $AppIdFunzioni = $script:AppIdFunzioni
             Write-Esito "identità delle funzioni «$NomeFunctionApp» trovata"
         }
+        # Le identita' col loro nome vero, come le vuole Graph nel permesso (grantedToV2).
+        $identitaFunzioni = $null; $identitaGiri = @()
+        if ($Fase -contains 'Permessi') {
+            $identitaFunzioni = Resolve-IdentitaGiri -AppId $AppIdFunzioni
+            Write-Esito "funzioni: «$($identitaFunzioni.displayName)»"
+            $identitaGiri = @(foreach ($a in $AppGiri) { $i = Resolve-IdentitaGiri -AppId $a; Write-Esito "app dei giri: «$($i.displayName)»"; $i })
+        }
         $nomi = @()
         if ($Fase -contains 'Gemella') { $nomi += Get-NomiListeGiriEsiti -Modalita Prova }
         if ($Fase -contains 'Lista') { $nomi += Get-NomiListeGiriEsiti -Modalita Esercizio }
@@ -168,8 +160,8 @@ try {
         if ($Fase -contains 'Permessi') {
             foreach ($l in $esistenti) {
                 Write-Host "== Permessi su '$($l.Nome)'" -ForegroundColor Cyan
-                foreach ($a in $AppGiri) { Set-PermessoLista $idS $l.Id $l.Nome $a 'write' }
-                Set-PermessoLista $idS $l.Id $l.Nome $AppIdFunzioni 'read'
+                foreach ($i in $identitaGiri) { Write-Esito (Set-PermessoListaGiri -IdSito $idS -IdLista $l.Id -NomeLista $l.Nome -Identita $i -Ruolo 'write') }
+                Write-Esito (Set-PermessoListaGiri -IdSito $idS -IdLista $l.Id -NomeLista $l.Nome -Identita $identitaFunzioni -Ruolo 'read')
             }
         }
         if ($Fase -contains 'Verifica') {
@@ -189,8 +181,8 @@ try {
                 }
                 Test-Previsione "colonne di '$($l.Nome)'" $def.Count $ok
                 if ($Fase -contains 'Permessi') {
-                    $perm = Get-PermessiLista $idS $l.Id
-                    foreach ($a in $AppGiri) { Test-Previsione "$($l.Nome): write a $a" 'True' ([string](@($perm[$a]) -contains 'write')) }
+                    $perm = Get-RuoliListaGiri -IdSito $idS -IdLista $l.Id
+                    foreach ($i in $identitaGiri) { Test-Previsione "$($l.Nome): write a «$($i.displayName)»" 'True' ([string](@(@($perm[$i.appId]) | Where-Object { @('write', 'owner', 'fullcontrol') -contains $_ }).Count -gt 0)) }
                     Test-Previsione "$($l.Nome): read alle funzioni" 'True' ([string]((@($perm[$AppIdFunzioni]) -contains 'read') -or (@($perm[$AppIdFunzioni]) -contains 'write')))
                 }
                 Write-Esito "idLista $($l.Nome) = $($l.Id)"

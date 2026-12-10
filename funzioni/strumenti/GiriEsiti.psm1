@@ -112,4 +112,84 @@ function Add-GiroEsito {
     }
 }
 
-Export-ModuleMember -Function Get-NomiListeGiriEsiti, Get-DefinizioneGiriEsiti, ConvertTo-ColonnaGiriGraph, Add-GiroEsito
+# --- Permessi sulle liste (0.64.0) ------------------------------------------------------------
+# Stesso corpo e stesso giro di strumenti/decisioni/CreaListeDecisioni.ps1 (Set-PermessoFunzioni),
+# che con Francesco ha funzionato: POST con grantedToV2.application {id, displayName}, col nome
+# vero dell'identita' e non il suo Id; i ruoli si leggono permesso per permesso (l'elenco non li
+# porta sempre); se l'app ha gia' un permesso si cambia il ruolo con PATCH, non se ne crea un
+# secondo. Cosi' la seconda corsa, con liste e permessi gia' presenti, non fa doppioni.
+# La prima versione mandava grantedToIdentities con l'Id al posto del nome: Graph rispondeva
+# 400 Bad Request (10/12/2026, corsa di Francesco).
+$script:Graph = 'https://graph.microsoft.com/v1.0'
+function Get-ValoreGiri { param($O, [string] $N) if ($null -eq $O) { return $null }; if ($O -is [System.Collections.IDictionary]) { if ($O.Contains($N)) { return $O[$N] }; return $null }; if ($null -eq $O.PSObject.Properties[$N]) { return $null }; return $O.$N }
+function Invoke-GraphGiri { param([string] $Metodo, [string] $Percorso, $Corpo = $null)
+    $p = @{ Method = $Metodo; Uri = "$script:Graph/$Percorso"; OutputType = 'PSObject' }
+    if ($null -ne $Corpo) { $p.Body = ($Corpo | ConvertTo-Json -Depth 20); $p.ContentType = 'application/json' }
+    return Invoke-MgGraphRequest @p
+}
+function Get-TuttiGiri { param([string] $Percorso)
+    $tutti = @(); $dopo = "$script:Graph/$Percorso"
+    while ($dopo) {
+        $r = Invoke-MgGraphRequest -Method GET -Uri $dopo -OutputType PSObject
+        $tutti += @(Get-ValoreGiri $r 'value')
+        $dopo = [string](Get-ValoreGiri $r '@odata.nextLink')
+    }
+    return $tutti
+}
+function Get-IdApplicazioniPermesso {
+    param($Permesso)
+    $ids = @()
+    foreach ($n in 'grantedToIdentitiesV2', 'grantedToIdentities') { foreach ($g in @(Get-ValoreGiri $Permesso $n)) { $a = Get-ValoreGiri $g 'application'; if ($a) { $ids += [string](Get-ValoreGiri $a 'id') } } }
+    $g2 = Get-ValoreGiri $Permesso 'grantedToV2'; if ($g2) { $a = Get-ValoreGiri $g2 'application'; if ($a) { $ids += [string](Get-ValoreGiri $a 'id') } }
+    return @($ids | Where-Object { $_ -ne '' })
+}
+function Resolve-IdentitaGiri {
+    <# appId -> { appId, displayName } dalle identita' del tenant (Application.Read.All). #>
+    param([string] $AppId)
+    $filtro = [uri]::EscapeDataString("appId eq '$AppId'")
+    $t = @(Get-ValoreGiri (Invoke-GraphGiri GET "servicePrincipals?`$filter=$filtro&`$select=appId,displayName") 'value')
+    if ($t.Count -ne 1) { throw "identita' con appId $AppId`: trovate $($t.Count), attesa 1" }
+    return [pscustomobject]@{ appId = [string](Get-ValoreGiri $t[0] 'appId'); displayName = [string](Get-ValoreGiri $t[0] 'displayName') }
+}
+function Get-RuoliListaGiri {
+    <# appId -> ruoli, letti permesso per permesso. #>
+    param([string] $IdSito, [string] $IdLista)
+    $base = "sites/$IdSito/lists/$IdLista/permissions"
+    $mappa = @{}
+    foreach ($p in @(Get-TuttiGiri $base)) {
+        $ruoli = @(Get-ValoreGiri (Invoke-GraphGiri GET "$base/$((Get-ValoreGiri $p 'id'))") 'roles')
+        foreach ($id in @(Get-IdApplicazioniPermesso $p)) { $mappa[$id] = @(@($mappa[$id]) + $ruoli | Where-Object { $_ }) }
+    }
+    return $mappa
+}
+function Set-PermessoListaGiri {
+    <#
+        Da' a un'identita' il ruolo su una lista, senza doppioni. Ruolo 'read' o 'write'; chi ha gia'
+        un ruolo uguale o piu' alto (write, owner, fullcontrol) resta com'e'. Restituisce la frase per
+        lo schermo.
+    #>
+    param([string] $IdSito, [string] $IdLista, [string] $NomeLista, $Identita, [ValidateSet('read', 'write')][string] $Ruolo)
+    $appId = [string](Get-ValoreGiri $Identita 'appId')
+    $nome = [string](Get-ValoreGiri $Identita 'displayName')
+    $base = "sites/$IdSito/lists/$IdLista/permissions"
+    $suoi = @(Get-TuttiGiri $base | Where-Object { @(Get-IdApplicazioniPermesso $_) -contains $appId })
+    if ($suoi.Count -eq 0) {
+        Invoke-GraphGiri POST $base @{ roles = @($Ruolo); grantedToV2 = @{ application = @{ id = $appId; displayName = $nome } } } | Out-Null
+        return "${NomeLista}: ruolo $Ruolo concesso a «$nome»"
+    }
+    $bastano = if ($Ruolo -eq 'read') { @('read', 'write', 'owner', 'fullcontrol') } else { @('write', 'owner', 'fullcontrol') }
+    $frasi = @()
+    foreach ($p in $suoi) {
+        $idP = [string](Get-ValoreGiri $p 'id')
+        $ruoli = @(Get-ValoreGiri (Invoke-GraphGiri GET "$base/$idP") 'roles')
+        if (@($ruoli | Where-Object { $bastano -contains $_ }).Count -gt 0) { $frasi += "${NomeLista}: «$nome» ha gia' $($ruoli -join ',')" }
+        else {
+            Invoke-GraphGiri PATCH "$base/$idP" @{ roles = @($Ruolo) } | Out-Null
+            $frasi += "${NomeLista}: ruolo di «$nome» portato da $($ruoli -join ',') a $Ruolo"
+        }
+    }
+    return ($frasi -join '; ')
+}
+
+Export-ModuleMember -Function Get-NomiListeGiriEsiti, Get-DefinizioneGiriEsiti, ConvertTo-ColonnaGiriGraph, Add-GiroEsito, `
+    Get-IdApplicazioniPermesso, Resolve-IdentitaGiri, Get-RuoliListaGiri, Set-PermessoListaGiri
