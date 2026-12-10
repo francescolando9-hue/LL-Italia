@@ -239,10 +239,10 @@ export function creaDecisioni({
       m = await mie(c);
     } catch (e) {
       // La lista che non c'è ancora (prima che Francesco la crei): il modulo
-      // non si vede, e nessun errore a video.
+      // non si vede, neanche per chi amministra, e nessun errore a video.
       if (causaErroreDecisioni(e) === 'lista_non_trovata') {
         log.registra('conta', e);
-        return risposta(200, { esito: 'ok', daPrendere: 0, vede: c.amministra === true, lista: false });
+        return risposta(200, { esito: 'ok', daPrendere: 0, vede: false, lista: false });
       }
       return guasto(e, log, 'conta');
     }

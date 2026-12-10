@@ -184,14 +184,17 @@ module.exports = {
     await apriHome(capo);
     registro.controlla('funzione non distribuita (404): niente riquadro', (await leggi(capo)) === null);
     leva.assente = false;
+    leva.guasto = 404;
+    await apriHome(capo);
+    registro.controlla('lista non ancora creata (404 della lista): niente riquadro', (await leggi(capo)) === null);
     leva.guasto = 503;
     await apriHome(capo, '#riquadro-giri');
     const guasto = await leggi(capo);
     registro.controlla('lista che non risponde: «non si legge ora»', guasto && /non si legge ora/.test(guasto.tutto), guasto && guasto.tutto);
 
-    // Il 404 e il 503 del punto 5 sono voluti: il browser li scrive in console.
-    const errori = tutti.flatMap(t => t.errori || []).filter(e => !/Failed to load resource.*(404|503)/.test(String(e)));
-    registro.controlla('nessun errore in console (oltre al 404 e al 503 voluti)', errori.length === 0, errori.slice(0, 5).join(' | '));
+    // Il 404, il 502 (lista non ancora creata, 0.64.0) e il 503 del punto 5 sono voluti: il browser li scrive in console.
+    const errori = tutti.flatMap(t => t.errori || []).filter(e => !/Failed to load resource.*(404|502|503)/.test(String(e)));
+    registro.controlla('nessun errore in console (oltre al 404, al 502 e al 503 voluti)', errori.length === 0, errori.slice(0, 5).join(' | '));
     for (const t of tutti) await t.contesto.close().catch(() => {});
   },
 };

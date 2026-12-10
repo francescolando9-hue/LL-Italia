@@ -148,7 +148,9 @@ export async function chiamaGiri(azione = 'stato') {
 
 // Gli esiti per cui il riquadro non si mostra: chi non amministra, un'app
 // senza le funzioni configurate o una funzione non ancora distribuita.
-const SENZA_RIQUADRO = ['non_amministra', 'non_configurato', 'chiave_non_supportata', 'telefono_sconosciuto', 'funzione_assente', 'dispositivo_non_registrato'];
+// Dalla 0.64.0 anche la lista che non c'è ancora (prima che Francesco la crei):
+// l'app può uscire prima delle liste senza una riga d'errore in Home.
+const SENZA_RIQUADRO = ['non_amministra', 'non_configurato', 'chiave_non_supportata', 'telefono_sconosciuto', 'funzione_assente', 'dispositivo_non_registrato', 'lista_non_trovata'];
 
 // Per la Home da PC: un «modulo» della shell che disegna nella zona di destra.
 // Risponde `false`: non conta per «Niente tocca a te».

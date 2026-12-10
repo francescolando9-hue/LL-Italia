@@ -22,7 +22,7 @@
 // Nessun codice a video: l'id della riga sta solo nell'indirizzo della scheda.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga, ridisegnaRotta } from '../../core/router.js';
-import { registrato, amministra, personaDelDispositivo } from '../../core/accesso.js';
+import { registrato, personaDelDispositivo } from '../../core/accesso.js';
 import { riquadroRiepilogo, giorniDa, fraseGiorni } from '../../core/home.js';
 import { conData, dopoIDuePunti } from '../../core/parole.js';
 import { daPc } from '../../core/schermo.js';
@@ -435,7 +435,8 @@ function vedeSalvato() {
     return false;
   }
 }
-const visibile = () => registrato() && (amministra() || vedeSalvato());
+// Lo dice il server (conta): chi ha decisioni, e chi amministra solo se la lista c'è.
+const visibile = () => registrato() && vedeSalvato();
 function salvaVede(vede) {
   const p = personaDelDispositivo();
   const prima = visibile();

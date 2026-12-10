@@ -238,6 +238,9 @@ test('guasti della lista: frasi giuste, mai dati altrui', async () => {
   a.finta.stato.assente = true;
   const c = await a.chiedi(a.U1, 'conta');
   assert.deepEqual(c.corpo, { esito: 'ok', daPrendere: 0, vede: false, lista: false });
+  // Senza la lista il modulo non si vede neanche per chi amministra: l'app può uscire
+  // prima che Francesco crei le liste, senza un errore a video (Responsabile, 10/12).
+  assert.deepEqual((await a.chiedi(a.A, 'conta')).corpo, { esito: 'ok', daPrendere: 0, vede: false, lista: false });
   const e = await a.chiedi(a.U1, 'elenco');
   assert.equal(e.stato, 502);
   assert.equal(e.corpo.esito, 'lista_non_trovata');
