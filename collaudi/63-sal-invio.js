@@ -288,10 +288,11 @@ module.exports = {
         m.fontePrezzoTesto('UltimoCertificato', 'SAL n. 3 del 20/11/2026 — 202611201200SalProvaAlfa3.pdf'),
         m.fontePrezzoTesto('UltimoCertificato', 'SAL n. 3 del 20/11/2026'),
         m.fontePrezzoTesto('SchedaFornitore', 'Scheda di prova'),
+        m.fontePrezzoTesto('Contratto', ''),
       ];
     });
-    registro.controlla('«ultimo prezzo pagato · SAL n. 3 del 20/11/2026», il resto come prima',
-      fonti[0] === 'ultimo prezzo pagato · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova', JSON.stringify(fonti));
+    registro.controlla('«ultimo prezzo pagato · SAL n. 3 del 20/11/2026», «contratto firmato», il resto come prima',
+      fonti[0] === 'ultimo prezzo pagato · SAL n. 3 del 20/11/2026' && fonti[1] === fonti[0] && fonti[2] === 'scheda del fornitore · Scheda di prova' && fonti[3] === 'contratto firmato', JSON.stringify(fonti));
 
     // --- 10 Chi lavora --------------------------------------------------------------------------------------
     registro.titolo('10 Chi lavora nel SAL: niente invio');

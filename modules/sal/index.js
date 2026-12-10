@@ -58,6 +58,7 @@ export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
   // Dalla 0.63.2 (area SAL, comando 1 di Francesco): il prezzo dell'ultimo SAL certificato.
   UltimoCertificato: 'ultimo prezzo pagato',
+  Contratto: 'contratto firmato',
 };
 // «ultimo prezzo pagato · SAL n. 3 del 20/11/2026»: del documento si tiene la
 // parte prima di «—», che dopo c'è il nome del file e a video non va (0.63.2).
