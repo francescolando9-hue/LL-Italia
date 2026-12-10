@@ -91,6 +91,48 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   })).sort((x, y) => (x.senzaNome - y.senzaNome) || x.nome.localeCompare(y.nome, 'it', { sensitivity: 'base', numeric: true }));
 }
 
+// --- Bolla ↔ ordine (dalla 0.64.0, usabilità 0.63.1, M1) ----------------------------
+// Una bolla non porta né il fornitore né l'ordine: si lega ai carichi del
+// magazzino con la chiave della foto (`Carichi.IdClient`, come nella vista per
+// fornitore), e i carichi hanno il fornitore. Gli ordini aperti si legano alla
+// bolla per fornitore: sono «gli ordini aperti con quel fornitore», non per forza
+// quelli che la bolla ha consegnato. Niente letture nuove: le stesse tre azioni.
+//   perBolla:  id della bolla → { fornitori, carichi, ordini }
+//   perOrdine: id dell'ordine → le bolle del suo fornitore, dalla più recente
+export function legami({ ordini = [], carichi = [], bolle = [] }) {
+  const ordiniDi = new Map();
+  for (const o of ordini) {
+    const k = chiaveTesto(o.fornitore);
+    if (!k) continue;
+    if (!ordiniDi.has(k)) ordiniDi.set(k, []);
+    ordiniDi.get(k).push(o);
+  }
+  const perIdClient = new Map(bolle.filter(b => b.idClient).map(b => [b.idClient, b]));
+  const perBolla = new Map();
+  const perOrdine = new Map();
+  for (const c of carichi) {
+    const b = c.idClient ? perIdClient.get(c.idClient) : null;
+    if (!b) continue;
+    if (!perBolla.has(b.id)) perBolla.set(b.id, { fornitori: [], carichi: [], ordini: [] });
+    const x = perBolla.get(b.id);
+    x.carichi.push(c);
+    const nome = String(c.fornitore || '').trim();
+    if (nome && !x.fornitori.some(f => chiaveTesto(f) === chiaveTesto(nome))) x.fornitori.push(nome);
+  }
+  for (const [id, x] of perBolla) {
+    const bolla = bolle.find(b => b.id === id);
+    for (const f of x.fornitori) {
+      for (const o of ordiniDi.get(chiaveTesto(f)) || []) {
+        if (!x.ordini.includes(o)) x.ordini.push(o);
+        if (!perOrdine.has(o.id)) perOrdine.set(o.id, []);
+        if (!perOrdine.get(o.id).includes(bolla)) perOrdine.get(o.id).push(bolla);
+      }
+    }
+  }
+  for (const l of perOrdine.values()) l.sort((x, y) => String(y.scattata || '').localeCompare(String(x.scattata || '')) || y.id - x.id);
+  return { perBolla, perOrdine };
+}
+
 // Le settimane in ordine di data, «senza data» in fondo; nella settimana, per
 // consegna prevista e poi per data d'ordine.
 function perSettimana(x, y) {

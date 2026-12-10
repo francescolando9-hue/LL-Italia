@@ -26,7 +26,7 @@ import { daPc } from '../../core/schermo.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
-  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, SENZA_SETTIMANA,
+  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, SENZA_SETTIMANA,
 } from './fornitori.js';
 
 const ROTTA = '#/magazzino';
@@ -184,9 +184,22 @@ function vista(el, sotto, parametri) {
       }
       const dati = await chiama(quale, { commessa: cod });
       if (!ancora()) return;
-      if (quale === 'bolle') disegnaBolle(corpo, dati, pc, parametri);
-      else if (quale === 'ordini') disegnaOrdini(corpo, dati, pc, parametri);
-      else disegnaArrivato(corpo, dati, pc);
+      if (quale === 'bolle' || quale === 'ordini') {
+        // Dalla 0.64.0 (M1): bolla ↔ ordine. Prima si disegna la vista, poi si
+        // leggono le altre due parti per i legami e si ridisegna; se non si
+        // leggono, la vista resta com'è e il dettaglio lo dice.
+        const disegnaVista = quale === 'bolle' ? disegnaBolle : disegnaOrdini;
+        const ridisegna = disegnaVista(corpo, dati, pc, parametri, undefined);
+        const altre = quale === 'bolle' ? ['arrivato', 'ordini'] : ['arrivato', 'bolle'];
+        const [a, x] = await Promise.all(altre.map(az => chiama(az, { commessa: cod }).catch(() => null)));
+        if (!ancora()) return;
+        const leg = a && x ? legami(quale === 'bolle'
+          ? { bolle: dati.bolle || [], carichi: a.carichi || [], ordini: x.ordini || [] }
+          : { ordini: dati.ordini || [], carichi: a.carichi || [], bolle: x.bolle || [] }) : null;
+        if (ridisegna) ridisegna(leg);
+        return;
+      }
+      disegnaArrivato(corpo, dati, pc);
     } catch (err) {
       if (!ancora()) return;
       corpo.innerHTML = avvisoErrore(err, true);
@@ -250,25 +263,88 @@ function sceltaCantiere(el, ancora) {
   carica();
 }
 
+// --- Bolla ↔ ordine (dalla 0.64.0, M1) ----------------------------------------------
+// I testi vanno al Designer (passaggio della 0.64.0): fino al suo ritorno sono
+// questi, tutti qui per cambiarli in un posto solo.
+export const FRASI_LEGAMI = {
+  inLettura: 'Sto cercando l\'ordine…',
+  inLetturaBolle: 'Sto cercando le bolle…',
+  nonLetti: 'L\'ordine non si può cercare adesso: riprova riaprendo la pagina.',
+  senzaCarichi: 'Questa bolla non ha ancora righe in magazzino: l\'ordine si vede quando è stata lavorata.',
+  da: f => `Da ${f}`,
+  ordini: f => `Ordini aperti con ${f}`,
+  nessunOrdine: f => `Nessun ordine aperto con ${f}.`,
+  vaiOrdine: o => `Ordine del ${dataIt(o.data) || '—'}${o.numero ? ` · n. ${o.numero}` : ''}`,
+  bolle: 'Bolle arrivate da questo fornitore',
+  nessunaBolla: 'Nessuna bolla di questo fornitore fra quelle del cantiere.',
+  vaiBolla: b => `Bolla del ${dataOraIt(b.scattata)}`,
+};
+const ordineHref = (commessa, o) => `${ROTTA}/${encodeURIComponent(commessa)}/ordini?ordine=${o.id}`;
+const bollaHref = (commessa, b) => `${ROTTA}/${encodeURIComponent(commessa)}/bolle?bolla=${b.id}`;
+const vaiA = (href, testo, classe) => `<a class="mg-riga mg-vai ${classe}" href="${href}"><span class="mg-corpo-riga"><span>${e(testo)}</span></span><span class="mg-va" aria-hidden="true">›</span></a>`;
+
+// Il dettaglio di una bolla: da chi, cosa ha portato, gli ordini aperti con quel
+// fornitore (un tocco porta all'ordine). `leg`: undefined in lettura, null se non letti.
+function dettaglioBolla(b, leg, commessa) {
+  if (leg === undefined) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.inLettura)}</p>`;
+  if (leg === null) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.nonLetti)}</p>`;
+  const x = leg.perBolla.get(b.id);
+  if (!x || !x.carichi.length) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.senzaCarichi)}</p>`;
+  const chi = x.fornitori.join(', ') || SENZA_NOME;
+  return `<div class="mg-sottoriga mg-bolla-da"><b>${e(FRASI_LEGAMI.da(chi))}</b></div>
+    ${x.carichi.map(c => `<div class="mg-sottoriga"><span>${e(c.articolo || '—')}</span><span class="mg-sec">${e(quantita(c.quantita))} ${e(c.unita)}</span></div>`).join('')}
+    <div class="mg-legami" data-legami-bolla="${b.id}">${x.ordini.length
+      ? `<div class="mg-legami-titolo">${e(FRASI_LEGAMI.ordini(chi))}</div>${x.ordini.map(o => vaiA(ordineHref(commessa, o), FRASI_LEGAMI.vaiOrdine(o), 'mg-vai-ordine')).join('')}`
+      : `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.nessunOrdine(chi))}</p>`}</div>`;
+}
+const SENZA_NOME = 'fornitore non indicato';
+
+// Le bolle del fornitore di un ordine (un tocco porta alla bolla).
+function bolleDellOrdine(o, leg, commessa) {
+  if (leg === undefined) return `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.inLetturaBolle)}</p>`;
+  if (leg === null) return '';
+  const bolle = leg.perOrdine.get(o.id) || [];
+  return `<div class="mg-legami" data-legami-ordine="${o.id}"><div class="mg-legami-titolo">${e(FRASI_LEGAMI.bolle)}</div>${bolle.length
+    ? bolle.map(b => vaiA(bollaHref(commessa, b), FRASI_LEGAMI.vaiBolla(b), 'mg-vai-bolla')).join('')
+    : `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.nessunaBolla)}</p>`}</div>`;
+}
+
 // --- Bolle (M4) ---------------------------------------------------------------------
+// Restituisce la funzione che ridisegna coi legami (M1, dalla 0.64.0).
 function disegnaBolle(corpo, dati, pc, parametri) {
   const bolle = dati.bolle || [];
   if (bolle.length === 0) {
     corpo.innerHTML = vuotoNeutro('Nessuna bolla da questo cantiere.');
-    return;
+    return null;
   }
+  const commessa = commessaDi();
   const righe = bolle.map(b => ({ ...b, faseTesto: fase(b.fase), statoTesto: parolaStato(b.stato) }));
-  // Dalla 0.63.0: la bolla aperta dal blocco di un fornitore (`?bolla=<id>`).
+  // Dalla 0.63.0: la bolla aperta dal blocco di un fornitore (`?bolla=<id>`);
+  // dalla 0.64.0 al telefono è anche aperta.
   const chiesta = Number(parametri && parametri.get && parametri.get('bolla')) || 0;
   evidenzia(corpo, chiesta);
+  let leg;
   if (!pc) {
-    corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${righe.map(b => {
-      const sotto = [b.da, b.faseTesto, b.righe !== null && b.righe !== undefined ? plurale(b.righe, 'riga', 'righe') : ''].filter(Boolean).join(' · ');
-      return `<div class="mg-riga${b.id === chiesta ? ' mg-evidenza' : ''}" data-bolla="${b.id}"${b.id === chiesta ? ' aria-current="true"' : ''}><span class="mg-corpo-riga"><span class="mg-tit">${e(dataOraIt(b.scattata))}</span>
-        ${sotto ? `<span class="mg-sec mg-tronca">${e(sotto)}</span>` : ''}
-        ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span></div>`;
-    }).join('')}</div>${piede(dati, bolle.length, 'bolle')}</section>`;
-    return;
+    let aperta = bolle.some(b => b.id === chiesta) ? chiesta : 0;
+    const disegna = () => {
+      corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${righe.map(b => {
+        const sotto = [b.da, b.faseTesto, b.righe !== null && b.righe !== undefined ? plurale(b.righe, 'riga', 'righe') : ''].filter(Boolean).join(' · ');
+        const su = b.id === aperta;
+        return `<button type="button" class="mg-riga mg-riga-bolla${b.id === chiesta ? ' mg-evidenza' : ''}${su ? ' mg-aperta' : ''}" data-bolla="${b.id}" aria-expanded="${su}"${b.id === chiesta ? ' aria-current="true"' : ''}><span class="mg-corpo-riga"><span class="mg-tit">${e(dataOraIt(b.scattata))}</span>
+          ${sotto ? `<span class="mg-sec mg-tronca">${e(sotto)}</span>` : ''}
+          ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">${su ? '⌃' : '⌄'}</span></button>
+          ${su ? `<div class="mg-sotto-righe mg-bolla-dentro">${dettaglioBolla(b, leg, commessa)}</div>` : ''}`;
+      }).join('')}</div>${piede(dati, bolle.length, 'bolle')}</section>`;
+      corpo.querySelectorAll('.mg-riga-bolla').forEach(r => r.addEventListener('click', () => {
+        const id = Number(r.dataset.bolla);
+        aperta = aperta === id ? 0 : id;
+        disegna();
+        const di = corpo.querySelector(`.mg-riga-bolla[data-bolla="${id}"]`);
+        if (di) di.focus();
+      }));
+    };
+    disegna();
+    return nuovi => { leg = nuovi; disegna(); };
   }
   const colonne = [
     { chiave: 'scattata', titolo: 'Scattata', ordina: true },
@@ -276,11 +352,27 @@ function disegnaBolle(corpo, dati, pc, parametri) {
     { chiave: 'faseTesto', titolo: 'Fase', ordina: true },
     { chiave: 'righe', titolo: 'Righe', num: true },
     { chiave: 'statoTesto', titolo: 'Stato', ordina: true },
+    { chiave: 'ordini', titolo: 'Ordini aperti del fornitore' },
   ];
-  tabella(corpo, dati, righe, colonne, { chiave: 'scattata', verso: 'giu' }, b => `<tr data-bolla="${b.id}"${b.id === chiesta ? ' class="mg-evidenza" aria-current="true"' : ''}>
+  // Da PC l'ordine è nell'ultima colonna: un tocco ci porta (M1, dalla 0.64.0).
+  const cellaOrdini = b => {
+    if (leg === undefined) return '<span class="mg-sec">…</span>';
+    const x = leg && leg.perBolla.get(b.id);
+    if (!x || !x.ordini.length) return '<span class="mg-sec">—</span>';
+    return x.ordini.map(o => `<a class="mg-vai-ordine mg-link-cella" href="${ordineHref(commessa, o)}">${e(FRASI_LEGAMI.vaiOrdine(o))} ›</a>`).join('');
+  };
+  const disegna = () => tabella(corpo, dati, righe, colonne, { chiave: 'scattata', verso: 'giu' }, b => `<tr data-bolla="${b.id}"${b.id === chiesta ? ' class="mg-evidenza" aria-current="true"' : ''}>
     <td>${e(dataOraIt(b.scattata))}</td><td>${vuoto(b.da)}</td><td>${vuoto(b.faseTesto)}</td>
     <td class="mg-num">${b.righe === null || b.righe === undefined ? '<span class="mg-sec">—</span>' : e(quantita(b.righe))}</td>
-    <td>${pillolaStato(b.stato) || '<span class="mg-sec">—</span>'}</td></tr>`, 'bolle');
+    <td>${pillolaStato(b.stato) || '<span class="mg-sec">—</span>'}</td><td class="mg-col-legami">${cellaOrdini(b)}</td></tr>`, 'bolle');
+  disegna();
+  return nuovi => { leg = nuovi; disegna(); evidenzia(corpo, chiesta); };
+}
+
+// La commessa della pagina aperta, dall'indirizzo (`#/magazzino/<commessa>/…`).
+function commessaDi() {
+  const m = /^#\/magazzino\/([^/?]+)/.exec(location.hash || '');
+  try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
 }
 
 // Una tabella da PC che si riordina toccando le intestazioni.
@@ -384,8 +476,10 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
   const ordini = dati.ordini || [];
   if (ordini.length === 0) {
     corpo.innerHTML = vuotoNeutro('Nessun ordine aperto per questo cantiere.');
-    return;
+    return null;
   }
+  const commessa = commessaDi();
+  let leg;
   const chiesto = Number(parametri && parametri.get && parametri.get('ordine'));
   let aperto = ordini.find(o => o.id === chiesto) ? chiesto : (pc ? ordini[0].id : 0);
   const titolo = o => `<span class="mg-tit">${o.fornitore ? e(o.fornitore) : '<span class="mg-sec">Fornitore non indicato</span>'}</span>
@@ -399,7 +493,8 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
           <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va" aria-hidden="true">›</span></button>`).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>
         <section class="mg-scheda" aria-labelledby="mg-ordine-titolo"><div class="mg-pad"><div class="mg-etic">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</div>
           <h2 id="mg-ordine-titolo" class="mg-titolo-ordine">${o.fornitore ? e(o.fornitore) : 'Fornitore non indicato'}</h2></div>
-          ${o.righe.length ? `<div class="mg-tabella-scorre">${tabellaOrdine(o)}</div>` : '<p class="mg-pad mg-sec">Quest\'ordine non ha righe.</p>'}</section>
+          ${o.righe.length ? `<div class="mg-tabella-scorre">${tabellaOrdine(o)}</div>` : '<p class="mg-pad mg-sec">Quest\'ordine non ha righe.</p>'}
+          <div class="mg-pad mg-legami-pc">${bolleDellOrdine(o, leg, commessa)}</div></section>
       </div>`;
     } else {
       corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${ordini.map(x => {
@@ -407,7 +502,8 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
         return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
           <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va" aria-hidden="true">${su ? '⌃' : '⌄'}</span></button>
           ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-            <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span></div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}</div>` : ''}`;
+            <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span></div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
+            ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
       }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
     }
     corpo.querySelectorAll('.mg-riga-ordine').forEach(b => b.addEventListener('click', () => {
@@ -419,6 +515,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
     }));
   };
   disegna();
+  return nuovi => { leg = nuovi; disegna(); };
 }
 
 // --- Arrivato in cantiere (M6) -----------------------------------------------------

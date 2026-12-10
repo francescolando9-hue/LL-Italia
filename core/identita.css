@@ -53,10 +53,6 @@
 .g-riga-nome { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .g-riga-sotto { display: block; color: var(--app-testo-2); font-size: 0.9rem; margin-top: 2px; }
 .g-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-/* Classe ripetuta apposta: la regola generale di ui.css
-   (`:not(.barra-comandi):not(.azioni-riga) > .btn + .btn`) è più specifica e
-   abbassava di 8 px i pulsanti dopo il primo (schermate 0.57.0, da PC). */
-.g-comandi.g-comandi > .btn + .btn { margin-top: 0; }
 .g-comandi [data-riassegna] { margin-right: 8px; }
 .btn-riga { width: auto; padding-left: 16px; padding-right: 16px; }
 .g-in-conferma { background: var(--app-errore-fondo); }
@@ -145,7 +141,16 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 .qr-invito svg { display: block; width: 100%; height: auto; }
 .g-invito-scade { margin: 4px 0 8px; }
 .g-invito .g-comandi .btn { width: auto; }
-.g-nome-invito { background: none; border: 0; padding: 0; min-height: var(--tocco); font: inherit; font-weight: 600; color: var(--app-testo); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+/* Il nome che apre la persona («Inviti aperti», «Cosa cambia coi livelli
+   nuovi»): dalla 0.64.0 è una riga da toccare alta 56 con la freccia ›, come le
+   righe delle persone, non più testo sottolineato (usabilità 0.63.1, P1). */
+.g-nome-invito {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px;
+  background: none; border: 0; border-radius: var(--raggio); padding: 0; font: inherit; font-weight: 600;
+  color: var(--app-testo); text-align: left; cursor: pointer; text-decoration: none;
+}
+.g-nome-invito::after { content: '\203A'; flex: none; font-size: 1.5rem; font-weight: 400; line-height: 1; color: var(--app-testo-2); }
+.g-nome-invito:hover { background: var(--app-tenue); }
 .g-riga-invito .g-riga-sotto { display: block; }
 .g-registrato { margin-left: 8px; }
 
