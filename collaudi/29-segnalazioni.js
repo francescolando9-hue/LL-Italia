@@ -285,7 +285,7 @@ module.exports = {
       const banda = await e.$eval('#tocca-a-te', x => x.innerText.replace(/\s+/g, ' '));
       registro.dice('banda', banda);
       // Dalla 0.49.0 il cantiere è la testa del gruppo e la riga dice il luogo.
-      registro.controlla('«Tocca a te 1», con cantiere e alloggio', /Tocca a te 1/.test(banda)
+      registro.controlla('«Tocca a te · 1», con cantiere e alloggio', /Tocca a te · 1/.test(banda)
         && /MNG/.test(await e.$eval('#tocca-a-te .segn-tocca-cantiere h3', x => x.textContent))
         && /alloggio 7B/.test(await e.$eval('#tocca-a-te a.segn-riga', x => x.textContent)), banda);
       const sopra = await e.evaluate(() => document.querySelector('#tocca-a-te').getBoundingClientRect().top
