@@ -496,3 +496,66 @@ test('«Apri in Excel»: la condivisione arriva alla scheda solo se ben scritta'
   const s1 = await con.chiedi(con.A, 'scheda', { chiave: CHIAVE_A });
   assert.deepEqual(s1.corpo.apriExcel, { unita: 'L:', condivisione: unc });
 });
+
+// --- «Manda al fornitore» (0.63.2) -------------------------------------------------------
+// PREVISIONE: senza le colonne dell'invio, `emessi` non porta il blocco `invio`
+// e `invia` risponde 409 invio_non_attivo senza scrivere; con le colonne ma
+// senza la scelta «InviaSal» di Tipo, ancora 409. Con tutto: Alfa 1 scrive una
+// richiesta InviaSal / Nuova con Title uguale; il doppio tocco dà `gia` e la
+// richiesta resta una; Beta 409 manca_indirizzo; Alfa 2 (già inviato) 409
+// gia_inviato, e con `ancora` scrive; chi lavora 403 e non vede il blocco.
+test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indirizzo e già inviato', async () => {
+  const env = await ambiente();
+  const m0 = await env.chiedi(env.A, 'emessi');
+  assert.equal(m0.stato, 200, JSON.stringify(m0.corpo));
+  assert.equal(m0.corpo.invioAttivo, false);
+  assert.ok(m0.corpo.sal.every(x => !('invio' in x)));
+  const no = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
+  assert.deepEqual([no.stato, no.corpo.esito], [409, 'invio_non_attivo']);
+  env.finte.stato.invio = true;
+  env.finte.stato.sceltaInvio = false;
+  orologio += 11 * 60 * 1000;
+  const senzaScelta = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
+  assert.deepEqual([senzaScelta.stato, senzaScelta.corpo.esito], [409, 'invio_non_attivo']);
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
+  env.finte.stato.sceltaInvio = undefined;
+  orologio += 11 * 60 * 1000;
+
+  const m1 = await env.chiedi(env.A, 'emessi');
+  assert.equal(m1.corpo.invioAttivo, true);
+  const alfa1 = m1.corpo.sal.find(x => x.id === '202610151200SalProvaAlfa1');
+  assert.deepEqual([alfa1.invio.nome, alfa1.invio.a, alfa1.invio.richiesta], ['Alfa Prova srl', 'A: ufficio@alfa-prova.invalid | Cc: amministrazione@alfa-prova.invalid', null]);
+  const alfa2 = m1.corpo.sal.find(x => x.id === '202611201200SalProvaAlfa2');
+  assert.deepEqual([alfa2.invio.esito, alfa2.invio.inviatoIl], ['Inviato', '2026-11-21T09:30:00Z']);
+
+  const prova = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1', controlla: true });
+  assert.deepEqual([prova.stato, prova.corpo.pronto, env.finte.dati.RichiesteGiroSalProva.length], [200, true, 0]);
+  const provaBeta = await env.chiedi(env.A, 'invia', { id: '202612011200SalProvaBeta1', controlla: true });
+  assert.deepEqual([provaBeta.stato, provaBeta.corpo.esito], [409, 'manca_indirizzo']);
+  const ok = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1', nota: 'prova' });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  const r = env.finte.dati.RichiesteGiroSalProva;
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].Title, r[0].Tipo, r[0].Nota, r[0].Stato], ['202610151200SalProvaAlfa1', 'InviaSal', 'prova', 'Nuova']);
+  const doppio = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
+  assert.deepEqual([doppio.stato, Boolean(doppio.corpo.gia), r.length], [200, true, 1]);
+  const m2 = await env.chiedi(env.A, 'emessi');
+  const a1 = m2.corpo.sal.find(x => x.id === '202610151200SalProvaAlfa1');
+  assert.deepEqual([a1.invio.richiesta.stato, a1.invio.richiesta.aperta], ['Nuova', true]);
+
+  const beta = await env.chiedi(env.A, 'invia', { id: '202612011200SalProvaBeta1' });
+  assert.deepEqual([beta.stato, beta.corpo.esito], [409, 'manca_indirizzo']);
+  const gia = await env.chiedi(env.A, 'invia', { id: '202611201200SalProvaAlfa2' });
+  assert.deepEqual([gia.stato, gia.corpo.esito, gia.corpo.inviatoIl], [409, 'gia_inviato', '2026-11-21T09:30:00Z']);
+  const ancora = await env.chiedi(env.A, 'invia', { id: '202611201200SalProvaAlfa2', ancora: true });
+  assert.equal(ancora.stato, 200, JSON.stringify(ancora.corpo));
+  assert.equal(r.length, 2);
+  const nessuno = await env.chiedi(env.A, 'invia', { id: 'SalCheNonC_e' });
+  assert.deepEqual([nessuno.stato, nessuno.corpo.esito], [404, 'sal_non_trovato']);
+
+  assert.equal((await env.chiedi(env.V1, 'invia', { id: '202610151200SalProvaAlfa1' })).stato, 403);
+  const mv = await env.chiedi(env.V1, 'emessi');
+  assert.equal(mv.stato, 200, JSON.stringify(mv.corpo));
+  assert.ok(mv.corpo.sal.every(x => !('invio' in x)));
+  assert.equal(r.length, 2);
+});

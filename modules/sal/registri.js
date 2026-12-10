@@ -26,6 +26,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
+import { bloccoInvio, comandoRiga } from './invio.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -286,7 +287,7 @@ export function vistaEmessi(el, ancora, parametri) {
           <label class="sal-filtro"><span class="sal-k">Cantiere</span><select id="sal-filtro-cantiere" aria-label="Cantiere">
             <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         </div>
-        <section class="sal-scheda">${sal.length === 0 ? `<p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p>` : (pc ? tabellaEmessi(sal) : listaEmessi(sal))}
+        <section class="sal-scheda">${sal.length === 0 ? `<p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p>` : (pc ? tabellaEmessi(sal, dati.invioAttivo) : listaEmessi(sal, dati.invioAttivo))}
           ${sal.length ? `<div class="sal-piede">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL emesso', 'SAL emessi') : `${sal.length} di ${plurale(dati.sal.length, 'SAL emesso', 'SAL emessi')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}
         </section>`;
       const cambia = () => {
@@ -307,22 +308,23 @@ export function vistaEmessi(el, ancora, parametri) {
   });
 }
 
-function tabellaEmessi(sal) {
+// Con l'invio attivo (0.63.2, solo chi supervisiona) la colonna «Invio».
+function tabellaEmessi(sal, invio = false) {
   return `<div class="sal-tabella-scorre"><table class="sal-tabella" id="sal-tabella-emessi">
     <thead><tr><th scope="col">Fornitore</th><th scope="col">Cantiere</th><th scope="col">SAL</th><th scope="col">Genere</th><th scope="col">Data</th><th scope="col">Periodo</th>
-      <th scope="col" class="sal-num">Importo</th><th scope="col" class="sal-num">Credito</th><th scope="col" class="sal-num">Ritenuta</th></tr></thead>
+      <th scope="col" class="sal-num">Importo</th><th scope="col" class="sal-num">Credito</th><th scope="col" class="sal-num">Ritenuta</th>${invio ? '<th scope="col">Invio</th>' : ''}</tr></thead>
     <tbody>${sal.map(x => `<tr data-id="${e(x.id)}">
       <td><a href="${hrefEmesso(x.id)}">${e(fornitore(x))}</a></td><td>${e(cantiere(x.commessa))}</td><td>${e(etichettaSal(x))}</td><td>${e(x.genere || '—')}</td>
       <td class="sal-sec">${e(dataIt(x.data) || '—')}</td><td class="sal-sec">${e(periodo(x) || '—')}</td>
-      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td></tr>`).join('')}</tbody></table></div>`;
+      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
-function listaEmessi(sal) {
-  return `<div class="sal-righe" id="sal-lista-emessi">${sal.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
+function listaEmessi(sal, invio = false) {
+  return `<div class="sal-righe" id="sal-lista-emessi">${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
       <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
-    <span class="sal-va" aria-hidden="true">›</span></a>`).join('')}</div>`;
+    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}</div>`;
 }
 
 export function vistaEmesso(el, ancora, parametri) {
@@ -346,9 +348,17 @@ export function vistaEmesso(el, ancora, parametri) {
           <div class="sal-numero"><span class="sal-sec">Ritenuta</span><b>${e(euro(x.ritenuta))}</b></div>
         </div>
         ${bloccoPercorso(TESTI.pdf, x.pdf, 'pdf')}
-        ${x.chiaveConteggio ? `<div class="sal-comandi"><a class="btn btn-primario" href="${hrefScheda(x.chiaveConteggio)}" id="sal-apri-conteggio">${e(TESTI.apriConteggio)}</a></div>` : ''}
-      </section>`;
+        ${x.chiaveConteggio ? `<div class="sal-comandi"><a class="btn ${x.invio ? 'btn-secondario' : 'btn-primario'}" href="${hrefScheda(x.chiaveConteggio)}" id="sal-apri-conteggio">${e(TESTI.apriConteggio)}</a></div>` : ''}
+      </section>${x.invio ? '<section class="sal-scheda sal-pad" id="sal-invio" aria-live="polite"></section>' : ''}`;
     collegaCopia(corpo);
+    // «Invia al fornitore» (0.63.2): c'è solo se il server lo porta (invio attivo, chi supervisiona).
+    const invio = corpo.querySelector('#sal-invio');
+    if (invio) {
+      bloccoInvio(invio, x, {
+        apri: parametri.get('manda') === '1', ridisegna: () => vistaEmesso(el, ancora, parametri),
+        copia: { html: bloccoPercorso('', x.pdf, 'pdf-invio'), collega: collegaCopia },
+      });
+    }
   });
 }
 

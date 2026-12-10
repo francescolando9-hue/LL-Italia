@@ -38,6 +38,8 @@
 //   emessi        {}                       (dalla 0.63.1) i SAL emessi
 //   decidi        { chiave, scelta, nota? } (dalla 0.63.1, supervisiona) la
 //                                          scelta per un conteggio Sospeso
+//   invia         { id, nota?, ancora? }   (dalla 0.63.2, supervisiona) «Manda
+//                                          al fornitore»: una richiesta InviaSal
 //
 // Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
 // scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
@@ -53,10 +55,10 @@
 import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
-  causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL,
+  causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO,
 } from './liste-sal.js';
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi'];
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia'];
 // I testi lunghi del registro delle righe sospese (motivo, proposta, dettaglio).
 export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
@@ -278,6 +280,15 @@ export function vistaEmesso(f) {
     emessoIl: testo(f.EmessoIl, 30),
     chiaveConteggio: chiaveConteggioValida(String(f.ChiaveConteggio || '')) ? String(f.ChiaveConteggio) : '',
     ultimoGiro: testo(f.UltimoGiro, 30),
+    // Dalla 0.63.2 (lo scrive il lanciatore; vuoto finché la lista non ha le colonne).
+    invio: {
+      nome: testo(f.InvioNome, 160),
+      a: testo(f.InvioA, 2000),
+      inviatoIl: testo(f.InviatoIl, 30),
+      inviatoA: testo(f.InviatoA, 2000),
+      esito: ESITI_INVIO.includes(f.EsitoInvio) ? f.EsitoInvio : '',
+      motivo: testo(f.MotivoInvio, 2000),
+    },
   };
 }
 // Dal più recente: data del SAL, poi «emesso il», poi il nome del file.
@@ -647,9 +658,27 @@ export function creaSal({
     try {
       const r = await leggiPerChi(c, liste.salEmessi, liste.emessiPer);
       const sal = r.righe.map(vistaEmesso).sort(emessoPiuRecente);
+      // «Manda al fornitore» (dalla 0.63.2): solo chi supervisiona vede gli
+      // indirizzi e lo stato dell'invio; per gli altri il blocco non c'è.
+      let invioAttivo = false;
+      if (sv(c)) {
+        invioAttivo = await liste.invioAttivo();
+        if (invioAttivo) {
+          const ultime = new Map();
+          for (const x of (await liste.richiesteInvio()).righe.map(f => ({ title: String(f.Title || ''), ...vistaRichiesta(f) }))) {
+            const prima = ultime.get(x.title);
+            if (!prima || x.id > prima.id) ultime.set(x.title, x);
+          }
+          for (const x of sal) {
+            const q = ultime.get(x.id);
+            x.invio.richiesta = q ? { id: q.id, stato: q.stato, esito: q.esito, richiesta: q.richiesta, aperta: richiestaAperta(q) } : null;
+          }
+        }
+      }
+      if (!invioAttivo) for (const x of sal) delete x.invio;
       log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
       return risposta(200, {
-        esito: 'ok', supervisiona: sv(c), sal, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+        esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'emessi');
@@ -869,6 +898,41 @@ export function creaSal({
     }
   }
 
+  // --- invia (dalla 0.63.2): «Manda al fornitore» --------------------------------------
+  // Scrive in RichiesteGiroSal una riga InviaSal / Nuova con Title = la Title di
+  // SalEmessiSal e la Nota facoltativa; la mail la manda il lanciatore SAL dalla
+  // casella dell'assistente (contratto del SAL, 10/12/2026 10:27). Una sola
+  // richiesta aperta per SAL: una ripetuta (doppio tocco) risponde con quella.
+  // Già inviato: serve `ancora` («Manda di nuovo», conferma esplicita).
+  async function invia(d, c, log) {
+    if (!sv(c)) return risposta(403, { esito: 'non_supervisore' });
+    const p = d.parametri || {};
+    const id = String(p.id || '');
+    if (!id || id.length > CHIAVE_MAX || !testoValido(id)) return risposta(400, { esito: 'payload_incompleto', campo: 'id' });
+    const n = notaDi(p);
+    if (n.rifiuto) return n.rifiuto;
+    try {
+      if (!(await liste.invioAttivo())) return risposta(409, { esito: 'invio_non_attivo' });
+      const riga = await liste.emessoDi(id);
+      if (!riga) return risposta(404, { esito: 'sal_non_trovato' });
+      const x = vistaEmesso(riga);
+      const aperta = ultimaRichiesta((await liste.richiesteDi(id)).righe.filter(f => f.Tipo === TIPO_INVIO));
+      if (richiestaAperta(aperta)) return risposta(200, { esito: 'ok', gia: true, richiesta: aperta });
+      if (!x.invio.a) return risposta(409, { esito: 'manca_indirizzo' });
+      if (!x.pdf) return risposta(409, { esito: 'manca_pdf' });
+      if (x.invio.esito === 'Inviato' && p.ancora !== true) return risposta(409, { esito: 'gia_inviato', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });
+      // `controlla`: tutti i controlli, senza scrivere (l'app lo chiede mentre
+      // gira la rotellina, prima dei 5 secondi di «Annulla»).
+      if (p.controlla === true) return risposta(200, { esito: 'ok', pronto: true });
+      const adesso = new Date(ora()).toISOString();
+      const scritta = await liste.scriviRichiesta({ Title: id, Tipo: TIPO_INVIO, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova' });
+      log.accesso(`invia da=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}${p.ancora === true ? ' ancora' : ''}`);
+      return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
+    } catch (e) {
+      return guasto(e, log, 'invia');
+    }
+  }
+
   // --- verifica (consegna §2, «Primo compito») --------------------------------------
   // Le quattro liste si leggono? E, solo sulle gemelle e solo se chiesto, si
   // scrivono? Le righe di prova hanno nomi riconoscibili, per toglierle a mano:
@@ -927,6 +991,7 @@ export function creaSal({
       case 'sospese': return sospese(dati, ctx, log);
       case 'emessi': return emessi(dati, ctx, log);
       case 'decidi': return decidi(dati, ctx, log);
+      case 'invia': return invia(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }
   }

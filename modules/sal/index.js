@@ -56,7 +56,16 @@ export const PAROLE_STATO = {
 const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'verde' };
 export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
+  // Dalla 0.63.2 (area SAL, comando 1 di Francesco): il prezzo dell'ultimo SAL certificato.
+  UltimoCertificato: 'ultimo prezzo pagato',
+  Contratto: 'contratto firmato',
 };
+// «ultimo prezzo pagato · SAL n. 3 del 20/11/2026»: del documento si tiene la
+// parte prima di «—», che dopo c'è il nome del file e a video non va (0.63.2).
+export function fontePrezzoTesto(fonte, documento) {
+  const doc = String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim();
+  return [PAROLE_FONTE_PREZZO[fonte] || fonte, doc].filter(Boolean).join(' · ');
+}
 // Niente «PC dei giri» a video: è una parola nostra (Designer, 10/12/2026).
 export const PAROLE_RICHIESTA = {
   Nuova: 'chiesta, arriva al prossimo giro', Presa: 'in preparazione', Fatta: 'fatta',
@@ -479,7 +488,7 @@ function scheda(el, chiave, ancora, pc) {
         <div class="sal-confronto" data-confronto="prezzo"><h3>Prezzo unitario</h3>
           <div class="sal-coppia"><span>Dichiarato</span><b${diverso(r.prezzoDichiarato, r.prezzoRiferimento) ? ' class="sal-diverso"' : ''}>${e(euro(r.prezzoDichiarato))}</b></div>
           <div class="sal-coppia"><span>Riferimento</span><b>${e(euro(r.prezzoRiferimento))}</b></div>
-          <div class="sal-sec">${e([PAROLE_FONTE_PREZZO[r.fontePrezzo] || r.fontePrezzo, r.documentoPrezzo].filter(Boolean).join(' · ') || '—')}</div></div>
+          <div class="sal-sec">${e(fontePrezzoTesto(r.fontePrezzo, r.documentoPrezzo) || '—')}</div></div>
         <div class="sal-confronto" data-confronto="quantita"><h3>Quantità${r.um ? ` (${e(r.um)})` : ''}</h3>
           <div class="sal-coppia"><span>Dichiarata</span><b>${e(quantita(r.quantitaDichiarata))}</b></div>
           <div class="sal-coppia"><span>Già contabilizzata</span><span>${e(quantita(r.quantitaGia))}</span></div>
