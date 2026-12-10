@@ -9,7 +9,7 @@
 
     Ogni area, A FINE GIRO, scrive UNA riga con Add-GiroEsito, gia' collegata a Graph con la
     propria app (app-only, certificato): la sua app deve avere «write» sulla lista (lo da'
-    PermessoGiriEsiti.ps1). Il giro si scrive in PAROLE, come lo legge Francesco, mai con un
+    CreaListeGiriEsiti.ps1, fase Permessi). Il giro si scrive in PAROLE, come lo legge Francesco, mai con un
     codice: «Controllo delle fatture della sera», non «CF-SERA».
 
     Esempio, in fondo al giro:
@@ -18,7 +18,7 @@
         Add-GiroEsito -IdSito $idSito -IdLista $idListaGiriEsiti -Area 'Fatture' `
             -Giro 'Controllo delle fatture della sera' -Inizio $inizio -Fine (Get-Date) `
             -Esito 'Con avvisi' -Riepilogo '12 fatture lette, 1 da guardare' `
-            -DaFare 'Una fattura senza ordine: la guarda Roberta' -CadenzaOre 24
+            -DaFare 'Una fattura senza ordine: la guarda chi supervisiona' -CadenzaOre 24
 
     Un guasto della scrittura NON deve fermare il giro: Add-GiroEsito non lancia eccezioni,
     restituisce $false e scrive il motivo con Write-Warning.
