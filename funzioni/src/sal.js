@@ -498,7 +498,44 @@ export function creaSal({
     return conteggi;
   }
 
-  async function elencoSupervisore(log) {
+  // «Serve una tua verifica» (0.65.0, punti 8 e 10 di Francesco): le righe
+  // gialle o rosse non ancora decise, cioè senza validazione o con l'ultima
+  // «Da rivedere». Le sospese le segue il registro: qui non contano. Senza
+  // validazioni sono tutte da decidere e non si leggono le righe; oltre il
+  // tetto di letture `daDecidere` è null (l'app ripiega sui numeri del giro).
+  // Con `raccogli` torna anche le righe, per la linguetta dell'app.
+  const RIGA_DECISA = ['Va bene', 'Non va bene'];
+  async function contaDaDecidere(conteggi, ultime, log, { raccogli = false } = {}) {
+    const trovate = [];
+    const candidati = conteggi.filter(x => x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato));
+    for (const x of conteggi) x.daDecidere = candidati.includes(x) ? null : 0;
+    let letti = 0;
+    await Promise.all(candidati.map(async x => {
+      if (x.validate === 0 && !raccogli) { x.daDecidere = x.gialle + x.rosse; return; }
+      if (letti >= MAX_CON_SOSPESE) return;
+      letti += 1;
+      try {
+        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga)
+          .filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso'))
+          .filter(r => { const v = ultime.get(r.chiave); return !v || !RIGA_DECISA.includes(v.esito); });
+        x.daDecidere = righe.length;
+        if (raccogli) {
+          for (const r of righe) {
+            trovate.push({
+              chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
+              n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
+              lavorazione: r.lavorazione, importo: r.importoDichiarato,
+            });
+          }
+        }
+      } catch (e) {
+        log.registra('elenco da decidere', e);
+      }
+    }));
+    return trovate;
+  }
+
+  async function elencoSupervisore(log, opz = {}) {
     const [cont, val, ric, sospeseConta] = await Promise.all([
       liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime(), sospeseAperteOppureNull(log),
     ]);
@@ -529,8 +566,9 @@ export function creaSal({
     });
     await togliSospese(conteggi);
     await prontiPerBozza(conteggi, eventi, log);
+    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
     return {
-      conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
+      conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
   }
 
@@ -545,7 +583,7 @@ export function creaSal({
     }
   }
 
-  async function elencoPersona(c) {
+  async function elencoPersona(c, log, opz = {}) {
     const val = await liste.validazioniDi(c.persona.id);
     const eventi = val.righe.map(vistaEvento);
     const giri = giriPerConteggio(eventi);
@@ -573,12 +611,13 @@ export function creaSal({
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
     await togliSospese(conteggi);
-    return { conteggi, troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
+    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    return { conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 
   async function elenco(d, c, log) {
     try {
-      const r = sv(c) ? await elencoSupervisore(log) : await elencoPersona(c);
+      const r = sv(c) ? await elencoSupervisore(log) : await elencoPersona(c, log);
       log.accesso(`elenco persona=${JSON.stringify(c.firma || '')} conteggi=${r.conteggi.length}`);
       return risposta(200, {
         esito: 'ok',
@@ -726,9 +765,19 @@ export function creaSal({
       };
       const r = await leggiPerChi(c, tutteDiSv, liste.sospesePer);
       const righe = r.righe.map(vistaSospesa).filter(x => chiuse || x.aperta);
-      log.accesso(`sospese persona=${JSON.stringify(c.firma || '')} righe=${righe.length}`);
+      // «Serve una tua verifica» (0.65.0): insieme al registro, le righe gialle
+      // e rosse dei conteggi non ancora decise. Un guasto qui non toglie il
+      // registro: `daVerificare` null.
+      let daVerificare = null;
+      try {
+        const el = sv(c) ? await elencoSupervisore(log, { raccogli: true }) : await elencoPersona(c, log, { raccogli: true });
+        daVerificare = el.daVerificare || [];
+      } catch (e) {
+        log.registra('sospese da verificare', e);
+      }
+      log.accesso(`sospese persona=${JSON.stringify(c.firma || '')} righe=${righe.length} daVerificare=${daVerificare ? daVerificare.length : 'n/d'}`);
       return risposta(200, {
-        esito: 'ok', supervisiona: sv(c), righe, aperte: righe.filter(x => x.aperta).length, troncato: r.troncato, letto: new Date(ora()).toISOString(),
+        esito: 'ok', supervisiona: sv(c), righe, aperte: righe.filter(x => x.aperta).length, daVerificare, troncato: r.troncato, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'sospese');

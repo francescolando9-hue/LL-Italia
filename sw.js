@@ -123,6 +123,8 @@ const RISORSE = [
   './modules/sal/centro.js',
   './modules/sal/riepilogo.js',
   './modules/sal/nostro.js',
+  './modules/sal/stati.js',
+  './modules/sal/lavorazioni.js',
   './modules/sal/sal.css',
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',

@@ -23,6 +23,7 @@ import { giorniDa } from '../../core/home.js';
 import { chiama, fraseDi } from './servizio.js';
 import { schedeSal, collegaCopia, linkExcel, TESTI } from './registri.js';
 import { comandoRiga } from './invio.js';
+import { NOMI_STATO, statoApp, statoInParole } from './stati.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -31,12 +32,13 @@ export const TESTI_CENTRO = {
   giro: 'Giro dei conteggi',
   // «aggiornato»: l'ora viene dai conteggi, non dalla fine del giro (Designer, 10/12 11:53).
   ultimoGiro: 'aggiornato',
-  celle: { arrivati: 'Arrivati', daValidare: 'Da validare', bozza: 'Con la bozza pronta', sospesi: 'Sospesi' },
+  // Le celle e i gruppi coi nomi degli stati (0.65.0, stati.js).
+  celle: { nuovo: NOMI_STATO.nuovo, verifica: NOMI_STATO.verifica, 'da-approvare': NOMI_STATO['da-approvare'], approvato: NOMI_STATO.approvato },
   daFare: 'Da fare per te',
-  daValidare: 'Da validare',
+  verifica: NOMI_STATO.verifica,
+  daApprovare: NOMI_STATO['da-approvare'],
   daRivedere: 'Da rivedere',
   bozze: 'Bozze pronte da emettere',
-  sospesi: 'Sospesi',
   emessi: 'Emessi di recente',
   documenti: 'Documenti',
   niente: 'Niente da fare per te nel SAL.',
@@ -146,11 +148,9 @@ export function partiDelCentro(dati, lavorabili, idPersona = '') {
       || String(quando(a)).localeCompare(String(quando(b))));
   const bozze = conteggi.filter(c => c.stato === 'BozzaPronta');
   const sospesi = conteggi.filter(c => c.stato === 'Sospeso');
+  const conta = id => conteggi.filter(c => statoApp(c) === id).length;
   const celle = {
-    arrivati: conteggi.filter(c => c.stato === 'Arrivato').length,
-    daValidare: conteggi.filter(aperto).length,
-    bozza: bozze.length,
-    sospesi: sospesi.length,
+    nuovo: conta('nuovo'), verifica: conta('verifica'), 'da-approvare': conta('da-approvare'), approvato: conta('approvato'),
   };
   const giri = conteggi.map(c => c.ultimoGiro).filter(x => Number.isFinite(Date.parse(x))).sort();
   return { daValidare, bozze, sospesi, celle, ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando };
@@ -246,10 +246,10 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       <div class="sal-giro-testa"><h2 class="sal-blocco-titolo" id="sal-giro-titolo">${e(TESTI_CENTRO.giro)}</h2>
         ${quando ? `<span class="sal-sec" id="sal-giro-quando">${e(TESTI_CENTRO.ultimoGiro)} ${e(quando)}</span>` : ''}</div>
       <div class="sal-celle">
-        ${cella('arrivati', p.celle.arrivati, `${ROTTA}/conteggi`, false)}
-        ${cella('daValidare', p.celle.daValidare, `${ROTTA}/conteggi?stato=da-validare`, true)}
-        ${cella('bozza', p.celle.bozza, `${ROTTA}/conteggi?stato=bozza`, true)}
-        ${cella('sospesi', p.celle.sospesi, `${ROTTA}/conteggi?stato=fermi`, true)}
+        ${cella('nuovo', p.celle.nuovo, `${ROTTA}/conteggi?stato=nuovo`, false)}
+        ${cella('verifica', p.celle.verifica, `${ROTTA}/conteggi?stato=verifica`, true)}
+        ${cella('da-approvare', p.celle['da-approvare'], `${ROTTA}/conteggi?stato=da-approvare`, true)}
+        ${cella('approvato', p.celle.approvato, `${ROTTA}/conteggi?stato=approvato`, false)}
       </div></section>`;
   };
 
@@ -293,7 +293,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       <div class="sal-riga-centro-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(a.PAROLE_ESITO[r.esito] || 'Senza esito')}</span>
         <span class="sal-tit sal-riga-centro-voce">${e(pieno(r.lavorazione) || pieno(r.voceDizionario) || pieno(r.voceFornitore) || '—')}</span><b class="sal-riga-centro-importo">${e(a.euro(importo))}</b></div>
       <div class="sal-riga-centro-campi">
-        ${coppia('Motivo', r.motivoEsito, 'motivo')}${coppia('Fonte del prezzo', a.fontePrezzoTesto(r.fontePrezzo, r.documentoPrezzo), 'fonte')}
+        ${coppia('Motivo', a.motivoInParole(r.motivoEsito), 'motivo')}${coppia('Fonte del prezzo', a.fontePrezzoTesto(r.fontePrezzo, r.documentoPrezzo), 'fonte')}
         ${coppia('Posizione', posizione, 'posizione')}${coppia(TESTI_CENTRO.faseAttivita, faseAttivitaDi(r), 'fase')}${coppia('Quantità e prezzo', qp, 'quantita')}</div>
       ${validabile ? `<div class="sal-azioni sal-azioni-esito gruppo-pulsanti" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI.map(([esitoV, classe]) => {
@@ -318,7 +318,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     const validateAltre = altre.filter(r => r.validazione).length;
     const sv = dati.supervisiona;
     return `<div class="sal-aperto" data-chiave="${e(c.chiave)}">
-      <div class="sal-aperto-testa"><span class="sal-pillola sal-c-giallo">${e(TESTI_CENTRO.daValidare)}</span>
+      <div class="sal-aperto-testa"><span class="sal-pillola sal-c-${statoInParole(c).colore}" data-stato-app="${e(statoApp(c))}">${e(statoInParole(c).testo)}</span>
         <span class="sal-sec sal-da-quando">${e(daQuando(p.quando(c)))}</span></div>
       <p class="sal-sec">${e([cantiere(c.commessa), c.numero ? `SAL n. ${c.numero}` : '', c.periodoDa || c.periodoA ? `periodo ${a.dataIt(c.periodoDa) || '…'} – ${a.dataIt(c.periodoA) || '…'}` : '', c.arrivato ? `conteggio del ${a.dataIt(c.arrivato)}` : ''].filter(Boolean).join(' · '))}</p>
       <div class="sal-aperto-numeri">
@@ -358,12 +358,21 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   const daFare = p => {
     const n = p.daValidare.length + p.bozze.length + p.sospesi.length;
     const parti = [];
-    if (p.daValidare.length) {
-      parti.push(`<div class="sal-gruppo" id="sal-gruppo-da-validare">${titoloGruppo(TESTI_CENTRO.daValidare, p.daValidare.length, 'sal-centro-da-validare')}
-        ${p.daValidare.map((c, i) => voceSal(c, p, i)).join('')}</div>`);
+    // Due gruppi coi nomi degli stati (0.65.0): «Serve una tua verifica» (righe
+    // da decidere e conteggi fermi in attesa di una decisione) e «Da approvare».
+    // L'indice di voceSal resta quello di p.daValidare: id unici nella pagina.
+    const conIndice = p.daValidare.map((c, i) => [c, i]);
+    const verifica = conIndice.filter(([c]) => statoApp(c) === 'verifica');
+    const approvare = conIndice.filter(([c]) => statoApp(c) !== 'verifica');
+    if (verifica.length || p.sospesi.length) {
+      parti.push(`<div class="sal-gruppo" id="sal-gruppo-verifica">${titoloGruppo(TESTI_CENTRO.verifica, verifica.length + p.sospesi.length, 'sal-centro-verifica')}
+        ${verifica.map(([c, i]) => voceSal(c, p, i)).join('')}${p.sospesi.map(sospesoRiga).join('')}</div>`);
+    }
+    if (approvare.length) {
+      parti.push(`<div class="sal-gruppo" id="sal-gruppo-da-approvare">${titoloGruppo(TESTI_CENTRO.daApprovare, approvare.length, 'sal-centro-da-approvare')}
+        ${approvare.map(([c, i]) => voceSal(c, p, i)).join('')}</div>`);
     }
     if (p.bozze.length) parti.push(`<div class="sal-gruppo" id="sal-gruppo-bozze">${titoloGruppo(TESTI_CENTRO.bozze, p.bozze.length, 'sal-centro-bozze')}${p.bozze.map(bozzaRiga).join('')}</div>`);
-    if (p.sospesi.length) parti.push(`<div class="sal-gruppo" id="sal-gruppo-sospesi">${titoloGruppo(TESTI_CENTRO.sospesi, p.sospesi.length, 'sal-centro-sospesi')}${p.sospesi.map(sospesoRiga).join('')}</div>`);
     return `<section class="sal-scheda sal-da-fare" id="sal-da-fare" aria-labelledby="sal-da-fare-titolo">
       <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-da-fare-titolo">${e(TESTI_CENTRO.daFare)} · ${n}</h2>
       ${n ? parti.join('') : `<p class="sal-pad sal-sec" id="sal-niente">${e(TESTI_CENTRO.niente)}</p>`}</section>`;

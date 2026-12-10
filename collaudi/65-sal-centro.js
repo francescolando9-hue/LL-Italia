@@ -4,12 +4,13 @@
 // «Bozza pronta» aggiunti qui.
 //
 // PREVISIONE (schizzo del Designer del 10/12/2026 10:32, correzioni delle 10:35):
-//   1  da PC #/sal è il riepilogo: segmenti «Riepilogo · Conteggi · Righe
-//      sospese · SAL emessi» con «Riepilogo» scelto, niente «Indietro»;
-//      «Giro dei conteggi» con quattro celle e l'ora dell'ultimo giro;
-//   2  «Da fare per te · 4»: Da validare · 2 (Alfa aperto con «Da rivedere · 2»,
-//      Beta chiuso), Bozze pronte da emettere · 1, Sospesi · 1 con «Decisione:
-//      da prendere» e «Apri la decisione»;
+//   1  da PC #/sal è il riepilogo: segmenti «Riepilogo · Conteggi · Serve una
+//      tua verifica · SAL emessi» con «Riepilogo» scelto, niente «Indietro»;
+//      «Giro dei conteggi» con le quattro celle degli stati (0.65.0: Nuovo 1,
+//      Serve una tua verifica 2, Da approvare 2, Approvato 1) e l'ora dell'ultimo giro;
+//   2  «Da fare per te · 4»: «Serve una tua verifica · 2» (Alfa, che si apre con
+//      «Da rivedere · 2», e il Sospeso con «Decisione: da prendere» e «Apri la
+//      decisione»), «Da approvare · 1» (Beta, chiuso), Bozze pronte da emettere · 1;
 //   3  nel riepilogo «Va bene» su una riga scrive UNA validazione; «Non va bene»
 //      senza nota non scrive e chiede cosa non torna; «Va bene per le 4 righe
 //      che tornano» scrive quattro validazioni;
@@ -17,7 +18,9 @@
 //      «Copia il percorso» c'è sul PDF; con l'invio acceso, «Invia al fornitore»;
 //   5  «Apri la bozza» apre la scheda su «Il nostro SAL»; «Gira a…» apre la
 //      scheda con le persone già lette;
-//   6  #/sal/conteggi e #/sal?stato=… sono l'elenco, senza «Indietro»;
+//   6  #/sal/conteggi e #/sal?stato=… sono l'elenco, senza «Indietro»; le celle
+//      portano al filtro del loro stato; i collegamenti di prima (?stato=da-validare)
+//      portano a «Tutti»;
 //   7  al telefono #/sal resta l'elenco, senza «Riepilogo»;
 //   8  chi lavora vede solo ciò che è girato a lui;
 //   9  testi secondari mai sotto 14 px; «Va bene» pieno: in chiaro verde pieno con
@@ -148,24 +151,35 @@ module.exports = {
     registro.titolo('1 Da PC #/sal è il riepilogo');
     await vai(F, '#/sal', '#sal-giro');
     const schede = await f.$$eval('.sal-schede a', x => x.map(a => `${a.innerText.trim()}${a.getAttribute('aria-current') ? '*' : ''}`));
-    registro.controlla('segmenti «Riepilogo* · Conteggi · Righe sospese · SAL emessi»', schede.join('|') === 'Riepilogo*|Conteggi|Righe sospese|SAL emessi', schede.join('|'));
+    registro.controlla('segmenti «Riepilogo* · Conteggi · Serve una tua verifica · SAL emessi»', schede.join('|') === 'Riepilogo*|Conteggi|Serve una tua verifica|SAL emessi', schede.join('|'));
     registro.controlla('niente «Indietro»', (await conta(f, '#indietro')) === 0);
     const celle = await f.$$eval('.sal-cella', x => x.map(c => `${c.dataset.cella}=${c.querySelector('b').innerText}`));
-    registro.controlla('celle: 1 arrivato, 2 da validare, 1 bozza pronta, 1 sospeso', celle.join(',') === 'arrivati=1,daValidare=2,bozza=1,sospesi=1', celle.join(','));
+    // Arrivato → Nuovo; Alfa (2 gialle) e il Sospeso → verifica; Beta e la bozza (tutte verdi) → da approvare; l'Emesso → approvato.
+    registro.controlla('celle: Nuovo 1, Serve una tua verifica 2, Da approvare 2, Approvato 1', celle.join(',') === 'nuovo=1,verifica=2,da-approvare=2,approvato=1', celle.join(','));
+    const nomiCelle = await f.$$eval('.sal-cella', x => x.map(c => `${c.querySelector('.sal-cella-nome').innerText.trim()}>${c.getAttribute('href')}`));
+    registro.controlla('i nomi degli stati e il filtro di ciascuno', nomiCelle.join('|') === ['Nuovo>#/sal/conteggi?stato=nuovo', 'Serve una tua verifica>#/sal/conteggi?stato=verifica',
+      'Da approvare>#/sal/conteggi?stato=da-approvare', 'Approvato>#/sal/conteggi?stato=approvato'].join('|'), nomiCelle.join('|'));
     registro.controlla('«aggiornato oggi alle 07:42»', /aggiornato oggi alle 07:42/.test(await testo(f, '#sal-giro-quando')), await testo(f, '#sal-giro-quando'));
-    registro.controlla('la cifra «Da validare» in colore d\'azione, «Arrivati» no',
-      (await conta(f, '[data-cella="daValidare"] .sal-cifra-azione')) === 1 && (await conta(f, '[data-cella="arrivati"] .sal-cifra-azione')) === 0);
+    registro.controlla('le cifre «Serve una tua verifica» e «Da approvare» in colore d\'azione, «Nuovo» e «Approvato» no',
+      (await conta(f, '[data-cella="verifica"] .sal-cifra-azione')) === 1 && (await conta(f, '[data-cella="da-approvare"] .sal-cifra-azione')) === 1
+      && (await conta(f, '[data-cella="nuovo"] .sal-cifra-azione')) === 0 && (await conta(f, '[data-cella="approvato"] .sal-cifra-azione')) === 0);
 
     // --- 2 Da fare per te ----------------------------------------------------------------------
     registro.titolo('2 «Da fare per te»');
     registro.controlla('«Da fare per te · 4»', (await testo(f, '#sal-da-fare-titolo')).trim() === 'Da fare per te · 4', await testo(f, '#sal-da-fare-titolo'));
     // Dalla 0.65.0 all'ingresso tutti chiusi; Alfa si apre con la linguetta.
-    registro.controlla('«Da validare · 2», tutti chiusi all\'ingresso', /Da validare · 2/.test(await testo(f, '#sal-centro-da-validare'))
-      && (await conta(f, '.sal-aperto')) === 0 && (await conta(f, '#sal-gruppo-da-validare [aria-expanded="false"]')) === 2);
+    registro.controlla('«Serve una tua verifica · 2» (Alfa e il Sospeso) e «Da approvare · 1» (Beta), tutti chiusi all\'ingresso',
+      (await testo(f, '#sal-centro-verifica')).trim() === 'Serve una tua verifica · 2' && (await testo(f, '#sal-centro-da-approvare')).trim() === 'Da approvare · 1'
+      && (await conta(f, '.sal-aperto')) === 0 && (await conta(f, `#sal-gruppo-verifica [data-linguetta="${CHIAVE_A}"][aria-expanded="false"]`)) === 1
+      && (await conta(f, `#sal-gruppo-verifica [data-sospeso="${CHIAVE_SOSPESO}"]`)) === 1
+      && (await conta(f, `#sal-gruppo-da-approvare [data-linguetta="${CHIAVE_B}"][aria-expanded="false"]`)) === 1 && (await conta(f, '#sal-gruppo-da-approvare [data-linguetta]')) === 1,
+      `${await testo(f, '#sal-centro-verifica')} | ${await testo(f, '#sal-centro-da-approvare')}`);
     await f.click(`[data-linguetta="${CHIAVE_A}"]`);
     await f.waitForSelector(`.sal-aperto[data-chiave="${CHIAVE_A}"]`, { timeout: 15000 });
     registro.controlla('Alfa aperto con la linguetta; Beta chiuso, una riga sola', (await conta(f, `[data-sal="${CHIAVE_B}"] .sal-aperto`)) === 0
       && (await conta(f, `[data-linguetta="${CHIAVE_B}"]`)) === 1);
+    const pillolaA = await f.$eval(`.sal-aperto[data-chiave="${CHIAVE_A}"] [data-stato-app]`, x => ({ t: x.innerText.trim(), app: x.dataset.statoApp, c: x.className })).catch(() => null);
+    registro.controlla('nel dettaglio di Alfa la pillola «Serve una tua verifica», in giallo', Boolean(pillolaA) && pillolaA.t === 'Serve una tua verifica' && pillolaA.app === 'verifica' && /sal-c-giallo/.test(pillolaA.c), JSON.stringify(pillolaA));
     registro.controlla('«Da rivedere · 2» con due righe validabili', /Da rivedere · 2/.test(await testo(f, '#sal-centro-da-rivedere-0')) && (await conta(f, '.sal-riga-centro .sal-scelta')) === 6);
     const campi = await f.$$eval('.sal-riga-centro[data-riga="3"] [data-campo]', x => x.map(c => c.dataset.campo));
     registro.controlla('nessun «N/D» a video', !/N\/D/.test(await testo(f, '#sal-da-fare')));
@@ -176,7 +190,7 @@ module.exports = {
       && (await f.$eval(`[data-bozza="${CHIAVE_BOZZA}"] a`, a => a.getAttribute('href'))).endsWith('&vista=nostro'));
     const motivoS = await f.$eval('[data-motivo-sospeso]', x => ({ t: x.innerText.trim(), title: x.title }));
     registro.controlla('il motivo del Sospeso: «Il foglio non dice il cantiere.», il testo del giro nel title', motivoS.t === 'Il foglio non dice il cantiere.' && /commessa/.test(motivoS.title), JSON.stringify(motivoS));
-    registro.controlla('«Sospesi · 1»: «Decisione: da prendere» e «Apri la decisione»',
+    registro.controlla('il Sospeso, fra «Serve una tua verifica»: «Decisione: da prendere» e «Apri la decisione»',
       /Decisione: da prendere/.test(await testo(f, `[data-sospeso="${CHIAVE_SOSPESO}"]`)) && /Apri la decisione/.test(await testo(f, `[data-sospeso="${CHIAVE_SOSPESO}"]`)));
 
     // --- 3 Validare dal riepilogo ----------------------------------------------------------------
@@ -284,10 +298,14 @@ module.exports = {
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     registro.controlla('#/sal/conteggi: elenco, «Conteggi» scelto, niente «Indietro»', (await conta(f, '#indietro')) === 0
       && (await f.$eval('.sal-schede a[aria-current]', a => a.innerText.trim())) === 'Conteggi');
-    await f.selectOption('#sal-filtro-stato', 'da-validare');
-    registro.controlla('il filtro resta sotto #/sal/conteggi', (await f.evaluate(() => location.hash)) === '#/sal/conteggi?stato=da-validare', await f.evaluate(() => location.hash));
+    await f.selectOption('#sal-filtro-stato', 'verifica');
+    registro.controlla('il filtro resta sotto #/sal/conteggi', (await f.evaluate(() => location.hash)) === '#/sal/conteggi?stato=verifica', await f.evaluate(() => location.hash));
+    await vai(F, '#/sal?stato=verifica', '#sal-tabella tbody tr');
+    registro.controlla('#/sal?stato=verifica (il link della Home): elenco, filtro «Serve una tua verifica»', (await conta(f, '#sal-giro')) === 0
+      && (await f.$eval('#sal-filtro-stato', s => s.value)) === 'verifica', await f.$eval('#sal-filtro-stato', s => s.value));
     await vai(F, '#/sal?stato=da-validare', '#sal-tabella tbody tr');
-    registro.controlla('#/sal?stato=da-validare (i link della Home): elenco', (await conta(f, '#sal-giro')) === 0);
+    registro.controlla('#/sal?stato=da-validare (collegamenti di prima): elenco, filtro «Tutti»', (await conta(f, '#sal-giro')) === 0
+      && (await f.$eval('#sal-filtro-stato', s => s.value)) === '', await f.$eval('#sal-filtro-stato', s => s.value));
 
     // --- 7 Telefono ---------------------------------------------------------------------------
     registro.titolo('7 Al telefono #/sal resta l\'elenco');
