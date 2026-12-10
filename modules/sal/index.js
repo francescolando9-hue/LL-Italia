@@ -31,7 +31,7 @@ import {
 } from './registri.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
-import { vistaRiepilogo } from './centro.js';
+import { vistaRiepilogo, motivoSospeso } from './centro.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -55,6 +55,17 @@ export const PAROLE_STATO = {
   Emesso: 'Emesso', Sospeso: 'Sospeso', Sostituito: 'Sostituito',
 };
 const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'verde' };
+// Lo stato in parole, ovunque compaia (Francesco, 10/12/2026: «Ok bene,
+// approvo»). Solo testo: dati e regole restano. Verificato con righe gialle:
+// «Da validare · N»; Verificato pronto per la bozza (la condizione del pulsante,
+// `prontoBozza` dalla funzione o `puoChiedere` nella scheda): «Pronto per la
+// bozza»; Sostituito: «Superato da uno più nuovo», in grigio.
+export function statoInParole(c) {
+  if (c.stato === 'Verificato' && c.prontoBozza) return { testo: 'Pronto per la bozza', colore: 'verde' };
+  if (c.stato === 'Verificato' && c.gialle > 0) return { testo: `Da validare · ${c.gialle}`, colore: 'giallo' };
+  if (c.stato === 'Sostituito') return { testo: 'Superato da uno più nuovo', colore: 'neutro' };
+  return { testo: PAROLE_STATO[c.stato] || c.stato || '—', colore: COLORE_STATO[c.stato] || 'neutro' };
+}
 export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
   // Dalla 0.63.2 (area SAL, comando 1 di Francesco): il prezzo dell'ultimo SAL certificato.
@@ -95,7 +106,8 @@ export const FILTRI_STATO = [
   { id: 'da-validare', titolo: 'Da validare', vale: c => !c.validato && STATI_LAVORABILI.includes(c.stato) },
   { id: 'validati', titolo: 'Validati', vale: c => c.validato },
   { id: 'bozza', titolo: 'Bozza chiesta o pronta', vale: c => c.stato === 'BozzaPronta' || Boolean(c.richiesta) },
-  { id: 'fermi', titolo: 'Sospesi o sostituiti', vale: c => c.stato === 'Sospeso' || c.stato === 'Sostituito' },
+  { id: 'pronti', titolo: 'Pronti per la bozza', vale: c => c.stato === 'Verificato' && Boolean(c.prontoBozza), soloSupervisore: true },
+  { id: 'fermi', titolo: 'Sospesi o superati', vale: c => c.stato === 'Sospeso' || c.stato === 'Sostituito' },
   { id: 'emessi', titolo: 'Emessi', vale: c => c.stato === 'Emesso' },
 ];
 
@@ -135,11 +147,12 @@ const nonCerto = v => (!v || v === 'N/D' ? '<span class="sal-sec">da confermare<
 // Nell'elenco, per i Sospeso, la prima riga del resoconto (una riga, coi puntini).
 export const primaRiga = t => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 const motivoBreve = c => (c.stato === 'Sospeso' && primaRiga(c.motivoStato)
-  ? `<span class="sal-motivo-breve" data-motivo>${e(primaRiga(c.motivoStato))}</span>` : '');
+  ? `<span class="sal-motivo-breve" data-motivo title="${e(String(c.motivoStato).trim())}">${e(motivoSospeso(c.motivoStato))}</span>` : '');
 const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
 
 export function pillolaStato(c) {
-  const p = [`<span class="sal-pillola sal-c-${COLORE_STATO[c.stato] || 'neutro'}" data-stato="${e(c.stato)}">${e(PAROLE_STATO[c.stato] || c.stato || '—')}</span>`];
+  const s = statoInParole(c);
+  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}">${e(s.testo)}</span>`];
   if (c.girato && c.girati && c.girati.length) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="girato">Girato${c.girati.length > 1 ? ` a ${c.girati.length}` : ''}</span>`);
   if (c.validato) p.push('<span class="sal-pillola sal-c-verde" data-pillola="validato">Validato</span>');
   else if (c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
@@ -385,7 +398,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
         <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
           <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato).replace(' alle ', ' alle\u00a0')}` : ''].filter(Boolean).join(' · '))}</p>
-          <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
+          <div style="margin-top:10px">${pillolaStato({ ...c, prontoBozza: Boolean(dati.bozza && dati.bozza.puoChiedere), girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
           ${c.motivoStato ? resoconto(c.motivoStato, Boolean(sv && dati.sospeso && dati.sospeso.scelte.length)) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}

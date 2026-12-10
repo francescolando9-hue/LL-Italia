@@ -177,9 +177,10 @@ module.exports = {
     await vai(F, '#/sal?stato=fermi', '#sal-tabella tbody tr');
     registro.controlla('dall\'indirizzo ?stato=fermi: 1 riga, «Sospeso»', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Sospeso/.test(await testo(f, '#sal-tabella tbody')));
     // «Il mini report deve essere visibile in app» (Francesco, 09/12/2026).
-    const breve = await f.$eval('#sal-tabella [data-motivo]', x => ({ t: x.textContent, una: x.getBoundingClientRect().height < 30, taglia: x.scrollWidth > x.clientWidth })).catch(() => null);
-    registro.controlla('nell\'elenco il Sospeso ha la prima riga del resoconto, su una riga coi puntini',
-      Boolean(breve) && breve.t === finteMod.MOTIVO_SOSPESO.split('\n')[0] && breve.una && breve.taglia, JSON.stringify(breve));
+    // Dalla 0.64.1 il motivo in parole (Designer, 10/12 11:53); il resoconto del giro nel title.
+    const breve = await f.$eval('#sal-tabella [data-motivo]', x => ({ t: x.textContent, title: x.title, una: x.getBoundingClientRect().height < 30 })).catch(() => null);
+    registro.controlla('nell\'elenco il Sospeso ha il motivo in parole, su una riga, col resoconto nel title',
+      Boolean(breve) && breve.t === 'Il foglio non dice il cantiere.' && breve.una && breve.title.startsWith(finteMod.MOTIVO_SOSPESO.split('\n')[0]), JSON.stringify(breve));
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_SOSPESO)}`, '#sal-motivo-stato');
     const chiuso = await f.$eval('#sal-motivo-stato', x => ({ righe: x.innerText.split('\n').filter(r => /^- voce di prova/.test(r)).length, altre: (x.querySelector('#sal-resoconto-altre > summary') || {}).innerText }));
     registro.controlla('il resoconto lungo mostra 5 righe di «Cosa non torna» e «Altre 19 righe»', chiuso.righe === 5 && chiuso.altre === 'Altre 19 righe', JSON.stringify(chiuso));
