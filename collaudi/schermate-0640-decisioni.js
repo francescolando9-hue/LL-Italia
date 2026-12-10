@@ -5,13 +5,13 @@
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> COLLAUDI_PORTA=8165 node collaudi/schermate-0640-decisioni.js
 //
-// Dati: solo INVENTATI, dal banco del collaudo 63 (persone «… Prova»,
+// Dati: solo INVENTATI, dal banco del collaudo 64 (persone «… Prova»,
 // fornitori «di prova»); prima di ogni schermata si controlla che a video ci
 // sia solo testo del banco.
 const fs = require('fs');
 const path = require('path');
 const aiuto = require('./aiuto');
-const { banco } = require('./63-decisioni');
+const { banco } = require('./64-decisioni');
 
 const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }

@@ -1,4 +1,4 @@
-// Collaudo 63 — Decisioni (0.64.0, consegna parte A; decisione di Francesco
+// Collaudo 64 — Decisioni (0.64.0, consegna parte A; decisione di Francesco
 // del 10/12/2026 10:0x: ognuno vede e risponde solo alle proprie, Francesco
 // compreso).
 //
