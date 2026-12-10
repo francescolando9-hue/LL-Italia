@@ -49,13 +49,13 @@ export const AREE = [
 ];
 const areaDi = modulo => AREE.find(a => a.moduli.includes(modulo.id)) || null;
 
-// Il riassunto accanto all'etichetta («4 SAL da guardare · 2 righe sospese»):
+// Il riassunto accanto all'etichetta («4 SAL da verificare · 2 righe sospese»):
 // una frase per parte, dal numero che la parte mostra nel titolo. La parte può
 // dare la sua frase con `data-riassunto` (lo fa il riquadro «Giri»); se no si
 // guarda il suo id; se l'id non è noto, il titolo stesso col numero.
 const pl = (n, uno, piu) => (n === 1 ? uno : piu);
 const FRASI_PARTI = {
-  'sal-tocca': n => `${n} SAL da guardare`,
+  'sal-tocca': n => `${n} SAL da verificare`,
   'sal-sospese-home': n => `${n} ${pl(n, 'riga sospesa', 'righe sospese')}`,
   'sal-girati': n => `${n} ${pl(n, 'girato', 'girati')} da te`,
   'tocca-a-te': n => `${n} ${pl(n, 'tocca', 'toccano')} a te`,
