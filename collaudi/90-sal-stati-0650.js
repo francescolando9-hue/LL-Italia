@@ -21,11 +21,18 @@
 //      riga 3 di Alfa porta a `#/sal/scheda?chiave=…&riga=3` e la scheda si apre
 //      con la riga 3 in vista;
 //   4  le lavorazioni: nella scheda di Theta la riga 1 (LAV01240) dice «Contributo
-//      magazzino», la riga 2 (LAV99999, che il master non ha) dice il codice;
+//      magazzino», la riga 2 (LAV99999, che il master non ha) dice «Lavorazione
+//      non trovata (LAV99999)» (Designer, 10/12/2026 19:15, punto 8);
 //      la riga nel registro ha «Nel registro»;
 //   5  «sospeso»/«sospes» non compare in nessun testo visibile di elenco,
 //      riepilogo, linguetta e scheda (innerText del body, maiuscole o minuscole);
-//   6  nessun errore in console.
+//   6  le regole nuove (Designer, 10/12/2026 19:15; Francesco, 19:2x e 19:3x):
+//      «N per te» conta, per chi supervisiona, i conteggi non ancora girati e
+//      quelli girati a sé; per chi lavora coincide col totale (niente «per te»);
+//      «Pronti da inviare» tiene fuori gli inviati e, con la posta non letta o
+//      l'invio spento, non ha niente; le parole dell'esito giallo sono «Da
+//      verificare» (pillola, registro, pallini);
+//   7  nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -229,7 +236,7 @@ module.exports = {
     const fal1 = (await testo(f, '#sal-compatte [data-compatta="1"] [data-fase-riga]')).trim();
     const fal2 = (await testo(f, '#sal-compatte [data-compatta="2"] [data-fase-riga]')).trim();
     registro.controlla('riga 1 (LAV01240): «Contributo magazzino», senza il codice', /Contributo magazzino$/.test(fal1) && !/LAV01240/.test(fal1), fal1);
-    registro.controlla('riga 2 (LAV99999, fuori dal master): il codice com\'è', /LAV99999$/.test(fal2), fal2);
+    registro.controlla('riga 2 (LAV99999, fuori dal master): «Lavorazione non trovata (LAV99999)»', /› Lavorazione non trovata \(LAV99999\)$/.test(fal2), fal2);
     await f.click('#sal-compatte [data-compatta="1"] > summary');
     const meta1 = await testo(f, '#sal-compatte [data-compatta="1"] [data-meta-riga]');
     registro.controlla('aperta, la riga 1 dice «Lavorazione: Contributo magazzino»', /Lavorazione: Contributo magazzino/.test(meta1) && !/LAV01240/.test(await f.evaluate(() => document.body.innerText)), meta1);
@@ -256,6 +263,43 @@ module.exports = {
     registro.controlla('la pillola «Serve una tua verifica»', pS === 'Serve una tua verifica', pS);
     const vSospeso = await sospesoAVideo(f);
     registro.controlla('scheda del conteggio fermo: «sospes» non compare a video', vSospeso.length === 0, vSospeso.join(' | '));
+
+    // --- 6 Le regole nuove -----------------------------------------------------------------------------
+    registro.titolo('6 «N per te», «Pronti da inviare», «Da verificare»');
+    const regoleNuove = await f.evaluate(async () => {
+      const c = await import('./modules/sal/centro.js');
+      const idx = await import('./modules/sal/index.js');
+      const reg = await import('./modules/sal/registri.js');
+      // Tre conteggi «Serve una tua verifica» (gialle da decidere): uno non ancora
+      // girato, uno girato a me, uno girato a un altro. Dati inventati.
+      const base = { stato: 'Verificato', verdi: 2, gialle: 1, rosse: 0, daDecidere: 1, validato: false };
+      const conteggi = [
+        { ...base, chiave: 'k1', daGuardare: true, girati: [] },
+        { ...base, chiave: 'k2', daGuardare: false, girati: [{ idPersona: 'io' }] },
+        { ...base, chiave: 'k3', daGuardare: false, girati: [{ idPersona: 'altro' }] },
+      ];
+      const sup = c.partiDelCentro({ supervisiona: true, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
+      const lav = c.partiDelCentro({ supervisiona: false, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
+      const sal = [
+        { id: 'a', pdf: 'x.pdf', invio: { a: 'A: prova@esempio.invalid', esito: 'Inviato', inviatoIl: '2026-11-21T10:00:00Z' } },
+        { id: 'b', pdf: 'y.pdf', invio: { a: 'A: prova@esempio.invalid' } },
+        { id: 'c', pdf: 'z.pdf', invio: { a: '', storico: true } },
+        { id: 'd', pdf: '', invio: { a: '' } },
+      ];
+      return {
+        sup: { tutti: sup.celle.verifica, miei: sup.celleMie.verifica }, lav: { tutti: lav.celle.verifica, miei: lav.celleMie.verifica },
+        pronti: c.prontiDaInviare({ invioAttivo: true, sal }).map(x => x.id).join(','),
+        postaNonLetta: c.prontiDaInviare({ invioAttivo: true, posta: { letta: false }, sal }).length,
+        spento: c.prontiDaInviare({ invioAttivo: false, sal }).length,
+        giallo: idx.PAROLE_ESITO.Giallo, registro: reg.TESTI.esitoRiga.Giallo, titolo: c.TESTI_CENTRO.giro, sezione: c.TESTI_CENTRO.daRivedere,
+      };
+    });
+    registro.controlla('chi supervisiona: 3 di tutti, «2 per te» (il non girato e il girato a sé)', regoleNuove.sup.tutti === 3 && regoleNuove.sup.miei === 2, JSON.stringify(regoleNuove.sup));
+    registro.controlla('chi lavora: il suo numero coincide col totale', regoleNuove.lav.tutti === regoleNuove.lav.miei, JSON.stringify(regoleNuove.lav));
+    registro.controlla('«Pronti da inviare»: fuori l\'inviato e quello della storia; niente con la posta non letta o l\'invio spento',
+      regoleNuove.pronti === 'b,d' && regoleNuove.postaNonLetta === 0 && regoleNuove.spento === 0, JSON.stringify(regoleNuove));
+    registro.controlla('«Da verificare» nella pillola e nel registro; la sezione «Da verificare»; la fascia «Giro dei conteggi · tutti i fornitori»',
+      regoleNuove.giallo === 'Da verificare' && regoleNuove.registro === 'da verificare' && regoleNuove.sezione === 'Da verificare' && regoleNuove.titolo === 'Giro dei conteggi · tutti i fornitori', JSON.stringify(regoleNuove));
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));

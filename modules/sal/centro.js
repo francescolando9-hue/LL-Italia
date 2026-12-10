@@ -13,7 +13,9 @@
 //   3. «Documenti» (dalla 0.65.0) dell'ultimo SAL aperto: PDF, conteggio del
 //      fornitore, il nostro SAL e la mail d'invio (revisione di Francesco del
 //      10/12/2026, punti 5 e 6; forma in DESIGN.md, «SAL da PC»).
-//   4. «Emessi di recente»: gli ultimi quattro, per cantiere, con l'invio.
+//   4. «Pronti da inviare» (dalla 0.65.0, Designer 10/12/2026 19:15, punto 1):
+//      solo i SAL emessi e non ancora mandati, per cantiere, con «Invia al
+//      fornitore»; gli inviati stanno nella linguetta «SAL emessi», sotto «Emessi».
 //
 // Si legge con le stesse azioni del modulo (elenco, emessi, scheda): chi vede
 // cosa lo decide il server. Nessuna copia: tutto vive nella vista.
@@ -22,14 +24,17 @@ import { etichettaCantiere } from '../../core/cantieri.js';
 import { giorniDa } from '../../core/home.js';
 import { chiama, fraseDi } from './servizio.js';
 import { schedeSal, collegaCopia, linkExcel, TESTI } from './registri.js';
-import { comandoRiga } from './invio.js';
+import { comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
 import { NOMI_STATO, statoApp, statoInParole } from './stati.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
 
 export const TESTI_CENTRO = {
-  giro: 'Giro dei conteggi',
+  // «tutti i fornitori»: le celle contano i conteggi di tutti; sotto il numero
+  // «N per te» quando non coincide (Francesco, 10/12/2026 alle 19:3x).
+  giro: 'Giro dei conteggi · tutti i fornitori',
+  perTe: n => `${n} per te`,
   // «aggiornato»: l'ora viene dai conteggi, non dalla fine del giro (Designer, 10/12 11:53).
   ultimoGiro: 'aggiornato',
   // Le celle e i gruppi coi nomi degli stati (0.65.0, stati.js).
@@ -37,13 +42,17 @@ export const TESTI_CENTRO = {
   daFare: 'Da fare per te',
   verifica: NOMI_STATO.verifica,
   daApprovare: NOMI_STATO['da-approvare'],
-  daRivedere: 'Da rivedere',
+  // «Da verificare» ovunque (Francesco, 10/12/2026 alle 19:2x): «Da rivedere»
+  // resta solo come esito della persona, nel pulsante.
+  daRivedere: 'Da verificare',
   bozze: 'Bozze pronte da emettere',
-  emessi: 'Emessi di recente',
+  emessi: 'Pronti da inviare',
   documenti: 'Documenti',
   niente: 'Niente da fare per te nel SAL.',
   nessunEmesso: 'Nessun SAL emesso.',
-  vediTutti: 'Vedi tutti',
+  nessunoDaInviare: 'Nessun SAL da inviare: quelli emessi sono partiti tutti.',
+  nienteDaInviare: 'Nessun SAL da inviare.',
+  vediTutti: 'Vedi tutti i SAL emessi',
   giraA: 'Gira a…',
   apriConteggio: 'Apri il conteggio',
   apriBozza: 'Apri la bozza',
@@ -73,7 +82,7 @@ export const TESTI_CENTRO = {
   // parte, una riga sola col PDF (Designer, 10/12/2026: due «Copia il percorso»
   // dello stesso file sembravano due file).
   certificato: 'Contiene il certificato di pagamento',
-  motivoIgnoto: 'Motivo da guardare nel conteggio.',
+  motivoIgnoto: 'Motivo da verificare nel conteggio.',
 };
 
 // I motivi dei Sospeso in una frase corta, dal motivo e non dal testo del giro
@@ -94,7 +103,6 @@ export function motivoSospeso(testo) {
 // Le parole della decisione sul Sospeso, come le pillole della scheda.
 const DECISIONE = { Nuova: 'inviata', Presa: 'in corso', Fatta: 'applicata', Rifiutata: 'non applicata', Errore: 'non applicata' };
 const ESITI = [['Va bene', 'ok'], ['Da rivedere', 'attesa'], ['Non va bene', 'errore']];
-const EMESSI_MAX = 4;
 const BLOCCO_VERDI = 300;
 
 // «N/D» e «—» sono campi vuoti scritti dal giro: a video non vanno.
@@ -148,16 +156,31 @@ export function partiDelCentro(dati, lavorabili, idPersona = '') {
       || String(quando(a)).localeCompare(String(quando(b))));
   const bozze = conteggi.filter(c => c.stato === 'BozzaPronta');
   const sospesi = conteggi.filter(c => c.stato === 'Sospeso');
-  const conta = id => conteggi.filter(c => statoApp(c) === id).length;
+  const conta = (id, quali = conteggi) => quali.filter(c => statoApp(c) === id).length;
   const celle = {
     nuovo: conta('nuovo'), verifica: conta('verifica'), 'da-approvare': conta('da-approvare'), approvato: conta('approvato'),
   };
+  // «N per te» (0.65.0): gli stessi conteggi, solo quelli della persona (la
+  // regola `mio` di «Da fare per te»: per chi supervisiona i non ancora girati
+  // e i girati a sé; per gli altri tutto il loro elenco).
+  const miei = conteggi.filter(mio);
+  const celleMie = {
+    nuovo: conta('nuovo', miei), verifica: conta('verifica', miei), 'da-approvare': conta('da-approvare', miei), approvato: conta('approvato', miei),
+  };
   const giri = conteggi.map(c => c.ultimoGiro).filter(x => Number.isFinite(Date.parse(x))).sort();
-  return { daValidare, bozze, sospesi, celle, ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando };
+  return { daValidare, bozze, sospesi, celle, celleMie, ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando };
 }
 
-// I SAL emessi di recente, raggruppati per cantiere nell'ordine in cui arrivano.
-export function emessiPerCantiere(sal, quanti = EMESSI_MAX) {
+// I SAL pronti da inviare: emessi, col PDF, e la mail non ancora partita
+// (`statoInvio` diverso da `inviato`). Senza l'invio attivo o con la posta
+// inviata che non si legge nessuno, come nella linguetta «SAL emessi».
+export function prontiDaInviare(emessi) {
+  if (!emessi || !emessi.invioAttivo || (emessi.posta && emessi.posta.letta === false)) return [];
+  return (emessi.sal || []).filter(x => { const s = statoInvio(x); return Boolean(s) && s.caso !== 'inviato'; });
+}
+
+// I SAL raggruppati per cantiere nell'ordine in cui arrivano.
+export function emessiPerCantiere(sal, quanti = Infinity) {
   const gruppi = new Map();
   for (const x of (sal || []).slice(0, quanti)) {
     const k = x.commessa || '';
@@ -239,8 +262,11 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
 
   // --- 1 Il giro -----------------------------------------------------------------------
   const giro = p => {
-    const cella = (id, n, href, azione) => `<a class="sal-cella" href="${href}" data-cella="${id}">
-      <span class="sal-cella-nome">${e(TESTI_CENTRO.celle[id])}</span><b class="sal-cifra${azione && n > 0 ? ' sal-cifra-azione' : ''}">${n}</b></a>`;
+    const cella = (id, n, href, azione) => {
+      const mie = p.celleMie[id];
+      return `<a class="sal-cella" href="${href}" data-cella="${id}">
+      <span class="sal-cella-nome">${e(TESTI_CENTRO.celle[id])}</span><b class="sal-cifra${azione && n > 0 ? ' sal-cifra-azione' : ''}">${n}</b>${mie !== n ? `<span class="sal-per-te">${e(TESTI_CENTRO.perTe(mie))}</span>` : ''}</a>`;
+    };
     const quando = quandoGiro(p.ultimoGiro, a.dataOraIt);
     return `<section class="sal-scheda sal-pad sal-giro" id="sal-giro" aria-labelledby="sal-giro-titolo">
       <div class="sal-giro-testa"><h2 class="sal-blocco-titolo" id="sal-giro-titolo">${e(TESTI_CENTRO.giro)}</h2>
@@ -258,14 +284,14 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   const esitiInParole = c => {
     const p = [];
     p.push(`<span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>`);
-    if (c.gialle) p.push(`<span class="sal-pallino sal-c-giallo">${c.gialle} da guardare</span>`);
+    if (c.gialle) p.push(`<span class="sal-pallino sal-c-giallo">${c.gialle} da verificare</span>`);
     if (c.rosse) p.push(`<span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span>`);
     return `<span class="sal-righe-parole">${p.join('')}</span>`;
   };
-  // Il riassunto del SAL chiuso coi quadrati d'esito: «✓ 12 tornano · ! 3 da guardare».
+  // Il riassunto del SAL chiuso coi quadrati d'esito: «✓ 12 tornano · ! 3 da verificare».
   const esitiBrevi = c => {
     const p = [`<span class="sal-esito-breve sal-esito-ok"><span class="sal-quadro" aria-hidden="true">✓</span> ${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>`];
-    if (c.gialle) p.push(`<span class="sal-esito-breve sal-esito-attesa"><span class="sal-quadro" aria-hidden="true">!</span> ${c.gialle} da guardare</span>`);
+    if (c.gialle) p.push(`<span class="sal-esito-breve sal-esito-attesa"><span class="sal-quadro" aria-hidden="true">!</span> ${c.gialle} da verificare</span>`);
     if (c.rosse) p.push(`<span class="sal-esito-breve sal-esito-errore"><span class="sal-quadro" aria-hidden="true">✕</span> ${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span>`);
     return p.join('<span class="sal-sec" aria-hidden="true"> · </span>');
   };
@@ -330,7 +356,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
         <a class="btn btn-secondario sal-centro-apri" href="${hrefScheda(c.chiave)}">${e(TESTI_CENTRO.apriConteggio)}</a></div>
       ${grandi.length ? `${titoloGruppo(TESTI_CENTRO.daRivedere, grandi.length, `sal-centro-da-rivedere-${i}`)}<div class="sal-righe-centro">${grandi.map(r => rigaAperta(r, validabile, i)).join('')}</div>` : ''}
       ${altre.length ? `<div class="sal-altre-centro"><span><b>${e(TESTI_CENTRO.altreRighe)} · ${altre.length}</b>
-        <span class="sal-sec">${plurale(altre.filter(r => r.esito === 'Verde').length, 'torna', 'tornano')} · ${altre.length - validateAltre} da validare</span></span>
+        <span class="sal-sec">${plurale(altre.filter(r => r.esito === 'Verde').length, 'torna', 'tornano')} · ${altre.length - validateAltre} da verificare</span></span>
         ${validabile && verdi.length ? `<button type="button" class="btn btn-secondario sal-centro-verdi">${e(TESTI_CENTRO.vaBeneVerdi(verdi.length))}</button>` : ''}</div>` : ''}
     </div>`;
   };
@@ -378,23 +404,27 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       ${n ? parti.join('') : `<p class="sal-pad sal-sec" id="sal-niente">${e(TESTI_CENTRO.niente)}</p>`}</section>`;
   };
 
-  // --- 3 Emessi di recente e 4 Documenti -------------------------------------------------
+  // --- 3 Pronti da inviare e 4 Documenti ------------------------------------------------
   // Dalla 0.65.0 un SAL emesso non comanda più «Documenti» (lo comanda il SAL
   // aperto in «Da fare per te»): la riga porta alla sua scheda.
   const emessiHtml = () => {
     if (!emessi) return '';
-    const sal = emessi.sal || [];
+    const tutti = emessi.sal || [];
+    const sal = prontiDaInviare(emessi);
     const gruppi = emessiPerCantiere(sal);
+    const posta = emessi.invioAttivo && emessi.posta && emessi.posta.letta === false;
+    const vuoto = !tutti.length ? TESTI_CENTRO.nessunEmesso : posta ? TESTI_INVIO.postaNonLetta
+      : emessi.invioAttivo ? TESTI_CENTRO.nessunoDaInviare : TESTI_CENTRO.nienteDaInviare;
     const voce = x => `<div class="sal-emesso-recente" data-emesso="${e(x.id)}">
       <a class="sal-emesso-scegli" href="${hrefEmesso(x.id)}">
         <span class="sal-tit">${e([x.numero ? `SAL n. ${x.numero}` : 'SAL', Number.isFinite(x.importo) ? a.euro(x.importo) : ''].filter(Boolean).join(' · '))}</span>
         <span class="sal-sec">${e([fornitore(x), x.periodoDa || x.periodoA ? `${a.dataIt(x.periodoDa) || '…'} – ${a.dataIt(x.periodoA) || '…'}` : ''].filter(Boolean).join(' · '))}</span></a>
       ${emessi.invioAttivo && x.invio ? `<div class="sal-emesso-invio">${comandoRiga(x, hrefEmesso(x.id))}</div>` : ''}</div>`;
     return `<section class="sal-scheda" id="sal-emessi-recenti" aria-labelledby="sal-emessi-titolo">
-      <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-emessi-titolo">${e(TESTI_CENTRO.emessi)} · ${Math.min(sal.length, EMESSI_MAX)}</h2>
+      <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-emessi-titolo">${e(TESTI_CENTRO.emessi)} · ${sal.length}</h2>
       ${sal.length ? gruppi.map(([k, xs]) => `<div class="sal-emessi-cantiere"><h3 class="sal-gruppo-titolo">${e(cantiere(k))}</h3>${xs.map(voce).join('')}</div>`).join('')
-        : `<p class="sal-pad sal-sec">${e(TESTI_CENTRO.nessunEmesso)}</p>`}
-      ${sal.length ? `<a class="sal-vedi-tutti vedi-tutti" href="${ROTTA}/emessi" id="sal-vedi-emessi">${e(TESTI_CENTRO.vediTutti)}</a>` : ''}</section>`;
+        : `<p class="sal-pad sal-sec" id="sal-pronti-vuoto">${e(vuoto)}</p>`}
+      ${tutti.length ? `<a class="sal-vedi-tutti vedi-tutti" href="${ROTTA}/emessi" id="sal-vedi-emessi">${e(TESTI_CENTRO.vediTutti)}</a>` : ''}</section>`;
   };
   // «Documenti del SAL n. 19 · fornitore · MNG» (punto 5, forma del Designer):
   // segue l'ultimo SAL aperto. Tre righe sempre, in quest'ordine; un file che

@@ -6,16 +6,17 @@
 // PREVISIONE (schizzo del Designer del 10/12/2026 10:32, correzioni delle 10:35):
 //   1  da PC #/sal è il riepilogo: segmenti «Riepilogo · Conteggi · Serve una
 //      tua verifica · SAL emessi» con «Riepilogo» scelto, niente «Indietro»;
-//      «Giro dei conteggi» con le quattro celle degli stati (0.65.0: Nuovo 1,
+//      «Giro dei conteggi · tutti i fornitori» con le quattro celle degli stati (0.65.0: Nuovo 1,
 //      Serve una tua verifica 2, Da approvare 2, Approvato 1) e l'ora dell'ultimo giro;
 //   2  «Da fare per te · 4»: «Serve una tua verifica · 2» (Alfa, che si apre con
-//      «Da rivedere · 2», e il Sospeso con «Decisione: da prendere» e «Apri la
+//      «Da verificare · 2», e il Sospeso con «Decisione: da prendere» e «Apri la
 //      decisione»), «Da approvare · 1» (Beta, chiuso), Bozze pronte da emettere · 1;
 //   3  nel riepilogo «Va bene» su una riga scrive UNA validazione; «Non va bene»
 //      senza nota non scrive e chiede cosa non torna; «Va bene per le 4 righe
 //      che tornano» scrive quattro validazioni;
-//   4  «Emessi di recente · 3» per cantiere; toccando un SAL cambia «Documenti»;
-//      «Copia il percorso» c'è sul PDF; con l'invio acceso, «Invia al fornitore»;
+//   4  «Pronti da inviare · 1» (0.65.0: solo i non mandati, Beta), per cantiere;
+//      gli inviati non ci sono; in fondo «Vedi tutti i SAL emessi»; toccando un
+//      SAL cambia «Documenti»; «Copia il percorso» c'è sul PDF;
 //   5  «Apri la bozza» apre la scheda su «Il nostro SAL»; «Gira a…» apre la
 //      scheda con le persone già lette;
 //   6  #/sal/conteggi e #/sal?stato=… sono l'elenco, senza «Indietro»; le celle
@@ -180,7 +181,7 @@ module.exports = {
       && (await conta(f, `[data-linguetta="${CHIAVE_B}"]`)) === 1);
     const pillolaA = await f.$eval(`.sal-aperto[data-chiave="${CHIAVE_A}"] [data-stato-app]`, x => ({ t: x.innerText.trim(), app: x.dataset.statoApp, c: x.className })).catch(() => null);
     registro.controlla('nel dettaglio di Alfa la pillola «Serve una tua verifica», in giallo', Boolean(pillolaA) && pillolaA.t === 'Serve una tua verifica' && pillolaA.app === 'verifica' && /sal-c-giallo/.test(pillolaA.c), JSON.stringify(pillolaA));
-    registro.controlla('«Da rivedere · 2» con due righe validabili', /Da rivedere · 2/.test(await testo(f, '#sal-centro-da-rivedere-0')) && (await conta(f, '.sal-riga-centro .sal-scelta')) === 6);
+    registro.controlla('«Da verificare · 2» con due righe validabili', /Da verificare · 2/.test(await testo(f, '#sal-centro-da-rivedere-0')) && (await conta(f, '.sal-riga-centro .sal-scelta')) === 6);
     const campi = await f.$$eval('.sal-riga-centro[data-riga="3"] [data-campo]', x => x.map(c => c.dataset.campo));
     registro.controlla('nessun «N/D» a video', !/N\/D/.test(await testo(f, '#sal-da-fare')));
     registro.controlla('la riga dice motivo, fonte del prezzo, quantità e prezzo', ['motivo', 'fonte', 'quantita'].every(c => campi.includes(c)), campi.join(','));
@@ -244,20 +245,23 @@ module.exports = {
 
     // --- 4 Emessi e documenti --------------------------------------------------------------------
     // Dalla 0.65.0 «Documenti» segue l'ultimo SAL aperto in «Da fare per te», non gli emessi.
-    registro.titolo('4 «Emessi di recente» e «Documenti»');
+    registro.titolo('4 «Pronti da inviare» e «Documenti»');
     // Alfa è già tutto validato (sezione 3): resta Beta. Alfa n. 1 diventa il PDF del
     // conteggio di Beta, mandato il 16/10 (dati inventati).
     const alfa1 = finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1');
     Object.assign(alfa1, { ChiaveConteggio: CHIAVE_B, InviatoIl: '2026-10-16T08:00:00Z' });
     await vai(F, '#/sal', '#sal-emessi-recenti');
-    registro.controlla('«Emessi di recente · 3»', (await testo(f, '#sal-emessi-titolo')).trim() === 'Emessi di recente · 3', await testo(f, '#sal-emessi-titolo'));
+    // 0.65.0 (Designer, 10/12/2026 19:15, punto 1): solo i SAL non mandati; dei
+    // tre emessi Alfa n. 1 e n. 2 sono partiti, resta Beta.
+    registro.controlla('«Pronti da inviare · 1»', (await testo(f, '#sal-emessi-titolo')).trim() === 'Pronti da inviare · 1', await testo(f, '#sal-emessi-titolo'));
     const cantieri = await f.$$eval('#sal-emessi-recenti .sal-emessi-cantiere .sal-gruppo-titolo', x => x.map(h => h.innerText.trim()));
-    registro.controlla('raggruppati per cantiere', cantieri.length === 2, cantieri.join(' | '));
+    registro.controlla('raggruppati per cantiere', cantieri.length === 1, cantieri.join(' | '));
+    const nelRiquadro = await f.$$eval('#sal-emessi-recenti [data-emesso]', x => x.map(d => d.dataset.emesso).join(','));
+    registro.controlla('dentro solo Beta: niente inviati', nelRiquadro === BETA1 && !/Inviato/.test(await testo(f, '#sal-emessi-recenti')), nelRiquadro);
     registro.controlla('senza SAL aperto: «Apri un SAL per vedere i suoi documenti.»', (await testo(f, '#sal-documenti-vuoto')).trim() === 'Apri un SAL per vedere i suoi documenti.');
     // Dalla 0.65.0 («Tutti inviati, data se c'è»): i SAL nati prima del primo
     // invio dell'app sono della storia, «Inviato», e non si propone di mandarli.
-    registro.controlla('con l\'invio acceso, nessun «Invia al fornitore» sui SAL della storia', !/Invia al fornitore/.test(await testo(f, '#sal-emessi-recenti')) && /Inviato/.test(await testo(f, '#sal-emessi-recenti')), await testo(f, '#sal-emessi-recenti'));
-    registro.controlla('un emesso porta alla sua scheda', (await f.$eval(`[data-emesso="${ALFA2}"] a.sal-emesso-scegli`, a => a.getAttribute('href'))) === `#/sal/emesso?id=${ALFA2}`);
+    registro.controlla('un SAL pronto porta alla sua scheda', (await f.$eval(`[data-emesso="${BETA1}"] a.sal-emesso-scegli`, a => a.getAttribute('href'))) === `#/sal/emesso?id=${BETA1}`);
     await f.click(`[data-linguetta="${CHIAVE_B}"]`);
     await f.waitForSelector('#sal-documenti [data-documento="pdf"]', { timeout: 15000 });
     const docs = await f.$$eval('#sal-documenti [data-documento]', x => x.map(d => d.dataset.documento));
@@ -279,8 +283,9 @@ module.exports = {
       && (await f.evaluate(() => location.hash)) === '#/sal', await f.evaluate(() => location.hash));
     const senzaRitenuta = await f.evaluate(async () => (await import('./modules/sal/centro.js')).numeriCertificato({ credito: 100, ritenuta: null, importo: null }, n => `${n} €`));
     registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta.replace(/\s/g, ' ') === 'da pagare 100 €', senzaRitenuta);
-    registro.controlla('«Vedi tutti» senza sottolineatura', (await f.$eval('#sal-vedi-emessi', a => getComputedStyle(a).textDecorationLine)) === 'none');
-    registro.controlla('Alfa n. 2 dice «Inviato il 21/11/2026»', /Inviato il 21\/11\/2026/.test(await testo(f, `.sal-emesso-recente[data-emesso="${ALFA2}"]`)));
+    registro.controlla('«Vedi tutti i SAL emessi» senza sottolineatura, verso #/sal/emessi', (await testo(f, '#sal-vedi-emessi')).trim() === 'Vedi tutti i SAL emessi'
+      && (await f.$eval('#sal-vedi-emessi', a => getComputedStyle(a).textDecorationLine === 'none' && a.getAttribute('href') === '#/sal/emessi')));
+    registro.controlla('Alfa n. 2, inviato, non è nel riquadro', (await conta(f, `.sal-emesso-recente[data-emesso="${ALFA2}"]`)) === 0);
     registro.controlla('Beta: «Manca l\'indirizzo»', /Manca l'indirizzo/.test(await testo(f, `.sal-emesso-recente[data-emesso="${BETA1}"]`)));
 
     // --- 5 Bozza e Gira a… -------------------------------------------------------------------

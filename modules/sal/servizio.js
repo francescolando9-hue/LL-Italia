@@ -185,18 +185,21 @@ export async function chiama(azione, parametri = {}) {
   // Dal 10/12/2026 il giro scrive in RigheConteggiSal il codice della
   // lavorazione (LAV01240), non il nome: a schermo va il nome, dal master
   // (lavorazioni.js); il codice resta in `codiceLavorazione`. Un codice che il
-  // master non ha resta com'è (Responsabile App, 10/12/2026).
+  // master non ha si dice «Lavorazione non trovata (LAV99999)», così si vede
+  // che manca (Designer, 10/12/2026 19:15, punto 8); se il master non si
+  // carica, resta il codice.
   if (Array.isArray(dati.righe) && dati.righe.some(r => r && CODICE_LAV.test(String(r.lavorazione || '').trim()))) {
     const nomi = await nomiLavorazioni();
     for (const r of dati.righe) {
       const v = String((r && r.lavorazione) || '').trim();
-      if (CODICE_LAV.test(v)) { r.codiceLavorazione = v; r.lavorazione = (nomi && nomi[v]) || v; }
+      if (CODICE_LAV.test(v)) { r.codiceLavorazione = v; r.lavorazione = nomi ? nomi[v] || lavorazioneNonTrovata(v) : v; }
     }
   }
   return dati;
 }
 
 const CODICE_LAV = /^LAV\d{5}$/;
+export const lavorazioneNonTrovata = codice => `Lavorazione non trovata (${codice})`;
 let nomiPromessa = null;
 // Il file dei nomi (60 kB) si carica solo quando serve, una volta.
 function nomiLavorazioni() {

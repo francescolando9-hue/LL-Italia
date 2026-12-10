@@ -42,7 +42,8 @@ export const TESTI = {
   sospeseVuoteConteggio: 'Niente da verificare per questo conteggio.',
   fonteConteggio: 'Dal conteggio',
   fonteRegistro: 'Dal registro',
-  esitoRiga: { Giallo: 'da guardare', Rosso: 'non torna' },
+  // «Da verificare» ovunque (Francesco, 10/12/2026 alle 19:2x).
+  esitoRiga: { Giallo: 'da verificare', Rosso: 'non torna' },
   daVerificareNonLette: 'Le righe dei conteggi non si sono lette: qui c\'è solo il registro.',
   emessiVuoti: 'Nessun SAL emesso.',
   // Dalla 0.65.0 (Francesco: «Sì: Pronti da inviare / Emessi»): «emesso» vuol
@@ -357,7 +358,8 @@ function gruppiEmessi(sal, dati, pc) {
     .filter(([, l]) => l.length);
   return `<section class="sal-scheda">${pc ? tabellaEmessi(gruppi, true) : listaEmessi(gruppi, true)}</section>`;
 }
-const titoloParte = (g, n) => `${e(g.titolo)} · ${n}`;
+// Il numero in app-testo-2, come nella Home per aree (Designer, 10/12 19:15).
+const titoloParte = (g, n) => `${e(g.titolo)} <span class="sal-parte-conta">· ${n}</span>`;
 
 // Con l'invio attivo (0.63.2, solo chi supervisiona) la colonna «Invio».
 function tabellaEmessi(gruppi, invio = false) {

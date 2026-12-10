@@ -36,11 +36,15 @@ export const ZONE = ['tocca', 'girato', 'cantieri'];
 export const MASSIME_RIGHE = 3;
 
 // --- Le aree (dalla 0.65.0) -----------------------------------------------------------
-// Ordine fisso (master: «SAL; Segnalazioni; Fatture; Giri; le altre quando
-// arrivano»). Il colore viene dalle serie dei grafici (`c1`…`c5`, variabili
-// --area-c1… in guscio.css): non è mai l'unico segnale, c'è sempre il nome.
-// Magazzino (c5) entra quando il suo modulo disegna in Home: oggi non lo fa.
+// Ordine fisso (master: «Decisioni (in testa); SAL; Segnalazioni; Fatture;
+// Giri; le altre quando arrivano»). Il colore viene dalle serie dei grafici
+// (`c1`…`c5`, variabili --area-c1… in guscio.css): non è mai l'unico segnale,
+// c'è sempre il nome. Magazzino (c5) entra quando il suo modulo disegna in
+// Home: oggi non lo fa. Decisioni è grigia, `app-neutro`, senza colore nuovo,
+// perché riguarda tutte le aree (Francesco, 10/12/2026 alle 19:2x: «Grigia
+// "Decisioni"»).
 export const AREE = [
+  { id: 'decisioni', nome: 'Decisioni', colore: 'neutro', moduli: ['decisioni'] },
   { id: 'sal', nome: 'SAL', colore: 'c4', moduli: ['sal'] },
   { id: 'segnalazioni', nome: 'Segnalazioni', colore: 'c3', moduli: ['segnalazioni'] },
   { id: 'fatture', nome: 'Fatture', colore: 'c2', moduli: ['stato-fatture'] },
@@ -57,6 +61,7 @@ const pl = (n, uno, piu) => (n === 1 ? uno : piu);
 const FRASI_PARTI = {
   // «Sospeso» non compare più a schermo e «da verificare» è il nome di uno
   // stato: «SAL che toccano a te» ha anche quelli da approvare (0.65.0).
+  'dec-home': n => `${n} ${pl(n, 'decisione', 'decisioni')} da prendere`,
   'sal-tocca': n => `${n} SAL da fare`,
   'sal-sospese-home': n => `${n} ${pl(n, 'riga', 'righe')} da verificare`,
   'sal-girati': n => `${n} ${pl(n, 'girato', 'girati')} da te`,
@@ -115,11 +120,13 @@ export function livelloAttesa(giorni) {
 
 // «Altri 2 SAL», «Altre 3 fatture»: il genere da «Vedi tutti» / «Vedi tutte»,
 // il nome da `altri` o dalla prima parola del titolo («SAL che toccano a te»
-// → SAL, «Decisioni da prendere» → decisioni).
+// → SAL, «Decisioni da prendere» → decisioni). Con uno solo e un nome che non
+// cambia al singolare (una sigla: «SAL»), «Un altro SAL» (0.65.0, Designer).
 export function fraseAltri(n, { titolo = '', tutteTesto = 'Vedi tutte', altri = '' } = {}) {
   const maschile = /tutti\b/i.test(tutteTesto);
   const prima = String(titolo).trim().split(/\s+/)[0] || '';
   const nome = altri || (prima && prima === prima.toUpperCase() ? prima : prima.toLowerCase());
+  if (n === 1 && nome && nome === nome.toUpperCase()) return `${maschile ? 'Un altro' : 'Un\'altra'} ${nome}`;
   return `${maschile ? 'Altri' : 'Altre'} ${n}${nome ? ` ${nome}` : ''}`;
 }
 
@@ -194,9 +201,9 @@ const sicuro = modulo => {
 const zoneDi = modulo => (Array.isArray(modulo.zoneDaPc) ? modulo.zoneDaPc.filter(z => ZONE.includes(z)) : ['tocca']);
 const contenitore = (m, zona) => `<div class="in-cima" data-modulo="${scappaHtml(m.id)}" data-zona="${zona}" data-pc="1"></div>`;
 
-// Le schede delle aree. I moduli che non stanno in nessuna area (oggi le
-// Decisioni, che non sono un'area: chiedono la parola di chi decide su tutte)
-// restano in cima, coi loro riquadri di sempre.
+// Le schede delle aree. I moduli che non stanno in nessuna area restano in
+// cima, coi loro riquadri di sempre (dalla 0.65.0 le Decisioni sono l'area
+// grigia in testa: oggi non ce n'è nessuno).
 function htmlAree(inCima) {
   const fuori = inCima.filter(m => !areaDi(m));
   const inTesta = fuori.map(m => zoneDi(m).map(z => contenitore(m, z)).join('')).join('');

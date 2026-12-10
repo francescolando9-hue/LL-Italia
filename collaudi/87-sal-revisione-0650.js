@@ -7,7 +7,7 @@
 //   1  punto 1: nella riga da rivedere, accanto a «Posizione», «Fase · attività ·
 //      lavorazione» = «Strutture › Pilastri» (la lavorazione N/D non si scrive);
 //   2  punto 6: all'ingresso i due SAL da validare sono chiusi, righe di almeno
-//      56 px col riassunto «✓ 4 tornano · ! 2 da guardare» e la linguetta ▸;
+//      56 px col riassunto «✓ 4 tornano · ! 2 da verificare» e la linguetta ▸;
 //      se ne aprono due; l'ultimo aperto ha il filo blu; la linguetta diventa ▾;
 //      la riga intera si tocca; la tastiera (Invio) apre e chiude;
 //   3  punto 5: «Documenti» segue l'ultimo aperto («Documenti del SAL n. 3 ·
@@ -17,8 +17,8 @@
 //      chiuso l'ultimo, «Documenti» torna al SAL aperto prima;
 //   4  punto 9: nella scheda di Alfa «Tutte le righe del fornitore · 6», ogni riga
 //      col testo del fornitore e sotto «Strutture › Pilastri» o «Murature ›
-//      Tramezzi»; le righe 3 e 5 dicono che sono fra le da rivedere; in «Il
-//      nostro SAL» la legenda del «—» e «da rivedere» sotto le righe 3 e 5;
+//      Tramezzi»; le righe 3 e 5 dicono che sono fra le da verificare; in «Il
+//      nostro SAL» la legenda del «—» e «da verificare» sotto le righe 3 e 5;
 //   5  schermate per il Designer: riepilogo a 1536 e 1920, chiaro e scuro; la
 //      scheda al telefono a 360; nessun testo sotto 14 px, niente di lato;
 //      nessun errore in console.
@@ -135,8 +135,8 @@ module.exports = {
     await vai(F, '#/sal', '#sal-da-fare');
     registro.controlla('all\'ingresso i due SAL sono chiusi, nessun dettaglio', (await conta(f, '[data-linguetta][aria-expanded="false"]')) === 2 && (await conta(f, '.sal-aperto')) === 0);
     const rigaA = await f.$eval(`[data-linguetta="${CHIAVE_A}"]`, b => ({ alto: b.getBoundingClientRect().height, t: b.innerText.replace(/\s+/g, ' ').trim() }));
-    registro.controlla('la riga chiusa: alta almeno 56, «SNZ2.2 · SAL n. 3», «✓ 4 tornano · ! 2 da guardare», linguetta ▸',
-      rigaA.alto >= 56 && /SNZ2\.2 · SAL n\. 3/.test(rigaA.t) && /✓ 4 tornano · ! 2 da guardare/.test(rigaA.t) && /▸/.test(rigaA.t), JSON.stringify(rigaA));
+    registro.controlla('la riga chiusa: alta almeno 56, «SNZ2.2 · SAL n. 3», «✓ 4 tornano · ! 2 da verificare», linguetta ▸',
+      rigaA.alto >= 56 && /SNZ2\.2 · SAL n\. 3/.test(rigaA.t) && /✓ 4 tornano · ! 2 da verificare/.test(rigaA.t) && /▸/.test(rigaA.t), JSON.stringify(rigaA));
     registro.controlla('senza SAL aperto, «Documenti» dice di aprirne uno', (await testo(f, '#sal-documenti-vuoto')).trim() === 'Apri un SAL per vedere i suoi documenti.');
     // Si tocca la riga intera, non solo la linguetta: un punto a sinistra, sul nome.
     const box = await f.$eval(`[data-linguetta="${CHIAVE_A}"] .sal-tit`, x => { const r = x.getBoundingClientRect(); return { x: r.left + 5, y: r.top + r.height / 2 }; });
@@ -222,12 +222,12 @@ module.exports = {
     // --- 4 Righe del fornitore e «Il nostro SAL» -----------------------------------------------
     registro.titolo('4 Punto 9: tutte le righe del fornitore');
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`, '#sal-compatte');
-    registro.controlla('«Tutte le righe del fornitore · 6» sotto le «Da rivedere · 2»', (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
+    registro.controlla('«Tutte le righe del fornitore · 6» sotto le «Da verificare · 2»', (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
       && (await f.evaluate(() => document.querySelector('#sal-da-rivedere').compareDocumentPosition(document.querySelector('#sal-altre-titolo')) & Node.DOCUMENT_POSITION_FOLLOWING)) > 0);
     const brevi = await f.$$eval('#sal-compatte .sal-compatta > summary', x => x.map(s => ({ v: s.querySelector('.sal-breve-testo').innerText.trim(), fal: s.querySelector('[data-fase-riga]').innerText.trim() })));
     registro.controlla('ogni riga: il testo del fornitore e sotto fase › attività', brevi.length === 6 && brevi.every((b, i) => b.v === `Voce di prova numero ${i + 1}` && b.fal === ((i + 1) % 2 ? 'Strutture › Pilastri' : 'Murature › Tramezzi')), JSON.stringify(brevi.slice(0, 2)));
     await f.click('#sal-compatte [data-compatta="3"] > summary');
-    registro.controlla('la riga 3 aperta in fondo rimanda a quella grande, senza doppioni dei pulsanti', /fra le righe da rivedere, qui sopra/.test(await testo(f, '#sal-compatte [data-compatta="3"]'))
+    registro.controlla('la riga 3 aperta in fondo rimanda a quella grande, senza doppioni dei pulsanti', /fra le righe da verificare, qui sopra/.test(await testo(f, '#sal-compatte [data-compatta="3"]'))
       && (await conta(f, '#sal-compatte [data-compatta="3"] .sal-scelta')) === 0);
     const primaHash = await f.evaluate(() => location.hash);
     await f.click('#sal-compatte [data-vai-riga="3"]');
@@ -238,7 +238,8 @@ module.exports = {
     await f.waitForSelector('#sal-nostro');
     registro.controlla('«Il nostro SAL»: la legenda del «—»', /«—»: il giro non ha assegnato quel campo/.test(await testo(f, '#sal-nostro-legenda')));
     const rivedere = await f.$$eval('#sal-nostro [data-da-rivedere]', x => x.map(d => d.closest('tr').dataset.nostroRiga).join(','));
-    registro.controlla('«da rivedere» sotto le righe 3 e 5', rivedere === '3,5', rivedere);
+    const paroleNostro = await f.$$eval('#sal-nostro [data-da-rivedere]', x => x.map(d => d.innerText.trim()).join(','));
+    registro.controlla('«da verificare» sotto le righe 3 e 5', rivedere === '3,5' && paroleNostro === 'da verificare,da verificare', `${rivedere} ${paroleNostro}`);
 
     // --- 5b Telefono -----------------------------------------------------------------------
     registro.titolo('5b Al telefono, a 360');

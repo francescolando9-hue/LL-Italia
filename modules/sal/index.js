@@ -86,7 +86,8 @@ const PILLOLA_RICHIESTA = {
   DecisioneSospeso: { Nuova: 'inviata', Presa: 'in corso', Fatta: 'applicata', Rifiutata: 'non applicata', Errore: 'non applicata' },
 };
 // L'esito proposto dal giro, in parole (non il colore): Designer, 10/12/2026.
-export const PAROLE_ESITO = { Verde: 'Torna', Giallo: 'Da guardare', Rosso: 'Non torna' };
+// «Da verificare» ovunque (Francesco, 10/12/2026 alle 19:2x, master «SAL da PC»).
+export const PAROLE_ESITO = { Verde: 'Torna', Giallo: 'Da verificare', Rosso: 'Non torna' };
 // I tre esiti di una riga e il colore del loro pulsante (classi comuni btn-esito-*).
 const ESITI_VALIDAZIONE = [['Va bene', 'ok'], ['Da rivedere', 'attesa'], ['Non va bene', 'errore']];
 // Perché la bozza non si chiede, stato per stato (bug della validazione, 0.63.1).
@@ -179,8 +180,8 @@ function resoconto(intero, conScelte = false) {
 }
 
 // Nella scheda le righe si contano in parole, col segno colorato prima del numero.
-const righeInParole = c => `<span class="sal-righe-parole"><span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span><span class="sal-pallino sal-c-giallo">${c.gialle} da guardare</span><span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span></span>`;
-const pallini = c => `<span class="sal-pallini" aria-label="${c.verdi} tornano, ${c.gialle} da guardare, ${c.rosse} non tornano">
+const righeInParole = c => `<span class="sal-righe-parole"><span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span><span class="sal-pallino sal-c-giallo">${c.gialle} da verificare</span><span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span></span>`;
+const pallini = c => `<span class="sal-pallini" aria-label="${c.verdi} tornano, ${c.gialle} da verificare, ${c.rosse} non tornano">
   <span class="sal-pallino sal-c-verde">${c.verdi}</span><span class="sal-pallino sal-c-giallo">${c.gialle}</span><span class="sal-pallino sal-c-rosso">${c.rosse}</span></span>`;
 
 function avvisoErrore(err, riprova) {
@@ -406,13 +407,13 @@ function scheda(el, chiave, ancora, pc, parametri) {
     const altre = dati.righe.filter(r => !grande(r));
     const righeFornitore = dati.righe.length === 0
       ? '<section class="sal-scheda"><p class="sal-pad sal-sec">Questo conteggio non ha righe.</p></section>'
-      : `${grandi.length ? `<h3 class="sal-sotto-titolo" id="sal-da-rivedere">Da rivedere · ${grandi.length}</h3>${grandi.map(r => rigaHtml(r, validabile)).join('')}`
-        : '<p class="sal-sec" id="sal-niente-da-rivedere">Nessuna riga da rivedere.</p>'}
+      : `${grandi.length ? `<h3 class="sal-sotto-titolo" id="sal-da-rivedere">Da verificare · ${grandi.length}</h3>${grandi.map(r => rigaHtml(r, validabile)).join('')}`
+        : '<p class="sal-sec" id="sal-niente-da-rivedere">Nessuna riga da verificare.</p>'}
         <h3 class="sal-sotto-titolo" id="sal-altre-titolo">Tutte le righe del fornitore · ${dati.righe.length}</h3>
         <p class="sal-sec" id="sal-tutte-spiega">Il testo come l'ha scritto il fornitore e, sotto, fase, attività e lavorazione che gli ha dato il giro.</p>
         <div class="sal-compatte" id="sal-compatte">${dati.righe.map(r => `<details class="sal-compatta${grande(r) ? ' sal-compatta-sopra' : ''}" data-compatta="${r.n}"${stato.aperte.has(r.n) ? ' open' : ''}>
           <summary>${rigaBreve(r)}</summary>${grande(r)
-            ? `<p class="sal-sec sal-compatta-nota">È fra le righe da rivedere, qui sopra: <a href="#sal-riga-${r.n}" data-vai-riga="${r.n}">vai alla riga ${r.n}</a>.</p>`
+            ? `<p class="sal-sec sal-compatta-nota">È fra le righe da verificare, qui sopra: <a href="#sal-riga-${r.n}" data-vai-riga="${r.n}">vai alla riga ${r.n}</a>.</p>`
             : rigaHtml(r, validabile)}</details>`).join('')}</div>`;
     corpo.innerHTML = `
       ${stato.esito}
@@ -518,7 +519,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
   const rigaBreve = r => {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const v = r.validazione;
-    const aPunto = r.sospesa ? 'nel registro' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da validare';
+    const aPunto = r.sospesa ? 'nel registro' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da verificare';
     const fal = faseAttivitaDi(r);
     return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce"><span class="sal-breve-testo">${e(r.voceFornitore || '—')}</span>
       <span class="sal-breve-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}</span></span>
@@ -867,7 +868,7 @@ const visibile = () => registrato() && moduloAcceso('sal');
 export default {
   id: 'sal',
   titolo: 'SAL',
-  descrizione: 'Conteggi dei fornitori da validare, riga per riga',
+  descrizione: 'Conteggi dei fornitori da verificare, riga per riga',
   icona: '📐',
   visibile,
   // Dalla 0.63.0, in Home da PC (sopra).

@@ -168,7 +168,7 @@ module.exports = {
     const daConteggio = await f.$$eval('.sal-voce-sospesa[data-fonte="conteggio"]', x => x.map(a => ({ h: a.getAttribute('href'), g: a.closest('.sal-gruppo').dataset.fornitore, t: a.innerText.replace(/\s+/g, ' ').trim() })));
     registro.controlla('le 2 dal conteggio sono le gialle 3 e 5 di A, nel gruppo Alfa, e portano alla scheda sulla riga',
       daConteggio.map(x => x.h).sort().join('|') === [3, 5].map(n => `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}&riga=${n}`).join('|')
-      && daConteggio.every(x => x.g === 'Fornitore Prova Alfa' && /SAL n\. 3/.test(x.t) && /da guardare/.test(x.t) && /Voce di prova numero [35]/.test(x.t)), JSON.stringify(daConteggio));
+      && daConteggio.every(x => x.g === 'Fornitore Prova Alfa' && /SAL n\. 3/.test(x.t) && /da verificare/.test(x.t) && !/da guardare/.test(x.t) && /Voce di prova numero [35]/.test(x.t)), JSON.stringify(daConteggio));
     const piede = (await testo(f, '#sal-sospese-piede')).trim();
     registro.controlla('il piede: «2 righe dai conteggi · 3 aperte nel registro»', piede.startsWith('2 righe dai conteggi · 3 aperte nel registro'), piede);
     const rigaAlfa = await testo(f, '.sal-voce-sospesa[data-id="RS-PROVA-001"]');
@@ -364,8 +364,8 @@ module.exports = {
     registro.controlla('A senza scala, piano né alloggio: 6 frasi, nessun «—» vuoto né posizione inventata',
       (await conta(f, '#sal-riepilogo .sal-riepilogo-frasi li')) === 6 && !/—|scala|piano|parti comuni|N\/D/.test(riepA) && /Lavorazione di prova 6/.test(riepA), riepA.replace(/\s+/g, ' '));
     // Tutto il SAL nella scheda: le gialle (3 e 5) grandi in alto, le altre compatte.
-    registro.controlla('«Da rivedere · 2» con le righe 3 e 5; sotto «Tutte le righe del fornitore · 6», chiuse (0.65.0)',
-      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
+    registro.controlla('«Da verificare · 2» con le righe 3 e 5; sotto «Tutte le righe del fornitore · 6», chiuse (0.65.0)',
+      (await testo(f, '#sal-da-rivedere')).trim() === 'Da verificare · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
       && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 6,
       await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(',')));
     const misure = await f.$$eval('.sal-riga[data-riga="5"] .sal-scelta', x => x.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
@@ -380,7 +380,7 @@ module.exports = {
     registro.controlla('doppio tocco su «Va bene»: pulsanti spenti subito, una sola scrittura', spenti && scritteR3() === 1, String(scritteR3()));
     const breve3 = await testo(f, '[data-compatta="3"] > summary');
     registro.controlla('la riga 3 scende tra le compatte, chiusa, con «Va bene · tu» in verde',
-      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene · tu/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 1', breve3.replace(/\s+/g, ' '));
+      await f.$eval('[data-compatta="3"]', d => !d.open).catch(() => false) && /Va bene · tu/.test(breve3) && (await conta(f, '[data-compatta="3"] .sal-breve-ok')) === 1 && (await testo(f, '#sal-da-rivedere')).trim() === 'Da verificare · 1', breve3.replace(/\s+/g, ' '));
     registro.controlla('la riga 2 aperta resta aperta dopo il ridisegno', await f.$eval('[data-compatta="2"]', d => d.open).catch(() => false));
     await f.click('[data-compatta="3"] > summary');
     const pieno = await f.$eval('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Va bene"]', b => b.classList.contains('btn-esito-pieno') && b.getAttribute('aria-pressed') === 'true').catch(() => false);

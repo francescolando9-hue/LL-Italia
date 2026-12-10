@@ -9,19 +9,20 @@
 // server le provano 46, 70 e 86.
 //
 // PREVISIONE, scritta prima di girarlo:
-//  1  da PC a 1920: in cima le Decisioni (non sono un'area), poi le schede
-//     SAL, Segnalazioni, Fatture, Giri in quest'ordine (anche se i moduli
-//     arrivano in un altro); Magazzino non c'è (non disegna in Home);
+//  1  da PC a 1920: in testa l'area Decisioni (grigia, app-neutro: Francesco,
+//     10/12/2026 alle 19:2x), poi le schede SAL, Segnalazioni, Fatture, Giri
+//     in quest'ordine (anche se i moduli arrivano in un altro); Magazzino non
+//     c'è (non disegna in Home); niente resta fuori dalle aree;
 //  2  ogni scheda: fascia di 6 px e etichetta piena nel colore dell'area,
 //     alta 28, angoli 6, 15 px semibold; i colori del master nei due temi
 //     (SAL #9A5FD0/#A576E8, Segnalazioni #00889E/#0A98AC, Fatture
-//     #B9780A/#B87C22, Giri #2D5AC8/#6787E2) e la scritta nera, bianca solo
-//     su Giri in chiaro; contrasto della scritta ≥ 4,5:1;
-//  3  riassunti: SAL «4 SAL da fare · 2 righe da verificare», Segnalazioni
+//     #B9780A/#B87C22, Giri #2D5AC8/#6787E2, Decisioni #55636F/#8E9BB5) e la
+//     scritta nera, bianca su Giri e Decisioni in chiaro; contrasto ≥ 4,5:1;
+//  3  riassunti: Decisioni «5 decisioni da prendere», SAL «4 SAL da fare · 2 righe da verificare», Segnalazioni
 //     «1 passata da te · 5 aperte nei tuoi cantieri», Fatture «2 girate da
 //     te», Giri «5 giri · 2 chiedono attenzione»;
 //  4  al massimo tre righe per parte: «SAL che toccano a te · 4» con 3 righe
-//     e «Altri 1 SAL»; Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»;
+//     e «Un altro SAL» (0.65.0, al singolare); Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»;
 //  5  un'area che non ha niente non si mostra (Fatture vuota: niente scheda);
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
 //  6  «Non è partito» esattamente oltre la cadenza più 30 minuti: a 24 h 29'
@@ -46,6 +47,7 @@ const COLORI = {
   segnalazioni: { chiaro: '#00889e', scuro: '#0a98ac', scritta: { chiaro: '#000000', scuro: '#000000' } },
   fatture: { chiaro: '#b9780a', scuro: '#b87c22', scritta: { chiaro: '#000000', scuro: '#000000' } },
   giri: { chiaro: '#2d5ac8', scuro: '#6787e2', scritta: { chiaro: '#ffffff', scuro: '#000000' } },
+  decisioni: { chiaro: '#55636f', scuro: '#8e9bb5', scritta: { chiaro: '#ffffff', scuro: '#000000' } },
 };
 
 module.exports = {
@@ -117,8 +119,8 @@ module.exports = {
             inCima: async (el, { zona }) => {
               el.innerHTML = zona === 'tocca' ? home.riquadroRiepilogo({
                 id: 'sal-tocca', titolo: 'SAL che toccano a te', tutte: '#/home', tutteTesto: 'Vedi tutti',
-                righe: [r('Fornitore di prova Gamma', 'MNG · SAL n. 19 · da guardare', 1), r('Fornitore di prova Gamma', 'TN1 · SAL n. 15 · da guardare', 1),
-                  r('Fornitore di prova Delta', 'BRU · SAL n. 3 · da guardare', 0), r('Fornitore di prova Epsilon', 'MAR · SAL n. 7 · da guardare', 0)],
+                righe: [r('Fornitore di prova Gamma', 'MNG · SAL n. 19 · serve una tua verifica', 1), r('Fornitore di prova Gamma', 'TN1 · SAL n. 15 · serve una tua verifica', 1),
+                  r('Fornitore di prova Delta', 'BRU · SAL n. 3 · serve una tua verifica', 0), r('Fornitore di prova Epsilon', 'MAR · SAL n. 7 · serve una tua verifica', 0)],
               }) + sal.riquadroSospese({ supervisiona: true, sospeseAperte: 2, sospeseFornitori: 1 }) : '';
               return true;
             },
@@ -185,20 +187,20 @@ module.exports = {
       };
 
       // --- 1-4 -----------------------------------------------------------------------
-      registro.titolo('1 · Le aree in ordine, le Decisioni in cima, fuori dalle aree');
+      registro.titolo('1 · Le aree in ordine, le Decisioni in testa, area grigia');
       await componi();
       await t.pagina.waitForSelector('#riquadro-giri');
       const h = await leggi();
       registro.dice('ordine', h.ordine.join(' → '));
       const accese = h.aree.map(a => a.area).join(',');
-      registro.controlla('Decisioni in cima, fuori dalle aree; poi SAL, Segnalazioni, Fatture, Giri', h.ordine[0] === 'fuori:dec-home' && accese === 'sal,segnalazioni,fatture,giri' && h.decisioni && h.decisioni.fuori, `${h.ordine.join(' → ')} | ${accese}`);
+      registro.controlla('Decisioni in testa, nella sua area; poi SAL, Segnalazioni, Fatture, Giri; niente fuori dalle aree', h.ordine.filter(x => x !== 'fuori:')[0] === 'decisioni' && !h.ordine.some(x => /^fuori:./.test(x)) && accese === 'decisioni,sal,segnalazioni,fatture,giri' && h.decisioni && !h.decisioni.fuori, `${h.ordine.join(' → ')} | ${accese}`);
       registro.controlla('Magazzino non ha scheda (non disegna in Home)', !h.ordine.some(x => /^magazzino/.test(x)));
 
       for (const tema of ['chiaro', 'scuro']) {
         registro.titolo(`2 · Fascia ed etichetta nel colore dell'area, tema ${tema}`);
         await conTema(tema);
         const a = await leggi();
-        registro.controlla(`tema ${tema}: le quattro aree ci sono`, a.aree.length === 4, a.aree.map(x => x.area).join(','));
+        registro.controlla(`tema ${tema}: le cinque aree ci sono (Decisioni e le quattro)`, a.aree.length === 5, a.aree.map(x => x.area).join(','));
         for (const x of a.aree) {
           const c = COLORI[x.area];
           registro.controlla(`${x.nome}: fascia di 6 px e etichetta in ${c[tema]}, scritta ${c.scritta[tema]}`,
@@ -217,9 +219,12 @@ module.exports = {
       registro.controlla('Segnalazioni «1 passata da te · 5 aperte nei tuoi cantieri»', riass.segnalazioni === '1 passata da te · 5 aperte nei tuoi cantieri', riass.segnalazioni);
       registro.controlla('Fatture «2 girate da te»', riass.fatture === '2 girate da te', riass.fatture);
       registro.controlla('Giri «5 giri · 2 chiedono attenzione»', riass.giri === '5 giri · 2 chiedono attenzione', riass.giri);
+      registro.controlla('Decisioni «5 decisioni da prendere»', riass.decisioni === '5 decisioni da prendere', riass.decisioni);
 
       registro.titolo('4 · Al massimo tre righe per parte');
-      registro.controlla('«SAL che toccano a te · 4»: 3 righe e «Altri 1 SAL»', h.salTocca && h.salTocca.titolo === 'SAL che toccano a te · 4' && h.salTocca.righe === 3 && /^Altri 1 SAL\s*›$/.test(h.salTocca.altri || ''), JSON.stringify(h.salTocca));
+      registro.controlla('«SAL che toccano a te · 4»: 3 righe e «Un altro SAL» (mai «Altri 1 SAL»)', h.salTocca && h.salTocca.titolo === 'SAL che toccano a te · 4' && h.salTocca.righe === 3 && /^Un altro SAL\s*›$/.test(h.salTocca.altri || ''), JSON.stringify(h.salTocca));
+      const altri = await t.pagina.evaluate(async () => { const m = await import('./core/home.js'); return [1, 2, 5].map(n => m.fraseAltri(n, { titolo: 'SAL che toccano a te', tutteTesto: 'Vedi tutti' })); });
+      registro.controlla('«Un altro SAL», «Altri 2 SAL», «Altri 5 SAL»', altri.join('|') === 'Un altro SAL|Altri 2 SAL|Altri 5 SAL', altri.join('|'));
       registro.controlla('Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»', h.decisioni && h.decisioni.righe === 3 && /^Altre 2 decisioni\s*›$/.test(h.decisioni.altri || ''), JSON.stringify(h.decisioni));
 
       // --- 7 Schermate ----------------------------------------------------------------
@@ -232,7 +237,7 @@ module.exports = {
           await t.pagina.waitForTimeout(300);
           await conTema(tema);
           const quante = (await leggi()).aree.length;
-          registro.controlla(`${nome} a ${larghezza}, tema ${tema}: le quattro aree a video`, quante === 4, String(quante));
+          registro.controlla(`${nome} a ${larghezza}, tema ${tema}: le cinque aree a video`, quante === 5, String(quante));
           const tx = await t.pagina.evaluate(SCANSIONE_TESTI);
           const largo = await t.pagina.evaluate(l => Math.max(document.documentElement.scrollWidth, window.innerWidth) - l, larghezza);
           const dove = `${nome} a ${larghezza}, tema ${tema}`;
@@ -266,7 +271,7 @@ module.exports = {
       await componi({ fatture: false });
       await t.pagina.waitForSelector('#riquadro-giri');
       const senzaF = await leggi();
-      registro.controlla('Fatture senza niente: la scheda non c\'è, le altre sì', senzaF.aree.map(a => a.area).join(',') === 'sal,segnalazioni,giri' && senzaF.ordine.includes('fatture(nascosta)'), senzaF.ordine.join(' → '));
+      registro.controlla('Fatture senza niente: la scheda non c\'è, le altre sì', senzaF.aree.map(a => a.area).join(',') === 'decisioni,sal,segnalazioni,giri' && senzaF.ordine.includes('fatture(nascosta)'), senzaF.ordine.join(' → '));
       await componi({ vuota: true });
       await t.pagina.waitForSelector('#tocca-a-te-vuoto', { timeout: 5000 });
       const v = await leggi();
@@ -300,7 +305,7 @@ module.exports = {
       await componi();
       await t.pagina.waitForSelector('#riquadro-giri');
       const tel = await leggi();
-      registro.controlla('360: le quattro schede, nello stesso ordine', tel.aree.map(a => a.area).join(',') === 'sal,segnalazioni,fatture,giri', tel.aree.map(a => a.area).join(','));
+      registro.controlla('360: le cinque schede, nello stesso ordine', tel.aree.map(a => a.area).join(',') === 'decisioni,sal,segnalazioni,fatture,giri', tel.aree.map(a => a.area).join(','));
       await guarda('quattro-aree', 360, 780);
 
       registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 5).join(' | '));

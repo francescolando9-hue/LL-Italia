@@ -220,11 +220,22 @@ module.exports = {
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
     registro.controlla('in tabella «In invio», senza puntini, con l\'orologio', /^◷\s*In invio$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
     // Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026).
-    const toni = await f.$$eval('#sal-tabella-emessi tr[data-id] .sal-invio-breve', x => x.map(s => ({ c: s.className, segno: (s.querySelector('.sal-invio-segno') || {}).textContent || '', colore: getComputedStyle(s).color })));
+    // Dalla 0.65.0 (Designer, 10/12/2026 19:15, punto 3) «Inviato il …» ha il
+    // testo in app-testo-2, 15 px, e solo la spunta in app-ok: il verde sul
+    // bianco non arriva a 4,5:1.
+    const toni = await f.$$eval('#sal-tabella-emessi tr[data-id] .sal-invio-breve', x => x.map(s => {
+      const g = s.querySelector('.sal-invio-segno');
+      return { c: s.className, segno: g ? g.textContent : '', colore: getComputedStyle(s).color, coloreSegno: g ? getComputedStyle(g).color : '', px: getComputedStyle(s).fontSize };
+    }));
     const tono = t => toni.find(x => x.c.includes(`sal-invio-${t}`));
-    registro.controlla('«Inviato» verde con la spunta, «Manca l\'indirizzo» ambra col triangolo, «In invio» neutro con l\'orologio',
-      tono('ok')?.segno === '✓' && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('ok').colore !== tono('neutro').colore && tono('attesa').colore !== tono('neutro').colore,
-      JSON.stringify(toni));
+    const rgbVar = await f.evaluate(() => {
+      const v = n => { const h = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return h; const k = parseInt(m[1], 16); return `rgb(${k >> 16}, ${(k >> 8) & 255}, ${k & 255})`; };
+      return { testo2: v('--app-testo-2'), ok: v('--app-ok') };
+    });
+    registro.controlla('«Inviato»: spunta ✓ in app-ok, testo in app-testo-2 a 15 px; «Manca l\'indirizzo» ambra col triangolo, «In invio» neutro con l\'orologio',
+      tono('ok')?.segno === '✓' && tono('ok').colore === rgbVar.testo2 && tono('ok').coloreSegno === rgbVar.ok && tono('ok').px === '15px'
+      && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('attesa').colore !== tono('neutro').colore,
+      `${JSON.stringify(toni)} ${JSON.stringify(rgbVar)}`);
 
     // --- 6 Errore della scrittura ------------------------------------------------------------------
     registro.titolo('6 La scrittura non riesce: «PDF non inviato: riprova tra poco.» (stato 6)');

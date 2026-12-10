@@ -254,6 +254,10 @@
 .area-c3 { --area: var(--area-c3); --area-scritta: var(--area-c3-scritta); }
 .area-c4 { --area: var(--area-c4); --area-scritta: var(--area-c4-scritta); }
 .area-c5 { --area: var(--area-c5); --area-scritta: var(--area-c5-scritta); }
+/* Decisioni: grigia app-neutro, senza colore nuovo (Francesco, 10/12/2026 alle
+   19:2x). Scritta bianca in chiaro (#55636F, 6,2:1), nera in scuro (#8E9BB5). */
+.area-neutro { --area: var(--app-neutro); --area-scritta: #ffffff; }
+:root[data-tema="scuro"] .area-neutro { --area-scritta: #000000; }
 .home-aree { max-width: 704px; margin: 0 auto; }
 .home-aree .in-cima:empty, .home-aree .home-niente:empty, .home-fuori-area:empty { display: none; }
 .home-fuori-area > .in-cima > section, .home-aree .home-niente > section { margin: 0 0 24px; }

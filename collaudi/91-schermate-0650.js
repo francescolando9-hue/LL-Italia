@@ -7,8 +7,9 @@
 //
 // Schermate in collaudi/materiale/schermate0650/, nome
 // `[larghezza]-[chiaro|scuro]-[pagina].png`: a 1536 e 1920 in chiaro e scuro,
-// a 360 (telefono) solo in chiaro. Pagine: home, sal (riepilogo da PC, elenco
-// al telefono), conteggi, conteggi-superati, scheda-verifica, verifica,
+// a 360 (telefono) solo in chiaro. Pagine: home, sal (riepilogo da PC
+// all'ingresso, tutti chiusi; elenco al telefono), sal-aperto (Lambda aperto,
+// solo da PC), conteggi, conteggi-superati, scheda-verifica, verifica,
 // emessi, emesso-storia.
 //
 // PREVISIONE:
@@ -22,7 +23,20 @@
 //      di riferimento MNG»; «Dal conteggio» e «Dal registro»; «Pronti da
 //      inviare» ed «Emessi»; Alfa 1 «Inviato, data non registrata» senza
 //      pulsante;
-//   4  nessun errore in console.
+//   4  correzioni del Designer (10/12/2026 19:15) e decisioni di Francesco:
+//      all'ingresso del riepilogo tutti i SAL chiusi; a destra «Pronti da
+//      inviare · 2» con Gamma («Invia al fornitore») e Beta 1 («Manca
+//      l'indirizzo»), niente inviati (Alfa 1, Alfa 2), in
+//      fondo «Vedi tutti i SAL emessi»; la fascia «Giro dei conteggi · tutti i
+//      fornitori» con «N per te» (15 px, app-testo-2) solo dove il numero della
+//      persona è diverso; «Da verificare · 2» nel SAL aperto e nella scheda,
+//      «N da verificare» accanto alle righe; «Lavorazione non trovata
+//      (LAV99999)»; «Inviato …» col testo in app-testo-2 a 15 px e la spunta
+//      in app-ok; al telefono i titoli «Pronti da inviare» ed «Emessi» allineati
+//      al nome del fornitore, 16 semibold, filo sotto da bordo a bordo, numero in
+//      app-testo-2; in nessuna pagina del SAL (e nell'area SAL della Home)
+//      «da guardare», «da decidere», «da validare»;
+//   5  nessun errore in console.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -46,6 +60,7 @@ const CHIAVE_KAPPA = 'FornitoreProvaKappa/202612090930ConteggioProva10.xlsx|TN1'
 const CHIAVE_LAMBDA = 'FornitoreProvaLambda/202612091000ConteggioProva11.xlsx|MNG';
 const ALFA1 = '202610151200SalProvaAlfa1';
 const GAMMA1 = '202612051200SalProvaGamma1';
+const BETA1 = '202612011200SalProvaBeta1';
 
 module.exports = {
   nome: 'Schermate della 0.65.0 per il Designer (Home, SAL: riepilogo, conteggi, scheda, verifica, emessi)',
@@ -164,6 +179,14 @@ module.exports = {
       return t;
     }
     const scheda = chiave => `#/sal/scheda?chiave=${encodeURIComponent(chiave)}`;
+    // «Da verificare» ovunque (Francesco, 10/12/2026 alle 19:2x). In Home conta
+    // solo l'area SAL: le altre aree hanno parole loro (Fatture «da validare»,
+    // il riassunto scritto dai giri).
+    const paroleVietate = (p, nome) => p.evaluate(home => {
+      const dove = home ? document.querySelector('.area-scheda[data-area="sal"]') : document.querySelector('#vista');
+      const t = dove ? dove.innerText : '';
+      return (t.match(/[^\n]*\b(da guardare|da decidere|da validare)\b[^\n]*/gi) || []).map(x => x.trim().slice(0, 80));
+    }, nome === 'home');
     const sospesoAVideo = p => p.evaluate(() => (document.body.innerText.match(/[^\n]*sospes[^\n]*/gi) || []).map(r => r.trim().slice(0, 80)));
 
     // Una pagina: tema, indirizzo, attesa, preparazione (clic), poi la schermata
@@ -184,6 +207,8 @@ module.exports = {
       const temaInUso = await p.evaluate(() => document.documentElement.dataset.tema);
       registro.controlla(`${dove}: tema in uso «${tema}»`, temaInUso === tema, temaInUso);
       if (verifica) await verifica(p, dove);
+      const vietate = await paroleVietate(p, nome);
+      registro.controlla(`${dove}: niente «da guardare», «da decidere», «da validare» a video`, vietate.length === 0, vietate.join(' | '));
       const vSos = await sospesoAVideo(p);
       // Anche in Home: il riassunto SAL dice «N righe da decidere» (core/home.js, 0.65.0).
       registro.controlla(`${dove}: «sospes» non compare a video`, vSos.length === 0, vSos.join(' | '));
@@ -223,12 +248,45 @@ module.exports = {
         },
       },
       {
-        nome: 'sal', hash: `#/sal?aperto=${encodeURIComponent(CHIAVE_LAMBDA)}`, attesa: '#sal-documenti',
+        // L'ingresso: tutti chiusi (Designer, 10/12/2026 19:15, punto 2).
+        nome: 'sal', hash: '#/sal', attesa: '#sal-emessi-recenti',
         verifica: async (p, dove) => {
           const celle = await p.$$eval('[data-cella]', x => x.map(c => c.dataset.cella));
           registro.controlla(`${dove}: le celle del riepilogo`, celle.length >= 4, celle.join(','));
           await contiene('#vista', ['Nuovo', 'Serve una tua verifica', 'Da approvare', 'Approvato', 'Da fare per te', 'Documenti'])(p, dove);
+          const chiusi = await p.$$eval('[data-linguetta]', x => x.map(b => b.getAttribute('aria-expanded')));
+          registro.controlla(`${dove}: all'ingresso tutti i SAL chiusi`, chiusi.length >= 1 && chiusi.every(x => x === 'false') && (await p.$$('.sal-aperto')).length === 0, chiusi.join(','));
+          registro.controlla(`${dove}: «Giro dei conteggi · tutti i fornitori»`, (await testo(p, '#sal-giro-titolo')).trim() === 'Giro dei conteggi · tutti i fornitori', await testo(p, '#sal-giro-titolo'));
+          const perTe = await p.$$eval('.sal-cella', x => x.map(c => {
+            const s = c.querySelector('.sal-per-te');
+            const cs = s ? getComputedStyle(s) : null;
+            return { cella: c.dataset.cella, n: Number(c.querySelector('.sal-cifra').innerText), t: s ? s.innerText.trim() : '', px: cs ? cs.fontSize : '', colore: cs ? cs.color : '' };
+          }));
+          const testo2 = await p.evaluate(() => { const d = document.createElement('span'); d.style.color = 'var(--app-testo-2)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+          const conPerTe = perTe.filter(x => x.t);
+          registro.controlla(`${dove}: «N per te» dove il numero della persona è diverso, 15 px in app-testo-2`, conPerTe.length >= 1
+            && conPerTe.every(x => /^\d+ per te$/.test(x.t) && parseInt(x.t, 10) !== x.n && x.px === '15px' && x.colore === testo2), JSON.stringify(perTe));
+          registro.controlla(`${dove}: a destra «Pronti da inviare · 2»`, (await testo(p, '#sal-emessi-titolo')).trim() === 'Pronti da inviare · 2', await testo(p, '#sal-emessi-titolo'));
+          const pronti = await p.$$eval('#sal-emessi-recenti [data-emesso]', x => x.map(d => d.dataset.emesso));
+          registro.controlla(`${dove}: dentro Gamma, con «Invia al fornitore», e Beta 1; niente «Inviato»`, pronti.slice().sort().join(',') === [GAMMA1, BETA1].sort().join(',')
+            && /Invia al fornitore/.test(await testo(p, `#sal-emessi-recenti [data-emesso="${GAMMA1}"]`)) && !/Inviato/.test(await testo(p, '#sal-emessi-recenti')), pronti.join(','));
+          registro.controlla(`${dove}: in fondo «Vedi tutti i SAL emessi»`, (await testo(p, '#sal-vedi-emessi')).trim() === 'Vedi tutti i SAL emessi');
+        },
+      },
+      {
+        nome: 'sal-aperto', hash: `#/sal?aperto=${encodeURIComponent(CHIAVE_LAMBDA)}`, attesa: '#sal-documenti [data-documento="pdf"]',
+        verifica: async (p, dove) => {
           registro.controlla(`${dove}: Lambda aperto in «Da fare per te»`, Boolean(await p.$(`.sal-sal-aperto[data-sal="${CHIAVE_LAMBDA}"]`)));
+          const titolo = (await testo(p, '.sal-aperto [id^="sal-centro-da-rivedere-"]')).trim();
+          registro.controlla(`${dove}: «Da verificare · 2»`, titolo === 'Da verificare · 2', titolo);
+          const altre = (await testo(p, '.sal-altre-centro')).replace(/\s+/g, ' ');
+          registro.controlla(`${dove}: «Tutte le altre righe · 4 · … · 4 da verificare»`, /Tutte le altre righe · 4/.test(altre) && /4 da verificare/.test(altre), altre);
+          registro.controlla(`${dove}: «! 2 da verificare» nel riassunto e la pillola «Da verificare»`, /2 da verificare/.test(await testo(p, `[data-sal="${CHIAVE_LAMBDA}"] .sal-sal-esiti`))
+            && /Da verificare/.test(await testo(p, '.sal-riga-centro .sal-pillola')));
+          registro.controlla(`${dove}: «Lavorazione non trovata (LAV99999)»`, /Lavorazione non trovata \(LAV99999\)/.test(await testo(p, '.sal-aperto')) || !(await p.$('.sal-riga-centro[data-riga="2"]')));
+          registro.controlla(`${dove}: «Da rivedere» solo come esito della persona, nei pulsanti`, await p.evaluate(() => [...document.querySelectorAll('#sal-da-fare *')]
+            .filter(x => [...x.childNodes].some(n => n.nodeType === 3 && /da rivedere/i.test(n.textContent)))
+            .every(x => x.closest('.sal-azioni-esito') || x.closest('[data-validazione]'))));
         },
       },
       { nome: 'conteggi', hash: '#/sal/conteggi', attesa: '#sal-tabella tbody tr', verifica: contiene('#vista', ['Serve una tua verifica', 'Da approvare', 'Nuovo', 'Approvato']) },
@@ -245,10 +303,12 @@ module.exports = {
         verifica: async (p, dove) => {
           const pill = await p.$eval('[data-stato]', x => x.innerText.trim()).catch(() => '');
           registro.controlla(`${dove}: pillola «Serve una tua verifica»`, pill === 'Serve una tua verifica', pill);
-          await contiene('#vista', ['Contributo magazzino', 'confronto con lo storico dei SAL', 'listino di riferimento MNG'])(p, dove);
+          await contiene('#vista', ['Contributo magazzino', 'confronto con lo storico dei SAL', 'listino di riferimento MNG', 'Lavorazione non trovata (LAV99999)'])(p, dove);
+          registro.controlla(`${dove}: «Da verificare · 2»`, (await testo(p, '#sal-da-rivedere')).trim() === 'Da verificare · 2', await testo(p, '#sal-da-rivedere'));
         } },
       { nome: 'verifica', hash: '#/sal/sospese', attesa: '.sal-voce-sospesa', verifica: contiene('#vista', ['Serve una tua verifica', 'Dal conteggio', 'Dal registro']) },
-      { nome: 'emessi', hash: '#/sal/emessi', attesa: '#sal-pronti-da-inviare', verifica: contiene('#vista', ['Pronti da inviare', 'Emessi', 'Inviato, data non registrata']) },
+      { nome: 'emessi', hash: '#/sal/emessi', attesa: '#sal-pronti-da-inviare',
+        verifica: async (p, dove) => { await contiene('#vista', ['Pronti da inviare', 'Emessi', 'Inviato, data non registrata'])(p, dove); await inviatoGrigio(p, dove); } },
       { nome: 'emesso-storia', hash: `#/sal/emesso?id=${ALFA1}`, attesa: '#sal-meta-emesso',
         verifica: async (p, dove) => {
           await contiene('#vista', ['data non registrata'])(p, dove);
@@ -256,11 +316,40 @@ module.exports = {
         } },
     ];
     // Al telefono: la Home senza Giri (sono per PC), l'elenco al posto del riepilogo.
-    const PAGINE_TELEFONO = PAGINE_PC.map(x => {
+    // «Inviato …»: il testo in app-testo-2 a 15 px, la spunta in app-ok (punto 3).
+    const inviatoGrigio = async (p, dove) => {
+      const m = await p.evaluate(() => {
+        const col = v => { const d = document.createElement('span'); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+        return { testo2: col('--app-testo-2'), ok: col('--app-ok'), righe: [...document.querySelectorAll('.sal-invio-ok')].map(s => ({ c: getComputedStyle(s).color, px: getComputedStyle(s).fontSize, segno: getComputedStyle(s.querySelector('.sal-invio-segno')).color })) };
+      });
+      registro.controlla(`${dove}: «Inviato …» in app-testo-2 a 15 px, la spunta in app-ok`, m.righe.length >= 1 && m.righe.every(x => x.c === m.testo2 && x.px === '15px' && x.segno === m.ok), JSON.stringify(m).slice(0, 240));
+    };
+    // Al telefono i titoli delle parti allineati al nome del fornitore, col filo
+    // da bordo a bordo, 16 semibold, il numero in app-testo-2 (punto 4).
+    const titoliParti = async (p, dove) => {
+      const m = await p.evaluate(() => {
+        const col = v => { const d = document.createElement('span'); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+        const nome = document.querySelector('#sal-lista-emessi .sal-voce .sal-tit');
+        const xNome = nome ? Math.round(nome.getBoundingClientRect().left) : -1;
+        return { testo2: col('--app-testo-2'), xNome, titoli: [...document.querySelectorAll('#sal-lista-emessi h2.sal-parte-emessi')].map(h => {
+          const r = document.createRange(); r.selectNodeContents(h); const xt = Math.round(r.getBoundingClientRect().left);
+          const scheda = h.closest('.sal-scheda').getBoundingClientRect(); const b = h.getBoundingClientRect(); const cs = getComputedStyle(h);
+          const conta = h.querySelector('.sal-parte-conta');
+          return { t: h.innerText.trim(), xt, sinistra: Math.round(b.left - scheda.left), destra: Math.round(scheda.right - b.right), filo: cs.borderBottomWidth, px: cs.fontSize, peso: cs.fontWeight, conta: conta ? getComputedStyle(conta).color : '' };
+        }) };
+      });
+      registro.controlla(`${dove}: «Pronti da inviare» ed «Emessi» allineati al nome del fornitore, filo da bordo a bordo, 16 semibold, numero in app-testo-2`,
+        m.titoli.length === 2 && /^Pronti da inviare · \d+$/.test(m.titoli[0].t) && /^Emessi · \d+$/.test(m.titoli[1].t)
+        && m.titoli.every(x => Math.abs(x.xt - m.xNome) <= 1 && x.sinistra <= 1 && x.destra <= 1 && x.filo === '1px' && x.px === '16px' && Number(x.peso) >= 600 && x.conta === m.testo2), JSON.stringify(m));
+    };
+    const PAGINE_TELEFONO = PAGINE_PC.filter(x => x.nome !== 'sal-aperto').map(x => {
       if (x.nome === 'home') return { ...x, attesa: '.home-aree', verifica: null };
       if (x.nome === 'sal') return { nome: 'sal-elenco', hash: '#/sal', attesa: '#sal-corpo :is(.sal-voce, #sal-vuoto, #sal-lista)', verifica: null };
       if (x.nome === 'conteggi' || x.nome === 'conteggi-superati') return { ...x, attesa: '#sal-corpo :is(.sal-voce, #sal-tabella tbody tr, #sal-vuoto)', prepara: x.nome === 'conteggi-superati' ? x.prepara : null };
-      if (x.nome === 'emessi') return { ...x, attesa: '#sal-corpo :is(#sal-lista-emessi .sal-voce, #sal-pronti-da-inviare)', verifica: contiene('#vista', ['Inviato, data non registrata']) };
+      if (x.nome === 'emessi') {
+        return { ...x, attesa: '#sal-corpo :is(#sal-lista-emessi .sal-voce, #sal-pronti-da-inviare)',
+          verifica: async (p, dove) => { await contiene('#vista', ['Inviato, data non registrata'])(p, dove); await inviatoGrigio(p, dove); await titoliParti(p, dove); } };
+      }
       return x;
     });
 

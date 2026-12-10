@@ -240,8 +240,10 @@
 /* Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026). */
 .sal-invio-breve { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
 .sal-invio-segno { font-size: 16px; font-weight: 700; line-height: 1; }
-.sal-invio-ok { color: var(--app-verde-pieno); }
-:root[data-tema="scuro"] .sal-invio-ok { color: var(--app-ok); }
+/* «Inviato il …»: il testo in app-testo-2, 15 px (il verde sul bianco non
+   arriva a 4,5:1); la spunta resta app-ok (Designer, 10/12/2026 19:15, punto 3). */
+.sal-invio-ok { color: var(--app-testo-2); font-size: 15px; }
+.sal-invio-ok .sal-invio-segno { color: var(--app-ok); }
 .sal-invio-errore { color: var(--app-errore-testo); }
 .sal-invio-attesa { color: var(--app-attesa-testo); }
 .sal-invio-neutro, .sal-invio-mai { color: var(--app-testo-2); }
@@ -263,6 +265,8 @@
 .sal-cella-nome { font-size: 15px; color: var(--app-testo-2); }
 .sal-cifra { font-size: 26px; font-weight: 600; line-height: 1.2; }
 .sal-cifra-azione { color: var(--app-bordo-azione); }
+/* «N per te» sotto il numero, quando non coincide (Francesco, 10/12/2026 19:3x). */
+.sal-per-te { font-size: 15px; color: var(--app-testo-2); }
 .sal-centro-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); gap: 20px; align-items: start; }
 .sal-centro-destra { display: flex; flex-direction: column; gap: 20px; }
 .sal-centro-destra .sal-scheda + .sal-scheda { margin-top: 0; }
@@ -353,5 +357,17 @@ a.sal-emesso-scegli { text-decoration: none; }
 a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 
 /* 0.65.0: «Pronti da inviare» / «Emessi» nella stessa tabella degli emessi. */
-.sal-tabella tr.sal-parte-emessi th { text-align: left; font-size: 16px; font-weight: 600; padding: 16px 12px 8px; background: transparent; }
-.sal-righe h2.sal-parte-emessi { margin: 16px 16px 8px; }
+/* Come i titoli delle parti nella Home per aree (Designer, 10/12/2026 19:15,
+   punto 4): 16 semibold, il numero in app-testo-2, il filo sotto da bordo a
+   bordo; a sinistra allineati col testo delle righe (16 al telefono, 20 da PC
+   come .sal-voce; nella tabella 12 come le celle). */
+.sal-tabella tr.sal-parte-emessi th { text-align: left; font-size: 16px; font-weight: 600; color: var(--app-testo); padding: 16px 12px 8px; height: auto; background: transparent; border-bottom: 1px solid var(--app-divisorio); }
+.sal-righe h2.sal-parte-emessi {
+  margin: 0; padding: 16px 16px 8px; font-size: 16px; line-height: 1.3; font-weight: 600; color: var(--app-testo);
+  border-bottom: 1px solid var(--app-divisorio);
+}
+.sal-righe > * + h2.sal-parte-emessi { border-top: 1px solid var(--app-divisorio); }
+.sal-parte-emessi .sal-parte-conta { color: var(--app-testo-2); font-weight: 400; }
+@media (min-width: 1024px) {
+  .sal-righe h2.sal-parte-emessi { padding-left: 20px; padding-right: 20px; }
+}
