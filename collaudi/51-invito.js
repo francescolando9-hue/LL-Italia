@@ -79,6 +79,7 @@ module.exports = {
     const archivio = creaMemoria();
     const gestione = creaTabellaInMemoria();
     const identita = idMod.creaIdentita({
+    personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
       dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione, senzaRegistrazione: creaTabellaInMemoria(),
     });
     const accesso = creaAccesso({ identita, token: TOKEN });
