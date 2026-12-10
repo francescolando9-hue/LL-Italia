@@ -35,6 +35,8 @@ import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
 import { creaSal } from './sal.js';
 import { creaListeSal } from './liste-sal.js';
+import { creaDecisioni } from './decisioni.js';
+import { creaListeDecisioni } from './liste-decisioni.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -402,6 +404,68 @@ app.http('sal', {
       });
     } catch (e) {
       contesto.error(`sal avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Decisioni (dalla 0.64.0, consegna 0.64.0 parte A) ----------------------------
+// Stesso indirizzo delle altre con `decisioni` al posto di `segnalazioni-elenco`,
+// stessa chiave (`?code=`) e stesso codice. La lista «Decisioni» sul sito
+// Cantieri LL, con l'identità gestita, tutta da src/liste-decisioni.js.
+// Impostazione facoltativa DECISIONI_LISTE: `esercizio` per la lista vera; senza,
+// la gemella «DecisioniProva» (la vera si accende solo col sì di Francesco).
+// Il filtro per persona lo fa src/decisioni.js: a ognuno solo le sue.
+let decisioniFunzione = null;
+function decisioniVere() {
+  if (!decisioniFunzione) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const liste = creaListeDecisioni({
+      sito,
+      modalita: process.env.DECISIONI_LISTE || 'prova',
+      chiama: async (indirizzo, { metodo = 'GET', corpo, intestazioni = {} } = {}) => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, {
+          method: metodo,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json;odata=nometadata',
+            ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
+            ...intestazioni,
+          },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        });
+        if (!r.ok) {
+          const testo = (await r.text().catch(() => '')).slice(0, 300);
+          const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const testo = await r.text();
+        return testo ? JSON.parse(testo) : null;
+      },
+    });
+    decisioniFunzione = creaDecisioni({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+  }
+  return decisioniFunzione;
+}
+
+app.http('decisioni', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'decisioni',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await decisioniVere().gestisci(dati, {
+        registra: (passo, e) => contesto.error(`decisioni ${passo}: ${e && e.message}`),
+        // Chi ha letto o risposto (numeri e id, mai il testo delle decisioni).
+        accesso: testo => contesto.log(`decisioni ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`decisioni avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
