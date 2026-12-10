@@ -82,7 +82,7 @@ module.exports = {
     // Theta: le lavorazioni col codice (riga 1 nel master, riga 2 no) e una settima
     // riga gialla nel registro, che fra le da decidere non conta.
     aggiungi(CHIAVE_THETA, CHIAVE_A, { Fornitore: 'Fornitore Prova Theta', Commessa: 'BRU', Stato: 'Verificato', NumeroSal: 5, RigheGialle: 3 },
-      n => (n === 1 ? { Lavorazione: 'LAV01240', MotivoEsito: 'Prezzo da scheda senza listino: confrontato col SAL precedente.' } : n === 2 ? { Lavorazione: 'LAV99999' } : {}));
+      n => (n === 1 ? { Lavorazione: 'LAV01240', MotivoEsito: 'Prezzo da scheda senza listino: confrontato col SAL precedente.' } : n === 2 ? { Lavorazione: 'LAV99999', FontePrezzo: 'Contratto', DocumentoPrezzo: 'ListiniConcordati L1-0099 — listino di riferimento MNG' } : {}));
     righe.push({ ...righe.find(x => x.Title === `${CHIAVE_THETA}|5`), ID: id++, Title: `${CHIAVE_THETA}|7`, VoceFornitore: 'Voce di prova numero 7', RigaSospesa: 'RS-PROVA-009' });
     aggiungi(CHIAVE_IOTA, CHIAVE_A, { Fornitore: 'Fornitore Prova Iota', Commessa: 'SNU', Stato: 'BozzaPronta', NumeroSal: 6, BozzaSal: 'Archivio/Bozze/BozzaProvaIota6.xlsx' });
     aggiungi(CHIAVE_KAPPA, CHIAVE_B, { Fornitore: 'Fornitore Prova Kappa', Commessa: 'TN1', Stato: 'Validato', NumeroSal: 7 });
@@ -235,6 +235,9 @@ module.exports = {
     registro.controlla('aperta, la riga 1 dice «Lavorazione: Contributo magazzino»', /Lavorazione: Contributo magazzino/.test(meta1) && !/LAV01240/.test(await f.evaluate(() => document.body.innerText)), meta1);
     const riga1 = await testo(f, '#sal-compatte [data-compatta="1"]');
     registro.controlla('punto 11: «scheda senza listino» a schermo è «confronto con lo storico dei SAL»', /confronto con lo storico dei SAL/.test(riga1) && !/senza listino/i.test(riga1), riga1.replace(/\s+/g, ' ').slice(0, 200));
+    await f.click('#sal-compatte [data-compatta="2"] > summary');
+    const riga2 = await testo(f, '#sal-compatte [data-compatta="2"]');
+    registro.controlla('prezzo dal registro (giro D6): «listino di riferimento MNG», senza codice né «contratto firmato»', /listino di riferimento MNG/.test(riga2) && !/ListiniConcordati|L1-0099|contratto firmato/.test(riga2), riga2.replace(/\s+/g, ' ').slice(0, 240));
     await f.click('#sal-compatte [data-compatta="7"] > summary');
     const r7 = await testo(f, '#sal-compatte [data-compatta="7"]');
     registro.controlla('la riga 7 è «nel registro»: pillola «Nel registro» e la frase che rimanda a «Serve una tua verifica»',

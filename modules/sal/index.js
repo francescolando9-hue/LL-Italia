@@ -62,7 +62,12 @@ export const PAROLE_FONTE_PREZZO = {
 // «ultimo prezzo pagato · SAL n. 3 del 20/11/2026»: del documento si tiene la
 // parte prima di «—», che dopo c'è il nome del file e a video non va (0.63.2).
 export function fontePrezzoTesto(fonte, documento) {
-  const doc = motivoInParole(String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim());
+  // Il registro dei prezzi concordati (giro D6, ritorno del SAL del 10/12 18:53):
+  // «ListiniConcordati L1-0072 — listino di riferimento MNG» a video è solo la
+  // parte dopo «—», senza codice e senza «contratto firmato».
+  const registro = /^\s*ListiniConcordati\s+L1-/i.test(String(documento || ''));
+  if (registro) return String(documento).split(/\s*—\s*/).slice(1).join(' — ').trim() || 'listino di riferimento';
+  const doc =motivoInParole(String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim());
   const parola = PAROLE_FONTE_PREZZO[fonte] || fonte;
   return [parola, doc === parola ? '' : doc].filter(Boolean).join(' · ');
 }
