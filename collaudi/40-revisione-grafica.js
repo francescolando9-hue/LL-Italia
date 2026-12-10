@@ -303,7 +303,7 @@ module.exports = {
     const r1 = await leggiToccaATe(uno.pagina);
     registro.dice('riquadro', r1.testo);
     registro.controlla('«Tocca a te · 1», senza il sottotitolo (H2, testo deciso: lo dicono contatore e pillole)',
-      /Tocca a te · 1/.test(r1.testo) && r1.sintesi === '' && !/segnalazione in 1 cantiere/.test(r1.testo), r1.sintesi);
+      /(Che toccano|Tocca) a te · 1/.test(r1.testo) && r1.sintesi === '' && !/segnalazione in 1 cantiere/.test(r1.testo), r1.sintesi);
     registro.controlla('un gruppo MNG con 1, la riga col titolo e «da oggi»',
       r1.gruppi.length === 1 && r1.gruppi[0].commessa === 'MNG' && r1.gruppi[0].numero === '1'
       && r1.gruppi[0].righe[0].titolo === 'Maniglia porta finestra' && r1.gruppi[0].righe[0].attesa === 'da oggi'
@@ -384,7 +384,7 @@ module.exports = {
     const r5 = await leggiToccaATe(p);
     registro.dice('riquadro', r5.testo);
     registro.dice('gruppi', r5.gruppi.map(g => `${g.commessa} (${g.numero}): ${g.righe.map(x => `${x.titolo} [${x.urgenza}, ${x.attesa}]`).join('; ')}`));
-    registro.controlla('«Tocca a te · 5»', /Tocca a te · 5/.test(r5.testo));
+    registro.controlla('«Che toccano a te · 5» (dalla 0.65.0 il titolo non ripete l\'area)', /(Che toccano|Tocca) a te · 5/.test(r5.testo));
     registro.controlla('H2: nessun sottotitolo «N segnalazioni in N cantieri…» nel riquadro',
       r5.sintesi === '' && !/segnalazioni in 3 cantieri/.test(r5.testo), r5.sintesi);
     // Home, alternativa A (0.51.0): subito le ferme — ambra o rossa — al massimo
