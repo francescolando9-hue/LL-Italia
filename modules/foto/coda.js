@@ -229,6 +229,8 @@ async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
     record.unita = livelli.unita || null;
     record.prospetto = livelli.prospetto || null;
     record.scala = livelli.scala || null;
+    // La fase dentro il lotto delle urbanizzazioni (dalla 0.64.0); null altrove.
+    record.faseLotto = livelli.faseLotto || null;
     record.autore = autore;
     record.nota = nota;
     record.progressivo = progressivo;
@@ -347,6 +349,7 @@ export async function rimandaCorretta(id, dati) {
   nuovo.unita = dati.unita || null;
   nuovo.prospetto = dati.prospetto || null;
   nuovo.scala = dati.scala || null;
+  nuovo.faseLotto = dati.faseLotto || null;
   nuovo.autore = dati.autore || originale.autore;
   nuovo.nota = dati.nota || '';
   nuovo.progressivo = await riservaProgressivi(1);

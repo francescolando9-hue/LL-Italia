@@ -51,6 +51,7 @@ async function serverVero() {
   const { creaAccesso } = await import(pathToFileURL(path.join(base, 'accesso.js')).href);
   const { creaTelefoniInMemoria, creaTabellaInMemoria } = await import(pathToFileURL(path.join(base, 'tabelle.js')).href);
   const identita = idMod.creaIdentita({
+    personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
   });
   const accesso = creaAccesso({ identita, token: TOKEN });

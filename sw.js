@@ -125,6 +125,8 @@ const RISORSE = [
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',
   './modules/decisioni/decisioni.css',
+  './core/giri.js',
+  './core/fasi-urbanizzazioni.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

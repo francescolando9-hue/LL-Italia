@@ -13,14 +13,13 @@
 //     partizioni abilitati / in-attesa / revocati, spostamento prudente) e la
 //     loro MIGRAZIONE dalla tabella vecchia, che resta com'è;
 //   - le PERSONE (tabella `Persone`): nome, ufficio, tipo, moduli, ruoli, filtro
-//     fatture, attiva. Si seminano da `PERSONE_INIZIALI` la prima volta;
+//     fatture, attiva. Dalla 0.64.0 nessuna semina (`PERSONE_INIZIALI` è vuoto);
 //   - i NONCE in tabella (`NonceFirme`), con l'inserimento che il servizio
 //     rifiuta se la riga c'è già: regge più istanze;
 //   - l'INTERRUTTORE «Solo dispositivi registrati» e il REGISTRO del gestionale
 //     (tabella `Gestione`), e chi usa ancora l'app senza registrazione
 //     (`UsiSenzaRegistrazione`).
 import crypto from 'node:crypto';
-import { SENZA_TODO } from './todo.js';
 import {
   livelliDaRuoli, caselleDaRuoli, ruoliDaLivelli, livelliDaTesto, livelliVersoTesto, almeno, MODULI_CON_LIVELLI,
 } from './livelli.js';
@@ -71,51 +70,17 @@ const OGNI_SENZA_REGISTRAZIONE_MS = 60 * 60 * 1000;
 // L'interruttore si rilegge al massimo ogni minuto per istanza.
 const RILETTURA_INTERRUTTORE_MS = 60 * 1000;
 
-// --- Le persone iniziali (§7 e consegna, «Decisioni da rispettare») ----------
+// --- Le persone iniziali ------------------------------------------------------
 //
-// Quelle di core/operatori.js più Roberta (Contabilità) e Alessia (Segreteria),
-// con Segnalazioni (aprono e ricevono), Bolle, Stato fatture; il «Telefono
-// aziendale» (servizio: solo Bolle, firma, niente segnalazioni né to do); la
-// «Riunione» (servizio, come oggi, niente to do). Le altre persone partono come
-// oggi: Bolle, Foto e Segnalazioni accese, Stato fatture spento (oggi lo apre
-// solo il telefono abilitato, e chi era abilitato lo ritrova: vedi `assegna`).
-// I ruoli vengono dagli elenchi di allora (chi apriva, SENZA_TODO).
-// `apre` e `coordina` alla prima semina: dalla 0.63.0 non ci sono più gli
-// elenchi POSSONO_APRIRE e COORDINANO; restano solo qui, come dato della semina
-// della tabella vuota, e non valgono per chi non è registrato. Da togliere con
-// la pulizia della 0.64.0 (Responsabile App, 09/12/2026).
-// `coordina` alla prima semina: dalla 0.63.0 non c'è più l'elenco COORDINANO
-// (consegna §12); resta solo qui, come dato della semina della tabella vuota
-// (decisione 8 del 20/11/2026), e non vale per chi non è registrato.
-const COME_OGGI = ['bolle', 'foto', 'segnalazioni'];
-const NOMI_DI_OGGI = [
-  'Alessio Ferrara', 'Andrea Gondos', 'Domenico Caminiti', 'Emanuele Zaccaro', 'Enzo Santovito', 'Florin Zaharia',
-  'Francesco Lando', 'Giovanni Lippolis', 'Maurizio Lando', 'Paolo Sanzarello', 'Riccardo Zaccaro', 'Roberto Borinschi',
-  'Rosario Incarbone',
-];
-const APRONO_ALLA_SEMINA = [
-  'Andrea Gondos', 'Domenico Caminiti', 'Enzo Santovito', 'Florin Zaharia', 'Francesco Lando', 'Paolo Sanzarello',
-  'Roberto Borinschi', 'Rosario Incarbone',
-];
-const COORDINANO_ALLA_SEMINA = ['Francesco Lando', 'Paolo Sanzarello'];
-const ruoliDiOggi = nome => [
-  'firma', 'riceve',
-  ...(APRONO_ALLA_SEMINA.includes(nome) ? ['apre'] : []),
-  ...(COORDINANO_ALLA_SEMINA.includes(nome) ? ['coordina'] : []),
-  ...(SENZA_TODO.includes(nome) ? [] : ['todo']),
-  ...(nome === 'Francesco Lando' ? ['amministra'] : []),
-];
-export const PERSONE_INIZIALI = [
-  ...NOMI_DI_OGGI.map(nome => ({
-    nome, ufficio: '', tipo: 'persona',
-    moduli: nome === 'Francesco Lando' ? [...MODULI] : [...COME_OGGI],
-    ruoli: ruoliDiOggi(nome),
-  })),
-  { nome: 'Roberta', ufficio: 'Contabilità', tipo: 'persona', moduli: ['bolle', 'segnalazioni', 'stato-fatture'], ruoli: ['firma', 'apre', 'riceve', 'todo'] },
-  { nome: 'Alessia', ufficio: 'Segreteria', tipo: 'persona', moduli: ['bolle', 'segnalazioni', 'stato-fatture'], ruoli: ['firma', 'apre', 'riceve', 'todo'] },
-  { nome: 'Riunione', ufficio: '', tipo: 'servizio', moduli: [...COME_OGGI], ruoli: ['apre', 'riceve'] },
-  { nome: 'Telefono aziendale', ufficio: '', tipo: 'servizio', moduli: ['bolle'], ruoli: ['firma'] },
-];
+// Dalla 0.64.0 (consegna 0.64.0, parte B, punto 3) il server non semina più
+// nessuno: la tabella `Persone` in esercizio è piena dalla 0.57.0, e una
+// tabella vuota parte vuota, con chi amministra dalla scorta
+// (STATO_FATTURE_AMMINISTRATORI) che aggiunge le persone dal gestionale. Gli
+// elenchi di nomi della semina (chi c'era, chi apriva, chi coordinava, chi
+// amministrava, dati per nome) sono usciti dal codice e
+// restano solo come dato dei collaudi (funzioni/collaudi/persone-della-semina.js).
+// `personeIniziali` di creaIdentita resta, per i collaudi.
+export const PERSONE_INIZIALI = [];
 
 // Il destinatario che c'è sempre, oltre alle persone (decisione dell'08/12/2026).
 export const DESTINATARIO_SEMPRE = 'Riunione';

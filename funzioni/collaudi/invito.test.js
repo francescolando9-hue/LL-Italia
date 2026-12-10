@@ -23,6 +23,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../src/identita.js';
+import { PERSONE_DELLA_SEMINA } from './persone-della-semina.js';
 import { creaAccesso, SCADENZA_INVITO_MS } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 
@@ -47,6 +48,7 @@ async function ambiente() {
   const F = nuovoDispositivo('F');
   void dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
   const identita = creaIdentita({
+    personeIniziali: PERSONE_DELLA_SEMINA,
     dispositivi, persone: creaTabellaInMemoria(), gestione, senzaRegistrazione: creaTabellaInMemoria(),
     nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio,
   });
