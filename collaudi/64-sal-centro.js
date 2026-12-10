@@ -240,9 +240,9 @@ module.exports = {
       && docs.join(',') === 'pdf,conteggio', docs.join(','));
     const cert = await testo(f, '[data-documento="pdf"]');
     registro.controlla('una riga sola per il PDF: «Contiene il certificato di pagamento», poi importo, ritenuta, da pagare', /Contiene il certificato di pagamento/.test(cert)
-      && /importo del SAL 800,00\s€ · ritenuta 40,00\s€ · da pagare 760,00\s€/.test(cert) && (await conta(f, '#sal-documenti .sal-copia-percorso')) === 2, cert);
+      && /importo del SAL 800,00 € · ritenuta 40,00 € · da pagare 760,00 €/.test(cert) && (await conta(f, '#sal-documenti .sal-copia-percorso')) === 2, cert);
     const senzaRitenuta = await f.evaluate(async () => (await import('./modules/sal/centro.js')).numeriCertificato({ credito: 100, ritenuta: null, importo: null }, n => `${n} €`));
-    registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta === 'da pagare 100 €', senzaRitenuta);
+    registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta === 'da pagare 100 €', senzaRitenuta);
     registro.controlla('«Vedi tutti» senza sottolineatura', (await f.$eval('#sal-vedi-emessi', a => getComputedStyle(a).textDecorationLine)) === 'none');
     registro.controlla('«Copia il percorso» sul PDF; l\'indirizzo dice il SAL scelto', (await conta(f, '[data-documento="pdf"] .sal-copia-percorso')) === 1
       && (await f.evaluate(() => location.hash)).includes(`emesso=${ALFA2}`));

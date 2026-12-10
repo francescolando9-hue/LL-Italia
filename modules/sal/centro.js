@@ -100,7 +100,8 @@ const daQuando = data => {
 export function numeriCertificato(x, euro) {
   const n = v => typeof v === 'number' && Number.isFinite(v);
   return [n(x.importo) ? `importo del SAL ${euro(x.importo)}` : '', n(x.ritenuta) ? `ritenuta ${euro(x.ritenuta)}` : '', n(x.credito) ? `da pagare ${euro(x.credito)}` : '']
-    .filter(Boolean).join(' · ');
+    // Ogni voce resta intera (spazi che non vanno a capo): si va a capo solo al «·».
+    .filter(Boolean).map(t => t.replace(/ /g, ' ')).join(' · ');
 }
 const titoloGruppo = (testo, n, id) => `<h3 class="sal-gruppo-titolo" id="${id}">${e(testo)} · ${n}</h3>`;
 
