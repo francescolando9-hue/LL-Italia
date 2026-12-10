@@ -35,6 +35,8 @@ import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
 import { creaSal } from './sal.js';
 import { creaListeSal } from './liste-sal.js';
+import { creaGiri } from './giri.js';
+import { creaListeGiri } from './liste-giri.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -493,5 +495,54 @@ app.http('segnalazioni-elenco', {
       };
     }
     return { status: esito.stato, jsonBody: esito.corpo };
+  },
+});
+
+// --- Stato dei giri (dalla 0.64.0, consegna 0.64.0 parte B §1) ---------------------
+// Stesso indirizzo delle altre con `giri` al posto di `segnalazioni-elenco`, stessa
+// chiave (`?code=`) e stesso codice. Legge la lista GiriEsiti (o la gemella
+// GiriEsitiProva, finché GIRI_LISTE non vale `esercizio`) con l'identità gestita,
+// da QUESTO `chiama` (src/liste-giri.js). Solo lettura, solo per chi amministra.
+let giriFunzione = null;
+function giriVero() {
+  if (!giriFunzione) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const liste = creaListeGiri({
+      sito,
+      modalita: process.env.GIRI_LISTE || 'prova',
+      chiama: async indirizzo => {
+        const token = await tokenSharePoint(sito);
+        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
+        if (!r.ok) {
+          const e = new Error(`SharePoint GET ${r.status} ${(await r.text().catch(() => '')).slice(0, 300)}`);
+          e.stato = r.status;
+          throw e;
+        }
+        const testo = await r.text();
+        return testo ? JSON.parse(testo) : null;
+      },
+    });
+    giriFunzione = creaGiri({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+  }
+  return giriFunzione;
+}
+
+app.http('giri', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'giri',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await giriVero().gestisci(dati, {
+        registra: (passo, e) => contesto.error(`giri ${passo}: ${e && e.message}`),
+        accesso: testo => contesto.log(`giri ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`giri avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },
 });
