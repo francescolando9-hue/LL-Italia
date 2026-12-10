@@ -819,7 +819,7 @@ export function riquadroSospese(dati) {
     <section class="rie-riquadro" id="sal-sospese-home">
       <div class="rie-testa"><h2>Serve una tua verifica · <span class="rie-conta">${n}</span></h2></div>
       <ul class="rie-elenco"><li><a class="rie-riga rie-normale" href="${ROTTA}/sospese" data-attesa="normale">
-        <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga del registro da decidere' : `${n} righe del registro da decidere`}</span>
+        <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga del registro da verificare' : `${n} righe del registro da verificare`}</span>
           ${typeof dati.sospeseFornitori === 'number' && dati.sospeseFornitori > 0 ? `<span class="rie-sotto tenue">di ${dati.sospeseFornitori === 1 ? '1 fornitore' : `${dati.sospeseFornitori} fornitori`}</span>` : ''}</span>
         <span class="rie-freccia" aria-hidden="true">›</span></a></li></ul>
     </section>`;

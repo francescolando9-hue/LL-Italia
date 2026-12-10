@@ -30,7 +30,7 @@
 //      PDF con «Copia»; «Apri il conteggio» → la scheda dell'Emesso, che dice
 //      «Emesso: SAL n. 2 · Serie di prova» e torna al SAL emesso;
 //   7  Home da PC di chi supervisiona: «Serve una tua verifica · 3», «3 righe del
-//      registro da decidere», che porta a #/sal/sospese;
+//      registro da verificare», che porta a #/sal/sospese;
 //   8  chi lavora senza giri: «Niente da verificare.» e «Nessun SAL emesso.»,
 //      nessun errore; con A girato vede 1 riga del registro, le 2 di A dal
 //      conteggio e 1 SAL agganciato ad A;
@@ -38,7 +38,7 @@
 //      conteggio; senza nemmeno quelle «Niente da verificare.» e «Nessun SAL
 //      emesso.», niente riquadro in Home;
 //  10  registro negato: la pagina dice «Manca il permesso di leggere il registro
-//      delle righe da decidere: avvisa Francesco.»; l'elenco dei conteggi si apre lo stesso;
+//      delle righe da verificare: avvisa Francesco.»; l'elenco dei conteggi si apre lo stesso;
 //  11  nessuna copia: niente di righe sospese e SAL emessi in localStorage,
 //      IndexedDB o nella cache del service worker;
 //  12  a 390 e a 360, nelle quattro pagine: niente scorrimento di lato, comandi di
@@ -253,11 +253,11 @@ module.exports = {
     registro.controlla('e torna al SAL emesso', /emesso\?id=202611201200SalProvaAlfa2/.test(await hashDi(f)), await hashDi(f));
 
     // --- 7 Home da PC -----------------------------------------------------------------------------
-    registro.titolo('7 Home da PC: righe del registro da decidere per chi supervisiona');
+    registro.titolo('7 Home da PC: righe del registro da verificare per chi supervisiona');
     await vai(F, '#/home', '#sal-sospese-home');
     await foto(F, 'pc-1536-home');
     const home = await testo(f, '#sal-sospese-home');
-    registro.controlla('«Serve una tua verifica · 3», «3 righe del registro da decidere», «di 3 fornitori»', /Serve una tua verifica · 3/.test(home) && /3 righe del registro da decidere/.test(home)
+    registro.controlla('«Serve una tua verifica · 3», «3 righe del registro da verificare», «di 3 fornitori»', /Serve una tua verifica · 3/.test(home) && /3 righe del registro da verificare/.test(home)
       && /di 3 fornitori/.test(home) && !/sospes/i.test(home), home);
     registro.controlla('che porta a #/sal/sospese', (await f.$eval('#sal-sospese-home a', a => a.getAttribute('href'))) === '#/sal/sospese');
 
@@ -308,11 +308,11 @@ module.exports = {
     finte.dati.SalEmessiSalProva.push(...salvaE);
 
     // --- 10 Lista negata ---------------------------------------------------------------------------
-    registro.titolo('10 Registro delle righe da decidere negato');
+    registro.titolo('10 Registro delle righe da verificare negato');
     finte.stato.negata = 'RigheSospeseSalProva';
     await vai(F, '#/sal/sospese', '.sal-avviso');
     const negata = await testo(f, '.sal-avviso');
-    registro.controlla('«Manca il permesso di leggere il registro delle righe da decidere: avvisa Francesco.»', /Manca il permesso di leggere il registro delle righe da decidere: avvisa Francesco\./.test(negata), negata);
+    registro.controlla('«Manca il permesso di leggere il registro delle righe da verificare: avvisa Francesco.»', /Manca il permesso di leggere il registro delle righe da verificare: avvisa Francesco\./.test(negata), negata);
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     registro.controlla('l\'elenco dei conteggi si apre lo stesso', (await conta(f, '#sal-tabella tbody tr')) === 4);
     finte.stato.negata = '';

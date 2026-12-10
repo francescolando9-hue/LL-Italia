@@ -49,14 +49,16 @@ export const AREE = [
 ];
 const areaDi = modulo => AREE.find(a => a.moduli.includes(modulo.id)) || null;
 
-// Il riassunto accanto all'etichetta («4 SAL da verificare · 2 righe sospese»):
+// Il riassunto accanto all'etichetta («4 SAL da fare · 2 righe da verificare»):
 // una frase per parte, dal numero che la parte mostra nel titolo. La parte può
 // dare la sua frase con `data-riassunto` (lo fa il riquadro «Giri»); se no si
 // guarda il suo id; se l'id non è noto, il titolo stesso col numero.
 const pl = (n, uno, piu) => (n === 1 ? uno : piu);
 const FRASI_PARTI = {
-  'sal-tocca': n => `${n} SAL da verificare`,
-  'sal-sospese-home': n => `${n} ${pl(n, 'riga sospesa', 'righe sospese')}`,
+  // «Sospeso» non compare più a schermo e «da verificare» è il nome di uno
+  // stato: «SAL che toccano a te» ha anche quelli da approvare (0.65.0).
+  'sal-tocca': n => `${n} SAL da fare`,
+  'sal-sospese-home': n => `${n} ${pl(n, 'riga', 'righe')} da verificare`,
   'sal-girati': n => `${n} ${pl(n, 'girato', 'girati')} da te`,
   'tocca-a-te': n => `${n} ${pl(n, 'tocca', 'toccano')} a te`,
   'segnalazioni-passate': n => `${n} ${pl(n, 'passata', 'passate')} da te`,

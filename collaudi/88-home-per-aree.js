@@ -17,7 +17,7 @@
 //     (SAL #9A5FD0/#A576E8, Segnalazioni #00889E/#0A98AC, Fatture
 //     #B9780A/#B87C22, Giri #2D5AC8/#6787E2) e la scritta nera, bianca solo
 //     su Giri in chiaro; contrasto della scritta ≥ 4,5:1;
-//  3  riassunti: SAL «4 SAL da verificare · 2 righe sospese», Segnalazioni
+//  3  riassunti: SAL «4 SAL da fare · 2 righe da verificare», Segnalazioni
 //     «1 passata da te · 5 aperte nei tuoi cantieri», Fatture «2 girate da
 //     te», Giri «5 giri · 2 chiedono attenzione»;
 //  4  al massimo tre righe per parte: «SAL che toccano a te · 4» con 3 righe
@@ -213,7 +213,7 @@ module.exports = {
       registro.titolo('3 · I riassunti accanto alle etichette');
       const riass = Object.fromEntries(h.aree.map(a => [a.area, a.riassunto]));
       registro.dice('riassunti', riass);
-      registro.controlla('SAL «4 SAL da verificare · 2 righe sospese»', riass.sal === '4 SAL da verificare · 2 righe sospese', riass.sal);
+      registro.controlla('SAL «4 SAL da fare · 2 righe da verificare»', riass.sal === '4 SAL da fare · 2 righe da verificare', riass.sal);
       registro.controlla('Segnalazioni «1 passata da te · 5 aperte nei tuoi cantieri»', riass.segnalazioni === '1 passata da te · 5 aperte nei tuoi cantieri', riass.segnalazioni);
       registro.controlla('Fatture «2 girate da te»', riass.fatture === '2 girate da te', riass.fatture);
       registro.controlla('Giri «5 giri · 2 chiedono attenzione»', riass.giri === '5 giri · 2 chiedono attenzione', riass.giri);

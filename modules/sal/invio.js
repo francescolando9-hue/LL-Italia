@@ -33,6 +33,7 @@ export const SECONDI_ANNULLA_INVIO = 5;
 
 export const TESTI_INVIO = {
   titolo: 'Invia al fornitore',
+  titoloStoria: 'Mail al fornitore',
   invia: 'Invia al fornitore',
   inviaDiNuovo: 'Invia di nuovo',
   riprova: 'Riprova',
@@ -183,7 +184,8 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
   };
 
   const disegna = () => {
-    const titolo = `<h3 class="sal-blocco-titolo">${e(TESTI_INVIO.titolo)}</h3>`;
+    // Un SAL della storia non si manda: il blocco dice com'è andata, non «Invia».
+    const titolo = `<h3 class="sal-blocco-titolo">${e(s.dallaStoria ? TESTI_INVIO.titoloStoria : TESTI_INVIO.titolo)}</h3>`;
     const st = fraseStato();
     const stato = `<p class="${st.forte || st.spunta ? 'sal-esito-testo' : 'sal-sec'}${st.rosso ? ' sal-invio-errore' : ''}" id="sal-invio-stato" data-invio="${e(s.caso)}"${st.tecnico ? ` title="${e(st.tecnico)}"` : ''}>${st.spunta ? '<span class="sal-invio-spunta" aria-hidden="true">✓</span> ' : ''}${e(st.testo)}</p>`;
     const msg = avviso ? `<div class="avviso ${avviso.tipo === 'errore' ? 'avviso-errore' : 'avviso-info'} sal-avviso" role="${avviso.tipo === 'errore' ? 'alert' : 'status'}" id="sal-invio-avviso"${avviso.tecnico ? ` title="${e(avviso.tecnico)}"` : ''}><span>${e(avviso.frase)}</span></div>` : '';
