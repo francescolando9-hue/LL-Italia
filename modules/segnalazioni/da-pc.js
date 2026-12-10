@@ -34,6 +34,9 @@ export function fraseVuoto(f) {
   return (soloStato && VUOTO_PER_STATO[f.stato]) || 'Nessuna segnalazione con questi filtri.';
 }
 
+// «Non accettati» aperto dalla persona (0.63.1, S4): resta aperto ai ridisegni.
+let rifiutatiAperti = false;
+
 export function creaVistaPc(c) {
   // I filtri restano finché si resta nella pagina: si apre una scheda, e
   // l'elenco a sinistra è filtrato come prima.
@@ -155,10 +158,10 @@ export function creaVistaPc(c) {
             <ul class="segn-elenco">${c.righeCoda(inCoda).join('')}</ul>
           </section>` : ''}
         ${rifiutati.length > 0 ? `
-          <section class="scheda" id="segn-rifiutati">
-            <h2>Non accettati</h2>
+          <details class="scheda segn-rifiutati" id="segn-rifiutati"${rifiutatiAperti ? ' open' : ''}>
+            <summary class="segn-rifiutati-riga"><span class="segn-rifiutati-segno" aria-hidden="true"></span><span class="segn-rifiutati-titolo">Non accettati · ${c.righeRifiutati(rifiutati).length}</span><span class="segn-rifiutati-freccia" aria-hidden="true">›</span></summary>
             <ul class="segn-elenco">${c.righeRifiutati(rifiutati).join('')}</ul>
-          </section>` : ''}
+          </details>` : ''}
         ${gruppi.length > 0
     ? `<div class="segn-tocca pc-gruppi" id="pc-gruppi">${gruppi.map(gruppo).join('')}</div>`
     : `<p class="tenue pc-vuoto" id="segn-nessuna">${fraseVuoto(filtri)}</p>`}
@@ -176,6 +179,10 @@ export function creaVistaPc(c) {
       if (riga) riga.setAttribute('aria-current', 'true');
     }
     pane.scrollTop = scorrimento;
+    // «Non accettati» chiuso in una riga (0.63.1, S4): aperto, resta aperto ai
+    // ridisegni (un «Ho capito, togli» ridisegna l'elenco).
+    const rifiutatiEl = pane.querySelector('#segn-rifiutati');
+    if (rifiutatiEl) rifiutatiEl.addEventListener('toggle', () => { rifiutatiAperti = rifiutatiEl.open; });
 
     pane.querySelectorAll('[data-pc-filtro]').forEach(s => s.addEventListener('change', () => {
       filtri[s.dataset.pcFiltro] = s.value;

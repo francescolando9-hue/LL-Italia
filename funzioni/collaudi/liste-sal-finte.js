@@ -17,7 +17,19 @@ export const COLONNE = {
     'ImportoDichiarato', 'ImportoRicalcolato', 'Esito', 'MotivoEsito', 'RigaSospesa', 'Created', 'Modified'],
   RichiesteGiroSalProva: ['ID', 'Title', 'Tipo', 'RichiestaDa', 'Richiesta', 'Stato', 'Esito', 'Created', 'Modified'],
   ValidazioniSalProva: ['ID', 'Title', 'ChiaveRiga', 'IdPersona', 'Persona', 'Esito', 'Nota', 'Quando', 'GiratoDa', 'GiratoIl', 'Dispositivo', 'Created', 'Modified'],
+  // Dalla 0.63.1 (ModuloAppSal.psm1, commit ab66eff del ramo modulo-app).
+  RigheSospeseSalProva: ['ID', 'Title', 'Fornitore', 'Commessa', 'Conteggio', 'ChiaveConteggio', 'RigaConteggio', 'Importo', 'Motivo', 'PropostaRun',
+    'Decisione', 'DettaglioDecisione', 'Esito', 'Aperta', 'UltimoGiro', 'Created', 'Modified'],
+  SalEmessiSalProva: ['ID', 'Title', 'Fornitore', 'Commessa', 'SerieSal', 'Genere', 'NumeroSal', 'DataSal', 'PeriodoDa', 'PeriodoA', 'ImportoSal', 'Credito',
+    'Ritenuta', 'PercorsoPdf', 'EmessoIl', 'ChiaveConteggio', 'UltimoGiro', 'Created', 'Modified'],
 };
+
+// Il motivo di una riga sospesa, su più righe (DATI INVENTATI).
+export const MOTIVO_SOSPESA = [
+  'Voce non trovata nel listino di prova.',
+  'Dichiarati 25 m a 10,00 €/m: nel modello di prova la voce non c\'è.',
+  'Serve la scheda del fornitore per chiudere.',
+].join('\n');
 
 export const CHIAVE_A = 'FornitoreProvaAlfa/202612091948ConteggioProva1.xlsx|SNZ2.2';
 export const CHIAVE_B = 'FornitoreProvaBeta/202612091950ConteggioProva2.xlsx|MNG';
@@ -31,6 +43,7 @@ export const MOTIVO_SOSPESO = [
   ...Array.from({ length: 24 }, (_, i) => `- voce di prova ${i + 1}: dichiarati ${(i + 1) * 10} m² a 12,50 €/m², nel listino di prova 12,00 €/m²; differenza ${(i + 1) * 5} €.`),
   '',
   'Scelte possibili: 1) il fornitore manda il foglio col cantiere; 2) si assegna a mano la commessa; 3) si scarta il foglio.',
+  'Da decidere: (1) si chiede al fornitore il foglio col cantiere (2) si assegna a mano la commessa MNG (3) si scarta il foglio',
   'Fine del resoconto di prova.',
 ].join('\n');
 export const CHIAVE_EMESSO = 'FornitoreProvaAlfa/202611161000ConteggioProva0.xlsx|SNZ2.2';
@@ -52,7 +65,9 @@ function riga(chiave, n, esito, extra = {}) {
 }
 
 export function datiSalInventati() {
-  const d = { ConteggiSalProva: [], RigheConteggiSalProva: [], RichiesteGiroSalProva: [], ValidazioniSalProva: [] };
+  const d = {
+    ConteggiSalProva: [], RigheConteggiSalProva: [], RichiesteGiroSalProva: [], ValidazioniSalProva: [], RigheSospeseSalProva: [], SalEmessiSalProva: [],
+  };
   let id = 1;
   const conteggio = (chiave, campi) => d.ConteggiSalProva.push({
     ID: id++, Title: chiave, Fornitore: '', Commessa: chiave.split('|')[1], SerieSal: 'Serie di prova', NumeroSal: 1,
@@ -62,14 +77,56 @@ export function datiSalInventati() {
   const righe = (chiave, esiti, extra = () => ({})) => esiti.forEach((e, i) => d.RigheConteggiSalProva.push({ ID: id++, ...riga(chiave, i + 1, e, extra(i + 1)) }));
   // A: 6 righe, 4 verdi e 2 gialle; la 2 ha la quantità di progetto.
   conteggio(CHIAVE_A, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Verificato', NumeroSal: 3, TotaleDichiarato: 1000, TotaleRicalcolato: 980, RigheVerdi: 4, RigheGialle: 2, RigheRosse: 0 });
-  righe(CHIAVE_A, ['Verde', 'Verde', 'Giallo', 'Verde', 'Giallo', 'Verde'], n => (n === 2 ? { QuantitaProgetto: 120, FonteQuantita: 'Snz22QuantitaProgettoProvaClaude.csv' } : {}));
+  // Nessuna posizione (per «Cosa stai pagando» senza scala, piano né alloggio).
+  righe(CHIAVE_A, ['Verde', 'Verde', 'Giallo', 'Verde', 'Giallo', 'Verde'], n => ({ Posizione: '', ...(n === 2 ? { QuantitaProgetto: 120, FonteQuantita: 'Snz22QuantitaProgettoProvaClaude.csv' } : {}) }));
   // B: 3 righe verdi.
   conteggio(CHIAVE_B, { Fornitore: 'Fornitore Prova Beta', Stato: 'Verificato', NumeroSal: 1, TotaleDichiarato: 500, TotaleRicalcolato: 500, RigheVerdi: 3, RigheGialle: 0, RigheRosse: 0 });
-  righe(CHIAVE_B, ['Verde', 'Verde', 'Verde']);
+  // Posizioni piene; la 3 senza alloggio («parti comuni») e in meno («Si scala»).
+  righe(CHIAVE_B, ['Verde', 'Verde', 'Verde'], n => ({
+    Lavorazione: n < 3 ? 'Intonaci di prova' : 'Ripristini di prova', Scala: 'B', Piano: String(n), Unita: n < 3 ? `B${n}1` : '',
+    ...(n === 3 ? { QuantitaDichiarata: -2, ImportoDichiarato: -31, ImportoRicalcolato: -31 } : {}),
+  }));
   // Un conteggio fermo intero (senza commessa, senza righe) e uno già emesso.
   conteggio(CHIAVE_SOSPESO, { Fornitore: 'Fornitore Prova Gamma', Commessa: '', Stato: 'Sospeso', MotivoStato: MOTIVO_SOSPESO, RigheVerdi: 0, RigheGialle: 0, RigheRosse: 0 });
   conteggio(CHIAVE_EMESSO, { Fornitore: 'Fornitore Prova Alfa', Stato: 'Emesso', NumeroSal: 2, RigheVerdi: 1, RigheGialle: 0, RigheRosse: 0 });
   righe(CHIAVE_EMESSO, ['Verde']);
+  // Righe sospese (dalla 0.63.1): 4, di cui 3 aperte; una senza commessa e
+  // senza conteggio agganciato, una chiusa.
+  const sospesa = campi => d.RigheSospeseSalProva.push({
+    ID: id++, Commessa: '', Conteggio: '', ChiaveConteggio: '', RigaConteggio: '', Importo: null, Motivo: MOTIVO_SOSPESA, PropostaRun: '',
+    Decisione: '', DettaglioDecisione: '', Esito: '', Aperta: true, UltimoGiro: '2026-12-09T19:00:00Z', ...campi,
+  });
+  sospesa({
+    Title: 'RS-PROVA-001', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', Conteggio: '202612091948ConteggioProva1.xlsx', ChiaveConteggio: CHIAVE_A,
+    RigaConteggio: 'Riga 7: voce di prova fuori listino', Importo: 250, PropostaRun: 'Chiedere la scheda al fornitore.\nNel frattempo lasciare fuori la riga.',
+  });
+  sospesa({
+    Title: 'RS-PROVA-002', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', Conteggio: '202611161000ConteggioProva0.xlsx', ChiaveConteggio: CHIAVE_EMESSO,
+    RigaConteggio: 'Riga 2', Importo: 90, Decisione: 'Pagare', DettaglioDecisione: 'Prezzo concordato a voce, confermato per iscritto.', Esito: 'Chiusa nel SAL 2', Aperta: false,
+  });
+  sospesa({
+    Title: 'RS-PROVA-003', Fornitore: 'Fornitore Prova Beta', Commessa: 'MNG', Conteggio: '202612091950ConteggioProva2.xlsx', ChiaveConteggio: CHIAVE_B,
+    RigaConteggio: 'Riga 4', Importo: 1200.5,
+  });
+  sospesa({ Title: 'RS-PROVA-004', Fornitore: 'Fornitore Prova Gamma', Motivo: 'Cantiere non certo.\nLa voce vale per due commesse.' });
+  // SAL emessi (dalla 0.63.1): 3, in ordine di ID diverso da quello di data.
+  const emesso = campi => d.SalEmessiSalProva.push({
+    ID: id++, SerieSal: 'Serie di prova', Genere: 'Lavori', PeriodoDa: '', PeriodoA: '', Credito: null, Ritenuta: null, ChiaveConteggio: '',
+    EmessoIl: '', UltimoGiro: '2026-12-09T19:00:00Z', ...campi,
+  });
+  emesso({
+    Title: '202610151200SalProvaAlfa1', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', NumeroSal: 1, DataSal: '2026-10-15T12:00:00Z',
+    ImportoSal: 500, Credito: 475, Ritenuta: 25, PercorsoPdf: 'Archivio/SL/202610151200SalProvaAlfa1.pdf', EmessoIl: '2026-10-15T15:00:00Z',
+  });
+  emesso({
+    Title: '202612011200SalProvaBeta1', Fornitore: 'Fornitore Prova Beta', Commessa: 'MNG', Genere: 'Noleggio', NumeroSal: 1, DataSal: '2026-12-01T12:00:00Z',
+    ImportoSal: 300, Credito: 285, Ritenuta: 15, PercorsoPdf: 'Archivio/SL/202612011200SalProvaBeta1.pdf',
+  });
+  emesso({
+    Title: '202611201200SalProvaAlfa2', Fornitore: 'Fornitore Prova Alfa', Commessa: 'SNZ2.2', NumeroSal: 2, DataSal: '2026-11-20T12:00:00Z',
+    PeriodoDa: '2026-11-01T12:00:00Z', PeriodoA: '2026-11-15T12:00:00Z', ImportoSal: 800, Credito: 760, Ritenuta: 40,
+    PercorsoPdf: 'Archivio/SL/202611201200SalProvaAlfa2.pdf', EmessoIl: '2026-11-20T16:00:00Z', ChiaveConteggio: CHIAVE_EMESSO,
+  });
   return d;
 }
 
@@ -103,6 +160,9 @@ function valuta(espr, riga) {
     const parti = dividi(s, op);
     if (parti.length > 1) return op === ' or ' ? parti.some(p => valuta(p, riga)) : parti.every(p => valuta(p, riga));
   }
+  // Un sì/no: `Campo eq 1` (o 0), come lo scrive src/liste-sal.js per `Aperta`.
+  const b = /^([A-Za-z_]+)\s+eq\s+([01])$/.exec(s);
+  if (b) return (riga[b[1]] === true || riga[b[1]] === 1) === (b[2] === '1');
   const m = /^([A-Za-z_]+)\s+eq\s+'((?:[^']|'')*)'$/.exec(s);
   if (!m) throw Object.assign(new Error(`filtro non capito: ${s}`), { stato: 400 });
   return String(riga[m[1]] ?? '') === m[2].replace(/''/g, "'");
@@ -115,6 +175,9 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     scritturaNegata: '', // nome di una lista che rifiuta le scritture
     senza: null, // { lista, colonna } tolta
     pagina: 500,
+    // Le colonne della decisione dei Sospeso in RichiesteGiroSalProva (dalla
+    // 0.63.1): finché non ci sono, la decisione non si scrive.
+    decisione: false,
   };
   let prossimoId = 10000;
   async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
@@ -125,7 +188,8 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     const [, lista, cosa] = m;
     if (!dati[lista]) throw Object.assign(new Error(`SharePoint GET 404 lista ${lista}`), { stato: 404 });
     if (stato.negata === lista) throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
-    const cols = colonne[lista].filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
+    const cols = [...colonne[lista], ...(stato.decisione && lista === 'RichiesteGiroSalProva' ? ['Scelta', 'TestoScelta', 'Nota'] : [])]
+      .filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
     if (cosa === 'fields') return { value: cols.map(c => ({ InternalName: c })) };
     if (metodo === 'POST') {
       if (stato.scritturaNegata === lista) throw Object.assign(new Error('SharePoint POST 403'), { stato: 403 });

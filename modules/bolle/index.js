@@ -187,7 +187,6 @@ async function vista(el) {
            che viene scartato all'arrivo. -->
       ${campiLivelli('', false)}
       <div class="azioni-alternative">
-        ${tipoDispositivo() !== 'pc' && fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : ''}
         <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
@@ -305,6 +304,13 @@ async function gestisciFile(evento) {
 // 0.62.0 (momento 8) gli scatti di una sessione NON sono più da soli le pagine
 // di una bolla: con due o più foto l'operatore sceglie «una bolla» o «N bolle
 // diverse» nel riquadro di composizione (specifica Bolle, rev. 13).
+// «Usa la fotocamera» (la fotocamera del telefono) è la riserva di «Fotografa»:
+// dalla 0.63.1 non sta più nel riquadro, dove sembrava un doppione, ma compare
+// solo dentro l'avviso d'errore della fotocamera, come suo comando (Designer,
+// 09/12/2026 23:55, §2.5). Da PC la riserva è «Scegli un file», già a video.
+const comandoRiserva = () => (tipoDispositivo() !== 'pc'
+  ? '<label class="btn btn-secondario btn-minore" id="usa-fotocamera-riserva" for="input-camera">&#128247; Usa la fotocamera</label>' : '');
+
 async function apriScatto() {
   const avviso = radice.querySelector('#avviso-foto');
   let esito;
@@ -316,7 +322,7 @@ async function apriScatto() {
   } catch (errore) {
     // Fotocamera interna non disponibile o permesso negato: si ripiega su
     // quella di sistema, che non richiede permessi al browser.
-    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>`;
+    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>${comandoRiserva()}`;
     // Il comando sta in fondo allo schermo, il messaggio in cima alla scheda:
     // senza portarlo sotto gli occhi, chi preme vede l'app non fare niente.
     if (typeof avviso.scrollIntoView === 'function') avviso.scrollIntoView({ block: 'center', behavior: 'smooth' });

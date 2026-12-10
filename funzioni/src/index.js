@@ -378,7 +378,11 @@ function salVero() {
         return testo ? JSON.parse(testo) : null;
       },
     });
-    salFunzione = creaSal({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+    // SAL_EXCEL_CONDIVISIONE (dalla 0.63.1, facoltativa): la condivisione del server
+    // dietro l'unità di rete, scritta come in Esplora file (due barre rovesce, il
+    // server, una barra, la condivisione). C'è: da PC compare «Apri in
+    // Excel»; si toglie (o vale `no`): il tasto si nasconde, senza un rilascio.
+    salFunzione = creaSal({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '' });
   }
   return salFunzione;
 }

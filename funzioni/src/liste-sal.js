@@ -1,7 +1,7 @@
 // Le liste del SAL (dalla 0.63.0, consegna 0.63.0 §2): `ConteggiSal`,
 // `RigheConteggiSal`, `ValidazioniSal`, `RichiesteGiroSal`, sul sito Cantieri LL.
 //
-// UNICO punto di accesso alle quattro liste (Responsabile App, 09/12/2026: «il
+// UNICO punto di accesso alle liste del SAL (quattro nella 0.63.0, sei dalla 0.63.1) (Responsabile App, 09/12/2026: «il
 // codice SAL deve accedere alle liste da una sola funzione, così il ripiego su
 // Graph costa poco»). Tutte le letture e le scritture passano da `chiama`, che
 // in esercizio è il fetch col token dell'identità gestita (src/index.js) e nei
@@ -26,9 +26,19 @@
 // le «…Prova». Le liste vere si accendono solo col sì di Francesco
 // (consegna §2, «Prova»): l'impostazione è sul server, non nell'app.
 
+// Dalla 0.63.1 (consegna 0.63.1 §1) anche `RigheSospeseSal` (copia del
+// registro delle righe sospese) e `SalEmessiSal` (i SAL emessi, dalle SL): SOLO
+// lettura, le scrive il giro. Nomi e colonne da ModuloAppSal.psm1 (ramo
+// modulo-app, commit ab66eff).
 export const NOMI = {
-  prova: { conteggi: 'ConteggiSalProva', righe: 'RigheConteggiSalProva', validazioni: 'ValidazioniSalProva', richieste: 'RichiesteGiroSalProva' },
-  esercizio: { conteggi: 'ConteggiSal', righe: 'RigheConteggiSal', validazioni: 'ValidazioniSal', richieste: 'RichiesteGiroSal' },
+  prova: {
+    conteggi: 'ConteggiSalProva', righe: 'RigheConteggiSalProva', validazioni: 'ValidazioniSalProva', richieste: 'RichiesteGiroSalProva',
+    sospese: 'RigheSospeseSalProva', emessi: 'SalEmessiSalProva',
+  },
+  esercizio: {
+    conteggi: 'ConteggiSal', righe: 'RigheConteggiSal', validazioni: 'ValidazioniSal', richieste: 'RichiesteGiroSal',
+    sospese: 'RigheSospeseSal', emessi: 'SalEmessiSal',
+  },
 };
 export const modalitaDa = v => (String(v || '').trim().toLowerCase() === 'esercizio' ? 'esercizio' : 'prova');
 
@@ -44,7 +54,13 @@ export const CAMPI = {
   // `RichiestaDa` è di tipo persona (utente di Microsoft 365): l'app non la
   // scrive, perché le persone dell'app non sono utenti del sito. Chi ha
   // chiesto resta nel registro della funzione (punto aperto nel ritorno).
+  // Le colonne della decisione dei Sospeso (CAMPI_DECISIONE) non si leggono:
+  // finché non esistono, leggerle romperebbe anche la bozza.
   richieste: ['ID', 'Title', 'Tipo', 'Richiesta', 'Stato', 'Esito'],
+  sospese: ['ID', 'Title', 'Fornitore', 'Commessa', 'Conteggio', 'ChiaveConteggio', 'RigaConteggio', 'Importo', 'Motivo', 'PropostaRun',
+    'Decisione', 'DettaglioDecisione', 'Esito', 'Aperta', 'UltimoGiro'],
+  emessi: ['ID', 'Title', 'Fornitore', 'Commessa', 'SerieSal', 'Genere', 'NumeroSal', 'DataSal', 'PeriodoDa', 'PeriodoA', 'ImportoSal', 'Credito',
+    'Ritenuta', 'PercorsoPdf', 'EmessoIl', 'ChiaveConteggio', 'UltimoGiro'],
 };
 // Le colonne che l'app scrive (devono esistere anche loro).
 export const SCRITTE = {
@@ -58,10 +74,19 @@ export const ESITI_RIGA = ['Verde', 'Giallo', 'Rosso'];
 export const FONTI_PREZZO = ['ListinoFirmato', 'SchedaFornitore', 'Modello', 'Nessuno'];
 export const ESITI_VALIDAZIONE = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const STATI_RICHIESTA = ['Nuova', 'Presa', 'Fatta', 'Rifiutata', 'Errore'];
+// La decisione di un conteggio Sospeso dall'app (dalla 0.63.1; formato di SAL ·
+// Responsabile, 10/12/2026): in RichiesteGiroSal Tipo «DecisioneSospeso» con tre
+// colonne nuove. Finché la lista non le ha, la decisione non si scrive: le
+// altre richieste (PreparaBozza) continuano come prima.
+export const TIPI_RICHIESTA = ['PreparaBozza', 'DecisioneSospeso'];
+export const CAMPI_DECISIONE = ['Scelta', 'TestoScelta', 'Nota'];
+export const GENERI_SAL =['Lavori', 'Noleggio', 'Finale', 'Svincolo'];
 export const MOTIVI_SENZA_QUANTITA = ['non nel modello', 'modello parziale', 'posizione non certa'];
 export const NON_CERTO = 'N/D';
 
-export const MASSIMI = { conteggi: 500, righe: 2000, validazioni: 2000, richieste: 500 };
+export const MASSIMI = {
+  conteggi: 500, righe: 2000, validazioni: 2000, richieste: 500, sospese: 2000, emessi: 1000,
+};
 // Quante chiavi in un filtro `ChiaveRiga eq … or …` (l'indirizzo resta corto).
 export const CHIAVI_PER_FILTRO = 20;
 const RILETTURA_CAMPI_MS = 10 * 60 * 1000;
@@ -110,10 +135,12 @@ export function creaListeSal({
   }
 
   // Tutte le pagine di una lettura, fino a `massimo`. { righe, troncato }.
-  async function tutte(quale, { filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale] } = {}) {
+  async function tutte(quale, {
+    filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale], campi = CAMPI[quale],
+  } = {}) {
     await controllaCampi(quale);
     const primo = [
-      `$select=${CAMPI[quale].join(',')}`,
+      `$select=${campi.join(',')}`,
       ...(filtro ? [`$filter=${encodeURIComponent(filtro)}`] : []),
       `$orderby=${encodeURIComponent(ordine)}`,
       `$top=${Math.min(500, massimo)}`,
@@ -191,7 +218,25 @@ export function creaListeSal({
     // Le richieste di bozza: di un conteggio, o le ultime.
     richiesteDi: chiave => tutte('richieste', { filtro: `Title eq ${odata(chiave)}` }),
     richiesteUltime: () => tutte('richieste'),
+    // Le righe sospese e i SAL emessi (dalla 0.63.1): tutte le più recenti, o
+    // quelle agganciate a questi conteggi (indice ChiaveConteggio).
+    // Le aperte si filtrano sul server (indice su `Aperta`): il registro non
+    // cancella mai e le aperte sono spesso le più vecchie (revisore, 0.63.1).
+    righeSospese: ({ chiuse = false } = {}) => tutte('sospese', chiuse ? {} : { filtro: 'Aperta eq 1' }),
+    // Quante sono aperte e di quanti fornitori (per la Home): niente note lunghe.
+    contaSospeseAperte: async () => {
+      const { righe } = await tutte('sospese', { filtro: 'Aperta eq 1', campi: ['ID', 'Fornitore'] });
+      return { aperte: righe.length, fornitori: new Set(righe.map(x => String(x.Fornitore || ''))).size };
+    },
+    sospesePer: chiavi => perChiavi('sospese', 'ChiaveConteggio', chiavi),
+    salEmessi: () => tutte('emessi'),
+    emessiPer: chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi),
     scriviValidazione: campi => scrivi('validazioni', campi),
     scriviRichiesta: campi => scrivi('richieste', campi),
+    // RichiesteGiroSal ha già le colonne della decisione dei Sospeso?
+    decisioneAttiva: async () => {
+      await controllaCampi('richieste');
+      return CAMPI_DECISIONE.every(x => campiLetti.richieste.presenti.has(x));
+    },
   };
 }

@@ -152,8 +152,15 @@ module.exports = {
     registro.controlla('la chiusura è arrivata al server e ha avuto 409', chiusure.length >= 1 && chiusure[0] === 409, chiusure.join(','));
     registro.controlla('sul telefono è «inviata» con esito segnalazione_tolta', (await statoChiusura()) === 'inviata/segnalazione_tolta', await statoChiusura());
 
+    // Da PC, dalla 0.63.1 (S4), «Non accettati · N» è una riga chiusa: la si
+    // apre come la apre la persona, poi si legge.
+    const conRifiutatiAperti = f => p.evaluate(x => {
+      const d = document.querySelector('#segn-rifiutati');
+      if (d && !d.open) d.querySelector('summary').click();
+      return document.body.innerText.includes(x);
+    }, f);
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=2`);
-    await attendi(() => p.evaluate(f => document.body.innerText.includes(f), FRASE), 'frase fra i Non registrati', 10000);
+    await attendi(() => conRifiutatiAperti(FRASE), 'frase fra i Non registrati', 10000);
     const testo = await p.evaluate(() => document.body.innerText);
     registro.controlla('la pagina mostra «Non accettati» con la frase (regola 6 del Designer)', /Non accettati/.test(testo) && testo.includes(FRASE));
     registro.controlla('nessun «non è ancora arrivata in ufficio»', !testo.includes('non è ancora arrivata in ufficio'));
@@ -161,7 +168,7 @@ module.exports = {
     // Con un localizzatore e non con un handle: la pagina si ridisegna quando
     // arriva l'elenco, e l'handle preso prima resta staccato (rosso nella suite
     // intera della 0.57.0, verde da solo). Serve solo alla schermata.
-    await p.locator('h2:text("Non accettati")').first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+    await p.locator('#segn-rifiutati, h2:text("Non accettati")').first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
     await schermata(p, '01-non-registrati-segnalazione-tolta');
 
     // Nessun giro infinito: lasciamo passare qualche secondo e contiamo.
@@ -180,7 +187,7 @@ module.exports = {
       }
     }, idSeg);
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=3`);
-    await attendi(() => p.evaluate(f => document.body.innerText.includes(f), FRASE), 'frase fra i Non registrati', 10000);
+    await attendi(() => conRifiutatiAperti(FRASE), 'frase fra i Non registrati', 10000);
     await p.click('button[data-togli]');
     await attendi(() => p.evaluate(f => !document.body.innerText.includes(f), FRASE), 'riga tolta dai Non registrati', 10000);
     // Si rilegge l'elenco dal server e si ridisegna, come all'apertura dell'app.

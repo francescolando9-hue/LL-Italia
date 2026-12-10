@@ -744,3 +744,15 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-r-telefono .sf-r-richiuse { padding: 8px 16px; }
 .sf-r-telefono > .sf-r-sal { margin: 16px 16px 8px; }
 .sf-r-telefono .sf-r-tutte { width: calc(100% - 32px); margin: 12px 16px 0; }
+
+/* 0.63.1 (Designer 09/12/2026 23:55 §2.3, «vale anche per le fatture»):
+   l'esito scelto pieno nel suo gettone, col testo al contrasto più alto
+   (valori in core/ui.css, `.esito-pieno`). */
+.sf-v-scelte button[aria-checked="true"][data-esito="Va bene"] { background: var(--app-verde-pieno); border-color: var(--app-verde-pieno); color: var(--app-bianco); }
+.sf-v-scelte button[aria-checked="true"][data-esito="Da rivedere"] { background: var(--app-attesa); border-color: var(--app-attesa); color: var(--app-testo); }
+.sf-v-scelte button[aria-checked="true"][data-esito="Non va bene"] { background: var(--app-errore); border-color: var(--app-errore); color: var(--app-bianco); }
+:root[data-tema="scuro"] .sf-v-scelte button[aria-checked="true"][data-esito="Va bene"] { background: var(--app-ok); border-color: var(--app-ok); }
+:root[data-tema="scuro"] .sf-v-scelte button[aria-checked="true"][data-esito] { color: var(--app-pagina); }
+.sf-v-scelte button[aria-checked="true"]::after { color: inherit; }
+/* La riga dei risultati si tocca tutta (0.63.1, usabilità F2). */
+.sf-riga-tocca { cursor: pointer; }

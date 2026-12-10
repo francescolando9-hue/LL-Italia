@@ -303,7 +303,6 @@ async function vista(el) {
            l'anagrafica. -->
       ${campiLivelli()}
       <div class="azioni-alternative">
-        ${tipoDispositivo() !== 'pc' && fotocameraDisponibile() ? '<label class="btn btn-secondario btn-minore" for="input-camera">&#128247; Usa la fotocamera</label>' : ''}
         <label class="btn btn-secondario btn-minore" for="input-video">&#127909; Registra un video</label>
         <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
       </div>
@@ -426,6 +425,13 @@ async function gestisciFile(evento) {
 // Fotocamera interna: si scatta più volte di fila senza uscire dall'app.
 // Qui non c'è raggruppamento — ogni foto è una foto — ma il gesto è lo stesso
 // del modulo Bolle, così chi usa l'app impara una sola cosa.
+// «Usa la fotocamera» (la fotocamera del telefono) è la riserva di «Fotografa»:
+// dalla 0.63.1 non sta più nel riquadro, dove sembrava un doppione, ma compare
+// solo dentro l'avviso d'errore della fotocamera, come suo comando (Designer,
+// 09/12/2026 23:55, §2.5). Da PC la riserva è «Scegli un file», già a video.
+const comandoRiserva = () => (tipoDispositivo() !== 'pc'
+  ? '<label class="btn btn-secondario btn-minore" id="usa-fotocamera-riserva" for="input-camera">&#128247; Usa la fotocamera</label>' : '');
+
 async function apriScatto() {
   const avviso = radice.querySelector('#avviso-foto');
   let esito;
@@ -435,7 +441,7 @@ async function apriScatto() {
       suggerimento: 'Risoluzione originale: scatta pure più foto, poi tocca Fine.',
     });
   } catch (errore) {
-    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>`;
+    avviso.innerHTML = `<p class="avviso avviso-attenzione">${scappaHtml(errore.message)}</p>${comandoRiserva()}`;
     portaInVista(avviso);
     radice.querySelector('#input-camera').click();
     return;

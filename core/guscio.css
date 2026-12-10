@@ -135,11 +135,12 @@
   /* Col titolo di pagina (0.62.0, C1) la pagina a colonne è una pila: il
      titolo in cima, le colonne prendono il resto dell'altezza. */
   .guscio .vista.vista-larga:not(.vista-scorre) { display: flex; flex-direction: column; }
-  .guscio .vista.vista-larga:not(.vista-scorre) > :not(.titolo-pagina):not(.testa-pagina):not(.conferma-fatto):not(.non-collegato) { flex: 1 1 0; min-height: 0; height: auto; }
-  /* La conferma e «non collegato» stanno sotto il titolo (core/sotto-titolo.js):
+  .guscio .vista.vista-larga:not(.vista-scorre) > :not(.titolo-pagina):not(.testa-pagina):not(.conferma-fatto):not(.non-collegato):not(.barra-indietro) { flex: 1 1 0; min-height: 0; height: auto; }
+  /* La conferma, «non collegato» e «Indietro» (0.63.1) stanno sopra o sotto il titolo (core/sotto-titolo.js):
      alti quanto il testo, non metà della pagina (revisione D, 2). */
   .guscio .vista.vista-larga:not(.vista-scorre) > .conferma-fatto,
-  .guscio .vista.vista-larga:not(.vista-scorre) > .non-collegato { flex: none; }
+  .guscio .vista.vista-larga:not(.vista-scorre) > .non-collegato,
+  .guscio .vista.vista-larga:not(.vista-scorre) > .barra-indietro { flex: none; }
   /* 72 ch di testo più i margini interni dei riquadri (16 + 16 e i 12 del filo
      d'urgenza = 44 px): le righe restano entro 72 caratteri. */
   .home-pc {
