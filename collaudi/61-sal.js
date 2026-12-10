@@ -160,7 +160,7 @@ module.exports = {
 
     // --- 2 Elenco ---------------------------------------------------------------------------
     registro.titolo('2 Elenco da PC, «da guardare», filtri');
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     await foto(F, 'pc-1536-elenco');
     const cantiereScelto = await f.$eval('#sal-filtro-cantiere', s => s.options[s.selectedIndex].text);
     registro.controlla('il filtro «Cantiere» parte da «Tutti» anche con un conteggio senza commessa', cantiereScelto === 'Tutti', cantiereScelto);
@@ -170,7 +170,7 @@ module.exports = {
     await f.click('#sal-avviso-da-guardare a');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 2);
     registro.controlla('«Mostrali» lascia 2 righe', (await conta(f, '#sal-tabella tbody tr')) === 2);
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     await f.selectOption('#sal-filtro-cantiere', 'senza');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 1);
     registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Cantiere non indicato/.test(await testo(f, '#sal-tabella tbody')));
@@ -279,7 +279,7 @@ module.exports = {
     const richieste = finte.dati.RichiesteGiroSalProva;
     registro.controlla('una sola riga Nuova PreparaBozza', richieste.length === 1 && richieste[0].Stato === 'Nuova' && richieste[0].Tipo === 'PreparaBozza', JSON.stringify(richieste.map(r => r.Stato)));
     registro.controlla('e il pulsante torna spento (una richiesta aperta)', await f.$eval('#sal-prepara-bozza', b => b.disabled));
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     const rigaA = await f.$eval(`#sal-tabella tr[data-chiave="${CHIAVE_A}"]`, r => r.innerText).catch(() => '');
     registro.controlla('nell\'elenco A ha «Validato» e la bozza chiesta', /Validato/.test(rigaA) && /Bozza: chiesta/.test(rigaA), rigaA.replace(/\s+/g, ' '));
     // L'app non ha scritto nei conteggi né nelle righe.

@@ -138,10 +138,10 @@ module.exports = {
 
     // --- 1 Schede ----------------------------------------------------------------------------
     registro.titolo('1 Le schede del modulo in cima all\'elenco');
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     const schede = await f.$$eval('.sal-schede a', x => x.map(a => a.innerText.trim()));
-    registro.controlla('«Conteggi · Righe sospese · SAL emessi», «Conteggi» attiva',
-      schede.join('|') === 'Conteggi|Righe sospese|SAL emessi' && (await testo(f, '.sal-schede a[aria-current="page"]')).trim() === 'Conteggi', schede.join('|'));
+    registro.controlla('da PC «Riepilogo · Conteggi · Righe sospese · SAL emessi» (0.64.1), «Conteggi» attiva',
+      schede.join('|') === 'Riepilogo|Conteggi|Righe sospese|SAL emessi' && (await testo(f, '.sal-schede a[aria-current="page"]')).trim() === 'Conteggi', schede.join('|'));
     await f.click('.sal-schede a[data-scheda="sospese"]');
     await aspetta(f, () => location.hash.startsWith('#/sal/sospese') && document.querySelector('.sal-voce-sospesa'));
     registro.controlla('il tocco su «Righe sospese» porta a #/sal/sospese', (await hashDi(f)).startsWith('#/sal/sospese'), await hashDi(f));
@@ -277,7 +277,7 @@ module.exports = {
     await vai(F, '#/sal/sospese', '.sal-avviso');
     const negata = await testo(f, '.sal-avviso');
     registro.controlla('«Manca il permesso di leggere le righe sospese: avvisa Francesco.»', /Manca il permesso di leggere le righe sospese: avvisa Francesco\./.test(negata), negata);
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     registro.controlla('l\'elenco dei conteggi si apre lo stesso', (await conta(f, '#sal-tabella tbody tr')) === 4);
     finte.stato.negata = '';
     const attesiNelRegistro = registroFunzioni.splice(0).filter(x => !/^(elenco )?sospese: SharePoint GET 403/.test(x));

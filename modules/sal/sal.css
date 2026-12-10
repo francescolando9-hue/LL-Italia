@@ -153,14 +153,24 @@
    loro colore (le classi btn-esito-* sono comuni: se ui.css le porta, valgono
    quelle); il pieno è l'esito già registrato. */
 .sal-azioni-esito { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.sal-azioni-esito .btn { flex: 1 1 140px; min-height: 52px; font-size: 17px; font-weight: 600; background: var(--app-fondo-scheda, #fff); border: 2px solid currentColor; }
+.sal-azioni-esito .btn { flex: 1 1 140px; min-height: 52px; font-size: 17px; font-weight: 600; background: var(--app-scheda); border: 2px solid currentColor; }
 .sal-azioni-esito .btn-esito-ok { color: var(--app-ok); }
 .sal-azioni-esito .btn-esito-attesa { color: var(--app-attesa-testo); }
 .sal-azioni-esito .btn-esito-errore { color: var(--app-errore-testo); }
-.sal-azioni-esito .btn-esito-ok.btn-esito-pieno { background: var(--app-ok); border-color: var(--app-ok); color: #fff; }
+/* «Va bene» pieno (Designer, 10/12/2026 10:35): in chiaro verde pieno con la
+   scritta bianca (5,46:1; app-ok col bianco fa 4,24:1), in scuro app-ok con la
+   scritta scura. */
+.sal-azioni-esito .btn-esito-ok.btn-esito-pieno { background: var(--app-verde-pieno); border-color: var(--app-verde-pieno); color: #fff; }
+:root[data-tema="scuro"] .sal-azioni-esito .btn-esito-ok.btn-esito-pieno { background: var(--app-ok); border-color: var(--app-ok); color: var(--app-pagina); }
 .sal-azioni-esito .btn-esito-attesa.btn-esito-pieno { background: var(--app-attesa); border-color: var(--app-attesa); color: #1d1d1f; }
 .sal-azioni-esito .btn-esito-errore.btn-esito-pieno { background: var(--app-errore); border-color: var(--app-errore); color: #fff; }
 .sal-azioni-esito .btn:disabled { opacity: .55; cursor: default; }
+/* In scuro la regola comune riempie i tre esiti (core/ui.css): qui restano
+   contornati, e pieno solo quello registrato (0.64.1; prima «Va bene» sembrava
+   sempre scelto e gli altri due erano bianchi). */
+:root[data-tema="scuro"] .sal-azioni-esito .btn.btn-esito-ok:not(.btn-esito-pieno) { background: var(--app-scheda); border-color: var(--app-ok); color: var(--app-ok); }
+:root[data-tema="scuro"] .sal-azioni-esito .btn.btn-esito-attesa:not(.btn-esito-pieno) { background: var(--app-scheda); border-color: var(--app-attesa); color: var(--app-attesa-testo); }
+:root[data-tema="scuro"] .sal-azioni-esito .btn.btn-esito-errore:not(.btn-esito-pieno) { background: var(--app-scheda); border-color: var(--app-errore); color: var(--app-errore-testo); }
 .sal-cambia { margin-top: 10px; }
 .sal-scelte-sospeso { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .sal-scelte-sospeso .btn { width: 100%; min-height: 48px; text-align: left; justify-content: flex-start; white-space: normal; height: auto; padding: 10px 14px; }
@@ -178,7 +188,7 @@
 /* Tutto il SAL nella scheda: le righe da rivedere grandi, le altre compatte. */
 .sal-vista-righe { margin: 0 0 16px; }
 .sal-sotto-titolo { margin: 20px 0 10px; font-size: 17px; font-weight: 600; }
-.sal-compatte { border: 1px solid var(--app-bordo-scheda); border-radius: 12px; background: var(--app-fondo-scheda, #fff); overflow: hidden; }
+.sal-compatte { border: 1px solid var(--app-bordo-scheda); border-radius: 12px; background: var(--app-scheda); overflow: hidden; }
 .sal-compatta + .sal-compatta { border-top: 1px solid var(--app-divisorio); }
 .sal-compatta > summary {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 12px; align-items: center;
@@ -239,3 +249,69 @@
 .sal-voce-invio { padding: 0 16px 12px; }
 /* Stretto ma alto 56, come tutte le zone da toccare (Designer, 10/12/2026 10:46). */
 .sal-manda-riga.sal-manda-riga { width: auto; min-height: 56px; margin: 0; }
+
+/* --- Riepilogo, la pagina del SAL come centro (dalla 0.64.1, centro.js) ----------
+   Schizzo del Designer del 10/12/2026 10:32 e correzioni delle 10:35: righe
+   secondarie mai sotto 14 px; cifre che chiedono qualcosa in app-bordo-azione. */
+.sal-centro .sal-pad-testa { margin: 0; padding: 16px 20px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.sal-giro { margin-bottom: 20px; }
+.sal-giro-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.sal-giro-testa .sal-blocco-titolo { margin: 0; font-size: 19px; }
+.sal-celle { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+.sal-cella { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; border-left: 1px solid var(--app-bordo-scheda); color: inherit; text-decoration: none; border-radius: 8px; }
+.sal-cella:first-child { border-left: 0; }
+.sal-cella:hover { background: var(--app-tenue); }
+.sal-cella-nome { font-size: 15px; color: var(--app-testo-2); }
+.sal-cifra { font-size: 26px; font-weight: 600; line-height: 1.2; }
+.sal-cifra-azione { color: var(--app-bordo-azione); }
+.sal-centro-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); gap: 20px; align-items: start; }
+.sal-centro-destra { display: flex; flex-direction: column; gap: 20px; }
+.sal-centro-destra .sal-scheda + .sal-scheda { margin-top: 0; }
+.sal-gruppo + .sal-gruppo { border-top: 1px solid var(--app-bordo-scheda); }
+.sal-gruppo-titolo { margin: 0; padding: 14px 20px 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.sal-voce-centro { padding: 12px 20px; }
+.sal-voce-azione { display: flex; align-items: center; gap: 12px; }
+.sal-voce-azione:hover { background: transparent; }
+.sal-voce-azione .btn, .sal-aperto-comandi .btn { width: auto; flex: none; }
+.sal-da-quando { white-space: nowrap; }
+.sal-motivo-centro { font-size: 15px; }
+.sal-aperto { padding: 8px 20px 16px; }
+.sal-aperto-testa { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.sal-aperto-testa .sal-da-quando { margin-left: auto; }
+.sal-aperto > .sal-sec { margin: 4px 0 0; }
+.sal-aperto-numeri { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 12px 0; }
+.sal-aperto-numeri > div { display: flex; flex-direction: column; gap: 2px; }
+.sal-aperto-numeri b { font-size: 17px; }
+.sal-aperto-comandi { justify-content: flex-end; }
+.sal-aperto .sal-gruppo-titolo { padding: 14px 0 8px; }
+.sal-righe-centro { display: flex; flex-direction: column; gap: 12px; }
+.sal-riga-centro { border: 1px solid var(--app-bordo-scheda); border-left-width: 4px; border-radius: 12px; padding: 12px 16px; }
+.sal-riga-centro.sal-c-giallo { border-left-color: var(--app-attesa); }
+.sal-riga-centro.sal-c-rosso { border-left-color: var(--app-errore); }
+.sal-riga-centro-testa { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.sal-riga-centro-voce { flex: 1; min-width: 0; }
+.sal-riga-centro-importo { font-size: 17px; }
+.sal-riga-centro-campi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; margin: 10px 0; font-size: 15px; }
+.sal-coppia-centro .sal-k { color: var(--app-testo-2); }
+.sal-riga-centro .sal-azioni-esito { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sal-riga-centro .sal-azioni-esito .btn { width: 100%; }
+.sal-nota-titolo { display: block; margin: 10px 0 4px; font-size: 15px; color: var(--app-testo-2); }
+.sal-riga-centro .sal-nota { width: 100%; min-height: 48px; }
+.sal-ultima { margin: 8px 0 0; }
+.sal-altre-centro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
+.sal-altre-centro > span { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.sal-altre-centro .btn { width: auto; }
+.sal-emessi-cantiere + .sal-emessi-cantiere { border-top: 1px solid var(--app-bordo-scheda); }
+.sal-emesso-recente { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-left: 4px solid transparent; }
+.sal-emesso-recente.sal-scelto { background: var(--app-tenue); border-left-color: var(--app-bordo-azione); }
+.sal-emesso-scegli { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.sal-emesso-invio { flex: none; max-width: 55%; }
+.sal-emesso-invio .btn { width: auto; }
+.sal-vedi-tutti { display: block; padding: 14px 20px; border-top: 1px solid var(--app-bordo-scheda); font-weight: 600; font-size: 15px; }
+.sal-documento { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.sal-documento + .sal-documento { border-top: 1px solid var(--app-bordo-scheda); }
+.sal-documento .sal-file { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 60%; }
+.sal-documento .sal-copia-esito:empty { display: none; }
+@media (max-width: 1100px) {
+  .sal-centro-griglia { grid-template-columns: minmax(0, 1fr); }
+}

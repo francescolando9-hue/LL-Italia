@@ -33,7 +33,7 @@ const e = scappaHtml;
 
 // --- Testi (Designer, 10/12/2026 00:00) ------------------------------------------------
 export const TESTI = {
-  schede: { conteggi: 'Conteggi', sospese: 'Righe sospese', emessi: 'SAL emessi' },
+  schede: { riepilogo: 'Riepilogo', conteggi: 'Conteggi', sospese: 'Righe sospese', emessi: 'SAL emessi' },
   sospeseVuote: 'Nessuna riga sospesa aperta.',
   sospeseVuoteTutte: 'Nessuna riga sospesa.',
   sospeseVuoteConteggio: 'Nessuna riga sospesa per questo conteggio.',
@@ -161,7 +161,10 @@ export function collegaCopia(radice) {
 // Le tre pagine prime del modulo nel selettore a segmenti comune (C15), come
 // Stato fatture e Magazzino (Designer, 10/12/2026 §4).
 export function schedeSal(attiva) {
-  const voci = [['conteggi', ROTTA], ['sospese', `${ROTTA}/sospese`], ['emessi', `${ROTTA}/emessi`]];
+  // Dalla 0.64.1 da PC c'è «Riepilogo» per primo (centro.js) e l'elenco va in
+  // #/sal/conteggi; al telefono restano le tre di prima.
+  const pc = daPc();
+  const voci = [...(pc ? [['riepilogo', ROTTA]] : []), ['conteggi', pc ? `${ROTTA}/conteggi` : ROTTA], ['sospese', `${ROTTA}/sospese`], ['emessi', `${ROTTA}/emessi`]];
   return `<nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>`;
 }
 

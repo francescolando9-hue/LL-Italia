@@ -31,6 +31,7 @@ import {
 } from './registri.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
+import { vistaRiepilogo } from './centro.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -197,20 +198,32 @@ function vista(el, sotto, parametri) {
   if (sotto === 'scheda') {
     const chiave = parametri && parametri.get ? parametri.get('chiave') || '' : '';
     if (!chiave) { naviga(ROTTA, true); return; }
-    scheda(el, chiave, ancora, pc);
+    scheda(el, chiave, ancora, pc, parametri);
     return;
   }
   if (sotto && Object.hasOwn(REGISTRI, sotto)) {
     REGISTRI[sotto](el, ancora, parametri && parametri.get ? parametri : new URLSearchParams());
     return;
   }
-  if (sotto) { naviga(ROTTA, true); return; }
+  if (sotto && sotto !== 'conteggi') { naviga(ROTTA, true); return; }
+  // Dalla 0.64.1 da PC la prima pagina è il riepilogo (centro.js); l'elenco sta
+  // in #/sal/conteggi. Con i filtri nell'indirizzo (i link della Home) resta
+  // l'elenco. Al telefono #/sal è l'elenco, come prima.
+  const conFiltri = parametri && parametri.get && (parametri.get('stato') || parametri.get('cantiere'));
+  if (pc && !sotto && !conFiltri) {
+    vistaRiepilogo(el, ancora, {
+      euro, dataIt, dataOraIt, fontePrezzoTesto, PAROLE_ESITO, STATI_LAVORABILI, avvisoErrore, invalidaConta, idPer, risposto,
+      persona: personaDelDispositivo(),
+    }, parametri && parametri.get ? parametri : new URLSearchParams());
+    return;
+  }
   elenco(el, ancora, pc, parametri);
 }
 
 // --- Elenco (§3.1) ----------------------------------------------------------------------
 const SENZA = 'senza';
 function elenco(el, ancora, pc, parametri) {
+  const BASE = pc ? `${ROTTA}/conteggi` : ROTTA;
   const filtro = {
     cantiere: (parametri && parametri.get && parametri.get('cantiere')) || '',
     stato: (parametri && parametri.get && parametri.get('stato')) || '',
@@ -232,7 +245,7 @@ function elenco(el, ancora, pc, parametri) {
     const righe = dati.conteggi.filter(c => (!filtro.cantiere || valoreDi(c.commessa) === filtro.cantiere) && regola.vale(c));
     const daGuardare = sv && dati.daGuardare > 0 && filtro.stato !== 'da-guardare'
       ? `<div class="avviso avviso-attenzione sal-da-guardare" id="sal-avviso-da-guardare" role="status"><span>${dati.daGuardare === 1 ? 'C\'è 1 conteggio da guardare.' : `Ci sono ${dati.daGuardare} conteggi da guardare.`}</span>
-        <a class="btn btn-secondario btn-piccolo" href="${ROTTA}?stato=da-guardare">Mostrali</a></div>` : '';
+        <a class="btn btn-secondario btn-piccolo" href="${BASE}?stato=da-guardare">Mostrali</a></div>` : '';
     const vuoto = dati.conteggi.length === 0
       ? (sv ? 'Nessun conteggio dal giro.' : 'Nessun conteggio girato a te.')
       : 'Nessun conteggio con questi filtri.';
@@ -251,7 +264,7 @@ function elenco(el, ancora, pc, parametri) {
       const q = new URLSearchParams();
       if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
       if (filtro.stato) q.set('stato', filtro.stato);
-      history.replaceState(history.state, '', `${ROTTA}${q.toString() ? `?${q}` : ''}`);
+      history.replaceState(history.state, '', `${BASE}${q.toString() ? `?${q}` : ''}`);
       disegna();
     };
     corpo.querySelector('#sal-filtro-cantiere').addEventListener('change', ev => { filtro.cantiere = ev.target.value; cambia(); });
@@ -299,7 +312,8 @@ function listaElenco(righe) {
 }
 
 // --- Scheda (§3.3–3.6) ---------------------------------------------------------------------
-function scheda(el, chiave, ancora, pc) {
+function scheda(el, chiave, ancora, pc, parametri) {
+  const chiesto = n => (parametri && parametri.get ? parametri.get(n) : null);
   // «‹ Tutti i conteggi» tolto nella 0.63.1: «Indietro» lo mette la shell, uguale
   // in tutti i moduli (core/router.js, mettiIndietro).
   el.innerHTML = `<div class="sal-largo"><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
@@ -307,7 +321,9 @@ function scheda(el, chiave, ancora, pc) {
   let dati = null;
   // L'ultima frase di esito di un'azione, le righe compatte aperte e la vista
   // delle righe (restano com'erano quando la scheda si ridisegna).
-  const stato = { esito: '', aperte: new Set(), vista: 'fornitore' };
+  const stato = { esito: '', aperte: new Set(), vista: chiesto('vista') === 'nostro' ? 'nostro' : 'fornitore' };
+  // «Gira a…» dal riepilogo (0.64.1): la scheda si apre con le persone già lette.
+  let giraSubito = chiesto('gira') === '1';
   // «Apri in Excel» solo da PC e solo se la funzione ha la condivisione; al
   // telefono resta «Copia il percorso».
   const xl = percorso => (pc && dati && dati.apriExcel ? linkExcel(percorso, dati.apriExcel) : '');
@@ -317,6 +333,12 @@ function scheda(el, chiave, ancora, pc) {
       dati = await chiama('scheda', { chiave });
       if (!ancora()) return;
       disegna();
+      if (giraSubito && dati.supervisiona && corpo.querySelector('#sal-apri-gira')) {
+        giraSubito = false;
+        apriGira();
+        const g = corpo.querySelector('#sal-gira');
+        if (g) g.scrollIntoView({ block: 'center' });
+      }
       if (scorriA) {
         const r = corpo.querySelector(`[data-riga="${scorriA}"]`);
         if (r && r.offsetParent) r.scrollIntoView({ block: 'center' });

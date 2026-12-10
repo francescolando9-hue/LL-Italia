@@ -508,6 +508,8 @@ export function creaSal({
         ...r,
         daGuardare: r.conteggi.filter(x => x.daGuardare).length,
         daValidare: sv(c) ? 0 : r.conteggi.filter(x => !x.validato && STATI_LAVORABILI.includes(x.stato)).length,
+        // Per «Apri in Excel» dal riepilogo (0.64.1), come nella scheda.
+        apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
         letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
