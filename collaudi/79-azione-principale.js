@@ -16,7 +16,9 @@
 
 const { creaBanco, preparaDispositivo } = require('./banco-usabilita');
 
-const PORTA = (Number(process.env.COLLAUDI_PORTA) || 8123) + 8;
+// Dalla 0.64.0 dentro il blocco di cinque porte (base … base+4): +2 e +3,
+// come il 78, che chiude il suo banco prima.
+const PORTA = (Number(process.env.COLLAUDI_PORTA) || 8123) + 2;
 const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const PC = { viewport: { width: 1920, height: 1080 }, isMobile: false, hasTouch: false };
 
