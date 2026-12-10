@@ -89,6 +89,14 @@ export function corpoInvio(record, impostazioni, contenutoBase64, dispositivo = 
     // lo aggiunge il ricevente. Il ricevente alza l'anomalia «livello mancante»
     // per la palazzina solo da `versioneApp` 0.39.0 in su.
     scala: record.scala || null,
+    // La fase dentro il lotto (dalla 0.64.0, decisione di Francesco del
+    // 09/12/2026): solo sulle urbanizzazioni, dove `fase` è il lotto, ed è il
+    // codice di core/fasi-urbanizzazioni.js (`Strade`). `null` altrove, mai
+    // stringa vuota, e viaggia sempre, come `scala`. Il flow lo scrive nella
+    // colonna `FaseLotto`; l'archiviatore mette la foto in
+    // `<Lotto>\<FaseLotto>\<AAAAMM>\`. Senza la colonna la foto va nel lotto,
+    // come prima.
+    faseLotto: record.faseLotto || null,
     operatore: record.autore,
     nota: record.nota || '',
     genere: record.genere || 'foto',
