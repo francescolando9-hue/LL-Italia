@@ -230,9 +230,9 @@ export function sezioneCosaCambia(persone) {
     <h2>Cosa cambia coi livelli nuovi · <span class="g-conta">${con.length}</span></h2>
     <p class="aiuto tenue">${scappaHtml(FRASE_COSA_CAMBIA)}</p>
     ${con.map(p => `<div class="g-riga g-cosa-cambia-riga" data-persona-cambia="${scappaHtml(p.id)}"><div><button type="button" class="g-nome-invito g-riga-nome" data-apri-cambia="${scappaHtml(p.id)}">${scappaHtml(p.firma)}</button><span class="g-riga-sotto">${scappaHtml(p.cosaCambia.map(f => f.charAt(0).toUpperCase() + f.slice(1)).join('. '))}.</span></div>
-      <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-livelli="${scappaHtml(p.id)}">Conferma</button></div>
+      <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-livelli="${scappaHtml(p.id)}">Conferma</button></div>
       <div class="g-esito-riga"></div></div>`).join('')}
-    ${con.length > 1 ? '<div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga" type="button" id="g-conferma-tutte">Conferma tutte</button></div>' : ''}
+    ${con.length > 1 ? '<div class="gruppo-pulsanti g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga" type="button" id="g-conferma-tutte">Conferma tutte</button></div>' : ''}
     <div class="g-esito-riga" id="g-esito-cosa-cambia"></div>
   </section>`;
 }
@@ -390,7 +390,7 @@ export async function vistaGestione(el) {
         <div class="campo"><label${trovata ? '' : ` for="g-codice-${h(r.dispositivo)}"`}>Codice</label>${codice}</div>
         <div class="campo"><label for="g-persona-${h(r.dispositivo)}">Persona</label><select id="g-persona-${h(r.dispositivo)}" data-persona-di="${h(r.dispositivo)}">${opzioniPersona(pagina.dati.persone)}</select></div>
       </div>
-      <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-abilita="${h(r.dispositivo)}">Abilita</button></div>
+      <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-abilita="${h(r.dispositivo)}">Abilita</button></div>
       <div class="g-esito-riga"></div>
     </div>`;
   }
@@ -419,7 +419,7 @@ export async function vistaGestione(el) {
       <h2>Inviti aperti <span class="g-conta">(${inviti.length})</span></h2>
       <div class="g-righe-inviti">${inviti.map(i => `<div class="g-riga g-riga-invito" data-invito-aperto="${h(i.id)}">
         <div><button type="button" class="g-nome-invito" data-apri-invito="${h(i.idPersona)}">${h(i.persona)}</button><span class="g-riga-sotto">${h(scadeAlle(i.scade))}</span></div>
-        <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(i.id)}">Annulla l'invito</button></div>
+        <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(i.id)}">Annulla l'invito</button></div>
         <div class="g-esito-riga"></div>
       </div>`).join('')}</div>
     </section>`;
@@ -433,7 +433,7 @@ export async function vistaGestione(el) {
       ${link ? `<div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>` : `<p class="tenue" id="g-qr-altrove">${h(FRASE_QR_ALTROVE)}</p>`}
       <p class="tenue g-invito-scade">${h(`${scadeAlle(inv.scade).replace(/^s/, 'S')} · si usa una volta`)}</p>
       <p class="tenue g-invito-se-scade">${h(FRASE_INVITO_SE_SCADE)}</p>
-      <div class="g-comandi">
+      <div class="gruppo-pulsanti g-comandi">
         ${link ? '<button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>' : ''}
         <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
       </div>
@@ -457,7 +457,7 @@ export async function vistaGestione(el) {
         <div><span class="g-riga-nome">${h(tipoIt(r.tipo) ? `${tipoIt(r.tipo).replace(/^t/, 'T')} abilitato il ${dataIt(r.abilitato)}` : `${r.nome || 'Dispositivo'} abilitato il ${dataIt(r.abilitato)}`)}</span>
           <span class="g-riga-sotto">${h([r.nomeDichiarato ? `aveva chiesto come ${r.nomeDichiarato}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
         <div class="campo"><label for="g-assegna-${h(r.dispositivo)}">Persona</label><select id="g-assegna-${h(r.dispositivo)}" data-assegna-a="${h(r.dispositivo)}">${opzioniPersona(d.persone)}</select></div>
-        <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-assegna="${h(r.dispositivo)}">Assegna</button></div>
+        <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-assegna="${h(r.dispositivo)}">Assegna</button></div>
         <div class="g-esito-riga"></div>
       </div>`).join('')}</div>
     </section>`;
@@ -474,7 +474,7 @@ export async function vistaGestione(el) {
   function rigaDispositivo(r) {
     return `<div class="g-riga g-dispositivo" data-dispositivo="${h(r.dispositivo)}">
       <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span>${pagina.registrato === r.dispositivo ? `<span class="g-salvato g-registrato" id="g-registrato">${SPUNTA}Registrato</span>` : ''}<span class="g-riga-sotto">${h([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
-      <div class="g-comandi">
+      <div class="gruppo-pulsanti g-comandi">
         <button class="btn btn-secondario btn-riga" type="button" data-rinomina="${h(r.dispositivo)}">Rinomina</button>
         <button class="btn btn-secondario btn-riga" type="button" data-riassegna="${h(r.dispositivo)}">Riassegna</button>
         ${r.amministratore ? '' : `<button class="btn btn-secondario btn-riga btn-distruttivo g-revoca" type="button" data-revoca="${h(r.dispositivo)}">Revoca</button>`}
@@ -568,7 +568,7 @@ export async function vistaGestione(el) {
         : `Se accendi, le ${fuori.length} persone dell'elenco «Ancora senza registrazione» vedranno nell'app solo la pagina di registrazione, finché non registrano il loro dispositivo.`)
       : FRASE_NESSUNO_FUORI}
       <p class="g-non-contati" id="g-non-contati">${FRASE_NON_CONTATI}</p>
-      <div class="g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
+      <div class="gruppo-pulsanti g-comandi g-comandi-conferma"><button class="btn btn-secondario btn-riga${fuori.length ? ' btn-distruttivo' : ''}" type="button" id="g-accendi">${fuori.length ? 'Accendi lo stesso' : 'Accendi'}</button><button class="btn btn-secondario btn-riga" type="button" id="g-annulla">Annulla</button></div></div>` : '';
     return `<section class="scheda" id="g-interruttore">
       <h2>Solo dispositivi registrati</h2>
       <div class="selettore-tema selettore-due g-largo" role="radiogroup" aria-label="Solo dispositivi registrati">
@@ -955,7 +955,7 @@ export async function vistaGestione(el) {
         const attuale = riga.querySelector('.g-riga-nome').textContent;
         riga.querySelector('.g-aperto').innerHTML = `
           <div class="campo"><label for="g-nome-${h(b.dataset.rinomina)}">Nome del dispositivo</label><input id="g-nome-${h(b.dataset.rinomina)}" type="text" maxlength="40" value="${h(attuale)}"></div>
-          <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-salva-nome>Salva il nome</button><button class="btn btn-secondario btn-riga" type="button" data-annulla>Annulla</button></div>`;
+          <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-salva-nome>Salva il nome</button><button class="btn btn-secondario btn-riga" type="button" data-annulla>Annulla</button></div>`;
         riga.querySelector('[data-annulla]').onclick = () => { riga.querySelector('.g-aperto').innerHTML = ''; esitoSotto(riga, ''); };
         riga.querySelector('[data-salva-nome]').onclick = async ev => {
           ev.currentTarget.disabled = true;
@@ -974,7 +974,7 @@ export async function vistaGestione(el) {
         const riga = b.closest('.g-riga');
         riga.querySelector('.g-aperto').innerHTML = `
           <div class="campo"><label for="g-riassegna-${h(b.dataset.riassegna)}">Persona</label><select id="g-riassegna-${h(b.dataset.riassegna)}">${opzioniPersona(pagina.dati.persone)}</select></div>
-          <div class="g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-riassegna>Riassegna</button></div>`;
+          <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-conferma-riassegna>Riassegna</button></div>`;
         riga.querySelector('[data-conferma-riassegna]').onclick = async ev => {
           const persona = riga.querySelector('select').value;
           if (!persona) { esitoSotto(riga, 'Scegli la persona.'); return; }

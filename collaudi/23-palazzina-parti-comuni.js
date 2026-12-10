@@ -376,9 +376,12 @@ module.exports = {
       commessa: 'MAR', fase: 'FinituraFacciata', passi: [['prospetto', 'Nord']], atteso: [null, null, 'Nord', null],
     });
     await tabella(22, 'SNU · Lotto2 (non regressione)', {
-      commessa: 'SNU', fase: 'Lotto2', atteso: [null, null, null, null],
-      payload: p => registro.controlla('il lotto delle urbanizzazioni viaggia in fase, non in scala',
-        p.fase === 'Lotto2' && p.scala === null, `fase ${J(p.fase)} · scala ${J(p.scala)}`),
+      // Dalla 0.64.0 dentro il lotto si sceglie anche la fase (faseLotto).
+      // Dalla 0.64.0 sulle urbanizzazioni `scala` porta la fase del lotto (doppio
+      // uso, core/fasi-urbanizzazioni.js): il lotto resta in `fase`.
+      commessa: 'SNU', fase: 'Lotto2', passi: [['fase-lotto', 'Strade']], atteso: [null, null, null, 'Strade'],
+      payload: p => registro.controlla('il lotto delle urbanizzazioni viaggia in fase; la fase del lotto in faseLotto e in scala',
+        p.fase === 'Lotto2' && p.scala === 'Strade' && p.faseLotto === 'Strade', `fase ${J(p.fase)} · scala ${J(p.scala)} · faseLotto ${J(p.faseLotto)}`),
     });
     await tabella(23, 'TN1 · Strutture · piano P1, lotto 4, video', {
       commessa: 'TN1', fase: 'Strutture', passi: [['piano', 'P1'], ['scala', '4']], atteso: ['P1', null, null, '4'], genere: 'video',

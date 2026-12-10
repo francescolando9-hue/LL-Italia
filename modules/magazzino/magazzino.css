@@ -86,6 +86,19 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-sotto-righe { background: var(--app-tenue); padding: 4px 16px 12px; }
 .mg-sottoriga { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--app-divisorio); }
 .mg-pad { padding: 16px; }
+/* Bolla ↔ ordine (dalla 0.64.0, M1): nel dettaglio di una bolla gli ordini aperti
+   del suo fornitore, nel dettaglio di un ordine le bolle di quel fornitore; ogni
+   voce è una riga da toccare alta 56 con la freccia ›. */
+.mg-bolla-da { border-top: 0; }
+.mg-legami { margin-top: 4px; border-top: 1px solid var(--app-divisorio); }
+.mg-legami-titolo { padding: 12px 0 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.mg-legami .mg-vai { min-height: 56px; padding: 8px 0; color: var(--app-azione); font-weight: 600; }
+.mg-legami .mg-vai + .mg-vai { border-top: 1px solid var(--app-divisorio); }
+.mg-legami-niente { margin: 0; padding: 10px 0 0; }
+.mg-sotto-righe > p.mg-sottoriga:first-child { border-top: 0; margin: 0; }
+.mg-legami-pc .mg-legami { margin-top: 0; }
+.mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--app-azione); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.mg-link-cella:hover { text-decoration: underline; }
 .mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 .mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
 

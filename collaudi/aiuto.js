@@ -139,7 +139,7 @@ function avviaFlow(porta = PORTA_FLOW) {
   // risponde mai. È il caso che il 29/09/2026 ha lasciato un elemento su
   // «Invio in corso» per sette giorni, e senza un server che sappia tacere
   // non si può provare.
-  const stato = { ricevuti: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false };
+  const stato = { ricevuti: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false, decisioni: null };
   const appese = [];
   const gestore = (req, res) => {
     const cors = {
@@ -153,6 +153,24 @@ function avviaFlow(porta = PORTA_FLOW) {
     req.on('end', () => {
       let dati = null;
       try { dati = JSON.parse(corpo); } catch { dati = { nonJson: corpo.length }; }
+      // Le Decisioni (dalla 0.64.0) chiedono da sole il loro numero a ogni
+      // apertura dell'app, per chiunque sia registrato: quelle richieste non
+      // entrano in `ricevuti` e non consumano le risposte degli altri collaudi
+      // (il 29 conta i passaggi e il primo lo fa fallire). Le serve
+      // `stato.decisioni` (come `risposte`) quando c'è, il collaudo 63;
+      // altrimenti «nessuna decisione».
+      if (String(req.url).startsWith('/decisioni')) {
+        const rispondi = valore => {
+          if (res.destroyed) return;
+          res.writeHead(valore.stato, { ...cors, 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(valore.corpo || {}));
+        };
+        const scelta = typeof stato.decisioni === 'function'
+          ? stato.decisioni(dati, String(req.url))
+          : { stato: 200, corpo: { esito: 'ok', daPrendere: 0, vede: false, lista: true } };
+        Promise.resolve(scelta).then(rispondi, () => rispondi({ stato: 500, corpo: {} }));
+        return;
+      }
       if (stato.nonRispondere) {
         stato.ricevuti.push(dati);
         appese.push(res);

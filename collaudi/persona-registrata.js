@@ -18,6 +18,7 @@ async function identitaVera(token) {
   const { creaAccesso } = await imp('accesso.js');
   const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('tabelle.js');
   const identita = idMod.creaIdentita({
+    personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
   });
   return { identita, accesso: creaAccesso({ identita, token }) };

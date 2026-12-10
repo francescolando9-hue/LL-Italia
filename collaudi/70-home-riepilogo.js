@@ -93,6 +93,9 @@ module.exports = {
         return esito;
       }
       if (url.startsWith('/accesso')) return acc.gestisci(dati);
+      // Il riquadro «Giri» (0.64.0) ha il suo collaudo, l'86: qui risponde
+      // «non_amministra» senza errore HTTP, e il riquadro non compare.
+      if (url.startsWith('/giri')) return { stato: 200, corpo: { esito: 'non_amministra' } };
       if (url.startsWith('/segnalazioni-ricevitore')) return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
       return regole.leggi(dati, archivio, { token: TOKEN, identita });
     };
@@ -224,15 +227,15 @@ module.exports = {
       registro.dice('Capo', c1);
       registro.controlla('due colonne', c1.due);
       registro.controlla('«Segnalazioni che toccano a te» con 8 righe su 11 e «Vedi tutte» verso l\'elenco filtrato',
-        c1.tocca && c1.tocca.titolo === 'Segnalazioni che toccano a te 11' && c1.tocca.righe.length === 8 && c1.tocca.tutte && c1.tocca.tutte.testo === 'Vedi tutte' && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.righe.length, c1.tocca.tutte]));
+        c1.tocca && c1.tocca.titolo === 'Segnalazioni che toccano a te · 11' && c1.tocca.righe.length === 8 && c1.tocca.tutte && c1.tocca.tutte.testo === 'Vedi tutte' && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.righe.length, c1.tocca.tutte]));
       registro.controlla('a sinistra «Tocca a te», poi «Fatture da validare»', c1.ordineSinistra.join(',') === 'tocca-a-te,fatture-da-validare', c1.ordineSinistra.join(','));
-      registro.controlla('«Fatture da validare 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Fatture da validare 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
+      registro.controlla('«Fatture da validare 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Fatture da validare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
       registro.controlla('a destra «Segnalazioni che hai passato», «Fatture che hai girato», «Aperte nei tuoi cantieri»',
         c1.ordineDestra.join(',') === 'segnalazioni-passate,fatture-girate,aperte-nei-cantieri', c1.ordineDestra.join(','));
       registro.controlla('«Segnalazioni che hai passato 1», «tocca a Operaio Uno»',
-        c1.passate && c1.passate.titolo === 'Segnalazioni che hai passato 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
+        c1.passate && c1.passate.titolo === 'Segnalazioni che hai passato · 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
       registro.controlla('«Fatture che hai girato 2», tutte e due «girata a Operaio Uno», con «da oggi»',
-        c1.girate && c1.girate.titolo === 'Fatture che hai girato 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
+        c1.girate && c1.girate.titolo === 'Fatture che hai girato · 2' && c1.girate.righe.every(r => /girata a Operaio Uno/.test(r) && /da oggi/.test(r)), JSON.stringify(c1.girate));
       registro.controlla('niente «Niente tocca a te»', !c1.niente);
       // Ritocchi del Designer (09/12/2026): freccia all'altezza dell'età in tutte e
       // due le colonne; in «Aperte nei tuoi cantieri» un rientro solo col titolo.
@@ -304,7 +307,7 @@ module.exports = {
       const u1 = await leggiHome(U);
       registro.dice('Uno', u1);
       registro.controlla('«Tocca a te» con la segnalazione passata da Capo Prova', u1.tocca && u1.tocca.righe.length === 1 && /Piastrella da sostituire/.test(u1.tocca.righe[0]), JSON.stringify(u1.tocca));
-      registro.controlla('«Fatture da validare 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Fatture da validare 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
+      registro.controlla('«Fatture da validare 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Fatture da validare · 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
       registro.controlla('niente «Fatture che hai girato» e niente «Segnalazioni che hai passato»', !u1.girate && !u1.passate);
       const suoi = daValidare.slice(richiestePrima).filter(x => x.impronta === U.impronta);
       registro.controlla('una sola richiesta `da-validare` per la Home, e il server gli ha dato solo le sue girate',
@@ -321,7 +324,7 @@ module.exports = {
       await apriHome(U, ['#segnalazioni-passate']);
       const u2 = await leggiHome(U);
       registro.controlla('in Home di Uno: «Segnalazioni che hai passato 1», «tocca a Operaio Due»; niente più in «Tocca a te»',
-        u2.passate && u2.passate.titolo === 'Segnalazioni che hai passato 1' && /tocca a Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
+        u2.passate && u2.passate.titolo === 'Segnalazioni che hai passato · 1' && /tocca a Operaio Due/.test(u2.passate.righe[0] || '') && !u2.tocca, JSON.stringify([u2.passate, u2.tocca]));
       // La Home di Capo rilegge l'elenco solo dopo un minuto: si ricarica la pagina.
       await C.pagina.evaluate(() => sessionStorage.clear());
       const c3ok = await attendi(async () => {

@@ -25,6 +25,7 @@ import moduloSegnalazioni from '../modules/segnalazioni/index.js';
 import moduloStatoFatture from '../modules/stato-fatture/index.js';
 import moduloMagazzino from '../modules/magazzino/index.js';
 import moduloSal from '../modules/sal/index.js';
+import moduloDecisioni from '../modules/decisioni/index.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
@@ -32,7 +33,9 @@ import moduloSal from '../modules/sal/index.js';
 // Il Magazzino (dalla 0.62.0) in fondo, dopo lo Stato fatture (P4 e H1).
 // Il SAL (dalla 0.63.0) dopo il Magazzino: il Magazzino resta subito dopo lo
 // Stato fatture (P4, Francesco 08/12/2026).
-const moduli = [moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal];
+// Le Decisioni (dalla 0.64.0) per prime: il loro riquadro sta in testa alla Home
+// da PC, sopra «Segnalazioni che toccano a te» (Designer, 09/12/2026, §1).
+const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {

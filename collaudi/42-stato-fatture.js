@@ -205,6 +205,7 @@ module.exports = {
     // Dalla 0.57.0 i telefoni sono i dispositivi dell'identità, condivisa con la
     // funzione `accesso` (registrazione e gestionale).
     const identita = idMod.creaIdentita({
+    personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
       dispositivi: telefoni, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), nonce,
     });
     const sf = sfMod.creaStatoFatture({

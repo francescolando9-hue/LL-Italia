@@ -175,10 +175,13 @@ export function vistaScheda(el, c, opzioni = {}) {
     return;
   }
   el.classList.add('vista-scorre');
-  const torna = dallaRicerca ? ['#/stato-fatture', 'Torna ai risultati'] :['#/stato-fatture/da-validare', 'Torna all\'elenco'];
+  // Dalla 0.64.0 al telefono non c'è più «Torna ai risultati» / «Torna
+  // all'elenco»: faceva la stessa cosa dell'«Indietro» della shell, che sta
+  // sopra il titolo (Designer, 09/12/2026 23:55, §1: «Nessun altro «Torna a …»:
+  // dove serve tornare indietro, si usa «Indietro»»). Tornando, la ricerca resta
+  // (è nell'indirizzo, `?cantiere=…`, o la rifà index.js).
   el.innerHTML = `
     <div class="sf-validazione sf-v-telefono" id="sf-scheda-fattura">
-      <a class="btn btn-secondario sf-v-torna" id="sf-torna" href="${torna[0]}">${torna[1]}</a>
       <div id="sf-esito" aria-live="polite"></div>
       <div id="sf-scheda-corpo"></div>
     </div>`;
@@ -460,9 +463,9 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
   dove.innerHTML = `
     <div class="sf-v-pdf-testa">
       <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
-      <div class="sf-v-pdf-comandi">
+      <div class="gruppo-pulsanti sf-v-pdf-comandi">
         ${apriScheda ? '<button type="button" class="btn btn-secondario" id="sf-pdf-scheda">Apri la scheda</button>' : ''}
-        <span class="sf-v-pdf-gruppo">
+        <span class="gruppo-pulsanti sf-v-pdf-gruppo">
           <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
           <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
           ${chiudi ? '<button type="button" class="btn btn-secondario" id="sf-pdf-chiudi">Chiudi la fattura</button>' : ''}
@@ -603,7 +606,7 @@ function vistaDueColonne(el, c, opzioni) {
   // «La tua validazione» attaccata) e «PDF», in due colonne. Base: la colonna
   // di 560 con Fattura e sotto Righe, il PDF a destra.
   const comandiRq = document.createElement('div');
-  comandiRq.className = 'rq-comandi';
+  comandiRq.className = 'gruppo-pulsanti rq-comandi';
   comandiRq.id = 'sf-rq-comandi';
   testaPagina.append(comandiRq);
   const testoDi = sel => { const e = el.querySelector(sel); return e ? c.scappaHtml(e.textContent.trim()) : ''; };
@@ -778,7 +781,7 @@ function creaScheda(radice, c, {
           <h3 class="sf-v-sotto-titolo">Girata a</h3>
           ${girate.length === 0 ? '<p class="tenue">Non è girata a nessuno.</p>' : `<ul class="sf-v-girate">${girate.map(g => `<li>${girataHtml(g)}</li>`).join('')}</ul>`}
         </div>` : ''}
-        ${comandi ? `<div class="sf-v-testa-comandi">${comandi}</div>` : ''}
+        ${comandi ? `<div class="gruppo-pulsanti sf-v-testa-comandi">${comandi}</div>` : ''}
         ${amministra && telefono ? '<p class="tenue" id="sf-gira-pc">Le fatture si girano dal PC.</p>' : ''}
         <div id="sf-gira-fatto" aria-live="polite"></div>
       </section>`;
@@ -794,7 +797,7 @@ function creaScheda(radice, c, {
         <div id="sf-valida-fatto" aria-live="polite"></div>
         <form id="sf-valida" novalidate>
           <div class="selettore-tema sf-v-scelte" role="radiogroup" aria-labelledby="sf-valida-titolo" id="sf-scelte">
-            ${ESITI.map(e => `<button type="button" role="radio" aria-checked="false" data-esito="${e}">${e}</button>`).join('')}
+            ${ESITI.map(e => `<button type="button" role="radio" aria-checked="false" data-esito="${e}">${quadro(CLASSE_ESITO[e])}<span class="sf-v-scelta-parola">${e}</span></button>`).join('')}
           </div>
           <div id="sf-scelte-errore" aria-live="polite"></div>
           <div class="campo sf-v-nota">

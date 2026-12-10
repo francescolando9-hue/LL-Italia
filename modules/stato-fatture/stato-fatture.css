@@ -413,7 +413,6 @@ div.sf-v-riga { cursor: default; }
 .sf-v-pdf-testa .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
 .sf-v-pdf-comandi { display: flex; flex-wrap: nowrap; gap: 8px; max-width: 100%; min-width: 0; }
 .sf-v-pdf-comandi .btn { flex: none; white-space: nowrap; }
-.sf-v-pdf-comandi.sf-v-pdf-comandi.sf-v-pdf-comandi > .btn + .btn { margin-top: 0; }
 /* «Torna», «Apri in una pagina nuova» e «Chiudi la fattura» vanno a capo insieme;
    «Apri la scheda» (Francesco, in «Cerca») sta a sinistra, su una riga sua se
    non c'è posto (Designer, 08/12 20:29). */
@@ -424,7 +423,6 @@ div.sf-v-riga { cursor: default; }
 .sf-v-pdf-comandi.sf-v-pdf-pila { margin-left: auto; }
 .sf-v-pdf-pila #sf-pdf-scheda { margin-right: 0; }
 .sf-v-pdf-pila .sf-v-pdf-gruppo { margin-left: 0; }
-.sf-v-pdf-gruppo.sf-v-pdf-gruppo.sf-v-pdf-gruppo > .btn + .btn { margin-top: 0; }
 #sf-pdf-scheda { margin-right: auto; }
 /* «Fattura P-…» a sinistra, «Apri in una pagina nuova» a destra (Designer, 08/12 16:15). */
 .sf-v-pdf-di { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
@@ -539,8 +537,6 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-v-girata-il { font-size: 15px; color: var(--app-testo-2); }
 .sf-v-testa-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sf-v-testa-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
-/* Batte `:not(.barra-comandi):not(.azioni-riga) > .btn + .btn` di ui.css (0,3,0), che abbassava «Gira a…». */
-.sf-v-testa-comandi.sf-v-testa-comandi.sf-v-testa-comandi > .btn + .btn { margin-top: 0; }
 /* Lo stato a tutta riga: la pillola non va a capo dentro una colonna stretta. */
 .sf-v-dato-stato { grid-column: 1 / -1; align-items: flex-start; }
 #sf-gira-fatto:empty, #sf-valida-fatto:empty { display: none; }
@@ -621,7 +617,6 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 
 /* --- Al telefono (solo chi valida) --------------------------------------------------- */
 .sf-v-telefono .sf-v-elenco { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); overflow: hidden; }
-.sf-v-torna { margin: 0 0 12px; }
 .sf-v-telefono .scheda { margin: 0 0 12px; }
 @media (max-width: 1023px) {
   .sf-v-scelte { grid-template-columns: 1fr; }
@@ -754,5 +749,9 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 :root[data-tema="scuro"] .sf-v-scelte button[aria-checked="true"][data-esito="Va bene"] { background: var(--app-ok); border-color: var(--app-ok); }
 :root[data-tema="scuro"] .sf-v-scelte button[aria-checked="true"][data-esito] { color: var(--app-pagina); }
 .sf-v-scelte button[aria-checked="true"]::after { color: inherit; }
+/* Il quadratino d'esito prima della parola sugli esiti non scelti, così si
+   capisce che cosa registrano (Designer, 09/12 23:55, §2.3; 0.64.0). Sul pieno
+   della scelta non serve: il colore è già quello dell'esito. */
+.sf-v-scelte button[aria-checked="true"] .sf-quadro { display: none; }
 /* La riga dei risultati si tocca tutta (0.63.1, usabilità F2). */
 .sf-riga-tocca { cursor: pointer; }

@@ -5,6 +5,8 @@ import * as coda from './coda.js';
 import { impostazioniFoto, normalizzaEndpoint, dimenticaFlowFoto } from './impostazioni.js';
 import { creaCanale } from '../../core/ponte.js';
 import { TIPO_ARCHIVIO } from './categorie.js';
+import { scalaDaInviare } from '../../core/fasi-urbanizzazioni.js';
+import { eUrbanizzazione } from '../../core/anagrafica.js';
 import { versioneApp } from '../../core/versione.js';
 import { spiegazioneStato } from '../../core/errori.js';
 import { idDispositivo } from '../../core/dispositivo.js';
@@ -88,7 +90,17 @@ export function corpoInvio(record, impostazioni, contenutoBase64, dispositivo = 
     // viaggia sempre, anche quando vale `null`: il prefisso `S` per la cartella
     // lo aggiunge il ricevente. Il ricevente alza l'anomalia «livello mancante»
     // per la palazzina solo da `versioneApp` 0.39.0 in su.
-    scala: record.scala || null,
+    // Dalla 0.64.0 sulle urbanizzazioni (SNU, BRU) `scala` porta la fase del
+    // lotto: doppio uso spiegato in core/fasi-urbanizzazioni.js (scalaDaInviare).
+    scala: scalaDaInviare(record, eUrbanizzazione(record.commessa)),
+    // La fase dentro il lotto (dalla 0.64.0, decisione di Francesco del
+    // 09/12/2026): solo sulle urbanizzazioni, dove `fase` è il lotto, ed è il
+    // codice di core/fasi-urbanizzazioni.js (`Strade`). `null` altrove, mai
+    // stringa vuota, e viaggia sempre, come `scala`. Il flow lo scrive nella
+    // colonna `FaseLotto` se un giorno ci sarà; intanto la stessa fase viaggia
+    // anche in `scala` (vedi sopra) e l'archiviatore mette la foto in
+    // `<Lotto>\<Fase>\<AAAAMM>\`.
+    faseLotto: record.faseLotto || null,
     operatore: record.autore,
     nota: record.nota || '',
     genere: record.genere || 'foto',

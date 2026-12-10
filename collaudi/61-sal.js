@@ -231,8 +231,8 @@ module.exports = {
     await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
     await foto(F, 'pc-1536-home');
     const daGuardareHome = await testo(f, '#sal-tocca');
-    registro.controlla('«Conteggi del SAL da guardare» con 1 riga, nella colonna «Tocca a te»',
-      /Conteggi del SAL da guardare\s*1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
+    registro.controlla('«SAL che toccano a te · 1» (era «Conteggi del SAL da guardare»), nella colonna «Tocca a te»',
+      /^SAL che toccano a te · 1/.test(daGuardareHome) && (await conta(f, '.home-colonna-tocca #sal-tocca .rie-riga')) === 1, daGuardareHome);
     const giratiHome = await testo(f, '#sal-girati');
     registro.controlla('«Conteggi del SAL che hai girato»: Fornitore Prova Alfa, «girato a Validatore Uno», da oggi',
       /Fornitore Prova Alfa[\s\S]*girato a Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);

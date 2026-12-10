@@ -473,7 +473,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
     }
     const spento = s.puoDecidere ? '' : ' disabled';
     return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-      <div class="sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
+      <div class="gruppo-pulsanti sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
       <label class="sal-sec" for="sal-nota-decisione">Nota (facoltativa)</label>
       <textarea class="sal-nota" id="sal-nota-decisione" maxlength="500"${spento}></textarea></section>`;
   };
@@ -521,7 +521,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
       ${storico}
       ${r.sospesa ? '<p class="sal-sec">Riga sospesa: la segue il registro delle righe sospese.</p>' : ''}
       ${validabile && !r.sospesa ? `
-        <div class="sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
+        <div class="gruppo-pulsanti sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI_VALIDAZIONE.map(([esitoV, classe]) => {
           const registrato = v && v.esito === esitoV;
           return `<button type="button" class="btn sal-scelta btn-esito-${classe}${registrato ? ' btn-esito-pieno' : ''}" data-esito="${esitoV}"${registrato ? ' aria-pressed="true"' : ''}>${esitoV}</button>`;
@@ -773,7 +773,7 @@ export function riquadroSospese(dati) {
   if (typeof n !== 'number' || n <= 0) return '';
   return `
     <section class="rie-riquadro" id="sal-sospese-home">
-      <div class="rie-testa"><h2>Righe sospese del SAL <span class="rie-conta">${n}</span></h2></div>
+      <div class="rie-testa"><h2>Righe sospese del SAL · <span class="rie-conta">${n}</span></h2></div>
       <ul class="rie-elenco"><li><a class="rie-riga rie-normale" href="${ROTTA}/sospese" data-attesa="normale">
         <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga sospesa aperta' : `${n} righe sospese aperte`}</span>
           ${typeof dati.sospeseFornitori === 'number' && dati.sospeseFornitori > 0 ? `<span class="rie-sotto tenue">di ${dati.sospeseFornitori === 1 ? '1 fornitore' : `${dati.sospeseFornitori} fornitori`}</span>` : ''}</span>
@@ -797,7 +797,8 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   if (zona === 'tocca') {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-tocca',
-      titolo: dati.supervisiona ? 'Conteggi del SAL da guardare' : 'Conteggi del SAL da validare',
+      // «SAL che toccano a te» (schizzo della Home allargata, Designer 10/12/2026).
+      titolo: 'SAL che toccano a te',
       tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
       righe: tocca.map(riga),
       tutteTesto: 'Vedi tutti',

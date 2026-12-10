@@ -24,6 +24,9 @@ import {
   sincronizzaLivelli, campiLivelli, etichettaFaseOLotto, eUrbanizzazione, VERSIONE_ANAGRAFICA, azzeraFase,
   etichettaScala, codicePartiComuni, corpiDistinti, codiceTutti, tutti,
 } from '../../core/anagrafica.js';
+import {
+  campoFaseLotto, sincronizzaFaseLotto, azzeraFaseLotto, etichettaFaseUrbanizzazione,
+} from '../../core/fasi-urbanizzazioni.js';
 import { TIPO_ARCHIVIO, etichettaCategoria } from './categorie.js';
 import { preparaImmagine, creaAnteprima, creaAnteprimaHeic, formatoFoto } from './immagini.js';
 import { eVideo, estensioneDi, anteprimaVideo, durataLeggibile } from './video.js';
@@ -57,6 +60,8 @@ let urlAperti = [];
 // qui invece di rileggere i menù, così il valore che parte è esattamente
 // quello su cui il ridisegno ha deciso di sbloccare il pulsante.
 let livelliCorrenti = { piano: null, unita: null, prospetto: null, scala: null, mancanti: [] };
+// La fase dentro il lotto delle urbanizzazioni (dalla 0.64.0).
+let faseLottoCorrente = { faseLotto: null, mancante: false };
 
 // I file scelti dalla galleria che NON hanno l'ora dello scatto: restano qui,
 // fuori dalla coda, finché l'operatore non decide. Sono quasi sempre copie
@@ -302,6 +307,7 @@ async function vista(el) {
            contratto con la funzione che li accende e li spegne secondo
            l'anagrafica. -->
       ${campiLivelli()}
+      ${campoFaseLotto()}
       <div class="azioni-alternative">
         <label class="btn btn-secondario btn-minore" for="input-video">&#127909; Registra un video</label>
         <label class="btn btn-secondario btn-minore" for="input-galleria">&#128194; ${tipoDispositivo() === 'pc' ? 'Scegli un file' : 'Scegli dalla galleria'}</label>
@@ -348,6 +354,7 @@ async function vista(el) {
 
   el.querySelector('#commessa').addEventListener('change', () => { ridisegna(); });
   el.querySelector('#fase').addEventListener('change', () => { ridisegna(); });
+  el.querySelector('#fase-lotto').addEventListener('change', () => { ridisegna(); });
   for (const id of ['#piano', '#unita', '#scala', '#prospetto']) {
     el.querySelector(id).addEventListener('change', () => { ridisegna(); });
   }
@@ -673,6 +680,7 @@ async function invia() {
   // anche qui e non solo sul pulsante, perché il pulsante lo si può premere
   // nell'istante fra due ridisegni.
   if (livelliCorrenti.mancanti.length > 0) return;
+  if (faseLottoCorrente.mancante) return;
   // La guardia della firma anche qui: il nome si può cambiare da un'altra scheda.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
@@ -682,6 +690,7 @@ async function invia() {
     unita: livelliCorrenti.unita,
     prospetto: livelliCorrenti.prospetto,
     scala: livelliCorrenti.scala,
+    faseLotto: faseLottoCorrente.faseLotto,
   });
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le foto.
@@ -693,6 +702,7 @@ async function invia() {
     // dalla 0.38.0). Vedi `azzeraFase` in core/anagrafica.js.
     radice.querySelector('#commessa').value = '';
     azzeraFase(radice);
+    azzeraFaseLotto(radice);
     radice.querySelector('#nota').value = '';
   }
   await ridisegna();
@@ -775,6 +785,9 @@ async function ridisegna() {
   // Nessuna fase iniziale: si parte sempre da «— scegli la fase —».
   livelliCorrenti = sincronizzaLivelli(radice, commessaScelta, scappaHtml, '',
     {}, true, { faseObbligatoria: true });
+  // Sulle urbanizzazioni, scelto il lotto, la fase (dalla 0.64.0): obbligatoria
+  // come la fase degli edifici, perché è la cartella dentro il lotto.
+  faseLottoCorrente = sincronizzaFaseLotto(radice, conLotti ? livelliCorrenti.fase : '');
 
   // Foto senza ora dello scatto: fermate prima dell'invio, con le due vie
   // d'uscita scritte. La prima è quella giusta e va detta per prima — l'album
@@ -871,7 +884,7 @@ async function ridisegna() {
   // d'archivio senza piano non saprebbe in quale cartella andare, e una foto
   // che parte con un livello a caso è peggio di una foto ferma.
   pulsanteInvia.disabled = bozze.length === 0 || !commessaScelta
-    || !faseScelta || livelliCorrenti.mancanti.length > 0;
+    || !faseScelta || livelliCorrenti.mancanti.length > 0 || faseLottoCorrente.mancante;
   const quantiVideo = bozze.filter(r => r.genere === 'video').length;
   const quanteFoto = bozze.length - quantiVideo;
   const parti = [];
@@ -882,6 +895,7 @@ async function ridisegna() {
     !commessaScelta && 'il cantiere',
     !faseScelta && (conLotti ? 'il lotto' : 'la fase'),
     ...livelliCorrenti.mancanti,
+    faseLottoCorrente.mancante && 'la fase',
   ].filter(Boolean);
   radice.querySelector('#avviso-invio').innerHTML = bozze.length > 0 && mancanti.length > 0
     ? `<p class="avviso avviso-attenzione">Scegli ${mancanti.join(' e ')} per inviare.${
@@ -956,7 +970,7 @@ async function ridisegna() {
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
                 ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${
-                [r.fase ? etichettaFaseOLotto(r.fase) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
+                [r.fase ? etichettaFaseOLotto(r.fase) : '', r.faseLotto ? etichettaFaseUrbanizzazione(r.faseLotto) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
                   .filter(Boolean).map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
             ${r.dalServer
@@ -1013,6 +1027,8 @@ function lettureRimando(riquadro, record) {
     prospetto: record.prospetto || '',
     scala: daUnita ? '' : record.scala || (tuttiILotti ? codiceTutti() : ''),
   }, true, { faseObbligatoria: true });
+  const fl = sincronizzaFaseLotto(riquadro, eUrbanizzazione(commessa) ? livelli.fase : '', 'r-', record.faseLotto || '');
+  livelli.faseLotto = fl.faseLotto;
   const nota = riquadro.querySelector('#r-nota').value.trim();
   const uguale = (a, b) => (a || '') === (b || '');
   const cambiato = !uguale(commessa, record.commessa)
@@ -1021,6 +1037,7 @@ function lettureRimando(riquadro, record) {
     || !uguale(livelli.unita, record.unita)
     || !uguale(livelli.prospetto, record.prospetto)
     || !uguale(livelli.scala, record.scala)
+    || !uguale(livelli.faseLotto, record.faseLotto)
     || !uguale(nota, record.nota);
   // **La fase manca quando non c'è più** (dalla 0.40.0, decisione di Francesco
   // del 26/10/2026). Una foto inviata con una fase uscita dall'elenco
@@ -1029,7 +1046,7 @@ function lettureRimando(riquadro, record) {
   // rimandava la foto con `fase` vuota e `piano` perso: in raccolta una foto che
   // non sa in quale cartella andare. Nel modulo Foto la fase è obbligatoria su
   // ogni invio, e «Rimanda» non fa eccezione.
-  const mancanti = [!commessa && 'il cantiere', !livelli.fase && 'la fase', ...livelli.mancanti].filter(Boolean);
+  const mancanti = [!commessa && 'il cantiere', !livelli.fase && 'la fase', ...livelli.mancanti, fl.mancante && 'la fase'].filter(Boolean);
   return { commessa, livelli, nota, cambiato, mancanti };
 }
 
@@ -1058,6 +1075,7 @@ function disegnaRimando(tutti) {
             `<option value="${scappaHtml(c.codice)}"${c.codice === record.commessa ? ' selected' : ''}>${scappaHtml(c.etichetta)}</option>`).join('')}</select>
         </div>
         ${campiLivelli('r-')}
+        ${campoFaseLotto('r-')}
         <div class="campo">
           <label for="r-nota">Nota</label>
           <input id="r-nota" type="text" maxlength="255" value="${scappaHtml(record.nota || '')}">
@@ -1069,7 +1087,7 @@ function disegnaRimando(tutti) {
         <p id="r-esito" class="tenue"></p>
       </div>`;
     riquadro.querySelector('#r-commessa').addEventListener('change', () => { ridisegna(); });
-    for (const id of ['#r-fase', '#r-piano', '#r-unita', '#r-scala', '#r-prospetto']) {
+    for (const id of ['#r-fase', '#r-piano', '#r-unita', '#r-scala', '#r-prospetto', '#r-fase-lotto']) {
       riquadro.querySelector(id).addEventListener('change', () => { ridisegna(); });
     }
     riquadro.querySelector('#r-nota').addEventListener('input', () => { ridisegna(); });
@@ -1109,6 +1127,7 @@ async function eseguiRimando(id) {
       unita: letture.livelli.unita,
       prospetto: letture.livelli.prospetto,
       scala: letture.livelli.scala,
+      faseLotto: letture.livelli.faseLotto,
       nota: letture.nota,
       autore: impostazioniApp.firma,
     });
