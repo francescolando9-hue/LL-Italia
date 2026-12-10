@@ -1,4 +1,4 @@
-// Collaudo 64 — SAL, la pagina come centro: «Riepilogo» (0.64.1). Funzione vera
+// Collaudo 65 — SAL, la pagina come centro: «Riepilogo» (0.64.1). Funzione vera
 // del SAL (funzioni/src/sal.js) su liste finte con DATI INVENTATI
 // (funzioni/collaudi/liste-sal-finte.js), più un conteggio «Arrivato» e uno
 // «Bozza pronta» aggiunti qui.
