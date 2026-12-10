@@ -139,8 +139,13 @@ export function pillolaStato(c) {
 // Il resoconto di un Sospeso per intero, con gli a capo; l'elenco «Cosa non
 // torna» oltre le prime 5 righe si chiude in «Altre N righe» (Designer, 10/12).
 const RESOCONTO_RIGHE = 5;
-function resoconto(testo) {
-  const righe = String(testo).split(/\r?\n/);
+// Con le scelte a lato, «Scelte possibili: …» e «Da decidere: …» non si ripetono;
+// «Fine del resoconto» non si mostra mai (Designer, 10/12/2026).
+function resoconto(intero, conScelte = false) {
+  const righe = String(intero).split(/\r?\n/)
+    .filter(x => !/^fine del resoconto/i.test(x.trim()) && !(conScelte && /^(scelte possibili|da decidere)\s*:/i.test(x.trim())));
+  while (righe.length && !righe[righe.length - 1].trim()) righe.pop();
+  const testo = righe.join('\n');
   const da = righe.findIndex(x => /^cosa non torna\s*:?\s*$/i.test(x.trim()));
   let a = da;
   if (da >= 0) while (a + 1 < righe.length && /^\s*-\s/.test(righe[a + 1])) a += 1;
@@ -153,8 +158,7 @@ function resoconto(testo) {
 }
 
 // Nella scheda le righe si contano in parole, col segno colorato prima del numero.
-const righeInParole = c => `<span class="sal-righe-parole"><span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>
-  · <span class="sal-pallino sal-c-giallo">${c.gialle} da guardare</span> · <span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span></span>`;
+const righeInParole = c => `<span class="sal-righe-parole"><span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span><span class="sal-pallino sal-c-giallo">${c.gialle} da guardare</span><span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span></span>`;
 const pallini = c => `<span class="sal-pallini" aria-label="${c.verdi} tornano, ${c.gialle} da guardare, ${c.rosse} non tornano">
   <span class="sal-pallino sal-c-verde">${c.verdi}</span><span class="sal-pallino sal-c-giallo">${c.gialle}</span><span class="sal-pallino sal-c-rosso">${c.rosse}</span></span>`;
 
@@ -347,9 +351,9 @@ function scheda(el, chiave, ancora, pc) {
         <div>
         <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
-          <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato)}` : ''].filter(Boolean).join(' · '))}</p>
+          <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato).replace(' alle ', ' alle\u00a0')}` : ''].filter(Boolean).join(' · '))}</p>
           <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
-          ${c.motivoStato ? resoconto(c.motivoStato) : ''}
+          ${c.motivoStato ? resoconto(c.motivoStato, Boolean(sv && dati.sospeso && dati.sospeso.scelte.length)) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}
           <div class="sal-numeri">
@@ -455,7 +459,7 @@ function scheda(el, chiave, ancora, pc) {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const diverso = (a, b) => ok(a) && ok(b) && Math.abs(a - b) > 0.005;
     const progetto = ok(r.quantitaProgetto)
-      ? `<div class="sal-coppia"><span>Da progetto</span><b${diverso(r.quantitaCumulata, r.quantitaProgetto) && r.quantitaCumulata > r.quantitaProgetto ? ' class="sal-diverso"' : ''}>${e(quantita(r.quantitaProgetto))} ${e(r.um)}</b></div>${r.fonteQuantita ? `<div class="sal-sec">${e(r.fonteQuantita)}</div>` : ''}`
+      ? `<div class="sal-coppia"><span${r.fonteQuantita && /\.[a-z0-9]{2,4}$/i.test(r.fonteQuantita) ? ` title="${e(r.fonteQuantita)}"` : ''}>Da progetto</span><b${diverso(r.quantitaCumulata, r.quantitaProgetto) && r.quantitaCumulata > r.quantitaProgetto ? ' class="sal-diverso"' : ''}>${e(quantita(r.quantitaProgetto))} ${e(r.um)}</b></div>${r.fonteQuantita && !/\.[a-z0-9]{2,4}$/i.test(r.fonteQuantita) ? `<div class="sal-sec">${e(r.fonteQuantita)}</div>` : ''}`
       : `<div class="sal-coppia"><span>Da progetto</span><span class="sal-sec" data-motivo-quantita>${e(r.fonteQuantita || 'non disponibile')}</span></div>`;
     const v = r.validazione;
     const storico = r.storico.length > 1 ? `<details class="sal-storico"><summary>Storico (${r.storico.length})</summary><ul>${r.storico.map(s => `<li>${e(s.esito)} · ${e(s.persona)}${s.mia ? ' (tu)' : ''} · ${e(dataOraIt(s.quando))}${s.nota ? ` · «${e(s.nota)}»` : ''}</li>`).join('')}</ul></details>` : '';

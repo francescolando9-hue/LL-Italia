@@ -186,7 +186,7 @@ module.exports = {
     await f.click('#sal-resoconto-altre > summary');
     const resoconto = await f.$eval('#sal-motivo-stato', x => ({ t: x.innerText, ws: getComputedStyle(x).whiteSpace, righe: x.innerText.split('\n').length }));
     registro.controlla('nella scheda il resoconto intero (oltre 2000 caratteri), con gli a capo',
-      finteMod.MOTIVO_SOSPESO.length > 2000 && resoconto.ws === 'pre-line' && /Fine del resoconto di prova\./.test(resoconto.t) && resoconto.righe >= 28,
+      finteMod.MOTIVO_SOSPESO.length > 2000 && resoconto.ws === 'pre-line' && /differenza 120 €/.test(resoconto.t) && !/Da decidere|Scelte possibili|Fine del resoconto/.test(resoconto.t) && resoconto.righe >= 26,
       `${finteMod.MOTIVO_SOSPESO.length} caratteri, ${resoconto.righe} righe, ${resoconto.ws}`);
     await foto(F, 'pc-1536-sospeso');
     await vai(V, '#/sal', '#sal-vuoto');

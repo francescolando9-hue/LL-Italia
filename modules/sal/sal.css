@@ -216,3 +216,4 @@
 .sal-righe-parole { font-size: 15px; font-weight: 600; }
 .sal-meta-riga { margin: 6px 0 0; }
 .sal-righe-parole .sal-pallino { white-space: nowrap; }
+.sal-righe-parole { display: flex; flex-direction: column; gap: 2px; }
