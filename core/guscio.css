@@ -229,6 +229,24 @@
   }
   .rie-tutte:hover, .rie-tutte:focus-visible { text-decoration: underline; }
 
+  /* Il riquadro «Giri» (dalla 0.64.0), per chi amministra: le righe non si
+     aprono; lo stato con icona e parola (il colore non è l'unico segno). */
+  .gir-riga { cursor: default; align-items: flex-start; }
+  .gir-riga .rie-titolo, .gir-riga .rie-sotto { white-space: normal; }
+  .gir-nota { font-size: 15px; color: var(--app-testo); max-width: 72ch; }
+  .gir-dafare strong { font-weight: 600; }
+  .gir-stato {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px;
+    border-radius: 999px; font-size: 15px; font-weight: 600; border: 2px solid currentColor;
+  }
+  .gir-bene { color: var(--app-testo); border-color: transparent; }
+  .gir-bene svg { color: var(--app-ok); }
+  .gir-guarda { color: var(--app-testo); border-color: var(--app-attesa); }
+  .gir-guarda svg { color: var(--app-attesa); }
+  .gir-fermo { color: var(--app-errore); }
+  .gir-vuoto { margin: 0; padding: 16px 20px; }
+  .gir-altri > summary { min-height: 56px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid var(--app-divisorio); font-size: 15px; font-weight: 600; color: var(--blu); cursor: pointer; }
+
   /* Righe di testo: non oltre 72 caratteri; lo spazio in più va alle colonne. */
   .segn-testo-pieno, .segn-nota, .pc-scheda p.tenue { max-width: 72ch; }
 }

@@ -10,6 +10,7 @@
 // tre zone (vedi sotto, «Il riepilogo da PC»). Il telefono non cambia.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
+import { riquadroGiriHome } from './giri.js';
 
 // --- Il riepilogo da PC (dalla 0.63.0) -------------------------------------------
 // Francesco, 09/12/2026: «visto che da PC abbiamo un sacco di spazio nella home,
@@ -197,7 +198,9 @@ export function vistaHome(el, tuttiIModuli) {
   // nessun modulo ha niente da dire, una riga rimanda alla barra: la pagina non
   // resta bianca.
   if (daPc()) {
-    vistaHomePc(el, inCima);
+    // Dalla 0.64.0 anche lo stato dei giri, per chi amministra (core/giri.js):
+    // non è un modulo, ma alla Home si presenta come un modulo che disegna a destra.
+    vistaHomePc(el, [...inCima, riquadroGiriHome]);
     return;
   }
   const tessere = moduli.map(modulo => `
