@@ -212,7 +212,8 @@ module.exports = {
     });
     for (const [fr, dove] of copie) registro.controlla(`6: «${fr}» scritta in un file solo`, dove.length === 1, dove.join(', '));
     const sorgPc = await p.evaluate(async () => (await (await fetch('./modules/segnalazioni/da-pc.js')).text()));
-    registro.controlla('5: da PC i passi respinti sotto «Non accettati»', sorgPc.includes('<h2>Non accettati</h2>') && !sorgPc.includes('<h2>Non registrati</h2>'), '');
+    // Dalla 0.63.1 (S4) «Non accettati · N» è una riga che si apre, non più un titolo h2.
+    registro.controlla('5: da PC i passi respinti sotto «Non accettati»', /class="segn-rifiutati-titolo">Non accettati · /.test(sorgPc) && !sorgPc.includes('Non registrati'), '');
 
     registro.titolo('Console');
     registro.controllaConsole(t.errori);

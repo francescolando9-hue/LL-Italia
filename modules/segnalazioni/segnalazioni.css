@@ -329,3 +329,18 @@ details.scheda[open] summary { margin-bottom: 8px; }
     background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 10px) calc(50% - 2px);
   }
 }
+
+/* «Non accettati» chiuso in una riga (0.63.1, S4; Designer 09/12/2026 23:55
+   §2.6): il segno d'esito rosso prima della parola, la freccia a destra; la
+   riga intera si tocca e apre l'elenco. */
+.segn-rifiutati { padding: 0; }
+.segn-rifiutati-riga {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 16px;
+  font-size: 17px; font-weight: 600; color: var(--app-testo); cursor: pointer; list-style: none;
+}
+.segn-rifiutati-riga::-webkit-details-marker { display: none; }
+.segn-rifiutati-segno { flex: none; width: 16px; height: 16px; border-radius: 4px; background: var(--app-errore); }
+.segn-rifiutati-titolo { flex: 1; }
+.segn-rifiutati-freccia { flex: none; font-size: 28px; line-height: 1; color: var(--app-testo-2); transition: transform 0.15s; }
+.segn-rifiutati[open] .segn-rifiutati-freccia { transform: rotate(90deg); }
+.segn-rifiutati > .segn-elenco { margin: 0; padding: 0 16px 12px; }

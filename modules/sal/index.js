@@ -242,7 +242,7 @@ function elenco(el, ancora, pc, parametri) {
       const q = new URLSearchParams();
       if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
       if (filtro.stato) q.set('stato', filtro.stato);
-      history.replaceState(null, '', `${ROTTA}${q.toString() ? `?${q}` : ''}`);
+      history.replaceState(history.state, '', `${ROTTA}${q.toString() ? `?${q}` : ''}`);
       disegna();
     };
     corpo.querySelector('#sal-filtro-cantiere').addEventListener('change', ev => { filtro.cantiere = ev.target.value; cambia(); });
@@ -291,7 +291,9 @@ function listaElenco(righe) {
 
 // --- Scheda (§3.3–3.6) ---------------------------------------------------------------------
 function scheda(el, chiave, ancora, pc) {
-  el.innerHTML = `<div class="sal-largo"><a class="sal-indietro" href="${ROTTA}">‹ Tutti i conteggi</a><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
+  // «‹ Tutti i conteggi» tolto nella 0.63.1: «Indietro» lo mette la shell, uguale
+  // in tutti i moduli (core/router.js, mettiIndietro).
+  el.innerHTML = `<div class="sal-largo"><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
   let dati = null;
   // L'ultima frase di esito di un'azione, le righe compatte aperte e la vista
