@@ -23,7 +23,8 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga, ridisegnaRotta } from '../../core/router.js';
 import { registrato, amministra, personaDelDispositivo } from '../../core/accesso.js';
-import { riquadroRiepilogo, giorniDa } from '../../core/home.js';
+import { riquadroRiepilogo, giorniDa, fraseGiorni } from '../../core/home.js';
+import { conData, dopoIDuePunti } from '../../core/parole.js';
 import { daPc } from '../../core/schermo.js';
 import { confermaFatto } from '../../core/conferma.js';
 import {
@@ -64,36 +65,32 @@ const GIORNO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: 
 const GIORNO_MESE = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' });
 export const dataIt = iso => (Number.isFinite(Date.parse(iso)) ? GIORNO.format(new Date(iso)) : '');
 const giornoMese = iso => (Number.isFinite(Date.parse(iso)) ? GIORNO_MESE.format(new Date(iso)) : '');
-// I giorni di attesa: «oggi», «1 giorno», «40 giorni».
-export function attesaIn(giorni) {
-  if (giorni === null || giorni === undefined) return '';
-  if (giorni === 0) return 'oggi';
-  return giorni === 1 ? '1 giorno' : `${giorni} giorni`;
-}
-// La scadenza al posto dei giorni: «entro il 12/12», o «scaduta il 12/12».
+// I giorni di attesa come in Home: «da oggi», «da ieri», «da 3 giorni» (R4).
+export const attesaIn = giorni => fraseGiorni(giorni);
+// La scadenza al posto dei giorni: «entro il 12/12», «entro l'11/12», «scaduta l'08/12».
 export function scadenzaIn(v, ora = Date.now()) {
   if (!v.scadenza || !Number.isFinite(Date.parse(v.scadenza))) return null;
   const oggi = GIORNO.format(new Date(ora)).split('/').reverse().join('');
   const giorno = GIORNO.format(new Date(v.scadenza)).split('/').reverse().join('');
-  return giorno < oggi ? { scaduta: true, testo: `scaduta il ${giornoMese(v.scadenza)}` } : { scaduta: false, testo: `entro il ${giornoMese(v.scadenza)}` };
+  return giorno < oggi ? { scaduta: true, testo: conData('scaduta il', giornoMese(v.scadenza)) } : { scaduta: false, testo: conData('entro il', giornoMese(v.scadenza)) };
 }
 const opzione = (v, n) => (v.opzioni || []).find(o => o.n === n) || null;
 const consigliataDi = v => (v.consigliata ? opzione(v, v.consigliata) : null);
 // «Maurizio e Giovanni», «Maurizio, Giovanni e Francesco».
 const elenca = nomi => (nomi.length < 2 ? (nomi[0] || '') : `${nomi.slice(0, -1).join(', ')} e ${nomi[nomi.length - 1]}`);
 const testaDi = v => [v.area, v.argomento].filter(Boolean).join(' · ');
-// Riservata (Designer §7; con la decisione delle 10:0x la vede solo chi decide).
+// Riservata: il lucchetto e la parola, niente altro (Designer, 10/12 10:42).
 const LUCCHETTO = '<svg class="dec-lucchetto" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-export const testoRiservata = v => (v.decidono && v.decidono.length > 1 ? 'Riservata: la vedete solo voi che decidete' : 'Riservata: la vedi solo tu');
+export const testoRiservata = () => 'Riservata';
 const rigaRiservata = v => (v.riservata ? `<p class="dec-riservata" data-riservata>${LUCCHETTO}<span>${e(testoRiservata(v))}</span></p>` : '');
 // La riga di una decisione chiusa: «Hai scelto: …», «Ha risposto Maurizio: …», «Ritirata dall'area».
 export function rigaChiusa(v) {
-  if (v.stato === 'Ritirata') return `Ritirata dall'area · il ${dataIt(v.chiusaIl)}`;
+  if (v.stato === 'Ritirata') return `Ritirata dall'area · ${conData('il', dataIt(v.chiusaIl))}`;
   const r = v.risposta || {};
   const scelta = r.testo || '—';
-  if (r.mia) return `Hai scelto: ${scelta} · il ${dataIt(r.il)}`;
+  if (r.mia) return `Hai scelto: ${scelta} · ${conData('il', dataIt(r.il))}`;
   const chi = String(r.da || '').split(/\s+/)[0] || 'un\'altra persona';
-  return `Ha risposto ${chi}: ${scelta} · il ${dataIt(r.il)}`;
+  return `Ha risposto ${chi}: ${scelta} · ${conData('il', dataIt(r.il))}`;
 }
 
 // --- La risposta in attesa dei 5 secondi ------------------------------------------------
@@ -364,17 +361,17 @@ function disegnaScheda(corpo, v) {
   const testa = `
     <p class="dec-area">${e(testaDi(v))}</p>
     <h2 class="dec-scheda-domanda">${e(v.domanda)}</h2>
-    <p class="dec-chiesta">Chiesta il ${e(dataIt(v.chiestaIl))}${v.scadenza ? ` · ${e(scadenzaIn(v).testo)}` : ''}</p>
+    <p class="dec-chiesta">${e(conData('Chiesta il', dataIt(v.chiestaIl)))}${v.scadenza ? ` · ${e(scadenzaIn(v).testo)}` : ''}</p>
     ${rigaRiservata(v)}
     ${v.bastaUno ? `<p class="dec-decidono" data-decidono>Decidono: ${e(elenca(v.decidono))} · basta la risposta di uno</p>` : ''}
     ${v.contesto ? `<div class="dec-contesto" id="dec-contesto"><p class="dec-contesto-testo">${e(v.contesto)}</p>
       <button type="button" class="dec-leggi-tutto" id="dec-leggi-tutto" hidden>Leggi tutto</button></div>` : ''}
-    ${v.sblocca ? `<p class="dec-sblocca">Sblocca: ${e(v.sblocca)}</p>` : ''}`;
+    ${v.sblocca ? `<p class="dec-sblocca">Sblocca: ${e(dopoIDuePunti(v.sblocca))}</p>` : ''}`;
   if (!aperta) {
     const r = v.risposta || {};
     corpo.innerHTML = `<article class="dec-scheda" data-stato="${e(v.stato)}">${testa}
       <ul class="dec-opzioni dec-opzioni-chiuse">${ordineOpzioni(v).map(o => `<li class="dec-opzione${r.scelta === o.n ? ' dec-opzione-scelta' : ''}">
-        <span class="dec-opzione-titolo">${e(o.testo)}</span>${o.seScegli ? `<span class="dec-se-scegli">${e(TESTI.seScegli + o.seScegli)}</span>` : ''}</li>`).join('')}</ul>
+        <span class="dec-opzione-titolo">${e(o.testo)}</span>${o.seScegli ? `<span class="dec-se-scegli">${e(TESTI.seScegli + dopoIDuePunti(o.seScegli))}</span>` : ''}</li>`).join('')}</ul>
       <p class="dec-esito-chiuso" id="dec-esito">${e(rigaChiusa(v))}</p>
       ${r.nota ? `<p class="dec-nota-letta">Nota: ${e(r.nota)}</p>` : ''}
       <p><a class="btn btn-secondario" href="${ROTTA}">Torna all'elenco</a></p></article>`;
@@ -387,8 +384,8 @@ function disegnaScheda(corpo, v) {
       ${ops.map(o => `<label class="dec-opzione" data-n="${o.n}">
         <input type="radio" name="dec-scelta" value="${o.n}">
         <span class="dec-opzione-corpo"><span class="dec-opzione-titolo">${e(o.testo)}${o.n === v.consigliata ? ` <span class="dec-gettone">${e(TESTI.consigliata)}</span>` : ''}</span>
-          ${o.n === v.consigliata && v.perche ? `<span class="dec-perche">Perché: ${e(v.perche)}</span>` : ''}
-          ${o.seScegli ? `<span class="dec-se-scegli">${e(TESTI.seScegli + o.seScegli)}</span>` : ''}</span></label>`).join('')}
+          ${o.n === v.consigliata && v.perche ? `<span class="dec-perche">Perché: ${e(dopoIDuePunti(v.perche))}</span>` : ''}
+          ${o.seScegli ? `<span class="dec-se-scegli">${e(TESTI.seScegli + dopoIDuePunti(o.seScegli))}</span>` : ''}</span></label>`).join('')}
       <label class="dec-opzione dec-opzione-altro" data-n="0"><input type="radio" name="dec-scelta" value="0"><span class="dec-opzione-corpo"><span class="dec-opzione-titolo">${e(TESTI.altro)}</span></span></label>
     </fieldset>
     <label class="dec-etichetta-nota" for="dec-nota" id="dec-etichetta-nota">${e(TESTI.nota)}</label>
@@ -485,17 +482,29 @@ async function inCima(el, { pc = false } = {}) {
     return true;
   }
   if (!el.isConnected) return true;
+  assicuraStile();
+  // Come nello schizzo della Home allargata (Designer, 10/12/2026 10:35 e
+  // 10:42): area · argomento sopra, la domanda intera, «Riservata» e
+  // «Consigliata: …» sotto; a destra la scadenza («entro l'11/12», «scaduta
+  // l'08/12» in ambra con l'icona) o, senza scadenza, l'età («da 3 giorni»,
+  // rossa oltre i 7 giorni).
+  const ora = Date.now();
   el.innerHTML = riquadroRiepilogo({
     id: 'dec-home',
     titolo: 'Decisioni da prendere',
     tutte: ROTTA,
+    sempreTutte: true,
     righe: d.aperte.map(v => {
       const c = consigliataDi(v);
+      const sc = scadenzaIn(v, ora);
       return {
         href: `${ROTTA}/scheda?id=${v.id}`,
+        sopra: testaDi(v),
         titolo: v.domanda,
-        sotto: [v.area, c ? `Consigliata: ${c.testo}` : ''].filter(Boolean).join(' · '),
+        riservata: Boolean(v.riservata),
+        sotto: c ? `Consigliata: ${c.testo}` : '',
         giorni: giorniDa(v.chiestaIl),
+        ...(sc ? { attesa: sc.scaduta ? `⚠ ${sc.testo}` : sc.testo, livello: sc.scaduta ? 'attenzione' : 'normale' } : {}),
       };
     }),
   });

@@ -484,7 +484,7 @@ export function riquadroToccaATe(mie, { id = '', letto = '', tutte = false, tito
   return `
     <section class="segn-tocca"${id ? ` id="${id}"` : ''}>
       <div class="segn-tocca-testa">
-        <h2>${titolo} <span class="segn-conta">${mie.length}</span></h2>
+        <h2>${titolo} · <span class="segn-conta-testo">${mie.length}</span></h2>
       </div>
       ${gruppi.map(gruppoHtml).join('')}
       ${altre.length > 0 ? `

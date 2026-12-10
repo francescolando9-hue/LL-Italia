@@ -17,7 +17,7 @@
 }
 .dec-numero { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; }
 .dec-numero + .dec-numero { border-left: 1px solid var(--app-divisorio); }
-.dec-numero-etichetta { font-size: 13px; color: var(--app-testo-2); }
+.dec-numero-etichetta { font-size: 15px; color: var(--app-testo-2); }
 .dec-numero-valore { font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--app-testo); }
 
 /* Filtro per area: schede che vanno a capo, col conteggio. */
@@ -43,12 +43,12 @@
 .dec-riga:hover { background: var(--app-tenue); }
 .dec-riga:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .dec-riga-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.dec-area { margin: 0; font-size: 13px; color: var(--app-testo-2); }
-.dec-quando { flex: none; font-size: 13px; font-weight: 600; color: var(--app-testo); white-space: nowrap; }
+.dec-area { margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.dec-quando { flex: none; font-size: 15px; font-weight: 600; color: var(--app-testo); white-space: nowrap; }
 .dec-scaduta { color: var(--app-attesa-testo); background: var(--app-attesa-fondo); padding: 2px 8px; border-radius: 8px; }
 .dec-domanda { font-size: 17px; line-height: 1.35; font-weight: 600; }
-.dec-consigliata-breve, .dec-perche, .dec-se-scegli { font-size: 13px; color: var(--app-testo-2); }
-.dec-riservata { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--app-testo-2); }
+.dec-consigliata-breve, .dec-perche, .dec-se-scegli { font-size: 15px; color: var(--app-testo-2); }
+.dec-riservata { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; color: var(--app-testo-2); }
 .dec-lucchetto { flex: none; }
 .dec-esito-chiuso { font-size: 15px; color: var(--app-testo-2); }
 .dec-vuoto { margin: 0 0 16px; padding: 20px 16px; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; font-weight: 600; }
@@ -70,8 +70,9 @@
 .dec-scheda > p { margin: 0; }
 .dec-scheda-domanda { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; }
 .dec-chiesta, .dec-decidono, .dec-sblocca { font-size: 15px; color: var(--app-testo-2); }
-.dec-contesto-testo { margin: 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.dec-contesto-testo.dec-contesto-aperto { display: block; -webkit-line-clamp: unset; }
+/* Tre righe e «Leggi tutto», senza puntini (Designer, 10/12 10:42). */
+.dec-contesto-testo { margin: 0; white-space: pre-line; max-height: calc(3 * 1.5em); line-height: 1.5; overflow: hidden; }
+.dec-contesto-testo.dec-contesto-aperto { max-height: none; }
 .dec-leggi-tutto { min-height: 44px; padding: 0; border: 0; background: none; color: var(--app-azione); font: inherit; font-weight: 600; cursor: pointer; }
 
 .dec-opzioni { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 0; padding: 0; border: 0; list-style: none; }
@@ -88,10 +89,13 @@
 .dec-opzioni-chiuse .dec-opzione { cursor: default; flex-direction: column; gap: 4px; }
 .dec-gettone {
   display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 8px; vertical-align: 2px;
-  background: var(--app-tenue); color: var(--app-testo); font-size: 13px; font-weight: 600;
+  background: var(--app-tenue); color: var(--app-testo); font-size: 15px; font-weight: 600;
 }
 .dec-etichetta-nota { font-weight: 600; margin-top: 6px; }
 .dec-nota { width: 100%; box-sizing: border-box; min-height: 88px; padding: 10px 12px; border: 2px solid var(--app-bordo-campo); border-radius: 12px; font: inherit; background: var(--app-scheda); color: var(--app-testo); }
 .dec-errore-nota { margin: 0; color: var(--app-errore-testo); font-weight: 600; }
 .dec-comandi { margin-top: 6px; }
 .dec-nota-letta { white-space: pre-line; }
+
+/* Riquadro in Home da PC: la domanda intera, su più righe (schizzo della Home allargata). */
+#dec-home .rie-titolo { white-space: normal; }

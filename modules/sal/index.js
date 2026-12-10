@@ -742,7 +742,7 @@ export function riquadroSospese(dati) {
   if (typeof n !== 'number' || n <= 0) return '';
   return `
     <section class="rie-riquadro" id="sal-sospese-home">
-      <div class="rie-testa"><h2>Righe sospese del SAL <span class="rie-conta">${n}</span></h2></div>
+      <div class="rie-testa"><h2>Righe sospese del SAL · <span class="rie-conta">${n}</span></h2></div>
       <ul class="rie-elenco"><li><a class="rie-riga rie-normale" href="${ROTTA}/sospese" data-attesa="normale">
         <span class="rie-corpo"><span class="rie-titolo">${n === 1 ? '1 riga sospesa aperta' : `${n} righe sospese aperte`}</span>
           ${typeof dati.sospeseFornitori === 'number' && dati.sospeseFornitori > 0 ? `<span class="rie-sotto tenue">di ${dati.sospeseFornitori === 1 ? '1 fornitore' : `${dati.sospeseFornitori} fornitori`}</span>` : ''}</span>
@@ -766,7 +766,8 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   if (zona === 'tocca') {
     el.innerHTML = riquadroRiepilogo({
       id: 'sal-tocca',
-      titolo: dati.supervisiona ? 'Conteggi del SAL da guardare' : 'Conteggi del SAL da validare',
+      // «SAL che toccano a te» (schizzo della Home allargata, Designer 10/12/2026).
+      titolo: 'SAL che toccano a te',
       tutte: `${ROTTA}?stato=${dati.supervisiona ? 'da-guardare' : 'da-validare'}`,
       righe: tocca.map(riga),
       tutteTesto: 'Vedi tutti',

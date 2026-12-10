@@ -16,8 +16,8 @@
 //      righe; Carla non ha la voce né la tessera e su #/decisioni legge «Questo
 //      modulo non è attivo per te.»; l'amministratore ha la voce, col numero 1;
 //   2  elenco di Anna: numeri 5 · 2 · 1; 5 righe dalla più vecchia; la prima
-//      dice «scaduta il …», la riservata il lucchetto e «Riservata: la vedi solo
-//      tu»; «Consigliata: …»; filtro per area con «Tutte 5»; «Decise di
+//      dice «scaduta il …», la riservata il lucchetto e «Riservata» e
+//      basta; «Consigliata: …»; filtro per area con «Tutte 5»; «Decise di
 //      recente · 1» chiuso; nella pagina NON c'è nessuna domanda di Bruno,
 //      dell'amministratore o di nessuno, e i dati arrivati non le contengono;
 //   3  scheda con tre opzioni: la consigliata è la prima, col gettone, e non è
@@ -116,12 +116,12 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
   const registroFunzioni = [];
   const risposteDecisioni = [];
   const acc = creaAccesso({ identita, token: TOKEN });
+  flow.stato.decisioni = async dati => {
+    const r = await dec.gestisci(dati, { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) });
+    risposteDecisioni.push({ azione: dati && dati.azione, corpo: r.corpo });
+    return r;
+  };
   flow.stato.risposte = async (dati, _n, url) => {
-    if (url.startsWith('/decisioni')) {
-      const r = await dec.gestisci(dati, { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) });
-      risposteDecisioni.push({ azione: dati && dati.azione, corpo: r.corpo });
-      return r;
-    }
     if (url.startsWith('/accesso')) return acc.gestisci(dati);
     if (url.startsWith('/magazzino')) return { stato: 200, corpo: { esito: 'ok', cantieri: [], bolle: [], ordini: [], carichi: [], letto: new Date().toISOString() } };
     if (url.startsWith('/sal')) return { stato: 403, corpo: { esito: 'modulo_spento', modulo: 'sal' } };
@@ -192,7 +192,10 @@ module.exports = {
     const riqA = await aspetta(a, () => Boolean(document.querySelector('#dec-home')));
     const primo = await a.$eval('.home-colonna-tocca', c => { const r = [...c.querySelectorAll('.in-cima')].find(x => x.innerHTML.trim()); return r ? r.dataset.modulo : ''; }).catch(() => '');
     registro.controlla('in Home il riquadro «Decisioni da prendere» è il primo della colonna', riqA && primo === 'decisioni', primo);
-    registro.controlla('titolo e 5 righe', /Decisioni da prendere\s*5/.test(await testo(a, '#dec-home .rie-testa')) && await conta(a, '#dec-home .rie-riga') === 5, await testo(a, '#dec-home .rie-testa'));
+    registro.controlla('titolo e 5 righe', /^Decisioni da prendere · 5$/.test(await testo(a, '#dec-home .rie-testa')) && await conta(a, '#dec-home .rie-riga') === 5, await testo(a, '#dec-home .rie-testa'));
+    const righeHome = await a.$$eval('#dec-home .rie-riga', x => x.map(e => ({ attesa: (e.querySelector('.rie-attesa') || {}).innerText || '', livello: e.dataset.attesa, testo: e.innerText })));
+    registro.controlla('in Home la scadenza: la prima «⚠ scaduta …» in ambra, la riservata «entro …» col lucchetto e «Riservata»', /^⚠ scaduta (il |l')\d\d\/\d\d$/.test(righeHome[0].attesa) && righeHome[0].livello === 'attenzione' && /^entro (il |l')/.test(righeHome[1].attesa) && /Riservata/.test(righeHome[1].testo) && await conta(a, '#dec-home .rie-lucchetto') === 1, JSON.stringify(righeHome.map(r => r.attesa)));
+    registro.controlla('in Home senza scadenza l\'età («da 3 giorni»), sopra area · argomento, «Vedi tutte» anche con 5 righe', righeHome[2].attesa === 'da 3 giorni' && /^Magazzino · Ringhiere/.test(righeHome[1].testo) && (await testo(a, '#dec-home .rie-tutte')).trim() === 'Vedi tutte');
 
     await vai(C, '#/home', '.griglia-moduli');
     await C.pagina.waitForTimeout(2500);
@@ -212,10 +215,10 @@ module.exports = {
     registro.controlla('numeri: 5 da prendere, 2 in scadenza, 1 decisa negli ultimi 7 giorni', numeri.join(' ') === '5 2 1', numeri.join(' '));
     const ids = await a.$$eval('#dec-aperte .dec-riga', x => x.map(e => Number(e.dataset.id)));
     registro.controlla('5 righe dalla più vecchia', ids.join(',') === '8,1,10,2,9', ids.join(','));
-    registro.controlla('la più vecchia dice «scaduta il …»', /^⚠?\s*scaduta il \d\d\/\d\d$/.test((await testo(a, '#dec-aperte .dec-riga[data-id="8"] .dec-quando')).trim()), await testo(a, '#dec-aperte .dec-riga[data-id="8"] .dec-quando'));
-    registro.controlla('quella senza scadenza dice i giorni («3 giorni», «oggi»)', (await testo(a, '.dec-riga[data-id="10"] .dec-quando')).trim() === '3 giorni' && (await testo(a, '.dec-riga[data-id="9"] .dec-quando')).trim() === 'oggi');
+    registro.controlla('la più vecchia dice «scaduta il …»', /^⚠?\s*scaduta (il |l')\d\d\/\d\d$/.test((await testo(a, '#dec-aperte .dec-riga[data-id="8"] .dec-quando')).trim()), await testo(a, '#dec-aperte .dec-riga[data-id="8"] .dec-quando'));
+    registro.controlla('quella senza scadenza dice i giorni come in Home («da 3 giorni», «da oggi»)', (await testo(a, '.dec-riga[data-id="10"] .dec-quando')).trim() === 'da 3 giorni' && (await testo(a, '.dec-riga[data-id="9"] .dec-quando')).trim() === 'da oggi');
     const r1 = await testo(a, '.dec-riga[data-id="1"]');
-    registro.controlla('la riservata col lucchetto e «Riservata: la vedi solo tu»', /Riservata: la vedi solo tu/.test(r1) && await conta(a, '.dec-riga[data-id="1"] .dec-lucchetto') === 1, r1);
+    registro.controlla('la riservata col lucchetto e la parola «Riservata», niente altro', /(^|\n)Riservata$/m.test(r1) && !/la vedi|la vedete/.test(r1) && await conta(a, '.dec-riga[data-id="1"] .dec-lucchetto') === 1, r1);
     registro.controlla('«Consigliata: Fornitore di prova 001» e la domanda intera', /Consigliata: Fornitore di prova 001/.test(r1) && /della scala B\?/.test(r1));
     registro.controlla('filtro per area con «Tutte 5»', /Tutte\s*5/.test(await testo(a, '.dec-area-scheda[data-area=""]')));
     await a.click('.dec-area-scheda[data-area="SAL"]');
@@ -235,16 +238,17 @@ module.exports = {
     await vai(A, '#/decisioni/scheda?id=1', '#dec-opzioni');
     const ops = await a.$$eval('#dec-opzioni .dec-opzione', x => x.map(e => ({ n: e.dataset.n, t: e.innerText })));
     registro.controlla('4 righe: la consigliata per prima, poi le altre, poi «Altro: scrivo io»', ops.length === 4 && ops[0].n === '1' && ops[3].n === '0' && /Altro: scrivo io/.test(ops[3].t), JSON.stringify(ops.map(o => o.n)));
-    registro.controlla('la consigliata ha il gettone «Consigliata» e «Perché: …»', /Consigliata/.test(ops[0].t) && /Perché: Costa meno/.test(ops[0].t));
+    registro.controlla('la consigliata ha il gettone «Consigliata» e «Perché: …»', /Consigliata/.test(ops[0].t) && /Perché: costa meno/.test(ops[0].t));
     registro.controlla('«Se scegli questa: …» sotto le opzioni', /Se scegli questa: si ordina oggi, consegna fra tre settimane/.test(ops[0].t) && /Se scegli questa: si ordina oggi, consegna fra dieci giorni/.test(ops[1].t));
     registro.controlla('nessuna opzione parte scelta, «Invia la risposta» spento', await conta(a, 'input[name="dec-scelta"]:checked') === 0 && await a.$eval('#dec-invia', b => b.disabled));
-    registro.controlla('«Chiesta il …», «Sblocca: …», riservata', /Chiesta il \d\d\/\d\d\/\d{4}/.test(await testo(a, '.dec-chiesta')) && /Sblocca: L'ordine delle ringhiere/.test(await testo(a, '.dec-scheda')) && /Riservata: la vedi solo tu/.test(await testo(a, '.dec-scheda')));
+    registro.controlla('«Chiesta il …», «Sblocca: …», riservata', /Chiesta (il |l')\d\d\/\d\d\/\d{4}/.test(await testo(a, '.dec-chiesta')) && /Sblocca: l'ordine delle ringhiere/.test(await testo(a, '.dec-scheda')) && /Riservata/.test(await testo(a, '.dec-scheda')));
     registro.controlla('il contesto mostra tre righe e «Leggi tutto»', await a.$eval('#dec-leggi-tutto', b => !b.hidden).catch(() => false));
-    const primaAltro = risposteDecisioni.length;
+    const risposte_ = () => risposteDecisioni.filter(x => x.azione === 'rispondi').length;
+    const primaAltro = risposte_();
     await a.click('.dec-opzione[data-n="0"]');
     registro.controlla('con «Altro» l\'etichetta diventa «Nota per l\'area»', (await testo(a, '#dec-etichetta-nota')).trim() === 'Nota per l\'area');
     await a.click('#dec-invia');
-    registro.controlla('«Altro» senza nota → «Scrivi la risposta nella nota.» e nessuna richiesta', await a.$eval('#dec-errore-nota', x => !x.hidden && x.innerText === 'Scrivi la risposta nella nota.') && risposteDecisioni.length === primaAltro);
+    registro.controlla('«Altro» senza nota → «Scrivi la risposta nella nota.» e nessuna richiesta', await a.$eval('#dec-errore-nota', x => !x.hidden && x.innerText === 'Scrivi la risposta nella nota.') && risposte_() === primaAltro);
 
     // --- 4 Risposta, Annulla, risposta -------------------------------------------------------------
     registro.titolo('4 «Invia la risposta», «Annulla», poi la risposta vera');
@@ -272,7 +276,7 @@ module.exports = {
     const rigaVera = finta.dati.find(x => x.ID === 1);
     registro.controlla('nella lista: Risposta «Fornitore di prova 002», Scelta 2, da Anna', rigaVera.Stato === 'Risposta' && rigaVera.Risposta === 'Fornitore di prova 002' && rigaVera.Scelta === 2 && rigaVera.RispostoDaId === 'anna-prova');
     await vai(A, '#/decisioni', '#dec-recenti');
-    registro.controlla('in «Decise di recente · 2»: «Hai scelto: Fornitore di prova 002 · il …»', /Decise di recente · 2/.test(await testo(a, '#dec-recenti summary')) && /Hai scelto: Fornitore di prova 002 · il \d\d\/\d\d\/\d{4}/.test(await a.$eval('#dec-recenti', d => d.textContent)));
+    registro.controlla('in «Decise di recente · 2»: «Hai scelto: Fornitore di prova 002 · il …»', /Decise di recente · 2/.test(await testo(a, '#dec-recenti summary')) && /Hai scelto: Fornitore di prova 002 · (il |l')\d\d\/\d\d\/\d{4}/.test(await a.$eval('#dec-recenti', d => d.textContent)));
     await vai(A, '#/decisioni/storico', '#dec-storico-elenco');
     registro.controlla('lo storico ha le 3 decise (risposta, ritirata, nuova)', await conta(a, '#dec-storico-elenco .dec-riga') === 3 && /Ritirata dall'area/.test(await testo(a, '#dec-storico-elenco')));
 
@@ -294,7 +298,7 @@ module.exports = {
     registro.controlla('senza «Riprova»', await conta(b, '#dec-riprova-invio') === 0);
     registro.controlla('nella lista resta la risposta di Anna', finta.dati.find(x => x.ID === 2).Risposta === 'Sì, domani');
     await vai(B, '#/decisioni', '#dec-recenti');
-    registro.controlla('per Bruno la riga è fra le decise: «Ha risposto Anna: Sì, domani · il …»', /Ha risposto Anna: Sì, domani · il/.test(await b.$eval('#dec-recenti', d => d.textContent)));
+    registro.controlla('per Bruno la riga è fra le decise: «Ha risposto Anna: Sì, domani · il …»', /Ha risposto Anna: Sì, domani · (il |l')/.test(await b.$eval('#dec-recenti', d => d.textContent)));
 
     // --- 6 Senza rete --------------------------------------------------------------------------
     registro.titolo('6 Senza rete: «Risposta non inviata», poi «Riprova»');
