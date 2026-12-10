@@ -32,7 +32,8 @@ const e = scappaHtml;
 
 export const TESTI_CENTRO = {
   // «tutti i fornitori»: le celle contano i conteggi di tutti; sotto il numero
-  // «N per te» quando non coincide (Francesco, 10/12/2026 alle 19:3x).
+  // «N per te» quando non coincide (Francesco, 10/12/2026 alle 19:3x); «0 per te»
+  // non si scrive (master, voce «SAL da PC»).
   giro: 'Giro dei conteggi · tutti i fornitori',
   perTe: n => `${n} per te`,
   // «aggiornato»: l'ora viene dai conteggi, non dalla fine del giro (Designer, 10/12 11:53).
@@ -162,10 +163,15 @@ export function partiDelCentro(dati, lavorabili, idPersona = '') {
   };
   // «N per te» (0.65.0): gli stessi conteggi, solo quelli della persona (la
   // regola `mio` di «Da fare per te»: per chi supervisiona i non ancora girati
-  // e i girati a sé; per gli altri tutto il loro elenco).
+  // e i girati a sé; per gli altri tutto il loro elenco). «Serve una tua
+  // verifica» e «Da approvare» contano come i due gruppi di «Da fare per te»,
+  // sospesi compresi: lo stesso nome nella stessa pagina dà lo stesso numero
+  // (Designer, 10/12/2026 alle 20:09).
   const miei = conteggi.filter(mio);
+  const inVerifica = daValidare.filter(c => statoApp(c) === 'verifica').length;
   const celleMie = {
-    nuovo: conta('nuovo', miei), verifica: conta('verifica', miei), 'da-approvare': conta('da-approvare', miei), approvato: conta('approvato', miei),
+    nuovo: conta('nuovo', miei), verifica: inVerifica + sospesi.length,
+    'da-approvare': daValidare.length - inVerifica, approvato: conta('approvato', miei),
   };
   const giri = conteggi.map(c => c.ultimoGiro).filter(x => Number.isFinite(Date.parse(x))).sort();
   return { daValidare, bozze, sospesi, celle, celleMie, ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando };
@@ -265,7 +271,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     const cella = (id, n, href, azione) => {
       const mie = p.celleMie[id];
       return `<a class="sal-cella" href="${href}" data-cella="${id}">
-      <span class="sal-cella-nome">${e(TESTI_CENTRO.celle[id])}</span><b class="sal-cifra${azione && n > 0 ? ' sal-cifra-azione' : ''}">${n}</b>${mie !== n ? `<span class="sal-per-te">${e(TESTI_CENTRO.perTe(mie))}</span>` : ''}</a>`;
+      <span class="sal-cella-nome">${e(TESTI_CENTRO.celle[id])}</span><b class="sal-cifra${azione && n > 0 ? ' sal-cifra-azione' : ''}">${n}</b>${mie !== n && mie > 0 ? `<span class="sal-per-te">${e(TESTI_CENTRO.perTe(mie))}</span>` : ''}</a>`;
     };
     const quando = quandoGiro(p.ultimoGiro, a.dataOraIt);
     return `<section class="sal-scheda sal-pad sal-giro" id="sal-giro" aria-labelledby="sal-giro-titolo">

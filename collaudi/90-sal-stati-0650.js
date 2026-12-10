@@ -277,6 +277,9 @@ module.exports = {
         { ...base, chiave: 'k1', daGuardare: true, girati: [] },
         { ...base, chiave: 'k2', daGuardare: false, girati: [{ idPersona: 'io' }] },
         { ...base, chiave: 'k3', daGuardare: false, girati: [{ idPersona: 'altro' }] },
+        // Un conteggio fermo in attesa di una decisione: sta nel gruppo «Serve una
+        // tua verifica» di tutti, quindi conta anche nel «per te».
+        { ...base, chiave: 'k4', stato: 'Sospeso', daGuardare: false, girati: [{ idPersona: 'altro' }] },
       ];
       const sup = c.partiDelCentro({ supervisiona: true, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
       const lav = c.partiDelCentro({ supervisiona: false, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
@@ -294,7 +297,7 @@ module.exports = {
         giallo: idx.PAROLE_ESITO.Giallo, registro: reg.TESTI.esitoRiga.Giallo, titolo: c.TESTI_CENTRO.giro, sezione: c.TESTI_CENTRO.daRivedere,
       };
     });
-    registro.controlla('chi supervisiona: 3 di tutti, «2 per te» (il non girato e il girato a sé)', regoleNuove.sup.tutti === 3 && regoleNuove.sup.miei === 2, JSON.stringify(regoleNuove.sup));
+    registro.controlla('chi supervisiona: 4 di tutti, «3 per te» (il non girato, il girato a sé e il fermo, come il gruppo)', regoleNuove.sup.tutti === 4 && regoleNuove.sup.miei === 3, JSON.stringify(regoleNuove.sup));
     registro.controlla('chi lavora: il suo numero coincide col totale', regoleNuove.lav.tutti === regoleNuove.lav.miei, JSON.stringify(regoleNuove.lav));
     registro.controlla('«Pronti da inviare»: fuori l\'inviato e quello della storia; niente con la posta non letta o l\'invio spento',
       regoleNuove.pronti === 'b,d' && regoleNuove.postaNonLetta === 0 && regoleNuove.spento === 0, JSON.stringify(regoleNuove));

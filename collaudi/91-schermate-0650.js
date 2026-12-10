@@ -266,6 +266,13 @@ module.exports = {
           const conPerTe = perTe.filter(x => x.t);
           registro.controlla(`${dove}: «N per te» dove il numero della persona è diverso, 15 px in app-testo-2`, conPerTe.length >= 1
             && conPerTe.every(x => /^\d+ per te$/.test(x.t) && parseInt(x.t, 10) !== x.n && x.px === '15px' && x.colore === testo2), JSON.stringify(perTe));
+          // Lo stesso nome nella stessa pagina dà lo stesso numero (Designer, 20:09);
+          // «0 per te» non si scrive.
+          const cellaVer = perTe.find(x => x.cella === 'verifica') || {};
+          const gruppoVer = (await testo(p, '#sal-centro-verifica')).trim();
+          const mieVer = cellaVer.t ? parseInt(cellaVer.t, 10) : cellaVer.n;
+          registro.controlla(`${dove}: «Serve una tua verifica» per te uguale al gruppo di «Da fare per te»`, gruppoVer === `Serve una tua verifica · ${mieVer}`, `${JSON.stringify(cellaVer)} | ${gruppoVer}`);
+          registro.controlla(`${dove}: nessun «0 per te»`, perTe.every(x => x.t !== '0 per te'), JSON.stringify(perTe));
           registro.controlla(`${dove}: a destra «Pronti da inviare · 2»`, (await testo(p, '#sal-emessi-titolo')).trim() === 'Pronti da inviare · 2', await testo(p, '#sal-emessi-titolo'));
           const pronti = await p.$$eval('#sal-emessi-recenti [data-emesso]', x => x.map(d => d.dataset.emesso));
           registro.controlla(`${dove}: dentro Gamma, con «Invia al fornitore», e Beta 1; niente «Inviato»`, pronti.slice().sort().join(',') === [GAMMA1, BETA1].sort().join(',')
