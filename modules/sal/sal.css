@@ -29,7 +29,7 @@
 .sal-scheda { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; overflow: hidden; }
 .sal-scheda + .sal-scheda, .sal-scheda + .sal-righe-testa { margin-top: 16px; }
 .sal-pad { padding: 16px; }
-.sal-righe > .sal-voce + .sal-voce { border-top: 1px solid var(--app-divisorio); }
+.sal-righe > .sal-voce + .sal-voce, .sal-righe > .sal-emesso-riga + .sal-emesso-riga { border-top: 1px solid var(--app-divisorio); }
 .sal-voce {
   display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; box-sizing: border-box;
   color: var(--app-testo); text-decoration: none;
@@ -216,3 +216,26 @@
 .sal-meta-riga { margin: 6px 0 0; }
 .sal-righe-parole .sal-pallino { white-space: nowrap; }
 .sal-righe-parole { display: flex; flex-direction: column; gap: 2px; }
+/* «Invia al fornitore» (0.63.2): anteprima della mail e stato dell'invio. */
+.sal-comandi.sal-comandi.sal-comandi > .btn + .btn { margin-top: 0; }
+#sal-invio { margin-top: 16px; }
+.sal-anteprima { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.sal-ant-testa { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 15px; }
+.sal-ant-testa dt { color: var(--app-testo-2); }
+.sal-ant-testa dd { margin: 0; overflow-wrap: anywhere; }
+.sal-ant-testo { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; background: var(--app-tenue); border-radius: 12px; }
+.sal-invio-annullabile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; padding: 12px; background: var(--app-tenue); border-radius: 12px; }
+.sal-invio-annullabile .btn { width: auto; margin: 0; }
+.sal-invio-spunta { color: var(--app-ok); font-weight: 700; }
+.sal-invio-riga { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026). */
+.sal-invio-breve { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.sal-invio-segno { font-size: 16px; font-weight: 700; line-height: 1; }
+.sal-invio-ok { color: var(--app-verde-pieno); }
+:root[data-tema="scuro"] .sal-invio-ok { color: var(--app-ok); }
+.sal-invio-errore { color: var(--app-errore-testo); }
+.sal-invio-attesa { color: var(--app-attesa-testo); }
+.sal-invio-neutro, .sal-invio-mai { color: var(--app-testo-2); }
+.sal-voce-invio { padding: 0 16px 12px; }
+/* Stretto ma alto 56, come tutte le zone da toccare (Designer, 10/12/2026 10:46). */
+.sal-manda-riga.sal-manda-riga { width: auto; min-height: 56px; margin: 0; }

@@ -78,8 +78,16 @@ export const STATI_RICHIESTA = ['Nuova', 'Presa', 'Fatta', 'Rifiutata', 'Errore'
 // Responsabile, 10/12/2026): in RichiesteGiroSal Tipo «DecisioneSospeso» con tre
 // colonne nuove. Finché la lista non le ha, la decisione non si scrive: le
 // altre richieste (PreparaBozza) continuano come prima.
-export const TIPI_RICHIESTA = ['PreparaBozza', 'DecisioneSospeso'];
+export const TIPI_RICHIESTA = ['PreparaBozza', 'DecisioneSospeso', 'InviaSal'];
 export const CAMPI_DECISIONE = ['Scelta', 'TestoScelta', 'Nota'];
+// «Manda al fornitore» (dalla 0.63.2; contratto di SAL · Responsabile,
+// 02Passaggi\AppPassaggioModelloMailInviaSalDaSal202612101027Claude.md): sei
+// colonne nuove in SalEmessiSal che scrive il lanciatore, e in RichiesteGiroSal
+// la scelta «InviaSal» di `Tipo` (con `Nota`). Finché non ci sono tutte, le
+// colonne non si leggono e la richiesta non si scrive: il pulsante non compare.
+export const CAMPI_INVIO = ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'];
+export const TIPO_INVIO = 'InviaSal';
+export const ESITI_INVIO = ['Inviato', 'Errore', 'Rifiutato'];
 export const GENERI_SAL =['Lavori', 'Noleggio', 'Finale', 'Svincolo'];
 export const MOTIVI_SENZA_QUANTITA = ['non nel modello', 'modello parziale', 'posizione non certa'];
 export const NON_CERTO = 'N/D';
@@ -174,13 +182,13 @@ export function creaListeSal({
   }
 
   // Le righe di `quale` con `campo` uguale a una delle chiavi, a gruppi.
-  async function perChiavi(quale, campo, chiavi) {
+  async function perChiavi(quale, campo, chiavi, campi = CAMPI[quale]) {
     const uniche = [...new Set(chiavi.map(String))];
     const righe = [];
     let troncato = false;
     for (let i = 0; i < uniche.length; i += CHIAVI_PER_FILTRO) {
       const gruppo = uniche.slice(i, i + CHIAVI_PER_FILTRO);
-      const r = await tutte(quale, { filtro: gruppo.map(k => `(${campo} eq ${odata(k)})`).join(' or ') });
+      const r = await tutte(quale, { filtro: gruppo.map(k => `(${campo} eq ${odata(k)})`).join(' or '), campi });
       // Un filtro che la lista ignorasse non deve portare righe d'altri.
       righe.push(...r.righe.filter(x => gruppo.includes(String(x[campo] || ''))));
       troncato = troncato || r.troncato;
@@ -229,8 +237,12 @@ export function creaListeSal({
       return { aperte: righe.length, fornitori: new Set(righe.map(x => String(x.Fornitore || ''))).size };
     },
     sospesePer: chiavi => perChiavi('sospese', 'ChiaveConteggio', chiavi),
-    salEmessi: () => tutte('emessi'),
-    emessiPer: chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi),
+    // Dalla 0.63.2 con le colonne dell'invio, se la lista le ha già.
+    salEmessi: async () => tutte('emessi', { campi: await campiEmessi() }),
+    emessiPer: async chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi, await campiEmessi()),
+    emessoDi: async id => (await perChiavi('emessi', 'Title', [id], await campiEmessi())).righe[0] || null,
+    // Le richieste d'invio dei SAL emessi (Tipo «InviaSal»), le più recenti.
+    richiesteInvio: () => tutte('richieste', { filtro: `Tipo eq ${odata(TIPO_INVIO)}` }),
     scriviValidazione: campi => scrivi('validazioni', campi),
     scriviRichiesta: campi => scrivi('richieste', campi),
     // RichiesteGiroSal ha già le colonne della decisione dei Sospeso?
@@ -238,5 +250,34 @@ export function creaListeSal({
       await controllaCampi('richieste');
       return CAMPI_DECISIONE.every(x => campiLetti.richieste.presenti.has(x));
     },
+    // «Manda al fornitore» si può chiedere? (dalla 0.63.2) Le sei colonne in
+    // SalEmessiSal, `Nota` in RichiesteGiroSal e la scelta «InviaSal» di `Tipo`.
+    invioAttivo,
   };
+
+  async function campiEmessi() {
+    await controllaCampi('emessi');
+    return [...CAMPI.emessi, ...CAMPI_INVIO.filter(x => campiLetti.emessi.presenti.has(x))];
+  }
+
+  // Le scelte di `Tipo` si rileggono con le colonne (ogni 10 minuti).
+  async function invioAttivo() {
+    await controllaCampi('emessi');
+    await controllaCampi('richieste');
+    if (!CAMPI_INVIO.every(x => campiLetti.emessi.presenti.has(x)) || !campiLetti.richieste.presenti.has('Nota')) return false;
+    const c = campiLetti.richieste;
+    if (c.sceltaInvio === undefined) {
+      let r;
+      try {
+        r = await chiama(`${base('richieste')}/fields?$select=InternalName,Choices&$filter=${encodeURIComponent("InternalName eq 'Tipo'")}`);
+      } catch (e) {
+        if (e && typeof e === 'object') e.lista = 'richieste';
+        throw e;
+      }
+      const campo = ((r && r.value) || []).find(x => x.InternalName === 'Tipo');
+      const scelte = campo && campo.Choices ? (Array.isArray(campo.Choices) ? campo.Choices : campo.Choices.results || []) : [];
+      c.sceltaInvio = scelte.includes(TIPO_INVIO);
+    }
+    return c.sceltaInvio;
+  }
 }
