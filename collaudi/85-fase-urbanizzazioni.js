@@ -51,10 +51,14 @@ module.exports = {
       await pagina.selectOption('#commessa', codice);
       await aiuto.attendiMarcatore(pagina, m => m.startsWith(`${codice}|`), `menù rifatto per ${codice}`);
     };
-    const aspettaArrivo = async prima => {
+    // La prima richiesta arrivata dopo `prima` che è un invio di foto (e che
+    // soddisfa `cerca`): il flow riceve anche richieste di sottofondo, e
+    // prendere l'ultima arrivata a volte dava una di quelle (corr = {}).
+    const aspettaArrivo = async (prima, cerca = () => true) => {
+      const trova = () => flow.stato.ricevuti.slice(prima).find(r => r && typeof r.nomeFile === 'string' && cerca(r));
       const fine = Date.now() + 90000;
-      while (flow.stato.ricevuti.length === prima && Date.now() < fine) await new Promise(r => setTimeout(r, 300));
-      return flow.stato.ricevuti[flow.stato.ricevuti.length - 1];
+      while (!trova() && Date.now() < fine) await new Promise(r => setTimeout(r, 300));
+      return trova();
     };
 
     registro.titolo('SNU: lotto, poi fase');
@@ -109,7 +113,7 @@ module.exports = {
     await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled, 'Manda corretta acceso', 10000);
     const prima3 = flow.stato.ricevuti.length;
     await pagina.click('#r-manda');
-    const corr = await aspettaArrivo(prima3);
+    const corr = await aspettaArrivo(prima3, r => Boolean(r.correggeIdClient));
     registro.controlla('la correzione arriva con Lotto2 · Marciapiedi e dice quale foto corregge',
       corr && corr.fase === 'Lotto2' && corr.faseLotto === 'Marciapiedi' && corr.correggeIdClient === snu.idClient,
       JSON.stringify(corr && { fase: corr.fase, faseLotto: corr.faseLotto, corregge: corr.correggeIdClient }));
