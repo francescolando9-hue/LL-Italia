@@ -1,6 +1,6 @@
 // Bootstrap della shell: registro moduli, rotte, service worker.
 import {
-  avviaRouter, registraRotta, naviga, ridisegnaRotta, impostaGuardia,
+  avviaRouter, registraRotta, naviga, ridisegnaRotta, impostaGuardia, mettiIndietro, genitoreDi,
 } from './router.js';
 import { vistaRegistrazione, guardiaRegistrazione } from './registrazione.js';
 import { vistaGestione } from './gestione.js';
@@ -18,6 +18,7 @@ import { avviaRicontrolliAccesso, registrato } from './accesso.js';
 import { moduloVisibile, vistaModuloNonAttivo } from './modulo-non-attivo.js';
 import { segnalaNonCollegato } from './non-collegato.js';
 import { segnaTecnici } from './tecnico.js';
+
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
@@ -44,7 +45,12 @@ registraRotta('#/', () => {
 });
 registraRotta('#/home', el => vistaHome(el, moduli));
 registraRotta('#/benvenuto', vistaBenvenuto);
-registraRotta('#/impostazioni', el => vistaImpostazioniApp(el, moduli));
+// Titolo di pagina anche per le Impostazioni (0.63.1, G6; testo del Designer).
+registraRotta('#/impostazioni', el => {
+  el.dataset.titolo = 'Impostazioni';
+  vistaImpostazioniApp(el, moduli);
+  mettiTitoloPagina(el);
+});
 // I numeri della pagina li dichiarano i moduli: la shell passa il registro.
 registraRotta('#/informazioni', el => vistaInformazioni(el, moduli));
 // Il QR di configurazione completo (dalla 0.46.0): un link con le impostazioni
@@ -98,8 +104,26 @@ function mettiTitoloPagina(el) {
   h1.textContent = titolo;
   el.prepend(h1);
 }
-new MutationObserver(() => mettiTitoloPagina(document.getElementById('vista')))
+// «Indietro» (0.63.1) va sopra il titolo: si rimette dopo di lui.
+function mettiTestaPagina(el) {
+  segnaPagina();
+  mettiTitoloPagina(el);
+  mettiIndietro(el);
+}
+new MutationObserver(() => mettiTestaPagina(document.getElementById('vista')))
   .observe(document.getElementById('vista'), { childList: true });
+
+// La testata del telefono (0.63.1, Designer §2.4): nella Home il segno con la
+// scritta «LL Italia»; fuori dalla Home il segno solo, poi «Home» e
+// «Impostazioni». Lo dice alla CSS l'attributo su <body>.
+function segnaPagina() {
+  const percorso = (location.hash || '#/').split('?')[0];
+  document.body.dataset.home = ['', '#', '#/', '#/home', '#/benvenuto'].includes(percorso) ? 'si' : 'no';
+}
+window.addEventListener('hashchange', segnaPagina);
+segnaPagina();
+// Rotellina sui pulsanti che aspettano (0.63.1, G4).
+avviaRotelline();
 
 // Una volta all'avvio, senza aspettare e senza insistere (dalla 0.46.0).
 chiediMemoriaPersistente();
@@ -110,7 +134,9 @@ segnaTecnici();
 // una chiave: dalla 0.62.1 all'apertura, al ritorno in primo piano e ogni 2
 // minuti. (Il ricontrollo parte qui sotto, dopo la barra.)
 
-avviaRouter(document.getElementById('vista'));
+avviaRouter(document.getElementById('vista'), { genitoreDi });
+mettiIndietro(document.getElementById('vista'));
+segnaPagina();
 
 // Barra laterale dei moduli (0.53.0): si disegna sempre, ma si vede solo da 1024 px.
 const barra = montaBarraModuli(document.getElementById('barra-moduli'), moduli);
@@ -213,4 +239,38 @@ function mostraAvvisoAggiornamento() {
   `;
   barra.querySelector('button').addEventListener('click', () => location.reload());
   document.body.appendChild(barra);
+}
+
+// Rotellina sui pulsanti che aspettano (0.63.1, usabilità, G4; testo e forma
+// del Designer, ritorno del 09/12/2026 alle 23:55: «il testo resta, con la
+// rotellina accanto, a sinistra del testo»; per chi legge lo schermo «in corso»).
+//
+// I moduli spengono già il pulsante mentre aspettano la risposta (non si preme
+// due volte), ma un pulsante spento non dice che sta lavorando. Qui la shell lo
+// riconosce da sola, senza toccare i moduli: un pulsante toccato che subito
+// dopo il tocco è spento sta aspettando. Gli si mette `aria-busy`, che disegna
+// la rotellina (core/ui.css), e lo si toglie appena si riaccende o sparisce.
+const IN_ATTESA = 'aria-busy';
+
+function seguiPulsante(pulsante) {
+  pulsante.setAttribute(IN_ATTESA, 'true');
+  const osserva = new MutationObserver(() => {
+    if (!pulsante.disabled || !pulsante.isConnected) {
+      pulsante.removeAttribute(IN_ATTESA);
+      osserva.disconnect();
+    }
+  });
+  osserva.observe(pulsante, { attributes: true, attributeFilter: ['disabled'] });
+}
+
+function avviaRotelline(radice = document) {
+  radice.addEventListener('click', evento => {
+    const pulsante = evento.target instanceof Element ? evento.target.closest('button.btn') : null;
+    if (!pulsante || pulsante.disabled) return;
+    // Il gestore del modulo spegne il pulsante nel suo primo tratto sincrono
+    // (prima del primo await): lo si guarda appena dopo.
+    setTimeout(() => {
+      if (pulsante.isConnected && pulsante.disabled && !pulsante.hasAttribute(IN_ATTESA)) seguiPulsante(pulsante);
+    }, 0);
+  }, true);
 }

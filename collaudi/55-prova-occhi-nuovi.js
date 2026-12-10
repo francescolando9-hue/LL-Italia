@@ -771,8 +771,11 @@ module.exports = {
     };
     for (const rotta of ['#/bolle', '#/foto']) {
       const tel = await leggiAggiunta(n, rotta);
-      registro.controlla(`B2/B3 ${rotta} al telefono: niente «Altri modi…», «Usa la fotocamera» e «Scegli dalla galleria»`,
-        !tel.altri && /Scegli dalla galleria$/.test(tel.galleria) && /^\S+ Usa la fotocamera$/.test(tel.telefonoTesto), JSON.stringify(tel));
+      // Dalla 0.63.1 (Designer 09/12/2026 23:55, §2.5) «Usa la fotocamera» non sta
+      // più nel riquadro: compare solo nell'avviso d'errore della fotocamera
+      // (collaudo 78).
+      registro.controlla(`B2/B3 ${rotta} al telefono: niente «Altri modi…», «Scegli dalla galleria», e «Usa la fotocamera» non nel riquadro`,
+        !tel.altri && /Scegli dalla galleria$/.test(tel.galleria) && !tel.telefono, JSON.stringify(tel));
     }
     // B8 da PC, con e senza fotocamera: l'elenco dei dispositivi si finge prima che la pagina parta.
     const finto = conVideo => `(() => { const md = navigator.mediaDevices; if (md) md.enumerateDevices = async () => ${conVideo ? "[{ kind: 'audioinput' }, { kind: 'videoinput' }]" : "[{ kind: 'audioinput' }]"}; })()`;

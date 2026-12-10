@@ -597,6 +597,8 @@ module.exports = {
       await d.waitForSelector('.griglia-moduli');
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni`);
       await d.waitForSelector('#segn-rifiutati');
+      // Dalla 0.63.1 «Non accettati» è una riga chiusa che si apre al tocco (S4).
+      await d.click('#segn-rifiutati > summary');
       const rifiutati = await d.innerText('#segn-rifiutati');
       const dopoRifiuto = flow.stato.ricevuti.slice(richiestePrimaRifiuto).filter(x => x && x.azione);
       const chiusuraRifiutata = dopoRifiuto.find(x => x.azione === 'passaggio');
@@ -673,6 +675,7 @@ module.exports = {
       await d.waitForSelector('.griglia-moduli');
       await d.goto(`${app.indirizzo}/index.html#/segnalazioni`);
       await d.waitForSelector('#segn-rifiutati');
+      if (!(await d.$eval('#segn-rifiutati', x => x.open))) await d.click('#segn-rifiutati > summary');
       await d.click(`[data-togli="${idRifiutato}"]`);
       await d.waitForTimeout(300);
       const dopoTogli = await d.evaluate(async idP => (await import('./modules/segnalazioni/coda.js')).elenca()

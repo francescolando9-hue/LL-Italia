@@ -843,6 +843,11 @@ module.exports = {
     const leggiConferma = async () => {
       await F.pagina.goto(app.indirizzo + '/index.html#/home');
       await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
+      // Dalla 0.63.1 il router scrive nella voce della storia quante pagine ci
+      // sono sotto (core/router.js): si ricarica dopo che l'ha scritto, come
+      // succede a mano. Ricaricando nello stesso istante del cambio di #,
+      // Chromium può ricaricare la voce di prima (la Home).
+      await F.pagina.waitForFunction(() => location.hash === '#/gestione' && history.state && Number.isInteger(history.state.n), null, { timeout: 10000 });
       await F.pagina.reload();
       await F.pagina.waitForSelector('[data-solo="acceso"]', { timeout: 20000 });
       await F.pagina.click('[data-solo="acceso"]');

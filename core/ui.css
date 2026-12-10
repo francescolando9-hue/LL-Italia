@@ -152,18 +152,21 @@ strong, b, h1, h2, h3, h4, th { font-weight: 600; }
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: var(--app-testo-2);
+  /* 0.63.1 (Designer §2.2): le voci non scelte in app-testo, non grigie. */
+  color: var(--app-testo);
   font: inherit;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
 }
+/* La voce scelta piena app-azione col testo bianco (0.63.1, Designer §2.2:
+   10,7:1 in chiaro, 6,1:1 in scuro), senza ombra. */
 .segmenti > [aria-current="page"], .segmenti > [aria-pressed="true"], .segmenti > [aria-selected="true"] {
-  background: var(--app-scheda);
-  color: var(--app-testo);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--app-testo) 14%, transparent);
+  background: var(--app-azione);
+  color: var(--app-bianco);
+  font-weight: 600;
 }
 .segmenti .segmenti-numero { font-weight: 400; }
 @media (max-width: 1023.98px) {
@@ -255,15 +258,34 @@ strong, b, h1, h2, h3, h4, th { font-weight: 600; }
   text-overflow: ellipsis;
 }
 
-.ingranaggio {
-  display: flex;
+/* Comandi della testata (0.63.1, Designer 09/12/2026 23:55 §2.4): ognuno con la
+   sua parola. Al telefono fuori dalla Home «Home» e «Impostazioni» e il segno
+   «LL» senza la scritta; nella Home e da PC solo «Impostazioni». Alti 56 come
+   ogni zona da toccare (regola fissa del Designer), come il vecchio ingranaggio. */
+.comando-testata {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
+  gap: 6px;
+  min-height: 56px;
+  padding: 0 8px;
+  border-radius: 10px;
   color: var(--app-bianco);
   text-decoration: none;
-  font-size: 1.5rem;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+.comando-testata:focus-visible { outline: 2px solid var(--app-bianco); outline-offset: 2px; }
+.icona-ingranaggio { font-size: 22px; line-height: 1; }
+.vai-home { display: none; }
+@media (max-width: 1023.98px) {
+  body[data-home="no"] .titolo-app { visibility: hidden; }
+  body[data-home="no"] .vai-home { display: inline-flex; }
+  .testata-riga { gap: 8px; }
+}
+@media (max-width: 374.98px) {
+  .comando-testata { padding: 0 6px; gap: 4px; }
 }
 
 /* Contenitore delle viste */
@@ -1150,3 +1172,62 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .rq-fantasma .rq-maniglia { margin: 0; }
 .rq-fantasma p { margin: 8px 8px 4px; font-size: 15px; color: var(--app-testo-2); }
 @media (max-width: 1023.98px) { .rq-comandi { display: none; } }
+
+/* --- Usabilità 0.63.1 (consegna 0.63.1, aggiunta delle 23:45; scelte del
+   Designer, ritorno del 09/12/2026 alle 23:55) ------------------------------ */
+
+/* «Indietro» (§2.1): secondario col bordo, sopra il titolo della pagina,
+   allineato a sinistra col titolo; alto 56 come ogni zona da toccare (regola
+   fissa del Designer, anche da PC: lo controllano i collaudi 44 e 53). La freccia è
+   un'icona di 16 col tratto delle altre. Lo mette la shell (core/router.js). */
+.barra-indietro { margin: 0 4px 12px; }
+.btn.btn-indietro {
+  display: inline-flex;
+  width: auto;
+  min-height: 56px;
+  gap: 6px;
+  padding: 6px 16px 6px 12px;
+  font-size: 15px;
+  background: var(--app-scheda);
+  color: var(--app-azione);
+  border: 1.5px solid var(--app-bordo-azione);
+}
+:root[data-tema="scuro"] .btn.btn-indietro { color: var(--app-bordo-azione); }
+.icona-indietro { flex: none; }
+@media (min-width: 1024px) {
+  .barra-indietro { margin: 0 0 12px; }
+}
+
+/* Rotellina sul pulsante che aspetta (G4): a sinistra del testo, dentro
+   l'imbottitura, così il pulsante non cambia larghezza. La mette la shell
+   (`aria-busy`, core/app.js). Per chi legge lo schermo: «in corso». */
+.btn[aria-busy="true"] { position: relative; }
+.btn[aria-busy="true"]::before {
+  content: "" / "in corso";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: rotellina 0.8s linear infinite;
+}
+@keyframes rotellina { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .btn[aria-busy="true"]::before { animation-duration: 2.4s; }
+}
+
+/* Pulsanti pieni nel colore dell'esito (§2.3), testo al contrasto più alto:
+   in chiaro verde dei pieni col bianco (5,4:1), app-attesa con app-testo
+   (5,0:1), app-errore col bianco (5,0:1); in scuro i tre col fondo pagina
+   scuro, app-pagina (contrasto ancora più alto). Solo gettoni, niente colori
+   scritti (collaudo 44). Classi comuni: `.btn-esito-ok`, `.btn-esito-attesa`,
+   `.btn-esito-errore` (le usa anche il SAL). */
+.btn.btn-esito-ok { background: var(--app-verde-pieno); border: 1.5px solid var(--app-verde-pieno); color: var(--app-bianco); }
+.btn.btn-esito-attesa { background: var(--app-attesa); border: 1.5px solid var(--app-attesa); color: var(--app-testo); }
+.btn.btn-esito-errore { background: var(--app-errore); border: 1.5px solid var(--app-errore); color: var(--app-bianco); }
+:root[data-tema="scuro"] .btn.btn-esito-ok { background: var(--app-ok); border-color: var(--app-ok); }
+:root[data-tema="scuro"] .btn.btn-esito-ok, :root[data-tema="scuro"] .btn.btn-esito-attesa, :root[data-tema="scuro"] .btn.btn-esito-errore { color: var(--app-pagina); }

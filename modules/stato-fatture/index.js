@@ -40,8 +40,25 @@ const RICONTROLLO_MS = 5 * 60 * 1000;
 // o con l'indietro del browser — la ricerca si rifà con gli stessi filtri. Le
 // risposte non si tengono (niente copie): si richiedono. Ricaricando la pagina
 // si riparte dal modulo vuoto.
+// Dalla 0.63.1 (usabilità, F1) i filtri stanno anche nell'indirizzo
+// (`#/stato-fatture?cantiere=…&stato=…&fornitore=…`): ricaricando, o tornando
+// con l'indietro da un'altra pagina, i risultati si rifanno. Solo i filtri,
+// mai le risposte; i parametri restano dentro l'hash e non vanno al server.
 let ultimaRicerca = null;
-const ricorda = filtri => { ultimaRicerca = filtri ? { ...filtri } : null; };
+const CAMPI_RICERCA = ['cantiere', 'stato', 'fornitore'];
+const ricorda = filtri => {
+  ultimaRicerca = filtri ? { ...filtri } : null;
+  if (!filtri || !/^#\/stato-fatture(\?|$)/.test(location.hash)) return;
+  const q = new URLSearchParams();
+  for (const k of CAMPI_RICERCA) if (filtri[k]) q.set(k, filtri[k]);
+  history.replaceState(history.state, '', `${ROTTA}${q.toString() ? `?${q}` : ''}`);
+};
+const filtriDallIndirizzo = parametri => {
+  if (!parametri || typeof parametri.get !== 'function') return null;
+  const f = {};
+  for (const k of CAMPI_RICERCA) { const v = (parametri.get(k) || '').trim(); if (v) f[k] = v; }
+  return Object.keys(f).length ? f : null;
+};
 // Solo tornando dalla scheda: chi riapre lo Stato fatture dalla home o dalla
 // barra riparte dal modulo vuoto, come prima (collaudo 42).
 let tornoDallaScheda = false;
@@ -188,7 +205,7 @@ const aiuti = () => ({
 // --- Vista principale: decide fra richiesta, ricerca e validazione ----------------
 // `sotto` (dalla 0.60.0): '' la ricerca, 'da-validare' l'elenco delle girate,
 // 'scheda' la scheda della fattura aperta.
-async function vista(el, sotto = '') {
+async function vista(el, sotto = '', parametri = null) {
   assicuraStile();
   const manca = disponibile();
   if (manca) {
@@ -237,7 +254,7 @@ async function vista(el, sotto = '') {
     return;
   }
   if (s.abilitato) {
-    vistaRicerca(el, s.risposta, { filtri: tornoDallaScheda ? ultimaRicerca : null });
+    vistaRicerca(el, s.risposta, { filtri: (tornoDallaScheda ? ultimaRicerca : null) || filtriDallIndirizzo(parametri) });
     tornoDallaScheda = false;
     return;
   }
@@ -344,7 +361,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
 
   // --- Lo stato «risultati»
   const disegnaRighe = righe => righe.map(r => `
-    <article class="sf-riga">
+    <article class="sf-riga${amministra && r.chiave ? ' sf-riga-tocca' : ''}"${amministra && r.chiave ? ` data-chiave="${scappaHtml(r.chiave)}"` : ''}>
       <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
@@ -410,6 +427,15 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       for (const b of el.querySelectorAll('.sf-apri-scheda:not([data-collegato])')) {
         b.dataset.collegato = '1';
         b.addEventListener('click', () => apriDallaRicerca(b.dataset.chiave));
+      }
+      // La riga intera apre la scheda (0.63.1, usabilità F2); i comandi dentro
+      // la riga («Apri la fattura») fanno la loro cosa.
+      for (const riga of el.querySelectorAll('.sf-riga-tocca:not([data-collegato])')) {
+        riga.dataset.collegato = '1';
+        riga.addEventListener('click', evento => {
+          if (evento.target.closest('a, button')) return;
+          apriDallaRicerca(riga.dataset.chiave);
+        });
       }
       scriviConteggio(el, mostrate, r.continua);
       el.querySelector('#sf-coda').innerHTML = r.continua
@@ -565,14 +591,14 @@ export default {
   // resta quella con cui la pagina si è aperta finché non la si lascia, come
   // le bozze della 0.53.0.
   registra(registraRotta) {
-    registraRotta(ROTTA, (el, sotto) => {
+    registraRotta(ROTTA, (el, sotto, parametri) => {
       // Dalla 0.57.0 i «Telefoni abilitati» sono il gestionale (specifica
       // identità §6): il vecchio indirizzo porta lì.
       if (sotto === 'telefoni') {
         naviga('#/gestione', true);
         return;
       }
-      vista(el, ['da-validare', 'scheda'].includes(sotto) ? sotto : '');
+      vista(el, ['da-validare', 'scheda'].includes(sotto) ? sotto : '', parametri);
     });
     ricontrollaAllAvvio();
   },

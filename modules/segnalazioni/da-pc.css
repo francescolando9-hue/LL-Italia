@@ -28,7 +28,10 @@
     background: var(--app-scheda);
     border-bottom: 1px solid var(--app-divisorio);
   }
-  .pc-testa-riga { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  /* 0.63.1 (S1): a 1920 l'elenco è largo 410–460 e «＋ Nuova segnalazione» non ci
+     stava accanto ai due filtri: usciva tagliato. Va a capo e prende la riga intera. */
+  .pc-testa-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .pc-testa-riga #nuova { flex: 1 0 auto; }
   .pc-testa-riga .btn { width: auto; flex: none; font-size: 1rem; padding: 8px 14px; }
   .pc-testa-riga .btn, .pc-testa-riga #nuova { margin: 0; }
   /* «Tocca a te» è un filtro: un secondario alto 56, allineato a «Nuova segnalazione»;
