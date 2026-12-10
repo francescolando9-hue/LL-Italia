@@ -31,7 +31,7 @@ import {
 } from './registri.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
-import { vistaRiepilogo, motivoSospeso } from './centro.js';
+import { vistaRiepilogo, motivoSospeso, faseAttivitaDi } from './centro.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -369,6 +369,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
     }
   };
 
+  const grande = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
   const disegna = () => {
     const c = dati.conteggio;
     const sv = dati.supervisiona;
@@ -381,16 +382,19 @@ function scheda(el, chiave, ancora, pc, parametri) {
     // Tutto il SAL nella stessa scheda (Francesco, 10/12): in alto, grandi, le
     // righe da rivedere (gialle e rosse non ancora validate, e le «Da rivedere»);
     // sotto tutte le altre, una riga ciascuna, che si apre al tocco.
-    const grande = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
+    // «grande» sta fuori da disegna: serve anche a rigaHtml (punto 9, 0.65.0).
     const grandi = dati.righe.filter(grande);
     const altre = dati.righe.filter(r => !grande(r));
     const righeFornitore = dati.righe.length === 0
       ? '<section class="sal-scheda"><p class="sal-pad sal-sec">Questo conteggio non ha righe.</p></section>'
       : `${grandi.length ? `<h3 class="sal-sotto-titolo" id="sal-da-rivedere">Da rivedere · ${grandi.length}</h3>${grandi.map(r => rigaHtml(r, validabile)).join('')}`
         : '<p class="sal-sec" id="sal-niente-da-rivedere">Nessuna riga da rivedere.</p>'}
-        ${altre.length ? `<h3 class="sal-sotto-titolo" id="sal-altre-titolo">Tutte le altre righe · ${altre.length}</h3>
-        <div class="sal-compatte" id="sal-compatte">${altre.map(r => `<details class="sal-compatta" data-compatta="${r.n}"${stato.aperte.has(r.n) ? ' open' : ''}>
-          <summary>${rigaBreve(r)}</summary>${rigaHtml(r, validabile)}</details>`).join('')}</div>` : ''}`;
+        <h3 class="sal-sotto-titolo" id="sal-altre-titolo">Tutte le righe del fornitore · ${dati.righe.length}</h3>
+        <p class="sal-sec" id="sal-tutte-spiega">Il testo come l'ha scritto il fornitore e, sotto, fase, attività e lavorazione che gli ha dato il giro.</p>
+        <div class="sal-compatte" id="sal-compatte">${dati.righe.map(r => `<details class="sal-compatta${grande(r) ? ' sal-compatta-sopra' : ''}" data-compatta="${r.n}"${stato.aperte.has(r.n) ? ' open' : ''}>
+          <summary>${rigaBreve(r)}</summary>${grande(r)
+            ? `<p class="sal-sec sal-compatta-nota">È fra le righe da rivedere, qui sopra: <a href="#sal-riga-${r.n}" data-vai-riga="${r.n}">vai alla riga ${r.n}</a>.</p>`
+            : rigaHtml(r, validabile)}</details>`).join('')}</div>`;
     corpo.innerHTML = `
       ${stato.esito}
       <div class="sal-testa-scheda">
@@ -496,7 +500,9 @@ function scheda(el, chiave, ancora, pc, parametri) {
     const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
     const v = r.validazione;
     const aPunto = r.sospesa ? 'sospesa' : v ? `${v.esito} · ${v.mia ? 'tu' : v.persona}` : 'da validare';
-    return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce">${e(r.voceFornitore || '—')}</span>
+    const fal = faseAttivitaDi(r);
+    return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce"><span class="sal-breve-testo">${e(r.voceFornitore || '—')}</span>
+      <span class="sal-breve-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}</span></span>
       <span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[r.esito] || 'Senza esito')}</span><span class="sal-breve-punto${v && v.esito === 'Va bene' ? ' sal-breve-ok' : ''}">${e(aPunto)}</span>
       <span class="sal-breve-importo">${e(euro(ok(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato))}</span>`;
   };
@@ -509,7 +515,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
       : `<div class="sal-coppia"><span>Da progetto</span><span class="sal-sec" data-motivo-quantita>${e(r.fonteQuantita || 'non disponibile')}</span></div>`;
     const v = r.validazione;
     const storico = r.storico.length > 1 ? `<details class="sal-storico"><summary>Storico (${r.storico.length})</summary><ul>${r.storico.map(s => `<li>${e(s.esito)} · ${e(s.persona)}${s.mia ? ' (tu)' : ''} · ${e(dataOraIt(s.quando))}${s.nota ? ` · «${e(s.nota)}»` : ''}</li>`).join('')}</ul></details>` : '';
-    return `<article class="sal-scheda sal-pad sal-riga sal-c-${colore}" data-riga="${r.n}" data-esito="${e(r.esito)}">
+    return `<article class="sal-scheda sal-pad sal-riga sal-c-${colore}" data-riga="${r.n}" data-esito="${e(r.esito)}"${grande(r) ? ` id="sal-riga-${r.n}"` : ''}>
       <div class="sal-riga-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[r.esito] || 'Senza esito')}</span>
         ${r.sospesa ? '<span class="sal-pillola sal-c-neutro">Sospesa</span>' : ''}</div>
       ${r.motivoEsito ? `<p class="sal-motivo">${e(r.motivoEsito)}</p>` : ''}
@@ -551,6 +557,12 @@ function scheda(el, chiave, ancora, pc, parametri) {
 
   const collega = verdi => {
     collegaCopia(corpo);
+    // «vai alla riga N»: si scorre alla riga grande, senza cambiare l'indirizzo.
+    corpo.querySelectorAll('[data-vai-riga]').forEach(l => l.addEventListener('click', ev => {
+      ev.preventDefault();
+      const r = corpo.querySelector(`#sal-riga-${l.dataset.vaiRiga}`);
+      if (r) r.scrollIntoView({ block: 'center' });
+    }));
     corpo.querySelectorAll('.sal-compatta').forEach(d => d.addEventListener('toggle', () => {
       const n = Number(d.dataset.compatta);
       if (d.open) stato.aperte.add(n); else stato.aperte.delete(n);

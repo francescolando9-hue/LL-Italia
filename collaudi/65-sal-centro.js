@@ -159,15 +159,19 @@ module.exports = {
     // --- 2 Da fare per te ----------------------------------------------------------------------
     registro.titolo('2 «Da fare per te»');
     registro.controlla('«Da fare per te · 4»', (await testo(f, '#sal-da-fare-titolo')).trim() === 'Da fare per te · 4', await testo(f, '#sal-da-fare-titolo'));
-    registro.controlla('«Da validare · 2», il primo aperto è Alfa', /Da validare · 2/.test(await testo(f, '#sal-centro-da-validare'))
-      && (await f.$eval('#sal-aperto', x => x.dataset.chiave)) === CHIAVE_A);
-    registro.controlla('Beta chiuso, una riga sola', (await conta(f, `#sal-gruppo-da-validare a.sal-voce[data-chiave="${CHIAVE_B}"]`)) === 1);
-    registro.controlla('«Da rivedere · 2» con due righe validabili', /Da rivedere · 2/.test(await testo(f, '#sal-centro-da-rivedere')) && (await conta(f, '.sal-riga-centro .sal-scelta')) === 6);
+    // Dalla 0.65.0 all'ingresso tutti chiusi; Alfa si apre con la linguetta.
+    registro.controlla('«Da validare · 2», tutti chiusi all\'ingresso', /Da validare · 2/.test(await testo(f, '#sal-centro-da-validare'))
+      && (await conta(f, '.sal-aperto')) === 0 && (await conta(f, '#sal-gruppo-da-validare [aria-expanded="false"]')) === 2);
+    await f.click(`[data-linguetta="${CHIAVE_A}"]`);
+    await f.waitForSelector(`.sal-aperto[data-chiave="${CHIAVE_A}"]`, { timeout: 15000 });
+    registro.controlla('Alfa aperto con la linguetta; Beta chiuso, una riga sola', (await conta(f, `[data-sal="${CHIAVE_B}"] .sal-aperto`)) === 0
+      && (await conta(f, `[data-linguetta="${CHIAVE_B}"]`)) === 1);
+    registro.controlla('«Da rivedere · 2» con due righe validabili', /Da rivedere · 2/.test(await testo(f, '#sal-centro-da-rivedere-0')) && (await conta(f, '.sal-riga-centro .sal-scelta')) === 6);
     const campi = await f.$$eval('.sal-riga-centro[data-riga="3"] [data-campo]', x => x.map(c => c.dataset.campo));
     registro.controlla('nessun «N/D» a video', !/N\/D/.test(await testo(f, '#sal-da-fare')));
     registro.controlla('la riga dice motivo, fonte del prezzo, quantità e prezzo', ['motivo', 'fonte', 'quantita'].every(c => campi.includes(c)), campi.join(','));
-    registro.controlla('«Tutte le altre righe · 4» e «Va bene per le 4 righe che tornano»', /Tutte le altre righe · 4/.test(await testo(f, '#sal-centro-altre'))
-      && (await testo(f, '#sal-centro-verdi')).trim() === 'Va bene per le 4 righe che tornano');
+    registro.controlla('«Tutte le altre righe · 4» e «Va bene per le 4 righe che tornano»', /Tutte le altre righe · 4/.test(await testo(f, '.sal-altre-centro'))
+      && (await testo(f, '.sal-centro-verdi')).trim() === 'Va bene per le 4 righe che tornano');
     registro.controlla('«Bozze pronte da emettere · 1» con «Apri la bozza» sul «nostro SAL»', /Bozze pronte da emettere · 1/.test(await testo(f, '#sal-centro-bozze'))
       && (await f.$eval(`[data-bozza="${CHIAVE_BOZZA}"] a`, a => a.getAttribute('href'))).endsWith('&vista=nostro'));
     const motivoS = await f.$eval('[data-motivo-sospeso]', x => ({ t: x.innerText.trim(), title: x.title }));
@@ -181,8 +185,8 @@ module.exports = {
     await f.click('.sal-riga-centro[data-riga="5"] .sal-scelta[data-esito="Non va bene"]');
     await f.waitForTimeout(300);
     registro.controlla('«Non va bene» senza nota: niente scritto, la nota chiede cosa non torna',
-      validazioni().length === prima && (await f.$eval('#sal-nota-centro-5', t => t.getAttribute('aria-invalid') === 'true' && t.placeholder === 'Scrivi cosa non torna')));
-    await f.fill('#sal-nota-centro-3', 'Chiedere la misura al fornitore');
+      validazioni().length === prima && (await f.$eval('#sal-nota-centro-0-5', t => t.getAttribute('aria-invalid') === 'true' && t.placeholder === 'Scrivi cosa non torna')));
+    await f.fill('#sal-nota-centro-0-3', 'Chiedere la misura al fornitore');
     await f.click('.sal-riga-centro[data-riga="3"] .sal-scelta[data-esito="Da rivedere"]');
     await f.click('.sal-riga-centro[data-riga="3"] .sal-scelta[data-esito="Da rivedere"]').catch(() => {});
     const scritta = await aspetta(f, () => /Riga 3 segnata «Da rivedere»/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
@@ -195,7 +199,7 @@ module.exports = {
     for (const larghezza of [1536, 1920]) {
       for (const tema of ['chiaro', 'scuro']) {
         await f.setViewportSize({ width: larghezza, height: 864 });
-        await vai(F, '#/sal', '#sal-aperto');
+        await vai(F, `#/sal?aperto=${encodeURIComponent(CHIAVE_A)}`, '.sal-aperto .sal-riga-centro');
         await f.evaluate(t => window.temaApp && window.temaApp.imposta(t), tema);
         await f.waitForTimeout(200);
         const m = await f.evaluate(() => {
@@ -216,8 +220,8 @@ module.exports = {
     }
     await f.setViewportSize({ width: 1536, height: 864 });
     await f.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
-    await vai(F, '#/sal', '#sal-centro-verdi');
-    await f.click('#sal-centro-verdi');
+    await vai(F, `#/sal?aperto=${encodeURIComponent(CHIAVE_A)}`, '.sal-centro-verdi');
+    await f.click('.sal-centro-verdi');
     const verdi = await aspetta(f, () => /4 righe che tornano segnate «Va bene»/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
     registro.controlla('«Va bene per le 4 righe che tornano»: quattro validazioni', verdi && validazioni().length === prima + 5, String(validazioni().length - prima));
     await f.click('.sal-riga-centro[data-riga="5"] .sal-scelta[data-esito="Va bene"]');
@@ -225,27 +229,41 @@ module.exports = {
     registro.controlla('«Va bene» sulla riga 5: scritta, e la riga esce dalle da rivedere', ok5 && validazioni().length === prima + 6 && (await conta(f, '.sal-riga-centro[data-riga="5"]')) === 0);
 
     // --- 4 Emessi e documenti --------------------------------------------------------------------
+    // Dalla 0.65.0 «Documenti» segue l'ultimo SAL aperto in «Da fare per te», non gli emessi.
     registro.titolo('4 «Emessi di recente» e «Documenti»');
+    // Alfa è già tutto validato (sezione 3): resta Beta. Alfa n. 1 diventa il PDF del
+    // conteggio di Beta, mandato il 16/10 (dati inventati).
+    const alfa1 = finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1');
+    Object.assign(alfa1, { ChiaveConteggio: CHIAVE_B, InviatoIl: '2026-10-16T08:00:00Z' });
     await vai(F, '#/sal', '#sal-emessi-recenti');
     registro.controlla('«Emessi di recente · 3»', (await testo(f, '#sal-emessi-titolo')).trim() === 'Emessi di recente · 3', await testo(f, '#sal-emessi-titolo'));
     const cantieri = await f.$$eval('#sal-emessi-recenti .sal-emessi-cantiere .sal-gruppo-titolo', x => x.map(h => h.innerText.trim()));
     registro.controlla('raggruppati per cantiere', cantieri.length === 2, cantieri.join(' | '));
-    const scelto0 = await f.$eval('.sal-emesso-recente.sal-scelto', x => x.dataset.emesso);
-    registro.controlla('il primo è scelto e «Documenti» è il suo', /Documenti · SAL n\. /.test(await testo(f, '#sal-documenti-titolo')), `${scelto0} ${await testo(f, '#sal-documenti-titolo')}`);
+    registro.controlla('senza SAL aperto: «Apri un SAL per vedere i suoi documenti.»', (await testo(f, '#sal-documenti-vuoto')).trim() === 'Apri un SAL per vedere i suoi documenti.');
     registro.controlla('con l\'invio acceso, «Invia al fornitore» su chi non è inviato', /Invia al fornitore/.test(await testo(f, '#sal-emessi-recenti')));
-    await f.click(`[data-scegli="${ALFA2}"]`);
-    await f.waitForTimeout(200);
+    registro.controlla('un emesso porta alla sua scheda', (await f.$eval(`[data-emesso="${ALFA2}"] a.sal-emesso-scegli`, a => a.getAttribute('href'))) === `#/sal/emesso?id=${ALFA2}`);
+    await f.click(`[data-linguetta="${CHIAVE_B}"]`);
+    await f.waitForSelector('#sal-documenti [data-documento="pdf"]', { timeout: 15000 });
     const docs = await f.$$eval('#sal-documenti [data-documento]', x => x.map(d => d.dataset.documento));
-    registro.controlla('scelto Alfa n. 2: «Documenti · SAL n. 2 di SNZ2.2», PDF e conteggio', (await testo(f, '#sal-documenti-titolo')).trim() === 'Documenti · SAL n. 2 di SNZ2.2'
-      && docs.join(',') === 'pdf,conteggio', docs.join(','));
+    registro.controlla('aperto Beta: «Documenti del SAL n. 1 · Fornitore Prova Beta · MNG», PDF, conteggio, il nostro SAL, mail',
+      (await testo(f, '#sal-documenti-titolo')).trim() === 'Documenti del SAL n. 1 · Fornitore Prova Beta · MNG' && docs.join(',') === 'pdf,conteggio,bozza,mail', `${await testo(f, '#sal-documenti-titolo')} ${docs.join(',')}`);
     const cert = await testo(f, '[data-documento="pdf"]');
-    registro.controlla('una riga sola per il PDF: «Contiene il certificato di pagamento», poi importo, ritenuta, da pagare', /Contiene il certificato di pagamento/.test(cert)
-      && /importo del SAL 800,00 € · ritenuta 40,00 € · da pagare 760,00 €/.test(cert) && (await conta(f, '#sal-documenti .sal-copia-percorso')) === 2, cert);
+    registro.controlla('il PDF: «creato il 15/10/2026», mai «emesso il»; il certificato con importo, ritenuta, da pagare', /creato il 15\/10\/2026/.test(cert) && !/emesso il/.test(cert)
+      && /Contiene il certificato di pagamento/.test(cert) && /importo\sdel\sSAL\s500,00\s€\s·\sritenuta\s25,00\s€\s·\sda\spagare\s475,00\s€/.test(cert), cert);
+    registro.controlla('il PDF: «Copia il percorso» e la riga che dice come aprirlo', (await conta(f, '[data-documento="pdf"] .sal-copia-percorso')) === 1
+      && /copia il percorso e incollalo in Esplora file/.test(cert));
+    registro.controlla('«Il nostro SAL» senza file: «Non ancora creato», senza pulsante', /Non ancora creato/.test(await testo(f, '[data-documento="bozza"]'))
+      && (await conta(f, '[data-documento="bozza"] .btn')) === 0);
+    registro.controlla('quarta riga: «Mail al fornitore · inviata il 16/10/2026», senza pulsante', /Mail al fornitore · inviata il 16\/10\/2026/.test(await testo(f, '[data-documento="mail"]'))
+      && (await conta(f, '[data-documento="mail"] .btn')) === 0);
+    registro.controlla('l\'ultimo aperto ha il filo blu', (await f.$eval(`[data-sal="${CHIAVE_B}"]`, x => x.classList.contains('sal-ultimo') && getComputedStyle(x).borderLeftWidth === '4px')));
+    await f.click(`[data-linguetta="${CHIAVE_B}"]`);
+    await aspetta(f, () => document.querySelector('#sal-documenti-vuoto'));
+    registro.controlla('chiuso Beta: «Documenti» torna vuoto; l\'indirizzo non ricorda più niente', (await conta(f, '#sal-documenti-vuoto')) === 1
+      && (await f.evaluate(() => location.hash)) === '#/sal', await f.evaluate(() => location.hash));
     const senzaRitenuta = await f.evaluate(async () => (await import('./modules/sal/centro.js')).numeriCertificato({ credito: 100, ritenuta: null, importo: null }, n => `${n} €`));
-    registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta === 'da pagare 100 €', senzaRitenuta);
+    registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta.replace(/\s/g, ' ') === 'da pagare 100 €', senzaRitenuta);
     registro.controlla('«Vedi tutti» senza sottolineatura', (await f.$eval('#sal-vedi-emessi', a => getComputedStyle(a).textDecorationLine)) === 'none');
-    registro.controlla('«Copia il percorso» sul PDF; l\'indirizzo dice il SAL scelto', (await conta(f, '[data-documento="pdf"] .sal-copia-percorso')) === 1
-      && (await f.evaluate(() => location.hash)).includes(`emesso=${ALFA2}`));
     registro.controlla('Alfa n. 2 dice «Inviato il 21/11/2026»', /Inviato il 21\/11\/2026/.test(await testo(f, `.sal-emesso-recente[data-emesso="${ALFA2}"]`)));
     registro.controlla('Beta: «Manca l\'indirizzo»', /Manca l'indirizzo/.test(await testo(f, `.sal-emesso-recente[data-emesso="${BETA1}"]`)));
 
@@ -254,8 +272,8 @@ module.exports = {
     await f.click(`[data-bozza="${CHIAVE_BOZZA}"] a`);
     await f.waitForSelector('#sal-nostro, #sal-nostro-vuoto', { timeout: 15000 });
     registro.controlla('«Apri la bozza» apre «Il nostro SAL»', (await f.$eval('.sal-vista-righe [data-vista="nostro"]', b => b.getAttribute('aria-pressed'))) === 'true');
-    await vai(F, '#/sal', '#sal-centro-gira');
-    await f.click('#sal-centro-gira');
+    await vai(F, `#/sal?aperto=${encodeURIComponent(CHIAVE_B)}`, '.sal-centro-gira');
+    await f.click('.sal-centro-gira');
     const gira = await aspetta(f, () => document.querySelector('#sal-gira input[type="checkbox"]') || /Nessun'altra persona/.test((document.querySelector('#sal-gira') || {}).innerText || ''));
     registro.controlla('«Gira a…» apre la scheda con le persone già lette', gira && (await f.evaluate(() => location.hash)).includes('gira=1'));
 
@@ -284,7 +302,7 @@ module.exports = {
     const W = await dispositivo('W', 'Validatore Uno');
     await vai(W, '#/sal', '#sal-da-fare');
     registro.controlla('nessun conteggio girato: «Niente da fare per te nel SAL.», senza «Gira a…»',
-      /Niente da fare per te nel SAL\./.test(await testo(W.pagina, '#sal-da-fare')) && (await conta(W.pagina, '#sal-centro-gira')) === 0, await testo(W.pagina, '#sal-da-fare'));
+      /Niente da fare per te nel SAL\./.test(await testo(W.pagina, '#sal-da-fare')) && (await conta(W.pagina, '.sal-centro-gira')) === 0, await testo(W.pagina, '#sal-da-fare'));
 
     // --- 9 Misure, colori, schermate --------------------------------------------------------------
     registro.titolo('9 «Va bene» pieno nei due temi');

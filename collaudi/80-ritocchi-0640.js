@@ -79,7 +79,7 @@ module.exports = {
     };
     // Il conteggio del SAL con le righe da validare, con la prima riga aperta.
     const salConEsiti = async p => {
-      await vai(p, '#/sal', 'main a[href*="#/sal/scheda"]');
+      await vai(p, '#/sal/conteggi', 'main a[href*="#/sal/scheda"]');
       const schede = await p.$$eval('main a[href*="#/sal/scheda"]', a => [...new Set(a.map(x => x.getAttribute('href')))]);
       for (const href of schede) {
         await vai(p, href);

@@ -328,9 +328,9 @@ module.exports = {
     registro.controlla('A senza scala, piano né alloggio: 6 frasi, nessun «—» vuoto né posizione inventata',
       (await conta(f, '#sal-riepilogo .sal-riepilogo-frasi li')) === 6 && !/—|scala|piano|parti comuni|N\/D/.test(riepA) && /Lavorazione di prova 6/.test(riepA), riepA.replace(/\s+/g, ' '));
     // Tutto il SAL nella scheda: le gialle (3 e 5) grandi in alto, le altre compatte.
-    registro.controlla('«Da rivedere · 2» con le righe 3 e 5, «Tutte le altre righe · 4» compatte',
-      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le altre righe · 4'
-      && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 4,
+    registro.controlla('«Da rivedere · 2» con le righe 3 e 5; sotto «Tutte le righe del fornitore · 6», chiuse (0.65.0)',
+      (await testo(f, '#sal-da-rivedere')).trim() === 'Da rivedere · 2' && (await testo(f, '#sal-altre-titolo')).trim() === 'Tutte le righe del fornitore · 6'
+      && (await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(','))) === '3,5' && (await conta(f, '#sal-compatte .sal-compatta:not([open])')) === 6,
       await f.$$eval('#sal-righe-vista > .sal-riga', x => x.map(a => a.dataset.riga).join(',')));
     const misure = await f.$$eval('.sal-riga[data-riga="5"] .sal-scelta', x => x.map(b => `${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
     registro.controlla('i tre pulsanti di validazione della stessa misura', misure.length === 3 && new Set(misure).size === 1, misure.join(' '));
