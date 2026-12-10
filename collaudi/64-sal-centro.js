@@ -236,11 +236,11 @@ module.exports = {
     await f.click(`[data-scegli="${ALFA2}"]`);
     await f.waitForTimeout(200);
     const docs = await f.$$eval('#sal-documenti [data-documento]', x => x.map(d => d.dataset.documento));
-    registro.controlla('scelto Alfa n. 2: «Documenti · SAL n. 2 di SNZ2.2», PDF, certificato e conteggio', (await testo(f, '#sal-documenti-titolo')).trim() === 'Documenti · SAL n. 2 di SNZ2.2'
-      && docs.join(',') === 'pdf,certificato,conteggio', docs.join(','));
-    const cert = await testo(f, '[data-documento="certificato"]');
-    registro.controlla('«Certificato di pagamento: nel PDF del SAL» con da pagare, ritenuta e importo', /Certificato di pagamento: nel PDF del SAL/.test(cert)
-      && /da pagare 760,00\s€/.test(cert) && /ritenuta 40,00\s€/.test(cert) && /importo del SAL 800,00\s€/.test(cert), cert);
+    registro.controlla('scelto Alfa n. 2: «Documenti · SAL n. 2 di SNZ2.2», PDF e conteggio', (await testo(f, '#sal-documenti-titolo')).trim() === 'Documenti · SAL n. 2 di SNZ2.2'
+      && docs.join(',') === 'pdf,conteggio', docs.join(','));
+    const cert = await testo(f, '[data-documento="pdf"]');
+    registro.controlla('una riga sola per il PDF: «Contiene il certificato di pagamento», poi importo, ritenuta, da pagare', /Contiene il certificato di pagamento/.test(cert)
+      && /importo del SAL 800,00\s€ · ritenuta 40,00\s€ · da pagare 760,00\s€/.test(cert) && (await conta(f, '#sal-documenti .sal-copia-percorso')) === 2, cert);
     const senzaRitenuta = await f.evaluate(async () => (await import('./modules/sal/centro.js')).numeriCertificato({ credito: 100, ritenuta: null, importo: null }, n => `${n} €`));
     registro.controlla('ritenuta e importo vuoti: non si scrivono, mai uno zero', senzaRitenuta === 'da pagare 100 €', senzaRitenuta);
     registro.controlla('«Vedi tutti» senza sottolineatura', (await f.$eval('#sal-vedi-emessi', a => getComputedStyle(a).textDecorationLine)) === 'none');

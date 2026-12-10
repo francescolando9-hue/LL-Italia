@@ -54,8 +54,10 @@ export const TESTI_CENTRO = {
   bozza: 'Bozza del SAL',
   foglio: 'foglio di calcolo',
   conteggio: 'Conteggio del fornitore',
-  // Il certificato sta dentro il PDF del SAL (area SAL, 10/12/2026): niente file a parte.
-  certificato: 'Certificato di pagamento: nel PDF del SAL',
+  // Il certificato sta dentro il PDF del SAL (area SAL, 10/12/2026): niente file a
+  // parte, una riga sola col PDF (Designer, 10/12/2026: due «Copia il percorso»
+  // dello stesso file sembravano due file).
+  certificato: 'Contiene il certificato di pagamento',
   motivoIgnoto: 'Motivo da guardare nel conteggio.',
 };
 
@@ -92,11 +94,12 @@ const daQuando = data => {
   if (g === null) return '';
   return g === 0 ? 'da oggi' : g === 1 ? 'da ieri' : `da ${g} giorni`;
 };
-// Da pagare (Credito), poi ritenuta e importo del SAL: un numero vuoto non si
-// scrive, mai uno zero al suo posto (SAL non nati dal modello; area SAL, 10/12).
+// Le cifre nell'ordine in cui si calcolano (Designer, 10/12/2026): importo del
+// SAL, ritenuta, da pagare (Credito). Un numero vuoto non si scrive, mai uno
+// zero al suo posto (SAL non nati dal modello; area SAL, 10/12).
 export function numeriCertificato(x, euro) {
   const n = v => typeof v === 'number' && Number.isFinite(v);
-  return [n(x.credito) ? `da pagare ${euro(x.credito)}` : '', n(x.ritenuta) ? `ritenuta ${euro(x.ritenuta)}` : '', n(x.importo) ? `importo del SAL ${euro(x.importo)}` : '']
+  return [n(x.importo) ? `importo del SAL ${euro(x.importo)}` : '', n(x.ritenuta) ? `ritenuta ${euro(x.ritenuta)}` : '', n(x.credito) ? `da pagare ${euro(x.credito)}` : '']
     .filter(Boolean).join(' · ');
 }
 const titoloGruppo = (testo, n, id) => `<h3 class="sal-gruppo-titolo" id="${id}">${e(testo)} · ${n}</h3>`;
@@ -331,13 +334,12 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     const c = x.chiaveConteggio ? (dati.conteggi || []).find(k => k.chiave === x.chiaveConteggio) : null;
     const xl = percorso => (dati.apriExcel ? linkExcel(percorso, dati.apriExcel) : '');
     const doc = (titolo, sotto, percorso, id) => (percorso ? `<div class="sal-documento" data-documento="${id}">
-      <span class="sal-corpo-voce"><span class="sal-tit">${e(titolo)}</span>${sotto ? `<span class="sal-sec">${e(sotto)}</span>` : ''}</span>
+      <span class="sal-corpo-voce"><span class="sal-tit">${e(titolo)}</span>${[].concat(sotto || []).filter(Boolean).map(t => `<span class="sal-sec">${e(t)}</span>`).join('')}</span>
       ${bloccoPercorso('', percorso, `doc-${id}`, xl(percorso))}</div>` : '');
     const titolo = [x.numero ? `SAL n. ${x.numero}` : 'SAL', x.commessa ? `di ${x.commessa}` : ''].filter(Boolean).join(' ');
     return `<section class="sal-scheda" id="sal-documenti" aria-labelledby="sal-documenti-titolo">
       <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(TESTI_CENTRO.documenti)} · ${e(titolo)}</h2>
-      ${doc(TESTI_CENTRO.pdf, x.emessoIl ? `emesso il ${a.dataIt(x.emessoIl)}` : '', x.pdf, 'pdf')}
-      ${doc(TESTI_CENTRO.certificato, numeriCertificato(x, a.euro), x.pdf, 'certificato')}
+      ${doc(TESTI_CENTRO.pdf, [x.emessoIl ? `emesso il ${a.dataIt(x.emessoIl)}` : '', TESTI_CENTRO.certificato, numeriCertificato(x, a.euro)], x.pdf, 'pdf')}
       ${c ? doc(TESTI_CENTRO.bozza, TESTI_CENTRO.foglio, c.bozza, 'bozza') : ''}
       ${c ? doc(TESTI_CENTRO.conteggio, c.arrivato ? `conteggio del ${a.dataIt(c.arrivato)}` : '', c.file, 'conteggio') : ''}</section>`;
   };
