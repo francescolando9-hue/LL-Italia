@@ -146,7 +146,7 @@ export function pulisciParametri() {
 const SENZA_INDIETRO = new Set(['', '#', '#/', '#/home', '#/benvenuto', '#/invito', '#/configura-tutto', '#/collega', '#/registrazione', '#/stato-fatture/da-validare',
   // Le schede in cima al SAL (Conteggi · Righe sospese · SAL emessi, 0.63.1):
   // si passa dall'una all'altra con la barra, come le parti dello Stato fatture.
-  '#/sal/sospese', '#/sal/emessi']);
+  '#/sal/sospese', '#/sal/emessi', '#/sal/conteggi']);
 // Le pagine della shell fuori dai moduli e la loro pagina sopra.
 const SOPRA = {
   '#/impostazioni': '#/home',

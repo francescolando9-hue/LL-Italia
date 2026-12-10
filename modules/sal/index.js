@@ -31,6 +31,7 @@ import {
 } from './registri.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
+import { vistaRiepilogo, motivoSospeso } from './centro.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -53,7 +54,18 @@ export const PAROLE_STATO = {
   Arrivato: 'Arrivato', Verificato: 'Verificato', Girato: 'Girato', Validato: 'Validato', BozzaPronta: 'Bozza pronta',
   Emesso: 'Emesso', Sospeso: 'Sospeso', Sostituito: 'Sostituito',
 };
-const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'verde' };
+const COLORE_STATO = { Sospeso: 'giallo', Sostituito: 'neutro', Emesso: 'verde', BozzaPronta: 'azione' };
+// Lo stato in parole, ovunque compaia (Francesco, 10/12/2026: «Ok bene,
+// approvo»). Solo testo: dati e regole restano. Verificato con righe gialle:
+// «Da validare · N»; Verificato pronto per la bozza (la condizione del pulsante,
+// `prontoBozza` dalla funzione o `puoChiedere` nella scheda): «Pronto per la
+// bozza»; Sostituito: «Superato da uno più nuovo», in grigio.
+export function statoInParole(c) {
+  if (c.stato === 'Verificato' && c.prontoBozza) return { testo: 'Pronto per la bozza', colore: 'azione' };
+  if (c.stato === 'Verificato' && c.gialle > 0) return { testo: `Da validare · ${c.gialle}`, colore: 'giallo' };
+  if (c.stato === 'Sostituito') return { testo: 'Superato da uno più nuovo', colore: 'neutro' };
+  return { testo: PAROLE_STATO[c.stato] || c.stato || '—', colore: COLORE_STATO[c.stato] || 'neutro' };
+}
 export const PAROLE_FONTE_PREZZO = {
   ListinoFirmato: 'listino firmato', SchedaFornitore: 'scheda del fornitore', Modello: 'prezzi da contratto', Nessuno: 'nessun riferimento',
   // Dalla 0.63.2 (area SAL, comando 1 di Francesco): il prezzo dell'ultimo SAL certificato.
@@ -94,7 +106,8 @@ export const FILTRI_STATO = [
   { id: 'da-validare', titolo: 'Da validare', vale: c => !c.validato && STATI_LAVORABILI.includes(c.stato) },
   { id: 'validati', titolo: 'Validati', vale: c => c.validato },
   { id: 'bozza', titolo: 'Bozza chiesta o pronta', vale: c => c.stato === 'BozzaPronta' || Boolean(c.richiesta) },
-  { id: 'fermi', titolo: 'Sospesi o sostituiti', vale: c => c.stato === 'Sospeso' || c.stato === 'Sostituito' },
+  { id: 'pronti', titolo: 'Pronti per la bozza', vale: c => c.stato === 'Verificato' && Boolean(c.prontoBozza), soloSupervisore: true },
+  { id: 'fermi', titolo: 'Sospesi o superati', vale: c => c.stato === 'Sospeso' || c.stato === 'Sostituito' },
   { id: 'emessi', titolo: 'Emessi', vale: c => c.stato === 'Emesso' },
 ];
 
@@ -134,11 +147,12 @@ const nonCerto = v => (!v || v === 'N/D' ? '<span class="sal-sec">da confermare<
 // Nell'elenco, per i Sospeso, la prima riga del resoconto (una riga, coi puntini).
 export const primaRiga = t => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 const motivoBreve = c => (c.stato === 'Sospeso' && primaRiga(c.motivoStato)
-  ? `<span class="sal-motivo-breve" data-motivo>${e(primaRiga(c.motivoStato))}</span>` : '');
+  ? `<span class="sal-motivo-breve" data-motivo title="${e(String(c.motivoStato).trim())}">${e(motivoSospeso(c.motivoStato))}</span>` : '');
 const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
 
 export function pillolaStato(c) {
-  const p = [`<span class="sal-pillola sal-c-${COLORE_STATO[c.stato] || 'neutro'}" data-stato="${e(c.stato)}">${e(PAROLE_STATO[c.stato] || c.stato || '—')}</span>`];
+  const s = statoInParole(c);
+  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}">${e(s.testo)}</span>`];
   if (c.girato && c.girati && c.girati.length) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="girato">Girato${c.girati.length > 1 ? ` a ${c.girati.length}` : ''}</span>`);
   if (c.validato) p.push('<span class="sal-pillola sal-c-verde" data-pillola="validato">Validato</span>');
   else if (c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
@@ -197,20 +211,32 @@ function vista(el, sotto, parametri) {
   if (sotto === 'scheda') {
     const chiave = parametri && parametri.get ? parametri.get('chiave') || '' : '';
     if (!chiave) { naviga(ROTTA, true); return; }
-    scheda(el, chiave, ancora, pc);
+    scheda(el, chiave, ancora, pc, parametri);
     return;
   }
   if (sotto && Object.hasOwn(REGISTRI, sotto)) {
     REGISTRI[sotto](el, ancora, parametri && parametri.get ? parametri : new URLSearchParams());
     return;
   }
-  if (sotto) { naviga(ROTTA, true); return; }
+  if (sotto && sotto !== 'conteggi') { naviga(ROTTA, true); return; }
+  // Dalla 0.64.1 da PC la prima pagina è il riepilogo (centro.js); l'elenco sta
+  // in #/sal/conteggi. Con i filtri nell'indirizzo (i link della Home) resta
+  // l'elenco. Al telefono #/sal è l'elenco, come prima.
+  const conFiltri = parametri && parametri.get && (parametri.get('stato') || parametri.get('cantiere'));
+  if (pc && !sotto && !conFiltri) {
+    vistaRiepilogo(el, ancora, {
+      euro, dataIt, dataOraIt, fontePrezzoTesto, PAROLE_ESITO, STATI_LAVORABILI, avvisoErrore, invalidaConta, idPer, risposto,
+      persona: personaDelDispositivo(),
+    }, parametri && parametri.get ? parametri : new URLSearchParams());
+    return;
+  }
   elenco(el, ancora, pc, parametri);
 }
 
 // --- Elenco (§3.1) ----------------------------------------------------------------------
 const SENZA = 'senza';
 function elenco(el, ancora, pc, parametri) {
+  const BASE = pc ? `${ROTTA}/conteggi` : ROTTA;
   const filtro = {
     cantiere: (parametri && parametri.get && parametri.get('cantiere')) || '',
     stato: (parametri && parametri.get && parametri.get('stato')) || '',
@@ -232,7 +258,7 @@ function elenco(el, ancora, pc, parametri) {
     const righe = dati.conteggi.filter(c => (!filtro.cantiere || valoreDi(c.commessa) === filtro.cantiere) && regola.vale(c));
     const daGuardare = sv && dati.daGuardare > 0 && filtro.stato !== 'da-guardare'
       ? `<div class="avviso avviso-attenzione sal-da-guardare" id="sal-avviso-da-guardare" role="status"><span>${dati.daGuardare === 1 ? 'C\'è 1 conteggio da guardare.' : `Ci sono ${dati.daGuardare} conteggi da guardare.`}</span>
-        <a class="btn btn-secondario btn-piccolo" href="${ROTTA}?stato=da-guardare">Mostrali</a></div>` : '';
+        <a class="btn btn-secondario btn-piccolo" href="${BASE}?stato=da-guardare">Mostrali</a></div>` : '';
     const vuoto = dati.conteggi.length === 0
       ? (sv ? 'Nessun conteggio dal giro.' : 'Nessun conteggio girato a te.')
       : 'Nessun conteggio con questi filtri.';
@@ -251,7 +277,7 @@ function elenco(el, ancora, pc, parametri) {
       const q = new URLSearchParams();
       if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
       if (filtro.stato) q.set('stato', filtro.stato);
-      history.replaceState(history.state, '', `${ROTTA}${q.toString() ? `?${q}` : ''}`);
+      history.replaceState(history.state, '', `${BASE}${q.toString() ? `?${q}` : ''}`);
       disegna();
     };
     corpo.querySelector('#sal-filtro-cantiere').addEventListener('change', ev => { filtro.cantiere = ev.target.value; cambia(); });
@@ -299,7 +325,8 @@ function listaElenco(righe) {
 }
 
 // --- Scheda (§3.3–3.6) ---------------------------------------------------------------------
-function scheda(el, chiave, ancora, pc) {
+function scheda(el, chiave, ancora, pc, parametri) {
+  const chiesto = n => (parametri && parametri.get ? parametri.get(n) : null);
   // «‹ Tutti i conteggi» tolto nella 0.63.1: «Indietro» lo mette la shell, uguale
   // in tutti i moduli (core/router.js, mettiIndietro).
   el.innerHTML = `<div class="sal-largo"><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
@@ -307,7 +334,9 @@ function scheda(el, chiave, ancora, pc) {
   let dati = null;
   // L'ultima frase di esito di un'azione, le righe compatte aperte e la vista
   // delle righe (restano com'erano quando la scheda si ridisegna).
-  const stato = { esito: '', aperte: new Set(), vista: 'fornitore' };
+  const stato = { esito: '', aperte: new Set(), vista: chiesto('vista') === 'nostro' ? 'nostro' : 'fornitore' };
+  // «Gira a…» dal riepilogo (0.64.1): la scheda si apre con le persone già lette.
+  let giraSubito = chiesto('gira') === '1';
   // «Apri in Excel» solo da PC e solo se la funzione ha la condivisione; al
   // telefono resta «Copia il percorso».
   const xl = percorso => (pc && dati && dati.apriExcel ? linkExcel(percorso, dati.apriExcel) : '');
@@ -317,6 +346,12 @@ function scheda(el, chiave, ancora, pc) {
       dati = await chiama('scheda', { chiave });
       if (!ancora()) return;
       disegna();
+      if (giraSubito && dati.supervisiona && corpo.querySelector('#sal-apri-gira')) {
+        giraSubito = false;
+        apriGira();
+        const g = corpo.querySelector('#sal-gira');
+        if (g) g.scrollIntoView({ block: 'center' });
+      }
       if (scorriA) {
         const r = corpo.querySelector(`[data-riga="${scorriA}"]`);
         if (r && r.offsetParent) r.scrollIntoView({ block: 'center' });
@@ -363,7 +398,7 @@ function scheda(el, chiave, ancora, pc) {
         <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
           <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(c))}</h2>
           <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato).replace(' alle ', ' alle\u00a0')}` : ''].filter(Boolean).join(' · '))}</p>
-          <div style="margin-top:10px">${pillolaStato({ ...c, girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
+          <div style="margin-top:10px">${pillolaStato({ ...c, prontoBozza: Boolean(dati.bozza && dati.bozza.puoChiedere), girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
           ${c.motivoStato ? resoconto(c.motivoStato, Boolean(sv && dati.sospeso && dati.sospeso.scelte.length)) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}

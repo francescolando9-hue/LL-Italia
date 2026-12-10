@@ -1236,3 +1236,9 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .btn.btn-esito-errore { background: var(--app-errore); border: 1.5px solid var(--app-errore); color: var(--app-bianco); }
 :root[data-tema="scuro"] .btn.btn-esito-ok { background: var(--app-ok); border-color: var(--app-ok); }
 :root[data-tema="scuro"] .btn.btn-esito-ok, :root[data-tema="scuro"] .btn.btn-esito-attesa, :root[data-tema="scuro"] .btn.btn-esito-errore { color: var(--app-pagina); }
+
+/* «Vedi tutti» / «Vedi tutte» fuori dai riquadri della Home: il link dell'app,
+   blu, 600, senza sottolineatura se non al passaggio (Designer, 10/12/2026
+   11:53; come .rie-tutte in Home). Classe comune: la usano SAL e Decisioni. */
+a.vedi-tutti { color: var(--blu); font-weight: 600; text-decoration: none; }
+a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }

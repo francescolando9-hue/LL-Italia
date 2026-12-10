@@ -422,6 +422,24 @@ export function creaSal({
     return conteggi;
   }
 
+  // «Pronto per la bozza» nell'elenco (0.64.1, Francesco 10/12): la stessa
+  // condizione di «Prepara la bozza» nella scheda (statoBozza e nessuna richiesta
+  // aperta), letta per i conteggi Verificato già iniziati. Solo chi supervisiona
+  // può chiedere la bozza: per gli altri non si calcola.
+  async function prontiPerBozza(conteggi, eventi, log) {
+    const ultime = ultimeValidazioni(eventi);
+    const candidati = conteggi.filter(x => x.stato === 'Verificato' && x.validate > 0 && !richiestaAperta(x.richiesta)).slice(0, MAX_CON_SOSPESE);
+    await Promise.all(candidati.map(async x => {
+      try {
+        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga);
+        x.prontoBozza = statoBozza(x, righe, ultime).pronto;
+      } catch (e) {
+        log.registra('elenco pronti', e);
+      }
+    }));
+    return conteggi;
+  }
+
   async function elencoSupervisore(log) {
     const [cont, val, ric, sospeseConta] = await Promise.all([
       liste.conteggiRecenti(), liste.validazioniUltime(), liste.richiesteUltime(), sospeseAperteOppureNull(log),
@@ -448,9 +466,11 @@ export function creaSal({
         validato,
         daGuardare: x.stato === 'Verificato' && g.size === 0 && !validato,
         richiesta: richieste.get(x.chiave) || null,
+        prontoBozza: false,
       };
     });
     await togliSospese(conteggi);
+    await prontiPerBozza(conteggi, eventi, log);
     return {
       conteggi, troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
@@ -491,6 +511,7 @@ export function creaSal({
         validato: totale > 0 && nMie >= totale,
         daGuardare: false,
         richiesta: null,
+        prontoBozza: false,
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
     await togliSospese(conteggi);
@@ -508,6 +529,8 @@ export function creaSal({
         ...r,
         daGuardare: r.conteggi.filter(x => x.daGuardare).length,
         daValidare: sv(c) ? 0 : r.conteggi.filter(x => !x.validato && STATI_LAVORABILI.includes(x.stato)).length,
+        // Per «Apri in Excel» dal riepilogo (0.64.1), come nella scheda.
+        apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
         letto: new Date(ora()).toISOString(),
       });
     } catch (e) {

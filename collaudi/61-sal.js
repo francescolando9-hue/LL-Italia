@@ -160,7 +160,7 @@ module.exports = {
 
     // --- 2 Elenco ---------------------------------------------------------------------------
     registro.titolo('2 Elenco da PC, «da guardare», filtri');
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     await foto(F, 'pc-1536-elenco');
     const cantiereScelto = await f.$eval('#sal-filtro-cantiere', s => s.options[s.selectedIndex].text);
     registro.controlla('il filtro «Cantiere» parte da «Tutti» anche con un conteggio senza commessa', cantiereScelto === 'Tutti', cantiereScelto);
@@ -170,16 +170,17 @@ module.exports = {
     await f.click('#sal-avviso-da-guardare a');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 2);
     registro.controlla('«Mostrali» lascia 2 righe', (await conta(f, '#sal-tabella tbody tr')) === 2);
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     await f.selectOption('#sal-filtro-cantiere', 'senza');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 1);
     registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Cantiere non indicato/.test(await testo(f, '#sal-tabella tbody')));
     await vai(F, '#/sal?stato=fermi', '#sal-tabella tbody tr');
     registro.controlla('dall\'indirizzo ?stato=fermi: 1 riga, «Sospeso»', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Sospeso/.test(await testo(f, '#sal-tabella tbody')));
     // «Il mini report deve essere visibile in app» (Francesco, 09/12/2026).
-    const breve = await f.$eval('#sal-tabella [data-motivo]', x => ({ t: x.textContent, una: x.getBoundingClientRect().height < 30, taglia: x.scrollWidth > x.clientWidth })).catch(() => null);
-    registro.controlla('nell\'elenco il Sospeso ha la prima riga del resoconto, su una riga coi puntini',
-      Boolean(breve) && breve.t === finteMod.MOTIVO_SOSPESO.split('\n')[0] && breve.una && breve.taglia, JSON.stringify(breve));
+    // Dalla 0.64.1 il motivo in parole (Designer, 10/12 11:53); il resoconto del giro nel title.
+    const breve = await f.$eval('#sal-tabella [data-motivo]', x => ({ t: x.textContent, title: x.title, una: x.getBoundingClientRect().height < 30 })).catch(() => null);
+    registro.controlla('nell\'elenco il Sospeso ha il motivo in parole, su una riga, col resoconto nel title',
+      Boolean(breve) && breve.t === 'Il foglio non dice il cantiere.' && breve.una && breve.title.startsWith(finteMod.MOTIVO_SOSPESO.split('\n')[0]), JSON.stringify(breve));
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_SOSPESO)}`, '#sal-motivo-stato');
     const chiuso = await f.$eval('#sal-motivo-stato', x => ({ righe: x.innerText.split('\n').filter(r => /^- voce di prova/.test(r)).length, altre: (x.querySelector('#sal-resoconto-altre > summary') || {}).innerText }));
     registro.controlla('il resoconto lungo mostra 5 righe di «Cosa non torna» e «Altre 19 righe»', chiuso.righe === 5 && chiuso.altre === 'Altre 19 righe', JSON.stringify(chiuso));
@@ -279,7 +280,7 @@ module.exports = {
     const richieste = finte.dati.RichiesteGiroSalProva;
     registro.controlla('una sola riga Nuova PreparaBozza', richieste.length === 1 && richieste[0].Stato === 'Nuova' && richieste[0].Tipo === 'PreparaBozza', JSON.stringify(richieste.map(r => r.Stato)));
     registro.controlla('e il pulsante torna spento (una richiesta aperta)', await f.$eval('#sal-prepara-bozza', b => b.disabled));
-    await vai(F, '#/sal', '#sal-tabella tbody tr');
+    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     const rigaA = await f.$eval(`#sal-tabella tr[data-chiave="${CHIAVE_A}"]`, r => r.innerText).catch(() => '');
     registro.controlla('nell\'elenco A ha «Validato» e la bozza chiesta', /Validato/.test(rigaA) && /Bozza: chiesta/.test(rigaA), rigaA.replace(/\s+/g, ' '));
     // L'app non ha scritto nei conteggi né nelle righe.
