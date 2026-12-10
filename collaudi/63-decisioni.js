@@ -92,79 +92,88 @@ function righe(ora = Date.now()) {
   ];
 }
 
+// Il banco: funzioni vere, lista finta, persone di prova. Lo usa anche lo
+// script delle schermate (schermate-0640-decisioni.js).
+async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
+  const base = path.join(__dirname, '..', 'funzioni');
+  const imp = f => import(pathToFileURL(path.join(base, f)).href);
+  const idMod = await imp('src/identita.js');
+  const { creaAccesso } = await imp('src/accesso.js');
+  const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
+  const { creaListeDecisioni } = await imp('src/liste-decisioni.js');
+  const { creaDecisioni } = await imp('src/decisioni.js');
+  const finteMod = await imp('collaudi/lista-decisioni-finta.js');
+  const regole = await imp('src/regole.js');
+  const { creaMemoria } = await imp('src/memoria.js');
+  const archivio = creaMemoria();
+
+  const finta = finteMod.creaListaDecisioniFinta({ righe: righe(ora) });
+  const identita = idMod.creaIdentita({
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
+  });
+  const liste = creaListeDecisioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama });
+  const dec = creaDecisioni({ identita, liste, token: TOKEN });
+  const registroFunzioni = [];
+  const risposteDecisioni = [];
+  const acc = creaAccesso({ identita, token: TOKEN });
+  flow.stato.risposte = async (dati, _n, url) => {
+    if (url.startsWith('/decisioni')) {
+      const r = await dec.gestisci(dati, { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) });
+      risposteDecisioni.push({ azione: dati && dati.azione, corpo: r.corpo });
+      return r;
+    }
+    if (url.startsWith('/accesso')) return acc.gestisci(dati);
+    if (url.startsWith('/magazzino')) return { stato: 200, corpo: { esito: 'ok', cantieri: [], bolle: [], ordini: [], carichi: [], letto: new Date().toISOString() } };
+    if (url.startsWith('/sal')) return { stato: 403, corpo: { esito: 'modulo_spento', modulo: 'sal' } };
+    return regole.leggi(dati, archivio, { token: TOKEN, identita });
+  };
+  const persone = await identita.elencoPersone();
+  const idDi = nome => persone.find(p => p.nome === nome).id;
+  const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
+  const tutti = [];
+
+  async function dispositivo(nome, persona, { opzioni = PC } = {}) {
+    const t = await nuovoTelefono(browser, opzioni);
+    tutti.push(t);
+    await t.pagina.goto(app.indirizzo + '/index.html');
+    await aiuto.attendiInstallazione(t.pagina);
+    await t.pagina.evaluate(s => {
+      localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s));
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Operaio Uno' }));
+    }, segn);
+    const impronta = await t.pagina.evaluate(async n => {
+      const a = await import('./core/accesso.js');
+      const { idDispositivo } = await import('./core/dispositivo.js');
+      await a.chiamaAccesso('chiedi', { nome: n, tipo: 'pc', idDispositivo: await idDispositivo() });
+      return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
+    }, `Dispositivo di prova ${nome}`);
+    const riga = await identita.dispositivo(impronta);
+    await identita.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi(persona) });
+    await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
+    return t;
+  }
+  const vai = async (t, hash, sel) => {
+    await t.pagina.goto(`${app.indirizzo}/index.html${hash}`);
+    await t.pagina.reload();
+    await t.pagina.waitForSelector(sel, { timeout: 20000 });
+    await t.pagina.waitForTimeout(150);
+  };
+  const conta = (p, sel) => p.$eval(sel, x => x.length).catch(() => 0);
+  const aspetta = (p, fn, arg, ms = 15000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
+  const scritture = () => finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length;
+
+  return { finta, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base };
+}
+
 module.exports = {
+  banco,
   nome: 'Decisioni: solo le proprie, scheda, risposta con Annulla, prima risposta che chiude',
   righe,
   PERSONE,
   TOKEN,
 
   async esegui({ browser, app, flow, registro, aiuto }) {
-    const base = path.join(__dirname, '..', 'funzioni');
-    const imp = f => import(pathToFileURL(path.join(base, f)).href);
-    const idMod = await imp('src/identita.js');
-    const { creaAccesso } = await imp('src/accesso.js');
-    const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
-    const { creaListeDecisioni } = await imp('src/liste-decisioni.js');
-    const { creaDecisioni } = await imp('src/decisioni.js');
-    const finteMod = await imp('collaudi/lista-decisioni-finta.js');
-    const regole = await imp('src/regole.js');
-    const { creaMemoria } = await imp('src/memoria.js');
-    const archivio = creaMemoria();
-
-    const finta = finteMod.creaListaDecisioniFinta({ righe: righe() });
-    const identita = idMod.creaIdentita({
-      dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
-    });
-    const liste = creaListeDecisioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama });
-    const dec = creaDecisioni({ identita, liste, token: TOKEN });
-    const registroFunzioni = [];
-    const risposteDecisioni = [];
-    const acc = creaAccesso({ identita, token: TOKEN });
-    flow.stato.risposte = async (dati, _n, url) => {
-      if (url.startsWith('/decisioni')) {
-        const r = await dec.gestisci(dati, { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) });
-        risposteDecisioni.push({ azione: dati && dati.azione, corpo: r.corpo });
-        return r;
-      }
-      if (url.startsWith('/accesso')) return acc.gestisci(dati);
-      if (url.startsWith('/magazzino')) return { stato: 200, corpo: { esito: 'ok', cantieri: [], bolle: [], ordini: [], carichi: [], letto: new Date().toISOString() } };
-      if (url.startsWith('/sal')) return { stato: 403, corpo: { esito: 'modulo_spento', modulo: 'sal' } };
-      return regole.leggi(dati, archivio, { token: TOKEN, identita });
-    };
-    const persone = await identita.elencoPersone();
-    const idDi = nome => persone.find(p => p.nome === nome).id;
-    const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
-    const tutti = [];
-
-    async function dispositivo(nome, persona, { opzioni = PC } = {}) {
-      const t = await nuovoTelefono(browser, opzioni);
-      tutti.push(t);
-      await t.pagina.goto(app.indirizzo + '/index.html');
-      await aiuto.attendiInstallazione(t.pagina);
-      await t.pagina.evaluate(s => {
-        localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s));
-        localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Operaio Uno' }));
-      }, segn);
-      const impronta = await t.pagina.evaluate(async n => {
-        const a = await import('./core/accesso.js');
-        const { idDispositivo } = await import('./core/dispositivo.js');
-        await a.chiamaAccesso('chiedi', { nome: n, tipo: 'pc', idDispositivo: await idDispositivo() });
-        return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
-      }, `Dispositivo di prova ${nome}`);
-      const riga = await identita.dispositivo(impronta);
-      await identita.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi(persona) });
-      await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
-      return t;
-    }
-    const vai = async (t, hash, sel) => {
-      await t.pagina.goto(`${app.indirizzo}/index.html${hash}`);
-      await t.pagina.reload();
-      await t.pagina.waitForSelector(sel, { timeout: 20000 });
-      await t.pagina.waitForTimeout(150);
-    };
-    const conta = (p, sel) => p.$$eval(sel, x => x.length).catch(() => 0);
-    const aspetta = (p, fn, arg, ms = 15000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
-    const scritture = () => finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length;
+    const { finta, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base } = await banco({ browser, app, flow, aiuto });
 
     const F = await dispositivo('F', 'Amministratore di prova');
     const A = await dispositivo('A', 'Anna Prova');
