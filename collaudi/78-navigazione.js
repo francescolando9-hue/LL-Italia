@@ -44,8 +44,6 @@ const PAGINE_INTERNE = [
   ['segnalazioni', id => `#/segnalazioni/scheda?id=${id}`],
   ['segnalazioni', () => '#/segnalazioni/nuova'],
   ['segnalazioni', () => '#/segnalazioni/impostazioni'],
-  ['magazzino', () => '#/magazzino/CED/fornitori'],
-  ['magazzino', () => '#/magazzino/CED/bolle'],
   ['sal', (_id, sal) => sal],
   ['bolle', () => '#/bolle/storico'],
   ['bolle', () => '#/bolle/impostazioni'],
@@ -54,7 +52,8 @@ const PAGINE_INTERNE = [
   ['impostazioni', () => '#/gestione'],
   ['impostazioni', () => '#/informazioni'],
 ];
-const PRIME = ['#/home', '#/segnalazioni', '#/stato-fatture', '#/magazzino', '#/sal', '#/bolle', '#/foto'];
+// Il Magazzino di un cantiere è la pagina principale del modulo (Designer, 10/12).
+const PRIME = ['#/home', '#/segnalazioni', '#/stato-fatture', '#/magazzino', '#/magazzino/CED/fornitori', '#/magazzino/CED/bolle', '#/sal', '#/bolle', '#/foto'];
 
 module.exports = {
   nome: 'Navigazione: «Indietro» uguale ovunque, tasto del browser, ricarica, Home al telefono',
@@ -134,10 +133,10 @@ module.exports = {
         // dell'app non c'è ancora, la costruisce il router (Home → modulo → qui).
         const mano = await p.context().newPage();
         mano.on('pageerror', e => t.errori.push(`pageerror: ${e.message}`));
-        await mano.goto(`${base}/index.html#/magazzino/CED/bolle`);
+        await mano.goto(`${base}/index.html#/bolle/storico`);
         await mano.reload();
         await mano.waitForSelector('#indietro', { timeout: 20000 });
-        registro.controlla('ricaricando una pagina interna si resta lì, con «Indietro»', /#\/magazzino\/CED\/bolle$/.test(mano.url()), mano.url());
+        registro.controlla('ricaricando una pagina interna si resta lì, con «Indietro»', /#\/bolle\/storico$/.test(mano.url()), mano.url());
         const fresca2 = mano;
         await fresca2.goBack();
         await fresca2.waitForTimeout(800);
@@ -146,7 +145,7 @@ module.exports = {
         await fresca2.waitForTimeout(800);
         const secondo = fresca2.url();
         registro.controlla('tasto indietro da un indirizzo aperto a mano: prima la pagina sopra, poi la Home, sempre dentro l\'app',
-          /#\/magazzino$/.test(primo) && /#\/home$/.test(secondo), `${primo} → ${secondo}`);
+          /#\/bolle$/.test(primo) && /#\/home$/.test(secondo), `${primo} → ${secondo}`);
         await fresca2.close();
         await t.contesto.close();
       }
