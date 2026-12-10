@@ -1,4 +1,4 @@
-// Schermate delle Decisioni (0.64.0): telefono 390×844 e PC 1920×1080, chiaro
+// Schermate delle Decisioni (0.64.0): telefono 390×844, PC 1920×1080 e 1536×864, chiaro
 // e scuro. Elenco con cinque righe, scheda con tre opzioni, elenco vuoto, Home
 // da PC col riquadro in cima.
 //
@@ -26,8 +26,8 @@ async function main() {
   const fatte = [];
   try {
     for (const tema of ['chiaro', 'scuro']) {
-      for (const [w, h, mobile] of [[390, 844, true], [1920, 1080, false]]) {
-        const dove = mobile ? 'tel' : 'pc';
+      for (const [w, h, mobile] of [[390, 844, true], [1920, 1080, false], [1536, 864, false]]) {
+        const dove = mobile ? 'tel' : `pc${w}`;
         const opzioni = { colorScheme: tema === 'scuro' ? 'dark' : 'light', viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile };
         const scatta = async (t, nome) => {
           await t.pagina.waitForTimeout(400);
