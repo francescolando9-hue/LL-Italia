@@ -651,7 +651,8 @@ module.exports = {
       return { colonna: tasti.every((r, i) => i === 0 || r.top >= tasti[i - 1].bottom), valida: Math.round(valida.width), modulo: Math.round(modulo.width) };
     });
     registro.controlla('scelte una sotto l\'altra, «Valida» a tutta larghezza', misure.colonna && Math.abs(misure.valida - misure.modulo) <= 2, JSON.stringify(misure));
-    registro.controlla('«Torna all\'elenco» (V6, testo deciso) e «Apri la fattura»', (await testo(Gt.pagina, '#sf-torna')).trim() === 'Torna all\'elenco' && Boolean(await Gt.pagina.$('#sf-apri-fattura')));
+    // Dalla 0.64.0 «Torna all'elenco» non c'è più: si torna con l'«Indietro» della shell.
+    registro.controlla('niente «Torna all\'elenco», c\'è «Indietro»; c\'è «Apri la fattura»', !(await Gt.pagina.$('#sf-torna')) && (await testo(Gt.pagina, '#indietro')).trim() === 'Indietro' && Boolean(await Gt.pagina.$('#sf-apri-fattura')));
     await guarda(Gt, '16-scheda-telefono', 390, 844);
     await guarda(Gt, '16-scheda-telefono', 360, 780);
     const Ft = await dispositivo('Ft', 'Amministratore di prova', { opzioni: TELEFONO, amministra: true });

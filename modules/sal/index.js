@@ -442,7 +442,7 @@ function scheda(el, chiave, ancora, pc) {
     }
     const spento = s.puoDecidere ? '' : ' disabled';
     return `<section class="sal-scheda sal-pad" id="sal-sospeso" style="margin-bottom:16px">${titolo}
-      <div class="sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
+      <div class="gruppo-pulsanti sal-scelte-sospeso" role="group" aria-label="Scelte per il conteggio sospeso">${s.scelte.map(x => `<button type="button" class="btn btn-secondario sal-decidi" data-scelta="${x.n}"${spento}>${e(maiuscola(x.testo))}</button>`).join('')}</div>
       <label class="sal-sec" for="sal-nota-decisione">Nota (facoltativa)</label>
       <textarea class="sal-nota" id="sal-nota-decisione" maxlength="500"${spento}></textarea></section>`;
   };
@@ -490,7 +490,7 @@ function scheda(el, chiave, ancora, pc) {
       ${storico}
       ${r.sospesa ? '<p class="sal-sec">Riga sospesa: la segue il registro delle righe sospese.</p>' : ''}
       ${validabile && !r.sospesa ? `
-        <div class="sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
+        <div class="gruppo-pulsanti sal-azioni sal-azioni-esito" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI_VALIDAZIONE.map(([esitoV, classe]) => {
           const registrato = v && v.esito === esitoV;
           return `<button type="button" class="btn sal-scelta btn-esito-${classe}${registrato ? ' btn-esito-pieno' : ''}" data-esito="${esitoV}"${registrato ? ' aria-pressed="true"' : ''}>${esitoV}</button>`;

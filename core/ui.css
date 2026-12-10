@@ -1061,8 +1061,14 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .info-elenco dt:has(+ dd.valore-codice), .info-elenco dt:has(+ dd.valore-lungo) { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
 .info-elenco dd.valore-codice, .info-elenco dd.valore-lungo { grid-column: 1 / -1; text-align: left; padding-left: 0; padding-top: 2px; }
 
-/* Due cose da toccare una sopra l'altra stanno a 8 px (0.51.1). */
-:not(.barra-comandi):not(.azioni-riga) > .btn + .btn { margin-top: 8px; }
+/* Due cose da toccare una sopra l'altra stanno a 8 px (0.51.1). Non dentro un
+   gruppo di pulsanti (`.gruppo-pulsanti`, `.barra-comandi`, `.azioni-riga`):
+   lì la distanza la fa il `gap`, e il margine sopra faceva il secondo e il
+   terzo pulsante più bassi del primo, o li spostava in giù (Francesco,
+   10/12/2026: tutti della stessa misura). Un contenitore flex o grid con più
+   pulsanti porta `.gruppo-pulsanti`: il collaudo 80 lo controlla sulle pagine. */
+:not(.barra-comandi):not(.azioni-riga):not(.gruppo-pulsanti) > .btn + .btn { margin-top: 8px; }
+.gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
    browser (3,48:1 nello scuro). */
@@ -1142,7 +1148,6 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    alta 56 su `app-tenue` con la presa e il nome, il contenuto più tenue. */
 .rq-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .rq-comandi .btn { width: auto; margin: 0; min-height: var(--tocco); padding: 8px 18px; }
-.rq-comandi.rq-comandi.rq-comandi > .btn + .btn { margin-top: 0; }
 .rq-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .rq-avviso { margin: 0 0 16px; }
 .rq-disponi .rq { outline: 2px solid var(--app-bordo-azione); outline-offset: 4px; border-radius: var(--raggio); }

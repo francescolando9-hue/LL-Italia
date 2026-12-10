@@ -490,6 +490,8 @@ Sola lettura, per cantiere: **Bolle** (le bolle mandate dal cantiere, con lo sta
 - La traduzione degli stati delle bolle sta in un posto solo, `modules/magazzino/stati.js`.
 - Collaudi: `funzioni/collaudi/magazzino.test.js` (liste finte, dati inventati) e `collaudi/57-magazzino.js`.
 
+**Bolla ↔ ordine (dalla 0.64.0, usabilità M1):** al telefono una bolla si tocca e si apre sotto: dice da chi è arrivata e cosa ha portato (i carichi con la stessa chiave della foto) e porta con un tocco agli «Ordini aperti con» quel fornitore; da PC c'è la colonna «Ordini aperti del fornitore». Dall'ordine aperto, «Bolle arrivate da questo fornitore» riporta alla bolla, aperta e in evidenza. Il legame passa dal fornitore dei carichi (le liste non legano la bolla all'ordine), con le stesse tre letture della vista «Per fornitore»: prima si mostra la vista, poi i legami. Testi in `FRASI_LEGAMI` (`modules/magazzino/index.js`), collaudo `collaudi/80-ritocchi-0640.js`.
+
 **Prova da telefono:** sul telefono registrato apri la tessera «Magazzino» (l'ultima): c'è senza accenderla. Spegnila a una persona di prova dal gestionale e verifica che la tessera sparisca dal suo telefono. Devono comparire gli otto cantieri, con gli ordini aperti e le bolle del mese. Tocca un cantiere e passa per «Bolle», «Ordini aperti», «Arrivato»: nell'«Arrivato» la scritta delle uscite sta sopra l'elenco.
 
 ## Frase per caso, codice nascosto (C19, dalla 0.62.0)
