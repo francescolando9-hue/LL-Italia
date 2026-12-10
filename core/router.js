@@ -167,6 +167,10 @@ export function genitoreDi(hash) {
   if (parti.length < 2) return '';
   // Le pagine di configurazione di un modulo arrivano da un link: niente Indietro.
   if (parti[1] === 'configura') return '';
+  // Il Magazzino di un cantiere (`#/magazzino/<cantiere>/<parte>`) è la sua
+  // pagina principale: ha la scelta del cantiere e le parti a segmenti, e un
+  // «Indietro» farebbe da doppione a «Home» (Designer, 10/12/2026 00:5x).
+  if (parti[0] === 'magazzino' && parti.length === 3) return '';
   return `#/${parti[0]}`;
 }
 
