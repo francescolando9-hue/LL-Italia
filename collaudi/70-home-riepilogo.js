@@ -8,14 +8,14 @@
 // ha solo «Tocca a te» e «Aperte nei tuoi cantieri», in una colonna: rosso):
 //  1  Capo Prova (supervisiona, con molte cose) a 1920: due colonne. A sinistra
 //     «Segnalazioni che toccano a te» con 8 righe su 11 e «Vedi tutte» che apre l'elenco
-//     filtrato su «Tocca a te», poi «Fatture da validare» con la fattura girata
+//     filtrato su «Tocca a te», poi «Fatture da verificare» con la fattura girata
 //     a sé; a destra «Segnalazioni che hai passato» (1, «tocca a Operaio Uno»),
 //     «Fatture che hai girato» (2, «girata a Operaio Uno») e «Aperte nei tuoi
 //     cantieri». Niente «Niente tocca a te»;
 //  1b «Vedi tutte» delle segnalazioni passate porta a `passate=me`: l'elenco ha
 //     solo quelle, «Passate da te» acceso; «Tocca a te» lo spegne;
 //  2  Operaio Uno (valida, non supervisiona): «Tocca a te» con la sua
-//     segnalazione e «Fatture da validare» con le sue 2; niente «Fatture che
+//     segnalazione e «Fatture da verificare» con le sue 2; niente «Fatture che
 //     hai girato» (non supervisiona) e il server gli ha dato solo le sue girate;
 //     il clic su una fattura apre la sua scheda;
 //  3  Operaio Uno passa la segnalazione a Operaio Due: in Home di Uno compare
@@ -35,7 +35,7 @@
 // l'area, e al telefono le stesse aree sopra le tessere. PREVISIONE 0.65.0:
 //  1  Capo Prova: scheda «Segnalazioni» (Che toccano a te · 11 con 3 righe e
 //     «Altre 8 segnalazioni», Che hai passato · 1, Aperte nei tuoi cantieri),
-//     poi scheda «Fatture» (Da validare · 1, Che hai girato · 2); riassunti
+//     poi scheda «Fatture» (Da verificare · 1, Che hai girato · 2); riassunti
 //     «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri» e
 //     «1 da verificare · 2 girate da te» (0.65.1: «Da verificare» ovunque);
 //  4  Operaio Tre: solo la scheda «Segnalazioni» con «Aperte nei tuoi
@@ -241,12 +241,12 @@ module.exports = {
       registro.controlla('due schede, in ordine: Segnalazioni, Fatture', c1.aree.map(a => a.area).join(',') === 'segnalazioni,fatture', JSON.stringify(c1.aree));
       const [aS, aF] = c1.aree;
       registro.controlla('scheda Segnalazioni: Che toccano a te, Che hai passato, Aperte nei tuoi cantieri', aS && aS.parti.join(',') === 'tocca-a-te,segnalazioni-passate,aperte-nei-cantieri', aS && aS.parti.join(','));
-      registro.controlla('scheda Fatture: Da validare, Che hai girato', aF && aF.parti.join(',') === 'fatture-da-validare,fatture-girate', aF && aF.parti.join(','));
+      registro.controlla('scheda Fatture: Da verificare, Che hai girato', aF && aF.parti.join(',') === 'fatture-da-validare,fatture-girate', aF && aF.parti.join(','));
       registro.controlla('riassunto Segnalazioni «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri»', aS && aS.riassunto === '11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri', aS && aS.riassunto);
       registro.controlla('riassunto Fatture «1 da verificare · 2 girate da te»', aF && aF.riassunto === '1 da verificare · 2 girate da te', aF && aF.riassunto);
       registro.controlla('«Che toccano a te · 11» con 3 righe e «Altre 8 segnalazioni» verso l\'elenco filtrato',
         c1.tocca && c1.tocca.titolo === 'Che toccano a te · 11' && c1.tocca.righe.length === 3 && c1.tocca.tutte && /^Altre 8 segnalazioni\s*›$/.test(c1.tocca.tutte.testo) && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.titolo, c1.tocca.righe.length, c1.tocca.tutte]));
-      registro.controlla('«Da validare · 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Da validare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
+      registro.controlla('«Da verificare · 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Da verificare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));
       registro.controlla('«Che hai passato · 1», «tocca a Operaio Uno»',
         c1.passate && c1.passate.titolo === 'Che hai passato · 1' && /Piastrella da sostituire.*tocca a Operaio Uno/.test(c1.passate.righe[0] || ''), JSON.stringify(c1.passate));
       registro.controlla('«Che hai girato · 2», tutte e due «girata a Operaio Uno», con «da oggi»',
@@ -323,7 +323,7 @@ module.exports = {
       const u1 = await leggiHome(U);
       registro.dice('Uno', u1);
       registro.controlla('«Tocca a te» con la segnalazione passata da Capo Prova', u1.tocca && u1.tocca.righe.length === 1 && /Piastrella da sostituire/.test(u1.tocca.righe[0]), JSON.stringify(u1.tocca));
-      registro.controlla('«Da validare · 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Da validare · 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
+      registro.controlla('«Da verificare · 2», girate da Capo Prova', u1.fatture && u1.fatture.titolo === 'Da verificare · 2' && u1.fatture.righe.every(r => /girata da Capo Prova/.test(r)), JSON.stringify(u1.fatture));
       registro.controlla('niente «Fatture che hai girato» e niente «Segnalazioni che hai passato»', !u1.girate && !u1.passate);
       const suoi = daValidare.slice(richiestePrima).filter(x => x.impronta === U.impronta);
       registro.controlla('una sola richiesta `da-validare` per la Home, e il server gli ha dato solo le sue girate',

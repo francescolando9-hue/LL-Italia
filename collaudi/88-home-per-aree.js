@@ -90,7 +90,7 @@ module.exports = {
               } else {
                 // 0.65.1: il riassunto di questa parte è «N da verificare».
                 el.innerHTML = home.riquadroRiepilogo({
-                  id: 'fatture-da-validare', titolo: 'Da validare', altri: 'fatture', tutte: '#/home',
+                  id: 'fatture-da-validare', titolo: 'Da verificare', altri: 'fatture', tutte: '#/home',
                   righe: [r('Fornitore di prova Gamma', 'n. 7 · girata da Capo di prova', 2)],
                 });
               }
