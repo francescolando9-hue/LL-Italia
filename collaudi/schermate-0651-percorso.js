@@ -192,7 +192,7 @@ async function esegui({ browser, app, flow, registro }) {
   }
 
   const PAGINE = [
-    { nome: 'dafare', hash: '#/sal', attesa: '#sal-da-fare', controlla: ['Tocca a te', 'Conteggi da sistemare', 'Manca l\'indirizzo email del fornitore'] },
+    { nome: 'dafare', hash: '#/sal', attesa: '#sal-da-fare', controlla: ['Tocca a te', 'Conteggi da sistemare', '4 · Invia: manca l\'indirizzo'] },
     { nome: 'dafare-tutti', hash: '#/sal', attesa: '#sal-da-fare',
       prepara: async p => { await p.click('[data-filtro="tutti"]'); await p.waitForTimeout(300); },
       controlla: ['4 · Invia: programmato', '3 · Bozza: in preparazione', 'Parte '] },
