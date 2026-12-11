@@ -33,9 +33,12 @@ import { riepilogoPagamenti } from './riepilogo.js';
 import { nostroSal } from './nostro.js';
 import { vistaRiepilogo, motivoSospeso, faseAttivitaDi } from './centro.js';
 import {
-  PAROLE_STATO, NOMI_STATO, statoApp, statoInParole, perTe, STATI_LAVORABILI, esitoVisto, verdeDaValidare,
+  PAROLE_STATO, NOMI_STATO, statoApp, statoInParole, perTe, STATI_LAVORABILI, esitoVisto, verdeDaValidare, meseDoppio,
 } from './stati.js';
 import { avvisoTestata, testoVaBene } from './importi.js';
+import {
+  avvisoTestaContributo, bloccoContributoRiga, pillolaContributo,
+} from './contributo.js';
 
 const ROTTA = '#/sal';
 // Le pagine di righe sospese e SAL emessi (dalla 0.63.1, in registri.js).
@@ -381,6 +384,12 @@ function scheda(el, chiave, ancora, pc, parametri) {
     try {
       dati = await chiama('scheda', { chiave });
       if (!ancora()) return;
+      // Le righe con un mese del contributo già pagato (0.65.1, punto 9) si
+      // aprono da sole la prima volta: l'avviso rosso si vede senza toccare.
+      if (!stato.doppiAperti) {
+        stato.doppiAperti = true;
+        dati.righe.filter(meseDoppio).forEach(r => stato.aperte.add(r.n));
+      }
       disegna();
       // Da «Serve una tua verifica» (0.65.0): `&riga=N` porta alla riga, una volta.
       if (rigaSubito) {
@@ -454,6 +463,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
           <p class="sal-sec sal-meta-riga" id="sal-meta-conteggio">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', c.serie, periodo(c) ? `periodo ${periodo(c)}` : '', c.arrivato ? `arrivato il ${dataOraIt(c.arrivato).replace(' alle ', ' alle\u00a0')}` : ''].filter(Boolean).join(' · '))}</p>
           <div style="margin-top:10px">${pillolaStato({ ...c, daDecidere, daRivedere, prontoBozza: Boolean(dati.bozza && dati.bozza.puoChiedere), girati: dati.girati, girato: dati.girati.length > 0, validato: validate > 0 && validate >= daValidareTot, validate, totale: daValidareTot, richiesta: null })}</div>
           ${avvisoTestata(c, dati.righe)}
+          ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
           ${c.motivoStato ? resoconto(c.motivoStato, Boolean(sv && dati.sospeso && dati.sospeso.scelte.length)) : ''}
           ${bloccoPercorso('File del conteggio', c.file, 'file', xl(c.file))}
           ${c.bozza && !(sv && c.stato === 'BozzaPronta') ? bloccoPercorso('Bozza del SAL', c.bozza, 'bozza', xl(c.bozza)) : ''}
@@ -559,7 +569,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
     const fal = faseAttivitaDi(r);
     return `<span class="sal-breve-n">Riga ${r.n}</span><span class="sal-breve-voce"><span class="sal-breve-testo">${e(r.voceFornitore || '—')}</span>
       <span class="sal-breve-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}</span></span>
-      <span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[esitoVisto(r)] || 'Senza esito')}</span><span class="sal-breve-punto${v && v.esito === 'Va bene' ? ' sal-breve-ok' : ''}">${e(aPunto)}</span>
+      <span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[esitoVisto(r)] || 'Senza esito')}</span>${pillolaContributo(r)}<span class="sal-breve-punto${v && v.esito === 'Va bene' ? ' sal-breve-ok' : ''}">${e(aPunto)}</span>
       <span class="sal-breve-importo">${e(euro(ok(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato))}</span>`;
   };
 
@@ -575,6 +585,7 @@ function scheda(el, chiave, ancora, pc, parametri) {
       <div class="sal-riga-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(PAROLE_ESITO[esitoVisto(r)] || 'Senza esito')}</span>
         ${r.sospesa ? '<span class="sal-pillola sal-c-neutro" data-pillola="registro">Nel registro</span>' : ''}</div>
       ${r.motivoEsito ? `<p class="sal-motivo">${e(motivoInParole(r.motivoEsito))}</p>` : ''}
+      ${bloccoContributoRiga(r, dati.conteggio, hrefScheda)}
       <p class="sal-voce-fornitore">${e(r.voceFornitore || '—')}</p>
       ${r.voceDizionario ? `<div class="sal-sec">${e(r.voceDizionario)}</div>` : ''}
       <p class="sal-sec sal-meta-riga" data-meta-riga>Fase: ${r.fase ? e(r.fase) : '—'} · Attività: ${r.attivita ? e(r.attivita) : '—'} · Lavorazione: ${nonCerto(r.lavorazione)} · ${r.posizione ? `Posizione: ${e(r.posizione)}` : 'Posizione non indicata'}</p>
@@ -615,6 +626,9 @@ function scheda(el, chiave, ancora, pc, parametri) {
 
   const collega = verdi => {
     collegaCopia(corpo);
+    // «Controllo dei mesi del contributo magazzino non fatto: riprova».
+    const riprovaContributo = corpo.querySelector('.sal-riprova-contributo');
+    if (riprovaContributo) riprovaContributo.addEventListener('click', () => { riprovaContributo.disabled = true; carica(); });
     // «vai alla riga N»: si scorre alla riga grande, senza cambiare l'indirizzo.
     corpo.querySelectorAll('[data-vai-riga]').forEach(l => l.addEventListener('click', ev => {
       ev.preventDefault();

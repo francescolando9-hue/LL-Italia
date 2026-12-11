@@ -57,9 +57,12 @@ export function statoApp(c) {
 // L'esito di una riga a schermo (0.65.1, punto 6): una riga verde con la
 // lavorazione non trovata non «torna», è «Da verificare» (gialla). Lo stato
 // del conteggio resta quello dei colori del giro.
-export const esitoVisto = r => (r.lavorazioneNonTrovata && r.esito === 'Verde' ? 'Giallo' : r.esito);
+// Dalla 0.65.1 (punto 9) lo stesso per una riga del contributo magazzino con un
+// mese già pagato in un altro SAL (contributo.js).
+export const meseDoppio = r => Boolean(r && r.contributoMagazzino && Array.isArray(r.contributoMagazzino.doppi) && r.contributoMagazzino.doppi.length > 0);
+export const esitoVisto = r => ((r.lavorazioneNonTrovata || meseDoppio(r)) && r.esito === 'Verde' ? 'Giallo' : r.esito);
 // Le righe che «Va bene per le N righe che tornano» prende: verdi, non sospese,
-// non ancora validate, con la lavorazione trovata.
+// non ancora validate, con la lavorazione trovata e senza mesi doppi.
 export const verdeDaValidare = r => esitoVisto(r) === 'Verde' && !r.sospesa && !r.validazione;
 
 // La bozza è pronta solo per un conteggio approvato (0.65.1, punto 2): lo
