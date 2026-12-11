@@ -11,8 +11,8 @@
 //
 // PREVISIONE, scritta prima di girarlo:
 //  1  G (valida soltanto) ha la voce «Stato fatture» nella barra; il modulo
-//     apre le due colonne «Da validare», senza schede né ricerca; «Da fare 0»,
-//     «Nessuna fattura da validare.», a destra «Scegli una fattura
+//     apre le due colonne «Da verificare», senza schede né ricerca; «Da fare 0»,
+//     «Nessuna fattura da verificare.», a destra «Scegli una fattura
 //     dall'elenco.»; `cerca` dal suo browser → non_abilitato;
 //  2  F ha «Cerca le fatture | Girate»; cerca un fornitore, ogni riga ha
 //     «Apri la scheda»; la scheda apre la forma B (dalla 0.62.0, V8): nella
@@ -222,7 +222,7 @@ module.exports = {
     const D = await dispositivo('D', 'Validatore Delta');
 
     // --- 1 G valida soltanto ---------------------------------------------------------
-    registro.titolo('1 Chi valida soltanto: la pagina «Da validare», niente ricerca');
+    registro.titolo('1 Chi valida soltanto: la pagina «Da verificare», niente ricerca');
     const vG = await voci(G);
     registro.controlla('G ha la voce «Stato fatture» nella barra', vG.includes('#/stato-fatture'), vG.join(' '));
     await vai(G, '#/stato-fatture', '#sf-da-validare');
@@ -230,7 +230,7 @@ module.exports = {
     // Dalla 0.62.0 (V7): senza fattura aperta l'elenco è la pagina, e la barra
     // non ha l'elenco.
     registro.controlla('G: l\'elenco è la pagina, senza colonne, schede né ricerca', !(await G.pagina.$('.sf-v-colonne')) && Boolean(await G.pagina.$('.sf-v-lista-pc')) && !(await G.pagina.$('.sf-schede')) && !(await G.pagina.$('#sf-cerca')), await testo(G.pagina, '#vista'));
-    registro.controlla('G: «Da fare 0», «Nessuna fattura da validare.»', /Da fare 0/.test(await testo(G.pagina, '[data-solo="da-fare"]')) && (await testo(G.pagina, '#sf-vuoto')).trim() === 'Nessuna fattura da validare.', await testo(G.pagina, '#sf-elenco'));
+    registro.controlla('G: «Da fare 0», «Nessuna fattura da verificare.»', /Da fare 0/.test(await testo(G.pagina, '[data-solo="da-fare"]')) && (await testo(G.pagina, '#sf-vuoto')).trim() === 'Nessuna fattura da verificare.', await testo(G.pagina, '#sf-elenco'));
     registro.controlla('senza fattura aperta la barra non ha l\'elenco', await G.pagina.$eval('#barra-pezzo', e => e.hidden && e.childElementCount === 0));
     registro.controlla('G: `cerca` dal suo browser → non_abilitato', (await chiamaDa(G, 'cerca', { fornitore: 'Fornitore' })) === 'non_abilitato');
     await guarda(G, '01-da-validare-vuoto', 1536, 864);

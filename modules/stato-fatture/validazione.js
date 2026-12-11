@@ -133,13 +133,13 @@ const pillolaStato = (c, stato) => (stato ? `<span class="sf-stato ${c.classeSta
 // Le due schede in testa, per chi amministra: «Cerca le fatture» e «Girate»
 // (testi del Designer approvati da Francesco l'08/12): stesso aspetto del
 // filtro, la scelta su fondo tenue con la spunta.
-// Chi legge lo Stato fatture e valida, senza amministrare, ha «Da validare».
+// Chi legge lo Stato fatture e valida, senza amministrare, ha «Da verificare».
 export function schede(attiva, { amministra = true } = {}) {
   // Dalla 0.62.0 (rinnovo, C1 e C15): il titolo della pagina e, a destra, le
   // due parti del modulo nel controllo a segmenti. La parte scelta si vede dal
   // fondo, non da una spunta.
   const voce = (dove, testo, chi) => `<a class="sf-scheda-voce" href="${dove}"${attiva === chi ? ' aria-current="page"' : ''}>${testo}</a>`;
-  return `<div class="testa-pagina"><h1 class="titolo-pagina">Stato fatture</h1><nav class="sf-schede segmenti" aria-label="Stato fatture">${voce('#/stato-fatture', 'Cerca le fatture', 'ricerca')}${voce('#/stato-fatture/da-validare', amministra ? 'Girate' : 'Da validare', 'girate')}</nav></div>`;
+  return `<div class="testa-pagina"><h1 class="titolo-pagina">Stato fatture</h1><nav class="sf-schede segmenti" aria-label="Stato fatture">${voce('#/stato-fatture', 'Cerca le fatture', 'ricerca')}${voce('#/stato-fatture/da-validare', amministra ? 'Girate' : 'Da verificare', 'girate')}</nav></div>`;
 }
 
 // --- Le viste --------------------------------------------------------------------
@@ -237,10 +237,10 @@ function creaElenco(dove, c, {
   let restano = new Set();
   let lettoAlle = '';
   let caricato = false;
-  const titolo = amministra ? 'Girate' : 'Da validare';
+  const titolo = amministra ? 'Girate' : 'Da verificare';
   const inBarra = forma === 'barra';
   dove.innerHTML = inBarra ? `
-    <section class="sf-b" aria-label="${amministra ? 'Fatture girate' : 'Fatture da validare'}">
+    <section class="sf-b" aria-label="${amministra ? 'Fatture girate' : 'Fatture da verificare'}">
       <div class="sf-b-testa">
         <p class="sf-b-titolo"><span class="sf-b-nome">${titolo}</span> <span class="sf-b-conta" id="sf-b-conta"></span></p>
         <div class="segmenti sf-b-filtro" role="group" aria-label="Quali fatture">
@@ -283,7 +283,7 @@ function creaElenco(dove, c, {
     if (!caricato) {
       ul.innerHTML = '';
     } else if (mostrate.length === 0) {
-      const frase = solo === 'tutte' ? (amministra ? 'Nessuna fattura girata.' : 'Nessuna fattura girata a te.') : 'Nessuna fattura da validare.';
+      const frase = solo === 'tutte' ? (amministra ? 'Nessuna fattura girata.' : 'Nessuna fattura girata a te.') : 'Nessuna fattura da verificare.';
       ul.innerHTML = `<li class="sf-v-vuoto" id="sf-vuoto"><svg class="sf-v-vuoto-spunta" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${frase}</span></li>`;
     } else if (inBarra) {
       ul.innerHTML = mostrate.map(r => {

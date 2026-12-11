@@ -277,7 +277,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   assicuraStile();
   const amministra = Boolean(info && info.amministratore);
   // «Cerca le fatture | Girate» per chi amministra (Designer, 08/12); chi
-  // legge e valida ha «Da validare».
+  // legge e valida ha «Da verificare».
   const testa = amministra || (info && info.validaFatture) ? schede('ricerca', { amministra }) : '';
   // Da PC (dalla 0.54.0): ricerca e tabella nella stessa pagina (da-pc.js).
   if (daPc()) {
@@ -285,7 +285,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       // Dalla 0.61.0 la colonna del PDF (validazione.js) usa gli stessi aiuti.
       ...aiuti(),
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
-      // Dalla 0.60.0: le schede «Ricerca | Da validare» e, per chi amministra,
+      // Dalla 0.60.0: le schede «Ricerca | Da verificare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
       testa, amministra, ricorda, apriScheda: apriDallaRicerca,
     }, { filtri: iniziali });
@@ -547,7 +547,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
     el.innerHTML = riquadroRiepilogo({
       id: 'fatture-da-validare',
       // Dentro l'area «Fatture» (0.65.0) il titolo non ripete l'area.
-      titolo: 'Da validare',
+      titolo: 'Da verificare',
       altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: tocca.map(r => ({

@@ -202,7 +202,8 @@ function avviaFlow(porta = PORTA_FLOW) {
         if (valore && valore.ritardo) await new Promise(r => setTimeout(r, valore.ritardo));
         if (res.destroyed) return;
         if (valore && valore.binario) {
-          res.writeHead(valore.stato, { ...cors, 'Content-Type': valore.tipo || 'application/octet-stream' });
+          // `intestazioni` (dalla 0.65.1): quelle della funzione vera, per il PDF del SAL.
+          res.writeHead(valore.stato, { ...cors, 'Content-Type': valore.tipo || 'application/octet-stream', ...(valore.intestazioni || {}) });
           res.end(valore.binario);
           return;
         }

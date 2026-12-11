@@ -26,7 +26,11 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
-import { bloccoInvio, comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
+import {
+  bloccoInvio, comandoRiga, daInviare, statoInvio, TESTI_INVIO,
+} from './invio.js';
+import { importoRiga } from './importi.js';
+import { percorso } from './passi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -36,7 +40,11 @@ export const TESTI = {
   // «Righe sospese» diventa «Serve una tua verifica» (Francesco, 10/12/2026):
   // le righe gialle e rosse dei conteggi non ancora decise, più le righe aperte
   // del registro, con la fonte accanto. «Sospeso» non compare più a schermo.
-  schede: { riepilogo: 'Riepilogo', conteggi: 'Conteggi', sospese: 'Serve una tua verifica', emessi: 'SAL emessi' },
+  // Dalla 0.65.1 (seconda parte): «Da fare» e «Storico»; nello Storico
+  // «Conteggi», «Emessi» e «Righe del registro».
+  schede: {
+    dafare: 'Da fare', storico: 'Storico', conteggi: 'Conteggi', emessi: 'Emessi', sospese: 'Righe del registro',
+  },
   sospeseVuote: 'Niente da verificare.',
   sospeseVuoteTutte: 'Niente da verificare, nemmeno fra le righe chiuse del registro.',
   sospeseVuoteConteggio: 'Niente da verificare per questo conteggio.',
@@ -48,7 +56,8 @@ export const TESTI = {
   emessiVuoti: 'Nessun SAL emesso.',
   // Dalla 0.65.0 (Francesco: «Sì: Pronti da inviare / Emessi»): «emesso» vuol
   // dire mandato al fornitore.
-  prontiDaInviare: 'Pronti da inviare',
+  // Dalla 0.65.1 (seconda parte) «Da inviare» ovunque.
+  prontiDaInviare: 'Da inviare',
   emessiInviati: 'Emessi',
   emessiVuotiFiltri: 'Nessun SAL emesso con questi filtri.',
   mostraChiuse: 'Mostra anche le chiuse del registro',
@@ -63,6 +72,14 @@ export const TESTI = {
   apriExcel: 'Apri in Excel',
   percorsoCopiato: 'Percorso copiato: incollalo in Esplora file.',
   percorsoNonCopiato: 'Percorso non copiato: riprova.',
+  // Dalla 0.65.1: il PDF mandato al fornitore, dentro l'app.
+  apriPdf: 'Apri il PDF',
+  aproPdf: 'Apro il PDF…',
+  pdfInviato: 'Il PDF come è partito al fornitore.',
+  // Dalla 0.65.1 (seconda parte): la colonna del PDF, da PC.
+  pdfDelSal: 'PDF del SAL',
+  paginaNuova: 'Apri in una pagina nuova',
+  chiudiPdf: 'Chiudi il PDF',
 };
 
 // --- Piccoli aiuti ------------------------------------------------------------------
@@ -158,6 +175,11 @@ export function bloccoPercorso(titolo, valore, id, excel = '', pieno = false) {
     <button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(valore)}">${e(TESTI.copiaPercorso)}</button>
     <span class="sal-sec sal-copia-esito" role="status"></span></div>`;
 }
+// Il percorso intero a schermo, testo vero da selezionare, che va a capo sulle
+// barre (`<wbr>` dopo ogni barra; il testo copiato non cambia). Dalla 0.65.1.
+export const percorsoIntero = p => `<span class="sal-percorso" data-percorso-intero>${e(p).replace(/([\\/])/g, '$1<wbr>')}</span>`;
+// «Copia il percorso», secondario (da PC: al telefono non c'è).
+export const bottoneCopia = p => `<button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(p)}">${e(TESTI.copiaPercorso)}</button>`;
 export function collegaCopia(radice) {
   radice.querySelectorAll('.sal-copia-percorso').forEach(b => b.addEventListener('click', async () => {
     const esito = b.parentElement.querySelector('.sal-copia-esito');
@@ -170,14 +192,111 @@ export function collegaCopia(radice) {
   }));
 }
 
-// Le tre pagine prime del modulo nel selettore a segmenti comune (C15), come
-// Stato fatture e Magazzino (Designer, 10/12/2026 §4).
+// --- «Apri il PDF» (dalla 0.65.1) -------------------------------------------------------
+// Decisione di Francesco: «Subito i PDF, poi copie»; chi apre: «Chi vede il SAL
+// nell'app», nessun permesso SharePoint alle persone. Il PDF mandato al
+// fornitore arriva dalla funzione (azione `pdf-inviato`, con la firma del
+// dispositivo), che lo legge dalla raccolta della posta inviata; qui vive solo
+// in un indirizzo `blob:` in una pagina nuova, da PC e al telefono (come la
+// fattura al telefono e «Apri in una pagina nuova» da PC), e si libera dopo un
+// minuto. Niente cache: la richiesta è una POST `no-store` e il service worker
+// non tocca `/api/sal`. Il pulsante c'è solo se la funzione dice `pdfInviato`.
+// `titolo`: il titolo della colonna del PDF, da PC («SAL n. 3 · Fornitore»).
+export function bottoneApriPdf(id, titolo = '') {
+  return `<button type="button" class="btn btn-secondario btn-piccolo sal-apri-pdf" data-sal="${e(id)}"${titolo ? ` data-titolo="${e(titolo)}"` : ''}>${e(TESTI.apriPdf)}</button>`;
+}
+// Dalla 0.65.1 (seconda parte; Designer, DESIGN.md «percorso unico, dalla
+// 0.65.1»): da PC il PDF si apre ACCANTO alla scheda, nella colonna di
+// destra, come la copia leggibile nello Stato fatture (stesso schema: una
+// cornice con l'indirizzo `blob:` e il lettore pulito, «Apri in una pagina
+// nuova» per il lettore intero, l'indirizzo revocato quando si chiude o si
+// cambia). Al telefono si apre in una pagina nuova, come prima.
+// Il lettore senza barra e senza miniature (come PDF_PULITO in
+// modules/stato-fatture/validazione.js).
+const PDF_PULITO = '#toolbar=0&navpanes=0&view=FitH';
+export function colonnaPdf() {
+  return `<section class="sal-scheda sal-pdf-colonna" id="sal-pdf-colonna" hidden aria-labelledby="sal-pdf-di">
+    <div class="sal-pdf-testa"><h3 class="sal-blocco-titolo" id="sal-pdf-di">${e(TESTI.pdfDelSal)}</h3>
+      <div class="gruppo-pulsanti sal-pdf-comandi"><button type="button" class="btn btn-secondario btn-piccolo" id="sal-pdf-nuova">${e(TESTI.paginaNuova)}</button>
+        <button type="button" class="btn btn-secondario btn-piccolo" id="sal-pdf-chiudi">${e(TESTI.chiudiPdf)}</button></div></div>
+    <p class="sal-sec sal-pad-orizzontale">${e(TESTI.pdfInviato)}</p>
+    <iframe class="sal-pdf-cornice" id="sal-pdf-cornice" title="${e(TESTI.pdfInviato)}"></iframe></section>`;
+}
+let urlColonna = '';
+function mostraNellaColonna(colonna, blob, titolo) {
+  if (urlColonna) URL.revokeObjectURL(urlColonna);
+  urlColonna = URL.createObjectURL(blob);
+  colonna.hidden = false;
+  colonna.querySelector('#sal-pdf-di').textContent = titolo || TESTI.pdfDelSal;
+  colonna.querySelector('#sal-pdf-cornice').src = urlColonna + PDF_PULITO;
+  const nuova = colonna.querySelector('#sal-pdf-nuova');
+  nuova.onclick = () => { if (urlColonna) window.open(urlColonna, '_blank'); };
+  colonna.querySelector('#sal-pdf-chiudi').onclick = () => {
+    colonna.hidden = true;
+    colonna.querySelector('#sal-pdf-cornice').removeAttribute('src');
+    if (urlColonna) URL.revokeObjectURL(urlColonna);
+    urlColonna = '';
+    document.body.classList.remove('sal-pdf-aperto');
+  };
+  document.body.classList.add('sal-pdf-aperto');
+  colonna.scrollIntoView({ block: 'nearest' });
+}
+// La finestra si apre al tocco (prima di ogni attesa, se no il browser la
+// blocca); l'indirizzo arriva quando il PDF è letto. Da PC, con la colonna
+// nella pagina, il PDF va lì.
+export async function apriPdfInviato(id, { titolo = '' } = {}) {
+  const colonna = daPc() ? document.getElementById('sal-pdf-colonna') : null;
+  if (colonna) {
+    const blob = await chiama('pdf-inviato', { id }, { binario: true });
+    if (colonna.isConnected) mostraNellaColonna(colonna, blob, titolo);
+    return;
+  }
+  const finestra = window.open('', '_blank');
+  try {
+    const blob = await chiama('pdf-inviato', { id }, { binario: true });
+    const url = URL.createObjectURL(blob);
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (finestra) finestra.close();
+    throw err;
+  }
+}
+// L'esito (attesa o errore) nello `.sal-pdf-esito` accanto al pulsante.
+export function collegaApriPdf(radice) {
+  radice.querySelectorAll('.sal-apri-pdf').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-busy') === 'true') return; // un secondo tocco non apre due pagine
+    const esito = b.parentElement.querySelector('.sal-pdf-esito');
+    b.setAttribute('aria-busy', 'true');
+    if (esito) { esito.textContent = TESTI.aproPdf; delete esito.dataset.caso; }
+    try {
+      await apriPdfInviato(b.dataset.sal, { titolo: b.dataset.titolo || '' });
+      if (esito) esito.textContent = '';
+    } catch (err) {
+      if (esito) {
+        esito.textContent = fraseDi(err);
+        esito.dataset.caso = (err && err.caso) || 'inatteso';
+      }
+    } finally {
+      b.removeAttribute('aria-busy');
+    }
+  }));
+}
+
+// Dalla 0.65.1 (seconda parte, schizzo del Designer dell'11/12/2026) due
+// linguette nel selettore a segmenti comune (C15): «Da fare» (#/sal, il
+// percorso) e «Storico» (sola lettura). Nello Storico tre parti: i conteggi
+// coi nomi degli stati («Nuovo, Serve una tua verifica, Da approvare,
+// Approvato», nei filtri), i SAL emessi e le righe del registro.
+// `attiva`: 'dafare' | 'conteggi' | 'emessi' | 'sospese'.
 export function schedeSal(attiva) {
-  // Dalla 0.64.1 da PC c'è «Riepilogo» per primo (centro.js) e l'elenco va in
-  // #/sal/conteggi; al telefono restano le tre di prima.
-  const pc = daPc();
-  const voci = [...(pc ? [['riepilogo', ROTTA]] : []), ['conteggi', pc ? `${ROTTA}/conteggi` : ROTTA], ['sospese', `${ROTTA}/sospese`], ['emessi', `${ROTTA}/emessi`]];
-  return `<nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>`;
+  const storico = attiva !== 'dafare';
+  const voci = [['dafare', ROTTA], ['storico', `${ROTTA}/storico`]];
+  const sotto = [['conteggi', `${ROTTA}/storico`], ['emessi', `${ROTTA}/emessi`], ['sospese', `${ROTTA}/sospese`]];
+  // Il titolo «SAL» lo scrive la shell: qui solo le linguette.
+  return `<nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${(id === 'storico') === storico ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>
+    ${storico ? `<nav class="segmenti sal-sotto-schede" aria-label="Parti dello Storico">${sotto.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>` : ''}`;
 }
 
 const testo = (titolo, valore, id) => (valore ? `<section class="sal-blocco" data-campo="${id}"><h3 class="sal-blocco-titolo">${e(titolo)}</h3><div class="sal-resoconto">${e(valore)}</div></section>` : '');
@@ -244,6 +363,8 @@ export function vistaSospese(el, ancora, parametri) {
 // scheda del conteggio, sulla riga (0.65.0).
 function voceDaConteggio(r, pc) {
   const colore = r.esito === 'Rosso' ? 'rosso' : 'giallo';
+  // L'importo che si paga, come nella scheda (0.65.1, punto 4): prima era il dichiarato.
+  const importo = importoRiga({ importoRicalcolato: r.importoRicalcolato, importoDichiarato: r.importo });
   const dove = [cantiere(r.commessa), ok(r.numero) ? `SAL n. ${r.numero}` : '', `riga ${r.n}`].filter(Boolean).join(' · ');
   return `<a class="sal-voce sal-voce-sospesa" href="${hrefScheda(r.chiaveConteggio)}&riga=${encodeURIComponent(r.n)}" data-fonte="conteggio" data-riga-conteggio="${e(r.chiave)}">
     <span class="sal-corpo-voce">
@@ -252,9 +373,9 @@ function voceDaConteggio(r, pc) {
         <span class="sal-pillola sal-c-${colore}">${e(TESTI.esitoRiga[r.esito] || r.esito)}</span></span>
       ${r.voce ? `<span class="sal-motivo-breve">${e(primaRiga(r.voce))}</span>` : ''}
       ${r.motivo ? `<span class="sal-sec" data-motivo>${e(primaRiga(r.motivo))}</span>` : ''}
-      ${!pc && ok(r.importo) ? `<span class="sal-sec">${e(euro(r.importo))}</span>` : ''}
+      ${!pc && ok(importo) ? `<span class="sal-sec">${e(euro(importo))}</span>` : ''}
     </span>
-    ${pc ? `<span class="sal-importo">${e(euro(r.importo))}</span>` : ''}
+    ${pc ? `<span class="sal-importo">${e(euro(importo))}</span>` : ''}
     <span class="sal-va" aria-hidden="true">›</span></a>`;
 }
 
@@ -308,13 +429,27 @@ export function vistaEmessi(el, ancora, parametri) {
   const filtro = { fornitore: parametri.get('fornitore') || '', cantiere: parametri.get('cantiere') || '' };
   el.innerHTML = `<div class="sal-largo">${schedeSal('emessi')}<div id="sal-corpo" aria-live="polite"></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
-  leggiEDisegna(corpo, 'emessi', ancora, dati => {
+  leggiEDisegna(corpo, 'emessi', ancora, async dati => {
+    // Dalla 0.65.1 (Designer, 11/12/2026 12:15, punto A): lo Storico ha i SAL
+    // partiti. Un SAL non partito che sta in «Da fare» al passo 4 (lo dice il
+    // percorso, letto come in «Da fare») qui non c'è; senza l'elenco, quelli
+    // col conteggio.
+    const elencoDati = await chiama('elenco').catch(() => null);
+    if (!ancora()) return;
+    const nelPercorso = elencoDati ? new Set(percorso(elencoDati, { emessi: dati }).daFare.map(v => v.x && v.x.id).filter(Boolean)) : null;
+    const postaOk = !(dati.posta && dati.posta.letta === false);
+    const inDaFare = x => {
+      const s = dati.invioAttivo && postaOk ? statoInvio(x) : null;
+      if (!s || s.caso === 'inviato') return false;
+      return nelPercorso ? nelPercorso.has(x.id) : Boolean(x.chiaveConteggio);
+    };
+    const tutti = dati.sal.filter(x => !inDaFare(x));
     const valoreDi = c => c || SENZA;
-    const fornitori = [...new Set(dati.sal.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
-    const commesse = [...new Set(dati.sal.map(x => x.commessa))].sort(ordineCantiere);
+    const fornitori = [...new Set(tutti.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
+    const commesse = [...new Set(tutti.map(x => x.commessa))].sort(ordineCantiere);
     const disegna = () => {
-      const sal = dati.sal.filter(x => (!filtro.fornitore || fornitore(x) === filtro.fornitore) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
-      const vuoto = dati.sal.length === 0 ? TESTI.emessiVuoti : TESTI.emessiVuotiFiltri;
+      const sal = tutti.filter(x => (!filtro.fornitore || fornitore(x) === filtro.fornitore) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
+      const vuoto = tutti.length === 0 ? TESTI.emessiVuoti : TESTI.emessiVuotiFiltri;
       corpo.innerHTML = `
         <div class="sal-testa">
           <label class="sal-filtro"><span class="sal-k">Fornitore</span><select id="sal-filtro-fornitore" aria-label="Fornitore">
@@ -324,7 +459,7 @@ export function vistaEmessi(el, ancora, parametri) {
         </div>
         ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
         ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
-        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(dati.sal.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
+        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === tutti.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(tutti.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
@@ -344,15 +479,17 @@ export function vistaEmessi(el, ancora, parametri) {
 }
 
 // Con l'invio attivo (chi supervisiona) due parti, nella stessa tabella o
-// lista: «Pronti da inviare» (PDF pronto, mail non partita) e «Emessi» (mail
-// partita), ognuna col suo titolo (DESIGN.md, «SAL da PC, dalla 0.65.0»).
-// Senza l'invio, una parte sola come prima. Con la posta non letta niente
-// «Invia»: tutti stanno fra gli emessi finché non si legge (funzioni, 0.65.0).
+// lista: «Da inviare» e «Emessi» (mail partita), ognuna col suo titolo
+// (DESIGN.md, «SAL da PC, dalla 0.65.0»). Dalla 0.65.1 (Designer, 11/12/2026
+// 12:15, punto A) lo Storico si legge e basta: nessun pulsante; in «Da inviare»
+// restano solo i SAL non partiti che non stanno in «Da fare» (senza conteggio
+// nel percorso), con «▲ Da inviare»; gli altri sono in «Da fare» al passo 4.
+// Senza l'invio, una parte sola come prima. Con la posta non letta tutti stanno
+// fra gli emessi finché non si legge (funzioni, 0.65.0).
 function gruppiEmessi(sal, dati, pc) {
   if (!dati.invioAttivo) return `<section class="sal-scheda">${pc ? tabellaEmessi([[null, sal]], false) : listaEmessi([[null, sal]], false)}</section>`;
   const postaOk = !(dati.posta && dati.posta.letta === false);
-  const caso = x => (statoInvio(x) || {}).caso;
-  const pronti = postaOk ? sal.filter(x => caso(x) !== 'inviato') : [];
+  const pronti = postaOk ? sal.filter(x => daInviare(x) || (statoInvio(x) || {}).caso === 'aperta') : [];
   const inviati = sal.filter(x => !pronti.includes(x));
   const gruppi = [[{ id: 'sal-pronti-da-inviare', titolo: TESTI.prontiDaInviare }, pronti], [{ id: 'sal-emessi-inviati', titolo: TESTI.emessiInviati }, inviati]]
     .filter(([, l]) => l.length);
@@ -370,7 +507,7 @@ function tabellaEmessi(gruppi, invio = false) {
     ${gruppi.map(([g, sal]) => `<tbody${g ? ` id="${g.id}"` : ''}>${g ? `<tr class="sal-parte-emessi"><th scope="rowgroup" colspan="${colonne}">${titoloParte(g, sal.length)}</th></tr>` : ''}${sal.map(x => `<tr data-id="${e(x.id)}">
       <td><a href="${hrefEmesso(x.id)}">${e(fornitore(x))}</a></td><td>${e(cantiere(x.commessa))}</td><td>${e(etichettaSal(x))}</td><td>${e(x.genere || '—')}</td>
       <td class="sal-sec">${e(dataIt(x.data) || '—')}</td><td class="sal-sec">${e(periodo(x) || '—')}</td>
-      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
+      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id), { senzaPulsante: true })}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
 }
 
 function listaEmessi(gruppi, invio = false) {
@@ -378,7 +515,7 @@ function listaEmessi(gruppi, invio = false) {
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
       <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
-    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}`).join('')}</div>`;
+    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id), { senzaPulsante: true })}</div></div>` : ''}`).join('')}`).join('')}</div>`;
 }
 
 export function vistaEmesso(el, ancora, parametri) {
@@ -392,7 +529,11 @@ export function vistaEmesso(el, ancora, parametri) {
       return;
     }
     const meta = [cantiere(x.commessa), etichettaSal(x), x.genere, x.data ? `del ${dataIt(x.data)}` : '', periodo(x) ? `periodo ${periodo(x)}` : ''].filter(Boolean).join(' · ');
-    corpo.innerHTML = `
+    // Dalla 0.65.1 (seconda parte): «Apri il PDF» (il PDF mandato) e, da PC,
+    // «Copia il percorso» accanto, secondario, col percorso intero scritto;
+    // da PC il PDF si apre nella colonna di destra.
+    const pc = daPc();
+    corpo.innerHTML = `<div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}"><div class="sal-pagina-sinistra">
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(x))}</h2>
         <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${e(meta)}</p>
@@ -401,10 +542,16 @@ export function vistaEmesso(el, ancora, parametri) {
           <div class="sal-numero"><span class="sal-sec">Credito</span><b>${e(euro(x.credito))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Ritenuta</span><b>${e(euro(x.ritenuta))}</b></div>
         </div>
-        ${bloccoPercorso(TESTI.pdf, x.pdf, 'pdf')}
+        ${x.pdfInviato || x.pdf ? `<div class="sal-file-intero" data-percorso="pdf"><span class="sal-sec">${e(TESTI.pdf)}</span>
+          ${x.pdf ? percorsoIntero(x.pdf) : ''}
+          <div class="gruppo-pulsanti sal-file" data-percorso="pdf-inviato">${x.pdfInviato ? bottoneApriPdf(x.id, `${etichettaSal(x)} · ${fornitore(x)}`) : ''}${pc && x.pdf ? bottoneCopia(x.pdf) : ''}
+            <span class="sal-sec sal-copia-esito" role="status"></span><span class="sal-sec sal-pdf-esito" role="status"></span></div>
+          ${x.pdfInviato ? `<p class="sal-sec">${e(TESTI.pdfInviato)}</p>` : ''}</div>` : ''}
         ${x.chiaveConteggio ? `<div class="sal-comandi"><a class="btn ${x.invio ? 'btn-secondario' : 'btn-primario'}" href="${hrefScheda(x.chiaveConteggio)}" id="sal-apri-conteggio">${e(TESTI.apriConteggio)}</a></div>` : ''}
-      </section>${x.invio ? '<section class="sal-scheda sal-pad" id="sal-invio" aria-live="polite"></section>' : ''}`;
+      </section>${x.invio ? '<section class="sal-scheda sal-pad" id="sal-invio" aria-live="polite"></section>' : ''}</div>
+      ${pc ? `<div class="sal-pagina-destra">${colonnaPdf()}</div>` : ''}</div>`;
     collegaCopia(corpo);
+    collegaApriPdf(corpo);
     // «Invia al fornitore» (0.63.2): c'è solo se il server lo porta (invio attivo, chi supervisiona).
     const invio = corpo.querySelector('#sal-invio');
     if (invio) {
@@ -418,8 +565,10 @@ export function vistaEmesso(el, ancora, parametri) {
 
 // --- Nella scheda del conteggio (§3, «e viceversa») -----------------------------------
 // «Emesso: SAL n. …» per ogni SAL emesso dal conteggio, e le sue righe sospese.
-export function bloccoCollegati(dati) {
-  const emessi = Array.isArray(dati.emessi) ? dati.emessi : [];
+// Dalla 0.65.1 (Designer, 11/12/2026 12:15, decisione 2) «Emesso: …» si vede
+// solo quando il SAL è partito (`conEmessi`); «Righe nel registro» sempre.
+export function bloccoCollegati(dati, { conEmessi = true } = {}) {
+  const emessi = conEmessi && Array.isArray(dati.emessi) ? dati.emessi : [];
   const s = dati.sospese;
   const voci = [
     ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${e(etichettaSal(x))}</span>

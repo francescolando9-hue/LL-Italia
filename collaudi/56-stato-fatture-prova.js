@@ -210,7 +210,7 @@ module.exports = {
     await g.click('#sf-elenco button.sf-v-riga');
     await g.waitForSelector('#sf-valida [data-esito="Va bene"]', { timeout: 20000 });
     // Dalla 0.62.0 (V7) la striscia esce: il numero da fare lo dice la testa
-    // dell'elenco nella barra, «Girate · N da fare» / «Da validare · N da fare».
+    // dell'elenco nella barra, «Girate · N da fare» / «Da verificare · N da fare».
     registro.dice('prima', `${await testo(g, '#sf-posizione')} | ${await testo(g, '#barra-pezzo .sf-b-titolo')}`);
     await g.click('#sf-valida [data-esito="Va bene"]');
     await g.click('#sf-valida-invia');

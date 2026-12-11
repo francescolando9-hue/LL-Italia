@@ -35,9 +35,11 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
 import {
   creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga, eStorico, primoInvioDallApp, INIZIO_INVII_APP,
+  mesiScritti, eContributoMagazzino, mesiDelContributo, mesiDoppi, contaMesiDoppi, rispostaHttpSal,
 } from '../src/sal.js';
+import { PDF_MAX } from '../src/copia-fattura.js';
 import {
-  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione,
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione, CARTELLA_EMISSIONI, pdfFinto,
 } from './liste-sal-finte.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
@@ -64,7 +66,9 @@ const PERSONE = [
   { nome: 'Servizio Prova', ufficio: '', tipo: 'servizio', moduli: ['sal'], ruoli: [] },
 ];
 
-async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = '' } = {}) {
+async function ambiente({
+  finte = creaListeSalFinte(), modalita = '', excel = '', decisioniImporto = false,
+} = {}) {
   const dispositivi = creaTelefoniInMemoria();
   const F = nuovoDispositivo('F');
   await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
@@ -73,7 +77,9 @@ async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = ''
     nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
-  const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, modalita, ora: () => orologio });
+  const liste = creaListeSal({
+    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, leggiBinario: finte.leggiFile, modalita, ora: () => orologio, decisioniImporto,
+  });
   const registro = [];
   const accessi = [];
   const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, excel });
@@ -206,10 +212,13 @@ test('«Va bene per tutte le verdi»: solo le verdi senza validazione, una volta
   const eventi = [1, 2, 3, 4, 5, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() }));
   const r = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
-  // Verdi: 1, 2, 4, 6; la 1 ha già una validazione.
-  assert.deepEqual([r.corpo.scritte, r.corpo.gia, r.corpo.saltate], [3, 0, 3]);
+  // Verdi: 1, 2, 4, 6; la 1 è «Da rivedere» (della storia): dalla 0.65.1 si decide anche lei.
+  assert.deepEqual([r.corpo.scritte, r.corpo.gia, r.corpo.saltate], [4, 0, 2]);
   const di = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
-  assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 3, 3]);
+  assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 4, 2]);
+  // Una riga già decisa («Va bene») non si riscrive.
+  const ancora = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_A}|2`, idEvento: uuid() }] });
+  assert.deepEqual([ancora.corpo.scritte, ancora.corpo.saltate], [0, 1]);
   const altra = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_B}|1`, idEvento: uuid() }] });
   assert.deepEqual([altra.stato, altra.corpo.campo], [400, 'eventi']);
 });
@@ -508,6 +517,9 @@ test('«Apri in Excel»: la condivisione arriva alla scheda solo se ben scritta'
 // gia_inviato, e con `ancora` scrive; chi lavora 403 e non vede il blocco.
 test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indirizzo e già inviato', async () => {
   const env = await ambiente();
+  // Dalla 0.65.1 `invia` blocca i SAL della storia: qui Alfa 1 deve essere un
+  // SAL nuovo, quindi nasce dopo il primo invio dell'app (Alfa 2, 21/11 09:30).
+  Object.assign(env.finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1'), { DataSal: '2026-11-22T12:00:00Z', EmessoIl: '2026-11-22T15:00:00Z' });
   const m0 = await env.chiedi(env.A, 'emessi');
   assert.equal(m0.stato, 200, JSON.stringify(m0.corpo));
   assert.equal(m0.corpo.invioAttivo, false);
@@ -691,6 +703,164 @@ test('invii passati: un Mail.json che non risponde si salta, gli altri restano',
   assert.equal(v.Gamma1.inviatoA, 'altro@gamma-prova.invalid');
 });
 
+// --- 0.65.1: `invia` blocca nella funzione i SAL della storia (punto 9) ----------------------
+// PREVISIONE, scritta prima di girarlo (dati di `ambientePosta`, più Zeta 1 del
+// 28/11 con l'indirizzo e senza mail):
+//   - Gamma 1 (storico, nella posta): 409 sal_della_storia con fonte 'posta' e
+//     la data della prima mail, anche con `controlla` e con `ancora`;
+//   - Alfa 1 (storico, nessuna mail): 409 sal_della_storia anche con `ancora`;
+//   - Epsilon 1 (dopo il primo invio dell'app, mandato a mano): 409
+//     gia_inviato_posta con la data della sua mail, anche con `ancora`;
+//   - Alfa 2 (inviato dall'app): 409 gia_inviato come prima, con `ancora` 200;
+//   - Beta 1 (nuovo, senza indirizzo): 409 manca_indirizzo come prima;
+//   - Zeta 1: `controlla` 200 pronto; nessuna richiesta scritta dai rifiuti;
+//   - senza invii riusciti dell'app il confine è INIZIO_INVII_APP: Zeta 1
+//     diventa storico; un SAL nato dopo l'avvio della 0.65.0 resta mandabile;
+//   - raccolta negata: Gamma 1 ancora storico (409), Epsilon 1 passa (la posta
+//     non si è letta, come in `emessi`), registro `emessi posta`.
+test('0.65.1 invia: i SAL della storia e quelli già mandati per posta si rifiutano nella funzione', async () => {
+  const env = await ambientePosta();
+  const d = env.finte.dati;
+  d.SalEmessiSalProva.push({
+    ...d.SalEmessiSalProva.find(x => x.Title === '202611251200SalProvaEpsilon1'),
+    ID: 790, Title: '202611281200SalProvaZeta1', DataSal: '2026-11-28T12:00:00Z', EmessoIl: '2026-11-28T12:00:00Z', PercorsoPdf: 'Archivio/SL/202611281200SalProvaZeta1.pdf',
+  });
+  const invia = (id, extra = {}) => env.chiedi(env.A, 'invia', { id, ...extra });
+  const g1 = await invia('202610201200SalProvaGamma1');
+  assert.deepEqual([g1.stato, g1.corpo.esito, g1.corpo.fonte, g1.corpo.inviatoIl], [409, 'sal_della_storia', 'posta', '2026-10-22T07:15:00.000Z']);
+  for (const extra of [{ controlla: true }, { ancora: true }]) {
+    assert.equal((await invia('202610201200SalProvaGamma1', extra)).corpo.esito, 'sal_della_storia', JSON.stringify(extra));
+  }
+  const a1 = await invia('202610151200SalProvaAlfa1', { ancora: true });
+  assert.deepEqual([a1.stato, a1.corpo.esito, a1.corpo.fonte], [409, 'sal_della_storia', '']);
+  const e1 = await invia('202611251200SalProvaEpsilon1', { ancora: true });
+  assert.deepEqual([e1.stato, e1.corpo.esito, e1.corpo.inviatoIl, e1.corpo.inviatoA], [409, 'gia_inviato_posta', '2026-11-26T10:00:00.000Z', 'ufficio@epsilon-prova.invalid']);
+  const b1 = await invia('202612011200SalProvaBeta1');
+  assert.deepEqual([b1.stato, b1.corpo.esito], [409, 'manca_indirizzo']);
+  const z1 = await invia('202611281200SalProvaZeta1', { controlla: true });
+  assert.deepEqual([z1.stato, z1.corpo.pronto], [200, true], JSON.stringify(z1.corpo));
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
+  const a2 = await invia('202611201200SalProvaAlfa2');
+  assert.deepEqual([a2.stato, a2.corpo.esito], [409, 'gia_inviato']);
+  assert.equal((await invia('202611201200SalProvaAlfa2', { ancora: true })).stato, 200);
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 1);
+  // La stessa regola di `emessi`: ciò che l'elenco dice `inviato` la funzione lo rifiuta.
+  const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
+  assert.deepEqual([v.Gamma1.inviato, v.Alfa1.inviato, v.Epsilon1.inviato, v.Zeta1.inviato], [true, true, true, false]);
+
+  // Senza invii riusciti dell'app: il confine è l'avvio della 0.65.0.
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === '202611201200SalProvaAlfa2'), { InviatoIl: '', InviatoA: '', EsitoInvio: '' });
+  d.RichiesteGiroSalProva.length = 0;
+  assert.equal((await invia('202611281200SalProvaZeta1', { controlla: true })).corpo.esito, 'sal_della_storia');
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === '202611281200SalProvaZeta1'), { DataSal: '2026-12-12T09:00:00Z', EmessoIl: '2026-12-12T09:00:00Z' });
+  assert.equal((await invia('202611281200SalProvaZeta1', { controlla: true })).stato, 200);
+});
+
+test('0.65.1 invia: con la raccolta negata vale la storia dalla sola lista', async () => {
+  const env = await ambientePosta();
+  env.finte.stato.negata = 'EmissioniSal';
+  const g1 = await env.chiedi(env.A, 'invia', { id: '202610201200SalProvaGamma1' });
+  assert.deepEqual([g1.stato, g1.corpo.esito, g1.corpo.fonte], [409, 'sal_della_storia', '']);
+  const e1 = await env.chiedi(env.A, 'invia', { id: '202611251200SalProvaEpsilon1', controlla: true });
+  assert.deepEqual([e1.stato, e1.corpo.pronto], [200, true], JSON.stringify(e1.corpo));
+  assert.ok(env.registro.some(x => x.startsWith('emessi posta')), env.registro.join('\n'));
+});
+
+// --- 0.65.1: i mesi doppi del contributo magazzino (punto 9) --------------------------------
+// DATI INVENTATI. PREVISIONE, scritta prima di girarlo:
+//   - i mesi si leggono dalla voce: «Novembre 2026» → 2026-11; «(luglio e agosto
+//     2026)» → 07 e 08; «da luglio a settembre 2026» → 07, 08, 09; «11/2026» →
+//     2026-11; senza anno, l'ultimo non oltre l'arrivo; senza mese, il mese
+//     prima dell'arrivo, `dedotto`;
+//   - il conteggio X (fornitore Zeta, arrivo 09/12) col contributo di novembre
+//     ha un doppio con Y (stesso fornitore, altra commessa, arrivo 02/12),
+//     `precedente`; non con Z (Sostituito), W (altro fornitore), V (arrivo
+//     05/11, senza mese: ottobre dedotto); due righe di X con lo stesso
+//     dicembre sono doppie fra loro;
+//   - un conteggio arrivato a novembre è fuori dal controllo: nessun segnale.
+const contoProva = (chiave, campi) => ({
+  chiave, fornitore: 'Fornitore Prova Zeta', commessa: chiave.split('|')[1], serie: 'Serie di prova', numero: 1, arrivato: '2026-12-09T10:00:00Z', periodoA: '', stato: 'Verificato', ...campi,
+});
+const rigaProva = (chiave, n, voce, lavorazione = 'LAV01240') => ({ chiave: `${chiave}|${n}`, n, voceFornitore: voce, lavorazione });
+
+test('0.65.1 contributo magazzino: i mesi dalla voce, e il mese dedotto senza voce', () => {
+  assert.deepEqual(mesiScritti('Contributo magazzino Zeta/LL Novembre 2026'), ['2026-11']);
+  assert.deepEqual(mesiScritti('Contributo magazzino Zeta (luglio e agosto 2026)'), ['2026-07', '2026-08']);
+  assert.deepEqual(mesiScritti('Contributo magazzino da luglio a settembre 2026'), ['2026-07', '2026-08', '2026-09']);
+  assert.deepEqual(mesiScritti('Contributo magazzino periodo 11/2026'), ['2026-11']);
+  assert.deepEqual(mesiScritti('Contributo magazzino dicembre', '2027-01-10T10:00:00Z'), ['2026-12']);
+  assert.deepEqual(mesiScritti('Contributo magazzino gennaio', '2027-01-10T10:00:00Z'), ['2027-01']);
+  assert.deepEqual(mesiScritti('Contributo magazzino'), []);
+  assert.ok(eContributoMagazzino({ lavorazione: 'LAV01240', voceFornitore: '' }));
+  assert.ok(eContributoMagazzino({ lavorazione: 'Contributo magazzino', voceFornitore: '' }));
+  assert.ok(eContributoMagazzino({ lavorazione: 'N/D', voceFornitore: 'Contributo mensile magazzino' }));
+  assert.ok(!eContributoMagazzino({ lavorazione: 'N/D', voceFornitore: 'Scaffalature per magazzino' }));
+  const x = contoProva('ZetaProva/X.xlsx|MNG');
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino'), x), { mesi: ['2026-11'], dedotto: true });
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino'), { ...x, arrivato: '2027-01-05T10:00:00Z' }), { mesi: ['2026-12'], dedotto: true });
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino ottobre 2026'), x), { mesi: ['2026-10'], dedotto: false });
+});
+
+test('0.65.1 contributo magazzino: lo stesso mese in due SAL dello stesso fornitore', () => {
+  const x = contoProva('ZetaProva/X.xlsx|MNG', { numero: 5 });
+  const righeX = [
+    rigaProva(x.chiave, 1, 'Opere di prova', 'N/D'),
+    rigaProva(x.chiave, 2, 'Contributo magazzino Novembre 2026'),
+    rigaProva(x.chiave, 3, 'Contributo magazzino dicembre 2026'),
+    rigaProva(x.chiave, 4, 'Contributo mensile magazzino 12/2026', 'N/D'),
+  ];
+  const altro = (k, campi, voce) => ({ conteggio: contoProva(k, campi), righe: [rigaProva(k, 1, voce)] });
+  const altri = [
+    altro('ZetaProva/Y.xlsx|SNZ2.2', { numero: 2, serie: 'Serie di prova 2', arrivato: '2026-12-02T10:00:00Z' }, 'Contributo magazzino (novembre 2026)'),
+    altro('ZetaProva/Z.xlsx|MNG', { numero: 4, stato: 'Sostituito' }, 'Contributo magazzino dicembre 2026'),
+    altro('OmegaProva/W.xlsx|MNG', { fornitore: 'Fornitore Prova Omega' }, 'Contributo magazzino dicembre 2026'),
+    altro('ZetaProva/V.xlsx|MNG', { numero: 3, arrivato: '2026-11-05T10:00:00Z' }, 'Contributo magazzino'),
+  ];
+  const m = mesiDoppi(x, righeX, altri);
+  assert.deepEqual([...m.keys()], [`${x.chiave}|2`, `${x.chiave}|3`, `${x.chiave}|4`]);
+  const r2 = m.get(`${x.chiave}|2`);
+  assert.deepEqual([r2.mesi, r2.dedotto, r2.doppi.length], [['2026-11'], false, 1]);
+  assert.deepEqual(r2.doppi[0], {
+    mese: '2026-11',
+    altroSal: { chiave: 'ZetaProva/Y.xlsx|SNZ2.2', commessa: 'SNZ2.2', serie: 'Serie di prova 2', numero: 2, arrivato: '2026-12-02T10:00:00Z', stato: 'Verificato', riga: 1 },
+    precedente: true,
+  });
+  // Dicembre due volte nello stesso conteggio (righe 3 e 4); Z e W non contano.
+  assert.deepEqual(m.get(`${x.chiave}|3`).doppi.map(dd => [dd.mese, dd.altroSal.chiave, dd.altroSal.riga, dd.precedente]), [['2026-12', x.chiave, 4, false]]);
+  assert.deepEqual(m.get(`${x.chiave}|4`).doppi.map(dd => [dd.mese, dd.altroSal.riga]), [['2026-12', 3]]);
+  // Fuori dal controllo (SAL arrivato a novembre): niente.
+  assert.equal(mesiDoppi({ ...x, arrivato: '2026-11-20T10:00:00Z' }, righeX, altri).size, 0);
+});
+
+test('0.65.1 contributo magazzino: la scheda segna il mese doppio, chi lavora non vede la chiave dell\'altro SAL', async () => {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  const modello = d.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|6`);
+  d.RigheConteggiSalProva.push({ ...modello, ID: 901, Title: `${CHIAVE_A}|7`, VoceFornitore: 'Contributo magazzino Zeta/LL Novembre 2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 902, Title: `${CHIAVE_EMESSO}|2`, ChiaveConteggio: CHIAVE_EMESSO, VoceFornitore: 'Contributo magazzino Zeta (novembre 2026)', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  Object.assign(d.ConteggiSalProva.find(x => x.Title === CHIAVE_EMESSO), { Arrivato: '2026-12-02T10:00:00Z' });
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  assert.deepEqual(s.corpo.contributoMagazzino, { letto: true, mesiDoppi: 1, confrontati: 1, incompleto: false });
+  const r7 = s.corpo.righe.find(x => x.n === 7);
+  assert.deepEqual(r7.contributoMagazzino.doppi, [{
+    mese: '2026-11',
+    altroSal: { chiave: CHIAVE_EMESSO, commessa: 'SNZ2.2', serie: 'Serie di prova', numero: 2, arrivato: '2026-12-02T10:00:00Z', stato: 'Emesso', riga: 2 },
+    precedente: true,
+  }]);
+  assert.ok(s.corpo.righe.filter(x => x.n !== 7).every(x => x.contributoMagazzino === null));
+  // Un conteggio senza contributo non legge niente di più.
+  const prima = letture(env.finte, 'ConteggiSalProva').length;
+  const b = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_B });
+  assert.equal(b.corpo.contributoMagazzino, null);
+  assert.equal(letture(env.finte, 'ConteggiSalProva').length, prima + 1);
+  // Chi lavora (girato A): il mese e quale SAL, senza la chiave dell'altro conteggio.
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const v = await env.chiedi(env.V1, 'scheda', { chiave: CHIAVE_A });
+  const dv = v.corpo.righe.find(x => x.n === 7).contributoMagazzino.doppi[0];
+  assert.deepEqual(dv, { mese: '2026-11', altroSal: { commessa: 'SNZ2.2', serie: 'Serie di prova', numero: 2, stato: 'Emesso', riga: 2 }, precedente: true });
+});
+
 test('0.65.0 storia degli invii: senza invii dell\'app il confine è l\'avvio della 0.65.0', () => {
   const vecchio = { emessoIl: '2026-11-13T15:07:13Z', invio: { esito: '' } };
   const nuovo = { emessoIl: '2026-12-12T09:00:00Z', invio: { esito: '' } };
@@ -707,14 +877,336 @@ test('0.65.0 «Serve una tua verifica»: gialle e rosse non decise in elenco e i
   // Nell'elenco le righe non si mandano: solo il numero.
   assert.equal(prima.corpo.daVerificare, undefined);
   await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Va bene', idEvento: uuid() });
-  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
   const dopo = await env.chiedi(env.A, 'elenco');
   assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 1);
+  assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daRivedere, 0);
   const s = await env.chiedi(env.A, 'sospese');
   assert.equal(s.stato, 200, JSON.stringify(s.corpo));
   const diA = s.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A);
   assert.deepEqual(diA.map(x => [x.n, x.esito]), [[5, 'Giallo']]);
   assert.equal(diA[0].fornitore, 'Fornitore Prova Alfa');
+  // Dalla 0.65.1 anche l'importo ricalcolato (quello che si paga).
+  assert.equal(diA[0].importo, 875);
+  assert.equal(diA[0].importoRicalcolato, 825);
   // Le righe del registro restano com'erano.
   assert.ok(s.corpo.righe.length > 0);
+  // 0.65.1, punto 1: una riga «Da rivedere» non è più da decidere; il
+  // conteggio la porta in `daRivedere` e la riga esce da «Serve una tua verifica».
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
+  const poi = await env.chiedi(env.A, 'elenco');
+  const a = poi.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.daDecidere, a.daRivedere], [0, 1]);
+  const s2 = await env.chiedi(env.A, 'sospese');
+  assert.deepEqual(s2.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A), []);
+});
+
+test('0.65.1 punto 1: tutte validate con una «Da rivedere» non è «validato» senza `daRivedere`', async () => {
+  const env = await ambiente();
+  for (const n of [1, 2, 3, 4, 6]) await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'misura da chiedere', idEvento: uuid() });
+  const e1 = (await env.chiedi(env.A, 'elenco')).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  // Validate tutte, ma una ferma la bozza: l'app la tiene in «Da approvare».
+  assert.deepEqual([e1.validato, e1.daRivedere, e1.daDecidere], [true, 1, 0]);
+  orologio += 60000; // la decisione dopo, un minuto più tardi
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Va bene', idEvento: uuid() });
+  const e2 = (await env.chiedi(env.A, 'elenco')).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([e2.validato, e2.daRivedere], [true, 0]);
+});
+
+// --- 0.65.1: i mesi doppi del contributo si contano per MESE, non per riga -----------------
+// DATI INVENTATI. PREVISIONE: due righe di X con novembre già pagato in Y → 1
+// mese; una riga di X con luglio e agosto, entrambi già pagati in Y → 2 mesi;
+// le due cose insieme → 3; senza doppi → 0.
+test('0.65.1 contributo magazzino: mesiDoppi conta i mesi distinti, non le righe', () => {
+  const x = contoProva('ZetaProva/X.xlsx|PRV1');
+  const y = { conteggio: contoProva('ZetaProva/Y.xlsx|PRV2', { numero: 2, arrivato: '2026-12-02T10:00:00Z' }), righe: [] };
+  y.righe = [
+    rigaProva(y.conteggio.chiave, 1, 'Contributo magazzino novembre 2026'),
+    rigaProva(y.conteggio.chiave, 2, 'Contributo magazzino (luglio e agosto 2026)'),
+  ];
+  const dueRigheStessoMese = [rigaProva(x.chiave, 1, 'Contributo magazzino Novembre 2026'), rigaProva(x.chiave, 2, 'Contributo mensile magazzino 11/2026', 'N/D')];
+  const m1 = mesiDoppi(x, dueRigheStessoMese, [y]);
+  assert.equal([...m1.values()].filter(v => v.doppi.length > 0).length, 2, 'due righe con un doppio');
+  assert.equal(contaMesiDoppi(m1), 1);
+  const unaRigaDueMesi = [rigaProva(x.chiave, 1, 'Contributo magazzino luglio e agosto 2026')];
+  assert.equal(contaMesiDoppi(mesiDoppi(x, unaRigaDueMesi, [y])), 2);
+  assert.equal(contaMesiDoppi(mesiDoppi(x, [...dueRigheStessoMese, { ...unaRigaDueMesi[0], chiave: `${x.chiave}|3`, n: 3 }], [y])), 3);
+  assert.equal(contaMesiDoppi(mesiDoppi(x, [rigaProva(x.chiave, 1, 'Contributo magazzino settembre 2026')], [y])), 0);
+});
+
+test('0.65.1 contributo magazzino: la scheda dice 1 mese con due righe dello stesso mese doppio', async () => {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  const modello = d.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|6`);
+  d.RigheConteggiSalProva.push({ ...modello, ID: 901, Title: `${CHIAVE_A}|7`, VoceFornitore: 'Contributo magazzino Zeta/LL Novembre 2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 903, Title: `${CHIAVE_A}|8`, VoceFornitore: 'Contributo magazzino 11/2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 902, Title: `${CHIAVE_EMESSO}|2`, ChiaveConteggio: CHIAVE_EMESSO, VoceFornitore: 'Contributo magazzino Zeta (novembre 2026)', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  Object.assign(d.ConteggiSalProva.find(x => x.Title === CHIAVE_EMESSO), { Arrivato: '2026-12-02T10:00:00Z' });
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  assert.equal(s.corpo.contributoMagazzino.mesiDoppi, 1);
+  assert.equal(s.corpo.righe.filter(x => x.contributoMagazzino && x.contributoMagazzino.doppi.length > 0).length, 2);
+});
+
+// --- 0.65.1: «Apri il PDF», azione `pdf-inviato` -------------------------------------------
+// DATI INVENTATI (PDF minimi di prova). Base: Alfa 1 (senza conteggio), Beta 1
+// (qui agganciato al conteggio B), Alfa 2 (conteggio emesso). Alfa 2 è nella
+// raccolta due volte (21/11 e 05/12), Beta 1 una volta, Alfa 1 mai.
+// PREVISIONE, scritta prima di girarlo:
+//   - chi supervisiona apre Alfa 2: 200, binario «%PDF-», tipo PDF, è il PDF del
+//     05/12 (il più recente); la risposta HTTP è `private, no-store`; registro
+//     degli accessi `pdf-inviato`; nessuna scrittura;
+//   - Alfa 1: 404 pdf_non_inviato; id vuoto: 400; id che non c'è: 404 sal_non_trovato;
+//   - chi lavora senza giri: 404 sal_non_trovato e SalEmessi né raccolta letti;
+//     col conteggio B girato: Beta 1 200, Alfa 2 ancora 404 sal_non_trovato;
+//     chi non ha il SAL: 403 modulo_spento;
+//   - un FileRef fuori dalla raccolta (o con «..»): 404 pdf_non_trovato, il
+//     file NON si legge; non PDF: 502 pdf_non_pdf; oltre PDF_MAX: 413
+//     pdf_troppo_grande; file sparito: 404 pdf_non_trovato; raccolta negata:
+//     502 lettura_negata con lista `emissioni`; nessun byte in un errore;
+//   - `emessi`: `pdfInviato` vero per Alfa 2 e Beta 1, falso per Alfa 1, anche
+//     per chi lavora (solo i suoi); con l'invio attivo la raccolta si elenca
+//     UNA volta per richiesta.
+const ALFA1 = '202610151200SalProvaAlfa1';
+const BETA1 = '202612011200SalProvaBeta1';
+const ALFA2 = '202611201200SalProvaAlfa2';
+async function ambientePdf() {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === BETA1), { ChiaveConteggio: CHIAVE_B });
+  aggiungiEmissione(d, '20261121103000', [ALFA2], MAIL('2026-11-21T09:30:00+00:00', 'ufficio@alfa-prova.invalid'));
+  aggiungiEmissione(d, '20261205090000', [ALFA2, BETA1], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'));
+  return env;
+}
+const testaDi = byte => Buffer.from(byte.slice(0, 5)).toString('latin1');
+const lettureFile = finte => finte.stato.richieste.filter(i => i.includes('GetFileByServerRelativePath'));
+const refDi = (d, prefisso, titolo) => `${CARTELLA_EMISSIONI}/${prefisso}_${titolo}.pdf`;
+
+test('0.65.1 pdf-inviato: chi supervisiona apre il PDF mandato, il più recente, no-store', async () => {
+  const env = await ambientePdf();
+  const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(r.tipo, 'application/pdf');
+  assert.equal(testaDi(r.binario), '%PDF-');
+  assert.ok(Buffer.from(r.binario).equals(Buffer.from(pdfFinto(`20261205090000 ${ALFA2}`))), 'è il PDF del 05/12, il più recente');
+  const http = rispostaHttpSal(r);
+  assert.equal(http.headers['Cache-Control'], 'private, no-store');
+  assert.equal(http.headers['Content-Type'], 'application/pdf');
+  assert.equal(http.headers['Content-Disposition'], 'inline');
+  assert.equal(http.jsonBody, undefined);
+  assert.ok(env.accessi.some(t => t.startsWith('pdf-inviato ') && t.includes(ALFA2) && /byte=\d+/.test(t)), env.accessi.join('\n'));
+  assert.equal(env.finte.stato.richieste.filter(i => i.startsWith('POST')).length, 0);
+  // Anche le risposte JSON della funzione restano senza copie.
+  assert.equal(rispostaHttpSal({ stato: 404, corpo: { esito: 'pdf_non_inviato' } }).headers['Cache-Control'], 'no-store');
+});
+
+test('0.65.1 pdf-inviato: SAL non mandato, id vuoto o sconosciuto', async () => {
+  const env = await ambientePdf();
+  const a1 = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA1 });
+  assert.deepEqual([a1.stato, a1.corpo.esito, a1.binario], [404, 'pdf_non_inviato', undefined]);
+  const vuoto = await env.chiedi(env.A, 'pdf-inviato', {});
+  assert.deepEqual([vuoto.stato, vuoto.corpo.esito, vuoto.corpo.campo], [400, 'payload_incompleto', 'id']);
+  const nessuno = await env.chiedi(env.A, 'pdf-inviato', { id: '209901011200SalProvaNessuno' });
+  assert.deepEqual([nessuno.stato, nessuno.corpo.esito], [404, 'sal_non_trovato']);
+  assert.equal(lettureFile(env.finte).length, 0);
+});
+
+test('0.65.1 pdf-inviato: apre solo chi vede il SAL nell\'app', async () => {
+  const env = await ambientePdf();
+  env.finte.stato.richieste.length = 0;
+  const senza = await env.chiedi(env.V1, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([senza.stato, senza.corpo.esito, senza.binario], [404, 'sal_non_trovato', undefined]);
+  // Senza giri non si legge niente: né i SAL emessi né la raccolta.
+  assert.equal(env.finte.stato.richieste.filter(i => i.includes('SalEmessiSalProva') || i.includes('EmissioniSal')).length, 0);
+  assert.ok(env.accessi.some(t => t.startsWith('pdf-inviato rifiutato')), env.accessi.join('\n'));
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_B, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const b1 = await env.chiedi(env.V1, 'pdf-inviato', { id: BETA1 });
+  assert.equal(b1.stato, 200, JSON.stringify(b1.corpo));
+  assert.equal(testaDi(b1.binario), '%PDF-');
+  const a2 = await env.chiedi(env.V1, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([a2.stato, a2.corpo.esito], [404, 'sal_non_trovato']);
+  const s = await env.chiedi(env.S, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([s.stato, s.corpo.esito], [403, 'modulo_spento']);
+});
+
+test('0.65.1 pdf-inviato: fuori dalla raccolta, non PDF, troppo grande, sparito, raccolta negata', async () => {
+  const env = await ambientePdf();
+  const d = env.finte.dati;
+  const riga = d.EmissioniSal.find(x => x.FileLeafRef === `20261205090000_${ALFA2}.pdf`);
+  const vero = riga.FileRef;
+  // Un FileRef che porta fuori dalla raccolta, anche con «..»: il file non si legge.
+  for (const fuori of ['/sites/prova/AltraRaccolta/20261205090000_x.pdf', '/sites/prova/EmissioniSal/../AltraRaccolta/x.pdf', '/sites/altro/EmissioniSal/x.pdf']) {
+    riga.FileRef = fuori;
+    d.FilePdf[fuori] = pdfFinto('fuori');
+    const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+    assert.deepEqual([r.stato, r.corpo.esito, r.binario], [404, 'pdf_non_trovato', undefined], fuori);
+  }
+  assert.equal(lettureFile(env.finte).length, 0, 'nessuna lettura fuori dalla raccolta');
+  riga.FileRef = vero;
+  d.FilePdf[vero] = new Uint8Array(Buffer.from('<html>non un PDF</html>'));
+  const nonPdf = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([nonPdf.stato, nonPdf.corpo.esito, nonPdf.binario], [502, 'pdf_non_pdf', undefined]);
+  const grande = new Uint8Array(PDF_MAX + 1);
+  grande.set(Buffer.from('%PDF-1.4'));
+  d.FilePdf[vero] = grande;
+  const tg = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([tg.stato, tg.corpo.esito, tg.binario], [413, 'pdf_troppo_grande', undefined]);
+  delete d.FilePdf[vero];
+  const sparito = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([sparito.stato, sparito.corpo.esito], [404, 'pdf_non_trovato']);
+  env.finte.stato.negata = 'EmissioniSal';
+  const negata = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([negata.stato, negata.corpo.esito, negata.corpo.lista], [502, 'lettura_negata', 'emissioni']);
+  assert.equal(refDi(d, '20261205090000', ALFA2), vero);
+});
+
+test('0.65.1 emessi: `pdfInviato` per chi vede il SAL, la raccolta elencata una volta', async () => {
+  const env = await ambientePdf();
+  env.finte.stato.invio = true;
+  const elenchi = () => env.finte.stato.richieste.filter(i => i.includes("getbytitle('EmissioniSal')/items")).length;
+  const m = await env.chiedi(env.A, 'emessi');
+  assert.equal(m.stato, 200, JSON.stringify(m.corpo));
+  const per = Object.fromEntries(m.corpo.sal.map(x => [x.id, x.pdfInviato]));
+  assert.deepEqual([per[ALFA1], per[BETA1], per[ALFA2]], [false, true, true]);
+  assert.equal(elenchi(), 1);
+  // Chi lavora: solo i suoi SAL, col campo.
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_B, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const v = await env.chiedi(env.V1, 'emessi');
+  assert.deepEqual(v.corpo.sal.map(x => [x.id, x.pdfInviato]), [[BETA1, true]]);
+  // Raccolta negata: l'elenco resta, senza il campo.
+  env.finte.stato.negata = 'EmissioniSal';
+  const n = await env.chiedi(env.V1, 'emessi');
+  assert.equal(n.stato, 200);
+  assert.ok(n.corpo.sal.every(x => !('pdfInviato' in x)));
+  assert.ok(env.registro.some(x => x.startsWith('emessi pdf')), env.registro.join('\n'));
+});
+
+// --- Il percorso unico del SAL (0.65.1, seconda parte) -------------------------------
+// PREVISIONE, scritta prima di girarlo (righe di A: 1 135 €, 2 290 €, 3 465 €
+// dichiarati e 435 € al riferimento, 4 660 €, 5 875 € e 825 €, 6 1.110 €):
+//   - impostazione spenta (SAL_DECISIONI_IMPORTO non «attiva»): «riferimento» e
+//     «rimandata» 409 `decisione_non_attiva` senza scrivere; «dichiarato» scrive
+//     «Va bene» SENZA la colonna `Pagamento`; nessuna lettura chiede `Pagamento`;
+//     `elenco` e `scheda` dicono `decisioniImporto: false`;
+//   - impostazione accesa: la 3 al riferimento (Va bene + Riferimento), la 5
+//     rimandata (Rimandata, senza Pagamento), le verdi con «Va bene per le N righe»
+//     (Va bene + Dichiarato); Da pagare prima 3.455 €, dopo 2.630 €; la bozza
+//     parte (la Rimandata non la blocca);
+//   - «Pago il riferimento» su una riga senza prezzo di riferimento: 409
+//     `riferimento_assente`, anche con l'impostazione accesa;
+//   - B tutte «Rimandata» o «Non va bene»: bozza 409 `nessuna_da_pagare`, in
+//     elenco `motivoBozza` lo stesso e Da pagare 0;
+//   - la cartella radice di EmissioniSal si prende da SharePoint: con un nome
+//     diverso dal titolo il PDF si apre; un file fuori da quella cartella no.
+const decidi = (env, dev, n, pagamento, chiave = CHIAVE_A) => env.chiedi(dev, 'valida', { chiave: `${chiave}|${n}`, pagamento, idEvento: uuid() });
+// Le validazioni delle righe (nella stessa lista ci sono anche i giri, senza Esito).
+const esitiScritti = env => env.finte.dati.ValidazioniSalProva.filter(x => x.Esito);
+
+test('0.65.1 decisioni dell\'importo: impostazione spenta, solo il dichiarato e senza la colonna', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  for (const p of ['riferimento', 'rimandata']) {
+    const r = await decidi(env, env.V1, 3, p);
+    assert.deepEqual([r.stato, r.corpo.esito], [409, 'decisione_non_attiva'], p);
+  }
+  assert.equal(esitiScritti(env).length, 0);
+  const strano = await decidi(env, env.V1, 3, 'tutto');
+  assert.deepEqual([strano.stato, strano.corpo.campo], [400, 'pagamento']);
+  const d = await decidi(env, env.V1, 3, 'dichiarato');
+  assert.equal(d.stato, 200, JSON.stringify(d.corpo));
+  const ev = esitiScritti(env)[0];
+  assert.deepEqual([ev.Esito, 'Pagamento' in ev], ['Va bene', false]);
+  assert.ok(env.finte.stato.richieste.filter(i => i.includes('ValidazioniSalProva')).every(i => !i.includes('Pagamento')));
+  const l = await env.chiedi(env.A, 'elenco');
+  assert.equal(l.corpo.decisioniImporto, false);
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.corpo.decisioniImporto, false);
+  assert.equal(s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|3`).validazione.pagamento, 'Dichiarato');
+  // Dichiarato della 3 (465) al posto del riferimento (435): 3.455 + 30.
+  assert.equal(s.corpo.daPagare, 3485);
+});
+
+test('0.65.1 decisioni dell\'importo: impostazione accesa, Riferimento, Dichiarato e Rimandata', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const prima = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([prima.corpo.decisioniImporto, prima.corpo.daPagare], [true, 3455]);
+  assert.equal((await decidi(env, env.V1, 3, 'riferimento')).stato, 200);
+  assert.equal((await decidi(env, env.V1, 5, 'rimandata')).stato, 200);
+  const verdi = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [1, 2, 4, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() })) });
+  assert.equal(verdi.corpo.scritte, 4);
+  const per = Object.fromEntries(esitiScritti(env).map(x => [x.ChiaveRiga.split('|').pop(), [x.Esito, x.Pagamento]]));
+  assert.deepEqual(per, {
+    1: ['Va bene', 'Dichiarato'], 2: ['Va bene', 'Dichiarato'], 3: ['Va bene', 'Riferimento'], 4: ['Va bene', 'Dichiarato'], 5: ['Rimandata', undefined], 6: ['Va bene', 'Dichiarato'],
+  });
+  // Lo stesso tocco due volte non scrive due righe; cambiare idea sì.
+  assert.equal((await decidi(env, env.V1, 3, 'riferimento')).corpo.gia, true);
+  assert.equal(esitiScritti(env).length, 6);
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  const r3 = s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|3`);
+  const r5 = s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|5`);
+  assert.deepEqual([r3.validazione.esito, r3.validazione.pagamento, r5.validazione.esito, r5.validazione.pagamento], ['Va bene', 'Riferimento', 'Rimandata', '']);
+  // 135 + 290 + 435 + 660 + 0 + 1.110
+  assert.equal(s.corpo.daPagare, 2630);
+  assert.deepEqual([s.corpo.bozza.pronto, s.corpo.bozza.rimandate, s.corpo.bozza.approvate], [true, 1, 5]);
+  const l = await env.chiedi(env.A, 'elenco');
+  const a = l.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([l.corpo.decisioniImporto, a.daPagare, a.motivoBozza, a.prontoBozza], [true, 2630, '', true]);
+  const ok = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  assert.equal(env.finte.dati.RichiesteGiroSalProva[0].Tipo, 'PreparaBozza');
+});
+
+test('0.65.1 «Pago il riferimento» senza prezzo di riferimento: 409 `riferimento_assente`', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  finte.dati.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|3`).PrezzoRiferimento = null;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  const r = await decidi(env, env.A, 3, 'riferimento');
+  assert.deepEqual([r.stato, r.corpo.esito], [409, 'riferimento_assente']);
+  assert.equal(esitiScritti(env).length, 0);
+  assert.equal((await decidi(env, env.A, 3, 'dichiarato')).stato, 200);
+});
+
+test('0.65.1 nessuna riga da pagare: tutte Rimandata o Non va bene, la bozza non parte', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  await decidi(env, env.A, 1, 'rimandata', CHIAVE_B);
+  await decidi(env, env.A, 2, 'rimandata', CHIAVE_B);
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_B}|3`, esito: 'Non va bene', nota: 'in meno non concordato', idEvento: uuid() });
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_B });
+  assert.deepEqual([b.stato, b.corpo.esito, b.corpo.motivo], [409, 'bozza_non_pronta', 'nessuna_da_pagare']);
+  assert.equal(env.finte.dati.RichiesteGiroSalProva.length, 0);
+  const l = await env.chiedi(env.A, 'elenco');
+  const x = l.corpo.conteggi.find(c => c.chiave === CHIAVE_B);
+  assert.deepEqual([x.motivoBozza, x.prontoBozza, x.daPagare], ['nessuna_da_pagare', false, 0]);
+});
+
+test('0.65.1 EmissioniSal: la cartella radice la dice SharePoint, non il titolo', async () => {
+  const finte = creaListeSalFinte();
+  const cartella = '/sites/prova/Emissioni SAL di prova';
+  finte.stato.cartellaEmissioni = `${cartella}/`;
+  const env = await ambiente({ finte });
+  aggiungiEmissione(env.finte.dati, '20261205090000', [ALFA2], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'), cartella);
+  const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(testaDi(r.binario), '%PDF-');
+  assert.ok(env.finte.stato.richieste.some(i => decodeURIComponent(i).includes("getbytitle('EmissioniSal')/RootFolder")));
+  // Un file col percorso del titolo (non della cartella vera) non si apre.
+  const riga = env.finte.dati.EmissioniSal.find(x => x.FileLeafRef.endsWith('.pdf'));
+  const altro = `${CARTELLA_EMISSIONI}/${riga.FileLeafRef}`;
+  env.finte.dati.FilePdf[altro] = pdfFinto('fuori');
+  riga.FileRef = altro;
+  const fuori = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([fuori.stato, fuori.corpo.esito, fuori.binario], [404, 'pdf_non_trovato', undefined]);
+  // Una cartella radice che non è un percorso del sito: errore, nessuna lettura.
+  const env2 = await ambiente();
+  env2.finte.stato.cartellaEmissioni = '/sites/prova/../altro';
+  aggiungiEmissione(env2.finte.dati, '20261205090000', [ALFA2], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'));
+  const male = await env2.chiedi(env2.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([male.stato, male.corpo.esito, male.binario], [502, 'errore_pdf', undefined]);
+  assert.equal(lettureFile(env2.finte).length, 0);
 });

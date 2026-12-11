@@ -42,7 +42,13 @@
 //   decidi        { chiave, scelta, nota? } (dalla 0.63.1, supervisiona) la
 //                                          scelta per un conteggio Sospeso
 //   invia         { id, nota?, ancora? }   (dalla 0.63.2, supervisiona) «Manda
-//                                          al fornitore»: una richiesta InviaSal
+//                                          al fornitore»: una richiesta InviaSal;
+//                                          dalla 0.65.1 409 sal_della_storia e
+//                                          gia_inviato_posta (regola di `emessi`)
+//   pdf-inviato   { id }                   (dalla 0.65.1) «Apri il PDF»: i byte del
+//                                          PDF mandato al fornitore, dalla
+//                                          raccolta EmissioniSal, per chi vede
+//                                          quel SAL (la regola di `emessi`)
 //
 // Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
 // scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
@@ -59,9 +65,53 @@ import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
+  COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia'];
+// Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
+// storia, più «Rimandata» (scritta solo con le decisioni accese).
+export const ESITI_LETTI = [...ESITI_VALIDAZIONE, ESITO_RIMANDATA];
+// Le tre decisioni dell'importo che l'app manda in `valida` (parametro
+// `pagamento`, dalla 0.65.1): «Pago il dichiarato», «Pago il riferimento»,
+// «Non la pago in questo SAL».
+export const DECISIONI_PAGAMENTO = ['dichiarato', 'riferimento', 'rimandata'];
+// Le decisioni che valgono solo con l'impostazione accesa (409 `decisione_non_attiva`).
+export const DECISIONI_CON_IMPOSTAZIONE = ['riferimento', 'rimandata'];
+// Una riga è decisa: «Va bene» (pagata), «Non va bene» (contestata) o
+// «Rimandata» (al prossimo SAL). «Da rivedere», della storia, non lo è.
+export const ESITI_DECISI = ['Va bene', 'Non va bene', ESITO_RIMANDATA];
+
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato'];
+
+// «Apri il PDF» (dalla 0.65.1; decisione di Francesco: «Subito i PDF, poi
+// copie»; chi apre: «Chi vede il SAL nell'app», nessun permesso SharePoint alle
+// persone). Il codice e l'esito di ogni guasto della lettura del file (i casi
+// di src/copia-fattura.js, con nomi del SAL): fuori dalla raccolta o sparito
+// 404, troppo pesante 413, non un PDF o lettura negata 502.
+export const ESITI_PDF = {
+  copia_assente: { stato: 404, esito: 'pdf_non_trovato' },
+  copia_non_trovata: { stato: 404, esito: 'pdf_non_trovato' },
+  copia_troppo_grande: { stato: 413, esito: 'pdf_troppo_grande' },
+  copia_non_pdf: { stato: 502, esito: 'pdf_non_pdf' },
+  copia_accesso_negato: { stato: 502, esito: 'pdf_accesso_negato' },
+  errore_copia: { stato: 502, esito: 'errore_pdf' },
+};
+
+// La risposta HTTP della funzione `sal` (src/index.js). Il PDF va in binario,
+// da mostrare nella pagina e non da salvare: niente cache condivise né del
+// browser, come la copia delle fatture. Tutte le altre in JSON, `no-store`.
+export function rispostaHttpSal(esito) {
+  if (esito.binario) {
+    return {
+      status: esito.stato,
+      body: esito.binario,
+      headers: {
+        'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff',
+      },
+    };
+  }
+  return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+}
 // I testi lunghi del registro delle righe sospese (motivo, proposta, dettaglio).
 export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
@@ -164,7 +214,10 @@ export function vistaEvento(f) {
     chiaveRiga: testo(f.ChiaveRiga, CHIAVE_MAX),
     idPersona: testo(f.IdPersona, 80),
     persona: testo(f.Persona, 120),
-    esito: ESITI_VALIDAZIONE.includes(f.Esito) ? f.Esito : '',
+    esito: ESITI_LETTI.includes(f.Esito) ? f.Esito : '',
+    // Dalla 0.65.1: quale importo paga un «Va bene» (vuota vale «Dichiarato»);
+    // la colonna si legge solo con le decisioni accese.
+    pagamento: f.Esito === 'Va bene' ? (f[COLONNA_PAGAMENTO] === PAGAMENTI.riferimento ? PAGAMENTI.riferimento : PAGAMENTI.dichiarato) : '',
     nota: testo(f.Nota, NOTA_MAX),
     quando: testo(f.Quando, 30),
     giratoDa: testo(f.GiratoDa, 120),
@@ -187,6 +240,20 @@ const eValidazione = ev => Boolean(ev.esito) && chiaveRigaValida(ev.chiaveRiga);
 export function ultimeValidazioni(eventi) {
   const m = new Map();
   for (const ev of [...eventi].filter(eValidazione).sort(piuRecente)) if (!m.has(ev.chiaveRiga)) m.set(ev.chiaveRiga, ev);
+  return m;
+}
+
+// Le righe con l'ultima validazione «Da rivedere», per conteggio: Map chiave → n
+// (0.65.1, punto 1). Una riga così ferma la bozza (statoBozza): il conteggio
+// non è «Approvato» finché c'è. Si conta dalle validazioni già lette, senza
+// leggere le righe.
+export function daRivederePerConteggio(ultime) {
+  const m = new Map();
+  for (const [chiave, ev] of ultime) {
+    if (ev.esito !== 'Da rivedere') continue;
+    const k = conteggioDellaRiga(chiave);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
   return m;
 }
 
@@ -219,14 +286,20 @@ export function validatePerConteggio(eventi, { idPersona = '' } = {}) {
 // «tutte le righe hanno almeno una validazione»: con la regola del giro una
 // riga rimasta «Da rivedere» ferma la richiesta qui, invece di farla rifiutare
 // dal PC 24/7 un quarto d'ora dopo.
+// Dalla 0.65.1 (seconda parte, SAL 11/12/2026): «Rimandata» non blocca la bozza
+// e resta fuori dal SAL; se nessuna riga si paga (tutte «Rimandata» o «Non va
+// bene») il motivo è `nessuna_da_pagare`, «nessuna riga da pagare».
 export function statoBozza(conteggio, righe, ultime) {
-  const n = { approvate: 0, contestate: 0, daRivedere: 0, mancanti: 0, sospese: 0 };
+  const n = {
+    approvate: 0, contestate: 0, rimandate: 0, daRivedere: 0, mancanti: 0, sospese: 0,
+  };
   for (const r of righe) {
     const v = ultime.get(r.chiave);
     if (r.sospesa) n.sospese += 1;
     else if (!v) n.mancanti += 1;
     else if (v.esito === 'Va bene') n.approvate += 1;
     else if (v.esito === 'Non va bene') n.contestate += 1;
+    else if (v.esito === ESITO_RIMANDATA) n.rimandate += 1;
     else n.daRivedere += 1;
   }
   let motivo = '';
@@ -234,9 +307,27 @@ export function statoBozza(conteggio, righe, ultime) {
   else if (righe.length === 0) motivo = 'senza_righe';
   else if (n.mancanti > 0) motivo = 'mancanti';
   else if (n.daRivedere > 0) motivo = 'da_rivedere';
-  else if (n.approvate === 0) motivo = 'nessuna_approvata';
+  else if (n.approvate === 0) motivo = 'nessuna_da_pagare';
   return { pronto: motivo === '', motivo, ...n };
 }
+
+// L'importo che si paga per una riga con la sua ultima validazione (dalla
+// 0.65.1, seconda parte; la stessa regola di modules/sal/importi.js, che il
+// collaudo confronta): «Va bene» paga il dichiarato, o il riferimento (il
+// ricalcolato) se `Pagamento` dice «Riferimento»; «Non va bene» e «Rimandata»
+// zero; una riga non ancora decisa (o «Da rivedere», della storia) quello che
+// propone il giro, il ricalcolato se c'è. Le sospese non entrano.
+const finito = v => typeof v === 'number' && Number.isFinite(v);
+export function importoPagato(r, ultima) {
+  if (r.sospesa) return 0;
+  const dich = finito(r.importoDichiarato) ? r.importoDichiarato : null;
+  const ric = finito(r.importoRicalcolato) ? r.importoRicalcolato : null;
+  const esito = ultima ? ultima.esito : '';
+  if (esito === 'Non va bene' || esito === ESITO_RIMANDATA) return 0;
+  if (esito === 'Va bene') return (ultima.pagamento === PAGAMENTI.riferimento ? ric ?? dich : dich ?? ric) || 0;
+  return ric ?? dich ?? 0;
+}
+export const daPagareDi = (righe, ultime) => Math.round(righe.reduce((s, r) => s + importoPagato(r, ultime.get(r.chiave)), 0) * 100) / 100;
 
 // Una riga sospesa (RigheSospeseSal). `Aperta` è sì/no; se mancasse, aperta
 // vuol dire «Esito vuoto» (formato del registro).
@@ -355,6 +446,129 @@ export function eStorico(x, primo) {
   const n = nascitaDi(x);
   return n === null || n < primo;
 }
+// Il confine della storia dai SAL letti (almeno tutti quelli con esito
+// 'Inviato'): il primo invio riuscito dell'app, o l'avvio della 0.65.0.
+export const confineDellaStoria = sal => primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
+// Il riassunto dell'invio, la regola unica di `emessi` e di `invia` (0.65.1).
+export const eInviato = v => v.esito === 'Inviato' || v.fonte === 'posta' || v.storico === true;
+
+// --- I mesi del contributo magazzino (dalla 0.65.1, punto 9 della consegna) -----------
+// Il contributo magazzino (350 € al mese, `LAV01240`; registro dei prezzi
+// concordati, una riga del registro, commessa vuota: «si imputa alla commessa del SAL del
+// mese») si paga una volta al mese per fornitore. Nessuna colonna delle liste
+// porta il mese: lo si legge dalla voce del fornitore (`VoceFornitore`), dove
+// il fornitore lo scrive («Contributo magazzino Zeta/LL Novembre 2026»,
+// «… (luglio e agosto 2026)»). Una voce senza mese paga il mese prima del SAL
+// (lettura delle Fatture, 10/12/2026: «le voci col mese scritto pagano il mese
+// prima del SAL»): il mese si deduce dall'arrivo del conteggio, e lo si dice
+// (`dedotto`). Il controllo vale solo per i SAL da dicembre 2026 (decisione di
+// Francesco, 10/12/2026: in regola fino a novembre).
+export const LAVORAZIONE_CONTRIBUTO = 'LAV01240';
+export const CONTROLLO_MESI_DAL = Date.parse('2026-12-01T00:00:00+01:00');
+const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+// I confini di parola con `String.raw`, senza le due barre di fila nel sorgente.
+const RE_MESE = new RegExp(String.raw`\b(${NOMI_MESI.join('|')})\b`, 'gi');
+const RE_ANNO = /\b(20\d\d)\b/g;
+const RE_MESE_NUMERO = /\b(0?[1-9]|1[0-2])[/.-](20\d\d)\b/g;
+const RE_FINO_A = /^\s*(-|–|a|al|fino\s+a)\s*$/i;
+const RE_VOCE_CONTRIBUTO = /\bcontribut[oi](\s+[a-zà-ù]+){0,2}?\s+magazzin[oi]\b/i;
+const aaaamm = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
+// Anno e mese (1–12) di un istante, all'ora italiana.
+function annoMeseDi(v) {
+  const t = Date.parse(v);
+  if (!Number.isFinite(t)) return null;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit' })
+    .formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  return { anno: Number(p.year), mese: Number(p.month) };
+}
+// Una riga del contributo magazzino? La lavorazione del giro (il codice o, col
+// modulo nuovo, il nome) o, se il giro non l'ha assegnata, la voce.
+export function eContributoMagazzino(r) {
+  const lav = String(r.lavorazione || '').trim();
+  return lav.toUpperCase() === LAVORAZIONE_CONTRIBUTO || /^contributo\s+magazzino$/i.test(lav) || RE_VOCE_CONTRIBUTO.test(String(r.voceFornitore || ''));
+}
+// I mesi scritti in un testo, «AAAA-MM» in ordine. Un mese prende l'anno
+// scritto dopo di lui («luglio e agosto 2026»), se no quello prima; senza anno,
+// l'ultimo mese non oltre `riferimento` (l'arrivo del conteggio). «da luglio a
+// settembre» vale anche per agosto.
+export function mesiScritti(testo, riferimento = '') {
+  const t = String(testo || '');
+  const mesi = [...t.matchAll(RE_MESE)].map(m => ({ mese: NOMI_MESI.indexOf(m[1].toLowerCase()) + 1, da: m.index, a: m.index + m[0].length }));
+  const anni = [...t.matchAll(RE_ANNO)].map(m => ({ anno: Number(m[1]), da: m.index }));
+  const rif = annoMeseDi(riferimento);
+  const trovati = new Set();
+  let prima = null;
+  for (const m of mesi) {
+    const dopo = anni.find(y => y.da >= m.a);
+    const avanti = [...anni].reverse().find(y => y.da < m.da);
+    let anno = dopo ? dopo.anno : avanti ? avanti.anno : null;
+    if (anno === null && rif) anno = m.mese > rif.mese ? rif.anno - 1 : rif.anno;
+    if (anno !== null) {
+      // «da luglio a settembre 2026»: i mesi in mezzo, se fra i due c'è solo «a», «-», «fino a».
+      if (prima && RE_FINO_A.test(t.slice(prima.a, m.da))) {
+        for (let k = prima.anno * 12 + prima.mese; k < anno * 12 + m.mese - 1; k += 1) trovati.add(aaaamm(Math.floor(k / 12), (k % 12) + 1));
+      }
+      trovati.add(aaaamm(anno, m.mese));
+      prima = { ...m, anno };
+    }
+  }
+  for (const m of t.matchAll(RE_MESE_NUMERO)) trovati.add(aaaamm(Number(m[2]), Number(m[1])));
+  return [...trovati].sort();
+}
+// L'istante di un conteggio per il contributo: l'arrivo, se manca la fine del periodo.
+const istanteConteggio = x => (Number.isFinite(Date.parse(x.arrivato)) ? x.arrivato : x.periodoA);
+// I mesi che una riga del contributo paga: { mesi, dedotto }.
+export function mesiDelContributo(r, conteggio) {
+  const rif = istanteConteggio(conteggio);
+  const scritti = mesiScritti(r.voceFornitore, rif);
+  if (scritti.length > 0) return { mesi: scritti, dedotto: false };
+  const am = annoMeseDi(rif);
+  if (!am) return { mesi: [], dedotto: false };
+  return { mesi: [am.mese === 1 ? aaaamm(am.anno - 1, 12) : aaaamm(am.anno, am.mese - 1)], dedotto: true };
+}
+export const nelControlloMesi = conteggio => {
+  const t = Date.parse(istanteConteggio(conteggio));
+  return Number.isFinite(t) && t >= CONTROLLO_MESI_DAL;
+};
+const stessoFornitore = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase() && String(a || '').trim() !== '';
+// I mesi doppi delle righe del contributo di `conteggio`, confrontate con le
+// righe del contributo degli altri conteggi dello stesso fornitore (tutte le
+// commesse: il contributo è uno al mese per fornitore) e con le altre righe
+// del contributo dello stesso conteggio. `altri`: [{ conteggio, righe }].
+// Map chiave della riga → { mesi, dedotto, doppi: [{ mese, altroSal, precedente }] };
+// vuota fuori dal controllo. `altroSal` è il primo arrivato degli altri SAL
+// con quel mese; `precedente` dice se è arrivato prima di questo conteggio.
+export function mesiDoppi(conteggio, righe, altri) {
+  const esito = new Map();
+  if (!nelControlloMesi(conteggio)) return esito;
+  const tempoDi = x => { const t = Date.parse(istanteConteggio(x)); return Number.isFinite(t) ? t : Infinity; };
+  const visti = [];
+  for (const a of altri) {
+    if (a.conteggio.chiave === conteggio.chiave || a.conteggio.stato === 'Sostituito' || !stessoFornitore(a.conteggio.fornitore, conteggio.fornitore)) continue;
+    for (const r of a.righe.filter(eContributoMagazzino)) {
+      for (const mese of mesiDelContributo(r, a.conteggio).mesi) visti.push({ mese, conteggio: a.conteggio, n: r.n });
+    }
+  }
+  visti.sort((x, y) => tempoDi(x.conteggio) - tempoDi(y.conteggio) || x.n - y.n);
+  const nostre = righe.filter(eContributoMagazzino).map(r => ({ r, ...mesiDelContributo(r, conteggio) }));
+  const sintesi = (x, n) => ({
+    chiave: x.chiave, commessa: x.commessa, serie: x.serie, numero: x.numero, arrivato: x.arrivato, stato: x.stato, riga: n,
+  });
+  for (const { r, mesi, dedotto } of nostre) {
+    const doppi = [];
+    for (const mese of mesi) {
+      const fuori = visti.find(v => v.mese === mese);
+      const dentro = nostre.find(o => o.r !== r && o.mesi.includes(mese));
+      if (fuori) doppi.push({ mese, altroSal: sintesi(fuori.conteggio, fuori.n), precedente: tempoDi(fuori.conteggio) <= tempoDi(conteggio) });
+      else if (dentro) doppi.push({ mese, altroSal: sintesi(conteggio, dentro.r.n), precedente: false });
+    }
+    esito.set(r.chiave, { mesi, dedotto, doppi });
+  }
+  return esito;
+}
+// Quanti mesi distinti sono doppi (l'unione dei `doppi[].mese` di tutte le
+// righe), dal risultato di `mesiDoppi`.
+export const contaMesiDoppi = perRiga => new Set([...perRiga.values()].flatMap(v => v.doppi.map(dd => dd.mese))).size;
 const destinatari = a => testo(Array.isArray(a) ? a.join('; ') : a, 2000);
 
 export function vistaRichiesta(f) {
@@ -464,76 +678,75 @@ export function creaSal({
   }
 
   // --- elenco e conta -----------------------------------------------------------
-  // Le righe sospese non si validano (409 riga_sospesa): il totale da raggiungere
-  // le esclude. ConteggiSal non le conta, quindi si leggono le righe, ma solo dei
-  // conteggi lavorabili già iniziati e non ancora completi (revisore, 0.63.0).
+  // Quanti conteggi letti al più per il controllo dei mesi del contributo.
   const MAX_CON_SOSPESE = 20;
-  async function togliSospese(conteggi) {
-    const iniziati = conteggi.filter(x => !x.validato && x.validate > 0 && STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_CON_SOSPESE);
-    await Promise.all(iniziati.map(async x => {
-      const sospese = (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => r.sospesa).length;
-      if (!sospese) return;
-      x.totale = Math.max(0, x.totale - sospese);
+  // Dalla 0.65.1 (seconda parte, «Da fare»): le righe dei conteggi in
+  // lavorazione si leggono UNA volta per richiesta, per tutto quello che la
+  // tabella dice. Prima erano tre letture (sospese, pronti per la bozza, righe
+  // da decidere). Al più MAX_RIGHE_ELENCO conteggi, i più recenti; per gli
+  // altri restano i numeri del giro (`daDecidere`, `daPagare`, `lavorazioni` null).
+  // Per ogni conteggio letto:
+  //   - `totale` e `validate` senza le righe sospese (non si validano, 409);
+  //   - `daDecidere`: le gialle e rosse senza validazione (come dalla 0.65.0);
+  //   - `nonDecise` e `daVerificareRighe`: le righe non ancora decise
+  //     (ESITI_DECISI; «Da rivedere» della storia va ancora decisa), tutte e
+  //     solo quelle che il giro non dà per buone;
+  //   - `daPagare`: «Da pagare, con le decisioni di oggi» (importoPagato);
+  //   - `motivoBozza` e `prontoBozza` (statoBozza; pronto solo per chi
+  //     supervisiona, che chiede la bozza, e senza una richiesta aperta);
+  //   - `lavorazioni`: i codici delle lavorazioni scritti dal giro, con la riga
+  //     ([{ n, codice }]). Il master delle lavorazioni lo ha l'app: un codice
+  //     che non ci trova manda il conteggio fra «Conteggi da sistemare».
+  // Con `raccogli` torna anche le righe da verificare, per «Serve una tua verifica».
+  const MAX_RIGHE_ELENCO = 40;
+  const CODICE_LAV = /^LAV\d{5}$/;
+  async function leggiRigheElenco(conteggi, ultime, log, { raccogli = false, supervisiona = false } = {}) {
+    const trovate = [];
+    for (const x of conteggi) {
+      x.daDecidere = x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato) ? null : 0;
+      x.daPagare = null;
+      x.lavorazioni = null;
+      x.nonDecise = null;
+      x.daVerificareRighe = null;
+      x.motivoBozza = '';
+    }
+    const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
+    await Promise.all(candidati.map(async x => {
+      let righe;
+      try {
+        righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => conteggioDellaRiga(r.chiave) === x.chiave);
+      } catch (e) {
+        log.registra('elenco righe', e);
+        return;
+      }
+      const attive = righe.filter(r => !r.sospesa);
+      x.totale = attive.length;
+      x.validate = attive.filter(r => ultime.has(r.chiave)).length;
       x.validato = x.totale > 0 && x.validate >= x.totale;
       if (x.validato) x.daGuardare = false;
-    }));
-    return conteggi;
-  }
-
-  // «Pronto per la bozza» nell'elenco (0.64.1, Francesco 10/12): la stessa
-  // condizione di «Prepara la bozza» nella scheda (statoBozza e nessuna richiesta
-  // aperta), letta per i conteggi Verificato già iniziati. Solo chi supervisiona
-  // può chiedere la bozza: per gli altri non si calcola.
-  async function prontiPerBozza(conteggi, eventi, log) {
-    const ultime = ultimeValidazioni(eventi);
-    const candidati = conteggi.filter(x => x.stato === 'Verificato' && x.validate > 0 && !richiestaAperta(x.richiesta)).slice(0, MAX_CON_SOSPESE);
-    await Promise.all(candidati.map(async x => {
-      try {
-        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga);
-        x.prontoBozza = statoBozza(x, righe, ultime).pronto;
-      } catch (e) {
-        log.registra('elenco pronti', e);
-      }
-    }));
-    return conteggi;
-  }
-
-  // «Serve una tua verifica» (0.65.0, punti 8 e 10 di Francesco): le righe
-  // gialle o rosse non ancora decise, cioè senza validazione o con l'ultima
-  // «Da rivedere». Le sospese le segue il registro: qui non contano. Senza
-  // validazioni sono tutte da decidere e non si leggono le righe; oltre il
-  // tetto di letture `daDecidere` è null (l'app ripiega sui numeri del giro).
-  // Con `raccogli` torna anche le righe, per la linguetta dell'app.
-  const RIGA_DECISA = ['Va bene', 'Non va bene'];
-  async function contaDaDecidere(conteggi, ultime, log, { raccogli = false } = {}) {
-    const trovate = [];
-    const candidati = conteggi.filter(x => x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato));
-    for (const x of conteggi) x.daDecidere = candidati.includes(x) ? null : 0;
-    let letti = 0;
-    await Promise.all(candidati.map(async x => {
-      if (x.validate === 0 && !raccogli) { x.daDecidere = x.gialle + x.rosse; return; }
-      if (letti >= MAX_CON_SOSPESE) return;
-      letti += 1;
-      try {
-        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga)
-          .filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso'))
-          .filter(r => { const v = ultime.get(r.chiave); return !v || !RIGA_DECISA.includes(v.esito); });
-        x.daDecidere = righe.length;
-        if (raccogli) {
-          for (const r of righe) {
-            trovate.push({
-              chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
-              n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
-              lavorazione: r.lavorazione, importo: r.importoDichiarato,
-            });
-          }
+      const nonDecise = attive.filter(r => !ESITI_DECISI.includes((ultime.get(r.chiave) || {}).esito));
+      x.nonDecise = nonDecise.length;
+      x.daVerificareRighe = nonDecise.filter(r => r.esito !== 'Verde').length;
+      const daDecidere = attive.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave));
+      x.daDecidere = daDecidere.length;
+      x.daPagare = daPagareDi(attive, ultime);
+      x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
+      const s = statoBozza(x, righe, ultime);
+      x.motivoBozza = s.motivo;
+      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta);
+      if (raccogli) {
+        for (const r of daDecidere) {
+          trovate.push({
+            chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
+            n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
+            lavorazione: r.lavorazione, importo: r.importoDichiarato, importoRicalcolato: r.importoRicalcolato,
+          });
         }
-      } catch (e) {
-        log.registra('elenco da decidere', e);
       }
     }));
     return trovate;
   }
+
 
   async function elencoSupervisore(log, opz = {}) {
     const [cont, val, ric, sospeseConta] = await Promise.all([
@@ -542,6 +755,8 @@ export function creaSal({
     const eventi = val.righe.map(vistaEvento);
     const giri = giriPerConteggio(eventi);
     const validate = validatePerConteggio(eventi);
+    const ultime = ultimeValidazioni(eventi);
+    const rivedere = daRivederePerConteggio(ultime);
     const richieste = new Map();
     for (const r of [...ric.righe].sort((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0))) {
       const k = String(r.Title || '');
@@ -559,14 +774,13 @@ export function creaSal({
         validate: nValidate,
         totale,
         validato,
+        daRivedere: rivedere.get(x.chiave) || 0,
         daGuardare: x.stato === 'Verificato' && g.size === 0 && !validato,
         richiesta: richieste.get(x.chiave) || null,
         prontoBozza: false,
       };
     });
-    await togliSospese(conteggi);
-    await prontiPerBozza(conteggi, eventi, log);
-    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    const daVerificare = await leggiRigheElenco(conteggi, ultime, log, { ...opz, supervisiona: true });
     return {
       conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
@@ -591,7 +805,9 @@ export function creaSal({
     if (chiavi.length === 0) return { conteggi: [], troncato: false, validazioniTroncate: val.troncato };
     const cont = await liste.conteggi(chiavi);
     const mie = validatePerConteggio(eventi, { idPersona: c.persona.id });
-    const conteggi = cont.righe.map(vistaConteggio).map(x => {
+    const ultime = ultimeValidazioni(eventi);
+    const rivedere = daRivederePerConteggio(ultime);
+    const conteggi =cont.righe.map(vistaConteggio).map(x => {
       const g = giri.get(x.chiave).get(c.persona.id);
       const totale = x.verdi + x.gialle + x.rosse;
       const nMie = mie.get(x.chiave) || 0;
@@ -605,13 +821,13 @@ export function creaSal({
         validate: nMie,
         totale,
         validato: totale > 0 && nMie >= totale,
+        daRivedere: rivedere.get(x.chiave) || 0,
         daGuardare: false,
         richiesta: null,
         prontoBozza: false,
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
-    await togliSospese(conteggi);
-    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    const daVerificare = await leggiRigheElenco(conteggi, ultime, log, opz);
     return { conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 
@@ -628,6 +844,9 @@ export function creaSal({
         daValidare: sv(c) ? 0 : r.conteggi.filter(x => !x.validato && STATI_LAVORABILI.includes(x.stato)).length,
         // Per «Apri in Excel» dal riepilogo (0.64.1), come nella scheda.
         apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
+        // Dalla 0.65.1: «Pago il riferimento» e «Non la pago in questo SAL»
+        // ci sono solo con l'impostazione SAL_DECISIONI_IMPORTO accesa.
+        decisioniImporto: liste.decisioniImporto === true,
         letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
@@ -647,6 +866,46 @@ export function creaSal({
   }
 
   // --- scheda -------------------------------------------------------------------
+  // I mesi doppi del contributo magazzino (dalla 0.65.1). Si calcolano nella
+  // scheda, che le righe le legge già: nell'elenco servirebbero le righe di
+  // tutti i conteggi. Solo se il conteggio è nel controllo e ha una riga del
+  // contributo: allora si leggono i conteggi recenti (la stessa lettura
+  // dell'elenco) e le righe di quelli dello stesso fornitore, al più
+  // MAX_CON_SOSPESE, i più recenti. Chi lavora vede il mese e quale SAL, non
+  // la chiave dell'altro conteggio (che non gli è stato girato).
+  // null = niente da controllare; { letto: false } = liste non lette.
+  async function contributoMagazzino(conteggio, righe, supervisiona, log) {
+    if (!nelControlloMesi(conteggio) || !righe.some(eContributoMagazzino)) return { segnale: null, perRiga: new Map() };
+    try {
+      const cont = await liste.conteggiRecenti();
+      const stessi = cont.righe.map(vistaConteggio)
+        .filter(x => x.chiave !== conteggio.chiave && x.stato !== 'Sostituito' && stessoFornitore(x.fornitore, conteggio.fornitore));
+      const letti = stessi.slice(0, MAX_CON_SOSPESE);
+      const altri = await Promise.all(letti.map(async x => ({
+        conteggio: x,
+        righe: (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => conteggioDellaRiga(r.chiave) === x.chiave),
+      })));
+      const perRiga = mesiDoppi(conteggio, righe, altri);
+      if (!supervisiona) {
+        for (const v of perRiga.values()) for (const dd of v.doppi) { delete dd.altroSal.chiave; delete dd.altroSal.arrivato; }
+      }
+      return {
+        segnale: {
+          letto: true,
+          // I MESI doppi, non le righe (decisione di Francesco, 11/12/2026): due
+          // righe con lo stesso mese doppio fanno 1; una riga con due mesi doppi 2.
+          mesiDoppi: contaMesiDoppi(perRiga),
+          confrontati: letti.length,
+          incompleto: cont.troncato || stessi.length > letti.length,
+        },
+        perRiga,
+      };
+    } catch (e) {
+      log.registra('scheda contributo', e);
+      return { segnale: { letto: false }, perRiga: new Map() };
+    }
+  }
+
   async function scheda(d, c, log) {
     const chiave = String((d.parametri || {}).chiave || '');
     if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
@@ -685,11 +944,14 @@ export function creaSal({
       log.registra('scheda sospese', e);
     }
     const ultime = ultimeValidazioni(eventi);
+    const contributo = await contributoMagazzino(conteggio, righe, sv(c), log);
     const mio = id => Boolean(c.persona) && id === c.persona.id;
     const perRiga = new Map();
     for (const ev of eventi.filter(eValidazione).sort(piuRecente)) {
       if (!perRiga.has(ev.chiaveRiga)) perRiga.set(ev.chiaveRiga, []);
-      perRiga.get(ev.chiaveRiga).push({ persona: ev.persona, mia: mio(ev.idPersona), esito: ev.esito, nota: ev.nota, quando: ev.quando });
+      perRiga.get(ev.chiaveRiga).push({
+        persona: ev.persona, mia: mio(ev.idPersona), esito: ev.esito, pagamento: ev.pagamento, nota: ev.nota, quando: ev.quando,
+      });
     }
     const giri = giriPerConteggio(accesso.eventiGiro).get(chiave) || new Map();
     const bozza = statoBozza(conteggio, righe, ultime);
@@ -718,10 +980,16 @@ export function creaSal({
         const u = ultime.get(x.chiave);
         return {
           ...x,
-          validazione: u ? { persona: u.persona, mia: mio(u.idPersona), esito: u.esito, nota: u.nota, quando: u.quando } : null,
+          validazione: u ? {
+            persona: u.persona, mia: mio(u.idPersona), esito: u.esito, pagamento: u.pagamento, nota: u.nota, quando: u.quando,
+          } : null,
           storico: perRiga.get(x.chiave) || [],
+          // Dalla 0.65.1: solo sulle righe del contributo magazzino nel controllo.
+          contributoMagazzino: contributo.perRiga.get(x.chiave) || null,
         };
       }),
+      // Dalla 0.65.1: { letto, mesiDoppi, confrontati, incompleto } o null.
+      contributoMagazzino: contributo.segnale,
       // La nota del giro la legge solo chi l'ha ricevuta, e chi supervisiona.
       girati: [...giri.values()].map(g => ({
         persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
@@ -731,6 +999,10 @@ export function creaSal({
       sospeso,
       // «Apri in Excel» (da PC): l'unità L: e la condivisione che ci sta dietro.
       apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
+      // Dalla 0.65.1: le decisioni dell'importo accese (come in `elenco`) e
+      // «Da pagare, con le decisioni di oggi» (importoPagato).
+      decisioniImporto: liste.decisioniImporto === true,
+      daPagare: daPagareDi(righe.filter(x => !x.sospesa), ultime),
       emessi: emessiQui && emessiQui.map(x => ({
         id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,
       })),
@@ -789,11 +1061,13 @@ export function creaSal({
   // `sospeseAperteOppureNull`): `storico` si calcola lo stesso, dalla sola
   // lista, e la risposta dice { letta: false }. Un `Mail.json` illeggibile si
   // salta (resta la fonte 'posta' senza data). { letta, incompleta }.
-  async function invioDallaPosta(sal, log) {
+  // `primo`: il confine già calcolato (da `invia`, che legge un SAL solo).
+  // `leggiPosta`: la lettura dei nomi della raccolta, da condividere con chi la
+  // chiede dopo nella stessa richiesta (`emessi`, per `pdfInviato`).
+  async function invioDallaPosta(sal, log, { primo = confineDellaStoria(sal), leggiPosta = () => liste.emissioniPosta() } = {}) {
     // Se l'app non ha mai mandato niente (in esercizio, al 10/12/2026: 361 SAL,
     // nessun esito d'invio), il confine della storia è l'avvio della 0.65.0:
     // senza, nessun PDF nuovo si potrebbe mai mandare dall'app.
-    const primo = primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
     for (const x of sal) {
       x.invio.fonte = x.invio.inviatoIl ? 'app' : '';
       x.invio.storico = eStorico(x, primo);
@@ -801,7 +1075,7 @@ export function creaSal({
     let letta = true;
     let incompleta = false;
     try {
-      const posta = await liste.emissioniPosta();
+      const posta = await leggiPosta();
       incompleta = posta.troncato;
       let letture = 0;
       for (const x of sal) {
@@ -832,7 +1106,7 @@ export function creaSal({
       log.registra('emessi posta', e);
       letta = false;
     }
-    for (const x of sal) x.invio.inviato = x.invio.esito === 'Inviato' || x.invio.fonte === 'posta' || x.invio.storico;
+    for (const x of sal) x.invio.inviato = eInviato(x.invio);
     return { letta, incompleta };
   }
 
@@ -845,6 +1119,12 @@ export function creaSal({
       let invioAttivo = false;
       // La raccolta EmissioniSal (dalla 0.65.0): null se non si è letta.
       let posta = null;
+      // I nomi della raccolta si leggono una volta sola per richiesta.
+      let elencoPosta = null;
+      const leggiPosta = () => {
+        if (!elencoPosta) elencoPosta = liste.emissioniPosta();
+        return elencoPosta;
+      };
       if (sv(c)) {
         invioAttivo = await liste.invioAttivo();
         if (invioAttivo) {
@@ -857,16 +1137,81 @@ export function creaSal({
             const q = ultime.get(x.id);
             x.invio.richiesta = q ? { id: q.id, stato: q.stato, esito: q.esito, richiesta: q.richiesta, aperta: richiestaAperta(q) } : null;
           }
-          posta = await invioDallaPosta(sal, log);
+          posta = await invioDallaPosta(sal, log, { leggiPosta });
         }
       }
       if (!invioAttivo) for (const x of sal) delete x.invio;
+      // «Apri il PDF» (dalla 0.65.1): `pdfInviato` vero se il PDF mandato al
+      // fornitore è nella raccolta EmissioniSal (quello che `pdf-inviato`
+      // legge), per tutti quelli che vedono il SAL; solo i nomi dei file, e solo
+      // se c'è almeno un SAL. Un guasto della raccolta non toglie l'elenco: il
+      // campo non c'è e l'app resta a «Copia il percorso».
+      if (sal.length > 0) {
+        try {
+          const p = await leggiPosta();
+          for (const x of sal) x.pdfInviato = p.pdf.has(x.id.toLowerCase());
+        } catch (e) {
+          if (!posta) log.registra('emessi pdf', e);
+        }
+      }
       log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
       return risposta(200, {
         esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, posta, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'emessi');
+    }
+  }
+
+  // --- pdf-inviato (dalla 0.65.1): «Apri il PDF» ---------------------------------------
+  // Il PDF del SAL come è partito per posta, dalla raccolta EmissioniSal
+  // (`[AAAAMMGGhhmmss]_[Title].pdf`): se ce n'è più d'uno (mandato più volte),
+  // il più recente. Il file si sceglie dai nomi della raccolta, mai da un
+  // percorso mandato dall'app; si legge con l'identità della funzione, solo
+  // dentro la raccolta, «%PDF-» in testa e al più PDF_MAX (src/copia-fattura.js),
+  // e torna in binario senza conservarlo (rispostaHttpSal: `no-store`).
+  // Chi lo apre: chi vede il SAL nell'app, con la regola di `emessi`
+  // (leggiPerChi): chi supervisiona tutti; chi lavora solo quelli agganciati a
+  // un conteggio girato a lui. Per gli altri il SAL «non c'è» (404
+  // sal_non_trovato, come uno che non esiste): non si dice che esiste.
+  async function pdfInviato(d, c, log) {
+    const id = String((d.parametri || {}).id || '');
+    if (!id || id.length > CHIAVE_MAX || !testoValido(id)) return risposta(400, { esito: 'payload_incompleto', campo: 'id' });
+    let riga;
+    try {
+      const unSal = async () => {
+        const f = await liste.emessoDi(id);
+        return { righe: f && String(f.Title) === id ? [f] : [], troncato: false };
+      };
+      riga = (await leggiPerChi(c, unSal, unSal)).righe[0] || null;
+    } catch (e) {
+      return guasto(e, log, 'pdf-inviato');
+    }
+    if (!riga) {
+      log.accesso(`pdf-inviato rifiutato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}`);
+      return risposta(404, { esito: 'sal_non_trovato' });
+    }
+    let ref = '';
+    try {
+      const posta = await liste.emissioniPosta();
+      const k = id.toLowerCase();
+      const prefissi = posta.pdf.get(k) || [];
+      if (prefissi.length > 0) ref = posta.refPdf.get(`${k}|${prefissi[prefissi.length - 1]}`) || '';
+    } catch (e) {
+      return guasto(e, log, 'pdf-inviato posta');
+    }
+    if (!ref) {
+      log.accesso(`pdf-inviato non mandato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}`);
+      return risposta(404, { esito: 'pdf_non_inviato' });
+    }
+    try {
+      const byte = await liste.pdfEmissione(ref);
+      log.accesso(`pdf-inviato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)} byte=${byte.length}`);
+      return { stato: 200, binario: byte, tipo: 'application/pdf' };
+    } catch (e) {
+      log.registra('pdf-inviato', e);
+      const x = ESITI_PDF[e && e.caso] || ESITI_PDF.errore_copia;
+      return risposta(x.stato, { esito: x.esito });
     }
   }
 
@@ -949,9 +1294,21 @@ export function creaSal({
     const p = d.parametri || {};
     const chiave = String(p.chiave || '');
     if (!chiaveRigaValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
-    if (!ESITI_VALIDAZIONE.includes(p.esito)) return risposta(400, { esito: 'esito_mancante' });
+    // Dalla 0.65.1 (seconda parte) la decisione dell'importo: `pagamento`
+    // dichiarato | riferimento | rimandata, che vale l'esito («Va bene» o
+    // «Rimandata»). Senza `pagamento` resta l'esito di prima (storia e collaudi).
+    const pagamento = p.pagamento === undefined || p.pagamento === null || p.pagamento === '' ? '' : String(p.pagamento);
+    if (pagamento && !DECISIONI_PAGAMENTO.includes(pagamento)) return risposta(400, { esito: 'payload_incompleto', campo: 'pagamento' });
+    const esitoScritto = pagamento ? (pagamento === 'rimandata' ? ESITO_RIMANDATA : 'Va bene') : p.esito;
+    if (!pagamento && !ESITI_VALIDAZIONE.includes(p.esito)) return risposta(400, { esito: 'esito_mancante' });
     if (!ID_EVENTO.test(String(p.idEvento || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
-    const n = notaDi(p, p.esito === 'Non va bene');
+    // «Pago il riferimento» e «Non la pago in questo SAL» solo quando il giro
+    // dei SAL li conosce (impostazione SAL_DECISIONI_IMPORTO).
+    if (DECISIONI_CON_IMPOSTAZIONE.includes(pagamento) && !liste.decisioniImporto) return risposta(409, { esito: 'decisione_non_attiva' });
+    // `Pagamento` si scrive solo con l'esito «Va bene» e con le decisioni accese.
+    const colonnaPagamento = liste.decisioniImporto && esitoScritto === 'Va bene'
+      ? { [COLONNA_PAGAMENTO]: pagamento === 'riferimento' ? PAGAMENTI.riferimento : PAGAMENTI.dichiarato } : {};
+    const n = notaDi(p, esitoScritto === 'Non va bene');
     if (n.rifiuto) return n.rifiuto;
     try {
       // Prima l'accesso, poi l'idEvento: chi non ha il conteggio non sa niente
@@ -967,20 +1324,24 @@ export function creaSal({
       const riga = righe.find(x => x.chiave === chiave);
       if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
       if (riga.sospesa) return risposta(409, { esito: 'riga_sospesa' });
+      // «Pago il riferimento» non si offre su una riga senza prezzo di
+      // riferimento (SAL, 11/12/2026): né nell'app né qui.
+      if (pagamento === 'riferimento' && riga.prezzoRiferimento === null) return risposta(409, { esito: 'riferimento_assente' });
       // Un doppio tocco non fa «Storico 2» (Francesco, 09/12/2026, sulla 0.63.0):
       // se l'ultima validazione della riga è già questa persona con lo stesso
-      // esito e la stessa nota, non si scrive un'altra riga.
+      // esito, lo stesso importo e la stessa nota, non si scrive un'altra riga.
       const ultimaQui = ultimeValidazioni((await liste.validazioniPer([chiave])).righe.map(vistaEvento)).get(chiave);
-      if (ultimaQui && ultimaQui.idPersona === c.persona.id && ultimaQui.esito === p.esito && ultimaQui.nota === n.nota) {
+      const pagamentoQui = colonnaPagamento[COLONNA_PAGAMENTO] || (esitoScritto === 'Va bene' ? PAGAMENTI.dichiarato : '');
+      if (ultimaQui && ultimaQui.idPersona === c.persona.id && ultimaQui.esito === esitoScritto && ultimaQui.nota === n.nota && ultimaQui.pagamento === pagamentoQui) {
         return risposta(200, { esito: 'ok', gia: true, quando: ultimaQui.quando });
       }
       const adesso = new Date(ora()).toISOString();
       const g = v.accesso.giro;
       await liste.scriviValidazione({
-        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: p.esito, Nota: n.nota,
-        Quando: adesso, GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: esitoScritto, Nota: n.nota,
+        Quando: adesso, GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta, ...colonnaPagamento,
       });
-      log.accesso(`valida persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiave)} esito=${JSON.stringify(p.esito)}`);
+      log.accesso(`valida persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiave)} esito=${JSON.stringify(esitoScritto)}${pagamento ? ` pagamento=${pagamento}` : ''}`);
       return risposta(200, { esito: 'ok', quando: adesso });
     } catch (e) {
       return guasto(e, log, 'valida');
@@ -1013,10 +1374,13 @@ export function creaSal({
       for (const x of chieste) {
         const r = righe.get(x.chiaveRiga);
         if (scritti.has(x.idEvento)) { gia += 1; continue; }
-        if (!r || r.esito !== 'Verde' || r.sospesa || ultime.has(r.chiave) || fatte.has(r.chiave)) { saltate += 1; continue; }
+        // Dalla 0.65.1 una verde rimasta «Da rivedere» (storia) si decide qui come le altre.
+        if (!r || r.esito !== 'Verde' || r.sospesa || ESITI_DECISI.includes((ultime.get(r.chiave) || {}).esito) || fatte.has(r.chiave)) { saltate += 1; continue; }
         await liste.scriviValidazione({
           Title: x.idEvento, ChiaveRiga: r.chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: 'Va bene', Nota: '',
           Quando: new Date(ora()).toISOString(), GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+          // «Va bene per le N righe che tornano» = «Pago il dichiarato» (dalla 0.65.1).
+          ...(liste.decisioniImporto ? { [COLONNA_PAGAMENTO]: PAGAMENTI.dichiarato } : {}),
         });
         fatte.add(r.chiave);
         scritte += 1;
@@ -1103,6 +1467,21 @@ export function creaSal({
       const x = vistaEmesso(riga);
       const aperta = ultimaRichiesta((await liste.richiesteDi(id)).righe.filter(f => f.Tipo === TIPO_INVIO));
       if (richiestaAperta(aperta)) return risposta(200, { esito: 'ok', gia: true, richiesta: aperta });
+      // Dalla 0.65.1 il blocco della storia anche qui, con la regola di
+      // `emessi` (invioDallaPosta, eStorico, eInviato), non solo nell'app. Il
+      // confine viene dai SAL con esito 'Inviato' (una lettura filtrata, poche
+      // righe); la raccolta EmissioniSal si legge come in `emessi` (i nomi dei
+      // file e, per questo SAL, al più le sue mail, che restano in memoria).
+      // Un guasto della lista ferma l'invio (502); un guasto della raccolta no,
+      // come in `emessi`: lì l'app mostra «Invia» allo stesso modo.
+      const confine = confineDellaStoria((await liste.inviiRiusciti()).righe.map(vistaEmesso));
+      await invioDallaPosta([x], log, { primo: confine });
+      // Della storia e già inviati per posta: mai di nuovo dall'app, nemmeno con `ancora`
+      // (l'app non propone né «Invia» né «Manda di nuovo», invio.js statoInvio).
+      if (x.invio.esito !== 'Inviato' && eInviato(x.invio)) {
+        if (x.invio.storico) return risposta(409, { esito: 'sal_della_storia', fonte: x.invio.fonte, inviatoIl: x.invio.inviatoIl });
+        return risposta(409, { esito: 'gia_inviato_posta', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });
+      }
       if (!x.invio.a) return risposta(409, { esito: 'manca_indirizzo' });
       if (!x.pdf) return risposta(409, { esito: 'manca_pdf' });
       if (x.invio.esito === 'Inviato' && p.ancora !== true) return risposta(409, { esito: 'gia_inviato', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });
@@ -1177,6 +1556,7 @@ export function creaSal({
       case 'emessi': return emessi(dati, ctx, log);
       case 'decidi': return decidi(dati, ctx, log);
       case 'invia': return invia(dati, ctx, log);
+      case 'pdf-inviato': return pdfInviato(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }
   }

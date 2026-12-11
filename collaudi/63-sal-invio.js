@@ -11,11 +11,11 @@
 //      21/11/2026», «Manca l'indirizzo»; nessun «Manda» a video;
 //   3  anteprima: Da, A, Cc, oggetto, allegato «PDF del SAL n. 1 di SNZ2.2»,
 //      testo senza importi; «Invia il PDF» verde pieno; la nota nel testo;
-//   4  doppio tocco su «Invia il PDF»: rotellina (stato 3), poi «Invio
-//      richiesto: …» con «Annulla» (stato 4); nessuna richiesta; «Annulla» →
+//   4  doppio tocco su «Invia il PDF»: rotellina (stato 3), poi «Parte …
+//      · Annulla» senza secondi (stato 4, dalla 0.65.1); nessuna richiesta; «Annulla» →
 //      «Invio annullato: il PDF non è partito.» (stato 7); la nota resta;
-//   5  di nuovo: UNA richiesta InviaSal / Nuova con la nota; «Invio in corso: …»
-//      e «Invia al fornitore» spento; in tabella «In invio»;
+//   5  di nuovo: UNA richiesta InviaSal / Nuova con la nota; «Parte ….» (0.65.1)
+//      e «Invia al fornitore» spento; in tabella «◷ Parte …»;
 //   6  scrittura negata: «PDF non inviato: riprova tra poco.», motivo nel title;
 //   7  Beta: spento, «Manca l'indirizzo di Beta Prova srl: invia il PDF a mano.»;
 //   8  Alfa 2: «✓ Inviato a Alfa Prova srl il 21/11/2026 alle 10:30.», «Invia di
@@ -23,6 +23,17 @@
 //   9  errore del lanciatore: la stessa frase sola, motivo nel title, «Riprova»;
 //  10  chi lavora non vede niente; 11 a 390 niente di lato, comandi ≥ 44, il
 //      pulsante in riga alto 56; nessun errore in console oltre al 502 voluto.
+//
+// COSA CAMBIA DALLA 0.65.1, SECONDA PARTE (percorso unico del SAL): le pagine
+// #/sal/emessi e #/sal/emesso restano; «Pronti da inviare» si dice «Da
+// inviare» (punto 2: «Da inviare · 2»); senza indirizzo (punto 7) la frase del
+// Designer «Manca l'indirizzo email del fornitore. Si aggiunge nella scheda del
+// fornitore, in Fornitori › Beta Prova srl.» al posto di «… invia il PDF a mano.».
+// Dalle correzioni del Designer dell'11/12/2026 12:15 (punto A) lo Storico ›
+// Emessi si legge e basta: Alfa 1 (senza conteggio, da inviare) resta in «Da
+// inviare» con «▲ Da inviare» e nessun pulsante; si manda dalla sua scheda
+// («Invia al fornitore»), e dopo l'errore in lista c'è «Non inviato» senza
+// «Riprova».
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -139,7 +150,7 @@ module.exports = {
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
     await foto(F, 'pc-1536-1-emessi');
     const cella = id => testo(f, `#sal-tabella-emessi tr[data-id="${id}"] td:last-child`);
-    registro.controlla('Alfa 1 «Da inviare» e «Invia al fornitore»', /Da inviare/.test(await cella(ALFA1)) && /Invia al fornitore/.test(await cella(ALFA1)), await cella(ALFA1));
+    registro.controlla('Alfa 1 «▲ Da inviare», senza pulsante (Storico in sola lettura)', /^▲\s*Da inviare$/.test((await cella(ALFA1)).trim()) && (await conta(f, '#sal-tabella-emessi .btn')) === 0, await cella(ALFA1));
     registro.controlla('Alfa 2 «Inviato il 21/11/2026», senza pulsante', /Inviato il 21\/11\/2026/.test(await cella(ALFA2)) && (await conta(f, `tr[data-id="${ALFA2}"] .sal-manda-riga`)) === 0, await cella(ALFA2));
     registro.controlla('Beta «Manca l\'indirizzo», senza pulsante', /Manca l'indirizzo/.test(await cella(BETA1)) && (await conta(f, `tr[data-id="${BETA1}"] .sal-manda-riga`)) === 0, await cella(BETA1));
     registro.controlla('nessun «Manda» a video', !/Manda/.test(await testo(f, '#vista')));
@@ -150,17 +161,20 @@ module.exports = {
     }, id);
     const pronti = await parte('sal-pronti-da-inviare');
     const inviati = await parte('sal-emessi-inviati');
-    registro.controlla('«Pronti da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Pronti da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
+    // Dalla 0.65.1 (seconda parte) «Pronti da inviare» si dice «Da inviare».
+    registro.controlla('«Da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
     registro.controlla('«Emessi» con Alfa 2 e i SAL della storia, senza «Invia»', inviati && /^Emessi · \d+$/.test(inviati.titolo) && inviati.ids.includes(ALFA2)
       && (await conta(f, '#sal-emessi-inviati .sal-manda-riga')) === 0, JSON.stringify(inviati));
 
     // --- 3 Anteprima ------------------------------------------------------------------------
-    registro.titolo('3 Dalla tabella all\'anteprima (stato 2)');
-    await f.click(`tr[data-id="${ALFA1}"] .sal-manda-riga`);
+    registro.titolo('3 Dalla tabella alla scheda, poi l\'anteprima (stato 2)');
+    await f.click(`tr[data-id="${ALFA1}"] td:first-child a`);
+    await f.waitForSelector('#sal-manda', { timeout: 15000 });
+    registro.controlla('la riga porta alla scheda del SAL emesso', /emesso\?id=202610151200SalProvaAlfa1$/.test(await f.evaluate(() => location.hash)));
+    await f.click('#sal-manda');
     await f.waitForSelector('#sal-anteprima', { timeout: 15000 });
     await f.waitForTimeout(150);
     await foto(F, 'pc-1536-2-anteprima');
-    registro.controlla('l\'indirizzo è la scheda con manda=1', /emesso\?id=202610151200SalProvaAlfa1&manda=1/.test(await f.evaluate(() => location.hash)));
     registro.controlla('Da: «casella dell\'assistente (LL Italia)»', (await testo(f, '#sal-ant-da')).trim() === 'casella dell\'assistente (LL Italia)', await testo(f, '#sal-ant-da'));
     registro.controlla('A e Cc dagli indirizzi', (await testo(f, '#sal-ant-a')).trim() === 'ufficio@alfa-prova.invalid' && (await testo(f, '#sal-ant-cc')).trim() === 'amministrazione@alfa-prova.invalid');
     const oggetto = (await testo(f, '#sal-ant-oggetto')).trim();
@@ -191,7 +205,7 @@ module.exports = {
     await f.waitForSelector('#sal-invio-annullabile', { timeout: 10000 });
     await foto(F, 'pc-1536-4-invio-richiesto');
     const rich = await testo(f, '#sal-invio-annullabile');
-    registro.controlla('stato 4: «Invio richiesto: il PDF parte …» con «Annulla»', /Invio richiesto: il PDF parte (entro un quarto d'ora|domani alle 7|alle 7)\./.test(rich) && /Annulla/.test(rich), rich);
+    registro.controlla('stato 4: «Parte … · Annulla», senza il numero dei secondi (0.65.1, punto 8)', /^Parte (entro un quarto d'ora|domani alle 7|alle 7)\s*·\s*Annulla$/.test(rich.replace(/\s+/g, ' ').trim()), rich);
     registro.controlla('prima dei 5 secondi nessuna richiesta', invii().length === 0);
     await f.waitForTimeout(1000);
     await f.click('#sal-invio-annulla');
@@ -212,13 +226,13 @@ module.exports = {
     const r5 = invii();
     registro.controlla('una richiesta InviaSal / Nuova, Title del SAL, con la nota', fatto && r5.length === 1 && r5[0].Title === ALFA1 && r5[0].Stato === 'Nuova' && r5[0].Nota === 'Nota di prova inventata.',
       JSON.stringify(r5.map(x => ({ t: x.Title, s: x.Stato, n: x.Nota }))));
-    registro.controlla('«Invio in corso: il PDF parte …» e «Invia al fornitore» spento',
-      /Invio in corso: il PDF parte (entro un quarto d'ora|domani alle 7|alle 7)\./.test(await testo(f, '#sal-invio-stato')) && (await f.$eval('#sal-manda', b => b.disabled && b.innerText.trim() === 'Invia al fornitore')), await testo(f, '#sal-invio'));
+    registro.controlla('«Parte ….» (0.65.1) e «Invia al fornitore» spento',
+      /^Parte (entro un quarto d'ora|domani alle 7|alle 7)\.$/.test(await testo(f, '#sal-invio-stato')) && (await f.$eval('#sal-manda', b => b.disabled && b.innerText.trim() === 'Invia al fornitore')), await testo(f, '#sal-invio'));
     await foto(F, 'pc-1536-5-in-corso');
     await vai(F, `#/sal/emesso?id=${ALFA1}`, '#sal-invio-stato');
-    registro.controlla('ricaricando resta «Invio in corso»', (await f.$eval('#sal-invio-stato', x => x.dataset.invio)) === 'aperta');
+    registro.controlla('ricaricando resta «Parte …»', (await f.$eval('#sal-invio-stato', x => x.dataset.invio)) === 'aperta');
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
-    registro.controlla('in tabella «In invio», senza puntini, con l\'orologio', /^◷\s*In invio$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
+    registro.controlla('in tabella «◷ Parte …» (0.65.1), senza puntini, con l\'orologio', /^◷\s*Parte (entro un quarto d'ora|domani alle 7|alle 7)$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
     // Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026).
     // Dalla 0.65.0 (Designer, 10/12/2026 19:15, punto 3) «Inviato il …» ha il
     // testo in app-testo-2, 15 px, e solo la spunta in app-ok: il verde sul
@@ -232,7 +246,7 @@ module.exports = {
       const v = n => { const h = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return h; const k = parseInt(m[1], 16); return `rgb(${k >> 16}, ${(k >> 8) & 255}, ${k & 255})`; };
       return { testo2: v('--app-testo-2'), ok: v('--app-ok') };
     });
-    registro.controlla('«Inviato»: spunta ✓ in app-ok, testo in app-testo-2 a 15 px; «Manca l\'indirizzo» ambra col triangolo, «In invio» neutro con l\'orologio',
+    registro.controlla('«Inviato»: spunta ✓ in app-ok, testo in app-testo-2 a 15 px; «Manca l\'indirizzo» ambra col triangolo, «Parte …» neutro con l\'orologio',
       tono('ok')?.segno === '✓' && tono('ok').colore === rgbVar.testo2 && tono('ok').coloreSegno === rgbVar.ok && tono('ok').px === '15px'
       && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('attesa').colore !== tono('neutro').colore,
       `${JSON.stringify(toni)} ${JSON.stringify(rgbVar)}`);
@@ -259,7 +273,10 @@ module.exports = {
     await vai(F, `#/sal/emesso?id=${BETA1}`, '#sal-invio-stato');
     await foto(F, 'pc-1536-8-senza-indirizzo');
     registro.controlla('«Invia al fornitore» spento', await f.$eval('#sal-manda', b => b.disabled && b.innerText.trim() === 'Invia al fornitore'));
-    registro.controlla('«Manca l\'indirizzo di Beta Prova srl: invia il PDF a mano.»', (await testo(f, '#sal-invio-stato')).trim() === 'Manca l\'indirizzo di Beta Prova srl: invia il PDF a mano.', await testo(f, '#sal-invio-stato'));
+    // Dalla 0.65.1 (seconda parte) la frase dice dove si aggiunge l'indirizzo
+    // (Francesco, 11/12/2026 13:4x: la colonna delle email della lista Fornitori).
+    const senzaA = 'Manca l\'indirizzo email del fornitore. Si aggiunge nella colonna delle email della lista Fornitori su SharePoint.';
+    registro.controlla(`«${senzaA}»`, (await testo(f, '#sal-invio-stato')).trim() === senzaA, await testo(f, '#sal-invio-stato'));
 
     // --- 8 Già inviato -------------------------------------------------------------------------------
     registro.titolo('8 Già inviato: «Invia di nuovo»');
@@ -345,11 +362,8 @@ module.exports = {
       registro.controlla(`390 ${nome}: niente di lato, nessun comando sotto 44`, !m.largo && m.piccoli.length === 0, JSON.stringify(m.piccoli).slice(0, 200));
     }
     await vai(P, '#/sal/emessi', '#sal-lista-emessi .sal-voce');
-    registro.controlla('in lista, Alfa 1 dopo l\'errore: «Non inviato» e «Riprova» alto almeno 56',
-      await P.pagina.$$eval('.sal-emesso-riga', (righe, id) => righe.some(r => {
-        const b = r.querySelector('.sal-manda-riga');
-        return r.querySelector(`[data-id="${id}"]`) && /Non inviato/.test(r.innerText) && b && b.innerText.trim() === 'Riprova' && b.getBoundingClientRect().height >= 56;
-      }), ALFA1));
+    registro.controlla('in lista, Alfa 1 dopo l\'errore: «Non inviato», senza «Riprova» (lo Storico si legge e basta)',
+      await P.pagina.$$eval('.sal-emesso-riga', (righe, id) => righe.some(r => r.querySelector(`[data-id="${id}"]`) && /Non inviato/.test(r.innerText) && !r.querySelector('.sal-manda-riga')), ALFA1));
 
     // --- Console -----------------------------------------------------------------------------------
     registro.titolo('Console');
