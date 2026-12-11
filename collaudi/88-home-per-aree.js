@@ -19,10 +19,12 @@
 //     #B9780A/#B87C22, Giri #2D5AC8/#6787E2, Decisioni #55636F/#8E9BB5) e la
 //     scritta nera, bianca su Giri e Decisioni in chiaro; contrasto ≥ 4,5:1;
 //  3  riassunti: Decisioni «5 decisioni da prendere», SAL «4 SAL da fare · 2 righe da verificare», Segnalazioni
-//     «1 passata da te · 5 aperte nei tuoi cantieri», Fatture «2 girate da
+//     «1 passata da te · 5 aperte nei tuoi cantieri», Fatture «1 da verificare · 2 girate da
 //     te», Giri «5 giri · 2 chiedono attenzione»;
 //  4  al massimo tre righe per parte: «SAL che toccano a te · 4» con 3 righe
 //     e «Un altro SAL» (0.65.0, al singolare); Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»;
+//  4b (0.65.1) in «Giri» ogni riga ha › e si apre sul dettaglio dell'ultima
+//     corsa (data e ora, PC, cadenza, esito) e sulle note del giro, se ci sono;
 //  5  un'area che non ha niente non si mostra (Fatture vuota: niente scheda);
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
 //  6  «Non è partito» esattamente oltre la cadenza più 30 minuti: a 24 h 29'
@@ -79,10 +81,19 @@ module.exports = {
           {
             id: 'stato-fatture', titolo: 'Stato fatture', icona: '🧾', zoneDaPc: ['tocca', 'girato'],
             inCima: async (el, { zona }) => {
-              el.innerHTML = fatture && zona === 'girato' ? home.riquadroRiepilogo({
-                id: 'fatture-girate', titolo: 'Che hai girato', altri: 'fatture', tutte: '#/home',
-                righe: [r('Fornitore di prova Alfa', 'n. 12 · girata a Operaio Uno', 3), r('Fornitore di prova Beta', 'n. 40 · girata a Operaio Due', 1)],
-              }) : '';
+              if (!fatture) el.innerHTML = '';
+              else if (zona === 'girato') {
+                el.innerHTML = home.riquadroRiepilogo({
+                  id: 'fatture-girate', titolo: 'Che hai girato', altri: 'fatture', tutte: '#/home',
+                  righe: [r('Fornitore di prova Alfa', 'n. 12 · girata a Operaio Uno', 3), r('Fornitore di prova Beta', 'n. 40 · girata a Operaio Due', 1)],
+                });
+              } else {
+                // 0.65.1: il riassunto di questa parte è «N da verificare».
+                el.innerHTML = home.riquadroRiepilogo({
+                  id: 'fatture-da-validare', titolo: 'Da validare', altri: 'fatture', tutte: '#/home',
+                  righe: [r('Fornitore di prova Gamma', 'n. 7 · girata da Capo di prova', 2)],
+                });
+              }
               return true;
             },
           },
@@ -217,7 +228,7 @@ module.exports = {
       registro.dice('riassunti', riass);
       registro.controlla('SAL «4 SAL da fare · 2 righe da verificare»', riass.sal === '4 SAL da fare · 2 righe da verificare', riass.sal);
       registro.controlla('Segnalazioni «1 passata da te · 5 aperte nei tuoi cantieri»', riass.segnalazioni === '1 passata da te · 5 aperte nei tuoi cantieri', riass.segnalazioni);
-      registro.controlla('Fatture «2 girate da te»', riass.fatture === '2 girate da te', riass.fatture);
+      registro.controlla('Fatture «1 da verificare · 2 girate da te» (0.65.1: niente «da validare»)', riass.fatture === '1 da verificare · 2 girate da te', riass.fatture);
       registro.controlla('Giri «5 giri · 2 chiedono attenzione»', riass.giri === '5 giri · 2 chiedono attenzione', riass.giri);
       registro.controlla('Decisioni «5 decisioni da prendere»', riass.decisioni === '5 decisioni da prendere', riass.decisioni);
 
@@ -226,6 +237,28 @@ module.exports = {
       const altri = await t.pagina.evaluate(async () => { const m = await import('./core/home.js'); return [1, 2, 5].map(n => m.fraseAltri(n, { titolo: 'SAL che toccano a te', tutteTesto: 'Vedi tutti' })); });
       registro.controlla('«Un altro SAL», «Altri 2 SAL», «Altri 5 SAL»', altri.join('|') === 'Un altro SAL|Altri 2 SAL|Altri 5 SAL', altri.join('|'));
       registro.controlla('Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»', h.decisioni && h.decisioni.righe === 3 && /^Altre 2 decisioni\s*›$/.test(h.decisioni.altri || ''), JSON.stringify(h.decisioni));
+
+      // --- 4b Giri: ogni riga ha › e si apre (0.65.1; Designer, punto 7) ---------------
+      registro.titolo('4b · «Giri»: ogni riga ha › e si apre sul dettaglio dell\'ultima corsa');
+      const righeGiri = await t.pagina.evaluate(() => [...document.querySelectorAll('#riquadro-giri .gir-riga')].map(r => ({
+        giro: r.querySelector('.rie-titolo').textContent.trim(),
+        apre: r.tagName === 'SUMMARY' && Boolean(r.closest('details.gir-voce')),
+        freccia: (r.querySelector('.gir-apri') || {}).textContent || '',
+      })));
+      registro.controlla(`tutte le ${righeGiri.length} righe dei giri sono apribili e hanno ›`,
+        righeGiri.length === 5 && righeGiri.every(x => x.apre && x.freccia.trim() === '›'), JSON.stringify(righeGiri));
+      const selBolle = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Giro serale delle bolle"))';
+      await t.pagina.click(`${selBolle} > summary`);
+      const dettBolle = await t.pagina.$eval(selBolle, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
+      registro.controlla('«Giro serale delle bolle» (Gira bene, senza note) si apre: ultima corsa con data e ora, PC, cadenza, esito; «Il giro non ha lasciato note.»',
+        /^Ultima corsa il \d\d\/\d\d\/\d{4} alle \d\d:\d\d · PC 24\/7 · ogni giorno alle 21:00 · Gira bene\./.test(dettBolle) && /Il giro non ha lasciato note\./.test(dettBolle), dettBolle);
+      await t.pagina.click(`${selBolle} > summary`);
+      const selSal = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Conteggi dei SAL"))';
+      await t.pagina.click(`${selSal} > summary`);
+      const dettSal = await t.pagina.$eval(selSal, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
+      registro.controlla('«Conteggi dei SAL» si apre con l\'ultima corsa e il riepilogo del giro, senza «non ha lasciato note»',
+        /· Con avvisi · 3\./.test(dettSal) && /3 conteggi, 1 da guardare/.test(dettSal) && !/non ha lasciato note/.test(dettSal), dettSal);
+      await t.pagina.click(`${selSal} > summary`);
 
       // --- 7 Schermate ----------------------------------------------------------------
       let suServer = false;

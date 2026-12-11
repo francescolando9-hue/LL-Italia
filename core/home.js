@@ -68,7 +68,8 @@ const FRASI_PARTI = {
   'tocca-a-te': n => `${n} ${pl(n, 'tocca', 'toccano')} a te`,
   'segnalazioni-passate': n => `${n} ${pl(n, 'passata', 'passate')} da te`,
   'aperte-nei-cantieri': n => `${n} ${pl(n, 'aperta', 'aperte')} nei tuoi cantieri`,
-  'fatture-da-validare': n => `${n} da validare`,
+  // «Da verificare» ovunque (Francesco, 10/12/2026); dalla 0.65.1 anche qui.
+  'fatture-da-validare': n => `${n} da verificare`,
   'fatture-girate': n => `${n} ${pl(n, 'girata', 'girate')} da te`,
 };
 function numeroDellaParte(parte) {
