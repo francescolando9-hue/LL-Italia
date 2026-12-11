@@ -415,14 +415,16 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
 
   // --- Il passo 4 e i blocchi di destra ---------------------------------------------------
+  // Al telefono «Copia il percorso» non c'è in nessun riquadro (Designer,
+  // 11/12/2026 16:00): resta il percorso intero con la frase del telefono.
   const bozzaCheParte = q => {
     if (q.passo !== 4) return '';
     const x = q.x;
     const percorso = (x && x.pdf) || '';
     return `<section class="sal-scheda" id="sal-bozza-che-parte" aria-labelledby="sal-bozza-che-parte-titolo">
       <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-bozza-che-parte-titolo">${e(TESTI_PAGINA.bozzaCheParte)}${x && ok(x.numero) ? ` <span class="sal-df-conta">· ${e(TESTI_PAGINA.bozzaCheParteSotto(x.numero))}</span>` : ''}</h2></div>
-      <div class="sal-pad">${percorso ? `${percorsoIntero(percorso)}<div class="gruppo-pulsanti sal-file" data-percorso="bozza-pdf">${bottoneCopia(percorso)}<span class="sal-sec sal-copia-esito" role="status"></span></div>` : ''}
-        <p class="sal-sec" id="sal-bozza-senza-anteprima">${e(percorso ? TESTI_PAGINA.bozzaSenzaAnteprima : TESTI_CENTRO.nonCreatoPasso3)}</p>
+      <div class="sal-pad">${percorso ? `${percorsoIntero(percorso)}${pc ? `<div class="gruppo-pulsanti sal-file" data-percorso="bozza-pdf">${bottoneCopia(percorso)}<span class="sal-sec sal-copia-esito" role="status"></span></div>` : ''}` : ''}
+        <p class="sal-sec" id="sal-bozza-senza-anteprima">${e(!percorso ? TESTI_CENTRO.nonCreatoPasso3 : pc ? TESTI_PAGINA.bozzaSenzaAnteprima : TESTI_CENTRO.comeAprireTelefono)}</p>
         ${x ? '' : `<p class="sal-sec" id="sal-senza-emesso">${e(TESTI_PAGINA.senzaEmesso)}</p>`}</div></section>`;
   };
   // Il riquadro «Invio» solo al passo 4. Da partito (Designer, 11/12/2026

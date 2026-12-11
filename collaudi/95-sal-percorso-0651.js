@@ -312,6 +312,18 @@ module.exports = {
     const percorsoPdf = await f.$eval('#sal-documenti [data-documento="pdf"] [data-percorso-intero]', p => p.textContent).catch(() => '');
     registro.controlla('«Documenti del SAL n. 3»: il PDF col percorso intero e solo «Copia il percorso» (non ancora mandato)',
       /Documenti del SAL n\. 3/.test(docTitolo) && comandiPdf.join(' | ') === 'Copia il percorso' && percorsoPdf === PDF_ALFA3, `${docTitolo} | ${comandiPdf.join(' | ')} | ${percorsoPdf}`);
+    // Al telefono «Copia il percorso» non c'è in nessun riquadro (Designer,
+    // 11/12/2026 16:00): in «La bozza che parte» il percorso intero e la frase del telefono.
+    const T4 = await dispositivo('T4', 'Amministratore di prova', TELEFONO);
+    await vai(T4.pagina, scheda(CHIAVE_A), '#sal-bozza-che-parte');
+    const bozzaTel = await T4.pagina.$eval('#sal-bozza-che-parte', s => ({
+      copia: s.querySelectorAll('.sal-copia-percorso, .sal-file').length,
+      intero: (s.querySelector('[data-percorso-intero]') || {}).textContent || '',
+      frase: ((s.querySelector('#sal-bozza-senza-anteprima') || {}).textContent || '').trim(),
+    })).catch(() => ({}));
+    const copieTel = await T4.pagina.$$eval('#vista .sal-copia-percorso', x => x.length);
+    registro.controlla('al telefono «La bozza che parte»: percorso intero, «Dal telefono questo file non si apre: aprilo dal PC.», nessun «Copia il percorso» in pagina',
+      bozzaTel.copia === 0 && copieTel === 0 && bozzaTel.intero === PDF_ALFA3 && bozzaTel.frase === 'Dal telefono questo file non si apre: aprilo dal PC.', `${JSON.stringify(bozzaTel)} | ${copieTel}`);
     await f.click('#sal-manda-subito');
     await attendi(f, () => /Annulla/.test((document.querySelector('#sal-invio') || {}).innerText || ''));
     const conAnnulla = spazi(await testo(f, '#sal-invio'));
