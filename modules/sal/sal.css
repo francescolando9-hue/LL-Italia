@@ -558,5 +558,6 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 /* Nella colonna di destra della pagina del SAL i comandi di un documento vanno
    sotto il testo, allineati a lui: il percorso intero ha tutta la larghezza. */
 .sal-pagina-destra .sal-documento { flex-wrap: wrap; align-items: flex-start; }
-.sal-pagina-destra .sal-documento .sal-corpo-voce { flex-basis: calc(100% - 36px); }
+.sal-pagina-destra .sal-documento .sal-doc-icona { width: 24px; overflow: hidden; }
+.sal-pagina-destra .sal-documento .sal-corpo-voce { flex-basis: calc(100% - 48px); }
 .sal-pagina-destra .sal-documento .sal-file { max-width: 100%; justify-content: flex-start; margin-left: 36px; }

@@ -78,13 +78,15 @@ module.exports = {
       await p.waitForTimeout(700);
     };
     // Il conteggio del SAL con le righe da validare, con la prima riga aperta.
+    // Dalla 0.65.1 (seconda parte) l'elenco è nello Storico e la decisione di
+    // una riga sono i tre pulsanti «Cosa paghi per questa riga?» (.sal-pagamenti)
+    // nella pagina del SAL, dove le righe da verificare si aprono da sole.
     const salConEsiti = async p => {
-      await vai(p, '#/sal/conteggi', 'main a[href*="#/sal/scheda"]');
+      await vai(p, '#/sal/storico', 'main a[href*="#/sal/scheda"]');
       const schede = await p.$$eval('main a[href*="#/sal/scheda"]', a => [...new Set(a.map(x => x.getAttribute('href')))]);
       for (const href of schede) {
         await vai(p, href);
-        if (await p.$('.sal-azioni-esito')) {
-          await p.evaluate(() => { const c = document.querySelector('.sal-azioni-esito').closest('details'); if (c) c.open = true; });
+        if (await p.$('.sal-pagamenti')) {
           await p.waitForTimeout(300);
           return true;
         }
@@ -122,9 +124,12 @@ module.exports = {
         }
         // I tre esiti del SAL: stessa altezza e stessa riga (il caso di Francesco).
         await salConEsiti(p);
-        const esiti = await p.$eval('.sal-azioni-esito', g => [...g.querySelectorAll('.btn')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), parseFloat(getComputedStyle(b).marginTop)]; }));
-        // Al telefono il terzo va a capo (base 140 px): conta l'altezza, non la riga.
-        registro.controlla('SAL: i tre esiti alti uguali, senza margine sopra; i primi due sulla stessa riga', esiti.length === 3 && esiti.every(e => e[1] === esiti[0][1] && e[2] === 0) && esiti[0][0] === esiti[1][0], JSON.stringify(esiti));
+        const esiti = await p.$eval('.sal-pagamenti', g => [...g.querySelectorAll('.btn')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), parseFloat(getComputedStyle(b).marginTop)]; }));
+        // Dalla 0.65.1 (seconda parte) i pulsanti dicono anche l'importo («Pago il
+        // dichiarato · 465,00 €»): al telefono stanno uno sotto l'altro, come
+        // nelle tavole a 360 del Designer; da PC sulla stessa riga.
+        const inFila = nomeVista.startsWith('PC') ? esiti.every(e => e[0] === esiti[0][0]) : esiti.every((e, i) => i === 0 || e[0] > esiti[i - 1][0]);
+        registro.controlla(`SAL: i tre pulsanti della riga alti uguali, senza margine sopra; ${nomeVista.startsWith('PC') ? 'sulla stessa riga' : 'uno sotto l\'altro'}`, esiti.length === 3 && esiti.every(e => e[1] === esiti[0][1] && e[2] === 0) && inFila, JSON.stringify(esiti));
         // Fuori da un gruppo la regola resta: due pulsanti uno sotto l'altro a 8 px.
         const pila = await p.evaluate(() => {
           const g = document.createElement('div');
