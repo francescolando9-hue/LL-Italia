@@ -291,8 +291,8 @@ export function schedeSal(attiva) {
   const storico = attiva !== 'dafare';
   const voci = [['dafare', ROTTA], ['storico', `${ROTTA}/storico`]];
   const sotto = [['conteggi', `${ROTTA}/storico`], ['emessi', `${ROTTA}/emessi`], ['sospese', `${ROTTA}/sospese`]];
-  return `<h1 class="sal-titolo-pagina">SAL</h1>
-    <nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${(id === 'storico') === storico ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>
+  // Il titolo «SAL» lo scrive la shell: qui solo le linguette.
+  return `<nav class="segmenti sal-schede" aria-label="Parti del SAL">${voci.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${(id === 'storico') === storico ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>
     ${storico ? `<nav class="segmenti sal-sotto-schede" aria-label="Parti dello Storico">${sotto.map(([id, href]) => `<a href="${href}" data-scheda="${id}"${id === attiva ? ' aria-current="page"' : ''}>${e(TESTI.schede[id])}</a>`).join('')}</nav>` : ''}`;
 }
 

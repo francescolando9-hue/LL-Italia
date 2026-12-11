@@ -91,6 +91,8 @@ export const TESTI_PAGINA = {
   paroleDecisione: { dichiarato: 'pago il dichiarato', riferimento: 'pago il riferimento', rimandata: 'non la pago in questo SAL' },
   vaBeneFatte: n => `${n === 1 ? '1 riga che torna: pago il dichiarato' : `${n} righe che tornano: pago il dichiarato`}.`,
   ferme: 'Approvato: le decisioni non si cambiano più da qui.',
+  // Il motivo del giro di una riga che torna (es. «confronto con lo storico dei SAL»).
+  motivoGiro: 'Il controllo',
   lavorazioneDaScegliere: 'La lavorazione la sceglie il Responsabile delle Fatture: la riga si decide dopo.',
   nelRegistro: 'Questa riga è nel registro: si decide in Storico › Righe del registro.',
   ultimaDecisione: 'Ultima decisione',
@@ -272,8 +274,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
   const voceHtml = r => {
     const fal = faseAttivitaDi(r);
+    // Il motivo accanto alla voce solo per le righe che non tornano, e non due
+    // volte (una lavorazione non trovata è già scritta nella fase).
+    const motivo = r.motivoEsito && esitoVisto(r) !== 'Verde' ? a.motivoInParole(r.motivoEsito) : '';
     return `<span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span>
-      <span class="sal-sec sal-rt-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}${r.motivoEsito && esitoVisto(r) !== 'Verde' ? ` · ${e(a.motivoInParole(r.motivoEsito))}` : ''}</span>`;
+      <span class="sal-sec sal-rt-fal" data-fase-riga>${fal ? e(fal) : 'Fase, attività e lavorazione: il giro non le ha assegnate'}${motivo && !String(fal || '').includes(motivo) ? ` · ${e(motivo)}` : ''}</span>`;
   };
   const confronti = r => {
     const diverso = (x, y) => ok(x) && ok(y) && Math.abs(x - y) > 0.005;
@@ -323,6 +328,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${bloccoContributoRiga(r, dati.conteggio, hrefScheda)}
       ${r.voceDizionario ? `<div class="sal-sec">${e(r.voceDizionario)}</div>` : ''}
       <p class="sal-sec sal-meta-riga" data-meta-riga>Fase: ${r.fase ? e(r.fase) : '—'} · Attività: ${r.attivita ? e(r.attivita) : '—'} · Lavorazione: ${!r.lavorazione || r.lavorazione === 'N/D' ? '<span class="sal-sec">da confermare</span>' : e(r.lavorazione)} · ${r.posizione ? `Posizione: ${e(r.posizione)}` : 'Posizione non indicata'}</p>
+      ${r.motivoEsito && esitoVisto(r) === 'Verde' ? `<p class="sal-sec" data-motivo-giro>${e(TESTI_PAGINA.motivoGiro)}: ${e(a.motivoInParole(r.motivoEsito))}</p>` : ''}
       ${confronti(r)}
       <div class="sal-validazione" data-validazione>${v ? `${e(TESTI_PAGINA.ultimaDecisione)}: <b>${e(laTuaDecisione(r).testo)}</b> · ${e(v.persona)}${v.mia ? ' (tu)' : ''} · ${e(a.dataOraIt(v.quando))}${v.nota ? `<div>«${e(v.nota)}»</div>` : ''}` : `<span class="sal-sec">${e(TESTI_PAGINA.nonDecisa)}</span>`}</div>
       ${storico}${comandi}</div>`;
@@ -482,7 +488,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${bloccoCollegati(dati)}`;
     corpo.innerHTML = `
       <nav class="sal-briciole" aria-label="Dove sei"><a href="${ROTTA}">${e(TESTI_PAGINA.briciole)}</a> › <a href="${q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA}">${e(dove)}</a> › <span>${e(fornitore(c))}</span></nav>
-      <h1 class="sal-titolo-pagina sal-titolo" id="sal-titolo">${e(titolo)}</h1>
+      <h1 class="titolo-pagina sal-titolo-pagina sal-titolo" id="sal-titolo">${e(titolo)}</h1>
       ${stato.esito}
       <div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}">
         <div class="sal-pagina-sinistra">
