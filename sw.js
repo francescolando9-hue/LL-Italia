@@ -127,6 +127,10 @@ const RISORSE = [
   './modules/sal/importi.js',
   './modules/sal/contributo.js',
   './modules/sal/lavorazioni.js',
+  // Dalla 0.65.1 (seconda parte) il percorso unico del SAL.
+  './modules/sal/passi.js',
+  './modules/sal/dafare.js',
+  './modules/sal/pagina.js',
   './modules/sal/sal.css',
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',
