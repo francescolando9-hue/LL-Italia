@@ -108,7 +108,12 @@ async function esegui({ browser, app, flow, registro }) {
   for (const n of [1, 4, 6]) valida(CHIAVE_A, n);
   for (const k of [CHIAVE_B, C.epsilon, C.zeta, C.delta, C.eta, C.kappa]) for (const n of [1, 2, 3]) valida(k, n);
 
-  const liste = creaListeSal({ sito, chiama: finte.chiama, leggiBinario: finte.leggiFile, ora: () => Date.now() });
+  // Le decisioni sull'importo ACCESE (Francesco, 11/12: l'impostazione si
+  // accende al rilascio, insieme al giro; tavole e prova con l'impostazione
+  // accesa). DECISIONI=spente per le tavole della sola rete.
+  const decisioniImporto = process.env.DECISIONI !== 'spente';
+  finte.stato.pagamento = decisioniImporto;
+  const liste = creaListeSal({ sito, chiama: finte.chiama, leggiBinario: finte.leggiFile, ora: () => Date.now(), decisioniImporto });
   const sal = creaSal({ identita, liste, token: TOKEN });
   const acc = creaAccesso({ identita, token: TOKEN });
   const registroFunzioni = [];
