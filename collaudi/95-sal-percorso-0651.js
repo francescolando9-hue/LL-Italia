@@ -9,9 +9,8 @@
 //
 // PREVISIONE:
 //   1  Da fare da PC (1536): «✓ Tocca a te · 3» acceso, lo stesso numero del
-//      menu; A e B al passo 1, Delta al passo 4 con l'avviso «Manca l'indirizzo
-//      email del fornitore. Si aggiunge nella scheda del fornitore, in Fornitori ›
-//      …» e «Aggiungi l'indirizzo»; sotto, «Conteggi da sistemare» col Sospeso e
+//      menu; A e B al passo 1, Delta al passo 4 con «▲ 4 · Invia: manca
+//      l'indirizzo» e «Controlla e invia»; sotto, «Conteggi da sistemare» col Sospeso e
 //      Lambda («Lavorazione da scegliere: riga 2», «Fatture»); «Tutti · 3»;
 //      linguette Da fare / Storico;
 //   2  pagina di A, passo 1: briciole, titolo, fascia col passo 1 «adesso»,
@@ -179,8 +178,10 @@ module.exports = {
     const rigaA = await rigaDf(f, CHIAVE_A);
     registro.controlla('A: «1 · Verifica righe: 2 da verificare», tocca a te, «Verifica le righe»', /1 · Verifica righe: 2 da verificare/.test(rigaA) && /Te/.test(rigaA) && /Verifica le righe/.test(rigaA), rigaA);
     const rigaDelta = await rigaDf(f, CHIAVE_DELTA);
-    registro.controlla('Delta: l\'avviso dell\'indirizzo che dice dove si aggiunge, «Aggiungi l\'indirizzo»',
-      rigaDelta.includes('▲ Manca l\'indirizzo email del fornitore. Si aggiunge nella scheda del fornitore, in Fornitori › Fornitore Prova Delta.') && rigaDelta.includes('Aggiungi l\'indirizzo'), rigaDelta);
+    // Designer, 11/12/2026 12:15, punto 5: niente «Aggiungi l'indirizzo» (nell'app
+    // non c'è dove aggiungerlo); la frase lunga sta solo nella pagina.
+    registro.controlla('Delta: «▲ 4 · Invia: manca l\'indirizzo» e «Controlla e invia», niente «Aggiungi l\'indirizzo» né frase lunga',
+      rigaDelta.includes('▲ 4 · Invia: manca l\'indirizzo') && rigaDelta.includes('Controlla e invia') && !rigaDelta.includes('Aggiungi l\'indirizzo') && !rigaDelta.includes('Si aggiunge'), rigaDelta);
     const sistemare = await f.$$eval('#sal-da-sistemare [data-sistemare]', x => x.map(r => ({ chiave: r.dataset.sistemare, testo: r.innerText.replace(/\s+/g, ' ').trim() })));
     const lambda = sistemare.find(x => x.chiave === CHIAVE_LAMBDA) || { testo: '' };
     registro.controlla('«Conteggi da sistemare»: il Sospeso e Lambda', sistemare.length === 2 && sistemare.some(x => x.chiave === finteMod.CHIAVE_SOSPESO), sistemare.map(x => x.chiave).join(' | '));
@@ -381,9 +382,9 @@ module.exports = {
     const largo = () => t.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const l1 = await largo();
     const voci = await t.$$eval('#sal-df-lista [data-sal]', x => x.length);
-    const avvisoTel = spazi(await testo(t, `#sal-df-lista [data-sal="${CHIAVE_DELTA}"] .sal-df-avviso`));
+    const avvisoTel = spazi(await testo(t, `#sal-df-lista [data-sal="${CHIAVE_DELTA}"] .sal-df-attenzione`));
     registro.controlla('Da fare: le voci in lista, niente scorrimento di lato', voci === 2 && l1 <= 0, `${voci} voci | ${l1} px`);
-    registro.controlla('l\'avviso di Delta anche al telefono', avvisoTel.includes('Manca l\'indirizzo email del fornitore.'), avvisoTel);
+    registro.controlla('Delta anche al telefono: «▲ 4 · Invia: manca l\'indirizzo»', avvisoTel === '▲ 4 · Invia: manca l\'indirizzo', avvisoTel);
     // Punto E (Designer, 11/12/2026 12:15): «Tocca a te», «Da pagare N €», il filtro su una riga.
     const voceB = spazi(await testo(t, `#sal-df-lista [data-sal="${CHIAVE_B}"]`));
     const lambdaTel = spazi(await testo(t, `#sal-da-sistemare [data-sistemare="${CHIAVE_LAMBDA}"]`));

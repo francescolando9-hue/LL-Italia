@@ -405,7 +405,7 @@ export function righeHomeSal(dati, persona, emessi = null) {
     const g = girati.find(x => x.idPersona === id) || girati[0] || {};
     const da = c.giratoDa || g.giratoDa;
     const coda = da && g.idPersona === id && v.passo === 1 ? `girato da ${da}`
-      : v.azione && v.azione.fa === 'indirizzo' ? TESTI_HOME_SAL.indirizzo : TESTI_HOME_SAL[v.passo] || '';
+      : v.mancaIndirizzo ? TESTI_HOME_SAL.indirizzo : TESTI_HOME_SAL[v.passo] || '';
     return { c, data: g.giratoIl || c.giratoIl || c.arrivato, sotto: sottoConteggio(c, coda) };
   });
   const girate = [];

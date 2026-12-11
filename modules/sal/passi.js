@@ -35,13 +35,13 @@ export const TESTI_PASSI = {
   bozzaPronta: 'bozza pronta',
   programmato: 'programmato',
   senzaPdf: 'il PDF non c\'è ancora',
+  senzaIndirizzo: 'manca l\'indirizzo',
   nonPartito: 'non partito',
   // I pulsanti, uno per riga.
   verifica: 'Verifica le righe',
   approva: importo => `Approva · ${importo}`,
   rivedi: 'Rivedi le righe',
   controllaInvia: 'Controlla e invia',
-  aggiungiIndirizzo: 'Aggiungi l\'indirizzo',
   scegliCantiere: 'Scegli il cantiere',
   apriDecisione: 'Apri la decisione',
   // Quando tocca ad altri: la parola o l'ora.
@@ -62,7 +62,9 @@ export const TESTI_PASSI = {
   // «Conteggi da sistemare».
   lavorazioneDaScegliere: righe => `Lavorazione da scegliere: ${righe.length === 1 ? `riga ${righe[0]}` : `righe ${elencoNumeri(righe)}`}`,
   mancaIndirizzo: 'Manca l\'indirizzo email del fornitore',
-  mancaIndirizzoDove: nome => `Manca l'indirizzo email del fornitore. Si aggiunge nella scheda del fornitore, in Fornitori › ${nome}.`,
+  // Dove si aggiunge: Francesco, 11/12/2026 13:4x («La lista Fornitori su
+  // sharepoint ha una colonna apposita delle email»). Nessuna persona nominata.
+  mancaIndirizzoDove: () => 'Manca l\'indirizzo email del fornitore. Si aggiunge nella colonna delle email della lista Fornitori su SharePoint.',
   inviatoIl: (giorno, ora) => `Inviato il ${giorno} alle ${ora}`,
   inviatoSenzaData: 'Inviato, data non registrata',
 };
@@ -223,8 +225,9 @@ export const righeTutteDecise = c => (typeof c.nonDecise === 'number' ? c.totale
  * emessi (la risposta di `emessi`, o null), adesso }.
  * Torna { dove: 'dafare' | 'sistemare' | 'storico', passo (1–4, 0 fuori dal
  * percorso), parola, tocca, toccaATe, azione: { testo, fa } | null, attesa,
- * motivo, avviso, x (il SAL emesso), invio (statoInvio), daPagare }.
- * `azione.fa`: 'scheda' | 'approva' | 'invia' | 'indirizzo'.
+ * motivo, avviso, attenzione, mancaIndirizzo, x (il SAL emesso), invio
+ * (statoInvio), daPagare }.
+ * `azione.fa`: 'scheda' | 'approva' | 'invia'.
  */
 export function passoDi(c, {
   sv = false, idPersona = '', emessi = null, adesso = Date.now(),
@@ -256,9 +259,14 @@ export function passoDi(c, {
           dove: 'dafare', passo: 4, parola: T.passo(4, T.programmato), tocca: caso === 'alle7' || caso === 'domani' ? T.giroDelle7 : T.giro, attesa: fraseParte(adesso, r),
         });
       }
+      // Nell'app non c'è un posto dove aggiungere l'indirizzo: niente
+      // «Aggiungi l'indirizzo» (Designer, 11/12/2026 12:15, punto 5). La parola
+      // del passo lo dice, in attenzione; la frase lunga, con dove si aggiunge
+      // (Francesco, 11/12/2026 13:4x: la colonna delle email della lista
+      // Fornitori su SharePoint), sta nel riquadro «Invio» della pagina.
       case 'senza_indirizzo': return v({
-        dove: 'dafare', passo: 4, parola: T.passo(4, T.bozzaPronta), tocca: T.te,
-        avviso: T.mancaIndirizzoDove((x.invio && x.invio.nome) || c.fornitore || x.fornitore || ''), azione: { testo: T.aggiungiIndirizzo, fa: 'indirizzo' },
+        dove: 'dafare', passo: 4, parola: T.passo(4, T.senzaIndirizzo), tocca: T.te, attenzione: true, mancaIndirizzo: true,
+        azione: { testo: T.controllaInvia, fa: 'scheda' },
       });
       case 'senza_pdf': return v({
         dove: 'dafare', passo: 4, parola: T.passo(4, T.senzaPdf), tocca: T.giro, attesa: T.pdfColGiro,

@@ -273,8 +273,9 @@ module.exports = {
     await vai(F, `#/sal/emesso?id=${BETA1}`, '#sal-invio-stato');
     await foto(F, 'pc-1536-8-senza-indirizzo');
     registro.controlla('«Invia al fornitore» spento', await f.$eval('#sal-manda', b => b.disabled && b.innerText.trim() === 'Invia al fornitore'));
-    // Dalla 0.65.1 (seconda parte) la frase del Designer dice dove si aggiunge l'indirizzo.
-    const senzaA = 'Manca l\'indirizzo email del fornitore. Si aggiunge nella scheda del fornitore, in Fornitori › Beta Prova srl.';
+    // Dalla 0.65.1 (seconda parte) la frase dice dove si aggiunge l'indirizzo
+    // (Francesco, 11/12/2026 13:4x: la colonna delle email della lista Fornitori).
+    const senzaA = 'Manca l\'indirizzo email del fornitore. Si aggiunge nella colonna delle email della lista Fornitori su SharePoint.';
     registro.controlla(`«${senzaA}»`, (await testo(f, '#sal-invio-stato')).trim() === senzaA, await testo(f, '#sal-invio-stato'));
 
     // --- 8 Già inviato -------------------------------------------------------------------------------

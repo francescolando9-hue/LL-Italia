@@ -94,9 +94,11 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
   };
   // Con un avviso (manca l'indirizzo) la colonna dice l'avviso al posto del
   // passo (schizzo «dopo Invia»); il passo resta per chi legge con la voce.
+  // Una parola in attenzione («4 · Invia: manca l'indirizzo», Designer,
+  // 11/12/2026 12:15, punto 5) tiene i quattro punti e porta il segno ▲.
   const passoHtml = v => (v.avviso
     ? `<span class="sal-df-avviso" data-passo-parola="${e(v.parola)}"><span aria-hidden="true">▲</span> ${e(v.avviso)}</span>`
-    : `<span class="sal-df-passo">${puntiPasso(v.passo)}<span class="sal-df-parola">${e(v.parola)}</span></span>`);
+    : `<span class="sal-df-passo">${puntiPasso(v.passo)}<span class="sal-df-parola${v.attenzione ? ' sal-df-attenzione' : ''}">${v.attenzione ? '<span aria-hidden="true">▲</span> ' : ''}${e(v.parola)}</span></span>`);
   const tocca = v => `<span class="sal-df-tocca${v.toccaATe ? ' sal-df-te' : ''}">${e(v.tocca)}</span>`;
   // Al telefono non c'è la colonna «Tocca a»: la frase intera («Tocca a te»,
   // «Tocca alle Fatture»), e niente doppione se l'attesa dice già la stessa
