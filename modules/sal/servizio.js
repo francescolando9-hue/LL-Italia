@@ -15,6 +15,7 @@ import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/c
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
+import { daPc } from '../../core/schermo.js';
 
 const SCADENZA_MS = 30000;
 
@@ -48,7 +49,7 @@ export const FRASI = {
   nota_obbligatoria: 'Con «Non va bene» scrivi cosa non torna.',
   nota_lunga: 'La nota è troppo lunga: al massimo 500 caratteri.',
   riga_non_trovata: 'Questa riga non c\'è più nel conteggio: ricarica la scheda.',
-  riga_sospesa: 'Questa riga è nel registro: si decide in «Serve una tua verifica».',
+  riga_sospesa: 'Questa riga è nel registro: si decide in Storico › Righe del registro.',
   bozza_non_pronta: 'La bozza non si può ancora chiedere: {motivo}.',
   solo_gemelle: 'La prova di scrittura si fa solo sulle liste di prova.',
   // Dalla 0.63.1: la scelta per un conteggio Sospeso.
@@ -63,13 +64,20 @@ export const FRASI = {
   // Dalla 0.65.1: il blocco della storia anche nella funzione.
   sal_della_storia: "Questo SAL è di prima degli invii dall'app: risulta già inviato e non si manda di nuovo da qui. Aggiorna l'elenco.",
   gia_inviato_posta: "Questo SAL risulta già mandato per posta: non si manda di nuovo dall'app. Aggiorna l'elenco.",
-  // Dalla 0.65.1: «Apri il PDF» (azione `pdf-inviato`).
-  pdf_non_inviato: 'Il PDF mandato al fornitore non c\'è fra la posta inviata: copia il percorso e aprilo da Esplora file.',
-  pdf_non_trovato: 'Il PDF mandato al fornitore non si trova più: copia il percorso e aprilo da Esplora file.',
-  pdf_troppo_grande: 'Il PDF è troppo pesante per aprirlo qui: copia il percorso e aprilo da Esplora file.',
+  // Dalla 0.65.1: «Apri il PDF» (azione `pdf-inviato`). Frasi del Designer
+  // (DESIGN.md, «percorso unico, dalla 0.65.1»): da PC «Non si apre da qui:
+  // copia il percorso e incollalo in Esplora file.»; al telefono (dove «Copia
+  // il percorso» non c'è) «Dal telefono questo file non si apre: aprilo dal
+  // PC.». Le sceglie `fraseDi` (FRASI_PDF_TELEFONO). Non PDF e permesso negato
+  // non si risolvono da sé: «avvisa Francesco».
+  pdf_non_inviato: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
+  pdf_non_trovato: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
+  pdf_troppo_grande: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
   pdf_non_pdf: 'Il file mandato al fornitore non è un PDF: avvisa Francesco.',
   pdf_accesso_negato: 'Manca il permesso di leggere i PDF inviati: avvisa Francesco.',
-  errore_pdf: 'Il PDF non si apre: riprova tra poco, e se si ripete avvisa Francesco.',
+  errore_pdf: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
+  // Dalla 0.65.1 (seconda parte): la decisione dell'importo sulla riga.
+  riferimento_assente: 'Questa riga non ha un prezzo di riferimento: si paga il dichiarato, oppure non si paga in questo SAL.',
   // Le liste (con `lista`).
   occupato: FRASE_ELENCO_NON_AGGIORNATO,
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
@@ -99,12 +107,24 @@ export const MOTIVI_BOZZA = {
   mancanti: 'ci sono righe senza validazione',
   da_rivedere: 'ci sono righe «Da rivedere»',
   nessuna_approvata: 'nessuna riga è «Va bene»',
+  // Dalla 0.65.1 (SAL, 11/12/2026): righe tutte «Rimandata» o «Non va bene».
+  nessuna_da_pagare: 'nessuna riga da pagare in questo SAL',
 };
+
+// `decisione_non_attiva` su `valida` (dalla 0.65.1): «Pago il riferimento» e
+// «Non la pago in questo SAL» col giro che non li conosce ancora. La stessa
+// risposta su `decidi` (il Sospeso) tiene la frase di FRASI.
+export const FRASE_DECISIONE_SPENTA = 'Questa scelta arriva quando il giro dei SAL la conosce: per ora si può solo pagare il dichiarato.';
+// Al telefono «Copia il percorso» non c'è: i PDF che non si aprono dicono di aprirli dal PC.
+export const FRASE_PDF_TELEFONO = 'Dal telefono questo file non si apre: aprilo dal PC.';
+const PDF_DAL_PC = ['pdf_non_inviato', 'pdf_non_trovato', 'pdf_troppo_grande', 'errore_pdf'];
 
 const maiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function fraseDi(errore) {
   const caso = errore && Object.prototype.hasOwnProperty.call(FRASI, errore.caso) ? errore.caso : 'inatteso';
+  if (caso === 'decisione_non_attiva' && errore.azione === 'valida') return FRASE_DECISIONE_SPENTA;
+  if (PDF_DAL_PC.includes(caso) && !daPc()) return nascondiTecnico(FRASE_PDF_TELEFONO, caso);
   const quale = errore && errore.lista;
   const elenco = ELENCHI[quale] || 'l\'elenco';
   let motivo = MOTIVI_BOZZA[errore && errore.motivo] || 'mancano delle validazioni';
@@ -188,6 +208,7 @@ export async function chiama(azione, parametri = {}, { binario = false } = {}) {
     const caso = dati && dati.esito ? dati.esito : 'inatteso';
     effettiRifiutoIdentita(caso, true);
     throw errore(caso, {
+      azione,
       stato: r.status,
       campo: dati && dati.campo,
       lista: dati && dati.lista,
@@ -212,6 +233,18 @@ export async function chiama(azione, parametri = {}, { binario = false } = {}) {
       r.codiceLavorazione = v;
       r.lavorazione = nomi ? nomi[v] || lavorazioneNonTrovata(v) : v;
       if (nomi && !nomi[v]) segnaNonTrovata(r);
+    }
+  }
+  // Dalla 0.65.1 (seconda parte) l'elenco porta i codici delle lavorazioni di
+  // ogni conteggio in lavorazione (`lavorazioni`: [{ n, codice }]): le righe
+  // con un codice che il master non ha vanno in `lavorazioniNonTrovate` e il
+  // conteggio va fra «Conteggi da sistemare» (passi.js), finché le Fatture non
+  // scelgono la lavorazione. Se il master non si carica, nessuna.
+  if (Array.isArray(dati.conteggi) && dati.conteggi.some(c => c && Array.isArray(c.lavorazioni) && c.lavorazioni.length)) {
+    const nomi = await nomiLavorazioni();
+    for (const c of dati.conteggi) {
+      const l = c && Array.isArray(c.lavorazioni) ? c.lavorazioni : [];
+      c.lavorazioniNonTrovate = nomi ? [...new Set(l.filter(x => x && !nomi[String(x.codice || '').trim()]).map(x => Number(x.n)))].sort((a, b) => a - b) : [];
     }
   }
   return dati;

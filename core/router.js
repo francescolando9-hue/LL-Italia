@@ -146,7 +146,8 @@ export function pulisciParametri() {
 const SENZA_INDIETRO = new Set(['', '#', '#/', '#/home', '#/benvenuto', '#/invito', '#/configura-tutto', '#/collega', '#/registrazione', '#/stato-fatture/da-validare',
   // Le schede in cima al SAL (Conteggi · Righe sospese · SAL emessi, 0.63.1):
   // si passa dall'una all'altra con la barra, come le parti dello Stato fatture.
-  '#/sal/sospese', '#/sal/emessi', '#/sal/conteggi']);
+  // Dalla 0.65.1 (seconda parte) «Da fare» e «Storico»: anche lo Storico.
+  '#/sal/sospese', '#/sal/emessi', '#/sal/conteggi', '#/sal/storico']);
 // Le pagine della shell fuori dai moduli e la loro pagina sopra.
 const SOPRA = {
   '#/impostazioni': '#/home',

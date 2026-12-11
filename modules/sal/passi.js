@@ -188,7 +188,8 @@ export function passoDi(c, {
         });
       }
       case 'senza_indirizzo': return v({
-        dove: 'dafare', passo: 4, parola: T.passo(4, T.bozzaPronta), tocca: T.te, avviso: T.mancaIndirizzo, azione: { testo: T.aggiungiIndirizzo, fa: 'indirizzo' },
+        dove: 'dafare', passo: 4, parola: T.passo(4, T.bozzaPronta), tocca: T.te,
+        avviso: T.mancaIndirizzoDove((x.invio && x.invio.nome) || c.fornitore || x.fornitore || ''), azione: { testo: T.aggiungiIndirizzo, fa: 'indirizzo' },
       });
       case 'senza_pdf': return v({
         dove: 'dafare', passo: 4, parola: T.passo(4, T.senzaPdf), tocca: T.giro, attesa: T.pdfColGiro,

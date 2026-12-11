@@ -19,18 +19,19 @@ const prezzoDi = r => (numero(r.prezzoRiferimento) ? r.prezzoRiferimento : r.pre
 // L'importo che si paga e le righe che entrano nel SAL: importi.js (0.65.1).
 const importoDi = importoRiga;
 const fuori = r => !r.sospesa && !rigaPagata(r);
-// La stessa regola delle righe grandi della scheda: gialla o rossa non ancora
-// validata («da verificare») o validata «Da rivedere» («da rivedere», 0.65.1).
+// La stessa regola del filtro «Solo da verificare» della pagina del SAL (dalla
+// 0.65.1, seconda parte): gialla o rossa non ancora decisa; una «Da rivedere»
+// della storia va decisa di nuovo.
 const segnoRiga = r => {
   if (r.sospesa) return '';
-  if (r.validazione) return r.validazione.esito === 'Da rivedere' ? 'da rivedere' : '';
-  return r.esito !== 'Verde' ? 'da verificare' : '';
+  if (r.validazione && ['Va bene', 'Non va bene', 'Rimandata'].includes(r.validazione.esito)) return '';
+  return r.esito !== 'Verde' || (r.validazione && r.validazione.esito === 'Da rivedere') ? 'da verificare' : '';
 };
 // Il «—» (punto 9, 10/12/2026): Francesco sperava fossero le righe sospese. Non
 // lo sono: le sospese qui non ci sono; il «—» è un campo che il giro non ha
 // assegnato. Lo dice la legenda, e la riga ancora da decidere porta «da
 // verificare» («Da verificare» ovunque, Francesco, 10/12/2026 alle 19:2x).
-export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le righe con «da verificare» o «da rivedere» sotto il numero sono in alto, in «Righe del fornitore».';
+export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le righe con «da verificare» sotto il numero si decidono in «Righe del fornitore».';
 // «—» in fondo; i numeri in ordine di numero (piano 2 prima di piano 10).
 const ordine = (a, b) => (a === '—') - (b === '—') || a.localeCompare(b, 'it', { numeric: true });
 
@@ -78,5 +79,5 @@ export function nostroSal(righe) {
   return `<div class="sal-tabella-scorre"><table class="sal-tabella sal-nostro" id="sal-nostro">${testa}${corpi8}
     <tfoot><tr class="sal-totale-riga sal-totale-sal"><td colspan="7">Totale del SAL</td><td class="sal-num" id="sal-nostro-totale">${e(euro(totale))}</td></tr></tfoot></table></div>
     <p class="sal-sec" id="sal-nostro-legenda">${e(LEGENDA_NOSTRO)}</p>
-    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga del registro resta fuori' : `${sospese} righe del registro restano fuori`}: le trovi in «Serve una tua verifica».</p>` : ''}`;
+    ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga del registro resta fuori' : `${sospese} righe del registro restano fuori`}: le trovi in Storico › Righe del registro.</p>` : ''}`;
 }
