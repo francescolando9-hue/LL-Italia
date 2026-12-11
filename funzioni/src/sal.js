@@ -65,7 +65,21 @@ import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
+  COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
+
+// Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
+// storia, più «Rimandata» (scritta solo con le decisioni accese).
+export const ESITI_LETTI = [...ESITI_VALIDAZIONE, ESITO_RIMANDATA];
+// Le tre decisioni dell'importo che l'app manda in `valida` (parametro
+// `pagamento`, dalla 0.65.1): «Pago il dichiarato», «Pago il riferimento»,
+// «Non la pago in questo SAL».
+export const DECISIONI_PAGAMENTO = ['dichiarato', 'riferimento', 'rimandata'];
+// Le decisioni che valgono solo con l'impostazione accesa (409 `decisione_non_attiva`).
+export const DECISIONI_CON_IMPOSTAZIONE = ['riferimento', 'rimandata'];
+// Una riga è decisa: «Va bene» (pagata), «Non va bene» (contestata) o
+// «Rimandata» (al prossimo SAL). «Da rivedere», della storia, non lo è.
+export const ESITI_DECISI = ['Va bene', 'Non va bene', ESITO_RIMANDATA];
 
 export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato'];
 
@@ -200,7 +214,10 @@ export function vistaEvento(f) {
     chiaveRiga: testo(f.ChiaveRiga, CHIAVE_MAX),
     idPersona: testo(f.IdPersona, 80),
     persona: testo(f.Persona, 120),
-    esito: ESITI_VALIDAZIONE.includes(f.Esito) ? f.Esito : '',
+    esito: ESITI_LETTI.includes(f.Esito) ? f.Esito : '',
+    // Dalla 0.65.1: quale importo paga un «Va bene» (vuota vale «Dichiarato»);
+    // la colonna si legge solo con le decisioni accese.
+    pagamento: f.Esito === 'Va bene' ? (f[COLONNA_PAGAMENTO] === PAGAMENTI.riferimento ? PAGAMENTI.riferimento : PAGAMENTI.dichiarato) : '',
     nota: testo(f.Nota, NOTA_MAX),
     quando: testo(f.Quando, 30),
     giratoDa: testo(f.GiratoDa, 120),
@@ -269,14 +286,20 @@ export function validatePerConteggio(eventi, { idPersona = '' } = {}) {
 // «tutte le righe hanno almeno una validazione»: con la regola del giro una
 // riga rimasta «Da rivedere» ferma la richiesta qui, invece di farla rifiutare
 // dal PC 24/7 un quarto d'ora dopo.
+// Dalla 0.65.1 (seconda parte, SAL 11/12/2026): «Rimandata» non blocca la bozza
+// e resta fuori dal SAL; se nessuna riga si paga (tutte «Rimandata» o «Non va
+// bene») il motivo è `nessuna_da_pagare`, «nessuna riga da pagare».
 export function statoBozza(conteggio, righe, ultime) {
-  const n = { approvate: 0, contestate: 0, daRivedere: 0, mancanti: 0, sospese: 0 };
+  const n = {
+    approvate: 0, contestate: 0, rimandate: 0, daRivedere: 0, mancanti: 0, sospese: 0,
+  };
   for (const r of righe) {
     const v = ultime.get(r.chiave);
     if (r.sospesa) n.sospese += 1;
     else if (!v) n.mancanti += 1;
     else if (v.esito === 'Va bene') n.approvate += 1;
     else if (v.esito === 'Non va bene') n.contestate += 1;
+    else if (v.esito === ESITO_RIMANDATA) n.rimandate += 1;
     else n.daRivedere += 1;
   }
   let motivo = '';
@@ -284,9 +307,27 @@ export function statoBozza(conteggio, righe, ultime) {
   else if (righe.length === 0) motivo = 'senza_righe';
   else if (n.mancanti > 0) motivo = 'mancanti';
   else if (n.daRivedere > 0) motivo = 'da_rivedere';
-  else if (n.approvate === 0) motivo = 'nessuna_approvata';
+  else if (n.approvate === 0) motivo = 'nessuna_da_pagare';
   return { pronto: motivo === '', motivo, ...n };
 }
+
+// L'importo che si paga per una riga con la sua ultima validazione (dalla
+// 0.65.1, seconda parte; la stessa regola di modules/sal/importi.js, che il
+// collaudo confronta): «Va bene» paga il dichiarato, o il riferimento (il
+// ricalcolato) se `Pagamento` dice «Riferimento»; «Non va bene» e «Rimandata»
+// zero; una riga non ancora decisa (o «Da rivedere», della storia) quello che
+// propone il giro, il ricalcolato se c'è. Le sospese non entrano.
+const finito = v => typeof v === 'number' && Number.isFinite(v);
+export function importoPagato(r, ultima) {
+  if (r.sospesa) return 0;
+  const dich = finito(r.importoDichiarato) ? r.importoDichiarato : null;
+  const ric = finito(r.importoRicalcolato) ? r.importoRicalcolato : null;
+  const esito = ultima ? ultima.esito : '';
+  if (esito === 'Non va bene' || esito === ESITO_RIMANDATA) return 0;
+  if (esito === 'Va bene') return (ultima.pagamento === PAGAMENTI.riferimento ? ric ?? dich : dich ?? ric) || 0;
+  return ric ?? dich ?? 0;
+}
+export const daPagareDi = (righe, ultime) => Math.round(righe.reduce((s, r) => s + importoPagato(r, ultime.get(r.chiave)), 0) * 100) / 100;
 
 // Una riga sospesa (RigheSospeseSal). `Aperta` è sì/no; se mancasse, aperta
 // vuol dire «Esito vuoto» (formato del registro).
@@ -637,80 +678,75 @@ export function creaSal({
   }
 
   // --- elenco e conta -----------------------------------------------------------
-  // Le righe sospese non si validano (409 riga_sospesa): il totale da raggiungere
-  // le esclude. ConteggiSal non le conta, quindi si leggono le righe, ma solo dei
-  // conteggi lavorabili già iniziati e non ancora completi (revisore, 0.63.0).
+  // Quanti conteggi letti al più per il controllo dei mesi del contributo.
   const MAX_CON_SOSPESE = 20;
-  async function togliSospese(conteggi) {
-    const iniziati = conteggi.filter(x => !x.validato && x.validate > 0 && STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_CON_SOSPESE);
-    await Promise.all(iniziati.map(async x => {
-      const sospese = (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => r.sospesa).length;
-      if (!sospese) return;
-      x.totale = Math.max(0, x.totale - sospese);
+  // Dalla 0.65.1 (seconda parte, «Da fare»): le righe dei conteggi in
+  // lavorazione si leggono UNA volta per richiesta, per tutto quello che la
+  // tabella dice. Prima erano tre letture (sospese, pronti per la bozza, righe
+  // da decidere). Al più MAX_RIGHE_ELENCO conteggi, i più recenti; per gli
+  // altri restano i numeri del giro (`daDecidere`, `daPagare`, `lavorazioni` null).
+  // Per ogni conteggio letto:
+  //   - `totale` e `validate` senza le righe sospese (non si validano, 409);
+  //   - `daDecidere`: le gialle e rosse senza validazione (come dalla 0.65.0);
+  //   - `nonDecise` e `daVerificareRighe`: le righe non ancora decise
+  //     (ESITI_DECISI; «Da rivedere» della storia va ancora decisa), tutte e
+  //     solo quelle che il giro non dà per buone;
+  //   - `daPagare`: «Da pagare, con le decisioni di oggi» (importoPagato);
+  //   - `motivoBozza` e `prontoBozza` (statoBozza; pronto solo per chi
+  //     supervisiona, che chiede la bozza, e senza una richiesta aperta);
+  //   - `lavorazioni`: i codici delle lavorazioni scritti dal giro, con la riga
+  //     ([{ n, codice }]). Il master delle lavorazioni lo ha l'app: un codice
+  //     che non ci trova manda il conteggio fra «Conteggi da sistemare».
+  // Con `raccogli` torna anche le righe da verificare, per «Serve una tua verifica».
+  const MAX_RIGHE_ELENCO = 40;
+  const CODICE_LAV = /^LAV\d{5}$/;
+  async function leggiRigheElenco(conteggi, ultime, log, { raccogli = false, supervisiona = false } = {}) {
+    const trovate = [];
+    for (const x of conteggi) {
+      x.daDecidere = x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato) ? null : 0;
+      x.daPagare = null;
+      x.lavorazioni = null;
+      x.nonDecise = null;
+      x.daVerificareRighe = null;
+      x.motivoBozza = '';
+    }
+    const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
+    await Promise.all(candidati.map(async x => {
+      let righe;
+      try {
+        righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => conteggioDellaRiga(r.chiave) === x.chiave);
+      } catch (e) {
+        log.registra('elenco righe', e);
+        return;
+      }
+      const attive = righe.filter(r => !r.sospesa);
+      x.totale = attive.length;
+      x.validate = attive.filter(r => ultime.has(r.chiave)).length;
       x.validato = x.totale > 0 && x.validate >= x.totale;
       if (x.validato) x.daGuardare = false;
-    }));
-    return conteggi;
-  }
-
-  // «Pronto per la bozza» nell'elenco (0.64.1, Francesco 10/12): la stessa
-  // condizione di «Prepara la bozza» nella scheda (statoBozza e nessuna richiesta
-  // aperta), letta per i conteggi Verificato già iniziati. Solo chi supervisiona
-  // può chiedere la bozza: per gli altri non si calcola.
-  async function prontiPerBozza(conteggi, eventi, log) {
-    const ultime = ultimeValidazioni(eventi);
-    const candidati = conteggi.filter(x => x.stato === 'Verificato' && x.validate > 0 && !richiestaAperta(x.richiesta)).slice(0, MAX_CON_SOSPESE);
-    await Promise.all(candidati.map(async x => {
-      try {
-        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga);
-        x.prontoBozza = statoBozza(x, righe, ultime).pronto;
-      } catch (e) {
-        log.registra('elenco pronti', e);
-      }
-    }));
-    return conteggi;
-  }
-
-  // «Serve una tua verifica» (0.65.0, punti 8 e 10 di Francesco): le righe
-  // gialle o rosse non ancora decise, cioè senza validazione. Dalla 0.65.1
-  // (punto 1) una riga con l'ultima «Da rivedere» non è più qui: la persona
-  // l'ha guardata, il conteggio resta «Da approvare» (campo `daRivedere`)
-  // finché non si decide «Va bene» o «Non va bene». Le sospese le segue il
-  // registro: qui non contano. Senza
-  // validazioni sono tutte da decidere e non si leggono le righe; oltre il
-  // tetto di letture `daDecidere` è null (l'app ripiega sui numeri del giro).
-  // Con `raccogli` torna anche le righe, per la linguetta dell'app.
-  async function contaDaDecidere(conteggi, ultime, log, { raccogli = false } = {}) {
-    const trovate = [];
-    const candidati = conteggi.filter(x => x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato));
-    for (const x of conteggi) x.daDecidere = candidati.includes(x) ? null : 0;
-    let letti = 0;
-    await Promise.all(candidati.map(async x => {
-      if (x.validate === 0 && !raccogli) { x.daDecidere = x.gialle + x.rosse; return; }
-      if (letti >= MAX_CON_SOSPESE) return;
-      letti += 1;
-      try {
-        const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga)
-          .filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso'))
-          .filter(r => !ultime.get(r.chiave));
-        x.daDecidere = righe.length;
-        if (raccogli) {
-          for (const r of righe) {
-            trovate.push({
-              chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
-              n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
-              // Dalla 0.65.1 (punto 4) anche il ricalcolato: a schermo va
-              // l'importo che si paga, come nella scheda.
-              lavorazione: r.lavorazione, importo: r.importoDichiarato, importoRicalcolato: r.importoRicalcolato,
-            });
-          }
+      const nonDecise = attive.filter(r => !ESITI_DECISI.includes((ultime.get(r.chiave) || {}).esito));
+      x.nonDecise = nonDecise.length;
+      x.daVerificareRighe = nonDecise.filter(r => r.esito !== 'Verde').length;
+      const daDecidere = attive.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave));
+      x.daDecidere = daDecidere.length;
+      x.daPagare = daPagareDi(attive, ultime);
+      x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
+      const s = statoBozza(x, righe, ultime);
+      x.motivoBozza = s.motivo;
+      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta);
+      if (raccogli) {
+        for (const r of daDecidere) {
+          trovate.push({
+            chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
+            n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
+            lavorazione: r.lavorazione, importo: r.importoDichiarato, importoRicalcolato: r.importoRicalcolato,
+          });
         }
-      } catch (e) {
-        log.registra('elenco da decidere', e);
       }
     }));
     return trovate;
   }
+
 
   async function elencoSupervisore(log, opz = {}) {
     const [cont, val, ric, sospeseConta] = await Promise.all([
@@ -744,9 +780,7 @@ export function creaSal({
         prontoBozza: false,
       };
     });
-    await togliSospese(conteggi);
-    await prontiPerBozza(conteggi, eventi, log);
-    const daVerificare = await contaDaDecidere(conteggi, ultime, log, opz);
+    const daVerificare = await leggiRigheElenco(conteggi, ultime, log, { ...opz, supervisiona: true });
     return {
       conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
@@ -793,8 +827,7 @@ export function creaSal({
         prontoBozza: false,
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
-    await togliSospese(conteggi);
-    const daVerificare = await contaDaDecidere(conteggi, ultime, log, opz);
+    const daVerificare = await leggiRigheElenco(conteggi, ultime, log, opz);
     return { conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 
@@ -811,6 +844,9 @@ export function creaSal({
         daValidare: sv(c) ? 0 : r.conteggi.filter(x => !x.validato && STATI_LAVORABILI.includes(x.stato)).length,
         // Per «Apri in Excel» dal riepilogo (0.64.1), come nella scheda.
         apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
+        // Dalla 0.65.1: «Pago il riferimento» e «Non la pago in questo SAL»
+        // ci sono solo con l'impostazione SAL_DECISIONI_IMPORTO accesa.
+        decisioniImporto: liste.decisioniImporto === true,
         letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
@@ -913,7 +949,9 @@ export function creaSal({
     const perRiga = new Map();
     for (const ev of eventi.filter(eValidazione).sort(piuRecente)) {
       if (!perRiga.has(ev.chiaveRiga)) perRiga.set(ev.chiaveRiga, []);
-      perRiga.get(ev.chiaveRiga).push({ persona: ev.persona, mia: mio(ev.idPersona), esito: ev.esito, nota: ev.nota, quando: ev.quando });
+      perRiga.get(ev.chiaveRiga).push({
+        persona: ev.persona, mia: mio(ev.idPersona), esito: ev.esito, pagamento: ev.pagamento, nota: ev.nota, quando: ev.quando,
+      });
     }
     const giri = giriPerConteggio(accesso.eventiGiro).get(chiave) || new Map();
     const bozza = statoBozza(conteggio, righe, ultime);
@@ -942,7 +980,9 @@ export function creaSal({
         const u = ultime.get(x.chiave);
         return {
           ...x,
-          validazione: u ? { persona: u.persona, mia: mio(u.idPersona), esito: u.esito, nota: u.nota, quando: u.quando } : null,
+          validazione: u ? {
+            persona: u.persona, mia: mio(u.idPersona), esito: u.esito, pagamento: u.pagamento, nota: u.nota, quando: u.quando,
+          } : null,
           storico: perRiga.get(x.chiave) || [],
           // Dalla 0.65.1: solo sulle righe del contributo magazzino nel controllo.
           contributoMagazzino: contributo.perRiga.get(x.chiave) || null,
@@ -959,6 +999,10 @@ export function creaSal({
       sospeso,
       // «Apri in Excel» (da PC): l'unità L: e la condivisione che ci sta dietro.
       apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
+      // Dalla 0.65.1: le decisioni dell'importo accese (come in `elenco`) e
+      // «Da pagare, con le decisioni di oggi» (importoPagato).
+      decisioniImporto: liste.decisioniImporto === true,
+      daPagare: daPagareDi(righe.filter(x => !x.sospesa), ultime),
       emessi: emessiQui && emessiQui.map(x => ({
         id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,
       })),
@@ -1250,9 +1294,21 @@ export function creaSal({
     const p = d.parametri || {};
     const chiave = String(p.chiave || '');
     if (!chiaveRigaValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
-    if (!ESITI_VALIDAZIONE.includes(p.esito)) return risposta(400, { esito: 'esito_mancante' });
+    // Dalla 0.65.1 (seconda parte) la decisione dell'importo: `pagamento`
+    // dichiarato | riferimento | rimandata, che vale l'esito («Va bene» o
+    // «Rimandata»). Senza `pagamento` resta l'esito di prima (storia e collaudi).
+    const pagamento = p.pagamento === undefined || p.pagamento === null || p.pagamento === '' ? '' : String(p.pagamento);
+    if (pagamento && !DECISIONI_PAGAMENTO.includes(pagamento)) return risposta(400, { esito: 'payload_incompleto', campo: 'pagamento' });
+    const esitoScritto = pagamento ? (pagamento === 'rimandata' ? ESITO_RIMANDATA : 'Va bene') : p.esito;
+    if (!pagamento && !ESITI_VALIDAZIONE.includes(p.esito)) return risposta(400, { esito: 'esito_mancante' });
     if (!ID_EVENTO.test(String(p.idEvento || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
-    const n = notaDi(p, p.esito === 'Non va bene');
+    // «Pago il riferimento» e «Non la pago in questo SAL» solo quando il giro
+    // dei SAL li conosce (impostazione SAL_DECISIONI_IMPORTO).
+    if (DECISIONI_CON_IMPOSTAZIONE.includes(pagamento) && !liste.decisioniImporto) return risposta(409, { esito: 'decisione_non_attiva' });
+    // `Pagamento` si scrive solo con l'esito «Va bene» e con le decisioni accese.
+    const colonnaPagamento = liste.decisioniImporto && esitoScritto === 'Va bene'
+      ? { [COLONNA_PAGAMENTO]: pagamento === 'riferimento' ? PAGAMENTI.riferimento : PAGAMENTI.dichiarato } : {};
+    const n = notaDi(p, esitoScritto === 'Non va bene');
     if (n.rifiuto) return n.rifiuto;
     try {
       // Prima l'accesso, poi l'idEvento: chi non ha il conteggio non sa niente
@@ -1268,20 +1324,24 @@ export function creaSal({
       const riga = righe.find(x => x.chiave === chiave);
       if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
       if (riga.sospesa) return risposta(409, { esito: 'riga_sospesa' });
+      // «Pago il riferimento» non si offre su una riga senza prezzo di
+      // riferimento (SAL, 11/12/2026): né nell'app né qui.
+      if (pagamento === 'riferimento' && riga.prezzoRiferimento === null) return risposta(409, { esito: 'riferimento_assente' });
       // Un doppio tocco non fa «Storico 2» (Francesco, 09/12/2026, sulla 0.63.0):
       // se l'ultima validazione della riga è già questa persona con lo stesso
-      // esito e la stessa nota, non si scrive un'altra riga.
+      // esito, lo stesso importo e la stessa nota, non si scrive un'altra riga.
       const ultimaQui = ultimeValidazioni((await liste.validazioniPer([chiave])).righe.map(vistaEvento)).get(chiave);
-      if (ultimaQui && ultimaQui.idPersona === c.persona.id && ultimaQui.esito === p.esito && ultimaQui.nota === n.nota) {
+      const pagamentoQui = colonnaPagamento[COLONNA_PAGAMENTO] || (esitoScritto === 'Va bene' ? PAGAMENTI.dichiarato : '');
+      if (ultimaQui && ultimaQui.idPersona === c.persona.id && ultimaQui.esito === esitoScritto && ultimaQui.nota === n.nota && ultimaQui.pagamento === pagamentoQui) {
         return risposta(200, { esito: 'ok', gia: true, quando: ultimaQui.quando });
       }
       const adesso = new Date(ora()).toISOString();
       const g = v.accesso.giro;
       await liste.scriviValidazione({
-        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: p.esito, Nota: n.nota,
-        Quando: adesso, GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+        Title: p.idEvento, ChiaveRiga: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: esitoScritto, Nota: n.nota,
+        Quando: adesso, GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta, ...colonnaPagamento,
       });
-      log.accesso(`valida persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiave)} esito=${JSON.stringify(p.esito)}`);
+      log.accesso(`valida persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiave)} esito=${JSON.stringify(esitoScritto)}${pagamento ? ` pagamento=${pagamento}` : ''}`);
       return risposta(200, { esito: 'ok', quando: adesso });
     } catch (e) {
       return guasto(e, log, 'valida');
@@ -1314,10 +1374,13 @@ export function creaSal({
       for (const x of chieste) {
         const r = righe.get(x.chiaveRiga);
         if (scritti.has(x.idEvento)) { gia += 1; continue; }
-        if (!r || r.esito !== 'Verde' || r.sospesa || ultime.has(r.chiave) || fatte.has(r.chiave)) { saltate += 1; continue; }
+        // Dalla 0.65.1 una verde rimasta «Da rivedere» (storia) si decide qui come le altre.
+        if (!r || r.esito !== 'Verde' || r.sospesa || ESITI_DECISI.includes((ultime.get(r.chiave) || {}).esito) || fatte.has(r.chiave)) { saltate += 1; continue; }
         await liste.scriviValidazione({
           Title: x.idEvento, ChiaveRiga: r.chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: 'Va bene', Nota: '',
           Quando: new Date(ora()).toISOString(), GiratoDa: g ? g.giratoDa : '', GiratoIl: g ? g.giratoIl : '', Dispositivo: d.impronta,
+          // «Va bene per le N righe che tornano» = «Pago il dichiarato» (dalla 0.65.1).
+          ...(liste.decisioniImporto ? { [COLONNA_PAGAMENTO]: PAGAMENTI.dichiarato } : {}),
         });
         fatte.add(r.chiave);
         scritte += 1;

@@ -22,7 +22,11 @@ function guasto(caso, messaggio) {
 
 // Il percorso relativo al server, decodificato, del file nella raccolta; '' se
 // il collegamento non porta lì.
-export function percorsoNellaRaccolta(collegamento, sito, raccolta = RACCOLTA) {
+// `cartella` (dalla 0.65.1, seconda parte): la cartella radice della raccolta
+// come la dà SharePoint (`RootFolder/ServerRelativeUrl`, es.
+// `/sites/prova/EmissioniSal`). Se c'è, vale lei e non `sito` + `raccolta`: il
+// nome nell'indirizzo di una raccolta può essere diverso dal suo titolo.
+export function percorsoNellaRaccolta(collegamento, sito, raccolta = RACCOLTA, cartella = '') {
   let u;
   let s;
   try {
@@ -38,7 +42,9 @@ export function percorsoNellaRaccolta(collegamento, sito, raccolta = RACCOLTA) {
   } catch {
     return '';
   }
-  const base = `${decodeURIComponent(s.pathname).replace(/\/+$/, '')}/${raccolta}/`;
+  const radiceCartella = String(cartella || '').replace(/\/+$/, '');
+  if (cartella && (!radiceCartella.startsWith('/') || /(^|\/)\.\.(\/|$)/.test(radiceCartella))) return '';
+  const base = radiceCartella ? `${radiceCartella}/` : `${decodeURIComponent(s.pathname).replace(/\/+$/, '')}/${raccolta}/`;
   if (!percorso.toLowerCase().startsWith(base.toLowerCase())) return '';
   // Niente risalite né caratteri di controllo.
   if (/(^|\/)\.\.(\/|$)/.test(percorso) || /[\u0000-\u001f]/.test(percorso)) return '';
@@ -51,8 +57,8 @@ export function percorsoNellaRaccolta(collegamento, sito, raccolta = RACCOLTA) {
 export function creaLettoreCopie({ sito, raccolta = RACCOLTA, chiama, massimo = PDF_MAX }) {
   const base = String(sito || '').replace(/\/+$/, '');
   return {
-    async leggi(collegamento) {
-      const percorso = percorsoNellaRaccolta(collegamento, base, raccolta);
+    async leggi(collegamento, { cartella = '' } = {}) {
+      const percorso = percorsoNellaRaccolta(collegamento, base, raccolta, cartella);
       if (!percorso) throw guasto('copia_assente');
       const indirizzo = `${base}/_api/web/GetFileByServerRelativePath(decodedurl='${encodeURIComponent(percorso.replace(/'/g, "''"))}')/$value`;
       let r;

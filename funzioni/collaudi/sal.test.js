@@ -66,7 +66,9 @@ const PERSONE = [
   { nome: 'Servizio Prova', ufficio: '', tipo: 'servizio', moduli: ['sal'], ruoli: [] },
 ];
 
-async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = '' } = {}) {
+async function ambiente({
+  finte = creaListeSalFinte(), modalita = '', excel = '', decisioniImporto = false,
+} = {}) {
   const dispositivi = creaTelefoniInMemoria();
   const F = nuovoDispositivo('F');
   await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
@@ -76,7 +78,7 @@ async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = ''
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
   const liste = creaListeSal({
-    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, leggiBinario: finte.leggiFile, modalita, ora: () => orologio,
+    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, leggiBinario: finte.leggiFile, modalita, ora: () => orologio, decisioniImporto,
   });
   const registro = [];
   const accessi = [];
@@ -210,10 +212,13 @@ test('«Va bene per tutte le verdi»: solo le verdi senza validazione, una volta
   const eventi = [1, 2, 3, 4, 5, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() }));
   const r = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
-  // Verdi: 1, 2, 4, 6; la 1 ha già una validazione.
-  assert.deepEqual([r.corpo.scritte, r.corpo.gia, r.corpo.saltate], [3, 0, 3]);
+  // Verdi: 1, 2, 4, 6; la 1 è «Da rivedere» (della storia): dalla 0.65.1 si decide anche lei.
+  assert.deepEqual([r.corpo.scritte, r.corpo.gia, r.corpo.saltate], [4, 0, 2]);
   const di = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi });
-  assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 3, 3]);
+  assert.deepEqual([di.corpo.scritte, di.corpo.gia, di.corpo.saltate], [0, 4, 2]);
+  // Una riga già decisa («Va bene») non si riscrive.
+  const ancora = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_A}|2`, idEvento: uuid() }] });
+  assert.deepEqual([ancora.corpo.scritte, ancora.corpo.saltate], [0, 1]);
   const altra = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [{ chiaveRiga: `${CHIAVE_B}|1`, idEvento: uuid() }] });
   assert.deepEqual([altra.stato, altra.corpo.campo], [400, 'eventi']);
 });
@@ -1074,4 +1079,134 @@ test('0.65.1 emessi: `pdfInviato` per chi vede il SAL, la raccolta elencata una 
   assert.equal(n.stato, 200);
   assert.ok(n.corpo.sal.every(x => !('pdfInviato' in x)));
   assert.ok(env.registro.some(x => x.startsWith('emessi pdf')), env.registro.join('\n'));
+});
+
+// --- Il percorso unico del SAL (0.65.1, seconda parte) -------------------------------
+// PREVISIONE, scritta prima di girarlo (righe di A: 1 135 €, 2 290 €, 3 465 €
+// dichiarati e 435 € al riferimento, 4 660 €, 5 875 € e 825 €, 6 1.110 €):
+//   - impostazione spenta (SAL_DECISIONI_IMPORTO non «attiva»): «riferimento» e
+//     «rimandata» 409 `decisione_non_attiva` senza scrivere; «dichiarato» scrive
+//     «Va bene» SENZA la colonna `Pagamento`; nessuna lettura chiede `Pagamento`;
+//     `elenco` e `scheda` dicono `decisioniImporto: false`;
+//   - impostazione accesa: la 3 al riferimento (Va bene + Riferimento), la 5
+//     rimandata (Rimandata, senza Pagamento), le verdi con «Va bene per le N righe»
+//     (Va bene + Dichiarato); Da pagare prima 3.455 €, dopo 2.630 €; la bozza
+//     parte (la Rimandata non la blocca);
+//   - «Pago il riferimento» su una riga senza prezzo di riferimento: 409
+//     `riferimento_assente`, anche con l'impostazione accesa;
+//   - B tutte «Rimandata» o «Non va bene»: bozza 409 `nessuna_da_pagare`, in
+//     elenco `motivoBozza` lo stesso e Da pagare 0;
+//   - la cartella radice di EmissioniSal si prende da SharePoint: con un nome
+//     diverso dal titolo il PDF si apre; un file fuori da quella cartella no.
+const decidi = (env, dev, n, pagamento, chiave = CHIAVE_A) => env.chiedi(dev, 'valida', { chiave: `${chiave}|${n}`, pagamento, idEvento: uuid() });
+// Le validazioni delle righe (nella stessa lista ci sono anche i giri, senza Esito).
+const esitiScritti = env => env.finte.dati.ValidazioniSalProva.filter(x => x.Esito);
+
+test('0.65.1 decisioni dell\'importo: impostazione spenta, solo il dichiarato e senza la colonna', async () => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  for (const p of ['riferimento', 'rimandata']) {
+    const r = await decidi(env, env.V1, 3, p);
+    assert.deepEqual([r.stato, r.corpo.esito], [409, 'decisione_non_attiva'], p);
+  }
+  assert.equal(esitiScritti(env).length, 0);
+  const strano = await decidi(env, env.V1, 3, 'tutto');
+  assert.deepEqual([strano.stato, strano.corpo.campo], [400, 'pagamento']);
+  const d = await decidi(env, env.V1, 3, 'dichiarato');
+  assert.equal(d.stato, 200, JSON.stringify(d.corpo));
+  const ev = esitiScritti(env)[0];
+  assert.deepEqual([ev.Esito, 'Pagamento' in ev], ['Va bene', false]);
+  assert.ok(env.finte.stato.richieste.filter(i => i.includes('ValidazioniSalProva')).every(i => !i.includes('Pagamento')));
+  const l = await env.chiedi(env.A, 'elenco');
+  assert.equal(l.corpo.decisioniImporto, false);
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.corpo.decisioniImporto, false);
+  assert.equal(s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|3`).validazione.pagamento, 'Dichiarato');
+  // Dichiarato della 3 (465) al posto del riferimento (435): 3.455 + 30.
+  assert.equal(s.corpo.daPagare, 3485);
+});
+
+test('0.65.1 decisioni dell\'importo: impostazione accesa, Riferimento, Dichiarato e Rimandata', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  const prima = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.deepEqual([prima.corpo.decisioniImporto, prima.corpo.daPagare], [true, 3455]);
+  assert.equal((await decidi(env, env.V1, 3, 'riferimento')).stato, 200);
+  assert.equal((await decidi(env, env.V1, 5, 'rimandata')).stato, 200);
+  const verdi = await env.chiedi(env.V1, 'valida-verdi', { chiave: CHIAVE_A, eventi: [1, 2, 4, 6].map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() })) });
+  assert.equal(verdi.corpo.scritte, 4);
+  const per = Object.fromEntries(esitiScritti(env).map(x => [x.ChiaveRiga.split('|').pop(), [x.Esito, x.Pagamento]]));
+  assert.deepEqual(per, {
+    1: ['Va bene', 'Dichiarato'], 2: ['Va bene', 'Dichiarato'], 3: ['Va bene', 'Riferimento'], 4: ['Va bene', 'Dichiarato'], 5: ['Rimandata', undefined], 6: ['Va bene', 'Dichiarato'],
+  });
+  // Lo stesso tocco due volte non scrive due righe; cambiare idea sì.
+  assert.equal((await decidi(env, env.V1, 3, 'riferimento')).corpo.gia, true);
+  assert.equal(esitiScritti(env).length, 6);
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  const r3 = s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|3`);
+  const r5 = s.corpo.righe.find(x => x.chiave === `${CHIAVE_A}|5`);
+  assert.deepEqual([r3.validazione.esito, r3.validazione.pagamento, r5.validazione.esito, r5.validazione.pagamento], ['Va bene', 'Riferimento', 'Rimandata', '']);
+  // 135 + 290 + 435 + 660 + 0 + 1.110
+  assert.equal(s.corpo.daPagare, 2630);
+  assert.deepEqual([s.corpo.bozza.pronto, s.corpo.bozza.rimandate, s.corpo.bozza.approvate], [true, 1, 5]);
+  const l = await env.chiedi(env.A, 'elenco');
+  const a = l.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([l.corpo.decisioniImporto, a.daPagare, a.motivoBozza, a.prontoBozza], [true, 2630, '', true]);
+  const ok = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  assert.equal(env.finte.dati.RichiesteGiroSalProva[0].Tipo, 'PreparaBozza');
+});
+
+test('0.65.1 «Pago il riferimento» senza prezzo di riferimento: 409 `riferimento_assente`', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  finte.dati.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|3`).PrezzoRiferimento = null;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  const r = await decidi(env, env.A, 3, 'riferimento');
+  assert.deepEqual([r.stato, r.corpo.esito], [409, 'riferimento_assente']);
+  assert.equal(esitiScritti(env).length, 0);
+  assert.equal((await decidi(env, env.A, 3, 'dichiarato')).stato, 200);
+});
+
+test('0.65.1 nessuna riga da pagare: tutte Rimandata o Non va bene, la bozza non parte', async () => {
+  const finte = creaListeSalFinte();
+  finte.stato.pagamento = true;
+  const env = await ambiente({ finte, decisioniImporto: true });
+  await decidi(env, env.A, 1, 'rimandata', CHIAVE_B);
+  await decidi(env, env.A, 2, 'rimandata', CHIAVE_B);
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_B}|3`, esito: 'Non va bene', nota: 'in meno non concordato', idEvento: uuid() });
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_B });
+  assert.deepEqual([b.stato, b.corpo.esito, b.corpo.motivo], [409, 'bozza_non_pronta', 'nessuna_da_pagare']);
+  assert.equal(env.finte.dati.RichiesteGiroSalProva.length, 0);
+  const l = await env.chiedi(env.A, 'elenco');
+  const x = l.corpo.conteggi.find(c => c.chiave === CHIAVE_B);
+  assert.deepEqual([x.motivoBozza, x.prontoBozza, x.daPagare], ['nessuna_da_pagare', false, 0]);
+});
+
+test('0.65.1 EmissioniSal: la cartella radice la dice SharePoint, non il titolo', async () => {
+  const finte = creaListeSalFinte();
+  const cartella = '/sites/prova/Emissioni SAL di prova';
+  finte.stato.cartellaEmissioni = `${cartella}/`;
+  const env = await ambiente({ finte });
+  aggiungiEmissione(env.finte.dati, '20261205090000', [ALFA2], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'), cartella);
+  const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(testaDi(r.binario), '%PDF-');
+  assert.ok(env.finte.stato.richieste.some(i => decodeURIComponent(i).includes("getbytitle('EmissioniSal')/RootFolder")));
+  // Un file col percorso del titolo (non della cartella vera) non si apre.
+  const riga = env.finte.dati.EmissioniSal.find(x => x.FileLeafRef.endsWith('.pdf'));
+  const altro = `${CARTELLA_EMISSIONI}/${riga.FileLeafRef}`;
+  env.finte.dati.FilePdf[altro] = pdfFinto('fuori');
+  riga.FileRef = altro;
+  const fuori = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([fuori.stato, fuori.corpo.esito, fuori.binario], [404, 'pdf_non_trovato', undefined]);
+  // Una cartella radice che non è un percorso del sito: errore, nessuna lettura.
+  const env2 = await ambiente();
+  env2.finte.stato.cartellaEmissioni = '/sites/prova/../altro';
+  aggiungiEmissione(env2.finte.dati, '20261205090000', [ALFA2], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'));
+  const male = await env2.chiedi(env2.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([male.stato, male.corpo.esito, male.binario], [502, 'errore_pdf', undefined]);
+  assert.equal(lettureFile(env2.finte).length, 0);
 });

@@ -90,6 +90,23 @@ export const CAMPI_DECISIONE = ['Scelta', 'TestoScelta', 'Nota'];
 export const CAMPI_INVIO = ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'];
 export const TIPO_INVIO = 'InviaSal';
 export const ESITI_INVIO = ['Inviato', 'Errore', 'Rifiutato'];
+// --- La decisione dell'importo sulla riga (dalla 0.65.1, seconda parte) -----------------
+// Scelta di Francesco (11/12/2026): sulla riga si decide l'importo, «Pago il
+// dichiarato», «Pago il riferimento», «Non la pago in questo SAL». Nomi decisi
+// dalla SAL (11/12/2026): in ValidazioniSal la colonna nuova `Pagamento`
+// («Dichiarato» o «Riferimento»; vuota vale «Dichiarato»), scritta solo con
+// l'esito «Va bene» (la colonna `Esito`, che la SAL chiama «Validazione»); e
+// l'esito nuovo «Rimandata» (non blocca la bozza, resta fuori dal SAL).
+// Il giro dei SAL non le conosce ancora: si leggono e si scrivono SOLO con
+// l'impostazione della funzione SAL_DECISIONI_IMPORTO = `attiva`. Spenta (oggi),
+// la colonna non si legge (leggere una colonna che non c'è romperebbe tutto,
+// come CAMPI_DECISIONE) e «riferimento» e «rimandata» rispondono 409
+// `decisione_non_attiva`. I nomi stanno qui, in un posto solo.
+export const COLONNA_PAGAMENTO = 'Pagamento';
+export const PAGAMENTI = { dichiarato: 'Dichiarato', riferimento: 'Riferimento' };
+export const ESITO_RIMANDATA = 'Rimandata';
+export const IMPOSTAZIONE_DECISIONI = 'SAL_DECISIONI_IMPORTO';
+export const decisioniAttiveDa = v => String(v || '').trim().toLowerCase() === 'attiva';
 export const GENERI_SAL =['Lavori', 'Noleggio', 'Finale', 'Svincolo'];
 export const MOTIVI_SENZA_QUANTITA = ['non nel modello', 'modello parziale', 'posizione non certa'];
 export const NON_CERTO = 'N/D';
@@ -136,17 +153,26 @@ export function causaErroreSal(e) {
 // file in byte, come il `chiama` delle copie delle fatture (src/index.js); dà
 // { byte } o lancia un errore con `stato` o `troppoGrande`. Senza, il PDF
 // inviato non si legge (`pdfEmissione` lancia `errore_copia`).
+// `decisioniImporto` (dalla 0.65.1): l'impostazione SAL_DECISIONI_IMPORTO
+// accesa (`attiva`): la colonna `Pagamento` di ValidazioniSal si legge e si scrive.
 export function creaListeSal({
-  sito, chiama, modalita = 'prova', ora = () => Date.now(), leggiBinario = null,
+  sito, chiama, modalita = 'prova', ora = () => Date.now(), leggiBinario = null, decisioniImporto = false,
 }) {
   const nomi = NOMI[modalitaDa(modalita)];
   const radice = String(sito).replace(/\/+$/, '');
   // Il PDF mandato al fornitore si legge SOLO dentro EmissioniSal: lo stesso
   // controllo delle copie leggibili delle fatture (percorsoNellaRaccolta, «%PDF-»,
-  // tetto PDF_MAX), con la raccolta delle emissioni al posto di quella delle copie.
+  // tetto PDF_MAX), con la cartella radice della raccolta (RootFolder, chiesta
+  // alla raccolta stessa) al posto di sito + nome.
   const lettorePdf = leggiBinario ? creaLettoreCopie({ sito: radice, raccolta: RACCOLTA_EMISSIONI, chiama: leggiBinario }) : null;
   const base = quale => `${radice}/_api/web/lists/getbytitle('${encodeURIComponent(nomi[quale])}')`;
   const campiLetti = {};
+  const decisioni = decisioniImporto === true;
+  // Le colonne lette e scritte di una lista: con le decisioni accese anche
+  // `Pagamento` in ValidazioniSal.
+  const conPagamento = (quale, campi) => (decisioni && quale === 'validazioni' ? [...campi, COLONNA_PAGAMENTO] : campi);
+  const campiDi = quale => conPagamento(quale, CAMPI[quale]);
+  const scritteDi = quale => conPagamento(quale, SCRITTE[quale] || []);
 
   async function controllaCampi(quale) {
     const c = campiLetti[quale];
@@ -160,7 +186,7 @@ export function creaListeSal({
       }
       campiLetti[quale] = { quando: ora(), presenti: new Set(((r && r.value) || []).map(x => x.InternalName)) };
     }
-    const servono = [...new Set([...CAMPI[quale], ...(SCRITTE[quale] || [])])];
+    const servono = [...new Set([...campiDi(quale), ...scritteDi(quale)])];
     const mancanti = servono.filter(x => !campiLetti[quale].presenti.has(x));
     if (mancanti.length > 0) {
       campiLetti[quale] = null;
@@ -173,7 +199,7 @@ export function creaListeSal({
 
   // Tutte le pagine di una lettura, fino a `massimo`. { righe, troncato }.
   async function tutte(quale, {
-    filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale], campi = CAMPI[quale],
+    filtro = '', ordine = 'ID desc', massimo = MASSIMI[quale], campi = campiDi(quale),
   } = {}) {
     await controllaCampi(quale);
     const primo = [
@@ -251,6 +277,26 @@ export function creaListeSal({
   // raccolta, mai un percorso mandato dall'app). Il percorso si ricontrolla:
   // dentro la raccolta, niente risalite, `.pdf`; poi «%PDF-» e il tetto.
   // Gli errori hanno `caso` come quelli delle copie (STATO_COPIA).
+  // Dalla 0.65.1 (seconda parte) la cartella è quella che la raccolta dice di
+  // sé (RootFolder), non `sito` + titolo: il nome nell'indirizzo di una
+  // raccolta può essere diverso dal titolo. Si chiede una volta e si tiene in
+  // memoria come i campi (10 minuti); un guasto si rilancia col caso
+  // `errore_copia` (502 errore_pdf), senza leggere niente.
+  let cartellaLetta = null;
+  async function cartellaEmissioni() {
+    if (cartellaLetta && ora() - cartellaLetta.quando <= RILETTURA_CAMPI_MS) return cartellaLetta.cartella;
+    let r;
+    try {
+      r = await chiama(`${radice}/_api/web/lists/getbytitle('${encodeURIComponent(RACCOLTA_EMISSIONI)}')/RootFolder?$select=ServerRelativeUrl`);
+    } catch (e) {
+      throw Object.assign(new Error(`cartella della raccolta non letta: ${e && e.message}`), { caso: e && (e.stato === 401 || e.stato === 403) ? 'copia_accesso_negato' : 'errore_copia' });
+    }
+    const cartella = String((r && r.ServerRelativeUrl) || '').replace(/\/+$/, '');
+    if (!cartella.startsWith('/') || /(^|\/)\.\.(\/|$)/.test(cartella)) throw Object.assign(new Error('cartella della raccolta non valida'), { caso: 'errore_copia' });
+    cartellaLetta = { quando: ora(), cartella };
+    return cartella;
+  }
+
   async function pdfEmissione(ref) {
     if (!lettorePdf) throw Object.assign(new Error('lettura dei file non configurata'), { caso: 'errore_copia' });
     let origine;
@@ -261,7 +307,8 @@ export function creaListeSal({
     }
     const percorso = String(ref || '');
     if (!percorso.startsWith('/')) throw Object.assign(new Error('percorso non valido'), { caso: 'copia_assente' });
-    return lettorePdf.leggi(`${origine}${percorso.split('/').map(encodeURIComponent).join('/')}`);
+    const cartella = await cartellaEmissioni();
+    return lettorePdf.leggi(`${origine}${percorso.split('/').map(encodeURIComponent).join('/')}`, { cartella });
   }
 
   // Il contenuto di un `Mail.json` (l'oggetto, già letto come JSON da `chiama`),
@@ -284,7 +331,7 @@ export function creaListeSal({
   }
 
   // Le righe di `quale` con `campo` uguale a una delle chiavi, a gruppi.
-  async function perChiavi(quale, campo, chiavi, campi = CAMPI[quale]) {
+  async function perChiavi(quale, campo, chiavi, campi = campiDi(quale)) {
     const uniche = [...new Set(chiavi.map(String))];
     const righe = [];
     let troncato = false;
@@ -313,6 +360,8 @@ export function creaListeSal({
   return {
     modalita: modalitaDa(modalita),
     nomi,
+    // Dalla 0.65.1: la decisione dell'importo sulla riga è accesa?
+    decisioniImporto: decisioni,
     controllaCampi,
     // I conteggi più recenti (per chi supervisiona).
     conteggiRecenti: () => tutte('conteggi'),

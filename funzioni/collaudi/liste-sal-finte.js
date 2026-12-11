@@ -150,9 +150,10 @@ export function datiSalInventati() {
 let prossimoFile = 50000;
 // Un PDF di prova: «%PDF-» in testa e il testo che dice di chi è.
 export const pdfFinto = testo => new Uint8Array(Buffer.from(`%PDF-1.4\n% PDF di prova: ${testo}\n%%EOF\n`, 'utf8'));
-export function aggiungiEmissione(dati, prefisso, titoli, mail) {
+// `cartella` (dalla 0.65.1): dove stanno i file, se la raccolta ha un altro nome nell'indirizzo.
+export function aggiungiEmissione(dati, prefisso, titoli, mail, cartella = CARTELLA_EMISSIONI) {
   const file = nome => {
-    const ref = `${CARTELLA_EMISSIONI}/${nome}`;
+    const ref = `${cartella}/${nome}`;
     dati.EmissioniSal.push({ ID: prossimoFile++, FileLeafRef: nome, FileRef: ref, Modified: '2026-12-10T08:00:00Z' });
     return ref;
   };
@@ -217,6 +218,12 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     // se non detto uguale a `invio`).
     invio: false,
     sceltaInvio: undefined,
+    // Dalla 0.65.1: la colonna `Pagamento` in ValidazioniSalProva (decisioni
+    // dell'importo; il giro la crea quando la conosce).
+    pagamento: false,
+    // Dalla 0.65.1: la cartella radice della raccolta EmissioniSal come la dice
+    // SharePoint (RootFolder). Può avere un nome diverso dal titolo.
+    cartellaEmissioni: CARTELLA_EMISSIONI,
   };
   let prossimoId = 10000;
   async function chiama(indirizzo, { metodo = 'GET', corpo } = {}) {
@@ -231,6 +238,13 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
       if (!(ref in dati.ContenutiFile)) throw Object.assign(new Error('SharePoint GET 404'), { stato: 404 });
       return JSON.parse(dati.ContenutiFile[ref]);
     }
+    // La cartella radice di una raccolta (dalla 0.65.1).
+    const rf = /getbytitle\('([^']+)'\)\/RootFolder$/.exec(decodeURIComponent(u.pathname));
+    if (rf) {
+      if (stato.negata === rf[1]) throw Object.assign(new Error('SharePoint GET 403'), { stato: 403 });
+      if (rf[1] !== 'EmissioniSal') throw Object.assign(new Error(`SharePoint GET 404 lista ${rf[1]}`), { stato: 404 });
+      return { ServerRelativeUrl: stato.cartellaEmissioni };
+    }
     const m = /getbytitle\('([^']+)'\)\/(fields|items)$/.exec(decodeURIComponent(u.pathname));
     if (!m) throw Object.assign(new Error(`indirizzo non capito: ${indirizzo}`), { stato: 400 });
     const [, lista, cosa] = m;
@@ -239,6 +253,7 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     const cols = [...colonne[lista], ...(stato.decisione && lista === 'RichiesteGiroSalProva' ? ['Scelta', 'TestoScelta', 'Nota'] : [])]
       .concat(stato.invio && lista === 'RichiesteGiroSalProva' && !stato.decisione ? ['Nota'] : [])
       .concat(stato.invio && lista === 'SalEmessiSalProva' ? ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'] : [])
+      .concat(stato.pagamento && lista === 'ValidazioniSalProva' ? ['Pagamento'] : [])
       .filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
     if (cosa === 'fields') {
       // Le scelte di `Tipo` (dalla 0.63.2), come le dà il REST in nometadata.

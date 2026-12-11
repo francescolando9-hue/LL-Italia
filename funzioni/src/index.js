@@ -34,7 +34,7 @@ import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
-import { creaListeSal } from './liste-sal.js';
+import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
 import { creaListeDecisioni } from './liste-decisioni.js';
 import { creaGiri } from './giri.js';
@@ -366,6 +366,10 @@ function salVero() {
     const liste = creaListeSal({
       sito,
       modalita: process.env.SAL_LISTE || 'prova',
+      // SAL_DECISIONI_IMPORTO (dalla 0.65.1, facoltativa): `attiva` quando il
+      // giro dei SAL conosce `Pagamento` e «Rimandata» (src/liste-sal.js). Senza,
+      // si paga solo il dichiarato e «riferimento» e «rimandata» rispondono 409.
+      decisioniImporto: decisioniAttiveDa(process.env[IMPOSTAZIONE_DECISIONI]),
       chiama: async (indirizzo, { metodo = 'GET', corpo } = {}) => {
         const token = await tokenSharePoint(sito);
         const r = await fetch(indirizzo, {

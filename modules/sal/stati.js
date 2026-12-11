@@ -62,45 +62,21 @@ export function statoApp(c) {
 export const meseDoppio = r => Boolean(r && r.contributoMagazzino && Array.isArray(r.contributoMagazzino.doppi) && r.contributoMagazzino.doppi.length > 0);
 export const esitoVisto = r => ((r.lavorazioneNonTrovata || meseDoppio(r)) && r.esito === 'Verde' ? 'Giallo' : r.esito);
 // Le righe che «Va bene per le N righe che tornano» prende: verdi, non sospese,
-// non ancora validate, con la lavorazione trovata e senza mesi doppi.
-export const verdeDaValidare = r => esitoVisto(r) === 'Verde' && !r.sospesa && !r.validazione;
+// non ancora decise, con la lavorazione trovata e senza mesi doppi. Dalla
+// 0.65.1 (seconda parte) una riga «Da rivedere» della storia va decisa di nuovo.
+export const ESITI_DECISI = ['Va bene', 'Non va bene', 'Rimandata'];
+export const rigaDecisa = r => Boolean(r.validazione) && ESITI_DECISI.includes(r.validazione.esito);
+export const verdeDaValidare = r => esitoVisto(r) === 'Verde' && !r.sospesa && !rigaDecisa(r);
 
 // La bozza è pronta solo per un conteggio approvato (0.65.1, punto 2): lo
 // stato «BozzaPronta» del giro da solo non basta.
 export const bozzaPronta = c => c.stato === 'BozzaPronta' && statoApp(c) === 'approvato';
 
-// --- «Per te»: un numero solo (0.65.1, punto 7) ---------------------------------------
-// Una sola funzione per la Home, il numero del menu, «Da fare per te» e i
-// conteggi. Tocca alla persona:
-//   - i conteggi lavorabili in «Serve una tua verifica» o «Da approvare» che
-//     sono suoi: per chi supervisiona quelli non girati a nessuno e quelli
-//     girati a sé; per gli altri tutto il loro elenco (il server dà solo i loro);
-//   - i conteggi fermi in attesa di una decisione (Sospeso del giro, «Serve una
-//     tua verifica») e le bozze pronte da emettere che la persona riceve.
-// `celle` sono i numeri «per te» delle celle del riepilogo: «Serve una tua
-// verifica» conta i conteggi in verifica più i fermi, come il suo gruppo di
-// «Da fare per te» (0.65.0, Designer 10/12 20:09); «Approvato» le bozze
-// pronte; «Nuovo» niente. La somma delle celle è `totale`.
-export function perTe(dati, idPersona = '') {
-  const conteggi = (dati && dati.conteggi) || [];
-  const sv = Boolean(dati && dati.supervisiona);
-  const girati = c => c.girati || [];
-  const mio = c => !sv || girati(c).length === 0 || girati(c).some(g => g.idPersona === idPersona);
-  const quando = c => (girati(c)[0] && girati(c)[0].giratoIl) || c.giratoIl || c.arrivato || '';
-  const aperti = conteggi.filter(c => STATI_LAVORABILI.includes(c.stato) && ['verifica', 'da-approvare'].includes(statoApp(c)) && mio(c))
-    .sort((a, b) => (b.daGuardare === true) - (a.daGuardare === true) || daDecidereDi(b) - daDecidereDi(a)
-      || String(quando(a)).localeCompare(String(quando(b))));
-  const verifica = aperti.filter(c => statoApp(c) === 'verifica');
-  const daApprovare = aperti.filter(c => statoApp(c) === 'da-approvare');
-  const sospesi = conteggi.filter(c => c.stato === 'Sospeso');
-  const bozze = conteggi.filter(bozzaPronta);
-  const celle = {
-    nuovo: 0, verifica: verifica.length + sospesi.length, 'da-approvare': daApprovare.length, approvato: bozze.length,
-  };
-  return {
-    aperti, verifica, daApprovare, sospesi, bozze, celle, quando, totale: aperti.length + sospesi.length + bozze.length,
-  };
-}
+// --- «Per te»: un numero solo -----------------------------------------------------------
+// Dalla 0.65.1 (seconda parte) sta in passi.js: i SAL di «Da fare» il cui passo
+// tocca alla persona. Lo stesso numero per la Home, il menu e il filtro
+// «Tocca a te» di «Da fare».
+export { perTe, percorso } from './passi.js';
 
 export function statoInParole(c) {
   const id = statoApp(c);
