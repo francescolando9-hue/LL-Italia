@@ -332,9 +332,11 @@ module.exports = {
     // Dalla 0.65.1 (seconda parte) «Non va bene» non si offre più: la riga ha
     // i tre pulsanti «Pago …» e la nota è facoltativa. Il controllo «senza nota
     // non parte» non ha più oggetto; la nota si scrive con la decisione.
+    // Con SAL_DECISIONI_IMPORTO spenta (Designer, 11/12/2026 12:15, decisione
+    // 4) c'è solo «Pago il dichiarato»: niente pulsanti spenti.
     const comandi3 = await v.$$eval('#sal-riga-3 .sal-paga', x => x.map(b => b.dataset.pagamento).join(','));
-    registro.controlla('riga 3: «Pago il dichiarato», «Pago il riferimento», «Non la pago in questo SAL»; niente «Non va bene»',
-      comandi3 === 'dichiarato,riferimento,rimandata' && !/Non va bene/.test(await testo(v, '#sal-riga-3')), comandi3);
+    registro.controlla('riga 3: solo «Pago il dichiarato» (impostazione spenta); niente «Non va bene»',
+      comandi3 === 'dichiarato' && !/Non va bene/.test(await testo(v, '#sal-riga-3')), comandi3);
     await v.fill('#sal-nota-3', 'prezzo da verificare col fornitore');
     await v.click('#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]');
     await aspetta(v, () => /Riga 3: pago il dichiarato\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));

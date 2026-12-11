@@ -55,6 +55,10 @@ export const TESTI_PASSI = {
   prontaPresto: 'Pronta entro un quarto d\'ora',
   prontaAlle7: 'Pronta alle 7',
   prontaDomani: 'Pronta domani alle 7',
+  // Una richiesta che il giro doveva già aver preso e che è ancora lì (0.65.1,
+  // prova d'uso N2): niente promesse, si dice quando è stata chiesta. Vale per
+  // la bozza e per la mail (al Designer: frase nuova).
+  giroInRitardo: (giorno, ora) => `Chiesta il ${giorno} alle ${ora}: il giro non l'ha ancora presa`,
   // «Conteggi da sistemare».
   lavorazioneDaScegliere: righe => `Lavorazione da scegliere: ${righe.length === 1 ? `riga ${righe[0]}` : `righe ${elencoNumeri(righe)}`}`,
   mancaIndirizzo: 'Manca l\'indirizzo email del fornitore',
@@ -62,6 +66,16 @@ export const TESTI_PASSI = {
   inviatoIl: (giorno, ora) => `Inviato il ${giorno} alle ${ora}`,
   inviatoSenzaData: 'Inviato, data non registrata',
 };
+// «Tocca a» per intero, dove non c'è la colonna che lo dice (al telefono:
+// Designer, 11/12/2026 12:15, punto E): «Tocca a te», «Tocca alle Fatture».
+export function toccaInParole(chi) {
+  const T = TESTI_PASSI;
+  const fisse = {
+    [T.te]: 'Tocca a te', [T.fatture]: T.toccaAlleFatture, [T.supervisore]: T.toccaChiSupervisiona,
+    [T.giro]: 'Tocca al giro dei SAL', [T.giroDelle7]: 'Tocca al giro delle 7',
+  };
+  return fisse[chi] || T.toccaA(chi);
+}
 // «2 e 3», «2, 3 e 5».
 export function elencoNumeri(n) {
   const l = [...n];
@@ -72,28 +86,82 @@ export function elencoNumeri(n) {
 // Il lanciatore del SAL passa ogni 15 minuti dalle 7 alle 21: guarda le
 // richieste di bozza (PreparaBozza) e d'invio (InviaSal).
 const ORA_MINUTI = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-const ORA_SOLA = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hourCycle: 'h23' });
 const minutiDelGiorno = adesso => {
   const p = Object.fromEntries(ORA_MINUTI.formatToParts(new Date(adesso)).map(x => [x.type, x.value]));
   return Number(p.hour) * 60 + Number(p.minute);
 };
+const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+const GIORNO_CORTO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' });
+const ORA_CORTA = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// I minuti «all'ora di Roma» contati da un giorno fisso: servono solo per
+// confrontare due istanti (il giorno e l'ora come li legge chi guarda).
+const minutiRoma = istante => {
+  const [a, m, g] = GIORNO_ROMA.format(new Date(istante)).split('-').map(Number);
+  return (Date.UTC(a, m - 1, g) / 60000) + minutiDelGiorno(istante);
+};
+const istanteDi = v => (typeof v === 'number' ? v : Date.parse(v));
+// Il giro passa ogni 15 minuti dalle 7 alle 21. Dopo il primo passaggio utile
+// si lascia questo margine (il giro deve leggere e scrivere la richiesta)
+// prima di dire che è in ritardo.
+export const MARGINE_GIRO_MINUTI = 10;
+const PRIMO_GIRO = 7 * 60;
+const ULTIMO_GIRO = 21 * 60;
+// Dalla 0.65.1 (prova d'uso N2) le frasi sui tempi dipendono anche dall'età
+// della richiesta, non solo dall'ora del giorno. Funzione PURA.
+//   `chiesta`: quando la richiesta è stata scritta (ISO o millisecondi; senza,
+//   vale `adesso`: la richiesta appena fatta); `adesso`: l'ora di chi guarda;
+//   `ultimo`: l'ultimo minuto del giorno con la promessa del quarto d'ora (la
+//   bozza 20:45, la mail 20:59, come prima).
+// Torna 'presto' (entro un quarto d'ora), 'alle7' (oggi alle 7), 'domani'
+// (domani alle 7) o 'ritardo': il primo passaggio utile dopo la richiesta,
+// col margine, è già passato e la richiesta non è stata presa.
+export function casoDelGiro(chiesta, adesso = Date.now(), ultimo = 20 * 60 + 45) {
+  const tc = chiesta === undefined || chiesta === null || chiesta === '' ? adesso : istanteDi(chiesta);
+  const t = Number.isFinite(tc) && tc <= adesso ? tc : adesso;
+  const c = minutiRoma(t);
+  const n = minutiRoma(adesso);
+  const giornoC = Math.floor(c / 1440);
+  const mc = c - giornoC * 1440;
+  let primo;
+  if (mc < PRIMO_GIRO) primo = giornoC * 1440 + PRIMO_GIRO;
+  else if (mc <= ultimo) primo = Math.min(Math.ceil(c / 15) * 15, giornoC * 1440 + ULTIMO_GIRO);
+  else primo = (giornoC + 1) * 1440 + PRIMO_GIRO;
+  if (n > primo + MARGINE_GIRO_MINUTI) return 'ritardo';
+  if (mc >= PRIMO_GIRO && mc <= ultimo) return 'presto';
+  return Math.floor(primo / 1440) === Math.floor(n / 1440) ? 'alle7' : 'domani';
+}
+// «Chiesta il 10/12 alle 18:02: il giro non l'ha ancora presa».
+export const fraseRitardo = chiesta => TESTI_PASSI.giroInRitardo(GIORNO_CORTO.format(new Date(istanteDi(chiesta))), ORA_CORTA.format(new Date(istanteDi(chiesta))));
+const chiestaValida = r => (r && Number.isFinite(Date.parse(r.richiesta)) ? r.richiesta : null);
+// Una richiesta già presa dal giro («Presa») non è in ritardo: la sta facendo.
+const quandoChiesta = r => (r && r.stato === 'Presa' ? null : chiestaValida(r));
+
 // Il passo 3: «Pronta entro un quarto d'ora» se la richiesta è fra le 7 e le
 // 20:45 (l'ultimo giro delle 21 la prende ancora); prima delle 7 «Pronta alle
-// 7»; dopo le 20:45 «Pronta domani alle 7».
-export function quandoBozza(adesso = Date.now()) {
-  const m = minutiDelGiorno(adesso);
-  if (m >= 7 * 60 && m <= 20 * 60 + 45) return TESTI_PASSI.prontaPresto;
-  if (m < 7 * 60) return TESTI_PASSI.prontaAlle7;
-  return TESTI_PASSI.prontaDomani;
+// 7»; dopo le 20:45 «Pronta domani alle 7». Dalla prova d'uso N2: una
+// richiesta che il giro doveva già aver preso dice quando è stata chiesta.
+export function quandoBozza(adesso = Date.now(), chiesta = null) {
+  const caso = casoDelGiro(chiesta, adesso);
+  if (caso === 'ritardo') return fraseRitardo(chiesta);
+  return { presto: TESTI_PASSI.prontaPresto, alle7: TESTI_PASSI.prontaAlle7, domani: TESTI_PASSI.prontaDomani }[caso];
 }
 // Quando parte la mail (0.63.2, invio.js): dalle 21 «domani alle 7» (Designer);
-// da mezzanotte alle 7 «alle 7».
-export function quandoParte(adesso = Date.now()) {
-  const h = Number(ORA_SOLA.format(new Date(adesso)));
-  if (h >= 21) return 'domani alle 7';
-  if (h < 7) return 'alle 7';
-  return 'entro un quarto d\'ora';
+// da mezzanotte alle 7 «alle 7». Le parole dopo «Parte»; per una richiesta in
+// ritardo (N2) la frase intera è `fraseParte`.
+const PAROLE_PARTE = { presto: 'entro un quarto d\'ora', alle7: 'alle 7', domani: 'domani alle 7' };
+const ULTIMO_INVIO = 20 * 60 + 59;
+export function quandoParte(adesso = Date.now(), chiesta = null) {
+  return PAROLE_PARTE[casoDelGiro(chiesta, adesso, ULTIMO_INVIO)] || '';
 }
+// «Parte entro un quarto d'ora», o la frase del ritardo. `richiesta`: quella
+// d'invio di `emessi` ({ richiesta, stato }), o null per una appena scritta.
+export function fraseParte(adesso = Date.now(), richiesta = null) {
+  const chiesta = quandoChiesta(richiesta);
+  const caso = casoDelGiro(chiesta, adesso, ULTIMO_INVIO);
+  return caso === 'ritardo' ? fraseRitardo(chiesta) : TESTI_PASSI.parte(PAROLE_PARTE[caso]);
+}
+// Lo stesso per la bozza: la richiesta PreparaBozza del conteggio.
+export const fraseBozza = (adesso = Date.now(), richiesta = null) => quandoBozza(adesso, quandoChiesta(richiesta));
 
 // --- L'invio di un SAL emesso (dalla 0.63.2; regole in invio.js) -----------------------
 // caso: aperta | senza_indirizzo | senza_pdf | inviato | errore | mai.
@@ -182,9 +250,10 @@ export function passoDi(c, {
     switch (invio.caso) {
       case 'inviato': return v({ dove: 'storico', passo: 4 });
       case 'aperta': {
-        const q = quandoParte(adesso);
+        const r = x.invio.richiesta;
+        const caso = casoDelGiro(quandoChiesta(r), adesso, ULTIMO_INVIO);
         return v({
-          dove: 'dafare', passo: 4, parola: T.passo(4, T.programmato), tocca: q === 'entro un quarto d\'ora' ? T.giro : T.giroDelle7, attesa: T.parte(q),
+          dove: 'dafare', passo: 4, parola: T.passo(4, T.programmato), tocca: caso === 'alle7' || caso === 'domani' ? T.giroDelle7 : T.giro, attesa: fraseParte(adesso, r),
         });
       }
       case 'senza_indirizzo': return v({
@@ -214,7 +283,7 @@ export function passoDi(c, {
     });
     case 'Emesso': return passo4();
     case 'Validato': return v({
-      dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: quandoBozza(adesso),
+      dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, aperta(richiestaBozza(c)) ? richiestaBozza(c) : null),
     });
     default: break;
   }
@@ -223,7 +292,7 @@ export function passoDi(c, {
   const r = richiestaBozza(c);
   if (c.stato !== 'BozzaPronta' && aperta(r)) {
     return v({
-      dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: quandoBozza(adesso),
+      dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, r),
     });
   }
   // Una riga con la lavorazione non trovata: il conteggio non entra nel

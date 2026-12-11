@@ -45,8 +45,8 @@
 //      3.455 €) ha l'avviso giallo «La testata non coincide con le righe.»
 //      coi quattro numeri; Mu (testata uguale alle righe) no; nelle «Righe del
 //      registro» la riga 3 di Lambda vale 435,00 € (ricalcolato);
-//   5  i pulsanti dicono quanto si paga: «Pago il dichiarato · 465,00 €» e
-//      «Pago il riferimento · 435,00 €» (riga 3);
+//   5  i pulsanti dicono quanto si paga: «Pago il dichiarato · 465,00 €» (riga
+//      3); con l'impostazione spenta niente «Pago il riferimento» (11/12 12:15);
 //   6  «Va bene per le N righe che tornano» non prende la riga 2 di Lambda
 //      («Lavorazione non trovata»): 3 righe, non 4, con «Esclusa la riga 2:
 //      lavorazione non trovata.»; la riga 2 è «Da verificare»; dopo il clic la
@@ -54,8 +54,8 @@
 //   7  un numero solo «per te»: Home («SAL che toccano a te · N»), menu e
 //      «✓ Tocca a te · N» di Da fare sono lo stesso N, e sotto il filtro ci sono
 //      N righe, tutte che toccano a te;
-//   8  stato dell'invio: Gamma 2 (programmato) nei SAL emessi non è fra i «Da
-//      inviare» ma fra gli «Emessi» con «Parte …»; mandando Gamma 1 il testo è
+//   8  stato dell'invio: Gamma 2 (programmato) nei SAL emessi non è fra gli
+//      «Emessi» (solo i partiti, 11/12 12:15) e dice «Parte …», senza pulsanti; mandando Gamma 1 il testo è
 //      «Parte … · Annulla», senza numeri;
 //   9  nessun errore in console, registro delle funzioni vuoto.
 const path = require('path');
@@ -131,7 +131,8 @@ module.exports = {
     aggiungi(CHIAVE_MU, CHIAVE_A, { Fornitore: 'Fornitore Prova Mu', Commessa: 'MAR', Stato: 'Verificato', NumeroSal: 9, TotaleDichiarato: 3535, TotaleRicalcolato: 3455 });
 
     // L'invio acceso (collaudo 63). Gamma 1 da mandare; Gamma 2 con l'invio già
-    // programmato (richiesta InviaSal «Nuova»).
+    // programmato (richiesta InviaSal «Nuova», chiesta adesso: una richiesta
+    // vecchia dice «Chiesta il …: il giro non l'ha ancora presa», N2).
     finte.stato.invio = true;
     const salGamma = (titolo, numero, giorno) => ({
       ID: id++, Title: titolo, Fornitore: 'Fornitore Prova Gamma', Commessa: 'MAR', SerieSal: 'Serie di prova', Genere: 'Lavori', NumeroSal: numero,
@@ -141,7 +142,7 @@ module.exports = {
     });
     finte.dati.SalEmessiSalProva.push(salGamma(GAMMA1, 1, 5), salGamma(GAMMA2, 2, 6));
     finte.dati.RichiesteGiroSalProva.push({
-      ID: id++, Title: GAMMA2, Tipo: 'InviaSal', RichiestaDa: 'Amministratore di prova', Richiesta: '2026-12-10T20:00:00Z', Stato: 'Nuova', Esito: '',
+      ID: id++, Title: GAMMA2, Tipo: 'InviaSal', RichiestaDa: 'Amministratore di prova', Richiesta: new Date().toISOString(), Stato: 'Nuova', Esito: '',
     });
 
     const identita = idMod.creaIdentita({
@@ -269,10 +270,12 @@ module.exports = {
     // «Va bene · si paga …» non c'è più: la riga ha «Pago il dichiarato · N €» e
     // «Pago il riferimento · N €».
     registro.titolo('5 «Pago il dichiarato · …» e «Pago il riferimento · …»');
+    // Con SAL_DECISIONI_IMPORTO spenta «Pago il riferimento» non c'è, nemmeno
+    // spento (Designer, 11/12/2026 12:15, decisione 4).
     const dich3 = spazi(await testo(f, '#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]'));
-    const rif3 = spazi(await testo(f, '#sal-riga-3 .sal-paga[data-pagamento="riferimento"]'));
-    registro.controlla('riga 3 (465,00 dichiarati, 435,00 ricalcolati): «Pago il dichiarato · 465,00 €» e «Pago il riferimento · 435,00 €»',
-      dich3 === 'Pago il dichiarato · 465,00 €' && rif3 === 'Pago il riferimento · 435,00 €', `${dich3} | ${rif3}`);
+    const rif3 = await f.$('#sal-riga-3 .sal-paga[data-pagamento="riferimento"]');
+    registro.controlla('riga 3 (465,00 dichiarati): «Pago il dichiarato · 465,00 €», e niente «Pago il riferimento» (impostazione spenta)',
+      dich3 === 'Pago il dichiarato · 465,00 €' && !rif3, `${dich3} | ${Boolean(rif3)}`);
 
     // --- 6 La lavorazione non trovata non «torna» --------------------------------------------
     registro.titolo('6 «Va bene per le N righe» senza la «Lavorazione non trovata»');
@@ -319,13 +322,17 @@ module.exports = {
     // --- 8 Stato dell'invio ---------------------------------------------------------------------
     // Il riepilogo «Pronti da inviare» di #/sal non c'è più (Gamma 1 e 2 non hanno
     // conteggio: non sono in Da fare); restano i SAL emessi e il SAL emesso.
-    registro.titolo('8 Un SAL programmato non resta fra i «Da inviare»');
+    // Dalle correzioni del Designer dell'11/12/2026 12:15 (punto A) fra gli
+    // «Emessi» solo i SAL partiti: Gamma 2, programmato e senza conteggio, sta
+    // nella parte dei non partiti con «◷ Parte …», senza pulsanti.
+    registro.titolo('8 Un SAL programmato non è fra gli «Emessi» (non è partito)');
     await vai(f, '#/sal/emessi', '#sal-tabella-emessi');
     const inPronti = await f.$$eval('#sal-pronti-da-inviare tr[data-id]', x => x.map(t => t.dataset.id));
     const inEmessi = await f.$$eval('#sal-emessi-inviati tr[data-id]', x => x.map(t => t.dataset.id));
-    const rigaG2 = spazi(await testo(f, `#sal-emessi-inviati tr[data-id="${GAMMA2}"] [data-invio]`));
-    registro.controlla('SAL emessi: Gamma 2 fra gli «Emessi» con «Parte …», non fra i «Da inviare»',
-      !inPronti.includes(GAMMA2) && inEmessi.includes(GAMMA2) && /^(◷ )?Parte (domani alle 7|alle 7|entro un quarto d'ora)$/.test(rigaG2), `${inPronti.join(',')} | ${inEmessi.join(',')} | ${rigaG2}`);
+    const rigaG2 = spazi(await testo(f, `#sal-pronti-da-inviare tr[data-id="${GAMMA2}"] [data-invio]`));
+    registro.controlla('SAL emessi: Gamma 2 non fra gli «Emessi», con «◷ Parte …» e nessun pulsante',
+      inPronti.includes(GAMMA2) && !inEmessi.includes(GAMMA2) && /^(◷ )?Parte (domani alle 7|alle 7|entro un quarto d'ora)$/.test(rigaG2)
+        && (await f.$$('#sal-tabella-emessi .btn')).length === 0, `${inPronti.join(',')} | ${inEmessi.join(',')} | ${rigaG2}`);
     await vai(f, `#/sal/emesso?id=${GAMMA1}&manda=1`, '#sal-ant-manda');
     await f.click('#sal-ant-manda');
     await f.waitForSelector('#sal-invio-annullabile', { timeout: 10000 });

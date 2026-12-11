@@ -26,8 +26,11 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
-import { bloccoInvio, comandoRiga, daInviare, TESTI_INVIO } from './invio.js';
+import {
+  bloccoInvio, comandoRiga, daInviare, statoInvio, TESTI_INVIO,
+} from './invio.js';
 import { importoRiga } from './importi.js';
+import { percorso } from './passi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -426,13 +429,27 @@ export function vistaEmessi(el, ancora, parametri) {
   const filtro = { fornitore: parametri.get('fornitore') || '', cantiere: parametri.get('cantiere') || '' };
   el.innerHTML = `<div class="sal-largo">${schedeSal('emessi')}<div id="sal-corpo" aria-live="polite"></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
-  leggiEDisegna(corpo, 'emessi', ancora, dati => {
+  leggiEDisegna(corpo, 'emessi', ancora, async dati => {
+    // Dalla 0.65.1 (Designer, 11/12/2026 12:15, punto A): lo Storico ha i SAL
+    // partiti. Un SAL non partito che sta in «Da fare» al passo 4 (lo dice il
+    // percorso, letto come in «Da fare») qui non c'è; senza l'elenco, quelli
+    // col conteggio.
+    const elencoDati = await chiama('elenco').catch(() => null);
+    if (!ancora()) return;
+    const nelPercorso = elencoDati ? new Set(percorso(elencoDati, { emessi: dati }).daFare.map(v => v.x && v.x.id).filter(Boolean)) : null;
+    const postaOk = !(dati.posta && dati.posta.letta === false);
+    const inDaFare = x => {
+      const s = dati.invioAttivo && postaOk ? statoInvio(x) : null;
+      if (!s || s.caso === 'inviato') return false;
+      return nelPercorso ? nelPercorso.has(x.id) : Boolean(x.chiaveConteggio);
+    };
+    const tutti = dati.sal.filter(x => !inDaFare(x));
     const valoreDi = c => c || SENZA;
-    const fornitori = [...new Set(dati.sal.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
-    const commesse = [...new Set(dati.sal.map(x => x.commessa))].sort(ordineCantiere);
+    const fornitori = [...new Set(tutti.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
+    const commesse = [...new Set(tutti.map(x => x.commessa))].sort(ordineCantiere);
     const disegna = () => {
-      const sal = dati.sal.filter(x => (!filtro.fornitore || fornitore(x) === filtro.fornitore) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
-      const vuoto = dati.sal.length === 0 ? TESTI.emessiVuoti : TESTI.emessiVuotiFiltri;
+      const sal = tutti.filter(x => (!filtro.fornitore || fornitore(x) === filtro.fornitore) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
+      const vuoto = tutti.length === 0 ? TESTI.emessiVuoti : TESTI.emessiVuotiFiltri;
       corpo.innerHTML = `
         <div class="sal-testa">
           <label class="sal-filtro"><span class="sal-k">Fornitore</span><select id="sal-filtro-fornitore" aria-label="Fornitore">
@@ -442,7 +459,7 @@ export function vistaEmessi(el, ancora, parametri) {
         </div>
         ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
         ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
-        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === dati.sal.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(dati.sal.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
+        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === tutti.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(tutti.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
@@ -462,15 +479,17 @@ export function vistaEmessi(el, ancora, parametri) {
 }
 
 // Con l'invio attivo (chi supervisiona) due parti, nella stessa tabella o
-// lista: «Pronti da inviare» (PDF pronto, mail non partita) e «Emessi» (mail
-// partita), ognuna col suo titolo (DESIGN.md, «SAL da PC, dalla 0.65.0»).
-// Senza l'invio, una parte sola come prima. Con la posta non letta niente
-// «Invia»: tutti stanno fra gli emessi finché non si legge (funzioni, 0.65.0).
+// lista: «Da inviare» e «Emessi» (mail partita), ognuna col suo titolo
+// (DESIGN.md, «SAL da PC, dalla 0.65.0»). Dalla 0.65.1 (Designer, 11/12/2026
+// 12:15, punto A) lo Storico si legge e basta: nessun pulsante; in «Da inviare»
+// restano solo i SAL non partiti che non stanno in «Da fare» (senza conteggio
+// nel percorso), con «▲ Da inviare»; gli altri sono in «Da fare» al passo 4.
+// Senza l'invio, una parte sola come prima. Con la posta non letta tutti stanno
+// fra gli emessi finché non si legge (funzioni, 0.65.0).
 function gruppiEmessi(sal, dati, pc) {
   if (!dati.invioAttivo) return `<section class="sal-scheda">${pc ? tabellaEmessi([[null, sal]], false) : listaEmessi([[null, sal]], false)}</section>`;
   const postaOk = !(dati.posta && dati.posta.letta === false);
-  // Un SAL programmato («Parte domani alle 7») sta fra gli emessi (0.65.1, punto 8).
-  const pronti = postaOk ? sal.filter(daInviare) : [];
+  const pronti = postaOk ? sal.filter(x => daInviare(x) || (statoInvio(x) || {}).caso === 'aperta') : [];
   const inviati = sal.filter(x => !pronti.includes(x));
   const gruppi = [[{ id: 'sal-pronti-da-inviare', titolo: TESTI.prontiDaInviare }, pronti], [{ id: 'sal-emessi-inviati', titolo: TESTI.emessiInviati }, inviati]]
     .filter(([, l]) => l.length);
@@ -488,7 +507,7 @@ function tabellaEmessi(gruppi, invio = false) {
     ${gruppi.map(([g, sal]) => `<tbody${g ? ` id="${g.id}"` : ''}>${g ? `<tr class="sal-parte-emessi"><th scope="rowgroup" colspan="${colonne}">${titoloParte(g, sal.length)}</th></tr>` : ''}${sal.map(x => `<tr data-id="${e(x.id)}">
       <td><a href="${hrefEmesso(x.id)}">${e(fornitore(x))}</a></td><td>${e(cantiere(x.commessa))}</td><td>${e(etichettaSal(x))}</td><td>${e(x.genere || '—')}</td>
       <td class="sal-sec">${e(dataIt(x.data) || '—')}</td><td class="sal-sec">${e(periodo(x) || '—')}</td>
-      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id))}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
+      <td class="sal-num">${e(euro(x.importo))}</td><td class="sal-num">${e(euro(x.credito))}</td><td class="sal-num">${e(euro(x.ritenuta))}</td>${invio ? `<td>${comandoRiga(x, hrefEmesso(x.id), { senzaPulsante: true })}</td>` : ''}</tr>`).join('')}</tbody>`).join('')}</table></div>`;
 }
 
 function listaEmessi(gruppi, invio = false) {
@@ -496,7 +515,7 @@ function listaEmessi(gruppi, invio = false) {
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
       <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
-    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id))}</div></div>` : ''}`).join('')}`).join('')}</div>`;
+    <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id), { senzaPulsante: true })}</div></div>` : ''}`).join('')}`).join('')}</div>`;
 }
 
 export function vistaEmesso(el, ancora, parametri) {
@@ -546,8 +565,10 @@ export function vistaEmesso(el, ancora, parametri) {
 
 // --- Nella scheda del conteggio (§3, «e viceversa») -----------------------------------
 // «Emesso: SAL n. …» per ogni SAL emesso dal conteggio, e le sue righe sospese.
-export function bloccoCollegati(dati) {
-  const emessi = Array.isArray(dati.emessi) ? dati.emessi : [];
+// Dalla 0.65.1 (Designer, 11/12/2026 12:15, decisione 2) «Emesso: …» si vede
+// solo quando il SAL è partito (`conEmessi`); «Righe nel registro» sempre.
+export function bloccoCollegati(dati, { conEmessi = true } = {}) {
+  const emessi = conEmessi && Array.isArray(dati.emessi) ? dati.emessi : [];
   const s = dati.sospese;
   const voci = [
     ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${e(etichettaSal(x))}</span>

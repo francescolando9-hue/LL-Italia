@@ -17,7 +17,9 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi } from './servizio.js';
 import { schedeSal } from './registri.js';
-import { percorso, euroPasso, quandoBozza } from './passi.js';
+import {
+  percorso, euroPasso, quandoBozza, toccaInParole,
+} from './passi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -27,6 +29,8 @@ export const TESTI_DA_FARE = {
   daFare: 'Da fare',
   inCorso: n => `${n} SAL in corso`,
   toccaATe: n => `Tocca a te · ${n}`,
+  // Al telefono l'importo porta l'etichetta (Designer, 11/12/2026 12:15, punto E).
+  daPagare: 'Da pagare',
   tutti: n => `Tutti · ${n}`,
   colonne: ['Fornitore · cantiere', 'A che passo è', 'Tocca a', 'Da pagare', 'Passo successivo'],
   nienteTe: 'Niente che tocchi a te nel SAL.',
@@ -94,6 +98,11 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
     ? `<span class="sal-df-avviso" data-passo-parola="${e(v.parola)}"><span aria-hidden="true">▲</span> ${e(v.avviso)}</span>`
     : `<span class="sal-df-passo">${puntiPasso(v.passo)}<span class="sal-df-parola">${e(v.parola)}</span></span>`);
   const tocca = v => `<span class="sal-df-tocca${v.toccaATe ? ' sal-df-te' : ''}">${e(v.tocca)}</span>`;
+  // Al telefono non c'è la colonna «Tocca a»: la frase intera («Tocca a te»,
+  // «Tocca alle Fatture»), e niente doppione se l'attesa dice già la stessa
+  // cosa (Designer, 11/12/2026 12:15, punto E).
+  const toccaTel = v => `<span class="sal-df-tocca${v.toccaATe ? ' sal-df-te' : ''}">${e(toccaInParole(v.tocca))}</span>`;
+  const comandoTel = v => (!v.azione && v.attesa === toccaInParole(v.tocca) ? '' : comando(v));
 
   const rigaPc = v => `<tr data-sal="${e(v.c.chiave)}" data-passo="${v.passo}" data-tocca-a-te="${v.toccaATe}">
     <td><a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><div class="sal-sec">${e(sotto(v.c))}</div></td>
@@ -101,7 +110,7 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
     <td class="sal-num"><b>${e(euroPasso(v.daPagare))}</b></td><td class="sal-df-comando">${comando(v)}</td></tr>`;
   const rigaTel = v => `<article class="sal-df-voce" data-sal="${e(v.c.chiave)}" data-passo="${v.passo}" data-tocca-a-te="${v.toccaATe}">
     <a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><span class="sal-sec">${e(sotto(v.c))}</span>
-    ${passoHtml(v)}${tocca(v)}<b class="sal-df-importo">${e(euroPasso(v.daPagare))}</b><div class="sal-df-comando">${comando(v)}</div></article>`;
+    ${passoHtml(v)}${toccaTel(v)}<span class="sal-df-importo"><span class="sal-sec">${e(TESTI_DA_FARE.daPagare)}</span> <b>${e(euroPasso(v.daPagare))}</b></span>${comandoTel(v) ? `<div class="sal-df-comando">${comandoTel(v)}</div>` : ''}</article>`;
 
   const sistemareHtml = p => {
     if (!p.sistemare.length) return '';
@@ -111,7 +120,7 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
       ? `<tr data-sistemare="${e(v.c.chiave)}"><td><a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><div class="sal-sec">${e(del(v))}</div></td>
         <td><span class="sal-df-motivo" data-motivo title="${e(String(v.c.motivoStato || '').trim())}">${e(v.motivo)}</span></td><td>${tocca(v)}</td><td class="sal-num">—</td><td class="sal-df-comando">${azione(v)}</td></tr>`
       : `<article class="sal-df-voce" data-sistemare="${e(v.c.chiave)}"><a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><span class="sal-sec">${e(del(v))}</span>
-        <span class="sal-df-motivo" data-motivo>${e(v.motivo)}</span>${tocca(v)}<div class="sal-df-comando">${azione(v)}</div></article>`)).join('');
+        <span class="sal-df-motivo" data-motivo>${e(v.motivo)}</span>${toccaTel(v)}${comandoTel(v) ? `<div class="sal-df-comando">${azione(v)}</div>` : ''}</article>`)).join('');
     return `<section class="sal-scheda sal-df-sezione" id="sal-da-sistemare" aria-labelledby="sal-da-sistemare-titolo">
       <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-da-sistemare-titolo">${e(TESTI_DA_FARE.sistemare)} <span class="sal-df-conta">· ${e(TESTI_DA_FARE.sistemareSpiega(p.sistemare.length))}</span></h2></div>
       ${pc ? `<div class="sal-tabella-scorre"><table class="sal-tabella sal-df-tabella">${colonne()}<tbody>${righe}</tbody></table></div>` : `<div class="sal-df-lista">${righe}</div>`}</section>`;

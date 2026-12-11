@@ -23,13 +23,15 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { registrato } from '../../core/accesso.js';
 import {
-  chiama, fraseDi, FRASE_DECISIONE_SPENTA, MOTIVI_BOZZA,
+  chiama, fraseDi, MOTIVI_BOZZA,
 } from './servizio.js';
 import {
   colonnaPdf, collegaCopia, collegaApriPdf, bloccoCollegati, bottoneCopia, percorsoIntero,
 } from './registri.js';
 import { bloccoInvio, inviatoIl } from './invio.js';
-import { bloccoDocumenti, faseAttivitaDi, TESTI_CENTRO } from './centro.js';
+import {
+  bloccoDocumenti, faseAttivitaDi, ritenutaEDaPagare, TESTI_CENTRO,
+} from './centro.js';
 import { nostroSal } from './nostro.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import {
@@ -53,8 +55,12 @@ export const TESTI_PAGINA = {
   briciole: 'SAL',
   daFare: 'Da fare',
   storico: 'Storico',
+  // «Da pagare, con le decisioni di oggi» solo ai passi 1 e 2; dal passo 3,
+  // quando il PDF c'è, le parole e i numeri del PDF (Designer, 11/12/2026
+  // 12:15, punto B): «Importo del SAL» e sotto ritenuta e da pagare.
   daPagare: 'Da pagare, con le decisioni di oggi',
   daPagareFatto: 'Da pagare',
+  importoDelSal: 'Importo del SAL',
   periodo: p => `periodo ${p}`,
   arrivato: d => `arrivato il ${d}`,
   tocca: chi => (chi === TESTI_PASSI.te ? 'tocca a te' : `tocca a ${chi}`),
@@ -68,7 +74,6 @@ export const TESTI_PAGINA = {
   escluse: l => (l.length === 1 ? `Esclusa la riga ${l[0].n}: ${l[0].perche}.` : `Escluse le righe ${l.map(x => `${x.n} (${x.perche})`).join(', ')}.`),
   percheLavorazione: 'lavorazione non trovata',
   percheMese: 'mese del contributo già pagato',
-  piede: 'Con «Tutte» si vedono anche le righe che tornano; ogni riga si apre qui, in un posto solo.',
   nessunaDaVerificare: 'Nessuna riga da verificare: con «Tutte» le vedi tutte.',
   senzaRighe: 'Questo conteggio non ha righe.',
   // La barra fissa.
@@ -96,7 +101,6 @@ export const TESTI_PAGINA = {
   lavorazioneDaScegliere: 'La lavorazione la sceglie il Responsabile delle Fatture: la riga si decide dopo.',
   nelRegistro: 'Questa riga è nel registro: si decide in Storico › Righe del registro.',
   ultimaDecisione: 'Ultima decisione',
-  nonDecisa: 'Non ancora decisa.',
   storia: n => `Storico (${n})`,
   // I passi fatti, nella fascia.
   fattoIl: d => `il ${d}`,
@@ -104,7 +108,8 @@ export const TESTI_PAGINA = {
   // Al passo 4.
   bozzaCheParte: 'La bozza che parte',
   bozzaCheParteSotto: n => `SAL n. ${n} in PDF`,
-  bozzaSenzaAnteprima: 'Il PDF si vede qui dentro dopo l\'invio, come è partito al fornitore. Ora si apre da Esplora file.',
+  // Designer, 11/12/2026 12:15, decisione 3.
+  bozzaSenzaAnteprima: 'Per ora si apre da Esplora file: qui si vede dopo l\'invio.',
   invio: 'Invio',
   senzaEmesso: 'Il SAL non è ancora fra gli emessi: «Invia al fornitore» arriva quando il giro lo registra.',
   // Fuori dal percorso.
@@ -120,6 +125,9 @@ const ok = n => typeof n === 'number' && Number.isFinite(n);
 const fornitore = c => c.fornitore || 'Fornitore non indicato';
 const maiuscola = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
+// «SAL › Da fare › Fornitore …»: un separatore solo, senza spazi doppi (punto F).
+const briciole = (dove, hrefDove, nome) => [`<a href="${ROTTA}">${e(TESTI_PAGINA.briciole)}</a>`, `<a href="${hrefDove}">${e(dove)}</a>`, nome ? `<span>${e(nome)}</span>` : '']
+  .filter(Boolean).join('<span class="sal-briciole-segno" aria-hidden="true">›</span>');
 
 // Le righe da verificare: gialle o rosse (come le vede l'app) non ancora
 // decise; una «Da rivedere» della storia va decisa di nuovo.
@@ -165,7 +173,13 @@ export function conteggioDallaScheda(dati) {
 export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams()) {
   const pc = a.pc;
   const chiesto = n => (parametri && parametri.get ? parametri.get(n) : null);
-  el.innerHTML = `<div class="sal-largo sal-pagina"><div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
+  // In testa (Designer, 11/12/2026 12:15, decisione 1): «‹ Indietro» della
+  // shell e, sulla stessa riga, le briciole; sotto il titolo grande del SAL. Il
+  // titolo è un `titolo-pagina`: la shell non aggiunge «SAL».
+  el.classList.add('sal-vista-pagina');
+  el.innerHTML = `<div class="sal-largo sal-pagina"><nav class="sal-briciole" id="sal-briciole" aria-label="Dove sei">${briciole(TESTI_PAGINA.daFare, ROTTA, '')}</nav>
+    <h1 class="titolo-pagina sal-titolo-pagina sal-titolo" id="sal-titolo"></h1>
+    <div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
   const corpo = el.querySelector('#sal-corpo');
   let dati = null;
   let emessi = null;
@@ -300,19 +314,20 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         ${progetto}</div></div>`;
   };
   // I tre pulsanti della riga. Con le decisioni spente (SAL_DECISIONI_IMPORTO)
-  // «Pago il riferimento» e «Non la pago» si vedono spenti, con la frase.
+  // c'è solo «Pago il dichiarato · importo»: niente pulsanti spenti né frase
+  // che li spiega (Designer, 11/12/2026 12:15, decisione 4); quando la scelta
+  // arriva, arrivano i pulsanti.
   const pulsanti = r => {
     const attive = dati.decisioniImporto === true;
     const presa = decisioneDi(r);
-    const b = (pagamento, testo, classe, spento = false) => `<button type="button" class="btn ${classe} sal-paga${presa === pagamento ? ' sal-paga-scelta' : ''}" data-pagamento="${pagamento}"${presa === pagamento ? ' aria-pressed="true"' : ''}${spento ? ' disabled aria-describedby="sal-spenta-' + r.n + '"' : ''}>${presa === pagamento ? '<span aria-hidden="true">✓ </span>' : ''}${e(testo)}</button>`;
+    const b = (pagamento, testo, classe) => `<button type="button" class="btn ${classe} sal-paga${presa === pagamento ? ' sal-paga-scelta' : ''}" data-pagamento="${pagamento}"${presa === pagamento ? ' aria-pressed="true"' : ''}>${presa === pagamento ? '<span aria-hidden="true">✓ </span>' : ''}${e(testo)}</button>`;
     const dich = importoDichiarato(r);
     const rif = importoRiferimento(r);
     return `<p class="sal-cosa-paghi">${e(TESTI_PAGINA.cosaPaghi)}</p>
       <div class="gruppo-pulsanti sal-azioni sal-pagamenti" role="group" aria-label="Cosa paghi per la riga ${r.n}">
         ${b('dichiarato', TESTI_IMPORTI.pagoDichiarato(euroImporto(dich ?? rif)), 'btn-secondario')}
-        ${haRiferimento(r) ? b('riferimento', TESTI_IMPORTI.pagoRiferimento(euroImporto(rif)), 'btn-secondario', !attive) : ''}
-        ${b('rimandata', TESTI_IMPORTI.nonPago, 'btn-secondario sal-paga-no', !attive)}</div>
-      ${attive ? '' : `<p class="sal-sec sal-decisione-spenta" id="sal-spenta-${r.n}" data-decisione-spenta>${e(FRASE_DECISIONE_SPENTA)}</p>`}
+        ${attive && haRiferimento(r) ? b('riferimento', TESTI_IMPORTI.pagoRiferimento(euroImporto(rif)), 'btn-secondario') : ''}
+        ${attive ? b('rimandata', TESTI_IMPORTI.nonPago, 'btn-secondario sal-paga-no') : ''}</div>
       <label class="sal-sec" for="sal-nota-${r.n}">${e(TESTI_PAGINA.nota)}</label>
       <textarea class="sal-nota" id="sal-nota-${r.n}" maxlength="500"></textarea>`;
   };
@@ -330,7 +345,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       <p class="sal-sec sal-meta-riga" data-meta-riga>Fase: ${r.fase ? e(r.fase) : '—'} · Attività: ${r.attivita ? e(r.attivita) : '—'} · Lavorazione: ${!r.lavorazione || r.lavorazione === 'N/D' ? '<span class="sal-sec">da confermare</span>' : e(r.lavorazione)} · ${r.posizione ? `Posizione: ${e(r.posizione)}` : 'Posizione non indicata'}</p>
       ${r.motivoEsito && esitoVisto(r) === 'Verde' ? `<p class="sal-sec" data-motivo-giro>${e(TESTI_PAGINA.motivoGiro)}: ${e(a.motivoInParole(r.motivoEsito))}</p>` : ''}
       ${confronti(r)}
-      <div class="sal-validazione" data-validazione>${v ? `${e(TESTI_PAGINA.ultimaDecisione)}: <b>${e(laTuaDecisione(r).testo)}</b> · ${e(v.persona)}${v.mia ? ' (tu)' : ''} · ${e(a.dataOraIt(v.quando))}${v.nota ? `<div>«${e(v.nota)}»</div>` : ''}` : `<span class="sal-sec">${e(TESTI_PAGINA.nonDecisa)}</span>`}</div>
+      ${v ? `<div class="sal-validazione" data-validazione>${e(TESTI_PAGINA.ultimaDecisione)}: <b>${e(laTuaDecisione(r).testo)}</b> · ${e(v.persona)}${v.mia ? ' (tu)' : ''} · ${e(a.dataOraIt(v.quando))}${v.nota ? `<div>«${e(v.nota)}»</div>` : ''}</div>` : ''}
       ${storico}${comandi}</div>`;
   };
   const rigaHtml = (r, q) => {
@@ -364,8 +379,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       <div class="sal-rt" id="sal-righe-elenco" data-filtro="${stato.filtro}">
         ${daVer.map(r => rigaHtml(r, q)).join('')}${vuoto}
         ${vaBene}
-        ${stato.filtro === 'tutte' ? resto.map(r => rigaHtml(r, q)).join('') : ''}</div>
-      <p class="sal-sec sal-pad sal-rt-piede">${e(TESTI_PAGINA.piede)}</p></section>`;
+        ${stato.filtro === 'tutte' ? resto.map(r => rigaHtml(r, q)).join('') : ''}</div></section>`;
   };
 
   // --- La barra fissa ---------------------------------------------------------------------
@@ -411,7 +425,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         <p class="sal-sec" id="sal-bozza-senza-anteprima">${e(percorso ? TESTI_PAGINA.bozzaSenzaAnteprima : TESTI_CENTRO.nonCreatoPasso3)}</p>
         ${x ? '' : `<p class="sal-sec" id="sal-senza-emesso">${e(TESTI_PAGINA.senzaEmesso)}</p>`}</div></section>`;
   };
-  const invioHtml = q => (q.x && q.x.invio && (q.passo === 4 || q.passo === 5)
+  // Il riquadro «Invio» solo al passo 4. Da partito (Designer, 11/12/2026
+  // 12:15, punto G) la pagina dice «✓ Inviato il …» e la mail sta fra i
+  // Documenti: «Invia di nuovo», secondario e con l'anteprima che chiede
+  // conferma, resta nella scheda del SAL emesso (Storico › Emessi).
+  const invioHtml = q => (q.x && q.x.invio && q.passo === 4
     ? `<section class="sal-scheda sal-pad" id="sal-invio" aria-live="polite" aria-label="${e(TESTI_PAGINA.invio)}"></section>` : '');
 
   const bloccoGiri = (sv, lavorabile) => {
@@ -469,26 +487,33 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const dove = q.p.dove === 'storico' ? TESTI_PAGINA.storico : TESTI_PAGINA.daFare;
     const sotto = [periodo ? TESTI_PAGINA.periodo(periodo) : '', c.arrivato ? TESTI_PAGINA.arrivato(a.dataIt(c.arrivato)) : '', q.p.dove === 'dafare' && q.p.tocca ? TESTI_PAGINA.tocca(q.p.tocca) : '']
       .filter(Boolean).join(' · ');
-    const fatto = q.passo >= 4;
+    // «Da pagare, con le decisioni di oggi» ai passi 1 e 2; dal passo 3 «Da
+    // pagare» e, col PDF, «Importo del SAL» con ritenuta e da pagare del PDF.
+    const fatto = q.passo >= 3;
+    const conPdf = fatto && q.x && q.x.pdf && ok(q.x.importo);
     const totale = totaleDelSal(dati.righe);
+    const etichetta = conPdf ? TESTI_PAGINA.importoDelSal : fatto ? TESTI_PAGINA.daPagareFatto : TESTI_PAGINA.daPagare;
+    const sottoTotale = conPdf ? ritenutaEDaPagare(q.x, a.euro) : fatto ? TESTI_IMPORTI.riassunto(contaDecisioni(dati.righe)) : sotto;
     const partito = q.passo === 5 && q.x && q.x.invio ? `<p class="sal-esito-testo sal-inviato" id="sal-inviato"><span class="sal-invio-spunta" aria-hidden="true">✓</span> ${e(inviatoIl(q.x.invio.inviatoIl))}</p>` : '';
     const testa = `<section class="sal-scheda sal-pad sal-pagina-testa" aria-labelledby="sal-titolo">
       ${q.p.dove === 'sistemare' ? '' : fascia(q)}
       ${avvisoTestata(c, dati.righe)}
       ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
-      <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec">${e(fatto ? TESTI_PAGINA.daPagareFatto : TESTI_PAGINA.daPagare)}</span>
-        <b class="sal-totale-cifra" id="sal-da-pagare">${e(euroPasso(totale))}</b></div>
-        <span class="sal-sec sal-totale-sotto" id="sal-totale-sotto">${e(fatto ? TESTI_IMPORTI.riassunto(contaDecisioni(dati.righe)) : sotto)}</span></div>
+      <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec" id="sal-totale-nome">${e(etichetta)}</span>
+        <b class="sal-totale-cifra" id="sal-da-pagare">${e(euroPasso(conPdf ? q.x.importo : totale))}</b></div>
+        <span class="sal-sec sal-totale-sotto" id="sal-totale-sotto">${e(sottoTotale)}</span></div>
       ${partito}</section>`;
+    // Decisione 2 del Designer (11/12/2026 12:15): «Girato a» e «Gira a…» solo ai
+    // passi 1 e 2; «Emesso: SAL n. …» solo da partito; «Righe nel registro» sempre.
     const destra = `${pc ? invioHtml(q) : ''}${pc ? colonnaPdf() : ''}
       ${bloccoDocumenti({
     c: dati.conteggio, x: q.x, pc, euro: a.euro, dataIt: a.dataIt,
   })}
-      ${bloccoGiri(sv, lavorabile)}
-      ${bloccoCollegati(dati)}`;
+      ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
+      ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
+    el.querySelector('#sal-briciole').innerHTML = briciole(dove, q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA, fornitore(c));
+    el.querySelector('#sal-titolo').textContent = titolo;
     corpo.innerHTML = `
-      <nav class="sal-briciole" aria-label="Dove sei"><a href="${ROTTA}">${e(TESTI_PAGINA.briciole)}</a> › <a href="${q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA}">${e(dove)}</a> › <span>${e(fornitore(c))}</span></nav>
-      <h1 class="titolo-pagina sal-titolo-pagina sal-titolo" id="sal-titolo">${e(titolo)}</h1>
       ${stato.esito}
       <div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}">
         <div class="sal-pagina-sinistra">

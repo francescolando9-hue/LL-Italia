@@ -113,7 +113,10 @@ const PERSONE = [
   { nome: 'Operaio Due', ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve'] },
 ];
 
-async function creaBanco({ porta = PORTA } = {}) {
+// `decisioniImporto` (dalla 0.65.1): l'impostazione SAL_DECISIONI_IMPORTO,
+// spenta come in esercizio; il collaudo 80 la accende per misurare i tre
+// pulsanti della decisione, che con l'impostazione spenta non ci sono.
+async function creaBanco({ porta = PORTA, decisioniImporto = false } = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
   const app = await avviaStaticoSostituito(porta, flowIndirizzo);
@@ -157,7 +160,10 @@ async function creaBanco({ porta = PORTA } = {}) {
     liste: creaListeMagazzino({ sito, chiama: creaListeMagazzinoFinte({ dati: datiInventati({ commesse: ['CED', 'DUN2'] }) }).chiama, attendi: async () => {} }),
     token: TOKEN,
   });
-  const sal = creaSal({ identita, liste: creaListeSal({ sito, chiama: creaListeSalFinte({ dati: giro(datiSalInventati(), sostituisci) }).chiama }), token: TOKEN });
+  // Con le decisioni accese la lista finta ha anche la colonna `Pagamento`.
+  const finteSal = creaListeSalFinte({ dati: giro(datiSalInventati(), sostituisci) });
+  finteSal.stato.pagamento = decisioniImporto;
+  const sal = creaSal({ identita, liste: creaListeSal({ sito, chiama: finteSal.chiama, decisioniImporto }), token: TOKEN });
   const persone = await identita.elencoPersone();
   const idDi = nome => persone.find(p => p.nome === nome).id;
 

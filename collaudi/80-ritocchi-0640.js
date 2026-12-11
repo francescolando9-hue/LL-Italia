@@ -62,7 +62,9 @@ module.exports = {
   nome: 'Ritocchi 0.64.0: pulsanti affiancati uguali, fattura senza doppione, quadratino, nomi della Gestione, bolla ↔ ordine',
 
   async esegui({ browser, registro, aiuto }) {
-    const banco = await creaBanco({ porta: PORTA });
+    // Con le decisioni dell'importo accese: i tre pulsanti della riga del SAL
+    // (spenta, dall'11/12/2026 c'è solo «Pago il dichiarato»).
+    const banco = await creaBanco({ porta: PORTA, decisioniImporto: true });
     const base = banco.app.indirizzo;
     const tutti = [];
     const nuovo = async (opzioni, tema = 'chiaro') => {

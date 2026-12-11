@@ -6,6 +6,10 @@
 //   - l'ora del passo 3, all'ora italiana: 7:00 e 20:45 «Pronta entro un quarto
 //     d'ora»; 20:46 e 23:00 «Pronta domani alle 7»; 6:59 «Pronta alle 7»; anche
 //     d'estate (ora legale) e d'inverno;
+//   - N2 (prova d'uso dell'11/12): una richiesta più vecchia del primo giro
+//     utile (più 10 minuti) dice «Chiesta il GG/MM alle hh:mm: il giro non l'ha
+//     ancora presa», mai «entro un quarto d'ora»; una già «Presa» no; in orario
+//     e recente, fuori orario e prima delle 7 come prima;
 //   - il passo: Arrivato 1 (tocca al giro); Verificato con 2 da decidere 1
 //     (tocca a te); tutte decise 2 con «Approva · 2.630,00 €» per chi supervisiona
 //     e «Tocca a chi supervisiona» per gli altri; nessuna da pagare 2 con
@@ -20,7 +24,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  quandoBozza, passoDi, percorso, perTe, TESTI_PASSI, elencoNumeri,
+  quandoBozza, quandoParte, fraseParte, casoDelGiro, toccaInParole, passoDi, percorso, perTe, TESTI_PASSI, elencoNumeri,
 } from '../../modules/sal/passi.js';
 import {
   importoRiga, totaleDelSal, rigaPagata, contaDecisioni, decisioneDi, haRiferimento,
@@ -45,6 +49,56 @@ test('passo 3: l\'ora della bozza all\'ora italiana', () => {
   assert.equal(TESTI_PASSI.prontaDomani, 'Pronta domani alle 7');
   assert.equal(elencoNumeri([2, 5]), '2 e 5');
   assert.equal(elencoNumeri([2, 3, 5]), '2, 3 e 5');
+});
+
+// Prova d'uso N2 (11/12/2026): la frase dipende anche dall'età della richiesta.
+test('N2: le frasi sui tempi guardano anche quando è stata chiesta', () => {
+  const iso = t => new Date(t).toISOString();
+  const ritardo = 'Chiesta il 11/12 alle 10:05: il giro non l\'ha ancora presa';
+  // In orario e recente: la promessa resta.
+  assert.equal(casoDelGiro(iso(roma(12, 11, 10, 5)), roma(12, 11, 10, 12)), 'presto');
+  assert.equal(quandoBozza(roma(12, 11, 10, 12), iso(roma(12, 11, 10, 5))), TESTI_PASSI.prontaPresto);
+  assert.equal(fraseParte(roma(12, 11, 10, 12), { richiesta: iso(roma(12, 11, 10, 5)), stato: 'Nuova' }), 'Parte entro un quarto d\'ora');
+  // In orario e vecchia: il giro delle 10:15 (più il margine) è passato.
+  assert.equal(casoDelGiro(iso(roma(12, 11, 10, 5)), roma(12, 11, 10, 25)), 'presto', 'entro il margine');
+  assert.equal(casoDelGiro(iso(roma(12, 11, 10, 5)), roma(12, 11, 10, 26)), 'ritardo');
+  assert.equal(quandoBozza(roma(12, 11, 10, 40), iso(roma(12, 11, 10, 5))), ritardo);
+  assert.equal(fraseParte(roma(12, 11, 10, 40), { richiesta: iso(roma(12, 11, 10, 5)), stato: 'Nuova' }), ritardo);
+  assert.equal(TESTI_PASSI.giroInRitardo('11/12', '10:05'), ritardo);
+  // Già presa dal giro: non è in ritardo.
+  assert.equal(fraseParte(roma(12, 11, 10, 40), { richiesta: iso(roma(12, 11, 10, 5)), stato: 'Presa' }), 'Parte entro un quarto d\'ora');
+  // Fuori orario: chiesta alle 22, alle 23:30 «domani alle 7».
+  assert.equal(quandoBozza(roma(12, 11, 23, 30), iso(roma(12, 11, 22, 0))), TESTI_PASSI.prontaDomani);
+  assert.equal(fraseParte(roma(12, 11, 23, 30), { richiesta: iso(roma(12, 11, 22, 0)) }), 'Parte domani alle 7');
+  // Prima delle 7: chiesta ieri sera o stanotte, alle 6:30 «alle 7»; alle 7:30 è in ritardo.
+  assert.equal(quandoBozza(roma(12, 12, 6, 30), iso(roma(12, 11, 22, 0))), TESTI_PASSI.prontaAlle7);
+  assert.equal(fraseParte(roma(12, 12, 6, 30), { richiesta: iso(roma(12, 12, 5, 0)) }), 'Parte alle 7');
+  assert.equal(casoDelGiro(iso(roma(12, 12, 5, 0)), roma(12, 12, 7, 30)), 'ritardo');
+  // Ieri: mai «entro un quarto d'ora».
+  assert.equal(fraseParte(roma(12, 12, 12, 0), { richiesta: iso(roma(12, 11, 15, 0)), stato: 'Nuova' }), 'Chiesta il 11/12 alle 15:00: il giro non l\'ha ancora presa');
+  assert.equal(quandoBozza(roma(12, 12, 12, 0), iso(roma(12, 11, 22, 0))), 'Chiesta il 11/12 alle 22:00: il giro non l\'ha ancora presa');
+  // D'estate (ora legale) lo stesso.
+  assert.equal(quandoBozza(roma(7, 15, 10, 40), iso(roma(7, 15, 10, 5))), 'Chiesta il 15/07 alle 10:05: il giro non l\'ha ancora presa');
+  // Senza ora della richiesta (appena scritta) come prima.
+  assert.equal(quandoParte(roma(12, 11, 20, 59)), 'entro un quarto d\'ora');
+  assert.equal(quandoParte(roma(12, 11, 21, 0)), 'domani alle 7');
+  // Nel passo: una mail programmata ieri, il giro non l'ha presa.
+  const base = campi => ({
+    chiave: 'Conteggio di prova|Cantiere di prova', fornitore: 'Fornitore Delta Prova', stato: 'Verificato', totale: 6, validate: 0, daDecidere: 2, girati: [], ...campi,
+  });
+  const c = base({ stato: 'Emesso' });
+  const emessi = {
+    invioAttivo: true,
+    sal: [{
+      id: 'SAL di prova', chiaveConteggio: c.chiave, importo: 10, pdf: 'Cartella di prova/sal.pdf', invio: { a: 'ufficio@prova.invalid', richiesta: { aperta: true, stato: 'Nuova', richiesta: iso(roma(12, 11, 15, 0)) } },
+    }],
+  };
+  const p = passoDi(c, { sv: true, emessi, adesso: roma(12, 12, 12, 0) });
+  assert.deepEqual([p.passo, p.attesa, p.tocca], [4, 'Chiesta il 11/12 alle 15:00: il giro non l\'ha ancora presa', TESTI_PASSI.giro]);
+  const b = passoDi(base({ nonDecise: 0, richiesta: { tipo: 'PreparaBozza', stato: 'Nuova', richiesta: iso(roma(12, 11, 15, 0)) } }), { sv: true, adesso: roma(12, 12, 12, 0) });
+  assert.deepEqual([b.passo, b.attesa], [3, 'Chiesta il 11/12 alle 15:00: il giro non l\'ha ancora presa']);
+  // «Tocca a» per intero (al telefono).
+  assert.deepEqual(['Te', 'Fatture', 'Persona Prova'].map(toccaInParole), ['Tocca a te', 'Tocca alle Fatture', 'Tocca a Persona Prova']);
 });
 
 const base = campi => ({

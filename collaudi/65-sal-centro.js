@@ -74,7 +74,7 @@
 //      decisione» (in chiaro verde pieno con la scritta bianca, in scuro verde
 //      con la scritta scura); il pulsante non scelto e acceso col fondo della
 //      scheda (riga 1 di Beta); con SAL_DECISIONI_IMPORTO spenta «Pago il
-//      riferimento» e «Non la pago» sono spenti, col loro fondo.
+//      riferimento» e «Non la pago» non ci sono (dall'11/12/2026 12:15).
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -297,8 +297,9 @@ module.exports = {
     const prima = validazioni().length;
     // «Non va bene» e «Da rivedere» non si offrono più (Francesco, 11/12/2026): i tre «Pago …».
     const comandi3 = await f.$$eval('#sal-riga-3 .sal-paga', x => x.map(b => b.dataset.pagamento).join(','));
-    registro.controlla('riga 3: «Pago il dichiarato», «Pago il riferimento», «Non la pago in questo SAL»; niente «Non va bene» né «Da rivedere»',
-      comandi3 === 'dichiarato,riferimento,rimandata' && !/Non va bene|Da rivedere/.test(await testo(f, '#sal-riga-3 .sal-pagamenti')), comandi3);
+    // Con SAL_DECISIONI_IMPORTO spenta solo «Pago il dichiarato» (Designer, 11/12/2026 12:15, decisione 4).
+    registro.controlla('riga 3: solo «Pago il dichiarato» (impostazione spenta); niente «Non va bene» né «Da rivedere»',
+      comandi3 === 'dichiarato' && !/Non va bene|Da rivedere/.test(await testo(f, '#sal-riga-3 .sal-pagamenti')), comandi3);
     await f.fill('#sal-nota-3', 'Chiedere la misura al fornitore');
     await f.click('#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]');
     await f.click('#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]').catch(() => {});
@@ -461,9 +462,10 @@ module.exports = {
       Boolean(c1 && c1.scelta && c1.quadro) && c1.scelta.fondo === rgb(c1.bordoAzione) && c1.scelta.testo === rgb(c1.pagina) && c1.scelta.testo !== 'rgb(255, 255, 255)'
       && c1.quadro.fondo === rgb(c1.ok) && c1.quadro.testo !== 'rgb(255, 255, 255)', JSON.stringify(c1));
     // Con l'impostazione SAL_DECISIONI_IMPORTO spenta (come oggi) «Pago il
-    // riferimento» e «Non la pago» sono spenti: col fondo dei pulsanti spenti.
-    registro.controlla('riga 5: «Pago il riferimento» e «Non la pago in questo SAL» spenti (impostazione spenta)',
-      (await f.$$eval('#sal-riga-5 .sal-paga:not(.sal-paga-scelta)', bb => bb.map(b => `${b.dataset.pagamento}:${b.disabled}`).join(','))) === 'riferimento:true,rimandata:true');
+    // riferimento» e «Non la pago» non ci sono, nemmeno spenti (Designer,
+    // 11/12/2026 12:15, decisione 4).
+    registro.controlla('riga 5: niente «Pago il riferimento» né «Non la pago in questo SAL» (impostazione spenta)',
+      (await f.$$eval('#sal-riga-5 .sal-paga:not(.sal-paga-scelta), #sal-riga-5 .sal-paga[disabled]', bb => bb.length)) === 0);
     // Il pulsante non scelto e acceso resta contornato, col fondo della scheda, nei
     // due temi: la riga 1 di Beta, non ancora decisa.
     await vai(F, scheda(CHIAVE_B), '.sal-rt-riga, #sal-niente-da-verificare');

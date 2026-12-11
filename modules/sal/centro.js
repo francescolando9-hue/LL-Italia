@@ -62,12 +62,17 @@ export const cantiereDi = c => (c ? etichettaCantiere(c) || c : 'Cantiere non in
 // Le cifre nell'ordine in cui si calcolano (Designer, 10/12/2026): importo del
 // SAL, ritenuta, da pagare (Credito). Un numero vuoto non si scrive, mai uno
 // zero al suo posto (SAL non nati dal modello; area SAL, 10/12).
+const numero = v => typeof v === 'number' && Number.isFinite(v);
+// Ogni voce resta intera (spazi che non vanno a capo): si va a capo solo al «·».
+const cifre = voci => voci.filter(Boolean).map(t => t.replace(/ /g, ' ')).join(' · ');
+const vociDopoImporto = (x, euro) => [numero(x.ritenuta) ? `ritenuta ${euro(x.ritenuta)}` : '', numero(x.credito) ? `da pagare ${euro(x.credito)}` : ''];
 export function numeriCertificato(x, euro) {
-  const n = v => typeof v === 'number' && Number.isFinite(v);
-  return [n(x.importo) ? `importo del SAL ${euro(x.importo)}` : '', n(x.ritenuta) ? `ritenuta ${euro(x.ritenuta)}` : '', n(x.credito) ? `da pagare ${euro(x.credito)}` : '']
-    // Ogni voce resta intera (spazi che non vanno a capo): si va a capo solo al «·».
-    .filter(Boolean).map(t => t.replace(/ /g, ' ')).join(' · ');
+  return cifre([numero(x.importo) ? `importo del SAL ${euro(x.importo)}` : '', ...vociDopoImporto(x, euro)]);
 }
+// «ritenuta 19,70 € · da pagare 374,30 €»: sotto «Importo del SAL» nella testa
+// della pagina, dal passo 3 col PDF (Designer, 11/12/2026 12:15, punto B), gli
+// stessi numeri del certificato.
+export const ritenutaEDaPagare = (x, euro) => cifre(vociDopoImporto(x, euro));
 // «Cantiere › Magazzino › Contributo magazzino»: fase, attività e, se c'è,
 // lavorazione, come le scrive il giro (punto 1, 10/12/2026). Vuoto se il giro
 // non ha assegnato niente.

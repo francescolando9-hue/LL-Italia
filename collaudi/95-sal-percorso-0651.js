@@ -212,12 +212,24 @@ module.exports = {
     const filtroRighe = spazi(await testo(f, '[data-filtro-righe="verifica"]'));
     const righeViste = await f.$$eval('#sal-righe-elenco .sal-rt-riga', x => x.map(r => r.dataset.riga).join(','));
     registro.controlla('«✓ Solo da verificare · 2»: le righe 3 e 5', filtroRighe === '✓ Solo da verificare · 2' && righeViste === '3,5', `${filtroRighe} | ${righeViste}`);
-    const riferimento = await f.$eval('#sal-riga-3 .sal-paga[data-pagamento="riferimento"]', b => b.disabled).catch(() => null);
-    const rimandata = await f.$eval('#sal-riga-3 .sal-paga[data-pagamento="rimandata"]', b => b.disabled).catch(() => null);
-    const spenta = spazi(await testo(f, '#sal-riga-3 [data-decisione-spenta]'));
-    registro.controlla('impostazione spenta: «riferimento» e «non la pago» spenti, con la frase', riferimento === true && rimandata === true && spenta.length > 10, `${riferimento} ${rimandata} | ${spenta}`);
-    const comandi3 = await f.$$eval('#sal-riga-3 .sal-paga', x => x.map(b => b.innerText.trim()));
-    registro.controlla('tre pulsanti per la riga', comandi3.length === 3, comandi3.join(' | '));
+    // Decisione 4 del Designer (11/12/2026 12:15): con l'impostazione spenta
+    // solo «Pago il dichiarato · importo», niente pulsanti spenti né frase.
+    const comandi3 = await f.$$eval('#sal-riga-3 .sal-paga', x => x.map(b => `${b.dataset.pagamento}:${b.disabled}`));
+    const spenta = await f.$('#sal-riga-3 [data-decisione-spenta], #sal-riga-3 .sal-paga[disabled]');
+    registro.controlla('impostazione spenta: solo «Pago il dichiarato», nessun pulsante spento né frase', comandi3.join(',') === 'dichiarato:false' && !spenta, comandi3.join(' | '));
+    const nonDecisa = await f.$eval('#sal-riga-3', r => (r.innerText.match(/non ancora decisa/gi) || []).length).catch(() => -1);
+    registro.controlla('«Non ancora decisa» una volta sola, nella riga (punto D)', nonDecisa === 1, String(nonDecisa));
+    const testaPagina = await f.evaluate(() => {
+      const v = document.querySelector('#vista');
+      const titoli = [...v.querySelectorAll('.titolo-pagina')].map(h => h.innerText.trim());
+      const ind = v.querySelector('#indietro');
+      const bri = v.querySelector('.sal-briciole');
+      const ri = ind && ind.getBoundingClientRect(); const rb = bri && bri.getBoundingClientRect();
+      return { titoli, stessaRiga: Boolean(ri && rb) && Math.abs((ri.top + ri.bottom) / 2 - (rb.top + rb.bottom) / 2) < 12 && rb.left > ri.right, piede: /Con «Tutte» si vedono/.test(v.innerText) };
+    });
+    registro.controlla('niente titolo «SAL» della shell; «Indietro» e le briciole sulla stessa riga; niente frase sotto i filtri (decisione 1, punto C)',
+      testaPagina.titoli.length === 1 && testaPagina.titoli[0] !== 'SAL' && testaPagina.stessaRiga && !testaPagina.piede, JSON.stringify(testaPagina));
+    registro.controlla('«Girato a» al passo 1', Boolean(await f.$('#sal-giri')));
     for (const n of [3, 5]) {
       await f.click(`#sal-riga-${n} .sal-paga[data-pagamento="dichiarato"]`);
       await attendi(f, k => /Riga \d/.test((document.querySelector('#sal-esito') || {}).innerText || '') && !document.querySelector(`#sal-riga-${k} .sal-paga[data-pagamento="dichiarato"][disabled]`), n);
@@ -287,6 +299,13 @@ module.exports = {
       /^A ufficio@alfa-prova\.invalid/.test(riassunto) && /Allegato PDF del SAL n\. 3/.test(riassunto) && /Parte entro|Parte domani|Parte alle/.test(riassunto)
         && manda.testo === 'Invia al fornitore' && manda.verde, `${riassunto} | ${JSON.stringify(manda)}`);
     registro.controlla('«La bozza che parte» c\'è, senza barra in fondo', Boolean(await f.$('#sal-bozza-che-parte')) && !(await f.$('#sal-barra')));
+    // Punto B e decisioni 2 e 3 del Designer (11/12/2026 12:15).
+    const testa4 = `${spazi(await testo(f, '#sal-totale-nome'))} | ${spazi(await testo(f, '#sal-da-pagare'))} | ${spazi(await testo(f, '#sal-totale-sotto'))}`;
+    registro.controlla('col PDF: «Importo del SAL 3.535,00 €», sotto «ritenuta 176,75 € · da pagare 3.358,25 €»',
+      testa4.replace(/\s/g, ' ') === 'Importo del SAL | 3.535,00 € | ritenuta 176,75 € · da pagare 3.358,25 €', testa4);
+    const senzaAnteprima = spazi(await testo(f, '#sal-bozza-senza-anteprima'));
+    registro.controlla('sotto la bozza «Per ora si apre da Esplora file: qui si vede dopo l\'invio.»', senzaAnteprima === 'Per ora si apre da Esplora file: qui si vede dopo l\'invio.', senzaAnteprima);
+    registro.controlla('al passo 4 niente «Girato a» né «Emesso: SAL n. …»', !(await f.$('#sal-giri')) && !(await f.$('#sal-collegati [data-emesso]')));
     const docTitolo = spazi(await testo(f, '#sal-documenti h2'));
     const comandiPdf = await f.$$eval('#sal-documenti [data-documento="pdf"] .btn', x => x.map(b => b.innerText.trim()));
     const percorsoPdf = await f.$eval('#sal-documenti [data-documento="pdf"] [data-percorso-intero]', p => p.textContent).catch(() => '');
@@ -324,6 +343,16 @@ module.exports = {
     const due = n => String(n).padStart(2, '0');
     const atteso = `✓ Inviato il ${due(g.getDate())}/${due(g.getMonth() + 1)}/${g.getFullYear()} alle ${due(g.getHours())}:${due(g.getMinutes())}`;
     registro.controlla(`Storico › Emessi: «${atteso}»`, emessiTesto.includes(atteso), emessiTesto.slice(0, 300));
+    // Punto A (Designer, 11/12/2026 12:15): lo Storico si legge e basta; Delta
+    // (non partito, col conteggio) sta in «Da fare»; Beta noleggio, senza
+    // conteggio e non partito, resta qui senza pulsante.
+    const storico = await f.evaluate(() => ({
+      pulsanti: document.querySelectorAll('#sal-tabella-emessi .btn, #sal-tabella-emessi button').length,
+      delta: Boolean(document.querySelector('#sal-tabella-emessi tr[data-id="202612101200SalProvaDelta1"]')),
+      daInviare: [...document.querySelectorAll('#sal-pronti-da-inviare tr[data-id]')].map(r => r.dataset.id),
+    }));
+    registro.controlla('Storico › Emessi: nessun pulsante, Delta non c\'è, in «Da inviare» solo Beta (senza conteggio)',
+      storico.pulsanti === 0 && !storico.delta && storico.daInviare.join(',') === '202612011200SalProvaBeta1', JSON.stringify(storico));
     await vai(f, scheda(CHIAVE_A), '#sal-fascia');
     const inviato = spazi(await testo(f, '#sal-inviato'));
     registro.controlla('pagina di A: «✓ Inviato il …»', inviato.includes(atteso), inviato);
@@ -332,6 +361,8 @@ module.exports = {
     await f.waitForSelector('#sal-documenti [data-documento="pdf"] .sal-apri-pdf', { timeout: 15000 }).catch(() => {});
     const comandi5 = await f.$$eval('#sal-documenti [data-documento="pdf"] .btn', x => x.map(b => b.innerText.trim()));
     registro.controlla('il PDF mandato: «Apri il PDF» e accanto «Copia il percorso»', comandi5.join(' | ') === 'Apri il PDF | Copia il percorso', comandi5.join(' | '));
+    registro.controlla('da partito niente riquadro «Invio» (né «Invia di nuovo») nella pagina; «Emesso: SAL n. 3» sì (punto G, decisione 2)',
+      !(await f.$('#sal-invio')) && !(await f.$('#sal-manda')) && Boolean(await f.$('#sal-collegati [data-emesso]')));
     await f.click('#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
     await attendi(f, () => /^blob:/.test((document.querySelector('#sal-pdf-colonna iframe, #sal-pdf-colonna embed, #sal-pdf-colonna object') || {}).src || (document.querySelector('#sal-pdf-colonna object') || {}).data || ''));
     const colonna = await f.evaluate(() => {
@@ -353,6 +384,13 @@ module.exports = {
     const avvisoTel = spazi(await testo(t, `#sal-df-lista [data-sal="${CHIAVE_DELTA}"] .sal-df-avviso`));
     registro.controlla('Da fare: le voci in lista, niente scorrimento di lato', voci === 2 && l1 <= 0, `${voci} voci | ${l1} px`);
     registro.controlla('l\'avviso di Delta anche al telefono', avvisoTel.includes('Manca l\'indirizzo email del fornitore.'), avvisoTel);
+    // Punto E (Designer, 11/12/2026 12:15): «Tocca a te», «Da pagare N €», il filtro su una riga.
+    const voceB = spazi(await testo(t, `#sal-df-lista [data-sal="${CHIAVE_B}"]`));
+    const lambdaTel = spazi(await testo(t, `#sal-da-sistemare [data-sistemare="${CHIAVE_LAMBDA}"]`));
+    const filtroAlto = await t.$eval('[data-filtro="te"]', b => ({ h: Math.round(b.getBoundingClientRect().height), riga: parseFloat(getComputedStyle(b).lineHeight) || 24 })).catch(() => ({ h: 0, riga: 0 }));
+    registro.controlla('al telefono «Tocca a te», «Da pagare N €», «Tocca alle Fatture» e «✓ Tocca a te · N» su una riga',
+      /Tocca a te/.test(voceB) && /Da pagare \d[\d.]*,\d\d\s€/.test(voceB) && /Tocca alle Fatture/.test(lambdaTel) && (lambdaTel.match(/Tocca alle Fatture/g) || []).length === 1 && filtroAlto.h <= 60,
+      `${voceB} | ${lambdaTel} | ${JSON.stringify(filtroAlto)}`);
     await vai(t, scheda(CHIAVE_B), '#sal-fascia');
     const l2 = await largo();
     await t.click('[data-filtro-righe="tutte"]').catch(() => {});

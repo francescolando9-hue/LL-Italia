@@ -29,7 +29,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, fraseDi } from './servizio.js';
 import {
-  quandoParte, statoInvio, daInviare, TESTI_PASSI,
+  quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
 } from './passi.js';
 
 const e = scappaHtml;
@@ -57,6 +57,13 @@ export const TESTI_INVIO = {
   // a «domani»; e non sta più fra i «Pronti da inviare».
   parte: quando => `Parte ${quando}`,
   programmato: quando => `Parte ${quando}.`,
+  // Dalla prova d'uso N2: la frase di una mail programmata guarda anche quando
+  // è stata chiesta («Parte entro un quarto d'ora» o «Chiesta il …: il giro non
+  // l'ha ancora presa»), col punto in fondo.
+  programmatoDa: richiesta => `${fraseParte(Date.now(), richiesta)}.`,
+  // Dalla 0.65.1 (Designer, 11/12/2026 12:15, punto A): nello Storico un SAL
+  // non partito e fuori dal percorso (senza conteggio) non ha pulsanti.
+  daInviareStorico: 'Da inviare',
   inviato: (nome, il) => `Inviato a ${nome} il ${il}.`,
   // «Tutti inviati, data se c'è» (Francesco, 10/12/2026): un SAL della storia
   // o trovato nella posta senza data è «Inviato, data non registrata».
@@ -127,18 +134,21 @@ export function fraseBreve(x) {
   const s = statoInvio(x);
   if (!s) return '';
   return {
-    aperta: TESTI_INVIO.parte(quandoParte()), senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
+    aperta: fraseParte(Date.now(), x.invio.richiesta), senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
     inviato: inviatoIl(x.invio.inviatoIl), errore: 'Non inviato', mai: 'Da inviare',
   }[s.caso];
 }
 
 // La frase breve e il pulsante che porta alla scheda con l'anteprima aperta.
-export function comandoRiga(x, href) {
+// `senzaPulsante` (Storico, dalla 0.65.1): solo la frase; «Da inviare» col
+// segno ▲ nel colore dell'attesa, perché lì non c'è il pulsante a dirlo.
+export function comandoRiga(x, href, { senzaPulsante = false } = {}) {
   const s = statoInvio(x);
   if (!s) return '';
-  const parola = s.caso === 'errore' && !s.aMano ? TESTI_INVIO.riprova : s.caso === 'mai' ? TESTI_INVIO.invia : '';
-  const b = BREVE[s.caso];
-  return `<span class="sal-invio-riga" data-invio="${e(s.caso)}"><span class="sal-invio-breve sal-invio-${b.tono}">${b.segno ? `<span class="sal-invio-segno" aria-hidden="true">${b.segno}</span>` : ''}${e(fraseBreve(x))}</span>${parola
+  const parola = senzaPulsante ? '' : s.caso === 'errore' && !s.aMano ? TESTI_INVIO.riprova : s.caso === 'mai' ? TESTI_INVIO.invia : '';
+  const b = senzaPulsante && s.caso === 'mai' ? { segno: '▲', tono: 'attesa' } : BREVE[s.caso];
+  const frase = senzaPulsante && s.caso === 'mai' ? TESTI_INVIO.daInviareStorico : fraseBreve(x);
+  return `<span class="sal-invio-riga" data-invio="${e(s.caso)}"><span class="sal-invio-breve sal-invio-${b.tono}">${b.segno ? `<span class="sal-invio-segno" aria-hidden="true">${b.segno}</span>` : ''}${e(frase)}</span>${parola
     ? `<a class="btn btn-secondario btn-piccolo sal-manda-riga" href="${href}&manda=1">${e(parola)}</a>` : ''}</span>`;
 }
 
@@ -168,7 +178,7 @@ export function bloccoInvio(sezione, x, {
     return `<button type="button" class="btn btn-primario" id="sal-manda"${spento ? ' disabled aria-describedby="sal-invio-stato"' : ''}>${e(parola)}</button>`;
   };
   const fraseStato = () => {
-    if (s.caso === 'aperta') return { testo: TESTI_INVIO.programmato(quandoParte()), forte: true };
+    if (s.caso === 'aperta') return { testo: TESTI_INVIO.programmatoDa(x.invio.richiesta), forte: true };
     if (s.caso === 'senza_indirizzo') return { testo: TESTI_INVIO.mancaIndirizzo(nomeDi(x)) };
     if (s.caso === 'senza_pdf') return { testo: TESTI_INVIO.mancaPdf };
     if (s.caso === 'inviato') {

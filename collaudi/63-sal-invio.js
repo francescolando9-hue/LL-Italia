@@ -29,6 +29,11 @@
 // inviare» (punto 2: «Da inviare · 2»); senza indirizzo (punto 7) la frase del
 // Designer «Manca l'indirizzo email del fornitore. Si aggiunge nella scheda del
 // fornitore, in Fornitori › Beta Prova srl.» al posto di «… invia il PDF a mano.».
+// Dalle correzioni del Designer dell'11/12/2026 12:15 (punto A) lo Storico ›
+// Emessi si legge e basta: Alfa 1 (senza conteggio, da inviare) resta in «Da
+// inviare» con «▲ Da inviare» e nessun pulsante; si manda dalla sua scheda
+// («Invia al fornitore»), e dopo l'errore in lista c'è «Non inviato» senza
+// «Riprova».
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -145,7 +150,7 @@ module.exports = {
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
     await foto(F, 'pc-1536-1-emessi');
     const cella = id => testo(f, `#sal-tabella-emessi tr[data-id="${id}"] td:last-child`);
-    registro.controlla('Alfa 1 «Da inviare» e «Invia al fornitore»', /Da inviare/.test(await cella(ALFA1)) && /Invia al fornitore/.test(await cella(ALFA1)), await cella(ALFA1));
+    registro.controlla('Alfa 1 «▲ Da inviare», senza pulsante (Storico in sola lettura)', /^▲\s*Da inviare$/.test((await cella(ALFA1)).trim()) && (await conta(f, '#sal-tabella-emessi .btn')) === 0, await cella(ALFA1));
     registro.controlla('Alfa 2 «Inviato il 21/11/2026», senza pulsante', /Inviato il 21\/11\/2026/.test(await cella(ALFA2)) && (await conta(f, `tr[data-id="${ALFA2}"] .sal-manda-riga`)) === 0, await cella(ALFA2));
     registro.controlla('Beta «Manca l\'indirizzo», senza pulsante', /Manca l'indirizzo/.test(await cella(BETA1)) && (await conta(f, `tr[data-id="${BETA1}"] .sal-manda-riga`)) === 0, await cella(BETA1));
     registro.controlla('nessun «Manda» a video', !/Manda/.test(await testo(f, '#vista')));
@@ -162,12 +167,14 @@ module.exports = {
       && (await conta(f, '#sal-emessi-inviati .sal-manda-riga')) === 0, JSON.stringify(inviati));
 
     // --- 3 Anteprima ------------------------------------------------------------------------
-    registro.titolo('3 Dalla tabella all\'anteprima (stato 2)');
-    await f.click(`tr[data-id="${ALFA1}"] .sal-manda-riga`);
+    registro.titolo('3 Dalla tabella alla scheda, poi l\'anteprima (stato 2)');
+    await f.click(`tr[data-id="${ALFA1}"] td:first-child a`);
+    await f.waitForSelector('#sal-manda', { timeout: 15000 });
+    registro.controlla('la riga porta alla scheda del SAL emesso', /emesso\?id=202610151200SalProvaAlfa1$/.test(await f.evaluate(() => location.hash)));
+    await f.click('#sal-manda');
     await f.waitForSelector('#sal-anteprima', { timeout: 15000 });
     await f.waitForTimeout(150);
     await foto(F, 'pc-1536-2-anteprima');
-    registro.controlla('l\'indirizzo è la scheda con manda=1', /emesso\?id=202610151200SalProvaAlfa1&manda=1/.test(await f.evaluate(() => location.hash)));
     registro.controlla('Da: «casella dell\'assistente (LL Italia)»', (await testo(f, '#sal-ant-da')).trim() === 'casella dell\'assistente (LL Italia)', await testo(f, '#sal-ant-da'));
     registro.controlla('A e Cc dagli indirizzi', (await testo(f, '#sal-ant-a')).trim() === 'ufficio@alfa-prova.invalid' && (await testo(f, '#sal-ant-cc')).trim() === 'amministrazione@alfa-prova.invalid');
     const oggetto = (await testo(f, '#sal-ant-oggetto')).trim();
@@ -354,11 +361,8 @@ module.exports = {
       registro.controlla(`390 ${nome}: niente di lato, nessun comando sotto 44`, !m.largo && m.piccoli.length === 0, JSON.stringify(m.piccoli).slice(0, 200));
     }
     await vai(P, '#/sal/emessi', '#sal-lista-emessi .sal-voce');
-    registro.controlla('in lista, Alfa 1 dopo l\'errore: «Non inviato» e «Riprova» alto almeno 56',
-      await P.pagina.$$eval('.sal-emesso-riga', (righe, id) => righe.some(r => {
-        const b = r.querySelector('.sal-manda-riga');
-        return r.querySelector(`[data-id="${id}"]`) && /Non inviato/.test(r.innerText) && b && b.innerText.trim() === 'Riprova' && b.getBoundingClientRect().height >= 56;
-      }), ALFA1));
+    registro.controlla('in lista, Alfa 1 dopo l\'errore: «Non inviato», senza «Riprova» (lo Storico si legge e basta)',
+      await P.pagina.$$eval('.sal-emesso-riga', (righe, id) => righe.some(r => r.querySelector(`[data-id="${id}"]`) && /Non inviato/.test(r.innerText) && !r.querySelector('.sal-manda-riga')), ALFA1));
 
     // --- Console -----------------------------------------------------------------------------------
     registro.titolo('Console');

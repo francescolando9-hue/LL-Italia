@@ -426,10 +426,19 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-df-voce .sal-df-nome { color: var(--app-testo); font-weight: 600; text-decoration: none; }
 .sal-df-voce .sal-df-comando .btn { width: 100%; }
 .sal-df-importo { font-size: 17px; }
+.sal-df-importo .sal-sec { font-size: 15px; }
 
-/* La pagina del SAL: briciole, titolo, due colonne da PC. */
-.sal-briciole { font-size: 15px; color: var(--app-testo-2); margin: 0 0 4px; }
-.sal-briciole a { color: var(--app-testo-2); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+/* La pagina del SAL: briciole, titolo, due colonne da PC. Dalla 0.65.1
+   (Designer, 11/12/2026 12:15, decisione 1 e punto F): niente titolo «SAL»
+   della shell; «‹ Indietro» e le briciole sulla stessa riga, il titolo grande
+   sotto; fra le voci delle briciole un «›» solo, senza spazi doppi: ogni voce
+   ha lo stesso margine interno di 10 a destra e a sinistra, e le voci da
+   toccare restano larghe almeno 44 («SAL» centrato nei suoi 44). */
+.sal-vista-pagina > .barra-indietro { float: left; margin: 0 6px 8px 0; }
+.sal-briciole { display: flex; flex-wrap: wrap; align-items: center; min-height: 56px; font-size: 15px; color: var(--app-testo-2); margin: 0 0 8px; }
+.sal-briciole a, .sal-briciole > span:last-child { padding: 0 10px; }
+.sal-briciole a { color: var(--app-testo-2); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; box-sizing: border-box; }
+.sal-vista-pagina .sal-titolo-pagina { clear: both; }
 .sal-df-voce .sal-df-nome { display: inline-flex; align-items: center; min-height: 44px; }
 .sal-briciole a:hover { text-decoration: underline; }
 .sal-pagina { padding-bottom: 96px; }
@@ -491,7 +500,6 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 :root[data-tema="scuro"] .sal-paga-scelta.btn { background: var(--app-bordo-azione); border-color: var(--app-bordo-azione); color: var(--app-pagina); }
 .sal-paga-no.sal-paga-scelta.btn { background: var(--app-errore-testo); border-color: var(--app-errore-testo); color: #fff; }
 .sal-pagamenti .btn:disabled { opacity: .6; cursor: default; }
-.sal-decisione-spenta { margin: 0 0 8px; }
 .sal-rt-dettaglio .sal-nota { min-height: 56px; }
 .sal-va-bene { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 16px; }
 .sal-va-bene .btn { width: auto; min-height: 52px; margin: 0; font-weight: 600; border-width: 2px; }
@@ -550,7 +558,9 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
   .sal-barra-destra .btn { flex: 1; }
   .sal-df-testa { padding: 12px; }
   .sal-df-filtri { width: 100%; }
-  .sal-df-filtri .sal-filtro-btn { flex: 1; }
+  /* «✓ Tocca a te · N» su una riga sola: si stringe il margine interno, non il
+     testo (Designer, 11/12/2026 12:15, punto E). */
+  .sal-df-filtri .sal-filtro-btn { flex: 1; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
   .sal-documento { flex-wrap: wrap; padding: 12px 16px; }
   .sal-documento .sal-file { max-width: 100%; justify-content: flex-start; }
   .sal-totale-cifra { font-size: 26px; }

@@ -63,13 +63,18 @@ async function esegui({ browser, app, flow, registro }) {
       d.RigheConteggiSalProva.push({ ...r, ID: id++, Title: `${k}|${n}`, ChiaveConteggio: k, ...extraRighe(n) });
     }
   };
-  const bozza = nome => `Archivio/Bozze/BozzaProva${nome}.xlsx`;
-  aggiungi(C.epsilon, { Fornitore: 'Fornitore Prova Epsilon', Commessa: 'PRV1', Stato: 'BozzaPronta', NumeroSal: 2, BozzaSal: bozza('Epsilon2') });
-  aggiungi(C.zeta, { Fornitore: 'Fornitore Prova Zeta', Commessa: 'PRV2', Stato: 'BozzaPronta', NumeroSal: 1, BozzaSal: bozza('Zeta1') });
-  aggiungi(C.delta, { Fornitore: 'Fornitore Prova Delta', Commessa: 'PRV1', Stato: 'BozzaPronta', NumeroSal: 1, BozzaSal: bozza('Delta1') });
-  aggiungi(C.eta, { Fornitore: 'Fornitore Prova Eta', Commessa: 'PRV3', Stato: 'Emesso', NumeroSal: 4, BozzaSal: bozza('Eta4') });
-  aggiungi(C.kappa, { Fornitore: 'Fornitore Prova Kappa', Commessa: 'PRV2', Stato: 'Verificato', NumeroSal: 7 });
-  aggiungi(C.lambda, { Fornitore: 'Fornitore Prova Lambda', Commessa: 'PRV3', Stato: 'Verificato', NumeroSal: 2 }, n => (n === 2 ? { Lavorazione: 'LAV99999' } : {}));
+  // Dalla correzione dell'11/12 (Designer, punto 9): ogni conteggio col suo
+  // file e la sua bozza, coi percorsi interi come nel PDF (unità inventata X:).
+  const bozza = (nome, sal) => percorsoProva(`Cantiere di prova ${nome}`, 'Bozze dei nostri SAL', `202612101200BozzaProva${nome}${sal}.xlsx`);
+  const fileConteggio = k => percorsoProva(`Cantiere di prova ${k.split('/')[0].replace('FornitoreProva', '')}`, 'Conteggi dei fornitori in arrivo',
+    k.split('/')[0].replace('FornitoreProva', 'Fornitore Prova '), k.split('/')[1].split('|')[0]);
+  aggiungi(C.epsilon, { Fornitore: 'Fornitore Prova Epsilon', Commessa: 'PRV1', Stato: 'BozzaPronta', NumeroSal: 2, BozzaSal: bozza('Epsilon', 2), FileConteggio: fileConteggio(C.epsilon) });
+  aggiungi(C.zeta, { Fornitore: 'Fornitore Prova Zeta', Commessa: 'PRV2', Stato: 'BozzaPronta', NumeroSal: 1, BozzaSal: bozza('Zeta', 1), FileConteggio: fileConteggio(C.zeta) });
+  aggiungi(C.delta, { Fornitore: 'Fornitore Prova Delta', Commessa: 'PRV1', Stato: 'BozzaPronta', NumeroSal: 1, BozzaSal: bozza('Delta', 1), FileConteggio: fileConteggio(C.delta) });
+  aggiungi(C.eta, { Fornitore: 'Fornitore Prova Eta', Commessa: 'PRV3', Stato: 'Emesso', NumeroSal: 4, BozzaSal: bozza('Eta', 4), FileConteggio: fileConteggio(C.eta) });
+  aggiungi(C.kappa, { Fornitore: 'Fornitore Prova Kappa', Commessa: 'PRV2', Stato: 'Verificato', NumeroSal: 7, FileConteggio: fileConteggio(C.kappa) });
+  aggiungi(C.lambda, { Fornitore: 'Fornitore Prova Lambda', Commessa: 'PRV3', Stato: 'Verificato', NumeroSal: 2, FileConteggio: fileConteggio(C.lambda) }, n => (n === 2 ? { Lavorazione: 'LAV99999' } : {}));
+  for (const k of [CHIAVE_A, CHIAVE_B]) d.ConteggiSalProva.find(x => x.Title === k).FileConteggio = fileConteggio(k);
   const pdf = (nome, titolo) => percorsoProva(`Cantiere di prova ${nome}`, 'SAL emessi dei fornitori', `Fornitore Prova ${nome}`, '2026', `${titolo}.pdf`);
   const emesso = (k, titolo, nome, numero, importo, campi) => d.SalEmessiSalProva.push({
     ID: id++, Title: titolo, Fornitore: `Fornitore Prova ${nome}`, Commessa: k.split('|')[1], SerieSal: 'Serie di prova', Genere: 'Lavori', NumeroSal: numero,
@@ -78,7 +83,9 @@ async function esegui({ browser, app, flow, registro }) {
     InvioNome: `${nome} Prova srl`, InvioA: `A: ufficio@${nome.toLowerCase()}-prova.invalid`, ...campi,
   });
   emesso(C.epsilon, EMESSO.epsilon, 'Epsilon', 2, 394, {});
-  emesso(C.zeta, EMESSO.zeta, 'Zeta', 1, 1250, {});
+  // 394,00 come le sue righe (copiate da B): prima 1.250,00, un dato del
+  // collaudo che non tornava col totale della pagina (Designer, punto B).
+  emesso(C.zeta, EMESSO.zeta, 'Zeta', 1, 394, {});
   emesso(C.delta, EMESSO.delta, 'Delta', 1, 394, { InvioNome: 'Fornitore Prova Delta', InvioA: '' });
   emesso(C.eta, EMESSO.eta, 'Eta', 4, 394, { EsitoInvio: 'Inviato', InviatoIl: '2026-12-11T06:01:00Z', InviatoA: 'ufficio@eta-prova.invalid' });
   finteMod.aggiungiEmissione(d, PREFISSO, [EMESSO.eta], { Inviata: '2026-12-11T06:01:00+00:00', A: 'ufficio@eta-prova.invalid', Cc: null, Oggetto: 'SAL di prova', IdMessaggio: '<prova0651@posta.invalid>' });

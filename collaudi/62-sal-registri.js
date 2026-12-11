@@ -417,8 +417,10 @@ module.exports = {
     // I pulsanti hanno la larghezza del loro testo (width: auto): la misura
     // comune è l'altezza, almeno 44 (prima: tre pulsanti della stessa misura).
     const misure = await f.$$eval('#sal-riga-5 .sal-paga', x => x.map(b => ({ h: Math.round(b.getBoundingClientRect().height), t: Math.round(b.getBoundingClientRect().top) })));
-    registro.controlla('i tre pulsanti della decisione della stessa altezza, almeno 44, sulla stessa riga',
-      misure.length === 3 && new Set(misure.map(m => m.h)).size === 1 && misure[0].h >= 44 && new Set(misure.map(m => m.t)).size === 1, JSON.stringify(misure));
+    // Con SAL_DECISIONI_IMPORTO spenta c'è solo «Pago il dichiarato» (Designer,
+    // 11/12/2026 12:15, decisione 4): alto almeno 44.
+    registro.controlla('il pulsante della decisione (solo «Pago il dichiarato», impostazione spenta) alto almeno 44',
+      misure.length === 1 && misure[0].h >= 44, JSON.stringify(misure));
     await f.click('#sal-riga-2 .sal-rt-sommario');
     await f.waitForSelector('#sal-riga-2 .sal-rt-dettaglio', { timeout: 5000 }).catch(() => {});
     registro.controlla('una riga chiusa si apre al tocco e si vede intera', (await conta(f, '#sal-riga-2 .sal-rt-dettaglio .sal-confronto')) === 3
