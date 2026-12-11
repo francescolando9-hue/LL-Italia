@@ -7,6 +7,7 @@
 // che si paga: niente righe sospese, niente righe «Non va bene», niente su ciò
 // che manca. Come la scheda: nessuna copia, si legge da ciò che è già a video.
 import { scappaHtml as e } from '../../core/impostazioni.js';
+import { importoRiga, rigaPagata } from './importi.js';
 
 export const FRASI_MAX = 7;
 const POSIZIONI_MAX = 3;
@@ -14,10 +15,9 @@ const OGGETTO_MAX = 80;
 const EURO = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 // «N/D» e «—» sono campi vuoti scritti dal giro: non si dicono.
 const pieno = v => typeof v === 'string' && !/^(n\/?d|—|-)?$/i.test(v.trim());
-const numero = v => typeof v === 'number' && Number.isFinite(v);
-
-// L'importo che si paga: il ricalcolato, se c'è; altrimenti il dichiarato.
-export const importoDi = r => (numero(r.importoRicalcolato) ? r.importoRicalcolato : numero(r.importoDichiarato) ? r.importoDichiarato : null);
+// L'importo che si paga: il ricalcolato, se c'è; altrimenti il dichiarato
+// (dalla 0.65.1 da importi.js, la stessa regola del nostro SAL e di «Va bene»).
+export const importoDi = importoRiga;
 
 export function oggettoDi(r) {
   const t = [r.lavorazione, r.voceDizionario, r.voceFornitore].find(pieno) || '';
@@ -38,7 +38,7 @@ export function posizioneDi(r) {
   return pieno(r.posizione) ? r.posizione.trim() : '';
 }
 
-const pagata = r => !r.sospesa && !(r.validazione && r.validazione.esito === 'Non va bene') && importoDi(r) !== null && importoDi(r) !== 0;
+const pagata = r => rigaPagata(r) && importoDi(r) !== null && importoDi(r) !== 0;
 
 export function gruppiPagamenti(righe) {
   const piu = new Map();

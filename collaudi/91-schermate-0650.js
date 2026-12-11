@@ -135,6 +135,12 @@ module.exports = {
     valida(CHIAVE_THETA, 3, 'Va bene');
     valida(CHIAVE_THETA, 5, 'Va bene');
     valida(CHIAVE_ETA, 3, 'Da rivedere');
+    // 0.65.1: Eta («Girato») è girato a un'altra persona, così una cella ha «N per te»
+    // diverso dal totale (prima lo faceva la regola di «per te», che contava Eta fuori).
+    finte.dati.ValidazioniSalProva.push({
+      ID: id++, Title: `evento-prova-${id}`, ChiaveRiga: CHIAVE_ETA, IdPersona: 'persona-prova-altra', Persona: 'Validatore di prova',
+      Esito: '', Nota: '', Quando: '2026-12-10T08:00:00Z', GiratoDa: 'Amministratore di prova', GiratoIl: '2026-12-10T08:00:00Z', Dispositivo: 'collaudo',
+    });
 
     const liste = creaListeSal({ sito, chiama: finte.chiama, ora: () => Date.now() });
     const sal = creaSal({ identita, liste, token: TOKEN });
@@ -287,7 +293,7 @@ module.exports = {
           const titolo = (await testo(p, '.sal-aperto [id^="sal-centro-da-rivedere-"]')).trim();
           registro.controlla(`${dove}: «Da verificare · 2»`, titolo === 'Da verificare · 2', titolo);
           const altre = (await testo(p, '.sal-altre-centro')).replace(/\s+/g, ' ');
-          registro.controlla(`${dove}: «Tutte le altre righe · 4 · … · 4 da verificare»`, /Tutte le altre righe · 4/.test(altre) && /4 da verificare/.test(altre), altre);
+          registro.controlla(`${dove}: «Tutte le altre righe · 4 · … · 4 non ancora validate» (0.65.1: «da verificare» solo per le righe da decidere)`, /Tutte le altre righe · 4/.test(altre) && /4 non ancora validate/.test(altre) && !/da verificare/.test(altre), altre);
           registro.controlla(`${dove}: «! 2 da verificare» nel riassunto e la pillola «Da verificare»`, /2 da verificare/.test(await testo(p, `[data-sal="${CHIAVE_LAMBDA}"] .sal-sal-esiti`))
             && /Da verificare/.test(await testo(p, '.sal-riga-centro .sal-pillola')));
           registro.controlla(`${dove}: «Lavorazione non trovata (LAV99999)»`, /Lavorazione non trovata \(LAV99999\)/.test(await testo(p, '.sal-aperto')) || !(await p.$('.sal-riga-centro[data-riga="2"]')));

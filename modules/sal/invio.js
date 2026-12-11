@@ -16,8 +16,9 @@
 // nessuno. Gli stati dello schizzo:
 //   1 «Invia al fornitore» → 2 anteprima (A, Cc, oggetto, testo, nota) con
 //   «Invia il PDF» → 3 rotellina mentre il server controlla SENZA scrivere
-//   (`controlla`) → 4 «Invio richiesto…» con «Annulla» per 5 secondi, sotto la
-//   riga → 5 allo scadere la richiesta si scrive, e resta «Invio in corso»;
+//   (`controlla`) → 4 «Parte domani alle 7 · Annulla» per 5 secondi (dalla
+//   0.65.1; prima «Invio richiesto…» col conto dei secondi), sotto la riga →
+//   5 allo scadere la richiesta si scrive, e resta «Parte domani alle 7.»;
 //   6 errore «PDF non inviato: riprova tra poco.» con «Riprova» (il motivo nel
 //   title); 7 «Invio annullato: il PDF non è partito.»; 8 senza indirizzo,
 //   pulsante spento e «Manca l'indirizzo di …: invia il PDF a mano.».
@@ -48,8 +49,11 @@ export const TESTI_INVIO = {
   tardi: 'Troppo tardi per annullare: l\'invio è già richiesto.',
   nonInviato: 'PDF non inviato: riprova tra poco.',
   mancaPdf: 'Manca il PDF del SAL: il pulsante si accende quando c\'è.',
-  richiesto: quando => `Invio richiesto: il PDF parte ${quando}.`,
-  inCorso: quando => `Invio in corso: il PDF parte ${quando}.`,
+  // Dalla 0.65.1 (punto 8): un SAL programmato dice solo quando parte, «Parte
+  // domani alle 7 · Annulla», senza il conto dei secondi né «in corso» accanto
+  // a «domani»; e non sta più fra i «Pronti da inviare».
+  parte: quando => `Parte ${quando}`,
+  programmato: quando => `Parte ${quando}.`,
   inviato: (nome, il) => `Inviato a ${nome} il ${il}.`,
   // «Tutti inviati, data se c'è» (Francesco, 10/12/2026): un SAL della storia
   // o trovato nella posta senza data è «Inviato, data non registrata».
@@ -124,6 +128,13 @@ export function statoInvio(x) {
   return { caso: 'mai' };
 }
 
+// Da inviare (0.65.1, punto 8): c'è l'invio e la mail non è partita né
+// programmata. Un SAL programmato («Parte domani alle 7») non è più da inviare.
+export function daInviare(x) {
+  const s = statoInvio(x);
+  return Boolean(s) && s.caso !== 'inviato' && s.caso !== 'aperta';
+}
+
 // La frase breve per la colonna da PC e la riga al telefono: un esito ha
 // sempre il segno e la parola nel suo colore (Designer, 10/12/2026 dopo le
 // 10:52); «Da inviare» resta senza segno, lo dice già il pulsante.
@@ -135,7 +146,7 @@ export function fraseBreve(x) {
   const s = statoInvio(x);
   if (!s) return '';
   return {
-    aperta: 'In invio', senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
+    aperta: TESTI_INVIO.parte(quandoParte()), senza_indirizzo: 'Manca l\'indirizzo', senza_pdf: 'Manca il PDF',
     inviato: dataIt(x.invio.inviatoIl) ? `Inviato il ${dataIt(x.invio.inviatoIl)}` : 'Inviato, data non registrata', errore: 'Non inviato', mai: 'Da inviare',
   }[s.caso];
 }
@@ -161,8 +172,6 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
   let notaScritta = '';
   let avviso = null; // { frase, tecnico, tipo: 'errore' | 'info' }
   let timer = null;
-  let conto = null;
-  let scadeAlle = 0;
 
   const pulsantePrincipale = () => {
     if (s.caso === 'inviato') return s.dallaStoria ? '' : `<button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.inviaDiNuovo)}</button>`;
@@ -172,7 +181,7 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
     return `<button type="button" class="btn btn-primario" id="sal-manda"${spento ? ' disabled aria-describedby="sal-invio-stato"' : ''}>${e(parola)}</button>`;
   };
   const fraseStato = () => {
-    if (s.caso === 'aperta') return { testo: TESTI_INVIO.inCorso(quandoParte()), forte: true };
+    if (s.caso === 'aperta') return { testo: TESTI_INVIO.programmato(quandoParte()), forte: true };
     if (s.caso === 'senza_indirizzo') return { testo: TESTI_INVIO.mancaIndirizzo(nomeDi(x)) };
     if (s.caso === 'senza_pdf') return { testo: TESTI_INVIO.mancaPdf };
     if (s.caso === 'inviato') {
@@ -192,8 +201,10 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
     let corpo;
     if (fase === 'riposo') corpo = `<div class="sal-comandi">${pulsantePrincipale()}</div>`;
     else if (fase === 'annullabile' || fase === 'scrittura') {
-      corpo = `<div class="sal-invio-annullabile" id="sal-invio-annullabile" role="status"><span class="sal-esito-testo">${e(TESTI_INVIO.richiesto(quandoParte()))}</span>
-        <button type="button" class="btn btn-secondario" id="sal-invio-annulla"${fase === 'scrittura' ? ' disabled' : ''}>${e(TESTI_INVIO.annulla)} <span class="sal-invio-secondi" aria-hidden="true">${SECONDI_ANNULLA_INVIO}</span></button></div>`;
+      // «Parte domani alle 7 · Annulla» (0.65.1, punto 8): niente numero che scende.
+      corpo = `<div class="sal-invio-annullabile" id="sal-invio-annullabile" role="status"><span class="sal-esito-testo">${e(TESTI_INVIO.parte(quandoParte()))}</span>
+        <span class="sal-sec" aria-hidden="true">·</span>
+        <button type="button" class="btn btn-secondario" id="sal-invio-annulla"${fase === 'scrittura' ? ' disabled' : ''}>${e(TESTI_INVIO.annulla)}</button></div>`;
     } else corpo = htmlAnteprima(x, s.caso === 'inviato', notaScritta, fase);
     sezione.innerHTML = `${titolo}${fase === 'annullabile' || fase === 'scrittura' ? '' : stato}${msg}${corpo}`;
     collega();
@@ -235,15 +246,10 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
       return;
     }
     if (!sezione.isConnected) return;
-    // Stato 4: «Invio richiesto…» con «Annulla» per 5 secondi; niente è scritto.
+    // Stato 4: «Parte … · Annulla» per 5 secondi; niente è scritto.
     fase = 'annullabile';
     avviso = null;
-    scadeAlle = Date.now() + SECONDI_ANNULLA_INVIO * 1000;
     disegna();
-    conto = setInterval(() => {
-      const sec = sezione.querySelector('.sal-invio-secondi');
-      if (sec) sec.textContent = String(Math.max(0, Math.ceil((scadeAlle - Date.now()) / 1000)));
-    }, 250);
     timer = setTimeout(scrivi, SECONDI_ANNULLA_INVIO * 1000);
   };
 
@@ -251,7 +257,6 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
   const ritira = () => {
     if (fase !== 'annullabile') return;
     clearTimeout(timer);
-    clearInterval(conto);
     fase = 'riposo';
     avviso = { frase: TESTI_INVIO.annullato, tipo: 'info' };
     disegna();
@@ -261,7 +266,6 @@ export function bloccoInvio(sezione, x, { apri = false, ridisegna = () => {}, co
   const scrivi = async () => {
     if (fase !== 'annullabile') return;
     fase = 'scrittura';
-    clearInterval(conto);
     if (sezione.isConnected) disegna();
     try {
       const testoNota = notaScritta.trim();

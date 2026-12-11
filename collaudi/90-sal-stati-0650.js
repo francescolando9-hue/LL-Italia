@@ -16,7 +16,7 @@
 //   2  i superati: Zeta non c'è; con «Mostra anche i superati» compare
 //      «Superato da uno più nuovo»; togliendo la spunta sparisce di nuovo;
 //   3  «Serve una tua verifica» (#/sal/sospese): le righe dal conteggio (Alfa 3
-//      e 5, Eta 3 e 5, Iota 3 e 5; niente di Theta) con «Dal conteggio» e le
+//      e 5, Eta 5 (la 3 è «Da rivedere»: dalla 0.65.1 sta nella scheda, non qui), Iota 3 e 5; niente di Theta) con «Dal conteggio» e le
 //      righe aperte del registro con «Dal registro», nei gruppi per fornitore; la
 //      riga 3 di Alfa porta a `#/sal/scheda?chiave=…&riga=3` e la scheda si apre
 //      con la riga 3 in vista;
@@ -210,14 +210,15 @@ module.exports = {
     registro.controlla('la linguetta si chiama «Serve una tua verifica» ed è quella scelta', linguetta === 'Serve una tua verifica'
       && (await f.$eval('.sal-schede a[data-scheda="sospese"]', a => a.getAttribute('aria-current'))) === 'page', linguetta);
     const daConteggio = await f.$$eval('.sal-voce-sospesa[data-fonte="conteggio"]', x => x.map(a => a.dataset.rigaConteggio).sort());
-    const atteseConteggio = [CHIAVE_A, CHIAVE_ETA, CHIAVE_IOTA].flatMap(k => [`${k}|3`, `${k}|5`]).sort();
-    registro.controlla('dal conteggio: Alfa, Eta (anche la «Da rivedere») e Iota, righe 3 e 5; niente di Theta', daConteggio.join('|') === atteseConteggio.join('|'), daConteggio.join(' | '));
+    // 0.65.1, punto 3: la riga 3 di Eta, «Da rivedere», non è più «da verificare»: sta nel gruppo «Da rivedere» della scheda.
+    const atteseConteggio = [CHIAVE_A, CHIAVE_ETA, CHIAVE_IOTA].flatMap(k => [`${k}|3`, `${k}|5`]).filter(x => x !== `${CHIAVE_ETA}|3`).sort();
+    registro.controlla('dal conteggio: Alfa 3 e 5, Eta 5 (non la «Da rivedere»), Iota 3 e 5; niente di Theta', daConteggio.join('|') === atteseConteggio.join('|'), daConteggio.join(' | '));
     const pillole = await f.$$eval('.sal-voce-sospesa', x => x.map(a => `${a.dataset.fonte}=${(a.querySelector('[data-fonte-pillola]') || {}).innerText || ''}`));
-    registro.controlla('6 «Dal conteggio» e 3 «Dal registro», ognuna con la sua pillola', pillole.filter(p => p === 'conteggio=Dal conteggio').length === 6
-      && pillole.filter(p => p === 'registro=Dal registro').length === 3 && pillole.length === 9, pillole.join(' | '));
+    registro.controlla('5 «Dal conteggio» e 3 «Dal registro», ognuna con la sua pillola', pillole.filter(p => p === 'conteggio=Dal conteggio').length === 5
+      && pillole.filter(p => p === 'registro=Dal registro').length === 3 && pillole.length === 8, pillole.join(' | '));
     const alfa = await f.$$eval('.sal-gruppo[data-fornitore="Fornitore Prova Alfa"] .sal-voce-sospesa', x => x.map(a => a.dataset.fonte).sort().join(','));
     registro.controlla('nel gruppo di Alfa le due fonti insieme', alfa === 'conteggio,conteggio,registro', alfa);
-    registro.controlla('il piede: «6 righe dai conteggi · 3 aperte nel registro»', (await testo(f, '#sal-sospese-piede')).trim().startsWith('6 righe dai conteggi · 3 aperte nel registro'), await testo(f, '#sal-sospese-piede'));
+    registro.controlla('il piede: «5 righe dai conteggi · 3 aperte nel registro»', (await testo(f, '#sal-sospese-piede')).trim().startsWith('5 righe dai conteggi · 3 aperte nel registro'), await testo(f, '#sal-sospese-piede'));
     const vLing = await sospesoAVideo(f);
     registro.controlla('linguetta: «sospes» non compare a video', vLing.length === 0, vLing.join(' | '));
     const hrefA3 = await f.$eval(`.sal-voce-sospesa[data-riga-conteggio="${CHIAVE_A}|3"]`, a => a.getAttribute('href')).catch(() => '');

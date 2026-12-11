@@ -6,8 +6,8 @@
 // PREVISIONE (schizzo del Designer del 10/12/2026 10:32, correzioni delle 10:35):
 //   1  da PC #/sal è il riepilogo: segmenti «Riepilogo · Conteggi · Serve una
 //      tua verifica · SAL emessi» con «Riepilogo» scelto, niente «Indietro»;
-//      «Giro dei conteggi · tutti i fornitori» con le quattro celle degli stati (0.65.0: Nuovo 1,
-//      Serve una tua verifica 2, Da approvare 2, Approvato 1) e l'ora dell'ultimo giro;
+//      «Giro dei conteggi · tutti i fornitori» con le quattro celle degli stati (0.65.1: Nuovo 1,
+//      Serve una tua verifica 2, Da approvare 1, Approvato 2: la bozza è approvata) e l'ora dell'ultimo giro;
 //   2  «Da fare per te · 4»: «Serve una tua verifica · 2» (Alfa, che si apre con
 //      «Da verificare · 2», e il Sospeso con «Decisione: da prendere» e «Apri la
 //      decisione»), «Da approvare · 1» (Beta, chiuso), Bozze pronte da emettere · 1;
@@ -96,6 +96,15 @@ module.exports = {
     };
     const persone = await identita.elencoPersone();
     const idDi = nome => persone.find(p => p.nome === nome).id;
+    // 0.65.1, punto 2: la bozza è pronta solo se il conteggio è approvato, quindi le righe
+    // della bozza hanno tutte «Va bene».
+    for (const r of finte.dati.RigheConteggiSalProva.filter(x => x.ChiaveConteggio === CHIAVE_BOZZA)) {
+      const n = String(r.Title).split('|').pop();
+      finte.dati.ValidazioniSalProva.push({
+        ID: 9000 + Number(n), Title: `evento-prova-bozza-${n}`, ChiaveRiga: `${CHIAVE_BOZZA}|${n}`, IdPersona: idDi('Amministratore di prova'), Persona: 'Amministratore di prova',
+        Esito: 'Va bene', Nota: '', Quando: '2026-12-09T09:00:00Z', GiratoDa: '', GiratoIl: '', Dispositivo: 'collaudo',
+      });
+    }
     const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
     const tutti = [];
 
@@ -155,8 +164,8 @@ module.exports = {
     registro.controlla('segmenti «Riepilogo* · Conteggi · Serve una tua verifica · SAL emessi»', schede.join('|') === 'Riepilogo*|Conteggi|Serve una tua verifica|SAL emessi', schede.join('|'));
     registro.controlla('niente «Indietro»', (await conta(f, '#indietro')) === 0);
     const celle = await f.$$eval('.sal-cella', x => x.map(c => `${c.dataset.cella}=${c.querySelector('b').innerText}`));
-    // Arrivato → Nuovo; Alfa (2 gialle) e il Sospeso → verifica; Beta e la bozza (tutte verdi) → da approvare; l'Emesso → approvato.
-    registro.controlla('celle: Nuovo 1, Serve una tua verifica 2, Da approvare 2, Approvato 1', celle.join(',') === 'nuovo=1,verifica=2,da-approvare=2,approvato=1', celle.join(','));
+    // Arrivato → Nuovo; Alfa (2 gialle) e il Sospeso → verifica; Beta (tutte verdi, non validate) → da approvare; l'Emesso e la bozza (tutte «Va bene») → approvato.
+    registro.controlla('celle: Nuovo 1, Serve una tua verifica 2, Da approvare 1, Approvato 2', celle.join(',') === 'nuovo=1,verifica=2,da-approvare=1,approvato=2', celle.join(','));
     const nomiCelle = await f.$$eval('.sal-cella', x => x.map(c => `${c.querySelector('.sal-cella-nome').innerText.trim()}>${c.getAttribute('href')}`));
     registro.controlla('i nomi degli stati e il filtro di ciascuno', nomiCelle.join('|') === ['Nuovo>#/sal/conteggi?stato=nuovo', 'Serve una tua verifica>#/sal/conteggi?stato=verifica',
       'Da approvare>#/sal/conteggi?stato=da-approvare', 'Approvato>#/sal/conteggi?stato=approvato'].join('|'), nomiCelle.join('|'));

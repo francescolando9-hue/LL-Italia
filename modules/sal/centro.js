@@ -24,8 +24,11 @@ import { etichettaCantiere } from '../../core/cantieri.js';
 import { giorniDa } from '../../core/home.js';
 import { chiama, fraseDi } from './servizio.js';
 import { schedeSal, collegaCopia, linkExcel, TESTI } from './registri.js';
-import { comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
-import { NOMI_STATO, statoApp, statoInParole } from './stati.js';
+import { comandoRiga, daInviare, TESTI_INVIO } from './invio.js';
+import {
+  NOMI_STATO, statoApp, statoInParole, perTe, daDecidereDi, daRivedereDi, esitoVisto, verdeDaValidare,
+} from './stati.js';
+import { testoVaBene } from './importi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -46,6 +49,13 @@ export const TESTI_CENTRO = {
   // «Da verificare» ovunque (Francesco, 10/12/2026 alle 19:2x): «Da rivedere»
   // resta solo come esito della persona, nel pulsante.
   daRivedere: 'Da verificare',
+  // Dalla 0.65.1 (punti 1 e 3) le righe segnate «Da rivedere» dalla persona
+  // stanno in un gruppo loro: non sono «da verificare», sono da decidere da
+  // chi approva. E una riga non ancora validata non si dice «da verificare».
+  rivedute: 'Da rivedere',
+  righeDaVerificare: n => `${n} da verificare`,
+  righeDaRivedere: n => `${n} da rivedere`,
+  nonValidate: n => `${n} ${n === 1 ? 'non ancora validata' : 'non ancora validate'}`,
   bozze: 'Bozze pronte da emettere',
   emessi: 'Pronti da inviare',
   documenti: 'Documenti',
@@ -140,49 +150,36 @@ export function dataDalNome(percorso) {
   const m = /^(\d{4})(\d{2})(\d{2})/.exec(String(percorso || '').replace(/^.*[\\/]/, ''));
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
-const titoloGruppo = (testo, n, id) => `<h3 class="sal-gruppo-titolo" id="${id}">${e(testo)} · ${n}</h3>`;
+// `attr`: per il gruppo «Da rivedere», che è l'esito dato dalla persona (data-validazione).
+const titoloGruppo = (testo, n, id, attr = '') => `<h3 class="sal-gruppo-titolo" id="${id}"${attr}>${e(testo)} · ${n}</h3>`;
 
 // I conteggi della pagina, divisi nelle parti. Per chi supervisiona «Da
 // validare» sono quelli da guardare (non ancora girati) e quelli girati a sé;
 // per gli altri i conteggi girati a loro e non ancora validati. Prima quelli
 // con più righe da rivedere: il primo si apre qui.
+// Dalla 0.65.1 (punto 7) «Da fare per te» e i numeri «per te» vengono da una
+// funzione sola, `perTe` (stati.js), la stessa della Home e del menu.
+// `lavorabili` resta per i chiamanti di prima: la regola sta in stati.js.
 export function partiDelCentro(dati, lavorabili, idPersona = '') {
   const conteggi = (dati && dati.conteggi) || [];
-  // La bozza pronta è già oltre la validazione: sta fra le bozze, non qui.
-  const aperto = c => !c.validato && lavorabili.includes(c.stato) && c.stato !== 'BozzaPronta';
-  const mio = c => !dati.supervisiona || c.daGuardare || (c.girati || []).some(g => g.idPersona === idPersona);
-  const quando = c => (c.girati && c.girati[0] && c.girati[0].giratoIl) || c.giratoIl || c.arrivato || '';
-  const daValidare = conteggi.filter(c => aperto(c) && mio(c))
-    .sort((a, b) => (b.daGuardare === true) - (a.daGuardare === true) || (b.gialle + b.rosse) - (a.gialle + a.rosse)
-      || String(quando(a)).localeCompare(String(quando(b))));
-  const bozze = conteggi.filter(c => c.stato === 'BozzaPronta');
-  const sospesi = conteggi.filter(c => c.stato === 'Sospeso');
-  const conta = (id, quali = conteggi) => quali.filter(c => statoApp(c) === id).length;
+  const p = perTe(dati, idPersona);
+  const conta = id => conteggi.filter(c => statoApp(c) === id).length;
   const celle = {
     nuovo: conta('nuovo'), verifica: conta('verifica'), 'da-approvare': conta('da-approvare'), approvato: conta('approvato'),
   };
-  // «N per te» (0.65.0): gli stessi conteggi, solo quelli della persona (la
-  // regola `mio` di «Da fare per te»: per chi supervisiona i non ancora girati
-  // e i girati a sé; per gli altri tutto il loro elenco). «Serve una tua
-  // verifica» e «Da approvare» contano come i due gruppi di «Da fare per te»,
-  // sospesi compresi: lo stesso nome nella stessa pagina dà lo stesso numero
-  // (Designer, 10/12/2026 alle 20:09).
-  const miei = conteggi.filter(mio);
-  const inVerifica = daValidare.filter(c => statoApp(c) === 'verifica').length;
-  const celleMie = {
-    nuovo: conta('nuovo', miei), verifica: inVerifica + sospesi.length,
-    'da-approvare': daValidare.length - inVerifica, approvato: conta('approvato', miei),
-  };
   const giri = conteggi.map(c => c.ultimoGiro).filter(x => Number.isFinite(Date.parse(x))).sort();
-  return { daValidare, bozze, sospesi, celle, celleMie, ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando };
+  return {
+    daValidare: p.aperti, bozze: p.bozze, sospesi: p.sospesi, celle, celleMie: p.celle, totale: p.totale,
+    ultimoGiro: giri.length ? giri[giri.length - 1] : '', quando: p.quando,
+  };
 }
 
-// I SAL pronti da inviare: emessi, col PDF, e la mail non ancora partita
-// (`statoInvio` diverso da `inviato`). Senza l'invio attivo o con la posta
+// I SAL pronti da inviare: emessi, col PDF, e la mail né partita né
+// programmata (`daInviare`, 0.65.1). Senza l'invio attivo o con la posta
 // inviata che non si legge nessuno, come nella linguetta «SAL emessi».
 export function prontiDaInviare(emessi) {
   if (!emessi || !emessi.invioAttivo || (emessi.posta && emessi.posta.letta === false)) return [];
-  return (emessi.sal || []).filter(x => { const s = statoInvio(x); return Boolean(s) && s.caso !== 'inviato'; });
+  return (emessi.sal || []).filter(daInviare);
 }
 
 // I SAL raggruppati per cantiere nell'ordine in cui arrivano.
@@ -211,7 +208,7 @@ export function quandoGiro(iso, dataOraIt, ora = new Date()) {
  * La pagina. `a` porta gli aiuti del modulo (index.js), per non legare i due
  * file in un giro di import: euro, dataIt, dataOraIt, fontePrezzoTesto,
  * PAROLE_ESITO, STATI_LAVORABILI, avvisoErrore, invalidaConta, idPer, risposto,
- * persona (chi usa il dispositivo).
+ * persona (chi usa il dispositivo), ricordaConta (il numero del menu).
  */
 export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams()) {
   el.innerHTML = `<div class="sal-largo sal-centro">${schedeSal('riepilogo')}<div id="sal-corpo" aria-live="polite"><p class="sal-attesa">Sto leggendo…</p></div></div>`;
@@ -250,6 +247,8 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       if (!ancora()) return;
       dati = d;
       emessi = em;
+      // Il numero del menu dagli stessi dati (0.65.1, punto 7).
+      if (a.ricordaConta) a.ricordaConta(dati);
       // Un SAL che non è più fra quelli da validare si chiude da sé.
       const p = partiDelCentro(dati, a.STATI_LAVORABILI, a.persona ? a.persona.id : '');
       const ci = new Set(p.daValidare.map(c => c.chiave));
@@ -270,7 +269,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   const giro = p => {
     const cella = (id, n, href, azione) => {
       const mie = p.celleMie[id];
-      return `<a class="sal-cella" href="${href}" data-cella="${id}">
+      return `<a class="sal-cella" href="${href}" data-cella="${id}" data-per-te="${mie}">
       <span class="sal-cella-nome">${e(TESTI_CENTRO.celle[id])}</span><b class="sal-cifra${azione && n > 0 ? ' sal-cifra-azione' : ''}">${n}</b>${mie !== n && mie > 0 ? `<span class="sal-per-te">${e(TESTI_CENTRO.perTe(mie))}</span>` : ''}</a>`;
     };
     const quando = quandoGiro(p.ultimoGiro, a.dataOraIt);
@@ -287,17 +286,23 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
 
   // --- 2 Da fare per te ----------------------------------------------------------------
   const sottoConteggio = c => [cantiere(c.commessa), c.numero ? `SAL n. ${c.numero}` : '', c.arrivato ? `conteggio del ${a.dataIt(c.arrivato)}` : ''].filter(Boolean).join(' · ');
+  // «N da verificare» sono le righe gialle o rosse non ancora decise (0.65.1,
+  // punto 3), dalla stessa regola che sceglie il gruppo: un SAL «Da approvare»
+  // non dice mai «da verificare». Prima era il numero delle gialle del giro.
   const esitiInParole = c => {
     const p = [];
     p.push(`<span class="sal-pallino sal-c-verde">${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>`);
-    if (c.gialle) p.push(`<span class="sal-pallino sal-c-giallo">${c.gialle} da verificare</span>`);
+    if (statoApp(c) === 'verifica' && daDecidereDi(c) > 0) p.push(`<span class="sal-pallino sal-c-giallo">${e(TESTI_CENTRO.righeDaVerificare(daDecidereDi(c)))}</span>`);
+    // «Da rivedere» è l'esito dato dalla persona: lo dice `data-validazione`.
+    if (daRivedereDi(c)) p.push(`<span class="sal-pallino sal-c-giallo" data-validazione="Da rivedere">${e(TESTI_CENTRO.righeDaRivedere(daRivedereDi(c)))}</span>`);
     if (c.rosse) p.push(`<span class="sal-pallino sal-c-rosso">${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span>`);
     return `<span class="sal-righe-parole">${p.join('')}</span>`;
   };
   // Il riassunto del SAL chiuso coi quadrati d'esito: «✓ 12 tornano · ! 3 da verificare».
   const esitiBrevi = c => {
     const p = [`<span class="sal-esito-breve sal-esito-ok"><span class="sal-quadro" aria-hidden="true">✓</span> ${c.verdi} ${c.verdi === 1 ? 'torna' : 'tornano'}</span>`];
-    if (c.gialle) p.push(`<span class="sal-esito-breve sal-esito-attesa"><span class="sal-quadro" aria-hidden="true">!</span> ${c.gialle} da verificare</span>`);
+    if (statoApp(c) === 'verifica' && daDecidereDi(c) > 0) p.push(`<span class="sal-esito-breve sal-esito-attesa"><span class="sal-quadro" aria-hidden="true">!</span> ${e(TESTI_CENTRO.righeDaVerificare(daDecidereDi(c)))}</span>`);
+    if (daRivedereDi(c)) p.push(`<span class="sal-esito-breve sal-esito-attesa" data-validazione="Da rivedere"><span class="sal-quadro" aria-hidden="true">!</span> ${e(TESTI_CENTRO.righeDaRivedere(daRivedereDi(c)))}</span>`);
     if (c.rosse) p.push(`<span class="sal-esito-breve sal-esito-errore"><span class="sal-quadro" aria-hidden="true">✕</span> ${c.rosse} ${c.rosse === 1 ? 'non torna' : 'non tornano'}</span>`);
     return p.join('<span class="sal-sec" aria-hidden="true"> · </span>');
   };
@@ -314,7 +319,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   };
 
   const rigaAperta = (r, validabile, i) => {
-    const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[r.esito] || 'neutro';
+    const colore = { Verde: 'verde', Giallo: 'giallo', Rosso: 'rosso' }[esitoVisto(r)] || 'neutro';
     const v = r.validazione;
     const importo = Number.isFinite(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato;
     const prezzo = Number.isFinite(r.prezzoRiferimento) ? r.prezzoRiferimento : r.prezzoDichiarato;
@@ -322,7 +327,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     const posizione = [pieno(r.scala) ? `Scala ${pieno(r.scala)}` : '', pieno(r.piano) ? `piano ${pieno(r.piano)}` : '', pieno(r.unita) ? `alloggio ${pieno(r.unita)}` : ''].filter(Boolean).join(' · ') || pieno(r.posizione);
     const coppia = (k, val, id) => (val ? `<div class="sal-coppia-centro" data-campo="${id}"><span class="sal-k">${e(k)}</span> <span>${e(val)}</span></div>` : '');
     return `<article class="sal-riga-centro sal-c-${colore}" data-riga="${r.n}" data-esito="${e(r.esito)}">
-      <div class="sal-riga-centro-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(a.PAROLE_ESITO[r.esito] || 'Senza esito')}</span>
+      <div class="sal-riga-centro-testa"><span class="sal-riga-n">Riga ${r.n}</span><span class="sal-pillola sal-c-${colore}">${e(a.PAROLE_ESITO[esitoVisto(r)] || 'Senza esito')}</span>
         <span class="sal-tit sal-riga-centro-voce">${e(pieno(r.lavorazione) || pieno(r.voceDizionario) || pieno(r.voceFornitore) || '—')}</span><b class="sal-riga-centro-importo">${e(a.euro(importo))}</b></div>
       <div class="sal-riga-centro-campi">
         ${coppia('Motivo', a.motivoInParole(r.motivoEsito), 'motivo')}${coppia('Fonte del prezzo', a.fontePrezzoTesto(r.fontePrezzo, r.documentoPrezzo), 'fonte')}
@@ -330,7 +335,9 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       ${validabile ? `<div class="sal-azioni sal-azioni-esito gruppo-pulsanti" role="group" aria-label="Validazione della riga ${r.n}">
         ${ESITI.map(([esitoV, classe]) => {
           const scelto = v && v.esito === esitoV;
-          return `<button type="button" class="btn sal-scelta btn-esito-${classe}${scelto ? ' btn-esito-pieno' : ''}" data-esito="${esitoV}"${scelto ? ' aria-pressed="true"' : ''}>${esitoV}</button>`;
+          // «Va bene · si paga 435,00 €» (0.65.1, punto 5).
+          const parola = esitoV === 'Va bene' ? testoVaBene(r) : esitoV;
+          return `<button type="button" class="btn sal-scelta btn-esito-${classe}${scelto ? ' btn-esito-pieno' : ''}" data-esito="${esitoV}"${scelto ? ' aria-pressed="true"' : ''}>${e(parola)}</button>`;
         }).join('')}</div>
         <label class="sal-k sal-nota-titolo" for="sal-nota-centro-${i}-${r.n}">${e(TESTI_CENTRO.nota)}</label>
         <textarea class="sal-nota" id="sal-nota-centro-${i}-${r.n}" maxlength="500" rows="1" placeholder="${e(TESTI_CENTRO.scriviNota)}">${v && v.nota ? e(v.nota) : ''}</textarea>` : ''}
@@ -344,9 +351,12 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     const s = letta !== 'errore' && letta.conteggio && letta.conteggio.chiave === c.chiave ? letta : null;
     const validabile = Boolean(s) && a.STATI_LAVORABILI.includes(c.stato);
     const grande = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
-    const grandi = s ? s.righe.filter(grande) : [];
+    // In alto due gruppi (0.65.1): «Da verificare» (gialle e rosse non ancora
+    // decise) e «Da rivedere» (segnate così dalla persona).
+    const grandi = s ? s.righe.filter(r => grande(r) && !r.validazione) : [];
+    const rivedute = s ? s.righe.filter(r => grande(r) && r.validazione) : [];
     const altre = s ? s.righe.filter(r => !grande(r)) : [];
-    const verdi = s ? s.righe.filter(r => r.esito === 'Verde' && !r.sospesa && !r.validazione) : [];
+    const verdi = s ? s.righe.filter(verdeDaValidare) : [];
     const validateAltre = altre.filter(r => r.validazione).length;
     const sv = dati.supervisiona;
     return `<div class="sal-aperto" data-chiave="${e(c.chiave)}">
@@ -361,8 +371,9 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
         ${sv ? `<a class="btn btn-secondario sal-centro-gira" href="${hrefScheda(c.chiave, '&gira=1')}">${e(TESTI_CENTRO.giraA)}</a>` : ''}
         <a class="btn btn-secondario sal-centro-apri" href="${hrefScheda(c.chiave)}">${e(TESTI_CENTRO.apriConteggio)}</a></div>
       ${grandi.length ? `${titoloGruppo(TESTI_CENTRO.daRivedere, grandi.length, `sal-centro-da-rivedere-${i}`)}<div class="sal-righe-centro">${grandi.map(r => rigaAperta(r, validabile, i)).join('')}</div>` : ''}
+      ${rivedute.length ? `${titoloGruppo(TESTI_CENTRO.rivedute, rivedute.length, `sal-centro-rivedute-${i}`, ' data-validazione="Da rivedere"')}<div class="sal-righe-centro">${rivedute.map(r => rigaAperta(r, validabile, i)).join('')}</div>` : ''}
       ${altre.length ? `<div class="sal-altre-centro"><span><b>${e(TESTI_CENTRO.altreRighe)} · ${altre.length}</b>
-        <span class="sal-sec">${plurale(altre.filter(r => r.esito === 'Verde').length, 'torna', 'tornano')} · ${altre.length - validateAltre} da verificare</span></span>
+        <span class="sal-sec">${plurale(altre.filter(r => esitoVisto(r) === 'Verde').length, 'torna', 'tornano')}${altre.length - validateAltre ? ` · ${e(TESTI_CENTRO.nonValidate(altre.length - validateAltre))}` : ''}</span></span>
         ${validabile && verdi.length ? `<button type="button" class="btn btn-secondario sal-centro-verdi">${e(TESTI_CENTRO.vaBeneVerdi(verdi.length))}</button>` : ''}</div>` : ''}
     </div>`;
   };
@@ -388,14 +399,16 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   };
 
   const daFare = p => {
-    const n = p.daValidare.length + p.bozze.length + p.sospesi.length;
+    // Il numero «per te» da perTe (0.65.1, punto 7): lo stesso della Home e del menu.
+    const n = p.totale;
     const parti = [];
     // Due gruppi coi nomi degli stati (0.65.0): «Serve una tua verifica» (righe
     // da decidere e conteggi fermi in attesa di una decisione) e «Da approvare».
+    // Dalla 0.65.1 (punto 3) ognuno prende solo i SAL del suo stato.
     // L'indice di voceSal resta quello di p.daValidare: id unici nella pagina.
     const conIndice = p.daValidare.map((c, i) => [c, i]);
     const verifica = conIndice.filter(([c]) => statoApp(c) === 'verifica');
-    const approvare = conIndice.filter(([c]) => statoApp(c) !== 'verifica');
+    const approvare = conIndice.filter(([c]) => statoApp(c) === 'da-approvare');
     if (verifica.length || p.sospesi.length) {
       parti.push(`<div class="sal-gruppo" id="sal-gruppo-verifica">${titoloGruppo(TESTI_CENTRO.verifica, verifica.length + p.sospesi.length, 'sal-centro-verifica')}
         ${verifica.map(([c, i]) => voceSal(c, p, i)).join('')}${p.sospesi.map(sospesoRiga).join('')}</div>`);
@@ -553,7 +566,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
       if (verdiB.disabled) return;
       verdiB.disabled = true;
       verdiB.setAttribute('aria-busy', 'true');
-      const verdi = aperto.righe.filter(r => r.esito === 'Verde' && !r.sospesa && !r.validazione);
+      const verdi = aperto.righe.filter(verdeDaValidare);
       try {
         let scritte = 0;
         for (let i = 0; i < verdi.length; i += BLOCCO_VERDI) {

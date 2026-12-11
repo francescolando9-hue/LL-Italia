@@ -6,6 +6,7 @@
 // fuori dalla bozza; le sospese non ci sono (le segue il loro registro).
 // Come la scheda: nessuna copia, si legge da ciò che è già a video.
 import { scappaHtml as e } from '../../core/impostazioni.js';
+import { importoRiga, rigaPagata, totaleDelSal } from './importi.js';
 
 const EURO = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const NUMERO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
@@ -15,16 +16,21 @@ const quantita = v => (numero(v) ? NUMERO.format(v) : '—');
 export const vuoto = v => typeof v !== 'string' || /^(n\/?d|—|-)?$/i.test(v.trim());
 export const campo = v => (vuoto(v) ? '—' : v.trim());
 const prezzoDi = r => (numero(r.prezzoRiferimento) ? r.prezzoRiferimento : r.prezzoDichiarato);
-const importoDi = r => (numero(r.importoRicalcolato) ? r.importoRicalcolato : r.importoDichiarato);
-const fuori = r => Boolean(r.validazione && r.validazione.esito === 'Non va bene');
+// L'importo che si paga e le righe che entrano nel SAL: importi.js (0.65.1).
+const importoDi = importoRiga;
+const fuori = r => !r.sospesa && !rigaPagata(r);
 // La stessa regola delle righe grandi della scheda: gialla o rossa non ancora
-// validata, o validata «Da rivedere».
-const daRivedere = r => !r.sospesa && (r.validazione ? r.validazione.esito === 'Da rivedere' : r.esito !== 'Verde');
+// validata («da verificare») o validata «Da rivedere» («da rivedere», 0.65.1).
+const segnoRiga = r => {
+  if (r.sospesa) return '';
+  if (r.validazione) return r.validazione.esito === 'Da rivedere' ? 'da rivedere' : '';
+  return r.esito !== 'Verde' ? 'da verificare' : '';
+};
 // Il «—» (punto 9, 10/12/2026): Francesco sperava fossero le righe sospese. Non
 // lo sono: le sospese qui non ci sono; il «—» è un campo che il giro non ha
 // assegnato. Lo dice la legenda, e la riga ancora da decidere porta «da
 // verificare» («Da verificare» ovunque, Francesco, 10/12/2026 alle 19:2x).
-export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le righe con «da verificare» sotto il numero sono fra le righe da verificare, in «Righe del fornitore».';
+export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le righe con «da verificare» o «da rivedere» sotto il numero sono in alto, in «Righe del fornitore».';
 // «—» in fondo; i numeri in ordine di numero (piano 2 prima di piano 10).
 const ordine = (a, b) => (a === '—') - (b === '—') || a.localeCompare(b, 'it', { numeric: true });
 
@@ -38,7 +44,7 @@ export function gruppiNostro(righe) {
     if (!piani.has(piano)) piani.set(piano, []);
     piani.get(piano).push(r);
   }
-  const somma = rr => rr.filter(r => !fuori(r) && numero(importoDi(r))).reduce((s, r) => s + importoDi(r), 0);
+  const somma = totaleDelSal;
   return [...corpi.keys()].sort(ordine).map(corpo => {
     const piani = [...corpi.get(corpo).keys()].sort(ordine).map(piano => {
       const rr = corpi.get(corpo).get(piano).sort((a, b) => a.n - b.n);
@@ -52,11 +58,12 @@ export function nostroSal(righe) {
   const corpi = gruppiNostro(righe);
   const sospese = (righe || []).filter(x => x.sospesa).length;
   if (corpi.length === 0) return '<p class="sal-sec" id="sal-nostro-vuoto">Nessuna riga da mettere nel SAL.</p>';
-  const totale = corpi.reduce((s, c) => s + c.totale, 0);
+  // Il totale del SAL da una funzione sola (0.65.1, punto 4), come la bozza.
+  const totale = totaleDelSal(righe);
   const testa = `<thead><tr><th scope="col">Riga</th><th scope="col">Alloggio</th><th scope="col">Fase</th><th scope="col">Attività</th><th scope="col">Lavorazione</th>
     <th scope="col" class="sal-num">Quantità</th><th scope="col" class="sal-num">Prezzo</th><th scope="col" class="sal-num">Importo</th></tr></thead>`;
   const riga = r => `<tr data-nostro-riga="${r.n}"${fuori(r) ? ' class="sal-fuori"' : ''}>
-    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : daRivedere(r) ? '<div class="sal-sec" data-da-rivedere>da verificare</div>' : ''}</td><td>${e(vuoto(r.unita) ? 'parti comuni' : r.unita.trim())}</td><td>${e(campo(r.fase))}</td><td>${e(campo(r.attivita))}</td>
+    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : segnoRiga(r) ? `<div class="sal-sec" data-da-rivedere>${segnoRiga(r)}</div>` : ''}</td><td>${e(vuoto(r.unita) ? 'parti comuni' : r.unita.trim())}</td><td>${e(campo(r.fase))}</td><td>${e(campo(r.attivita))}</td>
     <td>${e(campo(r.lavorazione))}</td><td class="sal-num">${e([quantita(r.quantitaDichiarata), vuoto(r.um) ? '' : r.um.trim()].filter(Boolean).join(' '))}</td>
     <td class="sal-num">${e(euro(prezzoDi(r)))}</td><td class="sal-num">${e(euro(importoDi(r)))}</td></tr>`;
   const corpi8 = corpi.map(c => {

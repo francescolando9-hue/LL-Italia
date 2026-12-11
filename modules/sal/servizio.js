@@ -192,10 +192,25 @@ export async function chiama(azione, parametri = {}) {
     const nomi = await nomiLavorazioni();
     for (const r of dati.righe) {
       const v = String((r && r.lavorazione) || '').trim();
-      if (CODICE_LAV.test(v)) { r.codiceLavorazione = v; r.lavorazione = nomi ? nomi[v] || lavorazioneNonTrovata(v) : v; }
+      if (!CODICE_LAV.test(v)) continue;
+      r.codiceLavorazione = v;
+      r.lavorazione = nomi ? nomi[v] || lavorazioneNonTrovata(v) : v;
+      if (nomi && !nomi[v]) segnaNonTrovata(r);
     }
   }
   return dati;
+}
+
+// Una riga con la lavorazione non trovata non «torna» (0.65.1, punto 6): a
+// schermo è «Da verificare» (stati.js, `esitoVisto`) e resta fuori da «Va bene
+// per le N righe che tornano». L'esito del giro (`esito`) non cambia: lo stato
+// del conteggio lo conta il server coi colori del giro, e il server il master
+// delle lavorazioni non lo ha. Così elenco, riepilogo e scheda dicono lo
+// stesso stato.
+export function segnaNonTrovata(r) {
+  r.lavorazioneNonTrovata = true;
+  if (r.esito === 'Verde' && !String(r.motivoEsito || '').trim()) r.motivoEsito = r.lavorazione;
+  return r;
 }
 
 const CODICE_LAV = /^LAV\d{5}$/;

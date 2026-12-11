@@ -707,14 +707,38 @@ test('0.65.0 «Serve una tua verifica»: gialle e rosse non decise in elenco e i
   // Nell'elenco le righe non si mandano: solo il numero.
   assert.equal(prima.corpo.daVerificare, undefined);
   await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|3`, esito: 'Va bene', idEvento: uuid() });
-  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
   const dopo = await env.chiedi(env.A, 'elenco');
   assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daDecidere, 1);
+  assert.equal(dopo.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daRivedere, 0);
   const s = await env.chiedi(env.A, 'sospese');
   assert.equal(s.stato, 200, JSON.stringify(s.corpo));
   const diA = s.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A);
   assert.deepEqual(diA.map(x => [x.n, x.esito]), [[5, 'Giallo']]);
   assert.equal(diA[0].fornitore, 'Fornitore Prova Alfa');
+  // Dalla 0.65.1 anche l'importo ricalcolato (quello che si paga).
+  assert.equal(diA[0].importo, 875);
+  assert.equal(diA[0].importoRicalcolato, 825);
   // Le righe del registro restano com'erano.
   assert.ok(s.corpo.righe.length > 0);
+  // 0.65.1, punto 1: una riga «Da rivedere» non è più da decidere; il
+  // conteggio la porta in `daRivedere` e la riga esce da «Serve una tua verifica».
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'da sentire', idEvento: uuid() });
+  const poi = await env.chiedi(env.A, 'elenco');
+  const a = poi.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([a.daDecidere, a.daRivedere], [0, 1]);
+  const s2 = await env.chiedi(env.A, 'sospese');
+  assert.deepEqual(s2.corpo.daVerificare.filter(x => x.chiaveConteggio === CHIAVE_A), []);
+});
+
+test('0.65.1 punto 1: tutte validate con una «Da rivedere» non è «validato» senza `daRivedere`', async () => {
+  const env = await ambiente();
+  for (const n of [1, 2, 3, 4, 6]) await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Da rivedere', nota: 'misura da chiedere', idEvento: uuid() });
+  const e1 = (await env.chiedi(env.A, 'elenco')).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  // Validate tutte, ma una ferma la bozza: l'app la tiene in «Da approvare».
+  assert.deepEqual([e1.validato, e1.daRivedere, e1.daDecidere], [true, 1, 0]);
+  orologio += 60000; // la decisione dopo, un minuto più tardi
+  await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Va bene', idEvento: uuid() });
+  const e2 = (await env.chiedi(env.A, 'elenco')).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([e2.validato, e2.daRivedere], [true, 0]);
 });

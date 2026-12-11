@@ -190,6 +190,20 @@ export function ultimeValidazioni(eventi) {
   return m;
 }
 
+// Le righe con l'ultima validazione «Da rivedere», per conteggio: Map chiave → n
+// (0.65.1, punto 1). Una riga così ferma la bozza (statoBozza): il conteggio
+// non è «Approvato» finché c'è. Si conta dalle validazioni già lette, senza
+// leggere le righe.
+export function daRivederePerConteggio(ultime) {
+  const m = new Map();
+  for (const [chiave, ev] of ultime) {
+    if (ev.esito !== 'Da rivedere') continue;
+    const k = conteggioDellaRiga(chiave);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return m;
+}
+
 // I giri: Map chiaveConteggio → Map idPersona → giro più recente.
 export function giriPerConteggio(eventi) {
   const m = new Map();
@@ -499,12 +513,14 @@ export function creaSal({
   }
 
   // «Serve una tua verifica» (0.65.0, punti 8 e 10 di Francesco): le righe
-  // gialle o rosse non ancora decise, cioè senza validazione o con l'ultima
-  // «Da rivedere». Le sospese le segue il registro: qui non contano. Senza
+  // gialle o rosse non ancora decise, cioè senza validazione. Dalla 0.65.1
+  // (punto 1) una riga con l'ultima «Da rivedere» non è più qui: la persona
+  // l'ha guardata, il conteggio resta «Da approvare» (campo `daRivedere`)
+  // finché non si decide «Va bene» o «Non va bene». Le sospese le segue il
+  // registro: qui non contano. Senza
   // validazioni sono tutte da decidere e non si leggono le righe; oltre il
   // tetto di letture `daDecidere` è null (l'app ripiega sui numeri del giro).
   // Con `raccogli` torna anche le righe, per la linguetta dell'app.
-  const RIGA_DECISA = ['Va bene', 'Non va bene'];
   async function contaDaDecidere(conteggi, ultime, log, { raccogli = false } = {}) {
     const trovate = [];
     const candidati = conteggi.filter(x => x.gialle + x.rosse > 0 && !x.validato && STATI_LAVORABILI.includes(x.stato));
@@ -517,14 +533,16 @@ export function creaSal({
       try {
         const righe = (await liste.righeDi(x.chiave)).righe.map(vistaRiga)
           .filter(r => !r.sospesa && (r.esito === 'Giallo' || r.esito === 'Rosso'))
-          .filter(r => { const v = ultime.get(r.chiave); return !v || !RIGA_DECISA.includes(v.esito); });
+          .filter(r => !ultime.get(r.chiave));
         x.daDecidere = righe.length;
         if (raccogli) {
           for (const r of righe) {
             trovate.push({
               chiaveConteggio: x.chiave, fornitore: x.fornitore, commessa: x.commessa, numero: x.numero,
               n: r.n, chiave: r.chiave, voce: r.voceFornitore, esito: r.esito, motivo: r.motivoEsito,
-              lavorazione: r.lavorazione, importo: r.importoDichiarato,
+              // Dalla 0.65.1 (punto 4) anche il ricalcolato: a schermo va
+              // l'importo che si paga, come nella scheda.
+              lavorazione: r.lavorazione, importo: r.importoDichiarato, importoRicalcolato: r.importoRicalcolato,
             });
           }
         }
@@ -542,6 +560,8 @@ export function creaSal({
     const eventi = val.righe.map(vistaEvento);
     const giri = giriPerConteggio(eventi);
     const validate = validatePerConteggio(eventi);
+    const ultime = ultimeValidazioni(eventi);
+    const rivedere = daRivederePerConteggio(ultime);
     const richieste = new Map();
     for (const r of [...ric.righe].sort((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0))) {
       const k = String(r.Title || '');
@@ -559,6 +579,7 @@ export function creaSal({
         validate: nValidate,
         totale,
         validato,
+        daRivedere: rivedere.get(x.chiave) || 0,
         daGuardare: x.stato === 'Verificato' && g.size === 0 && !validato,
         richiesta: richieste.get(x.chiave) || null,
         prontoBozza: false,
@@ -566,7 +587,7 @@ export function creaSal({
     });
     await togliSospese(conteggi);
     await prontiPerBozza(conteggi, eventi, log);
-    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    const daVerificare = await contaDaDecidere(conteggi, ultime, log, opz);
     return {
       conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato, validazioniTroncate: val.troncato, sospeseAperte: sospeseConta ? sospeseConta.aperte : null, sospeseFornitori: sospeseConta ? sospeseConta.fornitori : null,
     };
@@ -591,7 +612,9 @@ export function creaSal({
     if (chiavi.length === 0) return { conteggi: [], troncato: false, validazioniTroncate: val.troncato };
     const cont = await liste.conteggi(chiavi);
     const mie = validatePerConteggio(eventi, { idPersona: c.persona.id });
-    const conteggi = cont.righe.map(vistaConteggio).map(x => {
+    const ultime = ultimeValidazioni(eventi);
+    const rivedere = daRivederePerConteggio(ultime);
+    const conteggi =cont.righe.map(vistaConteggio).map(x => {
       const g = giri.get(x.chiave).get(c.persona.id);
       const totale = x.verdi + x.gialle + x.rosse;
       const nMie = mie.get(x.chiave) || 0;
@@ -605,13 +628,14 @@ export function creaSal({
         validate: nMie,
         totale,
         validato: totale > 0 && nMie >= totale,
+        daRivedere: rivedere.get(x.chiave) || 0,
         daGuardare: false,
         richiesta: null,
         prontoBozza: false,
       };
     }).sort((a, b) => String(b.giratoIl).localeCompare(String(a.giratoIl)));
     await togliSospese(conteggi);
-    const daVerificare = await contaDaDecidere(conteggi, ultimeValidazioni(eventi), log, opz);
+    const daVerificare = await contaDaDecidere(conteggi, ultime, log, opz);
     return { conteggi, ...(opz.raccogli ? { daVerificare } : {}), troncato: cont.troncato || val.troncato, validazioniTroncate: val.troncato };
   }
 

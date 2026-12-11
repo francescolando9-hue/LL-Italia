@@ -13,8 +13,8 @@
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di 52fccc6 non c'è niente:
 // tutti i casi falliscono):
-//   1  da PC la barra ha «SAL» subito dopo «Magazzino», col numero 2 (i
-//      conteggi da guardare); al telefono Validatore Uno ha la tessera, Senza
+//   1  da PC la barra ha «SAL» subito dopo «Magazzino», col numero 3 (dalla 0.65.1 il numero «per te»: A, B e il
+//      Sospeso, come «Da fare per te»); al telefono Validatore Uno ha la tessera, Senza
 //      SAL no e su #/sal legge «Questo modulo non è attivo per te.»; un
 //      dispositivo non registrato legge che serve la registrazione e la
 //      funzione non riceve niente;
@@ -27,7 +27,7 @@
 //      video; «Prepara la bozza» spento con «Non ancora: ci sono 6 righe senza
 //      validazione.»;
 //   4  «Gira a…» → Validatore Uno → «Girato a Validatore Uno.» e la riga in
-//      «Girato a»; il numero sulla barra scende a 1;
+//      «Girato a»; il numero sulla barra scende a 2 (B e il Sospeso);
 //   5  Validatore Uno al telefono: 1 conteggio; nella scheda niente «Gira a…» né
 //      bozza; «Non va bene» senza nota non parte; con la nota sì; «Va bene per
 //      tutte le verdi (4)» → «4 righe verdi validate «Va bene».»;
@@ -144,7 +144,7 @@ module.exports = {
     const voci = await f.$$eval('#barra-moduli .voce-moduli', x => x.map(e => e.dataset.modulo || ''));
     registro.controlla('da PC «SAL» subito dopo «Magazzino»', voci.indexOf('sal') === voci.indexOf('magazzino') + 1 && voci.indexOf('magazzino') > 0, voci.join(', '));
     const numero = await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero');
-    registro.controlla('col numero 2: i conteggi da guardare', numero.trim() === '2', numero);
+    registro.controlla('col numero 3: per te A, B e il Sospeso (0.65.1, un numero solo)', numero.trim() === '3', numero);
     await vai(V, '#/home', '.tessera');
     const tessereV = await v.$$eval('.tessera', x => x.map(e => e.getAttribute('href')));
     registro.controlla('al telefono Validatore Uno ha la tessera del SAL', tessereV.includes('#/sal'), tessereV.join(', '));
@@ -232,8 +232,8 @@ module.exports = {
     await aspetta(f, () => /Girato a Validatore Uno\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
     registro.controlla('«Girato a Validatore Uno.»', /Girato a Validatore Uno\./.test(await testo(f, '#sal-esito')), await testo(f, '#sal-esito'));
     registro.controlla('e la riga in «Girato a», con la nota', /Validatore Uno[\s\S]*guarda le gialle/.test(await testo(f, '#sal-giri')), await testo(f, '#sal-giri'));
-    await aspetta(f, () => ((document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero') || {}).innerText || '').trim() === '1');
-    registro.controlla('il numero sulla barra scende a 1', (await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')).trim() === '1');
+    await aspetta(f, () => ((document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero') || {}).innerText || '').trim() === '2');
+    registro.controlla('il numero sulla barra scende a 2 (B e il Sospeso)', (await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')).trim() === '2');
 
     // --- 4b In Home da PC (consegna §11) ------------------------------------------------------
     registro.titolo('4b Home da PC: «da guardare» in «Tocca a te», il girato in «Hai girato tu»; al telefono niente');
@@ -241,8 +241,9 @@ module.exports = {
     await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
     await foto(F, 'pc-1536-home');
     const daGuardareHome = await testo(f, '#sal-tocca');
-    registro.controlla('«SAL che toccano a te · 1» (era «Conteggi del SAL da guardare»), nella scheda dell\'area SAL (Home per aree, 0.65.0)',
-      /^SAL che toccano a te · 1/.test(daGuardareHome) && (await conta(f, '.area-scheda[data-area="sal"] #sal-tocca .rie-riga')) === 1, daGuardareHome);
+    // Dalla 0.65.1 lo stesso numero del menu: B e il Sospeso (A è girato a Validatore Uno).
+    registro.controlla('«SAL che toccano a te · 2» come il menu (era «Conteggi del SAL da guardare»), nella scheda dell\'area SAL (Home per aree, 0.65.0)',
+      /^SAL che toccano a te · 2/.test(daGuardareHome) && (await conta(f, '.area-scheda[data-area="sal"] #sal-tocca .rie-riga')) === 2, daGuardareHome);
     const giratiHome = await testo(f, '#sal-girati');
     registro.controlla('«Conteggi del SAL che hai girato»: Fornitore Prova Alfa, «girato a Validatore Uno», da oggi',
       /Fornitore Prova Alfa[\s\S]*girato a Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);

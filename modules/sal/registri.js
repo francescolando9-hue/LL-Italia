@@ -26,7 +26,8 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
-import { bloccoInvio, comandoRiga, statoInvio, TESTI_INVIO } from './invio.js';
+import { bloccoInvio, comandoRiga, daInviare, TESTI_INVIO } from './invio.js';
+import { importoRiga } from './importi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -244,6 +245,8 @@ export function vistaSospese(el, ancora, parametri) {
 // scheda del conteggio, sulla riga (0.65.0).
 function voceDaConteggio(r, pc) {
   const colore = r.esito === 'Rosso' ? 'rosso' : 'giallo';
+  // L'importo che si paga, come nella scheda (0.65.1, punto 4): prima era il dichiarato.
+  const importo = importoRiga({ importoRicalcolato: r.importoRicalcolato, importoDichiarato: r.importo });
   const dove = [cantiere(r.commessa), ok(r.numero) ? `SAL n. ${r.numero}` : '', `riga ${r.n}`].filter(Boolean).join(' · ');
   return `<a class="sal-voce sal-voce-sospesa" href="${hrefScheda(r.chiaveConteggio)}&riga=${encodeURIComponent(r.n)}" data-fonte="conteggio" data-riga-conteggio="${e(r.chiave)}">
     <span class="sal-corpo-voce">
@@ -252,9 +255,9 @@ function voceDaConteggio(r, pc) {
         <span class="sal-pillola sal-c-${colore}">${e(TESTI.esitoRiga[r.esito] || r.esito)}</span></span>
       ${r.voce ? `<span class="sal-motivo-breve">${e(primaRiga(r.voce))}</span>` : ''}
       ${r.motivo ? `<span class="sal-sec" data-motivo>${e(primaRiga(r.motivo))}</span>` : ''}
-      ${!pc && ok(r.importo) ? `<span class="sal-sec">${e(euro(r.importo))}</span>` : ''}
+      ${!pc && ok(importo) ? `<span class="sal-sec">${e(euro(importo))}</span>` : ''}
     </span>
-    ${pc ? `<span class="sal-importo">${e(euro(r.importo))}</span>` : ''}
+    ${pc ? `<span class="sal-importo">${e(euro(importo))}</span>` : ''}
     <span class="sal-va" aria-hidden="true">›</span></a>`;
 }
 
@@ -351,8 +354,8 @@ export function vistaEmessi(el, ancora, parametri) {
 function gruppiEmessi(sal, dati, pc) {
   if (!dati.invioAttivo) return `<section class="sal-scheda">${pc ? tabellaEmessi([[null, sal]], false) : listaEmessi([[null, sal]], false)}</section>`;
   const postaOk = !(dati.posta && dati.posta.letta === false);
-  const caso = x => (statoInvio(x) || {}).caso;
-  const pronti = postaOk ? sal.filter(x => caso(x) !== 'inviato') : [];
+  // Un SAL programmato («Parte domani alle 7») sta fra gli emessi (0.65.1, punto 8).
+  const pronti = postaOk ? sal.filter(daInviare) : [];
   const inviati = sal.filter(x => !pronti.includes(x));
   const gruppi = [[{ id: 'sal-pronti-da-inviare', titolo: TESTI.prontiDaInviare }, pronti], [{ id: 'sal-emessi-inviati', titolo: TESTI.emessiInviati }, inviati]]
     .filter(([, l]) => l.length);
