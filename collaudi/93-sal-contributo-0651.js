@@ -10,22 +10,34 @@
 //   - «Omicron»: un SAL col contributo e altri 21 dello stesso fornitore, oltre
 //     i 20 che la funzione confronta.
 //
+// Cosa cambia dalla 0.65.1, seconda parte («percorso unico del SAL»): la
+// scheda del conteggio è la pagina del SAL (pagina.js). Le righe sono un
+// elenco solo (#sal-righe-elenco, article#sal-riga-N) con un sommario
+// (pillola del controllo e del contributo) e un dettaglio che si apre al tocco;
+// le righe da verificare e quelle col mese doppio si aprono da sole, le altre
+// si aprono qui toccando il sommario. «Va bene per le N righe che tornano»
+// porta l'importo e dice quali verdi esclude (#sal-verdi-escluse); l'esito è
+// «N righe che tornano: pago il dichiarato.». Il titolo della pagina
+// (#sal-titolo) prende il posto delle meta del conteggio.
+//
 // PREVISIONE:
 //   1  Nu 3: in testa l'avviso rosso «1 mese del contributo magazzino già
 //      pagato in un altro SAL (riga 1).»; la riga 1 (verde del giro) è «Da
 //      verificare» con la pillola «Mese già pagato», aperta da sola, con
 //      «Contributo magazzino: Novembre 2026» e l'avviso rosso «Novembre 2026 è
 //      già nel SAL n. 2 Serie di prova di SNZ2.2 (riga 2).» col link alla
-//      scheda di Nu 2;
-//   2  «Va bene per le 3 righe che tornano» (2, 4, 6), non 4: dopo il clic la
-//      riga 1 resta senza validazione;
-//   3  il link apre la scheda di Nu 2, che dice «Novembre 2026 è anche nel SAL
-//      n. 3 Serie di prova di MAR (riga 1), arrivato dopo questo.»;
+//      pagina di Nu 2;
+//   2  «Va bene per le 3 righe che tornano · …» (2, 4, 6), non 4, con «Esclusa
+//      la riga 1: mese del contributo già pagato.»: dopo il clic la riga 1
+//      resta senza validazione;
+//   3  il link apre la pagina di Nu 2 (titolo con «SAL n. 2»), che dice
+//      «Novembre 2026 è anche nel SAL n. 3 Serie di prova di MAR (riga 1),
+//      arrivato dopo questo.»;
 //   4  Xi con le liste dell'altro SAL non lette: «Controllo dei mesi del
 //      contributo magazzino non fatto: riprova» (giallo) e «Riprova»; dopo
-//      «Riprova» con le liste a posto l'avviso sparisce, la riga 1 dice
-//      «Novembre 2026 · mese non scritto nella voce, dedotto dall'arrivo» e
-//      nessun avviso rosso;
+//      «Riprova» con le liste a posto l'avviso sparisce, la riga 1 (aperta col
+//      sommario) dice «Novembre 2026 · mese non scritto nella voce, dedotto
+//      dall'arrivo» e nessun avviso rosso;
 //   5  Omicron: «Controllati solo i 20 SAL più recenti dello stesso
 //      fornitore …», nessun mese doppio;
 //   6  nessun errore in console; nel registro delle funzioni solo la lettura
@@ -169,17 +181,25 @@ module.exports = {
 
     const F = await dispositivo('F', 'Amministratore di prova', PC);
     const f = F.pagina;
+    // Apre una riga chiusa toccando il suo sommario (con «Tutte» se il filtro la nasconde).
+    const apriRiga = async n => {
+      if (!(await f.$(`#sal-riga-${n}`))) await f.click('[data-filtro-righe="tutte"]').catch(() => {});
+      if (!(await f.$(`#sal-riga-${n} .sal-rt-dettaglio`))) await f.click(`#sal-riga-${n} .sal-rt-sommario`).catch(() => {});
+      await f.waitForSelector(`#sal-riga-${n} .sal-rt-dettaglio`, { timeout: 5000 }).catch(() => {});
+    };
 
     // --- 1 Il mese doppio, ben visibile -------------------------------------------------------
     registro.titolo('1 Nu 3: il contributo di novembre è già nel SAL n. 2');
-    await vai(f, scheda(CHIAVE_NU3), '#sal-righe-parole');
+    await vai(f, scheda(CHIAVE_NU3), '#sal-righe-elenco');
     const testa = spazi(await testo(f, '#sal-contributo-doppi'));
     registro.controlla('in testa l\'avviso rosso «1 mese del contributo magazzino già pagato in un altro SAL (riga 1).»',
       testa.startsWith('1 mese del contributo magazzino già pagato in un altro SAL (riga 1).')
       && await f.$eval('#sal-contributo-doppi', x => x.classList.contains('avviso-errore') && x.getAttribute('role') === 'alert').catch(() => false), testa);
-    const pillole = await f.$$eval('#sal-compatte [data-compatta="1"] > summary .sal-pillola', x => x.map(p => p.innerText.trim()));
-    registro.controlla('la riga 1 (verde del giro) è «Da verificare» con «Mese già pagato»', pillole[0] === 'Da verificare' && pillole.includes('Mese già pagato'), pillole.join(' | '));
-    registro.controlla('la riga 1 si apre da sola', await f.$eval('#sal-compatte [data-compatta="1"]', d => d.open).catch(() => false));
+    const pillole = await f.$$eval('#sal-riga-1 .sal-rt-sommario .sal-pillola', x => x.map(p => p.innerText.replace(/\s+/g, ' ').trim()));
+    const controllo1 = await f.$eval('#sal-riga-1 .sal-rt-sommario [data-controllo]', x => x.dataset.controllo).catch(() => '');
+    registro.controlla('la riga 1 (verde del giro) è «Da verificare» con «Mese già pagato»',
+      controllo1 === 'Giallo' && /Da verificare$/.test(pillole[0] || '') && pillole.includes('Mese già pagato'), `${controllo1} | ${pillole.join(' | ')}`);
+    registro.controlla('la riga 1 si apre da sola', await f.$eval('#sal-riga-1', a => a.classList.contains('sal-rt-aperta') && Boolean(a.querySelector('.sal-rt-dettaglio'))).catch(() => false));
     const mesi1 = spazi(await testo(f, '[data-riga="1"] [data-contributo-mesi]'));
     registro.controlla('«Contributo magazzino: Novembre 2026», senza «dedotto» (il mese è nella voce)', mesi1 === 'Contributo magazzino: Novembre 2026', mesi1);
     const avviso1 = spazi(await testo(f, '[data-riga="1"] [data-mese-doppio="2026-11"]'));
@@ -194,9 +214,13 @@ module.exports = {
     // --- 2 Fuori da «Va bene per le N righe» -------------------------------------------------
     registro.titolo('2 «Va bene per le N righe che tornano» lascia la riga 1');
     const tutteVerdi = spazi(await testo(f, '#sal-tutte-verdi'));
-    registro.controlla('«Va bene per le 3 righe che tornano» (2, 4, 6), non 4', tutteVerdi === 'Va bene per le 3 righe che tornano', tutteVerdi);
+    const escluse = spazi(await testo(f, '#sal-verdi-escluse'));
+    registro.controlla('«Va bene per le 3 righe che tornano · …» (2, 4, 6), non 4, con «Esclusa la riga 1: mese del contributo già pagato.»',
+      /^Va bene per le 3 righe che tornano · /.test(tutteVerdi) && escluse === 'Esclusa la riga 1: mese del contributo già pagato.', `${tutteVerdi} | ${escluse}`);
     await f.click('#sal-tutte-verdi');
-    await f.waitForFunction(() => /segnate «Va bene»/.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    await f.waitForFunction(() => /righe che tornano: pago il dichiarato/.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    const esitoVerdi = spazi(await testo(f, '#sal-esito'));
+    registro.controlla('l\'esito: «3 righe che tornano: pago il dichiarato.»', esitoVerdi === '3 righe che tornano: pago il dichiarato.', esitoVerdi);
     const validate = finte.dati.ValidazioniSalProva.filter(v => String(v.ChiaveRiga).startsWith(`${CHIAVE_NU3}|`)).map(v => Number(String(v.ChiaveRiga).split('|').pop())).sort();
     registro.controlla('validate le righe 2, 4 e 6; la riga 1 no', validate.join(',') === '2,4,6', validate.join(','));
 
@@ -204,9 +228,9 @@ module.exports = {
     registro.titolo('3 Dalla riga al SAL n. 2, che dice il doppio dall\'altra parte');
     await f.waitForSelector('[data-riga="1"] [data-altro-sal]', { timeout: 10000 });
     await f.click('[data-riga="1"] [data-altro-sal]');
-    await f.waitForFunction(() => /SAL n\. 2/.test((document.querySelector('#sal-meta-conteggio') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
-    const meta = spazi(await testo(f, '#sal-meta-conteggio'));
-    registro.controlla('si apre la scheda di Nu 2 (SAL n. 2)', /SAL n\. 2/.test(meta) && f.url().includes(encodeURIComponent(CHIAVE_NU2)), `${meta} | ${f.url()}`);
+    await f.waitForFunction(() => /SAL n\. 2/.test((document.querySelector('#sal-titolo') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    const meta = spazi(await testo(f, '#sal-titolo'));
+    registro.controlla('si apre la pagina di Nu 2 (SAL n. 2)', /SAL n\. 2/.test(meta) && f.url().includes(encodeURIComponent(CHIAVE_NU2)), `${meta} | ${f.url()}`);
     await f.waitForSelector('[data-riga="2"] [data-mese-doppio]', { timeout: 10000 }).catch(() => {});
     const avviso2 = spazi(await testo(f, '[data-riga="2"] [data-mese-doppio="2026-11"]'));
     registro.controlla('«Novembre 2026 è anche nel SAL n. 3 Serie di prova di MAR (riga 1), arrivato dopo questo.»',
@@ -215,7 +239,7 @@ module.exports = {
     // --- 4 Liste non lette, e «Riprova» ------------------------------------------------------
     registro.titolo('4 Xi: controllo non fatto, «Riprova», poi il mese dedotto dall\'arrivo');
     xiNonLetto = true;
-    await vai(f, scheda(CHIAVE_XI), '#sal-righe-parole');
+    await vai(f, scheda(CHIAVE_XI), '#sal-righe-elenco');
     const nonLetto = spazi(await testo(f, '#sal-contributo-non-letto'));
     registro.controlla('«Controllo dei mesi del contributo magazzino non fatto: riprova» col pulsante «Riprova»',
       nonLetto === 'Controllo dei mesi del contributo magazzino non fatto: riprova Riprova'
@@ -223,18 +247,22 @@ module.exports = {
     registro.controlla('nessun avviso rosso di mese doppio', !(await f.$('#sal-contributo-doppi')) && !(await f.$('[data-mese-doppio]')));
     xiNonLetto = false;
     await f.click('.sal-riprova-contributo');
-    await f.waitForFunction(() => !document.querySelector('#sal-contributo-non-letto') && document.querySelector('#sal-righe-parole'), null, { timeout: 15000 }).catch(() => {});
+    await f.waitForFunction(() => !document.querySelector('#sal-contributo-non-letto') && document.querySelector('#sal-righe-elenco'), null, { timeout: 15000 }).catch(() => {});
     registro.controlla('dopo «Riprova» l\'avviso sparisce', !(await f.$('#sal-contributo-non-letto')));
+    // Xi non ha righe da verificare: l'elenco parte da «Tutte», la riga 1 si apre col sommario.
+    await apriRiga(1);
     const mesiXi = spazi(await tutto(f, '[data-riga="1"] [data-contributo-mesi]'));
     registro.controlla('riga 1: «Contributo magazzino: Novembre 2026 · mese non scritto nella voce, dedotto dall\'arrivo»',
       mesiXi === 'Contributo magazzino: Novembre 2026 · mese non scritto nella voce, dedotto dall\'arrivo', mesiXi);
     registro.controlla('nessun mese doppio, nessun avviso in testa', !(await f.$('#sal-contributo-doppi')) && !(await f.$('[data-mese-doppio]')) && !(await f.$('#sal-contributo-incompleto')));
     const verdiXi = spazi(await testo(f, '#sal-tutte-verdi'));
-    registro.controlla('la riga del contributo senza doppi resta fra quelle che tornano: «Va bene per le 3 righe che tornano»', verdiXi === 'Va bene per le 3 righe che tornano', verdiXi);
+    registro.controlla('la riga del contributo senza doppi resta fra quelle che tornano: «Va bene per le 3 righe che tornano · …», nessuna esclusa',
+      /^Va bene per le 3 righe che tornano · /.test(verdiXi) && !(await f.$('#sal-verdi-escluse')), verdiXi);
 
     // --- 5 Confronto incompleto ----------------------------------------------------------------
     registro.titolo('5 Omicron: confrontati solo i 20 SAL più recenti');
-    await vai(f, scheda(CHIAVE_OM), '#sal-righe-parole');
+    await vai(f, scheda(CHIAVE_OM), '#sal-righe-elenco');
+    await apriRiga(1);
     const incompleto = spazi(await testo(f, '#sal-contributo-incompleto'));
     registro.controlla('«Controllati solo i 20 SAL più recenti dello stesso fornitore …»', incompleto.startsWith('Controllati solo i 20 SAL più recenti dello stesso fornitore'), incompleto);
     registro.controlla('nessun mese doppio', !(await f.$('#sal-contributo-doppi')) && !(await f.$('[data-mese-doppio]')));

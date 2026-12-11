@@ -20,6 +20,18 @@
 //      (di prima) porta a «Da approvare», che mostra solo la bozza pronta;
 //   4  le pillole nella lista del telefono seguono le stesse parole;
 //   5  schermate 1536 chiaro e scuro; nessun errore in console.
+//
+// COSA CAMBIA DALLA 0.65.1, SECONDA PARTE (percorso unico del SAL):
+//   1-2  l'elenco dei conteggi coi quattro nomi è lo Storico (#/sal/storico,
+//      sola lettura): #/sal/conteggi porta lì e i filtri si scrivono sotto
+//      #/sal/storico (?superati=1, ?stato=verifica); parole e colori uguali;
+//   3  nella pagina del SAL non c'è più la pillola dello stato né «Prepara la
+//      bozza»: dopo «Va bene per le 3 righe che tornano» («3 righe che tornano:
+//      pago il dichiarato.») la fascia ha il passo 1 fatto e il 2 «adesso», la
+//      barra dice «Righe tutte decise» con «Approva · …» acceso; lo Storico dice
+//      «Approvato» per Beta come prima;
+//   4  al telefono #/sal è «Da fare»: le pillole coi quattro nomi si leggono
+//      nella lista dello Storico (#/sal/storico).
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -165,7 +177,7 @@ module.exports = {
     await aspetta(f, () => Boolean(document.querySelector('tr[data-chiave^="FornitoreProvaZeta"]')));
     const z = await pillolaApp(CHIAVE_ZETA);
     registro.controlla('con la spunta il superato: «Superato da uno più nuovo», in grigio, e ?superati=1', z && z.t === 'Superato da uno più nuovo' && z.app === 'superato' && /sal-c-neutro/.test(z.c)
-      && (await f.evaluate(() => location.hash)) === '#/sal/conteggi?superati=1', `${JSON.stringify(z)} ${await f.evaluate(() => location.hash)}`);
+      && (await f.evaluate(() => location.hash)) === '#/sal/storico?superati=1', `${JSON.stringify(z)} ${await f.evaluate(() => location.hash)}`);
 
     registro.titolo('2 Il filtro «Stato»');
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
@@ -175,7 +187,7 @@ module.exports = {
     await f.selectOption('#sal-filtro-stato', 'verifica');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 2);
     const verifica = await f.$$eval('#sal-tabella tbody tr', x => x.map(r => r.dataset.chiave).sort());
-    registro.controlla('«Serve una tua verifica» tiene ?stato=verifica e lascia Alfa e il Sospeso', (await f.evaluate(() => location.hash)) === '#/sal/conteggi?stato=verifica'
+    registro.controlla('«Serve una tua verifica» tiene ?stato=verifica e lascia Alfa e il Sospeso', (await f.evaluate(() => location.hash)) === '#/sal/storico?stato=verifica'
       && verifica.join('|') === [CHIAVE_A, CHIAVE_SOSPESO].sort().join('|'), `${await f.evaluate(() => location.hash)} ${verifica.join(' | ')}`);
     await vai(F, '#/sal/conteggi?stato=fermi', '#sal-tabella tbody tr');
     const fermi = { stato: await f.$eval('#sal-filtro-stato', x => x.value), spunta: await f.$eval('#sal-filtro-superati', c => c.checked).catch(() => null), righe: await conta(f, '#sal-tabella tbody tr'), zeta: Boolean(await pillolaApp(CHIAVE_ZETA)) };
@@ -184,13 +196,19 @@ module.exports = {
     registro.titolo('3 «Approvato» dopo la validazione');
     await vai(F, `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_B)}`, '#sal-tutte-verdi');
     await f.click('#sal-tutte-verdi');
-    await aspetta(f, () => /segnat/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    await f.waitForSelector('#sal-prepara-bozza', { timeout: 15000 });
-    await aspetta(f, () => { const b = document.querySelector('#sal-prepara-bozza'); return b && !b.disabled; });
-    const acceso = await f.$eval('#sal-prepara-bozza', x => !x.disabled);
-    const pS = await f.$eval('[data-stato]', x => x.innerText.trim());
-    registro.controlla('nella scheda «Prepara la bozza» acceso e lo stato «Approvato»', acceso && pS === 'Approvato', `${acceso} ${pS}`);
-    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
+    await aspetta(f, () => /righe che tornano: pago il dichiarato/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    // Dalla 0.65.1 (seconda parte) la pagina non ha la pillola dello stato né
+    // «Prepara la bozza»: lo dicono la fascia (passo 2 «adesso») e la barra con
+    // «Approva · …» acceso.
+    await f.waitForSelector('#sal-approva', { timeout: 15000 }).catch(() => {});
+    await aspetta(f, () => { const b = document.querySelector('#sal-approva'); return b && !b.disabled; });
+    const esitoB = (await testo(f, '#sal-esito')).trim();
+    const acceso = await f.$eval('#sal-approva', x => !x.disabled && /^Approva · /.test(x.innerText.trim())).catch(() => false);
+    const fasciaB = await f.$$eval('#sal-fascia [data-passo]', x => x.map(l => l.dataset.stato).join(','));
+    const barraB = (await testo(f, '#sal-barra-decise')).trim();
+    registro.controlla('nella pagina: «3 righe che tornano: pago il dichiarato.», fascia al passo 2, «Righe tutte decise» e «Approva · …» acceso',
+      esitoB === '3 righe che tornano: pago il dichiarato.' && acceso && fasciaB === 'fatto,adesso,dopo,dopo' && barraB === 'Righe tutte decise', `${esitoB} | ${acceso} | ${fasciaB} | ${barraB}`);
+    await vai(F, '#/sal/storico', '#sal-tabella tbody tr');
     const b2 = await pillolaApp(CHIAVE_B);
     registro.controlla('nell\'elenco Beta «Approvato», in verde', b2 && b2.t === 'Approvato' && b2.app === 'approvato' && /sal-c-verde/.test(b2.c), JSON.stringify(b2));
     const ep = await pillolaApp(CHIAVE_BOZZA);
@@ -207,7 +225,8 @@ module.exports = {
 
     registro.titolo('4 Al telefono le stesse parole');
     const T = await dispositivo('T', 'Amministratore di prova', { opzioni: TELEFONO });
-    await vai(T, '#/sal', '#sal-lista .sal-voce');
+    // Dalla 0.65.1 (seconda parte) #/sal è «Da fare»: le pillole stanno nello Storico.
+    await vai(T, '#/sal/storico', '#sal-lista .sal-voce');
     const parole = await T.pagina.$$eval('#sal-lista [data-stato]', x => x.map(p => p.innerText.trim()));
     registro.controlla('«Nuovo», «Serve una tua verifica», «Da approvare», «Approvato»; il superato no',
       ['Nuovo', 'Serve una tua verifica', 'Da approvare', 'Approvato'].every(p => parole.includes(p)) && !parole.includes('Superato da uno più nuovo')

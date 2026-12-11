@@ -7,27 +7,48 @@
 // nella raccolta finta della posta inviata con un PDF di prova; «Beta 1»
 // (agganciato al conteggio B) no.
 //
+// Cosa cambia dalla 0.65.1, seconda parte («percorso unico del SAL»,
+// correzione del coordinatore): il riepilogo da PC (#/sal?aperto=…) non c'è
+// più; i «Documenti del SAL n. …» stanno nella colonna di destra della pagina
+// del SAL (#/sal/scheda?chiave=…). Da PC «Apri il PDF» apre il PDF NELLA
+// COLONNA DI DESTRA (#sal-pdf-colonna, una cornice su un indirizzo `blob:`,
+// come nello Stato fatture), non più in una pagina nuova; accanto resta «Copia
+// il percorso», secondario. Al telefono il PDF si apre in una pagina nuova e
+// «Copia il percorso» non c'è. Sotto il pulsante «Il PDF come è partito al
+// fornitore.» (prima «Si apre come è partito al fornitore.»). Il file sparito
+// dice da PC «Non si apre da qui: copia il percorso e incollalo in Esplora
+// file.» e al telefono «Dal telefono questo file non si apre: aprilo dal PC.»
+// (prima «Il PDF mandato al fornitore non si trova più: …»).
+//
 // PREVISIONE:
-//   1  da PC (1536), A aperto: la riga «SAL in PDF» ha «Apri il PDF» e «Copia il
-//      percorso», la frase «Si apre come è partito al fornitore.» e il percorso
-//      intero a schermo, testo vero selezionabile (`user-select: text`);
-//      conteggio e bozza col percorso intero e «Copia il percorso»;
-//   2  «Apri il PDF» apre UNA pagina nuova su un indirizzo `blob:` che contiene
-//      il PDF di prova («%PDF-», byte uguali); la risposta della funzione è
-//      `application/pdf` con `Cache-Control: private, no-store`; nessuna
-//      risposta del SAL nelle cache del browser;
-//   3  con il file sparito dalla raccolta: la pagina nuova si chiude, accanto
-//      al pulsante «Il PDF mandato al fornitore non si trova più: …»
-//      (`pdf_non_trovato`);
-//   4  B aperto (PDF non mandato): niente «Apri il PDF», «Copia il percorso»,
-//      il percorso intero e la riga «Il browser non apre i file di L:…»;
-//   5  a 1024 (la misura più stretta del riepilogo) il percorso lungo va a capo
-//      sulle barre e resta dentro la scheda, niente scorrimento di lato;
-//   6  al telefono (360) il riepilogo non c'è (resta l'elenco): «Apri il PDF»
-//      sta nella pagina del SAL emesso, apre il `blob:`, niente scorrimento di
-//      lato, pulsante alto almeno 44;
+//   1  da PC (1536), pagina di A: la riga «SAL in PDF» ha «Apri il PDF» e
+//      «Copia il percorso» (secondario), la frase «Il PDF come è partito al
+//      fornitore.» e il percorso intero a schermo, testo vero selezionabile
+//      (`user-select: text`); conteggio e bozza col percorso intero e «Copia il
+//      percorso»; niente «Apri in Excel»;
+//   2  «Apri il PDF» dice «Apro il PDF…» mentre legge, poi apre il PDF nella
+//      colonna di destra (titolo «SAL n. 3 · Fornitore Prova Alfa», «Il PDF come
+//      è partito al fornitore.»), su un indirizzo `blob:` che contiene il PDF di
+//      prova («%PDF-», byte uguali); nessuna pagina nuova; la risposta della
+//      funzione è `application/pdf` con `Cache-Control: private, no-store`;
+//      nessuna risposta del SAL nelle cache del browser; «Chiudi il PDF» la
+//      chiude;
+//   3  con il file sparito dalla raccolta: nessuna pagina nuova, la colonna
+//      resta chiusa, accanto al pulsante «Non si apre da qui: copia il percorso
+//      e incollalo in Esplora file.» (`pdf_non_trovato`);
+//   4  pagina di B (PDF non mandato): niente «Apri il PDF», «Copia il
+//      percorso», il percorso intero e la riga «Il browser non apre i file di
+//      L:…»; la bozza che non c'è: «Non ancora creato: nasce al passo 3»;
+//   5  a 1024 il percorso lungo va a capo sulle barre e resta dentro la
+//      scheda, niente scorrimento di lato;
+//   6  al telefono (360) #/sal è Da fare, senza «Documenti»; nella pagina di A
+//      il PDF ha «Apri il PDF» senza «Copia il percorso»; nella pagina del SAL
+//      emesso «Apri il PDF» apre una pagina nuova sul `blob:`, niente
+//      scorrimento di lato, pulsante alto almeno 44; col file sparito «Dal
+//      telefono questo file non si apre: aprilo dal PC.» e la pagina nuova si
+//      richiude;
 //   7  nessun errore in console; nel registro delle funzioni solo il file
-//      sparito apposta.
+//      sparito apposta (da PC e al telefono).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -39,6 +60,9 @@ const TELEFONO = { viewport: { width: 360, height: 800 }, isMobile: true, hasTou
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
 const spazi = t => String(t || '').replace(/\s+/g, ' ').trim();
 const PERSONE = [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] }];
+// Le frasi dei PDF che non si aprono (modules/sal/servizio.js).
+const FRASE_PDF_PC = 'Non si apre da qui: copia il percorso e incollalo in Esplora file.';
+const FRASE_PDF_TELEFONO = 'Dal telefono questo file non si apre: aprilo dal PC.';
 
 // Percorsi di prova lunghi, con le barre rovesce, su un'unità inventata (X:) e
 // cartelle inventate; composti qui, così nel sorgente non c'è la forma di un
@@ -153,9 +177,17 @@ module.exports = {
       await p.waitForSelector(sel, { timeout: 20000 });
       await p.waitForTimeout(500);
     };
-    const riepilogo = chiave => `#/sal?aperto=${encodeURIComponent(chiave)}`;
-    // Apre il PDF col pulsante: la pagina nuova, il suo indirizzo e i primi byte
-    // letti dall'indirizzo `blob:` nella pagina che l'ha creato.
+    // Dalla 0.65.1 (seconda parte) i Documenti stanno nella pagina del SAL.
+    const scheda = chiave => `#/sal/scheda?chiave=${encodeURIComponent(chiave)}`;
+    // I primi byte di un indirizzo `blob:`, letti nella pagina che l'ha creato.
+    const leggiBlob = (pagina, u) => pagina.evaluate(async x => {
+      const b = new Uint8Array(await (await fetch(x)).arrayBuffer());
+      let s = '';
+      for (const c of b) s += String.fromCharCode(c);
+      return s;
+    }, u).catch(e => `errore: ${e.message}`);
+    // Al telefono: apre il PDF col pulsante, la pagina nuova, il suo indirizzo
+    // e i byte letti dall'indirizzo `blob:` nella pagina che l'ha creato.
     const apri = async (t, sel) => {
       const [nuova] = await Promise.all([t.pagina.waitForEvent('popup', { timeout: 15000 }), t.pagina.click(sel)]);
       // Il browser del collaudo (senza finestra) può non mostrare il PDF e
@@ -168,14 +200,7 @@ module.exports = {
         indirizzo = /^blob:/.test(nuova.url()) ? nuova.url() : scaricato;
         if (!/^blob:/.test(indirizzo)) await t.pagina.waitForTimeout(100);
       }
-      const contenuto = /^blob:/.test(indirizzo)
-        ? await t.pagina.evaluate(async u => {
-          const b = new Uint8Array(await (await fetch(u)).arrayBuffer());
-          let s = '';
-          for (const x of b) s += String.fromCharCode(x);
-          return s;
-        }, indirizzo).catch(e => `errore: ${e.message}`)
-        : '';
+      const contenuto = /^blob:/.test(indirizzo) ? await leggiBlob(t.pagina, indirizzo) : '';
       return { nuova, indirizzo, contenuto };
     };
     const cacheDelSal = t => t.pagina.evaluate(async () => {
@@ -188,17 +213,28 @@ module.exports = {
       }
       return trovate;
     });
+    // Le frasi che passano nell'esito accanto a «Apri il PDF» (anche quelle
+    // che restano un attimo solo, come «Apro il PDF…»).
+    const ascoltaEsito = (p, sel) => p.evaluate(s => {
+      window.esitiPdf = [];
+      const x = document.querySelector(s);
+      if (!x) return false;
+      new MutationObserver(() => window.esitiPdf.push(x.textContent)).observe(x, { childList: true, characterData: true, subtree: true });
+      return true;
+    }, sel);
 
     // --- 1 Il PDF mandato, da PC --------------------------------------------------------------
-    registro.titolo('1 Da PC, A aperto: «Apri il PDF» e i percorsi interi');
+    registro.titolo('1 Da PC, pagina di A: «Apri il PDF» e i percorsi interi');
     const F = await dispositivo('F', 'Amministratore di prova', PC);
     const f = F.pagina;
-    await vai(f, riepilogo(CHIAVE_A), '#sal-documenti [data-documento="pdf"] .sal-file');
+    await vai(f, scheda(CHIAVE_A), '#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
     const comandiPdf = await f.$$eval('#sal-documenti [data-documento="pdf"] .sal-file .btn', x => x.map(b => b.innerText.trim()));
-    registro.controlla('la riga del PDF: «Apri il PDF» e «Copia il percorso»', comandiPdf.join(' | ') === 'Apri il PDF | Copia il percorso', comandiPdf.join(' | '));
+    const copiaSecondario = await f.$eval('#sal-documenti [data-documento="pdf"] .sal-copia-percorso', b => b.classList.contains('btn-secondario')).catch(() => false);
+    registro.controlla('la riga del PDF: «Apri il PDF» e accanto «Copia il percorso», secondario', comandiPdf.join(' | ') === 'Apri il PDF | Copia il percorso' && copiaSecondario, comandiPdf.join(' | '));
     const rigaPdf = spazi(await testo(f, '#sal-documenti [data-documento="pdf"]'));
-    registro.controlla('«Si apre come è partito al fornitore.», non più «Il browser non apre i file di L:»',
-      rigaPdf.includes('Si apre come è partito al fornitore.') && !rigaPdf.includes('Il browser non apre'), rigaPdf);
+    registro.controlla('«Il PDF come è partito al fornitore.», non più «Il browser non apre i file di L:»',
+      rigaPdf.includes('Il PDF come è partito al fornitore.') && !rigaPdf.includes('Il browser non apre'), rigaPdf);
+    registro.controlla('nei Documenti niente «Apri in Excel»', !(await f.$('#sal-documenti .sal-apri-excel')) && !/Apri in Excel/.test(spazi(await testo(f, '#sal-documenti'))));
     const percorsi = await f.$$eval('#sal-documenti [data-percorso-intero]', x => x.map(p => ({
       testo: p.innerText.replace(/\n/g, ''), contenuto: p.textContent, selezione: getComputedStyle(p).userSelect || getComputedStyle(p).webkitUserSelect,
       documento: p.closest('[data-documento]').dataset.documento, copia: (p.closest('[data-documento]').querySelector('.sal-copia-percorso') || {}).dataset?.testo || '',
@@ -220,45 +256,70 @@ module.exports = {
     });
     registro.controlla('selezionato, il testo è il percorso intero (le possibilità di a capo non aggiungono niente)', selezionato === PDF_ALFA3, selezionato);
 
-    // --- 2 Apri il PDF ----------------------------------------------------------------------
-    registro.titolo('2 «Apri il PDF»: una pagina nuova sul blob:, senza copie');
-    const aperto = await apri(F, '#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
-    registro.controlla('una pagina nuova su un indirizzo blob:', F.nuove === 1 && /^blob:/.test(aperto.indirizzo), `${F.nuove} | ${aperto.indirizzo.replace(/^(blob:[^/]+\/\/[^/]+\/).*/, '$1…')}`);
-    registro.controlla('il blob è il PDF di prova mandato al fornitore («%PDF-», stessi byte)', aperto.contenuto.startsWith('%PDF-') && aperto.contenuto === byteAlfa3, aperto.contenuto.slice(0, 40));
+    // --- 2 Apri il PDF, da PC: nella colonna di destra ----------------------------------------
+    registro.titolo('2 «Apri il PDF» da PC: nella colonna di destra, sul blob:, senza copie');
+    registro.controlla('prima del tocco la colonna del PDF è chiusa', await f.$eval('#sal-pdf-colonna', c => c.hidden).catch(() => false));
+    await ascoltaEsito(f, '#sal-documenti [data-documento="pdf"] .sal-pdf-esito');
+    await f.click('#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
+    await f.waitForFunction(() => /^blob:/.test((document.querySelector('#sal-pdf-colonna iframe') || {}).src || ''), null, { timeout: 15000 }).catch(() => {});
+    await f.waitForTimeout(300);
+    const colonna = await f.evaluate(() => {
+      const c = document.querySelector('#sal-pdf-colonna');
+      const x = c && c.querySelector('iframe');
+      const r = c ? c.getBoundingClientRect() : { width: 0, left: 0 };
+      const destra = c && c.closest('.sal-pagina-destra');
+      return c ? {
+        aperta: !c.hidden, larga: r.width > 200, aDestra: Boolean(destra), src: x ? x.src : '', titolo: (c.querySelector('#sal-pdf-di') || {}).textContent || '',
+        testo: c.innerText.replace(/\s+/g, ' ').trim(),
+      } : null;
+    });
+    registro.controlla('il PDF si apre nella colonna di destra della pagina, su un indirizzo blob:',
+      Boolean(colonna) && colonna.aperta && colonna.larga && colonna.aDestra && /^blob:/.test(colonna.src), JSON.stringify(colonna && { ...colonna, src: colonna.src.slice(0, 5) }));
+    registro.controlla('nella colonna «SAL n. 3 · Fornitore Prova Alfa» e «Il PDF come è partito al fornitore.»',
+      Boolean(colonna) && colonna.titolo === 'SAL n. 3 · Fornitore Prova Alfa' && colonna.testo.includes('Il PDF come è partito al fornitore.'), colonna ? `${colonna.titolo} | ${colonna.testo}` : '');
+    registro.controlla('nessuna pagina nuova', F.nuove === 0, String(F.nuove));
+    const contenuto = colonna && /^blob:/.test(colonna.src) ? await leggiBlob(f, colonna.src.replace(/#.*$/, '')) : '';
+    registro.controlla('il blob è il PDF di prova mandato al fornitore («%PDF-», stessi byte)', contenuto.startsWith('%PDF-') && contenuto === byteAlfa3, contenuto.slice(0, 40));
+    const esiti = await f.evaluate(() => window.esitiPdf || []);
+    const esitoDopo = spazi(await testo(f, '#sal-documenti [data-documento="pdf"] .sal-pdf-esito'));
+    registro.controlla('durante l\'apertura «Apro il PDF…», poi accanto al pulsante nessun messaggio rimasto', esiti.includes('Apro il PDF…') && esitoDopo === '', `${JSON.stringify(esiti)} | ${esitoDopo}`);
     const risp = F.pdf[F.pdf.length - 1] || {};
     registro.controlla('la funzione risponde application/pdf con Cache-Control: private, no-store', risp.stato === 200 && /^application\/pdf/.test(risp.tipo) && risp.cache === 'private, no-store', JSON.stringify(risp));
     const inCache = await cacheDelSal(F);
     registro.controlla('nessuna risposta del SAL né PDF nelle cache del browser', inCache.length === 0, inCache.join(' '));
-    const esitoDopo = spazi(await testo(f, '#sal-documenti [data-documento="pdf"] .sal-pdf-esito'));
-    registro.controlla('accanto al pulsante nessun messaggio rimasto', esitoDopo === '', esitoDopo);
-    await aperto.nuova.close().catch(() => {});
+    await f.click('#sal-pdf-chiudi');
+    await f.waitForTimeout(200);
+    registro.controlla('«Chiudi il PDF» chiude la colonna e toglie l\'indirizzo', await f.$eval('#sal-pdf-colonna', c => c.hidden && !c.querySelector('iframe').getAttribute('src')).catch(() => false));
 
-    // --- 3 File sparito -----------------------------------------------------------------------
+    // --- 3 File sparito, da PC ----------------------------------------------------------------
     registro.titolo('3 Il file sparito dalla raccolta: la frase accanto al pulsante');
     const salvato = d.FilePdf[refAlfa3];
     delete d.FilePdf[refAlfa3];
-    const [nuova3] = await Promise.all([f.waitForEvent('popup', { timeout: 15000 }), f.click('#sal-documenti [data-documento="pdf"] .sal-apri-pdf')]);
-    await f.waitForFunction(() => /non si trova più/.test((document.querySelector('#sal-documenti [data-documento="pdf"] .sal-pdf-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    await f.click('#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
+    await f.waitForFunction(f0 => ((document.querySelector('#sal-documenti [data-documento="pdf"] .sal-pdf-esito') || {}).innerText || '') === f0, FRASE_PDF_PC, { timeout: 15000 }).catch(() => {});
     const frase3 = spazi(await testo(f, '#sal-documenti [data-documento="pdf"] .sal-pdf-esito'));
     const caso3 = await f.$eval('#sal-documenti [data-documento="pdf"] .sal-pdf-esito', x => x.dataset.caso).catch(() => '');
-    registro.controlla('«Il PDF mandato al fornitore non si trova più: …» (pdf_non_trovato)', frase3.startsWith('Il PDF mandato al fornitore non si trova più') && caso3 === 'pdf_non_trovato', `${caso3} | ${frase3}`);
+    registro.controlla(`«${FRASE_PDF_PC}» (pdf_non_trovato)`, frase3 === FRASE_PDF_PC && caso3 === 'pdf_non_trovato', `${caso3} | ${frase3}`);
     await f.waitForTimeout(300);
-    registro.controlla('la pagina nuova aperta al tocco si richiude', nuova3.isClosed());
+    registro.controlla('nessuna pagina nuova e la colonna resta chiusa', F.nuove === 0 && await f.$eval('#sal-pdf-colonna', c => c.hidden).catch(() => false), String(F.nuove));
     d.FilePdf[refAlfa3] = salvato;
 
     // --- 4 PDF non mandato ----------------------------------------------------------------------
-    registro.titolo('4 B aperto: il PDF non mandato resta a «Copia il percorso»');
-    await vai(f, riepilogo(CHIAVE_B), '#sal-documenti [data-documento="pdf"] .sal-file');
+    registro.titolo('4 Pagina di B: il PDF non mandato resta a «Copia il percorso»');
+    await vai(f, scheda(CHIAVE_B), '#sal-documenti [data-documento="pdf"] .sal-file');
     const comandiB = await f.$$eval('#sal-documenti [data-documento="pdf"] .sal-file .btn', x => x.map(b => b.innerText.trim()));
     const rigaB = spazi(await testo(f, '#sal-documenti [data-documento="pdf"]'));
     const percorsoB = await f.$eval('#sal-documenti [data-documento="pdf"] [data-percorso-intero]', p => p.textContent).catch(() => '');
     registro.controlla('niente «Apri il PDF», «Copia il percorso», il percorso intero e la riga che dice come',
-      comandiB.join(' | ') === 'Copia il percorso' && percorsoB === PDF_BETA1 && rigaB.includes('Il browser non apre i file di L:'), `${comandiB.join(' | ')} | ${rigaB}`);
+      comandiB.join(' | ') === 'Copia il percorso' && percorsoB === PDF_BETA1 && rigaB.includes('Il browser non apre i file di L:') && !rigaB.includes('Il PDF come è partito'), `${comandiB.join(' | ')} | ${rigaB}`);
+    const bozzaB = spazi(await testo(f, '#sal-documenti [data-documento="bozza"]'));
+    registro.controlla('la bozza che non c\'è: «Non ancora creato: nasce al passo 3», senza pulsanti',
+      bozzaB.includes('Non ancora creato: nasce al passo 3') && !(await f.$('#sal-documenti [data-documento="bozza"] .btn')), bozzaB);
 
     // --- 5 A 1024 ------------------------------------------------------------------------------
     registro.titolo('5 A 1024: il percorso lungo va a capo sulle barre e resta nella scheda');
     const S = await dispositivo('S', 'Amministratore di prova', PC_STRETTO);
-    await vai(S.pagina, riepilogo(CHIAVE_A), '#sal-documenti [data-percorso-intero]');
+    await vai(S.pagina, scheda(CHIAVE_A), '#sal-documenti [data-percorso-intero]');
     const misure = await S.pagina.evaluate(() => {
       const scheda = document.querySelector('#sal-documenti').getBoundingClientRect();
       return {
@@ -291,29 +352,46 @@ module.exports = {
     registro.controlla('va a capo solo dopo una barra', pezzi.length > 0 && pezzi.every(c => c === '\\' || c === '/'), JSON.stringify(pezzi));
 
     // --- 6 Al telefono --------------------------------------------------------------------------
-    registro.titolo('6 Al telefono (360): «Apri il PDF» nella pagina del SAL emesso');
+    registro.titolo('6 Al telefono (360): «Apri il PDF» in una pagina nuova, senza «Copia il percorso»');
     const T = await dispositivo('T', 'Amministratore di prova', TELEFONO);
-    await vai(T.pagina, '#/sal', '.sal-vista');
-    registro.controlla('al telefono #/sal resta l\'elenco: niente «Documenti»', !(await T.pagina.$('#sal-documenti')));
+    await vai(T.pagina, '#/sal', '#sal-da-fare');
+    registro.controlla('al telefono #/sal è Da fare: niente «Documenti»', !(await T.pagina.$('#sal-documenti')));
+    await vai(T.pagina, scheda(CHIAVE_A), '#sal-documenti [data-documento="pdf"] .sal-apri-pdf');
+    const comandiTel = await T.pagina.$$eval('#sal-documenti [data-documento="pdf"] .btn', x => x.map(b => b.innerText.trim()));
+    registro.controlla('pagina di A al telefono: il PDF ha «Apri il PDF», senza «Copia il percorso»; niente colonna del PDF',
+      comandiTel.join(' | ') === 'Apri il PDF' && !(await T.pagina.$('#sal-pdf-colonna')), comandiTel.join(' | '));
     await vai(T.pagina, `#/sal/emesso?id=${encodeURIComponent(ALFA3)}`, '[data-percorso="pdf-inviato"] .sal-apri-pdf');
     const tel = await T.pagina.evaluate(() => {
       const b = document.querySelector('[data-percorso="pdf-inviato"] .sal-apri-pdf').getBoundingClientRect();
-      return { largo: document.documentElement.scrollWidth - window.innerWidth, alto: Math.round(b.height), destra: Math.round(b.right), w: window.innerWidth };
+      return {
+        largo: document.documentElement.scrollWidth - window.innerWidth, alto: Math.round(b.height), destra: Math.round(b.right), w: window.innerWidth,
+        copia: Boolean(document.querySelector('[data-percorso="pdf-inviato"] .sal-copia-percorso')),
+      };
     });
-    registro.controlla('niente scorrimento di lato, pulsante alto almeno 44 e dentro lo schermo', tel.largo <= 0 && tel.alto >= 44 && tel.destra <= tel.w, JSON.stringify(tel));
+    registro.controlla('niente scorrimento di lato, pulsante alto almeno 44 e dentro lo schermo, niente «Copia il percorso»', tel.largo <= 0 && tel.alto >= 44 && tel.destra <= tel.w && !tel.copia, JSON.stringify(tel));
     const apertoT = await apri(T, '[data-percorso="pdf-inviato"] .sal-apri-pdf');
-    registro.controlla('al telefono il PDF si apre a parte, da un blob: col PDF di prova', /^blob:/.test(apertoT.indirizzo) && apertoT.contenuto === byteAlfa3, apertoT.indirizzo.slice(0, 12));
+    registro.controlla('al telefono il PDF si apre a parte, da un blob: col PDF di prova', T.nuove === 1 && /^blob:/.test(apertoT.indirizzo) && apertoT.contenuto === byteAlfa3, `${T.nuove} | ${apertoT.indirizzo.slice(0, 12)}`);
     await apertoT.nuova.close().catch(() => {});
+    // Il file sparito, al telefono: la frase del telefono.
+    delete d.FilePdf[refAlfa3];
+    const [nuovaT] = await Promise.all([T.pagina.waitForEvent('popup', { timeout: 15000 }), T.pagina.click('[data-percorso="pdf-inviato"] .sal-apri-pdf')]);
+    await T.pagina.waitForFunction(f0 => ((document.querySelector('[data-percorso="pdf-inviato"] .sal-pdf-esito') || {}).innerText || '') === f0, FRASE_PDF_TELEFONO, { timeout: 15000 }).catch(() => {});
+    const fraseT = spazi(await testo(T.pagina, '[data-percorso="pdf-inviato"] .sal-pdf-esito'));
+    const casoT = await T.pagina.$eval('[data-percorso="pdf-inviato"] .sal-pdf-esito', x => x.dataset.caso).catch(() => '');
+    registro.controlla(`col file sparito al telefono: «${FRASE_PDF_TELEFONO}» (pdf_non_trovato)`, fraseT === FRASE_PDF_TELEFONO && casoT === 'pdf_non_trovato', `${casoT} | ${fraseT}`);
+    await T.pagina.waitForTimeout(300);
+    registro.controlla('la pagina nuova aperta al tocco si richiude', nuovaT.isClosed());
+    d.FilePdf[refAlfa3] = salvato;
     await vai(T.pagina, `#/sal/emesso?id=${encodeURIComponent(BETA1)}`, '[data-percorso="pdf"]');
     registro.controlla('Beta 1 (non mandato): niente «Apri il PDF»', !(await T.pagina.$('.sal-apri-pdf')));
     registro.controlla('nessuna risposta del SAL nelle cache, neanche al telefono', (await cacheDelSal(T)).length === 0);
 
     registro.titolo('Console');
-    registro.controlla('nel registro delle funzioni solo il file sparito apposta',
-      registroFunzioni.length === 1 && /^pdf-inviato: SharePoint GET 404/.test(registroFunzioni[0]), registroFunzioni.join(' | '));
-    // Il 404 del file sparito (caso 3) il browser lo scrive in console: è voluto, ed è uno solo.
+    registro.controlla('nel registro delle funzioni solo il file sparito apposta (da PC e al telefono)',
+      registroFunzioni.length === 2 && registroFunzioni.every(x => /^pdf-inviato: SharePoint GET 404/.test(x)), registroFunzioni.join(' | '));
+    // I 404 del file sparito (casi 3 e 6) il browser li scrive in console: sono voluti, e sono due.
     const errori = tutti.flatMap(x => x.errori);
-    registro.controlla('in console un solo 404, quello del file sparito apposta', errori.filter(x => x.includes('status of 404')).length === 1, errori.join(' | '));
+    registro.controlla('in console due 404, quelli del file sparito apposta', errori.filter(x => x.includes('status of 404')).length === 2, errori.join(' | '));
     registro.controllaConsole(errori, ['status of 404']);
     for (const x of tutti) await x.contesto.close();
   },

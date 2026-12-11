@@ -34,6 +34,31 @@
 //      l'invio spento, non ha niente; le parole dell'esito giallo sono «Da
 //      verificare» (pillola, registro, pallini);
 //   7  nessun errore in console.
+//
+// COSA CAMBIA DALLA 0.65.1, SECONDA PARTE (percorso unico del SAL):
+//   1-2  l'elenco coi quattro nomi è lo Storico (#/sal/storico); l'avviso
+//      «4 conteggi: serve una tua verifica.» non c'è più: ne fa le veci il
+//      filtro ?stato=verifica, con gli stessi 4 conteggi (Alfa, Eta, Iota, il
+//      Sospeso);
+//   5a #/sal è «Da fare»: niente celle né gruppi coi quattro nomi; le parole
+//      sono quelle dei passi («1 · Verifica righe: 2 da verificare»), il Sospeso
+//      sta in «Conteggi da sistemare» col motivo in parole e Theta (riga 2 con
+//      LAV99999) con «Lavorazione da scegliere: riga 2»; «sospes» mai a video;
+//   3  la linguetta è «Righe del registro», sotto-scheda dello Storico; le
+//      righe e le due fonti restano;
+//   4  la pagina del SAL: le righe in article #sal-riga-N (sommario e
+//      dettaglio, col filtro «Tutte» per le righe che tornano); la riga nel
+//      registro dice «nel registro» e rimanda a «Storico › Righe del registro»;
+//      al posto della pillola di Theta la pagina dice quello che dice Da fare:
+//      «Lavorazione da scegliere: riga 2 · Tocca alle Fatture»; il motivo del
+//      giro si legge solo accanto alle righe che non tornano, quindi il punto
+//      11 si guarda sulla riga 5 (gialla), che ora ha lo stesso motivo;
+//   5b il conteggio fermo: niente pillola; la sua pagina col resoconto in «Da
+//      sistemare», senza fascia dei passi;
+//   6  «N per te» è `percorso(...).totale` (passi.js): per chi supervisiona il
+//      non girato e il girato a sé, non quello girato a un altro né il fermo
+//      (sta in «Conteggi da sistemare»); per chi lavora coincide con «Tutti»;
+//      la fascia «Giro dei conteggi» non c'è più: al suo posto i quattro passi.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -90,7 +115,10 @@ module.exports = {
     // Theta: le lavorazioni col codice (riga 1 nel master, riga 2 no) e una settima
     // riga gialla nel registro, che fra le da decidere non conta.
     aggiungi(CHIAVE_THETA, CHIAVE_A, { Fornitore: 'Fornitore Prova Theta', Commessa: 'BRU', Stato: 'Verificato', NumeroSal: 5, RigheGialle: 3 },
-      n => (n === 1 ? { Lavorazione: 'LAV01240', MotivoEsito: 'Prezzo da scheda senza listino: confrontato col SAL precedente.' } : n === 2 ? { Lavorazione: 'LAV99999', FontePrezzo: 'Contratto', DocumentoPrezzo: 'ListiniConcordati L1-0099 — listino di riferimento MNG' } : {}));
+      // Dalla 0.65.1 (seconda parte) il motivo del giro si legge solo sulle righe
+      // che non tornano: «scheda senza listino» sta anche sulla riga 5 (gialla).
+      n => (n === 1 ? { Lavorazione: 'LAV01240', MotivoEsito: 'Prezzo da scheda senza listino: confrontato col SAL precedente.' } : n === 2 ? { Lavorazione: 'LAV99999', FontePrezzo: 'Contratto', DocumentoPrezzo: 'ListiniConcordati L1-0099 — listino di riferimento MNG' }
+        : n === 5 ? { MotivoEsito: 'Prezzo da scheda senza listino: confrontato col SAL precedente.' } : {}));
     righe.push({ ...righe.find(x => x.Title === `${CHIAVE_THETA}|5`), ID: id++, Title: `${CHIAVE_THETA}|7`, VoceFornitore: 'Voce di prova numero 7', RigaSospesa: 'RS-PROVA-009' });
     aggiungi(CHIAVE_IOTA, CHIAVE_A, { Fornitore: 'Fornitore Prova Iota', Commessa: 'SNU', Stato: 'BozzaPronta', NumeroSal: 6, BozzaSal: 'Archivio/Bozze/BozzaProvaIota6.xlsx' });
     aggiungi(CHIAVE_KAPPA, CHIAVE_B, { Fornitore: 'Fornitore Prova Kappa', Commessa: 'TN1', Stato: 'Validato', NumeroSal: 7 });
@@ -177,9 +205,14 @@ module.exports = {
       const p = await pillola(chiave);
       registro.controlla(`${nome}: «${parole}»`, Boolean(p) && p.t === parole && p.app === idStato, JSON.stringify(p));
     }
-    const avviso = await testo(f, '#sal-avviso-da-guardare');
-    registro.controlla('l\'avviso in testa: «4 conteggi: serve una tua verifica.»', avviso.includes('4 conteggi: serve una tua verifica.'), avviso);
     registro.controlla('nessuna pillola «Validato» accanto ad «Approvato»', (await conta(f, '[data-pillola="validato"]')) === 0);
+    // L'avviso «da guardare» non c'è più (0.65.1, seconda parte): lo stesso
+    // numero lo dà il filtro «Serve una tua verifica» dello Storico.
+    registro.controlla('nessun avviso «da guardare» in testa', (await conta(f, '#sal-avviso-da-guardare')) === 0);
+    await vai(F, '#/sal/storico?stato=verifica', '#sal-tabella tbody tr');
+    const daVerificare = await f.$$eval('#sal-tabella tbody tr', x => x.map(r => r.dataset.chiave).sort());
+    registro.controlla('«Serve una tua verifica»: 4 conteggi (Alfa, Eta, Iota, il Sospeso)', daVerificare.join('|') === [CHIAVE_A, CHIAVE_ETA, CHIAVE_IOTA, CHIAVE_SOSPESO].sort().join('|'), daVerificare.join(' | '));
+    await vai(F, '#/sal/storico', '#sal-tabella tbody tr');
 
     // --- 2 I superati ---------------------------------------------------------------------------
     registro.titolo('2 I superati: nascosti, visibili con la spunta');
@@ -197,19 +230,29 @@ module.exports = {
     registro.controlla('togliendo la spunta Zeta sparisce di nuovo', (await pillola(CHIAVE_ZETA)) === null && !/superati=1/.test(await f.evaluate(() => location.hash)));
 
     // --- 5a Riepilogo -------------------------------------------------------------------------------
-    registro.titolo('5a Il riepilogo senza «sospeso»');
-    await vai(F, '#/sal', '#sal-da-fare');
+    // Dalla 0.65.1 (seconda parte) #/sal è «Da fare»: celle e gruppi coi quattro
+    // nomi non ci sono più; le parole sono quelle dei passi.
+    registro.titolo('5a «Da fare» senza «sospeso»');
+    await vai(F, '#/sal?filtro=tutti', '#sal-da-fare');
+    await f.waitForSelector('#sal-da-sistemare', { timeout: 15000 }).catch(() => {});
     const vRiep = await sospesoAVideo(f);
-    registro.controlla('riepilogo (#/sal): «sospes» non compare a video', vRiep.length === 0, vRiep.join(' | '));
-    registro.controlla('il riepilogo usa i nomi nuovi: celle e gruppi', (await testo(f, '[data-cella="verifica"]')).includes('Serve una tua verifica')
-      && /^Serve una tua verifica · \d+$/.test((await testo(f, '#sal-centro-verifica')).trim()), await testo(f, '#sal-centro-verifica'));
+    registro.controlla('Da fare (#/sal): «sospes» non compare a video', vRiep.length === 0, vRiep.join(' | '));
+    const rigaAlfa = (await testo(f, `#sal-da-fare [data-sal="${CHIAVE_A}"]`)).replace(/\s+/g, ' ').trim();
+    registro.controlla('Da fare usa le parole dei passi: Alfa «1 · Verifica righe: 2 da verificare»', /1 · Verifica righe: 2 da verificare/.test(rigaAlfa), rigaAlfa);
+    const sistemare = await f.$$eval('#sal-da-sistemare [data-sistemare]', x => x.map(r => ({ k: r.dataset.sistemare, t: r.innerText.replace(/\s+/g, ' ').trim() })));
+    const sSospeso = sistemare.find(x => x.k === CHIAVE_SOSPESO) || { t: '' };
+    const sTheta = sistemare.find(x => x.k === CHIAVE_THETA) || { t: '' };
+    registro.controlla('«Conteggi da sistemare»: il conteggio fermo col motivo in parole, Theta con «Lavorazione da scegliere: riga 2»',
+      /Il foglio non dice il cantiere\./.test(sSospeso.t) && /Lavorazione da scegliere: riga 2/.test(sTheta.t), sistemare.map(x => x.t).join(' | '));
 
     // --- 3 La linguetta -----------------------------------------------------------------------------
-    registro.titolo('3 «Serve una tua verifica»: le due fonti');
+    // Dalla 0.65.1 (seconda parte) «Righe del registro», sotto-scheda dello Storico.
+    registro.titolo('3 «Righe del registro»: le due fonti');
     await vai(F, '#/sal/sospese', '.sal-voce-sospesa');
-    const linguetta = (await testo(f, '.sal-schede a[data-scheda="sospese"]')).trim();
-    registro.controlla('la linguetta si chiama «Serve una tua verifica» ed è quella scelta', linguetta === 'Serve una tua verifica'
-      && (await f.$eval('.sal-schede a[data-scheda="sospese"]', a => a.getAttribute('aria-current'))) === 'page', linguetta);
+    const linguetta = (await testo(f, '.sal-sotto-schede a[data-scheda="sospese"]')).trim();
+    registro.controlla('la linguetta si chiama «Righe del registro» ed è quella scelta, sotto «Storico»', linguetta === 'Righe del registro'
+      && (await f.$eval('.sal-sotto-schede a[data-scheda="sospese"]', a => a.getAttribute('aria-current')).catch(() => '')) === 'page'
+      && (await testo(f, '.sal-schede a[aria-current="page"]')).trim() === 'Storico', linguetta);
     const daConteggio = await f.$$eval('.sal-voce-sospesa[data-fonte="conteggio"]', x => x.map(a => a.dataset.rigaConteggio).sort());
     // 0.65.1, punto 3: la riga 3 di Eta, «Da rivedere», non è più «da verificare»: sta nel gruppo «Da rivedere» della scheda.
     const atteseConteggio = [CHIAVE_A, CHIAVE_ETA, CHIAVE_IOTA].flatMap(k => [`${k}|3`, `${k}|5`]).filter(x => x !== `${CHIAVE_ETA}|3`).sort();
@@ -234,18 +277,31 @@ module.exports = {
 
     // --- 4 Lavorazioni e riga nel registro -----------------------------------------------------------
     registro.titolo('4 I nomi delle lavorazioni; la riga nel registro');
-    await vai(F, scheda(CHIAVE_THETA), '#sal-compatte');
-    const fal1 = (await testo(f, '#sal-compatte [data-compatta="1"] [data-fase-riga]')).trim();
-    const fal2 = (await testo(f, '#sal-compatte [data-compatta="2"] [data-fase-riga]')).trim();
+    // Dalla 0.65.1 (seconda parte) la pagina del SAL: le righe in article
+    // #sal-riga-N; con «Tutte» anche quelle che tornano e quella nel registro.
+    await vai(F, scheda(CHIAVE_THETA), '.sal-rt-riga');
+    await f.click('[data-filtro-righe="tutte"]').catch(() => {});
+    await aspetta(f, () => Boolean(document.querySelector('#sal-riga-7')));
+    const apriRiga = async n => {
+      if (!(await f.$(`#sal-riga-${n} .sal-rt-dettaglio`))) {
+        await f.click(`#sal-riga-${n} .sal-rt-sommario`);
+        await f.waitForSelector(`#sal-riga-${n} .sal-rt-dettaglio`, { timeout: 5000 }).catch(() => {});
+      }
+    };
+    const fal1 = (await testo(f, '#sal-riga-1 [data-fase-riga]')).trim();
+    const fal2 = (await testo(f, '#sal-riga-2 [data-fase-riga]')).trim();
     registro.controlla('riga 1 (LAV01240): «Contributo magazzino», senza il codice', /Contributo magazzino$/.test(fal1) && !/LAV01240/.test(fal1), fal1);
-    registro.controlla('riga 2 (LAV99999, fuori dal master): «Lavorazione non trovata (LAV99999)»', /› Lavorazione non trovata \(LAV99999\)$/.test(fal2), fal2);
-    await f.click('#sal-compatte [data-compatta="1"] > summary');
-    const meta1 = await testo(f, '#sal-compatte [data-compatta="1"] [data-meta-riga]');
+    // Dalla 0.65.1 (seconda parte) accanto a fase › attività › lavorazione c'è il
+    // motivo del giro (« · …») sulle righe che non tornano: si guarda la parte prima.
+    registro.controlla('riga 2 (LAV99999, fuori dal master): «Lavorazione non trovata (LAV99999)»', /› Lavorazione non trovata \(LAV99999\)$/.test(fal2.split(' · ')[0]), fal2);
+    await apriRiga(1);
+    const meta1 = await testo(f, '#sal-riga-1 [data-meta-riga]');
     registro.controlla('aperta, la riga 1 dice «Lavorazione: Contributo magazzino»', /Lavorazione: Contributo magazzino/.test(meta1) && !/LAV01240/.test(await f.evaluate(() => document.body.innerText)), meta1);
-    const riga1 = await testo(f, '#sal-compatte [data-compatta="1"]');
-    registro.controlla('punto 11: «scheda senza listino» a schermo è «confronto con lo storico dei SAL»', /confronto con lo storico dei SAL/.test(riga1) && !/senza listino/i.test(riga1), riga1.replace(/\s+/g, ' ').slice(0, 200));
-    await f.click('#sal-compatte [data-compatta="2"] > summary');
-    const riga2 = await testo(f, '#sal-compatte [data-compatta="2"]');
+    const riga5 = await testo(f, '#sal-riga-5 [data-fase-riga]');
+    registro.controlla('punto 11: «scheda senza listino» a schermo è «confronto con lo storico dei SAL» (riga 5), mai «senza listino» nella pagina',
+      /confronto con lo storico dei SAL/.test(riga5) && !/senza listino/i.test(await f.evaluate(() => document.body.innerText)), riga5.replace(/\s+/g, ' ').slice(0, 200));
+    await apriRiga(2);
+    const riga2 = await testo(f, '#sal-riga-2');
     registro.controlla('prezzo dal registro (giro D6): «listino di riferimento MNG», senza codice né «contratto firmato»', /listino di riferimento MNG/.test(riga2) && !/ListiniConcordati|L1-0099|contratto firmato/.test(riga2), riga2.replace(/\s+/g, ' ').slice(0, 240));
     // 0.65.1 (consegna, punto 9): qualsiasi codice del registro, non solo «L1-».
     const fontiReg = await f.evaluate(async () => {
@@ -264,22 +320,30 @@ module.exports = {
       JSON.stringify(fontiReg.slice(0, 6)) === JSON.stringify(['listino di riferimento SNU', 'listino di prova', 'prezzi concordati di prova', 'listino di riferimento TN1', 'listino di riferimento', 'listino di riferimento'])
       && fontiReg.slice(0, 6).every(t => !/Concordati\s|R3-|X12-|0072|0011/.test(t))
       && fontiReg[6] === 'confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026', JSON.stringify(fontiReg));
-    await f.click('#sal-compatte [data-compatta="7"] > summary');
-    const r7 = await testo(f, '#sal-compatte [data-compatta="7"]');
-    registro.controlla('la riga 7 è «nel registro»: pillola «Nel registro» e la frase che rimanda a «Serve una tua verifica»',
-      (await conta(f, '#sal-compatte [data-compatta="7"] [data-pillola="registro"]')) === 1 && /Questa riga è nel registro: si decide in «Serve una tua verifica»\./.test(r7), r7.replace(/\s+/g, ' ').slice(0, 200));
+    await apriRiga(7);
+    const r7 = await testo(f, '#sal-riga-7');
+    const decisione7 = (await testo(f, '#sal-riga-7 .sal-rt-decisione')).trim();
+    registro.controlla('la riga 7 è «nel registro»: lo dice al posto della decisione, e la frase rimanda a «Storico › Righe del registro»',
+      decisione7 === 'nel registro' && (await conta(f, '#sal-riga-7 .sal-paga')) === 0
+      && /Questa riga è nel registro: si decide in Storico › Righe del registro\./.test(await testo(f, '#sal-riga-7 [data-nel-registro]')), r7.replace(/\s+/g, ' ').slice(0, 200));
     const vTheta = await sospesoAVideo(f);
-    registro.controlla('scheda di Theta: «sospes» non compare a video', vTheta.length === 0, vTheta.join(' | '));
-    // Theta nell'elenco è «Da approvare» (la funzione dà daDecidere 0); la scheda
-    // conta le righe da decidere dalle sue righe: dice lo stesso.
-    const pTheta = await f.$eval('[data-stato]', x => x.innerText.trim()).catch(() => '');
-    registro.controlla('pillola di Theta nella scheda: «Da approvare», come nell\'elenco', pTheta === 'Da approvare', pTheta);
+    registro.controlla('pagina di Theta: «sospes» non compare a video', vTheta.length === 0, vTheta.join(' | '));
+    // Dalla 0.65.1 (seconda parte) la pagina non ha la pillola dello stato: dice
+    // quello che dice Da fare. Theta ha la riga 2 con la lavorazione non
+    // trovata: tocca alle Fatture, fuori dal percorso, senza fascia.
+    const daScegliere = (await testo(f, '#sal-lavorazioni-da-scegliere')).replace(/\s+/g, ' ').trim();
+    registro.controlla('pagina di Theta: «Lavorazione da scegliere: riga 2 · Tocca alle Fatture», come in Da fare, senza fascia dei passi',
+      /Lavorazione da scegliere: riga 2 · Tocca alle Fatture/.test(daScegliere) && (await conta(f, '#sal-fascia')) === 0
+      && (await conta(f, '#sal-riga-2 [data-lavorazione-da-scegliere]')) === 1 && (await conta(f, '#sal-riga-2 .sal-paga')) === 0, daScegliere);
 
     // --- 5b Scheda del Sospeso -----------------------------------------------------------------------
     registro.titolo('5b La scheda del conteggio fermo');
     await vai(F, scheda(CHIAVE_SOSPESO), '#sal-motivo-stato');
-    const pS = await f.$eval('[data-stato]', x => x.innerText.trim()).catch(() => '');
-    registro.controlla('la pillola «Serve una tua verifica»', pS === 'Serve una tua verifica', pS);
+    // Dalla 0.65.1 (seconda parte) niente pillola: la pagina del conteggio fermo
+    // ha il resoconto in «Da sistemare», senza fascia dei passi.
+    const daSistemare = (await testo(f, '#sal-da-sistemare-qui h3')).trim();
+    registro.controlla('la pagina dice «Da sistemare», col resoconto, senza fascia', daSistemare === 'Da sistemare' && (await conta(f, '#sal-da-sistemare-qui #sal-motivo-stato')) === 1
+      && (await conta(f, '#sal-fascia')) === 0, daSistemare);
     const vSospeso = await sospesoAVideo(f);
     registro.controlla('scheda del conteggio fermo: «sospes» non compare a video', vSospeso.length === 0, vSospeso.join(' | '));
 
@@ -289,19 +353,26 @@ module.exports = {
       const c = await import('./modules/sal/centro.js');
       const idx = await import('./modules/sal/index.js');
       const reg = await import('./modules/sal/registri.js');
+      const passi = await import('./modules/sal/passi.js');
       // Tre conteggi «Serve una tua verifica» (gialle da decidere): uno non ancora
       // girato, uno girato a me, uno girato a un altro. Dati inventati.
       const base = { stato: 'Verificato', verdi: 2, gialle: 1, rosse: 0, daDecidere: 1, validato: false };
       const conteggi = [
         { ...base, chiave: 'k1', daGuardare: true, girati: [] },
         { ...base, chiave: 'k2', daGuardare: false, girati: [{ idPersona: 'io' }] },
-        { ...base, chiave: 'k3', daGuardare: false, girati: [{ idPersona: 'altro' }] },
-        // Un conteggio fermo in attesa di una decisione: sta nel gruppo «Serve una
-        // tua verifica» di tutti, quindi conta anche nel «per te».
+        { ...base, chiave: 'k3', daGuardare: false, girati: [{ idPersona: 'altro', persona: 'Persona di prova' }] },
+        // Un conteggio fermo in attesa di una decisione: dalla 0.65.1 (seconda
+        // parte) sta in «Conteggi da sistemare» e non conta nel «per te».
         { ...base, chiave: 'k4', stato: 'Sospeso', daGuardare: false, girati: [{ idPersona: 'altro' }] },
       ];
-      const sup = c.partiDelCentro({ supervisiona: true, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
-      const lav = c.partiDelCentro({ supervisiona: false, conteggi }, idx.STATI_LAVORABILI || ['Verificato', 'Girato', 'BozzaPronta'], 'io');
+      // Dalla 0.65.1 (seconda parte) il numero «per te» è `percorso(...).totale`
+      // (passi.js); «tutti» sono i SAL di Da fare (filtro «Tutti»).
+      const parti = sv => {
+        const p = passi.percorso({ supervisiona: sv, conteggi }, { idPersona: 'io' });
+        return { tutti: p.daFare.length, miei: p.totale, te: p.tocca.map(v => v.c.chiave).join(','), sistemare: p.sistemare.map(v => v.c.chiave).join(',') };
+      };
+      const sup = parti(true);
+      const lav = parti(false);
       const sal = [
         { id: 'a', pdf: 'x.pdf', invio: { a: 'A: prova@esempio.invalid', esito: 'Inviato', inviatoIl: '2026-11-21T10:00:00Z' } },
         { id: 'b', pdf: 'y.pdf', invio: { a: 'A: prova@esempio.invalid' } },
@@ -309,19 +380,25 @@ module.exports = {
         { id: 'd', pdf: '', invio: { a: '' } },
       ];
       return {
-        sup: { tutti: sup.celle.verifica, miei: sup.celleMie.verifica }, lav: { tutti: lav.celle.verifica, miei: lav.celleMie.verifica },
+        sup, lav,
         pronti: c.prontiDaInviare({ invioAttivo: true, sal }).map(x => x.id).join(','),
         postaNonLetta: c.prontiDaInviare({ invioAttivo: true, posta: { letta: false }, sal }).length,
         spento: c.prontiDaInviare({ invioAttivo: false, sal }).length,
-        giallo: idx.PAROLE_ESITO.Giallo, registro: reg.TESTI.esitoRiga.Giallo, titolo: c.TESTI_CENTRO.giro, sezione: c.TESTI_CENTRO.daRivedere,
+        giallo: idx.PAROLE_ESITO.Giallo, registro: reg.TESTI.esitoRiga.Giallo, passi: passi.PASSI.join('|'), parolaPasso: passi.TESTI_PASSI.passo(1, passi.TESTI_PASSI.daVerificare(2)),
       };
     });
-    registro.controlla('chi supervisiona: 4 di tutti, «3 per te» (il non girato, il girato a sé e il fermo, come il gruppo)', regoleNuove.sup.tutti === 4 && regoleNuove.sup.miei === 3, JSON.stringify(regoleNuove.sup));
-    registro.controlla('chi lavora: il suo numero coincide col totale', regoleNuove.lav.tutti === regoleNuove.lav.miei, JSON.stringify(regoleNuove.lav));
-    registro.controlla('«Pronti da inviare»: fuori l\'inviato e quello della storia; niente con la posta non letta o l\'invio spento',
+    registro.controlla('chi supervisiona: 3 in Da fare, «2 per te» (il non girato e il girato a sé; non quello girato ad altri; il fermo fra i da sistemare)',
+      regoleNuove.sup.tutti === 3 && regoleNuove.sup.miei === 2 && regoleNuove.sup.te === 'k1,k2' && regoleNuove.sup.sistemare === 'k4', JSON.stringify(regoleNuove.sup));
+    registro.controlla('chi lavora: il suo numero coincide con «Tutti»', regoleNuove.lav.tutti === regoleNuove.lav.miei && regoleNuove.lav.tutti === 3, JSON.stringify(regoleNuove.lav));
+    // «Pronti da inviare» è «Da inviare» dalla 0.65.1 (seconda parte): la regola resta.
+    registro.controlla('«Da inviare»: fuori l\'inviato e quello della storia; niente con la posta non letta o l\'invio spento',
       regoleNuove.pronti === 'b,d' && regoleNuove.postaNonLetta === 0 && regoleNuove.spento === 0, JSON.stringify(regoleNuove));
-    registro.controlla('«Da verificare» nella pillola e nel registro; la sezione «Da verificare»; la fascia «Giro dei conteggi · tutti i fornitori»',
-      regoleNuove.giallo === 'Da verificare' && regoleNuove.registro === 'da verificare' && regoleNuove.sezione === 'Da verificare' && regoleNuove.titolo === 'Giro dei conteggi · tutti i fornitori', JSON.stringify(regoleNuove));
+    // La fascia «Giro dei conteggi · tutti i fornitori» e la sezione «Da
+    // verificare» del riepilogo non ci sono più: al loro posto i quattro passi e
+    // la parola del passo 1.
+    registro.controlla('«Da verificare» nella pillola e nel registro; i quattro passi; «1 · Verifica righe: 2 da verificare»',
+      regoleNuove.giallo === 'Da verificare' && regoleNuove.registro === 'da verificare' && regoleNuove.passi === 'Verifica righe|Approva|Bozza|Invia'
+      && regoleNuove.parolaPasso === '1 · Verifica righe: 2 da verificare', JSON.stringify(regoleNuove));
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));

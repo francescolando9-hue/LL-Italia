@@ -23,6 +23,12 @@
 //   9  errore del lanciatore: la stessa frase sola, motivo nel title, «Riprova»;
 //  10  chi lavora non vede niente; 11 a 390 niente di lato, comandi ≥ 44, il
 //      pulsante in riga alto 56; nessun errore in console oltre al 502 voluto.
+//
+// COSA CAMBIA DALLA 0.65.1, SECONDA PARTE (percorso unico del SAL): le pagine
+// #/sal/emessi e #/sal/emesso restano; «Pronti da inviare» si dice «Da
+// inviare» (punto 2: «Da inviare · 2»); senza indirizzo (punto 7) la frase del
+// Designer «Manca l'indirizzo email del fornitore. Si aggiunge nella scheda del
+// fornitore, in Fornitori › Beta Prova srl.» al posto di «… invia il PDF a mano.».
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -150,7 +156,8 @@ module.exports = {
     }, id);
     const pronti = await parte('sal-pronti-da-inviare');
     const inviati = await parte('sal-emessi-inviati');
-    registro.controlla('«Pronti da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Pronti da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
+    // Dalla 0.65.1 (seconda parte) «Pronti da inviare» si dice «Da inviare».
+    registro.controlla('«Da inviare · 2» con Alfa 1 e Beta', pronti && pronti.titolo === 'Da inviare · 2' && pronti.ids.includes(ALFA1) && pronti.ids.includes(BETA1), JSON.stringify(pronti));
     registro.controlla('«Emessi» con Alfa 2 e i SAL della storia, senza «Invia»', inviati && /^Emessi · \d+$/.test(inviati.titolo) && inviati.ids.includes(ALFA2)
       && (await conta(f, '#sal-emessi-inviati .sal-manda-riga')) === 0, JSON.stringify(inviati));
 
@@ -259,7 +266,9 @@ module.exports = {
     await vai(F, `#/sal/emesso?id=${BETA1}`, '#sal-invio-stato');
     await foto(F, 'pc-1536-8-senza-indirizzo');
     registro.controlla('«Invia al fornitore» spento', await f.$eval('#sal-manda', b => b.disabled && b.innerText.trim() === 'Invia al fornitore'));
-    registro.controlla('«Manca l\'indirizzo di Beta Prova srl: invia il PDF a mano.»', (await testo(f, '#sal-invio-stato')).trim() === 'Manca l\'indirizzo di Beta Prova srl: invia il PDF a mano.', await testo(f, '#sal-invio-stato'));
+    // Dalla 0.65.1 (seconda parte) la frase del Designer dice dove si aggiunge l'indirizzo.
+    const senzaA = 'Manca l\'indirizzo email del fornitore. Si aggiunge nella scheda del fornitore, in Fornitori › Beta Prova srl.';
+    registro.controlla(`«${senzaA}»`, (await testo(f, '#sal-invio-stato')).trim() === senzaA, await testo(f, '#sal-invio-stato'));
 
     // --- 8 Già inviato -------------------------------------------------------------------------------
     registro.titolo('8 Già inviato: «Invia di nuovo»');

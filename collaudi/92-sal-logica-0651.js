@@ -10,32 +10,53 @@
 // sulla 0.65.1: è scritto per questo (il ritorno dello Sviluppo riporta i due
 // esiti).
 //
+// Cosa cambia dalla 0.65.1, seconda parte («percorso unico del SAL», consegna
+// dell'11/12/2026): #/sal è «Da fare» (un SAL per riga, al suo passo da 1 a 4,
+// filtri «Tocca a te» e «Tutti», sotto «Conteggi da sistemare»); l'elenco dei
+// conteggi è lo Storico (#/sal/storico); la scheda del conteggio è la pagina
+// del SAL (fascia dei passi, un elenco solo di righe, tre pulsanti di decisione
+// per riga, barra in fondo). Non esistono più: le celle del riepilogo coi «per
+// te», l'avviso dei Conteggi, i gruppi «Da approvare» / «Serve una tua
+// verifica» / «Bozze pronte», la pillola dello stato nella scheda, «Va bene ·
+// si paga …» e il riepilogo «Pronti da inviare». Ogni punto prova la stessa
+// cosa col suo equivalente nuovo; dove l'equivalente non c'è lo dice un
+// commento. L'avviso della testata è giallo per disegno (importi.js).
+// Un conteggio con una lavorazione non trovata (Lambda, Theta: riga 2 con
+// LAV99999) sta in «Conteggi da sistemare», ma la sua pagina si apre e le sue
+// righe si decidono.
+//
 // PREVISIONE:
 //   1  «Approvato» solo se nessuna riga ferma la bozza: Mu (6 validate, la 5
-//      «Da rivedere») nell'elenco è «Da approvare», non «Approvato»; dopo
-//      «Va bene» sulla riga 5 diventa «Approvato»;
+//      «Da rivedere») nello Storico è «Da approvare», non «Approvato»; nella
+//      sua pagina la fascia è al passo 1, la barra dice «Decise 5 di 6 ·
+//      manca la riga 5» e la riga 5 «Da rivedere: va decisa di nuovo»; in Da
+//      fare Mu è al passo 1 con «1 da verificare»; dopo «Pago il dichiarato»
+//      sulla riga 5 nello Storico diventa «Approvato» e in Da fare passa al 2;
 //   2  bozza pronta solo dopo l'approvazione: Iota (BozzaPronta del giro, 0
-//      righe validate su 6) NON è fra le «Bozze pronte da emettere», è in
-//      «Serve una tua verifica», e la sua scheda dice che la bozza non è pronta;
-//      Epsilon (BozzaPronta, tutte «Va bene») sì;
-//   3  un SAL non sta in due stati: nel gruppo «Da approvare» nessun «da
-//      verificare»; Theta (righe gialle 3 e 5 decise) dice «0 da verificare»
-//      nella testata della scheda, non «3»;
-//   4  importi: la scheda di Lambda (testata 1.000 / 980 €, righe 3.535 /
-//      3.455 €) ha l'avviso rosso «La testata e le righe non coincidono»; Mu
-//      (testata uguale alle righe) no; in «Serve una tua verifica» la riga 3 di
-//      Lambda vale 435,00 € (ricalcolato), come in «Il nostro SAL»;
-//   5  «Va bene» dice quanto si paga: «Va bene · si paga 435,00 €» (riga 3);
+//      righe validate su 6) in Da fare è al passo 1, non al 4, e nella sua
+//      pagina la fascia è al passo 1, senza «La bozza che parte»; Epsilon
+//      (BozzaPronta, tutte «Va bene») è al passo 4, «bozza pronta»;
+//   3  un SAL non sta in due stati: in Da fare ogni riga dice il suo passo e
+//      una sola parola; nessuna riga al passo 2 dice «da verificare»; Theta
+//      (righe gialle 3 e 5 decise) dice «Solo da verificare · 1» (la riga 2,
+//      lavorazione non trovata), non 3; Theta e Lambda stanno in «Conteggi da
+//      sistemare» con «Lavorazione da scegliere: riga 2»;
+//   4  importi: la pagina di Lambda (testata 1.000 / 980 €, righe 3.535 /
+//      3.455 €) ha l'avviso giallo «La testata non coincide con le righe.»
+//      coi quattro numeri; Mu (testata uguale alle righe) no; nelle «Righe del
+//      registro» la riga 3 di Lambda vale 435,00 € (ricalcolato);
+//   5  i pulsanti dicono quanto si paga: «Pago il dichiarato · 465,00 €» e
+//      «Pago il riferimento · 435,00 €» (riga 3);
 //   6  «Va bene per le N righe che tornano» non prende la riga 2 di Lambda
-//      («Lavorazione non trovata»): 3 righe, non 4; la riga 2 è «Da
-//      verificare»; dopo il clic la riga 2 resta senza validazione;
-//   7  un numero solo «per te»: Home («SAL che toccano a te · N»), menu,
-//      «Da fare per te · N» e la somma dei «per te» delle celle sono lo stesso
-//      N; l'avviso dei Conteggi «N conteggi: serve una tua verifica.» è il
-//      «per te» della cella «Serve una tua verifica»;
-//   8  stato dell'invio: Gamma 2 (programmato) non è in «Pronti da inviare» né
-//      nel riepilogo né nei SAL emessi, dove sta fra gli «Emessi» con «Parte
-//      …»; mandando Gamma il testo è «Parte … · Annulla», senza numeri;
+//      («Lavorazione non trovata»): 3 righe, non 4, con «Esclusa la riga 2:
+//      lavorazione non trovata.»; la riga 2 è «Da verificare»; dopo il clic la
+//      riga 2 resta senza validazione;
+//   7  un numero solo «per te»: Home («SAL che toccano a te · N»), menu e
+//      «✓ Tocca a te · N» di Da fare sono lo stesso N, e sotto il filtro ci sono
+//      N righe, tutte che toccano a te;
+//   8  stato dell'invio: Gamma 2 (programmato) nei SAL emessi non è fra i «Da
+//      inviare» ma fra gli «Emessi» con «Parte …»; mandando Gamma 1 il testo è
+//      «Parte … · Annulla», senza numeri;
 //   9  nessun errore in console, registro delle funzioni vuoto.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -187,98 +208,123 @@ module.exports = {
       await p.waitForTimeout(500);
     };
     const statoInElenco = (p, chiave) => p.$eval(`#sal-tabella tr[data-chiave="${chiave}"] [data-stato-app]`, x => ({ id: x.dataset.statoApp, t: x.innerText.trim() })).catch(() => ({ id: '', t: '' }));
+    // Le righe di «Da fare» (da PC, filtro «Tutti»): chiave, passo e testo.
+    const righeDaFare = p => p.$$eval('#sal-df-tabella tr[data-sal]', x => x.map(r => ({
+      chiave: r.dataset.sal, passo: Number(r.dataset.passo), te: r.dataset.toccaATe === 'true', testo: r.innerText.replace(/\s+/g, ' ').trim(),
+      parola: ((r.querySelector('.sal-df-parola, .sal-df-avviso') || {}).dataset || {}).passoParola || (r.querySelector('.sal-df-parola') || {}).innerText || '',
+    })));
+    const daFareTutti = async p => {
+      await vai(p, '#/sal?filtro=tutti', '#sal-da-fare');
+      return righeDaFare(p);
+    };
+    const fascia = p => p.$$eval('#sal-fascia [data-passo]', x => x.map(l => l.dataset.stato).join(','));
 
     const F = await dispositivo('F', 'Amministratore di prova', PC);
     const f = F.pagina;
 
     // --- 7 Un numero solo «per te» ---------------------------------------------------------
-    registro.titolo('7 Un numero solo «per te»: Home, menu, «Da fare per te», celle, Conteggi');
+    // Dalla 0.65.1 (seconda parte) le celle del riepilogo e l'avviso dei
+    // Conteggi non ci sono più: il numero «per te» è il filtro «✓ Tocca a te · N»
+    // di Da fare, e le righe sotto il filtro sono quelle che toccano a te.
+    registro.titolo('7 Un numero solo «per te»: Home, menu, «Tocca a te» di Da fare');
     await vai(f, '#/home', '#sal-tocca .rie-conta');
     await f.waitForFunction(() => Boolean(document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')), null, { timeout: 15000 }).catch(() => {});
     const nHome = parseInt(await testo(f, '#sal-tocca .rie-conta'), 10);
     const nMenu = parseInt(await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero'), 10);
-    await vai(f, '#/sal', '#sal-da-fare-titolo');
-    const daFare = spazi(await testo(f, '#sal-da-fare-titolo'));
-    const nDaFare = parseInt((/· (\d+)$/.exec(daFare) || [])[1], 10);
-    const celle = await f.$$eval('[data-cella]', x => x.map(c => ({ cella: c.dataset.cella, perTe: c.dataset.perTe === undefined ? null : Number(c.dataset.perTe) })));
-    const sommaCelle = celle.reduce((s, c) => s + (Number.isFinite(c.perTe) ? c.perTe : NaN), 0);
-    const perTeVerifica = (celle.find(c => c.cella === 'verifica') || {}).perTe;
-    registro.dice('numeri per te', JSON.stringify({ nHome, nMenu, nDaFare, celle }));
-    registro.controlla('Home «SAL che toccano a te», menu e «Da fare per te» danno lo stesso numero',
-      Number.isFinite(nHome) && nHome === nMenu && nMenu === nDaFare, `Home ${nHome}, menu ${nMenu}, Da fare ${nDaFare}`);
-    registro.controlla('la somma dei «per te» delle celle è lo stesso numero', sommaCelle === nDaFare, `${sommaCelle} contro ${nDaFare}: ${JSON.stringify(celle)}`);
-    await vai(f, '#/sal/conteggi', '#sal-tabella tbody tr');
-    const avvisoConteggi = spazi(await testo(f, '#sal-avviso-da-guardare'));
-    const nAvviso = parseInt((/(\d+) conteggi?: serve una tua verifica/.exec(avvisoConteggi) || [])[1], 10);
-    registro.controlla('l\'avviso dei Conteggi conta i tuoi, come la cella «Serve una tua verifica»', nAvviso === perTeVerifica, `${avvisoConteggi} | cella per te ${perTeVerifica}`);
+    await vai(f, '#/sal', '#sal-da-fare');
+    const filtroTe = spazi(await testo(f, '[data-filtro="te"]'));
+    const nDaFare = parseInt((/^✓ Tocca a te · (\d+)$/.exec(filtroTe) || [])[1], 10);
+    const sottoFiltro = await righeDaFare(f);
+    registro.dice('numeri per te', JSON.stringify({ nHome, nMenu, filtroTe, righe: sottoFiltro.length }));
+    registro.controlla('Home «SAL che toccano a te», menu e «✓ Tocca a te» di Da fare danno lo stesso numero',
+      Number.isFinite(nHome) && nHome > 0 && nHome === nMenu && nMenu === nDaFare, `Home ${nHome}, menu ${nMenu}, Da fare «${filtroTe}»`);
+    registro.controlla('sotto «Tocca a te» lo stesso numero di righe, tutte che toccano a te', sottoFiltro.length === nDaFare && sottoFiltro.every(r => r.te),
+      sottoFiltro.map(r => `${r.chiave.split('/')[0]}#${r.passo}${r.te ? '' : ' (non te)'}`).join(' | '));
 
     // --- 1 «Approvato» solo senza righe «Da rivedere» ----------------------------------------
     registro.titolo('1 «Approvato» solo se nessuna riga ferma la bozza');
+    await vai(f, '#/sal/storico', '#sal-tabella tbody tr');
     const mu = await statoInElenco(f, CHIAVE_MU);
-    registro.controlla('Mu (6 validate, la 5 «Da rivedere») nell\'elenco è «Da approvare», non «Approvato»', mu.id === 'da-approvare' && mu.t === 'Da approvare', JSON.stringify(mu));
-    await vai(f, scheda(CHIAVE_MU), '#sal-righe-parole');
-    const pillMu = spazi(await testo(f, '[data-stato-app]'));
-    registro.controlla('e nella scheda la stessa pillola «Da approvare»', pillMu === 'Da approvare', pillMu);
-    const motivoBozzaMu = spazi(await testo(f, '#sal-bozza-motivo'));
-    registro.controlla('la bozza dice perché è ferma: la riga «Da rivedere»', /1 riga «Da rivedere»/.test(motivoBozzaMu), motivoBozzaMu);
+    registro.controlla('Mu (6 validate, la 5 «Da rivedere») nello Storico è «Da approvare», non «Approvato»', mu.id === 'da-approvare' && mu.t === 'Da approvare', JSON.stringify(mu));
+    // La pillola dello stato nella scheda non c'è più: lo dicono la fascia e la barra.
+    await vai(f, scheda(CHIAVE_MU), '#sal-fascia');
+    const fasciaMu = await fascia(f);
+    registro.controlla('nella pagina di Mu la fascia è al passo 1, non oltre', fasciaMu === 'adesso,dopo,dopo,dopo', fasciaMu);
+    const barraMu = spazi(await testo(f, '#sal-barra'));
+    registro.controlla('la barra dice perché è ferma: «Decise 5 di 6 · manca la riga 5»', /Decise 5 di 6/.test(barraMu) && /manca la riga 5/.test(barraMu), barraMu);
+    const decisione5 = spazi(await testo(f, '#sal-riga-5 .sal-rt-sommario [data-decisione]'));
+    registro.controlla('la riga 5: «Da rivedere: va decisa di nuovo»', decisione5.endsWith('Da rivedere: va decisa di nuovo'), decisione5);
 
     // --- 4 Importi: testata e righe ---------------------------------------------------------
     registro.titolo('4 Importi: un totale solo e l\'avviso quando testata e righe non coincidono');
     registro.controlla('Mu (testata uguale alle righe): nessun avviso', !(await f.$('#sal-testata-diversa')));
-    await vai(f, scheda(CHIAVE_LAMBDA), '#sal-righe-parole');
+    await vai(f, scheda(CHIAVE_LAMBDA), '#sal-righe-elenco');
     const avvisoLambda = spazi(await testo(f, '#sal-testata-diversa'));
-    registro.controlla('Lambda (testata 1.000 / 980 €, righe 3.535 / 3.455 €): avviso rosso con i quattro numeri',
-      /La testata e le righe non coincidono/.test(avvisoLambda) && /1\.000,00/.test(avvisoLambda) && /3\.535,00/.test(avvisoLambda) && /980,00/.test(avvisoLambda) && /3\.455,00/.test(avvisoLambda)
-      && await f.$eval('#sal-testata-diversa', x => x.classList.contains('avviso-errore') && x.getAttribute('role') === 'alert'), avvisoLambda);
+    // Dalla 0.65.1 (seconda parte) l'avviso è giallo (importi.js, schizzo del Designer).
+    registro.controlla('Lambda (testata 1.000 / 980 €, righe 3.535 / 3.455 €): avviso giallo con i quattro numeri',
+      /La testata non coincide con le righe\./.test(avvisoLambda) && /1\.000,00/.test(avvisoLambda) && /3\.535,00/.test(avvisoLambda) && /980,00/.test(avvisoLambda) && /3\.455,00/.test(avvisoLambda)
+      && await f.$eval('#sal-testata-diversa', x => x.classList.contains('avviso-attenzione')).catch(() => false), avvisoLambda);
 
-    // --- 5 «Va bene» dice quanto si paga ------------------------------------------------------
-    registro.titolo('5 «Va bene · si paga …»');
-    const vaBene3 = spazi(await testo(f, '#sal-riga-3 .sal-scelta[data-esito="Va bene"]'));
-    registro.controlla('riga 3 (465,00 dichiarati, 435,00 ricalcolati): «Va bene · si paga 435,00 €»', vaBene3 === 'Va bene · si paga 435,00 €', vaBene3);
+    // --- 5 I pulsanti dicono quanto si paga ----------------------------------------------------
+    // «Va bene · si paga …» non c'è più: la riga ha «Pago il dichiarato · N €» e
+    // «Pago il riferimento · N €».
+    registro.titolo('5 «Pago il dichiarato · …» e «Pago il riferimento · …»');
+    const dich3 = spazi(await testo(f, '#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]'));
+    const rif3 = spazi(await testo(f, '#sal-riga-3 .sal-paga[data-pagamento="riferimento"]'));
+    registro.controlla('riga 3 (465,00 dichiarati, 435,00 ricalcolati): «Pago il dichiarato · 465,00 €» e «Pago il riferimento · 435,00 €»',
+      dich3 === 'Pago il dichiarato · 465,00 €' && rif3 === 'Pago il riferimento · 435,00 €', `${dich3} | ${rif3}`);
 
     // --- 6 La lavorazione non trovata non «torna» --------------------------------------------
     registro.titolo('6 «Va bene per le N righe» senza la «Lavorazione non trovata»');
-    const pill2 = spazi(await testo(f, '#sal-compatte [data-compatta="2"] > summary .sal-pillola'));
-    registro.controlla('la riga 2 (LAV99999) non è «Torna»: è «Da verificare»', pill2 === 'Da verificare', pill2);
+    const pill2 = await f.$eval('#sal-riga-2 .sal-rt-sommario [data-controllo]', x => ({ c: x.dataset.controllo, t: x.innerText.replace(/\s+/g, ' ').trim() })).catch(() => ({}));
+    registro.controlla('la riga 2 (LAV99999) non è «Torna»: è «Da verificare»', pill2.c === 'Giallo' && /Da verificare$/.test(pill2.t || ''), JSON.stringify(pill2));
     const tutteVerdi = spazi(await testo(f, '#sal-tutte-verdi'));
-    registro.controlla('«Va bene per le 3 righe che tornano» (1, 4, 6), non 4', tutteVerdi === 'Va bene per le 3 righe che tornano', tutteVerdi);
+    const escluse = spazi(await testo(f, '#sal-verdi-escluse'));
+    registro.controlla('«Va bene per le 3 righe che tornano · …» (1, 4, 6), non 4, con «Esclusa la riga 2: lavorazione non trovata.»',
+      /^Va bene per le 3 righe che tornano · /.test(tutteVerdi) && escluse === 'Esclusa la riga 2: lavorazione non trovata.', `${tutteVerdi} | ${escluse}`);
 
     // --- 3 Un SAL in un solo stato ------------------------------------------------------------
+    // I gruppi del riepilogo non ci sono più: in Da fare ogni SAL è a un passo solo.
     registro.titolo('3 Un SAL non sta in due stati');
-    await vai(f, scheda(CHIAVE_THETA), '#sal-righe-parole');
-    const righeTheta = spazi(await testo(f, '#sal-righe-parole'));
-    registro.controlla('Theta (gialle 3 e 5 decise): la testata non dice «3 da verificare»', !/3 da verificare/.test(righeTheta), righeTheta);
-    await vai(f, '#/sal', '#sal-da-fare-titolo');
-    const gruppoApprovare = spazi(await testo(f, '#sal-gruppo-da-approvare'));
-    registro.controlla('nel gruppo «Da approvare» nessun «da verificare»', gruppoApprovare !== '' && !/da verificare/i.test(gruppoApprovare), gruppoApprovare.slice(0, 300));
-    const inApprovare = await f.$$eval('#sal-gruppo-da-approvare [data-sal]', x => x.map(a => a.dataset.sal));
-    registro.controlla('Theta e Mu stanno in «Da approvare»', inApprovare.includes(CHIAVE_THETA) && inApprovare.includes(CHIAVE_MU), inApprovare.join(' | '));
-    const muBreve = spazi(await testo(f, `#sal-gruppo-da-approvare [data-sal="${CHIAVE_MU}"] .sal-sal-esiti`));
-    registro.controlla('Mu dice «1 da rivedere»', /1 da rivedere/.test(muBreve), muBreve);
-    const inVerifica = await f.$$eval('#sal-gruppo-verifica [data-sal]', x => x.map(a => a.dataset.sal));
-    const tuttiVer = await f.$$eval('#sal-gruppo-verifica [data-sal] .sal-sal-esiti', x => x.map(a => a.innerText));
-    registro.controlla('in «Serve una tua verifica» ogni SAL ha righe «da verificare»', inVerifica.length > 0 && tuttiVer.every(t => /da verificare/.test(t)), tuttiVer.join(' | '));
+    await vai(f, scheda(CHIAVE_THETA), '#sal-righe-elenco');
+    const filtroTheta = spazi(await testo(f, '[data-filtro-righe="verifica"]'));
+    const righeTheta = await f.$$eval('#sal-righe-elenco .sal-rt-riga', x => x.map(r => r.dataset.riga).join(','));
+    registro.controlla('Theta (gialle 3 e 5 decise): «Solo da verificare · 1» (la riga 2), non 3', filtroTheta === '✓ Solo da verificare · 1' && righeTheta === '2', `${filtroTheta} | ${righeTheta}`);
+    const tutti1 = await daFareTutti(f);
+    const parolaGiusta = tutti1.filter(r => !r.parola.startsWith(`${r.passo} · `));
+    registro.controlla('in Da fare ogni riga dice il suo passo, una parola sola', tutti1.length > 0 && parolaGiusta.length === 0, tutti1.map(r => `${r.passo} «${r.parola}»`).join(' | '));
+    const passo2 = tutti1.filter(r => r.passo === 2);
+    registro.controlla('nessuna riga al passo 2 dice «da verificare»', passo2.every(r => !/da verificare/i.test(r.testo)), passo2.map(r => r.testo.slice(0, 120)).join(' | '));
+    const rMu = tutti1.find(r => r.chiave === CHIAVE_MU) || {};
+    registro.controlla('Mu al passo 1 con «1 da verificare» (la riga «Da rivedere»)', rMu.passo === 1 && rMu.parola === '1 · Verifica righe: 1 da verificare', JSON.stringify(rMu));
+    const passo1 = tutti1.filter(r => r.passo === 1 && r.te);
+    registro.controlla('ogni SAL al passo 1 che tocca a te dice quante righe verificare', passo1.length > 0 && passo1.every(r => /: \d+ (da verificare|che tornano? da confermare)$/.test(r.parola)), passo1.map(r => r.parola).join(' | '));
+    const sistemare = await f.$$eval('#sal-da-sistemare [data-sistemare]', x => x.map(r => ({ chiave: r.dataset.sistemare, testo: r.innerText.replace(/\s+/g, ' ').trim() })));
+    const sisLav = sistemare.filter(s => s.chiave === CHIAVE_THETA || s.chiave === CHIAVE_LAMBDA);
+    registro.controlla('Theta e Lambda in «Conteggi da sistemare» con «Lavorazione da scegliere: riga 2», non in Da fare',
+      sisLav.length === 2 && sisLav.every(s => /Lavorazione da scegliere: riga 2/.test(s.testo)) && !tutti1.some(r => r.chiave === CHIAVE_THETA || r.chiave === CHIAVE_LAMBDA),
+      sistemare.map(s => `${s.chiave.split('/')[0]}: ${s.testo.slice(0, 80)}`).join(' | '));
 
     // --- 2 Bozza pronta solo dopo l'approvazione ----------------------------------------------
+    // Le «Bozze pronte da emettere» del riepilogo non ci sono più: il passo 4 di Da fare.
     registro.titolo('2 Bozza pronta solo dopo l\'approvazione');
-    const bozze = await f.$$eval('#sal-gruppo-bozze [data-bozza]', x => x.map(a => a.dataset.bozza));
-    registro.controlla('Iota (0 righe validate su 6) non è fra le «Bozze pronte da emettere»', !bozze.includes(CHIAVE_IOTA), bozze.join(' | '));
-    registro.controlla('Epsilon (tutte «Va bene») sì', bozze.includes(CHIAVE_BOZZA), bozze.join(' | '));
-    registro.controlla('Iota è in «Serve una tua verifica»', inVerifica.includes(CHIAVE_IOTA), inVerifica.join(' | '));
-    await vai(f, scheda(CHIAVE_IOTA), '#sal-bozza');
-    const bozzaIota = spazi(await testo(f, '#sal-bozza'));
-    registro.controlla('la scheda di Iota dice che la bozza non è pronta', /non è approvato/.test(bozzaIota) && Boolean(await f.$('#sal-bozza-non-approvata')), bozzaIota);
+    const rIota = tutti1.find(r => r.chiave === CHIAVE_IOTA) || {};
+    const rEps = tutti1.find(r => r.chiave === CHIAVE_BOZZA) || {};
+    registro.controlla('Iota (0 righe validate su 6) in Da fare è al passo 1, non al 4', rIota.passo === 1 && /^1 · Verifica righe/.test(rIota.parola), JSON.stringify(rIota));
+    registro.controlla('Epsilon (tutte «Va bene») è al passo 4, «bozza pronta»', rEps.passo === 4 && rEps.parola === '4 · Invia: bozza pronta', JSON.stringify(rEps));
+    await vai(f, scheda(CHIAVE_IOTA), '#sal-fascia');
+    const fasciaIota = await fascia(f);
+    registro.controlla('la pagina di Iota: fascia al passo 1, niente «La bozza che parte»', fasciaIota === 'adesso,dopo,dopo,dopo' && !(await f.$('#sal-bozza-che-parte')), fasciaIota);
 
     // --- 8 Stato dell'invio ---------------------------------------------------------------------
-    registro.titolo('8 Un SAL programmato non resta in «Pronti da inviare»');
-    await vai(f, '#/sal', '#sal-emessi-recenti');
-    const pronti = await f.$$eval('#sal-emessi-recenti [data-emesso]', x => x.map(d => d.dataset.emesso));
-    registro.controlla('riepilogo: Gamma 2 (programmato) non è in «Pronti da inviare», Gamma 1 sì', !pronti.includes(GAMMA2) && pronti.includes(GAMMA1), pronti.join(', '));
+    // Il riepilogo «Pronti da inviare» di #/sal non c'è più (Gamma 1 e 2 non hanno
+    // conteggio: non sono in Da fare); restano i SAL emessi e il SAL emesso.
+    registro.titolo('8 Un SAL programmato non resta fra i «Da inviare»');
     await vai(f, '#/sal/emessi', '#sal-tabella-emessi');
     const inPronti = await f.$$eval('#sal-pronti-da-inviare tr[data-id]', x => x.map(t => t.dataset.id));
     const inEmessi = await f.$$eval('#sal-emessi-inviati tr[data-id]', x => x.map(t => t.dataset.id));
     const rigaG2 = spazi(await testo(f, `#sal-emessi-inviati tr[data-id="${GAMMA2}"] [data-invio]`));
-    registro.controlla('SAL emessi: Gamma 2 fra gli «Emessi» con «Parte …», non fra i «Pronti da inviare»',
+    registro.controlla('SAL emessi: Gamma 2 fra gli «Emessi» con «Parte …», non fra i «Da inviare»',
       !inPronti.includes(GAMMA2) && inEmessi.includes(GAMMA2) && /^(◷ )?Parte (domani alle 7|alle 7|entro un quarto d'ora)$/.test(rigaG2), `${inPronti.join(',')} | ${inEmessi.join(',')} | ${rigaG2}`);
     await vai(f, `#/sal/emesso?id=${GAMMA1}&manda=1`, '#sal-ant-manda');
     await f.click('#sal-ant-manda');
@@ -290,25 +336,33 @@ module.exports = {
     await f.waitForSelector('#sal-invio-avviso', { timeout: 5000 }).catch(() => {});
     registro.controlla('«Annulla»: niente è scritto', !finte.dati.RichiesteGiroSalProva.some(r => r.Title === GAMMA1), spazi(await testo(f, '#sal-invio-avviso')));
 
-    // --- 4 bis L'importo della riga in «Serve una tua verifica» --------------------------------
-    registro.titolo('4 bis L\'importo che si paga anche in «Serve una tua verifica»');
+    // --- 4 bis L'importo della riga nelle «Righe del registro» ---------------------------------
+    // «Serve una tua verifica» è nello Storico › «Righe del registro» (#/sal/sospese).
+    registro.titolo('4 bis L\'importo che si paga anche nelle «Righe del registro»');
     await vai(f, '#/sal/sospese', '.sal-voce-sospesa');
     const rigaLambda3 = spazi(await testo(f, `[data-riga-conteggio="${CHIAVE_LAMBDA}|3"] .sal-importo`));
-    registro.controlla('riga 3 di Lambda: 435,00 € (ricalcolato, come «Va bene» e «Il nostro SAL»), non 465,00', rigaLambda3 === '435,00 €', rigaLambda3);
+    registro.controlla('riga 3 di Lambda: 435,00 € (ricalcolato, come «Pago il riferimento» e «Il nostro SAL»), non 465,00', rigaLambda3 === '435,00 €', rigaLambda3);
 
     // --- 6 bis e 1 bis: le scritture -------------------------------------------------------------
     registro.titolo('6 bis «Va bene per le 3 righe» lascia la riga 2; 1 bis Mu approvato dopo la decisione');
     await vai(f, scheda(CHIAVE_LAMBDA), '#sal-tutte-verdi');
     await f.click('#sal-tutte-verdi');
-    await f.waitForFunction(() => /segnate «Va bene»/.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    await f.waitForFunction(() => /righe che tornano: pago il dichiarato/.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    const esitoLambda = spazi(await testo(f, '#sal-esito'));
+    registro.controlla('l\'esito: «3 righe che tornano: pago il dichiarato.»', esitoLambda === '3 righe che tornano: pago il dichiarato.', esitoLambda);
     const validateLambda = finte.dati.ValidazioniSalProva.filter(v => String(v.ChiaveRiga).startsWith(`${CHIAVE_LAMBDA}|`)).map(v => Number(String(v.ChiaveRiga).split('|').pop())).sort();
     registro.controlla('validate le righe 1, 4 e 6; la riga 2 no', validateLambda.join(',') === '1,4,6', validateLambda.join(','));
-    await vai(f, scheda(CHIAVE_MU), '#sal-riga-5');
-    await f.click('#sal-riga-5 .sal-scelta[data-esito="Va bene"]');
-    await f.waitForFunction(() => /Riga 5 segnata «Va bene»/.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
-    await vai(f, '#/sal/conteggi', '#sal-tabella tbody tr');
+    await vai(f, scheda(CHIAVE_MU), '#sal-riga-5 .sal-paga[data-pagamento="dichiarato"]');
+    await f.click('#sal-riga-5 .sal-paga[data-pagamento="dichiarato"]');
+    await f.waitForFunction(() => /Riga 5: pago il dichiarato\./.test((document.querySelector('#sal-esito') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    const esitoMu = spazi(await testo(f, '#sal-esito'));
+    registro.controlla('l\'esito: «Riga 5: pago il dichiarato.»', esitoMu === 'Riga 5: pago il dichiarato.', esitoMu);
+    await vai(f, '#/sal/storico', '#sal-tabella tbody tr');
     const muDopo = await statoInElenco(f, CHIAVE_MU);
-    registro.controlla('dopo «Va bene» sulla riga 5 Mu è «Approvato»', muDopo.id === 'approvato', JSON.stringify(muDopo));
+    registro.controlla('dopo «Pago il dichiarato» sulla riga 5 Mu nello Storico è «Approvato»', muDopo.id === 'approvato', JSON.stringify(muDopo));
+    const tutti2 = await daFareTutti(f);
+    const muDopoDf = tutti2.find(r => r.chiave === CHIAVE_MU) || {};
+    registro.controlla('e in Da fare Mu passa al passo 2, «righe tutte decise»', muDopoDf.passo === 2 && muDopoDf.parola === '2 · Approva: righe tutte decise', JSON.stringify(muDopoDf));
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));

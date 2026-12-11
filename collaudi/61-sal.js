@@ -37,6 +37,33 @@
 //   7  ogni esito che la funzione può dare ha la sua frase;
 //   8  a 390 e a 360 niente scorrimento di lato e comandi di almeno 44 × 44;
 //      nessun errore in console oltre alle risposte d'errore volute.
+//
+// COSA CAMBIA DALLA 0.65.1, SECONDA PARTE (percorso unico del SAL):
+//   1  il numero «per te» è `perTe(...).totale` (passi.js): A e B, 2; il
+//      Sospeso non conta più (sta in «Conteggi da sistemare»);
+//   2  #/sal è «Da fare»: «✓ Tocca a te · 2» acceso con A e B al passo 1, il
+//      Sospeso sotto, in #sal-da-sistemare. L'elenco dei conteggi è lo Storico
+//      (#/sal/storico): l'avviso «da guardare» e «Mostrali» non ci sono più, ne
+//      fa le veci il collegamento di prima #/sal?stato=verifica, che porta a
+//      #/sal/storico?stato=verifica con A e il Sospeso; chi non ha giri legge
+//      «Niente che tocchi a te nel SAL.» in Da fare e «Nessun conteggio girato a
+//      te.» nello Storico;
+//   3  la pagina di A: fascia al passo 1, «✓ Solo da verificare · 2» (3 e 5),
+//      con «Tutte» 6 righe; il file del conteggio nei Documenti col percorso
+//      intero a schermo (dalla 0.65.1, scelta del Designer) e «Copia il
+//      percorso»; al posto di «Prepara la bozza» spento la barra «Decise 0 di
+//      6 · mancano le righe …», senza «Approva»;
+//   4  girato A a Validatore Uno, il numero scende a 1 (B); in Home «SAL che
+//      toccano a te · 1»;
+//   5  Validatore Uno: in Da fare 1 SAL; nella pagina niente «Gira a…» né
+//      «Approva»; «Non va bene» non si offre più (tre pulsanti «Pago …»):
+//      la riga 3 si decide «Pago il dichiarato» con la nota; «Va bene per le 4
+//      righe che tornano · 2.195,00 €» → «4 righe che tornano: pago il
+//      dichiarato.»;
+//   6  chi supervisiona decide la 5: «Approva · …» acceso; il tocco →
+//      «Approvato: la bozza la prepara il giro. …», una sola richiesta Nuova,
+//      fascia al passo 3 con l'ora nella barra e le decisioni ferme; nello
+//      Storico A ha «Approvato» e «Bozza: chiesta».
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -144,7 +171,8 @@ module.exports = {
     const voci = await f.$$eval('#barra-moduli .voce-moduli', x => x.map(e => e.dataset.modulo || ''));
     registro.controlla('da PC «SAL» subito dopo «Magazzino»', voci.indexOf('sal') === voci.indexOf('magazzino') + 1 && voci.indexOf('magazzino') > 0, voci.join(', '));
     const numero = await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero');
-    registro.controlla('col numero 3: per te A, B e il Sospeso (0.65.1, un numero solo)', numero.trim() === '3', numero);
+    // Dalla 0.65.1 (seconda parte) il Sospeso non conta: sta in «Conteggi da sistemare».
+    registro.controlla('col numero 2: per te A e B (perTe, il Sospeso non conta)', numero.trim() === '2', numero);
     await vai(V, '#/home', '.tessera');
     const tessereV = await v.$$eval('.tessera', x => x.map(e => e.getAttribute('href')));
     registro.controlla('al telefono Validatore Uno ha la tessera del SAL', tessereV.includes('#/sal'), tessereV.join(', '));
@@ -160,22 +188,36 @@ module.exports = {
       /dispositivo registrato/.test(await testo(N.pagina, '.sal-avviso')) && chiamateSal === primaN, await testo(N.pagina, '.sal-avviso'));
 
     // --- 2 Elenco ---------------------------------------------------------------------------
-    registro.titolo('2 Elenco da PC, «da guardare», filtri');
+    registro.titolo('2 Da fare e Storico da PC, filtri');
+    // Dalla 0.65.1 (seconda parte) #/sal è «Da fare»: ciò che prima diceva
+    // l'avviso «da guardare» lo dice il filtro «Tocca a te», acceso.
+    await vai(F, '#/sal', '#sal-da-fare');
+    await foto(F, 'pc-1536-da-fare');
+    const filtroTe = (await testo(f, '[data-filtro="te"]')).replace(/\s+/g, ' ').trim();
+    const teAcceso = await f.$eval('[data-filtro="te"]', b => b.getAttribute('aria-pressed')).catch(() => '');
+    const righeDf = await f.$$eval('#sal-df-tabella tr[data-sal]', x => x.map(r => `${r.dataset.sal}#${r.dataset.passo}#${r.dataset.toccaATe}`).sort());
+    registro.controlla('Da fare: «✓ Tocca a te · 2» acceso, A e B al passo 1, toccano a te',
+      teAcceso === 'true' && filtroTe === '✓ Tocca a te · 2' && righeDf.join('|') === [`${CHIAVE_A}#1#true`, `${finteMod.CHIAVE_B}#1#true`].sort().join('|'), `${teAcceso} | ${filtroTe} | ${righeDf.join(' | ')}`);
+    const sistemareDf = await f.$$eval('#sal-da-sistemare [data-sistemare]', x => x.map(r => r.dataset.sistemare));
+    registro.controlla('il Sospeso sta in «Conteggi da sistemare», non nella tabella',
+      sistemareDf.join('|') === finteMod.CHIAVE_SOSPESO && (await conta(f, `#sal-df-tabella [data-sal="${finteMod.CHIAVE_SOSPESO}"]`)) === 0, sistemareDf.join(' | '));
+    // L'elenco dei conteggi è lo Storico; #/sal/conteggi porta lì.
     await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
     await foto(F, 'pc-1536-elenco');
+    registro.controlla('#/sal/conteggi porta allo Storico (#/sal/storico)', (await f.evaluate(() => location.hash)) === '#/sal/storico', await f.evaluate(() => location.hash));
     const cantiereScelto = await f.$eval('#sal-filtro-cantiere', s => s.options[s.selectedIndex].text);
     registro.controlla('il filtro «Cantiere» parte da «Tutti» anche con un conteggio senza commessa', cantiereScelto === 'Tutti', cantiereScelto);
     registro.controlla('4 conteggi', (await conta(f, '#sal-tabella tbody tr')) === 4, String(await conta(f, '#sal-tabella tbody tr')));
-    // Dalla 0.65.0 l'avviso conta i conteggi «Serve una tua verifica»: A (2 gialle) e il Sospeso.
-    const avviso = await testo(f, '#sal-avviso-da-guardare');
-    const hrefAvviso = await f.$eval('#sal-avviso-da-guardare a', a => a.getAttribute('href')).catch(() => '');
-    registro.controlla('«2 conteggi: serve una tua verifica.», «Mostrali» su ?stato=verifica',
-      avviso.includes('2 conteggi: serve una tua verifica.') && /\?stato=verifica$/.test(hrefAvviso), `${avviso} ${hrefAvviso}`);
-    await f.click('#sal-avviso-da-guardare a');
-    await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 2);
+    // L'avviso «da guardare» con «Mostrali» non c'è più (0.65.1, seconda
+    // parte): ne fa le veci il collegamento di prima ?stato=verifica, che porta
+    // allo Storico col filtro «Serve una tua verifica»: A (2 gialle) e il Sospeso.
+    registro.controlla('nessun avviso «da guardare»', (await conta(f, '#sal-avviso-da-guardare')) === 0);
+    await vai(F, '#/sal?stato=verifica', '#sal-tabella tbody tr');
     const mostrati = await f.$$eval('#sal-tabella tbody tr', x => x.map(t => t.dataset.chiave).sort());
-    registro.controlla('«Mostrali» lascia 2 righe: A e il Sospeso', mostrati.join('|') === [CHIAVE_A, finteMod.CHIAVE_SOSPESO].sort().join('|'), mostrati.join(' | '));
-    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
+    const dove = { hash: await f.evaluate(() => location.hash), stato: await f.$eval('#sal-filtro-stato', s => s.value).catch(() => '') };
+    registro.controlla('#/sal?stato=verifica → Storico, filtro «Serve una tua verifica», 2 righe: A e il Sospeso',
+      dove.hash === '#/sal/storico?stato=verifica' && dove.stato === 'verifica' && mostrati.join('|') === [CHIAVE_A, finteMod.CHIAVE_SOSPESO].sort().join('|'), `${JSON.stringify(dove)} ${mostrati.join(' | ')}`);
+    await vai(F, '#/sal/storico', '#sal-tabella tbody tr');
     await f.selectOption('#sal-filtro-cantiere', 'senza');
     await aspetta(f, () => document.querySelectorAll('#sal-tabella tbody tr').length === 1);
     registro.controlla('«senza cantiere» lascia 1 riga', (await conta(f, '#sal-tabella tbody tr')) === 1 && /Cantiere non indicato/.test(await testo(f, '#sal-tabella tbody')));
@@ -199,28 +241,51 @@ module.exports = {
       finteMod.MOTIVO_SOSPESO.length > 2000 && resoconto.ws === 'pre-line' && /differenza 120 €/.test(resoconto.t) && !/Da decidere|Scelte possibili|Fine del resoconto/.test(resoconto.t) && resoconto.righe >= 26,
       `${finteMod.MOTIVO_SOSPESO.length} caratteri, ${resoconto.righe} righe, ${resoconto.ws}`);
     await foto(F, 'pc-1536-sospeso');
-    await vai(V, '#/sal', '#sal-vuoto');
-    registro.controlla('chi non ha giri: «Nessun conteggio girato a te.»', (await testo(v, '#sal-vuoto')).trim() === 'Nessun conteggio girato a te.', await testo(v, '#sal-vuoto'));
+    await vai(V, '#/sal', '#sal-df-vuoto');
+    registro.controlla('chi non ha giri, in Da fare: «Niente che tocchi a te nel SAL.»', (await testo(v, '#sal-df-vuoto')).trim() === 'Niente che tocchi a te nel SAL.', await testo(v, '#sal-df-vuoto'));
+    await vai(V, '#/sal/storico', '#sal-vuoto');
+    registro.controlla('e nello Storico: «Nessun conteggio girato a te.»', (await testo(v, '#sal-vuoto')).trim() === 'Nessun conteggio girato a te.', await testo(v, '#sal-vuoto'));
 
     // --- 3 Scheda ---------------------------------------------------------------------------
     registro.titolo('3 Scheda del conteggio: righe, confronti, quantità di progetto mancante');
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
-    await vai(F, hrefA, '.sal-riga');
+    // Dalla 0.65.1 (seconda parte) la pagina del SAL: le righe da verificare
+    // (3 e 5) col filtro acceso, «Tutte» le mostra tutte; ogni riga si apre qui.
+    await vai(F, hrefA, '.sal-rt-riga');
     await foto(F, 'pc-1536-scheda');
-    registro.controlla('6 righe', (await conta(f, '.sal-riga')) === 6);
-    // Dalla 0.63.1 le righe verdi stanno tra le compatte: si aprono tutte per leggerle.
-    await f.$$eval('.sal-compatta', x => x.forEach(d => { d.open = true; }));
-    const q = n => testo(f, `.sal-riga[data-riga="${n}"] [data-confronto="quantita"]`);
+    const fasciaA = await f.$$eval('#sal-fascia [data-passo]', x => x.map(l => l.dataset.stato).join(','));
+    registro.controlla('fascia: passo 1 adesso', fasciaA === 'adesso,dopo,dopo,dopo', fasciaA);
+    const daVer = (await testo(f, '[data-filtro-righe="verifica"]')).replace(/\s+/g, ' ').trim();
+    registro.controlla('«✓ Solo da verificare · 2»: le righe 3 e 5', daVer === '✓ Solo da verificare · 2'
+      && (await f.$$eval('#sal-righe-elenco .sal-rt-riga', x => x.map(r => r.dataset.riga).join(','))) === '3,5', daVer);
+    await f.click('[data-filtro-righe="tutte"]');
+    await aspetta(f, () => document.querySelectorAll('.sal-rt-riga').length === 6);
+    registro.controlla('con «Tutte» 6 righe', (await conta(f, '.sal-rt-riga')) === 6);
+    // Le righe che tornano sono chiuse: si aprono tutte per leggerle.
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      if (!(await f.$(`#sal-riga-${n} .sal-rt-dettaglio`))) {
+        await f.click(`#sal-riga-${n} .sal-rt-sommario`);
+        await f.waitForSelector(`#sal-riga-${n} .sal-rt-dettaglio`, { timeout: 5000 }).catch(() => {});
+      }
+    }
+    const q = n => testo(f, `#sal-riga-${n} [data-confronto="quantita"]`);
     registro.controlla('riga 2: 120 da progetto', /Da progetto\s*120/.test(await q(2)), await q(2));
     registro.controlla('riga 3: «non nel modello», nessun numero inventato', /Da progetto\s*non nel modello/.test(await q(3)), await q(3));
     registro.controlla('riga 1: cumulata 60 (10 + 50)', /Cumulata\s*60/.test(await q(1)), await q(1));
-    registro.controlla('lavorazione «N/D» detta «da confermare»', /Lavorazione: da confermare/.test(await testo(f, '.sal-riga[data-riga="1"]')));
-    registro.controlla('tre confronti per riga', (await conta(f, '.sal-riga[data-riga="1"] .sal-confronto')) === 3);
-    // Dalla 0.63.1 il percorso non si scrive a video: si copia (Designer, 10/12/2026).
-    const copiaFile = await f.$eval('[data-percorso="file"] .sal-copia-percorso', b => b.dataset.testo).catch(() => '');
-    registro.controlla('il file del conteggio si copia, senza percorso a video', /ConteggioProva1\.xlsx/.test(copiaFile) && !/ConteggioProva1\.xlsx/.test(await testo(f, '[data-percorso="file"]')), copiaFile);
-    const motivo = await testo(f, '#sal-bozza-motivo');
-    registro.controlla('«Prepara la bozza» spento, col motivo', await f.$eval('#sal-prepara-bozza', b => b.disabled) && /6 righe senza validazione/.test(motivo), motivo);
+    registro.controlla('lavorazione «N/D» detta «da confermare»', /Lavorazione: da confermare/.test(await testo(f, '#sal-riga-1')));
+    registro.controlla('tre confronti per riga', (await conta(f, '#sal-riga-1 .sal-confronto')) === 3);
+    // Dalla 0.65.1 il file del conteggio sta nei «Documenti» col percorso
+    // intero a schermo (scelta del Designer) e «Copia il percorso»: prima il
+    // percorso non si scriveva a video.
+    const copiaFile = await f.$eval('#sal-documenti [data-documento="conteggio"] .sal-copia-percorso', b => b.dataset.testo).catch(() => '');
+    const interoFile = await f.$eval('#sal-documenti [data-documento="conteggio"] [data-percorso-intero]', p => p.textContent).catch(() => '');
+    registro.controlla('il file del conteggio nei Documenti: percorso intero e «Copia il percorso»', /ConteggioProva1\.xlsx/.test(copiaFile) && interoFile === copiaFile, `${copiaFile} | ${interoFile}`);
+    // Al posto di «Prepara la bozza» spento col motivo: la barra del passo 1,
+    // senza «Approva» finché le righe non sono decise.
+    const decise = (await testo(f, '#sal-barra-decise')).trim();
+    const mancano = (await testo(f, '#sal-barra-mancano')).trim();
+    registro.controlla('barra: «Decise 0 di 6 · mancano le righe 1, 2, 3, 4, 5 e 6», niente «Approva»',
+      decise === 'Decise 0 di 6' && mancano === 'mancano le righe 1, 2, 3, 4, 5 e 6' && (await conta(f, '#sal-approva')) === 0 && (await conta(f, '#sal-prossima')) === 1, `${decise} | ${mancano}`);
 
     // --- 4 Gira a… ---------------------------------------------------------------------------
     registro.titolo('4 «Gira a…»');
@@ -232,8 +297,9 @@ module.exports = {
     await aspetta(f, () => /Girato a Validatore Uno\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
     registro.controlla('«Girato a Validatore Uno.»', /Girato a Validatore Uno\./.test(await testo(f, '#sal-esito')), await testo(f, '#sal-esito'));
     registro.controlla('e la riga in «Girato a», con la nota', /Validatore Uno[\s\S]*guarda le gialle/.test(await testo(f, '#sal-giri')), await testo(f, '#sal-giri'));
-    await aspetta(f, () => ((document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero') || {}).innerText || '').trim() === '2');
-    registro.controlla('il numero sulla barra scende a 2 (B e il Sospeso)', (await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')).trim() === '2');
+    await aspetta(f, () => ((document.querySelector('#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero') || {}).innerText || '').trim() === '1');
+    registro.controlla('il numero sulla barra scende a 1 (B; il Sospeso non conta)', (await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero')).trim() === '1',
+      await testo(f, '#barra-moduli .voce-moduli[data-modulo="sal"] .voce-numero'));
 
     // --- 4b In Home da PC (consegna §11) ------------------------------------------------------
     registro.titolo('4b Home da PC: «da guardare» in «Tocca a te», il girato in «Hai girato tu»; al telefono niente');
@@ -241,9 +307,9 @@ module.exports = {
     await aspetta(f, () => Boolean(document.querySelector('#sal-girati')));
     await foto(F, 'pc-1536-home');
     const daGuardareHome = await testo(f, '#sal-tocca');
-    // Dalla 0.65.1 lo stesso numero del menu: B e il Sospeso (A è girato a Validatore Uno).
-    registro.controlla('«SAL che toccano a te · 2» come il menu (era «Conteggi del SAL da guardare»), nella scheda dell\'area SAL (Home per aree, 0.65.0)',
-      /^SAL che toccano a te · 2/.test(daGuardareHome) && (await conta(f, '.area-scheda[data-area="sal"] #sal-tocca .rie-riga')) === 2, daGuardareHome);
+    // Dalla 0.65.1 lo stesso numero del menu: B (A è girato a Validatore Uno; il Sospeso non conta).
+    registro.controlla('«SAL che toccano a te · 1» come il menu (era «Conteggi del SAL da guardare»), nella scheda dell\'area SAL (Home per aree, 0.65.0)',
+      /^SAL che toccano a te · 1/.test(daGuardareHome) && (await conta(f, '.area-scheda[data-area="sal"] #sal-tocca .rie-riga')) === 1, daGuardareHome);
     const giratiHome = await testo(f, '#sal-girati');
     registro.controlla('«Conteggi del SAL che hai girato»: Fornitore Prova Alfa, «girato a Validatore Uno», da oggi',
       /Fornitore Prova Alfa[\s\S]*girato a Validatore Uno[\s\S]*da oggi/.test(giratiHome) && (await conta(f, '[data-zona="girato"] #sal-girati')) === 1, giratiHome);
@@ -257,42 +323,54 @@ module.exports = {
 
     // --- 5 Chi riceve --------------------------------------------------------------------------
     registro.titolo('5 Validatore Uno al telefono: valida riga per riga e le verdi insieme');
-    await vai(V, '#/sal', '#sal-lista .sal-voce');
-    registro.controlla('1 conteggio girato', (await conta(v, '#sal-lista .sal-voce')) === 1);
-    await v.click('#sal-lista .sal-voce');
-    await v.waitForSelector('.sal-riga', { timeout: 15000 });
-    registro.controlla('niente «Gira a…» né bozza', (await conta(v, '#sal-apri-gira')) === 0 && (await conta(v, '#sal-bozza')) === 0);
-    await v.click('.sal-riga[data-riga="3"] .sal-scelta[data-esito="Non va bene"]');
-    await v.click('.sal-riga[data-riga="3"] .sal-conferma');
-    await v.waitForTimeout(300);
-    const scritteVuote = finte.dati.ValidazioniSalProva.filter(x => x.Esito).length;
-    registro.controlla('«Non va bene» senza nota non parte', scritteVuote === 0 && await v.$eval('.sal-riga[data-riga="3"] textarea', t => t.getAttribute('aria-invalid') === 'true'));
-    await v.fill('.sal-riga[data-riga="3"] textarea', 'prezzo non da contratto');
-    await v.click('.sal-riga[data-riga="3"] .sal-conferma');
-    await aspetta(v, () => /Riga 3 segnata «Non va bene»\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('con la nota: «Riga 3 segnata «Non va bene».»', /Riga 3 segnata «Non va bene»\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
+    await vai(V, '#/sal', '#sal-df-lista [data-sal]');
+    registro.controlla('in Da fare 1 SAL girato, che tocca a lui', (await conta(v, '#sal-df-lista [data-sal]')) === 1
+      && (await v.$eval('#sal-df-lista [data-sal]', x => `${x.dataset.sal}#${x.dataset.toccaATe}`)) === `${CHIAVE_A}#true`);
+    await v.click('#sal-df-lista [data-sal] .sal-df-azione');
+    await v.waitForSelector('.sal-rt-riga', { timeout: 15000 });
+    registro.controlla('niente «Gira a…» né «Approva»', (await conta(v, '#sal-apri-gira')) === 0 && (await conta(v, '#sal-approva')) === 0);
+    // Dalla 0.65.1 (seconda parte) «Non va bene» non si offre più: la riga ha
+    // i tre pulsanti «Pago …» e la nota è facoltativa. Il controllo «senza nota
+    // non parte» non ha più oggetto; la nota si scrive con la decisione.
+    const comandi3 = await v.$$eval('#sal-riga-3 .sal-paga', x => x.map(b => b.dataset.pagamento).join(','));
+    registro.controlla('riga 3: «Pago il dichiarato», «Pago il riferimento», «Non la pago in questo SAL»; niente «Non va bene»',
+      comandi3 === 'dichiarato,riferimento,rimandata' && !/Non va bene/.test(await testo(v, '#sal-riga-3')), comandi3);
+    await v.fill('#sal-nota-3', 'prezzo da verificare col fornitore');
+    await v.click('#sal-riga-3 .sal-paga[data-pagamento="dichiarato"]');
+    await aspetta(v, () => /Riga 3: pago il dichiarato\./.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    const scritta3 = finte.dati.ValidazioniSalProva.filter(x => x.ChiaveRiga === `${CHIAVE_A}|3` && x.Esito);
+    registro.controlla('con la nota: «Riga 3: pago il dichiarato.», una validazione «Va bene» con la nota',
+      /Riga 3: pago il dichiarato\./.test(await testo(v, '#sal-esito')) && scritta3.length === 1 && scritta3[0].Esito === 'Va bene' && scritta3[0].Nota === 'prezzo da verificare col fornitore',
+      `${await testo(v, '#sal-esito')} | ${JSON.stringify(scritta3.map(x => [x.Esito, x.Nota]))}`);
     await v.waitForSelector('#sal-tutte-verdi', { timeout: 15000 });
-    const tutte = await testo(v, '#sal-tutte-verdi');
-    registro.controlla('«Va bene per le 4 righe che tornano»', tutte.trim() === 'Va bene per le 4 righe che tornano', tutte);
+    const tutte = (await testo(v, '#sal-tutte-verdi')).replace(/\s+/g, ' ').trim();
+    registro.controlla('«Va bene per le 4 righe che tornano · 2.195,00 €»', tutte === 'Va bene per le 4 righe che tornano · 2.195,00 €', tutte);
     await v.click('#sal-tutte-verdi');
-    await aspetta(v, () => /4 righe che tornano segnate/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('«4 righe che tornano segnate «Va bene».»', /4 righe che tornano segnate «Va bene»\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
+    await aspetta(v, () => /4 righe che tornano: pago il dichiarato/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    registro.controlla('«4 righe che tornano: pago il dichiarato.»', /4 righe che tornano: pago il dichiarato\./.test(await testo(v, '#sal-esito')), await testo(v, '#sal-esito'));
     registro.controlla('nella lista: 1 giro e 5 validazioni', finte.dati.ValidazioniSalProva.length === 6 && finte.dati.ValidazioniSalProva.filter(x => x.Esito).length === 5,
       String(finte.dati.ValidazioniSalProva.length));
 
     // --- 6 Bozza ------------------------------------------------------------------------------
     registro.titolo('6 La bozza');
-    await vai(F, hrefA, '.sal-riga[data-riga="5"] .sal-scelta');
-    await f.click('.sal-riga[data-riga="5"] .sal-scelta[data-esito="Va bene"]');
-    await aspetta(f, () => { const b = document.querySelector('#sal-prepara-bozza'); return b && !b.disabled; });
-    registro.controlla('tutte validate: «Prepara la bozza» acceso', await f.$eval('#sal-prepara-bozza', b => !b.disabled).catch(() => false));
-    await f.click('#sal-prepara-bozza');
-    await aspetta(f, () => /Bozza chiesta/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
-    registro.controlla('«Bozza chiesta…» e lo stato della richiesta', /Bozza chiesta/.test(await testo(f, '#sal-esito')) && /chiesta, arriva al prossimo giro/.test(await testo(f, '#sal-richiesta')), await testo(f, '#sal-richiesta'));
+    // Dalla 0.65.1 (seconda parte) «Prepara la bozza» è «Approva · …» nella
+    // barra del passo 2: la bozza la prepara il giro da solo (PreparaBozza).
+    await vai(F, hrefA, '#sal-riga-5 .sal-paga');
+    await f.click('#sal-riga-5 .sal-paga[data-pagamento="dichiarato"]');
+    await aspetta(f, () => { const b = document.querySelector('#sal-approva'); return b && !b.disabled; });
+    const approva = (await testo(f, '#sal-approva')).replace(/\s+/g, ' ').trim();
+    registro.controlla('tutte decise: «Righe tutte decise» e «Approva · …» acceso', (await testo(f, '#sal-barra-decise')).trim() === 'Righe tutte decise'
+      && /^Approva · [\d.]+,\d\d €$/.test(approva) && await f.$eval('#sal-approva', b => !b.disabled).catch(() => false), approva);
+    await f.click('#sal-approva');
+    await aspetta(f, () => /Approvato: la bozza la prepara il giro/.test((document.querySelector('#sal-esito') || {}).innerText || '') && document.querySelector('#sal-barra-quando'));
+    const quandoAtteso = await f.evaluate(async () => (await import('./modules/sal/passi.js')).quandoBozza());
+    registro.controlla('«Approvato: la bozza la prepara il giro. …» e nella barra l\'ora (quandoBozza)',
+      /Approvato: la bozza la prepara il giro\./.test(await testo(f, '#sal-esito')) && (await testo(f, '#sal-barra-quando')).trim() === quandoAtteso, `${await testo(f, '#sal-esito')} | ${await testo(f, '#sal-barra-quando')}`);
     const richieste = finte.dati.RichiesteGiroSalProva;
     registro.controlla('una sola riga Nuova PreparaBozza', richieste.length === 1 && richieste[0].Stato === 'Nuova' && richieste[0].Tipo === 'PreparaBozza', JSON.stringify(richieste.map(r => r.Stato)));
-    registro.controlla('e il pulsante torna spento (una richiesta aperta)', await f.$eval('#sal-prepara-bozza', b => b.disabled));
-    await vai(F, '#/sal/conteggi', '#sal-tabella tbody tr');
+    const fascia3 = await f.$$eval('#sal-fascia [data-passo]', x => x.map(l => l.dataset.stato).join(','));
+    registro.controlla('e «Approva» non c\'è più (una richiesta aperta): fascia al passo 3', (await conta(f, '#sal-approva')) === 0 && fascia3 === 'fatto,fatto,adesso,dopo', fascia3);
+    await vai(F, '#/sal/storico', '#sal-tabella tbody tr');
     const rigaA = await f.$eval(`#sal-tabella tr[data-chiave="${CHIAVE_A}"]`, r => r.innerText).catch(() => '');
     // Dalla 0.65.0 «Approvato» è lo stato; la pillola «Validato» accanto non c'è più.
     const statoA = await f.$eval(`#sal-tabella tr[data-chiave="${CHIAVE_A}"] [data-stato]`, x => ({ t: x.innerText.trim(), app: x.dataset.statoApp, c: x.className })).catch(() => null);
@@ -321,7 +399,8 @@ module.exports = {
     registro.titolo('8 A 390 e a 360: niente scorrimento di lato, comandi di almeno 44 × 44');
     const T = await dispositivo('T', 'Validatore Uno', { opzioni: STRETTO });
     for (const [t, larghezza] of [[V, 390], [T, 360]]) {
-      for (const [hash, sel] of [['#/sal', '#sal-lista .sal-voce'], [hrefA, '#sal-altre-titolo']]) {
+      // Dalla 0.65.1 (seconda parte) Da fare e la pagina del SAL (A è al passo 3).
+      for (const [hash, sel] of [['#/sal', '#sal-da-fare'], [hrefA, '#sal-fascia']]) {
         await vai(t, hash, sel);
         await foto(t, `telefono-${larghezza}-${hash === '#/sal' ? 'elenco' : 'scheda'}`);
         const m = await t.pagina.evaluate(() => {
