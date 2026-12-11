@@ -35,6 +35,7 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
 import {
   creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga, eStorico, primoInvioDallApp, INIZIO_INVII_APP,
+  mesiScritti, eContributoMagazzino, mesiDelContributo, mesiDoppi,
 } from '../src/sal.js';
 import {
   creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione,
@@ -508,6 +509,9 @@ test('«Apri in Excel»: la condivisione arriva alla scheda solo se ben scritta'
 // gia_inviato, e con `ancora` scrive; chi lavora 403 e non vede il blocco.
 test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indirizzo e già inviato', async () => {
   const env = await ambiente();
+  // Dalla 0.65.1 `invia` blocca i SAL della storia: qui Alfa 1 deve essere un
+  // SAL nuovo, quindi nasce dopo il primo invio dell'app (Alfa 2, 21/11 09:30).
+  Object.assign(env.finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1'), { DataSal: '2026-11-22T12:00:00Z', EmessoIl: '2026-11-22T15:00:00Z' });
   const m0 = await env.chiedi(env.A, 'emessi');
   assert.equal(m0.stato, 200, JSON.stringify(m0.corpo));
   assert.equal(m0.corpo.invioAttivo, false);
@@ -689,6 +693,164 @@ test('invii passati: un Mail.json che non risponde si salta, gli altri restano',
   const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
   assert.deepEqual(sintesi(v.Gamma1), ['posta', '2026-11-10T09:00:00.000Z', true, true]);
   assert.equal(v.Gamma1.inviatoA, 'altro@gamma-prova.invalid');
+});
+
+// --- 0.65.1: `invia` blocca nella funzione i SAL della storia (punto 9) ----------------------
+// PREVISIONE, scritta prima di girarlo (dati di `ambientePosta`, più Zeta 1 del
+// 28/11 con l'indirizzo e senza mail):
+//   - Gamma 1 (storico, nella posta): 409 sal_della_storia con fonte 'posta' e
+//     la data della prima mail, anche con `controlla` e con `ancora`;
+//   - Alfa 1 (storico, nessuna mail): 409 sal_della_storia anche con `ancora`;
+//   - Epsilon 1 (dopo il primo invio dell'app, mandato a mano): 409
+//     gia_inviato_posta con la data della sua mail, anche con `ancora`;
+//   - Alfa 2 (inviato dall'app): 409 gia_inviato come prima, con `ancora` 200;
+//   - Beta 1 (nuovo, senza indirizzo): 409 manca_indirizzo come prima;
+//   - Zeta 1: `controlla` 200 pronto; nessuna richiesta scritta dai rifiuti;
+//   - senza invii riusciti dell'app il confine è INIZIO_INVII_APP: Zeta 1
+//     diventa storico; un SAL nato dopo l'avvio della 0.65.0 resta mandabile;
+//   - raccolta negata: Gamma 1 ancora storico (409), Epsilon 1 passa (la posta
+//     non si è letta, come in `emessi`), registro `emessi posta`.
+test('0.65.1 invia: i SAL della storia e quelli già mandati per posta si rifiutano nella funzione', async () => {
+  const env = await ambientePosta();
+  const d = env.finte.dati;
+  d.SalEmessiSalProva.push({
+    ...d.SalEmessiSalProva.find(x => x.Title === '202611251200SalProvaEpsilon1'),
+    ID: 790, Title: '202611281200SalProvaZeta1', DataSal: '2026-11-28T12:00:00Z', EmessoIl: '2026-11-28T12:00:00Z', PercorsoPdf: 'Archivio/SL/202611281200SalProvaZeta1.pdf',
+  });
+  const invia = (id, extra = {}) => env.chiedi(env.A, 'invia', { id, ...extra });
+  const g1 = await invia('202610201200SalProvaGamma1');
+  assert.deepEqual([g1.stato, g1.corpo.esito, g1.corpo.fonte, g1.corpo.inviatoIl], [409, 'sal_della_storia', 'posta', '2026-10-22T07:15:00.000Z']);
+  for (const extra of [{ controlla: true }, { ancora: true }]) {
+    assert.equal((await invia('202610201200SalProvaGamma1', extra)).corpo.esito, 'sal_della_storia', JSON.stringify(extra));
+  }
+  const a1 = await invia('202610151200SalProvaAlfa1', { ancora: true });
+  assert.deepEqual([a1.stato, a1.corpo.esito, a1.corpo.fonte], [409, 'sal_della_storia', '']);
+  const e1 = await invia('202611251200SalProvaEpsilon1', { ancora: true });
+  assert.deepEqual([e1.stato, e1.corpo.esito, e1.corpo.inviatoIl, e1.corpo.inviatoA], [409, 'gia_inviato_posta', '2026-11-26T10:00:00.000Z', 'ufficio@epsilon-prova.invalid']);
+  const b1 = await invia('202612011200SalProvaBeta1');
+  assert.deepEqual([b1.stato, b1.corpo.esito], [409, 'manca_indirizzo']);
+  const z1 = await invia('202611281200SalProvaZeta1', { controlla: true });
+  assert.deepEqual([z1.stato, z1.corpo.pronto], [200, true], JSON.stringify(z1.corpo));
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
+  const a2 = await invia('202611201200SalProvaAlfa2');
+  assert.deepEqual([a2.stato, a2.corpo.esito], [409, 'gia_inviato']);
+  assert.equal((await invia('202611201200SalProvaAlfa2', { ancora: true })).stato, 200);
+  assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 1);
+  // La stessa regola di `emessi`: ciò che l'elenco dice `inviato` la funzione lo rifiuta.
+  const v = perId((await env.chiedi(env.A, 'emessi')).corpo);
+  assert.deepEqual([v.Gamma1.inviato, v.Alfa1.inviato, v.Epsilon1.inviato, v.Zeta1.inviato], [true, true, true, false]);
+
+  // Senza invii riusciti dell'app: il confine è l'avvio della 0.65.0.
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === '202611201200SalProvaAlfa2'), { InviatoIl: '', InviatoA: '', EsitoInvio: '' });
+  d.RichiesteGiroSalProva.length = 0;
+  assert.equal((await invia('202611281200SalProvaZeta1', { controlla: true })).corpo.esito, 'sal_della_storia');
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === '202611281200SalProvaZeta1'), { DataSal: '2026-12-12T09:00:00Z', EmessoIl: '2026-12-12T09:00:00Z' });
+  assert.equal((await invia('202611281200SalProvaZeta1', { controlla: true })).stato, 200);
+});
+
+test('0.65.1 invia: con la raccolta negata vale la storia dalla sola lista', async () => {
+  const env = await ambientePosta();
+  env.finte.stato.negata = 'EmissioniSal';
+  const g1 = await env.chiedi(env.A, 'invia', { id: '202610201200SalProvaGamma1' });
+  assert.deepEqual([g1.stato, g1.corpo.esito, g1.corpo.fonte], [409, 'sal_della_storia', '']);
+  const e1 = await env.chiedi(env.A, 'invia', { id: '202611251200SalProvaEpsilon1', controlla: true });
+  assert.deepEqual([e1.stato, e1.corpo.pronto], [200, true], JSON.stringify(e1.corpo));
+  assert.ok(env.registro.some(x => x.startsWith('emessi posta')), env.registro.join('\n'));
+});
+
+// --- 0.65.1: i mesi doppi del contributo magazzino (punto 9) --------------------------------
+// DATI INVENTATI. PREVISIONE, scritta prima di girarlo:
+//   - i mesi si leggono dalla voce: «Novembre 2026» → 2026-11; «(luglio e agosto
+//     2026)» → 07 e 08; «da luglio a settembre 2026» → 07, 08, 09; «11/2026» →
+//     2026-11; senza anno, l'ultimo non oltre l'arrivo; senza mese, il mese
+//     prima dell'arrivo, `dedotto`;
+//   - il conteggio X (fornitore Zeta, arrivo 09/12) col contributo di novembre
+//     ha un doppio con Y (stesso fornitore, altra commessa, arrivo 02/12),
+//     `precedente`; non con Z (Sostituito), W (altro fornitore), V (arrivo
+//     05/11, senza mese: ottobre dedotto); due righe di X con lo stesso
+//     dicembre sono doppie fra loro;
+//   - un conteggio arrivato a novembre è fuori dal controllo: nessun segnale.
+const contoProva = (chiave, campi) => ({
+  chiave, fornitore: 'Fornitore Prova Zeta', commessa: chiave.split('|')[1], serie: 'Serie di prova', numero: 1, arrivato: '2026-12-09T10:00:00Z', periodoA: '', stato: 'Verificato', ...campi,
+});
+const rigaProva = (chiave, n, voce, lavorazione = 'LAV01240') => ({ chiave: `${chiave}|${n}`, n, voceFornitore: voce, lavorazione });
+
+test('0.65.1 contributo magazzino: i mesi dalla voce, e il mese dedotto senza voce', () => {
+  assert.deepEqual(mesiScritti('Contributo magazzino Zeta/LL Novembre 2026'), ['2026-11']);
+  assert.deepEqual(mesiScritti('Contributo magazzino Zeta (luglio e agosto 2026)'), ['2026-07', '2026-08']);
+  assert.deepEqual(mesiScritti('Contributo magazzino da luglio a settembre 2026'), ['2026-07', '2026-08', '2026-09']);
+  assert.deepEqual(mesiScritti('Contributo magazzino periodo 11/2026'), ['2026-11']);
+  assert.deepEqual(mesiScritti('Contributo magazzino dicembre', '2027-01-10T10:00:00Z'), ['2026-12']);
+  assert.deepEqual(mesiScritti('Contributo magazzino gennaio', '2027-01-10T10:00:00Z'), ['2027-01']);
+  assert.deepEqual(mesiScritti('Contributo magazzino'), []);
+  assert.ok(eContributoMagazzino({ lavorazione: 'LAV01240', voceFornitore: '' }));
+  assert.ok(eContributoMagazzino({ lavorazione: 'Contributo magazzino', voceFornitore: '' }));
+  assert.ok(eContributoMagazzino({ lavorazione: 'N/D', voceFornitore: 'Contributo mensile magazzino' }));
+  assert.ok(!eContributoMagazzino({ lavorazione: 'N/D', voceFornitore: 'Scaffalature per magazzino' }));
+  const x = contoProva('ZetaProva/X.xlsx|MNG');
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino'), x), { mesi: ['2026-11'], dedotto: true });
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino'), { ...x, arrivato: '2027-01-05T10:00:00Z' }), { mesi: ['2026-12'], dedotto: true });
+  assert.deepEqual(mesiDelContributo(rigaProva(x.chiave, 1, 'Contributo magazzino ottobre 2026'), x), { mesi: ['2026-10'], dedotto: false });
+});
+
+test('0.65.1 contributo magazzino: lo stesso mese in due SAL dello stesso fornitore', () => {
+  const x = contoProva('ZetaProva/X.xlsx|MNG', { numero: 5 });
+  const righeX = [
+    rigaProva(x.chiave, 1, 'Opere di prova', 'N/D'),
+    rigaProva(x.chiave, 2, 'Contributo magazzino Novembre 2026'),
+    rigaProva(x.chiave, 3, 'Contributo magazzino dicembre 2026'),
+    rigaProva(x.chiave, 4, 'Contributo mensile magazzino 12/2026', 'N/D'),
+  ];
+  const altro = (k, campi, voce) => ({ conteggio: contoProva(k, campi), righe: [rigaProva(k, 1, voce)] });
+  const altri = [
+    altro('ZetaProva/Y.xlsx|SNZ2.2', { numero: 2, serie: 'Serie di prova 2', arrivato: '2026-12-02T10:00:00Z' }, 'Contributo magazzino (novembre 2026)'),
+    altro('ZetaProva/Z.xlsx|MNG', { numero: 4, stato: 'Sostituito' }, 'Contributo magazzino dicembre 2026'),
+    altro('OmegaProva/W.xlsx|MNG', { fornitore: 'Fornitore Prova Omega' }, 'Contributo magazzino dicembre 2026'),
+    altro('ZetaProva/V.xlsx|MNG', { numero: 3, arrivato: '2026-11-05T10:00:00Z' }, 'Contributo magazzino'),
+  ];
+  const m = mesiDoppi(x, righeX, altri);
+  assert.deepEqual([...m.keys()], [`${x.chiave}|2`, `${x.chiave}|3`, `${x.chiave}|4`]);
+  const r2 = m.get(`${x.chiave}|2`);
+  assert.deepEqual([r2.mesi, r2.dedotto, r2.doppi.length], [['2026-11'], false, 1]);
+  assert.deepEqual(r2.doppi[0], {
+    mese: '2026-11',
+    altroSal: { chiave: 'ZetaProva/Y.xlsx|SNZ2.2', commessa: 'SNZ2.2', serie: 'Serie di prova 2', numero: 2, arrivato: '2026-12-02T10:00:00Z', stato: 'Verificato', riga: 1 },
+    precedente: true,
+  });
+  // Dicembre due volte nello stesso conteggio (righe 3 e 4); Z e W non contano.
+  assert.deepEqual(m.get(`${x.chiave}|3`).doppi.map(dd => [dd.mese, dd.altroSal.chiave, dd.altroSal.riga, dd.precedente]), [['2026-12', x.chiave, 4, false]]);
+  assert.deepEqual(m.get(`${x.chiave}|4`).doppi.map(dd => [dd.mese, dd.altroSal.riga]), [['2026-12', 3]]);
+  // Fuori dal controllo (SAL arrivato a novembre): niente.
+  assert.equal(mesiDoppi({ ...x, arrivato: '2026-11-20T10:00:00Z' }, righeX, altri).size, 0);
+});
+
+test('0.65.1 contributo magazzino: la scheda segna il mese doppio, chi lavora non vede la chiave dell\'altro SAL', async () => {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  const modello = d.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|6`);
+  d.RigheConteggiSalProva.push({ ...modello, ID: 901, Title: `${CHIAVE_A}|7`, VoceFornitore: 'Contributo magazzino Zeta/LL Novembre 2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 902, Title: `${CHIAVE_EMESSO}|2`, ChiaveConteggio: CHIAVE_EMESSO, VoceFornitore: 'Contributo magazzino Zeta (novembre 2026)', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  Object.assign(d.ConteggiSalProva.find(x => x.Title === CHIAVE_EMESSO), { Arrivato: '2026-12-02T10:00:00Z' });
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  assert.deepEqual(s.corpo.contributoMagazzino, { letto: true, mesiDoppi: 1, confrontati: 1, incompleto: false });
+  const r7 = s.corpo.righe.find(x => x.n === 7);
+  assert.deepEqual(r7.contributoMagazzino.doppi, [{
+    mese: '2026-11',
+    altroSal: { chiave: CHIAVE_EMESSO, commessa: 'SNZ2.2', serie: 'Serie di prova', numero: 2, arrivato: '2026-12-02T10:00:00Z', stato: 'Emesso', riga: 2 },
+    precedente: true,
+  }]);
+  assert.ok(s.corpo.righe.filter(x => x.n !== 7).every(x => x.contributoMagazzino === null));
+  // Un conteggio senza contributo non legge niente di più.
+  const prima = letture(env.finte, 'ConteggiSalProva').length;
+  const b = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_B });
+  assert.equal(b.corpo.contributoMagazzino, null);
+  assert.equal(letture(env.finte, 'ConteggiSalProva').length, prima + 1);
+  // Chi lavora (girato A): il mese e quale SAL, senza la chiave dell'altro conteggio.
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const v = await env.chiedi(env.V1, 'scheda', { chiave: CHIAVE_A });
+  const dv = v.corpo.righe.find(x => x.n === 7).contributoMagazzino.doppi[0];
+  assert.deepEqual(dv, { mese: '2026-11', altroSal: { commessa: 'SNZ2.2', serie: 'Serie di prova', numero: 2, stato: 'Emesso', riga: 2 }, precedente: true });
 });
 
 test('0.65.0 storia degli invii: senza invii dell\'app il confine è l\'avvio della 0.65.0', () => {

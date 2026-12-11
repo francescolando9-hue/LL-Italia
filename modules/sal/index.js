@@ -84,7 +84,7 @@ export function fontePrezzoTesto(fonte, documento) {
   return [parola, doc === parola ? '' : doc].filter(Boolean).join(' · ');
 }
 // «scheda senza listino», come la scrive il giro per un fornitore senza
-// listino (RVM), a schermo diventa «confronto con lo storico dei SAL»: non è
+// listino (di un fornitore), a schermo diventa «confronto con lo storico dei SAL»: non è
 // un difetto (punto 11, 0.65.0).
 export const motivoInParole = t => String(t || '').replace(/scheda(\s+del\s+fornitore)?\s+senza\s+listino/gi, 'confronto con lo storico dei SAL');
 // Niente «PC dei giri» a video: è una parola nostra (Designer, 10/12/2026).

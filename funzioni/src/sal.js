@@ -42,7 +42,9 @@
 //   decidi        { chiave, scelta, nota? } (dalla 0.63.1, supervisiona) la
 //                                          scelta per un conteggio Sospeso
 //   invia         { id, nota?, ancora? }   (dalla 0.63.2, supervisiona) «Manda
-//                                          al fornitore»: una richiesta InviaSal
+//                                          al fornitore»: una richiesta InviaSal;
+//                                          dalla 0.65.1 409 sal_della_storia e
+//                                          gia_inviato_posta (regola di `emessi`)
 //
 // Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
 // scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
@@ -369,6 +371,126 @@ export function eStorico(x, primo) {
   const n = nascitaDi(x);
   return n === null || n < primo;
 }
+// Il confine della storia dai SAL letti (almeno tutti quelli con esito
+// 'Inviato'): il primo invio riuscito dell'app, o l'avvio della 0.65.0.
+export const confineDellaStoria = sal => primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
+// Il riassunto dell'invio, la regola unica di `emessi` e di `invia` (0.65.1).
+export const eInviato = v => v.esito === 'Inviato' || v.fonte === 'posta' || v.storico === true;
+
+// --- I mesi del contributo magazzino (dalla 0.65.1, punto 9 della consegna) -----------
+// Il contributo magazzino (350 € al mese, `LAV01240`; registro dei prezzi
+// concordati, una riga del registro, commessa vuota: «si imputa alla commessa del SAL del
+// mese») si paga una volta al mese per fornitore. Nessuna colonna delle liste
+// porta il mese: lo si legge dalla voce del fornitore (`VoceFornitore`), dove
+// il fornitore lo scrive («Contributo magazzino Zeta/LL Novembre 2026»,
+// «… (luglio e agosto 2026)»). Una voce senza mese paga il mese prima del SAL
+// (lettura delle Fatture, 10/12/2026: «le voci col mese scritto pagano il mese
+// prima del SAL»): il mese si deduce dall'arrivo del conteggio, e lo si dice
+// (`dedotto`). Il controllo vale solo per i SAL da dicembre 2026 (decisione di
+// Francesco, 10/12/2026: in regola fino a novembre).
+export const LAVORAZIONE_CONTRIBUTO = 'LAV01240';
+export const CONTROLLO_MESI_DAL = Date.parse('2026-12-01T00:00:00+01:00');
+const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+// I confini di parola con `String.raw`, senza le due barre di fila nel sorgente.
+const RE_MESE = new RegExp(String.raw`\b(${NOMI_MESI.join('|')})\b`, 'gi');
+const RE_ANNO = /\b(20\d\d)\b/g;
+const RE_MESE_NUMERO = /\b(0?[1-9]|1[0-2])[/.-](20\d\d)\b/g;
+const RE_FINO_A = /^\s*(-|–|a|al|fino\s+a)\s*$/i;
+const RE_VOCE_CONTRIBUTO = /\bcontribut[oi](\s+[a-zà-ù]+){0,2}?\s+magazzin[oi]\b/i;
+const aaaamm = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
+// Anno e mese (1–12) di un istante, all'ora italiana.
+function annoMeseDi(v) {
+  const t = Date.parse(v);
+  if (!Number.isFinite(t)) return null;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit' })
+    .formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  return { anno: Number(p.year), mese: Number(p.month) };
+}
+// Una riga del contributo magazzino? La lavorazione del giro (il codice o, col
+// modulo nuovo, il nome) o, se il giro non l'ha assegnata, la voce.
+export function eContributoMagazzino(r) {
+  const lav = String(r.lavorazione || '').trim();
+  return lav.toUpperCase() === LAVORAZIONE_CONTRIBUTO || /^contributo\s+magazzino$/i.test(lav) || RE_VOCE_CONTRIBUTO.test(String(r.voceFornitore || ''));
+}
+// I mesi scritti in un testo, «AAAA-MM» in ordine. Un mese prende l'anno
+// scritto dopo di lui («luglio e agosto 2026»), se no quello prima; senza anno,
+// l'ultimo mese non oltre `riferimento` (l'arrivo del conteggio). «da luglio a
+// settembre» vale anche per agosto.
+export function mesiScritti(testo, riferimento = '') {
+  const t = String(testo || '');
+  const mesi = [...t.matchAll(RE_MESE)].map(m => ({ mese: NOMI_MESI.indexOf(m[1].toLowerCase()) + 1, da: m.index, a: m.index + m[0].length }));
+  const anni = [...t.matchAll(RE_ANNO)].map(m => ({ anno: Number(m[1]), da: m.index }));
+  const rif = annoMeseDi(riferimento);
+  const trovati = new Set();
+  let prima = null;
+  for (const m of mesi) {
+    const dopo = anni.find(y => y.da >= m.a);
+    const avanti = [...anni].reverse().find(y => y.da < m.da);
+    let anno = dopo ? dopo.anno : avanti ? avanti.anno : null;
+    if (anno === null && rif) anno = m.mese > rif.mese ? rif.anno - 1 : rif.anno;
+    if (anno !== null) {
+      // «da luglio a settembre 2026»: i mesi in mezzo, se fra i due c'è solo «a», «-», «fino a».
+      if (prima && RE_FINO_A.test(t.slice(prima.a, m.da))) {
+        for (let k = prima.anno * 12 + prima.mese; k < anno * 12 + m.mese - 1; k += 1) trovati.add(aaaamm(Math.floor(k / 12), (k % 12) + 1));
+      }
+      trovati.add(aaaamm(anno, m.mese));
+      prima = { ...m, anno };
+    }
+  }
+  for (const m of t.matchAll(RE_MESE_NUMERO)) trovati.add(aaaamm(Number(m[2]), Number(m[1])));
+  return [...trovati].sort();
+}
+// L'istante di un conteggio per il contributo: l'arrivo, se manca la fine del periodo.
+const istanteConteggio = x => (Number.isFinite(Date.parse(x.arrivato)) ? x.arrivato : x.periodoA);
+// I mesi che una riga del contributo paga: { mesi, dedotto }.
+export function mesiDelContributo(r, conteggio) {
+  const rif = istanteConteggio(conteggio);
+  const scritti = mesiScritti(r.voceFornitore, rif);
+  if (scritti.length > 0) return { mesi: scritti, dedotto: false };
+  const am = annoMeseDi(rif);
+  if (!am) return { mesi: [], dedotto: false };
+  return { mesi: [am.mese === 1 ? aaaamm(am.anno - 1, 12) : aaaamm(am.anno, am.mese - 1)], dedotto: true };
+}
+export const nelControlloMesi = conteggio => {
+  const t = Date.parse(istanteConteggio(conteggio));
+  return Number.isFinite(t) && t >= CONTROLLO_MESI_DAL;
+};
+const stessoFornitore = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase() && String(a || '').trim() !== '';
+// I mesi doppi delle righe del contributo di `conteggio`, confrontate con le
+// righe del contributo degli altri conteggi dello stesso fornitore (tutte le
+// commesse: il contributo è uno al mese per fornitore) e con le altre righe
+// del contributo dello stesso conteggio. `altri`: [{ conteggio, righe }].
+// Map chiave della riga → { mesi, dedotto, doppi: [{ mese, altroSal, precedente }] };
+// vuota fuori dal controllo. `altroSal` è il primo arrivato degli altri SAL
+// con quel mese; `precedente` dice se è arrivato prima di questo conteggio.
+export function mesiDoppi(conteggio, righe, altri) {
+  const esito = new Map();
+  if (!nelControlloMesi(conteggio)) return esito;
+  const tempoDi = x => { const t = Date.parse(istanteConteggio(x)); return Number.isFinite(t) ? t : Infinity; };
+  const visti = [];
+  for (const a of altri) {
+    if (a.conteggio.chiave === conteggio.chiave || a.conteggio.stato === 'Sostituito' || !stessoFornitore(a.conteggio.fornitore, conteggio.fornitore)) continue;
+    for (const r of a.righe.filter(eContributoMagazzino)) {
+      for (const mese of mesiDelContributo(r, a.conteggio).mesi) visti.push({ mese, conteggio: a.conteggio, n: r.n });
+    }
+  }
+  visti.sort((x, y) => tempoDi(x.conteggio) - tempoDi(y.conteggio) || x.n - y.n);
+  const nostre = righe.filter(eContributoMagazzino).map(r => ({ r, ...mesiDelContributo(r, conteggio) }));
+  const sintesi = (x, n) => ({
+    chiave: x.chiave, commessa: x.commessa, serie: x.serie, numero: x.numero, arrivato: x.arrivato, stato: x.stato, riga: n,
+  });
+  for (const { r, mesi, dedotto } of nostre) {
+    const doppi = [];
+    for (const mese of mesi) {
+      const fuori = visti.find(v => v.mese === mese);
+      const dentro = nostre.find(o => o.r !== r && o.mesi.includes(mese));
+      if (fuori) doppi.push({ mese, altroSal: sintesi(fuori.conteggio, fuori.n), precedente: tempoDi(fuori.conteggio) <= tempoDi(conteggio) });
+      else if (dentro) doppi.push({ mese, altroSal: sintesi(conteggio, dentro.r.n), precedente: false });
+    }
+    esito.set(r.chiave, { mesi, dedotto, doppi });
+  }
+  return esito;
+}
 const destinatari = a => testo(Array.isArray(a) ? a.join('; ') : a, 2000);
 
 export function vistaRichiesta(f) {
@@ -671,6 +793,44 @@ export function creaSal({
   }
 
   // --- scheda -------------------------------------------------------------------
+  // I mesi doppi del contributo magazzino (dalla 0.65.1). Si calcolano nella
+  // scheda, che le righe le legge già: nell'elenco servirebbero le righe di
+  // tutti i conteggi. Solo se il conteggio è nel controllo e ha una riga del
+  // contributo: allora si leggono i conteggi recenti (la stessa lettura
+  // dell'elenco) e le righe di quelli dello stesso fornitore, al più
+  // MAX_CON_SOSPESE, i più recenti. Chi lavora vede il mese e quale SAL, non
+  // la chiave dell'altro conteggio (che non gli è stato girato).
+  // null = niente da controllare; { letto: false } = liste non lette.
+  async function contributoMagazzino(conteggio, righe, supervisiona, log) {
+    if (!nelControlloMesi(conteggio) || !righe.some(eContributoMagazzino)) return { segnale: null, perRiga: new Map() };
+    try {
+      const cont = await liste.conteggiRecenti();
+      const stessi = cont.righe.map(vistaConteggio)
+        .filter(x => x.chiave !== conteggio.chiave && x.stato !== 'Sostituito' && stessoFornitore(x.fornitore, conteggio.fornitore));
+      const letti = stessi.slice(0, MAX_CON_SOSPESE);
+      const altri = await Promise.all(letti.map(async x => ({
+        conteggio: x,
+        righe: (await liste.righeDi(x.chiave)).righe.map(vistaRiga).filter(r => conteggioDellaRiga(r.chiave) === x.chiave),
+      })));
+      const perRiga = mesiDoppi(conteggio, righe, altri);
+      if (!supervisiona) {
+        for (const v of perRiga.values()) for (const dd of v.doppi) { delete dd.altroSal.chiave; delete dd.altroSal.arrivato; }
+      }
+      return {
+        segnale: {
+          letto: true,
+          mesiDoppi: [...perRiga.values()].filter(v => v.doppi.length > 0).length,
+          confrontati: letti.length,
+          incompleto: cont.troncato || stessi.length > letti.length,
+        },
+        perRiga,
+      };
+    } catch (e) {
+      log.registra('scheda contributo', e);
+      return { segnale: { letto: false }, perRiga: new Map() };
+    }
+  }
+
   async function scheda(d, c, log) {
     const chiave = String((d.parametri || {}).chiave || '');
     if (!chiaveConteggioValida(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
@@ -709,6 +869,7 @@ export function creaSal({
       log.registra('scheda sospese', e);
     }
     const ultime = ultimeValidazioni(eventi);
+    const contributo = await contributoMagazzino(conteggio, righe, sv(c), log);
     const mio = id => Boolean(c.persona) && id === c.persona.id;
     const perRiga = new Map();
     for (const ev of eventi.filter(eValidazione).sort(piuRecente)) {
@@ -744,8 +905,12 @@ export function creaSal({
           ...x,
           validazione: u ? { persona: u.persona, mia: mio(u.idPersona), esito: u.esito, nota: u.nota, quando: u.quando } : null,
           storico: perRiga.get(x.chiave) || [],
+          // Dalla 0.65.1: solo sulle righe del contributo magazzino nel controllo.
+          contributoMagazzino: contributo.perRiga.get(x.chiave) || null,
         };
       }),
+      // Dalla 0.65.1: { letto, mesiDoppi, confrontati, incompleto } o null.
+      contributoMagazzino: contributo.segnale,
       // La nota del giro la legge solo chi l'ha ricevuta, e chi supervisiona.
       girati: [...giri.values()].map(g => ({
         persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
@@ -813,11 +978,11 @@ export function creaSal({
   // `sospeseAperteOppureNull`): `storico` si calcola lo stesso, dalla sola
   // lista, e la risposta dice { letta: false }. Un `Mail.json` illeggibile si
   // salta (resta la fonte 'posta' senza data). { letta, incompleta }.
-  async function invioDallaPosta(sal, log) {
+  // `primo`: il confine già calcolato (da `invia`, che legge un SAL solo).
+  async function invioDallaPosta(sal, log, { primo = confineDellaStoria(sal) } = {}) {
     // Se l'app non ha mai mandato niente (in esercizio, al 10/12/2026: 361 SAL,
     // nessun esito d'invio), il confine della storia è l'avvio della 0.65.0:
     // senza, nessun PDF nuovo si potrebbe mai mandare dall'app.
-    const primo = primoInvioDallApp(sal) ?? INIZIO_INVII_APP;
     for (const x of sal) {
       x.invio.fonte = x.invio.inviatoIl ? 'app' : '';
       x.invio.storico = eStorico(x, primo);
@@ -856,7 +1021,7 @@ export function creaSal({
       log.registra('emessi posta', e);
       letta = false;
     }
-    for (const x of sal) x.invio.inviato = x.invio.esito === 'Inviato' || x.invio.fonte === 'posta' || x.invio.storico;
+    for (const x of sal) x.invio.inviato = eInviato(x.invio);
     return { letta, incompleta };
   }
 
@@ -1127,6 +1292,21 @@ export function creaSal({
       const x = vistaEmesso(riga);
       const aperta = ultimaRichiesta((await liste.richiesteDi(id)).righe.filter(f => f.Tipo === TIPO_INVIO));
       if (richiestaAperta(aperta)) return risposta(200, { esito: 'ok', gia: true, richiesta: aperta });
+      // Dalla 0.65.1 il blocco della storia anche qui, con la regola di
+      // `emessi` (invioDallaPosta, eStorico, eInviato), non solo nell'app. Il
+      // confine viene dai SAL con esito 'Inviato' (una lettura filtrata, poche
+      // righe); la raccolta EmissioniSal si legge come in `emessi` (i nomi dei
+      // file e, per questo SAL, al più le sue mail, che restano in memoria).
+      // Un guasto della lista ferma l'invio (502); un guasto della raccolta no,
+      // come in `emessi`: lì l'app mostra «Invia» allo stesso modo.
+      const confine = confineDellaStoria((await liste.inviiRiusciti()).righe.map(vistaEmesso));
+      await invioDallaPosta([x], log, { primo: confine });
+      // Della storia e già inviati per posta: mai di nuovo dall'app, nemmeno con `ancora`
+      // (l'app non propone né «Invia» né «Manda di nuovo», invio.js statoInvio).
+      if (x.invio.esito !== 'Inviato' && eInviato(x.invio)) {
+        if (x.invio.storico) return risposta(409, { esito: 'sal_della_storia', fonte: x.invio.fonte, inviatoIl: x.invio.inviatoIl });
+        return risposta(409, { esito: 'gia_inviato_posta', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });
+      }
       if (!x.invio.a) return risposta(409, { esito: 'manca_indirizzo' });
       if (!x.pdf) return risposta(409, { esito: 'manca_pdf' });
       if (x.invio.esito === 'Inviato' && p.ancora !== true) return risposta(409, { esito: 'gia_inviato', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });

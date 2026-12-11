@@ -60,6 +60,9 @@ export const FRASI = {
   manca_indirizzo: "Manca l'indirizzo del fornitore: invia il PDF a mano.",
   manca_pdf: "Manca il PDF del SAL: il pulsante si accende quando c'è.",
   gia_inviato: "Questo SAL è già stato inviato: aggiorna l'elenco per inviarlo di nuovo.",
+  // Dalla 0.65.1: il blocco della storia anche nella funzione.
+  sal_della_storia: "Questo SAL è di prima degli invii dall'app: risulta già inviato e non si manda di nuovo da qui. Aggiorna l'elenco.",
+  gia_inviato_posta: "Questo SAL risulta già mandato per posta: non si manda di nuovo dall'app. Aggiorna l'elenco.",
   // Le liste (con `lista`).
   occupato: FRASE_ELENCO_NON_AGGIORNATO,
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,

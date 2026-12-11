@@ -311,6 +311,10 @@ export function creaListeSal({
     salEmessi: async () => tutte('emessi', { campi: await campiEmessi() }),
     emessiPer: async chiavi => perChiavi('emessi', 'ChiaveConteggio', chiavi, await campiEmessi()),
     emessoDi: async id => (await perChiavi('emessi', 'Title', [id], await campiEmessi())).righe[0] || null,
+    // I SAL inviati dall'app con successo (dalla 0.65.1, per il confine della
+    // storia in `invia`): poche colonne, solo le righe con EsitoInvio 'Inviato'.
+    // Solo con l'invio attivo (le colonne ci sono).
+    inviiRiusciti: () => tutte('emessi', { filtro: `EsitoInvio eq ${odata('Inviato')}`, campi: ['ID', 'Title', 'InviatoIl', 'EsitoInvio'] }),
     // Le richieste d'invio dei SAL emessi (Tipo «InviaSal»), le più recenti.
     richiesteInvio: () => tutte('richieste', { filtro: `Tipo eq ${odata(TIPO_INVIO)}` }),
     scriviValidazione: campi => scrivi('validazioni', campi),
