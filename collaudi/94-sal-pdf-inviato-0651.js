@@ -37,8 +37,8 @@
 //      resta chiusa, accanto al pulsante «Non si apre da qui: copia il percorso
 //      e incollalo in Esplora file.» (`pdf_non_trovato`);
 //   4  pagina di B (PDF non mandato): niente «Apri il PDF», «Copia il
-//      percorso», il percorso intero e la riga «Il browser non apre i file di
-//      L:…»; la bozza che non c'è: «Non ancora creato: nasce al passo 3»;
+//      percorso», il percorso intero e la riga «Non si apre da qui: copia il percorso…» (da PC) al posto di
+//      la frase vecchia; la bozza che non c'è: «Non ancora creato: nasce al passo 3»;
 //   5  a 1024 il percorso lungo va a capo sulle barre e resta dentro la
 //      scheda, niente scorrimento di lato;
 //   6  al telefono (360) #/sal è Da fare, senza «Documenti»; nella pagina di A
@@ -232,8 +232,8 @@ module.exports = {
     const copiaSecondario = await f.$eval('#sal-documenti [data-documento="pdf"] .sal-copia-percorso', b => b.classList.contains('btn-secondario')).catch(() => false);
     registro.controlla('la riga del PDF: «Apri il PDF» e accanto «Copia il percorso», secondario', comandiPdf.join(' | ') === 'Apri il PDF | Copia il percorso' && copiaSecondario, comandiPdf.join(' | '));
     const rigaPdf = spazi(await testo(f, '#sal-documenti [data-documento="pdf"]'));
-    registro.controlla('«Il PDF come è partito al fornitore.», non più «Il browser non apre i file di L:»',
-      rigaPdf.includes('Il PDF come è partito al fornitore.') && !rigaPdf.includes('Il browser non apre'), rigaPdf);
+    registro.controlla('«Il PDF come è partito al fornitore.», non più «Non si apre da qui: …»',
+      rigaPdf.includes('Il PDF come è partito al fornitore.') && !rigaPdf.includes('Non si apre da qui'), rigaPdf);
     registro.controlla('nei Documenti niente «Apri in Excel»', !(await f.$('#sal-documenti .sal-apri-excel')) && !/Apri in Excel/.test(spazi(await testo(f, '#sal-documenti'))));
     const percorsi = await f.$$eval('#sal-documenti [data-percorso-intero]', x => x.map(p => ({
       testo: p.innerText.replace(/\n/g, ''), contenuto: p.textContent, selezione: getComputedStyle(p).userSelect || getComputedStyle(p).webkitUserSelect,
@@ -311,7 +311,7 @@ module.exports = {
     const rigaB = spazi(await testo(f, '#sal-documenti [data-documento="pdf"]'));
     const percorsoB = await f.$eval('#sal-documenti [data-documento="pdf"] [data-percorso-intero]', p => p.textContent).catch(() => '');
     registro.controlla('niente «Apri il PDF», «Copia il percorso», il percorso intero e la riga che dice come',
-      comandiB.join(' | ') === 'Copia il percorso' && percorsoB === PDF_BETA1 && rigaB.includes('Il browser non apre i file di L:') && !rigaB.includes('Il PDF come è partito'), `${comandiB.join(' | ')} | ${rigaB}`);
+      comandiB.join(' | ') === 'Copia il percorso' && percorsoB === PDF_BETA1 && rigaB.includes('Non si apre da qui: copia il percorso') && !rigaB.includes('Il PDF come è partito'), `${comandiB.join(' | ')} | ${rigaB}`);
     const bozzaB = spazi(await testo(f, '#sal-documenti [data-documento="bozza"]'));
     registro.controlla('la bozza che non c\'è: «Non ancora creato: nasce al passo 3», senza pulsanti',
       bozzaB.includes('Non ancora creato: nasce al passo 3') && !(await f.$('#sal-documenti [data-documento="bozza"] .btn')), bozzaB);

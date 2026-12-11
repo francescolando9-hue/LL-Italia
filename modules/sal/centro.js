@@ -40,8 +40,11 @@ export const TESTI_CENTRO = {
   nonCreatoPasso3: 'Non ancora creato: nasce al passo 3',
   creatoIl: d => `creato il ${d}`,
   mail: d => `Mail al fornitore · inviata il ${d}`,
-  comeAprirePdf: 'Il browser non apre i file di L:: copia il percorso e incollalo in Esplora file.',
-  comeAprireExcel: 'Da qui non si apre: copia il percorso e incollalo in Esplora file.',
+  // Le frasi del master (DESIGN.md, «percorso unico, dalla 0.65.1»), uguali
+  // per PDF ed Excel: da PC e al telefono.
+  comeAprirePdf: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
+  comeAprireExcel: 'Non si apre da qui: copia il percorso e incollalo in Esplora file.',
+  comeAprireTelefono: 'Dal telefono questo file non si apre: aprilo dal PC.',
   // Il PDF mandato al fornitore si apre dentro l'app («Apri il PDF»).
   pdfInviato: TESTI.pdfInviato,
   // Il certificato sta dentro il PDF del SAL (area SAL, 10/12/2026).
@@ -131,7 +134,7 @@ export function bloccoDocumenti({
     const comandi = esiste ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
         ${apriPdf ? bottoneApriPdf(apriPdf, `${titoloSal} · ${fornitore(c)}`) : ''}${copia}
         <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
-    const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso ? comeAprire : '';
+    const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso ? (pc ? comeAprire : TESTI_CENTRO.comeAprireTelefono) : '';
     return `<div class="sal-documento${esiste ? '' : ' sal-documento-manca'}" data-documento="${id}">
       <span class="sal-doc-icona" aria-hidden="true">${icona}</span>
       <span class="sal-corpo-voce"><span class="sal-tit">${e(titolo)}</span>${righe.map(t => `<span class="sal-sec">${e(t)}</span>`).join('')}
