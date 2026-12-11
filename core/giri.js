@@ -10,7 +10,8 @@
 //     finiti in errore, col motivo in una riga;
 //   - sotto, un gruppo per PC («PC 24/7 · N», «PC di Francesco · N»): ogni giro
 //     col quadrato d'esito (✓ «Gira bene», ! «Con avvisi», ✕ «Non è partito» o
-//     «Errore»), il nome, la cadenza in parole, l'ultima corsa e ›;
+//     «Errore»), il nome, la cadenza in parole, l'ultima corsa e ›; dalla 0.65.1
+//     ogni riga si apre sul dettaglio dell'ultima corsa;
 //   - in fondo «Esiti scritti dai giri · aggiornato alle …»;
 //   - senza esiti: «Nessun giro ha ancora scritto il suo esito.».
 // Un giro «Non è partito» quando l'ultima corsa è più vecchia della sua cadenza
@@ -125,6 +126,16 @@ export function motivo(g, adesso) {
   return g.daFare || g.riepilogo || 'La corsa si è fermata con un errore.';
 }
 
+// Il dettaglio dell'ultima corsa, nella riga aperta: «Ultima corsa il
+// 10/12/2026 alle 06:04 · PC 24/7 · ogni giorno alle 06:00 · Gira bene.».
+export function corsaInParole(g, adesso) {
+  const d = new Date(g && g.inizio);
+  const due = x => String(x).padStart(2, '0');
+  const ultima = Number.isNaN(d.getTime()) ? 'Ultima corsa non indicata'
+    : `Ultima corsa il ${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
+  return `${[ultima, nomePc(g.pc), ogniQuanto(cadenzaDi(g), g.orario), parolaStato(g, adesso)].join(' · ')}.`;
+}
+
 const pluraleGiri = n => (n === 1 ? '1 giro' : `${n} giri`);
 export function riassuntoGiri(giri, adesso) {
   if (giri.length === 0) return 'nessun esito scritto';
@@ -139,10 +150,16 @@ function rigaGiro(g, adesso, { conPc = false } = {}) {
   const sotto = [conPc ? nomePc(g.pc) : '', ogniQuanto(cadenzaDi(g), g.orario)].filter(Boolean).join(' · ');
   let ultima = '';
   if (g.inizio) ultima = s === 'nonPartito' ? `ultima corsa ${quando(g.inizio, adesso)}` : quando(g.inizio, adesso);
-  const dettaglio = [
+  // Dalla 0.65.1 (Designer, 10/12/2026 19:15, punto 7: «o tutte le righe si
+  // aprono, o nessuna») ogni riga si apre con ›. Una vista della storia del
+  // giro non c'è (la funzione `giri` dà solo l'ultima corsa): la riga si apre
+  // sul dettaglio dell'ultima corsa (giorno e ora, PC, cadenza, esito) e, se
+  // ci sono, sul riepilogo e sul «Da fare» scritti dal giro.
+  const note = [
     g.riepilogo ? `<p class="gir-nota">${scappaHtml(g.riepilogo)}</p>` : '',
     g.daFare ? `<p class="gir-nota gir-dafare"><strong>Da fare:</strong> ${scappaHtml(g.daFare)}</p>` : '',
   ].join('');
+  const dettaglio = `<p class="gir-nota gir-corsa">${scappaHtml(corsaInParole(g, adesso))}</p>${note || '<p class="gir-nota">Il giro non ha lasciato note.</p>'}`;
   const testa = `
           <span class="gir-segno ${st.classe}" aria-hidden="true">${st.segno}</span>
           <span class="rie-corpo">
@@ -153,11 +170,8 @@ function rigaGiro(g, adesso, { conPc = false } = {}) {
           <span class="gir-ultima">${scappaHtml(ultima)}</span>`;
   const conMotivo = conPc && chiedeAttenzione(g, adesso)
     ? `<p class="gir-motivo">${scappaHtml(motivo(g, adesso))}</p>` : '';
-  // Le righe con qualcosa da leggere si aprono (›): riepilogo e «Da fare».
-  const corpo = dettaglio
-    ? `<details class="gir-voce"><summary class="rie-riga gir-riga rie-${st.livello}" data-stato="${s}">${testa}
-          <span class="rie-freccia gir-apri" aria-hidden="true">›</span></summary><div class="gir-dettaglio">${dettaglio}</div></details>`
-    : `<div class="rie-riga gir-riga rie-${st.livello}" data-stato="${s}">${testa}<span class="rie-freccia gir-apri" aria-hidden="true"></span></div>`;
+  const corpo = `<details class="gir-voce"><summary class="rie-riga gir-riga rie-${st.livello}" data-stato="${s}">${testa}
+          <span class="rie-freccia gir-apri" aria-hidden="true">›</span></summary><div class="gir-dettaglio">${dettaglio}</div></details>`;
   return `<li class="gir-elemento">${corpo}${conMotivo}</li>`;
 }
 

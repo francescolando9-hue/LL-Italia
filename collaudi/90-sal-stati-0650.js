@@ -23,7 +23,8 @@
 //   4  le lavorazioni: nella scheda di Theta la riga 1 (LAV01240) dice «Contributo
 //      magazzino», la riga 2 (LAV99999, che il master non ha) dice «Lavorazione
 //      non trovata (LAV99999)» (Designer, 10/12/2026 19:15, punto 8);
-//      la riga nel registro ha «Nel registro»;
+//      la riga nel registro ha «Nel registro»; la fonte del prezzo, per
+//      qualsiasi codice del registro (0.65.1), è solo la parte dopo «—»;
 //   5  «sospeso»/«sospes» non compare in nessun testo visibile di elenco,
 //      riepilogo, linguetta e scheda (innerText del body, maiuscole o minuscole);
 //   6  le regole nuove (Designer, 10/12/2026 19:15; Francesco, 19:2x e 19:3x):
@@ -245,6 +246,23 @@ module.exports = {
     await f.click('#sal-compatte [data-compatta="2"] > summary');
     const riga2 = await testo(f, '#sal-compatte [data-compatta="2"]');
     registro.controlla('prezzo dal registro (giro D6): «listino di riferimento MNG», senza codice né «contratto firmato»', /listino di riferimento MNG/.test(riga2) && !/ListiniConcordati|L1-0099|contratto firmato/.test(riga2), riga2.replace(/\s+/g, ' ').slice(0, 240));
+    // 0.65.1 (consegna, punto 9): qualsiasi codice del registro, non solo «L1-».
+    const fontiReg = await f.evaluate(async () => {
+      const m = await import('./modules/sal/index.js');
+      return [
+        m.fontePrezzoTesto('Contratto', 'ListiniConcordati R3-0011 — listino di riferimento SNU'),
+        m.fontePrezzoTesto('ListinoFirmato', 'ListiniConcordati X12-7 – listino di prova'),
+        m.fontePrezzoTesto('Contratto', 'PrezziConcordati 0072 — prezzi concordati di prova'),
+        m.fontePrezzoTesto('Contratto', 'R3-0011 — listino di riferimento TN1'),
+        m.fontePrezzoTesto('Contratto', 'ListiniConcordati R3-0011'),
+        m.fontePrezzoTesto('Contratto', 'ListiniConcordati R3-0011 — R3-0011'),
+        m.fontePrezzoTesto('UltimoCertificato', 'SAL n. 3 del 20/11/2026 — 202611201200SalProvaAlfa3.pdf'),
+      ];
+    });
+    registro.controlla('fonte del prezzo: per ogni codice del registro solo il tipo di fonte, mai il codice; lo storico come prima',
+      JSON.stringify(fontiReg.slice(0, 6)) === JSON.stringify(['listino di riferimento SNU', 'listino di prova', 'prezzi concordati di prova', 'listino di riferimento TN1', 'listino di riferimento', 'listino di riferimento'])
+      && fontiReg.slice(0, 6).every(t => !/Concordati\s|R3-|X12-|0072|0011/.test(t))
+      && fontiReg[6] === 'confronto con lo storico dei SAL · SAL n. 3 del 20/11/2026', JSON.stringify(fontiReg));
     await f.click('#sal-compatte [data-compatta="7"] > summary');
     const r7 = await testo(f, '#sal-compatte [data-compatta="7"]');
     registro.controlla('la riga 7 è «nel registro»: pillola «Nel registro» e la frase che rimanda a «Serve una tua verifica»',

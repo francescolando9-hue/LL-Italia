@@ -37,7 +37,7 @@
 //     «Altre 8 segnalazioni», Che hai passato · 1, Aperte nei tuoi cantieri),
 //     poi scheda «Fatture» (Da validare · 1, Che hai girato · 2); riassunti
 //     «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri» e
-//     «1 da validare · 2 girate da te»;
+//     «1 da verificare · 2 girate da te» (0.65.1: «Da verificare» ovunque);
 //  4  Operaio Tre: solo la scheda «Segnalazioni» con «Aperte nei tuoi
 //     cantieri»; niente «Niente tocca a te» (un'area ha qualcosa);
 //  5  telefono: le stesse schede sopra le tessere.
@@ -243,7 +243,7 @@ module.exports = {
       registro.controlla('scheda Segnalazioni: Che toccano a te, Che hai passato, Aperte nei tuoi cantieri', aS && aS.parti.join(',') === 'tocca-a-te,segnalazioni-passate,aperte-nei-cantieri', aS && aS.parti.join(','));
       registro.controlla('scheda Fatture: Da validare, Che hai girato', aF && aF.parti.join(',') === 'fatture-da-validare,fatture-girate', aF && aF.parti.join(','));
       registro.controlla('riassunto Segnalazioni «11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri»', aS && aS.riassunto === '11 toccano a te · 1 passata da te · 12 aperte nei tuoi cantieri', aS && aS.riassunto);
-      registro.controlla('riassunto Fatture «1 da validare · 2 girate da te»', aF && aF.riassunto === '1 da validare · 2 girate da te', aF && aF.riassunto);
+      registro.controlla('riassunto Fatture «1 da verificare · 2 girate da te»', aF && aF.riassunto === '1 da verificare · 2 girate da te', aF && aF.riassunto);
       registro.controlla('«Che toccano a te · 11» con 3 righe e «Altre 8 segnalazioni» verso l\'elenco filtrato',
         c1.tocca && c1.tocca.titolo === 'Che toccano a te · 11' && c1.tocca.righe.length === 3 && c1.tocca.tutte && /^Altre 8 segnalazioni\s*›$/.test(c1.tocca.tutte.testo) && c1.tocca.tutte.href === '#/segnalazioni/cantiere?c=&tocca=me', JSON.stringify(c1.tocca && [c1.tocca.titolo, c1.tocca.righe.length, c1.tocca.tutte]));
       registro.controlla('«Da validare · 1»: quella girata a sé', c1.fatture && c1.fatture.titolo === 'Da validare · 1' && c1.fatture.righe.length === 1 && c1.fatture.righe[0].startsWith(f3.Title), JSON.stringify(c1.fatture));

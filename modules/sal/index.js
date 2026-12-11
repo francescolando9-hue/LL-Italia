@@ -59,14 +59,22 @@ export const PAROLE_FONTE_PREZZO = {
   UltimoCertificato: 'confronto con lo storico dei SAL',
   Contratto: 'contratto firmato',
 };
+// Un codice di registro in testa al documento: «ListiniConcordati L1-0072»,
+// «ListiniConcordati R3-0011», «PrezziConcordati 0072», o il solo «R3-0011».
+// Dalla 0.65.1 (consegna, punto 9): qualsiasi codice, non solo «L1-».
+const CODICE_REGISTRO = /^\s*(?:(?:Listini|Prezzi)Concordat[ie]\b|[A-Z]{1,2}\d+-\d+\b)/i;
 // «ultimo prezzo pagato · SAL n. 3 del 20/11/2026»: del documento si tiene la
 // parte prima di «—», che dopo c'è il nome del file e a video non va (0.63.2).
 export function fontePrezzoTesto(fonte, documento) {
   // Il registro dei prezzi concordati (giro D6, ritorno del SAL del 10/12 18:53):
   // «ListiniConcordati L1-0072 — listino di riferimento MNG» a video è solo la
-  // parte dopo «—», senza codice e senza «contratto firmato».
-  const registro = /^\s*ListiniConcordati\s+L1-/i.test(String(documento || ''));
-  if (registro) return String(documento).split(/\s*—\s*/).slice(1).join(' — ').trim() || 'listino di riferimento';
+  // parte dopo «—» (il tipo di fonte), mai il codice né «contratto firmato».
+  const testoDoc = String(documento || '');
+  if (CODICE_REGISTRO.test(testoDoc)) {
+    const dopo = testoDoc.split(/\s*[—–]\s*/).slice(1).join(' — ').trim();
+    // Se anche dopo «—» c'è un codice, a video non va: resta la parola generica.
+    return dopo && !CODICE_REGISTRO.test(dopo) ? dopo : 'listino di riferimento';
+  }
   const doc =motivoInParole(String(documento || '').split(/\s+—\s+|\s—|—/)[0].trim());
   const parola = PAROLE_FONTE_PREZZO[fonte] || fonte;
   return [parola, doc === parola ? '' : doc].filter(Boolean).join(' · ');
