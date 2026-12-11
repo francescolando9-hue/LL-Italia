@@ -316,6 +316,29 @@ module.exports = {
     registro.controlla('la bozza che non c\'è: «Non ancora creato: nasce al passo 3», senza pulsanti',
       bozzaB.includes('Non ancora creato: nasce al passo 3') && !(await f.$('#sal-documenti [data-documento="bozza"] .btn')), bozzaB);
 
+    // --- 4 bis «‹ Indietro» e briciole sul bordo della colonna (Designer, 11/12/2026 14:12,
+    // correzione 2): a 1920 partivano a 280, la colonna a 364; a 1536 erano già giusti.
+    registro.titolo('4 bis «‹ Indietro» e briciole allineati al titolo, a 1536 e a 1920');
+    const primaVista = f.viewportSize();
+    for (const larghezza of [1536, 1920]) {
+      await f.setViewportSize({ width: larghezza, height: larghezza === 1920 ? 1080 : 864 });
+      await vai(f, scheda(CHIAVE_B), '#sal-documenti [data-documento="pdf"] .sal-file');
+      const testa = await f.evaluate(() => {
+        const x = s => { const n = document.querySelector(s); return n ? Math.round(n.getBoundingClientRect().left) : null; };
+        const ind = document.querySelector('.sal-vista-pagina > .barra-indietro');
+        const b = document.querySelector('#sal-briciole a');
+        return {
+          indietro: ind ? Math.round(ind.getBoundingClientRect().left) : null, titolo: x('#sal-titolo'), colonna: x('.sal-pagina'),
+          briciole: b ? Math.round(b.getBoundingClientRect().left) : null, rigaInd: ind ? Math.round(ind.getBoundingClientRect().top) : null,
+          rigaBri: b ? Math.round(b.getBoundingClientRect().top) : null,
+        };
+      });
+      registro.controlla(`a ${larghezza}: «‹ Indietro» parte dal bordo della colonna come il titolo, le briciole dopo di lui sulla stessa riga`,
+        testa.indietro !== null && Math.abs(testa.indietro - testa.titolo) <= 1 && Math.abs(testa.titolo - testa.colonna) <= 1
+        && testa.briciole > testa.indietro && Math.abs(testa.rigaBri - testa.rigaInd) <= 12, JSON.stringify(testa));
+    }
+    if (primaVista) await f.setViewportSize(primaVista);
+
     // --- 5 A 1024 ------------------------------------------------------------------------------
     registro.titolo('5 A 1024: il percorso lungo va a capo sulle barre e resta nella scheda');
     const S = await dispositivo('S', 'Amministratore di prova', PC_STRETTO);

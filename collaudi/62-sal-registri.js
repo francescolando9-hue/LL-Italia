@@ -473,8 +473,16 @@ module.exports = {
     registro.controlla('da PC nessun «Apri in Excel», né per la bozza né per il file del conteggio', (await conta(f, '.sal-apri-excel')) === 0);
     const Pt = await dispositivo('Pt', 'Amministratore di prova', { opzioni: TELEFONO });
     await vai(Pt, `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_B)}`, docBozza);
-    registro.controlla('al telefono niente «Apri in Excel», resta «Copia il percorso»',
-      (await conta(Pt.pagina, '.sal-apri-excel')) === 0 && (await conta(Pt.pagina, `${docBozza} .sal-copia-percorso`)) === 1);
+    // Dall'11/12/2026 14:12 (Designer, correzione 1) al telefono nei Documenti
+    // «Copia il percorso» non c'è: resta il percorso intero con la frase per il PC.
+    const docTel = await Pt.pagina.$eval(docBozza, d => ({
+      copia: d.querySelectorAll('.sal-copia-percorso, .sal-file').length,
+      intero: (d.querySelector('[data-percorso-intero]') || {}).textContent || '',
+      come: (d.querySelector('.sal-come-aprire') || {}).textContent || '',
+    })).catch(() => ({}));
+    registro.controlla('al telefono niente «Apri in Excel» né «Copia il percorso»: percorso intero e «aprilo dal PC»',
+      (await conta(Pt.pagina, '.sal-apri-excel')) === 0 && docTel.copia === 0 && /SalProvaBeta1\.xlsx/.test(docTel.intero)
+      && docTel.come === 'Dal telefono questo file non si apre: aprilo dal PC.', JSON.stringify(docTel));
     Object.assign(contB, primaB);
     // Il Sospeso: le scelte del resoconto, spente finché le colonne non ci sono.
     const hrefS = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_SOSPESO)}`;

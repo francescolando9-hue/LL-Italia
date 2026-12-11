@@ -135,8 +135,10 @@ export function bloccoDocumenti({
   }) => {
     const esiste = Boolean(percorso || apriPdf);
     const righe = [esiste ? (data ? TESTI_CENTRO.creatoIl(data) : '') : manca, ...(esiste ? sotto : [])].filter(Boolean);
-    const copia = percorso && (!apriPdf || pc) ? bottoneCopia(percorso) : '';
-    const comandi = esiste ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
+    // Al telefono «Copia il percorso» non c'è mai (Designer, 11/12/2026 14:12,
+    // correzione 1): resta il percorso a tutta larghezza con la frase per il PC.
+    const copia = percorso && pc ? bottoneCopia(percorso) : '';
+    const comandi = esiste && (apriPdf || copia) ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
         ${apriPdf ? bottoneApriPdf(apriPdf, `${titoloSal} · ${fornitore(c)}`) : ''}${copia}
         <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
     const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso ? (pc ? comeAprire : TESTI_CENTRO.comeAprireTelefono) : '';

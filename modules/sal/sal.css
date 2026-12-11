@@ -435,7 +435,11 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
    sotto; fra le voci delle briciole un «›» solo, senza spazi doppi: ogni voce
    ha lo stesso margine interno di 10 a destra e a sinistra, e le voci da
    toccare restano larghe almeno 44 («SAL» centrato nei suoi 44). */
-.sal-vista-pagina > .barra-indietro { float: left; margin: 0 6px 8px 0; }
+/* «‹ Indietro» sta nella vista, fuori dalla colonna `.sal-largo` (1440 al
+   centro): a schermi più larghi della colonna prende lo stesso margine
+   sinistro, così parte dal bordo della colonna come briciole e titolo
+   (Designer, 11/12/2026 14:12, correzione 2). Più stretto, il margine è zero. */
+.sal-vista-pagina > .barra-indietro { float: left; margin: 0 6px 8px max(0px, calc((100% - 1440px) / 2)); }
 .sal-briciole { display: flex; flex-wrap: wrap; align-items: center; min-height: 56px; font-size: 15px; color: var(--app-testo-2); margin: 0 0 8px; }
 .sal-briciole a, .sal-briciole > span:last-child { padding: 0 10px; }
 .sal-briciole a { color: var(--app-testo-2); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; box-sizing: border-box; }
