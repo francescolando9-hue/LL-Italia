@@ -332,8 +332,14 @@ module.exports = {
     // Terzo controllo del Designer (04/12/2026): la frase non si spezza, le sigle
     // non si spezzano (se non entrano accanto alla frase vanno intere sotto, in
     // app-testo-2), la freccia › resta a destra sulla prima riga.
+    // leggiToccaATe apre i <details> per leggerli: la freccia ruota di 90° con
+    // una transizione da 0,15 s, e misurarla mentre gira dà una larghezza
+    // diversa a ogni esecuzione (il rosso «6 px» a 360 non era fisso). La riga
+    // si misura come la vede chi entra in home: chiusa, a transizione finita.
+    await quattro.pagina.evaluate(() => { document.querySelector('#tocca-a-te .segn-altre').open = false; });
     for (const larghezza of [390, 360]) {
       await quattro.pagina.setViewportSize({ width: larghezza, height: 800 });
+      await quattro.pagina.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
       const g = await quattro.pagina.evaluate(() => {
         const s = document.querySelector('#tocca-a-te .segn-altre > summary');
         const t = s.querySelector('.segn-altre-titolo');
