@@ -63,6 +63,13 @@ export const FRASI = {
   // Dalla 0.65.1: il blocco della storia anche nella funzione.
   sal_della_storia: "Questo SAL è di prima degli invii dall'app: risulta già inviato e non si manda di nuovo da qui. Aggiorna l'elenco.",
   gia_inviato_posta: "Questo SAL risulta già mandato per posta: non si manda di nuovo dall'app. Aggiorna l'elenco.",
+  // Dalla 0.65.1: «Apri il PDF» (azione `pdf-inviato`).
+  pdf_non_inviato: 'Il PDF mandato al fornitore non c\'è fra la posta inviata: copia il percorso e aprilo da Esplora file.',
+  pdf_non_trovato: 'Il PDF mandato al fornitore non si trova più: copia il percorso e aprilo da Esplora file.',
+  pdf_troppo_grande: 'Il PDF è troppo pesante per aprirlo qui: copia il percorso e aprilo da Esplora file.',
+  pdf_non_pdf: 'Il file mandato al fornitore non è un PDF: avvisa Francesco.',
+  pdf_accesso_negato: 'Manca il permesso di leggere i PDF inviati: avvisa Francesco.',
+  errore_pdf: 'Il PDF non si apre: riprova tra poco, e se si ripete avvisa Francesco.',
   // Le liste (con `lista`).
   occupato: FRASE_ELENCO_NON_AGGIORNATO,
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
@@ -78,10 +85,12 @@ export const FRASI = {
 export const NOMI_LISTE = {
   conteggi: 'i conteggi', righe: 'le righe dei conteggi', validazioni: 'le validazioni', richieste: 'le richieste di bozza',
   sospese: 'il registro delle righe da verificare', emessi: 'i SAL emessi',
+  // Dalla 0.65.0 la raccolta della posta inviata (la funzione la chiama `emissioni`).
+  emissioni: 'i PDF inviati ai fornitori',
 };
 const ELENCHI = {
   conteggi: 'l\'elenco dei conteggi', righe: 'l\'elenco delle righe', validazioni: 'l\'elenco delle validazioni', richieste: 'l\'elenco delle richieste di bozza',
-  sospese: 'il registro delle righe da verificare', emessi: 'l\'elenco dei SAL emessi',
+  sospese: 'il registro delle righe da verificare', emessi: 'l\'elenco dei SAL emessi', emissioni: 'l\'elenco dei PDF inviati',
 };
 // Il motivo per cui la bozza non si chiede, in parole (statoBozza in src/sal.js).
 export const MOTIVI_BOZZA = {
@@ -139,7 +148,10 @@ export function indirizzoSal() {
   return { indirizzo: url.toString(), token: a.token };
 }
 
-export async function chiama(azione, parametri = {}) {
+// `binario` (dalla 0.65.1, azione `pdf-inviato`): la risposta buona è un PDF e
+// torna come Blob, da mostrare e non da salvare (come la copia delle fatture);
+// gli errori restano JSON.
+export async function chiama(azione, parametri = {}, { binario = false } = {}) {
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoSal()) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
@@ -163,6 +175,7 @@ export async function chiama(azione, parametri = {}) {
   } finally {
     clearTimeout(timer);
   }
+  if (binario && r.ok && /^application\/pdf\b/i.test(r.headers.get('content-type') || '')) return r.blob();
   let dati = null;
   try {
     dati = await r.json();

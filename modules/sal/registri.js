@@ -64,6 +64,10 @@ export const TESTI = {
   apriExcel: 'Apri in Excel',
   percorsoCopiato: 'Percorso copiato: incollalo in Esplora file.',
   percorsoNonCopiato: 'Percorso non copiato: riprova.',
+  // Dalla 0.65.1: il PDF mandato al fornitore, dentro l'app.
+  apriPdf: 'Apri il PDF',
+  aproPdf: 'Apro il PDF…',
+  pdfInviato: 'Il PDF come è partito al fornitore',
 };
 
 // --- Piccoli aiuti ------------------------------------------------------------------
@@ -167,6 +171,54 @@ export function collegaCopia(radice) {
       esito.textContent = TESTI.percorsoCopiato;
     } catch {
       esito.textContent = TESTI.percorsoNonCopiato;
+    }
+  }));
+}
+
+// --- «Apri il PDF» (dalla 0.65.1) -------------------------------------------------------
+// Decisione di Francesco: «Subito i PDF, poi copie»; chi apre: «Chi vede il SAL
+// nell'app», nessun permesso SharePoint alle persone. Il PDF mandato al
+// fornitore arriva dalla funzione (azione `pdf-inviato`, con la firma del
+// dispositivo), che lo legge dalla raccolta della posta inviata; qui vive solo
+// in un indirizzo `blob:` in una pagina nuova, da PC e al telefono (come la
+// fattura al telefono e «Apri in una pagina nuova» da PC), e si libera dopo un
+// minuto. Niente cache: la richiesta è una POST `no-store` e il service worker
+// non tocca `/api/sal`. Il pulsante c'è solo se la funzione dice `pdfInviato`.
+export function bottoneApriPdf(id) {
+  return `<button type="button" class="btn btn-secondario btn-piccolo sal-apri-pdf" data-sal="${e(id)}">${e(TESTI.apriPdf)}</button>`;
+}
+// La finestra si apre al tocco (prima di ogni attesa, se no il browser la
+// blocca); l'indirizzo arriva quando il PDF è letto.
+export async function apriPdfInviato(id) {
+  const finestra = window.open('', '_blank');
+  try {
+    const blob = await chiama('pdf-inviato', { id }, { binario: true });
+    const url = URL.createObjectURL(blob);
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (finestra) finestra.close();
+    throw err;
+  }
+}
+// L'esito (attesa o errore) nello `.sal-pdf-esito` accanto al pulsante.
+export function collegaApriPdf(radice) {
+  radice.querySelectorAll('.sal-apri-pdf').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-busy') === 'true') return; // un secondo tocco non apre due pagine
+    const esito = b.parentElement.querySelector('.sal-pdf-esito');
+    b.setAttribute('aria-busy', 'true');
+    if (esito) { esito.textContent = TESTI.aproPdf; delete esito.dataset.caso; }
+    try {
+      await apriPdfInviato(b.dataset.sal);
+      if (esito) esito.textContent = '';
+    } catch (err) {
+      if (esito) {
+        esito.textContent = fraseDi(err);
+        esito.dataset.caso = (err && err.caso) || 'inatteso';
+      }
+    } finally {
+      b.removeAttribute('aria-busy');
     }
   }));
 }
@@ -404,10 +456,13 @@ export function vistaEmesso(el, ancora, parametri) {
           <div class="sal-numero"><span class="sal-sec">Credito</span><b>${e(euro(x.credito))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Ritenuta</span><b>${e(euro(x.ritenuta))}</b></div>
         </div>
+        ${x.pdfInviato ? `<div class="gruppo-pulsanti sal-file" data-percorso="pdf-inviato"><span class="sal-sec">${e(TESTI.pdfInviato)}</span>
+          ${bottoneApriPdf(x.id)}<span class="sal-sec sal-pdf-esito" role="status"></span></div>` : ''}
         ${bloccoPercorso(TESTI.pdf, x.pdf, 'pdf')}
         ${x.chiaveConteggio ? `<div class="sal-comandi"><a class="btn ${x.invio ? 'btn-secondario' : 'btn-primario'}" href="${hrefScheda(x.chiaveConteggio)}" id="sal-apri-conteggio">${e(TESTI.apriConteggio)}</a></div>` : ''}
       </section>${x.invio ? '<section class="sal-scheda sal-pad" id="sal-invio" aria-live="polite"></section>' : ''}`;
     collegaCopia(corpo);
+    collegaApriPdf(corpo);
     // «Invia al fornitore» (0.63.2): c'è solo se il server lo porta (invio attivo, chi supervisiona).
     const invio = corpo.querySelector('#sal-invio');
     if (invio) {

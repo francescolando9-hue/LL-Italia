@@ -33,7 +33,7 @@ import { creaAccesso } from './accesso.js';
 import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
-import { creaSal } from './sal.js';
+import { creaSal, rispostaHttpSal } from './sal.js';
 import { creaListeSal } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
 import { creaListeDecisioni } from './liste-decisioni.js';
@@ -100,6 +100,30 @@ function notificheVere(registra) {
     chiavi: { pubblica: process.env.VAPID_PUBBLICA, privata: process.env.VAPID_PRIVATA, soggetto: process.env.VAPID_SOGGETTO },
     registra,
   });
+}
+
+// Un file di SharePoint in byte, con l'identità gestita (copie leggibili delle
+// fatture dalla 0.60.0, PDF inviati del SAL dalla 0.65.1). Il peso si controlla
+// prima di leggere il corpo, quando SharePoint lo dice, e di nuovo dopo (chi
+// chiama: src/copia-fattura.js).
+function leggiFileSharePoint(sito) {
+  return async (indirizzo, { massimo }) => {
+    const token = await tokenSharePoint(sito);
+    const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) {
+      const testo = (await r.text().catch(() => '')).slice(0, 300);
+      const e = new Error(`SharePoint GET ${r.status} ${testo}`);
+      e.stato = r.status;
+      throw e;
+    }
+    const dichiarato = Number(r.headers.get('content-length') || 0);
+    if (dichiarato > massimo) {
+      const e = new Error(`file di ${dichiarato} byte`);
+      e.troppoGrande = true;
+      throw e;
+    }
+    return { byte: new Uint8Array(await r.arrayBuffer()) };
+  };
 }
 
 async function corpoJson(richiesta) {
@@ -190,26 +214,7 @@ function statoFattureVero() {
     // Le copie leggibili (dalla 0.60.0): stesso sito e stessa identità, solo
     // lettura dalla raccolta CopieLeggibiliFatture. Il peso si controlla prima
     // di leggere il corpo, quando SharePoint lo dice, e di nuovo dopo.
-    const copie = creaLettoreCopie({
-      sito,
-      chiama: async (indirizzo, { massimo }) => {
-        const token = await tokenSharePoint(sito);
-        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}` } });
-        if (!r.ok) {
-          const testo = (await r.text().catch(() => '')).slice(0, 300);
-          const e = new Error(`SharePoint GET ${r.status} ${testo}`);
-          e.stato = r.status;
-          throw e;
-        }
-        const dichiarato = Number(r.headers.get('content-length') || 0);
-        if (dichiarato > massimo) {
-          const e = new Error(`copia di ${dichiarato} byte`);
-          e.troppoGrande = true;
-          throw e;
-        }
-        return { byte: new Uint8Array(await r.arrayBuffer()) };
-      },
-    });
+    const copie = creaLettoreCopie({ sito, chiama: leggiFileSharePoint(sito) });
     // Gli esiti per riga (dalla 0.61.0): stesso sito e stessa identità, sola
     // lettura. Li scrive il giro delle Fatture. Facoltativa
     // LISTA_ESITI_RIGHE_FATTURE (predefinito `EsitiRigheFatture`).
@@ -381,6 +386,9 @@ function salVero() {
         const testo = await r.text();
         return testo ? JSON.parse(testo) : null;
       },
+      // «Apri il PDF» (dalla 0.65.1): i PDF inviati, in byte, solo dalla
+      // raccolta EmissioniSal dello stesso sito (il controllo è in src/liste-sal.js).
+      leggiBinario: leggiFileSharePoint(sito),
     });
     // SAL_EXCEL_CONDIVISIONE (dalla 0.63.1, facoltativa): la condivisione del server
     // dietro l'unità di rete, scritta come in Esplora file (due barre rovesce, il
@@ -408,7 +416,9 @@ app.http('sal', {
       contesto.error(`sal avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
-    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+    // Il PDF inviato (azione `pdf-inviato`, dalla 0.65.1) in binario, come la
+    // copia delle fatture; tutto `no-store` (src/sal.js, rispostaHttpSal).
+    return rispostaHttpSal(esito);
   },
 });
 

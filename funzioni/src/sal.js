@@ -45,6 +45,10 @@
 //                                          al fornitore»: una richiesta InviaSal;
 //                                          dalla 0.65.1 409 sal_della_storia e
 //                                          gia_inviato_posta (regola di `emessi`)
+//   pdf-inviato   { id }                   (dalla 0.65.1) «Apri il PDF»: i byte del
+//                                          PDF mandato al fornitore, dalla
+//                                          raccolta EmissioniSal, per chi vede
+//                                          quel SAL (la regola di `emessi`)
 //
 // Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
 // scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
@@ -63,7 +67,37 @@ import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
 } from './liste-sal.js';
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia'];
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato'];
+
+// «Apri il PDF» (dalla 0.65.1; decisione di Francesco: «Subito i PDF, poi
+// copie»; chi apre: «Chi vede il SAL nell'app», nessun permesso SharePoint alle
+// persone). Il codice e l'esito di ogni guasto della lettura del file (i casi
+// di src/copia-fattura.js, con nomi del SAL): fuori dalla raccolta o sparito
+// 404, troppo pesante 413, non un PDF o lettura negata 502.
+export const ESITI_PDF = {
+  copia_assente: { stato: 404, esito: 'pdf_non_trovato' },
+  copia_non_trovata: { stato: 404, esito: 'pdf_non_trovato' },
+  copia_troppo_grande: { stato: 413, esito: 'pdf_troppo_grande' },
+  copia_non_pdf: { stato: 502, esito: 'pdf_non_pdf' },
+  copia_accesso_negato: { stato: 502, esito: 'pdf_accesso_negato' },
+  errore_copia: { stato: 502, esito: 'errore_pdf' },
+};
+
+// La risposta HTTP della funzione `sal` (src/index.js). Il PDF va in binario,
+// da mostrare nella pagina e non da salvare: niente cache condivise né del
+// browser, come la copia delle fatture. Tutte le altre in JSON, `no-store`.
+export function rispostaHttpSal(esito) {
+  if (esito.binario) {
+    return {
+      status: esito.stato,
+      body: esito.binario,
+      headers: {
+        'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff',
+      },
+    };
+  }
+  return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+}
 // I testi lunghi del registro delle righe sospese (motivo, proposta, dettaglio).
 export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
@@ -491,6 +525,9 @@ export function mesiDoppi(conteggio, righe, altri) {
   }
   return esito;
 }
+// Quanti mesi distinti sono doppi (l'unione dei `doppi[].mese` di tutte le
+// righe), dal risultato di `mesiDoppi`.
+export const contaMesiDoppi = perRiga => new Set([...perRiga.values()].flatMap(v => v.doppi.map(dd => dd.mese))).size;
 const destinatari = a => testo(Array.isArray(a) ? a.join('; ') : a, 2000);
 
 export function vistaRichiesta(f) {
@@ -819,7 +856,9 @@ export function creaSal({
       return {
         segnale: {
           letto: true,
-          mesiDoppi: [...perRiga.values()].filter(v => v.doppi.length > 0).length,
+          // I MESI doppi, non le righe (decisione di Francesco, 11/12/2026): due
+          // righe con lo stesso mese doppio fanno 1; una riga con due mesi doppi 2.
+          mesiDoppi: contaMesiDoppi(perRiga),
           confrontati: letti.length,
           incompleto: cont.troncato || stessi.length > letti.length,
         },
@@ -979,7 +1018,9 @@ export function creaSal({
   // lista, e la risposta dice { letta: false }. Un `Mail.json` illeggibile si
   // salta (resta la fonte 'posta' senza data). { letta, incompleta }.
   // `primo`: il confine già calcolato (da `invia`, che legge un SAL solo).
-  async function invioDallaPosta(sal, log, { primo = confineDellaStoria(sal) } = {}) {
+  // `leggiPosta`: la lettura dei nomi della raccolta, da condividere con chi la
+  // chiede dopo nella stessa richiesta (`emessi`, per `pdfInviato`).
+  async function invioDallaPosta(sal, log, { primo = confineDellaStoria(sal), leggiPosta = () => liste.emissioniPosta() } = {}) {
     // Se l'app non ha mai mandato niente (in esercizio, al 10/12/2026: 361 SAL,
     // nessun esito d'invio), il confine della storia è l'avvio della 0.65.0:
     // senza, nessun PDF nuovo si potrebbe mai mandare dall'app.
@@ -990,7 +1031,7 @@ export function creaSal({
     let letta = true;
     let incompleta = false;
     try {
-      const posta = await liste.emissioniPosta();
+      const posta = await leggiPosta();
       incompleta = posta.troncato;
       let letture = 0;
       for (const x of sal) {
@@ -1034,6 +1075,12 @@ export function creaSal({
       let invioAttivo = false;
       // La raccolta EmissioniSal (dalla 0.65.0): null se non si è letta.
       let posta = null;
+      // I nomi della raccolta si leggono una volta sola per richiesta.
+      let elencoPosta = null;
+      const leggiPosta = () => {
+        if (!elencoPosta) elencoPosta = liste.emissioniPosta();
+        return elencoPosta;
+      };
       if (sv(c)) {
         invioAttivo = await liste.invioAttivo();
         if (invioAttivo) {
@@ -1046,16 +1093,81 @@ export function creaSal({
             const q = ultime.get(x.id);
             x.invio.richiesta = q ? { id: q.id, stato: q.stato, esito: q.esito, richiesta: q.richiesta, aperta: richiestaAperta(q) } : null;
           }
-          posta = await invioDallaPosta(sal, log);
+          posta = await invioDallaPosta(sal, log, { leggiPosta });
         }
       }
       if (!invioAttivo) for (const x of sal) delete x.invio;
+      // «Apri il PDF» (dalla 0.65.1): `pdfInviato` vero se il PDF mandato al
+      // fornitore è nella raccolta EmissioniSal (quello che `pdf-inviato`
+      // legge), per tutti quelli che vedono il SAL; solo i nomi dei file, e solo
+      // se c'è almeno un SAL. Un guasto della raccolta non toglie l'elenco: il
+      // campo non c'è e l'app resta a «Copia il percorso».
+      if (sal.length > 0) {
+        try {
+          const p = await leggiPosta();
+          for (const x of sal) x.pdfInviato = p.pdf.has(x.id.toLowerCase());
+        } catch (e) {
+          if (!posta) log.registra('emessi pdf', e);
+        }
+      }
       log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
       return risposta(200, {
         esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, posta, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'emessi');
+    }
+  }
+
+  // --- pdf-inviato (dalla 0.65.1): «Apri il PDF» ---------------------------------------
+  // Il PDF del SAL come è partito per posta, dalla raccolta EmissioniSal
+  // (`[AAAAMMGGhhmmss]_[Title].pdf`): se ce n'è più d'uno (mandato più volte),
+  // il più recente. Il file si sceglie dai nomi della raccolta, mai da un
+  // percorso mandato dall'app; si legge con l'identità della funzione, solo
+  // dentro la raccolta, «%PDF-» in testa e al più PDF_MAX (src/copia-fattura.js),
+  // e torna in binario senza conservarlo (rispostaHttpSal: `no-store`).
+  // Chi lo apre: chi vede il SAL nell'app, con la regola di `emessi`
+  // (leggiPerChi): chi supervisiona tutti; chi lavora solo quelli agganciati a
+  // un conteggio girato a lui. Per gli altri il SAL «non c'è» (404
+  // sal_non_trovato, come uno che non esiste): non si dice che esiste.
+  async function pdfInviato(d, c, log) {
+    const id = String((d.parametri || {}).id || '');
+    if (!id || id.length > CHIAVE_MAX || !testoValido(id)) return risposta(400, { esito: 'payload_incompleto', campo: 'id' });
+    let riga;
+    try {
+      const unSal = async () => {
+        const f = await liste.emessoDi(id);
+        return { righe: f && String(f.Title) === id ? [f] : [], troncato: false };
+      };
+      riga = (await leggiPerChi(c, unSal, unSal)).righe[0] || null;
+    } catch (e) {
+      return guasto(e, log, 'pdf-inviato');
+    }
+    if (!riga) {
+      log.accesso(`pdf-inviato rifiutato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}`);
+      return risposta(404, { esito: 'sal_non_trovato' });
+    }
+    let ref = '';
+    try {
+      const posta = await liste.emissioniPosta();
+      const k = id.toLowerCase();
+      const prefissi = posta.pdf.get(k) || [];
+      if (prefissi.length > 0) ref = posta.refPdf.get(`${k}|${prefissi[prefissi.length - 1]}`) || '';
+    } catch (e) {
+      return guasto(e, log, 'pdf-inviato posta');
+    }
+    if (!ref) {
+      log.accesso(`pdf-inviato non mandato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}`);
+      return risposta(404, { esito: 'pdf_non_inviato' });
+    }
+    try {
+      const byte = await liste.pdfEmissione(ref);
+      log.accesso(`pdf-inviato persona=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)} byte=${byte.length}`);
+      return { stato: 200, binario: byte, tipo: 'application/pdf' };
+    } catch (e) {
+      log.registra('pdf-inviato', e);
+      const x = ESITI_PDF[e && e.caso] || ESITI_PDF.errore_copia;
+      return risposta(x.stato, { esito: x.esito });
     }
   }
 
@@ -1381,6 +1493,7 @@ export function creaSal({
       case 'emessi': return emessi(dati, ctx, log);
       case 'decidi': return decidi(dati, ctx, log);
       case 'invia': return invia(dati, ctx, log);
+      case 'pdf-inviato': return pdfInviato(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }
   }

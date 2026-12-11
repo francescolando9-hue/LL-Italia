@@ -39,7 +39,9 @@ export const TESTI_CONTRIBUTO = {
   etichetta: 'Contributo magazzino',
   dedotto: 'mese non scritto nella voce, dedotto dall\'arrivo',
   pillola: 'Mese già pagato',
-  // In testa alla scheda: il numero è `mesiDoppi` della funzione.
+  // In testa alla scheda: il numero è `mesiDoppi` della funzione, che conta i
+  // MESI distinti doppi, non le righe (dalla 0.65.1, decisione di Francesco):
+  // le righe fra parentesi possono essere più dei mesi.
   testaDoppi: (n, righe) => `${n === 1 ? '1 mese del contributo magazzino già pagato' : `${n} mesi del contributo magazzino già pagati`} in un altro SAL${righe.length ? ` (${elencoRighe(righe)})` : ''}.`,
   testaSpiega: 'Prima di dire «Va bene» controlla l\'altro SAL: il contributo si paga una volta al mese.',
   nonLetto: 'Controllo dei mesi del contributo magazzino non fatto: riprova',

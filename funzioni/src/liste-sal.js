@@ -30,6 +30,8 @@
 // registro delle righe sospese) e `SalEmessiSal` (i SAL emessi, dalle SL): SOLO
 // lettura, le scrive il giro. Nomi e colonne da ModuloAppSal.psm1 (ramo
 // modulo-app, commit ab66eff).
+import { creaLettoreCopie } from './copia-fattura.js';
+
 export const NOMI = {
   prova: {
     conteggi: 'ConteggiSalProva', righe: 'RigheConteggiSalProva', validazioni: 'ValidazioniSalProva', richieste: 'RichiesteGiroSalProva',
@@ -130,11 +132,19 @@ export function causaErroreSal(e) {
   return 'errore_lista';
 }
 
+// `leggiBinario(indirizzo, { massimo })` (dalla 0.65.1, «Apri il PDF»): legge un
+// file in byte, come il `chiama` delle copie delle fatture (src/index.js); dà
+// { byte } o lancia un errore con `stato` o `troppoGrande`. Senza, il PDF
+// inviato non si legge (`pdfEmissione` lancia `errore_copia`).
 export function creaListeSal({
-  sito, chiama, modalita = 'prova', ora = () => Date.now(),
+  sito, chiama, modalita = 'prova', ora = () => Date.now(), leggiBinario = null,
 }) {
   const nomi = NOMI[modalitaDa(modalita)];
   const radice = String(sito).replace(/\/+$/, '');
+  // Il PDF mandato al fornitore si legge SOLO dentro EmissioniSal: lo stesso
+  // controllo delle copie leggibili delle fatture (percorsoNellaRaccolta, «%PDF-»,
+  // tetto PDF_MAX), con la raccolta delle emissioni al posto di quella delle copie.
+  const lettorePdf = leggiBinario ? creaLettoreCopie({ sito: radice, raccolta: RACCOLTA_EMISSIONI, chiama: leggiBinario }) : null;
   const base = quale => `${radice}/_api/web/lists/getbytitle('${encodeURIComponent(nomi[quale])}')`;
   const campiLetti = {};
 
@@ -216,6 +226,8 @@ export function creaListeSal({
     const { righe, troncato } = await pagine(items, primo, MASSIMO_FILE_EMISSIONI, 'emissioni');
     const pdf = new Map();
     const mail = new Map();
+    // Dalla 0.65.1 anche dove sta ogni PDF: `${titolo minuscolo}|${prefisso}` → FileRef.
+    const refPdf = new Map();
     for (const r of righe) {
       const m = FILE_EMISSIONE.exec(String(r.FileLeafRef || ''));
       if (!m) continue;
@@ -226,10 +238,30 @@ export function creaListeSal({
         const k = resto.toLowerCase();
         if (!pdf.has(k)) pdf.set(k, []);
         pdf.get(k).push(prefisso);
+        refPdf.set(`${k}|${prefisso}`, String(r.FileRef || ''));
       }
     }
     for (const v of pdf.values()) v.sort();
-    return { pdf, mail, troncato };
+    return {
+      pdf, mail, refPdf, troncato,
+    };
+  }
+
+  // I byte del PDF di EmissioniSal che sta a `ref` (il FileRef letto dalla
+  // raccolta, mai un percorso mandato dall'app). Il percorso si ricontrolla:
+  // dentro la raccolta, niente risalite, `.pdf`; poi «%PDF-» e il tetto.
+  // Gli errori hanno `caso` come quelli delle copie (STATO_COPIA).
+  async function pdfEmissione(ref) {
+    if (!lettorePdf) throw Object.assign(new Error('lettura dei file non configurata'), { caso: 'errore_copia' });
+    let origine;
+    try {
+      origine = new URL(radice).origin;
+    } catch {
+      throw Object.assign(new Error('sito non valido'), { caso: 'errore_copia' });
+    }
+    const percorso = String(ref || '');
+    if (!percorso.startsWith('/')) throw Object.assign(new Error('percorso non valido'), { caso: 'copia_assente' });
+    return lettorePdf.leggi(`${origine}${percorso.split('/').map(encodeURIComponent).join('/')}`);
   }
 
   // Il contenuto di un `Mail.json` (l'oggetto, già letto come JSON da `chiama`),
@@ -330,6 +362,8 @@ export function creaListeSal({
     // La raccolta EmissioniSal (dalla 0.65.0): i nomi dei file e un `Mail.json`.
     emissioniPosta,
     mailEmissione,
+    // Dalla 0.65.1: i byte di un PDF della raccolta («Apri il PDF»).
+    pdfEmissione,
   };
 
   async function campiEmessi() {

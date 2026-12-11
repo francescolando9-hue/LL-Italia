@@ -23,7 +23,9 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { giorniDa } from '../../core/home.js';
 import { chiama, fraseDi } from './servizio.js';
-import { schedeSal, collegaCopia, linkExcel, TESTI } from './registri.js';
+import {
+  schedeSal, collegaCopia, linkExcel, TESTI, bottoneApriPdf, collegaApriPdf,
+} from './registri.js';
 import { comandoRiga, daInviare, TESTI_INVIO } from './invio.js';
 import {
   NOMI_STATO, statoApp, statoInParole, perTe, daDecidereDi, daRivedereDi, esitoVisto, verdeDaValidare,
@@ -87,6 +89,8 @@ export const TESTI_CENTRO = {
   mail: d => `Mail al fornitore · inviata il ${d}`,
   comeAprirePdf: 'Il browser non apre i file di L:: copia il percorso e incollalo in Esplora file.',
   comeAprireExcel: 'Da qui non si apre: copia il percorso e incollalo in Esplora file.',
+  // Dalla 0.65.1: il PDF mandato al fornitore si apre dentro l'app («Apri il PDF»).
+  pdfInviato: 'Si apre come è partito al fornitore.',
   // Fase, attività e lavorazione assegnate dal giro (punto 1 della revisione del 10/12).
   faseAttivita: 'Fase · attività · lavorazione',
   // Il certificato sta dentro il PDF del SAL (area SAL, 10/12/2026): niente file a
@@ -451,6 +455,12 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
   // apre (è su L:): «Copia il percorso» e la riga che dice come. L'Excel si apre
   // con «Apri» come dalla 0.63.1 (`ms-excel:`), solo da PC. Quarta riga, la mail
   // al fornitore, quando il SAL è stato mandato.
+  // Dalla 0.65.1: il PDF già mandato al fornitore (la funzione dice
+  // `pdfInviato`) si apre con «Apri il PDF», dentro l'app (registri.js,
+  // apriPdfInviato); «Copia il percorso» resta accanto. E ogni file col
+  // percorso lo scrive intero a schermo, testo vero da selezionare, che va a
+  // capo sulle barre (`<wbr>` dopo ogni barra; il testo copiato non cambia).
+  const percorsoAVideo = p => e(p).replace(/([\\/])/g, '$1<wbr>');
   const documentiHtml = () => {
     const testa = t => `<h2 class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(t)}</h2>`;
     const c = ultimo() ? (dati.conteggi || []).find(k => k.chiave === ultimo()) : null;
@@ -460,23 +470,28 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
     }
     const x = emessi ? (emessi.sal || []).find(k => k.chiaveConteggio && k.chiaveConteggio === c.chiave) || null : null;
     const excel = percorso => (dati.apriExcel ? linkExcel(percorso, dati.apriExcel) : '');
-    const doc = ({ id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apri = '' }) => {
-      const righe = [percorso ? (data ? TESTI_CENTRO.creatoIl(data) : '') : TESTI_CENTRO.nonCreato, ...(percorso ? sotto : [])].filter(Boolean);
-      const comandi = percorso ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
+    // `apriPdf`: l'id del SAL emesso, se il suo PDF è partito al fornitore.
+    const doc = ({ id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apri = '', apriPdf = '' }) => {
+      const esiste = Boolean(percorso || apriPdf);
+      const righe = [esiste ? (data ? TESTI_CENTRO.creatoIl(data) : '') : TESTI_CENTRO.nonCreato, ...(esiste ? sotto : [])].filter(Boolean);
+      const comandi = esiste ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
+          ${apriPdf ? bottoneApriPdf(apriPdf) : ''}
           ${apri ? `<a class="btn btn-secondario btn-piccolo sal-apri-doc" href="${e(apri)}">${e(TESTI_CENTRO.apri)}</a>` : ''}
-          <button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(percorso)}">${e(TESTI.copiaPercorso)}</button>
-          <span class="sal-sec sal-copia-esito" role="status"></span></div>` : '';
-      return `<div class="sal-documento${percorso ? '' : ' sal-documento-manca'}" data-documento="${id}">
+          ${percorso ? `<button type="button" class="btn btn-secondario btn-piccolo sal-copia-percorso" data-testo="${e(percorso)}">${e(TESTI.copiaPercorso)}</button>` : ''}
+          <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
+      const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso && !apri ? comeAprire : '';
+      return `<div class="sal-documento${esiste ? '' : ' sal-documento-manca'}" data-documento="${id}">
         <span class="sal-doc-icona" aria-hidden="true">${icona}</span>
         <span class="sal-corpo-voce"><span class="sal-tit">${e(titolo)}</span>${righe.map(t => `<span class="sal-sec">${e(t)}</span>`).join('')}
-          ${percorso && !apri && comeAprire ? `<span class="sal-sec sal-come-aprire">${e(comeAprire)}</span>` : ''}</span>
+          ${percorso ? `<span class="sal-percorso" data-percorso-intero>${percorsoAVideo(percorso)}</span>` : ''}
+          ${come ? `<span class="sal-sec sal-come-aprire">${e(come)}</span>` : ''}</span>
         ${comandi}</div>`;
     };
     const titolo = [`${TESTI_CENTRO.documentiDel} ${c.numero ? `SAL n. ${c.numero}` : 'SAL'}`, fornitore(c), c.commessa || ''].filter(Boolean).join(' · ');
     const inviato = x && x.invio && Number.isFinite(Date.parse(x.invio.inviatoIl)) ? x.invio.inviatoIl : '';
     return `<section class="sal-scheda" id="sal-documenti" aria-labelledby="sal-documenti-titolo">${testa(titolo)}
       ${doc({ id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? a.dataIt(x.emessoIl) : '',
-        sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, a.euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf })}
+        sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, a.euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf, apriPdf: x && x.pdfInviato === true ? x.id : '' })}
       ${doc({ id: 'conteggio', icona: '📊', titolo: TESTI_CENTRO.conteggio, percorso: c.file, data: c.arrivato ? a.dataIt(c.arrivato) : dataDalNome(c.file),
         comeAprire: TESTI_CENTRO.comeAprireExcel, apri: excel(c.file) })}
       ${doc({ id: 'bozza', icona: '📊', titolo: TESTI_CENTRO.bozza, percorso: c.bozza, data: dataDalNome(c.bozza),
@@ -520,6 +535,7 @@ export function vistaRiepilogo(el, ancora, a, parametri = new URLSearchParams())
 
   const collega = () => {
     collegaCopia(corpo.querySelector('#sal-centro-destra'));
+    collegaApriPdf(corpo.querySelector('#sal-centro-destra'));
     corpo.querySelectorAll('[data-linguetta]').forEach(b => b.addEventListener('click', () => linguetta(b.dataset.linguetta)));
     corpo.querySelectorAll('.sal-aperto[data-chiave]').forEach(art => {
       const s = schede.get(art.dataset.chiave);

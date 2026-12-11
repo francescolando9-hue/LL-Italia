@@ -35,10 +35,11 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal, CAMPI, SCRITTE, NOMI, modalitaDa } from '../src/liste-sal.js';
 import {
   creaSal, condivisioneExcel, ultimeValidazioni, vistaEvento, conteggioDellaRiga, eStorico, primoInvioDallApp, INIZIO_INVII_APP,
-  mesiScritti, eContributoMagazzino, mesiDelContributo, mesiDoppi,
+  mesiScritti, eContributoMagazzino, mesiDelContributo, mesiDoppi, contaMesiDoppi, rispostaHttpSal,
 } from '../src/sal.js';
+import { PDF_MAX } from '../src/copia-fattura.js';
 import {
-  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione,
+  creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione, CARTELLA_EMISSIONI, pdfFinto,
 } from './liste-sal-finte.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
@@ -74,7 +75,9 @@ async function ambiente({ finte = creaListeSalFinte(), modalita = '', excel = ''
     nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
-  const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, modalita, ora: () => orologio });
+  const liste = creaListeSal({
+    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, leggiBinario: finte.leggiFile, modalita, ora: () => orologio,
+  });
   const registro = [];
   const accessi = [];
   const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, excel });
@@ -903,4 +906,172 @@ test('0.65.1 punto 1: tutte validate con una «Da rivedere» non è «validato»
   await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|5`, esito: 'Va bene', idEvento: uuid() });
   const e2 = (await env.chiedi(env.A, 'elenco')).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
   assert.deepEqual([e2.validato, e2.daRivedere], [true, 0]);
+});
+
+// --- 0.65.1: i mesi doppi del contributo si contano per MESE, non per riga -----------------
+// DATI INVENTATI. PREVISIONE: due righe di X con novembre già pagato in Y → 1
+// mese; una riga di X con luglio e agosto, entrambi già pagati in Y → 2 mesi;
+// le due cose insieme → 3; senza doppi → 0.
+test('0.65.1 contributo magazzino: mesiDoppi conta i mesi distinti, non le righe', () => {
+  const x = contoProva('ZetaProva/X.xlsx|PRV1');
+  const y = { conteggio: contoProva('ZetaProva/Y.xlsx|PRV2', { numero: 2, arrivato: '2026-12-02T10:00:00Z' }), righe: [] };
+  y.righe = [
+    rigaProva(y.conteggio.chiave, 1, 'Contributo magazzino novembre 2026'),
+    rigaProva(y.conteggio.chiave, 2, 'Contributo magazzino (luglio e agosto 2026)'),
+  ];
+  const dueRigheStessoMese = [rigaProva(x.chiave, 1, 'Contributo magazzino Novembre 2026'), rigaProva(x.chiave, 2, 'Contributo mensile magazzino 11/2026', 'N/D')];
+  const m1 = mesiDoppi(x, dueRigheStessoMese, [y]);
+  assert.equal([...m1.values()].filter(v => v.doppi.length > 0).length, 2, 'due righe con un doppio');
+  assert.equal(contaMesiDoppi(m1), 1);
+  const unaRigaDueMesi = [rigaProva(x.chiave, 1, 'Contributo magazzino luglio e agosto 2026')];
+  assert.equal(contaMesiDoppi(mesiDoppi(x, unaRigaDueMesi, [y])), 2);
+  assert.equal(contaMesiDoppi(mesiDoppi(x, [...dueRigheStessoMese, { ...unaRigaDueMesi[0], chiave: `${x.chiave}|3`, n: 3 }], [y])), 3);
+  assert.equal(contaMesiDoppi(mesiDoppi(x, [rigaProva(x.chiave, 1, 'Contributo magazzino settembre 2026')], [y])), 0);
+});
+
+test('0.65.1 contributo magazzino: la scheda dice 1 mese con due righe dello stesso mese doppio', async () => {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  const modello = d.RigheConteggiSalProva.find(x => x.Title === `${CHIAVE_A}|6`);
+  d.RigheConteggiSalProva.push({ ...modello, ID: 901, Title: `${CHIAVE_A}|7`, VoceFornitore: 'Contributo magazzino Zeta/LL Novembre 2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 903, Title: `${CHIAVE_A}|8`, VoceFornitore: 'Contributo magazzino 11/2026', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  d.RigheConteggiSalProva.push({ ...modello, ID: 902, Title: `${CHIAVE_EMESSO}|2`, ChiaveConteggio: CHIAVE_EMESSO, VoceFornitore: 'Contributo magazzino Zeta (novembre 2026)', Lavorazione: 'LAV01240', Esito: 'Verde' });
+  Object.assign(d.ConteggiSalProva.find(x => x.Title === CHIAVE_EMESSO), { Arrivato: '2026-12-02T10:00:00Z' });
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A });
+  assert.equal(s.stato, 200, JSON.stringify(s.corpo));
+  assert.equal(s.corpo.contributoMagazzino.mesiDoppi, 1);
+  assert.equal(s.corpo.righe.filter(x => x.contributoMagazzino && x.contributoMagazzino.doppi.length > 0).length, 2);
+});
+
+// --- 0.65.1: «Apri il PDF», azione `pdf-inviato` -------------------------------------------
+// DATI INVENTATI (PDF minimi di prova). Base: Alfa 1 (senza conteggio), Beta 1
+// (qui agganciato al conteggio B), Alfa 2 (conteggio emesso). Alfa 2 è nella
+// raccolta due volte (21/11 e 05/12), Beta 1 una volta, Alfa 1 mai.
+// PREVISIONE, scritta prima di girarlo:
+//   - chi supervisiona apre Alfa 2: 200, binario «%PDF-», tipo PDF, è il PDF del
+//     05/12 (il più recente); la risposta HTTP è `private, no-store`; registro
+//     degli accessi `pdf-inviato`; nessuna scrittura;
+//   - Alfa 1: 404 pdf_non_inviato; id vuoto: 400; id che non c'è: 404 sal_non_trovato;
+//   - chi lavora senza giri: 404 sal_non_trovato e SalEmessi né raccolta letti;
+//     col conteggio B girato: Beta 1 200, Alfa 2 ancora 404 sal_non_trovato;
+//     chi non ha il SAL: 403 modulo_spento;
+//   - un FileRef fuori dalla raccolta (o con «..»): 404 pdf_non_trovato, il
+//     file NON si legge; non PDF: 502 pdf_non_pdf; oltre PDF_MAX: 413
+//     pdf_troppo_grande; file sparito: 404 pdf_non_trovato; raccolta negata:
+//     502 lettura_negata con lista `emissioni`; nessun byte in un errore;
+//   - `emessi`: `pdfInviato` vero per Alfa 2 e Beta 1, falso per Alfa 1, anche
+//     per chi lavora (solo i suoi); con l'invio attivo la raccolta si elenca
+//     UNA volta per richiesta.
+const ALFA1 = '202610151200SalProvaAlfa1';
+const BETA1 = '202612011200SalProvaBeta1';
+const ALFA2 = '202611201200SalProvaAlfa2';
+async function ambientePdf() {
+  const env = await ambiente();
+  const d = env.finte.dati;
+  Object.assign(d.SalEmessiSalProva.find(x => x.Title === BETA1), { ChiaveConteggio: CHIAVE_B });
+  aggiungiEmissione(d, '20261121103000', [ALFA2], MAIL('2026-11-21T09:30:00+00:00', 'ufficio@alfa-prova.invalid'));
+  aggiungiEmissione(d, '20261205090000', [ALFA2, BETA1], MAIL('2026-12-05T08:00:00+00:00', 'ufficio@alfa-prova.invalid'));
+  return env;
+}
+const testaDi = byte => Buffer.from(byte.slice(0, 5)).toString('latin1');
+const lettureFile = finte => finte.stato.richieste.filter(i => i.includes('GetFileByServerRelativePath'));
+const refDi = (d, prefisso, titolo) => `${CARTELLA_EMISSIONI}/${prefisso}_${titolo}.pdf`;
+
+test('0.65.1 pdf-inviato: chi supervisiona apre il PDF mandato, il più recente, no-store', async () => {
+  const env = await ambientePdf();
+  const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(r.tipo, 'application/pdf');
+  assert.equal(testaDi(r.binario), '%PDF-');
+  assert.ok(Buffer.from(r.binario).equals(Buffer.from(pdfFinto(`20261205090000 ${ALFA2}`))), 'è il PDF del 05/12, il più recente');
+  const http = rispostaHttpSal(r);
+  assert.equal(http.headers['Cache-Control'], 'private, no-store');
+  assert.equal(http.headers['Content-Type'], 'application/pdf');
+  assert.equal(http.headers['Content-Disposition'], 'inline');
+  assert.equal(http.jsonBody, undefined);
+  assert.ok(env.accessi.some(t => t.startsWith('pdf-inviato ') && t.includes(ALFA2) && /byte=\d+/.test(t)), env.accessi.join('\n'));
+  assert.equal(env.finte.stato.richieste.filter(i => i.startsWith('POST')).length, 0);
+  // Anche le risposte JSON della funzione restano senza copie.
+  assert.equal(rispostaHttpSal({ stato: 404, corpo: { esito: 'pdf_non_inviato' } }).headers['Cache-Control'], 'no-store');
+});
+
+test('0.65.1 pdf-inviato: SAL non mandato, id vuoto o sconosciuto', async () => {
+  const env = await ambientePdf();
+  const a1 = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA1 });
+  assert.deepEqual([a1.stato, a1.corpo.esito, a1.binario], [404, 'pdf_non_inviato', undefined]);
+  const vuoto = await env.chiedi(env.A, 'pdf-inviato', {});
+  assert.deepEqual([vuoto.stato, vuoto.corpo.esito, vuoto.corpo.campo], [400, 'payload_incompleto', 'id']);
+  const nessuno = await env.chiedi(env.A, 'pdf-inviato', { id: '209901011200SalProvaNessuno' });
+  assert.deepEqual([nessuno.stato, nessuno.corpo.esito], [404, 'sal_non_trovato']);
+  assert.equal(lettureFile(env.finte).length, 0);
+});
+
+test('0.65.1 pdf-inviato: apre solo chi vede il SAL nell\'app', async () => {
+  const env = await ambientePdf();
+  env.finte.stato.richieste.length = 0;
+  const senza = await env.chiedi(env.V1, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([senza.stato, senza.corpo.esito, senza.binario], [404, 'sal_non_trovato', undefined]);
+  // Senza giri non si legge niente: né i SAL emessi né la raccolta.
+  assert.equal(env.finte.stato.richieste.filter(i => i.includes('SalEmessiSalProva') || i.includes('EmissioniSal')).length, 0);
+  assert.ok(env.accessi.some(t => t.startsWith('pdf-inviato rifiutato')), env.accessi.join('\n'));
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_B, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const b1 = await env.chiedi(env.V1, 'pdf-inviato', { id: BETA1 });
+  assert.equal(b1.stato, 200, JSON.stringify(b1.corpo));
+  assert.equal(testaDi(b1.binario), '%PDF-');
+  const a2 = await env.chiedi(env.V1, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([a2.stato, a2.corpo.esito], [404, 'sal_non_trovato']);
+  const s = await env.chiedi(env.S, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([s.stato, s.corpo.esito], [403, 'modulo_spento']);
+});
+
+test('0.65.1 pdf-inviato: fuori dalla raccolta, non PDF, troppo grande, sparito, raccolta negata', async () => {
+  const env = await ambientePdf();
+  const d = env.finte.dati;
+  const riga = d.EmissioniSal.find(x => x.FileLeafRef === `20261205090000_${ALFA2}.pdf`);
+  const vero = riga.FileRef;
+  // Un FileRef che porta fuori dalla raccolta, anche con «..»: il file non si legge.
+  for (const fuori of ['/sites/prova/AltraRaccolta/20261205090000_x.pdf', '/sites/prova/EmissioniSal/../AltraRaccolta/x.pdf', '/sites/altro/EmissioniSal/x.pdf']) {
+    riga.FileRef = fuori;
+    d.FilePdf[fuori] = pdfFinto('fuori');
+    const r = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+    assert.deepEqual([r.stato, r.corpo.esito, r.binario], [404, 'pdf_non_trovato', undefined], fuori);
+  }
+  assert.equal(lettureFile(env.finte).length, 0, 'nessuna lettura fuori dalla raccolta');
+  riga.FileRef = vero;
+  d.FilePdf[vero] = new Uint8Array(Buffer.from('<html>non un PDF</html>'));
+  const nonPdf = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([nonPdf.stato, nonPdf.corpo.esito, nonPdf.binario], [502, 'pdf_non_pdf', undefined]);
+  const grande = new Uint8Array(PDF_MAX + 1);
+  grande.set(Buffer.from('%PDF-1.4'));
+  d.FilePdf[vero] = grande;
+  const tg = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([tg.stato, tg.corpo.esito, tg.binario], [413, 'pdf_troppo_grande', undefined]);
+  delete d.FilePdf[vero];
+  const sparito = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([sparito.stato, sparito.corpo.esito], [404, 'pdf_non_trovato']);
+  env.finte.stato.negata = 'EmissioniSal';
+  const negata = await env.chiedi(env.A, 'pdf-inviato', { id: ALFA2 });
+  assert.deepEqual([negata.stato, negata.corpo.esito, negata.corpo.lista], [502, 'lettura_negata', 'emissioni']);
+  assert.equal(refDi(d, '20261205090000', ALFA2), vero);
+});
+
+test('0.65.1 emessi: `pdfInviato` per chi vede il SAL, la raccolta elencata una volta', async () => {
+  const env = await ambientePdf();
+  env.finte.stato.invio = true;
+  const elenchi = () => env.finte.stato.richieste.filter(i => i.includes("getbytitle('EmissioniSal')/items")).length;
+  const m = await env.chiedi(env.A, 'emessi');
+  assert.equal(m.stato, 200, JSON.stringify(m.corpo));
+  const per = Object.fromEntries(m.corpo.sal.map(x => [x.id, x.pdfInviato]));
+  assert.deepEqual([per[ALFA1], per[BETA1], per[ALFA2]], [false, true, true]);
+  assert.equal(elenchi(), 1);
+  // Chi lavora: solo i suoi SAL, col campo.
+  assert.equal((await env.chiedi(env.A, 'gira', { chiave: CHIAVE_B, persona: 'validatore-uno', idEvento: uuid() })).stato, 200);
+  const v = await env.chiedi(env.V1, 'emessi');
+  assert.deepEqual(v.corpo.sal.map(x => [x.id, x.pdfInviato]), [[BETA1, true]]);
+  // Raccolta negata: l'elenco resta, senza il campo.
+  env.finte.stato.negata = 'EmissioniSal';
+  const n = await env.chiedi(env.V1, 'emessi');
+  assert.equal(n.stato, 200);
+  assert.ok(n.corpo.sal.every(x => !('pdfInviato' in x)));
+  assert.ok(env.registro.some(x => x.startsWith('emessi pdf')), env.registro.join('\n'));
 });

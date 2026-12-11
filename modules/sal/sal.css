@@ -354,6 +354,16 @@
 .sal-documento-manca .sal-tit { color: var(--app-testo-2); }
 .sal-come-aprire { font-size: 15px; }
 .sal-apri-doc { border-color: var(--app-bordo-azione); }
+/* Dalla 0.65.1: il percorso intero a schermo, testo vero da selezionare; va a
+   capo sulle barre (i `<wbr>` di centro.js) e, se un pezzo è troppo lungo,
+   dove serve: mai fuori dalla scheda. «Apri il PDF» ha il bordo dell'azione. */
+.sal-percorso {
+  font-size: 15px; color: var(--app-testo-2); overflow-wrap: anywhere; word-break: normal;
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
+.sal-apri-pdf { border-color: var(--app-bordo-azione); }
+.sal-documento .sal-pdf-esito:empty { display: none; }
+.sal-file .sal-pdf-esito:empty { display: none; }
 /* Dalla 0.65.0 un emesso di recente è un collegamento alla sua scheda: niente sottolineatura. */
 a.sal-emesso-scegli { text-decoration: none; }
 a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
