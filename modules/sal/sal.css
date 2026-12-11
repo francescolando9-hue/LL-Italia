@@ -383,3 +383,175 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 @media (min-width: 1024px) {
   .sal-righe h2.sal-parte-emessi { padding-left: 20px; padding-right: 20px; }
 }
+
+/* --- Il percorso unico del SAL (dalla 0.65.1, seconda parte) ----------------------
+   Schizzi del Designer dell'11/12/2026: «Da fare», la pagina del SAL al passo 1
+   e al passo 4, «dopo Invia», a 1536 e a 360. */
+.sal-titolo-pagina { margin: 0 0 12px; font-size: 22px; font-weight: 600; line-height: 1.3; }
+.sal-schede { margin: 0 0 12px; }
+.sal-sotto-schede { margin: 0 0 16px; }
+.sal-pad-testa { margin: 0; padding: 16px 20px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.sal-scheda .sal-pad-testa.sal-blocco-titolo { margin: 0; }
+/* Testa di una sezione: titolo a sinistra (col numero in app-testo-2), filtri a destra. */
+.sal-df-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 16px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.sal-df-testa .sal-blocco-titolo { margin: 0; font-size: 18px; }
+.sal-df-conta { font-weight: 400; color: var(--app-testo-2); font-size: 16px; }
+.sal-df-filtri { display: flex; flex-wrap: wrap; gap: 8px; }
+.sal-filtro-btn.btn { width: auto; min-height: 48px; margin: 0; font-weight: 600; }
+.sal-filtro-btn[aria-pressed="true"] { border: 2px solid var(--app-bordo-azione); color: var(--app-testo); }
+.sal-df-sezione + .sal-df-sezione { margin-top: 20px; }
+/* I quattro punti del passo: verde fatto, blu adesso, grigio da fare. */
+.sal-punti { display: inline-flex; gap: 6px; flex: none; }
+.sal-punto { width: 12px; height: 12px; border-radius: 50%; background: var(--app-bordo-scheda); }
+.sal-punto-fatto { background: var(--app-ok); }
+.sal-punto-adesso { background: var(--app-bordo-azione); }
+.sal-df-passo { display: inline-flex; align-items: center; gap: 10px; }
+.sal-df-parola { font-size: 15px; }
+.sal-df-tocca { font-size: 16px; }
+.sal-df-te { font-weight: 600; }
+.sal-df-attesa { font-size: 15px; color: var(--app-testo-2); }
+.sal-df-avviso {
+  display: inline-block; padding: 6px 10px; border-radius: 8px; background: var(--app-attesa-fondo); color: var(--app-attesa-testo);
+  font-size: 15px; line-height: 1.35; max-width: 34ch;
+}
+.sal-df-motivo { font-size: 15px; }
+.sal-df-azione.btn { width: auto; min-height: 48px; margin: 0; white-space: nowrap; }
+.sal-df-tabella { table-layout: fixed; }
+.sal-df-tabella td { vertical-align: middle; }
+.sal-df-nome { font-size: 16px; }
+.sal-df-tabella .sal-df-comando { text-align: right; }
+.sal-df-c1 { width: 24%; } .sal-df-c2 { width: 28%; } .sal-df-c3 { width: 14%; } .sal-df-c4 { width: 12%; } .sal-df-c5 { width: 22%; }
+.sal-df-lista > .sal-df-voce + .sal-df-voce { border-top: 1px solid var(--app-divisorio); }
+.sal-df-voce { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.sal-df-voce .sal-df-nome { color: var(--app-testo); font-weight: 600; text-decoration: none; }
+.sal-df-voce .sal-df-comando .btn { width: 100%; }
+.sal-df-importo { font-size: 17px; }
+
+/* La pagina del SAL: briciole, titolo, due colonne da PC. */
+.sal-briciole { font-size: 15px; color: var(--app-testo-2); margin: 0 0 4px; }
+.sal-briciole a { color: var(--app-testo-2); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.sal-df-voce .sal-df-nome { display: inline-flex; align-items: center; min-height: 44px; }
+.sal-briciole a:hover { text-decoration: underline; }
+.sal-pagina { padding-bottom: 96px; }
+.sal-pagina-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 20px; align-items: start; }
+.sal-pagina-una { grid-template-columns: minmax(0, 1fr); }
+.sal-pagina-sinistra, .sal-pagina-destra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sal-pagina-sinistra > .sal-scheda + .sal-scheda, .sal-pagina-destra > .sal-scheda + .sal-scheda, .sal-pagina-destra > * + .sal-scheda { margin-top: 0; }
+.sal-pagina-sinistra > .sal-avviso { margin: 0; }
+/* La fascia dei passi: un filo per passo (verde fatto, blu adesso, grigio dopo). */
+.sal-fascia { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sal-fascia-passo { display: flex; align-items: flex-start; gap: 8px; padding-top: 12px; border-top: 4px solid var(--app-bordo-scheda); font-size: 15px; color: var(--app-testo-2); }
+.sal-fascia-fatto { border-top-color: var(--app-ok); color: var(--app-testo); }
+.sal-fascia-adesso { border-top-color: var(--app-bordo-azione); color: var(--app-testo); font-weight: 600; }
+.sal-fascia-segno { flex: none; width: 16px; text-align: center; }
+.sal-fascia-fatto .sal-fascia-segno { color: var(--app-ok); font-weight: 700; }
+.sal-fascia-testo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sal-fascia-sotto { font-size: 14px; font-weight: 400; color: var(--app-testo-2); }
+.sal-totale-riga-pagina { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 24px; margin-top: 8px; }
+.sal-totale { display: flex; flex-direction: column; gap: 2px; }
+.sal-totale-cifra { font-size: 28px; font-weight: 700; line-height: 1.15; }
+.sal-totale-sotto { padding-bottom: 4px; }
+.sal-pagina-testa .sal-avviso { margin: 0 0 12px; }
+.sal-avviso-segno { margin-right: 4px; }
+.sal-inviato { margin: 12px 0 0; font-weight: 600; }
+/* Le righe del fornitore: una riga per voce, si apre qui. */
+.sal-rt-testa, .sal-rt-sommario { display: grid; grid-template-columns: 44px 150px minmax(0, 1fr) 110px minmax(150px, 220px) 20px; gap: 12px; align-items: center; }
+.sal-rt-testa { padding: 10px 16px; font-size: 15px; color: var(--app-testo-2); border-bottom: 1px solid var(--app-bordo-scheda); }
+.sal-rt-riga + .sal-rt-riga, .sal-rt > .sal-va-bene + .sal-rt-riga, .sal-rt > .sal-rt-riga + .sal-va-bene { border-top: 1px solid var(--app-divisorio); }
+.sal-rt-sommario {
+  width: 100%; min-height: 56px; padding: 12px 16px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: border-box;
+}
+.sal-rt-sommario:hover { background: var(--app-tenue); }
+.sal-rt-sommario:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.sal-rt-n { font-weight: 600; }
+.sal-rt-controllo { display: flex; flex-wrap: wrap; gap: 4px; }
+.sal-rt-voce { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.sal-rt-voce-testo { font-size: 16px; }
+.sal-rt-fal { font-size: 14px; }
+.sal-rt-importo { font-weight: 600; }
+.sal-rt-freccia { color: var(--app-testo-2); text-align: center; }
+.sal-rt-aperta { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.sal-rt-aperta > .sal-rt-sommario:hover { background: transparent; }
+.sal-rt-dettaglio { padding: 4px 16px 16px 20px; }
+.sal-rt-dettaglio .sal-confronti { margin-top: 8px; }
+.sal-rt-dettaglio .sal-confronto { background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); }
+.sal-decisione { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.sal-decisione-nessuna { color: var(--app-testo-2); }
+.sal-decisione-ok .sal-quadro { background: var(--app-verde-pieno); }
+.sal-decisione-errore .sal-quadro { background: var(--app-errore-testo); }
+.sal-decisione-attesa .sal-quadro { background: var(--app-attesa); }
+:root[data-tema="scuro"] .sal-decisione-ok .sal-quadro { background: var(--app-ok); }
+:root[data-tema="scuro"] .sal-decisione-errore .sal-quadro { background: var(--app-errore); }
+.sal-cosa-paghi { margin: 14px 0 0; font-weight: 600; font-size: 15px; }
+.sal-pagamenti { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+.sal-pagamenti .btn { width: auto; min-height: 52px; margin: 0; font-weight: 600; border-width: 2px; }
+.sal-paga-no.btn { color: var(--app-errore-testo); border-color: var(--app-errore-testo); }
+.sal-paga-no.btn:disabled { color: var(--app-testo-2); border-color: var(--app-bordo-scheda); }
+.sal-paga-scelta.btn { background: var(--app-azione); border-color: var(--app-azione); color: #fff; }
+:root[data-tema="scuro"] .sal-paga-scelta.btn { background: var(--app-bordo-azione); border-color: var(--app-bordo-azione); color: var(--app-pagina); }
+.sal-paga-no.sal-paga-scelta.btn { background: var(--app-errore-testo); border-color: var(--app-errore-testo); color: #fff; }
+.sal-pagamenti .btn:disabled { opacity: .6; cursor: default; }
+.sal-decisione-spenta { margin: 0 0 8px; }
+.sal-rt-dettaglio .sal-nota { min-height: 56px; }
+.sal-va-bene { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 16px; }
+.sal-va-bene .btn { width: auto; min-height: 52px; margin: 0; font-weight: 600; border-width: 2px; }
+.sal-rt-piede { margin: 0; border-top: 1px solid var(--app-divisorio); }
+.sal-nostro-blocco > summary { cursor: pointer; margin: 0; list-style: none; min-height: 56px; display: flex; align-items: center; }
+.sal-nostro-blocco > summary::-webkit-details-marker { display: none; }
+.sal-nostro-blocco > summary::after { content: "▸"; margin-left: 8px; color: var(--app-testo-2); }
+.sal-nostro-blocco[open] > summary::after { content: "▾"; }
+/* La barra fissa in fondo: quante righe sono decise e il passo dopo. */
+.sal-barra {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 12px 16px; background: var(--app-scheda); border-top: 1px solid var(--app-bordo-scheda); box-shadow: 0 -2px 8px rgba(0, 0, 0, .06);
+}
+.sal-barra-sinistra { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sal-barra-sinistra b { font-size: 17px; }
+.sal-barra-destra { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+.sal-barra-destra .btn { width: auto; min-height: 52px; margin: 0; font-weight: 600; }
+@media (min-width: 1024px) {
+  /* Da PC la barra comincia dopo il menu di sinistra, come il contenuto. */
+  .sal-barra { left: var(--larg-barra, 216px); padding: 12px 32px; }
+}
+/* La colonna del PDF, da PC (come la copia leggibile nello Stato fatture). */
+.sal-pdf-colonna { display: flex; flex-direction: column; }
+.sal-pdf-colonna[hidden] { display: none; }
+.sal-pdf-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 6px; }
+.sal-pdf-testa .sal-blocco-titolo { margin: 0; }
+.sal-pdf-comandi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sal-pdf-comandi .btn { width: auto; margin: 0; }
+.sal-pad-orizzontale { padding: 0 16px; margin: 0 0 8px; }
+.sal-pdf-cornice { width: 100%; height: 70vh; min-height: 480px; border: 0; border-top: 1px solid var(--app-bordo-scheda); background: var(--app-tenue); }
+.sal-file-intero { margin-top: 16px; display: flex; flex-direction: column; gap: 4px; }
+.sal-file-intero .sal-file { margin-top: 4px; }
+/* Il riquadro «Invio» al passo 4: A, Allegato, Parte, e il pulsante verde. */
+.sal-invio-riassunto { grid-template-columns: 1fr; gap: 2px; margin: 4px 0 12px; }
+.sal-invio-riassunto dd + dt { margin-top: 8px; }
+#sal-invio .sal-comandi { flex-direction: column; }
+#sal-invio .sal-comandi .btn { width: 100%; min-height: 52px; }
+.sal-pagina-destra #sal-invio { margin-top: 0; }
+#sal-bozza-che-parte .sal-percorso { display: block; margin-bottom: 4px; }
+@media (max-width: 1023px) {
+  .sal-pagina-griglia { grid-template-columns: minmax(0, 1fr); }
+  .sal-fascia { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+  .sal-rt-testa { display: none; }
+  .sal-rt-sommario { grid-template-columns: auto auto minmax(0, 1fr) 20px; grid-template-areas: "n controllo . freccia" "voce voce voce voce" "importo decisione decisione decisione"; row-gap: 6px; }
+  .sal-rt-n { grid-area: n; }
+  .sal-rt-controllo { grid-area: controllo; }
+  .sal-rt-voce { grid-area: voce; }
+  .sal-rt-importo { grid-area: importo; text-align: left; }
+  .sal-rt-decisione { grid-area: decisione; justify-self: end; }
+  .sal-rt-freccia { grid-area: freccia; }
+  .sal-rt-dettaglio { padding: 4px 12px 16px 16px; }
+  .sal-pagamenti { flex-direction: column; }
+  .sal-pagamenti .btn, .sal-va-bene .btn { width: 100%; }
+  .sal-barra { padding: 10px 12px; }
+  .sal-barra-destra { width: 100%; justify-content: space-between; }
+  .sal-barra-destra .btn { flex: 1; }
+  .sal-df-testa { padding: 12px; }
+  .sal-df-filtri { width: 100%; }
+  .sal-df-filtri .sal-filtro-btn { flex: 1; }
+  .sal-documento { flex-wrap: wrap; padding: 12px 16px; }
+  .sal-documento .sal-file { max-width: 100%; justify-content: flex-start; }
+  .sal-totale-cifra { font-size: 26px; }
+}
