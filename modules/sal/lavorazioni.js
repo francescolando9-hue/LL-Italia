@@ -1,9 +1,9 @@
 // GENERATO da strumenti/lavorazioni/genera-nomi-lavorazioni.mjs: non si corregge a mano.
 // Il nome di ogni lavorazione dal suo codice, dal master del gruppo
-// StandardAziendale\Lavorazioni.json versione 2026-12-09.1
-// (impronta del master 875d62c9c916c8dac261971a4f73d03e377de7479a1f62731f6cdaf303438df6; impronta del file letto 802e9d531667f1418bccb5f91a3bacfa9d5474ad37ededc20d4193c88f77012e).
-// 1286 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
-export const VERSIONE_MASTER = "2026-12-09.1";
+// StandardAziendale\Lavorazioni.json versione 2026-12-11.1
+// (impronta del master 90bba96f88b063102d3646355b713c6f2f878b6ed9be487794307564ec2d5609; impronta del file letto 3fbebc8655f40577a6ff8f2b5a7ea0be89a89c8a08d51c816392abd8be5f12f1).
+// 1304 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
+export const VERSIONE_MASTER = "2026-12-11.1";
 export const NOMI_LAVORAZIONI = Object.freeze({
   LAV00001: "Analisi materiale",
   LAV00002: "Consulenza ambientale",
@@ -1291,4 +1291,22 @@ export const NOMI_LAVORAZIONI = Object.freeze({
   LAV01284: "Fornitura travi in acciaio",
   LAV01285: "Manodopera impianto elettrico cantiere",
   LAV01286: "Collegamento fornitura elettrica di cantiere",
+  LAV01287: "Fornitura e posa sanitari bagno di cantiere",
+  LAV01288: "Posa condensa Pead DN90",
+  LAV01289: "Collegamento canaline di scolo terrazzo",
+  LAV01290: "Posa pozzetto o sifone di scarico con griglia",
+  LAV01291: "Posa tubazioni Pead DN110 per passaggio cavi Enel",
+  LAV01292: "Allacciamento lavatrice e asciugatrice",
+  LAV01293: "Linea di irrigazione giardini",
+  LAV01294: "Posa valvole di intercettazione calda e fredda",
+  LAV01295: "Posa sportelli cassette collettori",
+  LAV01296: "Posa miscelatore a incasso",
+  LAV01297: "Posa wc con cassetta a incasso",
+  LAV01298: "Posa termoarredi elettrici",
+  LAV01299: "Posa tubazioni di aerazione bagno cieco",
+  LAV01300: "Linea provvisoria per carico e collaudo colonne",
+  LAV01301: "Calottata di protezione in cemento sugli scarichi",
+  LAV01302: "Rottura massetto per passaggio scarichi",
+  LAV01303: "Ore in economia idraulico",
+  LAV01304: "Posa dorsale di cantiere e rubinetti di piano",
 });
