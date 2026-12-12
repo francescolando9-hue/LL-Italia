@@ -33,6 +33,20 @@
 // (SHA-256), con persona, scadenza, chi l'ha creato e, a parte, l'uso. L'uso si
 // segna con un inserimento che riesce una volta sola: due richieste insieme
 // con lo stesso invito non passano tutte e due.
+//
+// Il riscatto senza la chiave comune (dalla 0.66.0, correzione degli accessi
+// decisa da Francesco il 12/12/2026). Fino alla 0.65.x il link dell'invito
+// portava la chiave delle funzioni e il codice di accesso, uguali per tutti:
+// un link o un QR inoltrato o fotografato li consegnava a chiunque. Dalla
+// 0.66.0 il link porta solo il segreto dell'invito, l'indirizzo delle funzioni
+// e il nome; il dispositivo invitato chiama `riscatta` (funzione
+// `accesso-invito`, senza chiave della funzione: il segreto dell'invito è la
+// sola serratura) e chiave e codice li riceve qui, nella risposta di un
+// riscatto riuscito: richiesta firmata, invito valido, non usato, non scaduto.
+// `accetta` dalla funzione `accesso` (chiave e codice) resta, per le app di
+// prima. La chiave la legge la funzione dall'impostazione INVITO_CHIAVE_FUNZIONI
+// (`collegamento.chiave`): senza, il riscatto risponde 503 prima di consumare
+// l'invito.
 import crypto from 'node:crypto';
 import { tokenValido } from './regole.js';
 import {
@@ -55,8 +69,22 @@ const UFFICIO = /^[^\u0000-\u001f<>(),]{0,30}$/;
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 
-export function creaAccesso({ identita, token, ora = () => Date.now(), registra: registraLog = () => {} }) {
+// Il riscatto è senza chiave della funzione: chiunque lo raggiunge. Prima di
+// leggere una tabella si contano le richieste dell'ultimo minuto, per istanza;
+// oltre il tetto si risponde 429 senza toccare niente. Un invito vero si
+// riscatta una volta: il tetto non lo sente nessuno, e il segreto (32 byte
+// casuali) non si indovina a tentativi.
+export const RISCATTI_AL_MINUTO = 20;
+// Una risposta di riscatto andata persa (rete caduta dopo l'«ok»): lo stesso
+// dispositivo con lo stesso invito riceve di nuovo chiave e codice, per questo
+// tempo dall'uso. Nessun altro dispositivo.
+export const RIPETIZIONE_RISCATTO_MS = SCADENZA_INVITO_MS;
+
+export function creaAccesso({
+  identita, token, ora = () => Date.now(), registra: registraLog = () => {}, collegamento = { chiave: '' },
+}) {
   const adessoIso = () => new Date(ora()).toISOString();
+  const riscatti = [];
 
   const vistaDispositivo = (r, persone = new Map()) => ({
     dispositivo: r.impronta,
@@ -436,7 +464,54 @@ export function creaAccesso({ identita, token, ora = () => Date.now(), registra:
     return risposta(200, { esito: 'ok', soloRegistrati: p.acceso });
   }
 
+  // Chiave e codice per il dispositivo appena registrato (0.66.0).
+  const conCollegamento = r => ({ ...r, corpo: { ...r.corpo, collegamento: { chiave: collegamento.chiave, token } } });
+
   return {
+    // --- Il riscatto di un invito, senza chiave della funzione (dalla 0.66.0) ---
+    // Solo `accetta`. Niente codice nel corpo (il dispositivo non lo ha ancora):
+    // le serrature sono il segreto dell'invito e la firma del dispositivo, e il
+    // tetto di richieste al minuto. `chiamata.accesso` scrive nel log della
+    // funzione l'esito di ogni tentativo, mai il segreto.
+    async riscatta(d, chiamata = {}) {
+      const log = { registra: chiamata.registra || registraLog };
+      const scrivi = chiamata.accesso || (() => {});
+      const adesso = ora();
+      while (riscatti.length && adesso - riscatti[0] > 60 * 1000) riscatti.shift();
+      if (riscatti.length >= RISCATTI_AL_MINUTO) {
+        scrivi('riscatto troppi_tentativi');
+        return risposta(429, { esito: 'troppi_tentativi' });
+      }
+      riscatti.push(adesso);
+      const esito = await (async () => {
+        if (!d || typeof d !== 'object' || d.azione !== 'accetta') return risposta(400, { esito: 'payload_incompleto', campo: 'azione' });
+        const p = d.parametri && typeof d.parametri === 'object' ? d.parametri : {};
+        if (!INVITO.test(String(p.invito || ''))) return risposta(400, { esito: 'invito_non_valido' });
+        // Senza chiave o codice nelle impostazioni il dispositivo resterebbe
+        // registrato ma senza collegamento: ci si ferma PRIMA di consumare l'invito.
+        if (!collegamento || !collegamento.chiave || !token) return risposta(503, { esito: 'riscatto_non_configurato' });
+        const v = await identita.verifica(d, { nuovaChiave: true, log });
+        if (v.rifiuto) return v.rifiuto;
+        try {
+          const c = await identita.contestoDi(v.riga);
+          const r = await accetta(d, v.riga, v.spki, c);
+          if (r.corpo.esito === 'ok') return conCollegamento(r);
+          // Già registrato: chiave e codice di nuovo solo se è lo stesso
+          // dispositivo che ha usato questo invito, da poco (risposta persa).
+          if (r.corpo.esito === 'gia_abilitato') {
+            const uso = await identita.gestione.leggi('inviti-usati', improntaInvito(p.invito));
+            if (uso && uso.Dispositivo === d.impronta && ora() - Date.parse(uso.Usato) <= RIPETIZIONE_RISCATTO_MS) return conCollegamento(r);
+          }
+          return r;
+        } catch (e) {
+          log.registra('accesso_riscatta', e);
+          return risposta(500, { esito: 'errore_gestione' });
+        }
+      })();
+      scrivi(`riscatto ${esito.corpo.esito}${esito.corpo.collegamento ? ' con collegamento' : ''} dispositivo ${String((d && d.impronta) || '').slice(0, 8)}`);
+      return esito;
+    },
+
     async gestisci(d, chiamata = {}) {
       const log = { registra: chiamata.registra || registraLog };
       if (!d || !tokenValido(token, d.token)) return risposta(401, { esito: 'token_non_valido' });

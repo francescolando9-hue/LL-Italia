@@ -157,6 +157,11 @@ export const FRASI_ACCESSO = {
   invito_non_valido: 'L\'invito non è valido: fatti mandare di nuovo il link o il QR.',
   // Decisione di Francesco del 07/12/2026: la persona dell'invito è stata disattivata.
   invito_persona_disattivata: 'La persona non è più attiva: chiedi a Francesco.',
+  // Il riscatto senza chiave della funzione (dalla 0.66.0): testi da far
+  // vedere al Designer prima del rilascio.
+  troppi_tentativi: 'Troppe richieste in questo momento: riprova fra un minuto.',
+  riscatto_non_configurato: 'L\'invito non si può usare: il servizio non è ancora pronto, avvisa Francesco.',
+  collegamento_mancante: 'Il servizio non ha mandato il collegamento: riprova, e se si ripete avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
@@ -264,14 +269,35 @@ export async function chiamaAccesso(azione, parametri = {}, { server = null } = 
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoAccesso(server)) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
-  const { indirizzo, token } = indirizzoAccesso(server);
+  return richiestaFirmata(indirizzoAccesso(server), azione, parametri);
+}
+
+// Il riscatto di un invito (dalla 0.66.0): alla funzione `accesso-invito`
+// dell'indirizzo `base` delle funzioni (quello del link, fino a `…/api/`),
+// SENZA chiave della funzione e senza codice, che il dispositivo non ha
+// ancora. Risponde come `accetta`, e se è riuscito porta `collegamento`
+// ({ chiave, token }): la chiave delle funzioni e il codice di accesso.
+export async function riscattaInvito(base, parametri) {
+  if (!chiaveSupportata()) throw errore('chiave_non_supportata');
+  if (navigator.onLine === false) throw errore('rete');
+  let indirizzo;
+  try {
+    indirizzo = new URL('accesso-invito', base).toString();
+  } catch {
+    throw errore('invito_non_valido');
+  }
+  return richiestaFirmata({ indirizzo, token: undefined }, 'accetta', parametri);
+}
+
+// La richiesta firmata: `token` undefined non entra nel corpo (il riscatto).
+async function richiestaFirmata({ indirizzo, token }, azione, parametri) {
   // Chiedere la registrazione e accettare un invito (dalla 0.58.0) creano la
   // chiave se manca e la mandano al server.
   const nuova = azione === 'chiedi' || azione === 'accetta';
   const chiave = await chiaveTelefono({ crea: nuova });
   if (!chiave) throw errore('telefono_sconosciuto');
   const corpo = {
-    token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
+    ...(token === undefined ? {} : { token }), azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
   if (nuova) corpo.chiavePubblica = chiave.spki;
@@ -495,9 +521,12 @@ export function effettiRifiutoIdentita(esito, firmato) {
 // dal server, elenco delle notifiche, scadenza di un to do): una per caso. Il
 // server li manda anche con HTTP 401, quindi chi legge guarda l'esito PRIMA
 // dello stato, altrimenti li scambierebbe per il codice di accesso sbagliato.
-// `modulo_spento` arriva solo dove il server controlla il modulo (il to do).
+// `modulo_spento` arriva dove il server controlla il modulo: il to do e, dalla
+// 0.66.0, ogni lettura firmata (la risposta dice quale modulo: FRASI_MODULO_SPENTO).
 export const RIFIUTI_LETTURA = {
   modulo_spento: 'Le segnalazioni sono spente per te: chiedi a Francesco.',
+  // Dalla 0.66.0: un dispositivo registrato rilegge solo il SUO storico.
+  storico_di_altro_dispositivo: 'Lo storico di un altro dispositivo non si rilegge da qui: chiedi a Francesco.',
   // Dalla 0.59.0 corte e senza «(HTTP …)» a video (Designer, passaggio
   // GraficaPassaggioTesti0590DaApp202612081452Claude, §A2).
   solo_registrati: 'Serve un dispositivo registrato: registralo dalle impostazioni.',
@@ -510,8 +539,17 @@ export const RIFIUTI_LETTURA = {
 
 // La frase di un rifiuto dell'identità in una lettura, o '' se l'esito non lo
 // è; con gli effetti di `effettiRifiutoIdentita`.
-export function rifiutoLettura(esito, firmato = registrato()) {
+export function rifiutoLettura(esito, firmato = registrato(), modulo = '') {
   if (!Object.prototype.hasOwnProperty.call(RIFIUTI_LETTURA, esito)) return '';
   effettiRifiutoIdentita(esito, firmato);
+  if (esito === 'modulo_spento' && Object.prototype.hasOwnProperty.call(FRASI_MODULO_SPENTO, modulo)) return FRASI_MODULO_SPENTO[modulo];
   return RIFIUTI_LETTURA[esito];
 }
+
+// La lettura rifiutata perché la persona non ha quel modulo (dalla 0.66.0): la
+// frase dice quale. Testi da far vedere al Designer prima del rilascio.
+export const FRASI_MODULO_SPENTO = {
+  segnalazioni: RIFIUTI_LETTURA.modulo_spento,
+  bolle: 'Le bolle sono spente per te: chiedi a Francesco.',
+  foto: 'Le foto di cantiere sono spente per te: chiedi a Francesco.',
+};

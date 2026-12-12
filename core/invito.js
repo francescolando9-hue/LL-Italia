@@ -8,23 +8,29 @@
 // lascia) il nome del dispositivo e tocca «Registra»: si registra già abilitato
 // a nome della persona, senza passare dalle «Richieste in attesa».
 //
-// Il link: `…#/invito?i=…&f=…&q=…&t=…&n=…`
+// Il link: `…#/invito?i=…&f=…&n=…`
 //   i  il segreto dell'invito (43 caratteri base64url);
 //   f  l'indirizzo delle funzioni fino a `…/` (quello dell'elenco delle
 //      segnalazioni senza `segnalazioni-elenco`);
-//   q  la parte dopo `?` di quell'indirizzo (la chiave della funzione);
-//   t  il codice di accesso dell'app (lo stesso delle segnalazioni);
 //   n  il nome della persona, per scriverlo sulla pagina prima di chiedere.
 // Tutto nell'hash, che il browser non manda a GitHub Pages; alla funzione il
 // segreto va nel CORPO della richiesta firmata, mai nell'indirizzo. Nessun URL
 // dei flow: Bolle e Foto passano dai ponti delle funzioni (0.58.0).
+//
+// Dalla 0.66.0 (correzione degli accessi, Francesco 12/12/2026) il link NON
+// porta più la chiave delle funzioni (`q`) né il codice di accesso (`t`), che
+// sono uguali per tutti: un link o un QR inoltrato li consegnava a chiunque.
+// Il dispositivo invitato li riceve dalla funzione `accesso-invito`, nella
+// risposta di un riscatto riuscito (core/accesso.js, riscattaInvito). Un link
+// fatto da un'app di prima, con `q` e `t`, si legge ancora: quei due si
+// ignorano.
 //
 // Grafica e testi: ritorno del Designer del 07/12/2026 19:44.
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
 import { accessoServer } from './storico-server.js';
 import {
-  registrato, statoAccesso, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, FRASI_ACCESSO, tipoDispositivo,
+  registrato, statoAccesso, riscattaInvito, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, FRASI_ACCESSO, tipoDispositivo,
 } from './accesso.js';
 import { chiaveSupportata } from './chiave-telefono.js';
 import { nascondiTecnico } from './tecnico.js';
@@ -66,28 +72,36 @@ export function linkInvito(segreto, persona) {
   // `/`, `:` e `=` restano in chiaro: sono leciti in un valore e ogni carattere
   // in meno fa il QR più piccolo. URLSearchParams li rilegge uguali.
   const val = s => encodeURIComponent(String(s || '')).replace(/%2F/gi, '/').replace(/%3A/gi, ':').replace(/%3D/gi, '=');
-  const parti = { i: segreto, f, q: u.search.replace(/^\?/, ''), t: a.token, n: persona };
+  // Niente chiave della funzione né codice di accesso (dalla 0.66.0).
+  const parti = { i: segreto, f, n: persona };
   return `${location.origin}${location.pathname}${ROTTA_INVITO}?${Object.entries(parti).map(([k, v]) => `${k}=${val(v)}`).join('&')}`;
 }
 
-// I dati di un link d'invito, o null se non bastano.
+// I dati di un link d'invito, o null se non bastano. `q` e `t` dei link fatti
+// dalle app di prima della 0.66.0 non si leggono: chiave e codice arrivano
+// dal riscatto.
 export function leggiLinkInvito(parametri) {
   const segreto = parametri.get('i') || '';
   const f = parametri.get('f') || '';
-  const q = parametri.get('q') || '';
-  const token = parametri.get('t') || '';
-  if (!SEGRETO.test(segreto) || !f || !token) return null;
-  let elenco;
-  let segnalazioni;
+  if (!SEGRETO.test(segreto) || !f) return null;
+  let base;
   try {
-    const base = new URL(f);
+    base = new URL(f);
     if (!['https:', 'http:'].includes(base.protocol) || !base.pathname.endsWith('/') || base.search || base.hash) return null;
-    elenco = new URL(`segnalazioni-elenco${q ? `?${q}` : ''}`, base).toString();
-    segnalazioni = new URL(`segnalazioni${q ? `?${q}` : ''}`, base).toString();
   } catch {
     return null;
   }
-  return { segreto, elenco, segnalazioni, token, persona: (parametri.get('n') || '').slice(0, 60) };
+  return { segreto, base: base.toString(), persona: (parametri.get('n') || '').slice(0, 60) };
+}
+
+// Gli indirizzi delle segnalazioni dopo il riscatto: quelli di sempre, con la
+// chiave della funzione ricevuta dal server (`?code=`, come i telefoni di prima).
+export function indirizziDaRiscatto(base, chiave) {
+  const q = `code=${encodeURIComponent(chiave)}`;
+  return {
+    elenco: new URL(`segnalazioni-elenco?${q}`, base).toString(),
+    segnalazioni: new URL(`segnalazioni?${q}`, base).toString(),
+  };
 }
 
 // --- Gli inviti creati qui (per il gestionale) ----------------------------------
@@ -138,7 +152,8 @@ export async function disegnaQrInvito(contenitore, link) {
 function leggiRicevuto() {
   try {
     const r = JSON.parse(sessionStorage.getItem(CHIAVE_RICEVUTO));
-    return r && SEGRETO.test(String(r.segreto || '')) ? r : null;
+    // `base` dalla 0.66.0: un invito letto da un'app di prima non serve più.
+    return r && SEGRETO.test(String(r.segreto || '')) && typeof r.base === 'string' ? r : null;
   } catch {
     return null;
   }
@@ -200,7 +215,7 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
   // (revisore: come il link di configurazione, che mostra il dominio).
   const ora = accessoServer();
   const host = u => { try { return new URL(u).host; } catch { return ''; } };
-  const altro = ora && host(ora.indirizzo) !== host(dati.elenco) ? host(dati.elenco) : '';
+  const altro = ora && host(ora.indirizzo) !== host(dati.base) ? host(dati.base) : '';
   const tipo = tipoDispositivo() === 'pc' ? 'PC' : 'Telefono';
   const proposto = (dati.persona ? `${tipo} di ${dati.persona}` : tipo).slice(0, 40);
   el.innerHTML = `
@@ -226,11 +241,24 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     registra.disabled = true;
     esito.innerHTML = '';
     let r;
+    let indirizzi = null;
     try {
       const { idDispositivo } = await import('./dispositivo.js');
       // Al server del link, senza salvarlo: si salva solo se risponde bene.
-      r = await chiamaAccesso('accetta', { invito: dati.segreto, nome: nome.value.trim(), tipo: tipoDispositivo(), idDispositivo: await idDispositivo() },
-        { server: { indirizzo: dati.elenco, token: dati.token } });
+      // Dalla 0.66.0 alla funzione senza chiave, che nella risposta di un
+      // riscatto riuscito manda chiave delle funzioni e codice di accesso.
+      r = await riscattaInvito(dati.base, { invito: dati.segreto, nome: nome.value.trim(), tipo: tipoDispositivo(), idDispositivo: await idDispositivo() });
+      const c = r.collegamento;
+      if (c && typeof c.chiave === 'string' && c.chiave && typeof c.token === 'string' && c.token) {
+        indirizzi = { ...indirizziDaRiscatto(dati.base, c.chiave), token: c.token };
+      } else if (!(r.esito === 'gia_abilitato' && accessoServer())) {
+        // Registrato ma senza collegamento: lo dice (riprovando, lo stesso
+        // dispositivo con lo stesso invito lo riceve). Già registrato e già
+        // collegato: non serve.
+        const e = new Error('collegamento_mancante');
+        e.caso = 'collegamento_mancante';
+        throw e;
+      }
     } catch (e) {
       if (CASI_FINALI[e.caso]) {
         dimenticaRicevuto();
@@ -247,13 +275,15 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
     // L'indirizzo delle funzioni, come da un QR di configurazione delle
     // segnalazioni: serve, da adesso, per l'identità e i ponti di Bolle e Foto.
     const s = moduli.find(m => m.configurazione && m.configurazione.chiave === 's');
-    if (s) s.configurazione.applica({ endpoint: dati.segnalazioni, token: dati.token, secondo: dati.elenco });
+    if (s && indirizzi) s.configurazione.applica({ endpoint: indirizzi.segnalazioni, token: indirizzi.token, secondo: indirizzi.elenco });
     salvaStatoAccesso({
       chiesto: true, controllatoIl: '', dispositivo: { nome: r.nome || nome.value.trim(), tipo: tipoDispositivo(), abilitato: new Date().toISOString() },
     });
     await aggiornaAccesso().catch(() => null);
     window.dispatchEvent(new CustomEvent('llitalia:accesso'));
-    if (r.esito === 'gia_abilitato') {
+    // Già registrato col collegamento ricevuto adesso: è la ripresa di un
+    // riscatto la cui risposta era andata persa (0.66.0), quindi «Fatto».
+    if (r.esito === 'gia_abilitato' && !indirizzi) {
       disegnaCaso(el, 'avviso-info', FRASI_INVITO.gia_registrato.replace('{persona}', () => r.persona || ''), 'invito-caso');
       return;
     }

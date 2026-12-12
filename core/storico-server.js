@@ -104,7 +104,7 @@ export async function leggiInviiDalServer(tipo) {
     corpo = null;
   }
   // Un rifiuto dell'identità (dalla 0.57.0) arriva anche con HTTP 401: prima del codice di accesso.
-  const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito) : '';
+  const identita = !risposta.ok && corpo ? rifiutoLettura(corpo.esito, undefined, corpo.modulo) : '';
   // Senza «(HTTP …)» a video dalla 0.59.0: il caso sta in `e.caso`.
   if (identita) throw errore(corpo.esito, identita);
   // C19: il codice tecnico nel title e in console, non a video (core/tecnico.js).
