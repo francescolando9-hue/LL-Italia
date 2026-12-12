@@ -757,7 +757,7 @@ module.exports = {
       const voci = await pagina.$$eval('#unita option', o => o.filter(e => e.value).map(e => e.value));
       registro.controlla('50 voci: 49 alloggi e «Tutti»', voci.length === 50 && voci[49] === 'Tutti', `${voci.length} · ${voci.slice(-2).join(' ')}`);
       const alloggi = voci.slice(0, 49);
-      registro.controlla('al piano terra 0A, 0C e 0D, non più 0B', ['0A', '0C', '0D'].every(u => alloggi.includes(u)) && !alloggi.includes('0B'));
+      registro.controlla('al piano terra 0A, 0B e 0C, non più 0D', ['0A', '0B', '0C'].every(u => alloggi.includes(u)) && !alloggi.includes('0D'));
       registro.controlla('al dodicesimo 12A e 12B, non più 12C né 12D',
         alloggi.includes('12A') && alloggi.includes('12B') && !alloggi.includes('12C') && !alloggi.includes('12D'));
     });

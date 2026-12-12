@@ -145,8 +145,8 @@ module.exports = {
     // `VERSIONE_MASTER` e `IMPRONTA_MASTER`, l'impronta calcolata dal file
     // del master e non dall'app — altrimenti il controllo confronterebbe
     // l'app con se stessa.
-    const VERSIONE_MASTER = '202611241225';
-    const IMPRONTA_MASTER = '1f6be01ce1701d4589a45ea0d01dc7e8c4d835247b1d684109c0292ab3d25645';
+    const VERSIONE_MASTER = '202612121552';
+    const IMPRONTA_MASTER = '9fd7cf4a89481eeb501cab67279c0dabd4978a155950a5f490267c46e02a40b7';
     registro.titolo('L’anagrafica è la copia esatta del master');
     const copia = await pagina.evaluate(async () => {
       const ana = await import('./core/anagrafica.js');
@@ -301,9 +301,10 @@ module.exports = {
     registro.controlla('nessuna unità sul Tetto',
       Object.values(numeri.edifici).every(e => e.unitaSulTetto === 0),
       'il Tetto è un piano a sé, non una parte comune e non un alloggio');
-    // SNZ2.2: dalla 0.45.0 (master 202611241225) 49 alloggi (erano 51): il piano 0 ha
-    // 0A, 0C e 0D (non più 0A, 0B e 0C) e il 12 ha 12A e 12B (non più anche 12C e 12D).
-    registro.controlla('unità: MAR 15, MNG 16, SNZ2.2 49 (master 202611241225)',
+    // SNZ2.2: dalla 0.45.0 (master 202611241225) 49 alloggi (erano 51): il 12 ha 12A e 12B
+    // (non più anche 12C e 12D). Dalla 0.65.5 (master 202612121552, decisione del 12/12/2026)
+    // il piano 0 ha 0A, 0B e 0C (dalla 0.45.0 aveva 0A, 0C e 0D); il totale resta 49.
+    registro.controlla('unità: MAR 15, MNG 16, SNZ2.2 49 (master 202612121552)',
       numeri.edifici.MAR.unita === 15 && numeri.edifici.MNG.unita === 16 && numeri.edifici['SNZ2.2'].unita === 49,
       `SNZ2.2 ${numeri.edifici['SNZ2.2'].unita}`);
     // Anagrafica decisa da Francesco il 20/11/2026 (Excel del 20/11 alle 20:56):
