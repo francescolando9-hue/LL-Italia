@@ -1,9 +1,9 @@
 // GENERATO da strumenti/lavorazioni/genera-nomi-lavorazioni.mjs: non si corregge a mano.
 // Il nome di ogni lavorazione dal suo codice, dal master del gruppo
-// StandardAziendale\Lavorazioni.json versione 2026-12-12.1
-// (impronta del master 352357deae123eee903ad5d69273d072b014c5e36e5a7fa2531276c85ac7a296; impronta del file letto 16aa7adc1b4724a34e2d964aae3eec09c1b5bf812f485af494c99f228e316144).
-// 1334 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
-export const VERSIONE_MASTER = "2026-12-12.1";
+// StandardAziendale\Lavorazioni.json versione 2026-12-12.2
+// (impronta del master c52f01435ef7c550d7e5031c1a475029e26d4101f88b3820b973987e53c91cc6; impronta del file letto 83df8b243e5b31d6099f97e2179c003aa637b08cd07d17ba64246cfe787e6333).
+// 1335 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
+export const VERSIONE_MASTER = "2026-12-12.2";
 export const NOMI_LAVORAZIONI = Object.freeze({
   LAV00001: "Analisi materiale",
   LAV00002: "Consulenza ambientale",
@@ -1339,4 +1339,5 @@ export const NOMI_LAVORAZIONI = Object.freeze({
   LAV01332: "Fpo sirena antifurto",
   LAV01333: "Fpo tastiera antifurto",
   LAV01334: "Fpo telecomandi antifurto",
+  LAV01335: "Ore in economia elettricista",
 });
