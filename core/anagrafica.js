@@ -89,7 +89,7 @@
 import { FASI, FASI_ESCLUSE_DALLE_APP, etichettaFase } from './fasi.js';
 
 export const ANAGRAFICA = {
-  versione: '202611241225',
+  versione: '202612121552',
   prospettiStandard: ['Nord', 'Sud', 'Est', 'Ovest'],
   // 'O' = obbligatorio, il selettore compare e senza la scelta non si invia.
   // 'D' = derivato: non si chiede, si ricava dalla mappa e si manda comunque.
@@ -249,7 +249,7 @@ export const ANAGRAFICA = {
       ],
       unita: {
         'P-1': [],
-        P0:    ['0A', '0C', '0D'],
+        P0:    ['0A', '0B', '0C'],
         P1:    ['1A', '1B', '1C', '1D'],
         P2:    ['2A', '2B', '2C', '2D'],
         P3:    ['3A', '3B', '3C', '3D'],
