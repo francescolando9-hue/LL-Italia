@@ -13,6 +13,7 @@
 // Due serrature, come per i flow: la chiave della funzione nell'indirizzo
 // (`?code=`, authLevel 'function') e il codice di accesso nel corpo
 // (`token`), che sta nelle impostazioni dell'app come TOKEN_SEGNALAZIONI.
+// Unica eccezione, dalla 0.66.0: `accesso-invito`, senza chiave (più sotto).
 // Il CORS lo fa la piattaforma (lo imposta lo script iniziale).
 import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
@@ -492,6 +493,18 @@ app.http('decisioni', {
 // Stesso indirizzo delle altre con `accesso` al posto di `segnalazioni-elenco`,
 // stessa chiave (`?code=`) e stesso codice: niente da rifare sui telefoni.
 let accessoFunzione = null;
+// INVITO_CHIAVE_FUNZIONI (dalla 0.66.0): la chiave della funzione che i
+// dispositivi usano (`?code=`), consegnata da `accesso-invito` al dispositivo
+// che riscatta un invito. La scrive Francesco con
+// `node funzioni/strumenti/imposta-chiave-invito.js`, che la legge da Azure.
+const accessoVero = () => {
+  if (!accessoFunzione) {
+    accessoFunzione = creaAccesso({
+      identita: identitaVera(), token: process.env.TOKEN_SEGNALAZIONI, collegamento: { chiave: process.env.INVITO_CHIAVE_FUNZIONI || '' },
+    });
+  }
+  return accessoFunzione;
+};
 app.http('accesso', {
   methods: ['POST'],
   authLevel: 'function',
@@ -500,10 +513,35 @@ app.http('accesso', {
     const dati = await corpoJson(richiesta);
     let esito;
     try {
-      if (!accessoFunzione) accessoFunzione = creaAccesso({ identita: identitaVera(), token: process.env.TOKEN_SEGNALAZIONI });
-      esito = await accessoFunzione.gestisci(dati, { registra: (passo, e) => contesto.error(`accesso ${passo}: ${e && e.message}`) });
+      esito = await accessoVero().gestisci(dati, { registra: (passo, e) => contesto.error(`accesso ${passo}: ${e && e.message}`) });
     } catch (e) {
       contesto.error(`accesso avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Riscatto di un invito (dalla 0.66.0) -------------------------------------------
+// La sola funzione SENZA chiave (`anonymous`): il link dell'invito non porta più
+// la chiave delle funzioni né il codice di accesso. Fa una cosa sola, `accetta`
+// con il segreto dell'invito nel corpo firmato (src/accesso.js, `riscatta`), e
+// nella risposta di un riscatto riuscito consegna chiave e codice. Ogni
+// tentativo va nel log della funzione, senza il segreto.
+app.http('accesso-invito', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'accesso-invito',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await accessoVero().riscatta(dati, {
+        registra: (passo, e) => contesto.error(`accesso-invito ${passo}: ${e && e.message}`),
+        accesso: testo => contesto.log(`accesso-invito ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`accesso-invito avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
