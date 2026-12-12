@@ -1,9 +1,9 @@
 // GENERATO da strumenti/lavorazioni/genera-nomi-lavorazioni.mjs: non si corregge a mano.
 // Il nome di ogni lavorazione dal suo codice, dal master del gruppo
-// StandardAziendale\Lavorazioni.json versione 2026-12-11.1
-// (impronta del master 90bba96f88b063102d3646355b713c6f2f878b6ed9be487794307564ec2d5609; impronta del file letto 3fbebc8655f40577a6ff8f2b5a7ea0be89a89c8a08d51c816392abd8be5f12f1).
-// 1304 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
-export const VERSIONE_MASTER = "2026-12-11.1";
+// StandardAziendale\Lavorazioni.json versione 2026-12-12.1
+// (impronta del master 352357deae123eee903ad5d69273d072b014c5e36e5a7fa2531276c85ac7a296; impronta del file letto 16aa7adc1b4724a34e2d964aae3eec09c1b5bf812f485af494c99f228e316144).
+// 1334 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
+export const VERSIONE_MASTER = "2026-12-12.1";
 export const NOMI_LAVORAZIONI = Object.freeze({
   LAV00001: "Analisi materiale",
   LAV00002: "Consulenza ambientale",
@@ -1309,4 +1309,34 @@ export const NOMI_LAVORAZIONI = Object.freeze({
   LAV01302: "Rottura massetto per passaggio scarichi",
   LAV01303: "Ore in economia idraulico",
   LAV01304: "Posa dorsale di cantiere e rubinetti di piano",
+  LAV01305: "Posa box doccia",
+  LAV01306: "Posa bagno turco",
+  LAV01307: "Posa sanitrit con linea di scarico",
+  LAV01308: "Variante circuito riscaldamento per termoarredo idronico",
+  LAV01309: "Posa attacco idraulico boiler a pdc",
+  LAV01310: "Fpo prese speciali (connesse, domotiche, USB-C)",
+  LAV01311: "Fpo teleruttore o differenziale quadro PdC",
+  LAV01312: "Fpo linea alimentazione sauna o bagno turco",
+  LAV01313: "Predisposizione scatola impianti cucina",
+  LAV01314: "Fpo tubazioni dorsali alloggi DN32",
+  LAV01315: "Fpo tubazioni dorsali PdC DN32",
+  LAV01316: "Fpo tubazioni dorsale TV DN32",
+  LAV01317: "Fpo tubazioni dorsale citofono DN32",
+  LAV01318: "Fpo dorsali luci alloggi 2x2,5 mmq",
+  LAV01319: "Fpo dorsale PdC e FM alloggi 5x25 mmq",
+  LAV01320: "Posa quadretto IRETI centrale termica",
+  LAV01321: "Fpo sensori movimento box",
+  LAV01322: "Fpo lampada di sicurezza locale rifiuti e bici",
+  LAV01323: "Fpo tubi punti luce e prese locale rifiuti",
+  LAV01324: "Fornitura striscia led",
+  LAV01325: "Posa striscia led",
+  LAV01326: "Fpo trasformatore 24V per strisce led",
+  LAV01327: "Fpo differenziali e scaricatori quadri parti comuni",
+  LAV01328: "Fpo cavo fibra alloggio-box",
+  LAV01329: "Fpo alimentazione elettrica VMC",
+  LAV01330: "Fpo modulo IP o scheda wi-fi antifurto",
+  LAV01331: "Fpo router antifurto",
+  LAV01332: "Fpo sirena antifurto",
+  LAV01333: "Fpo tastiera antifurto",
+  LAV01334: "Fpo telecomandi antifurto",
 });
