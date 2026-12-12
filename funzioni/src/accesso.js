@@ -76,9 +76,15 @@ const risposta = (stato, corpo) => ({ stato, corpo });
 // casuali) non si indovina a tentativi.
 export const RISCATTI_AL_MINUTO = 20;
 // Una risposta di riscatto andata persa (rete caduta dopo l'«ok»): lo stesso
-// dispositivo con lo stesso invito riceve di nuovo chiave e codice, per questo
-// tempo dall'uso. Nessun altro dispositivo.
-export const RIPETIZIONE_RISCATTO_MS = SCADENZA_INVITO_MS;
+// dispositivo con lo stesso invito riceve di nuovo chiave e codice, SENZA
+// limite di tempo (rilettura della 0.66.0, punto 3). Con un limite, un telefono
+// che riprova dopo resterebbe registrato ma senza collegamento, con «riprova»
+// all'infinito. Il rischio non cresce: «lo stesso dispositivo» è l'impronta
+// della chiave di firma che ha usato l'invito (riga `inviti-usati`), e la
+// richiesta deve essere firmata da quella chiave; serve inoltre che sia ancora
+// registrato (`gia_abilitato`), quindi un dispositivo revocato non li riceve
+// più. Chiave e codice sono quelli che quel dispositivo ha già diritto di
+// avere. Un altro dispositivo, anche con il link, non li riceve mai.
 
 export function creaAccesso({
   identita, token, ora = () => Date.now(), registra: registraLog = () => {}, collegamento = { chiave: '' },
@@ -497,10 +503,11 @@ export function creaAccesso({
           const r = await accetta(d, v.riga, v.spki, c);
           if (r.corpo.esito === 'ok') return conCollegamento(r);
           // Già registrato: chiave e codice di nuovo solo se è lo stesso
-          // dispositivo che ha usato questo invito, da poco (risposta persa).
+          // dispositivo che ha usato questo invito (risposta persa), in
+          // qualunque momento: vedi il commento sotto RISCATTI_AL_MINUTO.
           if (r.corpo.esito === 'gia_abilitato') {
             const uso = await identita.gestione.leggi('inviti-usati', improntaInvito(p.invito));
-            if (uso && uso.Dispositivo === d.impronta && ora() - Date.parse(uso.Usato) <= RIPETIZIONE_RISCATTO_MS) return conCollegamento(r);
+            if (uso && uso.Dispositivo === d.impronta) return conCollegamento(r);
           }
           return r;
         } catch (e) {

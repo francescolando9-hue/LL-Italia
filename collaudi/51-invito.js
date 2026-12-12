@@ -37,12 +37,23 @@
 //     quella del link;
 // 10  funzioni senza la chiave nelle impostazioni: «L'invito non si può usare…»
 //     sotto «Registra», N10 non registrato e nessuna configurazione salvata.
+//
+// Rilettura della 0.66.0, punti 3 e 4. PREVISIONE, scritta prima di girarlo:
+// 11  il server consegna una chiave che «Azure» rifiuta (401 senza JSON): dopo
+//     il riscatto la lettura di prova (`stato`) cade, sotto «Registra» compare
+//     «Il collegamento non funziona: avvisa Francesco.» e sul dispositivo non
+//     si salva niente; N11 è però registrato sul server. Rimessa la chiave
+//     giusta, N11 riprova con lo stesso invito: il server gli rimanda il
+//     collegamento (è lui che l'ha usato) e la pagina dice «Fatto».
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 const { leggiQrDalloSchermo } = require('./qr-lettore');
 
 const TOKEN = 'LLI-SEGN-collaudo-0580';
+// Caso 11: una chiave delle funzioni che «Azure» rifiuta.
+const CHIAVE_ROTTA = 'chiave-ROTTA-collaudo-0660';
+const CHIAVE_ROTTA_PEZZO = 'ROTTA-collaudo';
 // Un indirizzo di flow inventato, riconoscibile: non deve finire nel link.
 const FLOW_BOLLE = 'https://flow-finto.invalid/bolle-0580?sig=SEGRETO-DEL-FLOW-0580';
 
@@ -101,6 +112,8 @@ module.exports = {
     const accesso = creaAccesso({ identita, token: TOKEN, collegamento });
     const riscatti = [];
     flow.stato.risposte = async (dati, _n, url) => {
+      // Azure davanti alle funzioni: la chiave rotta del caso 11 → 401 senza JSON.
+      if (new URL(url, 'http://x').searchParams.get('code') === CHIAVE_ROTTA) return { stato: 401, corpo: '' };
       if (url.startsWith('/accesso-invito')) { riscatti.push({ url, token: dati && dati.token }); return accesso.riscatta(dati); }
       if (url.startsWith('/accesso')) return accesso.gestisci(dati);
       if (url.startsWith('/segnalazioni-ricevitore')) return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
@@ -382,6 +395,33 @@ module.exports = {
     await N10.pagina.click('#invito-registra');
     await N10.pagina.waitForSelector('#reg-fatto, #invito-caso', { timeout: 15000 });
     registro.controlla('configurata la chiave, lo stesso invito registra N10', /Fatto/.test(await testo(N10.pagina, '#reg-fatto')), await testo(N10.pagina, '#vista'));
+
+    // --- 11 Collegamento consegnato ma rifiutato (rilettura 0.66.0, punti 3 e 4) ------
+    registro.titolo('11 Chiave consegnata che le funzioni rifiutano: lo dice e non salva; riprovando, il collegamento torna');
+    const conChiaveRotta = await nuovoInvito();
+    collegamento.chiave = CHIAVE_ROTTA;
+    const N11 = segui(await nuovo(browser));
+    await apriLink(N11, conChiaveRotta.link);
+    await registra(N11);
+    const err11 = await testo(N11.pagina, '#invito-errore');
+    const caso11 = await N11.pagina.$eval('#invito-errore', e => e.dataset.caso).catch(() => '');
+    registro.controlla('«Il collegamento non funziona: avvisa Francesco.» sotto «Registra», in rosso',
+      err11 === 'Il collegamento non funziona: avvisa Francesco.' && caso11 === 'collegamento_rotto' && /avviso-errore/.test(await classi(N11.pagina, '#invito-errore'))
+      && Boolean(await N11.pagina.$('#invito-registra')), `${err11} · ${caso11}`);
+    registro.controlla('N11: nessuna configurazione salvata (la chiave rotta non resta sul dispositivo)',
+      await N11.pagina.evaluate(() => localStorage.getItem('llitalia.segnalazioni')) === null
+      && !(await N11.pagina.evaluate(() => JSON.stringify(localStorage))).includes(CHIAVE_ROTTA_PEZZO));
+    registro.controlla('N11 registrato sul server (invito usato da lui)',
+      ((await gestione.leggi('inviti-usati', conChiaveRotta.id)) || {}).Dispositivo === await N11.pagina.evaluate(async () => (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta));
+    // Francesco rimette la chiave giusta; N11 riprova con lo stesso invito, già
+    // usato da lui: il server gli rimanda il collegamento (punto 3).
+    collegamento.chiave = 'chiave-funzioni-collaudo-0660';
+    await N11.pagina.click('#invito-registra');
+    await N11.pagina.waitForSelector('#reg-fatto, #invito-caso', { timeout: 15000 });
+    const segnN11 = await N11.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
+    registro.controlla('riprovando: «Fatto», salvati la chiave giusta e il codice',
+      /Fatto/.test(await testo(N11.pagina, '#reg-fatto')) && segnN11.endpointElenco && new URL(segnN11.endpointElenco).searchParams.get('code') === collegamento.chiave && segnN11.token === TOKEN,
+      await testo(N11.pagina, '#vista'));
 
     // --- 6 Già registrato -----------------------------------------------------------
     registro.titolo('6 N, già registrato, apre un invito nuovo');

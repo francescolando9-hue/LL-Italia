@@ -30,7 +30,7 @@ import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
 import { accessoServer } from './storico-server.js';
 import {
-  registrato, statoAccesso, riscattaInvito, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, FRASI_ACCESSO, tipoDispositivo,
+  registrato, statoAccesso, riscattaInvito, chiamaAccesso, salvaStatoAccesso, aggiornaAccesso, avvisoBreve, tecnicoAccesso, FRASI_ACCESSO, tipoDispositivo,
 } from './accesso.js';
 import { chiaveSupportata } from './chiave-telefono.js';
 import { nascondiTecnico } from './tecnico.js';
@@ -186,6 +186,19 @@ const CASI_FINALI = {
   invito_persona_disattivata: 'avviso-attenzione',
 };
 
+// La prova del collegamento ricevuto col riscatto (rilettura della 0.66.0,
+// punto 4): una lettura firmata leggera (`stato`, la stessa del ricontrollo)
+// con la chiave e il codice appena arrivati, PRIMA di salvarli. Questi due
+// rifiuti dicono che il collegamento è rotto (chiave delle funzioni rifiutata
+// da Azure, codice rifiutato dalla funzione): la configurazione non si tocca e
+// la pagina lo dice. Ogni altro errore (rete, tempo) non dice niente del
+// collegamento: si salva come prima e il ricontrollo farà il resto.
+export const COLLEGAMENTO_ROTTO = ['chiave_funzione_rifiutata', 'token_non_valido'];
+function avvisoCollegamentoRotto(errore) {
+  const tecnico = tecnicoAccesso(errore).replace(/[^\w ,.]/g, '');
+  return `<p class="avviso avviso-errore" id="invito-errore" data-caso="collegamento_rotto" data-tecnico="${tecnico}" title="${tecnico}">${h(nascondiTecnico(FRASI_ACCESSO.collegamento_rotto, tecnico))}</p>`;
+}
+
 export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
   assicuraStileIdentita();
   let dati = null;
@@ -270,6 +283,19 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
         : avvisoBreve('Non registrato: ', e, 'invito-errore');
       aggiornaTasto();
       return;
+    }
+    if (indirizzi) {
+      try {
+        await chiamaAccesso('stato', {}, { server: { indirizzo: indirizzi.elenco, token: indirizzi.token } });
+      } catch (e) {
+        if (COLLEGAMENTO_ROTTO.includes(e.caso)) {
+          // L'invito resta nella scheda: riprovando, lo stesso dispositivo
+          // riceve di nuovo il collegamento (funzioni/src/accesso.js).
+          esito.innerHTML = avvisoCollegamentoRotto(e);
+          aggiornaTasto();
+          return;
+        }
+      }
     }
     dimenticaRicevuto();
     // L'indirizzo delle funzioni, come da un QR di configurazione delle

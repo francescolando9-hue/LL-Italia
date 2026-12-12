@@ -25,7 +25,8 @@
 //      codice; un secondo dispositivo con lo stesso invito → 409 `invito_usato`
 //      SENZA collegamento; scaduto → 410 senza collegamento; inventato → 404;
 //      lo stesso dispositivo che ripete (risposta persa) → 200 `gia_abilitato`
-//      CON collegamento entro 15 minuti, senza dopo 16; impostazione della
+//      CON collegamento, anche dopo 16 minuti e dopo un giorno (rilettura,
+//      punto 3: nessun limite di tempo); impostazione della
 //      chiave assente → 503 `riscatto_non_configurato` e l'invito NON è
 //      consumato (dopo, configurato, lo stesso invito passa); firma sbagliata →
 //      401 `firma_non_valida`; un'azione diversa da `accetta` → 400; oltre 20
@@ -213,7 +214,7 @@ test('(b) ogni lettura firmata controlla il modulo; lo storico solo del proprio 
   assert.deepEqual([sf.stato, sf.corpo.righe.length], [200, 1], JSON.stringify(sf.corpo));
 });
 
-test('(c) riscatto senza chiave né codice: collegamento solo con invito valido, una volta, entro 15 minuti', async () => {
+test('(c) riscatto senza chiave né codice: collegamento solo con invito valido, una volta, ripetibile dallo stesso dispositivo', async () => {
   const env = await ambiente();
   const mario = await env.persona('Mario Rossi', ['bolle', 'foto'], ['firma']);
   const invita = async () => (await env.fai(env.F, 'invita', { persona: mario })).corpo;
@@ -231,13 +232,19 @@ test('(c) riscatto senza chiave né codice: collegamento solo con invito valido,
   const due = await env.riscatta(N2, parametri(N2, i.invito));
   assert.deepEqual([due.stato, due.corpo.esito, due.corpo.collegamento], [409, 'invito_usato', undefined]);
 
-  // Risposta persa: lo stesso dispositivo ripete entro 15 minuti → di nuovo.
+  // Risposta persa: lo stesso dispositivo ripete → di nuovo, senza limite di tempo.
   orologio += 5 * 60 * 1000;
   const ripete = await env.riscatta(N, parametri(N, i.invito));
   assert.deepEqual([ripete.stato, ripete.corpo.esito, ripete.corpo.collegamento], [200, 'gia_abilitato', { chiave: CHIAVE, token: TOKEN }]);
   orologio += 11 * 60 * 1000;
   const tardi = await env.riscatta(N, parametri(N, i.invito));
-  assert.deepEqual([tardi.stato, tardi.corpo.esito, tardi.corpo.collegamento], [200, 'gia_abilitato', undefined]);
+  assert.deepEqual([tardi.stato, tardi.corpo.esito, tardi.corpo.collegamento], [200, 'gia_abilitato', { chiave: CHIAVE, token: TOKEN }]);
+  orologio += 24 * 60 * 60 * 1000;
+  const giorno = await env.riscatta(N, parametri(N, i.invito));
+  assert.deepEqual([giorno.stato, giorno.corpo.esito, giorno.corpo.collegamento], [200, 'gia_abilitato', { chiave: CHIAVE, token: TOKEN }]);
+  // L'altro dispositivo, anche dopo, con lo stesso invito: niente.
+  const dueTardi = await env.riscatta(N2, parametri(N2, i.invito));
+  assert.deepEqual([dueTardi.stato, dueTardi.corpo.esito, dueTardi.corpo.collegamento], [409, 'invito_usato', undefined]);
 
   // Un altro dispositivo registrato che usa un invito non suo: niente.
   const j = await invita();

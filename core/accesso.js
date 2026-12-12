@@ -162,6 +162,9 @@ export const FRASI_ACCESSO = {
   troppi_tentativi: 'Troppe richieste in questo momento: riprova fra un minuto.',
   riscatto_non_configurato: 'L\'invito non si può usare: il servizio non è ancora pronto, avvisa Francesco.',
   collegamento_mancante: 'Il servizio non ha mandato il collegamento: riprova, e se si ripete avvisa Francesco.',
+  // La prova dopo il riscatto (rilettura della 0.66.0, punto 4): la chiave o
+  // il codice ricevuti sono rifiutati dalle funzioni. Testo del Responsabile App.
+  collegamento_rotto: 'Il collegamento non funziona: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
