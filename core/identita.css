@@ -134,7 +134,9 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 .g-invito { background: var(--app-tenue); border-left: 4px solid var(--app-bordo-azione); border-radius: 0 var(--raggio) var(--raggio) 0; padding: 12px; margin: 10px 0 0; }
 .g-invito h3 { margin: 0 0 8px; }
 /* Il QR: nero su bianco nei due temi, 4 moduli di margine dentro il disegno,
-   5 px a modulo al telefono e 10 dal PC (--moduli = moduli + 8 di margine). */
+   5 px a modulo al telefono (margine 20 px) e 12 dal PC (margine 48 px; Designer,
+   controllo delle tavole 0.66.0 del 12/12/2026 15:57: «12 px dove entra», e col
+   QR più piccolo dal PC entra). --moduli = moduli + 8 di margine. */
 /* Al telefono lo spazio è poco: il QR esce nel margine interno del riquadro
    (il suo bianco è già il margine di 4 moduli). */
 .qr-invito { background: #fff; display: flex; justify-content: center; margin: 8px -12px; width: calc(var(--moduli, 49) * 5px); max-width: calc(100% + 24px); }
@@ -162,7 +164,7 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
 @media (min-width: 1024px) {
   #gestione { max-width: 1240px; }
   .qr-registrazione svg { width: 492px; height: 492px; }
-  .qr-invito { width: calc(var(--moduli, 49) * 10px); }
+  .qr-invito { width: calc(var(--moduli, 49) * 12px); }
   .g-righe-inviti .g-riga-invito { display: grid; grid-template-columns: minmax(0, 34ch) auto; justify-content: start; gap: 8px 24px; align-items: center; }
   .g-righe-inviti .g-riga-invito .g-comandi { margin: 0; }
   .g-righe-inviti .g-riga-invito .g-esito-riga { grid-column: 1 / -1; }

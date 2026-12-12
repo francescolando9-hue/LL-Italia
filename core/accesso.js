@@ -160,10 +160,13 @@ export const FRASI_ACCESSO = {
   // Il riscatto senza chiave della funzione (dalla 0.66.0): testi da far
   // vedere al Designer prima del rilascio.
   troppi_tentativi: 'Troppe richieste in questo momento: riprova fra un minuto.',
-  riscatto_non_configurato: 'L\'invito non si può usare: il servizio non è ancora pronto, avvisa Francesco.',
+  // Esce dopo «Non registrato.» (Designer, 12/12/2026 15:57).
+  riscatto_non_configurato: 'Il servizio non è ancora pronto: avvisa Francesco.',
   collegamento_mancante: 'Il servizio non ha mandato il collegamento: riprova, e se si ripete avvisa Francesco.',
   // La prova dopo il riscatto (rilettura della 0.66.0, punto 4): la chiave o
   // il codice ricevuti sono rifiutati dalle funzioni. Testo del Responsabile App.
+  // Senza «Non registrato.» davanti (Designer, 12/12/2026 15:57: solo se il
+  // dispositivo davvero non è registrato): qui il server l'ha già registrato.
   collegamento_rotto: 'Il collegamento non funziona: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
@@ -223,7 +226,11 @@ export function avvisoBreve(prefisso, errore, id = '') {
   const caso = String((errore && errore.caso) || 'inatteso').replace(/[^a-z_]/g, '');
   const tecnico = tecnicoAccesso(errore).replace(/[^\w ,.]/g, '');
   // C19 (revisore 0.62.0, punto 9): il codice anche nel title e in console.
-  const testo = nascondiTecnico(`${prefisso}${fraseBreve(errore)}`, tecnico).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
+  // Un prefisso che chiude col punto («Non registrato. ») è una frase a sé: la
+  // frase del caso comincia con la maiuscola (Designer, 0.66.0).
+  const breve = fraseBreve(errore);
+  const frase = /\.\s*$/.test(prefisso) ? breve.charAt(0).toUpperCase() + breve.slice(1) : breve;
+  const testo = nascondiTecnico(`${prefisso}${frase}`, tecnico).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
   return `<p class="avviso avviso-errore"${id ? ` id="${id}"` : ''} data-caso="${caso}" data-tecnico="${tecnico}" title="${tecnico}">${testo}</p>`;
 }
 

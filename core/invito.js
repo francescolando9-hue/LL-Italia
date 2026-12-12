@@ -130,7 +130,7 @@ export function dimenticaInviti(apertiIds) {
 }
 
 // Il QR dell'invito: nero su bianco, 4 moduli di margine, almeno 5 px a modulo
-// al telefono e 10 dal PC (la misura la dà il foglio di stile con --moduli).
+// al telefono e 12 dal PC (la misura la dà il foglio di stile con --moduli).
 export async function disegnaQrInvito(contenitore, link) {
   if (!contenitore || !link) return;
   try {
@@ -280,7 +280,10 @@ export function vistaInvito(el, moduli, parametri = new URLSearchParams()) {
       }
       esito.innerHTML = e.caso === 'rete'
         ? `<p class="avviso avviso-errore" id="invito-errore" data-caso="rete">${h(FRASE_RICHIESTA_SENZA_RETE)}</p>`
-        : avvisoBreve('Non registrato: ', e, 'invito-errore');
+        // «Non registrato.» frase a sé, poi la frase del caso con la maiuscola
+        // (Designer, controllo delle tavole 0.66.0, 12/12/2026 15:57: mai due
+        // due punti, uguale per tutti i rifiuti di «Registra»).
+        : avvisoBreve('Non registrato. ', e, 'invito-errore');
       aggiornaTasto();
       return;
     }

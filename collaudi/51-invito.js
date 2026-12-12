@@ -35,8 +35,14 @@
 //  9  un link fatto da un'app di prima (con `q` e `t`) si legge: `q` e `t` si
 //     ignorano, N9 si registra dal riscatto e salva la chiave del SERVER, non
 //     quella del link;
-// 10  funzioni senza la chiave nelle impostazioni: «L'invito non si può usare…»
-//     sotto «Registra», N10 non registrato e nessuna configurazione salvata.
+// 10  funzioni senza la chiave nelle impostazioni: «Non registrato. Il servizio
+//     non è ancora pronto: avvisa Francesco.» sotto «Registra» (frasi del
+//     Designer del 12/12/2026 15:57: «Non registrato.» frase a sé, mai due due
+//     punti; così anche «Non registrato. Troppe richieste in questo momento:
+//     riprova fra un minuto.»), N10 non registrato e nessuna configurazione
+//     salvata.
+//  6  da PC il QR dell'invito a 12 px a modulo con 4 moduli di margine (48 px),
+//     Designer 12/12/2026 15:57; al telefono resta il più grande che entra.
 //
 // Rilettura della 0.66.0, punti 3 e 4. PREVISIONE, scritta prima di girarlo:
 // 11  il server consegna una chiave che «Azure» rifiuta (401 senza JSON): dopo
@@ -386,8 +392,20 @@ module.exports = {
     await apriLink(N10, senzaChiave.link);
     await registra(N10);
     const err10 = await testo(N10.pagina, '#invito-errore');
-    registro.controlla('«Non registrato: l\'invito non si può usare: il servizio non è ancora pronto, avvisa Francesco.» sotto «Registra»',
-      err10 === 'Non registrato: l\'invito non si può usare: il servizio non è ancora pronto, avvisa Francesco.' && Boolean(await N10.pagina.$('#invito-registra')), err10);
+    registro.controlla('«Non registrato. Il servizio non è ancora pronto: avvisa Francesco.» sotto «Registra»',
+      err10 === 'Non registrato. Il servizio non è ancora pronto: avvisa Francesco.' && Boolean(await N10.pagina.$('#invito-registra')), err10);
+    // La frase di «troppe richieste», con lo stesso componente della pagina.
+    const troppe = await N10.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const d = document.createElement('div');
+      const e = new Error('troppi_tentativi');
+      e.caso = 'troppi_tentativi';
+      e.stato = 429;
+      d.innerHTML = a.avvisoBreve('Non registrato. ', e);
+      return d.innerText;
+    });
+    registro.controlla('«Non registrato. Troppe richieste in questo momento: riprova fra un minuto.»',
+      troppe === 'Non registrato. Troppe richieste in questo momento: riprova fra un minuto.', troppe);
     registro.controlla('N10 non registrato, nessuna configurazione salvata, invito ancora aperto',
       !(await N10.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())) && await N10.pagina.evaluate(() => localStorage.getItem('llitalia.segnalazioni')) === null
       && (await gestione.leggi('inviti-usati', senzaChiave.id)) === null);
@@ -432,7 +450,7 @@ module.exports = {
     const aperti = (await F.pagina.evaluate(async () => (await (await import('./core/accesso.js')).chiamaAccesso('elenco')).inviti)).map(i => i.id);
     registro.controlla('l\'invito resta aperto (non consumato)', aperti.includes(ancora.id), aperti.join(','));
 
-    // Da PC (1536): il QR dell'invito aperto a 10 px a modulo.
+    // Da PC (1536): il QR dell'invito aperto a 12 px a modulo.
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
     await F.pagina.reload();
@@ -441,8 +459,9 @@ module.exports = {
     await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg');
     const qrPc = await leggiQrDalloSchermo(F.pagina, '.g-invito [data-qr-invito]');
     const colonna = await F.pagina.$eval('.g-invito', e => Math.round(e.getBoundingClientRect().width));
-    registro.controlla(`da PC: QR letto = il link, ${qrPc.pxModulo.toFixed(1)} px a modulo (almeno 10); riquadro largo ${colonna} px, per la versione ${misura.versione} servono ${(misura.moduli + 8) * 10}`,
-      qrPc.testo === ancora.link && qrPc.pxModulo >= 9.9 && colonna + 24 >= (misura.moduli + 8) * 10, `${qrPc.versione}`);
+    // Designer, 12/12/2026 15:57: dal PC 12 px a modulo, margine 4 moduli (48 px).
+    registro.controlla(`da PC: QR letto = il link, ${qrPc.pxModulo.toFixed(1)} px a modulo (12), margine ${qrPc.margineModuli.toFixed(1)} moduli (4); riquadro largo ${colonna} px, per la versione ${misura.versione} servono ${(misura.moduli + 8) * 12}`,
+      qrPc.testo === ancora.link && qrPc.pxModulo >= 11.9 && qrPc.pxModulo <= 12.1 && qrPc.margineModuli >= 3.9 && colonna + 24 >= (misura.moduli + 8) * 12, `${qrPc.versione}`);
     await F.pagina.setViewportSize({ width: 390, height: 844 });
 
     // --- 7 Non amministratore; senza rete -------------------------------------------
