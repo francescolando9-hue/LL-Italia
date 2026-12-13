@@ -11,6 +11,7 @@
 // Niente copie: le risposte vivono solo nella vista. Nessuna va in IndexedDB,
 // in localStorage o nella cache del service worker (che le POST non le tocca).
 import { accessoServer } from '../../core/storico-server.js';
+import { fetchFunzioni } from '../../core/ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
@@ -125,7 +126,7 @@ export async function chiama(azione, parametri = {}) {
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
-    r = await fetch(indirizzo, {
+    r = await fetchFunzioni(indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo),

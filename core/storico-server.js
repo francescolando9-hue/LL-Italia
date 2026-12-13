@@ -24,11 +24,25 @@ import { conFirma, rifiutoLettura } from './accesso.js';
 import { nascondiTecnico } from './tecnico.js';
 
 let accesso = () => null;
+let scriviCollegamento = () => false;
 
 // Il modulo che sa leggere dal server dichiara come: `() => ({ indirizzo,
-// token })`, oppure `null` se il telefono non è configurato.
-export function registraAccessoServer(funzione) {
+// token })`, oppure `null` se il telefono non è configurato. Dalla 0.66.2 dice
+// anche come salvare chiave e codice ripresi (core/ripresa.js): `scrivi({
+// chiave, token })`, che restituisce true se li ha salvati.
+export function registraAccessoServer(funzione, scrivi = () => false) {
   accesso = funzione;
+  scriviCollegamento = scrivi;
+}
+
+// Salva chiave delle funzioni e codice ripresi col `rinnova` (dalla 0.66.2).
+export function salvaCollegamentoServer(nuovo) {
+  if (!nuovo || typeof nuovo.chiave !== 'string' || !nuovo.chiave || typeof nuovo.token !== 'string' || !nuovo.token) return false;
+  try {
+    return scriviCollegamento({ chiave: nuovo.chiave, token: nuovo.token }) === true;
+  } catch {
+    return false;
+  }
 }
 
 export function storicoServerDisponibile() {

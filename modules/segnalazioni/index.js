@@ -1653,10 +1653,22 @@ export default {
     // Lo storico di bolle e foto riletto dal server passa dall'indirizzo
     // dell'elenco e dal codice di questo modulo (dalla 0.46.0): la shell non
     // importa il modulo, è il modulo che le dice dove leggerli.
+    // Dalla 0.66.2 anche chiave e codice ripresi dopo un cambio (core/ripresa.js):
+    // la chiave nuova va nei due indirizzi, il codice al posto di quello vecchio.
     registraAccessoServer(() => {
       if (!configurato()) return null;
       const i = impostazioniSegnalazioni();
       return { indirizzo: normalizzaEndpoint(i.endpointElenco), token: i.token };
+    }, ({ chiave, token }) => {
+      if (!configurato()) return false;
+      const i = impostazioniSegnalazioni();
+      const conChiave = indirizzo => {
+        const u = new URL(normalizzaEndpoint(indirizzo));
+        u.searchParams.set('code', chiave);
+        return u.toString();
+      };
+      salvaImpostazioniSegnalazioni({ endpoint: conChiave(i.endpoint), endpointElenco: conChiave(i.endpointElenco), token });
+      return true;
     });
     registraRotta(ROTTA, vista);
     registraRotta(`${ROTTA}/cantiere`, vistaCantiere);

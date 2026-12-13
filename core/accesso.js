@@ -30,6 +30,8 @@ import { accessoServer } from './storico-server.js';
 import { chiaveTelefono, chiaveSupportata, firmaConTelefono } from './chiave-telefono.js';
 import { firmaRichiesta, testoDaFirmare, nuovoNonce, comeDalServer } from './firma.js';
 import { nascondiTecnico } from './tecnico.js';
+import { fetchFunzioni } from './ripresa.js';
+import { ambienteDispositivo } from './ambiente.js';
 
 const CHIAVE_STATO = 'llitalia.accesso';
 // Lo stato dello Stato fatture della 0.50.0: un dispositivo che l'aveva chiesto
@@ -168,6 +170,9 @@ export const FRASI_ACCESSO = {
   // Senza «Non registrato.» davanti (Designer, 12/12/2026 15:57: solo se il
   // dispositivo davvero non è registrato): qui il server l'ha già registrato.
   collegamento_rotto: 'Il collegamento non funziona: avvisa Francesco.',
+  // La ripresa del collegamento rifiutata (dalla 0.66.2): non va a video,
+  // l'app resta com'era; la frase serve se un giorno ci arriva.
+  rinnovo_rifiutato: 'Dispositivo non autorizzato: chiedi a Francesco un invito nuovo.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
@@ -296,7 +301,31 @@ export async function riscattaInvito(base, parametri) {
   } catch {
     throw errore('invito_non_valido');
   }
-  return richiestaFirmata({ indirizzo, token: undefined }, 'accetta', parametri);
+  return richiestaFirmata({ indirizzo, token: undefined }, 'accetta', { ...parametri, ambiente: await ambienteDispositivo() });
+}
+
+// La ripresa del collegamento (dalla 0.66.2, core/ripresa.js): `rinnova` alla
+// funzione senza chiave `accesso-invito` dello stesso indirizzo delle
+// funzioni, firmata, coi dati tecnici del dispositivo. Restituisce { chiave,
+// token } o lancia l'errore col caso. La chiama solo core/ripresa.js.
+const FORMA_CHIAVE_FUNZIONI = /^[A-Za-z0-9_\-+/=]{20,200}$/;
+export async function rinnovaCollegamento() {
+  if (!registrato()) throw errore('telefono_sconosciuto');
+  if (!chiaveSupportata()) throw errore('chiave_non_supportata');
+  if (navigator.onLine === false) throw errore('rete');
+  const a = accessoServer();
+  let indirizzo;
+  try {
+    const u = new URL(a.indirizzo);
+    if (!/\/segnalazioni-elenco\/?$/.test(u.pathname)) throw new Error('indirizzo');
+    indirizzo = `${u.origin}${u.pathname.replace(/segnalazioni-elenco\/?$/, 'accesso-invito')}`;
+  } catch {
+    throw errore('non_configurato');
+  }
+  const r = await richiestaFirmata({ indirizzo, token: undefined }, 'rinnova', { ambiente: await ambienteDispositivo() });
+  const c = r && r.collegamento;
+  if (!c || typeof c.chiave !== 'string' || !FORMA_CHIAVE_FUNZIONI.test(c.chiave) || typeof c.token !== 'string' || c.token.length < 16) throw errore('collegamento_mancante');
+  return { chiave: c.chiave, token: c.token };
 }
 
 // La richiesta firmata: `token` undefined non entra nel corpo (il riscatto).
@@ -315,7 +344,9 @@ async function richiestaFirmata({ indirizzo, token }, azione, parametri) {
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
-    r = await fetch(indirizzo, {
+    // Dalla 0.66.2 con la ripresa del collegamento (core/ripresa.js), che non
+    // tocca le richieste ad `accesso-invito` né un dispositivo non registrato.
+    r = await fetchFunzioni(indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo),
@@ -351,7 +382,7 @@ async function richiestaFirmata({ indirizzo, token }, azione, parametri) {
 // della funzione: `in_attesa` col codice, o `gia_abilitato`.
 export async function chiediRegistrazione(nome, tipo) {
   const { idDispositivo } = await import('./dispositivo.js');
-  const r = await chiamaAccesso('chiedi', { nome: String(nome || '').trim(), tipo, idDispositivo: await idDispositivo() });
+  const r = await chiamaAccesso('chiedi', { nome: String(nome || '').trim(), tipo, idDispositivo: await idDispositivo(), ambiente: await ambienteDispositivo() });
   salvaStatoAccesso({ chiesto: true, codice: r.codice || '', partizione: r.esito === 'in_attesa' ? 'in-attesa' : '', controllatoIl: '' });
   return r;
 }

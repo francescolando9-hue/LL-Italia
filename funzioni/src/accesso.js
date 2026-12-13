@@ -47,6 +47,25 @@
 // prima. La chiave la legge la funzione dall'impostazione INVITO_CHIAVE_FUNZIONI
 // (`collegamento.chiave`): senza, il riscatto risponde 503 prima di consumare
 // l'invito.
+//
+// La ripresa del collegamento (dalla 0.66.2, decisione di Francesco del
+// 13/12/2026). Chiave delle funzioni e codice si devono poter CAMBIARE senza
+// reinvitare i telefoni. Dopo il cambio la chiave vecchia del telefono è
+// rifiutata da Azure prima di arrivare al codice: per questo la ripresa sta qui,
+// nella funzione `accesso-invito` senza chiave, con l'azione `rinnova`. La
+// richiesta è firmata dal dispositivo (`llitalia-1`, nonce, finestra); il
+// dispositivo deve essere abilitato, con una persona attiva. Risponde
+// `collegamento: { chiave, token }` presi da INVITO_CHIAVE_FUNZIONI e
+// TOKEN_SEGNALAZIONI. Un dispositivo sconosciuto, revocato, in attesa o senza
+// persona attiva riceve lo stesso rifiuto, `rinnovo_rifiutato`, senza il
+// perché. Stesso tetto di richieste al minuto del riscatto (contatore comune) e
+// stesso registro, senza segreti.
+//
+// I dati tecnici del dispositivo (dalla 0.66.2): alla registrazione (`chiedi`,
+// `accetta`) e al `rinnova` l'app manda `ambiente: { sistema, browser,
+// dallaHome }`, soli dati tecnici del browser. Si salvano nella riga del
+// dispositivo (colonne Sistema, Browser, DallaHome, AmbienteIl), validati e
+// corti; un valore che non torna si scarta senza rifiutare la richiesta.
 import crypto from 'node:crypto';
 import { tokenValido } from './regole.js';
 import {
@@ -68,6 +87,29 @@ const NOME_PERSONA = /^[^\u0000-\u001f<>(),]{2,40}$/;
 const UFFICIO = /^[^\u0000-\u001f<>(),]{0,30}$/;
 
 const risposta = (stato, corpo) => ({ stato, corpo });
+
+// --- I dati tecnici del dispositivo (dalla 0.66.2) ------------------------------
+// Sistema e browser: lettere, cifre, spazio e . _ ( ) - , da 1 a 30 caratteri
+// (es. «Android 14», «iOS 17.4», «Chrome 131»). Niente modello né identificativi.
+export const AMBIENTE_TESTO = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,29}$/;
+export function ambienteDa(a, adessoIso = new Date().toISOString()) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return {};
+  const campi = {};
+  const sistema = typeof a.sistema === 'string' ? a.sistema.trim() : '';
+  const browser = typeof a.browser === 'string' ? a.browser.trim() : '';
+  if (AMBIENTE_TESTO.test(sistema)) campi.Sistema = sistema;
+  if (AMBIENTE_TESTO.test(browser)) campi.Browser = browser;
+  if (typeof a.dallaHome === 'boolean') campi.DallaHome = a.dallaHome;
+  if (Object.keys(campi).length) campi.AmbienteIl = adessoIso;
+  return campi;
+}
+
+// Le azioni della funzione senza chiave: il riscatto e la ripresa.
+export const AZIONI_SENZA_CHIAVE = ['accetta', 'rinnova'];
+// I rifiuti della firma che, nella ripresa, non si raccontano: chi non è un
+// dispositivo registrato non sa se esiste, se è revocato o in attesa.
+const RIFIUTI_NASCOSTI_RINNOVO = ['telefono_sconosciuto', 'firma_non_valida', 'chiave_non_valida'];
+const rifiutoRinnovo = () => risposta(403, { esito: 'rinnovo_rifiutato' });
 
 // Il riscatto è senza chiave della funzione: chiunque lo raggiunge. Prima di
 // leggere una tabella si contano le richieste dell'ultimo minuto, per istanza;
@@ -106,6 +148,10 @@ export function creaAccesso({
     nomeDichiarato: r.NomeDichiarato || '',
     leggevaStatoFatture: Boolean(r.LeggevaStatoFatture),
     amministratore: identita.scorta.has(r.impronta),
+    // I dati tecnici (dalla 0.66.2): riletti con la stessa regola della scrittura.
+    sistema: AMBIENTE_TESTO.test(String(r.Sistema || '')) ? r.Sistema : '',
+    browser: AMBIENTE_TESTO.test(String(r.Browser || '')) ? r.Browser : '',
+    dallaHome: typeof r.DallaHome === 'boolean' ? r.DallaHome : null,
   });
 
   async function stato(c, riga) {
@@ -144,12 +190,12 @@ export function creaAccesso({
     // leggere lo Stato fatture finché Francesco non lo assegna.
     if (c.registrato) return risposta(200, { esito: 'gia_abilitato', registrato: true });
     if (riga && riga.partizione === 'abilitati') {
-      await identita.dispositivi.aggiorna('abilitati', riga.impronta, { Nome: nome, Tipo: p.tipo, IdDispositivo: p.idDispositivo });
+      await identita.dispositivi.aggiorna('abilitati', riga.impronta, { Nome: nome, Tipo: p.tipo, IdDispositivo: p.idDispositivo, ...ambienteDa(p.ambiente, adessoIso()) });
       return risposta(200, { esito: 'gia_abilitato', registrato: false });
     }
     const codice = nuovoCodice();
     const campi = {
-      ChiavePubblica: spki, IdDispositivo: p.idDispositivo, Nome: nome, Tipo: p.tipo, Codice: codice, Richiesta: adessoIso(),
+      ChiavePubblica: spki, IdDispositivo: p.idDispositivo, Nome: nome, Tipo: p.tipo, Codice: codice, Richiesta: adessoIso(), ...ambienteDa(p.ambiente, adessoIso()),
     };
     if (riga) await identita.dispositivi.sposta(riga, 'in-attesa', campi);
     else await identita.dispositivi.scrivi('in-attesa', d.impronta, campi);
@@ -452,6 +498,7 @@ export function creaAccesso({
     const campi = {
       ChiavePubblica: spki, IdDispositivo: p.idDispositivo, Nome: nome, Tipo: p.tipo,
       Richiesta: adessoIso(), Abilitato: adessoIso(), AbilitatoDa: `invito ${inv.CreatoDa || ''}`.trim(), Persona: lp.persona.id,
+      ...ambienteDa(p.ambiente, adessoIso()),
     };
     if (riga) await identita.dispositivi.sposta(riga, 'abilitati', campi);
     else await identita.dispositivi.scrivi('abilitati', d.impronta, campi);
@@ -473,24 +520,56 @@ export function creaAccesso({
   // Chiave e codice per il dispositivo appena registrato (0.66.0).
   const conCollegamento = r => ({ ...r, corpo: { ...r.corpo, collegamento: { chiave: collegamento.chiave, token } } });
 
+  // La ripresa del collegamento (dalla 0.66.2): vedi il commento in testa.
+  // Il dispositivo deve esistere, firmare con la sua chiave registrata, essere
+  // abilitato e avere una persona attiva (`registrato`); ogni altro caso di
+  // identità risponde `rinnovo_rifiutato`, uguale per tutti.
+  async function rinnova(d, log) {
+    if (!collegamento || !collegamento.chiave || !token) return risposta(503, { esito: 'riscatto_non_configurato' });
+    const v = await identita.verifica(d, { log });
+    if (v.rifiuto) return RIFIUTI_NASCOSTI_RINNOVO.includes(v.rifiuto.corpo.esito) ? rifiutoRinnovo() : v.rifiuto;
+    const c = await identita.contestoDi(v.riga);
+    if (!c.registrato || v.riga.partizione === 'revocati') return rifiutoRinnovo();
+    const p = d.parametri && typeof d.parametri === 'object' ? d.parametri : {};
+    // I dati tecnici e l'ultimo uso: una scrittura che non riesce non ferma la
+    // ripresa (il telefono senza collegamento è il guasto peggiore).
+    try {
+      await identita.dispositivi.aggiorna(v.riga.partizione, v.riga.impronta, { ...ambienteDa(p.ambiente, adessoIso()), UltimoUso: adessoIso(), Rinnovato: adessoIso() });
+    } catch (e) {
+      log.registra('accesso_rinnova_riga', e);
+    }
+    return risposta(200, { esito: 'ok', collegamento: { chiave: collegamento.chiave, token } });
+  }
+
   return {
-    // --- Il riscatto di un invito, senza chiave della funzione (dalla 0.66.0) ---
-    // Solo `accetta`. Niente codice nel corpo (il dispositivo non lo ha ancora):
-    // le serrature sono il segreto dell'invito e la firma del dispositivo, e il
-    // tetto di richieste al minuto. `chiamata.accesso` scrive nel log della
-    // funzione l'esito di ogni tentativo, mai il segreto.
+    // --- La funzione senza chiave (dalla 0.66.0; `rinnova` dalla 0.66.2) -------
+    // `accetta` (il riscatto di un invito) e `rinnova` (la ripresa del
+    // collegamento). Niente codice nel corpo (il dispositivo non lo ha ancora, o
+    // ha quello vecchio): le serrature sono la firma del dispositivo, il segreto
+    // dell'invito o la registrazione, e il tetto di richieste al minuto, comune
+    // alle due azioni. `chiamata.accesso` scrive nel log della funzione l'esito
+    // di ogni tentativo, mai il segreto, la chiave o il codice.
     async riscatta(d, chiamata = {}) {
       const log = { registra: chiamata.registra || registraLog };
       const scrivi = chiamata.accesso || (() => {});
+      const voce = d && typeof d === 'object' && d.azione === 'rinnova' ? 'rinnovo' : 'riscatto';
       const adesso = ora();
       while (riscatti.length && adesso - riscatti[0] > 60 * 1000) riscatti.shift();
       if (riscatti.length >= RISCATTI_AL_MINUTO) {
-        scrivi('riscatto troppi_tentativi');
+        scrivi(`${voce} troppi_tentativi`);
         return risposta(429, { esito: 'troppi_tentativi' });
       }
       riscatti.push(adesso);
       const esito = await (async () => {
-        if (!d || typeof d !== 'object' || d.azione !== 'accetta') return risposta(400, { esito: 'payload_incompleto', campo: 'azione' });
+        if (!d || typeof d !== 'object' || !AZIONI_SENZA_CHIAVE.includes(d.azione)) return risposta(400, { esito: 'payload_incompleto', campo: 'azione' });
+        if (d.azione === 'rinnova') {
+          try {
+            return await rinnova(d, log);
+          } catch (e) {
+            log.registra('accesso_rinnova', e);
+            return risposta(500, { esito: 'errore_gestione' });
+          }
+        }
         const p = d.parametri && typeof d.parametri === 'object' ? d.parametri : {};
         if (!INVITO.test(String(p.invito || ''))) return risposta(400, { esito: 'invito_non_valido' });
         // Senza chiave o codice nelle impostazioni il dispositivo resterebbe
@@ -515,7 +594,7 @@ export function creaAccesso({
           return risposta(500, { esito: 'errore_gestione' });
         }
       })();
-      scrivi(`riscatto ${esito.corpo.esito}${esito.corpo.collegamento ? ' con collegamento' : ''} dispositivo ${String((d && d.impronta) || '').slice(0, 8)}`);
+      scrivi(`${voce} ${esito.corpo.esito}${esito.corpo.collegamento ? ' con collegamento' : ''} dispositivo ${String((d && d.impronta) || '').slice(0, 8)}`);
       return esito;
     },
 

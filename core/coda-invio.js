@@ -16,6 +16,7 @@
 // spedisce un elemento, cosa si fa dopo un invio riuscito, quali elementi
 // vanno sistemati prima di partire. Il motore non sa, e non deve sapere, che
 // le bolle hanno uno storico e le foto no.
+import { fetchFunzioni } from './ripresa.js';
 
 // La risposta del flow quando l'elemento c'è già: la guardia sui duplicati
 // risponde 200 con `gia_presente` nel corpo. Serve a «Rimanda» senza
@@ -72,11 +73,14 @@ export function scadenzaInvioMs() {
 // `fetch` con un tetto di tempo. L'errore che ne esce ha `name` `AbortError`,
 // e chi chiama lo distingue da «rete assente» perché all'operatore sono due
 // cose diverse: una si risolve spostandosi, l'altra no.
+// Dalla 0.66.2 passa da fetchFunzioni (core/ripresa.js): verso le funzioni,
+// dopo un cambio di chiave o di codice, riprende il collegamento e ripete una
+// volta; verso ogni altro indirizzo è `fetch` e basta.
 export function fetchConScadenza(indirizzo, opzioni = {}, scadenza = scadenzaInvioMs()) {
-  if (typeof AbortController !== 'function') return fetch(indirizzo, opzioni);
+  if (typeof AbortController !== 'function') return fetchFunzioni(indirizzo, opzioni);
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), scadenza);
-  return fetch(indirizzo, { ...opzioni, signal: controllo.signal })
+  return fetchFunzioni(indirizzo, { ...opzioni, signal: controllo.signal })
     .finally(() => clearTimeout(timer));
 }
 
