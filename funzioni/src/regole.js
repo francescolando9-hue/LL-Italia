@@ -161,10 +161,41 @@ async function chiFirma(d, identita, azione, { registra, modulo = '' } = {}) {
     return { d, ruoli: null };
   }
   const c = p.contesto;
-  if (modulo && !c.moduli.includes(modulo)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo }) };
+  // `modulo` può essere una funzione del corpo (le letture, dalla 0.66.0): ''
+  // vuol dire nessun modulo da controllare.
+  const serve = typeof modulo === 'function' ? modulo(d) : modulo;
+  if (serve && !c.moduli.includes(serve)) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo: serve }) };
   const { firmaDispositivo, ...resto } = d;
   void firmaDispositivo;
-  return { d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, supervisiona: Array.isArray(c.supervisiona) ? c.supervisiona : [] };
+  return {
+    d: { ...resto, operatore: c.firma }, ruoli: c.ruoli, supervisiona: Array.isArray(c.supervisiona) ? c.supervisiona : [], contesto: c,
+  };
+}
+
+// --- Il modulo di ogni lettura (dalla 0.66.0) ------------------------------------
+// Correzione degli accessi decisa da Francesco il 12/12/2026: fino alla 0.65.x
+// le letture firmate non controllavano il modulo, e ogni dispositivo registrato
+// leggeva segnalazioni, storia, foto e nomi. La stessa funzione serve più
+// moduli, quindi il modulo si ricava da cosa si chiede:
+//   storico 'bolle'         → Bolle   (e solo il proprio idDispositivo)
+//   storico 'foto'          → Foto    (e solo il proprio idDispositivo)
+//   foto 'cantiere'         → Foto    («Ultime foto del cantiere», in Foto cantiere)
+//   foto 'segnalazione'     → Segnalazioni
+//   destinatari             → Segnalazioni
+//   notifiche 'iscrivi'     → Segnalazioni (le notifiche sono delle segnalazioni)
+//   notifiche 'chiave'/'togli' → nessuno: la chiave pubblica non è un dato, e
+//                             togliere la propria iscrizione deve riuscire
+//                             anche a chi le Segnalazioni le ha perse
+//   elenco e storia         → Segnalazioni
+// Un valore che la lettura non conosce non chiede un modulo: risponde la
+// lettura col suo 400, come prima. Senza firma (interruttore spento) non si
+// controlla niente, come prima della 0.57.0.
+export function moduloDellaLettura(d) {
+  if (d.destinatari !== undefined) return 'segnalazioni';
+  if (d.storico !== undefined) return STORICI.includes(d.storico) ? d.storico : '';
+  if (d.foto !== undefined) return d.foto === 'cantiere' ? 'foto' : d.foto === 'segnalazione' ? 'segnalazioni' : '';
+  if (d.notifiche !== undefined) return d.notifiche === 'iscrivi' ? 'segnalazioni' : '';
+  return 'segnalazioni';
 }
 
 export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
@@ -528,11 +559,16 @@ function rigaStorico(tipo, r) {
   };
 }
 
-async function leggiStorico(d, archivio, ora, registra) {
+async function leggiStorico(d, archivio, ora, registra, contesto = null) {
   if (!STORICI.includes(d.storico)) return risposta(400, { esito: 'payload_incompleto', campo: 'storico' });
   // L'id del dispositivo è un GUID: finisce in un filtro OData, quindi si
   // stringe come gli altri identificativi.
   if (!ID_VALIDO.test(String(d.idDispositivo || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idDispositivo' });
+  // Con la firma (dalla 0.66.0) solo lo storico di QUESTO dispositivo: l'id
+  // scritto al momento della registrazione (`IdDispositivo` della sua riga).
+  if (contesto && contesto.riga && String(contesto.riga.IdDispositivo || '') !== d.idDispositivo) {
+    return risposta(403, { esito: 'storico_di_altro_dispositivo' });
+  }
   if (typeof archivio.storicoInvii !== 'function') return risposta(500, { esito: 'errore_lettura_storico' });
   const dal = new Date(ora.getTime() - GIORNI_STORICO * 86400000);
   try {
@@ -790,10 +826,10 @@ async function leggiFoto(d, archivio, ora, registra) {
 
 export async function leggi(dati, archivio, { token, ora = new Date(), registra = () => {}, notifiche = null, identita = null }) {
   if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
-  // Le letture non hanno un modulo da controllare (nella 0.57.0 si spengono gli
-  // invii); con la firma l'operatore — «solo le mie», l'iscrizione alle
-  // notifiche — è la persona del dispositivo.
-  const chi = await chiFirma(dati, identita, 'segnalazioni-elenco', { registra });
+  // Dalla 0.66.0 ogni lettura firmata controlla il modulo della persona del
+  // dispositivo (moduloDellaLettura); con la firma l'operatore — «solo le mie»,
+  // l'iscrizione alle notifiche — è la persona del dispositivo.
+  const chi = await chiFirma(dati, identita, 'segnalazioni-elenco', { registra, modulo: moduloDellaLettura });
   if (chi.rifiuto) return chi.rifiuto;
   const { d } = chi;
   // Dalla 0.62.0: il menù «Deve passare a» dei dispositivi registrati. Senza
@@ -811,7 +847,7 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
       return risposta(500, { esito: 'errore_lettura' });
     }
   }
-  if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra);
+  if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra, chi.contesto);
   if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
   // Le notifiche (dalla 0.48.0): chiave pubblica, iscrizione, iscrizione tolta.
   if (d.notifiche !== undefined) {

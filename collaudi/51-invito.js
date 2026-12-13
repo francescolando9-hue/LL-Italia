@@ -23,12 +23,43 @@
 //     resta aperto (non consumato);
 //  7  chi non amministra non crea inviti; senza rete la frase di oggi;
 //  8  0 errori in console.
+//
+// Dalla 0.66.0 (correzione degli accessi, Francesco 12/12/2026). PREVISIONE,
+// scritta prima di girarlo:
+//  1  il link e il QR NON portano più la chiave delle funzioni né il codice di
+//     accesso: solo `i`, `f`, `n`; il QR di esercizio scende di versione;
+//  2  N registra con UNA richiesta alla funzione `accesso-invito`, senza chiave
+//     nell'indirizzo e senza codice nel corpo; la risposta porta chiave e
+//     codice, e N salva l'elenco con `code=` + la chiave ricevuta e il codice
+//     ricevuto; nessuna richiesta di N ad `accesso` prima dell'«ok»;
+//  9  un link fatto da un'app di prima (con `q` e `t`) si legge: `q` e `t` si
+//     ignorano, N9 si registra dal riscatto e salva la chiave del SERVER, non
+//     quella del link;
+// 10  funzioni senza la chiave nelle impostazioni: «Non registrato. Il servizio
+//     non è ancora pronto: avvisa Francesco.» sotto «Registra» (frasi del
+//     Designer del 12/12/2026 15:57: «Non registrato.» frase a sé, mai due due
+//     punti; così anche «Non registrato. Troppe richieste in questo momento:
+//     riprova fra un minuto.»), N10 non registrato e nessuna configurazione
+//     salvata.
+//  6  da PC il QR dell'invito a 12 px a modulo con 4 moduli di margine (48 px),
+//     Designer 12/12/2026 15:57; al telefono resta il più grande che entra.
+//
+// Rilettura della 0.66.0, punti 3 e 4. PREVISIONE, scritta prima di girarlo:
+// 11  il server consegna una chiave che «Azure» rifiuta (401 senza JSON): dopo
+//     il riscatto la lettura di prova (`stato`) cade, sotto «Registra» compare
+//     «Il collegamento non funziona: avvisa Francesco.» e sul dispositivo non
+//     si salva niente; N11 è però registrato sul server. Rimessa la chiave
+//     giusta, N11 riprova con lo stesso invito: il server gli rimanda il
+//     collegamento (è lui che l'ha usato) e la pagina dice «Fatto».
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 const { leggiQrDalloSchermo } = require('./qr-lettore');
 
 const TOKEN = 'LLI-SEGN-collaudo-0580';
+// Caso 11: una chiave delle funzioni che «Azure» rifiuta.
+const CHIAVE_ROTTA = 'chiave-ROTTA-collaudo-0660';
+const CHIAVE_ROTTA_PEZZO = 'ROTTA-collaudo';
 // Un indirizzo di flow inventato, riconoscibile: non deve finire nel link.
 const FLOW_BOLLE = 'https://flow-finto.invalid/bolle-0580?sig=SEGRETO-DEL-FLOW-0580';
 
@@ -50,7 +81,7 @@ async function nuovo(browser) {
   t.corpi = [];
   t.pagina.on('request', r => {
     t.indirizzi.push(r.url());
-    if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/accesso')) t.corpi.push(r.postData() || '');
+    if (r.method() === 'POST' && /\/accesso(-invito)?$/.test(new URL(r.url()).pathname)) t.corpi.push(r.postData() || '');
   });
   return t;
 }
@@ -82,8 +113,14 @@ module.exports = {
     personeIniziali: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'funzioni', 'collaudi', 'persone-della-semina.js')).href)).PERSONE_DELLA_SEMINA,
       dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione, senzaRegistrazione: creaTabellaInMemoria(),
     });
-    const accesso = creaAccesso({ identita, token: TOKEN });
+    // La chiave che le funzioni consegnano al riscatto (0.66.0): inventata.
+    const collegamento = { chiave: 'chiave-funzioni-collaudo-0660' };
+    const accesso = creaAccesso({ identita, token: TOKEN, collegamento });
+    const riscatti = [];
     flow.stato.risposte = async (dati, _n, url) => {
+      // Azure davanti alle funzioni: la chiave rotta del caso 11 → 401 senza JSON.
+      if (new URL(url, 'http://x').searchParams.get('code') === CHIAVE_ROTTA) return { stato: 401, corpo: '' };
+      if (url.startsWith('/accesso-invito')) { riscatti.push({ url, token: dati && dati.token }); return accesso.riscatta(dati); }
       if (url.startsWith('/accesso')) return accesso.gestisci(dati);
       if (url.startsWith('/segnalazioni-ricevitore')) return regole.riceviPasso(dati, archivio, { token: TOKEN, identita });
       return regole.leggi(dati, archivio, { token: TOKEN, identita });
@@ -154,7 +191,7 @@ module.exports = {
     // chiave di 56 caratteri, token di 40). Dice che versione avrà il QR vero.
     const misura = await F.pagina.evaluate(async () => {
       const { default: qrcode } = await import('./core/vendor/qrcode.mjs');
-      const lungo = `https://esempio-di-prova.github.io/LL-Italia/index.html#/invito?i=${'A'.repeat(43)}&f=https://funzioni-di-prova-0580.azurewebsites.net/api/&q=code=${'k'.repeat(56)}&t=${'t'.repeat(40)}&n=Mario%20Rossi`;
+      const lungo = `https://esempio-di-prova.github.io/LL-Italia/index.html#/invito?i=${'A'.repeat(43)}&f=https://funzioni-di-prova-0580.azurewebsites.net/api/&n=Mario%20Rossi`;
       const q = qrcode(0, 'L');
       q.addData(lungo);
       q.make();
@@ -165,8 +202,9 @@ module.exports = {
     registro.controlla(`link di esercizio al telefono 390: ${pxEsercizio.toFixed(1)} px a modulo (almeno 4)`, pxEsercizio >= 4);
     registro.controlla('segreto di 43 caratteri, solo dopo «#»; prima del «#» niente segreto',
       /^[A-Za-z0-9_-]{43}$/.test(segreto || '') && !link.split('#')[0].includes(segreto) && link.split('#')[1].startsWith('/invito?'), link.split('#')[0]);
-    registro.controlla('nel link l\'indirizzo delle funzioni e il token; niente URL né token del flow',
-      link.includes(new URL(segn.endpointElenco).host) && link.includes(TOKEN) && !link.includes('flow-finto') && !link.includes('SEGRETO-DEL-FLOW') && !link.includes('TOKEN-FLOW-FINTO'), `${link.length} caratteri`);
+    const parametriLink = [...new URLSearchParams(link.split('#/invito?')[1]).keys()];
+    registro.controlla('nel link l\'indirizzo delle funzioni; niente chiave delle funzioni né codice di accesso (0.66.0); niente URL né token del flow',
+      link.includes(new URL(segn.endpointElenco).host) && parametriLink.join(',') === 'i,f,n' && !link.includes(TOKEN) && !link.includes('api-version') && !link.includes('flow-finto') && !link.includes('SEGRETO-DEL-FLOW') && !link.includes('TOKEN-FLOW-FINTO'), `${link.length} caratteri`);
     // Copia il link: riuscita e non riuscita (la clipboard la decide la prova).
     await F.pagina.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('negata')); });
     await F.pagina.click('[data-copia-invito]');
@@ -227,6 +265,16 @@ module.exports = {
     registro.controlla(`segreto mai in un indirizzo chiesto da N (${N.indirizzi.length} richieste); nel corpo di 1 accetta`,
       nelleUrl.length === 0 && accettaConSegreto === 1, nelleUrl.join(' '));
     registro.controlla('N: nessun parametro dell\'invito rimasto in memoria della scheda', await N.pagina.evaluate(() => sessionStorage.getItem('llitalia.invitoRicevuto')) === null);
+    // 0.66.0: il riscatto va alla funzione senza chiave, senza codice; chiave e
+    // codice arrivano dalla risposta e solo da lì.
+    const rN = riscatti.slice();
+    const primaAccesso = N.indirizzi.findIndex(u => new URL(u).pathname === '/accesso');
+    const alRiscatto = N.indirizzi.findIndex(u => new URL(u).pathname === '/accesso-invito');
+    registro.controlla('N: 1 riscatto ad «accesso-invito», senza chiave nell\'indirizzo e senza codice nel corpo; nessuna richiesta ad «accesso» prima',
+      rN.length === 1 && rN[0].url === '/accesso-invito' && rN[0].token === undefined && alRiscatto >= 0 && (primaAccesso === -1 || primaAccesso > alRiscatto), JSON.stringify({ rN, primaAccesso, alRiscatto }));
+    registro.controlla('N: elenco salvato con la chiave RICEVUTA dal server (code=…) e il codice ricevuto',
+      new URL(segnN.endpointElenco).searchParams.get('code') === collegamento.chiave && new URL(segnN.endpoint).searchParams.get('code') === collegamento.chiave && segnN.token === TOKEN,
+      `${new URL(segnN.endpointElenco).search}`);
 
     // --- 3 Il gestionale se ne accorge da solo ------------------------------------
     registro.titolo('3 F: il riquadro sparisce, «✓ Registrato» accanto al dispositivo nuovo');
@@ -324,6 +372,75 @@ module.exports = {
     registro.controlla('persona disattivata: N8 non registrato', !(await N8.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())));
     registro.controlla('persona riattivata per i passi dopo', (await cambia(true)) === 'ok');
 
+    // --- 9 Link di un'app di prima (0.66.0) -------------------------------------------
+    registro.titolo('9 Un link con chiave e codice (app di prima): si ignorano, valgono quelli del server');
+    const vecchioFormato = await nuovoInvito();
+    const linkVecchio = `${vecchioFormato.link}&q=code=CHIAVE-DEL-LINK-VECCHIO&t=CODICE-DEL-LINK-VECCHIO`;
+    const N9 = segui(await nuovo(browser));
+    await apriLink(N9, linkVecchio);
+    await registra(N9);
+    const segnN9 = await N9.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
+    registro.controlla('N9 registrato; salvati la chiave e il codice del server, non quelli del link',
+      /Fatto/.test(await testo(N9.pagina, '#reg-fatto')) && new URL(segnN9.endpointElenco).searchParams.get('code') === collegamento.chiave && segnN9.token === TOKEN
+      && !JSON.stringify(segnN9).includes('DEL-LINK-VECCHIO'), JSON.stringify({ code: segnN9.endpointElenco && new URL(segnN9.endpointElenco).search, t: segnN9.token === TOKEN }));
+
+    // --- 10 Funzioni senza la chiave nelle impostazioni (0.66.0) ----------------------
+    registro.titolo('10 Funzioni senza la chiave da consegnare: l\'invito non si consuma');
+    const senzaChiave = await nuovoInvito();
+    collegamento.chiave = '';
+    const N10 = segui(await nuovo(browser));
+    await apriLink(N10, senzaChiave.link);
+    await registra(N10);
+    const err10 = await testo(N10.pagina, '#invito-errore');
+    registro.controlla('«Non registrato. Il servizio non è ancora pronto: avvisa Francesco.» sotto «Registra»',
+      err10 === 'Non registrato. Il servizio non è ancora pronto: avvisa Francesco.' && Boolean(await N10.pagina.$('#invito-registra')), err10);
+    // La frase di «troppe richieste», con lo stesso componente della pagina.
+    const troppe = await N10.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const d = document.createElement('div');
+      const e = new Error('troppi_tentativi');
+      e.caso = 'troppi_tentativi';
+      e.stato = 429;
+      d.innerHTML = a.avvisoBreve('Non registrato. ', e);
+      return d.innerText;
+    });
+    registro.controlla('«Non registrato. Troppe richieste in questo momento: riprova fra un minuto.»',
+      troppe === 'Non registrato. Troppe richieste in questo momento: riprova fra un minuto.', troppe);
+    registro.controlla('N10 non registrato, nessuna configurazione salvata, invito ancora aperto',
+      !(await N10.pagina.evaluate(async () => (await import('./core/accesso.js')).registrato())) && await N10.pagina.evaluate(() => localStorage.getItem('llitalia.segnalazioni')) === null
+      && (await gestione.leggi('inviti-usati', senzaChiave.id)) === null);
+    collegamento.chiave = 'chiave-funzioni-collaudo-0660';
+    await N10.pagina.click('#invito-registra');
+    await N10.pagina.waitForSelector('#reg-fatto, #invito-caso', { timeout: 15000 });
+    registro.controlla('configurata la chiave, lo stesso invito registra N10', /Fatto/.test(await testo(N10.pagina, '#reg-fatto')), await testo(N10.pagina, '#vista'));
+
+    // --- 11 Collegamento consegnato ma rifiutato (rilettura 0.66.0, punti 3 e 4) ------
+    registro.titolo('11 Chiave consegnata che le funzioni rifiutano: lo dice e non salva; riprovando, il collegamento torna');
+    const conChiaveRotta = await nuovoInvito();
+    collegamento.chiave = CHIAVE_ROTTA;
+    const N11 = segui(await nuovo(browser));
+    await apriLink(N11, conChiaveRotta.link);
+    await registra(N11);
+    const err11 = await testo(N11.pagina, '#invito-errore');
+    const caso11 = await N11.pagina.$eval('#invito-errore', e => e.dataset.caso).catch(() => '');
+    registro.controlla('«Il collegamento non funziona: avvisa Francesco.» sotto «Registra», in rosso',
+      err11 === 'Il collegamento non funziona: avvisa Francesco.' && caso11 === 'collegamento_rotto' && /avviso-errore/.test(await classi(N11.pagina, '#invito-errore'))
+      && Boolean(await N11.pagina.$('#invito-registra')), `${err11} · ${caso11}`);
+    registro.controlla('N11: nessuna configurazione salvata (la chiave rotta non resta sul dispositivo)',
+      await N11.pagina.evaluate(() => localStorage.getItem('llitalia.segnalazioni')) === null
+      && !(await N11.pagina.evaluate(() => JSON.stringify(localStorage))).includes(CHIAVE_ROTTA_PEZZO));
+    registro.controlla('N11 registrato sul server (invito usato da lui)',
+      ((await gestione.leggi('inviti-usati', conChiaveRotta.id)) || {}).Dispositivo === await N11.pagina.evaluate(async () => (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta));
+    // Francesco rimette la chiave giusta; N11 riprova con lo stesso invito, già
+    // usato da lui: il server gli rimanda il collegamento (punto 3).
+    collegamento.chiave = 'chiave-funzioni-collaudo-0660';
+    await N11.pagina.click('#invito-registra');
+    await N11.pagina.waitForSelector('#reg-fatto, #invito-caso', { timeout: 15000 });
+    const segnN11 = await N11.pagina.evaluate(() => JSON.parse(localStorage.getItem('llitalia.segnalazioni') || '{}'));
+    registro.controlla('riprovando: «Fatto», salvati la chiave giusta e il codice',
+      /Fatto/.test(await testo(N11.pagina, '#reg-fatto')) && segnN11.endpointElenco && new URL(segnN11.endpointElenco).searchParams.get('code') === collegamento.chiave && segnN11.token === TOKEN,
+      await testo(N11.pagina, '#vista'));
+
     // --- 6 Già registrato -----------------------------------------------------------
     registro.titolo('6 N, già registrato, apre un invito nuovo');
     const ancora = await nuovoInvito();
@@ -333,7 +450,7 @@ module.exports = {
     const aperti = (await F.pagina.evaluate(async () => (await (await import('./core/accesso.js')).chiamaAccesso('elenco')).inviti)).map(i => i.id);
     registro.controlla('l\'invito resta aperto (non consumato)', aperti.includes(ancora.id), aperti.join(','));
 
-    // Da PC (1536): il QR dell'invito aperto a 10 px a modulo.
+    // Da PC (1536): il QR dell'invito aperto a 12 px a modulo.
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await F.pagina.goto(app.indirizzo + '/index.html#/gestione');
     await F.pagina.reload();
@@ -342,8 +459,9 @@ module.exports = {
     await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg');
     const qrPc = await leggiQrDalloSchermo(F.pagina, '.g-invito [data-qr-invito]');
     const colonna = await F.pagina.$eval('.g-invito', e => Math.round(e.getBoundingClientRect().width));
-    registro.controlla(`da PC: QR letto = il link, ${qrPc.pxModulo.toFixed(1)} px a modulo (almeno 10); riquadro largo ${colonna} px, per la versione ${misura.versione} servono ${(misura.moduli + 8) * 10}`,
-      qrPc.testo === ancora.link && qrPc.pxModulo >= 9.9 && colonna + 24 >= (misura.moduli + 8) * 10, `${qrPc.versione}`);
+    // Designer, 12/12/2026 15:57: dal PC 12 px a modulo, margine 4 moduli (48 px).
+    registro.controlla(`da PC: QR letto = il link, ${qrPc.pxModulo.toFixed(1)} px a modulo (12), margine ${qrPc.margineModuli.toFixed(1)} moduli (4); riquadro largo ${colonna} px, per la versione ${misura.versione} servono ${(misura.moduli + 8) * 12}`,
+      qrPc.testo === ancora.link && qrPc.pxModulo >= 11.9 && qrPc.pxModulo <= 12.1 && qrPc.margineModuli >= 3.9 && colonna + 24 >= (misura.moduli + 8) * 12, `${qrPc.versione}`);
     await F.pagina.setViewportSize({ width: 390, height: 844 });
 
     // --- 7 Non amministratore; senza rete -------------------------------------------
