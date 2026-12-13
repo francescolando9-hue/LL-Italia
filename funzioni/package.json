@@ -9,6 +9,7 @@
     "test": "node --test \"collaudi/*.test.js\""
   },
   "dependencies": {
-    "@azure/functions": "^4.5.0"
+    "@azure/functions": "^4.5.0",
+    "tedious": "20.4.4"
   }
 }

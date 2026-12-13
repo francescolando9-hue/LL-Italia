@@ -15,11 +15,10 @@
 //   DATI_SQL_SERVER nome completo del server, es. «<server>.database.windows.net»
 //   DATI_SQL_DB     nome del database
 //
-// Client SQL: `tedious` (Microsoft, solo JavaScript). NON è tra le dipendenze di
-// questa versione: si carica alla prima richiesta e, se manca, l'errore è
-// «database non disponibile». La dipendenza è un'installazione e la decide
-// Francesco col rilascio (consegna 0.67.0). Nei collaudi non serve: c'è il
-// database finto (funzioni/collaudi/database-finto.js).
+// Client SQL: `tedious` (Microsoft, solo JavaScript), versione esatta 20.4.4 in
+// funzioni/package.json (decisione di Francesco, 13/12/2026). Si carica alla prima
+// richiesta; se non si carica, l'errore è «database non disponibile». Nei collaudi non
+// serve: c'è il database finto (funzioni/collaudi/database-finto.js).
 const AMBITO_DATABASE = 'https://database.windows.net/';
 let tokenInCache = null;
 
@@ -49,6 +48,7 @@ export function creaAccessoSql({
     const accessToken = await token();
     return new Promise((risolvi, rifiuta) => {
       const righe = [];
+      let conclusa = false;
       const conn = new Connection({
         server,
         authentication: { type: 'azure-active-directory-access-token', options: { token: accessToken } },
@@ -56,7 +56,16 @@ export function creaAccessoSql({
           database, encrypt: true, port: 1433, connectTimeout: scadenzaMs, requestTimeout: scadenzaMs, rowCollectionOnRequestCompletion: false,
         },
       });
-      const chiudi = (errore, esito) => { try { conn.close(); } catch { /* già chiusa */ } if (errore) rifiuta(errore); else risolvi(esito); };
+      const chiudi = (errore, esito) => { conclusa = true; try { conn.close(); } catch { /* già chiusa */ } if (errore) rifiuta(errore); else risolvi(esito); };
+      // Senza ascoltatore un evento «error» della connessione fa cadere il processo della
+      // funzione. Qui chiude la richiesta in corso come errore (che chi legge trasforma in
+      // «dato non disponibile»); se la richiesta è già finita, lo registra e basta. Solo il
+      // messaggio: mai la configurazione né il token.
+      conn.on('error', errore => {
+        const messaggio = (errore && errore.message) || String(errore);
+        if (conclusa) { console.warn(`dati-sql: errore di connessione dopo la fine della richiesta: ${messaggio}`); return; }
+        chiudi(errore instanceof Error ? errore : new Error(messaggio));
+      });
       conn.on('connect', errore => {
         if (errore) return chiudi(errore);
         const richiesta = new Request(testo, e => (e ? chiudi(e) : chiudi(null, { righe })));

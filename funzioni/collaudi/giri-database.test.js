@@ -154,3 +154,49 @@ test('dati-sql: token dell’identità gestita per il database, tenuto in memori
   assert.equal(chiamate[0][0], `http://identita.invalid/token?resource=${encodeURIComponent('https://database.windows.net/')}&api-version=2019-08-01`);
   assert.equal(chiamate[0][1], 'segreto-finto');
 });
+
+// Correzione della rilettura (0.67.0): un evento «error» sulla connessione senza ascoltatore
+// fa cadere il processo della funzione. Il finto Connection emette «error» come tedious.
+function clientConErrore({ quando }) {
+  class Connection {
+    constructor() { this.eventi = {}; }
+    on(n, f) { this.eventi[n] = f; }
+    connect() {
+      if (quando === 'prima') this.eventi.error(new Error('Socket closed: ECONNRESET'));
+      else this.eventi.connect(null);
+    }
+    execSql(r) { setImmediate(() => this.eventi.error(new Error('Socket closed durante la richiesta'))); this.richiesta = r; }
+    close() {}
+  }
+  class Request { constructor(t, fine) { this.fine = fine; } addParameter() {} on() {} }
+  return { Connection, Request, TYPES: { NVarChar: 'nvarchar' } };
+}
+
+test('dati-sql: «error» della connessione durante la richiesta = «dato non disponibile», senza eccezioni non gestite', async () => {
+  for (const quando of ['prima', 'durante']) {
+    const interroga = creaAccessoSql({ server: 'x.invalid', database: 'd', token: async () => 't', caricaClient: async () => clientConErrore({ quando }) });
+    await assert.rejects(interroga('SELECT 1'), /Socket closed/, quando);
+    const registro = [];
+    const r = await funzione(creaDatabaseGiri({ interroga }), registro)('stato');
+    assert.deepEqual([r.stato, r.corpo.esito], [503, 'dato_non_disponibile'], quando);
+    assert.ok(!JSON.stringify(r.corpo).includes('Socket'), quando);
+  }
+});
+
+test('dati-sql: un «error» dopo la fine della richiesta si registra e non cade', async () => {
+  let conn;
+  class Connection {
+    constructor() { this.eventi = {}; conn = this; }
+    on(n, f) { this.eventi[n] = f; }
+    connect() { this.eventi.connect(null); }
+    execSql(r) { r.fine(null); }
+    close() {}
+  }
+  class Request { constructor(t, fine) { this.fine = fine; } addParameter() {} on() {} }
+  const interroga = creaAccessoSql({ server: 'x.invalid', database: 'd', token: async () => 't', caricaClient: async () => ({ Connection, Request, TYPES: {} }) });
+  assert.deepEqual((await interroga('SELECT 1')).righe, []);
+  const avvisi = []; const originale = console.warn; console.warn = m => avvisi.push(m);
+  try { assert.doesNotThrow(() => conn.eventi.error(new Error('chiusa dal server'))); } finally { console.warn = originale; }
+  assert.equal(avvisi.length, 1);
+  assert.match(avvisi[0], /chiusa dal server/);
+});

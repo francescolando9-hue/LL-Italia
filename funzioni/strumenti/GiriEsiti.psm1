@@ -163,12 +163,14 @@ function Invoke-ScritturaEsitoDatabase {
     <#
         UNICO punto del modulo che arriva alla rete del database (dopo ACET puo' cambiare):
         apre la connessione col token, fa il MERGE su Title e la chiude. Se il database e' in
-        pausa (solo ProvaDati, gratuito) riprova fino a $AttesaMassimaSecondi.
+        pausa (solo ProvaDati, gratuito) riprova fino a $AttesaMassimaSecondi secondi; predefinito 0 =
+        nessuna attesa di risveglio (una pausa di 5 s piu' il timeout di 15 s farebbero aspettare il
+        giro circa 35 s con 20).
     #>
     param(
         [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database,
         [Parameter(Mandatory)] [string] $Tabella, [Parameter(Mandatory)] [string] $Token,
-        [Parameter(Mandatory)] [hashtable] $Campi, [int] $AttesaMassimaSecondi = 20
+        [Parameter(Mandatory)] [hashtable] $Campi, [int] $AttesaMassimaSecondi = 0
     )
     if ($Tabella -notmatch '^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$') { throw "nome di tabella non ammesso: '$Tabella'" }
     $cs = "Server=tcp:$Server,1433;Database=$Database;Encrypt=True;TrustServerCertificate=False;Connection Timeout=15"
@@ -216,7 +218,7 @@ function Add-GiroEsito {
         [string] $Server, [string] $Database, [string] $Tabella = 'giri.Esiti',
         [string] $Token, [string] $IdTenant, [string] $IdApplicazione,
         [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificato,
-        [int] $AttesaMassimaSecondi = 20,
+        [int] $AttesaMassimaSecondi = 0,
         [string] $IdSito, [string] $IdLista,
         [Parameter(Mandatory)] [string] $Area,
         [Parameter(Mandatory)] [string] $Giro,

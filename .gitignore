@@ -12,5 +12,6 @@ collaudi/package-lock.json
 # Funzioni delle Segnalazioni: le dipendenze si installano al rilascio, e il
 # pacchetto da caricare su Azure si costruisce lì. Mai nel repo.
 funzioni/node_modules
-funzioni/package-lock.json
+# Dalla 0.67.0 il lock di funzioni/ si versiona: `tedious` è fissato alla versione esatta
+# (decisione di Francesco, 13/12/2026) e il lock fissa anche le dipendenze sotto di lui.
 funzioni/*.zip
