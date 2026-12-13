@@ -1,0 +1,74 @@
+// L'UNICO punto da cui l'app arriva al database del gruppo (dalla 0.67.0).
+//
+// Il modo d'accesso alla rete sta qui e soltanto qui, perché dopo il parere di
+// ACET può cambiare (regola di rete «servizi di Azure», rete privata, indirizzo
+// d'uscita fisso): chi legge il database (src/liste-giri.js) riceve da qui una
+// funzione `interroga(testo, parametri)` e non sa altro.
+//
+// Identità: quella gestita della Function App (stesso IDENTITY_ENDPOINT delle
+// liste), con ambito `https://database.windows.net/`. Nessuna password, nessun
+// segreto nelle impostazioni. Il database la riconosce come utente col ruolo
+// `giri_lettura` (SELECT su giri.Esiti, niente altro).
+//
+// Impostazioni dell'app, senza segreti:
+//   GIRI_ARCHIVIO   database | lista   (assente = lista, come prima della 0.67.0)
+//   DATI_SQL_SERVER nome completo del server, es. «<server>.database.windows.net»
+//   DATI_SQL_DB     nome del database
+//
+// Client SQL: `tedious` (Microsoft, solo JavaScript). NON è tra le dipendenze di
+// questa versione: si carica alla prima richiesta e, se manca, l'errore è
+// «database non disponibile». La dipendenza è un'installazione e la decide
+// Francesco col rilascio (consegna 0.67.0). Nei collaudi non serve: c'è il
+// database finto (funzioni/collaudi/database-finto.js).
+const AMBITO_DATABASE = 'https://database.windows.net/';
+let tokenInCache = null;
+
+export async function tokenDatabase(env = process.env, richiedi = fetch) {
+  if (tokenInCache && tokenInCache.scade - Date.now() > 5 * 60 * 1000) return tokenInCache.valore;
+  const indirizzo = `${env.IDENTITY_ENDPOINT}?resource=${encodeURIComponent(AMBITO_DATABASE)}&api-version=2019-08-01`;
+  const r = await richiedi(indirizzo, { headers: { 'X-IDENTITY-HEADER': env.IDENTITY_HEADER } });
+  if (!r.ok) throw new Error(`token database: ${r.status}`);
+  const dati = await r.json();
+  tokenInCache = { valore: dati.access_token, scade: Number(dati.expires_on) * 1000 };
+  return tokenInCache.valore;
+}
+
+const TIPI = { schema: 'NVarChar', tabella: 'NVarChar' };
+
+// Restituisce `interroga(testo, parametri) -> { righe }` sul server e database dati.
+// `caricaClient` si può sostituire (prove); `token` dà il token d'accesso.
+export function creaAccessoSql({
+  server, database, token = () => tokenDatabase(), caricaClient = () => import('tedious'), scadenzaMs = 15000,
+}) {
+  if (!server || !database) {
+    return async () => { throw new Error('DATI_SQL_SERVER o DATI_SQL_DB non impostati'); };
+  }
+  return async function interroga(testo, parametri = {}) {
+    const tedious = await caricaClient();
+    const { Connection, Request, TYPES } = tedious.default || tedious;
+    const accessToken = await token();
+    return new Promise((risolvi, rifiuta) => {
+      const righe = [];
+      const conn = new Connection({
+        server,
+        authentication: { type: 'azure-active-directory-access-token', options: { token: accessToken } },
+        options: {
+          database, encrypt: true, port: 1433, connectTimeout: scadenzaMs, requestTimeout: scadenzaMs, rowCollectionOnRequestCompletion: false,
+        },
+      });
+      const chiudi = (errore, esito) => { try { conn.close(); } catch { /* già chiusa */ } if (errore) rifiuta(errore); else risolvi(esito); };
+      conn.on('connect', errore => {
+        if (errore) return chiudi(errore);
+        const richiesta = new Request(testo, e => (e ? chiudi(e) : chiudi(null, { righe })));
+        for (const [nome, valore] of Object.entries(parametri)) richiesta.addParameter(nome, TYPES[TIPI[nome] || 'NVarChar'], valore);
+        richiesta.on('row', colonne => {
+          const riga = {};
+          for (const c of colonne) riga[c.metadata.colName] = c.value;
+          righe.push(riga);
+        });
+        return conn.execSql(richiesta);
+      });
+      conn.connect();
+    });
+  };
+}

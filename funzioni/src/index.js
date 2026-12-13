@@ -39,7 +39,8 @@ import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste
 import { creaDecisioni } from './decisioni.js';
 import { creaListeDecisioni } from './liste-decisioni.js';
 import { creaGiri } from './giri.js';
-import { creaListeGiri } from './liste-giri.js';
+import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
+import { creaAccessoSql } from './dati-sql.js';
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),
@@ -637,20 +638,28 @@ let giriFunzione = null;
 function giriVero() {
   if (!giriFunzione) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
-    const liste = creaListeGiri({
-      sito,
-      modalita: process.env.GIRI_LISTE || 'prova',
-      chiama: async indirizzo => {
-        const token = await tokenSharePoint(sito);
-        const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
-        if (!r.ok) {
-          const e = new Error(`SharePoint GET ${r.status} ${(await r.text().catch(() => '')).slice(0, 300)}`);
-          e.stato = r.status;
-          throw e;
-        }
-        const testo = await r.text();
-        return testo ? JSON.parse(testo) : null;
-      },
+    // Dalla 0.67.0: GIRI_ARCHIVIO=database legge `giri.Esiti` (src/dati-sql.js, token
+    // dell'identità gestita per il database); assente o `lista` = la lista di prima.
+    const liste = creaArchivioGiri({
+      archivio: process.env.GIRI_ARCHIVIO,
+      database: () => creaDatabaseGiri({
+        interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }),
+      }),
+      lista: () => creaListeGiri({
+        sito,
+        modalita: process.env.GIRI_LISTE || 'prova',
+        chiama: async indirizzo => {
+          const token = await tokenSharePoint(sito);
+          const r = await fetch(indirizzo, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json;odata=nometadata' } });
+          if (!r.ok) {
+            const e = new Error(`SharePoint GET ${r.status} ${(await r.text().catch(() => '')).slice(0, 300)}`);
+            e.stato = r.status;
+            throw e;
+          }
+          const testo = await r.text();
+          return testo ? JSON.parse(testo) : null;
+        },
+      }),
     });
     giriFunzione = creaGiri({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
   }

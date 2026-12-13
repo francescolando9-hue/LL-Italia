@@ -7,15 +7,17 @@
     dell'app (funzioni/src/liste-giri.js) copia i nomi che legge, e il suo collaudo li
     confronta con questo file.
 
-    Ogni area, A FINE GIRO, scrive UNA riga con Add-GiroEsito, gia' collegata a Graph con la
-    propria app (app-only, certificato): la sua app deve avere «write» sulla lista (lo da'
-    CreaListeGiriEsiti.ps1, fase Permessi). Il giro si scrive in PAROLE, come lo legge Francesco, mai con un
-    codice: «Controllo delle fatture della sera», non «CF-SERA».
+    Dalla 0.67.0 gli esiti stanno nel DATABASE del gruppo (tabella giri.Esiti): ogni area, A FINE
+    GIRO, scrive UNA riga con Add-GiroEsito, con la propria app di Entra (certificato, nessuna
+    password) che nel database e' membro del ruolo giri_scrittura. La lista di SharePoint resta
+    dietro -Archivio Lista, per tornare indietro per un rilascio. Il giro si scrive in PAROLE,
+    come lo legge Francesco, mai con un codice: «Controllo delle fatture della sera», non «CF-SERA».
 
-    Esempio, in fondo al giro:
+    Esempio, in fondo al giro (server e database dalla configurazione del giro, non dal codice):
 
         Import-Module '<cartella>\GiriEsiti.psm1'
-        Add-GiroEsito -IdSito $idSito -IdLista $idListaGiriEsiti -Area 'Fatture' `
+        Add-GiroEsito -Server $server -Database $database -IdTenant $tenant -IdApplicazione $app `
+            -Certificato $certificato -Area 'Fatture' `
             -Giro 'Controllo delle fatture della sera' -Inizio $inizio -Fine (Get-Date) `
             -Esito 'Con avvisi' -Riepilogo '12 fatture lette, 1 da guardare' `
             -DaFare 'Una fattura senza ordine: la guarda chi supervisiona' -CadenzaOre 24
@@ -64,11 +66,13 @@ function ConvertTo-ColonnaGiriGraph {
     return $c
 }
 
-function Add-GiroEsito {
+function Add-GiroEsitoLista {
     <#
-        Scrive la riga di fine giro. La connessione a Graph c'e' gia' (Connect-MgGraph app-only
-        del giro). Restituisce $true se la riga c'e' (scritta ora o gia' presente per la stessa
-        corsa), $false se no; non lancia eccezioni.
+        Il ramo di prima della 0.67.0, che resta per un rilascio per tornare indietro
+        (Add-GiroEsito -Archivio Lista). Scrive la riga di fine giro nella lista di SharePoint.
+        La connessione a Graph c'e' gia' (Connect-MgGraph app-only del giro). Restituisce $true
+        se la riga c'e' (scritta ora o gia' presente per la stessa corsa), $false se no; non
+        lancia eccezioni.
     #>
     [CmdletBinding()]
     param(
@@ -108,6 +112,149 @@ function Add-GiroEsito {
         # La stessa corsa scritta due volte: Title e' unica, la riga c'e' gia'.
         if ("$($_.Exception.Message) $($_.ErrorDetails)" -match 'unique|duplicat|univoc') { return $true }
         Write-Warning "Riga di fine giro non scritta in GiriEsiti: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+# --- Il database (0.67.0) ----------------------------------------------------------------------
+# Gli esiti stanno in `giri.Esiti` del database del gruppo (consegna del database d'esercizio).
+# Nessuna password: l'app di Entra dell'area si presenta col CERTIFICATO (stessa asserzione di
+# Connect-MgGraph app-only, ambito `https://database.windows.net/.default`) e il database la
+# riconosce come utente del ruolo `giri_scrittura`. Client: System.Data.SqlClient di PowerShell 7,
+# niente da installare. Il token vive in memoria, mai in file o registri.
+$script:AmbitoDatabase = 'https://database.windows.net/.default'
+
+function ConvertTo-Base64Url {
+    param([byte[]] $Byte)
+    return [Convert]::ToBase64String($Byte).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function Get-TokenDatabase {
+    <#
+        Token app-only per il database: client_credentials con asserzione firmata dal certificato
+        dell'area (RS256, x5t = impronta del certificato). Lancia se non riesce (la chiama
+        Add-GiroEsito dentro il suo try).
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $IdTenant,
+        [Parameter(Mandatory)] [string] $IdApplicazione,
+        [Parameter(Mandatory)] [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificato
+    )
+    $punto = "https://login.microsoftonline.com/$IdTenant/oauth2/v2.0/token"
+    $adesso = [DateTimeOffset]::UtcNow
+    $testa = @{ alg = 'RS256'; typ = 'JWT'; x5t = (ConvertTo-Base64Url $Certificato.GetCertHash()) } | ConvertTo-Json -Compress
+    $corpoJwt = @{
+        aud = $punto; iss = $IdApplicazione; sub = $IdApplicazione; jti = [guid]::NewGuid().ToString()
+        nbf = $adesso.ToUnixTimeSeconds(); exp = $adesso.AddMinutes(10).ToUnixTimeSeconds()
+    } | ConvertTo-Json -Compress
+    $daFirmare = (ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes($testa))) + '.' + (ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes($corpoJwt)))
+    $chiave = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificato)
+    if ($null -eq $chiave) { throw 'il certificato non ha la chiave privata' }
+    $firma = $chiave.SignData([Text.Encoding]::UTF8.GetBytes($daFirmare), [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $r = Invoke-RestMethod -Method POST -Uri $punto -ContentType 'application/x-www-form-urlencoded' -Body @{
+        grant_type = 'client_credentials'; client_id = $IdApplicazione; scope = $script:AmbitoDatabase
+        client_assertion_type = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+        client_assertion = $daFirmare + '.' + (ConvertTo-Base64Url $firma)
+    }
+    return [string]$r.access_token
+}
+
+function Invoke-ScritturaEsitoDatabase {
+    <#
+        UNICO punto del modulo che arriva alla rete del database (dopo ACET puo' cambiare):
+        apre la connessione col token, fa il MERGE su Title e la chiude. Se il database e' in
+        pausa (solo ProvaDati, gratuito) riprova fino a $AttesaMassimaSecondi.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database,
+        [Parameter(Mandatory)] [string] $Tabella, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [hashtable] $Campi, [int] $AttesaMassimaSecondi = 20
+    )
+    if ($Tabella -notmatch '^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$') { throw "nome di tabella non ammesso: '$Tabella'" }
+    $cs = "Server=tcp:$Server,1433;Database=$Database;Encrypt=True;TrustServerCertificate=False;Connection Timeout=15"
+    $orologio = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $conn = New-Object System.Data.SqlClient.SqlConnection $cs
+        $conn.AccessToken = $Token
+        try { $conn.Open(); break }
+        catch {
+            $conn.Dispose()
+            if ($orologio.Elapsed.TotalSeconds -ge $AttesaMassimaSecondi) { throw }
+            Start-Sleep -Seconds 5
+        }
+    }
+    try {
+        $testo = @"
+MERGE $Tabella WITH (HOLDLOCK) AS t
+USING (SELECT @Title AS Title) AS s ON t.Title = s.Title
+WHEN MATCHED THEN UPDATE SET Area = @Area, Giro = @Giro, Inizio = @Inizio, Fine = @Fine, Esito = @Esito,
+    Riepilogo = @Riepilogo, DaFare = @DaFare, UltimoAggiornamento = @UltimoAggiornamento, CadenzaOre = @CadenzaOre
+WHEN NOT MATCHED THEN INSERT (Title, Area, Giro, Inizio, Fine, Esito, Riepilogo, DaFare, UltimoAggiornamento, CadenzaOre)
+    VALUES (@Title, @Area, @Giro, @Inizio, @Fine, @Esito, @Riepilogo, @DaFare, @UltimoAggiornamento, @CadenzaOre);
+"@
+        $cmd = $conn.CreateCommand(); $cmd.CommandText = $testo; $cmd.CommandTimeout = 30
+        foreach ($k in $Campi.Keys) { [void]$cmd.Parameters.AddWithValue("@$k", $(if ($null -eq $Campi[$k]) { [DBNull]::Value } else { $Campi[$k] })) }
+        [void]$cmd.ExecuteNonQuery()
+    }
+    finally { $conn.Dispose() }
+}
+
+function Add-GiroEsito {
+    <#
+        Scrive la riga di fine giro. Restituisce $true se la riga c'e' (scritta ora o aggiornata
+        per la stessa corsa: MERGE su Title), $false se no; non lancia eccezioni.
+
+        -Archivio Database (predefinito, dalla 0.67.0): scrive in `giri.Esiti`. Serve il server e
+        il database (-Server, -Database; mai scritti nel codice) e un token: o -Token, oppure
+        -IdTenant, -IdApplicazione e -Certificato (l'app di Entra dell'area, col certificato).
+        -Archivio Lista (resta per un rilascio, per tornare indietro): la lista di SharePoint via
+        Graph, con -IdSito e -IdLista e la connessione app-only gia' fatta dal giro.
+    #>
+    [CmdletBinding()]
+    param(
+        [ValidateSet('Database', 'Lista')] [string] $Archivio = 'Database',
+        [string] $Server, [string] $Database, [string] $Tabella = 'giri.Esiti',
+        [string] $Token, [string] $IdTenant, [string] $IdApplicazione,
+        [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificato,
+        [int] $AttesaMassimaSecondi = 20,
+        [string] $IdSito, [string] $IdLista,
+        [Parameter(Mandatory)] [string] $Area,
+        [Parameter(Mandatory)] [string] $Giro,
+        [Parameter(Mandatory)] [datetime] $Inizio,
+        [datetime] $Fine = (Get-Date),
+        [Parameter(Mandatory)] [ValidateSet('Ok', 'Con avvisi', 'Fermo')] [string] $Esito,
+        [string] $Riepilogo = '',
+        [string] $DaFare = '',
+        [double] $CadenzaOre = 24
+    )
+    if ($Archivio -eq 'Lista') {
+        if (-not $IdSito -or -not $IdLista) { Write-Warning 'Riga di fine giro non scritta: per la lista servono -IdSito e -IdLista.'; return $false }
+        return (Add-GiroEsitoLista -IdSito $IdSito -IdLista $IdLista -Area $Area -Giro $Giro -Inizio $Inizio -Fine $Fine `
+                -Esito $Esito -Riepilogo $Riepilogo -DaFare $DaFare -CadenzaOre $CadenzaOre)
+    }
+    try {
+        if ($Giro -cmatch '^[A-Z0-9_-]{2,12}$') { Write-Warning "Il giro va scritto in parole, non col codice: '$Giro'." }
+        if (-not $Server -or -not $Database) { throw 'servono -Server e -Database' }
+        $corsa = '{0}|{1}|{2}' -f $Area, $Giro, $Inizio.ToString('yyyyMMddHHmm')
+        if ($corsa.Length -gt 255) { $corsa = $corsa.Substring(0, 255) }
+        $campi = @{
+            Title = $corsa; Area = $Area; Giro = $Giro
+            Inizio = $Inizio.ToUniversalTime(); Fine = $Fine.ToUniversalTime()
+            Esito = $Esito
+            Riepilogo = $(if ($Riepilogo.Length -gt 1000) { $Riepilogo.Substring(0, 1000) } else { $Riepilogo })
+            DaFare = $(if ($DaFare.Length -gt 1000) { $DaFare.Substring(0, 1000) } else { $DaFare })
+            UltimoAggiornamento = (Get-Date).ToUniversalTime()
+            CadenzaOre = [decimal]$CadenzaOre
+        }
+        if (-not $Token) {
+            if (-not $IdTenant -or -not $IdApplicazione -or $null -eq $Certificato) { throw 'serve -Token, oppure -IdTenant, -IdApplicazione e -Certificato' }
+            $Token = Get-TokenDatabase -IdTenant $IdTenant -IdApplicazione $IdApplicazione -Certificato $Certificato
+        }
+        Invoke-ScritturaEsitoDatabase -Server $Server -Database $Database -Tabella $Tabella -Token $Token -Campi $campi -AttesaMassimaSecondi $AttesaMassimaSecondi
+        return $true
+    }
+    catch {
+        Write-Warning "Riga di fine giro non scritta nel database: $($_.Exception.Message)"
         return $false
     }
 }
@@ -191,5 +338,5 @@ function Set-PermessoListaGiri {
     return ($frasi -join '; ')
 }
 
-Export-ModuleMember -Function Get-NomiListeGiriEsiti, Get-DefinizioneGiriEsiti, ConvertTo-ColonnaGiriGraph, Add-GiroEsito, `
+Export-ModuleMember -Function Get-NomiListeGiriEsiti, Get-DefinizioneGiriEsiti, ConvertTo-ColonnaGiriGraph, Add-GiroEsito, Add-GiroEsitoLista, Get-TokenDatabase, `
     Get-IdApplicazioniPermesso, Resolve-IdentitaGiri, Get-RuoliListaGiri, Set-PermessoListaGiri

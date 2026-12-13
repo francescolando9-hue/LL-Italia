@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.66.7';
+const VERSIONE = '0.67.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -59,7 +59,6 @@ const RISORSE = [
   './core/foto-server.js',
   './core/foto-vista.js',
   './core/foto-vista.css',
-  './core/scorrimento.js',
   './core/indirizzi.js',
   './core/vendor/qrcode.mjs',
   './modules/bolle/index.js',
@@ -71,7 +70,6 @@ const RISORSE = [
   './modules/bolle/vista-impostazioni.js',
   './modules/bolle/configurazione.js',
   './modules/bolle/storico.js',
-  './modules/bolle/correzione.js',
   './modules/foto/index.js',
   './modules/foto/foto.css',
   './modules/foto/coda.js',

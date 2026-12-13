@@ -40,6 +40,9 @@ const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
 
 export function causaErroreGiri(e) {
   if (e && e.campiMancanti) return 'campi_mancanti';
+  // Il database non risponde (rete chiusa, token, client assente): per l'app è
+  // «giri: dato non disponibile», non un errore.
+  if (e && e.databaseNonDisponibile) return 'dato_non_disponibile';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return 'lettura_negata';
   if (e && (e.stato === 429 || e.stato === 503)) return 'occupato';
@@ -90,4 +93,66 @@ export function creaListeGiri({
   }
 
   return { modalita: modalitaGiriDa(modalita), nome, controllaCampi, corseRecenti };
+}
+
+// --- L'archivio sul database (dalla 0.67.0) ------------------------------------------
+// Con GIRI_ARCHIVIO=database le corse si leggono da `giri.Esiti` (database
+// LLItaliaDati) al posto della lista. Stessa interfaccia di `creaListeGiri`
+// ({ modalita, nome, controllaCampi, corseRecenti }): `giri.js` non sa quale
+// dei due ha davanti. Con GIRI_ARCHIVIO assente o `lista` tutto resta com'era.
+//
+// Qui non c'è nessun modo di arrivare alla rete: `interroga(testo, parametri)` è
+// l'UNICO punto d'accesso (src/dati-sql.js), perché dopo ACET può cambiare.
+// Restituisce { righe: [ {colonna: valore} ] }; se il database non si raggiunge
+// lancia un errore, e qui diventa `databaseNonDisponibile`.
+export const ARCHIVI_GIRI = ['database', 'lista'];
+export const archivioGiriDa = v => (String(v || '').trim().toLowerCase() === 'database' ? 'database' : 'lista');
+export const TABELLA_ESITI = 'giri.Esiti';
+
+const comeTesto = v => (v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : String(v));
+
+export function creaDatabaseGiri({ interroga, tabella = TABELLA_ESITI }) {
+  const [schema, nomeTabella] = tabella.split('.');
+
+  async function leggi(testo, parametri) {
+    try {
+      const r = await interroga(testo, parametri);
+      return (r && r.righe) || [];
+    } catch (e) {
+      if (e && typeof e === 'object') e.databaseNonDisponibile = true;
+      throw e;
+    }
+  }
+
+  async function controllaCampi() {
+    const righe = await leggi(
+      'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @tabella',
+      { schema, tabella: nomeTabella },
+    );
+    const presenti = new Set(righe.map(x => x.COLUMN_NAME));
+    const mancanti = CAMPI_GIRI.filter(x => !presenti.has(x));
+    if (mancanti.length > 0) {
+      const e = new Error(`colonne mancanti in ${tabella}: ${mancanti.join(', ')}`);
+      e.campiMancanti = mancanti;
+      throw e;
+    }
+  }
+
+  // Le corse più recenti per inizio, fino a MASSIMO_CORSE: se ce n'è una in più, troncato.
+  async function corseRecenti() {
+    await controllaCampi();
+    const righe = await leggi(`SELECT TOP ${MASSIMO_CORSE + 1} ${CAMPI_GIRI.join(', ')} FROM ${schema}.${nomeTabella} ORDER BY Inizio DESC, ID DESC`, {});
+    const corse = righe.slice(0, MASSIMO_CORSE).map(r => Object.fromEntries(
+      CAMPI_GIRI.map(c => [c, c === 'ID' || c === 'CadenzaOre' ? r[c] : comeTesto(r[c])]),
+    ));
+    return { righe: corse, troncato: righe.length > MASSIMO_CORSE };
+  }
+
+  return { modalita: 'database', nome: tabella, controllaCampi, corseRecenti };
+}
+
+// Sceglie l'archivio dall'impostazione GIRI_ARCHIVIO: `database` o `lista` (la
+// stessa di oggi, con GIRI_LISTE a scegliere fra GiriEsiti e la gemella di prova).
+export function creaArchivioGiri({ archivio, lista, database }) {
+  return archivioGiriDa(archivio) === 'database' ? database() : lista();
 }

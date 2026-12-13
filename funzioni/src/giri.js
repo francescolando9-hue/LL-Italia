@@ -104,7 +104,7 @@ export function creaGiri({
   const guasto = (e, log, passo) => {
     log.registra(passo, e);
     const caso = causaErroreGiri(e);
-    return risposta(caso === 'occupato' ? 503 : 502, { esito: caso, ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}) });
+    return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, { esito: caso, ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}) });
   };
 
   async function stato(log) {
