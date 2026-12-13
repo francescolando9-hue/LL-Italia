@@ -86,9 +86,16 @@ export async function ambienteDispositivo() {
   return { ...(sistema ? { sistema } : {}), ...(browser ? { browser } : {}), dallaHome: dallaHome() };
 }
 
-// La riga corta del gestionale: «Android 14 · Chrome 131 · dalla Home», o ''.
+// Le parti della riga corta del gestionale: ['Android 14', 'Chrome 131', 'app installata'],
+// o []. «app installata» e non «dalla Home», che si confonde con la Home dell'app
+// (Designer, 13/12/2026).
+export function partiAmbiente(d) {
+  if (!d) return [];
+  const casa = d.dallaHome === true ? 'app installata' : d.dallaHome === false ? 'dal browser' : '';
+  return [d.sistema, d.browser, casa].filter(Boolean);
+}
+
+// La riga corta come testo: «Android 14 · Chrome 131 · app installata», o ''.
 export function rigaAmbiente(d) {
-  if (!d) return '';
-  const casa = d.dallaHome === true ? 'dalla Home' : d.dallaHome === false ? 'dal browser' : '';
-  return [d.sistema, d.browser, casa].filter(Boolean).join(' · ');
+  return partiAmbiente(d).join(' · ');
 }

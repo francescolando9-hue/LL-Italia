@@ -32,8 +32,9 @@
 //  8  pagina «Ultime foto del cantiere» di A (MNG): «3 foto arrivate…», 3 righe,
 //     e la richiesta dell'elenco senza `operatore`;
 //  9  gestionale da PC: la riga del dispositivo di A dice «Android 14 · Chrome
-//     131 · dalla Home»; una richiesta in attesa coi dati di un iPhone dice «iOS
-//     17.4 · Safari 17 · dal browser»; un dispositivo senza dati non ha la riga;
+//     131 · app installata», con ogni parte che non va a capo e `data-dato`; una
+//     richiesta in attesa coi dati di un iPhone dice «iOS 17.4 · Safari 17 · dal
+//     browser»; un dispositivo senza dati non ha la riga;
 // 10  sistemaDa e browserDa: 8 user agent → 8 risposte attese;
 // 11  nessuna chiave né codice nel registro della funzione, nella console di A
 //     e di R, né in un indirizzo ad accesso-invito;
@@ -147,7 +148,7 @@ module.exports = {
     });
 
     // --- 1 Registrazione coi dati tecnici --------------------------------------------
-    registro.titolo('1 A si registra: sistema, browser e «dalla Home» nella riga del dispositivo');
+    registro.titolo('1 A si registra: sistema, browser e «app installata» nella riga del dispositivo');
     const A = await dispositivo('Anna Collaudo', 'anna-collaudo');
     const rigaA = await identita.dispositivo(A.impronta);
     registro.dice('riga di A', { Sistema: rigaA.Sistema, Browser: rigaA.Browser, DallaHome: rigaA.DallaHome });
@@ -254,7 +255,15 @@ module.exports = {
     await C.pagina.click('button[data-apri="anna-collaudo"]');
     await C.pagina.waitForSelector('.g-dispositivo .g-ambiente', { timeout: 15000 }).catch(() => {});
     const ambA = await C.pagina.$$eval('.g-dispositivo .g-ambiente', x => x.map(e => e.textContent.trim()));
-    registro.controlla('dispositivo di A: «Android 14 · Chrome 131 · dalla Home»', ambA.length === 1 && ambA[0] === 'Android 14 · Chrome 131 · dalla Home', JSON.stringify(ambA));
+    registro.controlla('dispositivo di A: «Android 14 · Chrome 131 · app installata»', ambA.length === 1 && ambA[0] === 'Android 14 · Chrome 131 · app installata', JSON.stringify(ambA));
+    // Correzioni del Designer (13/12/2026): ogni parte fra due «·» non si spezza, sia
+    // nella riga del telefono sia in quella di sopra; la riga del telefono è un dato.
+    const spezzabili = await C.pagina.$$eval('.g-dispositivo .g-riga-sotto', righe => righe.flatMap(r => [...r.querySelectorAll('.g-parte')].filter(p => getComputedStyle(p).whiteSpace !== 'nowrap').map(p => p.textContent)).concat(righe.filter(r => !r.querySelector('.g-parte')).map(r => `senza parti: ${r.textContent}`)));
+    registro.controlla('righe del dispositivo: ogni parte fra due «·» in uno span che non va a capo', spezzabili.length === 0, JSON.stringify(spezzabili));
+    const iniziConPunto = await C.pagina.$$eval('.g-dispositivo .g-parte', x => x.filter(p => p.textContent.trim().startsWith('·')).map(p => p.textContent));
+    registro.controlla('nessuna parte comincia con «·» (la riga nuova non parte dal punto mediano)', iniziConPunto.length === 0, JSON.stringify(iniziConPunto));
+    const comeDato = await C.pagina.$$eval('.g-dispositivo .g-ambiente', x => x.every(e => e.hasAttribute('data-dato')));
+    registro.controlla('riga del telefono marcata come dato (data-dato)', comeDato, String(comeDato));
     const ambI = await C.pagina.$$eval(`[data-richiesta="${rigaI.impronta}"] .g-ambiente`, x => x.map(e => e.textContent.trim()));
     registro.controlla('richiesta in attesa: «iOS 17.4 · Safari 17 · dal browser»', ambI.length === 1 && ambI[0] === 'iOS 17.4 · Safari 17 · dal browser', JSON.stringify(ambI));
     await identita.dispositivi.aggiorna('abilitati', C.impronta, { Sistema: '', Browser: '', DallaHome: null });

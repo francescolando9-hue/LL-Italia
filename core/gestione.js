@@ -13,7 +13,7 @@
 // dalla pagina.
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
-import { rigaAmbiente } from './ambiente.js';
+import { partiAmbiente } from './ambiente.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from './tecnico.js';
 import { amministra, chiamaAccesso, fraseAccesso, aggiornaAccesso, FRASI_ACCESSO, FRASI_BREVI, tecnicoAccesso } from './accesso.js';
 import { assicuraStileIdentita, SPUNTA, PREFISSO_QR } from './registrazione.js';
@@ -379,10 +379,20 @@ export async function vistaGestione(el) {
 
   const personaDi = id => pagina.dati.persone.find(p => p.id === id);
 
-  // Il telefono nel registro (dalla 0.66.2): sistema, browser, dalla Home.
+  // Una riga di dati separati da «·» va a capo solo al punto mediano: ogni parte
+  // sta in uno span che non si spezza (Designer, 13/12/2026).
+  // Il «·» sta dentro lo span della parte che precede: così la riga nuova non
+  // comincia mai con un punto mediano.
+  const parti = elenco => {
+    const pieni = elenco.filter(Boolean);
+    return pieni.map((p, i) => `<span class="g-parte">${h(p)}${i < pieni.length - 1 ? ' ·' : ''}</span>`).join(' ');
+  };
+
+  // Il telefono nel registro (dalla 0.66.2): sistema, browser, app installata o dal browser.
+  // È un dato del dispositivo, non testo fisso: `data-dato`.
   const sottoAmbiente = r => {
-    const t = rigaAmbiente(r);
-    return t ? `<span class="g-riga-sotto g-ambiente">${h(t)}</span>` : '';
+    const elenco = partiAmbiente(r);
+    return elenco.length ? `<span class="g-riga-sotto g-ambiente" data-dato>${parti(elenco)}</span>` : '';
   };
 
   // --- Richieste in attesa
@@ -392,7 +402,7 @@ export async function vistaGestione(el) {
       ? `<p class="valore-unico codice-letto" data-codice="${h(pagina.trovata.codice)}">${h(pagina.trovata.codice)}</p>`
       : `<input class="codice-scritto" id="g-codice-${h(r.dispositivo)}" data-codice-di="${h(r.dispositivo)}" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">`;
     return `<div class="g-riga${trovata ? ' g-riga-trovata' : ''}" data-richiesta="${h(r.dispositivo)}">
-      <div><span class="g-riga-nome">${h(r.nome)}</span><span class="g-riga-sotto">${h([tipoIt(r.tipo), r.richiesta ? `chiesto il ${dataIt(r.richiesta)} alle ${ora(new Date(r.richiesta))}` : ''].filter(Boolean).join(' · '))}</span>${sottoAmbiente(r)}</div>
+      <div><span class="g-riga-nome">${h(r.nome)}</span><span class="g-riga-sotto">${parti([tipoIt(r.tipo), r.richiesta ? `chiesto il ${dataIt(r.richiesta)} alle ${ora(new Date(r.richiesta))}` : ''])}</span>${sottoAmbiente(r)}</div>
       <div class="g-campi">
         <div class="campo"><label${trovata ? '' : ` for="g-codice-${h(r.dispositivo)}"`}>Codice</label>${codice}</div>
         <div class="campo"><label for="g-persona-${h(r.dispositivo)}">Persona</label><select id="g-persona-${h(r.dispositivo)}" data-persona-di="${h(r.dispositivo)}">${opzioniPersona(pagina.dati.persone)}</select></div>
@@ -462,7 +472,7 @@ export async function vistaGestione(el) {
       <h2>Dispositivi da assegnare <span class="g-conta">(${d.daAssegnare.length})</span></h2>
       <div class="g-righe g-righe-assegna">${d.daAssegnare.map(r => `<div class="g-riga" data-da-assegnare="${h(r.dispositivo)}">
         <div><span class="g-riga-nome">${h(tipoIt(r.tipo) ? `${tipoIt(r.tipo).replace(/^t/, 'T')} abilitato il ${dataIt(r.abilitato)}` : `${r.nome || 'Dispositivo'} abilitato il ${dataIt(r.abilitato)}`)}</span>
-          <span class="g-riga-sotto">${h([r.nomeDichiarato ? `aveva chiesto come ${r.nomeDichiarato}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span></div>
+          <span class="g-riga-sotto">${parti([r.nomeDichiarato ? `aveva chiesto come ${r.nomeDichiarato}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''])}</span></div>
         <div class="campo"><label for="g-assegna-${h(r.dispositivo)}">Persona</label><select id="g-assegna-${h(r.dispositivo)}" data-assegna-a="${h(r.dispositivo)}">${opzioniPersona(d.persone)}</select></div>
         <div class="gruppo-pulsanti g-comandi"><button class="btn btn-secondario btn-riga" type="button" data-assegna="${h(r.dispositivo)}">Assegna</button></div>
         <div class="g-esito-riga"></div>
@@ -480,7 +490,7 @@ export async function vistaGestione(el) {
   }
   function rigaDispositivo(r) {
     return `<div class="g-riga g-dispositivo" data-dispositivo="${h(r.dispositivo)}">
-      <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span>${pagina.registrato === r.dispositivo ? `<span class="g-salvato g-registrato" id="g-registrato">${SPUNTA}Registrato</span>` : ''}<span class="g-riga-sotto">${h([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''].filter(Boolean).join(' · '))}</span>${sottoAmbiente(r)}</div>
+      <div><span class="g-riga-nome">${h(r.nome || r.nomeDichiarato || 'Dispositivo')}</span>${pagina.registrato === r.dispositivo ? `<span class="g-salvato g-registrato" id="g-registrato">${SPUNTA}Registrato</span>` : ''}<span class="g-riga-sotto">${parti([tipoIt(r.tipo), r.abilitato ? `abilitato il ${dataIt(r.abilitato)}` : '', r.ultimoUso ? `ultimo uso ${quandoIt(r.ultimoUso)}` : ''])}</span>${sottoAmbiente(r)}</div>
       <div class="gruppo-pulsanti g-comandi">
         <button class="btn btn-secondario btn-riga" type="button" data-rinomina="${h(r.dispositivo)}">Rinomina</button>
         <button class="btn btn-secondario btn-riga" type="button" data-riassegna="${h(r.dispositivo)}">Riassegna</button>

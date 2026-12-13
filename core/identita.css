@@ -52,6 +52,8 @@
 .g-righe > .g-riga:first-child, .g-sezione > h3 + .g-riga { border-top: 0; }
 .g-riga-nome { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .g-riga-sotto { display: block; color: var(--app-testo-2); font-size: 0.9rem; margin-top: 2px; }
+/* Una riga di dati separati da «·» va a capo solo al punto mediano (Designer, 13/12/2026). */
+.g-parte { white-space: nowrap; }
 .g-comandi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .g-comandi [data-riassegna] { margin-right: 8px; }
 .btn-riga { width: auto; padding-left: 16px; padding-right: 16px; }
