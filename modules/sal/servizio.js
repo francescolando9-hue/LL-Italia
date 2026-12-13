@@ -11,6 +11,7 @@
 // vista: niente IndexedDB, localStorage o cache del service worker (che le POST
 // non le tocca, e `/api/sal` lo dice anche per una GET futura).
 import { accessoServer } from '../../core/storico-server.js';
+import { fetchFunzioni } from '../../core/ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
@@ -186,7 +187,7 @@ export async function chiama(azione, parametri = {}, { binario = false } = {}) {
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
-    r = await fetch(indirizzo, {
+    r = await fetchFunzioni(indirizzo, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
     });
   } catch (e) {

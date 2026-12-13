@@ -832,6 +832,12 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
   const chi = await chiFirma(dati, identita, 'segnalazioni-elenco', { registra, modulo: moduloDellaLettura });
   if (chi.rifiuto) return chi.rifiuto;
   const { d } = chi;
+  // «Ultime foto del cantiere» (correzione della 0.66.2): chiFirma mette sempre
+  // la persona del dispositivo in `operatore`, e fino alla 0.66.1 la lettura la
+  // prendeva per «Solo le mie» anche quando l'app non l'aveva chiesto: chi
+  // firmava vedeva solo le sue foto. Il filtro vale solo se l'app manda
+  // `operatore`; allora è la persona del dispositivo, non il nome scritto.
+  if (d.foto === 'cantiere' && dati.operatore === undefined) delete d.operatore;
   // Dalla 0.62.0: il menù «Deve passare a» dei dispositivi registrati. Senza
   // l'identità (funzione di prima) `nomi` è null e l'app tiene l'elenco fisso.
   if (d.destinatari !== undefined) {

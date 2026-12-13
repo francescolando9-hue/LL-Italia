@@ -9,6 +9,7 @@
 // vivono solo nella vista: niente IndexedDB, localStorage o cache del service
 // worker. Nel localStorage resta solo se il modulo si vede (un sì o un no).
 import { accessoServer } from '../../core/storico-server.js';
+import { fetchFunzioni } from '../../core/ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
@@ -105,7 +106,7 @@ export async function chiama(azione, parametri = {}) {
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
-    r = await fetch(indirizzo, {
+    r = await fetchFunzioni(indirizzo, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
     });
   } catch (e) {

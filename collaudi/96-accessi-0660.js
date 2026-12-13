@@ -134,7 +134,7 @@ module.exports = {
     const E = await telefono('Elena', 'elena-collaudo');
     archivio.invii.bolle.push({ IdDispositivo: E.id, IdClient: 'bolla-e-1', Commessa: 'MNG', Created: ieri });
     const lE = await letture(E);
-    registro.controlla('E: elenco 1, storico delle bolle 1, storico delle foto 0, ultime foto del cantiere 1 (sue per firma)',
+    registro.controlla('E: elenco 1, storico delle bolle 1, storico delle foto 0, ultime foto del cantiere 1 (la sola di MNG; dalla 0.66.2 di tutti, collaudo 97)',
       lE.elenco === 1 && lE.bolle === 1 && lE.foto === 0 && lE.ultime === 1, JSON.stringify(lE));
     const riscattiDaRegistrati = [...B.richieste, ...E.richieste].filter(p => p === '/accesso-invito').length;
     registro.controlla('nessuna richiesta di riscatto da B né da E: i registrati non rifanno l\'invito', riscattiDaRegistrati === 0, String(riscattiDaRegistrati));

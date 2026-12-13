@@ -14,6 +14,7 @@
 // per sapere se mostrare il modulo in home: non è un dato della lista, e il
 // server lo ricontrolla a ogni richiesta.
 import { accessoServer } from '../../core/storico-server.js';
+import { fetchFunzioni } from '../../core/ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata, inBase64Url } from '../../core/chiave-telefono.js';
 import { testoDaFirmare } from './firma.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
@@ -220,7 +221,7 @@ export async function chiama(azione, parametri = {}, { conChiavePubblica = false
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
-    r = await fetch(indirizzo, {
+    r = await fetchFunzioni(indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo),

@@ -524,10 +524,13 @@ app.http('accesso', {
 
 // --- Riscatto di un invito (dalla 0.66.0) -------------------------------------------
 // La sola funzione SENZA chiave (`anonymous`): il link dell'invito non porta più
-// la chiave delle funzioni né il codice di accesso. Fa una cosa sola, `accetta`
-// con il segreto dell'invito nel corpo firmato (src/accesso.js, `riscatta`), e
-// nella risposta di un riscatto riuscito consegna chiave e codice. Ogni
-// tentativo va nel log della funzione, senza il segreto.
+// la chiave delle funzioni né il codice di accesso. Fa due cose
+// (src/accesso.js, `riscatta`): `accetta` con il segreto dell'invito nel corpo
+// firmato, e nella risposta di un riscatto riuscito consegna chiave e codice;
+// dalla 0.66.2 `rinnova`, la ripresa del collegamento di un dispositivo già
+// registrato dopo un cambio di chiave o di codice (la chiave vecchia Azure la
+// rifiuta prima del codice: per questo sta qui, senza chiave). Ogni tentativo
+// va nel log della funzione, senza segreti.
 app.http('accesso-invito', {
   methods: ['POST'],
   authLevel: 'anonymous',

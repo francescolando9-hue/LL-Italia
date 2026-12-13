@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.66.0';
+const VERSIONE = '0.66.2';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -52,6 +52,7 @@ const RISORSE = [
   './core/coda-invio.js',
   './core/configurazione-link.js',
   './core/configurazione-completa.js',
+  './core/ambiente.js',
   './core/dati-tecnici.js',
   './core/memoria-persistente.js',
   './core/storico-server.js',
@@ -102,6 +103,7 @@ const RISORSE = [
   './core/collega.js',
   './core/gestione.js',
   './core/invito.js',
+  './core/ripresa.js',
   './core/identita.css',
   './modules/stato-fatture/index.js',
   './modules/stato-fatture/servizio.js',

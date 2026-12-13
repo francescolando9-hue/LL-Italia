@@ -30,6 +30,7 @@
 // `segnalazioni-elenco`, come il SAL; la richiesta porta la firma del
 // dispositivo. Niente copie sul dispositivo: la risposta vive nella vista.
 import { accessoServer } from './storico-server.js';
+import { fetchFunzioni } from './ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from './chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from './firma.js';
 import { amministra } from './accesso.js';
@@ -256,7 +257,7 @@ export async function chiamaGiri(azione = 'stato') {
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   try {
-    const r = await fetch(dove.indirizzo, {
+    const r = await fetchFunzioni(dove.indirizzo, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
     });
     if (r.status === 404) return { esito: 'funzione_assente' };
