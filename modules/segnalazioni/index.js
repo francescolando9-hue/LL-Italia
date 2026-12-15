@@ -83,10 +83,10 @@ function assicuraStile() {
 // Testi della 0.63.0 (§8), provvisori: vanno al Designer per la rilettura.
 // Dalla 0.66.5 non c'è più «Lavoro finito, lo controlla» (un solo «Passa»).
 export const FRASE_DATA_PREVISTA = 'Data prevista dell\'intervento (facoltativa)';
-// Dalla 0.66.5, i due gruppi dell'elenco unico di «Passa» (testi provvisori,
-// al Designer): in cima chi supervisiona le Segnalazioni nel gestionale.
-export const GRUPPO_RESPONSABILI = 'Responsabili · possono chiudere';
-export const GRUPPO_TUTTI = 'Tutti';
+// Dalla 0.66.5, i due gruppi dell'elenco unico di «Passa» (testi del Designer,
+// 15/12/2026): in cima chi supervisiona le Segnalazioni nel gestionale.
+export const GRUPPO_RESPONSABILI = 'Possono chiudere';
+export const GRUPPO_TUTTI = 'Altri';
 
 const io = () => impostazioniApp.autore;
 // Dalla 0.57.0, su un dispositivo registrato (sempre chiamate col nome di chi
@@ -1214,7 +1214,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         ${campiTesto('a-', 'Cosa hai fatto', 'Scrivi o detta')}
         ${campiFoto('a-')}
         <div class="campo">
-          <label for="a-passa">Ho fatto la mia parte, deve passare</label>
+          <label for="a-passa">A chi la passi</label>
           <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
         <div class="campo">

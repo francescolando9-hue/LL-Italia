@@ -40,7 +40,7 @@ export const RIFIUTI_DEFINITIVI = {
   operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.',
   // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
-  chiusura_non_ammessa: 'Non chiusa: la chiude solo un supervisore. Passala a chi può chiudere.',
+  chiusura_non_ammessa: 'Non chiusa: non puoi chiuderla tu. Passala a chi può chiudere.',
   destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.',
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.

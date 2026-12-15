@@ -8,8 +8,10 @@
 // suo menù e l'elenco di «Passa» non ha gruppi: rosso ai punti 1, 2 e 4):
 //  1  Operaio Prova (non supervisiona) apre la scheda: solo «Passa», niente
 //     «Risolto, chiudi» né «Lavoro finito»; un elenco solo, coi due supervisori
-//     in cima nel gruppo «Responsabili · possono chiudere» e gli altri in
-//     «Tutti», ogni nome una volta;
+//     in cima nel gruppo «Possono chiudere» e gli altri in «Altri», ogni
+//     nome una volta; l'etichetta del campo è «A chi la passi»; quando
+//     «Passa» è da solo nella barra va a tutta larghezza; in fondo alla pagina
+//     niente resta sotto la barra fissa;
 //  2  la passa dall'elenco a Capo Cantiere Prova: «Passata a Capo Cantiere
 //     Prova.», sul server tocca a lui;
 //  3  Capo Cantiere Prova (supervisiona) vede «Risolto, chiudi» e «Passa»; la
@@ -25,8 +27,10 @@ const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 
 const TOKEN = 'LLI-SEGN-collaudo-0665';
-const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
-const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+// Browser in italiano: il campo della data si legge gg/mm/aaaa come su un
+// telefono in italiano (la pagina dichiara lang="it").
+const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false, locale: 'it-IT' };
+const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'it-IT' };
 const CAPO = 'Capo Cantiere Prova';
 const TITOLARE = 'Titolare Prova';
 const OPERAIO = 'Operaio Prova';
@@ -156,10 +160,10 @@ module.exports = {
     const eO = await elenco(o);
     registro.dice('elenco di «Passa»', JSON.stringify(eO && eO.gruppi));
     const doppi = eO ? eO.tutti.filter((n, i) => eO.tutti.indexOf(n) !== i) : ['?'];
-    registro.controlla('in cima «Responsabili · possono chiudere» coi due supervisori, poi «Tutti» con gli altri',
-      Boolean(eO) && eO.gruppi.length === 2 && eO.gruppi[0].g === 'Responsabili · possono chiudere'
+    registro.controlla('in cima «Possono chiudere» coi due supervisori, poi «Altri» con gli altri',
+      Boolean(eO) && eO.gruppi.length === 2 && eO.gruppi[0].g === 'Possono chiudere'
       && [...eO.gruppi[0].n].sort().join('|') === [CAPO, TITOLARE].sort().join('|')
-      && eO.gruppi[1].g === 'Tutti' && eO.gruppi[1].n.includes(OPERAIO) && eO.gruppi[1].n.includes(IDRAULICO),
+      && eO.gruppi[1].g === 'Altri' && eO.gruppi[1].n.includes(OPERAIO) && eO.gruppi[1].n.includes(IDRAULICO),
       JSON.stringify(eO && eO.gruppi));
     registro.controlla('ogni nome compare una volta sola, e il primo dopo «— scegli chi —» è un responsabile',
       doppi.length === 0 && Boolean(eO) && [CAPO, TITOLARE].includes(eO.primo), `doppi ${doppi.join(',')} · primo ${eO && eO.primo}`);
@@ -183,6 +187,37 @@ module.exports = {
     await fotoTelefono('chiaro');
     await fotoTelefono('scuro');
     await o.evaluate(() => window.temaApp.imposta('chiaro'));
+
+    // Correzioni del Designer (15/12/2026): etichetta, «Passa» da solo a tutta
+    // larghezza, niente sotto la barra fissa in fondo alla pagina.
+    registro.titolo('1b Testi e barra al telefono: «A chi la passi», «Passa» a tutta larghezza, fondo libero');
+    const barra = await o.evaluate(() => {
+      const passa = document.querySelector('#passa').getBoundingClientRect();
+      const b = document.querySelector('#barra-scheda').getBoundingClientRect();
+      return { etichetta: (document.querySelector('label[for="a-passa"]') || {}).textContent || '', passa: Math.round(passa.width), barra: Math.round(b.width) };
+    });
+    registro.controlla('etichetta del campo «A chi la passi»', barra.etichetta === 'A chi la passi', barra.etichetta);
+    registro.controlla('«Passa» da solo: a tutta larghezza della barra (meno i 12 px per lato)', barra.passa >= barra.barra - 24 - 2, JSON.stringify(barra));
+    const fondo = async tema => {
+      await o.evaluate(x => window.temaApp.imposta(x), tema);
+      await o.waitForTimeout(250);
+      await o.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await o.waitForTimeout(250);
+      const m = await o.evaluate(() => {
+        const cima = document.querySelector('#barra-scheda').getBoundingClientRect().top;
+        const pulsanti = [...document.querySelectorAll('#vista a.btn, #vista button.btn')].filter(x => !x.closest('#barra-scheda') && x.offsetParent);
+        const ultimo = pulsanti.at(-1);
+        const r = ultimo.getBoundingClientRect();
+        return { ultimo: ultimo.textContent.trim(), fondo: Math.round(r.bottom), cima: Math.round(cima), coperti: pulsanti.filter(x => { const q = x.getBoundingClientRect(); return q.bottom > cima && q.top < window.innerHeight; }).map(x => x.textContent.trim()) };
+      });
+      await o.screenshot({ path: path.join(CARTELLA, `App0665PannelloPassaFondo390${tema === 'scuro' ? 'Scuro' : 'Chiaro'}.png`) });
+      return m;
+    };
+    const fondoChiaro = await fondo('chiaro');
+    await fondo('scuro');
+    await o.evaluate(() => window.temaApp.imposta('chiaro'));
+    registro.controlla('scorsa fino in fondo, nessun pulsante della pagina resta sotto la barra fissa (l\'ultimo è «Torna alle segnalazioni»)',
+      fondoChiaro.coperti.length === 0 && fondoChiaro.fondo <= fondoChiaro.cima && fondoChiaro.ultimo === 'Torna alle segnalazioni', JSON.stringify(fondoChiaro));
 
     // --- 2 L'operaio passa al capo cantiere --------------------------------------
     registro.titolo('2 Operaio Prova la passa dall\'elenco a Capo Cantiere Prova');

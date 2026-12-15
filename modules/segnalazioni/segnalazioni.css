@@ -319,3 +319,8 @@ details.scheda[open] summary { margin-bottom: 8px; }
 .segn-rifiutati-freccia { flex: none; font-size: 28px; line-height: 1; color: var(--app-testo-2); transition: transform 0.15s; }
 .segn-rifiutati[open] .segn-rifiutati-freccia { transform: rotate(90deg); }
 .segn-rifiutati > .segn-elenco { margin: 0; padding: 0 16px 12px; }
+
+/* Al telefono (0.66.5, Designer 15/12/2026): quando «Passa» è l'unico pulsante
+   della barra (chi non supervisiona), va a tutta larghezza. Da PC la barra è a
+   righe flessibili (da-pc.css) e questa regola non conta. */
+#barra-scheda > .btn:only-child { grid-column: 1 / -1; }

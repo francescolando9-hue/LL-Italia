@@ -21,7 +21,7 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
-import { sostitutaDi, fraseSostituita } from './correzione.js';
+import { sostitutaDi, fraseSostituitaBreve } from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 export default {
@@ -604,7 +604,7 @@ async function ridisegna() {
         ? `<button class="btn btn-secondario btn-piccolo bolle-rimanda" data-id="${r.id}">${
           rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
       const giaCorretta = sostituta
-        ? `<div class="tenue bolle-gia-corretta">${scappaHtml(fraseSostituita(sostituta))}</div>` : '';
+        ? `<div class="tenue bolle-gia-corretta">${scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
       const giaPresente = r.giaPresente
         ? '<div class="tenue">Era già in raccolta: nessun doppione creato.</div>' : '';
       const ripreso = r.ripreso

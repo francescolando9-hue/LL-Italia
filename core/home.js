@@ -310,6 +310,6 @@ export function vistaHome(el, tuttiIModuli) {
     </a>
   `).join('');
   el.innerHTML = `
-    <h2 class="tenue" style="margin:4px 4px 12px">Moduli</h2>
+    <h2 class="home-telefono-titolo">Moduli</h2>
     <nav class="griglia-moduli">${tessere}</nav>`;
 }

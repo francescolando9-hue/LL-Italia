@@ -219,7 +219,7 @@ module.exports = {
       tentata.stato === 403 && tentata.esito === 'chiusura_non_ammessa' && riga7b().Stato !== 'Chiusa', JSON.stringify(tentata));
     const gruppi = await u.$$eval('#a-passa optgroup', l => l.map(g => ({ g: g.label, n: [...g.querySelectorAll('option')].map(o => o.value) })));
     registro.controlla('nell\'elenco di «Passa» il supervisore sta in cima, fra i responsabili',
-      gruppi.length === 2 && gruppi[0].g === 'Responsabili · possono chiudere' && gruppi[0].n.includes('Capo Prova') && !gruppi[1].n.includes('Capo Prova'), JSON.stringify(gruppi));
+      gruppi.length === 2 && gruppi[0].g === 'Possono chiudere' && gruppi[0].n.includes('Capo Prova') && !gruppi[1].n.includes('Capo Prova'), JSON.stringify(gruppi));
     await u.selectOption('#a-passa', 'Capo Prova');
     await u.fill('#a-data-prevista', '');
     await u.click('#passa');

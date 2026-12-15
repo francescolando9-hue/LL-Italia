@@ -270,10 +270,13 @@ module.exports = {
     const gia = await pagina.evaluate(() => ({
       correggi: Boolean(document.querySelector('#riquadro-correzione')),
       frase: (document.querySelector('#riquadro-gia-corretta .titolo') || {}).textContent || '',
+      sotto: (document.querySelector('#riquadro-gia-corretta .tenue') || {}).textContent || '',
     }));
     registro.controlla('caso 8b · il riquadro «Correggi questa bolla» non c’è', gia.correggi === false, gia.correggi ? 'c’è' : 'non c’è');
     registro.controlla('caso 8b · «Già corretta: la sostituisce la n. 709, su MAR · Murature.»',
       /^Già corretta: la sostituisce la n\. 709, su MAR\b.* · Murature\.$/.test(gia.frase), `«${gia.frase}»`);
+    registro.controlla('caso 8b · sotto: «Si corregge una volta sola: se è sbagliata anche la n. 709, correggi quella.»',
+      gia.sotto === 'Si corregge una volta sola: se è sbagliata anche la n. 709, correggi quella.', `«${gia.sotto}»`);
     await chiudi();
 
     // ================================================================ caso 9

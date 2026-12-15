@@ -512,10 +512,10 @@ module.exports = {
       gruppi: [...document.querySelectorAll('#a-passa optgroup')].map(g => g.label),
       primo: (document.querySelector('#a-passa optgroup option') || {}).value || '',
     }));
-    registro.controlla('un elenco solo: «Responsabili · possono chiudere» in cima (Paolo), poi «Tutti»; niente secondo menù',
-      !elenco42.supervisore && elenco42.gruppi.join('|') === 'Responsabili · possono chiudere|Tutti' && elenco42.primo === 'Paolo Sanzarello', JSON.stringify(elenco42));
+    registro.controlla('un elenco solo: «Possono chiudere» in cima (Paolo), poi «Altri»; niente secondo menù',
+      !elenco42.supervisore && elenco42.gruppi.join('|') === 'Possono chiudere|Altri' && elenco42.primo === 'Paolo Sanzarello', JSON.stringify(elenco42));
     const frase42 = await S42.pagina.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.chiusura_non_ammessa || '');
-    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', frase42 === 'Non chiusa: la chiude solo un supervisore. Passala a chi può chiudere.', frase42);
+    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', frase42 === 'Non chiusa: non puoi chiuderla tu. Passala a chi può chiudere.', frase42);
 
     // --- «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» ----------------------------
     // Francesco, 08/12/2026 23:40. Il passo è salvato subito con `partireDopo`;

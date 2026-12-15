@@ -43,11 +43,17 @@ export function fraseSostituita(sostituta) {
   return `Già corretta: la sostituisce la n. ${sostituta.progressivo}${dove ? `, su ${dove}` : ''}.`;
 }
 
+// Nella Coda invii la frase corta (Designer, 15/12/2026): cantiere e fase stanno
+// già nella riga della n. X, e la frase lunga andava su tre righe.
+export function fraseSostituitaBreve(sostituta) {
+  return `Già corretta: la sostituisce la n. ${sostituta.progressivo}.`;
+}
+
 // Il riquadro al posto di «Correggi questa bolla», nel visore dello storico.
 export function riquadroGiaCorretta(sostituta) {
   return `
     <div class="bolle-correzione bolle-gia-corretta" id="riquadro-gia-corretta">
       <p class="titolo">${scappaHtml(fraseSostituita(sostituta))}</p>
-      <p class="tenue">Una bolla si corregge una volta sola. Se è sbagliata anche la correzione, aprila e correggi quella.</p>
+      <p class="tenue">Si corregge una volta sola: se è sbagliata anche la n. ${sostituta.progressivo}, correggi quella.</p>
     </div>`;
 }

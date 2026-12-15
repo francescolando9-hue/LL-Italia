@@ -24,8 +24,8 @@
 //     senza idBolla o senza progressivo non contano; si mescolano righe dello
 //     storico (`idClient`, `commessa`) e invii della coda (`id`, `cantiere`);
 //  5  Coda invii, telefono a 390, cinque bolle confermate: l'originale corretta
-//     non ha «Correggi» e dice «Già corretta: la sostituisce la n. 802, su
-//     MNG …»; la correzione, le due pagine di un'altra bolla e una bolla
+//     non ha «Correggi» e dice «Già corretta: la sostituisce la n. 802.»
+//     (frase corta del Designer); la correzione, le due pagine di un'altra bolla e una bolla
 //     qualsiasi hanno «Correggi» (4 pulsanti);
 //  6  0 errori in console.
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
@@ -88,6 +88,19 @@ module.exports = {
         tel.schede === 0 && tel.inCima === 0 && !tel.homeAree, `schede ${tel.schede} · in-cima ${tel.inCima} · home-aree ${tel.homeAree}`);
       registro.controlla('le tessere dei 4 moduli, nell’ordine', tel.tessere.join(' ') === '#/sal #/decisioni #/segnalazioni #/bolle', tel.tessere.join(' '));
       registro.controlla('zero chiamate a inCima (moduli e Giri)', tel.chiamate.length === 0, JSON.stringify(tel.chiamate));
+      // Designer, 15/12/2026: «Moduli» allineato al bordo sinistro delle tessere,
+      // titolo di sezione 16 semibold in app-testo.
+      const titolo = await t.pagina.evaluate(() => {
+        const h = document.querySelector('#vista h2');
+        const tessera = document.querySelector('.griglia-moduli .tessera');
+        if (!h || !tessera) return null;
+        const cs = getComputedStyle(h);
+        const prova = document.createElement('span'); prova.style.color = 'var(--app-testo)'; document.body.appendChild(prova);
+        const testo = getComputedStyle(prova).color; prova.remove();
+        return { scritta: h.textContent.trim(), sinistra: Math.round(h.getBoundingClientRect().left), tessera: Math.round(tessera.getBoundingClientRect().left), px: cs.fontSize, peso: cs.fontWeight, colore: cs.color === testo };
+      });
+      registro.controlla('«Moduli» allineato alle tessere, 16 px semibold in app-testo',
+        Boolean(titolo) && titolo.scritta === 'Moduli' && titolo.sinistra === titolo.tessera && titolo.px === '16px' && Number(titolo.peso) >= 600 && titolo.colore, JSON.stringify(titolo));
 
       // --- 4 La regola della bolla sostituita -------------------------------------
       registro.titolo('4 · La regola della bolla sostituita');
@@ -211,8 +224,8 @@ module.exports = {
       }), BOLLE.map(b => b.id));
       registro.controlla('4 «Correggi»: la correzione, le due pagine dell’altra bolla, quella di BRU; non l’originale',
         coda.correggi.length === 4 && !coda.correggi.includes(id(1)) && [id(2), id(3), id(4), id(5)].every(x => coda.correggi.includes(x)), coda.correggi.join(' '));
-      registro.controlla('una riga «Già corretta: la sostituisce la n. 802, su MNG …»',
-        coda.gia.length === 1 && /^Già corretta: la sostituisce la n\. 802, su MNG\b.* · Murature\.$/.test(coda.gia[0]), coda.gia.join(' | '));
+      registro.controlla('una riga «Già corretta: la sostituisce la n. 802.» (frase corta: cantiere e fase stanno nella riga della n. 802)',
+        coda.gia.length === 1 && coda.gia[0] === 'Già corretta: la sostituisce la n. 802.', coda.gia.join(' | '));
       registro.controllaConsole(c.errori);
     } finally {
       await c.contesto.close().catch(() => {});
