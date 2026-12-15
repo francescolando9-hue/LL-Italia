@@ -52,7 +52,7 @@ import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
 import {
-  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME, avvisaFotoNonCaricate,
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriVisore, MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 const ROTTA = '#/segnalazioni';
@@ -851,9 +851,19 @@ function collegaFoto(el, prefisso) {
   const disegna = () => {
     anteprime.innerHTML = fotoNuove.map((f, i) => `
       <span class="segn-miniatura">
-        <img alt="Foto ${i + 1}" src="${f.url}">
+        <img alt="Foto ${i + 1}" src="${f.url}" class="segn-miniatura-apri" data-indice="${i}" role="button" tabindex="0" aria-label="Apri la foto ${i + 1}">
         <button type="button" class="segn-togli" data-indice="${i}" aria-label="Togli la foto ${i + 1}">✕</button>
       </span>`).join('');
+    // Dalla 0.66.6 la foto scelta si apre e si scorre col visore comune: prima di
+    // mandarla si può controllare che sia leggibile (le foto di questo passo).
+    const apri = img => {
+      assicuraStileFoto();
+      apriVisore(fotoNuove.map((f, i) => ({ blob: f.blob, didascalia: `Foto ${i + 1} da mandare` })), Number(img.dataset.indice), 'Foto da mandare');
+    };
+    anteprime.querySelectorAll('.segn-miniatura-apri').forEach(img => {
+      img.addEventListener('click', () => apri(img));
+      img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri(img); } });
+    });
     anteprime.querySelectorAll('.segn-togli').forEach(b => b.addEventListener('click', () => {
       const [tolta] = fotoNuove.splice(Number(b.dataset.indice), 1);
       URL.revokeObjectURL(tolta.url);
@@ -1189,6 +1199,12 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // Per una segnalazione già arrivata il server le conta; per una nuova sono già
   // nel numero che il telefono le attribuisce.
   const fotoArrivate = s.locale ? 0 : (Number(s.numeroFoto) || 0);
+  // Le foto ancora sul telefono (in coda): si vedono, e si scorrono col visore
+  // insieme a quelle del server (0.66.6).
+  const blobLocali = nonArrivati.filter(p => !invio.eTodo(p)).flatMap(p => p.foto || []);
+  for (const u of urlFotoLocali) URL.revokeObjectURL(u);
+  urlFotoLocali = blobLocali.map(b => URL.createObjectURL(b));
+  if (blobLocali.length > 0) assicuraStileFoto();
 
   // I pezzi della scheda. Sul telefono vanno uno sotto l'altro, come sempre; da
   // PC (0.53.0) si dividono in testa, contesto (cosa c'è) e lavorazione (cosa
@@ -1210,6 +1226,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <div class="segn-griglia" id="segn-griglia"></div>
           <p class="tenue" id="segn-foto-esito">Foto in arrivo…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
+        </div>` : ''}
+      ${blobLocali.length > 0 ? `
+        <div class="segn-foto-server" id="segn-foto-locali">
+          <p class="tenue">${blobLocali.length === 1 ? '1 foto è ancora sul telefono, in invio' : `${blobLocali.length} foto sono ancora sul telefono, in invio`} · tocca per vederla.</p>
+          <div class="segn-griglia">${urlFotoLocali.map((u, i) => `<button type="button" class="segn-mini" data-locale="${i}" aria-label="Apri la foto ${i + 1} in invio"><img src="${u}" alt="Foto ${i + 1} in invio"></button>`).join('')}</div>
         </div>` : ''}`;
   const todoHtml = `
     <details class="scheda nascosto" id="segn-todo-scheda">
@@ -1359,6 +1380,27 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   }
   // Le foto arrivate, in piccolo: chieste al server adesso che la scheda è
   // aperta, mai nell'elenco (specifica 0.47.0 §2).
+  // Un solo ascoltatore per le miniature della scheda, del server e del
+  // telefono: il visore scorre fra tutte, nell'ordine «server, poi telefono».
+  const didascaliaFoto = `${titoloDi(s)} · ${s.commessa}`;
+  const apriDaScheda = evento => {
+    const cella = evento.target.closest('button.segn-mini[data-nome], button.segn-mini[data-locale]');
+    if (!cella) return;
+    const dove = { foto: 'segnalazione', idSegnalazione };
+    const nomiServer = fotoSchedaServer.id === idSegnalazione ? fotoSchedaServer.nomi : [];
+    const elementi = [
+      ...nomiServer.map(nome => ({ dove, nome })),
+      ...blobLocali.map(blob => ({ blob, didascalia: `${didascaliaFoto} · in invio` })),
+    ];
+    const posizione = cella.dataset.locale !== undefined
+      ? nomiServer.length + Number(cella.dataset.locale)
+      : Math.max(0, nomiServer.indexOf(cella.dataset.nome));
+    apriVisore(elementi, posizione, didascaliaFoto);
+  };
+  for (const id of ['#segn-foto-server', '#segn-foto-locali']) {
+    const blocco = el.querySelector(id);
+    if (blocco) blocco.addEventListener('click', apriDaScheda);
+  }
   if (fotoArrivate > 0) caricaFotoScheda(el, s);
 
   // La scheda si disegna subito con l'ultimo elenco salvato, che può essere
@@ -1479,19 +1521,19 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
 // cantiere» stanno dalla 0.48.0 nella shell (core/foto-vista.js): le ultime
 // foto si aprono da Foto cantiere (specifica 0.48.0 §1).
 
-async function caricaFotoScheda(el, s, primaVolta = true) {
+// Le foto della scheda aperta che stanno sul server, per il visore.
+let fotoSchedaServer = { id: '', nomi: [] };
+// Gli indirizzi delle foto ancora sul telefono mostrate nella scheda: si
+// rilasciano alla scheda dopo.
+let urlFotoLocali = [];
+
+async function caricaFotoScheda(el, s) {
   const griglia = el.querySelector('#segn-griglia');
   const esito = el.querySelector('#segn-foto-esito');
   const altre = el.querySelector('#segn-altre');
   if (!griglia) return;
   const dove = { foto: 'segnalazione', idSegnalazione: s.idSegnalazione };
-  const didascalia = `${titoloDi(s)} · ${s.commessa}`;
-  if (primaVolta) {
-    griglia.addEventListener('click', evento => {
-      const cella = evento.target.closest('button.segn-mini[data-nome]');
-      if (cella) apriIntera(dove, cella.dataset.nome, didascalia);
-    });
-  }
+  // Il tocco su una miniatura lo gestisce vistaScheda (visore unico, 0.66.6).
   let risultato;
   try {
     risultato = await miniatureSegnalazione(s.idSegnalazione);
@@ -1509,12 +1551,15 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
       esito.className = 'tenue';
       esito.textContent = 'Foto in arrivo…';
       delete esito.dataset.caso;
-      caricaFotoScheda(el, s, false);
+      caricaFotoScheda(el, s);
     }, { once: true });
     return;
   }
   if (!griglia.isConnected) return;
   const { totale, escluse, nomi, miniature } = risultato;
+  // I nomi di tutte le foto, anche quelle di cui non c'è ancora la miniatura:
+  // il visore scorre fra tutte (0.66.6).
+  fotoSchedaServer = { id: s.idSegnalazione, nomi: [...nomi] };
   griglia.innerHTML = miniature.map((m, i) => cellaMiniatura(m, i + 1)).join('');
   // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
   const fuori = escluse

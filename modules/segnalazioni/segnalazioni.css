@@ -324,3 +324,4 @@ details.scheda[open] summary { margin-bottom: 8px; }
    della barra (chi non supervisiona), va a tutta larghezza. Da PC la barra è a
    righe flessibili (da-pc.css) e questa regola non conta. */
 #barra-scheda > .btn:only-child { grid-column: 1 / -1; }
+.segn-miniatura-apri { cursor: zoom-in; }

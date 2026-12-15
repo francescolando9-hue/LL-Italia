@@ -12,6 +12,7 @@ import { modoCollegato } from '../../core/ponte.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
+import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
@@ -527,7 +528,7 @@ async function ridisegna() {
   const anteprime = radice.querySelector('#anteprime');
   anteprime.innerHTML = bozze.map((r, indice) => `
     <div class="bolle-anteprima${r.qualita === 'scarsa' ? ' poco-leggibile' : ''}">
-      <img src="${urlFoto(r.foto)}" alt="Anteprima bolla">
+      <img src="${urlFoto(r.foto)}" alt="Anteprima bolla" data-apri="${indice}" role="button" tabindex="0" aria-label="Apri la foto${numeraPagine ? ` della pagina ${indice + 1}` : ''}">
       <button class="bolle-rimuovi" data-id="${r.id}" aria-label="Rimuovi foto">&#10005;</button>
       ${numeraPagine ? `<span class="bolle-pagina">pag. ${indice + 1}</span>` : ''}
       ${r.qualita === 'scarsa'
@@ -537,6 +538,17 @@ async function ridisegna() {
   `).join('');
   for (const pulsante of anteprime.querySelectorAll('.bolle-rimuovi')) {
     pulsante.addEventListener('click', () => eliminaBozza(pulsante.dataset.id));
+  }
+  // Dalla 0.66.6 la foto scattata si apre e si scorre col visore comune, prima di
+  // mandarla: si controlla che la bolla sia leggibile, pagina per pagina.
+  const apriBozza = img => {
+    assicuraStileFoto();
+    apriVisore(bozze.map((b, i) => ({ blob: b.foto, didascalia: numeraPagine ? `Pagina ${i + 1} da mandare` : `Foto ${i + 1} da mandare` })),
+      Number(img.dataset.apri), numeraPagine ? 'Pagine da mandare' : 'Foto da mandare');
+  };
+  for (const img of anteprime.querySelectorAll('img[data-apri]')) {
+    img.addEventListener('click', () => apriBozza(img));
+    img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apriBozza(img); } });
   }
 
   const selezione = radice.querySelector('#cantiere');

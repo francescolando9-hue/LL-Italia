@@ -28,6 +28,7 @@
 /* Niente `overflow: hidden` sul contenitore: ritaglierebbe il margine invisibile
    del ✕. Il raggio sta sull'immagine e sull'etichetta in basso. */
 .bolle-anteprima img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; }
+.bolle-anteprima img { cursor: zoom-in; }
 
 /* Anteprima segnalata come poco leggibile */
 .bolle-anteprima.poco-leggibile { outline: 3px solid var(--attesa); outline-offset: -3px; }
@@ -408,4 +409,28 @@
 .bolle-scelta-errore { color: var(--app-errore-testo); font-size: 15px; margin: 8px 0 0; }
 @media (min-width: 1024px) {
   .bolle-scelta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Le frecce del visore della bolla (0.66.6): solo da PC, nella testa, accanto a
+   «3 di 12». Sul telefono si scorre col dito, come dalla 0.41.1. */
+.bolle-visore-posizione { display: flex; align-items: center; gap: 12px; }
+.bolle-visore-freccia { display: none; }
+@media (min-width: 1024px) {
+  .bolle-visore-freccia {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0 0 3px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    font-size: 1.8rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .bolle-visore-freccia:disabled { opacity: 0.3; cursor: default; }
+  .bolle-visore-freccia:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 }

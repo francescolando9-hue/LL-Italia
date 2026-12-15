@@ -24,6 +24,7 @@
 /* Niente `overflow: hidden` sul contenitore: ritaglierebbe il margine invisibile
    del ✕ e la zona da toccare scenderebbe sotto i 56 px. Il raggio sta sull'immagine. */
 .foto-anteprima img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; }
+.foto-anteprima img[data-apri] { cursor: zoom-in; }
 
 /* Il segno è di 30 px, la zona da toccare di 56: margine che non si vede. */
 .foto-rimuovi::after { content: ''; position: absolute; inset: -13px; border-radius: 50%; }

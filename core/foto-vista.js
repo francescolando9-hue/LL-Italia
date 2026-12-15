@@ -9,6 +9,7 @@
 import { scappaHtml } from './impostazioni.js';
 import { nascondiTecnico } from './tecnico.js';
 import { FRASI_FOTO, unaMiniatura, fotoIntera } from './foto-server.js';
+import { collegaGesto, collegaTasti } from './scorrimento.js';
 import {
   pianiDi, etichettaScala, codiceTutti, tutti, etichettaFaseOLotto,
 } from './anagrafica.js';
@@ -123,21 +124,42 @@ export async function miniaturaOErrore(dove, nome) {
   }
 }
 
-// La foto intera, a tutto schermo, con «Indietro». Si apre sopra la pagina e
-// prende un passo della cronologia: il tasto indietro del telefono la chiude
-// invece di uscire dalla pagina.
+// Il visore: la foto intera, a tutto schermo, con «Indietro» — e da una foto
+// all'altra scorrendo (0.66.6). Si apre sopra la pagina e prende un passo della
+// cronologia: il tasto indietro del telefono la chiude invece di uscire dalla
+// pagina; scorrere fra le foto NON aggiunge passi, quindi un «indietro» chiude
+// il visore a qualunque foto si sia arrivati.
+//
+// È l'unico visore di foto dell'app (Segnalazioni, Foto cantiere, e le foto non
+// ancora partite di Segnalazioni, Bolle e Foto). Si scorre fra le foto dello
+// STESSO elemento (la stessa segnalazione, la stessa bolla, lo stesso invio),
+// col dito, con le frecce della tastiera e, da PC, con due frecce a schermo; la
+// posizione si legge «3 di 7»; alla prima e all'ultima ci si ferma.
+//
+// Un elemento del visore è `{ dove, nome }` (una foto sul server, letta al
+// momento) oppure `{ blob }` (una foto ancora sul telefono), con la sua
+// `didascalia` se diversa da quella comune.
 let intera = null;
 
 export function chiudiIntera() {
   if (!intera) return;
   intera.velo.remove();
+  for (const scollega of intera.scollega) scollega();
   if (intera.url) URL.revokeObjectURL(intera.url);
   document.body.classList.remove('segn-intera-aperta');
   intera = null;
 }
 
-export async function apriIntera(dove, nome, didascalia) {
+// Le due frecce a schermo si disegnano sempre; il foglio le mostra solo da PC
+// (1024 px, come `core/schermo.js`).
+const FRECCE = `
+  <button class="segn-intera-freccia segn-intera-prima" type="button" id="intera-prima" aria-label="Foto prima">‹</button>
+  <button class="segn-intera-freccia segn-intera-dopo" type="button" id="intera-dopo" aria-label="Foto dopo">›</button>`;
+
+export function apriVisore(elementi, indice = 0, didascalia = '') {
   chiudiIntera();
+  const lista = (Array.isArray(elementi) ? elementi : []).filter(Boolean);
+  if (lista.length === 0) return;
   const velo = document.createElement('div');
   velo.className = 'segn-intera';
   velo.id = 'segn-intera';
@@ -146,38 +168,71 @@ export async function apriIntera(dove, nome, didascalia) {
   velo.innerHTML = `
     <div class="segn-intera-barra">
       <button class="btn btn-primario" type="button" id="intera-indietro">Indietro</button>
-      <span class="segn-intera-titolo">${scappaHtml(didascalia)}</span>
+      <span class="segn-intera-titolo" id="intera-titolo"></span>
+      <span class="segn-intera-posizione" id="intera-posizione" aria-live="polite"></span>
     </div>
-    <div class="segn-intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>`;
+    <div class="segn-intera-corpo" id="intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>
+    ${lista.length > 1 ? FRECCE : ''}`;
   document.body.appendChild(velo);
   document.body.classList.add('segn-intera-aperta');
-  const questa = { velo, url: null };
+  const questa = { velo, url: null, scollega: [], lista, i: Math.min(Math.max(indice, 0), lista.length - 1), didascalia, giro: 0 };
   intera = questa;
   history.pushState({ segnIntera: true }, '');
   velo.querySelector('#intera-indietro').addEventListener('click', () => {
     if (history.state && history.state.segnIntera) history.back(); else chiudiIntera();
   });
-  const esito = velo.querySelector('#intera-esito');
-  const dice = (testo, caso) => {
-    esito.textContent = testo;
-    esito.className = 'avviso avviso-attenzione segn-intera-esito';
-    esito.dataset.caso = caso;
+
+  const corpo = velo.querySelector('#intera-corpo');
+  const prima = velo.querySelector('#intera-prima');
+  const dopo = velo.querySelector('#intera-dopo');
+  const mostra = async () => {
+    const giro = ++questa.giro;
+    const el = questa.lista[questa.i];
+    const testo = el.didascalia || questa.didascalia;
+    velo.querySelector('#intera-titolo').textContent = testo;
+    velo.querySelector('#intera-posizione').textContent = questa.lista.length > 1 ? `${questa.i + 1} di ${questa.lista.length}` : '';
+    velo.dataset.posizione = String(questa.i + 1);
+    velo.dataset.totale = String(questa.lista.length);
+    if (prima) { prima.disabled = questa.i === 0; dopo.disabled = questa.i === questa.lista.length - 1; }
+    if (questa.url) { URL.revokeObjectURL(questa.url); questa.url = null; }
+    corpo.innerHTML = '<p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p>';
+    const esito = corpo.querySelector('#intera-esito');
+    const dice = (frase, caso) => {
+      esito.textContent = frase;
+      esito.className = 'avviso avviso-attenzione segn-intera-esito';
+      esito.dataset.caso = caso;
+    };
+    let blob = el.blob || null;
+    if (!blob) {
+      try {
+        blob = await fotoIntera(el.dove, el.nome);
+      } catch (e) {
+        if (intera === questa && giro === questa.giro) dice(e.message, e.caso || '');
+        return;
+      }
+    }
+    if (intera !== questa || giro !== questa.giro) return;
+    questa.url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.alt = testo;
+    img.className = 'segn-intera-foto';
+    img.onload = () => { if (intera === questa && giro === questa.giro) esito.replaceWith(img); };
+    img.onerror = () => { if (intera === questa && giro === questa.giro) dice(FRASI_FOTO.non_mostrabile, 'non_mostrabile'); };
+    img.src = questa.url;
   };
-  let blob;
-  try {
-    blob = await fotoIntera(dove, nome);
-  } catch (e) {
-    if (intera === questa) dice(e.message, e.caso || '');
-    return;
+  // Ai capi ci si ferma: niente giro dall'inizio.
+  const vai = verso => {
+    const nuova = questa.i + verso;
+    if (nuova < 0 || nuova >= questa.lista.length || nuova === questa.i) return;
+    questa.i = nuova;
+    mostra();
+  };
+  if (lista.length > 1) {
+    prima.addEventListener('click', () => vai(-1));
+    dopo.addEventListener('click', () => vai(1));
+    questa.scollega.push(collegaGesto(velo, vai), collegaTasti(vai, () => intera === questa));
   }
-  if (intera !== questa) return;
-  questa.url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.alt = didascalia;
-  img.className = 'segn-intera-foto';
-  img.onload = () => { if (intera === questa) esito.replaceWith(img); };
-  img.onerror = () => { if (intera === questa) dice(FRASI_FOTO.non_mostrabile, 'non_mostrabile'); };
-  img.src = questa.url;
+  mostra();
 }
 
 window.addEventListener('popstate', chiudiIntera);
