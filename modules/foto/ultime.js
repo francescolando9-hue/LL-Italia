@@ -18,7 +18,7 @@ import {
   ultimeFotoCantiere, fotoServerDisponibile, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
 } from '../../core/foto-server.js';
 import {
-  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriVisore, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
   MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
@@ -103,7 +103,13 @@ export async function vistaUltime(el, _sotto, parametri) {
   righe.addEventListener('click', evento => {
     const cella = evento.target.closest('button.segn-mini[data-nome]');
     if (!cella) return;
-    apriIntera(dove, cella.dataset.nome, didascaliaFoto(perId.get(cella.dataset.nome), commessa));
+    // Dalla 0.66.6 si scorre fra le foto dell'elenco, quelle già lette (anche
+    // dopo «Mostra altre»), nell'ordine in cui stanno; i video non si aprono.
+    const fotoDellElenco = [...righe.querySelectorAll('.segn-foto-riga')]
+      .map(r => perId.get(r.dataset.id))
+      .filter(r => r && r.genere !== 'video');
+    const posizione = Math.max(0, fotoDellElenco.findIndex(r => r.idClient === cella.dataset.nome));
+    apriVisore(fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) })), posizione, commessa);
   });
   let mostrate = 0;
   const pagina = async () => {

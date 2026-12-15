@@ -2,7 +2,7 @@
 //
 //   - nella scheda di una segnalazione le foto arrivate, in piccolo, chieste al
 //     server solo quando si apre la scheda; al massimo 12, poi «Altre N foto»;
-//   - al tocco la foto intera, a tutto schermo, con «Indietro»;
+//   - al tocco la foto intera, a tutto schermo, con la ✕ in alto a destra;
 //   - «Ultime foto del cantiere»: 7 giorni, 30 per volta, poi «Mostra altre»;
 //     i video solo come riga (dalla 0.48.0 la pagina sta in Foto cantiere:
 //     «Solo le mie» e il link vecchio sono nel collaudo 35);
@@ -16,7 +16,7 @@
 // foto; 1 foto → 1 miniatura; 12 → 12 senza «Altre»; 13 → 12 e «Altre 1 foto»,
 // poi 13; l'elenco non chiede mai foto; 6 foto da 1600×1200 → risposta delle
 // miniature fra 30 e 90 KB, ogni miniatura sotto 30 KB; foto intera 1600 px di
-// larghezza vera; «Indietro» la chiude e si resta sulla scheda; ultime foto: 0
+// larghezza vera; la ✕ la chiude e si resta sulla scheda; ultime foto: 0
 // → la frase «Nessuna foto», 31 (una è un video) → 30 righe e «Mostra altre
 // (1)», poi 31, miniature chieste solo per le foto (30, non 31); cinque guasti,
 // cinque frasi; niente immagini in localStorage, IndexedDB o Cache Storage;
@@ -212,15 +212,15 @@ module.exports = {
     await pagina.evaluate(() => window.scrollTo(0, 0));
     await schermata(pagina, '01-scheda-con-foto');
 
-    registro.titolo('Foto intera al tocco, con Indietro');
+    registro.titolo('Foto intera al tocco, con la ✕');
     await pagina.click('#segn-griglia button.segn-mini');
     await aiuto.attendi(pagina, () => { const i = document.querySelector('.segn-intera-foto'); return i && i.complete && i.naturalWidth > 0; }, 'foto intera', 30000);
     const larghezzaVera = await pagina.$eval('.segn-intera-foto', i => i.naturalWidth);
     registro.controlla('è l’originale: 1600 pixel di larghezza', larghezzaVera === 1600, String(larghezzaVera));
     await schermata(pagina, '02-foto-intera');
-    await pagina.click('#intera-indietro');
+    await pagina.click('#intera-chiudi');
     await aiuto.attendi(pagina, () => !document.querySelector('.segn-intera'), 'foto intera chiusa', 10000);
-    registro.controlla('Indietro la chiude e si resta sulla scheda',
+    registro.controlla('La ✕ la chiude e si resta sulla scheda',
       /#\/segnalazioni\/scheda\?id=/.test(await pagina.evaluate(() => location.hash)), await pagina.evaluate(() => location.hash));
 
     registro.titolo('Guasti provati apposta: ognuno la sua frase');
@@ -246,7 +246,7 @@ module.exports = {
     await aiuto.attendi(pagina, () => { const e = document.querySelector('#intera-esito'); return e && e.dataset.caso; }, 'frase sulla foto intera', 30000);
     const fraseSparito = await pagina.textContent('#intera-esito');
     registro.controlla('allegato sparito: la sua frase', fraseSparito.startsWith(frasi.allegato_sparito), fraseSparito);
-    await pagina.click('#intera-indietro');
+    await pagina.click('#intera-chiudi');
     allegati.set(nomeUna, byteUna);
 
     // Foto troppo grande: un allegato da 26 MB, la miniatura dice perché non c'è.
@@ -347,7 +347,7 @@ module.exports = {
     await pagina.click('.segn-foto-riga button.segn-mini');
     await aiuto.attendi(pagina, () => { const i = document.querySelector('.segn-intera-foto'); return i && i.complete && i.naturalWidth > 0; }, 'foto intera dal cantiere', 30000);
     registro.controlla('dal cantiere la foto intera si apre (640 px)', (await pagina.$eval('.segn-intera-foto', i => i.naturalWidth)) === 640);
-    await pagina.click('#intera-indietro');
+    await pagina.click('#intera-chiudi');
 
     modo = 'vecchio';
     await pagina.goto(`${app.indirizzo}/index.html#/foto/ultime?c=MAR&v=2`);

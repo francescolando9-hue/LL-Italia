@@ -5,6 +5,7 @@ import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/imposta
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere } from '../../core/anagrafica.js';
 import { fraseFaseDaRivedere } from '../../core/errori.js';
+import { collegaGesto, collegaTasti } from '../../core/scorrimento.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { sostitutaDi, riquadroGiaCorretta } from './correzione.js';
@@ -35,22 +36,11 @@ let aperta = -1;
 // Ogni apertura ha un numero: con scorrimenti rapidi una lettura lenta della
 // bolla di prima non deve sovrascrivere quella di adesso.
 let aperturaInCorso = 0;
+// Lo scollegamento dei tasti freccia del visore: la pagina si ridisegna e ne nasce uno nuovo.
+let fermaTasti = () => {};
 
-// **Le soglie del gesto** (scelte il 26/10/2026, da verificare sul telefono).
-// - SOGLIA_GESTO_PX: un dito che scorre per cambiare bolla percorre più di
-//   60 px; un tocco, o il dito che trema col guanto, molto meno.
-// - RAPPORTO_GESTO: il gesto vale solo se lo spostamento orizzontale è almeno
-//   il DOPPIO di quello verticale (un angolo sotto i 27 gradi circa): uno
-//   scorrimento verticale per leggere la bolla non cambia mai bolla, anche se
-//   il dito scivola un po' di lato.
-// - FASCIA_BORDO_PX: un gesto che parte entro 32 px dal bordo sinistro o
-//   destro non si prende: su Android da lì parte il gesto «indietro», e chi lo
-//   fa sta chiedendo quello, non la bolla dopo.
-// - Con la pagina ingrandita (`visualViewport.scale` sopra 1) il dito sposta
-//   l'immagine: niente cambio di bolla. Anche un gesto a due dita non conta.
-const SOGLIA_GESTO_PX = 60;
-const RAPPORTO_GESTO = 2;
-const FASCIA_BORDO_PX = 32;
+// Il gesto e i tasti freccia stanno in core/scorrimento.js, comuni al visore
+// delle foto (dalla 0.66.6): soglie, bordi e zoom sono lì, con le loro ragioni.
 
 function iso(data) {
   return data.toLocaleDateString('sv-SE');
@@ -120,7 +110,14 @@ export async function vistaStorico(el) {
   });
   el.querySelector('#chiudi-visore').addEventListener('click', chiudiVisore);
   el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
-  collegaGesto(el.querySelector('#visore'));
+  // Il dito (come sempre) e, dalla 0.66.6, le frecce della tastiera. Frecce a
+  // schermo no: decisione di Francesco del 27/10/2026 (0.41.1). Ai capi ci si ferma.
+  const vaiDi = verso => vaiA(aperta + verso);
+  collegaGesto(el.querySelector('#visore'), vaiDi);
+  const scollegaTasti = collegaTasti(vaiDi, () => aperta >= 0 && Boolean(radice.querySelector('#visore')));
+  fermaTasti();
+  fermaTasti = scollegaTasti;
+
 
   apriSulMeseDellUltima();
   disegna();
@@ -416,34 +413,6 @@ function disegnaTesta() {
   radice.querySelector('#visore-capo').textContent = mostrate.length === 1 ? 'È l’unica bolla di questo elenco'
     : aperta === 0 ? 'È la prima bolla di questo elenco'
       : aperta === mostrate.length - 1 ? 'È l’ultima bolla di questo elenco' : '';
-}
-
-// Il gesto: dito verso sinistra → bolla successiva (quella sotto
-// nell'elenco); verso destra → precedente. Solo un dito, solo con la pagina
-// non ingrandita, solo se non parte dal bordo e se è chiaramente orizzontale.
-// Ascoltatori passivi: lo scorrimento e lo zoom restano quelli del browser.
-function collegaGesto(visore) {
-  let inizio = null;
-  const ingrandita = () => Boolean(window.visualViewport) && window.visualViewport.scale > 1.01;
-  visore.addEventListener('touchstart', evento => {
-    if (evento.touches.length !== 1) { inizio = null; return; }
-    const tocco = evento.touches[0];
-    const bordo = tocco.clientX < FASCIA_BORDO_PX || tocco.clientX > window.innerWidth - FASCIA_BORDO_PX;
-    inizio = bordo || ingrandita() ? null : { x: tocco.clientX, y: tocco.clientY };
-  }, { passive: true });
-  visore.addEventListener('touchmove', evento => {
-    if (evento.touches.length > 1) inizio = null;
-  }, { passive: true });
-  visore.addEventListener('touchcancel', () => { inizio = null; }, { passive: true });
-  visore.addEventListener('touchend', evento => {
-    if (!inizio || evento.touches.length > 0 || ingrandita()) { inizio = null; return; }
-    const tocco = evento.changedTouches[0];
-    const dx = tocco.clientX - inizio.x;
-    const dy = tocco.clientY - inizio.y;
-    inizio = null;
-    if (Math.abs(dx) < SOGLIA_GESTO_PX || Math.abs(dx) < RAPPORTO_GESTO * Math.abs(dy)) return;
-    vaiA(dx < 0 ? aperta + 1 : aperta - 1);
-  }, { passive: true });
 }
 
 // «Cantiere o fase sbagliati?» (dalla 0.41.1; era «Cantiere sbagliato?»):

@@ -41,6 +41,7 @@ import { registraAccessoServer } from '../../core/storico-server.js';
 import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
+  previsioneTodo, todoDelTelefono, righeTodoTelefono, FRASI_STATO_TODO,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
@@ -51,7 +52,7 @@ import {
   datiTecnici, aggiornaStatoCollegamento, seguiConferma, mostraConferma, fraseNonCollegatoHtml,
 } from '../../core/dati-tecnici.js';
 import {
-  assicuraStileFoto, aGruppi, cellaMiniatura, apriIntera, MINIATURE_INSIEME, avvisaFotoNonCaricate,
+  assicuraStileFoto, aGruppi, cellaMiniatura, apriVisore, MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
 
 const ROTTA = '#/segnalazioni';
@@ -741,6 +742,7 @@ function rigaPasso(p) {
     return `
     <li class="segn-passo segn-todo-coda" data-id="${p.id}">
       <span class="segn-dove">${dicituraTodo(p)}</span>
+      <span class="segn-testo">${scappaHtml(p.stato === 'invio' ? FRASI_STATO_TODO.invio : FRASI_STATO_TODO.in_coda)} Poi lo trovi nella scheda, sotto «To do».</span>
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
   }
@@ -849,9 +851,19 @@ function collegaFoto(el, prefisso) {
   const disegna = () => {
     anteprime.innerHTML = fotoNuove.map((f, i) => `
       <span class="segn-miniatura">
-        <img alt="Foto ${i + 1}" src="${f.url}">
+        <img alt="Foto ${i + 1}" src="${f.url}" class="segn-miniatura-apri" data-indice="${i}" role="button" tabindex="0" aria-label="Apri la foto ${i + 1}">
         <button type="button" class="segn-togli" data-indice="${i}" aria-label="Togli la foto ${i + 1}">✕</button>
       </span>`).join('');
+    // Dalla 0.66.6 la foto scelta si apre e si scorre col visore comune: prima di
+    // mandarla si può controllare che sia leggibile (le foto di questo passo).
+    const apri = img => {
+      assicuraStileFoto();
+      apriVisore(fotoNuove.map((f, i) => ({ blob: f.blob, didascalia: `Foto ${i + 1} da mandare` })), Number(img.dataset.indice), 'Foto da mandare');
+    };
+    anteprime.querySelectorAll('.segn-miniatura-apri').forEach(img => {
+      img.addEventListener('click', () => apri(img));
+      img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri(img); } });
+    });
     anteprime.querySelectorAll('.segn-togli').forEach(b => b.addEventListener('click', () => {
       const [tolta] = fotoNuove.splice(Number(b.dataset.indice), 1);
       URL.revokeObjectURL(tolta.url);
@@ -987,6 +999,7 @@ function vistaNuova(el) {
           <label for="passa-a">Deve passare</label>
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="todo-previsto" aria-live="polite"></p>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
       </form>
@@ -1044,6 +1057,16 @@ function vistaNuova(el) {
         <p class="aiuto tenue">Ascensore, scale, autorimessa: scrivilo nel testo qui sotto.</p>
       </div>`;
   };
+  // Dalla 0.66.6: prima di premere, se questo passo crea un to do e per chi.
+  const disegnaPrevisione = () => {
+    const p = previsioneTodo({ azione: 'apertura', commessa: commessa.value, destinatario: el.querySelector('#passa-a').value || io() });
+    const riga = el.querySelector('#todo-previsto');
+    riga.textContent = p.frase;
+    riga.dataset.caso = p.caso;
+  };
+  commessa.addEventListener('change', disegnaPrevisione);
+  el.querySelector('#passa-a').addEventListener('change', disegnaPrevisione);
+  disegnaPrevisione();
   commessa.addEventListener('change', disegnaDove);
   el.querySelectorAll('input[name="ambito"]').forEach(r => r.addEventListener('change', disegnaDove));
 
@@ -1167,13 +1190,21 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const puoChiudere = aperta && coordina(nome);
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
-  const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
+  // I to do di questo telefono per questa segnalazione, anche gli inviati: la
+  // scheda dice in che momento sono (0.66.6).
+  const todoLocali = passi.filter(p => p.idSegnalazione === idSegnalazione && invio.eTodo(p));
   // Foto da questo telefono non ancora arrivate: elementi a sé dalla 0.44.0,
   // dentro i passi in una coda rimasta da una 0.43.x.
   const fotoInInvio = nonArrivati.reduce((n, p) => n + (invio.eFoto(p) ? 1 : (p.foto || []).length), 0);
   // Per una segnalazione già arrivata il server le conta; per una nuova sono già
   // nel numero che il telefono le attribuisce.
   const fotoArrivate = s.locale ? 0 : (Number(s.numeroFoto) || 0);
+  // Le foto ancora sul telefono (in coda): si vedono, e si scorrono col visore
+  // insieme a quelle del server (0.66.6).
+  const blobLocali = nonArrivati.filter(p => !invio.eTodo(p)).flatMap(p => p.foto || []);
+  for (const u of urlFotoLocali) URL.revokeObjectURL(u);
+  urlFotoLocali = blobLocali.map(b => URL.createObjectURL(b));
+  if (blobLocali.length > 0) assicuraStileFoto();
 
   // I pezzi della scheda. Sul telefono vanno uno sotto l'altro, come sempre; da
   // PC (0.53.0) si dividono in testa, contesto (cosa c'è) e lavorazione (cosa
@@ -1195,12 +1226,16 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <div class="segn-griglia" id="segn-griglia"></div>
           <p class="tenue" id="segn-foto-esito">Foto in arrivo…</p>
           <button class="btn btn-secondario btn-piccolo nascosto" type="button" id="segn-altre"></button>
+        </div>` : ''}
+      ${blobLocali.length > 0 ? `
+        <div class="segn-foto-server" id="segn-foto-locali">
+          <p class="tenue">${blobLocali.length === 1 ? '1 foto è ancora sul telefono, in invio: toccala per vederla.' : `${blobLocali.length} foto sono ancora sul telefono, in invio: toccane una per vederla.`}</p>
+          <div class="segn-griglia">${urlFotoLocali.map((u, i) => `<button type="button" class="segn-mini" data-locale="${i}" aria-label="Apri la foto ${i + 1} in invio"><img src="${u}" alt="Foto ${i + 1} in invio"></button>`).join('')}</div>
         </div>` : ''}`;
   const todoHtml = `
     <details class="scheda nascosto" id="segn-todo-scheda">
       <summary><h2>To do</h2></summary>
       <ul class="segn-elenco" id="segn-todo-righe"></ul>
-      ${todoLocali.length > 0 ? `<p class="tenue" id="segn-todo-locali">${todoLocali.length} to do da questo telefono non ancora ${todoLocali.length === 1 ? 'arrivato' : 'arrivati'}.</p>` : ''}
     </details>`;
   const interventiHtml = `
     <details class="scheda" id="segn-interventi"${pannelloPc ? ' open' : ''}>
@@ -1217,6 +1252,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-passa">A chi la passi</label>
           <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="a-todo-previsto" aria-live="polite"></p>
         <div class="campo">
           <label for="a-data-prevista">${FRASE_DATA_PREVISTA}</label>
           <input id="a-data-prevista" type="date" value="${scappaHtml(s.dataPrevista || '')}">
@@ -1231,6 +1267,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="r-passa">Deve passare</label>
           <select id="r-passa">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="r-todo-previsto" aria-live="polite"></p>
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : '';
@@ -1305,8 +1342,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     const posto = el.querySelector('#segn-todo-scheda');
     if (!posto) return;
     const todo = storia && Array.isArray(storia.todo) ? storia.todo : [];
-    posto.classList.toggle('nascosto', todo.length === 0 && todoLocali.length === 0);
-    el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome));
+    const delTelefono = todoDelTelefono(todoLocali, storia && Array.isArray(storia.todo) ? storia.todo : null, esito => invio.RIFIUTI_DEFINITIVI[esito] || '', invio.MESSAGGIO_ATTESA_PASSO);
+    posto.classList.toggle('nascosto', todo.length === 0 && delTelefono.length === 0);
+    el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome)) + righeTodoTelefono(delTelefono);
   };
   el.querySelector('#segn-todo-righe').addEventListener('click', async evento => {
     const bottone = evento.target.closest('[data-cambia-entro]');
@@ -1342,6 +1380,27 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   }
   // Le foto arrivate, in piccolo: chieste al server adesso che la scheda è
   // aperta, mai nell'elenco (specifica 0.47.0 §2).
+  // Un solo ascoltatore per le miniature della scheda, del server e del
+  // telefono: il visore scorre fra tutte, nell'ordine «server, poi telefono».
+  const didascaliaFoto = `${titoloDi(s)} · ${s.commessa}`;
+  const apriDaScheda = evento => {
+    const cella = evento.target.closest('button.segn-mini[data-nome], button.segn-mini[data-locale]');
+    if (!cella) return;
+    const dove = { foto: 'segnalazione', idSegnalazione };
+    const nomiServer = fotoSchedaServer.id === idSegnalazione ? fotoSchedaServer.nomi : [];
+    const elementi = [
+      ...nomiServer.map(nome => ({ dove, nome })),
+      ...blobLocali.map(blob => ({ blob, didascalia: `${didascaliaFoto} · in invio` })),
+    ];
+    const posizione = cella.dataset.locale !== undefined
+      ? nomiServer.length + Number(cella.dataset.locale)
+      : Math.max(0, nomiServer.indexOf(cella.dataset.nome));
+    apriVisore(elementi, posizione, didascaliaFoto);
+  };
+  for (const id of ['#segn-foto-server', '#segn-foto-locali']) {
+    const blocco = el.querySelector(id);
+    if (blocco) blocco.addEventListener('click', apriDaScheda);
+  }
   if (fotoArrivate > 0) caricaFotoScheda(el, s);
 
   // La scheda si disegna subito con l'ultimo elenco salvato, che può essere
@@ -1391,13 +1450,24 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     invio.avvia();
     if (annullabile) {
       // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, todo: Boolean(dati.todo), dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
 
   const dataScelta = () => (el.querySelector('#a-data-prevista') || {}).value || '';
+  // Dalla 0.66.6: la riga «crea un to do…» sotto il menù, prima di premere.
+  const scriviPrevisione = (id, dati) => {
+    const riga = el.querySelector(id);
+    if (!riga) return;
+    const p = previsioneTodo({ commessa: s.commessa, toccaA: s.toccaA, ...dati });
+    riga.textContent = dati.azione === 'passaggio' && puoChiudere && p.frase ? `${p.frase} ${previsioneTodo({ azione: 'chiusura' }).frase}` : p.frase;
+    riga.dataset.caso = p.caso;
+  };
   if (puoAgire) {
+    const passaggio = () => scriviPrevisione('#a-todo-previsto', { azione: 'passaggio', destinatario: el.querySelector('#a-passa').value });
+    el.querySelector('#a-passa').addEventListener('change', passaggio);
+    passaggio();
     fermaDettatura = collegaDettatura(el.querySelector('#a-detta'), el.querySelector('#a-testo'), el.querySelector('#a-avviso-detta'));
     collegaFoto(el, 'a-');
     el.querySelector('#passa').addEventListener('click', () => {
@@ -1424,6 +1494,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   }
   if (puoRiaprire) {
     fermaDettatura = collegaDettatura(el.querySelector('#r-detta'), el.querySelector('#r-testo'), el.querySelector('#r-avviso-detta'));
+    const riapertura = () => scriviPrevisione('#r-todo-previsto', { azione: 'riapertura', destinatario: el.querySelector('#r-passa').value || nome });
+    el.querySelector('#r-passa').addEventListener('change', riapertura);
+    riapertura();
     el.querySelector('#riapri').addEventListener('click', () => {
       const testo = el.querySelector('#r-testo').value.trim();
       if (!testo) {
@@ -1448,19 +1521,19 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
 // cantiere» stanno dalla 0.48.0 nella shell (core/foto-vista.js): le ultime
 // foto si aprono da Foto cantiere (specifica 0.48.0 §1).
 
-async function caricaFotoScheda(el, s, primaVolta = true) {
+// Le foto della scheda aperta che stanno sul server, per il visore.
+let fotoSchedaServer = { id: '', nomi: [] };
+// Gli indirizzi delle foto ancora sul telefono mostrate nella scheda: si
+// rilasciano alla scheda dopo.
+let urlFotoLocali = [];
+
+async function caricaFotoScheda(el, s) {
   const griglia = el.querySelector('#segn-griglia');
   const esito = el.querySelector('#segn-foto-esito');
   const altre = el.querySelector('#segn-altre');
   if (!griglia) return;
   const dove = { foto: 'segnalazione', idSegnalazione: s.idSegnalazione };
-  const didascalia = `${titoloDi(s)} · ${s.commessa}`;
-  if (primaVolta) {
-    griglia.addEventListener('click', evento => {
-      const cella = evento.target.closest('button.segn-mini[data-nome]');
-      if (cella) apriIntera(dove, cella.dataset.nome, didascalia);
-    });
-  }
+  // Il tocco su una miniatura lo gestisce vistaScheda (visore unico, 0.66.6).
   let risultato;
   try {
     risultato = await miniatureSegnalazione(s.idSegnalazione);
@@ -1478,12 +1551,15 @@ async function caricaFotoScheda(el, s, primaVolta = true) {
       esito.className = 'tenue';
       esito.textContent = 'Foto in arrivo…';
       delete esito.dataset.caso;
-      caricaFotoScheda(el, s, false);
+      caricaFotoScheda(el, s);
     }, { once: true });
     return;
   }
   if (!griglia.isConnected) return;
   const { totale, escluse, nomi, miniature } = risultato;
+  // I nomi di tutte le foto, anche quelle di cui non c'è ancora la miniatura:
+  // il visore scorre fra tutte (0.66.6).
+  fotoSchedaServer = { id: s.idSegnalazione, nomi: [...nomi] };
   griglia.innerHTML = miniature.map((m, i) => cellaMiniatura(m, i + 1)).join('');
   // Le foto col nome che il server non sa chiedere non spariscono in silenzio.
   const fuori = escluse
@@ -1582,8 +1658,12 @@ async function confermaApertura() {
   if (passo.stato !== 'inviata') return;
   aperturaDaConfermare = '';
   if (passo.esitoServer && passo.esitoServer !== 'ok' && passo.esitoServer !== 'gia_presente') return;
-  if (inVista()) confermaFatto({ frase: FRASE_SEGNALAZIONE_INVIATA, paginaDove: ROTTA });
+  // Dalla 0.66.6 la conferma dice anche del to do, se il passo ne aveva uno.
+  const todo = (await coda.elenca()).find(r => invio.eTodo(r) && r.idPasso === passo.id);
+  const frase = todo ? `${FRASE_SEGNALAZIONE_INVIATA} ${FRASE_TODO_PARTITO(todo)}` : FRASE_SEGNALAZIONE_INVIATA;
+  if (inVista()) confermaFatto({ frase, paginaDove: ROTTA });
 }
+const FRASE_TODO_PARTITO = todo => `Il to do per ${todo.destinatario} parte adesso.`;
 export const FRASE_SEGNALAZIONE_INVIATA = 'Segnalazione inviata.';
 
 invio.alCambiamento(() => { ridisegna(); avvisaBarra(); confermaApertura().catch(() => {}); });

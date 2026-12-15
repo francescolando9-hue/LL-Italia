@@ -71,8 +71,20 @@
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
   background: #000;
 }
-.segn-intera-barra .btn { width: auto; flex: none; }
-.segn-intera-titolo { min-width: 0; font-weight: 600; overflow-wrap: anywhere; font-size: 0.95rem; }
+/* La ✕ tonda da 56 in alto a destra, uguale a quella del visore delle Bolle
+   (Designer, 15/12/2026): un solo modo di chiudere una foto. */
+.segn-intera-chiudi {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.segn-intera-titolo { min-width: 0; flex: 1; font-weight: 600; overflow-wrap: anywhere; font-size: 0.95rem; }
 .segn-intera-corpo {
   flex: 1;
   min-height: 0;
@@ -91,3 +103,35 @@ body.segn-intera-aperta { overflow: hidden; }
 .ultime-scelte .campo { flex: 1 1 180px; margin: 0; }
 .ultime-mie { display: flex; align-items: center; gap: 8px; min-height: var(--tocco); font-weight: 600; }
 .ultime-mie input { width: 22px; height: 22px; }
+
+/* Lo scorrimento fra le foto (0.66.6): «3 di 7» nella barra e, da PC, le due
+   frecce a schermo ai lati della foto. Da telefono si scorre col dito e le
+   frecce non ci sono (niente comandi in più sopra la foto). La soglia dei 1024
+   px è quella di core/schermo.js. */
+.segn-intera-posizione { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.segn-intera-freccia { display: none; }
+@media (min-width: 1024px) {
+  .segn-intera-freccia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 56px;
+    height: 56px;
+    padding: 0 0 4px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 2.2rem;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .segn-intera-prima { left: 16px; }
+  .segn-intera-dopo { right: 16px; }
+  .segn-intera-freccia:disabled { opacity: 0.3; cursor: default; }
+  .segn-intera-freccia:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+}

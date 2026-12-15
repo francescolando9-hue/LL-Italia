@@ -100,6 +100,8 @@ const MATERIALE = path.join(__dirname, 'materiale');
 const PORTA_APP = Number(process.env.COLLAUDI_PORTA) || 8123;
 const PORTA_FLOW = PORTA_APP + 1;
 
+// Anche il banco dell'usabilità serve i file con questa tabella: una sola (0.66.6;
+// il banco serviva i .mjs come octet-stream e QR e HEIC non si caricavano).
 const TIPI = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -452,5 +454,5 @@ module.exports = {
   RADICE, MATERIALE, PORTA_APP, PORTA_FLOW,
   avviaStatico, avviaFlow, apriBrowser, nuovoTelefono,
   attendi, attendiInstallazione, configura, scegliFase, leggiMarcatore, attendiMarcatore,
-  puliscine, creaRegistro, materiale,
+  puliscine, creaRegistro, materiale, TIPI,
 };

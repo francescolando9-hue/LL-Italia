@@ -94,7 +94,7 @@ function avviaStaticoSostituito(porta, flowIndirizzo) {
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!file.startsWith(RADICE) || !fs.existsSync(file)) { res.writeHead(404); res.end('non trovato'); return; }
     const estensione = path.extname(file);
-    const tipo = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' }[estensione] || 'application/octet-stream';
+    const tipo = aiuto.TIPI[estensione] || 'application/octet-stream';
     let corpo = fs.readFileSync(file);
     if (['.js', '.html'].includes(estensione) && !/[\\/]vendor[\\/]/.test(file)) corpo = Buffer.from(sostituisci(corpo.toString('utf8')));
     res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-store' });
@@ -233,7 +233,7 @@ async function preparaDispositivo(pagina, indirizzo, { tema = 'chiaro', segnalaz
   });
 }
 
-module.exports = { creaBanco, preparaDispositivo, sostituisci, operatoriVeri, SIGLE_VERE, TOKEN };
+module.exports = { avviaStaticoSostituito, creaBanco, preparaDispositivo, sostituisci, operatoriVeri, SIGLE_VERE, TOKEN };
 
 if (require.main === module) {
   creaBanco().then(b => {

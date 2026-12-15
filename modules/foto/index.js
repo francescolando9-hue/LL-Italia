@@ -15,6 +15,7 @@ import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
+import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
 import { dataScattoDaFoto, spiegazioneMotivo } from '../../core/exif.js';
@@ -861,9 +862,9 @@ async function ridisegna() {
     // riconoscibile dall'icona: meglio un riquadro scuro con il simbolo che
     // un'immagine rotta.
     const immagine = r.anteprima
-      ? `<img src="${urlFoto(r.anteprima)}" alt="Anteprima">`
+      ? `<img src="${urlFoto(r.anteprima)}" alt="Anteprima"${video ? '' : ` data-apri="${r.id}" role="button" tabindex="0" aria-label="Apri la foto"`}>`
       : video ? '<span class="foto-senza-anteprima">&#127909;</span>'
-        : eHeicSenzaAnteprima(r) ? riquadroHeic(r) : `<img src="${urlFoto(r.foto)}" alt="Anteprima">`;
+        : eHeicSenzaAnteprima(r) ? riquadroHeic(r) : `<img src="${urlFoto(r.foto)}" alt="Anteprima" data-apri="${r.id}" role="button" tabindex="0" aria-label="Apri la foto">`;
     return `
     <div class="foto-anteprima${video ? ' e-video' : ''}">
       ${immagine}
@@ -875,6 +876,22 @@ async function ridisegna() {
   }).join('');
   for (const pulsante of anteprime.querySelectorAll('.foto-rimuovi')) {
     pulsante.addEventListener('click', () => eliminaBozza(pulsante.dataset.id));
+  }
+  // Dalla 0.66.6 la foto scattata si apre e si scorre col visore comune. I video
+  // non si aprono; un HEIC che il browser non disegna si apre solo se ha
+  // un'anteprima.
+  const daAprire = bozze.filter(r => r.genere !== 'video'
+    && (/^hei[cf]$/.test(String(r.estensione || '')) ? r.anteprima : (r.foto || r.anteprima)));
+  const apriBozza = img => {
+    assicuraStileFoto();
+    apriVisore(daAprire.map((b, i) => ({
+      blob: /^hei[cf]$/.test(String(b.estensione || '')) ? b.anteprima : (b.foto || b.anteprima),
+      didascalia: `Foto ${i + 1} da mandare`,
+    })), Math.max(0, daAprire.findIndex(b => b.id === img.dataset.apri)), 'Foto da mandare');
+  };
+  for (const img of anteprime.querySelectorAll('img[data-apri]')) {
+    img.addEventListener('click', () => apriBozza(img));
+    img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apriBozza(img); } });
   }
 
   const faseScelta = livelliCorrenti.fase;

@@ -58,15 +58,83 @@ export function todoDelPasso(commessa, destinatario) {
   return { destinatario, scadenza: '', ...assegnatarioDi(destinatario) };
 }
 
+// Dalla 0.66.6 (Francesco, 15/12/2026: «rendere più chiaro quando e se parte il
+// to do»): ciò che il passo farà, detto PRIMA di premere. Le stesse regole di
+// `todoDelPasso` (il collaudo 81 le confronta su tutte le combinazioni).
+// `azione`: apertura, passaggio, riapertura, chiusura. `toccaA`: chi ha la
+// segnalazione adesso (il passaggio a chi ce l'ha già non crea un to do nuovo).
+export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) {
+  if (azione === 'chiusura') return { nasce: false, caso: 'chiusura', frase: 'Se la chiudi, nessun to do.' };
+  if (!commessa) return { nasce: false, caso: 'manca_cantiere', frase: 'Scegli il cantiere: dal cantiere dipende se nasce un to do.' };
+  if (!destinatario) return { nasce: false, caso: 'manca_destinatario', frase: '' };
+  if (NON_PERSONE.includes(destinatario)) {
+    return { nasce: false, caso: 'riunione', frase: 'Nessun to do: tocca alla Riunione, che non ne riceve.' };
+  }
+  const motivo = todoNonPrevisto(commessa);
+  if (motivo) {
+    return {
+      nasce: false,
+      caso: motivo === 'commessa_senza_piano' ? 'senza_piano' : 'fuori_elenco',
+      frase: motivo === 'commessa_senza_piano'
+        ? `Nessun to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`
+        : `Nessun to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un piano dei lavori.`,
+    };
+  }
+  if (azione === 'passaggio' && destinatario === toccaA) {
+    return { nasce: false, caso: 'ripasso', frase: `Nessun to do nuovo: ce l'ha già ${destinatario}.` };
+  }
+  const { perConto: aNomeDi } = assegnatarioDi(destinatario);
+  return aNomeDi
+    ? { nasce: true, caso: 'per_conto', frase: `Nasce un to do a nome di ${destinatario}, senza scadenza: lo riceve Paolo Sanzarello.` }
+    : { nasce: true, caso: 'nasce', frase: `Nasce un to do per ${destinatario}, senza scadenza.` };
+}
+
+// Dopo il tocco, i momenti del to do con le loro parole: una fonte sola per la
+// riga in coda, la scheda e la conferma. I primi tre sono del telefono; gli
+// ultimi quattro dicono lo stato della riga `Task` letta dalla lista.
+export const FRASI_STATO_TODO = {
+  in_coda: 'In attesa di invio: parte con il passo.',
+  invio: 'Invio in corso.',
+  riprova: 'Non ancora inviato: riprova da sola.',
+  inviato: 'Inviato: lo vedi creato qui alla prossima lettura.',
+  inviato_senza_lettura: 'Inviato. Per vedere se è nato apri la scheda dove c\'è campo.',
+  Pending: 'Creato, in arrivo in Planner.',
+  Creato: 'Creato e in Planner.',
+  Errore: 'Creato qui, ma non è arrivato in Planner.',
+  Annullato: 'Annullato.',
+};
+
 // Lo stato della riga `Task` come si legge nella scheda. Lo stato del task in
 // Planner non si copia nell'app: questo è lo stato della riga.
 const STATI = {
-  // Dalla 0.62.0 (prova, rilievo 45) «in preparazione» dice che cosa aspetta.
-  Pending: 'in preparazione, non ancora in Planner',
-  Creato: 'in Planner',
-  Errore: 'non creato in Planner',
-  Annullato: 'annullato',
+  Pending: FRASI_STATO_TODO.Pending,
+  Creato: FRASI_STATO_TODO.Creato,
+  Errore: FRASI_STATO_TODO.Errore,
+  Annullato: FRASI_STATO_TODO.Annullato,
 };
+
+// I to do di questo telefono che la storia non porta ancora: in coda, in invio,
+// in errore, rifiutati, oppure inviati e non ancora letti dalla lista `Task`.
+// `locali`: gli elementi `todo` della coda per questa segnalazione. `letti`: i
+// to do della storia (null: lista non letta). `motivoRifiuto(esito)`: la frase
+// del rifiuto definitivo, o ''.
+export function todoDelTelefono(locali, letti, motivoRifiuto = () => '', attesaDelPasso = '') {
+  const noti = new Set((letti || []).map(t => t.idTask).filter(Boolean));
+  return locali.filter(p => !(p.idTask && noti.has(p.idTask))).map(p => {
+    const rifiuto = p.stato === 'inviata' ? motivoRifiuto(p.esitoServer) : '';
+    let momento = p.stato === 'inviata' ? (letti ? 'inviato' : 'inviato_senza_lettura') : p.stato === 'invio' ? 'invio' : p.stato === 'errore' && p.ultimoErrore && p.ultimoErrore !== attesaDelPasso ? 'riprova' : 'in_coda';
+    if (rifiuto) momento = 'non_creato';
+    return { p, momento, frase: rifiuto || FRASI_STATO_TODO[momento], errore: p.stato === 'errore' && p.ultimoErrore !== attesaDelPasso ? p.ultimoErrore || '' : '' };
+  });
+}
+
+export function righeTodoTelefono(elementi) {
+  return elementi.map(({ p, momento, frase, errore }) => `
+      <li class="segn-todo-riga segn-todo-locale" data-momento="${scappaHtml(momento)}">
+        <strong>${dicituraTodo(p)}</strong> · ${scappaHtml(frase)}
+        ${errore ? `<br><span class="tenue">${scappaHtml(errore)}</span>` : ''}
+      </li>`).join('');
+}
 
 const nomeDa = indirizzo => String(indirizzo || '').split('@')[0].split('.')
   .map(p => (p ? p[0].toUpperCase() + p.slice(1) : p)).join(' ');
@@ -87,7 +155,7 @@ export function righeTodo(todo, puoCambiare) {
         <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong>${perConto(t.titolo) ? ` per conto di ${scappaHtml(perConto(t.titolo))}, che non ha un indirizzo di posta` : ''} · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
         <br><span class="tenue">${scappaHtml(senzaPerConto(t.titolo))}</span>
         <br><span>Entro il: <span class="segn-todo-data">${t.scadenza ? scappaHtml(scadenzaLeggibile(t.scadenza)) : 'nessuna data'}</span></span>
-        ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')}</p>` : ''}
+        ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')} Avvisa Francesco: il to do non è in Planner.</p>` : ''}
         ${modificabile ? `
         <div class="segn-todo-entro">
           <input type="date" aria-label="Nuova data di Entro il" value="${scappaHtml(campoDaScadenza(t.scadenza))}" data-entro>

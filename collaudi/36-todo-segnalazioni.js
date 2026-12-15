@@ -130,7 +130,7 @@ module.exports = {
     await scheda(seg1.IdSegnalazione, 1);
     await aiuto.attendi(p, () => document.querySelector('#segn-todo-righe [data-id-task]'), 'to do nella scheda', 30000);
     const rigaVista = await p.$eval('#segn-todo-righe [data-id-task]', li => li.innerText.replace(/\s+/g, ' '));
-    registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /in preparazione/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
+    registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /Creato, in arrivo in Planner/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
     const scrittePrima = archivio.stato.scrittureTask.length;
     await p.fill('#segn-todo-righe [data-entro]', '2026-12-20');
     await p.click('#segn-todo-righe [data-cambia-entro]');
