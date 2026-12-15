@@ -176,6 +176,9 @@ module.exports = {
         registro.controlla('«Queste 2 foto sono:» con «Una bolla, 2 pagine» e «2 bolle diverse»',
           /Queste 2 foto sono:\s*Una bolla, 2 pagine\s*2 bolle diverse/.test(await pagina.$eval('#scelta-bolle', e => e.textContent)));
         registro.controlla(`senza cantiere, nella barra subito «${FRASE}»`, (await barra()) === FRASE, await barra());
+        // Il riquadro di composizione vuoto non lascia una striscia sopra la domanda (schermate del 16/12/2026).
+        const striscia = await pagina.$eval('#stato-bolla', e => ({ testo: e.textContent.trim(), alto: Math.round(e.getBoundingClientRect().height) })).catch(() => null);
+        registro.controlla('con due foto il riquadro di composizione vuoto non si vede', Boolean(striscia) && striscia.testo === '' && striscia.alto === 0, JSON.stringify(striscia));
         await pagina.selectOption('#cantiere', 'MAR');
         await pagina.waitForTimeout(300);
         const spento = await pagina.$eval('#invia', e => e.disabled);

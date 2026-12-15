@@ -176,6 +176,19 @@ module.exports = {
       const sfondo = getComputedStyle(s).backgroundImage;
       return { dopo, triangoli: (sfondo.match(/linear-gradient/g) || []).length };
     }).catch(() => null);
+    // La freccia sta dove sta negli altri menù (ritocco obbligatorio del Designer,
+    // 15/12/2026): il menù arriva al bordo del suo riquadro e la freccia ha la
+    // stessa posizione di un menù comune.
+    const posizioneFreccia = (p, sel) => p.$eval(sel, s => {
+      const etichetta = s.closest('.mg-filtro');
+      const st = getComputedStyle(etichetta);
+      const bordoInterno = etichetta.getBoundingClientRect().right - parseFloat(st.borderRightWidth);
+      const comune = document.createElement('select');
+      document.body.appendChild(comune);
+      const attesa = getComputedStyle(comune).backgroundPosition;
+      comune.remove();
+      return { scarto: Math.round(bordoInterno - s.getBoundingClientRect().right), posizione: getComputedStyle(s).backgroundPosition, attesa };
+    }).catch(() => null);
     const fotoNelVisore = async p => {
       await p.waitForFunction(() => {
         const img = document.querySelector('#segn-intera img.segn-intera-foto');
@@ -226,6 +239,10 @@ module.exports = {
     registro.controlla('poi la pillola dello stato, su ogni riga', righe.length === 6 && righe.every(r => r.pillola), String(righe.filter(r => r.pillola).length));
     registro.controlla('due carichi: «Beta Edilizia, Alfa Laterizi · n. 105, n. 100»', di('bolla-MNG-0').tit === 'Beta Edilizia, Alfa Laterizi · n. 105, n. 100', di('bolla-MNG-0').tit);
     registro.controlla('«Delta Elettroforniture · n. 103»: anche «spa» tolto', di('bolla-MNG-3').tit === 'Delta Elettroforniture · n. 103', di('bolla-MNG-3').tit);
+    // A 390 la fase e l'ultimo numero si leggono: niente puntini (schermate del 16/12/2026).
+    const tagliate = await l.$$eval('.mg-riga-bolla .mg-tit, .mg-riga-bolla .mg-sec', x => x
+      .filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent.trim())).catch(() => ['errore']);
+    registro.controlla('390: fornitore, numeri, chi e fase si leggono interi, senza puntini', tagliate.length === 0, tagliate.join(' | '));
     const nonLetto = await l.evaluate(id => {
       const t = document.querySelector(`.mg-riga-bolla[data-bolla="${id}"] .mg-tit`);
       const sec = document.querySelector(`.mg-riga-bolla[data-bolla="${id}"] .mg-sec`);
@@ -245,6 +262,9 @@ module.exports = {
       for (const sel of ['#mg-cantiere', '#mg-giorno']) {
         const s = await segnoMenu(t, sel);
         registro.controlla(`${forma} ${sel}: niente «⌄» di testo, due triangoli di sfondo`, Boolean(s) && s.dopo === 'none' && s.triangoli === 2, JSON.stringify(s));
+        const f = await posizioneFreccia(t, sel);
+        registro.controlla(`${forma} ${sel}: il menù arriva al bordo e la freccia sta dove negli altri menù`,
+          Boolean(f) && Math.abs(f.scarto) <= 1 && f.posizione === f.attesa, JSON.stringify(f));
       }
     }
 
@@ -301,6 +321,9 @@ module.exports = {
     for (const sel of ['#mg-cantiere', '#mg-giorno']) {
       const s = await segnoMenu(p, sel);
       registro.controlla(`1536 ${sel}: niente «⌄» di testo, due triangoli di sfondo`, Boolean(s) && s.dopo === 'none' && s.triangoli === 2, JSON.stringify(s));
+      const f = await posizioneFreccia(p, sel);
+      registro.controlla(`1536 ${sel}: il menù arriva al bordo e la freccia sta dove negli altri menù`,
+        Boolean(f) && Math.abs(f.scarto) <= 1 && f.posizione === f.attesa, JSON.stringify(f));
     }
     await p.click('.mg-ordina[data-chiave="da"]').catch(() => {});
     await p.click(`.mg-tabella tr[data-bolla="${gamma.ID}"] td:nth-child(4)`).catch(() => {});
@@ -316,6 +339,15 @@ module.exports = {
     registro.controlla('il clic apre la riga: sotto, «Tubo multistrato 20 mm» e «Apri la foto»',
       apertoPc.sotto && apertoPc.espansa === 'true' && /Tubo multistrato 20 mm/.test(apertoPc.dentro) && /Apri la foto/.test(apertoPc.dentro), JSON.stringify(apertoPc));
     registro.controlla('aprendo la riga l\'ordinamento scelto («Da») resta', apertoPc.ordinata === 'Da', String(apertoPc.ordinata));
+    // La riga aperta resta in colonna: ogni cella sotto la sua testata (schermate del 16/12/2026).
+    const colonne = await p.evaluate(id => {
+      const th = [...document.querySelectorAll('.mg-tabella thead th')].map(c => Math.round(c.getBoundingClientRect().left));
+      const td = [...document.querySelectorAll(`.mg-tabella tr[data-bolla="${id}"] > td`)].map(c => Math.round(c.getBoundingClientRect().left));
+      const r = document.querySelector(`.mg-tabella tr[data-bolla="${id}"]`);
+      return { th, td, prima: r ? getComputedStyle(r, '::before').content : '' };
+    }, gamma.ID);
+    registro.controlla('1536: la riga aperta resta in colonna, ogni cella sotto la sua testata',
+      colonne.th.length > 0 && colonne.td.length === colonne.th.length && colonne.td.every((x, i) => Math.abs(x - colonne.th[i]) <= 1), JSON.stringify(colonne));
     const primaPc = azioni.length;
     await p.click('.mg-tr-dentro .mg-foto-bolla').catch(() => {});
     const vistaPc = await fotoNelVisore(p);

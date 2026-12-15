@@ -418,6 +418,8 @@
   color: var(--testo);
   font-size: 0.95rem;
 }
+/* Vuoto (con due foto parla la domanda): niente striscia (schermate del 16/12/2026). */
+.bolle-stato-bolla:empty { display: none; }
 
 /* Via d'uscita testuale: deve leggersi come un'azione, non come un pulsante
    grande quanto quelli del flusso principale */

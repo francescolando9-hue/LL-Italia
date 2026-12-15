@@ -16,17 +16,17 @@
 .mg-testa { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 16px; }
 .mg-filtro {
   position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; min-width: 0; max-width: 100%;
-  padding: 0 12px 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
+  padding: 0 0 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
 }
 .mg-filtro .mg-k { color: var(--app-testo-2); font-weight: 400; white-space: nowrap; }
 /* Dalla 0.66.7 (ritocco obbligatorio del Designer, 15/12/2026): il segno dei menù
    è la freccia di tutti gli altri menù dell'app (core/ui.css, C12: due triangoli
    di sfondo in app-testo-2), non più la «⌄» di testo. Qui si tiene lo sfondo
-   disegnato da core/ui.css e se ne sposta solo la posizione. */
+   disegnato da core/ui.css, con la sua posizione: il menù arriva al bordo del
+   riquadro (schermate del 16/12/2026), così la freccia sta dove negli altri. */
 .mg-filtro select {
   appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
-  min-height: 52px; padding: 0 32px 0 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
-  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 6px) calc(50% - 2px);
+  min-height: 52px; padding: 0 48px 0 0; flex: 1 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
 }
 .mg-filtro::after { content: none; }
 .mg-filtro:focus-within { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
@@ -61,6 +61,11 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }
 .mg-aperta { background: var(--app-tenue); }
 .mg-aperta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--app-bordo-azione); }
+/* In una riga di tabella (da PC, 0.66.7) lo pseudo-elemento diventerebbe una
+   cella in più e sposterebbe la riga di una colonna: lì il segno sta sulla
+   prima cella. */
+tr.mg-aperta::before { content: none; }
+tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
 .mg-q { font-size: 17px; font-weight: 600; white-space: nowrap; flex: none; }
 
 /* C10: teste di gruppo (i giorni dell'Arrivato) */
@@ -161,7 +166,7 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-filtri { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .mg-pf-cerca input {
   border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
-  min-height: 52px; min-width: 0; width: 100%; padding: 0; outline: none;
+  min-height: 52px; min-width: 0; width: 100%; padding: 0 12px 0 0; outline: none; box-sizing: border-box;
 }
 .mg-pf-cerca input::placeholder { color: var(--app-testo-2); font-weight: 400; }
 .mg-pf-cerca::after { content: none; }

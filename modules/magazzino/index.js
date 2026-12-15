@@ -419,11 +419,13 @@ function disegnaBolle(corpo, dati, pc, parametri) {
       const chi = leg ? chiDellaBolla(leg.perBolla.get(b.id)) : undefined;
       const titolo = leg === undefined ? '<span class="mg-tit mg-non-letto">…</span>'
         : leg === null ? '<span class="mg-tit mg-non-letto">—</span>'
-          : `<span class="mg-tit mg-tronca${chi ? '' : ' mg-non-letto'}">${e(titoloBolla(chi))}</span>`;
+          : `<span class="mg-tit${chi ? '' : ' mg-non-letto'}">${e(titoloBolla(chi))}</span>`;
+      // Fornitore, numeri, chi e fase vanno a capo invece di finire coi puntini: il
+      // ritocco del Designer vuole la fase leggibile (schermate del 16/12/2026).
       const sotto = [FRASI_BOLLE.scattata(b.scattata), b.da, b.faseTesto].filter(Boolean).join(' · ');
       const su = b.id === aperta;
       return `<button type="button" class="mg-riga mg-riga-bolla${b.id === chiesta ? ' mg-evidenza' : ''}${su ? ' mg-aperta' : ''}" data-bolla="${b.id}" aria-expanded="${su}"${b.id === chiesta ? ' aria-current="true"' : ''}><span class="mg-corpo-riga">${titolo}
-        <span class="mg-sec mg-tronca">${e(sotto)}</span>
+        <span class="mg-sec">${e(sotto)}</span>
         ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">${su ? '⌃' : '⌄'}</span></button>
         ${su ? `<div class="mg-sotto-righe mg-bolla-dentro">${dettaglioBolla(b, leg, commessa)}</div>${bottoneFoto(b)}` : ''}`;
     }).join('')}</div>${piede(dati, bolle.length, 'bolle')}</section>`;
