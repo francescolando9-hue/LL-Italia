@@ -75,6 +75,14 @@ module.exports = {
     };
     const vai = async (p, hash, selettore) => {
       await p.goto(`${base}/index.html${hash}`);
+      // Dalla 0.66.7 (proposta 3A del Designer, 15/12/2026) le Bolle del
+      // Magazzino si aprono su «Ultimi 7 giorni», contati dal giorno vero: le
+      // bolle del banco sono ferme all'01–05/12, quindi qui si sceglie «Tutte»
+      // (sostituisce l'apertura su tutte le bolle della 0.64.0).
+      if (/^#\/magazzino\/[^/]+\/bolle$/.test(hash)) {
+        await p.waitForSelector('#mg-giorno', { timeout: 20000 });
+        await p.selectOption('#mg-giorno', 'tutte');
+      }
       if (selettore) await p.waitForSelector(selettore, { timeout: 20000 });
       else await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
       await p.waitForTimeout(700);

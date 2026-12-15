@@ -78,6 +78,10 @@ export const CAMPI = {
   },
 };
 
+// La foto di una bolla (dalla 0.66.7): colonne di sistema della raccolta, tutte
+// in collaudi/campi-veri.test.js. La dimensione da `File/Length` con `$expand=File`.
+export const CAMPI_FOTO_BOLLA = ['ID', 'Commessa', 'FileRef', 'File/Length'];
+
 // Gli stati degli ordini (ritorno del Magazzino, §1): aperto = non `Evaso`.
 export const STATO_EVASO = 'Evaso';
 // Le righe al massimo per vista: un cantiere ha centinaia di carichi, non
@@ -114,8 +118,12 @@ export function causaErroreMagazzino(e) {
   return 'errore_lista';
 }
 
+// `scarica(fileRef)` (dalla 0.66.7): il file di una raccolta in binario, o null
+// se non c'è più. È il lettore di src/sharepoint.js (`scaricaFile`), passato da
+// src/index.js: qui non se ne scrive un secondo.
 export function creaListeMagazzino({
   sito, chiama, nomi = LISTE, ora = () => Date.now(), attendi = ms => new Promise(r => setTimeout(r, ms)),
+  scarica = async () => { throw new Error('scarica non configurato'); },
 }) {
   const radice = String(sito).replace(/\/+$/, '');
   const base = quale => `${radice}/_api/web/lists/getbytitle('${encodeURIComponent(nomi[quale])}')`;
@@ -260,6 +268,25 @@ export function creaListeMagazzino({
       // righe. Si dice.
       if (i < ids.length) troncato = true;
       return { ordini, righe, troncato };
+    },
+    // Dove sta la foto di una bolla (dalla 0.66.7): la riga di `BolleInArrivo`
+    // con quell'id E quella commessa, con FileRef e dimensione, o null.
+    // `BolleInArrivo` è una raccolta di documenti: ogni riga è il file della foto.
+    async fileBolla(commessa, id) {
+      const filtro = `(ID eq ${Number(id)}) and (Commessa eq ${odata(commessa)})`;
+      const indirizzo = `${base('bolle')}/items?$select=${CAMPI_FOTO_BOLLA.join(',')}&$expand=File&$filter=${encodeURIComponent(filtro)}&$top=1`;
+      let r;
+      try {
+        r = await leggi(indirizzo, nuovoConto());
+      } catch (e) {
+        e.lista = 'bolle';
+        throw e;
+      }
+      const riga = ((r && r.value) || [])[0] || null;
+      return riga && Number(riga.ID) === Number(id) && String(riga.Commessa || '').trim() === commessa ? riga : null;
+    },
+    scaricaFile(fileRef) {
+      return scarica(fileRef);
     },
     // Le righe di carico di una commessa, dalla consegna più recente.
     async carichi(commessa) {

@@ -138,7 +138,9 @@ export async function miniaturaOErrore(dove, nome) {
 //
 // Un elemento del visore è `{ dove, nome }` (una foto sul server, letta al
 // momento) oppure `{ blob }` (una foto ancora sul telefono), con la sua
-// `didascalia` se diversa da quella comune.
+// `didascalia` se diversa da quella comune. Dalla 0.66.7 anche `{ carica }`: una
+// funzione che dà il Blob da un altro servizio (la foto della bolla dal
+// Magazzino) e, se non ci riesce, lancia un errore con la frase e il `caso`.
 let intera = null;
 
 export function chiudiIntera() {
@@ -205,7 +207,7 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
     let blob = el.blob || null;
     if (!blob) {
       try {
-        blob = await fotoIntera(el.dove, el.nome);
+        blob = typeof el.carica === 'function' ? await el.carica() : await fotoIntera(el.dove, el.nome);
       } catch (e) {
         if (intera === questa && giro === questa.giro) dice(e.message, e.caso || '');
         return;

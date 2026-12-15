@@ -124,9 +124,18 @@ module.exports = {
       await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
       return t;
     }
+    // Dalla 0.66.7 (proposta 3A del Designer, 15/12/2026) le Bolle si aprono sul
+    // filtro «Ultimi 7 giorni», contato dal giorno vero: le bolle del banco sono
+    // ferme all'01–05/12, quindi qui si sceglie «Tutte» (sostituisce l'apertura
+    // su tutte le bolle della 0.62.0). Il filtro lo prova il collaudo 101.
+    const tutteLeBolle = async p => {
+      await p.waitForSelector('#mg-giorno', { timeout: 20000 });
+      await p.selectOption('#mg-giorno', 'tutte');
+    };
     const vai = async (t, hash, sel) => {
       await t.pagina.goto(`${app.indirizzo}/index.html${hash}`);
       await t.pagina.reload();
+      if (/\/bolle(\?|$)/.test(hash) && !/avviso/.test(sel)) await tutteLeBolle(t.pagina);
       await t.pagina.waitForSelector(sel, { timeout: 20000 });
       await t.pagina.waitForTimeout(150);
     };
@@ -200,9 +209,10 @@ module.exports = {
     registro.controlla('a video mai «Nuova», «Proposta», «Lavorata»', !/\b(Nuova|Proposta|Lavorata)\b/.test(tuttoF));
     const segmento = (await testo(f, '.mg-segmento[aria-current="page"]')).trim();
     registro.controlla('segmento corrente «Bolle»', segmento === 'Bolle', segmento);
-    const daPrima = await parole(f, '.mg-tabella tbody tr td:nth-child(2)');
+    // Dalla 0.66.7 (proposta 3A) «Da» è la quarta colonna, dopo Fornitore e N. bolla.
+    const daPrima = await parole(f, '.mg-tabella tbody tr td:nth-child(4)');
     await f.click('.mg-ordina[data-chiave="da"]');
-    const daDopo = await parole(f, '.mg-tabella tbody tr td:nth-child(2)');
+    const daDopo = await parole(f, '.mg-tabella tbody tr td:nth-child(4)');
     registro.controlla('toccando «Da» le righe si ordinano per nome', daDopo.join() === [...daDopo].sort((a, b) => a.localeCompare(b, 'it')).join() && daDopo.join() !== daPrima.join(), `${daPrima.join(',')} → ${daDopo.join(',')}`);
     await vai(L, '#/magazzino/MNG/bolle', '.mg-righe .mg-riga');
     registro.controlla('al telefono 5 righe, ognuna con la pillola', (await conta(l, '.mg-righe .mg-riga')) === 5 && (await conta(l, '.mg-righe .mg-pillola')) === 5);
@@ -290,6 +300,7 @@ module.exports = {
     const occupato = await testo(f, '.mg-avviso');
     registro.controlla('due 429: «Elenco non aggiornato. Riprova tra poco.» con «Riprova»', /^Elenco non aggiornato\. Riprova tra poco\./.test(occupato) && (await conta(f, '.mg-riprova')) === 1, occupato);
     await f.click('.mg-riprova');
+    await tutteLeBolle(f).catch(() => {});
     await f.waitForSelector('.mg-tabella tbody tr', { timeout: 8000 }).catch(() => {});
     registro.controlla('«Riprova» mostra le 5 righe', (await conta(f, '.mg-tabella tbody tr')) === 5);
     finte.stato.negata = 'Carichi';

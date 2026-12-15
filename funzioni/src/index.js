@@ -326,6 +326,8 @@ function magazzinoVero() {
         }
         return r.json();
       },
+      // La foto della bolla (dalla 0.66.7): il lettore dei file che c'è già.
+      scarica: fileRef => archivioVero().scaricaFile(fileRef),
     });
     magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
   }
@@ -348,6 +350,15 @@ app.http('magazzino', {
     } catch (e) {
       contesto.error(`magazzino avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    // La foto di una bolla (azione `foto`, dalla 0.66.7) va in binario, col tipo
+    // deciso dai byte: da mostrare nella pagina, niente cache.
+    if (esito.binario) {
+      return {
+        status: esito.stato,
+        body: esito.binario,
+        headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+      };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },

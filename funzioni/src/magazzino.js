@@ -21,14 +21,24 @@
 //   arrivato    { commessa }   le righe di `Carichi`: cosa è arrivato. NON è la
 //                              giacenza: le uscite (`Scarichi`) non ci sono
 //                              (ritorno del Magazzino del 08/12/2026 20:34)
+//   foto        { commessa, id }  dalla 0.66.7 (decisione di Francesco del
+//                              15/12/2026): la foto della bolla `id` di
+//                              `BolleInArrivo`, in binario, col tipo deciso dai
+//                              byte. Stesso permesso delle altre azioni: chi non
+//                              ha il Magazzino non la vede. Il file si scarica col
+//                              lettore di src/sharepoint.js (`scaricaFile`), il
+//                              tipo con `tipoDaiByte` di src/miniature.js e il
+//                              tetto con `MASSIMO_INTERA` di src/regole.js: niente
+//                              lettori nuovi.
 //
 // La traduzione degli stati delle bolle in parole da cantiere (P9) NON sta
 // qui: sta nell'app, in un posto solo (modules/magazzino/stati.js). Qui lo
 // stato viaggia col valore della lista.
-import { tokenValido } from './regole.js';
+import { tokenValido, MASSIMO_INTERA } from './regole.js';
 import { causaErroreMagazzino } from './liste-magazzino.js';
+import { tipoDaiByte } from './miniature.js';
 
-export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato'];
+export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato', 'foto'];
 export const MODULO = 'magazzino';
 // Una commessa come la scrive l'app (core/cantieri.js): lettere, cifre, punto.
 export const COMMESSA = /^[A-Za-z0-9.]{2,12}$/;
@@ -187,6 +197,34 @@ export function creaMagazzino({
     return risposta(caso === 'occupato' ? 503 : 502, corpo);
   };
 
+  // La foto di una bolla (dalla 0.66.7): la riga di `BolleInArrivo` per id E
+  // commessa (una bolla di un altro cantiere non si legge da qui), poi il file.
+  async function fotoBolla(commessa, valoreId, { log, accesso, persona }) {
+    const id = Number(valoreId);
+    if (!Number.isSafeInteger(id) || id <= 0) return risposta(400, { esito: 'payload_incompleto', campo: 'id' });
+    accesso(`${persona} foto ${commessa} ${id}`);
+    let riga;
+    try {
+      riga = await liste.fileBolla(commessa, id);
+    } catch (e) {
+      return errore(e, log, 'foto');
+    }
+    if (!riga || !riga.FileRef) return risposta(404, { esito: 'bolla_sconosciuta' });
+    // La dimensione arriva da `$expand=File` come stringa (`File.Length`).
+    const dimensione = riga.File ? Number(riga.File.Length) || 0 : 0;
+    if (dimensione > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: dimensione });
+    let byte;
+    try {
+      byte = await liste.scaricaFile(riga.FileRef);
+    } catch (e) {
+      log.registra('foto_file', e);
+      return risposta(500, { esito: 'errore_lettura_foto' });
+    }
+    if (!byte) return risposta(404, { esito: 'allegato_sparito' });
+    if (byte.length > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: byte.length });
+    return { stato: 200, corpo: null, binario: byte, tipo: tipoDaiByte(byte) || 'application/octet-stream' };
+  }
+
   async function gestisci(dati, { registra = () => {}, accesso = () => {} } = {}) {
     const log = { registra };
     const c = await chi(dati, log);
@@ -204,6 +242,7 @@ export function creaMagazzino({
     }
     const commessa = String(p.commessa || '');
     if (!COMMESSA.test(commessa)) return risposta(400, { esito: 'payload_incompleto', campo: 'commessa' });
+    if (dati.azione === 'foto') return fotoBolla(commessa, p.id, { log, accesso, persona });
     accesso(`${persona} ${dati.azione} ${commessa}`);
     const letto = new Date(ora()).toISOString();
     try {

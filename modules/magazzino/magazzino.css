@@ -19,11 +19,16 @@
   padding: 0 12px 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
 }
 .mg-filtro .mg-k { color: var(--app-testo-2); font-weight: 400; white-space: nowrap; }
+/* Dalla 0.66.7 (ritocco obbligatorio del Designer, 15/12/2026): il segno dei menù
+   è la freccia di tutti gli altri menù dell'app (core/ui.css, C12: due triangoli
+   di sfondo in app-testo-2), non più la «⌄» di testo. Qui si tiene lo sfondo
+   disegnato da core/ui.css e se ne sposta solo la posizione. */
 .mg-filtro select {
-  appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
-  min-height: 52px; padding: 0 28px 0 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
+  min-height: 52px; padding: 0 32px 0 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 6px) calc(50% - 2px);
 }
-.mg-filtro::after { content: "⌄"; position: absolute; right: 14px; top: 50%; transform: translateY(-62%); color: var(--app-testo-2); font-size: 20px; pointer-events: none; }
+.mg-filtro::after { content: none; }
 .mg-filtro:focus-within { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
 .mg-filtro select:focus { outline: none; }
 
@@ -138,6 +143,7 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 @media (min-width: 1024px) {
   .mg-testa { margin-bottom: 24px; }
   .mg-filtro { width: auto; }
+  .mg-filtro-giorno { max-width: 400px; }
   .mg-segmenti { display: inline-grid; width: auto; }
   .mg-segmento { padding: 0 16px; font-size: 17px; }
   .mg-scheda-testa { padding: 16px 20px; }
@@ -183,6 +189,19 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-bolla { min-height: 56px; }
 .mg-pf-piede { border-top: 0; }
 .mg-pf-blocchi > .mg-scheda + .mg-scheda { margin-top: 12px; }
+/* Bolle (dalla 0.66.7, proposta 3A del Designer): filtro «Giorno» sotto i
+   segmenti; «Fornitore non ancora letto» in app-testo-2; da PC la riga si apre al
+   clic e sotto mostra gli articoli; «Apri la foto» nella bolla aperta. */
+.mg-non-letto { color: var(--app-testo-2); }
+.mg-tr-bolla { cursor: pointer; }
+.mg-tr-bolla:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-tabella tr.mg-aperta td { background: var(--app-tenue); }
+.mg-tabella tr.mg-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.mg-tabella tr.mg-tr-dentro > td { padding: 0; }
+.mg-tr-dentro .mg-sotto-righe { padding: 4px 20px 12px; }
+.mg-sotto-righe.mg-foto-riga { padding-top: 0; padding-bottom: 16px; }
+.mg-foto-riga .btn { width: auto; min-height: 44px; }
+
 /* La bolla aperta dal blocco di un fornitore */
 .mg-evidenza, .mg-tabella tr.mg-evidenza td { background: var(--app-tenue); }
 tr.mg-evidenza td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
