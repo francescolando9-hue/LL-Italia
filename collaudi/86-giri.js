@@ -47,7 +47,9 @@ const CARTELLA = path.join(__dirname, 'materiale', 'schermate0640-giri');
 const PC = { viewport: { width: 1920, height: 1080 }, isMobile: false, hasTouch: false };
 const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const PERSONE = [
-  { nome: 'Capo Prova', ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'amministra'] },
+  // Dalla 0.66.7 i giri li vede chi ha il modulo Decisioni, non più chi amministra
+  // (regola di Francesco del 15/12/2026; scelta del Responsabile App del 16/12).
+  { nome: 'Capo Prova', ufficio: '', tipo: 'persona', moduli: ['segnalazioni', 'decisioni'], ruoli: ['apre', 'riceve', 'amministra'] },
   { nome: 'Operaio Uno', ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve'] },
 ];
 
