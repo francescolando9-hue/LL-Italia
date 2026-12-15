@@ -443,11 +443,27 @@
 .bolle-domanda { font-size: 17px; font-weight: 600; margin: 12px 0 8px; }
 .bolle-scelta { grid-template-columns: 1fr; }
 .bolle-scelta button { min-height: 56px; font-size: 17px; }
-.bolle-scelta-errore { color: var(--app-errore-testo); font-size: 15px; margin: 8px 0 0; }
 @media (min-width: 1024px) {
   .bolle-scelta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* 0.66.7: col riquadro sopra le miniature (4A) «Aggiungi pagina» viene subito
    dopo la domanda: almeno 8 px fra due cose da toccare (collaudo 44). */
 #scelta-bolle:not(:empty) + #aggiungi-pagina { margin-top: 12px; }
+
+/* 4A anche in Bolle (0.66.7), come in Foto (foto.css): il cantiere che manca
+   ha il bordo app-attesa finché non ha il fuoco; il motivo nella barra è un
+   pulsante che porta al primo campo che manca, con l'aspetto dell'avviso. */
+.campo select.bolle-manca:not(:focus) { border-color: var(--app-attesa); }
+.barra-avviso .bolle-motivo {
+  display: block;
+  width: 100%;
+  /* È un comando: 56 px di zona da toccare, come ogni comando (collaudo 44). */
+  min-height: 56px;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
 

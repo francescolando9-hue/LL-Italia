@@ -57,6 +57,19 @@ export function fraseFaseDaRivedere(caso) {
     + `scegli ${caso.menuLotti ? 'il lotto' : 'la fase'} per correggerla.`;
 }
 
+// Percorso 4, proposta 4A (Designer, 15/12/2026; «Sì, tutte le A», Francesco,
+// 15/12/2026): ciò che manca per inviare, detto in una volta con le parole dei
+// campi a schermo. «Per inviare mancano: fase, piano e alloggio.»; con un campo
+// solo «Per inviare manca: piano e alloggio.». Le parole si separano SOLO con
+// la virgola, come nella frase della proposta: «piano e alloggio» ha già la sua
+// «e», e «fase e piano e alloggio» non si leggerebbe. Nata in Foto nella
+// 0.66.7, qui perché la usa anche Bolle: una frase, una funzione.
+export function fraseMancanti(parole) {
+  if (parole.length === 0) return '';
+  if (parole.length === 1) return `Per inviare manca: ${parole[0]}.`;
+  return `Per inviare mancano: ${parole.join(', ')}.`;
+}
+
 // Perché il flow ha rifiutato: il numero da solo non dice a chi guarda cosa
 // fare. Il 502 in particolare non è un problema di rete — è il flow che è
 // terminato senza eseguire nessuna azione Response: il file non è stato

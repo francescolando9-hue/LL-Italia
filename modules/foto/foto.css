@@ -213,6 +213,9 @@
 .barra-avviso .foto-motivo {
   display: block;
   width: 100%;
+  /* È un comando: 56 px di zona da toccare, come ogni comando (collaudo 44,
+     che lo misura in Bolle, dove il motivo c'è già all'apertura). */
+  min-height: 56px;
   border: 0;
   font: inherit;
   font-weight: 600;

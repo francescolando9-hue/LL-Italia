@@ -9,8 +9,17 @@
 // 2. Percorso 4, proposta 4A (Designer, 15/12/2026): con 2 o più foto la
 //    domanda «Queste 2 foto sono:» sta SOPRA le miniature, subito sotto
 //    «Scegli dalla galleria»; «Invia» resta spento finché non si sceglie, e
-//    nella barra c'è subito «Scegli prima: una bolla o 2 bolle diverse.»
-//    (`FRASE_SCEGLI_PRIMA`). Prima: Invia verde e la frase solo dopo il tocco.
+//    nella barra la cosa si dice subito. Prima: Invia verde e la frase solo
+//    dopo il tocco.
+// 2bis. 4A anche in Bolle («Sì, tutte le A», Francesco, 15/12/2026): ciò che
+//    manca si dice in una volta, con la forma di Foto («Per inviare manca:
+//    cantiere.», «Per inviare mancano: cantiere, una bolla o 2 bolle.»), e il
+//    motivo si tocca per andare al primo campo che manca (fuoco e a vista).
+//    Sostituisce «Scegli il cantiere per inviare.», il cui tocco non faceva
+//    niente, e «Scegli prima: una bolla o 2 bolle diverse.» da sola.
+//    PREVISIONE sul codice di prima: per larghezza falliscono le 3 frasi e i
+//    3 fuochi (il tocco non fa niente); i 3 «si vede» falliscono dove la
+//    pagina scorre (al telefono), da PC possono passare già.
 // 3. Percorso 3, proposta 3A: nel riquadro «Oggi» la prima riga è «📦 Bolle
 //    arrivate in ufficio ›», riga-vai come «Bolle inviate ›», solo per chi ha
 //    il Magazzino (dispositivo registrato, modulo acceso); porta a
@@ -30,7 +39,11 @@ const { statoRegistrato } = require('./persona-registrata');
 
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
 const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-const FRASE = 'Scegli prima: una bolla o 2 bolle diverse.';
+// 4A in Bolle (Francesco, 15/12/2026): la forma di Foto (`fraseMancanti`),
+// coi campi nell'ordine della pagina: cantiere, foto, risposta alla domanda.
+const MANCA_CANTIERE = 'Per inviare manca: cantiere.';
+const MANCANO_TUTTI = 'Per inviare mancano: cantiere, una bolla o 2 bolle.';
+const MANCA_RISPOSTA = 'Per inviare manca: una bolla o 2 bolle.';
 const RIGA_MAGAZZINO = 'Bolle arrivate in ufficio';
 
 // Tre bolle di dicembre, dalla più recente, con la sola miniatura.
@@ -158,10 +171,46 @@ module.exports = {
         });
         await pagina.goto(app.indirizzo + '/index.html#/bolle');
         await pagina.waitForSelector('#cantiere');
-        registro.titolo(`${nomeForma} px · Due foto: la domanda sopra le miniature, Invia spento con la frase`);
-        await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg'), materiale('bolla2.jpg')]);
-        await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
         const barra = () => pagina.$eval('#avviso-cantiere', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
+        const attendiBarra = testo => aiuto.attendi(pagina,
+          t => document.querySelector('#avviso-cantiere').textContent.replace(/\s+/g, ' ').trim() === t,
+          `barra «${testo}»`, 10000, testo).catch(() => false);
+        // Il fuoco come lo legge il collaudo: l'id, o la risposta della domanda.
+        const attivo = () => pagina.evaluate(() => {
+          const e = document.activeElement || {};
+          return e.id || (e.dataset && e.dataset.scelta ? `scelta:${e.dataset.scelta}` : '');
+        });
+        const inVista = selettore => pagina.$eval(selettore, e => {
+          const r = e.getBoundingClientRect();
+          const barraComandi = document.querySelector('.barra-comandi');
+          const fondo = barraComandi ? barraComandi.getBoundingClientRect().top : innerHeight;
+          return r.top >= 0 && r.bottom <= fondo;
+        }).catch(() => false);
+        const toccaMotivo = async () => {
+          // Si parte dal fondo, così il salto deve davvero portare il campo a vista.
+          await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await pagina.click('#avviso-cantiere [data-va]', { timeout: 3000 }).catch(() => {});
+          await new Promise(r => setTimeout(r, 400));
+        };
+
+        // 4A (Francesco, 15/12/2026, «Sì, tutte le A»): ciò che manca si dice in
+        // una volta, con le parole e la forma di Foto (`fraseMancanti`), e il
+        // motivo si tocca per andare al primo campo che manca. Sostituisce
+        // «Scegli il cantiere per inviare.» (tocco senza effetto) e, con due
+        // foto, «Scegli prima: una bolla o 2 bolle diverse.» da sola.
+        registro.titolo(`${nomeForma} px · Una foto senza cantiere: «${MANCA_CANTIERE}», e il tocco porta al cantiere`);
+        await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+        await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'una anteprima', 60000);
+        await attendiBarra(MANCA_CANTIERE);
+        registro.controlla(`una foto, nessun cantiere: la barra dice «${MANCA_CANTIERE}»`, (await barra()) === MANCA_CANTIERE, await barra());
+        registro.controlla('e Invia è spento', await pagina.$eval('#invia', e => e.disabled));
+        await toccaMotivo();
+        registro.controlla('toccando il motivo il cantiere ha il fuoco', (await attivo()) === 'cantiere', await attivo());
+        registro.controlla('e il cantiere si vede, sopra la barra', await inVista('#cantiere'));
+
+        registro.titolo(`${nomeForma} px · Due foto: la domanda sopra le miniature, Invia spento con la frase`);
+        await pagina.setInputFiles('#input-galleria', [materiale('bolla2.jpg')]);
+        await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
         const pos = await pagina.evaluate(() => {
           const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
           const galleria = r('label[for="input-galleria"]');
@@ -175,22 +224,31 @@ module.exports = {
           pos && pos.domanda > pos.galleriaFondo && pos.domanda < pos.miniature, JSON.stringify(pos));
         registro.controlla('«Queste 2 foto sono:» con «Una bolla, 2 pagine» e «2 bolle diverse»',
           /Queste 2 foto sono:\s*Una bolla, 2 pagine\s*2 bolle diverse/.test(await pagina.$eval('#scelta-bolle', e => e.textContent)));
-        registro.controlla(`senza cantiere, nella barra subito «${FRASE}»`, (await barra()) === FRASE, await barra());
+        await attendiBarra(MANCANO_TUTTI);
+        registro.controlla(`due foto, né cantiere né risposta: una frase sola coi due, «${MANCANO_TUTTI}»`,
+          (await barra()) === MANCANO_TUTTI, await barra());
+        registro.controlla('e Invia è spento', await pagina.$eval('#invia', e => e.disabled));
+        await toccaMotivo();
+        registro.controlla('toccando il motivo si va al primo che manca, il cantiere', (await attivo()) === 'cantiere', await attivo());
+        registro.controlla('e il cantiere si vede, sopra la barra', await inVista('#cantiere'));
         // Il riquadro di composizione vuoto non lascia una striscia sopra la domanda (schermate del 16/12/2026).
         const striscia = await pagina.$eval('#stato-bolla', e => ({ testo: e.textContent.trim(), alto: Math.round(e.getBoundingClientRect().height) })).catch(() => null);
         registro.controlla('con due foto il riquadro di composizione vuoto non si vede', Boolean(striscia) && striscia.testo === '' && striscia.alto === 0, JSON.stringify(striscia));
         await pagina.selectOption('#cantiere', 'MAR');
-        await pagina.waitForTimeout(300);
+        await attendiBarra(MANCA_RISPOSTA);
         const spento = await pagina.$eval('#invia', e => e.disabled);
-        registro.controlla(`cantiere scelto, nessuna risposta: Invia spento e nella barra «${FRASE}»`,
-          spento === true && (await barra()) === FRASE, `Invia ${spento ? 'spento' : 'acceso'} · «${await barra()}»`);
+        registro.controlla(`cantiere scelto, nessuna risposta: Invia spento e nella barra «${MANCA_RISPOSTA}»`,
+          spento === true && (await barra()) === MANCA_RISPOSTA, `Invia ${spento ? 'spento' : 'acceso'} · «${await barra()}»`);
+        await toccaMotivo();
+        registro.controlla('toccando il motivo il fuoco va alla domanda, su «Una bolla, 2 pagine»', (await attivo()) === 'scelta:una', await attivo());
+        registro.controlla('e la domanda si vede, sopra la barra', await inVista('#scelta-bolle'));
         await pagina.click('[data-scelta="una"]');
         const dopo = await aiuto.attendi(pagina, () => {
           const e = document.querySelector('#invia');
           return !e.disabled && /pagine/.test(e.textContent) ? e.textContent.trim() : false;
         }, 'Invia acceso dopo la scelta', 10000).catch(() => '');
-        registro.controlla('scelta «Una bolla, 2 pagine»: Invia acceso «Invia 1 bolla di 2 pagine» e la frase sparisce',
-          dopo === 'Invia 1 bolla di 2 pagine' && !(await barra()).includes('Scegli prima'), `«${dopo}» · «${await barra()}»`);
+        registro.controlla('risposto e scelto: Invia acceso «Invia 1 bolla di 2 pagine» e nessuna frase nella barra',
+          dopo === 'Invia 1 bolla di 2 pagine' && (await barra()) === '', `«${dopo}» · «${await barra()}»`);
         tuttiErrori.push(...errori);
         await contesto.close();
       }

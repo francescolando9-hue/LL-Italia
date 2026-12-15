@@ -12,7 +12,7 @@ import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
-import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo } from '../../core/errori.js';
+import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
@@ -849,15 +849,9 @@ function campiMancanti({ commessa, fase, conLotti, pianoEAlloggio, foto }) {
   ].filter(Boolean);
 }
 
-// «Per inviare mancano: fase, piano e alloggio.»; con un campo solo
-// «Per inviare manca: piano e alloggio.». Le parole si separano SOLO con la
-// virgola, come nella frase della proposta: «piano e alloggio» ha già la sua
-// «e», e «fase e piano e alloggio» non si leggerebbe.
-export function fraseMancanti(parole) {
-  if (parole.length === 0) return '';
-  if (parole.length === 1) return `Per inviare manca: ${parole[0]}.`;
-  return `Per inviare mancano: ${parole.join(', ')}.`;
-}
+// «Per inviare mancano: fase, piano e alloggio.»: la frase sta in core/errori.js
+// (`fraseMancanti`), comune con Bolle; qui si riesporta per chi la cercava qui.
+export { fraseMancanti };
 
 // Il salto dal motivo al primo campo che manca: lo porta sotto gli occhi e gli
 // dà il fuoco. Per la foto, i comandi per farla.
