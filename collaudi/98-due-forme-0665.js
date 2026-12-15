@@ -131,7 +131,7 @@ module.exports = {
         [regola.altraPagina, regola.bozza, regola.piuBasso, regola.stessoInvio].every(x => x === null), JSON.stringify(regola));
       registro.controlla('senza idBolla o senza progressivo: non si può dire (null)', regola.senzaIdBolla === null && regola.senzaProgressivo === null, JSON.stringify(regola));
       registro.controlla('la frase: «Già corretta: la sostituisce la n. 12, su MNG … · Murature.»',
-        /^Già corretta: la sostituisce la n\. 12, su MNG\b.* · Murature\.$/.test(regola.frase), regola.frase);
+        /^Già corretta: la sostituisce la n\.\u00a012, su MNG\b.* · Murature\.$/.test(regola.frase), regola.frase);
 
       registro.controllaConsole(t.errori);
     } finally {
@@ -225,7 +225,7 @@ module.exports = {
       registro.controlla('4 «Correggi»: la correzione, le due pagine dell’altra bolla, quella di BRU; non l’originale',
         coda.correggi.length === 4 && !coda.correggi.includes(id(1)) && [id(2), id(3), id(4), id(5)].every(x => coda.correggi.includes(x)), coda.correggi.join(' '));
       registro.controlla('una riga «Già corretta: la sostituisce la n. 802.» (frase corta: cantiere e fase stanno nella riga della n. 802)',
-        coda.gia.length === 1 && coda.gia[0] === 'Già corretta: la sostituisce la n. 802.', coda.gia.join(' | '));
+        coda.gia.length === 1 && coda.gia[0] === 'Già corretta: la sostituisce la n.\u00a0802.', coda.gia.join(' | '));
       registro.controllaConsole(c.errori);
     } finally {
       await c.contesto.close().catch(() => {});

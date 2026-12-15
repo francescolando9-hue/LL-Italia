@@ -34,19 +34,23 @@ export function sostitutaDi(bolla, voci) {
   return sostituta;
 }
 
+// «n.» e il numero non vanno a capo separati (Designer, 15/12/2026): fra i due
+// uno spazio che non va a capo.
+const N = 'n.\u00a0';
+
 // «Già corretta: la sostituisce la n. 57, su MAR · Murature.» Cantiere col
 // suo nome, fase con l'etichetta, come nella riga dell'elenco.
 export function fraseSostituita(sostituta) {
   const cantiere = sostituta.commessa || sostituta.cantiere || '';
   const dove = [cantiere && etichettaCantiere(cantiere), sostituta.fase && etichettaFaseOLotto(sostituta.fase)]
     .filter(Boolean).join(' · ');
-  return `Già corretta: la sostituisce la n. ${sostituta.progressivo}${dove ? `, su ${dove}` : ''}.`;
+  return `Già corretta: la sostituisce la ${N}${sostituta.progressivo}${dove ? `, su ${dove}` : ''}.`;
 }
 
 // Nella Coda invii la frase corta (Designer, 15/12/2026): cantiere e fase stanno
 // già nella riga della n. X, e la frase lunga andava su tre righe.
 export function fraseSostituitaBreve(sostituta) {
-  return `Già corretta: la sostituisce la n. ${sostituta.progressivo}.`;
+  return `Già corretta: la sostituisce la ${N}${sostituta.progressivo}.`;
 }
 
 // Il riquadro al posto di «Correggi questa bolla», nel visore dello storico.
@@ -54,6 +58,6 @@ export function riquadroGiaCorretta(sostituta) {
   return `
     <div class="bolle-correzione bolle-gia-corretta" id="riquadro-gia-corretta">
       <p class="titolo">${scappaHtml(fraseSostituita(sostituta))}</p>
-      <p class="tenue">Si corregge una volta sola: se è sbagliata anche la n. ${sostituta.progressivo}, correggi quella.</p>
+      <p class="tenue">Si corregge una volta sola: se è sbagliata anche la ${N}${sostituta.progressivo}, correggi quella.</p>
     </div>`;
 }

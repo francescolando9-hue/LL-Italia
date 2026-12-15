@@ -274,9 +274,9 @@ module.exports = {
     }));
     registro.controlla('caso 8b · il riquadro «Correggi questa bolla» non c’è', gia.correggi === false, gia.correggi ? 'c’è' : 'non c’è');
     registro.controlla('caso 8b · «Già corretta: la sostituisce la n. 709, su MAR · Murature.»',
-      /^Già corretta: la sostituisce la n\. 709, su MAR\b.* · Murature\.$/.test(gia.frase), `«${gia.frase}»`);
+      /^Già corretta: la sostituisce la n\.\u00a0709, su MAR\b.* · Murature\.$/.test(gia.frase), `«${gia.frase}»`);
     registro.controlla('caso 8b · sotto: «Si corregge una volta sola: se è sbagliata anche la n. 709, correggi quella.»',
-      gia.sotto === 'Si corregge una volta sola: se è sbagliata anche la n. 709, correggi quella.', `«${gia.sotto}»`);
+      gia.sotto === 'Si corregge una volta sola: se è sbagliata anche la n.\u00a0709, correggi quella.', `«${gia.sotto}»`);
     await chiudi();
 
     // ================================================================ caso 9
