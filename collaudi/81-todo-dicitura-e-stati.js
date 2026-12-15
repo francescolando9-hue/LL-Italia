@@ -229,11 +229,12 @@ module.exports = {
     const localiVisti = await riga('#segn-todo-righe');
     registro.controlla('la scheda della segnalazione ancora sul telefono mostra il to do «In attesa di invio»', /To do per Paolo Sanzarello/.test(localiVisti) && /In attesa di invio: parte con il passo/.test(localiVisti), localiVisti);
     await schermata(p, 'scheda-todo-in-attesa');
-    await p.emulateMedia({ colorScheme: 'dark' });
+    await p.evaluate(() => window.temaApp.imposta('scuro'));
+    registro.controlla('lo scuro si vede davvero: data-tema=scuro', (await p.evaluate(() => document.documentElement.getAttribute('data-tema'))) === 'scuro');
     await schermata(p, 'scheda-todo-in-attesa-scuro');
     await p.setViewportSize({ width: 1536, height: 900 });
     await schermata(p, 'scheda-todo-in-attesa-1536-scuro');
-    await p.emulateMedia({ colorScheme: 'light' });
+    await p.evaluate(() => window.temaApp.imposta('chiaro'));
     await schermata(p, 'scheda-todo-in-attesa-1536');
     await p.setViewportSize({ width: 390, height: 844 });
     await contesto.setOffline(false);
@@ -250,9 +251,9 @@ module.exports = {
       const sfora = await p.$eval('#todo-previsto', e => e.scrollWidth > e.clientWidth + 1);
       registro.controlla(`a ${larghezza} px la riga del to do non esce dalla pagina`, !sfora && (await riga('#todo-previsto')) !== '', await riga('#todo-previsto'));
       await schermata(p, `apertura-${larghezza}`);
-      await p.emulateMedia({ colorScheme: 'dark' });
+      await p.evaluate(() => window.temaApp.imposta('scuro'));
       await schermata(p, `apertura-${larghezza}-scuro`);
-      await p.emulateMedia({ colorScheme: 'light' });
+      await p.evaluate(() => window.temaApp.imposta('chiaro'));
     }
 
     const veri = errori.filter(e => !/Failed to load resource|net::/.test(e));
