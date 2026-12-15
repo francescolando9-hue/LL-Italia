@@ -99,6 +99,8 @@ export async function vistaStorico(el) {
         <p id="visore-capo" class="bolle-visore-capo" aria-live="polite"></p>
       </div>
       <div id="visore-contenuto" class="bolle-visore-contenuto"></div>
+      <button id="bolla-prec" class="bolle-visore-freccia bolle-visore-prima" type="button" aria-label="Bolla precedente">&#8249;</button>
+      <button id="bolla-succ" class="bolle-visore-freccia bolle-visore-dopo" type="button" aria-label="Bolla successiva">&#8250;</button>
     </div>
   `;
 
@@ -111,8 +113,14 @@ export async function vistaStorico(el) {
   el.querySelector('#chiudi-visore').addEventListener('click', chiudiVisore);
   el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
   // Il dito (come sempre) e, dalla 0.66.6, le frecce della tastiera. Frecce a
-  // schermo no: decisione di Francesco del 27/10/2026 (0.41.1). Ai capi ci si ferma.
+  // schermo: dalla 0.66.7 SOLO DA PC (decisione di Francesco del 15/12/2026
+  // 21:57, «Si solo da PC per le frecce»), come nel visore unico delle foto;
+  // al telefono resta la decisione del 27/10/2026 (0.41.1): niente frecce, si
+  // scorre col dito. I due pulsanti si disegnano sempre, il foglio li mostra
+  // solo da 1024 px (core/schermo.js). Ai capi ci si ferma.
   const vaiDi = verso => vaiA(aperta + verso);
+  el.querySelector('#bolla-prec').addEventListener('click', () => vaiDi(-1));
+  el.querySelector('#bolla-succ').addEventListener('click', () => vaiDi(1));
   collegaGesto(el.querySelector('#visore'), vaiDi);
   const scollegaTasti = collegaTasti(vaiDi, () => aperta >= 0 && Boolean(radice.querySelector('#visore')));
   fermaTasti();
@@ -406,8 +414,11 @@ async function mostraBolla(indice) {
 // sceglie il cantiere. La frase dei capi sta qui, in un elemento che scorre
 // con la pagina, e non in un elemento fisso. Con una bolla sola è la prima e
 // l'ultima insieme: fino alla 0.41.0 si leggevano le due frasi una sotto
-// l'altra, ora una sola.
+// l'altra, ora una sola. Dalla 0.66.7 da PC tornano due frecce a schermo, ai
+// lati e non in un piede (decisione del 15/12/2026): spente ai capi.
 function disegnaTesta() {
+  radice.querySelector('#bolla-prec').disabled = aperta <= 0;
+  radice.querySelector('#bolla-succ').disabled = aperta >= mostrate.length - 1;
   radice.querySelector('#visore-riga').innerHTML = `<div class="bolle-riga bolle-riga-testa">${contenutoRiga(mostrate[aperta])}</div>
     <p class="bolle-visore-posizione">${aperta + 1} di ${mostrate.length}</p>`;
   radice.querySelector('#visore-capo').textContent = mostrate.length === 1 ? 'È l’unica bolla di questo elenco'

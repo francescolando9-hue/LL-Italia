@@ -1,0 +1,249 @@
+// Collaudo 100 — Bolle, 0.66.7: tre pezzi, alle due larghezze (390 e 1536).
+//
+// 1. Frecce nel visore delle Bolle inviate, SOLO DA PC. Decisione di Francesco
+//    del 15/12/2026 21:57: «Si solo da PC per le frecce». Sostituisce, da PC,
+//    quella del 27/10/2026 (0.41.1, niente frecce); al telefono il 27/10 resta:
+//    si scorre col dito e le frecce non si vedono. Le frecce sono quelle del
+//    visore unico della 0.66.6 (core/foto-vista.css): tonde, 56 px, ai lati,
+//    spente ai capi; la soglia è quella di core/schermo.js (1024 px).
+// 2. Percorso 4, proposta 4A (Designer, 15/12/2026): con 2 o più foto la
+//    domanda «Queste 2 foto sono:» sta SOPRA le miniature, subito sotto
+//    «Scegli dalla galleria»; «Invia» resta spento finché non si sceglie, e
+//    nella barra c'è subito «Scegli prima: una bolla o 2 bolle diverse.»
+//    (`FRASE_SCEGLI_PRIMA`). Prima: Invia verde e la frase solo dopo il tocco.
+// 3. Percorso 3, proposta 3A: nel riquadro «Oggi» la prima riga è «📦 Bolle
+//    arrivate in ufficio ›», riga-vai come «Bolle inviate ›», solo per chi ha
+//    il Magazzino (dispositivo registrato, modulo acceso); porta a
+//    #/magazzino/<cantiere>/bolle del cantiere scelto, o a #/magazzino.
+//
+// PREVISIONE, scritta prima di girarlo sul codice della 0.66.6 (fa1ff6e):
+//   1 a 1536 le frecce non esistono (decisione del 27/10): falliscono tutti i
+//     controlli sulle frecce da PC; a 390 «non si vedono» passa già;
+//   2 la domanda sta sotto le miniature, Invia è acceso con cantiere scelto e
+//     la barra è vuota: falliscono posizione, Invia spento e frase, alle due
+//     larghezze;
+//   3 la riga non c'è: falliscono i controlli col Magazzino; passano già quelli
+//     «non c'è» senza Magazzino e su un dispositivo non registrato.
+// DATI INVENTATI: lo storico è scritto direttamente nel database del telefono.
+const { nuovoTelefono, configura, materiale } = require('./aiuto');
+const { statoRegistrato } = require('./persona-registrata');
+
+const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
+const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const FRASE = 'Scegli prima: una bolla o 2 bolle diverse.';
+const RIGA_MAGAZZINO = 'Bolle arrivate in ufficio';
+
+// Tre bolle di dicembre, dalla più recente, con la sola miniatura.
+const RIGHE = [
+  { id: '01', giorno: '2026-12-12', ora: '10:30', commessa: 'MNG', progressivo: 203 },
+  { id: '02', giorno: '2026-12-11', ora: '09:15', commessa: 'MAR', progressivo: 202 },
+  { id: '03', giorno: '2026-12-10', ora: '08:00', commessa: 'MNG', progressivo: 201 },
+];
+const idClient = id => `00000000-0000-4000-8000-0000000100${id}`;
+
+async function semina(pagina, b64) {
+  await pagina.evaluate(async ({ righe, b64 }) => {
+    const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' });
+    const db = await new Promise((ok, ko) => { const r = indexedDB.open('llitalia-bolle'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+    const metti = (store, valore) => new Promise((ok, ko) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(valore);
+      tx.oncomplete = ok;
+      tx.onerror = () => ko(tx.error);
+    });
+    for (const r of righe) {
+      const dataInvio = `${r.giorno}T${r.ora}:00+01:00`;
+      const inviatoIl = Date.parse(dataInvio);
+      await metti('storico', {
+        idClient: r.idClient, commessa: r.commessa, fase: '', operatore: 'Operaio Uno', dataInvio, inviatoIl,
+        impronta: '', progressivo: r.progressivo, idBolla: r.idClient, pagina: 1, pagine: 1,
+      });
+      await metti('miniature', { idClient: r.idClient, blob, inviatoIl });
+    }
+    db.close();
+  }, { righe: RIGHE.map(r => ({ ...r, idClient: idClient(r.id) })), b64 });
+}
+
+module.exports = {
+  nome: 'Bolle 0.66.7: frecce da PC nel visore, domanda sopra le miniature, riga «Bolle arrivate in ufficio»',
+
+  async esegui({ browser, app, flow, registro, aiuto }) {
+    const b64 = require('fs').readFileSync(materiale('bolla.jpg')).toString('base64');
+    const tuttiErrori = [];
+
+    for (const [nomeForma, forma] of [['1536', PC], ['390', TELEFONO]]) {
+      const daPc = nomeForma === '1536';
+
+      // ============================================ 1. frecce nel visore
+      {
+        const { contesto, pagina, errori } = await nuovoTelefono(browser, forma);
+        await configura(pagina, app.indirizzo, {
+          bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
+        });
+        await pagina.goto(app.indirizzo + '/index.html#/bolle');
+        await pagina.waitForSelector('#bolle-contatori');
+        await semina(pagina, b64);
+        await pagina.evaluate(() => { location.hash = '#/bolle/storico'; });
+        await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 3, 'elenco di dicembre', 15000);
+
+        registro.titolo(`${nomeForma} px · Bolle inviate: frecce nel visore ${daPc ? 'presenti e funzionanti' : 'assenti (si scorre col dito)'}`);
+        const posizione = () => pagina.$eval('.bolle-visore-posizione', e => e.textContent.trim()).catch(() => '');
+        const attendiPosizione = p => aiuto.attendi(pagina, atteso => {
+          const e = document.querySelector('.bolle-visore-posizione');
+          return e && e.textContent.trim() === atteso
+            && !/Apertura/.test(document.querySelector('#visore-contenuto').textContent);
+        }, `posizione ${p}`, 10000, p).catch(() => false);
+        // Le frecce come le vede chi guarda: per testo dell'etichetta, non per id.
+        const frecce = () => pagina.$$eval('#visore button[aria-label="Bolla precedente"], #visore button[aria-label="Bolla successiva"]',
+          l => l.map(e => {
+            const r = e.getBoundingClientRect();
+            const cs = getComputedStyle(e);
+            return { etichetta: e.getAttribute('aria-label'), vista: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0,
+              w: Math.round(r.width), h: Math.round(r.height), spenta: e.disabled };
+          }));
+
+        await pagina.click(`.bolle-riga[data-id="${idClient('01')}"]`);
+        await attendiPosizione('1 di 3');
+        const f1 = await frecce();
+        const viste = f1.filter(f => f.vista);
+        if (daPc) {
+          registro.controlla('a 1536 due frecce visibili, «Bolla precedente» e «Bolla successiva», almeno 44 × 44',
+            viste.length === 2 && viste.every(f => f.w >= 44 && f.h >= 44), JSON.stringify(f1));
+          registro.controlla('alla prima bolla «precedente» è spenta, «successiva» no',
+            f1.length === 2 && f1[0].spenta === true && f1[1].spenta === false, JSON.stringify(f1));
+          await pagina.click('#visore button[aria-label="Bolla successiva"]').catch(() => {});
+          registro.controlla('clic su › : «2 di 3»', await attendiPosizione('2 di 3'), await posizione());
+          await pagina.click('#visore button[aria-label="Bolla successiva"]').catch(() => {});
+          await attendiPosizione('3 di 3');
+          const f3 = await frecce();
+          registro.controlla('clic su › ancora: «3 di 3», «successiva» spenta (ai capi ci si ferma)',
+            (await posizione()) === '3 di 3' && f3.length === 2 && f3[1].spenta === true && f3[0].spenta === false, `${await posizione()} · ${JSON.stringify(f3)}`);
+          await pagina.click('#visore button[aria-label="Bolla precedente"]').catch(() => {});
+          registro.controlla('clic su ‹ : «2 di 3»', await attendiPosizione('2 di 3'), await posizione());
+          // Le frecce non coprono la foto: stanno ai lati, fuori dal contenuto.
+          const copre = await pagina.evaluate(() => {
+            const img = document.querySelector('#visore-contenuto img');
+            if (!img) return 'nessuna immagine';
+            const a = img.getBoundingClientRect();
+            return [...document.querySelectorAll('#visore button[aria-label^="Bolla "]')].some(b => {
+              const r = b.getBoundingClientRect();
+              return r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top;
+            });
+          });
+          registro.controlla('le frecce non coprono la foto della bolla', copre === false, String(copre));
+        } else {
+          registro.controlla('a 390 nessuna freccia a schermo si vede', viste.length === 0, JSON.stringify(f1));
+          // Il dito continua a funzionare.
+          await pagina.evaluate(() => {
+            const visore = document.querySelector('#visore');
+            const t = (x, y) => new Touch({ identifier: 1, target: visore, clientX: x, clientY: y });
+            const a = t(300, 400); const m = t(210, 405); const b = t(120, 410);
+            visore.dispatchEvent(new TouchEvent('touchstart', { touches: [a], targetTouches: [a], changedTouches: [a], bubbles: true }));
+            visore.dispatchEvent(new TouchEvent('touchmove', { touches: [m], targetTouches: [m], changedTouches: [m], bubbles: true }));
+            visore.dispatchEvent(new TouchEvent('touchmove', { touches: [b], targetTouches: [b], changedTouches: [b], bubbles: true }));
+            visore.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [b], bubbles: true }));
+          });
+          registro.controlla('a 390 il dito verso sinistra porta a «2 di 3»', await attendiPosizione('2 di 3'), await posizione());
+        }
+        await pagina.click('#chiudi-visore');
+        tuttiErrori.push(...errori);
+        await contesto.close();
+      }
+
+      // ============================================ 2. domanda sopra le miniature
+      {
+        const { contesto, pagina, errori } = await nuovoTelefono(browser, forma);
+        await configura(pagina, app.indirizzo, {
+          bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
+        });
+        await pagina.goto(app.indirizzo + '/index.html#/bolle');
+        await pagina.waitForSelector('#cantiere');
+        registro.titolo(`${nomeForma} px · Due foto: la domanda sopra le miniature, Invia spento con la frase`);
+        await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg'), materiale('bolla2.jpg')]);
+        await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
+        const barra = () => pagina.$eval('#avviso-cantiere', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
+        const pos = await pagina.evaluate(() => {
+          const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
+          const galleria = r('label[for="input-galleria"]');
+          const domanda = r('#scelta-domanda');
+          const mini = r('.bolle-anteprima');
+          return galleria && domanda && mini
+            ? { galleriaFondo: Math.round(galleria.bottom), domanda: Math.round(domanda.top), miniature: Math.round(mini.top) } : null;
+        });
+        registro.dice('posizioni (px dall\'alto)', pos);
+        registro.controlla('«Queste 2 foto sono:» sta sopra le miniature e sotto «Scegli dalla galleria»',
+          pos && pos.domanda > pos.galleriaFondo && pos.domanda < pos.miniature, JSON.stringify(pos));
+        registro.controlla('«Queste 2 foto sono:» con «Una bolla, 2 pagine» e «2 bolle diverse»',
+          /Queste 2 foto sono:\s*Una bolla, 2 pagine\s*2 bolle diverse/.test(await pagina.$eval('#scelta-bolle', e => e.textContent)));
+        registro.controlla(`senza cantiere, nella barra subito «${FRASE}»`, (await barra()) === FRASE, await barra());
+        await pagina.selectOption('#cantiere', 'MAR');
+        await pagina.waitForTimeout(300);
+        const spento = await pagina.$eval('#invia', e => e.disabled);
+        registro.controlla(`cantiere scelto, nessuna risposta: Invia spento e nella barra «${FRASE}»`,
+          spento === true && (await barra()) === FRASE, `Invia ${spento ? 'spento' : 'acceso'} · «${await barra()}»`);
+        await pagina.click('[data-scelta="una"]');
+        const dopo = await aiuto.attendi(pagina, () => {
+          const e = document.querySelector('#invia');
+          return !e.disabled && /pagine/.test(e.textContent) ? e.textContent.trim() : false;
+        }, 'Invia acceso dopo la scelta', 10000).catch(() => '');
+        registro.controlla('scelta «Una bolla, 2 pagine»: Invia acceso «Invia 1 bolla di 2 pagine» e la frase sparisce',
+          dopo === 'Invia 1 bolla di 2 pagine' && !(await barra()).includes('Scegli prima'), `«${dopo}» · «${await barra()}»`);
+        tuttiErrori.push(...errori);
+        await contesto.close();
+      }
+
+      // ============================================ 3. riga «Bolle arrivate in ufficio»
+      for (const caso of ['non registrato', 'senza Magazzino', 'con Magazzino']) {
+        const { contesto, pagina, errori } = await nuovoTelefono(browser, forma);
+        await configura(pagina, app.indirizzo, {
+          bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
+        });
+        if (caso !== 'non registrato') {
+          await statoRegistrato(pagina, 'Operaio Uno', { moduli: caso === 'con Magazzino' ? ['bolle', 'magazzino'] : ['bolle'] });
+        }
+        await pagina.goto(app.indirizzo + '/index.html#/bolle');
+        await pagina.waitForSelector('#sezione-coda .oggi-righe');
+        await aiuto.attendi(pagina, () => document.querySelector('#bolle-contatori').textContent.length > 0, 'riquadro Oggi disegnato', 10000);
+        registro.titolo(`${nomeForma} px · Riquadro «Oggi», ${caso}`);
+        const righe = () => pagina.$$eval('#sezione-coda .oggi-righe a', l => l.map(e => ({
+          testo: e.textContent.replace(/\s+/g, ' ').trim(), href: e.getAttribute('href'), classe: e.className,
+          segno: (e.querySelector('.riga-vai-segno') || {}).textContent || '',
+          dopo: getComputedStyle(e, '::after').content,
+          vista: getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0,
+        })));
+        const r0 = await righe();
+        registro.dice('righe', r0.map(r => `${r.segno} ${r.testo} → ${r.href}`).join(' | '));
+        const magazzino = r0.filter(r => r.testo.includes(RIGA_MAGAZZINO) && r.vista);
+        const inviate = r0.findIndex(r => r.testo.includes('Bolle inviate'));
+        if (caso !== 'con Magazzino') {
+          registro.controlla(`${caso}: la riga «${RIGA_MAGAZZINO}» non c'è, «Bolle inviate» sì`, magazzino.length === 0 && inviate >= 0,
+            r0.map(r => r.testo).join(' | '));
+        } else {
+          const prima = r0[0] || {};
+          registro.controlla(`con Magazzino: la prima riga è «📦 ${RIGA_MAGAZZINO} ›», riga-vai come «Bolle inviate»`,
+            prima.testo === `📦${RIGA_MAGAZZINO}` || (prima.testo === `📦 ${RIGA_MAGAZZINO}`)
+              ? prima.segno === '📦' && /\briga-vai\b/.test(prima.classe) && prima.dopo === '"›"' && inviate === 1 && prima.vista
+              : false, JSON.stringify(prima));
+          registro.controlla('senza cantiere scelto porta a #/magazzino', prima.href === '#/magazzino', prima.href);
+          await pagina.selectOption('#cantiere', 'MAR');
+          const href = await aiuto.attendi(pagina, () => {
+            const a = [...document.querySelectorAll('#sezione-coda .oggi-righe a')].find(e => e.textContent.includes('Bolle arrivate in ufficio'));
+            return a && a.getAttribute('href') !== '#/magazzino' ? a.getAttribute('href') : false;
+          }, 'indirizzo col cantiere', 5000).catch(() => '');
+          registro.controlla('scelto MAR porta a #/magazzino/MAR/bolle', href === '#/magazzino/MAR/bolle', href);
+          const primaDelTocco = errori.length;
+          await pagina.click(`#sezione-coda .oggi-righe a:has-text("${RIGA_MAGAZZINO}")`).catch(() => {});
+          const arrivo = await aiuto.attendi(pagina, () => (location.hash.startsWith('#/magazzino/MAR/bolle') ? location.hash : false),
+            'arrivo nel Magazzino', 5000).catch(() => '');
+          registro.controlla('il tocco apre le Bolle del Magazzino di MAR', arrivo === '#/magazzino/MAR/bolle', arrivo);
+          // Il Magazzino, senza server, può lamentarsi in console: non è di Bolle.
+          errori.splice(primaDelTocco);
+        }
+        tuttiErrori.push(...errori);
+        await contesto.close();
+      }
+    }
+
+    registro.controllaConsole(tuttiErrori);
+  },
+};

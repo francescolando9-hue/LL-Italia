@@ -309,6 +309,41 @@
   cursor: pointer;
 }
 
+/* Le frecce del visore (0.66.7): SOLO DA PC, decisione di Francesco del
+   15/12/2026 («Si solo da PC per le frecce»), con la forma di quelle del
+   visore unico delle foto (core/foto-vista.css): tonde, 56 px, ai lati, a metà
+   altezza, spente ai capi. Al telefono non ci sono: si scorre col dito
+   (decisione del 27/10/2026, che lì resta). La soglia dei 1024 px è quella di
+   core/schermo.js. Da PC il visore lascia ai lati lo spazio delle frecce, così
+   non coprono né la foto né il riquadro «Cantiere o fase sbagliati?». */
+.bolle-visore-freccia { display: none; }
+@media (min-width: 1024px) {
+  .bolle-visore { padding-left: 88px; padding-right: 88px; }
+  .bolle-visore-freccia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 56px;
+    height: 56px;
+    padding: 0 0 4px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 2.2rem;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .bolle-visore-prima { left: 16px; }
+  .bolle-visore-dopo { right: 16px; }
+  .bolle-visore-freccia:disabled { opacity: 0.3; cursor: default; }
+  .bolle-visore-freccia:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+}
+
 /* Correzione del cantiere, dentro il visore della bolla */
 .bolle-correzione {
   background: var(--carta);
