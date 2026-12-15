@@ -27,7 +27,7 @@
 // fra due osservazioni indipendenti — cosa sta girando e cosa è installato — e
 // quando **non** coincidono l'app lo sa e lo dice, invece di tacere.
 
-export const VERSIONE_CODICE = '0.66.6';
+export const VERSIONE_CODICE = '0.66.7';
 
 const PREFISSO = 'llitalia-';
 
