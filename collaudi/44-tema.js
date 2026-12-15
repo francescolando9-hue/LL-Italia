@@ -415,6 +415,13 @@ module.exports = {
             await t.pagina.setInputFiles('#input-galleria', [materiale('scatto-exif.jpg')]);
             await t.pagina.waitForSelector(`.${radiceFoto}-anteprima`, { timeout: 30000 });
             await t.pagina.waitForTimeout(300);
+            // Dalla 0.66.7 (4A, Francesco 15/12/2026) con 2 o più bozze in Bolle «Invia»
+            // resta spento finché non si risponde «una bolla / 2 bolle»; le bozze del
+            // giro di prima restano, quindi al secondo giro le foto sono 2: si risponde.
+            if (radiceFoto === 'bolle' && await t.pagina.$('[data-scelta="una"]')) {
+              await t.pagina.click('[data-scelta="una"]');
+              await t.pagina.waitForTimeout(200);
+            }
           }
           if (nome === 'bolle-storico') {
             await t.pagina.evaluate(() => {

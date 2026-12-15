@@ -445,4 +445,7 @@
 @media (min-width: 1024px) {
   .bolle-scelta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* 0.66.7: col riquadro sopra le miniature (4A) «Aggiungi pagina» viene subito
+   dopo la domanda: almeno 8 px fra due cose da toccare (collaudo 44). */
+#scelta-bolle:not(:empty) + #aggiungi-pagina { margin-top: 12px; }
 
