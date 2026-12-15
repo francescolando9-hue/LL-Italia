@@ -40,7 +40,8 @@ function richiesta(dev, azione, parametri = {}) {
 }
 
 const PERSONE = [
-  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: ['amministra'] },
+  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: ['amministra'] },
+  { nome: 'Amministra senza modulo', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: ['amministra'] },
   { nome: 'Persona di prova', ufficio: '', tipo: 'persona', moduli: ['bolle', 'sal'], ruoli: ['firma'] },
 ];
 
@@ -65,7 +66,8 @@ async function ambiente({ finta = creaListaGiriFinta(), modalita } = {}) {
   };
   const A = nuovoDispositivo('A'); await registra(A, 'amministratore-di-prova');
   const P = nuovoDispositivo('P'); await registra(P, 'persona-di-prova');
-  return { finta, chiedi, A, P, F, registro };
+  const S = nuovoDispositivo('S'); await registra(S, 'amministra-senza-modulo');
+  return { finta, chiedi, A, P, F, S, registro };
 }
 
 const letture = finta => finta.stato.richieste.filter(r => r.includes('/items?'));
@@ -92,11 +94,18 @@ test('stato: una riga per giro, l’ultima corsa, i da guardare per primi', asyn
   assert.ok(!JSON.stringify(r.corpo).includes('GiriEsiti'));
 });
 
-test('solo chi amministra: gli altri 403 senza leggere la lista; la scorta sì', async () => {
+// Dalla 0.66.7 (regola di Francesco del 15/12/2026: «amministra» apre solo
+// persone e dispositivi; scelta tecnica del Responsabile App, che si annulla)
+// i giri li vede chi ha il modulo Decisioni; la scorta resta com'è.
+test('giri: chi ha il modulo Decisioni sì; chi amministra senza modulo e gli altri 403 senza leggere la lista; la scorta sì', async () => {
   const env = await ambiente();
   const p = await env.chiedi(env.P, 'stato');
-  assert.deepEqual([p.stato, p.corpo.esito], [403, 'non_amministra']);
+  assert.deepEqual([p.stato, p.corpo.esito, p.corpo.modulo], [403, 'modulo_spento', 'decisioni']);
+  const s = await env.chiedi(env.S, 'stato');
+  assert.deepEqual([s.stato, s.corpo.esito], [403, 'modulo_spento']);
   assert.equal(letture(env.finta).length, 0);
+  const a = await env.chiedi(env.A, 'stato');
+  assert.equal(a.stato, 200, JSON.stringify(a.corpo));
   const f = await env.chiedi(env.F, 'stato');
   assert.equal(f.stato, 200, JSON.stringify(f.corpo));
 });
