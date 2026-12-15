@@ -109,31 +109,6 @@
 .segn-tocca .segn-urgenza-invio::before { background: var(--app-bordo-azione); }
 .segn-urgenza-invio .segn-attesa { border-color: var(--app-bordo-azione); }
 
-/* «Altre N segnalazioni» in home (alternativa A, Francesco 04/12/2026): una
-   riga da 56 px che si apre, con le sigle dei cantieri a destra. */
-.segn-altre { border-top: 1px solid var(--bordo); }
-.segn-altre > summary {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: var(--tocco);
-  padding: 8px 16px;
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
-}
-.segn-altre > summary::-webkit-details-marker { display: none; }
-/* Il testo (frase e sigle) può andare su due righe; la freccia › sta a destra
-   sulla prima, alta quanto la frase. */
-.segn-altre-testo { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
-.segn-altre-freccia { flex: 0 0 auto; display: flex; align-items: center; height: 40px; font-size: 1.4rem; line-height: 1; color: var(--testo-tenue); transition: transform 0.15s; }
-.segn-altre[open] > summary .segn-altre-freccia { transform: rotate(90deg); }
-/* La frase non si spezza; le sigle neppure: se non entrano accanto alla frase
-   vanno intere sotto, a sinistra. */
-.segn-altre-titolo { flex: 1 0 auto; display: flex; align-items: center; min-height: 40px; white-space: nowrap; }
-.segn-altre-sigle { flex: 0 1 auto; font-size: 0.9rem; font-weight: 400; line-height: 1.3; color: var(--app-testo-2); }
-.segn-sigla { white-space: nowrap; }
-
 .segn-letto { margin: 0; padding: 8px 16px 10px; font-size: 0.9rem; border-top: 1px solid var(--bordo); }
 
 .segn-elenco { list-style: none; margin: 0; padding: 0; }
@@ -344,3 +319,8 @@ details.scheda[open] summary { margin-bottom: 8px; }
 .segn-rifiutati-freccia { flex: none; font-size: 28px; line-height: 1; color: var(--app-testo-2); transition: transform 0.15s; }
 .segn-rifiutati[open] .segn-rifiutati-freccia { transform: rotate(90deg); }
 .segn-rifiutati > .segn-elenco { margin: 0; padding: 0 16px 12px; }
+
+/* Al telefono (0.66.5, Designer 15/12/2026): quando «Passa» è l'unico pulsante
+   della barra (chi non supervisiona), va a tutta larghezza. Da PC la barra è a
+   righe flessibili (da-pc.css) e questa regola non conta. */
+#barra-scheda > .btn:only-child { grid-column: 1 / -1; }

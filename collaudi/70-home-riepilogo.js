@@ -362,14 +362,15 @@ module.exports = {
       await guarda(T, '02-niente', 1536, 864);
 
       // --- 5 Telefono -------------------------------------------------------------------
-      registro.titolo('5 Telefono 390 di Capo Prova: le stesse aree, sopra le tessere');
+      // Dalla 0.66.5 (Francesco, 15/12/2026) al telefono «Solo i moduli, a tessere»:
+      // nessuna scheda d'area, nessun riquadro e nessuna richiesta dalla Home.
+      registro.titolo('5 Telefono 390 di Capo Prova: solo le tessere, nessuna richiesta dalla Home');
       const CT = await dispositivo('Capo Prova', TELEFONO, { amministra: true });
       const primaTel = daValidare.filter(x => x.impronta === CT.impronta).length;
       await CT.pagina.goto(`${app.indirizzo}/index.html#/home`);
       await CT.pagina.reload();
       await CT.pagina.waitForSelector('.griglia-moduli .tessera', { timeout: 20000 });
-      await CT.pagina.waitForTimeout(1200);
-      await CT.pagina.waitForSelector('#fatture-da-validare', { timeout: 20000 });
+      await CT.pagina.waitForTimeout(2000);
       const tel = await CT.pagina.evaluate(() => ({
         aree: [...document.querySelectorAll('.area-scheda:not([hidden])')].map(a => a.dataset.area).join(','),
         sopra: (() => { const a = document.querySelector('.area-scheda:not([hidden])'); const g = document.querySelector('.griglia-moduli'); return Boolean(a && g && a.getBoundingClientRect().bottom <= g.getBoundingClientRect().top); })(),
@@ -378,8 +379,8 @@ module.exports = {
         tocca: document.querySelectorAll('#tocca-a-te').length,
       }));
       const richiesteTel = daValidare.filter(x => x.impronta === CT.impronta).length - primaTel;
-      registro.controlla('390: le schede Segnalazioni e Fatture sopra le tessere, coi loro riquadri', tel.aree === 'segnalazioni,fatture' && tel.sopra && tel.tessere >= 2 && tel.tocca === 1 && tel.riepilogo >= 3, JSON.stringify(tel));
-      registro.controlla('390: una richiesta `da-validare` dalla Home (le due parti delle fatture ne fanno una)', richiesteTel === 1, String(richiesteTel));
+      registro.controlla('390: solo le tessere, nessuna scheda d\'area né riquadro', tel.aree === '' && tel.tessere >= 2 && tel.tocca === 0 && tel.riepilogo === 0, JSON.stringify(tel));
+      registro.controlla('390: nessuna richiesta `da-validare` dalla Home', richiesteTel === 0, String(richiesteTel));
       await guarda(CT, '03-telefono', 360, 780);
 
       // --- 6 Console ----------------------------------------------------------------------

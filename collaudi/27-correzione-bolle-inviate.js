@@ -16,9 +16,17 @@
 //   (regola 5), misurato con `document.elementFromPoint` a 390×844.
 // Casi 7–14 e 17 della tabella della specifica, con la stessa numerazione.
 //
-// I dati: cinque bolle dello stesso giorno, tutte con la foto ancora sul
+// I dati: otto bolle dello stesso giorno, tutte con la foto ancora sul
 // telefono (è la condizione del riquadro), scritte nel database come in 25.
-// Una ha un cantiere che il menù non ha (`XX9`, inventato).
+// Una ha un cantiere che il menù non ha (`XX9`, inventato). Il contatore dei
+// progressivi del telefono sta all'ultima (708), come su un telefono vero.
+//
+// Dalla 0.66.5 una bolla si corregge una volta sola (difetto 1 dell'elenco
+// dell'11/12/2026): fino alla 0.66.4 questo collaudo correggeva cinque volte
+// la stessa bolla b1, che è proprio il difetto. Ora ogni caso che manda ha la
+// sua bolla (b1, b6, b7, b8, b3), e il caso 8b prova che b1, corretta, non
+// offre più «Correggi» e dice da quale bolla è sostituita. Il caso 14 viene
+// prima del 12, che corregge b3.
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
 
 const BOLLE = [
@@ -27,6 +35,9 @@ const BOLLE = [
   { id: 'b3', ora: '10:30', commessa: 'MAR', fase: 'Strutture', progressivo: 703 },
   { id: 'b4', ora: '10:20', commessa: 'MNG', fase: 'Murature', progressivo: 704 },
   { id: 'b5', ora: '10:10', commessa: 'XX9', fase: 'Strutture', progressivo: 705 },
+  { id: 'b6', ora: '10:05', commessa: 'MAR', fase: 'Strutture', progressivo: 706 },
+  { id: 'b7', ora: '10:00', commessa: 'MAR', fase: 'Strutture', progressivo: 707 },
+  { id: 'b8', ora: '09:55', commessa: 'MAR', fase: 'Strutture', progressivo: 708 },
 ];
 const GIORNO = '2026-10-23';
 const idClient = id => `00000000-0000-4000-8000-0000000270${id.slice(1).padStart(2, '0')}`;
@@ -75,10 +86,11 @@ module.exports = {
           ultimoErrore: '', inviatoIl, idServer: null, progressivo: b.progressivo, idBolla: b.idBolla, pagina: 1, pagine: 1,
         });
       }
+      await metti('contatore', { chiave: 'progressivo', valore: 708 });
       db.close();
     }, { bolle: BOLLE.map(b => ({ ...b, idClient: idClient(b.id), idBolla: idBolla(b.id) })), b64, giorno: GIORNO });
     await pagina.evaluate(() => { location.hash = '#/bolle/storico'; });
-    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 5, 'elenco di 5 bolle', 10000);
+    await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-riga[data-id]').length === 8, 'elenco di 8 bolle', 10000);
 
     // ------------------------------------------------------------- strumenti
     const attendiContenuto = () => aiuto.attendi(pagina,
@@ -244,11 +256,32 @@ module.exports = {
     registro.controlla('caso 8 · parte su MAR con fase Murature, identificativo nuovo, stessa pagina della stessa bolla',
       Boolean(p) && p.commessa === 'MAR' && p.fase === 'Murature' && p.idClient !== idClient('b1')
         && p.idBolla === idBolla('b1') && p.pagina === 1 && p.pagine === 1, p ? `${p.commessa} · ${p.fase}` : 'niente partito');
+    // 0.66.5: mandata la correzione, cambiare di nuovo un menù non riaccende il
+    // pulsante (fino alla 0.66.4 sì, e la stessa bolla ripartiva).
+    s = await riquadro();
+    const menuSpenti = await pagina.evaluate(() => [...document.querySelectorAll('#riquadro-correzione select')].every(m => m.disabled));
+    registro.controlla('caso 8 · dopo l’invio pulsante e menù restano spenti', s.spento === true && menuSpenti, `${descrivi(s)} · menù ${menuSpenti ? 'spenti' : 'accesi'}`);
+    await chiudi();
+
+    // ================================================================ caso 8b
+    registro.titolo('Caso 8b · b1 già corretta: niente «Correggi», e dice da quale bolla è sostituita');
+    await pagina.click(`.bolle-riga[data-id="${idClient('b1')}"]`);
+    await attendiContenuto();
+    const gia = await pagina.evaluate(() => ({
+      correggi: Boolean(document.querySelector('#riquadro-correzione')),
+      frase: (document.querySelector('#riquadro-gia-corretta .titolo') || {}).textContent || '',
+      sotto: (document.querySelector('#riquadro-gia-corretta .tenue') || {}).textContent || '',
+    }));
+    registro.controlla('caso 8b · il riquadro «Correggi questa bolla» non c’è', gia.correggi === false, gia.correggi ? 'c’è' : 'non c’è');
+    registro.controlla('caso 8b · «Già corretta: la sostituisce la n. 709, su MAR · Murature.»',
+      /^Già corretta: la sostituisce la n\.\u00a0709, su MAR\b.* · Murature\.$/.test(gia.frase), `«${gia.frase}»`);
+    registro.controlla('caso 8b · sotto: «Si corregge una volta sola: se è sbagliata anche la n. 709, correggi quella.»',
+      gia.sotto === 'Si corregge una volta sola: se è sbagliata anche la n.\u00a0709, correggi quella.', `«${gia.sotto}»`);
     await chiudi();
 
     // ================================================================ caso 9
-    registro.titolo('Caso 9 · cambia solo il cantiere, in MNG');
-    await apri('b1');
+    registro.titolo('Caso 9 · cambia solo il cantiere, in MNG (bolla b6)');
+    await apri('b6');
     await scegliCantiere('MNG');
     s = await riquadro();
     registro.controlla('caso 9 · la fase resta «Strutture» e il pulsante si accende', s.fase === 'Strutture' && s.spento === false, descrivi(s));
@@ -257,12 +290,12 @@ module.exports = {
     registro.controlla('caso 9 · la conferma: «Correggere questa bolla su MNG?»', esito.domanda === 'Correggere questa bolla su MNG?', esito.domanda);
     p = esito.partita;
     registro.controlla('caso 9 · parte su MNG con fase Strutture',
-      Boolean(p) && p.commessa === 'MNG' && p.fase === 'Strutture' && p.idClient !== idClient('b1'), p ? `${p.commessa} · ${p.fase}` : 'niente partito');
+      Boolean(p) && p.commessa === 'MNG' && p.fase === 'Strutture' && p.idClient !== idClient('b6'), p ? `${p.commessa} · ${p.fase}` : 'niente partito');
     await chiudi();
 
     // ================================================================ caso 10
-    registro.titolo('Caso 10 · cambiano tutti e due');
-    await apri('b1');
+    registro.titolo('Caso 10 · cambiano tutti e due (bolla b7)');
+    await apri('b7');
     await scegliCantiere('MNG');
     await scegli('#c-fase', 'Murature', 'MNG|Murature');
     s = await riquadro();
@@ -277,8 +310,8 @@ module.exports = {
     await chiudi();
 
     // ================================================================ caso 13
-    registro.titolo('Caso 13 · conferma annullata');
-    await apri('b1');
+    registro.titolo('Caso 13 · conferma annullata (bolla b8)');
+    await apri('b8');
     await scegli('#c-fase', 'Murature', 'MAR|Murature');
     const inCodaPrima = await contaInCoda();
     const richiestePrima = flow.stato.ricevuti.length;
@@ -319,24 +352,6 @@ module.exports = {
     registro.controlla('caso 11 · scelta una fase, si accende', s.spento === false, descrivi(s));
     await chiudi();
 
-    // ================================================================ caso 12
-    registro.titolo('Caso 12 · bolla MAR «Strutture», cantiere cambiato in SNU');
-    await apri('b3');
-    await scegliCantiere('SNU');
-    s = await riquadro();
-    registro.controlla('caso 12 · il menù sta su «— nessun lotto —», pulsante spento, la frase chiede il lotto',
-      s.fase === '' && s.voceFase === '— nessun lotto —' && s.spento === true && s.riga === fraseCaso('Strutture', 'il lotto'), descrivi(s));
-    await scegli('#c-fase', 'Lotto1', 'SNU|Lotto1');
-    s = await riquadro();
-    registro.controlla('caso 12 · scelto «Lotto 1» si accende, e la riga: «Cambia: cantiere SNU, Lotto 1. …»',
-      s.spento === false && s.riga === 'Cambia: cantiere SNU, Lotto 1. Invio nuovo, con un identificativo nuovo.', descrivi(s));
-    esito = await rimanda();
-    registro.controlla('caso 12 · la conferma: «Correggere questa bolla su SNU, Lotto 1?»', esito.domanda === 'Correggere questa bolla su SNU, Lotto 1?', esito.domanda);
-    p = esito.partita;
-    registro.controlla('caso 12 · parte su SNU con Lotto1', Boolean(p) && p.commessa === 'SNU' && p.fase === 'Lotto1',
-      p ? `${p.commessa} · ${p.fase}` : 'niente partito');
-    await chiudi();
-
     // ================================================================ caso 14
     // La scelta non mandata è diversa dai valori della bolla dopo (MNG ·
     // Murature): se il riquadro se la portasse dietro, si vedrebbe.
@@ -355,7 +370,7 @@ module.exports = {
       visore.dispatchEvent(new TouchEvent('touchmove', { touches: [b], targetTouches: [b], changedTouches: [b], bubbles: true }));
       visore.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [b], bubbles: true }));
     });
-    await aiuto.attendi(pagina, () => /4 di 5/.test(document.querySelector('.bolle-visore-posizione').textContent), 'bolla successiva', 10000);
+    await aiuto.attendi(pagina, () => /4 di 8/.test(document.querySelector('.bolle-visore-posizione').textContent), 'bolla successiva', 10000);
     await attendiContenuto();
     await pagina.waitForSelector('#riquadro-correzione');
     await aiuto.attendiMarcatore(pagina, () => true, 'riquadro della bolla dopo pronto', { prefisso: 'c-' });
@@ -365,6 +380,24 @@ module.exports = {
     registro.controlla('caso 14 · la scelta non mandata si perde senza conferme e senza invii',
       conferme.length === conferme14 && flow.stato.ricevuti.length === richieste14,
       `${conferme.length - conferme14} conferme · ${flow.stato.ricevuti.length - richieste14} invii`);
+    await chiudi();
+
+    // ================================================================ caso 12
+    registro.titolo('Caso 12 · bolla MAR «Strutture», cantiere cambiato in SNU');
+    await apri('b3');
+    await scegliCantiere('SNU');
+    s = await riquadro();
+    registro.controlla('caso 12 · il menù sta su «— nessun lotto —», pulsante spento, la frase chiede il lotto',
+      s.fase === '' && s.voceFase === '— nessun lotto —' && s.spento === true && s.riga === fraseCaso('Strutture', 'il lotto'), descrivi(s));
+    await scegli('#c-fase', 'Lotto1', 'SNU|Lotto1');
+    s = await riquadro();
+    registro.controlla('caso 12 · scelto «Lotto 1» si accende, e la riga: «Cambia: cantiere SNU, Lotto 1. …»',
+      s.spento === false && s.riga === 'Cambia: cantiere SNU, Lotto 1. Invio nuovo, con un identificativo nuovo.', descrivi(s));
+    esito = await rimanda();
+    registro.controlla('caso 12 · la conferma: «Correggere questa bolla su SNU, Lotto 1?»', esito.domanda === 'Correggere questa bolla su SNU, Lotto 1?', esito.domanda);
+    p = esito.partita;
+    registro.controlla('caso 12 · parte su SNU con Lotto1', Boolean(p) && p.commessa === 'SNU' && p.fase === 'Lotto1',
+      p ? `${p.commessa} · ${p.fase}` : 'niente partito');
     await chiudi();
 
     // ======================================== D4: cantiere della bolla non nel menù

@@ -22,8 +22,8 @@ export const SECONDI_ANNULLA = 5;
 // Una frase per caso (CLAUDE.md, «Un messaggio d'errore dice il caso preciso»).
 export const FRASI_ANNULLA = {
   // «ad» solo davanti a un nome che comincia per «a» (Designer, 09/12 08:24, D).
-  // «Lavoro finito» (Designer, 09/12/2026 19:05): «Passata a [nome] da controllare.»
-  passaggio: (nome, daControllare = false) => `Passata ${aDavanti(nome)} ${nome}${daControllare ? ' da controllare' : ''}.`,
+  // «… da controllare» c'era solo per «Lavoro finito», tolto nella 0.66.5.
+  passaggio: nome => `Passata ${aDavanti(nome)} ${nome}.`,
   chiusura: () => 'Segnalazione chiusa.',
   ritirato: 'Annullato: la segnalazione resta com\'era.',
   partito: 'Troppo tardi per annullare: il passo è già partito.',
@@ -34,9 +34,9 @@ export const FRASI_ANNULLA = {
 
 // paginaDove: la pagina in cui si va dopo il tocco (l'elenco delle segnalazioni).
 // dopo: il ridisegno di elenco, scheda e barra dopo il ritiro.
-export function mostraAnnulla({ idPasso, azione, passaA = '', daControllare = false, partireDopo, paginaDove, dopo = () => {} }) {
+export function mostraAnnulla({ idPasso, azione, passaA = '', partireDopo, paginaDove, dopo = () => {} }) {
   return confermaFatto({
-    frase: azione === 'passaggio' ? FRASI_ANNULLA.passaggio(passaA, daControllare) : FRASI_ANNULLA.chiusura(),
+    frase: azione === 'passaggio' ? FRASI_ANNULLA.passaggio(passaA) : FRASI_ANNULLA.chiusura(),
     paginaDove,
     annulla: {
       scadeAlle: partireDopo,

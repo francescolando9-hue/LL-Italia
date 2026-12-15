@@ -499,23 +499,23 @@ module.exports = {
       return { passa: Boolean(await S42.pagina.$('#passa')), chiudi: Boolean(await S42.pagina.$('#chiudi')), finito: Boolean(await S42.pagina.$('#finito')) };
     };
     // Dalla 0.63.0 (consegna §8): chiude solo chi supervisiona, ma qualunque
-    // segnalazione; chi non supervisiona ha «Lavoro finito» al posto di «Risolto, chiudi».
+    // segnalazione; chi non supervisiona ha solo «Passa» (dalla 0.66.5 niente «Lavoro finito»).
     const altrui42 = await comandi42(1);
     const mia42 = await comandi42(2);
     registro.controlla('tocca a Riccardo: Paolo (supervisiona) vede «Passa» e «Risolto, chiudi»', altrui42.passa && altrui42.chiudi && !altrui42.finito, JSON.stringify(altrui42));
     registro.controlla('tocca a Paolo: «Risolto, chiudi» c\'è', mia42.passa && mia42.chiudi, JSON.stringify(mia42));
     await comePersona('Riccardo Zaccaro', 'riccardo-zaccaro', ['firma', 'riceve'], []);
     const riccardo42 = await comandi42(1);
-    registro.controlla('tocca a Riccardo, che non supervisiona: «Passa» e «Lavoro finito», niente «Risolto, chiudi»', riccardo42.passa && !riccardo42.chiudi && riccardo42.finito, JSON.stringify(riccardo42));
-    const finito42 = await S42.pagina.evaluate(() => ({
-      etichetta: (document.querySelector('label[for="a-supervisore"]') || {}).textContent || '',
-      pulsante: (document.querySelector('#finito') || {}).textContent || '',
-      segnaposto: (document.querySelector('#a-supervisore option') || {}).textContent || '',
+    registro.controlla('tocca a Riccardo, che non supervisiona: solo «Passa», niente «Risolto, chiudi» né «Lavoro finito»', riccardo42.passa && !riccardo42.chiudi && !riccardo42.finito, JSON.stringify(riccardo42));
+    const elenco42 = await S42.pagina.evaluate(() => ({
+      supervisore: Boolean(document.querySelector('#a-supervisore')),
+      gruppi: [...document.querySelectorAll('#a-passa optgroup')].map(g => g.label),
+      primo: (document.querySelector('#a-passa optgroup option') || {}).value || '',
     }));
-    registro.controlla('testi del Designer: «Lavoro finito, lo controlla», «Lavoro finito», «— scegli il supervisore —»',
-      finito42.etichetta === 'Lavoro finito, lo controlla' && finito42.pulsante.trim() === 'Lavoro finito' && finito42.segnaposto === '— scegli il supervisore —', JSON.stringify(finito42));
+    registro.controlla('un elenco solo: «Possono chiudere» in cima (Paolo), poi «Altri»; niente secondo menù',
+      !elenco42.supervisore && elenco42.gruppi.join('|') === 'Possono chiudere|Altri' && elenco42.primo === 'Paolo Sanzarello', JSON.stringify(elenco42));
     const frase42 = await S42.pagina.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).RIFIUTI_DEFINITIVI.chiusura_non_ammessa || '');
-    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', frase42 === 'Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».', frase42);
+    registro.controlla('il rifiuto «chiusura_non_ammessa» del server ha la sua frase', frase42 === 'Non chiusa: non puoi chiuderla tu. Passala a chi può chiudere.', frase42);
 
     // --- «Annulla» per 5 secondi dopo «Passa» e «Risolto, chiudi» ----------------------------
     // Francesco, 08/12/2026 23:40. Il passo è salvato subito con `partireDopo`;

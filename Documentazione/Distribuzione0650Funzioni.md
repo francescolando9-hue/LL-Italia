@@ -21,7 +21,7 @@ Lo script dei rilasci delle Segnalazioni sul PC 24/7 (cartella degli script del 
 1. **Pacchetto.** Da `funzioni\` della **copia di lavoro** del repository sul PC 24/7 (non da un commit dichiarato) copia `host.json`, `package.json` e la cartella `src` in una cartella `SegnalazioniPacchetto[AAAAMMGGhhmmss]` nella cartella temporanea di sistema; lì lancia `npm install --omit=dev --no-audit --no-fund`; comprime il contenuto con `Compress-Archive -Path <cartella>\* -DestinationPath <cartella>.zip`. Nello zip finiscono quindi `host.json`, `package.json`, `package-lock.json` (lo crea npm: nel repository non c'è), `node_modules` e `src`. La cartella di lavoro e lo zip restano nella cartella temporanea.
 2. **Caricamento.** `POST https://<app>.scm.azurewebsites.net/api/zipdeploy?isAsync=true` con un token Azure AD di gestione (passato come parametro, oppure chiesto con l'identità dei rilasci del PC 24/7, che firma col suo certificato); fino a 5 tentativi su 409 e 5xx, 20 secondi fra uno e l'altro; poi interroga lo stato ogni 10 secondi finché Kudu non dice «finito», e vuole lo stato 4 (riuscito).
 3. **Chiavi e indirizzi.** Legge le chiavi delle funzioni (`host/default/listkeys` via Azure Resource Manager) e scrive nel **file di configurazione locale del PC 24/7** (che contiene segreti) i due indirizzi completi di chiave e l'ora dell'ultimo rilascio.
-4. **Prova.** `POST` a `segnalazioni-elenco` con la chiave nell'indirizzo: col codice di accesso sbagliato deve rispondere 401, col codice giusto 200.
+4. **Prova.** `POST` a `segnalazioni-elenco` con la chiave nell'indirizzo: col codice di accesso sbagliato deve rispondere 401, col codice giusto 200, oppure 401 `solo_registrati` con l'interruttore «Solo dispositivi registrati» acceso (dal 13/12/2026; lo script del PC 24/7 lo accetta dalla revisione del 15/12/2026, app 0.66.5).
 
 **Impostazioni dell'app di funzioni:** lo script **non ne scrive nessuna**. Legge le chiavi (passo 3) e scrive solo il file di configurazione locale.
 
@@ -90,7 +90,7 @@ pwsh -NoProfile -File funzioni\strumenti\ProvaFunzioni.ps1 -App <app> -Gruppo <g
 |---|---|
 | `segnalazioni-elenco` senza chiave della funzione | 401 |
 | `segnalazioni-elenco` con la chiave, codice di accesso sbagliato | 401 (come la prova del PC 24/7) |
-| `segnalazioni-elenco` con la chiave e il codice | 200 (come la prova del PC 24/7) |
+| `segnalazioni-elenco` con la chiave e il codice | 200 con l'interruttore «Solo dispositivi registrati» spento, 401 `solo_registrati` con l'interruttore acceso (come la prova del PC 24/7 dal 15/12/2026) |
 | `sal`, codice sbagliato, azione `emessi` | 401 `token_non_valido` |
 | `sal` col codice, senza firma | 400 `payload_incompleto` (campo `impronta`): la funzione del SAL è caricata e il codice passa |
 

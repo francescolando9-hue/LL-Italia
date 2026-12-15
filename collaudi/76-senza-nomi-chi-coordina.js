@@ -10,7 +10,7 @@
 // dispositivo non registrato col nome di chi coordina chiude: rosso):
 //  1  né l'app né le funzioni esportano un elenco COORDINANO;
 //  2  un dispositivo NON registrato che usa il nome di chi supervisiona: per
-//     l'app non coordina e non ha supervisori a cui passare «Lavoro finito»;
+//     l'app non coordina e non ha supervisori da mettere in cima a «Passa»;
 //     la sua chiusura diretta riceve dal server 403 `chiusura_non_ammessa`, la
 //     sua riapertura 403 `operatore_non_ammesso`; la segnalazione resta com'è;
 //  3  lo stesso nome da un dispositivo registrato chiude: 200;

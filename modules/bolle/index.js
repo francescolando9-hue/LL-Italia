@@ -21,6 +21,7 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
+import { sostitutaDi, fraseSostituitaBreve } from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 export default {
@@ -596,9 +597,14 @@ async function ridisegna() {
       // «Correggi» su OGNI bolla confermata dal server (dalla 0.46.0, era
       // «Rimanda»: decisione 2 di Francesco del 02/12/2026). Sulle bolle non
       // arrivate resta «Riprova». Classe e id restano quelli di prima.
-      const rimanda = r.stato === 'inviata' && r.foto
+      // Dalla 0.66.5 una bolla già corretta non ha più «Correggi»: la riga dice
+      // da quale è sostituita (modules/bolle/correzione.js).
+      const sostituta = r.stato === 'inviata' ? sostitutaDi(r, record) : null;
+      const rimanda = r.stato === 'inviata' && r.foto && !sostituta
         ? `<button class="btn btn-secondario btn-piccolo bolle-rimanda" data-id="${r.id}">${
           rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
+      const giaCorretta = sostituta
+        ? `<div class="tenue bolle-gia-corretta">${scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
       const giaPresente = r.giaPresente
         ? '<div class="tenue">Era già in raccolta: nessun doppione creato.</div>' : '';
       const ripreso = r.ripreso
@@ -614,6 +620,7 @@ async function ridisegna() {
                   .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
             ${giaPresente}
+            ${giaCorretta}
             ${ripreso}
             ${messaggioErrore}
           </div>
@@ -667,7 +674,8 @@ function lettureRimando(riquadro, record) {
 function disegnaRimando(tutti) {
   const riquadro = radice.querySelector('#riquadro-rimando');
   if (!riquadro) return;
-  const record = tutti.find(r => r.id === rimandoAperto && r.stato === 'inviata');
+  const trovato = tutti.find(r => r.id === rimandoAperto && r.stato === 'inviata');
+  const record = trovato && !sostitutaDi(trovato, tutti) ? trovato : null;
   if (!record) {
     if (riquadro.dataset.id) {
       riquadro.dataset.id = '';
@@ -714,8 +722,10 @@ function disegnaRimando(tutti) {
 
 async function eseguiRimando(id) {
   const riquadro = radice.querySelector('#riquadro-rimando');
-  const record = (await coda.elenca()).find(r => r.id === id);
-  if (!riquadro || !record) return;
+  const tutti = await coda.elenca();
+  const record = tutti.find(r => r.id === id);
+  // Già corretta (dalla 0.66.5): anche qui, non solo sul pulsante.
+  if (!riquadro || !record || sostitutaDi(record, tutti)) return;
   const letture = lettureRimando(riquadro, record);
   // La guardia anche qui, non solo sul pulsante: lo si può premere
   // nell'istante fra due ridisegni.

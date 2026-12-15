@@ -29,7 +29,7 @@
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
 //  6  «Non è partito» esattamente oltre la cadenza più 30 minuti: a 24 h 29'
 //     no, a 24 h 31' sì; un giro ogni 5 minuti a 34' no, a 36' sì;
-//  7  schermate a 1536 e 1920, chiaro e scuro, e a 360: testi ≥ 4,5:1, niente
+//  7  schermate a 1536 e 1920, chiaro e scuro (a 360 dalla 0.66.5 solo tessere, 7b): testi ≥ 4,5:1, niente
 //     sotto i 14 px, nessuno scorrimento orizzontale; le schermate vanno anche
 //     nella cartella delle schermate della 0.65.0, per il Designer;
 //  8  0 errori in console.
@@ -329,17 +329,23 @@ module.exports = {
       registro.controlla('senza cadenza vale un giorno (25 h: non partito); una corsa ferma è «Errore»', soglia.senzaCadenza === 'nonPartito' && soglia.fermoRecente === 'errore');
 
       // --- 7b Telefono ----------------------------------------------------------------
-      registro.titolo('7b · Telefono 360: le stesse aree, una sotto l\'altra');
+      // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al
+      // telefono «Solo i moduli, a tessere». Il collaudo 98 conta anche le chiamate.
+      registro.titolo('7b · Telefono 360: nessuna scheda d\'area, solo le tessere');
       await t.pagina.setViewportSize({ width: 360, height: 780 });
       await t.pagina.goto(`${app.indirizzo}/index.html#/home`);
       await t.pagina.waitForSelector('#vista');
       // La Home vera finisce di disegnarsi prima di comporre quella finta.
       await t.pagina.waitForTimeout(1500);
       await componi();
-      await t.pagina.waitForSelector('#riquadro-giri');
+      await t.pagina.waitForTimeout(500);
       const tel = await leggi();
-      registro.controlla('360: le cinque schede, nello stesso ordine', tel.aree.map(a => a.area).join(',') === 'decisioni,sal,segnalazioni,fatture,giri', tel.aree.map(a => a.area).join(','));
-      await guarda('quattro-aree', 360, 780);
+      const telefono360 = await t.pagina.evaluate(() => ({
+        aree: document.querySelectorAll('.home-aree, .area-scheda, #riquadro-giri').length,
+        tessere: document.querySelectorAll('.griglia-moduli .tessera').length,
+      }));
+      registro.controlla('360: nessuna scheda d\'area né riquadro dei giri, le tessere sì',
+        tel.aree.length === 0 && telefono360.aree === 0 && telefono360.tessere > 0, JSON.stringify(telefono360));
 
       registro.controlla('nessun errore in console', t.errori.length === 0, t.errori.slice(0, 5).join(' | '));
     } finally {

@@ -248,12 +248,14 @@ module.exports = {
     registro.controlla('niente area «Giri»', (await leggi(uno)) === null && !(await uno.pagina.$('.area-scheda[data-area="giri"]:not([hidden])')));
     registro.controlla('e nessuna richiesta a /giri dal suo dispositivo', !aGiri.slice(prima).includes(uno.impronta));
 
-    registro.titolo('3 · Chi amministra, al telefono: la stessa area sopra le tessere');
+    // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al
+    // telefono solo le tessere, quindi niente «Giri» e nessuna richiesta.
+    registro.titolo('3 · Chi amministra, al telefono: solo le tessere, nessuna richiesta a /giri');
     await capo.pagina.setViewportSize(TELEFONO.viewport);
-    await apriHome(capo, '#riquadro-giri');
-    const tel = await leggi(capo);
-    const sopra = await capo.pagina.evaluate(() => document.querySelector('.area-scheda[data-area="giri"]').getBoundingClientRect().bottom <= document.querySelector('.griglia-moduli').getBoundingClientRect().top);
-    registro.controlla('al telefono l\'area «Giri» c\'è, con le stesse parti, sopra le tessere', tel && tel.parti.length === 2 && sopra, tel && tel.parti.map(x => x.titolo).join(' | '));
+    const primaTel = aGiri.length;
+    await apriHome(capo, '.griglia-moduli');
+    registro.controlla('al telefono niente area «Giri»', (await leggi(capo)) === null && !(await capo.pagina.$('.area-scheda[data-area="giri"]')));
+    registro.controlla('e nessuna richiesta a /giri dalla Home del telefono', !aGiri.slice(primaTel).includes(capo.impronta), String(aGiri.length - primaTel));
     await capo.pagina.setViewportSize(PC.viewport);
 
     registro.titolo('4 · Tutto a posto, e nessun esito');

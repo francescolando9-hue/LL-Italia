@@ -238,6 +238,11 @@ module.exports = {
     await aiuto.attendiInstallazione(P.pagina);
     const tP = await tessere(P.pagina, app);
     registro.controlla('home di P: 3 tessere, nessuna «Stato fatture»', tP.length === 3 && !tP.includes('#/stato-fatture'), tP.join(' '));
+    // Fino alla 0.66.4 l'elenco delle segnalazioni lo leggeva la Home del
+    // telefono, e P finiva fra i «senza registrazione» (parte «Interruttore»).
+    // Dalla 0.66.5 la Home del telefono non legge niente: P apre le Segnalazioni.
+    await P.pagina.goto(app.indirizzo + '/index.html#/segnalazioni');
+    await aiuto.attendi(P.pagina, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco di P letto', 20000).catch(() => {});
     await P.pagina.goto(app.indirizzo + '/index.html#/impostazioni');
     await P.pagina.waitForSelector('#questo-dispositivo');
     await P.pagina.waitForTimeout(300);

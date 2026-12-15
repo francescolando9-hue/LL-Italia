@@ -177,12 +177,14 @@ module.exports = {
       registro.controlla('e da qui si può configurare un altro telefono', (await nuovo.pagina.$$('#qr svg')).length === 1);
 
       registro.titolo('Home senza niente che tocchi a te: identica a prima');
+      // Dalla 0.66.5 al telefono la Home ha solo le tessere: non chiama inCima,
+      // quindi non legge l'elenco dal server.
+      const lettureHome = server.letture;
       await nuovo.pagina.goto(`${app.indirizzo}/index.html#/home`);
       await nuovo.pagina.waitForSelector('.griglia-moduli');
-      // La banda si disegna solo dopo la lettura dell'elenco: si aspetta che
-      // il server l'abbia servita, poi si guarda che non ci sia.
-      await attendiServer(() => server.letture >= 1, 'elenco letto dalla home');
-      await nuovo.pagina.waitForTimeout(500);
+      await nuovo.pagina.waitForTimeout(1500);
+      registro.controlla('al telefono la Home non legge l’elenco delle segnalazioni', server.letture === lettureHome,
+        `${lettureHome} → ${server.letture}`);
       registro.controlla('nessuna banda «Tocca a te»', (await nuovo.pagina.$$('#tocca-a-te')).length === 0);
       registro.controlla('la tessera Segnalazioni c’è', (await nuovo.pagina.$$('a.tessera[href="#/segnalazioni"]')).length === 1);
       errori.push(...nuovo.errori);
@@ -275,30 +277,27 @@ module.exports = {
       const idSegnalazione = apertura.idSegnalazione;
       registro.controlla('sul server tocca a Enzo', server.segnalazione(idSegnalazione).ToccaA === 'Enzo Santovito');
 
-      registro.titolo('Enzo apre l’app: la trova in cima, senza scorrere');
+      registro.titolo('Enzo apre l’app: al telefono la Home ha solo i moduli, la trova nelle Segnalazioni');
       // Dalla 0.63.0 apre solo un dispositivo registrato col ruolo «apre».
+      // Dalla 0.66.5 (Francesco, 15/12) la Home per aree c'è solo da PC: al
+      // telefono «Tocca a te» non sta più in Home, sta nell'elenco del modulo.
       const enzo = await telefono(browser, app, flow, 'Enzo Santovito', { registra: server.identita });
       telefoni.push(enzo);
       const e = enzo.pagina;
       await e.goto(`${app.indirizzo}/index.html#/home`);
-      await e.waitForSelector('#tocca-a-te', { timeout: 30000 });
-      const banda = await e.$eval('#tocca-a-te', x => x.innerText.replace(/\s+/g, ' '));
-      registro.dice('banda', banda);
-      // Dalla 0.49.0 il cantiere è la testa del gruppo e la riga dice il luogo.
-      registro.controlla('«Tocca a te · 1», con cantiere e alloggio', /(Che toccano|Tocca) a te · 1/.test(banda)
-        && /MNG/.test(await e.$eval('#tocca-a-te .segn-tocca-cantiere h3', x => x.textContent))
-        && /alloggio 7B/.test(await e.$eval('#tocca-a-te a.segn-riga', x => x.textContent)), banda);
-      const sopra = await e.evaluate(() => document.querySelector('#tocca-a-te').getBoundingClientRect().top
-        < document.querySelector('.griglia-moduli').getBoundingClientRect().top);
-      registro.controlla('sta sopra le tessere dei moduli', sopra);
-      const visibile = await e.evaluate(() => document.querySelector('#tocca-a-te').getBoundingClientRect().top < window.innerHeight);
-      registro.controlla('e si vede appena aperta l’app', visibile);
+      await e.waitForSelector('.griglia-moduli', { timeout: 30000 });
+      await e.waitForTimeout(500);
+      registro.controlla('al telefono la Home non ha «Tocca a te»: solo le tessere dei moduli',
+        (await e.$$('#tocca-a-te')).length === 0 && (await e.$$('.home-aree')).length === 0);
+      await e.goto(`${app.indirizzo}/index.html#/segnalazioni`);
+      await aiuto.attendi(e, () => /aggiornato/.test((document.querySelector('#segn-lettura') || {}).innerText || ''), 'elenco di Enzo letto');
+      const rigaEnzo = `a.segn-riga[href$="id=${encodeURIComponent(idSegnalazione)}"]`;
+      await e.waitForSelector(rigaEnzo, { timeout: 15000 });
+      const testoRiga = await e.$eval(rigaEnzo, x => x.textContent.replace(/\s+/g, ' '));
+      registro.controlla('nell’elenco delle Segnalazioni c’è la sua, con alloggio, nel gruppo di MNG', /7B/.test(testoRiga) && await e.$eval(rigaEnzo, x => /MNG/.test((x.closest('section, details, .segn-gruppo') || document.body).textContent)), testoRiga);
 
       registro.titolo('Enzo fa la sua parte e la passa a Rosario');
-      // Dalla 0.51.0 (alternativa A) in home stanno subito solo le ferme: una
-      // segnalazione di oggi sta sotto «1 segnalazione, nessuna ferma», che si apre.
-      await e.click('#tocca-a-te .segn-altre > summary');
-      await e.click('#tocca-a-te a.segn-riga');
+      await e.click(rigaEnzo);
       await e.waitForSelector('#segn-azioni');
       // Interventi è a tendina, chiusa (0.51.1): si apre per leggerla.
       await e.click('#segn-interventi > summary');
@@ -332,9 +331,13 @@ module.exports = {
         registro.dice('DIAGNOSI errori', enzo.errori.join(' | ').slice(0, 600));
         throw errore;
       }
+      // Dalla 0.66.5 al telefono «Tocca a te» non è in Home: si guarda l'elenco
+      // «tocca a me» del modulo, che si disegna dal telefono senza il server.
+      await e.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=&tocca=me`);
+      await e.waitForSelector('#pc-gruppi, #segn-nessuna', { timeout: 15000 });
       await e.waitForTimeout(300);
-      registro.controlla('dalla home di Enzo sparisce subito, anche prima che il server risponda',
-        (await e.$$('#tocca-a-te')).length === 0);
+      registro.controlla('dal suo «tocca a me» sparisce subito, anche prima che il server risponda',
+        (await e.$$(rigaEnzo)).length === 0);
       await attendiServer(() => server.interventi.length === primaE + 3, 'passaggio e due foto arrivati', 90000);
       const passaggio = server.interventi.slice(primaE).find(i => i.Azione === 'passaggio');
       registro.controlla('al server arriva un passaggio a Rosario, sulla stessa segnalazione',
@@ -358,8 +361,9 @@ module.exports = {
         await (async () => { await e.goto(`${app.indirizzo}/index.html#/segnalazioni`); await e.waitForSelector('#aggiorna'); return (await e.$$('#nuova')).length === 1; })());
 
       // Dalla 0.63.0 (consegna §8) chiude solo chi supervisiona: Rosario non ha
-      // «Risolto, chiudi», usa «Lavoro finito» verso Paolo, e chiude Paolo.
-      registro.titolo('Rosario: «Lavoro finito» a Paolo, che chiude; Rosario non può riaprire');
+      // «Risolto, chiudi». Dalla 0.66.5 un solo «Passa»: Rosario sceglie Paolo
+      // fra i responsabili in cima all'elenco, e chiude Paolo.
+      registro.titolo('Rosario: «Passa» a Paolo, che chiude; Rosario non può riaprire');
       const rosario = await telefono(browser, app, flow, 'Rosario Incarbone', { registra: server.identita });
       telefoni.push(rosario);
       const r = rosario.pagina;
@@ -372,12 +376,12 @@ module.exports = {
         await r.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${idSegnalazione}`);
       }
       await r.waitForSelector('#segn-azioni');
-      registro.controlla('Rosario non ha «Risolto, chiudi» ma «Lavoro finito»',
-        (await r.$$('#chiudi')).length === 0 && /Lavoro finito/.test(await r.innerText('#finito')));
+      registro.controlla('Rosario non ha «Risolto, chiudi», ha solo «Passa»',
+        (await r.$$('#chiudi')).length === 0 && (await r.$$('#finito')).length === 0 && /Passa/.test(await r.innerText('#passa')));
       await r.fill('#a-testo', 'Sifone sostituito');
       const primaR = server.interventi.length;
-      await r.selectOption('#a-supervisore', 'Paolo Sanzarello');
-      await r.click('#finito');
+      await r.selectOption('#a-passa', 'Paolo Sanzarello');
+      await r.click('#passa');
       await attendiServer(() => server.interventi.length === primaR + 1, 'passaggio a Paolo arrivato', 30000);
       registro.controlla('al server arriva un passaggio a Paolo, la segnalazione resta aperta',
         server.interventi.at(-1).Azione === 'passaggio' && server.interventi.at(-1).PassaA === 'Paolo Sanzarello'
@@ -845,12 +849,12 @@ module.exports = {
       await f.waitForSelector('#pc-f-alloggio');
       const tornati = await f.evaluate(() => ({ c: document.querySelector('#pc-f-commessa').value, a: document.querySelector('#pc-f-alloggio').value }));
       registro.controlla('«Torna» dalla scheda: cantiere MNG e alloggio 7B ancora scelti', tornati.c === 'MNG' && tornati.a === 'u:7B', JSON.stringify(tornati));
-      await f.goto(`${app.indirizzo}/index.html#/home`);
-      await f.waitForSelector('#tocca-a-te', { timeout: 30000 });
-      // textContent e non innerText: dalla 0.51.0 le righe normali stanno sotto
-      // «Altre N segnalazioni», chiuso, e innerText non legge ciò che non si vede.
-      const bandaF = await f.$eval('#tocca-a-te', x => x.textContent.replace(/\s+/g, ' '));
-      registro.controlla('«Tocca a te» resta la scorciatoia in cima, e le righe hanno il titolo',
+      // Dalla 0.66.5 al telefono la Home ha solo i moduli: «tocca a me» è
+      // l'elenco del modulo già filtrato, e le righe hanno il titolo.
+      await f.goto(`${app.indirizzo}/index.html#/segnalazioni/cantiere?c=&tocca=me`);
+      await f.waitForSelector('#pc-gruppi a.segn-riga', { timeout: 30000 });
+      const bandaF = await f.$eval('#pc-gruppi', x => x.textContent.replace(/\s+/g, ' '));
+      registro.controlla('«tocca a me» nell’elenco del modulo, e le righe hanno il titolo',
         /Maniglia porta finestra/.test(bandaF), bandaF);
 
       registro.titolo('Pagina Informazioni');

@@ -359,7 +359,8 @@ module.exports = {
         && m.titoli.every(x => Math.abs(x.xt - m.xNome) <= 1 && x.sinistra <= 1 && x.destra <= 1 && x.filo === '1px' && x.px === '16px' && Number(x.peso) >= 600 && x.conta === m.testo2), JSON.stringify(m));
     };
     const PAGINE_TELEFONO = PAGINE_PC.map(x => {
-      if (x.nome === 'home') return { ...x, attesa: '.home-aree', verifica: null };
+      // Dalla 0.66.5 al telefono la Home ha solo le tessere (Francesco, 15/12/2026).
+      if (x.nome === 'home') return { ...x, attesa: '.griglia-moduli .tessera', verifica: async (p, dove) => registro.controlla(`${dove}: solo le tessere, nessuna scheda d'area`, (await p.$$('.home-aree, .area-scheda')).length === 0) };
       // Al telefono «Da fare» è una lista (#sal-df-lista).
       if (x.nome === 'dafare') return { ...x, attesa: '#sal-df-lista', verifica: verificaDaFare('#sal-df-lista') };
       if (x.nome === 'storico' || x.nome === 'storico-superati') return { ...x, attesa: '#sal-corpo :is(.sal-voce, #sal-tabella tbody tr, #sal-vuoto)', prepara: x.nome === 'storico-superati' ? x.prepara : null };

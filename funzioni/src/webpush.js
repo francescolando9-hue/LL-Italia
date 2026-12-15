@@ -19,11 +19,15 @@ const hmac = (chiave, dati) => crypto.createHmac('sha256', chiave).update(dati).
 
 // Una coppia di chiavi P-256 in base64url, come vanno nelle impostazioni.
 // Serve al rilascio (passi per chi rilascia) e ai collaudi, che la tengono in
-// memoria: non si scrive su disco.
+// memoria: non si scrive su disco. `getPrivateKey()` toglie gli zeri in testa
+// (circa una volta su 256 dà 31 byte): lo scalare si riporta a 32 byte, come
+// lo vuole il JWK e come lo controlla `chiavePrivata`.
 export function generaChiaviVapid() {
   const ecdh = crypto.createECDH('prime256v1');
   ecdh.generateKeys();
-  return { pubblica: b64url(ecdh.getPublicKey()), privata: b64url(ecdh.getPrivateKey()) };
+  const scalare = ecdh.getPrivateKey();
+  const privata = Buffer.concat([Buffer.alloc(32 - scalare.length), scalare]);
+  return { pubblica: b64url(ecdh.getPublicKey()), privata: b64url(privata) };
 }
 
 // La chiave privata come oggetto di Node, ricostruita dal punto pubblico e

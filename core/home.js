@@ -5,12 +5,25 @@
 // Il modulo decide se disegnare qualcosa; la shell non sa cosa ci finisce dentro.
 //
 // Dalla 0.63.0 (consegna §11) la Home da PC è il RIEPILOGO della persona, in
-// tre zone (vedi sotto). Dalla 0.65.0 la Home è PER AREE, da PC e al telefono
-// (Francesco, 10/12/2026 alle 17:3x: «B · una scheda per area», colori «Sì,
-// come proposti»; forma nel master DESIGN.md, «Home per aree»): ogni area è un
+// tre zone (vedi sotto). Dalla 0.65.0 la Home è PER AREE (Francesco,
+// 10/12/2026 alle 17:3x: «B · una scheda per area», colori «Sì, come
+// proposti»; forma nel master DESIGN.md, «Home per aree»): ogni area è un
 // riquadro solo, con la fascia e l'etichetta nel suo colore, e dentro le parti
 // che i moduli disegnano. Un'area che per la persona non ha niente non si
 // mostra; se nessuna ha niente, «Niente tocca a te».
+//
+// Dalla 0.66.5 l'app ha DUE FORME, con un solo codice e la soglia dei 1024 px
+// di `schermo.js` (Francesco, 15/12/2026: «Sì, una app con due forme»; il
+// telefono serve ai gesti di cantiere, il PC al riepilogo e al controllo).
+//   - Da PC (≥ 1024 px): la Home per aree, com'era nella 0.66.3.
+//   - Al telefono (< 1024 px): SOLO le tessere dei moduli della persona, senza
+//     riquadri e senza riassunti (Francesco, 15/12/2026: «quel recap per sezione
+//     nella sola versione PC e non in quella mobile che rimane dispersiva»; nel
+//     riquadro «Solo i moduli, a tessere», che cambia la sua scelta del 10/12).
+//     Al telefono la Home non chiama `inCima` di nessun modulo: niente letture
+//     dalle funzioni per riquadri che nessuno vede.
+// Passando i 1024 px la Home si ridisegna nella forma giusta (`core/app.js`,
+// `alCambioDiSchermo`).
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
 import { riquadroGiriHome } from './giri.js';
@@ -20,7 +33,7 @@ import { riquadroGiriHome } from './giri.js';
 //   - 'tocca'    ciò che aspetta un'azione della persona;
 //   - 'girato'   ciò che ha passato o girato ad altri, ancora aperto;
 //   - 'cantieri' «Aperte nei tuoi cantieri».
-// Un modulo che ha qualcosa da dire in Home dichiara `zoneDaPc` (le zone in cui
+// Un modulo che ha qualcosa da dire in Home da PC dichiara `zoneDaPc` (le zone in cui
 // disegna) e `inCima(el, { pc: true, zona, area })`: la shell gli dà un
 // contenitore per zona, dentro la scheda della sua area, nell'ordine delle
 // zone. `inCima` risponde `true` se il modulo è in uso per la persona (anche
@@ -29,7 +42,8 @@ import { riquadroGiriHome } from './giri.js';
 // permessi che il server applica già nel modulo: la Home non ha dati suoi e non
 // mostra niente che la persona non vedrebbe aprendo il modulo (§11, punti 3 e 4).
 // Un modulo con `inCima` e senza `zoneDaPc` disegna in 'tocca'.
-// `pc: true` vuol dire «la Home riepilogo», anche al telefono dalla 0.65.0.
+// `pc: true` vuol dire «la Home riepilogo»: dalla 0.66.5 c'è solo da PC, e la
+// shell non chiama mai `inCima` al telefono.
 export const ZONE = ['tocca', 'girato', 'cantieri'];
 
 // Master, «Home per aree»: «Al massimo tre righe per parte, poi “Altri N …›”».
@@ -224,18 +238,17 @@ function htmlAree(inCima) {
   return { inTesta, schede };
 }
 
-// Da PC il contenitore porta anche `home-pc`, il nome di sempre (lo cercano i
-// collaudi che aprono la Home da PC prima di andare altrove).
-function vistaHomeAree(el, inCima, { tessere = '' } = {}) {
+// Solo da PC. Il contenitore porta anche `home-pc`, il nome di sempre (lo
+// cercano i collaudi che aprono la Home da PC prima di andare altrove).
+function vistaHomeAree(el, inCima) {
   const { inTesta, schede } = htmlAree(inCima);
   el.innerHTML = `
-    <div class="home-aree ${tessere ? 'home-aree-telefono' : 'home-pc'}">
+    <div class="home-aree home-pc">
       <div class="home-fuori-area">${inTesta}</div>
       ${schede}
       <div class="home-niente" id="home-niente"></div>
-      ${tessere ? '' : '<p class="tenue home-pc-vuota" id="home-pc-vuota">Scegli un modulo dalla barra a sinistra.</p>'}
-    </div>
-    ${tessere}`;
+      <p class="tenue home-pc-vuota" id="home-pc-vuota">Scegli un modulo dalla barra a sinistra.</p>
+    </div>`;
   const casa = el.querySelector('.home-aree');
   const riquadri = [...el.querySelectorAll('.home-aree .in-cima')];
   const pieno = r => r.innerHTML.trim() !== '';
@@ -266,7 +279,7 @@ function vistaHomeAree(el, inCima, { tessere = '' } = {}) {
     const area = areaDi(modulo);
     new MutationObserver(guarda).observe(riquadro, { childList: true, subtree: true });
     chiamate.push(Promise.resolve()
-      .then(() => modulo.inCima(riquadro, { pc: true, telefono: Boolean(tessere), zona: riquadro.dataset.zona, area: area ? area.id : '' }))
+      .then(() => modulo.inCima(riquadro, { pc: true, zona: riquadro.dataset.zona, area: area ? area.id : '' }))
       .then(r => { if (r === true) inUso = true; })
       .catch(() => { riquadro.innerHTML = ''; }));
   }
@@ -276,18 +289,18 @@ function vistaHomeAree(el, inCima, { tessere = '' } = {}) {
 
 export function vistaHome(el, tuttiIModuli) {
   const moduli = tuttiIModuli.filter(sicuro);
-  // Lo stato dei giri non è un modulo (core/giri.js), ma alla Home si presenta
-  // come un modulo che disegna nell'area «Giri», per chi amministra.
-  const inCima = [...moduli.filter(m => typeof m.inCima === 'function'), riquadroGiriHome];
   // Da PC (dalla 0.54.0, Francesco, 06/12/2026: «perchè ho due volte i moduli,
   // non ha senso»): niente tessere, i moduli stanno nella barra laterale.
   if (daPc()) {
+    // Lo stato dei giri non è un modulo (core/giri.js), ma alla Home si
+    // presenta come un modulo che disegna nell'area «Giri», per chi amministra.
+    const inCima = [...moduli.filter(m => typeof m.inCima === 'function'), riquadroGiriHome];
     el.classList.add('vista-larga', 'vista-scorre');
     vistaHomeAree(el, inCima);
     return;
   }
-  // Al telefono (dalla 0.65.0, master «Home per aree»: «le stesse aree, una
-  // sotto l'altra, sopra le tessere dei moduli»).
+  // Al telefono (dalla 0.66.5, Francesco, 15/12/2026): solo le tessere dei
+  // moduli, come prima della 0.65.0 ma senza «Tocca a te» in cima.
   const tessere = moduli.map(modulo => `
     <a class="tessera" href="#/${modulo.id}">
       <span class="icona" aria-hidden="true">${modulo.icona}</span>
@@ -296,8 +309,7 @@ export function vistaHome(el, tuttiIModuli) {
       </span>
     </a>
   `).join('');
-  vistaHomeAree(el, inCima, {
-    tessere: `<h2 class="tenue" style="margin:4px 4px 12px">Moduli</h2>
-    <nav class="griglia-moduli">${tessere}</nav>`,
-  });
+  el.innerHTML = `
+    <h2 class="home-telefono-titolo">Moduli</h2>
+    <nav class="griglia-moduli">${tessere}</nav>`;
 }

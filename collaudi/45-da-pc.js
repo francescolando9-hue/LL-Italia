@@ -484,21 +484,23 @@ module.exports = {
       await colonna.contesto.close();
 
       // --- Il telefono non cambia ---------------------------------------------------
-      registro.titolo('Telefono 390 e 360: nessuna barra, Home e Segnalazioni come prima');
+      // Dalla 0.66.5 la Home del telefono ha solo le tessere (Francesco, 15/12/2026).
+      registro.titolo('Telefono 390 e 360: nessuna barra, Home a sole tessere, Segnalazioni come prima');
       for (const larghezza of [390, 360]) {
         const tel = await apri(browser, app, { larghezza, altezza: 844, telefono: true });
         chiudi.push(tel);
         const q = tel.pagina;
         await q.goto(app.indirizzo + '/index.html#/home');
-        await q.waitForSelector('#tocca-a-te');
+        await q.waitForSelector('.griglia-moduli');
+        await q.waitForTimeout(500);
         const m = await q.evaluate(() => ({
           barra: getComputedStyle(document.querySelector('.barra-moduli')).display,
           pc: Boolean(document.querySelector('.home-pc')),
-          altre: Boolean(document.querySelector('.segn-altre')),
+          tocca: Boolean(document.querySelector('#tocca-a-te, .in-cima, .home-aree')),
           vista: Math.round(document.querySelector('#vista').getBoundingClientRect().width),
           colonne: new Set([...document.querySelectorAll('.griglia-moduli .tessera')].map(e => Math.round(e.getBoundingClientRect().left))).size,
         }));
-        registro.controlla(`${larghezza}: barra nascosta, niente Home da PC, «Altre N» c’è, tessere in una colonna`, m.barra === 'none' && !m.pc && m.altre && m.colonne === 1, JSON.stringify(m));
+        registro.controlla(`${larghezza}: barra nascosta, niente Home da PC né «Tocca a te», tessere in una colonna`, m.barra === 'none' && !m.pc && !m.tocca && m.colonne === 1, JSON.stringify(m));
         registro.controlla(`${larghezza}: nessuno scorrimento orizzontale`, (await scorrimentoOrizzontale(q)) <= 0);
         await q.goto(app.indirizzo + '/index.html#/segnalazioni');
         await q.waitForSelector('.segn-una-colonna');
