@@ -16,7 +16,7 @@
 //   altro                           → errore, resta in coda e si ritenta
 import * as coda from './coda.js';
 import {
-  impostazioniSegnalazioni, normalizzaEndpoint, salvaElenco, elencoSalvato, salvaStoria, storiaSalvata,
+  impostazioniSegnalazioni, normalizzaEndpoint, salvaElenco, elencoSalvato, salvaStoria, storiaSalvata, segnaCambiate,
 } from './impostazioni.js';
 import { impostazioniApp } from '../../core/impostazioni.js';
 import { versioneApp } from '../../core/versione.js';
@@ -352,6 +352,9 @@ export function leggiElenco() {
     }
     const dati = await risposta.json();
     if (!dati || !Array.isArray(dati.segnalazioni)) throw new Error('Risposta dell’elenco non leggibile');
+    // «Cambiata» (0.66.7): il confronto con l'elenco salvato, prima di sostituirlo.
+    const prima = elencoSalvato();
+    if (prima.lettoIl) segnaCambiate(prima.segnalazioni, dati.segnalazioni, impostazioniApp.autore);
     salvaElenco(dati.segnalazioni);
     // Il menù «Deve passare a» dei registrati, dietro all'elenco (dalla 0.62.0).
     if (personaDelDispositivo()) leggiDestinatari().catch(() => {});

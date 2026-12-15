@@ -215,9 +215,12 @@ module.exports = {
     await apri('MAR', 'Citofono muto');
     await p.click('#invia-segnalazione');
     await p.waitForSelector('#segn-coda');
-    await aiuto.attendi(p, () => document.querySelector('.segn-todo-coda'), 'to do in «Da inviare»', 10000);
-    const rigaCoda = await riga('.segn-todo-coda');
-    registro.controlla('in coda: «In attesa di invio: parte con il passo» e dove si vedrà dopo', /In attesa di invio: parte con il passo\. Poi lo trovi nella scheda, sotto «To do»/.test(rigaCoda), rigaCoda);
+    // Dalla 0.66.7 (proposta 2A del Designer, 15/12/2026) il to do in coda è la
+    // seconda riga del suo passo, con la frase della 0.66.6 e il primo due punti
+    // fatto virgola: sostituisce la riga sua con «Poi lo trovi nella scheda».
+    await aiuto.attendi(p, () => document.querySelector('#segn-coda .segn-todo-passo'), 'to do in «Da inviare»', 10000);
+    const rigaCoda = await riga('#segn-coda .segn-todo-passo');
+    registro.controlla('in coda: nella riga del passo «To do per …: in attesa di invio, parte con il passo.»', /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passo\.$/.test(rigaCoda), rigaCoda);
     const idLocale = await p.evaluate(() => new Promise(fatto => {
       const r = indexedDB.open('llitalia-segnalazioni');
       r.onsuccess = () => {

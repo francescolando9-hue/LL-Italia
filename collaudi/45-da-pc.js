@@ -195,7 +195,10 @@ module.exports = {
         const elenco = b('#pc-elenco');
         const contesto = b('.pc-contesto');
         const lavorazione = b('.pc-lavorazione');
-        const testo = document.querySelector('.segn-testo-pieno');
+        // Dalla 0.66.7 (proposta 1A del Designer) il testo in cima alla scheda è
+        // quello dell'ultimo passaggio, o dell'apertura se non è mai passata:
+        // `.segn-ultimo-nota` sostituisce `.segn-testo-pieno`.
+        const testo = document.querySelector('.segn-ultimo-nota');
         const sonda = document.createElement('div');
         sonda.style.width = '72ch';
         testo.parentElement.appendChild(sonda);

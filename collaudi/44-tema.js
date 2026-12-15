@@ -472,6 +472,18 @@ module.exports = {
             if (lunghi.length < 2 || lunghi.some(x => !x.sotto || !x.asinistra)) guastiTendine.push(`informazioni: valori lunghi non sotto il nome: ${JSON.stringify(lunghi.filter(x => !x.sotto || !x.asinistra))}`);
           }
           if (nome === 'segnalazione-scheda') {
+            // Dalla 0.66.7 (proposta 1A del Designer, 15/12/2026) la storia
+            // (`segn-interventi`) è aperta all'ingresso, e «Foto» c'è solo se ci sono
+            // foto: sostituisce «To do e Interventi a tendina chiusa» e «dati su tre
+            // colonne» della 0.51.1. Il To do resta chiuso; i dati brevi restano su
+            // una riga sola. Per leggere il ▾ che ruota, le tendine si chiudono e si
+            // aspetta la fine della transizione, poi si rimettono com'erano.
+            const aperteAllIngresso = await t.pagina.evaluate(async () => {
+              const a = [...document.querySelectorAll('details.scheda')].filter(d => d.open).map(d => d.id);
+              document.querySelectorAll('details.scheda').forEach(d => { d.open = false; });
+              await new Promise(r => setTimeout(r, 300));
+              return a;
+            });
             const sc = await t.pagina.evaluate(() => ({
               tendine: [...document.querySelectorAll('details.scheda')].map(d => ({ id: d.id, aperta: d.open })),
               colonne: [...document.querySelectorAll('.segn-dati > div:not(.segn-dati-largo)')].map(d => Math.round(d.getBoundingClientRect().top)),
@@ -497,8 +509,9 @@ module.exports = {
               return f;
             });
             if (seg.length < 1 || seg.some(x => !/▾/.test(x.segno) || !x.ruota || x.h < 56)) guastiTendine.push(`tendine senza ▾ che ruota o sotto 56 px: ${JSON.stringify(seg)}`);
-            if (!sc.tendine.some(d => d.id === 'segn-interventi') || sc.tendine.some(d => d.aperta)) guastiTendine.push(`tendine: ${JSON.stringify(sc.tendine)}`);
-            if (sc.colonne.length !== 3 || new Set(sc.colonne).size !== 1) guastiTendine.push(`i dati non stanno su tre colonne: ${JSON.stringify(sc)}`);
+            if (!sc.tendine.some(d => d.id === 'segn-interventi') || aperteAllIngresso.join() !== 'segn-interventi') guastiTendine.push(`tendine: storia aperta, To do chiuso? ${JSON.stringify({ tendine: sc.tendine, aperteAllIngresso })}`);
+            if (sc.colonne.length < 2 || sc.colonne.length > 3 || new Set(sc.colonne).size !== 1) guastiTendine.push(`i dati brevi non stanno su una riga: ${JSON.stringify(sc)}`);
+            await t.pagina.evaluate(ids => document.querySelectorAll('details.scheda').forEach(d => { d.open = ids.includes(d.id); }), aperteAllIngresso);
           }
           const cop = await t.pagina.evaluate(SCANSIONE_COPERTI);
           for (const c of cop.coperti) coperti.push(`${nome}: ${c}`);
@@ -576,7 +589,7 @@ module.exports = {
         registro.controlla(`tema ${tema} a ${w}×${h}: il testo d'esempio dei campi (${esempi} campi) ≥ 4,5:1`, esempi > 0, `nessun campo con testo d'esempio guardato`);
         registro.controlla(`tema ${tema} a ${w}×${h}: «Invia» ACCESO col cantiere scelto, in Bolle e in Foto: verde pieno, bianco, ≥ 5,4:1`, inviaVisti === 2 && guastiInvia.length === 0, guastiInvia.join(' | ') || `visti ${inviaVisti}`);
         registro.controlla(`tema ${tema} a ${w}×${h}: le ${celleCalendario} celle del calendario di «Bolle inviate» sono alte 56 px (non escluse)`, celleCalendario >= 28 && altezzaCella.length === 0, altezzaCella.slice(0, 6).join(' | ') || `${celleCalendario} celle`);
-        registro.controlla(`tema ${tema} a ${w}×${h}: scheda della segnalazione (dati su tre colonne, To do e Interventi a tendina chiusa) e valori lunghi di Informazioni sotto il nome`, guastiTendine.length === 0, guastiTendine.join(' | '));
+        registro.controlla(`tema ${tema} a ${w}×${h}: scheda della segnalazione (dati brevi su una riga, storia aperta e To do a tendina chiusa) e valori lunghi di Informazioni sotto il nome`, guastiTendine.length === 0, guastiTendine.join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: ogni comando ha la zona da toccare ≥ 56 px`, guastiZone.length === 0, guastiZone.slice(0, 8).join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: a fine pagina la barra in basso non copre nessun comando`, coperti.length === 0, coperti.join(' | '));
         registro.controlla(`tema ${tema} a ${w}×${h}: un solo pieno nelle pagine senza barra, nessuno fuori dalla barra in quelle con la barra`, guastiPieni.length === 0, guastiPieni.join(' | '));

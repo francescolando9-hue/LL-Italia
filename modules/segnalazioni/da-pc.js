@@ -102,8 +102,11 @@ export function creaVistaPc(c) {
     const mie = c.toccanoA(segnalazioni, nome);
     const passate = c.passateDa(segnalazioni, nome);
     const idPassate = new Set(passate.map(s => s.idSegnalazione));
-    const inCoda = passi.filter(p => p.stato !== 'inviata');
+    // To do e foto di un passo rifiutato non stanno in «Da inviare»: li dice la
+    // riga del passo fra i «Non accettati» (0.66.7), finché il motore li scarta.
+    const inCoda = passi.filter(p => p.stato !== 'inviata' && c.invio.attesaDelPasso(p, passi) !== 'rifiutato');
     const rifiutati = passi.filter(p => p.stato === 'inviata' && c.invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
+    const righeRifiutati = c.righeRifiutati(rifiutati, passi);
 
     // Le opzioni di ogni filtro vengono dalle segnalazioni dello stato scelto
     // (e, per l'alloggio, del cantiere scelto). Una scelta rimasta da un
@@ -159,8 +162,8 @@ export function creaVistaPc(c) {
           </section>` : ''}
         ${rifiutati.length > 0 ? `
           <details class="scheda segn-rifiutati" id="segn-rifiutati"${rifiutatiAperti ? ' open' : ''}>
-            <summary class="segn-rifiutati-riga"><span class="segn-rifiutati-segno" aria-hidden="true"></span><span class="segn-rifiutati-titolo">Non accettati · ${c.righeRifiutati(rifiutati).length}</span><span class="segn-rifiutati-freccia" aria-hidden="true">›</span></summary>
-            <ul class="segn-elenco">${c.righeRifiutati(rifiutati).join('')}</ul>
+            <summary class="segn-rifiutati-riga"><span class="segn-rifiutati-segno" aria-hidden="true"></span><span class="segn-rifiutati-titolo">Non accettati · ${righeRifiutati.filter(r => !r.includes('data-tolta')).length}</span><span class="segn-rifiutati-freccia" aria-hidden="true">›</span></summary>
+            <ul class="segn-elenco">${righeRifiutati.join('')}</ul>
           </details>` : ''}
         ${gruppi.length > 0
     ? `<div class="segn-tocca pc-gruppi" id="pc-gruppi">${gruppi.map(gruppo).join('')}</div>`
@@ -180,7 +183,8 @@ export function creaVistaPc(c) {
     }
     pane.scrollTop = scorrimento;
     // «Non accettati» chiuso in una riga (0.63.1, S4): aperto, resta aperto ai
-    // ridisegni (un «Ho capito, togli» ridisegna l'elenco).
+    // ridisegni («Togli la riga» e «Annulla» ridisegnano l'elenco). Le righe tolte
+    // da poco, che aspettano i 5 secondi, non si contano nel numero.
     const rifiutatiEl = pane.querySelector('#segn-rifiutati');
     if (rifiutatiEl) rifiutatiEl.addEventListener('toggle', () => { rifiutatiAperti = rifiutatiEl.open; });
 

@@ -116,8 +116,23 @@ test('passaggio: secondo to do -02, TaskRif con due valori; la data resta quella
   assert.equal(a.task.size, 2);
   const seconda = a.task.get(r.corpo.id);
   assert.equal(seconda.Assegnatario, 'domenico.caminiti@llitalia.com');
-  assert.equal(seconda.Scadenza, undefined, 'senza «Entro il» la Scadenza non si scrive');
+  assert.equal(seconda.Scadenza, undefined, 'senza data prevista (e senza «Entro il») la Scadenza non si scrive');
   assert.equal([...a.segnalazioni.values()][0].TaskRifId.length, 2);
+});
+
+// Decisione di Francesco del 15/12/2026 (0.66.7), che sostituisce quella del
+// 03/12/2026 («nessuna scadenza alla nascita, la data si mette nella scheda»):
+// la data prevista dell'intervento, se c'è, è la scadenza del to do. Nessun
+// dato nuovo: l'app manda la data prevista col passo (`dataPrevista`, già
+// accettata all'apertura) e la stessa data come `scadenza` del to do (già
+// accettata dalla 0.48.0). Il flusso Power Automate legge la Scadenza di prima.
+test('apertura con data prevista: DataPrevista nella segnalazione e la stessa data come Scadenza del to do', async () => {
+  const a = creaMemoria();
+  const p = await apri(a, { passaA: 'Domenico Caminiti', dataPrevista: '2026-12-22' });
+  assert.equal([...a.segnalazioni.values()][0].DataPrevista, '2026-12-22T12:00:00Z', 'il server la accetta già all\'apertura');
+  const r = await manda(a, todo(p, { assegnatario: 'domenico.caminiti@llitalia.com', scadenza: '20261222' }));
+  assert.equal(r.corpo.esito, 'ok', JSON.stringify(r.corpo));
+  assert.equal(a.task.get(r.corpo.id).Scadenza, '20261222');
 });
 
 // Decisione di Francesco del 03/12/2026 sul ritorno 0.48.0 (punto 3): «il to

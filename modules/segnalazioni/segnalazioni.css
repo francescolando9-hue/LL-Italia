@@ -320,6 +320,29 @@ details.scheda[open] summary { margin-bottom: 8px; }
 .segn-rifiutati[open] .segn-rifiutati-freccia { transform: rotate(90deg); }
 .segn-rifiutati > .segn-elenco { margin: 0; padding: 0 16px 12px; }
 
+/* Un solo segno di apertura nella testata di «Non accettati» (0.66.7, ritocco
+   del Designer): la freccia della riga; il ▾ delle tendine della scheda
+   (details.scheda summary::after) qui non va. */
+details.scheda.segn-rifiutati > summary::after { content: none; }
+
+/* --- 0.66.7, proposte 1A e 2A del Designer (15/12/2026) ------------------------- */
+/* Elenco: «tocca a te» in semibold; «Cambiata» è la pillola grigia (app-neutro)
+   anche su una riga ambra o rossa. */
+.segn-tocca-te { font-weight: 600; color: var(--app-testo); }
+.segn-riga .segn-attesa.segn-cambiata { border-color: var(--app-neutro); background: var(--app-scheda); color: var(--app-testo); }
+/* Il to do nella riga del suo passo (coda, «Non accettati», storia): seconda
+   riga in app-testo-2. */
+.segn-todo-passo { display: block; color: var(--app-testo-2); overflow-wrap: anywhere; }
+/* «Togli la riga»: secondario alto 56. L'avviso «Riga tolta…» col suo «Annulla». */
+.segn-togli-riga { width: auto; min-height: 56px; margin-top: 8px; }
+.segn-riga-tolta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0; }
+.segn-riga-tolta .segn-togli-riga { margin-top: 0; }
+/* Scheda: l'ultimo passaggio è testo, non un valore in semibold. */
+.segn-dati .segn-ultimo-nota { font-weight: 400; white-space: pre-wrap; }
+.segn-meta-scheda { margin: 0; }
+/* Dalla scheda esce «Scrivi l'alloggio…»: il paragrafo resta per la dettatura. */
+#a-avviso-detta:empty, #r-avviso-detta:empty { display: none; }
+
 /* Al telefono (0.66.5, Designer 15/12/2026): quando «Passa» è l'unico pulsante
    della barra (chi non supervisiona), va a tutta larghezza. Da PC la barra è a
    righe flessibili (da-pc.css) e questa regola non conta. */

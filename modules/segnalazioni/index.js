@@ -20,7 +20,7 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import {
   impostazioniSegnalazioni, salvaImpostazioniSegnalazioni, configurato, elencoSalvato, storiaSalvata,
-  normalizzaEndpoint,
+  normalizzaEndpoint, cambiate, togliCambiata,
 } from './impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 import { collegaDettatura } from './dettatura.js';
@@ -41,7 +41,7 @@ import { registraAccessoServer } from '../../core/storico-server.js';
 import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
-  previsioneTodo, todoDelTelefono, righeTodoTelefono, FRASI_STATO_TODO,
+  previsioneTodo, todoDelTelefono, righeTodoTelefono, FRASI_STATO_TODO, scadenzaDaDataPrevista, rigaTodoDelPasso,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
@@ -513,24 +513,28 @@ export function eAncoraApertura(s) {
   return (s.ultimaNota || '') === (s.testo || '');
 }
 
+// Dalla 0.66.7 (proposta 1A del Designer, 15/12/2026) la seconda riga dice a chi
+// tocca, non da chi arriva: «alloggio 2B · tocca a Operaio Due», o «tocca a te»
+// in semibold. Escono «passata da …», «aperta da …» e la terza riga con
+// l'ultima nota (al telefono il tetto è di due righe): l'ultimo passaggio sta
+// in cima alla scheda. «Cambiata» (pillola grigia, al posto dell'età) quando
+// dall'ultima lettura un altro ha cambiato chi la tiene; sparisce aprendola.
 export function rigaSegnalazione(s) {
   const u = urgenzaDi(s);
-  const attesa = fraseAttesa(u);
-  const da = s.ultimoOperatore && s.ultimoOperatore !== s.toccaA
-    ? `${eAncoraApertura(s) ? 'aperta' : 'passata'} da ${s.ultimoOperatore}` : '';
-  // L'ultima nota resta sotto, più tenue, quando dice qualcosa di diverso dal
-  // testo d'apertura (è il «ho fatto la mia parte» di chi l'ha passata).
-  const nota = s.ultimaNota && s.ultimaNota !== s.testo ? String(s.ultimaNota).slice(0, 90) : '';
+  const cambiata = s.stato === 'Aperta' && u.livello !== 'invio' && cambiate().has(s.idSegnalazione);
+  const attesa = cambiata ? 'Cambiata' : fraseAttesa(u);
+  const tuo = Boolean(s.toccaA) && s.toccaA === io();
+  const tocca = s.stato === 'Aperta' && s.toccaA
+    ? ` · <span class="segn-nome segn-tocca-a${tuo ? ' segn-tocca-te' : ''}">tocca a ${tuo ? 'te' : scappaHtml(s.toccaA)}</span>` : '';
   return `
     <li>
-      <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}">
+      <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}"${cambiata ? ' data-cambiata="true"' : ''}>
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${da ? ` · <span class="segn-nome">${scappaHtml(da)}</span>` : ''}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
-            ${nota ? `<span class="segn-nota tenue">${scappaHtml(nota)}</span>` : ''}
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${tocca}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
           </span>
-          ${attesa ? `<span class="segn-attesa${u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
+          ${attesa ? `<span class="segn-attesa${cambiata ? ' segn-cambiata' : u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
         </span>
         <span class="segn-freccia" aria-hidden="true">›</span>
       </a>
@@ -624,8 +628,29 @@ function collegaElenco(el, nome, ridisegna) {
   el.querySelectorAll('[data-riprova]').forEach(b => b.addEventListener('click', async () => {
     for (const id of b.dataset.riprova.split(',')) await invio.riprova(id);
   }));
+  // «Togli la riga» (dalla 0.66.7): la riga lascia il posto a «Riga tolta: non si
+  // rimanda niente.» con «Annulla»; la coda si tocca solo allo scadere dei 5
+  // secondi. Se la pagina si chiude prima, la riga resta: non si perde niente.
   el.querySelectorAll('[data-togli]').forEach(b => b.addEventListener('click', async () => {
-    const ids = b.dataset.togli.split(',');
+    const chiave = b.dataset.togli;
+    if (togliInCorso.has(chiave)) return;
+    togliInCorso.set(chiave, setTimeout(async () => {
+      togliInCorso.delete(chiave);
+      await togliDallaCoda(chiave.split(','));
+      ridisegna();
+    }, SECONDI_ANNULLA * 1000));
+    await ridisegna();
+  }));
+  el.querySelectorAll('[data-annulla-togli]').forEach(b => b.addEventListener('click', async () => {
+    const chiave = b.dataset.annullaTogli;
+    clearTimeout(togliInCorso.get(chiave));
+    togliInCorso.delete(chiave);
+    await ridisegna();
+  }));
+}
+
+async function togliDallaCoda(ids) {
+  {
     // Un'apertura rifiutata si toglie insieme alle sue foto non ancora partite:
     // senza, la foto non troverebbe più il passo e partirebbe da sola verso una
     // segnalazione che non c'è. Restano fra i «Non registrati», da togliere a
@@ -648,8 +673,7 @@ function collegaElenco(el, nome, ridisegna) {
       await coda.aggiorna(t);
     }
     for (const id of ids) await coda.elimina(id);
-    await ridisegna();
-  }));
+  }
 }
 
 // --- Le aperte per cantiere (dalla 0.46.0) ----------------------------------------
@@ -737,12 +761,24 @@ function badgeStato(p, ids = [p.id]) {
     : p.stato === 'invio' ? '<span class="badge badge-invio">Invio in corso</span>' : '<span class="badge badge-coda">In coda</span>';
 }
 
-function rigaPasso(p) {
+// Il to do in coda, detto nella riga del suo passo (dalla 0.66.7, proposta 2A
+// del Designer): «To do per Operaio Due: in attesa di invio, parte con il
+// passo.», «To do per te: …» se tocca a chi usa il dispositivo.
+const nomeTodo = t => (t.destinatario && t.destinatario === io() ? 'te' : (t.destinatario || ''));
+function fraseTodoInCoda(t) {
+  const momento = t.stato === 'invio' ? 'invio'
+    : t.stato === 'errore' && t.ultimoErrore && t.ultimoErrore !== invio.MESSAGGIO_ATTESA_PASSO ? 'riprova' : 'in_coda';
+  return rigaTodoDelPasso(nomeTodo(t), FRASI_STATO_TODO[momento]);
+}
+
+function rigaPasso(p, todo = null) {
   if (invio.eTodo(p)) {
+    // Un to do il cui passo non è più in coda (arrivato, e il to do no): resta
+    // una riga sua, perché ha ancora da partire e può avere il suo «Riprova».
     return `
     <li class="segn-passo segn-todo-coda" data-id="${p.id}">
       <span class="segn-dove">${dicituraTodo(p)}</span>
-      <span class="segn-testo">${scappaHtml(p.stato === 'invio' ? FRASI_STATO_TODO.invio : FRASI_STATO_TODO.in_coda)} Poi lo trovi nella scheda, sotto «To do».</span>
+      <span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(p))}</span>
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
   }
@@ -751,6 +787,7 @@ function rigaPasso(p) {
     <li class="segn-passo" data-id="${p.id}">
       <span class="segn-dove">${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}</span>
       <span class="segn-testo">${scappaHtml(String(p.testo || '').slice(0, 90))}</span>
+      ${todo ? `<span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(todo))}</span>` : ''}
       <span class="segn-meta">${badgeStato(p)}${(p.foto || []).length ? ` · ${p.foto.length} foto` : ''}</span>
     </li>`;
 }
@@ -788,9 +825,13 @@ function dicituraFoto(p) {
 const inAttesa = p => p.stato !== 'errore' || p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO;
 
 export function righeCoda(elementi) {
-  return raggruppaFoto(elementi, p => `${p.idPasso}|${inAttesa(p) ? 'attesa' : `errore|${p.ultimoErrore}`}`)
+  // Il to do del passo in coda va nella riga del passo (0.66.7): non ha una riga sua.
+  const passiInCoda = new Set(elementi.filter(p => !invio.eAccessorio(p)).map(p => p.id));
+  const todoDi = new Map(elementi.filter(p => invio.eTodo(p) && passiInCoda.has(p.idPasso)).map(t => [t.idPasso, t]));
+  const daMostrare = elementi.filter(p => !(invio.eTodo(p) && passiInCoda.has(p.idPasso)));
+  return raggruppaFoto(daMostrare, p => `${p.idPasso}|${inAttesa(p) ? 'attesa' : `errore|${p.ultimoErrore}`}`)
     .map(({ p, ids }) => {
-      if (!invio.eFoto(p)) return rigaPasso(p);
+      if (!invio.eFoto(p)) return rigaPasso(p, todoDi.get(p.id) || null);
       const gruppo = elementi.filter(x => ids.includes(x.id));
       const badge = !inAttesa(p) ? badgeStato(p, ids)
         : gruppo.some(x => x.stato === 'invio') ? '<span class="badge badge-invio">Invio in corso</span>'
@@ -803,22 +844,85 @@ export function righeCoda(elementi) {
     });
 }
 
-// Fra i «Non registrati» le foto di uno stesso passo stanno in una riga sola, e
-// «Ho capito, togli» le toglie tutte.
-export function righeRifiutati(elementi) {
-  return raggruppaFoto(elementi, p => `${p.idPasso}|${p.esitoServer}`)
-    .map(({ p, ids }) => rigaRifiuto(p, ids));
+// «Non accettati» (dalla 0.66.7, proposta 2A del Designer, 15/12/2026): una riga
+// per passo rifiutato. Il to do e le foto che con lui non partono non hanno
+// più righe loro: lo dice la riga del passo, in secondario, coi numeri veri
+// («Con il passo non partono il to do e 2 foto.»). Le foto di un passo che non
+// è un'apertura partono lo stesso (decisione del 20/11/2026,
+// invio.fotoScartateConIlPasso) e non si contano. Restano righe a sé solo gli
+// accessori il cui passo non è fra i rifiutati: il to do rifiutato col passo
+// arrivato sta nella riga del passo, con la frase del rifiuto; le foto orfane
+// nella loro. «Ho capito, togli» diventa «Togli la riga»; dopo il tocco, al
+// posto della riga, «Riga tolta: non si rimanda niente.» con «Annulla» per 5
+// secondi, come dopo «Passa» (SECONDI_ANNULLA).
+// `elementi`: i rifiutati; `tutti`: la coda intera (per i passi arrivati e per
+// to do e foto del passo non ancora scartati dal motore).
+export const FRASE_RIGA_TOLTA = 'Riga tolta: non si rimanda niente.';
+const togliInCorso = new Map();
+
+function nonPartono(passo, tutti) {
+  const todo = tutti.some(x => invio.eTodo(x) && x.idPasso === passo.id);
+  const foto = invio.fotoScartateConIlPasso(passo) ? tutti.filter(x => invio.eFoto(x) && x.idPasso === passo.id).length : 0;
+  const cose = [...(todo ? ['il to do'] : []), ...(foto ? [`${foto} foto`] : [])];
+  if (cose.length === 0) return '';
+  const una = cose.length === 1 && (todo || foto === 1);
+  return `Con il passo non ${una ? 'parte' : 'partono'} ${cose.join(' e ')}.`;
 }
 
-function rigaRifiuto(p, ids = [p.id]) {
-  const dove = invio.eFoto(p)
-    ? `${dicituraFoto(p)} · <span class="segn-quante">${ids.length}</span> foto`
-    : invio.eTodo(p) ? dicituraTodo(p) : `${NOMI_AZIONE[p.azione] || p.azione}${p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : ''}`;
+const versoPasso = p => (p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : '');
+
+export function righeRifiutati(elementi, tutti = elementi) {
+  const passoRifiutato = p => !invio.eAccessorio(p) && Boolean(invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
+  const passiRifiutati = new Set(elementi.filter(passoRifiutato).map(p => p.id));
+  const righe = [];
+  const giaInRiga = new Set();
+  for (const p of elementi) {
+    if (!passoRifiutato(p) || giaInRiga.has(p.id)) continue;
+    const accessori = elementi.filter(x => invio.eAccessorio(x) && x.idPasso === p.id);
+    const ids = [p.id, ...accessori.map(x => x.id)];
+    ids.forEach(id => giaInRiga.add(id));
+    righe.push(rigaRifiuto({
+      ids,
+      dove: `${NOMI_AZIONE[p.azione] || p.azione}${versoPasso(p)}${p.commessa ? ` · ${scappaHtml(p.commessa)}` : ''}`,
+      frase: invio.RIFIUTI_DEFINITIVI[p.esitoServer],
+      secondaria: nonPartono(p, tutti),
+    }));
+  }
+  // Gli accessori il cui passo non è fra i rifiutati.
+  const orfani = elementi.filter(x => invio.eAccessorio(x) && invio.RIFIUTI_DEFINITIVI[x.esitoServer] && !passiRifiutati.has(x.idPasso) && !giaInRiga.has(x.id));
+  for (const t of orfani.filter(invio.eTodo)) {
+    const passo = tutti.find(x => x.id === t.idPasso) || { azione: t.azionePasso, passaA: t.destinatario, commessa: t.commessa };
+    const prima = passo.azione === 'passaggio' && passo.passaA ? `Passata ${aDavanti(passo.passaA)} ${passo.passaA}. ` : '';
+    righe.push(rigaRifiuto({
+      ids: [t.id],
+      dove: `${NOMI_AZIONE[passo.azione] || 'To do'}${versoPasso(passo)}${passo.commessa ? ` · ${scappaHtml(passo.commessa)}` : ''}`,
+      frase: `${prima}${invio.RIFIUTI_DEFINITIVI[t.esitoServer]}`,
+    }));
+  }
+  for (const { p, ids } of raggruppaFoto(orfani.filter(invio.eFoto), x => `${x.idPasso}|${x.esitoServer}`)) {
+    righe.push(rigaRifiuto({
+      ids,
+      dove: `${dicituraFoto(p)} · <span class="segn-quante">${ids.length}</span> foto`,
+      frase: invio.RIFIUTI_DEFINITIVI[p.esitoServer],
+    }));
+  }
+  return righe;
+}
+
+function rigaRifiuto({ ids, dove, frase, secondaria = '' }) {
+  const chiave = ids.join(',');
+  if (togliInCorso.has(chiave)) {
+    return `
+    <li class="segn-passo" data-tolta="${chiave}">
+      <p class="avviso avviso-info segn-riga-tolta" role="status"><span>${FRASE_RIGA_TOLTA}</span><button class="btn btn-secondario segn-togli-riga" type="button" data-annulla-togli="${chiave}">Annulla</button></p>
+    </li>`;
+  }
   return `
     <li class="segn-passo">
       <span class="segn-dove">${dove}</span>
-      <span class="segn-testo">${scappaHtml(invio.RIFIUTI_DEFINITIVI[p.esitoServer])}</span>
-      <button class="btn btn-piccolo btn-secondario" type="button" data-togli="${ids.join(',')}">Ho capito, togli</button>
+      <span class="segn-testo">${scappaHtml(frase)}</span>
+      ${secondaria ? `<span class="segn-testo segn-todo-passo">${scappaHtml(secondaria)}</span>` : ''}
+      <button class="btn btn-secondario segn-togli-riga" type="button" data-togli="${chiave}">Togli la riga</button>
     </li>`;
 }
 
@@ -939,7 +1043,11 @@ export function opzioniPassaggio(esclusi, segnaposto) {
     + (altri.length ? `<optgroup label="${scappaHtml(GRUPPO_TUTTI)}">${altri.map(opzione).join('')}</optgroup>` : '');
 }
 
-function campiTesto(prefisso, etichetta, segnaposto) {
+// «Scrivi l'alloggio, non il nome del cliente.» sta solo nella nuova
+// segnalazione: dalla 0.66.7 (proposta 1A del Designer) esce dalla scheda, dove
+// l'alloggio è già scelto. Il paragrafo resta, vuoto: ci scrive la dettatura.
+export const FRASE_ALLOGGIO = 'Scrivi l\'alloggio, non il nome del cliente.';
+function campiTesto(prefisso, etichetta, segnaposto, { alloggio = false } = {}) {
   return `
     <div class="campo">
       <label for="${prefisso}testo">${etichetta}</label>
@@ -947,7 +1055,7 @@ function campiTesto(prefisso, etichetta, segnaposto) {
       <div class="segn-pulsanti">
         <button class="btn btn-secondario btn-piccolo" type="button" id="${prefisso}detta" aria-pressed="false">🎤 Detta</button>
       </div>
-      <p class="aiuto tenue" id="${prefisso}avviso-detta">Scrivi l'alloggio, non il nome del cliente.</p>
+      <p class="aiuto tenue" id="${prefisso}avviso-detta">${alloggio ? FRASE_ALLOGGIO : ''}</p>
     </div>`;
 }
 
@@ -993,13 +1101,17 @@ function vistaNuova(el) {
           <input id="titolo" type="text" maxlength="${TITOLO_MASSIMO}" autocomplete="off" placeholder="Per esempio: condizionatore non parte">
           <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO}</p>
         </div>
-        ${campiTesto('', 'Cosa c\'è','Per esempio: il condizionatore non parte, sentiti gli elettrici')}
+        ${campiTesto('', 'Cosa c\'è', 'Per esempio: il condizionatore non parte, sentiti gli elettrici', { alloggio: true })}
         ${campiFoto('')}
         <div class="campo">
           <label for="passa-a">Deve passare</label>
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
         <p class="tenue segn-todo-previsto" id="todo-previsto" aria-live="polite"></p>
+        <div class="campo">
+          <label for="n-data-prevista">${FRASE_DATA_PREVISTA}</label>
+          <input id="n-data-prevista" type="date">
+        </div>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
       </form>
@@ -1058,14 +1170,17 @@ function vistaNuova(el) {
       </div>`;
   };
   // Dalla 0.66.6: prima di premere, se questo passo crea un to do e per chi.
+  // Dalla 0.66.7 la data prevista, se c'è, è la scadenza del to do (Francesco, 15/12/2026).
+  const dataNuova = () => el.querySelector('#n-data-prevista').value || '';
   const disegnaPrevisione = () => {
-    const p = previsioneTodo({ azione: 'apertura', commessa: commessa.value, destinatario: el.querySelector('#passa-a').value || io() });
+    const p = previsioneTodo({ azione: 'apertura', commessa: commessa.value, destinatario: el.querySelector('#passa-a').value || io(), scadenza: scadenzaDaDataPrevista(dataNuova()) });
     const riga = el.querySelector('#todo-previsto');
     riga.textContent = p.frase;
     riga.dataset.caso = p.caso;
   };
   commessa.addEventListener('change', disegnaPrevisione);
   el.querySelector('#passa-a').addEventListener('change', disegnaPrevisione);
+  for (const evento of ['input', 'change']) el.querySelector('#n-data-prevista').addEventListener(evento, disegnaPrevisione);
   disegnaPrevisione();
   commessa.addEventListener('change', disegnaDove);
   el.querySelectorAll('input[name="ambito"]').forEach(r => r.addEventListener('change', disegnaDove));
@@ -1129,13 +1244,17 @@ function vistaNuova(el) {
     const passaA = el.querySelector('#passa-a').value;
     // Il to do (automatico dalla 0.48.2) va a chi tocca dopo l'apertura: chi
     // deve passare, o chi apre.
-    const todo = todoDelPasso(c, passaA || io());
+    // Dalla 0.66.7 con la data prevista (facoltativa), che il server accetta già
+    // all'apertura (`dataPrevista`, funzioni/src/regole.js) ed è anche la
+    // scadenza del to do.
+    const dataPrevista = dataNuova();
+    const todo = todoDelPasso(c, passaA || io(), scadenzaDaDataPrevista(dataPrevista));
     const bottone = el.querySelector('#invia-segnalazione');
     bottone.disabled = true;
     fermaDettatura();
     try {
       const passo = await coda.accoda({
-        azione: 'apertura', autore: io(), passaA, titolo, testo,
+        azione: 'apertura', autore: io(), passaA, titolo, testo, dataPrevista,
         commessa: c, ambito: a, piano, unita, parteComune, foto: fotoNuove.map(f => f.blob), todo,
       });
       aperturaDaConfermare = passo.id;
@@ -1152,7 +1271,33 @@ function vistaNuova(el) {
 
 // --- La scheda ------------------------------------------------------------------
 
-async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
+// «Cambiata mentre la guardavi» (dalla 0.66.7, proposta 1A del Designer): la
+// scheda si disegna con l'elenco salvato; se la rilettura trova che un altro
+// l'ha passata, in testa l'avviso, col nome di chi la tiene adesso.
+export const fraseCambiataMentre = nome => `Cambiata mentre la guardavi: ora tocca a ${nome}.`;
+
+// «15/12 alle 07:30» da 14 cifre AAAAMMGGHHMMSS (la data breve dell'ultimo passaggio).
+export function dataBreve(cifre) {
+  const t = String(cifre || '');
+  if (!/^\d{12,14}$/.test(t)) return '';
+  return `${t.slice(6, 8)}/${t.slice(4, 6)} alle ${t.slice(8, 10)}:${t.slice(10, 12)}`;
+}
+
+// Una riga della storia (dalla 0.66.7, proposta 1A): chi ha fatto cosa a chi,
+// «**Operaio Uno** la passa a **Operaio Due**», poi la data, poi la nota.
+export function fraseStoria(i) {
+  const chi = `<strong>${scappaHtml(i.operatore || '')}</strong>`;
+  const a = i.passaA ? `<strong>${scappaHtml(i.passaA)}</strong>` : '';
+  const altro = i.passaA && i.passaA !== i.operatore;
+  if (i.azione === 'apertura') return `${chi} ${altro ? `la apre e la passa a ${a}` : 'la apre e la tiene'}`;
+  if (i.azione === 'passaggio') return `${chi} la passa a ${a}`;
+  if (i.azione === 'chiusura') return `${chi} la chiude`;
+  if (i.azione === 'riapertura') return `${chi} ${altro ? `la riapre e la passa a ${a}` : 'la riapre e la tiene'}`;
+  if (i.azione === 'foto') return `${chi} · foto`;
+  return `${chi} · ${scappaHtml(i.azione || '')}`;
+}
+
+async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMentre = '') {
   // Da PC la scheda sta a destra dell'elenco: lo scheletro è di da-pc.js, che
   // richiama questa funzione sul suo riquadro (non sulla vista del router).
   if (daPc() && el.id === 'vista') { await pc.vistaScheda(el, _sotto, parametri); return; }
@@ -1161,6 +1306,8 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   fermaDettatura();
   azzeraFoto();
   const idSegnalazione = parametri.get('id') || '';
+  // Aperta la scheda, «Cambiata» sparisce dall'elenco (0.66.7).
+  togliCambiata(idSegnalazione);
   const { passi, segnalazioni } = await statoAttuale();
   if (!inVista(`${ROTTA}/scheda`)) return;
   const s = segnalazioni.find(x => x.idSegnalazione === idSegnalazione);
@@ -1211,16 +1358,30 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   // fai tu), con la barra d'azione in fondo. Gli identificatori sono gli stessi.
   const titoloHtml = `<h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>`;
   const doveHtml = `<p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>`;
-  const metaHtml = `<p class="tenue">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>`;
+  const metaHtml = `<p class="tenue segn-meta-scheda">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>`;
+  // In cima (dalla 0.66.7, proposta 1A del Designer, 15/12/2026): chi ce l'ha,
+  // l'intervento previsto, poi a tutta larghezza l'ultimo passaggio (la nota, e
+  // sotto chi l'ha passata a chi e quando). Il testo dell'apertura non sta più
+  // in cima: è il primo passo della storia; solo se non è mai passata,
+  // «Aperta da … il …» col testo dell'apertura. «Foto» solo se ce ne sono.
+  const ultimoHtml = (() => {
+    if (eAncoraApertura(s) || (!s.ultimoOperatore && !s.ultimaNota)) {
+      const quando = dataBreve(s.apertaIl);
+      return `<div class="segn-dati-largo" id="segn-ultimo"><dt>Aperta da ${scappaHtml(s.apertaDa || '')}${quando ? ` il ${quando}` : ''}</dt><dd class="segn-ultimo-nota"><span class="segn-testo-apertura">${scappaHtml(s.testo || '')}</span></dd></div>`;
+    }
+    const verso = aperta && s.toccaA && s.toccaA !== s.ultimoOperatore ? ` a ${scappaHtml(s.toccaA)}` : '';
+    const quando = dataBreve(s.ultimoIntervento);
+    return `<div class="segn-dati-largo" id="segn-ultimo"><dt>Ultimo passaggio</dt><dd class="segn-ultimo-nota">${scappaHtml(s.ultimaNota || '')}<span class="segn-dati-nota">${scappaHtml(s.ultimoOperatore || '')}${verso}${quando ? ` · ${quando}` : ''}</span></dd></div>`;
+  })();
   const datiHtml = `
       <dl class="segn-dati">
         <div><dt>Stato</dt><dd id="segn-stato">${aperta ? 'Aperta' : 'Chiusa'}${s.inInvio ? ' (in invio)' : ''}</dd></div>
         ${aperta ? `<div><dt>Tocca a</dt><dd id="segn-tocca">${scappaHtml(s.toccaA || '—')}</dd></div>` : ''}
         ${aperta && s.dataPrevista ? `<div><dt>Intervento previsto</dt><dd id="segn-data-prevista">${dataPrevistaLeggibile(s.dataPrevista)}</dd></div>` : ''}
-        <div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>
+        ${fotoArrivate > 0 || fotoInInvio > 0 ? `<div><dt>Foto</dt><dd id="segn-numero-foto">${fotoArrivate}${fotoInInvio ? `<span class="segn-dati-nota">${fotoInInvio} in invio da questo telefono</span>` : ''}</dd></div>` : ''}
         ${!aperta && s.chiusaDa ? `<div class="segn-dati-largo"><dt>Chiusa da</dt><dd>${scappaHtml(s.chiusaDa)}${s.chiusaIl ? ` il ${dataLeggibile(s.chiusaIl)}` : ''}</dd></div>` : ''}
+        ${ultimoHtml}
       </dl>
-      <p class="segn-testo-pieno">${scappaHtml(s.testo || '')}</p>
       ${fotoArrivate > 0 ? `
         <div class="segn-foto-server" id="segn-foto-server">
           <div class="segn-griglia" id="segn-griglia"></div>
@@ -1237,9 +1398,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       <summary><h2>To do</h2></summary>
       <ul class="segn-elenco" id="segn-todo-righe"></ul>
     </details>`;
+  // La storia (dalla 0.66.7): «Storia · N passaggi», aperta all'ingresso, in
+  // ordine di tempo. Id di prima (`segn-interventi`, `segn-storia`).
   const interventiHtml = `
-    <details class="scheda" id="segn-interventi"${pannelloPc ? ' open' : ''}>
-      <summary><h2>Interventi</h2></summary>
+    <details class="scheda segn-storia-scheda" id="segn-interventi" open>
+      <summary><h2>Storia</h2></summary>
       <ol class="segn-storia" id="segn-storia"><li class="tenue">Lettura in corso…</li></ol>
       ${locali.length > 0 ? `<p class="tenue">${locali.length} ${locali.length === 1 ? 'passo' : 'passi'} da questo telefono non ancora arrivati.</p>` : ''}
     </details>`;
@@ -1273,12 +1436,18 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       </section>` : '';
   const tornaCantiereHtml = classe => (s.commessa ? `<a class="btn btn-secondario${classe}" id="torna-cantiere" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">Torna a ${scappaHtml(etichettaCantiere(s.commessa))}</a>` : '');
 
+  // «Cambiata mentre la guardavi» (0.66.7): in testa, avviso info.
+  const cambiataHtml = cambiataMentre ? `<p class="avviso avviso-info" id="segn-cambiata" role="status">${scappaHtml(fraseCambiataMentre(cambiataMentre))}</p>` : '';
   if (pannelloPc) {
     // L'urgenza in testa alla scheda, nella stessa pillola dell'elenco.
     const urgenza = aperta ? urgenzaDi(s) : null;
     const pillola = urgenza && fraseAttesa(urgenza)
       ? `<span class="segn-urgenza-${urgenza.livello}"><span class="segn-attesa">${scappaHtml(fraseAttesa(urgenza))}</span></span>` : '';
+    // Dalla 0.66.7 la storia è una parte a sé del corpo: sotto i 1620 px dati,
+    // intervento, storia in colonna; da 1620 la storia sotto i dati, a sinistra,
+    // e l'intervento a destra (da-pc.css).
     el.innerHTML = `
+      ${cambiataHtml}
       <header class="pc-scheda-testa">
         <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
         ${titoloHtml}
@@ -1290,11 +1459,13 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <section class="scheda">${datiHtml}
           </section>
           ${todoHtml}
-          ${interventiHtml}
         </div>
         <div class="pc-lavorazione">
           ${azioniHtml}
           ${riapriHtml}
+        </div>
+        <div class="pc-storia">
+          ${interventiHtml}
         </div>
       </div>
       ${puoAgire ? `
@@ -1304,36 +1475,69 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : (s.commessa ? `<div class="barra-comandi" id="barra-scheda">${tornaCantiereHtml(' pc-torna')}</div>` : '')}`;
   } else {
+    // Al telefono (0.66.7): lo stato, poi il gesto, poi la storia. «Segnalazione
+    // n. … · aperta da …» scende in fondo al riquadro.
     el.innerHTML = `
+    ${cambiataHtml}
     <section class="scheda">
       ${titoloHtml}
       ${doveHtml}
-      ${metaHtml}${datiHtml}
-    </section>${todoHtml}${interventiHtml}
+      ${datiHtml}
+      ${metaHtml}
+    </section>
     ${puoAgire ? `${azioniHtml}
       <div class="barra-comandi" id="barra-scheda">
         <button class="btn btn-primario" type="button" id="passa">Passa</button>
         ${puoChiudere ? '<button class="btn btn-successo" type="button" id="chiudi">Risolto, chiudi</button>' : ''}
       </div>` : ''}
-    ${riapriHtml}
+    ${riapriHtml}${interventiHtml}${todoHtml}
     ${tornaCantiereHtml('')}
     <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>
     ${puoAgire ? '<div class="spazio-barra" aria-hidden="true"></div>' : ''}`;
   }
 
+  // Sotto il passo che l'ha fatto nascere, la riga del suo to do (0.66.7), con
+  // le frasi della 0.66.6: dalla lista `Task` (il numero -NN di IdTask è la
+  // posizione del passo fra aperture, passaggi e riapertura) o, finché la lista
+  // non lo porta, dalla coda del dispositivo (`idPasso`).
+  const PASSI_CON_TODO = ['apertura', 'passaggio', 'riapertura'];
+  const destinatarioDi = i => (i.azione === 'passaggio' ? i.passaA : (i.passaA || i.operatore)) || '';
+  const todoDeiPassi = (crudi, storia) => {
+    const righe = new Map();
+    const aggiungi = (idPasso, testoRiga) => {
+      if (!idPasso) return;
+      if (!righe.has(idPasso)) righe.set(idPasso, []);
+      righe.get(idPasso).push(testoRiga);
+    };
+    const conTodo = crudi.filter(i => PASSI_CON_TODO.includes(i.azione));
+    const letti = storia && Array.isArray(storia.todo) ? storia.todo : null;
+    for (const t of letti || []) {
+      const numero = Number(String(t.idTask || '').slice(-2));
+      const passo = conTodo[numero - 1];
+      if (passo) aggiungi(passo.idClient, rigaTodoDelPasso(destinatarioDi(passo), FRASI_STATO_TODO[t.stato] || t.stato || 'stato non letto'));
+    }
+    const delTelefono = todoDelTelefono(todoLocali, letti, esito => invio.RIFIUTI_DEFINITIVI[esito] || '', invio.MESSAGGIO_ATTESA_PASSO);
+    for (const { p, frase } of delTelefono) aggiungi(p.idPasso, rigaTodoDelPasso(p.destinatario || '', frase));
+    return righe;
+  };
   const disegnaStoria = storia => {
     const lista = el.querySelector('#segn-storia');
     if (!lista) return;
-    const interventi = raggruppaStoria(storia && Array.isArray(storia.interventi) ? storia.interventi : []);
+    const crudi = storia && Array.isArray(storia.interventi) ? storia.interventi : [];
+    const interventi = raggruppaStoria(crudi);
+    const numeroPassi = interventi.filter(i => i.azione !== 'foto').length;
+    const titolo = el.querySelector('#segn-interventi > summary h2');
+    if (titolo) titolo.textContent = numeroPassi > 0 ? `Storia · ${numeroPassi} ${numeroPassi === 1 ? 'passaggio' : 'passaggi'}` : 'Storia';
+    const todo = todoDeiPassi(crudi, storia);
     lista.innerHTML = interventi.length === 0
       ? `<li class="tenue">${s.locale ? 'Ancora nessuno: la segnalazione non è arrivata.' : 'Storia non disponibile senza rete.'}</li>`
       : interventi.map(i => `
         <li>
-          <strong>${NOMI_AZIONE[i.azione] || scappaHtml(i.azione)}</strong>
-          ${i.azione === 'passaggio' || (i.azione !== 'chiusura' && i.azione !== 'foto' && i.passaA) ? ` ${aDavanti(i.passaA)} ${scappaHtml(i.passaA || '')}` : ''}
-          · ${scappaHtml(i.operatore || '')} · ${dataLeggibile(i.data)}
+          ${fraseStoria(i)}
+          <br><span class="tenue segn-storia-data">${dataLeggibile(i.data)}</span>
           ${i.testo ? `<br><span>${scappaHtml(i.testo)}</span>` : ''}
           ${Number(i.numeroFoto) ? `<br><span class="tenue segn-foto-passo">${i.numeroFoto} foto</span>` : ''}
+          ${(todo.get(i.idClient) || []).map(r => `<br><span class="segn-todo-passo">${scappaHtml(r)}</span>`).join('')}
         </li>`).join('');
   };
   // I to do (dalla 0.48.0): letti con la storia dalle righe `Task`. Una riga in
@@ -1414,8 +1618,14 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       const { segnalazioni: aggiornate } = await statoAttuale();
       const nuova = aggiornate.find(x => x.idSegnalazione === idSegnalazione);
       const scritto = [...el.querySelectorAll('textarea')].some(t => t.value.trim()) || fotoNuove.length > 0;
+      // «Cambiata mentre la guardavi» (0.66.7): un altro l'ha passata ad altri.
+      const passataDaAltri = Boolean(nuova) && nuova.stato === 'Aperta' && nuova.toccaA && nuova.toccaA !== s.toccaA && nuova.ultimoOperatore !== nome;
       if (nuova && !scritto && (nuova.stato !== s.stato || nuova.toccaA !== s.toccaA)) {
-        await vistaScheda(el, _sotto, parametri, true);
+        await vistaScheda(el, _sotto, parametri, true, passataDaAltri ? nuova.toccaA : '');
+      } else if (passataDaAltri && !el.querySelector('#segn-cambiata')) {
+        // Sopra un testo che si sta scrivendo la scheda non si ridisegna: l'avviso sì.
+        el.insertAdjacentHTML('afterbegin', `<p class="avviso avviso-info" id="segn-cambiata" role="status">${scappaHtml(fraseCambiataMentre(nuova.toccaA))}</p>`);
+        togliCambiata(idSegnalazione);
       }
     }).catch(() => {});
   }
@@ -1465,8 +1675,10 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     riga.dataset.caso = p.caso;
   };
   if (puoAgire) {
-    const passaggio = () => scriviPrevisione('#a-todo-previsto', { azione: 'passaggio', destinatario: el.querySelector('#a-passa').value });
+    // Dalla 0.66.7 la data prevista è anche la scadenza del to do che nasce col passaggio.
+    const passaggio = () => scriviPrevisione('#a-todo-previsto', { azione: 'passaggio', destinatario: el.querySelector('#a-passa').value, scadenza: scadenzaDaDataPrevista(dataScelta()) });
     el.querySelector('#a-passa').addEventListener('change', passaggio);
+    for (const evento of ['input', 'change']) el.querySelector('#a-data-prevista').addEventListener(evento, passaggio);
     passaggio();
     fermaDettatura = collegaDettatura(el.querySelector('#a-detta'), el.querySelector('#a-testo'), el.querySelector('#a-avviso-detta'));
     collegaFoto(el, 'a-');
@@ -1485,7 +1697,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
       // 0.63.0 (consegna §8) la si può ripassare a chi ce l'ha già, per aggiungere
       // dettagli: resta a lui, con un passaggio nuovo nella storia, senza un to do
       // in più.
-      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA);
+      const todo = passaA === s.toccaA ? null : todoDelPasso(s.commessa, passaA, scadenzaDaDataPrevista(dataScelta()));
       registra({ azione: 'passaggio', passaA, testo: el.querySelector('#a-testo').value.trim(), dataPrevista: dataScelta(), todo }, 'errore-azione');
     });
     el.querySelector('#chiudi')?.addEventListener('click', () => {

@@ -299,10 +299,12 @@ module.exports = {
       registro.titolo('Enzo fa la sua parte e la passa a Rosario');
       await e.click(rigaEnzo);
       await e.waitForSelector('#segn-azioni');
-      // Interventi è a tendina, chiusa (0.51.1): si apre per leggerla.
-      await e.click('#segn-interventi > summary');
-      await aiuto.attendi(e, () => /Apertura/.test(document.querySelector('#segn-storia').innerText), 'storia letta dal server');
-      registro.controlla('la storia mostra l’apertura di Paolo', /Apertura[\s\S]*Paolo Sanzarello/.test(await e.innerText('#segn-storia')));
+      // Dalla 0.66.7 (proposta 1A del Designer, 15/12/2026) la storia è aperta
+      // all'ingresso e dice «Paolo Sanzarello la apre …»: sostituisce la tendina
+      // chiusa della 0.51.1 e le righe «Apertura · Paolo Sanzarello».
+      if (!(await e.$eval('#segn-interventi', x => x.open))) await e.click('#segn-interventi > summary');
+      await aiuto.attendi(e, () => /la apre/.test(document.querySelector('#segn-storia').innerText), 'storia letta dal server');
+      registro.controlla('la storia mostra l’apertura di Paolo', /Paolo Sanzarello la apre/.test(await e.innerText('#segn-storia')));
       const storiaE = await e.innerText('#segn-storia');
       registro.controlla('la foto sta nell’apertura («1 foto»), non in una riga a sé',
         (await e.$$('#segn-storia > li')).length === 1 && /1 foto/.test(storiaE) && !/^\s*Foto\b/m.test(storiaE),
@@ -614,9 +616,11 @@ module.exports = {
         && server.interventi.at(-1).Testo === chiusuraRifiutata.idClient, dopoRifiuto.map(x => x.azione).join(' → '));
       registro.controlla('fra i «Non registrati» resta solo il passo, non la foto',
         (await d.$$('#segn-rifiutati li')).length === 1 && !/Foto non mandata/.test(rifiutati), rifiutati.replace(/\s+/g, ' '));
+      // Dalla 0.66.7 (proposta 2A) «Ho capito, togli» è «Togli la riga», e la
+      // riga va via allo scadere dei 5 secondi dell'«Annulla».
       await d.click('[data-togli]');
-      await d.waitForTimeout(300);
-      registro.controlla('«Ho capito, togli» lo toglie', (await d.$$('#segn-rifiutati')).length === 0);
+      await aiuto.attendi(d, () => !document.querySelector('#segn-rifiutati'), 'riga tolta dopo i 5 secondi', 10000).catch(() => {});
+      registro.controlla('«Togli la riga» lo toglie', (await d.$$('#segn-rifiutati')).length === 0);
 
       registro.titolo('Foto in errore e rifiutate: una riga per passo, non una per foto (rilievo del revisore)');
       const righe = await d.evaluate(async () => {
@@ -682,7 +686,8 @@ module.exports = {
       await d.waitForSelector('#segn-rifiutati');
       if (!(await d.$eval('#segn-rifiutati', x => x.open))) await d.click('#segn-rifiutati > summary');
       await d.click(`[data-togli="${idRifiutato}"]`);
-      await d.waitForTimeout(300);
+      // I 5 secondi dell'«Annulla» (0.66.7).
+      await d.waitForTimeout(5800);
       const dopoTogli = await d.evaluate(async idP => (await import('./modules/segnalazioni/coda.js')).elenca()
         .then(e => e.filter(x => x.id === idP || x.idPasso === idP).map(x => `${x.azione}:${x.stato}:${x.esitoServer}`)), idRifiutato);
       registro.controlla('il passo è tolto, le sue 2 foto passano fra i «Non registrati» e non in coda',
@@ -695,12 +700,18 @@ module.exports = {
         .then(e => e.filter(x => x.idPasso === window.aperturaNonTolta).map(x => `${x.stato}:${x.esitoServer}`)));
       registro.controlla('l’altra apertura rifiutata, non tolta: la sua foto la ferma il motore, fra i «Non registrati»',
         nonTolta.join(',') === 'inviata:passo_non_registrato', nonTolta.join(' '));
-      // In «Non registrati»: l'apertura non tolta, la sua foto, e le 2 foto della prima.
-      await aiuto.attendi(d, () => document.querySelectorAll('#segn-rifiutati li').length === 3, 'tre righe fra i non registrati', 20000);
-      for (let i = 0; i < 3; i += 1) {
+      // In «Non accettati»: l'apertura non tolta, con la sua foto detta nella sua
+      // riga, e le 2 foto della prima. Fino alla 0.66.6 le righe erano tre (la
+      // foto dell'apertura aveva una riga sua); dalla 0.66.7 (proposta 2A, una
+      // riga per passo) sono due.
+      await aiuto.attendi(d, () => document.querySelectorAll('#segn-rifiutati li').length === 2, 'due righe fra i non accettati', 20000);
+      registro.controlla('l’apertura non tolta dice nella sua riga la foto che non parte',
+        /Con il passo non parte 1 foto\./.test(await d.innerText('#segn-rifiutati')), (await d.innerText('#segn-rifiutati')).replace(/\s+/g, ' '));
+      for (let i = 0; i < 2; i += 1) {
         await d.click('#segn-rifiutati [data-togli]');
         await d.waitForTimeout(300);
       }
+      await aiuto.attendi(d, () => !document.querySelector('#segn-rifiutati'), '«Non accettati» vuoto dopo i 5 secondi', 10000).catch(() => {});
 
       registro.titolo('Un passo rimasto in coda da una 0.43.x parte con le sue foto dentro, come allora');
       const idVecchio = await d.evaluate(async idSeg => {

@@ -78,8 +78,9 @@
   .pc-scheda-testa .segn-attesa { display: inline-block; margin-top: 8px; }
   .pc-scheda { --larg-scheda: 70ch; }
   .pc-corpo { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; max-width: var(--larg-scheda); }
-  .pc-contesto, .pc-lavorazione { min-width: 0; }
-  .pc-contesto > .scheda { background: var(--app-tenue); }
+  .pc-contesto, .pc-lavorazione, .pc-storia { min-width: 0; }
+  .pc-contesto > .scheda, .pc-storia > .scheda { background: var(--app-tenue); }
+  .pc-storia > .scheda:last-child { margin-bottom: 0; }
   .pc-contesto .segn-dati { grid-template-columns: 1fr 1fr; }
   .pc-lavorazione > .scheda:last-child, .pc-contesto > .scheda:last-child { margin-bottom: 0; }
 
@@ -133,10 +134,16 @@
   @keyframes pc-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
   /* Da 1620 px le due parti della scheda stanno affiancate: contesto a
-     sinistra (32–46 ch), lavorazione a destra (38–64 ch). */
+     sinistra (32–46 ch), lavorazione a destra (38–64 ch). Dalla 0.66.7
+     (proposta 1A del Designer) la storia è una parte a sé: sotto i 1620 px
+     viene dopo l'intervento (dati, intervento, storia); da 1620 sta sotto i
+     dati, a sinistra, e l'intervento occupa la colonna di destra. */
   @media (min-width: 1620px) {
     .pc-scheda { --larg-scheda: calc(110ch + 16px); }
-    .pc-corpo { grid-template-columns: minmax(32ch, 46ch) minmax(38ch, 64ch); }
+    .pc-corpo { grid-template-columns: minmax(32ch, 46ch) minmax(38ch, 64ch); grid-template-rows: auto 1fr; }
+    .pc-contesto { grid-column: 1; grid-row: 1; }
+    .pc-storia { grid-column: 1; grid-row: 2; }
+    .pc-lavorazione { grid-column: 2; grid-row: 1 / span 2; }
   }
 
   /* Home da PC senza segnalazioni che ti toccano (0.54.0): riquadro piccolo,
