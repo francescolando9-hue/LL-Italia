@@ -60,7 +60,7 @@ export function todoDelPasso(commessa, destinatario) {
 
 // Dalla 0.66.6 (Francesco, 15/12/2026: «rendere più chiaro quando e se parte il
 // to do»): ciò che il passo farà, detto PRIMA di premere. Le stesse regole di
-// `todoDelPasso` (il collaudo 92 le confronta su tutte le combinazioni).
+// `todoDelPasso` (il collaudo 81 le confronta su tutte le combinazioni).
 // `azione`: apertura, passaggio, riapertura, chiusura. `toccaA`: chi ha la
 // segnalazione adesso (il passaggio a chi ce l'ha già non crea un to do nuovo).
 export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) {
