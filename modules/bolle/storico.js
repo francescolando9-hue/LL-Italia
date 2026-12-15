@@ -7,6 +7,7 @@ import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere }
 import { fraseFaseDaRivedere } from '../../core/errori.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
+import { sostitutaDi, riquadroGiaCorretta } from './correzione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 
 // Lo storico vuoto si rilegge dal server da solo una volta per apertura
@@ -372,7 +373,12 @@ async function mostraBolla(indice) {
 
   // Se la foto a piena risoluzione è ancora sul dispositivo si mostra quella,
   // altrimenti la miniatura conservata nello storico.
-  const record = (await coda.elenca()).find(r => r.id === idClient && r.foto);
+  const inCoda = await coda.elenca();
+  const record = inCoda.find(r => r.id === idClient && r.foto);
+  // Già corretta (dalla 0.66.5): niente «Correggi», e si dice da quale bolla è
+  // sostituita. Si guarda nello storico e nella coda: una correzione appena
+  // mandata è in coda prima di arrivare nello storico.
+  const sostituta = sostitutaDi(riga, [...righe, ...inCoda]);
   const immagine = record ? record.foto : await coda.leggiMiniatura(idClient);
   if (mia !== aperturaInCorso) return;
   if (!immagine) {
@@ -384,15 +390,16 @@ async function mostraBolla(indice) {
         ${riga.dalServer
           ? 'Bolla riletta dal server: la foto non è su questo telefono. L\'originale resta nella raccolta del magazzino; senza la foto non si può correggere da qui.'
           : 'Questa foto non è più sul dispositivo: l\'originale resta nella raccolta del magazzino.'}
-      </p>`;
+      </p>
+      ${sostituta ? riquadroGiaCorretta(sostituta) : ''}`;
     return;
   }
   const url = URL.createObjectURL(immagine);
   urlAperti.push(url);
   contenuto.innerHTML = `<img src="${url}" alt="Bolla inviata">
     ${record ? '' : '<p class="bolle-visore-messaggio">Anteprima ridotta conservata sul telefono.</p>'}
-    ${record ? riquadroCorrezione(riga) : ''}`;
-  if (record) collegaCorrezione(record, riga);
+    ${sostituta ? riquadroGiaCorretta(sostituta) : record ? riquadroCorrezione(riga) : ''}`;
+  if (record && !sostituta) collegaCorrezione(record, riga);
 }
 
 // La testa del visore: la riga della bolla, la posizione nell'elenco e, ai
@@ -528,9 +535,13 @@ function collegaCorrezione(record, riga) {
   const riquadro = radice.querySelector('#riquadro-correzione');
   if (!riquadro) return;
   const pulsante = riquadro.querySelector('#rimanda');
+  // Mandata la correzione, il riquadro non riparte (dalla 0.66.5): fino alla
+  // 0.66.4 cambiando di nuovo un menù il pulsante si riaccendeva, e la stessa
+  // bolla partiva corretta una seconda volta.
+  let mandata = false;
   const aggiorna = () => {
     const l = letturaCorrezione(riquadro, riga);
-    pulsante.disabled = !l.pronta;
+    pulsante.disabled = mandata || !l.pronta;
     riquadro.querySelector('#spiegazione-correzione').textContent = rigaCorrezione(l);
     return l;
   };
@@ -539,7 +550,7 @@ function collegaCorrezione(record, riga) {
   aggiorna();
   pulsante.addEventListener('click', async () => {
     const l = aggiorna();
-    if (!l.pronta) return;
+    if (mandata || !l.pronta) return;
     const esito = riquadro.querySelector('#esito-correzione');
     const conferma = window.confirm(
       `${domandaCorrezione(l)}\n\n`
@@ -559,6 +570,8 @@ function collegaCorrezione(record, riga) {
       // La pagina corretta resta la stessa pagina della stessa bolla:
       // altrimenti correggere il cantiere spezzerebbe una bolla di più pagine.
       await coda.confermaSingola(nuova.id, l.cantiere, impostazioniApp.firma || record.autore, riga, l.fase);
+      mandata = true;
+      for (const menu of riquadro.querySelectorAll('select')) menu.disabled = true;
       coda.incrementaScattate(1);
       invio.avvia();
       esito.textContent = `In coda per ${l.cantiere}: la trovi nella coda invii, dove diventa verde a consegna avvenuta.`

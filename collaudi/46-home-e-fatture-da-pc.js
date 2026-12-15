@@ -296,14 +296,16 @@ module.exports = {
         await t.contesto.close();
       }
 
-      registro.titolo('Telefono 390: le stesse aree, sopra le tessere');
+      // Dalla 0.66.5 (Francesco, 15/12/2026) al telefono «Solo i moduli, a tessere».
+      registro.titolo('Telefono 390: solo le tessere, nessuna scheda d\'area');
       {
         const t = await apri(browser, app, { larghezza: 390, altezza: 844, telefono: true });
         chiudi.push(t);
         await t.pagina.goto(app.indirizzo + '/index.html#/home');
-        await t.pagina.waitForSelector('#tocca-a-te');
-        const v = await t.pagina.evaluate(() => ({ tessere: document.querySelectorAll('.griglia-moduli .tessera').length, aperte: document.querySelectorAll('#aperte-nei-cantieri').length, niente: document.querySelectorAll('#tocca-a-te-vuoto').length }));
-        registro.controlla('390: le tessere ci sono e, sopra, la scheda «Segnalazioni» con «Aperte nei tuoi cantieri»', v.tessere >= 3 && v.aperte === 1 && v.niente === 0, JSON.stringify(v));
+        await t.pagina.waitForSelector('.griglia-moduli');
+        await t.pagina.waitForTimeout(800);
+        const v = await t.pagina.evaluate(() => ({ tessere: document.querySelectorAll('.griglia-moduli .tessera').length, aree: document.querySelectorAll('.home-aree, .area-scheda, #aperte-nei-cantieri, #tocca-a-te, #tocca-a-te-vuoto').length }));
+        registro.controlla('390: le tessere ci sono, e nessuna scheda d\'area né riquadro sopra', v.tessere >= 3 && v.aree === 0, JSON.stringify(v));
         errori.push(...t.errori);
         await t.contesto.close();
       }

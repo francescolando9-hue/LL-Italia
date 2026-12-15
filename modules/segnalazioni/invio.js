@@ -40,7 +40,7 @@ export const RIFIUTI_DEFINITIVI = {
   operatore_non_ammesso: 'Non accettato: non puoi aprire o riaprire segnalazioni. Chiedi a Francesco.',
   // Dalla 0.62.0: da un dispositivo registrato il destinatario lo controlla il
   // server sulle persone del gestionale.
-  chiusura_non_ammessa: 'Non chiusa: la chiude solo un supervisore. Usa «Lavoro finito».',
+  chiusura_non_ammessa: 'Non chiusa: la chiude solo un supervisore. Passala a chi può chiudere.',
   destinatario_non_ammesso: 'Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.',
   // Lo decide il telefono, non il server: la foto di un'apertura rifiutata non
   // parte, perché cercherebbe per sempre una segnalazione che non c'è.
@@ -367,7 +367,7 @@ export function leggiElenco() {
 // dispositivi non registrati. L'ultimo elenco letto resta sul dispositivo, così
 // il menù c'è anche senza rete.
 const CHIAVE_DESTINATARI = 'llitalia.segnalazioni.destinatari';
-// Dalla 0.63.0 (§8): i supervisori, a cui si passa «Lavoro finito». Letti con i
+// Dalla 0.63.0 (§8): i supervisori (dalla 0.66.5 in cima all'elenco di «Passa»; fino alla 0.66.4 il menù di «Lavoro finito»). Letti con i
 // destinatari, salvati accanto.
 const CHIAVE_SUPERVISORI = 'llitalia.segnalazioni.supervisori';
 export function supervisoriSalvati() {

@@ -296,84 +296,12 @@ module.exports = {
     errori.push(...zero.errori);
     await zero.contesto.close();
 
-    registro.titolo('«Tocca a te» con 1 segnalazione');
-    const uno = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0)]);
-    await uno.pagina.goto(app.indirizzo + '/index.html#/home');
-    await uno.pagina.waitForSelector('#tocca-a-te');
-    const r1 = await leggiToccaATe(uno.pagina);
-    registro.dice('riquadro', r1.testo);
-    registro.controlla('«Tocca a te · 1», senza il sottotitolo (H2, testo deciso: lo dicono contatore e pillole)',
-      /(Che toccano|Tocca) a te · 1/.test(r1.testo) && r1.sintesi === '' && !/segnalazione in 1 cantiere/.test(r1.testo), r1.sintesi);
-    registro.controlla('un gruppo MNG con 1, la riga col titolo e «da oggi»',
-      r1.gruppi.length === 1 && r1.gruppi[0].commessa === 'MNG' && r1.gruppi[0].numero === '1'
-      && r1.gruppi[0].righe[0].titolo === 'Maniglia porta finestra' && r1.gruppi[0].righe[0].attesa === 'da oggi'
-      && r1.gruppi[0].righe[0].urgenza === 'normale');
-    registro.controlla('e alloggio 7B nella riga', /alloggio 7B/.test(r1.testo));
-    registro.controlla('sopra le tessere', r1.sopraTessere);
-    // Alternativa A (0.51.0): nessuna ferma, quindi in home c'è solo la riga
-    // «Altre», da 56 px, chiusa, col nome del cantiere.
-    registro.controlla('in home nessuna riga subito a vista, solo «1 segnalazione, nessuna ferma» chiusa, ≥ 56 px, con MNG',
-      r1.subito.righe.length === 0 && r1.subito.altre && /^1 segnalazione, nessuna ferma/.test(r1.subito.altre.testo)
-      && /MNG/.test(r1.subito.altre.testo) && !r1.subito.altre.aperta && r1.subito.altre.altezza >= 56, JSON.stringify(r1.subito));
-    errori.push(...uno.errori);
-    await uno.contesto.close();
-
-    // Decisione di Francesco del 04/12/2026 (19:2x): con solo segnalazioni recenti
-    // la riga dice «N segnalazioni, nessuna ferma»; con almeno una ferma resta
-    // «Altre N segnalazioni».
-    registro.titolo('«Tocca a te» con 4 segnalazioni recenti: «4 segnalazioni, nessuna ferma»');
-    const quattro = await telefonoSegnalazioni(browser, app, [segnalazione('MNG', '7B', 'Maniglia porta finestra', 0), segnalazione('SNZ2.1', '2A', 'Rubinetto cucina', 1),
-      segnalazione('MAR', '1B', 'Presa salone', 0), segnalazione('MAR', '3C', 'Crepa intonaco bagno', 2)]);
-    await quattro.pagina.goto(app.indirizzo + '/index.html#/home');
-    await quattro.pagina.waitForSelector('#tocca-a-te');
-    const r4 = await leggiToccaATe(quattro.pagina);
-    registro.controlla('la riga dice «4 segnalazioni, nessuna ferma», chiusa, senza «Altre»',
-      r4.subito.righe.length === 0 && r4.subito.altre && /^4 segnalazioni, nessuna ferma/.test(r4.subito.altre.testo) && !/Altre/.test(r4.subito.altre.testo) && !r4.subito.altre.aperta, JSON.stringify(r4.subito));
-    // Terzo controllo del Designer (04/12/2026): la frase non si spezza, le sigle
-    // non si spezzano (se non entrano accanto alla frase vanno intere sotto, in
-    // app-testo-2), la freccia › resta a destra sulla prima riga.
-    // leggiToccaATe apre i <details> per leggerli: la freccia ruota di 90° con
-    // una transizione da 0,15 s, e misurarla mentre gira dà una larghezza
-    // diversa a ogni esecuzione (il rosso «6 px» a 360 non era fisso). La riga
-    // si misura come la vede chi entra in home: chiusa, a transizione finita.
-    await quattro.pagina.evaluate(() => { document.querySelector('#tocca-a-te .segn-altre').open = false; });
-    for (const larghezza of [390, 360]) {
-      await quattro.pagina.setViewportSize({ width: larghezza, height: 800 });
-      await quattro.pagina.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
-      const g = await quattro.pagina.evaluate(() => {
-        const s = document.querySelector('#tocca-a-te .segn-altre > summary');
-        const t = s.querySelector('.segn-altre-titolo');
-        const righe = el => new Set([...el.getClientRects()].map(x => Math.round(x.top))).size;
-        const rt = t.getBoundingClientRect();
-        const sigle = [...s.querySelectorAll('.segn-sigla')].map(x => {
-          const r = x.getBoundingClientRect();
-          return { testo: x.textContent.trim(), nowrap: getComputedStyle(x).whiteSpace === 'nowrap', righe: righe(x), sotto: r.top >= rt.bottom - 1, mezzoTop: Math.round(r.top + r.height / 2), colore: getComputedStyle(x).color };
-        });
-        const prova = document.createElement('span'); prova.style.color = 'var(--app-testo-2)'; document.body.appendChild(prova);
-        const testo2 = getComputedStyle(prova).color; prova.remove();
-        const rf = s.querySelector('.segn-altre-freccia').getBoundingClientRect();
-        const rs = s.getBoundingClientRect();
-        const rsig = sigle.length ? s.querySelector('.segn-altre-sigle').getBoundingClientRect() : null;
-        return {
-          frase: righe(t), fraseNowrap: getComputedStyle(t).whiteSpace === 'nowrap', alt: Math.round(rt.height), sigle, testo2,
-          freccia: { centro: Math.round(rf.top + rf.height / 2 - rt.top - rt.height / 2), aDestra: Math.round(rs.right - rf.right), sigleASinistra: rsig ? rsig.right <= rf.left + 1 : true },
-          scorre: s.scrollWidth > s.clientWidth + 1, rs: Math.round(rs.width),
-          fraseDentro: rt.right <= rs.right,
-        };
-      });
-      registro.dice(`riga a ${larghezza}`, JSON.stringify(g));
-      registro.controlla(`a ${larghezza} la frase «N segnalazioni, nessuna ferma» sta su una riga sola`, g.frase === 1 && g.fraseNowrap && g.alt <= 48, JSON.stringify(g));
-      registro.controlla(`a ${larghezza} ogni sigla (BOS, CED, DUN1…) sta intera su una riga, in app-testo-2`,
-        g.sigle.length === 3 && g.sigle.every(x => x.righe === 1 && x.nowrap && x.colore === g.testo2), JSON.stringify(g.sigle));
-      registro.controlla(`a ${larghezza} le sigle stanno accanto alla frase o intere sotto, senza uscire dalla riga`,
-        g.sigle.every(x => x.sotto) || g.sigle.every(x => !x.sotto && Math.abs(x.mezzoTop - g.sigle[0].mezzoTop) <= 1), JSON.stringify(g.sigle));
-      registro.controlla(`a ${larghezza} la freccia › sta a destra sulla prima riga (centrata sulla riga della frase, a 8–24 px dal bordo destro)`,
-        Math.abs(g.freccia.centro) <= 2 && g.freccia.aDestra >= 8 && g.freccia.aDestra <= 24 && g.freccia.sigleASinistra && !g.scorre && g.fraseDentro, JSON.stringify(g.freccia));
-    }
-    errori.push(...quattro.errori);
-    await quattro.contesto.close();
-
-    registro.titolo('«Tocca a te» con 5 segnalazioni su 3 cantieri');
+    // Dalla 0.66.5 (Francesco, 15/12/2026: al telefono «Solo i moduli, a
+    // tessere») la Home del telefono non ha più «Tocca a te»: i controlli della
+    // riga «Altre N segnalazioni», delle sigle e delle ferme in Home (0.49.0–
+    // 0.66.4) non hanno più oggetto. Righe, gruppi e attese si controllano
+    // nell'elenco del modulo, qui sotto.
+    registro.titolo('Telefono con 5 segnalazioni su 3 cantieri: la Home ha solo le tessere');
     const elenco = [
       segnalazione('MAR', '2A', 'Rubinetto cucina', 0),
       segnalazione('MNG', '7B', 'Maniglia porta finestra', 1),
@@ -386,28 +314,10 @@ module.exports = {
     const molti = await telefonoSegnalazioni(browser, app, elenco);
     const p = molti.pagina;
     await p.goto(app.indirizzo + '/index.html#/home');
-    await p.waitForSelector('#tocca-a-te');
-    const r5 = await leggiToccaATe(p);
-    registro.dice('riquadro', r5.testo);
-    registro.dice('gruppi', r5.gruppi.map(g => `${g.commessa} (${g.numero}): ${g.righe.map(x => `${x.titolo} [${x.urgenza}, ${x.attesa}]`).join('; ')}`));
-    registro.controlla('«Che toccano a te · 5» (dalla 0.65.0 il titolo non ripete l\'area)', /(Che toccano|Tocca) a te · 5/.test(r5.testo));
-    registro.controlla('H2: nessun sottotitolo «N segnalazioni in N cantieri…» nel riquadro',
-      r5.sintesi === '' && !/segnalazioni in 3 cantieri/.test(r5.testo), r5.sintesi);
-    // Home, alternativa A (0.51.0): subito le ferme — ambra o rossa — al massimo
-    // tre; le altre sotto «Altre N segnalazioni» con le sigle.
-    registro.controlla('in home subito a vista le due ferme, nell’ordine: «Scarico doccia lento» (ferma) e «Crepa intonaco bagno» (attenzione)',
-      r5.subito.righe.map(x => `${x.titolo}|${x.urgenza}`).join(',') === 'Scarico doccia lento|ferma,Crepa intonaco bagno|attenzione',
-      JSON.stringify(r5.subito.righe));
-    registro.controlla('e una riga «Altre 3 segnalazioni» da 56 px, chiusa, con le sigle MNG e MAR',
-      r5.subito.altre && /Altre 3 segnalazioni/.test(r5.subito.altre.testo) && /MNG/.test(r5.subito.altre.testo) && /MAR/.test(r5.subito.altre.testo)
-      && !r5.subito.altre.aperta && r5.subito.altre.altezza >= 56, JSON.stringify(r5.subito.altre));
-    registro.controlla('aperta la riga, in home ci sono tutte e cinque le righe (3 normali sotto «Altre»)',
-      r5.gruppi.flatMap(g => g.righe).length === 5, String(r5.gruppi.flatMap(g => g.righe).length));
-    registro.controlla('né quella di un altro né la chiusa', !/Di un altro|Già chiusa/.test(r5.testo));
-    registro.controlla('nessun numero di segnalazione', !/n\.\s*\d/.test(r5.testo));
-    registro.controlla('nessun pulsante nel riquadro: il colore pieno resta della barra', r5.pulsanti === 0);
-    const basse = r5.gruppi.flatMap(g => g.righe).filter(x => x.altezza < 56);
-    registro.controlla('ogni riga è alta almeno 56 px', basse.length === 0, basse.map(x => `${x.titolo} ${x.altezza}`).join(', '));
+    await p.waitForSelector('.griglia-moduli');
+    await p.waitForTimeout(500);
+    registro.controlla('nessun «Tocca a te» e nessuna scheda d\'area nella Home del telefono',
+      (await p.$$('#tocca-a-te')).length === 0 && (await p.$$('.home-aree, .in-cima')).length === 0);
 
     registro.titolo('Soglie dell’attesa ai bordi, e un passo in invio');
     const soglie = await p.evaluate(async date => {
@@ -443,6 +353,10 @@ module.exports = {
       rm.gruppi[2].righe.map(x => `${x.attesa}|${x.urgenza}`).join(',') === 'da 2 giorni|normale,da oggi|normale');
     const nelModulo = await p.$$eval('.segn-tocca a.segn-riga', a => a.length);
     registro.controlla('5 righe anche nel modulo', nelModulo === 5, String(nelModulo));
+    registro.controlla('né quella di un altro né la chiusa', !/Di un altro|Già chiusa/.test(rm.testo));
+    registro.controlla('nessun numero di segnalazione nelle righe', !/n\.\s*\d/.test(rm.testo));
+    const basse = rm.gruppi.flatMap(g => g.righe).filter(x => x.altezza < 56);
+    registro.controlla('ogni riga è alta almeno 56 px', basse.length === 0, basse.map(x => `${x.titolo} ${x.altezza}`).join(', '));
     await p.goto(app.indirizzo + '/index.html#/segnalazioni/cantiere?c=MNG');
     await p.waitForSelector('#pc-gruppi');
     const meta = await p.$$eval('#pc-gruppi .segn-meta', t => t.map(x => x.textContent.replace(/\s+/g, ' ').trim()));

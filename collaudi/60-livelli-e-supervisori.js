@@ -20,10 +20,11 @@
 //     del 14/12/2026 (il suo nome è nell'elenco di «Passa»): resta a lui, la
 //     data è sul server, nella scheda («Intervento previsto») e nell'elenco
 //     («intervento previsto il 14/12/2026»);
-//  4  chi non supervisiona non ha «Risolto, chiudi» ma «Lavoro finito»; una
+//  4  chi non supervisiona non ha «Risolto, chiudi», solo «Passa»; una
 //     chiusura diretta e firmata è rifiutata dal server (403
-//     chiusura_non_ammessa); «Lavoro finito» passa al supervisore e toglie la
-//     data; il supervisore chiude;
+//     chiusura_non_ammessa); dalla 0.66.5 «Lavoro finito» non c'è più: si passa
+//     al supervisore con lo stesso «Passa», che lo trova in cima all'elenco
+//     (lui può chiudere); il supervisore chiude;
 //  5  0 errori in console oltre al 403 voluto.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -210,22 +211,23 @@ module.exports = {
     registro.controlla('nella scheda «Intervento previsto: 14/12/2026»', dato === 'Intervento previsto: 14/12/2026', dato);
 
     // --- 4 Chiusura solo ai supervisori ------------------------------------------
-    registro.titolo('4 Chi non supervisiona: niente «Risolto, chiudi», il server rifiuta, «Lavoro finito» al supervisore');
-    const comandi = await u.evaluate(() => ({ chiudi: Boolean(document.querySelector('#chiudi')), finito: (document.querySelector('#finito') || {}).textContent || '' }));
-    registro.controlla('Operaio Uno: «Lavoro finito» al posto di «Risolto, chiudi»', !comandi.chiudi && comandi.finito.trim() === 'Lavoro finito', JSON.stringify(comandi));
+    registro.titolo('4 Chi non supervisiona: niente «Risolto, chiudi», il server rifiuta, «Passa» al supervisore');
+    const comandi = await u.evaluate(() => ({ chiudi: Boolean(document.querySelector('#chiudi')), finito: Boolean(document.querySelector('#finito')), passa: Boolean(document.querySelector('#passa')) }));
+    registro.controlla('Operaio Uno: solo «Passa», niente «Risolto, chiudi» né «Lavoro finito»', !comandi.chiudi && !comandi.finito && comandi.passa, JSON.stringify(comandi));
     const tentata = await passoFirmato(u, { azione: 'chiusura', idClient: 'cli-7b-chiude-uno', idSegnalazione: SEG, operatore: 'Operaio Uno' });
     registro.controlla('chiusura diretta e firmata di Operaio Uno: 403 chiusura_non_ammessa, resta aperta',
       tentata.stato === 403 && tentata.esito === 'chiusura_non_ammessa' && riga7b().Stato !== 'Chiusa', JSON.stringify(tentata));
-    await u.click('#finito');
-    const errore = (await u.innerText('#errore-azione').catch(() => '')).trim();
-    registro.controlla('«Lavoro finito» senza scegliere: «Scegli chi lo controlla.»', errore === 'Scegli chi lo controlla.', errore);
-    await u.selectOption('#a-supervisore', 'Capo Prova');
-    await u.click('#finito');
+    const gruppi = await u.$$eval('#a-passa optgroup', l => l.map(g => ({ g: g.label, n: [...g.querySelectorAll('option')].map(o => o.value) })));
+    registro.controlla('nell\'elenco di «Passa» il supervisore sta in cima, fra i responsabili',
+      gruppi.length === 2 && gruppi[0].g === 'Responsabili · possono chiudere' && gruppi[0].n.includes('Capo Prova') && !gruppi[1].n.includes('Capo Prova'), JSON.stringify(gruppi));
+    await u.selectOption('#a-passa', 'Capo Prova');
+    await u.fill('#a-data-prevista', '');
+    await u.click('#passa');
     await u.waitForSelector('.conferma-fatto, [role="status"]', { timeout: 5000 }).catch(() => {});
-    const conferma = (await u.innerText('body')).match(/Passata a Capo Prova da controllare\./);
-    registro.controlla('conferma «Passata a Capo Prova da controllare.»', Boolean(conferma));
+    const conferma = (await u.innerText('body')).match(/Passata a Capo Prova\./);
+    registro.controlla('conferma «Passata a Capo Prova.»', Boolean(conferma));
     const alCapo = await attendi(() => riga7b().ToccaA === 'Capo Prova', 30000);
-    registro.controlla('sul server tocca al supervisore e la data prevista è tolta', alCapo && !riga7b().DataPrevista, JSON.stringify({ tocca: riga7b().ToccaA, data: riga7b().DataPrevista }));
+    registro.controlla('sul server tocca al supervisore, senza data prevista', alCapo && !riga7b().DataPrevista, JSON.stringify({ tocca: riga7b().ToccaA, data: riga7b().DataPrevista }));
     const chiusa = await passoFirmato(c, { azione: 'chiusura', idClient: 'cli-7b-chiude-capo', idSegnalazione: SEG, operatore: 'Capo Prova' });
     registro.controlla('il supervisore chiude: 200, chiusa', chiusa.stato === 200 && riga7b().Stato === 'Chiusa', JSON.stringify(chiusa));
 

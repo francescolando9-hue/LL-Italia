@@ -263,7 +263,6 @@
 .home-fuori-area > .in-cima > section, .home-aree .home-niente > section { margin: 0 0 24px; }
 .home-aree .home-pc-vuota { display: none; margin: 8px 4px; }
 .home-aree.senza-niente .home-pc-vuota { display: block; }
-.home-aree-telefono { margin-bottom: 8px; }
 .area-scheda {
   margin: 0 0 24px;
   background: var(--app-scheda);
