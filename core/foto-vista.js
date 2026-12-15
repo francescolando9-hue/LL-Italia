@@ -167,9 +167,9 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
   velo.setAttribute('aria-modal', 'true');
   velo.innerHTML = `
     <div class="segn-intera-barra">
-      <button class="btn btn-primario" type="button" id="intera-indietro">Indietro</button>
       <span class="segn-intera-titolo" id="intera-titolo"></span>
       <span class="segn-intera-posizione" id="intera-posizione" aria-live="polite"></span>
+      <button class="segn-intera-chiudi" type="button" id="intera-chiudi" aria-label="Chiudi">&#10005;</button>
     </div>
     <div class="segn-intera-corpo" id="intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>
     ${lista.length > 1 ? FRECCE : ''}`;
@@ -178,7 +178,7 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
   const questa = { velo, url: null, scollega: [], lista, i: Math.min(Math.max(indice, 0), lista.length - 1), didascalia, giro: 0 };
   intera = questa;
   history.pushState({ segnIntera: true }, '');
-  velo.querySelector('#intera-indietro').addEventListener('click', () => {
+  velo.querySelector('#intera-chiudi').addEventListener('click', () => {
     if (history.state && history.state.segnIntera) history.back(); else chiudiIntera();
   });
 

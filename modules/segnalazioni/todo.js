@@ -64,11 +64,11 @@ export function todoDelPasso(commessa, destinatario) {
 // `azione`: apertura, passaggio, riapertura, chiusura. `toccaA`: chi ha la
 // segnalazione adesso (il passaggio a chi ce l'ha già non crea un to do nuovo).
 export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) {
-  if (azione === 'chiusura') return { nasce: false, caso: 'chiusura', frase: 'Chiudere non crea un to do.' };
+  if (azione === 'chiusura') return { nasce: false, caso: 'chiusura', frase: 'Se la chiudi, nessun to do.' };
   if (!commessa) return { nasce: false, caso: 'manca_cantiere', frase: 'Scegli il cantiere: dal cantiere dipende se nasce un to do.' };
   if (!destinatario) return { nasce: false, caso: 'manca_destinatario', frase: '' };
   if (NON_PERSONE.includes(destinatario)) {
-    return { nasce: false, caso: 'riunione', frase: 'Non crea un to do: tocca alla Riunione, che non ne riceve.' };
+    return { nasce: false, caso: 'riunione', frase: 'Nessun to do: tocca alla Riunione, che non ne riceve.' };
   }
   const motivo = todoNonPrevisto(commessa);
   if (motivo) {
@@ -76,17 +76,17 @@ export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) 
       nasce: false,
       caso: motivo === 'commessa_senza_piano' ? 'senza_piano' : 'fuori_elenco',
       frase: motivo === 'commessa_senza_piano'
-        ? `Non crea un to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`
-        : `Non crea un to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un piano dei lavori.`,
+        ? `Nessun to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`
+        : `Nessun to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un piano dei lavori.`,
     };
   }
   if (azione === 'passaggio' && destinatario === toccaA) {
-    return { nasce: false, caso: 'ripasso', frase: `Non crea un to do nuovo: ce l'ha già ${destinatario}.` };
+    return { nasce: false, caso: 'ripasso', frase: `Nessun to do nuovo: ce l'ha già ${destinatario}.` };
   }
   const { perConto: aNomeDi } = assegnatarioDi(destinatario);
   return aNomeDi
-    ? { nasce: true, caso: 'per_conto', frase: `Crea un to do a nome di ${destinatario}, senza scadenza: lo riceve Paolo Sanzarello.` }
-    : { nasce: true, caso: 'nasce', frase: `Crea un to do per ${destinatario}, senza scadenza.` };
+    ? { nasce: true, caso: 'per_conto', frase: `Nasce un to do a nome di ${destinatario}, senza scadenza: lo riceve Paolo Sanzarello.` }
+    : { nasce: true, caso: 'nasce', frase: `Nasce un to do per ${destinatario}, senza scadenza.` };
 }
 
 // Dopo il tocco, i momenti del to do con le loro parole: una fonte sola per la

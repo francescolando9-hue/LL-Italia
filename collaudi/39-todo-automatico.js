@@ -125,7 +125,7 @@ module.exports = {
     const testoApertura = await testoIn('form');
     registro.controlla('nel modulo di apertura nessun campo del to do', campiApertura.length === 0, campiApertura.join(', ') || 'nessuno');
     // Dalla 0.66.6 (Francesco, 15/12/2026) il modulo DICE se nasce un to do: resta automatico, ma non è più muto.
-    registro.controlla('e una riga dice che crea un to do per chi apre (nessun «Entro il»)', /Crea un to do per Paolo Sanzarello, senza scadenza/.test(testoApertura) && !/entro il/i.test(testoApertura), testoApertura.slice(0, 0));
+    registro.controlla('e una riga dice che crea un to do per chi apre (nessun «Entro il»)', /Nasce un to do per Paolo Sanzarello, senza scadenza/.test(testoApertura) && !/entro il/i.test(testoApertura), testoApertura.slice(0, 0));
     await p.$eval('#passa-a', e => e.scrollIntoView({ block: 'center' }));
     await schermata(p, '01-apertura-senza-to-do-a-vista');
     await p.click('#invia-segnalazione');
@@ -231,17 +231,17 @@ module.exports = {
     await apri('TN1', 'Lampione del cortile spento');
     const campiTn1 = await campiTodoIn('form');
     registro.controlla('TN1, apertura: nessun campo, e una riga dice che non crea un to do',
-      campiTn1.length === 0 && /Non crea un to do: .*TN1.* non ha ancora un piano dei lavori/.test(await testoIn('form')), campiTn1.join(', ') || 'nessuno');
+      campiTn1.length === 0 && /Nessun to do: .*TN1.* non ha ancora un piano dei lavori/.test(await testoIn('form')), campiTn1.join(', ') || 'nessuno');
     await p.click('#invia-segnalazione');
     await attendiArchivio(() => segnalazione('Lampione del cortile spento'), 'TN1 arrivata');
     const tn1 = segnalazione('Lampione del cortile spento');
     await passa(tn1.IdSegnalazione, 'Domenico Caminiti');
-    registro.controlla('TN1, passaggio: la riga dice che non crea un to do', /Non crea un to do: .*TN1/.test(await testoIn('#segn-azioni')));
+    registro.controlla('TN1, passaggio: la riga dice che non crea un to do', /Nessun to do: .*TN1/.test(await testoIn('#segn-azioni')));
     await p.click('#passa');
     await attendiArchivio(() => tn1.ToccaA === 'Domenico Caminiti', 'TN1 passata');
     await chiudi(tn1.IdSegnalazione);
     await riapri(tn1.IdSegnalazione);
-    registro.controlla('TN1, riapertura: la riga dice che non crea un to do', /Non crea un to do: .*TN1/.test(await testoIn('#segn-riapri')));
+    registro.controlla('TN1, riapertura: la riga dice che non crea un to do', /Nessun to do: .*TN1/.test(await testoIn('#segn-riapri')));
     await p.click('#riapri');
     await attendiArchivio(() => tn1.Stato === 'Aperta', 'TN1 riaperta');
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni`);

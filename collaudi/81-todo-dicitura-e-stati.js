@@ -7,14 +7,14 @@
 //  1. `previsioneTodo` e `todoDelPasso` dicono la stessa cosa su tutte le
 //     combinazioni: 8 cantieri × 5 destinatari × 3 passi × 2 «a chi tocca» =
 //     240 casi, 0 differenze; il passaggio a chi ce l'ha già non crea un to do.
-//  2. Apertura su MAR: prima di premere la riga «Crea un to do per Paolo
+//  2. Apertura su MAR: prima di premere la riga «Nasce un to do per Paolo
 //     Sanzarello, senza scadenza.»; con «Enzo Santovito» (senza indirizzo)
 //     «a nome di Enzo Santovito: lo riceve Paolo Sanzarello»; con la Riunione
 //     «tocca alla Riunione»; con TN1 «non ha ancora un piano dei lavori»;
 //     senza cantiere «Scegli il cantiere». Nessun campo del to do.
-//  3. Scheda su MAR: «Passa» a Domenico → «Crea un to do per Domenico
-//     Caminiti» + «Chiudere non crea un to do.»; a chi ce l'ha già → «ce l'ha
-//     già»; «Riapri» → «Crea un to do per Paolo Sanzarello».
+//  3. Scheda su MAR: «Passa» a Domenico → «Nasce un to do per Domenico
+//     Caminiti» + «Se la chiudi, nessun to do.»; a chi ce l'ha già → «ce l'ha
+//     già»; «Riapri» → «Nasce un to do per Paolo Sanzarello».
 //  4. Senza rete: il to do è in coda e la scheda dice «In attesa di invio:
 //     parte con il passo»; col ritorno della rete la riga `Task` c'è e la
 //     scheda dice «Creato, in arrivo in Planner».
@@ -86,8 +86,8 @@ module.exports = {
               const atteso = ripasso ? false : Boolean(m.todoDelPasso(commessa, destinatario));
               const p = m.previsioneTodo({ azione, commessa, destinatario, toccaA });
               if (destinatario && p.nasce !== atteso) differenze.push(`${commessa}/${destinatario}/${azione}/${toccaA}`);
-              if (p.nasce === false && destinatario && !/^(Non crea|Chiudere)/.test(p.frase)) differenze.push(`frase ${commessa}/${destinatario}/${azione}`);
-              if (p.nasce === true && !/^Crea un to do/.test(p.frase)) differenze.push(`frase nasce ${commessa}/${destinatario}/${azione}`);
+              if (p.nasce === false && destinatario && !/^(Nessun to do|Se la chiudi)/.test(p.frase)) differenze.push(`frase ${commessa}/${destinatario}/${azione}`);
+              if (p.nasce === true && !/^Nasce un to do/.test(p.frase)) differenze.push(`frase nasce ${commessa}/${destinatario}/${azione}`);
             }
           }
         }
@@ -139,21 +139,21 @@ module.exports = {
     await p.waitForSelector('#todo-previsto');
     registro.controlla('senza cantiere: «Scegli il cantiere»', /^Scegli il cantiere/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
     await apri('MAR', 'Scarico della doccia lento');
-    registro.controlla('MAR, la tengo io: «Crea un to do per Paolo Sanzarello, senza scadenza.»', (await riga('#todo-previsto')) === 'Crea un to do per Paolo Sanzarello, senza scadenza.', await riga('#todo-previsto'));
+    registro.controlla('MAR, la tengo io: «Nasce un to do per Paolo Sanzarello, senza scadenza.»', (await riga('#todo-previsto')) === 'Nasce un to do per Paolo Sanzarello, senza scadenza.', await riga('#todo-previsto'));
     await p.selectOption('#passa-a', 'Domenico Caminiti');
-    registro.controlla('passa a Domenico: la riga cambia', (await riga('#todo-previsto')) === 'Crea un to do per Domenico Caminiti, senza scadenza.', await riga('#todo-previsto'));
+    registro.controlla('passa a Domenico: la riga cambia', (await riga('#todo-previsto')) === 'Nasce un to do per Domenico Caminiti, senza scadenza.', await riga('#todo-previsto'));
     await p.selectOption('#passa-a', 'Enzo Santovito');
     registro.controlla('passa a chi non ha un indirizzo: «a nome di … lo riceve Paolo Sanzarello»', /a nome di Enzo Santovito.*lo riceve Paolo Sanzarello/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
     const haRiunione = await p.$('#passa-a option[value="Riunione"]');
     if (haRiunione) {
       await p.selectOption('#passa-a', 'Riunione');
-      registro.controlla('passa alla Riunione: «tocca alla Riunione»', /Non crea un to do: tocca alla Riunione/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
+      registro.controlla('passa alla Riunione: «tocca alla Riunione»', /Nessun to do: tocca alla Riunione/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
     } else {
       registro.dice('Riunione', 'non è fra le scelte di «Deve passare»: il caso resta provato dal confronto delle 240 combinazioni');
     }
     await p.selectOption('#passa-a', '');
     await p.selectOption('#commessa', 'TN1');
-    registro.controlla('TN1: «non ha ancora un piano dei lavori»', /Non crea un to do: .*TN1.* non ha ancora un piano dei lavori/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
+    registro.controlla('TN1: «non ha ancora un piano dei lavori»', /Nessun to do: .*TN1.* non ha ancora un piano dei lavori/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
     const campi = await p.$$eval('form :is([id$="crea-todo"], [id$="entro"]:not([data-entro]), .segn-todo-scelta)', l => l.length);
     registro.controlla('nessun campo del to do nel modulo (resta automatico)', campi === 0, String(campi));
 
@@ -180,10 +180,10 @@ module.exports = {
     registro.controlla('prima di scegliere chi: nessuna frase del to do', (await riga('#a-todo-previsto')) === '', await riga('#a-todo-previsto'));
     await p.selectOption('#a-passa', 'Domenico Caminiti');
     const dettaglio = await riga('#a-todo-previsto');
-    registro.controlla('Passa a Domenico: crea il to do; chiudere non lo crea', /Crea un to do per Domenico Caminiti, senza scadenza\. Chiudere non crea un to do\./.test(dettaglio), dettaglio);
+    registro.controlla('Passa a Domenico: crea il to do; chiudere non lo crea', /Nasce un to do per Domenico Caminiti, senza scadenza\. Se la chiudi, nessun to do\./.test(dettaglio), dettaglio);
     await schermata(p, 'scheda-passa');
     await p.selectOption('#a-passa', 'Paolo Sanzarello');
-    registro.controlla('Passa a chi ce l\'ha già (Paolo): «ce l\'ha già»', /Non crea un to do nuovo: ce l'ha già Paolo Sanzarello/.test(await riga('#a-todo-previsto')), await riga('#a-todo-previsto'));
+    registro.controlla('Passa a chi ce l\'ha già (Paolo): «ce l\'ha già»', /Nessun to do nuovo: ce l'ha già Paolo Sanzarello/.test(await riga('#a-todo-previsto')), await riga('#a-todo-previsto'));
     await p.selectOption('#a-passa', 'Domenico Caminiti');
     await p.fill('#a-testo', 'Passa a Domenico');
     await p.click('#passa');
@@ -199,7 +199,7 @@ module.exports = {
     const todoScheda = await riga('#segn-todo-righe');
     registro.controlla('la scheda legge le righe `Task`: «Creato, in arrivo in Planner» (Pending)', /Creato, in arrivo in Planner/.test(todoScheda) && !/In attesa di invio/.test(todoScheda), todoScheda.slice(0, 200));
     await p.selectOption('#a-passa', 'Domenico Caminiti');
-    registro.controlla('ripasso a chi ce l\'ha già (Domenico): niente to do nuovo', /Non crea un to do nuovo: ce l'ha già Domenico Caminiti/.test(await riga('#a-todo-previsto')), await riga('#a-todo-previsto'));
+    registro.controlla('ripasso a chi ce l\'ha già (Domenico): niente to do nuovo', /Nessun to do nuovo: ce l'ha già Domenico Caminiti/.test(await riga('#a-todo-previsto')), await riga('#a-todo-previsto'));
 
     // --- Riapri ------------------------------------------------------------------------
     await p.fill('#a-testo', 'Sistemato');
@@ -207,7 +207,7 @@ module.exports = {
     await attendiArchivio(() => segn.Stato === 'Chiusa', 'chiusa');
     await scheda(segn.IdSegnalazione);
     await p.waitForSelector('#riapri');
-    registro.controlla('Riapri, la tengo io: «Crea un to do per Paolo Sanzarello»', /Crea un to do per Paolo Sanzarello, senza scadenza/.test(await riga('#r-todo-previsto')), await riga('#r-todo-previsto'));
+    registro.controlla('Riapri, la tengo io: «Nasce un to do per Paolo Sanzarello»', /Nasce un to do per Paolo Sanzarello, senza scadenza/.test(await riga('#r-todo-previsto')), await riga('#r-todo-previsto'));
 
     // --- 4. Senza rete: il to do in coda -----------------------------------------------
     registro.titolo('Senza rete: il to do aspetta, e la scheda lo dice');
@@ -229,6 +229,13 @@ module.exports = {
     const localiVisti = await riga('#segn-todo-righe');
     registro.controlla('la scheda della segnalazione ancora sul telefono mostra il to do «In attesa di invio»', /To do per Paolo Sanzarello/.test(localiVisti) && /In attesa di invio: parte con il passo/.test(localiVisti), localiVisti);
     await schermata(p, 'scheda-todo-in-attesa');
+    await p.emulateMedia({ colorScheme: 'dark' });
+    await schermata(p, 'scheda-todo-in-attesa-scuro');
+    await p.setViewportSize({ width: 1536, height: 900 });
+    await schermata(p, 'scheda-todo-in-attesa-1536-scuro');
+    await p.emulateMedia({ colorScheme: 'light' });
+    await schermata(p, 'scheda-todo-in-attesa-1536');
+    await p.setViewportSize({ width: 390, height: 844 });
     await contesto.setOffline(false);
     await attendiArchivio(() => righeTask().length === 3, 'to do partito al ritorno della rete');
     await scheda(idLocale);
@@ -243,6 +250,9 @@ module.exports = {
       const sfora = await p.$eval('#todo-previsto', e => e.scrollWidth > e.clientWidth + 1);
       registro.controlla(`a ${larghezza} px la riga del to do non esce dalla pagina`, !sfora && (await riga('#todo-previsto')) !== '', await riga('#todo-previsto'));
       await schermata(p, `apertura-${larghezza}`);
+      await p.emulateMedia({ colorScheme: 'dark' });
+      await schermata(p, `apertura-${larghezza}-scuro`);
+      await p.emulateMedia({ colorScheme: 'light' });
     }
 
     const veri = errori.filter(e => !/Failed to load resource|net::/.test(e));

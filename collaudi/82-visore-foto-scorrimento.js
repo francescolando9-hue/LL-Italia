@@ -236,6 +236,8 @@ module.exports = {
     const frecce = await p.$$eval('.segn-intera-freccia', l => l.map(e => ({ d: getComputedStyle(e).display, spenta: e.disabled, w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })));
     registro.controlla('le due frecce si vedono, almeno 44 × 44 px', frecce.length === 2 && frecce.every(f => f.d !== 'none' && f.w >= 44 && f.h >= 44), JSON.stringify(frecce));
     registro.controlla('alla prima «foto prima» è spenta, «foto dopo» no', frecce[0].spenta === true && frecce[1].spenta === false, JSON.stringify(frecce));
+    const chiudi = await p.$eval('#intera-chiudi', e => { const r = e.getBoundingClientRect(); const pos = document.querySelector('#intera-posizione').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), destra: Math.round(innerWidth - r.right), dopoPosizione: r.left >= pos.right, tonda: getComputedStyle(e).borderRadius }; });
+    registro.controlla('la ✕ è tonda, 56 × 56, in alto a destra, dopo «N di M»', chiudi.w === 56 && chiudi.h === 56 && chiudi.destra <= 16 && chiudi.dopoPosizione && chiudi.tonda === '50%', JSON.stringify(chiudi));
     await schermata(p, 'visore-1536-chiaro');
     await p.click('#intera-dopo');
     await attendiFoto();
@@ -243,15 +245,15 @@ module.exports = {
     for (let i = 0; i < 3; i += 1) { await p.click('#intera-dopo'); await p.waitForTimeout(150); }
     const ultime = await p.$$eval('.segn-intera-freccia', l => l.map(e => e.disabled));
     registro.controlla('all\'ultima «foto dopo» è spenta e la posizione è «5 di 5»', ultime[1] === true && ultime[0] === false && (await posizione()) === '5 di 5', `${await posizione()} · ${ultime}`);
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
-    registro.controlla('«Indietro» chiude il visore e lascia la scheda', (await p.$('#segn-titolo-scheda')) !== null);
+    registro.controlla('La ✕ chiude il visore e lascia la scheda', (await p.$('#segn-titolo-scheda')) !== null);
     // Il tema scuro, a 1536.
     await p.emulateMedia({ colorScheme: 'dark' });
     await p.click('#segn-griglia button.segn-mini');
     await attendiFoto();
     await schermata(p, 'visore-1536-scuro');
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await p.emulateMedia({ colorScheme: 'light' });
 
     // ---- 3. Una foto sola ----------------------------------------------------------
@@ -265,7 +267,7 @@ module.exports = {
     registro.controlla('nessuna posizione e nessuna freccia', solo.pos === '' && solo.frecce === 0, JSON.stringify(solo));
     await versoSinistra();
     registro.controlla('il gesto non cambia niente e il visore resta aperto', (await p.$('.segn-intera-foto')) !== null);
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
 
     // ---- 4. Ultime foto del cantiere -------------------------------------------------
@@ -280,7 +282,7 @@ module.exports = {
     registro.controlla('quattro gesti: «5 di 5»; un altro non cambia', (await posizione()) === '5 di 5', await posizione());
     await versoSinistra();
     registro.controlla('all\'ultima ci si ferma', (await posizione()) === '5 di 5', await posizione());
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
 
     // ---- 5. Foto ancora da mandare: Bolle, Foto cantiere, Segnalazioni -----------------
@@ -296,7 +298,7 @@ module.exports = {
     await p.waitForTimeout(200);
     await attendiFoto();
     registro.controlla('Bolle: freccia destra «2 di 2»', (await posizione()) === '2 di 2', await posizione());
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
 
     registro.titolo('Foto cantiere: due foto da mandare');
@@ -310,7 +312,7 @@ module.exports = {
     await versoSinistra();
     await attendiFoto();
     registro.controlla('Foto cantiere: gesto «2 di 2»', (await posizione()) === '2 di 2', await posizione());
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
 
     registro.titolo('Segnalazione nuova: due foto scelte, tocco e scorrimento');
@@ -324,7 +326,7 @@ module.exports = {
     await p.keyboard.press('ArrowRight');
     await p.waitForTimeout(200);
     registro.controlla('freccia destra: «2 di 2»', (await posizione()) === '2 di 2', await posizione());
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
 
     // ---- 6. Foto ancora in coda sul telefono -------------------------------------------
@@ -353,6 +355,8 @@ module.exports = {
     await p.waitForSelector('#segn-foto-locali button.segn-mini');
     const locali = await p.$$eval('#segn-foto-locali button.segn-mini img', l => l.length);
     registro.controlla('2 miniature «in invio» nella scheda', locali === 2, String(locali));
+    const fraseLocali = await p.$eval('#segn-foto-locali', e => e.textContent.replace(/\s+/g, ' ').trim());
+    registro.controlla('la frase sopra le miniature: «…in invio: toccane una per vederla.»', /2 foto sono ancora sul telefono, in invio: toccane una per vederla\./.test(fraseLocali), fraseLocali);
     await schermata(p, 'scheda-foto-in-coda-390');
     await p.click('#segn-foto-locali button.segn-mini');
     await attendiFoto('foto in coda aperta');
@@ -360,7 +364,7 @@ module.exports = {
     await versoSinistra();
     await attendiFoto();
     registro.controlla('e si scorre: «2 di 2»', (await posizione()) === '2 di 2', await posizione());
-    await p.click('#intera-indietro');
+    await p.click('#intera-chiudi');
     await aiuto.attendi(p, () => !document.querySelector('.segn-intera'), 'visore chiuso', 10000);
     await contesto.setOffline(false);
 

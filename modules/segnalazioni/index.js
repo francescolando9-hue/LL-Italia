@@ -1229,7 +1229,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
         </div>` : ''}
       ${blobLocali.length > 0 ? `
         <div class="segn-foto-server" id="segn-foto-locali">
-          <p class="tenue">${blobLocali.length === 1 ? '1 foto è ancora sul telefono, in invio' : `${blobLocali.length} foto sono ancora sul telefono, in invio`} · tocca per vederla.</p>
+          <p class="tenue">${blobLocali.length === 1 ? '1 foto è ancora sul telefono, in invio: toccala per vederla.' : `${blobLocali.length} foto sono ancora sul telefono, in invio: toccane una per vederla.`}</p>
           <div class="segn-griglia">${urlFotoLocali.map((u, i) => `<button type="button" class="segn-mini" data-locale="${i}" aria-label="Apri la foto ${i + 1} in invio"><img src="${u}" alt="Foto ${i + 1} in invio"></button>`).join('')}</div>
         </div>` : ''}`;
   const todoHtml = `

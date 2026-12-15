@@ -71,8 +71,20 @@
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
   background: #000;
 }
-.segn-intera-barra .btn { width: auto; flex: none; }
-.segn-intera-titolo { min-width: 0; font-weight: 600; overflow-wrap: anywhere; font-size: 0.95rem; }
+/* La ✕ tonda da 56 in alto a destra, uguale a quella del visore delle Bolle
+   (Designer, 15/12/2026): un solo modo di chiudere una foto. */
+.segn-intera-chiudi {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.segn-intera-titolo { min-width: 0; flex: 1; font-weight: 600; overflow-wrap: anywhere; font-size: 0.95rem; }
 .segn-intera-corpo {
   flex: 1;
   min-height: 0;
@@ -96,7 +108,7 @@ body.segn-intera-aperta { overflow: hidden; }
    frecce a schermo ai lati della foto. Da telefono si scorre col dito e le
    frecce non ci sono (niente comandi in più sopra la foto). La soglia dei 1024
    px è quella di core/schermo.js. */
-.segn-intera-posizione { margin-left: auto; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.segn-intera-posizione { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
 .segn-intera-freccia { display: none; }
 @media (min-width: 1024px) {
   .segn-intera-freccia {
