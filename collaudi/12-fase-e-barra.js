@@ -336,8 +336,12 @@ module.exports = {
       await pagina.$eval('#invia', e => e.disabled));
     const avvisoArchivio = await pagina.$eval('#avviso-invio', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('avviso nella barra', avvisoArchivio);
+    // Dalla 0.66.7 (Percorso 4, proposta 4A; «Sì, tutte le A», Francesco,
+    // 15/12/2026) il motivo dice in una volta tutto ciò che manca, senza la coda
+    // «Sul server le foto si ordinano per fase.» (regola «niente righe di
+    // spiegazione»). Sostituisce «Scegli la fase per inviare. Sul server…».
     registro.controlla('e il perché si legge accanto al pulsante',
-      /la fase/.test(avvisoArchivio) && /server/.test(avvisoArchivio));
+      avvisoArchivio === 'Per inviare mancano: fase, piano e alloggio.', avvisoArchivio);
 
     registro.titolo('Scelta la fase, la foto parte');
     await pagina.selectOption('#fase', 'ImpiantoFotovoltaico');

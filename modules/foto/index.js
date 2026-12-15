@@ -24,6 +24,7 @@ import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
   sincronizzaLivelli, campiLivelli, etichettaFaseOLotto, eUrbanizzazione, VERSIONE_ANAGRAFICA, azzeraFase,
   etichettaScala, codicePartiComuni, corpiDistinti, codiceTutti, tutti,
+  pianiDi, unitaDi, livelliDiFase,
 } from '../../core/anagrafica.js';
 import {
   campoFaseLotto, sincronizzaFaseLotto, azzeraFaseLotto, etichettaFaseUrbanizzazione,
@@ -374,6 +375,11 @@ async function vista(el) {
   el.querySelector('#input-video').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
   el.querySelector('#invia').addEventListener('click', invia);
+  // 4A (0.66.7): toccando il motivo si va al primo campo che manca.
+  el.querySelector('#avviso-invio').addEventListener('click', evento => {
+    const motivo = evento.target.closest('[data-va]');
+    if (motivo) vaiAlCampo(motivo.dataset.va);
+  });
   el.querySelector('#foto-avviso').addEventListener('click', () => {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
@@ -746,6 +752,130 @@ async function ricaricaDalServer(el) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Percorso 4, proposta 4A (Designer, 15/12/2026; «Sì, tutte le A», Francesco,
+// 15/12/2026). Vale al telefono e da PC: la forma è una, colonna di 640.
+//
+// «Piano e alloggio» (era «Unità») c'è da subito, sotto la fase: finché la fase
+// non c'è è spento, con «Scegli prima la fase». Prima compariva solo dopo la
+// fase, sopra la Nota, cioè fuori dallo schermo. Le voci sono «1A · primo
+// piano», col piano dall'anagrafica. Se la fase chiede solo il piano il campo è
+// «Piano» (`#campo-piano`, della shell); se non chiede niente sparisce. Lo fa
+// questo modulo sopra `sincronizzaLivelli`, che resta com'è: il riquadro di
+// «Correggi» e il modulo Bolle non cambiano. **Il dato che viaggia non cambia**:
+// le voci hanno lo stesso valore di prima, solo un testo diverso.
+//
+// La riga «Per le parti comuni usa la fase …» sotto il menù RESTA: la proposta
+// la toglieva per la regola «niente righe di spiegazione», ma è una decisione di
+// Francesco del 10/10/2026 (master dell'anagrafica, rev. 16, regola 8), e una
+// tavola non la scavalca. Va chiesto a lui.
+// ---------------------------------------------------------------------------
+
+// «Piano primo» → «primo piano», «Piano terra» → «piano terra», «Primo piano
+// interrato» → «primo piano interrato»: il piano come si dice, dall'anagrafica.
+export function pianoAParole(etichetta) {
+  const testo = String(etichetta || '').trim();
+  const ordinale = /^Piano (\S+)$/.exec(testo);
+  if (ordinale && ordinale[1].toLowerCase() !== 'terra') return `${ordinale[1].toLowerCase()} piano`;
+  return testo.charAt(0).toLowerCase() + testo.slice(1);
+}
+
+// Il campo dei livelli sotto la fase, dove la shell non lo mostra ancora.
+// Torna la parola del campo spento quando conta fra ciò che manca, se no `null`.
+function campoPianoEAlloggio(commessa, fase) {
+  const campo = radice.querySelector('#campo-unita');
+  const menu = radice.querySelector('#unita');
+  const etichetta = radice.querySelector('label[for="unita"]');
+  if (!campo || !menu) return null;
+  // Un cantiere senza piani in anagrafica (le urbanizzazioni, una commessa
+  // nuova) non chiede mai livelli: niente campo, neanche spento.
+  const puoChiedere = !commessa || pianiDi(commessa).length > 0;
+  const regola = livelliDiFase(fase);
+  let attesa = '';
+  let nome = 'Piano e alloggio';
+  if (puoChiedere && !fase) attesa = 'Scegli prima la fase';
+  else if (!commessa && fase && (regola.unita === 'O' || regola.piano === 'O')) {
+    // Senza cantiere i livelli non si sanno ancora: il campo resta al suo
+    // posto, spento, invece di sparire e ricomparire.
+    attesa = 'Scegli prima il cantiere';
+    nome = regola.unita === 'O' ? 'Piano e alloggio' : 'Piano';
+  }
+  if (etichetta) etichetta.textContent = nome;
+  if (attesa) {
+    campo.classList.remove('nascosto');
+    menu.disabled = true;
+    menu.innerHTML = `<option value="" selected>${scappaHtml(attesa)}</option>`;
+    // La chiave cambia: alla scelta della fase la shell rifà le voci, dal segnaposto.
+    menu.dataset.chiave = 'attesa';
+    return { parola: nome.toLowerCase(), va: '#unita' };
+  }
+  menu.disabled = false;
+  if (!campo.classList.contains('nascosto')) {
+    const segnaposto = menu.querySelector('option[value=""]');
+    if (segnaposto) segnaposto.textContent = '— scegli piano e alloggio —';
+    const unita = new Map(unitaDi(commessa).map(u => [u.codice, u]));
+    for (const voce of menu.querySelectorAll('optgroup > option')) {
+      const u = unita.get(voce.value);
+      if (u) voce.textContent = `${u.codice} · ${pianoAParole(u.etichettaPiano)}`;
+    }
+  }
+  return null;
+}
+
+// I campi che si possono segnare col bordo, nell'ordine a video.
+const SELETTORI_CAMPI = ['#commessa', '#fase', '#piano', '#unita', '#prospetto', '#scala', '#fase-lotto'];
+// Dalle parole della shell (`livelliMancanti`) alla parola a schermo e al campo.
+const LIVELLI_A_SCHERMO = {
+  'il piano': { parola: 'piano', va: '#piano' },
+  'l’unità': { parola: 'piano e alloggio', va: '#unita' },
+  'il prospetto': { parola: 'prospetto', va: '#prospetto' },
+  'il lotto': { parola: 'lotto', va: '#scala' },
+};
+
+// Tutto ciò che manca per inviare, nell'ordine a video, ognuno con la parola
+// che si legge sopra il suo campo: cantiere, fase (o lotto), piano e alloggio,
+// piano, prospetto, lotto, la fase dentro il lotto, foto. La categoria non c'è
+// più dal 29/09/2026 (tutto va in archivio).
+function campiMancanti({ commessa, fase, conLotti, pianoEAlloggio, foto }) {
+  const livelli = livelliCorrenti.mancanti.map(m => LIVELLI_A_SCHERMO[m]).filter(Boolean)
+    .sort((a, b) => SELETTORI_CAMPI.indexOf(a.va) - SELETTORI_CAMPI.indexOf(b.va));
+  return [
+    !commessa && { parola: 'cantiere', va: '#commessa' },
+    !fase && { parola: conLotti ? 'lotto' : 'fase', va: '#fase' },
+    pianoEAlloggio,
+    ...livelli,
+    faseLottoCorrente.mancante && { parola: 'fase', va: '#fase-lotto' },
+    !foto && { parola: 'foto', va: 'foto' },
+  ].filter(Boolean);
+}
+
+// «Per inviare mancano: fase, piano e alloggio.»; con un campo solo
+// «Per inviare manca: piano e alloggio.». Le parole si separano SOLO con la
+// virgola, come nella frase della proposta: «piano e alloggio» ha già la sua
+// «e», e «fase e piano e alloggio» non si leggerebbe.
+export function fraseMancanti(parole) {
+  if (parole.length === 0) return '';
+  if (parole.length === 1) return `Per inviare manca: ${parole[0]}.`;
+  return `Per inviare mancano: ${parole.join(', ')}.`;
+}
+
+// Il salto dal motivo al primo campo che manca: lo porta sotto gli occhi e gli
+// dà il fuoco. Per la foto, i comandi per farla.
+function vaiAlCampo(dove) {
+  if (!radice) return;
+  if (dove === 'foto') {
+    const comandi = radice.querySelector('.azioni-alternative');
+    if (comandi) comandi.scrollIntoView({ block: 'center' });
+    const scatto = radice.querySelector('#apri-fotocamera');
+    if (scatto && !scatto.classList.contains('nascosto')) scatto.focus({ preventScroll: true });
+    return;
+  }
+  const campo = radice.querySelector(dove);
+  if (!campo) return;
+  campo.scrollIntoView({ block: 'center' });
+  campo.focus({ preventScroll: true });
+}
+
 async function ridisegna() {
   // Tutte le viste condividono lo stesso contenitore: la guardia giusta è la
   // presenza degli elementi di questa vista, non "è ancora nel documento".
@@ -789,6 +919,7 @@ async function ridisegna() {
   // Sulle urbanizzazioni, scelto il lotto, la fase (dalla 0.64.0): obbligatoria
   // come la fase degli edifici, perché è la cartella dentro il lotto.
   faseLottoCorrente = sincronizzaFaseLotto(radice, conLotti ? livelliCorrenti.fase : '');
+  const pianoEAlloggio = campoPianoEAlloggio(commessaScelta, livelliCorrenti.fase);
 
   // Foto senza ora dello scatto: fermate prima dell'invio, con le due vie
   // d'uscita scritte. La prima è quella giusta e va detta per prima — l'album
@@ -908,15 +1039,24 @@ async function ridisegna() {
   if (quanteFoto) parti.push(`${quanteFoto} ${quanteFoto === 1 ? 'foto' : 'foto'}`);
   if (quantiVideo) parti.push(`${quantiVideo} ${quantiVideo === 1 ? 'video' : 'video'}`);
   pulsanteInvia.textContent = bozze.length > 0 ? `Invia ${parti.join(' e ')}` : 'Invia';
-  const mancanti = [
-    !commessaScelta && 'il cantiere',
-    !faseScelta && (conLotti ? 'il lotto' : 'la fase'),
-    ...livelliCorrenti.mancanti,
-    faseLottoCorrente.mancante && 'la fase',
-  ].filter(Boolean);
-  radice.querySelector('#avviso-invio').innerHTML = bozze.length > 0 && mancanti.length > 0
-    ? `<p class="avviso avviso-attenzione">Scegli ${mancanti.join(' e ')} per inviare.${
-      !faseScelta ? ' Sul server le foto si ordinano per fase.' : ''}</p>`
+  // 4A (Designer, 15/12/2026; «Sì, tutte le A», Francesco, 15/12/2026): il
+  // motivo dice in una volta TUTTO ciò che manca, con la parola a schermo, e
+  // compare appena si è cominciato (una foto, il cantiere o la fase). Sostituisce
+  // «Scegli … per inviare.», che diceva solo i campi già comparsi e solo con una
+  // foto pronta, e la coda «Sul server le foto si ordinano per fase.» (regola
+  // «niente righe di spiegazione»). Il campo che manca ha il bordo app-attesa.
+  const mancanti = campiMancanti({
+    commessa: commessaScelta, fase: faseScelta, conLotti, pianoEAlloggio, foto: bozze.length > 0,
+  });
+  const cominciato = bozze.length > 0 || Boolean(commessaScelta) || Boolean(faseScelta);
+  const daSegnare = cominciato ? mancanti.map(m => m.va) : [];
+  for (const id of SELETTORI_CAMPI) {
+    const campo = radice.querySelector(id);
+    if (campo) campo.classList.toggle('foto-manca', daSegnare.includes(id) && !campo.disabled);
+  }
+  radice.querySelector('#avviso-invio').innerHTML = cominciato && mancanti.length > 0
+    ? `<button type="button" class="avviso avviso-attenzione foto-motivo" data-va="${scappaHtml(mancanti[0].va)}">${
+      scappaHtml(fraseMancanti(mancanti.map(m => m.parola)))}</button>`
     : '';
 
   const azioni = radice.querySelector('#coda-azioni');

@@ -203,3 +203,20 @@
    nel documento anche aprendo poi Bolle inviate. */
 .foto-coda ~ .ricarica-server .btn { min-height: 54px; position: relative; }
 .foto-coda ~ .ricarica-server .btn::after { content: ''; position: absolute; inset: -1px 0; }
+
+/* Percorso 4, proposta 4A (0.66.7): il campo che manca per inviare ha il bordo
+   app-attesa, finché non ha il fuoco (col fuoco vale il bordo dell'azione). */
+.campo select.foto-manca:not(:focus) { border-color: var(--app-attesa); }
+
+/* Il motivo nella barra è un pulsante: un tocco porta al primo campo che manca.
+   Ha l'aspetto dell'avviso di prima; il pulsante del browser non si vede. */
+.barra-avviso .foto-motivo {
+  display: block;
+  width: 100%;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
