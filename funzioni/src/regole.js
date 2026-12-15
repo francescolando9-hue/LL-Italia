@@ -208,16 +208,10 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   // Dalla 0.63.0 anche la scorta di chi amministra supervisiona (src/identita.js).
   // Senza firma (ruoli null) non coordina nessuno (consegna §12).
   let coordina = ruoli ? ruoli.includes('coordina') || (supervisiona || []).includes('segnalazioni') : false;
-  // Il ripiego: se nessuno supervisiona le Segnalazioni, chiude e riapre chi
-  // amministra. Si chiede al gestionale solo quando serve.
-  if (!coordina && ruoli && ruoli.includes('amministra') && ['chiusura', 'riapertura'].includes(d.azione)
-    && identita && typeof identita.supervisoriSegnalazioni === 'function') {
-    try {
-      coordina = (await identita.supervisoriSegnalazioni({ conRipiego: false })).length === 0;
-    } catch (e) {
-      registra('supervisori', e);
-    }
-  }
+  // Fino alla 0.66.6, se nessuno supervisionava le Segnalazioni, chiudeva e
+  // riapriva chi amministra. Dalla 0.66.7 (Francesco, 15/12/2026: «amministra»
+  // apre solo persone e dispositivi) il ripiego non c'è più: chiude e riapre
+  // solo chi supervisiona le Segnalazioni.
   // Dalla 0.48.0 (specifica §2): il to do, elemento suo della coda, e la
   // scadenza cambiata dalla scheda. Non sono passi: regole in src/todo.js.
   if (d.azione === AZIONE_TODO) return riceviTodo(d, archivio, registra);
