@@ -41,6 +41,7 @@ import { registraAccessoServer } from '../../core/storico-server.js';
 import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
   todoDelPasso, righeTodo, cambiaScadenza, scadenzaDaCampo, dicituraTodo,
+  previsioneTodo, todoDelTelefono, righeTodoTelefono, FRASI_STATO_TODO,
 } from './todo.js';
 import { sezioneNotifiche, attivaNotifiche } from './notifiche.js';
 import { mostraAnnulla, SECONDI_ANNULLA } from './annulla.js';
@@ -741,6 +742,7 @@ function rigaPasso(p) {
     return `
     <li class="segn-passo segn-todo-coda" data-id="${p.id}">
       <span class="segn-dove">${dicituraTodo(p)}</span>
+      <span class="segn-testo">${scappaHtml(p.stato === 'invio' ? FRASI_STATO_TODO.invio : FRASI_STATO_TODO.in_coda)} Poi lo trovi nella scheda, sotto «To do».</span>
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
   }
@@ -987,6 +989,7 @@ function vistaNuova(el) {
           <label for="passa-a">Deve passare</label>
           <select id="passa-a">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="todo-previsto" aria-live="polite"></p>
         <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
         ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
       </form>
@@ -1044,6 +1047,16 @@ function vistaNuova(el) {
         <p class="aiuto tenue">Ascensore, scale, autorimessa: scrivilo nel testo qui sotto.</p>
       </div>`;
   };
+  // Dalla 0.66.6: prima di premere, se questo passo crea un to do e per chi.
+  const disegnaPrevisione = () => {
+    const p = previsioneTodo({ azione: 'apertura', commessa: commessa.value, destinatario: el.querySelector('#passa-a').value || io() });
+    const riga = el.querySelector('#todo-previsto');
+    riga.textContent = p.frase;
+    riga.dataset.caso = p.caso;
+  };
+  commessa.addEventListener('change', disegnaPrevisione);
+  el.querySelector('#passa-a').addEventListener('change', disegnaPrevisione);
+  disegnaPrevisione();
   commessa.addEventListener('change', disegnaDove);
   el.querySelectorAll('input[name="ambito"]').forEach(r => r.addEventListener('change', disegnaDove));
 
@@ -1167,7 +1180,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   const puoChiudere = aperta && coordina(nome);
   const nonArrivati = passi.filter(p => p.idSegnalazione === idSegnalazione && p.stato !== 'inviata');
   const locali = nonArrivati.filter(p => !invio.eAccessorio(p));
-  const todoLocali = nonArrivati.filter(p => invio.eTodo(p));
+  // I to do di questo telefono per questa segnalazione, anche gli inviati: la
+  // scheda dice in che momento sono (0.66.6).
+  const todoLocali = passi.filter(p => p.idSegnalazione === idSegnalazione && invio.eTodo(p));
   // Foto da questo telefono non ancora arrivate: elementi a sé dalla 0.44.0,
   // dentro i passi in una coda rimasta da una 0.43.x.
   const fotoInInvio = nonArrivati.reduce((n, p) => n + (invio.eFoto(p) ? 1 : (p.foto || []).length), 0);
@@ -1200,7 +1215,6 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     <details class="scheda nascosto" id="segn-todo-scheda">
       <summary><h2>To do</h2></summary>
       <ul class="segn-elenco" id="segn-todo-righe"></ul>
-      ${todoLocali.length > 0 ? `<p class="tenue" id="segn-todo-locali">${todoLocali.length} to do da questo telefono non ancora ${todoLocali.length === 1 ? 'arrivato' : 'arrivati'}.</p>` : ''}
     </details>`;
   const interventiHtml = `
     <details class="scheda" id="segn-interventi"${pannelloPc ? ' open' : ''}>
@@ -1217,6 +1231,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="a-passa">A chi la passi</label>
           <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="a-todo-previsto" aria-live="polite"></p>
         <div class="campo">
           <label for="a-data-prevista">${FRASE_DATA_PREVISTA}</label>
           <input id="a-data-prevista" type="date" value="${scappaHtml(s.dataPrevista || '')}">
@@ -1231,6 +1246,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
           <label for="r-passa">Deve passare</label>
           <select id="r-passa">${opzioniPassaggio('', '— la tengo io —')}</select>
         </div>
+        <p class="tenue segn-todo-previsto" id="r-todo-previsto" aria-live="polite"></p>
         <p class="avviso avviso-errore nascosto" id="errore-riapri"></p>
         <button class="btn btn-primario" type="button" id="riapri">Riapri la segnalazione</button>
       </section>` : '';
@@ -1305,8 +1321,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     const posto = el.querySelector('#segn-todo-scheda');
     if (!posto) return;
     const todo = storia && Array.isArray(storia.todo) ? storia.todo : [];
-    posto.classList.toggle('nascosto', todo.length === 0 && todoLocali.length === 0);
-    el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome));
+    const delTelefono = todoDelTelefono(todoLocali, storia && Array.isArray(storia.todo) ? storia.todo : null, esito => invio.RIFIUTI_DEFINITIVI[esito] || '');
+    posto.classList.toggle('nascosto', todo.length === 0 && delTelefono.length === 0);
+    el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome)) + righeTodoTelefono(delTelefono);
   };
   el.querySelector('#segn-todo-righe').addEventListener('click', async evento => {
     const bottone = evento.target.closest('[data-cambia-entro]');
@@ -1391,13 +1408,24 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     invio.avvia();
     if (annullabile) {
       // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, dopo: () => invio.notifica() });
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, todo: Boolean(dati.todo), dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
 
   const dataScelta = () => (el.querySelector('#a-data-prevista') || {}).value || '';
+  // Dalla 0.66.6: la riga «crea un to do…» sotto il menù, prima di premere.
+  const scriviPrevisione = (id, dati) => {
+    const riga = el.querySelector(id);
+    if (!riga) return;
+    const p = previsioneTodo({ commessa: s.commessa, toccaA: s.toccaA, ...dati });
+    riga.textContent = dati.azione === 'passaggio' && puoChiudere && p.frase ? `${p.frase} ${previsioneTodo({ azione: 'chiusura' }).frase}` : p.frase;
+    riga.dataset.caso = p.caso;
+  };
   if (puoAgire) {
+    const passaggio = () => scriviPrevisione('#a-todo-previsto', { azione: 'passaggio', destinatario: el.querySelector('#a-passa').value });
+    el.querySelector('#a-passa').addEventListener('change', passaggio);
+    passaggio();
     fermaDettatura = collegaDettatura(el.querySelector('#a-detta'), el.querySelector('#a-testo'), el.querySelector('#a-avviso-detta'));
     collegaFoto(el, 'a-');
     el.querySelector('#passa').addEventListener('click', () => {
@@ -1424,6 +1452,9 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
   }
   if (puoRiaprire) {
     fermaDettatura = collegaDettatura(el.querySelector('#r-detta'), el.querySelector('#r-testo'), el.querySelector('#r-avviso-detta'));
+    const riapertura = () => scriviPrevisione('#r-todo-previsto', { azione: 'riapertura', destinatario: el.querySelector('#r-passa').value || nome });
+    el.querySelector('#r-passa').addEventListener('change', riapertura);
+    riapertura();
     el.querySelector('#riapri').addEventListener('click', () => {
       const testo = el.querySelector('#r-testo').value.trim();
       if (!testo) {
@@ -1582,8 +1613,12 @@ async function confermaApertura() {
   if (passo.stato !== 'inviata') return;
   aperturaDaConfermare = '';
   if (passo.esitoServer && passo.esitoServer !== 'ok' && passo.esitoServer !== 'gia_presente') return;
-  if (inVista()) confermaFatto({ frase: FRASE_SEGNALAZIONE_INVIATA, paginaDove: ROTTA });
+  // Dalla 0.66.6 la conferma dice anche del to do, se il passo ne aveva uno.
+  const todo = (await coda.elenca()).find(r => invio.eTodo(r) && r.idPasso === passo.id);
+  const frase = todo ? `${FRASE_SEGNALAZIONE_INVIATA} ${FRASE_TODO_PARTITO(todo)}` : FRASE_SEGNALAZIONE_INVIATA;
+  if (inVista()) confermaFatto({ frase, paginaDove: ROTTA });
 }
+const FRASE_TODO_PARTITO = todo => `Il to do per ${todo.destinatario} parte adesso.`;
 export const FRASE_SEGNALAZIONE_INVIATA = 'Segnalazione inviata.';
 
 invio.alCambiamento(() => { ridisegna(); avvisaBarra(); confermaApertura().catch(() => {}); });
