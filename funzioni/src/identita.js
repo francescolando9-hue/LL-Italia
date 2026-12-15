@@ -40,7 +40,9 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // persone, anche quelle già in tabella (vedi moduliDaRiga).
 // sal (dalla 0.63.0, consegna «modulo SAL»): spento per tutti finché Francesco
 // non lo accende; chi amministra lo ha a livello Supervisiona (scelta 4 del §9 B).
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino', 'sal'];
+// decisioni (dalla 0.66.7, Francesco 15/12/2026): data persona per persona
+// nel gestionale; spenta per tutti finché Francesco non la dà.
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino', 'sal', 'decisioni'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];
@@ -504,9 +506,12 @@ export function creaIdentita({
   async function supervisoriSegnalazioni({ conRipiego = true } = {}) {
     const persone = await elencoPersone();
     const ordina = l => l.map(firmaDi).sort((a, b) => a.localeCompare(b, 'it'));
+    // Dalla 0.66.7 (Francesco, 15/12/2026: «amministra» apre solo persone e
+    // dispositivi) niente ripiego su chi amministra: `conRipiego` resta per le
+    // chiamate di prima e non cambia niente.
+    void conRipiego;
     const sup = persone.filter(p => p.attiva && almeno(p.livelli, 'segnalazioni', 'supervisiona'));
-    if (sup.length > 0 || !conRipiego) return ordina(sup);
-    return ordina(persone.filter(p => p.attiva && p.tipo === 'persona' && p.ruoli.includes('amministra')));
+    return ordina(sup);
   }
 
   async function elencoSenzaRegistrazione() {

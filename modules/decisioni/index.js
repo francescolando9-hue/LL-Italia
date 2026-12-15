@@ -14,15 +14,18 @@
 //   #/decisioni/scheda?id=N      la scheda: opzioni, nota, «Invia la risposta»
 //   #/decisioni/storico          le risposte date (lo storico)
 //
-// Il modulo lo vede chi compare in almeno una decisione fra chi decide, e chi
-// amministra: lo dice la funzione (`conta.vede`); qui si tiene solo quel sì o
-// no, per la barra e la Home, e si rilegge all'apertura, al ritorno in primo
-// piano e ogni 5 minuti.
+// Dalla 0.66.7 (Francesco, 15/12/2026: «gli altri non devono averlo») il
+// modulo si dà persona per persona nel gestionale, come gli altri: lo vede chi
+// ha il modulo «decisioni» (`moduli` dell'accesso) e la lista c'è (la funzione,
+// `conta.vede`). «Amministra» da solo non basta più, e chi compare fra chi
+// decide senza il modulo non lo vede. Il sì o no della funzione si tiene per la
+// barra e la Home, e si rilegge all'apertura, al ritorno in primo piano e ogni
+// 5 minuti; senza il modulo non si chiede niente alla funzione.
 //
 // Nessun codice a video: l'id della riga sta solo nell'indirizzo della scheda.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga, ridisegnaRotta } from '../../core/router.js';
-import { registrato, personaDelDispositivo } from '../../core/accesso.js';
+import { registrato, personaDelDispositivo, moduloAcceso } from '../../core/accesso.js';
 import { riquadroRiepilogo, giorniDa, fraseGiorni } from '../../core/home.js';
 import { conData, dopoIDuePunti } from '../../core/parole.js';
 import { daPc } from '../../core/schermo.js';
@@ -435,8 +438,9 @@ function vedeSalvato() {
     return false;
   }
 }
-// Lo dice il server (conta): chi ha decisioni, e chi amministra solo se la lista c'è.
-const visibile = () => registrato() && vedeSalvato();
+// Il modulo dal gestionale, e la lista che c'è (conta, dal server).
+const haIlModulo = () => registrato() && moduloAcceso('decisioni');
+const visibile = () => haIlModulo() && vedeSalvato();
 function salvaVede(vede) {
   const p = personaDelDispositivo();
   const prima = visibile();
@@ -453,7 +457,7 @@ function salvaVede(vede) {
 let conta = { quando: 0, numero: 0 };
 let contaInCorso = null;
 function rileggiConta() {
-  if (!registrato()) return Promise.resolve(null);
+  if (!haIlModulo()) return Promise.resolve(null);
   if (!contaInCorso) {
     contaInCorso = chiama('conta').then(d => {
       conta = { quando: Date.now(), numero: d.daPrendere };

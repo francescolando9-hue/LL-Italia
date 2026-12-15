@@ -560,7 +560,13 @@ test('livelli: conversione dei ruoli di oggi secondo la tabella approvata', asyn
   assert.deepEqual(caso(['segnalazioni'], ['apre']), { segnalazioni: 'lavora' });
   assert.deepEqual(caso(['segnalazioni'], ['riceve', 'coordina']), { segnalazioni: 'supervisiona' });
   assert.deepEqual(caso(['stato-fatture', 'validazione-fatture', 'magazzino'], []), { 'stato-fatture': 'vede', 'validazione-fatture': 'lavora', magazzino: 'vede' });
+  // SAL e Validazione fatture restano come sono (consegna 0.66.7, punto 9).
   assert.deepEqual(caso([], ['amministra']), { 'validazione-fatture': 'supervisiona', sal: 'supervisiona' });
+  // Dalla 0.66.7 (Francesco, 15/12/2026: «amministra è quel discorso che ti
+  // dicevo io e poi ogni modulo è attivabile/disattivabile») amministra non dà
+  // più Supervisiona nelle Segnalazioni: lo dà il livello scritto, o «coordina».
+  assert.deepEqual(caso(['segnalazioni'], ['amministra', 'apre', 'riceve']), { segnalazioni: 'lavora', 'validazione-fatture': 'supervisiona', sal: 'supervisiona' });
+  assert.deepEqual(caso(['segnalazioni'], ['amministra', 'riceve']), { segnalazioni: 'vede', 'validazione-fatture': 'supervisiona', sal: 'supervisiona' });
   assert.deepEqual(caselleDaRuoli(['firma', 'todo', 'amministra']), ['todo', 'amministra']);
   // Chi apre senza ricevere entra fra chi riceve (decisione del 09/12).
   assert.ok(ruoliDaLivelli({ segnalazioni: 'lavora' }).ruoli.includes('riceve'));
@@ -691,9 +697,11 @@ test('livelli: per ogni modulo e livello, permesso e rifiuto nel contesto del se
   assert.equal((await riceviPasso(firmaInvio(D, apertura('Alessio Ferrara')), env.archivio, opz)).corpo.esito, 'modulo_spento');
 });
 // Dalla 0.63.0 (consegna §12, Responsabile App 09/12/2026): niente nomi nel
-// codice. Se nessuno supervisiona le Segnalazioni, il ripiego è il ruolo
-// amministra; se qualcuno supervisiona, chi amministra senza supervisionare no.
-test('nessun supervisore: ripiego su chi amministra, nell\'elenco e nella chiusura; con un supervisore il ripiego non vale', async () => {
+// codice. Fino alla 0.66.6, se nessuno supervisionava le Segnalazioni, il
+// ripiego era il ruolo amministra. Dalla 0.66.7 (Francesco, 15/12/2026:
+// «amministra» apre solo persone e dispositivi, ogni modulo si accende e si
+// spegne da sé) il ripiego non c'è più: chiude e riapre chi supervisiona.
+test('nessun supervisore: nessun ripiego su chi amministra, né nell\'elenco né nella chiusura (0.66.7)', async () => {
   const env = ambiente();
   // Coi livelli ricavati dai ruoli chi amministra supervisiona già
   // (src/livelli.js): il caso nasce coi livelli salvati nel gestionale, dove a
@@ -703,7 +711,7 @@ test('nessun supervisore: ripiego su chi amministra, nell\'elenco e nella chiusu
     await env.identita.salvaPersona({ ...p, scriviLivelli: true, livelli: { ...p.livelli, segnalazioni: 'lavora' } });
   }
   assert.deepEqual(await env.identita.supervisoriSegnalazioni({ conRipiego: false }), []);
-  assert.deepEqual(await env.identita.supervisoriSegnalazioni(), ['Francesco Lando']);
+  assert.deepEqual(await env.identita.supervisoriSegnalazioni(), [], 'niente ripiego su chi amministra');
   const T = nuovoDispositivo('T');
   await registra(env, T, 'francesco-lando');
   const R = nuovoDispositivo('R');
@@ -716,7 +724,9 @@ test('nessun supervisore: ripiego su chi amministra, nell\'elenco e nella chiusu
   const a1 = firmaInvio(T, apertura('Francesco Lando', { passaA: 'Roberta (Contabilità)' }));
   assert.equal((await riceviPasso(a1, env.archivio, opz)).corpo.esito, 'ok');
   assert.equal((await riceviPasso(chiudi(R, a1.idSegnalazione), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
-  assert.equal((await riceviPasso(chiudi(T, a1.idSegnalazione), env.archivio, opz)).corpo.esito, 'ok');
+  // Chi amministra senza Supervisiona non chiude una segnalazione che tocca a un altro.
+  assert.equal((await riceviPasso(chiudi(T, a1.idSegnalazione), env.archivio, opz)).corpo.esito, 'chiusura_non_ammessa');
+  assert.equal((await env.archivio.cercaSegnalazione(a1.idSegnalazione)).Stato, 'Aperta');
   // Paolo torna a supervisionare: il ripiego non vale più.
   const paolo = (await env.identita.elencoPersone()).find(p => p.id === 'paolo-sanzarello');
   await env.identita.salvaPersona({ ...paolo, scriviLivelli: true, livelli: { ...paolo.livelli, segnalazioni: 'supervisiona' } });

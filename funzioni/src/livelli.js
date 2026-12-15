@@ -26,6 +26,9 @@ export const LIVELLI_DEL_MODULO = {
   'validazione-fatture': ['lavora', 'supervisiona'],
   magazzino: ['vede'],
   sal: ['lavora', 'supervisiona'],
+  // Dalla 0.66.7 (Francesco, 15/12/2026): le Decisioni si danno persona per
+  // persona, come gli altri moduli; un livello solo. «Amministra» non le dà.
+  decisioni: ['lavora'],
 };
 export const MODULI_CON_LIVELLI = Object.keys(LIVELLI_DEL_MODULO);
 export const CASELLE = ['todo', 'amministra'];
@@ -40,7 +43,9 @@ export function livelliDaRuoli({ moduli = [], ruoli = [] } = {}) {
   const l = {};
   if (ha('bolle') && r('firma')) l.bolle = 'lavora';
   if (ha('foto') && r('firma')) l.foto = 'lavora';
-  if (ha('segnalazioni')) l.segnalazioni = r('coordina') || amministra ? 'supervisiona' : r('apre') ? 'lavora' : 'vede';
+  // Dalla 0.66.7 (Francesco, 15/12/2026) «amministra» non dà Supervisiona nelle
+  // Segnalazioni: apre solo persone e dispositivi; il livello si scrive.
+  if (ha('segnalazioni')) l.segnalazioni = r('coordina') ? 'supervisiona' : r('apre') ? 'lavora' : 'vede';
   if (ha('stato-fatture')) l['stato-fatture'] = 'vede';
   // Scelta 4: amministra = Supervisiona in Validazione fatture e nel SAL.
   if (amministra) l['validazione-fatture'] = 'supervisiona';
@@ -48,6 +53,7 @@ export function livelliDaRuoli({ moduli = [], ruoli = [] } = {}) {
   if (ha('magazzino')) l.magazzino = 'vede';
   if (amministra) l.sal = 'supervisiona';
   else if (ha('sal')) l.sal = 'lavora';
+  if (ha('decisioni')) l.decisioni = 'lavora';
   return l;
 }
 

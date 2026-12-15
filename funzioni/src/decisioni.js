@@ -47,6 +47,8 @@ import { causaErroreDecisioni, STATI } from './liste-decisioni.js';
 
 export const AZIONI_DECISIONI = ['elenco', 'conta', 'rispondi', 'verifica'];
 export const NOTA_MAX = 1000;
+// Il modulo del gestionale (dalla 0.66.7): `moduli` della persona.
+export const MODULO = 'decisioni';
 export const OPZIONI_MIN = 2;
 export const OPZIONI_MAX = 4;
 export const ID_EVENTO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -172,10 +174,15 @@ export function creaDecisioni({
       return { rifiuto: risposta(500, { esito: 'errore_telefoni' }) };
     }
     if (c.persona && !c.persona.attiva) return { rifiuto: risposta(403, { esito: 'persona_non_attiva' }) };
-    // Le decisioni sono di una persona: senza persona (la scorta di chi
-    // amministra) il modulo si vede, ma è vuoto e non si risponde.
+    // Dalla 0.66.7 (Francesco, 15/12/2026: «gli altri non devono averlo») le
+    // Decisioni sono un modulo dato persona per persona nel gestionale: senza
+    // il modulo, o senza persona (la scorta), la funzione risponde come per un
+    // modulo spento. «Amministra» da solo non basta più.
     if (!c.registrato && !c.amministra) return { rifiuto: risposta(403, { esito: 'dispositivo_non_registrato' }) };
-    if (c.registrato) await identita.ultimoUso(v.riga, log);
+    if (!c.registrato || !Array.isArray(c.moduli) || !c.moduli.includes(MODULO)) {
+      return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo: MODULO }) };
+    }
+    await identita.ultimoUso(v.riga, log);
     return { contesto: c };
   }
 
@@ -249,7 +256,9 @@ export function creaDecisioni({
     return risposta(200, {
       esito: 'ok',
       daPrendere: m.aperte.length,
-      vede: c.amministra === true || m.aperte.length > 0 || m.chiuse.length > 0,
+      // Dalla 0.66.7: chi arriva qui ha il modulo (`chi`), quindi lo vede,
+      // anche senza decisioni.
+      vede: true,
       lista: true,
     });
   }

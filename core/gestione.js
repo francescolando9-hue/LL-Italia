@@ -35,8 +35,8 @@ const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'inv
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
-export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino', sal: 'SAL' };
-const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione', magazzino: 'Magazzino', sal: 'SAL' };
+export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni' };
+const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni' };
 
 // --- Permessi per modulo e livello (dalla 0.63.0, consegna §9 B) ---------------
 // Schema e conversione approvati da Francesco il 09/12/2026 («Sì, approvo», con
@@ -45,7 +45,7 @@ const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni
 // Testi provvisori, dalla tabella del §2: vanno al Designer per la rilettura.
 export const LIVELLI_DEL_MODULO = {
   bolle: ['lavora'], foto: ['lavora'], segnalazioni: ['vede', 'lavora', 'supervisiona'], 'stato-fatture': ['vede'],
-  'validazione-fatture': ['lavora', 'supervisiona'], magazzino: ['vede'], sal: ['lavora', 'supervisiona'],
+  'validazione-fatture': ['lavora', 'supervisiona'], magazzino: ['vede'], sal: ['lavora', 'supervisiona'], decisioni: ['lavora'],
 };
 export const ETICHETTE_LIVELLI = { vede: 'Vede', lavora: 'Lavora', supervisiona: 'Supervisiona' };
 // Una riga per modulo e livello: che cosa permette, comprese le cose dei livelli sotto.
@@ -67,6 +67,7 @@ export const SPIEGAZIONI_LIVELLI = {
     lavora: 'Valida i conteggi del SAL che riceve.',
     supervisiona: 'Tutto quello di «Lavora»; in più vede tutti i conteggi, li gira e chiede la bozza del SAL.',
   },
+  decisioni: { lavora: 'Legge le decisioni che aspettano la sua risposta e risponde dall\'app.' },
 };
 export const ETICHETTE_CASELLE = { todo: 'Riceve i to do', amministra: 'Amministra l\'app' };
 export const SPIEGAZIONI_CASELLE = {
@@ -83,6 +84,7 @@ const VERBI_LIVELLI = {
   'validazione-fatture': { lavora: 'validare le fatture che riceve', supervisiona: 'girare e validare le fatture' },
   magazzino: { vede: 'leggere il magazzino' },
   sal: { lavora: 'validare i conteggi del SAL che riceve', supervisiona: 'girare e validare i conteggi del SAL' },
+  decisioni: { lavora: 'rispondere alle decisioni che aspettano la sua risposta' },
 };
 // I livelli di una persona come li manda il server; per una riga senza livelli
 // (un elenco di prima), ricavati dai moduli e dai ruoli con la stessa tabella
@@ -101,6 +103,7 @@ export function livelliDi(p) {
   if (amm) l['validazione-fatture'] = 'supervisiona'; else if (ha('validazione-fatture')) l['validazione-fatture'] = 'lavora';
   if (ha('magazzino')) l.magazzino = 'vede';
   if (amm) l.sal = 'supervisiona'; else if (ha('sal')) l.sal = 'lavora';
+  if (ha('decisioni')) l.decisioni = 'lavora';
   return l;
 }
 export const caselleDi = p => (p && Array.isArray(p.caselle) ? p.caselle : ((p && p.ruoli) || []).filter(r => r in ETICHETTE_CASELLE));

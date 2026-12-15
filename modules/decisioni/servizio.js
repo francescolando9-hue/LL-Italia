@@ -36,6 +36,8 @@ export const FRASI = {
   dispositivo_non_registrato: 'Per rispondere serve un dispositivo registrato: registralo dalle impostazioni.',
   persona_assente: 'Questo dispositivo non ha una persona: le decisioni sono di una persona.',
   non_amministra: 'Lo può fare solo chi amministra.',
+  // Dalla 0.66.7 le Decisioni sono un modulo del gestionale.
+  modulo_spento: 'Le decisioni sono spente per te: chiedi a Francesco.',
   decisione_non_trovata: 'Questa decisione non c\'è più. Torna all\'elenco.',
   gia_risposta: 'Ha già risposto {persona}: la tua risposta non è stata registrata.',
   gia_risposta_tu: 'Hai già risposto da un altro dispositivo: questa risposta non è stata registrata.',

@@ -50,9 +50,9 @@ const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
 const GIORNO = 86400000;
 
 const PERSONE = [
-  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
-  { nome: 'Anna Prova', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
-  { nome: 'Bruno Prova', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
+  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture', 'decisioni'], ruoli: ['amministra'] },
+  { nome: 'Anna Prova', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: [] },
+  { nome: 'Bruno Prova', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: [] },
   { nome: 'Carla Prova', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
 ];
 
@@ -94,7 +94,7 @@ function righe(ora = Date.now()) {
 
 // Il banco: funzioni vere, lista finta, persone di prova. Lo usa anche lo
 // script delle schermate (schermate-0640-decisioni.js).
-async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
+async function banco({ browser, app, flow, aiuto, ora = Date.now(), personeDelBanco = PERSONE }) {
   const base = path.join(__dirname, '..', 'funzioni');
   const imp = f => import(pathToFileURL(path.join(base, f)).href);
   const idMod = await imp('src/identita.js');
@@ -109,7 +109,7 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
 
   const finta = finteMod.creaListaDecisioniFinta({ righe: righe(ora) });
   const identita = idMod.creaIdentita({
-    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: personeDelBanco,
   });
   const liste = creaListeDecisioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama });
   const dec = creaDecisioni({ identita, liste, token: TOKEN });
@@ -162,7 +162,7 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now() }) {
   const aspetta = (p, fn, arg, ms = 15000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
   const scritture = () => finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length;
 
-  return { finta, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base };
+  return { finta, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base, identita };
 }
 
 module.exports = {
