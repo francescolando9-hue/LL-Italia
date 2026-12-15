@@ -273,7 +273,7 @@ module.exports = {
     registro.controlla('50: notifiche negate: dice quale pulsante toccare, non «di nuovo»', !/di nuovo/.test(frasi.negate) && /«Attiva le notifiche»/.test(frasi.negate), frasi.negate);
     registro.controlla('48: elenco vuoto coi filtri di partenza → «Nessuna segnalazione aperta.»', frasi.vuoto === 'Nessuna segnalazione aperta.', frasi.vuoto);
     registro.controlla('48: con un cantiere scelto → «… con questi filtri.»', frasi.vuotoFiltri === 'Nessuna segnalazione con questi filtri.', frasi.vuotoFiltri);
-    registro.controlla('45: il to do dice per conto di chi, e cosa aspetta «in preparazione»', /To do per Paolo Sanzarello per conto di Riccardo Zaccaro/.test(frasi.todo) && /non ancora in Planner/.test(frasi.todo) && !/— per /.test(frasi.todo), frasi.todo);
+    registro.controlla('45: il to do dice per conto di chi, e cosa aspetta «in arrivo in Planner» (0.66.6)', /To do per Paolo Sanzarello per conto di Riccardo Zaccaro/.test(frasi.todo) && /Creato, in arrivo in Planner/.test(frasi.todo) && !/— per /.test(frasi.todo), frasi.todo);
     await vai(v, '#/bolle');
     const perche = await testo(v, '#avviso-cantiere');
     registro.controlla('25: a coda vuota «Invia» spento si spiega', (await v.$eval('#invia', e => e.disabled)) && /fotografa la bolla/.test(perche), `«${perche}»`);

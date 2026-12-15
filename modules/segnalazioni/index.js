@@ -1342,7 +1342,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false) {
     const posto = el.querySelector('#segn-todo-scheda');
     if (!posto) return;
     const todo = storia && Array.isArray(storia.todo) ? storia.todo : [];
-    const delTelefono = todoDelTelefono(todoLocali, storia && Array.isArray(storia.todo) ? storia.todo : null, esito => invio.RIFIUTI_DEFINITIVI[esito] || '');
+    const delTelefono = todoDelTelefono(todoLocali, storia && Array.isArray(storia.todo) ? storia.todo : null, esito => invio.RIFIUTI_DEFINITIVI[esito] || '', invio.MESSAGGIO_ATTESA_PASSO);
     posto.classList.toggle('nascosto', todo.length === 0 && delTelefono.length === 0);
     el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome)) + righeTodoTelefono(delTelefono);
   };

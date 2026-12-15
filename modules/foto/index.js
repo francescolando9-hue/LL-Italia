@@ -862,7 +862,7 @@ async function ridisegna() {
     // riconoscibile dall'icona: meglio un riquadro scuro con il simbolo che
     // un'immagine rotta.
     const immagine = r.anteprima
-      ? `<img src="${urlFoto(r.anteprima)}" alt="Anteprima" data-apri="${r.id}" role="button" tabindex="0" aria-label="Apri la foto">`
+      ? `<img src="${urlFoto(r.anteprima)}" alt="Anteprima"${video ? '' : ` data-apri="${r.id}" role="button" tabindex="0" aria-label="Apri la foto"`}>`
       : video ? '<span class="foto-senza-anteprima">&#127909;</span>'
         : eHeicSenzaAnteprima(r) ? riquadroHeic(r) : `<img src="${urlFoto(r.foto)}" alt="Anteprima" data-apri="${r.id}" role="button" tabindex="0" aria-label="Apri la foto">`;
     return `

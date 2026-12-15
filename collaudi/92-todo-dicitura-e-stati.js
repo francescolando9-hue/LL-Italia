@@ -110,7 +110,7 @@ module.exports = {
         inviatoSenzaLettura: dire([el('inviata', { idTask: 'T-01' })], null),
         giaLetto: dire([el('inviata', { idTask: 'T-01' })], [{ idTask: 'T-01' }]),
         rifiutato: dire([el('inviata', { esitoServer: 'todo_non_previsto' })], []),
-        errore: m.todoDelTelefono([el('errore', { ultimoErrore: 'Rete assente' })], [], () => '').map(x => `${x.momento}|${x.errore}`),
+        errore: [...m.todoDelTelefono([el('errore', { ultimoErrore: 'Rete assente' })], [], () => '', 'ATTESA').map(x => `${x.momento}|${x.errore}`), ...m.todoDelTelefono([el('errore', { ultimoErrore: 'Rete assente' })], [], () => '', 'ATTESA').map(x => `${x.momento}|${x.frase}`), ...m.todoDelTelefono([el('errore', { ultimoErrore: 'ATTESA' })], [], () => '', 'ATTESA').map(x => `in attesa del passo → ${x.momento}`)],
       };
     }, app.indirizzo);
     registro.controlla('in coda: «In attesa di invio»', /^in_coda\|In attesa di invio/.test(momenti.coda[0]), momenti.coda[0]);
@@ -119,7 +119,7 @@ module.exports = {
     registro.controlla('inviato senza poter leggere la lista: lo dice', /^inviato_senza_lettura\|Inviato\. Per vedere/.test(momenti.inviatoSenzaLettura[0]), momenti.inviatoSenzaLettura[0]);
     registro.controlla('già letto dalla lista: la riga del telefono sparisce (resta quella del server)', momenti.giaLetto.length === 0, JSON.stringify(momenti.giaLetto));
     registro.controlla('rifiutato: «non creato» col motivo e cosa fare', /^non_creato\|To do non creato: .* Avvisa Francesco/.test(momenti.rifiutato[0]), momenti.rifiutato[0]);
-    registro.controlla('in errore: il motivo tecnico dell\'ultimo tentativo', /^in_coda\|Rete assente/.test(momenti.errore[0]), momenti.errore[0]);
+    registro.controlla('in errore: «Non ancora inviato: riprova da sola» col motivo dell\'ultimo tentativo', /^riprova\|Rete assente/.test(momenti.errore[0]) && /^riprova\|Non ancora inviato/.test(momenti.errore[1]) && momenti.errore[2] === 'in attesa del passo → in_coda', momenti.errore.join(' // '));
 
     // --- 2. Il modulo di apertura ----------------------------------------------------
     const riga = id => p.$eval(id, e => e.innerText.replace(/\s+/g, ' ').trim());

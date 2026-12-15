@@ -110,17 +110,14 @@ export async function vistaStorico(el) {
   });
   el.querySelector('#chiudi-visore').addEventListener('click', chiudiVisore);
   el.querySelector('#ricarica-server').addEventListener('click', () => ricaricaDalServer(el));
-  // Il dito (come sempre) e, dalla 0.66.6, le frecce della tastiera; da PC anche le
-  // due frecce nella testa del visore. Ai capi ci si ferma.
+  // Il dito (come sempre) e, dalla 0.66.6, le frecce della tastiera. Frecce a
+  // schermo no: decisione di Francesco del 27/10/2026 (0.41.1). Ai capi ci si ferma.
   const vaiDi = verso => vaiA(aperta + verso);
   collegaGesto(el.querySelector('#visore'), vaiDi);
-  const scollegaTasti = collegaTasti(vaiDi, () => aperta >= 0 && radice.isConnected);
+  const scollegaTasti = collegaTasti(vaiDi, () => aperta >= 0 && Boolean(radice.querySelector('#visore')));
   fermaTasti();
   fermaTasti = scollegaTasti;
-  el.querySelector('#visore').addEventListener('click', evento => {
-    const freccia = evento.target.closest('[data-vai]');
-    if (freccia) vaiDi(Number(freccia.dataset.vai));
-  });
+
 
   apriSulMeseDellUltima();
   disegna();
@@ -412,11 +409,7 @@ async function mostraBolla(indice) {
 // l'altra, ora una sola.
 function disegnaTesta() {
   radice.querySelector('#visore-riga').innerHTML = `<div class="bolle-riga bolle-riga-testa">${contenutoRiga(mostrate[aperta])}</div>
-    <p class="bolle-visore-posizione">
-      <button type="button" class="bolle-visore-freccia" data-vai="-1" aria-label="Bolla prima"${aperta === 0 ? ' disabled' : ''}>‹</button>
-      <span>${aperta + 1} di ${mostrate.length}</span>
-      <button type="button" class="bolle-visore-freccia" data-vai="1" aria-label="Bolla dopo"${aperta === mostrate.length - 1 ? ' disabled' : ''}>›</button>
-    </p>`;
+    <p class="bolle-visore-posizione">${aperta + 1} di ${mostrate.length}</p>`;
   radice.querySelector('#visore-capo').textContent = mostrate.length === 1 ? 'È l’unica bolla di questo elenco'
     : aperta === 0 ? 'È la prima bolla di questo elenco'
       : aperta === mostrate.length - 1 ? 'È l’ultima bolla di questo elenco' : '';

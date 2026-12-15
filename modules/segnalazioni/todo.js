@@ -75,7 +75,9 @@ export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) 
     return {
       nasce: false,
       caso: motivo === 'commessa_senza_piano' ? 'senza_piano' : 'fuori_elenco',
-      frase: `Non crea un to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`,
+      frase: motivo === 'commessa_senza_piano'
+        ? `Non crea un to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`
+        : `Non crea un to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un piano dei lavori.`,
     };
   }
   if (azione === 'passaggio' && destinatario === toccaA) {
@@ -93,6 +95,7 @@ export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) 
 export const FRASI_STATO_TODO = {
   in_coda: 'In attesa di invio: parte con il passo.',
   invio: 'Invio in corso.',
+  riprova: 'Non ancora inviato: riprova da sola.',
   inviato: 'Inviato: lo vedi creato qui alla prossima lettura.',
   inviato_senza_lettura: 'Inviato. Per vedere se è nato apri la scheda dove c\'è campo.',
   Pending: 'Creato, in arrivo in Planner.',
@@ -115,13 +118,13 @@ const STATI = {
 // `locali`: gli elementi `todo` della coda per questa segnalazione. `letti`: i
 // to do della storia (null: lista non letta). `motivoRifiuto(esito)`: la frase
 // del rifiuto definitivo, o ''.
-export function todoDelTelefono(locali, letti, motivoRifiuto = () => '') {
+export function todoDelTelefono(locali, letti, motivoRifiuto = () => '', attesaDelPasso = '') {
   const noti = new Set((letti || []).map(t => t.idTask).filter(Boolean));
   return locali.filter(p => !(p.idTask && noti.has(p.idTask))).map(p => {
     const rifiuto = p.stato === 'inviata' ? motivoRifiuto(p.esitoServer) : '';
-    let momento = p.stato === 'inviata' ? (letti ? 'inviato' : 'inviato_senza_lettura') : p.stato === 'invio' ? 'invio' : 'in_coda';
+    let momento = p.stato === 'inviata' ? (letti ? 'inviato' : 'inviato_senza_lettura') : p.stato === 'invio' ? 'invio' : p.stato === 'errore' && p.ultimoErrore && p.ultimoErrore !== attesaDelPasso ? 'riprova' : 'in_coda';
     if (rifiuto) momento = 'non_creato';
-    return { p, momento, frase: rifiuto || FRASI_STATO_TODO[momento], errore: p.stato === 'errore' ? p.ultimoErrore || '' : '' };
+    return { p, momento, frase: rifiuto || FRASI_STATO_TODO[momento], errore: p.stato === 'errore' && p.ultimoErrore !== attesaDelPasso ? p.ultimoErrore || '' : '' };
   });
 }
 
