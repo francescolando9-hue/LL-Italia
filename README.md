@@ -544,6 +544,19 @@ Francesco, 15/12/2026: «Ok un solo Passa». Il pulsante «Lavoro finito» e il 
 - **I passaggi di prima:** un «Lavoro finito» già fatto è un passaggio a un supervisore come gli altri; i dati non si toccano. La conferma è «Passata a …» con «Annulla» per 5 secondi, come sempre.
 - Collaudi: 29, 55, 60 e 99 (catena operaio → responsabile → idraulico → titolare, che chiude).
 
+## Il to do si vede; le foto si scorrono (dalla 0.66.6)
+
+Francesco, 15/12/2026: «rendere più chiaro quando e se parte il to do e la sua generazione. Poi vorrei passare da una foto all'altra scorrendo». Niente moduli, liste, colonne o funzioni nuovi: l'app usa ciò che già sapeva (`todo.js`, la coda, la storia, le righe `Task` che la scheda già legge).
+
+**Il to do resta automatico** (nessun campo, decisione del 03/12/2026): cambia che l'app lo dice.
+- **Prima di premere**, una riga sotto «Deve passare» (segnalazione nuova), «A chi la passi» (scheda) e «Deve passare» di «Riapri»: «Crea un to do per Domenico Caminiti, senza scadenza.»; per chi non ha un indirizzo «Crea un to do a nome di Enzo Santovito, senza scadenza: lo riceve Paolo Sanzarello.»; e quando non nasce, il perché: «Non crea un to do: tocca alla Riunione, che non ne riceve.», «Non crea un to do: TN1 … non ha ancora un piano dei lavori.», «Non crea un to do nuovo: ce l'ha già Paolo Sanzarello.» (passaggio a chi la tiene già). Accanto a «Passa», «Chiudere non crea un to do.». La riga cambia al cambiare del cantiere o della persona (`previsioneTodo`, `modules/segnalazioni/todo.js`, stesse regole di `todoDelPasso`: il collaudo 92 le confronta su 240 combinazioni).
+- **Dopo il tocco**, a ogni momento la sua frase (`FRASI_STATO_TODO`): «In attesa di invio: parte con il passo.» (coda e scheda, anche senza rete), «Invio in corso.», «Inviato: lo vedi creato qui alla prossima lettura.», «Creato, in arrivo in Planner.» (la riga `Task` c'è, Pending), «Creato e in Planner.», «Creato qui, ma non è arrivato in Planner.» con il perché e «Avvisa Francesco», e, per un to do rifiutato, il motivo (già fra i «Non registrati»). Le conferme lo dicono: «Segnalazione inviata. Il to do per … parte adesso.», «Passata a …. Il to do per … parte con il passo.»
+- Il flusso che porta la riga `Task` in Planner e To Do è del Cronoprogramma: l'app non lo tocca e dice solo ciò che legge dalla lista.
+
+**Un visore solo per le foto** (`core/foto-vista.js`, `apriVisore`) e un gesto solo (`core/scorrimento.js`): da una foto all'altra col dito, con le frecce della tastiera e, da PC (1024 px), con due frecce a schermo; «3 di 7» nella barra; alla prima e all'ultima ci si ferma; scorrere non aggiunge passi alla cronologia (un «indietro» chiude il visore); il gesto non parte dal bordo e non vale a pagina ingrandita, così lo zoom a due dita e il gesto «indietro» restano del telefono. Si scorre fra le foto dello stesso elemento: la stessa segnalazione (foto del server e foto ancora in coda sul telefono, che ora nella scheda si vedono), le «Ultime foto del cantiere» (i video no), le foto scelte e non ancora partite di Segnalazioni, Bolle e Foto cantiere. Lo storico di Bolle ha il suo visore di pagina (con «Correggi questa bolla») ma lo stesso gesto, i tasti e, da PC, due frecce nella testa.
+- **Collaudi:** 92 (to do) e 93 (visore), visti fallire sul codice della 0.66.5; il 36 e il 39 aggiornati (non dicono più «nessuna parola sul to do»), il 25 invariato.
+- **Prova da telefono:** apri una segnalazione di MAR e guarda la riga sotto «Deve passare»; cambia cantiere (TN1) e persona (Riunione); invia e guarda «Passata a …». In una segnalazione con foto tocca una miniatura e scorri col dito; da PC usa ‹ › o le frecce.
+
 ## Modulo «SAL» (dalla 0.63.0)
 
 Consegna 0.63.0, §1–6. I conteggi dei SAL li prepara il giro sul PC dei giri; l'app li mostra, li gira a chi li valida, raccoglie le validazioni riga per riga e chiede la bozza. **L'app non scrive mai `ConteggiSal` né `RigheConteggiSal`.**
@@ -694,6 +707,8 @@ core/anagrafica.js    piani, unità, prospetti, lotti, scale, parti comuni e cos
                       copia di un master su L:, si sostituisce in blocco
 core/endpoint.js      api-version dei flow Power Automate, condivisa
 core/fotocamera.js    fotocamera dentro l'app, multiscatto, condivisa dai moduli
+core/foto-vista.js    foto dal server e visore unico delle foto con lo scorrimento (0.66.6)
+core/scorrimento.js   gesto del dito e tasti freccia per passare da una foto all'altra (0.66.6)
 core/dispositivo.js   identità dell'installazione, una per telefono, condivisa
 core/informazioni.js  pagina per il supporto: i numeri li dichiarano i moduli
 core/errori.js        messaggi d'errore verso l'operatore, una sola verità,
