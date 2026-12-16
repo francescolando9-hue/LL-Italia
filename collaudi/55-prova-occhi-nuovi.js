@@ -300,11 +300,18 @@ module.exports = {
       const b = e.getBoundingClientRect();
       return { testo: e.textContent, visibile: !e.classList.contains('nascosto'), top: Math.round(b.top), fondo: Math.round(b.bottom), alto: window.innerHeight };
     });
-    registro.controlla('R37: «Scegli il cantiere.» dentro la finestra (1536×864)', r37.testo === 'Scegli il cantiere.' && r37.visibile && r37.top >= 0 && r37.fondo <= r37.alto, JSON.stringify(r37));
+    // Dalla 0.66.7 (proposta 4A del Designer, «Sì, tutte le A», Francesco,
+    // 15/12/2026) la frase dice tutto ciò che manca in una volta, al posto di
+    // «Scegli il cantiere.»; R37 resta: la frase dentro la finestra.
+    const tuttoManca = 'Per inviare mancano: cantiere, dove, titolo, cosa c\'è.';
+    registro.controlla(`R37: «${tuttoManca}» dentro la finestra (1536×864)`, r37.testo === tuttoManca && r37.visibile && r37.top >= 0 && r37.fondo <= r37.alto, JSON.stringify(r37));
     const primoCantiere = await PCn.pagina.$eval('#commessa', s => [...s.options].find(o => o.value).value);
     await PCn.pagina.selectOption('#commessa', primoCantiere);
     await PCn.pagina.waitForTimeout(200);
-    registro.controlla('R38: scelto il cantiere, «Scegli il cantiere.» non c\'è più', await PCn.pagina.$eval('#errore-nuova', e => e.classList.contains('nascosto') || !e.textContent));
+    // R38 diceva «la frase se ne va appena si tocca un campo»; dalla 0.66.7 (4A)
+    // la frase di ciò che manca si accorcia: il cantiere non c'è più.
+    const r38 = await PCn.pagina.$eval('#errore-nuova', e => (e.classList.contains('nascosto') ? '' : e.textContent));
+    registro.controlla('R38: scelto il cantiere, la frase non lo dice più', r38 === 'Per inviare mancano: dove, titolo, cosa c\'è.', r38);
 
     // N8 (2° giro): da PC le impostazioni dei moduli rimandano all'invito
     // («Collega questo dispositivo»), non al QR; al telefono resta il QR.

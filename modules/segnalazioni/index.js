@@ -36,7 +36,7 @@ import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import {
   anagraficaNota, eUrbanizzazione, unitaDi, pianiDi, corpiDistinti, scaleDi, etichettaScala,
 } from '../../core/anagrafica.js';
-import { messaggioSalvataggio } from '../../core/errori.js';
+import { messaggioSalvataggio, fraseMancanti } from '../../core/errori.js';
 import { registraAccessoServer } from '../../core/storico-server.js';
 import { miniatureSegnalazione, unaMiniatura, FRASI_FOTO } from '../../core/foto-server.js';
 import {
@@ -1192,9 +1192,75 @@ function vistaNuova(el) {
     el.querySelector('#titolo-conta').textContent = String(campoTitolo.value.length);
   });
 
-  // R38 (2° giro della prova): la frase d'errore se ne va appena si tocca un campo.
+  // 4A (Designer, 15/12/2026; «Sì, tutte le A», Francesco, 15/12/2026), come in
+  // Foto: ciò che manca si dice in una volta, nell'ordine della pagina e con le
+  // etichette in minuscolo; il motivo si tocca e porta al primo campo che manca.
+  // Sostituisce una frase per volta («Scegli il cantiere.», «Scrivi il titolo:
+  // …»). La data prevista, chi deve passare e le foto non mancano mai.
   const formNuova = el.querySelector('#form-nuova');
+  const campiMancanti = () => {
+    const a = ambito();
+    const testoDove = el.querySelector('#dove-testo');
+    const unita = el.querySelector('#unita');
+    let luogo = null;
+    if (testoDove) {
+      if (!testoDove.value.trim()) luogo = { parola: a === 'Alloggio' ? 'quale alloggio' : 'quale parte comune', va: '#dove-testo' };
+    } else if (a === 'Alloggio' && !(unita && unita.value)) {
+      luogo = { parola: 'alloggio', va: unita ? '#unita' : '#commessa' };
+    }
+    return [
+      !commessa.value && { parola: 'cantiere', va: '#commessa' },
+      !a && { parola: 'dove', va: 'input[name="ambito"]' },
+      luogo,
+      !campoTitolo.value.trim() && { parola: 'titolo', va: '#titolo' },
+      !el.querySelector('#testo').value.trim() && { parola: 'cosa c\'è', va: '#testo' },
+    ].filter(Boolean);
+  };
+  const vaiAlCampo = dove => {
+    const campo = el.querySelector(dove);
+    if (!campo) return;
+    (campo.closest('fieldset') || campo).scrollIntoView({ block: 'center' });
+    campo.focus({ preventScroll: true });
+  };
+  // La frase compare al primo «Invia» e da lì segue i campi: si accorcia, e
+  // sparisce quando non manca più niente.
+  let mancantiDetti = false;
+  const SELETTORI_MANCA = ['#commessa', '#dove-testo', '#unita', '#titolo', '#testo'];
+  const diciMancanti = () => {
+    const errore = el.querySelector('#errore-nuova');
+    const mancanti = campiMancanti();
+    const daSegnare = mancanti.map(m => m.va);
+    for (const id of SELETTORI_MANCA) {
+      const campo = el.querySelector(id);
+      if (campo) campo.classList.toggle('segn-manca', daSegnare.includes(id));
+    }
+    errore.classList.replace('avviso-errore', 'avviso-attenzione');
+    if (mancanti.length === 0) { errore.classList.add('nascosto'); errore.textContent = ''; return mancanti; }
+    // Il pulsante si aggiorna, non si rifà: toccandolo, il campo che perde il
+    // fuoco manda «change» e il ridisegno non deve togliere il pulsante da
+    // sotto il dito prima del «click».
+    let motivo = errore.querySelector('.segn-motivo');
+    if (!motivo) {
+      errore.textContent = '';
+      motivo = document.createElement('button');
+      motivo.type = 'button';
+      motivo.className = 'segn-motivo';
+      errore.append(motivo);
+    }
+    motivo.dataset.va = mancanti[0].va;
+    motivo.textContent = fraseMancanti(mancanti.map(m => m.parola));
+    errore.classList.remove('nascosto');
+    return mancanti;
+  };
+  el.querySelector('#errore-nuova').addEventListener('click', evento => {
+    const motivo = evento.target.closest('[data-va]');
+    if (motivo) vaiAlCampo(motivo.dataset.va);
+  });
+
+  // R38 (2° giro della prova): la frase d'errore se ne va appena si tocca un
+  // campo. Dalla 0.66.7 (4A) quella di ciò che manca invece si accorcia.
   const togliErrore = () => {
+    if (mancantiDetti) { diciMancanti(); return; }
     const e = el.querySelector('#errore-nuova');
     if (e && !e.classList.contains('nascosto')) { e.classList.add('nascosto'); e.textContent = ''; }
   };
@@ -1206,27 +1272,33 @@ function vistaNuova(el) {
     const errore = el.querySelector('#errore-nuova');
     // R37 (2° giro della prova): da PC la frase finiva sotto la finestra; si porta in vista.
     const mostra = testo => {
+      errore.classList.replace('avviso-attenzione', 'avviso-errore');
       errore.textContent = testo;
       errore.classList.remove('nascosto');
       if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
     };
     errore.classList.add('nascosto');
+    // 4A: tutto ciò che manca in una frase, a vista (R37), col fuoco sul motivo.
+    if (campiMancanti().length > 0) {
+      mancantiDetti = true;
+      diciMancanti();
+      if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
+      const motivo = errore.querySelector('[data-va]');
+      if (motivo) motivo.focus({ preventScroll: true });
+      return undefined;
+    }
     const c = commessa.value;
     const a = ambito();
     const testo = el.querySelector('#testo').value.trim();
-    if (!c) return mostra('Scegli il cantiere.');
-    if (!a) return mostra('Scegli se è un alloggio o una parte comune.');
     let piano = '';
     let unita = '';
     let parteComune = '';
     const testoDove = el.querySelector('#dove-testo');
     if (testoDove) {
       const scritto = testoDove.value.trim();
-      if (!scritto) return mostra(a === 'Alloggio' ? 'Scrivi quale alloggio.' : 'Scrivi quale parte comune.');
       if (a === 'Alloggio') unita = scritto; else parteComune = scritto;
     } else if (a === 'Alloggio') {
       const scelta = el.querySelector('#unita');
-      if (!scelta.value) return mostra('Scegli l\'alloggio.');
       unita = scelta.value;
       piano = scelta.selectedOptions[0].dataset.piano || '';
     } else {
@@ -1239,8 +1311,6 @@ function vistaNuova(el) {
       parteComune = pezzi.join(' · ');
     }
     const titolo = campoTitolo.value.replace(/\s+/g, ' ').trim().slice(0, TITOLO_MASSIMO);
-    if (!titolo) return mostra('Scrivi il titolo: è la riga che gli altri vedono nell\'elenco.');
-    if (!testo) return mostra('Scrivi (o detta) cosa c\'è.');
     const passaA = el.querySelector('#passa-a').value;
     // Il to do (automatico dalla 0.48.2) va a chi tocca dopo l'apertura: chi
     // deve passare, o chi apre.

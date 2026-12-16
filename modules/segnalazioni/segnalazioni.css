@@ -348,3 +348,20 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
    righe flessibili (da-pc.css) e questa regola non conta. */
 #barra-scheda > .btn:only-child { grid-column: 1 / -1; }
 .segn-miniatura-apri { cursor: zoom-in; }
+
+/* Percorso 4, proposta 4A (0.66.7), come in Foto: il campo che manca per
+   inviare ha il bordo app-attesa finché non ha il fuoco; il motivo è un
+   pulsante con l'aspetto dell'avviso, che porta al primo campo che manca. */
+#form-nuova .segn-manca:not(:focus) { border-color: var(--app-attesa); }
+#errore-nuova .segn-motivo {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
