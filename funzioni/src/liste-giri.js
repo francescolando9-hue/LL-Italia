@@ -42,6 +42,7 @@ export function causaErroreGiri(e) {
   if (e && e.campiMancanti) return 'campi_mancanti';
   // Il database non risponde (rete chiusa, token, client assente): per l'app è
   // «giri: dato non disponibile», non un errore.
+  if (e && e.casoDatabase) return e.casoDatabase;
   if (e && e.databaseNonDisponibile) return 'dato_non_disponibile';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return 'lettura_negata';
@@ -109,6 +110,19 @@ export const ARCHIVI_GIRI = ['database', 'lista'];
 export const archivioGiriDa = v => (String(v || '').trim().toLowerCase() === 'database' ? 'database' : 'lista');
 export const TABELLA_ESITI = 'giri.Esiti';
 
+// Un esito per caso (CLAUDE.md, «Un messaggio d'errore dice il caso preciso»). Solo la
+// rete, il tempo scaduto e il client assente sono «dato non disponibile» (503, passeggero);
+// configurazione, accesso e tabella sono guasti da correggere (502). I numeri sono quelli
+// di SQL Server: 208 oggetto inesistente; 229/230 permesso negato su oggetto/colonna;
+// 262 permesso negato nel database; 916 il database non è accessibile all'utente.
+const NUMERI_PERMESSO = new Set([229, 230, 262, 916]);
+export function casoErroreDatabase(e) {
+  if (e && e.configurazioneMancante) return 'database_non_configurato';
+  if (e && (e.code === 'ELOGIN' || NUMERI_PERMESSO.has(e.number) || e.number === 18456)) return 'lettura_negata';
+  if (e && e.number === 208) return 'tabella_non_trovata';
+  return 'dato_non_disponibile';
+}
+
 const comeTesto = v => (v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : String(v));
 
 export function creaDatabaseGiri({ interroga, tabella = TABELLA_ESITI }) {
@@ -119,7 +133,10 @@ export function creaDatabaseGiri({ interroga, tabella = TABELLA_ESITI }) {
       const r = await interroga(testo, parametri);
       return (r && r.righe) || [];
     } catch (e) {
-      if (e && typeof e === 'object') e.databaseNonDisponibile = true;
+      if (e && typeof e === 'object') {
+        e.casoDatabase = casoErroreDatabase(e);
+        if (e.casoDatabase === 'dato_non_disponibile') e.databaseNonDisponibile = true;
+      }
       throw e;
     }
   }

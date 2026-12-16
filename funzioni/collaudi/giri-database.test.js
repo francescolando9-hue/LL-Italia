@@ -97,11 +97,32 @@ test('GIRI_ARCHIVIO: assente, vuoto o «lista» = la lista; «database» = il da
   assert.deepEqual(scelte, ['lista', 'database']);
 });
 
-test('dati-sql: senza server o senza client, errore (diventa «dato non disponibile»)', async () => {
+test('dati-sql: senza server, errore di configurazione; senza client, «dato non disponibile»', async () => {
   await assert.rejects(creaAccessoSql({ server: '', database: '' })('SELECT 1'), /non impostati/);
   const senzaClient = creaAccessoSql({ server: 'x.invalid', database: 'd', token: async () => 't', caricaClient: async () => { throw new Error('Cannot find package tedious'); } });
   const r = await funzione(creaDatabaseGiri({ interroga: senzaClient }))('stato');
   assert.deepEqual([r.stato, r.corpo.esito], [503, 'dato_non_disponibile']);
+});
+
+// Rilievo del revisore (16/12): «un messaggio d'errore dice il caso preciso». Il 503
+// «dato_non_disponibile» resta per la rete e il client; configurazione, permesso e
+// tabella hanno il loro esito (a video la stessa riga «non si legge ora»).
+test('database: un esito per caso — configurazione, permesso, tabella, rete', async () => {
+  const conErrore = (messaggio, campi = {}) => async () => { throw Object.assign(new Error(messaggio), campi); };
+  const casi = [
+    ['configurazione mancante', creaAccessoSql({ server: '', database: '' }), 502, 'database_non_configurato'],
+    ['accesso rifiutato (identità non utente del database)', conErrore("Login failed for user '<token-identified principal>'.", { code: 'ELOGIN' }), 502, 'lettura_negata'],
+    ['permesso SELECT negato', conErrore('The SELECT permission was denied on the object', { code: 'EREQUEST', number: 229 }), 502, 'lettura_negata'],
+    ['tabella assente', conErrore("Invalid object name 'giri.Esiti'.", { code: 'EREQUEST', number: 208 }), 502, 'tabella_non_trovata'],
+    ['rete chiusa', conErrore('Failed to connect to x.invalid:1433 - getaddrinfo ENOTFOUND', { code: 'ESOCKET' }), 503, 'dato_non_disponibile'],
+    ['tempo scaduto', conErrore('Failed to connect to x.invalid:1433 in 15000ms', { code: 'ETIMEOUT' }), 503, 'dato_non_disponibile'],
+    ['client assente', creaAccessoSql({ server: 'x.invalid', database: 'd', token: async () => 't', caricaClient: async () => { throw new Error('Cannot find package tedious'); } }), 503, 'dato_non_disponibile'],
+  ];
+  for (const [nome, interroga, stato, esito] of casi) {
+    const r = await funzione(creaDatabaseGiri({ interroga }))('stato');
+    assert.deepEqual([r.stato, r.corpo.esito], [stato, esito], nome);
+    assert.ok(!/Login failed|SELECT permission|Invalid object|ENOTFOUND|15000ms|non impostati/.test(JSON.stringify(r.corpo)), nome);
+  }
 });
 
 test('dati-sql: con un client finto passa testo e parametri e rende le righe per nome', async () => {
@@ -119,12 +140,12 @@ test('dati-sql: con un client finto passa testo e parametri e rende le righe per
     on(n, f) { if (n === 'row') this.onRiga = f; }
   }
   const client = { Connection, Request, TYPES: { NVarChar: 'nvarchar' } };
-  const interroga = creaAccessoSql({ server: 'x.invalid', database: 'LLItaliaDati', token: async () => 'TOKEN-FINTO', caricaClient: async () => client });
+  const interroga = creaAccessoSql({ server: 'x.invalid', database: 'DatiInventati', token: async () => 'TOKEN-FINTO', caricaClient: async () => client });
   const r = await interroga('SELECT COLUMN_NAME FROM X WHERE A = @schema', { schema: 'giri' });
   assert.deepEqual(r.righe, [{ COLUMN_NAME: 'Title' }]);
   assert.equal(visto.conf.authentication.type, 'azure-active-directory-access-token');
   assert.equal(visto.conf.authentication.options.token, 'TOKEN-FINTO');
-  assert.equal(visto.conf.options.database, 'LLItaliaDati');
+  assert.equal(visto.conf.options.database, 'DatiInventati');
   assert.equal(visto.conf.options.encrypt, true);
   assert.deepEqual(visto.richiesta.parametri, { schema: ['nvarchar', 'giri'] });
   assert.equal(visto.chiusa, true);
@@ -154,6 +175,12 @@ test('nessuna attesa infinita: limiti finiti nel modulo PowerShell e in dati-sql
   const connessione = [...psm.matchAll(/Connection Timeout=(\d+)/g)].map(m => Number(m[1]));
   assert.ok(connessione.length >= 1, 'Connection Timeout scritto');
   for (const s of connessione) assert.ok(s > 0 && s <= 30, `Connection Timeout ${s}`);
+  const richiesteRete = [...psm.matchAll(/^.*Invoke-RestMethod.*$/gm)].map(m => m[0]);
+  assert.ok(richiesteRete.length >= 1);
+  for (const riga of richiesteRete) {
+    const m = riga.match(/-TimeoutSec (\d+)/);
+    assert.ok(m && Number(m[1]) > 0 && Number(m[1]) <= 60, `Invoke-RestMethod senza limite: ${riga.trim()}`);
+  }
   const risveglio = [...psm.matchAll(/\[int\] \$AttesaMassimaSecondi = (\d+)/g)].map(m => Number(m[1]));
   assert.deepEqual(risveglio, [0, 0]);
   let opzioni;
@@ -186,7 +213,7 @@ test('dati-sql: token dell’identità gestita per il database, tenuto in memori
   const chiamate = [];
   const env = { IDENTITY_ENDPOINT: 'http://identita.invalid/token', IDENTITY_HEADER: 'segreto-finto' };
   const richiedi = async (indirizzo, opzioni) => {
-    chiamate.push([indirizzo, opzioni.headers['X-IDENTITY-HEADER']]);
+    chiamate.push([indirizzo, opzioni.headers['X-IDENTITY-HEADER'], opzioni.signal instanceof AbortSignal]);
     return { ok: true, json: async () => ({ access_token: 'T1', expires_on: String(Math.floor(Date.now() / 1000) + 3600) }) };
   };
   assert.equal(await tokenDatabase(env, richiedi), 'T1');
@@ -194,6 +221,7 @@ test('dati-sql: token dell’identità gestita per il database, tenuto in memori
   assert.equal(chiamate.length, 1);
   assert.equal(chiamate[0][0], `http://identita.invalid/token?resource=${encodeURIComponent('https://database.windows.net/')}&api-version=2019-08-01`);
   assert.equal(chiamate[0][1], 'segreto-finto');
+  assert.equal(chiamate[0][2], true, 'la richiesta del token ha un limite di tempo');
 });
 
 // Correzione della rilettura (0.67.0): un evento «error» sulla connessione senza ascoltatore

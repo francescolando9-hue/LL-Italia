@@ -151,7 +151,8 @@ function Get-TokenDatabase {
     $chiave = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificato)
     if ($null -eq $chiave) { throw 'il certificato non ha la chiave privata' }
     $firma = $chiave.SignData([Text.Encoding]::UTF8.GetBytes($daFirmare), [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-    $r = Invoke-RestMethod -Method POST -Uri $punto -ContentType 'application/x-www-form-urlencoded' -Body @{
+    # -TimeoutSec: in PowerShell 7 il predefinito 0 e' un'attesa senza limite.
+    $r = Invoke-RestMethod -Method POST -Uri $punto -TimeoutSec 30 -ContentType 'application/x-www-form-urlencoded' -Body @{
         grant_type = 'client_credentials'; client_id = $IdApplicazione; scope = $script:AmbitoDatabase
         client_assertion_type = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
         client_assertion = $daFirmare + '.' + (ConvertTo-Base64Url $firma)

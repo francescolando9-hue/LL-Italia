@@ -27,7 +27,8 @@ let tokenInCache = null;
 export async function tokenDatabase(env = process.env, richiedi = fetch) {
   if (tokenInCache && tokenInCache.scade - Date.now() > 5 * 60 * 1000) return tokenInCache.valore;
   const indirizzo = `${env.IDENTITY_ENDPOINT}?resource=${encodeURIComponent(AMBITO_DATABASE)}&api-version=2019-08-01`;
-  const r = await richiedi(indirizzo, { headers: { 'X-IDENTITY-HEADER': env.IDENTITY_HEADER } });
+  // Limite finito anche qui: senza, una richiesta appesa aspetterebbe fino allo scadere della funzione.
+  const r = await richiedi(indirizzo, { headers: { 'X-IDENTITY-HEADER': env.IDENTITY_HEADER }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`token database: ${r.status}`);
   const dati = await r.json();
   tokenInCache = { valore: dati.access_token, scade: Number(dati.expires_on) * 1000 };
@@ -42,7 +43,7 @@ export function creaAccessoSql({
   server, database, token = () => tokenDatabase(), caricaClient = () => import('tedious'), scadenzaMs = 15000,
 }) {
   if (!server || !database) {
-    return async () => { throw new Error('DATI_SQL_SERVER o DATI_SQL_DB non impostati'); };
+    return async () => { throw Object.assign(new Error('DATI_SQL_SERVER o DATI_SQL_DB non impostati'), { configurazioneMancante: true }); };
   }
   return async function interroga(testo, parametri = {}) {
     const tedious = await caricaClient();
