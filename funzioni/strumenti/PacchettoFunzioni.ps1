@@ -81,6 +81,13 @@ function Get-FileRelativi([string] $Radice) {
     Sort-Object -CaseSensitive)
 }
 
+# Una chiave di un dizionario, o $null se manca (con Set-StrictMode la lettura con il
+# punto di una chiave assente è un errore).
+function Get-Chiave($Dizionario, [string] $Nome) {
+  if ($null -ne $Dizionario -and $Dizionario.Contains($Nome)) { return $Dizionario[$Nome] }
+  return $null
+}
+
 # Da `npm ls --json`: «nome@versione» di ogni pacchetto sotto un nodo, senza doppioni.
 function Get-PacchettiAlbero($Dipendenze) {
   $visti = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -89,9 +96,11 @@ function Get-PacchettiAlbero($Dipendenze) {
   while ($daVedere.Count -gt 0) {
     $livello = $daVedere.Pop()
     foreach ($voce in $livello.GetEnumerator()) {
-      if (-not $voce.Value.version) { throw "Il pacchetto $($voce.Key) non ha una versione installata." }
-      [void]$visti.Add("$($voce.Key)@$($voce.Value.version)")
-      if ($voce.Value.dependencies) { $daVedere.Push($voce.Value.dependencies) }
+      $versione = Get-Chiave $voce.Value 'version'
+      if (-not $versione) { throw "Il pacchetto $($voce.Key) non ha una versione installata." }
+      [void]$visti.Add("$($voce.Key)@$versione")
+      $sotto = Get-Chiave $voce.Value 'dependencies'
+      if ($sotto) { $daVedere.Push($sotto) }
     }
   }
   return @($visti | Sort-Object -CaseSensitive)
@@ -164,13 +173,13 @@ try {
   } finally { Pop-Location }
 
   # --- 3 bis. Versioni installate e confronto con l'albero letto di tedious ------------
-  $installati = @(Get-PacchettiAlbero $albero.dependencies)
+  $installati = @(Get-PacchettiAlbero (Get-Chiave $albero 'dependencies'))
   $installati | Set-Content -LiteralPath $versioni -Encoding utf8NoBOM
   Write-Host "Versioni installate: $($installati.Count) pacchetti, in $versioni"
   $letto = Get-Content -LiteralPath (Join-Path $sorgente 'strumenti/AlberoTediousLetto.json') -Raw | ConvertFrom-Json
-  $radice = if ($albero.dependencies) { $albero.dependencies[$letto.radice] } else { $null }
+  $radice = Get-Chiave (Get-Chiave $albero 'dependencies') $letto.radice
   if ($null -eq $radice) { throw "$($letto.radice) non è nell'albero installato: il pacchetto non è quello letto." }
-  $alberoRadice = @(@("$($letto.radice)@$($radice.version)") + @(Get-PacchettiAlbero $radice.dependencies) | Sort-Object -Unique -CaseSensitive)
+  $alberoRadice = @(@("$($letto.radice)@$(Get-Chiave $radice 'version')") + @(Get-PacchettiAlbero (Get-Chiave $radice 'dependencies')) | Sort-Object -Unique -CaseSensitive)
   $attesi = @($letto.pacchetti | Sort-Object -Unique -CaseSensitive)
   $nuovi = @($alberoRadice | Where-Object { $attesi -cnotcontains $_ })
   $mancanti = @($attesi | Where-Object { $alberoRadice -cnotcontains $_ })
