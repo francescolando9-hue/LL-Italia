@@ -162,3 +162,16 @@ test('to do: le letture di Task e di TaskRif chiedono solo campi che le liste ha
   assert.equal(letture.length, 4, letture.join('\n'));
   assert.deepEqual(controlla(letture), [], 'campi che le liste non hanno');
 });
+
+// Dalla 0.66.7 la funzione del Magazzino legge la foto della bolla da
+// `BolleInArrivo` (src/liste-magazzino.js, `fileBolla`): solo colonne che la
+// raccolta ha, con `$expand=File` per `File/Length`.
+test('foto della bolla dal Magazzino: chiede solo campi che BolleInArrivo ha', async () => {
+  const { creaListeMagazzino } = await import('../src/liste-magazzino.js');
+  const lette = [];
+  const liste = creaListeMagazzino({ sito: SITO, chiama: async indirizzo => { lette.push(indirizzo); return { value: [] }; } });
+  assert.equal(await liste.fileBolla('MNG', 12), null);
+  assert.equal(lette.length, 1);
+  assert.equal(raccoltaDi(lette[0]), 'BolleInArrivo');
+  assert.deepEqual(controlla(lette), [], 'campi che la raccolta non ha');
+});

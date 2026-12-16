@@ -90,8 +90,13 @@ export function creaGiri({
       return { rifiuto: risposta(500, { esito: 'errore_telefoni' }) };
     }
     if (c.persona && !c.persona.attiva) return { rifiuto: risposta(403, { esito: 'persona_non_attiva' }) };
-    // Solo chi amministra: lo stato dei giri non è di un modulo.
-    if (c.amministra !== true) return { rifiuto: risposta(403, { esito: 'non_amministra' }) };
+    // Dalla 0.66.7 (regola di Francesco del 15/12/2026: «amministra» apre solo
+    // persone e dispositivi; scelta del Responsabile App, che si annulla) lo
+    // stato dei giri lo vede chi ha il modulo Decisioni. La scorta di chi
+    // amministra (senza persona) resta com'era.
+    const scorta = c.amministra === true && !c.registrato;
+    const conModulo = c.registrato && Array.isArray(c.moduli) && c.moduli.includes('decisioni');
+    if (!scorta && !conModulo) return { rifiuto: risposta(403, { esito: 'modulo_spento', modulo: 'decisioni' }) };
     if (c.registrato) await identita.ultimoUso(v.riga, log);
     return { contesto: c };
   }

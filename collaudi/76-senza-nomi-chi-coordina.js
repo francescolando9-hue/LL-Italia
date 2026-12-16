@@ -16,7 +16,8 @@
 //  3  lo stesso nome da un dispositivo registrato chiude: 200;
 //  4  coi livelli salvati e nessuno a Supervisiona sulle Segnalazioni, il
 //     dispositivo registrato di un operaio legge come supervisore chi
-//     amministra («Capo Prova»), e chi amministra chiude; dato Supervisiona a
+//     amministra («Capo Prova»), e chi amministra chiude [dalla 0.66.7: nessun
+//     supervisore e chi amministra non chiude, regola di Francesco del 15/12]; dato Supervisiona a
 //     «Operaio Tre», il ripiego sparisce e chi amministra non chiude più;
 //  5  0 errori in console oltre ai 403 voluti.
 const path = require('path');
@@ -138,7 +139,10 @@ module.exports = {
       noRiapre.stato === 403 && noRiapre.esito === 'operatore_non_ammesso' && stato('seg-0760-a') === 'Chiusa', `${JSON.stringify(noRiapre)} · ${stato('seg-0760-a')}`);
 
     // --- 4 Il ripiego su chi amministra -----------------------------------------------------
-    registro.titolo('4 Nessuno a Supervisiona: il ripiego è chi amministra');
+    // Dalla 0.66.7 (Francesco, 15/12/2026: «amministra» apre solo persone e
+    // dispositivi) il ripiego su chi amministra non c'è più: senza nessuno a
+    // Supervisiona non chiude nessuno e non ci sono supervisori da proporre.
+    registro.titolo('4 Nessuno a Supervisiona: niente ripiego su chi amministra (0.66.7)');
     for (const p of await identita.elencoPersone()) {
       if (p.livelli.segnalazioni === 'supervisiona') await identita.salvaPersona({ ...p, scriviLivelli: true, livelli: { ...p.livelli, segnalazioni: 'lavora' } });
     }
@@ -147,10 +151,10 @@ module.exports = {
       await (await import('./modules/segnalazioni/invio.js')).leggiDestinatari();
       return (await import('./modules/segnalazioni/index.js')).supervisoriPassaggio();
     });
-    registro.controlla('l\'operaio registrato legge come supervisore chi amministra', JSON.stringify(sup) === JSON.stringify(['Capo Prova']), JSON.stringify(sup));
+    registro.controlla('l\'operaio registrato non legge supervisori (niente ripiego)', JSON.stringify(sup) === '[]', JSON.stringify(sup));
     await apri(c, 'seg-0760-b', 'Capo Prova');
     const ripiego = await chiudi(c, 'seg-0760-b', 'Capo Prova', true);
-    registro.controlla('chi amministra chiude col ripiego', ripiego.esito === 'ok' && stato('seg-0760-b') === 'Chiusa', `${JSON.stringify(ripiego)} · ${stato('seg-0760-b')}`);
+    registro.controlla('chi amministra non chiude: 403 chiusura_non_ammessa', ripiego.stato === 403 && ripiego.esito === 'chiusura_non_ammessa' && stato('seg-0760-b') === 'Aperta', `${JSON.stringify(ripiego)} · ${stato('seg-0760-b')}`);
     const tre = (await identita.elencoPersone()).find(p => p.nome === 'Operaio Tre');
     await identita.salvaPersona({ ...tre, scriviLivelli: true, livelli: { ...tre.livelli, segnalazioni: 'supervisiona' } });
     await apri(c, 'seg-0760-c', 'Capo Prova');

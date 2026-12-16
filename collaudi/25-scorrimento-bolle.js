@@ -16,6 +16,14 @@
 // specifica del 27/10/2026; dove la prova andava avanti con la freccia ›, ora
 // va avanti col gesto.
 //
+// **Dalla 0.66.7** (decisione di Francesco del 15/12/2026 21:57: «Si solo da
+// PC per le frecce») DA PC le due frecce tornano, ai lati e non in un piede,
+// come nel visore unico delle foto della 0.66.6: la decisione del 27/10 è
+// sostituita da PC. AL TELEFONO il 27/10 resta: niente frecce, si scorre col
+// dito. Questo collaudo gira a 390 px, quindi qui si controlla che le frecce
+// NON SI VEDANO (i due pulsanti esistono, il foglio li mostra solo da 1024 px);
+// le frecce da PC, a 1536, le prova il collaudo 100.
+//
 // I dati: un ottobre di otto righe scritte direttamente nel database del
 // telefono — lo storico, le miniature e, per quattro righe, la foto intera —
 // con una bolla di tre pagine, righe con la sola miniatura e una senza
@@ -40,7 +48,7 @@ const ID_BOLLA_DI_TRE = '00000000-0000-4000-8000-000000000025';
 const idClient = id => `00000000-0000-4000-8000-0000000000${id.slice(1).padStart(2, '0')}`;
 
 module.exports = {
-  nome: 'Bolle inviate: scorrimento fra le bolle, frecce, riga della bolla e capi dell’elenco',
+  nome: 'Bolle inviate: scorrimento fra le bolle col dito, niente frecce al telefono, riga della bolla e capi dell’elenco',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const { contesto, pagina, errori } = await nuovoTelefono(browser);
@@ -114,8 +122,11 @@ module.exports = {
         capoNellaTesta: Boolean(document.querySelector('#visore-testa #visore-capo')),
         testaFissa: ['fixed', 'sticky'].includes(getComputedStyle(document.querySelector('#visore-testa')).position)
           || ['fixed', 'sticky'].includes(getComputedStyle(document.querySelector('#visore-capo')).position),
-        // Le frecce non ci sono più: nessun elemento, né nascosto né spento.
-        frecce: document.querySelectorAll('#bolla-prec, #bolla-succ, .bolle-freccia-grande, .bolle-visore-piede').length,
+        // Al telefono le frecce non si vedono (dalla 0.66.7 i due pulsanti ci
+        // sono, per il PC, ma a 390 px il foglio non li mostra) e il piede non
+        // c'è più. Si contano quelli VISIBILI, cercati anche per etichetta.
+        frecce: [...document.querySelectorAll('#bolla-prec, #bolla-succ, .bolle-freccia-grande, .bolle-visore-piede, #visore [aria-label="Bolla precedente"], #visore [aria-label="Bolla successiva"]')]
+          .filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).length,
         contenuto: document.querySelector('#visore-contenuto').textContent.replace(/\s+/g, ' ').trim(),
         immagine: Boolean(document.querySelector('#visore-contenuto img')),
         menu: (document.querySelector('#cantiere-corretto') || {}).value,
@@ -197,7 +208,7 @@ module.exports = {
 
     let s = await statoVisore();
     registro.controlla('0.41.1 caso 16 · nel mezzo dell’elenco nessuna frase dei capi', s.capo === '', `«${s.capo}»`);
-    registro.controlla('0.41.1 caso 16 · nessuna freccia nella pagina (#bolla-prec e #bolla-succ non esistono), niente piede',
+    registro.controlla('0.41.1 caso 16 · al telefono nessuna freccia a schermo si vede (0.66.7: solo da PC), niente piede',
       s.frecce === 0, `${s.frecce} elementi`);
     await versoSinistra();
     await versoSinistra();
@@ -323,7 +334,7 @@ module.exports = {
     s = await controllaTesta('0.41.1 caso 15', 'r6', '1 di 1');
     registro.controlla('0.41.1 caso 15 · una frase sola, «È l’unica bolla di questo elenco», nella testa',
       s.capo === UNICA && s.capoNellaTesta && !s.testaFissa, `«${s.capo}»`);
-    registro.controlla('0.41.1 caso 15 · nessuna freccia nella pagina', s.frecce === 0, `${s.frecce} elementi`);
+    registro.controlla('0.41.1 caso 15 · al telefono nessuna freccia a schermo si vede', s.frecce === 0, `${s.frecce} elementi`);
     await versoSinistra();
     await versoDestra();
     s = await statoVisore();

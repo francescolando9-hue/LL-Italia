@@ -16,6 +16,7 @@ import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/c
 import { testoDaFirmare, nuovoNonce, comeDalServer } from '../../core/firma.js';
 import { effettiRifiutoIdentita, FRASI_ACCESSO } from '../../core/accesso.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
+import { FRASI_FOTO, SCADENZA_INTERA_MS } from '../../core/foto-server.js';
 
 const SCADENZA_MS = 30000;
 
@@ -52,6 +53,12 @@ export const FRASI = {
   // risposta 500): riprovare può bastare, ma se si ripete serve Francesco.
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
   errore_avvio: 'Il Magazzino è fermo: avvisa Francesco.',
+  // La foto della bolla (azione `foto`, dalla 0.66.7). I casi della foto hanno
+  // già la loro frase in core/foto-server.js: si prendono da lì.
+  bolla_sconosciuta: 'Questa bolla non si trova più: aggiorna l\'elenco.',
+  allegato_sparito: FRASI_FOTO.allegato_sparito,
+  foto_troppo_grande: FRASI_FOTO.foto_troppo_grande,
+  errore_lettura_foto: FRASI_FOTO.errore_lettura_foto,
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
@@ -111,7 +118,8 @@ export function indirizzoMagazzino() {
 }
 
 // --- La richiesta firmata -----------------------------------------------------------
-export async function chiama(azione, parametri = {}) {
+// La risposta HTTP, o un errore col caso. `scadenza` in ms.
+async function invia(azione, parametri, scadenza) {
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoMagazzino()) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
@@ -123,10 +131,9 @@ export async function chiama(azione, parametri = {}) {
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
   const controllo = new AbortController();
-  const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
-  let r;
+  const timer = setTimeout(() => controllo.abort(), scadenza);
   try {
-    r = await fetchFunzioni(indirizzo, {
+    return await fetchFunzioni(indirizzo, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo),
@@ -139,6 +146,32 @@ export async function chiama(azione, parametri = {}) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// La foto di una bolla (dalla 0.66.7, decisione di Francesco del 15/12/2026):
+// un Blob, che il visore unico (core/foto-vista.js) mostra e libera alla
+// chiusura. Niente si salva sul telefono. Una risposta JSON è un errore.
+export async function fotoBolla(commessa, id) {
+  const r = await invia('foto', { commessa, id }, SCADENZA_INTERA_MS);
+  const tipo = (r.headers.get('Content-Type') || '').toLowerCase();
+  if (r.ok && tipo && !tipo.includes('json')) {
+    try {
+      return await r.blob();
+    } catch {
+      throw errore('rete');
+    }
+  }
+  await esitoDi(r);
+  // Un «ok» in JSON al posto della foto: funzioni di prima, o una risposta strana.
+  throw errore('inatteso');
+}
+
+export async function chiama(azione, parametri = {}) {
+  return esitoDi(await invia(azione, parametri, SCADENZA_MS));
+}
+
+// Il corpo JSON di una risposta con `esito: 'ok'`, o l'errore del suo caso.
+async function esitoDi(r) {
   let dati = null;
   try {
     dati = await r.json();

@@ -188,8 +188,11 @@ module.exports = {
     }, idSeg);
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=3`);
     await attendi(() => conRifiutatiAperti(FRASE), 'frase fra i Non registrati', 10000);
+    // Dalla 0.66.7 (proposta 2A del Designer) «Ho capito, togli» è «Togli la
+    // riga» e la riga va via allo scadere dei 5 secondi dell'«Annulla»: si
+    // aspetta che sia andata via davvero, non solo l'avviso «Riga tolta».
     await p.click('button[data-togli]');
-    await attendi(() => p.evaluate(f => !document.body.innerText.includes(f), FRASE), 'riga tolta dai Non registrati', 10000);
+    await attendi(() => p.evaluate(f => !document.body.innerText.includes(f) && !document.querySelector('[data-tolta]'), FRASE), 'riga tolta dai Non registrati', 12000);
     // Si rilegge l'elenco dal server e si ridisegna, come all'apertura dell'app.
     await p.evaluate(async () => { const m = await import('/modules/segnalazioni/invio.js'); await m.leggiElenco(); });
     await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=4`);

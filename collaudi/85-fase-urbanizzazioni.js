@@ -10,7 +10,7 @@
 //     quella calcolata dal master (versione 2026-11-19.1, attività dei lotti);
 //   - SNU: il menù «Fase» è nascosto finché non c'è un lotto; scelto Lotto2
 //     compare con 8 voci e nessuna scelta; senza la fase Invia resta spento e
-//     l'avviso dice «Scegli la fase»;
+//     l'avviso dice «Per inviare manca: fase.» (dalla 0.66.7; era «Scegli la fase»);
 //   - scelta «Strade», al flow arrivano `fase: "Lotto2"` e `faseLotto: "Strade"`;
 //   - su un edificio (MAR, Ponteggio) il menù non c'è e `faseLotto` vale null;
 //   - dopo l'invio il menù riparte da «— scegli la fase —»;
@@ -73,7 +73,10 @@ module.exports = {
 
     await pagina.setInputFiles('#input-galleria', [materiale('scatto-exif.jpg')]);
     await aiuto.attendi(pagina, () => document.querySelectorAll('.foto-anteprima').length === 1, 'anteprima', 90000);
-    await aiuto.attendi(pagina, () => /Scegli la fase/.test(document.querySelector('#avviso-invio').textContent), 'avviso', 10000);
+    // Dalla 0.66.7 (proposta 4A; «Sì, tutte le A», Francesco, 15/12/2026) il
+    // motivo è «Per inviare manca: fase.», con la parola a schermo del campo;
+    // sostituisce «Scegli la fase per inviare.».
+    await aiuto.attendi(pagina, () => document.querySelector('#avviso-invio').textContent.trim() === 'Per inviare manca: fase.', 'avviso', 10000);
     registro.controlla('senza la fase Invia resta spento e l’avviso lo dice',
       await pagina.$eval('#invia', e => e.disabled), await pagina.$eval('#avviso-invio', e => e.textContent.trim()));
 

@@ -121,7 +121,10 @@ module.exports = {
       `${prima.Stato} · ${prima.Commessa} · ${prima.Origine} · ${prima.Bucket || '(vuoto)'}`);
     registro.controlla('Enzo non ha un indirizzo: assegnatario Paolo, «— per Enzo Santovito» nel titolo',
       prima.Assegnatario === 'paolo.sanzarello@llitalia.com' && prima.Title === 'Sifone del lavello che perde — per Enzo Santovito', `${prima.Assegnatario} · ${prima.Title}`);
-    registro.controlla('nessuna Scadenza alla nascita (la data si mette nella scheda)', prima.Scadenza === undefined, String(prima.Scadenza));
+    // Dalla 0.66.7 (Francesco, 15/12/2026, che sostituisce la scelta del 03/12
+    // «nessuna scadenza alla nascita»): la data prevista, se c'è, è la scadenza
+    // del to do. Qui la data non c'è: la Scadenza resta vuota (collaudo 103).
+    registro.controlla('senza data prevista nessuna Scadenza alla nascita', prima.Scadenza === undefined, String(prima.Scadenza));
     registro.controlla('descrizione = luogo e testo', /7B/.test(prima.Descrizione) && /vedi sul posto/.test(prima.Descrizione), prima.Descrizione);
     const ordine = archivio.stato.scrittureTask.map(s => s.op).join(',');
     registro.controlla('prima la riga, poi TaskRif: crea,taskrif; TaskRif = [1]', ordine === 'crea,taskrif' && JSON.stringify(seg1.TaskRifId) === '[1]', `${ordine} · ${JSON.stringify(seg1.TaskRifId)}`);
@@ -213,9 +216,13 @@ module.exports = {
     await apri({ commessa: 'MNG', unita: null, titolo: 'Citofono muto' });
     await p.click('#invia-segnalazione');
     await p.waitForSelector('#segn-coda');
-    await aiuto.attendi(p, () => document.querySelector('.segn-todo-coda'), 'to do in «Da inviare»', 10000);
-    const rigaCoda = (await p.textContent('.segn-todo-coda')).replace(/\s+/g, ' ').trim();
-    registro.controlla('senza rete: in «Da inviare» la riga «To do per …», nessuna riga Task', /To do per Paolo Sanzarello/.test(rigaCoda) && righeTask().length === righeOffline, rigaCoda);
+    // Dalla 0.66.7 (proposta 2A del Designer) il to do non ha una riga sua in
+    // «Da inviare»: è la seconda riga del suo passo, «To do per te: …» quando
+    // tocca a chi usa il telefono. Sostituisce la riga `.segn-todo-coda`.
+    await aiuto.attendi(p, () => document.querySelector('#segn-coda .segn-todo-passo'), 'to do in «Da inviare»', 10000);
+    const rigaCoda = (await p.textContent('#segn-coda .segn-todo-passo')).replace(/\s+/g, ' ').trim();
+    registro.controlla('senza rete: in «Da inviare» la riga del passo dice del to do, nessuna riga Task',
+      /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passo\.$/.test(rigaCoda) && (await p.$$('#segn-coda .segn-todo-coda')).length === 0 && righeTask().length === righeOffline, rigaCoda);
     await contesto.setOffline(false);
     await attendiArchivio(() => righeTask().length === righeOffline + 1, 'to do partito al ritorno della rete');
     registro.controlla('tornata la rete: la riga c’è, senza Scadenza', righeTask()[righeOffline].Scadenza === undefined, String(righeTask()[righeOffline].Scadenza));

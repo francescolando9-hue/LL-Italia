@@ -238,7 +238,7 @@ function bolle(b, commessa) {
 export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = false }) {
   return blocchi.map(b => `<details class="mg-scheda mg-pf-blocco" data-fornitore="${e(b.nome)}"${tuttiAperti || aperti.has(b.nome) ? ' open' : ''}>
     <summary class="mg-pf-testa"><span class="mg-corpo-riga"><span class="mg-tit${b.senzaNome ? ' mg-sec' : ''}">${e(b.nome)}</span><span class="mg-sec">${e(sommario(b))}</span></span>
-      <span class="mg-va mg-pf-freccia" aria-hidden="true">⌄</span></summary>
+      <span class="mg-va mg-va-apri mg-pf-freccia" aria-hidden="true">›</span></summary>
     <div class="mg-pf-dentro">
       <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b, pc)}</section>
       <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc)}</section>

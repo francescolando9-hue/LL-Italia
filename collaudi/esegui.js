@@ -18,9 +18,10 @@ async function principale() {
   }
 
   const files = fs.readdirSync(__dirname)
-    .filter(n => /^\d\d-.*\.js$/.test(n))
+    // Dalla 0.66.7 i numeri arrivano a tre cifre (100-…): in ordine di numero.
+    .filter(n => /^\d{2,}-.*\.js$/.test(n))
     .filter(n => FILTRO.length === 0 || FILTRO.some(f => n.includes(f)))
-    .sort();
+    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b));
   if (files.length === 0) { console.error('Nessun collaudo corrisponde a', FILTRO.join(' ')); process.exit(1); }
   // Le leve di `aiuto.js` (`--cpu=N`, `--ritardo-letture=ms`) si dichiarano in
   // testa: un verde ottenuto in condizioni diverse da quelle di tutti i giorni

@@ -56,7 +56,7 @@ const PERSONE = [
   { nome: 'Senza Magazzino', ufficio: '', tipo: 'persona', moduli: ['bolle', 'foto'], ruoli: ['firma'] },
 ];
 
-async function ambiente({ finte = creaListeMagazzinoFinte() } = {}) {
+async function ambiente({ finte = creaListeMagazzinoFinte(), scarica } = {}) {
   const dispositivi = creaTelefoniInMemoria();
   const F = nuovoDispositivo('F');
   await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
@@ -67,7 +67,7 @@ async function ambiente({ finte = creaListeMagazzinoFinte() } = {}) {
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
   const attese = [];
   const liste = creaListeMagazzino({
-    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => orologio, attendi: async ms => { attese.push(ms); },
+    sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => orologio, attendi: async ms => { attese.push(ms); }, ...(scarica ? { scarica } : {}),
   });
   const registro = [];
   const accessi = [];
@@ -205,7 +205,9 @@ test('chi non può: modulo spento, dispositivo sconosciuto, codice sbagliato, co
   assert.equal((await env.chiedi(env.L, 'scarichi', { commessa: 'MNG' })).corpo.campo, 'azione');
   // Nessuna di queste è arrivata alle liste.
   assert.equal(env.finte.stato.richieste.length, 0);
-  assert.deepEqual(AZIONI_MAGAZZINO, ['riepilogo', 'bolle', 'ordini', 'arrivato']);
+  // Dalla 0.66.7 anche `foto` (decisione di Francesco del 15/12/2026: la foto della
+  // bolla dal Magazzino); sostituisce l'elenco di quattro della 0.62.0.
+  assert.deepEqual(AZIONI_MAGAZZINO, ['riepilogo', 'bolle', 'ordini', 'arrivato', 'foto']);
 });
 
 test('troppe richieste: un 429 si riprova una volta, due danno «occupato»', async () => {
@@ -367,4 +369,106 @@ test('per fornitore: consegna prevista degli ordini e chiave della bolla dei car
   assert.equal(a2.corpo.carichi.length, 6);
   assert.ok(a2.corpo.carichi.every(c => c.idClient === ''));
   assert.ok(righeLette(senza.finte, 'Ordini').every(i => !decodeURIComponent(i).includes('ConsegnaPrevista')));
+});
+
+// --- La foto della bolla dal Magazzino (dalla 0.66.7, decisione di Francesco del 15/12/2026) ---
+// PREVISIONE, scritta prima di girarlo (sul codice della 0.66.6 l'azione `foto`
+// non c'è: 400 `campo: azione` in tutti i casi):
+//   - chi ha il Magazzino riceve la foto in binario, col tipo deciso dai byte;
+//     la riga si cerca per id E commessa, e si scarica il suo FileRef;
+//   - una bolla di un altro cantiere: 404 `bolla_sconosciuta`, niente scaricato;
+//   - id non valido: 400 `campo: id`, nessuna lettura;
+//   - file sparito 404 `allegato_sparito`; oltre 12 MB 413 `foto_troppo_grande`
+//     senza scaricare; un guasto nello scarico 500 `errore_lettura_foto`;
+//   - chi non ha il Magazzino: 403 `modulo_spento`, nessuna lettura e niente scaricato;
+//   - lettura negata su BolleInArrivo: 502 `lettura_negata` con la lista `bolle`.
+const JPEG_FINTO = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0xFF, 0xD9]);
+function scaricaFinto(risposte = {}) {
+  const chiesti = [];
+  const scarica = async fileRef => {
+    chiesti.push(fileRef);
+    if (Object.prototype.hasOwnProperty.call(risposte, fileRef)) {
+      const r = risposte[fileRef];
+      if (r instanceof Error) throw r;
+      return r;
+    }
+    return JPEG_FINTO;
+  };
+  return { scarica, chiesti };
+}
+const bollaDi = (finte, commessa, n) => finte.dati.BolleInArrivo.filter(b => b.Commessa === commessa)[n];
+
+test('foto della bolla: in binario, col tipo dai byte, cercata per id e commessa', async () => {
+  const s = scaricaFinto();
+  const env = await ambiente({ scarica: s.scarica });
+  const b = bollaDi(env.finte, 'MNG', 2);
+  const r = await env.chiedi(env.L, 'foto', { commessa: 'MNG', id: b.ID });
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.ok(Buffer.isBuffer(r.binario) && r.binario.equals(JPEG_FINTO));
+  assert.equal(r.tipo, 'image/jpeg');
+  assert.deepEqual(s.chiesti, [b.FileRef]);
+  const lette = righeLette(env.finte, 'BolleInArrivo').map(decodeURIComponent);
+  assert.equal(lette.length, 1);
+  assert.ok(lette[0].includes(`(ID eq ${b.ID}) and (Commessa eq 'MNG')`), lette[0]);
+  assert.ok(lette[0].includes('$select=ID,Commessa,FileRef,File/Length') && lette[0].includes('$expand=File'), lette[0]);
+  assert.deepEqual(env.accessi, [`Lettore Magazzino foto MNG ${b.ID}`]);
+  // Un file che non è un'immagine nota: il tipo resta generico, non quello del nome.
+  const s2 = scaricaFinto({ [b.FileRef]: Buffer.from('non sono una foto') });
+  const env2 = await ambiente({ scarica: s2.scarica });
+  const r2 = await env2.chiedi(env2.L, 'foto', { commessa: 'MNG', id: b.ID });
+  assert.equal(r2.tipo, 'application/octet-stream');
+});
+
+test('foto della bolla: altro cantiere, id non valido, file sparito, troppo grande, scarico guasto', async () => {
+  const env = await ambiente();
+  const mng = bollaDi(env.finte, 'MNG', 0);
+  const snz = bollaDi(env.finte, 'SNZ2.2', 0);
+  const rotta = bollaDi(env.finte, 'MNG', 3);
+  const grande = bollaDi(env.finte, 'MNG', 4);
+  grande.File = { Length: String(13 * 1024 * 1024) };
+  const s = scaricaFinto({ [mng.FileRef]: null, [rotta.FileRef]: new Error('SharePoint GET 500') });
+  const e2 = await ambiente({ finte: env.finte, scarica: s.scarica });
+  const altro = await e2.chiedi(e2.L, 'foto', { commessa: 'MNG', id: snz.ID });
+  assert.equal(altro.stato, 404);
+  assert.equal(altro.corpo.esito, 'bolla_sconosciuta');
+  for (const id of [0, -1, 1.5, 'x', undefined]) {
+    const r = await e2.chiedi(e2.L, 'foto', { commessa: 'MNG', id });
+    assert.equal(r.stato, 400, String(id));
+    assert.equal(r.corpo.campo, 'id', String(id));
+  }
+  assert.equal(righeLette(e2.finte, 'BolleInArrivo').length, 1, 'gli id non validi non leggono');
+  const sparito = await e2.chiedi(e2.L, 'foto', { commessa: 'MNG', id: mng.ID });
+  assert.equal(sparito.stato, 404);
+  assert.equal(sparito.corpo.esito, 'allegato_sparito');
+  const troppo = await e2.chiedi(e2.L, 'foto', { commessa: 'MNG', id: grande.ID });
+  assert.equal(troppo.stato, 413);
+  assert.equal(troppo.corpo.esito, 'foto_troppo_grande');
+  const guasto = await e2.chiedi(e2.L, 'foto', { commessa: 'MNG', id: rotta.ID });
+  assert.equal(guasto.stato, 500);
+  assert.equal(guasto.corpo.esito, 'errore_lettura_foto');
+  assert.ok(e2.registro.some(x => /^foto_file: SharePoint GET 500/.test(x)), e2.registro.join(' | '));
+  // Scaricati solo il file sparito e quello guasto: né l'altro cantiere né il troppo grande.
+  assert.deepEqual(s.chiesti, [mng.FileRef, rotta.FileRef]);
+});
+
+test('foto della bolla: chi non ha il Magazzino non la vede; lettura negata si dice per lista', async () => {
+  const s = scaricaFinto();
+  const env = await ambiente({ scarica: s.scarica });
+  const b = bollaDi(env.finte, 'MNG', 1);
+  const S = nuovoDispositivo('S');
+  const p = await env.identita.persona('senza-magazzino');
+  await env.identita.salvaPersona({ ...p, moduli: p.moduli.filter(m => m !== 'magazzino') });
+  await env.registra(S, 'senza-magazzino');
+  const spento = await env.chiedi(S, 'foto', { commessa: 'MNG', id: b.ID });
+  assert.equal(spento.stato, 403);
+  assert.equal(spento.corpo.esito, 'modulo_spento');
+  assert.equal(spento.binario, undefined);
+  assert.equal(env.finte.stato.richieste.length, 0);
+  assert.deepEqual(s.chiesti, []);
+  env.finte.stato.negata = 'BolleInArrivo';
+  const negata = await env.chiedi(env.L, 'foto', { commessa: 'MNG', id: b.ID });
+  assert.equal(negata.stato, 502);
+  assert.equal(negata.corpo.esito, 'lettura_negata');
+  assert.equal(negata.corpo.lista, 'bolle');
+  assert.deepEqual(s.chiesti, []);
 });

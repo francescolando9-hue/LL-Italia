@@ -33,7 +33,7 @@ import { accessoServer } from './storico-server.js';
 import { fetchFunzioni } from './ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from './chiave-telefono.js';
 import { testoDaFirmare, nuovoNonce, comeDalServer } from './firma.js';
-import { amministra } from './accesso.js';
+import { registrato, moduloAcceso } from './accesso.js';
 import { scappaHtml } from './impostazioni.js';
 
 const SCADENZA_MS = 30000;
@@ -273,7 +273,7 @@ export async function chiamaGiri(azione = 'stato') {
 // Gli esiti per cui l'area non si mostra: chi non amministra, un'app senza le
 // funzioni configurate o una funzione non ancora distribuita, la lista che non
 // c'è ancora.
-const SENZA_RIQUADRO = ['non_amministra', 'non_configurato', 'chiave_non_supportata', 'telefono_sconosciuto', 'funzione_assente', 'dispositivo_non_registrato', 'lista_non_trovata'];
+const SENZA_RIQUADRO = ['non_amministra', 'modulo_spento', 'non_configurato', 'chiave_non_supportata', 'telefono_sconosciuto', 'funzione_assente', 'dispositivo_non_registrato', 'lista_non_trovata'];
 
 // Per la Home: un «modulo» della shell che disegna nell'area «Giri».
 // Risponde `false`: non conta per «Niente tocca a te».
@@ -281,7 +281,8 @@ export const riquadroGiriHome = {
   id: 'giri',
   zoneDaPc: ['girato'],
   async inCima(el) {
-    if (!amministra()) { el.innerHTML = ''; return false; }
+    // Dalla 0.66.7: chi ha il modulo Decisioni (non più chi amministra).
+    if (!(registrato() && moduloAcceso('decisioni'))) { el.innerHTML = ''; return false; }
     const r = await chiamaGiri('stato');
     if (!el.isConnected) return false;
     if (r.esito === 'ok') {

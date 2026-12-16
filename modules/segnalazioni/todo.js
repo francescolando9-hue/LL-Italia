@@ -2,10 +2,17 @@
 //
 // Dalla 0.48.2 il to do è AUTOMATICO (decisione 1a di Francesco del
 // 03/12/2026: «Quello deve essere automatico mica a vista»): nei passi di
-// apertura, passaggio e riapertura non c'è nessun campo; il to do si accoda
-// sempre, senza scadenza, per chi tocca dopo il passo. Sui cantieri senza
-// piano (SNU, TN1) o fuori elenco non si accoda, senza frasi. La data si mette
-// nella scheda con «Cambia la data».
+// apertura, passaggio e riapertura non c'è nessun campo del to do; il to do si
+// accoda sempre per chi tocca dopo il passo. Sui cantieri senza piano (SNU,
+// TN1) o fuori elenco non si accoda, senza frasi.
+// La scadenza: dalla 0.66.7 (decisione di Francesco del 15/12/2026, che
+// sostituisce la scelta del 03/12/2026 «la data si mette nella scheda») la
+// «Data prevista dell'intervento» del passo, se scelta, è la scadenza del to
+// do che nasce con lui (apertura e passaggio, che hanno il campo); senza data
+// il to do nasce senza scadenza, come prima. Si cambia ancora dalla scheda con
+// «Cambia la data». Il dato è quello che il to do aveva già (`scadenza`,
+// AAAAMMGG): niente colonne nuove, e il flusso del Cronoprogramma riceve la
+// riga `Task` come sempre.
 //
 // Il to do è un elemento suo della coda (azione `todo`, vedi
 // coda.js), mandato dopo il suo passo: le funzioni scrivono la riga `Task`
@@ -47,23 +54,30 @@ export const scadenzaLeggibile = s => (/^\d{8}$/.test(String(s || '')) ? `${s.sl
 
 // Il to do da mettere in coda col passo, o null (cantiere senza piano o fuori
 // elenco, nessun destinatario). `destinatario` è chi tocca dopo il passo.
-// Sempre senza scadenza: la data si mette nella scheda.
+// `scadenza`: AAAAMMGG dalla data prevista del passo (dalla 0.66.7), o ''.
 // Dalla 0.55.0 niente to do per un passo che tocca alla «Riunione» (regola 4 di
 // Francesco del 06/12/2026): né per lei né a Paolo per conto suo. Le funzioni
 // lo rifiutano comunque (`todo_non_previsto`, motivo `riunione`): qui non lo si
 // accoda, così la scheda non promette un to do che non nascerà.
-export function todoDelPasso(commessa, destinatario) {
+export function todoDelPasso(commessa, destinatario, scadenza = '') {
   if (!destinatario || todoNonPrevisto(commessa)) return null;
   if (NON_PERSONE.includes(destinatario)) return null;
-  return { destinatario, scadenza: '', ...assegnatarioDi(destinatario) };
+  return { destinatario, scadenza: /^\d{8}$/.test(String(scadenza || '')) ? scadenza : '', ...assegnatarioDi(destinatario) };
 }
+
+// La scadenza del to do dalla data prevista del campo (AAAA-MM-GG): AAAAMMGG,
+// o '' se la data non c'è o non è valida.
+export const scadenzaDaDataPrevista = valore => scadenzaDaCampo(valore) || '';
+// «entro il 22/12» della riga prima di premere (testo del Designer, 15/12/2026).
+const entroIl = s => (/^\d{8}$/.test(String(s || '')) ? `entro il ${s.slice(6, 8)}/${s.slice(4, 6)}` : 'senza scadenza');
 
 // Dalla 0.66.6 (Francesco, 15/12/2026: «rendere più chiaro quando e se parte il
 // to do»): ciò che il passo farà, detto PRIMA di premere. Le stesse regole di
 // `todoDelPasso` (il collaudo 81 le confronta su tutte le combinazioni).
 // `azione`: apertura, passaggio, riapertura, chiusura. `toccaA`: chi ha la
 // segnalazione adesso (il passaggio a chi ce l'ha già non crea un to do nuovo).
-export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) {
+// `scadenza` (dalla 0.66.7): AAAAMMGG dalla data prevista, o ''.
+export function previsioneTodo({ azione, commessa, destinatario, toccaA = '', scadenza = '' }) {
   if (azione === 'chiusura') return { nasce: false, caso: 'chiusura', frase: 'Se la chiudi, nessun to do.' };
   if (!commessa) return { nasce: false, caso: 'manca_cantiere', frase: 'Scegli il cantiere: dal cantiere dipende se nasce un to do.' };
   if (!destinatario) return { nasce: false, caso: 'manca_destinatario', frase: '' };
@@ -84,9 +98,21 @@ export function previsioneTodo({ azione, commessa, destinatario, toccaA = '' }) 
     return { nasce: false, caso: 'ripasso', frase: `Nessun to do nuovo: ce l'ha già ${destinatario}.` };
   }
   const { perConto: aNomeDi } = assegnatarioDi(destinatario);
+  const quando = entroIl(scadenza);
   return aNomeDi
-    ? { nasce: true, caso: 'per_conto', frase: `Nasce un to do a nome di ${destinatario}, senza scadenza: lo riceve Paolo Sanzarello.` }
-    : { nasce: true, caso: 'nasce', frase: `Nasce un to do per ${destinatario}, senza scadenza.` };
+    ? { nasce: true, caso: 'per_conto', frase: `Nasce un to do a nome di ${destinatario}, ${quando}: lo riceve Paolo Sanzarello.` }
+    : { nasce: true, caso: 'nasce', frase: `Nasce un to do per ${destinatario}, ${quando}.` };
+}
+
+// Dalla 0.66.7 (proposta 2A del Designer, 15/12/2026): il to do non ha più una
+// riga sua in coda né fra i «Non accettati», né una frase a sé nella storia: è
+// la seconda riga del suo passo, «To do per Operaio Due: in attesa di invio,
+// parte con il passo.». Le frasi sono quelle di FRASI_STATO_TODO, con
+// l'iniziale minuscola e il loro primo due punti diventato virgola (in una
+// frase i due punti sono uno solo). `nome` è «te» quando il to do è tuo.
+export function rigaTodoDelPasso(nome, frase) {
+  const f = String(frase || '').replace(':', ',');
+  return `To do per ${nome}: ${f.charAt(0).toLowerCase()}${f.slice(1)}`;
 }
 
 // Dopo il tocco, i momenti del to do con le loro parole: una fonte sola per la

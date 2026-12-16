@@ -12,8 +12,10 @@
 //     ultimi 7 giorni (la 4, dell'08/12; la 5 è del 21/11). Nei dati NON ci
 //     sono la 3, la 6 e la 7, né il testo di ChiDecide;
 //   - Persona Due: aperte 2 e 3; l'amministratore: solo la 7 (niente gruppo
-//     delle altre); Persona Tre (senza decisioni): 0 e `vede` falso;
-//   - conta: Persona Uno vede (2), Persona Tre no, l'amministratore sì;
+//     delle altre); Persona Tre (senza decisioni): 0;
+//   - conta: Persona Uno vede (2), Persona Tre e l'amministratore anche
+//     (dalla 0.66.7 tutti e quattro hanno il modulo «decisioni»: lo vede chi ha
+//     il modulo; prima Persona Tre non lo vedeva);
 //   - la 1 vista: opzioni 3, «Se scegli questa» tolto dal testo, la terza senza
 //     seguito; consigliata 1; riservata; decidono [Persona];
 //   - Persona Uno risponde alla 3 (non sua): 404 `decisione_non_trovata`, e
@@ -68,10 +70,10 @@ function richiesta(dev, azione, parametri = {}, { token = TOKEN } = {}) {
 const uuid = () => crypto.randomUUID();
 
 const PERSONE = [
-  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
-  { nome: 'Persona Uno', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
-  { nome: 'Persona Due', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
-  { nome: 'Persona Tre', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
+  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture', 'decisioni'], ruoli: ['amministra'] },
+  { nome: 'Persona Uno', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: [] },
+  { nome: 'Persona Due', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: [] },
+  { nome: 'Persona Tre', ufficio: '', tipo: 'persona', moduli: ['bolle', 'decisioni'], ruoli: [] },
 ];
 
 async function ambiente({ finta = creaListaDecisioniFinta(), modalita = '' } = {}) {
@@ -134,7 +136,9 @@ test('ognuno vede solo le sue: aperte, decise, numeri, niente ChiDecide', async 
 test('conta: chi vede il modulo', async () => {
   const { chiedi, A, U1, U3, N } = await ambiente();
   assert.deepEqual((await chiedi(U1, 'conta')).corpo, { esito: 'ok', daPrendere: 2, vede: true, lista: true });
-  assert.equal((await chiedi(U3, 'conta')).corpo.vede, false);
+  // Dalla 0.66.7 vede chi ha il modulo, anche senza decisioni (prima: falso).
+  // Chi non ha il modulo: collaudi/decisioni-modulo-0667.test.js.
+  assert.equal((await chiedi(U3, 'conta')).corpo.vede, true);
   assert.equal((await chiedi(A, 'conta')).corpo.vede, true);
   const n = await chiedi(N, 'conta');
   assert.equal(n.stato, 403);

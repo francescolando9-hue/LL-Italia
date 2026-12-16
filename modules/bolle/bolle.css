@@ -309,6 +309,41 @@
   cursor: pointer;
 }
 
+/* Le frecce del visore (0.66.7): SOLO DA PC, decisione di Francesco del
+   15/12/2026 («Si solo da PC per le frecce»), con la forma di quelle del
+   visore unico delle foto (core/foto-vista.css): tonde, 56 px, ai lati, a metà
+   altezza, spente ai capi. Al telefono non ci sono: si scorre col dito
+   (decisione del 27/10/2026, che lì resta). La soglia dei 1024 px è quella di
+   core/schermo.js. Da PC il visore lascia ai lati lo spazio delle frecce, così
+   non coprono né la foto né il riquadro «Cantiere o fase sbagliati?». */
+.bolle-visore-freccia { display: none; }
+@media (min-width: 1024px) {
+  .bolle-visore { padding-left: 88px; padding-right: 88px; }
+  .bolle-visore-freccia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 56px;
+    height: 56px;
+    padding: 0 0 4px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 2.2rem;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .bolle-visore-prima { left: 16px; }
+  .bolle-visore-dopo { right: 16px; }
+  .bolle-visore-freccia:disabled { opacity: 0.3; cursor: default; }
+  .bolle-visore-freccia:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+}
+
 /* Correzione del cantiere, dentro il visore della bolla */
 .bolle-correzione {
   background: var(--carta);
@@ -383,6 +418,8 @@
   color: var(--testo);
   font-size: 0.95rem;
 }
+/* Vuoto (con due foto parla la domanda): niente striscia (schermate del 16/12/2026). */
+.bolle-stato-bolla:empty { display: none; }
 
 /* Via d'uscita testuale: deve leggersi come un'azione, non come un pulsante
    grande quanto quelli del flusso principale */
@@ -406,8 +443,44 @@
 .bolle-domanda { font-size: 17px; font-weight: 600; margin: 12px 0 8px; }
 .bolle-scelta { grid-template-columns: 1fr; }
 .bolle-scelta button { min-height: 56px; font-size: 17px; }
-.bolle-scelta-errore { color: var(--app-errore-testo); font-size: 15px; margin: 8px 0 0; }
 @media (min-width: 1024px) {
   .bolle-scelta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* 0.66.7: col riquadro sopra le miniature (4A) «Aggiungi pagina» viene subito
+   dopo la domanda: almeno 8 px fra due cose da toccare (collaudo 44). */
+#scelta-bolle:not(:empty) + #aggiungi-pagina { margin-top: 12px; }
+
+/* 4A anche in Bolle (0.66.7), come in Foto (foto.css): il cantiere che manca
+   ha il bordo app-attesa finché non ha il fuoco; il motivo nella barra è un
+   pulsante che porta al primo campo che manca, con l'aspetto dell'avviso. */
+/* Dal ritorno del Designer sulle schermate (16/12/2026, punto 6): il bordo
+   «manca» resta anche col fuoco, e il fuoco va fuori, anello staccato di 2 px
+   nel colore del fuoco dell'app (core/guscio.css). Prima col fuoco valeva il
+   bordo dell'azione e l'arancione spariva. */
+.campo select.bolle-manca { border-color: var(--app-attesa); }
+.campo select.bolle-manca:focus { border-color: var(--app-attesa); outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+
+/* «Invia 1 bolla» non va a capo (Designer, 16/12/2026, punto 2): con Invia
+   spento la barra è 2fr 1fr (core/ui.css) e a 390 il testo andava su due righe.
+   La colonna di Invia è larga almeno quanto il suo testo; si restringe
+   «Fotografa». Solo nella barra delle Bolle (quella con #avviso-cantiere): il
+   foglio resta caricato anche quando si passa a Foto. */
+.barra-comandi:has(#avviso-cantiere) #invia { white-space: nowrap; }
+/* min-content e non max-content: col testo che non va a capo è già tutta la
+   riga di Invia, e il motivo nella barra, che occupa le due colonne, non
+   allarga la colonna di Invia oltre il suo testo. */
+.barra-comandi:has(#avviso-cantiere):has(#invia:disabled) { grid-template-columns: minmax(0, 2fr) minmax(min-content, 1fr); }
+.barra-comandi:has(#avviso-cantiere):has(#invia:enabled) { grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr); }
+.barra-avviso .bolle-motivo {
+  display: block;
+  width: 100%;
+  /* È un comando: 56 px di zona da toccare, come ogni comando (collaudo 44). */
+  min-height: 56px;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
 }
 

@@ -2,14 +2,14 @@
 // Flusso felice in 4 tocchi: foto → apri il menù del cantiere → scegli il cantiere → Invia.
 // Il cantiere non si preseleziona (dalla 0.38.0): si sceglie a ogni invio.
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
-import { moduloAcceso } from '../../core/accesso.js';
+import { moduloAcceso, registrato } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { oraNellaRiga } from '../../core/orario.js';
 import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
 import { modoCollegato } from '../../core/ponte.js';
-import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere } from '../../core/errori.js';
+import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
@@ -131,7 +131,58 @@ function revocaUrl() {
 // con una foto sola vale una bolla di una pagina, salvo «Aggiungi pagina».
 let unaSolaBolla = null;
 let bozzeInAttesa = 0;
-export const FRASE_SCEGLI_PRIMA = n => `Scegli prima: una bolla o ${n} bolle diverse.`;
+
+// 4A anche in Bolle («Sì, tutte le A», Francesco, 15/12/2026): ciò che manca
+// per inviare si dice in una volta, con la frase di Foto (`fraseMancanti`, in
+// core/errori.js), e toccando il motivo si va al primo campo che manca.
+// Sostituisce «Scegli il cantiere per inviare.», il cui tocco non faceva
+// niente, e «Scegli prima: una bolla o N bolle diverse.» (FRASE_SCEGLI_PRIMA),
+// che con due foto copriva il cantiere mancante. I campi, nell'ordine della
+// pagina: cantiere, foto, e con due o più foto la risposta alla domanda.
+// La fase non c'è: in Bolle è facoltativa.
+// La parola della risposta è «quante bolle sono» (Designer, ritorno sulle
+// schermate del 16/12/2026, scelta 2): «Per inviare manca: quante bolle
+// sono.». Sostituisce «una bolla o N bolle».
+export const parolaRisposta = () => 'quante bolle sono';
+export function campiMancanti({ cantiere, foto, scelte }) {
+  return [
+    !cantiere && { parola: 'cantiere', va: '#cantiere' },
+    foto === 0 && { parola: 'foto', va: 'foto' },
+    foto > 1 && !scelte && { parola: parolaRisposta(), va: '#scelta-bolle' },
+  ].filter(Boolean);
+}
+
+// Il salto dal motivo al primo campo che manca, come in Foto: lo porta sotto
+// gli occhi e gli dà il fuoco. Per la domanda il fuoco va sulla prima risposta;
+// per la foto, sui comandi per farla.
+function vaiAlCampo(dove) {
+  if (!radice) return;
+  if (dove === 'foto') {
+    const comandi = radice.querySelector('.azioni-alternative');
+    if (comandi) comandi.scrollIntoView({ block: 'center' });
+    const scatto = radice.querySelector('#apri-fotocamera');
+    if (scatto && !scatto.classList.contains('nascosto')) scatto.focus({ preventScroll: true });
+    return;
+  }
+  const campo = radice.querySelector(dove);
+  if (!campo) return;
+  campo.scrollIntoView({ block: 'center' });
+  const fuoco = campo.matches('select, button, input') ? campo : campo.querySelector('[data-scelta]');
+  if (fuoco) fuoco.focus({ preventScroll: true });
+}
+
+// «📦 Bolle arrivate in ufficio ›» (dalla 0.66.7; Designer, percorso 3,
+// proposta 3A, 15/12/2026): la prima riga del riquadro «Oggi», per chi cerca
+// in Bolle le bolle ricevute, che stanno nel Magazzino. C'è solo per chi ha il
+// Magazzino, con la stessa regola del suo descrittore (dispositivo registrato
+// e modulo acceso): a un dispositivo non registrato il Magazzino non risponde.
+// Porta alle Bolle del cantiere scelto qui sopra; senza cantiere, alla scelta
+// del cantiere del Magazzino. «L'ultimo aperto nel Magazzino» non si usa: il
+// Magazzino non lo ricorda (nessun dato salvato), e qui non si aggiunge.
+const ROTTA_MAGAZZINO = '#/magazzino';
+const conMagazzino = () => registrato() && moduloAcceso('magazzino');
+export const indirizzoBolleArrivate = cantiere => (cantiere
+  ? `${ROTTA_MAGAZZINO}/${encodeURIComponent(cantiere)}/bolle` : ROTTA_MAGAZZINO);
 
 // La fase (o il lotto) all'ultimo ridisegno, e la bolla inviata che si sta
 // rimandando. Il riquadro di «Rimanda» sta fuori dalla lista della coda, che
@@ -194,13 +245,17 @@ async function vista(el) {
       <input id="input-camera" class="nascosto" type="file" accept="image/*" capture="environment">
       <input id="input-galleria" class="nascosto" type="file" accept="image/*" multiple>
       <div id="avviso-foto"></div>
-      <div id="anteprime" class="bolle-anteprime"></div>
+      <!-- Dalla 0.66.7 (Designer, percorso 4, proposta 4A, 15/12/2026) il
+           riquadro della composizione sta SOPRA le miniature, subito sotto
+           «Scegli dalla galleria»: con due o più foto la domanda «Queste N
+           foto sono:» si vede senza scorrere. Prima stava sotto, fuori schermo. -->
       <div id="riquadro-pagine" class="nascosto">
         <p id="stato-bolla" class="bolle-stato-bolla"></p>
         <div id="scelta-bolle"></div>
         <button id="aggiungi-pagina" class="btn btn-secondario btn-minore" type="button">&#43; Aggiungi pagina a questa bolla</button>
         <p id="separa-pagine"></p>
       </div>
+      <div id="anteprime" class="bolle-anteprime"></div>
     </section>
     <!-- Scheda «Oggi» (rinnovo 0.62.0, P5): i conti del giorno nella testata,
          una riga per invio, poi le due pagine del modulo. I conti restano
@@ -215,6 +270,7 @@ async function vista(el) {
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
       <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
+        ${conMagazzino() ? `<a class="riga-vai bolle-vai-magazzino" href="${ROTTA_MAGAZZINO}"><span class="riga-vai-segno" aria-hidden="true">&#128230;</span>Bolle arrivate in ufficio</a>` : ''}
         <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
         <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
       </nav>
@@ -245,6 +301,11 @@ async function vista(el) {
   el.querySelector('#input-camera').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
   el.querySelector('#invia').addEventListener('click', invia);
+  // 4A (0.66.7): toccando il motivo si va al primo campo che manca.
+  el.querySelector('#avviso-cantiere').addEventListener('click', evento => {
+    const motivo = evento.target.closest('[data-va]');
+    if (motivo) vaiAlCampo(motivo.dataset.va);
+  });
   // Aggiungi pagina: dichiara che le foto in attesa sono una sola bolla e
   // apre subito la fotocamera, così il gesto è uno.
   el.querySelector('#aggiungi-pagina').addEventListener('click', async () => {
@@ -414,18 +475,12 @@ async function invia() {
   // l'ha indicata — e dalla 0.37.9 è anche lo stato di partenza di ogni invio.
   const selezioneFase = radice.querySelector('#fase');
   const fase = selezioneFase ? selezioneFase.value : '';
-  if (!cantiere) return;
-  // Due o più foto senza scelta: «Invia» resta attivo e porta alla domanda,
-  // con la frase sotto (strada (a) del Designer, 08/12/2026).
-  if (bozzeInAttesa > 1 && unaSolaBolla === null) {
-    const errore = radice.querySelector('#scelta-errore');
-    if (errore) {
-      errore.innerHTML = `<p class="bolle-scelta-errore">${FRASE_SCEGLI_PRIMA(bozzeInAttesa)}</p>`;
-      const domanda = radice.querySelector('#scelta-bolle');
-      if (domanda && typeof domanda.scrollIntoView === 'function') domanda.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
-    return;
-  }
+  // Dalla 0.66.7 (4A, 15/12/2026) senza cantiere, o con due o più foto senza
+  // risposta, «Invia» è spento e la barra dice che cosa manca. Le guardie
+  // restano: senza non parte niente, anche se il pulsante fosse acceso da un
+  // ridisegno non ancora arrivato; e si va al campo, come toccando il motivo.
+  if (!cantiere) { vaiAlCampo('#cantiere'); return; }
+  if (bozzeInAttesa > 1 && unaSolaBolla === null) { vaiAlCampo('#scelta-bolle'); return; }
   // La guardia della firma anche qui, non solo all'ingresso: il nome si può
   // cambiare in «Riunione» da un'altra scheda, e la bolla partirebbe senza nome.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'bolle'); return; }
@@ -496,16 +551,15 @@ async function ridisegna() {
   const numeraPagine = unaSolaBolla === true && piu;
   // Con due o più foto: la domanda e le due risposte, nella forma della scelta
   // della validazione (Designer, 08/12/2026); uno sotto l'altro al telefono.
+  // Dalla 0.66.7 (4A) la frase «Scegli prima: …» sotto la domanda non c'è più:
+  // ciò che manca lo dice la barra, in una volta.
   const sceltaBolle = radice.querySelector('#scelta-bolle');
-  const erroreDiPrima = radice.querySelector('#scelta-errore');
-  const restaErrore = piu && unaSolaBolla === null && erroreDiPrima ? erroreDiPrima.innerHTML : '';
   sceltaBolle.innerHTML = piu ? `
     <p class="bolle-domanda" id="scelta-domanda">Queste ${bozze.length} foto sono:</p>
     <div class="selettore-tema bolle-scelta" role="radiogroup" aria-labelledby="scelta-domanda">
       <button type="button" role="radio" data-scelta="una" aria-checked="${unaSolaBolla === true}">Una bolla, ${bozze.length} pagine</button>
       <button type="button" role="radio" data-scelta="separate" aria-checked="${unaSolaBolla === false}">${bozze.length} bolle diverse</button>
-    </div>
-    <div id="scelta-errore" aria-live="polite">${restaErrore}</div>` : '';
+    </div>` : '';
   for (const b of sceltaBolle.querySelectorAll('[data-scelta]')) {
     b.addEventListener('click', () => { unaSolaBolla = b.dataset.scelta === 'una'; ridisegna(); });
   }
@@ -559,8 +613,15 @@ async function ridisegna() {
   // Nessuna fase iniziale: si parte sempre da «— nessuna fase —».
   faseCorrente = sincronizzaLivelli(radice, cantiereScelto, scappaHtml, '',
     {}, false).fase;
+  const vaiMagazzino = radice.querySelector('.bolle-vai-magazzino');
+  if (vaiMagazzino) vaiMagazzino.setAttribute('href', indirizzoBolleArrivate(cantiereScelto));
+  // Dalla 0.66.7 (Designer, percorso 4, proposta 4A, 15/12/2026) con due o più
+  // foto «Invia» resta spento finché non si risponde alla domanda, e la barra
+  // lo dice da subito. Sostituisce la strada (a) dell'08/12/2026: Invia acceso
+  // e la frase solo dopo il tocco, mentre la domanda stava fuori schermo.
+  const sceltaMancante = piu && unaSolaBolla === null;
   const pulsanteInvia = radice.querySelector('#invia');
-  pulsanteInvia.disabled = bozze.length === 0 || !cantiereScelto;
+  pulsanteInvia.disabled = bozze.length === 0 || !cantiereScelto || sceltaMancante;
   pulsanteInvia.textContent = bozze.length === 0
     ? 'Invia'
     : numeraPagine
@@ -571,10 +632,17 @@ async function ridisegna() {
           ? 'Invia'
           : `Invia ${bozze.length} bolle separate`;
   const avvisoCantiere = radice.querySelector('#avviso-cantiere');
-  avvisoCantiere.innerHTML = bozze.length > 0 && !cantiereScelto
-    ? '<p class="avviso avviso-attenzione">Scegli il cantiere per inviare.</p>'
+  // 4A (0.66.7): appena si è cominciato (una foto o il cantiere) il motivo dice
+  // in una volta tutto ciò che manca, ed è un pulsante che porta al primo campo
+  // che manca. Il cantiere che manca ha il bordo app-attesa, come in Foto.
+  const cominciato = bozze.length > 0 || Boolean(cantiereScelto);
+  const mancanti = campiMancanti({ cantiere: cantiereScelto, foto: bozze.length, scelte: !sceltaMancante });
+  if (selezione) selezione.classList.toggle('bolle-manca', cominciato && !cantiereScelto);
+  avvisoCantiere.innerHTML = cominciato && mancanti.length > 0
+    ? `<button type="button" class="avviso avviso-attenzione bolle-motivo" data-va="${scappaHtml(mancanti[0].va)}">${
+      scappaHtml(fraseMancanti(mancanti.map(m => m.parola)))}</button>`
     // Dalla 0.62.0 (prova, rilievo 25): «Invia» spento si spiega anche a coda vuota.
-    : bozze.length === 0 ? '<p class="tenue" id="invia-perche">Prima fotografa la bolla, poi scegli il cantiere.</p>' : '';
+    : !cominciato ? '<p class="tenue" id="invia-perche">Prima fotografa la bolla, poi scegli il cantiere.</p>' : '';
 
   const azioni = radice.querySelector('#coda-azioni');
   // «Riprova tutti» solo se almeno una riga ha «Riprova» (Designer, 09/12).

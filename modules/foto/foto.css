@@ -203,3 +203,27 @@
    nel documento anche aprendo poi Bolle inviate. */
 .foto-coda ~ .ricarica-server .btn { min-height: 54px; position: relative; }
 .foto-coda ~ .ricarica-server .btn::after { content: ''; position: absolute; inset: -1px 0; }
+
+/* Percorso 4, proposta 4A (0.66.7): il campo che manca per inviare ha il bordo
+   app-attesa. Dal ritorno del Designer sulle schermate (16/12/2026, punto 6) lo
+   tiene anche col fuoco, e il fuoco va fuori, anello staccato di 2 px nel
+   colore del fuoco dell'app (core/guscio.css); prima col fuoco valeva il bordo
+   dell'azione e l'arancione spariva. */
+.campo select.foto-manca { border-color: var(--app-attesa); }
+.campo select.foto-manca:focus { border-color: var(--app-attesa); outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+
+/* Il motivo nella barra è un pulsante: un tocco porta al primo campo che manca.
+   Ha l'aspetto dell'avviso di prima; il pulsante del browser non si vede. */
+.barra-avviso .foto-motivo {
+  display: block;
+  width: 100%;
+  /* È un comando: 56 px di zona da toccare, come ogni comando (collaudo 44,
+     che lo misura in Bolle, dove il motivo c'è già all'apertura). */
+  min-height: 56px;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}

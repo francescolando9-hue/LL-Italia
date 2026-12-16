@@ -16,14 +16,19 @@
 .mg-testa { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 16px; }
 .mg-filtro {
   position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; min-width: 0; max-width: 100%;
-  padding: 0 12px 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
+  padding: 0 0 0 16px; border: 2px solid var(--app-bordo-campo); border-radius: 14px; background: var(--app-scheda); box-sizing: border-box;
 }
 .mg-filtro .mg-k { color: var(--app-testo-2); font-weight: 400; white-space: nowrap; }
+/* Dalla 0.66.7 (ritocco obbligatorio del Designer, 15/12/2026): il segno dei menù
+   è la freccia di tutti gli altri menù dell'app (core/ui.css, C12: due triangoli
+   di sfondo in app-testo-2), non più la «⌄» di testo. Qui si tiene lo sfondo
+   disegnato da core/ui.css, con la sua posizione: il menù arriva al bordo del
+   riquadro (schermate del 16/12/2026), così la freccia sta dove negli altri. */
 .mg-filtro select {
-  appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
-  min-height: 52px; padding: 0 28px 0 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
+  min-height: 52px; padding: 0 48px 0 0; flex: 1 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
 }
-.mg-filtro::after { content: "⌄"; position: absolute; right: 14px; top: 50%; transform: translateY(-62%); color: var(--app-testo-2); font-size: 20px; pointer-events: none; }
+.mg-filtro::after { content: none; }
 .mg-filtro:focus-within { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
 .mg-filtro select:focus { outline: none; }
 
@@ -54,8 +59,20 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-sec { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .mg-tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }
+/* Le righe che si aprono al telefono (Bolle, Ordini aperti, Per fornitore) hanno
+   la freccia dell'app «›», girata di 90° quando la riga è aperta, come «Non
+   accettati» delle Segnalazioni (Designer, ritorno sulle schermate del
+   16/12/2026, punto 4). Prima erano «⌄»/«⌃» di testo. */
+.mg-va-apri { transition: transform 0.15s; }
+.mg-aperta > .mg-va-apri, .mg-pf-blocco[open] > summary .mg-va-apri { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .mg-va-apri { transition: none; } }
 .mg-aperta { background: var(--app-tenue); }
 .mg-aperta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--app-bordo-azione); }
+/* In una riga di tabella (da PC, 0.66.7) lo pseudo-elemento diventerebbe una
+   cella in più e sposterebbe la riga di una colonna: lì il segno sta sulla
+   prima cella. */
+tr.mg-aperta::before { content: none; }
+tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
 .mg-q { font-size: 17px; font-weight: 600; white-space: nowrap; flex: none; }
 
 /* C10: teste di gruppo (i giorni dell'Arrivato) */
@@ -92,12 +109,17 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-bolla-da { border-top: 0; }
 .mg-legami { margin-top: 4px; border-top: 1px solid var(--app-divisorio); }
 .mg-legami-titolo { padding: 12px 0 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
-.mg-legami .mg-vai { min-height: 56px; padding: 8px 0; color: var(--app-azione); font-weight: 600; }
+/* «Ordine del …» e «Bolla del …» hanno il colore dei collegamenti dell'app
+   (`--blu`, cioè app-bordo-azione; come a.vedi-tutti in core/ui.css): in chiaro
+   è app-azione come prima, in scuro il blu chiaro dei collegamenti. Con
+   app-azione in scuro era blu su blu, circa 2,6:1 sulla scheda e 2,3:1 sulla
+   riga aperta (Designer, ritorno sulle schermate del 16/12/2026, punto 3). */
+.mg-legami .mg-vai { min-height: 56px; padding: 8px 0; color: var(--blu); font-weight: 600; }
 .mg-legami .mg-vai + .mg-vai { border-top: 1px solid var(--app-divisorio); }
 .mg-legami-niente { margin: 0; padding: 10px 0 0; }
 .mg-sotto-righe > p.mg-sottoriga:first-child { border-top: 0; margin: 0; }
 .mg-legami-pc .mg-legami { margin-top: 0; }
-.mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--app-azione); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .mg-link-cella:hover { text-decoration: underline; }
 .mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 .mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
@@ -138,6 +160,7 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 @media (min-width: 1024px) {
   .mg-testa { margin-bottom: 24px; }
   .mg-filtro { width: auto; }
+  .mg-filtro-giorno { max-width: 400px; }
   .mg-segmenti { display: inline-grid; width: auto; }
   .mg-segmento { padding: 0 16px; font-size: 17px; }
   .mg-scheda-testa { padding: 16px 20px; }
@@ -155,7 +178,7 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-filtri { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .mg-pf-cerca input {
   border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--app-testo);
-  min-height: 52px; min-width: 0; width: 100%; padding: 0; outline: none;
+  min-height: 52px; min-width: 0; width: 100%; padding: 0 12px 0 0; outline: none; box-sizing: border-box;
 }
 .mg-pf-cerca input::placeholder { color: var(--app-testo-2); font-weight: 400; }
 .mg-pf-cerca::after { content: none; }
@@ -164,7 +187,6 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-testa { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; cursor: pointer; box-sizing: border-box; }
 .mg-pf-testa:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-pf-blocco[open] > .mg-pf-testa { border-bottom: 1px solid var(--app-divisorio); background: var(--app-tenue); }
-.mg-pf-blocco[open] .mg-pf-freccia { transform: rotate(180deg); }
 .mg-pf-dentro { display: grid; gap: 0; }
 .mg-pf-parte + .mg-pf-parte { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-titolo { margin: 0; padding: 14px 16px 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); text-transform: none; }
@@ -183,6 +205,19 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-bolla { min-height: 56px; }
 .mg-pf-piede { border-top: 0; }
 .mg-pf-blocchi > .mg-scheda + .mg-scheda { margin-top: 12px; }
+/* Bolle (dalla 0.66.7, proposta 3A del Designer): filtro «Giorno» sotto i
+   segmenti; «Fornitore non ancora letto» in app-testo-2; da PC la riga si apre al
+   clic e sotto mostra gli articoli; «Apri la foto» nella bolla aperta. */
+.mg-non-letto { color: var(--app-testo-2); }
+.mg-tr-bolla { cursor: pointer; }
+.mg-tr-bolla:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-tabella tr.mg-aperta td { background: var(--app-tenue); }
+.mg-tabella tr.mg-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.mg-tabella tr.mg-tr-dentro > td { padding: 0; }
+.mg-tr-dentro .mg-sotto-righe { padding: 4px 20px 12px; }
+.mg-sotto-righe.mg-foto-riga { padding-top: 0; padding-bottom: 16px; }
+.mg-foto-riga .btn { width: auto; min-height: 44px; }
+
 /* La bolla aperta dal blocco di un fornitore */
 .mg-evidenza, .mg-tabella tr.mg-evidenza td { background: var(--app-tenue); }
 tr.mg-evidenza td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }

@@ -58,7 +58,7 @@ const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: 
 const TELEFONO = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true };
 const ALTEZZE = { 1536: 864, 1920: 1080, 360: 780 };
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
-const PERSONE = [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] }];
+const PERSONE = [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture', 'decisioni'], ruoli: ['amministra'] }];
 
 const CHIAVE_ARRIVATO = 'FornitoreProvaDelta/202612100700ConteggioProva4.xlsx|MAR';
 const CHIAVE_BOZZA = 'FornitoreProvaEpsilon/202612080900ConteggioProva5.xlsx|TN1';
@@ -187,7 +187,7 @@ module.exports = {
       }, `Dispositivo di prova ${nome}`);
       const riga = await identita.dispositivo(impronta);
       await identita.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi(persona) });
-      // Chi amministra vede il riquadro dei Giri (collaudo 86).
+      // Chi ha il modulo Decisioni vede il riquadro dei Giri (collaudo 86; dalla 0.66.7 non basta amministrare).
       identita.scorta.add(impronta);
       await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
       await t.pagina.reload();

@@ -86,6 +86,38 @@ export function salvaElenco(segnalazioni, lettoIl = Date.now()) {
   scriviJson(CHIAVE_ELENCO, { lettoIl, segnalazioni });
 }
 
+// --- «Cambiata» (dalla 0.66.7, proposta 1A del Designer, 15/12/2026) -------------
+// Una segnalazione è «cambiata» quando, fra l'elenco salvato sul dispositivo e
+// quello appena letto, è cambiato chi la tiene (`toccaA`) e l'ultimo passo non
+// l'ha fatto chi usa il dispositivo. Il confronto è con la copia che il
+// dispositivo ha già: nessun dato nuovo dal server. Resta segnata finché non si
+// apre la sua scheda.
+const CHIAVE_CAMBIATE = 'llitalia.segnalazioni.cambiate';
+
+export function cambiate() {
+  const v = leggiJson(CHIAVE_CAMBIATE, []);
+  return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
+}
+
+// `prima`: le segnalazioni dell'elenco salvato; `dopo`: quelle lette adesso;
+// `io`: chi usa il dispositivo. Le segnalazioni che non ci sono più si tolgono.
+export function segnaCambiate(prima, dopo, io) {
+  const segnate = cambiate();
+  const vecchie = new Map((prima || []).map(s => [s.idSegnalazione, s]));
+  for (const s of dopo || []) {
+    const v = vecchie.get(s.idSegnalazione);
+    if (v && (v.toccaA || '') !== (s.toccaA || '') && s.ultimoOperatore !== io) segnate.add(s.idSegnalazione);
+  }
+  const presenti = new Set((dopo || []).map(s => s.idSegnalazione));
+  scriviJson(CHIAVE_CAMBIATE, [...segnate].filter(id => presenti.has(id)));
+}
+
+export function togliCambiata(idSegnalazione) {
+  const segnate = cambiate();
+  if (!segnate.delete(idSegnalazione)) return;
+  scriviJson(CHIAVE_CAMBIATE, [...segnate]);
+}
+
 export function storiaSalvata(idSegnalazione) {
   const storie = leggiJson(CHIAVE_STORIE, {});
   return storie[idSegnalazione] || null;

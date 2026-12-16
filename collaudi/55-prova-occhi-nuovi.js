@@ -293,18 +293,29 @@ module.exports = {
     await PCn.pagina.setViewportSize({ width: 1536, height: 864 });
     await vai(PCn.pagina, '#/segnalazioni/nuova');
     await PCn.pagina.waitForSelector('#invia-segnalazione');
-    await PCn.pagina.click('#invia-segnalazione');
+    // Dalla 0.66.7 (tavola 4A, «Sì, tutte le A», Francesco, 15/12/2026;
+    // Responsabile App, 16/12/2026: come in Foto) «Invia» è spento finché
+    // manca qualcosa e la frase compare appena si comincia, senza toccarlo:
+    // sostituisce «si tocca Invia e compare l'errore». R37 resta: la frase
+    // dentro la finestra (ora nella barra del pannello, sopra Invia).
+    registro.controlla('R37: a form vuoto «Invia» è spento', await PCn.pagina.$eval('#invia-segnalazione', b => b.disabled));
+    await PCn.pagina.fill('#pc-nuova #titolo', 'Presa del bagno senza corrente');
     await PCn.pagina.waitForTimeout(800);
     const r37 = await PCn.pagina.evaluate(() => {
       const e = document.querySelector('#errore-nuova');
       const b = e.getBoundingClientRect();
       return { testo: e.textContent, visibile: !e.classList.contains('nascosto'), top: Math.round(b.top), fondo: Math.round(b.bottom), alto: window.innerHeight };
     });
-    registro.controlla('R37: «Scegli il cantiere.» dentro la finestra (1536×864)', r37.testo === 'Scegli il cantiere.' && r37.visibile && r37.top >= 0 && r37.fondo <= r37.alto, JSON.stringify(r37));
+    // La frase dice tutto ciò che manca in una volta, al posto di «Scegli il cantiere.».
+    const tuttoManca = 'Per inviare mancano: cantiere, dove, cosa c\'è.';
+    registro.controlla(`R37: scritto il titolo, «${tuttoManca}» dentro la finestra (1536×864)`, r37.testo === tuttoManca && r37.visibile && r37.top >= 0 && r37.fondo <= r37.alto, JSON.stringify(r37));
     const primoCantiere = await PCn.pagina.$eval('#commessa', s => [...s.options].find(o => o.value).value);
     await PCn.pagina.selectOption('#commessa', primoCantiere);
     await PCn.pagina.waitForTimeout(200);
-    registro.controlla('R38: scelto il cantiere, «Scegli il cantiere.» non c\'è più', await PCn.pagina.$eval('#errore-nuova', e => e.classList.contains('nascosto') || !e.textContent));
+    // R38 diceva «la frase se ne va appena si tocca un campo»; dalla 0.66.7 (4A)
+    // la frase di ciò che manca si accorcia: il cantiere non c'è più.
+    const r38 = await PCn.pagina.$eval('#errore-nuova', e => (e.classList.contains('nascosto') ? '' : e.textContent));
+    registro.controlla('R38: scelto il cantiere, la frase non lo dice più', r38 === 'Per inviare mancano: dove, cosa c\'è.', r38);
 
     // N8 (2° giro): da PC le impostazioni dei moduli rimandano all'invito
     // («Collega questo dispositivo»), non al QR; al telefono resta il QR.

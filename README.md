@@ -544,6 +544,19 @@ Francesco, 15/12/2026: «Ok un solo Passa». Il pulsante «Lavoro finito» e il 
 - **I passaggi di prima:** un «Lavoro finito» già fatto è un passaggio a un supervisore come gli altri; i dati non si toccano. La conferma è «Passata a …» con «Annulla» per 5 secondi, come sempre.
 - Collaudi: 29, 55, 60 e 99 (catena operaio → responsabile → idraulico → titolare, che chiude).
 
+## Dove l'app non guidava; Decisioni come modulo (dalla 0.66.7)
+
+Francesco, 15/12/2026: «Sì, tutte le A» (proposte 1A–4A del Designer, coi tre ritocchi), la data prevista come scadenza del to do, «Si solo da PC per le frecce» (21:57), le Decisioni come modulo del gestionale e «amministra» che apre solo persone e dispositivi. Niente moduli, liste, colonne o funzioni nuovi.
+
+- **Frecce da PC nel visore delle Bolle inviate** (da 1024 px): le stesse del visore unico; al telefono resta lo scorrimento senza frecce. Sostituisce la decisione del 27/10/2026 (collaudi 25 e 100).
+- **1A · Segnalazione che passa fra più persone:** nell'elenco «tocca a …» e la pillola «Cambiata»; nella scheda, in cima «Tocca a» e «Ultimo passaggio», poi «Il tuo intervento», poi «Storia · N passaggi» aperta con righe «X la passa a Y». Stati non disegnati: «Cambiata mentre la guardavi: ora tocca a …», «Aperta da … il …» (collaudo 103).
+- **2A · Il to do:** seconda riga del suo passo («To do per te: …» se è tuo); «Non accettati · N» con un solo segno di apertura e una riga per passo («Con il passo non partono il to do e 2 foto.»); «Togli la riga» con «Riga tolta: non si rimanda niente.» e «Annulla» per 5 secondi.
+- **La data prevista è la scadenza del to do:** se scelta, il to do nasce con quella scadenza (il campo `scadenza` che il to do aveva già) e la riga lo dice («Nasce un to do per …, entro il 22/12.»); se non scelta, resta senza scadenza.
+- **3A · Ciò che hanno mandato gli altri:** in Bolle, riquadro «Oggi», la riga «Bolle arrivate in ufficio ›»; in Magazzino › Bolle il filtro «Giorno», fornitore e numero in testa alla riga, poi «scattata il … · persona · fase»; da PC colonne e riga che si apre; la foto della bolla si apre nel visore (azione `foto` della funzione `magazzino`, stesso permesso del Magazzino; collaudo 101).
+- **4A · Campi a pezzi** (Foto, Bolle, nuova segnalazione): «Piano e alloggio» c'è da subito, spento con «Scegli prima la fase»; ciò che manca si dice in una volta («Per inviare mancano: …») con salto al primo campo che manca; in Bolle la domanda «una bolla / 2 bolle» sopra le miniature, Invia spento finché non si risponde (collaudi 102, 100, 105, 44). La frase è una sola (`fraseMancanti`, `core/errori.js`) e si tocca per saltare. Nella nuova segnalazione Invia resta acceso: il primo tocco mostra la frase, il tocco sulla frase porta al campo (scelta da confermare col Designer).
+- **Decisioni come modulo:** nel gestionale, «Decisioni» (livello Lavora) si dà persona per persona; senza il modulo la pagina non c'è e il server risponde `modulo_spento` (anche ai giri, scelta del Responsabile App del 16/12/2026, che si annulla). «Amministra» da solo non basta più (collaudo 104).
+- **«Amministra» non chiude le segnalazioni altrui:** non dà più Supervisiona nelle Segnalazioni e il server non ripiega più su chi amministra quando nessuno supervisiona (collaudi 76 e `identita.test.js`). SAL, Validazione fatture e Stato fatture restano com'erano.
+
 ## Il to do si vede; le foto si scorrono (dalla 0.66.6)
 
 Francesco, 15/12/2026: «rendere più chiaro quando e se parte il to do e la sua generazione. Poi vorrei passare da una foto all'altra scorrendo». Niente moduli, liste, colonne o funzioni nuovi: l'app usa ciò che già sapeva (`todo.js`, la coda, la storia, le righe `Task` che la scheda già legge).
