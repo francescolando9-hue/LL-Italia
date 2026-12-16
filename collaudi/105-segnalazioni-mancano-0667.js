@@ -83,6 +83,32 @@ module.exports = {
         campione.remove();
         return getComputedStyle(e).borderTopColor === atteso;
       });
+      // Ritocco 6 del Designer (ritorno del 16/12/2026 01:48): il fuoco non copre
+      // più l'arancione «manca». Il campo col fuoco tiene il bordo app-attesa e
+      // il fuoco sta fuori, anello staccato di 2 px nel colore del fuoco
+      // dell'app (app-bordo-azione, come core/guscio.css).
+      const fuocoFuori = selettore => pagina.$eval(selettore, e => {
+        const colore = v => {
+          const c = document.createElement('span');
+          c.style.color = `var(${v})`;
+          document.body.append(c);
+          const x = getComputedStyle(c).color;
+          c.remove();
+          return x;
+        };
+        const st = getComputedStyle(e);
+        return {
+          fuoco: document.activeElement === e,
+          bordo: st.borderTopColor === colore('--app-attesa'),
+          anello: st.outlineStyle === 'solid' && st.outlineWidth === '2px' && st.outlineOffset === '2px' && st.outlineColor === colore('--app-bordo-azione'),
+          visto: `${st.borderTopColor} | ${st.outlineStyle} ${st.outlineWidth} ${st.outlineColor} offset ${st.outlineOffset}`,
+        };
+      });
+      const controllaFuocoFuori = async (selettore, nome) => {
+        const f = await fuocoFuori(selettore);
+        registro.controlla(`${nome}: col fuoco tiene il bordo app-attesa e il fuoco è un anello staccato di 2 px`,
+          f.fuoco && f.bordo && f.anello, JSON.stringify(f));
+      };
       const toccaMotivo = async () => {
         await pagina.click(`${q}#errore-nuova [data-va]`, { timeout: 3000 }).catch(() => {});
         await new Promise(r => setTimeout(r, 400));
@@ -130,6 +156,7 @@ module.exports = {
       await toccaMotivo();
       registro.controlla('il fuoco è sul cantiere', (await attivo()) === 'commessa', await attivo());
       registro.controlla('e il cantiere si vede', await inVista(`${q}#commessa`));
+      await controllaFuocoFuori(`${q}#commessa`, 'il cantiere');
 
       // ============================================ 4. la frase si accorcia
       registro.titolo(`${nomeForma} px · compilando, la frase si accorcia`);
@@ -153,6 +180,7 @@ module.exports = {
       await toccaMotivo();
       registro.controlla('toccando la frase il fuoco va sull\'alloggio', (await attivo()) === 'unita', await attivo());
       registro.controlla('e l\'alloggio si vede', await inVista(`${q}#unita`));
+      await controllaFuocoFuori(`${q}#unita`, 'l\'alloggio');
       await pagina.selectOption(`${q}#unita`, { index: 1 });
       const unoSolo = 'Per inviare manca: cosa c\'è.';
       await attendiFrase(unoSolo, 'frase al singolare');
@@ -162,6 +190,7 @@ module.exports = {
       await toccaMotivo();
       registro.controlla('toccando la frase il fuoco va su «Cosa c\'è»', (await attivo()) === 'testo', await attivo());
       registro.controlla('e «Cosa c\'è» si vede', await inVista(`${q}#testo`));
+      await controllaFuocoFuori(`${q}#testo`, '«Cosa c\'è»');
 
       // ============================================ 5. tutto compilato
       registro.titolo(`${nomeForma} px · tutto compilato: nessuna frase, Invia acceso`);

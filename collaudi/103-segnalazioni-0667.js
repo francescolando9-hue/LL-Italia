@@ -76,7 +76,7 @@ function fraGiorni(giorni) {
   const d = new Date();
   d.setDate(d.getDate() + giorni);
   const p = n => String(n).padStart(2, '0');
-  return { campo: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, breve: `${p(d.getDate())}/${p(d.getMonth() + 1)}`, cifre: `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` };
+  return { campo: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, lunga: `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`, breve: `${p(d.getDate())}/${p(d.getMonth() + 1)}`, cifre: `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` };
 }
 
 module.exports = {
@@ -185,6 +185,25 @@ module.exports = {
         righe: a.innerText.split('\n').map(x => x.trim()).filter(Boolean).filter(x => x !== '›'),
       };
     }, id);
+    // Ritocco 1 del Designer (ritorno del 16/12/2026 01:48): «· intervento
+    // previsto il …» non finisce coi puntini; se non sta nella riga va a capo
+    // intero nella riga sotto (come la fase nel Magazzino, commit c2dbbb8).
+    const dataPrevistaIntera = (p, attesa) => p.evaluate(d => {
+      const righe = [...document.querySelectorAll('a.segn-riga .segn-meta')].filter(m => /intervento previsto/.test(m.textContent));
+      const tagliate = righe.flatMap(m => [m, ...m.querySelectorAll('*')])
+        .filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0).map(n => n.textContent.trim());
+      return {
+        quante: righe.length,
+        intere: righe.filter(m => /· intervento previsto il \d\d\/\d\d\/\d{4}$/.test(m.textContent.replace(/\s+/g, ' ').trim())).length,
+        s1: righe.some(m => m.textContent.includes(`intervento previsto il ${d}`)),
+        tagliate,
+      };
+    }, attesa);
+    const controllaDataIntera = async (p, forma, dove) => {
+      const x = await dataPrevistaIntera(p, data2.lunga);
+      registro.controlla(`${forma}, ${dove}: «· intervento previsto il …» intero (S1: ${data2.lunga}), senza puntini`,
+        x.quante > 0 && x.s1 && x.intere === x.quante && x.tagliate.length === 0, JSON.stringify(x));
+    };
     const fotografa = async (p, nome) => { await p.screenshot({ path: path.join(CARTELLA, `${nome}.png`), fullPage: true }); };
     const data = fraGiorni(7);
     const data2 = fraGiorni(9);
@@ -315,6 +334,7 @@ module.exports = {
     // --- 5 La scheda ---------------------------------------------------------------------
     registro.titolo('5 Scheda: in cima chi ce l\'ha, l\'ultimo passaggio, il tuo intervento, la storia');
     await apriElenco(d);
+    await controllaDataIntera(d, '390', 'nell\'elenco');
     await apriScheda(d, S1);
     await aiuto.attendi(d, () => document.querySelectorAll('#segn-storia > li').length >= 5, 'storia letta', 20000).catch(() => {});
     await d.waitForTimeout(600);
@@ -392,6 +412,7 @@ module.exports = {
     const tiene = await passoFirmato(m, { azione: 'apertura', idSegnalazione: S2, operatore: MARIO, passaA: '', titolo: 'Ringhiera del balcone allentata', testo: 'La ringhiera del balcone si muove.' });
     registro.controlla('S2 aperta da Mario Rossi, che la tiene', tiene.stato === 200 && riga(S2).ToccaA === MARIO, JSON.stringify(tiene));
     await apriElenco(m);
+    await controllaDataIntera(m, '1536', 'nell\'elenco');
     await apriScheda(m, S2);
     await aiuto.attendi(m, () => /la apre/.test((document.querySelector('#segn-storia') || {}).innerText || ''), 'storia di S2', 20000).catch(() => {});
     const mai = await m.evaluate(() => ({
@@ -423,6 +444,7 @@ module.exports = {
       testo2: (() => { const x = document.createElement('span'); x.style.color = 'var(--app-testo-2)'; document.body.appendChild(x); const c = getComputedStyle(x).color; x.remove(); return c; })(),
     }));
     registro.dice('Da inviare', JSON.stringify(coda.righe));
+    await controllaDataIntera(u, '390', 'con la coda');
     registro.controlla('una riga sola (il passo), nessuna riga del to do', coda.righe.length === 1 && coda.todoSue === 0, JSON.stringify(coda));
     registro.controlla('seconda riga del passo, in app-testo-2: «To do per te: in attesa di invio, parte con il passo.»',
       coda.seconda.length === 1 && coda.seconda[0].t === 'To do per te: in attesa di invio, parte con il passo.' && coda.seconda[0].c === coda.testo2, JSON.stringify(coda.seconda));

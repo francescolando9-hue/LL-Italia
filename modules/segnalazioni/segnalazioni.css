@@ -275,7 +275,12 @@ details.scheda[open] summary { margin-bottom: 8px; }
    sotto il luogo e da chi 15 app-testo-2; la nota esce (H3, S1). */
 .segn-tocca .segn-riga { min-height: 72px; padding: 12px 16px; gap: 12px; }
 .segn-tocca .segn-titolo { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; }
-.segn-tocca .segn-meta { font-size: 15px; color: var(--app-testo-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Dalla 0.66.7 (ritocco 1 del Designer, 16/12/2026) la seconda riga non finisce
+   coi puntini: «· intervento previsto il …» è un pezzo solo e, se non ci sta,
+   va a capo intero nella riga sotto (come la fase nel Magazzino). Il titolo
+   resta su una riga. */
+.segn-tocca .segn-meta { font-size: 15px; color: var(--app-testo-2); }
+.segn-data-prevista { white-space: nowrap; }
 .segn-tocca .segn-nota { display: none; }
 .segn-tocca .segn-riga-dati { gap: 6px 12px; }
 /* H5: la barra d'urgenza di 4 a filo del bordo sinistro, da 12 sopra a 12
@@ -352,7 +357,11 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
 /* Percorso 4, proposta 4A (0.66.7), come in Foto: il campo che manca per
    inviare ha il bordo app-attesa finché non ha il fuoco; il motivo è un
    pulsante con l'aspetto dell'avviso, che porta al primo campo che manca. */
-#form-nuova .segn-manca:not(:focus) { border-color: var(--app-attesa); }
+/* Dalla 0.66.7 (ritocco 6 del Designer, 16/12/2026) il bordo app-attesa resta
+   anche col fuoco, e il fuoco sta fuori: anello staccato di 2 px nel colore del
+   fuoco dell'app (app-bordo-azione, come core/guscio.css). */
+#form-nuova .segn-manca { border-color: var(--app-attesa); }
+#form-nuova .segn-manca:focus { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
 #errore-nuova .segn-motivo {
   display: block;
   width: 100%;

@@ -532,7 +532,7 @@ export function rigaSegnalazione(s) {
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${tocca}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` · <span class="segn-data-prevista">intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
+            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${tocca}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` <span class="segn-data-prevista">· intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
           </span>
           ${attesa ? `<span class="segn-attesa${cambiata ? ' segn-cambiata' : u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
         </span>
