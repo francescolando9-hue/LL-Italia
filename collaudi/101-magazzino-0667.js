@@ -41,6 +41,24 @@
 //   8  a 390 niente scorrimento di lato e comandi di almeno 44 × 44 con la bolla
 //      aperta; in console solo gli errori voluti (404 della foto sparita, 403 del
 //      permesso).
+//
+// Ritocchi del Designer sulle schermate (ritorno del 16/12/2026 01:48, «Da
+// correggere prima del rilascio», confermati dal Responsabile App):
+//   9  (punto 3) in scuro «Ordine del …» e «Bolla del …» (`.mg-vai-ordine`,
+//      `.mg-vai-bolla`, `.mg-link-cella`) hanno il colore dei collegamenti del
+//      tema scuro (`--blu`, cioè app-bordo-azione), non app-azione: contrasto
+//      calcolato ≥ 4,5 su app-scheda e su app-tenue (riga aperta), al telefono
+//      e da PC; in chiaro il colore non cambia (app-azione = app-bordo-azione);
+//   10 (punto 4) al telefono le righe che si aprono (Bolle, Ordini aperti, Per
+//      fornitore) hanno la freccia dell'app «›» di «Non accettati», girata di 90°
+//      quando la riga è aperta: niente «⌄»/«⌃» di testo;
+//   11 (punto 5) al telefono le bolle vanno per data di scatto, dalla più
+//      recente, in ogni filtro, come da PC.
+// PREVISIONE sul codice di 79f873c: 9 falliscono i controlli in scuro (circa
+// 3:1 su scheda, meno su tenue); passa quello in chiaro. 10 falliscono tutti i
+// controlli sul segno (oggi «⌄»/«⌃»). 11 falliscono «Tutte» e «Ultimi 7 giorni»
+// (l'ordine è quello del server); «Oggi» con due bolle e «Ieri» con una possono
+// passare per caso.
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -385,6 +403,119 @@ module.exports = {
     }, gamma.ID);
     registro.controlla('nessuna tessera del Magazzino', !tessere.includes('#/magazzino'), tessere.join(', '));
     registro.controlla('la funzione rifiuta la foto: «modulo_spento», nessun file scaricato', rifiuto === 'modulo_spento' && scaricati.length === primaS, `${rifiuto} · ${scaricati.length - primaS}`);
+
+    // --- 9 Contrasto dei collegamenti in scuro (Designer, 16/12/2026, punto 3) -------------------------
+    registro.titolo('9 In scuro «Ordine del …» e «Bolla del …» si leggono: contrasto ≥ 4,5 su app-scheda e su app-tenue');
+    const scuro = async t => { await t.evaluate(() => { document.documentElement.dataset.tema = 'scuro'; }); await t.waitForTimeout(150); };
+    const contrastiLink = t => t.evaluate(() => {
+      const rgb = s => (String(s).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = c => {
+        const [r, g, b] = c.map(v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const rapporto = (a, b) => { const x = lum(rgb(a)); const y = lum(rgb(b)); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
+      const gettone = n => { const c = document.createElement('span'); c.style.color = `var(${n})`; document.body.append(c); const v = getComputedStyle(c).color; c.remove(); return v; };
+      const fondoDi = e => {
+        for (let x = e; x; x = x.parentElement) {
+          const c = getComputedStyle(x).backgroundColor;
+          if (c && c !== 'transparent' && !/rgba\(\d+, \d+, \d+, 0\)/.test(c)) return c;
+        }
+        return gettone('--app-pagina');
+      };
+      const scheda = gettone('--app-scheda'); const tenue = gettone('--app-tenue');
+      return [...document.querySelectorAll('.mg-vai-ordine, .mg-vai-bolla, .mg-link-cella')].filter(e => e.offsetParent !== null).map(e => {
+        const c = getComputedStyle(e).color;
+        return { testo: e.textContent.trim().slice(0, 28), colore: c, azione: gettone('--app-azione'), suScheda: rapporto(c, scheda), suTenue: rapporto(c, tenue), suFondo: rapporto(c, fondoDi(e)) };
+      });
+    });
+    const leggibili = l9 => l9.length > 0 && l9.every(x => x.suScheda >= 4.5 && x.suTenue >= 4.5 && x.suFondo >= 4.5);
+    // Apre, una dopo l'altra, le righe finché dentro compare il collegamento cercato.
+    const apriFinoA = async (t, righe, cercato) => {
+      const ids = await t.$$eval(righe, x => x.map(r => r.dataset.bolla || r.dataset.ordine));
+      for (const id of ids) {
+        await t.click(`${righe}[data-${righe.includes('ordine') ? 'ordine' : 'bolla'}="${id}"]`).catch(() => {});
+        await t.waitForTimeout(200);
+        if (await t.$(cercato)) return true;
+      }
+      return false;
+    };
+    await vai(L, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
+    await legamiLetti(l);
+    await scuro(l);
+    await apriFinoA(l, '.mg-riga-bolla', '.mg-bolla-dentro .mg-vai-ordine');
+    const c390b = await contrastiLink(l);
+    registro.dice('390 Bolle, bolla aperta', c390b);
+    registro.controlla('390 in scuro, «Ordine del …» nella bolla aperta: ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(c390b), JSON.stringify(c390b).slice(0, 300));
+    await vai(L, '#/magazzino/MNG/ordini', '#mg-corpo .mg-scheda');
+    await scuro(l);
+    await l.waitForSelector('.mg-riga-ordine', { timeout: 10000 }).catch(() => {});
+    // I legami degli ordini arrivano con la seconda lettura.
+    await l.waitForTimeout(1500);
+    await apriFinoA(l, '.mg-riga-ordine', '.mg-sotto-righe .mg-vai-bolla');
+    const c390o = await contrastiLink(l);
+    registro.dice('390 Ordini aperti, ordine aperto', c390o);
+    registro.controlla('390 in scuro, «Bolla del …» nell\'ordine aperto: ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(c390o), JSON.stringify(c390o).slice(0, 300));
+    await vai(P, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
+    await legamiLetti(p);
+    const chiaroPc = await contrastiLink(p);
+    registro.controlla('1536 in chiaro il colore di «Ordine del …» resta app-azione', chiaroPc.length > 0 && chiaroPc.every(x => x.colore === x.azione), JSON.stringify(chiaroPc.slice(0, 2)));
+    await scuro(p);
+    await p.click(`.mg-tabella tr[data-bolla="${gamma.ID}"] td:nth-child(4)`).catch(() => {});
+    await p.waitForSelector('.mg-tr-dentro', { timeout: 5000 }).catch(() => {});
+    const scuroPc = await contrastiLink(p);
+    registro.dice('1536 colonna «Ordini aperti del fornitore»', scuroPc.slice(0, 3));
+    registro.controlla('1536 in scuro, «Ordine del …» nella tabella (anche nella riga aperta): ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(scuroPc), JSON.stringify(scuroPc).slice(0, 300));
+
+    // --- 10 La freccia delle righe che si aprono, al telefono (punto 4) ------------------------------
+    registro.titolo('10 Al telefono le righe che si aprono hanno la freccia dell\'app «›», girata quando la riga è aperta');
+    const segni = (t, righe) => t.$$eval(righe, x => x.map(r => {
+      const v = r.querySelector('.mg-va');
+      const m = ((v ? getComputedStyle(v).transform : '').match(/matrix\(([^)]+)\)/) || [])[1];
+      const sen = m ? Number(m.split(',')[1]) : 0;
+      const dettagli = r.closest('details');
+      return {
+        segno: v ? v.textContent.trim() : '', colore: v ? getComputedStyle(v).color : '',
+        aperta: r.getAttribute('aria-expanded') === 'true' || Boolean(dettagli && r.parentElement === dettagli && dettagli.open),
+        giro: Math.round(Math.asin(Math.max(-1, Math.min(1, sen))) * 180 / Math.PI),
+      };
+    })).catch(() => []);
+    const senzaSegniDiTesto = t => t.$eval('#vista', v => !/[⌄⌃]/.test(v.textContent)).catch(() => false);
+    const frecceGiuste = s => s.length > 0 && s.some(x => x.aperta) && s.every(x => x.segno === '›' && x.giro === (x.aperta ? 90 : 0));
+    for (const [pagina, righe, apri] of [
+      ['bolle', '.mg-riga-bolla', `.mg-riga-bolla[data-bolla="${gamma.ID}"]`],
+      ['ordini', '.mg-riga-ordine', '.mg-riga-ordine'],
+      ['fornitori', '.mg-pf-testa', '.mg-pf-blocco:not([open]) > .mg-pf-testa'],
+    ]) {
+      await vai(L, `#/magazzino/MNG/${pagina}`, '#mg-corpo .mg-scheda');
+      await l.waitForSelector(righe, { timeout: 10000 }).catch(() => {});
+      if (pagina === 'bolle') await legamiLetti(l); else await l.waitForTimeout(800);
+      await l.click(apri).catch(() => {});
+      await l.waitForTimeout(400);
+      const s = await segni(l, righe);
+      registro.dice(`390 ${pagina}`, s.slice(0, 4));
+      registro.controlla(`390 ${pagina}: ogni riga ha «›»; girata di 90° solo quella aperta`, frecceGiuste(s), JSON.stringify(s.slice(0, 4)));
+      registro.controlla(`390 ${pagina}: nessun «⌄» o «⌃» di testo nella pagina`, await senzaSegniDiTesto(l));
+    }
+
+    // --- 11 Al telefono l'ordine per data di scatto (punto 5) ----------------------------------------
+    registro.titolo('11 Al telefono le bolle vanno per data di scatto, dalla più recente, in ogni filtro, come da PC');
+    const perScatto = ['bolla-MNG-2', 'bolla-MNG-9', 'bolla-MNG-1', 'bolla-MNG-0', 'bolla-MNG-3', 'bolla-MNG-4'].map(idDi);
+    await vai(L, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
+    await legamiLetti(l);
+    let tutteTelefono = [];
+    for (const v of ['oggi', 'ieri', 'settimana', 'tutte']) {
+      await scegliGiorno(l, v);
+      const ids = (await righeTelefono(l)).map(r => r.id);
+      if (v === 'tutte') tutteTelefono = ids;
+      const atteso = perScatto.filter(id => ids.includes(id));
+      registro.controlla(`390 «${v}»: dalla più recente per data di scatto`, ids.length > 0 && JSON.stringify(ids) === JSON.stringify(atteso), `${JSON.stringify(ids)} invece di ${JSON.stringify(atteso)}`);
+    }
+    await vai(P, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
+    await legamiLetti(p);
+    await scegliGiorno(p, 'tutte');
+    const tuttePc = await p.$$eval('.mg-tabella tr[data-bolla]', x => x.map(r => Number(r.dataset.bolla))).catch(() => []);
+    registro.controlla('«Tutte»: 6 bolle, nello stesso ordine al telefono e da PC', tutteTelefono.length === 6 && JSON.stringify(tutteTelefono) === JSON.stringify(tuttePc),
+      `${JSON.stringify(tutteTelefono)} · PC ${JSON.stringify(tuttePc)}`);
 
     // --- Console ---------------------------------------------------------------------------------------
     registro.titolo('Console');

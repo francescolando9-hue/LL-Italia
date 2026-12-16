@@ -24,6 +24,21 @@
 //    arrivate in ufficio ›», riga-vai come «Bolle inviate ›», solo per chi ha
 //    il Magazzino (dispositivo registrato, modulo acceso); porta a
 //    #/magazzino/<cantiere>/bolle del cantiere scelto, o a #/magazzino.
+// 4. Ritocchi del Designer sulle schermate (ritorno del 16/12/2026 01:48,
+//    «Da correggere prima del rilascio», confermati dal Responsabile App):
+//    4a (punto 2) «Invia 1 bolla» non va mai a capo, a 360 e a 390, né con
+//       Invia spento (barra 2fr 1fr) né acceso: si restringe «Fotografa»;
+//    4b (punto 6) il cantiere che manca tiene il bordo app-attesa anche col
+//       fuoco; il fuoco è un anello staccato di 2 px (outline 2px, offset 2px,
+//       colore app-bordo-azione, il fuoco dell'app in core/guscio.css);
+//    4c (scelta da confermare 2) la parola della risposta alla domanda è
+//       «quante bolle sono»: «Per inviare mancano: cantiere, quante bolle
+//       sono.» e «Per inviare manca: quante bolle sono.». Sostituisce «una
+//       bolla o 2 bolle» (0.66.7 prima delle schermate).
+//    PREVISIONE sul codice di 79f873c: 4a falliscono le due righe con Invia
+//    spento (a 390 «Invia 1 bolla» va su due righe, a 360 anche); con Invia
+//    acceso passano già. 4b fallisce il bordo col fuoco e l'anello, alle due
+//    larghezze. 4c falliscono le 2 frasi per larghezza del blocco 2.
 //
 // PREVISIONE, scritta prima di girarlo sul codice della 0.66.6 (fa1ff6e):
 //   1 a 1536 le frecce non esistono (decisione del 27/10): falliscono tutti i
@@ -42,8 +57,10 @@ const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTou
 // 4A in Bolle (Francesco, 15/12/2026): la forma di Foto (`fraseMancanti`),
 // coi campi nell'ordine della pagina: cantiere, foto, risposta alla domanda.
 const MANCA_CANTIERE = 'Per inviare manca: cantiere.';
-const MANCANO_TUTTI = 'Per inviare mancano: cantiere, una bolla o 2 bolle.';
-const MANCA_RISPOSTA = 'Per inviare manca: una bolla o 2 bolle.';
+// La parola della risposta (Designer, 16/12/2026, scelta 2): «quante bolle
+// sono», al posto di «una bolla o 2 bolle».
+const MANCANO_TUTTI = 'Per inviare mancano: cantiere, quante bolle sono.';
+const MANCA_RISPOSTA = 'Per inviare manca: quante bolle sono.';
 const RIGA_MAGAZZINO = 'Bolle arrivate in ufficio';
 
 // Tre bolle di dicembre, dalla più recente, con la sola miniatura.
@@ -76,6 +93,38 @@ async function semina(pagina, b64) {
     db.close();
   }, { righe: RIGHE.map(r => ({ ...r, idClient: idClient(r.id) })), b64 });
 }
+
+// Bordo e anello del fuoco di un campo, coi gettoni risolti dalla pagina
+// (i colori non si scrivono qui).
+const fuocoStaccato = (pagina, selettore) => pagina.$eval(selettore, e => {
+  const gettone = nome => {
+    const c = document.createElement('span');
+    c.style.color = `var(${nome})`;
+    document.body.append(c);
+    const v = getComputedStyle(c).color;
+    c.remove();
+    return v;
+  };
+  const s = getComputedStyle(e);
+  return {
+    fuoco: document.activeElement === e, bordo: s.borderTopColor, attesa: gettone('--app-attesa'),
+    stile: s.outlineStyle, spessore: s.outlineWidth, offset: s.outlineOffset, colore: s.outlineColor, azione: gettone('--app-bordo-azione'),
+  };
+}).catch(() => ({}));
+
+// Il testo di un pulsante sta su una riga sola? Righe del testo (rettangoli
+// del Range), altezza del testo contro la sua interlinea, e niente che sbordi.
+const righeDelTesto = (pagina, selettore) => pagina.$eval(selettore, e => {
+  const r = document.createRange();
+  r.selectNodeContents(e);
+  const righe = new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size;
+  const s = getComputedStyle(e);
+  const interlinea = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
+  return {
+    testo: e.textContent.trim(), righe, altoTesto: Math.round(r.getBoundingClientRect().height), interlinea: Math.round(interlinea),
+    sborda: e.scrollWidth > e.clientWidth + 1, largo: Math.round(e.getBoundingClientRect().width),
+  };
+}).catch(() => null);
 
 module.exports = {
   nome: 'Bolle 0.66.7: frecce da PC nel visore, domanda sopra le miniature, riga «Bolle arrivate in ufficio»',
@@ -207,6 +256,12 @@ module.exports = {
         await toccaMotivo();
         registro.controlla('toccando il motivo il cantiere ha il fuoco', (await attivo()) === 'cantiere', await attivo());
         registro.controlla('e il cantiere si vede, sopra la barra', await inVista('#cantiere'));
+        // 4b (Designer, 16/12/2026, punto 6): col fuoco il bordo «manca» resta e il
+        // fuoco è un anello staccato di 2 px nel colore del fuoco dell'app.
+        const fuoco = await fuocoStaccato(pagina, '#cantiere');
+        registro.controlla('col fuoco il cantiere tiene il bordo app-attesa', fuoco.bordo === fuoco.attesa, JSON.stringify(fuoco));
+        registro.controlla('e il fuoco è un anello staccato: outline 2px app-bordo-azione, offset 2px',
+          fuoco.stile === 'solid' && fuoco.spessore === '2px' && fuoco.offset === '2px' && fuoco.colore === fuoco.azione, JSON.stringify(fuoco));
 
         registro.titolo(`${nomeForma} px · Due foto: la domanda sopra le miniature, Invia spento con la frase`);
         await pagina.setInputFiles('#input-galleria', [materiale('bolla2.jpg')]);
@@ -303,6 +358,50 @@ module.exports = {
         tuttiErrori.push(...errori);
         await contesto.close();
       }
+    }
+
+    // ============================================ 4a. «Invia 1 bolla» su una riga
+    // Designer, 16/12/2026, punto 2 (BolleCampoMancante390): il testo di Invia
+    // non va a capo; si restringe «Fotografa». Con Invia spento la barra è 2fr 1fr.
+    for (const larghezza of [360, 390]) {
+      const { contesto, pagina, errori } = await nuovoTelefono(browser, { ...TELEFONO, viewport: { width: larghezza, height: 800 } });
+      await configura(pagina, app.indirizzo, {
+        bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
+      });
+      await pagina.goto(app.indirizzo + '/index.html#/bolle');
+      await pagina.waitForSelector('#cantiere');
+      await aiuto.attendi(pagina, () => [...document.styleSheets].some(s => (s.href || '').includes('/modules/bolle/')), 'stile delle Bolle', 10000).catch(() => {});
+      registro.titolo(`${larghezza} px · «Invia 1 bolla» su una riga sola, spento e acceso`);
+      await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+      await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'una anteprima', 60000);
+      await aiuto.attendi(pagina, () => document.querySelector('#invia').textContent.trim() === 'Invia 1 bolla', 'Invia 1 bolla', 10000).catch(() => {});
+      for (const stato of ['spento', 'acceso']) {
+        if (stato === 'acceso') {
+          await pagina.selectOption('#cantiere', 'MAR');
+          await aiuto.attendi(pagina, () => !document.querySelector('#invia').disabled, 'Invia acceso', 10000).catch(() => {});
+        }
+        const invia = await righeDelTesto(pagina, '#invia');
+        const scatto = await righeDelTesto(pagina, '#apri-fotocamera, label.btn-primario[for="input-camera"]');
+        registro.dice(`Invia ${stato}`, invia);
+        registro.dice('Fotografa', scatto);
+        registro.controlla(`${larghezza} px, Invia ${stato}: «Invia 1 bolla» su una riga, alto quanto una riga, senza sbordare`,
+          Boolean(invia) && invia.testo === 'Invia 1 bolla' && invia.righe === 1 && invia.altoTesto < invia.interlinea * 1.5 && !invia.sborda,
+          JSON.stringify(invia));
+        registro.controlla(`${larghezza} px, Invia ${stato}: «Fotografa» non sborda dal suo pulsante`, Boolean(scatto) && !scatto.sborda, JSON.stringify(scatto));
+      }
+      // Il testo più lungo con Invia spento: due foto, «Una bolla, 2 pagine», cantiere tolto.
+      await pagina.setInputFiles('#input-galleria', [materiale('bolla2.jpg')]);
+      await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
+      await pagina.click('[data-scelta="una"]').catch(() => {});
+      await pagina.selectOption('#cantiere', '');
+      await aiuto.attendi(pagina, () => document.querySelector('#invia').disabled && /pagine/.test(document.querySelector('#invia').textContent), 'Invia spento, 2 pagine', 10000).catch(() => {});
+      const lungo = await righeDelTesto(pagina, '#invia');
+      const scattoLungo = await righeDelTesto(pagina, '#apri-fotocamera, label.btn-primario[for="input-camera"]');
+      registro.controlla(`${larghezza} px, Invia spento: «Invia 1 bolla di 2 pagine» su una riga, e né Invia né «Fotografa» sbordano`,
+        Boolean(lungo && scattoLungo) && lungo.testo === 'Invia 1 bolla di 2 pagine' && lungo.righe === 1 && !lungo.sborda && !scattoLungo.sborda,
+        `${JSON.stringify(lungo)} · ${JSON.stringify(scattoLungo)}`);
+      tuttiErrori.push(...errori);
+      await contesto.close();
     }
 
     registro.controllaConsole(tuttiErrori);

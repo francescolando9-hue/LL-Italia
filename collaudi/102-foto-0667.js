@@ -27,6 +27,14 @@
 // (il campo dell'unità c'è già nascosto, «Piano» c'è già: quel controllo passa),
 // motivo in una volta e al singolare, bordo e salto; passano già «sparisce»
 // con Bonifica, il dato che viaggia e la riga delle parti comuni.
+//
+// 6. Ritocco del Designer sulle schermate (ritorno del 16/12/2026 01:48,
+//    punto 6): il campo che manca tiene il bordo app-attesa ANCHE col fuoco
+//    (prima col fuoco valeva il bordo dell'azione e l'arancione spariva); il
+//    fuoco va fuori, anello staccato di 2 px (outline 2px, offset 2px, colore
+//    app-bordo-azione, il fuoco dell'app in core/guscio.css).
+//    PREVISIONE sul codice di 79f873c: falliscono bordo e anello dopo i due
+//    salti (fase, «Piano e alloggio»), alle due larghezze.
 // DATI INVENTATI: autore e foto sono quelli di prova del banco.
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
 
@@ -70,6 +78,28 @@ module.exports = {
         return r.top >= 0 && r.bottom <= fondo;
       });
       const attivo = () => pagina.evaluate(() => (document.activeElement || {}).id || '');
+      // 6: bordo e anello del fuoco, coi gettoni risolti dalla pagina.
+      const fuocoStaccato = selettore => pagina.$eval(selettore, e => {
+        const gettone = nome => {
+          const c = document.createElement('span');
+          c.style.color = `var(${nome})`;
+          document.body.append(c);
+          const v = getComputedStyle(c).color;
+          c.remove();
+          return v;
+        };
+        const s = getComputedStyle(e);
+        return {
+          fuoco: document.activeElement === e, bordo: s.borderTopColor, attesa: gettone('--app-attesa'),
+          stile: s.outlineStyle, spessore: s.outlineWidth, offset: s.outlineOffset, colore: s.outlineColor, azione: gettone('--app-bordo-azione'),
+        };
+      }).catch(() => ({}));
+      const controllaFuoco = async (selettore, nome) => {
+        const f = await fuocoStaccato(selettore);
+        registro.controlla(`col fuoco ${nome} tiene il bordo app-attesa`, f.fuoco === true && f.bordo === f.attesa, JSON.stringify(f));
+        registro.controlla('e il fuoco è un anello staccato: outline 2px app-bordo-azione, offset 2px',
+          f.stile === 'solid' && f.spessore === '2px' && f.offset === '2px' && f.colore === f.azione, JSON.stringify(f));
+      };
       const toccaMotivo = async () => {
         await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         // Senza motivo da toccare il controllo dopo fallisce da sé: non si esplode qui.
@@ -104,6 +134,7 @@ module.exports = {
       await toccaMotivo();
       registro.controlla('toccando il motivo si va alla fase: ha il fuoco', (await attivo()) === 'fase', await attivo());
       registro.controlla('e la fase si vede, sopra la barra', await inVista('#fase'));
+      await controllaFuoco('#fase', 'la fase');
 
       // ============================================ 3. voci col piano, singolare
       registro.titolo(`${nomeForma} px · scelta una fase per alloggio: voci «1A · primo piano», «manca» al singolare`);
@@ -127,6 +158,7 @@ module.exports = {
       await toccaMotivo();
       registro.controlla('toccando il motivo si va a «Piano e alloggio»: ha il fuoco', (await attivo()) === 'unita', await attivo());
       registro.controlla('e si vede, sopra la barra', await inVista('#unita'));
+      await controllaFuoco('#unita', '«Piano e alloggio»');
       const gemella = await pagina.$eval('#gemella-unita', e => e.textContent.trim());
       registro.controlla('la riga delle parti comuni resta (decisione di Francesco del 10/10/2026)',
         gemella === 'Per le parti comuni usa la fase Finitura parti comuni interne.', gemella);

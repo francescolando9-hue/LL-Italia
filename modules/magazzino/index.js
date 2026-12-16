@@ -108,10 +108,16 @@ function piede(dati, quanti, cosa) {
 }
 
 // --- Ordinamento delle tabelle (↕ sulle colonne che si ordinano) -----------------
+// Due date con l'ora (`AAAA-MM-GGTHH:MM…`) si confrontano come istanti, non come
+// testo: con fusi scritti in modo diverso («Z», «+01:00») il testo sbaglia
+// l'ordine (0.66.7: lo usano le bolle al telefono e da PC, per data di scatto).
+const istante = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? Date.parse(v) : NaN);
 function ordina(righe, chiave, verso) {
   const s = [...righe].sort((a, b) => {
     const x = a[chiave]; const y = b[chiave];
     if (typeof x === 'number' || typeof y === 'number') return (x ?? -Infinity) - (y ?? -Infinity);
+    const tx = istante(x); const ty = istante(y);
+    if (Number.isFinite(tx) && Number.isFinite(ty)) return tx - ty;
     return String(x || '').localeCompare(String(y || ''), 'it', { numeric: true });
   });
   return verso === 'giu' ? s.reverse() : s;
@@ -426,7 +432,7 @@ function disegnaBolle(corpo, dati, pc, parametri) {
       const su = b.id === aperta;
       return `<button type="button" class="mg-riga mg-riga-bolla${b.id === chiesta ? ' mg-evidenza' : ''}${su ? ' mg-aperta' : ''}" data-bolla="${b.id}" aria-expanded="${su}"${b.id === chiesta ? ' aria-current="true"' : ''}><span class="mg-corpo-riga">${titolo}
         <span class="mg-sec">${e(sotto)}</span>
-        ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">${su ? '⌃' : '⌄'}</span></button>
+        ${b.stato ? `<span class="mg-sotto-pill">${pillolaStato(b.stato)}</span>` : ''}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
         ${su ? `<div class="mg-sotto-righe mg-bolla-dentro">${dettaglioBolla(b, leg, commessa)}</div>${bottoneFoto(b)}` : ''}`;
     }).join('')}</div>${piede(dati, bolle.length, 'bolle')}</section>`;
   };
@@ -474,7 +480,10 @@ function disegnaBolle(corpo, dati, pc, parametri) {
       tabella(posto, dati, visti, colonne, ordinePc, rigaPc, 'bolle', '', true);
       return;
     }
-    disegnaTelefono(visti);
+    // Al telefono le bolle vanno per data di scatto, dalla più recente, come da PC
+    // (Designer, ritorno sulle schermate del 16/12/2026, punto 5): prima andavano
+    // nell'ordine in cui le dà il server, e le date saltavano.
+    disegnaTelefono(ordina(visti, 'scattata', 'giu'));
     // Al telefono ogni riga ha il suo ascoltatore, come prima della 0.66.7.
     posto.querySelectorAll('.mg-riga-bolla').forEach(r => r.addEventListener('click', () => apriChiudi(Number(r.dataset.bolla))));
   };
@@ -677,7 +686,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
       corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${ordini.map(x => {
         const su = x.id === aperto;
         return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
-          <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va" aria-hidden="true">${su ? '⌃' : '⌄'}</span></button>
+          <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
           ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
             <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span></div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
             ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;

@@ -24,6 +24,9 @@ const { statoRegistrato } = require('./persona-registrata');
 const USCITA = path.join(__dirname, 'materiale', 'schermate0667-bolle-magazzino');
 const TOKEN = 'LLI-SEGN-schermate-0667';
 const FORME = {
+  // 360 (ritorno del Designer del 16/12/2026, punto 2): solo il campo mancante
+  // delle Bolle, per «Invia 1 bolla» su una riga.
+  360: { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true },
   390: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   1536: { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false },
   1700: { viewport: { width: 1700, height: 950 }, isMobile: false, hasTouch: false },
@@ -118,11 +121,11 @@ async function apriBolle(browser, app, flow, larghezza, tema) {
   return t;
 }
 
-async function schermateBolle(browser, app, flow, larghezza, tema, { soloOggi = false } = {}) {
+async function schermateBolle(browser, app, flow, larghezza, tema, { soloOggi = false, soloCampoMancante = false } = {}) {
   const b64 = fs.readFileSync(aiuto.materiale('bolla.jpg')).toString('base64');
 
   // 1. Riquadro «Oggi» con «Bolle arrivate in ufficio ›».
-  {
+  if (!soloCampoMancante) {
     const { contesto, pagina } = await apriBolle(browser, app, flow, larghezza, tema);
     const riga = await pagina.$eval('#sezione-coda .oggi-righe a', a => a.textContent.trim()).catch(() => '');
     if (!/Bolle arrivate in ufficio/.test(riga)) note.push(`${larghezza} ${tema}: la prima riga di «Oggi» è «${riga}»`);
@@ -132,7 +135,7 @@ async function schermateBolle(browser, app, flow, larghezza, tema, { soloOggi = 
   if (soloOggi) return;
 
   // 2. Due foto scelte, cantiere MAR: la domanda sopra le miniature, Invia spento.
-  {
+  if (!soloCampoMancante) {
     const { contesto, pagina } = await apriBolle(browser, app, flow, larghezza, tema);
     await pagina.setInputFiles('#input-galleria', [aiuto.materiale('bolla.jpg'), aiuto.materiale('bolla2.jpg')]);
     await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'due anteprime', 60000);
@@ -148,12 +151,15 @@ async function schermateBolle(browser, app, flow, larghezza, tema, { soloOggi = 
     await contesto.close();
   }
 
-  // 3. Campo mancante: una foto, nessun cantiere, tocco su Invia.
+  // 3. Campo mancante: una foto, nessun cantiere, tocco su Invia, poi tocco sul
+  // motivo nella barra (dal ritorno del 16/12/2026): il cantiere prende il
+  // fuoco, e si vedono insieme il bordo «manca» e l'anello del fuoco (punto 6).
   {
     const { contesto, pagina } = await apriBolle(browser, app, flow, larghezza, tema);
     await pagina.setInputFiles('#input-galleria', [aiuto.materiale('bolla.jpg')]);
     await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'una anteprima', 60000);
     await pagina.click('#invia', { force: true, timeout: 3000 }).catch(() => {});
+    await pagina.click('#avviso-cantiere [data-va]', { timeout: 3000 }).catch(() => {});
     await pagina.waitForTimeout(500);
     const stato = await pagina.evaluate(() => ({
       spento: document.querySelector('#invia').disabled,
@@ -164,6 +170,7 @@ async function schermateBolle(browser, app, flow, larghezza, tema, { soloOggi = 
     await scatta(pagina, 'BolleCampoMancante', larghezza, tema);
     await contesto.close();
   }
+  if (soloCampoMancante) return;
 
   // 3bis. Lo stesso in Foto cantiere, dove «Per inviare mancano: …» e il salto ci sono.
   {
@@ -388,6 +395,8 @@ async function principale() {
         console.log(`Bolle ${larghezza} ${tema}`);
         await schermateBolle(browser, app, flow, larghezza, tema);
       }
+      console.log(`Bolle 360 ${tema}, solo il campo mancante`);
+      await schermateBolle(browser, app, flow, 360, tema, { soloCampoMancante: true });
     }
     for (const larghezza of [390, 1536]) {
       console.log(`Magazzino ${larghezza}`);

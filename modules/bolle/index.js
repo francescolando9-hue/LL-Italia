@@ -140,12 +140,15 @@ let bozzeInAttesa = 0;
 // che con due foto copriva il cantiere mancante. I campi, nell'ordine della
 // pagina: cantiere, foto, e con due o più foto la risposta alla domanda.
 // La fase non c'è: in Bolle è facoltativa.
-export const parolaRisposta = n => `una bolla o ${n} bolle`;
+// La parola della risposta è «quante bolle sono» (Designer, ritorno sulle
+// schermate del 16/12/2026, scelta 2): «Per inviare manca: quante bolle
+// sono.». Sostituisce «una bolla o N bolle».
+export const parolaRisposta = () => 'quante bolle sono';
 export function campiMancanti({ cantiere, foto, scelte }) {
   return [
     !cantiere && { parola: 'cantiere', va: '#cantiere' },
     foto === 0 && { parola: 'foto', va: 'foto' },
-    foto > 1 && !scelte && { parola: parolaRisposta(foto), va: '#scelta-bolle' },
+    foto > 1 && !scelte && { parola: parolaRisposta(), va: '#scelta-bolle' },
   ].filter(Boolean);
 }
 

@@ -120,9 +120,11 @@ module.exports = {
     const avvisoScelta = await testo('#avviso-cantiere');
     // 4A anche in Bolle («Sì, tutte le A», Francesco, 15/12/2026): nella barra
     // la forma di Foto, «Per inviare manca: …»; sostituisce «Scegli prima: una
-    // bolla o 2 bolle diverse.» (collaudo 100 per frasi e salto).
-    registro.controlla('senza scelta: «Invia» spento, niente parte, nella barra «Per inviare manca: una bolla o 2 bolle.»',
-      spento === true && flow.stato.ricevuti.length === 5 && avvisoScelta === 'Per inviare manca: una bolla o 2 bolle.'
+    // bolla o 2 bolle diverse.» (collaudo 100 per frasi e salto). La parola è
+    // «quante bolle sono» dal ritorno del Designer del 16/12/2026 (scelta 2):
+    // sostituisce «una bolla o 2 bolle».
+    registro.controlla('senza scelta: «Invia» spento, niente parte, nella barra «Per inviare manca: quante bolle sono.»',
+      spento === true && flow.stato.ricevuti.length === 5 && avvisoScelta === 'Per inviare manca: quante bolle sono.'
       && (await pagina.$$eval('.bolle-anteprima', e => e.length)) === 2, `Invia ${spento ? 'spento' : 'acceso'}; ${flow.stato.ricevuti.length} ricevuti; «${avvisoScelta}»`);
     await pagina.click('[data-scelta="una"]');
     const dopoScelta = await aiuto.attendi(pagina, () => {

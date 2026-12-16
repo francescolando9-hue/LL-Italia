@@ -59,6 +59,13 @@ a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-sec { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .mg-tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }
+/* Le righe che si aprono al telefono (Bolle, Ordini aperti, Per fornitore) hanno
+   la freccia dell'app «›», girata di 90° quando la riga è aperta, come «Non
+   accettati» delle Segnalazioni (Designer, ritorno sulle schermate del
+   16/12/2026, punto 4). Prima erano «⌄»/«⌃» di testo. */
+.mg-va-apri { transition: transform 0.15s; }
+.mg-aperta > .mg-va-apri, .mg-pf-blocco[open] > summary .mg-va-apri { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .mg-va-apri { transition: none; } }
 .mg-aperta { background: var(--app-tenue); }
 .mg-aperta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--app-bordo-azione); }
 /* In una riga di tabella (da PC, 0.66.7) lo pseudo-elemento diventerebbe una
@@ -102,12 +109,17 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 .mg-bolla-da { border-top: 0; }
 .mg-legami { margin-top: 4px; border-top: 1px solid var(--app-divisorio); }
 .mg-legami-titolo { padding: 12px 0 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
-.mg-legami .mg-vai { min-height: 56px; padding: 8px 0; color: var(--app-azione); font-weight: 600; }
+/* «Ordine del …» e «Bolla del …» hanno il colore dei collegamenti dell'app
+   (`--blu`, cioè app-bordo-azione; come a.vedi-tutti in core/ui.css): in chiaro
+   è app-azione come prima, in scuro il blu chiaro dei collegamenti. Con
+   app-azione in scuro era blu su blu, circa 2,6:1 sulla scheda e 2,3:1 sulla
+   riga aperta (Designer, ritorno sulle schermate del 16/12/2026, punto 3). */
+.mg-legami .mg-vai { min-height: 56px; padding: 8px 0; color: var(--blu); font-weight: 600; }
 .mg-legami .mg-vai + .mg-vai { border-top: 1px solid var(--app-divisorio); }
 .mg-legami-niente { margin: 0; padding: 10px 0 0; }
 .mg-sotto-righe > p.mg-sottoriga:first-child { border-top: 0; margin: 0; }
 .mg-legami-pc .mg-legami { margin-top: 0; }
-.mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--app-azione); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .mg-link-cella:hover { text-decoration: underline; }
 .mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 .mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
@@ -175,7 +187,6 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-testa { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; cursor: pointer; box-sizing: border-box; }
 .mg-pf-testa:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-pf-blocco[open] > .mg-pf-testa { border-bottom: 1px solid var(--app-divisorio); background: var(--app-tenue); }
-.mg-pf-blocco[open] .mg-pf-freccia { transform: rotate(180deg); }
 .mg-pf-dentro { display: grid; gap: 0; }
 .mg-pf-parte + .mg-pf-parte { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-titolo { margin: 0; padding: 14px 16px 4px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); text-transform: none; }

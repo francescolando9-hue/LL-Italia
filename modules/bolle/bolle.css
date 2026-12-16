@@ -453,7 +453,24 @@
 /* 4A anche in Bolle (0.66.7), come in Foto (foto.css): il cantiere che manca
    ha il bordo app-attesa finché non ha il fuoco; il motivo nella barra è un
    pulsante che porta al primo campo che manca, con l'aspetto dell'avviso. */
-.campo select.bolle-manca:not(:focus) { border-color: var(--app-attesa); }
+/* Dal ritorno del Designer sulle schermate (16/12/2026, punto 6): il bordo
+   «manca» resta anche col fuoco, e il fuoco va fuori, anello staccato di 2 px
+   nel colore del fuoco dell'app (core/guscio.css). Prima col fuoco valeva il
+   bordo dell'azione e l'arancione spariva. */
+.campo select.bolle-manca { border-color: var(--app-attesa); }
+.campo select.bolle-manca:focus { border-color: var(--app-attesa); outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+
+/* «Invia 1 bolla» non va a capo (Designer, 16/12/2026, punto 2): con Invia
+   spento la barra è 2fr 1fr (core/ui.css) e a 390 il testo andava su due righe.
+   La colonna di Invia è larga almeno quanto il suo testo; si restringe
+   «Fotografa». Solo nella barra delle Bolle (quella con #avviso-cantiere): il
+   foglio resta caricato anche quando si passa a Foto. */
+.barra-comandi:has(#avviso-cantiere) #invia { white-space: nowrap; }
+/* min-content e non max-content: col testo che non va a capo è già tutta la
+   riga di Invia, e il motivo nella barra, che occupa le due colonne, non
+   allarga la colonna di Invia oltre il suo testo. */
+.barra-comandi:has(#avviso-cantiere):has(#invia:disabled) { grid-template-columns: minmax(0, 2fr) minmax(min-content, 1fr); }
+.barra-comandi:has(#avviso-cantiere):has(#invia:enabled) { grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr); }
 .barra-avviso .bolle-motivo {
   display: block;
   width: 100%;
