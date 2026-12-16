@@ -141,6 +141,28 @@ test('il modulo PowerShell scrive le stesse colonne che l’app legge (MERGE su 
   assert.ok(!/DELETE/i.test(merge));
 });
 
+// Consegna del 16/12 (A2): nessuna attesa infinita verso il database. Per SqlClient e per
+// tedious 0 vuol dire «senza limite»: il comando e la connessione hanno un limite finito e
+// scritto; AttesaMassimaSecondi è un'altra cosa (quanto riprovare se il database dorme) e
+// resta 0 = un tentativo solo, come deciso il 13/12 per S0, che non va in pausa.
+test('nessuna attesa infinita: limiti finiti nel modulo PowerShell e in dati-sql', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const psm = await readFile(new URL('../strumenti/GiriEsiti.psm1', import.meta.url), 'utf8');
+  const comando = [...psm.matchAll(/CommandTimeout\s*=\s*(\d+)/g)].map(m => Number(m[1]));
+  assert.ok(comando.length >= 1, 'CommandTimeout scritto');
+  for (const s of comando) assert.ok(s > 0 && s <= 60, `CommandTimeout ${s}`);
+  const connessione = [...psm.matchAll(/Connection Timeout=(\d+)/g)].map(m => Number(m[1]));
+  assert.ok(connessione.length >= 1, 'Connection Timeout scritto');
+  for (const s of connessione) assert.ok(s > 0 && s <= 30, `Connection Timeout ${s}`);
+  const risveglio = [...psm.matchAll(/\[int\] \$AttesaMassimaSecondi = (\d+)/g)].map(m => Number(m[1]));
+  assert.deepEqual(risveglio, [0, 0]);
+  let opzioni;
+  class Connection { constructor(c) { opzioni = c.options; this.eventi = {}; } on(n, f) { this.eventi[n] = f; } connect() { this.eventi.connect(null); } execSql(r) { r.fine(null); } close() {} }
+  class Request { constructor(t, fine) { this.fine = fine; } addParameter() {} on() {} }
+  await creaAccessoSql({ server: 'x.invalid', database: 'd', token: async () => 't', caricaClient: async () => ({ Connection, Request, TYPES: {} }) })('SELECT 1');
+  assert.ok(opzioni.connectTimeout > 0 && opzioni.requestTimeout > 0, JSON.stringify(opzioni));
+});
+
 test('dati-sql: token dell’identità gestita per il database, tenuto in memoria', async () => {
   const chiamate = [];
   const env = { IDENTITY_ENDPOINT: 'http://identita.invalid/token', IDENTITY_HEADER: 'segreto-finto' };

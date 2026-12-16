@@ -164,8 +164,10 @@ function Invoke-ScritturaEsitoDatabase {
         UNICO punto del modulo che arriva alla rete del database (dopo ACET puo' cambiare):
         apre la connessione col token, fa il MERGE su Title e la chiude. Se il database e' in
         pausa (solo ProvaDati, gratuito) riprova fino a $AttesaMassimaSecondi secondi; predefinito 0 =
-        nessuna attesa di risveglio (una pausa di 5 s piu' il timeout di 15 s farebbero aspettare il
-        giro circa 35 s con 20).
+        nessuna attesa di risveglio, un tentativo solo (una pausa di 5 s piu' il timeout di 15 s
+        farebbero aspettare il giro circa 35 s con 20). Qui 0 NON vuol dire «senza limite»: i limiti
+        verso il database sono sempre finiti e scritti, 15 s per la connessione e 30 s per il comando
+        (per SqlClient CommandTimeout 0 sarebbe infinito; il collaudo giri-database lo controlla).
     #>
     param(
         [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database,
