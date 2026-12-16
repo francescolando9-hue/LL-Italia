@@ -391,7 +391,9 @@ async function principale() {
         await p.goto(`${indirizzo}/index.html#/segnalazioni/nuova?t=${++giro}`);
         await p.waitForSelector(`${q}#commessa`);
         await p.fill(`${q}#titolo`, 'Crepa nel muro del soggiorno');
-        await p.click('#invia-segnalazione');
+        // Invia è spento finché manca qualcosa (come in Foto): si tocca la frase,
+        // che porta al primo campo che manca.
+        await p.click('#errore-nuova .segn-motivo', { timeout: 5000 }).catch(() => nota('  motivo non trovato'));
         await p.waitForTimeout(500);
         const st = await p.evaluate(() => {
           const e = document.querySelector('#errore-nuova');
