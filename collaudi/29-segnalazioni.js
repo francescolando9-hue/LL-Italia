@@ -216,14 +216,17 @@ module.exports = {
       }));
       registro.controlla('il campo «Titolo» sta sopra il testo, al massimo 40 caratteri',
         posizioni.titolo < posizioni.testo && posizioni.massimo === 40, JSON.stringify(posizioni));
-      await p.click('#invia-segnalazione');
-      await aiuto.attendi(p, () => !document.querySelector('#errore-nuova').classList.contains('nascosto'), 'errore senza titolo');
+      // Dalla 0.66.7 (tavola 4A, «Sì, tutte le A», Francesco, 15/12/2026;
+      // Responsabile App, 16/12/2026: come in Foto) senza titolo «Invia» è
+      // spento e la frase lo dice già, senza toccarlo. Sostituisce «si tocca
+      // Invia e l'errore dice il titolo».
+      await aiuto.attendi(p, () => !document.querySelector('#errore-nuova').classList.contains('nascosto'), 'frase senza titolo');
       await p.waitForTimeout(300);
-      registro.controlla('senza titolo non parte, e lo dice',
-        /titolo/i.test(await p.textContent('#errore-nuova')) && server.interventi.length === prima,
+      registro.controlla('senza titolo «Invia» è spento, non parte, e lo dice',
+        (await p.$eval('#invia-segnalazione', b => b.disabled)) && /titolo/i.test(await p.textContent('#errore-nuova')) && server.interventi.length === prima,
         await p.textContent('#errore-nuova'));
       await p.fill('#titolo', 'Sifone del lavello che perde, cucina');
-      await p.evaluate(() => document.querySelector('#errore-nuova').classList.add('nascosto'));
+      await aiuto.attendi(p, () => !document.querySelector('#invia-segnalazione').disabled, 'Invia acceso col titolo', 5000);
       await schermata(p, '03-apertura-con-titolo');
       await p.click('#invia-segnalazione');
       await attendiServer(() => server.interventi.length === prima + 2, 'apertura e la sua foto arrivate');

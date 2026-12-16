@@ -1,26 +1,28 @@
 // Collaudo 105 — Nuova segnalazione, 0.66.7: Percorso 4, proposta 4A del
 // Designer (ritorno del 15/12/2026 23:25), approvata da Francesco il
-// 15/12/2026: «Sì, tutte le A». Ciò che manca si dice in una volta («Per
-// inviare mancano: …») con salto al primo campo che manca, come in Foto
-// (collaudo 102). Alle due larghezze (390 e 1536: da PC il pannello da destra).
+// 15/12/2026: «Sì, tutte le A». La tavola dice «Invia non è mai verde quando
+// manca una risposta»; il Responsabile App, il 16/12/2026, vuole che la nuova
+// segnalazione faccia come Foto (collaudo 102) e Bolle. Alle due larghezze
+// (390 e 1536: da PC il pannello da destra).
 //
-// 1. Con il form vuoto, «Invia la segnalazione» dice UNA frase sola con tutti
-//    i campi che mancano, nell'ordine della pagina e con le etichette in
-//    minuscolo: «Per inviare mancano: cantiere, dove, titolo, cosa c'è.» (era
-//    una frase per volta, «Scegli il cantiere.», e il fuoco restava su Invia).
-//    Non parte niente. La frase si vede (R37) e prende il fuoco.
-// 2. Toccando il motivo (lo stesso gesto di Foto) il fuoco va sul primo campo
-//    che manca e la pagina lo porta a vista.
-// 3. Compilando un campo la frase si accorcia (sostituisce R38 del 2° giro, «la
-//    frase se ne va appena si tocca un campo»: ora resta e dice ciò che manca
-//    ancora); con un campo solo «Per inviare manca: …». Il campo che manca ha
-//    il bordo app-attesa, come in Foto.
-// 4. Tutto compilato: nessuna frase. «Data prevista dell'intervento
-//    (facoltativa)», «Deve passare» e le foto non sono mai fra ciò che manca.
+// 1. Form vuoto: «Invia la segnalazione» è spento e nessuna frase (come in
+//    Foto, la frase compare appena si è cominciato). Non parte niente.
+// 2. Cominciato (scritto il titolo): Invia resta spento e la frase «Per
+//    inviare mancano: …» dice in una volta tutto ciò che manca, nell'ordine
+//    della pagina, con le etichette in minuscolo. Sta vicino a Invia, subito
+//    sopra: da PC nella barra fissa del pannello, sempre a vista (come la barra
+//    di Foto); al telefono in fondo al form, a vista quando lo è Invia.
+//    (Era: Invia acceso, la frase solo dopo il primo tocco su Invia.)
+// 3. Toccando la frase il fuoco va sul primo campo che manca, portato a vista.
+// 4. Compilando, la frase si accorcia; con un campo solo «Per inviare manca: …».
+//    Il campo che manca ha il bordo app-attesa, come in Foto.
+// 5. Tutto compilato: nessuna frase e Invia acceso. «Data prevista
+//    dell'intervento (facoltativa)», «Deve passare» e le foto non mancano mai.
+//    Tolto di nuovo il titolo, Invia si rispegne e la frase torna.
 //
-// PREVISIONE, scritta prima di girarlo sul codice di partenza (0.66.6 + data
-// prevista): falliscono frase unica, fuoco, motivo da toccare, frase che si
-// accorcia, bordo; passano «non parte niente» e «tutto compilato: nessuna frase».
+// PREVISIONE sul codice del commit 688b4e6 (Invia acceso, frase al tocco):
+// falliscono Invia spento (vuoto e cominciato), frase a vista dopo il titolo,
+// frase sopra Invia da PC, e i salti e le frasi che ne dipendono.
 // DATI INVENTATI: Operaio Uno, cantiere di prova MAR, alloggio dall'anagrafica.
 const { nuovoTelefono } = require('./aiuto');
 const { statoRegistrato } = require('./persona-registrata');
@@ -30,7 +32,7 @@ const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: 
 const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'it-IT' };
 
 module.exports = {
-  nome: 'Nuova segnalazione 0.66.7: ciò che manca in una volta, salto al primo campo',
+  nome: 'Nuova segnalazione 0.66.7: Invia spento finché manca qualcosa, frase vicino a Invia, salto al primo campo',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     for (const [nomeForma, forma] of [['390', TELEFONO], ['1536', PC]]) {
@@ -53,17 +55,26 @@ module.exports = {
           const e = document.querySelector(sel);
           return (e.classList.contains('nascosto') ? '' : e.textContent.replace(/\s+/g, ' ').trim()) === t;
         }, descrizione, 5000, [`${q}#errore-nuova`, testo]).catch(() => false);
+      const spento = () => pagina.$eval('#invia-segnalazione', b => b.disabled);
       const attivo = () => pagina.evaluate(() => {
         const a = document.activeElement;
         return a ? (a.id || (a.name ? `${a.name}:${a.value}` : a.tagName)) : '';
       });
-      // A vista: dentro la finestra e, da PC, sopra la barra fissa del pannello.
+      // A vista: dentro la finestra e, da PC, dentro la parte che scorre o
+      // nella barra fissa del pannello.
       const inVista = selettore => pagina.$eval(selettore, e => {
         const r = e.getBoundingClientRect();
         const barra = document.querySelector('.pc-pannello-barra');
-        const fondo = barra ? barra.getBoundingClientRect().top : innerHeight;
+        const nellaBarra = barra && barra.contains(e);
+        const fondo = barra && !nellaBarra ? barra.getBoundingClientRect().top : innerHeight;
         return r.height > 0 && r.top >= 0 && r.bottom <= fondo;
       });
+      // Vicino a Invia: subito sopra, a non più di 48 px.
+      const sopraInvia = () => pagina.evaluate(sel => {
+        const f = document.querySelector(sel).getBoundingClientRect();
+        const b = document.querySelector('#invia-segnalazione').getBoundingClientRect();
+        return { distanza: Math.round(b.top - f.bottom), sopra: f.bottom <= b.top };
+      }, `${q}#errore-nuova`);
       const conBordoAttesa = selettore => pagina.$eval(selettore, e => {
         const campione = document.createElement('span');
         campione.style.color = 'var(--app-attesa)';
@@ -83,70 +94,88 @@ module.exports = {
         if (s) s.scrollTop = s.scrollHeight;
       });
 
-      // ============================================ 1. form vuoto: una frase sola
-      registro.titolo(`${nomeForma} px · form vuoto: «Invia» dice tutto ciò che manca, in una volta`);
-      registro.controlla('prima di Invia nessuna frase', (await frase()) === '', await frase());
+      // ============================================ 1. form vuoto
+      registro.titolo(`${nomeForma} px · form vuoto: «Invia» spento, nessuna frase`);
+      registro.controlla('«Invia la segnalazione» è spento', await spento());
+      registro.controlla('nessuna frase prima di cominciare (come in Foto)', (await frase()) === '', await frase());
       const prima = flow.stato.ricevuti.length;
-      await pagina.click('#invia-segnalazione');
-      const tutto = 'Per inviare mancano: cantiere, dove, titolo, cosa c\'è.';
-      await attendiFrase(tutto, 'frase con tutto');
-      registro.controlla(`la frase è «${tutto}»`, (await frase()) === tutto, await frase());
-      registro.controlla('una frase sola: nessun altro avviso nel form',
-        (await pagina.$$eval(`${q}#form-nuova .avviso`, l => l.filter(e => !e.classList.contains('nascosto') && e.offsetParent !== null).length)) === 1);
+      await pagina.click('#invia-segnalazione', { force: true, timeout: 2000 }).catch(() => {});
       await new Promise(r => setTimeout(r, 500));
-      registro.controlla('non parte niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
-      registro.controlla('la frase si vede (R37)', await inVista(`${q}#errore-nuova`));
-      registro.controlla('il fuoco non resta su «Invia la segnalazione»: va sul motivo',
-        await pagina.evaluate(() => Boolean(document.activeElement && document.activeElement.closest('#errore-nuova'))), await attivo());
+      registro.controlla('toccandolo non parte niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
+
+      // ============================================ 2. cominciato: la frase
+      registro.titolo(`${nomeForma} px · scritto il titolo: Invia spento e la frase con tutto ciò che manca`);
+      await pagina.fill(`${q}#titolo`, 'Presa del bagno senza corrente');
+      const tutto = 'Per inviare mancano: cantiere, dove, cosa c\'è.';
+      await attendiFrase(tutto, 'frase con tutto');
+      registro.controlla(`la frase è «${tutto}», senza toccare Invia`, (await frase()) === tutto, await frase());
+      registro.controlla('Invia resta spento', await spento());
+      registro.controlla('una frase sola: nessun altro avviso',
+        (await pagina.$$eval(`${q}.avviso`, l => l.filter(e => !e.classList.contains('nascosto') && e.offsetParent !== null).length)) === 1);
+      if (daPc) {
+        registro.controlla('da PC la frase è a vista senza scorrere (nella barra del pannello)', await inVista(`${q}#errore-nuova`));
+      } else {
+        await inFondo();
+        registro.controlla('al telefono, in fondo al form, la frase si vede con Invia', await inVista(`${q}#errore-nuova`) && await inVista('#invia-segnalazione'));
+      }
+      const vicino = await sopraInvia();
+      registro.controlla('la frase sta subito sopra Invia', vicino.sopra && vicino.distanza <= 48, JSON.stringify(vicino));
       registro.controlla('il cantiere, che manca, ha il bordo app-attesa', await conBordoAttesa(`${q}#commessa`));
-      registro.controlla('il titolo, che manca, ha il bordo app-attesa', await conBordoAttesa(`${q}#titolo`));
+      registro.controlla('il titolo, scritto, non ce l\'ha', !(await conBordoAttesa(`${q}#titolo`)));
       registro.controlla('la data prevista, facoltativa, non ce l\'ha', !(await conBordoAttesa(`${q}#n-data-prevista`)));
 
-      // ============================================ 2. il salto
-      registro.titolo(`${nomeForma} px · toccando il motivo si va al primo campo che manca`);
+      // ============================================ 3. il salto
+      registro.titolo(`${nomeForma} px · toccando la frase si va al primo campo che manca`);
       await inFondo();
       await toccaMotivo();
       registro.controlla('il fuoco è sul cantiere', (await attivo()) === 'commessa', await attivo());
       registro.controlla('e il cantiere si vede', await inVista(`${q}#commessa`));
 
-      // ============================================ 3. la frase si accorcia
+      // ============================================ 4. la frase si accorcia
       registro.titolo(`${nomeForma} px · compilando, la frase si accorcia`);
       await pagina.selectOption(`${q}#commessa`, 'MAR');
-      const senzaCantiere = 'Per inviare mancano: dove, titolo, cosa c\'è.';
+      const senzaCantiere = 'Per inviare mancano: dove, cosa c\'è.';
       await attendiFrase(senzaCantiere, 'frase senza cantiere');
       registro.controlla(`scelto il cantiere: «${senzaCantiere}»`, (await frase()) === senzaCantiere, await frase());
       registro.controlla('il cantiere non ha più il bordo', !(await conBordoAttesa(`${q}#commessa`)));
+      registro.controlla('Invia è ancora spento', await spento());
       await inFondo();
       await toccaMotivo();
-      registro.controlla('toccando il motivo il fuoco va su «Dove»', (await attivo()).startsWith('ambito:'), await attivo());
+      registro.controlla('toccando la frase il fuoco va su «Dove»', (await attivo()).startsWith('ambito:'), await attivo());
       registro.controlla('e «Dove» si vede', await inVista(`${q}.segn-ambito`));
       await pagina.check(`${q}input[name="ambito"][value="Alloggio"]`);
       await pagina.waitForSelector(`${q}#unita`);
-      const conAlloggio = 'Per inviare mancano: alloggio, titolo, cosa c\'è.';
+      const conAlloggio = 'Per inviare mancano: alloggio, cosa c\'è.';
       await attendiFrase(conAlloggio, 'frase con l\'alloggio');
       registro.controlla(`scelto «Un alloggio»: «${conAlloggio}»`, (await frase()) === conAlloggio, await frase());
       registro.controlla('il menù dell\'alloggio ha il bordo app-attesa', await conBordoAttesa(`${q}#unita`));
       await inFondo();
       await toccaMotivo();
-      registro.controlla('toccando il motivo il fuoco va sull\'alloggio', (await attivo()) === 'unita', await attivo());
+      registro.controlla('toccando la frase il fuoco va sull\'alloggio', (await attivo()) === 'unita', await attivo());
       registro.controlla('e l\'alloggio si vede', await inVista(`${q}#unita`));
       await pagina.selectOption(`${q}#unita`, { index: 1 });
-      await pagina.fill(`${q}#titolo`, 'Presa del bagno senza corrente');
       const unoSolo = 'Per inviare manca: cosa c\'è.';
       await attendiFrase(unoSolo, 'frase al singolare');
-      registro.controlla(`col titolo: «${unoSolo}»`, (await frase()) === unoSolo, await frase());
+      registro.controlla(`scelto l'alloggio: «${unoSolo}»`, (await frase()) === unoSolo, await frase());
+      registro.controlla('Invia è ancora spento', await spento());
       await inFondo();
       await toccaMotivo();
-      registro.controlla('toccando il motivo il fuoco va su «Cosa c\'è»', (await attivo()) === 'testo', await attivo());
+      registro.controlla('toccando la frase il fuoco va su «Cosa c\'è»', (await attivo()) === 'testo', await attivo());
       registro.controlla('e «Cosa c\'è» si vede', await inVista(`${q}#testo`));
 
-      // ============================================ 4. tutto compilato
-      registro.titolo(`${nomeForma} px · tutto compilato: nessuna frase`);
+      // ============================================ 5. tutto compilato
+      registro.titolo(`${nomeForma} px · tutto compilato: nessuna frase, Invia acceso`);
       await pagina.fill(`${q}#testo`, 'La presa vicino al lavabo non dà corrente.');
       await attendiFrase('', 'nessuna frase');
       registro.controlla('nessuna frase (la data prevista, vuota, non manca)', (await frase()) === '', await frase());
+      registro.controlla('Invia è acceso', !(await spento()));
       registro.controlla('nessun campo ha più il bordo',
         !(await conBordoAttesa(`${q}#testo`)) && !(await conBordoAttesa(`${q}#titolo`)) && !(await conBordoAttesa(`${q}#unita`)));
+      await pagina.fill(`${q}#titolo`, '');
+      const senzaTitolo = 'Per inviare manca: titolo.';
+      await attendiFrase(senzaTitolo, 'frase senza titolo');
+      registro.controlla(`tolto il titolo, Invia si rispegne e la frase dice «${senzaTitolo}»`, (await spento()) && (await frase()) === senzaTitolo, await frase());
+      registro.controlla('non è partito niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
 
       registro.controllaConsole(errori);
       await contesto.close();

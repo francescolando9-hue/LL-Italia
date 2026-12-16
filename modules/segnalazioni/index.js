@@ -1112,14 +1112,15 @@ function vistaNuova(el) {
           <label for="n-data-prevista">${FRASE_DATA_PREVISTA}</label>
           <input id="n-data-prevista" type="date">
         </div>
-        <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
-        ${inPannello ? '' : '<button class="btn btn-successo" type="submit" id="invia-segnalazione">Invia la segnalazione</button>'}
+        ${inPannello ? '' : `<p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
+        <button class="btn btn-successo" type="submit" id="invia-segnalazione" disabled>Invia la segnalazione</button>`}
       </form>
     </section>
     ${inPannello ? `
     <div class="pc-pannello-barra">
+      <p class="avviso avviso-errore nascosto" id="errore-nuova"></p>
       <a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>
-      <button class="btn btn-successo" type="submit" form="form-nuova" id="invia-segnalazione">Invia la segnalazione</button>
+      <button class="btn btn-successo" type="submit" form="form-nuova" id="invia-segnalazione" disabled>Invia la segnalazione</button>
     </div>` : `<a class="btn btn-secondario" href="${ROTTA}" id="annulla">Annulla</a>`}`;
 
   const commessa = el.querySelector('#commessa');
@@ -1222,13 +1223,22 @@ function vistaNuova(el) {
     (campo.closest('fieldset') || campo).scrollIntoView({ block: 'center' });
     campo.focus({ preventScroll: true });
   };
-  // La frase compare al primo «Invia» e da lì segue i campi: si accorcia, e
-  // sparisce quando non manca più niente.
-  let mancantiDetti = false;
+  // Dalla 0.66.7, come in Foto e in Bolle (tavola 4A: «Invia non è mai verde
+  // quando manca una risposta»; Responsabile App, 16/12/2026): «Invia la
+  // segnalazione» resta spento finché manca qualcosa, e la frase compare appena
+  // si è cominciato (uno dei campi che possono mancare), vicino a Invia — da PC
+  // nella barra del pannello. Sostituisce Invia acceso con la frase solo al
+  // primo tocco. Segue i campi: si accorcia, e sparisce quando non manca più
+  // niente. Le foto, facoltative, non contano per «cominciato».
+  let inviando = false;
   const SELETTORI_MANCA = ['#commessa', '#dove-testo', '#unita', '#titolo', '#testo'];
+  const cominciato = () => Boolean(commessa.value || ambito() || campoTitolo.value.trim()
+    || el.querySelector('#testo').value.trim());
   const diciMancanti = () => {
     const errore = el.querySelector('#errore-nuova');
-    const mancanti = campiMancanti();
+    const tutti = campiMancanti();
+    el.querySelector('#invia-segnalazione').disabled = inviando || tutti.length > 0;
+    const mancanti = cominciato() ? tutti : [];
     const daSegnare = mancanti.map(m => m.va);
     for (const id of SELETTORI_MANCA) {
       const campo = el.querySelector(id);
@@ -1258,14 +1268,11 @@ function vistaNuova(el) {
   });
 
   // R38 (2° giro della prova): la frase d'errore se ne va appena si tocca un
-  // campo. Dalla 0.66.7 (4A) quella di ciò che manca invece si accorcia.
-  const togliErrore = () => {
-    if (mancantiDetti) { diciMancanti(); return; }
-    const e = el.querySelector('#errore-nuova');
-    if (e && !e.classList.contains('nascosto')) { e.classList.add('nascosto'); e.textContent = ''; }
-  };
-  formNuova.addEventListener('input', togliErrore);
-  formNuova.addEventListener('change', togliErrore);
+  // campo. Dalla 0.66.7 (4A) al suo posto, se manca qualcosa, la frase di ciò
+  // che manca, che si accorcia.
+  formNuova.addEventListener('input', diciMancanti);
+  formNuova.addEventListener('change', diciMancanti);
+  diciMancanti();
 
   formNuova.addEventListener('submit', async evento => {
     evento.preventDefault();
@@ -1277,16 +1284,10 @@ function vistaNuova(el) {
       errore.classList.remove('nascosto');
       if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
     };
+    // Invia è spento finché manca qualcosa; per un invio che arrivasse lo
+    // stesso (Invio da tastiera) non parte niente e la frase resta.
+    if (inviando || campiMancanti().length > 0) { diciMancanti(); return undefined; }
     errore.classList.add('nascosto');
-    // 4A: tutto ciò che manca in una frase, a vista (R37), col fuoco sul motivo.
-    if (campiMancanti().length > 0) {
-      mancantiDetti = true;
-      diciMancanti();
-      if (typeof errore.scrollIntoView === 'function') errore.scrollIntoView({ block: 'center' });
-      const motivo = errore.querySelector('[data-va]');
-      if (motivo) motivo.focus({ preventScroll: true });
-      return undefined;
-    }
     const c = commessa.value;
     const a = ambito();
     const testo = el.querySelector('#testo').value.trim();
@@ -1320,6 +1321,7 @@ function vistaNuova(el) {
     const dataPrevista = dataNuova();
     const todo = todoDelPasso(c, passaA || io(), scadenzaDaDataPrevista(dataPrevista));
     const bottone = el.querySelector('#invia-segnalazione');
+    inviando = true;
     bottone.disabled = true;
     fermaDettatura();
     try {
@@ -1329,6 +1331,7 @@ function vistaNuova(el) {
       });
       aperturaDaConfermare = passo.id;
     } catch (e) {
+      inviando = false;
       bottone.disabled = false;
       return mostra(messaggioSalvataggio(e, 'la segnalazione'));
     }

@@ -448,10 +448,21 @@ module.exports = {
           pann.invioBasso <= pann.finestra && pann.annullaBasso <= pann.finestra && pann.invioBasso >= pann.pannelloBasso - 24 && pann.invioAlto >= 56, JSON.stringify(pann));
         registro.controlla('7 (ritocco): «Annulla» e «Invia» alti tutti e due 56 e allineati sopra e sotto', pann.invioAlto === 56 && pann.annullaAlto === 56 && pann.invioTop === pann.annullaTop && pann.annullaBasso === pann.invioBasso, JSON.stringify(pann));
         registro.controlla(`7: a ${larghezza} ${larghezza < 1620 ? 'la scheda di mezzo non c’è' : 'la scheda di mezzo c’è'}`, (pann.scheda === 'none') === (larghezza < 1620), pann.scheda);
-        await q.click('#invia-segnalazione');
+        // Dalla 0.66.7 (tavola 4A, «Sì, tutte le A», Francesco, 15/12/2026;
+        // Responsabile App, 16/12/2026: come in Foto) «Invia» è spento finché
+        // manca qualcosa, e la frase sta nella barra, sopra Invia. Sostituisce
+        // «Invia fa partire il modulo e senza cantiere dice che manca».
+        registro.controlla('7: a pannello vuoto «Invia» è spento', await q.$eval('#invia-segnalazione', b => b.disabled));
+        await q.fill('#pc-nuova #titolo', 'Presa del bagno senza corrente');
         await q.waitForTimeout(300);
-        registro.controlla('7: «Invia» in fondo al pannello fa partire il modulo (senza cantiere dice che manca)',
-          (await q.$eval('#errore-nuova', e => !e.classList.contains('nascosto') && /cantiere/i.test(e.textContent))));
+        const fraseBarra = await q.evaluate(() => {
+          const e = document.querySelector('#errore-nuova');
+          const r = e.getBoundingClientRect();
+          const inv = document.querySelector('#invia-segnalazione').getBoundingClientRect();
+          return { testo: e.classList.contains('nascosto') ? '' : e.textContent, nellaBarra: Boolean(e.closest('.pc-pannello-barra')), sopra: r.bottom <= inv.top, fondo: Math.round(r.bottom), finestra: window.innerHeight, spento: document.querySelector('#invia-segnalazione').disabled };
+        });
+        registro.controlla('7: scritto il titolo, «Invia» resta spento e la frase nella barra, sopra Invia, dice che manca il cantiere',
+          fraseBarra.spento && fraseBarra.nellaBarra && fraseBarra.sopra && fraseBarra.fondo <= fraseBarra.finestra && /cantiere/i.test(fraseBarra.testo), JSON.stringify(fraseBarra));
         // Notifiche da PC: permesso negato → la frase parla del browser, non del telefono
         const frasePc = await q.evaluate(async () => {
           Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
