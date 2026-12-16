@@ -102,6 +102,12 @@ if (!persona) {
   localStorage.setItem('llitalia.app', JSON.stringify({ autore: firme[persona] }));
   const a = await import('/core/accesso.js');
   const { idDispositivo } = await import('/core/dispositivo.js');
+  // Un browser è un dispositivo solo, con la sua chiave: non cambia persona.
+  const gia = a.personaDelDispositivo();
+  if (gia && gia.firma !== firme[persona]) {
+    document.getElementById('stato').textContent = 'Questo browser è già il dispositivo di ' + gia.firma + '. Per ' + persona + ' apri una finestra anonima o un altro profilo del browser.';
+    throw new Error('banco: dispositivo già di ' + gia.firma);
+  }
   // Qui l'app non è caricata (il modulo Segnalazioni non ha ancora detto dove
   // sta il server): l'indirizzo si passa. Il ricontrollo dell'accesso lo fa
   // l'app all'apertura.
@@ -138,7 +144,15 @@ function avviaStaticoSostituito(porta, flowIndirizzo) {
 // Le persone del banco (dalla B2 in collaudi/banco-dati.js): Mario Rossi,
 // Operaio Uno e Operaio Due come prima, più le quattro della prova dei percorsi
 // e una col mestiere. Ai collaudi passano senza i campi del banco.
-const PERSONE = dati.PERSONE_BANCO.map(({ ruolo, storico, ...p }) => p);
+// Quelle di prima (Mario Rossi, Operaio Uno, Operaio Due) restano come sono;
+// le nuove nascono già coi livelli scritti, come le salverebbe il gestionale
+// (scriviLivelli), così la Gestione non le mette fra «Cosa cambia».
+const PERSONE_DI_PRIMA = ['Mario Rossi', 'Operaio Uno', 'Operaio Due'];
+const personeIniziali = (prova, { livelliDaRuoli, caselleDaRuoli }) => dati.PERSONE_BANCO
+  .filter(p => prova || PERSONE_DI_PRIMA.includes(p.nome))
+  .map(({ ruolo, storico, ...p }) => (ruolo
+    ? { ...p, scriviLivelli: true, livelli: livelliDaRuoli({ moduli: p.moduli, ruoli: p.ruoli }), caselle: caselleDaRuoli(p.ruoli) }
+    : p));
 // Chi è abilitato senza una persona scelta: come prima del B2. Solo lui sta
 // anche nella «scorta» di chi amministra; gli altri hanno i loro livelli.
 const PERSONA_PREDEFINITA = 'Mario Rossi';
@@ -147,8 +161,14 @@ const PERSONA_PREDEFINITA = 'Mario Rossi';
 // spenta come in esercizio; il collaudo 80 la accende per misurare i tre
 // pulsanti della decisione, che con l'impostazione spenta non ci sono.
 // `adesso` (dalla B2): il giorno su cui si contano le date inventate.
-// `semina` (dalla B2): segnalazioni con foto e foto di cantiere già in archivio.
-async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Date.now(), semina = true } = {}) {
+// `prova` (dalla B2): il banco della seconda prova dei percorsi — le persone
+// nuove coi loro livelli, il Magazzino coerente e con le date relative, le
+// fatture coi fornitori del Magazzino, segnalazioni e foto già in archivio.
+// Spento (com'è per i collaudi 78, 79, 80 e le schermate), il banco dà le
+// stesse persone e gli stessi dati di prima del B2; giri, storico e foto intere
+// rispondono comunque. L'avvio diretto (node collaudi/banco-usabilita.js) lo accende.
+// `semina`: segnalazioni con foto e foto di cantiere; segue `prova`.
+async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova } = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
   const app = await avviaStaticoSostituito(porta, flowIndirizzo);
@@ -167,7 +187,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   const { creaListaValidazioniFinta } = await imp('collaudi/lista-validazioni-finta.js');
   const { creaListeMagazzino } = await imp('src/liste-magazzino.js');
   const { creaMagazzino } = await imp('src/magazzino.js');
-  const { creaListeMagazzinoFinte } = await imp('collaudi/liste-magazzino-finte.js');
+  const { creaListeMagazzinoFinte, datiInventati } = await imp('collaudi/liste-magazzino-finte.js');
   const { creaListeSal } = await imp('src/liste-sal.js');
   const { creaSal } = await imp('src/sal.js');
   const { creaListeSalFinte, datiSalInventati } = await imp('collaudi/liste-sal-finte.js');
@@ -175,7 +195,9 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   const { creaGiri } = await imp('src/giri.js');
   const { creaListaGiriFinta, corseDiProva, ORA_COLLAUDO } = await imp('collaudi/lista-giri-finta.js');
   const { codificaJpeg } = await imp('src/miniature.js');
-  const { MODULI_CON_LIVELLI, almeno } = await imp('src/livelli.js');
+  const livelliMod = await imp('src/livelli.js');
+  const { MODULI_CON_LIVELLI, almeno } = livelliMod;
+  const PERSONE = personeIniziali(prova, livelliMod);
 
   const sito = 'https://esempio.sharepoint.invalid/sites/prova';
   const archivio = creaMemoria();
@@ -187,7 +209,8 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   // dall'app non si possono ritoccare (la firma copre il corpo).
   // Dalla B2 i fornitori di quattro fatture su sei sono quelli del Magazzino e
   // l'ultima fattura è di ieri (collaudi/banco-dati.js, allineaFatture).
-  const finta = creaListaFinta({ righe: dati.allineaFatture(giro(righeInventate(240, { [vera('CED')]: 120, [vera('BOS')]: 60, [vera('DUN1')]: 40, [vera('FAG')]: 20 }), sostituisci), adesso) });
+  const righeFatture = giro(righeInventate(240, { [vera('CED')]: 120, [vera('BOS')]: 60, [vera('DUN1')]: 40, [vera('FAG')]: 20 }), sostituisci);
+  const finta = creaListaFinta({ righe: prova ? dati.allineaFatture(righeFatture, adesso) : righeFatture });
   for (const r of finta.righe) if (r.Fattura) r.Fattura = r.Fattura.replace('http://server-di-prova.invalid/fatture/', `${sito}/CopieLeggibiliFatture/`);
   const vfinta = creaListaValidazioniFinta();
   const sf = sfMod.creaStatoFatture({
@@ -207,7 +230,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   // Magazzino: date relative, carichi legati alle bolle, fornitori coerenti
   // (collaudi/banco-dati.js, datiMagazzino). Le bolle mandate dai dispositivi
   // si aggiungono qui (vedi «/bolle» più sotto).
-  const datiMag = dati.datiMagazzino({ commesse: ['CED', 'DUN2'], adesso });
+  const datiMag = prova ? dati.datiMagazzino({ commesse: ['CED', 'DUN2'], adesso }) : datiInventati({ commesse: ['CED', 'DUN2'] });
   const fileMandati = new Map(); // FileRef → byte delle bolle e foto mandate dai dispositivi
   const mag = creaMagazzino({
     identita,
@@ -218,9 +241,12 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     token: TOKEN,
   });
 
-  // Giri: le corse di prova di funzioni/collaudi, spostate su oggi.
-  const corse = dati.giriRelativi(corseDiProva(), ORA_COLLAUDO, adesso);
-  const giri = creaGiri({ identita, token: TOKEN, ora: () => Date.now(), liste: creaListeGiri({ sito, chiama: creaListaGiriFinta({ righe: corse }).chiama }) });
+  // Giri: le corse di prova di funzioni/collaudi, spostate su `adesso` e poi
+  // sull'ora di ogni richiesta: in una prova di ore «l'ultima corsa» non invecchia.
+  const avvio = Date.now();
+  const corseOra = () => dati.giriRelativi(corseDiProva(), ORA_COLLAUDO, adesso + (Date.now() - avvio));
+  const corse = corseOra();
+  const giriOra = () => creaGiri({ identita, token: TOKEN, ora: () => adesso + (Date.now() - avvio), liste: creaListeGiri({ sito, chiama: creaListaGiriFinta({ righe: corseOra() }).chiama }) });
 
   // Archivio di segnalazioni, storico e foto: un file che non c'è in memoria è
   // un'immagine inventata, con la scena della riga.
@@ -286,11 +312,17 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   let personaNuovi = PERSONA_PREDEFINITA;
   const personaDi = new Map(); // idDispositivo → nome della persona
   const abilita = async (impronta, nomeDispositivo = '', idDispositivo = '') => {
-    const chi = (dati.personaDaDispositivo(nomeDispositivo) || {}).nome || personaNuovi;
+    // Una persona del banco che in questo banco non c'è (senza `prova` ci sono
+    // solo le tre di prima) vale come la persona scelta.
+    const letta = (dati.personaDaDispositivo(nomeDispositivo) || {}).nome;
+    const chi = letta && persone.some(p => p.nome === letta) ? letta : personaNuovi;
     const riga = await identita.dispositivo(impronta);
     if (riga && riga.partizione !== 'abilitati') {
       await identita.dispositivi.sposta(riga, 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi(chi) });
-      if (idDispositivo) personaDi.set(idDispositivo, chi);
+      if (idDispositivo) {
+        personaDi.set(idDispositivo, chi);
+        preparaStorico(idDispositivo);
+      }
     }
     // Come prima del B2 solo per la persona predefinita: la scorta di chi
     // amministra dà tutti i moduli a Supervisiona, e le persone della prova
@@ -299,18 +331,36 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   };
 
   // Lo storico dal server di un dispositivo che ha già lavorato (le persone con
-  // `storico` in collaudi/banco-dati.js): si prepara alla prima lettura, perché
-  // l'id del dispositivo lo sceglie il browser.
+  // `storico` in collaudi/banco-dati.js): si prepara quando il dispositivo è
+  // abilitato, perché l'id del dispositivo lo sceglie il browser. Le bolle
+  // dello storico entrano anche nel Magazzino, come le bolle mandate.
   const storicoPronto = new Set();
-  const preparaStorico = idDispositivo => {
-    if (!idDispositivo || storicoPronto.has(idDispositivo)) return;
-    storicoPronto.add(idDispositivo);
-    const p = dati.personaDiNome(personaDi.get(idDispositivo) || '');
-    if (!p || !p.storico) return;
-    const { bolle, foto } = dati.storicoDispositivo({ idDispositivo, persona: p, adesso });
-    archivio.invii.bolle.push(...bolle);
-    aggiungiFoto(foto);
+  const idMagazzino = () => Math.max(0, ...['BolleInArrivo', 'Carichi', 'Ordini', 'OrdiniRighe'].flatMap(l => (datiMag[l] || []).map(r => r.ID))) + 1;
+  const bollaNelMagazzino = ({ idClient, commessa, operatore, dataScatto, fase, fileRef, lunghezza, idDispositivo, progressivo, created }) => {
+    datiMag.BolleInArrivo.push({
+      ID: idMagazzino(), IdClient: idClient, Commessa: commessa || '', Operatore: operatore || '', DataScatto: dataScatto || '', Stato: 'Nuova',
+      Fase: fase || '', FaseProposta: '', FaseCorretta: null, RigheGenerate: null, Created: created,
+      FileRef: fileRef, File: { Length: String(lunghezza || 0) }, IdDispositivo: idDispositivo || '', Progressivo: progressivo ?? null,
+    });
   };
+  function preparaStorico(idDispositivo) {
+    if (!prova || !idDispositivo || storicoPronto.has(idDispositivo)) return;
+    const p = dati.personaDiNome(personaDi.get(idDispositivo) || '');
+    if (!p) return;
+    storicoPronto.add(idDispositivo);
+    if (!p.storico) return;
+    const { bolle, foto } = dati.storicoDispositivo({ idDispositivo, persona: p, adesso });
+    for (const b of bolle) {
+      const fileRef = `/sites/prova/BolleInArrivo/${b.IdClient}.jpg`;
+      archivio.invii.bolle.push({ ...b, FileRef: fileRef, File: { Length: '11173' } });
+      scenaDi.set(fileRef, 'bolla');
+      bollaNelMagazzino({
+        idClient: b.IdClient, commessa: b.Commessa, operatore: b.Operatore, dataScatto: b.DataScatto, fase: b.Fase, fileRef, lunghezza: 11173,
+        idDispositivo, progressivo: b.Progressivo, created: b.Created.toISOString(),
+      });
+    }
+    aggiungiFoto(foto);
+  }
 
   // Le bolle e le foto mandate dai dispositivi: come il flow vero, un idClient
   // già visto è `gia_presente`; le altre entrano nella raccolta (storico,
@@ -334,11 +384,9 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     };
     if (tipo === 'bolle') {
       archivio.invii.bolle.push({ ...comuni, DataScatto: d.dataInvio || '' });
-      datiMag.BolleInArrivo.push({
-        ID: Math.max(0, ...datiMag.BolleInArrivo.map(r => r.ID), ...datiMag.Carichi.map(r => r.ID), ...datiMag.Ordini.map(r => r.ID), ...datiMag.OrdiniRighe.map(r => r.ID)) + 1,
-        IdClient: d.idClient, Commessa: d.commessa || '', Operatore: d.operatore || '', DataScatto: d.dataInvio || '', Stato: 'Nuova',
-        Fase: d.fase || '', FaseProposta: '', FaseCorretta: null, RigheGenerate: null, Created: ora.toISOString(),
-        FileRef: fileRef, File: { Length: String(byte ? byte.length : 0) }, IdDispositivo: d.idDispositivo || '', Progressivo: d.progressivo ?? null,
+      bollaNelMagazzino({
+        idClient: d.idClient, commessa: d.commessa, operatore, dataScatto: d.dataInvio, fase: d.fase, fileRef, lunghezza: byte ? byte.length : 0,
+        idDispositivo: d.idDispositivo, progressivo: d.progressivo, created: ora.toISOString(),
       });
     } else {
       archivio.invii.foto.push({
@@ -361,7 +409,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     } else if (url.startsWith('/stato-fatture')) esito = await sf.gestisci(d);
     else if (url.startsWith('/magazzino')) esito = await mag.gestisci(d);
     else if (url.startsWith('/sal')) esito = await sal.gestisci(d, { registra: () => {} });
-    else if (url.startsWith('/giri')) esito = await giri.gestisci(d);
+    else if (url.startsWith('/giri')) esito = await giriOra().gestisci(d);
     else if (url.startsWith('/segnalazioni-ricevitore')) esito = await regole.riceviPasso(d, archivio, { token: TOKEN, identita });
     else if (url.startsWith('/segnalazioni')) {
       if (d && d.storico !== undefined) preparaStorico(String(d.idDispositivo || ''));
@@ -381,7 +429,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   };
   return {
     app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso,
-    persone: dati.PERSONE_BANCO.map(p => ({ nome: p.nome, firma: dati.firma(p), ruolo: p.ruolo || '' })),
+    persone: dati.PERSONE_BANCO.filter(p => PERSONE.some(x => x.nome === p.nome)).map(p => ({ nome: p.nome, firma: dati.firma(p), ruolo: p.ruolo || '' })),
     usaPersona: n => { personaNuovi = n; },
     chiudi: async () => { await app.chiudi(); await flow.chiudi(); },
   };
@@ -419,7 +467,7 @@ async function preparaDispositivo(pagina, indirizzo, { tema = 'chiaro', segnalaz
 module.exports = { avviaStaticoSostituito, creaBanco, preparaDispositivo, sostituisci, operatoriVeri, SIGLE_VERE, TOKEN };
 
 if (require.main === module) {
-  creaBanco().then(b => {
+  creaBanco({ prova: true }).then(b => {
     console.log(`Banco acceso: ${b.app.indirizzo}/banco  (funzioni su ${b.flowIndirizzo})`);
   }).catch(e => { console.error(e); process.exit(1); });
 }

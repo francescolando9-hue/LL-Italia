@@ -68,11 +68,28 @@ function scartoRoma(ms) {
   return Math.round((Date.UTC(p.a, p.m - 1, p.g, p.h, p.min, p.s) - Math.floor(ms / 1000) * 1000) / 60000);
 }
 const due = n => String(n).padStart(2, '0');
-// L'istante, a Roma, di `giorniFa` giorni prima di `adesso` alle hh:mm.
+// L'istante, a Roma, di `giorniFa` giorni DI CALENDARIO prima di `adesso` alle
+// hh:mm (anche a cavallo del cambio d'ora: si conta sul giorno di Roma, non a
+// blocchi di 24 ore). Per oggi un'ora che non è ancora venuta si schiaccia fra
+// la mezzanotte e adesso, nello stesso ordine: nessun dato «di oggi» nel futuro.
+function naiveRoma(a, m, g, hh, mm) {
+  const prova = Date.UTC(a, m - 1, g, hh, mm);
+  return prova - scartoRoma(prova - 3 * 3600000) * 60000;
+}
 function istanteRoma(adesso, giorniFa, hh, mm) {
-  const p = partiRoma(adesso - giorniFa * GIORNO);
-  const prova = Date.UTC(p.a, p.m - 1, p.g, hh, mm);
-  return prova - scartoRoma(prova) * 60000;
+  const p = partiRoma(adesso);
+  const t = naiveRoma(p.a, p.m, p.g - giorniFa, hh, mm);
+  if (giorniFa === 0 && t > adesso) {
+    const mezzanotte = naiveRoma(p.a, p.m, p.g, 0, 0);
+    return mezzanotte + Math.floor((t - mezzanotte) * (adesso - 60000 - mezzanotte) / GIORNO);
+  }
+  return t;
+}
+// «202612150914»: come il flow delle foto scrive `DataScatto` in raccolta
+// (12 cifre AAAAMMGGHHMM, docs/FotoCantiereBriefingRicevente.md).
+function cifreRoma(ms) {
+  const p = partiRoma(ms);
+  return `${p.a}${due(p.m)}${due(p.g)}${due(p.h)}${due(p.min)}`;
 }
 // «2026-12-15T09:14:00+01:00»: come l'app scrive `dataScatto`.
 function isoRoma(ms) {
@@ -93,26 +110,26 @@ const MODELLO_ORDINI = [
   {
     fornitore: 1, giorniFa: 30, fase: 'Murature', consegna: null,
     righe: [['Cemento in sacchi 25 kg', 'sacchi', 50], ['Sabbia lavata', 'm³', 6]],
-    bolle: [{ giorniFa: 6, stato: 'Lavorata', numero: 'B-77', quantita: [50, 6], da: 'Elena Conti' }],
+    bolle: [{ giorniFa: 6, stato: 'Lavorata', numero: 'B-77', quantita: [50, 6], da: 'Anna Galli (Acquisti)' }],
   },
   {
     fornitore: 0, giorniFa: 21, fase: 'Murature', consegna: -2,
     righe: [['Blocchi cellulari 30 cm', 'm²', 120], ['Malta collante', 'sacchi', 40]],
     bolle: [
-      { giorniFa: 8, stato: 'Lavorata', numero: 'A-1187', quantita: [60, 20], da: 'Operaio Uno' },
-      { giorniFa: 1, stato: 'Proposta', numero: 'A-1203', quantita: [40, 0], da: 'Elena Conti', proposto: true },
+      { giorniFa: 8, stato: 'Lavorata', numero: 'A-1187', quantita: [60, 20], da: 'Giorgio Bianchi' },
+      { giorniFa: 1, stato: 'Proposta', numero: 'A-1203', quantita: [40, 0], da: 'Anna Galli (Acquisti)', proposto: true },
     ],
   },
   {
     fornitore: 2, giorniFa: 14, fase: 'ImpiantoIdrosanitario', consegna: 3,
     righe: [['Tubo multistrato 20 mm', 'm', 200], ['Collettore 6 vie', 'pezzi', 8]],
-    bolle: [{ giorniFa: 1, stato: 'Lavorata', numero: 'G-552', quantita: [200, 4], da: 'Operaio Uno' }],
+    bolle: [{ giorniFa: 1, stato: 'Lavorata', numero: 'G-552', quantita: [200, 4], da: 'Giorgio Bianchi' }],
   },
   {
     fornitore: 3, giorniFa: 10, fase: 'ImpiantoElettricoAlloggi', consegna: 0,
     righe: [['Cavo unipolare 2,5 mm²', 'm', 500], ['Scatola da incasso 503', 'pezzi', 60]],
     // Arrivata oggi e non ancora lavorata: niente righe di carico.
-    bolle: [{ giorniFa: 0, stato: 'Nuova', numero: 'D-3310', quantita: [250, 30], da: 'Operaio Uno' }],
+    bolle: [{ giorniFa: 0, stato: 'Nuova', numero: 'D-3310', quantita: [250, 30], da: 'Giorgio Bianchi' }],
   },
 ];
 
@@ -168,7 +185,7 @@ function datiMagazzino({ commesse = ['CED', 'DUN2'], adesso = Date.now() } = {})
     // Una bolla scartata (foto mossa), tre giorni fa: niente righe.
     const scatto = istanteRoma(adesso, 3, 15, 40);
     d.BolleInArrivo.push({
-      ID: id++, IdClient: `bolla-${commessa}-scartata`, Commessa: commessa, Operatore: 'Operaio Due', DataScatto: isoRoma(scatto), Stato: 'Scartata',
+      ID: id++, IdClient: `bolla-${commessa}-scartata`, Commessa: commessa, Operatore: 'Giorgio Bianchi', DataScatto: isoRoma(scatto), Stato: 'Scartata',
       Fase: '', FaseProposta: '', FaseCorretta: null, RigheGenerate: null, Created: utc(scatto + 5 * 60000),
       FileRef: `/sites/prova/BolleInArrivo/Bolla${commessa}Scartata.jpg`, File: { Length: '11173' }, IdDispositivo: '', Progressivo: null,
     });
@@ -221,7 +238,7 @@ const MODELLO_FOTO = [
   [1, '16:05', 'Giorgio Bianchi', 'Murature', 'P3', '3B'],
   [1, '11:30', 'Elena Conti', 'ImpiantoElettricoAlloggi', 'P2', '2A'],
   [2, '14:20', 'Luca Neri (Idraulico)', 'ImpiantoIdrosanitario', 'P1', '1A'],
-  [3, '08:55', 'Operaio Uno', 'Strutture', 'P4', null],
+  [3, '08:55', 'Laura Ferri', 'Strutture', 'P4', null],
   [4, '15:10', 'Elena Conti', 'FinituraAlloggi', 'P1', '1B'],
   [6, '10:45', 'Giorgio Bianchi', 'Murature', 'P2', '2B'],
 ];
@@ -230,7 +247,7 @@ function rigaFoto({ commessa, idClient, giorniFa, ora, operatore, fase, piano, u
   const scatto = istanteRoma(adesso, giorniFa, hh, mm);
   return {
     IdClient: idClient, IdDispositivo: idDispositivo, Commessa: commessa, Fase: fase, Piano: piano, Unita: unita, Prospetto: null, Scala: null,
-    Operatore: operatore, DataScatto: isoRoma(scatto), Progressivo: progressivo, Genere: 'foto', Tipo: 'ARCHIVIO', Nota: '',
+    Operatore: operatore, DataScatto: cifreRoma(scatto), Progressivo: progressivo, Genere: 'foto', Tipo: 'ARCHIVIO', Nota: '',
     Created: new Date(scatto + 3 * 60000), FileRef: `/sites/prova/FotoCantiere/${idClient}.jpg`, File: { Length: '60000' },
     scena: SCENE_FASE[fase] || 'muro',
   };
@@ -240,8 +257,12 @@ function fotoCantiere({ commesse = ['CED', 'DUN2', 'BOS'], adesso = Date.now() }
   commesse.forEach((commessa, c) => {
     MODELLO_FOTO.forEach(([giorniFa, ora, operatore, fase, piano, unita], i) => {
       if ((i + c) % 4 === 3 && c > 0) return; // le altre commesse ne hanno qualcuna in meno
+      // Piani e unità P1–P4 / 1A–3B sono quelli di CED e DUN2 del banco; le
+      // altre commesse hanno codici loro (BOS: 1.01…): lì niente piano né unità.
+      const conMappa = commessa === 'CED' || commessa === 'DUN2';
       righe.push(rigaFoto({
-        commessa, idClient: `f0b2${String(c).padStart(2, '0')}${String(i).padStart(2, '0')}-0000-4000-8000-000000000000`, giorniFa, ora, operatore, fase, piano, unita, adesso,
+        commessa, idClient: `f0b2${String(c).padStart(2, '0')}${String(i).padStart(2, '0')}-0000-4000-8000-000000000000`, giorniFa, ora, operatore, fase,
+        piano: conMappa ? piano : null, unita: conMappa ? unita : null, adesso,
       }));
     });
   });
@@ -390,6 +411,6 @@ function disegna(codificaJpeg, scena, seme = 1, larghezza = 960, altezza = 720) 
 
 module.exports = {
   PERSONE_BANCO, FORNITORI, firma, personaDiNome, personaDaDispositivo,
-  isoRoma, mezzanotteRoma, istanteRoma, giornoRoma,
+  isoRoma, cifreRoma, mezzanotteRoma, istanteRoma, giornoRoma, partiRoma,
   datiMagazzino, allineaFatture, giriRelativi, fotoCantiere, storicoDispositivo, segnalazioniDiProva, disegna, GIORNO,
 };

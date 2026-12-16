@@ -23,6 +23,16 @@
 //             Bianchi (primo giorno): 0 bolle, poi manda una bolla al flow e
 //             ne ha 1, che compare anche fra le bolle di CED nel Magazzino
 //             come «Nuova» (5);
+// Aggiunte dopo il revisore (stesso giorno, prima di rigirarlo):
+//   home      Giorgio Bianchi: tessere Bolle, Foto, Segnalazioni, e basta;
+//             Anna Galli: Bolle, Stato fatture, Magazzino, e basta (2);
+//   magazzino letto DAL DISPOSITIVO di Elena (azioni `arrivato` e `ordini`,
+//             non i dati del generatore): 7 carichi in CED, ognuno con la sua
+//             bolla dello stesso giorno e il fornitore di un ordine di CED;
+//             l'arrivato di ogni riga d'ordine = somma dei suoi carichi; le 3
+//             bolle dello storico di Anna stanno nel Magazzino di CED (3);
+//   date      oggi, ieri e «5 giorni fa» contati qui a giorni di calendario,
+//             senza le funzioni del banco; niente dato di oggi nel futuro (1).
 //   foto      ultime foto di CED per Elena Conti: almeno 8, la miniatura della
 //             prima è un JPEG, la foto intera arriva in binario image/jpeg (3);
 //   segnal.   la crepa seminata ha 3 foto, miniature JPEG, foto intera in
@@ -37,22 +47,34 @@ const aiuto = require('./aiuto');
 const PORTA = aiuto.PORTA_APP + 24; // +24 app, +25 funzioni
 const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 const giorno = ms => GIORNO_ROMA.format(new Date(ms));
+// N giorni di calendario prima di un giorno «AAAA-MM-GG» (aritmetica sulla data, senza ore).
+const giornoMeno = (g, n) => { const [a, m, d] = g.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d - n)).toISOString().slice(0, 10); };
+const tessere = async t => {
+  await t.pagina.goto(`${t.base}/index.html#/home`);
+  await t.pagina.reload();
+  // Al telefono la griglia delle tessere, al PC le voci dei moduli (come il collaudo 59).
+  const sel = '.griglia-moduli .tessera, a.voce-moduli';
+  await t.pagina.waitForSelector(sel, { timeout: 15000, state: 'attached' });
+  const voci = await t.pagina.$$eval(sel, x => x.map(a => (a.getAttribute('href') || '').split('?')[0]));
+  return [...new Set(voci)].filter(h => /^#\/[a-z-]+$/.test(h) && h !== '#/home' && h !== '#/gestione' && h !== '#/informazioni').sort();
+};
 
 module.exports = {
   nome: 'Banco B2: persone diverse, date relative, giri, storico, foto (seconda prova dei percorsi)',
 
   async esegui({ browser, registro }) {
-    const banco = await creaBanco({ porta: PORTA });
+    const banco = await creaBanco({ porta: PORTA, prova: true });
     const base = banco.app.indirizzo;
     const telefoni = [];
     try {
       const adesso = Date.now();
       const oggi = giorno(adesso);
-      const ieri = giorno(adesso - 864e5);
+      const ieri = giornoMeno(oggi, 1);
 
       const dispositivo = async (nome, tipo = 'telefono') => {
         const t = await aiuto.nuovoTelefono(browser, tipo === 'pc' ? { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false } : {});
         telefoni.push(t);
+        t.base = base;
         await t.pagina.goto(`${base}/banco${nome ? `?persona=${encodeURIComponent(nome)}&tipo=${tipo}` : ''}`);
         await t.pagina.waitForURL(/index\.html/, { timeout: 20000 });
         await t.pagina.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
@@ -97,6 +119,10 @@ module.exports = {
       registro.controlla('«Deve passare a» con «Luca Neri (Idraulico)»', destinatari.includes('Luca Neri (Idraulico)'), destinatari.join(', '));
       const s = await chiE(senza);
       registro.controlla('senza persona: Mario Rossi, come prima (in scorta)', s.nome === 'Mario Rossi' && s.scorta, JSON.stringify(s));
+      const tg = await tessere(giorgio);
+      registro.controlla('Home di Giorgio Bianchi: Bolle, Foto, Segnalazioni e basta', tg.join() === '#/bolle,#/foto,#/segnalazioni', tg.join(', '));
+      const ta = await tessere(anna);
+      registro.controlla('Home di Anna Galli: Bolle, Stato fatture, Magazzino e basta', ta.join() === '#/bolle,#/magazzino,#/stato-fatture', ta.join(', '));
 
       registro.titolo('Giri');
       const giriLaura = await laura.pagina.evaluate(async () => (await import('./core/giri.js')).chiamaGiri('stato'));
@@ -111,20 +137,33 @@ module.exports = {
       const giorniBolle = (bolleCed.bolle || []).map(b => b.scattata.slice(0, 10));
       registro.controlla('Magazzino di CED: una bolla di oggi', giorniBolle.includes(oggi), `${giorniBolle.join(', ')} (oggi ${oggi})`);
       registro.controlla('Magazzino di CED: una bolla di ieri', giorniBolle.includes(ieri), `ieri ${ieri}`);
-      // Il banco di prima non espone i suoi dati del Magazzino: liste vuote, rosso.
-      const dm = banco.datiMagazzino || { BolleInArrivo: [], Ordini: [], OrdiniRighe: [], Carichi: [] };
-      const bollaDi = new Map(dm.BolleInArrivo.map(b => [b.IdClient, b]));
-      const ordineDiFornitore = new Map(dm.Ordini.map(o => [`${o.Commessa}|${o.FornitoreRif.Title}`, o]));
-      const sbagliati = dm.Carichi.filter(c => {
-        const b = bollaDi.get(c.IdClient);
-        return !b || giorno(Date.parse(c.DataConsegna)) !== b.DataScatto.slice(0, 10) || !ordineDiFornitore.has(`${c.Commessa}|${c.FornitoreRif.Title}`);
+      // Letti dal dispositivo di Elena, come li legge l'app (modules/magazzino/servizio.js).
+      const mag = await elena.pagina.evaluate(async () => {
+        const s = await import('./modules/magazzino/servizio.js');
+        return { arrivato: await s.chiama('arrivato', { commessa: 'CED' }), ordini: await s.chiama('ordini', { commessa: 'CED' }) };
       });
-      registro.controlla('ogni carico: la sua bolla, lo stesso giorno, il fornitore di un suo ordine', dm.Carichi.length > 0 && sbagliati.length === 0, `${dm.Carichi.length} carichi, ${sbagliati.length} fuori posto`);
-      const righeStorte = dm.OrdiniRighe.filter(r => {
-        const somma = dm.Carichi.filter(c => c.Title === r.Title && dm.Ordini.find(o => o.ID === r.OrdineId).Commessa === c.Commessa).reduce((x, c) => x + c.Quantita, 0);
-        return (r.QuantitaConsegnata || 0) !== somma;
+      const carichi = mag.arrivato.carichi || [];
+      const ordini = mag.ordini.ordini || [];
+      const bollaDi = new Map((bolleCed.bolle || []).map(b => [b.idClient, b]));
+      // `ordini` dà solo gli ordini aperti (non Evaso): quello di Beta Edilizia,
+      // tutto arrivato, non c'è, e i suoi 2 carichi restano fuori dal confronto.
+      const fornitoriAperti = new Set(ordini.map(o => o.fornitore));
+      const sbagliati = carichi.filter(c => {
+        const b = bollaDi.get(c.idClient);
+        return !b || c.arrivato !== b.scattata.slice(0, 10);
       });
-      registro.controlla('arrivato di ogni riga d\'ordine = somma dei suoi carichi', dm.OrdiniRighe.length > 0 && righeStorte.length === 0, `${dm.OrdiniRighe.length} righe, ${righeStorte.length} che non tornano`);
+      const diAperti = carichi.filter(c => fornitoriAperti.has(c.fornitore));
+      registro.controlla('Magazzino di CED, dal dispositivo: 7 carichi, ognuno con la sua bolla dello stesso giorno; 5 di fornitori con un ordine aperto, 2 di Beta (evaso)',
+        carichi.length === 7 && sbagliati.length === 0 && diAperti.length === 5 && carichi.filter(c => c.fornitore === 'Beta Edilizia srl').length === 2,
+        `${carichi.length} carichi, ${sbagliati.length} fuori posto, ${diAperti.length} di ordini aperti, ${ordini.length} ordini aperti ${JSON.stringify(sbagliati.slice(0, 2))}`);
+      const righeOrdini = ordini.flatMap(o => o.righe.map(r => ({ ...r, fornitore: o.fornitore })));
+      const righeStorte = righeOrdini.filter(r => r.arrivata !== carichi.filter(c => c.articolo === r.articolo && c.fornitore === r.fornitore).reduce((x, c) => x + (c.quantita || 0), 0));
+      registro.controlla('arrivato di ogni riga d\'ordine aperto = somma dei suoi carichi (dal dispositivo; 3 ordini, 6 righe)', ordini.length === 3 && righeOrdini.length === 6 && righeStorte.length === 0,
+        `${ordini.length} ordini, ${righeOrdini.length} righe, ${righeStorte.length} che non tornano`);
+      const futuro = carichi.filter(c => c.arrivato > oggi).length + (bolleCed.bolle || []).filter(b => b.scattata.slice(0, 10) > oggi).length
+        + banco.datiMagazzino.BolleInArrivo.filter(b => Date.parse(b.DataScatto) > Date.now()).length
+        + banco.archivio.invii.foto.filter(f => f.Created > new Date()).length;
+      registro.controlla('nessun dato nel futuro (bolle, carichi, foto)', futuro === 0, `${futuro}`);
 
       registro.titolo('Storico dal server');
       const storico = (t, tipo) => t.pagina.evaluate(async x => {
@@ -133,6 +172,10 @@ module.exports = {
       }, tipo);
       const sa = await storico(anna, 'bolle');
       registro.controlla('Anna Galli: 3 bolle sul server, a suo nome', sa.righe === 3 && sa.operatori.join() === 'Anna Galli (Acquisti)', JSON.stringify(sa));
+      const idAnna = await anna.pagina.evaluate(async () => (await import('./core/dispositivo.js')).idDispositivo());
+      const bolleAnna = await anna.pagina.evaluate(async () => (await import('./modules/magazzino/servizio.js')).chiama('bolle', { commessa: 'CED' }));
+      const sueAnna = (bolleAnna.bolle || []).filter(b => b.idClient.startsWith(idAnna.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)));
+      registro.controlla('le 3 bolle dello storico di Anna Galli sono anche nel Magazzino di CED', sueAnna.length === 3 && sueAnna.every(b => b.da === 'Anna Galli (Acquisti)'), JSON.stringify(sueAnna.map(b => [b.scattata.slice(0, 10), b.da])));
       const se = await storico(elena, 'foto');
       registro.controlla('Elena Conti: 4 foto sul server', se.righe === 4 && se.operatori.join() === 'Elena Conti', JSON.stringify(se));
       const sg0 = await storico(giorgio, 'bolle');
@@ -142,11 +185,13 @@ module.exports = {
         const { idDispositivo } = await import('./core/dispositivo.js');
         const b = JSON.parse(localStorage.getItem('llitalia.bolle'));
         const id = crypto.randomUUID();
+        // L'ora del telefono col suo fuso, come la scrive l'app (core/orario.js).
+        const { timestampDispositivo } = await import('./core/orario.js');
         const r = await fetch(b.endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             token: b.token, commessa: 'CED', fase: 'Murature', operatore: 'Giorgio Bianchi', idClient: id, idDispositivo: await idDispositivo(), progressivo: 1, idBolla: id, pagina: 1, pagine: 1,
-            dataInvio: new Date().toISOString(), versioneApp: 'collaudo', nomeFile: `CED_${id}.jpg`, contenutoBase64: '/9j/4AAQSkZJRgABAQ==',
+            dataInvio: timestampDispositivo(), versioneApp: 'collaudo', nomeFile: `CED_${id}.jpg`, contenutoBase64: '/9j/4AAQSkZJRgABAQ==',
           }),
         });
         const doppia = await fetch(b.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: b.token, idClient: id }) });
@@ -183,7 +228,7 @@ module.exports = {
       registro.controlla('foto intera della segnalazione in binario image/jpeg', fs2.intera === 'image/jpeg' && fs2.byte > 5000, `${fs2.intera}, ${fs2.byte} byte`);
       const seg = [...banco.archivio.segnalazioni.values()].find(x => x.IdSegnalazione === 'seg-banco-crepa');
       const aperta = seg ? String(seg.ApertaIl) : '';
-      const cinque = giorno(adesso - 5 * 864e5).replace(/-/g, '');
+      const cinque = giornoMeno(oggi, 5).replace(/-/g, '');
       registro.controlla('la crepa è aperta 5 giorni fa', aperta.startsWith(cinque), `${aperta} (atteso ${cinque}…)`);
 
       // Il 403 dei giri chiesti da Giorgio Bianchi è voluto (controllo qui sopra):
