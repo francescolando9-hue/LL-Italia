@@ -36,6 +36,11 @@
 //  3  al telefono la stessa area, sopra le tessere;
 //  4  tutti a posto: «nessuno chiede attenzione»; lista vuota: «Nessun giro
 //     ha ancora scritto il suo esito.».
+//
+// Dalla 0.67.0 (consegna del 16/12, A4) PREVISIONE: con GIRI_ARCHIVIO=database e il
+// database irraggiungibile (errore di connessione come quello di tedious) la funzione
+// risponde 503 «dato_non_disponibile», la Home mostra la riga «non si legge ora» e né a
+// video né nella risposta compare il testo dell'errore (server, porta, causa).
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -62,7 +67,7 @@ module.exports = {
     const idMod = await imp('src/identita.js');
     const { creaAccesso } = await imp('src/accesso.js');
     const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
-    const { creaListeGiri } = await imp('src/liste-giri.js');
+    const { creaListeGiri, creaDatabaseGiri } = await imp('src/liste-giri.js');
     const { creaGiri } = await imp('src/giri.js');
     const { creaListaGiriFinta, corseDiProva, ORA_COLLAUDO } = await imp('collaudi/lista-giri-finta.js');
     const regole = await imp('src/regole.js');
@@ -74,17 +79,30 @@ module.exports = {
     });
     const acc = creaAccesso({ identita, token: TOKEN });
     // La lista si può cambiare a metà collaudo (tutto a posto, guasto).
-    const leva = { righe: corseDiProva(), guasto: null, assente: false, arricchisci: null };
+    const leva = { righe: corseDiProva(), guasto: null, assente: false, arricchisci: null, database: false, ultima: null };
     const giri = creaGiri({
       identita, token: TOKEN, ora: () => ORA_COLLAUDO,
       liste: creaListeGiri({ sito, chiama: (...a) => creaListaGiriFinta({ righe: leva.righe, guasto: leva.guasto }).chiama(...a) }),
+    });
+    // 0.67.0: lo stesso stato letto dal database, che qui non si raggiunge (come tedious
+    // quando la rete è chiusa). Server inventato.
+    const giriDatabase = creaGiri({
+      identita, token: TOKEN, ora: () => ORA_COLLAUDO,
+      liste: creaDatabaseGiri({
+        interroga: async () => {
+          const e = new Error('Failed to connect to dati-finti.database.invalid:1433 - getaddrinfo ENOTFOUND dati-finti.database.invalid');
+          e.code = 'ESOCKET';
+          throw e;
+        },
+      }),
     });
     const aGiri = [];
     flow.stato.risposte = async (dati, _n, url) => {
       if (url.startsWith('/giri')) {
         aGiri.push(dati && dati.impronta);
         if (leva.assente) return { stato: 404, corpo: {} };
-        const esito = await giri.gestisci(dati);
+        const esito = await (leva.database ? giriDatabase : giri).gestisci(dati);
+        leva.ultima = esito;
         // 1b: la risposta vera, coi campi che la lista non ha ancora (PC, orario, avvisi).
         if (leva.arricchisci && esito.corpo && Array.isArray(esito.corpo.giri)) return { ...esito, corpo: { ...esito.corpo, giri: esito.corpo.giri.map(leva.arricchisci) } };
         return esito;
@@ -287,6 +305,20 @@ module.exports = {
     await apriHome(capo, '#riquadro-giri');
     const guasto = await leggi(capo);
     registro.controlla('lista che non risponde: «non si legge ora»', guasto && /non si legge ora/.test(guasto.tutto), guasto && guasto.tutto);
+
+    registro.titolo('5b · Database irraggiungibile (0.67.0)');
+    leva.guasto = null;
+    leva.database = true;
+    await apriHome(capo, '#riquadro-giri');
+    const senzaDatabase = await leggi(capo);
+    const rispostaDb = leva.ultima;
+    const visto = `${senzaDatabase && senzaDatabase.tutto} | ${rispostaDb && rispostaDb.stato} ${rispostaDb && JSON.stringify(rispostaDb.corpo)}`;
+    registro.dice('database irraggiungibile', visto);
+    registro.controlla('database irraggiungibile: 503 «dato_non_disponibile», riga «non si legge ora», nessun testo dell’errore',
+      !!rispostaDb && rispostaDb.stato === 503 && rispostaDb.corpo && rispostaDb.corpo.esito === 'dato_non_disponibile'
+      && !!senzaDatabase && /non si legge ora/.test(senzaDatabase.tutto)
+      && !/ENOTFOUND|1433|database\.invalid|Failed to connect/.test(visto), visto);
+    leva.database = false;
 
     // Il 404, il 502 (lista non ancora creata, 0.64.0) e il 503 del punto 5 sono voluti: il browser li scrive in console.
     const errori = tutti.flatMap(t => t.errori || []).filter(e => !/Failed to load resource.*(404|502|503)/.test(String(e)));
