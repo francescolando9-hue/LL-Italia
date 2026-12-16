@@ -18,7 +18,9 @@ const GIORNO = 86400000;
 
 // --- Persone -------------------------------------------------------------------
 // `storico`: il dispositivo ha già mandato bolle e foto nei giorni scorsi (lo
-// storico dal server non è vuoto). L'operaio è «al primo giorno»: niente.
+// storico dal server non è vuoto). L'operaio è «al primo giorno» col telefono:
+// nessuna bolla e nessuna foto a suo nome, né sul server né nel Magazzino (le
+// segnalazioni in cui compare sono passate per le mani di altri).
 // Mario Rossi, Operaio Uno e Operaio Due restano come prima: li usano i
 // collaudi 78, 79, 80 e i banchi delle prove già fatte.
 const PERSONE_BANCO = [
@@ -74,7 +76,9 @@ const due = n => String(n).padStart(2, '0');
 // la mezzanotte e adesso, nello stesso ordine: nessun dato «di oggi» nel futuro.
 function naiveRoma(a, m, g, hh, mm) {
   const prova = Date.UTC(a, m - 1, g, hh, mm);
-  return prova - scartoRoma(prova - 3 * 3600000) * 60000;
+  // Due passi: lo scarto letto all'istante trovato, non a uno fisso prima.
+  const primo = prova - scartoRoma(prova) * 60000;
+  return prova - scartoRoma(primo) * 60000;
 }
 function istanteRoma(adesso, giorniFa, hh, mm) {
   const p = partiRoma(adesso);
@@ -116,20 +120,20 @@ const MODELLO_ORDINI = [
     fornitore: 0, giorniFa: 21, fase: 'Murature', consegna: -2,
     righe: [['Blocchi cellulari 30 cm', 'm²', 120], ['Malta collante', 'sacchi', 40]],
     bolle: [
-      { giorniFa: 8, stato: 'Lavorata', numero: 'A-1187', quantita: [60, 20], da: 'Giorgio Bianchi' },
+      { giorniFa: 8, stato: 'Lavorata', numero: 'A-1187', quantita: [60, 20], da: 'Mario Rossi' },
       { giorniFa: 1, stato: 'Proposta', numero: 'A-1203', quantita: [40, 0], da: 'Anna Galli (Acquisti)', proposto: true },
     ],
   },
   {
     fornitore: 2, giorniFa: 14, fase: 'ImpiantoIdrosanitario', consegna: 3,
     righe: [['Tubo multistrato 20 mm', 'm', 200], ['Collettore 6 vie', 'pezzi', 8]],
-    bolle: [{ giorniFa: 1, stato: 'Lavorata', numero: 'G-552', quantita: [200, 4], da: 'Giorgio Bianchi' }],
+    bolle: [{ giorniFa: 1, stato: 'Lavorata', numero: 'G-552', quantita: [200, 4], da: 'Mario Rossi' }],
   },
   {
     fornitore: 3, giorniFa: 10, fase: 'ImpiantoElettricoAlloggi', consegna: 0,
     righe: [['Cavo unipolare 2,5 mm²', 'm', 500], ['Scatola da incasso 503', 'pezzi', 60]],
     // Arrivata oggi e non ancora lavorata: niente righe di carico.
-    bolle: [{ giorniFa: 0, stato: 'Nuova', numero: 'D-3310', quantita: [250, 30], da: 'Giorgio Bianchi' }],
+    bolle: [{ giorniFa: 0, stato: 'Nuova', numero: 'D-3310', quantita: [250, 30], da: 'Mario Rossi' }],
   },
 ];
 
@@ -143,7 +147,7 @@ function datiMagazzino({ commesse = ['CED', 'DUN2'], adesso = Date.now() } = {})
     MODELLO_ORDINI.forEach((o, i) => {
       const fornitore = FORNITORI[o.fornitore];
       const ordine = {
-        ID: id++, Title: `ORD${giornoRoma(adesso - o.giorniFa * GIORNO).replace(/-/g, '')}${c}${i}`, Commessa: commessa,
+        ID: id++, Title: `ORD${giornoRoma(istanteRoma(adesso, o.giorniFa, 12, 0)).replace(/-/g, '')}${c}${i}`, Commessa: commessa,
         DataOrdine: mezzanotteRoma(adesso, o.giorniFa), FornitoreRif: { Title: fornitore }, Richiedente: 'Anna Galli',
         Created: utc(istanteRoma(adesso, o.giorniFa, 10, 5)), ConsegnaPrevista: o.consegna === null ? null : mezzanotteRoma(adesso, -o.consegna),
       };
@@ -161,7 +165,7 @@ function datiMagazzino({ commesse = ['CED', 'DUN2'], adesso = Date.now() } = {})
         d.BolleInArrivo.push({
           ID: id++, IdClient: idClient, Commessa: commessa, Operatore: b.da, DataScatto: isoRoma(scatto), Stato: b.stato,
           Fase: o.fase, FaseProposta: o.fase, FaseCorretta: null, RigheGenerate: conRighe ? quante : null,
-          Created: utc(scatto + 4 * 60000), FileRef: `/sites/prova/BolleInArrivo/Bolla${commessa}${i}${k}.jpg`, File: { Length: '11173' },
+          Created: utc(Math.min(scatto + 4 * 60000, adesso)), FileRef: `/sites/prova/BolleInArrivo/Bolla${commessa}${i}${k}.jpg`, File: { Length: '11173' },
           IdDispositivo: '', Progressivo: null,
         });
         if (!conRighe) return;
@@ -172,7 +176,7 @@ function datiMagazzino({ commesse = ['CED', 'DUN2'], adesso = Date.now() } = {})
           d.Carichi.push({
             ID: id++, Title: riga.Title, DataConsegna: mezzanotteRoma(adesso, b.giorniFa), FornitoreRif: { Title: fornitore },
             NumeroBolla: b.numero, Quantita: q * scala, UnitaMisura: riga.UnitaMisura, Commessa: commessa, Fase: { Title: o.fase },
-            StatoAttribuzione: b.proposto ? 'Proposto' : 'Automatico', IdClient: idClient, Created: utc(scatto + 3600000),
+            StatoAttribuzione: b.proposto ? 'Proposto' : 'Automatico', IdClient: idClient, Created: utc(Math.min(scatto + 3600000, adesso)),
           });
         });
       });
@@ -185,7 +189,7 @@ function datiMagazzino({ commesse = ['CED', 'DUN2'], adesso = Date.now() } = {})
     // Una bolla scartata (foto mossa), tre giorni fa: niente righe.
     const scatto = istanteRoma(adesso, 3, 15, 40);
     d.BolleInArrivo.push({
-      ID: id++, IdClient: `bolla-${commessa}-scartata`, Commessa: commessa, Operatore: 'Giorgio Bianchi', DataScatto: isoRoma(scatto), Stato: 'Scartata',
+      ID: id++, IdClient: `bolla-${commessa}-scartata`, Commessa: commessa, Operatore: 'Mario Rossi', DataScatto: isoRoma(scatto), Stato: 'Scartata',
       Fase: '', FaseProposta: '', FaseCorretta: null, RigheGenerate: null, Created: utc(scatto + 5 * 60000),
       FileRef: `/sites/prova/BolleInArrivo/Bolla${commessa}Scartata.jpg`, File: { Length: '11173' }, IdDispositivo: '', Progressivo: null,
     });
@@ -235,12 +239,12 @@ const MODELLO_FOTO = [
   // giorni fa, ora, chi, fase, piano, unità
   [0, '10:12', 'Elena Conti', 'Murature', 'P3', '3A'],
   [0, '09:40', 'Luca Neri (Idraulico)', 'ImpiantoIdrosanitario', 'P2', '2B'],
-  [1, '16:05', 'Giorgio Bianchi', 'Murature', 'P3', '3B'],
+  [1, '16:05', 'Mario Rossi', 'Murature', 'P3', '3B'],
   [1, '11:30', 'Elena Conti', 'ImpiantoElettricoAlloggi', 'P2', '2A'],
   [2, '14:20', 'Luca Neri (Idraulico)', 'ImpiantoIdrosanitario', 'P1', '1A'],
   [3, '08:55', 'Laura Ferri', 'Strutture', 'P4', null],
   [4, '15:10', 'Elena Conti', 'FinituraAlloggi', 'P1', '1B'],
-  [6, '10:45', 'Giorgio Bianchi', 'Murature', 'P2', '2B'],
+  [6, '10:45', 'Mario Rossi', 'Murature', 'P2', '2B'],
 ];
 function rigaFoto({ commessa, idClient, giorniFa, ora, operatore, fase, piano, unita, adesso, idDispositivo = '', progressivo = null }) {
   const [hh, mm] = ora.split(':').map(Number);
@@ -248,7 +252,7 @@ function rigaFoto({ commessa, idClient, giorniFa, ora, operatore, fase, piano, u
   return {
     IdClient: idClient, IdDispositivo: idDispositivo, Commessa: commessa, Fase: fase, Piano: piano, Unita: unita, Prospetto: null, Scala: null,
     Operatore: operatore, DataScatto: cifreRoma(scatto), Progressivo: progressivo, Genere: 'foto', Tipo: 'ARCHIVIO', Nota: '',
-    Created: new Date(scatto + 3 * 60000), FileRef: `/sites/prova/FotoCantiere/${idClient}.jpg`, File: { Length: '60000' },
+    Created: new Date(Math.min(scatto + 3 * 60000, adesso)), FileRef: `/sites/prova/FotoCantiere/${idClient}.jpg`, File: { Length: '60000' },
     scena: SCENE_FASE[fase] || 'muro',
   };
 }

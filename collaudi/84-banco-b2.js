@@ -33,6 +33,14 @@
 //             bolle dello storico di Anna stanno nel Magazzino di CED (3);
 //   date      oggi, ieri e «5 giorni fa» contati qui a giorni di calendario,
 //             senza le funzioni del banco; niente dato di oggi nel futuro (1).
+// Aggiunte dopo il secondo giro del revisore, scritte prima di girarle:
+//   calendario le funzioni dei dati con istanti fissi: 30/03/2026 00:30 a Roma,
+//             «ieri alle 12» = 29/03 12:00 +02:00; 25/10/2026 23:30, «ieri alle
+//             12» = 24/10 12:00 +02:00; 29/03 alle 03:30 = 03:30 +02:00;
+//             mezzanotte del 30/03 = 29/03 22:00Z (4). Col codice a blocchi
+//             di 24 ore i primi due danno il giorno sbagliato;
+//   mattino   i dati generati con adesso = 16/12/2026 alle 07:00 a Roma: 0
+//             date nel futuro, e la bolla «di oggi» resta di oggi (2).
 //   foto      ultime foto di CED per Elena Conti: almeno 8, la miniatura della
 //             prima è un JPEG, la foto intera arriva in binario image/jpeg (3);
 //   segnal.   la crepa seminata ha 3 foto, miniature JPEG, foto intera in
@@ -98,6 +106,32 @@ module.exports = {
         const p = riga && riga.Persona ? (await banco.identita.elencoPersone()).find(x => x.id === riga.Persona) : null;
         return { nome: p ? p.nome : '', livelli: p ? p.livelli : {}, ruoli: p ? p.ruoli : [], scorta: banco.identita.scorta.has(t.impronta) };
       };
+
+      registro.titolo('Date a giorni di calendario (funzioni dei dati, istanti fissi)');
+      const d = require(process.env.BANCO_DATI_DA_PROVARE ? path.resolve(process.env.BANCO_DATI_DA_PROVARE) : './banco-dati');
+      const primavera = Date.UTC(2026, 2, 29, 22, 30); // 30/03/2026 00:30 a Roma
+      const autunno = Date.UTC(2026, 9, 25, 22, 30); // 25/10/2026 23:30 a Roma
+      const casi = [
+        ['30/03 00:30, ieri alle 12', d.isoRoma(d.istanteRoma(primavera, 1, 12, 0)), '2026-03-29T12:00:00+02:00'],
+        ['25/10 23:30, ieri alle 12', d.isoRoma(d.istanteRoma(autunno, 1, 12, 0)), '2026-10-24T12:00:00+02:00'],
+        ['29/03 alle 03:30', d.isoRoma(d.istanteRoma(Date.UTC(2026, 2, 29, 10, 0), 0, 3, 30)), '2026-03-29T03:30:00+02:00'],
+        ['mezzanotte del 30/03', d.mezzanotteRoma(primavera, 0), '2026-03-29T22:00:00Z'],
+      ];
+      const storti = casi.filter(([, v, atteso]) => v !== atteso);
+      registro.controlla('quattro istanti a cavallo dei cambi d\'ora: giorno e ora giusti', storti.length === 0, storti.map(([n, v, a]) => `${n}: ${v} invece di ${a}`).join('; ') || '4 su 4');
+      const mattino = Date.UTC(2026, 11, 16, 6, 0); // 16/12/2026 07:00 a Roma
+      const dm7 = d.datiMagazzino({ commesse: ['CED', 'DUN2'], adesso: mattino });
+      const foto7 = d.fotoCantiere({ adesso: mattino });
+      const sto7 = d.storicoDispositivo({ idDispositivo: 'collaudo-84-mattino', persona: d.personaDiNome('Elena Conti'), adesso: mattino });
+      const istanti = [
+        ...dm7.BolleInArrivo.flatMap(b => [b.DataScatto, b.Created]), ...dm7.Carichi.flatMap(c => [c.DataConsegna, c.Created]),
+        ...dm7.Ordini.flatMap(o => [o.DataOrdine, o.Created]), ...foto7.flatMap(f => [f.Created]), ...sto7.foto.map(f => f.Created),
+        ...d.segnalazioniDiProva(mattino).flatMap(s => s.passi.map(p => p.dataIntervento)),
+      ].map(v => (v instanceof Date ? v.getTime() : Date.parse(v)));
+      const nelFuturo = istanti.filter(t => !(t <= mattino)).length;
+      const d3310 = dm7.BolleInArrivo.find(b => b.IdClient === 'bolla-CED-3-0');
+      registro.controlla('dati generati alle 07:00: niente nel futuro, la bolla di oggi resta di oggi',
+        nelFuturo === 0 && Boolean(d3310) && d3310.DataScatto.startsWith('2026-12-16'), `${istanti.length} istanti, ${nelFuturo} nel futuro, bolla di oggi ${d3310 && d3310.DataScatto}`);
 
       registro.titolo('Persone con livelli diversi');
       const giorgio = await dispositivo('Giorgio Bianchi');

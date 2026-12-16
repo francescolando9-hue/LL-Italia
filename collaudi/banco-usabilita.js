@@ -99,7 +99,6 @@ if (!persona) {
 } else if (!firme[persona]) {
   document.getElementById('stato').textContent = 'Persona sconosciuta al banco: ' + persona + '. Persone: ' + Object.keys(firme).join(', ');
 } else {
-  localStorage.setItem('llitalia.app', JSON.stringify({ autore: firme[persona] }));
   const a = await import('/core/accesso.js');
   const { idDispositivo } = await import('/core/dispositivo.js');
   // Un browser è un dispositivo solo, con la sua chiave: non cambia persona.
@@ -108,6 +107,8 @@ if (!persona) {
     document.getElementById('stato').textContent = 'Questo browser è già il dispositivo di ' + gia.firma + '. Per ' + persona + ' apri una finestra anonima o un altro profilo del browser.';
     throw new Error('banco: dispositivo già di ' + gia.firma);
   }
+  // L'autore si scrive solo dopo il controllo: un browser rifiutato non cambia nome.
+  localStorage.setItem('llitalia.app', JSON.stringify({ autore: firme[persona] }));
   // Qui l'app non è caricata (il modulo Segnalazioni non ha ancora detto dove
   // sta il server): l'indirizzo si passa. Il ricontrollo dell'accesso lo fa
   // l'app all'apertura.
@@ -119,8 +120,9 @@ if (!persona) {
 }
 </script>`;
 
-function avviaStaticoSostituito(porta, flowIndirizzo) {
-  const firme = Object.fromEntries(dati.PERSONE_BANCO.map(p => [p.nome, dati.firma(p)]));
+// `nomi`: le persone che /banco accetta (quelle che il banco ha davvero).
+function avviaStaticoSostituito(porta, flowIndirizzo, nomi = dati.PERSONE_BANCO.map(p => p.nome)) {
+  const firme = Object.fromEntries(dati.PERSONE_BANCO.filter(p => nomi.includes(p.nome)).map(p => [p.nome, dati.firma(p)]));
   const server = http.createServer((req, res) => {
     const rotta = decodeURIComponent(String(req.url).split('?')[0]);
     if (rotta === '/banco') {
@@ -171,7 +173,7 @@ const PERSONA_PREDEFINITA = 'Mario Rossi';
 async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova } = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
-  const app = await avviaStaticoSostituito(porta, flowIndirizzo);
+  const app = await avviaStaticoSostituito(porta, flowIndirizzo, dati.PERSONE_BANCO.filter(p => prova || PERSONE_DI_PRIMA.includes(p.nome)).map(p => p.nome));
   const base = path.join(RADICE, 'funzioni');
   const imp = f => import(pathToFileURL(path.join(base, f)).href);
   const idMod = await imp('src/identita.js');
@@ -430,7 +432,12 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   return {
     app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso,
     persone: dati.PERSONE_BANCO.filter(p => PERSONE.some(x => x.nome === p.nome)).map(p => ({ nome: p.nome, firma: dati.firma(p), ruolo: p.ruolo || '' })),
-    usaPersona: n => { personaNuovi = n; },
+    // Una persona che questo banco non ha si rifiuta subito, con le persone che ha
+    // (senza `prova: true` ci sono solo Mario Rossi, Operaio Uno e Operaio Due).
+    usaPersona: n => {
+      if (!persone.some(p => p.nome === n)) throw new Error(`banco: «${n}» non è fra le persone di questo banco (${persone.map(p => p.nome).join(', ')}); per le persone della prova dei percorsi: creaBanco({ porta, prova: true })`);
+      personaNuovi = n;
+    },
     chiudi: async () => { await app.chiudi(); await flow.chiudi(); },
   };
 }
