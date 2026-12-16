@@ -163,6 +163,25 @@ test('nessuna attesa infinita: limiti finiti nel modulo PowerShell e in dati-sql
   assert.ok(opzioni.connectTimeout > 0 && opzioni.requestTimeout > 0, JSON.stringify(opzioni));
 });
 
+// Sì di Francesco del 16/12 su tedious: versione esatta, la stessa dell'albero letto, e il
+// pacchetto delle funzioni installa senza script e confronta l'albero con quello letto.
+test('tedious: versione esatta in package.json, uguale all’albero letto; pacchetto senza script', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const pacchetto = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const letto = JSON.parse(await readFile(new URL('../strumenti/AlberoTediousLetto.json', import.meta.url), 'utf8'));
+  const versione = pacchetto.dependencies.tedious;
+  assert.match(versione, /^\d+\.\d+\.\d+$/, `tedious «${versione}» non è una versione esatta`);
+  assert.equal(letto.radice, 'tedious');
+  assert.ok(letto.pacchetti.includes(`tedious@${versione}`), `tedious@${versione} non è nell'albero letto`);
+  assert.equal(letto.pacchetti.filter(p => p.startsWith('tedious@')).length, 1);
+  assert.equal(new Set(letto.pacchetti).size, letto.pacchetti.length, 'doppioni nell’albero letto');
+  const script = await readFile(new URL('../strumenti/PacchettoFunzioni.ps1', import.meta.url), 'utf8');
+  const installa = script.split('\n').filter(r => /^\s*& npm install/.test(r));
+  assert.equal(installa.length, 1);
+  assert.match(installa[0], /--ignore-scripts/);
+  assert.ok(script.includes("'strumenti/AlberoTediousLetto.json'"));
+});
+
 test('dati-sql: token dell’identità gestita per il database, tenuto in memoria', async () => {
   const chiamate = [];
   const env = { IDENTITY_ENDPOINT: 'http://identita.invalid/token', IDENTITY_HEADER: 'segreto-finto' };

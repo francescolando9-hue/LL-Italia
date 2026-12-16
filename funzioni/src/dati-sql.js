@@ -16,7 +16,9 @@
 //   DATI_SQL_DB     nome del database
 //
 // Client SQL: `tedious` (Microsoft, solo JavaScript), versione esatta 20.4.4 in
-// funzioni/package.json (decisione di Francesco, 13/12/2026). Si carica alla prima
+// funzioni/package.json (decisione di Francesco, 13/12/2026; confermata il 16/12 dopo la
+// lettura del pacchetto, installato senza script: funzioni/strumenti/AlberoTediousLetto.json
+// e PacchettoFunzioni.ps1). Si carica alla prima
 // richiesta; se non si carica, l'errore è «database non disponibile». Nei collaudi non
 // serve: c'è il database finto (funzioni/collaudi/database-finto.js).
 const AMBITO_DATABASE = 'https://database.windows.net/';

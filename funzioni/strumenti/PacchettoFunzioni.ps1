@@ -14,7 +14,13 @@
   2. copia i tre elementi in una cartella di lavoro nella cartella temporanea
      di sistema e controlla che ogni file copiato abbia la stessa impronta
      SHA-256 del checkout;
-  3. `npm install --omit=dev --no-audit --no-fund` nella cartella di lavoro;
+  3. `npm install --omit=dev --ignore-scripts --no-audit --no-fund` nella
+     cartella di lavoro (dalla 0.67.0 nessuno script dei pacchetti parte:
+     sì di Francesco del 16/12/2026 su `tedious`); poi scrive accanto allo zip
+     l'elenco delle versioni installate (`.versioni.txt`) e confronta l'albero
+     di `tedious` con `AlberoTediousLetto.json`, l'albero letto prima
+     dell'installazione: se cambia anche una versione si ferma prima dello zip,
+     e la lettura si rifà prima di aggiornare l'elenco;
   4. comprime il contenuto della cartella di lavoro nello zip;
   5. scrive accanto allo zip un file `.json` con commit, data, dimensione e
      impronta dello zip, versioni di node, npm e `@azure/functions`, cartelle di
@@ -75,6 +81,22 @@ function Get-FileRelativi([string] $Radice) {
     Sort-Object -CaseSensitive)
 }
 
+# Da `npm ls --json`: «nome@versione» di ogni pacchetto sotto un nodo, senza doppioni.
+function Get-PacchettiAlbero($Dipendenze) {
+  $visti = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  $daVedere = [System.Collections.Generic.Stack[object]]::new()
+  if ($Dipendenze) { $daVedere.Push($Dipendenze) }
+  while ($daVedere.Count -gt 0) {
+    $livello = $daVedere.Pop()
+    foreach ($voce in $livello.GetEnumerator()) {
+      if (-not $voce.Value.version) { throw "Il pacchetto $($voce.Key) non ha una versione installata." }
+      [void]$visti.Add("$($voce.Key)@$($voce.Value.version)")
+      if ($voce.Value.dependencies) { $daVedere.Push($voce.Value.dependencies) }
+    }
+  }
+  return @($visti | Sort-Object -CaseSensitive)
+}
+
 # Le chiamate a Invoke-Git stanno dentro @(…): un risultato di una riga sola
 # arriverebbe come stringa, e [0] darebbe il primo carattere.
 if (-not $Repository) { $Repository = @(Invoke-Git -C $PSScriptRoot rev-parse --show-toplevel)[0] }
@@ -92,6 +114,7 @@ $istante = Get-Date -Format 'yyyyMMddHHmm'
 $nome = "PacchettoFunzioni$breve$istante"
 $zip = Join-Path $Destinazione "$nome.zip"
 $manifesto = Join-Path $Destinazione "$nome.json"
+$versioni = Join-Path $Destinazione "$nome.versioni.txt"
 if (Test-Path -LiteralPath $zip) { throw "Lo zip c'è già: $zip" }
 
 $temporanea = [IO.Path]::GetTempPath()
@@ -134,9 +157,28 @@ try {
   # --- 3. Dipendenze, come lo script del PC 24/7 ---------------------------------------
   Push-Location $lavoro
   try {
-    & npm install --omit=dev --no-audit --no-fund | Out-Host
+    & npm install --omit=dev --ignore-scripts --no-audit --no-fund | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "npm install: uscita $LASTEXITCODE" }
+    $albero = ((& npm ls --all --omit=dev --json) | Out-String) | ConvertFrom-Json -AsHashtable
+    if ($LASTEXITCODE -ne 0) { throw "npm ls: uscita $LASTEXITCODE (albero incompleto o non valido)" }
   } finally { Pop-Location }
+
+  # --- 3 bis. Versioni installate e confronto con l'albero letto di tedious ------------
+  $installati = @(Get-PacchettiAlbero $albero.dependencies)
+  $installati | Set-Content -LiteralPath $versioni -Encoding utf8NoBOM
+  Write-Host "Versioni installate: $($installati.Count) pacchetti, in $versioni"
+  $letto = Get-Content -LiteralPath (Join-Path $sorgente 'strumenti/AlberoTediousLetto.json') -Raw | ConvertFrom-Json
+  $radice = if ($albero.dependencies) { $albero.dependencies[$letto.radice] } else { $null }
+  if ($null -eq $radice) { throw "$($letto.radice) non è nell'albero installato: il pacchetto non è quello letto." }
+  $alberoRadice = @(@("$($letto.radice)@$($radice.version)") + @(Get-PacchettiAlbero $radice.dependencies) | Sort-Object -Unique -CaseSensitive)
+  $attesi = @($letto.pacchetti | Sort-Object -Unique -CaseSensitive)
+  $nuovi = @($alberoRadice | Where-Object { $attesi -cnotcontains $_ })
+  $mancanti = @($attesi | Where-Object { $alberoRadice -cnotcontains $_ })
+  if ($nuovi.Count -gt 0 -or $mancanti.Count -gt 0) {
+    throw ("L'albero di $($letto.radice) non è quello letto: in più $($nuovi -join ', '); mancano $($mancanti -join ', '). " +
+      'Si rifà la lettura prima di aggiornare AlberoTediousLetto.json: nessuno zip preparato.')
+  }
+  Write-Host "Albero di $($letto.radice): $($alberoRadice.Count) pacchetti, uguali a quelli letti."
 
   # --- 4. Zip, come lo script del PC 24/7 -----------------------------------------------
   Compress-Archive -Path (Join-Path $lavoro '*') -DestinationPath $zip
@@ -162,7 +204,10 @@ try {
     node = ((& node --version) | Out-String).Trim()
     npm = ((& npm --version) | Out-String).Trim()
     azureFunctions = $versioneAzure
-    comandi = @('Copy-Item host.json, package.json, src', 'npm install --omit=dev --no-audit --no-fund', 'Compress-Archive -Path <lavoro>\* -DestinationPath <zip>')
+    pacchettiInstallati = $installati.Count
+    versioni = Split-Path $versioni -Leaf
+    alberoTedious = $alberoRadice.Count
+    comandi = @('Copy-Item host.json, package.json, src', 'npm install --omit=dev --ignore-scripts --no-audit --no-fund', 'npm ls --all --omit=dev --json', 'Compress-Archive -Path <lavoro>\* -DestinationPath <zip>')
     sorgenti = $impronte
   }
   $dati | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifesto -Encoding utf8NoBOM
