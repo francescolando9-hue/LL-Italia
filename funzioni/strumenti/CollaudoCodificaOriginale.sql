@@ -3,8 +3,9 @@
 -- inventati. SOLO su un database di PROVA VUOTO, dopo CodificaDatabase.sql e CodificaOriginale.sql:
 -- se in codifica.Caricamenti c'e' gia' una riga si ferma (59000). I dati inventati restano (niente
 -- DELETE): per rilanciarlo serve un database di prova nuovo.
--- Un pezzo solo (nessun GO). Le procedure restituiscono le loro righe; in fondo la tabella degli esiti:
--- atteso, avuto, OK o KO. Atteso: tutte OK.
+-- Tre pezzi (GO), sulla stessa connessione: il primo fa le prove e scrive gli esiti in #E; il secondo mostra
+-- la tabella degli esiti (atteso, avuto, OK o KO); il terzo il totale. Lo script dei comandi SQL stampa solo il
+-- primo insieme di risultati di ogni pezzo: per questo gli esiti stanno in pezzi a parte. Atteso: tutte OK.
 SET NOCOUNT ON;
 IF EXISTS (SELECT 1 FROM codifica.Caricamenti) OR NOT EXISTS (SELECT 1 FROM codifica.Stato WHERE Originale = 'file')
     THROW 59000, N'Collaudo: solo su un database di prova vuoto (Caricamenti vuota, originale file).', 1;
@@ -173,5 +174,7 @@ BEGIN TRY EXEC codifica.ApriVersione N'da annullare', N'collaudo'; EXEC codifica
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'versioni: 1 d''origine, 1 pubblicata, 1 annullata', 0,
     CASE WHEN (SELECT COUNT(*) FROM codifica.Versioni) = 3 AND (SELECT COUNT(*) FROM codifica.Versioni WHERE Stato = 'annullata') = 1 THEN 0 ELSE -1 END;
 
+GO
 SELECT N, Prova, Atteso, Avuto, CASE WHEN Atteso = Avuto THEN N'OK' ELSE N'KO' END AS Esito FROM #E ORDER BY N;
+GO
 SELECT SUM(CASE WHEN Atteso = Avuto THEN 1 ELSE 0 END) AS OK, SUM(CASE WHEN Atteso <> Avuto THEN 1 ELSE 0 END) AS KO FROM #E;
