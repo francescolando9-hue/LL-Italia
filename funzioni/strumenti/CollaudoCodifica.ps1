@@ -11,6 +11,9 @@
     A2 CodificaOriginale.sql, CodificaPassaggio.sql, CodificaRitornoFile.sql: ASCII, niente nomi;
        28 permessi, nessun DELETE, INSERT o UPDATE; procedure interne senza permessi; ogni tipo di
        modifica ha la sua regola; un numero d'errore un testo solo; storia letta solo da codifica_lettura.
+    A3 CodificaRitornoTemporali.sql e CodificaConteggio.sql: ASCII, niente nomi, nessuna scrittura sulle righe;
+       per ogni tabella il ritorno toglie esattamente cio' che la conversione crea; un modello simula conversione,
+       ritorno e rilancio (anche ripetuti) e trova i rossi voluti.
     B  i tre script e il modulo: solo ASCII, nessun nome di server o identificativo.
     C  master inventato: -Prova stampa la previsione giusta, senza connessione.
     D  copia ferma: impronta = SHA-256 dei byte del file; BOM accettato; byte non UTF-8 rifiutati.
@@ -149,6 +152,107 @@ Verifica 'collaudo permessi: prova che resta il nome vero' ($sqlPerm -match 'Ape
 Verifica 'collaudo permessi: 17 esiti, come dice la testata' (([regex]::Matches($sqlPerm, 'INSERT #P')).Count -eq 17 -and $sqlPerm -match 'Atteso: 17 OK, 0 KO')
 Verifica 'il collaudo SQL si ferma su un database non vuoto' ($sqlColl -match 'IF EXISTS \(SELECT 1 FROM codifica\.Caricamenti\)[^\n]*\n\s+THROW 59000')
 Verifica 'riscontro: 39 permessi in tutto (R1 11 + 28)' ($sqlO -match 'permessi 39' -and (11 + $grantO.Count) -eq 39)
+# ---------------------------------------------------------------- A3. ritorno delle temporali e rilancio
+Write-Host 'A3. Ritorno delle temporali e rilancio di CodificaOriginale.sql (modello)'
+$sqlRT = [IO.File]::ReadAllText((Join-Path $qui 'CodificaRitornoTemporali.sql'))
+$sqlCont = [IO.File]::ReadAllText((Join-Path $qui 'CodificaConteggio.sql'))
+foreach ($x in @(@('CodificaRitornoTemporali.sql', $sqlRT), @('CodificaConteggio.sql', $sqlCont))) {
+    Verifica "$($x[0]): solo ASCII, niente nomi" (@([Text.Encoding]::UTF8.GetBytes($x[1]) | Where-Object { $_ -gt 127 }).Count -eq 0 -and $x[1] -notmatch $schemaPattern)
+}
+$righeRT = @(($sqlRT -split "`n") | Where-Object { $_ -notmatch '^\s*--' }) -join "`n"
+Verifica 'ritorno: nessuna scrittura sulle righe (INSERT, UPDATE, DELETE, TRUNCATE, DROP TABLE solo su #R e #O)' (
+    $righeRT -notmatch '(?i)\b(DELETE|TRUNCATE|DROP\s+TABLE|MERGE)\b' -and
+    @([regex]::Matches($righeRT, '(?i)\b(INSERT\s+INTO|UPDATE)\s+(\S+)') | Where-Object { $_.Groups[2].Value -notmatch '^#[RO]\b' }).Count -eq 0)
+$righeCont = @(($sqlCont -split "`n") | Where-Object { $_ -notmatch '^\s*--' }) -join "`n"
+Verifica 'conteggio: sola lettura (scrive solo nella variabile tabella)' (
+    $righeCont -notmatch '(?i)\b(DELETE|TRUNCATE|DROP\s+TABLE|MERGE|ALTER|CREATE|GRANT|REVOKE|EXEC\s+codifica)\b' -and
+    @([regex]::Matches($righeCont, '(?i)\b(INSERT\s+INTO|UPDATE)\s+(\S+)') | Where-Object { $_.Groups[2].Value -ne '@Q' }).Count -eq 0)
+$tabTemp = 'Fasi', 'Attivita', 'Lavorazioni', 'LavorazioniFasi'
+$conv = @{}; $rit = @{}
+foreach ($T in $tabTemp) {
+    $m = [regex]::Match($sqlO, "IF NOT EXISTS \(SELECT 1 FROM sys\.tables WHERE object_id = OBJECT_ID\('codifica\.$T'\) AND temporal_type = 2\)\s*\nBEGIN(.*?)\nEND;", 'Singleline')
+    $b = $m.Groups[1].Value
+    $st = [regex]::Match($b, "HISTORY_TABLE = codifica\.(\w+)").Groups[1].Value
+    $conv[$T] = [pscustomobject]@{
+        Trovato = $m.Success
+        Guardia = [regex]::Match($b, "IF COL_LENGTH\('codifica\.$T', '(\w+)'\) IS NULL").Groups[1].Value
+        Colonne = @([regex]::Matches($b, '(\w+)\s+datetime2\(7\) GENERATED ALWAYS') | ForEach-Object { $_.Groups[1].Value })
+        Default = @([regex]::Matches($b, 'CONSTRAINT (DF_\w+)\s+DEFAULT') | ForEach-Object { $_.Groups[1].Value })
+        Storia  = $st
+        Lettura = ($st -ne '' -and $sqlO -match "GRANT SELECT ON codifica\.$st\s+TO codifica_lettura;")
+    }
+    $r = [regex]::Match($sqlRT, "(?ms)^-- $T\s*\n(.*?)^GO\s*$").Groups[1].Value
+    $sr = [regex]::Match($r, "EXEC sp_rename N'codifica\.(\w+)', @Nuovo;").Groups[1].Value
+    $rit[$T] = [pscustomobject]@{
+        Transazione = ($r -match 'SET XACT_ABORT ON;' -and $r -match 'BEGIN TRANSACTION;' -and $r -match '(?m)^COMMIT;')
+        Off     = ($r -match "IF EXISTS \(SELECT 1 FROM sys\.tables WHERE object_id = OBJECT_ID\('codifica\.$T'\) AND temporal_type = 2\)\s*\n\s*EXEC\(N'ALTER TABLE codifica\.$T SET \(SYSTEM_VERSIONING = OFF\);'\);")
+        Periodo = ($r -match "IF EXISTS \(SELECT 1 FROM sys\.periods WHERE object_id = OBJECT_ID\('codifica\.$T'\)\)\s*\n\s*EXEC\(N'ALTER TABLE codifica\.$T DROP PERIOD FOR SYSTEM_TIME;'\);")
+        Default = @([regex]::Matches($r, "IF OBJECT_ID\('codifica\.(DF_\w+)'\) IS NOT NULL EXEC\(N'ALTER TABLE codifica\.$T DROP CONSTRAINT (DF_\w+);'\);") | Where-Object { $_.Groups[1].Value -eq $_.Groups[2].Value } | ForEach-Object { $_.Groups[1].Value })
+        Colonne = @([regex]::Matches($r, "IF COL_LENGTH\('codifica\.$T', '(\w+)'\) IS NOT NULL EXEC\(N'ALTER TABLE codifica\.$T DROP COLUMN (\w+);'\);") | Where-Object { $_.Groups[1].Value -eq $_.Groups[2].Value } | ForEach-Object { $_.Groups[1].Value })
+        Storia  = $sr
+        GuardiaStoria = ($r -match "IF OBJECT_ID\('codifica\.$sr'\) IS NOT NULL\s*\n\s*AND NOT EXISTS \(SELECT 1 FROM sys\.tables WHERE object_id = OBJECT_ID\('codifica\.$T'\) AND temporal_type = 2\)")
+        Revoca  = ($sr -ne '' -and $r.IndexOf("REVOKE SELECT ON codifica.$sr FROM codifica_lettura;") -ge 0 -and $r.IndexOf("REVOKE SELECT ON codifica.$sr FROM") -lt $r.IndexOf('EXEC sp_rename'))
+    }
+}
+foreach ($T in $tabTemp) {
+    $o = $conv[$T]; $q = $rit[$T]
+    Verifica "ritorno ${T}: in una transazione sua, ogni passo con la sua condizione" ($o.Trovato -and $q.Transazione -and $q.Off -and $q.Periodo -and $q.GuardiaStoria -and $q.Revoca)
+    Verifica "ritorno ${T}: toglie gli stessi DEFAULT, colonne e storia che la conversione crea" (
+        (@(Compare-Object ($o.Default | Sort-Object) ($q.Default | Sort-Object)).Count -eq 0) -and $o.Default.Count -eq 2 -and
+        (@(Compare-Object ($o.Colonne | Sort-Object) ($q.Colonne | Sort-Object)).Count -eq 0) -and $o.Colonne.Count -eq 2 -and
+        $o.Guardia -in $o.Colonne -and $o.Storia -eq $q.Storia -and $o.Storia -eq "${T}Storia" -and $o.Lettura)
+}
+# Modello: lo stato di una tabella e i passi dei due script, con i conflitti che in SQL darebbero errore.
+function Sim-Converti($s, $o) {
+    if ($s.Temporale) { return }
+    if ($o.Guardia -notin $s.Colonne) {
+        foreach ($d in $o.Default) { if ($s.Oggetti -contains $d) { throw "conversione: il DEFAULT $d c'e' gia'" } }
+        foreach ($k in $o.Colonne) { if ($s.Colonne -contains $k) { throw "conversione: la colonna $k c'e' gia'" } }
+        $s.Colonne += $o.Colonne; $s.Oggetti += $o.Default; $s.Periodo = $true
+    }
+    if (-not $s.Periodo) { throw 'conversione: SYSTEM_VERSIONING = ON senza PERIOD (colonne rimaste senza periodo)' }
+    if ($s.Tabelle -contains $o.Storia) { throw "conversione: $($o.Storia) c'e' gia' (verrebbe riusata la storia vecchia)" }
+    $s.Temporale = $true; $s.Tabelle += $o.Storia; $s.Lette += $o.Storia
+}
+function Sim-Ritorno($s, $q, [int] $n) {
+    if ($s.Temporale -and $q.Off) { $s.Temporale = $false }
+    if ($s.Periodo -and $q.Periodo) { $s.Periodo = $false }
+    foreach ($d in $q.Default) { $s.Oggetti = @($s.Oggetti | Where-Object { $_ -ne $d }) }
+    foreach ($k in $q.Colonne) { if ($s.Colonne -contains $k) { if ($s.Periodo) { throw "ritorno: colonna $k tolta col PERIOD ancora attivo" }; $s.Colonne = @($s.Colonne | Where-Object { $_ -ne $k }) } }
+    if (($s.Tabelle -contains $q.Storia) -and -not $s.Temporale) {
+        $nuovo = "$($q.Storia)Ritorno$n"
+        if ($q.Revoca) { $s.Lette = @($s.Lette | Where-Object { $_ -ne $q.Storia }) }
+        $s.Tabelle = @($s.Tabelle | Where-Object { $_ -ne $q.Storia }) + $nuovo
+        if ($s.Lette -contains $q.Storia) { $s.Lette = @($s.Lette | Where-Object { $_ -ne $q.Storia }) + $nuovo }
+    }
+}
+foreach ($T in $tabTemp) {
+    $s = [pscustomobject]@{ Temporale = $false; Periodo = $false; Colonne = @(); Oggetti = @(); Tabelle = @(); Lette = @() }
+    $errore = ''; $dopoRitorno = $true
+    try {
+        Sim-Converti $s $conv[$T]
+        Sim-Ritorno $s $rit[$T] 1
+        $dopoRitorno = (-not $s.Temporale -and -not $s.Periodo -and $s.Colonne.Count -eq 0 -and $s.Oggetti.Count -eq 0 -and $s.Lette.Count -eq 0 -and $s.Tabelle.Count -eq 1)
+        Sim-Ritorno $s $rit[$T] 2
+        Sim-Converti $s $conv[$T]
+        Sim-Converti $s $conv[$T]
+        Sim-Ritorno $s $rit[$T] 3
+        Sim-Converti $s $conv[$T]
+    } catch { $errore = $_.Exception.Message }
+    Verifica "modello ${T}: conversione, ritorno, ritorno, rilancio, rilancio, ritorno, rilancio senza errori" ($errore -eq '' -and $dopoRitorno -and $s.Temporale -and $s.Periodo -and $s.Tabelle.Count -eq 3 -and $s.Lette.Count -eq 1 -and $s.Lette[0] -eq "${T}Storia") $errore
+}
+# Il modello stesso deve accorgersi degli errori: un ritorno che non toglie le colonne, uno che non rinomina la storia.
+$q0 = $rit['Fasi']
+$senzaColonne = [pscustomobject]@{ Transazione = $true; Off = $true; Periodo = $true; Default = $q0.Default; Colonne = @(); Storia = $q0.Storia; GuardiaStoria = $true; Revoca = $true }
+$senzaStoria  = [pscustomobject]@{ Transazione = $true; Off = $true; Periodo = $true; Default = $q0.Default; Colonne = $q0.Colonne; Storia = 'AltroNome'; GuardiaStoria = $true; Revoca = $true }
+foreach ($guasto in @(@('ritorno che lascia le colonne', $senzaColonne), @('ritorno che lascia la storia col suo nome', $senzaStoria))) {
+    $s = [pscustomobject]@{ Temporale = $false; Periodo = $false; Colonne = @(); Oggetti = @(); Tabelle = @(); Lette = @() }
+    $preso = $false
+    try { Sim-Converti $s $conv['Fasi']; Sim-Ritorno $s $guasto[1] 1; Sim-Converti $s $conv['Fasi'] } catch { $preso = $true }
+    Verifica "il modello trova il rosso voluto: $($guasto[0])" $preso
+}
+Verifica 'ritorno: riscontro con temporali, periodi, colonne, righe prima e dopo, storie ed esito' ($sqlRT -match "N'temporali \(delle 4\)'" -and $sqlRT -match "N'righe ' \+ Tabella" -and $sqlRT -match "N'storie lette da codifica_lettura'" -and $sqlRT -match "SELECT N'esito'")
+Verifica 'ritorno: la storia non si cancella, si rinomina con data e ora' ($sqlRT -notmatch '(?i)DROP\s+TABLE' -and ([regex]::Matches($sqlRT, "sp_rename N'codifica\.\w+Storia', @Nuovo")).Count -eq 4 -and ([regex]::Matches($sqlRT, "StoriaRitorno' \+ \(SELECT Ora FROM #O\)")).Count -eq 4)
 # ---------------------------------------------------------------- B. script e modulo
 Write-Host 'B. Script e modulo'
 foreach ($f in $carica, $confronta, $modulo, $passaggio, (Join-Path $qui 'CodificaEsporta.py'), $PSCommandPath) {
