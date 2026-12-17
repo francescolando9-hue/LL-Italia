@@ -45,6 +45,10 @@
 //                                          al fornitore»: una richiesta InviaSal;
 //                                          dalla 0.65.1 409 sal_della_storia e
 //                                          gia_inviato_posta (regola di `emessi`)
+//   correggi      { chiave, tipo, valori, nota?, idEvento } (modulo rifatto) una
+//                                          correzione della riga (src/correzioni-sal.js),
+//                                          solo con SAL_CORREZIONI=database; chi la fa
+//                                          è chi può validare quel conteggio
 //   pdf-inviato   { id }                   (dalla 0.65.1) «Apri il PDF»: i byte del
 //                                          PDF mandato al fornitore, dalla
 //                                          raccolta EmissioniSal, per chi vede
@@ -67,6 +71,9 @@ import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
   COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
+import {
+  TIPI_CORREZIONE, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, totaleDaPagare, rispostaGuastoCorrezioni,
+} from './correzioni-sal.js';
 
 // Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
 // storia, più «Rimandata» (scritta solo con le decisioni accese).
@@ -81,7 +88,7 @@ export const DECISIONI_CON_IMPOSTAZIONE = ['riferimento', 'rimandata'];
 // «Rimandata» (al prossimo SAL). «Da rivedere», della storia, non lo è.
 export const ESITI_DECISI = ['Va bene', 'Non va bene', ESITO_RIMANDATA];
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato'];
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato', 'correggi'];
 
 // «Apri il PDF» (dalla 0.65.1; decisione di Francesco: «Subito i PDF, poi
 // copie»; chi apre: «Chi vede il SAL nell'app», nessun permesso SharePoint alle
@@ -609,7 +616,7 @@ export function condivisioneExcel(v) {
 }
 
 export function creaSal({
-  identita, liste, token, ora = () => Date.now(), excel = '',
+  identita, liste, token, ora = () => Date.now(), excel = '', correzioni = null,
 }) {
   const apriExcel = condivisioneExcel(excel);
   const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
@@ -699,6 +706,18 @@ export function creaSal({
   //     che non ci trova manda il conteggio fra «Conteggi da sistemare».
   // Con `raccogli` torna anche le righe da verificare, per «Serve una tua verifica».
   const MAX_RIGHE_ELENCO = 40;
+  // Le correzioni di alcuni conteggi: { elenco, segnale }. Spente: elenco vuoto, segnale null;
+  // guasto: elenco vuoto e { letto: false, esito } (la pagina lo dice, i numeri restano quelli del giro).
+  async function correzioniDi(chiavi, log) {
+    if (!correzioni || chiavi.length === 0) return { elenco: [], segnale: correzioni ? { letto: true, n: 0 } : null };
+    try {
+      const elenco = await correzioni.perConteggi(chiavi);
+      return { elenco, segnale: { letto: true, n: elenco.length } };
+    } catch (e) {
+      log.registra('correzioni lettura', e);
+      return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito } };
+    }
+  }
   const CODICE_LAV = /^LAV\d{5}$/;
   async function leggiRigheElenco(conteggi, ultime, log, { raccogli = false, supervisiona = false } = {}) {
     const trovate = [];
@@ -711,6 +730,8 @@ export function creaSal({
       x.motivoBozza = '';
     }
     const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
+    // Le correzioni dei conteggi letti, in una lettura sola; un guasto lascia i numeri di prima.
+    const corrette = await correzioniDi(candidati.map(x => x.chiave), log);
     await Promise.all(candidati.map(async x => {
       let righe;
       try {
@@ -729,7 +750,8 @@ export function creaSal({
       x.daVerificareRighe = nonDecise.filter(r => r.esito !== 'Verde').length;
       const daDecidere = attive.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave));
       x.daDecidere = daDecidere.length;
-      x.daPagare = daPagareDi(attive, ultime);
+      const qui = corrette.elenco.filter(k => k.chiaveConteggio === x.chiave);
+      x.daPagare = qui.length ? totaleDaPagare(applicaCorrezioni(attive, ultime, qui)) : daPagareDi(attive, ultime);
       x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
       const s = statoBozza(x, righe, ultime);
       x.motivoBozza = s.motivo;
@@ -944,6 +966,8 @@ export function creaSal({
       log.registra('scheda sospese', e);
     }
     const ultime = ultimeValidazioni(eventi);
+    const corrette = await correzioniDi([chiave], log);
+    const applicate = applicaCorrezioni(righe, ultime, corrette.elenco);
     const contributo = await contributoMagazzino(conteggio, righe, sv(c), log);
     const mio = id => Boolean(c.persona) && id === c.persona.id;
     const perRiga = new Map();
@@ -976,7 +1000,7 @@ export function creaSal({
       esito: 'ok',
       supervisiona: sv(c),
       conteggio,
-      righe: righe.map(x => {
+      righe: applicate.map(x => {
         const u = ultime.get(x.chiave);
         return {
           ...x,
@@ -1002,7 +1026,9 @@ export function creaSal({
       // Dalla 0.65.1: le decisioni dell'importo accese (come in `elenco`) e
       // «Da pagare, con le decisioni di oggi» (importoPagato).
       decisioniImporto: liste.decisioniImporto === true,
-      daPagare: daPagareDi(righe.filter(x => !x.sospesa), ultime),
+      daPagare: corrette.elenco.length ? totaleDaPagare(applicate) : daPagareDi(righe.filter(x => !x.sospesa), ultime),
+      // Modulo rifatto: null = correzioni spente; { letto, n } o { letto: false, esito }.
+      correzioni: corrette.segnale,
       emessi: emessiQui && emessiQui.map(x => ({
         id: x.id, numero: x.numero, serie: x.serie, genere: x.genere, data: x.data, importo: x.importo,
       })),
@@ -1348,6 +1374,80 @@ export function creaSal({
     }
   }
 
+  // --- correggi (modulo rifatto) ------------------------------------------------------------
+  // Una correzione della riga, come evento nel database (src/correzioni-sal.js). Prima i
+  // controlli di forma, poi l'accesso al conteggio (403 prima di ogni lettura del database),
+  // poi l'idEvento (stesso evento: `gia`), poi la riga com'è oggi, con le correzioni di prima.
+  async function correggi(d, c, log) {
+    if (!c.registrato) return risposta(403, { esito: 'dispositivo_non_registrato' });
+    const p = d.parametri || {};
+    const tipo = String(p.tipo || '');
+    if (!TIPI_CORREZIONE.includes(tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
+    const chiave = String(p.chiave || '');
+    const chiaveOk = tipo === 'aggiungi' ? chiaveConteggioValida(chiave) && chiave.split('|')[1] !== '' : chiave.length <= CHIAVE_MAX && CHIAVE_RIGA_CORRETTA.test(chiave);
+    if (!chiaveOk) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    const valori = valoriCorrezione(tipo, p.valori === undefined ? {} : p.valori);
+    if (!valori) return risposta(400, { esito: 'payload_incompleto', campo: 'valori' });
+    if (!ID_EVENTO.test(String(p.idEvento || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
+    const n = notaDi(p);
+    if (n.rifiuto) return n.rifiuto;
+    if (!correzioni) return risposta(409, { esito: 'correzioni_non_attive' });
+    const chiaveConteggio = tipo === 'aggiungi' ? chiave : conteggioDiChiave(chiave);
+    let v;
+    try {
+      v = await perValidare(c, chiaveConteggio);
+    } catch (e) {
+      return guasto(e, log, 'correggi');
+    }
+    if (v.rifiuto) return v.rifiuto;
+    const chiaveRiga = tipo === 'aggiungi' ? chiaveAggiunta(chiave, p.idEvento) : chiave;
+    try {
+      const gia = await correzioni.perEvento(p.idEvento);
+      if (gia) {
+        if (gia.chiaveRiga !== chiaveRiga || gia.idPersona !== c.persona.id || gia.tipo !== tipo) return risposta(400, { esito: 'payload_incompleto', campo: 'idEvento' });
+        return risposta(200, { esito: 'ok', gia: true, quando: gia.quando, chiaveRiga });
+      }
+    } catch (e) {
+      log.registra('correggi evento', e);
+      const g = rispostaGuastoCorrezioni(e);
+      return risposta(g.stato, { esito: g.esito });
+    }
+    if (tipo !== 'aggiungi') {
+      let applicate;
+      try {
+        const righe = (await liste.righeDi(chiaveConteggio)).righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiaveConteggio);
+        const eventi = (await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento);
+        applicate = { righe, eventi };
+      } catch (e) {
+        return guasto(e, log, 'correggi');
+      }
+      let prima;
+      try {
+        prima = applicaCorrezioni(applicate.righe, ultimeValidazioni(applicate.eventi), await correzioni.perConteggi([chiaveConteggio]));
+      } catch (e) {
+        log.registra('correggi lettura', e);
+        const g = rispostaGuastoCorrezioni(e);
+        return risposta(g.stato, { esito: g.esito });
+      }
+      const riga = prima.find(x => x.chiave === chiave);
+      if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
+      if (riga.sospesa) return risposta(409, { esito: 'riga_sospesa' });
+      if (tipo !== 'ripristina' && riga.daPagare.divisa) return risposta(409, { esito: 'riga_divisa' });
+      if (tipo === 'dividi' && riga.divisaDa) return risposta(409, { esito: 'riga_divisa' });
+    }
+    try {
+      const scritta = await correzioni.scrivi({
+        idEvento: p.idEvento, chiaveConteggio, chiaveRiga, tipo, valori, nota: n.nota, idPersona: c.persona.id, persona: c.firma, dispositivo: d.impronta,
+      });
+      log.accesso(`correggi persona=${JSON.stringify(c.firma)} riga=${JSON.stringify(chiaveRiga)} tipo=${tipo}`);
+      return risposta(200, { esito: 'ok', quando: scritta ? scritta.quando : new Date(ora()).toISOString(), chiaveRiga });
+    } catch (e) {
+      log.registra('correggi scrittura', e);
+      const g = rispostaGuastoCorrezioni(e);
+      return risposta(g.stato, { esito: g.esito });
+    }
+  }
+
   // «Va bene per tutte le verdi»: un evento «Va bene» per ogni riga verde ancora
   // senza validazione. L'app manda gli idEvento (uno per riga): una richiesta
   // ripetuta non raddoppia, perché un idEvento già scritto si salta.
@@ -1557,6 +1657,7 @@ export function creaSal({
       case 'decidi': return decidi(dati, ctx, log);
       case 'invia': return invia(dati, ctx, log);
       case 'pdf-inviato': return pdfInviato(dati, ctx, log);
+      case 'correggi': return correggi(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }
   }
