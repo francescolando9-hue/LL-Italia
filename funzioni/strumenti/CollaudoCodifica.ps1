@@ -5,8 +5,12 @@
     CodificaConfronta.ps1. Dati inventati, nessun accesso a niente (niente database, niente liste).
 
 .DESCRIPTION
-    A  il file SQL: solo ASCII; nessun nome di server o identificativo; 9 permessi e nessun DELETE,
-       INSERT o UPDATE diretto; numeri di errore unici; differenze cercate in binario.
+    A  il file SQL di R1: solo ASCII; nessun nome di server o identificativo; 11 permessi e nessun DELETE,
+       INSERT o UPDATE diretto; numeri di errore unici; differenze cercate in binario; carichi rifiutati
+       con l'originale nel database.
+    A2 CodificaOriginale.sql, CodificaPassaggio.sql, CodificaRitornoFile.sql: ASCII, niente nomi;
+       28 permessi, nessun DELETE, INSERT o UPDATE; procedure interne senza permessi; ogni tipo di
+       modifica ha la sua regola; un numero d'errore un testo solo; storia letta solo da codifica_lettura.
     B  i tre script e il modulo: solo ASCII, nessun nome di server o identificativo.
     C  master inventato: -Prova stampa la previsione giusta, senza connessione.
     D  copia ferma: impronta = SHA-256 dei byte del file; BOM accettato; byte non UTF-8 rifiutati.
@@ -16,6 +20,9 @@
     G  confronto: uguale (0); attivita rinominata (1); cambio di sole maiuscole (1); riga uscita dal
        master (1); liste con differenze note (stampate, codice 0).
     H  facoltativo, con -CartellaMasterVera: -Prova sul master vero (solo lettura del file).
+    I  modulo per le Fatture con un database finto: parametri ammessi, -Prova, JSON di fasi ed elenco,
+       errore del database riportato; esportazione dal database (tabelle e testi dati) e registrazione.
+    J  CollaudoCodificaEsporta.py (esportatore al byte; con -CartellaMasterVera anche sul master vero).
 
     Si lancia:  pwsh -NoProfile -File .\CollaudoCodifica.ps1 [-CartellaMasterVera <cartella>]
 #>
@@ -28,6 +35,8 @@ $sqlFile = Join-Path $qui 'CodificaDatabase.sql'
 $carica = Join-Path $qui 'CodificaCarica.ps1'
 $confronta = Join-Path $qui 'CodificaConfronta.ps1'
 $modulo = Join-Path $qui 'Codifica.psm1'
+$sqlOriginale = Join-Path $qui 'CodificaOriginale.sql'
+$passaggio = Join-Path $qui 'CodificaPassaggio.ps1'
 Import-Module $modulo -Force
 $lavoro = Join-Path ([IO.Path]::GetTempPath()) ('CollaudoCodifica-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $lavoro
@@ -57,23 +66,80 @@ Verifica 'solo ASCII' (@($sqlByte | Where-Object { $_ -gt 127 }).Count -eq 0)
 $sql = [IO.File]::ReadAllText($sqlFile)
 Verifica 'nessun nome di server o identificativo' ($sql -notmatch $schemaPattern)
 $grant = @([regex]::Matches($sql, '(?im)^\s*GRANT\s+.+$') | ForEach-Object { $_.Value.Trim() })
-Verifica '9 GRANT' ($grant.Count -eq 9) "trovati $($grant.Count)"
+Verifica '11 GRANT' ($grant.Count -eq 11) "trovati $($grant.Count)"
 Verifica 'nessun GRANT di DELETE, INSERT, UPDATE, CONTROL o sullo schema' (@($grant | Where-Object { $_ -match 'DELETE|INSERT|UPDATE|CONTROL|SCHEMA::|ALTER' }).Count -eq 0)
-Verifica 'lettura: 6 SELECT a codifica_lettura' (@($grant | Where-Object { $_ -match '^GRANT SELECT ON codifica\.\w+\s+TO codifica_lettura;$' }).Count -eq 6)
-Verifica 'carico: 2 EXECUTE e 1 SELECT a codifica_carico' ((@($grant | Where-Object { $_ -match '^GRANT EXECUTE ON codifica\.Carica\w+\s+TO codifica_carico;$' }).Count -eq 2) -and (@($grant | Where-Object { $_ -match '^GRANT SELECT ON codifica\.Caricamenti\s+TO codifica_carico;$' }).Count -eq 1))
+Verifica 'lettura: 7 SELECT a codifica_lettura' (@($grant | Where-Object { $_ -match '^GRANT SELECT ON codifica\.\w+\s+TO codifica_lettura;$' }).Count -eq 7)
+Verifica 'carico: 2 EXECUTE e 2 SELECT (Caricamenti, Stato) a codifica_carico' ((@($grant | Where-Object { $_ -match '^GRANT EXECUTE ON codifica\.Carica\w+\s+TO codifica_carico;$' }).Count -eq 2) -and (@($grant | Where-Object { $_ -match '^GRANT SELECT ON codifica\.(Caricamenti|Stato)\s+TO codifica_carico;$' }).Count -eq 2))
 $codici = @([regex]::Matches($sql, 'THROW (5\d{4})') | ForEach-Object { $_.Groups[1].Value })
 Verifica 'numeri di errore unici' ($codici.Count -gt 0 -and $codici.Count -eq @($codici | Sort-Object -Unique).Count) "$($codici.Count) numeri"
 Verifica 'nessuna istruzione DELETE fuori dai commenti' (@(($sql -split "`n") | Where-Object { $_ -notmatch '^\s*--' -and $_ -match '(?i)^\s*DELETE\b|\bDELETE\s+(FROM|TOP)\b|\bDELETE\s+codifica\.' }).Count -eq 0)
 Verifica 'differenze in binario (almeno 20 COLLATE ..._BIN2)' (([regex]::Matches($sql, 'COLLATE Latin1_General_100_BIN2')).Count -ge 20)
 Verifica 'tabelle temporanee con la collazione del database' (@([regex]::Matches($sql, '(?s)CREATE TABLE #\w+ \(.*?\);') | Where-Object { $_.Value -match 'nvarchar' -and $_.Value -notmatch 'COLLATE DATABASE_DEFAULT' }).Count -eq 0)
-foreach ($t in 'Caricamenti', 'Fasi', 'Attivita', 'Lavorazioni', 'LavorazioniFasi') {
+Verifica 'i due carichi rifiutano con originale database (50020, 50120)' ((([regex]::Matches($sql, "WHERE Originale = 'database'\)\s+THROW 50(020|120),")).Count) -eq 2)
+foreach ($t in 'Caricamenti', 'Fasi', 'Attivita', 'Lavorazioni', 'LavorazioniFasi', 'Stato') {
     Verifica "tabella codifica.$t rieseguibile" ($sql -match "IF OBJECT_ID\('codifica\.$t'\) IS NULL\s+CREATE TABLE codifica\.$t \(")
 }
 Verifica 'riscontro finale con tabelle, permessi, DELETE e righe' ($sql -match "N'tabelle'" -and $sql -match "N'permesso'" -and $sql -match "N'permessi DELETE'" -and $sql -match "N'righe Caricamenti'")
 
+# ---------------------------------------------------------------- A2. file SQL dell'originale nel database
+Write-Host 'A2. File SQL dell''originale nel database'
+$sqlO = [IO.File]::ReadAllText($sqlOriginale)
+$sqlPass = [IO.File]::ReadAllText((Join-Path $qui 'CodificaPassaggio.sql'))
+$sqlRit = [IO.File]::ReadAllText((Join-Path $qui 'CodificaRitornoFile.sql'))
+foreach ($x in @(@('CodificaOriginale.sql', $sqlOriginale), @('CodificaPassaggio.sql', (Join-Path $qui 'CodificaPassaggio.sql')), @('CodificaRitornoFile.sql', (Join-Path $qui 'CodificaRitornoFile.sql')))) {
+    Verifica "$($x[0]): solo ASCII" (@([IO.File]::ReadAllBytes($x[1]) | Where-Object { $_ -gt 127 }).Count -eq 0)
+    Verifica "$($x[0]): nessun nome di server o identificativo" ([IO.File]::ReadAllText($x[1]) -notmatch $schemaPattern)
+}
+$righeO = @(($sqlO -split "`n") | Where-Object { $_ -notmatch '^\s*--' })
+$grantO = @([regex]::Matches($sqlO, '(?im)^\s*GRANT\s+.+$') | ForEach-Object { $_.Value.Trim() })
+Verifica '28 GRANT' ($grantO.Count -eq 28) "trovati $($grantO.Count)"
+Verifica 'nessun GRANT di DELETE, INSERT, UPDATE, CONTROL, ALTER o sullo schema' (@($grantO | Where-Object { $_ -match 'DELETE|INSERT|UPDATE|CONTROL|SCHEMA::|ALTER' }).Count -eq 0)
+$conta = { param($ruolo, $perm) @($grantO | Where-Object { $_ -match "^GRANT $perm ON codifica\.\w+\s+TO $ruolo;$" }).Count }
+Verifica 'lettura: 8 SELECT in piu''' ((& $conta 'codifica_lettura' 'SELECT') -eq 8 -and (& $conta 'codifica_lettura' 'EXECUTE') -eq 0)
+Verifica 'bozza: 12 EXECUTE e 2 SELECT' ((& $conta 'codifica_bozza' 'EXECUTE') -eq 12 -and (& $conta 'codifica_bozza' 'SELECT') -eq 2)
+Verifica 'pubblica: 4 EXECUTE e 2 SELECT' ((& $conta 'codifica_pubblica' 'EXECUTE') -eq 4 -and (& $conta 'codifica_pubblica' 'SELECT') -eq 2)
+Verifica 'la storia la legge solo codifica_lettura' (@($grantO | Where-Object { $_ -match 'Storia' }).Count -eq 4 -and @($grantO | Where-Object { $_ -match 'Storia' -and $_ -notmatch 'codifica_lettura' }).Count -eq 0)
+$create = @([regex]::Matches($sqlO, 'CREATE OR ALTER PROCEDURE codifica\.(\w+)') | ForEach-Object { $_.Groups[1].Value })
+Verifica '22 procedure (24 con le due di carico)' ($create.Count -eq 22) "trovate $($create.Count)"
+$concesse = @([regex]::Matches($sqlO, 'GRANT EXECUTE ON codifica\.(\w+)') | ForEach-Object { $_.Groups[1].Value })
+Verifica 'ogni procedura concessa esiste nel file' (@($concesse | Where-Object { $create -cnotcontains $_ }).Count -eq 0)
+$interne = 'ApplicaModifica', 'ApplicaBozza', 'RegistraModifica', 'ChiudiVersione', 'PreparaPassaggio', 'CambiaOriginale'
+Verifica 'procedure interne e del passaggio senza permessi' (@($interne | Where-Object { $concesse -ccontains $_ -or $create -cnotcontains $_ }).Count -eq 0)
+$tipi = @([regex]::Matches(([regex]::Match($sqlO, "(?s)CK_Modifiche_Tipo CHECK \(Tipo IN \((.*?)\)\)")).Groups[1].Value, "'(\w+)'") | ForEach-Object { $_.Groups[1].Value })
+Verifica '9 tipi di modifica' ($tipi.Count -eq 9) "trovati $($tipi.Count)"
+$corpoApplica = ([regex]::Match($sqlO, '(?s)CREATE OR ALTER PROCEDURE codifica\.ApplicaModifica.*?\nGO')).Value
+Verifica 'ogni tipo ha la sua regola in ApplicaModifica' (@($tipi | Where-Object { $corpoApplica -notmatch "@Tipo = '$_'" }).Count -eq 0)
+$registrati = @([regex]::Matches($sqlO, "EXEC codifica\.RegistraModifica '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
+Verifica 'le procedure di bozza registrano solo tipi previsti' ($registrati.Count -eq 10 -and @($registrati | Where-Object { $tipi -cnotcontains $_ }).Count -eq 0) "chiamate $($registrati.Count)"
+foreach ($pr in 'AggiungiFase', 'AggiungiAttivita', 'AggiungiLavorazione', 'AggiungiFaseALavorazione', 'TogliFaseDaLavorazione', 'SostituisciLavorazione', 'ImpostaInUso', 'CorreggiLavorazione', 'CorreggiLavorazioni', 'CorreggiTesti') {
+    $corpo = ([regex]::Match($sqlO, "(?s)CREATE OR ALTER PROCEDURE codifica\.$pr\b.*?\nGO")).Value
+    Verifica "${pr}: @Prova bit = 0, @Chi e RegistraModifica" ($corpo -match '@Prova bit = 0' -and $corpo -match '@Chi nvarchar\(255\) = NULL' -and $corpo -match 'EXEC codifica\.RegistraModifica')
+}
+$coppie = @([regex]::Matches($sqlO, "THROW (5\d{4}), (N'(?:[^']|'')*')") | ForEach-Object { [pscustomobject]@{ n = $_.Groups[1].Value; m = $_.Groups[2].Value } })
+$numeriR1 = @([regex]::Matches($sql, 'THROW (5\d{4})') | ForEach-Object { $_.Groups[1].Value })
+Verifica 'un numero d''errore, un testo solo' (@($coppie | Group-Object n | Where-Object { @($_.Group.m | Sort-Object -Unique).Count -gt 1 }).Count -eq 0) "$(@($coppie.n | Sort-Object -Unique).Count) numeri"
+Verifica 'numeri d''errore diversi da quelli di R1' (@($coppie.n | Where-Object { $numeriR1 -contains $_ }).Count -eq 0)
+Verifica 'nessuna istruzione DELETE fuori dai commenti' (@($righeO | Where-Object { $_ -match '(?i)^\s*DELETE\b|\bDELETE\s+(FROM|TOP)\b|\bDELETE\s+codifica\.' }).Count -eq 0)
+Verifica '4 tabelle temporali con la storia in ...Storia' (([regex]::Matches($sqlO, 'SYSTEM_VERSIONING = ON \(HISTORY_TABLE = codifica\.(Fasi|Attivita|Lavorazioni|LavorazioniFasi)Storia, DATA_CONSISTENCY_CHECK = ON\)')).Count -eq 4)
+Verifica 'colonne di periodo nascoste' (([regex]::Matches($sqlO, 'GENERATED ALWAYS AS ROW (START|END)\s+HIDDEN')).Count -eq 8)
+foreach ($tb in 'Versioni', 'Modifiche', 'Testi', 'UnitaMisura') { Verifica "tabella codifica.$tb rieseguibile" ($sqlO -match "IF OBJECT_ID\('codifica\.$tb'\) IS NULL\s+CREATE TABLE codifica\.$tb \(") }
+Verifica 'unita'' con chiave in binario (Kg e kg distinte)' ($sqlO -match 'UM\s+nvarchar\(10\)\s+COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT PK_UnitaMisura')
+Verifica 'una sola bozza aperta (indice unico filtrato)' ($sqlO -match "CREATE UNIQUE INDEX UX_Versioni_UnaBozza ON codifica\.Versioni \(Stato\) WHERE Stato = 'bozza'")
+$chiudi = ([regex]::Match($sqlO, '(?s)CREATE OR ALTER PROCEDURE codifica\.ChiudiVersione.*?\nGO')).Value
+Verifica 'i problemi della pubblicazione sopravvivono al ROLLBACK (variabile tabella)' ($chiudi -match 'DECLARE @P TABLE' -and $chiudi -notmatch '#P')
+Verifica 'attivita senza lavorazioni: blocca di base' ($sqlO -match "PubblicaVersione\s+@AttivitaSenzaLavorazioni varchar\(10\) = 'blocca'" -and $sqlO -match "ProvaVersione\s+@AttivitaSenzaLavorazioni varchar\(10\) = 'blocca'")
+Verifica 'descrizioni e testi letti senza il limite di 4000 caratteri' ($sqlO -notmatch "JSON_VALUE\([^)]*'\$\.(descrizione|testo)'\)")
+Verifica 'le procedure di bozza rifiutano finche'' l''originale e'' il file' ((([regex]::Matches($sqlO, "IF NOT EXISTS \(SELECT 1 FROM codifica\.Stato WHERE Originale = 'database'\)\s+THROW 51092")).Count) -ge 3)
+Verifica 'CodificaPassaggio.sql: solo CambiaOriginale database' (@([regex]::Matches($sqlPass, '(?m)^EXEC .+$')).Count -eq 1 -and $sqlPass -match "(?m)^EXEC codifica\.CambiaOriginale @Originale = 'database'")
+Verifica 'CodificaRitornoFile.sql: solo CambiaOriginale file' (@([regex]::Matches($sqlRit, '(?m)^EXEC .+$')).Count -eq 1 -and $sqlRit -match "(?m)^EXEC codifica\.CambiaOriginale @Originale = 'file'")
+$sqlColl = [IO.File]::ReadAllText((Join-Path $qui 'CollaudoCodificaOriginale.sql'))
+Verifica 'CollaudoCodificaOriginale.sql: solo ASCII, niente nomi' (@([IO.File]::ReadAllBytes((Join-Path $qui 'CollaudoCodificaOriginale.sql')) | Where-Object { $_ -gt 127 }).Count -eq 0 -and $sqlColl -notmatch $schemaPattern)
+$senzaRosso = @(@($coppie.n | Sort-Object -Unique) + @('50020', '50120') | Where-Object { $_ -ne '51036' -and $sqlColl -notmatch ", $_, @n\)" })
+Verifica 'ogni regola ha il suo rosso voluto nel collaudo SQL (tranne 51036, irraggiungibile)' ($senzaRosso.Count -eq 0) "senza rosso: $($senzaRosso -join ', ')"
+Verifica 'il collaudo SQL si ferma su un database non vuoto' ($sqlColl -match 'IF EXISTS \(SELECT 1 FROM codifica\.Caricamenti\)[^\n]*\n\s+THROW 59000')Verifica 'riscontro: 39 permessi in tutto (R1 11 + 28)' ($sqlO -match 'permessi 39' -and (11 + $grantO.Count) -eq 39)
 # ---------------------------------------------------------------- B. script e modulo
 Write-Host 'B. Script e modulo'
-foreach ($f in $carica, $confronta, $modulo, $PSCommandPath) {
+foreach ($f in $carica, $confronta, $modulo, $passaggio, (Join-Path $qui 'CodificaEsporta.py'), $PSCommandPath) {
     $b = [IO.File]::ReadAllBytes($f); $t = [IO.File]::ReadAllText($f)
     Verifica "$([IO.Path]::GetFileName($f)): solo ASCII" (@($b | Where-Object { $_ -gt 127 }).Count -eq 0)
     if ($f -ne $PSCommandPath) { Verifica "$([IO.Path]::GetFileName($f)): nessun nome di server o identificativo" ($t -notmatch $schemaPattern) }
@@ -242,6 +308,60 @@ if ($CartellaMasterVera) {
     ($r.Testo -split "`r?`n") | Where-Object { $_ -match 'versione|fasi |attivita |lavorazioni |legami' } | ForEach-Object { Write-Host "      $_" }
 }
 
+# ---------------------------------------------------------------- I. modulo per le Fatture, database finto
+Write-Host 'I. Modulo per le Fatture con un database finto'
+$script:chiamate = [System.Collections.Generic.List[object]]::new()
+$fintoMod = { param($Procedura, $Parametri)
+    $script:chiamate.Add([pscustomobject]@{ p = $Procedura; par = $Parametri })
+    if ($Parametri.Contains('@Nome') -and $Parametri['@Nome'] -eq 'rosso') { $e = [Exception]::new('Una coppia fase e attivita che non c''e'''); $e.Data['Numero'] = 51012; throw $e }
+    return , @(, @([pscustomobject]@{ Esito = 'prova riuscita, niente scritto'; Tipo = 'x' }))
+}
+$lancio = { param($blocco) try { & $blocco; $false } catch { $true } }
+Verifica 'procedura fuori elenco rifiutata' (& $lancio { Invoke-ModificaCodifica -Procedura 'CaricaFasiAttivita' -Esecutore $fintoMod -Silenzioso })
+Verifica 'parametro fuori elenco rifiutato' (& $lancio { Invoke-ModificaCodifica -Procedura 'AggiungiFase' -Parametri @{ Nome = 'x'; Codice = 'LAV00001' } -Esecutore $fintoMod -Silenzioso })
+Verifica '-Prova rifiutato dove la procedura non l''ha' (& $lancio { Invoke-ModificaCodifica -Procedura 'ApriVersione' -Parametri @{ Motivo = 'm'; Decisione = 'd' } -Prova -Esecutore $fintoMod -Silenzioso })
+$script:chiamate.Clear()
+$r = Invoke-ModificaCodifica -Procedura 'AggiungiLavorazione' -Parametri @{ Fasi = @('Fase uno', 'Fase due'); Attivita = 'Comune'; Nome = "Voce ${e_}"; UM = $m2; Tipo = 'Posa'; Origine = 'Prova' } -Prova -Chi 'per conto di prova' -Esecutore $fintoMod -Silenzioso
+$c0 = $script:chiamate[0]
+Verifica 'AggiungiLavorazione: nome della procedura, @Prova vero, @Chi' ($c0.p -eq 'codifica.AggiungiLavorazione' -and $c0.par['@Prova'] -eq $true -and $c0.par['@Chi'] -eq 'per conto di prova')
+Verifica 'AggiungiLavorazione: fasi mandate come elenco JSON' ($c0.par['@Fasi'] -ceq '["Fase uno","Fase due"]') "$($c0.par['@Fasi'])"
+Verifica 'esito: l''ultima riga restituita' ($r.Esito.Esito -eq 'prova riuscita, niente scritto' -and $null -eq $r.Errore)
+$script:chiamate.Clear()
+$null = Invoke-ModificaCodifica -Procedura 'CorreggiLavorazioni' -Parametri @{ Elenco = @([ordered]@{ codice = 'LAV90004'; um = 'ora' }) } -Esecutore $fintoMod -Silenzioso
+Verifica 'CorreggiLavorazioni: elenco di uno resta un elenco JSON, @Prova falso' ($script:chiamate[0].par['@Elenco'] -ceq '[{"codice":"LAV90004","um":"ora"}]' -and $script:chiamate[0].par['@Prova'] -eq $false) "$($script:chiamate[0].par['@Elenco'])"
+$r = Invoke-ModificaCodifica -Procedura 'AggiungiFase' -Parametri @{ Nome = 'rosso'; Ambito = 'cantiere' } -Esecutore $fintoMod -Silenzioso
+Verifica 'errore del database riportato col numero, senza esito' ($r.Errore.Numero -eq 51012 -and $null -eq $r.Esito)
+# esportazione dal database: tabelle e testi come li darebbe il database
+$mInv = Nuovo-Master
+$testiInv = [ordered]@{ fasiAttivita = [ordered]@{ versione = '2099-01-01.1'; descrizione = "Descrizione ${e_}"; mappaElencoPrecedente = @() }
+                        lavorazioni = [ordered]@{ versione = '2099-01-01.2'; descrizione = 'Lavorazioni'; fileFasi = 'FasiAttivita.json' } } | ConvertTo-Json -Depth 5
+$usc = Join-Path $lavoro 'esportazione'
+$script:chiamate.Clear()
+$fintoReg = { param($Procedura, $Parametri) $script:chiamate.Add([pscustomobject]@{ p = $Procedura; par = $Parametri }); return , @(, @([pscustomobject]@{ Esito = 'registrata' })) }
+$ex = Export-MasterDalDatabase -Uscita $usc -Tabelle (Tabella-Da $mInv) -TestiJson $testiInv -Registra -Esecutore $fintoReg
+Verifica 'esportazione: codice 0, conteggi 3/3/4/5' ($ex.Codice -eq 0 -and $ex.Riassunto.fasi -eq 3 -and $ex.Riassunto.attivita -eq 3 -and $ex.Riassunto.lavorazioni -eq 4 -and $ex.Riassunto.legami -eq 5) "codice $($ex.Codice) $($ex.Errore)"
+$fe = Join-Path $usc 'FasiAttivita.json'; $le = Join-Path $usc 'Lavorazioni.json'
+$shaF = if (Test-Path $fe) { (Get-FileHash -Algorithm SHA256 $fe).Hash.ToLowerInvariant() } else { '' }
+$shaL = if (Test-Path $le) { (Get-FileHash -Algorithm SHA256 $le).Hash.ToLowerInvariant() } else { '' }
+Verifica 'SHA-256 del riassunto = quelli dei file scritti' ($shaF -eq $ex.Riassunto.sha256Fasi -and $shaL -eq $ex.Riassunto.sha256Lavorazioni)
+$reg = @($script:chiamate | Where-Object { $_.p -eq 'codifica.RegistraEsportazione' })
+Verifica '-Registra: RegistraEsportazione con gli SHA-256 dei file' ($reg.Count -eq 1 -and $reg[0].par['@Sha256Fasi'] -eq $shaF -and $reg[0].par['@Sha256Lavorazioni'] -eq $shaL -and $reg[0].par['@ImprontaFasi'] -eq $ex.Riassunto.improntaFasi)
+$mlE = Read-MasterCodifica -Percorso $le; $mfE = Read-MasterCodifica -Percorso $fe
+Verifica 'i file esportati passano i controlli del carico, basatoSu compreso' ((Test-MasterCodifica -Fasi $mfE -Lavorazioni $mlE).Errori.Count -eq 0)
+$diffE = Compare-CodificaTabella -Fasi $mfE -Lavorazioni $mlE -Tabella (Tabella-Da $mInv)
+Verifica 'i file esportati = le tabelle, chiave per chiave' ($diffE.Count -eq 0) "$($diffE.Count) differenze"
+$script:chiamate.Clear()
+$ex2 = Export-MasterDalDatabase -Uscita $usc -Tabelle (Tabella-Da $mInv) -TestiJson ($testiInv -replace '2099-01-01\.2', '2099-01-01.3') -Registra -Esecutore $fintoReg
+Verifica 'file diverso gia'' presente: codice 3, niente registrato' ($ex2.Codice -eq 3 -and $script:chiamate.Count -eq 0) "codice $($ex2.Codice)"
+
+# ---------------------------------------------------------------- J. esportatore Python
+Write-Host 'J. Esportatore Python (CollaudoCodificaEsporta.py)'
+$pyArg = @('-I', (Join-Path $qui 'CollaudoCodificaEsporta.py'))
+if ($CartellaMasterVera) { $pyArg += @('--master', $CartellaMasterVera) }
+$pyCmd = if (Get-Command py -ErrorAction SilentlyContinue) { @('py', '-3') } else { @('python') }
+$pyOut = & $pyCmd[0] @($pyCmd | Select-Object -Skip 1) @pyArg 2>&1 | Out-String
+Verifica 'collaudo Python: uscita 0' ($LASTEXITCODE -eq 0) $pyOut
+($pyOut -split "`r?`n") | Where-Object { $_ -match '^\d+ OK|F[12] |conteggi|SHA-256' } | ForEach-Object { Write-Host "      $_" }
 Write-Host ''
 Write-Host ("Collaudo: {0} OK, {1} KO" -f $script:ok, $script:ko)
 if ($script:ko -gt 0) { exit 1 }

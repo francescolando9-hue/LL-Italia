@@ -98,6 +98,19 @@ CREATE TABLE codifica.LavorazioniFasi (
 );
 GO
 
+-- Chi e' l'originale: 'file' (il master, caricato con le procedure qui sotto) o 'database' (le tabelle,
+-- scritte dalle procedure di CodificaOriginale.sql). Una riga sola. Con 'database' i carichi sono rifiutati.
+IF OBJECT_ID('codifica.Stato') IS NULL
+CREATE TABLE codifica.Stato (
+    ID             tinyint       NOT NULL CONSTRAINT PK_Stato PRIMARY KEY CONSTRAINT CK_Stato_ID CHECK (ID = 1),
+    Originale      varchar(8)    NOT NULL CONSTRAINT CK_Stato_Originale CHECK (Originale IN ('file', 'database')),
+    CambiatoIl     datetime2(3)  NOT NULL CONSTRAINT DF_Stato_Il DEFAULT (SYSUTCDATETIME()),
+    CambiatoDa     nvarchar(255) NOT NULL CONSTRAINT DF_Stato_Da DEFAULT (SUSER_SNAME())
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM codifica.Stato) INSERT INTO codifica.Stato (ID, Originale) VALUES (1, 'file');
+GO
+
 -- 2. La vista che si legge: una riga per lavorazione e fase, con l'attivita.
 CREATE OR ALTER VIEW codifica.VistaLavorazioni AS
 SELECT lf.Fase, l.Attivita, l.Codice, l.Nome, l.UM, l.Tipo, l.InUso, l.SostituitaDa,
@@ -118,6 +131,8 @@ CREATE OR ALTER PROCEDURE codifica.CaricaFasiAttivita
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF EXISTS (SELECT 1 FROM codifica.Stato WHERE Originale = 'database')
+        THROW 50020, N'L''originale e'' il database: i master non si caricano piu'' dai file.', 1;
     IF ISJSON(@Json) <> 1 THROW 50001, N'FasiAttivita.json: il testo non e'' JSON valido.', 1;
     IF @ImprontaFile IS NULL OR @ImprontaFile LIKE '%[^0-9a-f]%' THROW 50000, N'ImprontaFile: servono 64 cifre esadecimali minuscole.', 1;
     DECLARE @Versione nvarchar(20) = JSON_VALUE(@Json, '$.versione'),
@@ -206,6 +221,8 @@ CREATE OR ALTER PROCEDURE codifica.CaricaLavorazioni
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF EXISTS (SELECT 1 FROM codifica.Stato WHERE Originale = 'database')
+        THROW 50120, N'L''originale e'' il database: i master non si caricano piu'' dai file.', 1;
     IF ISJSON(@Json) <> 1 THROW 50101, N'Lavorazioni.json: il testo non e'' JSON valido.', 1;
     IF @ImprontaFile IS NULL OR @ImprontaFile LIKE '%[^0-9a-f]%' THROW 50100, N'ImprontaFile: servono 64 cifre esadecimali minuscole.', 1;
     DECLARE @Versione nvarchar(20) = JSON_VALUE(@Json, '$.versione'),
@@ -313,13 +330,16 @@ GRANT SELECT ON codifica.LavorazioniFasi  TO codifica_lettura;
 GRANT SELECT ON codifica.VistaLavorazioni TO codifica_lettura;
 GRANT SELECT ON codifica.Caricamenti      TO codifica_lettura;
 GRANT SELECT ON codifica.Caricamenti      TO codifica_carico;
+GRANT SELECT ON codifica.Stato            TO codifica_lettura;
+GRANT SELECT ON codifica.Stato            TO codifica_carico;
 GRANT EXECUTE ON codifica.CaricaFasiAttivita TO codifica_carico;
 GRANT EXECUTE ON codifica.CaricaLavorazioni  TO codifica_carico;
 -- Nessun DELETE, nessun INSERT o UPDATE diretto, nessun permesso sullo schema intero, nessun db_owner.
 GO
 
--- 5. Riscontro (sola lettura), una tabella finale. Atteso dopo il primo lancio: tabelle 5, viste 1,
---    procedure 2, permessi 9 (uno per riga), nessun DELETE, righe 0 in tutte e cinque le tabelle.
+-- 5. Riscontro (sola lettura), una tabella finale. Atteso dopo il primo lancio: tabelle 6, viste 1,
+--    procedure 2, permessi 11 (uno per riga), nessun DELETE, righe 0 nelle cinque tabelle dei dati,
+--    Stato 'file'. Dopo CodificaOriginale.sql i numeri sono quelli del riscontro di quel file.
 --    COLLATE DATABASE_DEFAULT su ogni testo delle UNION con viste di sistema (errore 451).
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'codifica' AND TABLE_TYPE = 'BASE TABLE'
@@ -347,4 +367,6 @@ SELECT N'righe Lavorazioni' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(
 UNION ALL
 SELECT N'righe LavorazioniFasi' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.LavorazioniFasi
 UNION ALL
-SELECT N'righe Caricamenti' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.Caricamenti;
+SELECT N'righe Caricamenti' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.Caricamenti
+UNION ALL
+SELECT N'originale' COLLATE DATABASE_DEFAULT, CAST(Originale AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.Stato;
