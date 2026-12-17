@@ -8,7 +8,8 @@
 -- il file (dbo) li impersona con EXECUTE AS USER e torna se stesso con REVERT. In fondo li toglie dai ruoli e
 -- li elimina. La bozza aperta per la prova si annulla: resta una versione 'annullata' in piu' e un numero
 -- della sequenza consumato.
--- Tre pezzi (GO), sulla stessa connessione: prove, tabella degli esiti, totale. Atteso: 16 OK, 0 KO.
+-- Chi esegue si registra con ORIGINAL_LOGIN(): anche dentro EXECUTE AS resta chi si e' collegato davvero.
+-- Tre pezzi (GO), sulla stessa connessione: prove, tabella degli esiti, totale. Atteso: 17 OK, 0 KO.
 SET NOCOUNT ON;
 IF NOT EXISTS (SELECT 1 FROM codifica.Stato WHERE Originale = 'database')
    OR EXISTS (SELECT 1 FROM codifica.Versioni WHERE Stato = 'bozza')
@@ -43,6 +44,10 @@ INSERT #P SELECT N'il codice nuovo viene dalla sequenza ed e'' oltre i codici di
     CASE WHEN @Seq > @PrimaMax AND EXISTS (SELECT 1 FROM codifica.Modifiche m JOIN codifica.Versioni v ON v.ID = m.VersioneID
                                            WHERE v.Stato = 'bozza' AND m.Tipo = 'AggiungiLavorazione'
                                              AND JSON_VALUE(m.Dati, '$.codice') = 'LAV' + RIGHT('00000' + CAST(@Seq AS varchar(5)), 5)) THEN 0 ELSE -1 END;
+
+INSERT #P SELECT N'chi esegue resta chi si e'' collegato (ORIGINAL_LOGIN), non l''utente impersonato', 0,
+    CASE WHEN EXISTS (SELECT 1 FROM codifica.Versioni WHERE Stato = 'bozza' AND ApertaDa = ORIGINAL_LOGIN())
+          AND EXISTS (SELECT 1 FROM codifica.Modifiche m JOIN codifica.Versioni v ON v.ID = m.VersioneID WHERE v.Stato = 'bozza' AND m.EseguitaDa = ORIGINAL_LOGIN()) THEN 0 ELSE -1 END;
 
 EXECUTE AS USER = N'collaudo_bozza';
 BEGIN TRY EXEC codifica.ProvaVersione 'avvisa'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH;

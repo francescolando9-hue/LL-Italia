@@ -23,8 +23,10 @@
 -- rifiutato; le coppie e le unita' si cercano in binario (Latin1_General_100_BIN2).
 -- "Un nome non cambia mai" (regola del master): nessuna procedura rinomina fasi, attivita o lavorazioni.
 -- Nessun DELETE: una voce si spegne (InUso = 0), un legame si toglie con NelMaster = 0, una bozza si annulla.
--- "Chi lo chiede" (@Chi) e' un parametro di ogni procedura, oltre a SUSER_SNAME() che resta sempre
--- registrato: una pagina dell'app potra' chiamarle dicendo per chi lo fa. Oggi nessun permesso alle funzioni.
+-- "Chi lo chiede" (@Chi) e' un parametro di ogni procedura, oltre a ORIGINAL_LOGIN() che resta sempre
+-- registrato (chi si e' collegato davvero; SUSER_SNAME() non si usa: su Azure SQL da' 40529 quando si
+-- impersona un utente, come fa CollaudoCodificaPermessi.sql, e con l'impersonazione darebbe il nome sbagliato).
+-- Una pagina dell'app potra' chiamarle dicendo per chi lo fa. Oggi nessun permesso alle funzioni.
 -- Date e ore in UTC (SYSUTCDATETIME); il numero di versione AAAA-MM-GG.n usa la data italiana.
 -- Collaudo: strumenti/CollaudoCodifica.ps1 controlla questo file (ASCII, oggetti, ruoli, nessun DELETE).
 
@@ -39,7 +41,7 @@ CREATE TABLE codifica.Versioni (
     Motivo              nvarchar(400) NOT NULL,
     Decisione           nvarchar(400) NOT NULL, -- chi l'ha decisa e quando, come nei commenti degli script di oggi
     ApertaIl            datetime2(3)  NOT NULL CONSTRAINT DF_Versioni_ApertaIl DEFAULT (SYSUTCDATETIME()),
-    ApertaDa            nvarchar(255) NOT NULL CONSTRAINT DF_Versioni_ApertaDa DEFAULT (SUSER_SNAME()),
+    ApertaDa            nvarchar(255) NOT NULL CONSTRAINT DF_Versioni_ApertaDa DEFAULT (ORIGINAL_LOGIN()),
     ChiApre             nvarchar(255) NULL,
     ChiusaIl            datetime2(3)  NULL,     -- pubblicata o annullata
     ChiusaDa            nvarchar(255) NULL,
@@ -63,7 +65,7 @@ CREATE TABLE codifica.Modifiche (
                     'ImpostaInUso', 'CorreggiLavorazioni', 'CorreggiTesti')),
     Dati        nvarchar(max) NOT NULL CONSTRAINT CK_Modifiche_Dati CHECK (ISJSON(Dati) = 1),
     ChiLoChiede nvarchar(255) NULL,
-    EseguitaDa  nvarchar(255) NOT NULL CONSTRAINT DF_Modifiche_Da DEFAULT (SUSER_SNAME()),
+    EseguitaDa  nvarchar(255) NOT NULL CONSTRAINT DF_Modifiche_Da DEFAULT (ORIGINAL_LOGIN()),
     EseguitaIl  datetime2(3)  NOT NULL CONSTRAINT DF_Modifiche_Il DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT PK_Modifiche PRIMARY KEY (VersioneID, Ordine)
 );
@@ -87,13 +89,35 @@ CREATE TABLE codifica.UnitaMisura (
                              CONSTRAINT CK_UnitaMisura_UM CHECK (LEN(UM) > 0),
     InUso      bit           NOT NULL CONSTRAINT DF_UnitaMisura_InUso DEFAULT (1),
     Modified   datetime2(3)  NOT NULL CONSTRAINT DF_UnitaMisura_Modified DEFAULT (SYSUTCDATETIME()),
-    ModifiedBy nvarchar(255) NOT NULL CONSTRAINT DF_UnitaMisura_By DEFAULT (SUSER_SNAME())
+    ModifiedBy nvarchar(255) NOT NULL CONSTRAINT DF_UnitaMisura_By DEFAULT (ORIGINAL_LOGIN())
 );
 GO
 -- m2 e m3 con NCHAR(178) e NCHAR(179): il file resta ASCII. Rieseguibile: aggiunge solo le mancanti.
 INSERT INTO codifica.UnitaMisura (UM)
 SELECT v.UM FROM (VALUES (N'cad.'), (N'm'), (N'm' + NCHAR(178)), (N'm' + NCHAR(179)), (N'kg'), (N't'), (N'ora'), (N'kW'), (N'kWp'), (N'a corpo')) v (UM)
 WHERE NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = v.UM COLLATE Latin1_General_100_BIN2);
+GO
+-- Chi esegue: sulle tabelle gia' create da un lancio di prima i DEFAULT con SUSER_SNAME() si sostituiscono con
+-- ORIGINAL_LOGIN() (CREATE TABLE non li cambia). Rieseguibile: tocca solo un DEFAULT che ha ancora SUSER_SNAME.
+-- Cambia lo schema, non le righe: i nomi gia' registrati restano.
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF EXISTS (SELECT 1 FROM sys.default_constraints WHERE name = 'DF_Versioni_ApertaDa' AND parent_object_id = OBJECT_ID('codifica.Versioni') AND definition LIKE '%suser[_]sname%')
+BEGIN
+    ALTER TABLE codifica.Versioni DROP CONSTRAINT DF_Versioni_ApertaDa;
+    ALTER TABLE codifica.Versioni ADD CONSTRAINT DF_Versioni_ApertaDa DEFAULT (ORIGINAL_LOGIN()) FOR ApertaDa;
+END;
+IF EXISTS (SELECT 1 FROM sys.default_constraints WHERE name = 'DF_Modifiche_Da' AND parent_object_id = OBJECT_ID('codifica.Modifiche') AND definition LIKE '%suser[_]sname%')
+BEGIN
+    ALTER TABLE codifica.Modifiche DROP CONSTRAINT DF_Modifiche_Da;
+    ALTER TABLE codifica.Modifiche ADD CONSTRAINT DF_Modifiche_Da DEFAULT (ORIGINAL_LOGIN()) FOR EseguitaDa;
+END;
+IF EXISTS (SELECT 1 FROM sys.default_constraints WHERE name = 'DF_UnitaMisura_By' AND parent_object_id = OBJECT_ID('codifica.UnitaMisura') AND definition LIKE '%suser[_]sname%')
+BEGIN
+    ALTER TABLE codifica.UnitaMisura DROP CONSTRAINT DF_UnitaMisura_By;
+    ALTER TABLE codifica.UnitaMisura ADD CONSTRAINT DF_UnitaMisura_By DEFAULT (ORIGINAL_LOGIN()) FOR ModifiedBy;
+END;
+COMMIT;
 GO
 -- Il prossimo codice LAV. PreparaPassaggio la porta oltre il codice piu' alto caricato. Un codice preso
 -- da una bozza poi annullata resta un buco: non si riusa.
@@ -635,7 +659,7 @@ BEGIN
         END;
         UPDATE codifica.Testi SET VersioneMaster = @VF WHERE Chiave IN ('descrizioneFasi', 'mappaElencoPrecedente', 'fileFasi') AND @CambiaFasi = 1;
         UPDATE codifica.Versioni SET Stato = 'pubblicata', VersioneFasi = @VF, VersioneLavorazioni = @VL,
-               ChiusaIl = SYSUTCDATETIME(), ChiusaDa = SUSER_SNAME(), ChiChiude = @Chi
+               ChiusaIl = SYSUTCDATETIME(), ChiusaDa = ORIGINAL_LOGIN(), ChiChiude = @Chi
         WHERE ID = @V;
     COMMIT TRANSACTION;
     SELECT Regola, Voce, N'avviso' AS Effetto FROM @P ORDER BY Regola, Voce;
@@ -667,7 +691,7 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @V int = (SELECT ID FROM codifica.Versioni WHERE Stato = 'bozza');
     IF @V IS NULL THROW 51093, N'Nessuna versione in bozza: prima ApriVersione.', 1;
-    UPDATE codifica.Versioni SET Stato = 'annullata', ChiusaIl = SYSUTCDATETIME(), ChiusaDa = SUSER_SNAME(), ChiChiude = @Chi WHERE ID = @V;
+    UPDATE codifica.Versioni SET Stato = 'annullata', ChiusaIl = SYSUTCDATETIME(), ChiusaDa = ORIGINAL_LOGIN(), ChiChiude = @Chi WHERE ID = @V;
     SELECT N'annullata' AS Esito, @V AS VersioneID, (SELECT COUNT(*) FROM codifica.Modifiche WHERE VersioneID = @V) AS Modifiche;
 END;
 GO
@@ -710,10 +734,10 @@ BEGIN
     IF @InUso = 0 AND EXISTS (SELECT 1 FROM codifica.Lavorazioni WHERE InUso = 1 AND NelMaster = 1 AND UM COLLATE Latin1_General_100_BIN2 = @UM COLLATE Latin1_General_100_BIN2)
         THROW 51041, N'ImpostaUnitaMisura: l''unita'' e'' usata da lavorazioni in uso; prima si correggono quelle.', 1;
     IF @Prova = 1 BEGIN SELECT N'prova riuscita, niente scritto' AS Esito, @UM AS UM, @InUso AS InUso; RETURN; END;
-    UPDATE codifica.UnitaMisura SET InUso = @InUso, Modified = SYSUTCDATETIME(), ModifiedBy = ISNULL(@Chi + N' via ', N'') + SUSER_SNAME()
+    UPDATE codifica.UnitaMisura SET InUso = @InUso, Modified = SYSUTCDATETIME(), ModifiedBy = ISNULL(@Chi + N' via ', N'') + ORIGINAL_LOGIN()
     WHERE UM = @UM COLLATE Latin1_General_100_BIN2;
     IF @@ROWCOUNT = 0
-        INSERT INTO codifica.UnitaMisura (UM, InUso, ModifiedBy) VALUES (@UM, @InUso, ISNULL(@Chi + N' via ', N'') + SUSER_SNAME());
+        INSERT INTO codifica.UnitaMisura (UM, InUso, ModifiedBy) VALUES (@UM, @InUso, ISNULL(@Chi + N' via ', N'') + ORIGINAL_LOGIN());
     SELECT N'fatto' AS Esito, @UM AS UM, @InUso AS InUso;
 END;
 GO
@@ -746,7 +770,7 @@ BEGIN
         INSERT INTO codifica.Versioni (Origine, Stato, VersioneFasi, VersioneLavorazioni, Motivo, Decisione, ChiApre,
                                        ChiusaIl, ChiusaDa, ChiChiude, ImprontaFasi, ImprontaLavorazioni)
         VALUES ('file', 'pubblicata', @VF, @VL, N'Versione d''origine: ultimo carico dai file prima del passaggio.', @Decisione, @Chi,
-                SYSUTCDATETIME(), SUSER_SNAME(), @Chi, @IF, @IL);
+                SYSUTCDATETIME(), ORIGINAL_LOGIN(), @Chi, @IF, @IL);
         DECLARE @Sql nvarchar(200) = N'ALTER SEQUENCE codifica.ProssimaLavorazione RESTART WITH ' + CAST(@Max + 1 AS nvarchar(10)) + N';';
         EXEC (@Sql);
     COMMIT TRANSACTION;
@@ -782,7 +806,7 @@ BEGIN
         THROW 51211, N'CambiaOriginale: manca l''esportazione identica ai file caricati per ultimi (PreparaPassaggio, esportazione, RegistraEsportazione).', 1;
     IF @Originale = 'file' AND EXISTS (SELECT 1 FROM codifica.Versioni WHERE Origine = 'database' AND Stato IN ('bozza', 'pubblicata'))
         THROW 51212, N'CambiaOriginale: dal database c''e'' gia'' una versione pubblicata o una bozza aperta; tornare ai file perderebbe quelle modifiche.', 1;
-    UPDATE codifica.Stato SET Originale = @Originale, CambiatoIl = SYSUTCDATETIME(), CambiatoDa = ISNULL(@Chi + N' via ', N'') + SUSER_SNAME() WHERE ID = 1;
+    UPDATE codifica.Stato SET Originale = @Originale, CambiatoIl = SYSUTCDATETIME(), CambiatoDa = ISNULL(@Chi + N' via ', N'') + ORIGINAL_LOGIN() WHERE ID = 1;
     SELECT N'cambiato' AS Esito, @Originale AS Originale;
 END;
 GO
@@ -827,7 +851,8 @@ GO
 -- 9. Riscontro (sola lettura), una tabella finale. Atteso dopo il primo lancio su R1 e R2 caricati:
 --    tabelle 14, temporali 4, viste 2, sequenze 1, procedure 24, permessi 39 (uno per riga: lettura 15,
 --    carico 4, bozza 14, pubblica 6), nessun DELETE; righe come prima della conversione, storia 0,
---    Versioni 0, Testi 0, UnitaMisura 10 (l'elenco chiuso), Modifiche 0, originale 'file'.
+--    Versioni 0, Testi 0, UnitaMisura 10 (l'elenco chiuso), Modifiche 0, DEFAULT con SUSER_SNAME 0,
+--    originale 'file'.
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'codifica'
 UNION ALL
@@ -874,5 +899,9 @@ UNION ALL
 SELECT N'righe Testi' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.Testi
 UNION ALL
 SELECT N'righe UnitaMisura' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.UnitaMisura
+UNION ALL
+SELECT N'DEFAULT con SUSER_SNAME (Versioni, Modifiche, UnitaMisura)' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT
+FROM sys.default_constraints WHERE parent_object_id IN (OBJECT_ID('codifica.Versioni'), OBJECT_ID('codifica.Modifiche'), OBJECT_ID('codifica.UnitaMisura'))
+  AND definition LIKE '%suser[_]sname%'
 UNION ALL
 SELECT N'originale' COLLATE DATABASE_DEFAULT, CAST(Originale AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM codifica.Stato;
