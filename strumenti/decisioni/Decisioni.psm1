@@ -248,5 +248,31 @@ function Get-RisposteDecisioniDatabase {
             [pscustomobject]@{ Nome = 'Area'; Tipo = 'NVarChar'; Valore = $Area.Trim() }))
 }
 
+$script:ChiaviAccesso = @('IdTenant', 'IdApplicazione', 'Server', 'Database')
+
+function Read-AccessoDecisioniDatabase {
+    <#
+        Il file d'accesso al database delle Decisioni: un JSON con IdTenant, IdApplicazione, Server e Database, e
+        nient'altro (nessun segreto: il segreto è la chiave privata del certificato, che non esce dal negozio).
+        Il file vive sul server, col nome fisso; nel repository c'è solo la forma, con valori finti
+        (DecisioniAccessoEsempio.json, accanto a questo modulo). Un caso, una frase.
+    #>
+    param([Parameter(Mandatory)] [string] $Percorso)
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file d'accesso del database non trovato: $Percorso" }
+    try { $dati = Get-Content -LiteralPath $Percorso -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable }
+    catch { throw "il file d'accesso del database non è un JSON valido ($($_.Exception.Message))" }
+    if ($dati -isnot [System.Collections.IDictionary]) { throw "il file d'accesso del database deve essere un oggetto con $($script:ChiaviAccesso -join ', ')" }
+    $inPiu = @($dati.Keys | Where-Object { $_ -cnotin $script:ChiaviAccesso } | Sort-Object)
+    if ($inPiu.Count -gt 0) { throw "nel file d'accesso del database ci sono chiavi non previste: $($inPiu -join ', ') (porta solo $($script:ChiaviAccesso -join ', '), nessun segreto)" }
+    $mancano = @($script:ChiaviAccesso | Where-Object { -not $dati.Contains($_) -or $dati[$_] -isnot [string] -or [string]::IsNullOrWhiteSpace($dati[$_]) })
+    if ($mancano.Count -gt 0) { throw "nel file d'accesso del database mancano: $($mancano -join ', ')" }
+    foreach ($k in 'IdTenant', 'IdApplicazione') {
+        $g = [guid]::Empty
+        if (-not [guid]::TryParse($dati[$k], [ref]$g)) { throw "nel file d'accesso del database $k non è un identificativo nella forma 00000000-0000-0000-0000-000000000000" }
+    }
+    return [pscustomobject]@{ IdTenant = $dati.IdTenant.Trim(); IdApplicazione = $dati.IdApplicazione.Trim(); Server = $dati.Server.Trim(); Database = $dati.Database.Trim() }
+}
+
 Export-ModuleMember -Function Get-ColonneDecisioni, Get-NomiListeDecisioni, ConvertTo-ColonnaGraphDecisioni, ConvertTo-IdPersona, New-CampiDecisione, Get-RispostaDecisione, `
-    ConvertTo-ParametriDecisioneDatabase, Invoke-DatabaseDecisioni, Add-DecisioneDatabase, Set-DecisioneRitirata, Get-RisposteDecisioniDatabase
+    ConvertTo-ParametriDecisioneDatabase, Invoke-DatabaseDecisioni, Add-DecisioneDatabase, Set-DecisioneRitirata, Get-RisposteDecisioniDatabase, `
+    Read-AccessoDecisioniDatabase

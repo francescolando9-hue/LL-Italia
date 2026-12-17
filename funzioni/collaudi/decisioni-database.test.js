@@ -251,7 +251,7 @@ test('PowerShell delle aree: token col certificato finto, parametri, -Archivio o
   const script = fileURLToPath(new URL('../../strumenti/decisioni/CollaudoDecisioniDatabase.ps1', import.meta.url));
   const r = spawnSync('pwsh', ['-NoProfile', '-File', script], { encoding: 'utf8', timeout: 120000 });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  assert.equal((r.stdout.match(/^OK /gm) || []).length, 8, r.stdout);
+  assert.equal((r.stdout.match(/^OK /gm) || []).length, 15, r.stdout);
   assert.equal((r.stdout.match(/^NO /gm) || []).length, 0, r.stdout);
 });
 

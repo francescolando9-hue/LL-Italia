@@ -5,6 +5,8 @@
     sostituito da una funzione che registra la richiesta). Lo lancia funzioni/collaudi/decisioni-database.test.js.
 
     PREVISIONE, scritta prima di girarlo: 8 controlli, tutti OK; esce con 0. Una riga per controllo, «OK» o «NO».
+    Dal 17/12 (file d'accesso, -Configurazione): 15 controlli, tutti OK. I file d'accesso guasti si scrivono in
+    collaudi/materiale/accesso-decisioni (ignorata da git) e si riscrivono a ogni giro.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -60,11 +62,42 @@ Test-Punto 'token col certificato finto: asserzione firmata, x5t, ambito del dat
     $tok -eq 'TOKEN-FINTO' -and $firmaOk -and $x5tOk -and $r.Body.scope -eq 'https://database.windows.net/.default' -and $r.Body.client_id -eq 'app-finta' -and
     $r.Uri -eq 'https://login.microsoftonline.com/tenant-finto/oauth2/v2.0/token' -and [int]$r.TimeoutSec -gt 0)
 
-# 5. Senza i dati del database, -Archivio database si ferma prima di ogni rete, e dice cosa manca.
+# 5. Senza file d'accesso e impronta, -Archivio database si ferma prima di ogni rete, e dice cosa manca.
 # Con -File la virgola non fa un elenco: il figlio si lancia con -Command.
-$comando = "& '$(Join-Path $qui 'ScriviDecisione.ps1')' -Archivio database -Domanda 'Prova?' -Contesto 'c' -Opzioni 'A','B' -Consigliata 1 -Perche 'p' -Area 'Prova' -ChiDecide 'Persona Uno' -ScrittaDa 'Collaudo'"
-$schermo = & pwsh -NoProfile -Command $comando 2>&1 | Out-String
-Test-Punto '-Archivio database senza server: si ferma e dice cosa manca' ($LASTEXITCODE -ne 0 -and $schermo -match 'mancano: Database, IdApplicazione, IdTenant, ImprontaCertificato, Server') $schermo.Trim()
+$base = "& '$(Join-Path $qui 'ScriviDecisione.ps1')' -Archivio database -Domanda 'Prova?' -Contesto 'c' -Opzioni 'A','B' -Consigliata 1 -Perche 'p' -Area 'Prova' -ChiDecide 'Persona Uno' -ScrittaDa 'Collaudo'"
+$schermo = & pwsh -NoProfile -Command $base 2>&1 | Out-String
+Test-Punto '-Archivio database senza -Configurazione: si ferma e dice cosa manca' ($LASTEXITCODE -ne 0 -and $schermo -match 'mancano: -Configurazione, -ImprontaCertificato') $schermo.Trim()
+
+# 5 bis. Il file d'accesso d'esempio si legge: quattro valori, nient'altro.
+$esempio = Join-Path $qui 'DecisioniAccessoEsempio.json'
+$a = Read-AccessoDecisioniDatabase -Percorso $esempio
+Test-Punto 'file d''accesso d''esempio: IdTenant, IdApplicazione, Server, Database' (
+    (($a.PSObject.Properties.Name) -join ',') -eq 'IdTenant,IdApplicazione,Server,Database' -and $a.Server -eq 'server-finto.database.invalid' -and $a.Database -eq 'DatabaseFinto')
+
+# 5 ter. Un caso, una frase: file assente, JSON guasto, chiave in più, chiave mancante, identificativo non valido.
+$cartella = Join-Path $qui '..\..\collaudi\materiale\accesso-decisioni'
+[void](New-Item -ItemType Directory -Force -Path $cartella)
+$giusto = Get-Content -LiteralPath $esempio -Raw | ConvertFrom-Json -AsHashtable
+$casi = [ordered]@{
+    'file assente'           = @{ Testo = $null; Frase = "file d'accesso del database non trovato" }
+    'JSON guasto'            = @{ Testo = '{ "IdTenant": '; Frase = "non è un JSON valido" }
+    'chiave in più'          = @{ Testo = (($giusto + @{ Segreto = 'x' }) | ConvertTo-Json); Frase = 'chiavi non previste: Segreto' }
+    'chiave mancante'        = @{ Testo = (@{ IdTenant = $giusto.IdTenant; IdApplicazione = $giusto.IdApplicazione; Server = $giusto.Server } | ConvertTo-Json); Frase = 'mancano: Database' }
+    'identificativo guasto'  = @{ Testo = (@{ IdTenant = 'non-un-id'; IdApplicazione = $giusto.IdApplicazione; Server = $giusto.Server; Database = $giusto.Database } | ConvertTo-Json); Frase = 'IdTenant non è un identificativo' }
+}
+$n = 0
+foreach ($caso in $casi.GetEnumerator()) {
+    $n++
+    $f = Join-Path $cartella "caso$n.json"
+    if ($null -ne $caso.Value.Testo) { Set-Content -LiteralPath $f -Value $caso.Value.Testo -Encoding utf8 } else { $f = Join-Path $cartella 'non-esiste.json' }
+    $messaggio = ''
+    try { [void](Read-AccessoDecisioniDatabase -Percorso $f) } catch { $messaggio = $_.Exception.Message }
+    Test-Punto "file d'accesso, $($caso.Key): la sua frase" ($messaggio.Contains($caso.Value.Frase)) $messaggio
+}
+
+# 5 quater. Con il file d'esempio e un'impronta che non c'è: legge il file, poi si ferma sul certificato, senza rete.
+$schermo = & pwsh -NoProfile -Command "$base -Configurazione '$esempio' -ImprontaCertificato '0000000000000000000000000000000000000000'" 2>&1 | Out-String
+Test-Punto '-Configurazione letta, certificato assente: si ferma prima della rete' ($LASTEXITCODE -ne 0 -and $schermo -match 'certificato non trovato nel negozio') $schermo.Trim()
 
 # 6. Limiti finiti verso il database nel modulo.
 $testo = Get-Content -LiteralPath (Join-Path $qui 'Decisioni.psm1') -Raw
