@@ -8,7 +8,13 @@
     Lato funzioni la stessa definizione sta in funzioni/src/liste-decisioni.js: il collaudo delle funzioni
     (funzioni/collaudi/decisioni.test.js) confronta le due, e una differenza lo fa fallire.
 
-    Qui solo funzioni pure: nessuna chiamata a Graph. Chi scrive la riga usa il proprio accesso (quello del giro dell'area).
+    Qui nessuna chiamata a Graph. Chi scrive la riga nella lista usa il proprio accesso (quello del giro dell'area).
+
+    Dalla 0.68.0 (passo P2 del piano dei dati) le decisioni possono stare nel database (tabella decisioni.Decisioni,
+    file funzioni/strumenti/DecisioniDatabase.sql). Un'area scrive SOLO con le due procedure del database
+    (decisioni.ScriviDecisione, decisioni.RitiraDecisione) e legge le risposte; il token si prende col certificato
+    dell'identità che il database conosce (Get-TokenDatabase di funzioni/strumenti/GiriEsiti.psm1, non copiato qui).
+    L'unico punto di questo modulo che arriva alla rete del database è Invoke-DatabaseDecisioni.
 #>
 
 Set-StrictMode -Version Latest
@@ -152,4 +158,95 @@ function Get-RispostaDecisione {
     }
 }
 
-Export-ModuleMember -Function Get-ColonneDecisioni, Get-NomiListeDecisioni, ConvertTo-ColonnaGraphDecisioni, ConvertTo-IdPersona, New-CampiDecisione, Get-RispostaDecisione
+# --- Il database (dalla 0.68.0) --------------------------------------------------------------------------------
+
+# I parametri della procedura decisioni.ScriviDecisione, col tipo del database (stessi nomi del file SQL: il collaudo
+# delle funzioni li confronta con la procedura, e una differenza lo fa fallire).
+$script:ParametriScrivi = [ordered]@{
+    Chiave = 'UniqueIdentifier'; Title = 'NVarChar'; Argomento = 'NVarChar'; Contesto = 'NVarChar'; Opzioni = 'NVarChar'
+    Consigliata = 'TinyInt'; Perche = 'NVarChar'; Area = 'NVarChar'; ChiDecide = 'NVarChar'; Scadenza = 'Date'
+    Sblocca = 'NVarChar'; Riservata = 'Bit'; ScrittaDa = 'NVarChar'
+}
+
+function ConvertTo-ParametriDecisioneDatabase {
+    <#
+        Dai campi di New-CampiDecisione ai parametri della procedura decisioni.ScriviDecisione: un elenco di
+        oggetti { Nome; Tipo; Valore }, nell'ordine della procedura. -Chiave rende la scrittura rieseguibile:
+        la stessa chiave rilanciata non fa una seconda riga. Funzione pura.
+    #>
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Campi, [Parameter(Mandatory)] [guid] $Chiave)
+    $fuori = foreach ($nome in $script:ParametriScrivi.Keys) {
+        $valore = if ($nome -eq 'Chiave') { $Chiave } elseif ($Campi.Contains($nome)) { $Campi[$nome] } else { $null }
+        if ($nome -eq 'Scadenza' -and $null -ne $valore) { $valore = [datetime]::ParseExact([string]$valore, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+        [pscustomobject]@{ Nome = $nome; Tipo = $script:ParametriScrivi[$nome]; Valore = $valore }
+    }
+    return @($fuori)
+}
+
+function Invoke-DatabaseDecisioni {
+    <#
+        UNICO punto del modulo che arriva alla rete del database: apre la connessione col token, esegue una delle
+        due procedure delle aree o la lettura delle risposte, chiude. Limiti finiti e scritti: 15 s la connessione,
+        30 s il comando (per SqlClient 0 vorrebbe dire senza limite). Restituisce le righe lette.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [ValidateSet('decisioni.ScriviDecisione', 'decisioni.RitiraDecisione', 'LeggiRisposte')] [string] $Cosa,
+        [object[]] $Parametri = @()
+    )
+    $cs = "Server=tcp:$Server,1433;Database=$Database;Encrypt=True;TrustServerCertificate=False;Connection Timeout=15"
+    $conn = New-Object System.Data.SqlClient.SqlConnection $cs
+    $conn.AccessToken = $Token
+    try {
+        $conn.Open()
+        $cmd = $conn.CreateCommand(); $cmd.CommandTimeout = 30
+        if ($Cosa -eq 'LeggiRisposte') {
+            $cmd.CommandText = "SELECT ID, Title, Area, Stato, Risposta, Scelta, Nota, RispostoDa, RispostoIl FROM decisioni.Decisioni WHERE Area = @Area AND Stato <> N'Aperta' ORDER BY ID DESC"
+        }
+        else { $cmd.CommandType = [System.Data.CommandType]::StoredProcedure; $cmd.CommandText = $Cosa }
+        foreach ($p in $Parametri) {
+            $par = $cmd.Parameters.Add("@$($p.Nome)", [System.Data.SqlDbType]$p.Tipo)
+            $par.Value = if ($null -eq $p.Valore) { [DBNull]::Value } else { $p.Valore }
+        }
+        $tabella = New-Object System.Data.DataTable
+        $lettore = $cmd.ExecuteReader(); $tabella.Load($lettore); $lettore.Close()
+        return @($tabella.Rows | ForEach-Object { $riga = $_; $o = [ordered]@{}; foreach ($c in $tabella.Columns) { $o[$c.ColumnName] = if ($riga[$c] -is [DBNull]) { $null } else { $riga[$c] } }; [pscustomobject]$o })
+    }
+    finally { $conn.Dispose() }
+}
+
+function Add-DecisioneDatabase {
+    <# Scrive una decisione aperta con la procedura del database; restituisce l'ID (lo stesso, se la chiave c'era già). #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Campi, [Parameter(Mandatory)] [guid] $Chiave
+    )
+    $righe = @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'decisioni.ScriviDecisione' `
+            -Parametri (ConvertTo-ParametriDecisioneDatabase -Campi $Campi -Chiave $Chiave))
+    if ($righe.Count -ne 1) { throw "la procedura di scrittura ha restituito $($righe.Count) righe invece di una" }
+    return [int]$righe[0].ID
+}
+
+function Set-DecisioneRitirata {
+    <# Ritira una decisione ancora aperta della propria area. Restituisce $true se l'ha ritirata, $false se non era aperta. #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [int] $ID, [Parameter(Mandatory)] [string] $Area
+    )
+    $righe = @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'decisioni.RitiraDecisione' -Parametri @(
+            [pscustomobject]@{ Nome = 'ID'; Tipo = 'Int'; Valore = $ID }, [pscustomobject]@{ Nome = 'Area'; Tipo = 'NVarChar'; Valore = $Area.Trim() }))
+    return ($righe.Count -eq 1 -and [int]$righe[0].Ritirate -eq 1)
+}
+
+function Get-RisposteDecisioniDatabase {
+    <# Le decisioni chiuse dell'area (risposte e ritirate), dalle più recenti; le risposte si leggono con Get-RispostaDecisione. #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [string] $Area
+    )
+    return @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'LeggiRisposte' -Parametri @(
+            [pscustomobject]@{ Nome = 'Area'; Tipo = 'NVarChar'; Valore = $Area.Trim() }))
+}
+
+Export-ModuleMember -Function Get-ColonneDecisioni, Get-NomiListeDecisioni, ConvertTo-ColonnaGraphDecisioni, ConvertTo-IdPersona, New-CampiDecisione, Get-RispostaDecisione, `
+    ConvertTo-ParametriDecisioneDatabase, Invoke-DatabaseDecisioni, Add-DecisioneDatabase, Set-DecisioneRitirata, Get-RisposteDecisioniDatabase

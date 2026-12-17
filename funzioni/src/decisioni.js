@@ -189,7 +189,9 @@ export function creaDecisioni({
   const guasto = (e, log, passo) => {
     log.registra(passo, e);
     const caso = causaErroreDecisioni(e);
-    return risposta(caso === 'occupato' ? 503 : 502, {
+    // Passeggeri (503): la lista occupata e, dalla 0.68.0, il database che non si
+    // raggiunge (rete, tempo, client). Il resto è un guasto da correggere (502).
+    return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, {
       esito: caso, lista: 'decisioni', ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}),
     });
   };
@@ -247,7 +249,8 @@ export function creaDecisioni({
     } catch (e) {
       // La lista che non c'è ancora (prima che Francesco la crei): il modulo
       // non si vede, neanche per chi amministra, e nessun errore a video.
-      if (causaErroreDecisioni(e) === 'lista_non_trovata') {
+      // Dalla 0.68.0 lo stesso per la tabella del database che non c'è ancora.
+      if (['lista_non_trovata', 'tabella_non_trovata'].includes(causaErroreDecisioni(e))) {
         log.registra('conta', e);
         return risposta(200, { esito: 'ok', daPrendere: 0, vede: false, lista: false });
       }

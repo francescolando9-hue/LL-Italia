@@ -60,9 +60,15 @@ const RILETTURA_CAMPI_MS = 10 * 60 * 1000;
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
 const odata = v => `'${String(v).replace(/'/g, "''")}'`;
 
-// Perché la lista non risponde, in un codice per l'app (come il SAL).
+// Perché la lista (o il database, dalla 0.68.0) non risponde, in un codice per l'app.
 export function causaErroreDecisioni(e) {
   if (e && e.campiMancanti) return 'campi_mancanti';
+  // Il database: un esito per caso, come per i giri (casoErroreDatabaseDecisioni).
+  if (e && e.casoDatabase === 'database_non_configurato') return 'database_non_configurato';
+  if (e && e.casoDatabase === 'lettura_negata') return 'lettura_negata';
+  if (e && e.casoDatabase === 'scrittura_negata') return 'scrittura_negata';
+  if (e && e.casoDatabase === 'tabella_non_trovata') return 'tabella_non_trovata';
+  if (e && e.casoDatabase === 'dato_non_disponibile') return 'dato_non_disponibile';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return e.scrittura ? 'scrittura_negata' : 'lettura_negata';
   if (e && (e.stato === 429 || e.stato === 503)) return 'occupato';
@@ -172,4 +178,143 @@ export function creaListeDecisioni({
       return { ...corpo, ID: r && (r.ID || r.Id) };
     },
   };
+}
+
+// --- L'archivio sul database (dalla 0.68.0, passo P2 del piano dei dati) ---------------
+// Con DECISIONI_ARCHIVIO=database le decisioni si leggono e le risposte si scrivono in
+// `decisioni.Decisioni` (database LLItaliaDati) al posto della lista. Stessa interfaccia di
+// `creaListeDecisioni`: `decisioni.js` non sa quale dei due ha davanti. Una casa sola:
+// lettura e risposta si spostano insieme; con DECISIONI_ARCHIVIO assente o `lista` resta
+// tutto com'era (e DECISIONI_LISTE sceglie ancora fra la lista vera e la gemella).
+//
+// La tabella ha gli STESSI NOMI di colonna della lista (ID, Created, Modified e COLONNE),
+// quindi le righe escono nella stessa forma; il file che la crea è
+// funzioni/strumenti/DecisioniDatabase.sql, e il collaudo confronta le sue colonne con
+// COLONNE. Niente gemella: la prova sul vero si fa con una riga dell'area «Prova».
+//
+// Qui non c'è nessun modo di arrivare alla rete: `interroga(testo, parametri)` viene da
+// src/dati-sql.js, l'unico punto d'accesso al database.
+//
+// La risposta: un solo UPDATE con la condizione `Stato = 'Aperta'`. Se non tocca righe,
+// un'altra persona ha risposto o la decisione è stata ritirata nel frattempo: lo si dice
+// come la lista dice 412 (riga cambiata), e decisioni.js rilegge e risponde come oggi.
+export const ARCHIVI_DECISIONI = ['database', 'lista'];
+export const archivioDecisioniDa = v => (String(v || '').trim().toLowerCase() === 'database' ? 'database' : 'lista');
+export const TABELLA_DECISIONI = 'decisioni.Decisioni';
+
+// I numeri di SQL Server per il permesso negato (come per i giri): 229/230 su oggetto o
+// colonna, 262 nel database, 916 database non accessibile; 18456 accesso non riuscito.
+const NUMERI_PERMESSO = new Set([229, 230, 262, 916, 18456]);
+export function casoErroreDatabaseDecisioni(e, { scrittura = false } = {}) {
+  if (e && e.configurazioneMancante) return 'database_non_configurato';
+  if (e && (e.code === 'ELOGIN' || NUMERI_PERMESSO.has(e.number))) return scrittura ? 'scrittura_negata' : 'lettura_negata';
+  if (e && e.number === 208) return 'tabella_non_trovata';
+  return 'dato_non_disponibile';
+}
+
+// Le ore escono nella forma di SharePoint, al secondo («2026-12-01T08:00:00Z»): le righe
+// sono identiche a quelle della lista (il collaudo lo confronta).
+const isoDi = v => (v instanceof Date ? `${v.toISOString().slice(0, 19)}Z` : v === null || v === undefined ? null : String(v));
+// La scadenza è solo un giorno (`date`): esce nella forma che la lista finta e
+// decisioni.js usano, «AAAA-MM-GGT00:00:00Z», senza spostamenti di fuso.
+const giornoDi = v => {
+  if (v === null || v === undefined || v === '') return null;
+  const d = v instanceof Date ? v : new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) ? `${d.toISOString().slice(0, 10)}T00:00:00Z` : null;
+};
+
+export function rigaDaDatabase(r) {
+  const fuori = {};
+  for (const c of CAMPI) {
+    const v = r[c];
+    if (c === 'Created' || c === 'Modified' || c === 'RispostoIl') fuori[c] = isoDi(v);
+    else if (c === 'Scadenza') fuori[c] = giornoDi(v);
+    else if (c === 'Riservata') fuori[c] = v === true || v === 1;
+    else fuori[c] = v === undefined ? null : v;
+  }
+  return fuori;
+}
+
+// Le colonne della risposta col loro tipo nel database.
+const TIPI_RISPOSTA = {
+  Stato: 'NVarChar', Risposta: 'NVarChar', Scelta: 'TinyInt', Nota: 'NVarChar',
+  RispostoDa: 'NVarChar', RispostoDaId: 'NVarChar', RispostoIl: 'DateTime2', IdEvento: 'NVarChar',
+};
+
+export function creaDatabaseDecisioni({ interroga, tabella = TABELLA_DECISIONI }) {
+  const [schema, nomeTabella] = tabella.split('.');
+
+  async function esegui(testo, parametri, { scrittura = false } = {}) {
+    try {
+      return (await interroga(testo, parametri)) || { righe: [] };
+    } catch (e) {
+      if (e && typeof e === 'object') {
+        e.casoDatabase = casoErroreDatabaseDecisioni(e, { scrittura });
+        e.lista = 'decisioni';
+        if (scrittura) e.scrittura = true;
+      }
+      throw e;
+    }
+  }
+  const leggi = async (testo, parametri) => (await esegui(testo, parametri)).righe || [];
+
+  async function controllaCampi() {
+    const righe = await leggi(
+      'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @tabella',
+      { schema, tabella: nomeTabella },
+    );
+    const presenti = new Set(righe.map(x => x.COLUMN_NAME));
+    const mancanti = CAMPI.filter(x => !presenti.has(x));
+    if (mancanti.length > 0) {
+      const e = new Error(`colonne mancanti in ${tabella}: ${mancanti.join(', ')}`);
+      e.campiMancanti = mancanti;
+      e.lista = 'decisioni';
+      throw e;
+    }
+  }
+
+  // Le aperte o le chiuse più recenti per ID, fino a `massimo`: con una in più, troncato.
+  async function elenco(condizione, massimo) {
+    await controllaCampi();
+    const righe = await leggi(`SELECT TOP ${massimo + 1} ${CAMPI.join(', ')} FROM ${schema}.${nomeTabella} WHERE ${condizione} ORDER BY ID DESC`, {});
+    return { righe: righe.slice(0, massimo).map(rigaDaDatabase), troncato: righe.length > massimo };
+  }
+
+  return {
+    modalita: 'database',
+    nome: tabella,
+    controllaCampi,
+    aperte: () => elenco("Stato = N'Aperta'", MASSIMI.aperte),
+    chiuse: () => elenco("Stato <> N'Aperta'", MASSIMI.chiuse),
+    una: async id => {
+      await controllaCampi();
+      const righe = await leggi(`SELECT ${CAMPI.join(', ')} FROM ${schema}.${nomeTabella} WHERE ID = @ID`, { ID: { tipo: 'Int', valore: Number(id) } });
+      return righe.length ? { ...rigaDaDatabase(righe[0]), etag: '' } : null;
+    },
+    rispondi: async (id, campi) => {
+      await controllaCampi();
+      const corpo = Object.fromEntries(Object.entries(campi).filter(([k]) => SCRITTE.includes(k) || k === 'Stato'));
+      const nomi = Object.keys(corpo);
+      if (nomi.some(k => !TIPI_RISPOSTA[k])) throw new Error(`colonna di risposta senza tipo: ${nomi.filter(k => !TIPI_RISPOSTA[k]).join(', ')}`);
+      const parametri = { ID: { tipo: 'Int', valore: Number(id) } };
+      for (const k of nomi) {
+        const v = corpo[k];
+        parametri[k] = { tipo: TIPI_RISPOSTA[k], valore: TIPI_RISPOSTA[k] === 'DateTime2' ? new Date(v) : v === '' ? null : v };
+      }
+      const testo = `UPDATE ${schema}.${nomeTabella} SET ${nomi.map(k => `${k} = @${k}`).join(', ')}, Modified = SYSUTCDATETIME() WHERE ID = @ID AND Stato = N'Aperta'`;
+      const r = await esegui(testo, parametri, { scrittura: true });
+      if (r.righeToccate !== 1) {
+        // Riga cambiata nel frattempo (risposta o ritiro): come il 412 della lista.
+        throw Object.assign(new Error(`risposta non scritta: righe toccate ${r.righeToccate}`), { stato: 412, lista: 'decisioni', scrittura: true });
+      }
+      return corpo;
+    },
+    // Sul database non c'è la gemella: la prova si fa con una riga dell'area «Prova».
+    scriviProva: async () => { throw Object.assign(new Error('solo gemella'), { soloGemella: true }); },
+  };
+}
+
+// Sceglie l'archivio dall'impostazione DECISIONI_ARCHIVIO: `database` o `lista`.
+export function creaArchivioDecisioni({ archivio, lista, database }) {
+  return archivioDecisioniDa(archivio) === 'database' ? database() : lista();
 }

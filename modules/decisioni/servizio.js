@@ -53,11 +53,16 @@ export const FRASI = {
   lista_non_trovata: 'L\'elenco delle decisioni non si trova: avvisa Francesco.',
   campi_mancanti: 'L\'elenco delle decisioni è cambiato e non si legge più: avvisa Francesco.',
   soglia: 'L\'elenco delle decisioni è troppo lungo per essere letto tutto: avvisa Francesco.',
+  // Dalla 0.68.0, con le decisioni sul database: stesse frasi della lista per lo
+  // stesso effetto; il caso tecnico resta fra parentesi (nascondiTecnico).
+  dato_non_disponibile: FRASE_ELENCO_NON_AGGIORNATO,
+  database_non_configurato: 'Le decisioni non sono configurate bene: avvisa Francesco.',
+  tabella_non_trovata: 'L\'elenco delle decisioni non si trova: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 // Una risposta che non è arrivata (rete): testo del Designer, con «Riprova».
 export const FRASE_NON_INVIATA = 'Risposta non inviata: riprova tra poco.';
-export const DA_RIPROVARE = ['rete', 'scaduta', 'non_raggiungibile', 'occupato', 'errore_lista', 'nonce_ripetuto'];
+export const DA_RIPROVARE = ['rete', 'scaduta', 'non_raggiungibile', 'occupato', 'errore_lista', 'nonce_ripetuto', 'dato_non_disponibile'];
 
 export function fraseDi(errore) {
   let caso = errore && Object.prototype.hasOwnProperty.call(FRASI, errore.caso) ? errore.caso : 'inatteso';

@@ -544,6 +544,18 @@ Francesco, 15/12/2026: «Ok un solo Passa». Il pulsante «Lavoro finito» e il 
 - **I passaggi di prima:** un «Lavoro finito» già fatto è un passaggio a un supervisore come gli altri; i dati non si toccano. La conferma è «Passata a …» con «Annulla» per 5 secondi, come sempre.
 - Collaudi: 29, 55, 60 e 99 (catena operaio → responsabile → idraulico → titolare, che chiude).
 
+## Decisioni sul database (dalla 0.68.0)
+
+Secondo passo dei dati dalle liste di SharePoint al database Azure SQL del gruppo: il primo dato che l'app **scrive** nel database (la risposta a una decisione). **Nessuna schermata cambia.** Il rilascio esce con l'interruttore spento: finché non lo si accende, l'app legge e scrive la lista `Decisioni` come prima.
+
+- **Interruttore** sulla Function App: `DECISIONI_ARCHIVIO` (`database`; assente, vuoto o `lista` = la lista, e `DECISIONI_LISTE` sceglie ancora fra la lista vera e la gemella). Usa le stesse `DATI_SQL_SERVER` e `DATI_SQL_DB` dei giri. **Una casa sola:** lettura e risposta si spostano insieme; per tornare indietro `DECISIONI_ARCHIVIO=lista`, in un minuto e senza rilascio.
+- **Tabella** `decisioni.Decisioni` (`funzioni/strumenti/DecisioniDatabase.sql`, solo ASCII, rieseguibile, lo lancia l'amministratore del server): gli stessi nomi di colonna della lista, più `Chiave` (chi crea la decisione non fa due righe rilanciando) e `IdLista` (l'ID d'origine per le righe copiate). Date in UTC; stati `Aperta`, `Risposta`, `Ritirata`; un vincolo rifiuta una risposta a metà; un indice unico su `IdEvento`. **Niente gemella:** la prova sul vero si fa con una decisione dell'area «Prova».
+- **Ruoli minimi:** `decisioni_app` (le funzioni: SELECT e UPDATE delle sole nove colonne della risposta) e `decisioni_aree` (SELECT ed EXECUTE sulle due procedure `decisioni.ScriviDecisione` e `decisioni.RitiraDecisione`: un'area scrive solo decisioni aperte e ritira solo le proprie ancora aperte). Nessun DELETE né INSERT diretto. I membri non stanno nel repository.
+- **La risposta** (`funzioni/src/liste-decisioni.js`, `creaDatabaseDecisioni`): un solo UPDATE con la condizione `Stato = 'Aperta'`; se non tocca righe ha risposto un altro, e la funzione lo dice come oggi («Ha già risposto …»). Le righe escono nella stessa forma della lista, scadenza compresa (giorno a mezzanotte UTC).
+- **Esiti:** `database_non_configurato`, `lettura_negata`, `scrittura_negata`, `tabella_non_trovata` (502; con la tabella che non c'è il modulo non si vede, come per la lista); `dato_non_disponibile` (503, si riprova). Nell'app le frasi della lista per lo stesso effetto.
+- **Le aree** (`strumenti/decisioni/ScriviDecisione.ps1`): `-Archivio database|lista` obbligatorio, senza predefinito; col database servono server, database e l'identità che il database conosce (app di Entra col certificato nel negozio dell'utente). Quale identità usano le aree lo decide Francesco: fino ad allora nessuna area è membro di `decisioni_aree`.
+- **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/` (database finto che legge colonne, permessi e vincoli dal file SQL; confronto riga per riga con la lista; casi d'errore; il collaudo PowerShell `strumenti/decisioni/CollaudoDecisioniDatabase.ps1` col certificato finto). Dal telefono, con l'interruttore acceso: la pagina Decisioni di chi ha il modulo mostra le decisioni di `decisioni.Decisioni`, e una risposta si legge nella riga del database.
+
 ## Stato dei giri dal database (dalla 0.67.0)
 
 Primo passo dei dati dalle liste di SharePoint al database Azure SQL del gruppo: gli esiti dei giri. **Nessuna schermata cambia.** Il rilascio esce con l'interruttore spento: finché non lo si accende, l'app legge la lista `GiriEsiti` come prima.
