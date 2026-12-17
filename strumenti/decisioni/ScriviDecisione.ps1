@@ -72,7 +72,12 @@ if ($Archivio -eq 'database') {
     $certificato = Get-Item -LiteralPath "Cert:\CurrentUser\My\$ImprontaCertificato" -ErrorAction SilentlyContinue
     if ($null -eq $certificato) { throw "certificato non trovato nel negozio dell'utente: $ImprontaCertificato" }
     Import-Module (Join-Path $PSScriptRoot '..\..\funzioni\strumenti\GiriEsiti.psm1') -Force
-    $token = Get-TokenDatabase -IdTenant $accesso.IdTenant -IdApplicazione $accesso.IdApplicazione -Certificato $certificato
+    try { $token = Get-TokenDatabase -IdTenant $accesso.IdTenant -IdApplicazione $accesso.IdApplicazione -Certificato $certificato }
+    catch {
+        $motivo = $_.Exception.Message
+        if ($motivo -match 'chiave privata') { throw "il certificato $ImprontaCertificato non ha la chiave privata su questo PC: con questo utente non si scrive ($motivo)" }
+        throw "Entra non ha dato il token all'identità delle Decisioni: controlla che questo certificato sia caricato nell'app e che gli Id del file d'accesso siano giusti ($motivo)"
+    }
     $chiaveUsata = if ($null -ne $Chiave) { [guid]$Chiave } else { [guid]::NewGuid() }
     $id = Add-DecisioneDatabase -Server $accesso.Server -Database $accesso.Database -Token $token -Campi $campi -Chiave $chiaveUsata
     Remove-Variable token

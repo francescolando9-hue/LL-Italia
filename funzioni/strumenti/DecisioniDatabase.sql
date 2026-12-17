@@ -33,7 +33,7 @@ CREATE TABLE decisioni.Decisioni (
     Riservata     bit               NOT NULL CONSTRAINT DF_Decisioni_Riservata DEFAULT (0),
     Stato         nvarchar(20)      NOT NULL CONSTRAINT DF_Decisioni_Stato DEFAULT (N'Aperta')
                                     CONSTRAINT CK_Decisioni_Stato CHECK (Stato IN (N'Aperta', N'Risposta', N'Ritirata')),
-    Risposta      nvarchar(255)     NULL,
+    Risposta      nvarchar(300)     NULL,   -- il testo dell'opzione scelta: fino a 300 caratteri (decisioni.js)
     Scelta        tinyint           NULL CONSTRAINT CK_Decisioni_Scelta CHECK (Scelta BETWEEN 0 AND 4),
     Nota          nvarchar(1000)    NULL,
     RispostoDa    nvarchar(255)     NULL,
@@ -70,11 +70,14 @@ GO
 --    Scrive una decisione APERTA, con la risposta vuota; la stessa Chiave rilanciata non fa
 --    una seconda riga e restituisce l'ID della prima. I controlli di forma (da 2 a 4 opzioni,
 --    niente codici nella domanda) restano in strumenti/decisioni/Decisioni.psm1.
+--    I testi entrano come nvarchar(max): un parametro piu' corto della colonna TRONCHEREBBE senza
+--    dirlo; cosi' un testo troppo lungo arriva alla colonna e l'INSERT si ferma con l'errore 2628.
+--    Le lunghezze delle colonne le controlla prima anche Decisioni.psm1 ($script:LunghezzeMassime).
 CREATE OR ALTER PROCEDURE decisioni.ScriviDecisione
-    @Chiave uniqueidentifier, @Title nvarchar(255), @Argomento nvarchar(255) = NULL, @Contesto nvarchar(4000) = NULL,
-    @Opzioni nvarchar(4000), @Consigliata tinyint = NULL, @Perche nvarchar(4000) = NULL, @Area nvarchar(255),
-    @ChiDecide nvarchar(255), @Scadenza date = NULL, @Sblocca nvarchar(4000) = NULL, @Riservata bit = 0,
-    @ScrittaDa nvarchar(255) = NULL
+    @Chiave uniqueidentifier, @Title nvarchar(max), @Argomento nvarchar(max) = NULL, @Contesto nvarchar(max) = NULL,
+    @Opzioni nvarchar(max), @Consigliata tinyint = NULL, @Perche nvarchar(max) = NULL, @Area nvarchar(max),
+    @ChiDecide nvarchar(max), @Scadenza date = NULL, @Sblocca nvarchar(max) = NULL, @Riservata bit = 0,
+    @ScrittaDa nvarchar(max) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -86,9 +89,11 @@ BEGIN
     SELECT ID, Stato FROM decisioni.Decisioni WHERE Chiave = @Chiave;
 END;
 GO
---    Ritira una decisione ancora aperta della propria area; non tocca una decisione gia' risposta.
+--    Ritira una decisione ancora aperta dell'area indicata; non tocca una decisione gia' risposta.
+--    L'area la dichiara chi chiama: le aree hanno UNA identita' sola, quindi il database non
+--    distingue un'area dall'altra. Che ogni area ritiri solo le sue e' una regola delle aree.
 CREATE OR ALTER PROCEDURE decisioni.RitiraDecisione
-    @ID int, @Area nvarchar(255)
+    @ID int, @Area nvarchar(max)
 AS
 BEGIN
     SET NOCOUNT ON;

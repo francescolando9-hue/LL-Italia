@@ -47,6 +47,9 @@ import { causaErroreDecisioni, STATI } from './liste-decisioni.js';
 
 export const AZIONI_DECISIONI = ['elenco', 'conta', 'rispondi', 'verifica'];
 export const NOTA_MAX = 1000;
+// Il testo di un'opzione (e quindi di Risposta): al più tanti caratteri (la colonna Risposta
+// del database è lunga almeno così: il collaudo lo confronta col file SQL).
+export const OPZIONE_TESTO_MAX = 300;
 // Il modulo del gestionale (dalla 0.66.7): `moduli` della persona.
 export const MODULO = 'decisioni';
 export const OPZIONI_MIN = 2;
@@ -93,7 +96,7 @@ export function opzioniDi(t) {
     .map((r, i) => {
       const [primo, ...resto] = r.split('|');
       const dopo = resto.join('|').trim().replace(/^se scegli questa\s*:\s*/i, '');
-      return { n: i + 1, testo: testo(primo, 300), seScegli: testo(dopo, 500) };
+      return { n: i + 1, testo: testo(primo, OPZIONE_TESTO_MAX), seScegli: testo(dopo, 500) };
     })
     .filter(o => o.testo);
 }
@@ -127,7 +130,7 @@ export function vistaDecisione(f, idPersona = '') {
     chiusaIl: s === 'Aperta' ? '' : testo(s === 'Risposta' ? (f.RispostoIl || f.Modified) : f.Modified, 30),
     risposta: s === 'Risposta' ? {
       scelta,
-      testo: testo(f.Risposta, 300),
+      testo: testo(f.Risposta, OPZIONE_TESTO_MAX),
       nota: testo(f.Nota, NOTA_MAX),
       da: testo(f.RispostoDa, 120),
       il: testo(f.RispostoIl, 30),

@@ -5,7 +5,8 @@
     sostituito da una funzione che registra la richiesta). Lo lancia funzioni/collaudi/decisioni-database.test.js.
 
     PREVISIONE, scritta prima di girarlo: 8 controlli, tutti OK; esce con 0. Una riga per controllo, «OK» o «NO».
-    Dal 17/12 (file d'accesso, -Configurazione): 15 controlli, tutti OK. I file d'accesso guasti si scrivono in
+    Dal 17/12 (file d'accesso, -Configurazione): 15 controlli, tutti OK. Dopo i rilievi del revisore (testo troppo lungo,
+    ora ISO, frasi degli errori del database, valore non testo nel file d'accesso): 19 controlli, tutti OK. I file d'accesso guasti si scrivono in
     collaudi/materiale/accesso-decisioni (ignorata da git) e si riscrivono a ogni giro.
 #>
 Set-StrictMode -Version Latest
@@ -84,6 +85,7 @@ $casi = [ordered]@{
     'chiave in più'          = @{ Testo = (($giusto + @{ Segreto = 'x' }) | ConvertTo-Json); Frase = 'chiavi non previste: Segreto' }
     'chiave mancante'        = @{ Testo = (@{ IdTenant = $giusto.IdTenant; IdApplicazione = $giusto.IdApplicazione; Server = $giusto.Server } | ConvertTo-Json); Frase = 'mancano: Database' }
     'identificativo guasto'  = @{ Testo = (@{ IdTenant = 'non-un-id'; IdApplicazione = $giusto.IdApplicazione; Server = $giusto.Server; Database = $giusto.Database } | ConvertTo-Json); Frase = 'IdTenant non è un identificativo' }
+    'valore non testo'       = @{ Testo = (@{ IdTenant = $giusto.IdTenant; IdApplicazione = $giusto.IdApplicazione; Server = $giusto.Server; Database = 42 } | ConvertTo-Json); Frase = 'non sono testo fra virgolette: Database' }
 }
 $n = 0
 foreach ($caso in $casi.GetEnumerator()) {
@@ -98,6 +100,30 @@ foreach ($caso in $casi.GetEnumerator()) {
 # 5 quater. Con il file d'esempio e un'impronta che non c'è: legge il file, poi si ferma sul certificato, senza rete.
 $schermo = & pwsh -NoProfile -Command "$base -Configurazione '$esempio' -ImprontaCertificato '0000000000000000000000000000000000000000'" 2>&1 | Out-String
 Test-Punto '-Configurazione letta, certificato assente: si ferma prima della rete' ($LASTEXITCODE -ne 0 -and $schermo -match 'certificato non trovato nel negozio') $schermo.Trim()
+
+# 5 quinquies (dal 17/12, rilievi del revisore). Un testo più lungo della sua colonna si ferma con la frase, mai troncato.
+$lungo = New-CampiDecisione -Domanda 'Si prova la decisione finta?' -Contesto ('c' * 4001) -Opzioni 'Sì', 'No' -Consigliata 1 -Perche 'p' -Area 'Prova' -ChiDecide 'Persona Uno' -ScrittaDa 'Collaudo'
+$messaggio = ''
+try { [void](ConvertTo-ParametriDecisioneDatabase -Campi $lungo -Chiave $chiave) } catch { $messaggio = $_.Exception.Message }
+Test-Punto 'testo troppo lungo: si ferma prima della rete e dice quale' ($messaggio -match 'testo troppo lungo per il database' -and $messaggio -match 'Contesto \(4001 caratteri, al più 4000\)') $messaggio
+
+# 5 sexies. Le ore lette dal database: ISO in UTC con Z, anche su un PC in italiano.
+$prima = [Globalization.CultureInfo]::CurrentCulture
+try {
+    [Globalization.CultureInfo]::CurrentCulture = [Globalization.CultureInfo]::new('it-IT')
+    $letta = ConvertTo-ValoreLetto ([datetime]::new(2026, 12, 10, 9, 0, 0, [DateTimeKind]::Unspecified))
+}
+finally { [Globalization.CultureInfo]::CurrentCulture = $prima }
+Test-Punto 'ora letta dal database: 2026-12-10T09:00:00Z, senza la lingua del PC' ($letta -eq '2026-12-10T09:00:00Z' -and $null -eq (ConvertTo-ValoreLetto ([DBNull]::Value))) $letta
+
+# 5 septies. Un caso, una frase, per gli errori del database: frasi diverse per casi diversi, col numero fra parentesi.
+# Dizionario semplice, non [ordered]: con chiavi intere [ordered] leggerebbe $numeri[2] come posizione, non come chiave.
+$numeri = @{ 18456 = 'accesso'; 916 = 'entrare'; 229 = 'permesso'; 2812 = 'procedura'; 208 = 'tabella'; 2628 = 'più lungo'; 547 = 'rifiutato i dati'; -2 = 'limite di tempo'; 53 = 'non si raggiunge'; 99999 = 'non previsto' }
+$frasi = @{}
+foreach ($n in $numeri.Keys) { $frasi[$n] = Get-FraseErroreDatabaseDecisioni -Numero $n -Messaggio 'messaggio tecnico' -Cosa 'decisioni.ScriviDecisione' }
+$ognuna = @($numeri.Keys | Where-Object { -not ($frasi[$_] -match [regex]::Escape($numeri[$_]) -and $frasi[$_] -match "\(numero $_\: messaggio tecnico\)$") })
+$casiFrasi = @($frasi.Values | ForEach-Object { ($_ -split ' \(numero ')[0] } | Sort-Object -Unique)
+Test-Punto 'errori del database: una frase per caso, numero e messaggio fra parentesi' ($ognuna.Count -eq 0 -and $casiFrasi.Count -eq $numeri.Count) (($ognuna | ForEach-Object { $frasi[$_] }) -join ' | ')
 
 # 6. Limiti finiti verso il database nel modulo.
 $testo = Get-Content -LiteralPath (Join-Path $qui 'Decisioni.psm1') -Raw

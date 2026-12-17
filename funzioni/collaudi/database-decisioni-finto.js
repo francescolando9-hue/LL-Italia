@@ -10,8 +10,9 @@
 //   - le colonne della tabella sono quelle del CREATE TABLE;
 //   - l'UPDATE può toccare solo le colonne del GRANT UPDATE a decisioni_app (altrimenti
 //     errore 230, come SQL Server per una colonna senza permesso);
-//   - il vincolo di coerenza della risposta (CK_Decisioni_Risposta) e gli stati ammessi
-//     sono controllati qui, e il collaudo verifica che il file li dichiari.
+//   - il vincolo di coerenza della risposta (CK_Decisioni_Risposta) e gli stati ammessi si
+//     leggono dal file (dal 17/12, rilievo del revisore: prima erano una seconda copia qui);
+//   - un testo più lungo della sua colonna nvarchar(n) ferma l'UPDATE con l'errore 2628.
 import fs from 'node:fs';
 import { righeIniziali } from './lista-decisioni-finta.js';
 
@@ -54,13 +55,32 @@ export function comeRigheDatabase(righeLista) {
 
 const ERR = (number, messaggio) => Object.assign(new Error(messaggio), { number, code: 'EREQUEST' });
 
-// Il vincolo di coerenza della risposta, come CK_Decisioni_Risposta del file.
-function coerente(r) {
-  const vuote = ['Risposta', 'Scelta', 'Nota', 'RispostoDa', 'RispostoDaId', 'RispostoIl', 'IdEvento'].every(k => r[k] === null);
-  if (r.Stato === 'Aperta') return vuote;
-  if (r.Stato === 'Risposta') return ['Risposta', 'Scelta', 'RispostoDaId', 'RispostoIl', 'IdEvento'].every(k => r[k] !== null);
-  return r.Stato === 'Ritirata';
+// Il vincolo di coerenza della risposta, LETTO dal file (CONSTRAINT CK_Decisioni_Risposta CHECK
+// (…)): un elenco di alternative in OR, ognuna fatta di condizioni in AND della forma
+// «Colonna IS NULL», «Colonna IS NOT NULL», «Colonna = N'testo'». Una forma diversa ferma il
+// finto con un errore, invece di essere ignorata: così cambiare il vincolo nel file cambia il
+// finto, e un vincolo che il finto non sa leggere non passa in silenzio.
+export function vincoloCoerenzaDelFileSql(testo = fs.readFileSync(FILE_SQL, 'utf8')) {
+  const inizio = testo.indexOf('CONSTRAINT CK_Decisioni_Risposta CHECK (');
+  if (inizio < 0) throw new Error('vincolo CK_Decisioni_Risposta non trovato nel file SQL');
+  const corpo = testo.slice(inizio + 'CONSTRAINT CK_Decisioni_Risposta CHECK ('.length, testo.indexOf('\n);', inizio));
+  const alternative = [...corpo.matchAll(/\(([^()]*)\)/g)].map(m => m[1].replace(/\s+/g, ' ').trim());
+  if (alternative.length === 0) throw new Error('vincolo CK_Decisioni_Risposta senza alternative');
+  return alternative.map(a => a.split(/ AND /).map(t => {
+    let m;
+    if ((m = /^(\w+) IS NOT NULL$/.exec(t))) return { colonna: m[1], prova: 'pieno' };
+    if ((m = /^(\w+) IS NULL$/.exec(t))) return { colonna: m[1], prova: 'vuoto' };
+    if ((m = /^(\w+) = N'([^']*)'$/.exec(t))) return { colonna: m[1], prova: 'uguale', valore: m[2] };
+    throw new Error(`condizione del vincolo che il database finto non sa leggere: ${t}`);
+  }));
 }
+// Gli stati ammessi, dal CHECK di Stato nel file.
+export function statiDelFileSql(testo = fs.readFileSync(FILE_SQL, 'utf8')) {
+  const m = /CHECK \(Stato IN \(([^)]*)\)\)/.exec(testo);
+  return m ? [...m[1].matchAll(/N'([^']*)'/g)].map(x => x[1]) : [];
+}
+const vale = (r, t) => (t.prova === 'pieno' ? r[t.colonna] !== null && r[t.colonna] !== undefined
+  : t.prova === 'vuoto' ? r[t.colonna] === null || r[t.colonna] === undefined : r[t.colonna] === t.valore);
 
 export function creaDatabaseDecisioniFinto({
   righe = righeDatabaseIniziali(), testoSql = fs.readFileSync(FILE_SQL, 'utf8'), guasto = null, guastoScrittura = null,
@@ -68,7 +88,11 @@ export function creaDatabaseDecisioniFinto({
 } = {}) {
   const dati = righe.map(r => ({ ...r }));
   const colonne = colonneDelFileSql(testoSql).map(c => c.nome).filter(c => c !== senzaColonna);
+  const lunghezze = Object.fromEntries(colonneDelFileSql(testoSql).map(c => [c.nome, /^nvarchar\((\d+)\)$/.exec(c.tipo)]).filter(([, m]) => m).map(([n, m]) => [n, Number(m[1])]));
   const aggiornabili = new Set(colonneUpdateDelFileSql(testoSql));
+  const vincolo = vincoloCoerenzaDelFileSql(testoSql);
+  const stati = statiDelFileSql(testoSql);
+  const coerente = r => vincolo.some(alt => alt.every(t => vale(r, t)));
   const stato = { richieste: [], update: 0, primaDellUpdate: null };
   const copia = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof Date ? new Date(v) : v]));
   const valore = v => (v && typeof v === 'object' && !(v instanceof Date) && 'tipo' in v ? v.valore : v);
@@ -105,7 +129,10 @@ export function creaDatabaseDecisioniFinto({
         if (espr === 'SYSUTCDATETIME()') nuova[c] = adesso();
         else if (espr.startsWith('@')) { const v = valore(parametri[espr.slice(1)]); nuova[c] = v === undefined ? null : v; } else throw new Error(`assegnazione non prevista: ${c} = ${espr}`);
       }
-      if (!['Aperta', 'Risposta', 'Ritirata'].includes(nuova.Stato)) throw ERR(547, 'CK_Decisioni_Stato');
+      for (const [c] of assegnazioni) {
+        if (typeof nuova[c] === 'string' && lunghezze[c] && nuova[c].length > lunghezze[c]) throw ERR(2628, `String or binary data would be truncated in table 'decisioni.Decisioni', column '${c}'.`);
+      }
+      if (!stati.includes(nuova.Stato)) throw ERR(547, 'CK_Decisioni_Stato');
       if (!coerente(nuova)) throw ERR(547, 'The UPDATE statement conflicted with the CHECK constraint "CK_Decisioni_Risposta".');
       if (nuova.IdEvento !== null && dati.some(x => x !== r && x.IdEvento === nuova.IdEvento)) throw ERR(2601, 'UX_Decisioni_IdEvento');
       Object.assign(r, nuova);

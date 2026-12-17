@@ -68,6 +68,7 @@ export function causaErroreDecisioni(e) {
   if (e && e.casoDatabase === 'lettura_negata') return 'lettura_negata';
   if (e && e.casoDatabase === 'scrittura_negata') return 'scrittura_negata';
   if (e && e.casoDatabase === 'tabella_non_trovata') return 'tabella_non_trovata';
+  if (e && e.casoDatabase === 'scrittura_rifiutata') return 'scrittura_rifiutata';
   if (e && e.casoDatabase === 'dato_non_disponibile') return 'dato_non_disponibile';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return e.scrittura ? 'scrittura_negata' : 'lettura_negata';
@@ -205,12 +206,19 @@ export const TABELLA_DECISIONI = 'decisioni.Decisioni';
 // I numeri di SQL Server per il permesso negato (come per i giri): 229/230 su oggetto o
 // colonna, 262 nel database, 916 database non accessibile; 18456 accesso non riuscito.
 const NUMERI_PERMESSO = new Set([229, 230, 262, 916, 18456]);
+// La scrittura che il database rifiuta per il dato, non per la rete: ripeterla dà lo stesso
+// rifiuto (2628 e 8152 testo troppo lungo, 547 vincolo, 2601 e 2627 valore unico già
+// presente, 515 valore obbligatorio mancante). Non è «riprova»: è un guasto da correggere.
+const NUMERI_RIFIUTO_SCRITTURA = new Set([2628, 8152, 547, 2601, 2627, 515]);
 export function casoErroreDatabaseDecisioni(e, { scrittura = false } = {}) {
   if (e && e.configurazioneMancante) return 'database_non_configurato';
   if (e && (e.code === 'ELOGIN' || NUMERI_PERMESSO.has(e.number))) return scrittura ? 'scrittura_negata' : 'lettura_negata';
   if (e && e.number === 208) return 'tabella_non_trovata';
+  if (scrittura && e && NUMERI_RIFIUTO_SCRITTURA.has(e.number)) return 'scrittura_rifiutata';
   return 'dato_non_disponibile';
 }
+// Gli ID della tabella sono `int`: un numero fuori misura non può essere una decisione.
+export const ID_MASSIMO_DATABASE = 2147483647;
 
 // Le ore escono nella forma di SharePoint, al secondo («2026-12-01T08:00:00Z»): le righe
 // sono identiche a quelle della lista (il collaudo lo confronta).
@@ -241,8 +249,10 @@ const TIPI_RISPOSTA = {
   RispostoDa: 'NVarChar', RispostoDaId: 'NVarChar', RispostoIl: 'DateTime2', IdEvento: 'NVarChar',
 };
 
-export function creaDatabaseDecisioni({ interroga, tabella = TABELLA_DECISIONI }) {
+export function creaDatabaseDecisioni({ interroga, tabella = TABELLA_DECISIONI, ora = () => Date.now() }) {
   const [schema, nomeTabella] = tabella.split('.');
+  // Come per la lista: le colonne si rileggono ogni 10 minuti, non a ogni richiesta.
+  let campiLetti = null;
 
   async function esegui(testo, parametri, { scrittura = false } = {}) {
     try {
@@ -259,13 +269,16 @@ export function creaDatabaseDecisioni({ interroga, tabella = TABELLA_DECISIONI }
   const leggi = async (testo, parametri) => (await esegui(testo, parametri)).righe || [];
 
   async function controllaCampi() {
-    const righe = await leggi(
-      'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @tabella',
-      { schema, tabella: nomeTabella },
-    );
-    const presenti = new Set(righe.map(x => x.COLUMN_NAME));
-    const mancanti = CAMPI.filter(x => !presenti.has(x));
+    if (!campiLetti || ora() - campiLetti.quando > RILETTURA_CAMPI_MS) {
+      const righe = await leggi(
+        'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @tabella',
+        { schema, tabella: nomeTabella },
+      );
+      campiLetti = { quando: ora(), presenti: new Set(righe.map(x => x.COLUMN_NAME)) };
+    }
+    const mancanti = CAMPI.filter(x => !campiLetti.presenti.has(x));
     if (mancanti.length > 0) {
+      campiLetti = null;
       const e = new Error(`colonne mancanti in ${tabella}: ${mancanti.join(', ')}`);
       e.campiMancanti = mancanti;
       e.lista = 'decisioni';
@@ -287,6 +300,8 @@ export function creaDatabaseDecisioni({ interroga, tabella = TABELLA_DECISIONI }
     aperte: () => elenco("Stato = N'Aperta'", MASSIMI.aperte),
     chiuse: () => elenco("Stato <> N'Aperta'", MASSIMI.chiuse),
     una: async id => {
+      const n = Number(id);
+      if (!Number.isSafeInteger(n) || n < 1 || n > ID_MASSIMO_DATABASE) return null;
       await controllaCampi();
       const righe = await leggi(`SELECT ${CAMPI.join(', ')} FROM ${schema}.${nomeTabella} WHERE ID = @ID`, { ID: { tipo: 'Int', valore: Number(id) } });
       return righe.length ? { ...rigaDaDatabase(righe[0]), etag: '' } : null;

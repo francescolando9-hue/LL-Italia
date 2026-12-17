@@ -37,7 +37,8 @@ import { fileURLToPath } from 'node:url';
 import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni, archivioDecisioniDa, COLONNE, SCRITTE, CAMPI, TABELLA_DECISIONI, rigaDaDatabase } from '../src/liste-decisioni.js';
 import { creaAccessoSql, TIPI_AMMESSI } from '../src/dati-sql.js';
 import { creaListaDecisioniFinta } from './lista-decisioni-finta.js';
-import { creaDatabaseDecisioniFinto, colonneDelFileSql, colonneUpdateDelFileSql, FILE_SQL } from './database-decisioni-finto.js';
+import { creaDatabaseDecisioniFinto, colonneDelFileSql, colonneUpdateDelFileSql, vincoloCoerenzaDelFileSql, statiDelFileSql, FILE_SQL } from './database-decisioni-finto.js';
+import { NOTA_MAX, OPZIONE_TESTO_MAX } from '../src/decisioni.js';
 import { ambienteDecisioni, OROLOGIO } from './ambiente-decisioni.js';
 
 const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
@@ -158,6 +159,79 @@ test('database: un esito per caso, nessun testo tecnico nella risposta', async (
   assert.deepEqual((await assente.chiedi(assente.U1, 'conta')).corpo, { esito: 'ok', daPrendere: 0, vede: false, lista: false });
 });
 
+// Dal 17/12, rilievi del revisore: la scrittura che il database rifiuta per il dato non è
+// «riprova»; un ID fuori dalla misura di `int` è una decisione che non c'è, come per la lista.
+test('database: scrittura rifiutata per il dato → 502 scrittura_rifiutata; ID fuori misura → 404', async () => {
+  const conErrore = (messaggio, campi = {}) => Object.assign(new Error(messaggio), campi);
+  for (const numero of [2628, 8152, 547, 2601, 2627, 515]) {
+    const db = creaDatabaseDecisioniFinto({ guastoScrittura: conErrore('rifiuto del dato', { number: numero }) });
+    const w = await ambienteDecisioni(daDatabase(db));
+    const s = await w.chiedi(w.U1, 'rispondi', { id: 2, scelta: 1, idEvento: uuid() });
+    assert.deepEqual([s.stato, s.corpo.esito], [502, 'scrittura_rifiutata'], `numero ${numero}`);
+    assert.ok(!/rifiuto del dato/.test(JSON.stringify(s.corpo)));
+  }
+  // Lo stesso numero in LETTURA non è un rifiuto della scrittura: resta il caso passeggero.
+  const lettura = await ambienteDecisioni(daDatabase(creaDatabaseDecisioniFinto({ guasto: conErrore('x', { number: 547 }) })));
+  assert.equal((await lettura.chiedi(lettura.U1, 'elenco')).corpo.esito, 'dato_non_disponibile');
+  // Il finto stesso rifiuta un testo più lungo della colonna (2628), come il database.
+  const db = creaDatabaseDecisioniFinto();
+  await assert.rejects(db.interroga("UPDATE decisioni.Decisioni SET Nota = @Nota WHERE ID = @ID AND Stato = N'Aperta'", { Nota: 'x'.repeat(1001), ID: { tipo: 'Int', valore: 2 } }), e => e.number === 2628);
+  // ID oltre 2^31-1: nessuna query, 404 come la lista.
+  const grande = creaDatabaseDecisioniFinto();
+  const g = await ambienteDecisioni(daDatabase(grande));
+  const r = await g.chiedi(g.U1, 'rispondi', { id: 2147483648, scelta: 1, idEvento: uuid() });
+  assert.deepEqual([r.stato, r.corpo.esito], [404, 'decisione_non_trovata']);
+  assert.equal(grande.stato.richieste.filter(x => /WHERE ID = @ID/.test(x.testo)).length, 0);
+});
+
+test('il vincolo di coerenza del finto è quello del file: tre alternative, IdEvento obbligatorio con la risposta', async () => {
+  const sql = fs.readFileSync(FILE_SQL, 'utf8');
+  const v = vincoloCoerenzaDelFileSql(sql);
+  assert.equal(v.length, 3);
+  assert.deepEqual(statiDelFileSql(sql), ['Aperta', 'Risposta', 'Ritirata']);
+  // Una risposta completa salvo IdEvento non entra: lo dice il file, e il finto lo legge da lì.
+  const db = creaDatabaseDecisioniFinto();
+  const set = "UPDATE decisioni.Decisioni SET Stato = @Stato, Risposta = @Risposta, Scelta = @Scelta, RispostoDaId = @RispostoDaId, RispostoIl = @RispostoIl, IdEvento = @IdEvento WHERE ID = @ID AND Stato = N'Aperta'";
+  const p = { Stato: 'Risposta', Risposta: 'Sì', Scelta: { tipo: 'TinyInt', valore: 1 }, RispostoDaId: 'persona-uno', RispostoIl: { tipo: 'DateTime2', valore: new Date() }, ID: { tipo: 'Int', valore: 2 } };
+  await assert.rejects(db.interroga(set, { ...p, IdEvento: null }), e => e.number === 547);
+  assert.equal((await db.interroga(set, { ...p, IdEvento: uuid() })).righeToccate, 1);
+  // Una condizione che il finto non sa leggere lo ferma, invece di passare in silenzio.
+  assert.throws(() => vincoloCoerenzaDelFileSql(sql.replace('AND IdEvento IS NOT NULL', 'AND LEN(IdEvento) = 36')), /non sa leggere/);
+});
+
+test('le lunghezze: ciò che scrivono l\'app e le aree ci sta nelle colonne del file SQL', () => {
+  const sql = fs.readFileSync(FILE_SQL, 'utf8');
+  const lung = Object.fromEntries(colonneDelFileSql(sql).map(c => [c.nome, /^nvarchar\((\d+)\)$/.exec(c.tipo)]).filter(([, m]) => m).map(([n, m]) => [n, Number(m[1])]));
+  // Lato app: il testo di un'opzione va in Risposta, la nota in Nota, l'idEvento (uuid) in IdEvento.
+  assert.ok(lung.Risposta >= OPZIONE_TESTO_MAX, `Risposta ${lung.Risposta} < ${OPZIONE_TESTO_MAX}`);
+  assert.ok(lung.Nota >= NOTA_MAX, `Nota ${lung.Nota} < ${NOTA_MAX}`);
+  assert.ok(lung.IdEvento >= 36);
+  // Lato aree: $script:LunghezzeMassime di Decisioni.psm1 = le lunghezze delle colonne.
+  const psm = fs.readFileSync(new URL('../../strumenti/decisioni/Decisioni.psm1', import.meta.url), 'utf8');
+  const blocco = psm.slice(psm.indexOf('$script:LunghezzeMassime = [ordered]@{'), psm.indexOf('\n}', psm.indexOf('$script:LunghezzeMassime = [ordered]@{')));
+  const daPs = Object.fromEntries([...blocco.matchAll(/(\w+) = (\d+)/g)].map(m => [m[1], Number(m[2])]));
+  assert.equal(Object.keys(daPs).length, 9);
+  for (const [n, l] of Object.entries(daPs)) assert.equal(l, lung[n], n);
+  // Le procedure ricevono i testi come nvarchar(max): un parametro più corto troncherebbe senza dirlo.
+  for (const nome of ['ScriviDecisione', 'RitiraDecisione']) {
+    const i = sql.indexOf(`CREATE OR ALTER PROCEDURE decisioni.${nome}`);
+    const intestazione = sql.slice(i, sql.indexOf('\nAS\n', i));
+    assert.ok(!/nvarchar\(\d+\)/.test(intestazione), `${nome}: ${intestazione}`);
+  }
+});
+
+test('database: le colonne si rileggono ogni 10 minuti, non a ogni richiesta', async () => {
+  let adesso = Date.parse('2026-12-10T09:00:00Z');
+  const db = creaDatabaseDecisioniFinto();
+  const liste = creaDatabaseDecisioni({ interroga: db.interroga, ora: () => adesso });
+  const colonne = () => db.stato.richieste.filter(x => /INFORMATION_SCHEMA/.test(x.testo)).length;
+  await liste.aperte(); await liste.chiuse(); await liste.una(2);
+  assert.equal(colonne(), 1);
+  adesso += 10 * 60 * 1000 + 1;
+  await liste.aperte();
+  assert.equal(colonne(), 2);
+});
+
 test('colonna tolta dalla tabella: 502 campi_mancanti che la nomina', async () => {
   const { chiedi, U1 } = await ambienteDecisioni(daDatabase(creaDatabaseDecisioniFinto({ senzaColonna: 'ChiDecide' })));
   const r = await chiedi(U1, 'elenco');
@@ -251,7 +325,7 @@ test('PowerShell delle aree: token col certificato finto, parametri, -Archivio o
   const script = fileURLToPath(new URL('../../strumenti/decisioni/CollaudoDecisioniDatabase.ps1', import.meta.url));
   const r = spawnSync('pwsh', ['-NoProfile', '-File', script], { encoding: 'utf8', timeout: 120000 });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  assert.equal((r.stdout.match(/^OK /gm) || []).length, 15, r.stdout);
+  assert.equal((r.stdout.match(/^OK /gm) || []).length, 19, r.stdout);
   assert.equal((r.stdout.match(/^NO /gm) || []).length, 0, r.stdout);
 });
 

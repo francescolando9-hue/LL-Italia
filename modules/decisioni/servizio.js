@@ -53,11 +53,13 @@ export const FRASI = {
   lista_non_trovata: 'L\'elenco delle decisioni non si trova: avvisa Francesco.',
   campi_mancanti: 'L\'elenco delle decisioni è cambiato e non si legge più: avvisa Francesco.',
   soglia: 'L\'elenco delle decisioni è troppo lungo per essere letto tutto: avvisa Francesco.',
-  // Dalla 0.68.0, con le decisioni sul database: stesse frasi della lista per lo
-  // stesso effetto; il caso tecnico resta fra parentesi (nascondiTecnico).
+  // Dalla 0.68.0, con le decisioni sul database: per il guasto passeggero la stessa frase
+  // della lista (stesso effetto: si riprova); per i guasti da correggere una frase propria,
+  // che non si confonde con quella della chiave o della lista.
   dato_non_disponibile: FRASE_ELENCO_NON_AGGIORNATO,
-  database_non_configurato: 'Le decisioni non sono configurate bene: avvisa Francesco.',
-  tabella_non_trovata: 'L\'elenco delle decisioni non si trova: avvisa Francesco.',
+  database_non_configurato: 'Il collegamento delle decisioni al database non è impostato: avvisa Francesco.',
+  tabella_non_trovata: 'Le decisioni non si trovano nel database: avvisa Francesco.',
+  scrittura_rifiutata: 'Il database ha rifiutato la risposta, che non è stata registrata: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 // Una risposta che non è arrivata (rete): testo del Designer, con «Riprova».
