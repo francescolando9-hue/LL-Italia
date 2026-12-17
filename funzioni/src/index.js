@@ -37,7 +37,7 @@ import { creaListeMagazzino } from './liste-magazzino.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
 import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
-import { creaListeDecisioni } from './liste-decisioni.js';
+import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni } from './liste-decisioni.js';
 import { creaGiri } from './giri.js';
 import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
@@ -446,34 +446,43 @@ app.http('sal', {
 // Impostazione facoltativa DECISIONI_LISTE: `esercizio` per la lista vera; senza,
 // la gemella «DecisioniProva» (la vera si accende solo col sì di Francesco).
 // Il filtro per persona lo fa src/decisioni.js: a ognuno solo le sue.
+// Dalla 0.68.0: DECISIONI_ARCHIVIO=database legge le decisioni e scrive le risposte in
+// `decisioni.Decisioni` (src/dati-sql.js, token dell'identità gestita, ruolo
+// decisioni_app); assente o `lista` = la lista, come prima. Una casa sola.
 let decisioniFunzione = null;
 function decisioniVere() {
   if (!decisioniFunzione) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
-    const liste = creaListeDecisioni({
-      sito,
-      modalita: process.env.DECISIONI_LISTE || 'prova',
-      chiama: async (indirizzo, { metodo = 'GET', corpo, intestazioni = {} } = {}) => {
-        const token = await tokenSharePoint(sito);
-        const r = await fetch(indirizzo, {
-          method: metodo,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/json;odata=nometadata',
-            ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
-            ...intestazioni,
-          },
-          body: corpo === undefined ? undefined : JSON.stringify(corpo),
-        });
-        if (!r.ok) {
-          const testo = (await r.text().catch(() => '')).slice(0, 300);
-          const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
-          e.stato = r.status;
-          throw e;
-        }
-        const testo = await r.text();
-        return testo ? JSON.parse(testo) : null;
-      },
+    const liste = creaArchivioDecisioni({
+      archivio: process.env.DECISIONI_ARCHIVIO,
+      database: () => creaDatabaseDecisioni({
+        interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }),
+      }),
+      lista: () => creaListeDecisioni({
+        sito,
+        modalita: process.env.DECISIONI_LISTE || 'prova',
+        chiama: async (indirizzo, { metodo = 'GET', corpo, intestazioni = {} } = {}) => {
+          const token = await tokenSharePoint(sito);
+          const r = await fetch(indirizzo, {
+            method: metodo,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/json;odata=nometadata',
+              ...(corpo !== undefined ? { 'Content-Type': 'application/json;odata=nometadata' } : {}),
+              ...intestazioni,
+            },
+            body: corpo === undefined ? undefined : JSON.stringify(corpo),
+          });
+          if (!r.ok) {
+            const testo = (await r.text().catch(() => '')).slice(0, 300);
+            const e = new Error(`SharePoint ${metodo} ${r.status} ${testo}`);
+            e.stato = r.status;
+            throw e;
+          }
+          const testo = await r.text();
+          return testo ? JSON.parse(testo) : null;
+        },
+      }),
     });
     decisioniFunzione = creaDecisioni({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
   }

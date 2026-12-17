@@ -8,7 +8,13 @@
     Lato funzioni la stessa definizione sta in funzioni/src/liste-decisioni.js: il collaudo delle funzioni
     (funzioni/collaudi/decisioni.test.js) confronta le due, e una differenza lo fa fallire.
 
-    Qui solo funzioni pure: nessuna chiamata a Graph. Chi scrive la riga usa il proprio accesso (quello del giro dell'area).
+    Qui nessuna chiamata a Graph. Chi scrive la riga nella lista usa il proprio accesso (quello del giro dell'area).
+
+    Dalla 0.68.0 (passo P2 del piano dei dati) le decisioni possono stare nel database (tabella decisioni.Decisioni,
+    file funzioni/strumenti/DecisioniDatabase.sql). Un'area scrive SOLO con le due procedure del database
+    (decisioni.ScriviDecisione, decisioni.RitiraDecisione) e legge le risposte; il token si prende col certificato
+    dell'identità che il database conosce (Get-TokenDatabase di funzioni/strumenti/GiriEsiti.psm1, non copiato qui).
+    L'unico punto di questo modulo che arriva alla rete del database è Invoke-DatabaseDecisioni.
 #>
 
 Set-StrictMode -Version Latest
@@ -152,4 +158,176 @@ function Get-RispostaDecisione {
     }
 }
 
-Export-ModuleMember -Function Get-ColonneDecisioni, Get-NomiListeDecisioni, ConvertTo-ColonnaGraphDecisioni, ConvertTo-IdPersona, New-CampiDecisione, Get-RispostaDecisione
+# --- Il database (dalla 0.68.0) --------------------------------------------------------------------------------
+
+# I parametri della procedura decisioni.ScriviDecisione, col tipo del database (stessi nomi del file SQL: il collaudo
+# delle funzioni li confronta con la procedura, e una differenza lo fa fallire).
+$script:ParametriScrivi = [ordered]@{
+    Chiave = 'UniqueIdentifier'; Title = 'NVarChar'; Argomento = 'NVarChar'; Contesto = 'NVarChar'; Opzioni = 'NVarChar'
+    Consigliata = 'TinyInt'; Perche = 'NVarChar'; Area = 'NVarChar'; ChiDecide = 'NVarChar'; Scadenza = 'Date'
+    Sblocca = 'NVarChar'; Riservata = 'Bit'; ScrittaDa = 'NVarChar'
+}
+
+# Quanti caratteri ci stanno in ogni colonna di testo della tabella (le stesse lunghezze del CREATE TABLE del file SQL:
+# il collaudo delle funzioni le confronta, e una differenza lo fa fallire). Un testo più lungo si ferma qui, con la sua
+# frase, prima della rete: nel database non entrerebbe (errore 2628), e mai troncato senza dirlo.
+$script:LunghezzeMassime = [ordered]@{
+    Title = 255; Argomento = 255; Contesto = 4000; Opzioni = 4000; Perche = 4000; Area = 255; ChiDecide = 255; Sblocca = 4000; ScrittaDa = 255
+}
+
+function ConvertTo-ParametriDecisioneDatabase {
+    <#
+        Dai campi di New-CampiDecisione ai parametri della procedura decisioni.ScriviDecisione: un elenco di
+        oggetti { Nome; Tipo; Valore }, nell'ordine della procedura. -Chiave rende la scrittura rieseguibile:
+        la stessa chiave rilanciata non fa una seconda riga. Un testo più lungo della sua colonna si ferma con
+        la frase che lo dice. Funzione pura.
+    #>
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Campi, [Parameter(Mandatory)] [guid] $Chiave)
+    $lunghi = @(foreach ($nome in $script:LunghezzeMassime.Keys) {
+            if ($Campi.Contains($nome) -and $null -ne $Campi[$nome] -and ([string]$Campi[$nome]).Length -gt $script:LunghezzeMassime[$nome]) {
+                "$nome ($(([string]$Campi[$nome]).Length) caratteri, al più $($script:LunghezzeMassime[$nome]))"
+            }
+        })
+    if ($lunghi.Count -gt 0) { throw "testo troppo lungo per il database, la decisione non è stata scritta: $($lunghi -join '; ')" }
+    $fuori = foreach ($nome in $script:ParametriScrivi.Keys) {
+        $valore = if ($nome -eq 'Chiave') { $Chiave } elseif ($Campi.Contains($nome)) { $Campi[$nome] } else { $null }
+        if ($nome -eq 'Scadenza' -and $null -ne $valore) { $valore = [datetime]::ParseExact([string]$valore, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+        [pscustomobject]@{ Nome = $nome; Tipo = $script:ParametriScrivi[$nome]; Valore = $valore }
+    }
+    return @($fuori)
+}
+
+function ConvertTo-ValoreLetto {
+    <#
+        Un valore letto dal database, nella forma che le aree registrano: le date e ore (il database le tiene in UTC,
+        SqlClient le dà senza fuso) come «2026-12-10T09:00:00Z», la stessa forma della lista; DBNull come $null.
+        Indipendente dalla lingua del PC. Funzione pura.
+    #>
+    param([AllowNull()] $Valore)
+    if ($null -eq $Valore -or $Valore -is [DBNull]) { return $null }
+    if ($Valore -is [datetime]) { return $Valore.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture) }
+    return $Valore
+}
+
+# Un caso, una frase: i numeri di SQL Server che lo strumento delle aree può incontrare.
+$script:NumeriRete = @(-1, 2, 40, 53, 64, 121, 233, 10053, 10054, 10060, 10061, 11001, 40613)
+function Get-FraseErroreDatabaseDecisioni {
+    <#
+        La frase per un errore del database, dal numero di SqlException. In testa il caso in italiano, fra parentesi il
+        numero e il messaggio tecnico. -Cosa è la procedura o la lettura che si stava facendo. Funzione pura.
+    #>
+    param([Parameter(Mandatory)] [int] $Numero, [string] $Messaggio = '', [string] $Cosa = '')
+    $caso = switch ($Numero) {
+        18456 { "il database ha rifiutato l'accesso dell'identità: va creata fra gli utenti del database (file dei membri)"; break }
+        916 { "l'identità non può entrare nel database delle decisioni"; break }
+        { $_ -in 229, 230, 262 } { "l'identità non ha il permesso per $($Cosa): va messa nel ruolo decisioni_aree"; break }
+        2812 { "la procedura $Cosa non c'è nel database: va lanciato DecisioniDatabase.sql"; break }
+        208 { "la tabella delle decisioni non c'è nel database: va lanciato DecisioniDatabase.sql"; break }
+        { $_ -in 2628, 8152 } { "un testo è più lungo di quanto il database accetti: la decisione non è stata scritta"; break }
+        { $_ -in 547, 515, 2601, 2627 } { "il database ha rifiutato i dati della decisione, che non è stata scritta"; break }
+        -2 { "il database non ha risposto entro il limite di tempo"; break }
+        { $_ -in $script:NumeriRete } { "il database non si raggiunge (rete, nome del server o regole d'accesso)"; break }
+        default { "errore del database non previsto" }
+    }
+    return "$caso (numero $Numero$(if ($Messaggio) { ": $Messaggio" }))"
+}
+
+function Invoke-DatabaseDecisioni {
+    <#
+        UNICO punto del modulo che arriva alla rete del database: apre la connessione col token, esegue una delle
+        due procedure delle aree o la lettura delle risposte, chiude. Limiti finiti e scritti: 15 s la connessione,
+        30 s il comando (per SqlClient 0 vorrebbe dire senza limite). Restituisce le righe lette.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [ValidateSet('decisioni.ScriviDecisione', 'decisioni.RitiraDecisione', 'LeggiRisposte')] [string] $Cosa,
+        [object[]] $Parametri = @()
+    )
+    $cs = "Server=tcp:$Server,1433;Database=$Database;Encrypt=True;TrustServerCertificate=False;Connection Timeout=15"
+    $conn = New-Object System.Data.SqlClient.SqlConnection $cs
+    $conn.AccessToken = $Token
+    try {
+        $conn.Open()
+        $cmd = $conn.CreateCommand(); $cmd.CommandTimeout = 30
+        if ($Cosa -eq 'LeggiRisposte') {
+            $cmd.CommandText = "SELECT ID, Title, Area, Stato, Risposta, Scelta, Nota, RispostoDa, RispostoIl FROM decisioni.Decisioni WHERE Area = @Area AND Stato <> N'Aperta' ORDER BY ID DESC"
+        }
+        else { $cmd.CommandType = [System.Data.CommandType]::StoredProcedure; $cmd.CommandText = $Cosa }
+        foreach ($p in $Parametri) {
+            $par = $cmd.Parameters.Add("@$($p.Nome)", [System.Data.SqlDbType]$p.Tipo)
+            $par.Value = if ($null -eq $p.Valore) { [DBNull]::Value } else { $p.Valore }
+        }
+        $tabella = New-Object System.Data.DataTable
+        $lettore = $cmd.ExecuteReader(); $tabella.Load($lettore); $lettore.Close()
+        return @($tabella.Rows | ForEach-Object { $riga = $_; $o = [ordered]@{}; foreach ($c in $tabella.Columns) { $o[$c.ColumnName] = ConvertTo-ValoreLetto $riga[$c] }; [pscustomobject]$o })
+    }
+    catch [System.Data.SqlClient.SqlException] {
+        throw (Get-FraseErroreDatabaseDecisioni -Numero $_.Exception.Number -Messaggio $_.Exception.Message -Cosa $Cosa)
+    }
+    finally { $conn.Dispose() }
+}
+
+function Add-DecisioneDatabase {
+    <# Scrive una decisione aperta con la procedura del database; restituisce l'ID (lo stesso, se la chiave c'era già). #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Campi, [Parameter(Mandatory)] [guid] $Chiave
+    )
+    $righe = @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'decisioni.ScriviDecisione' `
+            -Parametri (ConvertTo-ParametriDecisioneDatabase -Campi $Campi -Chiave $Chiave))
+    if ($righe.Count -ne 1) { throw "la procedura di scrittura ha restituito $($righe.Count) righe invece di una" }
+    return [int]$righe[0].ID
+}
+
+function Set-DecisioneRitirata {
+    <# Ritira una decisione ancora aperta dell'area indicata (il database non distingue le aree: passare sempre la
+       propria). Restituisce $true se l'ha ritirata, $false se non era aperta. #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [int] $ID, [Parameter(Mandatory)] [string] $Area
+    )
+    $righe = @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'decisioni.RitiraDecisione' -Parametri @(
+            [pscustomobject]@{ Nome = 'ID'; Tipo = 'Int'; Valore = $ID }, [pscustomobject]@{ Nome = 'Area'; Tipo = 'NVarChar'; Valore = $Area.Trim() }))
+    return ($righe.Count -eq 1 -and [int]$righe[0].Ritirate -eq 1)
+}
+
+function Get-RisposteDecisioniDatabase {
+    <# Le decisioni chiuse dell'area (risposte e ritirate), dalle più recenti; le risposte si leggono con Get-RispostaDecisione. #>
+    param(
+        [Parameter(Mandatory)] [string] $Server, [Parameter(Mandatory)] [string] $Database, [Parameter(Mandatory)] [string] $Token,
+        [Parameter(Mandatory)] [string] $Area
+    )
+    return @(Invoke-DatabaseDecisioni -Server $Server -Database $Database -Token $Token -Cosa 'LeggiRisposte' -Parametri @(
+            [pscustomobject]@{ Nome = 'Area'; Tipo = 'NVarChar'; Valore = $Area.Trim() }))
+}
+
+$script:ChiaviAccesso = @('IdTenant', 'IdApplicazione', 'Server', 'Database')
+
+function Read-AccessoDecisioniDatabase {
+    <#
+        Il file d'accesso al database delle Decisioni: un JSON con IdTenant, IdApplicazione, Server e Database, e
+        nient'altro (nessun segreto: il segreto è la chiave privata del certificato, che non esce dal negozio).
+        Il file vive sul server, col nome fisso; nel repository c'è solo la forma, con valori finti
+        (DecisioniAccessoEsempio.json, accanto a questo modulo). Un caso, una frase.
+    #>
+    param([Parameter(Mandatory)] [string] $Percorso)
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file d'accesso del database non trovato: $Percorso" }
+    try { $dati = Get-Content -LiteralPath $Percorso -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable }
+    catch { throw "il file d'accesso del database non è un JSON valido ($($_.Exception.Message))" }
+    if ($dati -isnot [System.Collections.IDictionary]) { throw "il file d'accesso del database deve essere un oggetto con $($script:ChiaviAccesso -join ', ')" }
+    $inPiu = @($dati.Keys | Where-Object { $_ -cnotin $script:ChiaviAccesso } | Sort-Object)
+    if ($inPiu.Count -gt 0) { throw "nel file d'accesso del database ci sono chiavi non previste: $($inPiu -join ', ') (porta solo $($script:ChiaviAccesso -join ', '), nessun segreto)" }
+    $mancano = @($script:ChiaviAccesso | Where-Object { -not $dati.Contains($_) -or $null -eq $dati[$_] -or ($dati[$_] -is [string] -and [string]::IsNullOrWhiteSpace($dati[$_])) })
+    if ($mancano.Count -gt 0) { throw "nel file d'accesso del database mancano: $($mancano -join ', ')" }
+    $nonTesto = @($script:ChiaviAccesso | Where-Object { $dati[$_] -isnot [string] })
+    if ($nonTesto.Count -gt 0) { throw "nel file d'accesso del database questi valori non sono testo fra virgolette: $($nonTesto -join ', ')" }
+    foreach ($k in 'IdTenant', 'IdApplicazione') {
+        $g = [guid]::Empty
+        if (-not [guid]::TryParse($dati[$k], [ref]$g)) { throw "nel file d'accesso del database $k non è un identificativo nella forma 00000000-0000-0000-0000-000000000000" }
+    }
+    return [pscustomobject]@{ IdTenant = $dati.IdTenant.Trim(); IdApplicazione = $dati.IdApplicazione.Trim(); Server = $dati.Server.Trim(); Database = $dati.Database.Trim() }
+}
+
+Export-ModuleMember -Function Get-ColonneDecisioni, Get-NomiListeDecisioni, ConvertTo-ColonnaGraphDecisioni, ConvertTo-IdPersona, New-CampiDecisione, Get-RispostaDecisione, `
+    ConvertTo-ParametriDecisioneDatabase, Invoke-DatabaseDecisioni, Add-DecisioneDatabase, Set-DecisioneRitirata, Get-RisposteDecisioniDatabase, `
+    Read-AccessoDecisioniDatabase, ConvertTo-ValoreLetto, Get-FraseErroreDatabaseDecisioni

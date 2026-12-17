@@ -7,8 +7,9 @@
 //
 // Identità: quella gestita della Function App (stesso IDENTITY_ENDPOINT delle
 // liste), con ambito `https://database.windows.net/`. Nessuna password, nessun
-// segreto nelle impostazioni. Il database la riconosce come utente col ruolo
-// `giri_lettura` (SELECT su giri.Esiti, niente altro).
+// segreto nelle impostazioni. Il database la riconosce come utente coi ruoli
+// `giri_lettura` (SELECT su giri.Esiti) e, dalla 0.68.0, `decisioni_app` (SELECT su
+// decisioni.Decisioni e UPDATE delle sole colonne della risposta), niente altro.
 //
 // Impostazioni dell'app, senza segreti:
 //   GIRI_ARCHIVIO   database | lista   (assente = lista, come prima della 0.67.0)
@@ -36,8 +37,15 @@ export async function tokenDatabase(env = process.env, richiedi = fetch) {
 }
 
 const TIPI = { schema: 'NVarChar', tabella: 'NVarChar' };
+// Dalla 0.68.0 (Decisioni): un parametro può dichiarare il suo tipo, { tipo, valore },
+// solo fra questi. Un parametro scritto come valore semplice resta testo (NVarChar),
+// com'era per i giri. Un tipo fuori elenco è un errore di chi chiama, prima di collegarsi.
+export const TIPI_AMMESSI = ['NVarChar', 'Int', 'TinyInt', 'Bit', 'Date', 'DateTime2'];
+const tipizzato = v => Boolean(v) && typeof v === 'object' && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, 'tipo');
 
-// Restituisce `interroga(testo, parametri) -> { righe }` sul server e database dati.
+// Restituisce `interroga(testo, parametri) -> { righe, righeToccate }` sul server e
+// database dati. `righeToccate` è il numero di righe che un UPDATE o un INSERT ha
+// toccato (dalla 0.68.0; per una SELECT è il numero di righe lette).
 // `caricaClient` si può sostituire (prove); `token` dà il token d'accesso.
 export function creaAccessoSql({
   server, database, token = () => tokenDatabase(), caricaClient = () => import('tedious'), scadenzaMs = 15000,
@@ -46,6 +54,9 @@ export function creaAccessoSql({
     return async () => { throw Object.assign(new Error('DATI_SQL_SERVER o DATI_SQL_DB non impostati'), { configurazioneMancante: true }); };
   }
   return async function interroga(testo, parametri = {}) {
+    for (const [nome, valore] of Object.entries(parametri)) {
+      if (tipizzato(valore) && !TIPI_AMMESSI.includes(valore.tipo)) throw new Error(`tipo di parametro non ammesso: ${nome} ${valore.tipo}`);
+    }
     const tedious = await caricaClient();
     const { Connection, Request, TYPES } = tedious.default || tedious;
     const accessToken = await token();
@@ -71,8 +82,11 @@ export function creaAccessoSql({
       });
       conn.on('connect', errore => {
         if (errore) return chiudi(errore);
-        const richiesta = new Request(testo, e => (e ? chiudi(e) : chiudi(null, { righe })));
-        for (const [nome, valore] of Object.entries(parametri)) richiesta.addParameter(nome, TYPES[TIPI[nome] || 'NVarChar'], valore);
+        const richiesta = new Request(testo, (e, quante) => (e ? chiudi(e) : chiudi(null, { righe, righeToccate: Number.isInteger(quante) ? quante : null })));
+        for (const [nome, valore] of Object.entries(parametri)) {
+          if (tipizzato(valore)) richiesta.addParameter(nome, TYPES[valore.tipo], valore.valore === undefined ? null : valore.valore);
+          else richiesta.addParameter(nome, TYPES[TIPI[nome] || 'NVarChar'], valore);
+        }
         richiesta.on('row', colonne => {
           const riga = {};
           for (const c of colonne) riga[c.metadata.colName] = c.value;
