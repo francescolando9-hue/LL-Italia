@@ -1,0 +1,115 @@
+/* Moduli «Giro fatture» e «Da pagare» (dalla 0.69.0). Solo le variabili
+   `--app-*`: il tema scuro segue da sé. Classi `gf-` (giro) e `dp-` (da pagare). */
+
+.gf-vista { font-feature-settings: "tnum" 1; }
+.gf-pagina, .dp-pagina { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.gf-sopra { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.gf-pc .gf-sopra { max-height: 75vh; overflow: auto; }
+
+.gf-testa { display: flex; flex-direction: column; gap: 8px; }
+.gf-testa-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.gf-testa h1 { margin: 0; font-size: 22px; }
+.gf-info { font-size: 15px; }
+.gf-pulsanti { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.gf-pulsanti .btn { width: auto; }
+.gf-numeri { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 15px; }
+.gf-numero strong { font-size: 17px; }
+.gf-filtro { margin-left: auto; font-size: 15px; }
+.gf-filtro select { min-height: 36px; font: inherit; }
+.gf-richiesta { margin: 0; font-size: 15px; }
+.gf-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-weight: 600; }
+.gf-avviso > span { flex: 1 1 auto; }
+.gf-avviso .btn { width: auto; }
+
+/* Tre colonne da PC: elenco, scheda, copia leggibile. Sul telefono una sotto l'altra. */
+.gf-colonne { display: grid; grid-template-columns: 1fr; gap: 12px; min-height: 0; flex: 1 1 auto; }
+.gf-pc .gf-colonne { grid-template-columns: minmax(230px, 300px) minmax(380px, 1.15fr) minmax(300px, 1fr); }
+.gf-colonna {
+  min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
+}
+.gf-colonna[data-colonna="scheda"] { padding: 14px 16px; }
+.gf-colonna[data-colonna="pdf"] { display: flex; }
+.gf-pagina:not(.gf-pc) .gf-colonna[data-colonna="pdf"] { display: none; }
+.gf-vuoto { margin: 0; padding: 16px; }
+
+.gf-elenco { list-style: none; margin: 0; padding: 0; }
+.gf-elenco > li + li { border-top: 1px solid var(--app-divisorio); }
+.gf-riga {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left;
+  color: var(--app-testo); font: inherit; cursor: pointer; border-left: 4px solid transparent;
+}
+.gf-riga:hover { background: var(--app-tenue); }
+.gf-riga:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.gf-scelta { background: var(--app-tenue); border-left-color: var(--app-bordo-azione); }
+.gf-riga-testa { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.gf-fornitore { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-totale { flex: none; }
+.gf-riga-sotto { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.gf-riga-blocco { font-size: 13px; }
+.gf-guarda { color: var(--app-attesa-testo); font-weight: 600; }
+.gf-stato { flex: none; font-weight: 600; }
+.gf-ok { color: var(--app-ok); }
+.gf-no { color: var(--app-errore-testo); }
+.gf-rinvio { color: var(--app-attesa-testo); }
+.gf-codificata { color: var(--app-azione); }
+.gf-dafare { color: var(--app-testo-2); }
+.gf-reg { margin-right: 4px; }
+.gf-rif { margin-right: 4px; color: var(--app-errore-testo); }
+
+.gf-fattura h2 { margin: 0 0 8px; font-size: 19px; }
+.gf-dati { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+.gf-dati div { min-width: 0; }
+.gf-dati dt { font-size: 13px; color: var(--app-testo-2); }
+.gf-dati dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.gf-motivo-blocco { margin: 0 0 8px; font-size: 15px; color: var(--app-attesa-testo); }
+.gf-decisa, .gf-nota-stato { margin: 0 0 8px; font-size: 15px; }
+.gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 8px; font-size: 15px; }
+.gf-codifica { display: grid; grid-template-columns: 90px 1fr 1fr 1.4fr; gap: 6px; }
+.gf-codifica input, .gf-codifica select { min-width: 0; min-height: 36px; font: inherit; font-size: 14px; }
+.gf-commessa { text-transform: uppercase; }
+.gf-codifica-tutta { margin: 0 0 10px; }
+.gf-righe { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
+.gf-righe th { text-align: left; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
+.gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; }
+.gf-riga-codifica td { padding-top: 0; }
+.gf-righe tr:has(+ .gf-riga-codifica) td { border-bottom: 0; }
+.gf-num { text-align: right; white-space: nowrap; }
+.gf-desc { overflow-wrap: anywhere; }
+.gf-motivo { display: block; font-size: 13px; }
+.gf-pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.gf-verde { background: var(--app-ok); }
+.gf-giallo { background: var(--app-attesa); }
+.gf-rosso { background: var(--app-errore); }
+.gf-scelte { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.gf-scelte .btn { width: auto; }
+.gf-scelte kbd { font: inherit; font-size: 12px; opacity: .75; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.gf-pannello-testo { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.gf-pannello-testo textarea { font: inherit; }
+.gf-storia { font-size: 14px; }
+.gf-storia ul { margin: 6px 0 0; padding-left: 18px; }
+
+.gf-pdf-cornice { flex: 1 1 auto; width: 100%; min-height: 70vh; border: 0; border-radius: 14px; }
+
+.gf-pannello { padding: 14px 16px; }
+.gf-pannello h2 { margin: 0 0 8px; font-size: 19px; }
+.gf-gruppo { border: 1px solid var(--app-divisorio); border-radius: 10px; margin: 0 0 8px; padding: 6px 12px; }
+.gf-gruppo ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow: auto; font-size: 14px; }
+.gf-riepilogo { border-collapse: collapse; margin: 0 0 10px; font-size: 15px; }
+.gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: left; }
+
+/* Da pagare */
+.dp-societa { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-tessera {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 160px; padding: 10px 14px;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 12px; color: var(--app-testo); font: inherit; cursor: pointer;
+}
+.dp-tessera strong { font-size: 19px; }
+.dp-scelta { background: var(--app-tenue); border-color: var(--app-bordo-azione); }
+.dp-elenco { width: 100%; border-collapse: collapse; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; font-size: 15px; }
+.dp-elenco th { text-align: left; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
+.dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
+.dp-elenco .btn { width: auto; min-height: 32px; padding: 0 12px; }
+.dp-piede { margin: 0; font-size: 14px; }
+.dp-pdf { display: flex; flex-direction: column; gap: 6px; }
+.dp-pdf-testa { display: flex; justify-content: flex-end; }
+.dp-pdf-testa .btn { width: auto; }

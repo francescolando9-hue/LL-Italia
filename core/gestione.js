@@ -35,8 +35,8 @@ const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'inv
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
 
 // Nomi a video, nell'ordine del Designer.
-export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni' };
-const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni' };
+export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni', 'giro-fatture': 'Giro fatture', 'da-pagare': 'Da pagare' };
+const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni', 'giro-fatture': 'Giro fatture', 'da-pagare': 'Da pagare' };
 
 // --- Permessi per modulo e livello (dalla 0.63.0, consegna §9 B) ---------------
 // Schema e conversione approvati da Francesco il 09/12/2026 («Sì, approvo», con
@@ -46,6 +46,8 @@ const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni
 export const LIVELLI_DEL_MODULO = {
   bolle: ['lavora'], foto: ['lavora'], segnalazioni: ['vede', 'lavora', 'supervisiona'], 'stato-fatture': ['vede'],
   'validazione-fatture': ['lavora', 'supervisiona'], magazzino: ['vede'], sal: ['lavora', 'supervisiona'], decisioni: ['lavora'],
+  // Dalla 0.69.0 (Francesco, 17/12/2026): il giro delle fatture e «Da pagare».
+  'giro-fatture': ['lavora', 'supervisiona'], 'da-pagare': ['vede'],
 };
 export const ETICHETTE_LIVELLI = { vede: 'Vede', lavora: 'Lavora', supervisiona: 'Supervisiona' };
 // Una riga per modulo e livello: che cosa permette, comprese le cose dei livelli sotto.
@@ -68,6 +70,11 @@ export const SPIEGAZIONI_LIVELLI = {
     supervisiona: 'Tutto quello di «Lavora»; in più vede tutti i conteggi, li gira e chiede la bozza del SAL.',
   },
   decisioni: { lavora: 'Legge le decisioni che aspettano la sua risposta e risponde dall\'app.' },
+  'giro-fatture': {
+    lavora: 'Codifica le fatture del giro: commessa, fase, attività e lavorazione.',
+    supervisiona: 'Tutto quello di «Lavora»; in più autorizza le fatture, chiude il giro e ne chiede uno straordinario.',
+  },
+  'da-pagare': { vede: 'Legge le fatture autorizzate da pagare e riceve l\'avviso alla chiusura del giro.' },
 };
 export const ETICHETTE_CASELLE = { todo: 'Riceve i to do', amministra: 'Amministra l\'app' };
 export const SPIEGAZIONI_CASELLE = {
@@ -85,6 +92,8 @@ const VERBI_LIVELLI = {
   magazzino: { vede: 'leggere il magazzino' },
   sal: { lavora: 'validare i conteggi del SAL che riceve', supervisiona: 'girare e validare i conteggi del SAL' },
   decisioni: { lavora: 'rispondere alle decisioni che aspettano la sua risposta' },
+  'giro-fatture': { lavora: 'codificare le fatture del giro', supervisiona: 'codificare e autorizzare le fatture del giro' },
+  'da-pagare': { vede: 'leggere le fatture da pagare' },
 };
 // I livelli di una persona come li manda il server; per una riga senza livelli
 // (un elenco di prima), ricavati dai moduli e dai ruoli con la stessa tabella
@@ -104,6 +113,8 @@ export function livelliDi(p) {
   if (ha('magazzino')) l.magazzino = 'vede';
   if (amm) l.sal = 'supervisiona'; else if (ha('sal')) l.sal = 'lavora';
   if (ha('decisioni')) l.decisioni = 'lavora';
+  if (ha('giro-fatture')) l['giro-fatture'] = 'lavora';
+  if (ha('da-pagare')) l['da-pagare'] = 'vede';
   return l;
 }
 export const caselleDi = p => (p && Array.isArray(p.caselle) ? p.caselle : ((p && p.ruoli) || []).filter(r => r in ETICHETTE_CASELLE));

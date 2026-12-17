@@ -150,11 +150,27 @@ function avviaStaticoSostituito(porta, flowIndirizzo, nomi = dati.PERSONE_BANCO.
 // le nuove nascono già coi livelli scritti, come le salverebbe il gestionale
 // (scriviLivelli), così la Gestione non le mette fra «Cosa cambia».
 const PERSONE_DI_PRIMA = ['Mario Rossi', 'Operaio Uno', 'Operaio Due'];
-const personeIniziali = (prova, { livelliDaRuoli, caselleDaRuoli }) => dati.PERSONE_BANCO
-  .filter(p => prova || PERSONE_DI_PRIMA.includes(p.nome))
-  .map(({ ruolo, storico, ...p }) => (ruolo
-    ? { ...p, scriviLivelli: true, livelli: livelliDaRuoli({ moduli: p.moduli, ruoli: p.ruoli }), caselle: caselleDaRuoli(p.ruoli) }
-    : p));
+// Dalla 0.69.0, con `giroFatture`: i moduli del giro alle persone che li usano
+// nel banco (Mario Rossi e Laura Ferri autorizzano, Anna Galli codifica, Paola
+// Riva vede «Da pagare»). Senza, le persone restano quelle di prima.
+const GIRO_FATTURE_BANCO = {
+  'Mario Rossi': { moduli: ['giro-fatture', 'da-pagare'], livelli: { 'giro-fatture': 'supervisiona', 'da-pagare': 'vede' } },
+  'Laura Ferri': { moduli: ['giro-fatture'], livelli: { 'giro-fatture': 'supervisiona' } },
+  'Anna Galli': { moduli: ['giro-fatture'], livelli: { 'giro-fatture': 'lavora' } },
+};
+const conGiroFatture = (p, giroFatture, { livelliDaRuoli, caselleDaRuoli }) => {
+  const g = giroFatture && GIRO_FATTURE_BANCO[p.nome];
+  if (!g) return p;
+  const moduli = [...p.moduli, ...g.moduli];
+  return { ...p, moduli, scriviLivelli: true, livelli: { ...(p.livelli || livelliDaRuoli({ moduli: p.moduli, ruoli: p.ruoli })), ...g.livelli }, caselle: p.caselle || caselleDaRuoli(p.ruoli) };
+};
+const inBanco = (p, prova, giroFatture) => (prova || PERSONE_DI_PRIMA.includes(p.nome)) && (!p.soloGiroFatture || giroFatture);
+const personeIniziali = (prova, livelliMod, giroFatture = false) => dati.PERSONE_BANCO
+  .filter(p => inBanco(p, prova, giroFatture))
+  .map(({ ruolo, storico, soloGiroFatture, ...p }) => (ruolo
+    ? { ...p, scriviLivelli: true, livelli: livelliMod.livelliDaRuoli({ moduli: p.moduli, ruoli: p.ruoli }), caselle: livelliMod.caselleDaRuoli(p.ruoli) }
+    : p))
+  .map(p => conGiroFatture(p, giroFatture, livelliMod));
 // Chi è abilitato senza una persona scelta: come prima del B2. Solo lui sta
 // anche nella «scorta» di chi amministra; gli altri hanno i loro livelli.
 const PERSONA_PREDEFINITA = 'Mario Rossi';
@@ -170,10 +186,12 @@ const PERSONA_PREDEFINITA = 'Mario Rossi';
 // stesse persone e gli stessi dati di prima del B2; giri, storico e foto intere
 // rispondono comunque. L'avvio diretto (node collaudi/banco-usabilita.js) lo accende.
 // `semina`: segnalazioni con foto e foto di cantiere; segue `prova`.
-async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova } = {}) {
+async function creaBanco({
+  porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova, giroFatture = false, giroRegistraDopoMs = 15000,
+} = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
-  const app = await avviaStaticoSostituito(porta, flowIndirizzo, dati.PERSONE_BANCO.filter(p => prova || PERSONE_DI_PRIMA.includes(p.nome)).map(p => p.nome));
+  const app = await avviaStaticoSostituito(porta, flowIndirizzo, dati.PERSONE_BANCO.filter(p => inBanco(p, prova, giroFatture)).map(p => p.nome));
   const base = path.join(RADICE, 'funzioni');
   const imp = f => import(pathToFileURL(path.join(base, f)).href);
   const idMod = await imp('src/identita.js');
@@ -199,7 +217,10 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
   const { codificaJpeg } = await imp('src/miniature.js');
   const livelliMod = await imp('src/livelli.js');
   const { MODULI_CON_LIVELLI, almeno } = livelliMod;
-  const PERSONE = personeIniziali(prova, livelliMod);
+  const PERSONE = personeIniziali(prova, livelliMod, giroFatture);
+  // Il giro delle fatture (dalla 0.69.0): l'archivio finto con un giro inventato.
+  const { creaGiroFatture } = await imp('src/giro-fatture.js');
+  const { creaArchivioGiroFattureFinto, giroInventato } = await imp('collaudi/archivio-giro-fatture-finto.js');
 
   const sito = 'https://esempio.sharepoint.invalid/sites/prova';
   const archivio = creaMemoria();
@@ -219,6 +240,31 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     identita, lista: creaListaStatoFatture({ sito, chiama: finta.chiama }), validazioni: creaListaValidazioni({ sito, chiama: vfinta.chiama }),
     copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
   });
+  // Una pagina con la scritta, come nel collaudo 54: il lettore del browser la mostra.
+  const PDF_GIRO = Buffer.from(['%PDF-1.4', '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj', '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj', '4 0 obj<</Length 52>>stream',
+    'BT /F1 28 Tf 72 760 Td (Fattura di prova) Tj ET', 'endstream endobj', '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj', 'trailer<</Root 1 0 R>>', '%%EOF'].join('\n'));
+  // Il giro delle fatture (dalla 0.69.0): un giro aperto con 60 fatture inventate
+  // su tre società. Il giro delle Fatture lo fa il banco: registra le scelte
+  // dopo `registraDopoMs` e chiude il giro chiesto dopo lo stesso tempo.
+  const archivioGiro = creaArchivioGiroFattureFinto({ dati: giroInventato({ adesso }) });
+  const registraDopoMs = giroRegistraDopoMs;
+  const giroF = creaGiroFatture({
+    identita, archivio: archivioGiro, token: TOKEN,
+    copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(PDF_GIRO) }) }),
+    notifiche: { avvisa: async () => ({ mandate: 0 }) },
+  });
+  const giroFGestisci = giroF.gestisci;
+  giroF.gestisci = async (d, log) => {
+    const r = await giroFGestisci(d, log);
+    if (registraDopoMs > 0 && r && r.stato === 200 && d && ['decidi', 'blocco', 'richiedi'].includes(d.azione)) {
+      setTimeout(() => {
+        archivioGiro.registra();
+        if (d.azione === 'richiedi' && d.parametri && d.parametri.tipo === 'ChiudiGiro') archivioGiro.chiudi(archivioGiro.stato.giri[0].IdGiro);
+      }, registraDopoMs).unref();
+    }
+    return r;
+  };
   // Le immagini inventate (collaudi/banco-dati.js, `disegna`), fatte alla prima
   // richiesta e tenute: la scena dal nome del file o dalla riga.
   const immagini = new Map();
@@ -412,6 +458,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     else if (url.startsWith('/magazzino')) esito = await mag.gestisci(d);
     else if (url.startsWith('/sal')) esito = await sal.gestisci(d, { registra: () => {} });
     else if (url.startsWith('/giri')) esito = await giriOra().gestisci(d);
+    else if (url.startsWith('/giro-fatture')) esito = await giroF.gestisci(d);
     else if (url.startsWith('/segnalazioni-ricevitore')) esito = await regole.riceviPasso(d, archivio, { token: TOKEN, identita });
     else if (url.startsWith('/segnalazioni')) {
       if (d && d.storico !== undefined) preparaStorico(String(d.idDispositivo || ''));
@@ -430,7 +477,7 @@ async function creaBanco({ porta = PORTA, decisioniImporto = false, adesso = Dat
     return esito;
   };
   return {
-    app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso,
+    app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso, archivioGiro,
     persone: dati.PERSONE_BANCO.filter(p => PERSONE.some(x => x.nome === p.nome)).map(p => ({ nome: p.nome, firma: dati.firma(p), ruolo: p.ruolo || '' })),
     // Una persona che questo banco non ha si rifiuta subito, con le persone che ha
     // (senza `prova: true` ci sono solo Mario Rossi, Operaio Uno e Operaio Due).
@@ -474,7 +521,7 @@ async function preparaDispositivo(pagina, indirizzo, { tema = 'chiaro', segnalaz
 module.exports = { avviaStaticoSostituito, creaBanco, preparaDispositivo, sostituisci, operatoriVeri, SIGLE_VERE, TOKEN };
 
 if (require.main === module) {
-  creaBanco({ prova: true }).then(b => {
+  creaBanco({ prova: true, giroFatture: true }).then(b => {
     console.log(`Banco acceso: ${b.app.indirizzo}/banco  (funzioni su ${b.flowIndirizzo})`);
   }).catch(e => { console.error(e); process.exit(1); });
 }
