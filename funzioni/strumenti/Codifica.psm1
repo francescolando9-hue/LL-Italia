@@ -14,6 +14,10 @@
     - Export-TabelleCodifica    legge le tabelle del database nella stessa forma dell'esportazione.
     - Compare-CodificaTabella   confronto master <-> tabella, chiave per chiave, in binario.
     - Compare-CodificaListe     confronto master <-> liste SharePoint esportate, chiave per chiave.
+    Con l'originale nel database (CodificaOriginale.sql):
+    - Invoke-ModificaCodifica   chiama una procedura di modifica, con -Prova e il riepilogo.
+    - Export-MasterDalDatabase  scrive i due JSON dall'ultima versione pubblicata (CodificaEsporta.py)
+                                e, con -Registra, ne registra impronte e SHA-256.
     Nessun nome di server, database o identita' qui: si passano come parametri (repository pubblico).
 #>
 Set-StrictMode -Version Latest
@@ -300,5 +304,157 @@ function Compare-CodificaListe {
     return , @($d)
 }
 
+# ---------------------------------------------------------------- originale nel database (CodificaOriginale.sql)
+# Le procedure che le Fatture chiamano, coi parametri ammessi. Prova: se la procedura ha @Prova.
+$script:ProcedureModifica = [ordered]@{
+    'ApriVersione'             = @{ Parametri = @('Motivo', 'Decisione'); Prova = $false }
+    'AggiungiFase'             = @{ Parametri = @('Nome', 'Ambito'); Prova = $true }
+    'AggiungiAttivita'         = @{ Parametri = @('Fase', 'Nome', 'Origine'); Prova = $true }
+    'AggiungiLavorazione'      = @{ Parametri = @('Fasi', 'Attivita', 'Nome', 'UM', 'Tipo', 'Origine'); Prova = $true }
+    'AggiungiFaseALavorazione' = @{ Parametri = @('Codice', 'Fase'); Prova = $true }
+    'TogliFaseDaLavorazione'   = @{ Parametri = @('Codice', 'Fase'); Prova = $true }
+    'SostituisciLavorazione'   = @{ Parametri = @('Codice', 'Nuova'); Prova = $true }
+    'ImpostaInUso'             = @{ Parametri = @('Oggetto', 'InUso', 'Fase', 'Attivita', 'Codice'); Prova = $true }
+    'CorreggiLavorazione'      = @{ Parametri = @('Codice', 'UM', 'Tipo', 'Origine'); Prova = $true }
+    'CorreggiLavorazioni'      = @{ Parametri = @('Elenco'); Prova = $true }
+    'CorreggiTesti'            = @{ Parametri = @('Chiave', 'Testo'); Prova = $true }
+    'ProvaVersione'            = @{ Parametri = @('AttivitaSenzaLavorazioni'); Prova = $false }
+    'PubblicaVersione'         = @{ Parametri = @('AttivitaSenzaLavorazioni'); Prova = $true }
+    'AnnullaVersione'          = @{ Parametri = @(); Prova = $false }
+    'RegistraEsportazione'     = @{ Parametri = @('ImprontaFasi', 'ImprontaLavorazioni', 'Sha256Fasi', 'Sha256Lavorazioni'); Prova = $false }
+    'ImpostaUnitaMisura'       = @{ Parametri = @('UM', 'InUso'); Prova = $true }
+    'PreparaPassaggio'         = @{ Parametri = @('JsonFasi', 'JsonLavorazioni', 'Decisione'); Prova = $false }
+}
+
+function Invoke-ModificaCodifica {
+    <#
+    Chiama una procedura di CodificaOriginale.sql e stampa il riepilogo (una riga per riga restituita).
+    -Prova: la procedura controlla e risponde senza scrivere. -Chi: per chi si fa la modifica (resta
+    registrato accanto all'identita' che lancia). Fasi (elenco di nomi) ed Elenco (elenco di correzioni)
+    si passano come array PowerShell: diventano JSON qui. Restituisce { Procedura, Prova, Tabelle, Esito,
+    Errore }: Tabelle sono le righe restituite (una lista per insieme di risultati), Esito l'ultima riga,
+    Errore il numero e il testo dell'errore del database (allora Esito e' vuoto).
+    -Esecutore: solo collaudo, { param($Procedura, $Parametri) } che restituisce le tabelle o lancia.
+    #>
+    param(
+        $Connessione,
+        [Parameter(Mandatory)][string] $Procedura,
+        [hashtable] $Parametri = @{},
+        [switch] $Prova,
+        [string] $Chi,
+        [scriptblock] $Esecutore,
+        [switch] $Silenzioso
+    )
+    if (-not $script:ProcedureModifica.Contains($Procedura)) { throw "procedura non prevista: $Procedura (ammesse: $($script:ProcedureModifica.Keys -join ', '))" }
+    $def = $script:ProcedureModifica[$Procedura]
+    foreach ($k in $Parametri.Keys) { if ($def.Parametri -cnotcontains $k) { throw "${Procedura}: parametro non previsto '$k' (ammessi: $($def.Parametri -join ', '))" } }
+    if ($Prova -and -not $def.Prova) { throw "${Procedura}: non ha -Prova" }
+    $sqlPar = [ordered]@{}
+    foreach ($k in $Parametri.Keys) {
+        $v = $Parametri[$k]
+        if ($k -eq 'Fasi' -and $v -isnot [string]) { $v = ConvertTo-Json -InputObject @($v) -Compress }
+        if ($k -eq 'Elenco' -and $v -isnot [string]) { $v = ConvertTo-Json -InputObject @($v) -Compress -Depth 5 }
+        $sqlPar["@$k"] = $v
+    }
+    if ($def.Prova) { $sqlPar['@Prova'] = [bool]$Prova }
+    $sqlPar['@Chi'] = $(if ($Chi) { $Chi } else { $null })
+
+    $tabelle = @(); $errore = $null
+    try {
+        if ($Esecutore) { $tabelle = & $Esecutore "codifica.$Procedura" $sqlPar }   # il finto restituisce , @(tabella, ...)
+        else {
+            $cmd = $Connessione.CreateCommand()
+            $cmd.CommandText = "codifica.$Procedura"
+            $cmd.CommandType = [System.Data.CommandType]::StoredProcedure
+            $cmd.CommandTimeout = 300
+            foreach ($k in $sqlPar.Keys) { $null = $cmd.Parameters.AddWithValue($k, $(if ($null -eq $sqlPar[$k]) { [DBNull]::Value } else { $sqlPar[$k] })) }
+            $ds = New-Object System.Data.DataSet
+            $null = (New-Object System.Data.SqlClient.SqlDataAdapter $cmd).Fill($ds)
+            $tabelle = @(foreach ($t in $ds.Tables) {
+                , @(foreach ($r in $t.Rows) { $o = [ordered]@{}; foreach ($c in $t.Columns) { $o[$c.ColumnName] = $(if ($r[$c] -is [DBNull]) { $null } else { $r[$c] }) }; [pscustomobject]$o })
+            })
+        }
+    } catch {
+        $ex = $_.Exception; while ($ex.InnerException -and $ex -isnot [System.Data.SqlClient.SqlException]) { $ex = $ex.InnerException }
+        $num = if ($ex -is [System.Data.SqlClient.SqlException]) { $ex.Number } elseif ($ex.Data.Contains('Numero')) { $ex.Data['Numero'] } else { 0 }
+        $errore = [pscustomobject]@{ Numero = $num; Testo = $ex.Message }
+    }
+    $ultima = $null
+    foreach ($t in $tabelle) { foreach ($r in @($t)) { $ultima = $r } }
+    $esito = [pscustomobject]@{ Procedura = $Procedura; Prova = [bool]$Prova; Tabelle = $tabelle; Esito = $(if ($errore) { $null } else { $ultima }); Errore = $errore }
+    if (-not $Silenzioso) {
+        Write-Host "$Procedura$(if ($Prova) { ' (prova)' }):"
+        foreach ($t in $tabelle) { foreach ($r in @($t)) { Write-Host ('  ' + (($r.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ' | ')) } }
+        if ($errore) { Write-Host "  RIFIUTATA: errore $($errore.Numero): $($errore.Testo)" }
+    }
+    return $esito
+}
+
+function Find-PythonCodifica {
+    param([string] $Python)
+    if ($Python) { return , @($Python) }
+    if (Get-Command py -ErrorAction SilentlyContinue) { return , @('py', '-3') }
+    if (Get-Command python -ErrorAction SilentlyContinue) { return , @('python') }
+    throw 'Python non trovato: passa -Python col percorso di python.exe'
+}
+
+function Export-MasterDalDatabase {
+    <#
+    Scrive FasiAttivita.json e Lavorazioni.json dall'ultima versione pubblicata, con CodificaEsporta.py
+    (stesso testo degli script delle Fatture). Legge tabelle e testi dal database (o da -Tabelle e
+    -TestiJson, nei collaudi), li mette in una cartella di lavoro nuova, lancia l'esportatore.
+    -Uscita: la cartella dei due file. Un file con lo stesso nome e contenuto diverso ferma l'esportatore,
+    a meno di -Sostituisci con -Archivio (la copia di prima va li').
+    -Registra: con esportazione riuscita scrive impronte e SHA-256 sulla versione (RegistraEsportazione).
+    Restituisce { Codice (0 fatto, 1 dati non coerenti, 2 parametri, 3 file diverso), Riassunto, Errore }.
+    #>
+    param(
+        $Connessione,
+        [Parameter(Mandatory)][string] $Uscita,
+        [switch] $Sostituisci,
+        [string] $Archivio,
+        [switch] $Registra,
+        [string] $Chi,
+        [string] $Python,
+        $Tabelle,
+        [string] $TestiJson,
+        [scriptblock] $Esecutore
+    )
+    if (-not $Tabelle) { $Tabelle = Export-TabelleCodifica -Connessione $Connessione }
+    if (-not $TestiJson) {
+        $cmd = $Connessione.CreateCommand(); $cmd.CommandText = 'SELECT Json FROM codifica.VistaTestiEsportazione'; $cmd.CommandTimeout = 60
+        $TestiJson = [string]$cmd.ExecuteScalar()
+        if (-not $TestiJson) { throw 'nessuna versione pubblicata: prima PreparaPassaggio (o PubblicaVersione)' }
+    }
+    $lavoro = Join-Path ([IO.Path]::GetTempPath()) ('CodificaEsporta-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $lavoro
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $pt = Join-Path $lavoro 'tabelle.json'; $ps = Join-Path $lavoro 'testi.json'
+    [IO.File]::WriteAllText($pt, ($Tabelle | ConvertTo-Json -Depth 20), $utf8)
+    [IO.File]::WriteAllText($ps, $TestiJson, $utf8)
+    $py = Find-PythonCodifica -Python $Python
+    $argomenti = @('-I', (Join-Path $PSScriptRoot 'CodificaEsporta.py'), '--tabelle', $pt, '--testi', $ps, '--uscita', $Uscita)
+    if ($Sostituisci) { $argomenti += '--sostituisci'; if ($Archivio) { $argomenti += @('--archivio', $Archivio) } }
+    $exe = $py[0]; $pre = @($py | Select-Object -Skip 1)
+    $out = & $exe @pre @argomenti 2>&1
+    $codice = $LASTEXITCODE
+    $righe = @($out | ForEach-Object { "$_" })
+    $riassunto = $null
+    $ultima = @($righe | Where-Object { $_ -like '{*' }) | Select-Object -Last 1
+    if ($ultima) { $riassunto = $ultima | ConvertFrom-Json }
+    $errore = if ($codice -ne 0) { ($righe | Where-Object { $_ -notlike '{*' }) -join "`n" } else { $null }
+    if ($codice -eq 0 -and $Registra) {
+        $r = Invoke-ModificaCodifica -Connessione $Connessione -Esecutore $Esecutore -Procedura 'RegistraEsportazione' -Chi $Chi -Parametri @{
+            ImprontaFasi = $riassunto.improntaFasi; ImprontaLavorazioni = $riassunto.improntaLavorazioni
+            Sha256Fasi = $riassunto.sha256Fasi; Sha256Lavorazioni = $riassunto.sha256Lavorazioni }
+        if ($r.Errore) { $codice = 4; $errore = "RegistraEsportazione rifiutata: $($r.Errore.Numero) $($r.Errore.Testo)" }
+    }
+    Write-Host "Esportazione: codice $codice; cartella di lavoro $lavoro"
+    if ($riassunto) { Write-Host "  versioni $($riassunto.versioneFasi) / $($riassunto.versioneLavorazioni); fasi $($riassunto.fasi), attivita $($riassunto.attivita), lavorazioni $($riassunto.lavorazioni), legami $($riassunto.legami)"; Write-Host "  SHA-256 $($riassunto.sha256Fasi) / $($riassunto.sha256Lavorazioni)" }
+    if ($errore) { Write-Host "  $errore" }
+    return [pscustomobject]@{ Codice = $codice; Riassunto = $riassunto; Errore = $errore; CartellaLavoro = $lavoro }
+}
+
 Export-ModuleMember -Function Read-MasterCodifica, Test-MasterCodifica, Get-TokenCodifica, New-ConnessioneCodifica,
-    Invoke-ProceduraCodifica, Export-TabelleCodifica, Compare-CodificaTabella, Compare-CodificaListe
+    Invoke-ProceduraCodifica, Export-TabelleCodifica, Compare-CodificaTabella, Compare-CodificaListe,
+    Invoke-ModificaCodifica, Export-MasterDalDatabase
