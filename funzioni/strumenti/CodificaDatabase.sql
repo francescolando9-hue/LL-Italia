@@ -283,7 +283,7 @@ GO
 -- 5. Riscontro (sola lettura): tabelle, ruoli, permessi, righe.
 --    COLLATE DATABASE_DEFAULT su ogni testo delle UNION con viste di sistema (errore 451).
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
-FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'codifica'
+FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'codifica' AND TABLE_TYPE = 'BASE TABLE'
 UNION ALL
 SELECT N'permesso' COLLATE DATABASE_DEFAULT,
        (pr.name COLLATE DATABASE_DEFAULT + N' ' + p.permission_name COLLATE DATABASE_DEFAULT + N' '
