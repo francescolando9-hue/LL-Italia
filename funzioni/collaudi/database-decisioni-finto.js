@@ -35,8 +35,11 @@ export function colonneUpdateDelFileSql(testo = fs.readFileSync(FILE_SQL, 'utf8'
 const giorno = v => (v ? new Date(`${String(v).slice(0, 10)}T00:00:00Z`) : null);
 const ora = v => (v ? new Date(v) : null);
 
-export function righeDatabaseIniziali() {
-  return righeIniziali().map(r => {
+export const righeDatabaseIniziali = () => comeRigheDatabase(righeIniziali());
+
+// Righe della lista finta → righe come le darebbe il database (lo usa anche il banco 106).
+export function comeRigheDatabase(righeLista) {
+  return righeLista.map(r => {
     const d = {};
     for (const { nome } of colonneDelFileSql()) d[nome] = r[nome] === undefined || r[nome] === '' ? null : r[nome];
     d.Scadenza = giorno(r.Scadenza);

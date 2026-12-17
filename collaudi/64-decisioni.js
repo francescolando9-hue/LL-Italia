@@ -94,7 +94,9 @@ function righe(ora = Date.now()) {
 
 // Il banco: funzioni vere, lista finta, persone di prova. Lo usa anche lo
 // script delle schermate (schermate-0640-decisioni.js).
-async function banco({ browser, app, flow, aiuto, ora = Date.now(), personeDelBanco = PERSONE }) {
+// Dalla 0.68.0 `archivioDecisioni: 'database'` mette al posto della lista il database finto
+// (funzioni/collaudi/database-decisioni-finto.js) con le stesse righe: lo usa il banco 106.
+async function banco({ browser, app, flow, aiuto, ora = Date.now(), personeDelBanco = PERSONE, archivioDecisioni = 'lista' }) {
   const base = path.join(__dirname, '..', 'funzioni');
   const imp = f => import(pathToFileURL(path.join(base, f)).href);
   const idMod = await imp('src/identita.js');
@@ -111,7 +113,16 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now(), personeDelBa
   const identita = idMod.creaIdentita({
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: personeDelBanco,
   });
-  const liste = creaListeDecisioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama });
+  let liste = creaListeDecisioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama });
+  let db = null;
+  const leva = { guasto: null };
+  if (archivioDecisioni === 'database') {
+    const { creaDatabaseDecisioni } = await imp('src/liste-decisioni.js');
+    const dbMod = await imp('collaudi/database-decisioni-finto.js');
+    db = dbMod.creaDatabaseDecisioniFinto({ righe: dbMod.comeRigheDatabase(righe(ora)), adesso: () => new Date() });
+    // `leva.guasto`: il database che non si raggiunge (come tedious), quando lo vuole il banco.
+    liste = creaDatabaseDecisioni({ interroga: (t, p) => (leva.guasto ? Promise.reject(leva.guasto) : db.interroga(t, p)) });
+  }
   const dec = creaDecisioni({ identita, liste, token: TOKEN });
   const registroFunzioni = [];
   const risposteDecisioni = [];
@@ -160,9 +171,9 @@ async function banco({ browser, app, flow, aiuto, ora = Date.now(), personeDelBa
   };
   const conta = (p, sel) => p.$$eval(sel, x => x.length).catch(() => 0);
   const aspetta = (p, fn, arg, ms = 15000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
-  const scritture = () => finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length;
+  const scritture = () => (db ? db.stato.update : finta.stato.richieste.filter(r => r.intestazioni && r.intestazioni['X-HTTP-Method'] === 'MERGE').length);
 
-  return { finta, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base, identita };
+  return { finta, db, leva, dispositivo, vai, conta, aspetta, scritture, risposteDecisioni, registroFunzioni, tutti, base, identita };
 }
 
 module.exports = {
