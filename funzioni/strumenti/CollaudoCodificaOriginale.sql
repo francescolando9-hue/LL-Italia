@@ -27,8 +27,8 @@ DECLARE @JL nvarchar(max) = N'{"versione":"2099-01-01.2","impronta":"' + @B64 + 
 -- 1. Carico dai file (verde): il carico accetta unita' fuori elenco (Kg, mq), le conta il passaggio.
 EXEC codifica.CaricaFasiAttivita @JF, @F1;
 EXEC codifica.CaricaLavorazioni @JL, @L2;
-INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'carico: 3 fasi, 5 attivita, 3 lavorazioni, 4 legami', 0,
-    CASE WHEN (SELECT COUNT(*) FROM codifica.Fasi) = 3 AND (SELECT COUNT(*) FROM codifica.Attivita) = 5
+INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'carico: 3 fasi, 4 attivita (coppie fase-nome), 3 lavorazioni, 4 legami', 0,
+    CASE WHEN (SELECT COUNT(*) FROM codifica.Fasi) = 3 AND (SELECT COUNT(*) FROM codifica.Attivita) = 4
           AND (SELECT COUNT(*) FROM codifica.Lavorazioni) = 3 AND (SELECT COUNT(*) FROM codifica.LavorazioniFasi) = 4 THEN 0 ELSE -1 END;
 
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'unita fuori elenco dopo il carico: 2 lavorazioni, 1 in uso', 0,

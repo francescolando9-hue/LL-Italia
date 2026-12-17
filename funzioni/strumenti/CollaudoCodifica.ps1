@@ -139,6 +139,10 @@ $sqlColl = [IO.File]::ReadAllText((Join-Path $qui 'CollaudoCodificaOriginale.sql
 Verifica 'CollaudoCodificaOriginale.sql: solo ASCII, niente nomi' (@([IO.File]::ReadAllBytes((Join-Path $qui 'CollaudoCodificaOriginale.sql')) | Where-Object { $_ -gt 127 }).Count -eq 0 -and $sqlColl -notmatch $schemaPattern)
 $senzaRosso = @(@($coppie.n | Sort-Object -Unique) + @('50020', '50120') | Where-Object { $_ -ne '51036' -and $sqlColl -notmatch ", $_, @n\)" })
 Verifica 'ogni regola ha il suo rosso voluto nel collaudo SQL (tranne 51036, irraggiungibile)' ($senzaRosso.Count -eq 0) "senza rosso: $($senzaRosso -join ', ')"
+$sqlPerm = [IO.File]::ReadAllText((Join-Path $qui 'CollaudoCodificaPermessi.sql'))
+Verifica 'CollaudoCodificaPermessi.sql: solo ASCII, niente nomi' (@([IO.File]::ReadAllBytes((Join-Path $qui 'CollaudoCodificaPermessi.sql')) | Where-Object { $_ -gt 127 }).Count -eq 0 -and $sqlPerm -notmatch $schemaPattern)
+Verifica 'collaudo permessi: utenti senza login, ogni EXECUTE AS col suo REVERT, utenti tolti in fondo' (([regex]::Matches($sqlPerm, 'WITHOUT LOGIN')).Count -eq 3 -and ([regex]::Matches($sqlPerm, '(?m)^EXECUTE AS USER')).Count -eq ([regex]::Matches($sqlPerm, '(?m)^REVERT;')).Count -and ([regex]::Matches($sqlPerm, '(?m)^DROP USER collaudo_')).Count -eq 3 -and $sqlPerm -match 'THROW 59001')
+Verifica 'collaudo permessi: 16 esiti, come dice la testata' (([regex]::Matches($sqlPerm, 'INSERT #P')).Count -eq 16 -and $sqlPerm -match 'Atteso: 16 OK, 0 KO')
 Verifica 'il collaudo SQL si ferma su un database non vuoto' ($sqlColl -match 'IF EXISTS \(SELECT 1 FROM codifica\.Caricamenti\)[^\n]*\n\s+THROW 59000')
 Verifica 'riscontro: 39 permessi in tutto (R1 11 + 28)' ($sqlO -match 'permessi 39' -and (11 + $grantO.Count) -eq 39)
 # ---------------------------------------------------------------- B. script e modulo
