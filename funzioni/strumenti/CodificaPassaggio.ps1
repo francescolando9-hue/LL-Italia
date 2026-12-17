@@ -10,7 +10,8 @@
     CodificaCarica.ps1 sugli STESSI file di -CartellaMaster.
     1. Legge i due master una volta ciascuno e fa i controlli sul file (come CodificaCarica).
     2. Si collega e verifica che l'ultimo carico sia proprio di questi byte (ImprontaFile = SHA-256).
-    3. Confronta master e tabelle chiave per chiave, in binario: zero differenze o si ferma.
+    3. Confronta master e tabelle chiave per chiave, in binario: zero differenze o si ferma. Conta le
+       lavorazioni con un'unita' fuori dall'elenco chiuso (non ferma).
     4. Con -Prova si ferma qui: niente scritto.
     5. codifica.PreparaPassaggio: testi, elenco delle unita', versione d'origine, sequenza dei codici.
     6. Esporta i due JSON dal database in -Uscita (cartella nuova o vuota) con CodificaEsporta.py e
@@ -80,6 +81,17 @@ SELECT (SELECT TOP 1 ImprontaFile FROM codifica.Caricamenti WHERE Master = N'Fas
     $diff = Compare-CodificaTabella -Fasi $mf -Lavorazioni $ml -Tabella $tab
     Write-Host "Confronto chiave per chiave: $($diff.Count) differenze"
     if ($diff.Count -gt 0) { $diff | Select-Object -First 30 | ForEach-Object { Write-Host "  - $_" }; exit 1 }
+    # le unita' fuori dall'elenco chiuso: si contano, non fermano il passaggio
+    $cmd = $conn.CreateCommand()
+    $cmd.CommandText = @"
+SELECT l.UM, COUNT(*) AS N, SUM(CAST(l.InUso AS int)) AS InUso FROM codifica.Lavorazioni l
+WHERE l.NelMaster = 1 AND NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1)
+GROUP BY l.UM ORDER BY l.UM
+"@
+    $u = New-Object System.Data.DataTable; $rd = $cmd.ExecuteReader(); $u.Load($rd); $rd.Close()
+    $tot = 0; foreach ($x in $u.Rows) { $tot += [int]$x.N }
+    Write-Host "Lavorazioni con unita' fuori elenco: $tot$(if ($tot -gt 0) { ' (quelle in uso fermano la prima pubblicazione finche'' non sono corrette)' })"
+    foreach ($x in $u.Rows) { Write-Host ("  '{0}': {1} (in uso {2})" -f $x.UM, $x.N, $x.InUso) }
     if ($Prova) { Write-Host 'Prova: controlli superati, niente scritto.'; exit 0 }
 
     # 5. preparazione (se c'e' gia' una versione, e' gia' stata fatta: si passa all'esportazione)

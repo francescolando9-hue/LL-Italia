@@ -78,14 +78,22 @@ CREATE TABLE codifica.Testi (
     CONSTRAINT CK_Testi_Mappa CHECK (Chiave <> 'mappaElencoPrecedente' OR ISJSON(Testo) = 1)
 );
 GO
--- Elenco chiuso delle unita'. La chiave e' in binario: Kg e kg sono due unita' finche' le Fatture non le uniscono.
+-- Elenco chiuso delle unita' (Fatture, 17/12): cad., m, m2, m3, kg, t, ora, kW, kWp, a corpo. Nessuna unita'
+-- vuota. La chiave e' in binario: Kg non e' kg. L'elenco lo fanno rispettare le procedure di modifica e la
+-- pubblicazione, NON il carico dai file (il master di oggi ha unita' fuori elenco: le conta il passaggio).
 IF OBJECT_ID('codifica.UnitaMisura') IS NULL
 CREATE TABLE codifica.UnitaMisura (
-    UM         nvarchar(10)  COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT PK_UnitaMisura PRIMARY KEY,
+    UM         nvarchar(10)  COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT PK_UnitaMisura PRIMARY KEY
+                             CONSTRAINT CK_UnitaMisura_UM CHECK (LEN(UM) > 0),
     InUso      bit           NOT NULL CONSTRAINT DF_UnitaMisura_InUso DEFAULT (1),
     Modified   datetime2(3)  NOT NULL CONSTRAINT DF_UnitaMisura_Modified DEFAULT (SYSUTCDATETIME()),
     ModifiedBy nvarchar(255) NOT NULL CONSTRAINT DF_UnitaMisura_By DEFAULT (SUSER_SNAME())
 );
+GO
+-- m2 e m3 con NCHAR(178) e NCHAR(179): il file resta ASCII. Rieseguibile: aggiunge solo le mancanti.
+INSERT INTO codifica.UnitaMisura (UM)
+SELECT v.UM FROM (VALUES (N'cad.'), (N'm'), (N'm' + NCHAR(178)), (N'm' + NCHAR(179)), (N'kg'), (N't'), (N'ora'), (N'kW'), (N'kWp'), (N'a corpo')) v (UM)
+WHERE NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = v.UM COLLATE Latin1_General_100_BIN2);
 GO
 -- Il prossimo codice LAV. PreparaPassaggio la porta oltre il codice piu' alto caricato. Un codice preso
 -- da una bozza poi annullata resta un buco: non si riusa.
@@ -698,8 +706,7 @@ CREATE OR ALTER PROCEDURE codifica.ImpostaUnitaMisura
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    IF @UM IS NULL OR DATALENGTH(@UM) <> DATALENGTH(LTRIM(RTRIM(@UM))) THROW 51040, N'ImpostaUnitaMisura: unita'' mancante o con spazi ai lati.', 1;
-    IF NOT EXISTS (SELECT 1 FROM codifica.Testi) THROW 51042, N'ImpostaUnitaMisura: manca ancora PreparaPassaggio.', 1;
+    IF @UM IS NULL OR LEN(@UM) = 0 OR DATALENGTH(@UM) <> DATALENGTH(LTRIM(RTRIM(@UM))) THROW 51040, N'ImpostaUnitaMisura: unita'' mancante, vuota o con spazi ai lati.', 1;
     IF @InUso = 0 AND EXISTS (SELECT 1 FROM codifica.Lavorazioni WHERE InUso = 1 AND NelMaster = 1 AND UM COLLATE Latin1_General_100_BIN2 = @UM COLLATE Latin1_General_100_BIN2)
         THROW 51041, N'ImpostaUnitaMisura: l''unita'' e'' usata da lavorazioni in uso; prima si correggono quelle.', 1;
     IF @Prova = 1 BEGIN SELECT N'prova riuscita, niente scritto' AS Esito, @UM AS UM, @InUso AS InUso; RETURN; END;
@@ -713,7 +720,8 @@ GO
 
 -- 7. Passaggio. Solo amministratore: nessun permesso a nessun ruolo. Errori 51200-51299.
 --    PreparaPassaggio riceve i due master gia' caricati per ultimi (stesse impronte), cosi' i testi
---    dell'esportazione sono quelli dei file. Non cambia l'originale.
+--    dell'esportazione sono quelli dei file. Non cambia l'originale. Dice quante lavorazioni hanno un'unita'
+--    fuori elenco.
 CREATE OR ALTER PROCEDURE codifica.PreparaPassaggio
     @JsonFasi nvarchar(max), @JsonLavorazioni nvarchar(max), @Decisione nvarchar(400), @Chi nvarchar(255) = NULL
 AS
@@ -735,9 +743,6 @@ BEGIN
             ('mappaElencoPrecedente', JSON_QUERY(@JsonFasi, '$.mappaElencoPrecedente'), @VF),
             ('descrizioneLavorazioni', (SELECT t FROM OPENJSON(@JsonLavorazioni) WITH (t nvarchar(max) '$.descrizione')), @VL),
             ('fileFasi', JSON_VALUE(@JsonLavorazioni, '$.basatoSu.file'), @VL);
-        INSERT INTO codifica.UnitaMisura (UM, InUso, ModifiedBy)
-        SELECT DISTINCT UM COLLATE Latin1_General_100_BIN2, 1, ISNULL(@Chi + N' via ', N'') + SUSER_SNAME()
-        FROM codifica.Lavorazioni WHERE NelMaster = 1;
         INSERT INTO codifica.Versioni (Origine, Stato, VersioneFasi, VersioneLavorazioni, Motivo, Decisione, ChiApre,
                                        ChiusaIl, ChiusaDa, ChiChiude, ImprontaFasi, ImprontaLavorazioni)
         VALUES ('file', 'pubblicata', @VF, @VL, N'Versione d''origine: ultimo carico dai file prima del passaggio.', @Decisione, @Chi,
@@ -745,8 +750,16 @@ BEGIN
         DECLARE @Sql nvarchar(200) = N'ALTER SEQUENCE codifica.ProssimaLavorazione RESTART WITH ' + CAST(@Max + 1 AS nvarchar(10)) + N';';
         EXEC (@Sql);
     COMMIT TRANSACTION;
+    -- Il controllo chiesto dalle Fatture: quante lavorazioni hanno un'unita' fuori elenco (non blocca il passaggio;
+    -- blocca la prima pubblicazione finche' quelle in uso non sono corrette).
+    SELECT l.UM AS UnitaFuoriElenco, COUNT(*) AS Lavorazioni, SUM(CAST(l.InUso AS int)) AS InUso
+    FROM codifica.Lavorazioni l
+    WHERE l.NelMaster = 1 AND NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1)
+    GROUP BY l.UM ORDER BY l.UM;
     SELECT N'preparato' AS Esito, @VF AS VersioneFasi, @VL AS VersioneLavorazioni, (SELECT COUNT(*) FROM codifica.Testi) AS Testi,
-           (SELECT COUNT(*) FROM codifica.UnitaMisura) AS Unita, @Max + 1 AS ProssimoCodice;
+           (SELECT COUNT(*) FROM codifica.UnitaMisura) AS Unita,
+           (SELECT COUNT(*) FROM codifica.Lavorazioni l WHERE l.NelMaster = 1 AND NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1)) AS LavorazioniFuoriElenco,
+           @Max + 1 AS ProssimoCodice;
 END;
 GO
 -- Il segno. A 'database' solo se la versione d'origine e' stata esportata identica ai file caricati per
@@ -814,7 +827,7 @@ GO
 -- 9. Riscontro (sola lettura), una tabella finale. Atteso dopo il primo lancio su R1 e R2 caricati:
 --    tabelle 14, temporali 4, viste 2, sequenze 1, procedure 24, permessi 39 (uno per riga: lettura 15,
 --    carico 4, bozza 14, pubblica 6), nessun DELETE; righe come prima della conversione, storia 0,
---    Versioni 0, Testi 0, UnitaMisura 0, Modifiche 0, originale 'file'.
+--    Versioni 0, Testi 0, UnitaMisura 10 (l'elenco chiuso), Modifiche 0, originale 'file'.
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'codifica'
 UNION ALL

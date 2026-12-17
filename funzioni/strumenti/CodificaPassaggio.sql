@@ -9,6 +9,8 @@
 --   3. QUESTO file: mette codifica.Stato = 'database'. La procedura CambiaOriginale lo rifiuta (51211)
 --      se manca l'esportazione identica agli ultimi file caricati;
 --   4. riscontro qui sotto, e un CodificaCarica.ps1 rilanciato deve essere rifiutato (errore 50020).
+-- Le lavorazioni con un'unita' fuori dall'elenco chiuso non fermano il passaggio: si contano qui. Quelle in uso
+-- fermano la prima pubblicazione dal database finche' le Fatture non le correggono (CorreggiLavorazioni).
 -- Ritorno: CodificaRitornoFile.sql, finche' dal database non e' stata pubblicata nessuna versione.
 
 -- Prima del segno: i numeri da guardare (sola lettura).
@@ -22,7 +24,10 @@ UNION ALL SELECT N'ultimo carico fasi', CAST(Versione + N' ' + ImprontaFile AS n
 UNION ALL SELECT N'ultimo carico lavorazioni', CAST(Versione + N' ' + ImprontaFile AS nvarchar(100))
           FROM (SELECT TOP 1 Versione, ImprontaFile FROM codifica.Caricamenti WHERE Master = N'Lavorazioni.json' ORDER BY ID DESC) c
 UNION ALL SELECT N'esportazione d''origine', CAST(ISNULL(Sha256Fasi, N'(manca)') + N' ' + ISNULL(Sha256Lavorazioni, N'(manca)') AS nvarchar(200))
-          FROM codifica.Versioni WHERE Origine = 'file';
+          FROM codifica.Versioni WHERE Origine = 'file'
+UNION ALL SELECT N'lavorazioni con unita fuori elenco (in uso)', CAST(CAST(COUNT(*) AS nvarchar(20)) + N' (' + CAST(ISNULL(SUM(CAST(l.InUso AS int)), 0) AS nvarchar(20)) + N')' AS nvarchar(100))
+          FROM codifica.Lavorazioni l WHERE l.NelMaster = 1
+            AND NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1);
 GO
 
 -- Il segno.

@@ -19,21 +19,24 @@ DECLARE @JF nvarchar(max) = N'{"versione":"2099-01-01.1","impronta":"' + @A64 + 
  "mappaElencoPrecedente":[{"da":"X","regole":[],"altrimenti":"Y","revisione":"r","nota":"n"}]}';
 DECLARE @JL nvarchar(max) = N'{"versione":"2099-01-01.2","impronta":"' + @B64 + N'","descrizione":"Prova lavorazioni",
  "basatoSu":{"file":"FasiAttivita.json","versione":"2099-01-01.1","impronta":"' + @A64 + N'"},"lavorazioni":[
- {"codice":"LAV00001","fasi":["Fase uno","Fase due"],"attivita":"Getto","nome":"Getto pieno","um":"m3","tipo":"Lavorazione","origine":"P","inUso":true},
+ {"codice":"LAV00001","fasi":["Fase uno","Fase due"],"attivita":"Getto","nome":"Getto pieno","um":"cad.","tipo":"Lavorazione","origine":"P","inUso":true},
  {"codice":"LAV00002","fasi":["Fase uno"],"attivita":"Scavo","nome":"Scavo","um":"Kg","tipo":"Posa","origine":"P","inUso":true},
- {"codice":"LAV00003","fasi":["Fase uno"],"attivita":"Getto","nome":"Getto vecchio","um":"kg","tipo":"Posa","origine":"P","inUso":false,"sostituitaDa":"LAV00001"}]}';
+ {"codice":"LAV00003","fasi":["Fase uno"],"attivita":"Getto","nome":"Getto vecchio","um":"mq","tipo":"Posa","origine":"P","inUso":false,"sostituitaDa":"LAV00001"}]}';
 
--- 1. Carico dai file (verde)
+-- 1. Carico dai file (verde): il carico accetta unita' fuori elenco (Kg, mq), le conta il passaggio.
 EXEC codifica.CaricaFasiAttivita @JF, @F1;
 EXEC codifica.CaricaLavorazioni @JL, @L2;
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'carico: 3 fasi, 5 attivita, 3 lavorazioni, 4 legami', 0,
     CASE WHEN (SELECT COUNT(*) FROM codifica.Fasi) = 3 AND (SELECT COUNT(*) FROM codifica.Attivita) = 5
           AND (SELECT COUNT(*) FROM codifica.Lavorazioni) = 3 AND (SELECT COUNT(*) FROM codifica.LavorazioniFasi) = 4 THEN 0 ELSE -1 END;
 
+INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'unita fuori elenco dopo il carico: 2 lavorazioni, 1 in uso', 0,
+    CASE WHEN (SELECT COUNT(*) FROM codifica.Lavorazioni l WHERE NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1)) = 2
+          AND (SELECT COUNT(*) FROM codifica.Lavorazioni l WHERE l.InUso = 1 AND NOT EXISTS (SELECT 1 FROM codifica.UnitaMisura u WHERE u.UM = l.UM COLLATE Latin1_General_100_BIN2 AND u.InUso = 1)) = 1 THEN 0 ELSE -1 END;
+
 -- 2. Prima del passaggio
 BEGIN TRY EXEC codifica.ApriVersione N'm', N'd'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'ApriVersione con originale file', 51092, @n);
 BEGIN TRY EXEC codifica.AggiungiFase N'X', N'cantiere'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'AggiungiFase con originale file', 51092, @n);
-BEGIN TRY EXEC codifica.ImpostaUnitaMisura N'mq'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'ImpostaUnitaMisura prima di PreparaPassaggio', 51042, @n);
 BEGIN TRY EXEC codifica.RegistraEsportazione @A64, @B64, @F1, @L2; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'RegistraEsportazione senza versioni', 51111, @n);
 BEGIN TRY EXEC codifica.CambiaOriginale 'database'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'CambiaOriginale senza esportazione', 51211, @n);
 BEGIN TRY EXEC codifica.CambiaOriginale 'altro'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'CambiaOriginale fuori elenco', 51210, @n);
@@ -44,8 +47,8 @@ BEGIN TRY EXEC codifica.PreparaPassaggio @JFaltro, @JL, N'd'; SET @n = 0; END TR
 
 -- 3. Passaggio (verde) e suoi rossi
 BEGIN TRY EXEC codifica.PreparaPassaggio @JF, @JL, N'collaudo'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'PreparaPassaggio', 0, @n);
-INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'testi 4, unita 3 (Kg e kg distinte), una versione d''origine', 0,
-    CASE WHEN (SELECT COUNT(*) FROM codifica.Testi) = 4 AND (SELECT COUNT(*) FROM codifica.UnitaMisura) = 3
+INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'testi 4, unita 10 (elenco chiuso), una versione d''origine', 0,
+    CASE WHEN (SELECT COUNT(*) FROM codifica.Testi) = 4 AND (SELECT COUNT(*) FROM codifica.UnitaMisura) = 10
           AND (SELECT COUNT(*) FROM codifica.Versioni WHERE Origine = 'file' AND Stato = 'pubblicata') = 1 THEN 0 ELSE -1 END;
 BEGIN TRY EXEC codifica.PreparaPassaggio @JF, @JL, N'collaudo'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'PreparaPassaggio due volte', 51201, @n);
 BEGIN TRY EXEC codifica.RegistraEsportazione 'XYZ', @B64, @F1, @L2; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'RegistraEsportazione con impronta fuori forma', 51110, @n);
@@ -82,14 +85,15 @@ BEGIN TRY EXEC codifica.AggiungiAttivita N'fase uno', N'Nuova', N'P', 1; SET @n 
 BEGIN TRY EXEC codifica.AggiungiAttivita N'Fase uno', N'Nuova', NULL, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'attivita senza origine', 51005, @n);
 BEGIN TRY EXEC codifica.AggiungiAttivita N'Fase uno', N'getto', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'attivita uguale a meno delle maiuscole', 51006, @n);
 BEGIN TRY BEGIN TRANSACTION; EXEC codifica.ApplicaModifica 'AggiungiLavorazione', N'{"codice":"LAV00001","fasi":["Fase uno"],"attivita":"Getto","nome":"Altro","um":"m3","tipo":"Posa","origine":"P"}', N'x', N'x'; ROLLBACK; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con un codice gia dato', 51007, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'', N'm3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione senza nome', 51008, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'', N'cad.', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione senza nome', 51008, @n);
 BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'mq', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con unita fuori elenco', 51009, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'M3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con unita in altre maiuscole', 51009, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'm3', N'Nolo', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con tipo fuori elenco', 51010, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'[]', N'Getto', N'Nuova', N'm3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione senza fasi', 51011, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno","Fase uno"]', N'Getto', N'Nuova', N'm3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con la stessa fase due volte', 51011, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase due"]', N'Scavo', N'Nuova', N'm3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione su una coppia che non c''e''', 51012, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Scavo', N'scavo', N'm3', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con lo stesso nome nella stessa attivita', 51013, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'KG', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con unita in altre maiuscole', 51009, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con unita vuota', 51009, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Getto', N'Nuova', N'cad.', N'Nolo', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con tipo fuori elenco', 51010, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'[]', N'Getto', N'Nuova', N'cad.', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione senza fasi', 51011, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno","Fase uno"]', N'Getto', N'Nuova', N'cad.', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con la stessa fase due volte', 51011, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase due"]', N'Scavo', N'Nuova', N'cad.', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione su una coppia che non c''e''', 51012, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase uno"]', N'Scavo', N'scavo', N'cad.', N'Posa', N'P', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'lavorazione con lo stesso nome nella stessa attivita', 51013, @n);
 BEGIN TRY EXEC codifica.AggiungiFaseALavorazione 'LAV09999', N'Fase uno', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'fase a una lavorazione che non c''e''', 51014, @n);
 BEGIN TRY EXEC codifica.AggiungiFaseALavorazione 'LAV00002', N'Fase due', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'fase senza la coppia con l''attivita', 51012, @n);
 BEGIN TRY EXEC codifica.AggiungiFaseALavorazione 'LAV00001', N'Fase uno', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'fase gia legata', 51015, @n);
@@ -117,7 +121,8 @@ BEGIN TRY EXEC codifica.CorreggiTesti 'fileFasi', N'Altro.json', 1; SET @n = 0; 
 BEGIN TRY EXEC codifica.CorreggiTesti 'descrizioneFasi', N'', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'testo vuoto', 51034, @n);
 BEGIN TRY EXEC codifica.CorreggiTesti 'mappaElencoPrecedente', N'{"a":1}', 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'mappa che non e'' un elenco', 51035, @n);
 BEGIN TRY EXEC codifica.ImpostaUnitaMisura N' x', 1, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'unita con spazi', 51040, @n);
-BEGIN TRY EXEC codifica.ImpostaUnitaMisura N'Kg', 0, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'spegnere un''unita usata', 51041, @n);
+BEGIN TRY EXEC codifica.ImpostaUnitaMisura N'', 1, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'unita vuota', 51040, @n);
+BEGIN TRY EXEC codifica.ImpostaUnitaMisura N'cad.', 0, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'spegnere un''unita usata', 51041, @n);
 BEGIN TRY EXEC codifica.ProvaVersione 'forse'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'prova con parametro fuori elenco', 51100, @n);
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'le prove non hanno registrato niente', 0, CASE WHEN (SELECT COUNT(*) FROM codifica.Modifiche) = 0 THEN 0 ELSE -1 END;
 
@@ -127,13 +132,14 @@ BEGIN TRY EXEC codifica.AggiungiAttivita N'Tre', N'Uno', N'P'; SET @n = 0; END T
 BEGIN TRY EXEC codifica.ImpostaInUso N'attivita', 0, N'Tre', N'Uno'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'spegnere Tre | Uno', 0, @n);
 BEGIN TRY EXEC codifica.ImpostaInUso N'fase', 0, N'Tre'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'spegnere Tre', 0, @n);
 BEGIN TRY EXEC codifica.ImpostaInUso N'attivita', 1, N'Tre', N'Uno', NULL, 1; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'riaccendere un''attivita a fase spenta', 51023, @n);
+-- Kg e' fuori elenco e in uso: si corregge nella bozza, altrimenti la pubblicazione si ferma comunque.
+BEGIN TRY EXEC codifica.CorreggiLavorazioni N'[{"codice":"LAV00002","um":"kg"}]'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'CorreggiLavorazioni Kg -> kg', 0, @n);
 -- Fase due | Rete non ha lavorazioni: la prova blocca, con 'avvisa' passa.
 BEGIN TRY EXEC codifica.ProvaVersione; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'attivita senza lavorazioni: blocca', 51102, @n);
 BEGIN TRY EXEC codifica.ProvaVersione 'avvisa'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'attivita senza lavorazioni: avvisa', 0, @n);
-BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase due"]', N'Rete', N'Rete nuova', N'm3', N'Posa', N'P', 0, N'per conto di prova'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'AggiungiLavorazione Rete nuova', 0, @n);
+BEGIN TRY EXEC codifica.AggiungiLavorazione N'["Fase due"]', N'Rete', N'Rete nuova', N'cad.', N'Posa', N'P', 0, N'per conto di prova'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'AggiungiLavorazione Rete nuova', 0, @n);
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'il codice dato dalla sequenza e'' LAV00004', 0,
     CASE WHEN EXISTS (SELECT 1 FROM codifica.Modifiche WHERE Tipo = 'AggiungiLavorazione' AND JSON_VALUE(Dati, '$.codice') = N'LAV00004') THEN 0 ELSE -1 END;
-BEGIN TRY EXEC codifica.CorreggiLavorazioni N'[{"codice":"LAV00002","um":"kg"}]'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'CorreggiLavorazioni Kg -> kg', 0, @n);
 BEGIN TRY EXEC codifica.CorreggiTesti 'descrizioneLavorazioni', N'Generato dal database.'; SET @n = 0; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; SET @n = ERROR_NUMBER(); END CATCH; INSERT #E VALUES (N'CorreggiTesti descrizione lavorazioni', 0, @n);
 INSERT INTO #E (Prova, Atteso, Avuto) SELECT N'bozza: 7 modifiche, tabelle vere ancora intatte', 0,
     CASE WHEN (SELECT COUNT(*) FROM codifica.Modifiche) = 7 AND NOT EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = N'Tre')

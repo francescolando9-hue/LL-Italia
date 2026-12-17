@@ -124,6 +124,9 @@ Verifica '4 tabelle temporali con la storia in ...Storia' (([regex]::Matches($sq
 Verifica 'colonne di periodo nascoste' (([regex]::Matches($sqlO, 'GENERATED ALWAYS AS ROW (START|END)\s+HIDDEN')).Count -eq 8)
 foreach ($tb in 'Versioni', 'Modifiche', 'Testi', 'UnitaMisura') { Verifica "tabella codifica.$tb rieseguibile" ($sqlO -match "IF OBJECT_ID\('codifica\.$tb'\) IS NULL\s+CREATE TABLE codifica\.$tb \(") }
 Verifica 'unita'' con chiave in binario (Kg e kg distinte)' ($sqlO -match 'UM\s+nvarchar\(10\)\s+COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT PK_UnitaMisura')
+Verifica 'elenco chiuso di 10 unita, m2 e m3 con NCHAR, nessuna vuota' ($sqlO -match "\(N'cad\.'\), \(N'm'\), \(N'm' \+ NCHAR\(178\)\), \(N'm' \+ NCHAR\(179\)\), \(N'kg'\), \(N't'\), \(N'ora'\), \(N'kW'\), \(N'kWp'\), \(N'a corpo'\)" -and $sqlO -match 'CK_UnitaMisura_UM CHECK \(LEN\(UM\) > 0\)')
+Verifica 'il carico dai file non guarda l''elenco delle unita' ($sql -notmatch 'UnitaMisura')
+Verifica 'il passaggio conta le lavorazioni con unita fuori elenco' ($sqlO -match 'AS LavorazioniFuoriElenco' -and $sqlPass -match 'unita fuori elenco' -and [IO.File]::ReadAllText($passaggio) -match "unita' fuori elenco")
 Verifica 'una sola bozza aperta (indice unico filtrato)' ($sqlO -match "CREATE UNIQUE INDEX UX_Versioni_UnaBozza ON codifica\.Versioni \(Stato\) WHERE Stato = 'bozza'")
 $chiudi = ([regex]::Match($sqlO, '(?s)CREATE OR ALTER PROCEDURE codifica\.ChiudiVersione.*?\nGO')).Value
 Verifica 'i problemi della pubblicazione sopravvivono al ROLLBACK (variabile tabella)' ($chiudi -match 'DECLARE @P TABLE' -and $chiudi -notmatch '#P')
@@ -136,7 +139,8 @@ $sqlColl = [IO.File]::ReadAllText((Join-Path $qui 'CollaudoCodificaOriginale.sql
 Verifica 'CollaudoCodificaOriginale.sql: solo ASCII, niente nomi' (@([IO.File]::ReadAllBytes((Join-Path $qui 'CollaudoCodificaOriginale.sql')) | Where-Object { $_ -gt 127 }).Count -eq 0 -and $sqlColl -notmatch $schemaPattern)
 $senzaRosso = @(@($coppie.n | Sort-Object -Unique) + @('50020', '50120') | Where-Object { $_ -ne '51036' -and $sqlColl -notmatch ", $_, @n\)" })
 Verifica 'ogni regola ha il suo rosso voluto nel collaudo SQL (tranne 51036, irraggiungibile)' ($senzaRosso.Count -eq 0) "senza rosso: $($senzaRosso -join ', ')"
-Verifica 'il collaudo SQL si ferma su un database non vuoto' ($sqlColl -match 'IF EXISTS \(SELECT 1 FROM codifica\.Caricamenti\)[^\n]*\n\s+THROW 59000')Verifica 'riscontro: 39 permessi in tutto (R1 11 + 28)' ($sqlO -match 'permessi 39' -and (11 + $grantO.Count) -eq 39)
+Verifica 'il collaudo SQL si ferma su un database non vuoto' ($sqlColl -match 'IF EXISTS \(SELECT 1 FROM codifica\.Caricamenti\)[^\n]*\n\s+THROW 59000')
+Verifica 'riscontro: 39 permessi in tutto (R1 11 + 28)' ($sqlO -match 'permessi 39' -and (11 + $grantO.Count) -eq 39)
 # ---------------------------------------------------------------- B. script e modulo
 Write-Host 'B. Script e modulo'
 foreach ($f in $carica, $confronta, $modulo, $passaggio, (Join-Path $qui 'CodificaEsporta.py'), $PSCommandPath) {
