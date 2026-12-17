@@ -576,3 +576,29 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-pagina-destra .sal-documento .sal-doc-icona { width: 24px; overflow: hidden; }
 .sal-pagina-destra .sal-documento .sal-corpo-voce { flex-basis: calc(100% - 48px); }
 .sal-pagina-destra .sal-documento .sal-file { max-width: 100%; justify-content: flex-start; margin-left: 36px; }
+
+/* Modulo SAL rifatto: le righe come tabella da correggere (correzioni.js). Una riga occupa
+   una riga; le celle che si cambiano sono campi senza bordo finché non si toccano. */
+.sal-tc-scorri { overflow-x: auto; }
+.sal-tc { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sal-tc th { text-align: left; font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; position: sticky; top: 0; background: var(--app-scheda); }
+.sal-tc td { padding: 4px 6px; border-bottom: 1px solid var(--app-bordo-scheda); vertical-align: top; }
+.sal-tc .sal-num { text-align: right; white-space: nowrap; }
+.sal-tc-riga.sal-tc-tolta td { opacity: .55; }
+.sal-tc-riga.sal-tc-tolta [data-importo] { text-decoration: line-through; }
+.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, #2b6cb0); }
+.sal-cella { width: 100%; min-width: 64px; min-height: 32px; padding: 4px 6px; font: inherit; border: 1px solid transparent; border-radius: 4px; background: var(--app-tenue); }
+.sal-cella:hover, .sal-cella:focus { border-color: var(--app-bordo-scheda); background: var(--app-scheda); }
+.sal-cella-num { text-align: right; max-width: 110px; }
+.sal-tc-codifica { display: grid; gap: 4px; min-width: 240px; }
+.sal-tc-fa { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sal-tc-largo { margin-top: 16px; }
+.sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden] { display: none !important; }
+.sal-tc-azioni { flex-wrap: nowrap; gap: 4px; }
+.sal-tc-azioni .btn { width: auto; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.sal-tc-modulo td { background: var(--app-tenue); }
+.sal-tc-modulo-dividi, .sal-tc-modulo-aggiungi { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; padding: 8px 0; }
+.sal-tc-modulo-dividi label, .sal-tc-modulo-aggiungi label { display: grid; gap: 2px; font-size: 13px; }
+.sal-tc-parte { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; width: 100%; }
+.sal-tc-azioni .btn { white-space: nowrap; }
+.sal-tc td:nth-child(3) { min-width: 150px; }

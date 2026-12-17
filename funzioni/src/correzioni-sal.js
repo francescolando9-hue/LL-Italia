@@ -185,7 +185,8 @@ export function applicaCorrezioni(righe, ultime, correzioni) {
     righeDi.set(r.chiave, r);
   }
   const nuova = (chiave, r, s, dopo) => {
-    stati.set(chiave, { s, base: () => ({ ...s, correzioni: [] }), r, derivata: true });
+    const iniziale = { ...s, correzioni: [] };
+    stati.set(chiave, { s, base: () => ({ ...iniziale, correzioni: [] }), r, derivata: true });
     const i = ordine.indexOf(dopo);
     let j = i + 1;
     while (j < ordine.length && ordine[j].startsWith(`${dopo}/`)) j += 1;
@@ -203,7 +204,8 @@ export function applicaCorrezioni(righe, ultime, correzioni) {
       };
       const s = { ...partenza(r, null), quantita: v.quantita, prezzo: v.prezzo, cambiata: true };
       s.correzioni = [{ tipo: 'aggiungi', valori: v, nota: c.nota, persona: c.persona, quando: c.quando }];
-      stati.set(chiave, { s, base: () => ({ ...s, correzioni: [] }), r, derivata: true });
+      const iniziale = { ...s, correzioni: [] };
+      stati.set(chiave, { s, base: () => ({ ...iniziale, correzioni: [] }), r, derivata: true });
       ordine.push(chiave);
       continue;
     }
@@ -301,5 +303,5 @@ export function creaArchivioCorrezioni({ archivio, database }) {
 // Il codice e lo stato HTTP di un guasto dell'archivio.
 export function rispostaGuastoCorrezioni(e) {
   const caso = (e && e.casoDatabase) || 'dato_non_disponibile';
-  return { stato: caso === 'dato_non_disponibile' ? 503 : 502, esito: caso };
+  return { stato: caso === 'dato_non_disponibile' ? 503 : 502, esito: caso, ...(caso === 'lettura_negata' || caso === 'scrittura_negata' || caso === 'campi_mancanti' ? { lista: 'correzioni' } : {}) };
 }

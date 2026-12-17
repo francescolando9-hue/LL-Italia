@@ -1410,7 +1410,7 @@ export function creaSal({
     } catch (e) {
       log.registra('correggi evento', e);
       const g = rispostaGuastoCorrezioni(e);
-      return risposta(g.stato, { esito: g.esito });
+      return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
     }
     if (tipo !== 'aggiungi') {
       let applicate;
@@ -1427,7 +1427,7 @@ export function creaSal({
       } catch (e) {
         log.registra('correggi lettura', e);
         const g = rispostaGuastoCorrezioni(e);
-        return risposta(g.stato, { esito: g.esito });
+        return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
       }
       const riga = prima.find(x => x.chiave === chiave);
       if (!riga) return risposta(404, { esito: 'riga_non_trovata' });
@@ -1444,7 +1444,7 @@ export function creaSal({
     } catch (e) {
       log.registra('correggi scrittura', e);
       const g = rispostaGuastoCorrezioni(e);
-      return risposta(g.stato, { esito: g.esito });
+      return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
     }
   }
 
@@ -1505,6 +1505,19 @@ export function creaSal({
       if (richiestaAperta(aperta)) return risposta(200, { esito: 'ok', gia: true, richiesta: aperta });
       const righe = (await liste.righeDi(chiave)).righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiave);
       const ultime = ultimeValidazioni((await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento));
+      // Modulo rifatto: un conteggio con righe corrette non va al giro di oggi, che le
+      // correzioni non le legge; Excel e PDF li farà lo script dell'area SAL.
+      if (correzioni) {
+        let corr;
+        try {
+          corr = await correzioni.perConteggi([chiave]);
+        } catch (e) {
+          log.registra('bozza correzioni', e);
+          const g = rispostaGuastoCorrezioni(e);
+          return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
+        }
+        if (corr.length > 0) return risposta(409, { esito: 'bozza_da_script' });
+      }
       const s = statoBozza(conteggio, righe, ultime);
       if (!s.pronto) return risposta(409, { esito: 'bozza_non_pronta', motivo: s.motivo, mancanti: s.mancanti, daRivedere: s.daRivedere, stato: conteggio.stato });
       const adesso = new Date(ora()).toISOString();

@@ -1,0 +1,248 @@
+// Il SAL come tabella da correggere (modulo SAL rifatto; decisione di Francesco del
+// 17/12/2026: «le righe del SAL si correggono nell'app»). Si vede solo quando le correzioni sono
+// accese (la scheda porta `correzioni`, non null: impostazione SAL_CORREZIONI delle funzioni) e
+// prende il posto dell'elenco a schede: una riga del fornitore è una riga della tabella.
+//
+// Celle che si cambiano (chi può decidere, ai passi 1 e 2): quantità e prezzo da pagare,
+// posizione, fase, attività e lavorazione (codice LAV del master). Sulla riga: «Togli», «Dividi»,
+// «Ripristina». In fondo: «Aggiungi una riga». Ogni modifica è un evento firmato nel database
+// (azione `correggi`, funzioni/src/correzioni-sal.js); qui non si tiene nessuna copia: dopo ogni
+// modifica la pagina rilegge la scheda, e l'importo è quello che calcola il server.
+import { scappaHtml } from '../../core/impostazioni.js';
+import { NOMI_LAVORAZIONI } from './lavorazioni.js';
+
+const e = scappaHtml;
+
+export const TESTI_CORREZIONI = {
+  titolo: 'Righe del SAL',
+  sotto: 'Cambia quantità, prezzo, posizione e lavorazione direttamente nella riga: ogni modifica resta firmata.',
+  colonne: ['N.', 'Voce del fornitore', 'Posizione', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
+  corretta: 'corretta',
+  tolta: 'tolta da questo SAL',
+  divisa: 'divisa',
+  aggiunta: 'aggiunta',
+  togli: 'Togli',
+  ripristina: 'Ripristina',
+  annullaDivisione: 'Annulla la divisione',
+  dividi: 'Dividi',
+  aggiungi: 'Aggiungi una riga',
+  salvaAggiunta: 'Aggiungi',
+  annulla: 'Annulla',
+  salvaDivisione: 'Dividi la riga',
+  parte: n => `Parte ${n}`,
+  altraParte: '+ un\'altra parte',
+  voce: 'Voce',
+  um: 'U.m.',
+  quantita: 'Quantità',
+  prezzo: 'Prezzo',
+  posizione: 'Posizione',
+  fase: 'Fase',
+  attivita: 'Attività',
+  lavorazione: 'Lavorazione (LAV…)',
+  storia: n => `Modifiche: ${n}`,
+  letturaNonRiuscita: 'Le correzioni non si leggono adesso: gli importi sono quelli del giro. Riprova tra poco.',
+  salvato: 'Correzione salvata.',
+  numeroNonValido: 'Scrivi un numero, con la virgola per i decimali.',
+  lavorazioneNonValida: 'La lavorazione è «LAV» seguito da cinque cifre, dall\'elenco.',
+  vaBene: 'Va bene',
+  vaBeneTutte: n => `Va bene così per le ${n} righe non ancora toccate`,
+  sommaDiversa: (s, q) => `Le parti fanno ${s}, la riga ne ha ${q}: va bene lo stesso?`,
+  bozzaDaScript: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi.',
+};
+
+const ok = v => typeof v === 'number' && Number.isFinite(v);
+// Un numero scritto all'italiana («1.234,5» o «12,50» o «12.5»), o null.
+export function numeroDa(testo) {
+  const t = String(testo || '').trim().replace(/\s/g, '');
+  if (!t) return null;
+  let s = t;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+const numeroIt = (v, max = 3) => (ok(v) ? v.toLocaleString('it-IT', { maximumFractionDigits: max }) : '');
+
+// Le righe che la tabella mostra: tutte, salvo quelle divise (al loro posto le parti).
+export const righeInTabella = righe => (righe || []).filter(r => !(r.daPagare && r.daPagare.divisa));
+// Una riga conta come decisa se è validata, corretta, aggiunta o parte di una divisione.
+export const rigaFatta = (r, decisa) => decisa(r) || Boolean(r.aggiunta || r.divisaDa || (r.daPagare && (r.daPagare.corretta || r.daPagare.tolta)));
+
+const idRiga = r => e(r.chiave);
+const nRiga = r => (r.aggiunta ? '+' : r.divisaDa ? `${r.n}.${r.parte}` : String(r.n));
+
+function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
+  if (!attiva) return `<span>${e(valore || '—')}</span>`;
+  return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
+}
+function cellaNumero(r, campo, valore, attiva, etichetta) {
+  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
+  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
+}
+
+function segni(r) {
+  const d = r.daPagare || {};
+  const s = [];
+  if (r.aggiunta) s.push(TESTI_CORREZIONI.aggiunta);
+  if (d.tolta) s.push(TESTI_CORREZIONI.tolta);
+  else if (d.corretta && !r.aggiunta) s.push(TESTI_CORREZIONI.corretta);
+  return s.map(x => `<span class="sal-pillola sal-c-neutro" data-segno="${e(x)}">${e(x)}</span>`).join(' ');
+}
+function storia(r, dataOraIt) {
+  const c = (r.daPagare && r.daPagare.correzioni) || [];
+  if (!c.length) return '';
+  return `<details class="sal-storico"><summary>${e(TESTI_CORREZIONI.storia(c.length))}</summary><ul>${c.map(x => `<li>${e(x.tipo)} · ${e(x.persona)} · ${e(dataOraIt(x.quando))}${x.nota ? ` · «${e(x.nota)}»` : ''}</li>`).join('')}</ul></details>`;
+}
+
+// La tabella. `attiva` = chi guarda può correggere adesso.
+// Il pagamento che tiene l'importo che la riga mostra: il riferimento se la tabella mostra il
+// prezzo di riferimento (diverso dal dichiarato, con le decisioni accese), altrimenti il dichiarato.
+export function pagamentoVisto(r, decisioniImporto) {
+  const d = r.daPagare || {};
+  return decisioniImporto && ok(r.prezzoRiferimento) && d.prezzo === r.prezzoRiferimento && r.prezzoRiferimento !== r.prezzoDichiarato ? 'riferimento' : 'dichiarato';
+}
+// Le righe del giro ancora da toccare: né decise né corrette (quelle a cui serve «Va bene»).
+export const righeDaToccare = (righe, decisa) => righeInTabella(righe).filter(r => !r.sospesa && !r.aggiunta && !r.divisaDa && !rigaFatta(r, decisa));
+
+export function tabellaCorrezioni(dati, { attiva, euro, dataOraIt, decisa = () => false }) {
+  const righe = righeInTabella(dati.righe);
+  const daToccare = righeDaToccare(dati.righe, decisa);
+  const lettura = dati.correzioni && dati.correzioni.letto === false
+    ? `<div class="avviso avviso-attenzione sal-avviso" role="status" id="sal-correzioni-non-lette"><span>${e(TESTI_CORREZIONI.letturaNonRiuscita)}</span></div>` : '';
+  const elenco = Object.entries(NOMI_LAVORAZIONI).map(([k, v]) => `<option value="${e(k)}">${e(v)}</option>`).join('');
+  const corpo = righe.map(r => {
+    const d = r.daPagare || {};
+    const fuori = r.sospesa;
+    const qui = attiva && !fuori;
+    const azioni = !qui ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
+        ${daToccare.includes(r) ? `<button type="button" class="btn btn-primario sal-paga sal-tc-va-bene" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.vaBene)}</button>` : ''}
+        ${d.tolta ? '' : `<button type="button" class="btn btn-secondario sal-tc-togli" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.togli)}</button>`}
+        ${r.divisaDa || r.aggiunta ? '' : `<button type="button" class="btn btn-secondario sal-tc-dividi" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.dividi)}</button>`}
+        ${d.correzioni && d.correzioni.length && !r.aggiunta ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.ripristina)}</button>` : ''}
+        ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
+    return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
+      <td class="sal-num">${e(nRiga(r))}</td>
+      <td><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}</td>
+      <td>${cellaTesto(r, 'posizione', d.posizione, qui, TESTI_CORREZIONI.posizione)}</td>
+      <td class="sal-tc-codifica"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
+      <td>${e(r.um || '')}</td>
+      <td class="sal-num">${e(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata) || '—')}</td>
+      <td>${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
+      <td class="sal-num">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
+      <td>${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
+      <td class="sal-num"><b data-importo>${e(euro(d.importo || 0))}</b></td>
+      <td>${azioni}</td></tr>
+      <tr class="sal-tc-modulo" hidden data-dividi-per="${idRiga(r)}"><td colspan="11"></td></tr>`;
+  }).join('');
+  const aggiungi = attiva ? `<div class="sal-pad" id="sal-tc-aggiungi-blocco"><button type="button" class="btn btn-secondario" id="sal-tc-aggiungi">${e(TESTI_CORREZIONI.aggiungi)}</button>
+      <form id="sal-tc-aggiungi-modulo" class="sal-tc-modulo-aggiungi" hidden>
+        ${['voce', 'um', 'quantita', 'prezzo', 'posizione', 'lavorazione'].map(k => `<label>${e(TESTI_CORREZIONI[k])}<input name="${k}" type="text"${k === 'quantita' || k === 'prezzo' ? ' inputmode="decimal"' : ''}${k === 'lavorazione' ? ' list="sal-lavorazioni"' : ''}${k === 'voce' || k === 'um' || k === 'quantita' || k === 'prezzo' ? ' required' : ''}></label>`).join('')}
+        <div class="gruppo-pulsanti"><button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaAggiunta)}</button><button type="button" class="btn btn-secondario" id="sal-tc-aggiungi-annulla">${e(TESTI_CORREZIONI.annulla)}</button></div>
+      </form></div>` : '';
+  return `<section class="sal-scheda sal-righe-sezione" id="sal-righe" aria-labelledby="sal-righe-titolo" data-correzioni="accese">
+    <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-righe-titolo">${e(TESTI_CORREZIONI.titolo)} <span class="sal-df-conta">· ${righe.length}</span></h2></div>
+    ${attiva ? `<p class="sal-sec sal-pad">${e(TESTI_CORREZIONI.sotto)}</p>` : ''}${lettura}
+    ${attiva && daToccare.length ? `<div class="sal-pad sal-va-bene"><button type="button" class="btn btn-secondario" id="sal-tc-va-bene-tutte">${e(TESTI_CORREZIONI.vaBeneTutte(daToccare.length))}</button></div>` : ''}
+    <datalist id="sal-lavorazioni">${elenco}</datalist>
+    <div class="sal-tc-scorri"><table class="sal-tc" id="sal-tabella">
+      <thead><tr>${TESTI_CORREZIONI.colonne.map(t => `<th scope="col">${e(t)}</th>`).join('')}</tr></thead>
+      <tbody>${corpo}</tbody></table></div>
+    ${aggiungi}</section>`;
+}
+
+const CAMPI_POSIZIONE = ['posizione'];
+const CAMPI_CODIFICA = ['fase', 'attivita', 'lavorazione'];
+
+// I gesti della tabella. `manda(tipo, chiave, valori)` scrive la correzione e rilegge.
+export function collegaCorrezioni(corpo, dati, {
+  manda, avvisa, valida = async () => {}, decisa = () => false,
+}) {
+  const riga = k => dati.righe.find(r => r.chiave === k);
+  const unaVolta = (b, f) => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true; await f(); });
+  corpo.querySelectorAll('.sal-tc-va-bene').forEach(b => unaVolta(b, () => {
+    const r = riga(b.dataset.chiave);
+    return r ? valida([r]) : null;
+  }));
+  const tutte = corpo.querySelector('#sal-tc-va-bene-tutte');
+  if (tutte) unaVolta(tutte, () => valida(righeDaToccare(dati.righe, decisa)));
+  corpo.querySelectorAll('input.sal-cella').forEach(inp => {
+    const iniziale = inp.value;
+    const invia = async () => {
+      if (inp.value === iniziale || inp.dataset.invio) return;
+      const k = inp.dataset.chiave;
+      const campo = inp.dataset.campo;
+      let tipo; let valori;
+      if (campo === 'quantita' || campo === 'prezzo') {
+        const n = numeroDa(inp.value);
+        if (n === null) { avvisa(TESTI_CORREZIONI.numeroNonValido, true); inp.value = iniziale; return; }
+        tipo = campo; valori = { [campo]: n };
+      } else if (CAMPI_POSIZIONE.includes(campo)) {
+        tipo = 'posizione'; valori = { posizione: inp.value.trim() };
+      } else if (CAMPI_CODIFICA.includes(campo)) {
+        const v = inp.value.trim().toUpperCase();
+        if (campo === 'lavorazione' && v && !/^LAV\d{5}$/.test(v)) { avvisa(TESTI_CORREZIONI.lavorazioneNonValida, true); inp.value = iniziale; return; }
+        tipo = 'codifica'; valori = { [campo]: campo === 'lavorazione' ? v : inp.value.trim() };
+      } else return;
+      inp.dataset.invio = '1';
+      inp.disabled = true;
+      await manda(tipo, k, valori);
+    };
+    inp.addEventListener('change', invia);
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); invia(); } });
+  });
+  corpo.querySelectorAll('.sal-tc-togli').forEach(b => unaVolta(b, () => manda('togli', b.dataset.chiave, {})));
+  corpo.querySelectorAll('.sal-tc-ripristina').forEach(b => unaVolta(b, () => manda('ripristina', b.dataset.chiave, {})));
+  corpo.querySelectorAll('.sal-tc-dividi').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.chiave;
+    const r = riga(k);
+    const tr = [...corpo.querySelectorAll('tr[data-dividi-per]')].find(x => x.dataset.dividiPer === k);
+    if (!tr || !r) return;
+    const q = r.daPagare && ok(r.daPagare.quantita) ? r.daPagare.quantita : 0;
+    const parte = (i, qq = '') => `<div class="sal-tc-parte" data-parte="${i}"><b>${e(TESTI_CORREZIONI.parte(i))}</b>
+      <label>${e(TESTI_CORREZIONI.quantita)}<input name="quantita" type="text" inputmode="decimal" value="${e(qq)}"></label>
+      <label>${e(TESTI_CORREZIONI.posizione)}<input name="posizione" type="text"></label></div>`;
+    tr.hidden = false;
+    tr.firstElementChild.innerHTML = `<form class="sal-tc-modulo-dividi">${parte(1, numeroIt(q))}${parte(2)}
+      <div class="gruppo-pulsanti"><button type="button" class="btn btn-secondario sal-tc-altra">${e(TESTI_CORREZIONI.altraParte)}</button>
+      <button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaDivisione)}</button>
+      <button type="button" class="btn btn-secondario sal-tc-annulla">${e(TESTI_CORREZIONI.annulla)}</button></div></form>`;
+    const f = tr.querySelector('form');
+    f.querySelector('.sal-tc-altra').addEventListener('click', () => {
+      const n = f.querySelectorAll('.sal-tc-parte').length + 1;
+      f.querySelector('.gruppo-pulsanti').insertAdjacentHTML('beforebegin', parte(n));
+    });
+    f.querySelector('.sal-tc-annulla').addEventListener('click', () => { tr.hidden = true; tr.firstElementChild.innerHTML = ''; });
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const parti = [...f.querySelectorAll('.sal-tc-parte')].map(p => ({ quantita: numeroDa(p.querySelector('[name=quantita]').value), posizione: p.querySelector('[name=posizione]').value.trim() }))
+        .filter(p => p.quantita !== null || p.posizione);
+      if (parti.length < 2 || parti.some(p => p.quantita === null)) { avvisa(TESTI_CORREZIONI.numeroNonValido, true); return; }
+      const somma = Math.round(parti.reduce((s, p) => s + p.quantita, 0) * 1000) / 1000;
+      // eslint-disable-next-line no-alert
+      if (Math.abs(somma - q) > 0.0005 && !window.confirm(TESTI_CORREZIONI.sommaDiversa(numeroIt(somma), numeroIt(q)))) return;
+      f.querySelector('[type=submit]').disabled = true;
+      await manda('dividi', k, { parti: parti.map(p => (p.posizione ? p : { quantita: p.quantita })) });
+    });
+  }));
+  const apri = corpo.querySelector('#sal-tc-aggiungi');
+  const modulo = corpo.querySelector('#sal-tc-aggiungi-modulo');
+  if (apri && modulo) {
+    apri.addEventListener('click', () => { modulo.hidden = false; apri.hidden = true; modulo.querySelector('[name=voce]').focus(); });
+    corpo.querySelector('#sal-tc-aggiungi-annulla').addEventListener('click', () => { modulo.hidden = true; apri.hidden = false; });
+    modulo.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = k => modulo.querySelector(`[name=${k}]`).value.trim();
+      const quantita = numeroDa(v('quantita'));
+      const prezzo = numeroDa(v('prezzo'));
+      if (quantita === null || prezzo === null) { avvisa(TESTI_CORREZIONI.numeroNonValido, true); return; }
+      const lav = v('lavorazione').toUpperCase();
+      if (lav && !/^LAV\d{5}$/.test(lav)) { avvisa(TESTI_CORREZIONI.lavorazioneNonValida, true); return; }
+      const valori = { voce: v('voce'), um: v('um'), quantita, prezzo };
+      if (v('posizione')) valori.posizione = v('posizione');
+      if (lav) valori.lavorazione = lav;
+      modulo.querySelector('[type=submit]').disabled = true;
+      await manda('aggiungi', dati.conteggio.chiave, valori);
+    });
+  }
+}

@@ -197,6 +197,19 @@ test('dividi una riga in due posizioni', async () => {
   assert.deepEqual([una.stato, una.corpo.campo], [400, 'valori']);
   await env.correggi(env.A, `${CHIAVE_A}|2/1`, 'quantita', { quantita: 10 });
   assert.equal((await env.scheda()).righe.find(x => x.chiave === `${CHIAVE_A}|2/1`).daPagare.importo, 145);
+  // Ripristinare una parte la riporta a com'era appena divisa (12), non alla riga intera.
+  avanti();
+  await env.correggi(env.A, `${CHIAVE_A}|2/1`, 'ripristina');
+  let s2 = await env.scheda();
+  assert.deepEqual([s2.righe.find(x => x.chiave === `${CHIAVE_A}|2/1`).daPagare.quantita, s2.righe.find(x => x.chiave === `${CHIAVE_A}|2/1`).daPagare.importo], [12, 174]);
+  // «Annulla la divisione» = ripristina la riga divisa: le parti spariscono, la riga torna intera.
+  avanti();
+  const annulla = await env.correggi(env.A, `${CHIAVE_A}|2`, 'ripristina');
+  assert.equal(annulla.stato, 200, JSON.stringify(annulla.corpo));
+  s2 = await env.scheda();
+  assert.equal(s2.righe.some(x => x.chiave.startsWith(`${CHIAVE_A}|2/`)), false);
+  assert.deepEqual([riga(s2, 2).daPagare.divisa, riga(s2, 2).daPagare.importo], [false, 290]);
+  assert.equal(s2.daPagare, 3455);
 });
 
 test('togli e ripristina', async () => {
@@ -278,6 +291,21 @@ test('guasti del database', async () => {
     assert.deepEqual([r.stato, r.corpo.esito], [stato, esito], esito);
     assert.ok(!JSON.stringify(r.corpo).match(/permission|socket|Invalid/i));
   }
+});
+
+test('un conteggio con righe corrette non va al giro di oggi: 409 bozza_da_script', async () => {
+  const env = await ambiente();
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const v = await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+    assert.equal(v.stato, 200, JSON.stringify(v.corpo));
+  }
+  await env.correggi(env.A, `${CHIAVE_A}|3`, 'quantita', { quantita: 25 });
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([b.stato, b.corpo.esito], [409, 'bozza_da_script']);
+  const senza = await ambiente();
+  for (const n of [1, 2, 3, 4, 5, 6]) await senza.chiedi(senza.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+  const ok = await senza.chiedi(senza.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
 });
 
 test('applicaCorrezioni: in ordine di tempo, l\'ultima vince', () => {
