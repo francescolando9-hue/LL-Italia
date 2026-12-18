@@ -41,6 +41,9 @@ export const TESTI_CORREZIONI = {
   lavorazione: 'Lavorazione',
   segnaposto: { posizione: 'posizione', fase: 'fase', attivita: 'attività', lavorazione: 'lavorazione' },
   storia: n => `Modifiche: ${n}`,
+  // Al telefono il dichiarato sta sulla riga dell'etichetta del suo campo (Designer, 18/12/2026).
+  dichiarataTel: (q, um) => `dichiarata ${q ? `${q}${um ? ` ${um}` : ''}` : '—'}`,
+  dichiaratoTel: p => `dichiarato ${p || '—'}`,
   letturaNonRiuscita: 'Le correzioni non si leggono adesso: gli importi sono quelli del giro. Riprova tra poco.',
   salvato: 'Correzione salvata.',
   numeroNonValido: 'Scrivi un numero, con la virgola per i decimali.',
@@ -112,6 +115,8 @@ export function pagamentoVisto(r, decisioniImporto) {
 // Le righe del giro ancora da toccare: né decise né corrette (quelle a cui serve «Va bene»).
 export const righeDaToccare = (righe, decisa) => righeInTabella(righe).filter(r => !r.sospesa && !r.aggiunta && !r.divisaDa && !rigaFatta(r, decisa));
 
+// Al telefono: l'etichetta del campo a sinistra, il dichiarato a destra (da PC è nascosta).
+const telEtichetta = (etichetta, dichiarato) => `<span class="sal-tc-etichetta-tel"><b>${e(etichetta)}</b><span class="sal-tc-dich-tel">${e(dichiarato)}</span></span>`;
 // L'importo che la riga aveva prima di essere tolta (quantità × prezzo da pagare), da mostrare barrato.
 const importoPrima = d => (ok(d.quantita) && ok(d.prezzo) ? Math.round(d.quantita * d.prezzo * 100) / 100 : 0);
 
@@ -140,9 +145,9 @@ export function tabellaCorrezioni(dati, {
       <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[3])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
       <td class="sal-tc-um">${e(r.um || '')}</td>
       <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
-      <td class="sal-tc-qta" data-etichetta="${e(TESTI_CORREZIONI.colonne[6])}">${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
+      <td class="sal-tc-qta">${telEtichetta(TESTI_CORREZIONI.colonne[6], TESTI_CORREZIONI.dichiarataTel(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata), r.um))}${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
       <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
-      <td class="sal-tc-prz" data-etichetta="${e(TESTI_CORREZIONI.colonne[8])}">${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
+      <td class="sal-tc-prz">${telEtichetta(TESTI_CORREZIONI.colonne[8], TESTI_CORREZIONI.dichiaratoTel(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : ''))}${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
       <td class="sal-num sal-tc-importo"><b data-importo>${e(euro(d.tolta ? importoPrima(d) : d.importo || 0))}</b></td>
       <td class="sal-tc-cella-azioni">${azioni}</td></tr>
       <tr class="sal-tc-modulo" hidden data-dividi-per="${idRiga(r)}"><td colspan="11"></td></tr>`;

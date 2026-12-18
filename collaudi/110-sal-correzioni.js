@@ -28,6 +28,8 @@
 //      scritta con INSERT diretto; ValidazioniSal ha 3 «Va bene» (righe 1, 4 e 5);
 //   9  al telefono (390) una scheda per riga: né la pagina né la tabella scorrono di lato, i
 //      pulsanti della riga sono alti almeno 56;
+//      il dichiarato sta sulla riga dell'etichetta: riga 3 «Da pagare» con «dichiarata 30 m²»
+//      e «Prezzo» con «dichiarato 15,50 €», sulla stessa altezza; la colonna a parte non si vede;
 //  10  registro delle funzioni vuoto, nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -231,6 +233,15 @@ module.exports = {
     const scorre = await T.pagina.$eval('.sal-tc-scorri', x => x.scrollWidth - x.clientWidth);
     const bassi = await T.pagina.$$eval('.sal-tc-azioni .btn', x => x.filter(b => b.getBoundingClientRect().height < 55.5).length);
     const pulsanti = await T.pagina.$$eval('.sal-tc-azioni .btn', x => x.length);
+    const etich = await T.pagina.$eval(`tr[data-chiave-riga="${CHIAVE_A}|3"]`, tr => {
+      const leggi = sel => { const x = tr.querySelector(sel); const b = x.querySelector('b'); const d = x.querySelector('.sal-tc-dich-tel');
+        return { testo: `${b.innerText.trim()}|${d.innerText.replace(/\u00a0/g, ' ').trim()}`, stessaRiga: Math.abs(b.getBoundingClientRect().top - d.getBoundingClientRect().top) < 4 && d.getBoundingClientRect().left > b.getBoundingClientRect().right }; };
+      return { q: leggi('.sal-tc-qta .sal-tc-etichetta-tel'), p: leggi('.sal-tc-prz .sal-tc-etichetta-tel'), nascoste: [...tr.querySelectorAll('td.sal-tc-dich')].every(td => getComputedStyle(td).display === 'none') };
+    });
+    registro.controlla('al telefono «Da pagare … dichiarata 30 m²» e «Prezzo … dichiarato 15,50 €» sulla riga dell\'etichetta',
+      etich.q.testo === 'Da pagare|dichiarata 30 m²' && etich.p.testo === 'Prezzo|dichiarato 15,50 €' && etich.q.stessaRiga && etich.p.stessaRiga && etich.nascoste, JSON.stringify(etich));
+    const pc = await f.$eval('.sal-tc-etichetta-tel', x => getComputedStyle(x).display);
+    registro.controlla('da PC l\'etichetta del telefono non si vede', pc === 'none', pc);
     await scatta(T, 'Telefono', 390);
     registro.controlla('una scheda per riga: pagina e tabella larghe 390, pulsanti alti 56',
       larghezza <= 390 && scorre <= 0 && pulsanti > 0 && bassi === 0, `pagina ${larghezza}, scorre ${scorre}, pulsanti ${pulsanti}, bassi ${bassi}`);
