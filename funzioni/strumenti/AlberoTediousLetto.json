@@ -1,5 +1,5 @@
 {
-  "nota": "Albero di tedious letto prima dell'installazione (0.67.0, passo A3, 16/12/2026): tedious letto per intero, le altre con la ricerca automatica. Scheda: AppRilascio0670LetturaTedious202612162221Claude.md, nelle consegne dell'area App. PacchettoFunzioni.ps1 confronta con questo elenco l'albero che installa: se cambia anche una sola versione si ferma, e la lettura si rifà prima di aggiornare l'elenco.",
+  "nota": "Albero di tedious letto prima dell'installazione (0.67.0, passo A3, 16/12/2026): tedious letto per intero, le altre con la ricerca automatica. Scheda: AppRilascio0670LetturaTedious202612162221Claude.md, nelle consegne dell'area App. PacchettoFunzioni.ps1 confronta con questo elenco l'albero che installa: se cambia anche una sola versione si ferma, e la lettura si rifà prima di aggiornare l'elenco. Aggiornato il 18/12/2026 col sì di Francesco («certo che accetto le nuove versioni»): msal-browser 5.32.0, msal-common 16.18.1, msal-node 7.2.5, riletti sul registro npm (editore azuread, stessa chiave di firma, stesso repository).",
   "radice": "tedious",
   "pacchetti": [
     "@azure-rest/core-client@2.9.0",
@@ -16,9 +16,9 @@
     "@azure/keyvault-common@2.1.1",
     "@azure/keyvault-keys@4.11.0",
     "@azure/logger@1.4.0",
-    "@azure/msal-browser@5.31.2",
-    "@azure/msal-common@16.18.0",
-    "@azure/msal-node@7.2.4",
+    "@azure/msal-browser@5.32.0",
+    "@azure/msal-common@16.18.1",
+    "@azure/msal-node@7.2.5",
     "@types/node@26.6.12",
     "@types/readable-stream@4.0.25",
     "@typespec/ts-http-runtime@0.3.11",
