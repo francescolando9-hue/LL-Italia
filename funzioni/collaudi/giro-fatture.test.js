@@ -34,6 +34,18 @@
 //     permesso negato → `lettura_negata` / `scrittura_negata`;
 //   - le colonne dell'archivio sono quelle del file SQL; l'archivio vero fa UNA interrogazione
 //     per azione e divide le righe per `Insieme`; 150 eventi vanno in 2 scritture.
+// Dalla 0.71.0 (schema `fatture` delle Fatture, 18/12/2026), PREVISIONE scritta prima:
+//   - l'archivio legge solo viste e GiriCodifica concesse a fatture_app nel file delle Fatture
+//     (7 oggetti, tutti nei GRANT SELECT), scrive solo con le 2 procedure (nei GRANT EXECUTE),
+//     nessun INSERT, UPDATE o DELETE nei suoi testi; le colonne lette stanno nelle viste; i
+//     parametri scritti sono esattamente quelli delle procedure (17 e 5);
+//   - le commesse vengono da fatture.VistaCommesse con SceltaInCodifica = 1, in un punto solo
+//     (VISTA_COMMESSE); nel finto 8 cantieri + UFF + 3 inventate = 12, SNZ (altro nome) no;
+//   - SNZ scritta a mano: 400 `commessa_non_trovata`; MNG (un cantiere): 200;
+//   - un rifiuto della procedura all'atto di scrivere: 52003 → 409 `giro_chiuso`, 52006 → 400
+//     `commessa_non_trovata`, 52099 → 502 `scrittura_rifiutata`;
+//   - 150 eventi: 2 interrogazioni con 100 e 50 EXEC, scritte = quanto dicono i due esiti;
+//   - la copia del file SQL nel repository è uguale all'originale delle Fatture (se L: c'è).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -44,10 +56,15 @@ import { creaLettoreCopie } from '../src/copia-fattura.js';
 import {
   creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE,
 } from '../src/giro-fatture.js';
-import { creaArchivioGiroFatture, COLONNE, SCRITTE, EVENTI_PER_SCRITTURA } from '../src/archivio-giro-fatture.js';
+import * as archivioVero from '../src/archivio-giro-fatture.js';
 import {
-  creaArchivioGiroFattureFinto, giroInventato, colonneDelFileSql, colonneInsertDelFileSql, SCELTE_FINTE,
+  creaArchivioGiroFatture, COLONNE, SCRITTE, EVENTI_PER_SCRITTURA, VISTE, VISTA_COMMESSE, PROCEDURE,
+} from '../src/archivio-giro-fatture.js';
+import {
+  creaArchivioGiroFattureFinto, giroInventato, colonneDelFileSql, colonneDellaVista, parametriDellaProcedura, concessiA, SCELTE_FINTE, FILE_SQL,
 } from './archivio-giro-fatture-finto.js';
+import fs from 'node:fs';
+import { CANTIERI } from '../../core/cantieri.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0690';
 const orologio = Date.UTC(2026, 11, 17, 15, 0, 0);
@@ -105,6 +122,8 @@ async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => o
 }
 
 const DATI = giroInventato();
+// L'originale dello schema delle Fatture, sul server (solo dalla sede).
+const ORIGINALE_SQL = 'L:/123/Claude/Progetti/Fatture/04Script/Database/FattureDatabase.sql';
 const chiaveDi = i => DATI.coda[i].Chiave;
 const righeDi = i => DATI.righe.filter(r => r.Chiave === chiaveDi(i));
 const propostaDi = r => ({ numeroLinea: r.NumeroLinea, commessa: r.Commessa, fase: r.Fase, attivita: r.Attivita, lavorazione: r.Lavorazione });
@@ -152,6 +171,9 @@ test('scelte e scheda', async () => {
   assert.equal(s.corpo.lavorazioni.length, 21);
   // Dal 18/12/2026 (Responsabile App): l'elenco delle commesse col quale si controlla un codice scritto a mano.
   assert.ok(Array.isArray(s.corpo.commesse) && s.corpo.commesse.includes('CED') && !s.corpo.commesse.includes('ZZZ9'), JSON.stringify(s.corpo.commesse));
+  // Dalla 0.71.0: quelle della vista che si scelgono (SNZ è un altro nome di SNZ2.1: non si sceglie).
+  assert.equal(s.corpo.commesse.length, CANTIERI.length + 4, JSON.stringify(s.corpo.commesse));
+  assert.ok(!s.corpo.commesse.includes('SNZ') && s.corpo.commesse.includes('SNZ2.1') && s.corpo.commesse.includes('UFF'), JSON.stringify(s.corpo.commesse));
   const sc = await a.chiedi(a.FR, 'scheda', { chiave: chiaveDi(2) });
   assert.equal(sc.stato, 200, JSON.stringify(sc.corpo));
   assert.equal(sc.corpo.righe.length, 3);
@@ -218,6 +240,10 @@ test('le regole della decisione e della codifica', async () => {
   // Un codice ben scritto ma che non è fra le commesse del gruppo né proposto per la fattura.
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'ZZZ9' }] })).corpo.esito, 'commessa_non_trovata');
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), numeroLinea: 99 }] })).corpo.esito, 'riga_non_valida');
+  // Dalla 0.71.0: un altro nome (SNZ) non si sceglie; un cantiere dell'elenco sì.
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'SNZ' }] })).corpo.esito, 'commessa_non_trovata');
+  const mng = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'MNG' }] });
+  assert.equal(mng.stato, 200, JSON.stringify(mng.corpo));
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: 'non-un-id', chiave: chiaveDi(2), decisione: 'Rinviata', nota: 'x' })).corpo.campo, 'idEvento');
 });
 
@@ -330,12 +356,71 @@ test('guasti del database', async () => {
 });
 
 test('le colonne dell\'archivio sono quelle del file SQL', () => {
+  // Dalla 0.71.0 si legge dalle viste (e da GiriCodifica): ogni colonna letta sta nella sua vista.
   for (const t of Object.keys(COLONNE)) {
-    const dalFile = colonneDelFileSql(t).map(c => c.nome);
-    assert.deepEqual([...COLONNE[t]].sort(), [...dalFile].sort(), t);
+    const dalFile = VISTE[t] === 'fatture.GiriCodifica' ? colonneDelFileSql('GiriCodifica').map(c => c.nome) : colonneDellaVista(VISTE[t]);
+    assert.ok(dalFile.length > 0, `${t}: ${VISTE[t]} non è nel file`);
+    const mancano = COLONNE[t].filter(c => !dalFile.includes(c));
+    assert.deepEqual(mancano, [], `${t} (${VISTE[t]})`);
   }
-  assert.deepEqual([...SCRITTE.DecisioniApp].sort(), colonneInsertDelFileSql('DecisioniApp').sort());
-  assert.deepEqual([...SCRITTE.RichiesteGiro].sort(), colonneInsertDelFileSql('RichiesteGiro').sort());
+  // Si scrive coi parametri delle procedure, né uno in più né uno in meno.
+  assert.deepEqual([...SCRITTE.DecisioniApp].sort(), parametriDellaProcedura(PROCEDURE.DecisioniApp).sort());
+  assert.deepEqual([...SCRITTE.RichiesteGiro].sort(), parametriDellaProcedura(PROCEDURE.RichiesteGiro).sort());
+  assert.equal(SCRITTE.DecisioniApp.length, 17);
+  assert.equal(SCRITTE.RichiesteGiro.length, 5);
+});
+
+test('lo schema delle Fatture: l\'app legge ciò che le è concesso e scrive solo con le procedure', async () => {
+  const concessi = concessiA('fatture_app');
+  const letti = [...new Set(Object.values(VISTE))];
+  assert.equal(letti.length, 7);
+  assert.deepEqual(letti.filter(v => !concessi.SELECT.includes(v)), [], 'letti senza GRANT SELECT');
+  assert.deepEqual(Object.values(PROCEDURE).filter(p => !concessi.EXECUTE.includes(p)), [], 'procedure senza GRANT EXECUTE');
+  assert.deepEqual(concessi.scritture, [], 'scritture dirette concesse a fatture_app');
+  assert.equal(VISTA_COMMESSE, 'fatture.VistaCommesse');
+  assert.equal(archivioVero.COMMESSE_DEL_GRUPPO, undefined, 'l\'elenco delle commesse nel codice si toglie');
+  // I testi di tutte le azioni: niente INSERT, UPDATE o DELETE sulle tabelle, niente tabelle lette.
+  const testi = [];
+  const interroga = async (testo) => {
+    testi.push(testo);
+    if (testo.includes('EXEC ')) return { righe: [{ Insieme: 'esito', Scritte: 1 }] };
+    if (testo.includes("N'commessa' AS Insieme")) {
+      return { righe: [{ Insieme: 'commessa', Codice: 'MNG', SceltaInCodifica: true }, { Insieme: 'commessa', Codice: 'SNZ', SceltaInCodifica: false }] };
+    }
+    return { righe: [] };
+  };
+  const arc = creaArchivioGiroFatture({ interroga });
+  await arc.quadro({ conRighe: true, chiave: chiaveDi(0) });
+  const sc = await arc.scelte();
+  await arc.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(0), NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]);
+  await arc.scriviRichiesta({ IdRichiesta: uuid(), Tipo: 'GiroStraordinario', IdGiro: null, Persona: 'P', IdPersona: 'p' });
+  await arc.daPagare();
+  await arc.copiaDi(chiaveDi(0));
+  const tutto = testi.join('\n');
+  assert.doesNotMatch(tutto, /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+fatture\./i);
+  const oggetti = [...new Set([...tutto.matchAll(/\b(?:FROM|JOIN)\s+(fatture\.[A-Za-z]+)/g)].map(m => m[1]))];
+  assert.deepEqual(oggetti.filter(o => !concessi.SELECT.includes(o)), [], 'letto qualcosa che fatture_app non può leggere');
+  assert.ok(tutto.includes(`FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1`));
+  assert.deepEqual(sc.commesse, ['MNG']);
+  assert.ok(tutto.includes(`EXEC ${PROCEDURE.DecisioniApp} `) && tutto.includes(`EXEC ${PROCEDURE.RichiesteGiro} `));
+});
+
+test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
+  const conNumero = n => creaArchivioGiroFattureFinto({ ora: () => orologio, guasto: p => (p === 'scrivi' ? Object.assign(new Error(`errore ${n}`), { number: n, casoDatabase: 'scrittura_rifiutata' }) : null) });
+  const attesi = [[52003, 409, 'giro_chiuso'], [52006, 400, 'commessa_non_trovata'], [52099, 502, 'scrittura_rifiutata']];
+  for (const [n, stato, esito] of attesi) {
+    const a = await ambiente({ archivio: conNumero(n) });
+    const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
+    assert.equal(r.stato, stato, `${n}: ${JSON.stringify(r.corpo)}`);
+    assert.equal(r.corpo.esito, esito, String(n));
+  }
+  // Il finto fa gli stessi controlli della procedura: una riga che non c'è dà 52005.
+  const f = creaArchivioGiroFattureFinto({ ora: () => orologio });
+  await assert.rejects(f.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 99, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]), e => e.number === 52005);
+});
+
+test('la copia del file SQL è uguale all\'originale delle Fatture', { skip: fs.existsSync(ORIGINALE_SQL) ? false : 'L: non raggiungibile da qui' }, () => {
+  assert.equal(fs.readFileSync(FILE_SQL, 'utf8'), fs.readFileSync(ORIGINALE_SQL, 'utf8'));
 });
 
 test('l\'archivio vero: una interrogazione per azione, righe divise per insieme, scritture a blocchi', async () => {
@@ -351,7 +436,7 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
         ],
       };
     }
-    if (testo.startsWith('SET XACT_ABORT')) return { righe: [], righeToccate: Object.keys(parametri).length / SCRITTE.DecisioniApp.length };
+    if (testo.includes('EXEC fatture.ScriviDecisione')) return { righe: [{ IdEvento: 'riga della procedura, senza Insieme' }, { Insieme: 'esito', Scritte: (testo.match(/EXEC /g) || []).length }] };
     return { righe: [] };
   };
   const arc = creaArchivioGiroFatture({ interroga });
@@ -371,7 +456,10 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
   assert.equal(chiamate.length, 3);
   assert.equal(scritte, 150);
   assert.equal(EVENTI_PER_SCRITTURA, 100);
-  assert.ok(chiamate[1].testo.includes('CAST(@IdEvento_0 AS uniqueidentifier)'));
+  assert.ok(chiamate[1].testo.includes('EXEC fatture.ScriviDecisione @IdEvento = @IdEvento_0, @IdGiro = @IdGiro_0'));
+  assert.equal((chiamate[1].testo.match(/EXEC /g) || []).length, 100);
+  assert.equal((chiamate[2].testo.match(/EXEC /g) || []).length, 50);
+  assert.ok(chiamate[1].testo.includes('BEGIN TRANSACTION') && chiamate[1].testo.includes('COMMIT TRANSACTION'));
   assert.deepEqual(chiamate[1].parametri.NumeroLinea_0, { tipo: 'Int', valore: 0 });
   assert.ok(Object.keys(chiamate[1].parametri).length <= 2100);
 });

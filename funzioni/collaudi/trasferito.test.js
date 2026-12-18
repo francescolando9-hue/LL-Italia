@@ -6,12 +6,12 @@
 // dice il log.
 //
 // index.js si carica con un `@azure/functions` finto (strumenti/funzioni-finte.mjs),
-// fatto risolvere da un aggancio di `node:module`: le 11 funzioni registrate si
+// fatto risolvere da un aggancio di `node:module`: le 12 funzioni registrate (11 fino alla 0.70.0, più giro-fatture dalla 0.71.0) si
 // chiamano davvero, con una richiesta finta che conta le letture del corpo e un
 // `fetch` finto che conta ogni uscita verso liste, database e identità.
 //
 // PREVISIONE, scritta prima di girarlo:
-//  (1) index.js registra 11 funzioni, coi nomi di oggi, accesso-invito compresa;
+//  (1) index.js registra 12 funzioni, coi nomi di oggi, accesso-invito compresa;
 //  (2) con TRASFERITO_A = https://<nuova>.azurewebsites.net/api (senza barra in
 //      fondo) tutte e 11 rispondono 410 con `funzioni` normalizzato a `…/api/`;
 //      0 letture del corpo, 0 chiamate a fetch;
@@ -40,7 +40,7 @@ registerHooks({
   },
 });
 
-const NOMI = ['accesso', 'accesso-invito', 'bolle', 'decisioni', 'foto', 'giri', 'magazzino', 'sal', 'segnalazioni', 'segnalazioni-elenco', 'stato-fatture'];
+const NOMI = ['accesso', 'accesso-invito', 'bolle', 'decisioni', 'foto', 'giri', 'giro-fatture', 'magazzino', 'sal', 'segnalazioni', 'segnalazioni-elenco', 'stato-fatture'];
 const NUOVA = 'https://nuova-collaudo-0700.azurewebsites.net/api';
 
 // Ogni uscita verso l'esterno passa da fetch: qui si conta e si rifiuta.
@@ -79,7 +79,7 @@ async function chiama(nome) {
   return { risposta, letture: richiesta.letture, log };
 }
 
-test('index.js registra 11 funzioni, coi nomi di oggi', () => {
+test('index.js registra 12 funzioni, coi nomi di oggi', () => {
   assert.deepEqual(registrate.map(x => x.nome).sort(), NOMI);
 });
 

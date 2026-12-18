@@ -9,7 +9,7 @@
 #      contenuto (qui con `zip -r`);
 #   3. le voci grezze dello zip: nessuna con `\` (PacchettoFunzioni.ps1
 #      -ControllaZip);
-#   4. src/index.js caricato dalla cartella del pacchetto: 11 funzioni
+#   4. src/index.js caricato dalla cartella del pacchetto: 12 funzioni (dalla 0.71.0, con giro-fatture)
 #      registrate, e l'avvolgimento del trasferimento sul vero
 #      @azure/functions (strumenti/conta-funzioni.mjs).
 # Non carica niente su Azure e non usa segreti. I log di un repository
@@ -51,4 +51,4 @@ jobs:
       - name: Voci dello zip senza barra rovesciata
         run: pwsh -NoProfile -File funzioni/strumenti/PacchettoFunzioni.ps1 -ControllaZip "$RUNNER_TEMP/pacchetto.zip"
       - name: Funzioni registrate dal pacchetto
-        run: node funzioni/strumenti/conta-funzioni.mjs "$RUNNER_TEMP/pacchetto" --attese 11 --serve-vero
+        run: node funzioni/strumenti/conta-funzioni.mjs "$RUNNER_TEMP/pacchetto" --attese 12 --serve-vero

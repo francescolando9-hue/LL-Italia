@@ -1,29 +1,47 @@
 // L'archivio del giro di codifica e autorizzazione delle fatture (dalla 0.71.0): l'UNICO
-// file che conosce le tabelle dello schema `fatture` e le viste dello schema `codifica`.
-// Se le Fatture cambiano nomi o colonne (il disegno è loro: funzioni/strumenti/
-// GiroFattureDatabase.sql è la bozza dell'app), si cambia qui e basta.
+// file che conosce i nomi dello schema `fatture` e dello schema `codifica`.
+//
+// Dalla 0.71.0 lo schema è quello disegnato dalle Fatture (18/12/2026): l'originale sta nella
+// loro cartella (`Fatture\04Script\Database\FattureDatabase.sql`), qui ce n'è una copia
+// uguale, `funzioni/strumenti/FattureDatabase.sql`, che i collaudi leggono (e confrontano con
+// l'originale quando il server c'è). Regole dello schema che valgono qui:
+//   - si LEGGE solo dalle viste (e da `fatture.GiriCodifica`): sono le sole cose che il ruolo
+//     `fatture_app` può leggere;
+//   - si SCRIVE solo con le due procedure `fatture.ScriviDecisione` e `fatture.ScriviRichiesta`:
+//     nessun ruolo ha INSERT, UPDATE o DELETE diretti;
+//   - le commesse vengono da `fatture.VistaCommesse` (che rilegge `gruppo.VistaCommesse`,
+//     l'originale delle commesse: decisione di Francesco del 18/12/2026), solo quelle con
+//     `SceltaInCodifica = 1`. Niente elenco scritto nel codice.
+// Se le Fatture cambiano nomi o colonne, si cambia qui e basta: i nomi stanno in VISTE,
+// VISTA_COMMESSE e PROCEDURE.
 //
 // Niente rete qui: `interroga(testo, parametri)` viene da src/dati-sql.js. Ogni chiamata
 // a `interroga` apre una connessione (1–2,5 s nella prova del 12/12), quindi ogni azione
 // dell'app fa UNA interrogazione sola: più SELECT nello stesso testo, ognuna con la
-// colonna `Insieme` che dice a quale gruppo appartiene la riga.
+// colonna `Insieme` che dice a quale gruppo appartiene la riga. Le righe che le procedure
+// restituiscono (senza `Insieme`) si ignorano.
 //
 // I tipi che dati-sql.js ammette sono pochi (NVarChar, Int, TinyInt, Bit, Date,
-// DateTime2): gli id degli eventi (uniqueidentifier) e gli importi (decimal) passano come
-// testo e si convertono nel testo SQL con CAST, senza toccare dati-sql.js.
+// DateTime2): gli id degli eventi e gli importi passano come testo, e li converte la procedura.
 import { casoErroreDatabaseDecisioni } from './liste-decisioni.js';
 
-// Le colonne lette e scritte, tabella per tabella (il collaudo le confronta col file SQL).
-// Le commesse del gruppo, storiche comprese, con le spese generali (UFF): l'anagrafica della skill
-// ll-italia (§2, «Portafoglio commesse»), SNZ come altro nome di SNZ2.1. Nel database non c'è
-// ancora una tabella delle commesse: quando lo schema `fatture` delle Fatture la porta, si legge di
-// lì e questo elenco si toglie. Una commessa nuova si aggiunge qui solo se Francesco la registra.
-export const COMMESSE_DEL_GRUPPO = Object.freeze([
-  'ALB', 'BRD', 'BRU', 'CMC128', 'CND', 'DMC', 'LNC', 'MAR', 'MGT', 'MNG', 'MRS', 'SNU', 'SNZ', 'SNZ2.1', 'SNZ2.2', 'TN1', 'UFF',
-]);
+// Da dove si legge e con cosa si scrive. Il nome della vista delle commesse sta in UN punto
+// solo: le Fatture potrebbero spostarla (`gruppo.…`), e allora si cambia questa riga.
+export const VISTA_COMMESSE = 'fatture.VistaCommesse';
+export const VISTE = {
+  GiriCodifica: 'fatture.GiriCodifica',
+  CodaGiro: 'fatture.VistaCoda',
+  RigheGiro: 'fatture.VistaRigheGiro',
+  DecisioniApp: 'fatture.VistaDecisioni',
+  RichiesteGiro: 'fatture.VistaRichieste',
+  DaPagare: 'fatture.VistaDaPagare',
+  Commesse: VISTA_COMMESSE,
+};
+export const PROCEDURE = { DecisioniApp: 'fatture.ScriviDecisione', RichiesteGiro: 'fatture.ScriviRichiesta' };
 
+// Le colonne lette, vista per vista (il collaudo le cerca nel file SQL).
 export const COLONNE = {
-  GiriCodifica: ['IdGiro', 'Tipo', 'ApertoIl', 'AggiornatoIl', 'ChiusoIl', 'EsitoChiusura'],
+  GiriCodifica: ['IdGiro', 'CodiceGiro', 'Tipo', 'ApertoIl', 'AggiornatoIl', 'ChiusoIl', 'EsitoChiusura'],
   CodaGiro: ['IdGiro', 'Chiave', 'Societa', 'Fornitore', 'PartitaIva', 'Numero', 'DataFattura', 'Imponibile', 'Totale', 'Scadenza',
     'ArrivoIl', 'FonteArrivo', 'NomeFile', 'Famiglia', 'Blocco', 'MotivoBlocco', 'Protocollo', 'StatoPagamento', 'RegistrataMatrix',
     'MatrixLettoIl', 'CopiaLeggibile', 'DaGuardare', 'AggiornataIl'],
@@ -32,20 +50,28 @@ export const COLONNE = {
   DecisioniApp: ['IdEvento', 'IdGiro', 'Chiave', 'NumeroLinea', 'Tipo', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'Importo',
     'Origine', 'Decisione', 'Motivo', 'Nota', 'Persona', 'IdPersona', 'Quando', 'Dispositivo', 'Recepimento', 'RecepitaIl', 'MotivoRifiuto'],
   RichiesteGiro: ['IdRichiesta', 'Tipo', 'IdGiro', 'Persona', 'IdPersona', 'Quando', 'Stato', 'Esito', 'AggiornataIl'],
+  DaPagare: ['Chiave', 'Societa', 'Fornitore', 'Numero', 'DataFattura', 'Scadenza', 'Totale', 'Protocollo',
+    'RegistrataMatrix', 'CopiaLeggibile', 'AutorizzataIl', 'IdGiro', 'Commesse'],
+  Commesse: ['Codice', 'SceltaInCodifica'],
 };
-// Le colonne che l'app scrive (il GRANT INSERT a fatture_app nel file SQL).
+export const COLONNE_DA_PAGARE = COLONNE.DaPagare;
+// I parametri delle due procedure, cioè quello che l'app scrive (il collaudo li confronta
+// con la firma delle procedure nel file SQL).
 export const SCRITTE = {
   DecisioniApp: ['IdEvento', 'IdGiro', 'Chiave', 'NumeroLinea', 'Tipo', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'Importo',
     'Origine', 'Decisione', 'Motivo', 'Nota', 'Persona', 'IdPersona', 'Dispositivo'],
   RichiesteGiro: ['IdRichiesta', 'Tipo', 'IdGiro', 'Persona', 'IdPersona'],
 };
-export const COLONNE_DA_PAGARE = ['Chiave', 'Societa', 'Fornitore', 'Numero', 'DataFattura', 'Scadenza', 'Totale', 'Protocollo',
-  'RegistrataMatrix', 'CopiaLeggibile', 'AutorizzataIl', 'IdGiro', 'Commesse'];
+// Le misure delle colonne dello schema delle Fatture che l'app riempie da sé.
+export const ID_PERSONA_MAX = 80;
+export const DISPOSITIVO_MAX = 200;
 
 export const SCHEMA = 'fatture';
 export const RICHIESTE_RECENTI = 20;
 // Eventi per interrogazione: 17 parametri l'uno, SQL Server ne accetta 2.100.
 export const EVENTI_PER_SCRITTURA = 100;
+// Gli errori delle procedure delle Fatture: THROW 52000–52999, col motivo in italiano.
+export const erroreProcedura = e => Boolean(e) && Number.isInteger(e.number) && e.number >= 52000 && e.number <= 52999;
 
 // Come sono scritte le colonne nel database, per riportarle in una forma sola.
 const ORE = new Set(['ApertoIl', 'AggiornatoIl', 'ChiusoIl', 'ArrivoIl', 'MatrixLettoIl', 'AggiornataIl', 'Quando', 'RecepitaIl', 'AutorizzataIl']);
@@ -67,7 +93,7 @@ export function rigaDa(r, colonne) {
     if (ORE.has(c)) fuori[c] = isoDi(v);
     else if (GIORNI.has(c)) fuori[c] = giornoDi(v);
     else if (NUMERI.has(c)) fuori[c] = numeroDi(v);
-    else if (c === 'RegistrataMatrix') fuori[c] = v === true || v === 1;
+    else if (c === 'RegistrataMatrix' || c === 'SceltaInCodifica') fuori[c] = v === true || v === 1;
     else if (c === 'IdEvento' || c === 'IdRichiesta') fuori[c] = v === null || v === undefined ? null : String(v).toLowerCase();
     else fuori[c] = v === undefined ? null : v;
   }
@@ -75,6 +101,7 @@ export function rigaDa(r, colonne) {
 }
 
 const elenco = (colonne, alias = '') => colonne.map(c => `${alias}${c}`).join(', ');
+const testoOVuoto = v => (v === null || v === undefined || v === '' ? null : String(v));
 
 export function creaArchivioGiroFatture({ interroga }) {
   async function esegui(testo, parametri, { scrittura = false } = {}) {
@@ -82,7 +109,9 @@ export function creaArchivioGiroFatture({ interroga }) {
       return (await interroga(testo, parametri)) || { righe: [] };
     } catch (e) {
       if (e && typeof e === 'object') {
-        e.casoDatabase = casoErroreDatabaseDecisioni(e, { scrittura });
+        // Un rifiuto di una procedura (52xxx) è una scrittura rifiutata; src/giro-fatture.js
+        // ne trasforma alcuni nel loro esito (giro chiuso, commessa non trovata…).
+        e.casoDatabase = erroreProcedura(e) ? 'scrittura_rifiutata' : casoErroreDatabaseDecisioni(e, { scrittura });
         if (scrittura) e.scrittura = true;
       }
       throw e;
@@ -99,18 +128,19 @@ export function creaArchivioGiroFatture({ interroga }) {
   };
 
   // Il giro da mostrare: quello chiesto, oppure l'aperto più recente, oppure l'ultimo chiuso.
-  // Con le righe (`conRighe`) tutte quelle del giro, o solo di una fattura (`chiave`).
+  // Con le righe (`conRighe`) tutte quelle del giro, o solo di una fattura (`chiave`). Le righe
+  // portano l'ULTIMA proposta del giro per la fattura (la vista le lega alla coda per Chiave).
   async function quadro({ idGiro = null, conRighe = false, chiave = null } = {}) {
     const testo = [
       'SET NOCOUNT ON;',
       'DECLARE @G int = @IdGiro;',
-      'IF @G IS NULL SELECT TOP 1 @G = IdGiro FROM fatture.GiriCodifica ORDER BY CASE WHEN ChiusoIl IS NULL THEN 0 ELSE 1 END, IdGiro DESC;',
-      `SELECT N'giro' AS Insieme, ${elenco(COLONNE.GiriCodifica)} FROM fatture.GiriCodifica WHERE IdGiro = @G;`,
-      `SELECT N'coda' AS Insieme, ${elenco(COLONNE.CodaGiro)} FROM fatture.CodaGiro WHERE IdGiro = @G ORDER BY ArrivoIl, NomeFile, Chiave;`,
-      `SELECT N'decisione' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM fatture.DecisioniApp WHERE IdGiro = @G ORDER BY Quando, IdEvento;`,
-      `SELECT TOP ${RICHIESTE_RECENTI} N'richiesta' AS Insieme, ${elenco(COLONNE.RichiesteGiro)} FROM fatture.RichiesteGiro ORDER BY Quando DESC;`,
-      "SELECT N'conteggio' AS Insieme, Chiave, COUNT(*) AS Righe FROM fatture.RigheGiro WHERE IdGiro = @G GROUP BY Chiave;",
-      ...(conRighe ? [`SELECT N'riga' AS Insieme, ${elenco(COLONNE.RigheGiro)} FROM fatture.RigheGiro WHERE IdGiro = @G${chiave ? ' AND Chiave = @Chiave' : ''} ORDER BY Chiave, NumeroLinea;`] : []),
+      `IF @G IS NULL SELECT TOP 1 @G = IdGiro FROM ${VISTE.GiriCodifica} ORDER BY CASE WHEN ChiusoIl IS NULL THEN 0 ELSE 1 END, IdGiro DESC;`,
+      `SELECT N'giro' AS Insieme, ${elenco(COLONNE.GiriCodifica)} FROM ${VISTE.GiriCodifica} WHERE IdGiro = @G;`,
+      `SELECT N'coda' AS Insieme, ${elenco(COLONNE.CodaGiro)} FROM ${VISTE.CodaGiro} WHERE IdGiro = @G ORDER BY ArrivoIl, NomeFile, Chiave;`,
+      `SELECT N'decisione' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM ${VISTE.DecisioniApp} WHERE IdGiro = @G ORDER BY Quando, IdEvento;`,
+      `SELECT TOP ${RICHIESTE_RECENTI} N'richiesta' AS Insieme, ${elenco(COLONNE.RichiesteGiro)} FROM ${VISTE.RichiesteGiro} ORDER BY Quando DESC;`,
+      `SELECT N'conteggio' AS Insieme, Chiave, COUNT(*) AS Righe FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave;`,
+      ...(conRighe ? [`SELECT N'riga' AS Insieme, ${elenco(COLONNE.RigheGiro)} FROM ${VISTE.RigheGiro} WHERE IdGiro = @G${chiave ? ' AND Chiave = @Chiave' : ''} ORDER BY Chiave, NumeroLinea;`] : []),
     ].join('\n');
     const parametri = { IdGiro: { tipo: 'Int', valore: idGiro === null ? null : Number(idGiro) }, ...(chiave ? { Chiave: String(chiave) } : {}) };
     const { righe } = await esegui(testo, parametri);
@@ -124,75 +154,89 @@ export function creaArchivioGiroFatture({ interroga }) {
   }
 
   // Le scelte di fase, attività e lavorazione dallo schema `codifica` (ruolo codifica_lettura), e
-  // le commesse del gruppo (COMMESSE_DEL_GRUPPO, finché il database non ha la sua tabella).
+  // le commesse che si scelgono in codifica (VISTA_COMMESSE, SceltaInCodifica = 1: un «altro
+  // nome» come SNZ non si sceglie, si sceglie il codice principale).
   async function scelte() {
     const testo = [
       'SET NOCOUNT ON;',
       "SELECT N'fase' AS Insieme, Nome AS Fase, Ordine FROM codifica.Fasi WHERE InUso = 1 AND NelMaster = 1 ORDER BY Ordine;",
       "SELECT N'attivita' AS Insieme, Fase, Nome AS Attivita, Ordine FROM codifica.Attivita WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Ordine;",
       "SELECT N'lavorazione' AS Insieme, Fase, Attivita, Codice, Nome, UM FROM codifica.VistaLavorazioni WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Attivita, Codice;",
+      `SELECT N'commessa' AS Insieme, ${elenco(COLONNE.Commesse)} FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1 ORDER BY Codice;`,
     ].join('\n');
     const { righe } = await esegui(testo, {});
-    const d = dividi(righe, { fase: ['Fase', 'Ordine'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'] });
+    const d = dividi(righe, {
+      fase: ['Fase', 'Ordine'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'], commessa: COLONNE.Commesse,
+    });
     return {
       fasi: d.fase.map(r => r.Fase),
       attivita: d.attivita.map(r => ({ fase: r.Fase, nome: r.Attivita })),
       lavorazioni: d.lavorazione.map(r => ({ fase: r.Fase, attivita: r.Attivita, codice: String(r.Codice || '').trim(), nome: r.Nome, um: r.UM || '' })),
-      commesse: [...COMMESSE_DEL_GRUPPO],
+      commesse: d.commessa.filter(r => r.SceltaInCodifica).map(r => String(r.Codice || '').trim()).filter(Boolean),
     };
   }
 
-  // Gli eventi, in blocchi da EVENTI_PER_SCRITTURA, ognuno in una transazione: un id già
-  // scritto non si riscrive (la stessa azione ripetuta non fa doppioni). Restituisce le
-  // righe scritte davvero.
+  // Un blocco di chiamate a una procedura in UNA interrogazione e in una transazione (tutto o
+  // niente: una procedura che si ferma annulla il blocco). La procedura non riscrive un id già
+  // scritto: le righe nuove sono quelle che la vista ha dopo meno quelle che aveva prima.
+  function bloccoDiProcedura(procedura, vista, colonnaId, righe, tipi) {
+    const parametri = {};
+    const ids = [];
+    const chiamate = righe.map((r, n) => {
+      const argomenti = SCRITTE[tipi].map((c) => {
+        const nome = `${c}_${n}`;
+        const v = r[c];
+        if (c === 'IdGiro' || c === 'NumeroLinea') parametri[nome] = { tipo: 'Int', valore: v === null || v === undefined || v === '' ? null : Number(v) };
+        else parametri[nome] = testoOVuoto(v);
+        return `@${c} = @${nome}`;
+      });
+      ids.push(`(TRY_CONVERT(uniqueidentifier, @${colonnaId}_${n}))`);
+      return `EXEC ${procedura} ${argomenti.join(', ')};`;
+    });
+    const testo = [
+      'SET NOCOUNT ON; SET XACT_ABORT ON;',
+      'DECLARE @Ids TABLE (Id uniqueidentifier NULL);',
+      `INSERT INTO @Ids (Id) VALUES ${ids.join(', ')};`,
+      `DECLARE @Prima int = (SELECT COUNT(*) FROM ${vista} WHERE ${colonnaId} IN (SELECT Id FROM @Ids));`,
+      'BEGIN TRANSACTION;',
+      ...chiamate,
+      'COMMIT TRANSACTION;',
+      `SELECT N'esito' AS Insieme, (SELECT COUNT(*) FROM ${vista} WHERE ${colonnaId} IN (SELECT Id FROM @Ids)) - @Prima AS Scritte;`,
+    ].join('\n');
+    return { testo, parametri };
+  }
+  const scritteDa = (righe) => {
+    const r = (righe || []).find(x => x.Insieme === 'esito');
+    return r ? Number(r.Scritte) || 0 : 0;
+  };
+
+  // Gli eventi, in blocchi da EVENTI_PER_SCRITTURA. Restituisce le righe scritte davvero.
   async function scriviDecisioni(eventi) {
     let scritte = 0;
     for (let i = 0; i < eventi.length; i += EVENTI_PER_SCRITTURA) {
       const blocco = eventi.slice(i, i + EVENTI_PER_SCRITTURA);
-      const parametri = {};
-      const pezzi = blocco.map((ev, n) => {
-        const nomi = SCRITTE.DecisioniApp.map(c => `${c}_${n}`);
-        SCRITTE.DecisioniApp.forEach((c, k) => {
-          const v = ev[c];
-          if (c === 'IdGiro' || c === 'NumeroLinea') parametri[nomi[k]] = { tipo: 'Int', valore: Number(v) };
-          else parametri[nomi[k]] = v === null || v === undefined || v === '' ? null : String(v);
-        });
-        const valori = SCRITTE.DecisioniApp.map((c, k) => {
-          if (c === 'IdEvento') return `CAST(@${nomi[k]} AS uniqueidentifier)`;
-          if (c === 'Importo') return `CAST(@${nomi[k]} AS decimal(14,2))`;
-          return `@${nomi[k]}`;
-        });
-        return `INSERT INTO fatture.DecisioniApp (${SCRITTE.DecisioniApp.join(', ')}) SELECT ${valori.join(', ')} `
-          + `WHERE NOT EXISTS (SELECT 1 FROM fatture.DecisioniApp WHERE IdEvento = CAST(@IdEvento_${n} AS uniqueidentifier));`;
-      });
-      const testo = ['SET XACT_ABORT ON;', 'BEGIN TRANSACTION;', ...pezzi, 'COMMIT TRANSACTION;'].join('\n');
+      const { testo, parametri } = bloccoDiProcedura(PROCEDURE.DecisioniApp, VISTE.DecisioniApp, 'IdEvento', blocco, 'DecisioniApp');
       const r = await esegui(testo, parametri, { scrittura: true });
-      scritte += Number.isInteger(r.righeToccate) ? r.righeToccate : 0;
+      scritte += scritteDa(r.righe);
     }
     return scritte;
   }
 
   async function scriviRichiesta(r) {
-    const testo = `INSERT INTO fatture.RichiesteGiro (${SCRITTE.RichiesteGiro.join(', ')}) `
-      + 'SELECT CAST(@IdRichiesta AS uniqueidentifier), @Tipo, @IdGiro, @Persona, @IdPersona '
-      + 'WHERE NOT EXISTS (SELECT 1 FROM fatture.RichiesteGiro WHERE IdRichiesta = CAST(@IdRichiesta AS uniqueidentifier));';
-    const parametri = {
-      IdRichiesta: String(r.IdRichiesta), Tipo: String(r.Tipo), IdGiro: { tipo: 'Int', valore: r.IdGiro === null || r.IdGiro === undefined ? null : Number(r.IdGiro) },
-      Persona: String(r.Persona), IdPersona: String(r.IdPersona),
-    };
+    const { testo, parametri } = bloccoDiProcedura(PROCEDURE.RichiesteGiro, VISTE.RichiesteGiro, 'IdRichiesta', [r], 'RichiesteGiro');
     const e = await esegui(testo, parametri, { scrittura: true });
-    return Number.isInteger(e.righeToccate) ? e.righeToccate : 0;
+    return scritteDa(e.righe);
   }
 
   // Le «Da pagare» e quante autorizzazioni aspettano ancora la registrazione del giro.
   async function daPagare() {
     const testo = [
       'SET NOCOUNT ON;',
-      `SELECT N'pagare' AS Insieme, ${elenco(COLONNE_DA_PAGARE)} FROM fatture.VistaDaPagare ORDER BY Societa, Scadenza, Fornitore, Numero;`,
-      "SELECT N'attesa' AS Insieme, COUNT(DISTINCT Chiave) AS Quante FROM fatture.DecisioniApp WHERE Tipo = N'Autorizzazione' AND Decisione = N'Autorizzata' AND Recepimento = N'Nuova';",
+      `SELECT N'pagare' AS Insieme, ${elenco(COLONNE.DaPagare)} FROM ${VISTE.DaPagare} ORDER BY Societa, Scadenza, Fornitore, Numero;`,
+      `SELECT N'attesa' AS Insieme, COUNT(DISTINCT Chiave) AS Quante FROM ${VISTE.DecisioniApp} WHERE Tipo = N'Autorizzazione' AND Decisione = N'Autorizzata' AND Recepimento = N'Nuova';`,
     ].join('\n');
     const { righe } = await esegui(testo, {});
-    const d = dividi(righe, { pagare: COLONNE_DA_PAGARE, attesa: ['Quante'] });
+    const d = dividi(righe, { pagare: COLONNE.DaPagare, attesa: ['Quante'] });
     return { righe: d.pagare, inRegistrazione: Number((d.attesa[0] || {}).Quante || 0) };
   }
 
@@ -201,8 +245,8 @@ export function creaArchivioGiroFatture({ interroga }) {
   async function copiaDi(chiave) {
     const testo = [
       'SET NOCOUNT ON;',
-      "SELECT TOP 1 N'coda' AS Insieme, IdGiro, CopiaLeggibile FROM fatture.CodaGiro WHERE Chiave = @Chiave ORDER BY IdGiro DESC;",
-      "SELECT N'pagare' AS Insieme, Chiave FROM fatture.VistaDaPagare WHERE Chiave = @Chiave;",
+      `SELECT TOP 1 N'coda' AS Insieme, IdGiro, CopiaLeggibile FROM ${VISTE.CodaGiro} WHERE Chiave = @Chiave ORDER BY IdGiro DESC;`,
+      `SELECT N'pagare' AS Insieme, Chiave FROM ${VISTE.DaPagare} WHERE Chiave = @Chiave;`,
     ].join('\n');
     const { righe } = await esegui(testo, { Chiave: String(chiave) });
     const d = dividi(righe, { coda: ['IdGiro', 'CopiaLeggibile'], pagare: ['Chiave'] });

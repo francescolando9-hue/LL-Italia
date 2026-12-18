@@ -21,7 +21,7 @@
 //   conta      {}                                   numeri per la barra e la Home
 //   giro       { idGiro? }                          il giro (aperto, o l'ultimo): fatture, richieste
 //   scheda     { chiave, idGiro? }                  una fattura: righe con proposta e codifica, storia
-//   scelte     {}                                   fasi, attività, lavorazioni (schema codifica)
+//   scelte     {}                                   fasi, attività, lavorazioni (schema codifica), commesse (fatture.VistaCommesse)
 //   decidi     { idEvento, chiave, codifica?, decisione?, motivo?, nota? }
 //   blocco     { idEvento, chiavi }                 conferma in blocco delle proposte e autorizza
 //   richiedi   { idRichiesta, tipo }                GiroStraordinario o ChiudiGiro
@@ -33,6 +33,7 @@ import { firmaDi } from './identita.js';
 import { almeno } from './livelli.js';
 import { causaErroreDecisioni } from './liste-decisioni.js';
 import { STATO_COPIA } from './copia-fattura.js';
+import { DISPOSITIVO_MAX } from './archivio-giro-fatture.js';
 
 export const AZIONI_GIRO_FATTURE = ['conta', 'giro', 'scheda', 'scelte', 'decidi', 'blocco', 'richiedi', 'da-pagare', 'copia'];
 export const MODULO_GIRO = 'giro-fatture';
@@ -52,6 +53,19 @@ export const LAVORAZIONE = /^LAV\d{5}$/;
 export const CHIAVE = /^[A-Z]{2}[A-Za-z0-9]{2,28}\|TD[0-9A-Z]{2}\|\d{4}\|[^\u0000-\u001f<>]{1,60}$/;
 // Testi della notifica a chi ha «Da pagare» quando Francesco chiude il giro.
 export const NOTIFICA_CHIUSURA = { titolo: 'Fatture: giro chiuso', testo: 'Le autorizzate arrivano in «Da pagare» appena il giro le registra.', url: '#/da-pagare' };
+
+// Dalla 0.71.0 le scritture passano dalle procedure delle Fatture, che controllano di nuovo e si
+// fermano con un THROW 52xxx. Quelli che dicono una cosa che l'app sa già dire (la scelta è
+// arrivata mentre il giro si chiudeva, o il dato è cambiato fra la lettura e la scrittura)
+// tornano col loro esito; gli altri 52xxx sono «scrittura_rifiutata».
+export const RIFIUTI_PROCEDURE = {
+  52003: { stato: 409, esito: 'giro_chiuso' },         // ScriviDecisione: giro che non c'è o già chiuso
+  52012: { stato: 409, esito: 'giro_chiuso' },         // ScriviRichiesta: giro da chiudere già chiuso
+  52004: { stato: 404, esito: 'fattura_non_trovata' }, // la fattura non è nella coda del giro
+  52005: { stato: 400, esito: 'riga_non_valida' },     // la fattura non ha quella riga
+  52006: { stato: 400, esito: 'commessa_non_trovata' },// commessa non nell'elenco, o un altro nome
+  52007: { stato: 400, esito: 'codifica_non_valida' }, // fase, attività e lavorazione non in uso nel master
+};
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 const testoValido = s => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f<>]/.test(s);
@@ -143,7 +157,7 @@ export function vistaFattura(f, eventi, righe) {
 }
 
 const vistaGiro = g => (g ? {
-  id: g.IdGiro, tipo: g.Tipo, apertoIl: g.ApertoIl, aggiornatoIl: g.AggiornatoIl, chiusoIl: g.ChiusoIl, aperto: !g.ChiusoIl, esitoChiusura: testo(g.EsitoChiusura, 400),
+  id: g.IdGiro, codice: g.CodiceGiro || '', tipo: g.Tipo, apertoIl: g.ApertoIl, aggiornatoIl: g.AggiornatoIl, chiusoIl: g.ChiusoIl, aperto: !g.ChiusoIl, esitoChiusura: testo(g.EsitoChiusura, 400),
 } : null);
 const vistaRichiesta = r => ({
   id: r.IdRichiesta, tipo: r.Tipo, idGiro: r.IdGiro, persona: testo(r.Persona, 120), quando: r.Quando, stato: r.Stato, esito: testo(r.Esito, 400), aggiornataIl: r.AggiornataIl,
@@ -214,6 +228,8 @@ export function creaGiroFatture({
 
   const guasto = (e, log, passo) => {
     log.registra(passo, e);
+    const rifiuto = e && RIFIUTI_PROCEDURE[e.number];
+    if (rifiuto) return risposta(rifiuto.stato, { esito: rifiuto.esito });
     const caso = causaErroreDecisioni(e);
     return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, { esito: caso === 'errore_lista' ? 'dato_non_disponibile' : caso });
   };
@@ -344,9 +360,11 @@ export function creaGiroFatture({
   }
 
   // Controlla una codifica arrivata dall'app; restituisce { codifica } o { rifiuto }.
-  // Dal 18/12/2026 (decisione del Responsabile App): la commessa deve essere fra quelle del gruppo
-  // (`scelte().commesse`) o fra quelle che il giro propone per questa fattura; un codice scritto a
-  // mano e inventato non entra (dato unico: nessuna commessa nasce nell'app).
+  // Dal 18/12/2026 (decisione del Responsabile App): la commessa deve essere fra quelle del gruppo;
+  // un codice scritto a mano e inventato non entra (dato unico: nessuna commessa nasce nell'app).
+  // Dalla 0.71.0 l'elenco è quello del database (`scelte().commesse`, fatture.VistaCommesse con
+  // SceltaInCodifica = 1), l'unico: anche le proposte del giro ci stanno (le righe hanno la commessa
+  // legata a gruppo.Commesse), e un «altro nome» (SNZ) non si sceglie, come nella procedura.
   function codificaValida(lista, righe, chiavi, commesse = new Set()) {
     if (!Array.isArray(lista) || lista.length === 0) return { codifica: [] };
     if (lista.length > Math.max(1, righe.length)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'codifica' }) };
@@ -363,7 +381,7 @@ export function creaGiroFatture({
         numeroLinea: n, commessa: testo(x.commessa, 20).toUpperCase(), fase: testo(x.fase, 60), attivita: testo(x.attivita, 120), lavorazione: testo(x.lavorazione, 8).toUpperCase(),
       };
       if (!COMMESSA.test(v.commessa)) return { rifiuto: risposta(400, { esito: 'commessa_non_valida', numeroLinea: n }) };
-      if (!commesse.has(v.commessa) && !righe.some(r => String(r.Commessa || '').toUpperCase() === v.commessa)) {
+      if (!commesse.has(v.commessa)) {
         return { rifiuto: risposta(400, { esito: 'commessa_non_trovata', numeroLinea: n }) };
       }
       if (!LAVORAZIONE.test(v.lavorazione) || !chiavi.has(`${v.fase}|${v.attivita}|${v.lavorazione}`)) {
@@ -376,7 +394,7 @@ export function creaGiroFatture({
   }
 
   const comuneDi = (c, d, idGiro) => ({
-    IdGiro: idGiro, Persona: firmaDi(c.persona), IdPersona: c.persona.id, Dispositivo: testo(d.impronta, 64),
+    IdGiro: idGiro, Persona: firmaDi(c.persona), IdPersona: c.persona.id, Dispositivo: testo(d.impronta, DISPOSITIVO_MAX),
     Commessa: null, Fase: null, Attivita: null, Lavorazione: null, Importo: null, Origine: null, Decisione: null, Motivo: null, Nota: null,
   });
 
