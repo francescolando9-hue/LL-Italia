@@ -608,6 +608,17 @@ Consegna 0.63.0, §1–6. I conteggi dei SAL li prepara il giro sul PC dei giri;
 - **Verifica delle gemelle:** azione `verifica` (solo amministratori). Con `scrivi: true` e solo in prova scrive una riga di sonda (`verifica-app`) in ciascuna gemella, da togliere a mano dopo.
 - Collaudi: `funzioni/collaudi/sal.test.js` (liste finte, dati inventati) e `collaudi/61-sal.js`.
 
+### Correzioni delle righe (modulo rifatto, 0.69.0)
+
+Decisione di Francesco del 17/12/2026: le righe del SAL si correggono nell'app. Le correzioni sono **eventi** nel database (schema `sal`, `funzioni/strumenti/SalDatabase.sql`), mai su liste nuove di SharePoint; l'accesso passa solo da `funzioni/src/dati-sql.js`.
+
+- **Impostazione `SAL_CORREZIONI`:** `database` accende; assente o altro = spenta, e il modulo resta quello di prima. In esercizio si accende **solo dopo la misura della rete privata e il sì di Francesco**; prima va lanciato lo script SQL (schema, procedura `sal.ScriviCorrezione`, ruoli `sal_app` e `sal_giro`) e date le appartenenze ai ruoli.
+- **Azione `correggi`** `{ chiave, tipo, valori, nota?, idEvento }`, tipi `quantita`, `prezzo`, `posizione`, `codifica`, `aggiungi` (sulla chiave del conteggio), `dividi`, `togli`, `ripristina`. Chi corregge è chi può validare quel conteggio. Stesso `idEvento`: nessuna seconda riga.
+- **Riga corretta:** `applicaCorrezioni` (`funzioni/src/correzioni-sal.js`) applica gli eventi in ordine di tempo sopra la decisione di oggi; `scheda` ed `elenco` danno `daPagare` per riga e il totale corretto. Una correzione di quantità o prezzo più recente di «Non va bene» rimette la riga fra le pagate.
+- **Pagina:** con le correzioni accese le righe sono una tabella (`modules/sal/correzioni.js`) a tutta larghezza, con celle modificabili, «Va bene», «Togli», «Dividi», «Ripristina», «Aggiungi una riga».
+- **Bozza:** un conteggio con righe corrette non va al giro di oggi (409 `bozza_da_script`): Excel e PDF li farà lo script senza Claude dell'area SAL, da concordare (passaggio `SALPassaggioModuloSalRifattoDaApp…`).
+- Collaudi: `funzioni/collaudi/correzioni-sal.test.js` (database finto che legge le regole dal file SQL) e `collaudi/110-sal-correzioni.js`.
+
 ### Righe sospese e SAL emessi (dalla 0.63.1)
 
 Consegna 0.63.1, parte A. Due liste in **sola lettura**, che scrive il giro: `RigheSospeseSal` (copia del registro delle righe sospese) e `SalEmessiSal` (un SAL per ogni PDF accanto al suo .xlsx nella cartella delle SL), con le gemelle «…Prova». Passano dallo stesso punto unico (`funzioni/src/liste-sal.js`).

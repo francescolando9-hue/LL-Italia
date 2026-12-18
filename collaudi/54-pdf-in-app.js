@@ -851,5 +851,7 @@ module.exports = {
     registro.controlla('nessuna pagina nuova aperta in tutto il collaudo', tutti.every(t => t.nuove === 0));
     registro.controlla('registro delle funzioni pulito', registroFunzioni.length === 0, registroFunzioni.join(' | '));
     registro.controllaConsole(tutti.flatMap(t => t.errori), ['status of 403 (Forbidden)']);
+    // Le pagine si chiudono: aperte, continuano a chiamare il server e finiscono nei conti dei collaudi dopo (59).
+    for (const t of tutti) await t.contesto.close();
   },
 };
