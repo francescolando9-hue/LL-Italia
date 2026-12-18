@@ -167,7 +167,8 @@ test('il giro: chi lo vede, ordine di arrivo e numeri', async () => {
 test('scelte e scheda', async () => {
   const a = await ambiente();
   const s = await a.chiedi(a.FR, 'scelte');
-  assert.equal(s.corpo.fasi.length, 5);
+  // Cinque fasi di cantiere più gen e tec, le fasi di UFF (dal 18/12/2026).
+  assert.equal(s.corpo.fasi.length, 7);
   assert.equal(s.corpo.lavorazioni.length, 21);
   // Dal 18/12/2026 (Responsabile App): l'elenco delle commesse col quale si controlla un codice scritto a mano.
   assert.ok(Array.isArray(s.corpo.commesse) && s.corpo.commesse.includes('CED') && !s.corpo.commesse.includes('ZZZ9'), JSON.stringify(s.corpo.commesse));
@@ -245,6 +246,69 @@ test('le regole della decisione e della codifica', async () => {
   const mng = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'MNG' }] });
   assert.equal(mng.stato, 200, JSON.stringify(mng.corpo));
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: 'non-un-id', chiave: chiaveDi(2), decisione: 'Rinviata', nota: 'x' })).corpo.campo, 'idEvento');
+});
+
+// Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa». La lavorazione è obbligatoria
+// su ogni riga di una commessa di cantiere; le spese generali UFF hanno solo la fase (gen o tec),
+// senza attività né lavorazione (skill, codifica-costi.md). Procedura e vincolo del database sono
+// delle Fatture: finché non cambiano, una codifica UFF passa la funzione e si ferma su 52007.
+// PREVISIONE sul codice di prima (1fdbd8c): rossi la codifica UFF scritta (la funzione la rifiuta
+// da sé, senza arrivare alla procedura) e la fattura UFF nella conferma in blocco (saltata).
+test('UFF senza attività né lavorazione; sui cantieri la lavorazione resta obbligatoria', async () => {
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  const uff = (fase, altro = {}) => ({ numeroLinea: 0, commessa: 'UFF', fase, attivita: '', lavorazione: '', ...altro });
+  const k2 = chiaveDi(2);
+
+  // Lo schema di oggi: la funzione lascia passare, la procedura ferma con 52007 (previsto).
+  const oggi = await ambiente();
+  const r0 = await oggi.chiedi(oggi.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [uff('gen')] });
+  assert.equal(r0.stato, 400, JSON.stringify(r0.corpo));
+  assert.equal(r0.corpo.esito, 'codifica_non_valida');
+  assert.ok(oggi.registro.some(x => x.includes('terna non in uso')), `la procedura non è stata chiamata: ${oggi.registro.join(' | ')}`);
+
+  // Dopo la modifica delle Fatture.
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true }) });
+  const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [uff('gen')] });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  const e2 = a.archivio.stato.decisioni.find(d => d.Chiave === k2);
+  assert.deepEqual([e2.Commessa, e2.Fase, e2.Attivita, e2.Lavorazione], ['UFF', 'gen', null, null]);
+  const k6 = chiaveDi(6);
+  const t = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k6, codifica: [uff('tec')], decisione: 'Autorizzata' });
+  assert.equal(t.stato, 200, JSON.stringify(t.corpo));
+  assert.equal(t.corpo.fattura.decisione, 'Autorizzata');
+
+  // I rifiuti della funzione stessa: non arrivano alla procedura e non scrivono niente.
+  const prima = a.archivio.stato.decisioni.length;
+  const k4 = chiaveDi(4);
+  for (const [caso, cod] of [
+    ['UFF con una fase di cantiere', uff(lav.fase)],
+    ['UFF con attività e lavorazione', uff('gen', { attivita: lav.attivita, lavorazione: lav.codice })],
+    ['UFF con una fase che non c\'è', uff('xyz')],
+    ['cantiere senza lavorazione', { numeroLinea: 0, commessa: 'MNG', fase: lav.fase, attivita: lav.attivita, lavorazione: '' }],
+    ['cantiere con la fase gen', { numeroLinea: 0, commessa: 'MNG', fase: 'gen', attivita: '', lavorazione: '' }],
+  ]) {
+    const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k4, codifica: [cod] });
+    assert.equal(r.corpo.esito, 'codifica_non_valida', `${caso}: ${JSON.stringify(r.corpo)}`);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, prima);
+  assert.ok(!a.registro.some(x => x.includes('terna non in uso')));
+});
+
+// Conferma in blocco: una fattura con le proposte UFF gen si autorizza, una di cantiere con
+// una riga senza lavorazione resta da fare (stessa decisione del 18/12/2026).
+test('conferma in blocco: UFF senza lavorazione sì, cantiere senza lavorazione no', async () => {
+  const dati = giroInventato();
+  const ammesse = dati.coda.filter(c => BLOCCHI_IN_BLOCCO.includes(c.Blocco));
+  const [ku, kc] = [ammesse[0].Chiave, ammesse[1].Chiave];
+  for (const r of dati.righe.filter(x => x.Chiave === ku)) Object.assign(r, { Commessa: 'UFF', Fase: 'gen', Attivita: null, Lavorazione: null });
+  dati.righe.find(x => x.Chiave === kc).Lavorazione = null;
+  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio, uffSenzaLavorazione: true }) });
+  const bl = await b.chiedi(b.FR, 'blocco', { idEvento: uuid(), chiavi: [ku, kc] });
+  assert.equal(bl.stato, 200, JSON.stringify(bl.corpo));
+  assert.deepEqual(bl.corpo.fatte, [ku]);
+  assert.deepEqual(bl.corpo.saltate, [{ chiave: kc, motivo: 'proposta_incompleta' }]);
+  const eu = b.archivio.stato.decisioni.filter(d => d.Chiave === ku && d.Tipo === 'Codifica');
+  assert.ok(eu.length > 0 && eu.every(d => d.Commessa === 'UFF' && d.Fase === 'gen' && d.Attivita === null && d.Lavorazione === null));
 });
 
 test('conferma in blocco, «Da pagare» e registrazione del giro', async () => {

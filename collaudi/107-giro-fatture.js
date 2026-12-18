@@ -248,6 +248,29 @@ module.exports = {
       registro.controlla('niente «Autorizza» né «Chiudi il giro»', await A.pagina.$('#gf-autorizza') === null && await A.pagina.$('#gf-chiudi') === null);
       const lav = await A.pagina.evaluate(async () => (await import('./modules/giro-fatture/servizio.js')).chiama('scelte')).then(s => s.lavorazioni[0]).catch(() => null);
       const campo = n => `.gf-codifica-tutta [data-campo="${n}"]`;
+      // 9 (Francesco, 18/12/2026 12:5x, «Sempre sui cantieri, UFF esclusa»): su UFF il menù
+      // delle fasi ha solo gen e tec, attività e lavorazione sono spente, e con la sola fase
+      // «Salva» si accende; tornando a un cantiere gen e tec spariscono e la fase si azzera.
+      // Non si salva: il database di oggi (archivio finto senza uffSenzaLavorazione) dà 52007.
+      // PREVISIONE sul codice di prima (1fdbd8c): rossi tutti e quattro.
+      const voci = sel => A.pagina.$$eval(`${sel} option`, x => x.map(o => o.value).filter(Boolean)).catch(() => []);
+      await A.pagina.selectOption(campo('commessa'), 'UFF').catch(() => {});
+      await attesa(200);
+      const fasiUff = await voci(campo('fase'));
+      registro.controlla('UFF: il menù delle fasi ha solo gen e tec', fasiUff.join(',') === 'gen,tec', fasiUff.join(','));
+      registro.controlla('UFF: attività e lavorazione spente',
+        await A.pagina.$(`${campo('attivita')}[disabled]`) !== null && await A.pagina.$(`${campo('lavorazione')}[disabled]`) !== null);
+      await A.pagina.selectOption(campo('fase'), 'gen').catch(() => {});
+      await attesa(200);
+      registro.controlla('UFF con la sola fase gen: «Salva» acceso', await A.pagina.$('#gf-salva:not([disabled])') !== null);
+      const cantiere = (await voci(campo('commessa'))).find(v => v !== 'UFF' && v !== '__altra');
+      await A.pagina.selectOption(campo('commessa'), cantiere).catch(() => {});
+      await attesa(200);
+      const fasiCantiere = await voci(campo('fase'));
+      registro.controlla('tornando a un cantiere gen e tec spariscono e la fase si azzera',
+        fasiCantiere.length > 0 && !fasiCantiere.some(f => ['gen', 'tec'].includes(f))
+          && await A.pagina.$eval(campo('fase'), x => x.value).catch(() => 'x') === '' && await A.pagina.$('#gf-salva[disabled]') !== null,
+        `${cantiere}: ${fasiCantiere.join(',')}`);
       // CED non è fra i cantieri dell'app né proposta: si sceglie «Altra commessa…» e si scrive.
       await A.pagina.selectOption(campo('commessa'), '__altra').catch(() => {});
       await A.pagina.waitForSelector(`input${campo('commessa').replace('.gf-codifica-tutta ', '.gf-codifica-tutta ')}`, { timeout: 5000 }).catch(() => {});

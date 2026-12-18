@@ -78,8 +78,22 @@ export function idDerivato(idAzione, ...parti) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${(8 + (parseInt(h[16], 16) & 3)).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+// Le spese generali (Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa»): su UFF la
+// codifica è commessa e fase, gen o tec, senza attività né lavorazione (skill, codifica-costi.md);
+// su ogni commessa di cantiere fase, attività e lavorazione sono obbligatorie. Stessa regola in
+// modules/giro-fatture/index.js (l'app) e nelle procedure delle Fatture.
+export const SPESE_GENERALI = 'UFF';
+export const FASI_SPESE_GENERALI = Object.freeze(['gen', 'tec']);
+const speseGenerali = c => c.commessa === SPESE_GENERALI;
+
 const proposta = r => ({ commessa: r.Commessa || '', fase: r.Fase || '', attivita: r.Attivita || '', lavorazione: (r.Lavorazione || '').trim() });
-const completa = c => Boolean(c && c.commessa && c.fase && c.attivita && c.lavorazione);
+const completa = c => Boolean(c && c.commessa && c.fase && (speseGenerali(c) || (c.attivita && c.lavorazione)));
+// Una codifica buona per le scelte del master (`sc`: chiavi fase|attività|lavorazione e fasi in uso).
+export function codificaBuona(c, sc) {
+  if (!completa(c) || !COMMESSA.test(c.commessa)) return false;
+  if (speseGenerali(c)) return FASI_SPESE_GENERALI.includes(c.fase) && sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
+  return LAVORAZIONE.test(c.lavorazione) && sc.chiavi.has(`${c.fase}|${c.attivita}|${c.lavorazione}`);
+}
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
 const codificaDi = e => ({ commessa: e.Commessa || '', fase: e.Fase || '', attivita: e.Attivita || '', lavorazione: (e.Lavorazione || '').trim() });
 
@@ -239,7 +253,8 @@ export function creaGiroFatture({
       const s = await archivio.scelte();
       const chiavi = new Set(s.lavorazioni.map(l => `${l.fase}|${l.attivita}|${l.codice}`));
       const commesse = new Set((s.commesse || []).map(x => String(x).toUpperCase()));
-      sceltePronte = { quando: ora(), scelte: s, chiavi, commesse };
+      const fasi = new Set(s.fasi || []);
+      sceltePronte = { quando: ora(), scelte: s, chiavi, commesse, fasi };
     }
     return sceltePronte;
   }
@@ -365,7 +380,8 @@ export function creaGiroFatture({
   // Dalla 0.71.0 l'elenco è quello del database (`scelte().commesse`, fatture.VistaCommesse con
   // SceltaInCodifica = 1), l'unico: anche le proposte del giro ci stanno (le righe hanno la commessa
   // legata a gruppo.Commesse), e un «altro nome» (SNZ) non si sceglie, come nella procedura.
-  function codificaValida(lista, righe, chiavi, commesse = new Set()) {
+  // Dal 18/12/2026 (Francesco): UFF senza attività né lavorazione, fase gen o tec (codificaBuona).
+  function codificaValida(lista, righe, { chiavi = new Set(), fasi = new Set(), commesse = new Set() } = {}) {
     if (!Array.isArray(lista) || lista.length === 0) return { codifica: [] };
     if (lista.length > Math.max(1, righe.length)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'codifica' }) };
     const viste = new Set();
@@ -384,7 +400,7 @@ export function creaGiroFatture({
       if (!commesse.has(v.commessa)) {
         return { rifiuto: risposta(400, { esito: 'commessa_non_trovata', numeroLinea: n }) };
       }
-      if (!LAVORAZIONE.test(v.lavorazione) || !chiavi.has(`${v.fase}|${v.attivita}|${v.lavorazione}`)) {
+      if (!codificaBuona(v, { chiavi, fasi })) {
         return { rifiuto: risposta(400, { esito: 'codifica_non_valida', numeroLinea: n }) };
       }
       fuori.push(v);
@@ -419,11 +435,10 @@ export function creaGiroFatture({
     if (decisione === null && !(Array.isArray(p.codifica) && p.codifica.length)) return risposta(400, { esito: 'payload_incompleto', campo: 'codifica' });
 
     let q;
-    let chiavi;
-    let commesse;
+    let sc;
     try {
       q = await archivio.quadro({ conRighe: true, chiave });
-      if (Array.isArray(p.codifica) && p.codifica.length) ({ chiavi, commesse } = await leggiScelte());
+      if (Array.isArray(p.codifica) && p.codifica.length) sc = await leggiScelte();
     } catch (e) {
       return guasto(e, log, 'decidi lettura');
     }
@@ -431,7 +446,7 @@ export function creaGiroFatture({
     const f = q.coda.find(x => x.Chiave === chiave);
     if (!f) return risposta(404, { esito: 'fattura_non_trovata' });
     const righe = q.righe.filter(r => r.Chiave === chiave);
-    const v = codificaValida(p.codifica, righe, chiavi || new Set(), commesse || new Set());
+    const v = codificaValida(p.codifica, righe, sc);
     if (v.rifiuto) return v.rifiuto;
     const comune = comuneDi(c, d, q.giro.IdGiro);
     const eventi = v.codifica.length ? eventiCodifica(p.idEvento, f, righe, v.codifica, comune) : [];
@@ -465,10 +480,10 @@ export function creaGiroFatture({
       return risposta(400, { esito: 'payload_incompleto', campo: 'chiavi', massimo: BLOCCO_MAX });
     }
     let q;
-    let chiavi;
+    let sc;
     try {
       q = await archivio.quadro({ conRighe: true });
-      ({ chiavi } = await leggiScelte());
+      sc = await leggiScelte();
     } catch (e) {
       return guasto(e, log, 'blocco lettura');
     }
@@ -484,7 +499,7 @@ export function creaGiroFatture({
       const righe = q.righe.filter(r => r.Chiave === chiave);
       if (!statoFattura(f, q.decisioni, righe.length).daFare) { saltate.push({ chiave, motivo: 'gia_decisa' }); continue; }
       const prop = righe.map(r => ({ numeroLinea: r.NumeroLinea, ...proposta(r) }));
-      if (prop.length === 0 || !prop.every(x => completa(x) && COMMESSA.test(x.commessa) && chiavi.has(`${x.fase}|${x.attivita}|${x.lavorazione}`))) {
+      if (prop.length === 0 || !prop.every(x => codificaBuona(x, sc))) {
         saltate.push({ chiave, motivo: 'proposta_incompleta' });
         continue;
       }

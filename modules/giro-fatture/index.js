@@ -48,6 +48,9 @@ export const TESTI = {
   scegli: 'Scegli una fattura dall\'elenco.',
   tutta: 'Una codifica per tutta la fattura',
   perRiga: 'Una codifica per riga',
+  // Testi provvisori, da far vedere al Designer prima del rilascio.
+  uffNonServe: 'non serve su UFF',
+  uffSenza: 'Le spese generali UFF hanno solo la fase (gen o tec): attività e lavorazione non servono.',
   salva: 'Salva la codifica',
   salvaBreve: 'Salva',
   autorizza: 'Autorizza',
@@ -93,8 +96,16 @@ const classeDecisione = f => ({
   Autorizzata: 'gf-ok', AutorizzataAutomatica: 'gf-ok', NonAutorizzata: 'gf-no', Rinviata: 'gf-rinvio',
 }[f.decisione] || (f.codificata ? 'gf-codificata' : 'gf-dafare'));
 const nomeBlocco = b => NOMI_BLOCCHI[b] || b || '';
-// Una codifica completa?
-const completa = c => Boolean(c && c.commessa && c.fase && c.attivita && c.lavorazione);
+// Una codifica completa? Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa». Su UFF
+// solo la fase, gen o tec, senza attività né lavorazione (skill, codifica-costi.md); sui cantieri
+// fase, attività e lavorazione. Stessa regola in funzioni/src/giro-fatture.js (codificaBuona).
+export const FASI_SPESE_GENERALI = ['gen', 'tec'];
+const speseGenerali = c => Boolean(c) && c.commessa === SPESE_GENERALI.codice;
+const completa = c => Boolean(c && c.commessa && c.fase && (speseGenerali(c)
+  ? FASI_SPESE_GENERALI.includes(c.fase) && !c.attivita && !c.lavorazione
+  : c.attivita && c.lavorazione));
+// Le fasi del menù: gen e tec solo su UFF, le altre solo sui cantieri.
+export const fasiPer = (c, fasi) => fasi.filter(f => FASI_SPESE_GENERALI.includes(f) === speseGenerali(c));
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
 export const COMMESSA = /^[A-Z0-9][A-Z0-9.]{1,9}$/;
 
@@ -354,10 +365,15 @@ function controlliCodifica(n, c, disabilitato, { etichette = false } = {}) {
     : `<select class="gf-menu" data-campo="commessa" aria-label="Commessa"${dis}>${opzioni(commesseDelMenu(c), c.commessa, 'commessa')}<option value="${ALTRA_COMMESSA}">Altra commessa…</option></select>`;
   const campi = {
     commessa,
-    fase: `<select class="gf-menu" data-campo="fase" aria-label="Fase"${dis}>${opzioni(s.fasi.map(f => ({ valore: f, testo: f })), c.fase, 'fase')}</select>`,
+    fase: `<select class="gf-menu" data-campo="fase" aria-label="Fase"${dis}>${opzioni(fasiPer(c, s.fasi).map(f => ({ valore: f, testo: f })), c.fase, 'fase')}</select>`,
     attivita: `<select class="gf-menu" data-campo="attivita" aria-label="Attività"${dis}>${opzioni(att.map(a => ({ valore: a.nome, testo: a.nome })), c.attivita, 'attività')}</select>`,
     lavorazione: `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione"${lavScelta ? ` title="${e(lavScelta.codice)}"` : ''}${dis}>${opzioni(lav.map(l => ({ valore: l.codice, testo: l.nome, titolo: l.codice })), c.lavorazione, 'lavorazione')}</select>`,
   };
+  // Su UFF attività e lavorazione non ci sono: i due menù restano a vista, spenti.
+  if (speseGenerali(c)) {
+    campi.attivita = `<select class="gf-menu" data-campo="attivita" aria-label="Attività" disabled title="${e(TESTI.uffSenza)}"><option value="">${e(TESTI.uffNonServe)}</option></select>`;
+    campi.lavorazione = `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione" disabled title="${e(TESTI.uffSenza)}"><option value="">${e(TESTI.uffNonServe)}</option></select>`;
+  }
   return `<span class="gf-griglia gf-codifica" data-linea="${n}">${ETICHETTE.map(([k, t]) => (etichette
     ? `<label class="gf-campo"><span class="gf-etichetta">${e(t)}</span>${campi[k]}</label>`
     : `<span class="gf-campo">${campi[k]}</span>`)).join('')}</span>`;
@@ -743,6 +759,8 @@ function legaEventi(el) {
       return;
     }
     c[campo] = campo === 'commessa' ? t.value.trim().toUpperCase() : t.value;
+    // Passando da un cantiere a UFF o al contrario la fase scelta non vale più: si ricomincia.
+    if (campo === 'commessa' && c.fase && !fasiPer(c, (st.scelte && st.scelte.fasi) || []).includes(c.fase)) { c.fase = ''; c.attivita = ''; c.lavorazione = ''; }
     if (campo === 'fase') { c.attivita = ''; c.lavorazione = ''; }
     if (campo === 'attivita') c.lavorazione = '';
     disegna();

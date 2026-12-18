@@ -115,6 +115,8 @@ export const SCELTE_FINTE = (() => {
       lav.forEach(l => { n += 1; lavorazioni.push({ fase, attivita: nome, codice: `LAV00${n}`, nome: l, um: 'n' }); });
     });
   });
+  // Le fasi delle spese generali (solo su UFF), senza attività né lavorazioni, come nel master.
+  fasi.push('gen', 'tec');
   // Le commesse: quelle che si scelgono in codifica (come la vista con SceltaInCodifica = 1).
   return { fasi, attivita, lavorazioni, commesse: COMMESSE_FINTE.filter(c => c.SceltaInCodifica).map(c => c.Codice).sort() };
 })();
@@ -183,7 +185,11 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
 const erroreSql = (number, message) => Object.assign(new Error(message), { number });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null } = {}) {
+// `uffSenzaLavorazione`: simula fatture.ScriviDecisione e CK_DecisioniApp_Forma DOPO la modifica
+// chiesta alle Fatture il 18/12/2026 (decisione di Francesco: lavorazione obbligatoria sui
+// cantieri, UFF esclusa). Spento = lo schema di oggi, dove una codifica UFF senza attività e
+// lavorazione si ferma con 52007.
+export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, uffSenzaLavorazione = false } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
   const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
   const parRichiesta = parametriDellaProcedura('fatture.ScriviRichiesta');
@@ -204,7 +210,10 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     return stato.righe.filter(r => inCoda.has(r.Chiave)).map(r => ({ IdGiro: id, ...r }));
   };
 
+  // UFF, fase gen o tec, senza attività né lavorazione (solo con uffSenzaLavorazione).
+  const spesaGenerale = e => e.Commessa === 'UFF' && ['gen', 'tec'].includes(e.Fase) && e.Attivita === null && e.Lavorazione === null;
   function formaValida(e) {
+    if (e.Tipo === 'Codifica' && uffSenzaLavorazione && spesaGenerale(e)) return e.Decisione === null && e.Commessa && e.Fase && e.Origine;
     if (e.Tipo === 'Codifica') return e.Decisione === null && e.Fase && e.Attivita && e.Lavorazione && e.Commessa && e.Origine;
     if (e.Tipo === 'Autorizzazione') {
       return e.NumeroLinea === 0 && e.Decisione && e.Commessa === null && e.Fase === null && e.Attivita === null && e.Lavorazione === null && e.Origine === null
@@ -221,7 +230,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     if (r.NumeroLinea > 0 && !stato.righe.some(x => x.Chiave === r.Chiave && x.NumeroLinea === r.NumeroLinea)) throw erroreSql(52005, 'ScriviDecisione: riga che non c\'e\'');
     if (r.Tipo === 'Codifica') {
       if (!COMMESSE_FINTE.some(c => c.Codice === r.Commessa && c.SceltaInCodifica)) throw erroreSql(52006, 'ScriviDecisione: commessa non nell\'elenco');
-      if (!terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) throw erroreSql(52007, 'ScriviDecisione: terna non in uso');
+      if (!(uffSenzaLavorazione && spesaGenerale(r)) && !terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) throw erroreSql(52007, 'ScriviDecisione: terna non in uso');
     }
     if (!formaValida(r)) throw erroreSql(547, 'CK_DecisioniApp_Forma');
   }
