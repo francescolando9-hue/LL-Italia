@@ -1,9 +1,9 @@
 // GENERATO da strumenti/lavorazioni/genera-nomi-lavorazioni.mjs: non si corregge a mano.
 // Il nome di ogni lavorazione dal suo codice, dal master del gruppo
-// StandardAziendale\Lavorazioni.json versione 2026-12-14.3
-// (impronta del master ed51e00f52303d854063ce78654f2cfb1823efb4b408aef864e1604c51549cbe; impronta del file letto cf4e17a929809374da3185851051e4bc65c33c24962809135c0eaedc70bac6fa).
-// 1339 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
-export const VERSIONE_MASTER = "2026-12-14.3";
+// StandardAziendale\Lavorazioni.json versione 2026-12-17.1
+// (impronta del master 0e6a3cc48697f39871770e29774e72c0add99667949e16418194e767838ca798; impronta del file letto a12649c7bc4cd478a18366704e3799005d2ffb45b4ee08de900751a0e2d974f9).
+// 1340 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
+export const VERSIONE_MASTER = "2026-12-17.1";
 export const NOMI_LAVORAZIONI = Object.freeze({
   LAV00001: "Analisi materiale",
   LAV00002: "Consulenza ambientale",
@@ -1344,4 +1344,5 @@ export const NOMI_LAVORAZIONI = Object.freeze({
   LAV01337: "Posa sifone doccia a pavimento",
   LAV01338: "Posa shunt colonne estrazione aria",
   LAV01339: "Connessione colonne nere DN110",
+  LAV01340: "Oneri concessori",
 });
