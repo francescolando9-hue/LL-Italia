@@ -26,7 +26,10 @@
 //  10  registro delle funzioni vuoto, nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
+const fs = require('fs');
 const { nuovoTelefono } = require('./aiuto');
+// Con SCHERMATE=<cartella> il collaudo salva anche le schermate per il Designer (pagina intera, chiaro e scuro).
+const SCHERMATE = process.env.SCHERMATE || '';
 
 const TOKEN = 'LLI-SEGN-collaudo-correzioni';
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
@@ -110,6 +113,21 @@ module.exports = {
 
     const F = await dispositivo('F', 'Amministratore di prova');
     const f = F.pagina;
+    // Pagina intera: la vista scorre dentro, quindi si allunga la finestra fino in fondo al contenuto.
+    const scatta = async (t, nome, larghezza) => {
+      if (!SCHERMATE) return;
+      fs.mkdirSync(SCHERMATE, { recursive: true });
+      for (const tema of ['chiaro', 'scuro']) {
+        await t.pagina.evaluate(x => window.temaApp && window.temaApp.imposta(x), tema);
+        const alto = await t.pagina.evaluate(() => Math.ceil(document.querySelector('#sal-corpo').getBoundingClientRect().bottom + 80));
+        const altoFin = larghezza < 768 ? 844 : 864;
+        await t.pagina.setViewportSize({ width: larghezza, height: Math.max(altoFin, alto) });
+        await t.pagina.waitForTimeout(200);
+        await t.pagina.screenshot({ path: require('path').join(SCHERMATE, `${nome}${larghezza}${tema === 'chiaro' ? 'Chiaro' : 'Scuro'}.png`), fullPage: true });
+        await t.pagina.setViewportSize({ width: larghezza, height: altoFin });
+      }
+      await t.pagina.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
+    };
 
     registro.titolo('1 Correzioni spente: la pagina di oggi');
     await vai(F, scheda, '#sal-righe');
@@ -123,6 +141,8 @@ module.exports = {
     registro.controlla('6 righe, totale 3.455,00 €, «Va bene così per le 6 righe non ancora toccate»',
       n0 === 6 && (await totale(f)) === '3.455,00 €' && (await testo(f, '#sal-tc-va-bene-tutte')) === 'Va bene così per le 6 righe non ancora toccate', `${n0} ${await totale(f)}`);
 
+    await scatta(F, 'TabellaAperta', 1536);
+
     registro.titolo('3 Quantità corretta nella riga');
     await f.fill(`input[data-chiave="${CHIAVE_A}|3"][data-campo="quantita"]`, '25');
     await f.press(`input[data-chiave="${CHIAVE_A}|3"][data-campo="quantita"]`, 'Enter');
@@ -131,12 +151,15 @@ module.exports = {
     registro.controlla('«Correzione salvata.», riga 3 a 362,50 € «corretta», totale 3.382,50 €',
       (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
+    await scatta(F, 'QuantitaCorretta', 1536);
+
     registro.titolo('4 Una riga aggiunta');
     await f.click('#sal-tc-aggiungi');
     await f.fill('#sal-tc-aggiungi-modulo [name=voce]', 'Piatto doccia di prova');
     await f.fill('#sal-tc-aggiungi-modulo [name=um]', 'cad');
     await f.fill('#sal-tc-aggiungi-modulo [name=quantita]', '2');
     await f.fill('#sal-tc-aggiungi-modulo [name=prezzo]', '50');
+    await scatta(F, 'AggiungiAperto', 1536);
     await f.click('#sal-tc-aggiungi-modulo [type=submit]');
     await aspettaTotale(f, '3.482,50 €');
     const aggiunta = await f.$$eval('tr.sal-tc-riga', x => x.filter(r => r.querySelector('td').innerText.trim() === '+').map(r => r.querySelector('[data-importo]').innerText.replace(/\u00a0/g, ' ').trim()));
@@ -148,6 +171,7 @@ module.exports = {
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=posizione]', 'Scala A, piano 1');
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '8');
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=posizione]', 'Scala A, piano 2');
+    await scatta(F, 'DividiAperto', 1536);
     await f.click('.sal-tc-modulo-dividi [type=submit]');
     await aspetta(f, k => Boolean(document.querySelector(`tr[data-chiave-riga="${k}/1"]`)), `${CHIAVE_A}|2`);
     const p1 = await riga(f, `${CHIAVE_A}|2/1`);
@@ -170,6 +194,8 @@ module.exports = {
       daToccare === 'Va bene così per le 3 righe non ancora toccate' && /Decise 8 di 8/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-bozza-da-script'))
       && !(await f.$('#sal-approva')) && (await f.$$eval('.sal-tc-va-bene', x => x.length)) === 0 && (await totale(f)) === '2.372,50 €', `${daToccare} | ${await testo(f, '#sal-barra')}`);
 
+    await scatta(F, 'TutteDecise', 1536);
+
     registro.titolo('8 Cosa è scritto');
     const tipi = db.dati.map(x => x.Tipo).join(',');
     const vaBene = finte.dati.ValidazioniSalProva.filter(x => x.Esito === 'Va bene').length;
@@ -180,6 +206,7 @@ module.exports = {
     const T = await dispositivo('T', 'Amministratore di prova', { opzioni: TELEFONO });
     await vai(T, scheda, '#sal-tabella tbody tr');
     const larghezza = await T.pagina.evaluate(() => document.documentElement.scrollWidth);
+    await scatta(T, 'Telefono', 390);
     registro.controlla('la pagina resta larga 390: la tabella scorre dentro', larghezza <= 390, String(larghezza));
 
     registro.titolo('Console');

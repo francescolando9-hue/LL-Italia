@@ -594,7 +594,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-fa { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .sal-tc-largo { margin-top: 16px; }
 .sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden] { display: none !important; }
-.sal-tc-azioni { flex-wrap: nowrap; gap: 4px; }
+.sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
 .sal-tc-azioni .btn { width: auto; min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .sal-tc-modulo td { background: var(--app-tenue); }
 .sal-tc-modulo-dividi, .sal-tc-modulo-aggiungi { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; padding: 8px 0; }
