@@ -88,7 +88,7 @@ module.exports = {
       throw new Error(`Attesa scaduta (${descrizione})`);
     };
 
-    const { pagina: p, errori } = await nuovoTelefono(browser);
+    const { pagina: p, errori, contesto } = await nuovoTelefono(browser);
     await p.goto(app.indirizzo + '/index.html');
     await p.evaluate(([nome, segn]) => {
       localStorage.setItem('llitalia.app', JSON.stringify({ autore: nome }));
@@ -234,5 +234,7 @@ module.exports = {
     // attesa, non un errore della pagina.
     const veri = errori.filter(e => !/status of 409/.test(e));
     registro.controlla('nessun errore in console (oltre al 409 atteso)', veri.length === 0, veri.join(' | '));
+    // Le pagine si chiudono: aperte, continuano a chiamare il server e finiscono nei conti dei collaudi dopo (59).
+    await contesto.close();
   },
 };
