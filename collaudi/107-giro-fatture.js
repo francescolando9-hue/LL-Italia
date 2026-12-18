@@ -1,4 +1,4 @@
-// Collaudo 107 — Giro fatture e «Da pagare» (0.70.0). Decisioni di Francesco
+// Collaudo 107 — Giro fatture e «Da pagare» (0.71.0). Decisioni di Francesco
 // del 17/12/2026 22:1x: la decisione nasce nell'app e la registra il giro delle
 // Fatture; autorizza solo chi supervisiona; la contabilità vede solo «Da pagare».
 //
@@ -24,7 +24,7 @@
 //   6  Paola Riva: niente voce «Giro fatture», «Da pagare» sì; registrato il
 //      giro, 43 righe su 3 società con la sezione «Notifiche»; su
 //      #/giro-fatture la frase del modulo spento; Giorgio Bianchi nessuna voce.
-//   7  correzioni del Designer (ritorno del 18/12/2026 09:04), sul ramo 0.70.0
+//   7  correzioni del Designer (ritorno del 18/12/2026 09:04), sul ramo 0.71.0
 //      prima rosse tutte: etichette Commessa/Fase/Attività/Lavorazione, la
 //      commessa è un menù, niente codici fra parentesi nelle lavorazioni,
 //      campi su due righe con lo stile dell'app (bordo 2 px, anche «Mostra» e
@@ -62,7 +62,7 @@ const bordo = (p, sel) => p.$eval(sel, x => getComputedStyle(x).borderTopWidth).
 const posizione = (p, sel) => p.$eval(sel, x => getComputedStyle(x).position).catch(() => '');
 
 module.exports = {
-  nome: 'Giro fatture e «Da pagare»: codifica, autorizzazione, blocco, chiusura, contabilità (0.70.0)',
+  nome: 'Giro fatture e «Da pagare»: codifica, autorizzazione, blocco, chiusura, contabilità (0.71.0)',
 
   async esegui({ browser, registro }) {
     registro.titolo('1 Frasi e file');

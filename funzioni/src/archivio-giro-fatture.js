@@ -1,4 +1,4 @@
-// L'archivio del giro di codifica e autorizzazione delle fatture (dalla 0.70.0): l'UNICO
+// L'archivio del giro di codifica e autorizzazione delle fatture (dalla 0.71.0): l'UNICO
 // file che conosce le tabelle dello schema `fatture` e le viste dello schema `codifica`.
 // Se le Fatture cambiano nomi o colonne (il disegno è loro: funzioni/strumenti/
 // GiroFattureDatabase.sql è la bozza dell'app), si cambia qui e basta.

@@ -19,7 +19,7 @@ import { soloRegistratiAcceso, registrato } from './accesso.js';
 // dopo Stato fatture: si guarda e si decide, non si manda dal cantiere.
 // Dalla 0.63.0 il SAL, dopo il Magazzino: si guarda e si valida dal PC.
 // Dalla 0.64.0 le Decisioni per prime: si risponde e si va avanti.
-// Dalla 0.70.0 il Giro fatture e «Da pagare», in fondo al primo gruppo.
+// Dalla 0.71.0 il Giro fatture e «Da pagare», in fondo al primo gruppo.
 const PRIMA_DEL_FILO = ['decisioni', 'segnalazioni', 'stato-fatture', 'magazzino', 'sal', 'giro-fatture', 'da-pagare'];
 
 // Dalla 0.58.0 (seguito della 0.57.0): con «Solo dispositivi registrati» acceso,

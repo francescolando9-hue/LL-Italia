@@ -150,7 +150,7 @@ function avviaStaticoSostituito(porta, flowIndirizzo, nomi = dati.PERSONE_BANCO.
 // le nuove nascono già coi livelli scritti, come le salverebbe il gestionale
 // (scriviLivelli), così la Gestione non le mette fra «Cosa cambia».
 const PERSONE_DI_PRIMA = ['Mario Rossi', 'Operaio Uno', 'Operaio Due'];
-// Dalla 0.69.0, con `giroFatture`: i moduli del giro alle persone che li usano
+// Dalla 0.71.0, con `giroFatture`: i moduli del giro alle persone che li usano
 // nel banco (Mario Rossi e Laura Ferri autorizzano, Anna Galli codifica, Paola
 // Riva vede «Da pagare»). Senza, le persone restano quelle di prima.
 const GIRO_FATTURE_BANCO = {
@@ -218,7 +218,7 @@ async function creaBanco({
   const livelliMod = await imp('src/livelli.js');
   const { MODULI_CON_LIVELLI, almeno } = livelliMod;
   const PERSONE = personeIniziali(prova, livelliMod, giroFatture);
-  // Il giro delle fatture (dalla 0.69.0): l'archivio finto con un giro inventato.
+  // Il giro delle fatture (dalla 0.71.0): l'archivio finto con un giro inventato.
   const { creaGiroFatture } = await imp('src/giro-fatture.js');
   const { creaArchivioGiroFattureFinto, giroInventato } = await imp('collaudi/archivio-giro-fatture-finto.js');
 
@@ -244,7 +244,7 @@ async function creaBanco({
   const PDF_GIRO = Buffer.from(['%PDF-1.4', '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj', '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
     '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj', '4 0 obj<</Length 52>>stream',
     'BT /F1 28 Tf 72 760 Td (Fattura di prova) Tj ET', 'endstream endobj', '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj', 'trailer<</Root 1 0 R>>', '%%EOF'].join('\n'));
-  // Il giro delle fatture (dalla 0.69.0): un giro aperto con 60 fatture inventate
+  // Il giro delle fatture (dalla 0.71.0): un giro aperto con 60 fatture inventate
   // su tre società. Il giro delle Fatture lo fa il banco: registra le scelte
   // dopo `registraDopoMs` e chiude il giro chiesto dopo lo stesso tempo.
   const archivioGiro = creaArchivioGiroFattureFinto({ dati: giroInventato({ adesso }) });

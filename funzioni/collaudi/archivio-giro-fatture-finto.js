@@ -1,4 +1,4 @@
-// L'archivio finto del giro delle fatture (dalla 0.70.0), per i collaudi e per il banco.
+// L'archivio finto del giro delle fatture (dalla 0.71.0), per i collaudi e per il banco.
 // DATI INVENTATI: società, fornitori, partite IVA, numeri e importi non sono veri.
 //
 // Stessa interfaccia di src/archivio-giro-fatture.js (quadro, scelte, scriviDecisioni,

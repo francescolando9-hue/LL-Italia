@@ -1,4 +1,4 @@
--- Giro di codifica e autorizzazione delle fatture dall'app (app 0.69.0): schema "fatture", tabelle del giro,
+-- Giro di codifica e autorizzazione delle fatture dall'app (app 0.71.0): schema "fatture", tabelle del giro,
 -- vista "Da pagare" e ruoli minimi. Solo ASCII. BOZZA DELL'APP: il disegno delle tabelle e' dell'area Fatture
 -- (passaggio Fatture\02Passaggi\FatturePassaggioGiroCodificheDallAppDaApp202612172209Claude.md); finche' non lo
 -- approvano, questo file serve ai collaudi e alla prova su ProvaDati, non al database vero.

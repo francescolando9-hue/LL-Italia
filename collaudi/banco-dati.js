@@ -46,7 +46,7 @@ const PERSONE_BANCO = [
   // Il mestiere: l'unico posto dove il gestionale lo tiene è «Ufficio», che
   // l'app mostra accanto al nome («Luca Neri (Idraulico)»).
   { nome: 'Luca Neri', ufficio: 'Idraulico', tipo: 'persona', moduli: ['foto', 'segnalazioni'], ruoli: ['firma', 'apre', 'riceve'], ruolo: 'mestiere', storico: true },
-  // Dalla 0.69.0, solo nel banco del giro fatture (`creaBanco({ giroFatture: true })`):
+  // Dalla 0.71.0, solo nel banco del giro fatture (`creaBanco({ giroFatture: true })`):
   // la contabilità, che vede solo «Da pagare».
   { nome: 'Paola Riva', ufficio: 'Contabilità', tipo: 'persona', moduli: ['da-pagare'], ruoli: [], ruolo: 'contabile', soloGiroFatture: true },
 ];

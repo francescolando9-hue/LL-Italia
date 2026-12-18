@@ -525,7 +525,7 @@ app.http('decisioni', {
   },
 });
 
-// --- Giro di codifica e autorizzazione delle fatture, e «Da pagare» (dalla 0.70.0) ---
+// --- Giro di codifica e autorizzazione delle fatture, e «Da pagare» (dalla 0.71.0) ---
 // Decisioni di Francesco del 17/12/2026 22:1x: la decisione nasce nell'app e il giro
 // delle Fatture la registra (schema `fatture` di LLItaliaDati, src/archivio-giro-fatture.js,
 // ruolo fatture_app: legge, e scrive solo le decisioni e le richieste); autorizza solo
