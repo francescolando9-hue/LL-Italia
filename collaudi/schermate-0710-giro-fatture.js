@@ -3,7 +3,10 @@
 //   2 uff-cespiti    UFF con la fase cespiti (fase di ambito generale del master)
 //   3 cantiere-extra cantiere con la fase Extra (attività e lavorazione spente)
 //   4 cantiere-terna cantiere con fase, attività e lavorazione
-//   5 errore         «Salva» su UFF col database di oggi: codifica_non_valida (52007)
+//   5 errore         «Salva» su un cantiere con la fase Extra, rifiutato dal database sulla fase
+//                    (52009 simulato: per esempio la fase tolta dal master fra lettura e scrittura):
+//                    fase_non_valida. Col database in esercizio dal 18/12/2026 16:1x UFF non dà più
+//                    errore, e dall'app una fase sbagliata non si sceglie: il rifiuto lo si simula.
 //   6 blocco         conferma in blocco: 6a il pannello, 6b l'esito con una fattura saltata (proposta incompleta)
 // più, al telefono, il riepilogo (il giro si fa da PC: la codifica al telefono non c'è).
 //
@@ -97,14 +100,19 @@ async function principale() {
         await scatta(p, { larghezza, tema, nome: '3-cantiere-extra', controlla: ['non serve per questa fase'] });
         await scegli(p, 'fase', lav.fase); await scegli(p, 'attivita', lav.attivita); await scegli(p, 'lavorazione', lav.codice);
         await scatta(p, { larghezza, tema, nome: '4-cantiere-terna', controlla: [lav.nome] });
-        // 5: col database di oggi (archivio finto senza uffSenzaLavorazione) UFF si ferma su 52007.
-        await scegli(p, 'commessa', 'UFF'); await scegli(p, 'fase', 'gen');
+        // 5: la prossima scrittura il database la rifiuta sulla fase (52009, simulato una volta sola).
+        await scegli(p, 'fase', 'Extra');
+        const scrivi = banco.archivioGiro.scriviDecisioni;
+        banco.archivioGiro.scriviDecisioni = async () => {
+          banco.archivioGiro.scriviDecisioni = scrivi;
+          throw Object.assign(new Error('ScriviDecisione: la fase non e\' in uso nel master.'), { number: 52009 });
+        };
         await p.click('#gf-salva');
-        await p.waitForSelector('.gf-avviso[data-caso="codifica_non_valida"]', { timeout: 10000 }).catch(() => {});
+        await p.waitForSelector('.gf-avviso[data-caso="fase_non_valida"]', { timeout: 10000 }).catch(() => {});
         await attesa(300);
-        await scatta(p, { larghezza, tema, nome: '5-errore', controlla: ['Questa codifica non va: controlla fase, attività e lavorazione.'] });
+        await scatta(p, { larghezza, tema, nome: '5-errore', controlla: ['Questa fase non è accettata per questa commessa.'] });
         // 6: il pannello della conferma in blocco (6a), poi una riga perde la lavorazione e si conferma (6b).
-        await p.click('.gf-avviso[data-caso="codifica_non_valida"] .gf-chiudi-avviso').catch(() => {});
+        await p.click('.gf-avviso[data-caso="fase_non_valida"] .gf-chiudi-avviso').catch(() => {});
         await attesa(300);
         await p.click('#gf-blocco');
         await p.waitForSelector('#gf-conferma-blocco', { timeout: 5000 });

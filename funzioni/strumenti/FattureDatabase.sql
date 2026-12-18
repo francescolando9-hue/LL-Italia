@@ -129,8 +129,9 @@ GO
 -- 7. Le decisioni prese nell'app: un EVENTO per riga, mai cambiato.
 --    Codifica: NumeroLinea 0 = tutta la fattura; Commessa, Fase e Origine obbligatorie. Commesse di cantiere:
 --    Attivita e Lavorazione obbligatorie, salvo le fasi Acquisto terreno, Extra e Marketing, che vanno con la sola fase
---    (Francesco, 18/12/2026 13:11). Spese generali UFF: fase gen o tec, Attivita vuota, Lavorazione facoltativa
---    (Francesco, 18/12/2026: "Sempre sui cantieri, UFF esclusa"; skill, codifica-costi.md par. 2).
+--    (Francesco, 18/12/2026 13:11). Spese generali UFF: una fase generale del master (gen, tec, cespiti), Attivita vuota,
+--    Lavorazione facoltativa (Francesco, 18/12/2026: "Sempre sui cantieri, UFF esclusa"; skill, codifica-costi.md par. 2;
+--    cespiti in UFF: Francesco, 23/11/2026). Le fasi generali sui cantieri sono rifiutate (52010).
 --    Autorizzazione: NumeroLinea 0; NonAutorizzata vuole il motivo, Rinviata la nota.
 --    Origine (solo Codifica): Confermata (uguale alla proposta), Corretta (diversa), Scritta (senza proposta).
 IF OBJECT_ID('fatture.DecisioniApp') IS NULL
@@ -156,7 +157,7 @@ CREATE TABLE fatture.DecisioniApp (
     ScrittaDa      nvarchar(255)    NOT NULL CONSTRAINT DF_DecisioniApp_ScrittaDa DEFAULT (ORIGINAL_LOGIN()),
     CONSTRAINT CK_DecisioniApp_Forma CHECK (
         (Tipo = N'Codifica' AND Decisione IS NULL AND Commessa IS NOT NULL AND Fase IS NOT NULL AND Origine IS NOT NULL
-             AND ((Commessa = N'UFF' AND Fase IN (N'gen', N'tec') AND Attivita IS NULL)
+             AND ((Commessa = N'UFF' AND Attivita IS NULL)
                   OR (Commessa <> N'UFF' AND Fase IN (N'Acquisto terreno', N'Extra', N'Marketing') AND Attivita IS NULL AND Lavorazione IS NULL)
                   OR (Commessa <> N'UFF' AND Fase NOT IN (N'Acquisto terreno', N'Extra', N'Marketing')
                       AND Attivita IS NOT NULL AND Lavorazione IS NOT NULL)))
@@ -165,18 +166,19 @@ CREATE TABLE fatture.DecisioniApp (
              AND (Decisione <> N'NonAutorizzata' OR Motivo IS NOT NULL) AND (Decisione <> N'Rinviata' OR Nota IS NOT NULL)))
 );
 GO
--- Una tabella creata prima del 18/12/2026 ha il vincolo vecchio (attivita e lavorazione sempre obbligatorie): lo si
--- rifa' nella forma nuova, solo se non nomina ancora la fase 'Marketing'. Stesso testo di FattureLavorazioneUff.sql.
+-- Una tabella creata prima del 18/12/2026 ha un vincolo vecchio (attivita e lavorazione sempre obbligatorie, oppure UFF
+-- con le sole gen e tec): lo si rifa' nella forma nuova, solo se non nomina la fase 'Marketing' o nomina ancora 'gen'.
+-- Stesso testo di FattureUffFasiGenerali.sql.
 IF EXISTS (SELECT 1 FROM sys.check_constraints
            WHERE name = N'CK_DecisioniApp_Forma' AND parent_object_id = OBJECT_ID('fatture.DecisioniApp')
-             AND definition NOT LIKE N'%''Marketing''%')
+             AND (definition NOT LIKE N'%''Marketing''%' OR definition LIKE N'%''gen''%'))
     ALTER TABLE fatture.DecisioniApp DROP CONSTRAINT CK_DecisioniApp_Forma;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
                WHERE name = N'CK_DecisioniApp_Forma' AND parent_object_id = OBJECT_ID('fatture.DecisioniApp'))
     ALTER TABLE fatture.DecisioniApp WITH CHECK ADD CONSTRAINT CK_DecisioniApp_Forma CHECK (
         (Tipo = N'Codifica' AND Decisione IS NULL AND Commessa IS NOT NULL AND Fase IS NOT NULL AND Origine IS NOT NULL
-             AND ((Commessa = N'UFF' AND Fase IN (N'gen', N'tec') AND Attivita IS NULL)
+             AND ((Commessa = N'UFF' AND Attivita IS NULL)
                   OR (Commessa <> N'UFF' AND Fase IN (N'Acquisto terreno', N'Extra', N'Marketing') AND Attivita IS NULL AND Lavorazione IS NULL)
                   OR (Commessa <> N'UFF' AND Fase NOT IN (N'Acquisto terreno', N'Extra', N'Marketing')
                       AND Attivita IS NOT NULL AND Lavorazione IS NOT NULL)))
@@ -337,17 +339,21 @@ BEGIN
                 THROW 52006, N'ScriviDecisione: commessa non nell''elenco (o e'' un altro nome: si sceglie il codice principale).', 1;
             IF @Commessa = N'UFF'
             BEGIN
-                -- Spese generali: fase gen o tec, senza attivita; la lavorazione e' facoltativa.
-                IF @Fase IS NULL OR @Fase NOT IN (N'gen', N'tec') OR @Attivita IS NOT NULL
-                    THROW 52008, N'ScriviDecisione: su UFF la fase e'' gen o tec, senza attivita.', 1;
+                -- Spese generali: una fase di ambito generale in uso nel master (oggi gen, tec, cespiti), senza attivita;
+                -- la lavorazione e' facoltativa. Le fasi si leggono dal master, non da un elenco nel codice.
+                IF @Fase IS NULL OR @Attivita IS NOT NULL
+                    THROW 52008, N'ScriviDecisione: su UFF va una fase generale del master, senza attivita.', 1;
                 IF NOT EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = @Fase AND Ambito = N'generale' AND InUso = 1 AND NelMaster = 1)
-                    THROW 52008, N'ScriviDecisione: la fase di UFF non e'' in uso nel master.', 1;
+                    THROW 52008, N'ScriviDecisione: su UFF la fase deve essere una fase generale in uso nel master (gen, tec, cespiti...).', 1;
                 IF @Lavorazione IS NOT NULL AND NOT EXISTS (SELECT 1 FROM codifica.Lavorazioni
                                                             WHERE Codice = @Lavorazione AND InUso = 1 AND NelMaster = 1)
                     THROW 52007, N'ScriviDecisione: la lavorazione non e'' in uso nel master.', 1;
             END
             ELSE
             BEGIN
+                -- Le fasi generali (gen, tec, cespiti...) stanno solo su UFF.
+                IF EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = @Fase AND Ambito = N'generale')
+                    THROW 52010, N'ScriviDecisione: le fasi generali (gen, tec, cespiti...) vanno solo su UFF, non su un cantiere.', 1;
                 -- Fasi di cantiere senza attivita (Francesco, 18/12/2026 13:11: "Solo la fase"): attivita e lavorazione vuote.
                 IF @Fase IN (N'Acquisto terreno', N'Extra', N'Marketing')
                 BEGIN

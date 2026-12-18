@@ -148,7 +148,8 @@ async function svuotaCoda() {
     try {
       const r = await passo.fai();
       if (passo.dopo) passo.dopo(r);
-    } catch (err) {
+    } catch (errore) {
+      const err = passo.traduci ? passo.traduci(errore) : errore;
       if (passo.annulla) passo.annulla(err);
       st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: passo.cosa });
     }
@@ -380,10 +381,15 @@ function controlliCodifica(n, c, disabilitato, { etichette = false } = {}) {
   };
   // Su UFF attività e lavorazione non ci sono: i due menù restano a vista, spenti.
   // Lo stesso sui cantieri per Acquisto terreno, Extra e Marketing (Francesco, 18/12/2026 13:11).
+  // Designer, 18/12/2026 16:17: il menù spento non ha la freccia (gf-menu-spento); il perché resta
+  // nel suggerimento al passaggio del puntatore e arriva a tastiera e lettore di schermo come
+  // descrizione del campo (aria-describedby su un testo nascosto), non come testo a vista.
   if (speseGenerali(c) || faseSenzaAttivita(c)) {
     const [breve, perche] = speseGenerali(c) ? [TESTI.uffNonServe, TESTI.uffSenza] : [TESTI.faseNonServe, TESTI.faseSenza];
-    campi.attivita = `<select class="gf-menu" data-campo="attivita" aria-label="Attività" disabled title="${e(perche)}"><option value="">${e(breve)}</option></select>`;
-    campi.lavorazione = `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione" disabled title="${e(perche)}"><option value="">${e(breve)}</option></select>`;
+    const id = `gf-perche-${n}`;
+    const spento = (campo, etichetta) => `<select class="gf-menu gf-menu-spento" data-campo="${campo}" aria-label="${etichetta}" disabled title="${e(perche)}" aria-describedby="${id}"><option value="">${e(breve)}</option></select>`;
+    campi.attivita = spento('attivita', 'Attività');
+    campi.lavorazione = `${spento('lavorazione', 'Lavorazione')}<span id="${id}" hidden>${e(perche)}</span>`;
   }
   return `<span class="gf-griglia gf-codifica" data-linea="${n}">${ETICHETTE.map(([k, t]) => (etichette
     ? `<label class="gf-campo"><span class="gf-etichetta">${e(t)}</span>${campi[k]}</label>`
@@ -605,6 +611,10 @@ function decidi(decisione = null, testoLibero = '') {
     },
     dopo: r => { sostituisci(r.fattura); if (st.chiave === f.chiave) caricaScheda(f.chiave).then(() => disegna()).catch(() => {}); },
     annulla: () => { sostituisci(prima); },
+    // Un rifiuto sulla terna per una codifica con la sola fase (UFF, Acquisto terreno, Extra,
+    // Marketing) non manda a controllare attività e lavorazione: frase generale (servizio.js).
+    traduci: err => (err && err.caso === 'codifica_non_valida' && (codifica || []).some(x => speseGenerali(x) || faseSenzaAttivita(x))
+      ? Object.assign(err, { caso: 'codifica_non_accettata' }) : err),
   };
   if (decisione) {
     // Dopo A, N e R: la riga con «Annulla»; la scelta parte allo scadere (ANNULLA_MS).

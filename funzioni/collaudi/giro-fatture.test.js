@@ -263,15 +263,9 @@ test('UFF senza attività né lavorazione; sui cantieri la lavorazione resta obb
   const uff = (fase, altro = {}) => ({ numeroLinea: 0, commessa: 'UFF', fase, attivita: '', lavorazione: '', ...altro });
   const k2 = chiaveDi(2);
 
-  // Lo schema di oggi: la funzione lascia passare, la procedura ferma con 52007 (previsto).
-  const oggi = await ambiente();
-  const r0 = await oggi.chiedi(oggi.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [uff('gen')] });
-  assert.equal(r0.stato, 400, JSON.stringify(r0.corpo));
-  assert.equal(r0.corpo.esito, 'codifica_non_valida');
-  assert.ok(oggi.registro.some(x => x.includes('terna non in uso')), `la procedura non è stata chiamata: ${oggi.registro.join(' | ')}`);
-
-  // Dopo la modifica delle Fatture.
-  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true }) });
+  // Lo schema in esercizio su LLItaliaDati dal 18/12/2026 16:1x (ritorno delle Fatture delle 16:17):
+  // il finto lo simula sempre.
+  const a = await ambiente();
   const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [uff('gen')] });
   assert.equal(g.stato, 200, JSON.stringify(g.corpo));
   const e2 = a.archivio.stato.decisioni.find(d => d.Chiave === k2);
@@ -284,15 +278,18 @@ test('UFF senza attività né lavorazione; sui cantieri la lavorazione resta obb
   // I rifiuti della funzione stessa: non arrivano alla procedura e non scrivono niente.
   const prima = a.archivio.stato.decisioni.length;
   const k4 = chiaveDi(4);
-  for (const [caso, cod] of [
-    ['UFF con una fase di cantiere', uff(lav.fase)],
-    ['UFF con attività e lavorazione', uff('gen', { attivita: lav.attivita, lavorazione: lav.codice })],
-    ['UFF con una fase che non c\'è', uff('xyz')],
-    ['cantiere senza lavorazione', { numeroLinea: 0, commessa: 'MNG', fase: lav.fase, attivita: lav.attivita, lavorazione: '' }],
-    ['cantiere con la fase gen', { numeroLinea: 0, commessa: 'MNG', fase: 'gen', attivita: '', lavorazione: '' }],
+  // Dal ritorno del Designer del 18/12/2026 16:17: il rifiuto che riguarda la fase (UFF, fase
+  // generale su un cantiere, fasi con la sola fase) è `fase_non_valida`, quello sulla terna
+  // `codifica_non_valida`: l'app dice il campo.
+  for (const [caso, cod, esito] of [
+    ['UFF con una fase di cantiere', uff(lav.fase), 'fase_non_valida'],
+    ['UFF con attività e lavorazione', uff('gen', { attivita: lav.attivita, lavorazione: lav.codice }), 'fase_non_valida'],
+    ['UFF con una fase che non c\'è', uff('xyz'), 'fase_non_valida'],
+    ['cantiere senza lavorazione', { numeroLinea: 0, commessa: 'MNG', fase: lav.fase, attivita: lav.attivita, lavorazione: '' }, 'codifica_non_valida'],
+    ['cantiere con la fase gen', { numeroLinea: 0, commessa: 'MNG', fase: 'gen', attivita: '', lavorazione: '' }, 'fase_non_valida'],
   ]) {
     const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k4, codifica: [cod] });
-    assert.equal(r.corpo.esito, 'codifica_non_valida', `${caso}: ${JSON.stringify(r.corpo)}`);
+    assert.equal(r.corpo.esito, esito, `${caso}: ${JSON.stringify(r.corpo)}`);
   }
   assert.equal(a.archivio.stato.decisioni.length, prima);
   assert.ok(!a.registro.some(x => x.includes('terna non in uso')));
@@ -306,7 +303,7 @@ test('conferma in blocco: UFF senza lavorazione sì, cantiere senza lavorazione 
   const [ku, kc] = [ammesse[0].Chiave, ammesse[1].Chiave];
   for (const r of dati.righe.filter(x => x.Chiave === ku)) Object.assign(r, { Commessa: 'UFF', Fase: 'gen', Attivita: null, Lavorazione: null });
   dati.righe.find(x => x.Chiave === kc).Lavorazione = null;
-  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio, uffSenzaLavorazione: true }) });
+  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
   const bl = await b.chiedi(b.FR, 'blocco', { idEvento: uuid(), chiavi: [ku, kc] });
   assert.equal(bl.stato, 200, JSON.stringify(bl.corpo));
   assert.deepEqual(bl.corpo.fatte, [ku]);
@@ -317,8 +314,8 @@ test('conferma in blocco: UFF senza lavorazione sì, cantiere senza lavorazione 
 
 // Francesco, 18/12/2026 13:11, alle Fatture: «Solo la fase (Consigliato)». Sui cantieri le fasi
 // Acquisto terreno, Extra e Marketing hanno la sola fase, senza attività né lavorazione, come UFF;
-// le altre fasi di cantiere vogliono la terna. Procedura e vincolo sono delle Fatture: col
-// database di oggi la codifica passa la funzione e si ferma su 52007.
+// le altre fasi di cantiere vogliono la terna. Procedura e vincolo sono delle Fatture, in esercizio
+// su LLItaliaDati dal 18/12/2026 16:1x.
 // PREVISIONE sul codice di prima (0401748): rossi la codifica scritta (rifiutata dalla funzione
 // prima della procedura, quindi niente «terna non in uso» nel registro) e la conferma in blocco
 // (fattura saltata con proposta_incompleta); i rifiuti restano rifiuti anche prima.
@@ -327,12 +324,7 @@ test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () 
   const sola = (fase, altro = {}) => ({ numeroLinea: 0, commessa: 'MNG', fase, attivita: '', lavorazione: '', ...altro });
   const k2 = chiaveDi(2);
 
-  const oggi = await ambiente();
-  const r0 = await oggi.chiedi(oggi.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [sola('Extra')] });
-  assert.equal(r0.corpo.esito, 'codifica_non_valida', JSON.stringify(r0.corpo));
-  assert.ok(oggi.registro.some(x => x.includes('terna non in uso')), `la procedura non è stata chiamata: ${oggi.registro.join(' | ')}`);
-
-  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true }) });
+  const a = await ambiente();
   for (const [k, fase] of [[k2, 'Extra'], [chiaveDi(6), 'Acquisto terreno'], [chiaveDi(8), 'Marketing']]) {
     const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k, codifica: [sola(fase)] });
     assert.equal(g.stato, 200, `${fase}: ${JSON.stringify(g.corpo)}`);
@@ -342,14 +334,14 @@ test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () 
 
   const prima = a.archivio.stato.decisioni.length;
   const k4 = chiaveDi(4);
-  for (const [caso, cod] of [
-    ['Extra con attività e lavorazione', sola('Extra', { attivita: lav.attivita, lavorazione: lav.codice })],
-    ['Marketing con la sola attività', sola('Marketing', { attivita: lav.attivita })],
-    ['UFF con la fase Marketing', sola('Marketing', { commessa: 'UFF' })],
-    ['fase di cantiere con attività senza lavorazione', sola(lav.fase, { attivita: lav.attivita })],
+  for (const [caso, cod, esito] of [
+    ['Extra con attività e lavorazione', sola('Extra', { attivita: lav.attivita, lavorazione: lav.codice }), 'fase_non_valida'],
+    ['Marketing con la sola attività', sola('Marketing', { attivita: lav.attivita }), 'fase_non_valida'],
+    ['UFF con la fase Marketing', sola('Marketing', { commessa: 'UFF' }), 'fase_non_valida'],
+    ['fase di cantiere con attività senza lavorazione', sola(lav.fase, { attivita: lav.attivita }), 'codifica_non_valida'],
   ]) {
     const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k4, codifica: [cod] });
-    assert.equal(r.corpo.esito, 'codifica_non_valida', `${caso}: ${JSON.stringify(r.corpo)}`);
+    assert.equal(r.corpo.esito, esito, `${caso}: ${JSON.stringify(r.corpo)}`);
   }
   assert.equal(a.archivio.stato.decisioni.length, prima);
 
@@ -357,7 +349,7 @@ test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () 
   const dati = giroInventato();
   const kb = dati.coda.filter(c => BLOCCHI_IN_BLOCCO.includes(c.Blocco))[0].Chiave;
   for (const r of dati.righe.filter(x => x.Chiave === kb)) Object.assign(r, { Commessa: 'MNG', Fase: 'Acquisto terreno', Attivita: null, Lavorazione: null });
-  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio, uffSenzaLavorazione: true }) });
+  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
   const bl = await b.chiedi(b.FR, 'blocco', { idEvento: uuid(), chiavi: [kb] });
   assert.equal(bl.stato, 200, JSON.stringify(bl.corpo));
   assert.deepEqual(bl.corpo.fatte, [kb], JSON.stringify(bl.corpo));
@@ -370,7 +362,7 @@ test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () 
 // sui cantieri le fasi generali non si scelgono. PREVISIONE sul codice di prima (e3ae2a8): rossa
 // la codifica UFF · cespiti (la funzione conosceva solo gen e tec); i rifiuti restano rifiuti.
 test('UFF con la fase cespiti; sui cantieri niente fasi generali', async () => {
-  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true }) });
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio }) });
   const k2 = chiaveDi(2);
   const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [{ numeroLinea: 0, commessa: 'UFF', fase: 'cespiti', attivita: '', lavorazione: '' }] });
   assert.equal(g.stato, 200, JSON.stringify(g.corpo));
@@ -379,7 +371,7 @@ test('UFF con la fase cespiti; sui cantieri niente fasi generali', async () => {
   const prima = a.archivio.stato.decisioni.length;
   for (const fase of ['cespiti', 'tec']) {
     const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), codifica: [{ numeroLinea: 0, commessa: 'MNG', fase, attivita: '', lavorazione: '' }] });
-    assert.equal(r.corpo.esito, 'codifica_non_valida', `MNG · ${fase}: ${JSON.stringify(r.corpo)}`);
+    assert.equal(r.corpo.esito, 'fase_non_valida', `MNG · ${fase}: ${JSON.stringify(r.corpo)}`);
   }
   assert.equal(a.archivio.stato.decisioni.length, prima);
 });
@@ -548,9 +540,10 @@ test('lo schema delle Fatture: l\'app legge ciò che le è concesso e scrive sol
 
 test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
   const conNumero = n => creaArchivioGiroFattureFinto({ ora: () => orologio, guasto: p => (p === 'scrivi' ? Object.assign(new Error(`errore ${n}`), { number: n, casoDatabase: 'scrittura_rifiutata' }) : null) });
-  // 52008 (UFF) e 52009 (Acquisto terreno, Extra, Marketing): codici nuovi delle Fatture del 18/12/2026.
-  const attesi = [[52003, 409, 'giro_chiuso'], [52006, 400, 'commessa_non_trovata'], [52008, 400, 'codifica_non_valida'],
-    [52009, 400, 'codifica_non_valida'], [52099, 502, 'scrittura_rifiutata']];
+  // 52008 (UFF), 52009 (Acquisto terreno, Extra, Marketing) e 52010 (fase generale su un cantiere):
+  // codici delle Fatture del 18/12/2026, rifiuti sulla fase (`fase_non_valida`); 52007 sulla terna.
+  const attesi = [[52003, 409, 'giro_chiuso'], [52006, 400, 'commessa_non_trovata'], [52007, 400, 'codifica_non_valida'],
+    [52008, 400, 'fase_non_valida'], [52009, 400, 'fase_non_valida'], [52010, 400, 'fase_non_valida'], [52099, 502, 'scrittura_rifiutata']];
   for (const [n, stato, esito] of attesi) {
     const a = await ambiente({ archivio: conNumero(n) });
     const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
@@ -560,11 +553,15 @@ test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
   // Il finto fa gli stessi controlli della procedura: una riga che non c'è dà 52005.
   const f = creaArchivioGiroFattureFinto({ ora: () => orologio });
   await assert.rejects(f.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 99, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]), e => e.number === 52005);
-  // E, con lo schema dopo la correzione delle Fatture (18/12/2026 13:15), 52008 e 52009.
-  const n = creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true });
-  const codifica = (Commessa, Fase, Attivita) => [{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 0, Tipo: 'Codifica', Commessa, Fase, Attivita, Lavorazione: null, Origine: 'Scritta', Persona: 'P', IdPersona: 'p' }];
+  // E lo schema in esercizio su LLItaliaDati dal 18/12/2026 16:1x: 52008, 52009 e 52010; la fase
+  // generale su un cantiere si ferma prima del controllo della terna, come nella procedura.
+  const n = creaArchivioGiroFattureFinto({ ora: () => orologio });
+  const codifica = (Commessa, Fase, Attivita, Lavorazione = null) => [{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 0, Tipo: 'Codifica', Commessa, Fase, Attivita, Lavorazione, Origine: 'Scritta', Persona: 'P', IdPersona: 'p' }];
   await assert.rejects(n.scriviDecisioni(codifica('UFF', 'gen', 'Getti in opera')), e => e.number === 52008);
   await assert.rejects(n.scriviDecisioni(codifica('MNG', 'Extra', 'Getti in opera')), e => e.number === 52009);
+  for (const fase of ['gen', 'tec', 'cespiti']) await assert.rejects(n.scriviDecisioni(codifica('MNG', fase, null)), e => e.number === 52010, fase);
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  await assert.rejects(n.scriviDecisioni(codifica('MNG', lav.fase, lav.attivita)), e => e.number === 52007);
 });
 
 test('la copia del file SQL è uguale all\'originale delle Fatture', { skip: fs.existsSync(ORIGINALE_SQL) ? false : 'L: non raggiungibile da qui' }, () => {

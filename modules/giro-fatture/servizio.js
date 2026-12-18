@@ -38,9 +38,14 @@ export const FRASI = {
   fattura_non_trovata: 'Questa fattura non è nel giro: ricarica l\'elenco.',
   giro_chiuso: 'Il giro è chiuso: la scelta non è stata registrata.',
   codifica_incompleta: 'Prima di autorizzare, codifica tutte le righe.',
-  // Testo provvisorio (18/12/2026): vale anche per UFF e per Acquisto terreno, Extra e Marketing, che non hanno
-  // lavorazione; da far vedere al Designer prima del rilascio.
+  // Designer, 18/12/2026 16:17: la frase dice il campo che il servizio ha rifiutato. Sulla terna (52007 e il
+  // controllo della funzione) quella con fase, attività e lavorazione; sulla fase (UFF, fase generale su un
+  // cantiere, Acquisto terreno, Extra e Marketing: 52008, 52009, 52010) quella sulla fase. La terza,
+  // `codifica_non_accettata`, è solo dell'app: un rifiuto sulla terna per una riga che ha la sola fase
+  // (funzioni di prima della 0.71.0), dove mandare a controllare attività e lavorazione sarebbe sbagliato.
   codifica_non_valida: 'Questa codifica non va: controlla fase, attività e lavorazione.',
+  fase_non_valida: 'Questa fase non è accettata per questa commessa.',
+  codifica_non_accettata: 'Questa codifica non è accettata: ricontrolla la codifica.',
   commessa_non_valida: 'Commessa non valida.',
   commessa_non_trovata: 'Commessa non trovata: controlla il codice.',
   riga_non_valida: 'Questa riga non c\'è più: ricarica la fattura.',

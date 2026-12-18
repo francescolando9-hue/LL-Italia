@@ -58,6 +58,8 @@ export const NOTIFICA_CHIUSURA = { titolo: 'Fatture: giro chiuso', testo: 'Le au
 // fermano con un THROW 52xxx. Quelli che dicono una cosa che l'app sa già dire (la scelta è
 // arrivata mentre il giro si chiudeva, o il dato è cambiato fra la lettura e la scrittura)
 // tornano col loro esito; gli altri 52xxx sono «scrittura_rifiutata».
+// I rifiuti che riguardano la fase (52008, 52009, 52010) sono `fase_non_valida`, quello sulla terna
+// (52007) `codifica_non_valida`: l'app dice il campo (Designer, 18/12/2026 16:17).
 export const RIFIUTI_PROCEDURE = {
   52003: { stato: 409, esito: 'giro_chiuso' },         // ScriviDecisione: giro che non c'è o già chiuso
   52012: { stato: 409, esito: 'giro_chiuso' },         // ScriviRichiesta: giro da chiudere già chiuso
@@ -65,8 +67,9 @@ export const RIFIUTI_PROCEDURE = {
   52005: { stato: 400, esito: 'riga_non_valida' },     // la fattura non ha quella riga
   52006: { stato: 400, esito: 'commessa_non_trovata' },// commessa non nell'elenco, o un altro nome
   52007: { stato: 400, esito: 'codifica_non_valida' }, // fase, attività e lavorazione non in uso nel master
-  52008: { stato: 400, esito: 'codifica_non_valida' }, // UFF: fase di ambito generale, senza attività (18/12/2026)
-  52009: { stato: 400, esito: 'codifica_non_valida' }, // Acquisto terreno, Extra, Marketing: sola fase (18/12/2026 13:11)
+  52008: { stato: 400, esito: 'fase_non_valida' },     // UFF: fase di ambito generale, senza attività (18/12/2026)
+  52009: { stato: 400, esito: 'fase_non_valida' },     // Acquisto terreno, Extra, Marketing: sola fase (18/12/2026 13:11)
+  52010: { stato: 400, esito: 'fase_non_valida' },     // fase generale (gen, tec, cespiti) su un cantiere (18/12/2026 16:1x)
 };
 
 const risposta = (stato, corpo) => ({ stato, corpo });
@@ -108,6 +111,10 @@ export function codificaBuona(c, sc) {
   if (FASI_SENZA_ATTIVITA.includes(c.fase)) return sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
   return LAVORAZIONE.test(c.lavorazione) && sc.chiavi.has(`${c.fase}|${c.attivita}|${c.lavorazione}`);
 }
+// Il rifiuto di una codifica non buona, con lo stesso criterio delle procedure: sulla fase (UFF,
+// fase generale su un cantiere, fasi con la sola fase: come 52008, 52010, 52009) o sulla terna (52007).
+const esitoCodifica = (c, sc) => (c.fase && (speseGenerali(c) || (sc.generali || new Set()).has(c.fase) || FASI_SENZA_ATTIVITA.includes(c.fase))
+  ? 'fase_non_valida' : 'codifica_non_valida');
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
 const codificaDi = e => ({ commessa: e.Commessa || '', fase: e.Fase || '', attivita: e.Attivita || '', lavorazione: (e.Lavorazione || '').trim() });
 
@@ -416,7 +423,7 @@ export function creaGiroFatture({
         return { rifiuto: risposta(400, { esito: 'commessa_non_trovata', numeroLinea: n }) };
       }
       if (!codificaBuona(v, { chiavi, fasi, generali })) {
-        return { rifiuto: risposta(400, { esito: 'codifica_non_valida', numeroLinea: n }) };
+        return { rifiuto: risposta(400, { esito: esitoCodifica(v, { generali }), numeroLinea: n }) };
       }
       fuori.push(v);
     }

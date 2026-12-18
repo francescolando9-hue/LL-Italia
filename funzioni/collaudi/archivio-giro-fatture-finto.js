@@ -13,8 +13,9 @@
 //     8145 come SQL Server;
 //   - i controlli di fatture.ScriviDecisione, ripetuti qui, con gli stessi numeri: id non valido
 //     52001, giro chiuso 52003, fattura fuori coda 52004, riga che non c'è 52005, commessa non
-//     scelta 52006, terna non in uso 52007 (con uffSenzaLavorazione anche UFF 52008 e le tre fasi
-//     di cantiere senza attività 52009); la forma (CK_DecisioniApp_Forma) 547; un IdEvento
+//     scelta 52006, terna non in uso 52007, UFF 52008, le tre fasi di cantiere senza attività
+//     52009, fase generale su un cantiere 52010 (lo schema in esercizio su LLItaliaDati dal
+//     18/12/2026 16:1x); la forma (CK_DecisioniApp_Forma) 547; un IdEvento
 //     già scritto non si riscrive;
 //   - fatture.ScriviRichiesta: giro da chiudere già chiuso 52012;
 //   - le commesse (fatture.VistaCommesse): i cantieri dell'app, UFF e tre inventate (BOS, CED,
@@ -190,14 +191,11 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
 const erroreSql = (number, message) => Object.assign(new Error(message), { number });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// `uffSenzaLavorazione`: simula fatture.ScriviDecisione e CK_DecisioniApp_Forma DOPO la modifica
-// chiesta alle Fatture il 18/12/2026 (decisione di Francesco: lavorazione obbligatoria sui
-// cantieri, UFF esclusa). Spento = lo schema di oggi, dove una codifica UFF senza attività e
-// lavorazione si ferma con 52007. Dal 18/12/2026 13:11 (Francesco, «Solo la fase») la stessa
-// opzione vale anche per i cantieri con le fasi Acquisto terreno, Extra e Marketing, e su UFF
-// accetta le fasi di ambito generale (anche cespiti: correzione annunciata dalle Fatture il
-// 18/12/2026 15:18; fino ad allora il database vero dà 52008 su UFF · cespiti).
-export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, uffSenzaLavorazione = false } = {}) {
+// Lo schema delle Fatture in esercizio su LLItaliaDati dal 18/12/2026 16:1x (ritorno delle Fatture
+// delle 16:17): UFF con una fase di ambito generale, senza attività; Acquisto terreno, Extra e
+// Marketing con la sola fase; le fasi generali sui cantieri rifiutate (52010). L'interruttore di
+// prima (`uffSenzaLavorazione`, per lo schema di prima della correzione) non c'è più.
+export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
   const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
   const parRichiesta = parametriDellaProcedura('fatture.ScriviRichiesta');
@@ -218,17 +216,15 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     return stato.righe.filter(r => inCoda.has(r.Chiave)).map(r => ({ IdGiro: id, ...r }));
   };
 
-  // Con uffSenzaLavorazione: lo schema dopo FattureLavorazioneUff.sql (18/12/2026 13:15). UFF: fase
-  // gen o tec, attività vuota, lavorazione facoltativa; cantieri con Acquisto terreno, Extra e
-  // Marketing: attività e lavorazione vuote; gli altri cantieri: attività e lavorazione.
+  // CK_DecisioniApp_Forma: UFF attività vuota, lavorazione facoltativa; cantieri con Acquisto
+  // terreno, Extra e Marketing: attività e lavorazione vuote; gli altri cantieri: attività e lavorazione.
   const SOLO_FASE = ['Acquisto terreno', 'Extra', 'Marketing'];
   const codiciLavorazioni = new Set(SCELTE_FINTE.lavorazioni.map(l => l.codice));
-  const formaNuova = e => (e.Commessa === 'UFF'
-    ? SCELTE_FINTE.fasiGenerali.includes(e.Fase) && e.Attivita === null
+  const forma = e => (e.Commessa === 'UFF'
+    ? e.Attivita === null
     : SOLO_FASE.includes(e.Fase) ? e.Attivita === null && e.Lavorazione === null : Boolean(e.Attivita && e.Lavorazione));
   function formaValida(e) {
-    if (e.Tipo === 'Codifica' && uffSenzaLavorazione) return e.Decisione === null && e.Commessa && e.Fase && e.Origine && formaNuova(e);
-    if (e.Tipo === 'Codifica') return e.Decisione === null && e.Fase && e.Attivita && e.Lavorazione && e.Commessa && e.Origine;
+    if (e.Tipo === 'Codifica') return e.Decisione === null && e.Commessa && e.Fase && e.Origine && forma(e);
     if (e.Tipo === 'Autorizzazione') {
       return e.NumeroLinea === 0 && e.Decisione && e.Commessa === null && e.Fase === null && e.Attivita === null && e.Lavorazione === null && e.Origine === null
         && (e.Decisione !== 'NonAutorizzata' || e.Motivo) && (e.Decisione !== 'Rinviata' || e.Nota);
@@ -244,11 +240,11 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     if (r.NumeroLinea > 0 && !stato.righe.some(x => x.Chiave === r.Chiave && x.NumeroLinea === r.NumeroLinea)) throw erroreSql(52005, 'ScriviDecisione: riga che non c\'e\'');
     if (r.Tipo === 'Codifica') {
       if (!COMMESSE_FINTE.some(c => c.Codice === r.Commessa && c.SceltaInCodifica)) throw erroreSql(52006, 'ScriviDecisione: commessa non nell\'elenco');
-      if (!uffSenzaLavorazione) {
-        if (!terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) throw erroreSql(52007, 'ScriviDecisione: terna non in uso');
-      } else if (r.Commessa === 'UFF') {
-        if (!SCELTE_FINTE.fasiGenerali.includes(r.Fase) || r.Attivita !== null) throw erroreSql(52008, 'ScriviDecisione: su UFF la fase e\' di ambito generale, senza attivita');
+      if (r.Commessa === 'UFF') {
+        if (!SCELTE_FINTE.fasiGenerali.includes(r.Fase) || r.Attivita !== null) throw erroreSql(52008, 'ScriviDecisione: su UFF va una fase generale del master, senza attivita');
         if (r.Lavorazione !== null && !codiciLavorazioni.has(r.Lavorazione)) throw erroreSql(52007, 'ScriviDecisione: la lavorazione non e\' in uso nel master');
+      } else if (SCELTE_FINTE.fasiGenerali.includes(r.Fase)) {
+        throw erroreSql(52010, 'ScriviDecisione: le fasi generali vanno solo su UFF, non su un cantiere');
       } else if (SOLO_FASE.includes(r.Fase)) {
         if (r.Attivita !== null || r.Lavorazione !== null) throw erroreSql(52009, 'ScriviDecisione: Acquisto terreno, Extra e Marketing vanno con la sola fase');
       } else if (r.Lavorazione === null || !terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) {
