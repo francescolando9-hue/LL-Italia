@@ -65,6 +65,8 @@ export const RIFIUTI_PROCEDURE = {
   52005: { stato: 400, esito: 'riga_non_valida' },     // la fattura non ha quella riga
   52006: { stato: 400, esito: 'commessa_non_trovata' },// commessa non nell'elenco, o un altro nome
   52007: { stato: 400, esito: 'codifica_non_valida' }, // fase, attività e lavorazione non in uso nel master
+  52008: { stato: 400, esito: 'codifica_non_valida' }, // UFF: fase gen o tec, senza attività (18/12/2026)
+  52009: { stato: 400, esito: 'codifica_non_valida' }, // Acquisto terreno, Extra, Marketing: sola fase (18/12/2026 13:11)
 };
 
 const risposta = (stato, corpo) => ({ stato, corpo });
@@ -85,13 +87,20 @@ export function idDerivato(idAzione, ...parti) {
 export const SPESE_GENERALI = 'UFF';
 export const FASI_SPESE_GENERALI = Object.freeze(['gen', 'tec']);
 const speseGenerali = c => c.commessa === SPESE_GENERALI;
+// Le fasi di cantiere senza attività (Francesco, 18/12/2026 13:11, alle Fatture: «Solo la fase
+// (Consigliato)»): Acquisto terreno, Extra e Marketing, su qualunque commessa di cantiere, hanno
+// la sola fase, senza attività né lavorazione, come UFF (skill, codifica-costi.md, punto Attività;
+// nel master non hanno attività). Stessa regola nell'app e nelle procedure delle Fatture.
+export const FASI_SENZA_ATTIVITA = Object.freeze(['Acquisto terreno', 'Extra', 'Marketing']);
+const soloFase = c => speseGenerali(c) || FASI_SENZA_ATTIVITA.includes(c.fase);
 
 const proposta = r => ({ commessa: r.Commessa || '', fase: r.Fase || '', attivita: r.Attivita || '', lavorazione: (r.Lavorazione || '').trim() });
-const completa = c => Boolean(c && c.commessa && c.fase && (speseGenerali(c) || (c.attivita && c.lavorazione)));
+const completa = c => Boolean(c && c.commessa && c.fase && (soloFase(c) || (c.attivita && c.lavorazione)));
 // Una codifica buona per le scelte del master (`sc`: chiavi fase|attività|lavorazione e fasi in uso).
 export function codificaBuona(c, sc) {
   if (!completa(c) || !COMMESSA.test(c.commessa)) return false;
   if (speseGenerali(c)) return FASI_SPESE_GENERALI.includes(c.fase) && sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
+  if (FASI_SENZA_ATTIVITA.includes(c.fase)) return sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
   return LAVORAZIONE.test(c.lavorazione) && sc.chiavi.has(`${c.fase}|${c.attivita}|${c.lavorazione}`);
 }
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;

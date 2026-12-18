@@ -127,7 +127,10 @@ CREATE TABLE fatture.CodaGiro (
 GO
 
 -- 7. Le decisioni prese nell'app: un EVENTO per riga, mai cambiato.
---    Codifica: NumeroLinea 0 = tutta la fattura; Commessa, Fase, Attivita, Lavorazione e Origine obbligatorie.
+--    Codifica: NumeroLinea 0 = tutta la fattura; Commessa, Fase e Origine obbligatorie. Commesse di cantiere:
+--    Attivita e Lavorazione obbligatorie, salvo le fasi Acquisto terreno, Extra e Marketing, che vanno con la sola fase
+--    (Francesco, 18/12/2026 13:11). Spese generali UFF: fase gen o tec, Attivita vuota, Lavorazione facoltativa
+--    (Francesco, 18/12/2026: "Sempre sui cantieri, UFF esclusa"; skill, codifica-costi.md par. 2).
 --    Autorizzazione: NumeroLinea 0; NonAutorizzata vuole il motivo, Rinviata la nota.
 --    Origine (solo Codifica): Confermata (uguale alla proposta), Corretta (diversa), Scritta (senza proposta).
 IF OBJECT_ID('fatture.DecisioniApp') IS NULL
@@ -152,12 +155,34 @@ CREATE TABLE fatture.DecisioniApp (
     Quando         datetime2(3)     NOT NULL CONSTRAINT DF_DecisioniApp_Quando DEFAULT (SYSUTCDATETIME()),
     ScrittaDa      nvarchar(255)    NOT NULL CONSTRAINT DF_DecisioniApp_ScrittaDa DEFAULT (ORIGINAL_LOGIN()),
     CONSTRAINT CK_DecisioniApp_Forma CHECK (
-        (Tipo = N'Codifica' AND Decisione IS NULL AND Commessa IS NOT NULL AND Fase IS NOT NULL AND Attivita IS NOT NULL
-             AND Lavorazione IS NOT NULL AND Origine IS NOT NULL)
+        (Tipo = N'Codifica' AND Decisione IS NULL AND Commessa IS NOT NULL AND Fase IS NOT NULL AND Origine IS NOT NULL
+             AND ((Commessa = N'UFF' AND Fase IN (N'gen', N'tec') AND Attivita IS NULL)
+                  OR (Commessa <> N'UFF' AND Fase IN (N'Acquisto terreno', N'Extra', N'Marketing') AND Attivita IS NULL AND Lavorazione IS NULL)
+                  OR (Commessa <> N'UFF' AND Fase NOT IN (N'Acquisto terreno', N'Extra', N'Marketing')
+                      AND Attivita IS NOT NULL AND Lavorazione IS NOT NULL)))
         OR (Tipo = N'Autorizzazione' AND NumeroLinea = 0 AND Decisione IS NOT NULL AND Commessa IS NULL AND Fase IS NULL
              AND Attivita IS NULL AND Lavorazione IS NULL AND Origine IS NULL
              AND (Decisione <> N'NonAutorizzata' OR Motivo IS NOT NULL) AND (Decisione <> N'Rinviata' OR Nota IS NOT NULL)))
 );
+GO
+-- Una tabella creata prima del 18/12/2026 ha il vincolo vecchio (attivita e lavorazione sempre obbligatorie): lo si
+-- rifa' nella forma nuova, solo se non nomina ancora la fase 'Marketing'. Stesso testo di FattureLavorazioneUff.sql.
+IF EXISTS (SELECT 1 FROM sys.check_constraints
+           WHERE name = N'CK_DecisioniApp_Forma' AND parent_object_id = OBJECT_ID('fatture.DecisioniApp')
+             AND definition NOT LIKE N'%''Marketing''%')
+    ALTER TABLE fatture.DecisioniApp DROP CONSTRAINT CK_DecisioniApp_Forma;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = N'CK_DecisioniApp_Forma' AND parent_object_id = OBJECT_ID('fatture.DecisioniApp'))
+    ALTER TABLE fatture.DecisioniApp WITH CHECK ADD CONSTRAINT CK_DecisioniApp_Forma CHECK (
+        (Tipo = N'Codifica' AND Decisione IS NULL AND Commessa IS NOT NULL AND Fase IS NOT NULL AND Origine IS NOT NULL
+             AND ((Commessa = N'UFF' AND Fase IN (N'gen', N'tec') AND Attivita IS NULL)
+                  OR (Commessa <> N'UFF' AND Fase IN (N'Acquisto terreno', N'Extra', N'Marketing') AND Attivita IS NULL AND Lavorazione IS NULL)
+                  OR (Commessa <> N'UFF' AND Fase NOT IN (N'Acquisto terreno', N'Extra', N'Marketing')
+                      AND Attivita IS NOT NULL AND Lavorazione IS NOT NULL)))
+        OR (Tipo = N'Autorizzazione' AND NumeroLinea = 0 AND Decisione IS NOT NULL AND Commessa IS NULL AND Fase IS NULL
+             AND Attivita IS NULL AND Lavorazione IS NULL AND Origine IS NULL
+             AND (Decisione <> N'NonAutorizzata' OR Motivo IS NOT NULL) AND (Decisione <> N'Rinviata' OR Nota IS NOT NULL)));
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_DecisioniApp_Giro')
     CREATE INDEX IX_DecisioniApp_Giro ON fatture.DecisioniApp (IdGiro, Chiave, Quando);
@@ -292,6 +317,9 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @Id uniqueidentifier = TRY_CONVERT(uniqueidentifier, @IdEvento);
     DECLARE @Imp decimal(14,2) = TRY_CONVERT(decimal(14,2), @Importo);
+    -- Testo vuoto = campo assente: un vincolo IS NOT NULL non ferma il testo vuoto.
+    SET @Attivita = NULLIF(LTRIM(RTRIM(@Attivita)), N'');
+    SET @Lavorazione = NULLIF(LTRIM(RTRIM(@Lavorazione)), N'');
     IF @Id IS NULL THROW 52001, N'ScriviDecisione: IdEvento non e'' un identificativo valido.', 1;
     -- Lo stesso evento rilanciato non fa una seconda riga: si restituisce la prima.
     IF NOT EXISTS (SELECT 1 FROM fatture.DecisioniApp WHERE IdEvento = @Id)
@@ -307,9 +335,34 @@ BEGIN
         BEGIN
             IF NOT EXISTS (SELECT 1 FROM gruppo.Commesse WHERE Codice = @Commessa AND AltroNomeDi IS NULL)
                 THROW 52006, N'ScriviDecisione: commessa non nell''elenco (o e'' un altro nome: si sceglie il codice principale).', 1;
-            IF NOT EXISTS (SELECT 1 FROM codifica.VistaLavorazioni
-                           WHERE Fase = @Fase AND Attivita = @Attivita AND Codice = @Lavorazione AND InUso = 1 AND NelMaster = 1)
-                THROW 52007, N'ScriviDecisione: fase, attivita e lavorazione non sono una terna in uso del master.', 1;
+            IF @Commessa = N'UFF'
+            BEGIN
+                -- Spese generali: fase gen o tec, senza attivita; la lavorazione e' facoltativa.
+                IF @Fase IS NULL OR @Fase NOT IN (N'gen', N'tec') OR @Attivita IS NOT NULL
+                    THROW 52008, N'ScriviDecisione: su UFF la fase e'' gen o tec, senza attivita.', 1;
+                IF NOT EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = @Fase AND Ambito = N'generale' AND InUso = 1 AND NelMaster = 1)
+                    THROW 52008, N'ScriviDecisione: la fase di UFF non e'' in uso nel master.', 1;
+                IF @Lavorazione IS NOT NULL AND NOT EXISTS (SELECT 1 FROM codifica.Lavorazioni
+                                                            WHERE Codice = @Lavorazione AND InUso = 1 AND NelMaster = 1)
+                    THROW 52007, N'ScriviDecisione: la lavorazione non e'' in uso nel master.', 1;
+            END
+            ELSE
+            BEGIN
+                -- Fasi di cantiere senza attivita (Francesco, 18/12/2026 13:11: "Solo la fase"): attivita e lavorazione vuote.
+                IF @Fase IN (N'Acquisto terreno', N'Extra', N'Marketing')
+                BEGIN
+                    IF @Attivita IS NOT NULL OR @Lavorazione IS NOT NULL
+                        THROW 52009, N'ScriviDecisione: Acquisto terreno, Extra e Marketing vanno con la sola fase, senza attivita ne lavorazione.', 1;
+                    IF NOT EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = @Fase AND Ambito = N'cantiere' AND InUso = 1 AND NelMaster = 1)
+                        THROW 52009, N'ScriviDecisione: la fase non e'' in uso nel master.', 1;
+                END
+                -- Le altre commesse di cantiere: la lavorazione e' obbligatoria e la terna deve essere in uso nel master.
+                ELSE IF @Lavorazione IS NULL
+                    THROW 52007, N'ScriviDecisione: lavorazione obbligatoria sui cantieri (vanno senza solo UFF e le fasi Acquisto terreno, Extra e Marketing).', 1;
+                ELSE IF NOT EXISTS (SELECT 1 FROM codifica.VistaLavorazioni
+                               WHERE Fase = @Fase AND Attivita = @Attivita AND Codice = @Lavorazione AND InUso = 1 AND NelMaster = 1)
+                    THROW 52007, N'ScriviDecisione: fase, attivita e lavorazione non sono una terna in uso del master.', 1;
+            END;
         END;
         -- La forma (campi obbligatori per tipo) la controlla CK_DecisioniApp_Forma.
         INSERT INTO fatture.DecisioniApp (IdEvento, IdGiro, Chiave, NumeroLinea, Tipo, Commessa, Fase, Attivita, Lavorazione, Importo,

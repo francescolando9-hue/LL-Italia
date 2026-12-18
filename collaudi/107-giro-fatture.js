@@ -271,6 +271,15 @@ module.exports = {
         fasiCantiere.length > 0 && !fasiCantiere.some(f => ['gen', 'tec'].includes(f))
           && await A.pagina.$eval(campo('fase'), x => x.value).catch(() => 'x') === '' && await A.pagina.$('#gf-salva[disabled]') !== null,
         `${cantiere}: ${fasiCantiere.join(',')}`);
+      // 10 (Francesco, 18/12/2026 13:11, «Solo la fase»): sul cantiere la fase Extra (come
+      // Acquisto terreno e Marketing) spegne attività e lavorazione e con la sola fase «Salva» si
+      // accende. PREVISIONE sul codice di prima (0401748): rosso.
+      await A.pagina.selectOption(campo('fase'), 'Extra').catch(() => {});
+      await attesa(200);
+      registro.controlla('cantiere, fase Extra: attività e lavorazione spente, «Salva» acceso',
+        fasiCantiere.includes('Extra') && await A.pagina.$(`${campo('attivita')}[disabled]`) !== null
+          && await A.pagina.$(`${campo('lavorazione')}[disabled]`) !== null && await A.pagina.$('#gf-salva:not([disabled])') !== null,
+        fasiCantiere.join(','));
       // CED non è fra i cantieri dell'app né proposta: si sceglie «Altra commessa…» e si scrive.
       await A.pagina.selectOption(campo('commessa'), '__altra').catch(() => {});
       await A.pagina.waitForSelector(`input${campo('commessa').replace('.gf-codifica-tutta ', '.gf-codifica-tutta ')}`, { timeout: 5000 }).catch(() => {});

@@ -51,6 +51,8 @@ export const TESTI = {
   // Testi provvisori, da far vedere al Designer prima del rilascio.
   uffNonServe: 'non serve su UFF',
   uffSenza: 'Le spese generali UFF hanno solo la fase (gen o tec): attività e lavorazione non servono.',
+  faseNonServe: 'non serve per questa fase',
+  faseSenza: 'Acquisto terreno, Extra e Marketing hanno solo la fase: attività e lavorazione non servono.',
   salva: 'Salva la codifica',
   salvaBreve: 'Salva',
   autorizza: 'Autorizza',
@@ -101,9 +103,13 @@ const nomeBlocco = b => NOMI_BLOCCHI[b] || b || '';
 // fase, attività e lavorazione. Stessa regola in funzioni/src/giro-fatture.js (codificaBuona).
 export const FASI_SPESE_GENERALI = ['gen', 'tec'];
 const speseGenerali = c => Boolean(c) && c.commessa === SPESE_GENERALI.codice;
+// Francesco, 18/12/2026 13:11 («Solo la fase»): sui cantieri Acquisto terreno, Extra e Marketing
+// hanno la sola fase, come UFF. Stessa lista in funzioni/src/giro-fatture.js (FASI_SENZA_ATTIVITA).
+export const FASI_SENZA_ATTIVITA = ['Acquisto terreno', 'Extra', 'Marketing'];
+const faseSenzaAttivita = c => Boolean(c) && !speseGenerali(c) && FASI_SENZA_ATTIVITA.includes(c.fase);
 const completa = c => Boolean(c && c.commessa && c.fase && (speseGenerali(c)
   ? FASI_SPESE_GENERALI.includes(c.fase) && !c.attivita && !c.lavorazione
-  : c.attivita && c.lavorazione));
+  : FASI_SENZA_ATTIVITA.includes(c.fase) ? !c.attivita && !c.lavorazione : c.attivita && c.lavorazione));
 // Le fasi del menù: gen e tec solo su UFF, le altre solo sui cantieri.
 export const fasiPer = (c, fasi) => fasi.filter(f => FASI_SPESE_GENERALI.includes(f) === speseGenerali(c));
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
@@ -370,9 +376,11 @@ function controlliCodifica(n, c, disabilitato, { etichette = false } = {}) {
     lavorazione: `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione"${lavScelta ? ` title="${e(lavScelta.codice)}"` : ''}${dis}>${opzioni(lav.map(l => ({ valore: l.codice, testo: l.nome, titolo: l.codice })), c.lavorazione, 'lavorazione')}</select>`,
   };
   // Su UFF attività e lavorazione non ci sono: i due menù restano a vista, spenti.
-  if (speseGenerali(c)) {
-    campi.attivita = `<select class="gf-menu" data-campo="attivita" aria-label="Attività" disabled title="${e(TESTI.uffSenza)}"><option value="">${e(TESTI.uffNonServe)}</option></select>`;
-    campi.lavorazione = `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione" disabled title="${e(TESTI.uffSenza)}"><option value="">${e(TESTI.uffNonServe)}</option></select>`;
+  // Lo stesso sui cantieri per Acquisto terreno, Extra e Marketing (Francesco, 18/12/2026 13:11).
+  if (speseGenerali(c) || faseSenzaAttivita(c)) {
+    const [breve, perche] = speseGenerali(c) ? [TESTI.uffNonServe, TESTI.uffSenza] : [TESTI.faseNonServe, TESTI.faseSenza];
+    campi.attivita = `<select class="gf-menu" data-campo="attivita" aria-label="Attività" disabled title="${e(perche)}"><option value="">${e(breve)}</option></select>`;
+    campi.lavorazione = `<select class="gf-menu" data-campo="lavorazione" aria-label="Lavorazione" disabled title="${e(perche)}"><option value="">${e(breve)}</option></select>`;
   }
   return `<span class="gf-griglia gf-codifica" data-linea="${n}">${ETICHETTE.map(([k, t]) => (etichette
     ? `<label class="gf-campo"><span class="gf-etichetta">${e(t)}</span>${campi[k]}</label>`

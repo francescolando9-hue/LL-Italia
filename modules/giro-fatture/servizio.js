@@ -38,7 +38,9 @@ export const FRASI = {
   fattura_non_trovata: 'Questa fattura non è nel giro: ricarica l\'elenco.',
   giro_chiuso: 'Il giro è chiuso: la scelta non è stata registrata.',
   codifica_incompleta: 'Prima di autorizzare, codifica tutte le righe.',
-  codifica_non_valida: 'Questa lavorazione non è della fase e dell\'attività scelte.',
+  // Testo provvisorio (18/12/2026): vale anche per UFF e per Acquisto terreno, Extra e Marketing, che non hanno
+  // lavorazione; da far vedere al Designer prima del rilascio.
+  codifica_non_valida: 'Questa codifica non va: controlla fase, attività e lavorazione.',
   commessa_non_valida: 'Commessa non valida.',
   commessa_non_trovata: 'Commessa non trovata: controlla il codice.',
   riga_non_valida: 'Questa riga non c\'è più: ricarica la fattura.',
