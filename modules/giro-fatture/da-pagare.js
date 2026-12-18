@@ -1,4 +1,4 @@
-// Modulo «Da pagare» (dalla 0.69.0): per la contabilità, le fatture autorizzate
+// Modulo «Da pagare» (dalla 0.70.0): per la contabilità, le fatture autorizzate
 // e registrate dal giro che non risultano pagate. Decisione di Francesco del
 // 17/12/2026 22:1x: «basta che veda il da pagare»: nessuna spunta, niente da
 // scrivere; se la fattura è registrata in Matrix lo dice la lettura del PC 24/7.

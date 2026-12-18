@@ -1,4 +1,4 @@
-// Modulo «Giro fatture» (dalla 0.69.0): la codifica e l'autorizzazione delle
+// Modulo «Giro fatture» (dalla 0.70.0): la codifica e l'autorizzazione delle
 // fatture passive nell'app, al posto del modulo Excel del giro. Decisioni di
 // Francesco del 17/12/2026 22:1x:
 //   - la decisione nasce qui e il giro delle Fatture la registra nei suoi CSV:

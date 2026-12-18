@@ -29,7 +29,7 @@ export const LIVELLI_DEL_MODULO = {
   // Dalla 0.66.7 (Francesco, 15/12/2026): le Decisioni si danno persona per
   // persona, come gli altri moduli; un livello solo. «Amministra» non le dà.
   decisioni: ['lavora'],
-  // Dalla 0.69.0 (Francesco, 17/12/2026 22:1x): il giro di codifica e autorizzazione delle
+  // Dalla 0.70.0 (Francesco, 17/12/2026 22:1x): il giro di codifica e autorizzazione delle
   // fatture. Lavora codifica; Supervisiona codifica e autorizza («Solo tu, un clic»: lo dà
   // Francesco a sé stesso nel gestionale). «Da pagare» per la contabilità, solo Vede.
   // «Amministra» non dà nessuno dei due.

@@ -1,4 +1,4 @@
-// Collaudo 107 — Giro fatture e «Da pagare» (0.69.0). Decisioni di Francesco
+// Collaudo 107 — Giro fatture e «Da pagare» (0.70.0). Decisioni di Francesco
 // del 17/12/2026 22:1x: la decisione nasce nell'app e la registra il giro delle
 // Fatture; autorizza solo chi supervisiona; la contabilità vede solo «Da pagare».
 //
@@ -40,7 +40,7 @@ const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
 const attesa = ms => new Promise(r => setTimeout(r, ms));
 
 module.exports = {
-  nome: 'Giro fatture e «Da pagare»: codifica, autorizzazione, blocco, chiusura, contabilità (0.69.0)',
+  nome: 'Giro fatture e «Da pagare»: codifica, autorizzazione, blocco, chiusura, contabilità (0.70.0)',
 
   async esegui({ browser, registro }) {
     registro.titolo('1 Frasi e file');

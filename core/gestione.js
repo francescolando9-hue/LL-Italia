@@ -46,7 +46,7 @@ const CORTI_MODULI = { bolle: 'Bolle', foto: 'Foto', segnalazioni: 'Segnalazioni
 export const LIVELLI_DEL_MODULO = {
   bolle: ['lavora'], foto: ['lavora'], segnalazioni: ['vede', 'lavora', 'supervisiona'], 'stato-fatture': ['vede'],
   'validazione-fatture': ['lavora', 'supervisiona'], magazzino: ['vede'], sal: ['lavora', 'supervisiona'], decisioni: ['lavora'],
-  // Dalla 0.69.0 (Francesco, 17/12/2026): il giro delle fatture e «Da pagare».
+  // Dalla 0.70.0 (Francesco, 17/12/2026): il giro delle fatture e «Da pagare».
   'giro-fatture': ['lavora', 'supervisiona'], 'da-pagare': ['vede'],
 };
 export const ETICHETTE_LIVELLI = { vede: 'Vede', lavora: 'Lavora', supervisiona: 'Supervisiona' };

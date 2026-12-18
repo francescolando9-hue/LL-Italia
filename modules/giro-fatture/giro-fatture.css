@@ -1,4 +1,4 @@
-/* Moduli «Giro fatture» e «Da pagare» (dalla 0.69.0). Solo le variabili
+/* Moduli «Giro fatture» e «Da pagare» (dalla 0.70.0). Solo le variabili
    `--app-*`: il tema scuro segue da sé. Classi `gf-` (giro) e `dp-` (da pagare). */
 
 .gf-vista { font-feature-settings: "tnum" 1; }

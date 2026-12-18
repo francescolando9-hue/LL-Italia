@@ -1,4 +1,4 @@
-// Il giro di codifica e autorizzazione delle fatture (dalla 0.69.0; decisioni di Francesco del
+// Il giro di codifica e autorizzazione delle fatture (dalla 0.70.0; decisioni di Francesco del
 // 17/12/2026 22:1x). Dispositivi finti con chiavi P-256 generate qui; persone, dispositivi e
 // nonce in memoria; archivio finto con DATI INVENTATI (collaudi/archivio-giro-fatture-finto.js).
 //

@@ -37,7 +37,7 @@ import moduloDaPagare from '../modules/giro-fatture/da-pagare.js';
 // Stato fatture (P4, Francesco 08/12/2026).
 // Le Decisioni (dalla 0.64.0) per prime: il loro riquadro sta in testa alla Home
 // da PC, sopra «Segnalazioni che toccano a te» (Designer, 09/12/2026, §1).
-// Il Giro fatture e «Da pagare» (dalla 0.69.0) in fondo: li ha chi li ha nel gestionale.
+// Il Giro fatture e «Da pagare» (dalla 0.70.0) in fondo: li ha chi li ha nel gestionale.
 const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal, moduloGiroFatture, moduloDaPagare];
 
 registraRotta('#/', () => {

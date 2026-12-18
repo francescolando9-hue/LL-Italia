@@ -61,7 +61,7 @@ export const AREE = [
   { id: 'decisioni', nome: 'Decisioni', colore: 'neutro', moduli: ['decisioni'] },
   { id: 'sal', nome: 'SAL', colore: 'c4', moduli: ['sal'] },
   { id: 'segnalazioni', nome: 'Segnalazioni', colore: 'c3', moduli: ['segnalazioni'] },
-  // Dalla 0.69.0 anche il Giro fatture e «Da pagare».
+  // Dalla 0.70.0 anche il Giro fatture e «Da pagare».
   { id: 'fatture', nome: 'Fatture', colore: 'c2', moduli: ['stato-fatture', 'giro-fatture', 'da-pagare'] },
   { id: 'giri', nome: 'Giri', colore: 'c1', moduli: ['giri'] },
   { id: 'magazzino', nome: 'Magazzino', colore: 'c5', moduli: ['magazzino'] },

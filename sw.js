@@ -140,7 +140,7 @@ const RISORSE = [
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',
   './modules/decisioni/decisioni.css',
-  // Dalla 0.69.0 il Giro fatture e «Da pagare».
+  // Dalla 0.70.0 il Giro fatture e «Da pagare».
   './modules/giro-fatture/index.js',
   './modules/giro-fatture/da-pagare.js',
   './modules/giro-fatture/servizio.js',
@@ -195,7 +195,7 @@ self.addEventListener('activate', evento => {
 // { titolo: 'COMMESSA · titolo', testo: 'Tocca a te', url: '#/segnalazioni/scheda?id=…', tag }.
 // Un messaggio che non si legge mostra lo stesso una notifica generica: su
 // Chrome una spinta senza notifica a video la mostra comunque il browser.
-// Dalla 0.69.0 anche «Da pagare» (la notifica della chiusura del giro).
+// Dalla 0.70.0 anche «Da pagare» (la notifica della chiusura del giro).
 const URL_AMMESSO = /^#\/(segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}|da-pagare)$/;
 
 self.addEventListener('push', evento => {
@@ -252,7 +252,7 @@ self.addEventListener('fetch', evento => {
   if (new URL(request.url).pathname.endsWith('/api/sal')) return;
   // Le Decisioni (dalla 0.64.0) uguale: sono di chi decide, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/decisioni')) return;
-  // Il Giro fatture (dalla 0.69.0) uguale: fornitori e importi, niente copie.
+  // Il Giro fatture (dalla 0.70.0) uguale: fornitori e importi, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/giro-fatture')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;

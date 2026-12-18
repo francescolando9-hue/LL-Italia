@@ -1,5 +1,5 @@
 // Il collegamento dei moduli «Giro fatture» e «Da pagare» con la funzione
-// `giro-fatture` (dalla 0.69.0; decisioni di Francesco del 17/12/2026 22:1x).
+// `giro-fatture` (dalla 0.70.0; decisioni di Francesco del 17/12/2026 22:1x).
 //
 // Indirizzo e codice: quelli delle segnalazioni, già sui dispositivi col QR di
 // configurazione, con `giro-fatture` al posto di `segnalazioni-elenco` e la
