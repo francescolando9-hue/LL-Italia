@@ -49,17 +49,53 @@
   La cartella dello zip, fuori dal repository. Senza, `pacchetti-funzioni`
   accanto alla cartella del repository.
 
+  Dalla 0.70.0 (funzioni sul Flex, che gira su Linux): dopo lo zip legge le
+  voci GREZZE, prima di ogni normalizzazione, e si ferma se anche una ha la
+  barra rovesciata `\` (Linux non la legge come separatore di cartella). Lo
+  stesso controllo si lancia da solo con `-ControllaZip <zip>`: lo usa il
+  flusso di GitHub `funzioni-linux.yml` sullo zip fatto su Linux.
+
+.PARAMETER ControllaZip
+  Solo il controllo delle voci grezze di uno zip già fatto: esce con 0 se
+  nessuna voce ha `\`, con 1 altrimenti. Non prepara niente.
+
 .EXAMPLE
   pwsh -NoProfile -File funzioni\strumenti\PacchettoFunzioni.ps1 -Commit c6d25e1
+
+.EXAMPLE
+  pwsh -NoProfile -File funzioni\strumenti\PacchettoFunzioni.ps1 -ControllaZip <zip>
 #>
+[CmdletBinding(DefaultParameterSetName = 'Pacchetto')]
 param(
-  [Parameter(Mandatory)] [string] $Commit,
-  [string] $Repository = '',
-  [string] $Destinazione = ''
+  [Parameter(Mandatory, ParameterSetName = 'Pacchetto')] [string] $Commit,
+  [Parameter(ParameterSetName = 'Pacchetto')] [string] $Repository = '',
+  [Parameter(ParameterSetName = 'Pacchetto')] [string] $Destinazione = '',
+  [Parameter(Mandatory, ParameterSetName = 'Controllo')] [string] $ControllaZip
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Le voci di uno zip come sono scritte dentro (FullName grezzo), e quelle con `\`.
+function Get-VociGrezze([string] $PercorsoZip) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archivio = [IO.Compression.ZipFile]::OpenRead($PercorsoZip)
+  try {
+    $tutte = @($archivio.Entries | ForEach-Object { [string]$_.FullName })
+  } finally { $archivio.Dispose() }
+  return [pscustomobject]@{ Tutte = $tutte; ConBarraRovesciata = @($tutte | Where-Object { $_.Contains('\') }) }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Controllo') {
+  if (-not (Test-Path -LiteralPath $ControllaZip -PathType Leaf)) { Write-Host "Lo zip non c'è: $ControllaZip" -ForegroundColor Red; exit 1 }
+  $grezze = Get-VociGrezze (Resolve-Path -LiteralPath $ControllaZip).Path
+  if ($grezze.ConBarraRovesciata.Count -gt 0) {
+    Write-Host ("{0} voci su {1} con la barra rovesciata (Linux non le legge come cartelle): {2}" -f $grezze.ConBarraRovesciata.Count, $grezze.Tutte.Count, (($grezze.ConBarraRovesciata | Select-Object -First 10) -join ', ')) -ForegroundColor Red
+    exit 1
+  }
+  Write-Host ("Zip: {0} voci, 0 con la barra rovesciata." -f $grezze.Tutte.Count) -ForegroundColor Green
+  exit 0
+}
 
 # Funzione semplice (senza blocco param): `-C` arriva a git com'è.
 function Invoke-Git {
@@ -193,12 +229,19 @@ try {
   Compress-Archive -Path (Join-Path $lavoro '*') -DestinationPath $zip
   $byte = (Get-Item -LiteralPath $zip).Length
 
+  # --- 4 bis. Le voci grezze: nessuna con la barra rovesciata (dalla 0.70.0) -----------
+  # Si leggono PRIMA di ogni normalizzazione: l'elenco qui sotto cambia `\` in `/`
+  # e un difetto di barre non si vedrebbe. Lo zip guasto resta, col suo nome, e
+  # senza il file accanto: CaricaFunzioni.ps1 non lo carica.
+  $grezze = Get-VociGrezze $zip
+  if ($grezze.ConBarraRovesciata.Count -gt 0) {
+    throw ("{0} voci su {1} dello zip hanno la barra rovesciata (Linux non le legge come cartelle): {2}. Nessun file con commit e impronte scritto." -f
+      $grezze.ConBarraRovesciata.Count, $grezze.Tutte.Count, (($grezze.ConBarraRovesciata | Select-Object -First 10) -join ', '))
+  }
+  Write-Host "Voci dello zip: $($grezze.Tutte.Count), 0 con la barra rovesciata."
+
   # --- 5. Commit e impronte accanto allo zip --------------------------------------------
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  $archivio = [IO.Compression.ZipFile]::OpenRead($zip)
-  try {
-    $voci = @($archivio.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-  } finally { $archivio.Dispose() }
+  $voci = @($grezze.Tutte | ForEach-Object { $_.Replace('\', '/') })
   $primoLivello = @($voci | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique -CaseSensitive)
   $azure = Join-Path $lavoro 'node_modules/@azure/functions/package.json'
   $versioneAzure = if (Test-Path -LiteralPath $azure) { (Get-Content -LiteralPath $azure -Raw | ConvertFrom-Json).version } else { '' }
@@ -209,6 +252,7 @@ try {
     byte = $byte
     sha256 = Get-Impronta $zip
     vociNelloZip = $voci.Count
+    vociConBarraRovesciata = 0
     primoLivello = $primoLivello
     node = ((& node --version) | Out-String).Trim()
     npm = ((& npm --version) | Out-String).Trim()

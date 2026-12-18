@@ -544,6 +544,16 @@ Francesco, 15/12/2026: «Ok un solo Passa». Il pulsante «Lavoro finito» e il 
 - **I passaggi di prima:** un «Lavoro finito» già fatto è un passaggio a un supervisore come gli altri; i dati non si toccano. La conferma è «Passata a …» con «Annulla» per 5 secondi, come sempre.
 - Collaudi: 29, 55, 60 e 99 (catena operaio → responsabile → idraulico → titolare, che chiude).
 
+## Funzioni sul Flex: trasferimento e caricamento (dalla 0.70.0, versione provvisoria)
+
+Le funzioni passano a un'app nuova sul piano Flex Consumption (Linux, Node 24). **Nessuna schermata cambia**, e finché nessuna app ha l'impostazione `TRASFERITO_A` il rilascio non cambia niente.
+
+- **L'app vecchia ripunta i telefoni** (`funzioni/src/trasferito.js`): con `TRASFERITO_A` = l'indirizzo base nuovo (`https://<app nuova>/api/`: https, host che finisce in `.azurewebsites.net`, percorso `/api/`) ognuna delle 11 funzioni, `accesso-invito` compresa, risponde subito `410 { esito: 'trasferito', funzioni }`, prima di leggere liste, database o tabelle. Un valore non valido si ignora, con un avviso nel log. **Ritorno indietro:** la stessa impostazione sull'app nuova, verso la vecchia.
+- **Il telefono si sposta da solo** (`core/ripresa.js`): a quel 410, solo se viene dall'origine delle funzioni salvate e l'indirizzo nuovo è accettabile, cambia soltanto l'origine dei due indirizzi delle Segnalazioni (chiave e codice restano) e ripete la chiamata una volta. Se sull'app nuova la chiave è diversa, la ripresa della 0.66.2 la riprende. Nessun indirizzo a video.
+- **Script** in `funzioni/strumenti/`, con nomi d'app e gruppo come parametri: `CopiaImpostazioniFlex.ps1` (impostazioni senza le 6 della piattaforma Windows né `TRASFERITO_A`, CORS, https, TLS 1.2, FTPS spento, credenziali di base spente, chiave dell'host uguale; a video solo nomi e conteggi; rieseguibile), `PacchettoFunzioni.ps1` (in più: nessuna voce dello zip con `\`), `CaricaFunzioni.ps1 -Flex -Gruppo <gruppo>` (`config-zip` senza costruzione sul server), `ProvaFunzioni.ps1` (indirizzo da `defaultHostName`).
+- **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 11 funzioni registrate.
+- **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/` e `node collaudi/esegui.js 111`. Dal telefono, dopo il passaggio: le pagine che leggono dal server (Segnalazioni, giri, decisioni) rispondono come prima, e in Impostazioni → Segnalazioni → «Dati tecnici» gli indirizzi hanno l'host nuovo.
+
 ## Decisioni sul database (dalla 0.68.0)
 
 Secondo passo dei dati dalle liste di SharePoint al database Azure SQL del gruppo: il primo dato che l'app **scrive** nel database (la risposta a una decisione). **Nessuna schermata cambia.** Il rilascio esce con l'interruttore spento: finché non lo si accende, l'app legge e scrive la lista `Decisioni` come prima.

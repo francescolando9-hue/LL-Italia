@@ -25,6 +25,11 @@
   restano in memoria: non si scrivono a video né in un file. Delle risposte
   si mostrano lo stato e i primi 120 caratteri.
 
+  Dalla 0.70.0 (funzioni sul Flex) l'indirizzo base si legge dall'app,
+  `properties.defaultHostName` di `az resource show` (sul Flex il nome host può
+  avere un suffisso dopo il nome dell'app), e Azure CLI si usa senza `--query`:
+  `-o json`, letto con ConvertFrom-Json. Vale uguale per l'app di prima.
+
 .PARAMETER App
   Il nome della Function App (sta nella conoscenza del progetto, non qui).
 
@@ -33,7 +38,7 @@
 
 .PARAMETER Base
   Solo per il collaudo (funzioni/collaudi/prova-funzioni.test.js): l'indirizzo
-  delle funzioni al posto di https://<App>.azurewebsites.net/api.
+  delle funzioni al posto di https://<defaultHostName>/api.
 
 .EXAMPLE
   pwsh -NoProfile -File funzioni\strumenti\ProvaFunzioni.ps1 -App <app> -Gruppo <gruppo>
@@ -47,11 +52,28 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$chiave = (& az functionapp keys list -g $Gruppo -n $App --query functionKeys.default -o tsv | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $chiave) { throw 'Chiave della funzione non leggibile con Azure CLI.' }
-$codice = (& az functionapp config appsettings list -g $Gruppo -n $App --query "[?name=='TOKEN_SEGNALAZIONI'].value | [0]" -o tsv | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $codice) { throw 'Codice di accesso non leggibile con Azure CLI.' }
-$indirizzoBase = if ($Base) { $Base.TrimEnd('/') } else { "https://$App.azurewebsites.net/api" }
+# Una proprietà di un oggetto letto da JSON, o $null se manca (con
+# Set-StrictMode la lettura col punto di una proprietà assente è un errore).
+function Get-Proprieta($Oggetto, [string] $Nome) {
+  if ($null -ne $Oggetto -and $Oggetto.PSObject.Properties[$Nome]) { return $Oggetto.$Nome }
+  return $null
+}
+
+$sito = (& az resource show -g $Gruppo -n $App --resource-type Microsoft.Web/sites -o json | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'App di funzioni non leggibile con Azure CLI (az resource show).' }
+$nomeHost = [string](Get-Proprieta (Get-Proprieta ($sito | ConvertFrom-Json) 'properties') 'defaultHostName')
+if (-not $nomeHost) { throw "L'app non dice il suo nome host (properties.defaultHostName): nessuna prova fatta." }
+$chiavi = (& az functionapp keys list -g $Gruppo -n $App -o json | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Chiave della funzione non leggibile con Azure CLI.' }
+$chiave = [string](Get-Proprieta (Get-Proprieta ($chiavi | ConvertFrom-Json) 'functionKeys') 'default')
+if (-not $chiave) { throw 'Chiave della funzione non leggibile con Azure CLI.' }
+$impostazioni = (& az functionapp config appsettings list -g $Gruppo -n $App -o json | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Codice di accesso non leggibile con Azure CLI.' }
+$codice = [string](@($impostazioni | ConvertFrom-Json) | Where-Object { $_.name -ceq 'TOKEN_SEGNALAZIONI' } | Select-Object -First 1 -ExpandProperty value)
+if (-not $codice) { throw 'Codice di accesso non leggibile con Azure CLI.' }
+$chiavi = $null; $impostazioni = $null  # i testi con i segreti non restano in giro
+$indirizzoBase = if ($Base) { $Base.TrimEnd('/') } else { "https://$nomeHost/api" }
+Write-Host ("Funzioni: https://$nomeHost/api" + $(if ($Base) { " (collaudo: le prove vanno a -Base)" } else { '' }))
 
 function Invoke-Prova([string] $Funzione, [bool] $ConChiave, [hashtable] $Corpo) {
   $indirizzo = "$indirizzoBase/$Funzione" + $(if ($ConChiave) { "?code=$([uri]::EscapeDataString($chiave))" } else { '' })

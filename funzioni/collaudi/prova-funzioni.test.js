@@ -12,6 +12,14 @@
 //  (3) la prova 3 risponde 401 `token_non_valido` o 500: esce con 1, riga 3
 //      DIVERSO, senza «spento» né «acceso».
 //  In nessun caso la chiave o il codice sono sullo schermo.
+//
+// Dalla 0.70.0 (funzioni sul Flex, dove il nome host può avere un suffisso):
+//  (4) l'indirizzo si legge da `defaultHostName` con `az resource show -g -n
+//      --resource-type Microsoft.Web/sites -o json`; la riga «Funzioni:» dice
+//      `https://<defaultHostName>/api`; nessuna chiamata ad az con `--query`;
+//      chiave e codice letti con `-o json`. Sul codice di prima: rosso (nessun
+//      `resource show`, due `--query`).
+//  (5) senza `defaultHostName`: esce con 1 prima di ogni prova, e lo dice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -66,16 +74,17 @@ function banco(porta) {
   fs.writeFileSync(statoAz, JSON.stringify({ altre: { TOKEN_SEGNALAZIONI: CODICE } }));
   // Asincrono: le funzioni finte girano in questo stesso processo, e uno
   // spawnSync fermerebbe il server che pwsh deve chiamare.
-  const lancia = () => new Promise(ok => {
+  const lancia = (altri = {}) => new Promise(ok => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
-    Object.assign(env, { PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, FINTO_AZ_LOG: log, FINTO_AZ_STATO: statoAz, FINTO_AZ_CHIAVE: CHIAVE });
+    Object.assign(env, { PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, FINTO_AZ_LOG: log, FINTO_AZ_STATO: statoAz, FINTO_AZ_CHIAVE: CHIAVE }, altri);
     const p = spawn('pwsh', ['-NoProfile', '-File', SCRIPT, '-App', 'app-collaudo-0662', '-Gruppo', 'rg-collaudo', '-Base', `http://127.0.0.1:${porta}/api`], { env });
     let schermo = '';
     p.stdout.on('data', c => { schermo += c; });
     p.stderr.on('data', c => { schermo += c; });
     p.on('close', stato => ok({ stato, schermo }));
   });
-  return { lancia, togli: () => fs.rmSync(radice, { recursive: true, force: true }) };
+  const chiamate = () => fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l).argomenti);
+  return { lancia, chiamate, azzeraLog: () => fs.writeFileSync(log, ''), togli: () => fs.rmSync(radice, { recursive: true, force: true }) };
 }
 
 const riga = (schermo, n) => schermo.split(/\r?\n/).find(l => l.startsWith(`${n}. `)) || '';
@@ -106,6 +115,36 @@ test('ProvaFunzioni.ps1, prova 3: interruttore spento o acceso, tutti e due gius
       assert.doesNotMatch(riga(r.schermo, 3), /spento|acceso/);
       senzaSegreti(r.schermo);
     }
+  } finally {
+    b.togli();
+    f.chiudi();
+  }
+});
+
+test('ProvaFunzioni.ps1 (0.70.0): indirizzo da defaultHostName, az senza --query', { skip: senzaPwsh ? 'pwsh non disponibile' : false }, async () => {
+  const f = await funzioniFinte();
+  const b = banco(f.porta);
+  try {
+    const host = 'app-collaudo-0700-abc123.italynorth-01.azurewebsites.net';
+    b.azzeraLog();
+    const r = await b.lancia({ FINTO_AZ_HOST: host });
+    assert.equal(r.stato, 0, r.schermo);
+    assert.match(r.schermo, new RegExp(`Funzioni: https://${host.replace(/\./g, '\\.')}/api`));
+    const c = b.chiamate();
+    const show = c.filter(a => a[0] === 'resource' && a[1] === 'show');
+    assert.equal(show.length, 1, JSON.stringify(c));
+    assert.deepEqual([show[0][show[0].indexOf('-g') + 1], show[0][show[0].indexOf('-n') + 1], show[0][show[0].indexOf('--resource-type') + 1], show[0][show[0].indexOf('-o') + 1]],
+      ['rg-collaudo', 'app-collaudo-0662', 'Microsoft.Web/sites', 'json']);
+    assert.equal(c.filter(a => a.includes('--query')).length, 0, JSON.stringify(c));
+    assert.ok(c.every(a => a.includes('-o') && a[a.indexOf('-o') + 1] === 'json'), JSON.stringify(c));
+    senzaSegreti(r.schermo);
+
+    b.azzeraLog();
+    const senza = await b.lancia({ FINTO_AZ_HOST: '-' });
+    assert.equal(senza.stato, 1, senza.schermo);
+    assert.match(senza.schermo, /defaultHostName/);
+    assert.equal(riga(senza.schermo, 1), '');
+    senzaSegreti(senza.schermo);
   } finally {
     b.togli();
     f.chiudi();
