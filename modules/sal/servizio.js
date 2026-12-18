@@ -87,6 +87,14 @@ export const FRASI = {
   lista_non_trovata: '{Elenco} non si trova: avvisa Francesco.',
   campi_mancanti: '{Elenco} è cambiato e non si legge più: avvisa Francesco.',
   soglia: '{Elenco} è troppo lungo per essere letto tutto: avvisa Francesco.',
+  // Modulo rifatto: le correzioni delle righe, sul database.
+  correzioni_non_attive: 'Le correzioni delle righe non sono ancora accese: per ora scegli fra dichiarato e riferimento.',
+  riga_divisa: 'Questa riga è già divisa: correggi le sue parti, oppure ripristinala.',
+  bozza_da_script: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi.',
+  tabella_non_trovata: 'Le correzioni non si trovano nel database: avvisa Francesco.',
+  database_non_configurato: 'Il database delle correzioni non è configurato: avvisa Francesco.',
+  scrittura_rifiutata: 'Il database non ha accettato la correzione: avvisa Francesco.',
+  dato_non_disponibile: 'Il database delle correzioni non risponde adesso: riprova tra poco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
 };
 
@@ -96,10 +104,13 @@ export const NOMI_LISTE = {
   sospese: 'il registro delle righe da verificare', emessi: 'i SAL emessi',
   // Dalla 0.65.0 la raccolta della posta inviata (la funzione la chiama `emissioni`).
   emissioni: 'i PDF inviati ai fornitori',
+  // Modulo rifatto: le correzioni delle righe (database, schema sal).
+  correzioni: 'le correzioni delle righe',
 };
 const ELENCHI = {
   conteggi: 'l\'elenco dei conteggi', righe: 'l\'elenco delle righe', validazioni: 'l\'elenco delle validazioni', richieste: 'l\'elenco delle richieste di bozza',
   sospese: 'il registro delle righe da verificare', emessi: 'l\'elenco dei SAL emessi', emissioni: 'l\'elenco dei PDF inviati',
+  correzioni: 'l\'elenco delle correzioni',
 };
 // Il motivo per cui la bozza non si chiede, in parole (statoBozza in src/sal.js).
 export const MOTIVI_BOZZA = {

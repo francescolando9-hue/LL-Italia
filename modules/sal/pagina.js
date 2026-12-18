@@ -45,6 +45,9 @@ import {
   avvisoTestata, laTuaDecisione,
 } from './importi.js';
 import { avvisoTestaContributo, bloccoContributoRiga, pillolaContributo } from './contributo.js';
+import {
+  tabellaCorrezioni, collegaCorrezioni, righeInTabella, rigaFatta, pagamentoVisto, TESTI_CORREZIONI,
+} from './correzioni.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -185,7 +188,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   let emessi = null;
   // L'esito dell'ultima azione, le righe aperte e il filtro (restano com'erano
   // quando la pagina si ridisegna).
-  const stato = { esito: '', aperte: new Set(), filtro: '', primaVolta: true };
+  const stato = { esito: '', aperte: new Set(), filtro: '', primaVolta: true, salvata: '' };
   let giraSubito = chiesto('gira') === '1';
   let rigaSubito = /^\d{1,5}$/.test(chiesto('riga') || '') ? Number(chiesto('riga')) : 0;
 
@@ -360,7 +363,16 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         <span class="sal-rt-freccia" aria-hidden="true">${aperta ? '▾' : '▸'}</span></button>
       ${aperta ? dettaglio(r, q) : ''}</article>`;
   };
+  // Modulo rifatto: con le correzioni accese (la scheda porta `correzioni`, non null) le
+  // righe sono una tabella che si corregge (correzioni.js), e l'importo è quello del server.
+  const conCorrezioni = () => Boolean(dati && dati.correzioni);
+  const totaleQui = () => (conCorrezioni() ? dati.daPagare : totaleDelSal(dati.righe));
   const righeHtml = q => {
+    if (conCorrezioni()) {
+      return tabellaCorrezioni(dati, {
+        attiva: decidibile(q), euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
+      });
+    }
     const righe = dati.righe;
     if (righe.length === 0) return `<section class="sal-scheda sal-pad" id="sal-righe"><p class="sal-sec">${e(TESTI_PAGINA.senzaRighe)}</p></section>`;
     const daVer = righe.filter(rigaDaVerificare);
@@ -385,8 +397,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   // --- La barra fissa ---------------------------------------------------------------------
   const barra = q => {
     if (q.p.dove !== 'dafare' || q.passo < 1 || q.passo > 3) return '';
-    const attive = dati.righe.filter(r => !r.sospesa);
-    const mancano = attive.filter(r => !rigaDecisa(r)).map(r => r.n);
+    const attive = (conCorrezioni() ? righeInTabella(dati.righe) : dati.righe).filter(r => !r.sospesa);
+    const mancano = attive.filter(r => !(conCorrezioni() ? rigaFatta(r, rigaDecisa) : rigaDecisa(r))).map(r => r.n);
     let sinistra;
     let destra;
     if (q.passo === 1) {
@@ -404,12 +416,17 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       if (dati.supervisiona) {
         const b = dati.bozza || {};
         const motivo = !b.puoChiedere && b.motivo ? (MOTIVI_BOZZA[b.motivo] || b.motivo) : '';
-        destra = `${motivo ? `<span class="sal-sec" id="sal-bozza-motivo">${e(maiuscola(motivo))}.</span>` : ''}<button type="button" class="btn btn-primario" id="sal-approva"${b.puoChiedere ? '' : ' disabled'}>${e(TESTI_PASSI.approva(euroPasso(totaleDelSal(dati.righe))))}</button>`;
+        destra = `${motivo ? `<span class="sal-sec" id="sal-bozza-motivo">${e(maiuscola(motivo))}.</span>` : ''}<button type="button" class="btn btn-primario" id="sal-approva"${b.puoChiedere ? '' : ' disabled'}>${e(TESTI_PASSI.approva(euroPasso(totaleQui())))}</button>`;
       } else destra = `<span class="sal-df-attesa">${e(TESTI_PASSI.toccaChiSupervisiona)}</span>`;
     } else {
       const r = q.c.richiesta;
       sinistra = `<b id="sal-barra-decise">${e(TESTI_PAGINA.approvato)}</b>${r && r.richiesta ? `<span class="sal-sec">${e(TESTI_PAGINA.approvatoIl(a.dataOraIt(r.richiesta)))}</span>` : ''}`;
       destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.attesa)}</span>`;
+    }
+    // Righe corrette: la bozza non va al giro di oggi (il server risponde bozza_da_script). La frase
+    // prende il posto di «Approva» solo a righe tutte decise (Designer, 18/12/2026, punto 4).
+    if (q.passo <= 2 && !mancano.length && conCorrezioni() && dati.righe.some(r => r.daPagare && r.daPagare.correzioni && r.daPagare.correzioni.length)) {
+      destra = `<span class="sal-df-attesa" id="sal-bozza-da-script">${e(TESTI_CORREZIONI.bozzaDaScript)}</span>`;
     }
     return `<div class="sal-barra" id="sal-barra" role="region" aria-label="Il passo del SAL"><div class="sal-barra-sinistra">${sinistra}</div><div class="sal-barra-destra">${destra}</div></div>`;
   };
@@ -493,7 +510,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     // pagare» e, col PDF, «Importo del SAL» con ritenuta e da pagare del PDF.
     const fatto = q.passo >= 3;
     const conPdf = fatto && q.x && q.x.pdf && ok(q.x.importo);
-    const totale = totaleDelSal(dati.righe);
+    const totale = totaleQui();
     const etichetta = conPdf ? TESTI_PAGINA.importoDelSal : fatto ? TESTI_PAGINA.daPagareFatto : TESTI_PAGINA.daPagare;
     const sottoTotale = conPdf ? ritenutaEDaPagare(q.x, a.euro) : fatto ? TESTI_IMPORTI.riassunto(contaDecisioni(dati.righe)) : sotto;
     const partito = q.passo === 5 && q.x && q.x.invio ? `<p class="sal-esito-testo sal-inviato" id="sal-inviato"><span class="sal-invio-spunta" aria-hidden="true">✓</span> ${e(inviatoIl(q.x.invio.inviatoIl))}</p>` : '';
@@ -515,15 +532,17 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
     el.querySelector('#sal-briciole').innerHTML = briciole(dove, q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA, fornitore(c));
     el.querySelector('#sal-titolo').textContent = titolo;
+    // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
+    const largo = conCorrezioni() && pc;
     corpo.innerHTML = `
       ${stato.esito}
+      ${largo ? `${sistemare(q)}${testa}<div class="sal-tc-largo">${righeHtml(q)}</div>` : ''}
       <div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}">
         <div class="sal-pagina-sinistra">
-          ${sistemare(q)}
-          ${testa}
+          ${largo ? '' : `${sistemare(q)}${testa}`}
           ${pc ? '' : invioHtml(q)}
           ${bozzaCheParte(q)}
-          ${righeHtml(q)}
+          ${largo ? '' : righeHtml(q)}
           <details class="sal-scheda sal-nostro-blocco" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
             <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe)}</div></details>
           ${pc ? '' : destra}
@@ -538,6 +557,52 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   const collega = q => {
     collegaCopia(corpo);
     collegaApriPdf(corpo);
+    if (conCorrezioni()) {
+      collegaCorrezioni(corpo, dati, {
+        decisa: rigaDecisa,
+        // «Va bene»: la decisione di oggi, col pagamento che tiene l'importo mostrato.
+        valida: async righe => {
+          let fatte = 0;
+          try {
+            for (const r of righe) {
+              const pagamento = pagamentoVisto(r, dati.decisioniImporto === true);
+              const tentativo = `valida|${r.chiave}|${pagamento}|`;
+              try {
+                await chiama('valida', {
+                  chiave: r.chiave, pagamento, nota: '', idEvento: a.idPer(tentativo),
+                });
+                a.risposto(tentativo);
+              } catch (err) { a.risposto(tentativo, err); throw err; }
+              fatte += 1;
+            }
+            esito(TESTI_CORREZIONI.salvato);
+          } catch (err) {
+            esito(`${fatte ? `${fatte} su ${righe.length}: ` : ''}${fraseDi(err)}`, true);
+          }
+          a.invalidaConta();
+          carica();
+        },
+        avvisa: (testo, errore) => { esito(testo, errore); disegna(); },
+        manda: async (tipo, k, valori) => {
+          const tentativo = `correggi|${k}|${tipo}|${JSON.stringify(valori)}`;
+          try {
+            try {
+              await chiama('correggi', {
+                chiave: k, tipo, valori, idEvento: a.idPer(tentativo),
+              });
+              a.risposto(tentativo);
+            } catch (err) { a.risposto(tentativo, err); throw err; }
+            esito(TESTI_CORREZIONI.salvato);
+            stato.salvata = k;
+          } catch (err) {
+            stato.salvata = '';
+            esito(fraseDi(err), true);
+          }
+          a.invalidaConta();
+          carica();
+        },
+      });
+    }
     const riprovaContributo = corpo.querySelector('.sal-riprova-contributo');
     if (riprovaContributo) riprovaContributo.addEventListener('click', () => { riprovaContributo.disabled = true; carica(); });
     corpo.querySelectorAll('[data-filtro-righe]').forEach(b => b.addEventListener('click', () => {
@@ -612,9 +677,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     // «Prossima riga da decidere ›»: prima le da verificare, poi le altre.
     const prossima = corpo.querySelector('#sal-prossima');
     if (prossima) prossima.addEventListener('click', () => {
-      const ordine = [...dati.righe.filter(rigaDaVerificare), ...dati.righe.filter(r => !rigaDaVerificare(r))];
-      const r = ordine.find(x => !x.sospesa && !rigaDecisa(x) && !x.lavorazioneNonTrovata && !stato.aperte.has(x.n))
-        || ordine.find(x => !x.sospesa && !rigaDecisa(x) && !x.lavorazioneNonTrovata);
+      const base = conCorrezioni() ? righeInTabella(dati.righe) : dati.righe;
+      const fatta = x => (conCorrezioni() ? rigaFatta(x, rigaDecisa) : rigaDecisa(x));
+      const ordine = [...base.filter(rigaDaVerificare), ...base.filter(r => !rigaDaVerificare(r))];
+      const r = ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata && !stato.aperte.has(x.n))
+        || ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata);
       if (!r) return;
       if (!rigaDaVerificare(r)) stato.filtro = 'tutte';
       stato.aperte.add(r.n);

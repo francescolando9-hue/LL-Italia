@@ -135,6 +135,7 @@ const RISORSE = [
   './modules/sal/passi.js',
   './modules/sal/dafare.js',
   './modules/sal/pagina.js',
+  './modules/sal/correzioni.js',
   './modules/sal/sal.css',
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',

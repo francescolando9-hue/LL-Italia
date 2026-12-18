@@ -121,7 +121,8 @@ module.exports = {
       return { stato: 404, corpo: '' };
     };
     const tuttiGliErrori = [];
-    const conErrori = t => { tuttiGliErrori.push(t.errori); return t; };
+    const aperti = [];
+    const conErrori = t => { tuttiGliErrori.push(t.errori); aperti.push(t.contesto); return t; };
 
     const mandaBolla = async (p, n) => {
       const prima = [conti.alPonte.bolle.length, conti.diretti.bolle.length];
@@ -333,6 +334,7 @@ module.exports = {
     registro.titolo('11 Console');
     const errori = tuttiGliErrori.flat().filter(e => !/status of (401|403|404|503)/.test(e));
     registro.controlla(`0 errori in console oltre ai provocati (${tuttiGliErrori.flat().length - errori.length} provocati)`, errori.length === 0, errori.join(' | '));
+    for (const c of aperti) await c.close();
     registro.dice('conti', JSON.stringify({ alPonte: { bolle: conti.alPonte.bolle.length, foto: conti.alPonte.foto.length }, alFlow: { bolle: conti.alFlow.bolle.length, foto: conti.alFlow.foto.length }, diretti: { bolle: conti.diretti.bolle.length, foto: conti.diretti.foto.length }, put: conti.put }));
   },
 };

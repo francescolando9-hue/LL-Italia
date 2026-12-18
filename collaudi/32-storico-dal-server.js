@@ -52,7 +52,7 @@ module.exports = {
       return regole.leggi(dati, archivio, { token: TOKEN });
     };
 
-    const { pagina, errori } = await nuovoTelefono(browser);
+    const { pagina, errori, contesto } = await nuovoTelefono(browser);
     await configura(pagina, app.indirizzo, {
       bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 },
       foto: { endpoint: flow.endpoint('foto'), token: 'PROVA', conservaUltime: 10, limiteMB: 20 },
@@ -146,5 +146,7 @@ module.exports = {
     await schermata(pagina, '07-informazioni-dati-protetti');
 
     registro.controllaConsole(errori, ['Failed to load resource', 'ERR_CONNECTION_REFUSED', 'status of 500']);
+    // Le pagine si chiudono: aperte, continuano a chiamare il server e finiscono nei conti dei collaudi dopo (59).
+    await contesto.close();
   },
 };

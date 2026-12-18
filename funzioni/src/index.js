@@ -41,6 +41,7 @@ import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni } from
 import { creaGiri } from './giri.js';
 import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
+import { creaArchivioCorrezioni, creaDatabaseCorrezioni, IMPOSTAZIONE_CORREZIONI } from './correzioni-sal.js';
 import { conTrasferimento } from './trasferito.js';
 conTrasferimento(app); // dalla 0.70.0: con TRASFERITO_A ogni funzione risponde 410 (src/trasferito.js)
 
@@ -413,7 +414,17 @@ function salVero() {
     // dietro l'unità di rete, scritta come in Esplora file (due barre rovesce, il
     // server, una barra, la condivisione). C'è: da PC compare «Apri in
     // Excel»; si toglie (o vale `no`): il tasto si nasconde, senza un rilascio.
-    salFunzione = creaSal({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '' });
+    // SAL_CORREZIONI (modulo rifatto, facoltativa): `database` accende le correzioni delle
+    // righe sul database (schema `sal`, src/correzioni-sal.js, sempre da src/dati-sql.js);
+    // assente o altro: spente, e il modulo resta quello di prima. In esercizio solo dopo la
+    // misura della rete privata e il sì di Francesco.
+    const correzioni = creaArchivioCorrezioni({
+      archivio: process.env[IMPOSTAZIONE_CORREZIONI],
+      database: () => creaDatabaseCorrezioni({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }),
+    });
+    salFunzione = creaSal({
+      identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '', correzioni,
+    });
   }
   return salFunzione;
 }

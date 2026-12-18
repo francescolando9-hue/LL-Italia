@@ -576,3 +576,70 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-pagina-destra .sal-documento .sal-doc-icona { width: 24px; overflow: hidden; }
 .sal-pagina-destra .sal-documento .sal-corpo-voce { flex-basis: calc(100% - 48px); }
 .sal-pagina-destra .sal-documento .sal-file { max-width: 100%; justify-content: flex-start; margin-left: 36px; }
+
+/* Modulo SAL rifatto: le righe come tabella da correggere (correzioni.js). Una riga occupa
+   una riga; le celle che si cambiano sono campi senza bordo finché non si toccano. */
+.sal-tc-scorri { overflow-x: auto; }
+.sal-tc { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sal-tc th { text-align: left; font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; position: sticky; top: 0; background: var(--app-scheda); }
+.sal-tc td { padding: 4px 6px; border-bottom: 1px solid var(--app-bordo-scheda); vertical-align: top; }
+.sal-tc .sal-num { text-align: right; white-space: nowrap; }
+.sal-tc-riga.sal-tc-tolta td { opacity: .55; }
+.sal-tc-riga.sal-tc-tolta [data-importo] { text-decoration: line-through; }
+.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, #2b6cb0); }
+.sal-cella { width: 100%; min-width: 64px; min-height: 32px; padding: 4px 6px; font: inherit; border: 1px solid transparent; border-radius: 4px; background: var(--app-tenue); }
+.sal-cella:hover, .sal-cella:focus { border-color: var(--app-bordo-scheda); background: var(--app-scheda); }
+.sal-cella-num { text-align: right; max-width: 110px; }
+.sal-tc-codifica { display: grid; gap: 4px; min-width: 240px; }
+.sal-tc-fa { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sal-tc-largo { margin-top: 16px; }
+.sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden], #sal-tc-aggiungi[hidden] { display: none !important; }
+.sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
+.sal-tc-azioni .btn { width: auto; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.sal-tc-modulo td { background: var(--app-tenue); }
+/* Moduli «Dividi» e «Aggiungi»: campi come gli altri dell'app (etichetta sopra, altezza 56; Designer, 18/12/2026). */
+.sal-tc-modulo-aggiungi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 16px 0; }
+.sal-tc-modulo-aggiungi .gruppo-pulsanti { grid-column: 1 / -1; }
+.sal-tc-modulo-dividi { display: grid; gap: 16px; padding: 16px 8px; }
+.sal-tc-campo { margin: 0; }
+.sal-tc-campo label { display: grid; gap: 8px; margin: 0; }
+.sal-tc-parte { display: grid; grid-template-columns: minmax(160px, 220px) minmax(220px, 1fr); gap: 16px; border: 0; margin: 0; padding: 0; }
+.sal-tc-parte legend { grid-column: 1 / -1; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.sal-tc-somma { margin: 0; font-weight: 600; }
+@media (min-width: 768px) {
+  .sal-tc-modulo-dividi .gruppo-pulsanti, .sal-tc-modulo-aggiungi .gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sal-tc-modulo-dividi .gruppo-pulsanti .btn, .sal-tc-modulo-aggiungi .gruppo-pulsanti .btn { width: auto; padding-left: 24px; padding-right: 24px; }
+}
+.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); }
+.sal-cella::placeholder, .sal-tc-campo input::placeholder { color: var(--app-testo-2); opacity: 1; }
+.sal-tc-etichetta-tel { display: none; }
+.sal-tc-salvata { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--app-ok); }
+.sal-tc-azioni .btn { white-space: nowrap; }
+.sal-tc td:nth-child(3) { min-width: 150px; }
+
+/* Telefono: niente tabella che scorre di lato. Una scheda per riga (Designer, 18/12/2026, punto 7):
+   in testa numero, voce e segni con l'importo a destra; sotto i campi uno per riga con l'etichetta
+   sopra; in fondo i pulsanti a tutta larghezza, alti 56. */
+@media (max-width: 767px) {
+  .sal-tc-scorri { overflow-x: visible; }
+  .sal-tc, .sal-tc tbody { display: block; }
+  .sal-tc thead { display: none; }
+  .sal-tc tr.sal-tc-riga { display: grid; grid-template-columns: 2.5em 1fr auto; gap: 8px 8px; padding: 16px 12px; border-bottom: 1px solid var(--app-bordo-scheda); }
+  .sal-tc tr.sal-tc-riga > td { display: block; border: 0; padding: 0; grid-column: 1 / -1; }
+  .sal-tc tr.sal-tc-riga > td:first-child { grid-column: 1; text-align: left; }
+  .sal-tc tr.sal-tc-riga > td.sal-tc-voce { grid-column: 2; }
+  .sal-tc tr.sal-tc-riga > td.sal-tc-importo { grid-column: 3; grid-row: 1; }
+  .sal-tc tr.sal-tc-riga > td[data-etichetta]::before { content: attr(data-etichetta); display: block; font-size: 15px; font-weight: 600; margin-bottom: 8px; color: var(--app-testo); }
+  .sal-tc tr.sal-tc-riga > td.sal-tc-um { display: none; }
+  .sal-tc tr.sal-tc-riga > td.sal-tc-dich { display: none; }
+  .sal-tc-etichetta-tel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 15px; }
+  .sal-tc-dich-tel { color: var(--app-testo-2); font-weight: 400; }
+  .sal-tc td:nth-child(3), .sal-tc-codifica { min-width: 0; }
+  .sal-cella, .sal-cella-num { min-height: var(--tocco); max-width: none; font-size: 17px; padding: 12px 14px; border: 2px solid var(--app-bordo-campo); border-radius: var(--raggio); background: var(--app-scheda); text-align: left; }
+  .sal-tc-azioni { max-width: none; display: grid; gap: 8px; }
+  .sal-tc-azioni .btn { width: 100%; min-height: var(--tocco); font-size: 17px; }
+  .sal-tc tr.sal-tc-modulo { display: block; }
+  .sal-tc tr.sal-tc-modulo[hidden] { display: none; }
+  .sal-tc tr.sal-tc-modulo > td { display: block; }
+  .sal-tc-parte { grid-template-columns: 1fr; }
+}

@@ -70,6 +70,8 @@ export function decisioneDi(r) {
 // L'importo che si paga per una riga con la decisione di oggi, o null.
 export function importoRiga(r) {
   if (r.sospesa) return 0;
+  // Modulo rifatto: con le correzioni accese l'importo lo calcola il server (daPagare).
+  if (r.daPagare) return r.daPagare.importo;
   const d = importoDichiarato(r);
   const rif = importoRiferimento(r);
   switch (decisioneDi(r)) {
@@ -80,7 +82,8 @@ export function importoRiga(r) {
   }
 }
 // Una riga entra nel SAL: non sospesa, non «Non va bene», non «Rimandata».
-export const rigaPagata = r => !r.sospesa && !['rimandata', 'contestata'].includes(decisioneDi(r));
+export const rigaPagata = r => (r.daPagare ? !r.sospesa && !r.daPagare.tolta && !r.daPagare.divisa
+  : !r.sospesa && !['rimandata', 'contestata'].includes(decisioneDi(r)));
 // Il totale del SAL: un numero solo, da questa funzione sola.
 export const totaleDelSal = righe => (righe || []).filter(rigaPagata).reduce((s, r) => s + (importoRiga(r) || 0), 0);
 
@@ -99,7 +102,8 @@ export function contaDecisioni(righe) {
 // Testata contro righe: { dichiarato, ricalcolato } con { testata, righe }
 // solo dove non coincidono; `diverso` se almeno uno non coincide.
 export function confrontoTestata(conteggio, righe) {
-  const tutte = righe || [];
+  // Le righe del fornitore: non quelle aggiunte da noi né le parti di una riga divisa.
+  const tutte = (righe || []).filter(r => !r.aggiunta && !r.divisaDa);
   const somma = (rr, campo) => rr.reduce((s, r) => s + (numero(r[campo]) ? r[campo] : 0), 0);
   const fuori = {};
   if (tutte.length && numero(conteggio.totaleDichiarato)) {
