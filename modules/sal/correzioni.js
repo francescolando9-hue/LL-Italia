@@ -38,7 +38,8 @@ export const TESTI_CORREZIONI = {
   posizione: 'Posizione',
   fase: 'Fase',
   attivita: 'Attività',
-  lavorazione: 'Lavorazione (LAV…)',
+  lavorazione: 'Lavorazione',
+  segnaposto: { posizione: 'posizione', fase: 'fase', attivita: 'attività', lavorazione: 'lavorazione' },
   storia: n => `Modifiche: ${n}`,
   letturaNonRiuscita: 'Le correzioni non si leggono adesso: gli importi sono quelli del giro. Riprova tra poco.',
   salvato: 'Correzione salvata.',
@@ -46,8 +47,13 @@ export const TESTI_CORREZIONI = {
   lavorazioneNonValida: 'La lavorazione è «LAV» seguito da cinque cifre, dall\'elenco.',
   vaBene: 'Va bene',
   vaBeneTutte: n => `Va bene così per le ${n} righe non ancora toccate`,
-  sommaDiversa: (s, q) => `Le parti fanno ${s}, la riga ne ha ${q}: va bene lo stesso?`,
-  bozzaDaScript: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi.',
+  // «Dividi»: la riga sotto le parti, mentre si scrive (Designer, 18/12/2026). Una divisione non cambia la
+  // quantità: se le parti non tornano, «Dividi la riga» resta spento e la frase dice perché.
+  sommaTorna: (s, q, um) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}.`,
+  sommaManca: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: mancano ${d}${um ? ` ${um}` : ''}.`,
+  sommaAvanza: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: ${d}${um ? ` ${um}` : ''} in più.`,
+  sommaServe: 'Per dividere, scrivi la quantità di almeno due parti.',
+  bozzaDaScript: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi. Per ora avvisa l\'area SAL.',
 };
 
 const ok = v => typeof v === 'number' && Number.isFinite(v);
@@ -74,7 +80,8 @@ const nRiga = r => (r.aggiunta ? '+' : r.divisaDa ? `${r.n}.${r.parte}` : String
 
 function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
   if (!attiva) return `<span>${e(valore || '—')}</span>`;
-  return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
+  const sp = TESTI_CORREZIONI.segnaposto[campo] || '';
+  return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" placeholder="${e(sp)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
   if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
@@ -105,7 +112,12 @@ export function pagamentoVisto(r, decisioniImporto) {
 // Le righe del giro ancora da toccare: né decise né corrette (quelle a cui serve «Va bene»).
 export const righeDaToccare = (righe, decisa) => righeInTabella(righe).filter(r => !r.sospesa && !r.aggiunta && !r.divisaDa && !rigaFatta(r, decisa));
 
-export function tabellaCorrezioni(dati, { attiva, euro, dataOraIt, decisa = () => false }) {
+// L'importo che la riga aveva prima di essere tolta (quantità × prezzo da pagare), da mostrare barrato.
+const importoPrima = d => (ok(d.quantita) && ok(d.prezzo) ? Math.round(d.quantita * d.prezzo * 100) / 100 : 0);
+
+export function tabellaCorrezioni(dati, {
+  attiva, euro, dataOraIt, decisa = () => false, salvata = '',
+}) {
   const righe = righeInTabella(dati.righe);
   const daToccare = righeDaToccare(dati.righe, decisa);
   const lettura = dati.correzioni && dati.correzioni.letto === false
@@ -123,21 +135,23 @@ export function tabellaCorrezioni(dati, { attiva, euro, dataOraIt, decisa = () =
         ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
-      <td><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}</td>
-      <td>${cellaTesto(r, 'posizione', d.posizione, qui, TESTI_CORREZIONI.posizione)}</td>
-      <td class="sal-tc-codifica"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
-      <td>${e(r.um || '')}</td>
-      <td class="sal-num">${e(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata) || '—')}</td>
-      <td>${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
-      <td class="sal-num">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
-      <td>${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
-      <td class="sal-num"><b data-importo>${e(euro(d.importo || 0))}</b></td>
-      <td>${azioni}</td></tr>
+      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}${salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
+      <td data-etichetta="${e(TESTI_CORREZIONI.posizione)}">${cellaTesto(r, 'posizione', d.posizione, qui, TESTI_CORREZIONI.posizione)}</td>
+      <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[3])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
+      <td class="sal-tc-um">${e(r.um || '')}</td>
+      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
+      <td class="sal-tc-qta" data-etichetta="${e(TESTI_CORREZIONI.colonne[6])}">${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
+      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
+      <td class="sal-tc-prz" data-etichetta="${e(TESTI_CORREZIONI.colonne[8])}">${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
+      <td class="sal-num sal-tc-importo"><b data-importo>${e(euro(d.tolta ? importoPrima(d) : d.importo || 0))}</b></td>
+      <td class="sal-tc-cella-azioni">${azioni}</td></tr>
       <tr class="sal-tc-modulo" hidden data-dividi-per="${idRiga(r)}"><td colspan="11"></td></tr>`;
   }).join('');
   const aggiungi = attiva ? `<div class="sal-pad" id="sal-tc-aggiungi-blocco"><button type="button" class="btn btn-secondario" id="sal-tc-aggiungi">${e(TESTI_CORREZIONI.aggiungi)}</button>
       <form id="sal-tc-aggiungi-modulo" class="sal-tc-modulo-aggiungi" hidden>
-        ${['voce', 'um', 'quantita', 'prezzo', 'posizione', 'lavorazione'].map(k => `<label>${e(TESTI_CORREZIONI[k])}<input name="${k}" type="text"${k === 'quantita' || k === 'prezzo' ? ' inputmode="decimal"' : ''}${k === 'lavorazione' ? ' list="sal-lavorazioni"' : ''}${k === 'voce' || k === 'um' || k === 'quantita' || k === 'prezzo' ? ' required' : ''}></label>`).join('')}
+        ${CAMPI_AGGIUNTA.map(k => campoModulo(k, TESTI_CORREZIONI[k], {
+    numero: k === 'quantita' || k === 'prezzo', obbligatorio: ['voce', 'um', 'quantita', 'prezzo'].includes(k), lista: k === 'lavorazione' ? 'sal-lavorazioni' : '',
+  })).join('')}
         <div class="gruppo-pulsanti"><button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaAggiunta)}</button><button type="button" class="btn btn-secondario" id="sal-tc-aggiungi-annulla">${e(TESTI_CORREZIONI.annulla)}</button></div>
       </form></div>` : '';
   return `<section class="sal-scheda sal-righe-sezione" id="sal-righe" aria-labelledby="sal-righe-titolo" data-correzioni="accese">
@@ -152,6 +166,12 @@ export function tabellaCorrezioni(dati, { attiva, euro, dataOraIt, decisa = () =
 }
 
 const CAMPI_POSIZIONE = ['posizione'];
+const CAMPI_AGGIUNTA = ['voce', 'um', 'quantita', 'prezzo', 'posizione', 'fase', 'attivita', 'lavorazione'];
+// Un campo dei moduli «Dividi» e «Aggiungi»: come gli altri campi dell'app (etichetta sopra, altezza 56).
+function campoModulo(nome, etichetta, { numero = false, obbligatorio = false, lista = '', valore = '' } = {}) {
+  const sp = TESTI_CORREZIONI.segnaposto[nome] || '';
+  return `<div class="campo sal-tc-campo"><label>${e(etichetta)}<input name="${nome}" type="text"${numero ? ' inputmode="decimal"' : ''}${lista ? ` list="${lista}"` : ''}${obbligatorio ? ' required' : ''}${sp ? ` placeholder="${e(sp)}"` : ''} value="${e(valore)}"></label></div>`;
+}
 const CAMPI_CODIFICA = ['fase', 'attivita', 'lavorazione'];
 
 // I gesti della tabella. `manda(tipo, chiave, valori)` scrive la correzione e rilegge.
@@ -199,30 +219,47 @@ export function collegaCorrezioni(corpo, dati, {
     const tr = [...corpo.querySelectorAll('tr[data-dividi-per]')].find(x => x.dataset.dividiPer === k);
     if (!tr || !r) return;
     const q = r.daPagare && ok(r.daPagare.quantita) ? r.daPagare.quantita : 0;
-    const parte = (i, qq = '') => `<div class="sal-tc-parte" data-parte="${i}"><b>${e(TESTI_CORREZIONI.parte(i))}</b>
-      <label>${e(TESTI_CORREZIONI.quantita)}<input name="quantita" type="text" inputmode="decimal" value="${e(qq)}"></label>
-      <label>${e(TESTI_CORREZIONI.posizione)}<input name="posizione" type="text"></label></div>`;
+    const um = r.um || '';
+    const parte = (i, qq = '') => `<fieldset class="sal-tc-parte" data-parte="${i}"><legend>${e(TESTI_CORREZIONI.parte(i))}</legend>
+      ${campoModulo('quantita', TESTI_CORREZIONI.quantita, { numero: true, valore: qq })}${campoModulo('posizione', TESTI_CORREZIONI.posizione)}</fieldset>`;
     tr.hidden = false;
     tr.firstElementChild.innerHTML = `<form class="sal-tc-modulo-dividi">${parte(1, numeroIt(q))}${parte(2)}
+      <p class="sal-tc-somma" id="sal-tc-somma" role="status"></p>
       <div class="gruppo-pulsanti"><button type="button" class="btn btn-secondario sal-tc-altra">${e(TESTI_CORREZIONI.altraParte)}</button>
       <button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaDivisione)}</button>
       <button type="button" class="btn btn-secondario sal-tc-annulla">${e(TESTI_CORREZIONI.annulla)}</button></div></form>`;
     const f = tr.querySelector('form');
+    const leggiParti = () => [...f.querySelectorAll('.sal-tc-parte')].map(p => ({ quantita: numeroDa(p.querySelector('[name=quantita]').value), posizione: p.querySelector('[name=posizione]').value.trim() }))
+      .filter(p => p.quantita !== null || p.posizione);
+    // La somma delle parti, mentre si scrive: «Dividi la riga» è acceso solo se tornano.
+    const aggiornaSomma = () => {
+      const parti = leggiParti();
+      const somma = Math.round(parti.reduce((t, p) => t + (p.quantita || 0), 0) * 1000) / 1000;
+      const scarto = Math.round((q - somma) * 1000) / 1000;
+      const valide = parti.length >= 2 && parti.every(p => p.quantita !== null && p.quantita > 0);
+      const torna = valide && Math.abs(scarto) < 0.0005;
+      const riga = f.querySelector('#sal-tc-somma');
+      riga.textContent = !valide ? TESTI_CORREZIONI.sommaServe
+        : torna ? TESTI_CORREZIONI.sommaTorna(numeroIt(somma), numeroIt(q), um)
+          : scarto > 0 ? TESTI_CORREZIONI.sommaManca(numeroIt(somma), numeroIt(q), um, numeroIt(scarto))
+            : TESTI_CORREZIONI.sommaAvanza(numeroIt(somma), numeroIt(q), um, numeroIt(-scarto));
+      riga.dataset.torna = torna ? 'si' : 'no';
+      f.querySelector('[type=submit]').disabled = !torna;
+      return torna;
+    };
+    f.addEventListener('input', aggiornaSomma);
+    aggiornaSomma();
     f.querySelector('.sal-tc-altra').addEventListener('click', () => {
       const n = f.querySelectorAll('.sal-tc-parte').length + 1;
-      f.querySelector('.gruppo-pulsanti').insertAdjacentHTML('beforebegin', parte(n));
+      f.querySelector('#sal-tc-somma').insertAdjacentHTML('beforebegin', parte(n));
+      aggiornaSomma();
     });
     f.querySelector('.sal-tc-annulla').addEventListener('click', () => { tr.hidden = true; tr.firstElementChild.innerHTML = ''; });
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
-      const parti = [...f.querySelectorAll('.sal-tc-parte')].map(p => ({ quantita: numeroDa(p.querySelector('[name=quantita]').value), posizione: p.querySelector('[name=posizione]').value.trim() }))
-        .filter(p => p.quantita !== null || p.posizione);
-      if (parti.length < 2 || parti.some(p => p.quantita === null)) { avvisa(TESTI_CORREZIONI.numeroNonValido, true); return; }
-      const somma = Math.round(parti.reduce((s, p) => s + p.quantita, 0) * 1000) / 1000;
-      // eslint-disable-next-line no-alert
-      if (Math.abs(somma - q) > 0.0005 && !window.confirm(TESTI_CORREZIONI.sommaDiversa(numeroIt(somma), numeroIt(q)))) return;
+      if (!aggiornaSomma()) return;
       f.querySelector('[type=submit]').disabled = true;
-      await manda('dividi', k, { parti: parti.map(p => (p.posizione ? p : { quantita: p.quantita })) });
+      await manda('dividi', k, { parti: leggiParti().map(p => (p.posizione ? p : { quantita: p.quantita })) });
     });
   }));
   const apri = corpo.querySelector('#sal-tc-aggiungi');
@@ -239,7 +276,7 @@ export function collegaCorrezioni(corpo, dati, {
       const lav = v('lavorazione').toUpperCase();
       if (lav && !/^LAV\d{5}$/.test(lav)) { avvisa(TESTI_CORREZIONI.lavorazioneNonValida, true); return; }
       const valori = { voce: v('voce'), um: v('um'), quantita, prezzo };
-      if (v('posizione')) valori.posizione = v('posizione');
+      for (const c of ['posizione', 'fase', 'attivita']) if (v(c)) valori[c] = v(c);
       if (lav) valori.lavorazione = lav;
       modulo.querySelector('[type=submit]').disabled = true;
       await manda('aggiungi', dati.conteggio.chiave, valori);

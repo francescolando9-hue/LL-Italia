@@ -188,7 +188,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   let emessi = null;
   // L'esito dell'ultima azione, le righe aperte e il filtro (restano com'erano
   // quando la pagina si ridisegna).
-  const stato = { esito: '', aperte: new Set(), filtro: '', primaVolta: true };
+  const stato = { esito: '', aperte: new Set(), filtro: '', primaVolta: true, salvata: '' };
   let giraSubito = chiesto('gira') === '1';
   let rigaSubito = /^\d{1,5}$/.test(chiesto('riga') || '') ? Number(chiesto('riga')) : 0;
 
@@ -370,7 +370,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   const righeHtml = q => {
     if (conCorrezioni()) {
       return tabellaCorrezioni(dati, {
-        attiva: decidibile(q), euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa,
+        attiva: decidibile(q), euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
       });
     }
     const righe = dati.righe;
@@ -423,8 +423,9 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       sinistra = `<b id="sal-barra-decise">${e(TESTI_PAGINA.approvato)}</b>${r && r.richiesta ? `<span class="sal-sec">${e(TESTI_PAGINA.approvatoIl(a.dataOraIt(r.richiesta)))}</span>` : ''}`;
       destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.attesa)}</span>`;
     }
-    // Righe corrette: la bozza non va al giro di oggi (il server risponde bozza_da_script).
-    if (q.passo <= 2 && conCorrezioni() && dati.righe.some(r => r.daPagare && r.daPagare.correzioni && r.daPagare.correzioni.length)) {
+    // Righe corrette: la bozza non va al giro di oggi (il server risponde bozza_da_script). La frase
+    // prende il posto di «Approva» solo a righe tutte decise (Designer, 18/12/2026, punto 4).
+    if (q.passo <= 2 && !mancano.length && conCorrezioni() && dati.righe.some(r => r.daPagare && r.daPagare.correzioni && r.daPagare.correzioni.length)) {
       destra = `<span class="sal-df-attesa" id="sal-bozza-da-script">${e(TESTI_CORREZIONI.bozzaDaScript)}</span>`;
     }
     return `<div class="sal-barra" id="sal-barra" role="region" aria-label="Il passo del SAL"><div class="sal-barra-sinistra">${sinistra}</div><div class="sal-barra-destra">${destra}</div></div>`;
@@ -592,7 +593,9 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
               a.risposto(tentativo);
             } catch (err) { a.risposto(tentativo, err); throw err; }
             esito(TESTI_CORREZIONI.salvato);
+            stato.salvata = k;
           } catch (err) {
+            stato.salvata = '';
             esito(fraseDi(err), true);
           }
           a.invalidaConta();
@@ -674,9 +677,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     // «Prossima riga da decidere ›»: prima le da verificare, poi le altre.
     const prossima = corpo.querySelector('#sal-prossima');
     if (prossima) prossima.addEventListener('click', () => {
-      const ordine = [...dati.righe.filter(rigaDaVerificare), ...dati.righe.filter(r => !rigaDaVerificare(r))];
-      const r = ordine.find(x => !x.sospesa && !rigaDecisa(x) && !x.lavorazioneNonTrovata && !stato.aperte.has(x.n))
-        || ordine.find(x => !x.sospesa && !rigaDecisa(x) && !x.lavorazioneNonTrovata);
+      const base = conCorrezioni() ? righeInTabella(dati.righe) : dati.righe;
+      const fatta = x => (conCorrezioni() ? rigaFatta(x, rigaDecisa) : rigaDecisa(x));
+      const ordine = [...base.filter(rigaDaVerificare), ...base.filter(r => !rigaDaVerificare(r))];
+      const r = ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata && !stato.aperte.has(x.n))
+        || ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata);
       if (!r) return;
       if (!rigaDaVerificare(r)) stato.filtro = 'tutte';
       stato.aperte.add(r.n);

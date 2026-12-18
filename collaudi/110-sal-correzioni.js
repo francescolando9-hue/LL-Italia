@@ -11,18 +11,23 @@
 //      `#sal-tabella`), totale 3.455,00 €;
 //   2  accese: la tabella ha 6 righe, totale 3.455,00 €, «Va bene così per le 6 righe non
 //      ancora toccate»;
-//   3  quantità della riga 3 a 25 (Invio): «Correzione salvata.», importo 362,50 €, segno
-//      «corretta», totale 3.382,50 €;
-//   4  «Aggiungi una riga» (Piatto doccia di prova, cad, 2 × 50): riga «+» da 100,00 €,
-//      totale 3.482,50 €;
-//   5  «Dividi» la riga 2 in 12 + 8: righe 2.1 e 2.2 da 174,00 e 116,00 €, la 2 non c'è più,
-//      totale invariato;
-//   6  «Togli» la riga 6: importo barrato a 0,00 €, totale 2.372,50 €;
+//   3  quantità della riga 3 a 25 (Invio): «Correzione salvata.» in alto e sotto la voce della riga 3,
+//      importo 362,50 €, segno «corretta», totale 3.382,50 €; la barra tiene «Prossima riga da
+//      decidere» e non ha ancora la frase dello script (Designer 18/12, punto 4); la posizione
+//      vuota ha il segnaposto «posizione»;
+//   4  «Aggiungi una riga» ha fase, attività e lavorazione, etichetta «Lavorazione» senza «LAV»;
+//      (Piatto doccia di prova, cad, 2 × 50, fase Finiture, attività Bagni): riga «+» da 100,00 €
+//      con fase e attività scritte, totale 3.482,50 €;
+//   5  «Dividi» la riga 2 (20 m²): con 12 + 6 «Le parti fanno 18 m² su 20: mancano 2 m².» e
+//      «Dividi la riga» spento; con 12 + 8 «Le parti fanno 20 m² su 20.» e acceso; dopo, righe
+//      2.1 e 2.2 da 174,00 e 116,00 €, la 2 non c'è più, totale invariato;
+//   6  «Togli» la riga 6: barrato l'importo che aveva, 1.110,00 € (60 × 18,50), totale 2.372,50 €;
 //   7  «Va bene così per le 3 righe non ancora toccate»: barra «Decise 8 di 8» e, al posto di
 //      «Approva», la frase della bozza fatta dallo script; nessun «Va bene» rimasto;
 //   8  il database finto ha 4 correzioni (quantità, aggiunta, divisione, tolta), nessuna
 //      scritta con INSERT diretto; ValidazioniSal ha 3 «Va bene» (righe 1, 4 e 5);
-//   9  al telefono (390) la pagina non si allarga oltre lo schermo: la tabella scorre dentro;
+//   9  al telefono (390) una scheda per riga: né la pagina né la tabella scorrono di lato, i
+//      pulsanti della riga sono alti almeno 56;
 //  10  registro delle funzioni vuoto, nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -148,8 +153,12 @@ module.exports = {
     await f.press(`input[data-chiave="${CHIAVE_A}|3"][data-campo="quantita"]`, 'Enter');
     await aspettaTotale(f, '3.382,50 €');
     const r3 = await riga(f, `${CHIAVE_A}|3`);
-    registro.controlla('«Correzione salvata.», riga 3 a 362,50 € «corretta», totale 3.382,50 €',
-      (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
+    const vicino = await f.$eval(`tr[data-chiave-riga="${CHIAVE_A}|3"] .sal-tc-salvata`, x => x.innerText.trim()).catch(() => '');
+    registro.controlla('barra a metà: «Prossima riga da decidere», niente frase dello script; segnaposto «posizione»',
+      Boolean(await f.$('#sal-prossima')) && !(await f.$('#sal-bozza-da-script'))
+      && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="posizione"]`, x => x.placeholder)) === 'posizione', await testo(f, '#sal-barra'));
+    registro.controlla('«Correzione salvata.» in alto e sulla riga, riga 3 a 362,50 € «corretta», totale 3.382,50 €',
+      vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
     await scatta(F, 'QuantitaCorretta', 1536);
 
@@ -159,17 +168,30 @@ module.exports = {
     await f.fill('#sal-tc-aggiungi-modulo [name=um]', 'cad');
     await f.fill('#sal-tc-aggiungi-modulo [name=quantita]', '2');
     await f.fill('#sal-tc-aggiungi-modulo [name=prezzo]', '50');
+    const etichette = await f.$$eval('#sal-tc-aggiungi-modulo label', x => x.map(l => l.firstChild.textContent.trim()));
+    registro.controlla('«Aggiungi» ha fase, attività e lavorazione, senza «LAV» a vista',
+      ['Fase', 'Attività', 'Lavorazione'].every(t => etichette.includes(t)) && !etichette.some(t => /LAV/.test(t)), etichette.join(', '));
+    await f.fill('#sal-tc-aggiungi-modulo [name=fase]', 'Finiture');
+    await f.fill('#sal-tc-aggiungi-modulo [name=attivita]', 'Bagni');
     await scatta(F, 'AggiungiAperto', 1536);
     await f.click('#sal-tc-aggiungi-modulo [type=submit]');
     await aspettaTotale(f, '3.482,50 €');
     const aggiunta = await f.$$eval('tr.sal-tc-riga', x => x.filter(r => r.querySelector('td').innerText.trim() === '+').map(r => r.querySelector('[data-importo]').innerText.replace(/\u00a0/g, ' ').trim()));
-    registro.controlla('riga «+» da 100,00 €, totale 3.482,50 €', aggiunta.join() === '100,00 €' && (await totale(f)) === '3.482,50 €', `${aggiunta} ${await totale(f)}`);
+    const faAggiunta = await f.$$eval('tr.sal-tc-riga', x => x.filter(r => r.querySelector('td').innerText.trim() === '+').map(r => ['fase', 'attivita'].map(c => r.querySelector(`[data-campo="${c}"]`).value).join('/')));
+    registro.controlla('riga «+» da 100,00 € con Finiture/Bagni, totale 3.482,50 €', aggiunta.join() === '100,00 €' && faAggiunta.join() === 'Finiture/Bagni' && (await totale(f)) === '3.482,50 €', `${aggiunta} ${faAggiunta} ${await totale(f)}`);
 
     registro.titolo('5 Una riga divisa in due');
     await f.click(`.sal-tc-dividi[data-chiave="${CHIAVE_A}|2"]`);
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=quantita]', '12');
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=posizione]', 'Scala A, piano 1');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '6');
+    const manca = await testo(f, '#sal-tc-somma');
+    const spento = await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled);
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '8');
+    const torna = await testo(f, '#sal-tc-somma');
+    const acceso = !(await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled));
+    registro.controlla('«Le parti fanno 18 m² su 20: mancano 2 m².» spento, poi «Le parti fanno 20 m² su 20.» acceso',
+      manca === 'Le parti fanno 18 m² su 20: mancano 2 m².' && spento && torna === 'Le parti fanno 20 m² su 20.' && acceso, `${manca} ${spento} | ${torna} ${acceso}`);
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=posizione]', 'Scala A, piano 2');
     await scatta(F, 'DividiAperto', 1536);
     await f.click('.sal-tc-modulo-dividi [type=submit]');
@@ -183,8 +205,8 @@ module.exports = {
     await f.click(`.sal-tc-togli[data-chiave="${CHIAVE_A}|6"]`);
     await aspettaTotale(f, '2.372,50 €');
     const r6 = await riga(f, `${CHIAVE_A}|6`);
-    registro.controlla('riga 6 a 0,00 € «tolta da questo SAL», totale 2.372,50 €',
-      r6 && r6.importo === '0,00 €' && r6.segni.includes('tolta da questo SAL') && (await totale(f)) === '2.372,50 €', `${JSON.stringify(r6)} ${await totale(f)}`);
+    registro.controlla('riga 6 barrata a 1.110,00 € «tolta da questo SAL», totale 2.372,50 €',
+      r6 && r6.importo === '1.110,00 €' && r6.segni.includes('tolta da questo SAL') && (await totale(f)) === '2.372,50 €', `${JSON.stringify(r6)} ${await totale(f)}`);
 
     registro.titolo('7 Va bene per il resto');
     const daToccare = await testo(f, '#sal-tc-va-bene-tutte');
@@ -206,8 +228,12 @@ module.exports = {
     const T = await dispositivo('T', 'Amministratore di prova', { opzioni: TELEFONO });
     await vai(T, scheda, '#sal-tabella tbody tr');
     const larghezza = await T.pagina.evaluate(() => document.documentElement.scrollWidth);
+    const scorre = await T.pagina.$eval('.sal-tc-scorri', x => x.scrollWidth - x.clientWidth);
+    const bassi = await T.pagina.$$eval('.sal-tc-azioni .btn', x => x.filter(b => b.getBoundingClientRect().height < 55.5).length);
+    const pulsanti = await T.pagina.$$eval('.sal-tc-azioni .btn', x => x.length);
     await scatta(T, 'Telefono', 390);
-    registro.controlla('la pagina resta larga 390: la tabella scorre dentro', larghezza <= 390, String(larghezza));
+    registro.controlla('una scheda per riga: pagina e tabella larghe 390, pulsanti alti 56',
+      larghezza <= 390 && scorre <= 0 && pulsanti > 0 && bassi === 0, `pagina ${larghezza}, scorre ${scorre}, pulsanti ${pulsanti}, bassi ${bassi}`);
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));
