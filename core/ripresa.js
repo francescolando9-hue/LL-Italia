@@ -112,10 +112,114 @@ export function azzeraRipresa() {
   ultimoTentativo = -Infinity;
 }
 
-// `fetch` verso le funzioni, con la ripresa. Per ogni altro indirizzo (i flow
-// di prima, il caricamento delle foto) è `fetch` e basta.
+// --- Le funzioni trasferite (dalla 0.70.0, disegno «Funzioni su Flex» §4) ------
+// Quando le funzioni passano a un'app nuova, l'app vecchia risponde a ogni
+// chiamata `410 { esito: 'trasferito', funzioni: 'https://<nuova>/api/' }`
+// (funzioni/src/trasferito.js). Il telefono, se il 410 viene dalla STESSA
+// origine delle funzioni salvate e l'indirizzo nuovo è https, con percorso
+// `/api/` e host che finisce in `.azurewebsites.net`, cambia SOLO l'origine dei
+// due indirizzi salvati nelle impostazioni delle Segnalazioni (percorso, `?code=`
+// e codice restano), e ripete la chiamata UNA volta verso l'indirizzo nuovo,
+// con lo stesso corpo. Un secondo 410 sulla ripetizione non si segue; un 401
+// sulla ripetizione passa dalla ripresa delle chiavi qui sotto. Nessun
+// indirizzo a video né in console: una riga tecnica (core/tecnico.js).
+//
+// La chiave è quella di modules/segnalazioni/impostazioni.js (`CHIAVE`): la
+// shell non importa il modulo, e la coerenza delle due copie la prova il
+// collaudo 111.
+const CHIAVE_SEGNALAZIONI = 'llitalia.segnalazioni';
+const SUFFISSO_FUNZIONI = '.azurewebsites.net';
+// L'ultimo spostamento fatto, { da, a }: più chiamate partite insieme verso
+// l'app vecchia trovano gli indirizzi già spostati e ripetono soltanto.
+let ultimoTrasferimento = null;
+
+// L'origine dell'indirizzo nuovo (`https://<host>`), o null se non è accettabile.
+export function origineTrasferita(valore) {
+  if (typeof valore !== 'string' || !valore.trim()) return null;
+  let u;
+  try {
+    u = new URL(valore.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.port) return null;
+  const host = u.hostname.toLowerCase();
+  if (!host.endsWith(SUFFISSO_FUNZIONI) || host.length <= SUFFISSO_FUNZIONI.length) return null;
+  if (!/^\/api\/?$/.test(u.pathname)) return null;
+  return `https://${host}`;
+}
+
+// L'indirizzo nuovo di un 410 «trasferito», o null.
+async function chiedeTrasferimento(r) {
+  if (!r || r.status !== 410) return null;
+  try {
+    const d = await r.clone().json();
+    return d && d.esito === 'trasferito' && typeof d.funzioni === 'string' ? d.funzioni : null;
+  } catch {
+    return null;
+  }
+}
+
+// Cambia l'origine `da` in `a` negli indirizzi salvati che l'hanno; true se
+// almeno uno è cambiato ed è stato salvato.
+function spostaOrigine(da, a) {
+  try {
+    const dati = JSON.parse(localStorage.getItem(CHIAVE_SEGNALAZIONI));
+    if (!dati || typeof dati !== 'object') return false;
+    let cambiati = 0;
+    for (const campo of ['endpoint', 'endpointElenco']) {
+      if (typeof dati[campo] !== 'string' || !dati[campo]) continue;
+      const u = new URL(dati[campo]);
+      if (u.origin !== da) continue;
+      dati[campo] = `${a}${u.pathname}${u.search}${u.hash}`;
+      cambiati += 1;
+    }
+    if (!cambiati) return false;
+    localStorage.setItem(CHIAVE_SEGNALAZIONI, JSON.stringify(dati));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Dopo un 410: l'indirizzo a cui ripetere la chiamata, o null se non si segue.
+async function trasferimento(indirizzo, opzioni, r) {
+  try {
+    if (!(typeof opzioni.body === 'string' || opzioni.body === undefined)) return null;
+    const funzioni = await chiedeTrasferimento(r);
+    const nuova = origineTrasferita(funzioni);
+    if (!nuova) return null;
+    const u = new URL(indirizzo, location.href);
+    const { accessoServer } = await import('./storico-server.js');
+    const base = baseDa(accessoServer());
+    if (!base || !u.pathname.startsWith(base.percorso)) return null;
+    const giaSpostato = ultimoTrasferimento && ultimoTrasferimento.da === u.origin && ultimoTrasferimento.a === nuova && base.origine === nuova;
+    if (!giaSpostato) {
+      if (u.origin !== base.origine || nuova === base.origine) return null;
+      if (!spostaOrigine(base.origine, nuova)) return null;
+      ultimoTrasferimento = { da: base.origine, a: nuova };
+      try {
+        const { nascondiTecnico } = await import('./tecnico.js');
+        nascondiTecnico('Funzioni spostate sull\'indirizzo nuovo.', 'trasferito, HTTP 410');
+      } catch { /* la riga tecnica non è indispensabile */ }
+    }
+    return `${nuova}${u.pathname}${u.search}`;
+  } catch {
+    return null;
+  }
+}
+
+// `fetch` verso le funzioni, con il trasferimento (dalla 0.70.0) e la ripresa.
+// Per ogni altro indirizzo (i flow di prima, il caricamento delle foto) è
+// `fetch` e basta.
 export async function fetchFunzioni(indirizzo, opzioni = {}) {
-  const r = await fetch(indirizzo, opzioni);
+  let r = await fetch(indirizzo, opzioni);
+  if (r.status === 410) {
+    const nuovo = await trasferimento(indirizzo, opzioni, r);
+    if (!nuovo) return r;
+    indirizzo = nuovo;
+    r = await fetch(indirizzo, opzioni);
+  }
   if (r.status !== 401) return r;
   try {
     if (!(typeof opzioni.body === 'string' || opzioni.body === undefined)) return r;
