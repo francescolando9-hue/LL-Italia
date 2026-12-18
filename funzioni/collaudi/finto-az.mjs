@@ -13,7 +13,19 @@
 //   FINTO_AZ_CHIAVE    la chiave predefinita finta;
 //   FINTO_AZ_FALLISCI  'keys' o 'set': quella chiamata esce con 1 e scrive la
 //                      chiave (e, per 'set', i valori del file) su stdout e
-//                      stderr, come un az che li riporta nell'errore.
+//                      stderr, come un az che li riporta nell'errore;
+//                      dalla 0.70.0 anche 'zip' (config-zip) e 'token'
+//                      (get-access-token).
+//
+// Dalla 0.70.0 (funzioni sul Flex), senza `--query`, con `-o json`:
+//   `functionapp keys list` → { functionKeys: { default }, masterKey, systemKeys };
+//   `resource show … --resource-type Microsoft.Web/sites` → { properties:
+//     { defaultHostName } }, il nome host da FINTO_AZ_HOST ('-' = assente);
+//   `functionapp deployment source config-zip` → registra `--src` (impronta
+//     SHA-256 del file in `voce.impronta`) e risponde come az;
+//   `account get-access-token` → { accessToken: FINTO_AZ_TOKEN, subscription:
+//     FINTO_AZ_SOTTOSCRIZIONE }; `account show` → { id: FINTO_AZ_SOTTOSCRIZIONE }.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 const argomenti = process.argv.slice(2);
@@ -38,9 +50,35 @@ function fallito(valori = []) {
   esci(1);
 }
 
-if (argomenti.join(' ').startsWith('functionapp keys list')) {
+const valoreDi = nome => {
+  const i = argomenti.indexOf(nome);
+  return i >= 0 ? argomenti[i + 1] : undefined;
+};
+const sottoscrizione = process.env.FINTO_AZ_SOTTOSCRIZIONE || '00000000-0000-4000-8000-000000000700';
+
+if (argomenti.join(' ').startsWith('functionapp keys list') && !argomenti.includes('--query')) {
+  if (fallisci === 'keys') fallito();
+  esci(0, JSON.stringify({ functionKeys: { default: chiave }, masterKey: 'chiave-principale-finta', systemKeys: {} }));
+} else if (argomenti.join(' ').startsWith('functionapp keys list')) {
   if (fallisci === 'keys') fallito();
   esci(0, `${chiave}\n`);
+} else if (argomenti[0] === 'resource' && argomenti[1] === 'show') {
+  voce.tipo = valoreDi('--resource-type');
+  const host = process.env.FINTO_AZ_HOST === undefined ? 'app-collaudo.azurewebsites.net' : process.env.FINTO_AZ_HOST;
+  esci(0, JSON.stringify({ name: valoreDi('-n'), properties: host === '-' ? { state: 'Running' } : { state: 'Running', defaultHostName: host } }));
+} else if (argomenti.slice(0, 4).join(' ') === 'functionapp deployment source config-zip') {
+  const src = valoreDi('--src') || '';
+  voce.impronta = fs.existsSync(src) ? crypto.createHash('sha256').update(fs.readFileSync(src)).digest('hex') : '';
+  if (fallisci === 'zip') {
+    process.stderr.write('ERROR: caricamento finto fallito\n');
+    esci(1);
+  }
+  esci(0, JSON.stringify({ status: 'Succeeded', complete: true }));
+} else if (argomenti[0] === 'account' && argomenti[1] === 'get-access-token') {
+  if (fallisci === 'token') esci(1);
+  esci(0, JSON.stringify({ accessToken: process.env.FINTO_AZ_TOKEN || 'token-finto', subscription: sottoscrizione, tokenType: 'Bearer' }));
+} else if (argomenti[0] === 'account' && argomenti[1] === 'show') {
+  esci(0, JSON.stringify({ id: sottoscrizione, name: 'sottoscrizione finta' }));
 } else if (comando === 'functionapp config appsettings list' && argomenti.includes('--query')) {
   // ProvaFunzioni.ps1 (dalla 0.66.2 nel collaudo): legge un valore con la
   // query JMESPath e `-o tsv`.
