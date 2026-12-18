@@ -24,6 +24,23 @@
 //   6  Paola Riva: niente voce «Giro fatture», «Da pagare» sì; registrato il
 //      giro, 43 righe su 3 società con la sezione «Notifiche»; su
 //      #/giro-fatture la frase del modulo spento; Giorgio Bianchi nessuna voce.
+//   7  correzioni del Designer (ritorno del 18/12/2026 09:04), sul ramo 0.70.0
+//      prima rosse tutte: etichette Commessa/Fase/Attività/Lavorazione, la
+//      commessa è un menù, niente codici fra parentesi nelle lavorazioni,
+//      campi su due righe con lo stile dell'app (bordo 2 px, anche «Mostra» e
+//      il motivo); la barra delle scelte fissa in fondo, su una riga; dopo A la
+//      riga «Autorizzata: …, 101/2026.» con «Annulla», che la riporta da fare
+//      senza mandare niente; col motivo aperto solo «Non autorizzare» e
+//      «Annulla»; importi col punto delle migliaia; conferma in blocco con la
+//      barra fissa, caselle da 24, totale per gruppo e «Conferma in blocco»
+//      spento in testa; «Da pagare»: «43 fatture» in «Tutte» e «—» senza PDF;
+//      al telefono il giro è un riepilogo con «Il giro si fa da PC: qui vedi a
+//      che punto è.» e «Da pagare» una scheda per fattura col PDF alto 56;
+//   8  condizioni del sì del Designer e decisione del Responsabile (18/12/2026
+//      09:22): il numerino «Giro fatture» passa a 50 insieme al riepilogo dopo
+//      A e torna a 51 con «Annulla»; un codice a mano fuori elenco («ZZZ9»)
+//      dice «Commessa non trovata: controlla il codice.» e non salva; la
+//      scelta in attesa parte subito cambiando pagina e chiudendo la pagina.
 // Corretto dopo il primo giro (i due rossi erano del collaudo, non dell'app):
 // il modulo spento lo dice la shell con la frase comune «Questo modulo non è
 // attivo per te.» (come le Decisioni, collaudo 104), e le frasi di accesso
@@ -38,6 +55,11 @@ const RADICE = path.resolve(__dirname, '..');
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
 const attesa = ms => new Promise(r => setTimeout(r, ms));
+// Un importo a quattro o più cifre senza il punto delle migliaia (es. «2002,02 €»).
+const SENZA_MIGLIAIA = /(^|[^\d.])\d{4,},\d{2}\s?€/m;
+const TELEFONO = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const bordo = (p, sel) => p.$eval(sel, x => getComputedStyle(x).borderTopWidth).catch(() => '');
+const posizione = (p, sel) => p.$eval(sel, x => getComputedStyle(x).position).catch(() => '');
 
 module.exports = {
   nome: 'Giro fatture e «Da pagare»: codifica, autorizzazione, blocco, chiusura, contabilità (0.70.0)',
@@ -66,10 +88,10 @@ module.exports = {
     const base = banco.app.indirizzo;
     const aperti = [];
     try {
-      const dispositivo = async nome => {
-        const t = await aiuto.nuovoTelefono(browser, PC);
+      const dispositivo = async (nome, telefono = false) => {
+        const t = await aiuto.nuovoTelefono(browser, telefono ? TELEFONO : PC);
         aperti.push(t);
-        await t.pagina.goto(`${base}/banco?persona=${encodeURIComponent(nome)}&tipo=pc`);
+        await t.pagina.goto(`${base}/banco?persona=${encodeURIComponent(nome)}${telefono ? '' : '&tipo=pc'}`);
         await t.pagina.waitForURL(/index\.html/, { timeout: 20000 });
         await t.pagina.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
         return t;
@@ -99,11 +121,47 @@ module.exports = {
       await M.pagina.waitForSelector('.gf-pdf-cornice', { timeout: 15000 }).catch(() => {});
       registro.controlla('la copia leggibile nella terza colonna', await M.pagina.$('[data-colonna="pdf"] .gf-pdf-cornice') !== null);
 
+      registro.titolo('2b Correzioni del Designer: la scheda');
+      const etichette = await M.pagina.$$eval('.gf-fattura .gf-etichetta', x => x.map(y => y.textContent.trim())).catch(() => []);
+      registro.controlla('etichette Commessa, Fase, Attività, Lavorazione', ['Commessa', 'Fase', 'Attività', 'Lavorazione'].every(x => etichette.includes(x)), etichette.join(', '));
+      registro.controlla('la commessa è un menù', await M.pagina.$eval('.gf-fattura [data-campo="commessa"]', x => x.tagName).catch(() => '') === 'SELECT');
+      const codici = await M.pagina.$$eval('.gf-fattura select option', x => x.map(y => y.textContent).filter(s => /\([A-Z]{2,}\d+\)/.test(s))).catch(() => ['?']);
+      registro.controlla('nessun codice fra parentesi nelle lavorazioni', codici.length === 0, codici.slice(0, 3).join(', '));
+      const righeCampi = await M.pagina.$eval('.gf-fattura .gf-codifica', x => ['commessa', 'fase', 'attivita', 'lavorazione'].map(c => Math.round(x.querySelector(`[data-campo="${c}"]`).getBoundingClientRect().top))).catch(() => []);
+      registro.controlla('campi su due righe: commessa e fase sopra, attività e lavorazione sotto',
+        righeCampi.length === 4 && righeCampi[0] === righeCampi[1] && righeCampi[2] === righeCampi[3] && righeCampi[2] > righeCampi[0], righeCampi.join(' '));
+      registro.controlla('campi e «Mostra» con lo stile dell\'app (bordo 2 px)', await bordo(M.pagina, '.gf-fattura [data-campo="fase"]') === '2px' && await bordo(M.pagina, '#gf-filtro') === '2px',
+        `${await bordo(M.pagina, '.gf-fattura [data-campo="fase"]')} e ${await bordo(M.pagina, '#gf-filtro')}`);
+      const barra = await M.pagina.$$eval('.gf-scelte .btn', x => x.map(y => Math.round(y.getBoundingClientRect().top))).catch(() => []);
+      registro.controlla('la barra delle scelte è fissa in fondo, su una riga', await posizione(M.pagina, '.gf-scelte') === 'sticky' && barra.length >= 4 && new Set(barra).size === 1, `${await posizione(M.pagina, '.gf-scelte')} · ${barra.join(' ')}`);
+      const dentro = await M.pagina.$eval('[data-colonna="scheda"]', c => { const d = c.getBoundingClientRect().right; return [...c.querySelectorAll('.gf-scelte .btn')].every(b => b.getBoundingClientRect().right <= d + 0.5); }).catch(() => false);
+      registro.controlla('i pulsanti della barra stanno dentro la colonna a 1536', dentro);
+      const importi = `${await testo(M.pagina, '[data-colonna="elenco"]')}\n${await testo(M.pagina, '.gf-fattura')}`;
+      registro.controlla('importi col punto delle migliaia nell\'elenco e nella scheda', !SENZA_MIGLIAIA.test(importi), (SENZA_MIGLIAIA.exec(importi) || [''])[0]);
+
       registro.titolo('3 Tastiera: A e N');
+      const k101 = banco.archivioGiro.stato.coda[1].Chiave;
       await M.pagina.click('.gf-testa', { position: { x: 5, y: 5 } }).catch(() => {});
       await M.pagina.keyboard.press('a');
-      for (let i = 0; i < 20 && eventi().length < 3; i += 1) await attesa(250);
-      const k101 = banco.archivioGiro.stato.coda[1].Chiave;
+      await M.pagina.waitForSelector('.gf-fatto', { timeout: 5000 }).catch(() => {});
+      let voceSubito = '';
+      for (let i = 0; i < 8 && !/50/.test(voceSubito || ''); i += 1) { await attesa(150); voceSubito = await numeroVoce(M, 'giro-fatture'); }
+      registro.controlla('il numerino della barra passa a 50 insieme al riepilogo', /\b50\b/.test(voceSubito || '') && await numeroGiro(M, 'da-fare') === 50, `${voceSubito} · riepilogo ${await numeroGiro(M, 'da-fare')}`);
+      const fatto = await testo(M.pagina, '.gf-fatto');
+      registro.controlla('dopo A la riga «Autorizzata: …, 101/2026.» con «Annulla»', /Autorizzata: .+, 101\/2026\./.test(fatto) && await M.pagina.$('#gf-annulla-scelta') !== null, fatto);
+      await M.pagina.click('#gf-annulla-scelta').catch(() => {});
+      await M.pagina.waitForFunction(() => /101\/2026/.test(document.querySelector('.gf-fattura h2')?.innerText || ''), null, { timeout: 5000 }).catch(() => {});
+      let voceAnnullata = '';
+      for (let i = 0; i < 8 && !/51/.test(voceAnnullata || ''); i += 1) { await attesa(150); voceAnnullata = await numeroVoce(M, 'giro-fatture'); }
+      registro.controlla('con «Annulla» il numerino torna a 51', /\b51\b/.test(voceAnnullata || ''), String(voceAnnullata));
+      await attesa(7000);
+      const rigaDopo = await M.pagina.$eval(`.gf-riga[data-chiave="${k101}"]`, x => x.innerText).catch(() => '');
+      registro.controlla('«Annulla»: la 101/2026 torna aperta e da fare, nessun evento mandato',
+        /101\/2026/.test(await testo(M.pagina, '.gf-fattura h2')) && /Da fare/.test(rigaDopo) && !eventi().some(x => x.Chiave === k101), `${rigaDopo.replace(/\n/g, ' · ')} · eventi ${eventi().filter(x => x.Chiave === k101).length}`);
+      await M.pagina.waitForSelector('#gf-autorizza:not([disabled])', { timeout: 10000 }).catch(() => {});
+      await M.pagina.click('.gf-testa', { position: { x: 5, y: 5 } }).catch(() => {});
+      await M.pagina.keyboard.press('a');
+      for (let i = 0; i < 48 && eventi().length < 3; i += 1) await attesa(250);
       const ev101 = eventi().filter(x => x.Chiave === k101);
       registro.controlla('A: 2 codifiche confermate e l\'autorizzazione della 101/2026',
         ev101.length === 3 && ev101.filter(x => x.Tipo === 'Codifica' && x.Origine === 'Confermata').length === 2 && ev101.some(x => x.Decisione === 'Autorizzata'),
@@ -114,10 +172,13 @@ module.exports = {
       await M.pagina.click('.gf-testa', { position: { x: 5, y: 5 } }).catch(() => {});
       await M.pagina.keyboard.press('n');
       await M.pagina.waitForSelector('#gf-testo', { timeout: 5000 }).catch(() => {});
+      const conMotivo = await M.pagina.$$eval('.gf-scelte button', x => x.map(y => y.id).sort().join(',')).catch(() => '');
+      registro.controlla('col motivo aperto la barra ha solo «Non autorizzare» e «Annulla»', conMotivo === 'gf-annulla-testo,gf-conferma-testo', conMotivo);
+      registro.controlla('il campo del motivo con lo stile dell\'app', await bordo(M.pagina, '#gf-testo') === '2px', await bordo(M.pagina, '#gf-testo'));
       await M.pagina.fill('#gf-testo', 'Prezzo non concordato').catch(() => {});
       await M.pagina.click('#gf-conferma-testo').catch(() => {});
       const k102 = banco.archivioGiro.stato.coda[2].Chiave;
-      for (let i = 0; i < 20 && !eventi().some(x => x.Chiave === k102); i += 1) await attesa(250);
+      for (let i = 0; i < 48 && !eventi().some(x => x.Chiave === k102); i += 1) await attesa(250);
       const no = eventi().find(x => x.Chiave === k102 && x.Tipo === 'Autorizzazione');
       registro.controlla('N: la 102/2026 non autorizzata col motivo scritto', Boolean(no) && no.Decisione === 'NonAutorizzata' && no.Motivo === 'Prezzo non concordato', JSON.stringify(no && { d: no.Decisione, m: no.Motivo }));
       await attesa(800);
@@ -128,6 +189,13 @@ module.exports = {
       await M.pagina.click('#gf-blocco').catch(() => {});
       await M.pagina.waitForSelector('#gf-conferma-blocco', { timeout: 5000 }).catch(() => {});
       const scelte = await M.pagina.$$eval('.gf-in-blocco:checked', x => x.length).catch(() => 0);
+      registro.controlla('blocco: «Conferma» e «Annulla» in una barra fissa', await posizione(M.pagina, '.gf-pannello-barra') === 'sticky' && await M.pagina.$('.gf-pannello-barra #gf-conferma-blocco') !== null);
+      const casella = await M.pagina.$eval('.gf-in-blocco', x => Math.round(x.getBoundingClientRect().width)).catch(() => 0);
+      registro.controlla('blocco: caselle da 24 px', casella >= 24, String(casella));
+      const legende = await M.pagina.$$eval('#gf-pannello legend', x => x.map(y => y.innerText)).catch(() => []);
+      registro.controlla('blocco: ogni gruppo col suo totale', legende.length > 0 && legende.every(l => /· \d+ · [\d.]+,\d{2}\s?€/.test(l)), legende.join(' | '));
+      registro.controlla('blocco: importi col punto delle migliaia', !SENZA_MIGLIAIA.test(await testo(M.pagina, '#gf-pannello')));
+      registro.controlla('blocco: il pulsante in testa è spento mentre il pannello è aperto', await M.pagina.$('#gf-blocco[disabled]') !== null);
       await M.pagina.click('#gf-conferma-blocco').catch(() => {});
       await M.pagina.waitForFunction(() => Number(document.querySelector('[data-numero="da-fare"] strong')?.textContent) === 16, null, { timeout: 15000 }).catch(() => {});
       for (let i = 0; i < 20 && eventi().filter(x => x.Tipo === 'Autorizzazione').length < 35; i += 1) await attesa(250);
@@ -136,12 +204,39 @@ module.exports = {
       await M.pagina.click('#gf-chiudi').catch(() => {});
       await M.pagina.waitForSelector('#gf-conferma-chiudi', { timeout: 5000 }).catch(() => {});
       const riepilogo = await M.pagina.$$eval('.gf-riepilogo tbody tr', x => x.length).catch(() => 0);
+      registro.controlla('chiusura: «Chiudi il giro» in testa spento, importi col punto', await M.pagina.$('#gf-chiudi[disabled]') !== null && !SENZA_MIGLIAIA.test(await testo(M.pagina, '#gf-pannello')));
       await M.pagina.click('#gf-conferma-chiudi').catch(() => {});
       for (let i = 0; i < 20 && !banco.archivioGiro.stato.richieste.length; i += 1) await attesa(250);
       const richieste = banco.archivioGiro.stato.richieste.filter(r => r.Tipo === 'ChiudiGiro');
       await M.pagina.waitForSelector('#gf-chiudi[disabled]', { timeout: 5000 }).catch(() => {});
       registro.controlla('chiusura: riepilogo di 3 società, una richiesta, pulsante spento',
         riepilogo === 3 && richieste.length === 1 && await M.pagina.$('#gf-chiudi[disabled]') !== null, `${riepilogo} società, ${richieste.length} richieste`);
+
+      registro.titolo('4b La scelta in attesa parte subito se si lascia la pagina');
+      // N col motivo su due fatture rimaste da fare (non la 106/2026, che serve a chi codifica).
+      const k106p = banco.archivioGiro.stato.coda[6].Chiave;
+      const daFareOra = await M.pagina.$$eval('.gf-riga', x => x.map(y => y.dataset.chiave)).catch(() => []);
+      const [kNav, kChiudi] = daFareOra.filter(k => k !== k106p);
+      const nonAutorizza = async (t, k) => {
+        await t.pagina.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`).catch(() => {});
+        await t.pagina.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 }).catch(() => {});
+        await t.pagina.click('.gf-testa', { position: { x: 5, y: 5 } }).catch(() => {});
+        await t.pagina.keyboard.press('n');
+        await t.pagina.waitForSelector('#gf-testo', { timeout: 5000 }).catch(() => {});
+        await t.pagina.fill('#gf-testo', 'Fattura doppia').catch(() => {});
+        await t.pagina.click('#gf-conferma-testo').catch(() => {});
+        await t.pagina.waitForSelector('.gf-fatto', { timeout: 5000 }).catch(() => {});
+      };
+      await nonAutorizza(M, kNav);
+      await M.pagina.evaluate(() => { location.hash = '#/home'; }).catch(() => {});
+      for (let i = 0; i < 8 && !eventi().some(x => x.Chiave === kNav); i += 1) await attesa(250);
+      registro.controlla('cambiando pagina la scelta in attesa parte subito (entro 2 s, non dopo 6)', eventi().some(x => x.Chiave === kNav && x.Decisione === 'NonAutorizzata'), String(eventi().filter(x => x.Chiave === kNav).length));
+      await vai(M, '#/giro-fatture', '.gf-riga');
+      await M.pagina.waitForSelector('.gf-fattura', { timeout: 20000 }).catch(() => {});
+      await nonAutorizza(M, kChiudi);
+      await M.pagina.close({ runBeforeUnload: true }).catch(() => {});
+      for (let i = 0; i < 12 && !eventi().some(x => x.Chiave === kChiudi); i += 1) await attesa(250);
+      registro.controlla('chiudendo la pagina la scelta in attesa parte subito', eventi().some(x => x.Chiave === kChiudi && x.Decisione === 'NonAutorizzata'), `${eventi().filter(x => x.Chiave === kChiudi).length} · scelta su ${kChiudi} · ultimo evento ${(eventi()[eventi().length - 1] || {}).Chiave}`);
 
       registro.titolo('5 Chi codifica');
       const A = await dispositivo('Anna Galli');
@@ -153,6 +248,18 @@ module.exports = {
       registro.controlla('niente «Autorizza» né «Chiudi il giro»', await A.pagina.$('#gf-autorizza') === null && await A.pagina.$('#gf-chiudi') === null);
       const lav = await A.pagina.evaluate(async () => (await import('./modules/giro-fatture/servizio.js')).chiama('scelte')).then(s => s.lavorazioni[0]).catch(() => null);
       const campo = n => `.gf-codifica-tutta [data-campo="${n}"]`;
+      // CED non è fra i cantieri dell'app né proposta: si sceglie «Altra commessa…» e si scrive.
+      await A.pagina.selectOption(campo('commessa'), '__altra').catch(() => {});
+      await A.pagina.waitForSelector(`input${campo('commessa').replace('.gf-codifica-tutta ', '.gf-codifica-tutta ')}`, { timeout: 5000 }).catch(() => {});
+      await A.pagina.fill(campo('commessa'), 'ZZZ9').catch(() => {});
+      await A.pagina.dispatchEvent(campo('commessa'), 'change').catch(() => {});
+      await A.pagina.selectOption(campo('fase'), lav.fase).catch(() => {});
+      await A.pagina.selectOption(campo('attivita'), lav.attivita).catch(() => {});
+      await A.pagina.selectOption(campo('lavorazione'), lav.codice).catch(() => {});
+      await attesa(300);
+      const nonTrovata = await testo(A.pagina, '.gf-fattura');
+      registro.controlla('codice a mano fuori elenco: «Commessa non trovata: controlla il codice.» e «Salva» spento',
+        /Commessa non trovata: controlla il codice\./.test(nonTrovata) && await A.pagina.$('#gf-salva[disabled]') !== null);
       await A.pagina.fill(campo('commessa'), 'CED').catch(() => {});
       await A.pagina.dispatchEvent(campo('commessa'), 'change').catch(() => {});
       await A.pagina.selectOption(campo('fase'), lav.fase).catch(() => {});
@@ -177,6 +284,11 @@ module.exports = {
       const tessere = await P.pagina.$$eval('.dp-tessera', x => x.length).catch(() => 0);
       registro.controlla('43 fatture da pagare, 3 società più «Tutte»', dp === 43 && tessere === 4, `${dp} righe, ${tessere} tessere`);
       registro.controlla('la sezione «Notifiche» c\'è', await P.pagina.$('#segn-notifiche') !== null);
+      registro.controlla('«Tutte» dice «43 fatture»', /43 fatture/.test(await testo(P.pagina, '.dp-tessera[data-societa=""]')), await testo(P.pagina, '.dp-tessera[data-societa=""]'));
+      const vuote = await P.pagina.$$eval('.dp-elenco tbody tr td:last-child', x => x.filter(y => !y.innerText.trim()).length).catch(() => -1);
+      const senzaPdf = await P.pagina.$$eval('.dp-elenco tbody tr td:last-child', x => x.filter(y => y.innerText.trim() === '—').length).catch(() => 0);
+      registro.controlla('senza copia leggibile la cella dice «—»', vuote === 0 && senzaPdf > 0, `${vuote} vuote, ${senzaPdf} con «—»`);
+      registro.controlla('«Da pagare»: importi col punto delle migliaia', !SENZA_MIGLIAIA.test(await testo(P.pagina, '.dp-pagina')));
       await vai(P, '#/giro-fatture', '.avviso');
       await attesa(800);
       const spento = await testo(P.pagina, '#vista');
@@ -186,6 +298,18 @@ module.exports = {
       await attesa(1500);
       const vociG = await G.pagina.$$eval('[data-modulo="giro-fatture"], [data-modulo="da-pagare"], a[href="#/giro-fatture"], a[href="#/da-pagare"]', x => x.length).catch(() => 0);
       registro.controlla('Giorgio Bianchi: nessuna voce dei due moduli', vociG === 0, String(vociG));
+
+      registro.titolo('7 Al telefono');
+      const MT = await dispositivo('Mario Rossi', true);
+      await vai(MT, '#/giro-fatture', '.gf-telefono');
+      const giroT = await testo(MT.pagina, '#vista');
+      registro.controlla('giro: riepilogo coi numeri e «Il giro si fa da PC: qui vedi a che punto è.», senza colonne',
+        /Il giro si fa da PC: qui vedi a che punto è\./.test(giroT) && await MT.pagina.$('[data-numero="da-fare"]') !== null && await MT.pagina.$('.gf-colonne') === null, giroT.slice(0, 200).replace(/\n/g, ' · '));
+      const PT = await dispositivo('Paola Riva', true);
+      await vai(PT, '#/da-pagare', '.dp-scheda');
+      const schede = await PT.pagina.$$eval('.dp-scheda', x => x.length).catch(() => 0);
+      const alto = await PT.pagina.$eval('.dp-scheda .dp-copia', x => Math.round(x.getBoundingClientRect().height)).catch(() => 0);
+      registro.controlla('«Da pagare»: una scheda per fattura, niente tabella, «PDF» alto 56', schede === 43 && await PT.pagina.$('.dp-elenco') === null && alto >= 56, `${schede} schede, PDF ${alto}`);
     } finally {
       for (const t of aperti) await t.contesto.close().catch(() => {});
       await banco.chiudi();

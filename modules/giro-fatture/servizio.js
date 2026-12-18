@@ -40,6 +40,7 @@ export const FRASI = {
   codifica_incompleta: 'Prima di autorizzare, codifica tutte le righe.',
   codifica_non_valida: 'Questa lavorazione non è della fase e dell\'attività scelte.',
   commessa_non_valida: 'Commessa non valida.',
+  commessa_non_trovata: 'Commessa non trovata: controlla il codice.',
   riga_non_valida: 'Questa riga non c\'è più: ricarica la fattura.',
   motivo_obbligatorio: 'Scrivi il motivo per cui non la autorizzi.',
   nota_obbligatoria: 'Scrivi una nota per il rinvio.',
@@ -97,9 +98,14 @@ export function indirizzoGiro() {
 
 // Una chiamata firmata. Con `binario` (azione `copia`) torna il PDF come Blob.
 export async function chiama(azione, parametri = {}, { binario = false } = {}) {
+  return invia(await prepara(azione, parametri), { binario });
+}
+
+// La richiesta firmata, pronta da mandare: serve alla scelta in attesa con «Annulla», che
+// se si chiude o si lascia la pagina deve partire subito, senza aspettare la firma.
+export async function prepara(azione, parametri = {}) {
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoGiro()) throw errore('non_configurato');
-  if (navigator.onLine === false) throw errore('rete');
   const { indirizzo, token } = indirizzoGiro();
   const chiave = await chiaveTelefono();
   if (!chiave) throw errore('telefono_sconosciuto');
@@ -107,12 +113,22 @@ export async function chiama(azione, parametri = {}, { binario = false } = {}) {
     token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  return { indirizzo, corpo: JSON.stringify(corpo) };
+}
+
+// Manda una richiesta preparata. Con `keepalive` la richiesta sopravvive alla pagina che si chiude;
+// la chiamata a fetch parte subito, prima di qualunque attesa.
+export async function invia({ indirizzo, corpo }, { binario = false, keepalive = false } = {}) {
+  if (navigator.onLine === false) throw errore('rete');
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
     r = await fetchFunzioni(indirizzo, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
+      // Con `keepalive` il tipo è text/plain: una richiesta «semplice», senza il controllo
+      // preliminare (preflight) verso l'altra origine, che a pagina chiusa non si fa. La
+      // funzione legge il corpo come JSON comunque (corpoJson, request.json()).
+      method: 'POST', headers: { 'Content-Type': keepalive ? 'text/plain;charset=UTF-8' : 'application/json' }, body: corpo, cache: 'no-store', signal: controllo.signal, keepalive,
     });
     if (binario && r.ok && /^application\/pdf\b/i.test(r.headers.get('content-type') || '')) return await r.blob();
   } catch (e) {
@@ -147,6 +163,13 @@ let contaInCorso = null;
 const ascoltatori = new Set();
 export const ascoltaConta = f => { ascoltatori.add(f); return () => ascoltatori.delete(f); };
 export const contaAttuale = () => conta;
+// Il numero del giro cambia subito, insieme al riepilogo della pagina (Designer, 18/12/2026):
+// la barra rilegge con lo stesso evento della lettura dal server.
+export function aggiornaDaFare(idGiro, daFare) {
+  if (!conta.giro || conta.giro.id !== idGiro || conta.giro.daFare === daFare) return;
+  conta = { ...conta, giro: { ...conta.giro, daFare } };
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('llitalia:elenco'));
+}
 export function rileggiConta(haModuli) {
   if (!haModuli()) return Promise.resolve(null);
   if (!contaInCorso) {
@@ -162,7 +185,8 @@ export function rileggiConta(haModuli) {
 }
 
 // --- Parole comuni -------------------------------------------------------------------
-const EURO = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+// Il punto delle migliaia anche a quattro cifre (Designer, 18/12/2026: la regola dell'app, come nel SAL).
+const EURO = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const GIORNO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' });
 const ORA = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 export const euro = n => (Number.isFinite(Number(n)) && n !== null && n !== '' ? EURO.format(Number(n)) : '—');

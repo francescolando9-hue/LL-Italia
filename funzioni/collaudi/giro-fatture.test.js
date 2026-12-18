@@ -20,7 +20,8 @@
 //     fare; se prova ad autorizzare: 403 `non_autorizza`;
 //   - NonAutorizzata senza motivo 400 `motivo_obbligatorio`; Rinviata senza nota 400
 //     `nota_obbligatoria`; lavorazione di un'altra fase 400 `codifica_non_valida`; commessa
-//     «x» 400 `commessa_non_valida`; riga 99 400 `riga_non_valida`;
+//     «x» 400 `commessa_non_valida`; «ZZZ9» (fuori elenco e non proposta, 18/12/2026) 400
+//     `commessa_non_trovata`; `scelte` dà anche le commesse; riga 99 400 `riga_non_valida`;
 //   - blocco su tutte le 60: fatte 33 (35 meno i2 e i4, già decise), saltate 27 (25 fuori dai
 //     blocchi ammessi, 2 già decise);
 //   - «Da pagare» prima della registrazione: 9 (le automatiche), 34 in registrazione; dopo: 43;
@@ -149,6 +150,8 @@ test('scelte e scheda', async () => {
   const s = await a.chiedi(a.FR, 'scelte');
   assert.equal(s.corpo.fasi.length, 5);
   assert.equal(s.corpo.lavorazioni.length, 21);
+  // Dal 18/12/2026 (Responsabile App): l'elenco delle commesse col quale si controlla un codice scritto a mano.
+  assert.ok(Array.isArray(s.corpo.commesse) && s.corpo.commesse.includes('CED') && !s.corpo.commesse.includes('ZZZ9'), JSON.stringify(s.corpo.commesse));
   const sc = await a.chiedi(a.FR, 'scheda', { chiave: chiaveDi(2) });
   assert.equal(sc.stato, 200, JSON.stringify(sc.corpo));
   assert.equal(sc.corpo.righe.length, 3);
@@ -212,6 +215,8 @@ test('le regole della decisione e della codifica', async () => {
   const sbagliata = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), lavorazione: altra.codice }] });
   assert.equal(sbagliata.corpo.esito, 'codifica_non_valida');
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'x' }] })).corpo.esito, 'commessa_non_valida');
+  // Un codice ben scritto ma che non è fra le commesse del gruppo né proposto per la fattura.
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'ZZZ9' }] })).corpo.esito, 'commessa_non_trovata');
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), numeroLinea: 99 }] })).corpo.esito, 'riga_non_valida');
   assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: 'non-un-id', chiave: chiaveDi(2), decisione: 'Rinviata', nota: 'x' })).corpo.campo, 'idEvento');
 });

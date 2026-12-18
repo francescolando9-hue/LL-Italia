@@ -63,21 +63,30 @@ function vista(el, sotto, parametri) {
     const disegna = () => {
       const righe = societa ? d.righe.filter(r => r.societa === societa) : d.righe;
       const totale = d.perSocieta.reduce((t, s) => t + s.totale, 0);
-      el.innerHTML = `<div class="dp-pagina">
+      const pc = daPc();
+      const nFatture = n => `${n} ${n === 1 ? 'fattura' : 'fatture'}`;
+      const matrix = r => (r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata</span>` : '<span class="tenue">non ancora</span>');
+      // Da PC la tabella; al telefono una scheda per fattura col PDF alto 56 (Designer, 18/12/2026).
+      const tabella = () => `<table class="dp-elenco"><thead><tr><th>Società</th><th>Fornitore</th><th>Numero</th><th>Data</th><th>Scadenza</th><th class="gf-num">Totale</th><th>Commesse</th><th>Matrix</th><th></th></tr></thead>
+          <tbody>${righe.map(r => `<tr data-chiave="${e(r.chiave)}">
+            <td>${e(r.societa)}</td><td>${e(r.fornitore)}</td><td>${e(r.numero)}</td><td>${e(giornoIt(r.data))}</td>
+            <td>${e(giornoIt(r.scadenza)) || '—'}</td><td class="gf-num">${e(euro(r.totale))}</td><td>${e(r.commesse) || '—'}</td>
+            <td>${matrix(r)}</td>
+            <td>${r.copia ? '<button type="button" class="btn btn-secondario btn-piccolo dp-copia">PDF</button>' : '<span class="tenue" title="Copia leggibile non ancora pronta">—</span>'}</td></tr>`).join('')}</tbody></table>`;
+      const schede = () => `<ul class="dp-schede">${righe.map(r => `<li class="dp-scheda" data-chiave="${e(r.chiave)}">
+            <span class="dp-scheda-testa"><span>${e(r.fornitore)}</span><span>${e(euro(r.totale))}</span></span>
+            <p class="dp-scheda-dati">${e(r.societa)} · ${e(r.numero)} del ${e(giornoIt(r.data))} · scadenza ${e(giornoIt(r.scadenza)) || '—'}<br>Commesse ${e(r.commesse) || '—'} · Matrix ${matrix(r)}</p>
+            ${r.copia ? '<button type="button" class="btn btn-secondario dp-copia">PDF</button>' : '<p class="tenue dp-scheda-dati">Copia leggibile non ancora pronta.</p>'}</li>`).join('')}</ul>`;
+      el.innerHTML = `<div class="dp-pagina${pc ? ' dp-pc' : ''}">
         <header class="gf-testa"><div class="gf-testa-riga">
           <span class="gf-info tenue">${d.righe.length} ${d.righe.length === 1 ? 'fattura' : 'fatture'} · ${e(euro(totale))}</span></div>
           ${d.inRegistrazione ? `<p class="tenue" id="dp-in-registrazione">${e(TESTI.inRegistrazione(d.inRegistrazione))}</p>` : ''}
         </header>
         <div class="dp-societa" role="group" aria-label="Totali per società">
-          <button type="button" class="dp-tessera${societa ? '' : ' dp-scelta'}" data-societa="">Tutte <strong>${e(euro(totale))}</strong><span class="tenue">${d.righe.length}</span></button>
-          ${d.perSocieta.map(s => `<button type="button" class="dp-tessera${societa === s.societa ? ' dp-scelta' : ''}" data-societa="${e(s.societa)}">${e(s.societa)} <strong>${e(euro(s.totale))}</strong><span class="tenue">${s.fatture} ${s.fatture === 1 ? 'fattura' : 'fatture'}</span></button>`).join('')}
+          <button type="button" class="dp-tessera${societa ? '' : ' dp-scelta'}" data-societa="">Tutte <strong>${e(euro(totale))}</strong><span class="tenue">${nFatture(d.righe.length)}</span></button>
+          ${d.perSocieta.map(s => `<button type="button" class="dp-tessera${societa === s.societa ? ' dp-scelta' : ''}" data-societa="${e(s.societa)}">${e(s.societa)} <strong>${e(euro(s.totale))}</strong><span class="tenue">${nFatture(s.fatture)}</span></button>`).join('')}
         </div>
-        ${righe.length ? `<table class="dp-elenco"><thead><tr><th>Società</th><th>Fornitore</th><th>Numero</th><th>Data</th><th>Scadenza</th><th class="gf-num">Totale</th><th>Commesse</th><th>Matrix</th><th></th></tr></thead>
-          <tbody>${righe.map(r => `<tr data-chiave="${e(r.chiave)}">
-            <td>${e(r.societa)}</td><td>${e(r.fornitore)}</td><td>${e(r.numero)}</td><td>${e(giornoIt(r.data))}</td>
-            <td>${e(giornoIt(r.scadenza)) || '—'}</td><td class="gf-num">${e(euro(r.totale))}</td><td>${e(r.commesse)}</td>
-            <td>${r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata</span>` : '<span class="tenue">non ancora</span>'}</td>
-            <td>${r.copia ? '<button type="button" class="btn btn-secondario btn-piccolo dp-copia">PDF</button>' : ''}</td></tr>`).join('')}</tbody></table>`
+        ${righe.length ? (pc ? tabella() : schede())
     : `<p class="tenue gf-vuoto">${e(TESTI.vuoto)}</p>`}
         <p class="tenue dp-piede">Letto ${e(oraIt(new Date().toISOString()))}: l'elenco si aggiorna a ogni apertura.</p>
         <div class="dp-pdf" id="dp-pdf" hidden></div>
@@ -85,7 +94,7 @@ function vista(el, sotto, parametri) {
       </div>`;
       el.querySelectorAll('.dp-tessera').forEach(b => b.addEventListener('click', () => { societa = b.dataset.societa; disegna(); }));
       el.querySelectorAll('.dp-copia').forEach(b => b.addEventListener('click', async () => {
-        const chiave = b.closest('tr').dataset.chiave;
+        const chiave = b.closest('[data-chiave]').dataset.chiave;
         const dove = el.querySelector('#dp-pdf');
         dove.hidden = false;
         dove.innerHTML = '<p class="tenue" aria-busy="true">Carico la copia leggibile…</p>';

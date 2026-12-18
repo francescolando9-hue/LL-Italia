@@ -14,6 +14,7 @@
 // `registra(…)` fa la parte del giro delle Fatture (segna Registrata o Rifiutata), che l'app
 // non fa mai.
 import fs from 'node:fs';
+import { COMMESSE_DEL_GRUPPO } from '../src/archivio-giro-fatture.js';
 
 export const FILE_SQL = new URL('../strumenti/GiroFattureDatabase.sql', import.meta.url);
 
@@ -55,7 +56,8 @@ export const SCELTE_FINTE = (() => {
       lav.forEach(l => { n += 1; lavorazioni.push({ fase, attivita: nome, codice: `LAV00${n}`, nome: l, um: 'n' }); });
     });
   });
-  return { fasi, attivita, lavorazioni };
+  // Le commesse: quelle inventate delle proposte del giro, più l'elenco del gruppo (come l'archivio vero).
+  return { fasi, attivita, lavorazioni, commesse: ['BOS', 'CED', 'DUN1', ...COMMESSE_DEL_GRUPPO] };
 })();
 
 const SOCIETA = ['Societa Uno', 'Societa Due', 'Societa Tre'];

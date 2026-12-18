@@ -14,8 +14,17 @@
 .gf-pulsanti .btn { width: auto; }
 .gf-numeri { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 15px; }
 .gf-numero strong { font-size: 17px; }
-.gf-filtro { margin-left: auto; font-size: 15px; }
-.gf-filtro select { min-height: 36px; font: inherit; }
+.gf-filtro { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; }
+/* Menù e campi con lo stile dell'app (Designer, 18/12/2026): bordo 2 px app-bordo-campo,
+   raggio dell'app, la freccia la disegna ui.css; il valore vuoto in app-testo-2. */
+.gf-menu, .gf-campo-testo {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 2px solid var(--app-bordo-campo); border-radius: var(--raggio);
+  background-color: var(--app-scheda); color: var(--app-testo); font: inherit; font-size: 15px;
+}
+.gf-menu { padding-right: 40px; text-overflow: ellipsis; }
+.gf-menu:focus, .gf-campo-testo:focus { outline: none; border-color: var(--app-bordo-azione); }
+.gf-campo-testo::placeholder { color: var(--app-testo-2); }
+.gf-filtro .gf-menu { width: auto; min-width: 120px; }
 .gf-richiesta { margin: 0; font-size: 15px; }
 .gf-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-weight: 600; }
 .gf-avviso > span { flex: 1 1 auto; }
@@ -64,10 +73,15 @@
 .gf-motivo-blocco { margin: 0 0 8px; font-size: 15px; color: var(--app-attesa-testo); }
 .gf-decisa, .gf-nota-stato { margin: 0 0 8px; font-size: 15px; }
 .gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 8px; font-size: 15px; }
-.gf-codifica { display: grid; grid-template-columns: 90px 1fr 1fr 1.4fr; gap: 6px; }
-.gf-codifica input, .gf-codifica select { min-width: 0; min-height: 36px; font: inherit; font-size: 14px; }
+/* Codifica su due righe: commessa e fase sopra, attività e lavorazione sotto (Designer, 18/12/2026). */
+.gf-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; }
+.gf-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gf-etichetta { font-size: 14px; font-weight: 600; color: var(--app-testo-2); }
+.gf-codifica-intesta { padding: 2px 0; }
+.gf-intesta-codifica th { border-bottom: 0; padding-top: 6px; }
 .gf-commessa { text-transform: uppercase; }
-.gf-codifica-tutta { margin: 0 0 10px; }
+.gf-commessa::placeholder { text-transform: none; }
+.gf-codifica-tutta { margin: 0 0 12px; }
 .gf-righe { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
 .gf-righe th { text-align: left; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
 .gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; }
@@ -80,11 +94,25 @@
 .gf-verde { background: var(--app-ok); }
 .gf-giallo { background: var(--app-attesa); }
 .gf-rosso { background: var(--app-errore); }
-.gf-scelte { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
-.gf-scelte .btn { width: auto; }
-.gf-scelte kbd { font: inherit; font-size: 12px; opacity: .75; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
-.gf-pannello-testo { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
-.gf-pannello-testo textarea { font: inherit; }
+/* La barra delle scelte fissa in fondo alla colonna della scheda, su una riga. */
+.gf-fattura { display: flex; flex-direction: column; min-height: 100%; }
+.gf-scelte {
+  position: sticky; bottom: -14px; z-index: 2; margin: auto -16px -14px; padding: 10px 16px 14px;
+  display: flex; flex-direction: column; gap: 8px; background: var(--app-scheda); border-top: 1px solid var(--app-divisorio);
+  box-shadow: 0 -4px 12px color-mix(in srgb, var(--app-testo) 10%, transparent);
+}
+.gf-scelte-riga.gruppo-pulsanti { flex-wrap: nowrap; }
+.gf-scelte .btn { width: auto; white-space: nowrap; flex: 0 0 auto; min-height: 44px; padding: 8px 12px; gap: 6px; font-size: 15px; }
+.gf-scelte-testo textarea { min-height: 64px; resize: vertical; }
+.gf-fatto {
+  flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0; padding: 8px 16px; position: sticky; top: 0; z-index: 3;
+  background: var(--app-tenue); border-bottom: 1px solid var(--app-bordo-azione); font-weight: 600;
+}
+.gf-fatto span { flex: 1 1 auto; }
+.gf-fatto .btn { width: auto; }
+.gf-colonna[data-colonna="scheda"]:has(.gf-fatto) { padding-top: 0; }
+.gf-colonna[data-colonna="scheda"]:has(.gf-fatto) .gf-fatto { margin: 0 -16px 12px; }
+.gf-scelte kbd { font: inherit; font-size: 12px; line-height: 16px; opacity: .8; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
 .gf-storia { font-size: 14px; }
 .gf-storia ul { margin: 6px 0 0; padding-left: 18px; }
 
@@ -93,7 +121,18 @@
 .gf-pannello { padding: 14px 16px; }
 .gf-pannello h2 { margin: 0 0 8px; font-size: 19px; }
 .gf-gruppo { border: 1px solid var(--app-divisorio); border-radius: 10px; margin: 0 0 8px; padding: 6px 12px; }
-.gf-gruppo ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow: auto; font-size: 14px; }
+.gf-gruppo legend { font-weight: 600; padding: 0 4px; }
+.gf-gruppo ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; }
+.gf-gruppo li label, .gf-gruppo legend label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.gf-gruppo li label span:first-of-type { flex: 1 1 auto; }
+.gf-pannello input[type="checkbox"] { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--app-azione); }
+/* «Conferma» e «Annulla» in una barra fissa in fondo al pannello. */
+.gf-pannello { position: relative; }
+.gf-pannello-barra {
+  position: sticky; bottom: 0; z-index: 2; display: flex; gap: 8px; margin: 8px -16px -14px; padding: 10px 16px 14px;
+  background: var(--app-scheda); border-top: 1px solid var(--app-divisorio); border-radius: 0 0 14px 14px;
+}
+.gf-pannello-barra .btn { width: auto; }
 .gf-riepilogo { border-collapse: collapse; margin: 0 0 10px; font-size: 15px; }
 .gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: left; }
 
@@ -109,7 +148,32 @@
 .dp-elenco th { text-align: left; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
 .dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
 .dp-elenco .btn { width: auto; min-height: 32px; padding: 0 12px; }
+.dp-elenco .gf-num { text-align: right; }
+
+/* Al telefono (Designer, 18/12/2026): il giro è un riepilogo, «Da pagare» una scheda per fattura. */
+.gf-telefono { display: flex; flex-direction: column; gap: 12px; }
+.gf-tel-numeri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gf-tel-numero {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 12px;
+}
+.gf-tel-numero strong { font-size: 22px; }
+.gf-tel-frase { margin: 0; font-size: 17px; }
+.dp-schede { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dp-scheda {
+  display: flex; flex-direction: column; gap: 6px; padding: 14px 16px;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
+}
+.dp-scheda-testa { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 17px; }
+.dp-scheda-testa span:last-child { flex: none; }
+.dp-scheda-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.dp-scheda .dp-copia { width: 100%; min-height: 56px; }
+.dp-pagina:not(.dp-pc) .dp-societa { flex-direction: column; }
+.dp-pagina:not(.dp-pc) .dp-tessera { width: 100%; }
 .dp-piede { margin: 0; font-size: 14px; }
 .dp-pdf { display: flex; flex-direction: column; gap: 6px; }
 .dp-pdf-testa { display: flex; justify-content: flex-end; }
 .dp-pdf-testa .btn { width: auto; }
+/* Codice di commessa scritto a mano e non fra le commesse del gruppo (18/12/2026). */
+.gf-errore-campo { font-size: 14px; font-weight: 600; color: var(--app-errore-testo); }
+.gf-campo-testo[aria-invalid="true"] { border-color: var(--app-errore); }

@@ -14,6 +14,14 @@
 import { casoErroreDatabaseDecisioni } from './liste-decisioni.js';
 
 // Le colonne lette e scritte, tabella per tabella (il collaudo le confronta col file SQL).
+// Le commesse del gruppo, storiche comprese, con le spese generali (UFF): l'anagrafica della skill
+// ll-italia (§2, «Portafoglio commesse»), SNZ come altro nome di SNZ2.1. Nel database non c'è
+// ancora una tabella delle commesse: quando lo schema `fatture` delle Fatture la porta, si legge di
+// lì e questo elenco si toglie. Una commessa nuova si aggiunge qui solo se Francesco la registra.
+export const COMMESSE_DEL_GRUPPO = Object.freeze([
+  'ALB', 'BRD', 'BRU', 'CMC128', 'CND', 'DMC', 'LNC', 'MAR', 'MGT', 'MNG', 'MRS', 'SNU', 'SNZ', 'SNZ2.1', 'SNZ2.2', 'TN1', 'UFF',
+]);
+
 export const COLONNE = {
   GiriCodifica: ['IdGiro', 'Tipo', 'ApertoIl', 'AggiornatoIl', 'ChiusoIl', 'EsitoChiusura'],
   CodaGiro: ['IdGiro', 'Chiave', 'Societa', 'Fornitore', 'PartitaIva', 'Numero', 'DataFattura', 'Imponibile', 'Totale', 'Scadenza',
@@ -115,7 +123,8 @@ export function creaArchivioGiroFatture({ interroga }) {
     };
   }
 
-  // Le scelte di fase, attività e lavorazione dallo schema `codifica` (ruolo codifica_lettura).
+  // Le scelte di fase, attività e lavorazione dallo schema `codifica` (ruolo codifica_lettura), e
+  // le commesse del gruppo (COMMESSE_DEL_GRUPPO, finché il database non ha la sua tabella).
   async function scelte() {
     const testo = [
       'SET NOCOUNT ON;',
@@ -129,6 +138,7 @@ export function creaArchivioGiroFatture({ interroga }) {
       fasi: d.fase.map(r => r.Fase),
       attivita: d.attivita.map(r => ({ fase: r.Fase, nome: r.Attivita })),
       lavorazioni: d.lavorazione.map(r => ({ fase: r.Fase, attivita: r.Attivita, codice: String(r.Codice || '').trim(), nome: r.Nome, um: r.UM || '' })),
+      commesse: [...COMMESSE_DEL_GRUPPO],
     };
   }
 

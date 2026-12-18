@@ -222,7 +222,8 @@ export function creaGiroFatture({
     if (!sceltePronte || ora() - sceltePronte.quando > SCELTE_VALIDE_MS) {
       const s = await archivio.scelte();
       const chiavi = new Set(s.lavorazioni.map(l => `${l.fase}|${l.attivita}|${l.codice}`));
-      sceltePronte = { quando: ora(), scelte: s, chiavi };
+      const commesse = new Set((s.commesse || []).map(x => String(x).toUpperCase()));
+      sceltePronte = { quando: ora(), scelte: s, chiavi, commesse };
     }
     return sceltePronte;
   }
@@ -343,7 +344,10 @@ export function creaGiroFatture({
   }
 
   // Controlla una codifica arrivata dall'app; restituisce { codifica } o { rifiuto }.
-  function codificaValida(lista, righe, chiavi) {
+  // Dal 18/12/2026 (decisione del Responsabile App): la commessa deve essere fra quelle del gruppo
+  // (`scelte().commesse`) o fra quelle che il giro propone per questa fattura; un codice scritto a
+  // mano e inventato non entra (dato unico: nessuna commessa nasce nell'app).
+  function codificaValida(lista, righe, chiavi, commesse = new Set()) {
     if (!Array.isArray(lista) || lista.length === 0) return { codifica: [] };
     if (lista.length > Math.max(1, righe.length)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'codifica' }) };
     const viste = new Set();
@@ -359,6 +363,9 @@ export function creaGiroFatture({
         numeroLinea: n, commessa: testo(x.commessa, 20).toUpperCase(), fase: testo(x.fase, 60), attivita: testo(x.attivita, 120), lavorazione: testo(x.lavorazione, 8).toUpperCase(),
       };
       if (!COMMESSA.test(v.commessa)) return { rifiuto: risposta(400, { esito: 'commessa_non_valida', numeroLinea: n }) };
+      if (!commesse.has(v.commessa) && !righe.some(r => String(r.Commessa || '').toUpperCase() === v.commessa)) {
+        return { rifiuto: risposta(400, { esito: 'commessa_non_trovata', numeroLinea: n }) };
+      }
       if (!LAVORAZIONE.test(v.lavorazione) || !chiavi.has(`${v.fase}|${v.attivita}|${v.lavorazione}`)) {
         return { rifiuto: risposta(400, { esito: 'codifica_non_valida', numeroLinea: n }) };
       }
@@ -395,9 +402,10 @@ export function creaGiroFatture({
 
     let q;
     let chiavi;
+    let commesse;
     try {
       q = await archivio.quadro({ conRighe: true, chiave });
-      if (Array.isArray(p.codifica) && p.codifica.length) ({ chiavi } = await leggiScelte());
+      if (Array.isArray(p.codifica) && p.codifica.length) ({ chiavi, commesse } = await leggiScelte());
     } catch (e) {
       return guasto(e, log, 'decidi lettura');
     }
@@ -405,7 +413,7 @@ export function creaGiroFatture({
     const f = q.coda.find(x => x.Chiave === chiave);
     if (!f) return risposta(404, { esito: 'fattura_non_trovata' });
     const righe = q.righe.filter(r => r.Chiave === chiave);
-    const v = codificaValida(p.codifica, righe, chiavi || new Set());
+    const v = codificaValida(p.codifica, righe, chiavi || new Set(), commesse || new Set());
     if (v.rifiuto) return v.rifiuto;
     const comune = comuneDi(c, d, q.giro.IdGiro);
     const eventi = v.codifica.length ? eventiCodifica(p.idEvento, f, righe, v.codifica, comune) : [];
