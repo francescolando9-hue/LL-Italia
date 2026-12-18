@@ -257,7 +257,9 @@ module.exports = {
       await A.pagina.selectOption(campo('commessa'), 'UFF').catch(() => {});
       await attesa(200);
       const fasiUff = await voci(campo('fase'));
-      registro.controlla('UFF: il menù delle fasi ha solo gen e tec', fasiUff.join(',') === 'gen,tec', fasiUff.join(','));
+      // Dal 18/12/2026 15:18 le fasi di UFF sono quelle di ambito generale del master (anche cespiti).
+      // PREVISIONE sul codice di prima (e3ae2a8): rosso (gen,tec).
+      registro.controlla('UFF: il menù delle fasi ha le fasi generali gen, tec e cespiti', fasiUff.join(',') === 'gen,tec,cespiti', fasiUff.join(','));
       registro.controlla('UFF: attività e lavorazione spente',
         await A.pagina.$(`${campo('attivita')}[disabled]`) !== null && await A.pagina.$(`${campo('lavorazione')}[disabled]`) !== null);
       await A.pagina.selectOption(campo('fase'), 'gen').catch(() => {});
@@ -267,8 +269,8 @@ module.exports = {
       await A.pagina.selectOption(campo('commessa'), cantiere).catch(() => {});
       await attesa(200);
       const fasiCantiere = await voci(campo('fase'));
-      registro.controlla('tornando a un cantiere gen e tec spariscono e la fase si azzera',
-        fasiCantiere.length > 0 && !fasiCantiere.some(f => ['gen', 'tec'].includes(f))
+      registro.controlla('tornando a un cantiere gen, tec e cespiti spariscono e la fase si azzera',
+        fasiCantiere.length > 0 && !fasiCantiere.some(f => ['gen', 'tec', 'cespiti'].includes(f))
           && await A.pagina.$eval(campo('fase'), x => x.value).catch(() => 'x') === '' && await A.pagina.$('#gf-salva[disabled]') !== null,
         `${cantiere}: ${fasiCantiere.join(',')}`);
       // 10 (Francesco, 18/12/2026 13:11, «Solo la fase»): sul cantiere la fase Extra (come

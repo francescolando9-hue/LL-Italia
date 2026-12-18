@@ -50,7 +50,7 @@ export const TESTI = {
   perRiga: 'Una codifica per riga',
   // Testi provvisori, da far vedere al Designer prima del rilascio.
   uffNonServe: 'non serve su UFF',
-  uffSenza: 'Le spese generali UFF hanno solo la fase (gen o tec): attività e lavorazione non servono.',
+  uffSenza: 'Le spese generali UFF hanno solo la fase: attività e lavorazione non servono.',
   faseNonServe: 'non serve per questa fase',
   faseSenza: 'Acquisto terreno, Extra e Marketing hanno solo la fase: attività e lavorazione non servono.',
   salva: 'Salva la codifica',
@@ -99,19 +99,22 @@ const classeDecisione = f => ({
 }[f.decisione] || (f.codificata ? 'gf-codificata' : 'gf-dafare'));
 const nomeBlocco = b => NOMI_BLOCCHI[b] || b || '';
 // Una codifica completa? Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa». Su UFF
-// solo la fase, gen o tec, senza attività né lavorazione (skill, codifica-costi.md); sui cantieri
-// fase, attività e lavorazione. Stessa regola in funzioni/src/giro-fatture.js (codificaBuona).
-export const FASI_SPESE_GENERALI = ['gen', 'tec'];
+// solo la fase, senza attività né lavorazione (skill, codifica-costi.md); sui cantieri fase,
+// attività e lavorazione. Stessa regola in funzioni/src/giro-fatture.js (codificaBuona).
+// Le fasi di UFF sono quelle di ambito «generale» del master (oggi gen, tec, cespiti), che arrivano
+// con le scelte (`fasiGenerali`): non sono scritte qui, e sui cantieri non si offrono (Francesco,
+// 23/11/2026, «fase cespiti in UFF»; ritorno delle Fatture del 18/12/2026 15:18).
+const fasiGeneraliDi = () => (st.scelte && st.scelte.fasiGenerali) || [];
 const speseGenerali = c => Boolean(c) && c.commessa === SPESE_GENERALI.codice;
 // Francesco, 18/12/2026 13:11 («Solo la fase»): sui cantieri Acquisto terreno, Extra e Marketing
 // hanno la sola fase, come UFF. Stessa lista in funzioni/src/giro-fatture.js (FASI_SENZA_ATTIVITA).
 export const FASI_SENZA_ATTIVITA = ['Acquisto terreno', 'Extra', 'Marketing'];
 const faseSenzaAttivita = c => Boolean(c) && !speseGenerali(c) && FASI_SENZA_ATTIVITA.includes(c.fase);
 const completa = c => Boolean(c && c.commessa && c.fase && (speseGenerali(c)
-  ? FASI_SPESE_GENERALI.includes(c.fase) && !c.attivita && !c.lavorazione
+  ? fasiGeneraliDi().includes(c.fase) && !c.attivita && !c.lavorazione
   : FASI_SENZA_ATTIVITA.includes(c.fase) ? !c.attivita && !c.lavorazione : c.attivita && c.lavorazione));
-// Le fasi del menù: gen e tec solo su UFF, le altre solo sui cantieri.
-export const fasiPer = (c, fasi) => fasi.filter(f => FASI_SPESE_GENERALI.includes(f) === speseGenerali(c));
+// Le fasi del menù: quelle di ambito generale solo su UFF, le altre solo sui cantieri.
+export const fasiPer = (c, fasi, generali = fasiGeneraliDi()) => fasi.filter(f => generali.includes(f) === speseGenerali(c));
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
 export const COMMESSA = /^[A-Z0-9][A-Z0-9.]{1,9}$/;
 

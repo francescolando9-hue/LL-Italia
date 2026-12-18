@@ -116,12 +116,14 @@ export const SCELTE_FINTE = (() => {
       lav.forEach(l => { n += 1; lavorazioni.push({ fase, attivita: nome, codice: `LAV00${n}`, nome: l, um: 'n' }); });
     });
   });
-  // Le fasi delle spese generali (solo su UFF), senza attività né lavorazioni, come nel master.
-  fasi.push('gen', 'tec');
+  // Le fasi delle spese generali (ambito «generale» nel master, solo su UFF), senza attività né
+  // lavorazioni, come nel master: gen, tec e cespiti.
+  const fasiGenerali = ['gen', 'tec', 'cespiti'];
+  fasi.push(...fasiGenerali);
   // Le fasi di cantiere senza attività (Acquisto terreno, Extra, Marketing), come nel master.
   fasi.push('Acquisto terreno', 'Extra', 'Marketing');
   // Le commesse: quelle che si scelgono in codifica (come la vista con SceltaInCodifica = 1).
-  return { fasi, attivita, lavorazioni, commesse: COMMESSE_FINTE.filter(c => c.SceltaInCodifica).map(c => c.Codice).sort() };
+  return { fasi, fasiGenerali, attivita, lavorazioni, commesse: COMMESSE_FINTE.filter(c => c.SceltaInCodifica).map(c => c.Codice).sort() };
 })();
 
 const SOCIETA = ['Societa Uno', 'Societa Due', 'Societa Tre'];
@@ -192,7 +194,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // chiesta alle Fatture il 18/12/2026 (decisione di Francesco: lavorazione obbligatoria sui
 // cantieri, UFF esclusa). Spento = lo schema di oggi, dove una codifica UFF senza attività e
 // lavorazione si ferma con 52007. Dal 18/12/2026 13:11 (Francesco, «Solo la fase») la stessa
-// opzione vale anche per i cantieri con le fasi Acquisto terreno, Extra e Marketing.
+// opzione vale anche per i cantieri con le fasi Acquisto terreno, Extra e Marketing, e su UFF
+// accetta le fasi di ambito generale (anche cespiti: correzione annunciata dalle Fatture il
+// 18/12/2026 15:18; fino ad allora il database vero dà 52008 su UFF · cespiti).
 export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, uffSenzaLavorazione = false } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
   const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
@@ -220,7 +224,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
   const SOLO_FASE = ['Acquisto terreno', 'Extra', 'Marketing'];
   const codiciLavorazioni = new Set(SCELTE_FINTE.lavorazioni.map(l => l.codice));
   const formaNuova = e => (e.Commessa === 'UFF'
-    ? ['gen', 'tec'].includes(e.Fase) && e.Attivita === null
+    ? SCELTE_FINTE.fasiGenerali.includes(e.Fase) && e.Attivita === null
     : SOLO_FASE.includes(e.Fase) ? e.Attivita === null && e.Lavorazione === null : Boolean(e.Attivita && e.Lavorazione));
   function formaValida(e) {
     if (e.Tipo === 'Codifica' && uffSenzaLavorazione) return e.Decisione === null && e.Commessa && e.Fase && e.Origine && formaNuova(e);
@@ -243,7 +247,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       if (!uffSenzaLavorazione) {
         if (!terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) throw erroreSql(52007, 'ScriviDecisione: terna non in uso');
       } else if (r.Commessa === 'UFF') {
-        if (!['gen', 'tec'].includes(r.Fase) || r.Attivita !== null) throw erroreSql(52008, 'ScriviDecisione: su UFF la fase e\' gen o tec, senza attivita');
+        if (!SCELTE_FINTE.fasiGenerali.includes(r.Fase) || r.Attivita !== null) throw erroreSql(52008, 'ScriviDecisione: su UFF la fase e\' di ambito generale, senza attivita');
         if (r.Lavorazione !== null && !codiciLavorazioni.has(r.Lavorazione)) throw erroreSql(52007, 'ScriviDecisione: la lavorazione non e\' in uso nel master');
       } else if (SOLO_FASE.includes(r.Fase)) {
         if (r.Attivita !== null || r.Lavorazione !== null) throw erroreSql(52009, 'ScriviDecisione: Acquisto terreno, Extra e Marketing vanno con la sola fase');

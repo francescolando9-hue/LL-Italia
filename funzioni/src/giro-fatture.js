@@ -65,7 +65,7 @@ export const RIFIUTI_PROCEDURE = {
   52005: { stato: 400, esito: 'riga_non_valida' },     // la fattura non ha quella riga
   52006: { stato: 400, esito: 'commessa_non_trovata' },// commessa non nell'elenco, o un altro nome
   52007: { stato: 400, esito: 'codifica_non_valida' }, // fase, attività e lavorazione non in uso nel master
-  52008: { stato: 400, esito: 'codifica_non_valida' }, // UFF: fase gen o tec, senza attività (18/12/2026)
+  52008: { stato: 400, esito: 'codifica_non_valida' }, // UFF: fase di ambito generale, senza attività (18/12/2026)
   52009: { stato: 400, esito: 'codifica_non_valida' }, // Acquisto terreno, Extra, Marketing: sola fase (18/12/2026 13:11)
 };
 
@@ -81,11 +81,13 @@ export function idDerivato(idAzione, ...parti) {
 }
 
 // Le spese generali (Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa»): su UFF la
-// codifica è commessa e fase, gen o tec, senza attività né lavorazione (skill, codifica-costi.md);
-// su ogni commessa di cantiere fase, attività e lavorazione sono obbligatorie. Stessa regola in
+// codifica è commessa e fase, senza attività né lavorazione (skill, codifica-costi.md); su ogni
+// commessa di cantiere fase, attività e lavorazione sono obbligatorie. Stessa regola in
 // modules/giro-fatture/index.js (l'app) e nelle procedure delle Fatture.
+// Le fasi di UFF sono quelle di ambito «generale» del master (oggi gen, tec, cespiti), lette da
+// codifica.Fasi (`scelte().fasiGenerali`), non scritte qui; sui cantieri non si scelgono
+// (Francesco, 23/11/2026, «fase cespiti in UFF»; ritorno delle Fatture del 18/12/2026 15:18).
 export const SPESE_GENERALI = 'UFF';
-export const FASI_SPESE_GENERALI = Object.freeze(['gen', 'tec']);
 const speseGenerali = c => c.commessa === SPESE_GENERALI;
 // Le fasi di cantiere senza attività (Francesco, 18/12/2026 13:11, alle Fatture: «Solo la fase
 // (Consigliato)»): Acquisto terreno, Extra e Marketing, su qualunque commessa di cantiere, hanno
@@ -96,10 +98,13 @@ const soloFase = c => speseGenerali(c) || FASI_SENZA_ATTIVITA.includes(c.fase);
 
 const proposta = r => ({ commessa: r.Commessa || '', fase: r.Fase || '', attivita: r.Attivita || '', lavorazione: (r.Lavorazione || '').trim() });
 const completa = c => Boolean(c && c.commessa && c.fase && (soloFase(c) || (c.attivita && c.lavorazione)));
-// Una codifica buona per le scelte del master (`sc`: chiavi fase|attività|lavorazione e fasi in uso).
+// Una codifica buona per le scelte del master (`sc`: chiavi fase|attività|lavorazione, fasi in uso
+// e fasi di ambito generale).
 export function codificaBuona(c, sc) {
   if (!completa(c) || !COMMESSA.test(c.commessa)) return false;
-  if (speseGenerali(c)) return FASI_SPESE_GENERALI.includes(c.fase) && sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
+  const generali = sc.generali || new Set();
+  if (speseGenerali(c)) return generali.has(c.fase) && sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
+  if (generali.has(c.fase)) return false;
   if (FASI_SENZA_ATTIVITA.includes(c.fase)) return sc.fasi.has(c.fase) && !c.attivita && !c.lavorazione;
   return LAVORAZIONE.test(c.lavorazione) && sc.chiavi.has(`${c.fase}|${c.attivita}|${c.lavorazione}`);
 }
@@ -263,7 +268,8 @@ export function creaGiroFatture({
       const chiavi = new Set(s.lavorazioni.map(l => `${l.fase}|${l.attivita}|${l.codice}`));
       const commesse = new Set((s.commesse || []).map(x => String(x).toUpperCase()));
       const fasi = new Set(s.fasi || []);
-      sceltePronte = { quando: ora(), scelte: s, chiavi, commesse, fasi };
+      const generali = new Set(s.fasiGenerali || []);
+      sceltePronte = { quando: ora(), scelte: s, chiavi, commesse, fasi, generali };
     }
     return sceltePronte;
   }
@@ -389,8 +395,8 @@ export function creaGiroFatture({
   // Dalla 0.71.0 l'elenco è quello del database (`scelte().commesse`, fatture.VistaCommesse con
   // SceltaInCodifica = 1), l'unico: anche le proposte del giro ci stanno (le righe hanno la commessa
   // legata a gruppo.Commesse), e un «altro nome» (SNZ) non si sceglie, come nella procedura.
-  // Dal 18/12/2026 (Francesco): UFF senza attività né lavorazione, fase gen o tec (codificaBuona).
-  function codificaValida(lista, righe, { chiavi = new Set(), fasi = new Set(), commesse = new Set() } = {}) {
+  // Dal 18/12/2026 (Francesco): UFF senza attività né lavorazione, fase di ambito generale del master (codificaBuona).
+  function codificaValida(lista, righe, { chiavi = new Set(), fasi = new Set(), generali = new Set(), commesse = new Set() } = {}) {
     if (!Array.isArray(lista) || lista.length === 0) return { codifica: [] };
     if (lista.length > Math.max(1, righe.length)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'codifica' }) };
     const viste = new Set();
@@ -409,7 +415,7 @@ export function creaGiroFatture({
       if (!commesse.has(v.commessa)) {
         return { rifiuto: risposta(400, { esito: 'commessa_non_trovata', numeroLinea: n }) };
       }
-      if (!codificaBuona(v, { chiavi, fasi })) {
+      if (!codificaBuona(v, { chiavi, fasi, generali })) {
         return { rifiuto: risposta(400, { esito: 'codifica_non_valida', numeroLinea: n }) };
       }
       fuori.push(v);

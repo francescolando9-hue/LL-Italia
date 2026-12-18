@@ -168,8 +168,11 @@ test('scelte e scheda', async () => {
   const a = await ambiente();
   const s = await a.chiedi(a.FR, 'scelte');
   // Cinque fasi di cantiere più gen e tec, le fasi di UFF (dal 18/12/2026), e le tre fasi di
-  // cantiere senza attività: Acquisto terreno, Extra, Marketing (dal 18/12/2026 13:11).
-  assert.equal(s.corpo.fasi.length, 10);
+  // cantiere senza attività: Acquisto terreno, Extra, Marketing (dal 18/12/2026 13:11), e cespiti,
+  // fase di ambito generale come gen e tec (dal 18/12/2026 15:18).
+  assert.equal(s.corpo.fasi.length, 11);
+  // Le fasi di ambito generale, le sole di UFF, arrivano con le scelte (lette dal master).
+  assert.deepEqual(s.corpo.fasiGenerali, ['gen', 'tec', 'cespiti']);
   assert.equal(s.corpo.lavorazioni.length, 21);
   // Dal 18/12/2026 (Responsabile App): l'elenco delle commesse col quale si controlla un codice scritto a mano.
   assert.ok(Array.isArray(s.corpo.commesse) && s.corpo.commesse.includes('CED') && !s.corpo.commesse.includes('ZZZ9'), JSON.stringify(s.corpo.commesse));
@@ -362,6 +365,25 @@ test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () 
   assert.ok(eb.length > 0 && eb.every(d => d.Fase === 'Acquisto terreno' && d.Attivita === null && d.Lavorazione === null));
 });
 
+// Francesco, 23/11/2026 («fase cespiti in UFF»), ritorno delle Fatture del 18/12/2026 15:18: su
+// UFF le fasi sono quelle di ambito «generale» del master (gen, tec, cespiti), lette dal master;
+// sui cantieri le fasi generali non si scelgono. PREVISIONE sul codice di prima (e3ae2a8): rossa
+// la codifica UFF · cespiti (la funzione conosceva solo gen e tec); i rifiuti restano rifiuti.
+test('UFF con la fase cespiti; sui cantieri niente fasi generali', async () => {
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, uffSenzaLavorazione: true }) });
+  const k2 = chiaveDi(2);
+  const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [{ numeroLinea: 0, commessa: 'UFF', fase: 'cespiti', attivita: '', lavorazione: '' }] });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  const e = a.archivio.stato.decisioni.find(d => d.Chiave === k2);
+  assert.deepEqual([e.Commessa, e.Fase, e.Attivita, e.Lavorazione], ['UFF', 'cespiti', null, null]);
+  const prima = a.archivio.stato.decisioni.length;
+  for (const fase of ['cespiti', 'tec']) {
+    const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), codifica: [{ numeroLinea: 0, commessa: 'MNG', fase, attivita: '', lavorazione: '' }] });
+    assert.equal(r.corpo.esito, 'codifica_non_valida', `MNG · ${fase}: ${JSON.stringify(r.corpo)}`);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, prima);
+});
+
 test('conferma in blocco, «Da pagare» e registrazione del giro', async () => {
   const a = await ambiente();
   await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: righeDi(2).map(propostaDi), decisione: 'Autorizzata' });
@@ -500,7 +522,8 @@ test('lo schema delle Fatture: l\'app legge ciò che le è concesso e scrive sol
     testi.push(testo);
     if (testo.includes('EXEC ')) return { righe: [{ Insieme: 'esito', Scritte: 1 }] };
     if (testo.includes("N'commessa' AS Insieme")) {
-      return { righe: [{ Insieme: 'commessa', Codice: 'MNG', SceltaInCodifica: true }, { Insieme: 'commessa', Codice: 'SNZ', SceltaInCodifica: false }] };
+      return { righe: [{ Insieme: 'fase', Fase: 'gen', Ordine: 1, Ambito: 'generale' }, { Insieme: 'fase', Fase: 'Strutture', Ordine: 2, Ambito: 'cantiere' },
+        { Insieme: 'commessa', Codice: 'MNG', SceltaInCodifica: true }, { Insieme: 'commessa', Codice: 'SNZ', SceltaInCodifica: false }] };
     }
     return { righe: [] };
   };
@@ -517,6 +540,9 @@ test('lo schema delle Fatture: l\'app legge ciò che le è concesso e scrive sol
   assert.deepEqual(oggetti.filter(o => !concessi.SELECT.includes(o)), [], 'letto qualcosa che fatture_app non può leggere');
   assert.ok(tutto.includes(`FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1`));
   assert.deepEqual(sc.commesse, ['MNG']);
+  // Dal 18/12/2026 15:18: l'ambito della fase si legge dal master; le fasi generali sono quelle di UFF.
+  assert.ok(tutto.includes('Ordine, Ambito FROM codifica.Fasi'));
+  assert.deepEqual([sc.fasi, sc.fasiGenerali], [['gen', 'Strutture'], ['gen']]);
   assert.ok(tutto.includes(`EXEC ${PROCEDURE.DecisioniApp} `) && tutto.includes(`EXEC ${PROCEDURE.RichiesteGiro} `));
 });
 

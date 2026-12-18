@@ -159,17 +159,19 @@ export function creaArchivioGiroFatture({ interroga }) {
   async function scelte() {
     const testo = [
       'SET NOCOUNT ON;',
-      "SELECT N'fase' AS Insieme, Nome AS Fase, Ordine FROM codifica.Fasi WHERE InUso = 1 AND NelMaster = 1 ORDER BY Ordine;",
+      "SELECT N'fase' AS Insieme, Nome AS Fase, Ordine, Ambito FROM codifica.Fasi WHERE InUso = 1 AND NelMaster = 1 ORDER BY Ordine;",
       "SELECT N'attivita' AS Insieme, Fase, Nome AS Attivita, Ordine FROM codifica.Attivita WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Ordine;",
       "SELECT N'lavorazione' AS Insieme, Fase, Attivita, Codice, Nome, UM FROM codifica.VistaLavorazioni WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Attivita, Codice;",
       `SELECT N'commessa' AS Insieme, ${elenco(COLONNE.Commesse)} FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1 ORDER BY Codice;`,
     ].join('\n');
     const { righe } = await esegui(testo, {});
     const d = dividi(righe, {
-      fase: ['Fase', 'Ordine'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'], commessa: COLONNE.Commesse,
+      fase: ['Fase', 'Ordine', 'Ambito'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'], commessa: COLONNE.Commesse,
     });
     return {
       fasi: d.fase.map(r => r.Fase),
+      // Le fasi di ambito «generale» del master: le sole che si scelgono su UFF (18/12/2026).
+      fasiGenerali: d.fase.filter(r => r.Ambito === 'generale').map(r => r.Fase),
       attivita: d.attivita.map(r => ({ fase: r.Fase, nome: r.Attivita })),
       lavorazioni: d.lavorazione.map(r => ({ fase: r.Fase, attivita: r.Attivita, codice: String(r.Codice || '').trim(), nome: r.Nome, um: r.UM || '' })),
       commesse: d.commessa.filter(r => r.SceltaInCodifica).map(r => String(r.Codice || '').trim()).filter(Boolean),
