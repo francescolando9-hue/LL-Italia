@@ -1,0 +1,54 @@
+# Collaudo delle funzioni su Linux (dalla 0.70.0, disegno «Funzioni su Flex»
+# §1): il piano Flex Consumption gira su Linux, dove i nomi dei file
+# distinguono le maiuscole e `\` non è un separatore di cartella. Qui, su
+# Ubuntu con Node 24 (quello dell'app nuova):
+#   1. i collaudi delle funzioni (`npm test`), con le dipendenze installate
+#      come nel pacchetto;
+#   2. il pacchetto come PacchettoFunzioni.ps1: host.json, package.json e src
+#      in una cartella, `npm install --omit=dev --ignore-scripts`, zip del
+#      contenuto (qui con `zip -r`);
+#   3. le voci grezze dello zip: nessuna con `\` (PacchettoFunzioni.ps1
+#      -ControllaZip);
+#   4. src/index.js caricato dalla cartella del pacchetto: 11 funzioni
+#      registrate, e l'avvolgimento del trasferimento sul vero
+#      @azure/functions (strumenti/conta-funzioni.mjs).
+# Non carica niente su Azure e non usa segreti. I log di un repository
+# pubblico sono pubblici: nessun nome d'app né indirizzo.
+name: Funzioni su Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  funzioni-linux:
+    name: funzioni-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Dipendenze delle funzioni, come nel pacchetto
+        working-directory: funzioni
+        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Collaudi delle funzioni
+        working-directory: funzioni
+        run: npm test
+      - name: Pacchetto, come PacchettoFunzioni.ps1
+        run: |
+          mkdir "$RUNNER_TEMP/pacchetto"
+          cp -R funzioni/host.json funzioni/package.json funzioni/src "$RUNNER_TEMP/pacchetto/"
+          cd "$RUNNER_TEMP/pacchetto"
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          zip -q -r "$RUNNER_TEMP/pacchetto.zip" .
+          echo "Pacchetto: $(stat -c %s "$RUNNER_TEMP/pacchetto.zip") byte, $(unzip -Z1 "$RUNNER_TEMP/pacchetto.zip" | wc -l) voci"
+      - name: Voci dello zip senza barra rovesciata
+        run: pwsh -NoProfile -File funzioni/strumenti/PacchettoFunzioni.ps1 -ControllaZip "$RUNNER_TEMP/pacchetto.zip"
+      - name: Funzioni registrate dal pacchetto
+        run: node funzioni/strumenti/conta-funzioni.mjs "$RUNNER_TEMP/pacchetto" --attese 11 --serve-vero
