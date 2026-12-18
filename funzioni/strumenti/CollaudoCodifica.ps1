@@ -478,6 +478,53 @@ $pyCmd = if (Get-Command py -ErrorAction SilentlyContinue) { @('py', '-3') } els
 $pyOut = & $pyCmd[0] @($pyCmd | Select-Object -Skip 1) @pyArg 2>&1 | Out-String
 Verifica 'collaudo Python: uscita 0' ($LASTEXITCODE -eq 0) $pyOut
 ($pyOut -split "`r?`n") | Where-Object { $_ -match '^\d+ OK|F[12] |conteggi|SHA-256' } | ForEach-Object { Write-Host "      $_" }
+
+# ---------------------------------------------------------------- K. token: rinnovo dell'accesso Azure delle sessioni
+# Modulo d'accesso finto (registra la risorsa chiesta) e az finto (da' un token finto): nessuna
+# chiamata vera ad Azure. La variabile d'ambiente si rimette com'era alla fine.
+Write-Host 'K. Token del database e accesso Azure delle sessioni'
+$ambientePrima = [Environment]::GetEnvironmentVariable('LLITALIA_MODULO_ACCESSO_AZURE')
+$global:ChiamateAccessoFinto = @()
+$fintoAccesso = Join-Path $lavoro 'AccessoFinto.psm1'
+[IO.File]::WriteAllText($fintoAccesso, "function Confirm-AccessoAzureSessioni { param([string] `$Risorsa) `$global:ChiamateAccessoFinto += `$Risorsa; [pscustomobject]@{ Stato = 'Valido' } }`nExport-ModuleMember -Function Confirm-AccessoAzureSessioni`n")
+function global:az { $global:LASTEXITCODE = 0; '{"accessToken":"token-finto"}' }
+try {
+    $env:LLITALIA_MODULO_ACCESSO_AZURE = $fintoAccesso
+    $tk = Get-TokenCodifica -Token 'passato'
+    Verifica 'con -Token: token passato, modulo d''accesso non chiamato' ($tk -eq 'passato' -and $global:ChiamateAccessoFinto.Count -eq 0)
+    $tk = Get-TokenCodifica
+    Verifica 'con il modulo: accesso confermato una volta, per il database, poi token da az' ($tk -eq 'token-finto' -and $global:ChiamateAccessoFinto.Count -eq 1 -and $global:ChiamateAccessoFinto[0] -eq 'https://database.windows.net/') "chiamate: $($global:ChiamateAccessoFinto -join ', ')"
+    $global:ChiamateAccessoFinto = @()
+    $env:LLITALIA_MODULO_ACCESSO_AZURE = Join-Path $lavoro 'NonCe.psm1'
+    $tk = Get-TokenCodifica
+    Verifica 'modulo indicato ma assente: come prima (token da az, nessun accesso)' ($tk -eq 'token-finto' -and $global:ChiamateAccessoFinto.Count -eq 0)
+
+    # Ricerca per cartelle, come sul server: <radice>\Script\AppAzureSessioni.psm1 accanto a
+    # <radice>\DatabaseEsercizio\ e sopra <radice>\DatabaseEsercizio\OriginaleDatabase\.
+    [Environment]::SetEnvironmentVariable('LLITALIA_MODULO_ACCESSO_AZURE', '')  # vuota = non indicata
+    $radice = Join-Path $lavoro 'Server'
+    $copie = @((Join-Path $radice 'DatabaseEsercizio'), (Join-Path $radice 'DatabaseEsercizio\OriginaleDatabase'))
+    foreach ($c in $copie) { $null = New-Item -ItemType Directory -Force -Path $c; Copy-Item -LiteralPath $modulo -Destination $c }
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $radice 'Script')
+    Copy-Item -LiteralPath $fintoAccesso -Destination (Join-Path $radice 'Script\AppAzureSessioni.psm1')
+    foreach ($c in $copie) {
+        $global:ChiamateAccessoFinto = @()
+        Import-Module (Join-Path $c 'Codifica.psm1') -Force
+        $tk = Get-TokenCodifica
+        Verifica "copia in $([IO.Path]::GetFileName($c)): trova Script\AppAzureSessioni.psm1 e lo chiama" ($tk -eq 'token-finto' -and $global:ChiamateAccessoFinto.Count -eq 1)
+    }
+    $senza = Join-Path $lavoro 'Repository\funzioni\strumenti'
+    $null = New-Item -ItemType Directory -Force -Path $senza
+    Copy-Item -LiteralPath $modulo -Destination $senza
+    $global:ChiamateAccessoFinto = @()
+    Import-Module (Join-Path $senza 'Codifica.psm1') -Force
+    $tk = Get-TokenCodifica
+    Verifica 'copia senza cartella Script vicina: come prima' ($tk -eq 'token-finto' -and $global:ChiamateAccessoFinto.Count -eq 0)
+} finally {
+    # L'az finto resta fino alla fine del collaudo, che finisce subito dopo.
+    [Environment]::SetEnvironmentVariable('LLITALIA_MODULO_ACCESSO_AZURE', $ambientePrima)
+    Import-Module $modulo -Force
+}
 Write-Host ''
 Write-Host ("Collaudo: {0} OK, {1} KO" -f $script:ok, $script:ko)
 if ($script:ko -gt 0) { exit 1 }

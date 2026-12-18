@@ -9,7 +9,8 @@
                                 vengono dagli stessi byte (copia ferma).
     - Test-MasterCodifica       gli stessi controlli delle procedure del database, sul file, e la
                                 previsione dei numeri del carico. Nessuna connessione.
-    - Get-TokenCodifica         token Entra per il database: da "az" (chi lancia) o passato.
+    - Get-TokenCodifica         token Entra per il database: da "az" (chi lancia) o passato; dove
+                                c'e' il modulo dell'accesso Azure delle sessioni, prima lo rinnova.
     - Invoke-ProceduraCodifica  chiama una procedura di carico (o un esecutore finto nei collaudi).
     - Export-TabelleCodifica    legge le tabelle del database nella stessa forma dell'esportazione.
     - Compare-CodificaTabella   confronto master <-> tabella, chiave per chiave, in binario.
@@ -144,10 +145,43 @@ function Test-MasterCodifica {
     }
 }
 
+function Find-ModuloAccessoAzure {
+    <#
+    Il modulo che rinnova l'accesso Azure delle sessioni (AppAzureSessioni.psm1), se c'e'.
+    Ordine: la variabile d'ambiente LLITALIA_MODULO_ACCESSO_AZURE, se non e' vuota (un percorso
+    che non esiste = nessun modulo); altrimenti Script\AppAzureSessioni.psm1 nella cartella di
+    questo modulo o in una delle tre sopra (le copie sul server stanno accanto alla cartella
+    Script). Nel repository non c'e': torna $null e Get-TokenCodifica fa come prima.
+    #>
+    $daAmbiente = [Environment]::GetEnvironmentVariable('LLITALIA_MODULO_ACCESSO_AZURE')
+    if ($daAmbiente) {
+        if (Test-Path -LiteralPath $daAmbiente -PathType Leaf) { return $daAmbiente }
+        return $null
+    }
+    $cartella = $PSScriptRoot
+    for ($i = 0; $i -le 3 -and $cartella; $i++) {
+        $candidato = Join-Path (Join-Path $cartella 'Script') 'AppAzureSessioni.psm1'
+        if (Test-Path -LiteralPath $candidato -PathType Leaf) { return $candidato }
+        $cartella = Split-Path -Parent $cartella
+    }
+    return $null
+}
+
 function Get-TokenCodifica {
-    <# Il token resta in memoria: non si stampa e non si scrive. #>
+    <#
+    Il token resta in memoria: non si stampa e non si scrive.
+    Senza -Token, se trova il modulo dell'accesso Azure delle sessioni (Find-ModuloAccessoAzure),
+    prima rinnova l'accesso di az quando e' collegato all'applicazione delle sessioni e il token
+    del database scade (Confirm-AccessoAzureSessioni). Con az collegato a una persona il modulo
+    non tocca niente; senza modulo (repository, cloud, CI) tutto resta come prima.
+    #>
     param([string] $Token)
     if ($Token) { return $Token }
+    $moduloAccesso = Find-ModuloAccessoAzure
+    if ($moduloAccesso) {
+        Import-Module $moduloAccesso -Force
+        $null = Confirm-AccessoAzureSessioni -Risorsa 'https://database.windows.net/'
+    }
     $j = az account get-access-token --resource https://database.windows.net/ -o json
     if ($LASTEXITCODE -ne 0) { throw 'az non ha dato il token: lancia "az login" e riprova' }
     return ($j | Out-String | ConvertFrom-Json).accessToken
