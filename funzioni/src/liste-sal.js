@@ -73,7 +73,7 @@ export const SCRITTE = {
 // Le scelte delle liste (ModuloAppSal.psm1), per riconoscere i valori.
 export const STATI_CONTEGGIO = ['Arrivato', 'Verificato', 'Girato', 'Validato', 'BozzaPronta', 'Emesso', 'Sospeso', 'Sostituito'];
 export const ESITI_RIGA = ['Verde', 'Giallo', 'Rosso'];
-export const FONTI_PREZZO = ['ListinoFirmato', 'SchedaFornitore', 'Modello', 'Nessuno'];
+export const FONTI_PREZZO = ['ListinoFirmato', 'SchedaFornitore', 'Contratto', 'UltimoCertificato', 'Modello', 'Nessuno'];
 export const ESITI_VALIDAZIONE = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const STATI_RICHIESTA = ['Nuova', 'Presa', 'Fatta', 'Rifiutata', 'Errore'];
 // La decisione di un conteggio Sospeso dall'app (dalla 0.63.1; formato di SAL ·
