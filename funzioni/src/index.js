@@ -41,6 +41,8 @@ import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni } from
 import { creaGiri } from './giri.js';
 import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
+import { conTrasferimento } from './trasferito.js';
+conTrasferimento(app); // dalla 0.70.0: con TRASFERITO_A ogni funzione risponde 410 (src/trasferito.js)
 
 // --- L'identità per dispositivo (dalla 0.57.0, specifica identità §3) -----------
 // Tutte le tabelle sull'account che la Function App ha già (`AzureWebJobsStorage`),

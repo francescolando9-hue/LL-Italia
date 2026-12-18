@@ -1,0 +1,44 @@
+// strumenti/conta-funzioni.mjs (dalla 0.70.0): il conteggio delle funzioni che
+// il flusso di GitHub `funzioni-linux.yml` fa sul pacchetto, su Linux.
+//
+// PREVISIONE, scritta prima di girarlo:
+//  (1) sulla cartella funzioni del repository, --attese 11: esce con 0 e dice 11;
+//  (2) --attese 12: esce con 1 e dice 11;
+//  (3) senza --attese: esce con 2;
+//  (4) con --serve-vero e senza node_modules nella cartella: esce con 1
+//      (sul PC di sviluppo le dipendenze delle funzioni non sono installate;
+//      se lo sono, il caso si salta e lo dice).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const qui = path.dirname(fileURLToPath(import.meta.url));
+const FUNZIONI = path.join(qui, '..');
+const SCRIPT = path.join(FUNZIONI, 'strumenti', 'conta-funzioni.mjs');
+const lancia = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { encoding: 'utf8' });
+
+test('11 funzioni attese: esce con 0', () => {
+  const r = lancia(FUNZIONI, '--attese', '11');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Funzioni registrate: 11 \(/);
+});
+
+test('12 attese: esce con 1 e dice quante sono', () => {
+  const r = lancia(FUNZIONI, '--attese', '12');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /Funzioni registrate: 11 .*attese 12/);
+});
+
+test('senza --attese: esce con 2', () => {
+  assert.equal(lancia(FUNZIONI).status, 2);
+});
+
+const conDipendenze = fs.existsSync(path.join(FUNZIONI, 'node_modules', '@azure', 'functions'));
+test('--serve-vero senza il vero @azure/functions: esce con 1', { skip: conDipendenze ? 'dipendenze installate qui' : false }, () => {
+  const r = lancia(FUNZIONI, '--attese', '11', '--serve-vero');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /non c'è/);
+});
