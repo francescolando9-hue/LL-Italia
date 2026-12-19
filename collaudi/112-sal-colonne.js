@@ -31,6 +31,17 @@
 //      «Totale scala 2» 660,00, nessun totale di piano per la scala 1, «… piano P2» 500,00;
 //      il database ha una correzione `posizione` con { scala: '2' };
 //   8  registro delle funzioni vuoto, nessun errore in console.
+// PREVISIONE dei ritocchi A e B del verde del Designer (19/12/2026 18:14), scritta prima del codice
+// (sul codice di 6812b45 i controlli A, B1, B2 e B3 falliscono):
+//   A  codici di «Il nostro SAL» a peso 350, anche sull'asse «wght» (font-variation-settings);
+//   B1 caso 6: «Tramezzo di prova — scala 1, piano P1: alloggio 1.02, alloggio non assegnato:
+//      150,00 €» (il piano una volta, gli alloggi veri prima, il non assegnato in fondo; «:» dopo
+//      il piano quando gli alloggi sono più voci, «,» quando è una sola);
+//   B2 caso 2 (tavola 2): «Tramezzo in blocchi di prova da 10 cm — scala 1: piano P0, alloggi 0.01
+//      e 0.02; piano P1, alloggio 1.01: 460,00 €» e «Intonaco di prova … — scala 2, piano P2,
+//      alloggi 2.02 e 2.03: 500,00 €»; mai lo stesso piano due volte;
+//   B3 caso 5: resta «tutte le scale, piano P1, tutti gli alloggi»; caso 3: resta «e un'altra
+//      posizione» (le prime tre posizioni, poi le altre si contano).
 // Con SCHERMATE=<cartella> salva le tavole per il Designer (1536, chiaro e scuro), col timbro TIMBRO.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -235,6 +246,11 @@ module.exports = {
     registro.controlla('«Totale scala 1 · piano P0» 300,00, «Totale scala 1» 460,00, «Totale scala 2» 500,00, nessun totale di piano per la 2; 1.110,00 €',
       x.corpo.join() === '6,1,2,[Totale scala 1 · piano P0 300,00 € P],3,[Totale scala 1 460,00 € S],4,5,[Totale scala 2 500,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
 
+    const riep2 = await testo('#sal-riepilogo');
+    registro.controlla('B2: «scala 1: piano P0, alloggi 0.01 e 0.02; piano P1, alloggio 1.01: 460,00 €» e «scala 2, piano P2, alloggi 2.02 e 2.03: 500,00 €»',
+      riep2.includes('Tramezzo in blocchi di prova da 10 cm — scala 1: piano P0, alloggi 0.01 e 0.02; piano P1, alloggio 1.01: 460,00 €')
+      && /— scala 2, piano P2, alloggi 2\.02 e 2\.03: 500,00 €/.test(riep2) && !/piano P0[^;]*piano P0/.test(riep2), riep2.replace(/\n/g, ' · '));
+
     registro.titolo('6 A 1536: colonne, carattere, niente a capo, niente scorrimento');
     const misura = () => f.evaluate(() => {
       const tab = document.querySelector('#sal-nostro');
@@ -310,10 +326,12 @@ module.exports = {
       const fondo = td => { const r = document.createRange(); r.selectNodeContents(td); return r.getClientRects()[0].bottom; };
       const cod = tr.querySelector('td.sal-codice');
       const fase = tr.children[4];
-      return { peso: getComputedStyle(cod).fontWeight, pesoFase: getComputedStyle(fase).fontWeight, scarto: Math.round(Math.abs(fondo(cod) - fondo(fase)) * 10) / 10 };
+      return { peso: getComputedStyle(cod).fontWeight, asse: getComputedStyle(cod).fontVariationSettings, pesoFase: getComputedStyle(fase).fontWeight, scarto: Math.round(Math.abs(fondo(cod) - fondo(fase)) * 10) / 10 };
     });
-    registro.controlla('codici al peso 400 come la fase; linea di base allineata (scarto del fondo del testo al massimo 1 px)',
-      pesi.peso === '400' && pesi.pesoFase === '400' && pesi.scarto <= 1, JSON.stringify(pesi));
+    registro.controlla('A: codici a peso 350 anche sull\'asse «wght»; linea di base allineata (scarto del fondo del testo al massimo 1 px)',
+      pesi.peso === '350' && /"wght" 350/.test(pesi.asse) && pesi.scarto <= 1, JSON.stringify(pesi));
+    registro.controlla('B1: «Tramezzo di prova — scala 1, piano P1: alloggio 1.02, alloggio non assegnato: 150,00 €»',
+      riep6.includes('Tramezzo di prova — scala 1, piano P1: alloggio 1.02, alloggio non assegnato: 150,00 €'), riep6.replace(/\n/g, ' · '));
     await scatta('Tavola5AlloggioVuoto', '#sal-nostro-blocco');
 
     registro.titolo('7 «Righe del SAL» con le tre colonne (correzioni accese)');

@@ -386,9 +386,9 @@ module.exports = {
     const riepB = await testo(f, '#sal-riepilogo');
     registro.controlla('B: «Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00 €»',
       /Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00\s€/.test(riepB), riepB);
-    // Dalla 0.72.0 l'alloggio vuoto non si dice (non è «parti comuni»: Designer, 19/12/2026 17:04).
-    registro.controlla('B: la riga in meno a parte, «Si scala: Ripristini di prova — scala B, piano 3 (-31,00 €)»',
-      /Si scala: Ripristini di prova — scala B, piano 3 \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
+    // Dalla 0.72.0 l'alloggio vuoto è «alloggio non assegnato», non «parti comuni» (Designer, 19/12/2026 17:04 e 18:14).
+    registro.controlla('B: la riga in meno a parte, «Si scala: Ripristini di prova — scala B, piano 3, alloggio non assegnato (-31,00 €)»',
+      /Si scala: Ripristini di prova — scala B, piano 3, alloggio non assegnato \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
     await f.$eval('#sal-nostro-blocco', x => x.scrollIntoView({ block: 'start' }));
     await foto(F, 'pc-1536-nostro-sal');
     // Dalla 0.72.0 scala, piano e alloggio sono colonne (niente righe di titolo) e i

@@ -216,9 +216,10 @@
    sinistra, intestazione compresa, nel carattere dei codici (Bahnschrift; dove non c'è, il carattere
    di sistema) alla misura delle celle; non vanno a capo. «Tutte»/«Tutti» in colore secondario. */
 .sal-codice { font-family: Bahnschrift, "DIN Alternate", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; white-space: nowrap; box-sizing: border-box; width: 72px; min-width: 72px; }
-/* Al peso normale come le altre celle (Designer, 19/12/2026 17:04, correzione 3): Bahnschrift è un
-   carattere variabile, quindi il peso si fissa anche sull'asse «wght». */
-.sal-nostro td.sal-codice { font-weight: 400; font-variation-settings: "wght" 400; }
+/* Bahnschrift a 350 («SemiLight»): a 400 è più scura del testo in Segoe UI (Designer, 19/12/2026
+   18:14, ritocco A). È un carattere variabile, quindi il peso si fissa anche sull'asse «wght»; dove
+   Bahnschrift non c'è, il carattere di sistema arriva al peso più vicino, 400. */
+.sal-nostro td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
 .sal-codice.sal-codice-alloggio { width: 96px; min-width: 96px; }
 .sal-tabella th.sal-codice, .sal-tc th.sal-codice { text-align: left; }
 .sal-tutti, .sal-tutti .sal-cella { color: var(--app-testo-2); }
