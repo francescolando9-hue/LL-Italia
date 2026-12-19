@@ -10,13 +10,16 @@
 // modifica la pagina rilegge la scheda, e l'importo è quello che calcola il server.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { NOMI_LAVORAZIONI } from './lavorazioni.js';
+import { eTutti, vuoto } from './nostro.js';
 
 const e = scappaHtml;
 
 export const TESTI_CORREZIONI = {
   titolo: 'Righe del SAL',
-  sotto: 'Cambia quantità, prezzo, posizione e lavorazione direttamente nella riga: ogni modifica resta firmata.',
-  colonne: ['N.', 'Voce del fornitore', 'Posizione', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
+  // La frase in testa («Cambia quantità, prezzo… direttamente nella riga») è tolta dalla 0.72.0:
+  // i campi si vedono da soli (Designer, 19/12/2026 17:04, correzione 4; n. 76 dei ritocchi).
+  // Dalla 0.72.0 Scala, Piano e Alloggio prendono il posto di «Posizione» (Designer, 19/12/2026).
+  colonne: ['N.', 'Voce del fornitore', 'Scala', 'Piano', 'Alloggio', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
   corretta: 'corretta',
   tolta: 'tolta da questo SAL',
   divisa: 'divisa',
@@ -36,10 +39,16 @@ export const TESTI_CORREZIONI = {
   quantita: 'Quantità',
   prezzo: 'Prezzo',
   posizione: 'Posizione',
+  scala: 'Scala',
+  piano: 'Piano',
+  unita: 'Alloggio',
+  // «Tutti» del giro: «Tutte» nella Scala, «Tutti» in Piano e Alloggio (Designer, 19/12/2026).
+  tutte: 'Tutte',
+  tutti: 'Tutti',
   fase: 'Fase',
   attivita: 'Attività',
   lavorazione: 'Lavorazione',
-  segnaposto: { posizione: 'posizione', fase: 'fase', attivita: 'attività', lavorazione: 'lavorazione' },
+  segnaposto: { posizione: 'posizione', scala: 'scala', piano: 'piano', unita: 'alloggio', fase: 'fase', attivita: 'attività', lavorazione: 'lavorazione' },
   storia: n => `Modifiche: ${n}`,
   // Al telefono il dichiarato sta sulla riga dell'etichetta del suo campo (Designer, 18/12/2026).
   dichiarataTel: (q, um) => `dichiarata ${q ? `${q}${um ? ` ${um}` : ''}` : '—'}`,
@@ -86,6 +95,19 @@ function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
   if (!attiva) return `<span>${e(valore || '—')}</span>`;
   const sp = TESTI_CORREZIONI.segnaposto[campo] || '';
   return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" placeholder="${e(sp)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
+}
+// Scala, piano, alloggio (dalla 0.72.0): codici, a sinistra, nel carattere dei codici. «Tutti» del
+// giro si legge «Tutte» nella Scala, in colore secondario; scritto («Tutte» o «Tutti»), torna «Tutti». «N/D» del giro
+// si legge «—», e nel campo resta vuoto col segnaposto.
+const vistaCodice = (campo, v) => (eTutti(v) ? (campo === 'scala' ? TESTI_CORREZIONI.tutte : TESTI_CORREZIONI.tutti) : vuoto(v) ? '' : v.trim());
+export const codiceDaScritto = v => (eTutti(v) ? 'Tutti' : String(v || '').trim());
+function cellaCodice(r, campo, valore, attiva) {
+  const vista = vistaCodice(campo, valore);
+  const tutti = eTutti(valore) ? ' sal-tutti' : '';
+  const etichetta = TESTI_CORREZIONI[campo];
+  const td = dentro => `<td class="sal-codice${campo === 'unita' ? ' sal-codice-alloggio' : ''}${tutti}" data-etichetta="${e(etichetta)}">${dentro}</td>`;
+  if (!attiva) return td(`<span>${e(vista || '—')}</span>`);
+  return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" placeholder="${e(TESTI_CORREZIONI.segnaposto[campo])}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
   if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
@@ -142,16 +164,16 @@ export function tabellaCorrezioni(dati, {
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
       <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}${salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
-      <td data-etichetta="${e(TESTI_CORREZIONI.posizione)}">${cellaTesto(r, 'posizione', d.posizione, qui, TESTI_CORREZIONI.posizione)}</td>
-      <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[3])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
+      ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
+      <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
       <td class="sal-tc-um">${e(r.um || '')}</td>
-      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
-      <td class="sal-tc-qta">${telEtichetta(TESTI_CORREZIONI.colonne[6], TESTI_CORREZIONI.dichiarataTel(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata), r.um))}${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
-      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
-      <td class="sal-tc-prz">${telEtichetta(TESTI_CORREZIONI.colonne[8], TESTI_CORREZIONI.dichiaratoTel(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : ''))}${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
+      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
+      <td class="sal-tc-qta">${telEtichetta(TESTI_CORREZIONI.colonne[8], TESTI_CORREZIONI.dichiarataTel(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata), r.um))}${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
+      <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[9])}">${e(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : '—')}</td>
+      <td class="sal-tc-prz">${telEtichetta(TESTI_CORREZIONI.colonne[10], TESTI_CORREZIONI.dichiaratoTel(ok(r.prezzoDichiarato) ? euro(r.prezzoDichiarato) : ''))}${cellaNumero(r, 'prezzo', d.prezzo, qui, TESTI_CORREZIONI.prezzo)}</td>
       <td class="sal-num sal-tc-importo"><b data-importo>${e(euro(d.tolta ? importoPrima(d) : d.importo || 0))}</b></td>
       <td class="sal-tc-cella-azioni">${azioni}</td></tr>
-      <tr class="sal-tc-modulo" hidden data-dividi-per="${idRiga(r)}"><td colspan="11"></td></tr>`;
+      <tr class="sal-tc-modulo" hidden data-dividi-per="${idRiga(r)}"><td colspan="13"></td></tr>`;
   }).join('');
   const aggiungi = attiva ? `<div class="sal-pad" id="sal-tc-aggiungi-blocco"><button type="button" class="btn btn-secondario" id="sal-tc-aggiungi">${e(TESTI_CORREZIONI.aggiungi)}</button>
       <form id="sal-tc-aggiungi-modulo" class="sal-tc-modulo-aggiungi" hidden>
@@ -162,7 +184,7 @@ export function tabellaCorrezioni(dati, {
       </form></div>` : '';
   return `<section class="sal-scheda sal-righe-sezione" id="sal-righe" aria-labelledby="sal-righe-titolo" data-correzioni="accese">
     <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-righe-titolo">${e(TESTI_CORREZIONI.titolo)} <span class="sal-df-conta">· ${righe.length}</span></h2></div>
-    ${attiva ? `<p class="sal-sec sal-pad">${e(TESTI_CORREZIONI.sotto)}</p>` : ''}${lettura}
+    ${lettura}
     ${attiva && daToccare.length ? `<div class="sal-pad sal-va-bene"><button type="button" class="btn btn-secondario" id="sal-tc-va-bene-tutte">${e(TESTI_CORREZIONI.vaBeneTutte(daToccare.length))}</button></div>` : ''}
     <datalist id="sal-lavorazioni">${elenco}</datalist>
     <div class="sal-tc-scorri"><table class="sal-tc" id="sal-tabella">
@@ -171,8 +193,10 @@ export function tabellaCorrezioni(dati, {
     ${aggiungi}</section>`;
 }
 
-const CAMPI_POSIZIONE = ['posizione'];
-const CAMPI_AGGIUNTA = ['voce', 'um', 'quantita', 'prezzo', 'posizione', 'fase', 'attivita', 'lavorazione'];
+// Dalla 0.72.0 la posizione si scrive in scala, piano e alloggio, come nella tabella (la funzione
+// li accetta già nella correzione `posizione`, in «Aggiungi» e nelle parti di «Dividi»).
+const CAMPI_POSIZIONE = ['scala', 'piano', 'unita'];
+const CAMPI_AGGIUNTA = ['voce', 'um', 'quantita', 'prezzo', ...CAMPI_POSIZIONE, 'fase', 'attivita', 'lavorazione'];
 // Un campo dei moduli «Dividi» e «Aggiungi»: come gli altri campi dell'app (etichetta sopra, altezza 56).
 function campoModulo(nome, etichetta, { numero = false, obbligatorio = false, lista = '', valore = '' } = {}) {
   const sp = TESTI_CORREZIONI.segnaposto[nome] || '';
@@ -204,7 +228,7 @@ export function collegaCorrezioni(corpo, dati, {
         if (n === null) { avvisa(TESTI_CORREZIONI.numeroNonValido, true); inp.value = iniziale; return; }
         tipo = campo; valori = { [campo]: n };
       } else if (CAMPI_POSIZIONE.includes(campo)) {
-        tipo = 'posizione'; valori = { posizione: inp.value.trim() };
+        tipo = 'posizione'; valori = { [campo]: codiceDaScritto(inp.value) };
       } else if (CAMPI_CODIFICA.includes(campo)) {
         const v = inp.value.trim().toUpperCase();
         if (campo === 'lavorazione' && v && !/^LAV\d{5}$/.test(v)) { avvisa(TESTI_CORREZIONI.lavorazioneNonValida, true); inp.value = iniziale; return; }
@@ -227,7 +251,7 @@ export function collegaCorrezioni(corpo, dati, {
     const q = r.daPagare && ok(r.daPagare.quantita) ? r.daPagare.quantita : 0;
     const um = r.um || '';
     const parte = (i, qq = '') => `<fieldset class="sal-tc-parte" data-parte="${i}"><legend>${e(TESTI_CORREZIONI.parte(i))}</legend>
-      ${campoModulo('quantita', TESTI_CORREZIONI.quantita, { numero: true, valore: qq })}${campoModulo('posizione', TESTI_CORREZIONI.posizione)}</fieldset>`;
+      ${campoModulo('quantita', TESTI_CORREZIONI.quantita, { numero: true, valore: qq })}${CAMPI_POSIZIONE.map(c => campoModulo(c, TESTI_CORREZIONI[c])).join('')}</fieldset>`;
     tr.hidden = false;
     tr.firstElementChild.innerHTML = `<form class="sal-tc-modulo-dividi">${parte(1, numeroIt(q))}${parte(2)}
       <p class="sal-tc-somma" id="sal-tc-somma" role="status"></p>
@@ -235,8 +259,15 @@ export function collegaCorrezioni(corpo, dati, {
       <button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaDivisione)}</button>
       <button type="button" class="btn btn-secondario sal-tc-annulla">${e(TESTI_CORREZIONI.annulla)}</button></div></form>`;
     const f = tr.querySelector('form');
-    const leggiParti = () => [...f.querySelectorAll('.sal-tc-parte')].map(p => ({ quantita: numeroDa(p.querySelector('[name=quantita]').value), posizione: p.querySelector('[name=posizione]').value.trim() }))
-      .filter(p => p.quantita !== null || p.posizione);
+    // Una parte: la quantità e, se scritti, scala, piano e alloggio.
+    const leggiParti = () => [...f.querySelectorAll('.sal-tc-parte')].map(p => {
+      const parte = { quantita: numeroDa(p.querySelector('[name=quantita]').value) };
+      for (const c of CAMPI_POSIZIONE) {
+        const v = codiceDaScritto(p.querySelector(`[name=${c}]`).value);
+        if (v) parte[c] = v;
+      }
+      return parte;
+    }).filter(p => p.quantita !== null || CAMPI_POSIZIONE.some(c => p[c]));
     // La somma delle parti, mentre si scrive: «Dividi la riga» è acceso solo se tornano.
     const aggiornaSomma = () => {
       const parti = leggiParti();
@@ -265,7 +296,7 @@ export function collegaCorrezioni(corpo, dati, {
       ev.preventDefault();
       if (!aggiornaSomma()) return;
       f.querySelector('[type=submit]').disabled = true;
-      await manda('dividi', k, { parti: leggiParti().map(p => (p.posizione ? p : { quantita: p.quantita })) });
+      await manda('dividi', k, { parti: leggiParti() });
     });
   }));
   const apri = corpo.querySelector('#sal-tc-aggiungi');
@@ -282,7 +313,8 @@ export function collegaCorrezioni(corpo, dati, {
       const lav = v('lavorazione').toUpperCase();
       if (lav && !/^LAV\d{5}$/.test(lav)) { avvisa(TESTI_CORREZIONI.lavorazioneNonValida, true); return; }
       const valori = { voce: v('voce'), um: v('um'), quantita, prezzo };
-      for (const c of ['posizione', 'fase', 'attivita']) if (v(c)) valori[c] = v(c);
+      for (const c of CAMPI_POSIZIONE) if (v(c)) valori[c] = codiceDaScritto(v(c));
+      for (const c of ['fase', 'attivita']) if (v(c)) valori[c] = v(c);
       if (lav) valori.lavorazione = lav;
       modulo.querySelector('[type=submit]').disabled = true;
       await manda('aggiungi', dati.conteggio.chiave, valori);

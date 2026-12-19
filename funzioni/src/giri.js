@@ -4,7 +4,9 @@
 //   POST /api/giri   { token, azione, impronta, istante, nonce, parametri, firma }
 //
 // Ogni area, a fine giro, scrive una riga nella lista `GiriEsiti` (vedi
-// src/liste-giri.js). Qui si leggono le corse più recenti e si dà, per ogni
+// src/liste-giri.js; dalla 0.67.0 nel database, `giri.Esiti`). Qui si leggono le
+// corse (dal database, dalla 0.71.1, già l'ultima di ogni giro; dalla lista le
+// più recenti) e si dà, per ogni
 // giro, l'ultima: quando ha girato, con che esito, cosa ha lasciato da fare, e
 // se è fermo o non partito da più del previsto. Solo per chi amministra l'app.
 //
