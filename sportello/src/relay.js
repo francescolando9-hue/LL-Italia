@@ -10,6 +10,7 @@
 // frammenti il corpo di una risposta grande.
 import crypto from 'node:crypto';
 import WebSocket from 'ws';
+import { creaGettone } from './gettone.js';
 
 export const LIMITE_CANALE = 60 * 1000; // il canale di controllo regge 64 kB: si resta sotto
 export const FRAMMENTO = 64 * 1024;
@@ -17,14 +18,7 @@ export const ATTESE_S = [0, 1, 2, 5, 10, 30];
 const DOMINIO = '.servicebus.windows.net';
 const CONTEMPORANEE = 4;
 
-// Il gettone di firma d'accesso (Shared Access Signature) che dà il diritto di
-// ascolto. `uri` è l'indirizzo della connessione.
-export function creaGettone({ uri, regola, chiave, ora = () => Date.now(), durataS = 3600 }) {
-  const se = Math.floor(ora() / 1000) + durataS;
-  const sr = encodeURIComponent(uri);
-  const sig = crypto.createHmac('sha256', chiave).update(`${sr}\n${se}`).digest('base64');
-  return `SharedAccessSignature sr=${sr}&sig=${encodeURIComponent(sig)}&se=${se}&skn=${encodeURIComponent(regola)}`;
-}
+export { creaGettone };
 
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 

@@ -35,6 +35,7 @@ import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
+import { creaSportello as creaSportelloFile } from './sportello.js';
 import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
 import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni } from './liste-decisioni.js';
@@ -426,6 +427,8 @@ function salVero() {
     });
     salFunzione = creaSal({
       identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '', correzioni,
+      // Dalla 0.72.0: lo sportello dei file (azione `documento`), tutto da impostazioni SPORTELLO_*.
+      sportello: creaSportelloFile(),
     });
   }
   return salFunzione;
