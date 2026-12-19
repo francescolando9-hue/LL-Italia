@@ -352,7 +352,18 @@ module.exports = {
       };
     });
     registro.controlla('«Documenti del SAL» a sinistra e «Girato a» a destra, alla stessa altezza, sotto le tabelle; niente due colonne',
-      coppie.nelleCoppie && coppie.colonne === 0 && coppie.stessaAltezza && coppie.documentiASinistra && coppie.sottoLeTabelle, JSON.stringify(coppie));
+      coppie.nelleCoppie && coppie.colonne === 0 && coppie.stessaAltezza && coppie.documentiASinistra && coppie.sottoLeTabelle
+      && coppie.larghi.every(l => l >= 520 && l <= 704), JSON.stringify(coppie));
+    // Sotto i 1328 px una colonna sola, nello stesso ordine (regola delle due colonne, punto 6).
+    await f.setViewportSize({ width: 1280, height: 864 });
+    await f.waitForTimeout(150);
+    const una = await f.evaluate(() => {
+      const doc = document.querySelector('#sal-documenti').getBoundingClientRect();
+      const giri = document.querySelector('#sal-giri').getBoundingClientRect();
+      return { stessaSinistra: Math.abs(doc.left - giri.left) <= 1, giriSotto: giri.top >= doc.bottom };
+    });
+    await f.setViewportSize({ width: 1536, height: 864 });
+    registro.controlla('a 1280 una colonna sola: «Girato a» sotto «Documenti del SAL»', una.stessaSinistra && una.giriSotto, JSON.stringify(una));
     registro.controlla('fra il titolo «Il nostro SAL» e «Cosa stai pagando» al massimo lo spazio di «Righe del SAL» più 4 px',
       coppie.spazioNostro <= coppie.spazioRighe + 4, JSON.stringify(coppie));
     await scatta('Tavola4RigheDelSal', '#sal-righe');
