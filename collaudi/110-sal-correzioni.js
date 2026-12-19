@@ -156,9 +156,9 @@ module.exports = {
     await aspettaTotale(f, '3.382,50 €');
     const r3 = await riga(f, `${CHIAVE_A}|3`);
     const vicino = await f.$eval(`tr[data-chiave-riga="${CHIAVE_A}|3"] .sal-tc-salvata`, x => x.innerText.trim()).catch(() => '');
-    registro.controlla('barra a metà: «Prossima riga da decidere», niente frase dello script; segnaposto «posizione»',
+    registro.controlla('barra a metà: «Prossima riga da decidere», niente frase dello script; la scala vuota ha il segnaposto «scala» (0.72.0)',
       Boolean(await f.$('#sal-prossima')) && !(await f.$('#sal-bozza-da-script'))
-      && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="posizione"]`, x => x.placeholder)) === 'posizione', await testo(f, '#sal-barra'));
+      && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="scala"]`, x => x.placeholder)) === 'scala', await testo(f, '#sal-barra'));
     registro.controlla('«Correzione salvata.» in alto e sulla riga, riga 3 a 362,50 € «corretta», totale 3.382,50 €',
       vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
@@ -185,7 +185,8 @@ module.exports = {
     registro.titolo('5 Una riga divisa in due');
     await f.click(`.sal-tc-dividi[data-chiave="${CHIAVE_A}|2"]`);
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=quantita]', '12');
-    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=posizione]', 'Scala A, piano 1');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=scala]', '1');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=piano]', 'P1');
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '6');
     const manca = await testo(f, '#sal-tc-somma');
     const spento = await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled);
@@ -194,7 +195,8 @@ module.exports = {
     const acceso = !(await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled));
     registro.controlla('«Le parti fanno 18 m² su 20: mancano 2 m².» spento, poi «Le parti fanno 20 m² su 20.» acceso',
       manca === 'Le parti fanno 18 m² su 20: mancano 2 m².' && spento && torna === 'Le parti fanno 20 m² su 20.' && acceso, `${manca} ${spento} | ${torna} ${acceso}`);
-    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=posizione]', 'Scala A, piano 2');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=scala]', '1');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=piano]', 'P2');
     await scatta(F, 'DividiAperto', 1536);
     await f.click('.sal-tc-modulo-dividi [type=submit]');
     await aspetta(f, k => Boolean(document.querySelector(`tr[data-chiave-riga="${k}/1"]`)), `${CHIAVE_A}|2`);
@@ -202,6 +204,9 @@ module.exports = {
     const p2 = await riga(f, `${CHIAVE_A}|2/2`);
     registro.controlla('righe 2.1 e 2.2 da 174,00 e 116,00 €, la 2 non c\'è più, totale 3.482,50 €',
       p1 && p2 && p1.importo === '174,00 €' && p2.importo === '116,00 €' && !(await f.$(`tr[data-chiave-riga="${CHIAVE_A}|2"]`)) && (await totale(f)) === '3.482,50 €', `${JSON.stringify([p1, p2])} ${await totale(f)}`);
+    // Dalla 0.72.0 le parti portano scala e piano nelle loro colonne.
+    const codiciParti = await f.$$eval('tr.sal-tc-riga', x => x.filter(r => /\/[12]$/.test(r.dataset.chiaveRiga)).map(r => ['scala', 'piano'].map(c => r.querySelector(`[data-campo="${c}"]`).value).join('·')));
+    registro.controlla('le parti hanno Scala e Piano nelle colonne: 1·P1 e 1·P2', codiciParti.join(',') === '1·P1,1·P2', codiciParti.join(','));
 
     registro.titolo('6 Una riga tolta');
     await f.click(`.sal-tc-togli[data-chiave="${CHIAVE_A}|6"]`);
