@@ -6,6 +6,9 @@
 //     e con gli stessi «da guardare» (3): la lettura è identica alla lista;
 //   - 1.200 corse: si leggono 1.000, `troncato` vero, UNA sola query di corse + una
 //     delle colonne (2 richieste), e il TOP chiesto è 1.001;
+//     [SUPERATO dalla 0.71.1: il database dà l'ultima corsa di ogni giro; 1.200 corse di
+//     40 giri sono 40 righe, `troncato` falso, TOP (501); 520 giri sono 500 e `troncato`;
+//     un giro raro sepolto da 1.500 corse di un altro resta; vedi i collaudi sotto]
 //   - una colonna mancante: 502 campi_mancanti con l'elenco; database che non risponde
 //     (rete, token, client assente): 503 dato_non_disponibile, non un errore, e il
 //     messaggio dell'errore non esce nella risposta;
@@ -17,7 +20,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  creaDatabaseGiri, creaArchivioGiri, archivioGiriDa, creaListeGiri, causaErroreGiri, CAMPI_GIRI, MASSIMO_CORSE, TABELLA_ESITI,
+  creaDatabaseGiri, creaArchivioGiri, archivioGiriDa, creaListeGiri, causaErroreGiri, CAMPI_GIRI, MASSIMO_CORSE, MASSIMO_GIRI, TABELLA_ESITI,
 } from '../src/liste-giri.js';
 import { creaGiri } from '../src/giri.js';
 import { creaAccessoSql, tokenDatabase } from '../src/dati-sql.js';
@@ -49,12 +52,41 @@ test('dal database escono gli stessi giri della lista, nello stesso ordine', asy
   assert.equal(fatture.daFare, '');
 });
 
-test('verifica: nome della tabella e numero di corse', async () => {
+// Dalla 0.71.1 `corse` conta le righe lette: dal database una per giro (7 corse, 6 giri).
+test('verifica: nome della tabella e numero di righe lette (una per giro)', async () => {
   const r = await funzione(creaDatabaseGiri({ interroga: creaDatabaseFinto().interroga }))('verifica');
-  assert.deepEqual([r.stato, r.corpo.lista, r.corpo.corse, r.corpo.modalita], [200, TABELLA_ESITI, 7, 'database']);
+  assert.deepEqual([r.stato, r.corpo.lista, r.corpo.corse, r.corpo.modalita], [200, TABELLA_ESITI, 6, 'database']);
 });
 
-test('molte corse: al massimo 1.000, troncato, due richieste', async () => {
+// Difetto del 19/12 (0.71.1): si leggevano le ultime 1.000 corse di TUTTI i giri e poi
+// l'ultima per giro, quindi un giro raro, sepolto dalle corse di uno frequente, spariva
+// dall'hub. PREVISIONE: 1.500 corse orarie di un giro frequente, tutte più recenti
+// dell'unica corsa (di due mesi fa) di un giro raro → 2 giri, il raro con la sua corsa,
+// `troncato` falso. Col codice della 0.71.0 il giro raro manca (visto rosso).
+test('un giro raro sepolto da molte corse di un altro giro resta nell’hub', async () => {
+  const base = corseDiProva()[0];
+  const frequente = Array.from({ length: 1500 }, (_, i) => ({
+    ...base, ID: i + 2, Area: 'Foto', Giro: 'Archiviatore di prova', Esito: 'Ok', CadenzaOre: 1,
+    Inizio: new Date(ORA_COLLAUDO - i * 3600000).toISOString(), Fine: new Date(ORA_COLLAUDO - i * 3600000 + 60000).toISOString(),
+  }));
+  const raro = {
+    ...base, ID: 1, Area: 'Prova', Giro: 'Giro raro di prova', Esito: 'Ok', CadenzaOre: 8760, DaFare: '',
+    Inizio: new Date(ORA_COLLAUDO - 61 * 86400000).toISOString(), Fine: new Date(ORA_COLLAUDO - 61 * 86400000 + 60000).toISOString(),
+  };
+  const db = creaDatabaseFinto({ righe: [...frequente, raro] });
+  const r = await funzione(creaDatabaseGiri({ interroga: db.interroga }))('stato');
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.giri.map(g => `${g.area}|${g.giro}`).sort(), ['Foto|Archiviatore di prova', 'Prova|Giro raro di prova']);
+  const g = r.corpo.giri.find(x => x.giro === 'Giro raro di prova');
+  assert.equal(g.inizio, raro.Inizio);
+  assert.equal(g.nonPartito, false);
+  assert.equal(r.corpo.giri.find(x => x.area === 'Foto').inizio, frequente[0].Inizio);
+  assert.equal(r.corpo.troncato, false);
+});
+
+// Dalla 0.71.1: 1.200 corse di 40 giri non sono più «troncato» (si leggono 40 righe, una
+// per giro, con una sola query di corse); `troncato` vuol dire più di MASSIMO_GIRI giri.
+test('molte corse: una riga per giro, non troncato, due richieste', async () => {
   const base = corseDiProva()[0];
   const righe = Array.from({ length: 1200 }, (_, i) => ({
     ...base, ID: i + 1, Giro: `Giro ${i % 40}`, Inizio: new Date(ORA_COLLAUDO - i * 60000).toISOString(),
@@ -63,10 +95,51 @@ test('molte corse: al massimo 1.000, troncato, due richieste', async () => {
   const r = await funzione(creaDatabaseGiri({ interroga: db.interroga }))('stato');
   assert.equal(r.stato, 200);
   assert.equal(r.corpo.giri.length, 40);
-  assert.equal(r.corpo.troncato, true);
+  assert.equal(r.corpo.troncato, false);
   assert.equal(db.stato.richieste.length, 2);
-  assert.ok(db.stato.richieste[1].testo.includes(`TOP ${MASSIMO_CORSE + 1} `));
-  assert.ok(db.stato.richieste[1].testo.includes('FROM giri.Esiti'));
+  const q = db.stato.richieste[1].testo;
+  assert.ok(q.includes(`TOP (${MASSIMO_GIRI + 1}) `), q);
+  assert.ok(q.includes('ROW_NUMBER() OVER (PARTITION BY Area, Giro ORDER BY Inizio DESC, ID DESC)'), q);
+  assert.ok(q.includes('FROM giri.Esiti WHERE Inizio IS NOT NULL'), q);
+  assert.ok(q.includes('WHERE u.n = 1 ORDER BY e.Inizio DESC, e.ID DESC'), q);
+  assert.equal(MASSIMO_CORSE, 1000, 'la lista resta a 1.000 corse');
+  // Una sola istruzione di lettura: niente punto e virgola, niente scritture.
+  assert.ok(!/;|\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(q), q);
+  // Ogni giro ha la sua corsa più recente.
+  const giro0 = r.corpo.giri.find(g => g.giro === 'Giro 0');
+  assert.equal(giro0.inizio, new Date(ORA_COLLAUDO).toISOString());
+});
+
+test('più di MASSIMO_GIRI giri: se ne leggono MASSIMO_GIRI e «troncato»', async () => {
+  const base = corseDiProva()[0];
+  const righe = Array.from({ length: MASSIMO_GIRI + 20 }, (_, i) => ({
+    ...base, ID: i + 1, Giro: `Giro ${i}`, Inizio: new Date(ORA_COLLAUDO - i * 60000).toISOString(),
+  }));
+  const r = await funzione(creaDatabaseGiri({ interroga: creaDatabaseFinto({ righe }).interroga }))('stato');
+  assert.equal(r.stato, 200);
+  assert.equal(r.corpo.giri.length, MASSIMO_GIRI);
+  assert.equal(r.corpo.troncato, true);
+  const esatti = Array.from({ length: MASSIMO_GIRI }, (_, i) => ({
+    ...base, ID: i + 1, Giro: `Giro ${i}`, Inizio: new Date(ORA_COLLAUDO - i * 60000).toISOString(),
+  }));
+  const s = await funzione(creaDatabaseGiri({ interroga: creaDatabaseFinto({ righe: esatti }).interroga }))('stato');
+  assert.deepEqual([s.corpo.giri.length, s.corpo.troncato], [MASSIMO_GIRI, false]);
+});
+
+test('ultima corsa per giro: nomi che differiscono per maiuscole o spazi sono lo stesso giro; corse senza inizio escluse', async () => {
+  const base = corseDiProva()[0];
+  const ora = k => new Date(ORA_COLLAUDO - k * 3600000).toISOString();
+  const righe = [
+    { ...base, ID: 1, Area: 'Prova', Giro: 'Giro  doppio', Inizio: ora(1), Esito: 'Ok' },
+    { ...base, ID: 2, Area: 'prova', Giro: 'giro doppio ', Inizio: ora(3), Esito: 'Fermo' },
+    { ...base, ID: 3, Area: 'Prova', Giro: 'Giro doppio', Inizio: ora(2), Esito: 'Con avvisi' },
+    { ...base, ID: 4, Area: 'Prova', Giro: 'Senza inizio', Inizio: null, Esito: 'Fermo' },
+  ];
+  const r = await funzione(creaDatabaseGiri({ interroga: creaDatabaseFinto({ righe }).interroga }))('stato');
+  assert.equal(r.stato, 200);
+  // Il database ne dà due (spazi doppi diversi per la collation), giri.js li unisce: resta la più recente.
+  assert.equal(r.corpo.giri.length, 1, JSON.stringify(r.corpo.giri));
+  assert.deepEqual([r.corpo.giri[0].inizio, r.corpo.giri[0].esito], [ora(1), 'Ok']);
 });
 
 test('colonna mancante: 502 campi_mancanti', async () => {
