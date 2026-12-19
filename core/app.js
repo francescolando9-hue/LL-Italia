@@ -26,6 +26,8 @@ import moduloStatoFatture from '../modules/stato-fatture/index.js';
 import moduloMagazzino from '../modules/magazzino/index.js';
 import moduloSal from '../modules/sal/index.js';
 import moduloDecisioni from '../modules/decisioni/index.js';
+import moduloGiroFatture from '../modules/giro-fatture/index.js';
+import moduloDaPagare from '../modules/giro-fatture/da-pagare.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
@@ -35,7 +37,8 @@ import moduloDecisioni from '../modules/decisioni/index.js';
 // Stato fatture (P4, Francesco 08/12/2026).
 // Le Decisioni (dalla 0.64.0) per prime: il loro riquadro sta in testa alla Home
 // da PC, sopra «Segnalazioni che toccano a te» (Designer, 09/12/2026, §1).
-const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal];
+// Il Giro fatture e «Da pagare» (dalla 0.71.0) in fondo: li ha chi li ha nel gestionale.
+const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal, moduloGiroFatture, moduloDaPagare];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {

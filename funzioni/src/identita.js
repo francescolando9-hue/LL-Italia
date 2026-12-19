@@ -42,7 +42,7 @@ export const VERSIONE_FIRMA_STATO_FATTURE = 'llitalia-stato-fatture-1';
 // non lo accende; chi amministra lo ha a livello Supervisiona (scelta 4 del §9 B).
 // decisioni (dalla 0.66.7, Francesco 15/12/2026): data persona per persona
 // nel gestionale; spenta per tutti finché Francesco non la dà.
-export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino', 'sal', 'decisioni'];
+export const MODULI = ['bolle', 'foto', 'segnalazioni', 'stato-fatture', 'validazione-fatture', 'magazzino', 'sal', 'decisioni', 'giro-fatture', 'da-pagare'];
 // firma: firma bolle e foto; apre: apre segnalazioni; riceve: gli si passa una
 // segnalazione; coordina: riapre; todo: riceve il to do; amministra: gestionale.
 export const RUOLI = ['firma', 'apre', 'riceve', 'coordina', 'todo', 'amministra'];

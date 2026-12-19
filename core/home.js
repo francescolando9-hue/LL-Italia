@@ -61,7 +61,8 @@ export const AREE = [
   { id: 'decisioni', nome: 'Decisioni', colore: 'neutro', moduli: ['decisioni'] },
   { id: 'sal', nome: 'SAL', colore: 'c4', moduli: ['sal'] },
   { id: 'segnalazioni', nome: 'Segnalazioni', colore: 'c3', moduli: ['segnalazioni'] },
-  { id: 'fatture', nome: 'Fatture', colore: 'c2', moduli: ['stato-fatture'] },
+  // Dalla 0.71.0 anche il Giro fatture e «Da pagare».
+  { id: 'fatture', nome: 'Fatture', colore: 'c2', moduli: ['stato-fatture', 'giro-fatture', 'da-pagare'] },
   { id: 'giri', nome: 'Giri', colore: 'c1', moduli: ['giri'] },
   { id: 'magazzino', nome: 'Magazzino', colore: 'c5', moduli: ['magazzino'] },
 ];
@@ -85,6 +86,8 @@ const FRASI_PARTI = {
   // «Da verificare» ovunque (Francesco, 10/12/2026); dalla 0.65.1 anche qui.
   'fatture-da-validare': n => `${n} da verificare`,
   'fatture-girate': n => `${n} ${pl(n, 'girata', 'girate')} da te`,
+  'gf-home': n => `${n} nel giro da fare`,
+  'dp-home': n => `${n} da pagare`,
 };
 function numeroDellaParte(parte) {
   if (parte.dataset.numero) return Number(parte.dataset.numero);

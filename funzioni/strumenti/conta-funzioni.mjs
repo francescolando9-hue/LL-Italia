@@ -3,7 +3,7 @@
 // flusso di GitHub `funzioni-linux.yml`, su Linux, dopo aver preparato il
 // pacchetto come PacchettoFunzioni.ps1; si lancia anche a mano.
 //
-//   node funzioni/strumenti/conta-funzioni.mjs <cartella> --attese 11 [--serve-vero]
+//   node funzioni/strumenti/conta-funzioni.mjs <cartella> --attese 12 [--serve-vero]
 //
 // 1. Se nella cartella c'è il vero `@azure/functions` (node_modules del
 //    pacchetto), lo carica e controlla che src/trasferito.js riesca ad avvolgere

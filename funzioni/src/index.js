@@ -42,6 +42,8 @@ import { creaGiri } from './giri.js';
 import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
 import { creaArchivioCorrezioni, creaDatabaseCorrezioni, IMPOSTAZIONE_CORREZIONI } from './correzioni-sal.js';
+import { creaArchivioGiroFatture } from './archivio-giro-fatture.js';
+import { creaGiroFatture } from './giro-fatture.js';
 import { conTrasferimento } from './trasferito.js';
 conTrasferimento(app); // dalla 0.70.0: con TRASFERITO_A ogni funzione risponde 410 (src/trasferito.js)
 
@@ -518,6 +520,56 @@ app.http('decisioni', {
     } catch (e) {
       contesto.error(`decisioni avvio: ${e && e.message}`);
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Giro di codifica e autorizzazione delle fatture, e «Da pagare» (dalla 0.71.0) ---
+// Decisioni di Francesco del 17/12/2026 22:1x: la decisione nasce nell'app e il giro
+// delle Fatture la registra (schema `fatture` di LLItaliaDati, src/archivio-giro-fatture.js,
+// ruolo fatture_app: legge, e scrive solo le decisioni e le richieste); autorizza solo
+// chi ha Supervisiona; la contabilità vede solo «Da pagare». Le copie leggibili dalla
+// raccolta CopieLeggibiliFatture, come lo Stato fatture. Le tabelle le crea il giro delle
+// Fatture: finché non ci sono, `conta` risponde senza e il resto dice `tabella_non_trovata`.
+let giroFattureFunzione = null;
+function giroFattureVero() {
+  if (!giroFattureFunzione) {
+    const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
+    const archivio = creaArchivioGiroFatture({
+      interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }),
+    });
+    const copie = sito ? creaLettoreCopie({ sito, chiama: leggiFileSharePoint(sito) }) : null;
+    // Le notifiche (chiusura del giro) con il registro della funzione.
+    const notifiche = { avvisa: (nome, m) => notificheVere((passo, e) => console.error(`giro-fatture ${passo}: ${e && e.message}`)).avvisa(nome, m) };
+    giroFattureFunzione = creaGiroFatture({ identita: identitaVera(), archivio, copie, notifiche, token: process.env.TOKEN_SEGNALAZIONI });
+  }
+  return giroFattureFunzione;
+}
+
+app.http('giro-fatture', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'giro-fatture',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    let esito;
+    try {
+      esito = await giroFattureVero().gestisci(dati, {
+        registra: (passo, e) => contesto.error(`giro-fatture ${passo}: ${e && e.message}`),
+        // Chi ha letto o deciso (numeri e id, mai fornitori né importi).
+        accesso: testo => contesto.log(`giro-fatture ${testo}`),
+      });
+    } catch (e) {
+      contesto.error(`giro-fatture avvio: ${e && e.message}`);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    if (esito.binario) {
+      return {
+        status: esito.stato,
+        body: esito.binario,
+        headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' },
+      };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
   },

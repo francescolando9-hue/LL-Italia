@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.70.1';
+const VERSIONE = '0.71.0';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -140,6 +140,11 @@ const RISORSE = [
   './modules/decisioni/index.js',
   './modules/decisioni/servizio.js',
   './modules/decisioni/decisioni.css',
+  // Dalla 0.71.0 il Giro fatture e «Da pagare».
+  './modules/giro-fatture/index.js',
+  './modules/giro-fatture/da-pagare.js',
+  './modules/giro-fatture/servizio.js',
+  './modules/giro-fatture/giro-fatture.css',
   './core/giri.js',
   './core/fasi-urbanizzazioni.js',
   './icons/icon-192.png',
@@ -190,7 +195,8 @@ self.addEventListener('activate', evento => {
 // { titolo: 'COMMESSA · titolo', testo: 'Tocca a te', url: '#/segnalazioni/scheda?id=…', tag }.
 // Un messaggio che non si legge mostra lo stesso una notifica generica: su
 // Chrome una spinta senza notifica a video la mostra comunque il browser.
-const URL_AMMESSO = /^#\/segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}$/;
+// Dalla 0.71.0 anche «Da pagare» (la notifica della chiusura del giro).
+const URL_AMMESSO = /^#\/(segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}|da-pagare)$/;
 
 self.addEventListener('push', evento => {
   let m = {};
@@ -246,6 +252,8 @@ self.addEventListener('fetch', evento => {
   if (new URL(request.url).pathname.endsWith('/api/sal')) return;
   // Le Decisioni (dalla 0.64.0) uguale: sono di chi decide, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/decisioni')) return;
+  // Il Giro fatture (dalla 0.71.0) uguale: fornitori e importi, niente copie.
+  if (new URL(request.url).pathname.endsWith('/api/giro-fatture')) return;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (new URL(request.url).pathname.includes(PERCORSO_HEIC)) {

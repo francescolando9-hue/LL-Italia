@@ -1,0 +1,617 @@
+// Il giro di codifica e autorizzazione delle fatture (dalla 0.71.0; decisioni di Francesco del
+// 17/12/2026 22:1x). Dispositivi finti con chiavi P-256 generate qui; persone, dispositivi e
+// nonce in memoria; archivio finto con DATI INVENTATI (collaudi/archivio-giro-fatture-finto.js).
+//
+// PREVISIONE, scritta prima di girarlo, ricavata a mano dal giro inventato (60 fatture; righe
+// 1 + i%7 = 234; famiglie per i%7: A, B, C, B, D, A, nessuna):
+//   - blocchi: AAutomatica 9, APreautorizzata 8, ProposteUnivoche 13, PreautorizzateBCD 14,
+//     Eccezioni 4, SenzaProposta 4, SenzaFamiglia 8 (in blocco 8 + 13 + 14 = 35);
+//   - Francesco (Supervisiona): 60 fatture, da fare 51, autorizzate 9 (le automatiche); le prime
+//     sei in ordine d'arrivo sono i0, i1, i2, i3, i5, i4 (la 4 e la 5 arrivano nello stesso minuto
+//     e la 5 ha il nome del file che viene prima);
+//   - chi ha solo «Da pagare», chi non ha i moduli, l'amministratore senza moduli: il giro è
+//     403 `modulo_spento`; un dispositivo non registrato 403;
+//   - scelte: 5 fasi, 21 lavorazioni;
+//   - i2 (3 righe, proposte complete) autorizzata senza codifica: 409 `codifica_incompleta`;
+//     con la codifica proposta: 4 eventi (3 Codifica Confermata + 1 Autorizzazione); la stessa
+//     azione di nuovo: 0 scritti, `gia`;
+//   - chi codifica (Lavora) su i6 (7 righe, senza proposta) «a tutta la fattura»: 1 evento,
+//     NumeroLinea 0, Origine Scritta, Importo = imponibile; la fattura è codificata e resta da
+//     fare; se prova ad autorizzare: 403 `non_autorizza`;
+//   - NonAutorizzata senza motivo 400 `motivo_obbligatorio`; Rinviata senza nota 400
+//     `nota_obbligatoria`; lavorazione di un'altra fase 400 `codifica_non_valida`; commessa
+//     «x» 400 `commessa_non_valida`; «ZZZ9» (fuori elenco e non proposta, 18/12/2026) 400
+//     `commessa_non_trovata`; `scelte` dà anche le commesse; riga 99 400 `riga_non_valida`;
+//   - blocco su tutte le 60: fatte 33 (35 meno i2 e i4, già decise), saltate 27 (25 fuori dai
+//     blocchi ammessi, 2 già decise);
+//   - «Da pagare» prima della registrazione: 9 (le automatiche), 34 in registrazione; dopo: 43;
+//     un evento rifiutato dal giro toglie la codifica a i6 e la mostra «rifiutata» col motivo;
+//   - ChiudiGiro: una richiesta, una notifica a chi ha «Da pagare»; di nuovo: 409
+//     `richiesta_in_corso`; da chi codifica: 403; chiuso il giro, decidi: 409 `giro_chiuso`;
+//   - copia: chi ha solo «Da pagare» legge una fattura da pagare e non un'altra (404); senza
+//     collegamento: 404 `copia_assente`;
+//   - guasti: tabella che non c'è → conta ok senza tabelle, giro 502 `tabella_non_trovata`;
+//     permesso negato → `lettura_negata` / `scrittura_negata`;
+//   - le colonne dell'archivio sono quelle del file SQL; l'archivio vero fa UNA interrogazione
+//     per azione e divide le righe per `Insieme`; 150 eventi vanno in 2 scritture.
+// Dalla 0.71.0 (schema `fatture` delle Fatture, 18/12/2026), PREVISIONE scritta prima:
+//   - l'archivio legge solo viste e GiriCodifica concesse a fatture_app nel file delle Fatture
+//     (7 oggetti, tutti nei GRANT SELECT), scrive solo con le 2 procedure (nei GRANT EXECUTE),
+//     nessun INSERT, UPDATE o DELETE nei suoi testi; le colonne lette stanno nelle viste; i
+//     parametri scritti sono esattamente quelli delle procedure (17 e 5);
+//   - le commesse vengono da fatture.VistaCommesse con SceltaInCodifica = 1, in un punto solo
+//     (VISTA_COMMESSE); nel finto 8 cantieri + UFF + 3 inventate = 12, SNZ (altro nome) no;
+//   - SNZ scritta a mano: 400 `commessa_non_trovata`; MNG (un cantiere): 200;
+//   - un rifiuto della procedura all'atto di scrivere: 52003 → 409 `giro_chiuso`, 52006 → 400
+//     `commessa_non_trovata`, 52099 → 502 `scrittura_rifiutata`;
+//   - 150 eventi: 2 interrogazioni con 100 e 50 EXEC, scritte = quanto dicono i due esiti;
+//   - la copia del file SQL nel repository è uguale all'originale delle Fatture (se L: c'è).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../src/identita.js';
+import { creaAccesso } from '../src/accesso.js';
+import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
+import { creaLettoreCopie } from '../src/copia-fattura.js';
+import {
+  creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE,
+} from '../src/giro-fatture.js';
+import * as archivioVero from '../src/archivio-giro-fatture.js';
+import {
+  creaArchivioGiroFatture, COLONNE, SCRITTE, EVENTI_PER_SCRITTURA, VISTE, VISTA_COMMESSE, PROCEDURE,
+} from '../src/archivio-giro-fatture.js';
+import {
+  creaArchivioGiroFattureFinto, giroInventato, colonneDelFileSql, colonneDellaVista, parametriDellaProcedura, concessiA, SCELTE_FINTE, FILE_SQL,
+} from './archivio-giro-fatture-finto.js';
+import fs from 'node:fs';
+import { CANTIERI } from '../../core/cantieri.js';
+
+const TOKEN = 'LLI-SEGN-collaudo-0690';
+const orologio = Date.UTC(2026, 11, 17, 15, 0, 0);
+const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
+
+function nuovoDispositivo(id) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+  return { id, privateKey, spki, impronta: improntaDi(spki) };
+}
+function richiesta(dev, azione, parametri = {}) {
+  const d = { token: TOKEN, azione, impronta: dev.impronta, istante: orologio, nonce: crypto.randomBytes(16).toString('base64url'), parametri };
+  d.firma = crypto.sign('sha256', Buffer.from(testoDaFirmare(d), 'utf8'), { key: dev.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  if (azione === 'chiedi') d.chiavePubblica = dev.spki;
+  return d;
+}
+const uuid = () => crypto.randomUUID();
+
+const PERSONE = [
+  { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
+  { nome: 'Persona Autorizza', ufficio: '', tipo: 'persona', moduli: ['giro-fatture'], ruoli: [], scriviLivelli: true, livelli: { 'giro-fatture': 'supervisiona' }, caselle: [] },
+  { nome: 'Persona Codifica', ufficio: '', tipo: 'persona', moduli: ['giro-fatture'], ruoli: [] },
+  { nome: 'Persona Contabilita', ufficio: '', tipo: 'persona', moduli: ['da-pagare'], ruoli: [] },
+  { nome: 'Persona Altra', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
+];
+
+async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => orologio }) } = {}) {
+  const dispositivi = creaTelefoniInMemoria();
+  const F = nuovoDispositivo('F');
+  await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
+  const identita = creaIdentita({
+    dispositivi, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
+    nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
+  });
+  const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
+  const avvisi = [];
+  const notifiche = { avvisa: async (nome, m) => { avvisi.push({ nome, m }); return { mandate: 1 }; } };
+  const copie = creaLettoreCopie({ sito: SITO, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) });
+  const registro = [];
+  const giro = creaGiroFatture({ identita, archivio, copie, notifiche, token: TOKEN, ora: () => orologio });
+  const chiedi = (dev, azione, parametri) => giro.gestisci(richiesta(dev, azione, parametri), { registra: (p, e) => registro.push(`${p}: ${e && e.message}`) });
+  const registra = async (dev, persona) => {
+    const c = await accesso.gestisci(richiesta(dev, 'chiedi', { nome: `PC ${dev.id}`, tipo: 'pc', idDispositivo: `disp-${dev.id}-0001` }));
+    assert.equal(c.corpo.esito, 'in_attesa', JSON.stringify(c.corpo));
+    const a = await accesso.gestisci(richiesta(F, 'abilita', { dispositivo: dev.impronta, codice: c.corpo.codice, persona }));
+    assert.equal(a.corpo.esito, 'ok', JSON.stringify(a.corpo));
+  };
+  const AM = nuovoDispositivo('AM'); await registra(AM, 'amministratore-di-prova');
+  const FR = nuovoDispositivo('FR'); await registra(FR, 'persona-autorizza');
+  const CO = nuovoDispositivo('CO'); await registra(CO, 'persona-codifica');
+  const RB = nuovoDispositivo('RB'); await registra(RB, 'persona-contabilita');
+  const AL = nuovoDispositivo('AL'); await registra(AL, 'persona-altra');
+  const NR = nuovoDispositivo('NR');
+  return { chiedi, archivio, avvisi, registro, AM, FR, CO, RB, AL, NR };
+}
+
+const DATI = giroInventato();
+// L'originale dello schema delle Fatture, sul server (solo dalla sede).
+const ORIGINALE_SQL = 'L:/123/Claude/Progetti/Fatture/04Script/Database/FattureDatabase.sql';
+const chiaveDi = i => DATI.coda[i].Chiave;
+const righeDi = i => DATI.righe.filter(r => r.Chiave === chiaveDi(i));
+const propostaDi = r => ({ numeroLinea: r.NumeroLinea, commessa: r.Commessa, fase: r.Fase, attivita: r.Attivita, lavorazione: r.Lavorazione });
+
+test('i dati inventati sono quelli della previsione', () => {
+  assert.equal(DATI.coda.length, 60);
+  assert.equal(DATI.righe.length, 234);
+  const conta = b => DATI.coda.filter(c => c.Blocco === b).length;
+  assert.deepEqual(
+    ['AAutomatica', 'APreautorizzata', 'ProposteUnivoche', 'PreautorizzateBCD', 'Eccezioni', 'SenzaProposta', 'SenzaFamiglia'].map(conta),
+    [9, 8, 13, 14, 4, 4, 8],
+  );
+  assert.equal(DATI.coda.filter(c => BLOCCHI_IN_BLOCCO.includes(c.Blocco)).length, 35);
+});
+
+test('il giro: chi lo vede, ordine di arrivo e numeri', async () => {
+  const a = await ambiente();
+  const r = await a.chiedi(a.FR, 'giro');
+  assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.fatture.length, 60);
+  assert.deepEqual(r.corpo.fatture.slice(0, 6).map(f => f.chiave), [0, 1, 2, 3, 5, 4].map(chiaveDi));
+  assert.equal(r.corpo.numeri.daFare, 51);
+  assert.equal(r.corpo.numeri.autorizzate, 9);
+  assert.equal(r.corpo.autorizza, true);
+  assert.equal(r.corpo.giro.aperto, true);
+  assert.equal(r.corpo.perSocieta.length, 3);
+  // Chi codifica vede il giro ma non autorizza.
+  const c = await a.chiedi(a.CO, 'giro');
+  assert.equal(c.stato, 200);
+  assert.equal(c.corpo.autorizza, false);
+  for (const dev of [a.RB, a.AL, a.AM]) {
+    const x = await a.chiedi(dev, 'giro');
+    assert.equal(x.stato, 403, dev.id);
+    assert.equal(x.corpo.esito, 'modulo_spento', dev.id);
+  }
+  const nr = await a.chiedi(a.NR, 'giro');
+  assert.equal(nr.stato >= 400 && nr.stato < 500, true);
+  assert.equal(AZIONI_GIRO_FATTURE.length, 9);
+});
+
+test('scelte e scheda', async () => {
+  const a = await ambiente();
+  const s = await a.chiedi(a.FR, 'scelte');
+  // Cinque fasi di cantiere più gen e tec, le fasi di UFF (dal 18/12/2026), e le tre fasi di
+  // cantiere senza attività: Acquisto terreno, Extra, Marketing (dal 18/12/2026 13:11), e cespiti,
+  // fase di ambito generale come gen e tec (dal 18/12/2026 15:18).
+  assert.equal(s.corpo.fasi.length, 11);
+  // Le fasi di ambito generale, le sole di UFF, arrivano con le scelte (lette dal master).
+  assert.deepEqual(s.corpo.fasiGenerali, ['gen', 'tec', 'cespiti']);
+  assert.equal(s.corpo.lavorazioni.length, 21);
+  // Dal 18/12/2026 (Responsabile App): l'elenco delle commesse col quale si controlla un codice scritto a mano.
+  assert.ok(Array.isArray(s.corpo.commesse) && s.corpo.commesse.includes('CED') && !s.corpo.commesse.includes('ZZZ9'), JSON.stringify(s.corpo.commesse));
+  // Dalla 0.71.0: quelle della vista che si scelgono (SNZ è un altro nome di SNZ2.1: non si sceglie).
+  assert.equal(s.corpo.commesse.length, CANTIERI.length + 4, JSON.stringify(s.corpo.commesse));
+  assert.ok(!s.corpo.commesse.includes('SNZ') && s.corpo.commesse.includes('SNZ2.1') && s.corpo.commesse.includes('UFF'), JSON.stringify(s.corpo.commesse));
+  const sc = await a.chiedi(a.FR, 'scheda', { chiave: chiaveDi(2) });
+  assert.equal(sc.stato, 200, JSON.stringify(sc.corpo));
+  assert.equal(sc.corpo.righe.length, 3);
+  assert.ok(sc.corpo.righe.every(r => r.proposta.lavorazione && r.codifica === null));
+  const no = await a.chiedi(a.FR, 'scheda', { chiave: 'IT00000000099|TD01|2026|1/2026' });
+  assert.equal(no.corpo.esito, 'fattura_non_trovata');
+});
+
+test('codifica e autorizzazione di una fattura', async () => {
+  const a = await ambiente();
+  const k2 = chiaveDi(2);
+  const senza = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k2, decisione: 'Autorizzata' });
+  assert.equal(senza.stato, 409);
+  assert.equal(senza.corpo.esito, 'codifica_incompleta');
+  const id = uuid();
+  const par = { idEvento: id, chiave: k2, codifica: righeDi(2).map(propostaDi), decisione: 'Autorizzata' };
+  const ok = await a.chiedi(a.FR, 'decidi', par);
+  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  assert.equal(ok.corpo.scritte, 4);
+  const ev = a.archivio.stato.decisioni.filter(d => d.Chiave === k2);
+  assert.deepEqual(ev.map(d => d.Tipo).sort(), ['Autorizzazione', 'Codifica', 'Codifica', 'Codifica']);
+  assert.ok(ev.filter(d => d.Tipo === 'Codifica').every(d => d.Origine === 'Confermata'));
+  assert.equal(ok.corpo.fattura.decisione, 'Autorizzata');
+  assert.equal(ok.corpo.fattura.registrazione, 'in-registrazione');
+  const di = await a.chiedi(a.FR, 'decidi', par);
+  assert.equal(di.corpo.scritte, 0);
+  assert.equal(di.corpo.gia, true);
+  assert.equal(a.archivio.stato.decisioni.length, 4);
+
+  // Chi codifica: tutta la fattura, senza proposta.
+  const k6 = chiaveDi(6);
+  const r1 = righeDi(6)[0];
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  const cod = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k6, codifica: [{ numeroLinea: 0, commessa: 'CED', fase: lav.fase, attivita: lav.attivita, lavorazione: lav.codice }] });
+  assert.equal(cod.stato, 200, JSON.stringify(cod.corpo));
+  assert.equal(cod.corpo.scritte, 1);
+  const e6 = a.archivio.stato.decisioni.find(d => d.Chiave === k6);
+  assert.equal(e6.NumeroLinea, 0);
+  assert.equal(e6.Origine, 'Scritta');
+  assert.equal(e6.Importo, DATI.coda[6].Imponibile);
+  assert.equal(cod.corpo.fattura.codificata, true);
+  assert.equal(cod.corpo.fattura.daFare, true);
+  assert.ok(r1);
+  const vieta = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k6, decisione: 'Autorizzata' });
+  assert.equal(vieta.stato, 403);
+  assert.equal(vieta.corpo.esito, 'non_autorizza');
+});
+
+test('le regole della decisione e della codifica', async () => {
+  const a = await ambiente();
+  const k4 = chiaveDi(4);
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k4, decisione: 'NonAutorizzata' })).corpo.esito, 'motivo_obbligatorio');
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k4, decisione: 'Rinviata' })).corpo.esito, 'nota_obbligatoria');
+  const no = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k4, decisione: 'NonAutorizzata', motivo: 'Già pagata' });
+  assert.equal(no.stato, 200, JSON.stringify(no.corpo));
+  assert.equal(no.corpo.fattura.decisione, 'NonAutorizzata');
+  const rin = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'La vediamo la settimana prossima' });
+  assert.equal(rin.corpo.fattura.decisione, 'Rinviata');
+  const r = righeDi(2)[0];
+  const altra = SCELTE_FINTE.lavorazioni.find(l => l.fase !== r.Fase);
+  const sbagliata = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), lavorazione: altra.codice }] });
+  assert.equal(sbagliata.corpo.esito, 'codifica_non_valida');
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'x' }] })).corpo.esito, 'commessa_non_valida');
+  // Un codice ben scritto ma che non è fra le commesse del gruppo né proposto per la fattura.
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'ZZZ9' }] })).corpo.esito, 'commessa_non_trovata');
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), numeroLinea: 99 }] })).corpo.esito, 'riga_non_valida');
+  // Dalla 0.71.0: un altro nome (SNZ) non si sceglie; un cantiere dell'elenco sì.
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'SNZ' }] })).corpo.esito, 'commessa_non_trovata');
+  const mng = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [{ ...propostaDi(r), commessa: 'MNG' }] });
+  assert.equal(mng.stato, 200, JSON.stringify(mng.corpo));
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: 'non-un-id', chiave: chiaveDi(2), decisione: 'Rinviata', nota: 'x' })).corpo.campo, 'idEvento');
+});
+
+// Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa». La lavorazione è obbligatoria
+// su ogni riga di una commessa di cantiere; le spese generali UFF hanno solo la fase (gen o tec),
+// senza attività né lavorazione (skill, codifica-costi.md). Procedura e vincolo del database sono
+// delle Fatture: finché non cambiano, una codifica UFF passa la funzione e si ferma su 52007.
+// PREVISIONE sul codice di prima (1fdbd8c): rossi la codifica UFF scritta (la funzione la rifiuta
+// da sé, senza arrivare alla procedura) e la fattura UFF nella conferma in blocco (saltata).
+test('UFF senza attività né lavorazione; sui cantieri la lavorazione resta obbligatoria', async () => {
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  const uff = (fase, altro = {}) => ({ numeroLinea: 0, commessa: 'UFF', fase, attivita: '', lavorazione: '', ...altro });
+  const k2 = chiaveDi(2);
+
+  // Lo schema in esercizio su LLItaliaDati dal 18/12/2026 16:1x (ritorno delle Fatture delle 16:17):
+  // il finto lo simula sempre.
+  const a = await ambiente();
+  const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [uff('gen')] });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  const e2 = a.archivio.stato.decisioni.find(d => d.Chiave === k2);
+  assert.deepEqual([e2.Commessa, e2.Fase, e2.Attivita, e2.Lavorazione], ['UFF', 'gen', null, null]);
+  const k6 = chiaveDi(6);
+  const t = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k6, codifica: [uff('tec')], decisione: 'Autorizzata' });
+  assert.equal(t.stato, 200, JSON.stringify(t.corpo));
+  assert.equal(t.corpo.fattura.decisione, 'Autorizzata');
+
+  // I rifiuti della funzione stessa: non arrivano alla procedura e non scrivono niente.
+  const prima = a.archivio.stato.decisioni.length;
+  const k4 = chiaveDi(4);
+  // Dal ritorno del Designer del 18/12/2026 16:17: il rifiuto che riguarda la fase (UFF, fase
+  // generale su un cantiere, fasi con la sola fase) è `fase_non_valida`, quello sulla terna
+  // `codifica_non_valida`: l'app dice il campo.
+  for (const [caso, cod, esito] of [
+    ['UFF con una fase di cantiere', uff(lav.fase), 'fase_non_valida'],
+    ['UFF con attività e lavorazione', uff('gen', { attivita: lav.attivita, lavorazione: lav.codice }), 'fase_non_valida'],
+    ['UFF con una fase che non c\'è', uff('xyz'), 'fase_non_valida'],
+    ['cantiere senza lavorazione', { numeroLinea: 0, commessa: 'MNG', fase: lav.fase, attivita: lav.attivita, lavorazione: '' }, 'codifica_non_valida'],
+    ['cantiere con la fase gen', { numeroLinea: 0, commessa: 'MNG', fase: 'gen', attivita: '', lavorazione: '' }, 'fase_non_valida'],
+  ]) {
+    const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k4, codifica: [cod] });
+    assert.equal(r.corpo.esito, esito, `${caso}: ${JSON.stringify(r.corpo)}`);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, prima);
+  assert.ok(!a.registro.some(x => x.includes('terna non in uso')));
+});
+
+// Conferma in blocco: una fattura con le proposte UFF gen si autorizza, una di cantiere con
+// una riga senza lavorazione resta da fare (stessa decisione del 18/12/2026).
+test('conferma in blocco: UFF senza lavorazione sì, cantiere senza lavorazione no', async () => {
+  const dati = giroInventato();
+  const ammesse = dati.coda.filter(c => BLOCCHI_IN_BLOCCO.includes(c.Blocco));
+  const [ku, kc] = [ammesse[0].Chiave, ammesse[1].Chiave];
+  for (const r of dati.righe.filter(x => x.Chiave === ku)) Object.assign(r, { Commessa: 'UFF', Fase: 'gen', Attivita: null, Lavorazione: null });
+  dati.righe.find(x => x.Chiave === kc).Lavorazione = null;
+  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const bl = await b.chiedi(b.FR, 'blocco', { idEvento: uuid(), chiavi: [ku, kc] });
+  assert.equal(bl.stato, 200, JSON.stringify(bl.corpo));
+  assert.deepEqual(bl.corpo.fatte, [ku]);
+  assert.deepEqual(bl.corpo.saltate, [{ chiave: kc, motivo: 'proposta_incompleta' }]);
+  const eu = b.archivio.stato.decisioni.filter(d => d.Chiave === ku && d.Tipo === 'Codifica');
+  assert.ok(eu.length > 0 && eu.every(d => d.Commessa === 'UFF' && d.Fase === 'gen' && d.Attivita === null && d.Lavorazione === null));
+});
+
+// Francesco, 18/12/2026 13:11, alle Fatture: «Solo la fase (Consigliato)». Sui cantieri le fasi
+// Acquisto terreno, Extra e Marketing hanno la sola fase, senza attività né lavorazione, come UFF;
+// le altre fasi di cantiere vogliono la terna. Procedura e vincolo sono delle Fatture, in esercizio
+// su LLItaliaDati dal 18/12/2026 16:1x.
+// PREVISIONE sul codice di prima (0401748): rossi la codifica scritta (rifiutata dalla funzione
+// prima della procedura, quindi niente «terna non in uso» nel registro) e la conferma in blocco
+// (fattura saltata con proposta_incompleta); i rifiuti restano rifiuti anche prima.
+test('cantieri: Acquisto terreno, Extra e Marketing con la sola fase', async () => {
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  const sola = (fase, altro = {}) => ({ numeroLinea: 0, commessa: 'MNG', fase, attivita: '', lavorazione: '', ...altro });
+  const k2 = chiaveDi(2);
+
+  const a = await ambiente();
+  for (const [k, fase] of [[k2, 'Extra'], [chiaveDi(6), 'Acquisto terreno'], [chiaveDi(8), 'Marketing']]) {
+    const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k, codifica: [sola(fase)] });
+    assert.equal(g.stato, 200, `${fase}: ${JSON.stringify(g.corpo)}`);
+    const e = a.archivio.stato.decisioni.find(d => d.Chiave === k);
+    assert.deepEqual([e.Commessa, e.Fase, e.Attivita, e.Lavorazione], ['MNG', fase, null, null]);
+  }
+
+  const prima = a.archivio.stato.decisioni.length;
+  const k4 = chiaveDi(4);
+  for (const [caso, cod, esito] of [
+    ['Extra con attività e lavorazione', sola('Extra', { attivita: lav.attivita, lavorazione: lav.codice }), 'fase_non_valida'],
+    ['Marketing con la sola attività', sola('Marketing', { attivita: lav.attivita }), 'fase_non_valida'],
+    ['UFF con la fase Marketing', sola('Marketing', { commessa: 'UFF' }), 'fase_non_valida'],
+    ['fase di cantiere con attività senza lavorazione', sola(lav.fase, { attivita: lav.attivita }), 'codifica_non_valida'],
+  ]) {
+    const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k4, codifica: [cod] });
+    assert.equal(r.corpo.esito, esito, `${caso}: ${JSON.stringify(r.corpo)}`);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, prima);
+
+  // Conferma in blocco: proposte Acquisto terreno senza attività né lavorazione si autorizzano.
+  const dati = giroInventato();
+  const kb = dati.coda.filter(c => BLOCCHI_IN_BLOCCO.includes(c.Blocco))[0].Chiave;
+  for (const r of dati.righe.filter(x => x.Chiave === kb)) Object.assign(r, { Commessa: 'MNG', Fase: 'Acquisto terreno', Attivita: null, Lavorazione: null });
+  const b = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const bl = await b.chiedi(b.FR, 'blocco', { idEvento: uuid(), chiavi: [kb] });
+  assert.equal(bl.stato, 200, JSON.stringify(bl.corpo));
+  assert.deepEqual(bl.corpo.fatte, [kb], JSON.stringify(bl.corpo));
+  const eb = b.archivio.stato.decisioni.filter(d => d.Chiave === kb && d.Tipo === 'Codifica');
+  assert.ok(eb.length > 0 && eb.every(d => d.Fase === 'Acquisto terreno' && d.Attivita === null && d.Lavorazione === null));
+});
+
+// Francesco, 23/11/2026 («fase cespiti in UFF»), ritorno delle Fatture del 18/12/2026 15:18: su
+// UFF le fasi sono quelle di ambito «generale» del master (gen, tec, cespiti), lette dal master;
+// sui cantieri le fasi generali non si scelgono. PREVISIONE sul codice di prima (e3ae2a8): rossa
+// la codifica UFF · cespiti (la funzione conosceva solo gen e tec); i rifiuti restano rifiuti.
+test('UFF con la fase cespiti; sui cantieri niente fasi generali', async () => {
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio }) });
+  const k2 = chiaveDi(2);
+  const g = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k2, codifica: [{ numeroLinea: 0, commessa: 'UFF', fase: 'cespiti', attivita: '', lavorazione: '' }] });
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  const e = a.archivio.stato.decisioni.find(d => d.Chiave === k2);
+  assert.deepEqual([e.Commessa, e.Fase, e.Attivita, e.Lavorazione], ['UFF', 'cespiti', null, null]);
+  const prima = a.archivio.stato.decisioni.length;
+  for (const fase of ['cespiti', 'tec']) {
+    const r = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), codifica: [{ numeroLinea: 0, commessa: 'MNG', fase, attivita: '', lavorazione: '' }] });
+    assert.equal(r.corpo.esito, 'fase_non_valida', `MNG · ${fase}: ${JSON.stringify(r.corpo)}`);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, prima);
+});
+
+test('conferma in blocco, «Da pagare» e registrazione del giro', async () => {
+  const a = await ambiente();
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: righeDi(2).map(propostaDi), decisione: 'Autorizzata' });
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), decisione: 'NonAutorizzata', motivo: 'Già pagata' });
+  const tutte = DATI.coda.map(c => c.Chiave);
+  const vieta = await a.chiedi(a.CO, 'blocco', { idEvento: uuid(), chiavi: tutte });
+  assert.equal(vieta.corpo.esito, 'non_autorizza');
+  const b = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), chiavi: tutte });
+  assert.equal(b.stato, 200, JSON.stringify(b.corpo));
+  assert.equal(b.corpo.fatte.length, 33);
+  assert.equal(b.corpo.saltate.length, 27);
+  assert.equal(b.corpo.saltate.filter(s => s.motivo === 'blocco_non_ammesso').length, 25);
+  assert.equal(b.corpo.saltate.filter(s => s.motivo === 'gia_decisa').length, 2);
+  // Eventi attesi: per fattura una codifica per riga (una sola se ha una riga) più l'autorizzazione.
+  const attesi = b.corpo.fatte.reduce((t, k) => { const n = DATI.righe.filter(r => r.Chiave === k).length; return t + (n === 1 ? 1 : n) + 1; }, 0);
+  assert.equal(b.corpo.scritte, attesi);
+
+  const p1 = await a.chiedi(a.RB, 'da-pagare');
+  assert.equal(p1.stato, 200, JSON.stringify(p1.corpo));
+  assert.equal(p1.corpo.righe.length, 9);
+  assert.equal(p1.corpo.inRegistrazione, 34);
+  // Il giro delle Fatture registra tutto, tranne la codifica di i6 se ci fosse (non c'è qui).
+  a.archivio.registra();
+  const p2 = await a.chiedi(a.RB, 'da-pagare');
+  assert.equal(p2.corpo.righe.length, 43);
+  assert.equal(p2.corpo.inRegistrazione, 0);
+  assert.equal(p2.corpo.perSocieta.reduce((t, s) => t + s.fatture, 0), 43);
+  assert.ok(p2.corpo.righe.every(r => r.commesse));
+  // Chi codifica senza «Da pagare» non la vede; chi autorizza sì.
+  assert.equal((await a.chiedi(a.CO, 'da-pagare')).corpo.esito, 'modulo_spento');
+  assert.equal((await a.chiedi(a.FR, 'da-pagare')).corpo.righe.length, 43);
+  const g = await a.chiedi(a.FR, 'giro');
+  assert.equal(g.corpo.numeri.daFare, 51 - 2 - 33);
+});
+
+test('un evento rifiutato dal giro delle Fatture', async () => {
+  const a = await ambiente();
+  const k6 = chiaveDi(6);
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k6, codifica: [{ numeroLinea: 0, commessa: 'CED', fase: lav.fase, attivita: lav.attivita, lavorazione: lav.codice }] });
+  a.archivio.registra({ rifiuta: d => (d.Chiave === k6 ? 'Commessa chiusa per questa società' : null) });
+  const sc = await a.chiedi(a.FR, 'scheda', { chiave: k6 });
+  assert.equal(sc.corpo.fattura.registrazione, 'rifiutata');
+  assert.equal(sc.corpo.fattura.motivoRifiuto, 'Commessa chiusa per questa società');
+  assert.equal(sc.corpo.fattura.codificata, false);
+  assert.equal(sc.corpo.storia[0].recepimento, 'Rifiutata');
+});
+
+test('richieste: chiusura del giro con la notifica, giro straordinario', async () => {
+  const a = await ambiente();
+  assert.equal((await a.chiedi(a.CO, 'richiedi', { idRichiesta: uuid(), tipo: 'ChiudiGiro' })).corpo.esito, 'non_autorizza');
+  const id = uuid();
+  const c = await a.chiedi(a.FR, 'richiedi', { idRichiesta: id, tipo: 'ChiudiGiro' });
+  assert.equal(c.stato, 200, JSON.stringify(c.corpo));
+  assert.equal(c.corpo.avvisate, 1);
+  assert.deepEqual(a.avvisi.map(x => x.nome), ['Persona Contabilita']);
+  assert.equal(a.avvisi[0].m.url, NOTIFICA_CHIUSURA.url);
+  assert.equal(a.archivio.stato.richieste.length, 1);
+  const di = await a.chiedi(a.FR, 'richiedi', { idRichiesta: id, tipo: 'ChiudiGiro' });
+  assert.equal(di.corpo.gia, true);
+  assert.equal((await a.chiedi(a.FR, 'richiedi', { idRichiesta: uuid(), tipo: 'ChiudiGiro' })).corpo.esito, 'richiesta_in_corso');
+  assert.equal((await a.chiedi(a.FR, 'richiedi', { idRichiesta: uuid(), tipo: 'GiroStraordinario' })).stato, 200);
+  assert.equal((await a.chiedi(a.FR, 'richiedi', { idRichiesta: uuid(), tipo: 'GiroStraordinario' })).corpo.esito, 'richiesta_in_corso');
+  a.archivio.chiudi(7);
+  const chiuso = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
+  assert.equal(chiuso.corpo.esito, 'giro_chiuso');
+  const g = await a.chiedi(a.FR, 'giro');
+  assert.equal(g.corpo.giro.aperto, false);
+  assert.equal(g.corpo.richieste.find(r => r.tipo === 'ChiudiGiro').stato, 'Fatta');
+});
+
+test('copia della fattura: chi può leggerla', async () => {
+  const a = await ambiente();
+  a.archivio.registra();
+  const auto = DATI.coda.find(c => c.Blocco === 'AAutomatica' && c.CopiaLeggibile);
+  const altra = DATI.coda.find(c => c.Blocco === 'Eccezioni' && c.CopiaLeggibile);
+  const si = await a.chiedi(a.RB, 'copia', { chiave: auto.Chiave });
+  assert.equal(si.stato, 200, JSON.stringify(si.corpo));
+  assert.equal(si.tipo, 'application/pdf');
+  assert.equal((await a.chiedi(a.RB, 'copia', { chiave: altra.Chiave })).corpo.esito, 'fattura_non_trovata');
+  assert.equal((await a.chiedi(a.FR, 'copia', { chiave: altra.Chiave })).stato, 200);
+  const senza = DATI.coda.find(c => !c.CopiaLeggibile);
+  assert.equal((await a.chiedi(a.FR, 'copia', { chiave: senza.Chiave })).corpo.esito, 'copia_assente');
+});
+
+test('guasti del database', async () => {
+  const mancante = creaArchivioGiroFattureFinto({ guasto: () => Object.assign(new Error('Invalid object name'), { number: 208, casoDatabase: 'tabella_non_trovata' }) });
+  const a = await ambiente({ archivio: mancante });
+  const c = await a.chiedi(a.FR, 'conta');
+  assert.equal(c.stato, 200);
+  assert.equal(c.corpo.tabelle, false);
+  const g = await a.chiedi(a.FR, 'giro');
+  assert.equal(g.stato, 502);
+  assert.equal(g.corpo.esito, 'tabella_non_trovata');
+  const negata = creaArchivioGiroFattureFinto({ guasto: p => Object.assign(new Error('permesso'), { number: 229, casoDatabase: p === 'scrivi' ? 'scrittura_negata' : 'lettura_negata' }) });
+  const b = await ambiente({ archivio: negata });
+  assert.equal((await b.chiedi(b.FR, 'giro')).corpo.esito, 'lettura_negata');
+  const sololettura = creaArchivioGiroFattureFinto({ guasto: p => (p === 'scrivi' ? Object.assign(new Error('permesso'), { number: 229, casoDatabase: 'scrittura_negata' }) : null) });
+  const s = await ambiente({ archivio: sololettura });
+  const w = await s.chiedi(s.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
+  assert.equal(w.corpo.esito, 'scrittura_negata');
+  const rete = creaArchivioGiroFattureFinto({ guasto: () => Object.assign(new Error('ETIMEOUT'), { casoDatabase: 'dato_non_disponibile' }) });
+  const r = await ambiente({ archivio: rete });
+  const x = await r.chiedi(r.FR, 'giro');
+  assert.equal(x.stato, 503);
+  assert.equal(x.corpo.esito, 'dato_non_disponibile');
+});
+
+test('le colonne dell\'archivio sono quelle del file SQL', () => {
+  // Dalla 0.71.0 si legge dalle viste (e da GiriCodifica): ogni colonna letta sta nella sua vista.
+  for (const t of Object.keys(COLONNE)) {
+    const dalFile = VISTE[t] === 'fatture.GiriCodifica' ? colonneDelFileSql('GiriCodifica').map(c => c.nome) : colonneDellaVista(VISTE[t]);
+    assert.ok(dalFile.length > 0, `${t}: ${VISTE[t]} non è nel file`);
+    const mancano = COLONNE[t].filter(c => !dalFile.includes(c));
+    assert.deepEqual(mancano, [], `${t} (${VISTE[t]})`);
+  }
+  // Si scrive coi parametri delle procedure, né uno in più né uno in meno.
+  assert.deepEqual([...SCRITTE.DecisioniApp].sort(), parametriDellaProcedura(PROCEDURE.DecisioniApp).sort());
+  assert.deepEqual([...SCRITTE.RichiesteGiro].sort(), parametriDellaProcedura(PROCEDURE.RichiesteGiro).sort());
+  assert.equal(SCRITTE.DecisioniApp.length, 17);
+  assert.equal(SCRITTE.RichiesteGiro.length, 5);
+});
+
+test('lo schema delle Fatture: l\'app legge ciò che le è concesso e scrive solo con le procedure', async () => {
+  const concessi = concessiA('fatture_app');
+  const letti = [...new Set(Object.values(VISTE))];
+  assert.equal(letti.length, 7);
+  assert.deepEqual(letti.filter(v => !concessi.SELECT.includes(v)), [], 'letti senza GRANT SELECT');
+  assert.deepEqual(Object.values(PROCEDURE).filter(p => !concessi.EXECUTE.includes(p)), [], 'procedure senza GRANT EXECUTE');
+  assert.deepEqual(concessi.scritture, [], 'scritture dirette concesse a fatture_app');
+  assert.equal(VISTA_COMMESSE, 'fatture.VistaCommesse');
+  assert.equal(archivioVero.COMMESSE_DEL_GRUPPO, undefined, 'l\'elenco delle commesse nel codice si toglie');
+  // I testi di tutte le azioni: niente INSERT, UPDATE o DELETE sulle tabelle, niente tabelle lette.
+  const testi = [];
+  const interroga = async (testo) => {
+    testi.push(testo);
+    if (testo.includes('EXEC ')) return { righe: [{ Insieme: 'esito', Scritte: 1 }] };
+    if (testo.includes("N'commessa' AS Insieme")) {
+      return { righe: [{ Insieme: 'fase', Fase: 'gen', Ordine: 1, Ambito: 'generale' }, { Insieme: 'fase', Fase: 'Strutture', Ordine: 2, Ambito: 'cantiere' },
+        { Insieme: 'commessa', Codice: 'MNG', SceltaInCodifica: true }, { Insieme: 'commessa', Codice: 'SNZ', SceltaInCodifica: false }] };
+    }
+    return { righe: [] };
+  };
+  const arc = creaArchivioGiroFatture({ interroga });
+  await arc.quadro({ conRighe: true, chiave: chiaveDi(0) });
+  const sc = await arc.scelte();
+  await arc.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(0), NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]);
+  await arc.scriviRichiesta({ IdRichiesta: uuid(), Tipo: 'GiroStraordinario', IdGiro: null, Persona: 'P', IdPersona: 'p' });
+  await arc.daPagare();
+  await arc.copiaDi(chiaveDi(0));
+  const tutto = testi.join('\n');
+  assert.doesNotMatch(tutto, /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+fatture\./i);
+  const oggetti = [...new Set([...tutto.matchAll(/\b(?:FROM|JOIN)\s+(fatture\.[A-Za-z]+)/g)].map(m => m[1]))];
+  assert.deepEqual(oggetti.filter(o => !concessi.SELECT.includes(o)), [], 'letto qualcosa che fatture_app non può leggere');
+  assert.ok(tutto.includes(`FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1`));
+  assert.deepEqual(sc.commesse, ['MNG']);
+  // Dal 18/12/2026 15:18: l'ambito della fase si legge dal master; le fasi generali sono quelle di UFF.
+  assert.ok(tutto.includes('Ordine, Ambito FROM codifica.Fasi'));
+  assert.deepEqual([sc.fasi, sc.fasiGenerali], [['gen', 'Strutture'], ['gen']]);
+  assert.ok(tutto.includes(`EXEC ${PROCEDURE.DecisioniApp} `) && tutto.includes(`EXEC ${PROCEDURE.RichiesteGiro} `));
+});
+
+test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
+  const conNumero = n => creaArchivioGiroFattureFinto({ ora: () => orologio, guasto: p => (p === 'scrivi' ? Object.assign(new Error(`errore ${n}`), { number: n, casoDatabase: 'scrittura_rifiutata' }) : null) });
+  // 52008 (UFF), 52009 (Acquisto terreno, Extra, Marketing) e 52010 (fase generale su un cantiere):
+  // codici delle Fatture del 18/12/2026, rifiuti sulla fase (`fase_non_valida`); 52007 sulla terna.
+  const attesi = [[52003, 409, 'giro_chiuso'], [52006, 400, 'commessa_non_trovata'], [52007, 400, 'codifica_non_valida'],
+    [52008, 400, 'fase_non_valida'], [52009, 400, 'fase_non_valida'], [52010, 400, 'fase_non_valida'], [52099, 502, 'scrittura_rifiutata']];
+  for (const [n, stato, esito] of attesi) {
+    const a = await ambiente({ archivio: conNumero(n) });
+    const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
+    assert.equal(r.stato, stato, `${n}: ${JSON.stringify(r.corpo)}`);
+    assert.equal(r.corpo.esito, esito, String(n));
+  }
+  // Il finto fa gli stessi controlli della procedura: una riga che non c'è dà 52005.
+  const f = creaArchivioGiroFattureFinto({ ora: () => orologio });
+  await assert.rejects(f.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 99, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]), e => e.number === 52005);
+  // E lo schema in esercizio su LLItaliaDati dal 18/12/2026 16:1x: 52008, 52009 e 52010; la fase
+  // generale su un cantiere si ferma prima del controllo della terna, come nella procedura.
+  const n = creaArchivioGiroFattureFinto({ ora: () => orologio });
+  const codifica = (Commessa, Fase, Attivita, Lavorazione = null) => [{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 0, Tipo: 'Codifica', Commessa, Fase, Attivita, Lavorazione, Origine: 'Scritta', Persona: 'P', IdPersona: 'p' }];
+  await assert.rejects(n.scriviDecisioni(codifica('UFF', 'gen', 'Getti in opera')), e => e.number === 52008);
+  await assert.rejects(n.scriviDecisioni(codifica('MNG', 'Extra', 'Getti in opera')), e => e.number === 52009);
+  for (const fase of ['gen', 'tec', 'cespiti']) await assert.rejects(n.scriviDecisioni(codifica('MNG', fase, null)), e => e.number === 52010, fase);
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  await assert.rejects(n.scriviDecisioni(codifica('MNG', lav.fase, lav.attivita)), e => e.number === 52007);
+});
+
+test('la copia del file SQL è uguale all\'originale delle Fatture', { skip: fs.existsSync(ORIGINALE_SQL) ? false : 'L: non raggiungibile da qui' }, () => {
+  assert.equal(fs.readFileSync(FILE_SQL, 'utf8'), fs.readFileSync(ORIGINALE_SQL, 'utf8'));
+});
+
+test('l\'archivio vero: una interrogazione per azione, righe divise per insieme, scritture a blocchi', async () => {
+  const chiamate = [];
+  const interroga = async (testo, parametri) => {
+    chiamate.push({ testo, parametri });
+    if (testo.includes("N'giro' AS Insieme")) {
+      return {
+        righe: [
+          { Insieme: 'giro', IdGiro: 7, Tipo: 'Straordinario', ApertoIl: new Date('2026-12-17T13:00:00Z'), AggiornatoIl: new Date('2026-12-17T13:30:00Z'), ChiusoIl: null, EsitoChiusura: null },
+          { Insieme: 'coda', ...DATI.coda[0], DataFattura: new Date(`${DATI.coda[0].DataFattura}T00:00:00Z`), ArrivoIl: new Date(DATI.coda[0].ArrivoIl), RegistrataMatrix: 1 },
+          { Insieme: 'conteggio', Chiave: DATI.coda[0].Chiave, Righe: 1 },
+        ],
+      };
+    }
+    if (testo.includes('EXEC fatture.ScriviDecisione')) return { righe: [{ IdEvento: 'riga della procedura, senza Insieme' }, { Insieme: 'esito', Scritte: (testo.match(/EXEC /g) || []).length }] };
+    return { righe: [] };
+  };
+  const arc = creaArchivioGiroFatture({ interroga });
+  const q = await arc.quadro();
+  assert.equal(chiamate.length, 1);
+  assert.equal(q.giro.IdGiro, 7);
+  assert.equal(q.giro.ApertoIl, '2026-12-17T13:00:00Z');
+  assert.equal(q.coda[0].DataFattura, DATI.coda[0].DataFattura);
+  assert.equal(q.coda[0].RegistrataMatrix, true);
+  assert.equal(q.righePerFattura[DATI.coda[0].Chiave], 1);
+  assert.deepEqual(chiamate[0].parametri.IdGiro, { tipo: 'Int', valore: null });
+  const eventi = Array.from({ length: 150 }, (_, n) => ({
+    IdEvento: crypto.randomUUID(), IdGiro: 7, Chiave: chiaveDi(n % 60), NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null, Attivita: null,
+    Lavorazione: null, Importo: null, Origine: null, Decisione: 'Rinviata', Motivo: null, Nota: 'x', Persona: 'P', IdPersona: 'p', Dispositivo: 'd',
+  }));
+  const scritte = await arc.scriviDecisioni(eventi);
+  assert.equal(chiamate.length, 3);
+  assert.equal(scritte, 150);
+  assert.equal(EVENTI_PER_SCRITTURA, 100);
+  assert.ok(chiamate[1].testo.includes('EXEC fatture.ScriviDecisione @IdEvento = @IdEvento_0, @IdGiro = @IdGiro_0'));
+  assert.equal((chiamate[1].testo.match(/EXEC /g) || []).length, 100);
+  assert.equal((chiamate[2].testo.match(/EXEC /g) || []).length, 50);
+  assert.ok(chiamate[1].testo.includes('BEGIN TRANSACTION') && chiamate[1].testo.includes('COMMIT TRANSACTION'));
+  assert.deepEqual(chiamate[1].parametri.NumeroLinea_0, { tipo: 'Int', valore: 0 });
+  assert.ok(Object.keys(chiamate[1].parametri).length <= 2100);
+});
+
+test('id derivati: stessa azione stesso id, forma di uuid', () => {
+  const a = idDerivato('11111111-1111-4111-8111-111111111111', 'X', 'Codifica', 0);
+  assert.equal(a, idDerivato('11111111-1111-4111-8111-111111111111', 'X', 'Codifica', 0));
+  assert.notEqual(a, idDerivato('11111111-1111-4111-8111-111111111111', 'X', 'Codifica', 1));
+  assert.ok(ID_UUID.test(a), a);
+});

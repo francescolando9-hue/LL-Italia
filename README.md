@@ -544,14 +544,23 @@ Francesco, 15/12/2026: «Ok un solo Passa». Il pulsante «Lavoro finito» e il 
 - **I passaggi di prima:** un «Lavoro finito» già fatto è un passaggio a un supervisore come gli altri; i dati non si toccano. La conferma è «Passata a …» con «Annulla» per 5 secondi, come sempre.
 - Collaudi: 29, 55, 60 e 99 (catena operaio → responsabile → idraulico → titolare, che chiude).
 
+## Giro fatture e «Da pagare» sullo schema `fatture` delle Fatture (0.71.0)
+
+La funzione `giro-fatture` (`funzioni/src/giro-fatture.js`) parla col database solo da `funzioni/src/archivio-giro-fatture.js`. Lo schema è delle Fatture: l'originale sta nella loro cartella (`Fatture\04Script\Database\FattureDatabase.sql`), `funzioni/strumenti/FattureDatabase.sql` ne è una copia uguale, che i collaudi leggono e confrontano con l'originale quando `L:` c'è.
+
+- **Si legge dalle viste** (`VistaCoda`, `VistaRigheGiro`, `VistaDecisioni`, `VistaRichieste`, `VistaDaPagare`, `VistaCommesse`) e da `GiriCodifica`; **si scrive solo con le procedure** `fatture.ScriviDecisione` e `fatture.ScriviRichiesta`, in blocchi di 100 dentro una transazione (tutto o niente). Il ruolo `fatture_app` non ha INSERT, UPDATE o DELETE.
+- **Le commesse** vengono da `fatture.VistaCommesse` con `SceltaInCodifica = 1` (l'originale è `gruppo.Commesse`, decisione di Francesco del 18/12/2026): niente elenco nel codice. Un «altro nome» (SNZ) non si sceglie. Il nome della vista sta in un punto solo, `VISTA_COMMESSE`.
+- **I rifiuti delle procedure** (THROW 52xxx) tornano col loro esito: giro chiuso 409, fattura fuori coda 404, riga, commessa o terna non valide 400; gli altri «scrittura rifiutata».
+- **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; `node collaudi/esegui.js 107`; su `ProvaDati`, solo da chi ha il permesso, `node funzioni/strumenti/ProvaArchivioGiroFatture.mjs` (l'archivio vero con un utente nel ruolo `fatture_app`, previsione scritta in testa al file).
+
 ## Funzioni sul Flex: trasferimento e caricamento (dalla 0.70.0, versione provvisoria)
 
 Le funzioni passano a un'app nuova sul piano Flex Consumption (Linux, Node 24). **Nessuna schermata cambia**, e finché nessuna app ha l'impostazione `TRASFERITO_A` il rilascio non cambia niente.
 
-- **L'app vecchia ripunta i telefoni** (`funzioni/src/trasferito.js`): con `TRASFERITO_A` = l'indirizzo base nuovo (`https://<app nuova>/api/`: https, host che finisce in `.azurewebsites.net`, percorso `/api/`) ognuna delle 11 funzioni, `accesso-invito` compresa, risponde subito `410 { esito: 'trasferito', funzioni }`, prima di leggere liste, database o tabelle. Un valore non valido si ignora, con un avviso nel log. **Ritorno indietro:** la stessa impostazione sull'app nuova, verso la vecchia.
+- **L'app vecchia ripunta i telefoni** (`funzioni/src/trasferito.js`): con `TRASFERITO_A` = l'indirizzo base nuovo (`https://<app nuova>/api/`: https, host che finisce in `.azurewebsites.net`, percorso `/api/`) ognuna delle 12 funzioni (dalla 0.71.0 anche `giro-fatture`), `accesso-invito` compresa, risponde subito `410 { esito: 'trasferito', funzioni }`, prima di leggere liste, database o tabelle. Un valore non valido si ignora, con un avviso nel log. **Ritorno indietro:** la stessa impostazione sull'app nuova, verso la vecchia.
 - **Il telefono si sposta da solo** (`core/ripresa.js`): a quel 410, solo se viene dall'origine delle funzioni salvate e l'indirizzo nuovo è accettabile, cambia soltanto l'origine dei due indirizzi delle Segnalazioni (chiave e codice restano) e ripete la chiamata una volta. Se sull'app nuova la chiave è diversa, la ripresa della 0.66.2 la riprende. Nessun indirizzo a video.
 - **Script** in `funzioni/strumenti/`, con nomi d'app e gruppo come parametri: `CopiaImpostazioniFlex.ps1` (impostazioni senza le 6 della piattaforma Windows né `TRASFERITO_A`, CORS, https, TLS 1.2, FTPS spento, credenziali di base spente, chiave dell'host uguale; a video solo nomi e conteggi; rieseguibile), `PacchettoFunzioni.ps1` (in più: nessuna voce dello zip con `\`), `CaricaFunzioni.ps1 -Flex -Gruppo <gruppo>` (`config-zip` senza costruzione sul server), `ProvaFunzioni.ps1` (indirizzo da `defaultHostName`).
-- **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 11 funzioni registrate.
+- **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 12 funzioni registrate (dalla 0.71.0).
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/` e `node collaudi/esegui.js 111`. Dal telefono, dopo il passaggio: le pagine che leggono dal server (Segnalazioni, giri, decisioni) rispondono come prima, e in Impostazioni → Segnalazioni → «Dati tecnici» gli indirizzi hanno l'host nuovo.
 
 ## Decisioni sul database (dalla 0.68.0)
