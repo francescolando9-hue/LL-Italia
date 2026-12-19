@@ -56,8 +56,8 @@ export const TESTI_CORREZIONI = {
   sommaManca: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: mancano ${d}${um ? ` ${um}` : ''}.`,
   sommaAvanza: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: ${d}${um ? ` ${um}` : ''} in più.`,
   sommaServe: 'Per dividere, scrivi la quantità di almeno due parti.',
-  // Dal 19/12/2026 («Tutto dal generatore») la bozza la prepara sempre il generatore del SAL, senza Claude: con righe corrette parte da sola dalle correzioni, non c'è niente da approvare.
-  bozzaDaScript: 'Questo SAL ha righe corrette: la bozza la prepara da sola il generatore del SAL, senza Claude, circa 10 minuti dopo l\'ultima modifica. Non c\'è niente da approvare.',
+  // Dal 19/12/2026 («Tutto dal generatore») con righe corrette la bozza parte da sola, senza approvare (Designer, 19/12/2026: frasi corte, niente tempi né nomi di servizi).
+  bozzaDaScript: 'Righe decise: la bozza si prepara da sola, senza approvare.',
 };
 
 const ok = v => typeof v === 'number' && Number.isFinite(v);

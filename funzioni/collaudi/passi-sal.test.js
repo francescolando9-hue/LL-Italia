@@ -205,3 +205,19 @@ test('importi: Riferimento il riferimento, Rimandata zero ed esce, Dichiarato il
   assert.equal(haRiferimento(r(1, null)), true);
   assert.equal(haRiferimento(r(1, null, { prezzoRiferimento: null })), false);
 });
+
+// Segnale `bozza` già scritto (19/12/2026, Designer): passo 3 stabile «3 · Bozza», niente pulsante, niente ora.
+// PREVISIONE: +1 caso → 406 (con quello di prima): pronto e col segnale → passo 3, parola «3 · Bozza», tocca al
+// giro dei SAL, azione nessuna, attesa «Tocca al giro dei SAL» e `segnale` vero, a qualunque ora; Validato col segnale
+// lo stesso; senza segnale come prima («2 · Approva»); BozzaPronta approvata va al passo 4 anche col segnale.
+test('segnale bozza scritto: passo 3 «Bozza», senza pulsante né ora', () => {
+  const sv = { sv: true, idPersona: 'chi-supervisiona', adesso: mezzogiorno };
+  for (const adesso of [mezzogiorno, roma(12, 11, 22, 0), roma(12, 11, 6, 30)]) {
+    const p = passoDi(base({ nonDecise: 0, segnaleBozza: true }), { ...sv, adesso });
+    assert.deepEqual([p.passo, p.parola, p.tocca, p.azione, p.attesa, p.segnale], [3, '3 · Bozza', TESTI_PASSI.giro, null, 'Tocca al giro dei SAL', true]);
+  }
+  const v = passoDi(base({ stato: 'Validato', segnaleBozza: true }), sv);
+  assert.deepEqual([v.passo, v.parola, v.attesa, v.segnale], [3, '3 · Bozza', 'Tocca al giro dei SAL', true]);
+  const senza = passoDi(base({ nonDecise: 0 }), sv);
+  assert.deepEqual([senza.passo, senza.azione.fa, senza.segnale], [2, 'approva', undefined]);
+});

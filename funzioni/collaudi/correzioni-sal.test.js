@@ -462,3 +462,34 @@ test('il database col vincolo vecchio rifiuta `bozza`; lo script lo allarga ed �
   assert.match(sql, /N'vincolo tipo'[\s\S]*sys\.check_constraints/);
   assert.equal([...sql.matchAll(/DROP CONSTRAINT CK_Correzioni_Tipo/g)].length, 1);
 });
+
+// --- Stato stabile dopo «Approva» (19/12/2026, Designer): la funzione dice «segnale già scritto» ---------
+// PREVISIONE: +2 casi → 405. Prima del tocco `segnaleBozza` è false e la bozza si può chiedere (scheda: puoChiedere
+// vero, elenco: prontoBozza vero); dopo, in scheda ed elenco, `segnaleBozza` è true e puoChiedere/prontoBozza falsi;
+// spente: false sempre; un altro conteggio non ce l'ha; le correzioni non cambiano (n 0, totale uguale).
+test('segnale già scritto: scheda ed elenco lo dicono, e «Approva» non si può più chiedere', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  const prima = await env.scheda();
+  const elencoPrima = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([prima.segnaleBozza, prima.bozza.puoChiedere, elencoPrima.segnaleBozza, elencoPrima.prontoBozza], [false, true, false, true]);
+  await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  const dopo = await env.scheda();
+  const elencoDopo = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([dopo.segnaleBozza, dopo.bozza.puoChiedere, elencoDopo.segnaleBozza, elencoDopo.prontoBozza], [true, false, true, false]);
+  assert.deepEqual(dopo.correzioni, { letto: true, n: 0 });
+  assert.equal(dopo.daPagare, prima.daPagare);
+  // Un altro conteggio non ha il segnale.
+  const b = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_B);
+  assert.ok(!b || b.segnaleBozza === false);
+});
+
+test('correzioni spente: segnaleBozza è sempre false', async () => {
+  const env = await ambiente({ archivio: '' });
+  await validaTutte(env);
+  const s = await env.scheda();
+  assert.equal(s.segnaleBozza, false);
+  assert.equal(s.bozza.puoChiedere, true);
+  const e = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.equal(e.segnaleBozza, false);
+});

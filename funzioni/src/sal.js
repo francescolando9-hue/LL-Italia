@@ -712,16 +712,19 @@ export function creaSal({
   //     che non ci trova manda il conteggio fra «Conteggi da sistemare».
   // Con `raccogli` torna anche le righe da verificare, per «Serve una tua verifica».
   const MAX_RIGHE_ELENCO = 40;
-  // Le correzioni di alcuni conteggi: { elenco, segnale }. Spente: elenco vuoto, segnale null;
+  // Le correzioni di alcuni conteggi: { elenco, segnale, bozze }. Spente: elenco vuoto, segnale null;
   // guasto: elenco vuoto e { letto: false, esito } (la pagina lo dice, i numeri restano quelli del giro).
+  // `bozze`: le chiavi dei conteggi che hanno già il segnale `bozza` (non è una correzione: resta fuori da `elenco` e da `n`).
   async function correzioniDi(chiavi, log) {
-    if (!correzioni || chiavi.length === 0) return { elenco: [], segnale: correzioni ? { letto: true, n: 0 } : null };
+    if (!correzioni || chiavi.length === 0) return { elenco: [], segnale: correzioni ? { letto: true, n: 0 } : null, bozze: new Set() };
     try {
-      const elenco = await correzioni.perConteggi(chiavi);
-      return { elenco, segnale: { letto: true, n: elenco.length } };
+      const tutti = await correzioni.perConteggi(chiavi, { conSegnali: true });
+      const elenco = tutti.filter(x => x.tipo !== TIPO_BOZZA);
+      const bozze = new Set(tutti.filter(x => x.tipo === TIPO_BOZZA).map(x => x.chiaveConteggio));
+      return { elenco, segnale: { letto: true, n: elenco.length }, bozze };
     } catch (e) {
       log.registra('correzioni lettura', e);
-      return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito } };
+      return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito }, bozze: new Set() };
     }
   }
   const CODICE_LAV = /^LAV\d{5}$/;
@@ -734,6 +737,7 @@ export function creaSal({
       x.nonDecise = null;
       x.daVerificareRighe = null;
       x.motivoBozza = '';
+      x.segnaleBozza = false;
     }
     const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
     // Le correzioni dei conteggi letti, in una lettura sola; un guasto lascia i numeri di prima.
@@ -761,7 +765,9 @@ export function creaSal({
       x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
       const s = statoBozza(x, righe, ultime);
       x.motivoBozza = s.motivo;
-      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta);
+      // Segnale `bozza` già scritto: la bozza è del generatore, niente più «Approva» (stato stabile dopo il tocco).
+      x.segnaleBozza = corrette.bozze.has(x.chiave);
+      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta) && !x.segnaleBozza;
       if (raccogli) {
         for (const r of daDecidere) {
           trovate.push({
@@ -1025,7 +1031,9 @@ export function creaSal({
         persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
         nota: sv(c) || mio(g.idPersona) ? g.nota : '',
       })),
-      bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
+      bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) && !corrette.bozze.has(chiave) },
+      // Dal 19/12/2026: il segnale `bozza` è già scritto (la bozza la prepara il generatore del SAL); false con le correzioni spente.
+      segnaleBozza: corrette.bozze.has(chiave),
       sospeso,
       // «Apri in Excel» (da PC): l'unità L: e la condivisione che ci sta dietro.
       apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,

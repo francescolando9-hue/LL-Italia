@@ -32,6 +32,8 @@ export const TESTI_PASSI = {
   nessunaDaPagare: 'nessuna riga da pagare',
   bozzaNonPartita: 'la bozza non è partita, approva di nuovo',
   inPreparazione: 'in preparazione',
+  // Segnale `bozza` già scritto (19/12/2026): la parola del passo è solo «3 · Bozza», niente ora.
+  senzaParola: '',
   bozzaPronta: 'bozza pronta',
   programmato: 'programmato',
   senzaPdf: 'il PDF non c\'è ancora',
@@ -242,6 +244,10 @@ export function passoDi(c, {
     x, invio, daPagare, azione: null, attesa: '', motivo: '', avviso: '', ...campi, toccaATe: campi.tocca === T.te,
   });
   const chiTocca = sv ? T.te : T.supervisore;
+  // La bozza dal generatore: passo 3 stabile, niente pulsante e niente ora (segnale `bozza` già scritto).
+  const daGeneratore = () => v({
+    dove: 'dafare', passo: 3, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: toccaInParole(T.giro), segnale: true,
+  });
   const passo4 = () => {
     if (!invio) {
       if (c.stato === 'Emesso') return v({ dove: 'storico', passo: 4 });
@@ -290,13 +296,17 @@ export function passoDi(c, {
       dove: 'dafare', passo: 1, parola: T.passo(1, T.ilGiroControlla), tocca: T.giro, attesa: T.ilGiroLeControlla,
     });
     case 'Emesso': return passo4();
-    case 'Validato': return v({
+    case 'Validato': if (c.segnaleBozza === true) return daGeneratore();
+      return v({
       dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, aperta(richiestaBozza(c)) ? richiestaBozza(c) : null),
     });
     default: break;
   }
   if (!STATI_LAVORABILI.includes(c.stato)) return v({ dove: 'storico', passo: 0 });
   if (c.stato === 'BozzaPronta' && statoApp(c) === 'approvato') return passo4();
+  // La bozza dal generatore (segnale `bozza` scritto da «Approva» senza correzioni): passo 3 stabile, niente pulsante,
+  // niente ora; la pagina dice «Bozza in preparazione: il PDF compare qui.» (`segnale`).
+  if (c.segnaleBozza === true && c.stato !== 'BozzaPronta') return daGeneratore();
   const r = richiestaBozza(c);
   if (c.stato !== 'BozzaPronta' && aperta(r)) {
     return v({

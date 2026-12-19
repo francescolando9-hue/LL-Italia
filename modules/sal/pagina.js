@@ -93,7 +93,10 @@ export const TESTI_PAGINA = {
   approvatoEsito: quando => `Approvato: la bozza la prepara il giro. ${quando}.`,
   giaApprovato: 'Era già approvato: la bozza la prepara il giro.',
   // Con le correzioni accese la bozza la prepara il generatore del SAL, senza Claude (19/12/2026): il server risponde `bozza_da_script`, che per chi preme è un esito buono.
-  approvatoGeneratore: 'Approvato: la bozza la prepara il generatore del SAL, senza Claude. Quando è pronta il SAL passa a «Emesso» e il PDF compare qui.',
+  // Dopo «Approva» senza correzioni il passo diventa «3 Bozza» (segnale già scritto): al tocco basta una conferma breve (Designer, 19/12/2026).
+  approvatoGeneratore: '✓ Approvato',
+  // Al passo 3, a segnale scritto, al posto dell'ora del giro.
+  bozzaInPreparazione: 'Bozza in preparazione: il PDF compare qui.',
   bozzaNonPartita: 'La bozza non è partita: approva di nuovo.',
   // Le righe decise.
   decisa: (n, testo) => `Riga ${n}: ${testo}.`,
@@ -156,6 +159,8 @@ export function conteggioDallaScheda(dati) {
     girati: dati.girati || [],
     girato: (dati.girati || []).length > 0,
     richiesta: dati.bozza ? dati.bozza.richiesta : null,
+    // Il segnale `bozza` già scritto (la bozza la prepara il generatore): stato stabile dopo «Approva».
+    segnaleBozza: dati.segnaleBozza === true,
     totale: attive.length,
     validate: attive.length - nonDecise.length,
     validato: attive.length > 0 && nonDecise.length === 0,
@@ -423,7 +428,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     } else {
       const r = q.c.richiesta;
       sinistra = `<b id="sal-barra-decise">${e(TESTI_PAGINA.approvato)}</b>${r && r.richiesta ? `<span class="sal-sec">${e(TESTI_PAGINA.approvatoIl(a.dataOraIt(r.richiesta)))}</span>` : ''}`;
-      destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.attesa)}</span>`;
+      destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.segnale ? TESTI_PAGINA.bozzaInPreparazione : q.p.attesa)}</span>`;
     }
     // Righe corrette: la bozza non va al giro di oggi (il server risponde bozza_da_script). La frase
     // prende il posto di «Approva» solo a righe tutte decise (Designer, 18/12/2026, punto 4).
@@ -705,8 +710,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         const r = await chiama('bozza', { chiave });
         esito(r.gia ? TESTI_PAGINA.giaApprovato : TESTI_PAGINA.approvatoEsito(quandoBozza(Date.now())));
       } catch (err) {
-        if (err && err.caso === 'bozza_da_script') esito(TESTI_PAGINA.approvatoGeneratore);
-        else esito(fraseDi(err), true);
+        if (err && err.caso === 'bozza_da_script') {
+          esito(TESTI_PAGINA.approvatoGeneratore);
+          // La conferma resta 3 secondi: poi il cambio di passo parla da solo.
+          setTimeout(() => { stato.esito = ''; const x = corpo.querySelector('#sal-esito'); if (x) x.remove(); }, 3000);
+        } else esito(fraseDi(err), true);
       }
       a.invalidaConta();
       carica();
