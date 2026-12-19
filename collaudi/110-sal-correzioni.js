@@ -284,6 +284,17 @@ module.exports = {
     await vai(F, scheda, '#sal-barra');
     registro.controlla('ricaricando: ancora al passo 3, senza «Approva», e nessun secondo segnale',
       (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !(await f.$('#sal-approva')) && db2.dati.filter(x => x.Tipo === 'bozza').length === 1, String(db2.dati.length));
+    // Il motivo del fermo (ConteggiSal.MotivoStato, scritto dal giro): vuoto non si mostra; pieno si mostra così com'è nel passo 3.
+    // Testo d'esempio SENZA «Claude» (il giro lo toglie dal testo; se lo riscrivesse, il controllo sui testi vietati sotto lo segnala).
+    const MOTIVO_FERMO = "FERMO del SAL (caso fascicolo_assente, riga 2): manca il fascicolo del fornitore. Cosa fare: correggi nell'app; il SAL si rifà da solo alla prossima correzione. Se nell'app non si risolve, lo guarda l'area SAL.";
+    registro.controlla('motivo vuoto: nessun blocco del motivo nel passo 3', !(await f.$('#sal-bozza-motivo-giro')), '');
+    finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = MOTIVO_FERMO;
+    await vai(F, scheda, '#sal-barra');
+    const motivoPagina = await testo(f, '#sal-bozza-motivo-giro');
+    registro.controlla('motivo pieno: il blocco «Dal giro dei SAL» col testo così com\'è, passo 3 invariato, senza «Claude»',
+      motivoPagina === 'Dal giro dei SAL\n' + MOTIVO_FERMO && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !/claude/i.test(await testo(f, '#sal-corpo')), motivoPagina);
+    await scatta(F, 'PaginaMotivoFermo', 1536);
+    finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = '';
     // «Da fare»: la riga è a «3 · Bozza», nessun pulsante, «Tocca al giro dei SAL», senza ora.
     await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
     const rigaDaFare = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({

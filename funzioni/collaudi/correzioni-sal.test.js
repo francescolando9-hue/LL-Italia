@@ -493,3 +493,18 @@ test('correzioni spente: segnaleBozza è sempre false', async () => {
   const e = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
   assert.equal(e.segnaleBozza, false);
 });
+
+// Il motivo del fermo (19/12/2026, SAL): `ConteggiSal.MotivoStato` esce in scheda ed elenco anche fuori dai Sospesi.
+// PREVISIONE: +1 caso → 407; un conteggio Verificato con MotivoStato pieno lo porta così com'è in scheda ed elenco; vuoto resta vuoto.
+test('MotivoStato esce in scheda ed elenco anche per un conteggio non Sospeso, senza riconoscerne il caso', async () => {
+  const env = await ambiente();
+  const testoFermo = "FERMO del SAL (caso quadratura, riga 3): i totali non tornano. Cosa fare: correggi nell'app.";
+  const prima = await env.scheda();
+  assert.equal(prima.conteggio.motivoStato, '');
+  env.finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = testoFermo;
+  const s = await env.scheda();
+  assert.equal(s.conteggio.stato, 'Verificato');
+  assert.equal(s.conteggio.motivoStato, testoFermo);
+  const e = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.equal(e.motivoStato, testoFermo);
+});

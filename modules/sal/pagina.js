@@ -97,6 +97,8 @@ export const TESTI_PAGINA = {
   approvatoGeneratore: '✓ Approvato',
   // Al passo 3, a segnale scritto, al posto dell'ora del giro.
   bozzaInPreparazione: 'Bozza in preparazione: il PDF compare qui.',
+  // Il motivo scritto dal giro nel passo 3 (titolo del blocco; parola da confermare col Designer).
+  motivoBozza: 'Dal giro dei SAL',
   bozzaNonPartita: 'La bozza non è partita: approva di nuovo.',
   // Le righe decise.
   decisa: (n, testo) => `Riga ${n}: ${testo}.`,
@@ -493,6 +495,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
   // Fuori dal percorso: il motivo in testa (Sospeso o lavorazioni da scegliere).
   const sistemare = q => {
+    // Passo 3 «Bozza»: se il giro ha scritto un motivo (un fermo del generatore, in `MotivoStato`), si mostra così com'è,
+    // senza riconoscere il caso dal testo (19/12/2026, SAL). Il testo non deve nominare Claude: lo controlla il collaudo.
+    if (q.p.dove === 'dafare' && q.passo === 3 && q.c.stato !== 'Sospeso' && String(q.c.motivoStato || '').trim()) {
+      return `<section class="sal-scheda sal-pad" id="sal-bozza-motivo-giro"><h3 class="sal-blocco-titolo">${e(TESTI_PAGINA.motivoBozza)}</h3>${a.resoconto(q.c.motivoStato, false)}</section>`;
+    }
     if (q.p.dove !== 'sistemare') return '';
     const c = q.c;
     if (c.stato === 'Sospeso') {
