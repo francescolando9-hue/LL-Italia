@@ -534,21 +534,27 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     el.querySelector('#sal-titolo').textContent = titolo;
     // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
     const largo = conCorrezioni() && pc;
+    // «Il nostro SAL» ha dieci colonne (Scala, Piano, Alloggio, Fase…): da PC sta
+    // a tutta larghezza (scelta del Responsabile del 19/12/2026). Con le correzioni
+    // accese sotto «Righe del SAL», come la tabella delle righe; spente (ritorno
+    // indietro) sotto le due colonne. Sotto i 1024 px resta nella colonna unica.
+    const nostro = `<details class="sal-scheda sal-nostro-blocco${pc ? ' sal-nostro-largo' : ''}" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
+            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe, c.commessa)}</div></details>`;
     corpo.innerHTML = `
       ${stato.esito}
-      ${largo ? `${sistemare(q)}${testa}<div class="sal-tc-largo">${righeHtml(q)}</div>` : ''}
+      ${largo ? `${sistemare(q)}${testa}<div class="sal-tc-largo">${righeHtml(q)}</div>${nostro}` : ''}
       <div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}">
         <div class="sal-pagina-sinistra">
           ${largo ? '' : `${sistemare(q)}${testa}`}
           ${pc ? '' : invioHtml(q)}
           ${bozzaCheParte(q)}
           ${largo ? '' : righeHtml(q)}
-          <details class="sal-scheda sal-nostro-blocco" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
-            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe, c.commessa)}</div></details>
+          ${pc ? '' : nostro}
           ${pc ? '' : destra}
         </div>
         ${pc ? `<div class="sal-pagina-destra">${destra}</div>` : ''}
       </div>
+      ${pc && !largo ? nostro : ''}
       ${barra(q)}`;
     collega(q);
   };

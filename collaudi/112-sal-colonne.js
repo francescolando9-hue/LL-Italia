@@ -22,6 +22,9 @@
 //      «tutte le scale, tutti i piani, tutti gli alloggi» e mai «scala Tutti»;
 //   6  a 1536 (caso 2): le tre colonne a sinistra, nel carattere dei codici, larghe almeno 72, 72
 //      e 96 px; codici e importi su una riga; la tabella non scorre di lato;
+//      «Il nostro SAL» a tutta larghezza (Responsabile, 19/12/2026): nei casi 2 e 3, con le
+//      correzioni spente e accese, fuori dalla colonna di sinistra, largo almeno 1.100 px,
+//      scorrimento 0 (prima, nella colonna di circa 790 px, il caso 3 scorreva);
 //   7  «Righe del SAL» (caso 2, correzioni accese): colonne N., Voce del fornitore, Scala, Piano,
 //      Alloggio, Fase · attività · lavorazione…, nessuna «Posizione», nessun subtotale; la riga 6
 //      dice «Tutte»; scala della riga 3 da 1 a 2: in «Il nostro SAL» «Totale scala 1» 300,00 e
@@ -225,7 +228,7 @@ module.exports = {
       x.corpo.join() === '6,1,2,[Totale scala 1 · piano P0 300,00 € P],3,[Totale scala 1 460,00 € S],4,5,[Totale scala 2 500,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
 
     registro.titolo('6 A 1536: colonne, carattere, niente a capo, niente scorrimento');
-    const misure = await f.evaluate(() => {
+    const misura = () => f.evaluate(() => {
       const tab = document.querySelector('#sal-nostro');
       const scorre = tab.closest('.sal-tabella-scorre');
       const th = [...tab.querySelectorAll('thead th.sal-codice')];
@@ -239,12 +242,22 @@ module.exports = {
         aCapo: celle.filter(td => !unaRiga(td)).length,
         scorre: scorre.scrollWidth - scorre.clientWidth,
         pagina: document.documentElement.scrollWidth,
+        blocco: Math.round(document.querySelector('#sal-nostro-blocco').getBoundingClientRect().width),
+        inColonna: !!tab.closest('.sal-pagina-sinistra'),
       };
     });
+    // Da PC «Il nostro SAL» non scorre e sta fuori dalla colonna di sinistra, con le correzioni spente e accese.
+    const misuraLarga = async quale => {
+      const m = await misura();
+      registro.controlla(`${quale}: niente a capo, la tabella e la pagina non scorrono, fuori dalla colonna di sinistra, largo almeno 1.100 px`,
+        m.aCapo === 0 && m.scorre <= 0 && m.pagina <= 1536 && !m.inColonna && m.blocco >= 1100, JSON.stringify(m));
+    };
+    const misure = await misura();
     registro.controlla('Scala, Piano, Alloggio larghe almeno 72, 72 e 96 px, a sinistra, carattere dei codici (Bahnschrift)',
       misure.larghezze.length === 3 && misure.larghezze[0] >= 72 && misure.larghezze[1] >= 72 && misure.larghezze[2] >= 96 && misure.allineamento && /^Bahnschrift/.test(misure.carattere), JSON.stringify(misure));
     registro.controlla('codici e importi su una riga; la tabella e la pagina non scorrono di lato',
       misure.aCapo === 0 && misure.scorre <= 0 && misure.pagina <= 1536, JSON.stringify(misure));
+    await misuraLarga('caso 2, correzioni spente');
     await scatta('Tavola2DueScale', '#sal-nostro-blocco');
 
     registro.titolo('3 Una scala e più piani: totali di piano, nessun totale di scala');
@@ -253,6 +266,7 @@ module.exports = {
     registro.controlla('piani P-1, P2, P2, P10, P10, Tetto (ordine dell\'edificio)', x.righe.map(r => r.codici.split('·')[1]).join() === 'P-1,P2,P2,P10,P10,Tetto', x.righe.map(r => r.codici).join(' | '));
     registro.controlla('«… piano P2» 500,00 e «… piano P10» 200,00; nessun totale di scala; 1.350,00 €',
       x.corpo.join() === '5,2,4,[Totale scala 1 · piano P2 500,00 € P],1,6,[Totale scala 1 · piano P10 200,00 € P],3' && x.totale === '1.350,00 €', `${x.corpo.join()} ${x.totale}`);
+    await misuraLarga('caso 3, correzioni spente');
     await scatta('Tavola3UnaScalaPiuPiani', '#sal-nostro-blocco');
 
     registro.titolo('4 Più scale, un piano ciascuna: totali di scala, nessun totale di piano');
@@ -284,6 +298,7 @@ module.exports = {
     registro.controlla('colonne N., Voce del fornitore, Scala, Piano, Alloggio, Fase · attività · lavorazione…; nessuna «Posizione»; nessun subtotale',
       righeSal.testa.slice(0, 6).join('|') === 'N.|Voce del fornitore|Scala|Piano|Alloggio|Fase · attività · lavorazione' && !righeSal.testa.includes('Posizione') && righeSal.totali === 0, righeSal.testa.join('|'));
     registro.controlla('la riga 6 dice Tutte·Tutti·Tutti in colore secondario; la 3 dice 1·P1·1.01', righeSal.r6 === 'Tutte*·Tutti*·Tutti*' && righeSal.r3 === '1·P1·1.01', `${righeSal.r6} | ${righeSal.r3}`);
+    await misuraLarga('caso 2, correzioni accese');
     await scatta('Tavola4RigheDelSal', '#sal-righe');
     const k3 = `${chiaveDi(2, 'MAR')}|3`;
     await f.fill(`input[data-chiave="${k3}"][data-campo="scala"]`, '2');
@@ -295,6 +310,8 @@ module.exports = {
       x.corpo.join() === '6,1,2,[Totale scala 1 300,00 € S],3,4,5,[Totale scala 2 · piano P2 500,00 € P],[Totale scala 2 660,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
     const scritte = db.dati.map(r => `${r.Tipo}:${r.Valori}`).join(' | ');
     registro.controlla('nel database una correzione «posizione» con { scala: "2" }', db.dati.length === 1 && db.dati[0].Tipo === 'posizione' && /"scala":"2"/.test(scritte), scritte);
+    await apri(3);
+    await misuraLarga('caso 3, correzioni accese');
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));
