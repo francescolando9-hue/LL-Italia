@@ -21,6 +21,8 @@ export const TESTI_PASSI = {
   te: 'Te',
   supervisore: 'Chi supervisiona',
   giro: 'Giro dei SAL',
+  // «Da fare», passo 3 con la bozza dal giro (Designer, 19/12/2026 18:16, punto B): niente ripetizione di «Giro dei SAL».
+  bozzaInPreparazione: 'Bozza in preparazione',
   giroDelle7: 'Giro delle 7',
   fatture: 'Fatture',
   // La parola del passo, nella riga di «Da fare»: «1 · Verifica righe: 2 da verificare».
@@ -246,7 +248,7 @@ export function passoDi(c, {
   const chiTocca = sv ? T.te : T.supervisore;
   // La bozza dal generatore: passo 3 stabile, niente pulsante e niente ora (segnale `bozza` già scritto).
   const daGeneratore = () => v({
-    dove: 'dafare', passo: 3, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: toccaInParole(T.giro), segnale: true,
+    dove: 'dafare', passo: 3, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: T.bozzaInPreparazione, segnale: true,
   });
   const passo4 = () => {
     if (!invio) {

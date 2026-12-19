@@ -498,7 +498,7 @@ test('correzioni spente: segnaleBozza è sempre false', async () => {
 // PREVISIONE: +1 caso → 407; un conteggio Verificato con MotivoStato pieno lo porta così com'è in scheda ed elenco; vuoto resta vuoto.
 test('MotivoStato esce in scheda ed elenco anche per un conteggio non Sospeso, senza riconoscerne il caso', async () => {
   const env = await ambiente();
-  const testoFermo = "FERMO del SAL (caso quadratura, riga 3): i totali non tornano. Cosa fare: correggi nell'app.";
+  const testoFermo = "Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.";
   const prima = await env.scheda();
   assert.equal(prima.conteggio.motivoStato, '');
   env.finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = testoFermo;

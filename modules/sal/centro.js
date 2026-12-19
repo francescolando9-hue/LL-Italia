@@ -38,6 +38,8 @@ export const TESTI_CENTRO = {
   nonCreato: 'Non ancora creato',
   // Dalla 0.65.1 (seconda parte): il PDF e il nostro SAL nascono al passo 3.
   nonCreatoPasso3: 'Non ancora creato: nasce al passo 3',
+  // Al passo 3, finché il PDF non c'è (Designer, 19/12/2026 18:16, punto A): la fascia dice già «3 Bozza».
+  inPreparazione: 'In preparazione',
   creatoIl: d => `creato il ${d}`,
   mail: d => `Mail al fornitore · inviata il ${d}`,
   // Le frasi del master (DESIGN.md, «percorso unico, dalla 0.65.1»), uguali
@@ -127,8 +129,9 @@ export function quandoGiro(iso, dataOraIt, ora = new Date()) {
  * «Copia il percorso».
  */
 export function bloccoDocumenti({
-  c, x = null, pc = true, euro, dataIt,
+  c, x = null, pc = true, euro, dataIt, passo = 0,
 }) {
+  const mancaPasso3 = passo === 3 ? TESTI_CENTRO.inPreparazione : TESTI_CENTRO.nonCreatoPasso3;
   const titoloSal = `${c.numero ? `SAL n. ${c.numero}` : 'SAL'}`;
   const doc = ({
     id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apriPdf = '', manca = TESTI_CENTRO.nonCreato,
@@ -156,7 +159,7 @@ export function bloccoDocumenti({
     ${doc({
     id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? dataIt(x.emessoIl) : '',
     sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf,
-    apriPdf: x && x.pdfInviato === true ? x.id : '', manca: TESTI_CENTRO.nonCreatoPasso3,
+    apriPdf: x && x.pdfInviato === true ? x.id : '', manca: mancaPasso3,
   })}
     ${doc({
     id: 'conteggio', icona: '📊', titolo: TESTI_CENTRO.conteggio, percorso: c.file, data: c.arrivato ? dataIt(c.arrivato) : dataDalNome(c.file),
@@ -164,7 +167,7 @@ export function bloccoDocumenti({
   })}
     ${doc({
     id: 'bozza', icona: '📊', titolo: TESTI_CENTRO.bozza, percorso: c.bozza, data: dataDalNome(c.bozza),
-    comeAprire: TESTI_CENTRO.comeAprireExcel, manca: TESTI_CENTRO.nonCreatoPasso3,
+    comeAprire: TESTI_CENTRO.comeAprireExcel, manca: mancaPasso3,
   })}
     ${inviato ? `<div class="sal-documento" data-documento="mail"><span class="sal-doc-icona" aria-hidden="true">✉️</span>
       <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</section>`;

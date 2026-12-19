@@ -34,7 +34,7 @@
 //      (che sparisce dopo 3 secondi), la fascia va a «3 Bozza», «Approva» sparisce e la barra dice «Bozza in
 //      preparazione: il PDF compare qui.», senza «Claude», «generatore» né tempi; nel database finto 1 evento
 //      `bozza` (valori vuoti), 0 richieste PreparaBozza; ricaricando si è ancora al passo 3 e non c'è un secondo
-//      evento; «Da fare»: riga «3 · Bozza», «Tocca al giro dei SAL», nessun pulsante. Al caso 7 la frase delle righe
+//      evento; «Da fare»: riga «3 · Bozza», «Bozza in preparazione», nessun pulsante. Al caso 7 la frase delle righe
 //      corrette è «Righe decise: la bozza si prepara da sola, senza approvare.»;
 //  11  registro delle funzioni vuoto, nessun errore in console.
 const path = require('path');
@@ -284,25 +284,31 @@ module.exports = {
     await vai(F, scheda, '#sal-barra');
     registro.controlla('ricaricando: ancora al passo 3, senza «Approva», e nessun secondo segnale',
       (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !(await f.$('#sal-approva')) && db2.dati.filter(x => x.Tipo === 'bozza').length === 1, String(db2.dati.length));
-    // Il motivo del fermo (ConteggiSal.MotivoStato, scritto dal giro): vuoto non si mostra; pieno si mostra così com'è nel passo 3.
-    // Testo d'esempio SENZA «Claude» (il giro lo toglie dal testo; se lo riscrivesse, il controllo sui testi vietati sotto lo segnala).
-    const MOTIVO_FERMO = "FERMO del SAL (caso fascicolo_assente, riga 2): manca il fascicolo del fornitore. Cosa fare: correggi nell'app; il SAL si rifà da solo alla prossima correzione. Se nell'app non si risolve, lo guarda l'area SAL.";
+    // Il motivo del giro (ConteggiSal.MotivoStato): vuoto non si mostra; pieno si mostra così com'è, senza titolo, nel passo 3.
+    // Esempi: le frasi della tabella del SAL (19/12/2026). Se il giro riscrivesse «Claude» o «generatore», il controllo lo segnala.
+    const MOTIVI = ['Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.', 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.'];
     registro.controlla('motivo vuoto: nessun blocco del motivo nel passo 3', !(await f.$('#sal-bozza-motivo-giro')), '');
-    finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = MOTIVO_FERMO;
-    await vai(F, scheda, '#sal-barra');
-    const motivoPagina = await testo(f, '#sal-bozza-motivo-giro');
-    registro.controlla('motivo pieno: il blocco «Dal giro dei SAL» col testo così com\'è, passo 3 invariato, senza «Claude»',
-      motivoPagina === 'Dal giro dei SAL\n' + MOTIVO_FERMO && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !/claude/i.test(await testo(f, '#sal-corpo')), motivoPagina);
+    // «Documenti del SAL» al passo 3, finché il PDF non c'è: «In preparazione» (Designer, 19/12/2026, punto A).
+    const docPasso3 = [await testo(f, '[data-documento="pdf"]'), await testo(f, '[data-documento="bozza"]')];
+    registro.controlla('«Documenti del SAL» al passo 3: «SAL in PDF» e «Il nostro SAL» dicono «In preparazione», non «Non ancora creato»',
+      docPasso3.every(x => /In preparazione/.test(x) && !/Non ancora creato/.test(x)), docPasso3.join(' | '));
+    for (const m of MOTIVI) {
+      finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = m;
+      await vai(F, scheda, '#sal-barra');
+      const motivoPagina = await testo(f, '#sal-bozza-motivo-giro');
+      registro.controlla(`motivo pieno «${m.slice(0, 30)}…»: la frase così com'è, senza titolo, passo 3 invariato, senza «Claude» né «generatore»`,
+        motivoPagina === m && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !/claude|generatore/i.test(await testo(f, '#sal-corpo')), motivoPagina);
+    }
     await scatta(F, 'PaginaMotivoFermo', 1536);
     finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = '';
-    // «Da fare»: la riga è a «3 · Bozza», nessun pulsante, «Tocca al giro dei SAL», senza ora.
+    // «Da fare»: la riga è a «3 · Bozza», nessun pulsante, «Passo successivo» dice «Bozza in preparazione» (senza ripetere il giro), senza ora.
     await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
     const rigaDaFare = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({
       passo: x.dataset.passo, parola: (x.querySelector('.sal-df-parola') || {}).innerText, tocca: (x.querySelector('.sal-df-tocca') || {}).innerText,
       bottoni: x.querySelectorAll('button, a.btn').length, comando: (x.querySelector('.sal-df-comando') || {}).innerText,
     })).catch(() => null);
-    registro.controlla('«Da fare»: riga a «3 · Bozza», «Tocca al giro dei SAL», nessun pulsante, senza ora',
-      rigaDaFare && rigaDaFare.passo === '3' && rigaDaFare.parola === '3 · Bozza' && rigaDaFare.tocca === 'Giro dei SAL' && rigaDaFare.bottoni === 0 && rigaDaFare.comando.trim() === 'Tocca al giro dei SAL', JSON.stringify(rigaDaFare));
+    registro.controlla('«Da fare»: riga a «3 · Bozza», «Tocca a» Giro dei SAL, «Passo successivo» «Bozza in preparazione», nessun pulsante',
+      rigaDaFare && rigaDaFare.passo === '3' && rigaDaFare.parola === '3 · Bozza' && rigaDaFare.tocca === 'Giro dei SAL' && rigaDaFare.bottoni === 0 && rigaDaFare.comando.trim() === 'Bozza in preparazione', JSON.stringify(rigaDaFare));
     await scatta(F, 'DaFareBozza', 1536);
     await vai(T, scheda, '#sal-barra');
     await scatta(T, 'PaginaSegnaleScritto', 390);
