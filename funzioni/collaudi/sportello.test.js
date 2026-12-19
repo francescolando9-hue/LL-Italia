@@ -1,4 +1,4 @@
-// L'azione `documento` della funzione `sal` (sportello dei file, 0.72.0):
+// L'azione `documento` della funzione `sal` (sportello dei file, 0.73.0):
 // contro la previsione scritta in `sportello/PrevisioneCollaudo.md`, sezione B.
 // Relay finto (una funzione `chiama`), liste finte, identità finta, DATI INVENTATI.
 // Le cose che devono combaciare con il programma dello sportello (testo del

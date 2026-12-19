@@ -16,7 +16,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { etichettaCantiere } from '../../core/cantieri.js';
 import { giorniDa } from '../../core/home.js';
 import {
-  TESTI, bottoneApriPdf, bottoneCopia, percorsoIntero,
+  TESTI, bottoneApriPdf, bottoneApriServer, bottoneCopia, percorsoIntero,
 } from './registri.js';
 import { daInviare } from './invio.js';
 import { motivoSospeso, MOTIVO_IGNOTO } from './passi.js';
@@ -127,20 +127,22 @@ export function quandoGiro(iso, dataOraIt, ora = new Date()) {
  * «Copia il percorso».
  */
 export function bloccoDocumenti({
-  c, x = null, pc = true, euro, dataIt,
+  c, x = null, pc = true, euro, dataIt, sportello = [],
 }) {
   const titoloSal = `${c.numero ? `SAL n. ${c.numero}` : 'SAL'}`;
   const doc = ({
-    id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apriPdf = '', manca = TESTI_CENTRO.nonCreato,
+    id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apriPdf = '', server = '', manca = TESTI_CENTRO.nonCreato,
   }) => {
     const esiste = Boolean(percorso || apriPdf);
+    // «Apri dal server»: solo se il server lo concede (`sportello`) e c'è il file.
+    const dalServer = server && percorso ? bottoneApriServer(server, c.chiave) : '';
     const righe = [esiste ? (data ? TESTI_CENTRO.creatoIl(data) : '') : manca, ...(esiste ? sotto : [])].filter(Boolean);
     // Al telefono «Copia il percorso» non c'è mai (Designer, 11/12/2026 14:12,
     // correzione 1): resta il percorso a tutta larghezza con la frase per il PC.
     const copia = percorso && pc ? bottoneCopia(percorso) : '';
     const comandi = esiste && (apriPdf || copia) ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
-        ${apriPdf ? bottoneApriPdf(apriPdf, `${titoloSal} · ${fornitore(c)}`) : ''}${copia}
-        <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
+        ${apriPdf ? bottoneApriPdf(apriPdf, `${titoloSal} · ${fornitore(c)}`) : ''}${dalServer}${copia}
+        <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf || dalServer ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
     const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso ? (pc ? comeAprire : TESTI_CENTRO.comeAprireTelefono) : '';
     return `<div class="sal-documento${esiste ? '' : ' sal-documento-manca'}" data-documento="${id}">
       <span class="sal-doc-icona" aria-hidden="true">${icona}</span>
@@ -156,15 +158,15 @@ export function bloccoDocumenti({
     ${doc({
     id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? dataIt(x.emessoIl) : '',
     sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf,
-    apriPdf: x && x.pdfInviato === true ? x.id : '', manca: TESTI_CENTRO.nonCreatoPasso3,
+    apriPdf: x && x.pdfInviato === true ? x.id : '', server: sportello.includes('pdf') && x ? 'pdf' : '', manca: TESTI_CENTRO.nonCreatoPasso3,
   })}
     ${doc({
     id: 'conteggio', icona: '📊', titolo: TESTI_CENTRO.conteggio, percorso: c.file, data: c.arrivato ? dataIt(c.arrivato) : dataDalNome(c.file),
-    comeAprire: TESTI_CENTRO.comeAprireExcel,
+    comeAprire: TESTI_CENTRO.comeAprireExcel, server: sportello.includes('conteggio') ? 'conteggio' : '',
   })}
     ${doc({
     id: 'bozza', icona: '📊', titolo: TESTI_CENTRO.bozza, percorso: c.bozza, data: dataDalNome(c.bozza),
-    comeAprire: TESTI_CENTRO.comeAprireExcel, manca: TESTI_CENTRO.nonCreatoPasso3,
+    comeAprire: TESTI_CENTRO.comeAprireExcel, server: sportello.includes('bozza') ? 'bozza' : '', manca: TESTI_CENTRO.nonCreatoPasso3,
   })}
     ${inviato ? `<div class="sal-documento" data-documento="mail"><span class="sal-doc-icona" aria-hidden="true">✉️</span>
       <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</section>`;

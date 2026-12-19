@@ -53,7 +53,7 @@
 //                                          PDF mandato al fornitore, dalla
 //                                          raccolta EmissioniSal, per chi vede
 //                                          quel SAL (la regola di `emessi`)
-//   documento     { tipo, chiave }         (dalla 0.72.0, sportello dei file) i byte di
+//   documento     { tipo, chiave }         (dalla 0.73.0, sportello dei file) i byte di
 //                                          un file del server, letto dal PC 24/7 attraverso
 //                                          il relay di Azure e mai copiato: `tipo` è
 //                                          bozza, pdf o conteggio, `chiave` la ChiaveConteggio.
@@ -1255,7 +1255,7 @@ export function creaSal({
     }
   }
 
-  // --- documento (dalla 0.72.0): lo sportello dei file --------------------------------
+  // --- documento (dalla 0.73.0): lo sportello dei file --------------------------------
   // Il file sta sul server e nessuna copia lo lascia: la funzione chiede al PC 24/7,
   // attraverso il relay, e i byte tornano al telefono senza fermarsi. La richiesta
   // del telefono porta solo tipo e chiave; il riferimento lo legge la funzione dal

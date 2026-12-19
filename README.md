@@ -553,7 +553,7 @@ La funzione `giro-fatture` (`funzioni/src/giro-fatture.js`) parla col database s
 - **I rifiuti delle procedure** (THROW 52xxx) tornano col loro esito: giro chiuso 409, fattura fuori coda 404, riga, commessa o terna non valide 400; gli altri «scrittura rifiutata».
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; `node collaudi/esegui.js 107`; su `ProvaDati`, solo da chi ha il permesso, `node funzioni/strumenti/ProvaArchivioGiroFatture.mjs` (l'archivio vero con un utente nel ruolo `fatture_app`, previsione scritta in testa al file).
 
-## SAL: scala, piano e alloggio in colonna (0.72.0)
+## SAL: scala, piano e alloggio in colonna (0.73.0)
 
 Francesco, 19/12/2026: scala, piano e alloggio «dovrebbero essere tutti parte della tabella»; i subtotali «si solo se servono». Decisioni di disegno del Designer del 19/12/2026 alle 12:53.
 
@@ -561,6 +561,14 @@ Francesco, 19/12/2026: scala, piano e alloggio «dovrebbero essere tutti parte d
 - **«Righe del SAL»** (`modules/sal/correzioni.js`): Scala, Piano, Alloggio al posto di «Posizione»; la correzione `posizione` porta i campi `scala`, `piano`, `unita` (funzioni invariate). «Dividi» e «Aggiungi» hanno i tre campi.
 - **Da PC «Il nostro SAL» sta a tutta larghezza**: con le correzioni accese sotto «Righe del SAL», spente sotto le due colonne; sotto i 1024 px resta nella colonna unica. Codici nel carattere Bahnschrift (ripiego sul carattere di sistema).
 - **Come si prova:** `node collaudi/esegui.js 112 110` (con `COLLAUDI_PORTA` se un'altra copia sta collaudando); con `SCHERMATE=<cartella>` e `TIMBRO` il 112 salva le tavole a 1536, chiaro e scuro.
+## Lo sportello dei file: «Apri dal server» (0.73.0)
+
+Per chi è abilitato dal server (oggi solo Francesco Lando), nella pagina del SAL i tre documenti — bozza, conteggio, PDF — hanno un pulsante **«Apri dal server»** che apre il file dell'archivio **senza copie su SharePoint**. Il PDF si apre nella colonna di destra (da PC) o in una pagina nuova (telefono); l'Excel si scarica dalla memoria della pagina, senza salvarne copie.
+
+- **Funzione** (`funzioni/src/sportello.js`, azione `documento` di `sal`): il telefono manda solo `tipo` e `chiave` (mai un percorso; un `riferimento` dal client si rifiuta). La funzione trova il file nei campi che già legge, toglie la lettera d'unità, firma con un sigillo (HMAC) e lo chiede a un relay di Azure. Ordine dei rifiuti: forma (400), persona (403), interruttore (503), conteggio (404), campo vuoto o senza lettera (404/422), relay. Impostazioni: `SPORTELLO_ATTIVO` (`si` accende), `SPORTELLO_PERSONE`, `SPORTELLO_RELAY_SPAZIO`, `SPORTELLO_RELAY_CONNESSIONE`, `SPORTELLO_RELAY_REGOLA`, `SPORTELLO_RELAY_CHIAVE`, `SPORTELLO_SIGILLO`; nessuna sta nel repository e di default lo sportello è spento e senza persone abilitate. `scheda` ed `emessi` portano `sportello: [tipi]` solo a chi è abilitato e a sportello acceso: il pulsante c'è solo allora.
+- **Programma sul PC 24/7** (`sportello/`): vedi `sportello/README.md` (come funziona, come si prova contro un relay finto, cosa serve sul PC, come si ferma, cosa non è provato).
+- **Script Azure non lanciato** (`sportello/azure/CreaSportelloAzure.ps1`): fasi `Piano` (sola lettura), `Provider`, `Crea`, `Spegni`; dichiara cosa crea, il costo (circa 8,9 € al mese IVA esclusa) e come si spegne.
+- **Collaudi**: `cd sportello && npm test`; `cd funzioni && npm test` (`collaudi/sportello.test.js`); app: `node collaudi/esegui.js sportello` (collaudo 112).
 
 ## Funzioni sul Flex: trasferimento e caricamento (dalla 0.70.0, versione provvisoria)
 
