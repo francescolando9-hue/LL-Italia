@@ -1,7 +1,7 @@
 // «Cosa stai pagando» (dalla 0.63.1): il riepilogo in parole del conteggio.
 // Fatto a regole, senza intelligenza artificiale: le righe si raggruppano per
 // lavorazione (o voce del dizionario, o voce del fornitore) e se ne dice dove
-// stanno (scala, piano, alloggio; «parti comuni» se manca l'alloggio). Le frasi
+// stanno (scala, piano, alloggio; quello che manca non si dice). Le frasi
 // vanno per importo, le prime FRASI_MAX in vista e il resto in «e altre n voci».
 // Le righe in meno vanno in una frase a parte, «Si scala: …». Si dice solo ciò
 // che si paga: niente righe sospese, niente righe «Non va bene», niente su ciò
@@ -26,7 +26,9 @@ export function oggettoDi(r) {
   return s.length > OGGETTO_MAX ? `${s.slice(0, OGGETTO_MAX - 1)}…` : s;
 }
 
-// «scala A, piano 2, alloggio 5»; senza alloggio, «parti comuni». Se non c'è
+// «scala A, piano 2, alloggio 5»; senza alloggio niente (dalla 0.72.0: un alloggio
+// vuoto è un campo non assegnato, non «parti comuni», che la codifica scrive con
+// «Tutti» o con un piano senza unità; Designer, 19/12/2026 17:04). Se non c'è
 // né scala né piano né alloggio si usa la posizione scritta, se c'è; se non c'è
 // niente, niente (mai un «—» vuoto). Dalla 0.72.0 «Tutti» del giro si dice al suo
 // genere: «tutte le scale», «tutti i piani», «tutti gli alloggi» (non «scala Tutti»);
@@ -39,7 +41,6 @@ export function posizioneDi(r) {
   if (pieno(scala)) p.push(parte(scala, 'scala', 'tutte le scale'));
   if (pieno(piano)) p.push(parte(piano, 'piano', 'tutti i piani'));
   if (pieno(unita)) p.push(parte(unita, 'alloggio', 'tutti gli alloggi'));
-  else if (p.length) p.push('parti comuni');
   if (p.length) return p.join(', ');
   return pieno(r.posizione) ? r.posizione.trim() : '';
 }
@@ -73,7 +74,8 @@ const dove = g => {
   const parti = g.posizioni.slice(0, POSIZIONI_MAX).map(p => (comune ? p.slice(comune.length).replace(/^, /, '') || 'tutta' : p));
   const viste = `${comune ? `${comune}: ` : ''}${parti.join('; ')}`;
   const altre = g.posizioni.length - POSIZIONI_MAX;
-  return ` — ${viste}${altre > 0 ? ` e altre ${altre === 1 ? '1 posizione' : `${altre} posizioni`}` : ''}`;
+  // «e un'altra posizione» con una, «e altre N posizioni» con più (Designer, 19/12/2026 17:04, correzione 6).
+  return ` — ${viste}${altre > 0 ? (altre === 1 ? ' e un\'altra posizione' : ` e altre ${altre} posizioni`) : ''}`;
 };
 export const fraseDi = g => `${g.oggetto}${dove(g)}: ${EURO.format(g.importo)}`;
 

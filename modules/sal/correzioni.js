@@ -16,7 +16,8 @@ const e = scappaHtml;
 
 export const TESTI_CORREZIONI = {
   titolo: 'Righe del SAL',
-  sotto: 'Cambia quantità, prezzo, scala, piano, alloggio e lavorazione direttamente nella riga: ogni modifica resta firmata.',
+  // La frase in testa («Cambia quantità, prezzo… direttamente nella riga») è tolta dalla 0.72.0:
+  // i campi si vedono da soli (Designer, 19/12/2026 17:04, correzione 4; n. 76 dei ritocchi).
   // Dalla 0.72.0 Scala, Piano e Alloggio prendono il posto di «Posizione» (Designer, 19/12/2026).
   colonne: ['N.', 'Voce del fornitore', 'Scala', 'Piano', 'Alloggio', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
   corretta: 'corretta',
@@ -182,7 +183,7 @@ export function tabellaCorrezioni(dati, {
       </form></div>` : '';
   return `<section class="sal-scheda sal-righe-sezione" id="sal-righe" aria-labelledby="sal-righe-titolo" data-correzioni="accese">
     <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-righe-titolo">${e(TESTI_CORREZIONI.titolo)} <span class="sal-df-conta">· ${righe.length}</span></h2></div>
-    ${attiva ? `<p class="sal-sec sal-pad">${e(TESTI_CORREZIONI.sotto)}</p>` : ''}${lettura}
+    ${lettura}
     ${attiva && daToccare.length ? `<div class="sal-pad sal-va-bene"><button type="button" class="btn btn-secondario" id="sal-tc-va-bene-tutte">${e(TESTI_CORREZIONI.vaBeneTutte(daToccare.length))}</button></div>` : ''}
     <datalist id="sal-lavorazioni">${elenco}</datalist>
     <div class="sal-tc-scorri"><table class="sal-tc" id="sal-tabella">

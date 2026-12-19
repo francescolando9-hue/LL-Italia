@@ -386,8 +386,9 @@ module.exports = {
     const riepB = await testo(f, '#sal-riepilogo');
     registro.controlla('B: «Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00 €»',
       /Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00\s€/.test(riepB), riepB);
-    registro.controlla('B: la riga in meno a parte, «Si scala: Ripristini di prova — scala B, piano 3, parti comuni (-31,00 €)»',
-      /Si scala: Ripristini di prova — scala B, piano 3, parti comuni \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
+    // Dalla 0.72.0 l'alloggio vuoto non si dice (non è «parti comuni»: Designer, 19/12/2026 17:04).
+    registro.controlla('B: la riga in meno a parte, «Si scala: Ripristini di prova — scala B, piano 3 (-31,00 €)»',
+      /Si scala: Ripristini di prova — scala B, piano 3 \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
     await f.$eval('#sal-nostro-blocco', x => x.scrollIntoView({ block: 'start' }));
     await foto(F, 'pc-1536-nostro-sal');
     // Dalla 0.72.0 scala, piano e alloggio sono colonne (niente righe di titolo) e i
@@ -397,9 +398,9 @@ module.exports = {
     const codiciB = await codiciNostro();
     const rigaB1 = await testo(f, '#sal-nostro tr[data-nostro-riga="1"]');
     registro.controlla('B nel nostro SAL: scala B e piani 1, 2, 3 in colonna, nessun subtotale, totale 394,00 €',
-      codiciB.join(',') === 'B·1·B11,B·2·B21,B·3·parti comuni' && (await subtotaliNostro()) === 0 && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+      codiciB.join(',') === 'B·1·B11,B·2·B21,B·3·—' && (await subtotaliNostro()) === 0 && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     registro.controlla('per riga: alloggio, fase, attività, lavorazione, quantità con l\'unità, prezzo, importo',
-      /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /Ripristini di prova/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && /parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
+      /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /Ripristini di prova/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && !/parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
     await vai(F, hrefA, '#sal-nostro-blocco');
     await apriNostro();
@@ -455,8 +456,8 @@ module.exports = {
     // Dalla 0.65.1 (seconda parte, importi.js) «Va bene» paga il dichiarato:
     // la riga 3 vale 465,00 € (prima il riferimento, 435,00 €), il totale
     // passa da 3.455,00 a 3.485,00 €.
-    registro.controlla('A nel nostro SAL: 6 righe «—·—·parti comuni», nessun subtotale, totale 3.485,00 € (riga 3 al dichiarato)',
-      codiciA.length === 6 && codiciA.every(x => x === '—·—·parti comuni') && (await subtotaliNostro()) === 0 && /3\.485,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+    registro.controlla('A nel nostro SAL: 6 righe «—·—·—», nessun subtotale, totale 3.485,00 € (riga 3 al dichiarato)',
+      codiciA.length === 6 && codiciA.every(x => x === '—·—·—') && (await subtotaliNostro()) === 0 && /3\.485,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     // «Bozza già pronta»: niente pulsante, il percorso da copiare. Dalla 0.65.1
     // (seconda parte) la bozza sta nei «Documenti del SAL» («Il nostro SAL»),
     // col percorso intero a schermo e «Copia il percorso». «Apri in Excel» non

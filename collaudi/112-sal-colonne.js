@@ -90,6 +90,14 @@ const CASI = {
       ['2', 'P1', '1.03', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 40],
     ],
   },
+  // Alloggio vuoto (Designer, 19/12/2026 17:04, correzione 5): si scrive «—», in fondo al piano.
+  6: {
+    commessa: 'MAR',
+    righe: [
+      ['1', 'P1', '', 'Murature', 'Tramezzi', 'Tramezzo di prova', 2, 50],
+      ['1', 'P1', '1.02', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 50],
+    ],
+  },
 };
 
 function aggiungiCasi(dati) {
@@ -266,6 +274,9 @@ module.exports = {
     registro.controlla('piani P-1, P2, P2, P10, P10, Tetto (ordine dell\'edificio)', x.righe.map(r => r.codici.split('·')[1]).join() === 'P-1,P2,P2,P10,P10,Tetto', x.righe.map(r => r.codici).join(' | '));
     registro.controlla('«… piano P2» 500,00 e «… piano P10» 200,00; nessun totale di scala; 1.350,00 €',
       x.corpo.join() === '5,2,4,[Totale scala 1 · piano P2 500,00 € P],1,6,[Totale scala 1 · piano P10 200,00 € P],3' && x.totale === '1.350,00 €', `${x.corpo.join()} ${x.totale}`);
+    const riep3 = await testo('#sal-riepilogo');
+    registro.controlla('«Cosa stai pagando»: «e un\'altra posizione», mai «e altre 1 posizione»',
+      /e un'altra posizione/.test(riep3) && !/altre 1 posizione/.test(riep3), riep3.replace(/\n/g, ' · '));
     await misuraLarga('caso 3, correzioni spente');
     await scatta('Tavola3UnaScalaPiuPiani', '#sal-nostro-blocco');
 
@@ -285,6 +296,26 @@ module.exports = {
     registro.controlla('«Cosa stai pagando»: «tutte le scale, tutti i piani, tutti gli alloggi», mai «scala Tutti»',
       /tutte le scale, tutti i piani, tutti gli alloggi/.test(riep) && /tutte le scale, piano P1, tutti gli alloggi/.test(riep) && !/scala Tutti|piano Tutti|alloggio Tutti/.test(riep), riep.replace(/\n/g, ' · '));
 
+    registro.titolo('5 bis Alloggio vuoto: «—», mai «parti comuni»');
+    await apri(6);
+    x = await leggi();
+    const riep6 = await testo('#sal-riepilogo');
+    registro.controlla('righe 2 e 1: 1·P1·1.02 poi 1·P1·— (il vuoto in fondo al piano); nessun subtotale; 150,00 €',
+      x.righe.map(r => `${r.n}:${r.codici}`).join() === '2:1·P1·1.02,1:1·P1·—' && x.corpo.join() === '2,1' && x.totale === '150,00 €', `${x.righe.map(r => `${r.n}:${r.codici}`).join()} ${x.corpo} ${x.totale}`);
+    registro.controlla('«parti comuni» non c\'è, né in tabella né in «Cosa stai pagando»',
+      !/parti comuni/.test(await testo('#sal-nostro-blocco')), riep6.replace(/\n/g, ' · '));
+    // I codici al peso delle altre celle e sulla stessa linea di base (correzione 3).
+    const pesi = await f.evaluate(() => {
+      const tr = document.querySelector('#sal-nostro tr[data-nostro-riga="2"]');
+      const fondo = td => { const r = document.createRange(); r.selectNodeContents(td); return r.getClientRects()[0].bottom; };
+      const cod = tr.querySelector('td.sal-codice');
+      const fase = tr.children[4];
+      return { peso: getComputedStyle(cod).fontWeight, pesoFase: getComputedStyle(fase).fontWeight, scarto: Math.round(Math.abs(fondo(cod) - fondo(fase)) * 10) / 10 };
+    });
+    registro.controlla('codici al peso 400 come la fase; linea di base allineata (scarto del fondo del testo al massimo 1 px)',
+      pesi.peso === '400' && pesi.pesoFase === '400' && pesi.scarto <= 1, JSON.stringify(pesi));
+    await scatta('Tavola5AlloggioVuoto', '#sal-nostro-blocco');
+
     registro.titolo('7 «Righe del SAL» con le tre colonne (correzioni accese)');
     sal = accesa;
     await apri(2);
@@ -299,6 +330,31 @@ module.exports = {
       righeSal.testa.slice(0, 6).join('|') === 'N.|Voce del fornitore|Scala|Piano|Alloggio|Fase · attività · lavorazione' && !righeSal.testa.includes('Posizione') && righeSal.totali === 0, righeSal.testa.join('|'));
     registro.controlla('la riga 6 dice Tutte·Tutti·Tutti in colore secondario; la 3 dice 1·P1·1.01', righeSal.r6 === 'Tutte*·Tutti*·Tutti*' && righeSal.r3 === '1·P1·1.01', `${righeSal.r6} | ${righeSal.r3}`);
     await misuraLarga('caso 2, correzioni accese');
+    registro.controlla('in testa a «Righe del SAL» non c\'è più la frase «Cambia quantità…»', !/Cambia quantità/.test(await testo('#sal-righe')), (await testo('#sal-righe')).slice(0, 120));
+    // Riquadri a coppie sotto le tabelle (correzione 1) e spazio sotto il titolo (correzione 2).
+    const coppie = await f.evaluate(() => {
+      const r = s => document.querySelector(s) && document.querySelector(s).getBoundingClientRect();
+      const doc = r('#sal-documenti');
+      const giri = r('#sal-giri');
+      const nostro = r('#sal-nostro-blocco');
+      // Dal fondo del testo del titolo all'inizio del primo contenuto visibile.
+      const fondoTesto = s => { const g = document.createRange(); g.selectNodeContents(document.querySelector(s)); return g.getClientRects()[0].bottom; };
+      const titolo = (sez, primo) => Math.round(document.querySelector(primo).getBoundingClientRect().top - fondoTesto(sez));
+      return {
+        nelleCoppie: Boolean(document.querySelector('#sal-riquadri-coppie #sal-documenti') && document.querySelector('#sal-riquadri-coppie #sal-giri')),
+        colonne: document.querySelectorAll('.sal-pagina-sinistra, .sal-pagina-destra').length,
+        stessaAltezza: Math.abs(doc.top - giri.top) <= 1,
+        documentiASinistra: doc.left < giri.left,
+        sottoLeTabelle: doc.top > nostro.bottom,
+        larghi: [Math.round(doc.width), Math.round(giri.width)],
+        spazioNostro: titolo('#sal-nostro-blocco > summary', '#sal-riepilogo'),
+        spazioRighe: titolo('#sal-righe-titolo', '#sal-tc-va-bene-tutte'),
+      };
+    });
+    registro.controlla('«Documenti del SAL» a sinistra e «Girato a» a destra, alla stessa altezza, sotto le tabelle; niente due colonne',
+      coppie.nelleCoppie && coppie.colonne === 0 && coppie.stessaAltezza && coppie.documentiASinistra && coppie.sottoLeTabelle, JSON.stringify(coppie));
+    registro.controlla('fra il titolo «Il nostro SAL» e «Cosa stai pagando» al massimo lo spazio di «Righe del SAL» più 4 px',
+      coppie.spazioNostro <= coppie.spazioRighe + 4, JSON.stringify(coppie));
     await scatta('Tavola4RigheDelSal', '#sal-righe');
     const k3 = `${chiaveDi(2, 'MAR')}|3`;
     await f.fill(`input[data-chiave="${k3}"][data-campo="scala"]`, '2');
@@ -310,6 +366,17 @@ module.exports = {
       x.corpo.join() === '6,1,2,[Totale scala 1 300,00 € S],3,4,5,[Totale scala 2 · piano P2 500,00 € P],[Totale scala 2 660,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
     const scritte = db.dati.map(r => `${r.Tipo}:${r.Valori}`).join(' | ');
     registro.controlla('nel database una correzione «posizione» con { scala: "2" }', db.dati.length === 1 && db.dati[0].Tipo === 'posizione' && /"scala":"2"/.test(scritte), scritte);
+    // Quantità corretta (correzione 7): in «Il nostro SAL» quantità, prezzo e importo dalla stessa
+    // fonte. Riga 1 da 10 a 12 m² a 20,00 €: 240,00 €; totale da 1.110,00 a 1.150,00 €.
+    const k1 = `${chiaveDi(2, 'MAR')}|1`;
+    await f.fill(`input[data-chiave="${k1}"][data-campo="quantita"]`, '12');
+    await f.press(`input[data-chiave="${k1}"][data-campo="quantita"]`, 'Enter');
+    await f.waitForFunction(k => { const i = document.querySelector(`input[data-chiave="${k}"][data-campo="quantita"]`); return i && !i.disabled && /^12/.test(i.value); }, k1, { timeout: 15000 }).catch(() => {});
+    await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+    const r1 = await f.$eval('#sal-nostro tr[data-nostro-riga="1"]', tr => [...tr.querySelectorAll('td.sal-num')].map(td => td.innerText.replace(/\s+/g, ' ').trim()));
+    x = await leggi();
+    registro.controlla('riga 1 corretta a 12: «12 m²», «20,00 €», «240,00 €»; Totale del SAL 1.150,00 €',
+      r1.join('|') === '12 m²|20,00 €|240,00 €' && x.totale === '1.150,00 €', `${r1.join('|')} ${x.totale}`);
     await apri(3);
     await misuraLarga('caso 3, correzioni accese');
 

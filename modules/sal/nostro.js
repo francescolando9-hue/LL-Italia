@@ -2,9 +2,11 @@
 // Dalla 0.72.0 (Francesco, 19/12/2026: «Dovrebbero essere tutti parte della tabella»; decisioni
 // del Designer del 19/12/2026 alle 12:53) scala, piano e alloggio sono tre colonne, subito prima
 // di Fase, col valore ripetuto in ogni riga: niente più righe di titolo di gruppo. Per ogni
-// riga: scala, piano, alloggio («parti comuni» se manca), fase, attività, lavorazione, quantità
-// con la sua unità, prezzo di riferimento e importo ricalcolato; un campo vuoto (o «N/D» del
-// giro) si scrive «—». «Tutti» del giro si legge «Tutte» nella Scala e «Tutti» in Piano e
+// riga: scala, piano, alloggio, fase, attività, lavorazione, quantità con la sua unità, prezzo
+// di riferimento e importo ricalcolato; un campo vuoto (o «N/D» del giro) si scrive «—», anche
+// l'alloggio: un alloggio vuoto è un campo non assegnato, non «parti comuni» (Designer,
+// 19/12/2026 17:04, correzione 5). Con le correzioni accese quantità, prezzo e importo vengono
+// dalla stessa fonte, la riga corretta (daPagare), come in «Righe del SAL» (correzione 7). «Tutti» del giro si legge «Tutte» nella Scala e «Tutti» in Piano e
 // Alloggio, in colore secondario.
 // Ordine: scala, piano nell'ordine dell'edificio (master dei piani; altrimenti i codici
 // P-2, P-1, P0 … P10, Tetto), alloggio, numero; «Tutte»/«Tutti» prima, «—» in fondo.
@@ -25,6 +27,11 @@ const quantita = v => (numero(v) ? NUMERO.format(v) : '—');
 export const vuoto = v => typeof v !== 'string' || /^(n\/?d|—|-)?$/i.test(v.trim());
 export const campo = v => (vuoto(v) ? '—' : v.trim());
 const prezzoDi = r => (numero(r.prezzoRiferimento) ? r.prezzoRiferimento : r.prezzoDichiarato);
+// Con le correzioni accese quantità e prezzo «da pagare» della riga corretta (le celle di «Righe
+// del SAL»), così quantità × prezzo dà l'importo accanto; spente, quelli del giro come prima.
+const corretta = r => r.daPagare && typeof r.daPagare === 'object';
+const quantitaDi = r => (corretta(r) ? r.daPagare.quantita : r.quantitaDichiarata);
+const prezzoRigaDi = r => (corretta(r) ? r.daPagare.prezzo : prezzoDi(r));
 // L'importo che si paga e le righe che entrano nel SAL: importi.js (0.65.1).
 const importoDi = importoRiga;
 const fuori = r => !r.sospesa && !rigaPagata(r);
@@ -46,7 +53,7 @@ export const LEGENDA_NOSTRO = '«—»: il giro non ha assegnato quel campo. Le 
 // tutte le scale», che si confonde col totale del SAL).
 export const TESTI_NOSTRO = {
   scala: 'Scala', piano: 'Piano', alloggio: 'Alloggio',
-  tutte: 'Tutte', tutti: 'Tutti', partiComuni: 'parti comuni',
+  tutte: 'Tutte', tutti: 'Tutti',
   totaleScala: s => (s === TUTTI ? 'Totale righe su tutte le scale' : `Totale scala ${s}`),
   totalePiano: (s, p) => `${s === TUTTI ? 'Totale righe su tutte le scale' : `Totale scala ${s}`} · ${p === TUTTI ? 'tutti i piani' : `piano ${p}`}`,
   totaleSal: 'Totale del SAL',
@@ -127,9 +134,9 @@ export function nostroSal(righe, commessa = '') {
     const u = valoreDi(r, 'unita');
     const lav = campo(valoreDi(r, 'lavorazione'));
     return `<tr data-nostro-riga="${r.n}"${fuori(r) ? ' class="sal-fuori"' : ''}>
-    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : segnoRiga(r) ? `<div class="sal-sec" data-da-rivedere>${segnoRiga(r)}</div>` : ''}</td>${cellaCodice(eTutti(s) ? T.tutte : campo(s), eTutti(s))}${cellaCodice(eTutti(p) ? T.tutti : campo(p), eTutti(p))}${cellaCodice(eTutti(u) ? T.tutti : vuoto(u) ? T.partiComuni : u.trim(), eTutti(u), ' sal-codice-alloggio')}<td>${e(campo(valoreDi(r, 'fase')))}</td><td>${e(campo(valoreDi(r, 'attivita')))}</td>
-    <td class="sal-nostro-lav"><span title="${e(lav)}">${e(lav)}</span></td><td class="sal-num">${e([quantita(r.quantitaDichiarata), vuoto(r.um) ? '' : r.um.trim()].filter(Boolean).join(' '))}</td>
-    <td class="sal-num">${e(euro(prezzoDi(r)))}</td><td class="sal-num">${e(euro(importoDi(r)))}</td></tr>`;
+    <td>${r.n}${fuori(r) ? '<div class="sal-sec">fuori dalla bozza</div>' : segnoRiga(r) ? `<div class="sal-sec" data-da-rivedere>${segnoRiga(r)}</div>` : ''}</td>${cellaCodice(eTutti(s) ? T.tutte : campo(s), eTutti(s))}${cellaCodice(eTutti(p) ? T.tutti : campo(p), eTutti(p))}${cellaCodice(eTutti(u) ? T.tutti : campo(u), eTutti(u), ' sal-codice-alloggio')}<td>${e(campo(valoreDi(r, 'fase')))}</td><td>${e(campo(valoreDi(r, 'attivita')))}</td>
+    <td class="sal-nostro-lav"><span title="${e(lav)}">${e(lav)}</span></td><td class="sal-num">${e([quantita(quantitaDi(r)), vuoto(r.um) ? '' : r.um.trim()].filter(Boolean).join(' '))}</td>
+    <td class="sal-num">${e(euro(prezzoRigaDi(r)))}</td><td class="sal-num">${e(euro(importoDi(r)))}</td></tr>`;
   };
   // La scritta del subtotale parte dalla colonna Scala e arriva fino a prima dell'importo.
   const subtotale = (classe, testo, importo, dati) => `<tr class="sal-totale-riga ${classe}" ${dati}><td></td><td colspan="8">${e(testo)}</td><td class="sal-num">${e(euro(importo))}</td></tr>`;
