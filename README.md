@@ -553,6 +553,15 @@ La funzione `giro-fatture` (`funzioni/src/giro-fatture.js`) parla col database s
 - **I rifiuti delle procedure** (THROW 52xxx) tornano col loro esito: giro chiuso 409, fattura fuori coda 404, riga, commessa o terna non valide 400; gli altri «scrittura rifiutata».
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; `node collaudi/esegui.js 107`; su `ProvaDati`, solo da chi ha il permesso, `node funzioni/strumenti/ProvaArchivioGiroFatture.mjs` (l'archivio vero con un utente nel ruolo `fatture_app`, previsione scritta in testa al file).
 
+## SAL: scala, piano e alloggio in colonna (0.72.0)
+
+Francesco, 19/12/2026: scala, piano e alloggio «dovrebbero essere tutti parte della tabella»; i subtotali «si solo se servono». Decisioni di disegno del Designer del 19/12/2026 alle 12:53.
+
+- **«Il nostro SAL»** (`modules/sal/nostro.js`): colonne Riga, Scala, Piano, Alloggio prima di Fase, col valore ripetuto su ogni riga; «Tutte»/«Tutti» in colore secondario. Piani nell'ordine dell'edificio (dal master con `pianiDi`, se no dai codici). Subtotali di piano e di scala solo quando dividono qualcosa, mai su una riga sola; le righe su tutte le scale hanno il loro totale. Con le correzioni accese gli importi sono quelli corretti.
+- **«Righe del SAL»** (`modules/sal/correzioni.js`): Scala, Piano, Alloggio al posto di «Posizione»; la correzione `posizione` porta i campi `scala`, `piano`, `unita` (funzioni invariate). «Dividi» e «Aggiungi» hanno i tre campi.
+- **Da PC «Il nostro SAL» sta a tutta larghezza**: con le correzioni accese sotto «Righe del SAL», spente sotto le due colonne; sotto i 1024 px resta nella colonna unica. Codici nel carattere Bahnschrift (ripiego sul carattere di sistema).
+- **Come si prova:** `node collaudi/esegui.js 112 110` (con `COLLAUDI_PORTA` se un'altra copia sta collaudando); con `SCHERMATE=<cartella>` e `TIMBRO` il 112 salva le tavole a 1536, chiaro e scuro.
+
 ## Funzioni sul Flex: trasferimento e caricamento (dalla 0.70.0, versione provvisoria)
 
 Le funzioni passano a un'app nuova sul piano Flex Consumption (Linux, Node 24). **Nessuna schermata cambia**, e finché nessuna app ha l'impostazione `TRASFERITO_A` il rilascio non cambia niente.

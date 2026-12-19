@@ -390,10 +390,14 @@ module.exports = {
       /Si scala: Ripristini di prova — scala B, piano 3, parti comuni \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
     await f.$eval('#sal-nostro-blocco', x => x.scrollIntoView({ block: 'start' }));
     await foto(F, 'pc-1536-nostro-sal');
-    const gruppiB = await f.$$eval('#sal-nostro tbody[data-gruppo]', x => x.map(t => t.dataset.gruppo));
+    // Dalla 0.72.0 scala, piano e alloggio sono colonne (niente righe di titolo) e i
+    // subtotali ci sono solo se servono: una scala sola, un piano per riga → nessuno.
+    const codiciNostro = () => f.$$eval('#sal-nostro tr[data-nostro-riga]', x => x.map(tr => [...tr.querySelectorAll('td.sal-codice')].map(td => td.innerText.trim()).join('·')));
+    const subtotaliNostro = () => f.$$eval('#sal-nostro .sal-totale-piano, #sal-nostro .sal-totale-corpo, #sal-nostro tbody[data-gruppo]', x => x.length);
+    const codiciB = await codiciNostro();
     const rigaB1 = await testo(f, '#sal-nostro tr[data-nostro-riga="1"]');
-    registro.controlla('B nel nostro SAL: scala B, piani 1, 2, 3, «Totale scala B», totale 394,00 €',
-      gruppiB.join(',') === 'B|1,B|2,B|3' && /Totale scala B\s/.test(await testo(f, '#sal-nostro')) && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+    registro.controlla('B nel nostro SAL: scala B e piani 1, 2, 3 in colonna, nessun subtotale, totale 394,00 €',
+      codiciB.join(',') === 'B·1·B11,B·2·B21,B·3·parti comuni' && (await subtotaliNostro()) === 0 && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     registro.controlla('per riga: alloggio, fase, attività, lavorazione, quantità con l\'unità, prezzo, importo',
       /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /Ripristini di prova/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && /parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
@@ -447,13 +451,12 @@ module.exports = {
     registro.controlla('«Pago il dichiarato» ripetuto: «era già», nessun doppione', /Riga 3: era già «pago il dichiarato»\./.test(await testo(f, '#sal-esito')) && scritteR3() === 1, await testo(f, '#sal-esito'));
     // «Il nostro SAL»: A senza posizioni, tutto in «Corpo — · piano —».
     await apriNostro();
-    const gruppiA = await f.$$eval('#sal-nostro tbody[data-gruppo]', x => x.map(t => t.dataset.gruppo));
-    const unitaA = await f.$$eval('#sal-nostro tr[data-nostro-riga] td:nth-child(2)', x => x.map(t => t.innerText.trim()));
+    const codiciA = await codiciNostro();
     // Dalla 0.65.1 (seconda parte, importi.js) «Va bene» paga il dichiarato:
     // la riga 3 vale 465,00 € (prima il riferimento, 435,00 €), il totale
     // passa da 3.455,00 a 3.485,00 €.
-    registro.controlla('A nel nostro SAL: un gruppo «—|—», alloggio «parti comuni», totale 3.485,00 € (riga 3 al dichiarato)',
-      gruppiA.join(',') === '—|—' && unitaA.length === 6 && unitaA.every(x => x === 'parti comuni') && /3\.485,00/.test(await testo(f, '#sal-nostro-totale')), `${gruppiA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
+    registro.controlla('A nel nostro SAL: 6 righe «—·—·parti comuni», nessun subtotale, totale 3.485,00 € (riga 3 al dichiarato)',
+      codiciA.length === 6 && codiciA.every(x => x === '—·—·parti comuni') && (await subtotaliNostro()) === 0 && /3\.485,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciA.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     // «Bozza già pronta»: niente pulsante, il percorso da copiare. Dalla 0.65.1
     // (seconda parte) la bozza sta nei «Documenti del SAL» («Il nostro SAL»),
     // col percorso intero a schermo e «Copia il percorso». «Apri in Excel» non
