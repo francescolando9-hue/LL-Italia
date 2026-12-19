@@ -1,0 +1,304 @@
+// Collaudo 112 — «Il nostro SAL» e «Righe del SAL» con Scala, Piano e Alloggio in colonna (0.72.0).
+// Francesco, 19/12/2026: «Dovrebbero essere tutti parte della tabella»; sui subtotali «si solo se
+// servono». Decisioni di disegno del Designer del 19/12/2026 alle 12:53.
+// DATI INVENTATI: cinque conteggi di un «Fornitore Prova Colonne», righe verdi, importi tondi.
+// Funzione vera del SAL su liste finte; per la tavola 4 il database finto delle correzioni.
+//
+// PREVISIONE, scritta prima di girarlo (sul codice di main 89ae15e scala e piano sono righe di
+// titolo e i subtotali ci sono sempre: i casi da 1 a 6 falliscono):
+//   1  una scala e un piano (MAR, 1 riga, 300,00): colonne Riga, Scala, Piano, Alloggio, Fase…;
+//      la riga dice 1 · P1 · 1.02; nessun subtotale; Totale del SAL 300,00 €;
+//   2  più scale e più piani (MAR, 6 righe): ordine 6 (Tutte·Tutti·Tutti), 1, 2, 3, 4, 5;
+//      «Totale scala 1 · piano P0» 300,00, «Totale scala 1» 460,00, «Totale scala 2» 500,00, e
+//      nessun totale di piano per la scala 2; Totale del SAL 1.110,00 €; «Tutte» e «Tutti» in
+//      colore secondario, i valori veri no;
+//   3  una scala e più piani (SNZ2.2, 6 righe): piani P-1, P2, P2, P10, P10, Tetto (ordine
+//      dell'edificio, non P-1, P10, P2); «… piano P2» 500,00 e «… piano P10» 200,00; nessun
+//      totale di scala; Totale del SAL 1.350,00 €;
+//   4  più scale, un piano ciascuna (MAR, 5 righe): «Totale scala 1» 300,00, «Totale scala 2»
+//      200,00, nessun totale per la scala 3 (una riga) né di piano; Totale del SAL 580,00 €;
+//   5  righe «Tutte» (MAR, 5 righe): ordine 1, 2, 3, 4, 5; «Totale righe su tutte le scale»
+//      620,00 e «Totale scala 2» 100,00; Totale del SAL 820,00 €; «Cosa stai pagando» dice
+//      «tutte le scale, tutti i piani, tutti gli alloggi» e mai «scala Tutti»;
+//   6  a 1536 (caso 2): le tre colonne a sinistra, nel carattere dei codici, larghe almeno 72, 72
+//      e 96 px; codici e importi su una riga; la tabella non scorre di lato;
+//   7  «Righe del SAL» (caso 2, correzioni accese): colonne N., Voce del fornitore, Scala, Piano,
+//      Alloggio, Fase · attività · lavorazione…, nessuna «Posizione», nessun subtotale; la riga 6
+//      dice «Tutte»; scala della riga 3 da 1 a 2: in «Il nostro SAL» «Totale scala 1» 300,00 e
+//      «Totale scala 2» 660,00, nessun totale di piano per la scala 1, «… piano P2» 500,00;
+//      il database ha una correzione `posizione` con { scala: '2' };
+//   8  registro delle funzioni vuoto, nessun errore in console.
+// Con SCHERMATE=<cartella> salva le tavole per il Designer (1536, chiaro e scuro), col timbro TIMBRO.
+const path = require('path');
+const { pathToFileURL } = require('url');
+const fs = require('fs');
+const { nuovoTelefono } = require('./aiuto');
+
+const SCHERMATE = process.env.SCHERMATE || '';
+const TIMBRO = process.env.TIMBRO || '';
+const TOKEN = 'LLI-SEGN-collaudo-colonne';
+const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
+const PERSONE = [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] }];
+const FORNITORE = 'Fornitore Prova Colonne';
+const chiaveDi = (n, commessa) => `FornitoreProvaColonne/20261219130${n}ConteggioCaso${n}.xlsx|${commessa}`;
+
+// I cinque casi: [scala, piano, alloggio, fase, attività, lavorazione, quantità, prezzo].
+const CASI = {
+  1: { commessa: 'MAR', righe: [['1', 'P1', '1.02', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 12, 25]] },
+  2: {
+    commessa: 'MAR',
+    righe: [
+      ['1', 'P0', '0.01', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 10, 20],
+      ['1', 'P0', '0.02', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 5, 20],
+      ['1', 'P1', '1.01', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 8, 20],
+      ['2', 'P2', '2.02', 'Finitura alloggi', 'Intonaci', 'Intonaco di prova su tramezzi e pareti perimetrali, compresi spigoli', 4, 50],
+      ['2', 'P2', '2.03', 'Finitura alloggi', 'Intonaci', 'Intonaco di prova su tramezzi e pareti perimetrali, compresi spigoli', 6, 50],
+      ['Tutti', 'Tutti', 'Tutti', 'Cantiere', 'Pulizie', 'Pulizia di prova di fine lavorazione', 1, 150],
+    ],
+  },
+  3: {
+    commessa: 'SNZ2.2',
+    righe: [
+      ['1', 'P10', '10A', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 1, 100],
+      ['1', 'P2', '2A', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 3, 100],
+      ['1', 'Tetto', 'Tutti', 'Impermeabilizzazioni', 'Guaine', 'Guaina di prova', 1, 250],
+      ['1', 'P2', '2B', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 2, 100],
+      ['1', 'P-1', 'Tutti', 'Finitura parti comuni interne', 'Pavimenti', 'Pavimento di prova dell\'autorimessa', 1, 400],
+      ['1', 'P10', '10C', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 1, 100],
+    ],
+  },
+  4: {
+    commessa: 'MAR',
+    righe: [
+      ['1', 'P0', '0.01', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 100],
+      ['1', 'P0', '0.02', 'Murature', 'Tramezzi', 'Tramezzo di prova', 2, 100],
+      ['2', 'P1', '1.03', 'Murature', 'Tramezzi', 'Tramezzo di prova', 3, 50],
+      ['2', 'P1', '1.04', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 50],
+      ['3', 'P2', '2.04', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 80],
+    ],
+  },
+  5: {
+    commessa: 'MAR',
+    righe: [
+      ['Tutti', 'Tutti', 'Tutti', 'Cantiere', 'Pulizie', 'Pulizia di prova', 1, 500],
+      ['Tutti', 'P1', 'Tutti', 'Cantiere', 'Pulizie', 'Pulizia di prova del piano', 1, 120],
+      ['1', 'P0', '0.01', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 100],
+      ['2', 'P0', '0.03', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 60],
+      ['2', 'P1', '1.03', 'Murature', 'Tramezzi', 'Tramezzo di prova', 1, 40],
+    ],
+  },
+};
+
+function aggiungiCasi(dati) {
+  let id = 5000;
+  for (const [n, caso] of Object.entries(CASI)) {
+    const chiave = chiaveDi(n, caso.commessa);
+    const totale = caso.righe.reduce((s, r) => s + r[6] * r[7], 0);
+    dati.ConteggiSalProva.push({
+      ID: id++, Title: chiave, Fornitore: FORNITORE, Commessa: caso.commessa, SerieSal: 'Serie di prova', NumeroSal: Number(n), Stato: 'Verificato', MotivoStato: '',
+      PeriodoDa: '2026-11-01T12:00:00Z', PeriodoA: '2026-11-30T12:00:00Z', Arrivato: '2026-12-19T12:00:00Z', FileConteggio: `Archivio/FornitoreProvaColonne/caso${n}.xlsx`,
+      BozzaSal: '', UltimoGiro: '2026-12-19T12:05:00Z', TotaleDichiarato: totale, TotaleRicalcolato: totale, RigheVerdi: caso.righe.length, RigheGialle: 0, RigheRosse: 0,
+    });
+    caso.righe.forEach(([scala, piano, unita, fase, attivita, lavorazione, q, p], i) => dati.RigheConteggiSalProva.push({
+      ID: id++, Title: `${chiave}|${i + 1}`, ChiaveConteggio: chiave, VoceFornitore: `Voce di prova ${i + 1}: ${lavorazione}`, VoceDizionario: lavorazione,
+      Fase: fase, Attivita: attivita, Lavorazione: lavorazione, Posizione: '', Scala: scala, Piano: piano, Unita: unita, UM: 'm²',
+      QuantitaDichiarata: q, QuantitaGiaContabilizzata: 0, QuantitaProgetto: null, FonteQuantita: '', PrezzoDichiarato: p, PrezzoRiferimento: p,
+      FontePrezzo: 'SchedaFornitore', DocumentoPrezzo: 'Scheda di prova', ImportoDichiarato: q * p, ImportoRicalcolato: q * p, Esito: 'Verde', MotivoEsito: '', RigaSospesa: '',
+    }));
+  }
+}
+
+module.exports = {
+  nome: '«Il nostro SAL» e «Righe del SAL»: scala, piano e alloggio in colonna',
+
+  async esegui({ browser, app, flow, registro, aiuto }) {
+    const base = path.join(__dirname, '..', 'funzioni');
+    const imp = f => import(pathToFileURL(path.join(base, f)).href);
+    const idMod = await imp('src/identita.js');
+    const { creaAccesso } = await imp('src/accesso.js');
+    const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
+    const { creaListeSal } = await imp('src/liste-sal.js');
+    const { creaSal } = await imp('src/sal.js');
+    const { creaDatabaseCorrezioni } = await imp('src/correzioni-sal.js');
+    const finteMod = await imp('collaudi/liste-sal-finte.js');
+    const dbMod = await imp('collaudi/database-sal-finto.js');
+    const regole = await imp('src/regole.js');
+    const { creaMemoria } = await imp('src/memoria.js');
+    const archivio = creaMemoria();
+
+    const dati = finteMod.datiSalInventati();
+    aggiungiCasi(dati);
+    const finte = finteMod.creaListeSalFinte({ dati });
+    finte.stato.pagamento = true;
+    const db = dbMod.creaDatabaseSalFinto({ adesso: () => new Date() });
+    const identita = idMod.creaIdentita({
+      dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
+    });
+    const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, decisioniImporto: true });
+    const registroFunzioni = [];
+    const spenta = creaSal({ identita, liste, token: TOKEN });
+    const accesa = creaSal({ identita, liste, token: TOKEN, correzioni: creaDatabaseCorrezioni({ interroga: db.interroga }) });
+    let sal = spenta;
+    const acc = creaAccesso({ identita, token: TOKEN });
+    flow.stato.risposte = async (d, _n, url) => {
+      if (url.startsWith('/sal')) return sal.gestisci(d, { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) });
+      if (url.startsWith('/accesso')) return acc.gestisci(d);
+      if (url.startsWith('/magazzino')) return { stato: 200, corpo: { esito: 'ok', cantieri: [], bolle: [], ordini: [], carichi: [], letto: new Date().toISOString() } };
+      return regole.leggi(d, archivio, { token: TOKEN, identita });
+    };
+    const persone = await identita.elencoPersone();
+    const idDi = nome => persone.find(p => p.nome === nome).id;
+    const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
+    const t = await nuovoTelefono(browser, PC);
+    await t.pagina.goto(app.indirizzo + '/index.html');
+    await aiuto.attendiInstallazione(t.pagina);
+    await t.pagina.evaluate(s => {
+      localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s));
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Operaio Uno' }));
+    }, segn);
+    const impronta = await t.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const { idDispositivo } = await import('./core/dispositivo.js');
+      await a.chiamaAccesso('chiedi', { nome: 'Dispositivo di prova colonne', tipo: 'pc', idDispositivo: await idDispositivo() });
+      return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
+    });
+    await identita.dispositivi.sposta(await identita.dispositivo(impronta), 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi('Amministratore di prova') });
+    await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
+    const f = t.pagina;
+
+    const testo = sel => f.$eval(sel, e => e.innerText.replace(/ /g, ' ').trim()).catch(() => '');
+    const apri = async n => {
+      await f.goto(`${app.indirizzo}/index.html#/sal/scheda?chiave=${encodeURIComponent(chiaveDi(n, CASI[n].commessa))}`);
+      await f.reload();
+      await f.waitForSelector('#sal-nostro-blocco', { timeout: 20000 });
+      await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+      await f.waitForSelector('#sal-nostro', { timeout: 5000 });
+      await f.waitForTimeout(150);
+    };
+    // Ciò che la tabella dice: intestazioni, righe (numero e tre codici, con «secondario» se è «Tutte/Tutti»), subtotali, totale.
+    const leggi = () => f.$eval('#sal-nostro', tab => {
+      const pulito = x => x.innerText.replace(/ /g, ' ').trim();
+      return {
+        testa: [...tab.querySelectorAll('thead th')].map(pulito),
+        righe: [...tab.querySelectorAll('tr[data-nostro-riga]')].map(tr => ({
+          n: tr.dataset.nostroRiga,
+          codici: [...tr.querySelectorAll('td.sal-codice')].map(td => `${pulito(td)}${td.classList.contains('sal-tutti') ? '*' : ''}`).join('·'),
+        })),
+        corpo: [...tab.querySelectorAll('tbody tr')].map(tr => (tr.dataset.nostroRiga ? tr.dataset.nostroRiga : `[${pulito(tr.children[1])} ${pulito(tr.lastElementChild)}${tr.classList.contains('sal-totale-corpo') ? ' S' : ' P'}]`)),
+        titoli: tab.querySelectorAll('.sal-gruppo-riga').length,
+        totale: pulito(tab.querySelector('#sal-nostro-totale')),
+      };
+    });
+    const scatta = async (nome, sel) => {
+      if (!SCHERMATE) return;
+      fs.mkdirSync(SCHERMATE, { recursive: true });
+      for (const tema of ['chiaro', 'scuro']) {
+        await f.evaluate(x => window.temaApp && window.temaApp.imposta(x), tema);
+        await f.waitForTimeout(200);
+        const T = tema === 'chiaro' ? 'Chiaro' : 'Scuro';
+        const alto = await f.evaluate(() => Math.ceil(document.querySelector('#sal-corpo').getBoundingClientRect().bottom + 80));
+        await f.setViewportSize({ width: 1536, height: Math.max(864, alto) });
+        await f.waitForTimeout(200);
+        await f.screenshot({ path: path.join(SCHERMATE, `AppSalColonne0720${nome}Pagina1536${T}${TIMBRO}Claude.png`), fullPage: true });
+        const el = await f.$(sel);
+        if (el) await el.screenshot({ path: path.join(SCHERMATE, `AppSalColonne0720${nome}Tabella1536${T}${TIMBRO}Claude.png`) });
+        await f.setViewportSize({ width: 1536, height: 864 });
+      }
+      await f.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
+    };
+    const TESTA = 'Riga|Scala|Piano|Alloggio|Fase|Attività|Lavorazione|Quantità|Prezzo|Importo';
+
+    registro.titolo('1 Una scala e un piano: solo il totale del SAL');
+    await apri(1);
+    let x = await leggi();
+    registro.controlla('colonne Riga, Scala, Piano, Alloggio, Fase…; nessuna riga di titolo', x.testa.join('|') === TESTA && x.titoli === 0, x.testa.join('|'));
+    registro.controlla('la riga 1 dice 1 · P1 · 1.02; nessun subtotale; Totale del SAL 300,00 €',
+      x.righe.map(r => `${r.n}:${r.codici}`).join() === '1:1·P1·1.02' && x.corpo.join() === '1' && x.totale === '300,00 €', `${JSON.stringify(x.righe)} ${x.corpo} ${x.totale}`);
+    await scatta('Tavola1UnaRiga', '#sal-nostro-blocco');
+
+    registro.titolo('2 Più scale e più piani, una scala con un piano solo');
+    await apri(2);
+    x = await leggi();
+    registro.controlla('ordine 6, 1, 2, 3, 4, 5; la 6 è Tutte·Tutti·Tutti in colore secondario, le altre in colore pieno',
+      x.righe.map(r => `${r.n}:${r.codici}`).join() === '6:Tutte*·Tutti*·Tutti*,1:1·P0·0.01,2:1·P0·0.02,3:1·P1·1.01,4:2·P2·2.02,5:2·P2·2.03', x.righe.map(r => `${r.n}:${r.codici}`).join());
+    registro.controlla('«Totale scala 1 · piano P0» 300,00, «Totale scala 1» 460,00, «Totale scala 2» 500,00, nessun totale di piano per la 2; 1.110,00 €',
+      x.corpo.join() === '6,1,2,[Totale scala 1 · piano P0 300,00 € P],3,[Totale scala 1 460,00 € S],4,5,[Totale scala 2 500,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
+
+    registro.titolo('6 A 1536: colonne, carattere, niente a capo, niente scorrimento');
+    const misure = await f.evaluate(() => {
+      const tab = document.querySelector('#sal-nostro');
+      const scorre = tab.closest('.sal-tabella-scorre');
+      const th = [...tab.querySelectorAll('thead th.sal-codice')];
+      const celle = [...tab.querySelectorAll('td.sal-codice, td.sal-num')];
+      const unaRiga = td => { const r = document.createRange(); r.selectNodeContents(td); return r.getClientRects().length <= 1; };
+      return {
+        larghezze: th.map(x => Math.round(x.getBoundingClientRect().width)),
+        lavorazione: Math.round(tab.querySelector('thead th.sal-nostro-lav').getBoundingClientRect().width),
+        allineamento: [...th, ...tab.querySelectorAll('td.sal-codice')].every(x => getComputedStyle(x).textAlign === 'left'),
+        carattere: getComputedStyle(tab.querySelector('td.sal-codice')).fontFamily,
+        aCapo: celle.filter(td => !unaRiga(td)).length,
+        scorre: scorre.scrollWidth - scorre.clientWidth,
+        pagina: document.documentElement.scrollWidth,
+      };
+    });
+    registro.controlla('Scala, Piano, Alloggio larghe almeno 72, 72 e 96 px, a sinistra, carattere dei codici (Bahnschrift)',
+      misure.larghezze.length === 3 && misure.larghezze[0] >= 72 && misure.larghezze[1] >= 72 && misure.larghezze[2] >= 96 && misure.allineamento && /^Bahnschrift/.test(misure.carattere), JSON.stringify(misure));
+    registro.controlla('codici e importi su una riga; la tabella e la pagina non scorrono di lato',
+      misure.aCapo === 0 && misure.scorre <= 0 && misure.pagina <= 1536, JSON.stringify(misure));
+    await scatta('Tavola2DueScale', '#sal-nostro-blocco');
+
+    registro.titolo('3 Una scala e più piani: totali di piano, nessun totale di scala');
+    await apri(3);
+    x = await leggi();
+    registro.controlla('piani P-1, P2, P2, P10, P10, Tetto (ordine dell\'edificio)', x.righe.map(r => r.codici.split('·')[1]).join() === 'P-1,P2,P2,P10,P10,Tetto', x.righe.map(r => r.codici).join(' | '));
+    registro.controlla('«… piano P2» 500,00 e «… piano P10» 200,00; nessun totale di scala; 1.350,00 €',
+      x.corpo.join() === '5,2,4,[Totale scala 1 · piano P2 500,00 € P],1,6,[Totale scala 1 · piano P10 200,00 € P],3' && x.totale === '1.350,00 €', `${x.corpo.join()} ${x.totale}`);
+    await scatta('Tavola3UnaScalaPiuPiani', '#sal-nostro-blocco');
+
+    registro.titolo('4 Più scale, un piano ciascuna: totali di scala, nessun totale di piano');
+    await apri(4);
+    x = await leggi();
+    registro.controlla('«Totale scala 1» 300,00, «Totale scala 2» 200,00, niente per la scala 3 (una riga) né di piano; 580,00 €',
+      x.corpo.join() === '1,2,[Totale scala 1 300,00 € S],3,4,[Totale scala 2 200,00 € S],5' && x.totale === '580,00 €', `${x.corpo.join()} ${x.totale}`);
+
+    registro.titolo('5 Righe «Tutte»');
+    await apri(5);
+    x = await leggi();
+    registro.controlla('«Totale righe su tutte le scale» 620,00 e «Totale scala 2» 100,00; 820,00 €',
+      x.corpo.join() === '1,2,[Totale righe su tutte le scale 620,00 € S],3,4,5,[Totale scala 2 100,00 € S]' && x.totale === '820,00 €', `${x.corpo.join()} ${x.totale}`);
+    registro.controlla('la riga 2 è Tutte·P1·Tutti, col piano in colore pieno', x.righe.find(r => r.n === '2').codici === 'Tutte*·P1·Tutti*', x.righe.map(r => r.codici).join(' | '));
+    const riep = await testo('#sal-riepilogo');
+    registro.controlla('«Cosa stai pagando»: «tutte le scale, tutti i piani, tutti gli alloggi», mai «scala Tutti»',
+      /tutte le scale, tutti i piani, tutti gli alloggi/.test(riep) && /tutte le scale, piano P1, tutti gli alloggi/.test(riep) && !/scala Tutti|piano Tutti|alloggio Tutti/.test(riep), riep.replace(/\n/g, ' · '));
+
+    registro.titolo('7 «Righe del SAL» con le tre colonne (correzioni accese)');
+    sal = accesa;
+    await apri(2);
+    await f.waitForSelector('#sal-tabella', { timeout: 20000 });
+    const righeSal = await f.$eval('#sal-righe', s => ({
+      testa: [...s.querySelectorAll('#sal-tabella thead th')].map(x => x.innerText.trim()),
+      totali: s.querySelectorAll('.sal-totale-riga').length,
+      r6: [...s.querySelector('tr[data-riga="6"]').querySelectorAll('td.sal-codice')].map(td => `${(td.querySelector('input') || td).value || td.innerText.trim()}${td.classList.contains('sal-tutti') ? '*' : ''}`).join('·'),
+      r3: [...s.querySelector('tr[data-riga="3"]').querySelectorAll('td.sal-codice input')].map(i => i.value).join('·'),
+    }));
+    registro.controlla('colonne N., Voce del fornitore, Scala, Piano, Alloggio, Fase · attività · lavorazione…; nessuna «Posizione»; nessun subtotale',
+      righeSal.testa.slice(0, 6).join('|') === 'N.|Voce del fornitore|Scala|Piano|Alloggio|Fase · attività · lavorazione' && !righeSal.testa.includes('Posizione') && righeSal.totali === 0, righeSal.testa.join('|'));
+    registro.controlla('la riga 6 dice Tutte·Tutti·Tutti in colore secondario; la 3 dice 1·P1·1.01', righeSal.r6 === 'Tutte*·Tutti*·Tutti*' && righeSal.r3 === '1·P1·1.01', `${righeSal.r6} | ${righeSal.r3}`);
+    await scatta('Tavola4RigheDelSal', '#sal-righe');
+    const k3 = `${chiaveDi(2, 'MAR')}|3`;
+    await f.fill(`input[data-chiave="${k3}"][data-campo="scala"]`, '2');
+    await f.press(`input[data-chiave="${k3}"][data-campo="scala"]`, 'Enter');
+    await f.waitForFunction(k => { const i = document.querySelector(`input[data-chiave="${k}"][data-campo="scala"]`); return i && !i.disabled && i.value === '2'; }, k3, { timeout: 15000 }).catch(() => {});
+    await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+    x = await leggi();
+    registro.controlla('scala della riga 3 a 2: «Totale scala 1» 300,00, «Totale scala 2» 660,00, «… piano P2» 500,00; 1.110,00 €',
+      x.corpo.join() === '6,1,2,[Totale scala 1 300,00 € S],3,4,5,[Totale scala 2 · piano P2 500,00 € P],[Totale scala 2 660,00 € S]' && x.totale === '1.110,00 €', `${x.corpo.join()} ${x.totale}`);
+    const scritte = db.dati.map(r => `${r.Tipo}:${r.Valori}`).join(' | ');
+    registro.controlla('nel database una correzione «posizione» con { scala: "2" }', db.dati.length === 1 && db.dati[0].Tipo === 'posizione' && /"scala":"2"/.test(scritte), scritte);
+
+    registro.titolo('Console');
+    registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));
+    registro.controllaConsole(t.errori, []);
+    await t.contesto.close();
+  },
+};

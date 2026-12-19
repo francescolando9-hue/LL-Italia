@@ -544,7 +544,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
           ${bozzaCheParte(q)}
           ${largo ? '' : righeHtml(q)}
           <details class="sal-scheda sal-nostro-blocco" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
-            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe)}</div></details>
+            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe, c.commessa)}</div></details>
           ${pc ? '' : destra}
         </div>
         ${pc ? `<div class="sal-pagina-destra">${destra}</div>` : ''}

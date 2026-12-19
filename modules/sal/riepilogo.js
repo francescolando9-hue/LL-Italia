@@ -8,6 +8,7 @@
 // che manca. Come la scheda: nessuna copia, si legge da ciò che è già a video.
 import { scappaHtml as e } from '../../core/impostazioni.js';
 import { importoRiga, rigaPagata } from './importi.js';
+import { eTutti } from './nostro.js';
 
 export const FRASI_MAX = 7;
 const POSIZIONI_MAX = 3;
@@ -27,12 +28,17 @@ export function oggettoDi(r) {
 
 // «scala A, piano 2, alloggio 5»; senza alloggio, «parti comuni». Se non c'è
 // né scala né piano né alloggio si usa la posizione scritta, se c'è; se non c'è
-// niente, niente (mai un «—» vuoto).
+// niente, niente (mai un «—» vuoto). Dalla 0.72.0 «Tutti» del giro si dice al suo
+// genere: «tutte le scale», «tutti i piani», «tutti gli alloggi» (non «scala Tutti»);
+// con le correzioni accese valgono scala, piano e alloggio corretti, come nel nostro SAL.
+const valoreDi = (r, k) => (r.daPagare && typeof r.daPagare[k] === 'string' ? r.daPagare[k] : r[k]);
+const parte = (v, nome, tutti) => (eTutti(v) ? tutti : `${nome} ${v.trim()}`);
 export function posizioneDi(r) {
   const p = [];
-  if (pieno(r.scala)) p.push(`scala ${r.scala.trim()}`);
-  if (pieno(r.piano)) p.push(`piano ${r.piano.trim()}`);
-  if (pieno(r.unita)) p.push(`alloggio ${r.unita.trim()}`);
+  const [scala, piano, unita] = ['scala', 'piano', 'unita'].map(k => valoreDi(r, k));
+  if (pieno(scala)) p.push(parte(scala, 'scala', 'tutte le scale'));
+  if (pieno(piano)) p.push(parte(piano, 'piano', 'tutti i piani'));
+  if (pieno(unita)) p.push(parte(unita, 'alloggio', 'tutti gli alloggi'));
   else if (p.length) p.push('parti comuni');
   if (p.length) return p.join(', ');
   return pieno(r.posizione) ? r.posizione.trim() : '';
