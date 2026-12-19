@@ -30,7 +30,11 @@
 //      pulsanti della riga sono alti almeno 56;
 //      il dichiarato sta sulla riga dell'etichetta: riga 3 «Da pagare» con «dichiarata 30 m²»
 //      e «Prezzo» con «dichiarato 15,50 €», sulla stessa altezza; la colonna a parte non si vede;
-//  10  registro delle funzioni vuoto, nessun errore in console.
+//  10  (19/12/2026) senza correzioni, a «Righe tutte decise · 6 di 6», «Approva» c'è; al tocco l'esito è buono e dice che la
+//      bozza la prepara il generatore senza Claude; nel database finto 1 evento `bozza` (valori vuoti), 0
+//      richieste PreparaBozza; un secondo tocco non ne scrive un altro; al caso 7 la frase delle righe
+//      corrette dice che parte da sola, senza «avvisa l'area SAL»;
+//  11  registro delle funzioni vuoto, nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -214,8 +218,9 @@ module.exports = {
     const daToccare = await testo(f, '#sal-tc-va-bene-tutte');
     await f.click('#sal-tc-va-bene-tutte');
     await aspetta(f, () => /Decise 8 di 8/.test((document.querySelector('#sal-barra') || {}).innerText || ''));
-    registro.controlla('«Va bene così per le 3 righe…», poi «Decise 8 di 8», la frase dello script al posto di «Approva», nessun «Va bene» rimasto',
-      daToccare === 'Va bene così per le 3 righe non ancora toccate' && /Decise 8 di 8/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-bozza-da-script'))
+    registro.controlla('«Va bene così per le 3 righe…», poi «Decise 8 di 8», la frase del generatore al posto di «Approva» (parte da sola, niente da approvare), nessun «Va bene» rimasto',
+      /generatore del SAL, senza Claude/.test(await testo(f, '#sal-bozza-da-script')) && /niente da approvare/.test(await testo(f, '#sal-bozza-da-script')) && !/avvisa l'area SAL/.test(await testo(f, '#sal-bozza-da-script'))
+      && daToccare === 'Va bene così per le 3 righe non ancora toccate' && /Decise 8 di 8/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-bozza-da-script'))
       && !(await f.$('#sal-approva')) && (await f.$$eval('.sal-tc-va-bene', x => x.length)) === 0 && (await totale(f)) === '2.372,50 €', `${daToccare} | ${await testo(f, '#sal-barra')}`);
 
     await scatta(F, 'TutteDecise', 1536);
@@ -246,9 +251,35 @@ module.exports = {
     registro.controlla('una scheda per riga: pagina e tabella larghe 390, pulsanti alti 56',
       larghezza <= 390 && scorre <= 0 && pulsanti > 0 && bassi === 0, `pagina ${larghezza}, scorre ${scorre}, pulsanti ${pulsanti}, bassi ${bassi}`);
 
+    // Dal 19/12/2026 («Tutto dal generatore»): senza correzioni «Approva» scrive il segnale `bozza` e la pagina
+    // lo dice come un esito buono, non come un errore; con righe corrette la barra dice che parte da sola.
+    registro.titolo('10 Senza correzioni: «Approva» scrive il segnale, il generatore prepara la bozza');
+    const db2 = dbMod.creaDatabaseSalFinto({ adesso: () => new Date() });
+    sal = creaSal({ identita, liste, token: TOKEN, correzioni: creaDatabaseCorrezioni({ interroga: db2.interroga }) });
+    await vai(F, scheda, '#sal-tabella tbody tr');
+    if (await f.$('#sal-tc-va-bene-tutte')) await f.click('#sal-tc-va-bene-tutte');
+    await aspetta(f, () => /Righe tutte decise/.test((document.querySelector('#sal-barra') || {}).innerText || ''));
+    registro.controlla('«Righe tutte decise · 6 di 6» e «Approva» presente, senza la frase delle righe corrette',
+      /Righe tutte decise\s+6 di 6/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-approva')) && !(await f.$('#sal-bozza-da-script')), await testo(f, '#sal-barra'));
+    await f.click('#sal-approva');
+    await aspetta(f, () => /Approvato/.test((document.querySelector('#sal-esito') || {}).innerText || ''));
+    const esitoApprova = await f.$eval('#sal-esito', x => ({ testo: x.innerText.replace(/\u00a0/g, ' ').trim(), errore: x.classList.contains('avviso-errore') })).catch(() => ({ testo: '', errore: true }));
+    registro.controlla('esito buono (non d\'errore): «la prepara il generatore del SAL, senza Claude», con «Emesso» e il PDF',
+      !esitoApprova.errore && /generatore del SAL, senza Claude/.test(esitoApprova.testo) && /Emesso/.test(esitoApprova.testo) && !/script dell'area|giro di oggi|avvisa/i.test(esitoApprova.testo), JSON.stringify(esitoApprova));
+    const segnali = db2.dati.filter(x => x.Tipo === 'bozza');
+    const richiesteBozza = finte.dati.RichiesteGiroSalProva.filter(x => x.Tipo === 'PreparaBozza');
+    registro.controlla('1 segnale `bozza` sul conteggio (valori vuoti), scritto con la procedura, nessuna richiesta PreparaBozza',
+      segnali.length === 1 && segnali[0].ChiaveConteggio === CHIAVE_A && segnali[0].Valori === '{}' && richiesteBozza.length === 0 && db2.stato.richieste.every(x => !/^\s*INSERT/i.test(x.testo)),
+      `${segnali.length} | ${richiesteBozza.length}`);
+    await f.waitForSelector('#sal-approva', { timeout: 10000 }).catch(() => {});
+    if (await f.$('#sal-approva')) await f.click('#sal-approva');
+    await f.waitForTimeout(400);
+    registro.controlla('un secondo tocco non scrive un secondo segnale', db2.dati.filter(x => x.Tipo === 'bozza').length === 1, String(db2.dati.length));
+
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));
-    registro.controllaConsole(tutti.flatMap(x => x.errori), []);
+    // I due 409 sono le risposte `bozza_da_script` ai due tocchi su «Approva» (caso 10): per l'app sono un esito buono, il browser le conta fra gli errori di rete.
+    registro.controllaConsole(tutti.flatMap(x => x.errori), ['status of 409 (Conflict)']);
     for (const x of tutti) await x.contesto.close();
   },
 };

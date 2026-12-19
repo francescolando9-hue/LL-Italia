@@ -92,6 +92,8 @@ export const TESTI_PAGINA = {
   approvatoIl: d => `il ${d}`,
   approvatoEsito: quando => `Approvato: la bozza la prepara il giro. ${quando}.`,
   giaApprovato: 'Era già approvato: la bozza la prepara il giro.',
+  // Con le correzioni accese la bozza la prepara il generatore del SAL, senza Claude (19/12/2026): il server risponde `bozza_da_script`, che per chi preme è un esito buono.
+  approvatoGeneratore: 'Approvato: la bozza la prepara il generatore del SAL, senza Claude. Quando è pronta il SAL passa a «Emesso» e il PDF compare qui.',
   bozzaNonPartita: 'La bozza non è partita: approva di nuovo.',
   // Le righe decise.
   decisa: (n, testo) => `Riga ${n}: ${testo}.`,
@@ -693,7 +695,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         if (primo) primo.focus({ preventScroll: true });
       }
     });
-    // «Approva · N €»: la bozza la prepara il giro da solo (richiesta PreparaBozza).
+    // «Approva · N €»: la bozza la prepara il generatore del SAL (evento `bozza` nel database), o il giro (richiesta PreparaBozza) a correzioni spente.
     const approva = corpo.querySelector('#sal-approva');
     if (approva) approva.addEventListener('click', async () => {
       if (approva.disabled) return;
@@ -703,7 +705,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         const r = await chiama('bozza', { chiave });
         esito(r.gia ? TESTI_PAGINA.giaApprovato : TESTI_PAGINA.approvatoEsito(quandoBozza(Date.now())));
       } catch (err) {
-        esito(fraseDi(err), true);
+        if (err && err.caso === 'bozza_da_script') esito(TESTI_PAGINA.approvatoGeneratore);
+        else esito(fraseDi(err), true);
       }
       a.invalidaConta();
       carica();

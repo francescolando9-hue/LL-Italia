@@ -90,7 +90,7 @@ export const FRASI = {
   // Modulo rifatto: le correzioni delle righe, sul database.
   correzioni_non_attive: 'Le correzioni delle righe non sono ancora accese: per ora scegli fra dichiarato e riferimento.',
   riga_divisa: 'Questa riga è già divisa: correggi le sue parti, oppure ripristinala.',
-  bozza_da_script: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi.',
+  bozza_da_script: 'La bozza la prepara il generatore del SAL, senza Claude: non serve altro.',
   tabella_non_trovata: 'Le correzioni non si trovano nel database: avvisa Francesco.',
   database_non_configurato: 'Il database delle correzioni non è configurato: avvisa Francesco.',
   scrittura_rifiutata: 'Il database non ha accettato la correzione: avvisa Francesco.',

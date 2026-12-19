@@ -65,6 +65,7 @@
 // fatture: `ChiaveRiga` = la chiave del conteggio (senza «|n»), `Esito` vuoto,
 // `IdPersona` di chi riceve, `GiratoDa` e `GiratoIl` (accordo con SAL, 09/12
 // sera, provato dal giro col collaudo V1).
+import { createHash } from 'node:crypto';
 import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
@@ -72,7 +73,7 @@ import {
   COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
 import {
-  TIPI_CORREZIONE, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, totaleDaPagare, rispostaGuastoCorrezioni,
+  TIPI_CORREZIONE, TIPO_BOZZA, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, totaleDaPagare, rispostaGuastoCorrezioni,
 } from './correzioni-sal.js';
 
 // Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
@@ -123,7 +124,12 @@ export function rispostaHttpSal(esito) {
 export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
 export const NOTA_MAX = 500;
-export const ID_EVENTO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// L'idEvento del segnale `bozza` di un conteggio: stabile (dalla chiave), nella forma di un UUID.
+export function idEventoBozza(chiaveConteggio) {
+  const h = createHash('sha256').update(`bozza|${chiaveConteggio}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+export const ID_EVENTO =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Le chiavi (ModuloAppSal.psm1, Test-ChiaveConteggio e Test-ChiaveRiga):
 // `[Cartella]/[file]|[Commessa]` e `…|[n]`. La commessa vuota è dei conteggi
 // fermi interi (Sospeso o Sostituito, senza righe).
@@ -1506,20 +1512,41 @@ export function creaSal({
       const righe = (await liste.righeDi(chiave)).righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiave);
       const ultime = ultimeValidazioni((await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento));
       // Modulo rifatto: un conteggio con righe corrette non va al giro di oggi, che le
-      // correzioni non le legge; Excel e PDF li farà lo script dell'area SAL.
+      // correzioni non le legge; Excel e PDF li fa il generatore dell'area SAL, senza Claude.
+      // Dal 19/12/2026 («Tutto dal generatore») anche un conteggio senza correzioni: l'app scrive
+      // il segnale `bozza` in sal.Correzioni e non più la richiesta PreparaBozza.
+      let senzaEventi = false;
       if (correzioni) {
-        let corr;
+        let eventi;
         try {
-          corr = await correzioni.perConteggi([chiave]);
+          // Con i segnali: un conteggio che ha già un evento qualunque (anche solo `bozza`) non ne scrive un altro.
+          eventi = await correzioni.perConteggi([chiave], { conSegnali: true });
         } catch (e) {
           log.registra('bozza correzioni', e);
           const g = rispostaGuastoCorrezioni(e);
           return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
         }
-        if (corr.length > 0) return risposta(409, { esito: 'bozza_da_script' });
+        if (eventi.length > 0) return risposta(409, { esito: 'bozza_da_script' });
+        senzaEventi = true;
       }
       const s = statoBozza(conteggio, righe, ultime);
       if (!s.pronto) return risposta(409, { esito: 'bozza_non_pronta', motivo: s.motivo, mancanti: s.mancanti, daRivedere: s.daRivedere, stato: conteggio.stato });
+      if (senzaEventi) {
+        // Il segnale: un evento `bozza` sulla chiave del conteggio, senza valori. L'idEvento deriva dalla chiave:
+        // due tocchi insieme scrivono lo stesso evento, e la procedura ne tiene una riga sola.
+        try {
+          await correzioni.scrivi({
+            idEvento: idEventoBozza(chiave), chiaveConteggio: chiave, chiaveRiga: chiave, tipo: TIPO_BOZZA, valori: {}, nota: '',
+            idPersona: c.persona.id, persona: c.firma, dispositivo: d.impronta,
+          });
+        } catch (e) {
+          log.registra('bozza segnale', e);
+          const g = rispostaGuastoCorrezioni(e);
+          return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
+        }
+        log.accesso(`bozza segnale da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
+        return risposta(409, { esito: 'bozza_da_script' });
+      }
       const adesso = new Date(ora()).toISOString();
       const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' });
       log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);

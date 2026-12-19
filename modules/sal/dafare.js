@@ -40,6 +40,7 @@ export const TESTI_DA_FARE = {
   conteggioDel: d => `conteggio del ${d}`,
   approvato: quando => `Approvato: la bozza la prepara il giro. ${quando}.`,
   giaChiesta: 'Era già approvato: la bozza la prepara il giro.',
+  approvatoGeneratore: 'Approvato: la bozza la prepara il generatore del SAL, senza Claude. Quando è pronta il SAL passa a «Emesso».',
 };
 
 const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
@@ -168,7 +169,8 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
         const r = await chiama('bozza', { chiave: b.dataset.approva });
         esito(r.gia ? TESTI_DA_FARE.giaChiesta : TESTI_DA_FARE.approvato(quandoBozza(Date.now())));
       } catch (err) {
-        esito(fraseDi(err), true);
+        if (err && err.caso === 'bozza_da_script') esito(TESTI_DA_FARE.approvatoGeneratore);
+        else esito(fraseDi(err), true);
       }
       a.invalidaConta();
       carica();
