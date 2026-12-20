@@ -60,6 +60,7 @@ export function avviaAscolto({
     const intestazioni = {
       'Content-Type': r.mime || 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     };
+    if (r.sigillo) intestazioni['X-Sportello-Sigillo'] = r.sigillo;
     const testa = JSON.stringify({ response: { requestId: id, statusCode: r.stato, responseHeaders: intestazioni, body: true } });
     return new Promise((risolvi, rifiuta) => {
       const fine = e => (e ? rifiuta(e) : risolvi());

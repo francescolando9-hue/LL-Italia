@@ -91,6 +91,23 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
     throw new Rifiuto(502, 'errore_lettura');
   }
   if (confronto(vero) !== confronto(atteso)) throw new Rifiuto(403, 'collegamento_fuori');
+  // In più, segmento per segmento dalla radice: nessun collegamento simbolico o
+  // giunzione, nemmeno uno che il confronto precedente non vede (su una condivisione
+  // di rete le giunzioni create sul server possono non vedersi: da riscontrare sul
+  // sistema vero, README «Cosa non è provato»).
+  let cammino = radiceVera;
+  for (const segmento of segmenti) {
+    cammino = path.join(cammino, segmento);
+    let l;
+    try {
+      l = await fs.lstat(cammino);
+    } catch (e) {
+      if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
+      if (e && (e.code === 'EACCES' || e.code === 'EPERM')) throw new Rifiuto(403, 'accesso_negato');
+      throw new Rifiuto(502, 'errore_lettura');
+    }
+    if (l.isSymbolicLink()) throw new Rifiuto(403, 'collegamento_fuori');
+  }
 
   let info;
   try {

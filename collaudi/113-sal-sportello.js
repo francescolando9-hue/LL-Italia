@@ -1,4 +1,4 @@
-// Collaudo 113 — «Apri dal server»: lo sportello dei file nell'app (0.73.0).
+// Collaudo 113 — «Apri dal server»: lo sportello dei file nell'app.
 // Funzioni VERE (identità, accesso, SAL, sportello) su liste finte con DATI
 // INVENTATI e un RELAY FINTO (la funzione `chiama` che risponde con un PDF o un
 // Excel di prova, o con 502): nessuna rete vera, nessun file del server.
@@ -27,7 +27,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 
-const TOKEN = 'LLI-SEGN-collaudo-0730-sportello';
+const TOKEN = 'LLI-SEGN-collaudo-sportello';
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
 const TELEFONO = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true };
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -46,7 +46,7 @@ const BYTE_PDF = Buffer.concat([Buffer.from('%PDF-1.4\n% pdf di prova dello spor
 const BYTE_XLSX = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('excel di prova dello sportello'), Buffer.alloc(300, 0x42)]);
 
 module.exports = {
-  nome: '«Apri dal server»: lo sportello dei file (0.73.0)',
+  nome: '«Apri dal server»: lo sportello dei file',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni');
@@ -56,7 +56,7 @@ module.exports = {
     const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
     const { creaListeSal } = await imp('src/liste-sal.js');
     const { creaSal, rispostaHttpSal } = await imp('src/sal.js');
-    const { creaSportello } = await imp('src/sportello.js');
+    const { creaSportello, firmaRitorno } = await imp('src/sportello.js');
     const finteMod = await imp('collaudi/liste-sal-finte.js');
     const { creaListeGiri } = await imp('src/liste-giri.js');
     const { creaGiri } = await imp('src/giri.js');
@@ -102,9 +102,12 @@ module.exports = {
         if (relay.modo === 'giu') return new Response(null, { status: 502 });
         const corpo = relay.richieste[relay.richieste.length - 1].corpo;
         const xlsx = corpo.tipo !== 'pdf';
-        return new Response(xlsx ? BYTE_XLSX : BYTE_PDF, {
+        const byte = xlsx ? BYTE_XLSX : BYTE_PDF;
+        const mime = xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
+        // Il PC vero firma la risposta (sigillo di ritorno): il relay finto fa lo stesso.
+        return new Response(byte, {
           status: 200,
-          headers: { 'content-type': xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf' },
+          headers: { 'content-type': mime, 'x-sportello-sigillo': firmaRitorno(Buffer.from(ambiente.SPORTELLO_SIGILLO, 'base64url'), { nonce: corpo.nonce, byte, tipo: mime }) },
         });
       },
     });
@@ -198,7 +201,7 @@ module.exports = {
     registro.controlla('nessuna pagina nuova da PC', F.nuove === 0, String(F.nuove));
 
     // --- 3 L'Excel ---------------------------------------------------------------------------
-    registro.titolo('3 L\'Excel si scarica dalla memoria della pagina');
+    registro.titolo('3 L\'Excel si scarica sul dispositivo');
     const [scaricato] = await Promise.all([f.waitForEvent('download', { timeout: 15000 }), f.click(SEL('conteggio'))]);
     const nomeFile = scaricato.suggestedFilename();
     const perCorso = await scaricato.path();

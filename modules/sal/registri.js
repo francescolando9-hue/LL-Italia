@@ -75,7 +75,7 @@ export const TESTI = {
   // Dalla 0.65.1: il PDF mandato al fornitore, dentro l'app.
   apriPdf: 'Apri il PDF',
   aproPdf: 'Apro il PDF…',
-  // Dalla 0.73.0: lo sportello dei file (solo per chi è abilitato dal server).
+  // lo sportello dei file (solo per chi è abilitato dal server).
   apriDalServer: 'Apri dal server',
   aproDalServer: 'Apro dal server…',
   pdfInviato: 'Il PDF come è partito al fornitore.',
@@ -287,7 +287,7 @@ export function collegaApriPdf(radice) {
   }));
 }
 
-// --- Lo sportello dei file (0.73.0) --------------------------------------------------------
+// --- Lo sportello dei file --------------------------------------------------------
 // «Apri dal server»: il telefono manda solo il tipo e la chiave del conteggio,
 // mai un percorso; il server controlla chi sei e chiede il file al PC. Il
 // pulsante c'è solo se la risposta di `scheda`/`emessi` porta `sportello` col
@@ -306,7 +306,7 @@ export async function apriDalServer(tipo, chiave) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return;
   }
-  // Excel: si scarica dalla memoria della pagina, senza salvare copie altrove.
+  // Excel: si scarica sul dispositivo (resta nella cartella dei download).
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

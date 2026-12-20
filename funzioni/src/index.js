@@ -427,7 +427,7 @@ function salVero() {
     });
     salFunzione = creaSal({
       identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '', correzioni,
-      // Dalla 0.73.0: lo sportello dei file (azione `documento`), tutto da impostazioni SPORTELLO_*.
+      // lo sportello dei file (azione `documento`), tutto da impostazioni SPORTELLO_*.
       sportello: creaSportelloFile(),
     });
   }

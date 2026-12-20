@@ -1,4 +1,4 @@
-// L'azione `documento` della funzione `sal` (sportello dei file, 0.73.0):
+// L'azione `documento` della funzione `sal` (sportello dei file):
 // contro la previsione scritta in `sportello/PrevisioneCollaudo.md`, sezione B.
 // Relay finto (una funzione `chiama`), liste finte, identità finta, DATI INVENTATI.
 // Le cose che devono combaciare con il programma dello sportello (testo del
@@ -12,10 +12,10 @@ import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal } from '../src/liste-sal.js';
 import { creaSal } from '../src/sal.js';
 import {
-  creaSportello, riferimentoDa, personeAbilitateDa, testoDaSigillare, creaGettone, chiaveSigilloDa, MASSIMO_BYTE,
+  creaSportello, riferimentoDa, personeAbilitateDa, testoDaSigillare, creaGettone, chiaveSigilloDa, MASSIMO_BYTE, firmaRitorno,
 } from '../src/sportello.js';
 import { creaListeSalFinte, datiSalInventati, CHIAVE_A, CHIAVE_B, CHIAVE_EMESSO } from './liste-sal-finte.js';
-import { creaVerificatore, testoDaSigillare as testoPc } from '../../sportello/src/sigillo.js';
+import { creaVerificatore, testoDaSigillare as testoPc, firmaRitorno as ritornoPc } from '../../sportello/src/sigillo.js';
 import { creaGettone as gettonePc } from '../../sportello/src/gettone.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0720';
@@ -85,7 +85,15 @@ async function banco({ ambiente = AMBIENTE, risposta = null } = {}) {
     if (risposta === 'lancia') throw new Error('rete');
     if (risposta === 'attesa') await new Promise((_, rif) => opz.signal.addEventListener('abort', () => rif(Object.assign(new Error('abort'), { name: 'AbortError' }))));
     const r = typeof risposta === 'function' ? risposta(chiamate[chiamate.length - 1]) : risposta;
-    return r || new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF } });
+    const out = r || new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF } });
+    // Il PC vero firma la risposta: il relay finto lo fa per i 200 buoni, salvo il caso «senza sigillo» o con un sigillo già scelto.
+    if (out.status === 200 && !out.headers.has('x-sportello-sigillo') && !out.headers.has('x-prova-senza-sigillo')) {
+      const byte = Buffer.from(await out.clone().arrayBuffer());
+      const h = new Headers(out.headers);
+      h.set('X-Sportello-Sigillo', firmaRitorno(Buffer.from(ambiente.SPORTELLO_SIGILLO, 'base64url'), { nonce: chiamate[chiamate.length - 1].corpo.nonce, byte, tipo: String(out.headers.get('content-type')).split(';')[0].trim().toLowerCase() }));
+      return new Response(byte, { status: 200, headers: h });
+    }
+    return out;
   };
   const sportello = creaSportello({ ambiente, chiama, ora: () => orologio });
   const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, sportello });
@@ -294,4 +302,35 @@ test('errore di rete verso il relay: 503 sportello_spento', async () => {
   const b = await banco({ risposta: 'lancia' });
   const r = await b.chiedi(b.A, 'documento', { tipo: 'bozza', chiave: CHIAVE_A });
   assert.deepEqual([r.stato, r.corpo.esito], [503, 'sportello_spento']);
+});
+
+// --- Dalla rilettura di sicurezza (20/12/2026) -----------------------------------------------
+test('M1 il PC firma anche la risposta: senza sigillo, con sigillo sbagliato o di un altro file i byte non passano', async () => {
+  // senza sigillo
+  const b1 = await banco({ risposta: new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF, 'X-Prova-Senza-Sigillo': '1' } }) });
+  const r1 = await b1.chiedi(b1.A, 'documento', { tipo: 'bozza', chiave: CHIAVE_A });
+  assert.deepEqual([r1.stato, r1.corpo.esito], [502, 'risposta_non_valida']);
+  assert.ok(!r1.binario, 'nessun byte passa');
+  // sigillo di un altro contenuto (chi ascolta con la sola chiave del relay non conosce quella del sigillo)
+  const chiaveFalsa = crypto.randomBytes(32);
+  const b2 = await banco({ risposta: c => new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF, 'X-Sportello-Sigillo': firmaRitorno(chiaveFalsa, { nonce: c.corpo.nonce, byte: PDF, tipo: MIME_PDF }) } }) });
+  const r2 = await b2.chiedi(b2.A, 'documento', { tipo: 'bozza', chiave: CHIAVE_A });
+  assert.deepEqual([r2.stato, r2.corpo.esito], [502, 'risposta_non_valida']);
+  // sigillo giusto ma per altri byte
+  const b3 = await banco({ risposta: c => new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF, 'X-Sportello-Sigillo': firmaRitorno(Buffer.from(AMBIENTE.SPORTELLO_SIGILLO, 'base64url'), { nonce: c.corpo.nonce, byte: XLSX, tipo: MIME_PDF }) } }) });
+  const r3 = await b3.chiedi(b3.A, 'documento', { tipo: 'bozza', chiave: CHIAVE_A });
+  assert.deepEqual([r3.stato, r3.corpo.esito], [502, 'risposta_non_valida']);
+  // sigillo giusto ma di un'altra richiesta (altro nonce): un ripasso di una risposta vecchia
+  const b4 = await banco({ risposta: () => new Response(PDF, { status: 200, headers: { 'Content-Type': MIME_PDF, 'X-Sportello-Sigillo': firmaRitorno(Buffer.from(AMBIENTE.SPORTELLO_SIGILLO, 'base64url'), { nonce: 'altro-nonce-0000000000', byte: PDF, tipo: MIME_PDF }) } }) });
+  const r4 = await b4.chiedi(b4.A, 'documento', { tipo: 'bozza', chiave: CHIAVE_A });
+  assert.deepEqual([r4.stato, r4.corpo.esito], [502, 'risposta_non_valida']);
+});
+test('M1 il testo del sigillo di ritorno è identico a quello del programma dello sportello', () => {
+  const k = crypto.randomBytes(32);
+  const arg = { nonce: 'n'.repeat(20), byte: PDF, tipo: MIME_PDF };
+  assert.equal(firmaRitorno(k, arg), ritornoPc(k, arg));
+});
+test('M3 chi è abilitato ma non supervisiona e non ha il conteggio girato: 403 non_girato, relay mai chiamato', async () => {
+  const b = await banco({ ambiente: { ...AMBIENTE, SPORTELLO_PERSONE: 'amministratore-di-prova,validatore-uno' } });
+  await zero(b, 'non_girato', 403, () => b.chiedi(b.V1, 'documento', { tipo: 'bozza', chiave: CHIAVE_A }));
 });

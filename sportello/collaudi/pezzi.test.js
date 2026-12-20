@@ -10,7 +10,7 @@ import WebSocket from 'ws';
 import {
   creaVerificatore, firmaSigillo, chiaveDaTesto, testoDaSigillare,
 } from '../src/sigillo.js';
-import { leggiConfigurazione } from '../src/configurazione.js';
+import { leggiConfigurazione, NOMI_CHIAVI } from '../src/configurazione.js';
 import { creaGettone, avviaAscolto } from '../src/relay.js';
 import { creaRelayFinto } from './relay-finto.js';
 import { creaAlbero, avviaTutto, impronta } from './aiuto.js';
@@ -63,8 +63,8 @@ function cartellaConfig(modifica = c => c, { sigillo = true, ascolta = true } = 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sportello-config-'));
   const chiavi = path.join(dir, 'chiavi');
   fs.mkdirSync(chiavi);
-  if (sigillo) fs.writeFileSync(path.join(chiavi, 'sigillo.chiave'), crypto.randomBytes(32).toString('base64url'));
-  if (ascolta) fs.writeFileSync(path.join(chiavi, 'ascolta.chiave'), crypto.randomBytes(32).toString('base64'));
+  if (sigillo) fs.writeFileSync(path.join(chiavi, NOMI_CHIAVI.sigillo), crypto.randomBytes(32).toString('base64url'));
+  if (ascolta) fs.writeFileSync(path.join(chiavi, NOMI_CHIAVI.ascolta), crypto.randomBytes(32).toString('base64'));
   const c = modifica({
     spazioRelay: 'spazio-finto-di-prova', connessione: 'sportello-finto', regolaAscolta: 'ascolta', radice: dir, cartelleAmmesse: ['A/B/*/SL'], cartellaRegistri: path.join(dir, 'reg'), cartellaChiavi: chiavi, fileDiFermo: path.join(dir, 'FERMO'),
   });

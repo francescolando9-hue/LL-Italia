@@ -50,6 +50,7 @@ const sportello = creaSportello({
   configurazione,
   verifica: creaVerificatore({ chiave: configurazione.chiaveSigillo }),
   registro,
+  chiaveSigillo: configurazione.chiaveSigillo,
 });
 
 scriviEvento('avvio', { node: process.version });

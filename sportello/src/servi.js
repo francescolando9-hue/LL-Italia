@@ -5,10 +5,11 @@
 import fs from 'node:fs';
 import { TIPI, MASSIMO_CORPO_BYTE, CHIAVE_CONTEGGIO } from './elenco.js';
 import { leggiDocumento, Rifiuto } from './percorso.js';
+import { firmaRitorno } from './sigillo.js';
 
 const NOMI = ['v', 'tipo', 'chiave', 'riferimento', 'impronta', 'istante', 'nonce', 'sigillo'];
 
-export function creaSportello({ configurazione, verifica, registro }) {
+export function creaSportello({ configurazione, verifica, registro, chiaveSigillo }) {
   const { radice, modelli, fileDiFermo } = configurazione;
 
   async function chiudi(esito, stato, corpo, riga) {
@@ -25,11 +26,14 @@ export function creaSportello({ configurazione, verifica, registro }) {
   async function gestisci({ metodo, corpoTesto }) {
     // Il file di fermo si legge a ogni richiesta: toglierlo o metterlo
     // cambia subito, senza riavviare niente.
+    // Solo «non c'è» (ENOENT) vale «non fermo»: ogni altro errore (permesso
+    // negato, condivisione irraggiungibile, percorso sbagliato) vale «fermo».
     let fermo = false;
     try {
-      fermo = fs.existsSync(fileDiFermo);
-    } catch {
-      fermo = true; // nel dubbio, fermo
+      fs.statSync(fileDiFermo);
+      fermo = true;
+    } catch (e) {
+      fermo = !(e && e.code === 'ENOENT');
     }
     if (fermo) return rifiuto(503, 'sportello_fermato', {});
     if (metodo !== 'POST') return rifiuto(405, 'metodo_non_ammesso', {});
@@ -59,7 +63,7 @@ export function creaSportello({ configurazione, verifica, registro }) {
 
     try {
       const d = await leggiDocumento({ tipo: corpo.tipo, riferimento: corpo.riferimento, radice, modelli });
-      return chiudi('ok', 200, { stato: 200, mime: d.mime, byte: d.byte }, { ...riga, file: d.nome, byte: d.byte.length });
+      return chiudi('ok', 200, { stato: 200, mime: d.mime, byte: d.byte, sigillo: firmaRitorno(chiaveSigillo, { nonce: corpo.nonce, byte: d.byte, tipo: d.mime }) }, { ...riga, file: d.nome, byte: d.byte.length });
     } catch (e) {
       if (e instanceof Rifiuto) {
         // Nel registro va il nome del file se c'è, non il percorso.

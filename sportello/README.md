@@ -53,10 +53,13 @@ Servono, **dopo l'ok di Francesco Lando**, questi passi sul PC (non si fanno da 
 
 1. **Node 24.19.0 portatile** in una cartella fissa (versione fissata in `package.json`),
    poi `npm ci --omit=dev` dentro `sportello/` (dipendenza unica: `ws` 8.23.4).
-2. Una **cartella delle chiavi** fuori dal repository, leggibile solo dall'account
-   del servizio e dagli amministratori (non dagli altri utenti del PC), con due file
-   di testo: la chiave del sigillo e la chiave «ascolta» del relay. Vengono scritte
-   dallo script `azure/CreaSportelloAzure.ps1` o a mano; **non passano da chat né da file del repository**.
+2. Una **cartella delle chiavi** fuori dal repository, con l'ereditarietà dei permessi
+   disattivata e leggibile solo dall'account del servizio, da SYSTEM, dagli amministratori e da chi
+   lancia lo script (non dagli altri utenti del PC, nemmeno da chi lavora con Claude), con **due file**
+   di testo, dai nomi fissi `RelayAscolta.chiave` (la chiave «ascolta» del relay) e `Sigillo.chiave`
+   (il sigillo). Li scrive lo script `azure/CreaSportelloAzure.ps1`, che PRIMA controlla i permessi
+   della cartella e si ferma se non tornano; la chiave «chiedi» non ha nessun file: va, con il
+   sigillo, solo nelle impostazioni della funzione. Nessuna chiave passa da chat o da file del repository.
 3. Un **file di configurazione** fuori dal repository, sul modello di
    `configurazione.esempio.json` (segnaposto finti): radice, cartelle ammesse per
    tipo, cartella dei registri, file di fermo, spazio e nome della connessione del relay.
@@ -73,12 +76,15 @@ Servono, **dopo l'ok di Francesco Lando**, questi passi sul PC (non si fanno da 
 In ordine, dal più rapido:
 
 1. **File di fermo**: creane uno nel percorso scritto in configurazione; il programma
-   lo vede alla richiesta successiva e rifiuta tutto (cancellalo per riprendere).
+   lo vede alla richiesta successiva e rifiuta tutto (toglilo per riprendere). Conta come
+   «fermo» anche un file che il programma non riesce a vedere (permesso negato, condivisione
+   irraggiungibile, percorso sbagliato): solo «non c'è» vale «non fermo». All'avvio la cartella
+   del fermo deve essere leggibile, altrimenti il programma non parte.
 2. **Spegnere l'azione**: nelle impostazioni delle funzioni `SPORTELLO_ATTIVO` diverso da `si`.
    L'app smette di mostrare i pulsanti; la funzione risponde «sportello non attivo».
 3. **Chiudere il relay**: rigenerare o togliere la chiave «ascolta» in Azure.
 4. **Fermare l'attività** sul PC (`Disable-ScheduledTask`).
-5. Costo: il relay costa finché esiste (vedi `azure/CreaSportelloAzure.ps1`); per smettere di pagare si elimina la risorsa, con l'ok di Francesco.
+5. Costo: Hybrid Connections si paga a ore **per ascoltatore** collegato (pagina dei prezzi letta il 20/12/2026; gli importi nella pagina letta erano oscurati), non per spazio dei nomi: con un ascoltatore sempre acceso circa 8,9 € al mese IVA esclusa, 5 GB al mese inclusi. A programma fermo non ci sono ascoltatori: costo atteso vicino a zero, da riscontrare sulla prima fattura. Per smettere del tutto si elimina la risorsa, con l'ok di Francesco.
 
 ## Cosa non è provato
 
@@ -87,3 +93,16 @@ relay finto**. Prima dell'uso vero vanno rilette contro il servizio vero: il for
 firma d'accesso (`sr=`), il limite di dimensione dei messaggi sul canale di controllo, il
 passaggio dei file grandi sul canale d'incontro. Si fa con una prova breve a sportello
 isolato (un file di prova), prima di accendere `SPORTELLO_ATTIVO`.
+
+Altri punti non provati sul sistema vero:
+- **Collegamenti sulla condivisione.** Il programma rifiuta i collegamenti simbolici e le giunzioni con il confronto
+  del percorso vero e con `lstat` di ogni segmento. Una giunzione creata *sul server* può non vedersi dal client
+  SMB, e un collegamento fisso (hard link) non si distingue. La serratura che conta è il permesso NTFS dell'account:
+  nella prova va verificato che l'account non legga le cartelle sensibili e che i gruppi larghi (per esempio gli
+  utenti autenticati e i computer del dominio, di cui un account gestito fa parte) non abbiano lettura su quelle cartelle.
+- **Il formato del file** passato a `az functionapp config appsettings set --settings @file` (la pagina dice solo
+  «@{file}»): lo script scrive l'elenco di oggetti name/value/slotSetting.
+- **Le chiavi della funzione** stanno in impostazioni in chiaro, leggibili da chi ha ruolo di collaboratore sulla
+  funzione: è la prassi già in uso per le altre chiavi; Key Vault sarebbe più pulito.
+- **La regola di gestione** (`RootManageSharedAccessKey`) che Azure crea nello spazio dei nomi: lo script la
+  mostra nel Piano; se si può togliere è da provare.

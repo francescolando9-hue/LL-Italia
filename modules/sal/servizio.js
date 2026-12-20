@@ -32,7 +32,7 @@ const DA_ACCESSO = [
 export const FRASI = {
   ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
   chiave_funzione_rifiutata: 'Il SAL non è configurato bene: avvisa Francesco.',
-  // Dalla 0.73.0: «Apri dal server» (azione `documento`, lo sportello dei file).
+  // «Apri dal server» (azione `documento`, lo sportello dei file).
   sportello_non_abilitato: 'Questo pulsante non è per te.',
   sportello_non_attivo: 'Lo sportello dei file è spento: apri il file dal PC.',
   sportello_non_configurato: 'Lo sportello dei file non è ancora configurato: apri il file dal PC.',

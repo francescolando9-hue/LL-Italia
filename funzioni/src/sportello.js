@@ -43,6 +43,14 @@ export function chiaveSigilloDa(testo) {
 }
 export const firmaSigillo = (chiave, corpo) => crypto.createHmac('sha256', chiave).update(testoDaSigillare(corpo)).digest('base64url');
 
+// Il sigillo di RITORNO (stesso testo di sportello/src/sigillo.js): la risposta del PC
+// porta un HMAC su nonce della richiesta, SHA-256 dei byte e tipo.
+export const VERSIONE_RITORNO = 'sportello-1-ritorno';
+export function firmaRitorno(chiave, { nonce, byte, tipo }) {
+  const impronta = crypto.createHash('sha256').update(byte).digest('hex');
+  return crypto.createHmac('sha256', chiave).update(`${VERSIONE_RITORNO}\n${nonce}\n${impronta}\n${tipo}`).digest('base64url');
+}
+
 // Il gettone di firma d'accesso (stesso calcolo di sportello/src/relay.js).
 export function creaGettone({ uri, regola, chiave, ora = () => Date.now(), durataS = 300 }) {
   const se = Math.floor(ora() / 1000) + durataS;
@@ -180,6 +188,13 @@ export function creaSportello({ ambiente = process.env, chiama = (...a) => fetch
       if (byte === null) return { stato: 413, corpo: { esito: 'documento_troppo_grande' } };
       const dalByte = tipoDaByte(byte);
       if (!dalByte || MIME[dalByte] !== tipoDichiarato) return { stato: 502, corpo: { esito: 'risposta_non_valida' } };
+      // Il PC firma anche la risposta: senza il suo sigillo i byte non passano.
+      const atteso = Buffer.from(firmaRitorno(chiaveSigillo, { nonce: corpo.nonce, byte, tipo: tipoDichiarato }));
+      const dato = Buffer.from(String(r.headers.get('x-sportello-sigillo') || ''));
+      if (atteso.length !== dato.length || !crypto.timingSafeEqual(atteso, dato)) {
+        registra('relay', new Error('sigillo di ritorno mancante o non valido'));
+        return { stato: 502, corpo: { esito: 'risposta_non_valida' } };
+      }
       return { stato: 200, binario: byte, tipo: tipoDichiarato };
     } finally {
       clearTimeout(timer);

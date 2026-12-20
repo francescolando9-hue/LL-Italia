@@ -75,7 +75,7 @@ export function creaProva({ albero, ora = () => Date.now(), modelli = ['Archivio
   const configurazione = { radice: albero.radice, modelli: modelli.map(modelloDa), cartellaRegistri, fileDiFermo };
   const registro = creaRegistro({ cartella: cartellaRegistri });
   const verifica = creaVerificatore({ chiave: chiaveSigillo, ora });
-  const sportello = creaSportello({ configurazione, verifica, registro });
+  const sportello = creaSportello({ configurazione, verifica, registro, chiaveSigillo });
   let n = 0;
   const nonce = () => `nonce-${String(++n).padStart(6, '0')}-${crypto.randomBytes(6).toString('hex')}`;
   return {

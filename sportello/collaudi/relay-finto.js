@@ -136,7 +136,7 @@ export async function creaRelayFinto({ connessione = 'sportello-finto', scadenza
       const r = await fetch(`http://127.0.0.1:${port}/${connessione}`, {
         method: metodo, body: metodo === 'GET' ? undefined : dati, headers: { 'Content-Type': 'application/json', ...intestazioni },
       });
-      return { stato: r.status, tipo: r.headers.get('content-type'), corpo: Buffer.from(await r.arrayBuffer()) };
+      return { stato: r.status, tipo: r.headers.get('content-type'), sigillo: r.headers.get('x-sportello-sigillo'), corpo: Buffer.from(await r.arrayBuffer()) };
     },
     async chiudi() {
       for (const a of ascoltatori) a.terminate();

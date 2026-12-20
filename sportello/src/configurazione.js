@@ -8,6 +8,10 @@ import { chiaveDaTesto } from './sigillo.js';
 import { modelloDa, cartellaEsclusa } from './percorso.js';
 import { MASSIMO_BYTE } from './elenco.js';
 
+// Un nome solo per i file delle chiavi, lo stesso dello script di Azure
+// (collaudo: pezzi.test.js lo legge dallo script).
+export const NOMI_CHIAVI = { sigillo: 'Sigillo.chiave', ascolta: 'RelayAscolta.chiave' };
+
 const SPAZIO = /^[a-z0-9][a-z0-9-]{4,48}[a-z0-9]$/i;
 const NOME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
 
@@ -49,8 +53,15 @@ export function leggiConfigurazione(indirizzo) {
   }
   const massimo = c.massimoByte === undefined ? MASSIMO_BYTE : Number(c.massimoByte);
   if (!Number.isInteger(massimo) || massimo !== MASSIMO_BYTE) throw new Error('il tetto è fissato nel codice: massimoByte, se presente, deve essere uguale');
-  const chiaveSigillo = leggiChiave(c.cartellaChiavi, 'sigillo.chiave', 'sigillo');
-  const chiaveAscolta = leggiChiave(c.cartellaChiavi, 'ascolta.chiave', 'ascolta');
+  // Il file di fermo: se la sua cartella non si legge, lo sportello non parte
+  // (a partire, non vedrebbe mai un fermo messo davvero).
+  try {
+    fs.readdirSync(path.dirname(c.fileDiFermo));
+  } catch {
+    throw new Error('la cartella del file di fermo non è leggibile');
+  }
+  const chiaveSigillo = leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.sigillo, 'sigillo');
+  const chiaveAscolta = leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.ascolta, 'ascolta');
   return {
     spazioRelay: c.spazioRelay,
     connessione: c.connessione,

@@ -39,6 +39,16 @@ export function firmaSigillo(chiave, corpo) {
   return crypto.createHmac('sha256', chiave).update(testoDaSigillare(corpo)).digest('base64url');
 }
 
+// Il sigillo di RITORNO: il PC firma la sua risposta (nonce della richiesta, impronta
+// SHA-256 dei byte e tipo) con la stessa chiave; la funzione lo verifica prima di
+// passare i byte al telefono. Chi ha solo la chiave «ascolta» del relay non lo sa fare.
+// Il testo è uguale, carattere per carattere, in funzioni/src/sportello.js.
+export const VERSIONE_RITORNO = 'sportello-1-ritorno';
+export function firmaRitorno(chiave, { nonce, byte, tipo }) {
+  const impronta = crypto.createHash('sha256').update(byte).digest('hex');
+  return crypto.createHmac('sha256', chiave).update(`${VERSIONE_RITORNO}\n${nonce}\n${impronta}\n${tipo}`).digest('base64url');
+}
+
 export function creaVerificatore({ chiave, ora = () => Date.now(), finestraMs = FINESTRA_MS }) {
   if (!Buffer.isBuffer(chiave) || chiave.length < 32) throw new Error('chiave del sigillo troppo corta');
   const visti = new Map();
