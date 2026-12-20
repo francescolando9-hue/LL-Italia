@@ -396,6 +396,7 @@ module.exports = {
     const campiAperti = () => f.$$eval('#sal-tabella input.sal-cella', x => x.filter(i => !i.disabled).map(i => (i.closest('tr') || {}).dataset.riga));
     registro.titolo('Correzione a bozza ferma');
     for (const [nome, frase, attesi] of [['Correggi', FERMA3, { campi: 8, riga: '3', ripristina: 0 }], ['Ripristina', 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.', { campi: 0, riga: '5', ripristina: 1 }],
+      ['Dividi', 'Bozza ferma: le parti non fanno la quantità della riga. Correggi la riga 3.', { campi: 8, riga: '3', ripristina: 0, dividi: 1 }],
       ['RigheIndicate', 'Bozza ferma: le parti non fanno la quantità. Correggi le righe indicate.', { campi: 0, riga: '', ripristina: 0 }],
       ['Ufficio', 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.', { campi: 0, riga: '', ripristina: 0 }], ['Coda', 'Bozza da rifare: una riga è cambiata dopo il controllo. In coda dal 20/12 alle 09:15.', { campi: 0, riga: '', ripristina: 0 }],
       ['FuoriContratto', 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.', { campi: 0, riga: '', ripristina: 0 }]]) {
@@ -403,28 +404,36 @@ module.exports = {
       await vai(F, scheda, '#sal-barra');
       const aperti = await campiAperti();
       const comandi = await f.$eval('#sal-tabella', t => ({
-        togli: t.querySelectorAll('.sal-tc-togli').length, dividi: t.querySelectorAll('.sal-tc-dividi').length, vaBene: t.querySelectorAll('.sal-tc-va-bene').length,
+        togli: t.querySelectorAll('.sal-tc-togli').length, dividi: t.querySelectorAll('.sal-tc-dividi').length, dividiRiga: [...t.querySelectorAll('.sal-tc-dividi')].map(b => ({ riga: b.closest('tr').dataset.riga, h: Math.round(b.getBoundingClientRect().height) })), vaBene: t.querySelectorAll('.sal-tc-va-bene').length,
         ripristina: [...t.querySelectorAll('.sal-tc-ripristina')].map(b => ({ t: b.innerText.trim(), riga: b.closest('tr').dataset.riga, h: Math.round(b.getBoundingClientRect().height) })),
         percorsi: t.querySelectorAll('td.sal-tc-percorso').length,
       }));
       const aggiungi = await f.$$eval('#sal-tc-aggiungi, #sal-tc-va-bene-tutte', x => x.length);
-      registro.controlla(`B1 «${nome}»: al passo 3 ${attesi.campi ? 'i campi sono solo nella riga ' + attesi.riga : attesi.ripristina ? 'nessun campo e il solo pulsante «Ripristina la riga ' + attesi.riga + '»' : 'nessuna riga si apre'}; niente «Togli», «Dividi», «Va bene», «Aggiungi una riga»`,
+      registro.controlla(`B1 «${nome}»: al passo 3 ${attesi.campi ? 'i campi sono solo nella riga ' + attesi.riga : attesi.ripristina ? 'nessun campo e il solo pulsante «Ripristina la riga ' + attesi.riga + '»' : 'nessuna riga si apre'}; niente «Togli», «Va bene», «Aggiungi una riga»${attesi.dividi ? ' e «Dividi» solo sulla riga ' + attesi.riga + ' (56 px)' : ' né «Dividi»'}`,
         (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && aperti.length === attesi.campi && aperti.every(x => x === attesi.riga)
-        && comandi.togli === 0 && comandi.dividi === 0 && comandi.vaBene === 0 && aggiungi === 0 && comandi.ripristina.length === attesi.ripristina
+        && comandi.togli === 0 && comandi.dividi === (attesi.dividi || 0) && (!attesi.dividi || (comandi.dividiRiga[0].riga === attesi.riga && comandi.dividiRiga[0].h >= 55)) && comandi.vaBene === 0 && aggiungi === 0 && comandi.ripristina.length === attesi.ripristina
         && (!attesi.ripristina || (comandi.ripristina[0].t === 'Ripristina la riga ' + attesi.riga && comandi.ripristina[0].riga === attesi.riga && comandi.ripristina[0].h >= 55))
         && comandi.percorsi === 6 - (attesi.campi ? 1 : 0), JSON.stringify({ aperti, comandi, aggiungi }));
       const bott = await f.$eval('#sal-bozza-vai-riga', b => {
         const av = b.closest('.avviso').getBoundingClientRect(); const fr = b.closest('.avviso').querySelector('b').getBoundingClientRect(); const r = b.getBoundingClientRect();
         return { t: b.innerText.trim(), secondario: b.classList.contains('btn-secondario'), aDestra: r.left > fr.right - 1, stessaFascia: r.top >= av.top - 1 && r.bottom <= av.bottom + 1 };
       }).catch(() => null);
-      const conPulsante = nome === 'Correggi' || nome === 'Ripristina';
+      const conPulsante = nome === 'Correggi' || nome === 'Dividi' || nome === 'Ripristina';
       registro.controlla(`B2 «${nome}»: ${conPulsante ? 'pulsante secondario a destra della frase, nella fascia' : 'nessun pulsante di riga'}`,
-        conPulsante ? bott && bott.t === (nome === 'Correggi' ? 'Correggi la riga 3' : 'Ripristina la riga 5') && bott.secondario && bott.aDestra && bott.stessaFascia : bott === null, JSON.stringify(bott));
+        conPulsante ? bott && bott.t === (nome === 'Ripristina' ? 'Ripristina la riga 5' : 'Correggi la riga 3') && bott.secondario && bott.aDestra && bott.stessaFascia : bott === null, JSON.stringify(bott));
       if (conPulsante) {
         await f.click('#sal-bozza-vai-riga');
         const evid = await aspetta(f, k => Boolean(document.querySelector(`tr[data-riga="${k}"].sal-riga-chiesta`)), attesi.riga);
         const fuoco = await f.evaluate(k => { const i = document.querySelector(`tr[data-riga="${k}"] input.sal-cella`); return Boolean(i) && document.activeElement === i; }, attesi.riga);
-        registro.controlla(`B2 «${nome}»: al tocco la riga ${attesi.riga} è evidenziata${nome === 'Correggi' ? ' e il suo primo campo ha il fuoco' : ''}`, evid && (nome === 'Correggi' ? fuoco : true), `${evid} ${fuoco}`);
+        registro.controlla(`B2 «${nome}»: al tocco la riga ${attesi.riga} è evidenziata${nome !== 'Ripristina' ? ' e il suo primo campo ha il fuoco' : ''}`, evid && (nome !== 'Ripristina' ? fuoco : true), `${evid} ${fuoco}`);
+        if (nome === 'Dividi') {
+          await f.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; }); });
+          await scatta(F, 'FermaDividi', 1536);
+          await f.click('.sal-tc-dividi');
+          const parti = await aspetta(f, () => document.querySelectorAll('.sal-tc-modulo-dividi .sal-tc-parte').length === 2);
+          registro.controlla('Dividi sulla riga 3: si apre il modulo con due parti e «Dividi la riga» spento finché le parti non tornano', parti && await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled), '');
+          await scatta(F, 'FermaDividiAperto', 1536);
+        }
       }
     }
     // B3 e B4 sul caso «Correggi la riga 3».

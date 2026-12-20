@@ -15,6 +15,9 @@
 // dipende da una colonna: se un giorno arriva `StatoBozza` (con l'ok di Francesco) basta cambiare `statoBozza`.
 export const CONTRATTO_MOTIVO = /^(?:Bozza ferma: [^.]+\. (?:Correggi la riga [0-9]+\.|Correggi le righe indicate\.|Ripristina la riga [0-9]+\.|Ci pensa l'ufficio\.)|Bozza da rifare: [^.]+\. In coda dal [0-9]{2}\/[0-9]{2} alle [0-9]{2}:[0-9]{2}\.)$/;
 
+// Il motivo di `divisione_non_torna` come lo scrive il giro, con la riga: solo allora la riga N ha «Dividi».
+const MOTIVO_DIVISIONE = /^Bozza ferma: le parti non fanno la quantità della riga\. Correggi la riga [0-9]+\.$/;
+
 // I cinque tipi di frase. `fuori`: frase che non rispetta il contratto.
 export const STATI_BOZZA = {
   correggi: 'correggi', // ferma, si corregge nell'app (una riga o più righe)
@@ -34,7 +37,8 @@ export function statoBozza(motivoStato) {
   if (!frase) return null;
   if (!CONTRATTO_MOTIVO.test(frase)) return { stato: STATI_BOZZA.fuori, frase, riga: null };
   let m = /Correggi la riga ([0-9]+)\.$/.exec(frase);
-  if (m) return { stato: STATI_BOZZA.correggi, frase, riga: Number(m[1]) };
+  // «Dividi» solo se le parti non fanno la quantità della riga (`divisione_non_torna`): il motivo sta nella frase (Designer, 20/12/2026).
+  if (m) return { stato: STATI_BOZZA.correggi, frase, riga: Number(m[1]), dividi: MOTIVO_DIVISIONE.test(frase) };
   if (/Correggi le righe indicate\.$/.test(frase)) return { stato: STATI_BOZZA.correggi, frase, riga: null };
   m = /Ripristina la riga ([0-9]+)\.$/.exec(frase);
   if (m) return { stato: STATI_BOZZA.ripristina, frase, riga: Number(m[1]) };

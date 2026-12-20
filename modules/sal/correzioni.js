@@ -166,9 +166,10 @@ export function tabellaCorrezioni(dati, {
     const d = r.daPagare || {};
     const fuori = r.sospesa;
     const apertaFerma = Boolean(aFerma) && aFerma.riga === r.n && !r.aggiunta && !fuori;
-    const qui = aFerma ? apertaFerma && aFerma.stato === 'correggi' && !r.divisaDa : attiva && !fuori;
+    const qui = aFerma ? apertaFerma && aFerma.stato === 'correggi' && (aFerma.dividi || !r.divisaDa) : attiva && !fuori;
     const ripristinaQui = aFerma && aFerma.stato === 'ripristina' && apertaFerma && (!r.divisaDa || r.parte === 1);
     const azioni = ripristinaQui ? `<div class="gruppo-pulsanti sal-tc-azioni"><button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa || r.chiave)}">${e(TESTI_CORREZIONI.ripristinaRiga(r.n))}</button></div>`
+      : qui && aFerma && aFerma.dividi && !r.divisaDa ? `<div class="gruppo-pulsanti sal-tc-azioni"><button type="button" class="btn btn-secondario sal-tc-dividi" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.dividi)}</button></div>`
       : !qui || aFerma ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
         ${daToccare.includes(r) ? `<button type="button" class="btn btn-primario sal-paga sal-tc-va-bene" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.vaBene)}</button>` : ''}
         ${d.tolta ? '' : `<button type="button" class="btn btn-secondario sal-tc-togli" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.togli)}</button>`}

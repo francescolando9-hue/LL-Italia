@@ -385,7 +385,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   const righeHtml = q => {
     if (conCorrezioni()) {
       return tabellaCorrezioni(dati, {
-        attiva: decidibile(q), aFerma: correggiAFerma(q) ? { riga: q.p.bozza3.riga, stato: q.p.bozza3.stato } : null, quieta: q.passo === 3, euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
+        attiva: decidibile(q), aFerma: correggiAFerma(q) ? { riga: q.p.bozza3.riga, stato: q.p.bozza3.stato, dividi: Boolean(q.p.bozza3.dividi) } : null, quieta: q.passo === 3, euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
       });
     }
     const righe = dati.righe;
