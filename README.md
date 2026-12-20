@@ -553,7 +553,7 @@ La funzione `giro-fatture` (`funzioni/src/giro-fatture.js`) parla col database s
 - **I rifiuti delle procedure** (THROW 52xxx) tornano col loro esito: giro chiuso 409, fattura fuori coda 404, riga, commessa o terna non valide 400; gli altri «scrittura rifiutata».
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; `node collaudi/esegui.js 107`; su `ProvaDati`, solo da chi ha il permesso, `node funzioni/strumenti/ProvaArchivioGiroFatture.mjs` (l'archivio vero con un utente nel ruolo `fatture_app`, previsione scritta in testa al file).
 
-## SAL: scala, piano e alloggio in colonna (0.73.0)
+## SAL: scala, piano e alloggio in colonna (0.72.0)
 
 Francesco, 19/12/2026: scala, piano e alloggio «dovrebbero essere tutti parte della tabella»; i subtotali «si solo se servono». Decisioni di disegno del Designer del 19/12/2026 alle 12:53.
 
