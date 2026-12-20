@@ -22,12 +22,13 @@
 //   6 errore «PDF non inviato: riprova tra poco.» con «Riprova» (il motivo nel
 //   title); 7 «Invio annullato: il PDF non è partito.»; 8 senza indirizzo,
 //   pulsante spento e «Manca l'indirizzo di …: invia il PDF a mano.».
-// Chiudendo la pagina prima dei 5 secondi non parte niente. Un doppio tocco
+// Chiudendo o nascondendo la pagina prima dei 5 secondi la richiesta (già firmata) parte subito con
+// `keepalive` (dalla 0.71.2, guasto n. 46 della terza prova). Un doppio tocco
 // non scrive due volte: il pulsante si spegne al primo tocco e il server, con
 // una richiesta aperta, risponde `gia`.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
-import { chiama, fraseDi } from './servizio.js';
+import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
 } from './passi.js';
@@ -169,6 +170,12 @@ export function bloccoInvio(sezione, x, {
   let notaScritta = '';
   let avviso = null; // { frase, tecnico, tipo: 'errore' | 'info' }
   let timer = null;
+  // La richiesta firmata durante i 5 secondi di «Annulla», e chi ascolta la chiusura della pagina.
+  let preparata = null;
+  let pronta = null;
+  let ascolta = null;
+  const parametriInvio = () => ({ id: x.id, ...(notaScritta.trim() ? { nota: notaScritta.trim() } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+  const smettiDiAscoltare = () => { if (ascolta) { ascolta(); ascolta = null; } };
 
   const pulsantePrincipale = () => {
     if (s.caso === 'inviato') return s.dallaStoria ? '' : `<button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.inviaDiNuovo)}</button>`;
@@ -268,26 +275,47 @@ export function bloccoInvio(sezione, x, {
     fase = 'annullabile';
     avviso = null;
     disegna();
-    timer = setTimeout(scrivi, SECONDI_ANNULLA_INVIO * 1000);
+    timer = setTimeout(() => scrivi(), SECONDI_ANNULLA_INVIO * 1000);
+    // Si firma subito: se la pagina si chiude o si nasconde (telefono bloccato) prima dei 5 secondi,
+    // la richiesta parte adesso con `keepalive` e il browser la porta a termine (0.71.2, guasto n. 46).
+    pronta = null;
+    preparata = prepara('invia', parametriInvio()).then(r => { pronta = r; return r; }, () => null);
+    const chiusura = () => scrivi({ keepalive: true });
+    const nascosta = () => { if (document.visibilityState === 'hidden') chiusura(); };
+    window.addEventListener('pagehide', chiusura);
+    document.addEventListener('visibilitychange', nascosta);
+    ascolta = () => { window.removeEventListener('pagehide', chiusura); document.removeEventListener('visibilitychange', nascosta); };
   };
 
   // Stato 7: «Annulla» entro i 5 secondi.
   const ritira = () => {
     if (fase !== 'annullabile') return;
     clearTimeout(timer);
+    smettiDiAscoltare();
+    preparata = null;
+    pronta = null;
     fase = 'riposo';
     avviso = { frase: TESTI_INVIO.annullato, tipo: 'info' };
     disegna();
   };
 
   // Stato 5 (o 6): allo scadere si scrive la richiesta.
-  const scrivi = async () => {
+  const scrivi = async ({ keepalive = false } = {}) => {
     if (fase !== 'annullabile') return;
     fase = 'scrittura';
+    clearTimeout(timer);
+    smettiDiAscoltare();
+    const firmata = pronta;
+    const inFirma = preparata;
+    preparata = null;
+    pronta = null;
     if (sezione.isConnected) disegna();
     try {
-      const testoNota = notaScritta.trim();
-      await chiama('invia', { id: x.id, ...(testoNota ? { nota: testoNota } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+      // La richiesta già firmata, se c'è; se la firma non è riuscita si firma di nuovo qui.
+      // Se è già firmata fetch parte subito, senza nessuna attesa (serve alla pagina che si chiude).
+      const richiesta = firmata || (inFirma ? await inFirma : null);
+      if (richiesta) await inviaPreparata(richiesta, { keepalive });
+      else await chiama('invia', parametriInvio());
       x.invio.richiesta = { stato: 'Nuova', aperta: true };
       s = statoInvio(x);
       notaScritta = '';

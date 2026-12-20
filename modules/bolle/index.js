@@ -22,7 +22,9 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
-import { sostitutaDi, fraseSostituitaBreve } from './correzione.js';
+import {
+  sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseNonArrivata, fraseSenzaFoto,
+} from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 export default {
@@ -694,7 +696,7 @@ async function ridisegna() {
           <img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">
           <div class="bolle-dettagli">
             <div class="riga">
-              <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
+              <span class="coda-cantiere">${Number.isInteger(r.progressivo) ? `<span class="bolle-progressivo">n.\u00a0${r.progressivo}</span> ` : ''}${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
               <span class="coda-sotto">${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean)
                   .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
@@ -786,17 +788,22 @@ function disegnaRimando(tutti) {
   }
 
   const letture = lettureRimando(riquadro, record);
+  // Si corregge tutta la bolla (0.71.2): se una pagina non è arrivata o ha perso la foto, non si manda.
+  const valutazione = valutaCorrezione(record, tutti);
+  const nonSiCorregge = valutazione.caso === 'non_arrivata' ? fraseNonArrivata : valutazione.caso === 'senza_foto' ? fraseSenzaFoto(valutazione.senzaFoto) : '';
+  const quante = valutazione.pagine.length;
   const pulsante = riquadro.querySelector('#r-manda');
   // Dalla 0.46.0 una strada sola: «Manda corretta», acceso quando qualcosa è
   // cambiato. «Rimanda la stessa» non c'è più sulle bolle confermate: il server
   // ha già detto che è arrivata.
-  pulsante.disabled = letture.mancanti.length > 0 || Boolean(letture.daRivedere) || !letture.cambiato;
+  pulsante.disabled = Boolean(nonSiCorregge) || letture.mancanti.length > 0 || Boolean(letture.daRivedere) || !letture.cambiato;
   pulsante.textContent = 'Manda corretta';
-  riquadro.querySelector('#r-spiegazione').textContent = letture.mancanti.length > 0
+  riquadro.querySelector('#r-spiegazione').textContent = nonSiCorregge ? nonSiCorregge
+    : letture.mancanti.length > 0
     ? `Scegli ${letture.mancanti.join(' e ')} per correggerla.`
     : letture.daRivedere ? fraseFaseDaRivedere(letture.daRivedere)
     : letture.cambiato
-      ? 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.'
+      ? `${quante > 1 ? `${fraseTutteLePagine(quante)} ` : ''}Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.`
       : 'Cambia il cantiere o la fase per correggerla.';
 }
 
@@ -815,12 +822,19 @@ async function eseguiRimando(id) {
   riquadro.querySelector('#r-manda').disabled = true;
   riquadro.querySelector('#r-esito').textContent = 'In coda…';
   try {
-    await coda.rimandaCorretta(id, {
+    // Tutte le pagine della bolla, sullo stesso cantiere nuovo; una correzione non è una bolla in
+    // più e non si conta fra le scattate (0.71.2, guasto n. 47).
+    const esito = await coda.correggiBolla(id, {
       cantiere: letture.cantiere,
       fase: letture.livelli.fase,
       autore: impostazioniApp.firma,
     });
-    coda.incrementaScattate(1);
+    if (esito.esito !== 'ok') {
+      riquadro.querySelector('#r-esito').textContent = esito.esito === 'senza_foto' ? fraseSenzaFoto(esito.pagine)
+        : esito.esito === 'non_arrivata' ? fraseNonArrivata : 'Questa bolla è già stata corretta.';
+      riquadro.querySelector('#r-manda').disabled = false;
+      return;
+    }
   } catch {
     riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile mandarla corretta: riprova.';
     riquadro.querySelector('#r-manda').disabled = false;

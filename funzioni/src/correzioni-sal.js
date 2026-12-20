@@ -237,6 +237,29 @@ export function applicaCorrezioni(righe, ultime, correzioni) {
     return { ...r, daPagare: daPagare(s, s.correzioni.length > 0) };
   });
 }
+// UN SOLO CALCOLO di quante righe di un conteggio sono decise, per tutte le viste del SAL (0.71.2,
+// guasto n. 48 della terza prova: la scheda diceva «Decise 6 di 6», l'elenco «1 da verificare» e lo
+// storico «4 di 6 validate» per lo stesso SAL). Una riga è decisa se ha l'ultima validazione fra
+// `esitiDecisi`, oppure se è stata corretta, tolta, aggiunta o è parte di una divisione: la stessa
+// regola di `rigaFatta` della scheda (modules/sal/correzioni.js). `righe`: quelle che la tabella
+// mostra e che non sono sospese (con le correzioni: applicaCorrezioni, senza le divise); senza
+// correzioni sono le righe del giro e il risultato è quello di sempre.
+export function contaRighe(righe, ultime, esitiDecisi) {
+  const corretta = r => Boolean(r.aggiunta || r.divisaDa || (r.daPagare && (r.daPagare.corretta || r.daPagare.tolta)));
+  const decisa = r => esitiDecisi.includes((ultime.get(r.chiave) || {}).esito);
+  const nonDecise = righe.filter(r => !(decisa(r) || corretta(r)));
+  return {
+    totale: righe.length,
+    // Con almeno una validazione (anche «Da rivedere»), o corretta: come «validate» di sempre.
+    validate: righe.filter(r => ultime.has(r.chiave) || corretta(r)).length,
+    nonDecise: nonDecise.length,
+    daVerificareRighe: nonDecise.filter(r => r.esito !== 'Verde').length,
+    // Gialle o rosse mai toccate: né validate né corrette.
+    daDecidere: righe.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave) && !corretta(r)).length,
+    // Le righe gialle o rosse da raccogliere per «Serve una tua verifica».
+    daDecidereRighe: righe.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave) && !corretta(r)),
+  };
+}
 export const totaleDaPagare = righe => tondo(righe.reduce((t, r) => t + (r.sospesa ? 0 : r.daPagare.importo), 0));
 
 // --- archivio sul database -------------------------------------------------------------

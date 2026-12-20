@@ -14,6 +14,7 @@
 // (funzioni/collaudi/passi-sal.test.js). Per questo qui stanno anche
 // `statoInvio` e `quandoParte` (prima in invio.js, che li riesporta).
 import { statoApp, daDecidereDi, daRivedereDi, STATI_LAVORABILI } from './stati.js';
+import { TESTI_CORREZIONI } from './correzioni.js';
 
 // --- Le parole (al Designer: raccolte qui, facili da cambiare) -------------------------
 export const PASSI = ['Verifica righe', 'Approva', 'Bozza', 'Invia'];
@@ -316,6 +317,13 @@ export function passoDi(c, {
       return v({
         dove: 'dafare', passo: 2, parola: T.passo(2, T.nessunaDaPagare), tocca: chiTocca,
         azione: sv ? { testo: T.rivedi, fa: 'scheda' } : null, attesa: sv ? '' : T.toccaChiSupervisiona,
+      });
+    }
+    // Righe corrette: la bozza la fa lo script dell'area SAL, il server rifiuta «Approva» al giro di oggi
+    // (bozza_da_script): niente pulsante, la frase dice cosa fare.
+    if (c.conCorrezioni) {
+      return v({
+        dove: 'dafare', passo: 2, parola: T.passo(2, T.tutteDecise), tocca: chiTocca, azione: null, attesa: TESTI_CORREZIONI.bozzaDaScript,
       });
     }
     const rifiutata = r && (r.stato === 'Rifiutata' || r.stato === 'Errore');

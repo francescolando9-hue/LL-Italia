@@ -31,7 +31,7 @@ import { conData, dopoIDuePunti } from '../../core/parole.js';
 import { daPc } from '../../core/schermo.js';
 import { confermaFatto } from '../../core/conferma.js';
 import {
-  chiama, fraseDi, DA_RIPROVARE, FRASE_NON_INVIATA, nuovoIdEvento,
+  chiama, prepara, invia as inviaPreparata, fraseDi, DA_RIPROVARE, FRASE_NON_INVIATA, nuovoIdEvento,
 } from './servizio.js';
 
 const ROTTA = '#/decisioni';
@@ -103,31 +103,42 @@ let ultimoErrore = null; // { v, scelta, nota, idEvento, err }
 const ascoltatori = new Set();
 const avvisa = () => ascoltatori.forEach(f => { try { f(); } catch { /* la vista non c'è più */ } });
 
-async function invia(r) {
+const parametriDi = r => ({ id: r.v.id, scelta: r.scelta, nota: r.nota, idEvento: r.idEvento });
+
+// `keepalive`: la pagina si sta chiudendo, la richiesta (già firmata) parte subito e il browser la
+// porta a termine anche a pagina chiusa (0.71.2, guasto n. 45; come il giro fatture).
+async function invia(r, { keepalive = false } = {}) {
   try {
-    await chiama('rispondi', { id: r.v.id, scelta: r.scelta, nota: r.nota, idEvento: r.idEvento });
+    // La richiesta firmata si usa una volta sola: un «Riprova» la firma di nuovo (nonce nuovo).
+    const x = r.preparata ? (r.pronta || await r.preparata) : null;
+    if (x) await inviaPreparata(x, { keepalive });
+    else await chiama('rispondi', parametriDi(r));
     ultimoErrore = null;
   } catch (err) {
-    ultimoErrore = { ...r, err };
+    ultimoErrore = { ...r, preparata: null, pronta: null, err };
   }
   invalida();
   avvisa();
 }
 
-function partiOra() {
+function partiOra({ keepalive = false } = {}) {
   if (!inAttesa) return;
   const r = inAttesa;
   clearTimeout(r.timer);
   inAttesa = null;
-  invia(r);
+  invia(r, { keepalive });
 }
-// Se la pagina si chiude prima dei 5 secondi la risposta parte subito.
-window.addEventListener('pagehide', partiOra);
+// Se la pagina si chiude, o si nasconde (telefono bloccato), prima dei 5 secondi la risposta parte
+// subito, con la richiesta già firmata e `keepalive`.
+window.addEventListener('pagehide', () => partiOra({ keepalive: true }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') partiOra({ keepalive: true }); });
 
 function preparaRisposta(v, scelta, nota, idEvento = nuovoIdEvento()) {
   partiOra();
   const testo = scelta === 0 ? 'Altro' : ((opzione(v, scelta) || {}).testo || '');
   const r = { v, scelta, nota, idEvento, testo, scadeAlle: Date.now() + ANNULLA_MS };
+  // Si firma subito, nei 5 secondi di «Annulla»: se la pagina si chiude la risposta non aspetta la firma.
+  r.preparata = prepara('rispondi', parametriDi(r)).then(x => { r.pronta = x; return x; }, () => null);
   r.timer = setTimeout(() => { if (inAttesa === r) partiOra(); }, ANNULLA_MS);
   inAttesa = r;
   ultimoErrore = null;

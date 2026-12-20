@@ -5,6 +5,7 @@
 
 import { timestampDispositivo } from '../../core/orario.js';
 import { segnaIngressoInCoda } from '../../core/coda-invio.js';
+import { valutaCorrezione } from './correzione.js';
 
 const NOME_DB = 'llitalia-bolle';
 const VERSIONE_DB = 4;
@@ -452,23 +453,43 @@ export async function rimandaStessa(id) {
   return record;
 }
 
-export async function rimandaCorretta(id, dati) {
-  const originale = (await elenca()).find(r => r.id === id);
-  if (!originale || !originale.foto) return null;
-  const nuovo = await aggiungiBozza(
-    originale.foto, originale.nome, originale.miniatura,
-    originale.impronta, originale.qualita, originale.motivoQualita);
-  nuovo.stato = 'in_coda';
-  segnaIngressoInCoda(nuovo);
-  nuovo.cantiere = dati.cantiere;
-  nuovo.fase = dati.fase || '';
-  nuovo.autore = dati.autore || originale.autore;
-  nuovo.progressivo = await riservaProgressivi(1);
-  // La pagina corretta resta la stessa pagina della stessa bolla: altrimenti
-  // rimandarne una spezzerebbe in due una bolla di più pagine.
-  nuovo.idBolla = originale.idBolla || crypto.randomUUID();
-  nuovo.pagina = originale.pagina || 1;
-  nuovo.pagine = originale.pagine || 1;
-  await aggiorna(nuovo);
-  return nuovo;
+// «Correggi» una bolla (dalla 0.71.2, guasto n. 47): TUTTE le pagine della bolla ripartono, ognuna
+// con la sua foto identica e il suo progressivo nuovo (consecutivi, nell'ordine delle pagine), sul
+// cantiere e sulla fase nuovi. `idBolla`, `pagina` e `pagine` restano quelli dell'originale: il
+// contratto con la raccolta non cambia e la correzione non spezza la bolla. `id` è una pagina
+// qualunque della bolla, dalla coda (`id`) o dallo storico (`idClient`). Una correzione non è una
+// bolla in più: non si conta fra le scattate né fra le inviate di oggi (`nonContare`).
+// Esiti: { esito: 'ok', nuove } · 'assente' · 'gia_corretta' · 'non_arrivata' (una pagina è
+// ancora in coda o in errore) · { esito: 'senza_foto', pagine } (non si fa niente a metà).
+export async function correggiBolla(id, dati) {
+  const inCoda = await elenca();
+  const voci = [...await elencaStorico(), ...inCoda];
+  const origine = inCoda.find(r => r.id === id) || voci.find(r => r.idClient === id);
+  if (!origine) return { esito: 'assente' };
+  const v = valutaCorrezione(origine, voci);
+  if (v.caso !== 'ok') return { esito: v.caso, pagine: v.senzaFoto };
+  const originali = v.pagine;
+  const primo = await riservaProgressivi(originali.length);
+  const adesso = Date.now();
+  const idComune = originali[0].idBolla || crypto.randomUUID();
+  const nuove = [];
+  for (let i = 0; i < originali.length; i += 1) {
+    const originale = originali[i];
+    const nuovo = await aggiungiBozza(
+      originale.foto, originale.nome, originale.miniatura,
+      originale.impronta, originale.qualita, originale.motivoQualita);
+    nuovo.stato = 'in_coda';
+    segnaIngressoInCoda(nuovo, adesso);
+    nuovo.cantiere = dati.cantiere;
+    nuovo.fase = dati.fase || '';
+    nuovo.autore = dati.autore || originale.autore;
+    nuovo.progressivo = primo + i;
+    nuovo.idBolla = idComune;
+    nuovo.pagina = originale.pagina || 1;
+    nuovo.pagine = originale.pagine || 1;
+    nuovo.nonContare = true;
+    await aggiorna(nuovo);
+    nuove.push(nuovo);
+  }
+  return { esito: 'ok', nuove };
 }

@@ -8,7 +8,9 @@ import { fraseFaseDaRivedere } from '../../core/errori.js';
 import { collegaGesto, collegaTasti } from '../../core/scorrimento.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
-import { sostitutaDi, riquadroGiaCorretta } from './correzione.js';
+import {
+  sostitutaDi, riquadroGiaCorretta, valutaCorrezione, fraseTutteLePagine, fraseNonArrivata, fraseSenzaFoto,
+} from './correzione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 
 // Lo storico vuoto si rilegge dal server da solo una volta per apertura
@@ -384,6 +386,12 @@ async function mostraBolla(indice) {
   // sostituita. Si guarda nello storico e nella coda: una correzione appena
   // mandata è in coda prima di arrivare nello storico.
   const sostituta = sostitutaDi(riga, [...righe, ...inCoda]);
+  // Si corregge tutta la bolla (0.71.2): se una pagina non è ancora arrivata o ha perso la foto,
+  // al posto del riquadro c'è la frase che lo dice.
+  const valutazione = sostituta ? null : valutaCorrezione(riga, [...righe, ...inCoda]);
+  const nonSiCorregge = valutazione && valutazione.caso === 'non_arrivata' ? fraseNonArrivata
+    : valutazione && valutazione.caso === 'senza_foto' ? fraseSenzaFoto(valutazione.senzaFoto) : '';
+  const quante = valutazione ? valutazione.pagine.length : 1;
   const immagine = record ? record.foto : await coda.leggiMiniatura(idClient);
   if (mia !== aperturaInCorso) return;
   if (!immagine) {
@@ -403,8 +411,8 @@ async function mostraBolla(indice) {
   urlAperti.push(url);
   contenuto.innerHTML = `<img src="${url}" alt="Bolla inviata">
     ${record ? '' : '<p class="bolle-visore-messaggio">Anteprima ridotta conservata sul telefono.</p>'}
-    ${sostituta ? riquadroGiaCorretta(sostituta) : record ? riquadroCorrezione(riga) : ''}`;
-  if (record && !sostituta) collegaCorrezione(record, riga);
+    ${sostituta ? riquadroGiaCorretta(sostituta) : nonSiCorregge && record ? `<p class="bolle-visore-messaggio" id="correzione-non-possibile">${scappaHtml(nonSiCorregge)}</p>` : record ? riquadroCorrezione(riga, quante) : ''}`;
+  if (record && !sostituta && !nonSiCorregge) collegaCorrezione(record, riga, quante);
 }
 
 // La testa del visore: la riga della bolla, la posizione nell'elenco e, ai
@@ -443,13 +451,14 @@ function disegnaTesta() {
 // Il menù della fase è lo stesso del riquadro «Rimanda questa bolla» della
 // Coda invii (`sincronizzaLivelli`, prefisso `c-`): lotti su SNU e BRU, fasi
 // escluse non offerte, e la regola della fase che non si perde in silenzio.
-function riquadroCorrezione(riga) {
+function riquadroCorrezione(riga, quante = 1) {
   const attuale = riga ? riga.commessa : '';
   const nelMenu = CANTIERI.some(c => c.codice === attuale);
   return `
     <div class="bolle-correzione" id="riquadro-correzione">
       <p class="titolo">Correggi questa bolla</p>
-      <p class="tenue">Cantiere o fase sbagliati? Scegli quelli giusti: parte la stessa foto, corretta.</p>
+      <p class="tenue">Cantiere o fase sbagliati? Scegli quelli giusti: ${quante > 1 ? 'partono le stesse foto, corrette.' : 'parte la stessa foto, corretta.'}</p>
+      ${quante > 1 ? `<p class="tenue" id="correzione-tutte">${scappaHtml(fraseTutteLePagine(quante))}</p>` : ''}
       <div class="campo">
         <label for="cantiere-corretto">Cantiere</label>
         <select id="cantiere-corretto">
@@ -511,7 +520,7 @@ function rigaCorrezione(l) {
   return `Cambia: ${parti.filter(Boolean).join(', ')}. Invio nuovo, con un identificativo nuovo.`;
 }
 
-function collegaCorrezione(record, riga) {
+function collegaCorrezione(record, riga, quante = 1) {
   const riquadro = radice.querySelector('#riquadro-correzione');
   if (!riquadro) return;
   const pulsante = riquadro.querySelector('#rimanda');
@@ -534,6 +543,7 @@ function collegaCorrezione(record, riga) {
     const esito = riquadro.querySelector('#esito-correzione');
     const conferma = window.confirm(
       `${domandaCorrezione(l)}\n\n`
+      + `${quante > 1 ? `${fraseTutteLePagine(quante)}\n\n` : ''}`
       + `Attenzione: quella già inviata${riga ? ` su ${riga.commessa}` : ''} resta in magazzino `
       + 'e va annullata dall\'ufficio.');
     if (!conferma) return;
@@ -545,16 +555,19 @@ function collegaCorrezione(record, riga) {
     pulsante.disabled = true;
     esito.textContent = 'Invio in corso…';
     try {
-      const nuova = await coda.aggiungiBozza(
-        record.foto, record.nome, record.miniatura, record.impronta, record.qualita, record.motivoQualita);
-      // La pagina corretta resta la stessa pagina della stessa bolla:
-      // altrimenti correggere il cantiere spezzerebbe una bolla di più pagine.
-      await coda.confermaSingola(nuova.id, l.cantiere, impostazioniApp.firma || record.autore, riga, l.fase);
+      // Tutte le pagine della bolla ripartono insieme, sullo stesso cantiere nuovo (0.71.2): una
+      // correzione non è una bolla in più e non si conta fra le scattate.
+      const esito2 = await coda.correggiBolla(record.id, { cantiere: l.cantiere, fase: l.fase, autore: impostazioniApp.firma || record.autore });
+      if (esito2.esito !== 'ok') {
+        esito.textContent = esito2.esito === 'senza_foto' ? fraseSenzaFoto(esito2.pagine)
+          : esito2.esito === 'non_arrivata' ? fraseNonArrivata : 'Questa bolla è già stata corretta: aggiorna la pagina.';
+        pulsante.disabled = false;
+        return;
+      }
       mandata = true;
       for (const menu of riquadro.querySelectorAll('select')) menu.disabled = true;
-      coda.incrementaScattate(1);
       invio.avvia();
-      esito.textContent = `In coda per ${l.cantiere}: la trovi nella coda invii, dove diventa verde a consegna avvenuta.`
+      esito.textContent = `In coda per ${l.cantiere}${quante > 1 ? ` (${quante} pagine)` : ''}: la trovi nella coda invii, dove diventa verde a consegna avvenuta.`
         + ' Avvisa l\'ufficio di annullare quella sbagliata.';
     } catch {
       esito.textContent = 'Non è stato possibile mandarla corretta: riprova.';
