@@ -642,12 +642,12 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-campo label { display: grid; gap: 8px; margin: 0; }
 .sal-tc-parte { display: grid; grid-template-columns: minmax(160px, 220px) repeat(3, minmax(96px, 160px)); gap: 16px; border: 0; margin: 0; padding: 0; }
 .sal-tc-parte legend { grid-column: 1 / -1; font-weight: 600; padding: 0; margin-bottom: 8px; }
-.sal-tc-somma { margin: 0; font-weight: 600; }
+.sal-tc-somma { margin: 0; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 @media (min-width: 768px) {
   .sal-tc-modulo-dividi .gruppo-pulsanti, .sal-tc-modulo-aggiungi .gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
   .sal-tc-modulo-dividi .gruppo-pulsanti .btn, .sal-tc-modulo-aggiungi .gruppo-pulsanti .btn { width: auto; padding-left: 24px; padding-right: 24px; }
 }
-.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); }
+.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); background: var(--app-attesa-fondo); padding: 8px 12px; border-radius: 8px; }
 .sal-cella::placeholder, .sal-tc-campo input::placeholder { color: var(--app-testo-2); opacity: 1; }
 .sal-tc-etichetta-tel { display: none; }
 .sal-tc-salvata { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--app-ok); }

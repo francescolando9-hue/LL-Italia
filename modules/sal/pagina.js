@@ -650,14 +650,19 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         },
         avvisa: (testo, errore) => { esito(testo, errore); disegna(); },
         manda: async (tipo, k, valori) => {
-          const tentativo = `correggi|${k}|${tipo}|${JSON.stringify(valori)}`;
+          // `tipo` può essere un elenco (una riga già divisa: «ripristina» e poi «dividi»); i valori vanno all'ultimo, gli altri non ne hanno.
+          const tipi = Array.isArray(tipo) ? tipo : [tipo];
           try {
-            try {
-              await chiama('correggi', {
-                chiave: k, tipo, valori, idEvento: a.idPer(tentativo),
-              });
-              a.risposto(tentativo);
-            } catch (err) { a.risposto(tentativo, err); throw err; }
+            for (const [i, t] of tipi.entries()) {
+              const v = i === tipi.length - 1 ? valori : {};
+              const tentativo = `correggi|${k}|${t}|${JSON.stringify(v)}`;
+              try {
+                await chiama('correggi', {
+                  chiave: k, tipo: t, valori: v, idEvento: a.idPer(tentativo),
+                });
+                a.risposto(tentativo);
+              } catch (err) { a.risposto(tentativo, err); throw err; }
+            }
             if (passoQui().passo !== 3) esito(TESTI_CORREZIONI.salvato);
             stato.salvata = k;
           } catch (err) {

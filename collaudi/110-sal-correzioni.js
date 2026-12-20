@@ -18,8 +18,8 @@
 //   4  «Aggiungi una riga» ha fase, attività e lavorazione, etichetta «Lavorazione» senza «LAV»;
 //      (Piatto doccia di prova, cad, 2 × 50, fase Finiture, attività Bagni): riga «+» da 100,00 €
 //      con fase e attività scritte, totale 3.482,50 €;
-//   5  «Dividi» la riga 2 (20 m²): con 12 + 6 «Le parti fanno 18 m² su 20: mancano 2 m².» e
-//      «Dividi la riga» spento; con 12 + 8 «Le parti fanno 20 m² su 20.» e acceso; dopo, righe
+//   5  «Dividi» la riga 2 (20 m²): con 12 + 6 «Le parti fanno 18 su 20.» e
+//      «Dividi la riga» spento; con 12 + 8 «Le parti fanno 20 su 20.» e acceso; dopo, righe
 //      2.1 e 2.2 da 174,00 e 116,00 €, la 2 non c'è più, totale invariato;
 //   6  «Togli» la riga 6: barrato l'importo che aveva, 1.110,00 € (60 × 18,50), totale 2.372,50 €;
 //   7  «Va bene così per le 3 righe non ancora toccate»: barra «Decise 8 di 8» e, al posto di
@@ -202,8 +202,8 @@ module.exports = {
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '8');
     const torna = await testo(f, '#sal-tc-somma');
     const acceso = !(await f.$eval('.sal-tc-modulo-dividi [type=submit]', x => x.disabled));
-    registro.controlla('«Le parti fanno 18 m² su 20: mancano 2 m².» spento, poi «Le parti fanno 20 m² su 20.» acceso',
-      manca === 'Le parti fanno 18 m² su 20: mancano 2 m².' && spento && torna === 'Le parti fanno 20 m² su 20.' && acceso, `${manca} ${spento} | ${torna} ${acceso}`);
+    registro.controlla('«Le parti fanno 18 su 20.» spento, poi «Le parti fanno 20 su 20.» acceso',
+      manca === 'Le parti fanno 18 su 20.' && spento && torna === 'Le parti fanno 20 su 20.' && acceso, `${manca} ${spento} | ${torna} ${acceso}`);
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=scala]', '1');
     await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=piano]', 'P2');
     await scatta(F, 'DividiAperto', 1536);
@@ -471,6 +471,45 @@ module.exports = {
     await vai(F, scheda, '#sal-barra');
     registro.controlla('B4 il giro ripassa dopo la correzione con la stessa frase: torna «ferma», col pulsante «Correggi la riga 3»',
       (await f.$eval('#sal-bozza-motivo-giro', x => x.dataset.bozza)) === 'correggi' && (await testo(f, '#sal-bozza-vai-riga')) === 'Correggi la riga 3', await testo(f, '#sal-bozza-motivo-giro'));
+    // Riga già divisa (la 2, divisa qui) con «le parti non fanno la quantità della riga»: «Dividi» sulla parte 1, il modulo si apre con le parti salvate (12 e 8, scala e piano).
+    const FRASE2 = 'Bozza ferma: le parti non fanno la quantità della riga. Correggi la riga 2.';
+    contA.MotivoStato = FRASE2;
+    // Prima la riga 2 si divide dall'app (12 + 8); poi il giro ripassa con la stessa frase e la riga è già divisa.
+    await vai(F, scheda, '#sal-barra');
+    await f.click(`.sal-tc-dividi[data-chiave="${CHIAVE_A}|2"]`);
+    for (const [n, q, sc, pi] of [[1, '12', '1', 'P1'], [2, '8', '1', 'P2']]) for (const [c, v] of [['quantita', q], ['scala', sc], ['piano', pi]]) await f.fill(`.sal-tc-modulo-dividi .sal-tc-parte[data-parte="${n}"] [name=${c}]`, v);
+    await f.click('.sal-tc-modulo-dividi [type=submit]');
+    await aspetta(f, () => Boolean(document.querySelector('#sal-bozza-motivo-giro[data-bozza="coda"]')));
+    contA.UltimoGiro = new Date(Date.now() + 7200000).toISOString();
+    await vai(F, scheda, '#sal-barra');
+    const aperteDiv = await f.$$eval('#sal-tabella input.sal-cella', x => x.filter(i => !i.disabled).map(i => i.closest('tr').dataset.chiaveRiga.split('|').pop()));
+    const dividiDiv = await f.$$eval('.sal-tc-dividi', x => x.map(b => ({ riga: b.closest('tr').dataset.chiaveRiga.split('|').pop(), h: Math.round(b.getBoundingClientRect().height) })));
+    registro.titolo('Dividi su una riga già divisa');
+    registro.controlla('C1 campi solo nelle parti della riga 2; un solo «Dividi» (56 px) sulla parte 2/1', aperteDiv.length > 0 && aperteDiv.every(x => /^2\/[12]$/.test(x)) && dividiDiv.length === 1 && dividiDiv[0].riga === '2/1' && dividiDiv[0].h >= 55, JSON.stringify({ aperteDiv, dividiDiv }));
+    await f.click('.sal-tc-dividi');
+    await aspetta(f, () => document.querySelectorAll('.sal-tc-modulo-dividi .sal-tc-parte').length >= 2);
+    const salvateModulo = await f.$$eval('.sal-tc-modulo-dividi .sal-tc-parte', x => x.map(p => ['quantita', 'scala', 'piano'].map(c => p.querySelector('[name=' + c + ']').value).join('·')));
+    registro.controlla('C2 il modulo si apre con le parti salvate: 12·1·P1 e 8·1·P2', salvateModulo.join(',') === '12·1·P1,8·1·P2', salvateModulo.join(','));
+    const segnaposti = await f.$$eval('.sal-tc-modulo-dividi input[name=scala], .sal-tc-modulo-dividi input[name=piano], .sal-tc-modulo-dividi input[name=unita]', x => x.filter(i => i.placeholder).length);
+    registro.controlla('C3 niente segnaposto in scala, piano e alloggio del modulo', segnaposti === 0, String(segnaposti));
+    const somma = async () => f.$eval('#sal-tc-somma', x => ({ t: x.innerText.trim(), torna: x.dataset.torna, size: getComputedStyle(x).fontSize, colore: getComputedStyle(x).color, fondo: getComputedStyle(x).backgroundColor, spento: document.querySelector('.sal-tc-modulo-dividi [type=submit]').disabled }));
+    const s20 = await somma();
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '5');
+    const s17 = await somma();
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '');
+    const s1 = await somma();
+    registro.controlla('C4 sotto le parti: «Le parti fanno 20 su 20.» (acceso), «Le parti fanno 17 su 20.» (spento, ambra con fondo), «Servono almeno due parti.» (spento); 15 px',
+      s20.t === 'Le parti fanno 20 su 20.' && !s20.spento && s20.torna === 'si' && s17.t === 'Le parti fanno 17 su 20.' && s17.spento && s17.fondo !== 'rgba(0, 0, 0, 0)' && s17.colore !== s20.colore
+      && s1.t === 'Servono almeno due parti.' && s1.spento && s20.size === '15px', JSON.stringify({ s20, s17, s1 }));
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="2"] [name=quantita]', '5');
+    await f.fill('.sal-tc-modulo-dividi .sal-tc-parte[data-parte="1"] [name=quantita]', '15');
+    const eventiPrima = db2.dati.filter(x => ['ripristina', 'dividi'].includes(x.Tipo)).length;
+    await f.click('.sal-tc-modulo-dividi [type=submit]');
+    await aspetta(f, () => Boolean(document.querySelector('#sal-bozza-motivo-giro[data-bozza="coda"]')));
+    const nuoveDiv = db2.dati.filter(x => ['ripristina', 'dividi'].includes(x.Tipo)).slice(eventiPrima).map(x => x.Tipo);
+    registro.controlla('C5 «Dividi la riga» su una riga già divisa scrive «ripristina» e poi «dividi»; la bozza va «in coda»', nuoveDiv.join() === 'ripristina,dividi', nuoveDiv.join());
+    await scatta(F, 'DividiParti', 1536);
+    contA.UltimoGiro = '2026-12-09T18:58:00Z';
     contA.UltimoGiro = '2026-12-09T18:58:00Z';
     contA.MotivoStato = '';
     // «Da fare» senza motivo: la riga è a «3 · Bozza», nessun pulsante, «Passo successivo» dice «Bozza in preparazione» (senza ripetere il giro), senza ora.
