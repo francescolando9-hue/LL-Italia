@@ -632,7 +632,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-largo { margin-top: 16px; }
 .sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden], #sal-tc-aggiungi[hidden] { display: none !important; }
 .sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
-.sal-tc-azioni .btn { width: auto; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.sal-tc-azioni .btn { width: auto; min-height: 56px; padding: 4px 16px; font-size: 14px; }
 .sal-tc-modulo td { background: var(--app-tenue); }
 /* Moduli «Dividi» e «Aggiungi»: campi come gli altri dell'app (etichetta sopra, altezza 56; Designer, 18/12/2026). */
 .sal-tc-modulo-aggiungi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 16px 0; }
@@ -642,12 +642,12 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-campo label { display: grid; gap: 8px; margin: 0; }
 .sal-tc-parte { display: grid; grid-template-columns: minmax(160px, 220px) repeat(3, minmax(96px, 160px)); gap: 16px; border: 0; margin: 0; padding: 0; }
 .sal-tc-parte legend { grid-column: 1 / -1; font-weight: 600; padding: 0; margin-bottom: 8px; }
-.sal-tc-somma { margin: 0; font-weight: 600; }
+.sal-tc-somma { margin: 0; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 @media (min-width: 768px) {
   .sal-tc-modulo-dividi .gruppo-pulsanti, .sal-tc-modulo-aggiungi .gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
   .sal-tc-modulo-dividi .gruppo-pulsanti .btn, .sal-tc-modulo-aggiungi .gruppo-pulsanti .btn { width: auto; padding-left: 24px; padding-right: 24px; }
 }
-.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); }
+.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); background: var(--app-attesa-fondo); padding: 8px 12px; border-radius: 8px; }
 .sal-cella::placeholder, .sal-tc-campo input::placeholder { color: var(--app-testo-2); opacity: 1; }
 .sal-tc-etichetta-tel { display: none; }
 .sal-tc-salvata { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--app-ok); }
@@ -682,3 +682,28 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
   .sal-tc-parte { grid-template-columns: 1fr; }
   .sal-tc td.sal-codice { width: auto; min-width: 0; }
 }
+
+/* Tabella Centrata Rule (0.72.1; decisione di Francesco del 19/12/2026, master DESIGN.md): nelle tabelle del SAL intestazione e dati
+   stanno centrati nella colonna, numeri e testi compresi. Le cifre restano tabulari. Al telefono le tabelle sono schede: non cambiano. */
+.sal-df-tabella th, .sal-df-tabella td, .sal-df-tabella .sal-num, .sal-df-tabella .sal-df-comando { text-align: center; }
+.sal-df-tabella .sal-df-passo { justify-content: center; }
+.sal-df-tabella .sal-num b { font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+  .sal-tc th, .sal-tc td, .sal-tc th.sal-codice, .sal-tc .sal-num, .sal-tc .sal-cella, .sal-tc .sal-cella-num { text-align: center; }
+  .sal-nostro th, .sal-nostro td, .sal-nostro th.sal-num, .sal-nostro th.sal-codice, .sal-nostro td.sal-num, .sal-nostro td.sal-codice { text-align: center; }
+  .sal-nostro td.sal-nostro-lav > span { text-align: center; }
+  /* 0.72.1, Designer 20/12/2026: «N.» ha una colonna larga abbastanza da vederlo centrato; «Fase › Attività › Lavorazione» (sola lettura) è un valore solo, centrato, a capo sui separatori. */
+  .sal-tc th:first-child, .sal-tc td:first-child { min-width: 56px; }
+  .sal-tc td.sal-tc-voce { text-align: center; }
+  .sal-tc td.sal-tc-percorso { display: table-cell; min-width: 240px; text-align: center; }
+  .sal-tc-pezzo { display: inline-block; }
+  .sal-tc td, .sal-nostro td { font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 1024px) {
+  .sal-rt-testa > span, .sal-rt-testa > span.sal-num, .sal-rt-sommario .sal-rt-importo { text-align: center; }
+}
+
+/* Bozza ferma o da rifare (0.72.1): la frase del giro, primo avviso della fascia, sotto «3 Bozza». */
+.sal-avviso-bozza { font-weight: 600; }
+.sal-avviso-bozza .sal-avviso-segno { display: inline-block; width: 18px; text-align: center; }
+.sal-riga-chiesta { outline: 2px solid var(--app-azione); outline-offset: -2px; }

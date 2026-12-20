@@ -20,7 +20,7 @@
 //   5  righe «Tutte» (MAR, 5 righe): ordine 1, 2, 3, 4, 5; «Totale righe su tutte le scale»
 //      620,00 e «Totale scala 2» 100,00; Totale del SAL 820,00 €; «Cosa stai pagando» dice
 //      «tutte le scale, tutti i piani, tutti gli alloggi» e mai «scala Tutti»;
-//   6  a 1536 (caso 2): le tre colonne a sinistra, nel carattere dei codici, larghe almeno 72, 72
+//   6  a 1536 (caso 2): le tre colonne centrate (0.72.1; prima a sinistra), nel carattere dei codici, larghe almeno 72, 72
 //      e 96 px; codici e importi su una riga; la tabella non scorre di lato;
 //      «Il nostro SAL» a tutta larghezza (Responsabile, 19/12/2026): nei casi 2 e 3, con le
 //      correzioni spente e accese, fuori dalla colonna di sinistra, largo almeno 1.100 px,
@@ -261,7 +261,7 @@ module.exports = {
       return {
         larghezze: th.map(x => Math.round(x.getBoundingClientRect().width)),
         lavorazione: Math.round(tab.querySelector('thead th.sal-nostro-lav').getBoundingClientRect().width),
-        allineamento: [...th, ...tab.querySelectorAll('td.sal-codice')].every(x => getComputedStyle(x).textAlign === 'left'),
+        allineamento: [...th, ...tab.querySelectorAll('td.sal-codice')].every(x => getComputedStyle(x).textAlign === 'center'), // 0.72.1: Tabella Centrata Rule (Francesco, 19/12/2026) al posto di «a sinistra»
         carattere: getComputedStyle(tab.querySelector('td.sal-codice')).fontFamily,
         aCapo: celle.filter(td => !unaRiga(td)).length,
         scorre: scorre.scrollWidth - scorre.clientWidth,
@@ -277,7 +277,7 @@ module.exports = {
         m.aCapo === 0 && m.scorre <= 0 && m.pagina <= 1536 && !m.inColonna && m.blocco >= 1100, JSON.stringify(m));
     };
     const misure = await misura();
-    registro.controlla('Scala, Piano, Alloggio larghe almeno 72, 72 e 96 px, a sinistra, carattere dei codici (Bahnschrift)',
+    registro.controlla('Scala, Piano, Alloggio larghe almeno 72, 72 e 96 px, centrate (Tabella Centrata Rule, 19/12/2026), carattere dei codici (Bahnschrift)',
       misure.larghezze.length === 3 && misure.larghezze[0] >= 72 && misure.larghezze[1] >= 72 && misure.larghezze[2] >= 96 && misure.allineamento && /^Bahnschrift/.test(misure.carattere), JSON.stringify(misure));
     registro.controlla('codici e importi su una riga; la tabella e la pagina non scorrono di lato',
       misure.aCapo === 0 && misure.scorre <= 0 && misure.pagina <= 1536, JSON.stringify(misure));

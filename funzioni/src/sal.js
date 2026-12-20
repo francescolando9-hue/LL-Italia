@@ -65,6 +65,7 @@
 // fatture: `ChiaveRiga` = la chiave del conteggio (senza «|n»), `Esito` vuoto,
 // `IdPersona` di chi riceve, `GiratoDa` e `GiratoIl` (accordo con SAL, 09/12
 // sera, provato dal giro col collaudo V1).
+import { createHash } from 'node:crypto';
 import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
@@ -72,7 +73,7 @@ import {
   COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
 import {
-  TIPI_CORREZIONE, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, contaRighe, totaleDaPagare, rispostaGuastoCorrezioni,
+  TIPI_CORREZIONE, TIPO_BOZZA, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, contaRighe, totaleDaPagare, rispostaGuastoCorrezioni,
 } from './correzioni-sal.js';
 
 // Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
@@ -123,7 +124,12 @@ export function rispostaHttpSal(esito) {
 export const TESTO_SOSPESA_MAX = 8000;
 export const MODULO = 'sal';
 export const NOTA_MAX = 500;
-export const ID_EVENTO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// L'idEvento del segnale `bozza` di un conteggio: stabile (dalla chiave), nella forma di un UUID.
+export function idEventoBozza(chiaveConteggio) {
+  const h = createHash('sha256').update(`bozza|${chiaveConteggio}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+export const ID_EVENTO =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Le chiavi (ModuloAppSal.psm1, Test-ChiaveConteggio e Test-ChiaveRiga):
 // `[Cartella]/[file]|[Commessa]` e `…|[n]`. La commessa vuota è dei conteggi
 // fermi interi (Sospeso o Sostituito, senza righe).
@@ -706,18 +712,23 @@ export function creaSal({
   //     che non ci trova manda il conteggio fra «Conteggi da sistemare».
   // Con `raccogli` torna anche le righe da verificare, per «Serve una tua verifica».
   const MAX_RIGHE_ELENCO = 40;
-  // Le correzioni di alcuni conteggi: { elenco, segnale }. Spente: elenco vuoto, segnale null;
+  // Le correzioni di alcuni conteggi: { elenco, segnale, bozze }. Spente: elenco vuoto, segnale null;
   // guasto: elenco vuoto e { letto: false, esito } (la pagina lo dice, i numeri restano quelli del giro).
+  // `bozze`: le chiavi dei conteggi che hanno già il segnale `bozza` (non è una correzione: resta fuori da `elenco` e da `n`).
   async function correzioniDi(chiavi, log) {
-    if (!correzioni || chiavi.length === 0) return { elenco: [], segnale: correzioni ? { letto: true, n: 0 } : null };
+    if (!correzioni || chiavi.length === 0) return { elenco: [], segnale: correzioni ? { letto: true, n: 0 } : null, bozze: new Set() };
     try {
-      const elenco = await correzioni.perConteggi(chiavi);
-      return { elenco, segnale: { letto: true, n: elenco.length } };
+      const tutti = await correzioni.perConteggi(chiavi, { conSegnali: true });
+      const elenco = tutti.filter(x => x.tipo !== TIPO_BOZZA);
+      const bozze = new Set(tutti.filter(x => x.tipo === TIPO_BOZZA).map(x => x.chiaveConteggio));
+      return { elenco, segnale: { letto: true, n: elenco.length }, bozze };
     } catch (e) {
       log.registra('correzioni lettura', e);
-      return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito } };
+      return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito }, bozze: new Set() };
     }
   }
+  // Il «Quando» della correzione più recente (testo com'è), o '': l'app lo confronta con `ultimoGiro` per sapere se la bozza è già in coda dopo una correzione (0.72.1).
+  const quandoUltima = lista => lista.reduce((m, k) => ((Date.parse(k.quando) || 0) > (Date.parse(m) || 0) ? k.quando : m), '');
   const CODICE_LAV = /^LAV\d{5}$/;
   async function leggiRigheElenco(conteggi, ultime, log, { raccogli = false, supervisiona = false } = {}) {
     const trovate = [];
@@ -729,6 +740,8 @@ export function creaSal({
       x.daVerificareRighe = null;
       x.conCorrezioni = false;
       x.motivoBozza = '';
+      x.segnaleBozza = false;
+      x.ultimaCorrezione = '';
     }
     const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
     // Le correzioni dei conteggi letti, in una lettura sola; un guasto lascia i numeri di prima.
@@ -758,11 +771,14 @@ export function creaSal({
       x.daVerificareRighe = c.daVerificareRighe;
       const daDecidere = c.daDecidereRighe;
       x.daDecidere = c.daDecidere;
+      x.ultimaCorrezione = quandoUltima(qui);
       x.daPagare = applicate ? totaleDaPagare(applicate) : daPagareDi(attive, ultime);
       x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
       const s = statoBozza(x, righe, ultime);
       x.motivoBozza = s.motivo;
-      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta);
+      // Segnale `bozza` già scritto: la bozza è del generatore, niente più «Approva» (stato stabile dopo il tocco).
+      x.segnaleBozza = corrette.bozze.has(x.chiave);
+      x.prontoBozza = supervisiona && s.pronto && !richiestaAperta(x.richiesta) && !x.segnaleBozza;
       if (raccogli) {
         for (const r of daDecidere) {
           trovate.push({
@@ -1006,7 +1022,7 @@ export function creaSal({
     return risposta(200, {
       esito: 'ok',
       supervisiona: sv(c),
-      conteggio,
+      conteggio: { ...conteggio, ultimaCorrezione: quandoUltima(corrette.elenco) },
       righe: applicate.map(x => {
         const u = ultime.get(x.chiave);
         return {
@@ -1026,7 +1042,9 @@ export function creaSal({
         persona: g.persona, idPersona: g.idPersona, mio: mio(g.idPersona), giratoDa: g.giratoDa, giratoIl: g.giratoIl,
         nota: sv(c) || mio(g.idPersona) ? g.nota : '',
       })),
-      bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) },
+      bozza: { ...bozza, richiesta: richiestaBozza, puoChiedere: sv(c) && bozza.pronto && !richiestaAperta(richiesta) && !corrette.bozze.has(chiave) },
+      // Dal 19/12/2026: il segnale `bozza` è già scritto (la bozza la prepara il generatore del SAL); false con le correzioni spente.
+      segnaleBozza: corrette.bozze.has(chiave),
       sospeso,
       // «Apri in Excel» (da PC): l'unità L: e la condivisione che ci sta dietro.
       apriExcel: apriExcel ? { unita: 'L:', condivisione: apriExcel } : null,
@@ -1513,20 +1531,41 @@ export function creaSal({
       const righe = (await liste.righeDi(chiave)).righe.map(vistaRiga).filter(x => conteggioDellaRiga(x.chiave) === chiave);
       const ultime = ultimeValidazioni((await liste.validazioniPer(righe.map(x => x.chiave))).righe.map(vistaEvento));
       // Modulo rifatto: un conteggio con righe corrette non va al giro di oggi, che le
-      // correzioni non le legge; Excel e PDF li farà lo script dell'area SAL.
+      // correzioni non le legge; Excel e PDF li fa il generatore dell'area SAL, senza Claude.
+      // Dal 19/12/2026 («Tutto dal generatore») anche un conteggio senza correzioni: l'app scrive
+      // il segnale `bozza` in sal.Correzioni e non più la richiesta PreparaBozza.
+      let senzaEventi = false;
       if (correzioni) {
-        let corr;
+        let eventi;
         try {
-          corr = await correzioni.perConteggi([chiave]);
+          // Con i segnali: un conteggio che ha già un evento qualunque (anche solo `bozza`) non ne scrive un altro.
+          eventi = await correzioni.perConteggi([chiave], { conSegnali: true });
         } catch (e) {
           log.registra('bozza correzioni', e);
           const g = rispostaGuastoCorrezioni(e);
           return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
         }
-        if (corr.length > 0) return risposta(409, { esito: 'bozza_da_script' });
+        if (eventi.length > 0) return risposta(409, { esito: 'bozza_da_script' });
+        senzaEventi = true;
       }
       const s = statoBozza(conteggio, righe, ultime);
       if (!s.pronto) return risposta(409, { esito: 'bozza_non_pronta', motivo: s.motivo, mancanti: s.mancanti, daRivedere: s.daRivedere, stato: conteggio.stato });
+      if (senzaEventi) {
+        // Il segnale: un evento `bozza` sulla chiave del conteggio, senza valori. L'idEvento deriva dalla chiave:
+        // due tocchi insieme scrivono lo stesso evento, e la procedura ne tiene una riga sola.
+        try {
+          await correzioni.scrivi({
+            idEvento: idEventoBozza(chiave), chiaveConteggio: chiave, chiaveRiga: chiave, tipo: TIPO_BOZZA, valori: {}, nota: '',
+            idPersona: c.persona.id, persona: c.firma, dispositivo: d.impronta,
+          });
+        } catch (e) {
+          log.registra('bozza segnale', e);
+          const g = rispostaGuastoCorrezioni(e);
+          return risposta(g.stato, { esito: g.esito, ...(g.lista ? { lista: g.lista } : {}) });
+        }
+        log.accesso(`bozza segnale da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
+        return risposta(409, { esito: 'bozza_da_script' });
+      }
       const adesso = new Date(ora()).toISOString();
       const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' });
       log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);

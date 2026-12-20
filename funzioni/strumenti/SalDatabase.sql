@@ -24,8 +24,8 @@ CREATE TABLE sal.Correzioni (
     ChiaveConteggio nvarchar(255)     NOT NULL CONSTRAINT CK_Correzioni_Conteggio CHECK (LEN(ChiaveConteggio) > 0),
     ChiaveRiga      nvarchar(255)     NOT NULL CONSTRAINT CK_Correzioni_Riga CHECK (LEN(ChiaveRiga) > 0),
     Tipo            nvarchar(20)      NOT NULL
-                                      CONSTRAINT CK_Correzioni_Tipo CHECK (Tipo IN (N'quantita', N'prezzo', N'posizione', N'codifica', N'aggiungi', N'dividi', N'togli', N'ripristina')),
-    Valori          nvarchar(4000)    NOT NULL CONSTRAINT CK_Correzioni_Valori CHECK (ISJSON(Valori) = 1),
+                                      CONSTRAINT CK_Correzioni_Tipo CHECK (Tipo IN (N'quantita', N'prezzo', N'posizione', N'codifica', N'aggiungi', N'dividi', N'togli', N'ripristina', N'bozza')),
+    Valori         nvarchar(4000)    NOT NULL CONSTRAINT CK_Correzioni_Valori CHECK (ISJSON(Valori) = 1),
     Nota            nvarchar(500)     NULL,
     IdPersona       nvarchar(80)      NOT NULL,
     Persona         nvarchar(120)     NOT NULL,
@@ -35,6 +35,19 @@ CREATE TABLE sal.Correzioni (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Correzioni_Conteggio_ID')
     CREATE INDEX IX_Correzioni_Conteggio_ID ON sal.Correzioni (ChiaveConteggio, ID);
+GO
+
+-- 1 bis. Tipo `bozza` (19/12/2026, decisione di Francesco "Tutto dal generatore"): e' il SEGNALE con cui
+--    l'app dice al generatore del SAL di preparare la bozza di un conteggio senza correzioni
+--    (ChiaveRiga = ChiaveConteggio, Valori = '{}'). Non e' una correzione: non si applica alle righe.
+--    Su una tabella gia' creata il vincolo si toglie e si rimette con la lista allargata, solo se
+--    non contiene ancora `bozza`; riesecuzione: non fa niente.
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Correzioni_Tipo' AND parent_object_id = OBJECT_ID('sal.Correzioni') AND definition NOT LIKE '%bozza%')
+BEGIN
+    ALTER TABLE sal.Correzioni DROP CONSTRAINT CK_Correzioni_Tipo;
+    ALTER TABLE sal.Correzioni ADD CONSTRAINT CK_Correzioni_Tipo
+        CHECK (Tipo IN (N'quantita', N'prezzo', N'posizione', N'codifica', N'aggiungi', N'dividi', N'togli', N'ripristina', N'bozza'));
+END;
 GO
 
 -- 2. La procedura: l'UNICO modo in cui l'app scrive. Lo stesso IdEvento rilanciato non fa una
@@ -78,5 +91,8 @@ SELECT N'permesso' COLLATE DATABASE_DEFAULT,
         + OBJECT_SCHEMA_NAME(p.major_id) COLLATE DATABASE_DEFAULT + N'.' + OBJECT_NAME(p.major_id) COLLATE DATABASE_DEFAULT) COLLATE DATABASE_DEFAULT
 FROM sys.database_permissions p JOIN sys.database_principals pr ON pr.principal_id = p.grantee_principal_id
 WHERE pr.name IN ('sal_app', 'sal_giro')
+UNION ALL
+SELECT N'vincolo tipo' COLLATE DATABASE_DEFAULT, CAST(definition AS nvarchar(max)) COLLATE DATABASE_DEFAULT
+FROM sys.check_constraints WHERE name = 'CK_Correzioni_Tipo' AND parent_object_id = OBJECT_ID('sal.Correzioni')
 UNION ALL
 SELECT N'righe' COLLATE DATABASE_DEFAULT, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT FROM sal.Correzioni;

@@ -35,16 +35,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../src/identita.js';
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal } from '../src/liste-sal.js';
-import { creaSal } from '../src/sal.js';
+import { creaSal, idEventoBozza, ID_EVENTO } from '../src/sal.js';
 import {
-  COLONNE_CORREZIONI, TIPI_CORREZIONE, archivioCorrezioniDa, creaArchivioCorrezioni, creaDatabaseCorrezioni, applicaCorrezioni, chiaveAggiunta,
+  COLONNE_CORREZIONI, TIPI_CORREZIONE, TIPI_DATABASE, TIPO_BOZZA, archivioCorrezioniDa, creaArchivioCorrezioni, creaDatabaseCorrezioni, applicaCorrezioni, chiaveAggiunta,
 } from '../src/correzioni-sal.js';
 import { creaListeSalFinte, CHIAVE_A, CHIAVE_B, CHIAVE_EMESSO } from './liste-sal-finte.js';
-import { creaDatabaseSalFinto, colonneDelFileSql, tipiDelFileSql, permessiDelFileSql } from './database-sal-finto.js';
+import { creaDatabaseSalFinto, colonneDelFileSql, tipiDelFileSql, permessiDelFileSql, FILE_SQL } from './database-sal-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-correzioni';
 let orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
@@ -95,14 +96,25 @@ async function ambiente({ archivio = 'database', db = creaDatabaseSalFinto({ ade
     assert.equal(s.stato, 200, JSON.stringify(s.corpo));
     return s.corpo;
   };
-  return { db, chiedi, correggi, scheda, A, V1, F, registro };
+  return { db, finte, chiedi, correggi, scheda, A, V1, F, registro };
 }
+// Tutte e sei le righe del conteggio A «Va bene»: il conteggio è pronto per la bozza.
+async function validaTutte(env) {
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const v = await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+    assert.equal(v.stato, 200, JSON.stringify(v.corpo));
+  }
+}
+const eventiBozza = env => env.db.dati.filter(x => x.Tipo === 'bozza');
+const richiesteBozza = env => env.finte.dati.RichiesteGiroSalProva.filter(x => x.Tipo === 'PreparaBozza');
 const riga = (s, n) => s.righe.find(x => x.chiave === `${CHIAVE_A}|${n}`);
 
 test('il file SQL: colonne, tipi e permessi minimi', () => {
   assert.deepEqual(colonneDelFileSql().map(c => c.nome), COLONNE_CORREZIONI);
   assert.equal(COLONNE_CORREZIONI.length, 11);
-  assert.deepEqual(tipiDelFileSql(), TIPI_CORREZIONE);
+  // Il vincolo del database ha gli 8 tipi di correzione più il segnale `bozza` (19/12/2026).
+  assert.deepEqual(tipiDelFileSql(), TIPI_DATABASE);
+  assert.deepEqual(TIPI_DATABASE, [...TIPI_CORREZIONE, 'bozza']);
   assert.equal(TIPI_CORREZIONE.length, 8);
   const p = permessiDelFileSql().map(x => `${x.ruolo} ${x.permesso} ${x.oggetto}`).sort();
   assert.deepEqual(p, ['sal_app EXECUTE sal.ScriviCorrezione', 'sal_app SELECT sal.Correzioni', 'sal_giro SELECT sal.Correzioni']);
@@ -302,10 +314,11 @@ test('un conteggio con righe corrette non va al giro di oggi: 409 bozza_da_scrip
   await env.correggi(env.A, `${CHIAVE_A}|3`, 'quantita', { quantita: 25 });
   const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
   assert.deepEqual([b.stato, b.corpo.esito], [409, 'bozza_da_script']);
+  // Dal 19/12/2026 anche senza correzioni la bozza è del generatore: 409 e un evento `bozza` (vedi sotto).
   const senza = await ambiente();
-  for (const n of [1, 2, 3, 4, 5, 6]) await senza.chiedi(senza.A, 'valida', { chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+  await validaTutte(senza);
   const ok = await senza.chiedi(senza.A, 'bozza', { chiave: CHIAVE_A });
-  assert.equal(ok.stato, 200, JSON.stringify(ok.corpo));
+  assert.deepEqual([ok.stato, ok.corpo.esito], [409, 'bozza_da_script']);
 });
 
 test('applicaCorrezioni: in ordine di tempo, l\'ultima vince', () => {
@@ -314,4 +327,184 @@ test('applicaCorrezioni: in ordine di tempo, l\'ultima vince', () => {
   const r = applicaCorrezioni(base, new Map(), [ev('quantita', { quantita: 5 }, '2026-12-10T09:02:00Z'), ev('quantita', { quantita: 7 }, '2026-12-10T09:01:00Z')]);
   assert.equal(r[0].daPagare.quantita, 5);
   assert.equal(r[0].daPagare.importo, 10);
+});
+
+// --- Bozza dal generatore anche senza correzioni (19/12/2026, «Tutto dal generatore») -----------------
+// PREVISIONE (scritta prima del collaudo; base: funzioni 394 verdi su main 89ae15e): 9 casi nuovi → 403;
+// i due casi toccati (colonne/tipi del file SQL e «409 bozza_da_script») restano due, con attese nuove.
+//   - senza correzioni e pronto: 409 bozza_da_script, 1 evento Tipo bozza (ChiaveRiga = ChiaveConteggio,
+//     Valori '{}', chi e dispositivo), 0 richieste PreparaBozza, scritto con la procedura;
+//   - doppio tocco, anche insieme: sempre 409, 1 evento sola (idEvento dalla chiave);
+//   - non pronto: bozza_non_pronta, 0 eventi; con correzioni: 409 senza scrivere; spenta: 200 e
+//     PreparaBozza, 0 richieste al database;
+//   - lettura: il segnale non è una correzione (n 0, 3.535,00 con tutte «Va bene», nessuna riga «corretta»); correggi non
+//     lo accetta (400 tipo); guasto di scrittura: 502 scrittura_negata, niente PreparaBozza;
+//   - SQL: vincolo vecchio rifiuta bozza; lo script ha la stessa lista nel CREATE e nel rimettere il
+//     vincolo, lo tocca solo se manca bozza, e il riscontro dice la definizione.
+test('senza correzioni e pronto: un evento `bozza`, 409 bozza_da_script, niente PreparaBozza', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([b.stato, b.corpo.esito], [409, 'bozza_da_script'], JSON.stringify(b.corpo));
+  assert.equal(eventiBozza(env).length, 1);
+  const e = eventiBozza(env)[0];
+  assert.deepEqual([e.Tipo, e.ChiaveConteggio, e.ChiaveRiga, e.Valori, e.Nota, e.IdPersona, e.Persona], ['bozza', CHIAVE_A, CHIAVE_A, '{}', null, 'amministratore-di-prova', 'Amministratore di prova']);
+  assert.equal(e.Dispositivo, env.A.impronta);
+  assert.match(e.IdEvento, ID_EVENTO);
+  assert.equal(e.IdEvento, idEventoBozza(CHIAVE_A));
+  assert.equal(richiesteBozza(env).length, 0);
+  assert.equal(env.db.dati.length, 1);
+  // Si scrive con la procedura, mai con un INSERT.
+  assert.ok(env.db.stato.richieste.every(r => !/^\s*INSERT/i.test(r.testo)));
+});
+
+test('un secondo «Prepara la bozza» non scrive un secondo evento, nemmeno se i tocchi sono insieme', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  const due = await Promise.all([env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A }), env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A })]);
+  assert.deepEqual(due.map(x => [x.stato, x.corpo.esito]), [[409, 'bozza_da_script'], [409, 'bozza_da_script']]);
+  const terzo = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([terzo.stato, terzo.corpo.esito], [409, 'bozza_da_script']);
+  assert.equal(eventiBozza(env).length, 1);
+  assert.equal(env.db.dati.length, 1);
+});
+
+test('conteggio non pronto: bozza_non_pronta come oggi, nessun evento', async () => {
+  const env = await ambiente();
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([b.stato, b.corpo.esito, b.corpo.motivo], [409, 'bozza_non_pronta', 'mancanti']);
+  assert.equal(env.db.dati.length, 0);
+  assert.equal(env.db.stato.scritture, 0);
+  assert.equal(richiesteBozza(env).length, 0);
+});
+
+test('conteggio con correzioni: bozza_da_script come oggi, senza scrivere il segnale', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  await env.correggi(env.A, `${CHIAVE_A}|3`, 'quantita', { quantita: 25 });
+  const prima = env.db.stato.scritture;
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([b.stato, b.corpo.esito], [409, 'bozza_da_script']);
+  assert.equal(env.db.stato.scritture, prima);
+  assert.equal(eventiBozza(env).length, 0);
+  assert.equal(richiesteBozza(env).length, 0);
+});
+
+test('SAL_CORREZIONI spenta: niente cambia, la richiesta PreparaBozza e nessun accesso al database', async () => {
+  const env = await ambiente({ archivio: '' });
+  await validaTutte(env);
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(b.stato, 200, JSON.stringify(b.corpo));
+  assert.equal(b.corpo.esito, 'ok');
+  assert.equal(richiesteBozza(env).length, 1);
+  assert.equal(env.db.stato.richieste.length, 0);
+});
+
+test('il segnale non è una correzione: scheda, elenco e totali restano quelli di prima', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  const prima = await env.scheda();
+  await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.equal(eventiBozza(env).length, 1);
+  const s = await env.scheda();
+  assert.deepEqual(s.correzioni, { letto: true, n: 0 });
+  assert.equal(s.daPagare, prima.daPagare);
+  assert.equal(s.daPagare, 3535); // misurato: 3.455,00 senza decisioni più i 80,00 delle due gialle «Va bene» al dichiarato
+  assert.ok(s.righe.every(r => r.daPagare.corretta === false && r.daPagare.correzioni.length === 0));
+  const l = await env.chiedi(env.A, 'elenco', {});
+  assert.equal(l.corpo.conteggi.find(x => x.chiave === CHIAVE_A).daPagare, 3535);
+  // Una correzione vera dopo il segnale conta da sola: il segnale non fa numero.
+  await env.correggi(env.A, `${CHIAVE_A}|3`, 'quantita', { quantita: 25 });
+  const dopo = await env.scheda();
+  assert.deepEqual(dopo.correzioni, { letto: true, n: 1 });
+  assert.equal(dopo.daPagare, Math.round((prima.daPagare - riga(prima, 3).daPagare.importo + 25 * riga(prima, 3).daPagare.prezzo) * 100) / 100);
+});
+
+test('applicaCorrezioni salta il segnale e `correggi` non lo accetta dall\'app', async () => {
+  const base = [{ chiave: 'X/y|C|1', n: 1, quantitaDichiarata: 10, prezzoDichiarato: 2, prezzoRiferimento: null, importoDichiarato: 20, importoRicalcolato: null, sospesa: false }];
+  const sol = [{ chiaveConteggio: 'X/y|C', chiaveRiga: 'X/y|C', tipo: TIPO_BOZZA, valori: {}, quando: '2026-12-10T09:00:00Z', persona: 'P', idEvento: 'e1' }];
+  const r = applicaCorrezioni(base, new Map(), sol);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].daPagare.corretta, r[0].daPagare.importo, r[0].daPagare.correzioni.length], [false, 20, 0]);
+  const env = await ambiente();
+  const c = await env.correggi(env.A, CHIAVE_A, TIPO_BOZZA, {});
+  assert.deepEqual([c.stato, c.corpo.campo], [400, 'tipo']);
+  assert.equal(env.db.dati.length, 0);
+});
+
+test('guasto nella scrittura del segnale: 502 scrittura_negata, niente PreparaBozza', async () => {
+  const env = await ambiente({ db: creaDatabaseSalFinto({ guastoScrittura: Object.assign(new Error('x'), { number: 229 }), adesso: () => new Date(orologio) }) });
+  await validaTutte(env);
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.deepEqual([b.stato, b.corpo.esito], [502, 'scrittura_negata']);
+  assert.equal(richiesteBozza(env).length, 0);
+  assert.ok(!JSON.stringify(b.corpo).match(/permission|number|229/i));
+});
+
+test('il database col vincolo vecchio rifiuta `bozza`; lo script lo allarga ed è rieseguibile', async () => {
+  const sql = fs.readFileSync(FILE_SQL, 'utf8');
+  const vecchio = sql.replace(/, N'bozza'\)\)/g, '))');
+  assert.notEqual(vecchio, sql);
+  assert.ok(!tipiDelFileSql(vecchio).includes('bozza'));
+  const env = await ambiente({ db: creaDatabaseSalFinto({ testoSql: vecchio, adesso: () => new Date(orologio) }) });
+  await validaTutte(env);
+  const b = await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  assert.notEqual(b.stato, 200);
+  assert.equal(eventiBozza(env).length, 0);
+  assert.equal(richiesteBozza(env).length, 0);
+  // Lo script vero: la lista del CREATE TABLE e quella del vincolo rimesso sono la stessa, con bozza.
+  const liste = [...sql.matchAll(/CHECK \(Tipo IN \(([^)]*)\)\)/g)].map(m => [...m[1].matchAll(/N'([^']*)'/g)].map(x => x[1]));
+  assert.equal(liste.length, 2);
+  assert.deepEqual(liste[0], TIPI_DATABASE);
+  assert.deepEqual(liste[1], TIPI_DATABASE);
+  // Rieseguibile: tocca il vincolo solo se non contiene già `bozza`; e il riscontro dice la definizione.
+  assert.match(sql, /IF EXISTS \(SELECT 1 FROM sys\.check_constraints WHERE name = 'CK_Correzioni_Tipo'[^\n]*definition NOT LIKE '%bozza%'\)/);
+  assert.match(sql, /N'vincolo tipo'[\s\S]*sys\.check_constraints/);
+  assert.equal([...sql.matchAll(/DROP CONSTRAINT CK_Correzioni_Tipo/g)].length, 1);
+});
+
+// --- Stato stabile dopo «Approva» (19/12/2026, Designer): la funzione dice «segnale già scritto» ---------
+// PREVISIONE: +2 casi → 405. Prima del tocco `segnaleBozza` è false e la bozza si può chiedere (scheda: puoChiedere
+// vero, elenco: prontoBozza vero); dopo, in scheda ed elenco, `segnaleBozza` è true e puoChiedere/prontoBozza falsi;
+// spente: false sempre; un altro conteggio non ce l'ha; le correzioni non cambiano (n 0, totale uguale).
+test('segnale già scritto: scheda ed elenco lo dicono, e «Approva» non si può più chiedere', async () => {
+  const env = await ambiente();
+  await validaTutte(env);
+  const prima = await env.scheda();
+  const elencoPrima = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([prima.segnaleBozza, prima.bozza.puoChiedere, elencoPrima.segnaleBozza, elencoPrima.prontoBozza], [false, true, false, true]);
+  await env.chiedi(env.A, 'bozza', { chiave: CHIAVE_A });
+  const dopo = await env.scheda();
+  const elencoDopo = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.deepEqual([dopo.segnaleBozza, dopo.bozza.puoChiedere, elencoDopo.segnaleBozza, elencoDopo.prontoBozza], [true, false, true, false]);
+  assert.deepEqual(dopo.correzioni, { letto: true, n: 0 });
+  assert.equal(dopo.daPagare, prima.daPagare);
+  // Un altro conteggio non ha il segnale.
+  const b = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_B);
+  assert.ok(!b || b.segnaleBozza === false);
+});
+
+test('correzioni spente: segnaleBozza è sempre false', async () => {
+  const env = await ambiente({ archivio: '' });
+  await validaTutte(env);
+  const s = await env.scheda();
+  assert.equal(s.segnaleBozza, false);
+  assert.equal(s.bozza.puoChiedere, true);
+  const e = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.equal(e.segnaleBozza, false);
+});
+
+// Il motivo del fermo (19/12/2026, SAL): `ConteggiSal.MotivoStato` esce in scheda ed elenco anche fuori dai Sospesi.
+// PREVISIONE: +1 caso → 407; un conteggio Verificato con MotivoStato pieno lo porta così com'è in scheda ed elenco; vuoto resta vuoto.
+test('MotivoStato esce in scheda ed elenco anche per un conteggio non Sospeso, senza riconoscerne il caso', async () => {
+  const env = await ambiente();
+  const testoFermo = "Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.";
+  const prima = await env.scheda();
+  assert.equal(prima.conteggio.motivoStato, '');
+  env.finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = testoFermo;
+  const s = await env.scheda();
+  assert.equal(s.conteggio.stato, 'Verificato');
+  assert.equal(s.conteggio.motivoStato, testoFermo);
+  const e = (await env.chiedi(env.A, 'elenco', {})).corpo.conteggi.find(x => x.chiave === CHIAVE_A);
+  assert.equal(e.motivoStato, testoFermo);
 });
