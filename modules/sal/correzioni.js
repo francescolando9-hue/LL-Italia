@@ -26,6 +26,8 @@ export const TESTI_CORREZIONI = {
   aggiunta: 'aggiunta',
   togli: 'Togli',
   ripristina: 'Ripristina',
+  // Al passo 3, a bozza ferma «Ripristina la riga N.»: il solo pulsante della riga (Designer, 20/12/2026).
+  ripristinaRiga: n => `Ripristina la riga ${n}`,
   annullaDivisione: 'Annulla la divisione',
   dividi: 'Dividi',
   aggiungi: 'Aggiungi una riga',
@@ -112,7 +114,8 @@ function cellaCodice(r, campo, valore, attiva) {
   const etichetta = TESTI_CORREZIONI[campo];
   const td = dentro => `<td class="sal-codice${campo === 'unita' ? ' sal-codice-alloggio' : ''}${tutti}" data-etichetta="${e(etichetta)}">${dentro}</td>`;
   if (!attiva) return td(`<span>${e(vista || '—')}</span>`);
-  return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" placeholder="${e(TESTI_CORREZIONI.segnaposto[campo])}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
+  // Senza segnaposto (Designer, 20/12/2026: in scuro si leggevano poco; l'intestazione della colonna dice già cosa scrivere).
+  return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
   if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
@@ -149,8 +152,11 @@ const telEtichetta = (etichetta, dichiarato) => `<span class="sal-tc-etichetta-t
 const importoPrima = d => (ok(d.quantita) && ok(d.prezzo) ? Math.round(d.quantita * d.prezzo * 100) / 100 : 0);
 
 export function tabellaCorrezioni(dati, {
-  attiva, euro, dataOraIt, decisa = () => false, salvata = '',
+  attiva, euro, dataOraIt, decisa = () => false, salvata = '', aFerma = null, quieta = false,
 }) {
+  // `aFerma` ({ riga, stato }): al passo 3, a bozza ferma, si apre SOLO la riga N (Designer, 20/12/2026); le altre restano a sola lettura.
+  // «Correggi»: i campi di quella riga, nessun altro comando; «Ripristina»: il solo pulsante «Ripristina la riga N». Senza `riga` (le righe indicate
+  // dal giro non si sanno dalla frase) non si apre niente. `quieta`: al passo 3 la conferma sta tutta nell'avviso sotto i passi (niente verde nella riga, niente «Modifiche»).
   const righe = righeInTabella(dati.righe);
   const daToccare = righeDaToccare(dati.righe, decisa);
   const lettura = dati.correzioni && dati.correzioni.letto === false
@@ -159,8 +165,11 @@ export function tabellaCorrezioni(dati, {
   const corpo = righe.map(r => {
     const d = r.daPagare || {};
     const fuori = r.sospesa;
-    const qui = attiva && !fuori;
-    const azioni = !qui ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
+    const apertaFerma = Boolean(aFerma) && aFerma.riga === r.n && !r.aggiunta && !fuori;
+    const qui = aFerma ? apertaFerma && aFerma.stato === 'correggi' && !r.divisaDa : attiva && !fuori;
+    const ripristinaQui = aFerma && aFerma.stato === 'ripristina' && apertaFerma && (!r.divisaDa || r.parte === 1);
+    const azioni = ripristinaQui ? `<div class="gruppo-pulsanti sal-tc-azioni"><button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa || r.chiave)}">${e(TESTI_CORREZIONI.ripristinaRiga(r.n))}</button></div>`
+      : !qui || aFerma ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
         ${daToccare.includes(r) ? `<button type="button" class="btn btn-primario sal-paga sal-tc-va-bene" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.vaBene)}</button>` : ''}
         ${d.tolta ? '' : `<button type="button" class="btn btn-secondario sal-tc-togli" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.togli)}</button>`}
         ${r.divisaDa || r.aggiunta ? '' : `<button type="button" class="btn btn-secondario sal-tc-dividi" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.dividi)}</button>`}
@@ -168,7 +177,7 @@ export function tabellaCorrezioni(dati, {
         ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
-      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}${salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
+      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}${!quieta && salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
       ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
       <td class="sal-tc-codifica${qui ? '' : ' sal-tc-percorso'}" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${qui
     ? `<div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}`

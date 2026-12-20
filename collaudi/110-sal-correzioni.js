@@ -154,6 +154,9 @@ module.exports = {
     registro.controlla('6 righe, totale 3.455,00 €, «Va bene così per le 6 righe non ancora toccate»',
       n0 === 6 && (await totale(f)) === '3.455,00 €' && (await testo(f, '#sal-tc-va-bene-tutte')) === 'Va bene così per le 6 righe non ancora toccate', `${n0} ${await totale(f)}`);
 
+    // Designer 20/12/2026: dove «Togli» e «Dividi» restano (passi 1 e 2) sono alti almeno 56 px. Previsione: sul codice di 4338e2c sono 36.
+    const altezze = await f.$$eval('.sal-tc-azioni .btn', x => x.map(b => Math.round(b.getBoundingClientRect().height)));
+    registro.controlla('«Togli», «Dividi» e gli altri pulsanti di riga sono alti almeno 56 px', altezze.length > 0 && altezze.every(h => h >= 55), altezze.join(','));
     await scatta(F, 'TabellaAperta', 1536);
 
     registro.titolo('3 Quantità corretta nella riga');
@@ -164,7 +167,7 @@ module.exports = {
     const vicino = await f.$eval(`tr[data-chiave-riga="${CHIAVE_A}|3"] .sal-tc-salvata`, x => x.innerText.trim()).catch(() => '');
     registro.controlla('barra a metà: «Prossima riga da decidere», niente frase dello script; la scala vuota ha il segnaposto «scala» (0.72.0)',
       Boolean(await f.$('#sal-prossima')) && !(await f.$('#sal-bozza-da-script'))
-      && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="scala"]`, x => x.placeholder)) === 'scala', await testo(f, '#sal-barra'));
+      && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="scala"]`, x => x.placeholder)) === '', await testo(f, '#sal-barra'));
     registro.controlla('«Correzione salvata.» in alto e sulla riga, riga 3 a 362,50 € «corretta», totale 3.382,50 €',
       vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
@@ -376,41 +379,52 @@ module.exports = {
       }
     }
     // 0.72.1, correzione della riga a bozza ferma (ritorno del SAL del 20/12/2026, strada 1; Responsabile App, B1–B4).
-    // PREVISIONE, scritta prima (sul codice di df32611 B1, B2 e B4 falliscono: al passo 3 la tabella è spenta, non c'è il pulsante, la riga resta «ferma»):
-    //  B1 con «Correggi la riga 3.» e chi supervisiona la tabella del passo 3 ha i campi accesi (quantità, prezzo… e «Togli»); lo stesso con «Ripristina la riga 5.»;
-    //     con «Ci pensa l'ufficio.», «In coda…» o una frase fuori contratto nessun campo, nessun pulsante di riga;
-    //  B2 il pulsante secondario «Correggi la riga 3» (o «Ripristina la riga 5») sta a destra della frase, nella stessa fascia; al tocco la riga è evidenziata
-    //     e il suo primo campo ha il fuoco;
+    // PREVISIONE, scritta prima (sul codice di 4338e2c B1 e B2 falliscono: si apriva tutta la tabella, con «Togli», «Dividi» e «Aggiungi una riga»;
+    // Designer 20/12/2026, 14:45: al passo 3 si apre SOLO la riga N):
+    //  B1 con «Correggi la riga 3.» e chi supervisiona: i campi (8: scala, piano, alloggio, fase, attività, lavorazione, quantità, prezzo) sono tutti nella riga 3, le altre
+    //     cinque righe sono a sola lettura col valore unico; nessun «Togli», «Dividi», «Va bene» né «Aggiungi una riga»;
+    //     con «Ripristina la riga 5.»: nessun campo, un solo pulsante «Ripristina la riga 5» sulla riga 5, alto almeno 56 px;
+    //     con «Correggi le righe indicate.» (il giro non dice quali): nessuna riga aperta; ufficio, coda, fuori contratto: tutto spento;
+    //  B2 il pulsante «Correggi la riga 3» (o «Ripristina la riga 5») sta a destra della frase; al tocco la riga è evidenziata e, per «Correggi», il suo primo campo ha il fuoco;
     //  B3 scrivere la quantità della riga 3 salva una correzione normale `quantita` sulla riga 3: nessun segnale `bozza` in più, nessuna validazione in più,
-    //     lo stato del conteggio non cambia (l'app non ha in tabella nessun gesto che scriva una validazione: il caso «correzione e validazione insieme» non c'è);
-    //  B4 subito dopo, la correzione è più recente di `UltimoGiro`: la fascia dice «Correzione salvata: la bozza si rifà da sola.» in grigio, barra «In coda»,
-    //     nessun pulsante né campo; «Da fare»: «3 · Bozza», tocca al Giro dei SAL, nessun pulsante, non conta in «Tocca a te»; quando il giro ripassa
-    //     (UltimoGiro dopo la correzione) con la stessa frase di prima, torna «ferma» col pulsante.
+    //     stato del conteggio invariato (nessun gesto della tabella scrive una validazione);
+    //  B4 subito dopo la fascia dice «Correzione salvata: la bozza si rifà da sola.» in grigio, ed è l'UNICA volta che «Correzione salvata» compare (niente fascia in testa,
+    //     niente verde nella riga, niente «Modifiche»); barra «In coda», nessun pulsante né campo; «Da fare»: «3 · Bozza», Giro dei SAL, non conta in «Tocca a te»;
+    //     quando il giro ripassa (UltimoGiro dopo la correzione) con la stessa frase torna «ferma» col pulsante.
     const contA = finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A);
     const FERMA3 = 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3.';
-    const campiAccesi = () => f.$$eval('#sal-tabella input.sal-cella', x => x.filter(i => !i.disabled).length);
+    const campiAperti = () => f.$$eval('#sal-tabella input.sal-cella', x => x.filter(i => !i.disabled).map(i => (i.closest('tr') || {}).dataset.riga));
     registro.titolo('Correzione a bozza ferma');
-    for (const [nome, frase, accesi] of [['Correggi', FERMA3, true], ['Ripristina', 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.', true],
-      ['Ufficio', 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.', false], ['Coda', 'Bozza da rifare: una riga è cambiata dopo il controllo. In coda dal 20/12 alle 09:15.', false],
-      ['FuoriContratto', 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.', false]]) {
+    for (const [nome, frase, attesi] of [['Correggi', FERMA3, { campi: 8, riga: '3', ripristina: 0 }], ['Ripristina', 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.', { campi: 0, riga: '5', ripristina: 1 }],
+      ['RigheIndicate', 'Bozza ferma: le parti non fanno la quantità. Correggi le righe indicate.', { campi: 0, riga: '', ripristina: 0 }],
+      ['Ufficio', 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.', { campi: 0, riga: '', ripristina: 0 }], ['Coda', 'Bozza da rifare: una riga è cambiata dopo il controllo. In coda dal 20/12 alle 09:15.', { campi: 0, riga: '', ripristina: 0 }],
+      ['FuoriContratto', 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.', { campi: 0, riga: '', ripristina: 0 }]]) {
       contA.MotivoStato = frase;
       await vai(F, scheda, '#sal-barra');
-      const n = await campiAccesi();
-      const togli = await f.$$eval('#sal-tabella .sal-tc-togli', x => x.length);
-      registro.controlla(`B1 «${nome}»: al passo 3 la tabella ${accesi ? 'ha i campi accesi e «Togli»' : 'resta spenta (nessun campo, nessun «Togli»)'}`,
-        (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && (accesi ? n > 0 && togli > 0 : n === 0 && togli === 0), `${n} campi, ${togli} «Togli»`);
+      const aperti = await campiAperti();
+      const comandi = await f.$eval('#sal-tabella', t => ({
+        togli: t.querySelectorAll('.sal-tc-togli').length, dividi: t.querySelectorAll('.sal-tc-dividi').length, vaBene: t.querySelectorAll('.sal-tc-va-bene').length,
+        ripristina: [...t.querySelectorAll('.sal-tc-ripristina')].map(b => ({ t: b.innerText.trim(), riga: b.closest('tr').dataset.riga, h: Math.round(b.getBoundingClientRect().height) })),
+        percorsi: t.querySelectorAll('td.sal-tc-percorso').length,
+      }));
+      const aggiungi = await f.$$eval('#sal-tc-aggiungi, #sal-tc-va-bene-tutte', x => x.length);
+      registro.controlla(`B1 «${nome}»: al passo 3 ${attesi.campi ? 'i campi sono solo nella riga ' + attesi.riga : attesi.ripristina ? 'nessun campo e il solo pulsante «Ripristina la riga ' + attesi.riga + '»' : 'nessuna riga si apre'}; niente «Togli», «Dividi», «Va bene», «Aggiungi una riga»`,
+        (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && aperti.length === attesi.campi && aperti.every(x => x === attesi.riga)
+        && comandi.togli === 0 && comandi.dividi === 0 && comandi.vaBene === 0 && aggiungi === 0 && comandi.ripristina.length === attesi.ripristina
+        && (!attesi.ripristina || (comandi.ripristina[0].t === 'Ripristina la riga ' + attesi.riga && comandi.ripristina[0].riga === attesi.riga && comandi.ripristina[0].h >= 55))
+        && comandi.percorsi === 6 - (attesi.campi ? 1 : 0), JSON.stringify({ aperti, comandi, aggiungi }));
       const bott = await f.$eval('#sal-bozza-vai-riga', b => {
         const av = b.closest('.avviso').getBoundingClientRect(); const fr = b.closest('.avviso').querySelector('b').getBoundingClientRect(); const r = b.getBoundingClientRect();
         return { t: b.innerText.trim(), secondario: b.classList.contains('btn-secondario'), aDestra: r.left > fr.right - 1, stessaFascia: r.top >= av.top - 1 && r.bottom <= av.bottom + 1 };
       }).catch(() => null);
-      registro.controlla(`B2 «${nome}»: ${accesi ? 'pulsante secondario a destra della frase, nella fascia' : 'nessun pulsante di riga'}`,
-        accesi ? bott && bott.t === (nome === 'Correggi' ? 'Correggi la riga 3' : 'Ripristina la riga 5') && bott.secondario && bott.aDestra && bott.stessaFascia : bott === null, JSON.stringify(bott));
-      if (accesi) {
+      const conPulsante = nome === 'Correggi' || nome === 'Ripristina';
+      registro.controlla(`B2 «${nome}»: ${conPulsante ? 'pulsante secondario a destra della frase, nella fascia' : 'nessun pulsante di riga'}`,
+        conPulsante ? bott && bott.t === (nome === 'Correggi' ? 'Correggi la riga 3' : 'Ripristina la riga 5') && bott.secondario && bott.aDestra && bott.stessaFascia : bott === null, JSON.stringify(bott));
+      if (conPulsante) {
         await f.click('#sal-bozza-vai-riga');
-        const rigaN = nome === 'Correggi' ? '3' : '5';
-        const evid = await aspetta(f, k => Boolean(document.querySelector(`tr[data-riga="${k}"].sal-riga-chiesta`)), rigaN);
-        const fuoco = await f.evaluate(k => { const i = document.querySelector(`tr[data-riga="${k}"] input.sal-cella`); return Boolean(i) && document.activeElement === i; }, rigaN);
-        registro.controlla(`B2 «${nome}»: al tocco la riga ${rigaN} è evidenziata e il suo primo campo ha il fuoco`, evid && fuoco, `${evid} ${fuoco}`);
+        const evid = await aspetta(f, k => Boolean(document.querySelector(`tr[data-riga="${k}"].sal-riga-chiesta`)), attesi.riga);
+        const fuoco = await f.evaluate(k => { const i = document.querySelector(`tr[data-riga="${k}"] input.sal-cella`); return Boolean(i) && document.activeElement === i; }, attesi.riga);
+        registro.controlla(`B2 «${nome}»: al tocco la riga ${attesi.riga} è evidenziata${nome === 'Correggi' ? ' e il suo primo campo ha il fuoco' : ''}`, evid && (nome === 'Correggi' ? fuoco : true), `${evid} ${fuoco}`);
       }
     }
     // B3 e B4 sul caso «Correggi la riga 3».
@@ -431,9 +445,11 @@ module.exports = {
       && db2.stato.richieste.every(x => !/^\s*INSERT/i.test(x.testo)), JSON.stringify({ prima, dopo }));
     const coda = await f.$eval('#sal-bozza-motivo-giro', x => ({ testo: x.innerText.replace(/^[○▲]\s*/, '').trim(), info: /avviso-info/.test(x.className), bottone: Boolean(x.querySelector('button')) }));
     registro.controlla('B4 dopo la correzione: «Correzione salvata: la bozza si rifà da sola.» in grigio, barra «In coda», nessun pulsante né campo, passo 3 ancora «adesso»',
-      coda.testo === 'Correzione salvata: la bozza si rifà da sola.' && coda.info && !coda.bottone && (await testo(f, '#sal-barra-quando')) === 'In coda' && (await campiAccesi()) === 0
+      coda.testo === 'Correzione salvata: la bozza si rifà da sola.' && coda.info && !coda.bottone && (await testo(f, '#sal-barra-quando')) === 'In coda' && (await campiAperti()).length === 0
       && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !/claude|generatore/i.test(await testo(f, '#sal-corpo')), JSON.stringify(coda));
     await f.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; }); }); // la tavola parte dall'alto: si vedono la frase e il pulsante
+    const volte = await f.evaluate(() => ({ testo: (document.querySelector('#sal-corpo').innerText.match(/Correzione salvata/g) || []).length, esito: Boolean(document.querySelector('#sal-esito')), verde: Boolean(document.querySelector('.sal-tc-salvata')), modifiche: /Modifiche:/.test(document.querySelector('#sal-corpo').innerText) }));
+    registro.controlla('B4 «Correzione salvata» compare una volta sola (l\'avviso grigio): niente fascia in testa, niente verde nella riga, niente «Modifiche»', volte.testo === 1 && !volte.esito && !volte.verde && !volte.modifiche, JSON.stringify(volte));
     await scatta(F, 'DopoCorrezioneInCoda', 1536);
     await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
     const rigaCoda = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({

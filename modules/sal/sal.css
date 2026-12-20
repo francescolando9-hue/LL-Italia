@@ -632,7 +632,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-largo { margin-top: 16px; }
 .sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden], #sal-tc-aggiungi[hidden] { display: none !important; }
 .sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
-.sal-tc-azioni .btn { width: auto; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.sal-tc-azioni .btn { width: auto; min-height: 56px; padding: 4px 16px; font-size: 14px; }
 .sal-tc-modulo td { background: var(--app-tenue); }
 /* Moduli «Dividi» e «Aggiungi»: campi come gli altri dell'app (etichetta sopra, altezza 56; Designer, 18/12/2026). */
 .sal-tc-modulo-aggiungi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 16px 0; }

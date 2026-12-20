@@ -286,12 +286,13 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
 
   // --- Le righe ----------------------------------------------------------------------------
-  // Al passo 3 la tabella si riapre solo a bozza ferma con «Correggi la riga N.», «Ripristina la riga N.» o «Correggi le righe indicate.», e solo
-  // per chi supervisiona (0.72.1; ritorno del SAL del 20/12/2026: il giro rifà la bozza da solo dalla correzione). Con una correzione già scritta dopo
-  // l'ultimo giro (`dopoCorrezione`, in coda), con l'ufficio, la coda, il fuori contratto, il PDF o Emesso resta spenta.
+  // Al passo 3 si apre SOLO la riga N, e solo a bozza ferma con «Correggi la riga N.» o «Ripristina la riga N.», per chi supervisiona (0.72.1; ritorno del SAL
+  // del 20/12/2026: il giro rifà la bozza da solo dalla correzione; Designer, 20/12/2026: le altre righe restano a sola lettura). «Correggi le righe indicate.»
+  // non dice quali righe: non si apre niente. Con una correzione già scritta dopo l'ultimo giro (`dopoCorrezione`, in coda), con l'ufficio, la coda, il fuori
+  // contratto, il PDF o Emesso resta tutto spento.
   const correggiAFerma = q => q.passo === 3 && Boolean(dati.supervisiona) && Boolean(q.p.bozza3) && !q.p.bozza3.dopoCorrezione
     && (q.p.bozza3.stato === STATI_BOZZA.correggi || q.p.bozza3.stato === STATI_BOZZA.ripristina);
-  const decidibile = q => STATI_LAVORABILI.includes(q.c.stato) && registrato() && (q.passo < 3 || (conCorrezioni() && correggiAFerma(q)));
+  const decidibile = q => STATI_LAVORABILI.includes(q.c.stato) && registrato() && q.passo < 3;
   const PILLOLA = { Verde: ['verde', '✓'], Giallo: ['giallo', '!'], Rosso: ['rosso', '✕'] };
   const pillolaControllo = r => {
     const [colore, segno] = PILLOLA[esitoVisto(r)] || ['neutro', ''];
@@ -384,7 +385,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   const righeHtml = q => {
     if (conCorrezioni()) {
       return tabellaCorrezioni(dati, {
-        attiva: decidibile(q), euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
+        attiva: decidibile(q), aFerma: correggiAFerma(q) ? { riga: q.p.bozza3.riga, stato: q.p.bozza3.stato } : null, quieta: q.passo === 3, euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
       });
     }
     const righe = dati.righe;
@@ -657,7 +658,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
               });
               a.risposto(tentativo);
             } catch (err) { a.risposto(tentativo, err); throw err; }
-            esito(TESTI_CORREZIONI.salvato);
+            if (passoQui().passo !== 3) esito(TESTI_CORREZIONI.salvato);
             stato.salvata = k;
           } catch (err) {
             stato.salvata = '';
