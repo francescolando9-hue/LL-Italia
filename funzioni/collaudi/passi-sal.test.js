@@ -205,3 +205,130 @@ test('importi: Riferimento il riferimento, Rimandata zero ed esce, Dichiarato il
   assert.equal(haRiferimento(r(1, null)), true);
   assert.equal(haRiferimento(r(1, null, { prezzoRiferimento: null })), false);
 });
+
+// Segnale `bozza` già scritto (19/12/2026, Designer): passo 3 stabile «3 · Bozza», niente pulsante, niente ora.
+// PREVISIONE: +1 caso → 406 (con quello di prima): pronto e col segnale → passo 3, parola «3 · Bozza», tocca al
+// giro dei SAL, azione nessuna, attesa «Bozza in preparazione» e `segnale` vero, a qualunque ora; Validato col segnale
+// lo stesso; senza segnale come prima («2 · Approva»); BozzaPronta approvata va al passo 4 anche col segnale.
+test('segnale bozza scritto: passo 3 «Bozza», senza pulsante né ora', () => {
+  const sv = { sv: true, idPersona: 'chi-supervisiona', adesso: mezzogiorno };
+  for (const adesso of [mezzogiorno, roma(12, 11, 22, 0), roma(12, 11, 6, 30)]) {
+    const p = passoDi(base({ nonDecise: 0, segnaleBozza: true }), { ...sv, adesso });
+    assert.deepEqual([p.passo, p.parola, p.tocca, p.azione, p.attesa, p.segnale], [3, '3 · Bozza', TESTI_PASSI.giro, null, 'Bozza in preparazione', true]);
+  }
+  const v = passoDi(base({ stato: 'Validato', segnaleBozza: true }), sv);
+  assert.deepEqual([v.passo, v.parola, v.attesa, v.segnale], [3, '3 · Bozza', 'Bozza in preparazione', true]);
+  const senza = passoDi(base({ nonDecise: 0 }), sv);
+  assert.deepEqual([senza.passo, senza.azione.fa, senza.segnale], [2, 'approva', undefined]);
+});
+
+// Il motivo del giro al passo 3 (0.72.1, Designer 19/12/2026 19:34 §3; contratto del SAL, commit 7cc3c54, ritorno 21:23).
+// PREVISIONE, scritta prima di girarlo:
+//   - l'espressione dell'app è uguale, carattere per carattere, a quella del giro (a parte la barra, che in JS si scrive `\/`);
+//   - le tre forme del contratto + «Correggi le righe indicate» + «Ripristina» + «Ci pensa l'ufficio» danno cinque stati diversi:
+//       correggi con riga: tocca Te, pulsante «Correggi la riga 3» che porta alla riga 3, parola «3 · Bozza ferma» in attenzione,
+//       barra «Tocca a te», conta in «Tocca a te»; senza riga: pulsante «Apri il SAL»; ripristina: «Ripristina la riga 5»;
+//       ufficio: tocca all'Ufficio, nessun pulsante, «Bozza ferma», barra «Tocca all'ufficio», NON conta in «Tocca a te»;
+//       coda: «3 · Bozza», tocca al giro, «Bozza in preparazione», barra «In coda dal 20/12 alle 09:15», non conta;
+//   - le tre frasi fuori contratto (la «SAL n. N pronto…», le due note dopo un SAL pronto) e le frasi di prima («… e si rifà da sola»)
+//     sono «fuori»: «Apri il SAL», tocca all'Ufficio, la frase com'è; col PDF o a conteggio Emesso non cambiano il passo;
+//   - chi non supervisiona non ha il pulsante di correzione («Tocca a chi supervisiona»);
+//   - un Sospeso con un motivo qualunque resta come prima; un motivo vuoto resta come prima;
+//   - nessuna frase degli stati nomina «Claude» né «generatore»; ogni frase del contratto resta entro 15 parole (le «da rifare» 16).
+const ESPRESSIONE_DEL_GIRO = "^(?:Bozza ferma: [^.]+\\. (?:Correggi la riga [0-9]+\\.|Correggi le righe indicate\\.|Ripristina la riga [0-9]+\\.|Ci pensa l'ufficio\\.)|Bozza da rifare: [^.]+\\. In coda dal [0-9]{2}/[0-9]{2} alle [0-9]{2}:[0-9]{2}\\.)$";
+test('motivo del giro: contratto a parole fisse e stati del passo 3', async () => {
+  const { CONTRATTO_MOTIVO, statoBozza } = await import('../../modules/sal/motivobozza.js');
+  assert.equal(CONTRATTO_MOTIVO.source.replace(/\\\//g, '/'), ESPRESSIONE_DEL_GIRO, 'espressione uguale a quella del giro');
+  assert.equal(CONTRATTO_MOTIVO.flags, '', 'sensibile alle maiuscole');
+  const sv = { sv: true, idPersona: 'chi-supervisiona', adesso: mezzogiorno };
+  const con = (motivoStato, extra = {}, opz = sv) => passoDi(base({ nonDecise: 0, segnaleBozza: true, motivoStato, ...extra }), opz);
+  const F = 'Bozza ferma: la riga è senza quantità o prezzo. ';
+  // 1. Correggi la riga N
+  const a = con(`${F}Correggi la riga 3.`);
+  assert.deepEqual([a.passo, a.parola, a.attenzione, a.tocca, a.toccaATe, a.azione.testo, a.azione.riga, a.azione.fa, a.barra, a.fraseBozza],
+    [3, '3 · Bozza ferma', true, 'Te', true, 'Correggi la riga 3', 3, 'scheda', 'Tocca a te', `${F}Correggi la riga 3.`]);
+  // 1b. più righe: «Apri il SAL», senza numero
+  const b = con(`${F}Correggi le righe indicate.`);
+  assert.deepEqual([b.azione.testo, b.azione.riga, b.toccaATe, b.parola], ['Apri il SAL', undefined, true, '3 · Bozza ferma']);
+  // 2. Ripristina
+  const r = con('Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.');
+  assert.deepEqual([r.azione.testo, r.azione.riga, r.toccaATe], ['Ripristina la riga 5', 5, true]);
+  // 3. Ci pensa l'ufficio
+  const u = con('Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.');
+  assert.deepEqual([u.tocca, u.toccaATe, u.azione, u.attesa, u.barra, u.parola, u.attenzione], ['Ufficio', false, null, 'Bozza ferma', 'Tocca all\'ufficio', '3 · Bozza ferma', true]);
+  // 4. Da rifare, in coda
+  const q = con('Bozza da rifare: una riga è cambiata dopo il controllo. In coda dal 20/12 alle 09:15.');
+  assert.deepEqual([q.parola, q.tocca, q.toccaATe, q.azione, q.attesa, q.barra, q.segnale, q.attenzione],
+    ['3 · Bozza', TESTI_PASSI.giro, false, null, 'Bozza in preparazione', 'In coda dal 20/12 alle 09:15', true, undefined]);
+  // 5. Fuori contratto: la frase com'è, «Apri il SAL», tocca all'ufficio. Le frasi di prima, quelle del giro fuori contratto, frasi qualunque.
+  const fuori = [
+    'SAL n. 3 pronto il 20/12 alle 09:15.',
+    'Richiesta di bozza arrivata dopo il SAL già pronto: niente da rifare.',
+    'Correzioni arrivate dopo il SAL già pronto: non applicate. Ci pensa l\'ufficio.',
+    `${F}Correggi la riga 3 e si rifà da sola.`,
+    'Bozza ferma: motivo. Correggi la riga 3.1.',
+    'bozza ferma: motivo. Correggi la riga 3.',
+    'Un\'altra frase qualunque',
+  ];
+  for (const f of fuori) {
+    const x = con(f);
+    assert.deepEqual([statoBozza(f).stato, x.tocca, x.toccaATe, x.azione.testo, x.azione.riga, x.barra, x.fraseBozza, x.parola], ['fuori', 'Ufficio', false, 'Apri il SAL', undefined, 'Tocca all\'ufficio', f, '3 · Bozza ferma'], f);
+  }
+  // 6. Chi non supervisiona: nessun pulsante, tocca a chi supervisiona. Per tutti: conta solo chi ha la correzione da fare.
+  const nonSv = con(`${F}Correggi la riga 3.`, {}, { sv: false, adesso: mezzogiorno });
+  assert.deepEqual([nonSv.azione, nonSv.toccaATe, nonSv.attesa, nonSv.barra], [null, false, 'Tocca a chi supervisiona', 'Tocca a chi supervisiona']);
+  assert.equal(toccaInParole('Ufficio'), 'Tocca all\'ufficio');
+  const dati = { supervisiona: true, conteggi: [
+    base({ chiave: 'a', nonDecise: 0, segnaleBozza: true, motivoStato: `${F}Correggi la riga 3.` }),
+    base({ chiave: 'b', nonDecise: 0, segnaleBozza: true, motivoStato: 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.' }),
+    base({ chiave: 'c', nonDecise: 0, segnaleBozza: true, motivoStato: 'Bozza da rifare: motivo breve. In coda dal 20/12 alle 09:15.' }),
+    base({ chiave: 'd', nonDecise: 0, segnaleBozza: true, motivoStato: 'SAL n. 3 pronto il 20/12 alle 09:15.' }),
+  ] };
+  const pe = percorso(dati, { idPersona: 'x', adesso: mezzogiorno });
+  assert.deepEqual([pe.daFare.length, pe.totale, pe.tocca.map(v => v.c.chiave)], [4, 1, ['a']], 'in «Tocca a te» conta solo la bozza da correggere');
+  // 7. Col PDF o a conteggio Emesso il motivo non cambia il passo; Sospeso e motivo vuoto come prima.
+  const conPdf = passoDi(base({ nonDecise: 0, segnaleBozza: true, motivoStato: 'SAL n. 3 pronto il 20/12 alle 09:15.' }),
+    { ...sv, emessi: { sal: [{ chiaveConteggio: 'Conteggio di prova|Cantiere di prova', pdf: 'Archivio/Prova/Sal3.pdf' }] } });
+  assert.deepEqual([conPdf.bozza3, conPdf.parola, conPdf.attesa], [undefined, '3 · Bozza', 'Bozza in preparazione']);
+  const emesso = passoDi(base({ stato: 'Emesso', motivoStato: `${F}Correggi la riga 3.` }), sv);
+  assert.equal(emesso.bozza3, undefined);
+  const sosp = passoDi(base({ stato: 'Sospeso', motivoStato: 'foglio senza cantiere' }), sv);
+  assert.deepEqual([sosp.dove, sosp.motivo, sosp.bozza3], ['sistemare', 'Il foglio non dice il cantiere.', undefined]);
+  const vuoto = con('');
+  assert.deepEqual([vuoto.parola, vuoto.bozza3, vuoto.attesa], ['3 · Bozza', undefined, 'Bozza in preparazione']);
+  // Anche senza segnale (via vecchia): «Validato» con motivo.
+  const val = passoDi(base({ stato: 'Validato', motivoStato: `${F}Correggi la riga 3.` }), sv);
+  assert.deepEqual([val.passo, val.azione.testo], [3, 'Correggi la riga 3']);
+  // 8. Parole: niente «Claude» né «generatore» nelle frasi dell'app; frasi del contratto entro 15 parole (le «da rifare» 16).
+  for (const x of [a, b, r, u, q]) assert.ok(!/claude|generatore/i.test([x.parola, x.attesa, x.barra, x.azione && x.azione.testo].join(' ')));
+  for (const f of [`${F}Correggi la riga 3.`, 'Bozza ferma: motivo breve di otto parole in tutto qui. Ci pensa l\'ufficio.']) assert.ok(f.split(/\s+/).length <= 16);
+});
+
+// 0.72.1: correzione fatta a bozza ferma. Previsione scritta prima: con «Correggi la riga N.» o «Ripristina la riga N.» e una correzione PIÙ RECENTE
+// dell'ultimo giro il passo 3 è «in coda» (Giro dei SAL, barra «In coda», nessun pulsante, non conta in «Tocca a te»); con la correzione più vecchia
+// del giro, o senza una delle due date, resta «ferma» col pulsante; «Ci pensa l'ufficio.» e il fuori contratto non cambiano mai.
+test('motivo del giro: una correzione dopo l\'ultimo giro mette la bozza in coda', () => {
+  const sv = { sv: true, idPersona: 'chi-supervisiona', adesso: mezzogiorno };
+  const con = (motivoStato, extra) => passoDi(base({ nonDecise: 0, segnaleBozza: true, motivoStato, ...extra }), sv);
+  const F = 'Bozza ferma: la riga è senza quantità o prezzo. ';
+  const giro = '2026-12-20T08:00:00Z';
+  for (const frase of [`${F}Correggi la riga 3.`, `${F}Correggi le righe indicate.`, 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.']) {
+    const dopo = con(frase, { ultimoGiro: giro, ultimaCorrezione: '2026-12-20T08:05:00Z' });
+    assert.equal(dopo.toccaATe, false, frase);
+    assert.equal(dopo.tocca, 'Giro dei SAL');
+    assert.equal(dopo.barra, 'In coda');
+    assert.equal(dopo.azione, null);
+    assert.equal(dopo.bozza3.stato, 'coda');
+    assert.equal(dopo.bozza3.dopoCorrezione, true);
+    for (const extra of [{ ultimoGiro: giro, ultimaCorrezione: '2026-12-20T07:55:00Z' }, { ultimoGiro: giro, ultimaCorrezione: '' }, { ultimoGiro: '', ultimaCorrezione: '2026-12-20T08:05:00Z' }, {}]) {
+      const ferma = con(frase, extra);
+      assert.equal(ferma.toccaATe, true, `${frase} ${JSON.stringify(extra)}`);
+      assert.notEqual(ferma.bozza3.dopoCorrezione, true);
+    }
+  }
+  for (const frase of [`${F}Ci pensa l'ufficio.`, `${F}Correggi la riga 3 e si rifà da sola.`]) {
+    const p = con(frase, { ultimoGiro: giro, ultimaCorrezione: '2026-12-20T08:05:00Z' });
+    assert.notEqual(p.bozza3.dopoCorrezione, true, frase);
+    assert.equal(p.tocca, 'Ufficio');
+  }
+});

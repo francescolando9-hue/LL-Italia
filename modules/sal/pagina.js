@@ -33,6 +33,7 @@ import {
   bloccoDocumenti, faseAttivitaDi, ritenutaEDaPagare, TESTI_CENTRO,
 } from './centro.js';
 import { nostroSal } from './nostro.js';
+import { bozzaFerma, STATI_BOZZA } from './motivobozza.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import {
   PASSI, TESTI_PASSI, passoDi, emessoDi, euroPasso, elencoNumeri, quandoBozza,
@@ -92,6 +93,12 @@ export const TESTI_PAGINA = {
   approvatoIl: d => `il ${d}`,
   approvatoEsito: quando => `Approvato: la bozza la prepara il giro. ${quando}.`,
   giaApprovato: 'Era già approvato: la bozza la prepara il giro.',
+  // Con le correzioni accese la bozza la prepara il generatore del SAL, senza Claude (19/12/2026): il server risponde `bozza_da_script`, che per chi preme è un esito buono.
+  // Dopo «Approva» senza correzioni il passo diventa «3 Bozza» (segnale già scritto): al tocco basta una conferma breve (Designer, 19/12/2026).
+  approvatoGeneratore: '✓ Approvato',
+  // Al passo 3, a segnale scritto, al posto dell'ora del giro.
+  bozzaInPreparazione: 'Bozza in preparazione: il PDF compare qui.',
+  // Il motivo scritto dal giro nel passo 3 (titolo del blocco; parola da confermare col Designer).
   bozzaNonPartita: 'La bozza non è partita: approva di nuovo.',
   // Le righe decise.
   decisa: (n, testo) => `Riga ${n}: ${testo}.`,
@@ -154,6 +161,8 @@ export function conteggioDallaScheda(dati) {
     girati: dati.girati || [],
     girato: (dati.girati || []).length > 0,
     richiesta: dati.bozza ? dati.bozza.richiesta : null,
+    // Il segnale `bozza` già scritto (la bozza la prepara il generatore): stato stabile dopo «Approva».
+    segnaleBozza: dati.segnaleBozza === true,
     totale: attive.length,
     validate: attive.length - nonDecise.length,
     validato: attive.length > 0 && nonDecise.length === 0,
@@ -277,6 +286,12 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
 
   // --- Le righe ----------------------------------------------------------------------------
+  // Al passo 3 si apre SOLO la riga N, e solo a bozza ferma con «Correggi la riga N.» o «Ripristina la riga N.», per chi supervisiona (0.72.1; ritorno del SAL
+  // del 20/12/2026: il giro rifà la bozza da solo dalla correzione; Designer, 20/12/2026: le altre righe restano a sola lettura). «Correggi le righe indicate.»
+  // non dice quali righe: non si apre niente. Con una correzione già scritta dopo l'ultimo giro (`dopoCorrezione`, in coda), con l'ufficio, la coda, il fuori
+  // contratto, il PDF o Emesso resta tutto spento.
+  const correggiAFerma = q => q.passo === 3 && Boolean(dati.supervisiona) && Boolean(q.p.bozza3) && !q.p.bozza3.dopoCorrezione
+    && (q.p.bozza3.stato === STATI_BOZZA.correggi || q.p.bozza3.stato === STATI_BOZZA.ripristina);
   const decidibile = q => STATI_LAVORABILI.includes(q.c.stato) && registrato() && q.passo < 3;
   const PILLOLA = { Verde: ['verde', '✓'], Giallo: ['giallo', '!'], Rosso: ['rosso', '✕'] };
   const pillolaControllo = r => {
@@ -370,7 +385,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   const righeHtml = q => {
     if (conCorrezioni()) {
       return tabellaCorrezioni(dati, {
-        attiva: decidibile(q), euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
+        attiva: decidibile(q), aFerma: correggiAFerma(q) ? { riga: q.p.bozza3.riga, stato: q.p.bozza3.stato, dividi: Boolean(q.p.bozza3.dividi) } : null, quieta: q.passo === 3, euro: a.euro, dataOraIt: a.dataOraIt, decisa: rigaDecisa, salvata: stato.salvata,
       });
     }
     const righe = dati.righe;
@@ -421,7 +436,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     } else {
       const r = q.c.richiesta;
       sinistra = `<b id="sal-barra-decise">${e(TESTI_PAGINA.approvato)}</b>${r && r.richiesta ? `<span class="sal-sec">${e(TESTI_PAGINA.approvatoIl(a.dataOraIt(r.richiesta)))}</span>` : ''}`;
-      destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.attesa)}</span>`;
+      // Bozza ferma o in coda (motivo del giro): a destra a chi tocca, o «In coda dal GG/MM alle hh:mm» (Designer, 19/12/2026 19:34, §3).
+      destra = `<span class="sal-df-attesa" id="sal-barra-quando">${e(q.p.barra || (q.p.segnale ? TESTI_PAGINA.bozzaInPreparazione : q.p.attesa))}</span>`;
     }
     // Righe corrette: la bozza non va al giro di oggi (il server risponde bozza_da_script). La frase
     // prende il posto di «Approva» solo a righe tutte decise (Designer, 18/12/2026, punto 4).
@@ -496,6 +512,19 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     return `<div class="avviso avviso-attenzione sal-avviso" role="status" id="sal-lavorazioni-da-scegliere"><span><span class="sal-avviso-segno" aria-hidden="true">▲</span> <b>${e(q.p.motivo)}</b> · ${e(q.p.attesa)}</span></div>`;
   };
 
+  // La frase del giro al passo 3, dentro la fascia: il primo avviso, sotto «3 Bozza», prima di quelli della testata
+  // (Designer, 19/12/2026 19:34, §4). Così com'è, senza titolo: comincia già con «Bozza ferma:» o «Bozza da rifare:».
+  // In ambra se la bozza è ferma, in grigio se è solo in coda. Non si mostra col PDF né a conteggio Emesso (passoDi non la dà).
+  const avvisoBozza = q => {
+    const m = q.p.bozza3;
+    if (!m || q.passo !== 3) return '';
+    const ferma = bozzaFerma(m);
+    // «Correggi la riga N» / «Ripristina la riga N»: il pulsante a destra della frase, secondario, mette in vista la riga (come `?riga=N`).
+    const vai = correggiAFerma(q) && m.riga
+      ? `<button type="button" class="btn btn-secondario" id="sal-bozza-vai-riga" data-vai-riga="${m.riga}">${e(m.stato === STATI_BOZZA.ripristina ? TESTI_PASSI.ripristinaRiga(m.riga) : TESTI_PASSI.correggiRiga(m.riga))}</button>` : '';
+    return `<div class="avviso ${ferma ? 'avviso-attenzione' : 'avviso-info'} sal-avviso sal-avviso-bozza" role="status" id="sal-bozza-motivo-giro" data-bozza="${e(m.stato)}"><span><span class="sal-avviso-segno" aria-hidden="true">${ferma ? '▲' : '○'}</span> <b>${e(m.frase)}</b></span>${vai}</div>`;
+  };
+
   const disegna = () => {
     const q = passoQui();
     const c = q.c;
@@ -516,6 +545,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const partito = q.passo === 5 && q.x && q.x.invio ? `<p class="sal-esito-testo sal-inviato" id="sal-inviato"><span class="sal-invio-spunta" aria-hidden="true">✓</span> ${e(inviatoIl(q.x.invio.inviatoIl))}</p>` : '';
     const testa = `<section class="sal-scheda sal-pad sal-pagina-testa" aria-labelledby="sal-titolo">
       ${q.p.dove === 'sistemare' ? '' : fascia(q)}
+      ${avvisoBozza(q)}
       ${avvisoTestata(c, dati.righe)}
       ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
       <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec" id="sal-totale-nome">${e(etichetta)}</span>
@@ -526,7 +556,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     // passi 1 e 2; «Emesso: SAL n. …» solo da partito; «Righe nel registro» sempre.
     const destra = `${pc ? invioHtml(q) : ''}${pc ? colonnaPdf() : ''}
       ${bloccoDocumenti({
-    c: dati.conteggio, x: q.x, pc, euro: a.euro, dataIt: a.dataIt,
+    c: dati.conteggio, x: q.x, pc, euro: a.euro, dataIt: a.dataIt, passo: q.passo, bozza3: q.p.bozza3,
   })}
       ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
@@ -573,6 +603,24 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
 
   // --- I gesti ------------------------------------------------------------------------------
   const collega = q => {
+    // «Correggi la riga N» di «Da fare» porta qui con `?riga=N`: la riga si mette in vista una volta sola.
+    const rigaChiesta = chiesto('riga');
+    if (rigaChiesta && /^[0-9]+$/.test(rigaChiesta) && !stato.rigaVista) {
+      stato.rigaVista = true;
+      const rr = corpo.querySelector(`[data-riga="${rigaChiesta}"]`);
+      if (rr) { rr.classList.add('sal-riga-chiesta'); if (rr.scrollIntoView) rr.scrollIntoView({ block: 'center' }); }
+    }
+    const vaiRiga = corpo.querySelector('#sal-bozza-vai-riga');
+    if (vaiRiga) {
+      vaiRiga.addEventListener('click', () => {
+        corpo.querySelectorAll('.sal-riga-chiesta').forEach(x => x.classList.remove('sal-riga-chiesta'));
+        const rr = corpo.querySelector(`[data-riga="${vaiRiga.dataset.vaiRiga}"]`);
+        if (!rr) return;
+        rr.classList.add('sal-riga-chiesta');
+        if (rr.scrollIntoView) rr.scrollIntoView({ block: 'center' });
+        const campo = rr.querySelector('input.sal-cella'); if (campo && campo.focus) campo.focus({ preventScroll: true });
+      });
+    }
     collegaCopia(corpo);
     collegaApriPdf(corpo);
     if (conCorrezioni()) {
@@ -602,15 +650,20 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         },
         avvisa: (testo, errore) => { esito(testo, errore); disegna(); },
         manda: async (tipo, k, valori) => {
-          const tentativo = `correggi|${k}|${tipo}|${JSON.stringify(valori)}`;
+          // `tipo` può essere un elenco (una riga già divisa: «ripristina» e poi «dividi»); i valori vanno all'ultimo, gli altri non ne hanno.
+          const tipi = Array.isArray(tipo) ? tipo : [tipo];
           try {
-            try {
-              await chiama('correggi', {
-                chiave: k, tipo, valori, idEvento: a.idPer(tentativo),
-              });
-              a.risposto(tentativo);
-            } catch (err) { a.risposto(tentativo, err); throw err; }
-            esito(TESTI_CORREZIONI.salvato);
+            for (const [i, t] of tipi.entries()) {
+              const v = i === tipi.length - 1 ? valori : {};
+              const tentativo = `correggi|${k}|${t}|${JSON.stringify(v)}`;
+              try {
+                await chiama('correggi', {
+                  chiave: k, tipo: t, valori: v, idEvento: a.idPer(tentativo),
+                });
+                a.risposto(tentativo);
+              } catch (err) { a.risposto(tentativo, err); throw err; }
+            }
+            if (passoQui().passo !== 3) esito(TESTI_CORREZIONI.salvato);
             stato.salvata = k;
           } catch (err) {
             stato.salvata = '';
@@ -711,7 +764,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         if (primo) primo.focus({ preventScroll: true });
       }
     });
-    // «Approva · N €»: la bozza la prepara il giro da solo (richiesta PreparaBozza).
+    // «Approva · N €»: la bozza la prepara il generatore del SAL (evento `bozza` nel database), o il giro (richiesta PreparaBozza) a correzioni spente.
     const approva = corpo.querySelector('#sal-approva');
     if (approva) approva.addEventListener('click', async () => {
       if (approva.disabled) return;
@@ -721,7 +774,11 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
         const r = await chiama('bozza', { chiave });
         esito(r.gia ? TESTI_PAGINA.giaApprovato : TESTI_PAGINA.approvatoEsito(quandoBozza(Date.now())));
       } catch (err) {
-        esito(fraseDi(err), true);
+        if (err && err.caso === 'bozza_da_script') {
+          esito(TESTI_PAGINA.approvatoGeneratore);
+          // La conferma resta 3 secondi: poi il cambio di passo parla da solo.
+          setTimeout(() => { stato.esito = ''; const x = corpo.querySelector('#sal-esito'); if (x) x.remove(); }, 3000);
+        } else esito(fraseDi(err), true);
       }
       a.invalidaConta();
       carica();

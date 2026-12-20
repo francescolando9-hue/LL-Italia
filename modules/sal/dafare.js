@@ -40,9 +40,11 @@ export const TESTI_DA_FARE = {
   conteggioDel: d => `conteggio del ${d}`,
   approvato: quando => `Approvato: la bozza la prepara il giro. ${quando}.`,
   giaChiesta: 'Era già approvato: la bozza la prepara il giro.',
+  approvatoGeneratore: '✓ Approvato',
 };
 
-const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
+// `riga`: «Correggi la riga N» porta alla riga (la pagina del SAL la mette in vista).
+const hrefScheda = (chiave, riga = 0) => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}${riga ? `&riga=${riga}` : ''}`;
 const fornitore = c => c.fornitore || 'Fornitore non indicato';
 const cantiereCorto = c => c.commessa || 'cantiere non indicato';
 const sotto = c => [cantiereCorto(c), c.numero ? `SAL n. ${c.numero}` : ''].filter(Boolean).join(' · ');
@@ -89,7 +91,7 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
     if (v.azione && v.azione.fa === 'approva') {
       return `<button type="button" class="btn btn-secondario sal-df-azione" data-approva="${e(v.c.chiave)}">${e(v.azione.testo)}</button>`;
     }
-    if (v.azione) return `<a class="btn btn-secondario sal-df-azione" href="${hrefScheda(v.c.chiave)}" data-azione="${e(v.azione.fa)}">${e(v.azione.testo)}</a>`;
+    if (v.azione) return `<a class="btn btn-secondario sal-df-azione" href="${hrefScheda(v.c.chiave, v.azione.riga)}" data-azione="${e(v.azione.fa)}">${e(v.azione.testo)}</a>`;
     return `<span class="sal-df-attesa">${e(v.attesa || '—')}</span>`;
   };
   // Con un avviso (manca l'indirizzo) la colonna dice l'avviso al posto del
@@ -168,7 +170,10 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
         const r = await chiama('bozza', { chiave: b.dataset.approva });
         esito(r.gia ? TESTI_DA_FARE.giaChiesta : TESTI_DA_FARE.approvato(quandoBozza(Date.now())));
       } catch (err) {
-        esito(fraseDi(err), true);
+        if (err && err.caso === 'bozza_da_script') {
+          esito(TESTI_DA_FARE.approvatoGeneratore);
+          setTimeout(() => { stato.esito = ''; const x = corpo.querySelector('#sal-esito'); if (x) x.remove(); }, 3000);
+        } else esito(fraseDi(err), true);
       }
       a.invalidaConta();
       carica();
