@@ -14,6 +14,7 @@
 // (funzioni/collaudi/passi-sal.test.js). Per questo qui stanno anche
 // `statoInvio` e `quandoParte` (prima in invio.js, che li riesporta).
 import { statoApp, daDecidereDi, daRivedereDi, STATI_LAVORABILI } from './stati.js';
+import { statoBozza, STATI_BOZZA } from './motivobozza.js';
 
 // --- Le parole (al Designer: raccolte qui, facili da cambiare) -------------------------
 export const PASSI = ['Verifica righe', 'Approva', 'Bozza', 'Invia'];
@@ -23,6 +24,16 @@ export const TESTI_PASSI = {
   giro: 'Giro dei SAL',
   // «Da fare», passo 3 con la bozza dal giro (Designer, 19/12/2026 18:16, punto B): niente ripetizione di «Giro dei SAL».
   bozzaInPreparazione: 'Bozza in preparazione',
+  // Bozza ferma (Designer, 19/12/2026 19:34, §3): nessun punto dice «in preparazione»; si dice a chi tocca.
+  ufficio: 'Ufficio',
+  toccaAllUfficio: 'Tocca all\'ufficio',
+  bozzaFerma: 'Bozza ferma',
+  // La parola del passo nella riga di «Da fare»; il segno ▲ lo mette l'attenzione.
+  passo3Ferma: '3 · Bozza ferma',
+  apriSal: 'Apri il SAL',
+  correggiRiga: n => `Correggi la riga ${n}`,
+  ripristinaRiga: n => `Ripristina la riga ${n}`,
+  inCodaDal: quando => `In coda ${quando}`,
   giroDelle7: 'Giro delle 7',
   fatture: 'Fatture',
   // La parola del passo, nella riga di «Da fare»: «1 · Verifica righe: 2 da verificare».
@@ -78,7 +89,7 @@ export function toccaInParole(chi) {
   const T = TESTI_PASSI;
   const fisse = {
     [T.te]: 'Tocca a te', [T.fatture]: T.toccaAlleFatture, [T.supervisore]: T.toccaChiSupervisiona,
-    [T.giro]: 'Tocca al giro dei SAL', [T.giroDelle7]: 'Tocca al giro delle 7',
+    [T.giro]: 'Tocca al giro dei SAL', [T.giroDelle7]: 'Tocca al giro delle 7', [T.ufficio]: T.toccaAllUfficio,
   };
   return fisse[chi] || T.toccaA(chi);
 }
@@ -246,10 +257,42 @@ export function passoDi(c, {
     x, invio, daPagare, azione: null, attesa: '', motivo: '', avviso: '', ...campi, toccaATe: campi.tocca === T.te,
   });
   const chiTocca = sv ? T.te : T.supervisore;
+  // Il motivo del giro al passo 3 (`MotivoStato`), letto col contratto di motivobozza.js: vale solo finché non c'è il PDF
+  // e il conteggio non è Emesso (le frasi «SAL n. N pronto…» e le note dopo un SAL pronto non si mostrano).
+  const motivo3 = c.stato !== 'Sospeso' && c.stato !== 'Emesso' && !(x && x.pdf) ? statoBozza(c.motivoStato) : null;
+  const daMotivo = () => {
+    const comune = { dove: 'dafare', passo: 3, bozza3: motivo3, fraseBozza: motivo3.frase };
+    switch (motivo3.stato) {
+      // Da rifare, già in coda: lo fa il giro, nessuna parola «ferma».
+      case STATI_BOZZA.coda: return v({
+        ...comune, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: T.bozzaInPreparazione, segnale: true, barra: T.inCodaDal(motivo3.quando),
+      });
+      // Ferma, la correzione la fa chi approva.
+      case STATI_BOZZA.correggi: case STATI_BOZZA.ripristina: {
+        const riga = motivo3.riga;
+        const testo = !riga ? T.apriSal : motivo3.stato === STATI_BOZZA.ripristina ? T.ripristinaRiga(riga) : T.correggiRiga(riga);
+        return v({
+          ...comune, parola: T.passo3Ferma, attenzione: true, tocca: chiTocca,
+          azione: sv ? { testo, fa: 'scheda', ...(riga ? { riga } : {}) } : null, attesa: sv ? '' : T.toccaChiSupervisiona,
+          barra: toccaInParole(chiTocca),
+        });
+      }
+      // Ferma e non dipende da chi approva: tocca all'ufficio, nessun pulsante.
+      case STATI_BOZZA.ufficio: return v({
+        ...comune, parola: T.passo3Ferma, attenzione: true, tocca: T.ufficio, attesa: T.bozzaFerma, barra: T.toccaAllUfficio,
+      });
+      // Fuori contratto: la frase com'è, nessun pulsante di correzione; si apre il SAL e tocca all'ufficio.
+      default: return v({
+        ...comune, parola: T.passo3Ferma, attenzione: true, tocca: T.ufficio,
+        azione: { testo: T.apriSal, fa: 'scheda' }, barra: T.toccaAllUfficio,
+      });
+    }
+  };
+  const conMotivo = base => (motivo3 ? daMotivo() : base);
   // La bozza dal generatore: passo 3 stabile, niente pulsante e niente ora (segnale `bozza` già scritto).
-  const daGeneratore = () => v({
+  const daGeneratore = () => conMotivo(v({
     dove: 'dafare', passo: 3, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: T.bozzaInPreparazione, segnale: true,
-  });
+  }));
   const passo4 = () => {
     if (!invio) {
       if (c.stato === 'Emesso') return v({ dove: 'storico', passo: 4 });
@@ -299,9 +342,9 @@ export function passoDi(c, {
     });
     case 'Emesso': return passo4();
     case 'Validato': if (c.segnaleBozza === true) return daGeneratore();
-      return v({
-      dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, aperta(richiestaBozza(c)) ? richiestaBozza(c) : null),
-    });
+      return conMotivo(v({
+        dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, aperta(richiestaBozza(c)) ? richiestaBozza(c) : null),
+      }));
     default: break;
   }
   if (!STATI_LAVORABILI.includes(c.stato)) return v({ dove: 'storico', passo: 0 });
@@ -311,9 +354,9 @@ export function passoDi(c, {
   if (c.segnaleBozza === true && c.stato !== 'BozzaPronta') return daGeneratore();
   const r = richiestaBozza(c);
   if (c.stato !== 'BozzaPronta' && aperta(r)) {
-    return v({
+    return conMotivo(v({
       dove: 'dafare', passo: 3, parola: T.passo(3, T.inPreparazione), tocca: T.giro, attesa: fraseBozza(adesso, r),
-    });
+    }));
   }
   // Una riga con la lavorazione non trovata: il conteggio non entra nel
   // percorso finché le Fatture non la scelgono e il giro ripassa.

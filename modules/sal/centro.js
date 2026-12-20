@@ -20,6 +20,7 @@ import {
 } from './registri.js';
 import { daInviare } from './invio.js';
 import { motivoSospeso, MOTIVO_IGNOTO } from './passi.js';
+import { bozzaFerma } from './motivobozza.js';
 
 const e = scappaHtml;
 
@@ -40,6 +41,9 @@ export const TESTI_CENTRO = {
   nonCreatoPasso3: 'Non ancora creato: nasce al passo 3',
   // Al passo 3, finché il PDF non c'è (Designer, 19/12/2026 18:16, punto A): la fascia dice già «3 Bozza».
   inPreparazione: 'In preparazione',
+  // Con un motivo del giro (motivobozza.js): a bozza ferma «Bozza ferma», da rifare e in coda «In coda» (Designer, 19/12/2026 19:34, §3).
+  bozzaFerma: 'Bozza ferma',
+  inCoda: 'In coda',
   creatoIl: d => `creato il ${d}`,
   mail: d => `Mail al fornitore · inviata il ${d}`,
   // Le frasi del master (DESIGN.md, «percorso unico, dalla 0.65.1»), uguali
@@ -129,9 +133,10 @@ export function quandoGiro(iso, dataOraIt, ora = new Date()) {
  * «Copia il percorso».
  */
 export function bloccoDocumenti({
-  c, x = null, pc = true, euro, dataIt, passo = 0,
+  c, x = null, pc = true, euro, dataIt, passo = 0, bozza3 = null,
 }) {
-  const mancaPasso3 = passo === 3 ? TESTI_CENTRO.inPreparazione : TESTI_CENTRO.nonCreatoPasso3;
+  const parolaPasso3 = !bozza3 ? TESTI_CENTRO.inPreparazione : bozzaFerma(bozza3) ? TESTI_CENTRO.bozzaFerma : TESTI_CENTRO.inCoda;
+  const mancaPasso3 = passo === 3 ? parolaPasso3 : TESTI_CENTRO.nonCreatoPasso3;
   const titoloSal = `${c.numero ? `SAL n. ${c.numero}` : 'SAL'}`;
   const doc = ({
     id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apriPdf = '', manca = TESTI_CENTRO.nonCreato,
