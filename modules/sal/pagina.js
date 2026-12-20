@@ -33,7 +33,7 @@ import {
   bloccoDocumenti, faseAttivitaDi, ritenutaEDaPagare, TESTI_CENTRO,
 } from './centro.js';
 import { nostroSal } from './nostro.js';
-import { bozzaFerma } from './motivobozza.js';
+import { bozzaFerma, STATI_BOZZA } from './motivobozza.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import {
   PASSI, TESTI_PASSI, passoDi, emessoDi, euroPasso, elencoNumeri, quandoBozza,
@@ -286,7 +286,12 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   };
 
   // --- Le righe ----------------------------------------------------------------------------
-  const decidibile = q => STATI_LAVORABILI.includes(q.c.stato) && registrato() && q.passo < 3;
+  // Al passo 3 la tabella si riapre solo a bozza ferma con «Correggi la riga N.», «Ripristina la riga N.» o «Correggi le righe indicate.», e solo
+  // per chi supervisiona (0.72.1; ritorno del SAL del 20/12/2026: il giro rifà la bozza da solo dalla correzione). Con una correzione già scritta dopo
+  // l'ultimo giro (`dopoCorrezione`, in coda), con l'ufficio, la coda, il fuori contratto, il PDF o Emesso resta spenta.
+  const correggiAFerma = q => q.passo === 3 && Boolean(dati.supervisiona) && Boolean(q.p.bozza3) && !q.p.bozza3.dopoCorrezione
+    && (q.p.bozza3.stato === STATI_BOZZA.correggi || q.p.bozza3.stato === STATI_BOZZA.ripristina);
+  const decidibile = q => STATI_LAVORABILI.includes(q.c.stato) && registrato() && (q.passo < 3 || (conCorrezioni() && correggiAFerma(q)));
   const PILLOLA = { Verde: ['verde', '✓'], Giallo: ['giallo', '!'], Rosso: ['rosso', '✕'] };
   const pillolaControllo = r => {
     const [colore, segno] = PILLOLA[esitoVisto(r)] || ['neutro', ''];
@@ -513,7 +518,10 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const m = q.p.bozza3;
     if (!m || q.passo !== 3) return '';
     const ferma = bozzaFerma(m);
-    return `<div class="avviso ${ferma ? 'avviso-attenzione' : 'avviso-info'} sal-avviso sal-avviso-bozza" role="status" id="sal-bozza-motivo-giro" data-bozza="${e(m.stato)}"><span><span class="sal-avviso-segno" aria-hidden="true">${ferma ? '▲' : '○'}</span> <b>${e(m.frase)}</b></span></div>`;
+    // «Correggi la riga N» / «Ripristina la riga N»: il pulsante a destra della frase, secondario, mette in vista la riga (come `?riga=N`).
+    const vai = correggiAFerma(q) && m.riga
+      ? `<button type="button" class="btn btn-secondario" id="sal-bozza-vai-riga" data-vai-riga="${m.riga}">${e(m.stato === STATI_BOZZA.ripristina ? TESTI_PASSI.ripristinaRiga(m.riga) : TESTI_PASSI.correggiRiga(m.riga))}</button>` : '';
+    return `<div class="avviso ${ferma ? 'avviso-attenzione' : 'avviso-info'} sal-avviso sal-avviso-bozza" role="status" id="sal-bozza-motivo-giro" data-bozza="${e(m.stato)}"><span><span class="sal-avviso-segno" aria-hidden="true">${ferma ? '▲' : '○'}</span> <b>${e(m.frase)}</b></span>${vai}</div>`;
   };
 
   const disegna = () => {
@@ -600,6 +608,17 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       stato.rigaVista = true;
       const rr = corpo.querySelector(`[data-riga="${rigaChiesta}"]`);
       if (rr) { rr.classList.add('sal-riga-chiesta'); if (rr.scrollIntoView) rr.scrollIntoView({ block: 'center' }); }
+    }
+    const vaiRiga = corpo.querySelector('#sal-bozza-vai-riga');
+    if (vaiRiga) {
+      vaiRiga.addEventListener('click', () => {
+        corpo.querySelectorAll('.sal-riga-chiesta').forEach(x => x.classList.remove('sal-riga-chiesta'));
+        const rr = corpo.querySelector(`[data-riga="${vaiRiga.dataset.vaiRiga}"]`);
+        if (!rr) return;
+        rr.classList.add('sal-riga-chiesta');
+        if (rr.scrollIntoView) rr.scrollIntoView({ block: 'center' });
+        const campo = rr.querySelector('input.sal-cella'); if (campo && campo.focus) campo.focus({ preventScroll: true });
+      });
     }
     collegaCopia(corpo);
     collegaApriPdf(corpo);

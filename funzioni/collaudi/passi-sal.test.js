@@ -303,3 +303,32 @@ test('motivo del giro: contratto a parole fisse e stati del passo 3', async () =
   for (const x of [a, b, r, u, q]) assert.ok(!/claude|generatore/i.test([x.parola, x.attesa, x.barra, x.azione && x.azione.testo].join(' ')));
   for (const f of [`${F}Correggi la riga 3.`, 'Bozza ferma: motivo breve di otto parole in tutto qui. Ci pensa l\'ufficio.']) assert.ok(f.split(/\s+/).length <= 16);
 });
+
+// 0.72.1: correzione fatta a bozza ferma. Previsione scritta prima: con «Correggi la riga N.» o «Ripristina la riga N.» e una correzione PIÙ RECENTE
+// dell'ultimo giro il passo 3 è «in coda» (Giro dei SAL, barra «In coda», nessun pulsante, non conta in «Tocca a te»); con la correzione più vecchia
+// del giro, o senza una delle due date, resta «ferma» col pulsante; «Ci pensa l'ufficio.» e il fuori contratto non cambiano mai.
+test('motivo del giro: una correzione dopo l\'ultimo giro mette la bozza in coda', () => {
+  const sv = { sv: true, idPersona: 'chi-supervisiona', adesso: mezzogiorno };
+  const con = (motivoStato, extra) => passoDi(base({ nonDecise: 0, segnaleBozza: true, motivoStato, ...extra }), sv);
+  const F = 'Bozza ferma: la riga è senza quantità o prezzo. ';
+  const giro = '2026-12-20T08:00:00Z';
+  for (const frase of [`${F}Correggi la riga 3.`, `${F}Correggi le righe indicate.`, 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.']) {
+    const dopo = con(frase, { ultimoGiro: giro, ultimaCorrezione: '2026-12-20T08:05:00Z' });
+    assert.equal(dopo.toccaATe, false, frase);
+    assert.equal(dopo.tocca, 'Giro dei SAL');
+    assert.equal(dopo.barra, 'In coda');
+    assert.equal(dopo.azione, null);
+    assert.equal(dopo.bozza3.stato, 'coda');
+    assert.equal(dopo.bozza3.dopoCorrezione, true);
+    for (const extra of [{ ultimoGiro: giro, ultimaCorrezione: '2026-12-20T07:55:00Z' }, { ultimoGiro: giro, ultimaCorrezione: '' }, { ultimoGiro: '', ultimaCorrezione: '2026-12-20T08:05:00Z' }, {}]) {
+      const ferma = con(frase, extra);
+      assert.equal(ferma.toccaATe, true, `${frase} ${JSON.stringify(extra)}`);
+      assert.notEqual(ferma.bozza3.dopoCorrezione, true);
+    }
+  }
+  for (const frase of [`${F}Ci pensa l'ufficio.`, `${F}Correggi la riga 3 e si rifà da sola.`]) {
+    const p = con(frase, { ultimoGiro: giro, ultimaCorrezione: '2026-12-20T08:05:00Z' });
+    assert.notEqual(p.bozza3.dopoCorrezione, true, frase);
+    assert.equal(p.tocca, 'Ufficio');
+  }
+});

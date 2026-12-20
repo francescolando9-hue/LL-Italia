@@ -727,6 +727,8 @@ export function creaSal({
       return { elenco: [], segnale: { letto: false, esito: rispostaGuastoCorrezioni(e).esito }, bozze: new Set() };
     }
   }
+  // Il «Quando» della correzione più recente (testo com'è), o '': l'app lo confronta con `ultimoGiro` per sapere se la bozza è già in coda dopo una correzione (0.72.1).
+  const quandoUltima = lista => lista.reduce((m, k) => ((Date.parse(k.quando) || 0) > (Date.parse(m) || 0) ? k.quando : m), '');
   const CODICE_LAV = /^LAV\d{5}$/;
   async function leggiRigheElenco(conteggi, ultime, log, { raccogli = false, supervisiona = false } = {}) {
     const trovate = [];
@@ -738,6 +740,7 @@ export function creaSal({
       x.daVerificareRighe = null;
       x.motivoBozza = '';
       x.segnaleBozza = false;
+      x.ultimaCorrezione = '';
     }
     const candidati = conteggi.filter(x => STATI_LAVORABILI.includes(x.stato)).slice(0, MAX_RIGHE_ELENCO);
     // Le correzioni dei conteggi letti, in una lettura sola; un guasto lascia i numeri di prima.
@@ -761,6 +764,7 @@ export function creaSal({
       const daDecidere = attive.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave));
       x.daDecidere = daDecidere.length;
       const qui = corrette.elenco.filter(k => k.chiaveConteggio === x.chiave);
+      x.ultimaCorrezione = quandoUltima(qui);
       x.daPagare = qui.length ? totaleDaPagare(applicaCorrezioni(attive, ultime, qui)) : daPagareDi(attive, ultime);
       x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
       const s = statoBozza(x, righe, ultime);
@@ -1011,7 +1015,7 @@ export function creaSal({
     return risposta(200, {
       esito: 'ok',
       supervisiona: sv(c),
-      conteggio,
+      conteggio: { ...conteggio, ultimaCorrezione: quandoUltima(corrette.elenco) },
       righe: applicate.map(x => {
         const u = ultime.get(x.chiave);
         return {

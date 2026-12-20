@@ -34,6 +34,9 @@ export const TESTI_PASSI = {
   correggiRiga: n => `Correggi la riga ${n}`,
   ripristinaRiga: n => `Ripristina la riga ${n}`,
   inCodaDal: quando => `In coda ${quando}`,
+  // Dopo una correzione fatta a bozza ferma, finché il giro non ripassa (0.72.1; ritorno del SAL del 20/12/2026, §4).
+  inCoda: 'In coda',
+  correzioneInCoda: 'Correzione salvata: la bozza si rifà da sola.',
   giroDelle7: 'Giro delle 7',
   fatture: 'Fatture',
   // La parola del passo, nella riga di «Da fare»: «1 · Verifica righe: 2 da verificare».
@@ -244,6 +247,13 @@ export const righeTutteDecise = c => (typeof c.nonDecise === 'number' ? c.totale
  * (statoInvio), daPagare }.
  * `azione.fa`: 'scheda' | 'approva' | 'invia'.
  */
+// La correzione più recente del conteggio è dopo l'ultimo giro (`ultimaCorrezione` e `ultimoGiro` sono date ISO; se una manca o non si legge: no).
+export function correzioneDopoGiro(c) {
+  const q = Date.parse(c && c.ultimaCorrezione);
+  const g = Date.parse(c && c.ultimoGiro);
+  return Number.isFinite(q) && Number.isFinite(g) && q > g;
+}
+
 export function passoDi(c, {
   sv = false, idPersona = '', emessi = null, adesso = Date.now(),
 } = {}) {
@@ -260,7 +270,15 @@ export function passoDi(c, {
   // Il motivo del giro al passo 3 (`MotivoStato`), letto col contratto di motivobozza.js: vale solo finché non c'è il PDF
   // e il conteggio non è Emesso (le frasi «SAL n. N pronto…» e le note dopo un SAL pronto non si mostrano).
   const motivo3 = c.stato !== 'Sospeso' && c.stato !== 'Emesso' && !(x && x.pdf) ? statoBozza(c.motivoStato) : null;
+  // Una correzione scritta dopo l'ultimo giro: la bozza è già in coda, non si chiede di nuovo (solo per «Correggi» e «Ripristina»).
+  const inCodaDopoCorrezione = Boolean(motivo3) && (motivo3.stato === STATI_BOZZA.correggi || motivo3.stato === STATI_BOZZA.ripristina) && correzioneDopoGiro(c);
   const daMotivo = () => {
+    if (inCodaDopoCorrezione) {
+      const dopo = { stato: STATI_BOZZA.coda, frase: T.correzioneInCoda, riga: null, quando: '', dopoCorrezione: true };
+      return v({
+        dove: 'dafare', passo: 3, bozza3: dopo, fraseBozza: dopo.frase, parola: T.passo(3, T.senzaParola), tocca: T.giro, attesa: T.bozzaInPreparazione, segnale: true, barra: T.inCoda,
+      });
+    }
     const comune = { dove: 'dafare', passo: 3, bozza3: motivo3, fraseBozza: motivo3.frase };
     switch (motivo3.stato) {
       // Da rifare, già in coda: lo fa il giro, nessuna parola «ferma».

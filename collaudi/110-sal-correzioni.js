@@ -313,7 +313,7 @@ module.exports = {
       finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = m.frase;
       await vai(F, scheda, '#sal-barra');
       const avviso = await f.$eval('#sal-bozza-motivo-giro', x => ({
-        testo: x.innerText.replace(/^[▲○]\s*/, '').trim(), dentroTestata: Boolean(x.closest('.sal-pagina-testa')),
+        testo: x.querySelector('b').innerText.trim(), dentroTestata: Boolean(x.closest('.sal-pagina-testa')),
         dopoFascia: Boolean(x.previousElementSibling && x.previousElementSibling.id === 'sal-fascia'), classe: x.className, stato: x.dataset.bozza,
       })).catch(() => null);
       registro.controlla(`motivo «${m.nome}»: la frase così com'è, primo avviso dentro la testata sotto la fascia, ${m.stato === 'coda' ? 'grigio' : 'in ambra'}`,
@@ -325,28 +325,9 @@ module.exports = {
       registro.controlla(`motivo «${m.nome}»: barra a destra «${m.barra}», passo 3 «adesso», niente riquadro a sé, niente «Claude» né «generatore»`,
         (await testo(f, '#sal-barra-quando')) === m.barra && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso'
         && (await f.$$eval('#sal-bozza-motivo-giro', x => x.length)) === 1 && !/claude|generatore/i.test(await testo(f, '#sal-corpo')), await testo(f, '#sal-barra'));
-      if (['Correggi', 'Ufficio', 'Coda'].includes(m.nome)) await scatta(F, `Pagina${m.nome === 'Correggi' ? 'FermaCorreggi' : m.nome === 'Ufficio' ? 'FermaUfficio' : 'DaRifareInCoda'}`, 1536);
-      await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
-      const riga = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({
-        passo: x.dataset.passo, parola: (x.querySelector('.sal-df-parola') || {}).innerText, tocca: (x.querySelector('.sal-df-tocca') || {}).innerText,
-        bottoni: [...x.querySelectorAll('button, a.btn')].map(b => ({ t: b.innerText.trim(), h: b.getAttribute('href') || '' })),
-        comando: ((x.querySelector('.sal-df-comando') || {}).innerText || '').trim(), attenzione: Boolean(x.querySelector('.sal-df-attenzione')), teDati: x.dataset.toccaATe,
-      })).catch(() => null);
-      const attesoBottoni = m.bottone ? [m.bottone] : [];
-      registro.controlla(`«Da fare» (${m.nome}): «${m.parola}»${m.stato === 'coda' ? '' : ' con ▲'}, tocca a ${m.tocca}, ${m.bottone ? `pulsante «${m.bottone}»${m.riga ? ' che porta alla riga ' + m.riga : ''}` : 'nessun pulsante'}`,
-        riga && riga.passo === '3' && riga.parola === (m.stato === 'coda' ? m.parola : `▲ ${m.parola}`) && riga.tocca === m.tocca && riga.attenzione === (m.stato !== 'coda')
-        && JSON.stringify(riga.bottoni.map(b => b.t)) === JSON.stringify(attesoBottoni)
-        && (!m.riga || riga.bottoni[0].h.includes('riga=' + m.riga)) && (m.bottone || riga.comando === (m.stato === 'ufficio' ? 'Bozza ferma' : 'Bozza in preparazione')), JSON.stringify(riga));
-      const conteggio = await f.$eval('.sal-filtro-btn[data-filtro="te"]', x => x.innerText).catch(() => '');
-      registro.controlla(`«Da fare» (${m.nome}): «Tocca a te» ${m.conta ? 'conta questo SAL' : 'non lo conta'}`, riga && riga.teDati === String(m.conta) && (m.conta ? /· [1-9]/.test(conteggio) : true), `${conteggio} | ${riga && riga.teDati}`);
-      if (m.nome === 'Correggi') await scatta(F, 'DaFareFerma', 1536);
-      if (m.nome === 'Correggi') {
-        // «Correggi la riga 3» porta alla pagina con la riga 3 messa in vista (una volta sola).
-        await f.click(`tr[data-sal="${CHIAVE_A}"] a.sal-df-azione`);
-        await aspetta(f, () => Boolean(document.querySelector('tr[data-riga="3"].sal-riga-chiesta')));
-        registro.controlla('«Correggi la riga 3»: la pagina del SAL evidenzia la riga 3', Boolean(await f.$('tr[data-riga="3"].sal-riga-chiesta')), '');
+      if (m.nome === 'Ufficio') {
         // 0.72.1, Designer 20/12/2026, punti 3 e 4 (previsione scritta prima, sul codice di 1a9d306 i due controlli falliscono):
-        // «Righe del SAL» a bozza ferma (sola lettura): ogni riga ha in «Fase · attività · lavorazione» un valore solo, centrato,
+        // «Righe del SAL» a bozza ferma con «Ci pensa l'ufficio» (sola lettura): ogni riga ha in «Fase · attività · lavorazione» un valore solo, centrato,
         // «Fase › Attività › Lavorazione» (due «›», nessun campo, «—» per ciò che manca); «N.» e «Voce del fornitore» sono centrati,
         // intestazione e dati: il testo di «N.» sta a meno di 6 px dal centro della sua colonna.
         const colonne = await f.$$eval('#sal-tabella tbody tr.sal-tc-riga', righe => righe.map(r => {
@@ -370,10 +351,103 @@ module.exports = {
         });
         registro.controlla('«N.» e «Voce del fornitore» centrati (intestazione e dati); «N.» visibilmente al centro della sua colonna (scarto sotto 6 px)',
           centri.thN === 'center' && centri.thVoce === 'center' && centri.tdN === 'center' && centri.tdVoce === 'center' && centri.scartoN < 6 && centri.scartoThN < 6, JSON.stringify(centri));
-        await scatta(F, 'RigheDelSalFerma', 1536);
+        await scatta(F, 'RigheDelSalSolaLettura', 1536);
+      }
+      if (['Correggi', 'Ufficio', 'Coda'].includes(m.nome)) await scatta(F, `Pagina${m.nome === 'Correggi' ? 'FermaCorreggi' : m.nome === 'Ufficio' ? 'FermaUfficio' : 'DaRifareInCoda'}`, 1536);
+      await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
+      const riga = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({
+        passo: x.dataset.passo, parola: (x.querySelector('.sal-df-parola') || {}).innerText, tocca: (x.querySelector('.sal-df-tocca') || {}).innerText,
+        bottoni: [...x.querySelectorAll('button, a.btn')].map(b => ({ t: b.innerText.trim(), h: b.getAttribute('href') || '' })),
+        comando: ((x.querySelector('.sal-df-comando') || {}).innerText || '').trim(), attenzione: Boolean(x.querySelector('.sal-df-attenzione')), teDati: x.dataset.toccaATe,
+      })).catch(() => null);
+      const attesoBottoni = m.bottone ? [m.bottone] : [];
+      registro.controlla(`«Da fare» (${m.nome}): «${m.parola}»${m.stato === 'coda' ? '' : ' con ▲'}, tocca a ${m.tocca}, ${m.bottone ? `pulsante «${m.bottone}»${m.riga ? ' che porta alla riga ' + m.riga : ''}` : 'nessun pulsante'}`,
+        riga && riga.passo === '3' && riga.parola === (m.stato === 'coda' ? m.parola : `▲ ${m.parola}`) && riga.tocca === m.tocca && riga.attenzione === (m.stato !== 'coda')
+        && JSON.stringify(riga.bottoni.map(b => b.t)) === JSON.stringify(attesoBottoni)
+        && (!m.riga || riga.bottoni[0].h.includes('riga=' + m.riga)) && (m.bottone || riga.comando === (m.stato === 'ufficio' ? 'Bozza ferma' : 'Bozza in preparazione')), JSON.stringify(riga));
+      const conteggio = await f.$eval('.sal-filtro-btn[data-filtro="te"]', x => x.innerText).catch(() => '');
+      registro.controlla(`«Da fare» (${m.nome}): «Tocca a te» ${m.conta ? 'conta questo SAL' : 'non lo conta'}`, riga && riga.teDati === String(m.conta) && (m.conta ? /· [1-9]/.test(conteggio) : true), `${conteggio} | ${riga && riga.teDati}`);
+      if (m.nome === 'Correggi') await scatta(F, 'DaFareFerma', 1536);
+      if (m.nome === 'Correggi') {
+        // «Correggi la riga 3» porta alla pagina con la riga 3 messa in vista (una volta sola).
+        await f.click(`tr[data-sal="${CHIAVE_A}"] a.sal-df-azione`);
+        await aspetta(f, () => Boolean(document.querySelector('tr[data-riga="3"].sal-riga-chiesta')));
+        registro.controlla('«Correggi la riga 3»: la pagina del SAL evidenzia la riga 3', Boolean(await f.$('tr[data-riga="3"].sal-riga-chiesta')), '');
       }
     }
-    finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = '';
+    // 0.72.1, correzione della riga a bozza ferma (ritorno del SAL del 20/12/2026, strada 1; Responsabile App, B1–B4).
+    // PREVISIONE, scritta prima (sul codice di df32611 B1, B2 e B4 falliscono: al passo 3 la tabella è spenta, non c'è il pulsante, la riga resta «ferma»):
+    //  B1 con «Correggi la riga 3.» e chi supervisiona la tabella del passo 3 ha i campi accesi (quantità, prezzo… e «Togli»); lo stesso con «Ripristina la riga 5.»;
+    //     con «Ci pensa l'ufficio.», «In coda…» o una frase fuori contratto nessun campo, nessun pulsante di riga;
+    //  B2 il pulsante secondario «Correggi la riga 3» (o «Ripristina la riga 5») sta a destra della frase, nella stessa fascia; al tocco la riga è evidenziata
+    //     e il suo primo campo ha il fuoco;
+    //  B3 scrivere la quantità della riga 3 salva una correzione normale `quantita` sulla riga 3: nessun segnale `bozza` in più, nessuna validazione in più,
+    //     lo stato del conteggio non cambia (l'app non ha in tabella nessun gesto che scriva una validazione: il caso «correzione e validazione insieme» non c'è);
+    //  B4 subito dopo, la correzione è più recente di `UltimoGiro`: la fascia dice «Correzione salvata: la bozza si rifà da sola.» in grigio, barra «In coda»,
+    //     nessun pulsante né campo; «Da fare»: «3 · Bozza», tocca al Giro dei SAL, nessun pulsante, non conta in «Tocca a te»; quando il giro ripassa
+    //     (UltimoGiro dopo la correzione) con la stessa frase di prima, torna «ferma» col pulsante.
+    const contA = finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A);
+    const FERMA3 = 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3.';
+    const campiAccesi = () => f.$$eval('#sal-tabella input.sal-cella', x => x.filter(i => !i.disabled).length);
+    registro.titolo('Correzione a bozza ferma');
+    for (const [nome, frase, accesi] of [['Correggi', FERMA3, true], ['Ripristina', 'Bozza ferma: la riga è divisa due volte. Ripristina la riga 5.', true],
+      ['Ufficio', 'Bozza ferma: il PDF non si è fatto. Ci pensa l\'ufficio.', false], ['Coda', 'Bozza da rifare: una riga è cambiata dopo il controllo. In coda dal 20/12 alle 09:15.', false],
+      ['FuoriContratto', 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 3 e si rifà da sola.', false]]) {
+      contA.MotivoStato = frase;
+      await vai(F, scheda, '#sal-barra');
+      const n = await campiAccesi();
+      const togli = await f.$$eval('#sal-tabella .sal-tc-togli', x => x.length);
+      registro.controlla(`B1 «${nome}»: al passo 3 la tabella ${accesi ? 'ha i campi accesi e «Togli»' : 'resta spenta (nessun campo, nessun «Togli»)'}`,
+        (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && (accesi ? n > 0 && togli > 0 : n === 0 && togli === 0), `${n} campi, ${togli} «Togli»`);
+      const bott = await f.$eval('#sal-bozza-vai-riga', b => {
+        const av = b.closest('.avviso').getBoundingClientRect(); const fr = b.closest('.avviso').querySelector('b').getBoundingClientRect(); const r = b.getBoundingClientRect();
+        return { t: b.innerText.trim(), secondario: b.classList.contains('btn-secondario'), aDestra: r.left > fr.right - 1, stessaFascia: r.top >= av.top - 1 && r.bottom <= av.bottom + 1 };
+      }).catch(() => null);
+      registro.controlla(`B2 «${nome}»: ${accesi ? 'pulsante secondario a destra della frase, nella fascia' : 'nessun pulsante di riga'}`,
+        accesi ? bott && bott.t === (nome === 'Correggi' ? 'Correggi la riga 3' : 'Ripristina la riga 5') && bott.secondario && bott.aDestra && bott.stessaFascia : bott === null, JSON.stringify(bott));
+      if (accesi) {
+        await f.click('#sal-bozza-vai-riga');
+        const rigaN = nome === 'Correggi' ? '3' : '5';
+        const evid = await aspetta(f, k => Boolean(document.querySelector(`tr[data-riga="${k}"].sal-riga-chiesta`)), rigaN);
+        const fuoco = await f.evaluate(k => { const i = document.querySelector(`tr[data-riga="${k}"] input.sal-cella`); return Boolean(i) && document.activeElement === i; }, rigaN);
+        registro.controlla(`B2 «${nome}»: al tocco la riga ${rigaN} è evidenziata e il suo primo campo ha il fuoco`, evid && fuoco, `${evid} ${fuoco}`);
+      }
+    }
+    // B3 e B4 sul caso «Correggi la riga 3».
+    contA.MotivoStato = FERMA3;
+    await vai(F, `${scheda}&riga=3`, '#sal-barra');
+    await aspetta(f, () => Boolean(document.querySelector('tr[data-riga="3"].sal-riga-chiesta')));
+    await f.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; }); }); // la tavola parte dall'alto: si vedono la frase e il pulsante
+    await scatta(F, 'FermaCampiAccesi', 1536);
+    const prima = { eventi: db2.dati.length, bozze: db2.dati.filter(x => x.Tipo === 'bozza').length, validazioni: finte.dati.ValidazioniSalProva.length, stato: contA.Stato };
+    const campoQ = `tr[data-chiave-riga="${CHIAVE_A}|3"] input[data-campo="quantita"]`;
+    await f.fill(campoQ, '25');
+    await f.press(campoQ, 'Enter');
+    await aspetta(f, () => Boolean(document.querySelector('#sal-bozza-motivo-giro[data-bozza="coda"]')));
+    const dopo = { eventi: db2.dati.length, bozze: db2.dati.filter(x => x.Tipo === 'bozza').length, validazioni: finte.dati.ValidazioniSalProva.length, stato: contA.Stato };
+    const nuova = db2.dati.filter(x => x.Tipo === 'quantita');
+    registro.controlla('B3 la correzione è una `quantita` normale sulla riga 3; nessun segnale `bozza` in più, nessuna validazione in più, stato del conteggio invariato',
+      dopo.eventi === prima.eventi + 1 && nuova.length === 1 && nuova[0].ChiaveRiga === `${CHIAVE_A}|3` && dopo.bozze === prima.bozze && dopo.validazioni === prima.validazioni && dopo.stato === prima.stato
+      && db2.stato.richieste.every(x => !/^\s*INSERT/i.test(x.testo)), JSON.stringify({ prima, dopo }));
+    const coda = await f.$eval('#sal-bozza-motivo-giro', x => ({ testo: x.innerText.replace(/^[○▲]\s*/, '').trim(), info: /avviso-info/.test(x.className), bottone: Boolean(x.querySelector('button')) }));
+    registro.controlla('B4 dopo la correzione: «Correzione salvata: la bozza si rifà da sola.» in grigio, barra «In coda», nessun pulsante né campo, passo 3 ancora «adesso»',
+      coda.testo === 'Correzione salvata: la bozza si rifà da sola.' && coda.info && !coda.bottone && (await testo(f, '#sal-barra-quando')) === 'In coda' && (await campiAccesi()) === 0
+      && (await f.$eval('li[data-passo="3"]', x => x.dataset.stato)) === 'adesso' && !/claude|generatore/i.test(await testo(f, '#sal-corpo')), JSON.stringify(coda));
+    await f.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; }); }); // la tavola parte dall'alto: si vedono la frase e il pulsante
+    await scatta(F, 'DopoCorrezioneInCoda', 1536);
+    await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
+    const rigaCoda = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({
+      parola: (x.querySelector('.sal-df-parola') || {}).innerText, tocca: (x.querySelector('.sal-df-tocca') || {}).innerText, bottoni: x.querySelectorAll('button, a.btn').length, teDati: x.dataset.toccaATe,
+    })).catch(() => null);
+    registro.controlla('B4 «Da fare» dopo la correzione: «3 · Bozza», tocca al Giro dei SAL, nessun pulsante, non conta in «Tocca a te»',
+      rigaCoda && rigaCoda.parola === '3 · Bozza' && rigaCoda.tocca === 'Giro dei SAL' && rigaCoda.bottoni === 0 && rigaCoda.teDati === 'false', JSON.stringify(rigaCoda));
+    // Il giro ripassa dopo la correzione e scrive ancora la stessa frase: torna ferma, col pulsante.
+    contA.UltimoGiro = new Date(Date.now() + 3600000).toISOString();
+    await vai(F, scheda, '#sal-barra');
+    registro.controlla('B4 il giro ripassa dopo la correzione con la stessa frase: torna «ferma», col pulsante «Correggi la riga 3»',
+      (await f.$eval('#sal-bozza-motivo-giro', x => x.dataset.bozza)) === 'correggi' && (await testo(f, '#sal-bozza-vai-riga')) === 'Correggi la riga 3', await testo(f, '#sal-bozza-motivo-giro'));
+    contA.UltimoGiro = '2026-12-09T18:58:00Z';
+    contA.MotivoStato = '';
     // «Da fare» senza motivo: la riga è a «3 · Bozza», nessun pulsante, «Passo successivo» dice «Bozza in preparazione» (senza ripetere il giro), senza ora.
     await vai(F, '#/sal?filtro=tutti', `tr[data-sal="${CHIAVE_A}"]`);
     const rigaDaFare = await f.$eval(`tr[data-sal="${CHIAVE_A}"]`, x => ({
