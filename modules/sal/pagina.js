@@ -539,21 +539,39 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     el.querySelector('#sal-titolo').textContent = titolo;
     // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
     const largo = conCorrezioni() && pc;
+    // «Il nostro SAL» ha dieci colonne (Scala, Piano, Alloggio, Fase…): da PC sta
+    // a tutta larghezza (scelta del Responsabile del 19/12/2026). Con le correzioni
+    // accese sotto «Righe del SAL», come la tabella delle righe; spente (ritorno
+    // indietro) sotto le due colonne. Sotto i 1024 px resta nella colonna unica.
+    const nostro = `<details class="sal-scheda sal-nostro-blocco${pc ? ' sal-nostro-largo' : ''}" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
+            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe, c.commessa)}</div></details>`;
+    // Sotto le tabelle a tutta larghezza i riquadri vanno a coppie, alla stessa altezza
+    // (Designer, 19/12/2026 17:04, correzione 1): nell'ordine di oggi, «La bozza che parte»
+    // e l'invio al passo 4, poi «Documenti del SAL» a sinistra e «Girato a» a destra.
+    // Il lettore del PDF resta nascosto finché non si apre, e allora prende il suo posto.
+    if (largo) {
+      corpo.innerHTML = `
+      ${stato.esito}
+      ${sistemare(q)}${testa}<div class="sal-tc-largo">${righeHtml(q)}</div>${nostro}
+      <div class="sal-riquadri-coppie" id="sal-riquadri-coppie">${bozzaCheParte(q)}${destra}</div>
+      ${barra(q)}`;
+      collega(q);
+      return;
+    }
     corpo.innerHTML = `
       ${stato.esito}
-      ${largo ? `${sistemare(q)}${testa}<div class="sal-tc-largo">${righeHtml(q)}</div>` : ''}
       <div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}">
         <div class="sal-pagina-sinistra">
-          ${largo ? '' : `${sistemare(q)}${testa}`}
+          ${sistemare(q)}${testa}
           ${pc ? '' : invioHtml(q)}
           ${bozzaCheParte(q)}
-          ${largo ? '' : righeHtml(q)}
-          <details class="sal-scheda sal-nostro-blocco" id="sal-nostro-blocco"><summary class="sal-blocco-titolo sal-pad">${e(TESTI_PAGINA.nostro)}</summary>
-            <div class="sal-pad">${riepilogoPagamenti(dati.righe)}${nostroSal(dati.righe)}</div></details>
+          ${righeHtml(q)}
+          ${pc ? '' : nostro}
           ${pc ? '' : destra}
         </div>
         ${pc ? `<div class="sal-pagina-destra">${destra}</div>` : ''}
       </div>
+      ${pc ? nostro : ''}
       ${barra(q)}`;
     collega(q);
   };
