@@ -692,6 +692,11 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
   .sal-tc th, .sal-tc td, .sal-tc th.sal-codice, .sal-tc .sal-num, .sal-tc .sal-cella, .sal-tc .sal-cella-num { text-align: center; }
   .sal-nostro th, .sal-nostro td, .sal-nostro th.sal-num, .sal-nostro th.sal-codice, .sal-nostro td.sal-num, .sal-nostro td.sal-codice { text-align: center; }
   .sal-nostro td.sal-nostro-lav > span { text-align: center; }
+  /* 0.72.1, Designer 20/12/2026: «N.» ha una colonna larga abbastanza da vederlo centrato; «Fase › Attività › Lavorazione» (sola lettura) è un valore solo, centrato, a capo sui separatori. */
+  .sal-tc th:first-child, .sal-tc td:first-child { min-width: 56px; }
+  .sal-tc td.sal-tc-voce { text-align: center; }
+  .sal-tc td.sal-tc-percorso { display: table-cell; min-width: 240px; text-align: center; }
+  .sal-tc-pezzo { display: inline-block; }
   .sal-tc td, .sal-nostro td { font-variant-numeric: tabular-nums; }
 }
 @media (min-width: 1024px) {

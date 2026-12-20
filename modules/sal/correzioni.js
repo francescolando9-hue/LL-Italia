@@ -101,6 +101,11 @@ function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
 // si legge «—», e nel campo resta vuoto col segnaposto.
 const vistaCodice = (campo, v) => (eTutti(v) ? (campo === 'scala' ? TESTI_CORREZIONI.tutte : TESTI_CORREZIONI.tutti) : vuoto(v) ? '' : v.trim());
 export const codiceDaScritto = v => (eTutti(v) ? 'Tutti' : String(v || '').trim());
+// Colonna «Fase · attività · lavorazione» quando non si può correggere (Designer, 20/12/2026, punto 3):
+// un valore solo, centrato, «Fase › Attività › Lavorazione», con «—» al posto di ciò che manca.
+// Se non sta su una riga va a capo sui separatori, e ogni riga resta centrata.
+export const percorso = d => `<span class="sal-tc-percorso-testo">${[d.fase, d.attivita, d.lavorazione === 'N/D' ? '' : d.lavorazione]
+  .map(v => `<span class="sal-tc-pezzo">${e(vuoto(v) ? '—' : String(v).trim())}</span>`).join(' › ')}</span>`;
 function cellaCodice(r, campo, valore, attiva) {
   const vista = vistaCodice(campo, valore);
   const tutti = eTutti(valore) ? ' sal-tutti' : '';
@@ -165,7 +170,9 @@ export function tabellaCorrezioni(dati, {
       <td class="sal-num">${e(nRiga(r))}</td>
       <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}${salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
       ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
-      <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
+      <td class="sal-tc-codifica${qui ? '' : ' sal-tc-percorso'}" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${qui
+    ? `<div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}`
+    : percorso(d)}</td>
       <td class="sal-tc-um">${e(r.um || '')}</td>
       <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
       <td class="sal-tc-qta">${telEtichetta(TESTI_CORREZIONI.colonne[8], TESTI_CORREZIONI.dichiarataTel(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata), r.um))}${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>

@@ -345,6 +345,32 @@ module.exports = {
         await f.click(`tr[data-sal="${CHIAVE_A}"] a.sal-df-azione`);
         await aspetta(f, () => Boolean(document.querySelector('tr[data-riga="3"].sal-riga-chiesta')));
         registro.controlla('«Correggi la riga 3»: la pagina del SAL evidenzia la riga 3', Boolean(await f.$('tr[data-riga="3"].sal-riga-chiesta')), '');
+        // 0.72.1, Designer 20/12/2026, punti 3 e 4 (previsione scritta prima, sul codice di 1a9d306 i due controlli falliscono):
+        // «Righe del SAL» a bozza ferma (sola lettura): ogni riga ha in «Fase · attività · lavorazione» un valore solo, centrato,
+        // «Fase › Attività › Lavorazione» (due «›», nessun campo, «—» per ciò che manca); «N.» e «Voce del fornitore» sono centrati,
+        // intestazione e dati: il testo di «N.» sta a meno di 6 px dal centro della sua colonna.
+        const colonne = await f.$$eval('#sal-tabella tbody tr.sal-tc-riga', righe => righe.map(r => {
+          const c = r.querySelector('td.sal-tc-codifica');
+          const t = c.innerText.replace(/\s+/g, ' ').trim();
+          return { t, campi: c.querySelectorAll('input').length, allinea: getComputedStyle(c).textAlign, separatori: (t.match(/›/g) || []).length };
+        }));
+        registro.controlla('«Righe del SAL» a bozza ferma: «Fase › Attività › Lavorazione» come valore unico centrato, senza campi, in ogni riga',
+          colonne.length === 6 && colonne.every(x => x.separatori === 2 && x.campi === 0 && x.allinea === 'center'), JSON.stringify(colonne));
+        const centri = await f.$eval('#sal-tabella', tab => {
+          const medio = (el, testo) => {
+            const rg = document.createRange(); rg.selectNodeContents(testo || el);
+            const a = rg.getBoundingClientRect(); const b = el.getBoundingClientRect();
+            return Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2);
+          };
+          const th = [...tab.querySelectorAll('thead th')]; const td = tab.querySelector('tbody tr.sal-tc-riga').children;
+          return {
+            thN: getComputedStyle(th[0]).textAlign, thVoce: getComputedStyle(th[1]).textAlign, tdN: getComputedStyle(td[0]).textAlign, tdVoce: getComputedStyle(td[1]).textAlign,
+            scartoN: Math.round(medio(td[0])), scartoThN: Math.round(medio(th[0])), larghezzaN: Math.round(td[0].getBoundingClientRect().width),
+          };
+        });
+        registro.controlla('«N.» e «Voce del fornitore» centrati (intestazione e dati); «N.» visibilmente al centro della sua colonna (scarto sotto 6 px)',
+          centri.thN === 'center' && centri.thVoce === 'center' && centri.tdN === 'center' && centri.tdVoce === 'center' && centri.scartoN < 6 && centri.scartoThN < 6, JSON.stringify(centri));
+        await scatta(F, 'RigheDelSalFerma', 1536);
       }
     }
     finte.dati.ConteggiSalProva.find(x => x.Title === CHIAVE_A).MotivoStato = '';
