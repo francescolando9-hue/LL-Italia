@@ -13,7 +13,9 @@
 //   3  Bolle (n. 47): una bolla di 2 pagine su MAR (n. 1–2); «Correggi» su una pagina e cantiere MNG:
 //      arrivano due file nuovi, tutti e due su MNG, con lo stesso idBolla dell'originale, pagine 1/2 e 2/2 e
 //      progressivi 3 e 4; il contatore resta «2 scattate · 2 inviate» (una correzione non è una bolla in
-//      più); in «Oggi» le righe nuove portano «n. 3» e «n. 4»; le due vecchie dicono «Già corretta»;
+//      più); in «Oggi» le righe NON portano il «n.» del progressivo (Designer, 20/12/2026: 0.72.2) e le due vecchie dicono
+//      «Già corretta: rimandata su MNG.»; la frase del riquadro è «Le 2 pagine vanno insieme sul cantiere nuovo.» per tutti,
+//      e solo con il Magazzino compare anche «La bolla già mandata resta in magazzino: va annullata.»;
 //      «Correggi» non c'è più sulle vecchie e c'è sulle nuove; in Storico due righe (MNG «n. 3–4 · 2 pagine»
 //      e MAR «n. 1–2 · 2 pagine»), mai una pagina di qua e una di là;
 //   4  SAL (n. 48): il conto delle righe decise è uno solo. Funzione vera su liste finte con correzioni:
@@ -24,6 +26,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
 const { banco: bancoDecisioni } = require('./64-decisioni');
+const { statoRegistrato } = require('./persona-registrata');
 
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
 const testo = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => '');
@@ -173,7 +176,8 @@ module.exports = {
       await pagina.selectOption('#r-cantiere', 'MNG');
       await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled, 'Manda corretta acceso', 10000);
       const spiega = await testo(pagina, '#r-spiegazione');
-      registro.controlla('la frase dice che sono 2 pagine e vanno tutte sul cantiere nuovo', /2 pagine: vanno tutte sul cantiere nuovo/.test(spiega), spiega);
+      registro.controlla('la frase dice «Le 2 pagine vanno insieme sul cantiere nuovo.», senza l\'azione per l\'ufficio', spiega === 'Le 2 pagine vanno insieme sul cantiere nuovo.', spiega);
+      registro.controlla('a chi non ha il Magazzino non si dice dell\'ufficio: «r-ufficio» nascosto', await pagina.$eval('#r-ufficio', e => e.hidden), await testo(pagina, '#r-ufficio'));
       await pagina.click('#r-manda');
       await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-voce').length === 4, 'quattro righe in Oggi', 20000);
       await aspettaRicevuti(prima + 4, 20000);
@@ -189,8 +193,8 @@ module.exports = {
       const contatori = await pagina.$eval('#bolle-contatori', e => e.innerText.replace(/\s+/g, ' ').trim());
       registro.controlla('il contatore non conta la correzione: 2 scattate · 2 inviate', /^2 scattate 2 inviate/.test(contatori), contatori);
       const righe = await pagina.$$eval('.bolle-voce', e => e.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
-      registro.controlla('in «Oggi» le righe nuove portano il loro numero', righe.some(r => new RegExp('n[.] ' + nuovi[0].progressivo + '([^0-9]|$)').test(r)) && righe.some(r => new RegExp('n[.] ' + nuovi[1].progressivo + '([^0-9]|$)').test(r)), righe.join(' | '));
-      registro.controlla('le due vecchie dicono «Già corretta»', righe.filter(r => /Già corretta: la sostituisce la n\./.test(r)).length === 2, righe.join(' | '));
+      registro.controlla('in «Oggi» nessuna riga porta il «n.» del progressivo; restano «pag. 1/2» e «pag. 2/2»', righe.length === 4 && righe.every(r => !/\bn\.\s*\d/.test(r)) && righe.filter(r => /pag\. 1\/2/.test(r)).length === 2 && righe.filter(r => /pag\. 2\/2/.test(r)).length === 2, righe.join(' | '));
+      registro.controlla('le due vecchie dicono «Già corretta: rimandata su MNG.»', righe.filter(r => /Già corretta: rimandata su MNG\./.test(r)).length === 2, righe.join(' | '));
       await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-rimanda').length === 2, 'Correggi solo sulle nuove', 20000);
       registro.controlla('«Correggi» c\'è solo sulle due nuove', (await pagina.$$('.bolle-voce .bolle-rimanda')).length === 2);
       await pagina.goto(`${app.indirizzo}/index.html#/bolle/storico`);
@@ -199,6 +203,33 @@ module.exports = {
       registro.controlla('Storico: due righe, ognuna di 2 pagine (MNG e MAR), mai una pagina di qua e una di là',
         storico.length === 2 && storico.every(r => /2 pagine/.test(r)) && storico.some(r => /MNG/.test(r)) && storico.some(r => /MAR/.test(r)), storico.join(' | '));
       registro.controllaConsole(errori);
+      await contesto.close();
+    }
+    // Chi ha il Magazzino (l'ufficio) vede anche la riga per l'ufficio, che a chi è in cantiere non si mostra.
+    {
+      flow.stato.risposte = null;
+      const { contesto, pagina } = await nuovoTelefono(browser);
+      await configura(pagina, app.indirizzo, { app: { autore: 'Operaio Uno' }, bolle: { endpoint: flow.endpoint('bolle'), token: 'PROVA', conservaUltime: 20 } });
+      await statoRegistrato(pagina, 'Operaio Uno', { moduli: ['bolle', 'magazzino'] });
+      await pagina.goto(`${app.indirizzo}/index.html#/bolle`);
+      await pagina.waitForSelector('#cantiere');
+      await pagina.setInputFiles('#input-galleria', [materiale('bolla.jpg')]);
+      await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 1, 'prima pagina (ufficio)', 60000);
+      await pagina.click('#aggiungi-pagina');
+      await pagina.setInputFiles('#input-galleria', [materiale('bolla2.jpg')]);
+      await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-anteprima').length === 2, 'seconda pagina (ufficio)', 60000);
+      await pagina.selectOption('#cantiere', 'MAR');
+      await pagina.click('#invia');
+      await aiuto.attendi(pagina, () => document.querySelector('#bolle-contatori .bolle-chip:nth-child(2) .valore').textContent === '2', 'bolla inviata (ufficio)', 60000);
+      await aiuto.attendi(pagina, () => document.querySelectorAll('.bolle-rimanda').length === 2, 'due «Correggi» (ufficio)', 20000);
+      await pagina.click('.bolle-voce:has-text("pag. 2/2") .bolle-rimanda');
+      await pagina.waitForSelector('#r-manda');
+      await pagina.selectOption('#r-cantiere', 'MNG');
+      await aiuto.attendi(pagina, () => !document.querySelector('#r-manda').disabled, 'Manda corretta acceso (ufficio)', 10000);
+      registro.controlla('con il Magazzino: la frase per tutti e, sotto, quella per l\'ufficio',
+        (await testo(pagina, '#r-spiegazione')) === 'Le 2 pagine vanno insieme sul cantiere nuovo.'
+        && !(await pagina.$eval('#r-ufficio', e => e.hidden)) && (await testo(pagina, '#r-ufficio')) === 'La bolla già mandata resta in magazzino: va annullata.',
+        `${await testo(pagina, '#r-spiegazione')} | ${await testo(pagina, '#r-ufficio')}`);
       await contesto.close();
     }
 

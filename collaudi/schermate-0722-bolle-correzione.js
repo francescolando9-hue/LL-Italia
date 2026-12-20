@@ -1,7 +1,7 @@
 // Le schermate del guasto n. 47 (0.72.2) per il Designer: Bolle, riquadro «Oggi», dopo che una bolla
 // di 2 pagine su MAR è stata corretta sul cantiere MNG. Si vedono il «Correggi» aperto (la frase
-// «2 pagine: vanno tutte sul cantiere nuovo»), poi le quattro righe di «Oggi» col numero «n. N» e
-// «Già corretta: la sostituisce la n. N» sulle due vecchie. A 390 e a 1536 px, in chiaro e in scuro.
+// «Le 2 pagine vanno insieme sul cantiere nuovo.»), poi le quattro righe di «Oggi» (senza il «n.» del progressivo, dalla 0.72.2) e
+// «Già corretta: rimandata su MNG.» sulle due vecchie. A 390 e a 1536 px, in chiaro e in scuro.
 // Non è un collaudo (non comincia con un numero): si lancia a mano.
 //
 //   NODE_PATH=…/collaudi/node_modules COLLAUDI_PORTA=8152 node collaudi/schermate-0722-bolle-correzione.js

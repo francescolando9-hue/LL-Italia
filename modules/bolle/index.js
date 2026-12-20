@@ -23,7 +23,7 @@ import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
 import {
-  sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseNonArrivata, fraseSenzaFoto,
+  sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseUfficioAnnullare, fraseNonArrivata, fraseSenzaFoto,
 } from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
@@ -696,7 +696,7 @@ async function ridisegna() {
           <img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">
           <div class="bolle-dettagli">
             <div class="riga">
-              <span class="coda-cantiere">${Number.isInteger(r.progressivo) ? `<span class="bolle-progressivo">n.\u00a0${r.progressivo}</span> ` : ''}${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
+              <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
               <span class="coda-sotto">${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean)
                   .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
@@ -777,6 +777,7 @@ function disegnaRimando(tutti) {
         </div>
         ${campiLivelli('r-', false)}
         <p id="r-spiegazione" class="aiuto tenue"></p>
+        <p id="r-ufficio" class="aiuto tenue" hidden></p>
         <div class="azioni-alternative">
           <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Manda corretta</button>
         </div>
@@ -793,6 +794,11 @@ function disegnaRimando(tutti) {
   const nonSiCorregge = valutazione.caso === 'non_arrivata' ? fraseNonArrivata : valutazione.caso === 'senza_foto' ? fraseSenzaFoto(valutazione.senzaFoto) : '';
   const quante = valutazione.pagine.length;
   const pulsante = riquadro.querySelector('#r-manda');
+  // Con più pagine l'azione per l'ufficio non si mostra a chi è in cantiere: la vede solo chi ha il Magazzino
+  // (Designer, 20/12/2026, guasto n. 47).
+  const ufficio = riquadro.querySelector('#r-ufficio');
+  ufficio.textContent = fraseUfficioAnnullare;
+  ufficio.hidden = !(quante > 1 && conMagazzino() && letture.cambiato);
   // Dalla 0.46.0 una strada sola: «Manda corretta», acceso quando qualcosa è
   // cambiato. «Rimanda la stessa» non c'è più sulle bolle confermate: il server
   // ha già detto che è arrivata.
@@ -803,7 +809,8 @@ function disegnaRimando(tutti) {
     ? `Scegli ${letture.mancanti.join(' e ')} per correggerla.`
     : letture.daRivedere ? fraseFaseDaRivedere(letture.daRivedere)
     : letture.cambiato
-      ? `${quante > 1 ? `${fraseTutteLePagine(quante)} ` : ''}Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.`
+      ? (quante > 1 ? fraseTutteLePagine(quante)
+        : 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.')
       : 'Cambia il cantiere o la fase per correggerla.';
 }
 

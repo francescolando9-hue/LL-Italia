@@ -47,10 +47,11 @@ export function fraseSostituita(sostituta) {
   return `Già corretta: la sostituisce la ${N}${sostituta.progressivo}${dove ? `, su ${dove}` : ''}.`;
 }
 
-// Nella Coda invii la frase corta (Designer, 15/12/2026): cantiere e fase stanno
-// già nella riga della n. X, e la frase lunga andava su tre righe.
+// Nella Coda invii la frase corta (Designer, 20/12/2026, guasto n. 47): niente numero di
+// progressivo, che a chi è in cantiere non dice niente; dice dove è andata, col codice del cantiere.
 export function fraseSostituitaBreve(sostituta) {
-  return `Già corretta: la sostituisce la ${N}${sostituta.progressivo}.`;
+  const cantiere = sostituta.commessa || sostituta.cantiere || '';
+  return cantiere ? `Già corretta: rimandata su ${cantiere}.` : 'Già corretta: rimandata.';
 }
 
 // Il riquadro al posto di «Correggi questa bolla», nel visore dello storico.
@@ -92,7 +93,9 @@ export function pagineDellaBolla(bolla, voci) {
 }
 
 // Cosa dice la correzione di una bolla di più pagine (conferma e riga sotto il pulsante).
-export const fraseTutteLePagine = quante => `Sono ${quante} pagine: vanno tutte sul cantiere nuovo, come una bolla sola.`;
+// (Designer, 20/12/2026: otto parole, senza l'azione per l'ufficio, che sta a parte: `fraseUfficioAnnullare`.)
+export const fraseTutteLePagine = quante => `Le ${quante} pagine vanno insieme sul cantiere nuovo.`;
+export const fraseUfficioAnnullare = 'La bolla già mandata resta in magazzino: va annullata.';
 export const fraseNonArrivata = 'Una pagina di questa bolla non è ancora arrivata: aspetta che arrivi, poi correggila.';
 export const fraseSenzaFoto = pagine => `Di questa bolla ${pagine.length === 1 ? `la foto della pagina ${pagine[0]} non è` : `le foto delle pagine ${pagine.join(', ')} non sono`} più sul telefono: non si può correggere tutta da qui. Avvisa l'ufficio.`;
 
