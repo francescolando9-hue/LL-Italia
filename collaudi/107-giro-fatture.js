@@ -196,6 +196,7 @@ module.exports = {
       let scelte = 0;
       let primo = true;
       for (const gruppo of ['PreautorizzateBCD', 'APreautorizzata', 'ProposteUnivoche']) {
+        await aiuto.riapriElenco(M.pagina);
         await M.pagina.click(`.gf-blocco-gruppo[data-blocco="${gruppo}"]`).catch(() => {});
         await M.pagina.waitForSelector('#gf-conferma-blocco', { timeout: 5000 }).catch(() => {});
         const qui = await M.pagina.$$eval('.gf-in-blocco:checked', x => x.length).catch(() => 0);
@@ -234,6 +235,7 @@ module.exports = {
       const daFareOra = await M.pagina.$$eval('.gf-riga', x => x.map(y => y.dataset.chiave)).catch(() => []);
       const [kNav, kChiudi] = daFareOra.filter(k => k !== k106p);
       const nonAutorizza = async (t, k) => {
+        await aiuto.riapriElenco(t.pagina);
         await t.pagina.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`).catch(() => {});
         await t.pagina.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 }).catch(() => {});
         await t.pagina.click('.gf-testa', { position: { x: 5, y: 5 } }).catch(() => {});
@@ -259,6 +261,7 @@ module.exports = {
       await vai(A, '#/giro-fatture', '.gf-riga');
       // Il giro è ancora aperto: la chiusura chiesta la fa il giro delle Fatture, qui nessuno.
       const k106 = banco.archivioGiro.stato.coda[6].Chiave;
+      await aiuto.riapriElenco(A.pagina);
       await A.pagina.click(`.gf-riga[data-chiave="${k106.replace(/"/g, '\\"')}"]`).catch(() => {});
       await A.pagina.waitForSelector('.gf-codifica-tutta [data-campo="fase"]', { timeout: 10000 }).catch(() => {});
       registro.controlla('niente «Autorizza» né «Chiudi il giro»', await A.pagina.$('#gf-autorizza') === null && await A.pagina.$('#gf-chiudi') === null);

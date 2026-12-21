@@ -73,6 +73,7 @@ module.exports = {
       const chiaveDi = numero => st.coda.find(c => c.Numero === numero).Chiave;
       const apri = async numero => {
         const k = chiaveDi(numero);
+        await aiuto.riapriElenco(p);
         await p.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`);
         await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 });
         await attesa(300);

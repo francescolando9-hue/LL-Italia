@@ -468,9 +468,16 @@ async function frecciaUfficio(pagina, sel) {
   }, sel).catch(() => null);
 }
 
+// Giro fatture n. 75 (Designer, 21/12/2026 17:23): sotto i 1.700 px, aperta una fattura, l'elenco è una striscia.
+// Prima di toccare una riga o un pulsante dell'elenco lo si riapre toccando la striscia, come farebbe chi usa l'app.
+async function riapriElenco(pagina) {
+  const s = await pagina.$('#gf-striscia');
+  if (s && await s.isVisible()) { await s.click(); await pagina.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {}); }
+}
+
 module.exports = {
   RADICE, MATERIALE, PORTA_APP, PORTA_FLOW,
   avviaStatico, avviaFlow, apriBrowser, nuovoTelefono,
   attendi, attendiInstallazione, configura, scegliFase, leggiMarcatore, attendiMarcatore,
-  puliscine, creaRegistro, materiale, TIPI, frecciaUfficio,
+  puliscine, creaRegistro, materiale, TIPI, frecciaUfficio, riapriElenco,
 };

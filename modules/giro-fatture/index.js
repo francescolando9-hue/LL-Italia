@@ -244,6 +244,7 @@ const st = {
   misto: {},         // i campi dove le righe non coincidono, passando a «tutta la fattura»: { 0: Set(campi) }
   altra: {},         // le righe con «Altra commessa…»: { numeroLinea: true }
   ripristina: null,  // la bozza da rimettere dopo «Annulla»: { chiave, bozza, modo }
+  elencoChiuso: false, // n. 75: sotto i 1.700 px, aperta una fattura, l'elenco è una striscia di 56 px
 };
 let turno = 0;
 let elPagina = null;
@@ -317,7 +318,7 @@ function annullaSospesa() {
   st.ripristina = { chiave: s.chiave, bozza: s.bozza, modo: s.modo };
   st.scheda = null;
   st.chiave = '';
-  apri(s.chiave);
+  apri(s.chiave, false);
 }
 if (typeof window !== 'undefined' && !window.__giroFattureSospesa) {
   window.__giroFattureSospesa = true;
@@ -802,12 +803,13 @@ function rinumera(fatture) {
   st.dati.numeri = contatori(fatture);
   if (st.dati.giro) aggiornaDaFare(st.dati.giro.id, numeroBarra(st.dati.numeri, st.dati.autorizza));
 }
-function vaiAllaSuccessiva(chiave) {
+// `chiudi` false dopo «Autorizza tutte»: si lavorava nell'elenco, e l'elenco resta com'era (n. 75).
+function vaiAllaSuccessiva(chiave, chiudi = true) {
   const lista = elencoVisibile();
   const tutte = tuttiInOrdine();
   const i = tutte.findIndex(f => f.chiave === chiave);
   const dopo = tutte.slice(i + 1).find(f => lista.includes(f) && f.chiave !== chiave) || lista.find(f => f.chiave !== chiave);
-  apri(dopo ? dopo.chiave : '');
+  apri(dopo ? dopo.chiave : '', chiudi);
 }
 
 // Una scelta sulla fattura aperta: codifica sola, o decisione (con la codifica se cambiata).
@@ -898,7 +900,7 @@ function confermaBlocco() {
       annulla: () => { for (const k of parte) sostituisci(prima.get(k)); },
     });
   }
-  if (st.chiave && prima.has(st.chiave)) vaiAllaSuccessiva(st.chiave);
+  if (st.chiave && prima.has(st.chiave)) vaiAllaSuccessiva(st.chiave, false);
   else disegna();
 }
 
@@ -914,7 +916,11 @@ function richiedi(tipo) {
   disegna();
 }
 
-function apri(chiave) {
+// n. 75 (Designer, 21/12/2026 17:23, scelta b): chi apre una fattura chiude l'elenco (sotto i 1.700 px
+// diventa la striscia); col passaggio alla fattura dopo resta chiuso. Al primo caricamento e dopo
+// «Annulla» non si chiude (`chiudi` false): l'elenco con i gruppi e «Autorizza tutte» resta a vista.
+function apri(chiave, chiudi = true) {
+  if (chiudi && chiave && !st.elencoChiuso) { st.elencoChiuso = true; if (chiave === st.chiave && st.scheda) { disegna(); return; } }
   if (chiave === st.chiave && st.scheda) return;
   // Cambiando fattura l'errore della scelta di prima sparisce (n. 56).
   st.avvisi = st.avvisi.filter(a => !(a.sulComando && a.chiave !== chiave));
@@ -950,9 +956,11 @@ function disegna() {
   const pdf = elPagina.querySelector('[data-colonna="pdf"]');
   const cornice = pdf && pdf.querySelector('iframe');
   elPagina.querySelector('.gf-sopra').innerHTML = `${testa()}${avvisi()}${vistaPannello()}`;
-  elPagina.querySelector('[data-colonna="elenco"]').innerHTML = lista.length
+  const chiuso = Boolean(st.elencoChiuso && st.chiave);
+  elPagina.querySelector('.gf-colonne').classList.toggle('gf-elenco-chiuso', chiuso);
+  elPagina.querySelector('[data-colonna="elenco"]').innerHTML = (chiuso ? vistaStriscia(lista.length) : '') + (lista.length
     ? gruppiDi(lista).map(vistaGruppo).join('')
-    : `<p class="tenue gf-vuoto">${st.dati ? (st.filtro === 'da-fare' ? 'Niente da fare in questo giro.' : 'Nessuna fattura nel giro.') : ''}</p>`;
+    : `<p class="tenue gf-vuoto">${st.dati ? (st.filtro === 'da-fare' ? 'Niente da fare in questo giro.' : 'Nessuna fattura nel giro.') : ''}</p>`);
   elPagina.querySelector('[data-colonna="scheda"]').innerHTML = `${vistaFatto()}${vistaScheda()}`;
   // La copia leggibile non si ridisegna se è la stessa: il PDF resta dov'era.
   if (!(cornice && st.scheda && st.pdf.chiave === st.scheda.fattura.chiave && cornice.src.startsWith(st.pdf.url))) disegnaColonna('pdf');
@@ -967,10 +975,16 @@ function disegna() {
   if (testo && !fuoco) testo.focus();
 }
 
+// n. 75: la striscia dell'elenco chiuso. Si vede solo sotto i 1.700 px (CSS); si tocca tutta.
+function vistaStriscia(n) {
+  return `<button type="button" class="gf-striscia" id="gf-striscia" aria-label="Riapri l'elenco delle fatture"><span class="gf-striscia-testo">Fatture · ${n}</span><span class="gf-striscia-segno" aria-hidden="true">▸</span></button>`;
+}
+
 function legaEventi(el) {
   el.addEventListener('click', ev => {
     const t = ev.target.closest('button, input[type="checkbox"]');
     if (!t) return;
+    if (t.id === 'gf-striscia') { st.elencoChiuso = false; disegna(); const p = el.querySelector('.gf-riga.gf-scelta, .gf-riga'); if (p) p.focus(); return; }
     if (t.classList.contains('gf-riga')) { apri(t.dataset.chiave); return; }
     if (t.classList.contains('gf-blocco-gruppo')) { st.bloccoGruppo = t.dataset.blocco; st.pannello = 'blocco'; disegna(); return; }
     if (t.classList.contains('gf-tutto-blocco')) {
@@ -1147,12 +1161,13 @@ function vista(el, sotto) {
       </div>
     </div>`;
   elPagina = el.querySelector('.gf-pagina');
+  st.elencoChiuso = false;
   legaEventi(elPagina);
   elPagina.querySelector('.gf-sopra').innerHTML = '<p class="tenue" aria-busy="true">Carico il giro…</p>';
   Promise.all([caricaGiro(), caricaScelte()]).then(() => {
     if (!ancora()) return;
     disegna();
-    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k); }
+    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, false); }
   }).catch(err => {
     if (!ancora()) return;
     st.avvisi = [{ id: nuovoId(), err, riprova: null }];

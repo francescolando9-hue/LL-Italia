@@ -52,6 +52,7 @@ async function principale() {
             await p.waitForSelector('.gf-fattura', { timeout: 20000 });
             if (numero) {
               const k = banco.archivioGiro.stato.coda.find(c => c.Numero === numero).Chiave;
+              await aiuto.riapriElenco(p);
               await p.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`);
               await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 });
             }

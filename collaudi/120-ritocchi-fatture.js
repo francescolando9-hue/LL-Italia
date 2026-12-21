@@ -74,6 +74,7 @@ module.exports = {
       const stato = banco.archivioGiro.stato;
       const righeDi = chiave => stato.righe.filter(r => r.Chiave === chiave);
       const apriFattura = async (p, chiave) => {
+        await aiuto.riapriElenco(p);
         await p.click(`.gf-riga[data-chiave="${chiave.replace(/"/g, '\\"')}"]`).catch(() => {});
         await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, chiave, { timeout: 10000 }).catch(() => {});
         await attesa(300);
@@ -293,6 +294,7 @@ module.exports = {
       await attesa(400);
       const aut = await M.pagina.$eval('details.gf-gruppo-chiuso', x => ({ aperto: x.open, t: x.querySelector('h3').textContent.trim(), pulsanti: x.querySelectorAll('.gf-gruppo-testa .btn').length, righe: x.querySelectorAll('.gf-riga').length })).catch(() => null);
       registro.controlla('«Autorizzate in automatico · 9»: chiuso all\'ingresso, senza pulsanti, 9 righe dentro', aut && aut.aperto === false && /^Autorizzate in automatico · 9$/.test(aut.t) && aut.pulsanti === 0 && aut.righe === 9, JSON.stringify(aut));
+      await aiuto.riapriElenco(M.pagina);
       await M.pagina.click('details.gf-gruppo-chiuso summary').catch(() => {});
       registro.controlla('si apre al tocco', await M.pagina.$eval('details.gf-gruppo-chiuso', x => x.open).catch(() => false));
       const ultimo = await M.pagina.$$eval('.gf-gruppo-testa h3', x => x.map(y => y.textContent.trim().replace(/ · \d+$/, '')).pop());
