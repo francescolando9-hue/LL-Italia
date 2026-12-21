@@ -122,6 +122,9 @@ module.exports = {
       registro.controlla('la prima in ordine di arrivo è la 101/2026', /101\/2026/.test(prima), prima.replace(/\n/g, ' · '));
       await M.pagina.waitForSelector('.gf-pdf-cornice', { timeout: 15000 }).catch(() => {});
       registro.controlla('la copia leggibile nella terza colonna', await M.pagina.$('[data-colonna="pdf"] .gf-pdf-cornice') !== null);
+      // Fattura piena (Francesco, 21/12/2026): senza la colonna delle miniature e adattata alla larghezza.
+      const srcPdf = await M.pagina.$eval('[data-colonna="pdf"] .gf-pdf-cornice', x => x.getAttribute('src')).catch(() => '');
+      registro.controlla('la fattura piena: senza miniature, a tutta larghezza (#navpanes=0&view=FitH)', srcPdf.endsWith('#navpanes=0&view=FitH'), srcPdf.replace(/^blob:[^#]*/, 'blob:…'));
 
       registro.titolo('2b Correzioni del Designer: la scheda');
       const etichette = await M.pagina.$$eval('.gf-fattura .gf-etichetta', x => x.map(y => y.textContent.trim())).catch(() => []);

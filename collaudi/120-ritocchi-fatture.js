@@ -137,7 +137,10 @@ module.exports = {
       // PR 135, Designer 20/12 16:15 (ritocchi 1–3): riquadro chiuso con ▸ e zona da toccare di 56; niente «×»
       // nell'errore accanto al comando; frase corta nel riquadro «Autorizza tutte».
       const sumUff = await M.pagina.$eval('.gf-ufficio > summary', x => ({ h: x.getBoundingClientRect().height, dopo: getComputedStyle(x, '::after').content })).catch(() => null);
-      registro.controlla('«Per l\'ufficio»: zona da toccare di almeno 56 e «▸» a destra', sumUff && sumUff.h >= 56 && /▸/.test(sumUff.dopo), JSON.stringify(sumUff));
+      registro.controlla('«Per l\'ufficio»: zona da toccare di almeno 56 e «▸»', sumUff && sumUff.h >= 56 && /▸/.test(sumUff.dopo), JSON.stringify(sumUff));
+      // Designer 21/12/2026: «Per l'ufficio ▸», il segno accanto alle parole, la zona su tutta la riga.
+      const frGf = await aiuto.frecciaUfficio(M.pagina, '.gf-ufficio > summary');
+      registro.controlla('«Per l\'ufficio ▸»: segno accanto alle parole, riga da toccare larga quanto la scheda', frGf && frGf.accanto && frGf.larga >= 300, JSON.stringify(frGf));
       const sorgGf = fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'index.js'), 'utf8');
       registro.controlla('riquadro «Autorizza tutte»: «Le fatture scelte si autorizzano con la codifica proposta.»', sorgGf.includes('<p>Le fatture scelte si autorizzano con la codifica proposta.</p>') && !sorgGf.includes('Si confermano le proposte'));
       registro.controlla('errore accanto al comando senza «×»', !/gf-errore-comando[^]*?gf-chiudi-avviso[^]*?\}\)\.join/.test(sorgGf.slice(sorgGf.indexOf('gf-errore-comando') - 200, sorgGf.indexOf('gf-errore-comando') + 700)));

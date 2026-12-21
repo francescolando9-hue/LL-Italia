@@ -591,11 +591,15 @@ function vistaFatto() {
 }
 
 // --- La copia leggibile ----------------------------------------------------------------
+// La fattura piena a tutta la larghezza del pannello (Francesco, 21/12/2026): il visore di Chrome ed Edge,
+// in una cornice larga, apre la colonna delle miniature e adatta la pagina a ciò che resta (72% sul PC).
+// `navpanes=0` la tiene chiusa, `view=FitH` adatta la pagina alla larghezza; la barra resta (pagine, scarica, stampa).
+export const VISTA_PDF = '#navpanes=0&view=FitH';
 function vistaPdf() {
   const f = st.scheda && st.scheda.fattura;
   if (!f) return '';
   if (!f.copia) return `<p class="tenue gf-vuoto">${e(TESTI.senzaCopia)}</p>`;
-  if (st.pdf.chiave === f.chiave && st.pdf.url) return `<iframe class="gf-pdf-cornice" title="Copia leggibile della fattura" src="${e(st.pdf.url)}#view=FitH"></iframe>`;
+  if (st.pdf.chiave === f.chiave && st.pdf.url) return `<iframe class="gf-pdf-cornice" title="Copia leggibile della fattura" src="${e(st.pdf.url)}${VISTA_PDF}"></iframe>`;
   if (st.pdf.chiave === f.chiave && st.pdf.stato) return `<p class="avviso avviso-attenzione gf-vuoto">${e(st.pdf.stato)}</p>`;
   return '<p class="tenue gf-vuoto" aria-busy="true">Carico la copia leggibile…</p>';
 }

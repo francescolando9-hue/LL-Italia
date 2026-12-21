@@ -172,6 +172,9 @@ module.exports = {
       /Invito per Mario Rossi/.test(riquadro) && /Scade alle \d\d:\d\d · si usa una volta/.test(riquadro) && /Messaggio da mandare/.test(riquadro) && /Copia il messaggio/.test(riquadro) && /Copia il link/.test(riquadro) && /Annulla l'invito/.test(riquadro) && !(await F.pagina.$('[data-invita]')), riquadro.replace(/\s+/g, ' '));
     registro.controlla('dice cosa fare se scade: «… tocca «Crea l\'invito» per farne uno nuovo.» (prova, rilievo 75; 0.73.0)',
       /Se scade prima di essere usato, .*«Crea l'invito» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
+    // Designer 21/12/2026: «Copia il messaggio» è l'azione principale, primario pieno; gli altri due restano secondari.
+    const forme = await F.pagina.evaluate(() => [...document.querySelectorAll('.g-invito .g-comandi .btn')].map(b => ({ t: b.textContent.trim(), primario: b.classList.contains('btn-primario'), fondo: getComputedStyle(b).backgroundColor })));
+    registro.controlla('«Copia il messaggio» primario pieno, «Copia il link» e «Annulla l\'invito» secondari', forme.length === 3 && forme[0].t === 'Copia il messaggio' && forme[0].primario && !forme[1].primario && !forme[2].primario && forme[0].fondo !== forme[1].fondo, JSON.stringify(forme));
     const inviti = await testo(F.pagina, '#g-inviti');
     registro.controlla('«Inviti aperti (1)»: Mario Rossi, scade alle …', /Inviti aperti \(1\)/.test(inviti) && /Mario Rossi/.test(inviti) && /scade alle \d\d:\d\d/.test(inviti), inviti.replace(/\s+/g, ' '));
     // Tavola per il Designer (solo con SCHERMATE): il riquadro dell'invito col messaggio da mandare.
