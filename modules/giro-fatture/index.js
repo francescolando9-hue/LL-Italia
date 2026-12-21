@@ -78,6 +78,11 @@ export const TESTI = {
   autorizzaTutte: 'Autorizza tutte',
   confermaTutte: 'Conferma tutte',
   nonRegistrata: 'Non registrata',
+  // B2 (21/12/2026): testi da far vedere al Designer prima del rilascio.
+  dubbi: 'Da guardare',
+  nessunDubbio: 'Nessun dubbio: la proposta del giro è completa.',
+  solaLettura: 'Codifica già decisa, in sola lettura: qui scegli solo se autorizzarla.',
+  letturaIncompleta: 'La codifica decisa non è ancora arrivata dal giro: per ora puoi non autorizzarla o rinviarla.',
 };
 // Dopo A, N e R la scelta resta in attesa per questo tempo, con «Annulla» (Designer,
 // 18/12/2026): annullata non parte niente; poi va al server come sempre.
@@ -115,6 +120,92 @@ const classeDecisione = f => ({
 const FAMIGLIE = { A: 'A · appaltatori a SAL', B: 'B · materiali con bolla', C: 'C · misti con ritiri al banco', D: 'D · senza SAL né bolla' };
 const nomeFamiglia = x => (x ? `Famiglia ${FAMIGLIE[String(x).trim().charAt(0).toUpperCase()] || x}` : '—');
 const nomeBlocco = b => NOMI_BLOCCHI[b] || b || 'Altre';
+
+// --- Proposta e dubbi (B2, Francesco 21/12/2026: «le fatture del giro dovrebbero essere portate come
+// i sal, ovvero con già una proposta di codifica e con i dubbi segnalati») ---------------------------
+// Fonte: ritorno delle Fatture del 21/12/2026 17:12. La proposta per riga arriva dal giro (VistaRigheGiro:
+// commessa, fase, attività, lavorazione, FonteProposta, Colore, Motivo) e riempie già i campi; a video
+// restano in evidenza solo i dubbi, con la causa in parole semplici.
+// Nel gruppo «Da guardare a mano» (Eccezioni) la codifica è già decisa: si mostra in sola lettura e si
+// sceglie solo Autorizza, Non autorizzare o Rinvia.
+export const BLOCCHI_SOLO_AUTORIZZA = ['Eccezioni'];
+// Da dove viene la proposta, in parole (FonteProposta). Una fonte che non è qui si scrive com'è.
+export const FONTI_PROPOSTA = {
+  SerieSal: 'dai SAL del fornitore',
+  Indirizzo: 'dall\'indirizzo di consegna',
+  UltimaCodifica: 'dall\'ultima codifica dello stesso fornitore',
+  StoriaConsuntivo: 'dal consuntivo storico',
+  Ordine: 'dall\'ordine',
+  Bolla: 'dalla bolla',
+  Utenza: 'dall\'utenza',
+  Sede: 'dalla sede',
+  Contabilita: 'dalla contabilità',
+  Registro: 'dalla codifica già decisa',
+  Decisa: 'dalla codifica già decisa',
+};
+const senzaProposta = r => !r.proposta || !r.proposta.fonte || r.proposta.fonte === 'Nessuna';
+const COLORI_DUBBIO = { rosso: 'In rosso', giallo: 'In giallo' };
+// «righe 1, 4 e 7» / «riga 3».
+const elencoRighe = ns => (ns.length === 1 ? `riga ${ns[0]}` : `righe ${ns.slice(0, -1).join(', ')} e ${ns[ns.length - 1]}`);
+const dettoNumero = n => (n === 1 ? 'una riga' : `${n} righe`);
+// Il perché del gruppo, dal testo del giro (MotivoBlocco): i due casi noti delle Eccezioni si dicono in
+// parole; gli altri restano come li scrive il giro.
+export function motivoInParole(m) {
+  const t = String(m || '').trim();
+  if (!t) return '';
+  let x;
+  if ((x = /^aperta, fuori dal giro:?\s*(.*)$/i.exec(t))) return `Fattura aperta rimasta fuori dai giri di prima${x[1] ? `: ${x[1]}` : ''}.`.replace(/\.\.$/, '.');
+  if (/^codificata, autorizzazione da decidere/i.test(t)) return 'Già codificata: manca solo l\'autorizzazione.';
+  return t;
+}
+// I dubbi della fattura aperta, nell'ordine in cui vanno guardati. Ognuno: { tipo, testo }.
+export function dubbiDi(s) {
+  if (!s) return [];
+  const f = s.fattura;
+  const righe = s.righe || [];
+  const out = [];
+  const perche = motivoInParole(f.motivoBlocco);
+  if (perche) out.push({ tipo: 'motivo', testo: perche });
+  if (!String(f.famiglia || '').trim()) out.push({ tipo: 'famiglia', testo: 'Fornitore non ancora classificato: il giro non sa se aspettarsi SAL o bolle.' });
+  if (f.daGuardare) out.push({ tipo: 'guardare', testo: f.daGuardare });
+  const nessuna = righe.filter(senzaProposta).map(r => r.numeroLinea);
+  if (nessuna.length) {
+    out.push({ tipo: 'senza-proposta', testo: nessuna.length === righe.length
+      ? (righe.length === 1 ? 'Nessuna proposta di codifica dal giro.' : `Nessuna proposta di codifica dal giro per le ${righe.length} righe.`)
+      : `Nessuna proposta di codifica per ${dettoNumero(nessuna.length)}: ${elencoRighe(nessuna)}.` });
+  }
+  // Proposta solo in parte: c'è la fonte ma mancano dei campi (il consuntivo storico porta spesso solo commessa e fase).
+  const parte = righe.filter(r => !senzaProposta(r) && !completa(r.proposta));
+  if (parte.length) {
+    const manca = [...new Set(parte.flatMap(r => CAMPI.filter(k => !r.proposta[k] && !(k !== 'commessa' && k !== 'fase' && (speseGenerali(r.proposta) || faseSenzaAttivita(r.proposta)))).map(k => NOMI_CAMPI[k])))];
+    out.push({ tipo: 'in-parte', testo: `Proposta solo in parte per ${dettoNumero(parte.length)} (${elencoRighe(parte.map(r => r.numeroLinea))}): manca ${manca.join(', ')}.` });
+  }
+  // Rosso prima del giallo; dentro, un dubbio per motivo, con le sue righe.
+  for (const colore of ['rosso', 'giallo']) {
+    const per = new Map();
+    for (const r of righe.filter(x => x.colore === colore)) {
+      const k = String(r.motivo || '').trim() || 'da controllare';
+      if (!per.has(k)) per.set(k, []);
+      per.get(k).push(r.numeroLinea);
+    }
+    for (const [motivo, ns] of per) out.push({ tipo: colore, testo: `${COLORI_DUBBIO[colore]}, ${elencoRighe(ns)}: ${motivo}.`.replace(/\.\.$/, '.') });
+  }
+  return out;
+}
+// Da dove viene la proposta: «Proposta del giro dall'ordine.» o, con più fonti, ognuna con le sue righe.
+export function fraseFonte(s) {
+  const righe = ((s && s.righe) || []).filter(r => !senzaProposta(r));
+  if (!righe.length) return '';
+  const per = new Map();
+  for (const r of righe) {
+    const k = r.proposta.fonte;
+    if (!per.has(k)) per.set(k, []);
+    per.get(k).push(r.numeroLinea);
+  }
+  const parola = k => FONTI_PROPOSTA[k] || `da ${k}`;
+  if (per.size === 1 && righe.length === s.righe.length) return `Proposta del giro ${parola([...per.keys()][0])}.`;
+  return `Proposta del giro ${[...per].map(([k, ns]) => `${parola(k)} (${elencoRighe(ns)})`).join(', ')}.`;
+}
 // Una codifica completa? Francesco, 18/12/2026 12:5x: «Sempre sui cantieri, UFF esclusa». Su UFF
 // solo la fase, senza attività né lavorazione (skill, codifica-costi.md); sui cantieri fase,
 // attività e lavorazione. Stessa regola in funzioni/src/giro-fatture.js (codificaBuona).
@@ -525,8 +616,10 @@ function vistaScheda() {
   const aperto = Boolean(st.dati && st.dati.giro && st.dati.giro.aperto);
   const decisa = !f.daFare;
   const manca = mancanti();
-  mancaOra = new Set(manca.filter(() => aperto && !decisa).map(m => `${m.n}:${m.campo}`));
-  const blocca = !aperto;
+  // «Da guardare a mano»: la codifica è già decisa, qui si autorizza soltanto (B2).
+  const soloLettura = BLOCCHI_SOLO_AUTORIZZA.includes(f.blocco);
+  mancaOra = new Set(manca.filter(() => aperto && !decisa && !soloLettura).map(m => `${m.n}:${m.campo}`));
+  const blocca = !aperto || soloLettura;
   const righe = s.righe.map(r => `<tr data-linea="${r.numeroLinea}">
       <td class="gf-desc">${r.colore ? `<span class="gf-pallino gf-${e(r.colore)}" title="${e(r.motivo)}" aria-label="${e(r.colore)}"></span>` : ''}${e(r.descrizione)}${r.motivo ? `<span class="gf-motivo tenue">${e(r.motivo)}</span>` : ''}</td>
       <td class="gf-num">${e(r.quantita ?? '')} ${e(r.um)}</td>
@@ -546,8 +639,10 @@ function vistaScheda() {
       <textarea id="gf-testo" class="gf-campo-testo" rows="2" maxlength="${st.pannello === 'no' ? 200 : 500}"></textarea>
       <span class="gf-scelte-riga gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-testo">${st.pannello === 'no' ? 'Non autorizzare' : 'Rinvia'}</button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-annulla-testo">Annulla</button></span>
-    </div>` : `<div class="gf-scelte">${manca.length && !decisa ? `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>` : ''}<span class="gf-scelte-riga gruppo-pulsanti">
-      <button type="button" class="btn btn-secondario btn-piccolo" id="gf-salva" title="${e(TESTI.salva)}" ${bozzaCompleta() && codificaDaMandare() ? '' : 'disabled'}>${e(TESTI.salvaBreve)}</button>
+    </div>` : `<div class="gf-scelte">${manca.length && !decisa ? (soloLettura
+      ? `<p class="gf-manca gf-manca-lettura" id="gf-manca">${e(TESTI.letturaIncompleta)}</p>`
+      : `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>`) : ''}<span class="gf-scelte-riga gruppo-pulsanti">
+      ${soloLettura ? '' : `<button type="button" class="btn btn-secondario btn-piccolo" id="gf-salva" title="${e(TESTI.salva)}" ${bozzaCompleta() && codificaDaMandare() ? '' : 'disabled'}>${e(TESTI.salvaBreve)}</button>`}
       ${autorizza ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-autorizza" ${bozzaCompleta() ? '' : 'disabled'} title="A">${e(TESTI.autorizza)} <kbd>A</kbd></button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-no" title="N">${e(TESTI.nonAutorizzare)} <kbd>N</kbd></button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-rinvia" title="R">${e(TESTI.rinvia)} <kbd>R</kbd></button>` : ''}
@@ -568,18 +663,32 @@ function vistaScheda() {
         ${f.protocollo ? `<div><dt>Protocollo</dt><dd>${e(f.protocollo)}${f.registrataMatrix ? ' · in Matrix' : ''}</dd></div>` : ''}
       </dl>
     </details>
-    ${f.motivoBlocco ? `<p class="gf-motivo-blocco">${e(f.motivoBlocco)}</p>` : ''}
-    ${f.daGuardare ? `<p class="avviso avviso-attenzione gf-guarda-testo">${e(f.daGuardare)}</p>` : ''}
+    ${vistaDubbi(s, decisa)}
     ${decisione}${stato}
-    <div class="gf-modo" role="radiogroup" aria-label="Come si codifica">
+    ${soloLettura ? `<p class="gf-sola-lettura" id="gf-sola-lettura">${e(TESTI.solaLettura)}</p>` : ''}
+    ${soloLettura ? '' : `<div class="gf-modo" role="radiogroup" aria-label="Come si codifica">
       <label><input type="radio" name="gf-modo" value="tutta"${st.modo === 'tutta' ? ' checked' : ''}${blocca ? ' disabled' : ''}> ${e(TESTI.tutta)}</label>
       <label><input type="radio" name="gf-modo" value="riga"${st.modo === 'riga' ? ' checked' : ''}${blocca || s.righe.length < 2 ? ' disabled' : ''}> ${e(TESTI.perRiga)}</label>
-    </div>
+    </div>`}
     ${st.modo === 'tutta' ? `<div class="gf-codifica-tutta">${controlliCodifica(0, st.bozza[0], blocca, { etichette: true })}</div>` : ''}
     <table class="gf-righe"><thead><tr><th>Descrizione</th><th class="gf-num">Quantità</th><th class="gf-num">Importo</th></tr>${intestaRighe}</thead><tbody>${righe}</tbody></table>
     ${storia}
     ${scelte}
   </article>`;
+}
+
+// I dubbi della fattura (B2): un riquadro solo, sopra la codifica, con la fonte della proposta e,
+// uno per riga, i dubbi in parole. Senza dubbi una riga grigia. A fattura già decisa non si mostra.
+function vistaDubbi(s, decisa) {
+  if (decisa) return '';
+  const dubbi = dubbiDi(s);
+  const fonte = fraseFonte(s);
+  if (!dubbi.length) return `<p class="gf-nessun-dubbio tenue" id="gf-dubbi" data-dubbi="0">${fonte ? `${e(fonte)} ` : ''}${e(TESTI.nessunDubbio)}</p>`;
+  return `<section class="gf-dubbi" id="gf-dubbi" data-dubbi="${dubbi.length}" aria-label="${e(TESTI.dubbi)}">
+    <h3>${e(TESTI.dubbi)} · ${dubbi.length}</h3>
+    <ul>${dubbi.map(d => `<li class="gf-dubbio gf-dubbio-${e(d.tipo)}" data-tipo="${e(d.tipo)}">${d.tipo === 'rosso' || d.tipo === 'giallo' ? `<span class="gf-pallino gf-${e(d.tipo)}" aria-hidden="true"></span>` : ''}${e(d.testo)}</li>`).join('')}</ul>
+    ${fonte ? `<p class="gf-fonte tenue">${e(fonte)}</p>` : ''}
+  </section>`;
 }
 
 // La riga della scelta appena fatta, con «Annulla», in testa alla colonna della scheda.

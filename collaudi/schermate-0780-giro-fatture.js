@@ -1,11 +1,12 @@
-// Tavole del Giro fatture da PC con la fattura piena nel pannello di destra (0.78.0, parte B1), per il Designer:
-//   UnaPagina   la scheda della 101/2026 con una fattura di prova di una pagina
-//   SeiPagine   la stessa scheda con una fattura di prova di sei pagine
+// Tavole del Giro fatture da PC, per il Designer (PARTE=b1 o b2 per una parte sola):
+//   PdfUnaPagina / PdfSeiPagine   B1, la fattura piena nel pannello di destra, una pagina e sei pagine
+//   DubbiDaGuardareAMano          B2, la 109/2026 (Eccezioni): dubbi e codifica in sola lettura
+//   DubbiPropostaDaConfermare     B2, la 101/2026: proposta del giro e un dubbio
 // a 1536 e a 1920, in chiaro e in scuro, a viewport. Banco come il collaudo 107, DATI INVENTATI.
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> ORA=<AAAAMMGGhhmm> node collaudi/schermate-0780-giro-fatture.js
-// Nome delle PNG: AppGiroFatturePdf[UnaPagina|SeiPagine][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png.
+// Nome delle PNG: AppGiroFatture[Caso][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png.
 // Controlla anche, per ogni tavola, che la cornice porti `#navpanes=0&view=FitH` e misuri almeno 360 px (n. 75).
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +28,12 @@ async function principale() {
   const browser = await chromium.launch({ channel: process.env.CANALE || 'chromium' });
   const registro = aiuto.creaRegistro('Tavole Giro fatture, fattura piena');
   fs.mkdirSync(DESTINAZIONE, { recursive: true });
-  for (const [pagine, nome] of [[1, 'UnaPagina'], [6, 'SeiPagine']]) {
+  const CASI = [
+    { parte: 'b1', pagine: 1, nome: 'PdfUnaPagina' }, { parte: 'b1', pagine: 6, nome: 'PdfSeiPagine' },
+    // B2: proposta e dubbi. 109/2026 «Da guardare a mano» (sola lettura), 101/2026 proposta da confermare.
+    { parte: 'b2', pagine: 1, nome: 'DubbiDaGuardareAMano', numero: '109/2026' }, { parte: 'b2', pagine: 1, nome: 'DubbiPropostaDaConfermare', numero: '101/2026' },
+  ].filter(c => !process.env.PARTE || c.parte === process.env.PARTE);
+  for (const { pagine, nome, numero } of CASI) {
     const banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0, copiaPagine: pagine });
     try {
       for (const larghezza of [1536, 1920]) {
@@ -42,12 +48,18 @@ async function principale() {
             await p.evaluate(x => window.temaApp.imposta(x), tema);
             await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
             await p.reload();
+            p.on('response', x => { if (x.status() === 404) registro.dice('404', x.url().replace(/^https?:\/\/[^/]+/, '')); });
             await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+            if (numero) {
+              const k = banco.archivioGiro.stato.coda.find(c => c.Numero === numero).Chiave;
+              await p.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`);
+              await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 });
+            }
             await p.waitForSelector('.gf-pdf-cornice', { timeout: 15000 });
             await attesa(2500); // il visore del browser disegna le pagine dopo il caricamento
             const c = await p.$eval('.gf-pdf-cornice', x => ({ src: x.getAttribute('src').replace(/^blob:[^#]*/, 'blob:…'), larga: Math.round(x.getBoundingClientRect().width), alta: Math.round(x.getBoundingClientRect().height) }));
             registro.controlla(`${dove}: cornice senza miniature e a tutta larghezza (≥ 360, n. 75)`, c.src.endsWith('#navpanes=0&view=FitH') && c.larga >= 360, JSON.stringify(c));
-            const file = path.join(DESTINAZIONE, `AppGiroFatturePdf${nome}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
+            const file = path.join(DESTINAZIONE, `AppGiroFatture${nome}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
             await p.screenshot({ path: file, fullPage: false });
             registro.controlla(`${dove}: tavola scritta`, fs.existsSync(file) && fs.statSync(file).size > 5000, path.basename(file));
             registro.controllaConsole(t.errori);

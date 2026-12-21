@@ -169,7 +169,7 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
       righe.push({
         Chiave: chiave, NumeroLinea: k, Descrizione: `${l.nome} — fornitura di prova ${k}`, Quantita: k * 2, UM: 'n', Importo: importo,
         Commessa: conProposta ? commessa : null, Fase: conProposta ? l.fase : null, Attivita: conProposta ? l.attivita : null, Lavorazione: conProposta ? l.codice : null,
-        FonteProposta: conProposta ? 'Storico' : null, Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: ['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3],
+        FonteProposta: conProposta ? ['Ordine', 'Indirizzo', 'UltimaCodifica', 'SerieSal'][(i + k) % 4] : null, Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: ['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3],
       });
     }
     imponibile = Math.round(imponibile * 100) / 100;
