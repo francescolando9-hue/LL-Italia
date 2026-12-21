@@ -160,9 +160,24 @@ module.exports = {
       registro.controlla('la 101 ha due righe, ognuna coi menù in 2×2 alti 56', campi.length === 2 && campi.every(r => r.length === 4 && r.every(c => c.h === 56) && r[0].y === r[1].y && r[2].y === r[3].y && r[2].y - r[0].y === 64), JSON.stringify(campi.map(r => r.map(c => `${c.x},${c.y}`))));
       const barraSu = await casella(M.pagina, '.gf-scelte');
       const dubbi101 = await M.pagina.$eval('#gf-dubbi', x => `${Math.round(x.getBoundingClientRect().height)} px: ${x.innerText.replace(/\n/g, ' / ')}`).catch(() => 'nessuno');
-      registro.controlla('a schermo la prima riga è intera sopra la barra (la seconda si raggiunge scorrendo la colonna)', campi.length === 2 && barraSu && campi[0][3].b <= barraSu.y + 1, `prima riga finisce a ${campi[0] && Math.round(campi[0][3].b)}, la barra comincia a ${barraSu && Math.round(barraSu.y)}; dubbi ${dubbi101}`);
+      // Scelta a del Responsabile (21/12/2026 20:34): con i dubbi la prima riga può scendere sotto la barra. Sulla 101
+      // (con un dubbio) si MISURA quanto scende e lo si scrive, senza farne un rosso: è una scelta da far vedere al Designer.
+      const scende = campi.length && barraSu ? Math.round(campi[0][3].b - barraSu.y) : null;
+      registro.dice('101 con dubbi: di quanti px la prima riga scende sotto la barra (misura, non un controllo)', `${scende === null ? '?' : Math.max(0, scende)} px (fine riga ${campi[0] && Math.round(campi[0][3].b)}, barra ${barraSu && Math.round(barraSu.y)}; dubbi ${dubbi101})`);
       const scorre = await M.pagina.$eval('[data-colonna="scheda"]', x => { let e = x; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) return true; e = e.parentElement; } return false; }).catch(() => false);
       registro.controlla('la colonna della scheda scorre (contenuto più alto dello spazio)', scorre === true, String(scorre));
+      // Sulla fattura SENZA dubbi la regola del Designer resta: la prima riga della codifica intera sopra la barra.
+      const senzaDubbi = stato.coda.find(c => c.Blocco !== 'AAutomatica' && c.Blocco !== 'Eccezioni' && c.Famiglia && !c.DaGuardare && !c.MotivoBlocco
+        && righeDi(c.Chiave).length && righeDi(c.Chiave).every(r => r.Colore === 'verde' && r.Commessa && r.Fase && r.Attivita && r.Lavorazione));
+      if (senzaDubbi) await apriFattura(M.pagina, senzaDubbi.Chiave);
+      const prova = await M.pagina.evaluate(() => {
+        const blocco = document.querySelector('.gf-codifica-tutta') || document.querySelector('.gf-riga-codifica');
+        const fondo = blocco ? Math.max(...[...blocco.querySelectorAll('select')].map(x => x.getBoundingClientRect().bottom)) : null;
+        const barra = document.querySelector('.gf-scelte');
+        return { dubbi: document.querySelector('#gf-dubbi')?.dataset.dubbi, fondo: fondo && Math.round(fondo), barra: barra && Math.round(barra.getBoundingClientRect().top) };
+      });
+      registro.controlla('fattura senza dubbi: la prima riga della codifica è intera sopra la barra', Boolean(senzaDubbi) && prova.dubbi === '0' && prova.fondo !== null && prova.fondo <= prova.barra + 1,
+        `${senzaDubbi ? senzaDubbi.Numero : 'nessuna fattura senza dubbi nel banco'}: ${JSON.stringify(prova)}`);
 
       // ---------------------------------------------------------------- 5 proposta
       registro.titolo('5 «proposta»');

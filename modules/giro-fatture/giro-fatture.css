@@ -256,10 +256,8 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 /* B2 (21/12/2026): i dubbi della fattura sopra la codifica, con la causa in parole. Un filetto a sinistra,
    non un riquadro dentro la scheda; rosso e giallo col pallino delle righe. */
 .gf-dubbi { margin: 0 0 12px; padding: 2px 0 2px 12px; border-left: 4px solid var(--app-attesa); }
-.gf-dubbi h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--app-testo); }
 .gf-dubbi ul { margin: 0; padding: 0; list-style: none; }
 .gf-dubbio { margin: 0; padding: 3px 0; font-size: 15px; color: var(--app-testo); }
-.gf-dubbio .gf-pallino { margin-right: 8px; }
 .gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
 .gf-nessun-dubbio { margin: 0 0 12px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }

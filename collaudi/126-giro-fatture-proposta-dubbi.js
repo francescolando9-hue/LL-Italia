@@ -12,14 +12,15 @@
 //   1  funzioni pure: dubbiDi e fraseFonte su schede costruite — nessun dubbio con proposta completa e
 //      verde; «Nessuna proposta di codifica dal giro per le 2 righe.»; proposta in parte dal consuntivo
 //      («manca attività, lavorazione»); i due MotivoBlocco noti in parole;
-//   2  109/2026: riquadro «Da guardare · 4» con, in quest'ordine, il perché, «Nessuna proposta di codifica
-//      per una riga: riga 1.», «In rosso, riga 2: Sopra la mediana.», «In giallo, riga 1: Nessuno storico.»;
+//   2  109/2026: riquadro senza titolo (aria-label «Da guardare · 3») con, in quest'ordine, il perché,
+//      «Nessuna proposta di codifica per una riga: riga 1.», «In rosso la riga 2, in giallo la riga 1.»
+//      (rosso e giallo col motivo stanno sulla riga: scelta a del Responsabile, 21/12/2026 20:34);
 //      la fonte «Proposta del giro dai SAL del fornitore (riga 2), dall'ordine (riga 3).»;
 //   3  109/2026, sola lettura: la frase «Codifica già decisa, in sola lettura…», i due modi tolti, tutti
 //      i menù spenti, niente «Salva»; «Autorizza» spento (riga 1 senza codifica) con la frase «La codifica
 //      decisa non è ancora arrivata dal giro…»; «Non autorizzare» e «Rinvia» accesi; N col motivo la
 //      registra (un evento Autorizzazione NonAutorizzata, nessuna codifica);
-//   4  101/2026 (non Eccezioni): «Da guardare · 1» («In rosso, riga 1: Sopra la mediana.»), fonte con due
+//   4  101/2026 (non Eccezioni): un dubbio solo, «In rosso la riga 1.», fonte con due
 //      voci; «Salva» c'è, i menù sono accesi, la frase della sola lettura no;
 //   5  106/2026: il dubbio del fornitore non classificato e «Nessuna proposta di codifica dal giro per le
 //      7 righe.»; console pulita.
@@ -86,11 +87,14 @@ module.exports = {
       registro.controlla('109/2026 è nel gruppo Eccezioni', st.coda.find(c => c.Numero === '109/2026').Blocco === 'Eccezioni');
       const k109 = await apri('109/2026');
       const d109 = await dubbi();
-      registro.controlla('«Da guardare · 4»', (await testo('#gf-dubbi h3')) === 'Da guardare · 4', await testo('#gf-dubbi h3'));
-      registro.controlla('i quattro dubbi nell\'ordine: perché, senza proposta, rosso, giallo',
-        JSON.stringify(d109.map(x => x.tipo)) === '["motivo","senza-proposta","rosso","giallo"]'
-        && d109[1].testo === 'Nessuna proposta di codifica per una riga: riga 1.' && d109[2].testo === 'In rosso, riga 2: Sopra la mediana.' && d109[3].testo === 'In giallo, riga 1: Nessuno storico.',
+      const etichetta = await p.$eval('#gf-dubbi', x => x.getAttribute('aria-label')).catch(() => '');
+      registro.controlla('riquadro senza titolo, «Da guardare · 3» solo per chi legge con la voce', await p.$('#gf-dubbi h3') === null && etichetta === 'Da guardare · 3', etichetta);
+      registro.controlla('i tre dubbi nell\'ordine: perché, senza proposta, la frase dei colori',
+        JSON.stringify(d109.map(x => x.tipo)) === '["motivo","senza-proposta","colori"]'
+        && d109[1].testo === 'Nessuna proposta di codifica per una riga: riga 1.' && d109[2].testo === 'In rosso la riga 2, in giallo la riga 1.',
         d109.map(x => x.testo).join(' | '));
+      registro.controlla('il motivo del rosso e del giallo sta sulla riga, non nel riquadro',
+        !/Sopra la mediana|Nessuno storico/.test(await testo('#gf-dubbi')) && /Sopra la mediana/.test(await testo('.gf-righe')) && /Nessuno storico/.test(await testo('.gf-righe')));
       registro.controlla('la fonte: «Proposta del giro dai SAL del fornitore (riga 2), dall\'ordine (riga 3).»',
         (await testo('#gf-dubbi .gf-fonte')) === 'Proposta del giro dai SAL del fornitore (riga 2), dall\'ordine (riga 3).', await testo('#gf-dubbi .gf-fonte'));
 
@@ -116,7 +120,7 @@ module.exports = {
       registro.titolo('4 101/2026: proposta da confermare, si codifica');
       await apri('101/2026');
       const d101 = await dubbi();
-      registro.controlla('«Da guardare · 1»: «In rosso, riga 1: Sopra la mediana.»', d101.length === 1 && d101[0].testo === 'In rosso, riga 1: Sopra la mediana.', d101.map(x => x.testo).join(' | '));
+      registro.controlla('un dubbio solo: «In rosso la riga 1.»', d101.length === 1 && d101[0].testo === 'In rosso la riga 1.', d101.map(x => x.testo).join(' | '));
       registro.controlla('la fonte con due voci', (await testo('#gf-dubbi .gf-fonte')) === 'Proposta del giro dall\'ultima codifica dello stesso fornitore (riga 1), dai SAL del fornitore (riga 2).', await testo('#gf-dubbi .gf-fonte'));
       registro.controlla('«Salva» c\'è, menù accesi, niente frase della sola lettura',
         await p.$('#gf-salva') !== null && await p.$('.gf-fattura .gf-codifica select:not([disabled])') !== null && await p.$('#gf-sola-lettura') === null);

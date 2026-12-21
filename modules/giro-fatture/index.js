@@ -180,15 +180,12 @@ export function dubbiDi(s) {
     const manca = [...new Set(parte.flatMap(r => CAMPI.filter(k => !r.proposta[k] && !(k !== 'commessa' && k !== 'fase' && (speseGenerali(r.proposta) || faseSenzaAttivita(r.proposta)))).map(k => NOMI_CAMPI[k])))];
     out.push({ tipo: 'in-parte', testo: `Proposta solo in parte per ${dettoNumero(parte.length)} (${elencoRighe(parte.map(r => r.numeroLinea))}): manca ${manca.join(', ')}.` });
   }
-  // Rosso prima del giallo; dentro, un dubbio per motivo, con le sue righe.
-  for (const colore of ['rosso', 'giallo']) {
-    const per = new Map();
-    for (const r of righe.filter(x => x.colore === colore)) {
-      const k = String(r.motivo || '').trim() || 'da controllare';
-      if (!per.has(k)) per.set(k, []);
-      per.get(k).push(r.numeroLinea);
-    }
-    for (const [motivo, ns] of per) out.push({ tipo: colore, testo: `${COLORI_DUBBIO[colore]}, ${elencoRighe(ns)}: ${motivo}.`.replace(/\.\.$/, '.') });
+  // Rosso e giallo: pallino e motivo stanno sulla riga; qui solo una frase corta che le richiama, il rosso prima
+  // (Responsabile App, 21/12/2026 20:34, scelta a: lo stesso dato non compare due volte, il riquadro si accorcia).
+  const colori = ['rosso', 'giallo'].map(c => [c, righe.filter(x => x.colore === c).map(x => x.numeroLinea)]).filter(([, ns]) => ns.length);
+  if (colori.length) {
+    const parti = colori.map(([c, ns]) => `${COLORI_DUBBIO[c]} ${ns.length === 1 ? 'la' : 'le'} ${elencoRighe(ns)}`);
+    out.push({ tipo: 'colori', testo: `${parti.join(', ').replace(', In giallo', ', in giallo')}.` });
   }
   return out;
 }
@@ -685,9 +682,9 @@ function vistaDubbi(s, decisa) {
   const dubbi = dubbiDi(s);
   const fonte = fraseFonte(s);
   if (!dubbi.length) return `<p class="gf-nessun-dubbio tenue" id="gf-dubbi" data-dubbi="0">${fonte ? `${e(fonte)} ` : ''}${e(TESTI.nessunDubbio)}</p>`;
-  return `<section class="gf-dubbi" id="gf-dubbi" data-dubbi="${dubbi.length}" aria-label="${e(TESTI.dubbi)}">
-    <h3>${e(TESTI.dubbi)} · ${dubbi.length}</h3>
-    <ul>${dubbi.map(d => `<li class="gf-dubbio gf-dubbio-${e(d.tipo)}" data-tipo="${e(d.tipo)}">${d.tipo === 'rosso' || d.tipo === 'giallo' ? `<span class="gf-pallino gf-${e(d.tipo)}" aria-hidden="true"></span>` : ''}${e(d.testo)}</li>`).join('')}</ul>
+  // Senza titolo: il filetto basta (scelta a del Responsabile, 21/12/2026 20:34); il nome resta per chi legge con la voce.
+  return `<section class="gf-dubbi" id="gf-dubbi" data-dubbi="${dubbi.length}" aria-label="${e(TESTI.dubbi)} · ${dubbi.length}">
+    <ul>${dubbi.map(d => `<li class="gf-dubbio gf-dubbio-${e(d.tipo)}" data-tipo="${e(d.tipo)}">${e(d.testo)}</li>`).join('')}</ul>
     ${fonte ? `<p class="gf-fonte tenue">${e(fonte)}</p>` : ''}
   </section>`;
 }
