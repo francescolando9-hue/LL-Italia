@@ -21,6 +21,9 @@
 //   4  101/2026 (non Eccezioni): un dubbio solo, «In rosso la riga 1.», fonte con due voci; «Salva» c'è;
 //   5  106/2026: «Fornitore non ancora classificato.» e «Nessuna proposta di codifica dal giro.»; ogni dubbio
 //      in 8 parole al massimo; console pulita.
+// Aggiunta prima di girarlo dopo il ritorno del Designer del 21/12/2026 21:09: un dubbio lungo diventa «Un dubbio del
+// giro: leggilo in «Per l'ufficio».», due «2 dubbi del giro: leggili in «Per l'ufficio».» (una voce sola); sulla 109
+// (codifica non arrivata) niente menù della codifica né intestazione «Commessa · Fase · …», le 3 righe restano.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { creaBanco } = require('./banco-usabilita');
@@ -53,7 +56,9 @@ module.exports = {
     registro.controlla('MotivoBlocco «aperta, fuori dal giro: …» in parole, corto', m.motivoInParole('aperta, fuori dal giro: senza data di arrivo e codifica dal consuntivo storico')
       === 'Fattura aperta rimasta fuori dai giri di prima.', m.motivoInParole('aperta, fuori dal giro: senza data di arrivo'));
     const lunga = m.dubbiDi({ fattura: fattura({ daGuardare: 'Correzione chiesta dalla contabilità per mail il giorno dopo la registrazione' }), righe: [riga(1, piena, 'verde')] }).map(d => d.testo);
-    registro.controlla('un dubbio della fattura oltre le 8 parole rimanda a «Per l\'ufficio»', lunga.length === 1 && lunga[0] === 'Da guardare: il dettaglio è in «Per l\'ufficio».', lunga.join(' | '));
+    registro.controlla('un dubbio della fattura oltre le 8 parole: «Un dubbio del giro: leggilo in «Per l\'ufficio».»', lunga.length === 1 && lunga[0] === 'Un dubbio del giro: leggilo in «Per l\'ufficio».', lunga.join(' | '));
+    const lunghe = m.dubbiDi({ fattura: fattura({ motivoBlocco: 'Il fornitore ha mandato due volte la stessa fattura con date diverse', daGuardare: 'Correzione chiesta dalla contabilità per mail il giorno dopo la registrazione' }), righe: [riga(1, piena, 'verde')] }).map(d => d.testo);
+    registro.controlla('due dubbi lunghi: una voce sola «2 dubbi del giro: leggili in «Per l\'ufficio».»', JSON.stringify(lunghe) === JSON.stringify(['2 dubbi del giro: leggili in «Per l\'ufficio».']), lunghe.join(' | '));
     const suRiga = m.dubbiDi({ fattura: fattura({ motivoBlocco: 'Prezzo sopra la mediana su una riga' }), righe: [riga(1, piena, 'rosso', 'Sopra la mediana')] }).map(d => d.testo);
     registro.controlla('un perché che parla di una riga non si ripete nel riquadro', JSON.stringify(suRiga) === '["In rosso la riga 1."]', suRiga.join(' | '));
     registro.controlla('MotivoBlocco «codificata, autorizzazione da decidere (…)» in parole', m.motivoInParole('codificata, autorizzazione da decidere (registro)') === 'Già codificata: manca solo l\'autorizzazione.');
@@ -102,8 +107,11 @@ module.exports = {
         (await testo('#gf-sola-lettura')) === 'La codifica non è ancora arrivata dal giro: puoi solo non autorizzare o rinviare.'
         && await p.$eval('#gf-sola-lettura', x => x.dataset.codifica).catch(() => '') === 'manca' && !/già decisa/.test(await testo('.gf-fattura')), await testo('#gf-sola-lettura'));
       registro.controlla('i due modi non ci sono', await p.$('.gf-fattura .gf-modo') === null && await p.$('input[name="gf-modo"]') === null);
-      const menu = await p.$$eval('.gf-fattura .gf-codifica select, .gf-fattura .gf-codifica input', x => ({ tutti: x.length, spenti: x.filter(y => y.disabled).length })).catch(() => ({}));
-      registro.controlla('tutti i menù della codifica spenti', menu.tutti > 0 && menu.tutti === menu.spenti, JSON.stringify(menu));
+      const menu = await p.$$eval('.gf-fattura .gf-codifica select, .gf-fattura .gf-codifica input', x => x.length).catch(() => -1);
+      registro.controlla('codifica non arrivata: nessun menù della codifica', menu === 0, String(menu));
+      registro.controlla('niente intestazione «Commessa · Fase · Attività · Lavorazione»', await p.$('.gf-intesta-codifica') === null && await p.$('.gf-riga-codifica') === null && await p.$('.gf-codifica-tutta') === null);
+      const righe109 = await p.$$eval('.gf-righe tbody tr[data-linea]', x => x.length).catch(() => 0);
+      registro.controlla('le 3 righe restano, col pallino sulle due colorate', righe109 === 3 && (await p.$$('.gf-righe .gf-pallino')).length >= 2, String(righe109));
       registro.controlla('niente «Salva»', await p.$('#gf-salva') === null);
       registro.controlla('«Autorizza» spento: la riga 1 non ha codifica', await p.$('#gf-autorizza[disabled]') !== null);
       registro.controlla('niente riquadro giallo in basso', await p.$('#gf-manca') === null);

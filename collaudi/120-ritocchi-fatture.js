@@ -168,7 +168,8 @@ module.exports = {
       registro.controlla('la colonna della scheda scorre (contenuto più alto dello spazio)', scorre === true, String(scorre));
       // Fatture CON dubbi a 1536 (Designer, 21/12/2026 20:59): sopra la barra stanno almeno la prima riga col suo pallino
       // e il suo motivo, e i primi due menù. Su 101 (un dubbio) e 109 (sola lettura, codifica non arrivata).
-      const minimo = () => M.pagina.evaluate(() => {
+      // Designer, 21/12/2026 21:09: sulla 109 (codifica non arrivata) i menù non ci sono: sopra la barra la prima riga, e zero menù.
+      const minimo = menuAttesi => M.pagina.evaluate(attesi => {
         const riga = document.querySelector('.gf-righe tbody tr[data-linea]');
         const pallino = riga && riga.querySelector('.gf-pallino');
         const motivo = riga && riga.querySelector('.gf-motivo');
@@ -178,13 +179,13 @@ module.exports = {
         const su = barra ? barra.getBoundingClientRect().top + 1 : 0;
         const fondoRiga = riga ? Math.max(riga.getBoundingClientRect().bottom, motivo ? motivo.getBoundingClientRect().bottom : 0) : null;
         return { pallino: Boolean(pallino), motivo: Boolean(motivo), fondoRiga: fondoRiga && Math.round(fondoRiga), menu: menu.map(Math.round), barra: Math.round(su - 1),
-          ok: Boolean(riga && pallino && motivo) && fondoRiga <= su && menu.length === 2 && menu.every(x => x <= su) };
-      });
-      for (const numero of ['101/2026', '109/2026']) {
+          ok: Boolean(riga && pallino && motivo) && fondoRiga <= su && menu.length === attesi && menu.every(x => x <= su) };
+      }, menuAttesi);
+      for (const [numero, menuAttesi] of [['101/2026', 2], ['109/2026', 0]]) {
         const c = stato.coda.find(x => x.Numero === numero);
         if (c) await apriFattura(M.pagina, c.Chiave);
-        const mm = await minimo();
-        registro.controlla(`${numero} con dubbi: sopra la barra la prima riga con pallino e motivo, e i primi due menù`, Boolean(c) && mm.ok, JSON.stringify(mm));
+        const mm = await minimo(menuAttesi);
+        registro.controlla(`${numero} con dubbi: sopra la barra la prima riga con pallino e motivo${menuAttesi ? ', e i primi due menù' : ', nessun menù'}`, Boolean(c) && mm.ok, JSON.stringify(mm));
       }
       // Sulla fattura SENZA dubbi la regola del Designer resta: la prima riga della codifica intera sopra la barra.
       const senzaDubbi = stato.coda.find(c => c.Blocco !== 'AAutomatica' && c.Blocco !== 'Eccezioni' && c.Famiglia && !c.DaGuardare && !c.MotivoBlocco

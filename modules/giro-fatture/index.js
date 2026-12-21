@@ -159,11 +159,15 @@ export function motivoInParole(m) {
 }
 // Un testo che parla di righe riguarda una riga: il suo posto è sulla riga, non nel riquadro.
 const RIGUARDA_RIGHE = /\b(riga|righe)\b/i;
-// Al massimo 8 parole (Designer, 21/12/2026 20:59); più lungo: il rimando a «Per l'ufficio», dove sta intero.
+// Al massimo 8 parole (Designer, 21/12/2026 20:59); più lungo: '' e il dubbio si conta nel rimando a «Per l'ufficio».
 export const PAROLE_DUBBIO = 8;
 export function breve(t) {
   const x = String(t || '').trim().replace(/[.\s]+$/, '');
-  return x.split(/\s+/).length <= PAROLE_DUBBIO ? `${x}.` : 'Da guardare: il dettaglio è in «Per l\'ufficio».';
+  return x.split(/\s+/).length <= PAROLE_DUBBIO ? `${x}.` : '';
+}
+// I dubbi lunghi in una frase sola (Designer, 21/12/2026 21:09: virgolette solo attorno al nome della voce).
+export function fraseDubbiLunghi(n) {
+  return n === 1 ? 'Un dubbio del giro: leggilo in «Per l\'ufficio».' : `${n} dubbi del giro: leggili in «Per l'ufficio».`;
 }
 // I dubbi della fattura aperta, nell'ordine in cui vanno guardati. Ognuno: { tipo, testo }.
 export function dubbiDi(s) {
@@ -174,10 +178,18 @@ export function dubbiDi(s) {
   // motivo, menù vuoti); restano i dubbi della fattura, in una frase di 8 parole al massimo. Un testo del giro più
   // lungo si legge intero in «Per l'ufficio».
   const out = [];
+  // Un dubbio lungo non si scrive qui: si conta, e i lunghi stanno in una frase sola al posto del primo.
+  let lunghi = 0;
+  const metti = (tipo, t) => {
+    const b = breve(t);
+    if (b) out.push({ tipo, testo: b });
+    else if (lunghi++ === 0) out.push({ tipo: 'rimando', testo: '' });
+  };
   const perche = motivoInParole(f.motivoBlocco);
-  if (perche && !RIGUARDA_RIGHE.test(perche)) out.push({ tipo: 'motivo', testo: breve(perche) });
+  if (perche && !RIGUARDA_RIGHE.test(perche)) metti('motivo', perche);
   if (!String(f.famiglia || '').trim()) out.push({ tipo: 'famiglia', testo: 'Fornitore non ancora classificato.' });
-  if (f.daGuardare && !RIGUARDA_RIGHE.test(f.daGuardare)) out.push({ tipo: 'guardare', testo: breve(f.daGuardare) });
+  if (f.daGuardare && !RIGUARDA_RIGHE.test(f.daGuardare)) metti('guardare', f.daGuardare);
+  if (lunghi) out.find(d => d.tipo === 'rimando').testo = fraseDubbiLunghi(lunghi);
   if (righe.length && righe.every(senzaProposta)) out.push({ tipo: 'senza-proposta', testo: 'Nessuna proposta di codifica dal giro.' });
   // Rosso e giallo: pallino e motivo stanno sulla riga; qui solo una frase corta che le richiama, il rosso prima
   // (Responsabile App, 21/12/2026 20:34, scelta a: lo stesso dato non compare due volte, il riquadro si accorcia).
@@ -617,12 +629,15 @@ function vistaScheda() {
   const soloLettura = BLOCCHI_SOLO_AUTORIZZA.includes(f.blocco);
   mancaOra = new Set(manca.filter(() => aperto && !decisa && !soloLettura).map(m => `${m.n}:${m.campo}`));
   const blocca = !aperto || soloLettura;
+  // Codifica non arrivata in sola lettura: niente menu né intestazione, solo le righe (Designer, 21/12/2026 21:09:
+  // un campo che non si può usare non si mostra con l'aspetto di un campo).
+  const conMenu = !(soloLettura && manca.length > 0);
   const righe = s.righe.map(r => `<tr data-linea="${r.numeroLinea}">
       <td class="gf-desc">${r.colore ? `<span class="gf-pallino gf-${e(r.colore)}" title="${e(r.motivo)}" aria-label="${e(r.colore)}"></span>` : ''}${e(r.descrizione)}${r.motivo ? `<span class="gf-motivo tenue">${e(r.motivo)}</span>` : ''}</td>
       <td class="gf-num">${e(r.quantita ?? '')} ${e(r.um)}</td>
       <td class="gf-num">${e(euro(r.importo))}</td>
-    </tr>${st.modo === 'riga' ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], blocca)}</td></tr>` : ''}`).join('');
-  const intestaRighe = st.modo === 'riga' ? `<tr class="gf-intesta-codifica"><th colspan="3">${intestazioneCodifica()}</th></tr>` : '';
+    </tr>${st.modo === 'riga' && conMenu ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], blocca)}</td></tr>` : ''}`).join('');
+  const intestaRighe = st.modo === 'riga' && conMenu ? `<tr class="gf-intesta-codifica"><th colspan="3">${intestazioneCodifica()}</th></tr>` : '';
   const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(TESTI.inRegistrazione)}</p>`
     : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. Ripeti la decisione.</p>`
       : f.registrazione === 'registrata' ? `<p class="gf-nota-stato tenue" data-registrazione="si">${e(TESTI.registrata)}</p>` : '';
@@ -667,7 +682,7 @@ function vistaScheda() {
       <label><input type="radio" name="gf-modo" value="tutta"${st.modo === 'tutta' ? ' checked' : ''}${blocca ? ' disabled' : ''}> ${e(TESTI.tutta)}</label>
       <label><input type="radio" name="gf-modo" value="riga"${st.modo === 'riga' ? ' checked' : ''}${blocca || s.righe.length < 2 ? ' disabled' : ''}> ${e(TESTI.perRiga)}</label>
     </div>`}
-    ${st.modo === 'tutta' ? `<div class="gf-codifica-tutta">${controlliCodifica(0, st.bozza[0], blocca, { etichette: true })}</div>` : ''}
+    ${st.modo === 'tutta' && conMenu ? `<div class="gf-codifica-tutta">${controlliCodifica(0, st.bozza[0], blocca, { etichette: true })}</div>` : ''}
     <table class="gf-righe"><thead><tr><th>Descrizione</th><th class="gf-num">Quantità</th><th class="gf-num">Importo</th></tr>${intestaRighe}</thead><tbody>${righe}</tbody></table>
     ${storia}
     ${scelte}
