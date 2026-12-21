@@ -166,6 +166,26 @@ module.exports = {
       registro.dice('101 con dubbi: di quanti px la prima riga scende sotto la barra (misura, non un controllo)', `${scende === null ? '?' : Math.max(0, scende)} px (fine riga ${campi[0] && Math.round(campi[0][3].b)}, barra ${barraSu && Math.round(barraSu.y)}; dubbi ${dubbi101})`);
       const scorre = await M.pagina.$eval('[data-colonna="scheda"]', x => { let e = x; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) return true; e = e.parentElement; } return false; }).catch(() => false);
       registro.controlla('la colonna della scheda scorre (contenuto più alto dello spazio)', scorre === true, String(scorre));
+      // Fatture CON dubbi a 1536 (Designer, 21/12/2026 20:59): sopra la barra stanno almeno la prima riga col suo pallino
+      // e il suo motivo, e i primi due menù. Su 101 (un dubbio) e 109 (sola lettura, codifica non arrivata).
+      const minimo = () => M.pagina.evaluate(() => {
+        const riga = document.querySelector('.gf-righe tbody tr[data-linea]');
+        const pallino = riga && riga.querySelector('.gf-pallino');
+        const motivo = riga && riga.querySelector('.gf-motivo');
+        const blocco = document.querySelector('.gf-codifica-tutta') || document.querySelector('.gf-riga-codifica');
+        const menu = blocco ? [...blocco.querySelectorAll('select')].slice(0, 2).map(x => x.getBoundingClientRect().bottom) : [];
+        const barra = document.querySelector('.gf-scelte');
+        const su = barra ? barra.getBoundingClientRect().top + 1 : 0;
+        const fondoRiga = riga ? Math.max(riga.getBoundingClientRect().bottom, motivo ? motivo.getBoundingClientRect().bottom : 0) : null;
+        return { pallino: Boolean(pallino), motivo: Boolean(motivo), fondoRiga: fondoRiga && Math.round(fondoRiga), menu: menu.map(Math.round), barra: Math.round(su - 1),
+          ok: Boolean(riga && pallino && motivo) && fondoRiga <= su && menu.length === 2 && menu.every(x => x <= su) };
+      });
+      for (const numero of ['101/2026', '109/2026']) {
+        const c = stato.coda.find(x => x.Numero === numero);
+        if (c) await apriFattura(M.pagina, c.Chiave);
+        const mm = await minimo();
+        registro.controlla(`${numero} con dubbi: sopra la barra la prima riga con pallino e motivo, e i primi due menù`, Boolean(c) && mm.ok, JSON.stringify(mm));
+      }
       // Sulla fattura SENZA dubbi la regola del Designer resta: la prima riga della codifica intera sopra la barra.
       const senzaDubbi = stato.coda.find(c => c.Blocco !== 'AAutomatica' && c.Blocco !== 'Eccezioni' && c.Famiglia && !c.DaGuardare && !c.MotivoBlocco
         && righeDi(c.Chiave).length && righeDi(c.Chiave).every(r => r.Colore === 'verde' && r.Commessa && r.Fase && r.Attivita && r.Lavorazione));

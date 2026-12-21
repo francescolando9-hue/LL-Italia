@@ -261,4 +261,3 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
 .gf-nessun-dubbio { margin: 0 0 12px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
-.gf-manca-lettura { cursor: default; }

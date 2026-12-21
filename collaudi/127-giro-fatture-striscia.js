@@ -66,7 +66,8 @@ module.exports = {
       const s2 = await striscia();
       registro.controlla('striscia 56, scheda 560', l2.elenco === 56 && l2.scheda === 560, JSON.stringify(l2));
       registro.controlla('la fattura prende lo spazio: circa 614 px (tra 600 e 630)', l2.pdf >= 600 && l2.pdf <= 630, `${l2.pdf} px`);
-      registro.controlla(`la striscia dice «Fatture · ${n}» in verticale, con ▸, e occupa tutta la colonna`,
+      // Il numero della striscia è quello delle righe dell'elenco col filtro che c'è («da fare»), non di un gruppo.
+      registro.controlla(`la striscia dice «Fatture · ${n}» (le righe dell'elenco «da fare») in verticale, con ▸, e occupa tutta la colonna`,
         s2 && s2.vista && s2.testo === `Fatture · ${n}` && s2.segno === '▸' && /vertical/.test(s2.verticale) && s2.tuttaW && s2.tuttaH, JSON.stringify(s2));
       registro.controlla('le righe dell\'elenco non sono a vista', await righeAVista() === 0);
 
@@ -76,6 +77,15 @@ module.exports = {
       const l3 = await larghezze();
       registro.controlla('elenco di nuovo 296, righe a vista, niente striscia', l3.elenco === 296 && await righeAVista() > 0 && !(await striscia())?.vista, JSON.stringify(l3));
       registro.controlla('la fattura aperta resta quella', await chiaveAperta() === altra.Chiave);
+      // Designer, 21/12/2026 20:59: riaperto l'elenco, la fattura aperta è segnata e in vista.
+      const segnata = await p.evaluate(k => {
+        const r = document.querySelector(`.gf-riga[data-chiave="${CSS.escape(k)}"]`);
+        const c = document.querySelector('[data-colonna="elenco"]').getBoundingClientRect();
+        if (!r) return null;
+        const b = r.getBoundingClientRect();
+        return { segnata: r.classList.contains('gf-scelta') && r.getAttribute('aria-current') === 'true', inVista: b.top >= c.top && b.bottom <= c.bottom, fuoco: document.activeElement === r };
+      }, altra.Chiave);
+      registro.controlla(`riaperto l'elenco, la ${altra.Numero} è segnata, in vista e ha il fuoco`, segnata && segnata.segnata && segnata.inVista && segnata.fuoco, JSON.stringify(segnata));
       await clicRiga(pronta.Chiave);
       registro.controlla('toccata una riga, l\'elenco si richiude (56)', (await larghezze()).elenco === 56);
 

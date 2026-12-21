@@ -81,8 +81,9 @@ export const TESTI = {
   // B2 (21/12/2026): testi da far vedere al Designer prima del rilascio.
   dubbi: 'Da guardare',
   nessunDubbio: 'Nessun dubbio: la proposta del giro è completa.',
-  solaLettura: 'Codifica già decisa, in sola lettura: qui scegli solo se autorizzarla.',
-  letturaIncompleta: 'La codifica decisa non è ancora arrivata dal giro: per ora puoi non autorizzarla o rinviarla.',
+  // Una frase sola, in alto, secondo lo stato vero della codifica (Designer, 21/12/2026 20:59).
+  solaLettura: 'Codifica già decisa: scegli solo se autorizzarla.',
+  letturaIncompleta: 'La codifica non è ancora arrivata dal giro: puoi solo non autorizzare o rinviare.',
 };
 // Dopo A, N e R la scelta resta in attesa per questo tempo, con «Annulla» (Designer,
 // 18/12/2026): annullata non parte niente; poi va al server come sempre.
@@ -147,39 +148,37 @@ const senzaProposta = r => !r.proposta || !r.proposta.fonte || r.proposta.fonte 
 const COLORI_DUBBIO = { rosso: 'In rosso', giallo: 'In giallo' };
 // «righe 1, 4 e 7» / «riga 3».
 const elencoRighe = ns => (ns.length === 1 ? `riga ${ns[0]}` : `righe ${ns.slice(0, -1).join(', ')} e ${ns[ns.length - 1]}`);
-const dettoNumero = n => (n === 1 ? 'una riga' : `${n} righe`);
 // Il perché del gruppo, dal testo del giro (MotivoBlocco): i due casi noti delle Eccezioni si dicono in
-// parole; gli altri restano come li scrive il giro.
+// parole, corte (il dettaglio del giro resta in «Per l'ufficio»); gli altri restano come li scrive il giro.
 export function motivoInParole(m) {
   const t = String(m || '').trim();
   if (!t) return '';
-  let x;
-  if ((x = /^aperta, fuori dal giro:?\s*(.*)$/i.exec(t))) return `Fattura aperta rimasta fuori dai giri di prima${x[1] ? `: ${x[1]}` : ''}.`.replace(/\.\.$/, '.');
+  if (/^aperta, fuori dal giro/i.test(t)) return 'Fattura aperta rimasta fuori dai giri di prima.';
   if (/^codificata, autorizzazione da decidere/i.test(t)) return 'Già codificata: manca solo l\'autorizzazione.';
   return t;
+}
+// Un testo che parla di righe riguarda una riga: il suo posto è sulla riga, non nel riquadro.
+const RIGUARDA_RIGHE = /\b(riga|righe)\b/i;
+// Al massimo 8 parole (Designer, 21/12/2026 20:59); più lungo: il rimando a «Per l'ufficio», dove sta intero.
+export const PAROLE_DUBBIO = 8;
+export function breve(t) {
+  const x = String(t || '').trim().replace(/[.\s]+$/, '');
+  return x.split(/\s+/).length <= PAROLE_DUBBIO ? `${x}.` : 'Da guardare: il dettaglio è in «Per l\'ufficio».';
 }
 // I dubbi della fattura aperta, nell'ordine in cui vanno guardati. Ognuno: { tipo, testo }.
 export function dubbiDi(s) {
   if (!s) return [];
   const f = s.fattura;
   const righe = s.righe || [];
+  // Designer, 21/12/2026 20:59: nel riquadro niente motivi ripetuti. Ciò che riguarda una riga sta sulla riga (pallino,
+  // motivo, menù vuoti); restano i dubbi della fattura, in una frase di 8 parole al massimo. Un testo del giro più
+  // lungo si legge intero in «Per l'ufficio».
   const out = [];
   const perche = motivoInParole(f.motivoBlocco);
-  if (perche) out.push({ tipo: 'motivo', testo: perche });
-  if (!String(f.famiglia || '').trim()) out.push({ tipo: 'famiglia', testo: 'Fornitore non ancora classificato: il giro non sa se aspettarsi SAL o bolle.' });
-  if (f.daGuardare) out.push({ tipo: 'guardare', testo: f.daGuardare });
-  const nessuna = righe.filter(senzaProposta).map(r => r.numeroLinea);
-  if (nessuna.length) {
-    out.push({ tipo: 'senza-proposta', testo: nessuna.length === righe.length
-      ? (righe.length === 1 ? 'Nessuna proposta di codifica dal giro.' : `Nessuna proposta di codifica dal giro per le ${righe.length} righe.`)
-      : `Nessuna proposta di codifica per ${dettoNumero(nessuna.length)}: ${elencoRighe(nessuna)}.` });
-  }
-  // Proposta solo in parte: c'è la fonte ma mancano dei campi (il consuntivo storico porta spesso solo commessa e fase).
-  const parte = righe.filter(r => !senzaProposta(r) && !completa(r.proposta));
-  if (parte.length) {
-    const manca = [...new Set(parte.flatMap(r => CAMPI.filter(k => !r.proposta[k] && !(k !== 'commessa' && k !== 'fase' && (speseGenerali(r.proposta) || faseSenzaAttivita(r.proposta)))).map(k => NOMI_CAMPI[k])))];
-    out.push({ tipo: 'in-parte', testo: `Proposta solo in parte per ${dettoNumero(parte.length)} (${elencoRighe(parte.map(r => r.numeroLinea))}): manca ${manca.join(', ')}.` });
-  }
+  if (perche && !RIGUARDA_RIGHE.test(perche)) out.push({ tipo: 'motivo', testo: breve(perche) });
+  if (!String(f.famiglia || '').trim()) out.push({ tipo: 'famiglia', testo: 'Fornitore non ancora classificato.' });
+  if (f.daGuardare && !RIGUARDA_RIGHE.test(f.daGuardare)) out.push({ tipo: 'guardare', testo: breve(f.daGuardare) });
+  if (righe.length && righe.every(senzaProposta)) out.push({ tipo: 'senza-proposta', testo: 'Nessuna proposta di codifica dal giro.' });
   // Rosso e giallo: pallino e motivo stanno sulla riga; qui solo una frase corta che le richiama, il rosso prima
   // (Responsabile App, 21/12/2026 20:34, scelta a: lo stesso dato non compare due volte, il riquadro si accorcia).
   const colori = ['rosso', 'giallo'].map(c => [c, righe.filter(x => x.colore === c).map(x => x.numeroLinea)]).filter(([, ns]) => ns.length);
@@ -637,9 +636,7 @@ function vistaScheda() {
       <textarea id="gf-testo" class="gf-campo-testo" rows="2" maxlength="${st.pannello === 'no' ? 200 : 500}"></textarea>
       <span class="gf-scelte-riga gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-testo">${st.pannello === 'no' ? 'Non autorizzare' : 'Rinvia'}</button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-annulla-testo">Annulla</button></span>
-    </div>` : `<div class="gf-scelte">${manca.length && !decisa ? (soloLettura
-      ? `<p class="gf-manca gf-manca-lettura" id="gf-manca">${e(TESTI.letturaIncompleta)}</p>`
-      : `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>`) : ''}<span class="gf-scelte-riga gruppo-pulsanti">
+    </div>` : `<div class="gf-scelte">${manca.length && !decisa && !soloLettura ? `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>` : ''}<span class="gf-scelte-riga gruppo-pulsanti">
       ${soloLettura ? '' : `<button type="button" class="btn btn-secondario btn-piccolo" id="gf-salva" title="${e(TESTI.salva)}" ${bozzaCompleta() && codificaDaMandare() ? '' : 'disabled'}>${e(TESTI.salvaBreve)}</button>`}
       ${autorizza ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-autorizza" ${bozzaCompleta() ? '' : 'disabled'} title="A">${e(TESTI.autorizza)} <kbd>A</kbd></button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-no" title="N">${e(TESTI.nonAutorizzare)} <kbd>N</kbd></button>
@@ -658,12 +655,14 @@ function vistaScheda() {
       <dl class="gf-dati">
         <div><dt>Gruppo</dt><dd>${e(NOMI_LISTA[f.blocco] || f.blocco || '—')}</dd></div>
         <div><dt>Famiglia</dt><dd>${e(nomeFamiglia(f.famiglia))}</dd></div>
+        ${f.motivoBlocco ? `<div><dt>Perché</dt><dd>${e(f.motivoBlocco)}</dd></div>` : ''}
+        ${f.daGuardare ? `<div><dt>Da guardare</dt><dd>${e(f.daGuardare)}</dd></div>` : ''}
         ${f.protocollo ? `<div><dt>Protocollo</dt><dd>${e(f.protocollo)}${f.registrataMatrix ? ' · in Matrix' : ''}</dd></div>` : ''}
       </dl>
     </details>
-    ${vistaDubbi(s, decisa)}
+    ${vistaDubbi(s, decisa, soloLettura && manca.length > 0)}
     ${decisione}${stato}
-    ${soloLettura ? `<p class="gf-sola-lettura" id="gf-sola-lettura">${e(TESTI.solaLettura)}</p>` : ''}
+    ${soloLettura ? `<p class="gf-sola-lettura" id="gf-sola-lettura" data-codifica="${manca.length ? 'manca' : 'arrivata'}">${e(manca.length ? TESTI.letturaIncompleta : TESTI.solaLettura)}</p>` : ''}
     ${soloLettura ? '' : `<div class="gf-modo" role="radiogroup" aria-label="Come si codifica">
       <label><input type="radio" name="gf-modo" value="tutta"${st.modo === 'tutta' ? ' checked' : ''}${blocca ? ' disabled' : ''}> ${e(TESTI.tutta)}</label>
       <label><input type="radio" name="gf-modo" value="riga"${st.modo === 'riga' ? ' checked' : ''}${blocca || s.righe.length < 2 ? ' disabled' : ''}> ${e(TESTI.perRiga)}</label>
@@ -677,10 +676,12 @@ function vistaScheda() {
 
 // I dubbi della fattura (B2): un riquadro solo, sopra la codifica, con la fonte della proposta e,
 // uno per riga, i dubbi in parole. Senza dubbi una riga grigia. A fattura già decisa non si mostra.
-function vistaDubbi(s, decisa) {
+// `senzaCodifica`: «Da guardare a mano» con la codifica non ancora arrivata dal giro: niente proposta da mostrare.
+function vistaDubbi(s, decisa, senzaCodifica = false) {
   if (decisa) return '';
   const dubbi = dubbiDi(s);
-  const fonte = fraseFonte(s);
+  const fonte = senzaCodifica ? '' : fraseFonte(s);
+  if (!dubbi.length && senzaCodifica) return '';
   if (!dubbi.length) return `<p class="gf-nessun-dubbio tenue" id="gf-dubbi" data-dubbi="0">${fonte ? `${e(fonte)} ` : ''}${e(TESTI.nessunDubbio)}</p>`;
   // Senza titolo: il filetto basta (scelta a del Responsabile, 21/12/2026 20:34); il nome resta per chi legge con la voce.
   return `<section class="gf-dubbi" id="gf-dubbi" data-dubbi="${dubbi.length}" aria-label="${e(TESTI.dubbi)} · ${dubbi.length}">
@@ -981,7 +982,13 @@ function legaEventi(el) {
   el.addEventListener('click', ev => {
     const t = ev.target.closest('button, input[type="checkbox"]');
     if (!t) return;
-    if (t.id === 'gf-striscia') { st.elencoChiuso = false; disegna(); const p = el.querySelector('.gf-riga.gf-scelta, .gf-riga'); if (p) p.focus(); return; }
+    // Riaperto l'elenco, la fattura aperta è segnata e in vista (Designer, 21/12/2026 20:59): fuoco su di lei, al centro.
+    if (t.id === 'gf-striscia') {
+      st.elencoChiuso = false; disegna();
+      const p = el.querySelector('.gf-riga.gf-scelta') || el.querySelector('.gf-riga');
+      if (p) { p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'center' }); }
+      return;
+    }
     if (t.classList.contains('gf-riga')) { apri(t.dataset.chiave); return; }
     if (t.classList.contains('gf-blocco-gruppo')) { st.bloccoGruppo = t.dataset.blocco; st.pannello = 'blocco'; disegna(); return; }
     if (t.classList.contains('gf-tutto-blocco')) {

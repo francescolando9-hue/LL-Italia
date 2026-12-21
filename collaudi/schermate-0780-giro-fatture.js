@@ -69,6 +69,8 @@ async function principale() {
             const c = await p.$eval('.gf-pdf-cornice', x => ({ src: x.getAttribute('src').replace(/^blob:[^#]*/, 'blob:…'), larga: Math.round(x.getBoundingClientRect().width), alta: Math.round(x.getBoundingClientRect().height) }));
             registro.controlla(`${dove}: cornice senza miniature e a tutta larghezza (≥ 360, n. 75)`, c.src.endsWith('#navpanes=0&view=FitH') && c.larga >= 360, JSON.stringify(c));
             const file = path.join(DESTINAZIONE, `AppGiroFatture${nome}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
+            await p.mouse.move(0, 0); // niente riga grigia per il passaggio del puntatore
+            await attesa(200);
             await p.screenshot({ path: file, fullPage: false });
             registro.controlla(`${dove}: tavola scritta`, fs.existsSync(file) && fs.statSync(file).size > 5000, path.basename(file));
             registro.controllaConsole(t.errori);
