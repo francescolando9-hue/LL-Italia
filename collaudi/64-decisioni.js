@@ -240,7 +240,25 @@ module.exports = {
     await aspetta(a, () => document.querySelectorAll('#dec-aperte .dec-riga').length === 1);
     registro.controlla('«SAL» lascia 1 riga', await conta(a, '#dec-aperte .dec-riga') === 1);
     await vai(A, '#/decisioni', '#dec-aperte .dec-riga');
-    registro.controlla('«Decise di recente · 1», chiuso', /Decise di recente · 1/.test(await testo(a, '#dec-recenti summary')) && !(await a.$eval('#dec-recenti', d => d.open)));
+    // Dalla 0.73.0 (Designer, n. 67) le tre celle in testa sono filtri: «Da prendere» è scelta, e
+    // «Decise di recente» al tocco mostra subito le risposte, una riga per decisione.
+    registro.controlla('«Da prendere» è la cella scelta; le altre due no', await a.$eval('[data-numero="da-prendere"]', b => b.getAttribute('aria-pressed') === 'true') && await a.$eval('[data-numero="decise"]', b => b.getAttribute('aria-pressed') === 'false'));
+    registro.controlla('niente più «Vedi le risposte date» né gruppo «Decise di recente · N» chiuso', await conta(a, '#dec-storico') === 0 && await conta(a, 'details#dec-recenti') === 0);
+    await a.click('[data-numero="decise"]');
+    registro.controlla('«Decise di recente»: cella scelta, 1 riga con «Hai risposto: … · il GG/MM alle hh:mm» o «Ha risposto …»', await a.$eval('[data-numero="decise"]', b => b.getAttribute('aria-pressed') === 'true') && await conta(a, '#dec-recenti .dec-riga') === 1 && /^(Hai risposto|Ha risposto \S+): .+ · (il |l')\d\d\/\d\d alle \d\d:\d\d$/.test((await testo(a, '#dec-recenti .dec-esito-chiuso')).trim()), await testo(a, '#dec-recenti'));
+    await a.click('[data-numero="in-scadenza"]');
+    registro.controlla('«In scadenza»: solo le 2 in scadenza', await conta(a, '#dec-aperte .dec-riga') === 2, String(await conta(a, '#dec-aperte .dec-riga')));
+    // Verde del Designer (21/12): con «In scadenza» scelta le schede d'area contano solo quelle 2, e
+    // un'area a 0 non si mostra.
+    const schedeScad = await a.$$eval('.dec-area-scheda', x => x.map(b => ({ area: b.dataset.area, n: Number((b.innerText.match(/\d+/) || ['-1'])[0]) })));
+    const tutteScad = schedeScad.find(s => s.area === '');
+    const areeScad = schedeScad.filter(s => s.area);
+    registro.controlla('«In scadenza»: «Tutte 2», ogni area ≥ 1 e la somma delle aree fa 2 (nessuna area a 0)',
+      (!tutteScad && areeScad.length === 0) || (tutteScad && tutteScad.n === 2 && areeScad.every(s => s.n >= 1) && areeScad.reduce((t, s) => t + s.n, 0) === 2), JSON.stringify(schedeScad));
+    // Tavola per il Designer (solo con SCHERMATE): le tre celle-filtro con «In scadenza» scelta.
+    await require('./tavole-0770').scatta(a, 'RitocchiDecisioniCelleFiltro');
+    await a.click('[data-numero="da-prendere"]');
+    registro.controlla('di nuovo «Da prendere»: 5 righe', await conta(a, '#dec-aperte .dec-riga') === 5);
     const pagina = await a.content();
     const altrui = ['Domanda di prova solo per Bruno', 'Domanda di prova di nessuno', 'Domanda di prova dell'];
     registro.controlla('nella pagina nessuna domanda di altri', altrui.every(x => !pagina.includes(x)));
@@ -283,15 +301,19 @@ module.exports = {
     await a.click('.dec-opzione[data-n="2"]');
     await a.click('#dec-invia');
     await aspetta(a, () => Boolean(document.querySelector('#conferma-annulla')));
+    await a.waitForSelector('#dec-aperte .dec-riga');
     const subito = await conta(a, '#dec-aperte .dec-riga[data-id="1"]');
     await aspetta(a, () => !document.querySelector('#conferma-annulla'), undefined, 8000);
     await a.waitForTimeout(800);
-    registro.controlla('nei 5 secondi la decisione è già fuori dalle aperte', subito === 0);
+    registro.controlla('nei 5 secondi la decisione resta fra quelle da prendere (passa fra le decise solo a risposta salvata)', subito === 1, String(subito));
+    registro.controlla('dopo i 5 secondi è fuori dalle aperte', await conta(a, '#dec-aperte .dec-riga[data-id="1"]') === 0);
     registro.controlla('dopo 5 s una scrittura sola', scritture() === 1, String(scritture()));
     const rigaVera = finta.dati.find(x => x.ID === 1);
     registro.controlla('nella lista: Risposta «Fornitore di prova 002», Scelta 2, da Anna', rigaVera.Stato === 'Risposta' && rigaVera.Risposta === 'Fornitore di prova 002' && rigaVera.Scelta === 2 && rigaVera.RispostoDaId === 'anna-prova');
-    await vai(A, '#/decisioni', '#dec-recenti');
-    registro.controlla('in «Decise di recente · 2»: «Hai scelto: Fornitore di prova 002 · il …»', /Decise di recente · 2/.test(await testo(a, '#dec-recenti summary')) && /Hai scelto: Fornitore di prova 002 · (il |l')\d\d\/\d\d\/\d{4}/.test(await a.$eval('#dec-recenti', d => d.textContent)));
+    await vai(A, '#/decisioni', '.dec-numero');
+    await a.click('[data-numero="decise"]');
+    await a.waitForSelector('#dec-recenti');
+    registro.controlla('in «Decise di recente»: 2 righe, «Hai risposto: Fornitore di prova 002 · il GG/MM alle hh:mm»', await conta(a, '#dec-recenti .dec-riga') === 2 && /Hai risposto: Fornitore di prova 002 · (il |l')\d\d\/\d\d alle \d\d:\d\d/.test(await a.$eval('#dec-recenti', d => d.textContent)), await testo(a, '#dec-recenti'));
     await vai(A, '#/decisioni/storico', '#dec-storico-elenco');
     registro.controlla('lo storico ha le 3 decise (risposta, ritirata, nuova)', await conta(a, '#dec-storico-elenco .dec-riga') === 3 && /Ritirata dall'area/.test(await testo(a, '#dec-storico-elenco')));
 
@@ -312,7 +334,9 @@ module.exports = {
     registro.controlla('Bruno legge «Ha già risposto Anna: la tua risposta non è stata registrata.»', gia && /Ha già risposto Anna: la tua risposta non è stata registrata\./.test(await testo(b, '#dec-non-inviata')), await testo(b, '#dec-non-inviata'));
     registro.controlla('senza «Riprova»', await conta(b, '#dec-riprova-invio') === 0);
     registro.controlla('nella lista resta la risposta di Anna', finta.dati.find(x => x.ID === 2).Risposta === 'Sì, domani');
-    await vai(B, '#/decisioni', '#dec-recenti');
+    await vai(B, '#/decisioni', '.dec-numero');
+    await b.click('[data-numero="decise"]');
+    await b.waitForSelector('#dec-recenti');
     registro.controlla('per Bruno la riga è fra le decise: «Ha risposto Anna: Sì, domani · il …»', /Ha risposto Anna: Sì, domani · (il |l')/.test(await b.$eval('#dec-recenti', d => d.textContent)));
 
     // --- 6 Senza rete --------------------------------------------------------------------------

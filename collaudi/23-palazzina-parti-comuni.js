@@ -252,8 +252,8 @@ module.exports = {
         registro.controlla('l’unità sta nel gruppo «Lotto 4 · Piano terzo»', gruppo === 'Lotto 4 · Piano terzo', gruppo);
         const aiutoUnita = await pagina.$eval('#aiuto-unita', e => e.textContent.replace(/\s+/g, ' ').trim());
         registro.dice('aiuto sotto il menù', aiutoUnita);
-        registro.controlla('e a video si leggono il piano e il lotto ricavati', /Piano P3/.test(aiutoUnita) && /Lotto 4/.test(aiutoUnita),
-          'l’operatore non li ha scelti: vederli è il solo modo che ha di accorgersi se la mappa non torna');
+        registro.controlla('la riga «li ricava l’app» non c’è più (0.73.0, n. 65): piano e lotto si leggono dal gruppo', aiutoUnita === '' && /Lotto 4/.test(gruppo),
+          'il gruppo della voce dice già lotto e piano');
       },
     });
     await tabella(7, 'TN1 · Cantiere', {
@@ -776,6 +776,8 @@ module.exports = {
       await svuotaBozze();
       // Lo stesso blocco con «Tutti gli alloggi» e «Tutti i prospetti»: il lotto resta da scegliere.
       for (const [fase, campo] of [['FinituraAlloggi', 'unita'], ['FinituraFacciata', 'prospetto']]) {
+        // Dalla 0.73.0 (n. 40) tolta l'ultima foto in bozza cantiere e fase si svuotano: si ripartono.
+        await scegli('commessa', 'TN1');
         await scegli('fase', fase);
         await scegli(campo, 'Tutti');
         const t = await aggiungi();

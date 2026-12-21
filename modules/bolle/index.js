@@ -228,6 +228,8 @@ async function vista(el) {
   el.innerHTML = `
     <button id="bolle-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     ${bannerMock}
+    <!-- Dalla 0.73.0 (Designer, n. 71): per chi ha anche Magazzino la riga è la prima cosa della pagina. -->
+    ${conMagazzino() ? `<a class="riga-vai bolle-vai-magazzino bolle-vai-magazzino-testa" href="${ROTTA_MAGAZZINO}"><span class="riga-vai-segno" aria-hidden="true">&#128230;</span>Bolle arrivate in ufficio</a>` : ''}
     <section class="scheda">
       <div class="campo">
         <label for="cantiere">Cantiere</label>
@@ -272,7 +274,6 @@ async function vista(el) {
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
       <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
-        ${conMagazzino() ? `<a class="riga-vai bolle-vai-magazzino" href="${ROTTA_MAGAZZINO}"><span class="riga-vai-segno" aria-hidden="true">&#128230;</span>Bolle arrivate in ufficio</a>` : ''}
         <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
         <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
       </nav>

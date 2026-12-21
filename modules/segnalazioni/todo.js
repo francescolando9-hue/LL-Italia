@@ -90,8 +90,8 @@ export function previsioneTodo({ azione, commessa, destinatario, toccaA = '', sc
       nasce: false,
       caso: motivo === 'commessa_senza_piano' ? 'senza_piano' : 'fuori_elenco',
       frase: motivo === 'commessa_senza_piano'
-        ? `Nessun to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un piano dei lavori.`
-        : `Nessun to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un piano dei lavori.`,
+        ? `Nessun to do: ${etichettaCantiere(commessa) || commessa} non ha ancora un cronoprogramma.`
+        : `Nessun to do: ${etichettaCantiere(commessa) || commessa} non è fra i cantieri con un cronoprogramma.`,
     };
   }
   if (azione === 'passaggio' && destinatario === toccaA) {
@@ -119,7 +119,7 @@ export function rigaTodoDelPasso(nome, frase) {
 // riga in coda, la scheda e la conferma. I primi tre sono del telefono; gli
 // ultimi quattro dicono lo stato della riga `Task` letta dalla lista.
 export const FRASI_STATO_TODO = {
-  in_coda: 'In attesa di invio: parte con il passo.',
+  in_coda: 'In attesa di invio: parte con il passaggio.',
   invio: 'Invio in corso.',
   riprova: 'Non ancora inviato: riprova da sola.',
   inviato: 'Inviato: lo vedi creato qui alla prossima lettura.',
@@ -181,7 +181,7 @@ export function righeTodo(todo, puoCambiare) {
         <strong>To do per ${scappaHtml(nomeDa(t.assegnatario))}</strong>${perConto(t.titolo) ? ` per conto di ${scappaHtml(perConto(t.titolo))}, che non ha un indirizzo di posta` : ''} · ${scappaHtml(STATI[t.stato] || t.stato || 'stato non letto')}
         <br><span class="tenue">${scappaHtml(senzaPerConto(t.titolo))}</span>
         <br><span>Entro il: <span class="segn-todo-data">${t.scadenza ? scappaHtml(scadenzaLeggibile(t.scadenza)) : 'nessuna data'}</span></span>
-        ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')} Avvisa Francesco: il to do non è in Planner.</p>` : ''}
+        ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')} Avvisa Francesco Lando, ufficio: il to do non è in Planner.</p>` : ''}
         ${modificabile ? `
         <div class="segn-todo-entro">
           <input type="date" aria-label="Nuova data di Entro il" value="${scappaHtml(campoDaScadenza(t.scadenza))}" data-entro>

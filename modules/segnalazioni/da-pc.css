@@ -30,13 +30,15 @@
   }
   /* 0.63.1 (S1): a 1920 l'elenco è largo 410–460 e «＋ Nuova segnalazione» non ci
      stava accanto ai due filtri: usciva tagliato. Va a capo e prende la riga intera. */
-  .pc-testa-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-  .pc-testa-riga #nuova { flex: 1 0 auto; }
+  /* 0.73.0 (n. 78 e 25): «Tocca a te» e «Passate da te» in due colonne uguali, alti 56, 8 px fra loro; «Nuova segnalazione» sotto, a tutta larghezza. */
+  .pc-testa-riga { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+  .pc-testa-riga #nuova { grid-column: 1 / -1; order: 3; }
+  .pc-testa-riga:not(:has(.pc-passate)) .pc-tocca { grid-column: 1 / -1; }
   .pc-testa-riga .btn { width: auto; flex: none; font-size: 1rem; padding: 8px 14px; }
-  .pc-testa-riga .btn, .pc-testa-riga #nuova { margin: 0; }
+  .pc-testa-riga .btn, .pc-testa-riga #nuova, .pc-testa-riga.pc-testa-riga.pc-testa-riga > .btn + .btn { margin: 0; }
   /* «Tocca a te» è un filtro: un secondario alto 56, allineato a «Nuova segnalazione»;
      acceso (aria-pressed) ha il fondo tenue e il filo blu da 2 px. */
-  .pc-testa-riga .pc-tocca { width: auto; flex: none; min-height: 56px; font-size: 1.05rem; padding: 8px 14px; }
+  .pc-testa-riga .pc-tocca { width: auto; flex: none; min-height: 56px; height: 56px; font-size: 1.05rem; padding: 8px 14px; justify-content: space-between; }
   /* Spento: bordo da 2 px come i campi (C11). Acceso (S2, 0.62.0, come la scelta
      di V4): bordo 2 app-bordo-azione, fondo app-tenue, testo 600, la spunta di 20
      prima del testo e il contatore; niente blu pieno. */

@@ -47,7 +47,8 @@ export const FRASI = {
   fase_non_valida: 'Questa fase non è accettata per questa commessa.',
   codifica_non_accettata: 'Questa codifica non è accettata: ricontrolla la codifica.',
   commessa_non_valida: 'Commessa non valida.',
-  commessa_non_trovata: 'Commessa non trovata: controlla il codice.',
+  // Designer, 19/12/2026 (n. 55); chi tiene `gruppo.Commesse` è Francesco Lando (Fatture, 19/12/2026 19:04).
+  commessa_non_trovata: 'Non salvata. Commessa non presente nell\'elenco: avvisa Francesco Lando.',
   riga_non_valida: 'Questa riga non c\'è più: ricarica la fattura.',
   motivo_obbligatorio: 'Scrivi il motivo per cui non la autorizzi.',
   nota_obbligatoria: 'Scrivi una nota per il rinvio.',

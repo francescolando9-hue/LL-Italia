@@ -459,7 +459,7 @@ export function vistaEmessi(el, ancora, parametri) {
         </div>
         ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
         ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
-        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === tutti.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(tutti.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
+        ${sal.length && dati.troncato ? '<div class="sal-piede sal-piede-libero">Sono i più recenti: gli altri non si mostrano.</div>' : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);

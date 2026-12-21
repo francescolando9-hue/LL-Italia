@@ -20,7 +20,8 @@ export const TESTI_CORREZIONI = {
   // i campi si vedono da soli (Designer, 19/12/2026 17:04, correzione 4; n. 76 dei ritocchi).
   // Dalla 0.72.0 Scala, Piano e Alloggio prendono il posto di «Posizione» (Designer, 19/12/2026).
   colonne: ['N.', 'Voce del fornitore', 'Scala', 'Piano', 'Alloggio', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
-  corretta: 'corretta',
+  // La correzione è una pillola dopo il nome, bordo neutro (Designer, 19/12/2026, n. 76).
+  corretta: 'Corretta',
   tolta: 'tolta da questo SAL',
   divisa: 'divisa',
   aggiunta: 'aggiunta',
@@ -82,7 +83,9 @@ export function numeroDa(testo) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
-const numeroIt = (v, max = 3) => (ok(v) ? v.toLocaleString('it-IT', { maximumFractionDigits: max }) : '');
+const numeroIt = (v, max = 3, min = 0) => (ok(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: min, maximumFractionDigits: max }) : '');
+// Il prezzo ha sempre due decimali, come l'importo accanto («13,50»): Designer, 19/12/2026, n. 76.
+const cifreDi = campo => (campo === 'prezzo' ? [4, 2] : [3, 0]);
 
 // Le righe che la tabella mostra: tutte, salvo quelle divise (al loro posto le parti).
 export const righeInTabella = righe => (righe || []).filter(r => !(r.daPagare && r.daPagare.divisa));
@@ -126,8 +129,8 @@ function cellaCodice(r, campo, valore, attiva) {
   return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
-  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
-  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
+  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, ...cifreDi(campo)) || '—')}</span>`;
+  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, ...cifreDi(campo)))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
 }
 
 function segni(r) {
@@ -186,7 +189,7 @@ export function tabellaCorrezioni(dati, {
         ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
-      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}${!quieta && salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
+      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}</td>
       ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
       <td class="sal-tc-codifica${qui ? '' : ' sal-tc-percorso'}" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${qui
     ? `<div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}`

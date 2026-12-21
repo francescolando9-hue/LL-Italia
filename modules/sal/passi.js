@@ -61,6 +61,8 @@ export const TESTI_PASSI = {
   approva: importo => `Approva · ${importo}`,
   rivedi: 'Rivedi le righe',
   controllaInvia: 'Controlla e invia',
+  // SAL senza indirizzo: non c'è un invio da controllare (Designer, 19/12/2026, n. 63).
+  apriSal: 'Apri il SAL',
   scegliCantiere: 'Scegli il cantiere',
   apriDecisione: 'Apri la decisione',
   // Quando tocca ad altri: la parola o l'ora.
@@ -83,7 +85,8 @@ export const TESTI_PASSI = {
   mancaIndirizzo: 'Manca l\'indirizzo email del fornitore',
   // Dove si aggiunge: Francesco, 11/12/2026 13:4x («La lista Fornitori su
   // sharepoint ha una colonna apposita delle email»). Nessuna persona nominata.
-  mancaIndirizzoDove: () => 'Manca l\'indirizzo email del fornitore. Si aggiunge nella colonna delle email della lista Fornitori su SharePoint.',
+  // Dal 19/12/2026 (Designer, n. 63): la frase dice chi e dove. Chi tiene la colonna non è nel codice: «l'ufficio».
+  mancaIndirizzoDove: () => 'Manca l\'indirizzo email del fornitore: lo aggiunge l\'ufficio, nella lista Fornitori.',
   inviatoIl: (giorno, ora) => `Inviato il ${giorno} alle ${ora}`,
   inviatoSenzaData: 'Inviato, data non registrata',
 };
@@ -336,7 +339,7 @@ export function passoDi(c, {
       // Fornitori su SharePoint), sta nel riquadro «Invio» della pagina.
       case 'senza_indirizzo': return v({
         dove: 'dafare', passo: 4, parola: T.passo(4, T.senzaIndirizzo), tocca: T.te, attenzione: true, mancaIndirizzo: true,
-        azione: { testo: T.controllaInvia, fa: 'scheda' },
+        azione: { testo: T.apriSal, fa: 'scheda' },
       });
       case 'senza_pdf': return v({
         dove: 'dafare', passo: 4, parola: T.passo(4, T.senzaPdf), tocca: T.giro, attesa: T.pdfColGiro,

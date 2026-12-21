@@ -30,6 +30,9 @@ module.exports = {
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const { contesto, pagina, errori } = await nuovoTelefono(browser, { timezoneId: 'Europe/Rome' });
+    // Dalla 0.73.0 (n. 64) nome del file, peso e motivo tecnico stanno in «Per l'ufficio», che vede solo chi
+    // amministra: questo collaudo legge quelle righe, quindi il telefono di prova amministra.
+    await contesto.addInitScript(() => { localStorage.setItem('llitalia.accesso', JSON.stringify({ amministra: true })); });
     await configura(pagina, app.indirizzo, {
       foto: { endpoint: flow.endpoint('foto'), token: 'LLI-FOTO', conservaUltime: 10, limiteMB: 20 },
     });

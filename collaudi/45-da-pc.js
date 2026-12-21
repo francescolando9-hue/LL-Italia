@@ -345,9 +345,10 @@ module.exports = {
         const prima = await q.evaluate(() => {
           const t = document.querySelector('#pc-tocca').getBoundingClientRect();
           const n = document.querySelector('#nuova').getBoundingClientRect();
-          return { h: Math.round(t.height), dall: Math.abs(t.top - n.top), dalB: Math.abs(t.bottom - n.bottom), premuto: document.querySelector('#pc-tocca').getAttribute('aria-pressed') };
+          return { h: Math.round(t.height), sotto: Math.round(n.top - t.bottom), premuto: document.querySelector('#pc-tocca').getAttribute('aria-pressed') };
         });
-        registro.controlla('1: «Tocca a te» alto 56 e allineato a «Nuova segnalazione» (stesso bordo alto e basso)', prima.h >= 56 && prima.dall <= 1 && prima.dalB <= 1 && prima.premuto === 'false', JSON.stringify(prima));
+        // 0.73.0 (n. 78): «Nuova segnalazione» sta sotto, a tutta larghezza; «Tocca a te» alto 56 sopra di lei.
+        registro.controlla('1: «Tocca a te» alto 56, sopra «Nuova segnalazione» a tutta larghezza', prima.h === 56 && prima.sotto >= 0 && prima.premuto === 'false', JSON.stringify(prima));
         const misura = () => q.evaluate(() => {
           const b = document.querySelector('#pc-tocca');
           const s = getComputedStyle(b);

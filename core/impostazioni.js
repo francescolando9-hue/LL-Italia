@@ -163,6 +163,8 @@ function campoNome() {
 // un riquadro sotto il nome e il modulo decide se disegnarci qualcosa (lo Stato
 // fatture: «Telefoni abilitati», solo per Francesco). Come `inCima` in home.
 export function vistaImpostazioniApp(el, moduli = []) {
+  // Da 1328 px le schede stanno in due colonne (core/guscio.css, «Due colonne di riquadri da PC»).
+  el.classList.add('imp-colonne');
   el.innerHTML = `
     <section class="scheda">
       <h2>Impostazioni app</h2>
@@ -182,7 +184,7 @@ export function vistaImpostazioniApp(el, moduli = []) {
     ${moduli.filter(m => typeof m.inImpostazioni === 'function').map(m => `<div class="in-impostazioni" data-modulo="${scappaHtml(m.id)}"></div>`).join('')}
     ${linkCompleto(moduli).link ? `<section class="scheda" id="configura-altro">
       <h2>Configura un altro telefono</h2>
-      <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme Bolle, Foto cantiere e Segnalazioni. Chi ha già l'app configurata non deve usarlo.</p>
+      <p class="tenue">Fai inquadrare un codice QR al telefono nuovo: si configurano insieme ${elencoModuli(linkCompleto(moduli).presenti.map(m => m.configurazione.etichetta))}. Chi ha già l'app configurata non deve usarlo.</p>
       <a class="btn btn-secondario" id="qr-completo" href="#/condividi-tutto">Mostra il codice QR</a>
     </section>` : ''}
     <a class="collegamento" href="#/informazioni">Informazioni sull'app</a>
@@ -216,6 +218,12 @@ export function vistaImpostazioniApp(el, moduli = []) {
     const riquadro = el.querySelector(`.in-impostazioni[data-modulo="${modulo.id}"]`);
     Promise.resolve().then(() => modulo.inImpostazioni(riquadro)).catch(() => { riquadro.innerHTML = ''; });
   }
+}
+
+// «Bolle, Foto cantiere e Segnalazioni»: l'elenco a parole, solo i moduli della persona (n. 72).
+function elencoModuli(nomi) {
+  const n = nomi.map(scappaHtml);
+  return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
 }
 
 export function scappaHtml(testo) {

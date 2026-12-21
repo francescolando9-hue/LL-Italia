@@ -27,6 +27,7 @@
 import { scappaHtml } from './impostazioni.js';
 import { daPc } from './schermo.js';
 import { riquadroGiriHome } from './giri.js';
+import { numeroLetto, EVENTO_NUMERI } from './barra-moduli.js';
 
 // --- Le zone dei moduli (dalla 0.63.0) ----------------------------------------------
 // Francesco, 09/12/2026: «un riepilogo della mia situazione».
@@ -275,6 +276,9 @@ function vistaHomeAree(el, inCima) {
     if (serveNiente && !niente.innerHTML) niente.innerHTML = riquadroNienteToccaATe();
     if (!serveNiente && niente.innerHTML) niente.innerHTML = '';
     casa.classList.toggle('senza-niente', risposto && !qualcosa && !serveNiente);
+    // Con una scheda sola (o nessuna) la Home resta una colonna al centro, come prima delle due
+    // colonne da PC (Designer, 19/12/2026, «Due colonne di riquadri da PC»).
+    casa.classList.toggle('una-sola', el.querySelectorAll('.area-scheda:not([hidden])').length <= 1);
   };
   const chiamate = [];
   for (const riquadro of riquadri) {
@@ -298,21 +302,37 @@ export function vistaHome(el, tuttiIModuli) {
     // Lo stato dei giri non è un modulo (core/giri.js), ma alla Home si
     // presenta come un modulo che disegna nell'area «Giri», per chi amministra.
     const inCima = [...moduli.filter(m => typeof m.inCima === 'function'), riquadroGiriHome];
-    el.classList.add('vista-larga', 'vista-scorre');
+    el.classList.add('vista-larga', 'vista-scorre', 'vista-home');
     vistaHomeAree(el, inCima);
     return;
   }
   // Al telefono (dalla 0.66.5, Francesco, 15/12/2026): solo le tessere dei
   // moduli, come prima della 0.65.0 ma senza «Tocca a te» in cima.
+  // Dalla 0.73.0 (Francesco, 19/12/2026): ogni tessera porta il pallino col numero che il
+  // modulo ha nella barra del PC, a destra prima della freccia; senza niente da fare, niente
+  // pallino. I numeri sono quelli che la barra ha già letto: la Home non chiede altro al server.
+  el.classList.remove('vista-home');
+  const pallino = n => (n > 0 ? `<span class="tessera-numero" aria-label="${n} che toccano a te">${n}</span>` : '');
   const tessere = moduli.map(modulo => `
-    <a class="tessera" href="#/${modulo.id}">
+    <a class="tessera" href="#/${modulo.id}" data-modulo="${scappaHtml(modulo.id)}">
       <span class="icona" aria-hidden="true">${modulo.icona}</span>
       <span>
         <span class="nome">${scappaHtml(modulo.titolo)}</span>
       </span>
+      ${pallino(numeroLetto(modulo.id))}
     </a>
   `).join('');
   el.innerHTML = `
     <h2 class="home-telefono-titolo">Moduli</h2>
     <nav class="griglia-moduli">${tessere}</nav>`;
+  const aggiorna = () => {
+    if (!el.isConnected || !el.querySelector('.griglia-moduli')) { window.removeEventListener(EVENTO_NUMERI, aggiorna); return; }
+    for (const t of el.querySelectorAll('.tessera[data-modulo]')) {
+      const n = numeroLetto(t.dataset.modulo);
+      const vecchio = t.querySelector('.tessera-numero');
+      if (vecchio) vecchio.remove();
+      if (n > 0) t.insertAdjacentHTML('beforeend', pallino(n));
+    }
+  };
+  window.addEventListener(EVENTO_NUMERI, aggiorna);
 }

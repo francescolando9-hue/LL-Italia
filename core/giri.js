@@ -134,7 +134,9 @@ export function corsaInParole(g, adesso) {
   const due = x => String(x).padStart(2, '0');
   const ultima = Number.isNaN(d.getTime()) ? 'Ultima corsa non indicata'
     : `Ultima corsa il ${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
-  return `${[ultima, nomePc(g.pc), ogniQuanto(cadenzaDi(g), g.orario), parolaStato(g, adesso)].join(' · ')}.`;
+  // «PC non indicato» non si scrive mai (Designer, 19/12/2026, n. 43): se il PC non è noto, non c'è niente.
+  const pc = nomePc(g.pc) === SENZA_PC ? '' : nomePc(g.pc);
+  return `${[ultima, pc, ogniQuanto(cadenzaDi(g), g.orario), parolaStato(g, adesso)].filter(Boolean).join(' · ')}.`;
 }
 
 const pluraleGiri = n => (n === 1 ? '1 giro' : `${n} giri`);
@@ -145,54 +147,57 @@ export function riassuntoGiri(giri, adesso) {
   return `${pluraleGiri(giri.length)} · ${k} ${k === 1 ? 'chiede' : 'chiedono'} attenzione`;
 }
 
-function rigaGiro(g, adesso, { conPc = false } = {}) {
+// Dalla 0.73.0 (Designer, 19/12/2026, n. 70 e 43): in Home ogni giro è UNA riga alta 56 —
+// quadrato d'esito, nome (16 semibold), esito a destra e › —; la riga di un giro che non va
+// ha il ✕ e l'esito in app-errore. Cadenza, ultima corsa, PC (se è noto), la causa e cosa fare
+// stanno nella scheda che si apre al tocco, una volta sola.
+function rigaGiro(g, adesso) {
   const s = statoAVideo(g, adesso);
   const st = STATI_GIRO[s];
-  const sotto = [conPc ? nomePc(g.pc) : '', ogniQuanto(cadenzaDi(g), g.orario)].filter(Boolean).join(' · ');
-  let ultima = '';
-  if (g.inizio) ultima = s === 'nonPartito' ? `ultima corsa ${quando(g.inizio, adesso)}` : quando(g.inizio, adesso);
+  const guasto = chiedeAttenzione(g, adesso);
   // Dalla 0.65.1 (Designer, 10/12/2026 19:15, punto 7: «o tutte le righe si
   // aprono, o nessuna») ogni riga si apre con ›. Una vista della storia del
   // giro non c'è (la funzione `giri` dà solo l'ultima corsa): la riga si apre
   // sul dettaglio dell'ultima corsa (giorno e ora, PC, cadenza, esito) e, se
   // ci sono, sul riepilogo e sul «Da fare» scritti dal giro.
+  // La causa e cosa fare, UNA volta sola: se il motivo ripete il riepilogo o il «Da fare»
+  // del giro, quelli non si ripetono.
+  const causa = guasto ? motivo(g, adesso) : '';
   const note = [
-    g.riepilogo ? `<p class="gir-nota">${scappaHtml(g.riepilogo)}</p>` : '',
-    g.daFare ? `<p class="gir-nota gir-dafare"><strong>Da fare:</strong> ${scappaHtml(g.daFare)}</p>` : '',
+    g.riepilogo && g.riepilogo !== causa ? `<p class="gir-nota">${scappaHtml(g.riepilogo)}</p>` : '',
+    g.daFare && g.daFare !== causa ? `<p class="gir-nota gir-dafare"><strong>Da fare:</strong> ${scappaHtml(g.daFare)}</p>` : '',
   ].join('');
-  const dettaglio = `<p class="gir-nota gir-corsa">${scappaHtml(corsaInParole(g, adesso))}</p>${note || '<p class="gir-nota">Il giro non ha lasciato note.</p>'}`;
+  const dettaglio = `<p class="gir-nota gir-corsa">${scappaHtml(corsaInParole(g, adesso))}</p>${causa ? `<p class="gir-motivo">${scappaHtml(causa)}</p>` : ''}${note || (causa ? '' : '<p class="gir-nota">Il giro non ha lasciato note.</p>')}`;
   const testa = `
           <span class="gir-segno ${st.classe}" aria-hidden="true">${st.segno}</span>
           <span class="rie-corpo">
             <span class="rie-titolo">${scappaHtml(g.giro)}</span>
-            <span class="rie-sotto tenue">${scappaHtml(sotto)}</span>
           </span>
-          <span class="gir-esito">${scappaHtml(parolaStato(g, adesso))}</span>
-          <span class="gir-ultima">${scappaHtml(ultima)}</span>`;
-  const conMotivo = conPc && chiedeAttenzione(g, adesso)
-    ? `<p class="gir-motivo">${scappaHtml(motivo(g, adesso))}</p>` : '';
+          <span class="gir-esito">${scappaHtml(parolaStato(g, adesso))}</span>`;
   const corpo = `<details class="gir-voce"><summary class="rie-riga gir-riga rie-${st.livello}" data-stato="${s}">${testa}
           <span class="rie-freccia gir-apri" aria-hidden="true">›</span></summary><div class="gir-dettaglio">${dettaglio}</div></details>`;
-  return `<li class="gir-elemento">${corpo}${conMotivo}</li>`;
+  return `<li class="gir-elemento">${corpo}</li>`;
 }
 
 function parteGiri({ id, titolo, numero, righe, adesso, conPc = false }) {
+  // Un gruppo senza titolo (il PC non è noto e non c'è altro gruppo): niente testata.
+  const testa = titolo ? `<h3 class="gir-parte-testa">${scappaHtml(titolo)} <span class="rie-punto">·</span> <span class="rie-conta">${numero}</span></h3>` : '';
   if (righe.length === 0) {
     // Un PC i cui giri chiedono tutti attenzione: il gruppo c'è, col numero,
     // ma senza righe (stanno già in testa).
-    if (!numero || conPc) return '';
+    if (!numero || conPc || !titolo) return '';
     return `
       <div class="gir-parte" id="${id}">
-        <h3 class="gir-parte-testa">${scappaHtml(titolo)} <span class="rie-punto">·</span> <span class="rie-conta">${numero}</span></h3>
+        ${testa}
       </div>`;
   }
   const visibili = righe.slice(0, RIGHE_GIRI);
   const resto = righe.slice(RIGHE_GIRI);
   return `
       <div class="gir-parte" id="${id}">
-        <h3 class="gir-parte-testa">${scappaHtml(titolo)} <span class="rie-punto">·</span> <span class="rie-conta">${numero}</span></h3>
-        <ul class="rie-elenco">${visibili.map(g => rigaGiro(g, adesso, { conPc })).join('')}</ul>
-        ${resto.length > 0 ? `<details class="gir-altri"><summary><span>${resto.length === 1 ? 'Un altro giro' : `Altri ${resto.length} giri`}</span><span class="rie-freccia" aria-hidden="true">›</span></summary><ul class="rie-elenco">${resto.map(g => rigaGiro(g, adesso, { conPc })).join('')}</ul></details>` : ''}
+        ${testa}
+        <ul class="rie-elenco">${visibili.map(g => rigaGiro(g, adesso)).join('')}</ul>
+        ${resto.length > 0 ? `<details class="gir-altri"><summary><span>${resto.length === 1 ? 'Un altro giro' : `Altri ${resto.length} giri`}</span><span class="rie-freccia" aria-hidden="true">›</span></summary><ul class="rie-elenco">${resto.map(g => rigaGiro(g, adesso)).join('')}</ul></details>` : ''}
       </div>`;
 }
 
@@ -218,8 +223,11 @@ export function riquadroGiri(dati, adessoDato) {
     const tutti = giri.filter(g => nomePc(g.pc) === pc);
     // Chi chiede attenzione sta già in testa: qui conta, ma non si ripete.
     const righe = tutti.filter(g => !attenzione.includes(g)).sort((a, b) => gravita(a) - gravita(b) || perNome(a, b));
+    // «PC non indicato» non si scrive: il gruppo dei giri senza PC non ha titolo se è l'unico,
+    // «Altri giri» se ce ne sono altri.
+    const titolo = pc !== SENZA_PC ? pc : (pcs.length > 1 ? 'Altri giri' : '');
     return parteGiri({
-      id: `giri-pc-${i}`, titolo: pc, numero: tutti.length, righe, adesso,
+      id: `giri-pc-${i}`, titolo, numero: tutti.length, righe, adesso,
     });
   }).join('');
   return `

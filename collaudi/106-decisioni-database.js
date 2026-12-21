@@ -57,8 +57,10 @@ module.exports = {
     registro.controlla('dopo 5 s un UPDATE solo', scritture() === 1, String(scritture()));
     const r9 = db.dati.find(x => x.ID === 9);
     registro.controlla('nel database: Risposta, Scelta 2, da Anna, con IdEvento e l\'ora', r9.Stato === 'Risposta' && r9.Scelta === 2 && r9.RispostoDaId === 'anna-prova' && /^[0-9a-f-]{36}$/.test(r9.IdEvento || '') && r9.RispostoIl instanceof Date, JSON.stringify({ ...r9, Contesto: undefined }));
-    await vai(A, '#/decisioni', '#dec-recenti');
-    registro.controlla('la 9 è fra le «Decise di recente · 2»', /Decise di recente · 2/.test(await testo(a, '#dec-recenti summary')), await testo(a, '#dec-recenti summary'));
+    await vai(A, '#/decisioni', '.dec-numero');
+    await a.click('[data-numero="decise"]');
+    await a.waitForSelector('#dec-recenti');
+    registro.controlla('la 9 è fra le «Decise di recente»: 2 righe', await a.$$eval('#dec-recenti .dec-riga', x => x.length) === 2 && /Hai risposto: /.test(await testo(a, '#dec-recenti')), await testo(a, '#dec-recenti'));
 
     // --- 3 Decisione in comune --------------------------------------------------------------------
     registro.titolo('3 Decisione in comune: la prima risposta chiude, anche nel database');

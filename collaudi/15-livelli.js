@@ -661,8 +661,9 @@ module.exports = {
     await pagina.selectOption('#unita', '1B');
     const aiutoUnita = await pagina.$eval('#aiuto-unita', e => e.textContent.replace(/\s+/g, ' ').trim());
     registro.dice('aiuto sotto il menù', aiutoUnita);
-    registro.controlla('a video si legge il piano ricavato', /P1\b/.test(aiutoUnita),
-      'l’operatore non l’ha scelto: vederlo è il solo modo che ha di accorgersi se non torna');
+    // Dalla 0.73.0 (n. 65) la riga «lo ricava l'app» non c'è più: il piano si legge dal gruppo del menù.
+    const gruppo1B = await pagina.$eval('#unita option[value="1B"]', o => o.parentElement.label);
+    registro.controlla('la riga «lo ricava l’app» non c’è più e il piano si legge dal gruppo della voce', aiutoUnita === '' && /P1\b|primo|Piano 1/i.test(gruppo1B), `aiuto: «${aiutoUnita}» · gruppo: ${gruppo1B}`);
 
     // La prova sul caso che può fallire: `10A` su SNZ2.2. Un «primo carattere»
     // lo manderebbe a P1.

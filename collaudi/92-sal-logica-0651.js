@@ -262,8 +262,12 @@ module.exports = {
     await vai(f, scheda(CHIAVE_LAMBDA), '#sal-righe-elenco');
     const avvisoLambda = spazi(await testo(f, '#sal-testata-diversa'));
     // Dalla 0.65.1 (seconda parte) l'avviso è giallo (importi.js, schizzo del Designer).
-    registro.controlla('Lambda (testata 1.000 / 980 €, righe 3.535 / 3.455 €): avviso giallo con i quattro numeri',
-      /La testata non coincide con le righe\./.test(avvisoLambda) && /1\.000,00/.test(avvisoLambda) && /3\.535,00/.test(avvisoLambda) && /980,00/.test(avvisoLambda) && /3\.455,00/.test(avvisoLambda)
+    // Dal n. 76 (0.72.3) la fascia gialla porta solo il confronto del fornitore (1.000 / 3.535); quello del giro (980 / 3.455) sta in «Per l'ufficio».
+    // Chiuso, il riquadro non dà innerText: si legge textContent.
+    const puff = spazi(await f.$eval('#sal-per-ufficio', x => x.textContent).catch(() => ''));
+    registro.controlla('Lambda (testata 1.000 / 980 €, righe 3.535 / 3.455 €): fascia gialla coi due numeri del fornitore, il giro in «Per l\'ufficio»',
+      /La testata non coincide con le righe\./.test(avvisoLambda) && /1\.000,00/.test(avvisoLambda) && /3\.535,00/.test(avvisoLambda) && !/980,00|3\.455,00/.test(avvisoLambda)
+      && /980,00/.test(puff) && /3\.455,00/.test(puff)
       && await f.$eval('#sal-testata-diversa', x => x.classList.contains('avviso-attenzione')).catch(() => false), avvisoLambda);
 
     // --- 5 I pulsanti dicono quanto si paga ----------------------------------------------------

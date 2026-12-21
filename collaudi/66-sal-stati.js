@@ -165,7 +165,7 @@ module.exports = {
     const bz = await pillolaApp(CHIAVE_BOZZA);
     registro.controlla('la bozza pronta, tutte verdi: «Da approvare»', bz && bz.t === 'Da approvare' && bz.app === 'da-approvare', JSON.stringify(bz));
     const em = await pillolaApp(finteMod.CHIAVE_EMESSO);
-    registro.controlla('l\'Emesso: «Approvato», in verde', em && em.t === 'Approvato' && em.app === 'approvato' && /sal-c-verde/.test(em.c), JSON.stringify(em));
+    registro.controlla('l\'Emesso: «✓ Emesso» (un nome solo, n. 62 dei ritocchi), in verde', em && em.t.replace(/\s+/g, ' ') === '✓ Emesso' && em.app === 'approvato' && /sal-c-verde/.test(em.c), JSON.stringify(em));
     const s = await pillolaApp(CHIAVE_SOSPESO);
     const m = await f.$eval(`tr[data-chiave="${CHIAVE_SOSPESO}"] [data-motivo]`, x => ({ t: x.innerText.trim(), title: x.title })).catch(() => null);
     registro.controlla('il Sospeso: «Serve una tua verifica», col motivo in parole e il testo del giro nel title',
@@ -227,10 +227,10 @@ module.exports = {
     const T = await dispositivo('T', 'Amministratore di prova', { opzioni: TELEFONO });
     // Dalla 0.65.1 (seconda parte) #/sal è «Da fare»: le pillole stanno nello Storico.
     await vai(T, '#/sal/storico', '#sal-lista .sal-voce');
-    const parole = await T.pagina.$$eval('#sal-lista [data-stato]', x => x.map(p => p.innerText.trim()));
-    registro.controlla('«Nuovo», «Serve una tua verifica», «Da approvare», «Approvato»; il superato no',
+    const parole = await T.pagina.$$eval('#sal-lista [data-stato]', x => x.map(p => p.innerText.replace(/\s+/g, ' ').trim()));
+    registro.controlla('«Nuovo», «Serve una tua verifica», «Da approvare», «Approvato», «✓ Emesso»; il superato no',
       ['Nuovo', 'Serve una tua verifica', 'Da approvare', 'Approvato'].every(p => parole.includes(p)) && !parole.includes('Superato da uno più nuovo')
-      && parole.every(p => ['Nuovo', 'Serve una tua verifica', 'Da approvare', 'Approvato'].includes(p)), parole.join(' | '));
+      && parole.every(p => ['Nuovo', 'Serve una tua verifica', 'Da approvare', 'Approvato', '✓ Emesso'].includes(p)), parole.join(' | '));
 
     registro.titolo('Console');
     registro.controlla('registro delle funzioni vuoto', registroFunzioni.length === 0, registroFunzioni.join(' | '));

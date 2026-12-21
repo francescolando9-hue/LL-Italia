@@ -274,13 +274,15 @@ details.scheda[open] summary { margin-bottom: 8px; }
    (tel 12 16), alte almeno 72 con due righe di testo. Titolo 17/600 su una riga,
    sotto il luogo e da chi 15 app-testo-2; la nota esce (H3, S1). */
 .segn-tocca .segn-riga { min-height: 72px; padding: 12px 16px; gap: 12px; }
-.segn-tocca .segn-titolo { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; }
+.segn-tocca .segn-titolo { display: block; overflow-wrap: anywhere; white-space: normal; font-size: 17px; }
 /* Dalla 0.66.7 (ritocco 1 del Designer, 16/12/2026) la seconda riga non finisce
    coi puntini: «· intervento previsto il …» è un pezzo solo e, se non ci sta,
    va a capo intero nella riga sotto (come la fase nel Magazzino). Il titolo
    resta su una riga. */
 .segn-tocca .segn-meta { font-size: 15px; color: var(--app-testo-2); }
 .segn-data-prevista { white-space: nowrap; }
+/* Dalla 0.73.0 (ritocchi della terza prova, n. 25 e 78): ogni parte della seconda riga porta il suo «·» e non si spezza. Se non ci sta, va a capo intera col separatore all'inizio: mai un «·» in fondo a una riga. */
+.segn-parte { white-space: nowrap; }
 .segn-tocca .segn-nota { display: none; }
 .segn-tocca .segn-riga-dati { gap: 6px 12px; }
 /* H5: la barra d'urgenza di 4 a filo del bordo sinistro, da 12 sopra a 12

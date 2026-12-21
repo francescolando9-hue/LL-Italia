@@ -20,6 +20,7 @@
 // chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
 import { scappaHtml } from '../../core/impostazioni.js';
 import { pillolaStato } from './stati.js';
+import { timestampDispositivo } from '../../core/orario.js';
 
 const e = scappaHtml;
 export const SENZA_FORNITORE = 'Fornitore non indicato';
@@ -64,12 +65,17 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   for (const c of carichi) {
     const b = blocco(c.fornitore);
     const k = `${chiaveTesto(c.articolo)}|${chiaveTesto(c.unita)}`;
-    if (!b.materiali.has(k)) b.materiali.set(k, { articolo: String(c.articolo || '').trim(), unita: c.unita || '', quantita: null, righe: 0, ultimo: '', daConfermare: 0 });
+    if (!b.materiali.has(k)) b.materiali.set(k, { articolo: String(c.articolo || '').trim(), unita: c.unita || '', quantita: null, righe: 0, ultimo: '', daConfermare: 0, quantitaDaConfermare: 0 });
     const m = b.materiali.get(k);
     if (typeof c.quantita === 'number' && Number.isFinite(c.quantita)) m.quantita = (m.quantita || 0) + c.quantita;
     m.righe += 1;
     if ((c.arrivato || '') > m.ultimo) m.ultimo = c.arrivato;
-    if (c.daConfermare) m.daConfermare += 1;
+    // «Da confermare» è la FASE (StatoAttribuzione = Proposto), non la quantità: il materiale è
+    // arrivato ed è già contato in «Arrivato» (Magazzino, 19/12/2026). Si dice quanto è con fase proposta.
+    if (c.daConfermare) {
+      m.daConfermare += 1;
+      if (typeof c.quantita === 'number' && Number.isFinite(c.quantita)) m.quantitaDaConfermare += c.quantita;
+    }
     // La bolla: per chiave della foto, o almeno per numero.
     const kb = c.idClient ? `id:${c.idClient}` : (c.bolla ? `n:${c.bolla}` : '');
     if (kb) {
@@ -184,28 +190,48 @@ function sommario(b) {
   return parti.join(' · ') || 'Niente di arrivato e nessun ordine aperto';
 }
 
+// «40 con fase da confermare»: la quantità arrivata la cui fase è solo proposta dal giro.
+function fraseFaseDaConfermare(m) {
+  return m.quantitaDaConfermare > 0 ? `${numero(m.quantitaDaConfermare)} con fase da confermare` : 'fase da confermare';
+}
+
 function materiali(b, pc) {
   if (b.materiali.length === 0) return '<p class="mg-pf-niente">Ancora niente di arrivato da questo fornitore.</p>';
-  const conferma = m => (m.daConfermare ? ' <span class="mg-da-confermare">da confermare</span>' : '');
+  const conferma = m => (m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : '');
   if (pc) {
     return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
       <tbody>${b.materiali.map(m => `<tr data-materiale="${e(m.articolo)}"><td><b>${e(m.articolo || '—')}</b>${conferma(m)}</td>
         <td class="mg-num mg-q">${e(numero(m.quantita))}</td><td class="mg-sec">${e(m.unita)}</td><td>${e(dataIt(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
   }
   return `<div class="mg-righe">${b.materiali.map(m => `<div class="mg-riga mg-pf-riga" data-materiale="${e(m.articolo)}"><span class="mg-corpo-riga"><span class="mg-tit">${e(m.articolo || '—')}</span>
-    <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? '<span class="mg-da-confermare">da confermare</span>' : ''}</span>
+    <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span>
     <b class="mg-q">${e(numero(m.quantita))} ${e(m.unita)}</b></div>`).join('')}</div>`;
+}
+
+// Consegnato oltre l'ordinato: pillola «Oltre l'ordinato» accanto ad «Arrivato», come «In ritardo» (Designer, 20/12/2026, n. 35):
+// di solito è la bolla di un altro ordine agganciata male, e va guardata.
+function eccessoRiga(r) {
+  return typeof r.ordinata === 'number' && r.arrivata > r.ordinata
+    ? ' <span class="mg-in-ritardo mg-eccesso">Oltre l’ordinato</span>' : '';
 }
 
 function righeOrdine(o, pc) {
   if (o.righe.length === 0) return '<p class="mg-pf-niente">Quest\'ordine non ha righe.</p>';
   if (pc) {
     return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Manca</th><th scope="col">Unità</th></tr></thead>
-      <tbody>${o.righe.map(r => `<tr><td>${e(r.articolo || '—')}</td><td class="mg-num">${e(numero(r.ordinata))}</td><td class="mg-num">${e(numero(r.arrivata))}</td>
+      <tbody>${o.righe.map(r => `<tr><td>${e(r.articolo || '—')}</td><td class="mg-num">${e(numero(r.ordinata))}</td><td class="mg-num">${e(numero(r.arrivata))}${eccessoRiga(r)}</td>
         <td class="mg-num">${r.manca > 0 ? `<b>${e(numero(r.manca))}</b>` : `<span class="mg-sec">${e(numero(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody></table>`;
   }
   return o.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · manca <b>${e(numero(r.manca))}</b>` : ''}</span></div>`).join('');
+    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · manca <b>${e(numero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
+}
+
+// In ritardo dal giorno dopo la consegna prevista, se manca ancora qualcosa (Designer, n. 71 e 10).
+// Se arriva tutto, la pillola sparisce. `oggi` si può passare per i collaudi.
+export function inRitardo(o, oggi = timestampDispositivo().slice(0, 10)) {
+  return /^\d{4}-\d{2}-\d{2}/.test(String(o.consegnaPrevista || ''))
+    && o.consegnaPrevista.slice(0, 10) < oggi
+    && o.righe.some(r => typeof r.manca === 'number' && r.manca > 0);
 }
 
 function ordini(b, pc) {
@@ -219,7 +245,7 @@ function ordini(b, pc) {
   return gruppi.map(g => `<div class="mg-gruppo-testa mg-pf-settimana" data-settimana="${e(g.settimana)}">${e(etichettaSettimana(g.settimana))}</div>
     ${g.ordini.map(o => `<div class="mg-pf-ordine" data-ordine="${o.id}">
       <div class="mg-pf-ordine-testa"><span class="mg-tit">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''}</span>
-        <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}</span></div>
+        <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}${inRitardo(o) ? ' <span class="mg-in-ritardo">In ritardo</span>' : ''}</span></div>
       <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
 }
 

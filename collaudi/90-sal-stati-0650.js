@@ -198,12 +198,12 @@ module.exports = {
       ['BozzaPronta con gialle da decidere (Iota)', CHIAVE_IOTA, 'Serve una tua verifica', 'verifica'],
       ['BozzaPronta tutte verdi (Epsilon)', CHIAVE_BOZZA, 'Da approvare', 'da-approvare'],
       ['Validato (Kappa)', CHIAVE_KAPPA, 'Approvato', 'approvato'],
-      ['Emesso', CHIAVE_EMESSO, 'Approvato', 'approvato'],
+      ['Emesso', CHIAVE_EMESSO, '✓ Emesso', 'approvato'],
       ['Sospeso', CHIAVE_SOSPESO, 'Serve una tua verifica', 'verifica'],
     ];
     for (const [nome, chiave, parole, idStato] of attese) {
       const p = await pillola(chiave);
-      registro.controlla(`${nome}: «${parole}»`, Boolean(p) && p.t === parole && p.app === idStato, JSON.stringify(p));
+      registro.controlla(`${nome}: «${parole}»`, Boolean(p) && p.t.replace(/\s+/g, ' ') === parole && p.app === idStato, JSON.stringify(p));
     }
     registro.controlla('nessuna pillola «Validato» accanto ad «Approvato»', (await conta(f, '[data-pillola="validato"]')) === 0);
     // L'avviso «da guardare» non c'è più (0.65.1, seconda parte): lo stesso

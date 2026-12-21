@@ -1166,17 +1166,10 @@ export function sincronizzaLivelli(radice, codiceCommessa, scappaHtml, prefisso 
   // Il piano derivato si scrive a video: l'operatore non l'ha scelto, e vedere
   // che l'app l'ha ricavato è il solo modo che ha di accorgersi se la mappa
   // dice una cosa diversa da quella che ha in mente. Lo stesso per il lotto.
+  // Dalla 0.73.0 (Designer, n. 65): la riga «Piano P1 (Piano primo): lo ricava l'app dall'unità»
+  // non si scrive più: la voce del menù dice già il piano. L'elemento resta (vuoto) come contratto.
   const aiutoUnita = radice.querySelector(`#aiuto-${prefisso}unita`);
-  if (aiutoUnita) {
-    const finali = livelliRichiesti(codiceCommessa, fase, { unita: unitaScelta, piano: pianoScelto });
-    const piano = finali.pianoDerivato && scelte.unita ? pianoDiUnita(codiceCommessa, scelte.unita) : '';
-    const nome = piano ? (pianiDi(codiceCommessa).find(p => p.codice === piano) || {}).etichetta : '';
-    const scala = finali.scalaDerivata && scelte.unita ? scalaDiUnita(codiceCommessa, scelte.unita) : '';
-    aiutoUnita.textContent = piano
-      ? `Piano ${piano}${nome ? ` (${nome})` : ''}${scala ? ` e ${etichettaScala(scala)}` : ''}: ${
-        scala ? 'li ricava l’app dall’unità, non c’è da sceglierli' : 'lo ricava l’app dall’unità, non c’è da sceglierlo'}.`
-      : '';
-  }
+  if (aiutoUnita) aiutoUnita.textContent = '';
 
   // Marcatore di sincronia: dice per quale coppia commessa/fase i menù sono
   // stati costruiti. Serve alle diagnosi — e ai collaudi, che altrimenti

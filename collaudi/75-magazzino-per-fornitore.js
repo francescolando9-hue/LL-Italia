@@ -184,7 +184,7 @@ module.exports = {
     await apri(f, 'Alfa Laterizi srl');
     const materiali = await f.$$eval(`${blocco('Alfa Laterizi srl')} tr[data-materiale]`, x => x.map(r => [...r.cells].map(c => c.innerText.trim()).join(' | ')));
     registro.dice('materiali di Alfa', materiali.join(' / '));
-    registro.controlla('«Blocchi cellulari 30 cm» 12 m², ultimo arrivo 08/12/2026, da confermare', /^Blocchi cellulari 30 cm\s*da confermare \| 12 \| m² \| 08\/12\/2026$/.test(materiali[0] || ''), materiali[0]);
+    registro.controlla('«Blocchi cellulari 30 cm» 12 m², ultimo arrivo 08/12/2026, 5 con fase da confermare (0.73.0, n. 35)', /^Blocchi cellulari 30 cm\s*5 con fase da confermare \| 12 \| m² \| 08\/12\/2026$/.test(materiali[0] || ''), materiali[0]);
     registro.controlla('«Cavo unipolare 2,5 mm²» 25 m', /^Cavo unipolare 2,5 mm² \| 25 \| m \| /.test(materiali[1] || '') && materiali.length === 2, materiali.join(' / '));
     const settimaneAlfa = await parole(f, `${blocco('Alfa Laterizi srl')} .mg-pf-settimana`);
     registro.controlla('l\'ordine sta nella «Settimana dal 07/12 al 13/12»', settimaneAlfa.join('|') === 'Settimana dal 07/12 al 13/12', settimaneAlfa.join('|'));

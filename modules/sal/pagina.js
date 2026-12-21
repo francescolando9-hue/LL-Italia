@@ -43,7 +43,7 @@ import {
 } from './stati.js';
 import {
   TESTI_IMPORTI, euroImporto, importoDichiarato, importoRiferimento, haRiferimento, decisioneDi, totaleDelSal, contaDecisioni,
-  avvisoTestata, laTuaDecisione,
+  avvisoTestata, confrontoTestata, rigaChiedePaghi, perUfficioSal, laTuaDecisione,
 } from './importi.js';
 import { avvisoTestaContributo, bloccoContributoRiga, pillolaContributo } from './contributo.js';
 import {
@@ -187,6 +187,9 @@ export function conteggioDallaScheda(dati) {
  * motivoInParole, PAROLE_ESITO, avvisoErrore, invalidaConta, idPer, risposto,
  * persona, resoconto.
  */
+// Ogni quanto si rilegge lo stato di un SAL in attesa del giro (n. 62).
+export const SECONDI_RILETTURA = 30;
+
 export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams()) {
   const pc = a.pc;
   const chiesto = n => (parametri && parametri.get ? parametri.get(n) : null);
@@ -553,10 +556,12 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${avvisoBozza(q)}
       ${avvisoTestata(c, dati.righe)}
       ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
+      ${rigaChiedePaghi(dati.righe, totale, Boolean(confrontoTestata(c, dati.righe).dichiarato))}
       <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec" id="sal-totale-nome">${e(etichetta)}</span>
         <b class="sal-totale-cifra" id="sal-da-pagare">${e(euroPasso(conPdf ? q.x.importo : totale))}</b></div>
         <span class="sal-sec sal-totale-sotto" id="sal-totale-sotto">${e(sottoTotale)}</span></div>
-      ${partito}</section>`;
+      ${partito}
+      ${perUfficioSal(c, dati.righe)}</section>`;
     // Decisione 2 del Designer (11/12/2026 12:15): «Girato a» e «Gira a…» solo ai
     // passi 1 e 2; «Emesso: SAL n. …» solo da partito; «Righe nel registro» sempre.
     const destra = `${pc ? invioHtml(q) : ''}${pc ? colonnaPdf() : ''}
@@ -868,6 +873,18 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     });
   };
 
+  // Dopo l'invio la pagina si aggiorna da sola (Designer, 19/12/2026, n. 62): al passo 4 con la mail
+  // programmata («Parte entro un quarto d'ora») si rilegge lo stato ogni 30 secondi e quando la pagina
+  // torna in primo piano; quando il giro ha preso l'invio, al posto della frase c'è «✓ Inviato il …».
+  const aspettaInvio = () => {
+    if (!dati) return false;
+    const q = passoQui();
+    return q.passo === 4 && Boolean(q.p.invio) && q.p.invio.caso === 'aperta';
+  };
+  const rileggi = () => { if (ancora() && !document.hidden && aspettaInvio()) carica(); };
+  const giro = setInterval(() => { if (!ancora()) clearInterval(giro); else rileggi(); }, SECONDI_RILETTURA * 1000);
+  const tornato = () => { if (!ancora()) document.removeEventListener('visibilitychange', tornato); else rileggi(); };
+  document.addEventListener('visibilitychange', tornato);
+
   carica();
 }
-

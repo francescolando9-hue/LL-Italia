@@ -174,6 +174,9 @@ module.exports = {
     const vai = async (p, hash, sel) => {
       await p.goto(`${app.indirizzo}/index.html${hash}`);
       await p.reload();
+      await p.waitForSelector(sel, { timeout: 20000, state: 'attached' });
+      // Dai ritocchi della terza prova (n. 80) «Documenti del SAL» è chiuso al telefono: lo si apre, come farebbe chi guarda.
+      await p.evaluate(() => document.querySelectorAll('details#sal-documenti').forEach(d => { d.open = true; }));
       await p.waitForSelector(sel, { timeout: 20000 });
       await p.waitForTimeout(500);
     };

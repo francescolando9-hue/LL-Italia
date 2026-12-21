@@ -50,8 +50,8 @@ export const RIFIUTI_DEFINITIVI = {
   // passo che non c'è. Il secondo lo dicono le funzioni (un cantiere senza
   // piano in Planner): il telefono non lo manda, ma un elemento rimasto in
   // coda o un elenco cambiato sul server possono arrivarci.
-  todo_passo_rifiutato: 'To do non creato: il passo non è stato accettato.',
-  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.',
+  todo_passo_rifiutato: 'To do non creato: il passaggio non è stato accettato.',
+  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.',
   // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
   todo_riunione: 'To do non creato: tocca alla Riunione, che non riceve to do.',
   // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
@@ -233,7 +233,7 @@ async function leggiEsito(risposta) {
 // la foto arriverebbe prima del passo, e se il passo venisse poi rifiutato
 // («già chiusa») la foto resterebbe attaccata a una segnalazione a cui non
 // appartiene. Un passo che non c'è più nella coda è arrivato ed è stato potato.
-export const MESSAGGIO_ATTESA_PASSO = 'Aspetta il suo passo, che non è ancora arrivato: parte subito dopo.';
+export const MESSAGGIO_ATTESA_PASSO = 'Aspetta il suo passaggio, che non è ancora arrivato: parte subito dopo.';
 
 // Dalla 0.48.0 vale anche per il to do, che si scarta con OGNI passo rifiutato:
 // un passaggio rifiutato non entra nella storia, e il to do non avrebbe numero.
@@ -305,7 +305,7 @@ async function inviaSingola(record) {
     return { rifiutato: 'segnalazione_tolta' };
   }
   if (risposta.status === 409 && esito === 'passo_non_arrivato') {
-    throw new Error('Il passo del to do non è ancora nella storia della segnalazione: si riprova da solo.');
+    throw new Error('Il passaggio del to do non è ancora nella storia della segnalazione: si riprova da solo.');
   }
   if (!risposta.ok) throw new Error(fraseRispostaNonOk(risposta.status, esito));
   let id = null;

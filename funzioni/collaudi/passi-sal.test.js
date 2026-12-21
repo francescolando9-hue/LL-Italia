@@ -146,10 +146,10 @@ test('passo 4: invio programmato, senza indirizzo, partito', () => {
   assert.deepEqual([prog.dove, prog.passo, prog.attesa, prog.tocca], ['dafare', 4, 'Parte domani alle 7', TESTI_PASSI.giroDelle7]);
   const senza = passoDi(c, { ...sv, emessi: emesso({ a: '' }) });
   // Niente «Aggiungi l'indirizzo» (Designer, 11/12/2026 12:15, punto 5): la
-  // parola del passo in attenzione e «Controlla e invia».
+  // parola del passo in attenzione e «Apri il SAL» (ritocco n. 63: senza indirizzo non c'è un invio da controllare).
   assert.deepEqual([senza.dove, senza.passo, senza.parola, senza.attenzione, senza.azione.testo, senza.azione.fa, senza.toccaATe, senza.avviso],
-    ['dafare', 4, '4 · Invia: manca l\'indirizzo', true, 'Controlla e invia', 'scheda', true, '']);
-  assert.equal(TESTI_PASSI.mancaIndirizzoDove(), 'Manca l\'indirizzo email del fornitore. Si aggiunge nella colonna delle email della lista Fornitori su SharePoint.');
+    ['dafare', 4, '4 · Invia: manca l\'indirizzo', true, 'Apri il SAL', 'scheda', true, '']);
+  assert.equal(TESTI_PASSI.mancaIndirizzoDove(), 'Manca l\'indirizzo email del fornitore: lo aggiunge l\'ufficio, nella lista Fornitori.');
   const pronto = passoDi(c, { ...sv, emessi: emesso({ a: 'ufficio@prova.invalid' }) });
   assert.deepEqual([pronto.passo, pronto.azione.testo], [4, 'Controlla e invia']);
   const partito = passoDi(c, { ...sv, emessi: emesso({ a: 'ufficio@prova.invalid', esito: 'Inviato', inviatoIl: '2026-12-11T09:30:00Z' }) });

@@ -33,6 +33,10 @@ const RILETTURA_INVITO_MS = 10000;
 // Testi proposti qui e mandati al Designer (non nel suo passaggio).
 const FRASE_QR_ALTROVE = 'Il QR si vede solo nella finestra che ha creato l\'invito.';
 const FRASE_COPIA_NO = 'Copia non riuscita: fai inquadrare il QR.';
+const DURATA_INVITO_MS = 15 * 60 * 1000;
+// «[Nome], ecco l'invito all'app LL Italia. Aprilo dal telefono entro le [hh:mm] di oggi: [link]» (n. 69).
+// Per una persona il nome è il primo; per un uso condiviso, la firma intera.
+const messaggioInvito = (p, inv, link) => `${p.tipo === 'servizio' ? p.firma : String(p.nome || p.firma).split(' ')[0]}, ecco l'invito all'app LL Italia. Aprilo dal telefono entro le ${ora(new Date(inv.scade))} di oggi: ${link}`;
 
 // Nomi a video, nell'ordine del Designer.
 export const ETICHETTE_MODULI = { bolle: 'Bolle', foto: 'Foto cantiere', segnalazioni: 'Segnalazioni', 'stato-fatture': 'Stato fatture', 'validazione-fatture': 'Validazione fatture', magazzino: 'Magazzino', sal: 'SAL', decisioni: 'Decisioni', 'giro-fatture': 'Giro fatture', 'da-pagare': 'Da pagare' };
@@ -222,7 +226,7 @@ const opzioniPersona = persone => `<option value="" selected>Scegli…</option>$
 // senza registrazione. Bolle e Foto si contano dalla 0.58.0.»).
 export const FRASE_NESSUNO_FUORI = 'Nessuno usa l\'app senza registrazione.';
 export const FRASE_INVII_COSA = '«Invii» conta le bolle, le foto e le operazioni sulle segnalazioni (apertura, passaggio, chiusura, cambio di data) mandate da un dispositivo non registrato con quel nome. Il numero può risultare più basso del vero.';
-export const FRASE_INVITO_SE_SCADE = 'Se scade prima di essere usato, riapri questa pagina e tocca «Invita un dispositivo» per farne uno nuovo.';
+export const FRASE_INVITO_SE_SCADE = 'Se scade prima di essere usato, riapri questa pagina e tocca «Crea l\'invito» per farne uno nuovo.';
 // Chi non si conta: l'app vecchia e i telefoni che non conoscono l'indirizzo
 // delle funzioni (configurati con le sole bolle o foto) vanno diretti ai flow.
 // Sta dentro la conferma dell'interruttore, in una riga, e non sotto la tabella
@@ -459,13 +463,34 @@ export async function vistaGestione(el) {
   function riquadroInvito(p, inv) {
     const segreto = segretoDi(inv.id);
     const link = segreto ? linkInvito(segreto, p.firma) : '';
+    // Riaprendo la persona il link non si recupera (resta così per sicurezza, n. 22): al posto del QR
+    // si dice quando è nato e quando scade, e se ne crea uno nuovo (annulla il vecchio). L'invito dura
+    // SCADENZA_INVITO_MS (15 minuti, funzioni/src/accesso.js): l'ora di creazione è la scadenza meno quelli.
+    const creato = ora(new Date(new Date(inv.scade).getTime() - DURATA_INVITO_MS));
+    if (!link) {
+      return `<div class="g-invito" data-invito="${h(inv.id)}">
+      <h3>Invito per ${h(p.firma)}</h3>
+      <p class="tenue g-invito-scade" id="g-invito-creato">${h(`Invito creato alle ${creato} · scade alle ${ora(new Date(inv.scade))}`)}</p>
+      <div class="gruppo-pulsanti g-comandi">
+        <button class="btn btn-secondario btn-riga" type="button" data-invita="${h(p.id)}">Crea un nuovo invito</button>
+        <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
+      </div>
+      <div class="g-esito-riga"></div>
+    </div>`;
+    }
+    const messaggio = messaggioInvito(p, inv, link);
     return `<div class="g-invito" data-invito="${h(inv.id)}">
       <h3>Invito per ${h(p.firma)}</h3>
-      ${link ? `<div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>` : `<p class="tenue" id="g-qr-altrove">${h(FRASE_QR_ALTROVE)}</p>`}
+      <div class="qr-invito" data-qr-invito="${h(inv.id)}" role="img" aria-label="Codice QR dell'invito"></div>
       <p class="tenue g-invito-scade">${h(`${scadeAlle(inv.scade).replace(/^s/, 'S')} · si usa una volta`)}</p>
+      <div class="g-messaggio" id="g-messaggio">
+        <h4>Messaggio da mandare</h4>
+        <p class="g-messaggio-testo" id="g-messaggio-testo">${h(messaggio)}</p>
+      </div>
       <p class="tenue g-invito-se-scade">${h(FRASE_INVITO_SE_SCADE)}</p>
       <div class="gruppo-pulsanti g-comandi">
-        ${link ? '<button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>' : ''}
+        <button class="btn btn-secondario btn-riga g-copia-messaggio" type="button" data-copia-messaggio>Copia il messaggio</button>
+        <button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>
         <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
       </div>
       <div class="g-esito-riga"></div>
@@ -475,7 +500,9 @@ export async function vistaGestione(el) {
     const inv = pagina.dati.inviti.find(i => i.idPersona === p.id);
     if (inv) return riquadroInvito(p, inv);
     if (!p.attiva) return '';
-    return `<div class="g-invita-riga"><button class="btn btn-secondario btn-riga" type="button" data-invita="${h(p.id)}">Invita un dispositivo</button><div class="g-esito-riga"></div></div>`;
+    // Senza moduli non si invita (n. 69): il pulsante è spento e lo dice dentro.
+    const senzaModuli = Object.keys(livelliDi(p)).length === 0;
+    return `<div class="g-invita-riga"><button class="btn btn-secondario btn-riga" type="button" data-invita="${h(p.id)}"${senzaModuli ? ' disabled' : ''}>${senzaModuli ? 'Scegli prima i moduli' : 'Crea l\'invito'}</button><div class="g-esito-riga"></div></div>`;
   }
 
   // --- Da assegnare (c'è solo finché ne resta uno)
@@ -700,6 +727,30 @@ export async function vistaGestione(el) {
     }
   }
 
+  // «✓ Salvato» + «Annulla» accanto al modulo appena tolto, per 5 secondi: Annulla riscrive i livelli di prima.
+  const ANNULLA_MODULO_MS = 5000;
+  function mostraAnnullaModulo(p, modulo, livelliPrima) {
+    const riga = el.querySelector(`.g-persona[data-persona="${CSS.escape(p.id)}"] [data-riga="moduli-${CSS.escape(modulo)}"]`);
+    if (!riga) return;
+    const s = riga.querySelector('.g-salvato');
+    s.classList.remove('nascosto');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-secondario btn-riga g-annulla-modulo';
+    b.dataset.annullaModulo = modulo;
+    b.textContent = 'Annulla';
+    s.after(b);
+    const togli = () => { if (s.isConnected) s.classList.add('nascosto'); b.remove(); };
+    const t = setTimeout(togli, ANNULLA_MODULO_MS);
+    b.onclick = async () => {
+      clearTimeout(t);
+      b.disabled = true;
+      const ok = await salvaPersona(p, { livelli: livelliPrima }, riga);
+      if (ok) ridisegnaPersona(p, `moduli-${modulo}`);
+      else togli();
+    };
+  }
+
   async function letto(testo) {
     const m = new RegExp(`^(?:${PREFISSO_QR}|${PREFISSO_QR_STATO_FATTURE}):([A-Za-z0-9_-]{43}):([${ALFABETO_CODICE}]{6})$`).exec(String(testo).trim());
     const dove = el.querySelector('#g-esito-qr');
@@ -749,7 +800,7 @@ export async function vistaGestione(el) {
     // Invita un dispositivo
     for (const b of el.querySelectorAll('[data-invita]')) {
       b.onclick = async () => {
-        const riga = b.closest('.g-invita-riga');
+        const riga = b.closest('.g-invita-riga') || b.closest('.g-invito');
         const p = personaDi(b.dataset.invita);
         b.disabled = true;
         esitoSotto(riga, '');
@@ -781,6 +832,21 @@ export async function vistaGestione(el) {
         }
         b.textContent = '✓ Copiato';
         setTimeout(() => { if (b.isConnected) b.textContent = 'Copia il link'; }, SALVATO_MS);
+      };
+    }
+    // Copia il messaggio: stesso «✓ Copiato» per 3 secondi.
+    for (const b of el.querySelectorAll('[data-copia-messaggio]')) {
+      b.onclick = async () => {
+        const box = b.closest('.g-invito');
+        esitoSotto(box, '');
+        try {
+          await navigator.clipboard.writeText(box.querySelector('#g-messaggio-testo').textContent);
+        } catch {
+          esitoSotto(box, FRASE_COPIA_NO);
+          return;
+        }
+        b.textContent = '✓ Copiato';
+        setTimeout(() => { if (b.isConnected) b.textContent = 'Copia il messaggio'; }, SALVATO_MS);
       };
     }
     // Annulla l'invito: un tocco (dal riquadro della persona o da «Inviti aperti»).
@@ -924,7 +990,13 @@ export async function vistaGestione(el) {
     }
     // Persone: aprire (PC: la colonna di destra; telefono: la scheda)
     for (const v of el.querySelectorAll('button[data-apri]')) {
-      v.onclick = () => { pagina.aperta = v.dataset.apri; disegna(); };
+      v.onclick = () => {
+        pagina.aperta = v.dataset.apri;
+        disegna();
+        // La scheda si apre in testa, non in fondo (n. 69): la colonna di destra torna in cima.
+        const scheda = el.querySelector('#g-persona-aperta');
+        if (scheda) scheda.scrollIntoView({ block: 'start' });
+      };
     }
     for (const det of el.querySelectorAll('details[data-apri]')) {
       det.ontoggle = () => {
@@ -950,6 +1022,7 @@ export async function vistaGestione(el) {
         esitoSotto(riga, '');
         const k = c.dataset.chiave;
         let modifiche;
+        const livelliPrima = { ...livelliDi(p) };
         if (c.dataset.gruppo === 'moduli') {
           const livelli = { ...livelliDi(p) };
           if (c.checked) livelli[k] = livelliModulo(k)[0]; else delete livelli[k];
@@ -962,7 +1035,11 @@ export async function vistaGestione(el) {
         c.disabled = true;
         const ok = await salvaPersona(p, modifiche, riga, c);
         c.disabled = false;
-        if (ok) ridisegnaPersona(p, `${c.dataset.gruppo}-${k}`);
+        if (ok && c.dataset.gruppo === 'moduli' && !c.checked) {
+          // Una spunta che TOGLIE un modulo: «✓ Salvato» e «Annulla» per 5 secondi (n. 34).
+          ridisegnaPersona(p);
+          mostraAnnullaModulo(p, k, livelliPrima);
+        } else if (ok) ridisegnaPersona(p, `${c.dataset.gruppo}-${k}`);
       };
     }
     for (const b of el.querySelectorAll('.g-persona [data-livello]')) {

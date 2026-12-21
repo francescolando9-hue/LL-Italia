@@ -68,6 +68,9 @@ const GIORNO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: 
 const GIORNO_MESE = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' });
 export const dataIt = iso => (Number.isFinite(Date.parse(iso)) ? GIORNO.format(new Date(iso)) : '');
 const giornoMese = iso => (Number.isFinite(Date.parse(iso)) ? GIORNO_MESE.format(new Date(iso)) : '');
+const ORA_MINUTI = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false });
+// «il 19/12 alle 13:10» (0.73.0, n. 67: «Hai risposto: [opzione] · il 19/12 alle 13:10»).
+export const dataOra = iso => (Number.isFinite(Date.parse(iso)) ? `${conData('il', giornoMese(iso))} alle ${ORA_MINUTI.format(new Date(iso))}` : '');
 // I giorni di attesa come in Home: «da oggi», «da ieri», «da 3 giorni» (R4).
 export const attesaIn = giorni => fraseGiorni(giorni);
 // La scadenza al posto dei giorni: «entro il 12/12», «entro l'11/12», «scaduta l'08/12».
@@ -94,6 +97,17 @@ export function rigaChiusa(v) {
   if (r.mia) return `Hai scelto: ${scelta} · ${conData('il', dataIt(r.il))}`;
   const chi = String(r.da || '').split(/\s+/)[0] || 'un\'altra persona';
   return `Ha risposto ${chi}: ${scelta} · ${conData('il', dataIt(r.il))}`;
+}
+
+// La riga di una decisione fra «Decise di recente» (0.73.0, n. 67): chi ha risposto, cosa, quando.
+export function rigaRecente(v) {
+  if (v.stato === 'Ritirata') return `Ritirata dall'area · ${dataOra(v.chiusaIl)}`;
+  const r = v.risposta || {};
+  const scelta = r.testo || '—';
+  const quando = dataOra(r.il);
+  if (r.mia) return `Hai risposto: ${scelta}${quando ? ` · ${quando}` : ''}`;
+  const chi = String(r.da || '').split(/\s+/)[0] || 'un\'altra persona';
+  return `Ha risposto ${chi}: ${scelta}${quando ? ` · ${quando}` : ''}`;
 }
 
 // --- La risposta in attesa dei 5 secondi ------------------------------------------------
@@ -226,9 +240,11 @@ function vista(el, sotto, parametri) {
   elenco(el, ancora, p);
 }
 
-// Riquadro numerico (Designer §2 e §6).
-function numeri(n) {
-  const cella = (etichetta, valore, id) => `<div class="dec-numero" data-numero="${id}"><span class="dec-numero-etichetta">${e(etichetta)}</span><span class="dec-numero-valore">${valore}</span></div>`;
+// Le tre celle in testa sono filtri (Designer, 19/12/2026, n. 67; «numeri che filtrano»):
+// al tocco l'elenco sotto mostra quelle decisioni. La scelta ha il fondo app-tenue e il
+// filetto di 2 px app-bordo-azione.
+function numeri(n, scelta) {
+  const cella = (etichetta, valore, id) => `<button type="button" class="dec-numero" data-numero="${id}" aria-pressed="${scelta === id}"><span class="dec-numero-etichetta">${e(etichetta)}</span><span class="dec-numero-valore">${valore}</span></button>`;
   return `<div class="dec-numeri" role="group" aria-label="Numeri delle decisioni">
     ${cella('Da prendere', n.daPrendere, 'da-prendere')}${cella('In scadenza', n.inScadenza, 'in-scadenza')}${cella('Decise di recente', n.deciseSettimana, 'decise')}</div>`;
 }
@@ -248,11 +264,11 @@ function riga(v, ora = Date.now()) {
   </a></li>`;
 }
 
-function rigaDecisa(v) {
+function rigaDecisa(v, recente = false) {
   return `<li><a class="dec-riga dec-riga-decisa" href="${ROTTA}/scheda?id=${v.id}" data-id="${v.id}">
     <span class="dec-riga-testa"><span class="dec-area">${e(testaDi(v))}</span></span>
     <span class="dec-domanda">${e(v.domanda)}</span>
-    <span class="dec-esito-chiuso" data-esito="${e(v.stato)}">${e(rigaChiusa(v))}</span>
+    <span class="dec-esito-chiuso" data-esito="${e(v.stato)}">${e(recente ? rigaRecente(v) : rigaChiusa(v))}</span>
   </a></li>`;
 }
 
@@ -262,6 +278,8 @@ function elenco(el, ancora, parametri) {
   const corpo = el.querySelector('#dec-corpo');
   let dati = null;
   let erroreLettura = null;
+  // Quale cella è scelta (0.73.0, n. 67): resta scelta quando l'elenco si ridisegna.
+  let cella = 'da-prendere';
   const disegna = () => {
     if (!ancora()) return;
     if (erroreLettura && !dati) {
@@ -272,35 +290,43 @@ function elenco(el, ancora, parametri) {
       return;
     }
     if (!dati) return;
-    const d = conAttesa(dati);
-    const aree = [...new Set(d.aperte.map(v => v.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-    const area = aree.includes(filtroArea) ? filtroArea : '';
-    const aperte = d.aperte.filter(v => !area || v.area === area);
+    // Una decisione passa fra le decise solo quando la risposta è salvata, cioè dopo i
+    // 5 secondi dell'«Annulla» (0.73.0, n. 67): prima resta da prendere.
+    const d = dati;
     const ora = Date.now();
+    const inScadenza = v => v.scadenza && Date.parse(v.scadenza) - ora <= 2 * 86400000;
+    // Le schede d'area contano solo le decisioni della cella scelta; un'area a 0 non si
+    // mostra, e se l'area scelta non c'è più si torna su «Tutte» (verde del Designer, 21/12).
+    const dellaCella = cella === 'in-scadenza' ? d.aperte.filter(inScadenza) : d.aperte;
+    const aree = [...new Set(dellaCella.map(v => v.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+    const area = aree.includes(filtroArea) ? filtroArea : '';
+    const aperte = dellaCella.filter(v => !area || v.area === area);
     const recenti = d.decise.filter(v => {
       const t = Date.parse(v.chiusaIl);
       return Number.isFinite(t) && ora - t <= GIORNI_RECENTI * 86400000;
     });
     const numeriOra = {
       daPrendere: d.aperte.length,
-      inScadenza: d.aperte.filter(v => v.scadenza && Date.parse(v.scadenza) - ora <= 2 * 86400000).length,
+      inScadenza: d.aperte.filter(inScadenza).length,
       deciseSettimana: recenti.length,
     };
     const errore = avvisoNonInviata();
     const schede = aree.length > 1 ? `<div class="dec-aree" role="group" aria-label="Filtro per area">
-        <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${d.aperte.length}</span></button>
-        ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${d.aperte.filter(v => v.area === a).length}</span></button>`).join('')}
+        <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${dellaCella.length}</span></button>
+        ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${dellaCella.filter(v => v.area === a).length}</span></button>`).join('')}
       </div>` : '';
     corpo.innerHTML = `
       ${errore}
-      ${numeri(numeriOra)}
-      ${schede}
-      ${aperte.length
-    ? `<ul class="dec-elenco" id="dec-aperte">${aperte.map(v => riga(v, ora)).join('')}</ul>`
-    : `<p class="dec-vuoto" id="dec-vuoto">${e(TESTI.vuoto)}</p>`}
-      ${recenti.length ? `<details class="dec-gruppo" id="dec-recenti"><summary>Decise di recente · ${recenti.length}</summary>
-        <ul class="dec-elenco">${recenti.map(rigaDecisa).join('')}</ul></details>` : ''}
-      ${d.decise.length ? `<p class="dec-piede"><a href="${ROTTA}/storico" id="dec-storico">Vedi le risposte date</a></p>` : ''}`;
+      ${numeri(numeriOra, cella)}
+      ${cella === 'decise' ? '' : schede}
+      ${cella === 'decise'
+    ? (recenti.length
+      ? `<ul class="dec-elenco" id="dec-recenti">${recenti.map(v => rigaDecisa(v, true)).join('')}</ul>`
+      : '<p class="dec-vuoto" id="dec-vuoto">Nessuna decisione presa di recente.</p>')
+    : (aperte.length
+      ? `<ul class="dec-elenco" id="dec-aperte">${aperte.map(v => riga(v, ora)).join('')}</ul>`
+      : `<p class="dec-vuoto" id="dec-vuoto">${e(cella === 'in-scadenza' ? 'Niente in scadenza.' : TESTI.vuoto)}</p>`)}`;
+    corpo.querySelectorAll('.dec-numero').forEach(b => b.addEventListener('click', () => { cella = b.dataset.numero; disegna(); }));
     corpo.querySelectorAll('.dec-area-scheda').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.area;
       naviga(a ? `${ROTTA}?area=${encodeURIComponent(a)}` : ROTTA, true);
@@ -492,7 +518,8 @@ async function inCima(el, { pc = false } = {}) {
   if (!pc || !visibile()) { el.innerHTML = ''; return false; }
   let d;
   try {
-    d = conAttesa(await leggi(false));
+    // Niente conAttesa: in Home la decisione resta «da prendere» fino ai 5 secondi dell'Annulla.
+    d = await leggi(false);
   } catch {
     el.innerHTML = '';
     return true;

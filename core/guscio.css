@@ -315,9 +315,13 @@
 .gir-parte-testa { padding: 14px 20px 10px; border-bottom: 1px solid var(--app-divisorio); }
 .gir-elemento { list-style: none; }
 .gir-riga {
-  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto 16px; gap: 4px 16px;
-  align-items: center; min-height: 64px; cursor: default;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 16px; gap: 4px 16px;
+  align-items: center; min-height: 56px; padding-top: 0; padding-bottom: 0; cursor: default;
 }
+.gir-riga .gir-apri { line-height: 1; }
+.gir-riga .rie-titolo { font-size: 16px; font-weight: 600; }
+/* Il giro che non va (0.73.0, n. 70): ✕ app-errore, e a destra l'esito in app-errore. */
+.gir-riga[data-stato="errore"] .gir-esito, .gir-riga[data-stato="nonPartito"] .gir-esito { color: var(--app-errore); }
 details.gir-voce > summary { cursor: pointer; list-style: none; }
 details.gir-voce > summary::-webkit-details-marker { display: none; }
 details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
@@ -333,10 +337,9 @@ details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
 .gir-errore { background: var(--app-errore); color: var(--app-bianco); }
 :root[data-tema="scuro"] .gir-bene, :root[data-tema="scuro"] .gir-errore { color: #000000; }
 .gir-esito { font-size: 15px; font-weight: 600; white-space: nowrap; }
-.gir-ultima { font-size: 15px; color: var(--app-testo-2); white-space: nowrap; text-align: right; }
 .gir-riga .rie-titolo { white-space: normal; }
 .gir-motivo {
-  margin: 0 20px 12px 56px; padding: 8px 12px; border-radius: 6px;
+  margin: 0 0 8px; padding: 8px 12px; border-radius: 6px;
   background: var(--app-errore-fondo); color: var(--app-errore-testo); font-size: 15px;
 }
 .gir-dettaglio { padding: 0 20px 12px 56px; }
@@ -354,13 +357,51 @@ details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
 @media (max-width: 599px) {
   .area-testa { padding: 10px 16px; }
   .area-scheda .rie-testa, .area-scheda .segn-tocca-testa, .gir-parte-testa { padding: 12px 16px 8px; }
-  .gir-riga { grid-template-columns: 20px minmax(0, 1fr) 16px; padding: 12px 16px; }
-  .gir-riga .gir-segno { grid-row: 1 / span 2; align-self: start; margin-top: 2px; }
-  .gir-riga .gir-esito, .gir-riga .gir-ultima { grid-column: 2; text-align: left; white-space: normal; }
-  .gir-riga .gir-esito { grid-row: 2; }
-  .gir-riga .gir-ultima { grid-row: 3; }
-  .gir-riga .gir-apri { grid-column: 3; grid-row: 1; }
-  .gir-motivo { margin: 0 16px 12px 52px; }
+  .gir-riga { padding: 8px 16px; }
   .gir-dettaglio { padding: 0 16px 12px 52px; }
   .area-scheda .rie-riga, .area-scheda .segn-aperte-riga, .rie-tutte, .gir-piede, .gir-altri > summary { padding-left: 16px; padding-right: 16px; }
+}
+
+/* --- Due colonne di riquadri da PC (dalla 0.73.0; Designer, 19/12/2026, «Due colonne di
+   riquadri da PC»; Francesco, 19/12/2026: «su pc dobbiamo svilupparci in larghezza perchè ci
+   stanno tranquillamente due colonne affiancate di riquadri»).
+   Da 1328 px di finestra (barra 216 + margine 24 + 520 + 24 + 520 + margine 24) le pagine
+   fatte di riquadri hanno due colonne uguali da 520 a 704 px, spazio di 24 px, al centro;
+   ordine di lettura per righe (il primo a sinistra, il secondo a destra, il terzo sotto il
+   primo); ogni riquadro ha la sua altezza e non si stira; l'ultimo dispari resta a sinistra;
+   mai una terza colonna. Sotto 1328 una colonna come prima, nello stesso ordine. Con un
+   riquadro solo resta una colonna da 704 al centro. ---------------------------------------- */
+@media (min-width: 1328px) {
+  .guscio .vista.vista-home, .guscio .vista.imp-colonne { max-width: none; padding-left: 24px; padding-right: 24px; }
+  .home-aree {
+    display: grid; grid-template-columns: repeat(2, minmax(520px, 704px)); gap: 24px;
+    justify-content: center; align-items: start; max-width: none; margin: 0;
+  }
+  .home-aree.una-sola { grid-template-columns: minmax(520px, 704px); }
+  .home-aree > .area-scheda { margin: 0; }
+  /* I riquadri senza area, «Niente tocca a te» e «Scegli un modulo» stanno su tutta la riga,
+     alti come il loro contenuto e larghi come una colonna sola, al centro. */
+  .home-aree > .home-fuori-area, .home-aree > .home-niente, .home-aree > .home-pc-vuota {
+    grid-column: 1 / -1; width: 100%; max-width: 704px; justify-self: center;
+  }
+  .home-aree > .home-fuori-area:empty, .home-aree > .home-niente:empty { display: none; }
+
+  /* Impostazioni: a sinistra «Impostazioni app» e «Questo dispositivo», a destra «Gestione» e
+     «Configura un altro telefono»; sotto, al centro, «Informazioni sull'app». Chi non amministra
+     ha meno riquadri e si ridispongono per righe. */
+  .imp-colonne {
+    display: grid; grid-template-columns: repeat(2, minmax(520px, 704px)); gap: 24px;
+    justify-content: center; align-items: start; grid-auto-flow: row dense;
+  }
+  .imp-colonne > .scheda, .imp-colonne > .in-impostazioni { margin: 0; }
+  .imp-colonne > #riquadri-identita { display: contents; }
+  .imp-colonne > #riquadri-identita > .scheda { margin: 0; }
+  .imp-colonne:has(#riquadro-gestione) > .scheda:first-of-type,
+  .imp-colonne:has(#riquadro-gestione) #questo-dispositivo { grid-column: 1; }
+  .imp-colonne #riquadro-gestione, .imp-colonne:has(#riquadro-gestione) #configura-altro,
+  .imp-colonne:has(#riquadro-gestione) > .in-impostazioni { grid-column: 2; }
+  .imp-colonne > .in-impostazioni:empty { display: none; }
+  .imp-colonne > .titolo-pagina, .imp-colonne > .barra-indietro, .imp-colonne > .conferma-fatto,
+  .imp-colonne > .non-collegato { grid-column: 1 / -1; }
+  .imp-colonne > .collegamento { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 640px; text-align: center; }
 }

@@ -216,8 +216,8 @@ module.exports = {
     const fondoChiaro = await fondo('chiaro');
     await fondo('scuro');
     await o.evaluate(() => window.temaApp.imposta('chiaro'));
-    registro.controlla('scorsa fino in fondo, nessun pulsante della pagina resta sotto la barra fissa (l\'ultimo è «Torna alle segnalazioni»)',
-      fondoChiaro.coperti.length === 0 && fondoChiaro.fondo <= fondoChiaro.cima && fondoChiaro.ultimo === 'Torna alle segnalazioni', JSON.stringify(fondoChiaro));
+    registro.controlla('scorsa fino in fondo, nessun pulsante della pagina resta sotto la barra fissa (l\'ultimo è «Torna a [cantiere]»: con un cantiere «Torna alle segnalazioni» non c\'è più, ritocco n. 66)',
+      fondoChiaro.coperti.length === 0 && fondoChiaro.fondo <= fondoChiaro.cima && /^Torna a /.test(fondoChiaro.ultimo) && fondoChiaro.ultimo !== 'Torna alle segnalazioni', JSON.stringify(fondoChiaro));
 
     // --- 2 L'operaio passa al capo cantiere --------------------------------------
     registro.titolo('2 Operaio Prova la passa dall\'elenco a Capo Cantiere Prova');

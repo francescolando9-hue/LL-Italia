@@ -33,7 +33,21 @@
 //   7  nessun errore in console né nel registro delle funzioni.
 const path = require('path');
 const { pathToFileURL } = require('url');
+const fs = require('fs');
 const { nuovoTelefono } = require('./aiuto');
+
+// Tavole per il Designer dei ritocchi della terza prova (leva SCHERMATE, solo con schermate-0770-sal.js).
+const tavola = async (p, nome, sel) => {
+  if (!process.env.SCHERMATE) return;
+  fs.mkdirSync(process.env.SCHERMATE, { recursive: true });
+  for (const [tema, T] of [['light', 'Chiaro'], ['dark', 'Scuro']]) {
+    await p.emulateMedia({ colorScheme: tema });
+    await p.waitForTimeout(200);
+    const el = sel ? await p.$(sel) : null;
+    await (el || p).screenshot({ path: path.join(process.env.SCHERMATE, `AppRitocchiSal${nome}1536${T}${process.env.TIMBRO || ''}Claude.png`), ...(el ? {} : { fullPage: true }) });
+  }
+  await p.emulateMedia({ colorScheme: 'light' });
+};
 
 const TOKEN = 'LLI-SEGN-collaudo-0651-percorso';
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
@@ -178,10 +192,11 @@ module.exports = {
     const rigaA = await rigaDf(f, CHIAVE_A);
     registro.controlla('A: «1 · Verifica righe: 2 da verificare», tocca a te, «Verifica le righe»', /1 · Verifica righe: 2 da verificare/.test(rigaA) && /Te/.test(rigaA) && /Verifica le righe/.test(rigaA), rigaA);
     const rigaDelta = await rigaDf(f, CHIAVE_DELTA);
+    await tavola(f, 'Tavola5DaFareSenzaIndirizzo', null);
     // Designer, 11/12/2026 12:15, punto 5: niente «Aggiungi l'indirizzo» (nell'app
     // non c'è dove aggiungerlo); la frase lunga sta solo nella pagina.
-    registro.controlla('Delta: «▲ 4 · Invia: manca l\'indirizzo» e «Controlla e invia», niente «Aggiungi l\'indirizzo» né frase lunga',
-      rigaDelta.includes('▲ 4 · Invia: manca l\'indirizzo') && rigaDelta.includes('Controlla e invia') && !rigaDelta.includes('Aggiungi l\'indirizzo') && !rigaDelta.includes('Si aggiunge'), rigaDelta);
+    registro.controlla('Delta: «▲ 4 · Invia: manca l\'indirizzo» e «Apri il SAL» (non «Controlla e invia»), niente «Aggiungi l\'indirizzo» né frase lunga',
+      rigaDelta.includes('▲ 4 · Invia: manca l\'indirizzo') && rigaDelta.includes('Apri il SAL') && !rigaDelta.includes('Controlla e invia') && !rigaDelta.includes('Aggiungi l\'indirizzo') && !rigaDelta.includes('Si aggiunge'), rigaDelta);
     const sistemare = await f.$$eval('#sal-da-sistemare [data-sistemare]', x => x.map(r => ({ chiave: r.dataset.sistemare, testo: r.innerText.replace(/\s+/g, ' ').trim() })));
     const lambda = sistemare.find(x => x.chiave === CHIAVE_LAMBDA) || { testo: '' };
     registro.controlla('«Conteggi da sistemare»: il Sospeso e Lambda', sistemare.length === 2 && sistemare.some(x => x.chiave === finteMod.CHIAVE_SOSPESO), sistemare.map(x => x.chiave).join(' | '));
@@ -340,11 +355,19 @@ module.exports = {
 
     // --- 5 Partito --------------------------------------------------------------------------
     registro.titolo('5 Partito: lo Storico e «Apri il PDF» nella colonna');
+    // Ritocchi della terza prova (n. 62): la pagina di A, aperta mentre la mail è programmata, si aggiorna da sola
+    // quando il giro l'ha presa (ogni 30 secondi), senza ricaricarla.
+    await vai(f, scheda(CHIAVE_A), '#sal-fascia');
+    const prima = spazi(await testo(f, '#sal-invio'));
+    registro.controlla('pagina di A aperta al passo 4: la mail è programmata, non partita', /Parte/.test(prima) && !(await f.$('#sal-inviato')), prima);
     const inviatoIl = new Date().toISOString();
     Object.assign(invii[0], { Stato: 'Fatta' });
     Object.assign(d.SalEmessiSalProva.find(x => x.Title === ALFA3), { EsitoInvio: 'Inviato', InviatoIl: inviatoIl, InviatoA: 'ufficio@alfa-prova.invalid' });
     Object.assign(d.ConteggiSalProva.find(x => x.Title === CHIAVE_A), { Stato: 'Emesso' });
     finteMod.aggiungiEmissione(d, PREFISSO, [ALFA3], { Inviata: inviatoIl, A: 'ufficio@alfa-prova.invalid', Cc: null, Oggetto: 'SAL di prova', IdMessaggio: '<prova95@posta.invalid>' });
+    await f.waitForSelector('#sal-inviato', { timeout: 40000 }).catch(() => {});
+    const daSola = spazi(await testo(f, '#sal-inviato'));
+    registro.controlla('entro 30 secondi, senza ricaricare, al posto della frase c\'è «✓ Inviato il …»', /^✓ Inviato il \d\d\/\d\d\/\d{4} alle \d\d:\d\d$/.test(daSola), daSola);
     await vai(f, '#/sal', '#sal-da-fare');
     await f.click('[data-filtro="tutti"]').catch(() => {});
     await f.waitForTimeout(200);
@@ -368,6 +391,7 @@ module.exports = {
       storico.pulsanti === 0 && !storico.delta && storico.daInviare.join(',') === '202612011200SalProvaBeta1', JSON.stringify(storico));
     await vai(f, scheda(CHIAVE_A), '#sal-fascia');
     const inviato = spazi(await testo(f, '#sal-inviato'));
+    await tavola(f, 'Tavola6PaginaInviato', null);
     registro.controlla('pagina di A: «✓ Inviato il …»', inviato.includes(atteso), inviato);
     const fascia5 = await f.$$eval('#sal-fascia [data-passo]', x => x.map(l => l.dataset.stato).join(','));
     registro.controlla('fascia coi quattro passi fatti', fascia5 === 'fatto,fatto,fatto,fatto', fascia5);
