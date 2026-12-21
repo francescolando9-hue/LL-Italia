@@ -159,8 +159,11 @@ export function bloccoDocumenti({
   };
   const titolo = [`${TESTI_CENTRO.documentiDel} ${titoloSal}`, fornitore(c), c.commessa || ''].filter(Boolean).join(' · ');
   const inviato = x && x.invio && Number.isFinite(Date.parse(x.invio.inviatoIl)) ? x.invio.inviatoIl : '';
-  return `<section class="sal-scheda" id="sal-documenti" aria-labelledby="sal-documenti-titolo">
-    <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(titolo)}</h2>
+  // Al telefono «Documenti del SAL» è chiuso, in fondo (Designer, 19/12/2026, n. 80): serve a chi controlla, da PC.
+  const apri = pc ? 'section' : 'details';
+  const intesta = pc ? 'h2' : 'summary';
+  return `<${apri} class="sal-scheda" id="sal-documenti"${pc ? ' aria-labelledby="sal-documenti-titolo"' : ''}>
+    <${intesta} class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(titolo)}</${intesta}>
     ${doc({
     id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? dataIt(x.emessoIl) : '',
     sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf,
@@ -175,7 +178,7 @@ export function bloccoDocumenti({
     comeAprire: TESTI_CENTRO.comeAprireExcel, manca: mancaPasso3,
   })}
     ${inviato ? `<div class="sal-documento" data-documento="mail"><span class="sal-doc-icona" aria-hidden="true">✉️</span>
-      <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</section>`;
+      <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</${apri}>`;
 }
 
 // Per chi chiama ancora `cantiere` da qui.

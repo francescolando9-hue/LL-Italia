@@ -110,6 +110,11 @@ body.segn-intera-aperta { overflow: hidden; }
    px è quella di core/schermo.js. */
 .segn-intera-posizione { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
 .segn-intera-freccia { display: none; }
+/* Pallini di posizione sotto la foto: 8 px, 8 px fra loro, quello della foto aperta bianco pieno, gli altri bianchi al 40 %. Solo al telefono. */
+.segn-intera-pallini { flex: none; display: flex; justify-content: center; gap: 8px; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); background: #111; }
+.segn-intera-pallino { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
+.segn-intera-pallino-attivo { background: #fff; }
+@media (min-width: 1024px) { .segn-intera-pallini { display: none; } }
 @media (min-width: 1024px) {
   .segn-intera-freccia {
     display: flex;

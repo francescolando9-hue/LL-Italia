@@ -219,3 +219,12 @@ details.g-chiusa[open] > summary::after { transform: rotate(90deg); }
   /* P7 al telefono: pieno a tutta larghezza sotto la testata. */
   #g-richieste > #g-inquadra { max-width: none; width: 100%; }
 }
+
+/* Dalla 0.73.0 (ritocchi della terza prova). «Messaggio da mandare» sotto il QR dell'invito (n. 69):
+   bordo app-bordo-scheda, testo 15 app-testo. «Annulla» accanto a «✓ Salvato» dopo che un modulo è
+   stato tolto (n. 34): secondario, 5 secondi. */
+.g-messaggio { margin: 8px 0; padding: 12px; border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); background: var(--app-scheda); }
+.g-messaggio h4 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.g-messaggio-testo { margin: 0; font-size: 15px; color: var(--app-testo); overflow-wrap: anywhere; user-select: all; }
+.g-annulla-modulo { width: auto; margin-left: 8px; }
+.g-invita-riga .btn:disabled { background: var(--app-divisorio); color: var(--app-testo-2); border: 1px solid var(--app-bordo-campo); }

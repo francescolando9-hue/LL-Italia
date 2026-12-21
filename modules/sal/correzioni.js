@@ -20,7 +20,8 @@ export const TESTI_CORREZIONI = {
   // i campi si vedono da soli (Designer, 19/12/2026 17:04, correzione 4; n. 76 dei ritocchi).
   // Dalla 0.72.0 Scala, Piano e Alloggio prendono il posto di «Posizione» (Designer, 19/12/2026).
   colonne: ['N.', 'Voce del fornitore', 'Scala', 'Piano', 'Alloggio', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
-  corretta: 'corretta',
+  // La correzione è una pillola dopo il nome, bordo neutro (Designer, 19/12/2026, n. 76).
+  corretta: 'Corretta',
   tolta: 'tolta da questo SAL',
   divisa: 'divisa',
   aggiunta: 'aggiunta',
@@ -82,7 +83,9 @@ export function numeroDa(testo) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
-const numeroIt = (v, max = 3) => (ok(v) ? v.toLocaleString('it-IT', { maximumFractionDigits: max }) : '');
+const numeroIt = (v, max = 3, min = 0) => (ok(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: min, maximumFractionDigits: max }) : '');
+// Il prezzo ha sempre due decimali, come l'importo accanto («13,50»): Designer, 19/12/2026, n. 76.
+const cifreDi = campo => (campo === 'prezzo' ? [4, 2] : [3, 0]);
 
 // Le righe che la tabella mostra: tutte, salvo quelle divise (al loro posto le parti).
 export const righeInTabella = righe => (righe || []).filter(r => !(r.daPagare && r.daPagare.divisa));
@@ -126,8 +129,8 @@ function cellaCodice(r, campo, valore, attiva) {
   return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
-  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
-  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
+  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, ...cifreDi(campo)) || '—')}</span>`;
+  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, ...cifreDi(campo)))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
 }
 
 function segni(r) {

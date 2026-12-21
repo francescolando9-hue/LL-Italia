@@ -281,7 +281,7 @@ module.exports = {
     await statoRegistrato(v, 'Paolo Sanzarello');
     await vai(v, '#/segnalazioni/nuova');
     const detta = await testo(v, '#avviso-detta');
-    registro.controlla('44: sotto il testo la frase tenuta dal Designer (S9): «Scrivi l\'alloggio, non il nome del cliente.»', detta === 'Scrivi l\'alloggio, non il nome del cliente.', `«${detta}»`);
+    registro.controlla('44: sotto il testo la frase tenuta dal Designer (S9): frase tolta dal n.74 (0.73.0)', detta === '', `«${detta}»`);
     await vai(v, '#/segnalazioni/impostazioni');
     const nomi = await v.$$eval('#endpoint, #endpoint-elenco', l => l.map(e => e.getAttribute('aria-label') || ''));
     registro.controlla('23: i due indirizzi hanno un nome per il lettore di schermo', nomi.length === 2 && nomi.every(n => /Indirizzo/.test(n)), JSON.stringify(nomi));
@@ -730,7 +730,7 @@ module.exports = {
       spiega: /Se scegli un nome/.test(document.body.textContent),
     }));
     registro.controlla('S9: etichette «Foto» e «Deve passare»; «0/40» da solo; «Scrivi l\'alloggio, non il nome del cliente.»; niente «Se scegli un nome»',
-      s9.foto === 'Foto' && s9.passa.trim() === 'Deve passare' && /^0\/\d+$/.test(s9.conta) && s9.clienti.trim() === 'Scrivi l\'alloggio, non il nome del cliente.' && !s9.spiega, JSON.stringify(s9));
+      s9.foto === 'Foto' && s9.passa.trim() === 'Deve passare' && /^0\/\d+$/.test(s9.conta) && s9.clienti.trim() === '' && !s9.spiega, JSON.stringify(s9));
     registro.controlla('S6: «🖼️ Scegli dalla galleria», come in Bolle', s9.galleria.trim() === '🖼️ Scegli dalla galleria', s9.galleria);
     const s10 = await n.evaluate(async () => {
       const m = await import('./modules/segnalazioni/index.js');

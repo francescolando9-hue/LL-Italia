@@ -169,7 +169,7 @@ module.exports = {
       Boolean(await f.$('#sal-prossima')) && !(await f.$('#sal-bozza-da-script'))
       && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="scala"]`, x => x.placeholder)) === '', await testo(f, '#sal-barra'));
     registro.controlla('«Correzione salvata.» in alto e sulla riga, riga 3 a 362,50 € «corretta», totale 3.382,50 €',
-      vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
+      vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('Corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
     await scatta(F, 'QuantitaCorretta', 1536);
 

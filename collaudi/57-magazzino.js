@@ -224,7 +224,7 @@ module.exports = {
     const misura = (await testo(f, '.mg-riga-ordine.mg-aperta')).replace(/\s+/g, ' ');
     const manca = await parole(f, '.mg-due .mg-tabella tbody tr td:nth-child(4)');
     registro.controlla('3 ordini (l\'evaso no), il primo aperto', nOrdini === 3 && (await conta(f, '.mg-riga-ordine.mg-aperta')) === 1, String(nOrdini));
-    registro.controlla('«1 di 3 righe arrivate»', /1 di 3 righe arrivate/.test(misura), misura);
+    registro.controlla('«1 di 3 righe complete» (0.73.0, n. 35)', /1 di 3 righe complete/.test(misura), misura);
     registro.controlla('Manca: 0, 10, 30', manca.join(',') === '0,10,30', manca.join(','));
     await vai(L, '#/magazzino/MNG/ordini', '.mg-riga-ordine');
     await l.click('.mg-riga-ordine');

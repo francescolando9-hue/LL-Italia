@@ -79,6 +79,9 @@ export const bozzaPronta = c => c.stato === 'BozzaPronta' && statoApp(c) === 'ap
 export { perTe, percorso } from './passi.js';
 
 export function statoInParole(c) {
+  // Un SAL emesso ha un nome solo, «Emesso» (Designer, 19/12/2026, n. 62): lo stesso della Storico › Emessi,
+  // non «Approvato · Bozza: fatta». Per i filtri resta «approvato».
+  if (c.stato === 'Emesso') return { id: 'approvato', testo: 'Emesso', colore: 'verde', segno: '✓' };
   const id = statoApp(c);
   if (!id) return { id: '', testo: PAROLE_STATO[c.stato] || c.stato || '—', colore: 'neutro' };
   return { id, testo: NOMI_STATO[id], colore: COLORE[id] };

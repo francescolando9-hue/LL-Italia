@@ -321,7 +321,8 @@ module.exports = {
         await pagina.waitForSelector('#sezione-coda .oggi-righe');
         await aiuto.attendi(pagina, () => document.querySelector('#bolle-contatori').textContent.length > 0, 'riquadro Oggi disegnato', 10000);
         registro.titolo(`${nomeForma} px · Riquadro «Oggi», ${caso}`);
-        const righe = () => pagina.$$eval('#sezione-coda .oggi-righe a', l => l.map(e => ({
+        // Dalla 0.73.0 (n. 71) la riga del Magazzino è la prima cosa della pagina, fuori da «Oggi»: la prima della lista.
+        const righe = () => pagina.$$eval('.bolle-vai-magazzino, #sezione-coda .oggi-righe a', l => l.map(e => ({
           testo: e.textContent.replace(/\s+/g, ' ').trim(), href: e.getAttribute('href'), classe: e.className,
           segno: (e.querySelector('.riga-vai-segno') || {}).textContent || '',
           dopo: getComputedStyle(e, '::after').content,
@@ -343,12 +344,12 @@ module.exports = {
           registro.controlla('senza cantiere scelto porta a #/magazzino', prima.href === '#/magazzino', prima.href);
           await pagina.selectOption('#cantiere', 'MAR');
           const href = await aiuto.attendi(pagina, () => {
-            const a = [...document.querySelectorAll('#sezione-coda .oggi-righe a')].find(e => e.textContent.includes('Bolle arrivate in ufficio'));
+            const a = document.querySelector('.bolle-vai-magazzino');
             return a && a.getAttribute('href') !== '#/magazzino' ? a.getAttribute('href') : false;
           }, 'indirizzo col cantiere', 5000).catch(() => '');
           registro.controlla('scelto MAR porta a #/magazzino/MAR/bolle', href === '#/magazzino/MAR/bolle', href);
           const primaDelTocco = errori.length;
-          await pagina.click(`#sezione-coda .oggi-righe a:has-text("${RIGA_MAGAZZINO}")`).catch(() => {});
+          await pagina.click('.bolle-vai-magazzino').catch(() => {});
           const arrivo = await aiuto.attendi(pagina, () => (location.hash.startsWith('#/magazzino/MAR/bolle') ? location.hash : false),
             'arrivo nel Magazzino', 5000).catch(() => '');
           registro.controlla('il tocco apre le Bolle del Magazzino di MAR', arrivo === '#/magazzino/MAR/bolle', arrivo);

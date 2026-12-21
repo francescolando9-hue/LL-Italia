@@ -26,7 +26,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona, esterno } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { riquadroRiepilogo, MASSIME_RIGHE } from '../../core/home.js';
@@ -525,14 +525,14 @@ export function rigaSegnalazione(s) {
   const attesa = cambiata ? 'Cambiata' : fraseAttesa(u);
   const tuo = Boolean(s.toccaA) && s.toccaA === io();
   const tocca = s.stato === 'Aperta' && s.toccaA
-    ? ` · <span class="segn-nome segn-tocca-a${tuo ? ' segn-tocca-te' : ''}">tocca a ${tuo ? 'te' : scappaHtml(s.toccaA)}</span>` : '';
+    ? ` <span class="segn-parte">· <span class="segn-nome segn-tocca-a${tuo ? ' segn-tocca-te' : ''}">tocca a ${tuo ? 'te' : scappaHtml(s.toccaA)}</span></span>` : '';
   return `
     <li>
       <a class="segn-riga segn-urgenza-${u.livello}" href="${ROTTA}/scheda?id=${encodeURIComponent(s.idSegnalazione)}" data-urgenza="${u.livello}"${cambiata ? ' data-cambiata="true"' : ''}>
         <span class="segn-riga-dati">
           <span class="segn-riga-corpo">
             <span class="segn-titolo">${scappaHtml(titoloDi(s))}</span>
-            <span class="segn-meta tenue">${scappaHtml(luogo(s))}${tocca}${s.id ? '' : ' · nuova'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` <span class="segn-data-prevista">· intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
+            <span class="segn-meta tenue"><span class="segn-parte">${scappaHtml(luogo(s))}</span>${tocca}${s.id ? '' : ' <span class="segn-parte">· nuova</span>'}${s.stato === 'Aperta' && dataPrevistaLeggibile(s.dataPrevista) ? ` <span class="segn-parte segn-data-prevista">· intervento previsto il ${dataPrevistaLeggibile(s.dataPrevista)}</span>` : ''}</span>
           </span>
           ${attesa ? `<span class="segn-attesa${cambiata ? ' segn-cambiata' : u.livello === 'normale' ? ' segn-attesa-testo' : ''}">${scappaHtml(attesa)}</span>` : ''}
         </span>
@@ -773,6 +773,8 @@ function fraseTodoInCoda(t) {
 
 function rigaPasso(p, todo = null) {
   if (invio.eTodo(p)) {
+    // Per un esterno il to do non esiste (n. 73): la riga sparisce.
+    if (esterno()) return '';
     // Un to do il cui passo non è più in coda (arrivato, e il to do no): resta
     // una riga sua, perché ha ancora da partire e può avere il suo «Riprova».
     return `
@@ -787,7 +789,7 @@ function rigaPasso(p, todo = null) {
     <li class="segn-passo" data-id="${p.id}">
       <span class="segn-dove">${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}</span>
       <span class="segn-testo">${scappaHtml(String(p.testo || '').slice(0, 90))}</span>
-      ${todo ? `<span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(todo))}</span>` : ''}
+      ${todo && !esterno() ? `<span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(todo))}</span>` : ''}
       <span class="segn-meta">${badgeStato(p)}${(p.foto || []).length ? ` · ${p.foto.length} foto` : ''}</span>
     </li>`;
 }
@@ -861,17 +863,19 @@ export const FRASE_RIGA_TOLTA = 'Riga tolta: non si rimanda niente.';
 const togliInCorso = new Map();
 
 function nonPartono(passo, tutti) {
-  const todo = tutti.some(x => invio.eTodo(x) && x.idPasso === passo.id);
+  const todo = !esterno() && tutti.some(x => invio.eTodo(x) && x.idPasso === passo.id);
   const foto = invio.fotoScartateConIlPasso(passo) ? tutti.filter(x => invio.eFoto(x) && x.idPasso === passo.id).length : 0;
   const cose = [...(todo ? ['il to do'] : []), ...(foto ? [`${foto} foto`] : [])];
   if (cose.length === 0) return '';
   const una = cose.length === 1 && (todo || foto === 1);
-  return `Con il passo non ${una ? 'parte' : 'partono'} ${cose.join(' e ')}.`;
+  return `Con il passaggio non ${una ? 'parte' : 'partono'} ${cose.join(' e ')}.`;
 }
 
 const versoPasso = p => (p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : '');
 
-export function righeRifiutati(elementi, tutti = elementi) {
+export function righeRifiutati(elementiTutti, tutti = elementiTutti) {
+  // Un esterno non vede i rifiuti del to do: non può farci niente (n. 73). Il passaggio rifiutato resta.
+  const elementi = esterno() ? elementiTutti.filter(x => !invio.eTodo(x)) : elementiTutti;
   const passoRifiutato = p => !invio.eAccessorio(p) && Boolean(invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
   const passiRifiutati = new Set(elementi.filter(passoRifiutato).map(p => p.id));
   const righe = [];
@@ -922,7 +926,7 @@ function rigaRifiuto({ ids, dove, frase, secondaria = '' }) {
       <span class="segn-dove">${dove}</span>
       <span class="segn-testo">${scappaHtml(frase)}</span>
       ${secondaria ? `<span class="segn-testo segn-todo-passo">${scappaHtml(secondaria)}</span>` : ''}
-      <button class="btn btn-secondario segn-togli-riga" type="button" data-togli="${chiave}">Togli la riga</button>
+      <button class="btn btn-secondario segn-togli-riga" type="button" data-togli="${chiave}">Ho visto</button>
     </li>`;
 }
 
@@ -1046,8 +1050,7 @@ export function opzioniPassaggio(esclusi, segnaposto) {
 // «Scrivi l'alloggio, non il nome del cliente.» sta solo nella nuova
 // segnalazione: dalla 0.66.7 (proposta 1A del Designer) esce dalla scheda, dove
 // l'alloggio è già scelto. Il paragrafo resta, vuoto: ci scrive la dettatura.
-export const FRASE_ALLOGGIO = 'Scrivi l\'alloggio, non il nome del cliente.';
-function campiTesto(prefisso, etichetta, segnaposto, { alloggio = false } = {}) {
+function campiTesto(prefisso, etichetta, segnaposto) {
   return `
     <div class="campo">
       <label for="${prefisso}testo">${etichetta}</label>
@@ -1055,7 +1058,7 @@ function campiTesto(prefisso, etichetta, segnaposto, { alloggio = false } = {}) 
       <div class="segn-pulsanti">
         <button class="btn btn-secondario btn-piccolo" type="button" id="${prefisso}detta" aria-pressed="false">🎤 Detta</button>
       </div>
-      <p class="aiuto tenue" id="${prefisso}avviso-detta">${alloggio ? FRASE_ALLOGGIO : ''}</p>
+      <p class="aiuto tenue" id="${prefisso}avviso-detta"></p>
     </div>`;
 }
 
@@ -1101,7 +1104,7 @@ function vistaNuova(el) {
           <input id="titolo" type="text" maxlength="${TITOLO_MASSIMO}" autocomplete="off" placeholder="Per esempio: condizionatore non parte">
           <p class="aiuto tenue"><span id="titolo-conta">0</span>/${TITOLO_MASSIMO}</p>
         </div>
-        ${campiTesto('', 'Cosa c\'è', 'Per esempio: il condizionatore non parte, sentiti gli elettrici', { alloggio: true })}
+        ${campiTesto('', 'Cosa c\'è', 'Per esempio: il condizionatore non parte. Niente nomi di clienti.')}
         ${campiFoto('')}
         <div class="campo">
           <label for="passa-a">Deve passare</label>
@@ -1477,7 +1480,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     <details class="scheda segn-storia-scheda" id="segn-interventi" open>
       <summary><h2>Storia</h2></summary>
       <ol class="segn-storia" id="segn-storia"><li class="tenue">Lettura in corso…</li></ol>
-      ${locali.length > 0 ? `<p class="tenue">${locali.length} ${locali.length === 1 ? 'passo' : 'passi'} da questo telefono non ancora arrivati.</p>` : ''}
+      ${locali.length > 0 ? `<p class="tenue">${locali.length} ${locali.length === 1 ? 'passaggio' : 'passaggi'} da questo telefono non ancora arrivati.</p>` : ''}
     </details>`;
   const azioniHtml = puoAgire ? `
       <section class="scheda" id="segn-azioni">
@@ -1565,7 +1568,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
       </div>` : ''}
     ${riapriHtml}${interventiHtml}${todoHtml}
     ${tornaCantiereHtml('')}
-    <a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>
+    ${s.commessa ? '' : `<a class="btn btn-secondario" href="${ROTTA}">Torna alle segnalazioni</a>`}
     ${puoAgire ? '<div class="spazio-barra" aria-hidden="true"></div>' : ''}`;
   }
 
@@ -1577,6 +1580,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
   const destinatarioDi = i => (i.azione === 'passaggio' ? i.passaA : (i.passaA || i.operatore)) || '';
   const todoDeiPassi = (crudi, storia) => {
     const righe = new Map();
+    if (esterno()) return righe;
     const aggiungi = (idPasso, testoRiga) => {
       if (!idPasso) return;
       if (!righe.has(idPasso)) righe.set(idPasso, []);
@@ -1620,7 +1624,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     if (!posto) return;
     const todo = storia && Array.isArray(storia.todo) ? storia.todo : [];
     const delTelefono = todoDelTelefono(todoLocali, storia && Array.isArray(storia.todo) ? storia.todo : null, esito => invio.RIFIUTI_DEFINITIVI[esito] || '', invio.MESSAGGIO_ATTESA_PASSO);
-    posto.classList.toggle('nascosto', todo.length === 0 && delTelefono.length === 0);
+    posto.classList.toggle('nascosto', esterno() || (todo.length === 0 && delTelefono.length === 0));
     el.querySelector('#segn-todo-righe').innerHTML = righeTodo(todo, puoAprire(nome)) + righeTodoTelefono(delTelefono);
   };
   el.querySelector('#segn-todo-righe').addEventListener('click', async evento => {
@@ -1665,8 +1669,11 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     if (!cella) return;
     const dove = { foto: 'segnalazione', idSegnalazione };
     const nomiServer = fotoSchedaServer.id === idSegnalazione ? fotoSchedaServer.nomi : [];
+    // «Passaggio 1 · Elena Conti · 14/12» (ritocco n. 66): le foto del server sono nell'ordine dei passaggi
+    // della storia; se il conto non torna con i nomi letti, la didascalia resta quella comune.
+    const perPassaggio = didascalieDeiPassaggi(storiaSalvata(idSegnalazione), nomiServer.length);
     const elementi = [
-      ...nomiServer.map(nome => ({ dove, nome })),
+      ...nomiServer.map((nome, n) => ({ dove, nome, didascalia: perPassaggio[n] || undefined })),
       ...blobLocali.map(blob => ({ blob, didascalia: `${didascaliaFoto} · in invio` })),
     ];
     const posizione = cella.dataset.locale !== undefined
@@ -1725,7 +1732,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     } catch (e) {
       inCorso = false;
       comandi().forEach(b => { b.disabled = false; });
-      errore.textContent = messaggioSalvataggio(e, 'il passo');
+      errore.textContent = messaggioSalvataggio(e, 'il passaggio');
       errore.classList.remove('nascosto');
       return;
     }
@@ -1733,7 +1740,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     invio.avvia();
     if (annullabile) {
       // Dopo un ritiro elenco, scheda e barra si ridisegnano subito (revisore B, 3).
-      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, todo: Boolean(dati.todo), dopo: () => invio.notifica() });
+      mostraAnnulla({ idPasso: passo.id, azione: dati.azione, passaA: dati.passaA || '', partireDopo, paginaDove: ROTTA, todo: Boolean(dati.todo) && !esterno(), dopo: () => invio.notifica() });
     }
     naviga(ROTTA);
   };
@@ -1743,6 +1750,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
   const scriviPrevisione = (id, dati) => {
     const riga = el.querySelector(id);
     if (!riga) return;
+    if (esterno()) { riga.textContent = ''; riga.dataset.caso = 'esterno'; return; }
     const p = previsioneTodo({ commessa: s.commessa, toccaA: s.toccaA, ...dati });
     riga.textContent = dati.azione === 'passaggio' && puoChiudere && p.frase ? `${p.frase} ${previsioneTodo({ azione: 'chiusura' }).frase}` : p.frase;
     riga.dataset.caso = p.caso;
@@ -1808,6 +1816,22 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
 
 // Le foto della scheda aperta che stanno sul server, per il visore.
 let fotoSchedaServer = { id: '', nomi: [] };
+
+// Una didascalia per foto del server: «Passaggio N · Chi · GG/MM». Il numero è quello della Storia (i passaggi,
+// senza le righe «foto» orfane). Vuota se il numero di foto della storia non è quello dei nomi letti.
+export function didascalieDeiPassaggi(storia, quanteFoto) {
+  const crudi = storia && Array.isArray(storia.interventi) ? storia.interventi : [];
+  const righe = raggruppaStoria(crudi);
+  const out = [];
+  let numero = 0;
+  for (const i of righe) {
+    if (i.azione !== 'foto') numero += 1;
+    const gg = /^\d{8}/.test(String(i.data || '')) ? `${String(i.data).slice(6, 8)}/${String(i.data).slice(4, 6)}` : '';
+    const testo = [i.azione !== 'foto' ? `Passaggio ${numero}` : 'Foto', i.operatore || '', gg].filter(Boolean).join(' · ');
+    for (let k = 0; k < (Number(i.numeroFoto) || 0); k += 1) out.push(testo);
+  }
+  return out.length === quanteFoto ? out : [];
+}
 // Gli indirizzi delle foto ancora sul telefono mostrate nella scheda: si
 // rilasciano alla scheda dopo.
 let urlFotoLocali = [];
@@ -1944,7 +1968,7 @@ async function confermaApertura() {
   aperturaDaConfermare = '';
   if (passo.esitoServer && passo.esitoServer !== 'ok' && passo.esitoServer !== 'gia_presente') return;
   // Dalla 0.66.6 la conferma dice anche del to do, se il passo ne aveva uno.
-  const todo = (await coda.elenca()).find(r => invio.eTodo(r) && r.idPasso === passo.id);
+  const todo = esterno() ? null : (await coda.elenca()).find(r => invio.eTodo(r) && r.idPasso === passo.id);
   const frase = todo ? `${FRASE_SEGNALAZIONE_INVIATA} ${FRASE_TODO_PARTITO(todo)}` : FRASE_SEGNALAZIONE_INVIATA;
   if (inVista()) confermaFatto({ frase, paginaDove: ROTTA });
 }
@@ -2046,7 +2070,7 @@ export default {
       inAttesa: passi.filter(p => p.stato === 'in_coda' || p.stato === 'invio').length,
       inErrore: passi.filter(p => p.stato === 'errore').length,
       oggi,
-      oggiTesto: `${oggi.scattate} passi fatti, ${oggi.inviate} arrivati · ${oggi.foto} foto, ${oggi.fotoInviate} arrivate`,
+      oggiTesto: `${oggi.scattate} passaggi fatti, ${oggi.inviate} arrivati · ${oggi.foto} foto, ${oggi.fotoInviate} arrivate`,
       righe: [
         ['Foto in coda', String(fotoInCoda)],
         ['Elenco letto', elenco.lettoIl ? oraLeggibile(elenco.lettoIl) : 'mai'],

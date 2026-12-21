@@ -8,7 +8,7 @@
 // payload vale sempre `ARCHIVIO` (vedi `categorie.js`: si è tolta la scelta,
 // non il campo).
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
-import { moduloAcceso } from '../../core/accesso.js';
+import { moduloAcceso, amministra } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
@@ -51,7 +51,7 @@ import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
 const ETICHETTE_STATO = {
   in_coda: { testo: 'In coda', classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
-  inviata: { testo: 'Inviata', classe: 'badge-inviata' },
+  inviata: { testo: '✓ Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },
 };
 
@@ -64,6 +64,12 @@ let urlAperti = [];
 let livelliCorrenti = { piano: null, unita: null, prospetto: null, scala: null, mancanti: [] };
 // La fase dentro il lotto delle urbanizzazioni (dalla 0.64.0).
 let faseLottoCorrente = { faseLotto: null, mancante: false };
+
+// Dalla 0.73.0 (Designer, n. 40): cantiere, fase, posto e nota restano finché ci sono foto in
+// bozza, anche se la pagina si ricostruisce (si esce e si rientra nel modulo). Si svuotano
+// dopo l'invio o quando si toglie l'ultima foto in bozza. In memoria: niente sul telefono.
+let scelteInBozza = null;
+let scelteDaRipristinare = null;
 
 // I file scelti dalla galleria che NON hanno l'ora dello scatto: restano qui,
 // fuori dalla coda, finché l'operatore non decide. Sono quasi sempre copie
@@ -106,7 +112,8 @@ const GRUPPI = {
   copia: {
     mandabile: true,
     titolo: una => una ? 'Questa foto non ha la data di scatto.' : 'Queste foto non hanno la data di scatto.',
-    seguito: una => `Cerca ${una ? 'l’originale' : 'gli originali'} nell’album <strong>Fotocamera</strong>: lì la data c’è.`,
+    // Dalla 0.73.0 (Designer, 19/12/2026, n. 64): una riga sola, e i due comandi sotto.
+    seguito: una => `Scegli ${una ? 'l’originale' : 'gli originali'} dall’album <strong>Fotocamera</strong>.`,
     spiegazione: una => `${una ? 'È' : 'Sono'} quasi certamente ${una ? 'una copia ridotta' : 'copie ridotte'} `
       + '(Google Foto, WhatsApp): nel file non c’è nessun dato della fotocamera.',
   },
@@ -334,6 +341,7 @@ async function vista(el) {
         <p id="foto-contatori" class="foto-contatori oggi-conti"></p>
       </div>
       <div id="coda-azioni"></div>
+      <p id="frase-dal-server" class="tenue foto-frase-server"></p>
       <ul id="lista-coda" class="foto-coda"></ul>
       <div id="riquadro-rimando"></div>
       <!-- F6 (Designer, 09/12 01:41): niente «Ricarica dal server» nella scheda;
@@ -384,6 +392,7 @@ async function vista(el) {
     el.querySelector('#sezione-coda').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 
+  scelteDaRipristinare = scelteInBozza;
   await ridisegna();
   avviaControlloRitardo();
   // Nessuna foto inviata sul telefono: si prova a rileggerle dal server, da
@@ -719,6 +728,14 @@ async function invia() {
 async function eliminaBozza(id) {
   if (!window.confirm('Eliminare questa foto?')) return;
   await coda.elimina(id);
+  // Tolta l'ultima foto in bozza, cantiere, fase, posto e nota si svuotano (n. 40).
+  if (!(await coda.elenca()).some(r => r.stato === 'bozza')) {
+    scelteInBozza = null;
+    radice.querySelector('#commessa').value = '';
+    azzeraFase(radice);
+    azzeraFaseLotto(radice);
+    radice.querySelector('#nota').value = '';
+  }
   await ridisegna();
 }
 
@@ -895,6 +912,12 @@ async function ridisegna() {
   // Il cantiere si legge qui perché da lui dipendono TUTTI i menù sotto: per
   // un'urbanizzazione al posto delle fasi ci sono i lotti, e per un edificio
   // compaiono i livelli che la fase pretende.
+  if (scelteDaRipristinare && bozze.length > 0) {
+    radice.querySelector('#commessa').value = scelteDaRipristinare.commessa;
+    radice.querySelector('#nota').value = scelteDaRipristinare.nota;
+  }
+  const ripristino = bozze.length > 0 ? scelteDaRipristinare : null;
+  scelteDaRipristinare = null;
   const commessaScelta = radice.querySelector('#commessa').value;
   const conLotti = eUrbanizzazione(commessaScelta);
   // La fase è obbligatoria SEMPRE, dalla 0.37.0: ogni foto va in archivio, e
@@ -909,10 +932,23 @@ async function ridisegna() {
   // partirà — piano derivato compreso — e cosa manca ancora all'appello.
   // Nessuna fase iniziale: si parte sempre da «— scegli la fase —».
   livelliCorrenti = sincronizzaLivelli(radice, commessaScelta, scappaHtml, '',
-    {}, true, { faseObbligatoria: true });
+    ripristino ? ripristino.livelli : {}, true, { faseObbligatoria: true });
   // Sulle urbanizzazioni, scelto il lotto, la fase (dalla 0.64.0): obbligatoria
   // come la fase degli edifici, perché è la cartella dentro il lotto.
-  faseLottoCorrente = sincronizzaFaseLotto(radice, conLotti ? livelliCorrenti.fase : '');
+  faseLottoCorrente = sincronizzaFaseLotto(radice, conLotti ? livelliCorrenti.fase : '', '', ripristino ? ripristino.faseLotto : '');
+  if (bozze.length > 0) {
+    scelteInBozza = {
+      commessa: commessaScelta, nota: radice.querySelector('#nota').value,
+      faseLotto: faseLottoCorrente.faseLotto || '',
+      livelli: {
+        fase: livelliCorrenti.fase || '',
+        piano: radice.querySelector('#piano').value, unita: radice.querySelector('#unita').value,
+        prospetto: radice.querySelector('#prospetto').value, scala: radice.querySelector('#scala').value,
+      },
+    };
+  } else {
+    scelteInBozza = null;
+  }
   const pianoEAlloggio = campoPianoEAlloggio(commessaScelta, livelliCorrenti.fase);
 
   // Foto senza ora dello scatto: fermate prima dell'invio, con le due vie
@@ -950,17 +986,25 @@ async function ridisegna() {
         azioni.push(`<button id="lettura-scarta" class="btn btn-secondario btn-minore" type="button">Lascia ${una ? 'perdere questa foto' : 'perdere queste foto'}</button>`);
       }
       if (nome === ultimoMandabile) {
-        const quante = mandabili.length === 1 ? 'questa foto' : `queste ${mandabili.length} foto`;
+        // Dalla 0.73.0 (n. 64): prima «Scegli l'originale», poi «Aggiungi senza data», uno
+        // sotto l'altro, alti 56. Gli id restano quelli di prima.
         const unaSola = mandabili.length === 1;
-        azioni.push(`<button id="senza-data-comunque" class="btn btn-secondario btn-minore" type="button">Aggiungi comunque ${quante}</button>`);
-        azioni.push(`<button id="senza-data-scarta" class="btn btn-secondario btn-minore" type="button">Cerco ${unaSola ? 'l’originale' : 'gli originali'}</button>`);
+        azioni.push(`<button id="senza-data-scarta" class="btn btn-secondario btn-minore" type="button">Scegli ${unaSola ? 'l’originale' : 'gli originali'}</button>`);
+        azioni.push(`<button id="senza-data-comunque" class="btn btn-secondario btn-minore" type="button">Aggiungi senza data</button>`);
       }
+      // Nome del file, peso, tipo e motivo tecnico: solo in «Per l'ufficio», chiuso, e solo
+      // per chi amministra (Designer, n. 64: codici, byte e formati là).
+      const perUfficio = amministra()
+        ? `<details class="per-ufficio"><summary>Per l’ufficio</summary>
+          <p class="tenue">${gruppo.spiegazione(una)}</p>
+          <ul class="foto-perche">${voci.map(rigaPerche).join('')}</ul></details>`
+        : '';
       return `
-      <div class="avviso avviso-attenzione">
-        <p><strong>${gruppo.titolo(una)}</strong> ${gruppo.seguito(una)}</p>
-        <p class="tenue">${gruppo.spiegazione(una)}</p>
-        <ul class="foto-perche">${voci.map(rigaPerche).join('')}</ul>
+      <div class="avviso avviso-attenzione senza-data">
+        <p><strong>${gruppo.titolo(una)}</strong></p>
+        <p>${gruppo.seguito(una)}</p>
         <div class="azioni-alternative">${azioni.join('')}</div>
+        ${perUfficio}
       </div>`;
     }).join('');
     const riprova = avvisoSenzaData.querySelector('#lettura-riprova');
@@ -976,6 +1020,9 @@ async function ridisegna() {
     if (scarta) scarta.addEventListener('click', () => {
       senzaData = senzaData.filter(voce => !GRUPPI[voce.gruppo].mandabile);
       ridisegna();
+      // «Scegli l'originale» apre subito la galleria: è il gesto che l'etichetta promette.
+      const galleria = radice.querySelector('#input-galleria');
+      if (galleria) galleria.click();
     });
     portaInVista(avvisoSenzaData);
   }
@@ -1067,6 +1114,9 @@ async function ridisegna() {
 
   const inCoda = record.filter(r => r.stato !== 'bozza').sort((a, b) => b.creatoIl - a.creatoIl);
   const lista = radice.querySelector('#lista-coda');
+  // Dalla 0.73.0 (Designer, n. 40): la frase delle foto rilette dal server si dice una volta, in testa a «Oggi».
+  radice.querySelector('#frase-dal-server').textContent = inCoda.some(r => r.dalServer)
+    ? 'Foto arrivate in ufficio: da qui non si correggono.' : '';
   if (inCoda.length === 0) {
     lista.innerHTML = '';
   } else {
@@ -1107,7 +1157,7 @@ async function ridisegna() {
       return `
         <li class="foto-voce${r.dalServer ? ' foto-dal-server' : ''}">
           ${r.dalServer
-            ? '<span class="foto-miniatura foto-senza-anteprima" title="Riletta dal server">&#9729;</span>'
+            ? '<span class="foto-miniatura foto-senza-anteprima" title="Arrivata in ufficio">&#9729;</span>'
             : r.anteprima
             ? `<img class="foto-miniatura" src="${urlFoto(r.anteprima)}" alt="">`
             : r.genere === 'video'
@@ -1124,8 +1174,6 @@ async function ridisegna() {
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', r.faseLotto ? etichettaFaseUrbanizzazione(r.faseLotto) : '', scritturaLivelli(r).replace(/^ · /, ''), ora, r.autore]
                   .filter(Boolean).map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
             </div>
-            ${r.dalServer
-              ? '<div class="tenue">Foto riletta dal server: l\'immagine non è su questo telefono e da qui non si corregge.</div>' : ''}
             ${rigaHeic(r)}
             ${nota}
             ${giaPresente}

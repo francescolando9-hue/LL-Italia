@@ -23,13 +23,13 @@ export const SECONDI_ANNULLA = 5;
 export const FRASI_ANNULLA = {
   // «ad» solo davanti a un nome che comincia per «a» (Designer, 09/12 08:24, D).
   // «… da controllare» c'era solo per «Lavoro finito», tolto nella 0.66.5.
-  passaggio: (nome, todo = false) => `Passata ${aDavanti(nome)} ${nome}.${todo ? ` Il to do per ${nome} parte con il passo.` : ''}`,
+  passaggio: (nome, todo = false) => `Passata ${aDavanti(nome)} ${nome}.${todo ? ` Il to do per ${nome} parte con il passaggio.` : ''}`,
   chiusura: () => 'Segnalazione chiusa.',
   ritirato: 'Annullato: la segnalazione resta com\'era.',
-  partito: 'Troppo tardi per annullare: il passo è già partito.',
-  sparito: 'Non annullato: il passo non è più sul dispositivo.',
+  partito: 'Troppo tardi per annullare: il passaggio è già partito.',
+  sparito: 'Non annullato: il passaggio non è più sul dispositivo.',
   // C19: il motivo tecnico nel title e in console, non a video (core/tecnico.js).
-  errore: esito => nascondiTecnico('Non annullato: il dispositivo non ritrova i passi in attesa.', esito && esito.motivo),
+  errore: esito => nascondiTecnico('Non annullato: il dispositivo non ritrova i passaggi in attesa.', esito && esito.motivo),
 };
 
 // paginaDove: la pagina in cui si va dopo il tocco (l'elenco delle segnalazioni).

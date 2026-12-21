@@ -222,7 +222,7 @@ module.exports = {
     await aiuto.attendi(p, () => document.querySelector('#segn-coda .segn-todo-passo'), 'to do in «Da inviare»', 10000);
     const rigaCoda = (await p.textContent('#segn-coda .segn-todo-passo')).replace(/\s+/g, ' ').trim();
     registro.controlla('senza rete: in «Da inviare» la riga del passo dice del to do, nessuna riga Task',
-      /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passo\.$/.test(rigaCoda) && (await p.$$('#segn-coda .segn-todo-coda')).length === 0 && righeTask().length === righeOffline, rigaCoda);
+      /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passaggio\.$/.test(rigaCoda) && (await p.$$('#segn-coda .segn-todo-coda')).length === 0 && righeTask().length === righeOffline, rigaCoda);
     await contesto.setOffline(false);
     await attendiArchivio(() => righeTask().length === righeOffline + 1, 'to do partito al ritorno della rete');
     registro.controlla('tornata la rete: la riga c’è, senza Scadenza', righeTask()[righeOffline].Scadenza === undefined, String(righeTask()[righeOffline].Scadenza));

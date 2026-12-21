@@ -56,8 +56,8 @@ const UNO = 'Operaio Uno';
 const DUE = 'Operaio Due';
 const PERSONE = [
   { nome: MARIO, ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'coordina', 'amministra'] },
-  { nome: UNO, ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve'] },
-  { nome: DUE, ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve'] },
+  { nome: UNO, ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'todo'] },
+  { nome: DUE, ufficio: '', tipo: 'persona', moduli: ['segnalazioni'], ruoli: ['apre', 'riceve', 'todo'] },
 ];
 const S1 = 'seg-macchia-0667';
 const S2 = 'seg-tenuta-0667';
@@ -241,7 +241,7 @@ module.exports = {
     });
     registro.controlla('c\'è «Data prevista dell\'intervento (facoltativa)», un campo data, sotto «Deve passare» e la riga del to do',
       campoNuova.c && campoNuova.etichetta === 'Data prevista dell\'intervento (facoltativa)' && campoNuova.tipo === 'date' && campoNuova.dopoTodo && campoNuova.dopoPassa, JSON.stringify(campoNuova));
-    registro.controlla('nella nuova resta «Scrivi l\'alloggio, non il nome del cliente.»', campoNuova.alloggio);
+    registro.controlla('nella nuova non c\'è più «Scrivi l\'alloggio, non il nome del cliente.» (0.73.0: sta nel segnaposto di «Cosa c\'è»)', !campoNuova.alloggio);
     registro.controlla('senza data: «Nasce un to do per Operaio Due, senza scadenza.»', (await testo(u, '#todo-previsto')) === 'Nasce un to do per Operaio Due, senza scadenza.', await testo(u, '#todo-previsto'));
     if (campoNuova.c) await u.fill('#n-data-prevista', data.campo);
     registro.controlla(`con la data: «Nasce un to do per Operaio Due, entro il ${data.breve}.»`, (await testo(u, '#todo-previsto')) === `Nasce un to do per Operaio Due, entro il ${data.breve}.`, await testo(u, '#todo-previsto'));
@@ -447,7 +447,7 @@ module.exports = {
     await controllaDataIntera(u, '390', 'con la coda');
     registro.controlla('una riga sola (il passo), nessuna riga del to do', coda.righe.length === 1 && coda.todoSue === 0, JSON.stringify(coda));
     registro.controlla('seconda riga del passo, in app-testo-2: «To do per te: in attesa di invio, parte con il passo.»',
-      coda.seconda.length === 1 && coda.seconda[0].t === 'To do per te: in attesa di invio, parte con il passo.' && coda.seconda[0].c === coda.testo2, JSON.stringify(coda.seconda));
+      coda.seconda.length === 1 && coda.seconda[0].t === 'To do per te: in attesa di invio, parte con il passaggio.' && coda.seconda[0].c === coda.testo2, JSON.stringify(coda.seconda));
     await fotografa(u, 'Coda390');
     await U.contesto.setOffline(false);
     await u.evaluate(async () => (await import('./modules/segnalazioni/invio.js')).avvia());
@@ -486,9 +486,9 @@ module.exports = {
     const rApertura = non.righe.find(x => /^Apertura/.test(x.t)) || { t: '' };
     const rPassaggio = non.righe.find(x => /^Passaggio/.test(x.t)) || { t: '' };
     registro.controlla('apertura: «Non accettato: la persona scelta …» e «Con il passo non partono il to do e 2 foto.»',
-      rApertura.t.includes('Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.') && rApertura.t.includes('Con il passo non partono il to do e 2 foto.'), rApertura.t);
-    registro.controlla('passaggio: «Con il passo non parte il to do.» (numero e plurale veri)', rPassaggio.t.includes('Con il passo non parte il to do.'), rPassaggio.t);
-    registro.controlla('«Togli la riga», alto 56', non.righe.length === 2 && non.righe.every(x => x.bottone === 'Togli la riga' && x.alto >= 56), JSON.stringify(non.righe.map(x => [x.bottone, x.alto])));
+      rApertura.t.includes('Non accettato: la persona scelta non riceve segnalazioni. Scegline un\'altra.') && rApertura.t.includes('Con il passaggio non partono il to do e 2 foto.'), rApertura.t);
+    registro.controlla('passaggio: «Con il passo non parte il to do.» (numero e plurale veri)', rPassaggio.t.includes('Con il passaggio non parte il to do.'), rPassaggio.t);
+    registro.controlla('«Togli la riga», alto 56', non.righe.length === 2 && non.righe.every(x => x.bottone === 'Ho visto' && x.alto >= 56), JSON.stringify(non.righe.map(x => [x.bottone, x.alto])));
     // Un solo segno di apertura, in chiaro e in scuro.
     for (const tema of ['chiaro', 'scuro']) {
       await u.evaluate(x => window.temaApp.imposta(x), tema);
@@ -538,7 +538,7 @@ module.exports = {
       div.innerHTML = m.righeRifiutati([passo, todo]).join('');
       return [...div.querySelectorAll('li')].map(li => li.innerText.replace(/\s+/g, ' ').trim());
     });
-    registro.controlla('to do rifiutato col passo arrivato: la riga del passo, «Passata a Operaio Due. To do non creato: …»', arrivato.length === 1 && arrivato[0].includes('Passata a Operaio Due. To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.'), JSON.stringify(arrivato));
+    registro.controlla('to do rifiutato col passo arrivato: la riga del passo, «Passata a Operaio Due. To do non creato: …»', arrivato.length === 1 && arrivato[0].includes('Passata a Operaio Due. To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.'), JSON.stringify(arrivato));
 
     // --- 8 Console -----------------------------------------------------------------------
     registro.dice('schermate', fs.readdirSync(CARTELLA).join(', '));

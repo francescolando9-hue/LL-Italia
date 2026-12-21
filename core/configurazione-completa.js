@@ -20,15 +20,19 @@
 import { scappaHtml } from './impostazioni.js';
 import { pulisciParametri } from './router.js';
 import { inBase64Url, daBase64Url, frasePassaDalServer } from './configurazione-link.js';
+import { moduloAcceso } from './accesso.js';
 
 const VERSIONE_LINK = 1;
 
 const parti = moduli => moduli.filter(m => m.configurazione && m.configurazione.chiave);
+// Per chi genera il QR (dalla 0.73.0, n. 72): solo i moduli che la persona del dispositivo ha. Su un dispositivo
+// non registrato `moduloAcceso` dice sempre sì, come prima.
+const partiPersona = moduli => parti(moduli).filter(m => moduloAcceso(m.id));
 
 export function linkCompleto(moduli) {
   const contenuto = { v: VERSIONE_LINK };
   const presenti = [];
-  for (const m of parti(moduli)) {
+  for (const m of partiPersona(moduli)) {
     const dati = m.configurazione.leggi();
     if (!dati) continue;
     contenuto[m.configurazione.chiave] = dati;
@@ -148,7 +152,7 @@ export async function vistaCondividiTutto(el, moduli) {
       <a class="btn btn-secondario" href="#/impostazioni">Torna alle impostazioni</a>`;
     return;
   }
-  const mancanti = parti(moduli).filter(m => !presenti.includes(m));
+  const mancanti = partiPersona(moduli).filter(m => !presenti.includes(m));
   el.innerHTML = `
     <section class="scheda" id="condividi-tutto">
       <h2>QR di configurazione completo</h2>

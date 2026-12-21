@@ -86,7 +86,7 @@ module.exports = {
     registro.controlla('la richiesta usa indirizzo e codice delle segnalazioni, con l’id del dispositivo',
       letture.length >= 1 && letture[0].token === TOKEN && letture[0].storico === 'foto' && letture[0].idDispositivo === dispositivo,
       JSON.stringify(letture[0] || {}));
-    registro.controlla('dicono che sono rilette dal server, senza immagine', righe.every(t => /riletta dal server/.test(t)));
+    registro.controlla('la frase sta una volta sola in testa a «Oggi» e non sulle righe (0.73.0, n. 40)', (await pagina.$eval('#frase-dal-server', e => e.textContent)) === 'Foto arrivate in ufficio: da qui non si correggono.' && righe.every(t => !/riletta dal server|arrivate in ufficio/i.test(t)), righe.join(' | '));
     registro.controlla('e non hanno «Correggi»: senza l’immagine non si corregge da qui',
       (await pagina.$$('.foto-dal-server .foto-rimanda')).length === 0);
     // F6 (0.62.0): nella scheda «Oggi» di Foto non ci sono più il pulsante e

@@ -163,15 +163,15 @@ module.exports = {
       await F.pagina.waitForSelector(`.g-persona[data-persona="${mario.id}"]`);
     };
     await apriMario();
-    registro.controlla('nella persona aperta c\'è «Invita un dispositivo»', (await testo(F.pagina, `[data-invita="${mario.id}"]`)) === 'Invita un dispositivo');
+    registro.controlla('nella persona aperta c\'è «Crea l\'invito» (0.73.0: prima «Invita un dispositivo»)', (await testo(F.pagina, `[data-invita="${mario.id}"]`)) === 'Crea l\'invito');
     registro.controlla('nessun riquadro «Inviti aperti» senza inviti', !(await F.pagina.$('#g-inviti')));
     await F.pagina.click(`[data-invita="${mario.id}"]`);
     await F.pagina.waitForSelector('.g-invito [data-qr-invito] svg');
     const riquadro = await testo(F.pagina, '.g-invito');
     registro.controlla('riquadro «Invito per Mario Rossi», «Scade alle …· si usa una volta», Copia e Annulla; «Invita» sparito',
-      /Invito per Mario Rossi/.test(riquadro) && /Scade alle \d\d:\d\d · si usa una volta/.test(riquadro) && /Copia il link/.test(riquadro) && /Annulla l'invito/.test(riquadro) && !(await F.pagina.$('[data-invita]')), riquadro.replace(/\s+/g, ' '));
-    registro.controlla('dice cosa fare se scade: «… tocca «Invita un dispositivo» per farne uno nuovo.» (prova, rilievo 75)',
-      /Se scade prima di essere usato, .*«Invita un dispositivo» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
+      /Invito per Mario Rossi/.test(riquadro) && /Scade alle \d\d:\d\d · si usa una volta/.test(riquadro) && /Messaggio da mandare/.test(riquadro) && /Copia il messaggio/.test(riquadro) && /Copia il link/.test(riquadro) && /Annulla l'invito/.test(riquadro) && !(await F.pagina.$('[data-invita]')), riquadro.replace(/\s+/g, ' '));
+    registro.controlla('dice cosa fare se scade: «… tocca «Crea l\'invito» per farne uno nuovo.» (prova, rilievo 75; 0.73.0)',
+      /Se scade prima di essere usato, .*«Crea l'invito» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
     const inviti = await testo(F.pagina, '#g-inviti');
     registro.controlla('«Inviti aperti (1)»: Mario Rossi, scade alle …', /Inviti aperti \(1\)/.test(inviti) && /Mario Rossi/.test(inviti) && /scade alle \d\d:\d\d/.test(inviti), inviti.replace(/\s+/g, ' '));
     const link = await F.pagina.evaluate(async () => {
@@ -213,6 +213,11 @@ module.exports = {
     await F.pagina.click('[data-copia-invito]');
     const copia = await F.pagina.evaluate(() => ({ testo: document.querySelector('[data-copia-invito]').textContent, copiato: window.copiato }));
     registro.controlla('copia riuscita: «✓ Copiato», e negli appunti c\'è il link', copia.testo === '✓ Copiato' && copia.copiato === link, copia.testo);
+    // 0.73.0 (n. 69): il messaggio pronto, col nome, l'ora di scadenza e il link; «Copia il messaggio» → «✓ Copiato».
+    await F.pagina.click('[data-copia-messaggio]');
+    const msg = await F.pagina.evaluate(() => ({ bottone: document.querySelector('[data-copia-messaggio]').textContent, copiato: window.copiato, visto: document.querySelector('#g-messaggio-testo').textContent }));
+    registro.controlla('«Messaggio da mandare»: «Mario, ecco l\'invito all\'app LL Italia. Aprilo dal telefono entro le hh:mm di oggi: [link]»; copiato, bottone «✓ Copiato»',
+      /^Mario, ecco l'invito all'app LL Italia\. Aprilo dal telefono entro le \d\d:\d\d di oggi: /.test(msg.visto) && msg.visto.endsWith(link) && msg.copiato === msg.visto && msg.bottone === '✓ Copiato', msg.visto.slice(0, 90));
     // La rilettura ogni 10 secondi non ridisegna finché l'invito è aperto.
     await F.pagina.evaluate(() => { document.querySelector('#gestione').dataset.segno = 'prima'; document.querySelector('#g-registro').open = true; });
     await F.pagina.waitForTimeout(12000);
@@ -224,9 +229,12 @@ module.exports = {
     await F2.waitForSelector('#gestione');
     await F2.click(`[data-apri="${mario.id}"] summary`);
     await F2.waitForSelector('.g-invito');
-    registro.controlla('altra scheda: niente QR, «Il QR si vede solo nella finestra che ha creato l\'invito.», Annulla sì e Copia no',
-      !(await F2.$('[data-qr-invito]')) && (await F2.$eval('#g-qr-altrove', e => e.innerText).catch(() => '')) === 'Il QR si vede solo nella finestra che ha creato l\'invito.'
-      && Boolean(await F2.$('.g-invito [data-annulla-invito]')) && !(await F2.$('.g-invito [data-copia-invito]')));
+    // 0.73.0 (n. 22): al posto del QR «Invito creato alle hh:mm · scade alle hh:mm» e «Crea un nuovo invito»; il link non si recupera.
+    const creatoAltra = await F2.$eval('#g-invito-creato', e => e.innerText).catch(() => '');
+    registro.controlla('altra scheda: niente QR né messaggio, «Invito creato alle hh:mm · scade alle hh:mm» (15 minuti), «Crea un nuovo invito» e Annulla sì, Copia no',
+      !(await F2.$('[data-qr-invito]')) && !(await F2.$('#g-messaggio')) && /^Invito creato alle \d\d:\d\d · scade alle \d\d:\d\d$/.test(creatoAltra)
+      && (await F2.$eval('.g-invito [data-invita]', e => e.innerText).catch(() => '')) === 'Crea un nuovo invito'
+      && Boolean(await F2.$('.g-invito [data-annulla-invito]')) && !(await F2.$('.g-invito [data-copia-invito]')), creatoAltra);
     await F2.close();
     const tabella = await gestione.elenca('inviti');
     registro.controlla('sul server: 1 invito, chiave = impronta, mai il segreto in chiaro',

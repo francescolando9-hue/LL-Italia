@@ -271,8 +271,8 @@ module.exports = {
       prova.remove();
       return t ? { testo: t.textContent, colore: getComputedStyle(t).color, atteso, sec: getComputedStyle(sec).color } : null;
     }, senzaCarichi.ID);
-    registro.controlla('senza carichi: «Fornitore non ancora letto» in app-testo-2',
-      Boolean(nonLetto) && nonLetto.testo === 'Fornitore non ancora letto' && nonLetto.colore === nonLetto.atteso, JSON.stringify(nonLetto));
+    registro.controlla('senza carichi: «Fornitore da leggere» (0.73.0, n. 36) in app-testo-2',
+      Boolean(nonLetto) && nonLetto.testo === 'Fornitore da leggere' && nonLetto.colore === nonLetto.atteso, JSON.stringify(nonLetto));
 
     // --- 3 Il segno dei menù ----------------------------------------------------------------
     registro.titolo('3 Il segno dei menù «Cantiere» e «Giorno»: la freccia degli altri menù');

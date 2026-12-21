@@ -331,7 +331,7 @@ export const GIORNO_INIZIALE = 'settimana';
 // Testi della proposta 3A (ritorno del Designer del 15/12/2026, Percorso 3), col
 // ritocco obbligatorio: sotto il fornitore la fase resta, il numero di righe no.
 export const FRASI_BOLLE = {
-  nonLetto: 'Fornitore non ancora letto',
+  nonLetto: 'Fornitore da leggere',
   scattata: iso => `scattata il ${giornoMeseOra(iso)}`,
   numeri: numeri => numeri.map(n => `n. ${n}`).join(', '),
   foto: 'Apri la foto',
@@ -646,14 +646,25 @@ function vuotoNeutro(frase) {
 function misuratore(o) {
   const n = o.righe.length;
   const parte = n ? Math.round((o.arrivate / n) * 100) : 0;
-  return `<span class="mg-misura" role="img" aria-label="${o.arrivate} di ${n} righe arrivate"><b style="width:${parte}%"></b></span>
-    <span class="mg-sec">${o.arrivate} di ${plurale(n, 'riga arrivata', 'righe arrivate')}</span>`;
+  // Dalla 0.73.0 (Designer, n. 35): «0 di 2 righe complete · 2 in parte». Completa = manca zero;
+  // in parte = qualcosa è arrivato e manca ancora (risposta del Magazzino, 19/12/2026).
+  const inParte = o.righe.filter(r => r.arrivata > 0 && r.manca > 0).length;
+  const frase = `${o.arrivate} di ${plurale(n, 'riga completa', 'righe complete')}${inParte > 0 ? ` · ${inParte} in parte` : ''}`;
+  return `<span class="mg-misura" role="img" aria-label="${frase}"><b style="width:${parte}%"></b></span>
+    <span class="mg-sec">${frase}</span>`;
+}
+
+// Un consegnato superiore all'ordinato non è «più completo»: di solito è la consegna di un altro
+// ordine agganciata male, e va segnalato (runbook del Magazzino, risposta del 19/12/2026).
+function eccesso(r) {
+  return typeof r.ordinata === 'number' && r.arrivata > r.ordinata
+    ? ' <span class="mg-da-confermare mg-eccesso">arrivato più dell’ordinato</span>' : '';
 }
 
 function tabellaOrdine(o) {
   return `<table class="mg-tabella">
     <thead><tr><th scope="col">Articolo</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Manca</th><th scope="col">Unità</th></tr></thead>
-    <tbody>${o.righe.map(r => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${e(quantita(r.ordinata))}</td><td class="mg-num">${e(quantita(r.arrivata))}</td>
+    <tbody>${o.righe.map(r => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${e(quantita(r.ordinata))}</td><td class="mg-num">${e(quantita(r.arrivata))}${eccesso(r)}</td>
       <td class="mg-num">${r.manca > 0 ? `<b>${e(quantita(r.manca))}</b>` : `<span class="mg-sec">${e(quantita(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody>
   </table>`;
 }
@@ -688,7 +699,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
         return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
           <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
           ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-            <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span></div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
+            <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
             ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
       }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
     }
@@ -712,7 +723,7 @@ function disegnaArrivato(corpo, dati, pc) {
     corpo.innerHTML = `${scritta}${vuotoNeutro('Ancora niente di arrivato in questo cantiere.')}`;
     return;
   }
-  const daConfermare = c => (c.daConfermare ? ' <span class="mg-da-confermare">da confermare</span>' : '');
+  const daConfermare = c => (c.daConfermare ? ' <span class="mg-da-confermare">fase da confermare</span>' : '');
   if (!pc) {
     const giorni = [];
     for (const c of carichi) {
@@ -722,7 +733,7 @@ function disegnaArrivato(corpo, dati, pc) {
     }
     corpo.innerHTML = `${scritta}<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
-        <span class="mg-sec">${e([c.fornitore, c.bolla ? `bolla n. ${c.bolla}` : '', c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">da confermare</span>' : ''}</span>
+        <span class="mg-sec">${e([c.fornitore, c.bolla ? `bolla n. ${c.bolla}` : '', c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}</span>
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return;
   }

@@ -187,6 +187,9 @@ export function conteggioDallaScheda(dati) {
  * motivoInParole, PAROLE_ESITO, avvisoErrore, invalidaConta, idPer, risposto,
  * persona, resoconto.
  */
+// Ogni quanto si rilegge lo stato di un SAL in attesa del giro (n. 62).
+export const SECONDI_RILETTURA = 30;
+
 export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams()) {
   const pc = a.pc;
   const chiesto = n => (parametri && parametri.get ? parametri.get(n) : null);
@@ -868,6 +871,18 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     });
   };
 
+  // Dopo l'invio la pagina si aggiorna da sola (Designer, 19/12/2026, n. 62): al passo 4 con la mail
+  // programmata («Parte entro un quarto d'ora») si rilegge lo stato ogni 30 secondi e quando la pagina
+  // torna in primo piano; quando il giro ha preso l'invio, al posto della frase c'è «✓ Inviato il …».
+  const aspettaInvio = () => {
+    if (!dati) return false;
+    const q = passoQui();
+    return q.passo === 4 && Boolean(q.p.invio) && q.p.invio.caso === 'aperta';
+  };
+  const rileggi = () => { if (ancora() && !document.hidden && aspettaInvio()) carica(); };
+  const giro = setInterval(() => { if (!ancora()) clearInterval(giro); else rileggi(); }, SECONDI_RILETTURA * 1000);
+  const tornato = () => { if (!ancora()) document.removeEventListener('visibilitychange', tornato); else rileggi(); };
+  document.addEventListener('visibilitychange', tornato);
+
   carica();
 }
-
