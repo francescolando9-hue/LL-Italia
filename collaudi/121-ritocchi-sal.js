@@ -121,17 +121,16 @@ module.exports = {
       await f.waitForTimeout(200);
     };
 
-    registro.titolo('1 Prezzo a due decimali, i confronti della testata come su main');
+    registro.titolo('1 Prezzo a due decimali (i confronti della testata sono nel collaudo 125)');
     await apriPagina();
     const prezzi = await f.$$eval('input[data-campo="prezzo"]', x => x.map(i => i.value));
     registro.controlla('prezzi nei campi «20,00», «13,50», «40,00»', prezzi.join('|') === '20,00|13,50|40,00', prezzi.join('|'));
-    registro.controlla('nessuna riga «Il fornitore chiede… paghi…» e nessun «Per l\'ufficio» (rimandati)', !(await f.$('#sal-chiede-paghi')) && !(await f.$('#sal-per-ufficio')));
+    // I confronti della testata (n. 76) sono ora nel collaudo 125.
     await scatta('Tavola1Prezzo', null);
 
     registro.titolo('2 Riga tolta: nessuna riga nuova sopra il totale');
     await f.click(`tr[data-chiave-riga="${CHIAVE}|3"] .sal-tc-togli`);
     await f.waitForTimeout(1500);
-    registro.controlla('dopo aver tolto la riga 3 niente «Il fornitore chiede…» né «Per l\'ufficio»', !(await f.$('#sal-chiede-paghi')) && !(await f.$('#sal-per-ufficio')));
 
     registro.titolo('3 Quantità corretta: pillola «Corretta» e frase di main');
     const k1 = `${CHIAVE}|1`;

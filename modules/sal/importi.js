@@ -36,7 +36,9 @@ export const TESTI_IMPORTI = {
   testataTitolo: 'La testata non coincide con le righe.',
   testataDichiarato: (testata, righe) => `Il fornitore scrive ${testata} in testata, le sue righe fanno ${righe}.`,
   testataRicalcolato: (testata, righe) => `Il giro scrive ${testata} al riferimento, le righe fanno ${righe}.`,
-  testataSpiega: 'Si paga quello che decidi riga per riga.',
+  // n. 76 (Designer, 20/12/2026 14:57; risposta del SAL, 19/12/2026 16:34): sempre sopra «Da pagare», in grigio.
+  chiedePaghi: (chiede, paghi) => `Il fornitore chiede ${chiede}; con le tue decisioni paghi ${paghi}.`,
+  perUfficio: 'Per l’ufficio',
   // Il riassunto delle decisioni al passo 4: «6 righe: 5 al dichiarato, 1 al riferimento · nessuna esclusa».
   riassunto: ({ righe, dichiarato, riferimento, escluse }) => `${righe} ${righe === 1 ? 'riga' : 'righe'}: ${[
     dichiarato ? `${dichiarato} al dichiarato` : '', riferimento ? `${riferimento} al riferimento` : '',
@@ -120,16 +122,32 @@ export function confrontoTestata(conteggio, righe) {
   return { ...fuori, diverso: Boolean(fuori.dichiarato || fuori.ricalcolato) };
 }
 
-// L'avviso giallo sopra il totale quando testata e righe non coincidono; vuoto se coincidono.
+// n. 76, riga 1: «Il fornitore chiede X €; con le tue decisioni paghi Y €.», sempre, sopra «Da pagare».
+// X = somma dei dichiarati delle righe del fornitore (non quelle aggiunte da noi né le parti di una riga divisa);
+// Y = il totale a video; si rifà a ogni correzione.
+export function rigaChiedePaghi(righe, totale) {
+  const tutte = (righe || []).filter(r => !r.aggiunta && !r.divisaDa);
+  if (!tutte.length || !numero(totale)) return '';
+  const x = tutte.reduce((s, r) => s + (numero(r.importoDichiarato) ? r.importoDichiarato : 0), 0);
+  return `<p class="sal-sec sal-chiede-paghi" id="sal-chiede-paghi">${e(TESTI_IMPORTI.chiedePaghi(euroImporto(x), euroImporto(totale)))}</p>`;
+}
+
+// n. 76, riga 2: la fascia gialla solo quando la testata del fornitore non torna con le sue righe. Il confronto
+// del giro (ricalcolato) non è più a video: sta in «Per l'ufficio».
 export function avvisoTestata(conteggio, righe) {
   const c = confrontoTestata(conteggio, righe);
-  if (!c.diverso) return '';
-  const frasi = [
-    c.dichiarato ? TESTI_IMPORTI.testataDichiarato(euroImporto(c.dichiarato.testata), euroImporto(c.dichiarato.righe)) : '',
-    c.ricalcolato ? TESTI_IMPORTI.testataRicalcolato(euroImporto(c.ricalcolato.testata), euroImporto(c.ricalcolato.righe)) : '',
-  ].filter(Boolean);
+  if (!c.dichiarato) return '';
   return `<div class="avviso avviso-attenzione sal-avviso sal-testata-diversa" role="status" id="sal-testata-diversa">
-    <span><span class="sal-avviso-segno" aria-hidden="true">▲</span> <b>${e(TESTI_IMPORTI.testataTitolo)}</b> ${frasi.map(f => e(f)).join(' ')} ${e(TESTI_IMPORTI.testataSpiega)}</span></div>`;
+    <span><span class="sal-avviso-segno" aria-hidden="true">▲</span> <b>${e(TESTI_IMPORTI.testataTitolo)}</b> ${e(TESTI_IMPORTI.testataDichiarato(euroImporto(c.dichiarato.testata), euroImporto(c.dichiarato.righe)))}</span></div>`;
+}
+
+// n. 76, riga 3: nel riquadro chiuso «Per l'ufficio» il confronto del giro (totale del giro contro i riferimenti
+// delle righe). Vuoto se coincidono.
+export function perUfficioSal(conteggio, righe) {
+  const c = confrontoTestata(conteggio, righe);
+  if (!c.ricalcolato) return '';
+  return `<details class="sal-per-ufficio" id="sal-per-ufficio"><summary>${e(TESTI_IMPORTI.perUfficio)}</summary>
+    <p class="sal-sec">${e(TESTI_IMPORTI.testataRicalcolato(euroImporto(c.ricalcolato.testata), euroImporto(c.ricalcolato.righe)))}</p></details>`;
 }
 
 // La colonna «La tua decisione»: { segno, testo, tono } ('ok' | 'errore' | 'attesa' | '').

@@ -43,7 +43,7 @@ import {
 } from './stati.js';
 import {
   TESTI_IMPORTI, euroImporto, importoDichiarato, importoRiferimento, haRiferimento, decisioneDi, totaleDelSal, contaDecisioni,
-  avvisoTestata, laTuaDecisione,
+  avvisoTestata, rigaChiedePaghi, perUfficioSal, laTuaDecisione,
 } from './importi.js';
 import { avvisoTestaContributo, bloccoContributoRiga, pillolaContributo } from './contributo.js';
 import {
@@ -556,10 +556,12 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${avvisoBozza(q)}
       ${avvisoTestata(c, dati.righe)}
       ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
+      ${rigaChiedePaghi(dati.righe, totale)}
       <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec" id="sal-totale-nome">${e(etichetta)}</span>
         <b class="sal-totale-cifra" id="sal-da-pagare">${e(euroPasso(conPdf ? q.x.importo : totale))}</b></div>
         <span class="sal-sec sal-totale-sotto" id="sal-totale-sotto">${e(sottoTotale)}</span></div>
-      ${partito}</section>`;
+      ${partito}
+      ${perUfficioSal(c, dati.righe)}</section>`;
     // Decisione 2 del Designer (11/12/2026 12:15): «Girato a» e «Gira a…» solo ai
     // passi 1 e 2; «Emesso: SAL n. …» solo da partito; «Righe nel registro» sempre.
     const destra = `${pc ? invioHtml(q) : ''}${pc ? colonnaPdf() : ''}
