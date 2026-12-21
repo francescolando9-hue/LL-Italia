@@ -129,27 +129,31 @@ module.exports = {
     const ordine = archivio.stato.scrittureTask.map(s => s.op).join(',');
     registro.controlla('prima la riga, poi TaskRif: crea,taskrif; TaskRif = [1]', ordine === 'crea,taskrif' && JSON.stringify(seg1.TaskRifId) === '[1]', `${ordine} · ${JSON.stringify(seg1.TaskRifId)}`);
 
+    // Le date sono relative a oggi (la pagina rifiuta una data passata): +10, +12 e +20 giorni. Prima erano 20, 22 e 28/12/2026,
+    // e il collaudo cadde il 21/12/2026 (riallineamento a 0.72.3, 21/12/2026).
+    const dopoGiorni = n => { const d = new Date(); d.setDate(d.getDate() + n); const z = x => String(x).padStart(2, '0'); return { iso: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, comp: `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}`, it: `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()}` }; };
+    const D1 = dopoGiorni(10); const D2 = dopoGiorni(12); const D3 = dopoGiorni(20);
     registro.titolo('La scheda col to do; la data messa con «Cambia la data»');
     await scheda(seg1.IdSegnalazione, 1);
     await aiuto.attendi(p, () => document.querySelector('#segn-todo-righe [data-id-task]'), 'to do nella scheda', 30000);
     const rigaVista = await p.$eval('#segn-todo-righe [data-id-task]', li => li.innerText.replace(/\s+/g, ' '));
     registro.controlla('la scheda dice per chi e lo stato, e ha «Cambia la data»', /To do per Paolo Sanzarello/.test(rigaVista) && /Creato, in arrivo in Planner/.test(rigaVista) && (await p.$('#segn-todo-righe [data-cambia-entro]')) !== null, rigaVista);
     const scrittePrima = archivio.stato.scrittureTask.length;
-    await p.fill('#segn-todo-righe [data-entro]', '2026-12-20');
+    await p.fill('#segn-todo-righe [data-entro]', D1.iso);
     await p.click('#segn-todo-righe [data-cambia-entro]');
     await aiuto.attendi(p, () => /Data cambiata/.test((document.querySelector('.segn-todo-cambio') || {}).textContent || ''), 'data cambiata', 30000);
     const dopo = archivio.stato.scrittureTask.slice(scrittePrima);
-    registro.controlla('Scadenza 20261220, con una scrittura del solo campo', righeTask()[0].Scadenza === '20261220' && dopo.length === 1 && dopo[0].op === 'scadenza' && dopo[0].campi.join() === 'Scadenza', JSON.stringify(dopo));
-    await aiuto.attendi(p, () => /20\/12\/2026/.test(document.querySelector('.segn-todo-data').textContent), 'data nuova a video', 10000);
-    registro.controlla('a video la data nuova, riletta dal server', /20\/12\/2026/.test(await p.textContent('.segn-todo-data')));
+    registro.controlla(`Scadenza ${D1.comp}, con una scrittura del solo campo`, righeTask()[0].Scadenza === D1.comp && dopo.length === 1 && dopo[0].op === 'scadenza' && dopo[0].campi.join() === 'Scadenza', JSON.stringify(dopo));
+    await aiuto.attendi(p, it => document.querySelector('.segn-todo-data').textContent.includes(it), 'data nuova a video', 10000, D1.it);
+    registro.controlla('a video la data nuova, riletta dal server', (await p.textContent('.segn-todo-data')).includes(D1.it));
 
     // Un altro cambia la data intanto (Planner o un altro telefono).
-    righeTask()[0].Scadenza = '20261222';
+    righeTask()[0].Scadenza = D2.comp;
     righeTask()[0].versione += 1;
-    await p.fill('#segn-todo-righe [data-entro]', '2026-12-28');
+    await p.fill('#segn-todo-righe [data-entro]', D3.iso);
     await p.click('#segn-todo-righe [data-cambia-entro]');
     await aiuto.attendi(p, () => (document.querySelector('.segn-todo-cambio') || {}).dataset?.caso === 'scadenza_cambiata', 'scadenza cambiata da un altro', 30000);
-    registro.controlla('data cambiata da un altro: la frase, e il valore sul server resta quello', righeTask()[0].Scadenza === '20261222' && /Qualcuno ha cambiato la data/.test(await p.textContent('.segn-todo-cambio')),
+    registro.controlla('data cambiata da un altro: la frase, e il valore sul server resta quello', righeTask()[0].Scadenza === D2.comp && /Qualcuno ha cambiato la data/.test(await p.textContent('.segn-todo-cambio')),
       `${righeTask()[0].Scadenza} · ${await p.textContent('.segn-todo-cambio')}`);
 
     registro.titolo('Riga in Errore: l’Esito nella scheda');

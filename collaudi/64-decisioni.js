@@ -248,6 +248,8 @@ module.exports = {
     registro.controlla('«Decise di recente»: cella scelta, 1 riga con «Hai risposto: … · il GG/MM alle hh:mm» o «Ha risposto …»', await a.$eval('[data-numero="decise"]', b => b.getAttribute('aria-pressed') === 'true') && await conta(a, '#dec-recenti .dec-riga') === 1 && /^(Hai risposto|Ha risposto \S+): .+ · (il |l')\d\d\/\d\d alle \d\d:\d\d$/.test((await testo(a, '#dec-recenti .dec-esito-chiuso')).trim()), await testo(a, '#dec-recenti'));
     await a.click('[data-numero="in-scadenza"]');
     registro.controlla('«In scadenza»: solo le 2 in scadenza', await conta(a, '#dec-aperte .dec-riga') === 2, String(await conta(a, '#dec-aperte .dec-riga')));
+    // Tavola per il Designer (solo con SCHERMATE): le tre celle-filtro con «In scadenza» scelta.
+    await require('./tavole-0770').scatta(a, 'RitocchiDecisioniCelleFiltro');
     await a.click('[data-numero="da-prendere"]');
     registro.controlla('di nuovo «Da prendere»: 5 righe', await conta(a, '#dec-aperte .dec-riga') === 5);
     const pagina = await a.content();

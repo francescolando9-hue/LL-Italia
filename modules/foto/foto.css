@@ -237,24 +237,6 @@
 .per-ufficio { margin: 8px 0 0; }
 .per-ufficio > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 
-/* Dalla 0.73.0 (Designer, n. 64): il riquadro «senza data di scatto» ha titolo, una riga e due
-   comandi uno sotto l'altro, alti 56, 8 px fra loro; il resto sta in «Per l'ufficio», chiuso. */
-.senza-data .azioni-alternative .btn { min-height: 56px; margin: 0; }
-.senza-data .azioni-alternative { gap: 8px; }
-/* La regola generale dà 8 px di margine al secondo comando, in più del gap: qui basta il gap. */
-.avviso.senza-data .azioni-alternative > .btn + .btn { margin-top: 0; }
-.per-ufficio { margin: 8px 0 0; }
-.per-ufficio > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-
-/* Dalla 0.73.0 (Designer, n. 64): il riquadro «senza data di scatto» ha titolo, una riga e due
-   comandi uno sotto l'altro, alti 56, 8 px fra loro; il resto sta in «Per l'ufficio», chiuso. */
-.senza-data .azioni-alternative .btn { min-height: 56px; margin: 0; }
-.senza-data .azioni-alternative { gap: 8px; }
-/* La regola generale dà 8 px di margine al secondo comando, in più del gap: qui basta il gap. */
-.avviso.senza-data .azioni-alternative > .btn + .btn { margin-top: 0; }
-.per-ufficio { margin: 8px 0 0; }
-.per-ufficio > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-
 /* Dalla 0.73.0 (Designer, n. 40): la barra fissa non copre la Nota quando prende il fuoco. */
 #campo-nota, #nota { scroll-margin-bottom: calc(var(--altezza-barra, 86px) + 16px); }
 .foto-frase-server { margin: 0 0 8px; font-size: 0.9375rem; }

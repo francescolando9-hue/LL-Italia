@@ -174,6 +174,8 @@ module.exports = {
       /Se scade prima di essere usato, .*«Crea l'invito» per farne uno nuovo\./.test(riquadro), riquadro.replace(/\s+/g, ' '));
     const inviti = await testo(F.pagina, '#g-inviti');
     registro.controlla('«Inviti aperti (1)»: Mario Rossi, scade alle …', /Inviti aperti \(1\)/.test(inviti) && /Mario Rossi/.test(inviti) && /scade alle \d\d:\d\d/.test(inviti), inviti.replace(/\s+/g, ' '));
+    // Tavola per il Designer (solo con SCHERMATE): il riquadro dell'invito col messaggio da mandare.
+    await require('./tavole-0770').scatta(F.pagina, 'RitocchiInvitoMessaggio', { sel: '.g-invito', blocco: 'end' });
     const link = await F.pagina.evaluate(async () => {
       const i = await import('./core/invito.js');
       const id = document.querySelector('.g-invito').dataset.invito;
@@ -502,6 +504,17 @@ module.exports = {
       && righeRegistro.some(r => /Telefono di Mario, registrato con l'invito di Mario Rossi/.test(r)), righeRegistro.slice(0, 3).join(' | '));
 
     registro.titolo('8 Console');
+    // Tavola per il Designer (solo con SCHERMATE): Persone, tolto un modulo, «✓ Salvato · Annulla» (dura 5 secondi: si rifà a ogni scatto).
+    if (process.env.SCHERMATE) {
+      await apriMario();
+      const tolto = async () => {
+        const c = F.pagina.locator(`.g-persona[data-persona="${mario.id}"] input[data-gruppo="moduli"][data-chiave="foto"]`);
+        if (!(await c.isChecked())) { await F.pagina.click('.g-annulla-modulo').catch(() => {}); await F.pagina.waitForTimeout(600); }
+        if (await c.isChecked()) await c.uncheck();
+        await F.pagina.waitForSelector('.g-annulla-modulo', { timeout: 8000 });
+      };
+      await require('./tavole-0770').scatta(F.pagina, 'RitocchiPersoneSalvatoAnnulla', { sel: '.g-annulla-modulo', prima: tolto });
+    }
     const errori = tutti.flatMap(t => t.errori).filter(e => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(e));
     registro.controlla('0 errori in console', errori.length === 0, errori.slice(0, 3).join(' | '));
     for (const t of tutti) await t.contesto.close().catch(() => {});

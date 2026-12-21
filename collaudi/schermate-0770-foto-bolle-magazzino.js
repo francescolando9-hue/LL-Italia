@@ -1,13 +1,13 @@
 // Tavole dei ritocchi della terza prova (0.73.0) per Foto, Bolle e Magazzino, per il Designer:
 //   1 foto-senza-data   riquadro «Questa foto non ha la data di scatto.» con i due comandi
-//   2 foto-ufficio      stesso riquadro su un telefono di chi amministra, «Per l'ufficio» aperto (solo 360 chiaro)
+//   2 foto-ufficio      stesso riquadro per chi amministra, «Per l'ufficio» chiuso con ▸ dopo i comandi
 //   3 bolle-testa       «Bolle arrivate in ufficio» come prima cosa della pagina Bolle (con Magazzino)
 //   4 magazzino-fornitori  blocco aperto con «In ritardo», «con fase da confermare», «Oltre l'ordinato»
-// A 1536 e a 360, in chiaro e in scuro.
+// A 1536 e a 390, in chiaro e in scuro.
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-0770-foto-bolle-magazzino.js
-// Nome delle PNG: AppRitocchi0770-[schermata]-[larghezza]-[tema]-[AAAAMMGGhhmm]Claude.png.
+// Nome delle PNG: AppRitocchi0770[Schermata][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png (PascalCase).
 // DATI INVENTATI (stessi del collaudo 75 per il Magazzino).
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +17,7 @@ const aiuto = require('./aiuto');
 const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
 const TOKEN = 'LLI-SEGN-tavole-0770';
-const ALTEZZE = { 1536: 864, 360: 780 };
+const ALTEZZE = { 1536: 864, 390: 844 };
 const due = n => String(n).padStart(2, '0');
 const ORA = (() => { const g = new Date(); return `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`; })();
 const REGISTRATO = { registrato: true, persona: { id: 1, nome: 'Persona Prova', firma: 'Persona Prova' }, moduli: ['bolle', 'foto', 'magazzino'], ruoli: ['firma'], controllatoIl: new Date().toISOString() };
@@ -62,8 +62,8 @@ async function principale() {
   const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
 
   const nuovo = async (larghezza, tema, accesso) => {
-    const t = await aiuto.nuovoTelefono(browser, larghezza === 360
-      ? { viewport: { width: 360, height: ALTEZZE[360] }, isMobile: true, hasTouch: true }
+    const t = await aiuto.nuovoTelefono(browser, larghezza === 390
+      ? { viewport: { width: 390, height: ALTEZZE[390] }, isMobile: true, hasTouch: true }
       : { viewport: { width: 1536, height: ALTEZZE[1536] }, isMobile: false, hasTouch: false });
     await t.contesto.addInitScript(([tm, acc]) => {
       localStorage.setItem('llitalia.tema', tm);
@@ -75,7 +75,8 @@ async function principale() {
   const scatta = async (p, nome, larghezza, tema) => {
     const largo = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     registro.controlla(`${nome} a ${larghezza}, ${tema}: niente scorrimento di lato`, largo <= 0, `${largo} px`);
-    const file = path.join(DESTINAZIONE, `AppRitocchi0770-${nome}-${larghezza}-${tema}-${ORA}Claude.png`);
+    const pascal = nome.split('-').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('');
+    const file = path.join(DESTINAZIONE, `AppRitocchi0770${pascal}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
     await p.screenshot({ path: file, fullPage: false });
     registro.controlla(`${nome} a ${larghezza}, ${tema}: tavola scritta`, fs.existsSync(file) && fs.statSync(file).size > 5000, path.basename(file));
   };
@@ -92,16 +93,17 @@ async function principale() {
   };
 
   try {
-    for (const larghezza of [1536, 360]) {
+    for (const larghezza of [1536, 390]) {
       for (const tema of ['chiaro', 'scuro']) {
         registro.titolo(`${larghezza}, ${tema}`);
         let t = await nuovo(larghezza, tema, null);
         await foto(t, false);
         await scatta(t.pagina, 'foto-senza-data', larghezza, tema);
         await t.contesto.close();
-        if (larghezza === 360 && tema === 'chiaro') {
+        {
+          // Chi amministra: «Per l'ufficio» chiuso, con ▸, dopo i due comandi (Designer, PR 135).
           t = await nuovo(larghezza, tema, { amministra: true });
-          await foto(t, true);
+          await foto(t, false);
           await scatta(t.pagina, 'foto-ufficio', larghezza, tema);
           await t.contesto.close();
         }
@@ -123,7 +125,7 @@ async function principale() {
         const impronta = await t.pagina.evaluate(async ([n, larg]) => {
           const a = await import('./core/accesso.js');
           const { idDispositivo } = await import('./core/dispositivo.js');
-          await a.chiamaAccesso('chiedi', { nome: n, tipo: larg === 360 ? 'telefono' : 'pc', idDispositivo: await idDispositivo() });
+          await a.chiamaAccesso('chiedi', { nome: n, tipo: larg === 390 ? 'telefono' : 'pc', idDispositivo: await idDispositivo() });
           return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
         }, [`Dispositivo tavole ${larghezza}${tema}`, larghezza]);
         const riga = await identita.dispositivo(impronta);

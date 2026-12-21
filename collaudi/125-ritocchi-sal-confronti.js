@@ -126,11 +126,13 @@ module.exports = {
       fs.mkdirSync(SCHERMATE, { recursive: true });
       for (const [tema, T] of [['light', 'Chiaro'], ['dark', 'Scuro']]) {
         await pagina.emulateMedia({ colorScheme: tema });
+        await pagina.evaluate(x => (window.temaApp ? window.temaApp.imposta(x) : null), tema === 'dark' ? 'scuro' : 'chiaro');
         await pagina.evaluate(() => window.scrollTo(0, 0));
         await pagina.waitForTimeout(250);
         await pagina.screenshot({ path: path.join(SCHERMATE, `AppRitocchiSal${nome}${larghezza}${T}${TIMBRO}Claude.png`) });
       }
       await pagina.emulateMedia({ colorScheme: 'light' });
+      await pagina.evaluate(() => (window.temaApp ? window.temaApp.imposta('chiaro') : null));
     };
     const apri = async (pagina, caso) => {
       await pagina.goto(`${app.indirizzo}/index.html#/sal/scheda?chiave=${encodeURIComponent(CASI[caso].chiave)}`);
@@ -160,10 +162,11 @@ module.exports = {
       return { chiuso: d.tagName === 'DETAILS' && !d.open, voce: s.innerText.trim(), alto: s.getBoundingClientRect().height, freccia: getComputedStyle(s, '::after').content };
     });
     registro.controlla('«Per l\'ufficio» presente, chiuso, summary alta ≥ 56, freccia ▸', Boolean(pu) && pu.chiuso && pu.voce === 'Per l’ufficio' && pu.alto >= 56 && /▸/.test(pu.freccia), JSON.stringify(pu));
+    await scatta(f, 'ConfrontiTornano', 1536);
     await f.click('#sal-per-ufficio > summary');
     const frasePu = await testo('#sal-per-ufficio p');
     registro.controlla('aperto: «Il giro scrive 1.064,00 € al riferimento, le righe fanno 1.054,00 €.»', frasePu === 'Il giro scrive 1.064,00 € al riferimento, le righe fanno 1.054,00 €.', frasePu);
-    await scatta(f, 'Tavola5ConfrontiTornano', 1536);
+    await scatta(f, 'ConfrontiTornanoUfficioAperto', 1536);
     await f.click('#sal-per-ufficio > summary');
 
     registro.titolo('2 Caso A: riga 3 tolta, la riga grigia si rifà');
@@ -196,7 +199,7 @@ module.exports = {
     const r4 = await chiedePaghi();
     registro.controlla('riga grigia anche qui: chiede 1.054,00 €, paghi 1.054,00 €', r4 === 'Il fornitore chiede 1.054,00 €; con le tue decisioni paghi 1.054,00 €.', r4);
     registro.controlla('nessun «Per l\'ufficio» (il giro torna)', !(await f.$('#sal-per-ufficio')));
-    await scatta(f, 'Tavola6ConfrontiNonTornano', 1536);
+    await scatta(f, 'ConfrontiNonTornano', 1536);
     await t.contesto.close();
 
     registro.titolo('5 Al telefono (390): niente scorrimento di lato, riga grigia e fascia visibili');
@@ -208,10 +211,10 @@ module.exports = {
       riga: Boolean(document.querySelector('#sal-chiede-paghi')), fascia: Boolean(document.querySelector('#sal-testata-diversa')),
     }));
     registro.controlla('nessuno scorrimento di lato, riga grigia e fascia gialla presenti', tel.scorrimento <= 0 && tel.riga && tel.fascia, JSON.stringify(tel));
-    await scatta(tt.pagina, 'Tavola6ConfrontiNonTornano', 390);
+    await scatta(tt.pagina, 'ConfrontiNonTornano', 390);
     await apri(tt.pagina, 'A');
     await tt.pagina.evaluate(() => { const d = document.querySelector('#sal-per-ufficio'); if (d) d.scrollIntoView({ block: 'center' }); });
-    await scatta(tt.pagina, 'Tavola5ConfrontiTornano', 390);
+    await scatta(tt.pagina, 'ConfrontiTornano', 390);
     await tt.contesto.close();
 
     registro.titolo('Console');

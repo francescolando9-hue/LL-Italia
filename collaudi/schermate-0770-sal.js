@@ -1,11 +1,9 @@
-// Tavole dei ritocchi della terza prova nel SAL (n. 62, 63, 76, 77, 79, 80) per il Designer, prima dell'unione.
+// Tavole del n. 76 del SAL (confronti della testata) per il Designer, prima dell'unione.
 //
-// NON è un collaudo (il nome non comincia con due cifre): lancia i collaudi 121 (prezzo, «Il fornitore chiede…»,
-// «Per l'ufficio», «✓ Salvato», Storico, telefono) e 95 (Da fare senza indirizzo «Apri il SAL», pagina «Inviato»)
-// con la leva SCHERMATE, che salva le PNG. Si usa a mano:
+// NON è un collaudo (il nome non comincia con due cifre): lancia il collaudo 125 con la leva SCHERMATE, che salva le PNG. Si usa a mano:
 //   DESTINAZIONE=<cartella> COLLAUDI_PORTA=4722 node collaudi/schermate-0770-sal.js
 // Nome delle PNG: AppRitocchiSal[Tavola][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png
-// (1536 chiaro e scuro; 360 chiaro e scuro). I dati sono inventati, come nei collaudi.
+// (1536 e 390, chiaro e scuro, a viewport). I dati sono inventati, come nei collaudi.
 const { spawnSync } = require('child_process');
 const path = require('path');
 
@@ -15,7 +13,7 @@ const due = n => String(n).padStart(2, '0');
 const g = new Date();
 const TIMBRO = `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`;
 let esito = 0;
-for (const n of ['121-', '95-']) {
+for (const n of ['125-']) {
   const r = spawnSync(process.execPath, [path.join(__dirname, 'esegui.js'), n], {
     stdio: 'inherit', env: { ...process.env, SCHERMATE: DESTINAZIONE, TIMBRO },
   });

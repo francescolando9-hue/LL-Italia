@@ -9,8 +9,8 @@
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-0770-fatture.js
-// Nome delle PNG: AppRitocchiFatture-[larghezza]-[tema]-[schermata]-[AAAAMMGGhhmm]Claude.png,
-// a 1536 in chiaro e scuro, a 360 in chiaro e scuro. Banco come il collaudo 107, DATI INVENTATI.
+// Nome delle PNG: AppRitocchiFatture[Schermata][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png (PascalCase),
+// a 1536 in chiaro e scuro, a 390 (telefono) in chiaro e scuro, a viewport (non a pagina intera). Banco come il collaudo 107, DATI INVENTATI.
 const fs = require('fs');
 const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
@@ -19,7 +19,7 @@ const aiuto = require('./aiuto');
 const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
 const PORTA = aiuto.PORTA_APP + 64;
-const ALTEZZE = { 1536: 864, 360: 780 };
+const ALTEZZE = { 1536: 864, 390: 844 };
 const due = n => String(n).padStart(2, '0');
 const ORA = process.env.ORA || (() => { const g = new Date(); return `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`; })();
 const attesa = ms => new Promise(r => setTimeout(r, ms));
@@ -55,7 +55,8 @@ async function principale() {
     for (const w of controlla) registro.controlla(`${dove}: «${w}»`, tx.includes(w), tx.slice(0, 160));
     const largo = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     registro.controlla(`${dove}: niente scorrimento di lato`, largo <= 0, `${largo} px`);
-    const file = path.join(DESTINAZIONE, `AppRitocchiFatture-${larghezza}-${tema}-${nome}-${ORA}Claude.png`);
+    const pascal = nome.replace(/^\d-/, '').split('-').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('');
+    const file = path.join(DESTINAZIONE, `AppRitocchiFatture${pascal}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
     await p.screenshot({ path: file, fullPage: false });
     registro.controlla(`${dove}: tavola scritta`, fs.existsSync(file) && fs.statSync(file).size > 5000, path.basename(file));
     scritte.push(file);
@@ -118,27 +119,27 @@ async function principale() {
     });
   }
   for (const tema of ['chiaro', 'scuro']) {
-    registro.titolo(`Telefono: 360, ${tema}`);
+    registro.titolo(`Telefono: 390, ${tema}`);
     await conBanco(async (banco, aperti) => {
-      const T = await dispositivo(banco, aperti, 360, true);
+      const T = await dispositivo(banco, aperti, 390, true);
       const p = T.pagina;
       await p.evaluate(x => window.temaApp.imposta(x), tema);
       await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
       await p.reload();
       await p.waitForSelector('.gf-telefono', { timeout: 20000 });
       await attesa(500);
-      await scatta(p, { larghezza: 360, tema, nome: 'telefono-riepilogo', controlla: ['Da codificare', 'Da autorizzare'] });
+      await scatta(p, { larghezza: 390, tema, nome: 'telefono-riepilogo', controlla: ['Da codificare', 'Da autorizzare'] });
     });
     await conBanco(async (banco, aperti) => {
       banco.archivioGiro.registra();
-      const T = await dispositivo(banco, aperti, 360, true, 'Paola Riva');
+      const T = await dispositivo(banco, aperti, 390, true, 'Paola Riva');
       const p = T.pagina;
       await p.evaluate(x => window.temaApp.imposta(x), tema);
       await p.goto(`${banco.app.indirizzo}/index.html#/da-pagare`);
       await p.reload();
       await p.waitForSelector('.dp-scheda', { timeout: 20000 });
       await attesa(500);
-      await scatta(p, { larghezza: 360, tema, nome: 'telefono-da-pagare', controlla: ['In contabilità'] });
+      await scatta(p, { larghezza: 390, tema, nome: 'telefono-da-pagare', controlla: ['registrata in contabilità'] });
     });
   }
   registro.dice('tavole', `${scritte.length} in ${DESTINAZIONE}`);
