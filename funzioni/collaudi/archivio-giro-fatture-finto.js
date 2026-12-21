@@ -269,6 +269,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         giro: g,
         coda: stato.coda.filter(c => c.IdGiro === id).sort(perArrivo),
         decisioni: stato.decisioni.filter(d => d.IdGiro === id).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
+        // Come l'insieme «precedente» del vero: autorizzazioni registrate dei giri di prima, per la coda di questo.
+        precedenti: stato.decisioni.filter(d => d.IdGiro !== id && d.Tipo === 'Autorizzazione' && d.Recepimento === 'Registrata'
+          && stato.coda.some(c => c.IdGiro === id && c.Chiave === d.Chiave)).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
         richieste: [...stato.richieste].sort((a, b) => b.Quando.localeCompare(a.Quando)).slice(0, 20),
         righe: conRighe ? righeGiro.filter(r => !chiave || r.Chiave === chiave).sort((a, b) => a.Chiave.localeCompare(b.Chiave) || a.NumeroLinea - b.NumeroLinea) : [],
         righePerFattura,

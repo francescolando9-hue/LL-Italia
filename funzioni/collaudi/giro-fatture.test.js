@@ -424,6 +424,34 @@ test('un evento rifiutato dal giro delle Fatture', async () => {
   assert.equal(sc.corpo.storia[0].recepimento, 'Rifiutata');
 });
 
+// B2 punto 4 (Responsabile App, 21/12/2026 ~17:25). Previsione scritta prima: «da fare» da 51 a 49.
+// Nel giro 6, di prima: k[0] Autorizzata registrata e k[1] NonAutorizzata registrata escono;
+// k[2] Rinviata registrata, k[3] Autorizzata ancora Nuova, k[4] Autorizzata poi Rinviata (registrate) restano.
+test('una fattura decisa e registrata in un giro di prima non torna «da fare»', async () => {
+  const dati = giroInventato();
+  const k = dati.coda.filter(c => c.Blocco !== 'AAutomatica').slice(0, 5).map(c => c.Chiave);
+  let n = 0;
+  const ev = (chiave, Decisione, Recepimento, ore) => ({
+    IdEvento: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, IdGiro: 6, Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null,
+    Attivita: null, Lavorazione: null, Importo: null, Origine: null, Decisione, Motivo: Decisione === 'NonAutorizzata' ? 'Doppia' : null,
+    Nota: Decisione === 'Rinviata' ? 'Dopo' : null, Persona: 'Persona Autorizza', IdPersona: 'persona-autorizza', Quando: `2026-12-10T0${ore}:00:00.000Z`,
+    Dispositivo: 'd', Recepimento, RecepitaIl: Recepimento === 'Registrata' ? `2026-12-10T0${ore}:30:00.000Z` : null, MotivoRifiuto: null,
+  });
+  dati.decisioni.push(ev(k[0], 'Autorizzata', 'Registrata', 1), ev(k[1], 'NonAutorizzata', 'Registrata', 1), ev(k[2], 'Rinviata', 'Registrata', 1),
+    ev(k[3], 'Autorizzata', 'Nuova', 1), ev(k[4], 'Autorizzata', 'Registrata', 1), ev(k[4], 'Rinviata', 'Registrata', 2));
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const g = await a.chiedi(a.FR, 'giro');
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  assert.equal(g.corpo.numeri.daFare, 49);
+  const di = ch => g.corpo.fatture.find(f => f.chiave === ch);
+  assert.deepEqual([di(k[0]).daFare, di(k[0]).decisione, di(k[0]).registrazione], [false, 'Autorizzata', 'registrata']);
+  assert.deepEqual([di(k[1]).daFare, di(k[1]).decisione], [false, 'NonAutorizzata']);
+  assert.deepEqual([k[2], k[3], k[4]].map(ch => di(ch).daFare), [true, true, true]);
+  const sc = await a.chiedi(a.FR, 'scheda', { chiave: k[0] });
+  assert.equal(sc.corpo.storia.length, 1);
+  assert.equal(sc.corpo.storia[0].giroPrima, true);
+});
+
 test('richieste: chiusura del giro con la notifica, giro straordinario', async () => {
   const a = await ambiente();
   assert.equal((await a.chiedi(a.CO, 'richiedi', { idRichiesta: uuid(), tipo: 'ChiudiGiro' })).corpo.esito, 'non_autorizza');
@@ -578,6 +606,7 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
           { Insieme: 'giro', IdGiro: 7, Tipo: 'Straordinario', ApertoIl: new Date('2026-12-17T13:00:00Z'), AggiornatoIl: new Date('2026-12-17T13:30:00Z'), ChiusoIl: null, EsitoChiusura: null },
           { Insieme: 'coda', ...DATI.coda[0], DataFattura: new Date(`${DATI.coda[0].DataFattura}T00:00:00Z`), ArrivoIl: new Date(DATI.coda[0].ArrivoIl), RegistrataMatrix: 1 },
           { Insieme: 'conteggio', Chiave: DATI.coda[0].Chiave, Righe: 1 },
+          { Insieme: 'precedente', IdEvento: '0000000A-0000-4000-8000-000000000001', IdGiro: 6, Chiave: DATI.coda[0].Chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Recepimento: 'Registrata', Quando: new Date('2026-12-10T09:00:00Z') },
         ],
       };
     }
@@ -592,6 +621,11 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
   assert.equal(q.coda[0].DataFattura, DATI.coda[0].DataFattura);
   assert.equal(q.coda[0].RegistrataMatrix, true);
   assert.equal(q.righePerFattura[DATI.coda[0].Chiave], 1);
+  // B2 punto 4: le autorizzazioni registrate dei giri di prima, nella stessa interrogazione, in sola lettura.
+  assert.equal(q.precedenti.length, 1);
+  assert.equal(q.precedenti[0].IdEvento, '0000000a-0000-4000-8000-000000000001');
+  assert.ok(chiamate[0].testo.includes("WHERE IdGiro <> @G AND Tipo = N'Autorizzazione' AND Recepimento = N'Registrata' AND Chiave IN (SELECT Chiave FROM fatture.VistaCoda"), chiamate[0].testo);
+  assert.ok(!/\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/.test(chiamate[0].testo));
   assert.deepEqual(chiamate[0].parametri.IdGiro, { tipo: 'Int', valore: null });
   const eventi = Array.from({ length: 150 }, (_, n) => ({
     IdEvento: crypto.randomUUID(), IdGiro: 7, Chiave: chiaveDi(n % 60), NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null, Attivita: null,

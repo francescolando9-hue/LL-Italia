@@ -158,7 +158,8 @@ module.exports = {
       const campi = await M.pagina.$$eval('.gf-riga-codifica', x => x.map(r => [...r.querySelectorAll('select')].map(s => { const b = s.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), h: Math.round(b.height), b: b.bottom }; })));
       registro.controlla('la 101 ha due righe, ognuna coi menù in 2×2 alti 56', campi.length === 2 && campi.every(r => r.length === 4 && r.every(c => c.h === 56) && r[0].y === r[1].y && r[2].y === r[3].y && r[2].y - r[0].y === 64), JSON.stringify(campi.map(r => r.map(c => `${c.x},${c.y}`))));
       const barraSu = await casella(M.pagina, '.gf-scelte');
-      registro.controlla('a schermo la prima riga è intera sopra la barra (la seconda si raggiunge scorrendo la colonna)', campi.length === 2 && barraSu && campi[0][3].b <= barraSu.y + 1, `prima riga finisce a ${campi[0] && Math.round(campi[0][3].b)}, la barra comincia a ${barraSu && Math.round(barraSu.y)}`);
+      const dubbi101 = await M.pagina.$eval('#gf-dubbi', x => `${Math.round(x.getBoundingClientRect().height)} px: ${x.innerText.replace(/\n/g, ' / ')}`).catch(() => 'nessuno');
+      registro.controlla('a schermo la prima riga è intera sopra la barra (la seconda si raggiunge scorrendo la colonna)', campi.length === 2 && barraSu && campi[0][3].b <= barraSu.y + 1, `prima riga finisce a ${campi[0] && Math.round(campi[0][3].b)}, la barra comincia a ${barraSu && Math.round(barraSu.y)}; dubbi ${dubbi101}`);
       const scorre = await M.pagina.$eval('[data-colonna="scheda"]', x => { let e = x; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) return true; e = e.parentElement; } return false; }).catch(() => false);
       registro.controlla('la colonna della scheda scorre (contenuto più alto dello spazio)', scorre === true, String(scorre));
 
