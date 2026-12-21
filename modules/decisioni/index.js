@@ -293,11 +293,14 @@ function elenco(el, ancora, parametri) {
     // Una decisione passa fra le decise solo quando la risposta è salvata, cioè dopo i
     // 5 secondi dell'«Annulla» (0.73.0, n. 67): prima resta da prendere.
     const d = dati;
-    const aree = [...new Set(d.aperte.map(v => v.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-    const area = aree.includes(filtroArea) ? filtroArea : '';
     const ora = Date.now();
     const inScadenza = v => v.scadenza && Date.parse(v.scadenza) - ora <= 2 * 86400000;
-    const aperte = d.aperte.filter(v => (!area || v.area === area) && (cella !== 'in-scadenza' || inScadenza(v)));
+    // Le schede d'area contano solo le decisioni della cella scelta; un'area a 0 non si
+    // mostra, e se l'area scelta non c'è più si torna su «Tutte» (verde del Designer, 21/12).
+    const dellaCella = cella === 'in-scadenza' ? d.aperte.filter(inScadenza) : d.aperte;
+    const aree = [...new Set(dellaCella.map(v => v.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+    const area = aree.includes(filtroArea) ? filtroArea : '';
+    const aperte = dellaCella.filter(v => !area || v.area === area);
     const recenti = d.decise.filter(v => {
       const t = Date.parse(v.chiusaIl);
       return Number.isFinite(t) && ora - t <= GIORNI_RECENTI * 86400000;
@@ -309,8 +312,8 @@ function elenco(el, ancora, parametri) {
     };
     const errore = avvisoNonInviata();
     const schede = aree.length > 1 ? `<div class="dec-aree" role="group" aria-label="Filtro per area">
-        <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${d.aperte.length}</span></button>
-        ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${d.aperte.filter(v => v.area === a).length}</span></button>`).join('')}
+        <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${dellaCella.length}</span></button>
+        ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${dellaCella.filter(v => v.area === a).length}</span></button>`).join('')}
       </div>` : '';
     corpo.innerHTML = `
       ${errore}

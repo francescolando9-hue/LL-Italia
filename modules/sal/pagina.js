@@ -43,7 +43,7 @@ import {
 } from './stati.js';
 import {
   TESTI_IMPORTI, euroImporto, importoDichiarato, importoRiferimento, haRiferimento, decisioneDi, totaleDelSal, contaDecisioni,
-  avvisoTestata, rigaChiedePaghi, perUfficioSal, laTuaDecisione,
+  avvisoTestata, confrontoTestata, rigaChiedePaghi, perUfficioSal, laTuaDecisione,
 } from './importi.js';
 import { avvisoTestaContributo, bloccoContributoRiga, pillolaContributo } from './contributo.js';
 import {
@@ -556,7 +556,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${avvisoBozza(q)}
       ${avvisoTestata(c, dati.righe)}
       ${avvisoTestaContributo(dati.contributoMagazzino, dati.righe)}
-      ${rigaChiedePaghi(dati.righe, totale)}
+      ${rigaChiedePaghi(dati.righe, totale, Boolean(confrontoTestata(c, dati.righe).dichiarato))}
       <div class="sal-totale-riga-pagina"><div class="sal-totale"><span class="sal-sec" id="sal-totale-nome">${e(etichetta)}</span>
         <b class="sal-totale-cifra" id="sal-da-pagare">${e(euroPasso(conPdf ? q.x.importo : totale))}</b></div>
         <span class="sal-sec sal-totale-sotto" id="sal-totale-sotto">${e(sottoTotale)}</span></div>

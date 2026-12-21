@@ -189,7 +189,7 @@ export function tabellaCorrezioni(dati, {
         ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
-      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}${!quieta && salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
+      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}</td>
       ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
       <td class="sal-tc-codifica${qui ? '' : ' sal-tc-percorso'}" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${qui
     ? `<div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}`

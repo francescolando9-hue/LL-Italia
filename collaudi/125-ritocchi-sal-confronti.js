@@ -187,7 +187,7 @@ module.exports = {
     const corpoPagina = norma(await f.evaluate(() => document.body.innerText));
     const volte = (corpoPagina.match(/Correzione salvata/g) || []).length;
     const nelAvviso = await testo('#sal-esito'); const sulla = await testo('tr[data-chiave-riga="' + k1 + '"] .sal-tc-salvata');
-    registro.controlla('pillola «Corretta» sulla riga; «Correzione salvata.» ai passi 1-2 solo nell\'avviso grigio e sotto la voce (come da 110), non altrove', segni.includes('Corretta') && volte === 2 && nelAvviso === 'Correzione salvata.' && sulla === 'Correzione salvata.', `${segni.join(',')} | volte ${volte}`);
+    registro.controlla('pillola «Corretta» sulla riga; «Correzione salvata.» ai passi 1-2 solo nell\'avviso grigio, mai sotto la voce', segni.includes('Corretta') && volte === 1 && nelAvviso === 'Correzione salvata.' && sulla === '', `${segni.join(',')} | volte ${volte} | sulla «${sulla}»`);
 
     registro.titolo('4 Caso B: fascia gialla solo con i due numeri della testata');
     await apri(f, 'B');
@@ -197,7 +197,7 @@ module.exports = {
     registro.controlla('fascia gialla (avviso-attenzione) col segno ▲, senza «Il giro scrive» né «Si paga quello che decidi…»',
       await f.$eval('#sal-testata-diversa', x => x.classList.contains('avviso-attenzione') && x.innerText.includes('▲')).catch(() => false) && !/Il giro scrive|Si paga quello/.test(giallo), giallo);
     const r4 = await chiedePaghi();
-    registro.controlla('riga grigia anche qui: chiede 1.054,00 €, paghi 1.054,00 €', r4 === 'Il fornitore chiede 1.054,00 €; con le tue decisioni paghi 1.054,00 €.', r4);
+    registro.controlla('riga grigia con la testata che non torna: «Le righe del fornitore fanno 1.054,00 €; con le tue decisioni paghi 1.054,00 €.»', r4 === 'Le righe del fornitore fanno 1.054,00 €; con le tue decisioni paghi 1.054,00 €.', r4);
     registro.controlla('nessun «Per l\'ufficio» (il giro torna)', !(await f.$('#sal-per-ufficio')));
     await scatta(f, 'ConfrontiNonTornano', 1536);
     await t.contesto.close();

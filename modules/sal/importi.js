@@ -38,6 +38,7 @@ export const TESTI_IMPORTI = {
   testataRicalcolato: (testata, righe) => `Il giro scrive ${testata} al riferimento, le righe fanno ${righe}.`,
   // n. 76 (Designer, 20/12/2026 14:57; risposta del SAL, 19/12/2026 16:34): sempre sopra «Da pagare», in grigio.
   chiedePaghi: (chiede, paghi) => `Il fornitore chiede ${chiede}; con le tue decisioni paghi ${paghi}.`,
+  chiedePaghiNonTorna: (chiede, paghi) => `Le righe del fornitore fanno ${chiede}; con le tue decisioni paghi ${paghi}.`,
   perUfficio: 'Per l’ufficio',
   // Il riassunto delle decisioni al passo 4: «6 righe: 5 al dichiarato, 1 al riferimento · nessuna esclusa».
   riassunto: ({ righe, dichiarato, riferimento, escluse }) => `${righe} ${righe === 1 ? 'riga' : 'righe'}: ${[
@@ -125,11 +126,11 @@ export function confrontoTestata(conteggio, righe) {
 // n. 76, riga 1: «Il fornitore chiede X €; con le tue decisioni paghi Y €.», sempre, sopra «Da pagare».
 // X = somma dei dichiarati delle righe del fornitore (non quelle aggiunte da noi né le parti di una riga divisa);
 // Y = il totale a video; si rifà a ogni correzione.
-export function rigaChiedePaghi(righe, totale) {
+export function rigaChiedePaghi(righe, totale, testataNonTorna = false) {
   const tutte = (righe || []).filter(r => !r.aggiunta && !r.divisaDa);
   if (!tutte.length || !numero(totale)) return '';
   const x = tutte.reduce((s, r) => s + (numero(r.importoDichiarato) ? r.importoDichiarato : 0), 0);
-  return `<p class="sal-sec sal-chiede-paghi" id="sal-chiede-paghi">${e(TESTI_IMPORTI.chiedePaghi(euroImporto(x), euroImporto(totale)))}</p>`;
+  return `<p class="sal-sec sal-chiede-paghi" id="sal-chiede-paghi">${e((testataNonTorna ? TESTI_IMPORTI.chiedePaghiNonTorna : TESTI_IMPORTI.chiedePaghi)(euroImporto(x), euroImporto(totale)))}</p>`;
 }
 
 // n. 76, riga 2: la fascia gialla solo quando la testata del fornitore non torna con le sue righe. Il confronto

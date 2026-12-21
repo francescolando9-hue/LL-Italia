@@ -168,10 +168,17 @@ module.exports = {
     registro.controlla('barra a metà: «Prossima riga da decidere», niente frase dello script; la scala vuota ha il segnaposto «scala» (0.72.0)',
       Boolean(await f.$('#sal-prossima')) && !(await f.$('#sal-bozza-da-script'))
       && (await f.$eval(`input[data-chiave="${CHIAVE_A}|1"][data-campo="scala"]`, x => x.placeholder)) === '', await testo(f, '#sal-barra'));
-    registro.controlla('«Correzione salvata.» in alto e sulla riga, riga 3 a 362,50 € «corretta», totale 3.382,50 €',
-      vicino === 'Correzione salvata.' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('Corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
+    registro.controlla('«Correzione salvata.» solo in alto (non sotto la voce), riga 3 a 362,50 € «corretta», totale 3.382,50 €',
+      vicino === '' && (await testo(f, '#sal-esito')) === 'Correzione salvata.' && r3 && r3.importo === '362,50 €' && r3.segni.includes('Corretta') && (await totale(f)) === '3.382,50 €', `${JSON.stringify(r3)} ${await totale(f)}`);
 
     await scatta(F, 'QuantitaCorretta', 1536);
+    // Tavola a viewport con l'avviso grigio «Correzione salvata.» in vista (richiesta del Responsabile, 21/12).
+    if (SCHERMATE) {
+      await f.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
+      await f.evaluate(() => { const x = document.querySelector('#sal-esito'); if (x) x.scrollIntoView({ block: 'center' }); });
+      await f.waitForTimeout(300);
+      await f.screenshot({ path: require('path').join(SCHERMATE, 'AvvisoCorrezioneSalvata1536Chiaro.png') });
+    }
 
     registro.titolo('4 Una riga aggiunta');
     await f.click('#sal-tc-aggiungi');

@@ -248,6 +248,13 @@ module.exports = {
     registro.controlla('«Decise di recente»: cella scelta, 1 riga con «Hai risposto: … · il GG/MM alle hh:mm» o «Ha risposto …»', await a.$eval('[data-numero="decise"]', b => b.getAttribute('aria-pressed') === 'true') && await conta(a, '#dec-recenti .dec-riga') === 1 && /^(Hai risposto|Ha risposto \S+): .+ · (il |l')\d\d\/\d\d alle \d\d:\d\d$/.test((await testo(a, '#dec-recenti .dec-esito-chiuso')).trim()), await testo(a, '#dec-recenti'));
     await a.click('[data-numero="in-scadenza"]');
     registro.controlla('«In scadenza»: solo le 2 in scadenza', await conta(a, '#dec-aperte .dec-riga') === 2, String(await conta(a, '#dec-aperte .dec-riga')));
+    // Verde del Designer (21/12): con «In scadenza» scelta le schede d'area contano solo quelle 2, e
+    // un'area a 0 non si mostra.
+    const schedeScad = await a.$$eval('.dec-area-scheda', x => x.map(b => ({ area: b.dataset.area, n: Number((b.innerText.match(/\d+/) || ['-1'])[0]) })));
+    const tutteScad = schedeScad.find(s => s.area === '');
+    const areeScad = schedeScad.filter(s => s.area);
+    registro.controlla('«In scadenza»: «Tutte 2», ogni area ≥ 1 e la somma delle aree fa 2 (nessuna area a 0)',
+      (!tutteScad && areeScad.length === 0) || (tutteScad && tutteScad.n === 2 && areeScad.every(s => s.n >= 1) && areeScad.reduce((t, s) => t + s.n, 0) === 2), JSON.stringify(schedeScad));
     // Tavola per il Designer (solo con SCHERMATE): le tre celle-filtro con «In scadenza» scelta.
     await require('./tavole-0770').scatta(a, 'RitocchiDecisioniCelleFiltro');
     await a.click('[data-numero="da-prendere"]');
