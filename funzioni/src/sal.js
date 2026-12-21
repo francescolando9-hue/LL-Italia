@@ -73,7 +73,7 @@ import {
   COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
 } from './liste-sal.js';
 import {
-  TIPI_CORREZIONE, TIPO_BOZZA, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, totaleDaPagare, rispostaGuastoCorrezioni,
+  TIPI_CORREZIONE, TIPO_BOZZA, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, contaRighe, totaleDaPagare, rispostaGuastoCorrezioni,
 } from './correzioni-sal.js';
 
 // Gli esiti che si leggono (dalla 0.65.1): quelli di sempre, che restano nella
@@ -738,6 +738,7 @@ export function creaSal({
       x.lavorazioni = null;
       x.nonDecise = null;
       x.daVerificareRighe = null;
+      x.conCorrezioni = false;
       x.motivoBozza = '';
       x.segnaleBozza = false;
       x.ultimaCorrezione = '';
@@ -754,18 +755,24 @@ export function creaSal({
         return;
       }
       const attive = righe.filter(r => !r.sospesa);
-      x.totale = attive.length;
-      x.validate = attive.filter(r => ultime.has(r.chiave)).length;
+      const qui = corrette.elenco.filter(k => k.chiaveConteggio === x.chiave);
+      // Le correzioni contano come decisioni (0.71.2, guasto n. 48): una riga corretta, tolta,
+      // aggiunta o divisa è decisa. Il calcolo è uno solo (contaRighe); senza correzioni le
+      // righe sono quelle del giro e i numeri sono quelli di sempre.
+      const applicate = qui.length ? applicaCorrezioni(attive, ultime, qui) : null;
+      const c = contaRighe(applicate ? applicate.filter(r => !r.daPagare.divisa) : attive, ultime, ESITI_DECISI);
+      x.totale = c.totale;
+      x.validate = c.validate;
       x.validato = x.totale > 0 && x.validate >= x.totale;
       if (x.validato) x.daGuardare = false;
-      const nonDecise = attive.filter(r => !ESITI_DECISI.includes((ultime.get(r.chiave) || {}).esito));
-      x.nonDecise = nonDecise.length;
-      x.daVerificareRighe = nonDecise.filter(r => r.esito !== 'Verde').length;
-      const daDecidere = attive.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave));
-      x.daDecidere = daDecidere.length;
-      const qui = corrette.elenco.filter(k => k.chiaveConteggio === x.chiave);
+      x.nonDecise = c.nonDecise;
+      // Con righe corrette la bozza non è del giro di oggi ma dello script (bozza_da_script): l'app non offre «Approva».
+      x.conCorrezioni = qui.length > 0;
+      x.daVerificareRighe = c.daVerificareRighe;
+      const daDecidere = c.daDecidereRighe;
+      x.daDecidere = c.daDecidere;
       x.ultimaCorrezione = quandoUltima(qui);
-      x.daPagare = qui.length ? totaleDaPagare(applicaCorrezioni(attive, ultime, qui)) : daPagareDi(attive, ultime);
+      x.daPagare = applicate ? totaleDaPagare(applicate) : daPagareDi(attive, ultime);
       x.lavorazioni = attive.filter(r => CODICE_LAV.test(r.lavorazione)).map(r => ({ n: r.n, codice: r.lavorazione }));
       const s = statoBozza(x, righe, ultime);
       x.motivoBozza = s.motivo;

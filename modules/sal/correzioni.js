@@ -86,6 +86,15 @@ const numeroIt = (v, max = 3) => (ok(v) ? v.toLocaleString('it-IT', { maximumFra
 
 // Le righe che la tabella mostra: tutte, salvo quelle divise (al loro posto le parti).
 export const righeInTabella = righe => (righe || []).filter(r => !(r.daPagare && r.daPagare.divisa));
+// Quante righe sono decise: UN SOLO calcolo per la barra della scheda, per «Da fare» e per il passo
+// (0.71.2, guasto n. 48). Con le correzioni le righe sono quelle che la tabella mostra (senza le
+// divise) e una corretta, tolta, aggiunta o divisa è decisa (rigaFatta); senza, le righe del giro.
+// Il server fa lo stesso conto per l'elenco e per lo storico (funzioni/src/correzioni-sal.js, contaRighe).
+export function contaRighe(righe, decisa, conCorrezioni) {
+  const attive = (conCorrezioni ? righeInTabella(righe) : (righe || [])).filter(r => !r.sospesa);
+  const nonDecise = attive.filter(r => !(conCorrezioni ? rigaFatta(r, decisa) : decisa(r)));
+  return { attive, nonDecise, totale: attive.length, decise: attive.length - nonDecise.length };
+}
 // Una riga conta come decisa se è validata, corretta, aggiunta o parte di una divisione.
 export const rigaFatta = (r, decisa) => decisa(r) || Boolean(r.aggiunta || r.divisaDa || (r.daPagare && (r.daPagare.corretta || r.daPagare.tolta)));
 

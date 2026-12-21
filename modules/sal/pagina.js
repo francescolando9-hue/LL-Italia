@@ -47,7 +47,7 @@ import {
 } from './importi.js';
 import { avvisoTestaContributo, bloccoContributoRiga, pillolaContributo } from './contributo.js';
 import {
-  tabellaCorrezioni, collegaCorrezioni, righeInTabella, rigaFatta, pagamentoVisto, TESTI_CORREZIONI,
+  tabellaCorrezioni, collegaCorrezioni, righeInTabella, rigaFatta, contaRighe, pagamentoVisto, TESTI_CORREZIONI,
 } from './correzioni.js';
 
 const ROTTA = '#/sal';
@@ -154,8 +154,11 @@ export function verdiEscluse(righe) {
  */
 export function conteggioDallaScheda(dati) {
   const righe = dati.righe || [];
-  const attive = righe.filter(r => !r.sospesa);
-  const nonDecise = attive.filter(r => !rigaDecisa(r));
+  // Lo stesso conto della barra della scheda (contaRighe): con le correzioni una riga corretta,
+  // tolta, aggiunta o divisa è decisa (0.71.2, guasto n. 48).
+  const corretto = Boolean(dati.correzioni);
+  const { attive, nonDecise } = contaRighe(righe, rigaDecisa, corretto);
+  const fatta = r => corretto && rigaFatta(r, rigaDecisa);
   return {
     ...dati.conteggio,
     girati: dati.girati || [],
@@ -167,8 +170,10 @@ export function conteggioDallaScheda(dati) {
     validate: attive.length - nonDecise.length,
     validato: attive.length > 0 && nonDecise.length === 0,
     nonDecise: nonDecise.length,
-    daVerificareRighe: righe.filter(rigaDaVerificare).length,
-    daDecidere: righe.filter(rigaDaVerificare).length,
+    daVerificareRighe: righe.filter(r => rigaDaVerificare(r) && !fatta(r)).length,
+    daDecidere: righe.filter(r => rigaDaVerificare(r) && !fatta(r)).length,
+    // Righe corrette: la bozza la fa lo script, non il giro di oggi (come dice il server).
+    conCorrezioni: righe.some(r => r.daPagare && r.daPagare.correzioni && r.daPagare.correzioni.length > 0),
     daRivedere: 0,
     daPagare: totaleDelSal(righe),
     motivoBozza: dati.bozza ? dati.bozza.motivo : '',
@@ -412,8 +417,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
   // --- La barra fissa ---------------------------------------------------------------------
   const barra = q => {
     if (q.p.dove !== 'dafare' || q.passo < 1 || q.passo > 3) return '';
-    const attive = (conCorrezioni() ? righeInTabella(dati.righe) : dati.righe).filter(r => !r.sospesa);
-    const mancano = attive.filter(r => !(conCorrezioni() ? rigaFatta(r, rigaDecisa) : rigaDecisa(r))).map(r => r.n);
+    const { attive, nonDecise } = contaRighe(dati.righe, rigaDecisa, conCorrezioni());
+    const mancano = nonDecise.map(r => r.n);
     let sinistra;
     let destra;
     if (q.passo === 1) {
@@ -749,7 +754,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const prossima = corpo.querySelector('#sal-prossima');
     if (prossima) prossima.addEventListener('click', () => {
       const base = conCorrezioni() ? righeInTabella(dati.righe) : dati.righe;
-      const fatta = x => (conCorrezioni() ? rigaFatta(x, rigaDecisa) : rigaDecisa(x));
+      const fatta = x => (conCorrezioni() ? rigaFatta(x, rigaDecisa) : rigaDecisa(x)); // come contaRighe
       const ordine = [...base.filter(rigaDaVerificare), ...base.filter(r => !rigaDaVerificare(r))];
       const r = ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata && !stato.aperte.has(x.n))
         || ordine.find(x => !x.sospesa && !fatta(x) && !x.lavorazioneNonTrovata);

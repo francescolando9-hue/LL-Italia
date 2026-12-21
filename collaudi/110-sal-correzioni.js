@@ -22,7 +22,7 @@
 //      «Dividi la riga» spento; con 12 + 8 «Le parti fanno 20 su 20.» e acceso; dopo, righe
 //      2.1 e 2.2 da 174,00 e 116,00 €, la 2 non c'è più, totale invariato;
 //   6  «Togli» la riga 6: barrato l'importo che aveva, 1.110,00 € (60 × 18,50), totale 2.372,50 €;
-//   7  «Va bene così per le 3 righe non ancora toccate»: barra «Decise 8 di 8» e, al posto di
+//   7  «Va bene così per le 3 righe non ancora toccate»: barra «Righe tutte decise · 8 di 8» (passo 2, dalla 0.71.2: guasto n. 48) e, al posto di
 //      «Approva», la frase della bozza fatta dallo script; nessun «Va bene» rimasto;
 //   8  il database finto ha 4 correzioni (quantità, aggiunta, divisione, tolta), nessuna
 //      scritta con INSERT diretto; ValidazioniSal ha 3 «Va bene» (righe 1, 4 e 5);
@@ -227,10 +227,10 @@ module.exports = {
     registro.titolo('7 Va bene per il resto');
     const daToccare = await testo(f, '#sal-tc-va-bene-tutte');
     await f.click('#sal-tc-va-bene-tutte');
-    await aspetta(f, () => /Decise 8 di 8/.test((document.querySelector('#sal-barra') || {}).innerText || ''));
-    registro.controlla('«Va bene così per le 3 righe…», poi «Decise 8 di 8», la frase «Righe decise: la bozza si prepara da sola, senza approvare.» al posto di «Approva», nessun «Va bene» rimasto',
+    await aspetta(f, () => /Righe tutte decise/.test((document.querySelector('#sal-barra') || {}).innerText || ''));
+    registro.controlla('«Va bene così per le 3 righe…», poi «Righe tutte decise · 8 di 8» (passo 2), la frase «Righe decise: la bozza si prepara da sola, senza approvare.» al posto di «Approva», nessun «Va bene» rimasto',
       (await testo(f, '#sal-bozza-da-script')) === 'Righe decise: la bozza si prepara da sola, senza approvare.'
-      && daToccare === 'Va bene così per le 3 righe non ancora toccate' && /Decise 8 di 8/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-bozza-da-script'))
+      && daToccare === 'Va bene così per le 3 righe non ancora toccate' && /Righe tutte decise/.test(await testo(f, '#sal-barra')) && /8 di 8/.test(await testo(f, '#sal-barra')) && Boolean(await f.$('#sal-bozza-da-script'))
       && !(await f.$('#sal-approva')) && (await f.$$eval('.sal-tc-va-bene', x => x.length)) === 0 && (await totale(f)) === '2.372,50 €', `${daToccare} | ${await testo(f, '#sal-barra')}`);
 
     await scatta(F, 'TutteDecise', 1536);

@@ -184,6 +184,12 @@ export function indirizzoSal() {
 // torna come Blob, da mostrare e non da salvare (come la copia delle fatture);
 // gli errori restano JSON.
 export async function chiama(azione, parametri = {}, { binario = false } = {}) {
+  return invia(await prepara(azione, parametri), { binario });
+}
+
+// La richiesta firmata, pronta da mandare: serve all'invio al fornitore con «Annulla», che se
+// la pagina si chiude deve partire subito, senza aspettare la firma (0.71.2, guasto n. 46).
+export async function prepara(azione, parametri = {}) {
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoSal()) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
@@ -194,12 +200,20 @@ export async function chiama(azione, parametri = {}, { binario = false } = {}) {
     token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  return { indirizzo, corpo: JSON.stringify(corpo), azione };
+}
+
+// Manda una richiesta preparata. Con `keepalive` sopravvive alla pagina che si chiude (tipo
+// text/plain: richiesta «semplice», senza controllo preliminare; la funzione legge il corpo
+// come JSON comunque); fetch parte subito, prima di qualunque attesa.
+export async function invia({ indirizzo, corpo, azione }, { binario = false, keepalive = false } = {}) {
+  if (navigator.onLine === false) throw errore('rete');
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
     r = await fetchFunzioni(indirizzo, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
+      method: 'POST', headers: { 'Content-Type': keepalive ? 'text/plain;charset=UTF-8' : 'application/json' }, body: corpo, cache: 'no-store', signal: controllo.signal, keepalive,
     });
   } catch (e) {
     if (e && e.name === 'AbortError') throw errore('scaduta');
