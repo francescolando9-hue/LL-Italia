@@ -509,10 +509,10 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-totale-sotto { padding-bottom: 4px; }
 .sal-pagina-testa .sal-avviso { margin: 0 0 12px; }
 .sal-avviso-segno { margin-right: 4px; }
-/* n. 76 (Designer, 20/12/2026): la riga grigia sopra «Da pagare» e «Per l'ufficio» chiuso, ▸ a destra, zona da toccare di 56. */
+/* n. 76 (Designer, 20/12/2026): la riga grigia sopra «Da pagare» e «Per l'ufficio» chiuso, ▸ accanto alle parole (21/12/2026), zona da toccare di 56 su tutta la riga. */
 .sal-chiede-paghi { margin: 8px 0 0; font-size: 15px; color: var(--app-testo-2); }
 .sal-per-ufficio { margin: 8px 0 0; }
-.sal-per-ufficio > summary { min-height: 56px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 600; color: var(--app-testo-2); }
+.sal-per-ufficio > summary { min-height: 56px; display: flex; align-items: center; justify-content: flex-start; cursor: pointer; list-style: none; font-weight: 600; color: var(--app-testo-2); }
 .sal-per-ufficio > summary::-webkit-details-marker { display: none; }
 .sal-per-ufficio > summary::after { content: "▸"; margin-left: 8px; }
 .sal-per-ufficio[open] > summary::after { content: "▾"; }
