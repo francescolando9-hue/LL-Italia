@@ -102,7 +102,7 @@
 .gf-rinvio { color: var(--app-attesa-testo); }
 /* «Codificata» aspetta un gesto, l'autorizzazione: testo blu `app-bordo-azione`, mai `app-azione` (n. 79). */
 .gf-codificata { color: var(--app-bordo-azione); }
-.gf-dafare { color: var(--app-testo-2); }
+.gf-dafare, .gf-attesa { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
 .gf-rif { margin-right: 6px; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
@@ -265,6 +265,7 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 /* 0.73.0 (22/12/2026): le due parti dell'elenco, la codifica in breve sotto ogni fattura e nel blocco, la
    codifica già data come testo. */
 .gf-parte-elenco + .gf-parte-elenco { border-top: 2px solid var(--app-bordo-scheda); }
+.gf-gruppo-nota { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
 .gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
 .gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
 .gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }

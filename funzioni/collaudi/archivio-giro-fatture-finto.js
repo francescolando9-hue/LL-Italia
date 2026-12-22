@@ -142,12 +142,17 @@ const BLOCCO_DI = { A: ['AAutomatica', 'APreautorizzata'], B: ['ProposteUnivoche
 //   i23  codificata nel registro, completa;
 //   i37  famiglia A senza codifica: da guardare a mano e codificare;
 //   i51  dal consuntivo storico, senza lavorazione, col dubbio in testa a Motivo.
-// Le fatture con una proposta non sono mai registrate; delle automatiche una parte sì.
+// Le fatture con una proposta non sono mai registrate; delle automatiche una parte sì, con la fonte Registro.
+// Due casi della coda vera (Fatture, 22/12/2026), messi dentro fatture che ci sono già: i totali non cambiano.
+//   i17 e i23  già codificate, con l'ultima riga a importo zero senza fonte né codifica: non conta;
+//   i40        automatica registrata in Matrix e divisa su più fasi: c'è la commessa, non la fase.
 const ECCEZIONI_FINTE = {
   9: { motivo: 'codificata, autorizzazione da decidere (registro)', registrata: true },
   23: { motivo: 'codificata, autorizzazione da decidere (registro)', registrata: true, fonte: 'Registro' },
   51: { motivo: 'aperta, fuori dal giro: senza data di arrivo', registrata: false, fonte: 'StoriaConsuntivo', senzaLavorazione: true },
 };
+const ULTIMA_RIGA_A_ZERO = [17, 23];
+const DIVISE = { 40: 'dubbio: codifica divisa fra Strutture e Murature | ' };
 
 // Un giro inventato: `quante` fatture su tre società, con `righe` righe in media. Due arrivi
 // nello stesso minuto (si ordinano per nome del file). `adesso` è il giorno del giro.
@@ -175,19 +180,27 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
     const quanteRighe = 1 + (i % 7);
     const commessa = commesse[i % commesse.length];
     const eccezione = blocco === 'Eccezioni' ? ECCEZIONI_FINTE[i] : null;
-    const fonteDecisa = blocco === 'PreautorizzateBCD' ? 'Registro' : eccezione && eccezione.fonte;
     const registrata = blocco === 'PreautorizzateBCD' || (eccezione ? eccezione.registrata : blocco === 'AAutomatica' && i % 4 === 0);
+    const fonteDecisa = eccezione ? eccezione.fonte : registrata ? 'Registro' : null;
+    const divisa = DIVISE[i] || '';
     let imponibile = 0;
     for (let k = 1; k <= quanteRighe; k++) {
       const l = lav[(i * 3 + k) % lav.length];
+      if (ULTIMA_RIGA_A_ZERO.includes(i) && k === quanteRighe) {
+        righe.push({
+          Chiave: chiave, NumeroLinea: k, Descrizione: 'Riferimento a un ordine di prova', Quantita: null, UM: null, Importo: 0,
+          Commessa: null, Fase: null, Attivita: null, Lavorazione: null, FonteProposta: null, Colore: null, Motivo: null,
+        });
+        continue;
+      }
       const importo = Math.round((50 + ((i * 37 + k * 11) % 900)) * 100) / 100;
       imponibile += importo;
       const conProposta = blocco !== 'SenzaProposta' && blocco !== 'SenzaFamiglia' && !(blocco === 'Eccezioni' && !fonteDecisa && k === 1);
       const senzaLavorazione = Boolean(eccezione && eccezione.senzaLavorazione);
       righe.push({
         Chiave: chiave, NumeroLinea: k, Descrizione: `${l.nome} — fornitura di prova ${k}`, Quantita: k * 2, UM: 'n', Importo: importo,
-        Commessa: conProposta ? commessa : null, Fase: conProposta ? l.fase : null, Attivita: conProposta ? l.attivita : null, Lavorazione: conProposta && !senzaLavorazione ? l.codice : null,
-        FonteProposta: fonteDecisa || (conProposta ? ['Ordine', 'Indirizzo', 'UltimaCodifica', 'SerieSal'][(i + k) % 4] : null), Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: `${senzaLavorazione ? 'dubbio: codifica dal consuntivo storico senza lavorazione | ' : ''}${['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3]}`,
+        Commessa: conProposta ? commessa : null, Fase: conProposta && !divisa ? l.fase : null, Attivita: conProposta && !divisa ? l.attivita : null, Lavorazione: conProposta && !divisa && !senzaLavorazione ? l.codice : null,
+        FonteProposta: fonteDecisa || (conProposta ? ['Ordine', 'Indirizzo', 'UltimaCodifica', 'SerieSal'][(i + k) % 4] : null), Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: `${divisa}${senzaLavorazione ? 'dubbio: codifica dal consuntivo storico senza lavorazione | ' : ''}${['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3]}`,
       });
     }
     imponibile = Math.round(imponibile * 100) / 100;

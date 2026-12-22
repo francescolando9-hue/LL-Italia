@@ -5,8 +5,18 @@
 // Banco: creaBanco({ giroFatture: true }), archivio finto del giro (DATI INVENTATI). Fatture usate:
 //   109/2026 «Da guardare a mano» (Eccezioni), 3 righe: riga 1 senza proposta e gialla («Nessuno storico»),
 //            riga 2 rossa («Sopra la mediana», proposta dai SAL), riga 3 verde (proposta dall'ordine);
-//   101/2026 «Pronte da autorizzare», 2 righe con proposta: riga 1 rossa, riga 2 verde;
-//   106/2026 «Fornitore da classificare», 7 righe senza proposta.
+//   122/2026 «Codifica proposta», 2 righe con proposta: riga 1 rossa, riga 2 verde;
+//   106/2026 «Fornitore da classificare», 7 righe senza proposta;
+//   117/2026 «Pronte da autorizzare», già registrata, l'ultima delle 4 righe a importo zero e senza codifica;
+//   151/2026 «Già codificate», dal consuntivo storico senza lavorazione.
+//
+// AGGIORNATO il 22/12/2026 (Francesco: la codifica e l'autorizzazione sono due conferme separate). PREVISIONE,
+// scritta prima di girarlo; dove è diversa da quella sotto, vale questa:
+//   4  la proposta da confermare si prova sulla 122/2026 (la 101/2026 è già codificata), fonte «Proposta del giro
+//      dai SAL del fornitore (riga 1), dall'ordine (riga 2).»; il pulsante dice «Conferma la codifica»;
+//   6  117/2026: «Già registrata in Matrix: qui scegli solo se autorizzarla.», nessun menù, la riga a importo zero non
+//      dice «manca», «Autorizza» acceso; 151/2026: «manca» dove manca la lavorazione, e il dubbio per intero;
+//   7  confermata la 122/2026, riaperta dice «Codifica data: si autorizza dopo il prossimo giro.» e «Autorizza» è spento.
 //
 // PREVISIONE, riscritta prima di girarlo dopo il ritorno del Designer del 21/12/2026 20:59 (nel riquadro
 // solo i dubbi della fattura, 8 parole al massimo; ciò che riguarda una riga sta sulla riga; una frase sola in alto):
@@ -61,8 +71,11 @@ module.exports = {
     registro.controlla('due dubbi lunghi: una voce sola «2 dubbi del giro: leggili in «Per l\'ufficio».»', JSON.stringify(lunghe) === JSON.stringify(['2 dubbi del giro: leggili in «Per l\'ufficio».']), lunghe.join(' | '));
     const suRiga = m.dubbiDi({ fattura: fattura({ motivoBlocco: 'Prezzo sopra la mediana su una riga' }), righe: [riga(1, piena, 'rosso', 'Sopra la mediana')] }).map(d => d.testo);
     registro.controlla('un perché che parla di una riga non si ripete nel riquadro', JSON.stringify(suRiga) === '["In rosso la riga 1."]', suRiga.join(' | '));
-    registro.controlla('MotivoBlocco «codificata, autorizzazione da decidere (…)» in parole', m.motivoInParole('codificata, autorizzazione da decidere (registro)') === 'Già codificata: manca solo l\'autorizzazione.');
-    registro.controlla('Eccezioni è il gruppo in sola lettura', JSON.stringify(m.BLOCCHI_SOLO_AUTORIZZA) === '["Eccezioni"]');
+    registro.controlla('MotivoBlocco «codificata, autorizzazione da decidere (…)» non si ripete: lo dice già la frase in alto', m.motivoInParole('codificata, autorizzazione da decidere (registro)') === '');
+    // La sola lettura non la decide più il blocco, ma la codifica: data e visibile, data e non arrivata, in attesa del giro.
+    const gruppo = x => m.gruppoDi({ blocco: 'Eccezioni', stato: 'da-autorizzare', codificaVisibile: true, ...x });
+    registro.controlla('Eccezioni: già codificate, codifica non arrivata, da guardare a mano, in attesa del giro',
+      JSON.stringify([gruppo({}), gruppo({ codificaVisibile: false }), gruppo({ stato: 'da-codificare' }), gruppo({ stato: 'in-attesa' })]) === '["gia","nonvisibile","mano","attesa"]');
 
     const banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
     const base = banco.app.indirizzo;
@@ -126,12 +139,13 @@ module.exports = {
       registro.controlla('N col motivo: un evento Autorizzazione NonAutorizzata, nessuna codifica',
         nuovi.length === 1 && nuovi[0].Tipo === 'Autorizzazione' && nuovi[0].Decisione === 'NonAutorizzata', JSON.stringify(nuovi.map(x => [x.Tipo, x.Decisione, x.NumeroLinea])));
 
-      registro.titolo('4 101/2026: proposta da confermare, si codifica');
-      await apri('101/2026');
-      const d101 = await dubbi();
-      registro.controlla('un dubbio solo: «In rosso la riga 1.»', d101.length === 1 && d101[0].testo === 'In rosso la riga 1.', d101.map(x => x.testo).join(' | '));
-      registro.controlla('la fonte con due voci', (await testo('#gf-dubbi .gf-fonte')) === 'Proposta del giro dall\'ultima codifica dello stesso fornitore (riga 1), dai SAL del fornitore (riga 2).', await testo('#gf-dubbi .gf-fonte'));
-      registro.controlla('«Salva» c\'è, menù accesi, niente frase della sola lettura',
+      registro.titolo('4 122/2026: proposta da confermare, si codifica');
+      await apri('122/2026');
+      const d122 = await dubbi();
+      registro.controlla('un dubbio solo: «In rosso la riga 1.»', d122.length === 1 && d122[0].testo === 'In rosso la riga 1.', d122.map(x => x.testo).join(' | '));
+      registro.controlla('la fonte con due voci', (await testo('#gf-dubbi .gf-fonte')) === 'Proposta del giro dai SAL del fornitore (riga 1), dall\'ordine (riga 2).', await testo('#gf-dubbi .gf-fonte'));
+      registro.controlla('«Conferma la codifica» acceso e niente «Autorizza»: due conferme separate', /^Conferma la codifica/.test(await testo('#gf-salva:not([disabled])')) && await p.$('#gf-autorizza') === null, await testo('.gf-scelte'));
+      registro.controlla('menù accesi, niente frase della sola lettura',
         await p.$('#gf-salva') !== null && await p.$('.gf-fattura .gf-codifica select:not([disabled])') !== null && await p.$('#gf-sola-lettura') === null);
 
       registro.titolo('5 106/2026: fornitore da classificare');
@@ -141,6 +155,25 @@ module.exports = {
         d106.includes('Fornitore non ancora classificato.') && d106.includes('Nessuna proposta di codifica dal giro.'), d106.join(' | '));
       // La regola delle 8 parole vale per i dubbi della fattura; la frase che richiama rosso e giallo rimanda alle righe.
       registro.controlla('ogni dubbio della fattura nel riquadro sta in 8 parole al massimo', [...d109.map(x => x.testo), ...d106].filter(t => !/^In (rosso|giallo)/.test(t)).every(t => t.split(/\s+/).length <= 8), d106.join(' | '));
+
+      registro.titolo('6 Già codificate: si autorizza soltanto');
+      await apri('117/2026');
+      registro.controlla('117/2026: «Già registrata in Matrix: qui scegli solo se autorizzarla.»', (await testo('#gf-sola-lettura')) === 'Già registrata in Matrix: qui scegli solo se autorizzarla.', await testo('#gf-sola-lettura'));
+      registro.controlla('nessun menù, niente «Conferma la codifica», «Autorizza» acceso', await p.$('.gf-fattura .gf-codifica') === null && await p.$('#gf-salva') === null && await p.$('#gf-autorizza:not([disabled])') !== null);
+      const righe117 = await p.$$eval('.gf-righe tbody tr[data-linea]', x => x.map(r => r.querySelector('.gf-codifica-riga')?.textContent.trim() || '')).catch(() => []);
+      registro.controlla('la riga a importo zero non dice «manca»; le altre dicono la loro codifica', righe117.length === 4 && righe117[3] === '' && righe117.slice(0, 3).every(x => / · /.test(x)), righe117.join(' | '));
+      await apri('151/2026');
+      registro.controlla('151/2026: il dubbio del consuntivo per intero, e si può autorizzare', (await dubbi()).some(x => x.testo === 'Codifica dal consuntivo storico senza lavorazione.') && await p.$('#gf-autorizza:not([disabled])') !== null, (await dubbi()).map(x => x.testo).join(' | '));
+
+      registro.titolo('7 122/2026 confermata: aspetta il giro');
+      const k122 = await apri('122/2026');
+      const quanti = st.decisioni.length;
+      await p.click('#gf-salva');
+      for (let i = 0; i < 48 && st.decisioni.length === quanti; i += 1) await attesa(250);
+      const conferma = st.decisioni.slice(quanti);
+      registro.controlla('due eventi Codifica «Confermata», nessuna autorizzazione', conferma.length === 2 && conferma.every(x => x.Chiave === k122 && x.Tipo === 'Codifica' && x.Origine === 'Confermata'), conferma.map(x => `${x.Tipo} ${x.Origine}`).join('; '));
+      await apri('122/2026');
+      registro.controlla('riaperta: «Codifica data: si autorizza dopo il prossimo giro.» e «Autorizza» spento', (await testo('.gf-nota-stato')) === 'Codifica data: si autorizza dopo il prossimo giro.' && await p.$('#gf-autorizza[disabled]') !== null, await testo('.gf-nota-stato'));
       registro.controllaConsole(t.errori);
     } finally {
       for (const x of aperti) await x.contesto.close().catch(() => {});

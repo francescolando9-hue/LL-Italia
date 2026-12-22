@@ -19,7 +19,10 @@
 //   - codifica e autorizzazione sono «Due conferme separate»: due eventi in due chiamate;
 //   - ciò che è già registrato in Matrix, o già codificato anche se non ancora registrato («No,
 //     bloccata»), non si ricodifica: «lo possiamo solo autorizzare con la codifica che c'è già»;
-//   - si autorizza solo ciò di cui si vede la codifica.
+//   - si autorizza solo ciò di cui si vede la codifica;
+//   - una codifica data nell'app si autorizza solo dopo che il giro l'ha registrata (richiesta delle
+//     Fatture, 22/12/2026: se il giro la rifiuta, un'autorizzazione già data passerebbe lo stesso).
+//     Fino ad allora la fattura è «in attesa» del giro, e non è da fare.
 //
 // Tre serrature, come Decisioni e SAL: chiave della funzione (`?code=`), codice d'accesso nel
 // corpo (TOKEN_SEGNALAZIONI), firma del dispositivo (`llitalia-1`).
@@ -56,9 +59,11 @@ export const COSE_IN_BLOCCO = ['codifica', 'autorizza'];
 // Le fonti che dicono una codifica già decisa (Registro: i CSV delle decisioni; StoriaConsuntivo: il
 // consuntivo storico), scritte dal giro nelle righe; le altre fonti sono proposte.
 export const FONTI_DECISE = ['Registro', 'StoriaConsuntivo'];
-// Le «Eccezioni» già codificate, dal motivo che scrive il giro; le altre Eccezioni sono da codificare.
+// Le «Eccezioni» già codificate, dal motivo che scrive il giro. È solo un ripiego: a dirlo è la fonte delle
+// righe. Serve finché le righe di oggi, scritte dal giro di prima, non portano la fonte (e se si torna
+// indietro solo col giro); quando la portano tutte si può togliere.
 const ECCEZIONE_CODIFICATA = /^(codificata, autorizzazione da decidere|aperta, fuori dal giro)/i;
-export const STATI = ['da-codificare', 'da-autorizzare', 'autorizzata', 'non-autorizzata', 'rinviata'];
+export const STATI = ['da-codificare', 'in-attesa', 'da-autorizzare', 'autorizzata', 'non-autorizzata', 'rinviata'];
 export const MOTIVO_MAX = 200;
 export const NOTA_MAX = 500;
 export const BLOCCO_MAX = 60;
@@ -146,9 +151,12 @@ export function eventiDelGiro(q) {
   return [...prima, ...(q.decisioni || [])];
 }
 
-// La codifica già decisa si vede quando ogni riga la porta: con la commessa, o divisa (il giro scrive
-// nel dubbio fra cosa). Una riga senza niente non è una codifica.
-const decisaVisibile = g => FONTI_DECISE.includes(g.FonteProposta || '') && Boolean(g.Commessa || /codifica divisa/i.test(g.Dubbio || ''));
+// Le righe che portano una codifica già decisa. Ne basta una perché la fattura sia già codificata: le altre
+// (di solito a importo zero: descrizioni, riferimenti) il giro le lascia senza fonte e non contano.
+const conDecisa = sintesi => sintesi.filter(g => FONTI_DECISE.includes(g.FonteProposta || ''));
+// La codifica già decisa si vede quando tutte le righe che la portano hanno la commessa, o sono divise (il
+// giro scrive nel dubbio fra cosa).
+const decisaVisibile = g => Boolean(g.Commessa || /codifica divisa/i.test(g.Dubbio || ''));
 
 // Lo stato di una fattura nel giro, dagli eventi dell'app (in ordine di tempo) e dalle righe in breve
 // (`sintesi`: archivio.quadro, le voci di quella fattura).
@@ -156,6 +164,7 @@ const decisaVisibile = g => FONTI_DECISE.includes(g.FonteProposta || '') && Bool
 //   codifica       per riga (0 = tutta) l'ultima codifica valida data nell'app
 //   bloccata       la codifica non si cambia più: registrata in Matrix, già data al giro, o data
 //                  nell'app e già recepita dal giro. Finché l'evento è «Nuova» si può correggere
+//   aspettaGiro    la codifica data nell'app non è ancora tutta «Registrata»: non si autorizza
 //   visibile       la codifica che c'è si vede: senza, non si autorizza
 //   stato          uno solo per fattura (STATI): la somma torna sempre
 //   registrazione  'in-registrazione' se un evento aspetta il giro; 'rifiutata' se l'ultimo
@@ -176,8 +185,9 @@ export function statoFattura(f, eventi, sintesi = []) {
   const coperte = codifica[0] ? righe : Object.keys(codifica).length;
   const daApp = righe > 0 && coperte >= righe;
   const recepita = daApp && validi.some(e => e.Tipo === 'Codifica' && e.Recepimento === 'Registrata');
-  const nelRegistro = righe > 0 && sintesi.every(g => g.FonteProposta === 'Registro');
-  const giaData = Boolean(f.RegistrataMatrix) || f.Blocco === 'PreautorizzateBCD' || nelRegistro
+  const aspettaGiro = daApp && validi.some(e => e.Tipo === 'Codifica' && e.Recepimento !== 'Registrata');
+  const decise = conDecisa(sintesi);
+  const giaData = Boolean(f.RegistrataMatrix) || f.Blocco === 'PreautorizzateBCD' || decise.length > 0
     || (f.Blocco === 'Eccezioni' && ECCEZIONE_CODIFICATA.test(String(f.MotivoBlocco || '').trim()));
   const bloccata = giaData || recepita;
   const codificata = daApp || giaData;
@@ -189,9 +199,11 @@ export function statoFattura(f, eventi, sintesi = []) {
   const automatica = !aut && f.Blocco === 'AAutomatica';
   const decisione = aut ? aut.Decisione : (automatica ? 'AutorizzataAutomatica' : null);
   // Una fattura senza codifica resta da codificare anche se è già autorizzata o non autorizzata: la
-  // codifica serve alla contabilità per registrarla. Solo «Rinvia» la toglie dal giro di oggi.
-  const stato = decisione === 'Rinviata' ? 'rinviata' : !codificata ? 'da-codificare' : !decisione ? 'da-autorizzare'
-    : decisione === 'NonAutorizzata' ? 'non-autorizzata' : 'autorizzata';
+  // codifica serve alla contabilità per registrarla. Solo «Rinvia» la toglie dal giro di oggi. Codificata
+  // nell'app e non ancora registrata dal giro: in attesa, salvo che sia già decisa (anche dal giro).
+  const stato = decisione === 'Rinviata' ? 'rinviata' : !codificata ? 'da-codificare'
+    : !decisione ? (aspettaGiro ? 'in-attesa' : 'da-autorizzare')
+      : decisione === 'NonAutorizzata' ? 'non-autorizzata' : 'autorizzata';
   return {
     decisione,
     motivo: aut ? testo(aut.Motivo, MOTIVO_MAX) : '',
@@ -203,7 +215,8 @@ export function statoFattura(f, eventi, sintesi = []) {
     daApp,
     codificata,
     bloccata,
-    visibile: daApp || (giaData && righe > 0 && sintesi.every(decisaVisibile)),
+    aspettaGiro,
+    visibile: daApp || (decise.length > 0 && decise.every(decisaVisibile)),
     stato,
     registrazione,
     motivoRifiuto: ultimo && ultimo.Recepimento === 'Rifiutata' ? testo(ultimo.MotivoRifiuto, 400) : '',
@@ -212,7 +225,8 @@ export function statoFattura(f, eventi, sintesi = []) {
 }
 
 // La codifica in breve per l'elenco: quella data nell'app se c'è, se no quella delle righe (già
-// decisa o proposta). Una voce per ogni codifica diversa, con quante righe la portano.
+// decisa o proposta; se una riga porta quella già decisa, contano solo le righe che la portano). Una voce
+// per ogni codifica diversa, con quante righe la portano.
 function codificaInBreve(s, sintesi) {
   const voci = [];
   const metti = (c, n) => {
@@ -221,7 +235,10 @@ function codificaInBreve(s, sintesi) {
     if (v) v.righe += n; else voci.push({ ...c, righe: n });
   };
   if (s.daApp) for (const [n, c] of Object.entries(s.codifica)) metti(c, n === '0' ? s.righe : 1);
-  else for (const g of sintesi) metti(proposta(g), g.Righe);
+  else {
+    const decise = conDecisa(sintesi);
+    for (const g of decise.length ? decise : sintesi) metti(proposta(g), g.Righe);
+  }
   return voci;
 }
 // Il dubbio che il giro scrive sulla codifica («dubbio: … | motivo del colore»), senza la parola «dubbio».
@@ -253,6 +270,7 @@ export function vistaFattura(f, eventi, sintesi) {
     stato: s.stato,
     bloccata: s.bloccata,
     codificaVisibile: s.visibile,
+    aspettaGiro: s.aspettaGiro,
     codifica: codificaInBreve(s, sintesi),
     // La proposta ha tutto ciò che serve per confermarla (il master lo ricontrolla la scrittura).
     propostaCompleta: !s.codificata && s.righe > 0 && sintesi.every(g => completa(proposta(g))),
@@ -290,6 +308,7 @@ export function numeriDelGiro(fatture) {
     fatture: fatture.length,
     daFare: quante('da-codificare') + quante('da-autorizzare'),
     daCodificare: quante('da-codificare'),
+    inAttesa: quante('in-attesa'),
     daAutorizzare: quante('da-autorizzare'),
     autorizzate: quante('autorizzata'),
     nonAutorizzate: quante('non-autorizzata'),
@@ -302,9 +321,9 @@ export function numeriDelGiro(fatture) {
 // Il riepilogo per società che si mostra prima di chiudere il giro.
 export function riepilogoPerSocieta(fatture) {
   const per = new Map();
-  const CAMPO = { 'da-codificare': 'daCodificare', 'da-autorizzare': 'daAutorizzare', autorizzata: 'autorizzate', 'non-autorizzata': 'nonAutorizzate', rinviata: 'rinviate' };
+  const CAMPO = { 'da-codificare': 'daCodificare', 'in-attesa': 'inAttesa', 'da-autorizzare': 'daAutorizzare', autorizzata: 'autorizzate', 'non-autorizzata': 'nonAutorizzate', rinviata: 'rinviate' };
   for (const f of fatture) {
-    if (!per.has(f.societa)) per.set(f.societa, { societa: f.societa, fatture: 0, daCodificare: 0, daAutorizzare: 0, autorizzate: 0, nonAutorizzate: 0, rinviate: 0, daFare: 0, daPagare: 0 });
+    if (!per.has(f.societa)) per.set(f.societa, { societa: f.societa, fatture: 0, daCodificare: 0, inAttesa: 0, daAutorizzare: 0, autorizzate: 0, nonAutorizzate: 0, rinviate: 0, daFare: 0, daPagare: 0 });
     const s = per.get(f.societa);
     s.fatture += 1;
     s[CAMPO[f.stato]] += 1;
@@ -564,6 +583,7 @@ export function creaGiroFatture({
     const prima = statoFattura(f, eventiDelGiro(q), sintesi);
     if (decisione === null && prima.bloccata) return risposta(409, { esito: 'codifica_bloccata' });
     if (decisione === 'Autorizzata' && !prima.codificata) return risposta(409, { esito: 'codifica_incompleta' });
+    if (decisione === 'Autorizzata' && prima.aspettaGiro) return risposta(409, { esito: 'codifica_non_registrata' });
     if (decisione === 'Autorizzata' && !prima.visibile) return risposta(409, { esito: 'codifica_non_visibile' });
     const v = decisione === null ? codificaValida(p.codifica, righe, sc) : { codifica: [] };
     if (v.rifiuto) return v.rifiuto;
@@ -591,7 +611,8 @@ export function creaGiroFatture({
   // In blocco, una conferma per volta (`cosa`, obbligatorio: un'app di prima della 0.73.0, che non lo
   // manda, scriverebbe codifica e autorizzazione insieme):
   //   codifica   la codifica proposta dal giro, solo se ogni riga l'ha completa e valida;
-  //   autorizza  le fatture già codificate di cui si vede la codifica, con quella codifica.
+  //   autorizza  le fatture già codificate di cui si vede la codifica, con quella codifica; non quelle
+  //              codificate nell'app che il giro non ha ancora registrato.
   // Quelle che non si possono fare si dicono, col motivo; le altre si scrivono in una volta.
   async function blocco(c, d, p, log) {
     if (!c.giro) return risposta(403, { esito: 'modulo_spento', modulo: MODULO_GIRO });
@@ -622,6 +643,7 @@ export function creaGiroFatture({
       if (!f) { saltate.push({ chiave, motivo: 'fattura_non_trovata' }); continue; }
       const s = statoFattura(f, eventiPrima, sintesiDi(q, chiave));
       if (autorizza) {
+        if (s.stato === 'in-attesa') { saltate.push({ chiave, motivo: 'codifica_non_registrata' }); continue; }
         if (s.stato !== 'da-autorizzare') { saltate.push({ chiave, motivo: s.stato === 'da-codificare' ? 'da_codificare' : 'gia_decisa' }); continue; }
         if (!s.visibile) { saltate.push({ chiave, motivo: 'codifica_non_visibile' }); continue; }
         eventi.push({ ...comune, IdEvento: idDerivato(p.idEvento, chiave, 'Autorizzazione'), Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata' });
