@@ -118,7 +118,7 @@ module.exports = {
           };
         };
         const errore = riga('Estrattore del Piano');
-        const bene = riga('Giro serale delle bolle');
+        const bene = riga('Giro serale del magazzino');
         return {
           errore: dati(errore), bene: dati(bene),
           tutteLeRighe: [...document.querySelectorAll('#riquadro-giri .gir-riga')].map(r => Math.round(r.getBoundingClientRect().height)),
