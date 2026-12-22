@@ -37,7 +37,11 @@ export const FRASI = {
   non_autorizza: 'Autorizzare lo può fare solo chi supervisiona il giro.',
   fattura_non_trovata: 'Questa fattura non è nel giro: ricarica l\'elenco.',
   giro_chiuso: 'Il giro è chiuso: la scelta non è stata registrata.',
-  codifica_incompleta: 'Prima di autorizzare, codifica tutte le righe.',
+  codifica_incompleta: 'La codifica non è completa: serve su tutte le righe, prima di autorizzare.',
+  // Dalla 0.73.0 (Francesco, 22/12/2026): due conferme separate; ciò che è già codificato non si ricodifica.
+  due_conferme: 'Codifica e autorizzazione si confermano una per volta: ricarica la pagina.',
+  codifica_bloccata: 'Questa fattura è già codificata: da qui si può solo autorizzare.',
+  codifica_non_visibile: 'La codifica di questa fattura non è ancora arrivata dal giro: per ora non si autorizza.',
   // Designer, 18/12/2026 16:17: la frase dice il campo che il servizio ha rifiutato. Sulla terna (52007 e il
   // controllo della funzione) quella con fase, attività e lavorazione; sulla fase (UFF, fase generale su un
   // cantiere, Acquisto terreno, Extra e Marketing: 52008, 52009, 52010) quella sulla fase. La terza,

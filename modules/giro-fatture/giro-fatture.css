@@ -261,3 +261,21 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
 .gf-nessun-dubbio { margin: 0 0 12px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+
+/* 0.73.0 (22/12/2026): le due parti dell'elenco, la codifica in breve sotto ogni fattura e nel blocco, la
+   codifica già data come testo. */
+.gf-parte-elenco + .gf-parte-elenco { border-top: 2px solid var(--app-bordo-scheda); }
+.gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
+.gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+.gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
+.gf-codifica-data dt { font-size: 15px; color: var(--app-testo-2); }
+.gf-codifica-data dd { margin: 0; font-weight: 600; }
+.gf-codifica-data .gf-vuoto-testo { font-weight: 400; color: var(--app-testo-2); }
+.gf-codifica-riga { display: block; font-size: 15px; font-weight: 600; }
+.gf-commessa-sbagliata { margin: 0 0 12px; font-size: 15px; }
+.gf-gruppo li label .gf-voce-blocco { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 0; }
+.gf-voce-fattura { font-weight: 600; }
+.gf-voce-codifica, .gf-voce-colori { color: var(--app-testo-2); }
+.gf-voce-dubbio { color: var(--app-testo); }
+.gf-gruppo li + li { border-top: 1px solid var(--app-divisorio); }
+.gf-gruppo li .gf-num { flex: none; }

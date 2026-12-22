@@ -55,6 +55,11 @@ export const COLONNE = {
   Commesse: ['Codice', 'SceltaInCodifica'],
 };
 export const COLONNE_DA_PAGARE = COLONNE.DaPagare;
+// La codifica (proposta o già decisa) di ogni fattura in breve, dalle righe del giro: una voce per
+// ogni codifica diversa, con quante righe la portano, quante rosse e gialle, e il dubbio del giro
+// (il testo «dubbio: …» che il giro mette in testa a Motivo). Dalla 0.73.0: l'elenco e il blocco
+// mostrano la codifica senza aprire la fattura (Francesco, 22/12/2026).
+export const COLONNE_SINTESI = ['Chiave', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'FonteProposta', 'Righe', 'Rosse', 'Gialle', 'Dubbio'];
 // I parametri delle due procedure, cioè quello che l'app scrive (il collaudo li confronta
 // con la firma delle procedure nel file SQL).
 export const SCRITTE = {
@@ -143,17 +148,17 @@ export function creaArchivioGiroFatture({ interroga }) {
       // Solo lettura, sulla stessa vista; quale vale lo dice src/giro-fatture.js (eventiDelGiro).
       `SELECT N'precedente' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM ${VISTE.DecisioniApp} WHERE IdGiro <> @G AND Tipo = N'Autorizzazione' AND Recepimento = N'Registrata' AND Chiave IN (SELECT Chiave FROM ${VISTE.CodaGiro} WHERE IdGiro = @G) ORDER BY Quando, IdEvento;`,
       `SELECT TOP ${RICHIESTE_RECENTI} N'richiesta' AS Insieme, ${elenco(COLONNE.RichiesteGiro)} FROM ${VISTE.RichiesteGiro} ORDER BY Quando DESC;`,
-      `SELECT N'conteggio' AS Insieme, Chiave, COUNT(*) AS Righe FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave;`,
+      `SELECT N'sintesi' AS Insieme, Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta, COUNT(*) AS Righe, SUM(CASE WHEN Colore = N'rosso' THEN 1 ELSE 0 END) AS Rosse, SUM(CASE WHEN Colore = N'giallo' THEN 1 ELSE 0 END) AS Gialle, MAX(CASE WHEN Motivo LIKE N'dubbio:%' THEN Motivo END) AS Dubbio FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta ORDER BY Chiave, MIN(NumeroLinea);`,
       ...(conRighe ? [`SELECT N'riga' AS Insieme, ${elenco(COLONNE.RigheGiro)} FROM ${VISTE.RigheGiro} WHERE IdGiro = @G${chiave ? ' AND Chiave = @Chiave' : ''} ORDER BY Chiave, NumeroLinea;`] : []),
     ].join('\n');
     const parametri = { IdGiro: { tipo: 'Int', valore: idGiro === null ? null : Number(idGiro) }, ...(chiave ? { Chiave: String(chiave) } : {}) };
     const { righe } = await esegui(testo, parametri);
     const d = dividi(righe, {
-      giro: COLONNE.GiriCodifica, coda: COLONNE.CodaGiro, decisione: COLONNE.DecisioniApp, precedente: COLONNE.DecisioniApp, richiesta: COLONNE.RichiesteGiro, riga: COLONNE.RigheGiro, conteggio: ['Chiave', 'Righe'],
+      giro: COLONNE.GiriCodifica, coda: COLONNE.CodaGiro, decisione: COLONNE.DecisioniApp, precedente: COLONNE.DecisioniApp, richiesta: COLONNE.RichiesteGiro, riga: COLONNE.RigheGiro, sintesi: COLONNE_SINTESI,
     });
     return {
       giro: d.giro[0] || null, coda: d.coda, decisioni: d.decisione, precedenti: d.precedente, richieste: d.richiesta, righe: d.riga,
-      righePerFattura: Object.fromEntries(d.conteggio.map(r => [r.Chiave, Number(r.Righe) || 0])),
+      sintesi: d.sintesi.map(r => ({ ...r, Righe: Number(r.Righe) || 0, Rosse: Number(r.Rosse) || 0, Gialle: Number(r.Gialle) || 0 })),
     };
   }
 
