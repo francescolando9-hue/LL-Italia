@@ -23,6 +23,11 @@
 //   15 giro spento: 0
 //   16 tre giri fermi insieme: 1 notifica coi tre nomi
 //   17 due notifiche di seguito: etichette diverse
+// Parole nuove del Designer, previsione scritta il 22/12/2026 alle 17:44, prima del codice:
+//   5  «Giro in errore: …»; 16 «3 giri chiedono attenzione», «Chiedono attenzione: Due, Tre, Uno.»
+//      (nell'ordine in cui arrivano) e, con un guasto e un rientro, «1 giro chiede attenzione»;
+//   14 riepilogo del controllo: «1 giro seguito, nessuno chiede attenzione.»; con uno o due
+//      guasti «1 chiede attenzione», «2 chiedono attenzione»
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -123,7 +128,7 @@ test('5–6–7 · guasto, lo stesso guasto non si ripete, rientro', async () =>
   const b = banco({ giri: [atteso('Giro', [MERCOLEDI, MERCOLEDI + 24 * ORA])], righe: [corsa('Giro', MERCOLEDI, { esito: 'Fermo', DaFare: 'Controllare la cartella' })] });
   await b.a(MERCOLEDI + 30 * MIN);
   assert.equal(b.mandate.length, 1);
-  assert.deepEqual([b.mandate[0].titolo, b.mandate[0].testo], ['Giro fermo: Giro', 'Prova. Controllare la cartella']);
+  assert.deepEqual([b.mandate[0].titolo, b.mandate[0].testo], ['Giro in errore: Giro', 'Prova. Controllare la cartella']);
   await b.a(MERCOLEDI + 45 * MIN);
   assert.equal(b.mandate.length, 1, 'il secondo controllo tace');
   b.db.righe.push(corsa('Giro', MERCOLEDI + 60 * MIN));
@@ -263,7 +268,7 @@ test('14 · nessun dispositivo iscritto, o nessun destinatario: lo dice subito i
   assert.deepEqual([nessuno.esito, nessuno.daFare], ['Fermo', 'Non è indicato a chi mandare le notifiche.']);
   const con = banco(bene);
   const e = await con.a(MERCOLEDI);
-  assert.deepEqual([e.esito, e.riepilogo, e.daFare], ['Ok', '1 giro seguito, 0 da guardare.', '']);
+  assert.deepEqual([e.esito, e.riepilogo, e.daFare], ['Ok', '1 giro seguito, nessuno chiede attenzione.', '']);
   assert.deepEqual(con.db.stato.battiti.map(x => x.Esito), ['Ok']);
   assert.deepEqual(destinatariDa(' A B ; C;A B;'), ['A B', 'C']);
 });
@@ -284,14 +289,21 @@ test('16–17 · più novità in una notifica sola, etichette sempre diverse, te
   const b = banco({ giri: ['Uno', 'Due', 'Tre'].map(n => atteso(n, [MERCOLEDI])) });
   await b.a(MERCOLEDI + 30 * MIN);
   assert.equal(b.mandate.length, 1);
-  assert.equal(b.mandate[0].titolo, '3 giri da guardare');
+  assert.equal(b.mandate[0].titolo, '3 giri chiedono attenzione');
+  assert.match(b.mandate[0].testo, /^Chiedono attenzione: \p{L}+, \p{L}+, \p{L}+\.$/u);
   for (const n of ['Uno', 'Due', 'Tre']) assert.ok(b.mandate[0].testo.includes(n), n);
   b.db.righe.push(corsa('Uno', MERCOLEDI + 60 * MIN));
   await b.a(MERCOLEDI + 90 * MIN);
   assert.equal(b.mandate.length, 2);
   assert.notEqual(b.mandate[0].tag, b.mandate[1].tag);
   assert.ok(b.mandate.every(m => /^[a-z0-9-]{1,64}$/.test(m.tag)));
-  const lungo = { Nome: 'N'.repeat(120), Titolo: 'Giro fermo', Testo: 't'.repeat(900), TestoRientro: '' };
+  const [uno, due] = ['Uno', 'Due'].map(Nome => ({ Nome, Titolo: 'Giro in errore', Testo: '', TestoRientro: '' }));
+  assert.deepEqual(componi({ guasti: [uno], rientri: [due], passati: [] }), { titolo: '1 giro chiede attenzione', testo: 'Chiede attenzione: Uno. Rientrati: Due.' });
+  for (const [fermi, frase] of [[1, '3 giri seguiti, 1 chiede attenzione.'], [2, '3 giri seguiti, 2 chiedono attenzione.']]) {
+    const c = banco({ giri: ['Uno', 'Due', 'Tre'].map(n => atteso(n, [MERCOLEDI])), righe: ['Uno', 'Due', 'Tre'].map((n, i) => corsa(n, MERCOLEDI, i < fermi ? { esito: 'Fermo' } : {})) });
+    assert.equal((await c.a(MERCOLEDI + 10 * MIN)).riepilogo, frase);
+  }
+  const lungo = { Nome: 'N'.repeat(120), Titolo: 'Giro in errore', Testo: 't'.repeat(900), TestoRientro: '' };
   for (const m of [componi({ guasti: [lungo], rientri: [], passati: [] }), componi({ guasti: [lungo, lungo], rientri: [lungo], passati: [] })]) {
     assert.ok(m.titolo.length <= 120 && m.testo.length <= 200, `${m.titolo.length}/${m.testo.length}`);
   }
@@ -366,9 +378,9 @@ test('R3 · senza esito e poi «Fermo»', async () => {
     return b.mandate;
   };
   const zitta = await prova('21:00-07:00');
-  assert.deepEqual(zitta.map(m => [m.titolo, m.testo]), [['Giro fermo: Giro', 'Prova. Controllare la cartella']]);
+  assert.deepEqual(zitta.map(m => [m.titolo, m.testo]), [['Giro in errore: Giro', 'Prova. Controllare la cartella']]);
   const subito = await prova('');
-  assert.deepEqual(subito.map(m => m.titolo), ['Giro senza esito: Giro', 'Giro fermo: Giro']);
+  assert.deepEqual(subito.map(m => m.titolo), ['Giro senza esito: Giro', 'Giro in errore: Giro']);
   assert.deepEqual(ore(subito), ['mer 22:30', 'mer 23:15']);
 });
 
@@ -381,9 +393,9 @@ test('R4 · dopo una pausa di più di un giorno si riparte da adesso', async () 
     await b.da(MERCOLEDI + ore * ORA, MERCOLEDI + (ore + 1) * ORA);
     return b.mandate.map(m => m.titolo);
   };
-  assert.deepEqual(await pausa(30, false), ['Giro fermo: Giro']);
-  assert.deepEqual(await pausa(30, true), ['Giro fermo: Giro', 'Giro fermo: Giro']);
-  assert.deepEqual(await pausa(5, false), ['Giro fermo: Giro', 'Rientrato: Giro']);
+  assert.deepEqual(await pausa(30, false), ['Giro in errore: Giro']);
+  assert.deepEqual(await pausa(30, true), ['Giro in errore: Giro', 'Giro in errore: Giro']);
+  assert.deepEqual(await pausa(5, false), ['Giro in errore: Giro', 'Rientrato: Giro']);
 });
 
 test('R5 · un dispositivo o un destinatario non raggiunto si vede nel battito', async () => {
@@ -406,5 +418,5 @@ test('R6 · chiavi delle notifiche mancanti: il battito lo dice coi giri a posto
 test('R7 · «fermo» scritto con altre maiuscole è un guasto', async () => {
   const b = banco({ giri: [atteso('Giro', [], { CadenzaOre: 24 })], righe: [corsa('Giro', MERCOLEDI, { esito: 'fermo' })] });
   await b.a(MERCOLEDI + 30 * MIN);
-  assert.deepEqual(b.mandate.map(m => m.titolo), ['Giro fermo: Giro']);
+  assert.deepEqual(b.mandate.map(m => m.titolo), ['Giro in errore: Giro']);
 });

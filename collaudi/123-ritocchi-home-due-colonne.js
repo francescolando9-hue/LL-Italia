@@ -15,8 +15,8 @@
 //  4  Impostazioni da 1328: due colonne (Impostazioni app a sinistra; con «Gestione» a destra e il
 //     «Configura» a destra, «Questo dispositivo» a sinistra), «Informazioni» sotto, al centro, 640.
 //  5  Giri in Home: ogni giro è UNA riga alta 56 (✕ e esito in errore per i giri che non vanno),
-//     senza cadenza né ultima corsa né «PC non indicato»; la scheda aperta ha cadenza, ultima
-//     corsa, PC e la causa UNA volta sola.
+//     senza cadenza né ultima corsa né «PC non indicato»; la scheda aperta ha la causa UNA
+//     volta sola, poi ultima corsa, PC e cadenza, senza ripetere l'esito (Designer, 22/12/2026).
 //  6  Telefono (360): ogni tessera col pallino del numero della barra (Segnalazioni 1, SAL 2, Giro
 //     fatture 51, Da pagare 9), a destra prima della ›; zero niente pallino; una tessera di un modulo
 //     non visibile non c'è; nessuna chiamata di rete; il numero cambia con l'evento della barra.
@@ -113,7 +113,7 @@ module.exports = {
           const cs = getComputedStyle(r.querySelector('.gir-esito'));
           return {
             alta: Math.round(r.getBoundingClientRect().height), segno: r.querySelector('.gir-segno').textContent.trim(), segnoClasse: r.querySelector('.gir-segno').className,
-            esito: r.querySelector('.gir-esito').textContent.trim(), coloreEsito: cs.color, freccia: r.querySelector('.gir-apri').textContent.trim(),
+            esito: r.querySelector('.gir-esito').textContent.trim(), coloreEsito: cs.color, freccia: Boolean(r.querySelector('.gir-apri svg')),
             testoRiga: r.innerText.replace(/\s+/g, ' ').trim(), titoloPx: getComputedStyle(r.querySelector('.rie-titolo')).fontSize, titoloPeso: getComputedStyle(r.querySelector('.rie-titolo')).fontWeight,
           };
         };
@@ -128,7 +128,7 @@ module.exports = {
       });
       registro.dice('giro in errore', JSON.stringify(g.errore));
       registro.controlla('tutte le righe dei giri sono alte 56', g.tutteLeRighe.length === 5 && g.tutteLeRighe.every(a => a === 56), g.tutteLeRighe.join(','));
-      registro.controlla('il giro in errore ha ✕ in app-errore, «Errore» a destra e ›', g.errore.segno === '✕' && /gir-errore/.test(g.errore.segnoClasse) && g.errore.esito === 'Errore' && g.errore.freccia === '›', JSON.stringify(g.errore));
+      registro.controlla('il giro in errore ha ✕ in app-errore, «Errore» a destra e ›', g.errore.segno === '✕' && /gir-errore/.test(g.errore.segnoClasse) && g.errore.esito === 'Errore' && g.errore.freccia, JSON.stringify(g.errore));
       registro.controlla('l\'esito «Errore» è in app-errore', g.errore.coloreEsito === 'rgb(224, 3, 18)', g.errore.coloreEsito);
       registro.controlla('la riga ha solo nome ed esito: niente cadenza, ultima corsa, PC', !/ogni giorno|ultima corsa|oggi alle|ieri alle|PC 24\/7|PC di Francesco|PC non indicato/.test(g.errore.testoRiga + g.bene.testoRiga), `${g.errore.testoRiga} | ${g.bene.testoRiga}`);
       registro.controlla('nome in 16 semibold', g.errore.titoloPx === '16px' && Number(g.errore.titoloPeso) >= 600, `${g.errore.titoloPx} ${g.errore.titoloPeso}`);
@@ -136,8 +136,8 @@ module.exports = {
       await t.pagina.click('#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Estrattore del Piano")) > summary');
       const scheda = await t.pagina.$eval('#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Estrattore del Piano"))', d => d.querySelector('.gir-dettaglio').innerText);
       registro.dice('scheda del giro', scheda);
-      registro.controlla('la scheda dice ultima corsa, PC, cadenza e la causa una volta sola',
-        /^Ultima corsa il \d\d\/\d\d\/\d{4} alle \d\d:\d\d · PC di Francesco · ogni giorno alle 08:00 · Errore\./.test(scheda) && scheda.split('Cartella non raggiungibile').length === 2 && !/Da fare:/.test(scheda), scheda);
+      registro.controlla('la scheda dice la causa una volta sola, poi ultima corsa, PC e cadenza, senza l\'esito',
+        /^Cartella non raggiungibile[^\n]*\n+Ultima corsa (oggi|ieri) alle \d\d:\d\d · PC di Francesco · ogni giorno alle 08:00\s*$/.test(scheda) && scheda.split('Cartella non raggiungibile').length === 2 && !/Da fare:/.test(scheda), scheda);
 
       // --- 4 · Impostazioni -------------------------------------------------------------
       registro.titolo('4 · Impostazioni a coppie da 1328 px');

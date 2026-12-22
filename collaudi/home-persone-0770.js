@@ -2,7 +2,7 @@
 // La Home da PC composta con la shell vera e i riquadri veri dei moduli, riempiti con DATI
 // INVENTATI, per tre persone finte (collaudo 123 e tavole 0.73.0):
 //   - Laura  cinque aree: Decisioni, SAL, Segnalazioni, Fatture (con «scaduta il 17/12» in Da
-//            pagare), Giri (un giro non è partito, uno in errore, uno con avvisi);
+//            pagare), Giri (un giro senza esito, uno in errore, uno con avvisi);
 //   - Elena  tre aree: Decisioni, SAL, Segnalazioni;
 //   - Paola  un'area: Fatture, col «9 da pagare».
 // Come il collaudo 88: i moduli veri chiederebbero i dati alle funzioni, qui si dà loro la forma.

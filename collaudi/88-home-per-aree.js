@@ -24,12 +24,17 @@
 //  4  al massimo tre righe per parte: «SAL che toccano a te · 4» con 3 righe
 //     e «Un altro SAL» (0.65.0, al singolare); Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»;
 //  4b (0.65.1) in «Giri» ogni riga ha › e si apre sul dettaglio dell'ultima
-//     corsa (data e ora, PC, cadenza, esito) e sulle note del giro, se ci sono;
+//     corsa (giorno e ora, PC, cadenza) e sulle note del giro, se ci sono. Dal 22/12/2026
+//     (Designer, PR 138; previsione scritta alle 17:44, prima del codice): l'esito non si
+//     ripete («Ultima corsa ieri alle 21:00 · PC 24/7 · ogni giorno alle 21:00»); i gruppi
+//     contano le righe che hanno sotto: «Chiede attenzione · 2», «PC 24/7 · 2», «PC di Francesco · 1»;
+//  4c in Home tre righe e «Altri N giri», ma se ne resta fuori una sola si mostra quella:
+//     3 righe → 3, 4 → 4, 5 → 3 e «Altri 2 giri»; nella pagina «Giri» 5 → 5;
 //  5  un'area che non ha niente non si mostra (Fatture vuota: niente scheda);
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
-//  6  «Non è partito» lo dice la funzione e l'app lo mostra: con 26 ore su 24 ma senza
-//     `nonPartito` «Gira bene», con `nonPartito` «Non è partito»; una corsa ferma è «Errore»
-//     comunque. Le soglie (24 h 29' e 31', 34' e 36') stanno in funzioni/collaudi/giri.test.js:
+//  6  «Senza esito» lo dice la funzione e l'app lo mostra: con 26 ore su 24 ma senza
+//     `nonPartito` «Gira bene», con `nonPartito` «Senza esito», col motivo `senzaProgramma`
+//     «Senza programma»; una corsa ferma è «Errore» comunque. Le soglie (24 h 29' e 31', 34' e 36') stanno in funzioni/collaudi/giri.test.js:
 //     prima l'app aveva una regola sua, diversa da quella della funzione;
 //  7  schermate a 1536 e 1920, chiaro e scuro (a 360 dalla 0.66.5 solo tessere, 7b): testi ≥ 4,5:1, niente
 //     sotto i 14 px, nessuno scorrimento orizzontale; le schermate vanno anche
@@ -245,22 +250,36 @@ module.exports = {
       const righeGiri = await t.pagina.evaluate(() => [...document.querySelectorAll('#riquadro-giri .gir-riga')].map(r => ({
         giro: r.querySelector('.rie-titolo').textContent.trim(),
         apre: r.tagName === 'SUMMARY' && Boolean(r.closest('details.gir-voce')),
-        freccia: (r.querySelector('.gir-apri') || {}).textContent || '',
+        freccia: Boolean(r.querySelector('.gir-apri svg')),
+        esito: r.querySelector('.gir-esito').textContent.trim(),
       })));
+      const gruppi = await t.pagina.evaluate(() => [...document.querySelectorAll('#riquadro-giri .gir-parte-testa')].map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      registro.controlla('ogni gruppo conta le righe che ha sotto', gruppi.join(' | ') === 'Chiede attenzione · 2 | PC 24/7 · 2 | PC di Francesco · 1', gruppi.join(' | '));
       registro.controlla(`tutte le ${righeGiri.length} righe dei giri sono apribili e hanno ›`,
-        righeGiri.length === 5 && righeGiri.every(x => x.apre && x.freccia.trim() === '›'), JSON.stringify(righeGiri));
+        righeGiri.length === 5 && righeGiri.every(x => x.apre && x.freccia), JSON.stringify(righeGiri));
       const selBolle = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Giro serale delle bolle"))';
       await t.pagina.click(`${selBolle} > summary`);
       const dettBolle = await t.pagina.$eval(selBolle, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
-      registro.controlla('«Giro serale delle bolle» (Gira bene, senza note) si apre: ultima corsa con data e ora, PC, cadenza, esito; «Il giro non ha lasciato note.»',
-        /^Ultima corsa il \d\d\/\d\d\/\d{4} alle \d\d:\d\d · PC 24\/7 · ogni giorno alle 21:00 · Gira bene\./.test(dettBolle) && /Il giro non ha lasciato note\./.test(dettBolle), dettBolle);
+      registro.controlla('«Giro serale delle bolle» (Gira bene, senza note) si apre: ultima corsa con giorno e ora, PC, cadenza, senza ripetere l\'esito; «Il giro non ha lasciato note.»',
+        /^Ultima corsa ieri alle \d\d:\d\d · PC 24\/7 · ogni giorno alle 21:00\n/.test(dettBolle) && !/Gira bene/.test(dettBolle) && /Il giro non ha lasciato note\./.test(dettBolle), dettBolle);
       await t.pagina.click(`${selBolle} > summary`);
       const selSal = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Conteggi dei SAL"))';
       await t.pagina.click(`${selSal} > summary`);
       const dettSal = await t.pagina.$eval(selSal, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
       registro.controlla('«Conteggi dei SAL» si apre con l\'ultima corsa e il riepilogo del giro, senza «non ha lasciato note»',
-        /· Con avvisi · 3\./.test(dettSal) && /3 conteggi, 1 da guardare/.test(dettSal) && !/non ha lasciato note/.test(dettSal), dettSal);
+        righeGiri.some(x => x.giro === 'Conteggi dei SAL' && x.esito === 'Con avvisi · 3') && !/Con avvisi/.test(dettSal) && /^Ultima corsa oggi alle/.test(dettSal) && /3 conteggi, 1 da guardare/.test(dettSal) && !/non ha lasciato note/.test(dettSal), dettSal);
       await t.pagina.click(`${selSal} > summary`);
+      const quanti = await t.pagina.evaluate(async () => {
+        const { riquadroGiri } = await import('./core/giri.js');
+        const prova = (n, opzioni) => {
+          const el = document.createElement('div');
+          el.innerHTML = riquadroGiri({ giri: Array.from({ length: n }, (_, i) => ({ giro: `Giro ${i}`, esito: 'Ok', inizio: '2026-12-10T08:00:00Z', cadenzaOre: 24, pc: 'PC 24/7' })) }, new Date('2026-12-10T09:00:00Z'), opzioni);
+          const altri = el.querySelector('.gir-altri > summary');
+          return `${el.querySelectorAll('.gir-parte > ul .gir-riga').length}${altri ? ` + ${altri.textContent.replace('›', '').trim()}` : ''}`;
+        };
+        return [prova(3), prova(4), prova(5), prova(5, { tutte: true })].join(', ');
+      });
+      registro.controlla('4c · Home: 3, 4, poi 3 e «Altri 2 giri»; pagina «Giri»: 5', quanti === '3, 4, 3 + Altri 2 giri, 5', quanti);
 
       // --- 7 Schermate ----------------------------------------------------------------
       let suServer = false;
@@ -312,17 +331,18 @@ module.exports = {
       const v = await leggi();
       registro.controlla('niente in nessuna area: nessuna scheda e «Niente tocca a te»', v.aree.length === 0 && v.niente, JSON.stringify(v.ordine));
 
-      // --- 6 «Non è partito» lo dice la funzione -----------------------------------------------
-      registro.titolo('6 · «Non è partito» lo dice la funzione');
+      // --- 6 «Senza esito» lo dice la funzione -------------------------------------------------
+      registro.titolo('6 · «Senza esito» e «Senza programma» li dice la funzione');
       const soglia = await t.pagina.evaluate(async () => {
         const g = await import('./core/giri.js');
         const corsa = altro => ({ giro: 'x', esito: 'Ok', cadenzaOre: 24, inizio: '2026-12-09T08:00:00Z', ...altro });
         return {
           senza: g.statoAVideo(corsa({ nonPartito: false })), con: g.statoAVideo(corsa({ nonPartito: true })), fermo: g.statoAVideo(corsa({ nonPartito: true, esito: 'Fermo' })),
+          senzaProgramma: g.parolaStato(corsa({ nonPartito: true, motivo: 'senzaProgramma' })), parola: g.parolaStato(corsa({ nonPartito: true, motivo: 'maiPartito' })),
         };
       });
       registro.dice('soglia', soglia);
-      registro.controlla('l\'app non calcola da sé: senza `nonPartito` «Gira bene», con «Non è partito»; una corsa ferma è «Errore»', soglia.senza === 'bene' && soglia.con === 'nonPartito' && soglia.fermo === 'errore');
+      registro.controlla('l\'app non calcola da sé: senza `nonPartito` «Gira bene», con «Senza esito» o «Senza programma»; una corsa ferma è «Errore»', soglia.senza === 'bene' && soglia.con === 'senzaEsito' && soglia.parola === 'Senza esito' && soglia.senzaProgramma === 'Senza programma' && soglia.fermo === 'errore', JSON.stringify(soglia));
 
       // --- 7b Telefono ----------------------------------------------------------------
       // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al

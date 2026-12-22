@@ -79,7 +79,10 @@ function dettaglio(v, corsa) {
   return v.stato === 'maiPartito' ? `${entro}. Non ha mai scritto un esito.` : `${entro} e non è arrivato.`;
 }
 
-const TITOLO = { fermo: 'Giro fermo', nonPartito: 'Giro senza esito', maiPartito: 'Giro senza esito', senzaProgramma: 'Giro senza programma' };
+// Le stesse parole della pagina «Giri» (core/giri.js): «Errore», «Senza esito», «Senza programma».
+const TITOLO = { fermo: 'Giro in errore', nonPartito: 'Giro senza esito', maiPartito: 'Giro senza esito', senzaProgramma: 'Giro senza programma' };
+
+const chiedono = n => (n === 1 ? 'chiede attenzione' : 'chiedono attenzione');
 
 // Una notifica sola per controllo, qualunque sia il numero delle novità.
 export function componi({ guasti, rientri, passati }) {
@@ -93,11 +96,11 @@ export function componi({ guasti, rientri, passati }) {
   }
   const nomi = righe => righe.map(r => r.Nome).join(', ');
   const pezzi = [
-    guasti.length ? `Da guardare: ${nomi(guasti)}.` : '',
+    guasti.length ? `${guasti.length === 1 ? 'Chiede' : 'Chiedono'} attenzione: ${nomi(guasti)}.` : '',
     rientri.length ? `Rientrati: ${nomi(rientri)}.` : '',
     passati.length ? `Già rientrati: ${nomi(passati)}.` : '',
   ].filter(Boolean);
-  const titolo = guasti.length ? (guasti.length === 1 ? '1 giro da guardare' : `${guasti.length} giri da guardare`) : 'Giri rientrati';
+  const titolo = guasti.length ? `${guasti.length === 1 ? '1 giro' : `${guasti.length} giri`} ${chiedono(guasti.length)}` : 'Giri rientrati';
   return { titolo, testo: taglia(pezzi.join(' '), 200) };
 }
 
@@ -144,7 +147,7 @@ export function creaControlloGiri({
       const esito = mali.length ? 'Fermo' : (avvisi.length ? 'Con avvisi' : 'Ok');
       const battito = {
         esito,
-        riepilogo: letti ? `${conti.giri === 1 ? '1 giro seguito' : `${conti.giri} giri seguiti`}, ${conti.guasti} da guardare.` : 'I giri non si leggono.',
+        riepilogo: letti ? `${conti.giri === 1 ? '1 giro seguito' : `${conti.giri} giri seguiti`}, ${conti.guasti === 0 ? 'nessuno chiede attenzione' : `${conti.guasti} ${chiedono(conti.guasti)}`}.` : 'I giri non si leggono.',
         daFare: [...mali, ...avvisi].join(' '),
       };
       try {
