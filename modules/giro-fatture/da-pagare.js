@@ -67,7 +67,7 @@ function vista(el, sotto, parametri) {
       const nFatture = n => `${n} ${n === 1 ? 'fattura' : 'fatture'}`;
       const matrix = r => (r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata</span>` : '<span class="tenue">non ancora</span>');
       // Da PC la tabella; al telefono una scheda per fattura col PDF alto 56 (Designer, 18/12/2026).
-      const tabella = () => `<table class="dp-elenco"><thead><tr><th>Società</th><th>Fornitore</th><th>Numero</th><th>Data</th><th>Scadenza</th><th class="gf-num">Totale</th><th>Commesse</th><th>Matrix</th><th></th></tr></thead>
+      const tabella = () => `<table class="dp-elenco"><thead><tr><th>Società</th><th>Fornitore</th><th>Numero</th><th>Data</th><th>Scadenza</th><th class="gf-num">Totale</th><th>Commesse</th><th>In contabilità</th><th></th></tr></thead>
           <tbody>${righe.map(r => `<tr data-chiave="${e(r.chiave)}">
             <td>${e(r.societa)}</td><td>${e(r.fornitore)}</td><td>${e(r.numero)}</td><td>${e(giornoIt(r.data))}</td>
             <td>${e(giornoIt(r.scadenza)) || '—'}</td><td class="gf-num">${e(euro(r.totale))}</td><td>${e(r.commesse) || '—'}</td>
@@ -75,7 +75,7 @@ function vista(el, sotto, parametri) {
             <td>${r.copia ? '<button type="button" class="btn btn-secondario btn-piccolo dp-copia">PDF</button>' : '<span class="tenue" title="Copia leggibile non ancora pronta">—</span>'}</td></tr>`).join('')}</tbody></table>`;
       const schede = () => `<ul class="dp-schede">${righe.map(r => `<li class="dp-scheda" data-chiave="${e(r.chiave)}">
             <span class="dp-scheda-testa"><span>${e(r.fornitore)}</span><span>${e(euro(r.totale))}</span></span>
-            <p class="dp-scheda-dati">${e(r.societa)} · ${e(r.numero)} del ${e(giornoIt(r.data))} · scadenza ${e(giornoIt(r.scadenza)) || '—'}<br>Commesse ${e(r.commesse) || '—'} · Matrix ${matrix(r)}</p>
+            <p class="dp-scheda-dati">${e(r.societa)} · ${e(r.numero)} del ${e(giornoIt(r.data))} · scadenza ${e(giornoIt(r.scadenza)) || '—'}<br>Commesse ${e(r.commesse) || '—'} · ${r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata in contabilità</span>` : '<span class="tenue">non ancora in contabilità</span>'}</p>
             ${r.copia ? '<button type="button" class="btn btn-secondario dp-copia">PDF</button>' : '<p class="tenue dp-scheda-dati">Copia leggibile non ancora pronta.</p>'}</li>`).join('')}</ul>`;
       el.innerHTML = `<div class="dp-pagina${pc ? ' dp-pc' : ''}">
         <header class="gf-testa"><div class="gf-testa-riga">

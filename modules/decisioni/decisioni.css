@@ -15,8 +15,16 @@
   display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 16px;
   background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; overflow: hidden;
 }
-.dec-numero { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; }
+/* Dalla 0.73.0 (n. 67) le tre celle sono filtri: bottoni, la scelta col fondo app-tenue e il
+   filetto inferiore di 2 px app-bordo-azione. */
+.dec-numero {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px 10px; min-width: 0;
+  min-height: 56px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
 .dec-numero + .dec-numero { border-left: 1px solid var(--app-divisorio); }
+.dec-numero[aria-pressed="true"] { background: var(--app-tenue); border-bottom-color: var(--app-bordo-azione); }
+.dec-numero:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .dec-numero-etichetta { font-size: 15px; color: var(--app-testo-2); }
 .dec-numero-valore { font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--app-testo); }
 
@@ -82,7 +90,7 @@
   display: flex; align-items: flex-start; gap: 12px; min-height: 56px; padding: 12px 14px; box-sizing: border-box;
   border: 2px solid var(--app-bordo-campo); border-radius: 12px; background: var(--app-scheda); cursor: pointer;
 }
-.dec-opzione input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--app-azione); }
+.dec-opzione input { flex: none; margin: 2px 0 0; }
 .dec-opzione-corpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dec-opzione-titolo { font-size: 17px; font-weight: 600; }
 .dec-opzione-scelta { border-color: var(--app-bordo-azione); background: var(--app-tenue); }

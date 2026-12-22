@@ -297,15 +297,27 @@ export function bottoneApriServer(tipo, chiave) {
 }
 const NOMI_DOCUMENTO = { bozza: 'BozzaSal', conteggio: 'ConteggioSal', pdf: 'PdfSal' };
 export async function apriDalServer(tipo, chiave) {
-  const blob = await chiama('documento', { tipo, chiave }, { binario: true });
+  const colonna = daPc() ? document.getElementById('sal-pdf-colonna') : null;
+  // Come `apriPdfInviato`: la finestra si apre al tocco, prima dell'attesa, se no il
+  // browser del telefono la blocca. Solo per il PDF: la bozza si scarica, e il conteggio
+  // può essere l'uno o l'altro (se è un PDF si apre nella pagina stessa).
+  const finestra = !colonna && tipo === 'pdf' ? window.open('', '_blank') : null;
+  let blob;
+  try {
+    blob = await chiama('documento', { tipo, chiave }, { binario: true });
+  } catch (err) {
+    if (finestra) finestra.close();
+    throw err;
+  }
   if (blob.type === 'application/pdf') {
-    const colonna = daPc() ? document.getElementById('sal-pdf-colonna') : null;
-    if (colonna && colonna.isConnected) { mostraNellaColonna(colonna, blob, TESTI.pdfDelSal); return; }
+    if (colonna) { if (colonna.isConnected) mostraNellaColonna(colonna, blob, TESTI.pdfDelSal); return; }
     const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return;
   }
+  if (finestra) finestra.close();
   // Excel: si scarica sul dispositivo (resta nella cartella dei download).
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -511,7 +523,7 @@ export function vistaEmessi(el, ancora, parametri) {
         </div>
         ${dati.invioAttivo && dati.posta && dati.posta.letta === false ? `<div class="avviso avviso-attenzione" id="sal-posta-non-letta" role="status"><span>${e(TESTI_INVIO.postaNonLetta)}</span></div>` : ''}
         ${sal.length === 0 ? `<section class="sal-scheda"><p class="sal-pad sal-sec" id="sal-vuoto">${e(vuoto)}</p></section>` : gruppiEmessi(sal, dati, pc)}
-        ${sal.length ? `<div class="sal-piede sal-piede-libero">${sal.length === tutti.length ? plurale(sal.length, 'SAL', 'SAL') : `${sal.length} di ${plurale(tutti.length, 'SAL', 'SAL')}`}${dati.troncato ? ' · Sono i più recenti: gli altri non si mostrano.' : ''}</div>` : ''}`;
+        ${sal.length && dati.troncato ? '<div class="sal-piede sal-piede-libero">Sono i più recenti: gli altri non si mostrano.</div>' : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
         if (filtro.fornitore) q.set('fornitore', filtro.fornitore);

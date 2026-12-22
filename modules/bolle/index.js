@@ -22,7 +22,9 @@ import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
 import { vistaStorico } from './storico.js';
-import { sostitutaDi, fraseSostituitaBreve } from './correzione.js';
+import {
+  sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseUfficioAnnullare, fraseNonArrivata, fraseSenzaFoto,
+} from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
 export default {
@@ -226,6 +228,8 @@ async function vista(el) {
   el.innerHTML = `
     <button id="bolle-avviso" class="avviso avviso-attenzione avviso-ritardo nascosto" type="button" aria-live="polite"></button>
     ${bannerMock}
+    <!-- Dalla 0.73.0 (Designer, n. 71): per chi ha anche Magazzino la riga è la prima cosa della pagina. -->
+    ${conMagazzino() ? `<a class="riga-vai bolle-vai-magazzino bolle-vai-magazzino-testa" href="${ROTTA_MAGAZZINO}"><span class="riga-vai-segno" aria-hidden="true">&#128230;</span>Bolle arrivate in ufficio</a>` : ''}
     <section class="scheda">
       <div class="campo">
         <label for="cantiere">Cantiere</label>
@@ -270,7 +274,6 @@ async function vista(el) {
       <ul id="lista-coda" class="bolle-coda"></ul>
       <div id="riquadro-rimando"></div>
       <nav class="oggi-righe" aria-label="Altre pagine del modulo Bolle">
-        ${conMagazzino() ? `<a class="riga-vai bolle-vai-magazzino" href="${ROTTA_MAGAZZINO}"><span class="riga-vai-segno" aria-hidden="true">&#128230;</span>Bolle arrivate in ufficio</a>` : ''}
         <a class="riga-vai bolle-vai-storico" href="#/bolle/storico"><span class="riga-vai-segno" aria-hidden="true">&#128203;</span>Bolle inviate</a>
         <a class="riga-vai" href="#/bolle/impostazioni"><span class="riga-vai-segno" aria-hidden="true">&#9881;&#65039;</span>Impostazioni del modulo Bolle</a>
       </nav>
@@ -775,6 +778,7 @@ function disegnaRimando(tutti) {
         </div>
         ${campiLivelli('r-', false)}
         <p id="r-spiegazione" class="aiuto tenue"></p>
+        <p id="r-ufficio" class="aiuto tenue" hidden></p>
         <div class="azioni-alternative">
           <button id="r-manda" class="btn btn-secondario btn-minore" type="button">Manda corretta</button>
         </div>
@@ -786,17 +790,28 @@ function disegnaRimando(tutti) {
   }
 
   const letture = lettureRimando(riquadro, record);
+  // Si corregge tutta la bolla (0.71.2): se una pagina non è arrivata o ha perso la foto, non si manda.
+  const valutazione = valutaCorrezione(record, tutti);
+  const nonSiCorregge = valutazione.caso === 'non_arrivata' ? fraseNonArrivata : valutazione.caso === 'senza_foto' ? fraseSenzaFoto(valutazione.senzaFoto) : '';
+  const quante = valutazione.pagine.length;
   const pulsante = riquadro.querySelector('#r-manda');
+  // Con più pagine l'azione per l'ufficio non si mostra a chi è in cantiere: la vede solo chi ha il Magazzino
+  // (Designer, 20/12/2026, guasto n. 47).
+  const ufficio = riquadro.querySelector('#r-ufficio');
+  ufficio.textContent = fraseUfficioAnnullare;
+  ufficio.hidden = !(quante > 1 && conMagazzino() && letture.cambiato);
   // Dalla 0.46.0 una strada sola: «Manda corretta», acceso quando qualcosa è
   // cambiato. «Rimanda la stessa» non c'è più sulle bolle confermate: il server
   // ha già detto che è arrivata.
-  pulsante.disabled = letture.mancanti.length > 0 || Boolean(letture.daRivedere) || !letture.cambiato;
+  pulsante.disabled = Boolean(nonSiCorregge) || letture.mancanti.length > 0 || Boolean(letture.daRivedere) || !letture.cambiato;
   pulsante.textContent = 'Manda corretta';
-  riquadro.querySelector('#r-spiegazione').textContent = letture.mancanti.length > 0
+  riquadro.querySelector('#r-spiegazione').textContent = nonSiCorregge ? nonSiCorregge
+    : letture.mancanti.length > 0
     ? `Scegli ${letture.mancanti.join(' e ')} per correggerla.`
     : letture.daRivedere ? fraseFaseDaRivedere(letture.daRivedere)
     : letture.cambiato
-      ? 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.'
+      ? (quante > 1 ? fraseTutteLePagine(quante)
+        : 'Invio nuovo, con un identificativo nuovo: quella già mandata resta in magazzino e va annullata dall’ufficio.')
       : 'Cambia il cantiere o la fase per correggerla.';
 }
 
@@ -815,12 +830,19 @@ async function eseguiRimando(id) {
   riquadro.querySelector('#r-manda').disabled = true;
   riquadro.querySelector('#r-esito').textContent = 'In coda…';
   try {
-    await coda.rimandaCorretta(id, {
+    // Tutte le pagine della bolla, sullo stesso cantiere nuovo; una correzione non è una bolla in
+    // più e non si conta fra le scattate (0.71.2, guasto n. 47).
+    const esito = await coda.correggiBolla(id, {
       cantiere: letture.cantiere,
       fase: letture.livelli.fase,
       autore: impostazioniApp.firma,
     });
-    coda.incrementaScattate(1);
+    if (esito.esito !== 'ok') {
+      riquadro.querySelector('#r-esito').textContent = esito.esito === 'senza_foto' ? fraseSenzaFoto(esito.pagine)
+        : esito.esito === 'non_arrivata' ? fraseNonArrivata : 'Questa bolla è già stata corretta.';
+      riquadro.querySelector('#r-manda').disabled = false;
+      return;
+    }
   } catch {
     riquadro.querySelector('#r-esito').textContent = 'Non è stato possibile mandarla corretta: riprova.';
     riquadro.querySelector('#r-manda').disabled = false;

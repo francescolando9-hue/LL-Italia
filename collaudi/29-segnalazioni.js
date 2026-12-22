@@ -555,9 +555,9 @@ module.exports = {
       await d.goto(`${app.indirizzo}/index.html#/informazioni`);
       await aiuto.attendi(d, () => /Foto in coda/i.test(document.body.innerText), 'numeri del modulo');
       const infoD = await d.innerText('body');
-      registro.controlla('Informazioni: «Foto in coda 12», e oggi «1 passi fatti … 12 foto»',
-        /Foto in coda\s*12/i.test(infoD) && /1 passi fatti, 0 arrivati · 12 foto, 0 arrivate/i.test(infoD),
-        (infoD.match(/FOTO IN CODA[^\n]*\n?[^\n]*/i) || [''])[0] + ' | ' + (infoD.match(/[^\n]*passi fatti[^\n]*/i) || [''])[0]);
+      registro.controlla('Informazioni: «Foto in coda 12», e oggi «1 passaggi fatti … 12 foto» (0.73.0: «passaggi», non «passi»)',
+        /Foto in coda\s*12/i.test(infoD) && /1 passaggi fatti, 0 arrivati · 12 foto, 0 arrivate/i.test(infoD),
+        (infoD.match(/FOTO IN CODA[^\n]*\n?[^\n]*/i) || [''])[0] + ' | ' + (infoD.match(/[^\n]*passaggi fatti[^\n]*/i) || [''])[0]);
       await flow.riprendi();
       await attendiServer(() => server.interventi.length === primaD + 13, 'apertura e 12 foto partite al ritorno della rete', 180000);
       const comune = server.interventi.slice(primaD).find(i => i.Azione === 'apertura');
@@ -709,7 +709,7 @@ module.exports = {
       // riga per passo) sono due.
       await aiuto.attendi(d, () => document.querySelectorAll('#segn-rifiutati li').length === 2, 'due righe fra i non accettati', 20000);
       registro.controlla('l’apertura non tolta dice nella sua riga la foto che non parte',
-        /Con il passo non parte 1 foto\./.test(await d.innerText('#segn-rifiutati')), (await d.innerText('#segn-rifiutati')).replace(/\s+/g, ' '));
+        /Con il passaggio non parte 1 foto\./.test(await d.innerText('#segn-rifiutati')), (await d.innerText('#segn-rifiutati')).replace(/\s+/g, ' '));
       for (let i = 0; i < 2; i += 1) {
         await d.click('#segn-rifiutati [data-togli]');
         await d.waitForTimeout(300);
@@ -883,8 +883,8 @@ module.exports = {
       }
       const informazioni = await p.innerText('body');
       registro.controlla('il modulo dichiara i suoi numeri', /Segnalazioni che toccano a te/i.test(informazioni));
-      registro.controlla('e la riga di oggi parla di passi, non di foto scattate',
-        /passi fatti/i.test(informazioni), informazioni.match(/OGGI[^\n]*\n?[^\n]*passi[^\n]*/i)?.[0] || '');
+      registro.controlla('e la riga di oggi parla di passaggi, non di foto scattate',
+        /passaggi fatti/i.test(informazioni), informazioni.match(/OGGI[^\n]*\n?[^\n]*passaggi[^\n]*/i)?.[0] || '');
 
       for (const t of telefoni.slice(1)) errori.push(...t.errori);
       registro.controllaConsole(errori, ['Failed to load resource', 'ERR_CONNECTION_REFUSED']);

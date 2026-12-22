@@ -35,6 +35,14 @@ const aperto = (hash, id) => hash === `#/${id}` || hash.startsWith(`#/${id}/`) |
 
 let ultimoDisegno = 0;
 
+// I numeri già letti dalla barra (dalla 0.73.0): li legge anche la Home al telefono per i pallini
+// delle tessere (Francesco, 19/12/2026: «pallini col numero sulle tessere»). La Home NON chiede
+// niente al server: usa ciò che la barra ha già letto, che al telefono gira comunque (si disegna
+// sempre, si vede solo da 1024 px). Prima della prima lettura il numero è 0.
+const numeriLetti = new Map();
+export const numeroLetto = id => Number((numeriLetti.get(id) || {}).numero) || 0;
+export const EVENTO_NUMERI = 'llitalia:numeri';
+
 // Il posto del modulo nella barra (dalla 0.62.0, rinnovo V7 e V8): sotto le voci
 // dei moduli, sopra il nome. La shell lo tiene vuoto e lo svuota a ogni cambio
 // di pagina (router.js); il modulo aperto ci mette ciò che gli serve (lo Stato
@@ -114,7 +122,12 @@ export function montaBarraModuli(nav, tuttiIModuli) {
     await Promise.all(tuttiIModuli.filter(visibile).filter(m => typeof m.perBarra === 'function').map(async m => {
       try { dati.set(m.id, await m.perBarra()); } catch { dati.delete(m.id); }
     }));
-    if (turno === ultimoDisegno) disegna();
+    if (turno === ultimoDisegno) {
+      numeriLetti.clear();
+      for (const [id, d] of dati) numeriLetti.set(id, d);
+      disegna();
+      window.dispatchEvent(new CustomEvent(EVENTO_NUMERI));
+    }
   };
 
   disegna();

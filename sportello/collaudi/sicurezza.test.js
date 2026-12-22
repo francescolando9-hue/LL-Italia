@@ -54,7 +54,7 @@ ${preparazione}
 $p = @(Get-ProblemiPermessi -Cartella '${cartella.replace(/'/g, "''")}' -Consentite (Get-IdentitaConsentite -Servizio 'svc.sportello$'))
 $p -join '|'
 `);
-  return execFileSync('powershell', ['-NoProfile', '-File', prova], { encoding: 'utf8' }).trim();
+  return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', prova], { encoding: 'utf8' }).trim();
 }
 const su = process.platform === 'win32';
 test('B2 cartella con ereditarietà attiva: il controllo trova il problema', { skip: !su }, () => {

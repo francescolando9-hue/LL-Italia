@@ -20,6 +20,13 @@
 import { casoErroreDatabaseDecisioni } from './liste-decisioni.js';
 
 export const TIPI_CORREZIONE = ['quantita', 'prezzo', 'posizione', 'codifica', 'aggiungi', 'dividi', 'togli', 'ripristina'];
+// Il SEGNALE «bozza» (19/12/2026, «Tutto dal generatore»): scritto da «Prepara la bozza» su un conteggio
+// pronto e senza correzioni, per dire al generatore del SAL di partire. Sta nella stessa tabella ma NON è
+// una correzione: non si applica alle righe, non compare fra le correzioni e non rende «corretto» un
+// conteggio. Non è fra TIPI_CORREZIONE perché `correggi` non deve accettarlo dall'app: lo scrive solo
+// l'azione bozza. ChiaveRiga = ChiaveConteggio, Valori = '{}'.
+export const TIPO_BOZZA = 'bozza';
+export const TIPI_DATABASE = [...TIPI_CORREZIONE, TIPO_BOZZA];
 export const COLONNE_CORREZIONI = ['ID', 'IdEvento', 'ChiaveConteggio', 'ChiaveRiga', 'Tipo', 'Valori', 'Nota', 'IdPersona', 'Persona', 'Dispositivo', 'Quando'];
 const LETTE = ['IdEvento', 'ChiaveConteggio', 'ChiaveRiga', 'Tipo', 'Valori', 'Nota', 'IdPersona', 'Persona', 'Quando'];
 export const TABELLA_CORREZIONI = 'sal.Correzioni';
@@ -107,7 +114,7 @@ export function vistaCorrezione(r) {
   const q = r.Quando instanceof Date ? r.Quando.toISOString() : String(r.Quando || '');
   return {
     idEvento: String(r.IdEvento || ''), chiaveConteggio: String(r.ChiaveConteggio || ''), chiaveRiga: String(r.ChiaveRiga || ''),
-    tipo: TIPI_CORREZIONE.includes(r.Tipo) ? r.Tipo : '', valori, nota: String(r.Nota || ''), idPersona: String(r.IdPersona || ''),
+    tipo: TIPI_DATABASE.includes(r.Tipo) ? r.Tipo : '', valori, nota: String(r.Nota || ''), idPersona: String(r.IdPersona || ''),
     persona: String(r.Persona || ''), quando: q,
   };
 }
@@ -173,7 +180,7 @@ function applica(s, c, base) {
 // una divisione arrivano come righe in più, dopo la riga da cui nascono.
 export function applicaCorrezioni(righe, ultime, correzioni) {
   // In ordine di tempo; a parità, l'ordine di scrittura (ID del database: arrivano già così).
-  const ordinate = [...correzioni].filter(c => c.tipo).sort((a, b) => tempo(a.quando) - tempo(b.quando));
+  const ordinate = [...correzioni].filter(c => c.tipo && c.tipo !== TIPO_BOZZA).sort((a, b) => tempo(a.quando) - tempo(b.quando));
   const stati = new Map();
   const ordine = [];
   const righeDi = new Map();
@@ -237,6 +244,29 @@ export function applicaCorrezioni(righe, ultime, correzioni) {
     return { ...r, daPagare: daPagare(s, s.correzioni.length > 0) };
   });
 }
+// UN SOLO CALCOLO di quante righe di un conteggio sono decise, per tutte le viste del SAL (0.71.2,
+// guasto n. 48 della terza prova: la scheda diceva «Decise 6 di 6», l'elenco «1 da verificare» e lo
+// storico «4 di 6 validate» per lo stesso SAL). Una riga è decisa se ha l'ultima validazione fra
+// `esitiDecisi`, oppure se è stata corretta, tolta, aggiunta o è parte di una divisione: la stessa
+// regola di `rigaFatta` della scheda (modules/sal/correzioni.js). `righe`: quelle che la tabella
+// mostra e che non sono sospese (con le correzioni: applicaCorrezioni, senza le divise); senza
+// correzioni sono le righe del giro e il risultato è quello di sempre.
+export function contaRighe(righe, ultime, esitiDecisi) {
+  const corretta = r => Boolean(r.aggiunta || r.divisaDa || (r.daPagare && (r.daPagare.corretta || r.daPagare.tolta)));
+  const decisa = r => esitiDecisi.includes((ultime.get(r.chiave) || {}).esito);
+  const nonDecise = righe.filter(r => !(decisa(r) || corretta(r)));
+  return {
+    totale: righe.length,
+    // Con almeno una validazione (anche «Da rivedere»), o corretta: come «validate» di sempre.
+    validate: righe.filter(r => ultime.has(r.chiave) || corretta(r)).length,
+    nonDecise: nonDecise.length,
+    daVerificareRighe: nonDecise.filter(r => r.esito !== 'Verde').length,
+    // Gialle o rosse mai toccate: né validate né corrette.
+    daDecidere: righe.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave) && !corretta(r)).length,
+    // Le righe gialle o rosse da raccogliere per «Serve una tua verifica».
+    daDecidereRighe: righe.filter(r => (r.esito === 'Giallo' || r.esito === 'Rosso') && !ultime.get(r.chiave) && !corretta(r)),
+  };
+}
 export const totaleDaPagare = righe => tondo(righe.reduce((t, r) => t + (r.sospesa ? 0 : r.daPagare.importo), 0));
 
 // --- archivio sul database -------------------------------------------------------------
@@ -268,14 +298,16 @@ export function creaDatabaseCorrezioni({ interroga, ora = () => Date.now() }) {
   }
   return {
     modalita: 'database',
-    async perConteggi(chiavi) {
+    // Le correzioni dei conteggi. Il segnale `bozza` non è una correzione: resta fuori, salvo con
+    // `conSegnali` (solo l'azione bozza, che deve sapere se il conteggio ha già qualunque evento).
+    async perConteggi(chiavi, { conSegnali = false } = {}) {
       const elenco = [...new Set(chiavi)].slice(0, CONTEGGI_PER_LETTURA);
       if (elenco.length === 0) return [];
       await controllaCampi();
       const parametri = Object.fromEntries(elenco.map((k, i) => [`c${i}`, k]));
       const condizione = elenco.length === 1 ? 'ChiaveConteggio = @ChiaveConteggio' : `ChiaveConteggio IN (${elenco.map((_, i) => `@c${i}`).join(', ')})`;
       const righe = await leggi(`SELECT ${LETTE.join(', ')} FROM ${TABELLA_CORREZIONI} WHERE ${condizione} ORDER BY ID`, elenco.length === 1 ? { ChiaveConteggio: elenco[0] } : parametri);
-      return righe.map(vistaCorrezione);
+      return righe.map(vistaCorrezione).filter(x => conSegnali || x.tipo !== TIPO_BOZZA);
     },
     async perEvento(idEvento) {
       await controllaCampi();

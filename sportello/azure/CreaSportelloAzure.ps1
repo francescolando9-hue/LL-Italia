@@ -3,7 +3,15 @@
   Prepara in Azure il relay dello sportello dei file. NON E' STATO LANCIATO.
 
 .DESCRIPTION
-  Quattro fasi, una per volta, ognuna col suo ok di Francesco Lando:
+  DOVE SI LANCIA: SOLO SUL PC DELLO SPORTELLO (il PC sempre acceso), nella
+  sessione di Francesco Lando, da PowerShell 7 aperto come amministratore. Lo
+  script scrive le chiavi in una cartella del PC dove gira: lanciato altrove, le
+  chiavi andrebbero poi copiate da un PC all'altro, cosa che non si fa mai. Le
+  fasi Crea e Completa vogliono -PcSportello col nome di quel PC e si fermano,
+  senza toccare niente, se il nome non e' quello della macchina su cui girano o
+  se la cartella delle chiavi non e' su un disco fisso locale.
+
+  Cinque fasi, una per volta, ognuna col suo ok di Francesco Lando:
 
     Piano     (predefinita) Solo lettura. Dice cosa esiste gia', cosa verrebbe
               creato, quanto costa, come si spegne, e mostra due punti da
@@ -16,14 +24,20 @@
               (ereditarieta' disattivata, solo SYSTEM, Administrators, chi
               lancia lo script e l'account del servizio): se non tornano, si
               ferma SENZA creare niente. Poi crea lo spazio dei nomi del relay
-              (Standard), la connessione ibrida (autorizzazione del client
-              obbligatoria) e due regole: "ascolta" (solo Listen, per il PC) e
-              "chiedi" (solo Send, per la funzione).
+              (Standard) e fa tutto cio' che fa Completa.
+    Completa  Finisce un lavoro rimasto a meta', quante volte serve: guarda cosa
+              c'e' gia' e fa solo cio' che manca, in quest'ordine: la connessione
+              ibrida (autorizzazione del client obbligatoria); due regole,
+              "ascolta" (solo Listen, per il PC) e "chiedi" (solo Send, per la
+              funzione); le impostazioni della funzione, rilette dopo; PER ULTIMI
+              i due file delle chiavi. Se le impostazioni non riescono, sul PC non
+              resta nessuna chiave e si rilancia Completa. A lavoro finito,
+              rilanciarla non cambia niente e non riavvia la funzione.
               Nella cartella del PC scrive SOLO RelayAscolta.chiave e
               Sigillo.chiave. La chiave "chiedi" e il sigillo vanno DIRETTAMENTE
               nelle impostazioni della funzione (SPORTELLO_RELAY_CHIAVE,
-              SPORTELLO_SIGILLO) senza restare in nessun file: la chiave "chiedi"
-              non tocca mai il PC. Il sigillo e' la stessa chiave nei due posti.
+              SPORTELLO_SIGILLO): passano solo da un file temporaneo nella
+              cartella delle chiavi, azzerato e tolto subito dopo. Il sigillo e' la stessa chiave nei due posti.
               Non stampa nessuna chiave.
     Spegni    Elimina lo spazio dei nomi (e con lui connessione e regole).
               Cancella: serve l'ok di Francesco e -ConfermaNome col nome esatto.
@@ -48,18 +62,18 @@
   Nessuna chiave viene stampata. Cambiare i permessi della cartella e'
   un passo a parte, con l'ok di Francesco, mai con /T insieme a /inheritance:r.
 
-  Impostare le impostazioni della funzione riavvia la funzione: la fase Crea lo
-  fa solo per le cinque impostazioni di collegamento (SPORTELLO_RELAY_SPAZIO,
-  _CONNESSIONE, _REGOLA, _CHIAVE e SPORTELLO_SIGILLO) e verifica per nome che le
-  altre impostazioni siano rimaste le stesse. NON accende lo sportello
-  (SPORTELLO_ATTIVO) e non abilita nessuna persona (SPORTELLO_PERSONE).
+  Impostare le impostazioni della funzione riavvia la funzione: Crea e Completa lo
+  fanno solo per le cinque impostazioni di collegamento (SPORTELLO_RELAY_SPAZIO,
+  _CONNESSIONE, _REGOLA, _CHIAVE e SPORTELLO_SIGILLO) e verificano per nome che le
+  altre impostazioni siano rimaste le stesse. NON accendono lo sportello
+  (SPORTELLO_ATTIVO) e non abilitano nessuna persona (SPORTELLO_PERSONE).
 
   Richiede Azure CLI (az) gia' collegata con l'account giusto (az login).
   Il repository e' pubblico: qui non c'e' nessun identificativo.
 
 .EXAMPLE
   # Solo il piano (non cambia niente):
-  .\CreaSportelloAzure.ps1 -Sottoscrizione <ID> -GruppoRisorse <GRUPPO> -NomeSpazio <NOME> -CartellaChiavi <CARTELLA> -AppFunzioni <APP>
+  .\CreaSportelloAzure.ps1 -Sottoscrizione <ID> -GruppoRisorse <GRUPPO> -NomeSpazio <NOME> -CartellaChiavi <CARTELLA> -AppFunzioni <APP> -PcSportello <NOME DEL PC>
 #>
 [CmdletBinding()]
 param(
@@ -68,7 +82,8 @@ param(
   [Parameter(Mandatory = $true)] [ValidatePattern('^[A-Za-z][A-Za-z0-9-]{4,48}[A-Za-z0-9]$')] [string] $NomeSpazio,
   [Parameter(Mandatory = $true)] [string] $CartellaChiavi,
   [Parameter(Mandatory = $true)] [string] $AppFunzioni,
-  [ValidateSet('Piano', 'Provider', 'Crea', 'Spegni')] [string] $Fase = 'Piano',
+  [ValidateSet('Piano', 'Provider', 'Crea', 'Completa', 'Spegni')] [string] $Fase = 'Piano',
+  [string] $PcSportello = '',
   [string] $Regione = 'italynorth',
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$')] [string] $NomeConnessione = 'sportello',
   [string] $AccountServizio = 'svc.sportello$',
@@ -132,6 +147,40 @@ function Get-IdentitaConsentite {
   return @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'CREATOR OWNER', $io, $Servizio)
 }
 
+# N2: lo script scrive le chiavi sul PC dove gira, quindi deve girare sul PC dello sportello e
+# la cartella deve stare su un suo disco. Restituisce l'elenco dei problemi (vuoto = a posto).
+function Get-ProblemiMacchina {
+  param([string] $PcAtteso, [string] $Cartella)
+  $trovati = @()
+  $questo = [System.Environment]::MachineName
+  if ([string]::IsNullOrWhiteSpace($PcAtteso)) { $trovati += "manca -PcSportello col nome del PC dello sportello (questo PC si chiama ${questo})" }
+  elseif ($PcAtteso.Trim() -ine $questo) { $trovati += "questo PC si chiama ${questo}, lo sportello sta su ${PcAtteso}: lancia lo script la', le chiavi non si copiano da un PC all'altro" }
+  if ($Cartella -notmatch '^[A-Za-z]:\\') { $trovati += 'la cartella delle chiavi non e'' un percorso completo di un disco del PC (non vale un percorso di rete)' }
+  elseif ((New-Object System.IO.DriveInfo($Cartella.Substring(0, 1))).DriveType -ne [System.IO.DriveType]::Fixed) { $trovati += 'la cartella delle chiavi non e'' su un disco fisso del PC (unita'' di rete o rimovibile)' }
+  return $trovati
+}
+
+# Chi lancia lo script riesce a scrivere nella cartella? Si prova PRIMA di creare qualunque cosa,
+# con un file vuoto che Windows toglie da solo alla chiusura.
+function Test-Scrivibile {
+  param([Parameter(Mandatory = $true)] [string] $Cartella)
+  $nomeProva = Join-Path $Cartella ('prova-' + [guid]::NewGuid().ToString('N'))
+  try {
+    $flusso = New-Object System.IO.FileStream($nomeProva, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, 1, [System.IO.FileOptions]::DeleteOnClose)
+    $flusso.Dispose()
+    return $true
+  } catch { return $false }
+}
+
+# Un campo della risposta di az, in testa o sotto "properties" (cambia da comando a comando).
+function Get-Campo {
+  param($Oggetto, [string] $Nome)
+  if ($null -eq $Oggetto) { return $null }
+  if ($Oggetto.PSObject.Properties.Name -contains $Nome) { return $Oggetto.$Nome }
+  if ($Oggetto.PSObject.Properties.Name -contains 'properties') { return (Get-Campo -Oggetto $Oggetto.properties -Nome $Nome) }
+  return $null
+}
+
 # Scrive un segreto in un file di testo senza a capo, solo ASCII. Non lo stampa.
 function Write-Segreto {
   param([string] $Percorso, [string] $Valore)
@@ -139,16 +188,17 @@ function Write-Segreto {
   [System.IO.File]::WriteAllText($Percorso, $Valore, (New-Object System.Text.ASCIIEncoding))
 }
 
-# Un segreto per le impostazioni della funzione: passa da un file temporaneo del profilo di
-# chi lancia lo script (non dalla riga di comando), riscritto con zeri e tolto subito dopo.
+# Un segreto per le impostazioni della funzione: passa da un file temporaneo nella
+# cartella delle chiavi, gia' protetta (non dalla riga di comando), riscritto con zeri e tolto subito
+# dopo. Se la finestra si chiude proprio li' in mezzo il file resta: il lancio dopo se ne accorge.
 function Set-ImpostazioniFunzione {
   param([hashtable] $Valori)
-  $temp = [System.IO.Path]::GetTempFileName()
+  $temp = Join-Path $CartellaChiavi ('impostazioni-' + [guid]::NewGuid().ToString('N') + '.tmp')
   try {
-    # Formato del file: elenco di oggetti name/value/slotSetting, lo stesso che restituisce `appsettings list`
-    # (la pagina Microsoft dice solo "@{file}": il formato va riscontrato alla prima prova).
-    $elenco = @(foreach ($k in $Valori.Keys) { @{ name = $k; value = [string] $Valori[$k]; slotSetting = $false } })
-    [System.IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $elenco -Compress), (New-Object System.Text.ASCIIEncoding))
+    # Formato del file: un oggetto JSON nome/valore. Riscontrato il 22/12/2026 sul codice di Azure
+    # CLI 2.94.1 (update_app_settings con un cliente finto): l'elenco name/value/slotSetting farebbe
+    # in piu' una scrittura sui nomi degli slot PRIMA delle impostazioni, che qui non serve.
+    [System.IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $Valori -Compress), (New-Object System.Text.ASCIIEncoding))
     Invoke-Az -Argomenti @('functionapp', 'config', 'appsettings', 'set', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni, '--settings', "@$temp") -SenzaJson | Out-Null
   } finally {
     if (Test-Path -LiteralPath $temp) {
@@ -156,6 +206,126 @@ function Set-ImpostazioniFunzione {
       [System.IO.File]::WriteAllBytes($temp, (New-Object byte[] $lunghezza))
       [System.IO.File]::Delete($temp)
     }
+  }
+}
+
+# Le impostazioni della funzione, come tabella nome -> valore (in memoria, mai stampate).
+function Get-ImpostazioniFunzione {
+  $tabella = @{}
+  foreach ($voce in @(Invoke-Az -Argomenti @('functionapp', 'config', 'appsettings', 'list', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni))) {
+    if ($null -ne $voce) { $tabella[[string] $voce.name] = [string] $voce.value }
+  }
+  return $tabella
+}
+
+# I controlli prima di toccare qualunque cosa, uguali per Crea e Completa. Si ferma con la frase del caso.
+function Assert-Pronto {
+  $macchina = @(Get-ProblemiMacchina -PcAtteso $PcSportello -Cartella $CartellaChiavi)
+  if ($macchina.Count -gt 0) { throw "Non e' il posto giusto per lanciare lo script, non tocco niente:`n  - $($macchina -join "`n  - ")" }
+  if ($registrazione -ne 'Registered') { throw 'Microsoft.Relay non e'' registrato: serve prima la fase Provider.' }
+  if ($null -eq $gruppo) { throw "Il gruppo di risorse '$GruppoRisorse' non esiste: lo script non lo crea." }
+  if (-not (Test-Path -LiteralPath $CartellaChiavi -PathType Container)) { throw "La cartella delle chiavi non esiste: ${CartellaChiavi}" }
+  # I permessi PRIMA di creare qualunque cosa: se la cartella non e' protetta, nessuna chiave nasce.
+  $problemi = @(Get-ProblemiPermessi -Cartella $CartellaChiavi -Consentite (Get-IdentitaConsentite -Servizio $AccountServizio))
+  if ($problemi.Count -gt 0) { throw "La cartella delle chiavi non e' protetta, non creo niente:`n  - $($problemi -join "`n  - ")" }
+  $rimasti = @(Get-ChildItem -LiteralPath $CartellaChiavi -Filter 'impostazioni-*.tmp' -File)
+  if ($rimasti.Count -gt 0) { throw "Nella cartella delle chiavi e' rimasto un file temporaneo con delle chiavi in chiaro (un lancio interrotto): $($rimasti.Name -join ', '). Toglilo e rilancia; non tocco niente." }
+  if (-not (Test-Scrivibile -Cartella $CartellaChiavi)) { throw 'Non riesco a scrivere nella cartella delle chiavi: apri PowerShell come amministratore. Non creo niente.' }
+  $funzione = Get-AzSeEsiste -Argomenti @('functionapp', 'show', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni)
+  if ($null -eq $funzione) { throw "La funzione '$AppFunzioni' non si trova nel gruppo '$GruppoRisorse': non creo niente." }
+}
+
+# La regola con quel nome e quel solo diritto: la crea se manca, si ferma se c'e' con altri diritti.
+function Set-Regola {
+  param([string] $Nome, [string] $Diritto)
+  $comuni = @('--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione)
+  $presente = @(Invoke-Az -Argomenti (@('relay', 'hyco', 'authorization-rule', 'list') + $comuni) | Where-Object { $null -ne $_ -and $_.name -eq $Nome })
+  if ($presente.Count -eq 0) {
+    Write-Host "Creo la regola $Nome (solo $Diritto)..."
+    Invoke-Az -Argomenti (@('relay', 'hyco', 'authorization-rule', 'create') + $comuni + @('--name', $Nome, '--rights', $Diritto)) -SenzaJson | Out-Null
+    return
+  }
+  $diritti = @(Get-Campo -Oggetto $presente[0] -Nome 'rights')
+  if ($diritti.Count -ne 1 -or $diritti[0] -ne $Diritto) { throw "La regola $Nome esiste gia' con altri diritti ($($diritti -join ', ')): non la tocco." }
+}
+
+# Tutto cio' che viene dopo lo spazio dei nomi. Rieseguibile: fa solo cio' che manca.
+# Ordine (N1): prima la funzione, riletta; i file delle chiavi per ultimi.
+function Complete-Collegamento {
+  $connessioni = @(Invoke-Az -Argomenti @('relay', 'hyco', 'list', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio) | Where-Object { $null -ne $_ -and $_.name -eq $NomeConnessione })
+  if ($connessioni.Count -eq 0) {
+    Write-Host 'Creo la connessione ibrida...'
+    Invoke-Az -Argomenti @('relay', 'hyco', 'create', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--name', $NomeConnessione, '--requires-client-authorization', 'true') -SenzaJson | Out-Null
+  } elseif ((Get-Campo -Oggetto $connessioni[0] -Nome 'requiresClientAuthorization') -ne $true) {
+    throw "La connessione '$NomeConnessione' esiste gia' ma non chiede l'autorizzazione del client: non la tocco."
+  }
+  Set-Regola -Nome 'ascolta' -Diritto 'Listen'
+  Set-Regola -Nome 'chiedi' -Diritto 'Send'
+
+  $kAscolta = Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'keys', 'list', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'ascolta')
+  if ($null -eq $kAscolta -or [string]::IsNullOrWhiteSpace([string] $kAscolta.primaryKey)) { throw 'Chiave della regola ascolta non letta.' }
+  $kChiedi = Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'keys', 'list', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'chiedi')
+  if ($null -eq $kChiedi -or [string]::IsNullOrWhiteSpace([string] $kChiedi.primaryKey)) { throw 'Chiave della regola chiedi non letta.' }
+
+  # Un file di chiave gia' scritto si tiene se vale ancora; se no ci si ferma prima di toccare la funzione.
+  $fileAscolta = Join-Path $CartellaChiavi $NomeFileAscolta
+  $fileSigillo = Join-Path $CartellaChiavi $NomeFileSigillo
+  $ascoltaScritta = Test-Path -LiteralPath $fileAscolta
+  $sigilloScritto = Test-Path -LiteralPath $fileSigillo
+  if ($ascoltaScritta -and [System.IO.File]::ReadAllText($fileAscolta).Trim() -cne [string] $kAscolta.primaryKey) { throw "${NomeFileAscolta} c'e' gia' e non e' la chiave di adesso: spostalo in archivio e rilancia. Non tocco niente." }
+  if ($sigilloScritto) {
+    $sigillo = [System.IO.File]::ReadAllText($fileSigillo).Trim()
+    if ($sigillo -notmatch '^[A-Za-z0-9_-]{43}$') { throw "${NomeFileSigillo} c'e' gia' ma non ha la forma attesa: spostalo in archivio e rilancia. Non tocco niente." }
+  } else {
+    $casuale = New-Object byte[] 32
+    $generatore = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $generatore.GetBytes($casuale)
+    $generatore.Dispose()
+    $sigillo = [Convert]::ToBase64String($casuale).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+  }
+
+  # La funzione PRIMA dei file: "chiedi" e il sigillo non passano da nessun file del PC che resti.
+  $volute = @{
+    SPORTELLO_RELAY_SPAZIO = $NomeSpazio
+    SPORTELLO_RELAY_CONNESSIONE = $NomeConnessione
+    SPORTELLO_RELAY_REGOLA = 'chiedi'
+    SPORTELLO_RELAY_CHIAVE = [string] $kChiedi.primaryKey
+    SPORTELLO_SIGILLO = $sigillo
+  }
+  $prima = Get-ImpostazioniFunzione
+  $daFare = @($volute.Keys | Where-Object { -not $prima.ContainsKey($_) -or $prima[$_] -cne $volute[$_] })
+  if ($daFare.Count -eq 0) { Write-Host 'La funzione e'' gia'' impostata: non la tocco (nessun riavvio).' }
+  else {
+    Write-Host 'Imposto la funzione (la riavvia)...'
+    Set-ImpostazioniFunzione -Valori $volute
+    $dopo = Get-ImpostazioniFunzione
+    $perse = @($prima.Keys | Where-Object { -not $dopo.ContainsKey($_) })
+    $nuove = @($dopo.Keys | Where-Object { -not $prima.ContainsKey($_) } | Sort-Object)
+    Write-Host "Impostazioni della funzione: prima $($prima.Count), dopo $($dopo.Count); nuove: $($nuove -join ', '); perse: $(if ($perse.Count -eq 0) { 'nessuna' } else { $perse -join ', ' })"
+    if ($perse.Count -gt 0) { Write-Host 'ATTENZIONE: qualche impostazione risulta persa: controlla subito.' }
+    $sbagliate = @($volute.Keys | Where-Object { -not $dopo.ContainsKey($_) -or $dopo[$_] -cne $volute[$_] } | Sort-Object)
+    if ($sbagliate.Count -gt 0) { throw "Rilette, queste impostazioni non hanno il valore scritto: $($sbagliate -join ', ')." }
+  }
+
+  # Per ultimi i file delle chiavi.
+  if (-not $ascoltaScritta) { Write-Segreto -Percorso $fileAscolta -Valore ([string] $kAscolta.primaryKey) }
+  if (-not $sigilloScritto) { Write-Segreto -Percorso $fileSigillo -Valore $sigillo }
+
+  Write-Host ''
+  Write-Host "Fatto. $NomeFileAscolta e $NomeFileSigillo sono nella cartella del PC (non stampati); la chiave chiedi e il sigillo sono nella funzione."
+  Write-Host 'NON acceso: SPORTELLO_ATTIVO e SPORTELLO_PERSONE restano da impostare, ognuno con l''ok di Francesco.'
+  foreach ($n in @($NomeFileAscolta, $NomeFileSigillo)) {
+    $a = Get-Acl -LiteralPath (Join-Path $CartellaChiavi $n)
+    Write-Host "Permessi di ${n}: $(($a.Access | ForEach-Object { $_.IdentityReference.ToString() }) -join ', ')"
+  }
+}
+
+# Lancia Complete-Collegamento; se si ferma a meta' dice cosa c'e' sul PC e come si riprende.
+function Invoke-Completamento {
+  try { Complete-Collegamento }
+  catch {
+    $scritti = @(@($NomeFileAscolta, $NomeFileSigillo) | Where-Object { Test-Path -LiteralPath (Join-Path $CartellaChiavi $_) })
+    throw "Fermato a meta': $($_.Exception.Message)`nFile di chiave sul PC: $(if ($scritti.Count -eq 0) { 'nessuno' } else { $scritti -join ', ' }). Lo sportello resta spento. Tolta la causa, rilancia con -Fase Completa: fa solo cio' che manca."
   }
 }
 
@@ -181,7 +351,7 @@ switch ($Fase) {
     Write-Host "  - connessione ibrida '$NomeConnessione', con autorizzazione del client obbligatoria"
     Write-Host "  - regola 'ascolta' (solo Listen) e regola 'chiedi' (solo Send)"
     Write-Host "  - due file di chiave in '$CartellaChiavi' ($NomeFileAscolta, $NomeFileSigillo)"
-    Write-Host "  - cinque impostazioni nella funzione '$AppFunzioni' (collegamento al relay e sigillo; la chiave chiedi non passa da nessun file)"
+    Write-Host "  - cinque impostazioni nella funzione '$AppFunzioni' (collegamento al relay e sigillo; la chiave chiedi passa solo da un file temporaneo nella cartella delle chiavi)"
     Write-Host 'Costo: a ore PER ASCOLTATORE collegato (non per spazio); circa 8,9 euro/mese IVA esclusa con un ascoltatore sempre acceso; 5 GB/mese inclusi. Da riscontrare sulla prima fattura se a sportello fermo e'' zero.'
     Write-Host 'Si spegne: file di fermo; SPORTELLO_ATTIVO; chiave "ascolta" rigenerata; Disable-ScheduledTask; fase Spegni.'
     if ($registrazione -ne 'Registered') { Write-Host 'Prima serve la fase Provider (passo separato, con il suo ok).' }
@@ -205,6 +375,11 @@ switch ($Fase) {
     }
 
     Write-Host ''
+    Write-Host 'PC E CARTELLA DELLE CHIAVI (Crea e Completa si fermano se non tornano):'
+    $m = @(Get-ProblemiMacchina -PcAtteso $PcSportello -Cartella $CartellaChiavi)
+    if ($m.Count -eq 0) { Write-Host '  a posto: e'' il PC dello sportello' } else { foreach ($x in $m) { Write-Host "  PROBLEMA: $x" } }
+
+    Write-Host ''
     Write-Host 'PERMESSI DELLA CARTELLA DELLE CHIAVI (controllo che Crea fa prima di scrivere):'
     if (Test-Path -LiteralPath $CartellaChiavi -PathType Container) {
       $p = @(Get-ProblemiPermessi -Cartella $CartellaChiavi -Consentite (Get-IdentitaConsentite -Servizio $AccountServizio))
@@ -219,62 +394,20 @@ switch ($Fase) {
   }
 
   'Crea' {
-    if ($registrazione -ne 'Registered') { throw 'Microsoft.Relay non e'' registrato: serve prima la fase Provider.' }
-    if ($null -eq $gruppo) { throw "Il gruppo di risorse '$GruppoRisorse' non esiste: lo script non lo crea." }
-    if ($null -ne $spazio) { throw "Lo spazio dei nomi '$NomeSpazio' esiste gia': non lo tocco." }
-    if (-not (Test-Path -LiteralPath $CartellaChiavi -PathType Container)) { throw "La cartella delle chiavi non esiste: ${CartellaChiavi}" }
+    Assert-Pronto
+    if ($null -ne $spazio) { throw "Lo spazio dei nomi '$NomeSpazio' esiste gia'. Se un lancio di prima si e' fermato a meta', usa -Fase Completa." }
     foreach ($n in @($NomeFileAscolta, $NomeFileSigillo)) {
       if (Test-Path -LiteralPath (Join-Path $CartellaChiavi $n)) { throw "Esiste gia' ${n} in ${CartellaChiavi}: non lo sovrascrivo." }
     }
-    # I permessi PRIMA di creare qualunque cosa: se la cartella non e' protetta, nessuna chiave nasce.
-    $problemi = @(Get-ProblemiPermessi -Cartella $CartellaChiavi -Consentite (Get-IdentitaConsentite -Servizio $AccountServizio))
-    if ($problemi.Count -gt 0) { throw "La cartella delle chiavi non e' protetta, non creo niente:`n  - $($problemi -join "`n  - ")" }
-    $funzione = Get-AzSeEsiste -Argomenti @('functionapp', 'show', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni)
-    if ($null -eq $funzione) { throw "La funzione '$AppFunzioni' non si trova nel gruppo '$GruppoRisorse': non creo niente." }
-    $prima = @(Invoke-Az -Argomenti @('functionapp', 'config', 'appsettings', 'list', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni) | ForEach-Object { $_.name })
-
     Write-Host 'Creo lo spazio dei nomi...'
     Invoke-Az -Argomenti @('relay', 'namespace', 'create', '--resource-group', $GruppoRisorse, '--name', $NomeSpazio, '--location', $Regione, '--sku', 'Standard') -SenzaJson | Out-Null
-    Write-Host 'Creo la connessione ibrida...'
-    Invoke-Az -Argomenti @('relay', 'hyco', 'create', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--name', $NomeConnessione, '--requires-client-authorization', 'true') -SenzaJson | Out-Null
-    Write-Host 'Creo le due regole...'
-    Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'create', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'ascolta', '--rights', 'Listen') -SenzaJson | Out-Null
-    Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'create', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'chiedi', '--rights', 'Send') -SenzaJson | Out-Null
+    Invoke-Completamento
+  }
 
-    # Le chiavi: "ascolta" nel file del PC; "chiedi" e il sigillo direttamente nella funzione.
-    $kAscolta = Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'keys', 'list', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'ascolta')
-    if ($null -eq $kAscolta -or [string]::IsNullOrWhiteSpace([string] $kAscolta.primaryKey)) { throw 'Chiave della regola ascolta non letta.' }
-    $kChiedi = Invoke-Az -Argomenti @('relay', 'hyco', 'authorization-rule', 'keys', 'list', '--resource-group', $GruppoRisorse, '--namespace-name', $NomeSpazio, '--hybrid-connection-name', $NomeConnessione, '--name', 'chiedi')
-    if ($null -eq $kChiedi -or [string]::IsNullOrWhiteSpace([string] $kChiedi.primaryKey)) { throw 'Chiave della regola chiedi non letta.' }
-    $casuale = New-Object byte[] 32
-    $generatore = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $generatore.GetBytes($casuale)
-    $generatore.Dispose()
-    $sigillo = [Convert]::ToBase64String($casuale).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-
-    Write-Segreto -Percorso (Join-Path $CartellaChiavi $NomeFileAscolta) -Valore ([string] $kAscolta.primaryKey)
-    Write-Segreto -Percorso (Join-Path $CartellaChiavi $NomeFileSigillo) -Valore $sigillo
-    Write-Host 'Imposto la funzione (la riavvia)...'
-    Set-ImpostazioniFunzione -Valori @{
-      SPORTELLO_RELAY_SPAZIO = $NomeSpazio
-      SPORTELLO_RELAY_CONNESSIONE = $NomeConnessione
-      SPORTELLO_RELAY_REGOLA = 'chiedi'
-      SPORTELLO_RELAY_CHIAVE = [string] $kChiedi.primaryKey
-      SPORTELLO_SIGILLO = $sigillo
-    }
-    $dopo = @(Invoke-Az -Argomenti @('functionapp', 'config', 'appsettings', 'list', '--resource-group', $GruppoRisorse, '--name', $AppFunzioni) | ForEach-Object { $_.name })
-    $perse = @($prima | Where-Object { $dopo -notcontains $_ })
-    $nuove = @($dopo | Where-Object { $prima -notcontains $_ })
-    Write-Host "Impostazioni della funzione: prima $($prima.Count), dopo $($dopo.Count); nuove: $($nuove -join ', '); perse: $(if ($perse.Count -eq 0) { 'nessuna' } else { $perse -join ', ' })"
-    if ($perse.Count -gt 0) { Write-Host 'ATTENZIONE: qualche impostazione risulta persa: controlla subito.' }
-
-    Write-Host ''
-    Write-Host "Fatto. Scritti $NomeFileAscolta e $NomeFileSigillo nella cartella del PC (non stampati); la chiave chiedi e il sigillo sono solo nella funzione."
-    Write-Host 'NON acceso: SPORTELLO_ATTIVO e SPORTELLO_PERSONE restano da impostare, ognuno con l''ok di Francesco.'
-    foreach ($n in @($NomeFileAscolta, $NomeFileSigillo)) {
-      $a = Get-Acl -LiteralPath (Join-Path $CartellaChiavi $n)
-      Write-Host "Permessi di ${n}: $(($a.Access | ForEach-Object { $_.IdentityReference.ToString() }) -join ', ')"
-    }
+  'Completa' {
+    Assert-Pronto
+    if ($null -eq $spazio) { throw "Lo spazio dei nomi '$NomeSpazio' non esiste: serve la fase Crea." }
+    Invoke-Completamento
   }
 
   'Spegni' {

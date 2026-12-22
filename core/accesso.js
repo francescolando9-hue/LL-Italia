@@ -97,6 +97,15 @@ export function livelloNelModulo(modulo) {
   return registrato() && s.livelli && typeof s.livelli === 'object' ? String(s.livelli[modulo] || '') : '';
 }
 
+// Chi è «esterno» (dalla 0.73.0, ritocchi della terza prova, n. 44 e 73): una persona registrata che
+// non riceve i to do e non amministra. Il gestionale non ha un campo «esterno»: la casella «Riceve i
+// to do» (`ruoli` contiene `todo`) è quella che separa chi lavora con Planner, cioè l'ufficio, da
+// chi no (operai, idraulici). Un dispositivo non registrato non è esterno: non si sa chi sia.
+export function esterno() {
+  const s = statoAccesso();
+  return registrato() && !haRuolo('todo') && !(s && s.amministra === true);
+}
+
 export function amministra() {
   const s = statoAccesso();
   return Boolean(s && s.amministra === true);

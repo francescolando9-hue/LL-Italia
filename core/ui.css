@@ -338,10 +338,13 @@ strong, b, h1, h2, h3, h4, th { font-weight: 600; }
 
 /* Spento: grigio, non il colore d'azione sbiadito (capitolo, «Gerarchia dei
    pulsanti»). */
+/* Dalla 0.73.0 (Designer, n. 79): nei due temi fondo app-divisorio, testo app-testo-2 e
+   bordo di 1 px app-bordo-campo, perché in scuro il fondo spento sulla scheda fa 1,44:1 e
+   senza bordo non si vede la forma. */
 .btn:disabled {
   background: var(--app-divisorio);
   color: var(--app-testo-2);
-  border: 1.5px solid var(--app-bordo-scheda);
+  border: 1px solid var(--app-bordo-campo);
   cursor: default;
 }
 .btn-primario { background: var(--app-azione); color: var(--app-bianco); }
@@ -475,6 +478,31 @@ select option { color: var(--app-testo); }
 }
 .campo-interruttore input { width: 28px; height: 28px; flex: none; }
 
+/* Pallini di scelta (0.73.0, Designer n. 79): si disegnano coi gettoni, mai quelli del
+   browser, come le caselle. Non scelto: anello di 2 px app-bordo-campo (scuro 3,82:1).
+   Scelto: anello e punto app-bordo-azione (scuro 7,70:1). Diametro 20; la zona da toccare
+   (56) è quella dell'etichetta che lo contiene. */
+input[type="radio"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0 8px 0 0;
+  border: 2px solid var(--app-bordo-campo);
+  border-radius: 50%;
+  background: transparent;
+  vertical-align: -4px;
+  cursor: pointer;
+}
+input[type="radio"]:checked {
+  border-color: var(--app-bordo-azione);
+  background: radial-gradient(circle, var(--app-bordo-azione) 0 4px, transparent 5px);
+}
+input[type="radio"]:disabled { cursor: default; opacity: 0.6; }
+input[type="radio"]:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+
 /* Tessere dei moduli in home */
 /* P2 (Francesco, 08/12/2026): tessere alte 72, l'emoji di 28 in un quadrato
    di 48 su app-tenue, il nome e la ›; senza descrizione. */
@@ -510,6 +538,12 @@ select option { color: var(--app-testo); }
 .tessera > span:not(.icona) { flex: 1 1 auto; min-width: 0; }
 .tessera .nome { font-size: 19px; font-weight: 600; margin: 0; }
 .tessera .descrizione { display: none; }
+/* Il numero sulla tessera (0.73.0): stesso pallino della barra del PC, a destra prima della ›. */
+.tessera .tessera-numero {
+  flex: none; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px;
+  background: var(--app-azione); color: var(--app-bianco);
+  font-size: 15px; font-weight: 600; line-height: 26px; text-align: center;
+}
 .tessera::after { content: '›'; flex: none; width: 24px; text-align: center; font-size: 28px; line-height: 1; color: var(--app-testo-2); }
 
 /* Pillole di stato (capitolo «App di cantiere», «Colori»): la parola dice lo
@@ -959,7 +993,7 @@ select option { color: var(--app-testo); }
 
 /* «Invia» spento è grigio (dalla 0.49.0, proposta 5): il verde sbiadito
    sembrava un pulsante premibile. */
-.barra-comandi #invia:disabled { background: var(--app-divisorio); color: var(--app-testo-2); }
+.barra-comandi #invia:disabled { background: var(--app-divisorio); color: var(--app-testo-2); border: 1px solid var(--app-bordo-campo); }
 
 .barra-comandi .btn {
   min-height: 64px;

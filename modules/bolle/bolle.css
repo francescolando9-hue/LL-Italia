@@ -484,3 +484,11 @@
   cursor: pointer;
 }
 
+
+/* Dalla 0.73.0 (Designer, n. 71): «Bolle arrivate in ufficio» è la prima cosa della pagina per chi
+   ha anche Magazzino: riga alta 56, emoji da 24, testo 16 semibold, «›» a destra, in una scheda. */
+.bolle-vai-magazzino-testa {
+  box-sizing: border-box; min-height: 56px; margin: 0 0 16px;
+  padding: 0 16px; font-size: 1rem; font-weight: 600;
+  background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
+}

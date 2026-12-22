@@ -14,6 +14,7 @@
 // Sotto i 1024 px nessuna di queste funzioni viene chiamata.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
+import { esterno } from '../../core/accesso.js';
 
 const STATI = [
   { valore: 'Aperta', testo: 'Stato: aperte' },
@@ -79,7 +80,7 @@ export function creaVistaPc(c) {
     </div>`;
 
   const menu = (id, etichetta, opzioni, scelta, primo) => `
-    <select id="${id}" data-pc-filtro="${id.replace('pc-f-', '')}" aria-label="${etichetta}">
+    <select id="${id}" data-pc-filtro="${id.replace('pc-f-', '')}" aria-label="${etichetta}" title="${scappaHtml((opzioni.find(o => o.valore === scelta) || { testo: primo || '' }).testo)}">
       ${primo === null ? '' : `<option value="">${primo}</option>`}
       ${opzioni.map(o => `<option value="${scappaHtml(o.valore)}"${o.valore === scelta ? ' selected' : ''}>${scappaHtml(o.testo)}</option>`).join('')}
     </select>`;
@@ -162,7 +163,7 @@ export function creaVistaPc(c) {
           </section>` : ''}
         ${rifiutati.length > 0 ? `
           <details class="scheda segn-rifiutati" id="segn-rifiutati"${rifiutatiAperti ? ' open' : ''}>
-            <summary class="segn-rifiutati-riga"><span class="segn-rifiutati-segno" aria-hidden="true"></span><span class="segn-rifiutati-titolo">Non accettati · ${righeRifiutati.filter(r => !r.includes('data-tolta')).length}</span><span class="segn-rifiutati-freccia" aria-hidden="true">›</span></summary>
+            <summary class="segn-rifiutati-riga"><span class="segn-rifiutati-segno" aria-hidden="true"></span><span class="segn-rifiutati-titolo">${esterno() ? 'Non inviati' : 'Non accettati'} · ${righeRifiutati.filter(r => !r.includes('data-tolta')).length}</span><span class="segn-rifiutati-freccia" aria-hidden="true">›</span></summary>
             <ul class="segn-elenco">${righeRifiutati.join('')}</ul>
           </details>` : ''}
         ${gruppi.length > 0

@@ -231,7 +231,7 @@ module.exports = {
     await apri('TN1', 'Lampione del cortile spento');
     const campiTn1 = await campiTodoIn('form');
     registro.controlla('TN1, apertura: nessun campo, e una riga dice che non crea un to do',
-      campiTn1.length === 0 && /Nessun to do: .*TN1.* non ha ancora un piano dei lavori/.test(await testoIn('form')), campiTn1.join(', ') || 'nessuno');
+      campiTn1.length === 0 && /Nessun to do: .*TN1.* non ha ancora un cronoprogramma/.test(await testoIn('form')), campiTn1.join(', ') || 'nessuno');
     await p.click('#invia-segnalazione');
     await attendiArchivio(() => segnalazione('Lampione del cortile spento'), 'TN1 arrivata');
     const tn1 = segnalazione('Lampione del cortile spento');

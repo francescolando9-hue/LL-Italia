@@ -12,8 +12,13 @@
 .gf-info { font-size: 15px; }
 .gf-pulsanti { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .gf-pulsanti .btn { width: auto; }
-.gf-numeri { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 15px; }
-.gf-numero strong { font-size: 17px; }
+/* I numeri sono un'equazione (Designer, n. 53): etichetta 15 app-testo-2, numero 17 semibold app-testo,
+   «=» e «+» 17 app-testo-2 con 8 px per lato; dopo il filo di 1 px i numeri che non entrano nella somma. */
+.gf-numeri { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; font-size: 15px; }
+.gf-et { font-size: 15px; color: var(--app-testo-2); }
+.gf-numero strong { font-size: 17px; font-weight: 600; color: var(--app-testo); }
+.gf-op { font-size: 17px; color: var(--app-testo-2); }
+.gf-filo { align-self: stretch; width: 1px; min-height: 24px; margin: 0 8px; background: var(--app-divisorio); }
 .gf-filtro { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; }
 /* Menù e campi con lo stile dell'app (Designer, 18/12/2026): bordo 2 px app-bordo-campo,
    raggio dell'app, la freccia la disegna ui.css; il valore vuoto in app-testo-2. */
@@ -37,6 +42,11 @@
 /* Tre colonne da PC: elenco, scheda, copia leggibile. Sul telefono una sotto l'altra. */
 .gf-colonne { display: grid; grid-template-columns: 1fr; gap: 12px; min-height: 0; flex: 1 1 auto; }
 .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 300px) minmax(380px, 1.15fr) minmax(300px, 1fr); }
+/* Da 1328 px (due colonne da PC, Designer 19/12/2026) la scheda è larga 560, come la colonna «Fattura» dello Stato
+   fatture; l'elenco 296; la copia leggibile prende il resto, almeno 360 (n. 75). */
+@media (min-width: 1328px) {
+  .gf-pc .gf-colonne { grid-template-columns: 296px 560px minmax(360px, 1fr); }
+}
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
@@ -57,20 +67,56 @@
 .gf-riga-testa { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
 .gf-fornitore { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf-totale { flex: none; }
-.gf-riga-sotto { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.gf-riga-blocco { font-size: 13px; }
+.gf-riga-sotto { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--app-testo-2); }
+.gf-riga-numero { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Raggruppato per gruppo (n. 57): testata alta 56, nome 16 semibold app-testo e numero dopo il «·». */
+.gf-gruppo-elenco + .gf-gruppo-elenco { border-top: 1px solid var(--app-divisorio); }
+.gf-gruppo-testa {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 56px; padding: 6px 12px;
+  background: var(--app-pagina); border-bottom: 1px solid var(--app-divisorio);
+}
+.gf-gruppo-testa h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--app-testo); }
+.gf-gruppo-testa .btn { width: auto; flex: none; border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione); }
 .gf-guarda { color: var(--app-attesa-testo); font-weight: 600; }
 .gf-stato { flex: none; font-weight: 600; }
 .gf-ok { color: var(--app-ok); }
 .gf-no { color: var(--app-errore-testo); }
 .gf-rinvio { color: var(--app-attesa-testo); }
-.gf-codificata { color: var(--app-azione); }
+/* «Codificata» aspetta un gesto, l'autorizzazione: testo blu `app-bordo-azione`, mai `app-azione` (n. 79). */
+.gf-codificata { color: var(--app-bordo-azione); }
 .gf-dafare { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
-.gf-rif { margin-right: 4px; color: var(--app-errore-testo); }
+.gf-rif { margin-right: 6px; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
+/* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
+summary.gf-gruppo-testa { cursor: pointer; list-style: none; flex-wrap: nowrap; }
+summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
+.gf-gruppo-freccia { color: var(--app-testo-2); font-size: 20px; transition: transform .15s; }
+.gf-gruppo-chiuso[open] .gf-gruppo-freccia { transform: rotate(90deg); }
 
-.gf-fattura h2 { margin: 0 0 8px; font-size: 19px; }
-.gf-dati { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+/* Testa compatta della scheda (n. 75): fornitore 18 semibold e «· 102/2026» 15 app-testo-2, importo a destra;
+   sotto, parti che non si spezzano, col «·» che va a capo con la sua parte; poi l'imponibile. */
+.gf-testa-fattura { margin: 0 0 8px; }
+.gf-fattura h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 2px; font-size: 18px; font-weight: 600; }
+.gf-numero-scheda { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
+.gf-totale-scheda { flex: none; }
+.gf-riga-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.gf-parte { white-space: nowrap; }
+.gf-ufficio { margin: 0 0 8px; font-size: 15px; }
+.gf-ufficio summary { cursor: pointer; color: var(--app-testo-2); min-height: 32px; display: flex; align-items: center; }
+/* Dove la fase è la proposta del giro: «Fase · proposta» (n. 58). */
+.gf-proposta { font-weight: 400; font-size: 15px; color: var(--app-testo-2); }
+/* Quattro menù alti 56 in 2×2, 8 px fra l'uno e l'altro (n. 75); il campo che manca ha il bordo «manca» (n. 58). */
+.gf-codifica .gf-menu, .gf-codifica .gf-campo-testo { min-height: 56px; }
+.gf-codifica { gap: 8px; }
+.gf-menu.gf-manca-campo, .gf-campo-testo.gf-manca-campo { border-color: var(--app-attesa); }
+.gf-menu.gf-manca-campo:focus, .gf-campo-testo.gf-manca-campo:focus { border-color: var(--app-attesa); outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+/* La frase «Per salvare manca: …» è un pulsante: porta al primo campo che manca (come nelle Foto). */
+.gf-manca {
+  display: block; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: var(--raggio); text-align: left;
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; background: var(--app-attesa-fondo); color: var(--app-attesa-testo);
+}
+.gf-errore-comando { font-size: 15px; }
+.gf-scelte .gf-errore-comando .btn { min-height: 44px; }.gf-dati { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
 .gf-dati div { min-width: 0; }
 .gf-dati dt { font-size: 13px; color: var(--app-testo-2); }
 .gf-dati dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -181,3 +227,10 @@
 /* Codice di commessa scritto a mano e non fra le commesse del gruppo (18/12/2026). */
 .gf-errore-campo { font-size: 14px; font-weight: 600; color: var(--app-errore-testo); }
 .gf-campo-testo[aria-invalid="true"] { border-color: var(--app-errore); }
+
+/* «Per l'ufficio» è un riquadro chiuso: ▸ a destra, zona da toccare di 56 (Designer, 20/12/2026, PR 135). */
+.gf-ufficio > summary { min-height: 56px; list-style: none; justify-content: space-between; }
+.gf-ufficio > summary::-webkit-details-marker { display: none; }
+.gf-ufficio > summary::after { content: '▸'; margin-left: 8px; }
+.gf-ufficio[open] > summary::after { content: '▾'; }
+.gf-tel-registrazione { margin: 8px 0 0; font-size: 15px; color: var(--app-testo-2); }

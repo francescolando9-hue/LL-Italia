@@ -101,7 +101,7 @@ module.exports = {
     const momenti = await p.evaluate(async indirizzo => {
       const m = await import(`${indirizzo}/modules/segnalazioni/todo.js`);
       const el = (stato, extra = {}) => ({ id: stato, idSegnalazione: 's', azione: 'todo', destinatario: 'Domenico Caminiti', assegnatario: 'domenico.caminiti@llitalia.com', commessa: 'MAR', stato, ...extra });
-      const rifiuti = { todo_non_previsto: 'To do non creato: il cantiere non ha ancora un piano dei lavori. Avvisa Francesco.' };
+      const rifiuti = { todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.' };
       const dire = (locali, letti) => m.todoDelTelefono(locali, letti, e => rifiuti[e] || '').map(x => `${x.momento}|${x.frase}`);
       return {
         coda: dire([el('in_coda')], []),
@@ -153,7 +153,7 @@ module.exports = {
     }
     await p.selectOption('#passa-a', '');
     await p.selectOption('#commessa', 'TN1');
-    registro.controlla('TN1: «non ha ancora un piano dei lavori»', /Nessun to do: .*TN1.* non ha ancora un piano dei lavori/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
+    registro.controlla('TN1: «non ha ancora un cronoprogramma»', /Nessun to do: .*TN1.* non ha ancora un cronoprogramma/.test(await riga('#todo-previsto')), await riga('#todo-previsto'));
     const campi = await p.$$eval('form :is([id$="crea-todo"], [id$="entro"]:not([data-entro]), .segn-todo-scelta)', l => l.length);
     registro.controlla('nessun campo del to do nel modulo (resta automatico)', campi === 0, String(campi));
 
@@ -188,7 +188,7 @@ module.exports = {
     await p.fill('#a-testo', 'Passa a Domenico');
     await p.click('#passa');
     await aiuto.attendi(p, () => /Passata/.test((document.querySelector('#conferma-fatto') || {}).textContent || ''), 'conferma di passaggio', 15000);
-    registro.controlla('dopo «Passa»: «Il to do per Domenico Caminiti parte con il passo.»', /Passata a Domenico Caminiti\. Il to do per Domenico Caminiti parte con il passo\./.test(await riga('#conferma-fatto')), await riga('#conferma-fatto'));
+    registro.controlla('dopo «Passa»: «Il to do per Domenico Caminiti parte con il passaggio.»', /Passata a Domenico Caminiti\. Il to do per Domenico Caminiti parte con il passaggio\./.test(await riga('#conferma-fatto')), await riga('#conferma-fatto'));
     await attendiArchivio(() => righeTask().length === 2, 'seconda riga Task');
     await attendiArchivio(() => segn.ToccaA === 'Domenico Caminiti', 'passata a Domenico');
 
@@ -220,7 +220,7 @@ module.exports = {
     // fatto virgola: sostituisce la riga sua con «Poi lo trovi nella scheda».
     await aiuto.attendi(p, () => document.querySelector('#segn-coda .segn-todo-passo'), 'to do in «Da inviare»', 10000);
     const rigaCoda = await riga('#segn-coda .segn-todo-passo');
-    registro.controlla('in coda: nella riga del passo «To do per …: in attesa di invio, parte con il passo.»', /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passo\.$/.test(rigaCoda), rigaCoda);
+    registro.controlla('in coda: nella riga del passo «To do per …: in attesa di invio, parte con il passaggio.»', /^To do per (te|Paolo Sanzarello): in attesa di invio, parte con il passaggio\.$/.test(rigaCoda), rigaCoda);
     const idLocale = await p.evaluate(() => new Promise(fatto => {
       const r = indexedDB.open('llitalia-segnalazioni');
       r.onsuccess = () => {
@@ -230,7 +230,7 @@ module.exports = {
     }));
     await scheda(idLocale);
     const localiVisti = await riga('#segn-todo-righe');
-    registro.controlla('la scheda della segnalazione ancora sul telefono mostra il to do «In attesa di invio»', /To do per Paolo Sanzarello/.test(localiVisti) && /In attesa di invio: parte con il passo/.test(localiVisti), localiVisti);
+    registro.controlla('la scheda della segnalazione ancora sul telefono mostra il to do «In attesa di invio»', /To do per Paolo Sanzarello/.test(localiVisti) && /In attesa di invio: parte con il passaggio/.test(localiVisti), localiVisti);
     await schermata(p, 'scheda-todo-in-attesa');
     await p.evaluate(() => window.temaApp.imposta('scuro'));
     registro.controlla('lo scuro si vede davvero: data-tema=scuro', (await p.evaluate(() => document.documentElement.getAttribute('data-tema'))) === 'scuro');

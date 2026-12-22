@@ -20,6 +20,7 @@ import {
 } from './registri.js';
 import { daInviare } from './invio.js';
 import { motivoSospeso, MOTIVO_IGNOTO } from './passi.js';
+import { bozzaFerma } from './motivobozza.js';
 
 const e = scappaHtml;
 
@@ -38,6 +39,11 @@ export const TESTI_CENTRO = {
   nonCreato: 'Non ancora creato',
   // Dalla 0.65.1 (seconda parte): il PDF e il nostro SAL nascono al passo 3.
   nonCreatoPasso3: 'Non ancora creato: nasce al passo 3',
+  // Al passo 3, finché il PDF non c'è (Designer, 19/12/2026 18:16, punto A): la fascia dice già «3 Bozza».
+  inPreparazione: 'In preparazione',
+  // Con un motivo del giro (motivobozza.js): a bozza ferma «Bozza ferma», da rifare e in coda «In coda» (Designer, 19/12/2026 19:34, §3).
+  bozzaFerma: 'Bozza ferma',
+  inCoda: 'In coda',
   creatoIl: d => `creato il ${d}`,
   mail: d => `Mail al fornitore · inviata il ${d}`,
   // Le frasi del master (DESIGN.md, «percorso unico, dalla 0.65.1»), uguali
@@ -127,8 +133,10 @@ export function quandoGiro(iso, dataOraIt, ora = new Date()) {
  * «Copia il percorso».
  */
 export function bloccoDocumenti({
-  c, x = null, pc = true, euro, dataIt, sportello = [],
+  c, x = null, pc = true, euro, dataIt, passo = 0, bozza3 = null, sportello = [],
 }) {
+  const parolaPasso3 = !bozza3 ? TESTI_CENTRO.inPreparazione : bozzaFerma(bozza3) ? TESTI_CENTRO.bozzaFerma : TESTI_CENTRO.inCoda;
+  const mancaPasso3 = passo === 3 ? parolaPasso3 : TESTI_CENTRO.nonCreatoPasso3;
   const titoloSal = `${c.numero ? `SAL n. ${c.numero}` : 'SAL'}`;
   const doc = ({
     id, icona, titolo, percorso, data, sotto = [], comeAprire = '', apriPdf = '', server = '', manca = TESTI_CENTRO.nonCreato,
@@ -140,10 +148,11 @@ export function bloccoDocumenti({
     // Al telefono «Copia il percorso» non c'è mai (Designer, 11/12/2026 14:12,
     // correzione 1): resta il percorso a tutta larghezza con la frase per il PC.
     const copia = percorso && pc ? bottoneCopia(percorso) : '';
-    const comandi = esiste && (apriPdf || copia) ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
+    const comandi = esiste && (apriPdf || dalServer || copia) ? `<div class="gruppo-pulsanti sal-file" data-percorso="doc-${id}">
         ${apriPdf ? bottoneApriPdf(apriPdf, `${titoloSal} · ${fornitore(c)}`) : ''}${dalServer}${copia}
         <span class="sal-sec sal-copia-esito" role="status"></span>${apriPdf || dalServer ? '<span class="sal-sec sal-pdf-esito" role="status"></span>' : ''}</div>` : '';
-    const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso ? (pc ? comeAprire : TESTI_CENTRO.comeAprireTelefono) : '';
+    // Con «Apri dal server» il file si apre da qui: le frasi che mandano al PC non ci sono.
+    const come = apriPdf ? TESTI_CENTRO.pdfInviato : percorso && !dalServer ? (pc ? comeAprire : TESTI_CENTRO.comeAprireTelefono) : '';
     return `<div class="sal-documento${esiste ? '' : ' sal-documento-manca'}" data-documento="${id}">
       <span class="sal-doc-icona" aria-hidden="true">${icona}</span>
       <span class="sal-corpo-voce"><span class="sal-tit">${e(titolo)}</span>${righe.map(t => `<span class="sal-sec">${e(t)}</span>`).join('')}
@@ -153,12 +162,15 @@ export function bloccoDocumenti({
   };
   const titolo = [`${TESTI_CENTRO.documentiDel} ${titoloSal}`, fornitore(c), c.commessa || ''].filter(Boolean).join(' · ');
   const inviato = x && x.invio && Number.isFinite(Date.parse(x.invio.inviatoIl)) ? x.invio.inviatoIl : '';
-  return `<section class="sal-scheda" id="sal-documenti" aria-labelledby="sal-documenti-titolo">
-    <h2 class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(titolo)}</h2>
+  // Al telefono «Documenti del SAL» è chiuso, in fondo (Designer, 19/12/2026, n. 80): serve a chi controlla, da PC.
+  const apri = pc ? 'section' : 'details';
+  const intesta = pc ? 'h2' : 'summary';
+  return `<${apri} class="sal-scheda" id="sal-documenti"${pc ? ' aria-labelledby="sal-documenti-titolo"' : ''}>
+    <${intesta} class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(titolo)}</${intesta}>
     ${doc({
     id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? dataIt(x.emessoIl) : '',
     sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf,
-    apriPdf: x && x.pdfInviato === true ? x.id : '', server: sportello.includes('pdf') && x ? 'pdf' : '', manca: TESTI_CENTRO.nonCreatoPasso3,
+    apriPdf: x && x.pdfInviato === true ? x.id : '', server: sportello.includes('pdf') && x ? 'pdf' : '', manca: mancaPasso3,
   })}
     ${doc({
     id: 'conteggio', icona: '📊', titolo: TESTI_CENTRO.conteggio, percorso: c.file, data: c.arrivato ? dataIt(c.arrivato) : dataDalNome(c.file),
@@ -166,10 +178,10 @@ export function bloccoDocumenti({
   })}
     ${doc({
     id: 'bozza', icona: '📊', titolo: TESTI_CENTRO.bozza, percorso: c.bozza, data: dataDalNome(c.bozza),
-    comeAprire: TESTI_CENTRO.comeAprireExcel, server: sportello.includes('bozza') ? 'bozza' : '', manca: TESTI_CENTRO.nonCreatoPasso3,
+    comeAprire: TESTI_CENTRO.comeAprireExcel, server: sportello.includes('bozza') ? 'bozza' : '', manca: mancaPasso3,
   })}
     ${inviato ? `<div class="sal-documento" data-documento="mail"><span class="sal-doc-icona" aria-hidden="true">✉️</span>
-      <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</section>`;
+      <span class="sal-corpo-voce"><span class="sal-tit">${e(TESTI_CENTRO.mail(dataIt(inviato)))}</span></span></div>` : ''}</${apri}>`;
 }
 
 // Per chi chiama ancora `cantiere` da qui.

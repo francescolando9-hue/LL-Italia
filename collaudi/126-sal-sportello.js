@@ -1,4 +1,4 @@
-// Collaudo 113 — «Apri dal server»: lo sportello dei file nell'app.
+// Collaudo 126 — «Apri dal server»: lo sportello dei file nell'app.
 // Funzioni VERE (identità, accesso, SAL, sportello) su liste finte con DATI
 // INVENTATI e un RELAY FINTO (la funzione `chiama` che risponde con un PDF o un
 // Excel di prova, o con 502): nessuna rete vera, nessun file del server.
@@ -18,10 +18,12 @@
 //      funzione dà `sportello_non_abilitato` e il relay non riceve niente;
 //   6  con lo sportello spento (SPORTELLO_ATTIVO vuoto) neanche la persona
 //      abilitata vede i pulsanti;
-//   7  al telefono (360) i pulsanti ci sono, alti almeno 44, niente scorrimento
-//      di lato;
-//   8  in tutto il relay finto riceve 3 richieste (pdf, conteggio, 502 del caso
-//      4), solo verso il suo indirizzo; nessuna scrittura sulle liste; nessun
+//   7  al telefono (360), aperto il riquadro «Documenti», i pulsanti sono tre come
+//      da PC (anche dove non c'è «Apri il PDF»), alti almeno 44, niente
+//      scorrimento di lato, e nessuna riga dice che il file non si apre da qui;
+//      Il PDF apre la pagina nuova al tocco, prima della risposta (1 pagina);
+//   8  in tutto il relay finto riceve 4 richieste (pdf, conteggio, 502 del caso
+//      4, pdf dal telefono), solo verso il suo indirizzo; nessuna scrittura sulle liste; nessun
 //      errore in console tranne i 503 voluti.
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -99,6 +101,7 @@ module.exports = {
       ambiente,
       chiama: async (url, init) => {
         relay.richieste.push({ url: String(url), corpo: JSON.parse(init.body) });
+        if (relay.attesa) await new Promise(r => setTimeout(r, relay.attesa));
         if (relay.modo === 'giu') return new Response(null, { status: 502 });
         const corpo = relay.richieste[relay.richieste.length - 1].corpo;
         const xlsx = corpo.tipo !== 'pdf';
@@ -240,15 +243,33 @@ module.exports = {
     // --- 7 Telefono ---------------------------------------------------------------------------
     registro.titolo('7 Al telefono');
     const T = await dispositivo('T', 'Amministratore di prova', TELEFONO);
-    await vai(T.pagina, scheda(CHIAVE_A), '.sal-apri-server');
-    const alt = await T.pagina.$eval('.sal-apri-server', b => b.getBoundingClientRect().height);
+    await vai(T.pagina, scheda(CHIAVE_A), '#sal-documenti');
+    // Al telefono «Documenti del SAL» è un riquadro chiuso: si apre come fa la persona.
+    const chiuso = await T.pagina.$eval('#sal-documenti', x => x.tagName === 'DETAILS' && !x.open);
+    if (chiuso) await T.pagina.click('#sal-documenti > summary');
+    await T.pagina.waitForSelector('.sal-apri-server', { state: 'visible', timeout: 15000 });
+    const qualiT = await T.pagina.$$eval('#sal-documenti .sal-apri-server', x => x.map(b => b.dataset.tipo).sort().join(','));
+    registro.controlla('tre pulsanti anche al telefono: bozza, conteggio, pdf', qualiT === 'bozza,conteggio,pdf', qualiT);
+    const testoT = spazi(await testo(T.pagina, '#sal-documenti'));
+    registro.controlla('nessuna riga dice che il file non si apre da qui', !/non si apre/.test(testoT), testoT.slice(0, 200));
+    const alt = await T.pagina.$$eval('#sal-documenti .sal-apri-server', x => Math.min(...x.map(b => b.getBoundingClientRect().height)));
     const largo = await T.pagina.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     registro.controlla('i pulsanti ci sono, alti almeno 44, niente scorrimento di lato', alt >= 44 && !largo, `${alt} | ${largo}`);
 
+    // Il PDF: la pagina nuova si apre al tocco, non dopo l'attesa (se no il telefono la blocca).
+    relay.attesa = 1500;
+    await T.pagina.click(SEL('pdf'));
+    await T.pagina.waitForTimeout(500);
+    registro.controlla('la pagina del PDF si apre subito, prima che il server risponda', T.nuove === 1, String(T.nuove));
+    await T.pagina.waitForFunction(() => { const x = document.querySelector('[data-documento="pdf"] .sal-apri-server'); return x && x.getAttribute('aria-busy') !== 'true'; }, null, { timeout: 15000 }).catch(() => {});
+    const esitoT = spazi(await testo(T.pagina, '#sal-documenti [data-documento="pdf"] .sal-pdf-esito'));
+    registro.controlla('nessun errore accanto al pulsante, e resta una pagina sola', esitoT === '' && T.nuove === 1, `${esitoT} | ${T.nuove}`);
+    relay.attesa = 0;
+
     // --- 8 Conti -----------------------------------------------------------------------------
     registro.titolo('8 Conti e console');
-    registro.controlla('il relay finto ha ricevuto 3 richieste, tutte verso il suo indirizzo',
-      relay.richieste.length === 3 && relay.richieste.every(r => r.url.startsWith('https://spazio-finto-di-prova.servicebus.windows.net/')), String(relay.richieste.length));
+    registro.controlla('il relay finto ha ricevuto 4 richieste, tutte verso il suo indirizzo',
+      relay.richieste.length === 4 && relay.richieste.every(r => r.url.startsWith('https://spazio-finto-di-prova.servicebus.windows.net/')), String(relay.richieste.length));
     const dopo = JSON.stringify(Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'FilePdf')));
     registro.controlla('nessuna scrittura sulle liste', dopo === copiaListe);
     const errori = tutti.flatMap(x => x.errori);

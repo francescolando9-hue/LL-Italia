@@ -91,3 +91,48 @@ Il relay finto parla come il relay di Azure (control channel, `request`, rendezv
 - PC spento: 502 dal relay vero entro 5 s (in locale lo simulo, non lo misuro).
 - Che la 443 in uscita dal PC 24/7 arrivi al relay, che l'account gestito veda la condivisione e attraversi le cartelle sopra le SL, che le sole SL siano leggibili e Clienti no.
 - Copia temporanea del PDF su iPhone.
+
+## F. Riallineamento a 0.72.4 e punti N1–N3 (previsione scritta il 22/12/2026, prima di lanciare)
+
+Serie dello sportello prima di queste aggiunte: **60**. Aggiunte: 4 + 8 + 2 + 1 = **15**. Attesi: **75 su 75**.
+
+Misura (22/12/2026): Node ne conta **76**, perché N1c–N1f stanno in un collaudo contenitore che conta anche sé stesso (errore mio di conto nella previsione, non un caso in più). Al primo lancio 2 rossi, i B2 di prima: lanciavano `powershell -File` senza dire il criterio di esecuzione e su un PC al valore predefinito di Windows gli script non partono; corretto nel collaudo. C17 (collegamento a file) saltato dove il sistema non lascia creare il collegamento.
+
+**Account che legge la SL ma non le cartelle sopra** (è il caso vero: il permesso si dà alle sole SL). Misurato il 22/12/2026 sul codice di prima (`3da1467`), con i permessi tolti alle cartelle di passaggio: ogni richiesta finiva in `radice_non_raggiungibile`, quindi lo sportello non avrebbe aperto nessun file.
+
+| # | Caso | Atteso |
+|---|---|---|
+| P1 | SL leggibile, radice e cartelle sopra negate | 200, byte uguali |
+| P2 | come P1, ma la SL è una giunzione che porta fuori | 403 `collegamento_fuori` |
+| P3 | come P1, ma il file è negato | 403 `accesso_negato` |
+| P4 | registro e file di fermo sotto cartelle negate | riga scritta, non fermo |
+
+**Script Azure con un `az` finto** (nessuna chiamata vera; il finto tiene lo stato in un file e conta le scritture)
+
+| # | Caso | Atteso |
+|---|---|---|
+| N1a | Crea, tutto bene (PowerShell 7) | 5 creazioni o impostazioni (spazio, connessione, 2 regole, funzione); quando la funzione si imposta sul PC ci sono 0 chiavi; alla fine 2; il file per `az` è un oggetto nome/valore, senza `slotSetting`; nessuna chiave nell'uscita |
+| N1b | lo stesso con Windows PowerShell 5.1 | uguale |
+| N1c | `appsettings set` fallisce | si ferma, 0 file di chiave, la frase dice `-Fase Completa` |
+| N1d | Completa dopo N1c | 1 sola scrittura (la funzione), 2 file, sigillo uguale nei due posti |
+| N1e | Completa a lavoro finito | 0 scritture, file uguali |
+| N1f | Completa con una chiave «ascolta» vecchia sul PC | si ferma, 0 scritture |
+| N2a | nome del PC mancante o di un altro PC, in Crea e in Completa | si ferma, 0 scritture |
+| N2b | cartella delle chiavi su un percorso di rete | si ferma, 0 scritture |
+
+**Prova breve del relay** (`strumenti/prova-relay.mjs`) contro il relay finto
+
+| # | Caso | Atteso |
+|---|---|---|
+| N3a | relay che inoltra tutto | 7 passi su 7 |
+| N3b | relay che toglie `X-Sportello-Sigillo` | 4 su 7: cadono i tre file, e la riga dice «ASSENTE» |
+
+**Aggiunte dopo la revisione del 22/12** (previsione: +2, da 76 a **78**; misura: 78, di cui 1 saltato, 0 rossi)
+
+| # | Caso | Atteso |
+|---|---|---|
+| N1e | in più: un file temporaneo con chiavi rimasto da un lancio ucciso | si ferma e lo dice |
+| N3c | cade la rete all'ultimo passo della prova del relay | 6 su 7, non riuscita |
+| V | la prova di vista, lanciata come programma, senza chiavi | riuscita con la cartella vietata negata; non riuscita se è leggibile, se non esiste, se la configurazione è sbagliata; il file dell'esito si riscrive sempre |
+
+**Script nuovi**: solo ASCII e 0 errori del parser (1 collaudo per `InstallaSportello.ps1` e `ProvaRelay.ps1`).

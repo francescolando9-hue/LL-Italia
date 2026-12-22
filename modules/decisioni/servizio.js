@@ -101,6 +101,12 @@ export function indirizzoDecisioni() {
 }
 
 export async function chiama(azione, parametri = {}) {
+  return invia(await prepara(azione, parametri));
+}
+
+// La richiesta firmata, pronta da mandare: serve alla risposta in attesa con «Annulla», che se
+// la pagina si chiude deve partire subito, senza aspettare la firma (0.71.2, guasto n. 45).
+export async function prepara(azione, parametri = {}) {
   if (!chiaveSupportata()) throw errore('chiave_non_supportata');
   if (!indirizzoDecisioni()) throw errore('non_configurato');
   if (navigator.onLine === false) throw errore('rete');
@@ -111,12 +117,20 @@ export async function chiama(azione, parametri = {}) {
     token, azione, impronta: chiave.impronta, istante: Date.now(), nonce: nuovoNonce(), parametri: comeDalServer(parametri),
   };
   corpo.firma = await firmaConTelefono(testoDaFirmare(corpo));
+  return { indirizzo, corpo: JSON.stringify(corpo) };
+}
+
+// Manda una richiesta preparata. Con `keepalive` la richiesta sopravvive alla pagina che si
+// chiude (tipo text/plain: richiesta «semplice», senza controllo preliminare; la funzione legge
+// il corpo come JSON comunque); la chiamata a fetch parte subito, prima di qualunque attesa.
+export async function invia({ indirizzo, corpo }, { keepalive = false } = {}) {
+  if (navigator.onLine === false) throw errore('rete');
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), SCADENZA_MS);
   let r;
   try {
     r = await fetchFunzioni(indirizzo, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store', signal: controllo.signal,
+      method: 'POST', headers: { 'Content-Type': keepalive ? 'text/plain;charset=UTF-8' : 'application/json' }, body: corpo, cache: 'no-store', signal: controllo.signal, keepalive,
     });
   } catch (e) {
     if (e && e.name === 'AbortError') throw errore('scaduta');

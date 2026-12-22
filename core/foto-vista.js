@@ -174,6 +174,7 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
       <button class="segn-intera-chiudi" type="button" id="intera-chiudi" aria-label="Chiudi">&#10005;</button>
     </div>
     <div class="segn-intera-corpo" id="intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>
+    ${lista.length > 1 ? `<div class="segn-intera-pallini" id="intera-pallini" aria-hidden="true">${lista.map(() => '<span class="segn-intera-pallino"></span>').join('')}</div>` : ''}
     ${lista.length > 1 ? FRECCE : ''}`;
   document.body.appendChild(velo);
   document.body.classList.add('segn-intera-aperta');
@@ -195,6 +196,8 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
     velo.querySelector('#intera-posizione').textContent = questa.lista.length > 1 ? `${questa.i + 1} di ${questa.lista.length}` : '';
     velo.dataset.posizione = String(questa.i + 1);
     velo.dataset.totale = String(questa.lista.length);
+    // I pallini di posizione (ritocco n. 66, 0.73.0): al telefono dicono a che foto sei; da PC ci sono le frecce.
+    velo.querySelectorAll('.segn-intera-pallino').forEach((p, n) => p.classList.toggle('segn-intera-pallino-attivo', n === questa.i));
     if (prima) { prima.disabled = questa.i === 0; dopo.disabled = questa.i === questa.lista.length - 1; }
     if (questa.url) { URL.revokeObjectURL(questa.url); questa.url = null; }
     corpo.innerHTML = '<p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p>';

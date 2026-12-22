@@ -49,27 +49,61 @@ richieste buone e cattive, collegamenti che escono, limiti, registro, riconnessi
 
 ## Come si installa sul PC sempre acceso (non lo fa il repository)
 
-Servono, **dopo l'ok di Francesco Lando**, questi passi sul PC (non si fanno da qui):
+Tutto si lancia **dal PC dove starà lo sportello**, dopo l'ok di Francesco Lando: le chiavi nascono
+lì e non passano mai da un PC all'altro. Ordine:
 
-1. **Node 24.19.0 portatile** in una cartella fissa (versione fissata in `package.json`),
-   poi `npm ci --omit=dev` dentro `sportello/` (dipendenza unica: `ws` 8.23.4).
-2. Una **cartella delle chiavi** fuori dal repository, con l'ereditarietà dei permessi
+1. Un **account gestito** (gMSA) con **sola lettura** sulle cartelle ammesse e **modifica solo** sulla
+   cartella dei registri. Le cartelle SOPRA quelle ammesse possono restargli negate: il programma le
+   attraversa senza leggerle (vedi «L'account vede solo le cartelle ammesse»).
+2. Una **cartella delle chiavi** su un disco del PC, fuori dal repository, con l'ereditarietà dei permessi
    disattivata e leggibile solo dall'account del servizio, da SYSTEM, dagli amministratori e da chi
-   lancia lo script (non dagli altri utenti del PC, nemmeno da chi lavora con Claude), con **due file**
-   di testo, dai nomi fissi `RelayAscolta.chiave` (la chiave «ascolta» del relay) e `Sigillo.chiave`
-   (il sigillo). Li scrive lo script `azure/CreaSportelloAzure.ps1`, che PRIMA controlla i permessi
-   della cartella e si ferma se non tornano; la chiave «chiedi» non ha nessun file: va, con il
-   sigillo, solo nelle impostazioni della funzione. Nessuna chiave passa da chat o da file del repository.
-3. Un **file di configurazione** fuori dal repository, sul modello di
-   `configurazione.esempio.json` (segnaposto finti): radice, cartelle ammesse per
-   tipo, cartella dei registri, file di fermo, spazio e nome della connessione del relay.
-   Le cartelle ammesse non si scrivono nel repository, che è pubblico.
-4. Un **account gestito** (gMSA) con **sola lettura** sulle cartelle ammesse e
-   **modifica solo** sulla cartella dei registri.
-5. Un'**attività pianificata** all'avvio del PC con quell'account, senza limite di
-   durata (`ExecutionTimeLimit` a zero: il valore predefinito la fermerebbe dopo 3 giorni)
-   e con riavvio automatico in caso di arresto. Comando: `node src/avvio.js --configurazione <file>`.
-6. Verifica della rete: il PC raggiunge in uscita `*.servicebus.windows.net` sulla 443.
+   lancia lo script (non dagli altri utenti del PC, nemmeno da chi lavora con Claude). Ci finiscono **due
+   file** dai nomi fissi: `RelayAscolta.chiave` e `Sigillo.chiave`. La chiave «chiedi» non ha nessun file.
+3. `strumenti/InstallaSportello.ps1`, fase `Piano` e poi `Programma`: copia i soli file che servono in una
+   cartella protetta, con Node 24.19.0 portatile (impronta controllata) e `ws` 8.23.4. Il programma gira
+   da quella copia, non da una cartella di lavoro scrivibile da altri.
+4. Un **file di configurazione** fuori dal repository, sul modello di `configurazione.esempio.json`.
+   Le cartelle ammesse non si scrivono nel repository, che è pubblico. La radice va scritta nella forma
+   vera (niente nomi corti, niente collegamenti).
+5. `strumenti/prova-vista.mjs` lanciato con l'account gestito, **prima di Azure** (non vuole chiavi): legge un file
+   vero, controlla che una cartella vietata sia negata da Windows e scrive l'esito nella cartella dei registri.
+6. `azure/CreaSportelloAzure.ps1`, fasi `Piano`, `Provider`, `Crea`, sempre con `-PcSportello <nome del PC>`:
+   se il nome non è quello del PC su cui gira, o se la cartella delle chiavi è su un percorso di rete,
+   `Crea` e `Completa` si fermano prima di toccare qualunque cosa (il `Piano` lo segnala; `Provider` non scrive chiavi).
+   L'ordine dentro `Crea` è: relay, regole, **impostazioni della funzione**, rilettura, e **per ultimi i
+   file delle chiavi**. Se le impostazioni falliscono, sul PC non resta nessuna chiave: si rilancia con
+   `-Fase Completa`, che finisce il lavoro e si può ripetere (a lavoro finito non cambia niente).
+7. `strumenti/ProvaRelay.ps1`: la **prova breve del relay vero**, con file inventati e un sigillo usa e getta.
+   Sette passi; l'ultima riga dice `PROVA RIUSCITA: 7 su 7`. Il passo che conta di più è il primo file:
+   verifica che il relay inoltri l'intestazione `X-Sportello-Sigillo`, senza la quale la funzione rifiuterebbe
+   ogni risposta. Si fa a programma spento.
+8. `InstallaSportello.ps1`, fase `Attivita`: attività pianificata con l'account gestito, all'avvio e ogni
+   5 minuti se non è già in corso, senza limite di durata. Nasce **spenta**.
+
+L'attività si accende dopo la prova del relay, e `SPORTELLO_ATTIVO` per ultimo. Gli script si lanciano con
+`pwsh -NoProfile -ExecutionPolicy Bypass -File …`, che vale solo per quel lancio.
+
+### L'account vede solo le cartelle ammesse
+
+Il permesso si dà alle sole cartelle ammesse, non a quelle sopra. Allora il percorso vero della radice e lo
+stato delle cartelle di passaggio non si possono leggere (`EPERM`/`EACCES`). Il programma:
+
+* prende la radice com'è scritta nella configurazione;
+* tollera il «negato» **solo** sulle cartelle di passaggio, mai sull'ultima cartella né sul file;
+* continua a confrontare il percorso vero del file con radice e modelli: un collegamento che porta fuori
+  resta rifiutato (collaudi P1–P3).
+
+Quello che si perde: su una cartella di passaggio negata manca il secondo controllo (`lstat`). Se la giunzione è
+stata creata *sul server* e la condivisione la risolve senza dirlo, anche il confronto del percorso vero può non
+vederla: il file di un'altra cartella `SL`, leggibile dall'account, verrebbe servito. Servono il diritto di scrivere
+nell'archivio e il permesso dell'account sulla destinazione; dalla sola richiesta non ci si arriva.
+
+**Il dubbio aperto, da sciogliere per primo.** Su una condivisione di rete Windows può ricostruire il percorso vero
+interrogando le cartelle una per una, e rispondere «negato» se l'account non legge anche una sola di quelle sopra (pagina
+Microsoft di `GetFinalPathNameByHandle`). Allora ogni file finirebbe in `accesso_negato`: il programma si ferma dal lato
+sicuro, ma non serve niente. I collaudi girano su disco locale e non lo vedono. Lo dice `prova-vista.mjs` alla riga
+«percorso vero», prima di spendere un euro in Azure. Rimedio, se capita: dare all'account, sulle sole cartelle di
+passaggio, il permesso di elencarle senza ereditarietà (vedrebbe i nomi, non i contenuti). È una scelta di Francesco.
 
 ## Come si ferma
 
@@ -89,10 +123,9 @@ In ordine, dal più rapido:
 ## Cosa non è provato
 
 Il protocollo del relay è scritto dalla documentazione Microsoft e provato **solo contro il
-relay finto**. Prima dell'uso vero vanno rilette contro il servizio vero: il formato della
-firma d'accesso (`sr=`), il limite di dimensione dei messaggi sul canale di controllo, il
-passaggio dei file grandi sul canale d'incontro. Si fa con una prova breve a sportello
-isolato (un file di prova), prima di accendere `SPORTELLO_ATTIVO`.
+relay finto**. Contro il servizio vero restano da vedere: il formato della firma d'accesso (`sr=`), il
+passaggio dei file grandi sul canale d'incontro, l'inoltro di `X-Sportello-Sigillo`. Li prova
+`strumenti/ProvaRelay.ps1`, prima di accendere `SPORTELLO_ATTIVO`.
 
 Altri punti non provati sul sistema vero:
 - **Collegamenti sulla condivisione.** Il programma rifiuta i collegamenti simbolici e le giunzioni con il confronto
@@ -100,8 +133,11 @@ Altri punti non provati sul sistema vero:
   SMB, e un collegamento fisso (hard link) non si distingue. La serratura che conta è il permesso NTFS dell'account:
   nella prova va verificato che l'account non legga le cartelle sensibili e che i gruppi larghi (per esempio gli
   utenti autenticati e i computer del dominio, di cui un account gestito fa parte) non abbiano lettura su quelle cartelle.
-- **Il formato del file** passato a `az functionapp config appsettings set --settings @file` (la pagina dice solo
-  «@{file}»): lo script scrive l'elenco di oggetti name/value/slotSetting.
+- **La lettura con l'account gestito attraverso la condivisione di rete**: il caso delle cartelle sopra negate è
+  provato su disco locale, non su SMB. Lo dice `prova-vista.mjs`.
+- **Le impostazioni della funzione**: il formato di `--settings @file` è riscontrato su Azure CLI 2.94.1 eseguita
+  contro un servizio finto (22/12/2026). Si passa un oggetto nome/valore: con l'elenco e `slotSetting` la CLI fa
+  una scrittura in più, sulla configurazione degli slot. La scrittura sull'app vera non è provata.
 - **Le chiavi della funzione** stanno in impostazioni in chiaro, leggibili da chi ha ruolo di collaboratore sulla
   funzione: è la prassi già in uso per le altre chiavi; Key Vault sarebbe più pulito.
 - **La regola di gestione** (`RootManageSharedAccessKey`) che Azure crea nello spazio dei nomi: lo script la

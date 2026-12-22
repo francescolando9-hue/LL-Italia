@@ -94,7 +94,9 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 .mg-sotto-pill { margin-top: 6px; }
 
 /* Da confermare (Arrivato): testo, non pillola: chiede solo a Francesco */
-.mg-da-confermare { font-size: 15px; font-weight: 400; color: var(--app-attesa-testo); white-space: nowrap; }
+.mg-da-confermare { display: block; font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
+/* «Arrivato più dell'ordinato» va guardato: ambra (Designer, regola dei colori degli stati). */
+.mg-da-confermare.mg-eccesso { color: var(--app-attesa-testo); }
 
 /* M5: misuratore e righe dell'ordine aperte al telefono */
 .mg-misura-riga { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
@@ -239,3 +241,6 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
   .mg-pf-parte + .mg-pf-parte { border-top: 0; border-left: 1px solid var(--app-divisorio); }
   .mg-pf-blocchi > .mg-scheda + .mg-scheda { margin-top: 16px; }
 }
+
+/* «In ritardo» (Designer, n. 71 e 10): ambra, va guardato; bordo 2 px app-attesa, testo app-testo 15 semibold. */
+.mg-in-ritardo { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 10px; border: 2px solid var(--app-attesa); border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--app-testo); }

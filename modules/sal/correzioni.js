@@ -20,12 +20,15 @@ export const TESTI_CORREZIONI = {
   // i campi si vedono da soli (Designer, 19/12/2026 17:04, correzione 4; n. 76 dei ritocchi).
   // Dalla 0.72.0 Scala, Piano e Alloggio prendono il posto di «Posizione» (Designer, 19/12/2026).
   colonne: ['N.', 'Voce del fornitore', 'Scala', 'Piano', 'Alloggio', 'Fase · attività · lavorazione', 'U.m.', 'Dichiarata', 'Da pagare', 'Prezzo dich.', 'Prezzo', 'Importo', ''],
-  corretta: 'corretta',
+  // La correzione è una pillola dopo il nome, bordo neutro (Designer, 19/12/2026, n. 76).
+  corretta: 'Corretta',
   tolta: 'tolta da questo SAL',
   divisa: 'divisa',
   aggiunta: 'aggiunta',
   togli: 'Togli',
   ripristina: 'Ripristina',
+  // Al passo 3, a bozza ferma «Ripristina la riga N.»: il solo pulsante della riga (Designer, 20/12/2026).
+  ripristinaRiga: n => `Ripristina la riga ${n}`,
   annullaDivisione: 'Annulla la divisione',
   dividi: 'Dividi',
   aggiungi: 'Aggiungi una riga',
@@ -61,11 +64,11 @@ export const TESTI_CORREZIONI = {
   vaBeneTutte: n => `Va bene così per le ${n} righe non ancora toccate`,
   // «Dividi»: la riga sotto le parti, mentre si scrive (Designer, 18/12/2026). Una divisione non cambia la
   // quantità: se le parti non tornano, «Dividi la riga» resta spento e la frase dice perché.
-  sommaTorna: (s, q, um) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}.`,
-  sommaManca: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: mancano ${d}${um ? ` ${um}` : ''}.`,
-  sommaAvanza: (s, q, um, d) => `Le parti fanno ${s}${um ? ` ${um}` : ''} su ${q}: ${d}${um ? ` ${um}` : ''} in più.`,
-  sommaServe: 'Per dividere, scrivi la quantità di almeno due parti.',
-  bozzaDaScript: 'Questo SAL ha righe corrette: l\'Excel e il PDF li prepara lo script dell\'area SAL, non il giro di oggi. Per ora avvisa l\'area SAL.',
+  // Designer 20/12/2026: sotto le parti, sempre la somma («Le parti fanno 25 su 30.»), senza regole né scarti; con meno di due parti «Servono almeno due parti.».
+  somma: (s, q) => `Le parti fanno ${s} su ${q}.`,
+  sommaServe: 'Servono almeno due parti.',
+  // Dal 19/12/2026 («Tutto dal generatore») con righe corrette la bozza parte da sola, senza approvare (Designer, 19/12/2026: frasi corte, niente tempi né nomi di servizi).
+  bozzaDaScript: 'Righe decise: la bozza si prepara da sola, senza approvare.',
 };
 
 const ok = v => typeof v === 'number' && Number.isFinite(v);
@@ -80,10 +83,21 @@ export function numeroDa(testo) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
-const numeroIt = (v, max = 3) => (ok(v) ? v.toLocaleString('it-IT', { maximumFractionDigits: max }) : '');
+const numeroIt = (v, max = 3, min = 0) => (ok(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: min, maximumFractionDigits: max }) : '');
+// Il prezzo ha sempre due decimali, come l'importo accanto («13,50»): Designer, 19/12/2026, n. 76.
+const cifreDi = campo => (campo === 'prezzo' ? [4, 2] : [3, 0]);
 
 // Le righe che la tabella mostra: tutte, salvo quelle divise (al loro posto le parti).
 export const righeInTabella = righe => (righe || []).filter(r => !(r.daPagare && r.daPagare.divisa));
+// Quante righe sono decise: UN SOLO calcolo per la barra della scheda, per «Da fare» e per il passo
+// (0.71.2, guasto n. 48). Con le correzioni le righe sono quelle che la tabella mostra (senza le
+// divise) e una corretta, tolta, aggiunta o divisa è decisa (rigaFatta); senza, le righe del giro.
+// Il server fa lo stesso conto per l'elenco e per lo storico (funzioni/src/correzioni-sal.js, contaRighe).
+export function contaRighe(righe, decisa, conCorrezioni) {
+  const attive = (conCorrezioni ? righeInTabella(righe) : (righe || [])).filter(r => !r.sospesa);
+  const nonDecise = attive.filter(r => !(conCorrezioni ? rigaFatta(r, decisa) : decisa(r)));
+  return { attive, nonDecise, totale: attive.length, decise: attive.length - nonDecise.length };
+}
 // Una riga conta come decisa se è validata, corretta, aggiunta o parte di una divisione.
 export const rigaFatta = (r, decisa) => decisa(r) || Boolean(r.aggiunta || r.divisaDa || (r.daPagare && (r.daPagare.corretta || r.daPagare.tolta)));
 
@@ -100,17 +114,23 @@ function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
 // si legge «—», e nel campo resta vuoto col segnaposto.
 const vistaCodice = (campo, v) => (eTutti(v) ? (campo === 'scala' ? TESTI_CORREZIONI.tutte : TESTI_CORREZIONI.tutti) : vuoto(v) ? '' : v.trim());
 export const codiceDaScritto = v => (eTutti(v) ? 'Tutti' : String(v || '').trim());
+// Colonna «Fase · attività · lavorazione» quando non si può correggere (Designer, 20/12/2026, punto 3):
+// un valore solo, centrato, «Fase › Attività › Lavorazione», con «—» al posto di ciò che manca.
+// Se non sta su una riga va a capo sui separatori, e ogni riga resta centrata.
+export const percorso = d => `<span class="sal-tc-percorso-testo">${[d.fase, d.attivita, d.lavorazione === 'N/D' ? '' : d.lavorazione]
+  .map(v => `<span class="sal-tc-pezzo">${e(vuoto(v) ? '—' : String(v).trim())}</span>`).join(' › ')}</span>`;
 function cellaCodice(r, campo, valore, attiva) {
   const vista = vistaCodice(campo, valore);
   const tutti = eTutti(valore) ? ' sal-tutti' : '';
   const etichetta = TESTI_CORREZIONI[campo];
   const td = dentro => `<td class="sal-codice${campo === 'unita' ? ' sal-codice-alloggio' : ''}${tutti}" data-etichetta="${e(etichetta)}">${dentro}</td>`;
   if (!attiva) return td(`<span>${e(vista || '—')}</span>`);
-  return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" placeholder="${e(TESTI_CORREZIONI.segnaposto[campo])}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
+  // Senza segnaposto (Designer, 20/12/2026: in scuro si leggevano poco; l'intestazione della colonna dice già cosa scrivere).
+  return td(`<input class="sal-cella sal-cella-codice" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(vista)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`);
 }
 function cellaNumero(r, campo, valore, attiva, etichetta) {
-  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3) || '—')}</span>`;
-  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, campo === 'prezzo' ? 4 : 3))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
+  if (!attiva) return `<span class="sal-num">${e(numeroIt(valore, ...cifreDi(campo)) || '—')}</span>`;
+  return `<input class="sal-cella sal-cella-num" type="text" inputmode="decimal" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(numeroIt(valore, ...cifreDi(campo)))}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}">`;
 }
 
 function segni(r) {
@@ -143,8 +163,11 @@ const telEtichetta = (etichetta, dichiarato) => `<span class="sal-tc-etichetta-t
 const importoPrima = d => (ok(d.quantita) && ok(d.prezzo) ? Math.round(d.quantita * d.prezzo * 100) / 100 : 0);
 
 export function tabellaCorrezioni(dati, {
-  attiva, euro, dataOraIt, decisa = () => false, salvata = '',
+  attiva, euro, dataOraIt, decisa = () => false, salvata = '', aFerma = null, quieta = false,
 }) {
+  // `aFerma` ({ riga, stato }): al passo 3, a bozza ferma, si apre SOLO la riga N (Designer, 20/12/2026); le altre restano a sola lettura.
+  // «Correggi»: i campi di quella riga, nessun altro comando; «Ripristina»: il solo pulsante «Ripristina la riga N». Senza `riga` (le righe indicate
+  // dal giro non si sanno dalla frase) non si apre niente. `quieta`: al passo 3 la conferma sta tutta nell'avviso sotto i passi (niente verde nella riga, niente «Modifiche»).
   const righe = righeInTabella(dati.righe);
   const daToccare = righeDaToccare(dati.righe, decisa);
   const lettura = dati.correzioni && dati.correzioni.letto === false
@@ -153,8 +176,12 @@ export function tabellaCorrezioni(dati, {
   const corpo = righe.map(r => {
     const d = r.daPagare || {};
     const fuori = r.sospesa;
-    const qui = attiva && !fuori;
-    const azioni = !qui ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
+    const apertaFerma = Boolean(aFerma) && aFerma.riga === r.n && !r.aggiunta && !fuori;
+    const qui = aFerma ? apertaFerma && aFerma.stato === 'correggi' && (aFerma.dividi || !r.divisaDa) : attiva && !fuori;
+    const ripristinaQui = aFerma && aFerma.stato === 'ripristina' && apertaFerma && (!r.divisaDa || r.parte === 1);
+    const azioni = ripristinaQui ? `<div class="gruppo-pulsanti sal-tc-azioni"><button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa || r.chiave)}">${e(TESTI_CORREZIONI.ripristinaRiga(r.n))}</button></div>`
+      : qui && aFerma && aFerma.dividi && !r.aggiunta && (!r.divisaDa || r.parte === 1) ? `<div class="gruppo-pulsanti sal-tc-azioni"><button type="button" class="btn btn-secondario sal-tc-dividi" data-chiave="${e(r.divisaDa || r.chiave)}" data-modulo-per="${idRiga(r)}">${e(TESTI_CORREZIONI.dividi)}</button></div>`
+      : !qui || aFerma ? '' : `<div class="gruppo-pulsanti sal-tc-azioni">
         ${daToccare.includes(r) ? `<button type="button" class="btn btn-primario sal-paga sal-tc-va-bene" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.vaBene)}</button>` : ''}
         ${d.tolta ? '' : `<button type="button" class="btn btn-secondario sal-tc-togli" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.togli)}</button>`}
         ${r.divisaDa || r.aggiunta ? '' : `<button type="button" class="btn btn-secondario sal-tc-dividi" data-chiave="${idRiga(r)}">${e(TESTI_CORREZIONI.dividi)}</button>`}
@@ -162,9 +189,11 @@ export function tabellaCorrezioni(dati, {
         ${r.divisaDa && r.parte === 1 ? `<button type="button" class="btn btn-secondario sal-tc-ripristina" data-chiave="${e(r.divisaDa)}">${e(TESTI_CORREZIONI.annullaDivisione)}</button>` : ''}</div>`;
     return `<tr class="sal-tc-riga${d.tolta ? ' sal-tc-tolta' : ''}${d.corretta ? ' sal-tc-corretta' : ''}" data-chiave-riga="${idRiga(r)}"${r.aggiunta || r.divisaDa ? '' : ` data-riga="${r.n}"`} data-esito="${e(r.esito || '')}">
       <td class="sal-num">${e(nRiga(r))}</td>
-      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${storia(r, dataOraIt)}${salvata && salvata === r.chiave ? `<span class="sal-tc-salvata" role="status">${e(TESTI_CORREZIONI.salvato)}</span>` : ''}</td>
+      <td class="sal-tc-voce"><span class="sal-rt-voce-testo">${e(r.voceFornitore || '—')}</span> ${segni(r)}${quieta ? '' : storia(r, dataOraIt)}</td>
       ${['scala', 'piano', 'unita'].map(k => cellaCodice(r, k, d[k] !== undefined ? d[k] : r[k], qui)).join('')}
-      <td class="sal-tc-codifica" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}"><div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}</td>
+      <td class="sal-tc-codifica${qui ? '' : ' sal-tc-percorso'}" data-etichetta="${e(TESTI_CORREZIONI.colonne[5])}">${qui
+    ? `<div class="sal-tc-fa">${cellaTesto(r, 'fase', d.fase, qui, TESTI_CORREZIONI.fase)}${cellaTesto(r, 'attivita', d.attivita, qui, TESTI_CORREZIONI.attivita)}</div>${cellaTesto(r, 'lavorazione', d.lavorazione === 'N/D' ? '' : d.lavorazione, qui, TESTI_CORREZIONI.lavorazione, 'sal-lavorazioni')}`
+    : percorso(d)}</td>
       <td class="sal-tc-um">${e(r.um || '')}</td>
       <td class="sal-num sal-tc-dich" data-etichetta="${e(TESTI_CORREZIONI.colonne[7])}">${e(r.divisaDa ? '—' : `${numeroIt(r.quantitaDichiarata) || '—'}`)}</td>
       <td class="sal-tc-qta">${telEtichetta(TESTI_CORREZIONI.colonne[8], TESTI_CORREZIONI.dichiarataTel(r.divisaDa ? '' : numeroIt(r.quantitaDichiarata), r.um))}${cellaNumero(r, 'quantita', d.quantita, qui, TESTI_CORREZIONI.quantita)}</td>
@@ -198,7 +227,7 @@ const CAMPI_POSIZIONE = ['scala', 'piano', 'unita'];
 const CAMPI_AGGIUNTA = ['voce', 'um', 'quantita', 'prezzo', ...CAMPI_POSIZIONE, 'fase', 'attivita', 'lavorazione'];
 // Un campo dei moduli «Dividi» e «Aggiungi»: come gli altri campi dell'app (etichetta sopra, altezza 56).
 function campoModulo(nome, etichetta, { numero = false, obbligatorio = false, lista = '', valore = '' } = {}) {
-  const sp = TESTI_CORREZIONI.segnaposto[nome] || '';
+  const sp = CAMPI_POSIZIONE.includes(nome) ? '' : TESTI_CORREZIONI.segnaposto[nome] || '';
   return `<div class="campo sal-tc-campo"><label>${e(etichetta)}<input name="${nome}" type="text"${numero ? ' inputmode="decimal"' : ''}${lista ? ` list="${lista}"` : ''}${obbligatorio ? ' required' : ''}${sp ? ` placeholder="${e(sp)}"` : ''} value="${e(valore)}"></label></div>`;
 }
 const CAMPI_CODIFICA = ['fase', 'attivita', 'lavorazione'];
@@ -245,14 +274,15 @@ export function collegaCorrezioni(corpo, dati, {
   corpo.querySelectorAll('.sal-tc-dividi').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.chiave;
     const r = riga(k);
-    const tr = [...corpo.querySelectorAll('tr[data-dividi-per]')].find(x => x.dataset.dividiPer === k);
+    const tr = [...corpo.querySelectorAll('tr[data-dividi-per]')].find(x => x.dataset.dividiPer === (b.dataset.moduloPer || k));
     if (!tr || !r) return;
-    const q = r.daPagare && ok(r.daPagare.quantita) ? r.daPagare.quantita : 0;
-    const um = r.um || '';
-    const parte = (i, qq = '') => `<fieldset class="sal-tc-parte" data-parte="${i}"><legend>${e(TESTI_CORREZIONI.parte(i))}</legend>
-      ${campoModulo('quantita', TESTI_CORREZIONI.quantita, { numero: true, valore: qq })}${CAMPI_POSIZIONE.map(c => campoModulo(c, TESTI_CORREZIONI[c])).join('')}</fieldset>`;
+    // La quantità della riga: quella che le parti devono fare. Una riga già divisa (`divisione_non_torna`) si apre con le sue parti salvate.
+    const q = r.daPagare && ok(r.daPagare.quantita) ? r.daPagare.quantita : (ok(r.quantitaDichiarata) ? r.quantitaDichiarata : 0);
+    const salvate = dati.righe.filter(x => x.divisaDa === k).sort((x, y) => x.parte - y.parte);
+    const parte = (i, qq = '', x = null) => `<fieldset class="sal-tc-parte" data-parte="${i}"><legend>${e(TESTI_CORREZIONI.parte(i))}</legend>
+      ${campoModulo('quantita', TESTI_CORREZIONI.quantita, { numero: true, valore: qq })}${CAMPI_POSIZIONE.map(c => campoModulo(c, TESTI_CORREZIONI[c], { valore: x ? vistaCodice(c, x.daPagare && x.daPagare[c] !== undefined ? x.daPagare[c] : x[c]) : '' })).join('')}</fieldset>`;
     tr.hidden = false;
-    tr.firstElementChild.innerHTML = `<form class="sal-tc-modulo-dividi">${parte(1, numeroIt(q))}${parte(2)}
+    tr.firstElementChild.innerHTML = `<form class="sal-tc-modulo-dividi">${salvate.length >= 2 ? salvate.map((x, i) => parte(i + 1, numeroIt(x.daPagare && x.daPagare.quantita), x)).join('') : `${parte(1, numeroIt(q))}${parte(2)}`}
       <p class="sal-tc-somma" id="sal-tc-somma" role="status"></p>
       <div class="gruppo-pulsanti"><button type="button" class="btn btn-secondario sal-tc-altra">${e(TESTI_CORREZIONI.altraParte)}</button>
       <button type="submit" class="btn btn-primario">${e(TESTI_CORREZIONI.salvaDivisione)}</button>
@@ -272,13 +302,11 @@ export function collegaCorrezioni(corpo, dati, {
       const parti = leggiParti();
       const somma = Math.round(parti.reduce((t, p) => t + (p.quantita || 0), 0) * 1000) / 1000;
       const scarto = Math.round((q - somma) * 1000) / 1000;
+      const conQuantita = parti.filter(p => p.quantita !== null && p.quantita > 0).length;
       const valide = parti.length >= 2 && parti.every(p => p.quantita !== null && p.quantita > 0);
       const torna = valide && Math.abs(scarto) < 0.0005;
       const riga = f.querySelector('#sal-tc-somma');
-      riga.textContent = !valide ? TESTI_CORREZIONI.sommaServe
-        : torna ? TESTI_CORREZIONI.sommaTorna(numeroIt(somma), numeroIt(q), um)
-          : scarto > 0 ? TESTI_CORREZIONI.sommaManca(numeroIt(somma), numeroIt(q), um, numeroIt(scarto))
-            : TESTI_CORREZIONI.sommaAvanza(numeroIt(somma), numeroIt(q), um, numeroIt(-scarto));
+      riga.textContent = conQuantita < 2 ? TESTI_CORREZIONI.sommaServe : TESTI_CORREZIONI.somma(numeroIt(somma), numeroIt(q));
       riga.dataset.torna = torna ? 'si' : 'no';
       f.querySelector('[type=submit]').disabled = !torna;
       return torna;
@@ -295,7 +323,8 @@ export function collegaCorrezioni(corpo, dati, {
       ev.preventDefault();
       if (!aggiornaSomma()) return;
       f.querySelector('[type=submit]').disabled = true;
-      await manda('dividi', k, { parti: leggiParti() });
+      // Una riga già divisa: il server vuole prima «Ripristina» (annulla la divisione), poi la divisione nuova con le parti scritte qui.
+      await manda(salvate.length ? ['ripristina', 'dividi'] : 'dividi', k, { parti: leggiParti() });
     });
   }));
   const apri = corpo.querySelector('#sal-tc-aggiungi');

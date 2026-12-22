@@ -55,6 +55,7 @@ export function corrisponde(cartelle, modello) {
   return modello.every((m, i) => m === '*' || m === cartelle[i].toLowerCase());
 }
 
+const permessoNegato = e => Boolean(e) && (e.code === 'EACCES' || e.code === 'EPERM');
 const confronto = p => (process.platform === 'win32' ? p.toLowerCase() : p);
 
 // Tutto il percorso: restituisce { byte, nome, mime, tipoFile } o lancia un
@@ -75,11 +76,16 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
   // Risoluzione sul disco: il percorso vero (collegamenti seguiti) deve
   // essere identico a quello scritto. Un collegamento, anche verso un'altra
   // cartella ammessa, si rifiuta.
+  // L'account del servizio legge solo le cartelle ammesse (le SL), non quelle sopra:
+  // sulla radice e sulle cartelle di passaggio Windows gli risponde «permesso negato»
+  // (misurato il 22/12/2026, collaudo «P1»). Per la radice vale allora l'indirizzo
+  // della configurazione, che non arriva dalla richiesta; ogni altro errore ferma.
   let radiceVera;
   try {
     radiceVera = await fs.realpath(radice);
-  } catch {
-    throw new Rifiuto(503, 'radice_non_raggiungibile');
+  } catch (e) {
+    if (!permessoNegato(e)) throw new Rifiuto(503, 'radice_non_raggiungibile');
+    radiceVera = path.resolve(radice);
   }
   const atteso = path.join(radiceVera, ...segmenti);
   let vero;
@@ -87,7 +93,7 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
     vero = await fs.realpath(atteso);
   } catch (e) {
     if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
-    if (e && (e.code === 'EACCES' || e.code === 'EPERM')) throw new Rifiuto(403, 'accesso_negato');
+    if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
     throw new Rifiuto(502, 'errore_lettura');
   }
   if (confronto(vero) !== confronto(atteso)) throw new Rifiuto(403, 'collegamento_fuori');
@@ -95,15 +101,20 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
   // giunzione, nemmeno uno che il confronto precedente non vede (su una condivisione
   // di rete le giunzioni create sul server possono non vedersi: da riscontrare sul
   // sistema vero, README «Cosa non è provato»).
+  // Le cartelle di passaggio, sopra quella ammessa, possono essere negate all'account:
+  // lì non si vede niente e si prosegue (il confronto qui sopra resta). La cartella
+  // ammessa e il file devono invece vedersi: se sono negati, si rifiuta.
   let cammino = radiceVera;
-  for (const segmento of segmenti) {
+  for (const [i, segmento] of segmenti.entries()) {
     cammino = path.join(cammino, segmento);
+    const diPassaggio = i < segmenti.length - 2;
     let l;
     try {
       l = await fs.lstat(cammino);
     } catch (e) {
       if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
-      if (e && (e.code === 'EACCES' || e.code === 'EPERM')) throw new Rifiuto(403, 'accesso_negato');
+      if (permessoNegato(e) && diPassaggio) continue;
+      if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
       throw new Rifiuto(502, 'errore_lettura');
     }
     if (l.isSymbolicLink()) throw new Rifiuto(403, 'collegamento_fuori');
@@ -121,7 +132,7 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
   try {
     byte = await fs.readFile(vero);
   } catch (e) {
-    if (e && (e.code === 'EACCES' || e.code === 'EPERM')) throw new Rifiuto(403, 'accesso_negato');
+    if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
     throw new Rifiuto(502, 'errore_lettura');
   }
   if (byte.length > MASSIMO_BYTE) throw new Rifiuto(413, 'file_troppo_grande');

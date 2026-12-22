@@ -117,6 +117,9 @@ const STATI_FATTURA = {
   'Autorizzata, non ancora pagata': { classe: 'sf-stato-autorizzata', segno: 'mezzo' },
   'Da pagare': { classe: 'sf-stato-da-pagare', segno: 'cerchio' },
   Scaduta: { classe: 'sf-stato-scaduta', segno: 'triangolo' },
+  // Il valore che le Fatture porteranno per le scadute senza il dato dell'autorizzazione (Francesco, 20/12/2026):
+  // se arriva, la pillola è già quella di «Scaduta». Il menù del filtro non cambia finché non arriva (Designer, 20/12).
+  'Scaduta, da decidere': { classe: 'sf-stato-scaduta', segno: 'triangolo' },
   'Scaduta, autorizzata': { classe: 'sf-stato-scaduta-autorizzata', segno: 'triangoloMezzo' },
   'Chiedere a Contabilità': { classe: 'sf-stato-chiedere', segno: '' },
 };

@@ -182,7 +182,7 @@ module.exports = {
             // Dalla 0.65.0 una colonna sola, larga 704 px, centrata.
             const home = document.querySelector('.home-aree');
             const due = false;
-            const col = home.getBoundingClientRect();
+            const col = home.querySelector('.area-scheda:not([hidden])').getBoundingClientRect(); // dalla 0.77.0 il contenitore è a due colonne: si misura la scheda
             const fuori = col;
             const destra = col;
             const vista = document.querySelector('#vista').getBoundingClientRect();

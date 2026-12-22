@@ -24,7 +24,7 @@
 //     senza idBolla o senza progressivo non contano; si mescolano righe dello
 //     storico (`idClient`, `commessa`) e invii della coda (`id`, `cantiere`);
 //  5  Coda invii, telefono a 390, cinque bolle confermate: l'originale corretta
-//     non ha «Correggi» e dice «Già corretta: la sostituisce la n. 802.»
+//     non ha «Correggi» e dice «Già corretta: rimandata su MNG.» (0.72.2, Designer 20/12/2026)
 //     (frase corta del Designer); la correzione, le due pagine di un'altra bolla e una bolla
 //     qualsiasi hanno «Correggi» (4 pulsanti);
 //  6  0 errori in console.
@@ -224,8 +224,8 @@ module.exports = {
       }), BOLLE.map(b => b.id));
       registro.controlla('4 «Correggi»: la correzione, le due pagine dell’altra bolla, quella di BRU; non l’originale',
         coda.correggi.length === 4 && !coda.correggi.includes(id(1)) && [id(2), id(3), id(4), id(5)].every(x => coda.correggi.includes(x)), coda.correggi.join(' '));
-      registro.controlla('una riga «Già corretta: la sostituisce la n. 802.» (frase corta: cantiere e fase stanno nella riga della n. 802)',
-        coda.gia.length === 1 && coda.gia[0] === 'Già corretta: la sostituisce la n.\u00a0802.', coda.gia.join(' | '));
+      registro.controlla('una riga «Già corretta: rimandata su MNG.» (frase corta, senza il numero di progressivo: dice dove è andata)',
+        coda.gia.length === 1 && coda.gia[0] === 'Già corretta: rimandata su MNG.', coda.gia.join(' | '));
       registro.controllaConsole(c.errori);
     } finally {
       await c.contesto.close().catch(() => {});

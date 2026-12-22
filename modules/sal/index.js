@@ -168,11 +168,11 @@ const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave
 
 export function pillolaStato(c) {
   const s = statoInParole(c);
-  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}" data-stato-app="${e(s.id)}">${e(s.testo)}</span>`];
+  const p = [`<span class="sal-pillola sal-c-${s.colore}" data-stato="${e(c.stato)}" data-stato-app="${e(s.id)}">${s.segno ? `<span aria-hidden="true">${s.segno} </span>` : ""}${e(s.testo)}</span>`];
   if (c.girato && c.girati && c.girati.length) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="girato">Girato${c.girati.length > 1 ? ` a ${c.girati.length}` : ''}</span>`);
   // «Approvato» lo dice già lo stato: niente pillola «Validato» accanto (0.65.0).
   if (!c.validato && c.validate > 0) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="parziale">${c.validate} di ${c.totale} validate</span>`);
-  if (c.richiesta && c.richiesta.stato) p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="richiesta">${c.richiesta.tipo === 'DecisioneSospeso' ? 'Decisione' : 'Bozza'}: ${e((PILLOLA_RICHIESTA[c.richiesta.tipo === 'DecisioneSospeso' ? 'DecisioneSospeso' : 'PreparaBozza'][c.richiesta.stato]) || c.richiesta.stato.toLowerCase())}</span>`);
+  if (c.richiesta && c.richiesta.stato && c.stato !== 'Emesso') p.push(`<span class="sal-pillola sal-c-neutro" data-pillola="richiesta">${c.richiesta.tipo === 'DecisioneSospeso' ? 'Decisione' : 'Bozza'}: ${e((PILLOLA_RICHIESTA[c.richiesta.tipo === 'DecisioneSospeso' ? 'DecisioneSospeso' : 'PreparaBozza'][c.richiesta.stato]) || c.richiesta.stato.toLowerCase())}</span>`);
   return `<span class="sal-pillole">${p.join('')}</span>`;
 }
 // Il resoconto di un Sospeso per intero, con gli a capo; l'elenco «Cosa non

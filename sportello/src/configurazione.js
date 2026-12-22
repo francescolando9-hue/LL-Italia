@@ -29,7 +29,9 @@ function leggiChiave(cartellaSegreti, nomeFile, etichetta) {
 
 // Legge e controlla. Lancia un errore con la frase del caso: lo sportello non
 // parte con una configurazione dubbia.
-export function leggiConfigurazione(indirizzo) {
+// `senzaChiavi` serve alla sola prova di vista (strumenti/prova-vista.mjs), che si fa
+// prima che le chiavi esistano: il programma non lo passa mai.
+export function leggiConfigurazione(indirizzo, { senzaChiavi = false } = {}) {
   let grezzo;
   try {
     grezzo = JSON.parse(fs.readFileSync(indirizzo, 'utf8'));
@@ -60,8 +62,8 @@ export function leggiConfigurazione(indirizzo) {
   } catch {
     throw new Error('la cartella del file di fermo non è leggibile');
   }
-  const chiaveSigillo = leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.sigillo, 'sigillo');
-  const chiaveAscolta = leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.ascolta, 'ascolta');
+  const chiaveSigillo = senzaChiavi ? null : leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.sigillo, 'sigillo');
+  const chiaveAscolta = senzaChiavi ? null : leggiChiave(c.cartellaChiavi, NOMI_CHIAVI.ascolta, 'ascolta');
   return {
     spazioRelay: c.spazioRelay,
     connessione: c.connessione,

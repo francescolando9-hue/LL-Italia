@@ -426,7 +426,12 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
    e al passo 4, «dopo Invia», a 1536 e a 360. */
 .sal-titolo-pagina { margin: 0 0 12px; font-size: 22px; font-weight: 600; line-height: 1.3; }
 .sal-schede { margin: 0 0 12px; }
-.sal-sotto-schede { margin: 0 0 16px; }
+.sal-sotto-schede { margin: 16px 0 16px; }
+/* Secondo livello dello Storico (Designer, 19/12/2026, n. 77): un solo pieno blu per pagina.
+   La voce scelta ha il fondo app-tenue e il testo app-bordo-azione semibold, come la voce aperta
+   della barra laterale; le altre senza fondo, alte 56. */
+.segmenti.sal-sotto-schede { background: transparent; padding: 0; gap: 8px; }
+.segmenti.sal-sotto-schede > a[aria-current="page"] { background: var(--app-tenue); color: var(--app-bordo-azione); font-weight: 600; }
 .sal-pad-testa { margin: 0; padding: 16px 20px; border-bottom: 1px solid var(--app-bordo-scheda); }
 .sal-scheda .sal-pad-testa.sal-blocco-titolo { margin: 0; }
 /* Testa di una sezione: titolo a sinistra (col numero in app-testo-2), filtri a destra. */
@@ -504,6 +509,13 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-totale-sotto { padding-bottom: 4px; }
 .sal-pagina-testa .sal-avviso { margin: 0 0 12px; }
 .sal-avviso-segno { margin-right: 4px; }
+/* n. 76 (Designer, 20/12/2026): la riga grigia sopra «Da pagare» e «Per l'ufficio» chiuso, ▸ a destra, zona da toccare di 56. */
+.sal-chiede-paghi { margin: 8px 0 0; font-size: 15px; color: var(--app-testo-2); }
+.sal-per-ufficio { margin: 8px 0 0; }
+.sal-per-ufficio > summary { min-height: 56px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 600; color: var(--app-testo-2); }
+.sal-per-ufficio > summary::-webkit-details-marker { display: none; }
+.sal-per-ufficio > summary::after { content: "▸"; margin-left: 8px; }
+.sal-per-ufficio[open] > summary::after { content: "▾"; }
 .sal-inviato { margin: 12px 0 0; font-weight: 600; }
 /* Le righe del fornitore: una riga per voce, si apre qui. */
 .sal-rt-testa, .sal-rt-sommario { display: grid; grid-template-columns: 44px 150px minmax(0, 1fr) 110px minmax(150px, 220px) 20px; gap: 12px; align-items: center; }
@@ -632,7 +644,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-largo { margin-top: 16px; }
 .sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden], #sal-tc-aggiungi[hidden] { display: none !important; }
 .sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
-.sal-tc-azioni .btn { width: auto; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.sal-tc-azioni .btn { width: auto; min-height: 56px; padding: 4px 16px; font-size: 14px; }
 .sal-tc-modulo td { background: var(--app-tenue); }
 /* Moduli «Dividi» e «Aggiungi»: campi come gli altri dell'app (etichetta sopra, altezza 56; Designer, 18/12/2026). */
 .sal-tc-modulo-aggiungi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 16px 0; }
@@ -642,12 +654,12 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-campo label { display: grid; gap: 8px; margin: 0; }
 .sal-tc-parte { display: grid; grid-template-columns: minmax(160px, 220px) repeat(3, minmax(96px, 160px)); gap: 16px; border: 0; margin: 0; padding: 0; }
 .sal-tc-parte legend { grid-column: 1 / -1; font-weight: 600; padding: 0; margin-bottom: 8px; }
-.sal-tc-somma { margin: 0; font-weight: 600; }
+.sal-tc-somma { margin: 0; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 @media (min-width: 768px) {
   .sal-tc-modulo-dividi .gruppo-pulsanti, .sal-tc-modulo-aggiungi .gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
   .sal-tc-modulo-dividi .gruppo-pulsanti .btn, .sal-tc-modulo-aggiungi .gruppo-pulsanti .btn { width: auto; padding-left: 24px; padding-right: 24px; }
 }
-.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); }
+.sal-tc-somma[data-torna="no"] { color: var(--app-attesa-testo); background: var(--app-attesa-fondo); padding: 8px 12px; border-radius: 8px; }
 .sal-cella::placeholder, .sal-tc-campo input::placeholder { color: var(--app-testo-2); opacity: 1; }
 .sal-tc-etichetta-tel { display: none; }
 .sal-tc-salvata { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--app-ok); }
@@ -682,3 +694,37 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
   .sal-tc-parte { grid-template-columns: 1fr; }
   .sal-tc td.sal-codice { width: auto; min-width: 0; }
 }
+
+/* Tabella Centrata Rule (0.72.1; decisione di Francesco del 19/12/2026, master DESIGN.md): nelle tabelle del SAL intestazione e dati
+   stanno centrati nella colonna, numeri e testi compresi. Le cifre restano tabulari. Al telefono le tabelle sono schede: non cambiano. */
+.sal-df-tabella th, .sal-df-tabella td, .sal-df-tabella .sal-num, .sal-df-tabella .sal-df-comando { text-align: center; }
+.sal-df-tabella .sal-df-passo { justify-content: center; }
+.sal-df-tabella .sal-num b { font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+  .sal-tc th, .sal-tc td, .sal-tc th.sal-codice, .sal-tc .sal-num, .sal-tc .sal-cella, .sal-tc .sal-cella-num { text-align: center; }
+  .sal-nostro th, .sal-nostro td, .sal-nostro th.sal-num, .sal-nostro th.sal-codice, .sal-nostro td.sal-num, .sal-nostro td.sal-codice { text-align: center; }
+  .sal-nostro td.sal-nostro-lav > span { text-align: center; }
+  /* 0.72.1, Designer 20/12/2026: «N.» ha una colonna larga abbastanza da vederlo centrato; «Fase › Attività › Lavorazione» (sola lettura) è un valore solo, centrato, a capo sui separatori. */
+  .sal-tc th:first-child, .sal-tc td:first-child { min-width: 56px; }
+  .sal-tc td.sal-tc-voce { text-align: center; }
+  .sal-tc td.sal-tc-percorso { display: table-cell; min-width: 240px; text-align: center; }
+  .sal-tc-pezzo { display: inline-block; }
+  .sal-tc td, .sal-nostro td { font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 1024px) {
+  .sal-rt-testa > span, .sal-rt-testa > span.sal-num, .sal-rt-sommario .sal-rt-importo { text-align: center; }
+}
+
+/* Bozza ferma o da rifare (0.72.1): la frase del giro, primo avviso della fascia, sotto «3 Bozza». */
+.sal-avviso-bozza { font-weight: 600; }
+.sal-avviso-bozza .sal-avviso-segno { display: inline-block; width: 18px; text-align: center; }
+.sal-riga-chiesta { outline: 2px solid var(--app-azione); outline-offset: -2px; }
+
+/* --- Ritocchi della terza prova (Designer, 19/12/2026) -------------------------------- */
+/* n. 79: il testo della barra in fondo, 15 px (mai sotto) in app-testo, non grigio. */
+.sal-barra .sal-sec, .sal-barra .sal-df-attesa, .sal-barra-sinistra > span { font-size: 15px; color: var(--app-testo); }
+/* n. 80: «Documenti del SAL» chiuso al telefono, come «Il nostro SAL». */
+details.sal-scheda#sal-documenti > summary { cursor: pointer; list-style: none; min-height: 56px; display: flex; align-items: center; }
+details.sal-scheda#sal-documenti > summary::-webkit-details-marker { display: none; }
+details.sal-scheda#sal-documenti > summary::after { content: "▸"; margin-left: 8px; color: var(--app-testo-2); }
+details.sal-scheda#sal-documenti[open] > summary::after { content: "▾"; }
