@@ -118,6 +118,18 @@ const esitoCodifica = (c, sc) => (c.fase && (speseGenerali(c) || (sc.generali ||
 const uguali = (a, b) => completa(a) && completa(b) && a.commessa === b.commessa && a.fase === b.fase && a.attivita === b.attivita && a.lavorazione === b.lavorazione;
 const codificaDi = e => ({ commessa: e.Commessa || '', fase: e.Fase || '', attivita: e.Attivita || '', lavorazione: (e.Lavorazione || '').trim() });
 
+// Gli eventi che contano per le fatture del giro: quelli del giro e, prima, l'ULTIMA autorizzazione
+// registrata in un giro di prima per ciascuna fattura (archivio.quadro, insieme «precedente»). Una
+// fattura autorizzata o non autorizzata e registrata non torna «da fare» nel giro dopo; rinviata sì
+// (il giro dopo la ripropone). Responsabile App, 21/12/2026 ~17:25 (B2, punto 4): «come
+// VistaDaPagare», nessuna rotta, colonna o vista nuova, nessuna scrittura.
+export function eventiDelGiro(q) {
+  const ultima = new Map();
+  for (const e of q.precedenti || []) ultima.set(e.Chiave, e);
+  const prima = [...ultima.values()].filter(e => e.Decisione !== 'Rinviata').map(e => ({ ...e, DaGiroPrima: true }));
+  return [...prima, ...(q.decisioni || [])];
+}
+
 // Lo stato di una fattura nel giro, dagli eventi dell'app (in ordine di tempo).
 //   decisione      l'ultima autorizzazione valida (non rifiutata dal giro), o null
 //   codifica       per riga (0 = tutta) l'ultima codifica valida
@@ -201,6 +213,7 @@ const vistaEvento = e => ({
   quando: e.Quando, persona: testo(e.Persona, 120), tipo: e.Tipo, numeroLinea: e.NumeroLinea, decisione: e.Decisione || '', motivo: testo(e.Motivo, MOTIVO_MAX),
   nota: testo(e.Nota, NOTA_MAX), commessa: e.Commessa || '', fase: e.Fase || '', attivita: e.Attivita || '', lavorazione: (e.Lavorazione || '').trim(),
   origine: e.Origine || '', recepimento: e.Recepimento, motivoRifiuto: testo(e.MotivoRifiuto, 400),
+  giroPrima: Boolean(e.DaGiroPrima),
 });
 
 export function numeriDelGiro(fatture) {
@@ -286,7 +299,7 @@ export function creaGiroFatture({
     try {
       if (c.giro) {
         const q = await archivio.quadro();
-        const fatture = q.coda.map(f => vistaFattura(f, q.decisioni, q.righePerFattura[f.Chiave] || 0));
+        const fatture = q.coda.map(f => vistaFattura(f, eventiDelGiro(q), q.righePerFattura[f.Chiave] || 0));
         fuori.giro = { aperto: Boolean(q.giro && !q.giro.ChiusoIl), id: q.giro ? q.giro.IdGiro : null, daFare: q.giro && !q.giro.ChiusoIl ? numeriDelGiro(fatture).daFare : 0 };
       }
       if (c.pagare) fuori.daPagare = (await archivio.daPagare()).righe.length;
@@ -310,7 +323,7 @@ export function creaGiroFatture({
     } catch (e) {
       return guasto(e, log, 'giro');
     }
-    const fatture = q.coda.map(f => vistaFattura(f, q.decisioni, q.righePerFattura[f.Chiave] || 0));
+    const fatture = q.coda.map(f => vistaFattura(f, eventiDelGiro(q), q.righePerFattura[f.Chiave] || 0));
     log.accesso(`giro persona=${c.persona.id} giro=${q.giro ? q.giro.IdGiro : '-'} fatture=${fatture.length}`);
     return risposta(200, {
       esito: 'ok',
@@ -337,11 +350,11 @@ export function creaGiroFatture({
     const f = q.coda.find(x => x.Chiave === chiave);
     if (!f) return risposta(404, { esito: 'fattura_non_trovata' });
     const righe = q.righe.filter(r => r.Chiave === chiave);
-    const s = statoFattura(f, q.decisioni, righe.length);
+    const s = statoFattura(f, eventiDelGiro(q), righe.length);
     return risposta(200, {
       esito: 'ok',
       giro: vistaGiro(q.giro),
-      fattura: vistaFattura(f, q.decisioni, righe.length),
+      fattura: vistaFattura(f, eventiDelGiro(q), righe.length),
       righe: righe.map(r => ({
         numeroLinea: r.NumeroLinea,
         descrizione: testo(r.Descrizione, 1000),
@@ -353,7 +366,7 @@ export function creaGiroFatture({
         colore: r.Colore || '',
         motivo: testo(r.Motivo, 400),
       })),
-      storia: q.decisioni.filter(e => e.Chiave === chiave).map(vistaEvento),
+      storia: eventiDelGiro(q).filter(e => e.Chiave === chiave).map(vistaEvento),
       autorizza: c.autorizza,
     });
   }
@@ -472,7 +485,7 @@ export function creaGiroFatture({
     if (v.rifiuto) return v.rifiuto;
     const comune = comuneDi(c, d, q.giro.IdGiro);
     const eventi = v.codifica.length ? eventiCodifica(p.idEvento, f, righe, v.codifica, comune) : [];
-    if (decisione === 'Autorizzata' && !copreTutte(f, q.decisioni, righe, eventi)) return risposta(409, { esito: 'codifica_incompleta' });
+    if (decisione === 'Autorizzata' && !copreTutte(f, eventiDelGiro(q), righe, eventi)) return risposta(409, { esito: 'codifica_incompleta' });
     if (decisione) {
       eventi.push({
         ...comune, IdEvento: idDerivato(p.idEvento, chiave, 'Autorizzazione'), Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione',
@@ -486,7 +499,7 @@ export function creaGiroFatture({
       return guasto(e, log, 'decidi scrittura');
     }
     log.accesso(`decidi persona=${c.persona.id} giro=${q.giro.IdGiro} eventi=${eventi.length} scritte=${scritte} decisione=${decisione || '-'}`);
-    const dopo = [...q.decisioni, ...eventi.map(e => ({ ...e, Quando: new Date(ora()).toISOString(), Recepimento: 'Nuova' }))];
+    const dopo = [...eventiDelGiro(q), ...eventi.map(e => ({ ...e, Quando: new Date(ora()).toISOString(), Recepimento: 'Nuova' }))];
     return risposta(200, { esito: 'ok', scritte, gia: scritte === 0, fattura: vistaFattura(f, dopo, righe.length) });
   }
 
@@ -519,7 +532,7 @@ export function creaGiroFatture({
       if (!f) { saltate.push({ chiave, motivo: 'fattura_non_trovata' }); continue; }
       if (!BLOCCHI_IN_BLOCCO.includes(f.Blocco)) { saltate.push({ chiave, motivo: 'blocco_non_ammesso' }); continue; }
       const righe = q.righe.filter(r => r.Chiave === chiave);
-      if (!statoFattura(f, q.decisioni, righe.length).daFare) { saltate.push({ chiave, motivo: 'gia_decisa' }); continue; }
+      if (!statoFattura(f, eventiDelGiro(q), righe.length).daFare) { saltate.push({ chiave, motivo: 'gia_decisa' }); continue; }
       const prop = righe.map(r => ({ numeroLinea: r.NumeroLinea, ...proposta(r) }));
       if (prop.length === 0 || !prop.every(x => codificaBuona(x, sc))) {
         saltate.push({ chiave, motivo: 'proposta_incompleta' });

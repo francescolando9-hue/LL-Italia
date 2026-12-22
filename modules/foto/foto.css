@@ -242,8 +242,8 @@
 .foto-frase-server { margin: 0 0 8px; font-size: 0.9375rem; }
 .foto-frase-server:empty { display: none; }
 
-/* «Per l'ufficio» chiuso, con ▸ e zona da toccare di 56 (Designer, 20/12/2026, PR 135). */
-.per-ufficio > summary { min-height: 56px; list-style: none; justify-content: space-between; }
+/* «Per l'ufficio» chiuso, ▸ accanto alle parole, zona da toccare di 56 su tutta la riga (Designer, 20/12/2026 e 21/12/2026). */
+.per-ufficio > summary { min-height: 56px; list-style: none; justify-content: flex-start; }
 .per-ufficio > summary::-webkit-details-marker { display: none; }
 .per-ufficio > summary::after { content: '▸'; margin-left: 8px; }
 .per-ufficio[open] > summary::after { content: '▾'; }

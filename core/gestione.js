@@ -489,7 +489,7 @@ export async function vistaGestione(el) {
       </div>
       <p class="tenue g-invito-se-scade">${h(FRASE_INVITO_SE_SCADE)}</p>
       <div class="gruppo-pulsanti g-comandi">
-        <button class="btn btn-secondario btn-riga g-copia-messaggio" type="button" data-copia-messaggio>Copia il messaggio</button>
+        <button class="btn btn-primario btn-riga g-copia-messaggio" type="button" data-copia-messaggio>Copia il messaggio</button>
         <button class="btn btn-secondario btn-riga" type="button" data-copia-invito>Copia il link</button>
         <button class="btn btn-secondario btn-riga" type="button" data-annulla-invito="${h(inv.id)}">Annulla l'invito</button>
       </div>

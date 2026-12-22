@@ -29,7 +29,7 @@
 //   - ChiudiGiro: una richiesta, una notifica a chi ha «Da pagare»; di nuovo: 409
 //     `richiesta_in_corso`; da chi codifica: 403; chiuso il giro, decidi: 409 `giro_chiuso`;
 //   - copia: chi ha solo «Da pagare» legge una fattura da pagare e non un'altra (404); senza
-//     collegamento: 404 `copia_assente`;
+//     collegamento: 404 `copia_assente`; una «Da pagare» mai passata da una coda si legge lo stesso;
 //   - guasti: tabella che non c'è → conta ok senza tabelle, giro 502 `tabella_non_trovata`;
 //     permesso negato → `lettura_negata` / `scrittura_negata`;
 //   - le colonne dell'archivio sono quelle del file SQL; l'archivio vero fa UNA interrogazione
@@ -424,6 +424,34 @@ test('un evento rifiutato dal giro delle Fatture', async () => {
   assert.equal(sc.corpo.storia[0].recepimento, 'Rifiutata');
 });
 
+// B2 punto 4 (Responsabile App, 21/12/2026 ~17:25). Previsione scritta prima: «da fare» da 51 a 49.
+// Nel giro 6, di prima: k[0] Autorizzata registrata e k[1] NonAutorizzata registrata escono;
+// k[2] Rinviata registrata, k[3] Autorizzata ancora Nuova, k[4] Autorizzata poi Rinviata (registrate) restano.
+test('una fattura decisa e registrata in un giro di prima non torna «da fare»', async () => {
+  const dati = giroInventato();
+  const k = dati.coda.filter(c => c.Blocco !== 'AAutomatica').slice(0, 5).map(c => c.Chiave);
+  let n = 0;
+  const ev = (chiave, Decisione, Recepimento, ore) => ({
+    IdEvento: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, IdGiro: 6, Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null,
+    Attivita: null, Lavorazione: null, Importo: null, Origine: null, Decisione, Motivo: Decisione === 'NonAutorizzata' ? 'Doppia' : null,
+    Nota: Decisione === 'Rinviata' ? 'Dopo' : null, Persona: 'Persona Autorizza', IdPersona: 'persona-autorizza', Quando: `2026-12-10T0${ore}:00:00.000Z`,
+    Dispositivo: 'd', Recepimento, RecepitaIl: Recepimento === 'Registrata' ? `2026-12-10T0${ore}:30:00.000Z` : null, MotivoRifiuto: null,
+  });
+  dati.decisioni.push(ev(k[0], 'Autorizzata', 'Registrata', 1), ev(k[1], 'NonAutorizzata', 'Registrata', 1), ev(k[2], 'Rinviata', 'Registrata', 1),
+    ev(k[3], 'Autorizzata', 'Nuova', 1), ev(k[4], 'Autorizzata', 'Registrata', 1), ev(k[4], 'Rinviata', 'Registrata', 2));
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const g = await a.chiedi(a.FR, 'giro');
+  assert.equal(g.stato, 200, JSON.stringify(g.corpo));
+  assert.equal(g.corpo.numeri.daFare, 49);
+  const di = ch => g.corpo.fatture.find(f => f.chiave === ch);
+  assert.deepEqual([di(k[0]).daFare, di(k[0]).decisione, di(k[0]).registrazione], [false, 'Autorizzata', 'registrata']);
+  assert.deepEqual([di(k[1]).daFare, di(k[1]).decisione], [false, 'NonAutorizzata']);
+  assert.deepEqual([k[2], k[3], k[4]].map(ch => di(ch).daFare), [true, true, true]);
+  const sc = await a.chiedi(a.FR, 'scheda', { chiave: k[0] });
+  assert.equal(sc.corpo.storia.length, 1);
+  assert.equal(sc.corpo.storia[0].giroPrima, true);
+});
+
 test('richieste: chiusura del giro con la notifica, giro straordinario', async () => {
   const a = await ambiente();
   assert.equal((await a.chiedi(a.CO, 'richiedi', { idRichiesta: uuid(), tipo: 'ChiudiGiro' })).corpo.esito, 'non_autorizza');
@@ -459,6 +487,38 @@ test('copia della fattura: chi può leggerla', async () => {
   assert.equal((await a.chiedi(a.FR, 'copia', { chiave: altra.Chiave })).stato, 200);
   const senza = DATI.coda.find(c => !c.CopiaLeggibile);
   assert.equal((await a.chiedi(a.FR, 'copia', { chiave: senza.Chiave })).corpo.esito, 'copia_assente');
+});
+
+// 22/12/2026: «Da pagare» comprende le autorizzate nel registro delle Fatture (Francesco: «Dovrebbero
+// solo essere da codificare o da pagare»), che non sono mai passate da una coda.
+test('copia di una «Da pagare» mai passata da una coda', async () => {
+  const modello = DATI.coda.find(c => c.CopiaLeggibile);
+  const riga = (Chiave, CopiaLeggibile) => ({
+    Chiave, Societa: modello.Societa, Fornitore: 'Fornitore inventato', Numero: 'R-1', DataFattura: modello.DataFattura, Scadenza: modello.Scadenza, Totale: 100,
+    Protocollo: null, RegistrataMatrix: true, CopiaLeggibile, AutorizzataIl: null, IdGiro: null, Commesse: null,
+  });
+  const conCopia = `${modello.Chiave}R1`;
+  const senzaCopia = `${modello.Chiave}R2`;
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, soloRegistro: [riga(conCopia, modello.CopiaLeggibile), riga(senzaCopia, null)] }) });
+  const elenco = await a.chiedi(a.RB, 'da-pagare', {});
+  assert.equal(elenco.corpo.righe.find(r => r.chiave === conCopia).copia, true, JSON.stringify(elenco.corpo));
+  assert.deepEqual([elenco.corpo.righe.find(r => r.chiave === conCopia).autorizzataIl, elenco.corpo.righe.find(r => r.chiave === senzaCopia).copia], [null, false]);
+  const si = await a.chiedi(a.RB, 'copia', { chiave: conCopia });
+  assert.deepEqual([si.stato, si.tipo], [200, 'application/pdf'], JSON.stringify(si.corpo));
+  assert.equal((await a.chiedi(a.RB, 'copia', { chiave: senzaCopia })).corpo.esito, 'copia_assente');
+  assert.equal((await a.chiedi(a.RB, 'copia', { chiave: `${modello.Chiave}R3` })).corpo.esito, 'fattura_non_trovata');
+});
+
+test('copiaDi dell\'archivio vero: prima la coda, poi «Da pagare»', async () => {
+  const con = righe => creaArchivioGiroFatture({ interroga: async () => ({ righe }) }).copiaDi(chiaveDi(0));
+  const coda = { Insieme: 'coda', IdGiro: 7, CopiaLeggibile: 'dalla-coda' };
+  const pagare = { Insieme: 'pagare', Chiave: chiaveDi(0), CopiaLeggibile: 'dalla-vista' };
+  assert.equal(await con([]), null);
+  assert.deepEqual(await con([coda]), { idGiro: 7, collegamento: 'dalla-coda', daPagare: false });
+  assert.deepEqual(await con([coda, pagare]), { idGiro: 7, collegamento: 'dalla-coda', daPagare: true });
+  assert.deepEqual(await con([{ ...coda, CopiaLeggibile: null }, pagare]), { idGiro: 7, collegamento: 'dalla-vista', daPagare: true });
+  assert.deepEqual(await con([pagare]), { idGiro: null, collegamento: 'dalla-vista', daPagare: true });
+  assert.deepEqual(await con([{ ...pagare, CopiaLeggibile: null }]), { idGiro: null, collegamento: '', daPagare: true });
 });
 
 test('guasti del database', async () => {
@@ -578,6 +638,7 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
           { Insieme: 'giro', IdGiro: 7, Tipo: 'Straordinario', ApertoIl: new Date('2026-12-17T13:00:00Z'), AggiornatoIl: new Date('2026-12-17T13:30:00Z'), ChiusoIl: null, EsitoChiusura: null },
           { Insieme: 'coda', ...DATI.coda[0], DataFattura: new Date(`${DATI.coda[0].DataFattura}T00:00:00Z`), ArrivoIl: new Date(DATI.coda[0].ArrivoIl), RegistrataMatrix: 1 },
           { Insieme: 'conteggio', Chiave: DATI.coda[0].Chiave, Righe: 1 },
+          { Insieme: 'precedente', IdEvento: '0000000A-0000-4000-8000-000000000001', IdGiro: 6, Chiave: DATI.coda[0].Chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Recepimento: 'Registrata', Quando: new Date('2026-12-10T09:00:00Z') },
         ],
       };
     }
@@ -592,6 +653,11 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
   assert.equal(q.coda[0].DataFattura, DATI.coda[0].DataFattura);
   assert.equal(q.coda[0].RegistrataMatrix, true);
   assert.equal(q.righePerFattura[DATI.coda[0].Chiave], 1);
+  // B2 punto 4: le autorizzazioni registrate dei giri di prima, nella stessa interrogazione, in sola lettura.
+  assert.equal(q.precedenti.length, 1);
+  assert.equal(q.precedenti[0].IdEvento, '0000000a-0000-4000-8000-000000000001');
+  assert.ok(chiamate[0].testo.includes("WHERE IdGiro <> @G AND Tipo = N'Autorizzazione' AND Recepimento = N'Registrata' AND Chiave IN (SELECT Chiave FROM fatture.VistaCoda"), chiamate[0].testo);
+  assert.ok(!/\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/.test(chiamate[0].testo));
   assert.deepEqual(chiamate[0].parametri.IdGiro, { tipo: 'Int', valore: null });
   const eventi = Array.from({ length: 150 }, (_, n) => ({
     IdEvento: crypto.randomUUID(), IdGiro: 7, Chiave: chiaveDi(n % 60), NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null, Attivita: null,
