@@ -110,7 +110,19 @@ async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => o
   const copie = creaLettoreCopie({ sito: SITO, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) });
   const registro = [];
   const giro = creaGiroFatture({ identita, archivio, copie, notifiche, token: TOKEN, ora: () => orologio });
-  const chiedi = (dev, azione, parametri) => giro.gestisci(richiesta(dev, azione, parametri), { registra: (p, e) => registro.push(`${p}: ${e && e.message}`) });
+  const manda = (dev, azione, parametri) => giro.gestisci(richiesta(dev, azione, parametri), { registra: (p, e) => registro.push(`${p}: ${e && e.message}`) });
+  // Come fa l'app: con un'autorizzazione e col blocco viaggia la codifica vista a video, letta adesso dal giro. Chi
+  // prova una codifica vista prima, o mancante, la passa da sé (`vista`, `fatture`) o usa `manda`.
+  const chiedi = async (dev, azione, parametri = {}) => {
+    const blocco = azione === 'blocco' && Array.isArray(parametri.chiavi);
+    const aut = azione === 'decidi' && parametri.decisione === 'Autorizzata' && parametri.vista === undefined;
+    if (!blocco && !aut) return manda(dev, azione, parametri);
+    const fatture = (await manda(dev, 'giro')).corpo.fatture || [];
+    const codificaDi = k => (fatture.find(f => f.chiave === k) || { codifica: [] }).codifica;
+    if (aut) return manda(dev, azione, { ...parametri, vista: codificaDi(parametri.chiave) });
+    const { chiavi, ...altri } = parametri;
+    return manda(dev, azione, { ...altri, fatture: chiavi.map(k => ({ chiave: k, codifica: codificaDi(k) })) });
+  };
   const registra = async (dev, persona) => {
     const c = await accesso.gestisci(richiesta(dev, 'chiedi', { nome: `PC ${dev.id}`, tipo: 'pc', idDispositivo: `disp-${dev.id}-0001` }));
     assert.equal(c.corpo.esito, 'in_attesa', JSON.stringify(c.corpo));
@@ -123,7 +135,7 @@ async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => o
   const RB = nuovoDispositivo('RB'); await registra(RB, 'persona-contabilita');
   const AL = nuovoDispositivo('AL'); await registra(AL, 'persona-altra');
   const NR = nuovoDispositivo('NR');
-  return { chiedi, archivio, avvisi, registro, AM, FR, CO, RB, AL, NR };
+  return { chiedi, manda, archivio, avvisi, registro, AM, FR, CO, RB, AL, NR };
 }
 
 const DATI = giroInventato();
@@ -344,17 +356,105 @@ test('righe senza la codifica decisa: gli stati reggono e non si autorizza né s
   assert.equal(a.archivio.stato.decisioni.length, 0);
 });
 
-// La fonte basta da sola: senza Matrix, fuori dai gruppi delle già codificate e senza la frase del motivo.
+// La fonte Registro basta da sola: senza Matrix, fuori dai gruppi delle già codificate e senza la frase del motivo.
 // PREVISIONE sul codice di prima: rosso (tornano da codificare).
-test('la fonte di una riga basta a dire già codificata', async () => {
+test('la fonte Registro di una riga basta a dire già codificata', async () => {
   const dati = giroInventato();
-  for (const i of [17, 23, 51]) Object.assign(dati.coda[i], { RegistrataMatrix: false, Blocco: 'ProposteUnivoche', MotivoBlocco: null });
+  for (const i of [17, 23]) Object.assign(dati.coda[i], { RegistrataMatrix: false, Blocco: 'ProposteUnivoche', MotivoBlocco: null });
   const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
   const g = await a.chiedi(a.FR, 'giro');
-  for (const i of [17, 23, 51]) {
+  for (const i of [17, 23]) {
     const f = g.corpo.fatture.find(x => x.chiave === chiaveDi(i));
     assert.deepEqual([f.stato, f.bloccata, f.codificaVisibile], ['da-autorizzare', true, true], String(i));
   }
+});
+
+// Revisione del 22/12/2026 (rilievo 1): il giro scrive `StoriaConsuntivo` anche per le proposte prese dalla storia del
+// fornitore. È una codifica già data solo nelle Eccezioni «aperta, fuori dal giro»; altrove è una proposta.
+// PREVISIONE sul codice di 441d97f: rosso (da autorizzare, e il blocco la autorizza senza codifica).
+test('una proposta dal consuntivo storico non è una codifica già data', async () => {
+  const dati = giroInventato();
+  const dalConsuntivo = i => { for (const r of dati.righe.filter(x => x.Chiave === chiaveDi(i))) r.FonteProposta = 'StoriaConsuntivo'; };
+  dalConsuntivo(2); // ProposteUnivoche, tre righe complete
+  dalConsuntivo(5); // APreautorizzata
+  Object.assign(dati.coda[51], { MotivoBlocco: 'Prezzo sopra la mediana su una riga' }); // Eccezione, ma non «aperta, fuori dal giro»
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const g = (await a.chiedi(a.FR, 'giro')).corpo;
+  const di = i => g.fatture.find(x => x.chiave === chiaveDi(i));
+  for (const i of [2, 5]) assert.deepEqual([di(i).stato, di(i).bloccata, di(i).codificaVisibile, di(i).propostaCompleta], ['da-codificare', false, false, true], String(i));
+  assert.deepEqual([di(51).stato, di(51).bloccata, di(51).codificaVisibile], ['da-codificare', false, false]);
+  const s2 = (await a.chiedi(a.FR, 'scheda', { chiave: chiaveDi(2) })).corpo;
+  assert.ok(s2.righe.every(r => r.decisa === false && r.proposta.fonte === 'StoriaConsuntivo'));
+  const aut = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi: [chiaveDi(2), chiaveDi(5)] });
+  assert.deepEqual([aut.corpo.fatte, aut.corpo.saltate.map(x => x.motivo)], [[], ['da_codificare', 'da_codificare']]);
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), decisione: 'Autorizzata' })).corpo.esito, 'codifica_incompleta');
+  const cod = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'codifica', chiavi: [chiaveDi(2), chiaveDi(5)] });
+  assert.deepEqual([cod.corpo.fatte.length, cod.corpo.saltate], [2, []]);
+  assert.ok(a.archivio.stato.decisioni.every(d => d.Tipo === 'Codifica'));
+  // Le Eccezioni «aperta, fuori dal giro» restano come prima.
+  const b = await ambiente();
+  const f51 = (await b.chiedi(b.FR, 'scheda', { chiave: chiaveDi(51) })).corpo;
+  assert.deepEqual([f51.fattura.stato, f51.fattura.bloccata, f51.fattura.codificaVisibile, f51.righe.every(r => r.decisa)], ['da-autorizzare', true, true, true]);
+});
+
+// Due guasti messi apposta dalla revisione che i collaudi non vedevano.
+test('già codificata: una riga decisa senza commessa non si vede; le preautorizzate bastano da sole', async () => {
+  const dati = giroInventato();
+  dati.righe.find(r => r.Chiave === chiaveDi(3) && r.NumeroLinea === 2).Commessa = null;
+  dati.coda[4].RegistrataMatrix = false;
+  for (const r of dati.righe.filter(x => x.Chiave === chiaveDi(4))) r.FonteProposta = null;
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ dati, ora: () => orologio }) });
+  const g = (await a.chiedi(a.FR, 'giro')).corpo;
+  const [f3, f4] = [3, 4].map(i => g.fatture.find(x => x.chiave === chiaveDi(i)));
+  assert.deepEqual([f3.stato, f3.codificaVisibile], ['da-autorizzare', false]);
+  assert.deepEqual([f4.stato, f4.bloccata, f4.codificaVisibile], ['da-autorizzare', true, false]);
+});
+
+// Revisione del 22/12/2026 (rilievo 3): la pagina aperta prima del giro mostra la codifica di prima.
+// PREVISIONE sul codice di 441d97f: rosso (scrive la codifica nuova, mai vista, e autorizza).
+test('si scrive solo la codifica vista: se il giro l\'ha cambiata si salta', async () => {
+  const a = await ambiente();
+  const g = (await a.manda(a.FR, 'giro')).corpo;
+  const vista = i => ({ chiave: chiaveDi(i), codifica: g.fatture.find(f => f.chiave === chiaveDi(i)).codifica });
+  for (const i of [2, 3]) for (const r of a.archivio.stato.righe.filter(x => x.Chiave === chiaveDi(i))) r.Commessa = 'MNG';
+  const cod = await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'codifica', fatture: [vista(2), vista(5)] });
+  assert.deepEqual([cod.corpo.fatte, cod.corpo.saltate], [[chiaveDi(5)], [{ chiave: chiaveDi(2), motivo: 'codifica_cambiata' }]]);
+  const aut = await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', fatture: [vista(3), vista(1)] });
+  assert.deepEqual([aut.corpo.fatte, aut.corpo.saltate], [[chiaveDi(1)], [{ chiave: chiaveDi(3), motivo: 'codifica_cambiata' }]]);
+  const una = await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(3), decisione: 'Autorizzata', vista: vista(3).codifica });
+  assert.deepEqual([una.stato, una.corpo.esito], [409, 'codifica_cambiata']);
+  const proposta2 = await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: righeDi(2).map(propostaDi), vista: vista(2).codifica });
+  assert.deepEqual([proposta2.stato, proposta2.corpo.esito], [409, 'codifica_cambiata']);
+  assert.ok(!a.archivio.stato.decisioni.some(d => [chiaveDi(2), chiaveDi(3)].includes(d.Chiave)));
+  // Senza la codifica vista la richiesta non passa.
+  for (const fatture of [[{ chiave: chiaveDi(11) }], [vista(11), { chiave: chiaveDi(8), codifica: null }]]) {
+    const r = await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'codifica', fatture });
+    assert.deepEqual([r.stato, r.corpo.esito, r.corpo.campo], [400, 'payload_incompleto', 'codifica']);
+  }
+  const senza = await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(3), decisione: 'Autorizzata' });
+  assert.deepEqual([senza.stato, senza.corpo.campo], [400, 'vista']);
+  // Riletta, passa.
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(3), decisione: 'Autorizzata' })).corpo.scritte, 1);
+});
+
+// Revisione del 22/12/2026 (rilievo 6). PREVISIONE sul codice di 441d97f: rosso (MNG su 3 righe più le tre corrette).
+test('codifica in breve: quella generale conta solo le righe non corrette', async () => {
+  const a = await ambiente();
+  const k = chiaveDi(2);
+  const lav = SCELTE_FINTE.lavorazioni[0];
+  const base = { fase: lav.fase, attivita: lav.attivita, lavorazione: lav.codice };
+  const breve = r => r.corpo.fattura.codifica.map(v => `${v.commessa} ${v.righe}`).sort();
+  await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k, codifica: [{ numeroLinea: 0, commessa: 'MNG', ...base }] });
+  // Una riga corretta da sola (la scrive il database: dall'app arrivano tutte insieme).
+  // Istanti distinti: a parità di istante l'ordine lo farebbe l'identificativo.
+  const generale = a.archivio.stato.decisioni[0];
+  const primaDi = ms => new Date(Date.parse(generale.Quando) - ms).toISOString();
+  a.archivio.stato.decisioni.push({ ...generale, IdEvento: uuid(), NumeroLinea: 2, Commessa: 'CED', Quando: primaDi(1000) });
+  generale.Quando = primaDi(2000);
+  assert.deepEqual(breve(await a.chiedi(a.CO, 'scheda', { chiave: k })), ['CED 1', 'MNG 2']);
+  const tutte = await a.chiedi(a.CO, 'decidi', { idEvento: uuid(), chiave: k, codifica: ['BOS', 'BOS', 'CED'].map((commessa, i) => ({ numeroLinea: i + 1, commessa, ...base })) });
+  assert.equal(tutte.stato, 200, JSON.stringify(tutte.corpo));
+  assert.deepEqual(breve(tutte), ['BOS 2', 'CED 1']);
 });
 
 test('le regole della decisione e della codifica', async () => {

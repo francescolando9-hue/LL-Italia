@@ -43,6 +43,7 @@ export const FRASI = {
   codifica_bloccata: 'Questa fattura è già codificata: da qui si può solo autorizzare.',
   codifica_non_visibile: 'La codifica di questa fattura non è ancora arrivata dal giro: per ora non si autorizza.',
   codifica_non_registrata: 'Il giro non ha ancora registrato la codifica di questa fattura: si autorizza dopo il prossimo giro.',
+  codifica_cambiata: 'La codifica di questa fattura è cambiata con l\'ultimo giro: guardala e conferma di nuovo.',
   // Designer, 18/12/2026 16:17: la frase dice il campo che il servizio ha rifiutato. Sulla terna (52007 e il
   // controllo della funzione) quella con fase, attività e lavorazione; sulla fase (UFF, fase generale su un
   // cantiere, Acquisto terreno, Extra e Marketing: 52008, 52009, 52010) quella sulla fase. La terza,

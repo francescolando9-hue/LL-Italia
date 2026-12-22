@@ -269,6 +269,9 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
 .gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
 .gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
+.gf-codifiche-date { list-style: none; margin: 0 0 8px; padding: 0; }
+.gf-codifiche-date li { font-size: 15px; line-height: 22px; }
+.gf-codifiche-date .gf-righe-codifica { color: var(--app-testo-2); white-space: nowrap; }
 .gf-codifica-data dt { font-size: 15px; color: var(--app-testo-2); }
 .gf-codifica-data dd { margin: 0; font-weight: 600; }
 .gf-codifica-data .gf-vuoto-testo { font-weight: 400; color: var(--app-testo-2); }

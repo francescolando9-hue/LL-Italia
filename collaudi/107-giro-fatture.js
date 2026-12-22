@@ -209,7 +209,9 @@ module.exports = {
       await M.pagina.keyboard.press('a');
       const rifiuto = await M.pagina.evaluate(async k => {
         const sv = await import('./modules/giro-fatture/servizio.js');
-        try { await sv.chiama('decidi', { idEvento: crypto.randomUUID(), chiave: k, decisione: 'Autorizzata' }); return { caso: 'accettata', frase: '' }; } catch (err) { return { caso: err.caso, frase: sv.fraseDi(err) }; }
+        // Con la codifica vista, come la manda l'app (0.73.0): senza, il rifiuto sarebbe per la richiesta incompleta.
+        const vista = (await sv.chiama('giro')).fatture.find(f => f.chiave === k).codifica;
+        try { await sv.chiama('decidi', { idEvento: crypto.randomUUID(), chiave: k, decisione: 'Autorizzata', vista }); return { caso: 'accettata', frase: '' }; } catch (err) { return { caso: err.caso, frase: sv.fraseDi(err) }; }
       }, k102).catch(err => ({ caso: String(err), frase: '' }));
       await attesa(7000);
       registro.controlla('il tasto A non manda niente e la funzione rifiuta con codifica_non_registrata',
