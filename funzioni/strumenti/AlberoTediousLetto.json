@@ -1,5 +1,5 @@
 {
-  "nota": "Albero di tedious letto prima dell'installazione (0.67.0, passo A3, 16/12/2026): tedious letto per intero, le altre con la ricerca automatica. Scheda: AppRilascio0670LetturaTedious202612162221Claude.md, nelle consegne dell'area App. PacchettoFunzioni.ps1 confronta con questo elenco l'albero che installa: se cambia anche una sola versione si ferma, e la lettura si rifà prima di aggiornare l'elenco. Aggiornato il 18/12/2026 col sì di Francesco («certo che accetto le nuove versioni»): msal-browser 5.32.0, msal-common 16.18.1, msal-node 7.2.5, riletti sul registro npm (editore azuread, stessa chiave di firma, stesso repository).",
+  "nota": "Albero di tedious letto prima dell'installazione (0.67.0, passo A3, 16/12/2026): tedious letto per intero, le altre con la ricerca automatica. Scheda: AppRilascio0670LetturaTedious202612162221Claude.md, nelle consegne dell'area App. PacchettoFunzioni.ps1 confronta con questo elenco l'albero che installa: se cambia anche una sola versione si ferma, e la lettura si rifà prima di aggiornare l'elenco. Aggiornato il 18/12/2026 col sì di Francesco («certo che accetto le nuove versioni»): msal-browser 5.32.0, msal-common 16.18.1, msal-node 7.2.5, riletti sul registro npm (editore azuread, stessa chiave di firma, stesso repository). Aggiornato il 22/12/2026 col sì di Francesco («Sì, accettala»): jwa 2.0.2, confrontata riga per riga con la 2.0.1 (cambia solo la firma PSS; commit e tag di auth0/node-jwa, stessa chiave di firma del registro npm).",
   "radice": "tedious",
   "pacchetti": [
     "@azure-rest/core-client@2.9.0",
@@ -47,7 +47,7 @@
     "is-wsl@3.1.1",
     "js-md4@0.3.2",
     "jsonwebtoken@9.0.3",
-    "jwa@2.0.1",
+    "jwa@2.0.2",
     "jws@4.0.1",
     "lodash.includes@4.3.0",
     "lodash.isboolean@3.0.3",
