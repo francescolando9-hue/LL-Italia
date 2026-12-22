@@ -32,6 +32,30 @@ const DA_ACCESSO = [
 export const FRASI = {
   ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
   chiave_funzione_rifiutata: 'Il SAL non è configurato bene: avvisa Francesco.',
+  // «Apri dal server» (azione `documento`, lo sportello dei file).
+  sportello_non_abilitato: 'Questo pulsante non è per te.',
+  sportello_non_attivo: 'Lo sportello dei file è spento: apri il file dal PC.',
+  sportello_non_configurato: 'Lo sportello dei file non è ancora configurato: apri il file dal PC.',
+  sportello_spento: 'Il server ora non risponde: riprova fra poco o apri il file dal PC.',
+  sportello_scaduto: 'Il server ci mette troppo a rispondere: riprova fra poco.',
+  sportello_non_allineato: 'Lo sportello non è allineato: avvisa Francesco.',
+  documento_non_disponibile: 'Questo file non risulta registrato: apri il file dal PC.',
+  percorso_non_ammesso: 'Questo file non si apre dallo sportello: aprilo dal PC.',
+  file_non_trovato: 'Il file non c\'è più nella sua cartella: controlla dal PC.',
+  file_troppo_grande: 'File troppo grande: aprilo dal PC.',
+  documento_troppo_grande: 'File troppo grande: aprilo dal PC.',
+  contenuto_non_valido: 'Il file non è nel formato atteso: aprilo dal PC.',
+  estensione_non_ammessa: 'Questo file non si apre dallo sportello: aprilo dal PC.',
+  cartella_non_ammessa: 'Questo file non si apre dallo sportello: aprilo dal PC.',
+  cartella_esclusa: 'Questo file non si apre dallo sportello: aprilo dal PC.',
+  collegamento_fuori: 'Questo file non si apre dallo sportello: aprilo dal PC.',
+  accesso_negato: 'Lo sportello non ha il permesso di leggere questo file: avvisa Francesco.',
+  errore_lettura: 'Lo sportello non riesce a leggere il file: riprova o aprilo dal PC.',
+  radice_non_raggiungibile: 'Il PC dello sportello non raggiunge il server: riprova fra poco.',
+  sportello_fermato: 'Lo sportello è fermo: aprilo dal PC.',
+  registro_non_scrivibile: 'Lo sportello è fermo: avvisa Francesco.',
+  risposta_non_valida: 'La risposta del server non è valida: riprova o avvisa Francesco.',
+  errore_sportello: 'Lo sportello non risponde bene: riprova o avvisa Francesco.',
   funzione_assente: 'Il SAL non è ancora attivo: avvisa Francesco.',
   errore_identita: 'Il servizio non riconosce i dispositivi: avvisa Francesco.',
   errore_avvio: 'Il SAL è fermo: avvisa Francesco.',
@@ -221,7 +245,7 @@ export async function invia({ indirizzo, corpo, azione }, { binario = false, kee
   } finally {
     clearTimeout(timer);
   }
-  if (binario && r.ok && /^application\/pdf\b/i.test(r.headers.get('content-type') || '')) return r.blob();
+  if (binario && r.ok && /^application\/(pdf|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet)\b/i.test(r.headers.get('content-type') || '')) return r.blob();
   let dati = null;
   try {
     dati = await r.json();
