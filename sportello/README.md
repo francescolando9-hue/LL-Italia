@@ -55,7 +55,11 @@ lì e non passano mai da un PC all'altro. Ordine:
 1. Un **account gestito** (gMSA) con **sola lettura** sulle cartelle ammesse e **modifica solo** sulla
    cartella dei registri. Le cartelle SOPRA quelle ammesse possono restargli negate: il programma le
    attraversa senza leggerle (vedi «L'account vede solo le cartelle ammesse»).
-2. Una **cartella delle chiavi** su un disco del PC, fuori dal repository, con l'ereditarietà dei permessi
+2. La **cartella dello sportello** sotto `C:\Program Files`, non sotto una cartella creata da un utente: il
+   proprietario di una cartella sopra può rinominare quella protetta e metterne un'altra al suo posto, con un suo
+   programma che partirebbe con l'account del servizio. I due script controllano proprietario e permessi di ogni
+   cartella fino alla radice del disco (`strumenti/CartelleSopra.ps1`) e si fermano se non sono solo di SYSTEM,
+   amministratori o TrustedInstaller. Lì dentro, una **cartella delle chiavi**, fuori dal repository, con l'ereditarietà dei permessi
    disattivata e leggibile solo dall'account del servizio, da SYSTEM, dagli amministratori e da chi
    lancia lo script (non dagli altri utenti del PC, nemmeno da chi lavora con Claude). Ci finiscono **due
    file** dai nomi fissi: `RelayAscolta.chiave` e `Sigillo.chiave`. La chiave «chiedi» non ha nessun file.
@@ -65,14 +69,19 @@ lì e non passano mai da un PC all'altro. Ordine:
 4. Un **file di configurazione** fuori dal repository, sul modello di `configurazione.esempio.json`.
    Le cartelle ammesse non si scrivono nel repository, che è pubblico. La radice va scritta nella forma
    vera (niente nomi corti, niente collegamenti).
-5. `strumenti/prova-vista.mjs` lanciato con l'account gestito, **prima di Azure** (non vuole chiavi): legge un file
-   vero, controlla che una cartella vietata sia negata da Windows e scrive l'esito nella cartella dei registri.
-6. `azure/CreaSportelloAzure.ps1`, fasi `Piano`, `Provider`, `Crea`, sempre con `-PcSportello <nome del PC>`:
+5. `strumenti/prova-vista.mjs` lanciato con l'account gestito, **prima di Azure** (non vuole chiavi): legge i file veri
+   di un elenco, almeno uno per ogni cartella ammessa della configurazione, controlla che le cartelle vietate siano
+   negate da Windows e scrive l'esito nella cartella dei registri. Fra le vietate va messa anche una cartella
+   subito sopra una ammessa.
+6. `azure/CreaSportelloAzure.ps1`, fasi `Piano`, `Provider`, `Crea`, sempre con `-PcSportello <nome del PC>` e
+   `-AccountServizio <account>` (il nome dell'account non sta nel repository):
    se il nome non è quello del PC su cui gira, o se la cartella delle chiavi è su un percorso di rete,
    `Crea` e `Completa` si fermano prima di toccare qualunque cosa (il `Piano` lo segnala; `Provider` non scrive chiavi).
    L'ordine dentro `Crea` è: relay, regole, **impostazioni della funzione**, rilettura, e **per ultimi i
    file delle chiavi**. Se le impostazioni falliscono, sul PC non resta nessuna chiave: si rilancia con
    `-Fase Completa`, che finisce il lavoro e si può ripetere (a lavoro finito non cambia niente).
+   Ogni fase vuole `az` collegata: senza accesso si ferma. «Non esiste» lo dice solo quando lo dice Azure, così
+   `Spegni` non scambia un accesso scaduto per un relay già spento.
 7. `strumenti/ProvaRelay.ps1`: la **prova breve del relay vero**, con file inventati e un sigillo usa e getta.
    Sette passi; l'ultima riga dice `PROVA RIUSCITA: 7 su 7`. Il passo che conta di più è il primo file:
    verifica che il relay inoltri l'intestazione `X-Sportello-Sigillo`, senza la quale la funzione rifiuterebbe
@@ -103,7 +112,9 @@ interrogando le cartelle una per una, e rispondere «negato» se l'account non l
 Microsoft di `GetFinalPathNameByHandle`). Allora ogni file finirebbe in `accesso_negato`: il programma si ferma dal lato
 sicuro, ma non serve niente. I collaudi girano su disco locale e non lo vedono. Lo dice `prova-vista.mjs` alla riga
 «percorso vero», prima di spendere un euro in Azure. Rimedio, se capita: dare all'account, sulle sole cartelle di
-passaggio, il permesso di elencarle senza ereditarietà (vedrebbe i nomi, non i contenuti). È una scelta di Francesco.
+passaggio, il permesso di leggerne gli attributi, senza ereditarietà e senza elenco
+(`icacls <cartella> /grant '<account>:(RA,S,X)'`): non vede né i nomi né i contenuti. Provato su disco locale, non
+su SMB. È una scelta di Francesco.
 
 ## Come si ferma
 

@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { creaAlbero, avviaTutto, CHIAVE_CONTEGGIO } from './aiuto.js';
+import { ambienteShell } from './banco-azure.js';
 import { NOMI_CHIAVI, leggiConfigurazione } from '../src/configurazione.js';
 import { firmaRitorno } from '../src/sigillo.js';
 
@@ -51,10 +52,10 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile('${SCRIPT.repla
 $funzioni = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($n.Name -eq 'Get-ProblemiPermessi' -or $n.Name -eq 'Get-IdentitaConsentite') }, $true)
 foreach ($f in $funzioni) { Invoke-Expression $f.Extent.Text }
 ${preparazione}
-$p = @(Get-ProblemiPermessi -Cartella '${cartella.replace(/'/g, "''")}' -Consentite (Get-IdentitaConsentite -Servizio 'svc.sportello$'))
+$p = @(Get-ProblemiPermessi -Cartella '${cartella.replace(/'/g, "''")}' -Consentite (Get-IdentitaConsentite -Servizio 'conto.finto$'))
 $p -join '|'
 `);
-  return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', prova], { encoding: 'utf8' }).trim();
+  return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', prova], { encoding: 'utf8', env: ambienteShell() }).trim();
 }
 const su = process.platform === 'win32';
 test('B2 cartella con ereditarietà attiva: il controllo trova il problema', { skip: !su }, () => {

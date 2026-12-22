@@ -136,3 +136,35 @@ Misura (22/12/2026): Node ne conta **76**, perché N1c–N1f stanno in un collau
 | V | la prova di vista, lanciata come programma, senza chiavi | riuscita con la cartella vietata negata; non riuscita se è leggibile, se non esiste, se la configurazione è sbagliata; il file dell'esito si riscrive sempre |
 
 **Script nuovi**: solo ASCII e 0 errori del parser (1 collaudo per `InstallaSportello.ps1` e `ProvaRelay.ps1`).
+
+## G. Correzioni della rilettura del 22/12/2026 (previsione scritta prima del codice)
+
+Serie prima di queste aggiunte: **78** (77 verdi, C17 saltato). Aggiunte: B1 4, m2 1, m3 2, m4 1 = **8**. Attesi: **86**, di cui 1 saltato e 0 rossi. Il caso V cambia forma e non aggiunge collaudi. Funzioni: m5 ne aggiunge 1, da 440 a **441**.
+
+**B1, le cartelle sopra.** Il controllo sta in `strumenti/CartelleSopra.ps1` e lo usano i due script. Le cartelle temporanee sono di chi lancia i collaudi, quindi il controllo vero le rifiuta: è giusto, e lo script non ha nessuna opzione per saltarlo. Per provare il resto, `collaudi/acl-finta.ps1` mette davanti a `Get-Acl` una funzione che, per le sole cartelle sopra quella di prova, risponde con permessi scelti dal collaudo. Un caso gira senza la finta, su cartelle vere.
+
+| # | Caso | Atteso |
+|---|---|---|
+| B1a | permessi scelti sulla cartella sopra: come `Program Files`; scrittura solo ereditabile | nessun problema |
+| B1a | proprietario un utente; scrittura, sola cancellazione dei figli, cambio dei permessi o creazione di cartelle a chi non è amministratore | un problema ciascuno, col nome della cartella |
+| B1b | senza finta: cartella temporanea; `C:\Program Files` | rifiutata per il proprietario; accettata |
+| B1b | senza finta: giunzione fra le cartelle sopra; percorso di rete o relativo | rifiutati |
+| B1c | Crea e Completa con la cartella sopra di un utente | si fermano, 0 scritture, 0 file di chiave |
+| B1d | `InstallaSportello.ps1`: radice vera in una cartella temporanea; la stessa con la finta | si ferma; il Piano si legge |
+
+**m2, m3, m4**
+
+| # | Caso | Atteso |
+|---|---|---|
+| m2 | in un processo separato: primo collegamento rifiutato con 503, il secondo riesce | `rifiutato_dal_servizio`, `caduto`, `connesso`; 2 tentativi; prima della correzione il processo esce al primo |
+| m3a | Spegni senza accesso ad Azure, con l'accesso ma un errore diverso da «non trovata», col gruppo che non esiste | si ferma ogni volta; mai «niente da spegnere» |
+| m3b | Spegni con lo spazio che davvero non c'è (codice 3); con lo spazio che c'è | «niente da spegnere», esce bene; senza `-ConfermaNome` si ferma, con il nome lo elimina |
+| m4 | Crea e Completa senza `-AccountServizio` | si fermano, 0 scritture; nello script nessun nome predefinito |
+
+Codici di `az` misurati il 22/12/2026 su Azure CLI 2.94.1, in sola lettura: risorsa inesistente 3 (spazio del relay, funzione); accesso mancante 1; permesso negato 1.
+
+**m5** (`funzioni/collaudi/sportello.test.js`): `id:`, `id: `, `id:+`, `id:refuso` non abilitano nessuno; `id` da solo abilita i tre tipi; `id:pdf+refuso` il solo PDF.
+
+**m6**, la prova di vista con un elenco: riuscita solo se ogni file si legge, ogni cartella vietata è negata e ogni cartella ammessa della configurazione ha almeno un file provato.
+
+Misura (22/12/2026): sportello **86**, 85 verdi e C17 saltato, come previsto; funzioni 441, 440 verdi (rosso già noto e estraneo: la copia SQL delle Fatture). I collaudi nuovi lanciati sul codice di prima danno 5 rossi (B1c, B1d, m2, m3a, m4) e 3 verdi, che lì devono restare verdi: B1a e B1b provano il controllo da solo, m3b il comportamento che non cambia. Al primo lancio 3 rossi non previsti (N1b e i due B2 di prima): Windows PowerShell 5.1 avviato da PowerShell 7 ne eredita `PSModulePath` e non carica `Get-Acl`; corretto nei collaudi (`ambienteShell`), gli script non c'entrano. L'installatore è stato provato per intero in una cartella temporanea, con Node scaricato davvero e i soli permessi delle cartelle sopra simulati: 20 file, impronte uguali.

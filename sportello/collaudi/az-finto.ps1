@@ -1,10 +1,14 @@
 # Un az finto per i collaudi di CreaSportelloAzure.ps1: tiene lo stato in un file JSON e
 # conta le scritture. Non chiama Azure. Si lancia cosi':
-#   powershell -File az-finto.ps1 <script> <file di stato> <cartella chiavi> <fase> <nome del PC>
-param([string] $Script, [string] $FileStato, [string] $Chiavi, [string] $Fase, [string] $Pc = '')
+#   powershell -File az-finto.ps1 <script> <file di stato> <cartella chiavi> <fase> [<nome del PC>] [<account>] [<conferma>]
+# Codici come quelli veri: 3 = risorsa non trovata, 1 = ogni altro errore.
+param([string] $Script, [string] $FileStato, [string] $Chiavi, [string] $Fase, [string] $Pc = '', [string] $Account = '', [string] $Conferma = '')
 $ErrorActionPreference = 'Stop'
 $global:FileStatoFinto = $FileStato
 $global:ChiaviFinte = $Chiavi
+$global:CartellaFinta = $Chiavi
+$global:SopraFinta = ([System.IO.File]::ReadAllText($FileStato) | ConvertFrom-Json).sopra
+. (Join-Path $PSScriptRoot 'acl-finta.ps1')
 
 function global:az {
   $a = @($args | ForEach-Object { $_ })
@@ -14,10 +18,13 @@ function global:az {
   $global:LASTEXITCODE = 0
   $uscita = $null
   $scritta = $null
-  if ($comando -like 'provider show*') { $uscita = @{ registrationState = 'Registered' } }
-  elseif ($comando -like 'group show*') { $uscita = @{ name = 'g' } }
+  if ($s.senzaAccesso) { $global:LASTEXITCODE = 1 }
+  elseif ($comando -like 'account show*') { $uscita = @{ id = 's' } }
+  elseif ($comando -like 'provider show*') { $uscita = @{ registrationState = 'Registered' } }
+  elseif ($comando -like 'group show*') { if ($s.gruppoManca) { $global:LASTEXITCODE = 3 } else { $uscita = @{ name = 'g' } } }
   elseif ($comando -like 'functionapp show*') { $uscita = @{ name = 'f' } }
-  elseif ($comando -like 'relay namespace show*') { if ($s.spazio) { $uscita = @{ name = 'spazio' } } else { $global:LASTEXITCODE = 3 } }
+  elseif ($comando -like 'relay namespace delete*') { $s.spazio = $false; $scritta = 'spazio eliminato' }
+  elseif ($comando -like 'relay namespace show*') { if ($s.guastoSpazio) { $global:LASTEXITCODE = 1 } elseif ($s.spazio) { $uscita = @{ name = 'spazio' } } else { $global:LASTEXITCODE = 3 } }
   elseif ($comando -like 'relay namespace create*') { $s.spazio = $true; $scritta = 'spazio' }
   elseif ($comando -like 'relay hyco list*') { if ($s.connessione) { $uscita = , @{ name = 'sportello'; requiresClientAuthorization = $true } } else { '[]' } }
   elseif ($comando -like 'relay hyco create*') { $s.connessione = $true; $scritta = 'connessione' }
@@ -49,7 +56,7 @@ function global:az {
 }
 
 try {
-  & $Script -Sottoscrizione 's' -GruppoRisorse 'g' -NomeSpazio 'spazio-finto' -CartellaChiavi $Chiavi -AppFunzioni 'f' -PcSportello $Pc -Fase $Fase 6>&1 | ForEach-Object { "$_" }
+  & $Script -Sottoscrizione 's' -GruppoRisorse 'g' -NomeSpazio 'spazio-finto' -CartellaChiavi $Chiavi -AppFunzioni 'f' -PcSportello $Pc -AccountServizio $Account -ConfermaNome $Conferma -Fase $Fase 6>&1 | ForEach-Object { "$_" }
   exit 0
 } catch {
   "FERMATO: $($_.Exception.Message)"

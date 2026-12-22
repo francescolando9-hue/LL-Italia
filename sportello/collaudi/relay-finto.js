@@ -7,12 +7,12 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
-export async function creaRelayFinto({ connessione = 'sportello-finto', scadenzaMs = 60000, soglia = 60000 } = {}) {
+export async function creaRelayFinto({ connessione = 'sportello-finto', scadenzaMs = 60000, soglia = 60000, ascoltiRifiutati = 0 } = {}) {
   const server = http.createServer();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   const ascoltatori = new Set();
   const rendezvous = new Map(); // id -> { socket, consegna }
-  const stato = { gettoni: [], rinnovi: [], richiesteViste: 0, rendezvousAperti: 0, connessioniAscolto: 0, rifiutiAccept: [] };
+  const stato = { gettoni: [], rinnovi: [], richiesteViste: 0, rendezvousAperti: 0, connessioniAscolto: 0, rifiutiAccept: [], ascoltiRifiutati: 0 };
 
   function inAttesaDi(id, scadenza) {
     return new Promise(risolvi => {
@@ -53,6 +53,8 @@ export async function creaRelayFinto({ connessione = 'sportello-finto', scadenza
     if (azione === 'listen') {
       const gettone = u.searchParams.get('sb-hc-token') || '';
       if (!gettone.startsWith('SharedAccessSignature ')) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      // Il servizio passeggero in errore: i primi N ascolti prendono un 503.
+      if (stato.ascoltiRifiutati < ascoltiRifiutati) { stato.ascoltiRifiutati += 1; socket.end('HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n'); return; }
       stato.gettoni.push(gettone);
       wss.handleUpgrade(req, socket, head, ws => {
         stato.connessioniAscolto += 1;

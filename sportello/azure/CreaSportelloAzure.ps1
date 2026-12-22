@@ -7,9 +7,11 @@
   sessione di Francesco Lando, da PowerShell 7 aperto come amministratore. Lo
   script scrive le chiavi in una cartella del PC dove gira: lanciato altrove, le
   chiavi andrebbero poi copiate da un PC all'altro, cosa che non si fa mai. Le
-  fasi Crea e Completa vogliono -PcSportello col nome di quel PC e si fermano,
-  senza toccare niente, se il nome non e' quello della macchina su cui girano o
-  se la cartella delle chiavi non e' su un disco fisso locale.
+  fasi Crea e Completa vogliono -PcSportello col nome di quel PC e
+  -AccountServizio con l'account dello sportello, e si fermano, senza toccare
+  niente, se il nome non e' quello della macchina su cui girano, se la cartella
+  delle chiavi non e' su un disco fisso locale o se una delle cartelle sopra e'
+  di proprieta', o modificabile, di chi non e' amministratore.
 
   Cinque fasi, una per volta, ognuna col suo ok di Francesco Lando:
 
@@ -68,12 +70,13 @@
   altre impostazioni siano rimaste le stesse. NON accendono lo sportello
   (SPORTELLO_ATTIVO) e non abilitano nessuna persona (SPORTELLO_PERSONE).
 
-  Richiede Azure CLI (az) gia' collegata con l'account giusto (az login).
+  Richiede Azure CLI (az) gia' collegata con l'account giusto (az login): senza,
+  ogni fase si ferma subito. "Non esiste" lo dice solo quando lo dice Azure.
   Il repository e' pubblico: qui non c'e' nessun identificativo.
 
 .EXAMPLE
   # Solo il piano (non cambia niente):
-  .\CreaSportelloAzure.ps1 -Sottoscrizione <ID> -GruppoRisorse <GRUPPO> -NomeSpazio <NOME> -CartellaChiavi <CARTELLA> -AppFunzioni <APP> -PcSportello <NOME DEL PC>
+  .\CreaSportelloAzure.ps1 -Sottoscrizione <ID> -GruppoRisorse <GRUPPO> -NomeSpazio <NOME> -CartellaChiavi <CARTELLA> -AppFunzioni <APP> -PcSportello <NOME DEL PC> -AccountServizio <ACCOUNT>
 #>
 [CmdletBinding()]
 param(
@@ -86,7 +89,7 @@ param(
   [string] $PcSportello = '',
   [string] $Regione = 'italynorth',
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$')] [string] $NomeConnessione = 'sportello',
-  [string] $AccountServizio = 'svc.sportello$',
+  [string] $AccountServizio = '',
   [string] $ConfermaNome = ''
 )
 
@@ -97,6 +100,8 @@ $ErrorActionPreference = 'Stop'
 # NOMI_CHIAVI). Un collaudo li confronta.
 $NomeFileAscolta = 'RelayAscolta.chiave'
 $NomeFileSigillo = 'Sigillo.chiave'
+
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'strumenti\CartelleSopra.ps1')
 
 # --- Funzioni di servizio ------------------------------------------------------------
 # Lancia az e si ferma se il codice di uscita non e' 0. Restituisce l'oggetto JSON (o $null).
@@ -111,12 +116,15 @@ function Invoke-Az {
   return ($testo | ConvertFrom-Json)
 }
 
-# Come sopra ma restituisce $null se la risorsa non c'e' (per i controlli di esistenza).
+# Come sopra ma restituisce $null se la risorsa non c'e' (per i controlli di esistenza). Solo il
+# codice 3 di az vuol dire "non trovata" (misurato il 22/12/2026 su Azure CLI 2.94.1): accesso
+# scaduto, permesso negato e rete caduta escono con 1 e fermano lo script.
 function Get-AzSeEsiste {
   param([Parameter(Mandatory = $true)] [string[]] $Argomenti)
   $ErrorActionPreference = 'Continue' # az scrive avvisi su stderr: non devono fermare lo script
   $uscita = & az @Argomenti '--subscription' $Sottoscrizione '-o' 'json' 2>&1
-  if ($LASTEXITCODE -ne 0) { return $null }
+  if ($LASTEXITCODE -eq 3) { return $null }
+  if ($LASTEXITCODE -ne 0) { throw "az non ha risposto (codice ${LASTEXITCODE}): $($Argomenti[0..3] -join ' '). Non so se la risorsa esiste, quindi mi fermo: controlla l'accesso (az login) e i permessi." }
   $testo = ($uscita | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n"
   if ([string]::IsNullOrWhiteSpace($testo)) { return $null }
   return ($testo | ConvertFrom-Json)
@@ -222,12 +230,15 @@ function Get-ImpostazioniFunzione {
 function Assert-Pronto {
   $macchina = @(Get-ProblemiMacchina -PcAtteso $PcSportello -Cartella $CartellaChiavi)
   if ($macchina.Count -gt 0) { throw "Non e' il posto giusto per lanciare lo script, non tocco niente:`n  - $($macchina -join "`n  - ")" }
+  if ([string]::IsNullOrWhiteSpace($AccountServizio)) { throw 'Manca -AccountServizio con l''account dello sportello: serve per controllare i permessi delle chiavi. Non tocco niente.' }
   if ($registrazione -ne 'Registered') { throw 'Microsoft.Relay non e'' registrato: serve prima la fase Provider.' }
   if ($null -eq $gruppo) { throw "Il gruppo di risorse '$GruppoRisorse' non esiste: lo script non lo crea." }
   if (-not (Test-Path -LiteralPath $CartellaChiavi -PathType Container)) { throw "La cartella delle chiavi non esiste: ${CartellaChiavi}" }
   # I permessi PRIMA di creare qualunque cosa: se la cartella non e' protetta, nessuna chiave nasce.
   $problemi = @(Get-ProblemiPermessi -Cartella $CartellaChiavi -Consentite (Get-IdentitaConsentite -Servizio $AccountServizio))
   if ($problemi.Count -gt 0) { throw "La cartella delle chiavi non e' protetta, non creo niente:`n  - $($problemi -join "`n  - ")" }
+  $sopra = @(Get-ProblemiSopra -Cartella $CartellaChiavi)
+  if ($sopra.Count -gt 0) { throw "La cartella delle chiavi si puo' sostituire da sopra, non creo niente:`n  - $($sopra -join "`n  - ")" }
   $rimasti = @(Get-ChildItem -LiteralPath $CartellaChiavi -Filter 'impostazioni-*.tmp' -File)
   if ($rimasti.Count -gt 0) { throw "Nella cartella delle chiavi e' rimasto un file temporaneo con delle chiavi in chiaro (un lancio interrotto): $($rimasti.Name -join ', '). Toglilo e rilancia; non tocco niente." }
   if (-not (Test-Scrivibile -Cartella $CartellaChiavi)) { throw 'Non riesco a scrivere nella cartella delle chiavi: apri PowerShell come amministratore. Non creo niente.' }
@@ -331,6 +342,11 @@ function Invoke-Completamento {
 
 if (-not (Get-Command az -ErrorAction SilentlyContinue)) { throw 'Azure CLI (az) non trovata nel PATH.' }
 
+# Prima di tutto l'accesso: senza, ogni "non esiste" qui sotto sarebbe falso.
+$conto = $null
+try { $conto = Invoke-Az -Argomenti @('account', 'show') } catch { $conto = $null }
+if ($null -eq $conto) { throw 'az non e'' collegata a questa sottoscrizione: prima az login. Non so cosa c''e'' in Azure e non tocco niente.' }
+
 # --- Stato attuale (sola lettura, comune a tutte le fasi) --------------------------------
 $stato = Get-AzSeEsiste -Argomenti @('provider', 'show', '--namespace', 'Microsoft.Relay')
 $registrazione = if ($null -eq $stato) { 'sconosciuto' } else { [string] $stato.registrationState }
@@ -358,7 +374,8 @@ switch ($Fase) {
 
     Write-Host ''
     Write-Host 'PUNTO DA DECIDERE 1 - chi puo'' leggere le chiavi: ruoli sul gruppo di risorse (anche ereditati)'
-    $ruoli = Get-AzSeEsiste -Argomenti @('role', 'assignment', 'list', '--resource-group', $GruppoRisorse, '--include-inherited')
+    $ruoli = $null
+    try { $ruoli = Invoke-Az -Argomenti @('role', 'assignment', 'list', '--resource-group', $GruppoRisorse, '--include-inherited') } catch { $ruoli = $null }
     if ($null -eq $ruoli) { Write-Host '  (elenco non leggibile: serve un account che puo'' leggere le assegnazioni di ruolo)' }
     else {
       foreach ($r in @($ruoli)) { Write-Host "  - $($r.principalName) [$($r.principalType)] : $($r.roleDefinitionName)" }
@@ -383,7 +400,9 @@ switch ($Fase) {
     Write-Host 'PERMESSI DELLA CARTELLA DELLE CHIAVI (controllo che Crea fa prima di scrivere):'
     if (Test-Path -LiteralPath $CartellaChiavi -PathType Container) {
       $p = @(Get-ProblemiPermessi -Cartella $CartellaChiavi -Consentite (Get-IdentitaConsentite -Servizio $AccountServizio))
-      if ($p.Count -eq 0) { Write-Host '  a posto' } else { foreach ($x in $p) { Write-Host "  PROBLEMA: $x" } }
+      if ([string]::IsNullOrWhiteSpace($AccountServizio)) { $p += 'manca -AccountServizio con l''account dello sportello' }
+      $p += @(Get-ProblemiSopra -Cartella $CartellaChiavi)
+      if ($p.Count -eq 0) { Write-Host '  a posto, anche nelle cartelle sopra' } else { foreach ($x in $p) { Write-Host "  PROBLEMA: $x" } }
     } else { Write-Host '  la cartella non esiste' }
   }
 
@@ -411,7 +430,8 @@ switch ($Fase) {
   }
 
   'Spegni' {
-    if ($null -eq $spazio) { Write-Host 'Lo spazio dei nomi non esiste: niente da spegnere.'; break }
+    if ($null -eq $gruppo) { throw "Il gruppo di risorse '$GruppoRisorse' non esiste: controlla il nome. Non so se il relay e' acceso." }
+    if ($null -eq $spazio) { Write-Host "Azure risponde che lo spazio dei nomi '$NomeSpazio' non esiste nel gruppo '$GruppoRisorse': niente da spegnere."; break }
     if ($ConfermaNome -ne $NomeSpazio) { throw "Per eliminare scrivi -ConfermaNome $NomeSpazio (serve l'ok di Francesco: l'eliminazione non si annulla)." }
     Invoke-Az -Argomenti @('relay', 'namespace', 'delete', '--resource-group', $GruppoRisorse, '--name', $NomeSpazio) -SenzaJson | Out-Null
     Write-Host 'Spazio dei nomi eliminato: il costo si ferma. Le impostazioni SPORTELLO_* della funzione e i file delle chiavi sul PC non servono piu'': vanno tolti e spostati in archivio.'

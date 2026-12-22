@@ -276,6 +276,11 @@ test('persone abilitate: per tipo, e senza voci valide nessuno', () => {
   assert.equal(m.has('X'), false);
   assert.equal(personeAbilitateDa('').size, 0);
 });
+test('persone abilitate: i due punti senza un tipo valido non abilitano nessuno', () => {
+  for (const voce of ['mario:', 'mario: ', 'mario:+', 'mario:refuso', 'mario:,']) assert.equal(personeAbilitateDa(voce).size, 0, voce);
+  assert.equal(personeAbilitateDa('mario').get('mario').size, 3);
+  assert.deepEqual([...personeAbilitateDa('mario:pdf+refuso').get('mario')], ['pdf']);
+});
 test('scheda ed emessi: «sportello» compare solo per chi è abilitato, e solo se è acceso', async () => {
   const b = await banco();
   const a = await b.chiedi(b.A, 'scheda', { chiave: CHIAVE_A });

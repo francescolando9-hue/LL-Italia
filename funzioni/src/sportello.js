@@ -60,13 +60,14 @@ export function creaGettone({ uri, regola, chiave, ora = () => Date.now(), durat
 }
 
 // --- Chi può -------------------------------------------------------------------------
-// `francesco`, oppure `francesco:pdf+bozza`; senza tipi = tutti.
+// `francesco`, oppure `francesco:pdf+bozza`; senza i due punti = tutti i tipi. Coi due
+// punti e nessun tipo valido la voce non abilita niente: un refuso chiude, non allarga.
 export function personeAbilitateDa(testo) {
   const mappa = new Map();
   for (const voce of String(testo || '').split(',').map(s => s.trim()).filter(Boolean)) {
     const [id, tipi] = voce.split(':');
     if (!/^[a-z0-9-]{2,60}$/.test(id)) continue;
-    const elenco = tipi ? tipi.split('+').map(s => s.trim()).filter(t => TIPI_DOCUMENTO.includes(t)) : TIPI_DOCUMENTO;
+    const elenco = tipi !== undefined ? tipi.split('+').map(s => s.trim()).filter(t => TIPI_DOCUMENTO.includes(t)) : TIPI_DOCUMENTO;
     if (elenco.length > 0) mappa.set(id, new Set(elenco));
   }
   return mappa;

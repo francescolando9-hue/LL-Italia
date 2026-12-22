@@ -17,7 +17,9 @@
                una sola copia per volta. Si accende a parte, con Enable-ScheduledTask.
 
   La cartella <Radice> deve esistere coi permessi gia' dati (ereditarieta' tolta): chi
-  lavora con Claude su quel PC la legge e non la scrive. Lo script non cambia permessi,
+  lavora con Claude su quel PC la legge e non la scrive. Anche le cartelle sopra devono
+  essere degli amministratori (va bene sotto C:\Program Files): se no chi le possiede
+  potrebbe sostituire il programma, e lo script si ferma. Lo script non cambia permessi,
   non tocca le chiavi, non cancella niente.
 #>
 [CmdletBinding()]
@@ -51,6 +53,10 @@ if ($PcSportello.Trim() -ine [System.Environment]::MachineName) { throw "Questo 
 if ((Split-Path -Leaf $origine) -notlike "*$Commit") { throw "Lo script non sta nella cartella del commit dichiarato (LL-Italia-${Commit}): si installa da l'archivio di quel commit. Non tocco niente." }
 if (-not (Test-Path -LiteralPath $Radice -PathType Container)) { throw "Manca ${Radice}: prima si crea coi suoi permessi." }
 if (-not (Get-Acl -LiteralPath $Radice).AreAccessRulesProtected) { throw "${Radice} eredita i permessi dalla cartella sopra: prima si danno i suoi. Non tocco niente." }
+. (Join-Path $PSScriptRoot 'CartelleSopra.ps1')
+# Dalla cartella del programma in su: comprende <Radice>.
+$sopra = @(Get-ProblemiSopra -Cartella $programma)
+if ($sopra.Count -gt 0) { throw "Il programma si potrebbe sostituire, non tocco niente:`n  - $($sopra -join "`n  - ")" }
 
 # I soli file che servono sul PC: niente collaudi, niente app.
 function Get-FileDaInstallare {

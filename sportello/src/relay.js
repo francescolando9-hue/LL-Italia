@@ -203,7 +203,9 @@ export function avviaAscolto({
       timerRinnovo.unref();
     });
     s.on('pong', () => { vivo = true; });
-    s.on('unexpected-response', (_q, r) => { evento('rifiutato_dal_servizio', { stato: r.statusCode }); r.resume(); });
+    // Con un ascoltatore su questo evento `ws` non chiude da solo: senza `terminate` non
+    // arriverebbe mai «close», quindi nessun nuovo tentativo e il programma uscirebbe.
+    s.on('unexpected-response', (_q, r) => { evento('rifiutato_dal_servizio', { stato: r.statusCode }); s.terminate(); });
     s.on('error', e => evento('errore_controllo', { motivo: e && e.message }));
     s.once('close', codice => {
       clearInterval(timerPing);

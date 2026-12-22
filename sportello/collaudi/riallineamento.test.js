@@ -4,22 +4,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { creaRelayFinto } from './relay-finto.js';
+import { banco, cartellaDiProva, icacls, io } from './banco-azure.js';
 import { leggiDocumento, modelloDa } from '../src/percorso.js';
 import { creaSportello } from '../src/servi.js';
 import { creaRegistro, nomeRegistro } from '../src/registro.js';
 import { provaRelay, PASSI } from '../strumenti/prova-relay.mjs';
 
 const QUI = path.dirname(fileURLToPath(import.meta.url));
-const SCRIPT = path.join(QUI, '..', 'azure', 'CreaSportelloAzure.ps1');
 const su = process.platform === 'win32';
-const io = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
-const icacls = (...a) => execFileSync('icacls', a, { encoding: 'utf8' });
-const cartellaDiProva = nome => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), nome)));
 
 // --- P: l'account vede la SL, non le cartelle sopra ------------------------------------
 const PDF = Buffer.from('%PDF-1.4 prova di permessi');
@@ -81,30 +77,6 @@ test('P4 registro e file di fermo sotto cartelle negate: la riga si scrive e lo 
 });
 
 // --- N1, N2: lo script Azure con un az finto ----------------------------------------------
-function banco() {
-  const base = cartellaDiProva('sportello-azure-');
-  const chiavi = path.join(base, 'chiavi');
-  const stato = path.join(base, 'stato.json');
-  fs.mkdirSync(chiavi);
-  icacls(chiavi, '/inheritance:r', '/grant:r', `${io}:(OI)(CI)F`, '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', '*S-1-5-32-544:(OI)(CI)F');
-  const leggiStato = () => JSON.parse(fs.readFileSync(stato, 'utf8').replace(/^\uFEFF/, ''));
-  const scriviStato = s => fs.writeFileSync(stato, JSON.stringify(s));
-  scriviStato({
-    spazio: false, connessione: false, regole: [], impostazioni: { GIA_PRESENTE: 'valore' }, scritture: [], guastaImpostazioni: false, fileAllaScrittura: -1, formato: '',
-  });
-  return {
-    chiavi,
-    stato: leggiStato,
-    cambia: c => scriviStato({ ...leggiStato(), scritture: [], ...c }),
-    file: () => fs.readdirSync(chiavi).sort(),
-    chiave: n => fs.readFileSync(path.join(chiavi, n), 'utf8'),
-    lancia(fase, { pc = os.hostname(), cartella = chiavi, shell = 'pwsh' } = {}) {
-      const r = spawnSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(QUI, 'az-finto.ps1'), SCRIPT, stato, cartella, fase, ...(pc ? [pc] : [])], { encoding: 'utf8' });
-      return { ok: r.status === 0, testo: `${r.stdout}${r.stderr}` };
-    },
-    chiudi: () => fs.rmSync(base, { recursive: true, force: true }),
-  };
-}
 const DUE = ['RelayAscolta.chiave', 'Sigillo.chiave'];
 
 for (const [sigla, shell] of [['N1a', 'pwsh'], ['N1b', 'powershell']]) {
@@ -198,7 +170,7 @@ test('N2b cartella delle chiavi su un percorso di rete: si ferma senza toccare n
   b.chiudi();
 });
 test('gli script di installazione e di prova: solo ASCII e parser di PowerShell a 0 errori', { skip: !su }, () => {
-  for (const nome of ['InstallaSportello.ps1', 'ProvaRelay.ps1']) {
+  for (const nome of ['InstallaSportello.ps1', 'ProvaRelay.ps1', 'CartelleSopra.ps1']) {
     const f = path.join(QUI, '..', 'strumenti', nome);
     assert.ok(!/[^\x00-\x7F]/.test(fs.readFileSync(f, 'utf8')), `${nome}: solo ASCII`);
     const comando = `$e=$null;$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('${f.replace(/'/g, "''")}',[ref]$t,[ref]$e);$e.Count`;
@@ -265,8 +237,10 @@ test('V la prova di vista: senza chiavi legge il file, distingue la cartella leg
   const scrivi = altro => fs.writeFileSync(configurazione, JSON.stringify({
     spazioRelay: 'spazio-finto-di-prova', connessione: 'sportello-finto', regolaAscolta: 'ascolta', radice, cartelleAmmesse: ['Archivio/Commessa1/Fornitori/*/SL'], cartellaRegistri: registri, cartellaChiavi: path.join(base, 'non-c-e'), fileDiFermo: path.join(registri, 'FERMO'), ...altro,
   }));
-  const lancia = vietata => {
-    const r = spawnSync(process.execPath, [path.join(QUI, '..', 'strumenti', 'prova-vista.mjs'), configurazione, `${SL}/Sal.pdf`, 'pdf', vietata], { encoding: 'utf8' });
+  const elenco = path.join(base, 'elenco.json');
+  const lancia = (vietata, file = ['Sal.pdf']) => {
+    fs.writeFileSync(elenco, JSON.stringify({ file: file.map(n => ({ tipo: 'pdf', riferimento: `${SL}/${n}` })), vietate: [].concat(vietata) }));
+    const r = spawnSync(process.execPath, [path.join(QUI, '..', 'strumenti', 'prova-vista.mjs'), configurazione, elenco], { encoding: 'utf8' });
     return { codice: r.status, file: fs.readFileSync(path.join(registri, 'ProvaVistaSportello.txt'), 'utf8') };
   };
   scrivi({});
@@ -274,11 +248,23 @@ test('V la prova di vista: senza chiavi legge il file, distingue la cartella leg
   const buona = lancia('Archivio/Riservata');
   icacls(negata, '/reset');
   assert.equal(buona.codice, 0, buona.file);
-  assert.match(buona.file, /^\d{4}-\d\d-\d\dT.*\r\n[\s\S]*byte 26[\s\S]*negata da Windows[\s\S]*PROVA RIUSCITA/);
+  assert.match(buona.file, /^\d{4}-\d\d-\d\dT.*\r\n[\s\S]*byte 26[\s\S]*negata da Windows[\s\S]*file letti 1 su 1; cartelle vietate negate 1 su 1[\s\S]*PROVA RIUSCITA/);
   const aperta = lancia('Archivio/Riservata');
   assert.equal(aperta.codice, 1);
   assert.match(aperta.file, /NON negata, LEGGIBILE[\s\S]*PROVA NON RIUSCITA/);
   assert.match(lancia('Archivio/Refuso').file, /NON negata, ENOENT/);
+  // Con una sola cosa storta su due la prova non riesce.
+  icacls(negata, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F');
+  const mezza = lancia('Archivio/Riservata', ['Sal.pdf', 'Manca.pdf']);
+  const dueVietate = lancia(['Archivio/Riservata', 'Archivio/Commessa1']);
+  scrivi({ cartelleAmmesse: ['Archivio/Commessa1/Fornitori/*/SL', 'Archivio/Commessa2/Fornitori/*/SL'] });
+  const scoperta = lancia('Archivio/Riservata');
+  icacls(negata, '/reset');
+  assert.match(mezza.file, /NON letto, file_non_trovato[\s\S]*file letti 1 su 2[\s\S]*PROVA NON RIUSCITA/);
+  assert.match(dueVietate.file, /negate 1 su 2[\s\S]*PROVA NON RIUSCITA/);
+  assert.match(scoperta.file, /SENZA un file di prova: archivio\/commessa2[\s\S]*PROVA NON RIUSCITA/);
+  scrivi({});
+  assert.match(lancia([]).file, /fermata: elenco[\s\S]*PROVA NON RIUSCITA/);
   scrivi({ spazioRelay: '' });
   assert.match(lancia('Archivio/Riservata').file, /fermata: spazioRelay[\s\S]*PROVA NON RIUSCITA/);
   fs.rmSync(base, { recursive: true, force: true });
