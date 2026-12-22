@@ -103,11 +103,11 @@ async function componiHome(pagina, persona) {
     giri.riquadroGiriHome.inCima = async el => {
       el.innerHTML = !ha.includes('giri') ? '' : giri.riquadroGiri({
         giri: [
-          { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
+          { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
           { area: 'SAL', giro: 'Conteggi dei SAL', inizio: fa(4), esito: 'Con avvisi', cadenzaOre: 24, pc: 'PC 24/7', orario: '06:00', avvisi: 3, riepilogo: '3 conteggi, 1 da guardare' },
           { area: 'Magazzino', giro: 'Giro serale delle bolle', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
           { area: 'Sistema', giro: 'Estrattore del Piano', inizio: fa(2), esito: 'Fermo', cadenzaOre: 24, pc: 'PC di Francesco', orario: '08:00', daFare: 'Cartella non raggiungibile: lo riavvia chi tiene i giri.' },
-          { area: 'Fatture', giro: 'Copia delle fatture leggibili', inizio: fa(40), esito: 'Ok', cadenzaOre: 24, pc: 'PC di Francesco', orario: '20:00' },
+          { area: 'Fatture', giro: 'Copia delle fatture leggibili', inizio: fa(40), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC di Francesco', orario: '20:00' },
         ],
       }, ora);
       return false;

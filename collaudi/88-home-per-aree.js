@@ -27,8 +27,10 @@
 //     corsa (data e ora, PC, cadenza, esito) e sulle note del giro, se ci sono;
 //  5  un'area che non ha niente non si mostra (Fatture vuota: niente scheda);
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
-//  6  «Non è partito» esattamente oltre la cadenza più 30 minuti: a 24 h 29'
-//     no, a 24 h 31' sì; un giro ogni 5 minuti a 34' no, a 36' sì;
+//  6  «Non è partito» lo dice la funzione e l'app lo mostra: con 26 ore su 24 ma senza
+//     `nonPartito` «Gira bene», con `nonPartito` «Non è partito»; una corsa ferma è «Errore»
+//     comunque. Le soglie (24 h 29' e 31', 34' e 36') stanno in funzioni/collaudi/giri.test.js:
+//     prima l'app aveva una regola sua, diversa da quella della funzione;
 //  7  schermate a 1536 e 1920, chiaro e scuro (a 360 dalla 0.66.5 solo tessere, 7b): testi ≥ 4,5:1, niente
 //     sotto i 14 px, nessuno scorrimento orizzontale; le schermate vanno anche
 //     nella cartella delle schermate della 0.65.0, per il Designer;
@@ -140,7 +142,7 @@ module.exports = {
         giri.riquadroGiriHome.inCima = async el => {
           el.innerHTML = vuota ? '' : giri.riquadroGiri({
             giri: [
-              { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
+              { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
               { area: 'SAL', giro: 'Conteggi dei SAL', inizio: fa(4), esito: 'Con avvisi', cadenzaOre: 24, pc: 'PC 24/7', orario: '06:00', avvisi: 3, riepilogo: '3 conteggi, 1 da guardare' },
               { area: 'Magazzino', giro: 'Giro serale delle bolle', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
               { area: 'Sistema', giro: 'Estrattore del Piano', inizio: fa(2), esito: 'Fermo', cadenzaOre: 24, pc: 'PC di Francesco', orario: '08:00', daFare: 'La cartella del Piano non si apre: controllare la rete.' },
@@ -310,23 +312,17 @@ module.exports = {
       const v = await leggi();
       registro.controlla('niente in nessuna area: nessuna scheda e «Niente tocca a te»', v.aree.length === 0 && v.niente, JSON.stringify(v.ordine));
 
-      // --- 6 La soglia di «Non è partito» -----------------------------------------------
-      registro.titolo('6 · «Non è partito» oltre la cadenza più 30 minuti');
+      // --- 6 «Non è partito» lo dice la funzione -----------------------------------------------
+      registro.titolo('6 · «Non è partito» lo dice la funzione');
       const soglia = await t.pagina.evaluate(async () => {
         const g = await import('./core/giri.js');
-        const ora = Date.parse('2026-12-10T10:00:00Z');
-        const corsa = (oreFa, cadenzaOre) => ({ giro: 'x', esito: 'Ok', cadenzaOre, inizio: new Date(ora - oreFa * 3600000).toISOString() });
+        const corsa = altro => ({ giro: 'x', esito: 'Ok', cadenzaOre: 24, inizio: '2026-12-09T08:00:00Z', ...altro });
         return {
-          giorno29: g.statoAVideo(corsa(24 + 29 / 60, 24), ora), giorno31: g.statoAVideo(corsa(24 + 31 / 60, 24), ora),
-          cinque34: g.statoAVideo(corsa(34 / 60, 5 / 60), ora), cinque36: g.statoAVideo(corsa(36 / 60, 5 / 60), ora),
-          senzaCadenza: g.statoAVideo({ giro: 'x', esito: 'Ok', inizio: new Date(ora - 25 * 3600000).toISOString() }, ora),
-          fermoRecente: g.statoAVideo({ giro: 'x', esito: 'Fermo', cadenzaOre: 24, inizio: new Date(ora - 3600000).toISOString() }, ora),
+          senza: g.statoAVideo(corsa({ nonPartito: false })), con: g.statoAVideo(corsa({ nonPartito: true })), fermo: g.statoAVideo(corsa({ nonPartito: true, esito: 'Fermo' })),
         };
       });
       registro.dice('soglia', soglia);
-      registro.controlla('giornaliero: a 24 h 29\' «Gira bene», a 24 h 31\' «Non è partito»', soglia.giorno29 === 'bene' && soglia.giorno31 === 'nonPartito');
-      registro.controlla('ogni 5 minuti: a 34\' a posto, a 36\' «Non è partito»', soglia.cinque34 === 'bene' && soglia.cinque36 === 'nonPartito');
-      registro.controlla('senza cadenza vale un giorno (25 h: non partito); una corsa ferma è «Errore»', soglia.senzaCadenza === 'nonPartito' && soglia.fermoRecente === 'errore');
+      registro.controlla('l\'app non calcola da sé: senza `nonPartito` «Gira bene», con «Non è partito»; una corsa ferma è «Errore»', soglia.senza === 'bene' && soglia.con === 'nonPartito' && soglia.fermo === 'errore');
 
       // --- 7b Telefono ----------------------------------------------------------------
       // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al

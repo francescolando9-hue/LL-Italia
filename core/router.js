@@ -151,6 +151,7 @@ const SENZA_INDIETRO = new Set(['', '#', '#/', '#/home', '#/benvenuto', '#/invit
 // Le pagine della shell fuori dai moduli e la loro pagina sopra.
 const SOPRA = {
   '#/impostazioni': '#/home',
+  '#/giri': '#/home',
   '#/informazioni': '#/impostazioni',
   '#/gestione': '#/impostazioni',
   '#/condividi-tutto': '#/impostazioni',

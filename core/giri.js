@@ -14,13 +14,13 @@
 //     ogni riga si apre sul dettaglio dell'ultima corsa;
 //   - in fondo «Esiti scritti dai giri · aggiornato alle …»;
 //   - senza esiti: «Nessun giro ha ancora scritto il suo esito.».
-// Un giro «Non è partito» quando l'ultima corsa è più vecchia della sua cadenza
-// più 30 minuti (consegna 0.65.0, punto 10): lo calcola l'app dalla cadenza che
-// il giro scrive, sull'ora data dalla funzione.
+// Quando un giro «Non è partito» lo dice la funzione (`nonPartito`, `motivo`, `entro`):
+// la regola è una sola, in funzioni/src/attese-giri.js, la stessa della notifica. Prima
+// l'app ne aveva una sua, diversa da quella della funzione.
 //
 // POSTO LASCIATO (la lista oggi non li ha; vedi il ritorno della 0.65.0):
-//   - `pc`      su quale PC gira il giro («PC 24/7», «PC di Francesco»): senza,
-//               il giro sta in «PC non indicato»;
+//   - `pc`      su quale PC gira il giro («PC 24/7», «PC di Francesco»): arriva
+//               dall'elenco dei giri attesi; senza, il giro sta in «PC non indicato»;
 //   - `orario`  l'ora della partenza prevista («07:30»): con, la cadenza si
 //               legge «ogni giorno alle 07:30»; senza, «ogni giorno»;
 //   - `avvisi`  quanti avvisi ha lasciato la corsa: con, «Con avvisi · 3».
@@ -39,7 +39,6 @@ import { scappaHtml } from './impostazioni.js';
 const SCADENZA_MS = 30000;
 // Master: «Al massimo tre righe per parte, poi “Altri N …›”».
 export const RIGHE_GIRI = 3;
-export const MARGINE_NON_PARTITO_MS = 30 * 60 * 1000;
 const CADENZA_PREDEFINITA_ORE = 24;
 
 export const STATI_GIRO = {
@@ -55,25 +54,18 @@ const cadenzaDi = g => {
 };
 const ms = adesso => (adesso instanceof Date ? adesso.getTime() : Number(adesso));
 
-// L'ultima corsa è più vecchia della cadenza più 30 minuti.
-export function nonEPartito(g, adesso = Date.now()) {
-  const t = Date.parse(g && g.inizio);
-  if (!Number.isFinite(t)) return false;
-  return ms(adesso) - t > cadenzaDi(g) * 3600000 + MARGINE_NON_PARTITO_MS;
-}
-
 // Lo stato a video: Errore (la corsa si è fermata), Non è partito, Con avvisi
 // (anche un esito che non si legge), Gira bene.
-export function statoAVideo(g, adesso = Date.now()) {
+export function statoAVideo(g) {
   if (g.esito === 'Fermo') return 'errore';
-  if (nonEPartito(g, adesso)) return 'nonPartito';
+  if (g.nonPartito === true) return 'nonPartito';
   if (g.esito === 'Ok') return 'bene';
   return 'avvisi';
 }
-export const chiedeAttenzione = (g, adesso) => ['errore', 'nonPartito'].includes(statoAVideo(g, adesso));
+export const chiedeAttenzione = g => ['errore', 'nonPartito'].includes(statoAVideo(g));
 
-export function parolaStato(g, adesso) {
-  const s = statoAVideo(g, adesso);
+export function parolaStato(g) {
+  const s = statoAVideo(g);
   const n = Number(g.avvisi);
   return s === 'avvisi' && Number.isFinite(n) && n > 0 ? `Con avvisi · ${n}` : STATI_GIRO[s].parola;
 }
@@ -120,29 +112,34 @@ const postoPc = p => {
 
 // Il motivo in una riga, per chi chiede attenzione.
 export function motivo(g, adesso) {
-  if (statoAVideo(g, adesso) === 'nonPartito') {
-    const limite = new Date(Date.parse(g.inizio) + cadenzaDi(g) * 3600000 + MARGINE_NON_PARTITO_MS);
-    return `Doveva ripartire entro ${quando(limite, adesso)} e non ha scritto l'esito.`;
+  if (statoAVideo(g) === 'nonPartito') {
+    const entro = quando(g.entro, adesso);
+    if (g.motivo === 'senzaProgramma') return 'Non ha più nessuna partenza in programma.';
+    if (g.motivo === 'maiPartito') return `Doveva partire${entro ? ` entro ${entro}` : ''} e non ha mai scritto un esito.`;
+    return `Doveva ripartire${entro ? ` entro ${entro}` : ''} e non ha scritto l'esito.`;
   }
   return g.daFare || g.riepilogo || 'La corsa si è fermata con un errore.';
 }
 
 // Il dettaglio dell'ultima corsa, nella riga aperta: «Ultima corsa il
 // 10/12/2026 alle 06:04 · PC 24/7 · ogni giorno alle 06:00 · Gira bene.».
-export function corsaInParole(g, adesso) {
+export function corsaInParole(g) {
   const d = new Date(g && g.inizio);
   const due = x => String(x).padStart(2, '0');
-  const ultima = Number.isNaN(d.getTime()) ? 'Ultima corsa non indicata'
-    : `Ultima corsa il ${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
+  const giornoEOra = x => `il ${due(x.getDate())}/${due(x.getMonth() + 1)}/${x.getFullYear()} alle ${due(x.getHours())}:${due(x.getMinutes())}`;
+  const ultima = Number.isNaN(d.getTime()) ? (g && g.motivo === 'maiPartito' ? 'Nessuna corsa' : 'Ultima corsa non indicata') : `Ultima corsa ${giornoEOra(d)}`;
+  // Un giro senza cadenza ha le partenze in elenco: si dice la prossima, non «ogni giorno».
+  const prossima = new Date(g && g.prossima);
+  const cadenza = g.cadenzaOre === null ? (Number.isNaN(prossima.getTime()) || !g.prossima ? '' : `prossima corsa ${giornoEOra(prossima)}`) : ogniQuanto(cadenzaDi(g), g.orario);
   // «PC non indicato» non si scrive mai (Designer, 19/12/2026, n. 43): se il PC non è noto, non c'è niente.
   const pc = nomePc(g.pc) === SENZA_PC ? '' : nomePc(g.pc);
-  return `${[ultima, pc, ogniQuanto(cadenzaDi(g), g.orario), parolaStato(g, adesso)].filter(Boolean).join(' · ')}.`;
+  return `${[ultima, pc, cadenza, parolaStato(g)].filter(Boolean).join(' · ')}.`;
 }
 
 const pluraleGiri = n => (n === 1 ? '1 giro' : `${n} giri`);
-export function riassuntoGiri(giri, adesso) {
+export function riassuntoGiri(giri) {
   if (giri.length === 0) return 'nessun esito scritto';
-  const k = giri.filter(g => chiedeAttenzione(g, adesso)).length;
+  const k = giri.filter(chiedeAttenzione).length;
   if (k === 0) return `${pluraleGiri(giri.length)} · nessuno chiede attenzione`;
   return `${pluraleGiri(giri.length)} · ${k} ${k === 1 ? 'chiede' : 'chiedono'} attenzione`;
 }
@@ -152,9 +149,9 @@ export function riassuntoGiri(giri, adesso) {
 // ha il ✕ e l'esito in app-errore. Cadenza, ultima corsa, PC (se è noto), la causa e cosa fare
 // stanno nella scheda che si apre al tocco, una volta sola.
 function rigaGiro(g, adesso) {
-  const s = statoAVideo(g, adesso);
+  const s = statoAVideo(g);
   const st = STATI_GIRO[s];
-  const guasto = chiedeAttenzione(g, adesso);
+  const guasto = chiedeAttenzione(g);
   // Dalla 0.65.1 (Designer, 10/12/2026 19:15, punto 7: «o tutte le righe si
   // aprono, o nessuna») ogni riga si apre con ›. Una vista della storia del
   // giro non c'è (la funzione `giri` dà solo l'ultima corsa): la riga si apre
@@ -167,13 +164,13 @@ function rigaGiro(g, adesso) {
     g.riepilogo && g.riepilogo !== causa ? `<p class="gir-nota">${scappaHtml(g.riepilogo)}</p>` : '',
     g.daFare && g.daFare !== causa ? `<p class="gir-nota gir-dafare"><strong>Da fare:</strong> ${scappaHtml(g.daFare)}</p>` : '',
   ].join('');
-  const dettaglio = `<p class="gir-nota gir-corsa">${scappaHtml(corsaInParole(g, adesso))}</p>${causa ? `<p class="gir-motivo">${scappaHtml(causa)}</p>` : ''}${note || (causa ? '' : '<p class="gir-nota">Il giro non ha lasciato note.</p>')}`;
+  const dettaglio = `<p class="gir-nota gir-corsa">${scappaHtml(corsaInParole(g))}</p>${causa ? `<p class="gir-motivo">${scappaHtml(causa)}</p>` : ''}${note || (causa ? '' : '<p class="gir-nota">Il giro non ha lasciato note.</p>')}`;
   const testa = `
           <span class="gir-segno ${st.classe}" aria-hidden="true">${st.segno}</span>
           <span class="rie-corpo">
             <span class="rie-titolo">${scappaHtml(g.giro)}</span>
           </span>
-          <span class="gir-esito">${scappaHtml(parolaStato(g, adesso))}</span>`;
+          <span class="gir-esito">${scappaHtml(parolaStato(g))}</span>`;
   const corpo = `<details class="gir-voce"><summary class="rie-riga gir-riga rie-${st.livello}" data-stato="${s}">${testa}
           <span class="rie-freccia gir-apri" aria-hidden="true">›</span></summary><div class="gir-dettaglio">${dettaglio}</div></details>`;
   return `<li class="gir-elemento">${corpo}</li>`;
@@ -207,7 +204,7 @@ export function riquadroGiri(dati, adessoDato) {
   const giri = Array.isArray(dati && dati.giri) ? dati.giri.filter(g => g && g.giro) : [];
   let adesso = adessoDato ? new Date(ms(adessoDato)) : null;
   if (!adesso) adesso = dati && dati.adesso && !Number.isNaN(Date.parse(dati.adesso)) ? new Date(dati.adesso) : new Date();
-  const riassunto = riassuntoGiri(giri, adesso);
+  const riassunto = riassuntoGiri(giri);
   if (giri.length === 0) {
     return `
     <section class="rie-riquadro gir-riquadro" id="riquadro-giri" data-riassunto="${scappaHtml(riassunto)}">
@@ -216,8 +213,8 @@ export function riquadroGiri(dati, adessoDato) {
   }
   const perNome = (a, b) => String(a.giro).localeCompare(String(b.giro), 'it');
   const PESO = { errore: 0, nonPartito: 1, avvisi: 2, bene: 3 };
-  const gravita = g => PESO[statoAVideo(g, adesso)];
-  const attenzione = giri.filter(g => chiedeAttenzione(g, adesso)).sort((a, b) => gravita(a) - gravita(b) || perNome(a, b));
+  const gravita = g => PESO[statoAVideo(g)];
+  const attenzione = giri.filter(chiedeAttenzione).sort((a, b) => gravita(a) - gravita(b) || perNome(a, b));
   const pcs = [...new Set(giri.map(g => nomePc(g.pc)))].sort((a, b) => postoPc(a) - postoPc(b) || a.localeCompare(b, 'it'));
   const gruppi = pcs.map((pc, i) => {
     const tutti = giri.filter(g => nomePc(g.pc) === pc);
@@ -283,6 +280,8 @@ export async function chiamaGiri(azione = 'stato') {
 // c'è ancora.
 const SENZA_RIQUADRO = ['non_amministra', 'modulo_spento', 'non_configurato', 'chiave_non_supportata', 'telefono_sconosciuto', 'funzione_assente', 'dispositivo_non_registrato', 'lista_non_trovata'];
 
+const NON_LETTO = 'Lo stato dei giri non si legge ora: riprova tra poco. Se si ripete, avvisa Francesco.';
+
 // Per la Home: un «modulo» della shell che disegna nell'area «Giri».
 // Risponde `false`: non conta per «Niente tocca a te».
 export const riquadroGiriHome = {
@@ -300,9 +299,36 @@ export const riquadroGiriHome = {
     } else {
       el.innerHTML = `
     <section class="rie-riquadro gir-riquadro" id="riquadro-giri" data-riassunto="stato non letto">
-      <p class="gir-vuoto tenue">Lo stato dei giri non si legge ora: riprova tra poco. Se si ripete, avvisa Francesco.</p>
+      <p class="gir-vuoto tenue">${NON_LETTO}</p>
     </section>`;
     }
     return false;
   },
 };
+
+// Nella pagina un riquadro nascosto non si può lasciare: si dice il caso.
+const DA_REGISTRARE = 'Questo dispositivo non è registrato: registralo dalle Impostazioni, poi riapri questa pagina.';
+const FRASI_PAGINA = {
+  rete: 'Sei senza rete: lo stato dei giri si legge appena torna.',
+  modulo_spento: 'Lo stato dei giri lo vede chi ha il modulo Decisioni.',
+  non_amministra: 'Lo stato dei giri lo vede chi ha il modulo Decisioni.',
+  telefono_sconosciuto: DA_REGISTRARE,
+  dispositivo_non_registrato: DA_REGISTRARE,
+  chiave_non_supportata: 'Questo browser non può registrarsi: apri l’app con un browser aggiornato.',
+  non_configurato: 'L’app non è configurata su questo dispositivo: aprila dal link di configurazione.',
+  funzione_assente: 'Il server non ha ancora lo stato dei giri: serve l’aggiornamento delle funzioni.',
+  lista_non_trovata: 'Gli esiti dei giri non si trovano sul server: va controllato dove sono scritti.',
+};
+
+// La pagina «Giri» (`#/giri`): lo stesso riquadro della Home, da solo. Ci porta il tocco
+// sulla notifica di un giro fermo; al telefono la Home ha solo le tessere (Francesco,
+// 15/12/2026), quindi senza questa pagina il tocco non mostrerebbe niente.
+export async function vistaGiri(el) {
+  el.innerHTML = '<p class="tenue">Leggo lo stato dei giri…</p>';
+  const mostra = testo => { el.innerHTML = `<section class="rie-riquadro gir-riquadro"><p class="gir-vuoto tenue">${testo}</p></section>`; };
+  if (!(registrato() && moduloAcceso('decisioni'))) { mostra('Lo stato dei giri lo vede chi ha il modulo Decisioni.'); return; }
+  const r = await chiamaGiri('stato');
+  if (!el.isConnected) return;
+  if (r.esito === 'ok') el.innerHTML = riquadroGiri(r);
+  else mostra(FRASI_PAGINA[r.esito] || NON_LETTO);
+}
