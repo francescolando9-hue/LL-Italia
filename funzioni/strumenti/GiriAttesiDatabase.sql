@@ -11,6 +11,7 @@
 --   l'elenco e l'interruttore di ogni giro : l'amministratore (giri.AccendiGiro)
 --   le partenze previste                    : il controllo dei giri sul PC (giri.ScriviAttesa)
 --   il battito del controllo dell'app       : le funzioni dell'app (giri.ScriviControlloApp)
+--   l'esito del controllo sul PC            : il controllo dei giri sul PC (giri.ScriviEsitoControllo)
 -- Date e ore in UTC (SYSUTCDATETIME). Nessun DELETE. La regola che legge queste tabelle e' una sola:
 -- funzioni/src/attese-giri.js.
 
@@ -121,10 +122,41 @@ BEGIN
 END;
 GO
 
--- 5. Due ruoli, al minimo.
+-- 5. Il controllo dei giri sul PC: scrive il proprio esito e, nella stessa chiamata, legge il battito
+--    del controllo dell'app. Come il battito e' UNA riga, sempre la stessa, riscritta a ogni lettura.
+--    Area, nome e cadenza sono fissi: chi esegue questa procedura non puo' toccare le righe degli altri.
+--    @Esito NULL (o assente) = legge soltanto, non scrive: serve alla prova in simulazione.
+--    Restituisce una riga (Inizio in UTC, MinutiFa, Esito, DaFare), o nessuna se il controllo dell'app non
+--    e' mai stato acceso. MinutiFa lo calcola il database: non dipende dall'orologio ne' dal fuso del PC.
+CREATE OR ALTER PROCEDURE giri.ScriviEsitoControllo
+    @Esito nvarchar(max) = NULL, @Riepilogo nvarchar(max) = NULL, @DaFare nvarchar(max) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @Adesso datetime2(0) = SYSUTCDATETIME();
+    DECLARE @Riga nvarchar(255) = N'Sistema|Controllo dei giri sul PC 24/7|battito';
+    IF @Esito IS NOT NULL
+    BEGIN
+        BEGIN TRANSACTION;
+        UPDATE giri.Esiti WITH (UPDLOCK, SERIALIZABLE)
+        SET Inizio = @Adesso, Fine = @Adesso, Esito = @Esito, Riepilogo = LEFT(@Riepilogo, 1000), DaFare = NULLIF(LEFT(@DaFare, 1000), N''),
+            UltimoAggiornamento = @Adesso, CadenzaOre = 0.5
+        WHERE Title = @Riga;
+        IF @@ROWCOUNT = 0
+            INSERT INTO giri.Esiti (Title, Area, Giro, Inizio, Fine, Esito, Riepilogo, DaFare, UltimoAggiornamento, CadenzaOre)
+            VALUES (@Riga, N'Sistema', N'Controllo dei giri sul PC 24/7', @Adesso, @Adesso, @Esito, LEFT(@Riepilogo, 1000), NULLIF(LEFT(@DaFare, 1000), N''), @Adesso, 0.5);
+        COMMIT TRANSACTION;
+    END;
+    SELECT Inizio, DATEDIFF(SECOND, Inizio, @Adesso) / 60 AS MinutiFa, Esito, DaFare
+    FROM giri.Esiti WHERE Title = N'App|Controllo dei giri dall''app|battito';
+END;
+GO
+
+-- 6. Due ruoli, al minimo.
 --    giri_app       : le funzioni dell'app. Leggono elenco e partenze; scrivono SOLO il loro battito.
---    giri_controllo : il controllo dei giri sul PC. Scrive SOLO le partenze previste; per il proprio
---                     esito gli serve anche giri_scrittura, che c'e' gia'.
+--    giri_controllo : il controllo dei giri sul PC. Esegue SOLO due procedure: le partenze previste e il
+--                     proprio esito. Non legge e non scrive nessuna tabella; giri_scrittura non gli serve.
 IF DATABASE_PRINCIPAL_ID('giri_app')       IS NULL CREATE ROLE giri_app;
 IF DATABASE_PRINCIPAL_ID('giri_controllo') IS NULL CREATE ROLE giri_controllo;
 GO
@@ -132,11 +164,12 @@ GRANT SELECT  ON giri.Attesi             TO giri_app;
 GRANT SELECT  ON giri.CorseAttese        TO giri_app;
 GRANT EXECUTE ON giri.ScriviControlloApp TO giri_app;
 GRANT EXECUTE ON giri.ScriviAttesa       TO giri_controllo;
+GRANT EXECUTE ON giri.ScriviEsitoControllo TO giri_controllo;
 -- Nessun DELETE, nessun INSERT o UPDATE diretto, nessun permesso sullo schema intero, nessun db_owner.
 -- giri.AccendiGiro non la puo' lanciare nessuno dei due: un controllo non spegne cio' che controlla.
 GO
 
--- 6. Riscontro (sola lettura): permessi e righe.
+-- 7. Riscontro (sola lettura): permessi e righe.
 --    COLLATE DATABASE_DEFAULT su ogni testo delle UNION con viste di sistema (errore 451).
 SELECT N'permesso' COLLATE DATABASE_DEFAULT AS cosa,
        (pr.name COLLATE DATABASE_DEFAULT + N' ' + p.permission_name COLLATE DATABASE_DEFAULT + N' '

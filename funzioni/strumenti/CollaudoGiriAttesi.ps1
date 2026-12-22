@@ -8,7 +8,7 @@ esercizio; alla fine ferma l'istanza. Non cancella niente. Non tocca altre istan
 rifiuta di partire con MSSQLLocalDB. Mai su Azure.
 
 PREVISIONE, scritta prima di girarlo:
-  1  lo script passa due volte di fila senza errori; 4 permessi, 0 giri, 0 accesi, 0 partenze;
+  1  lo script passa due volte di fila senza errori; 5 permessi, 0 giri, 0 accesi, 0 partenze;
   2  ScriviAttesa: giro fuori elenco 51001; partenza di due giorni fa 51002; la stessa
      partenza due volte = 1 riga; spostata = la vecchia annullata, 1 valida; NULL = 0
      valide; tornata com'era = di nuovo valida, senza una riga in piu';
@@ -16,10 +16,15 @@ PREVISIONE, scritta prima di girarlo:
   4  AccendiGiro: senza cadenza ne' partenze 51003; con una partenza futura si accende;
      riacceso, AttivoDal non cambia; a mano Acceso = 1 senza AttivoDal: errore 547;
   5  battito: 3 chiamate = 1 riga, l'ultima vince; un esito fuori elenco: errore 547;
-  6  giri_app: legge l'elenco e scrive il battito; NON scrive giri.Esiti, ne' una partenza,
-     ne' accende un giro (229). giri_controllo: scrive una partenza; NON accende, NON
-     cambia l'elenco, NON scrive il battito (229);
-  7  un nome in elenco scritto con maiuscole diverse e' lo stesso giro.
+  6  esito del controllo sul PC: senza battito dell'app nessuna riga restituita; due chiamate =
+     1 riga sua, l'ultima vince; restituisce il battito con i minuti (0) e non lo cambia; un
+     esito fuori elenco: 547 e la riga di prima resta; senza esito legge e non scrive; un
+     testo di 1200 caratteri si ferma a 1000;
+  7  giri_app: legge l'elenco e scrive il battito; NON scrive giri.Esiti, ne' una partenza,
+     ne' l'esito del controllo, ne' accende un giro (229). giri_controllo: esegue le sue due
+     procedure; NON accende, NON scrive il battito, NON legge, scrive o cancella nessuna delle
+     tre tabelle (229); gli oggetti che vede nel database sono quelle due procedure e basta;
+  8  un nome in elenco scritto con maiuscole diverse e' lo stesso giro.
 #>
 param([Parameter(Mandatory)][string] $Istanza, [Parameter(Mandatory)][string] $Cartella)
 $ErrorActionPreference = 'Stop'
@@ -61,7 +66,7 @@ CREATE TABLE giri.Esiti (ID int IDENTITY(1,1) NOT NULL PRIMARY KEY, Title nvarch
     $null = LanciaFile $sql; $r = LanciaFile $sql
     $permessi = @($r.Rows | Where-Object cosa -eq 'permesso').Count
     $altri = ($r.Rows | Where-Object cosa -ne 'permesso' | ForEach-Object { $_.valore }) -join ','
-    Verifica '4 permessi, 0 giri, 0 accesi, 0 partenze' ($permessi -eq 4 -and $altri -eq '0,0,0') "$permessi / $altri"
+    Verifica '5 permessi, 0 giri, 0 accesi, 0 partenze' ($permessi -eq 5 -and $altri -eq '0,0,0') "$permessi / $altri"
 
     Write-Host '2. Le partenze previste'
     $null = Chiedi "INSERT INTO giri.Attesi (Area, Giro) VALUES (N'Prova', N'Giro uno'), (N'Prova', N'Giro due')"
@@ -96,6 +101,7 @@ CREATE TABLE giri.Esiti (ID int IDENTITY(1,1) NOT NULL PRIMARY KEY, Title nvarch
     Verifica 'acceso a mano senza data: 547' ((Errore "UPDATE giri.Attesi SET Acceso = 1 WHERE Giro = N'Giro due'") -eq 547)
 
     Write-Host '5. Il battito'
+    Verifica 'controllo dell''app mai acceso: nessuna riga' ((Chiedi 'EXEC giri.ScriviEsitoControllo').Rows.Count -eq 0)
     $null = Chiedi "EXEC giri.ScriviControlloApp N'Fermo', N'uno', N'da fare'"
     $null = Chiedi "EXEC giri.ScriviControlloApp N'Con avvisi', N'due'"
     $null = Chiedi "EXEC giri.ScriviControlloApp N'Ok', N'tre', N''"
@@ -103,7 +109,22 @@ CREATE TABLE giri.Esiti (ID int IDENTITY(1,1) NOT NULL PRIMARY KEY, Title nvarch
     Verifica 'tre chiamate: una riga, l''ultima' ($battiti.Rows.Count -eq 1 -and $battiti.Rows[0].Esito -eq 'Ok' -and $battiti.Rows[0].Riepilogo -eq 'tre' -and $battiti.Rows[0].DaFare -is [DBNull] -and $battiti.Rows[0].CadenzaOre -eq 0.25)
     Verifica 'esito fuori elenco: 547' ((Errore "EXEC giri.ScriviControlloApp N'Boh'") -eq 547)
 
-    Write-Host '6. I ruoli'
+    Write-Host '6. L''esito del controllo sul PC'
+    $mia = "SELECT Area, Giro, Esito, Riepilogo, DaFare, CadenzaOre FROM giri.Esiti WHERE Area = N'Sistema'"
+    $null = Chiedi "EXEC giri.ScriviEsitoControllo N'Fermo', N'uno', N'da fare'"
+    $letto = Chiedi "EXEC giri.ScriviEsitoControllo N'Ok', N'due', N''"
+    $r = (Chiedi $mia).Rows
+    Verifica 'due chiamate: una riga sua, l''ultima' ($r.Count -eq 1 -and $r[0].Giro -eq 'Controllo dei giri sul PC 24/7' -and $r[0].Esito -eq 'Ok' -and $r[0].Riepilogo -eq 'due' -and $r[0].DaFare -is [DBNull] -and $r[0].CadenzaOre -eq 0.5)
+    Verifica 'restituisce il battito dell''app, 0 minuti fa' ($letto.Rows.Count -eq 1 -and $letto.Rows[0].Esito -eq 'Ok' -and $letto.Rows[0].MinutiFa -eq 0 -and ($letto.Columns.ColumnName -join ',') -eq 'Inizio,MinutiFa,Esito,DaFare') ($letto.Columns.ColumnName -join ',')
+    Verifica 'il battito non cambia' ((Uno "SELECT COUNT(*) FROM giri.Esiti WHERE Area = N'App' AND Riepilogo = N'tre'") -eq 1)
+    Verifica 'esito fuori elenco: 547, la riga di prima resta' ((Errore "EXEC giri.ScriviEsitoControllo N'Boh', N'tre'") -eq 547 -and (Chiedi $mia).Rows[0].Riepilogo -eq 'due')
+    $letto = Chiedi "EXEC giri.ScriviEsitoControllo NULL, N'quattro'"
+    Verifica 'senza esito: legge il battito e non scrive' ($letto.Rows.Count -eq 1 -and (Chiedi $mia).Rows[0].Riepilogo -eq 'due')
+    $null = Chiedi "UPDATE giri.Esiti SET Inizio = DATEADD(MINUTE, -50, Inizio) WHERE Area = N'App'; DECLARE @t nvarchar(max) = REPLICATE(CONVERT(nvarchar(max), N'x'), 1200); EXEC giri.ScriviEsitoControllo N'Con avvisi', @t, @t"
+    $letto = Chiedi 'EXEC giri.ScriviEsitoControllo'
+    Verifica 'battito vecchio: 50 minuti; testi lunghi fermi a 1000' ($letto.Rows[0].MinutiFa -eq 50 -and (Uno "SELECT LEN(Riepilogo) + LEN(DaFare) FROM giri.Esiti WHERE Area = N'Sistema'") -eq 2000) $letto.Rows[0].MinutiFa
+
+    Write-Host '7. I ruoli'
     $null = Chiedi 'CREATE USER ProvaApp WITHOUT LOGIN; ALTER ROLE giri_app ADD MEMBER ProvaApp; CREATE USER ProvaControllo WITHOUT LOGIN; ALTER ROLE giri_controllo ADD MEMBER ProvaControllo;'
     function Come([string] $Utente, [string] $Testo) { $null = Chiedi "EXECUTE AS USER = '$Utente'"; try { Errore $Testo } finally { $null = Chiedi 'REVERT' } }
     $insEsiti = "INSERT INTO giri.Esiti (Title, Area, Giro, Inizio, Esito, UltimoAggiornamento) VALUES (N'x', N'x', N'x', SYSUTCDATETIME(), N'Ok', SYSUTCDATETIME())"
@@ -112,11 +133,18 @@ CREATE TABLE giri.Esiti (ID int IDENTITY(1,1) NOT NULL PRIMARY KEY, Title nvarch
         @('ProvaApp', $insEsiti, 229), @('ProvaApp', (Attesa $B), 229), @('ProvaApp', "EXEC giri.AccendiGiro N'Prova', N'Giro uno', 0", 229),
         @('ProvaControllo', (Attesa $B), 0), @('ProvaControllo', "EXEC giri.AccendiGiro N'Prova', N'Giro uno', 0", 229),
         @('ProvaControllo', "UPDATE giri.Attesi SET TolleranzaMinuti = 60", 229), @('ProvaControllo', "EXEC giri.ScriviControlloApp N'Ok'", 229),
-        @('ProvaControllo', 'DELETE FROM giri.CorseAttese', 229)
+        @('ProvaControllo', 'DELETE FROM giri.CorseAttese', 229),
+        @('ProvaApp', "EXEC giri.ScriviEsitoControllo N'Ok'", 229), @('ProvaControllo', "EXEC giri.ScriviEsitoControllo N'Ok'", 0),
+        @('ProvaControllo', 'SELECT * FROM giri.Esiti', 229), @('ProvaControllo', $insEsiti, 229), @('ProvaControllo', "UPDATE giri.Esiti SET Esito = N'Ok'", 229), @('ProvaControllo', 'DELETE FROM giri.Esiti', 229),
+        @('ProvaControllo', 'SELECT * FROM giri.Attesi', 229), @('ProvaControllo', 'SELECT * FROM giri.CorseAttese', 229), @('ProvaControllo', 'UPDATE giri.CorseAttese SET AnnullataIl = NULL', 229)
     )
     foreach ($caso in $casi) { $v = Come $caso[0] $caso[1]; Verifica "$($caso[0]): $($caso[1].Substring(0, [Math]::Min(60, $caso[1].Length))) -> $($caso[2])" ($v -eq $caso[2]) $v }
 
-    Write-Host '7. Maiuscole'
+    $null = Chiedi "EXECUTE AS USER = 'ProvaControllo'"
+    try { $visti = ((Chiedi 'SELECT name FROM sys.objects WHERE is_ms_shipped = 0 ORDER BY name').Rows | ForEach-Object { $_.name }) -join ',' } finally { $null = Chiedi 'REVERT' }
+    Verifica 'giri_controllo vede solo le sue due procedure' ($visti -eq 'ScriviAttesa,ScriviEsitoControllo') $visti
+
+    Write-Host '8. Maiuscole'
     Verifica 'stesso giro con maiuscole diverse' ((Errore "DECLARE @a datetime2(0) = $B; EXEC giri.ScriviAttesa N'PROVA', N'giro UNO', @a") -eq 0)
 } finally {
     $script:C.Dispose(); [System.Data.SqlClient.SqlConnection]::ClearAllPools()

@@ -332,6 +332,8 @@ test('i nomi del battito sono quelli della procedura; l’elenco manca = lo dice
   const v = testo => testo.replace(/'/g, "''");
   assert.ok(sql.includes(`N'${BATTITO.area}', N'${v(BATTITO.giro)}', @Adesso`));
   assert.ok(sql.includes(`CadenzaOre = ${BATTITO.cadenzaOre}`));
+  // La riga che scrive l'app è la stessa che il controllo sul PC rilegge.
+  assert.equal(sql.split(`N'${BATTITO.area}|${v(BATTITO.giro)}|battito'`).length - 1, 2);
   assert.ok(!/\bDELETE\s+FROM\b/i.test(sql));
   assert.equal(chiaveGiro('APP', 'Controllo  dei giri dall\'app '), chiaveGiro(BATTITO.area, BATTITO.giro));
   const b = banco({ giri: [atteso('Giro', [MERCOLEDI])] });
