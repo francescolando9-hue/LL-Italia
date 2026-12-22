@@ -223,7 +223,7 @@ div#sf-elenco:not(:empty) {
   .sf-tabella thead th {
     height: 60px;
     padding: 0 0 4px;
-    text-align: left;
+    text-align: center;
     background: transparent;
     border-bottom: 1px solid var(--app-bordo-scheda);
     white-space: nowrap;
@@ -233,6 +233,7 @@ div#sf-elenco:not(:empty) {
     display: flex;
     align-items: center;
     gap: 6px;
+    justify-content: center;
     width: 100%;
     min-height: 56px;
     padding: 0 14px;
@@ -242,14 +243,19 @@ div#sf-elenco:not(:empty) {
     font: inherit;
     font-size: 15px;
     font-weight: 600;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
   }
   /* La colonna attiva: etichetta in app-testo e fondo app-tenue, così si
      distingue anche nel tema scuro (master, 06/12); le altre senza fondo. */
   .sf-tabella thead th[aria-sort] { background: var(--app-tenue); }
   .sf-tabella th[aria-sort] .sf-ordina { color: var(--app-testo); }
-  .sf-tabella th.sf-col-totale .sf-ordina { justify-content: flex-end; }
+  /* 0.79.0: la scritta sta al centro della colonna, non il gruppo scritta + segno: il segno ha una larghezza fissa e a sinistra c'è uno spazio uguale. */
+  .sf-segno-ordine, .sf-ordina::before { display: inline-block; flex: none; width: 1.2em; text-align: center; }
+  .sf-ordina::before { content: ""; }
+  .sf-ordina:not(:has(.sf-segno-ordine))::before { display: none; }
+  /* Tabella Centrata Rule (0.79.0; Francesco Lando, 19/12/2026: «i dati dei record devono stare centrati come la scritta della colonna»; master DESIGN.md): ogni colonna, totale e azione compresi, centrata; le cifre restano tabulari. */
+  .sf-tabella tbody td { text-align: center; }
   /* Righe da 64 (master, 06/12): il pulsante alto 56 sta al centro, con 4 px
      sopra e sotto, quindi fra i pulsanti di due righe vicine — e fra il primo e
      l'intestazione — restano 8 px. Righe col pulsante e senza, stessa altezza. */
@@ -264,13 +270,13 @@ div#sf-elenco:not(:empty) {
   /* Al massimo 34 ch: il tetto sta sul testo (in una tabella la larghezza della
      cella è solo una preferenza); i nomi più lunghi vanno a capo. */
   .sf-col-fornitore { font-weight: 600; overflow-wrap: anywhere; }
-  .sf-fornitore-testo { display: block; max-width: 34ch; }
+  .sf-fornitore-testo { display: block; max-width: 34ch; margin: 0 auto; }
   .sf-col-numero { overflow-wrap: anywhere; }
   .sf-col-data, .sf-col-pagataIl { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--app-testo-2); }
   .sf-tabella td.sf-col-data, .sf-tabella td.sf-col-pagataIl { color: var(--app-testo-2); }
-  .sf-col-totale { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .sf-col-totale { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .sf-col-stato { white-space: nowrap; }
-  .sf-col-azione { width: 186px; text-align: right; white-space: nowrap; }
+  .sf-col-azione { width: 186px; text-align: center; white-space: nowrap; }
   .sf-tabella td.sf-col-azione .sf-apri { display: inline-flex; width: auto; min-height: 56px; margin: 0; padding: 0 14px; font-size: 16px; text-decoration: none; }
   .sf-pc #sf-coda:empty { display: none; }
   .sf-pc-altre { width: auto; align-self: flex-start; margin: 0; }

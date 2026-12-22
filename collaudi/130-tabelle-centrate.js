@@ -1,0 +1,411 @@
+// Collaudo 130 — Tabella Centrata Rule: in ogni tabella dell'app intestazione e dati stanno
+// centrati nella colonna (0.79.0; Francesco Lando, 19/12/2026: «i dati dei record devono stare
+// centrati come la scritta della colonna altrimenti non si capisce nulla. E questo ovunque»;
+// master Grafica DESIGN.md, «The Tabella Centrata Rule»).
+//
+// COSA MISURA. Apre ogni tabella da PC dell'app (fuori dal Giro fatture, che ha il suo lavoro) con
+// dati INVENTATI e, per ogni cella con un contenuto, confronta il centro del testo (o del
+// controllo: pulsante, pillola, campo) con il centro della cella meno le sue imbottiture:
+// centrata se lo scarto è al massimo 2 px. Il segno dell'ordinamento (aria-hidden) non conta:
+// si misura la scritta. Una cella con un campo di testo conta anche per il suo allineamento
+// interno (text-align: center). Le tabelle fatte senza <table> (le «Righe del SAL») si misurano
+// con la stessa regola, colonna per colonna, fra la testata e ogni riga.
+// Esclusi, e dichiarati: i titoli di gruppo (th scope="rowgroup": non intestano una colonna),
+// le celle di una tabella dentro un'altra (si misura la tabella interna), i testi che il
+// puntini troncano (il troncamento comincia a sinistra: non c'è un centro da misurare).
+// NON si misurano: elenchi etichetta-valore, schede, menu, elenchi del telefono (senza
+// intestazioni) e il Giro fatture.
+//
+// PREVISIONE, scritta prima di girarlo sul codice di 9b22bc2 (0.72.1 + 0.73.0 in corso altrove):
+//   SAL «Righe del SAL» (#/sal/scheda, griglia .sal-rt), «Il nostro SAL», «Correzioni» (.sal-tc),
+//   «Conteggi da sistemare»/«Da fare» (.sal-df-tabella): già centrate (0.72.1) → verdi, salvo
+//   ciò che il collaudo scopre di diverso (lo si dice nel ritorno);
+//   SAL elenco dei conteggi (#sal-tabella, #/sal/storico) e SAL emessi (#sal-tabella-emessi):
+//   `.sal-tabella th/td` stanno a sinistra, `.sal-num` a destra → ROSSI;
+//   Stato fatture da PC (.sf-tabella), Magazzino (bolle, ordini, arrivato, per fornitore: .mg-tabella),
+//   Persone e dispositivi (.g-tabellina «Ancora senza registrazione»): tutti a sinistra,
+//   con «.mg-num», «.g-num» a destra → ROSSI.
+//   Dopo la correzione: tutti verdi; stesso numero di tabelle e di celle misurate (nessuna
+//   tabella sparisce dal conteggio: ogni scena dichiara il minimo di tabelle e di celle).
+// Con SCHERMATE=<cartella> salva le tavole per il Designer (1536, chiaro e scuro), nome
+//   AppTabelleCentrate[Scena]1536[Chiaro|Scuro][FASE][TIMBRO]Claude.png, FASE = Prima | Dopo.
+const path = require('path');
+const { pathToFileURL } = require('url');
+const fs = require('fs');
+const { nuovoTelefono } = require('./aiuto');
+
+const SCHERMATE = process.env.SCHERMATE || '';
+const TIMBRO = process.env.TIMBRO || '';
+const FASE = process.env.FASE || 'Dopo';
+const TOKEN = 'LLI-SEGN-collaudo-tabelle-centrate';
+const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
+const TOLLERANZA = 2;
+const PERSONE = [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture', 'magazzino', 'bolle', 'sal'], ruoli: ['amministra'] }];
+
+// --- Misura, dentro la pagina ---------------------------------------------------------------
+// Restituisce, per ogni tabella visibile (e per ogni griglia dichiarata), quante celle ha misurato
+// e quali non sono centrate. Funzione sola, senza dipendenze: la serializza Playwright.
+function misuraNellaPagina({ tolleranza, griglie }) {
+  const CONTROLLI = 'input, select, textarea';
+  const MARCATORI = '.sal-punti';
+  // Una pillola, un pulsante o un pallino col suo segno (disegnato da ::before/::after o da un'icona): il segno fa parte di ciò che si legge, si misura l'elemento intero.
+  const conSegno = el => {
+    const s = getComputedStyle(el);
+    // Un elemento in linea, o un elemento di un contenitore flex/grid che non lo allarga (la pillola in una fila di pillole).
+    const dentroFlex = el.parentElement && /flex|grid/.test(getComputedStyle(el.parentElement).display) && el.getBoundingClientRect().width < el.parentElement.getBoundingClientRect().width - 1;
+    if (!/^inline/.test(s.display) && !dentroFlex) return false;
+    const fondo = s.backgroundColor, riquadro = parseFloat(s.borderLeftWidth) > 0 && s.borderLeftStyle !== 'none';
+    const sfondato = fondo && !/rgba\(0, 0, 0, 0\)|transparent/.test(fondo);
+    const segno = ['::before', '::after'].some(q => { const p = getComputedStyle(el, q); return p.content !== 'none' && p.content !== 'normal' && p.display !== 'none'; });
+    return sfondato || riquadro || segno;
+  };
+  const visibile = el => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.display === 'none' || s.visibility === 'hidden') return false;
+    }
+    return true;
+  };
+  // L'ingombro orizzontale di ciò che si legge nella cella: testo (non aria-hidden), campi, immagini.
+  const ingombro = cella => {
+    let sx = Infinity, dx = -Infinity;
+    const unisci = r => { if (r.width > 0 && r.height > 0) { sx = Math.min(sx, r.left); dx = Math.max(dx, r.right); } };
+    const giu = nodo => {
+      for (const f of nodo.childNodes) {
+        if (f.nodeType === 3) {
+          if (!f.nodeValue.trim()) continue;
+          const g = document.createRange(); g.selectNodeContents(f);
+          for (const r of g.getClientRects()) unisci(r);
+        } else if (f.nodeType === 1) {
+          if (!visibile(f)) continue;
+          // Fuori dal flusso (maniglia per ridimensionare la colonna, segni in posizione assoluta): non è ciò che si legge.
+          if (['absolute', 'fixed'].includes(getComputedStyle(f).position)) continue;
+          // I quattro punti del passo (aria-hidden) fanno parte di ciò che si legge: il gruppo punti + parola sta centrato.
+          if (f.matches(MARCATORI) || conSegno(f)) { unisci(f.getBoundingClientRect()); continue; }
+          if (f.getAttribute('aria-hidden') === 'true') continue;
+          if (f.matches(CONTROLLI) || f.matches('img, svg, canvas')) unisci(f.getBoundingClientRect());
+          else giu(f);
+        }
+      }
+    };
+    giu(cella);
+    return sx === Infinity ? null : { sx, dx };
+  };
+  const scarto = (cella, ing) => {
+    const r = cella.getBoundingClientRect(), s = getComputedStyle(cella);
+    const sx = r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+    const dx = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+    return (ing.sx + ing.dx) / 2 - (sx + dx) / 2;
+  };
+  const etichetta = c => (c.innerText || c.value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  // Il testo troncato dai puntini comincia a sinistra: niente da centrare (si dichiara).
+  const troncata = cella => [cella, ...cella.querySelectorAll('*')].some(x => x.scrollWidth > x.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(x).overflowX) && getComputedStyle(x).textOverflow === 'ellipsis');
+  const misuraCella = (cella, dove, esito) => {
+    const ing = ingombro(cella);
+    if (!ing) { esito.vuote += 1; return; }
+    if (troncata(cella)) { esito.troncate += 1; return; }
+    esito.celle += 1;
+    const d = scarto(cella, ing);
+    const campi = [...cella.querySelectorAll(CONTROLLI)].filter(visibile);
+    const campoSbagliato = campi.find(c => c.type !== 'checkbox' && c.type !== 'radio' && getComputedStyle(c).textAlign !== 'center');
+    if (Math.abs(d) > tolleranza || campoSbagliato) {
+      esito.non.push(`${dove} «${etichetta(cella)}» ${Math.abs(d) > tolleranza ? `scarto ${d.toFixed(1)} px` : 'campo non centrato'}`);
+    }
+  };
+
+  const risultato = [];
+  // 1. Le <table> visibili.
+  const tabelle = [...document.querySelectorAll('table')].filter(visibile);
+  tabelle.forEach((tab, i) => {
+    const esito = { nome: tab.id || tab.className || `tabella-${i + 1}`, tipo: 'table', celle: 0, vuote: 0, troncate: 0, gruppi: 0, annidate: 0, non: [] };
+    const righe = [...tab.rows].filter(tr => tr.closest('table') === tab);
+    righe.forEach((tr, ir) => {
+      if (!visibile(tr)) return;
+      [...tr.cells].forEach((cella, ic) => {
+        if (cella.matches('th[scope="rowgroup"]')) { esito.gruppi += 1; return; }
+        if (cella.querySelector('table')) { esito.annidate += 1; return; }
+        if (tr.classList.contains('mg-tr-dentro')) { esito.gruppi += 1; return; }
+        if (!visibile(cella)) return;
+        misuraCella(cella, `${tr.parentElement.tagName === 'THEAD' ? 'testa' : `riga ${ir}`}/col ${ic + 1}`, esito);
+      });
+    });
+    risultato.push(esito);
+  });
+  // 2. Le tabelle senza <table>: una testata e delle righe che dividono la stessa griglia.
+  for (const g of griglie) {
+    for (const testa of [...document.querySelectorAll(g.testa)].filter(visibile)) {
+      const contenitore = testa.parentElement;
+      const esito = { nome: g.nome, tipo: 'griglia', celle: 0, vuote: 0, troncate: 0, gruppi: 0, annidate: 0, non: [] };
+      [...testa.children].forEach((c, ic) => visibile(c) && misuraCella(c, `testa/col ${ic + 1}`, esito));
+      [...contenitore.querySelectorAll(g.riga)].filter(visibile).forEach((riga, ir) => {
+        [...riga.children].forEach((c, ic) => visibile(c) && misuraCella(c, `riga ${ir + 1}/col ${ic + 1}`, esito));
+      });
+      risultato.push(esito);
+    }
+  }
+  return risultato;
+}
+
+const GRIGLIE = [{ nome: 'righe-del-sal', testa: '.sal-rt-testa', riga: '.sal-rt-sommario' }];
+
+// --- Dati dei casi ------------------------------------------------------------------------
+const FORNITORE = 'Fornitore Prova Tabelle';
+const chiaveDi = (n, commessa) => `FornitoreProvaTabelle/20261222100${n}ConteggioCaso${n}.xlsx|${commessa}`;
+const CASI = {
+  1: {
+    commessa: 'MAR',
+    righe: [
+      ['1', 'P0', '0.01', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 10, 20],
+      ['1', 'P1', '1.01', 'Murature', 'Tramezzi', 'Tramezzo in blocchi di prova da 10 cm', 8, 20],
+      ['2', 'P2', '2.02', 'Finitura alloggi', 'Intonaci', 'Intonaco di prova su tramezzi e pareti perimetrali, compresi spigoli', 4, 50],
+      ['Tutti', 'Tutti', 'Tutti', 'Cantiere', 'Pulizie', 'Pulizia di prova di fine lavorazione', 1, 150],
+    ],
+  },
+};
+function aggiungiCasi(dati) {
+  let id = 5000;
+  for (const [n, caso] of Object.entries(CASI)) {
+    const chiave = chiaveDi(n, caso.commessa);
+    const totale = caso.righe.reduce((s, r) => s + r[6] * r[7], 0);
+    dati.ConteggiSalProva.push({
+      ID: id++, Title: chiave, Fornitore: FORNITORE, Commessa: caso.commessa, SerieSal: 'Serie di prova', NumeroSal: Number(n), Stato: 'Verificato', MotivoStato: '',
+      PeriodoDa: '2026-11-01T12:00:00Z', PeriodoA: '2026-11-30T12:00:00Z', Arrivato: '2026-12-22T12:00:00Z', FileConteggio: `Archivio/FornitoreProvaTabelle/caso${n}.xlsx`,
+      BozzaSal: '', UltimoGiro: '2026-12-22T12:05:00Z', TotaleDichiarato: totale, TotaleRicalcolato: totale, RigheVerdi: caso.righe.length, RigheGialle: 0, RigheRosse: 0,
+    });
+    caso.righe.forEach(([scala, piano, unita, fase, attivita, lavorazione, q, p], i) => dati.RigheConteggiSalProva.push({
+      ID: id++, Title: `${chiave}|${i + 1}`, ChiaveConteggio: chiave, VoceFornitore: `Voce di prova ${i + 1}: ${lavorazione}`, VoceDizionario: lavorazione,
+      Fase: fase, Attivita: attivita, Lavorazione: lavorazione, Posizione: '', Scala: scala, Piano: piano, Unita: unita, UM: 'm²',
+      QuantitaDichiarata: q, QuantitaGiaContabilizzata: 0, QuantitaProgetto: null, FonteQuantita: '', PrezzoDichiarato: p, PrezzoRiferimento: p,
+      FontePrezzo: 'SchedaFornitore', DocumentoPrezzo: 'Scheda di prova', ImportoDichiarato: q * p, ImportoRicalcolato: q * p, Esito: 'Verde', MotivoEsito: '', RigaSospesa: '',
+    }));
+  }
+}
+
+const URL_FATTURA = n => `https://esempio.invalid/fatture/prova-${n}.pdf`;
+const FATTURE = [
+  { fornitore: 'Alfa Laterizi Srl', numero: '156/A', data: '2026-11-18', commessa: 'MNG', commesse: 'MNG', totale: 4180.5, stato: 'Pagata', pagataIl: '2026-11-30', scadenza: '', fattura: URL_FATTURA(156) },
+  { fornitore: 'Beta Impianti Srl', numero: '9/A', data: '2026-11-14', commessa: 'MNG', commesse: 'MNG', totale: -142.8, stato: 'Scaduta', pagataIl: '', scadenza: '', fattura: '' },
+  { fornitore: 'Gamma Serramenti Snc', numero: '12/B', data: '2026-11-10', commessa: 'MNG', commesse: 'MNG', totale: 1250, stato: 'Da pagare', pagataIl: '', scadenza: '', fattura: URL_FATTURA(12) },
+  { fornitore: 'Delta Noleggi Spa', numero: '', data: '', commessa: 'MNG', commesse: 'MNG', totale: null, stato: '', pagataIl: '', scadenza: '', fattura: URL_FATTURA(7) },
+];
+const STATI = ['Pagata', 'Autorizzata, ancora da pagare', 'Da pagare', 'Scaduta', 'Scaduta, autorizzata', 'Fuori da Matrix', 'Chiedere a Contabilità', 'Nota di credito'];
+
+module.exports = {
+  nome: 'Tabella Centrata Rule: intestazione e dati centrati in ogni tabella da PC',
+
+  async esegui({ browser, app, flow, registro, aiuto }) {
+    const base = path.join(__dirname, '..', 'funzioni');
+    const imp = f => import(pathToFileURL(path.join(base, f)).href);
+    const idMod = await imp('src/identita.js');
+    const { creaAccesso } = await imp('src/accesso.js');
+    const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
+    const { creaListeSal } = await imp('src/liste-sal.js');
+    const { creaSal } = await imp('src/sal.js');
+    const { creaDatabaseCorrezioni } = await imp('src/correzioni-sal.js');
+    const { creaListeMagazzino } = await imp('src/liste-magazzino.js');
+    const { creaMagazzino } = await imp('src/magazzino.js');
+    const salFinte = await imp('collaudi/liste-sal-finte.js');
+    const magFinte = await imp('collaudi/liste-magazzino-finte.js');
+    const dbMod = await imp('collaudi/database-sal-finto.js');
+    const regole = await imp('src/regole.js');
+    const { creaMemoria } = await imp('src/memoria.js');
+    const archivio = creaMemoria();
+
+    // SAL: i dati di sempre più un conteggio con scala, piano e alloggio.
+    const datiSal = salFinte.datiSalInventati();
+    aggiungiCasi(datiSal);
+    const finteSal = salFinte.creaListeSalFinte({ dati: datiSal });
+    finteSal.stato.pagamento = true;
+    const { CHIAVE_A } = salFinte;
+    const db = dbMod.creaDatabaseSalFinto({ adesso: () => new Date() });
+    const identita = idMod.creaIdentita({
+      dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
+    });
+    const sito = 'https://esempio.sharepoint.invalid/sites/prova';
+    const liste = creaListeSal({ sito, chiama: finteSal.chiama, decisioniImporto: true });
+    const spenta = creaSal({ identita, liste, token: TOKEN });
+    const accesa = creaSal({ identita, liste, token: TOKEN, correzioni: creaDatabaseCorrezioni({ interroga: db.interroga }) });
+    let sal = spenta; // «Righe del SAL» a griglia con le correzioni spente, a <table> (.sal-tc) con le correzioni accese
+    // Magazzino: i dati di sempre.
+    const finteMag = magFinte.creaListeMagazzinoFinte({ dati: magFinte.datiInventati() });
+    const mag = creaMagazzino({ identita, liste: creaListeMagazzino({ sito, chiama: finteMag.chiama, attendi: async () => {} }), token: TOKEN });
+    const registroFunzioni = [];
+    const acc = creaAccesso({ identita, token: TOKEN });
+    flow.stato.risposte = async (d, _n, url) => {
+      const log = { registra: (p, e) => registroFunzioni.push(`${p}: ${e && e.message}`) };
+      if (url.startsWith('/sal')) return sal.gestisci(d, log);
+      if (url.startsWith('/magazzino')) return mag.gestisci(d, log);
+      if (url.startsWith('/accesso')) return acc.gestisci(d);
+      return regole.leggi(d, archivio, { token: TOKEN, identita });
+    };
+    // Tre persone che usano l'app senza registrazione, per «Ancora senza registrazione».
+    for (const nome of ['Operaio Prova Uno', 'Operaio Prova Due', 'Fornitore Prova Tre']) await identita.segnaSenzaRegistrazione(nome, '', 'bolle');
+
+    const persone = await identita.elencoPersone();
+    const idDi = nome => persone.find(p => p.nome === nome).id;
+    const segn = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
+    const t = await nuovoTelefono(browser, PC);
+    await t.pagina.goto(app.indirizzo + '/index.html');
+    await aiuto.attendiInstallazione(t.pagina);
+    await t.pagina.evaluate(s => {
+      localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s));
+      localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Operaio Uno' }));
+    }, segn);
+    const impronta = await t.pagina.evaluate(async () => {
+      const a = await import('./core/accesso.js');
+      const { idDispositivo } = await import('./core/dispositivo.js');
+      await a.chiamaAccesso('chiedi', { nome: 'Dispositivo di prova tabelle', tipo: 'pc', idDispositivo: await idDispositivo() });
+      return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
+    });
+    await identita.dispositivi.sposta(await identita.dispositivo(impronta), 'abilitati', { Abilitato: new Date().toISOString(), Persona: idDi('Amministratore di prova') });
+    identita.scorta.add(impronta);
+    await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
+    const f = t.pagina;
+
+    const vai = async (hash, sel, { apriTutto = false } = {}) => {
+      await f.goto(`${app.indirizzo}/index.html${hash}`);
+      await f.reload();
+      await f.waitForSelector(sel, { timeout: 20000, state: apriTutto ? 'attached' : 'visible' }).catch(async e => {
+        registro.dice('a video', (await f.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 600)); registro.dice('righe', (await f.evaluate(() => (document.querySelector('#sal-righe') || document.body).outerHTML)).replace(/\s+/g, ' ').slice(0, 1500));
+        throw e;
+      });
+      if (apriTutto) await f.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+      await f.waitForTimeout(250);
+    };
+    const scheda = chiave => `#/sal/scheda?chiave=${encodeURIComponent(chiave)}`;
+
+    // Le tavole: la pagina intera a 1536, in chiaro e in scuro.
+    const scatta = async nome => {
+      if (!SCHERMATE) return;
+      fs.mkdirSync(SCHERMATE, { recursive: true });
+      for (const tema of ['chiaro', 'scuro']) {
+        await f.evaluate(x => window.temaApp && window.temaApp.imposta(x), tema);
+        await f.waitForTimeout(200);
+        const alto = await f.evaluate(() => {
+          const ultimo = [...document.querySelectorAll('table, .sal-rt')].filter(x => x.getBoundingClientRect().height > 0).pop();
+          return ultimo ? Math.ceil(ultimo.getBoundingClientRect().bottom + window.scrollY + 120) : 864;
+        });
+        await f.setViewportSize({ width: 1536, height: Math.min(2600, Math.max(864, alto)) });
+        await f.waitForTimeout(250);
+        await f.screenshot({ path: path.join(SCHERMATE, `AppTabelleCentrate0790${nome}1536${tema === 'chiaro' ? 'Chiaro' : 'Scuro'}${FASE}${TIMBRO}Claude.png`) });
+        await f.setViewportSize({ width: 1536, height: 864 });
+      }
+      await f.evaluate(() => window.temaApp && window.temaApp.imposta('chiaro'));
+    };
+
+    // Misura la pagina aperta e dice, tabella per tabella, quante celle e quali non tornano.
+    const collauda = async (pagina, titolo, { tabelle, celle, nome }) => {
+      registro.titolo(titolo);
+      const esiti = await pagina.evaluate(misuraNellaPagina, { tolleranza: TOLLERANZA, griglie: GRIGLIE });
+      const nTab = esiti.length;
+      const nCelle = esiti.reduce((s, x) => s + x.celle, 0);
+      const non = esiti.flatMap(x => x.non.map(m => `${x.nome}: ${m}`));
+      registro.dice('tabelle', esiti.map(x => `${x.nome}[${x.tipo}] celle ${x.celle}, vuote ${x.vuote}, troncate ${x.troncate}, gruppi ${x.gruppi}, annidate ${x.annidate}, NON ${x.non.length}`).join(' · '));
+      registro.controlla(`ne ha trovate almeno ${tabelle} e ha misurato almeno ${celle} celle (se no non misura niente)`, nTab >= tabelle && nCelle >= celle, `tabelle ${nTab}, celle ${nCelle}`);
+      registro.controlla('intestazioni e dati centrati nella colonna (scarto ≤ 2 px; campi con text-align center)', non.length === 0,
+        `${non.length} non centrate su ${nCelle}: ${non.slice(0, 12).join(' | ')}${non.length > 12 ? ' …' : ''}`);
+      await scatta(nome);
+    };
+
+    // --- SAL ----------------------------------------------------------------------------------
+    await vai('#/sal?filtro=tutti', '#sal-df-tabella');
+    await collauda(f, '1 SAL, «Da fare» (e «Conteggi da sistemare»)', { tabelle: 1, celle: 10, nome: 'SalDaFare' });
+    await vai('#/sal/storico', '#sal-tabella tbody tr');
+    await collauda(f, '2 SAL, elenco dei conteggi', { tabelle: 1, celle: 20, nome: 'SalConteggi' });
+    await vai('#/sal/emessi', '#sal-tabella-emessi');
+    await collauda(f, '3 SAL emessi', { tabelle: 1, celle: 10, nome: 'SalEmessi' });
+    // Correzioni spente: «Righe del SAL» a griglia, «Il nostro SAL» nella colonna.
+    await vai(scheda(CHIAVE_A), '[data-filtro-righe="tutte"]', { apriTutto: true });
+    await f.click('[data-filtro-righe="tutte"]');
+    await f.waitForSelector('.sal-rt-sommario', { timeout: 5000 });
+    await f.waitForTimeout(200);
+    await collauda(f, '4 SAL, «Righe del SAL» (griglia senza <table>)', { tabelle: 1, celle: 10, nome: 'SalRighe' });
+    await vai(scheda(chiaveDi(1, 'MAR')), '#sal-nostro-blocco');
+    await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+    await f.waitForSelector('#sal-nostro');
+    await f.waitForTimeout(200);
+    await collauda(f, '5 SAL, «Il nostro SAL» (totali compresi), correzioni spente', { tabelle: 1, celle: 30, nome: 'SalNostro' });
+    // Correzioni accese: «Righe del SAL» diventa la tabella delle correzioni; «Il nostro SAL» va a tutta larghezza.
+    sal = accesa;
+    await vai(scheda(CHIAVE_A), '#sal-tabella');
+    await collauda(f, '6 SAL, «Righe del SAL» con le correzioni accese (campi compresi)', { tabelle: 2, celle: 30, nome: 'SalCorrezioni' });
+    await vai(scheda(chiaveDi(1, 'MAR')), '#sal-nostro-blocco');
+    await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+    await f.waitForSelector('#sal-nostro');
+    await f.waitForTimeout(200);
+    await collauda(f, '7 SAL, «Il nostro SAL» a tutta larghezza, correzioni accese', { tabelle: 2, celle: 30, nome: 'SalNostroLargo' });
+    sal = spenta;
+
+    // --- Magazzino ----------------------------------------------------------------------------
+    await vai('#/magazzino/MNG/bolle', '#mg-giorno');
+    await f.selectOption('#mg-giorno', 'tutte');
+    await f.waitForSelector('.mg-tabella tbody tr', { timeout: 10000 });
+    await f.waitForTimeout(200);
+    await collauda(f, '8 Magazzino, bolle', { tabelle: 1, celle: 10, nome: 'MagazzinoBolle' });
+    await vai('#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+    await collauda(f, '9 Magazzino, ordini aperti', { tabelle: 1, celle: 10, nome: 'MagazzinoOrdini' });
+    await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
+    await collauda(f, '10 Magazzino, arrivato', { tabelle: 1, celle: 10, nome: 'MagazzinoArrivato' });
+    await vai('#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+    await f.evaluate(() => document.querySelectorAll('.mg-pf-blocco').forEach(d => { d.open = true; }));
+    await f.waitForTimeout(250);
+    await collauda(f, '11 Magazzino, per fornitore (blocchi aperti)', { tabelle: 4, celle: 30, nome: 'MagazzinoFornitori' });
+
+    // --- Persone e dispositivi ---------------------------------------------------------------
+    await vai('#/gestione', '#g-senza-registrazione');
+    await collauda(f, '12 Persone e dispositivi, «Ancora senza registrazione»', { tabelle: 1, celle: 9, nome: 'Gestione' });
+
+    // --- Stato fatture da PC ----------------------------------------------------------------
+    registro.titolo('13 Stato fatture da PC (pagina a parte, funzione finta)');
+    {
+      const s = await nuovoTelefono(browser, PC);
+      await s.contesto.route(u => u.port === '18999' && u.pathname === '/stato-fatture', async rotta => {
+        const corpo = JSON.parse(rotta.request().postData() || '{}');
+        let risposta = { esito: 'inatteso' };
+        if (corpo.azione === 'stato') risposta = { esito: 'ok', abilitato: true, amministratore: false, partizione: 'abilitati', nome: 'Paolo Sanzarello', codice: '', stati: STATI };
+        if (corpo.azione === 'cerca') risposta = { esito: 'ok', righe: FATTURE, continua: '', nota: 'Lista di prova.', aggiornata: '22/12/2026 21:00' };
+        await rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(risposta) });
+      });
+      await s.contesto.route(u => u.port === '18999' && u.pathname === '/accesso', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', registrato: false, abilitato: true, amministra: false }) }));
+      await s.contesto.route(u => u.port === '18999' && u.pathname === '/segnalazioni-elenco', rotta => rotta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ esito: 'ok', modalita: 'elenco', segnalazioni: [] }) }));
+      await s.pagina.goto(app.indirizzo + '/index.html');
+      await s.pagina.evaluate(async () => {
+        localStorage.setItem('llitalia.app', JSON.stringify({ autore: 'Paolo Sanzarello' }));
+        localStorage.setItem('llitalia.segnalazioni', JSON.stringify({ endpoint: 'http://127.0.0.1:18999/segnalazioni-ricevitore', endpointElenco: 'http://127.0.0.1:18999/segnalazioni-elenco', token: 'PROVA' }));
+        localStorage.setItem('llitalia.segnalazioni.elenco', JSON.stringify({ lettoIl: Date.now(), segnalazioni: [] }));
+        localStorage.setItem('llitalia.statoFatture', JSON.stringify({ chiesto: true, abilitato: true }));
+        const { chiaveTelefono } = await import('/core/chiave-telefono.js');
+        await chiaveTelefono({ crea: true });
+      });
+      await s.pagina.reload();
+      await s.pagina.goto(app.indirizzo + '/index.html#/stato-fatture');
+      await s.pagina.waitForSelector('#sf-modulo .sf-pc-fila', { timeout: 15000 });
+      await s.pagina.fill('#sf-fornitore', 'Alfa');
+      await s.pagina.press('#sf-fornitore', 'Enter');
+      await s.pagina.waitForSelector('#sf-elenco tr', { timeout: 15000 });
+      await s.pagina.waitForTimeout(300);
+      // Le tavole di questa pagina le scatta `scatta`, che lavora sulla pagina `f`: qui si scambiano i ruoli.
+      const eraF = f;
+      const saltaTavole = SCHERMATE;
+      const esiti = await s.pagina.evaluate(misuraNellaPagina, { tolleranza: TOLLERANZA, griglie: GRIGLIE });
+      const nCelle = esiti.reduce((acc2, x) => acc2 + x.celle, 0);
+      const non = esiti.flatMap(x => x.non.map(m => `${x.nome}: ${m}`));
+      registro.dice('tabelle', esiti.map(x => `${x.nome}[${x.tipo}] celle ${x.celle}, vuote ${x.vuote}, troncate ${x.troncate}, NON ${x.non.length}`).join(' · '));
+      registro.controlla('ne ha trovata almeno 1 e ha misurato almeno 20 celle', esiti.length >= 1 && nCelle >= 20, `tabelle ${esiti.length}, celle ${nCelle}`);
+      registro.controlla('intestazioni e dati centrati nella colonna (scarto ≤ 2 px)', non.length === 0, `${non.length} non centrate su ${nCelle}: ${non.slice(0, 12).join(' | ')}${non.length > 12 ? ' …' : ''}`);
+      if (saltaTavole) {
+        for (const tema of ['chiaro', 'scuro']) {
+          await s.pagina.evaluate(x => window.temaApp && window.temaApp.imposta(x), tema);
+          await s.pagina.waitForTimeout(200);
+          await s.pagina.screenshot({ path: path.join(saltaTavole, `AppTabelleCentrate0790StatoFatture1536${tema === 'chiaro' ? 'Chiaro' : 'Scuro'}${FASE}${TIMBRO}Claude.png`) });
+        }
+      }
+      void eraF;
+      registro.controlla('nessun errore in console nelle pagine', s.errori.length === 0 && t.errori.length === 0, [...s.errori, ...t.errori].slice(0, 3).join(' | '));
+      await s.contesto.close();
+    }
+    await t.contesto.close();
+  },
+};

@@ -433,7 +433,7 @@ module.exports = {
           return { tetto: Math.ceil(tetto), largo: Math.round(largo) };
         });
         registro.controlla('Fornitore: un nome lungo resta entro 34 ch e va a capo', fornitore.largo <= fornitore.tetto, JSON.stringify(fornitore));
-        registro.controlla('importo a destra, cifre tabellari', tab.importo.allinea === 'right' && /tabular-nums/.test(tab.importo.cifre), JSON.stringify(tab.importo));
+        registro.controlla('importo centrato (Tabella Centrata Rule, 19/12/2026; prima a destra), cifre tabellari', tab.importo.allinea === 'center' && /tabular-nums/.test(tab.importo.cifre), JSON.stringify(tab.importo));
         const beta = tab.righe.find(r => r.celle[0] === 'Beta Impianti Srl');
         const alfa = tab.righe.find(r => r.celle[0] === 'Alfa Laterizi Srl');
         registro.controlla('la fattura senza copia leggibile non ha niente nella colonna azione', beta && beta.pulsante === null && beta.vuotaAzione);

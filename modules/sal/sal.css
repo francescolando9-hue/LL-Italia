@@ -63,8 +63,11 @@
 /* Tabella dell'elenco da PC */
 .sal-tabella-scorre { overflow-x: auto; }
 .sal-tabella { border-collapse: collapse; width: 100%; font-size: 16px; }
-.sal-tabella th { height: 52px; text-align: left; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px; border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; }
-.sal-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; }
+.sal-tabella th { height: 52px; text-align: center; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px; border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; }
+.sal-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; text-align: center; }
+/* Tabella Centrata Rule (0.79.0; Francesco Lando, 19/12/2026: «i dati dei record devono stare centrati come la scritta della colonna»; master DESIGN.md): l'elenco dei conteggi e i SAL emessi hanno intestazione e dati centrati nella colonna, importi compresi (prima: a sinistra, importi a destra). */
+.sal-tabella .sal-num { text-align: center; }
+.sal-tabella .sal-pillole { justify-content: center; }
 .sal-tabella tbody tr { cursor: pointer; }
 .sal-tabella tbody tr:hover { background: var(--app-tenue); }
 .sal-tabella tbody tr:last-child td { border-bottom: 0; }
@@ -222,6 +225,8 @@
 .sal-nostro td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
 .sal-codice.sal-codice-alloggio { width: 96px; min-width: 96px; }
 .sal-tabella th.sal-codice, .sal-tc th.sal-codice { text-align: left; }
+/* 0.79.0: nella tabella «Il nostro SAL» anche a telefono i codici stanno centrati (prima: a sinistra sotto i 768 px). */
+.sal-nostro th.sal-codice, .sal-nostro td.sal-codice { text-align: center; }
 .sal-tutti, .sal-tutti .sal-cella { color: var(--app-testo-2); }
 /* «Il nostro SAL»: una riga per riga del conteggio; i subtotali solo dove servono. Le celle di una
    riga stanno sulla stessa linea di base: i codici hanno un altro carattere, con altre misure. */
@@ -257,7 +262,7 @@
 .sal-nostro .sal-fuori td { color: var(--app-testo-2); text-decoration: line-through; }
 .sal-nostro .sal-fuori td:first-child { text-decoration: none; }
 .sal-scelte-testo { margin: 8px 0; padding-left: 20px; line-height: 1.5; }
-.sal-nostro th.sal-num { text-align: right; }
+.sal-nostro th.sal-num { text-align: center; }
 /* Il resoconto lungo: oltre le prime 5 righe di «Cosa non torna», «Altre N righe». */
 .sal-resoconto-altre > summary { cursor: pointer; color: var(--app-azione); min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; }
 .sal-righe-parole { font-size: 15px; font-weight: 600; }
@@ -643,7 +648,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc-fa { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .sal-tc-largo { margin-top: 16px; }
 .sal-tc-modulo-aggiungi[hidden], .sal-tc-modulo[hidden], #sal-tc-aggiungi[hidden] { display: none !important; }
-.sal-tc-azioni { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
+.sal-tc-azioni { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 220px; }
 .sal-tc-azioni .btn { width: auto; min-height: 56px; padding: 4px 16px; font-size: 14px; }
 .sal-tc-modulo td { background: var(--app-tenue); }
 /* Moduli «Dividi» e «Aggiungi»: campi come gli altri dell'app (etichetta sopra, altezza 56; Designer, 18/12/2026). */
@@ -699,6 +704,9 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
    stanno centrati nella colonna, numeri e testi compresi. Le cifre restano tabulari. Al telefono le tabelle sono schede: non cambiano. */
 .sal-df-tabella th, .sal-df-tabella td, .sal-df-tabella .sal-num, .sal-df-tabella .sal-df-comando { text-align: center; }
 .sal-df-tabella .sal-df-passo { justify-content: center; }
+/* 0.79.0: i punti e la parola stanno sulla stessa riga; se la parola non ci sta, i punti vanno sopra e tutto resta centrato. */
+.sal-df-tabella .sal-df-passo { flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
+.sal-df-tabella .sal-df-parola { text-align: center; max-width: 100%; }
 .sal-df-tabella .sal-num b { font-variant-numeric: tabular-nums; }
 @media (min-width: 768px) {
   .sal-tc th, .sal-tc td, .sal-tc th.sal-codice, .sal-tc .sal-num, .sal-tc .sal-cella, .sal-tc .sal-cella-num { text-align: center; }
@@ -713,6 +721,11 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 }
 @media (min-width: 1024px) {
   .sal-rt-testa > span, .sal-rt-testa > span.sal-num, .sal-rt-sommario .sal-rt-importo { text-align: center; }
+  /* 0.79.0: anche i dati delle «Righe del SAL» (N., controllo, voce, decisione) stanno centrati sotto la loro scritta. */
+  .sal-rt-sommario > span { text-align: center; }
+  .sal-rt-controllo { justify-content: center; }
+  .sal-rt-voce { align-items: center; }
+  .sal-rt-decisione { justify-self: stretch; display: flex; justify-content: center; }
 }
 
 /* Bozza ferma o da rifare (0.72.1): la frase del giro, primo avviso della fascia, sotto «3 Bozza». */
