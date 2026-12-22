@@ -3,12 +3,13 @@
 // PREVISIONE, scritta prima di far girare il collaudo (lista finta di
 // lista-giri-finta.js, ora del collaudo 10/12/2026 09:00 UTC):
 //   - 6 giri (7 corse, una vecchia dello stesso giro delle fatture);
-//   - da guardare 3: «Archiviazione delle foto» (Fermo), «Guardia notturna» (40
-//     ore fa, ogni 24: non partito), «Conteggi dei fornitori» (Con avvisi);
-//   - in quest'ordine: App, Sistema, SAL, poi Acquisti, Fatture, Magazzino;
+//   - da guardare 4: «Archiviazione delle foto» (Fermo), «Guardia notturna» (40 ore fa,
+//     ogni 24) e «Ordini della settimana» (200 ore fa, ogni 168) non partiti, «Conteggi
+//     dei fornitori» (Con avvisi). Erano 3: la funzione aspettava un quarto della cadenza in
+//     più e la Home 30 minuti; ora la regola è una (src/attese-giri.js), quella della Home;
+//   - in quest'ordine: Acquisti, App, Sistema, SAL, poi Fatture, Magazzino;
 //   - il giro delle fatture ha l'ultima corsa (Ok), non quella vecchia (Fermo);
-//   - il giro ogni 5 minuti partito 3 minuti fa non è in ritardo; quello
-//     settimanale partito 200 ore fa nemmeno;
+//   - il giro ogni 5 minuti partito 3 minuti fa non è in ritardo;
 //   - chi non amministra: 403 non_amministra, e la lista non si legge;
 //   - lista senza una colonna: 502 campi_mancanti; lista negata: 502 lettura_negata;
 //   - GIRI_LISTE assente = gemella GiriEsitiProva; `esercizio` = GiriEsiti;
@@ -21,7 +22,10 @@ import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../s
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeGiri, CAMPI_GIRI, NOMI_GIRI, ESITI_GIRO } from '../src/liste-giri.js';
-import { creaGiri, oltreIlPrevisto, statoDeiGiri } from '../src/giri.js';
+import { creaGiri, statoDeiGiri } from '../src/giri.js';
+import { creaArchivioAttese, BATTITO } from '../src/archivio-attese.js';
+import { chiaveGiro } from '../src/attese-giri.js';
+import { creaDatabaseFinto } from './database-finto.js';
 import { creaListaGiriFinta, ORA_COLLAUDO, corseDiProva } from './lista-giri-finta.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0640';
@@ -78,8 +82,8 @@ test('stato: una riga per giro, l’ultima corsa, i da guardare per primi', asyn
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.modalita, 'prova');
   assert.equal(r.corpo.giri.length, 6);
-  assert.equal(r.corpo.daGuardare, 3);
-  assert.deepEqual(r.corpo.giri.map(g => g.area), ['App', 'Sistema', 'SAL', 'Acquisti', 'Fatture', 'Magazzino']);
+  assert.equal(r.corpo.daGuardare, 4);
+  assert.deepEqual(r.corpo.giri.map(g => g.area), ['Acquisti', 'App', 'Sistema', 'SAL', 'Fatture', 'Magazzino']);
   const per = area => r.corpo.giri.find(g => g.area === area);
   assert.deepEqual([per('App').esito, per('App').nonPartito, per('App').daGuardare], ['Fermo', false, true]);
   assert.deepEqual([per('Sistema').esito, per('Sistema').nonPartito, per('Sistema').daGuardare], ['Ok', true, true]);
@@ -88,7 +92,7 @@ test('stato: una riga per giro, l’ultima corsa, i da guardare per primi', asyn
   // L'ultima corsa, non quella vecchia.
   assert.deepEqual([per('Fatture').esito, per('Fatture').riepilogo], ['Ok', '12 fatture lette, 12 a posto']);
   assert.equal(per('Magazzino').nonPartito, false);
-  assert.equal(per('Acquisti').nonPartito, false);
+  assert.deepEqual([per('Acquisti').nonPartito, per('Acquisti').motivo, per('Acquisti').entro], [true, 'nonPartito', new Date(ORA_COLLAUDO - 31.5 * 3600000).toISOString()]);
   assert.equal(r.corpo.troncato, false);
   // Niente codici di lista nella risposta.
   assert.ok(!JSON.stringify(r.corpo).includes('GiriEsiti'));
@@ -147,14 +151,49 @@ test('molte corse: a pagine, al massimo 1.000, e lo dice', async () => {
   assert.equal(letture(env.finta).length, 2);
 });
 
-test('il margine del ritardo: un quarto della cadenza, almeno un’ora', () => {
+test('il margine del ritardo è uno: la cadenza più 30 minuti', () => {
   const ora = ORA_COLLAUDO;
-  assert.equal(oltreIlPrevisto(ora - 29.9 * 3600000, 24, ora), false);
-  assert.equal(oltreIlPrevisto(ora - 30.1 * 3600000, 24, ora), true);
-  assert.equal(oltreIlPrevisto(ora - 60 * 60000, 1 / 12, ora), false);
-  assert.equal(oltreIlPrevisto(ora - 70 * 60000, 1 / 12, ora), true);
+  const dopo = (minuti, cadenza) => statoDeiGiri([{ Area: 'X', Giro: 'Y', Esito: 'Ok', Inizio: new Date(ora - minuti * 60000).toISOString(), CadenzaOre: cadenza }], ora)[0].nonPartito;
+  assert.deepEqual([dopo(24 * 60 + 29, 24), dopo(24 * 60 + 31, 24)], [false, true]);
+  assert.deepEqual([dopo(34, 5 / 60), dopo(36, 5 / 60)], [false, true]);
+  // Senza cadenza vale un giorno.
+  assert.deepEqual([dopo(24 * 60, ''), dopo(25 * 60, '')], [false, true]);
   // Una corsa senza giro o senza inizio non fa un giro.
   assert.equal(statoDeiGiri([{ Area: 'X', Giro: '', Inizio: new Date(ora).toISOString() }, { Area: 'X', Giro: 'Y' }], ora).length, 0);
+});
+
+// PREVISIONE: con l'elenco dei giri attesi un giro acceso si giudica dalle sue partenze e
+// non dalla cadenza (le fatture, 40 ore dopo l'ultima corsa ma con la prossima partenza
+// domani, vanno bene); uno mai partito si vede solo quando è in ritardo; uno spento resta
+// sulla cadenza. Senza tabelle (208) la Home resta quella di prima e lo dice. Il battito
+// si vede solo a notifiche accese.
+test('l’elenco dei giri attesi nella Home', () => {
+  const ora = ORA_COLLAUDO;
+  const H = 3600000;
+  const riga = (Giro, oreFa) => ({ Area: 'Prova', Giro, Esito: 'Ok', Inizio: new Date(ora - oreFa * H).toISOString(), CadenzaOre: 24 });
+  const g = (giro, altro) => ({ chiave: chiaveGiro('Prova', giro), area: 'Prova', giro, pc: 'PC 24/7', tolleranzaMinuti: 30, cadenzaOre: null, acceso: true, attivoDal: ora - 100 * H, attese: [], ...altro });
+  const elenco = [
+    g('Irregolare', { attese: [ora - 40 * H, ora + 20 * H] }), g('Spento', { acceso: false, attese: [ora - 40 * H, ora + 20 * H] }),
+    g('Mai partito', { attese: [ora - 2 * H] }), g('Appena acceso', { attese: [ora + 2 * H] }),
+  ];
+  const righe = [riga('Irregolare', 40), riga('Spento', 40), { ...riga(BATTITO.giro, 40), Area: BATTITO.area }];
+  const giri = statoDeiGiri(righe, ora, { elenco, nascosti: [chiaveGiro(BATTITO.area, BATTITO.giro)] });
+  assert.deepEqual(giri.map(x => [x.giro, x.motivo]), [['Mai partito', 'maiPartito'], ['Spento', 'nonPartito'], ['Irregolare', '']]);
+  const irregolare = giri[2];
+  assert.deepEqual([irregolare.pc, irregolare.cadenzaOre, irregolare.prossima], ['PC 24/7', null, new Date(ora + 20 * H).toISOString()]);
+  assert.equal(statoDeiGiri(righe, ora, { elenco }).length, 4, 'a notifiche accese il battito vecchio si vede');
+});
+
+test('senza le tabelle dell’elenco la Home resta quella di prima', async () => {
+  const errori = [];
+  const attese = creaArchivioAttese({ interroga: creaDatabaseFinto().interroga });
+  const liste = creaListeGiri({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: creaListaGiriFinta().chiama });
+  const identita = { verifica: async () => ({ riga: {} }), contestoDi: async () => ({ amministra: true, registrato: false, persona: null }) };
+  const chiedi = async a => (await creaGiri({ identita, liste, token: TOKEN, ora: () => orologio, attese: a }).gestisci({ token: TOKEN, azione: 'stato' }, { registra: (p, e) => errori.push(`${p}: ${e.message}`) })).corpo;
+  const con = await chiedi(attese);
+  const senza = await chiedi(null);
+  assert.deepEqual([con.esito, con.giri], ['ok', senza.giri]);
+  assert.ok(errori.length === 1 && errori[0].startsWith('giri_attese'), errori.join());
 });
 
 test('i nomi delle colonne sono quelli dello script delle aree', async () => {

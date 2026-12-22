@@ -37,6 +37,11 @@
 //  4  tutti a posto: «nessuno chiede attenzione»; lista vuota: «Nessun giro
 //     ha ancora scritto il suo esito.».
 //
+// Dal 22/12/2026 (Designer, PR 138; previsione scritta alle 17:44, prima del codice):
+//  1  «Senza esito» al posto di «Non è partito»; nella scheda aperta prima il motivo
+//     («L'esito doveva arrivare entro … e non è arrivato.»), poi i dati senza lo stato;
+//  1b i gruppi contano le righe che hanno sotto: «PC 24/7 · 3», «PC di Francesco · 1».
+//
 // Dalla 0.67.0 (consegna del 16/12, A4) PREVISIONE: con GIRI_ARCHIVIO=database e il
 // database irraggiungibile (errore di connessione come quello di tedious) la funzione
 // risponde 503 «dato_non_disponibile», la Home mostra la riga «non si legge ora» e né a
@@ -195,7 +200,7 @@ module.exports = {
     }
 
     // L'ora del collaudo (ORA_COLLAUDO) è quella che la funzione dà in `adesso`:
-    // l'app conta «Non è partito» e scrive «oggi/ieri» su quella.
+    // l'app conta «Senza esito» e scrive «oggi/ieri» su quella.
     const nomi = righe => righe.map(r => r.giro);
     registro.titolo('1 · Chi amministra, da PC: la funzione di oggi (senza PC né orario)');
     const capo = await dispositivo('Capo Prova', PC, { amministra: true });
@@ -209,16 +214,16 @@ module.exports = {
       h && h.parti.map(p => p.titolo).join(' | ') === 'Chiede attenzione · 3 | ' && !/PC non indicato/.test(h.tutto), h && h.parti.map(p => p.titolo).join(' | '));
     registro.controlla('ogni riga è una sola, alta 56', h && h.parti.every(x => [...x.righe, ...x.altri].every(r => r.alta === 56)), h && JSON.stringify(h.parti.map(x => x.righe.map(r => r.alta))));
     const [att, senzaPc] = h ? h.parti : [];
-    registro.controlla('in testa: Archiviazione delle foto (Errore), poi Guardia notturna e Ordini della settimana (Non è partito)',
+    registro.controlla('in testa: Archiviazione delle foto (Errore), poi Guardia notturna e Ordini della settimana (Senza esito)',
       att && JSON.stringify(nomi(att.righe)) === JSON.stringify(['Archiviazione delle foto', 'Guardia notturna', 'Ordini della settimana'])
-      && JSON.stringify(att.righe.map(r => r.esito)) === JSON.stringify(['Errore', 'Non è partito', 'Non è partito']) && att.righe.every(r => r.segno === '✕'), att && JSON.stringify(att.righe));
-    registro.controlla('Ordini della settimana: 200 ore fa con cadenza 168 è oltre la cadenza più 30 minuti', att && att.righe[2] && att.righe[2].stato === 'nonPartito' && /ogni settimana/.test(att.righe[2].sotto) /* nella scheda */, att && JSON.stringify(att.righe[2]));
-    registro.controlla('un motivo per ognuno, in una riga', h && h.motivi.length === 3 && h.motivi[0] === 'Riavviare il giro dopo aver controllato la rete' && /^Doveva ripartire entro (oggi|ieri) alle \d\d:\d\d e non ha scritto l'esito\.$/.test(h.motivi[1]), h && h.motivi.join(' | '));
-    registro.controlla('«ultima corsa …» sui non partiti', att && /^Ultima corsa il /.test(att.righe[1].ultima), att && att.righe[1].ultima);
+      && JSON.stringify(att.righe.map(r => r.esito)) === JSON.stringify(['Errore', 'Senza esito', 'Senza esito']) && att.righe.every(r => r.segno === '✕'), att && JSON.stringify(att.righe));
+    registro.controlla('Ordini della settimana: 200 ore fa con cadenza 168 è oltre la cadenza più 30 minuti', att && att.righe[2] && att.righe[2].stato === 'senzaEsito' && /ogni settimana/.test(att.righe[2].sotto) /* nella scheda */, att && JSON.stringify(att.righe[2]));
+    registro.controlla('un motivo per ognuno, in una riga', h && h.motivi.length === 3 && h.motivi[0] === 'Riavviare il giro dopo aver controllato la rete' && /^L'esito doveva arrivare entro (oggi|ieri) alle \d\d:\d\d e non è arrivato\.$/.test(h.motivi[1]), h && h.motivi.join(' | '));
+    registro.controlla('prima il motivo, poi «Ultima corsa …», senza ripetere lo stato', att && /^L'esito doveva .*arrivato\.Ultima corsa (ieri|il \d\d\/\d\d) alle \d\d:\d\d · /.test(att.righe[1].ultima) && !/Senza esito/.test(att.righe[1].ultima), att && att.righe[1].ultima);
     registro.controlla('sotto, gli altri tre: Conteggi dei fornitori (Con avvisi), poi Bolle in arrivo e Controllo delle fatture della sera (Gira bene)',
       senzaPc && JSON.stringify(nomi(senzaPc.righe)) === JSON.stringify(['Conteggi dei fornitori', 'Bolle in arrivo', 'Controllo delle fatture della sera'])
       && JSON.stringify(senzaPc.righe.map(r => `${r.segno} ${r.esito}`)) === JSON.stringify(['! Con avvisi', '✓ Gira bene', '✓ Gira bene']), senzaPc && JSON.stringify(senzaPc.righe));
-    registro.controlla('cadenze in parole: «ogni 5 minuti», «ogni giorno»', senzaPc && / ogni 5 minuti · /.test(senzaPc.righe[1].sotto) && /· ogni giorno · /.test(senzaPc.righe[2].sotto), senzaPc && senzaPc.righe.map(r => r.sotto).join(' | '));
+    registro.controlla('cadenze in parole: «ogni 5 minuti», «ogni giorno»', senzaPc && / · ogni 5 minuti/.test(senzaPc.righe[1].sotto) && / · ogni giorno/.test(senzaPc.righe[2].sotto) && !/Gira bene/.test(senzaPc.righe[1].sotto + senzaPc.righe[2].sotto), senzaPc && senzaPc.righe.map(r => r.sotto).join(' | '));
     registro.controlla('chi chiede attenzione non si ripete nel gruppo del suo PC', senzaPc && !senzaPc.righe.some(r => nomi(att.righe).includes(r.giro)));
     registro.controlla('il piede «Esiti scritti dai giri · aggiornato alle …»', h && /^Esiti scritti dai giri · aggiornato alle \d\d:\d\d$/.test(h.piede), h && h.piede);
     registro.controlla('a video niente «Ok», «Fermo» né nomi di lista', h && !/\bOk\b|\bFermo\b|GiriEsiti/.test(h.tutto));
@@ -241,7 +246,7 @@ module.exports = {
     await apriHome(capo, '#riquadro-giri');
     const p = await leggi(capo);
     registro.dice('giri', p ? p.parti.map(x => `${x.titolo}: ${x.righe.map(r => `${r.giro} [${r.esito}]`).join(', ')}`).join(' | ') : '—');
-    registro.controlla('parti: «Chiede attenzione · 3», «PC 24/7 · 5», «PC di Francesco · 2»', p && p.parti.map(x => x.titolo).join(' | ') === 'Chiede attenzione · 3 | PC 24/7 · 5 | PC di Francesco · 2', p && p.parti.map(x => x.titolo).join(' | '));
+    registro.controlla('parti: «Chiede attenzione · 3», «PC 24/7 · 3», «PC di Francesco · 1»', p && p.parti.map(x => x.titolo).join(' | ') === 'Chiede attenzione · 3 | PC 24/7 · 3 | PC di Francesco · 1', p && p.parti.map(x => x.titolo).join(' | '));
     registro.controlla('in testa il PC accanto alla cadenza: «PC di Francesco · ogni giorno alle 07:30»', p && /PC di Francesco · ogni giorno alle 07:30/.test(p.parti[0].righe[0].sotto), p && p.parti[0].righe[0].sotto);
     registro.controlla('«Con avvisi · 3» sui Conteggi dei fornitori', p && p.parti[1].righe[0].giro === 'Conteggi dei fornitori' && p.parti[1].righe[0].esito === 'Con avvisi · 3', p && JSON.stringify(p.parti[1].righe[0]));
     registro.controlla('PC di Francesco: la Copia delle fatture leggibili (Gira bene); l\'Archiviazione sta solo in testa', p && JSON.stringify(nomi(p.parti[2].righe)) === JSON.stringify(['Copia delle fatture leggibili']), p && JSON.stringify(p.parti[2]));
@@ -283,7 +288,7 @@ module.exports = {
     await capo.pagina.setViewportSize(PC.viewport);
 
     registro.titolo('4 · Tutto a posto, e nessun esito');
-    // Un minuto fa: anche il giro ogni 5 minuti è a posto (un'ora fa sarebbe «Non è partito»).
+    // Un minuto fa: anche il giro ogni 5 minuti è a posto (un'ora fa sarebbe «Senza esito»).
     leva.righe = corseDiProva().map(r => ({ ...r, Esito: 'Ok', Inizio: new Date(ORA_COLLAUDO - 60000).toISOString(), DaFare: '' }));
     await apriHome(capo, '#riquadro-giri');
     const ok = await leggi(capo);

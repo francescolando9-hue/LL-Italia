@@ -2,7 +2,7 @@
 // La Home da PC composta con la shell vera e i riquadri veri dei moduli, riempiti con DATI
 // INVENTATI, per tre persone finte (collaudo 123 e tavole 0.73.0):
 //   - Laura  cinque aree: Decisioni, SAL, Segnalazioni, Fatture (con «scaduta il 17/12» in Da
-//            pagare), Giri (un giro non è partito, uno in errore, uno con avvisi);
+//            pagare), Giri (un giro senza esito, uno in errore, uno con avvisi);
 //   - Elena  tre aree: Decisioni, SAL, Segnalazioni;
 //   - Paola  un'area: Fatture, col «9 da pagare».
 // Come il collaudo 88: i moduli veri chiederebbero i dati alle funzioni, qui si dà loro la forma.
@@ -103,11 +103,11 @@ async function componiHome(pagina, persona) {
     giri.riquadroGiriHome.inCima = async el => {
       el.innerHTML = !ha.includes('giri') ? '' : giri.riquadroGiri({
         giri: [
-          { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
+          { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
           { area: 'SAL', giro: 'Conteggi dei SAL', inizio: fa(4), esito: 'Con avvisi', cadenzaOre: 24, pc: 'PC 24/7', orario: '06:00', avvisi: 3, riepilogo: '3 conteggi, 1 da guardare' },
-          { area: 'Magazzino', giro: 'Giro serale delle bolle', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
+          { area: 'Magazzino', giro: 'Giro serale del magazzino', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
           { area: 'Sistema', giro: 'Estrattore del Piano', inizio: fa(2), esito: 'Fermo', cadenzaOre: 24, pc: 'PC di Francesco', orario: '08:00', daFare: 'Cartella non raggiungibile: lo riavvia chi tiene i giri.' },
-          { area: 'Fatture', giro: 'Copia delle fatture leggibili', inizio: fa(40), esito: 'Ok', cadenzaOre: 24, pc: 'PC di Francesco', orario: '20:00' },
+          { area: 'Fatture', giro: 'Copia delle fatture leggibili', inizio: fa(40), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC di Francesco', orario: '20:00' },
         ],
       }, ora);
       return false;

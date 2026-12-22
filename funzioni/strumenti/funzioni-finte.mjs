@@ -5,12 +5,16 @@
 // risolvere `@azure/functions` qui. Non entra nel pacchetto: sta fuori da `src`.
 //
 // `app.http(nome, opzioni)` registra { nome, opzioni } in
-// `globalThis.__funzioniRegistrate`, nell'ordine; le altre forme di `app` che
-// index.js non usa non ci sono, così un uso nuovo si vede subito come errore.
+// `globalThis.__funzioniRegistrate`, nell'ordine; `app.timer` (il controllo a orario dei
+// giri) fa lo stesso con `tipo: 'timer'`. Le altre forme di `app` che index.js non usa
+// non ci sono, così un uso nuovo si vede subito come errore.
 const registrate = globalThis.__funzioniRegistrate || (globalThis.__funzioniRegistrate = []);
 
 export const app = {
   http(nome, opzioni) {
     registrate.push({ nome, opzioni });
+  },
+  timer(nome, opzioni) {
+    registrate.push({ nome, opzioni, tipo: 'timer' });
   },
 };

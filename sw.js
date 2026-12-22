@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.72.3';
+const VERSIONE = '0.72.5';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -196,8 +196,9 @@ self.addEventListener('activate', evento => {
 // { titolo: 'COMMESSA · titolo', testo: 'Tocca a te', url: '#/segnalazioni/scheda?id=…', tag }.
 // Un messaggio che non si legge mostra lo stesso una notifica generica: su
 // Chrome una spinta senza notifica a video la mostra comunque il browser.
-// Dalla 0.71.0 anche «Da pagare» (la notifica della chiusura del giro).
-const URL_AMMESSO = /^#\/(segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}|da-pagare)$/;
+// Dalla 0.71.0 anche «Da pagare» (la notifica della chiusura del giro); poi «Giri» (la
+// notifica di un giro automatico fermo).
+const URL_AMMESSO = /^#\/(segnalazioni\/scheda\?id=[A-Za-z0-9-]{8,64}|da-pagare|giri)$/;
 
 self.addEventListener('push', evento => {
   let m = {};

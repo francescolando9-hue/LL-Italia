@@ -3,7 +3,7 @@
 // PREVISIONE, scritta prima di far girare il collaudo (stesse sette corse di
 // lista-giri-finta.js, ora del collaudo 10/12/2026 09:00 UTC):
 //   - dal database finto escono le stesse sei giri della lista, nello stesso ordine
-//     e con gli stessi «da guardare» (3): la lettura è identica alla lista;
+//     e con gli stessi «da guardare» (4; erano 3 prima della regola unica): la lettura è identica alla lista;
 //   - 1.200 corse: si leggono 1.000, `troncato` vero, UNA sola query di corse + una
 //     delle colonne (2 richieste), e il TOP chiesto è 1.001;
 //     [SUPERATO dalla 0.71.1: il database dà l'ultima corsa di ogni giro; 1.200 corse di
@@ -45,7 +45,7 @@ test('dal database escono gli stessi giri della lista, nello stesso ordine', asy
   assert.equal(daDatabase.stato, 200, JSON.stringify(daDatabase.corpo));
   assert.equal(daDatabase.corpo.modalita, 'database');
   assert.equal(daDatabase.corpo.giri.length, 6);
-  assert.equal(daDatabase.corpo.daGuardare, 3);
+  assert.equal(daDatabase.corpo.daGuardare, 4);
   assert.deepEqual(daDatabase.corpo.giri, daLista.corpo.giri);
   const fatture = daDatabase.corpo.giri.find(g => g.area === 'Fatture');
   assert.equal(fatture.esito, 'Ok');

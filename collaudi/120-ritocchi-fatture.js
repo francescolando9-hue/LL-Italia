@@ -74,6 +74,7 @@ module.exports = {
       const stato = banco.archivioGiro.stato;
       const righeDi = chiave => stato.righe.filter(r => r.Chiave === chiave);
       const apriFattura = async (p, chiave) => {
+        await aiuto.riapriElenco(p);
         await p.click(`.gf-riga[data-chiave="${chiave.replace(/"/g, '\\"')}"]`).catch(() => {});
         await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, chiave, { timeout: 10000 }).catch(() => {});
         await attesa(300);
@@ -137,7 +138,10 @@ module.exports = {
       // PR 135, Designer 20/12 16:15 (ritocchi 1–3): riquadro chiuso con ▸ e zona da toccare di 56; niente «×»
       // nell'errore accanto al comando; frase corta nel riquadro «Autorizza tutte».
       const sumUff = await M.pagina.$eval('.gf-ufficio > summary', x => ({ h: x.getBoundingClientRect().height, dopo: getComputedStyle(x, '::after').content })).catch(() => null);
-      registro.controlla('«Per l\'ufficio»: zona da toccare di almeno 56 e «▸» a destra', sumUff && sumUff.h >= 56 && /▸/.test(sumUff.dopo), JSON.stringify(sumUff));
+      registro.controlla('«Per l\'ufficio»: zona da toccare di almeno 56 e «▸»', sumUff && sumUff.h >= 56 && /▸/.test(sumUff.dopo), JSON.stringify(sumUff));
+      // Designer 21/12/2026: «Per l'ufficio ▸», il segno accanto alle parole, la zona su tutta la riga.
+      const frGf = await aiuto.frecciaUfficio(M.pagina, '.gf-ufficio > summary');
+      registro.controlla('«Per l\'ufficio ▸»: segno accanto alle parole, riga da toccare larga quanto la scheda', frGf && frGf.accanto && frGf.larga >= 300, JSON.stringify(frGf));
       const sorgGf = fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'index.js'), 'utf8');
       registro.controlla('riquadro «Autorizza tutte»: «Le fatture scelte si autorizzano con la codifica proposta.»', sorgGf.includes('<p>Le fatture scelte si autorizzano con la codifica proposta.</p>') && !sorgGf.includes('Si confermano le proposte'));
       registro.controlla('errore accanto al comando senza «×»', !/gf-errore-comando[^]*?gf-chiudi-avviso[^]*?\}\)\.join/.test(sorgGf.slice(sorgGf.indexOf('gf-errore-comando') - 200, sorgGf.indexOf('gf-errore-comando') + 700)));
@@ -155,9 +159,46 @@ module.exports = {
       const campi = await M.pagina.$$eval('.gf-riga-codifica', x => x.map(r => [...r.querySelectorAll('select')].map(s => { const b = s.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), h: Math.round(b.height), b: b.bottom }; })));
       registro.controlla('la 101 ha due righe, ognuna coi menù in 2×2 alti 56', campi.length === 2 && campi.every(r => r.length === 4 && r.every(c => c.h === 56) && r[0].y === r[1].y && r[2].y === r[3].y && r[2].y - r[0].y === 64), JSON.stringify(campi.map(r => r.map(c => `${c.x},${c.y}`))));
       const barraSu = await casella(M.pagina, '.gf-scelte');
-      registro.controlla('a schermo la prima riga è intera sopra la barra (la seconda si raggiunge scorrendo la colonna)', campi.length === 2 && barraSu && campi[0][3].b <= barraSu.y + 1, `prima riga finisce a ${campi[0] && Math.round(campi[0][3].b)}, la barra comincia a ${barraSu && Math.round(barraSu.y)}`);
+      const dubbi101 = await M.pagina.$eval('#gf-dubbi', x => `${Math.round(x.getBoundingClientRect().height)} px: ${x.innerText.replace(/\n/g, ' / ')}`).catch(() => 'nessuno');
+      // Scelta a del Responsabile (21/12/2026 20:34): con i dubbi la prima riga può scendere sotto la barra. Sulla 101
+      // (con un dubbio) si MISURA quanto scende e lo si scrive, senza farne un rosso: è una scelta da far vedere al Designer.
+      const scende = campi.length && barraSu ? Math.round(campi[0][3].b - barraSu.y) : null;
+      registro.dice('101 con dubbi: di quanti px la prima riga scende sotto la barra (misura, non un controllo)', `${scende === null ? '?' : Math.max(0, scende)} px (fine riga ${campi[0] && Math.round(campi[0][3].b)}, barra ${barraSu && Math.round(barraSu.y)}; dubbi ${dubbi101})`);
       const scorre = await M.pagina.$eval('[data-colonna="scheda"]', x => { let e = x; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) return true; e = e.parentElement; } return false; }).catch(() => false);
       registro.controlla('la colonna della scheda scorre (contenuto più alto dello spazio)', scorre === true, String(scorre));
+      // Fatture CON dubbi a 1536 (Designer, 21/12/2026 20:59): sopra la barra stanno almeno la prima riga col suo pallino
+      // e il suo motivo, e i primi due menù. Su 101 (un dubbio) e 109 (sola lettura, codifica non arrivata).
+      // Designer, 21/12/2026 21:09: sulla 109 (codifica non arrivata) i menù non ci sono: sopra la barra la prima riga, e zero menù.
+      const minimo = menuAttesi => M.pagina.evaluate(attesi => {
+        const riga = document.querySelector('.gf-righe tbody tr[data-linea]');
+        const pallino = riga && riga.querySelector('.gf-pallino');
+        const motivo = riga && riga.querySelector('.gf-motivo');
+        const blocco = document.querySelector('.gf-codifica-tutta') || document.querySelector('.gf-riga-codifica');
+        const menu = blocco ? [...blocco.querySelectorAll('select')].slice(0, 2).map(x => x.getBoundingClientRect().bottom) : [];
+        const barra = document.querySelector('.gf-scelte');
+        const su = barra ? barra.getBoundingClientRect().top + 1 : 0;
+        const fondoRiga = riga ? Math.max(riga.getBoundingClientRect().bottom, motivo ? motivo.getBoundingClientRect().bottom : 0) : null;
+        return { pallino: Boolean(pallino), motivo: Boolean(motivo), fondoRiga: fondoRiga && Math.round(fondoRiga), menu: menu.map(Math.round), barra: Math.round(su - 1),
+          ok: Boolean(riga && pallino && motivo) && fondoRiga <= su && menu.length === attesi && menu.every(x => x <= su) };
+      }, menuAttesi);
+      for (const [numero, menuAttesi] of [['101/2026', 2], ['109/2026', 0]]) {
+        const c = stato.coda.find(x => x.Numero === numero);
+        if (c) await apriFattura(M.pagina, c.Chiave);
+        const mm = await minimo(menuAttesi);
+        registro.controlla(`${numero} con dubbi: sopra la barra la prima riga con pallino e motivo${menuAttesi ? ', e i primi due menù' : ', nessun menù'}`, Boolean(c) && mm.ok, JSON.stringify(mm));
+      }
+      // Sulla fattura SENZA dubbi la regola del Designer resta: la prima riga della codifica intera sopra la barra.
+      const senzaDubbi = stato.coda.find(c => c.Blocco !== 'AAutomatica' && c.Blocco !== 'Eccezioni' && c.Famiglia && !c.DaGuardare && !c.MotivoBlocco
+        && righeDi(c.Chiave).length && righeDi(c.Chiave).every(r => r.Colore === 'verde' && r.Commessa && r.Fase && r.Attivita && r.Lavorazione));
+      if (senzaDubbi) await apriFattura(M.pagina, senzaDubbi.Chiave);
+      const prova = await M.pagina.evaluate(() => {
+        const blocco = document.querySelector('.gf-codifica-tutta') || document.querySelector('.gf-riga-codifica');
+        const fondo = blocco ? Math.max(...[...blocco.querySelectorAll('select')].map(x => x.getBoundingClientRect().bottom)) : null;
+        const barra = document.querySelector('.gf-scelte');
+        return { dubbi: document.querySelector('#gf-dubbi')?.dataset.dubbi, fondo: fondo && Math.round(fondo), barra: barra && Math.round(barra.getBoundingClientRect().top) };
+      });
+      registro.controlla('fattura senza dubbi: la prima riga della codifica è intera sopra la barra', Boolean(senzaDubbi) && prova.dubbi === '0' && prova.fondo !== null && prova.fondo <= prova.barra + 1,
+        `${senzaDubbi ? senzaDubbi.Numero : 'nessuna fattura senza dubbi nel banco'}: ${JSON.stringify(prova)}`);
 
       // ---------------------------------------------------------------- 5 proposta
       registro.titolo('5 «proposta»');
@@ -289,6 +330,7 @@ module.exports = {
       await attesa(400);
       const aut = await M.pagina.$eval('details.gf-gruppo-chiuso', x => ({ aperto: x.open, t: x.querySelector('h3').textContent.trim(), pulsanti: x.querySelectorAll('.gf-gruppo-testa .btn').length, righe: x.querySelectorAll('.gf-riga').length })).catch(() => null);
       registro.controlla('«Autorizzate in automatico · 9»: chiuso all\'ingresso, senza pulsanti, 9 righe dentro', aut && aut.aperto === false && /^Autorizzate in automatico · 9$/.test(aut.t) && aut.pulsanti === 0 && aut.righe === 9, JSON.stringify(aut));
+      await aiuto.riapriElenco(M.pagina);
       await M.pagina.click('details.gf-gruppo-chiuso summary').catch(() => {});
       registro.controlla('si apre al tocco', await M.pagina.$eval('details.gf-gruppo-chiuso', x => x.open).catch(() => false));
       const ultimo = await M.pagina.$$eval('.gf-gruppo-testa h3', x => x.map(y => y.textContent.trim().replace(/ · \d+$/, '')).pop());

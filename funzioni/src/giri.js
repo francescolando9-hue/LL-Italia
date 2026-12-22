@@ -10,6 +10,9 @@
 // giro, l'ultima: quando ha girato, con che esito, cosa ha lasciato da fare, e
 // se è fermo o non partito da più del previsto. Solo per chi amministra l'app.
 //
+// Con l'elenco dei giri attesi (src/archivio-attese.js) si vede anche un giro che non
+// ha mai scritto. La regola per «non partito» è una sola e sta in src/attese-giri.js.
+//
 // Tre serrature, come il SAL: chiave della funzione (`?code=`), codice di
 // accesso nel corpo (TOKEN_SEGNALAZIONI), firma del dispositivo (`llitalia-1`).
 //
@@ -18,18 +21,11 @@
 //   verifica  {}   la lista si legge e ha le colonne (per il rilascio)
 import { tokenValido } from './regole.js';
 import { causaErroreGiri, ESITI_GIRO } from './liste-giri.js';
+import { chiaveGiro, valuta } from './attese-giri.js';
 
 export const AZIONI_GIRI = ['stato', 'verifica'];
 // Senza CadenzaOre un giro si aspetta una volta al giorno.
 export const CADENZA_PREDEFINITA_ORE = 24;
-// Il giro è «non partito» quando dall'ultimo inizio è passata la cadenza più
-// un margine: un quarto della cadenza, almeno un'ora (un giro ogni 5 minuti
-// non diventa rosso per un minuto di ritardo, uno settimanale per un'ora).
-export function oltreIlPrevisto(inizioMs, cadenzaOre, adesso) {
-  const cadenza = cadenzaOre * 3600000;
-  const margine = Math.max(3600000, cadenza / 4);
-  return adesso - inizioMs > cadenza + margine;
-}
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 const testo = (v, max = 400) => String(v === null || v === undefined ? '' : v).trim().slice(0, max);
@@ -45,37 +41,56 @@ export function vistaCorsa(f) {
     giro: testo(f.Giro, 120),
     inizio: istanteDi(f.Inizio) === null ? '' : new Date(istanteDi(f.Inizio)).toISOString(),
     fine: istanteDi(f.Fine) === null ? '' : new Date(istanteDi(f.Fine)).toISOString(),
-    esito: ESITI_GIRO.includes(f.Esito) ? f.Esito : '',
+    // PowerShell e il database non badano alle maiuscole: «fermo» è «Fermo».
+    esito: ESITI_GIRO.find(e => e.toLowerCase() === testo(f.Esito).toLowerCase()) || '',
     riepilogo: testo(f.Riepilogo, 1000),
     daFare: testo(f.DaFare, 1000),
     cadenzaOre: Number.isFinite(cadenza) && cadenza > 0 ? cadenza : CADENZA_PREDEFINITA_ORE,
   };
 }
 
-// Una riga per giro: l'ultima corsa per Inizio. Il giro si riconosce da area e
-// nome, senza badare alle maiuscole e agli spazi in più.
-export function statoDeiGiri(righe, adesso) {
-  const chiave = c => `${c.area}|${c.giro}`.toLowerCase().replace(/\s+/g, ' ');
+// Una riga per giro: l'ultima corsa per Inizio, più i giri accesi in `elenco` che
+// dovevano già aver scritto e non l'hanno mai fatto. Un giro acceso si giudica con l'elenco; gli altri con la cadenza
+// che scrivono da sé. `nascosti`: chiavi dei giri da non mostrare.
+export function statoDeiGiri(righe, adesso, { elenco = [], nascosti = [] } = {}) {
+  const accesi = new Map(elenco.filter(g => g.acceso).map(g => [g.chiave, g]));
   const ultime = new Map();
   for (const r of righe) {
     const c = vistaCorsa(r);
     if (!c.giro || !c.inizio) continue;
-    const k = chiave(c);
+    const k = chiaveGiro(c.area, c.giro);
+    if (nascosti.includes(k)) continue;
     const prima = ultime.get(k);
     if (!prima || Date.parse(c.inizio) > Date.parse(prima.inizio)) ultime.set(k, c);
   }
-  const giri = [...ultime.values()].map(c => {
-    const nonPartito = oltreIlPrevisto(Date.parse(c.inizio), c.cadenzaOre, adesso);
+  for (const [k, g] of accesi) {
+    if (!ultime.has(k)) ultime.set(k, vistaCorsa({ Area: g.area, Giro: g.giro, CadenzaOre: g.cadenzaOre }));
+  }
+  const giri = [...ultime.entries()].flatMap(([k, corsa]) => {
+    const g = accesi.get(k);
+    const v = valuta({ giro: g || { cadenzaOre: corsa.cadenzaOre }, ultima: corsa.inizio ? corsa : null, attese: g ? g.attese : [], adesso });
+    const nonPartito = ['nonPartito', 'maiPartito', 'senzaProgramma'].includes(v.stato);
+    if (!corsa.inizio && !nonPartito) return [];
+    const istante = t => (t === null ? '' : new Date(t).toISOString());
+    const c = {
+      ...corsa,
+      ...(g ? {
+        pc: testo(g.pc, 60), cadenzaOre: Number(g.cadenzaOre) > 0 ? Number(g.cadenzaOre) : null, prossima: istante(v.prossima),
+      } : {}),
+      // Il perché, per l'app: maiPartito e senzaProgramma hanno la loro frase.
+      motivo: nonPartito ? v.stato : '',
+      entro: istante(v.entro),
+    };
     // L'ordine a video: prima i fermi e quelli non partiti, poi quelli con avvisi.
     const gravita = c.esito === 'Fermo' || nonPartito ? 2 : (c.esito === 'Con avvisi' || !c.esito ? 1 : 0);
-    return { ...c, nonPartito, daGuardare: gravita > 0, gravita };
+    return [{ ...c, nonPartito, daGuardare: gravita > 0, gravita }];
   });
   giri.sort((a, b) => b.gravita - a.gravita || a.area.localeCompare(b.area, 'it') || a.giro.localeCompare(b.giro, 'it'));
   return giri;
 }
 
 export function creaGiri({
-  identita, liste, token, ora = () => Date.now(),
+  identita, liste, token, ora = () => Date.now(), attese = null, nascosti = () => [],
 }) {
   async function chi(d, log) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'corpo' }) };
@@ -116,8 +131,18 @@ export function creaGiri({
     } catch (e) {
       return guasto(e, log, 'giri_lettura');
     }
+    // L'elenco che manca (script non ancora lanciato) o non si legge non spegne la Home:
+    // si torna alla cadenza di ogni giro. A notifiche accese lo dice il battito del controllo.
+    let elenco = [];
+    if (attese) {
+      try {
+        elenco = await attese.elenco();
+      } catch (e) {
+        log.registra('giri_attese', e);
+      }
+    }
     const adesso = ora();
-    const giri = statoDeiGiri(letto.righe, adesso).map(({ gravita, ...g }) => g);
+    const giri = statoDeiGiri(letto.righe, adesso, { elenco, nascosti: nascosti() }).map(({ gravita, ...g }) => g);
     return risposta(200, {
       esito: 'ok', modalita: liste.modalita, adesso: new Date(adesso).toISOString(),
       giri, daGuardare: giri.filter(g => g.daGuardare).length, troncato: letto.troncato,

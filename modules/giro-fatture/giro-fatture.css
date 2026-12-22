@@ -47,6 +47,24 @@
 @media (min-width: 1328px) {
   .gf-pc .gf-colonne { grid-template-columns: 296px 560px minmax(360px, 1fr); }
 }
+/* n. 75 (Designer, 21/12/2026 17:23, scelta b): sotto i 1.700 px, aperta una fattura, l'elenco diventa una striscia
+   di 56 px; la scheda resta 560 e lo spazio va tutto alla fattura (a 1536 circa 614 px). Dai 1.700 in su non cambia. */
+.gf-striscia { display: none; }
+@media (max-width: 1699.98px) {
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px minmax(380px, 1.15fr) minmax(300px, 1fr); }
+  .gf-pc .gf-elenco-chiuso [data-colonna="elenco"] { overflow: hidden; }
+  .gf-pc .gf-elenco-chiuso [data-colonna="elenco"] > :not(.gf-striscia) { display: none; }
+  .gf-pc .gf-elenco-chiuso .gf-striscia {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: 100%;
+    padding: 16px 0; border: 0; background: transparent; color: var(--app-testo); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .gf-pc .gf-elenco-chiuso .gf-striscia:hover { background: var(--app-divisorio); }
+  .gf-pc .gf-elenco-chiuso .gf-striscia:focus-visible { outline: 2px solid var(--app-azione); outline-offset: -4px; }
+  .gf-striscia-testo { writing-mode: vertical-rl; white-space: nowrap; font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 1328px) and (max-width: 1699.98px) {
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px 560px minmax(360px, 1fr); }
+}
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
@@ -228,9 +246,18 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-errore-campo { font-size: 14px; font-weight: 600; color: var(--app-errore-testo); }
 .gf-campo-testo[aria-invalid="true"] { border-color: var(--app-errore); }
 
-/* «Per l'ufficio» è un riquadro chiuso: ▸ a destra, zona da toccare di 56 (Designer, 20/12/2026, PR 135). */
-.gf-ufficio > summary { min-height: 56px; list-style: none; justify-content: space-between; }
+/* «Per l'ufficio» è un riquadro chiuso: ▸ accanto alle parole, zona da toccare di 56 su tutta la riga (Designer, 20/12/2026 e 21/12/2026). */
+.gf-ufficio > summary { min-height: 56px; list-style: none; justify-content: flex-start; }
 .gf-ufficio > summary::-webkit-details-marker { display: none; }
 .gf-ufficio > summary::after { content: '▸'; margin-left: 8px; }
 .gf-ufficio[open] > summary::after { content: '▾'; }
 .gf-tel-registrazione { margin: 8px 0 0; font-size: 15px; color: var(--app-testo-2); }
+
+/* B2 (21/12/2026): i dubbi della fattura sopra la codifica, con la causa in parole. Un filetto a sinistra,
+   non un riquadro dentro la scheda; rosso e giallo col pallino delle righe. */
+.gf-dubbi { margin: 0 0 12px; padding: 2px 0 2px 12px; border-left: 4px solid var(--app-attesa); }
+.gf-dubbi ul { margin: 0; padding: 0; list-style: none; }
+.gf-dubbio { margin: 0; padding: 3px 0; font-size: 15px; color: var(--app-testo); }
+.gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
+.gf-nessun-dubbio { margin: 0 0 12px; }
+.gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }

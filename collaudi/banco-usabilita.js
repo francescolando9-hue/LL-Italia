@@ -186,8 +186,34 @@ const PERSONA_PREDEFINITA = 'Mario Rossi';
 // stesse persone e gli stessi dati di prima del B2; giri, storico e foto intere
 // rispondono comunque. L'avvio diretto (node collaudi/banco-usabilita.js) lo accende.
 // `semina`: segnalazioni con foto e foto di cantiere; segue `prova`.
+// Un PDF di prova di `pagine` pagine A4, con righe inventate (dati di prova, mai copiati da fatture vere).
+function pdfDiProva(pagine) {
+  const ogg = [];
+  const figli = [];
+  ogg[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  ogg[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  let n = 4;
+  for (let p = 1; p <= pagine; p++) {
+    const righe = [`BT /F1 18 Tf 50 790 Td (Fattura di prova - pagina ${p} di ${pagine}) Tj ET`];
+    for (let i = 0; i < 40; i++) righe.push(`BT /F1 9 Tf 50 ${760 - i * 17} Td (Riga ${(p - 1) * 40 + i + 1}   Articolo di prova   quantita 1   prezzo 10,00   importo 10,00) Tj ET`);
+    const s = righe.join('\n');
+    ogg[n] = `<< /Length ${s.length} >>\nstream\n${s}\nendstream`;
+    ogg[n + 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${n} 0 R >>`;
+    figli.push(`${n + 1} 0 R`);
+    n += 2;
+  }
+  ogg[2] = `<< /Type /Pages /Kids [${figli.join(' ')}] /Count ${pagine} >>`;
+  let out = '%PDF-1.4\n';
+  const pos = [];
+  for (let i = 1; i < n; i++) { pos[i] = out.length; out += `${i} 0 obj\n${ogg[i]}\nendobj\n`; }
+  const x = out.length;
+  out += `xref\n0 ${n}\n0000000000 65535 f \n` + pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
 async function creaBanco({
-  porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova, giroFatture = false, giroRegistraDopoMs = 15000,
+  porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova, giroFatture = false, giroRegistraDopoMs = 15000, copiaPagine = 1,
 } = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
@@ -241,7 +267,9 @@ async function creaBanco({
     copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
   });
   // Una pagina con la scritta, come nel collaudo 54: il lettore del browser la mostra.
-  const PDF_GIRO = Buffer.from(['%PDF-1.4', '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj', '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+  // Dalla 0.78.0 (fattura piena, 21/12/2026): con `copiaPagine` > 1 una fattura di prova di più pagine A4,
+  // con righe inventate, per provare il pannello di destra su una fattura lunga.
+  const PDF_GIRO = copiaPagine > 1 ? pdfDiProva(copiaPagine) : Buffer.from(['%PDF-1.4', '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj', '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
     '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj', '4 0 obj<</Length 52>>stream',
     'BT /F1 28 Tf 72 760 Td (Fattura di prova) Tj ET', 'endstream endobj', '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj', 'trailer<</Root 1 0 R>>', '%%EOF'].join('\n'));
   // Il giro delle fatture (dalla 0.71.0): un giro aperto con 60 fatture inventate

@@ -169,7 +169,7 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
       righe.push({
         Chiave: chiave, NumeroLinea: k, Descrizione: `${l.nome} — fornitura di prova ${k}`, Quantita: k * 2, UM: 'n', Importo: importo,
         Commessa: conProposta ? commessa : null, Fase: conProposta ? l.fase : null, Attivita: conProposta ? l.attivita : null, Lavorazione: conProposta ? l.codice : null,
-        FonteProposta: conProposta ? 'Storico' : null, Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: ['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3],
+        FonteProposta: conProposta ? ['Ordine', 'Indirizzo', 'UltimaCodifica', 'SerieSal'][(i + k) % 4] : null, Colore: ['verde', 'giallo', 'rosso'][(i + k) % 3], Motivo: ['Prezzo a listino', 'Nessuno storico', 'Sopra la mediana'][(i + k) % 3],
       });
     }
     imponibile = Math.round(imponibile * 100) / 100;
@@ -195,7 +195,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // delle 16:17): UFF con una fase di ambito generale, senza attività; Acquisto terreno, Extra e
 // Marketing con la sola fase; le fasi generali sui cantieri rifiutate (52010). L'interruttore di
 // prima (`uffSenzaLavorazione`, per lo schema di prima della correzione) non c'è più.
-export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null } = {}) {
+// `soloRegistro`: righe di «Da pagare» autorizzate nel registro delle Fatture e mai passate da una coda.
+export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, soloRegistro = [] } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
   const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
   const parRichiesta = parametriDellaProcedura('fatture.ScriviRichiesta');
@@ -269,6 +270,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         giro: g,
         coda: stato.coda.filter(c => c.IdGiro === id).sort(perArrivo),
         decisioni: stato.decisioni.filter(d => d.IdGiro === id).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
+        // Come l'insieme «precedente» del vero: autorizzazioni registrate dei giri di prima, per la coda di questo.
+        precedenti: stato.decisioni.filter(d => d.IdGiro !== id && d.Tipo === 'Autorizzazione' && d.Recepimento === 'Registrata'
+          && stato.coda.some(c => c.IdGiro === id && c.Chiave === d.Chiave)).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
         richieste: [...stato.richieste].sort((a, b) => b.Quando.localeCompare(a.Quando)).slice(0, 20),
         righe: conRighe ? righeGiro.filter(r => !chiave || r.Chiave === chiave).sort((a, b) => a.Chiave.localeCompare(b.Chiave) || a.NumeroLinea - b.NumeroLinea) : [],
         righePerFattura,
@@ -330,6 +334,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
           Commesse: commesse.length ? commesse.join(', ') : null,
         });
       }
+      righe.push(...soloRegistro);
       righe.sort((a, b) => a.Societa.localeCompare(b.Societa) || String(a.Scadenza).localeCompare(String(b.Scadenza)) || a.Fornitore.localeCompare(b.Fornitore) || a.Numero.localeCompare(b.Numero));
       const attesa = new Set(stato.decisioni.filter(d => d.Tipo === 'Autorizzazione' && d.Decisione === 'Autorizzata' && d.Recepimento === 'Nuova').map(d => d.Chiave));
       return copia({ righe, inRegistrazione: attesa.size });
@@ -338,9 +343,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       prova('copia');
       stato.letture += 1;
       const c = stato.coda.filter(x => x.Chiave === chiave).sort((a, b) => b.IdGiro - a.IdGiro)[0];
-      if (!c) return null;
-      const { righe } = await archivio.daPagare();
-      return { idGiro: c.IdGiro, collegamento: c.CopiaLeggibile || '', daPagare: righe.some(r => r.Chiave === chiave) };
+      const p = (await archivio.daPagare()).righe.find(r => r.Chiave === chiave);
+      if (!c && !p) return null;
+      return { idGiro: c ? c.IdGiro : null, collegamento: (c && c.CopiaLeggibile) || (p && p.CopiaLeggibile) || '', daPagare: Boolean(p) };
     },
     // La parte del giro delle Fatture: registra (o rifiuta) gli eventi «Nuova».
     registra({ rifiuta = () => null } = {}) {
