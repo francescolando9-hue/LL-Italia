@@ -29,7 +29,7 @@
 //   - ChiudiGiro: una richiesta, una notifica a chi ha «Da pagare»; di nuovo: 409
 //     `richiesta_in_corso`; da chi codifica: 403; chiuso il giro, decidi: 409 `giro_chiuso`;
 //   - copia: chi ha solo «Da pagare» legge una fattura da pagare e non un'altra (404); senza
-//     collegamento: 404 `copia_assente`;
+//     collegamento: 404 `copia_assente`; una «Da pagare» mai passata da una coda si legge lo stesso;
 //   - guasti: tabella che non c'è → conta ok senza tabelle, giro 502 `tabella_non_trovata`;
 //     permesso negato → `lettura_negata` / `scrittura_negata`;
 //   - le colonne dell'archivio sono quelle del file SQL; l'archivio vero fa UNA interrogazione
@@ -487,6 +487,38 @@ test('copia della fattura: chi può leggerla', async () => {
   assert.equal((await a.chiedi(a.FR, 'copia', { chiave: altra.Chiave })).stato, 200);
   const senza = DATI.coda.find(c => !c.CopiaLeggibile);
   assert.equal((await a.chiedi(a.FR, 'copia', { chiave: senza.Chiave })).corpo.esito, 'copia_assente');
+});
+
+// 22/12/2026: «Da pagare» comprende le autorizzate nel registro delle Fatture (Francesco: «Dovrebbero
+// solo essere da codificare o da pagare»), che non sono mai passate da una coda.
+test('copia di una «Da pagare» mai passata da una coda', async () => {
+  const modello = DATI.coda.find(c => c.CopiaLeggibile);
+  const riga = (Chiave, CopiaLeggibile) => ({
+    Chiave, Societa: modello.Societa, Fornitore: 'Fornitore inventato', Numero: 'R-1', DataFattura: modello.DataFattura, Scadenza: modello.Scadenza, Totale: 100,
+    Protocollo: null, RegistrataMatrix: true, CopiaLeggibile, AutorizzataIl: null, IdGiro: null, Commesse: null,
+  });
+  const conCopia = `${modello.Chiave}R1`;
+  const senzaCopia = `${modello.Chiave}R2`;
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => orologio, soloRegistro: [riga(conCopia, modello.CopiaLeggibile), riga(senzaCopia, null)] }) });
+  const elenco = await a.chiedi(a.RB, 'da-pagare', {});
+  assert.equal(elenco.corpo.righe.find(r => r.chiave === conCopia).copia, true, JSON.stringify(elenco.corpo));
+  assert.deepEqual([elenco.corpo.righe.find(r => r.chiave === conCopia).autorizzataIl, elenco.corpo.righe.find(r => r.chiave === senzaCopia).copia], [null, false]);
+  const si = await a.chiedi(a.RB, 'copia', { chiave: conCopia });
+  assert.deepEqual([si.stato, si.tipo], [200, 'application/pdf'], JSON.stringify(si.corpo));
+  assert.equal((await a.chiedi(a.RB, 'copia', { chiave: senzaCopia })).corpo.esito, 'copia_assente');
+  assert.equal((await a.chiedi(a.RB, 'copia', { chiave: `${modello.Chiave}R3` })).corpo.esito, 'fattura_non_trovata');
+});
+
+test('copiaDi dell\'archivio vero: prima la coda, poi «Da pagare»', async () => {
+  const con = righe => creaArchivioGiroFatture({ interroga: async () => ({ righe }) }).copiaDi(chiaveDi(0));
+  const coda = { Insieme: 'coda', IdGiro: 7, CopiaLeggibile: 'dalla-coda' };
+  const pagare = { Insieme: 'pagare', Chiave: chiaveDi(0), CopiaLeggibile: 'dalla-vista' };
+  assert.equal(await con([]), null);
+  assert.deepEqual(await con([coda]), { idGiro: 7, collegamento: 'dalla-coda', daPagare: false });
+  assert.deepEqual(await con([coda, pagare]), { idGiro: 7, collegamento: 'dalla-coda', daPagare: true });
+  assert.deepEqual(await con([{ ...coda, CopiaLeggibile: null }, pagare]), { idGiro: 7, collegamento: 'dalla-vista', daPagare: true });
+  assert.deepEqual(await con([pagare]), { idGiro: null, collegamento: 'dalla-vista', daPagare: true });
+  assert.deepEqual(await con([{ ...pagare, CopiaLeggibile: null }]), { idGiro: null, collegamento: '', daPagare: true });
 });
 
 test('guasti del database', async () => {

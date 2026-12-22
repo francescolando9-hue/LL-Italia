@@ -247,16 +247,20 @@ export function creaArchivioGiroFatture({ interroga }) {
   }
 
   // Il collegamento alla copia leggibile di una fattura (dall'ultima coda che la porta) e se
-  // è fra le «Da pagare»: serve al controllo di chi può leggerla.
+  // è fra le «Da pagare»: serve al controllo di chi può leggerla. Una «Da pagare» mai passata
+  // da una coda (autorizzata nel registro delle Fatture) porta il collegamento nella vista.
   async function copiaDi(chiave) {
     const testo = [
       'SET NOCOUNT ON;',
       `SELECT TOP 1 N'coda' AS Insieme, IdGiro, CopiaLeggibile FROM ${VISTE.CodaGiro} WHERE Chiave = @Chiave ORDER BY IdGiro DESC;`,
-      `SELECT N'pagare' AS Insieme, Chiave FROM ${VISTE.DaPagare} WHERE Chiave = @Chiave;`,
+      `SELECT N'pagare' AS Insieme, Chiave, CopiaLeggibile FROM ${VISTE.DaPagare} WHERE Chiave = @Chiave;`,
     ].join('\n');
     const { righe } = await esegui(testo, { Chiave: String(chiave) });
-    const d = dividi(righe, { coda: ['IdGiro', 'CopiaLeggibile'], pagare: ['Chiave'] });
-    return d.coda[0] ? { idGiro: d.coda[0].IdGiro, collegamento: d.coda[0].CopiaLeggibile || '', daPagare: d.pagare.length > 0 } : null;
+    const d = dividi(righe, { coda: ['IdGiro', 'CopiaLeggibile'], pagare: ['Chiave', 'CopiaLeggibile'] });
+    const [coda] = d.coda;
+    const [pagare] = d.pagare;
+    if (!coda && !pagare) return null;
+    return { idGiro: coda ? coda.IdGiro : null, collegamento: (coda && coda.CopiaLeggibile) || (pagare && pagare.CopiaLeggibile) || '', daPagare: Boolean(pagare) };
   }
 
   return { modalita: 'database', quadro, scelte, scriviDecisioni, scriviRichiesta, daPagare, copiaDi };
