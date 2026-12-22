@@ -309,6 +309,32 @@ module.exports = {
       await scatta(nome);
     };
 
+    // --- Telefono (390): non è un collaudo, serve alle tavole per il Designer: TELEFONO=1 ---------
+    if (process.env.TELEFONO) {
+      await f.setViewportSize({ width: 390, height: 844 });
+      const pagine = [['DaFare', '#/sal?filtro=tutti', '#sal-da-fare'], ['SalConteggi', '#/sal/storico', '#sal-tabella'], ['SalEmessi', '#/sal/emessi', '#sal-tabella-emessi'],
+        ['MagazzinoBolle', '#/magazzino/MNG/bolle', '#mg-giorno'], ['MagazzinoArrivato', '#/magazzino/MNG/arrivato', '#mg-giorno'], ['Gestione', '#/gestione', '#g-senza-registrazione']];
+      pagine.push(['SalNostro', scheda(chiaveDi(1, 'MAR')), '#sal-nostro-blocco']);
+      for (const [nome, hash, sel] of pagine) {
+        await f.goto(`${app.indirizzo}/index.html${hash}`); await f.reload();
+        await f.waitForSelector(sel, { timeout: 8000 }).catch(() => {});
+        if (nome === 'SalNostro') await f.evaluate(() => { const d = document.querySelector('#sal-nostro-blocco'); if (d) d.open = true; });
+        await f.waitForTimeout(400);
+        if (nome.startsWith('Magazzino') && await f.$('#mg-giorno')) { await f.selectOption('#mg-giorno', 'tutte'); await f.waitForTimeout(300); }
+        const info = await f.evaluate(() => ({
+          tabelle: [...document.querySelectorAll('table')].filter(t => t.getBoundingClientRect().height > 0).map(t => ({ id: t.id || t.className, colonne: Math.max(...[...t.rows].map(r => r.cells.length)), larga: Math.round(t.scrollWidth), contenitore: Math.round(t.parentElement.clientWidth) })),
+          pagina: document.documentElement.scrollWidth,
+        }));
+        registro.dice(nome, JSON.stringify(info));
+        if (info.tabelle.length === 0) continue;
+        if (SCHERMATE) {
+          fs.mkdirSync(SCHERMATE, { recursive: true });
+          await f.screenshot({ path: path.join(SCHERMATE, `AppTabelleCentrate0790${nome}390Chiaro${FASE}${TIMBRO}Claude.png`), fullPage: true });
+        }
+      }
+      await t.contesto.close();
+      return;
+    }
     // --- SAL ----------------------------------------------------------------------------------
     await vai('#/sal?filtro=tutti', '#sal-df-tabella');
     await collauda(f, '1 SAL, «Da fare» (e «Conteggi da sistemare»)', { tabelle: 1, celle: 10, nome: 'SalDaFare' });
