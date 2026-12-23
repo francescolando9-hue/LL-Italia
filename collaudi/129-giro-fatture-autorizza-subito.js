@@ -28,7 +28,7 @@
 //  10  doppio clic su «Autorizza»: un evento solo; la fattura già autorizzata non ha più «Autorizza»; da un altro dispositivo con
 //      la pagina di prima A non scrive il secondo evento, l'avviso lo dice e la fattura esce da quelle da fare;
 //  11  due persone nello stesso istante (consegna del 23/12/2026 09:07), fra la lettura e la scrittura della funzione:
-//      blocco di 14 pronte con una occupata e una ricodificata da un altro: 12 autorizzate, due avvisi, «Riprova» solo su
+//      blocco di 14 pronte con una occupata e una ricodificata da un altro: 12 autorizzate, un riquadro con due righe, «Riprova» solo su
 //      quella occupata, e con «Riprova» 13; scheda occupata: torna da autorizzare con «Riprova», poi un evento solo;
 //      codifica in blocco con una occupata e l'autorizzazione già in coda: quella fattura non si autorizza, le altre sì;
 //      codifica in blocco mentre un altro ne autorizza una: l'avviso dice che è già autorizzata, senza «Riprova».
@@ -182,7 +182,7 @@ module.exports = {
       archivio.registra({ rifiuta: d => (d.Tipo === 'Codifica' && d.NumeroLinea === 2 ? 'Commessa chiusa per questa società' : null) });
       await p.reload();
       await entra();
-      registro.controlla('38 da codificare e la riga dice «Non registrata»', await numero('da-codificare') === 38 && /Non registrata.*Da codificare/.test(await rigaDi('102/2026')), await rigaDi('102/2026'));
+      registro.controlla('38 da codificare e la riga dice «Non registrata»', await numero('da-codificare') === 38 && /Da codificare\s*Non registrata/.test(await rigaDi('102/2026')), await rigaDi('102/2026'));
       await apri('102/2026');
       const nota = await testo('.gf-nota-stato');
       registro.controlla('la scheda dice il motivo e che l\'autorizzazione non vale più', nota === 'Non registrata dal giro: Commessa chiusa per questa società. L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.', nota);
@@ -409,18 +409,18 @@ module.exports = {
         return scrivi(ev);
       };
       await p.click('#gf-conferma-blocco');
-      await p.waitForSelector('.gf-avviso[data-caso="occupato"]', { timeout: 10000 }).catch(() => {});
+      await p.waitForSelector('.gf-rimaste [data-motivo="occupato"]', { timeout: 10000 }).catch(() => {});
       await attesa(800);
       registro.controlla('14 pronte, 12 autorizzate: ferme solo le due', pronte.length === 14 && tutteAut() === 12 && aut(occupata) === 0 && aut(cambiata) === 0, `${pronte.length} pronte, ${tutteAut()} autorizzate`);
-      const [a1, a2] = [await testo('.gf-avviso[data-caso="occupato"]'), await testo('.gf-avviso[data-caso="codifica_cambiata"]')];
-      registro.controlla('l\'occupata si dice, con «Riprova»', /^Autorizzazione di 1 fattura: Elenco non aggiornato\. Riprova tra poco\./.test(a1) && await p.$('.gf-avviso[data-caso="occupato"] .gf-riprova') !== null, a1);
-      registro.controlla('la ricodificata si dice, senza «Riprova»', a2.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata. Guardala e ripeti la scelta.') && await p.$('.gf-avviso[data-caso="codifica_cambiata"] .gf-riprova') === null, a2);
-      registro.controlla('a video tutte e due da autorizzare, nessun altro avviso', /Da autorizzare/.test(await rigaDi(numeroDi(occupata))) && /Da autorizzare/.test(await rigaDi(numeroDi(cambiata))) && (await p.$$('.gf-avviso')).length === 2, await rigaDi(numeroDi(occupata)));
+      const [a1, a2] = [await testo('.gf-rimaste [data-motivo="occupato"]'), await testo('.gf-rimaste [data-motivo="codifica_cambiata"]')];
+      registro.controlla('l\'occupata si dice, con «Riprova»', a1.includes(`${numeroDi(occupata)}: Elenco non aggiornato. Riprova tra poco.`) && await p.$('.gf-rimaste [data-motivo="occupato"] .gf-riprova') !== null, a1);
+      registro.controlla('la ricodificata si dice, senza «Riprova»', a2.includes(`${numeroDi(cambiata)}: La codifica è cambiata. Guardala e ripeti la scelta.`) && await p.$('.gf-rimaste [data-motivo="codifica_cambiata"] .gf-riprova') === null, a2);
+      registro.controlla('a video tutte e due da autorizzare, un riquadro solo per tutte e due', /Da autorizzare/.test(await rigaDi(numeroDi(occupata))) && /Da autorizzare/.test(await rigaDi(numeroDi(cambiata))) && (await p.$$('.gf-avviso')).length === 1 && /^2 fatture sono rimaste com'erano/.test(await testo('.gf-rimaste')), await rigaDi(numeroDi(occupata)));
       archivio.occupate.clear();
-      await p.click('.gf-avviso[data-caso="occupato"] .gf-riprova');
+      await p.click('.gf-rimaste [data-motivo="occupato"] .gf-riprova');
       await finoA(() => aut(occupata) === 1, 40);
       await attesa(500);
-      registro.controlla('«Riprova» scrive solo quella: 13 autorizzate, avviso tolto', tutteAut() === 13 && aut(occupata) === 1 && aut(cambiata) === 0 && await p.$('.gf-avviso[data-caso="occupato"]') === null && !/Da autorizzare/.test(await rigaDi(numeroDi(occupata))), `${tutteAut()} · ${await rigaDi(numeroDi(occupata))}`);
+      registro.controlla('«Riprova» scrive solo quella: 13 autorizzate, la sua riga tolta', tutteAut() === 13 && aut(occupata) === 1 && aut(cambiata) === 0 && await p.$('.gf-rimaste [data-motivo="occupato"]') === null && !/Da autorizzare/.test(await rigaDi(numeroDi(occupata))), `${tutteAut()} · ${await rigaDi(numeroDi(occupata))}`);
     });
     await conPagina(async ({ p, archivio, eventi, testo, tutte, apri, scelta, finoA, rigaDi }) => {
       await tutte();
@@ -451,9 +451,9 @@ module.exports = {
       await finoA(() => aut() > 0, 60);
       await attesa(800);
       registro.controlla('codifica occupata con l\'autorizzazione in coda: 35 pronte, 34 autorizzate, quella no', pronte.length === 35 && pronte.includes(occupata) && aut() === 34 && eventi(occupata).length === 0, `${pronte.length} · ${aut()}`);
-      registro.controlla('la fattura torna da codificare e gli avvisi lo dicono', /Da codificare/.test(await rigaDi(inCoda(occupata).Numero)) && /^Conferma di 1 codifica: Elenco/.test(await testo('.gf-avviso[data-caso="occupato"]')) && /^Autorizzazione non partita: la codifica non è stata salvata \(/.test(await testo('.gf-avviso[data-caso="autorizzazione_ferma"]')), await testo('.gf-sopra'));
+      registro.controlla('la fattura torna da codificare e il riquadro lo dice', /Da codificare/.test(await rigaDi(inCoda(occupata).Numero)) && (await p.$$('.gf-avviso')).length === 1 && (await testo('.gf-rimaste [data-motivo="occupato"]')).includes(`${inCoda(occupata).Numero}: Elenco non aggiornato.`) && /^Autorizzazione non partita: la codifica non è stata salvata\.$/.test(await testo('.gf-rimaste [data-motivo="autorizzazione_ferma"]')), await testo('.gf-sopra'));
       archivio.occupate.clear();
-      await p.click('.gf-avviso[data-caso="occupato"] .gf-riprova');
+      await p.click('.gf-rimaste [data-motivo="occupato"] .gf-riprova');
       const scritta = await finoA(async () => eventi(occupata).length > 0 && /Da autorizzare/.test(await rigaDi(inCoda(occupata).Numero)), 40);
       registro.controlla('«Riprova» scrive la codifica: resta da autorizzare', scritta && eventi(occupata).every(x => x.Tipo === 'Codifica'));
     });
@@ -470,7 +470,7 @@ module.exports = {
       await p.click('#gf-conferma-blocco');
       await p.waitForSelector('.gf-avviso', { timeout: 10000 }).catch(() => {});
       const a = await testo('.gf-avviso');
-      registro.controlla('autorizzata da un altro mentre si codifica in blocco: l\'avviso dice il motivo vero', /^Conferma di 1 codifica: Correzione non salvata: la fattura è già autorizzata\./.test(a) && await p.$('.gf-riprova') === null && eventi(k).length === 1, a);
+      registro.controlla('autorizzata da un altro mentre si codifica in blocco: l\'avviso dice il motivo vero', /^1 fattura è rimasta com'era\s.+: La fattura è già autorizzata\. Prima va rinviata o non autorizzata\./.test(a) && await p.$('.gf-riprova') === null && eventi(k).length === 1, a);
     });
   },
 };

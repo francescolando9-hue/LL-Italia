@@ -37,8 +37,17 @@
 .gf-filtro .gf-menu { width: auto; min-width: 120px; }
 .gf-richiesta { margin: 0; font-size: 15px; }
 .gf-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-weight: 600; }
-.gf-avviso > span { flex: 1 1 auto; }
+/* I pulsanti stanno accanto al testo, che va a capo lui; sotto solo dove lo spazio è stretto (Designer, 23/12/2026 10:23). */
+.gf-avviso > span { flex: 1 1 320px; min-width: 0; }
 .gf-avviso .btn { width: auto; }
+/* Il riquadro di un invio del blocco: titolo, una riga per motivo, «×» in alto a destra (Designer, 23/12/2026 10:23). */
+.gf-avviso.gf-rimaste { position: relative; display: block; padding-right: 64px; font-weight: 400; }
+.gf-rimaste strong { display: block; font-weight: 600; }
+.gf-rimaste ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.gf-rimaste li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.gf-rimaste li > span { flex: 1 1 320px; min-width: 0; }
+.gf-avviso.gf-rimaste .btn { height: 44px; min-height: 44px; }
+.gf-avviso.gf-rimaste .gf-chiudi-avviso { position: absolute; top: 8px; right: 8px; }
 
 /* Tre colonne da PC: elenco, scheda, copia leggibile. Sul telefono una sotto l'altra. */
 .gf-colonne { display: grid; grid-template-columns: 1fr; gap: 12px; min-height: 0; flex: 1 1 auto; }
@@ -110,7 +119,7 @@
 .gf-codificata { color: var(--app-bordo-azione); }
 .gf-dafare { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
-.gf-rif { margin-right: 6px; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
+.gf-rif { align-self: flex-start; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
 summary.gf-gruppo-testa { cursor: pointer; list-style: none; flex-wrap: nowrap; }
 summary.gf-gruppo-testa::-webkit-details-marker { display: none; }

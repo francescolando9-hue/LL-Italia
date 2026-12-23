@@ -149,9 +149,9 @@ module.exports = {
       await casella(k108);
       cambia(k107, 'CED'); // il giro passa mentre il riquadro è aperto: a video resta BOS
       await p.click('#gf-conferma-blocco');
-      await p.waitForSelector('.gf-avviso[data-caso="codifica_cambiata"]', { timeout: 10000 }).catch(() => {});
-      const avviso = await testo('.gf-avviso[data-caso="codifica_cambiata"]');
-      registro.controlla('la 107/2026 si salta e si dice perché', avviso.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata. Guardala e ripeti la scelta.'), avviso);
+      await p.waitForSelector('.gf-rimaste [data-motivo="codifica_cambiata"]', { timeout: 10000 }).catch(() => {});
+      const avviso = await testo('.gf-rimaste');
+      registro.controlla('la 107/2026 si salta e si dice perché', /^1 fattura è rimasta com'era\s.+ 107\/2026: La codifica è cambiata\. Guardala e ripeti la scelta\./.test(avviso), avviso);
       registro.controlla('scritta solo la 108/2026', eventi(k107).length === 0 && eventi(k108).length > 0, `107: ${eventi(k107).map(x => x.Commessa).join(',') || 'niente'} · 108: ${eventi(k108).length}`);
       await finoA(async () => /CED/.test(await rigaDi('107/2026')), 20);
       registro.controlla('i dati si rileggono: la 107/2026 mostra la codifica nuova ed è ancora da codificare', /Da codificare.*CED/.test(await rigaDi('107/2026')), await rigaDi('107/2026'));
