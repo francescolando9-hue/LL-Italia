@@ -1347,6 +1347,28 @@ test('richieste in ordine inverso: l\'autorizzazione resta solo se sotto c\'è l
   assert.ok(ev[0].Tipo === 'Codifica' && ev.length <= 2);
 });
 
+// La pagina, dopo una codifica saltata con «gia_codificata», manda lo stesso l'autorizzazione che la seguiva (23/12/2026): lo può fare
+// solo perché qui si rifiuta se la codifica salvata non è quella vista. PREVISIONE: verde; rosso se si toglie il confronto con la vista.
+test('già codificata da un\'altra persona: l\'autorizzazione passa solo se la codifica salvata è quella vista', async () => {
+  const k = chiaveDi(2);
+  for (const [nome, commessa, esito] of [['uguale', null, 'ok'], ['diversa', 'MNG', 'codifica_cambiata']]) {
+    for (const inBlocco of [false, true]) {
+      const a = await ambiente({ archivio: conOrologio() });
+      const f = (await a.manda(a.FR, 'giro')).corpo.fatture.find(x => x.chiave === k);
+      const altrui = righeDi(2).map(propostaDi).map(x => (commessa ? { ...x, commessa } : x));
+      assert.equal((await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: altrui })).corpo.esito, 'ok');
+      const mia = await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'codifica', fatture: [{ chiave: k, codifica: f.codifica, dubbio: f.dubbio }] });
+      assert.deepEqual(mia.corpo.saltate, [{ chiave: k, motivo: 'gia_codificata' }]);
+      const r = await a.manda(a.FR, inBlocco ? 'blocco' : 'decidi', inBlocco
+        ? { idEvento: uuid(), cosa: 'autorizza', fatture: [{ chiave: k, codifica: f.codifica, dubbio: '' }] }
+        : { idEvento: uuid(), chiave: k, decisione: 'Autorizzata', vista: f.codifica, dubbio: '' });
+      const detto = inBlocco && r.corpo.saltate.length ? r.corpo.saltate[0].motivo : r.corpo.esito;
+      const aut = a.archivio.stato.decisioni.filter(d => d.Tipo === 'Autorizzazione').length;
+      assert.deepEqual([detto, aut], [esito, esito === 'ok' ? 1 : 0], `${nome}, ${inBlocco ? 'blocco' : 'scheda'}`);
+    }
+  }
+});
+
 // Caso 5: già verde sul codice di prima, deve restarlo.
 test('caso 5: le già codificate e le registrate in Matrix non cambiano', async () => {
   const a = await ambiente();
