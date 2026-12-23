@@ -120,6 +120,11 @@
 .gf-dafare { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
 .gf-rif { align-self: flex-start; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
+/* «Pagata» e «Già pagata» (Designer, 23/12/2026 14:09): la spunta dello «Stato fatture» nel verde di app-ok; «Già pagata» è un'etichetta su una riga sua, come «Non registrata», col bordo app-ok. */
+.gf-spunta { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; color: var(--app-ok); }
+.gf-pagata { color: var(--app-ok); font-weight: 600; }
+.gf-gia-pagata { border-color: var(--app-ok); }
+.gf-gia-pagata-frase { margin: 8px 0; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
 summary.gf-gruppo-testa { cursor: pointer; list-style: none; flex-wrap: nowrap; }
 summary.gf-gruppo-testa::-webkit-details-marker { display: none; }

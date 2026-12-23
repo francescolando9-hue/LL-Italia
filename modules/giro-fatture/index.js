@@ -157,6 +157,30 @@ export function testoDecisione(f) {
 const nomeDecisione = f => ({
   Autorizzata: 'Autorizzata', AutorizzataAutomatica: 'Autorizzata dal giro', NonAutorizzata: 'Non autorizzata', Rinviata: 'Rinviata',
 }[f.decisione] || '');
+// «Pagata» (Designer, 23/12/2026 14:09): una fattura autorizzata (da una persona o dal giro) che risulta già pagata si legge «✓ Pagata»,
+// con la spunta dello «Stato fatture» nel verde di app-ok; lo stato resta «autorizzata» (i numeri tornano). Una già pagata ma non ancora
+// autorizzata resta com'è e porta l'etichetta «✓ Già pagata». Il dato lo dà la funzione (pagata); se manca, tutto come prima.
+const SPUNTA = '<svg class="gf-spunta" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+export const pagataAutorizzata = f => Boolean(f && f.pagata && f.stato === 'autorizzata');
+export const giaPagata = f => Boolean(f && f.pagata && f.stato !== 'autorizzata');
+export const FRASI_GIA_PAGATA = {
+  'da-codificare': 'Già pagata: resta da codificare.',
+  'da-codificare-e-autorizzare': 'Già pagata: resta da codificare e autorizzare.',
+  'da-autorizzare': 'Già pagata: resta da autorizzare.',
+  rinviata: 'Già pagata: la decisione è rinviata.',
+  'non-autorizzata': 'Già pagata, ma non autorizzata.',
+};
+// La frase della scheda per una già pagata: conta prima la decisione già presa (Designer, 23/12/2026 14:09, §4).
+export function fraseGiaPagata(f) {
+  if (!giaPagata(f)) return null;
+  if (f.decisione === 'NonAutorizzata') return { chiave: 'non-autorizzata', testo: FRASI_GIA_PAGATA['non-autorizzata'], avviso: true };
+  if (f.decisione === 'Rinviata') return { chiave: 'rinviata', testo: FRASI_GIA_PAGATA.rinviata, avviso: false };
+  if (f.stato === 'da-codificare') {
+    const chiave = f.decisione ? 'da-codificare' : 'da-codificare-e-autorizzare';
+    return { chiave, testo: FRASI_GIA_PAGATA[chiave], avviso: false };
+  }
+  return { chiave: 'da-autorizzare', testo: FRASI_GIA_PAGATA['da-autorizzare'], avviso: false };
+}
 const classeDi = decisione => ({ Autorizzata: 'gf-ok', AutorizzataAutomatica: 'gf-ok', NonAutorizzata: 'gf-no', Rinviata: 'gf-rinvio' }[decisione] || '');
 const classeStato = f => (f.stato === 'da-codificare' ? 'gf-dafare' : f.stato === 'da-autorizzare' ? 'gf-codificata' : classeDi(f.decisione));
 // Le famiglie delle Fatture, accorciate (Designer, 20/12/2026): solo nel riquadro «Per l'ufficio».
@@ -777,7 +801,8 @@ function rigaElenco(f) {
   return `<li><button type="button" class="gf-riga${scelta ? ' gf-scelta' : ''}" data-chiave="${e(f.chiave)}" aria-current="${scelta ? 'true' : 'false'}">
     <span class="gf-riga-testa"><span class="gf-fornitore">${e(f.fornitore)}</span><span class="gf-totale">${e(euro(f.totale))}</span></span>
     <span class="gf-riga-sotto"><span class="gf-riga-numero">${e(f.numero)} · ${e(f.societa)}</span>
-      <span class="gf-stato ${classeStato(f)}">${stato}${e(testoDecisione(f))}</span></span>${rifiutata}
+      <span class="gf-stato ${pagataAutorizzata(f) ? 'gf-ok gf-pagata' : classeStato(f)}">${stato}${pagataAutorizzata(f) ? `${SPUNTA}Pagata` : e(testoDecisione(f))}</span></span>${rifiutata}${giaPagata(f) ? `
+    <span class="gf-rif gf-gia-pagata" title="Già pagata">${SPUNTA}Già pagata</span>` : ''}
     <span class="gf-riga-breve" title="${e(codificaInParole(f, { intera: true }))}">${e(codificaInParole(f))}</span>
   </button></li>`;
 }
@@ -1053,7 +1078,8 @@ function vistaScheda() {
   const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(TESTI.inRegistrazione)}</p>`
     : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. ${e(f.decaduta ? TESTI.decaduta : TESTI.ripeti)}</p>`
       : f.registrazione === 'registrata' ? `<p class="gf-nota-stato tenue" data-registrazione="si">${e(TESTI.registrata)}</p>` : '';
-  const decisione = f.decisione ? `<p class="gf-decisa ${classeDi(f.decisione)}" data-decisione="${e(f.decisione)}"><strong>${e(nomeDecisione(f))}</strong>${f.decisaDa ? ` da ${e(f.decisaDa)}` : ''}${f.decisaIl ? ` ${e(oraIt(f.decisaIl))}` : ''}${f.motivo ? ` · ${e(f.motivo)}` : ''}${f.nota ? ` · ${e(f.nota)}` : ''}</p>` : '';
+  const giaPagataFrase = (g => (g ? `<p class="gf-gia-pagata-frase${g.avviso ? ' avviso avviso-attenzione' : ''}" data-gia-pagata="${e(g.chiave)}">${e(g.testo)}</p>` : ''))(fraseGiaPagata(f));
+  const decisione = f.decisione ? `<p class="gf-decisa ${classeDi(f.decisione)}" data-decisione="${e(f.decisione)}">${pagataAutorizzata(f) ? `<strong class="gf-pagata">${SPUNTA}Pagata</strong> · ${f.decisione === 'AutorizzataAutomatica' ? 'autorizzata dal giro' : `autorizzata${f.decisaDa ? ` da ${e(f.decisaDa)}` : ''}`}` : `<strong>${e(nomeDecisione(f))}</strong>${f.decisaDa ? ` da ${e(f.decisaDa)}` : ''}`}${f.decisaIl ? ` ${e(oraIt(f.decisaIl))}` : ''}${f.motivo ? ` · ${e(f.motivo)}` : ''}${f.nota ? ` · ${e(f.nota)}` : ''}</p>` : '';
   const autorizza = Boolean(s.autorizza);
   // La barra fissa in fondo alla scheda (Designer, 18/12/2026): le scelte su una riga; col motivo o la
   // nota aperti, solo il campo, la conferma e «Annulla». Finché manca la codifica c'è «Conferma la
@@ -1093,7 +1119,7 @@ function vistaScheda() {
       </dl>
     </details>
     ${siVede ? '' : vistaDubbi(s, !f.daFare)}
-    ${decisione}${stato}
+    ${decisione}${giaPagataFrase}${stato}
     ${soloLettura ? `<p class="gf-sola-lettura" id="gf-sola-lettura" data-codifica="${f.codificaVisibile ? 'arrivata' : 'manca'}">${e(lettura)}</p>` : ''}
     ${ferma && aperto ? `<p class="gf-sola-lettura" id="gf-autorizzata-ferma">${e(TESTI.autorizzataFerma)}</p>` : ''}
     ${siVede ? `${unaSola ? vistaCodificaData(data[0]) : vistaCodificheDate(f)}${vistaDubbi(s, !f.daFare)}` : ''}
@@ -1277,7 +1303,7 @@ export function contatori(fatture) {
 export function perSocieta(fatture) {
   return [...new Set(fatture.map(f => f.societa))].sort((a, b) => a.localeCompare(b, 'it')).map(societa => {
     const sue = fatture.filter(f => f.societa === societa);
-    return { societa, numeri: contatori(sue), daPagare: sue.filter(f => f.stato === 'autorizzata').reduce((n, f) => n + (Number(f.totale) || 0), 0) };
+    return { societa, numeri: contatori(sue), daPagare: sue.filter(f => f.stato === 'autorizzata' && !f.pagata).reduce((n, f) => n + (Number(f.totale) || 0), 0) };
   });
 }
 // Lo stato dopo una scelta appena fatta, come lo darà la funzione (statoFattura): vale finché non risponde.

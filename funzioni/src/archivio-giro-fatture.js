@@ -44,7 +44,7 @@ export const PROCEDURE = { DecisioniApp: 'fatture.ScriviDecisione', RichiesteGir
 export const COLONNE = {
   GiriCodifica: ['IdGiro', 'CodiceGiro', 'Tipo', 'ApertoIl', 'AggiornatoIl', 'ChiusoIl', 'EsitoChiusura'],
   CodaGiro: ['IdGiro', 'Chiave', 'Societa', 'Fornitore', 'PartitaIva', 'Numero', 'DataFattura', 'Imponibile', 'Totale', 'Scadenza',
-    'ArrivoIl', 'FonteArrivo', 'NomeFile', 'Famiglia', 'Blocco', 'MotivoBlocco', 'Protocollo', 'StatoPagamento', 'RegistrataMatrix',
+    'ArrivoIl', 'FonteArrivo', 'NomeFile', 'Famiglia', 'Blocco', 'MotivoBlocco', 'Protocollo', 'StatoPagamento', 'StatoFattura', 'RegistrataMatrix',
     'MatrixLettoIl', 'CopiaLeggibile', 'DaGuardare', 'AggiornataIl'],
   RigheGiro: ['IdGiro', 'Chiave', 'NumeroLinea', 'Descrizione', 'Quantita', 'UM', 'Importo', 'Commessa', 'Fase', 'Attivita',
     'Lavorazione', 'FonteProposta', 'Colore', 'Motivo'],

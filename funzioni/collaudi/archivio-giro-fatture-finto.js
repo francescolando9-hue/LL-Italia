@@ -220,7 +220,7 @@ export function giroInventato({ quante = 60, adesso = Date.parse('2026-12-17T14:
       Scadenza: giorno(arrivi[i] + 25 * GIORNO_MS), ArrivoIl: iso(Math.floor(arrivi[i] / 60000) * 60000), FonteArrivo: i === 0 ? 'Osservata' : 'CreazioneFile',
       NomeFile: i === 5 ? `IT00000000000_A${String(i - 1).padStart(4, '0')}.xml` : i === 4 ? `IT00000000000_A${String(i + 1).padStart(4, '0')}.xml` : `IT00000000000_A${String(i).padStart(4, '0')}.xml`,
       Famiglia: famiglia, Blocco: blocco, MotivoBlocco: eccezione ? eccezione.motivo : blocco === 'Eccezioni' ? 'Prezzo sopra la mediana su una riga' : null, Protocollo: registrata ? `P${2000 + i}` : null,
-      StatoPagamento: 'Da pagare', RegistrataMatrix: registrata, MatrixLettoIl: iso(adesso - 7200000),
+      StatoPagamento: registrata ? 'da pagare' : 'non in Matrix', StatoFattura: registrata ? 'Da pagare' : null, RegistrataMatrix: registrata, MatrixLettoIl: iso(adesso - 7200000),
       CopiaLeggibile: i % 11 === 10 ? null : `https://esempio.sharepoint.invalid/sites/prova/CopieLeggibiliFatture/${piva}_${i}.pdf`,
       DaGuardare: i % 13 === 12 ? 'Correzione chiesta dalla contabilità per mail' : null, AggiornataIl: iso(adesso - 1800000),
     });
@@ -429,7 +429,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         const automatiche = stato.coda.filter(x => x.Chiave === chiave && x.Blocco === 'AAutomatica').sort((a, b) => a.AggiornataIl.localeCompare(b.AggiornataIl));
         const auto = automatiche.length ? automatiche[automatiche.length - 1] : null;
         const aut = app || (auto ? { Decisione: 'Autorizzata', Quando: auto.AggiornataIl, IdGiro: auto.IdGiro } : null);
-        if (!aut || aut.Decisione !== 'Autorizzata' || c.StatoPagamento === 'Pagata') continue;
+        if (!aut || aut.Decisione !== 'Autorizzata' || String(c.StatoFattura || '').toLowerCase() === 'pagata') continue;
         let commesse = [...new Set(stato.decisioni.filter(d => d.Chiave === chiave && d.Tipo === 'Codifica' && d.Recepimento === 'Registrata').map(d => d.Commessa))].sort();
         if (!commesse.length) commesse = [...new Set(stato.righe.filter(r => r.Chiave === chiave && r.Commessa).map(r => r.Commessa))].sort();
         righe.push({

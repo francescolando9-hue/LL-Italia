@@ -329,6 +329,9 @@ const visteValide = v => Array.isArray(v) && v.length > 0 && v.length <= VISTE_M
 const decisioneCambiata = (viste, adesso, chiave) => !viste.some(x => x === adesso || (x !== '' && idDerivato(x, chiave, 'Autorizzazione') === adesso));
 const improntaDiAdesso = (f, s, sintesi) => improntaCodifica(codificaInBreve(f, s, sintesi), dubbioVisto(s, sintesi));
 
+// Una fattura è pagata se StatoFattura (letto da VistaCoda) vale «Pagata»; senza il dato non si dice pagata.
+export const pagataDi = f => String((f && f.StatoFattura) || '').trim().toLowerCase() === 'pagata';
+
 export function vistaFattura(f, eventi, sintesi) {
   const s = statoFattura(f, eventi, sintesi);
   return {
@@ -349,6 +352,8 @@ export function vistaFattura(f, eventi, sintesi) {
     daGuardare: testo(f.DaGuardare, 400),
     protocollo: f.Protocollo || '',
     statoPagamento: f.StatoPagamento || '',
+    // «Pagata»: lo dice StatoFattura (comprende «pagata» e «pagata all'origine» di StatoPagamento); se la vista non lo porta, tutto come prima.
+    pagata: pagataDi(f),
     registrataMatrix: Boolean(f.RegistrataMatrix),
     copia: Boolean(f.CopiaLeggibile),
     righe: s.righe,
@@ -413,7 +418,7 @@ export function riepilogoPerSocieta(fatture) {
     const s = per.get(f.societa);
     s.fatture += 1;
     s[CAMPO[f.stato]] += 1;
-    if (f.stato === 'autorizzata') s.daPagare = Math.round((s.daPagare + Number(f.totale || 0)) * 100) / 100;
+    if (f.stato === 'autorizzata' && !f.pagata) s.daPagare = Math.round((s.daPagare + Number(f.totale || 0)) * 100) / 100;
     if (f.daFare) s.daFare += 1;
   }
   return [...per.values()].sort((a, b) => a.societa.localeCompare(b.societa, 'it'));
