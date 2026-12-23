@@ -414,7 +414,7 @@ module.exports = {
       registro.controlla('14 pronte, 12 autorizzate: ferme solo le due', pronte.length === 14 && tutteAut() === 12 && aut(occupata) === 0 && aut(cambiata) === 0, `${pronte.length} pronte, ${tutteAut()} autorizzate`);
       const [a1, a2] = [await testo('.gf-avviso[data-caso="occupato"]'), await testo('.gf-avviso[data-caso="codifica_cambiata"]')];
       registro.controlla('l\'occupata si dice, con «Riprova»', /^Autorizzazione di 1 fattura: Elenco non aggiornato\. Riprova tra poco\./.test(a1) && await p.$('.gf-avviso[data-caso="occupato"] .gf-riprova') !== null, a1);
-      registro.controlla('la ricodificata si dice, senza «Riprova»', a2.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata. Guardala e conferma di nuovo.') && await p.$('.gf-avviso[data-caso="codifica_cambiata"] .gf-riprova') === null, a2);
+      registro.controlla('la ricodificata si dice, senza «Riprova»', a2.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata. Guardala e ripeti la scelta.') && await p.$('.gf-avviso[data-caso="codifica_cambiata"] .gf-riprova') === null, a2);
       registro.controlla('a video tutte e due da autorizzare, nessun altro avviso', /Da autorizzare/.test(await rigaDi(numeroDi(occupata))) && /Da autorizzare/.test(await rigaDi(numeroDi(cambiata))) && (await p.$$('.gf-avviso')).length === 2, await rigaDi(numeroDi(occupata)));
       archivio.occupate.clear();
       await p.click('.gf-avviso[data-caso="occupato"] .gf-riprova');
@@ -470,7 +470,7 @@ module.exports = {
       await p.click('#gf-conferma-blocco');
       await p.waitForSelector('.gf-avviso', { timeout: 10000 }).catch(() => {});
       const a = await testo('.gf-avviso');
-      registro.controlla('autorizzata da un altro mentre si codifica in blocco: l\'avviso dice il motivo vero', /^Conferma di 1 codifica: Codifica non corretta: la fattura è già autorizzata\./.test(a) && await p.$('.gf-riprova') === null && eventi(k).length === 1, a);
+      registro.controlla('autorizzata da un altro mentre si codifica in blocco: l\'avviso dice il motivo vero', /^Conferma di 1 codifica: Correzione non salvata: la fattura è già autorizzata\./.test(a) && await p.$('.gf-riprova') === null && eventi(k).length === 1, a);
     });
   },
 };

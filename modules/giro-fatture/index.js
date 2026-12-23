@@ -1270,7 +1270,7 @@ function confermaBlocco() {
         const altre = saltate.length - cambiate - rifiutate - fase.length - dalDatabase.reduce((n, [, quelle]) => n + quelle.length, 0);
         const rimaste = n => `${n} ${n === 1 ? 'fattura è rimasta com\'era' : 'fatture sono rimaste com\'erano'}`;
         if (cambiate) {
-          st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_cambiata' }, frase: `${rimaste(cambiate)}: la codifica è cambiata. ${cambiate === 1 ? 'Guardala' : 'Guardale'} e conferma di nuovo.` });
+          st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_cambiata' }, frase: `${rimaste(cambiate)}: la codifica è cambiata. ${cambiate === 1 ? 'Guardala' : 'Guardale'} e ripeti la scelta.` });
         }
         if (rifiutate) st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_rifiutata' }, frase: `${rimaste(rifiutate)}: il giro ha rifiutato la codifica. ${rifiutate === 1 ? 'Codificala' : 'Codificale'} di nuovo.` });
         if (fase.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'fase_non_valida' }, frase: `${rimaste(fase.length)}: la fase proposta non è accettata per la commessa (${elencoNomi(fase)}).` });
