@@ -60,6 +60,8 @@ module.exports = {
     const vuota = { commessa: '', fase: '', attivita: '', lavorazione: '', fonte: 'Nessuna' };
     const due = m.dubbiDi({ fattura: fattura(), righe: [riga(1, vuota), riga(2, { ...vuota, fonte: '' })] }).map(d => d.testo);
     registro.controlla('nessuna riga con proposta: «Nessuna proposta di codifica dal giro.»', due.length === 1 && due[0] === 'Nessuna proposta di codifica dal giro.', due.join(' | '));
+    const data = m.dubbiDi({ fattura: fattura({ codificata: true }), righe: [riga(1, vuota)] }).map(d => d.testo);
+    registro.controlla('codificata nell\'app: niente «Nessuna proposta di codifica dal giro.»', data.length === 0, data.join(' | '));
     const storia = { commessa: 'BOS', fase: 'Strutture', attivita: '', lavorazione: '', fonte: 'StoriaConsuntivo' };
     const parte = m.dubbiDi({ fattura: fattura(), righe: [riga(1, storia)] }).map(d => d.testo);
     // Designer, 21/12/2026 20:59: ciò che riguarda una riga sta sulla riga; nel riquadro solo i dubbi della fattura, 8 parole al massimo.

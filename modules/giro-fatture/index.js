@@ -201,9 +201,6 @@ export const FONTI_PROPOSTA = {
   Registro: 'dalla codifica già decisa',
   Decisa: 'dalla codifica già decisa',
 };
-// Le righe che portano una codifica già decisa (lo dice la funzione: la stessa fonte può essere una proposta), o
-// data nell'app.
-const portaCodifica = r => Boolean(r.codifica) || r.decisa === true;
 const senzaProposta = r => !r.proposta || !r.proposta.fonte || r.proposta.fonte === 'Nessuna';
 const COLORI_DUBBIO = { rosso: 'In rosso', giallo: 'In giallo' };
 // «righe 1, 4 e 7» / «riga 3».
@@ -253,7 +250,7 @@ export function dubbiDi(s) {
   if (lunghi) out.find(d => d.tipo === 'rimando').testo = fraseDubbiLunghi(lunghi);
   // Il dubbio sulla codifica già data (divisa, senza lavorazione…) si scrive intero: è ciò che si autorizza.
   if (f.dubbio) out.push({ tipo: 'codifica', testo: frase(f.dubbio) });
-  if (!f.bloccata && righe.length && righe.every(senzaProposta)) out.push({ tipo: 'senza-proposta', testo: 'Nessuna proposta di codifica dal giro.' });
+  if (!f.bloccata && !f.codificata && righe.length && righe.every(senzaProposta)) out.push({ tipo: 'senza-proposta', testo: 'Nessuna proposta di codifica dal giro.' });
   // Rosso e giallo: pallino e motivo stanno sulla riga; qui solo una frase corta che le richiama, il rosso prima
   // (Responsabile App, 21/12/2026 20:34, scelta a: lo stesso dato non compare due volte, il riquadro si accorcia).
   const colori = ['rosso', 'giallo'].map(c => [c, righe.filter(x => x.colore === c).map(x => x.numeroLinea)]).filter(([, ns]) => ns.length);
@@ -377,6 +374,9 @@ function avvisaFerme(ferme) {
   if (!ferme.length) return;
   st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, frase: `${ferme.length === 1 ? 'Autorizzazione non partita' : `${ferme.length} autorizzazioni non partite`}: la codifica non è stata salvata (${elencoNomi(ferme)}).` });
 }
+// Qui la codifica non va rifatta (già autorizzata, già data, giro chiuso): «va ridata dopo la codifica» sarebbe falso, e
+// l'autorizzazione ferma si dice a parte.
+const SENZA_CODA = ['codifica_autorizzata', 'codifica_bloccata', 'giro_chiuso'];
 const testoAvviso = a => `${a.frase || fraseDi(a.err)}${a.coda ? ` ${a.coda}` : ''}`;
 // La fine di un invio, dalla coda o da mandaSubito: riuscito si aggiorna; fallito la fattura torna com'era e
 // l'avviso dice perché. `errore` è null se è riuscito.
@@ -395,9 +395,11 @@ function concludi(passo, r, errore) {
     const aperta = Boolean(passo.chiave) && passo.chiave === st.chiave;
     const ferme = passo.tipo === 'codifica' ? fermaAutorizzazioni(passo.chiavi) : [];
     // Resta detto anche se «Riprova» cade di nuovo: l'autorizzazione va ridata comunque.
-    if (passo.chiave && ferme.length) passo.coda = TESTI.autorizzazioneFerma;
-    st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: aperta ? '' : passo.cosa, chiave: passo.chiave || '', sulComando: aperta, coda: passo.coda || '' });
-    if (!passo.chiave) avvisaFerme(ferme);
+    if (passo.chiave && ferme.length) passo.ferme = ferme;
+    const daRidare = (passo.chiave && passo.ferme) || [];
+    const unito = daRidare.length > 0 && !SENZA_CODA.includes(err.caso);
+    st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: passo.cosa, chiave: passo.chiave || '', sulComando: aperta, coda: unito ? TESTI.autorizzazioneFerma : '' });
+    if (!unito) avvisaFerme(passo.chiave ? daRidare : ferme);
   }
   // La risposta porta lo stato del server: le scelte fatte dopo sulla stessa fattura si rimettono sopra.
   // Un guasto nel ridisegno non deve fermare la coda: chi aspetta questo invio riparte comunque.
@@ -900,7 +902,10 @@ function vistaScheda() {
   // Si autorizza ciò che si vede (Designer, 23/12/2026 09:15): anche una codifica data qui sta in chiaro sopra i dubbi; con
   // una correzione a video non confermata si toglie, perché due codifiche diverse insieme confondono.
   const siVede = f.codificata && f.codificaVisibile && !daCorreggere;
-  const codificaRiga = r => (siVede && portaCodifica(r) ? r.codifica || r.proposta : null);
+  // Vale quella data nell'app solo se copre tutte le righe, come nella funzione (`daApp`): se no (in Matrix, con una riga
+  // rifiutata dal giro) vale quella del giro, ed è quella che si manda autorizzando.
+  const daApp = s.righe.every(r => r.codifica);
+  const codificaRiga = r => (!siVede ? null : daApp ? r.codifica : r.decisa === true ? r.proposta : null);
   const data = s.righe.map(codificaRiga).filter(Boolean);
   const unaSola = data.length > 0 && data.every(c => CAMPI.every(k => (c[k] || '') === (data[0][k] || '')));
   const testoRiga = r => {
@@ -977,11 +982,11 @@ function vistaScheda() {
 
 // I dubbi della fattura (B2): un riquadro solo, sopra la codifica, con la fonte della proposta e,
 // uno per riga, i dubbi in parole. Senza dubbi una riga grigia. A fattura già decisa non si mostra.
-// Dove la codifica è già data niente fonte della proposta: non è una proposta.
+// Dove la codifica è già data, dal giro o nell'app, niente fonte della proposta: non è una proposta.
 function vistaDubbi(s, decisa) {
   if (decisa) return '';
   const dubbi = dubbiDi(s);
-  const data = s.fattura.bloccata;
+  const data = s.fattura.bloccata || s.fattura.codificata;
   const fonte = data ? '' : fraseFonte(s);
   if (!dubbi.length && data) return '';
   if (!dubbi.length) return `<p class="gf-nessun-dubbio tenue" id="gf-dubbi" data-dubbi="0">${fonte ? `${e(fonte)} ` : ''}${e(s.fattura.propostaCompleta ? TESTI.nessunDubbio : '')}</p>`;
@@ -1323,8 +1328,10 @@ function richiedi(tipo) {
 function apri(chiave, chiudi = true) {
   if (chiudi && chiave && !st.elencoChiuso) { st.elencoChiuso = true; if (chiave === st.chiave && st.scheda) { disegna(); return; } }
   if (chiave === st.chiave && st.scheda) return;
-  // Cambiando fattura l'errore della scelta di prima sparisce (n. 56).
-  st.avvisi = st.avvisi.filter(a => !(a.sulComando && a.chiave !== chiave));
+  // Cambiando fattura l'errore della scelta di prima sparisce (n. 56). Resta, in testa e col nome, se dice anche che
+  // l'autorizzazione va ridata: è una scelta fatta e non partita, non deve perdersi.
+  st.avvisi = st.avvisi.filter(a => !(a.sulComando && a.chiave !== chiave && !a.coda));
+  for (const a of st.avvisi) if (a.sulComando && a.chiave !== chiave) a.sulComando = false;
   st.chiave = chiave;
   st.scheda = null;
   st.bozza = null;
