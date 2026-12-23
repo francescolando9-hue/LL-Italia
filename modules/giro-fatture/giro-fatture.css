@@ -124,6 +124,8 @@
 .gf-spunta { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; color: var(--app-ok); }
 .gf-pagata { color: var(--app-ok); font-weight: 600; }
 .gf-gia-pagata { border-color: var(--app-ok); }
+/* Le etichette della riga («Non registrata», «Già pagata») stanno sulla stessa riga e vanno a capo da sole se non ci stanno (Designer, 23/12/2026). */
+.gf-etichette { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: flex-start; }
 .gf-gia-pagata-frase { margin: 8px 0; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
 summary.gf-gruppo-testa { cursor: pointer; list-style: none; flex-wrap: nowrap; }
@@ -171,11 +173,14 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-commessa::placeholder { text-transform: none; }
 .gf-codifica-tutta { margin: 0 0 12px; }
 .gf-righe { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
-.gf-righe th { text-align: left; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
-.gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; }
+.gf-righe th { text-align: center; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
+.gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; text-align: center; }
 .gf-riga-codifica td { padding-top: 0; }
 .gf-righe tr:has(+ .gf-riga-codifica) td { border-bottom: 0; }
 .gf-num { text-align: right; white-space: nowrap; }
+/* Tabella Centrata Rule (23/12/2026): intestazione e dati centrati in ogni colonna, numeri compresi; i numeri fuori dalle tabelle (elenchi) non cambiano. La riga dei menù della codifica è un modulo: resta a sinistra. */
+.gf-righe .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
+.gf-righe .gf-riga-codifica td, .gf-righe .gf-intesta-codifica th { text-align: left; }
 .gf-desc { overflow-wrap: anywhere; }
 .gf-motivo { display: block; font-size: 13px; }
 .gf-pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
@@ -222,7 +227,8 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 }
 .gf-pannello-barra .btn { width: auto; }
 .gf-riepilogo { border-collapse: collapse; margin: 0 0 10px; font-size: 15px; }
-.gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: left; }
+.gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: center; }
+.gf-riepilogo .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Da pagare */
 .dp-societa { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -233,10 +239,10 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .dp-tessera strong { font-size: 19px; }
 .dp-scelta { background: var(--app-tenue); border-color: var(--app-bordo-azione); }
 .dp-elenco { width: 100%; border-collapse: collapse; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; font-size: 15px; }
-.dp-elenco th { text-align: left; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
-.dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
-.dp-elenco .btn { width: auto; min-height: 32px; padding: 0 12px; }
-.dp-elenco .gf-num { text-align: right; }
+.dp-elenco th { text-align: center; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
+.dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: center; }
+.dp-elenco .btn { display: inline-flex; width: auto; min-height: 32px; padding: 0 12px; }
+.dp-elenco .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Al telefono (Designer, 18/12/2026): il giro è un riepilogo, «Da pagare» una scheda per fattura. */
 .gf-telefono { display: flex; flex-direction: column; gap: 12px; }

@@ -33,6 +33,8 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const { nuovoTelefono } = require('./aiuto');
+const aiutoGlobale = require('./aiuto');
+const { creaPagina } = require('./pagina-giro-fatture');
 
 const SCHERMATE = process.env.SCHERMATE || '';
 const TIMBRO = process.env.TIMBRO || '';
@@ -126,7 +128,7 @@ function misuraNellaPagina({ tolleranza, griglie }) {
       [...tr.cells].forEach((cella, ic) => {
         if (cella.matches('th[scope="rowgroup"]')) { esito.gruppi += 1; return; }
         if (cella.querySelector('table')) { esito.annidate += 1; return; }
-        if (tr.classList.contains('mg-tr-dentro')) { esito.gruppi += 1; return; }
+        if (tr.classList.contains('mg-tr-dentro') || tr.classList.contains('gf-riga-codifica') || tr.classList.contains('gf-intesta-codifica')) { esito.gruppi += 1; return; }
         if (!visibile(cella)) return;
         misuraCella(cella, `${tr.parentElement.tagName === 'THEAD' ? 'testa' : `riga ${ir}`}/col ${ic + 1}`, esito);
       });
@@ -449,6 +451,56 @@ module.exports = {
       registro.dice('Da fare, punti', JSON.stringify(pt));
       registro.controlla('§4.2 «Da fare» a 1536: in ogni riga i quattro punti stanno sopra la parola', pt.length >= 3 && pt.every(x => x.sopra), `righe ${pt.length}, sopra ${pt.filter(x => x.sopra).length}`);
       registro.controlla('«Da fare»: le righe restano alte uguali (scarto ≤ 1 px)', pt.length >= 3 && Math.max(...pt.map(x => x.riga)) - Math.min(...pt.map(x => x.riga)) <= 1, pt.map(x => x.riga && x.riga.toFixed(0)).join(' '));
+    }
+
+    // --- Giro fatture e «Da pagare» (parte 2, punto 1, 23/12/2026) ---------------------------------
+    // Le tabelle del Giro fatture (.gf-righe nella scheda, .gf-riepilogo nel riquadro di chiusura) e «Da pagare» (.dp-elenco) stanno centrate come le altre.
+    // Escluse e dichiarate: la riga dei menù della codifica (.gf-riga-codifica) e la sua intestazione (.gf-intesta-codifica) sono un modulo, non dati.
+    // PREVISIONE sul codice di 736a3b1: ROSSE tutte e tre (th e td a sinistra, numeri a destra); poi verdi.
+    // Le due etichette «Non registrata» e «Già pagata» stanno sulla stessa riga a 1536 (a 1366 possono andare a capo).
+    {
+      const { conPagina, daAltri } = creaPagina({ browser, registro, porta: aiutoGlobale.PORTA_APP + 66 }); // +66 app, +67 funzioni
+      const misura = async (pagina, titolo, { tabelle, celle }) => {
+        registro.titolo(titolo);
+        const esiti = await pagina.evaluate(misuraNellaPagina, { tolleranza: TOLLERANZA, griglie: [] });
+        const nCelle = esiti.reduce((acc2, x) => acc2 + x.celle, 0);
+        const non = esiti.flatMap(x => x.non.map(m => `${x.nome}: ${m}`));
+        registro.dice('tabelle', esiti.map(x => `${x.nome}[${x.tipo}] celle ${x.celle}, vuote ${x.vuote}, troncate ${x.troncate}, gruppi ${x.gruppi}, NON ${x.non.length}`).join(' · '));
+        registro.controlla(`ne ha trovate almeno ${tabelle} e ha misurato almeno ${celle} celle`, esiti.length >= tabelle && nCelle >= celle, `tabelle ${esiti.length}, celle ${nCelle}`);
+        registro.controlla('intestazioni e dati centrati nella colonna (scarto ≤ 2 px)', non.length === 0, `${non.length} non centrate su ${nCelle}: ${non.slice(0, 12).join(' | ')}${non.length > 12 ? ' …' : ''}`);
+      };
+      await conPagina(async ({ p, premi }) => {
+        await premi('.gf-riga');
+        await p.waitForSelector('.gf-righe', { timeout: 15000 });
+        await misura(p, '15 Giro fatture, righe della scheda', { tabelle: 1, celle: 6 });
+        await p.click('#gf-chiudi');
+        await p.waitForSelector('.gf-riepilogo', { timeout: 15000 });
+        await misura(p, '16 Giro fatture, riepilogo prima di chiudere', { tabelle: 2, celle: 16 });
+      }, { width: 1536, height: 864 });
+      await conPagina(async ({ p }) => {
+        await p.goto(`${p.url().split('#')[0]}#/da-pagare`);
+        await p.waitForSelector('.dp-elenco tbody tr', { timeout: 15000 });
+        await p.waitForTimeout(300);
+        await misura(p, '17 «Da pagare»', { tabelle: 1, celle: 20 });
+      }, { width: 1536, height: 864 });
+      registro.titolo('18 Etichette «Non registrata» e «Già pagata» sulla stessa riga a 1536');
+      await conPagina(async ({ p, archivio }) => {
+        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+        const k = await p.$$eval('.gf-riga', x => x.filter(y => (y.querySelector('.gf-stato') || {}).innerText.replace(/\s+/g, ' ').trim() === 'Da codificare').map(y => y.dataset.chiave)[0]);
+        Object.assign(archivio.stato.coda.find(c => c.Chiave === k), { StatoFattura: 'Pagata', StatoPagamento: 'pagata' });
+        const riga0 = archivio.stato.righe.find(x => x.Chiave === k);
+        archivio.transazione([daAltri(archivio.stato, k, { IdEvento: '00000000-0000-4000-8000-000000013492', Tipo: 'Codifica', Commessa: riga0.Commessa, Fase: riga0.Fase, Attivita: riga0.Attivita, Lavorazione: riga0.Lavorazione, Origine: 'Corretta' })]);
+        for (const d of archivio.stato.decisioni.filter(x => x.Chiave === k)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
+        await p.reload(); await p.waitForSelector('.gf-riga', { timeout: 20000 });
+        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+        await p.waitForTimeout(300);
+        const e = await p.$eval(`.gf-riga[data-chiave="${k}"]`, r => [...r.querySelectorAll('.gf-rif')].map(x => { const b = x.getBoundingClientRect(); return { t: x.innerText.trim(), top: b.top, bottom: b.bottom, left: b.left, right: b.right }; }));
+        registro.dice('etichette', JSON.stringify(e));
+        registro.controlla('ci sono le due etichette', e.length === 2, JSON.stringify(e.map(x => x.t)));
+        registro.controlla('a 1536 stanno sulla stessa riga (stessa altezza, una accanto all\'altra)', e.length === 2 && Math.abs(e[0].top - e[1].top) <= 2 && (e[0].right <= e[1].left + 1 || e[1].right <= e[0].left + 1), JSON.stringify(e));
+      }, { width: 1536, height: 864 });
     }
 
     // --- Magazzino ----------------------------------------------------------------------------

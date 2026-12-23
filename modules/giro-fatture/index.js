@@ -791,6 +791,11 @@ const delGruppo = id => ((st.dati && st.dati.fatture) || []).filter(f => gruppoD
 // Chi può confermare in blocco: la codifica chi lavora al giro, l'autorizzazione chi supervisiona.
 const puoiInBlocco = g => Boolean(g && g.cosa && st.dati && st.dati.giro && st.dati.giro.aperto && (g.cosa === 'codifica' || st.dati.autorizza));
 const paroleBlocco = g => (g.cosa === 'codifica' ? TESTI.confermaTutte : TESTI.autorizzaTutte);
+// Le etichette della riga, in un contenitore che va a capo (Designer, 23/12/2026): «Non registrata» e «✓ Già pagata» sulla stessa riga se ci stanno.
+const etichetteRiga = (f, rifiutata) => {
+  const parti = [rifiutata.trim(), giaPagata(f) ? `<span class="gf-rif gf-gia-pagata" title="Già pagata">${SPUNTA}Già pagata</span>` : ''].filter(Boolean);
+  return parti.length ? `\n    <span class="gf-etichette">${parti.join('')}</span>` : '';
+};
 function rigaElenco(f) {
   const scelta = f.chiave === st.chiave;
   const stato = f.registrazione === 'in-registrazione' ? '<span class="gf-reg" title="In registrazione">⟳</span>' : '';
@@ -801,8 +806,7 @@ function rigaElenco(f) {
   return `<li><button type="button" class="gf-riga${scelta ? ' gf-scelta' : ''}" data-chiave="${e(f.chiave)}" aria-current="${scelta ? 'true' : 'false'}">
     <span class="gf-riga-testa"><span class="gf-fornitore">${e(f.fornitore)}</span><span class="gf-totale">${e(euro(f.totale))}</span></span>
     <span class="gf-riga-sotto"><span class="gf-riga-numero">${e(f.numero)} · ${e(f.societa)}</span>
-      <span class="gf-stato ${pagataAutorizzata(f) ? 'gf-ok gf-pagata' : classeStato(f)}">${stato}${pagataAutorizzata(f) ? `${SPUNTA}Pagata` : e(testoDecisione(f))}</span></span>${rifiutata}${giaPagata(f) ? `
-    <span class="gf-rif gf-gia-pagata" title="Già pagata">${SPUNTA}Già pagata</span>` : ''}
+      <span class="gf-stato ${pagataAutorizzata(f) ? 'gf-ok gf-pagata' : classeStato(f)}">${stato}${pagataAutorizzata(f) ? `${SPUNTA}Pagata` : e(testoDecisione(f))}</span></span>${etichetteRiga(f, rifiutata)}
     <span class="gf-riga-breve" title="${e(codificaInParole(f, { intera: true }))}">${e(codificaInParole(f))}</span>
   </button></li>`;
 }
