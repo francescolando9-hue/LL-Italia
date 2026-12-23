@@ -370,21 +370,29 @@ function fermaAutorizzazioni(chiavi) {
 }
 // Nei blocchi le autorizzazioni ferme hanno un avviso a parte; per una fattura sola la frase va in coda all'errore della
 // codifica (Designer, 23/12/2026 09:15).
+const fraseFerme = ferme => `${ferme.length === 1 ? 'Autorizzazione non partita' : `${ferme.length} autorizzazioni non partite`}: la codifica non è stata salvata (${elencoNomi(ferme)}).`;
 function avvisaFerme(ferme) {
-  if (!ferme.length) return;
-  st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, frase: `${ferme.length === 1 ? 'Autorizzazione non partita' : `${ferme.length} autorizzazioni non partite`}: la codifica non è stata salvata (${elencoNomi(ferme)}).` });
+  if (ferme.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, ferme, frase: fraseFerme(ferme) });
 }
-// Qui la codifica non va rifatta (già autorizzata, già data, giro chiuso): «va ridata dopo la codifica» sarebbe falso, e
+// Una scelta su queste fatture è arrivata, dalla scheda o da un blocco: il loro errore di prima non vale più (n. 56). Se è una
+// decisione escono anche dalle autorizzazioni non partite.
+function arrivate(chiavi, decisione) {
+  st.avvisi = st.avvisi.filter(a => !a.chiave || !chiavi.includes(a.chiave)).flatMap(a => {
+    if (!decisione || !a.ferme) return [a];
+    const ferme = a.ferme.filter(k => !chiavi.includes(k));
+    return ferme.length ? [{ ...a, ferme, frase: fraseFerme(ferme) }] : [];
+  });
+}
+// Qui la codifica non va rifatta (già autorizzata, già data, giro chiuso, fattura uscita dal giro): «va ridata dopo la codifica» sarebbe falso, e
 // l'autorizzazione ferma si dice a parte.
-const SENZA_CODA = ['codifica_autorizzata', 'codifica_bloccata', 'giro_chiuso'];
+const SENZA_CODA = ['codifica_autorizzata', 'codifica_bloccata', 'giro_chiuso', 'fattura_non_trovata'];
 const testoAvviso = a => `${a.frase || fraseDi(a.err)}${a.coda ? ` ${a.coda}` : ''}`;
 // La fine di un invio, dalla coda o da mandaSubito: riuscito si aggiorna; fallito la fattura torna com'era e
 // l'avviso dice perché. `errore` è null se è riuscito.
 function concludi(passo, r, errore) {
   try {
     if (errore) throw errore;
-    // Il primo salvataggio riuscito toglie l'errore della fattura (n. 56).
-    if (passo.chiave) st.avvisi = st.avvisi.filter(a => a.chiave !== passo.chiave);
+    if (passo.chiave) arrivate([passo.chiave], passo.tipo !== 'codifica');
     if (passo.dopo) passo.dopo(r);
   } catch (x) {
     const err = passo.traduci ? passo.traduci(x) : x;
@@ -751,8 +759,11 @@ function equazione(n, cella, op) {
         <span class="gf-filo" aria-hidden="true"></span>${cella('di cui in registrazione', n.inRegistrazione, 'in-registrazione')}`;
 }
 
+// L'avviso con l'autorizzazione da ridare sta sotto i comandi solo se i comandi ci sono: con la scheda non caricata o il giro
+// chiuso sta in testa, col nome, se no non si vedrebbe.
+const sottoIComandi = a => Boolean(a.sulComando && (!a.coda || (st.scheda && st.scheda.fattura.chiave === a.chiave && st.dati && st.dati.giro && st.dati.giro.aperto)));
 function avvisi() {
-  return st.avvisi.filter(a => !a.sulComando).map(a => {
+  return st.avvisi.filter(a => !sottoIComandi(a)).map(a => {
     const giallo = a.frase || DA_RIPROVARE.includes(a.err.caso);
     return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso gruppo-pulsanti" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
       <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${e(testoAvviso(a))}</span>
@@ -1275,6 +1286,7 @@ function confermaBlocco() {
       togli: via => { passo.chiavi = passo.chiavi.filter(k => !via.includes(k)); passo.rifai(); },
       dopo: r => {
         const saltate = r.saltate || [];
+        arrivate(r.fatte || [], cosa !== 'codifica');
         for (const x of saltate) { const p = prima.get(x.chiave); if (p) sostituisci(p); }
         // La risposta del blocco non porta le fatture. Dove c'è già una scelta dopo si rimette l'esito di questo passo, prima
         // che quella torni sopra (`riapplica`): se poi cade, la fattura torna com'era davvero e non resta segnata come fatta.

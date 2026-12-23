@@ -209,12 +209,34 @@ module.exports = {
       await attesa(800);
       registro.controlla('«Riprova» da lì rimanda la codifica, e l\'avviso se ne va', tipi(eventi(k)) === 'C C C' && await p.$('.gf-avviso') === null, tipi(eventi(k)));
     });
-    for (const [nome, caso] of [['già autorizzata da un\'altra persona', 'codifica_autorizzata'], ['già codificata dal giro', 'codifica_bloccata']]) {
+    await conPagina(async ({ p, apri, scelta, gruppo, regole, eventi, finoA, testi, premi, chiaveDi }) => {
+      await p.selectOption('#gf-filtro', 'tutte');
+      const k = await apri('102/2026');
+      await scelta('c');
+      regole.push({ azione: 'decidi', volte: 1, ritardo: 3000, giu: true });
+      await gruppo('pronte');
+      await p.click('#gf-conferma-blocco');
+      await premi(`.gf-riga[data-chiave="${chiaveDi('102/2026')}"]`);
+      regole.push({ azione: 'scheda', volte: 1, giu: true });
+      await p.waitForSelector('.gf-avviso .gf-riprova');
+      await attesa(800);
+      const unito = (await testi('.gf-sopra .gf-avviso')).filter(x => x.includes(CODA));
+      registro.controlla('cade anche la lettura della scheda: l\'avviso sta in testa, col nome e «Riprova»', await p.$('.gf-fattura') === null && unito.length === 1 && /102\/2026: /.test(unito[0]) && /Riprova ×$/.test(unito[0]), unito.join(' || '));
+      await gruppo('proposta');
+      await p.click('#gf-conferma-blocco');
+      await finoA(() => eventi(k).length >= 3);
+      await attesa(800);
+      registro.controlla('codificata dal blocco: l\'avviso della 102/2026 se ne va', eventi(k).length === 3 && !(await testi('.gf-avviso')).some(x => x.includes(CODA)), (await testi('.gf-avviso')).join(' || '));
+    });
+    for (const [nome, caso] of [['già autorizzata da un\'altra persona', 'codifica_autorizzata'], ['già codificata dal giro', 'codifica_bloccata'], ['giro chiuso', 'giro_chiuso']]) {
       await conPagina(async ({ p, apri, scelta, gruppo, eventi, finoA, testi, stato }) => {
         await p.selectOption('#gf-filtro', 'tutte');
         const k = await apri('102/2026');
         await scelta('c');
-        if (caso === 'codifica_bloccata') stato.coda.find(c => c.Chiave === k).RegistrataMatrix = true;
+        if (caso === 'codifica_bloccata') {
+          stato.coda.find(c => c.Chiave === k).RegistrataMatrix = true;
+          for (const r of stato.righe.filter(x => x.Chiave === k)) r.FonteProposta = 'Registro';
+        } else if (caso === 'giro_chiuso') stato.giri[0].ChiusoIl = new Date().toISOString();
         else {
           stato.decisioni.push({
             IdEvento: '00000000-0000-4000-8000-000000000130', IdGiro: stato.giri[0].IdGiro, Chiave: k, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Commessa: null, Fase: null, Attivita: null, Lavorazione: null,
@@ -223,10 +245,19 @@ module.exports = {
         }
         await gruppo('pronte');
         await p.click('#gf-conferma-blocco');
-        await finoA(() => eventi().filter(x => x.Decisione === 'Autorizzata' && x.Chiave !== k).length >= 14);
+        if (caso === 'giro_chiuso') await finoA(async () => (await p.$$('.gf-avviso')).length >= 3);
+        else await finoA(() => eventi().filter(x => x.Decisione === 'Autorizzata' && x.Chiave !== k).length >= 14);
         await attesa(800);
         const avvisi = await testi('.gf-avviso');
-        registro.controlla(`${nome}: niente «va ridata dopo la codifica», l'autorizzazione ferma in un avviso a parte`, avvisi.length === 2 && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.some(x => /^Autorizzazione non partita: la codifica non è stata salvata \(.+ 102\/2026\)\./.test(x)), avvisi.join(' || '));
+        registro.controlla(`${nome}: niente «va ridata dopo la codifica», l'autorizzazione ferma in un avviso a parte`, avvisi.length === (caso === 'giro_chiuso' ? 3 : 2) && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.some(x => /^Autorizzazione non partita: la codifica non è stata salvata \(.+ 102\/2026\)\./.test(x)), avvisi.join(' || '));
+        if (caso === 'codifica_bloccata') {
+          await apri('102/2026');
+          await p.waitForSelector('#gf-autorizza:not([disabled])');
+          await scelta('a');
+          await finoA(() => eventi(k).length === 1, 40);
+          await attesa(800);
+          registro.controlla('autorizzata la 102/2026: nessun avviso dice più che non è partita', tipi(eventi(k)) === 'Autorizzata' && await p.$('.gf-avviso') === null, (await testi('.gf-avviso')).join(' || '));
+        }
       });
     }
     await conPagina(async ({ p, gruppo, regole, eventi, finoA, testi }) => {
@@ -244,6 +275,7 @@ module.exports = {
 
     registro.titolo('5 In Matrix, una riga dell\'app rifiutata: si vede ciò che si manda');
     await conPagina(async ({ p, apri, scelta, stato, chiaveDi, eventi, finoA, testi, inParole, vociDi, lavorazioni }) => {
+      const breve = v => [v.commessa, v.fase, v.attivita, v.lavorazione, (v.linee || []).join(',')].join('|');
       const k = chiaveDi('101/2026');
       const righe = stato.righe.filter(x => x.Chiave === k);
       const l = lavorazioni.find(x => !righe.some(r => r.Lavorazione === x.codice));
@@ -264,7 +296,7 @@ module.exports = {
       registro.controlla('101/2026: a video la codifica del giro, su ogni riga', righe.length >= 2 && avideo.join('|') === dato.join('|') && sulleRighe.join('|') === (attese.length === 1 ? '' : righe.map(inParole).join('|')), `${avideo.join(' | ')} · righe ${sulleRighe.join(' | ')} · attese ${dato.join(' | ')}`);
       await scelta('a');
       await finoA(() => eventi(k).length === 3, 40);
-      registro.controlla('e si autorizza quella', eventi(k).filter(x => x.Decisione === 'Autorizzata').length === 1, `${tipi(eventi(k))} · ${mandata ? Object.keys(mandata).join(',') : 'niente'}`);
+      registro.controlla('e si autorizza quella', eventi(k).filter(x => x.Decisione === 'Autorizzata').length === 1 && attese.length === righe.length && Boolean(mandata) && (mandata.parametri.vista || []).map(breve).join(' ') === righe.map(r => breve({ commessa: r.Commessa, fase: r.Fase, attivita: r.Attivita, lavorazione: r.Lavorazione, linee: [r.NumeroLinea] })).join(' '), `${tipi(eventi(k))} · ${mandata ? JSON.stringify(mandata.parametri.vista) : 'niente'}`);
     });
 
     registro.titolo('4 Le larghezze con l\'elenco aperto');
