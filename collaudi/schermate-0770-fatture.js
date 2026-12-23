@@ -7,6 +7,8 @@
 //   6 da-pagare      «Da pagare» con la colonna «In contabilità» (solo da PC)
 // più, al telefono, il riepilogo del giro e «Da pagare».
 //
+// Fotografa la schermata com'era prima delle due conferme separate (22/12/2026): sul giro di oggi si ferma, perché i
+// gruppi e i pulsanti sono altri. Per il giro delle fatture di oggi: schermate-0780-giro-fatture.js.
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-0770-fatture.js
 // Nome delle PNG: AppRitocchiFatture[Schermata][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png (PascalCase),
