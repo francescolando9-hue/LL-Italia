@@ -1,4 +1,4 @@
-// Collaudo 130 — Tabella Centrata Rule: in ogni tabella dell'app intestazione e dati stanno
+// Collaudo 134 (era 130 nel ramo lavoro-tabelle-centrate: il 130 di lavoro-autorizza-subito è un altro) — Tabella Centrata Rule: in ogni tabella dell'app intestazione e dati stanno
 // centrati nella colonna (0.79.0; Francesco Lando, 19/12/2026: «i dati dei record devono stare
 // centrati come la scritta della colonna altrimenti non si capisce nulla. E questo ovunque»;
 // master Grafica DESIGN.md, «The Tabella Centrata Rule»).
@@ -363,6 +363,93 @@ module.exports = {
     await f.waitForTimeout(200);
     await collauda(f, '7 SAL, «Il nostro SAL» a tutta larghezza, correzioni accese', { tabelle: 2, celle: 30, nome: 'SalNostroLargo' });
     sal = spenta;
+
+    // --- Correzioni del Designer del 22/12/2026 22:24 (verdetto §1, §2, §4) ------------------------
+    // §4.1: a 390 la scritta di ogni totale di «Il nostro SAL» sta dentro la parte visibile della tabella (la tabella scorre di lato e la cella del totale prende più colonne: centrata, la scritta esce dallo schermo).
+    // §4.2: a 1536, in «Da fare», in ogni riga i quattro punti stanno sopra la parola.
+    // §2.1: con le correzioni accese la cella «Fase · attività · lavorazione» riempie l'altezza della riga (il filo fra le righe non si spezza).
+    // §2.2: la lavorazione tagliata ha i puntini in fondo e il testo intero al passaggio del puntatore.
+    // §2.3: «Totale scala» e «Totale del SAL» hanno la stessa forma: le due scritte sono centrate sullo stesso punto.
+    registro.titolo('14 Correzioni del Designer: totali a 390, punti sopra la parola, filo fra le righe, puntini, totali sulla stessa larghezza');
+    {
+      await f.setViewportSize({ width: 390, height: 844 });
+      sal = spenta;
+      await vai(scheda(chiaveDi(1, 'MAR')), '#sal-nostro-blocco');
+      await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+      await f.waitForSelector('#sal-nostro');
+      await f.waitForTimeout(300);
+      const tot = await f.evaluate(() => {
+        const tab = document.querySelector('#sal-nostro');
+        let scorri = tab.parentElement;
+        while (scorri && scorri !== document.body && !['auto', 'scroll'].includes(getComputedStyle(scorri).overflowX)) scorri = scorri.parentElement;
+        const v = (scorri || document.documentElement).getBoundingClientRect();
+        const vis = { sx: Math.max(0, v.left), dx: Math.min(innerWidth, v.right) };
+        return [...tab.querySelectorAll('.sal-totale-riga')].map(tr => {
+          const cella = [...tr.cells].find(c => c.colSpan > 1);
+          const g = document.createRange(); g.selectNodeContents(cella);
+          const r = [...g.getClientRects()].filter(x => x.width > 0);
+          const sx = Math.min(...r.map(x => x.left)), dx = Math.max(...r.map(x => x.right));
+          return { testo: cella.innerText.trim().slice(0, 30), sx, dx, dentro: sx >= vis.sx - 1 && dx <= vis.dx + 1, visibile: vis };
+        });
+      });
+      registro.dice('totali a 390', JSON.stringify(tot));
+      registro.controlla('«Il nostro SAL» a 390: ha i due totali con la scritta su più colonne (scala, SAL)', tot.length >= 2, `totali ${tot.length}`);
+      registro.controlla('a 390 la scritta di ogni totale è dentro la parte visibile della tabella', tot.length > 0 && tot.every(x => x.dentro),
+        tot.filter(x => !x.dentro).map(x => `«${x.testo}» ${x.sx.toFixed(0)}–${x.dx.toFixed(0)} fuori da ${x.visibile.sx.toFixed(0)}–${x.visibile.dx.toFixed(0)}`).join(' | '));
+      await f.setViewportSize({ width: 1536, height: 864 });
+      await f.waitForTimeout(250);
+
+      // §2.3, a 1536, correzioni accese: la scritta di «Totale scala» e quella di «Totale del SAL» stanno centrate sullo stesso punto.
+      sal = accesa;
+      await vai(scheda(chiaveDi(1, 'MAR')), '#sal-nostro-blocco');
+      await f.evaluate(() => { document.querySelector('#sal-nostro-blocco').open = true; });
+      await f.waitForSelector('#sal-nostro');
+      await f.waitForTimeout(250);
+      const centri = await f.evaluate(() => {
+        const centro = tr => { const c = [...tr.cells].find(x => x.colSpan > 1); const g = document.createRange(); g.selectNodeContents(c); const r = [...g.getClientRects()].filter(x => x.width > 0); return (Math.min(...r.map(x => x.left)) + Math.max(...r.map(x => x.right))) / 2; };
+        const scala = document.querySelector('#sal-nostro .sal-totale-corpo'), totSal = document.querySelector('#sal-nostro .sal-totale-sal');
+        return scala && totSal ? { scala: centro(scala), sal: centro(totSal) } : null;
+      });
+      registro.controlla('«Totale scala» e «Totale del SAL» hanno le scritte centrate sullo stesso punto (scarto ≤ 2 px)', !!centri && Math.abs(centri.scala - centri.sal) <= TOLLERANZA, centri ? `scala ${centri.scala.toFixed(1)}, SAL ${centri.sal.toFixed(1)}` : 'totali non trovati');
+
+      // §2.1 e §2.2, correzioni accese a 1536.
+      await vai(scheda(CHIAVE_A), '#sal-tabella');
+      // Una lavorazione lunga, scritta come la scriverebbe chi corregge (evento «input»), perché il campo si tagli: «Tramezzo … da 1» non deve sembrare un numero.
+      await f.evaluate(() => {
+        const i = [...document.querySelectorAll('.sal-tc-codifica > input.sal-cella')].pop();
+        i.value = 'Tramezzo in blocchi di prova da 10 cm con sovrapposizione e rasatura su entrambe le facce, compresi gli spigoli';
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const tc = await f.evaluate(() => {
+        const righe = [...document.querySelectorAll('.sal-tc tbody tr.sal-tc-riga')].filter(r => r.getBoundingClientRect().height > 0);
+        const filo = righe.map(r => {
+          const c = r.querySelector('.sal-tc-codifica'); if (!c) return null;
+          const rr = r.getBoundingClientRect(), cr = c.getBoundingClientRect();
+          return { alto: Math.abs(cr.top - rr.top), basso: Math.abs(cr.bottom - rr.bottom) };
+        }).filter(Boolean);
+        const lav = [...document.querySelectorAll('.sal-tc-codifica > input, .sal-tc-codifica > .sal-cella')].filter(i => i.getBoundingClientRect().height > 0);
+        const tagliati = lav.filter(i => i.scrollWidth > i.clientWidth + 1);
+        return { righe: righe.length, filo, campi: lav.length, tagliati: tagliati.length,
+          senzaPuntini: tagliati.filter(i => getComputedStyle(i).textOverflow !== 'ellipsis').length,
+          senzaTitolo: tagliati.filter(i => !i.title).length };
+      });
+      registro.dice('correzioni accese', JSON.stringify(tc));
+      registro.controlla('§2.1 con le correzioni accese la cella «Fase · attività · lavorazione» occupa tutta l\'altezza della riga (scarto ≤ 1 px)', tc.filo.length >= 3 && tc.filo.every(x => x.alto <= 1 && x.basso <= 1),
+        `righe ${tc.filo.length}: ${tc.filo.map(x => `${x.alto.toFixed(0)}/${x.basso.toFixed(0)}`).join(' ')}`);
+      registro.controlla('§2.2 la lavorazione tagliata ha i puntini in fondo e il testo intero al passaggio del puntatore', tc.tagliati >= 1 && tc.senzaPuntini === 0 && tc.senzaTitolo === 0,
+        `campi ${tc.campi}, tagliati ${tc.tagliati}, senza puntini ${tc.senzaPuntini}, senza testo intero ${tc.senzaTitolo}`);
+      sal = spenta;
+
+      // §4.2, «Da fare» a 1536: i quattro punti sopra la parola in tutte le righe.
+      await vai('#/sal?filtro=tutti', '#sal-df-tabella');
+      const pt = await f.evaluate(() => [...document.querySelectorAll('#sal-df-tabella .sal-df-passo')].filter(p => p.getBoundingClientRect().height > 0).map(p => {
+        const a = p.querySelector('.sal-punti').getBoundingClientRect(), b = p.querySelector('.sal-df-parola').getBoundingClientRect();
+        return { sopra: a.bottom <= b.top + 1, riga: p.closest('tr') && p.closest('tr').getBoundingClientRect().height };
+      }));
+      registro.dice('Da fare, punti', JSON.stringify(pt));
+      registro.controlla('§4.2 «Da fare» a 1536: in ogni riga i quattro punti stanno sopra la parola', pt.length >= 3 && pt.every(x => x.sopra), `righe ${pt.length}, sopra ${pt.filter(x => x.sopra).length}`);
+      registro.controlla('«Da fare»: le righe restano alte uguali (scarto ≤ 1 px)', pt.length >= 3 && Math.max(...pt.map(x => x.riga)) - Math.min(...pt.map(x => x.riga)) <= 1, pt.map(x => x.riga && x.riga.toFixed(0)).join(' '));
+    }
 
     // --- Magazzino ----------------------------------------------------------------------------
     await vai('#/magazzino/MNG/bolle', '#mg-giorno');

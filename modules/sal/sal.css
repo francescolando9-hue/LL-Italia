@@ -708,6 +708,20 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-df-tabella .sal-df-passo { flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
 .sal-df-tabella .sal-df-parola { text-align: center; max-width: 100%; }
 .sal-df-tabella .sal-num b { font-variant-numeric: tabular-nums; }
+/* Verdetto del Designer, 22/12/2026 (0.73.1): la scritta di un totale che prende più colonne, dove la tabella scorre di lato (sotto i 768 px), sta a sinistra: centrata uscirebbe dalla vista. L'importo resta centrato nella sua colonna. */
+@media (max-width: 767px) {
+  .sal-nostro .sal-totale-riga td[colspan] { text-align: left; }
+}
+/* Da PC i quattro punti stanno sempre sopra la parola, in ogni riga (le righe restano alte uguali); al telefono restano di fianco. */
+@media (min-width: 768px) {
+  .sal-df-tabella .sal-df-passo { flex-direction: column; flex-wrap: nowrap; row-gap: 6px; align-items: center; }
+  /* La cella «Fase · attività · lavorazione» è una cella di tabella e prende l'altezza della riga, così il filo delle righe accese non si spezza; i 4 px fra i campi sono un margine. */
+  .sal-tc td.sal-tc-codifica { display: table-cell; }
+  .sal-tc-codifica > .sal-cella { display: block; }
+  .sal-tc-codifica > .sal-tc-fa { margin-bottom: 4px; }
+}
+/* Lavorazione lunga: puntini in fondo quando il campo non è in uso, testo intero al passaggio del puntatore (title). */
+.sal-tc-codifica > .sal-cella:not(:focus) { text-overflow: ellipsis; }
 @media (min-width: 768px) {
   .sal-tc th, .sal-tc td, .sal-tc th.sal-codice, .sal-tc .sal-num, .sal-tc .sal-cella, .sal-tc .sal-cella-num { text-align: center; }
   .sal-nostro th, .sal-nostro td, .sal-nostro th.sal-num, .sal-nostro th.sal-codice, .sal-nostro td.sal-num, .sal-nostro td.sal-codice { text-align: center; }
