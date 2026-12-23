@@ -1266,7 +1266,7 @@ test('caso 2: rifiutata quella di tutta la fattura e corretta riga per riga, si 
   await manda({ codifica: [TUTTA('BOS')] });
   a.archivio.registra({ rifiuta: () => 'Commessa chiusa' });
   assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.esito, 'codifica_rifiutata');
-  const c = await manda({ codifica: righeDi(2).map(r => TUTTA('CED', r.NumeroLinea)) });
+  const c = await manda({ codifica: righeDi(2).map((r, i) => TUTTA(i ? 'CED' : 'BOS', r.NumeroLinea)) });
   assert.deepEqual(vedi(c.corpo.fattura, 'stato', 'codificaVisibile'), ['da-autorizzare', true]);
   assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.fattura.stato, 'autorizzata');
 });

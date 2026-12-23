@@ -86,7 +86,14 @@ module.exports = {
           },
           scelta: async tasto => { await p.keyboard.press(tasto); await p.waitForSelector('.gf-fatto', { timeout: 5000 }); },
           tutte: async () => { await p.selectOption('#gf-filtro', 'tutte'); },
-          gruppo: async id => { await aiuto.riapriElenco(p); await p.click(`.gf-blocco-gruppo[data-gruppo="${id}"]`); await p.waitForSelector('#gf-conferma-blocco', { timeout: 5000 }); },
+          gruppo: async id => {
+            // Come in `apri`: se la pagina si ridisegna fra il controllo della striscia e il clic, si riprova.
+            await finoA(async () => {
+              await aiuto.riapriElenco(p).catch(() => {});
+              return p.click(`.gf-blocco-gruppo[data-gruppo="${id}"]`, { timeout: 1500 }).then(() => true, () => false);
+            }, 8);
+            await p.waitForSelector('#gf-conferma-blocco', { timeout: 5000 });
+          },
           accese: () => p.$$eval('.gf-in-blocco:checked', x => x.map(y => y.value)),
           finestra: come => p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, come),
         });
