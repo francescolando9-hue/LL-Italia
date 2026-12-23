@@ -120,6 +120,7 @@ export const TESTI = {
   // Una frase sola, in alto, secondo lo stato vero della codifica (Designer, 21/12/2026 20:59).
   solaLettura: 'Codifica già data: qui scegli solo se autorizzarla.',
   solaLetturaMatrix: 'Già registrata in Matrix: qui scegli solo se autorizzarla.',
+  solaLetturaMatrixAutorizzata: 'Già registrata in Matrix.',
   letturaIncompleta: 'La codifica non è ancora arrivata dal giro: puoi solo non autorizzare o rinviare.',
   commessaSbagliata: 'Se la commessa è sbagliata non si corregge da qui: si vede con la contabilità.',
   dalConsuntivo: 'Codifica presa dal consuntivo storico.',
@@ -1105,7 +1106,7 @@ function vistaScheda() {
   const storia = s.storia.length ? `<details class="gf-storia"><summary>Storia · ${s.storia.length}</summary><ul>${s.storia.map(x => `<li>${e(oraIt(x.quando))} · ${e(x.persona)} · ${x.tipo === 'Codifica'
     ? `codifica ${x.numeroLinea ? `riga ${x.numeroLinea}` : 'di tutta la fattura'}: ${e(x.commessa)} ${e(x.fase)} ${e(x.attivita)} ${e(x.lavorazione)} (${e(x.origine)})`
     : `${e(x.decisione)}${x.motivo ? `: ${e(x.motivo)}` : ''}${x.nota ? `: ${e(x.nota)}` : ''}`} · <span data-recepimento="${e(x.recepimento)}">${e({ Nuova: 'in registrazione', Registrata: 'registrata', Rifiutata: `non registrata: ${x.motivoRifiuto}` }[x.recepimento] || x.recepimento)}</span>${x.giroPrima ? ' · <span class="gf-giro-prima">giro di prima</span>' : ''}</li>`).join('')}</ul></details>` : '';
-  const lettura = f.codificaVisibile ? (f.registrataMatrix ? TESTI.solaLetturaMatrix : TESTI.solaLettura) : TESTI.letturaIncompleta;
+  const lettura = f.codificaVisibile ? (f.registrataMatrix ? (f.decisione === 'Autorizzata' || f.decisione === 'AutorizzataAutomatica' ? TESTI.solaLetturaMatrixAutorizzata : TESTI.solaLetturaMatrix) : TESTI.solaLettura) : TESTI.letturaIncompleta;
   const consuntivo = soloLettura && data.length > 0 && data.every(c => c.fonte === 'StoriaConsuntivo');
   return `<article class="gf-fattura" data-chiave="${e(f.chiave)}" data-stato="${e(f.stato)}">
     <header class="gf-testa-fattura">

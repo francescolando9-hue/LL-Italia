@@ -110,7 +110,7 @@ module.exports = {
       const evento = parola === 'Non autorizzata' ? { Decisione: 'NonAutorizzata', Motivo: 'Prova' } : parola === 'Rinviata' ? { Decisione: 'Rinviata', Nota: 'Prova' } : null;
       return r ? [{ ...r, stato: parola, forma: PAG, ...(evento ? { evento } : {}) }] : [];
     }), async ({ p, righe, scelte, premi }) => {
-      const attese = { 'Da autorizzare': 'Già pagata: resta da autorizzare.', 'Da codificare': /^Già pagata: resta da codificare( e autorizzare)?\.$/, 'Non autorizzata': 'Già pagata, ma non autorizzata.', Rinviata: 'Già pagata: la decisione è rinviata.' };
+      const attese = { 'Da autorizzare': 'Già pagata: resta da autorizzare.', 'Da codificare': 'Già pagata: resta da codificare e autorizzare.', 'Non autorizzata': 'Già pagata, ma non autorizzata.', Rinviata: 'Già pagata: la decisione è rinviata.' };
       registro.controlla('trovate tutte e quattro le parole dello stato', scelte.length === 4, scelte.map(s => s.stato).join(', '));
       const ora = await righe();
       for (const s of scelte) {
@@ -205,6 +205,19 @@ module.exports = {
         registro.controlla('tavole scattate', true, '');
       }, { width: 1366, height: 1000 });
     }
+
+    await prova('I «Già registrata in Matrix» corta se la fattura è già autorizzata (da una persona o dal giro)', prima => {
+      const r = [trova(prima, 'Autorizzata dal giro'), trova(prima, 'Da autorizzare', 0), trova(prima, 'Da autorizzare', 1)].filter(Boolean);
+      return r.map((x, i) => ({ ...x, forma: { RegistrataMatrix: true }, ...(i === 1 ? { evento: { Decisione: 'Autorizzata' } } : {}) }));
+    }, async ({ p, scelte, premi }) => {
+      const attese = ['Già registrata in Matrix.', 'Già registrata in Matrix.', 'Già registrata in Matrix: qui scegli solo se autorizzarla.'];
+      registro.controlla('ci sono i tre casi (dal giro, da una persona, non ancora decisa)', scelte.length === 3, String(scelte.length));
+      for (const [i, s] of scelte.entries()) {
+        await apri(p, s.chiave, premi);
+        const frase = await p.$eval('#gf-sola-lettura', x => x.innerText.trim()).catch(() => null);
+        registro.controlla(`caso ${i + 1}: «${attese[i]}»`, frase === attese[i], String(frase));
+      }
+    });
 
     registro.titolo('H Da pagare per società: una pagata esce dal totale');
     {

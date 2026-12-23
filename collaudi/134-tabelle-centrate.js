@@ -473,6 +473,10 @@ module.exports = {
         await premi('.gf-riga');
         await p.waitForSelector('.gf-righe', { timeout: 15000 });
         await misura(p, '15 Giro fatture, righe della scheda', { tabelle: 1, celle: 6 });
+        const pallini = await p.evaluate(() => [...document.querySelectorAll('.gf-righe .gf-pallino')].filter(x => x.getBoundingClientRect().height > 0).map(x => { const c = x.closest('td'), cr = c.getBoundingClientRect(), r = x.getBoundingClientRect(), s = getComputedStyle(c); return { sx: r.left - cr.left, giu: r.top - cr.top, pl: parseFloat(s.paddingLeft), pr: parseFloat(s.paddingRight) }; }));
+        registro.dice('pallini', JSON.stringify(pallini));
+        registro.controlla('i pallini sono tutti sullo stesso punto, a sinistra, all\'altezza della prima riga', pallini.length >= 2 && pallini.every(x => Math.abs(x.sx - pallini[0].sx) <= 1 && x.sx <= 12 && x.giu >= 4 && x.giu <= 22), JSON.stringify(pallini));
+        registro.controlla('la cella ha lo stesso margine ai due lati (circa 22 px), il testo resta centrato', pallini.length >= 2 && pallini.every(x => Math.abs(x.pl - x.pr) <= 1 && Math.abs(x.pl - 22) <= 2), JSON.stringify(pallini.map(x => [x.pl, x.pr])));
         await p.click('#gf-chiudi');
         await p.waitForSelector('.gf-riepilogo', { timeout: 15000 });
         await misura(p, '16 Giro fatture, riepilogo prima di chiudere', { tabelle: 2, celle: 16 });

@@ -180,6 +180,9 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-num { text-align: right; white-space: nowrap; }
 /* Tabella Centrata Rule (23/12/2026): intestazione e dati centrati in ogni colonna, numeri compresi; i numeri fuori dalle tabelle (elenchi) non cambiano. La riga dei menù della codifica è un modulo: resta a sinistra. */
 .gf-righe .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
+.gf-righe td.gf-desc, .gf-righe th:first-child { padding-left: 22px; padding-right: 22px; }
+.gf-righe td.gf-desc { position: relative; }
+.gf-righe td.gf-desc .gf-pallino { position: absolute; left: 6px; top: 11px; margin: 0; }
 .gf-righe .gf-riga-codifica td, .gf-righe .gf-intesta-codifica th { text-align: left; }
 .gf-desc { overflow-wrap: anywhere; }
 .gf-motivo { display: block; font-size: 13px; }
