@@ -30,7 +30,8 @@
 //  11  due persone nello stesso istante (consegna del 23/12/2026 09:07), fra la lettura e la scrittura della funzione:
 //      blocco di 14 pronte con una occupata e una ricodificata da un altro: 12 autorizzate, due avvisi, «Riprova» solo su
 //      quella occupata, e con «Riprova» 13; scheda occupata: torna da autorizzare con «Riprova», poi un evento solo;
-//      codifica in blocco con una occupata e l'autorizzazione già in coda: quella fattura non si autorizza, le altre sì.
+//      codifica in blocco con una occupata e l'autorizzazione già in coda: quella fattura non si autorizza, le altre sì;
+//      codifica in blocco mentre un altro ne autorizza una: l'avviso dice che è già autorizzata, senza «Riprova».
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 
@@ -455,6 +456,21 @@ module.exports = {
       await p.click('.gf-avviso[data-caso="occupato"] .gf-riprova');
       const scritta = await finoA(async () => eventi(occupata).length > 0 && /Da autorizzare/.test(await rigaDi(inCoda(occupata).Numero)), 40);
       registro.controlla('«Riprova» scrive la codifica: resta da autorizzare', scritta && eventi(occupata).every(x => x.Tipo === 'Codifica'));
+    });
+    await conPagina(async ({ p, archivio, eventi, tutte, gruppo, accese, testo, stato }) => {
+      await tutte();
+      await gruppo('proposta');
+      const [k] = await accese();
+      const scrivi = archivio.scriviDecisioni;
+      archivio.scriviDecisioni = async ev => {
+        archivio.scriviDecisioni = scrivi;
+        archivio.transazione([{ IdEvento: '00000000-0000-4000-8000-000000000112', IdGiro: stato.giri[0].IdGiro, Chiave: k, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Persona: 'Altra Persona', IdPersona: 'altra', Dispositivo: 'altro' }]);
+        return scrivi(ev);
+      };
+      await p.click('#gf-conferma-blocco');
+      await p.waitForSelector('.gf-avviso', { timeout: 10000 }).catch(() => {});
+      const a = await testo('.gf-avviso');
+      registro.controlla('autorizzata da un altro mentre si codifica in blocco: l\'avviso dice il motivo vero', /^Conferma di 1 codifica: Codifica non corretta: la fattura è già autorizzata\./.test(a) && await p.$('.gf-riprova') === null && eventi(k).length === 1, a);
     });
   },
 };

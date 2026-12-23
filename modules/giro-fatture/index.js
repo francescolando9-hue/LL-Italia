@@ -1168,7 +1168,7 @@ const DA_RILEGGERE = ['codifica_cambiata', 'codifica_autorizzata', 'codifica_rif
 
 // Le saltate del blocco che non hanno una frase loro: il database ha rifiutato quella fattura sola (occupata, giro chiuso,
 // permesso…). Si dicono con la frase di sempre dell'esito; fra queste, quelle in DA_RIPROVARE hanno «Riprova».
-const DAL_DATABASE = [...DA_RIPROVARE, 'giro_chiuso', 'commessa_non_trovata', 'codifica_non_valida', 'riga_non_valida', 'scrittura_rifiutata', 'scrittura_negata', 'tabella_non_trovata', 'database_non_configurato'];
+const DAL_DATABASE = [...DA_RIPROVARE, 'giro_chiuso', 'codifica_autorizzata', 'commessa_non_trovata', 'codifica_non_valida', 'riga_non_valida', 'scrittura_rifiutata', 'scrittura_negata', 'tabella_non_trovata', 'database_non_configurato'];
 
 // Una scelta sulla fattura aperta: la codifica (senza `decisione`) o la decisione, mai insieme
 // («Due conferme separate», Francesco, 22/12/2026).

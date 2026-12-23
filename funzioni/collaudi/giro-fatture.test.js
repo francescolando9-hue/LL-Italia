@@ -996,6 +996,12 @@ test('CodificaVista: quale evento si manda, scheda e blocco', async () => {
     // Codificata in un giro di prima, e di nuovo in coda già codificata: per questo giro viene dal giro.
     stato.decisioni.push({ ...cod(2)[0], IdEvento: uuid(), Chiave: chiaveDi(3), IdGiro: 6, Recepimento: 'Registrata', Quando: '2026-12-10T08:00:00.000Z' });
     assert.equal(await autorizza(3), '', 'giro di prima');
+    // Registrata in Matrix con l'ultima codifica dell'app rifiutata dal giro: si autorizza, e l'evento visto è quello rifiutato
+    // (la procedura guarda gli eventi «recepiti o no»: col testo vuoto la rifiuterebbe sempre).
+    const no = { ...cod(2)[0], IdEvento: uuid(), Chiave: chiaveDi(4), Recepimento: 'Rifiutata', MotivoRifiuto: 'No' };
+    stato.decisioni.push(no);
+    assert.equal(stato.coda.find(c => c.Chiave === chiaveDi(4)).RegistrataMatrix, true);
+    assert.equal(await autorizza(4), no.IdEvento, 'rifiutata, registrata in Matrix');
     await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(9), decisione: 'Rinviata', nota: 'x' });
     await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'NonAutorizzata', motivo: 'x' });
     assert.deepEqual(mandati.filter(e => 'CodificaVista' in e && e.Decisione !== 'Autorizzata'), []);
