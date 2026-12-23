@@ -994,6 +994,103 @@ test('caso 2: cosa non decade', async () => {
   assert.equal((await manda(2, { decisione: 'Rinviata', nota: 'Dopo' })).corpo.fattura.stato, 'rinviata');
 });
 
+// Fatture, 23/12/2026 00:36: rifiutata l'ultima codifica, il giro rifiuta l'autorizzazione anche se ce n'era una buona
+// registrata prima. L'app non l'accetta finché non c'è una codifica nuova, e lascia ricodificare.
+// PREVISIONE su 52af640: rosso (con la prima registrata l'autorizzazione passa e la codifica è bloccata).
+test('caso 2: una codifica buona registrata prima di quella rifiutata non basta', async () => {
+  for (const fonte of [null, 'Registro']) {
+    const a = await ambiente({ archivio: conOrologio() });
+    const stato = a.archivio.stato;
+    const k = chiaveDi(2);
+    const manda = p => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, ...p });
+    await manda({ codifica: [TUTTA('CED')] });
+    await manda({ codifica: [TUTTA('BOS')] });
+    a.archivio.registra({ rifiuta: d => (d.Commessa === 'BOS' ? 'Commessa chiusa' : null) });
+    // La prima, registrata, arriva nelle righe come già decisa.
+    if (fonte) for (const r of stato.righe.filter(x => x.Chiave === k)) Object.assign(r, { Commessa: 'CED', Fase: L0.fase, Attivita: L0.attivita, Lavorazione: L0.codice, FonteProposta: fonte });
+    const f = (await a.chiedi(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+    assert.deepEqual(vedi(f, 'stato', 'codificata', 'bloccata', 'registrazione', 'motivoRifiuto'), ['da-codificare', false, false, 'rifiutata', 'Commessa chiusa'], String(fonte));
+    const quanti = stato.decisioni.length;
+    const no = await manda({ decisione: 'Autorizzata' });
+    const nb = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi: [k] });
+    assert.deepEqual([no.stato, no.corpo.esito, nb.corpo.saltate[0].motivo, stato.decisioni.length], [409, 'codifica_rifiutata', 'codifica_rifiutata', quanti], String(fonte));
+    // Una codifica nuova, anche uguale alla prima, e si autorizza.
+    assert.equal((await manda({ codifica: [TUTTA('CED')] })).corpo.fattura.stato, 'da-autorizzare');
+    assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.fattura.stato, 'autorizzata');
+  }
+  // Registrata in Matrix: non si ricodifica, resta com'era (caso 5).
+  const b = await ambiente({ archivio: conOrologio() });
+  await b.chiedi(b.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [TUTTA('BOS')] });
+  b.archivio.registra({ rifiuta: () => 'già registrata in Matrix' });
+  b.archivio.stato.coda.find(c => c.Chiave === chiaveDi(2)).RegistrataMatrix = true;
+  for (const r of b.archivio.stato.righe.filter(x => x.Chiave === chiaveDi(2))) r.FonteProposta = 'Registro';
+  assert.deepEqual(vedi((await b.chiedi(b.FR, 'scheda', { chiave: chiaveDi(2) })).corpo.fattura, 'stato', 'bloccata'), ['da-autorizzare', true]);
+});
+
+// Caso 3, scelta A del Responsabile App (23/12/2026). PREVISIONE su 52af640: rosso, la correzione passa.
+test('caso 3: con l\'autorizzazione di una persona la codifica non si corregge; prima si rinvia o non si autorizza', async () => {
+  for (const toglie of [{ decisione: 'Rinviata', nota: 'Da correggere' }, { decisione: 'NonAutorizzata', motivo: 'Codifica sbagliata' }]) {
+    const a = await ambiente({ archivio: conOrologio() });
+    const stato = a.archivio.stato;
+    const k = chiaveDi(6);
+    const manda = (chi, p) => a.chiedi(chi, 'decidi', { idEvento: uuid(), chiave: k, ...p });
+    await manda(a.FR, { codifica: [TUTTA('CED')] });
+    await manda(a.FR, { decisione: 'Autorizzata' });
+    for (const chi of [a.FR, a.CO]) {
+      const no = await manda(chi, { codifica: [TUTTA('BOS')] });
+      assert.deepEqual([no.stato, no.corpo.esito, stato.decisioni.length], [409, 'codifica_autorizzata', 2]);
+    }
+    await manda(a.FR, toglie);
+    const corretta = await manda(a.FR, { codifica: [TUTTA('BOS')] });
+    assert.deepEqual([corretta.stato, corretta.corpo.fattura.codifica[0].commessa], [200, 'BOS']);
+    const si = await manda(a.FR, { decisione: 'Autorizzata' });
+    assert.deepEqual(vedi(si.corpo.fattura, 'stato', 'decisione'), ['autorizzata', 'Autorizzata']);
+    assert.deepEqual(stato.decisioni.map(d => d.Commessa || d.Decisione), ['CED', 'Autorizzata', toglie.decisione, 'BOS', 'Autorizzata']);
+    assert.ok(stato.decisioni.every((d, i) => i === 0 || stato.decisioni[i - 1].Quando < d.Quando));
+  }
+  // L'automatica del giro resta correggibile finché la codifica non è registrata.
+  const b = await ambiente({ archivio: conOrologio() });
+  for (const c of ['CED', 'BOS']) {
+    const r = await b.chiedi(b.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(14), codifica: [TUTTA(c)] });
+    assert.deepEqual([r.stato, r.corpo.fattura.decisione, r.corpo.fattura.codifica[0].commessa], [200, 'AutorizzataAutomatica', c]);
+  }
+});
+
+// L'autorizzazione vale solo sull'ultima codifica: il giro non lo controlla (Fatture, 23/12/2026 00:36).
+test('richieste in ordine inverso: l\'autorizzazione resta solo se sotto c\'è la codifica che si è vista', async () => {
+  const k = chiaveDi(6);
+  const linee = righeDi(6).map(r => r.NumeroLinea);
+  const C = commessa => ({ azione: 'decidi', p: { idEvento: uuid(), chiave: k, codifica: [TUTTA(commessa)] } });
+  const vista = commessa => { const { numeroLinea, ...c } = TUTTA(commessa); return [{ ...c, righe: linee.length, linee }]; };
+  const A = commessa => ({ azione: 'decidi', p: { idEvento: uuid(), chiave: k, decisione: 'Autorizzata', vista: vista(commessa), dubbio: '' } });
+  const B = commessa => ({ azione: 'blocco', p: { idEvento: uuid(), cosa: 'autorizza', fatture: [{ chiave: k, codifica: vista(commessa), dubbio: '' }] } });
+  const casi = [
+    ['A prima di C', [A('CED'), C('CED')], ['codifica_incompleta', 'ok'], 'da-autorizzare', 'CED'],
+    ['blocco prima di C', [B('CED'), C('CED')], ['da_codificare', 'ok'], 'da-autorizzare', 'CED'],
+    ['A sulla corretta, prima della correzione', [C('CED'), A('BOS'), C('BOS')], ['ok', 'codifica_cambiata', 'ok'], 'da-autorizzare', 'BOS'],
+    ['blocco sulla corretta, prima della correzione', [C('CED'), B('BOS'), C('BOS')], ['ok', 'codifica_cambiata', 'ok'], 'da-autorizzare', 'BOS'],
+    ['le due codifiche scambiate', [C('BOS'), C('CED'), A('BOS')], ['ok', 'ok', 'codifica_cambiata'], 'da-autorizzare', 'CED'],
+    ['correzione di un altro arrivata dopo A', [C('CED'), A('CED'), C('BOS')], ['ok', 'ok', 'codifica_autorizzata'], 'autorizzata', 'CED'],
+    ['nell\'ordine giusto', [C('CED'), C('BOS'), A('BOS')], ['ok', 'ok', 'ok'], 'autorizzata', 'BOS'],
+  ];
+  for (const [nome, richieste, attesi, stato, commessa] of casi) {
+    const a = await ambiente({ archivio: conOrologio() });
+    const esiti = [];
+    for (const { azione, p } of richieste) { const r = await a.manda(a.FR, azione, p); esiti.push(r.corpo.saltate && r.corpo.saltate.length ? r.corpo.saltate[0].motivo : r.corpo.esito); }
+    assert.deepEqual(esiti, attesi, nome);
+    const f = (await a.manda(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+    assert.deepEqual([f.stato, f.codifica[0].commessa], [stato, commessa], nome);
+    const ev = a.archivio.stato.decisioni;
+    const iA = ev.findIndex(x => x.Tipo === 'Autorizzazione');
+    assert.ok(iA < 0 || iA === ev.length - 1, `${nome}: nessuna codifica dopo l'autorizzazione`);
+  }
+  // Partite insieme (la pagina si chiude): mai un'autorizzazione senza la sua codifica già scritta.
+  const b = await ambiente({ archivio: conOrologio() });
+  await Promise.all([C('CED'), A('CED')].map(({ azione, p }) => b.manda(b.FR, azione, p)));
+  const ev = b.archivio.stato.decisioni;
+  assert.ok(ev[0].Tipo === 'Codifica' && ev.length <= 2);
+});
+
 // Caso 5: già verde sul codice di prima, deve restarlo.
 test('caso 5: le già codificate e le registrate in Matrix non cambiano', async () => {
   const a = await ambiente();

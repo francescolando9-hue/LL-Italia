@@ -101,6 +101,8 @@ export const TESTI = {
   ripeti: 'Ripeti la scelta.',
   // La codifica rifiutata porta via l'autorizzazione data sopra. Testo da far vedere al Designer prima del rilascio.
   decaduta: 'L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.',
+  // Scelta A del 23/12/2026: l'autorizzazione di una persona ferma la codifica. Testo da far vedere al Designer.
+  autorizzataFerma: 'Già autorizzata: per correggere la codifica prima va rinviata o non autorizzata, poi si corregge e si autorizza di nuovo.',
   rifiutata: 'Il giro non l\'ha registrata',
   senzaCopia: 'La copia leggibile di questa fattura non c\'è ancora.',
   daTelefono: 'Il giro si fa da PC: qui vedi a che punto è.',
@@ -627,7 +629,8 @@ function codificaDaMandare() {
   const lista = st.modo === 'tutta'
     ? [{ numeroLinea: 0, ...st.bozza[0] }]
     : s.righe.map(r => ({ numeroLinea: r.numeroLinea, ...st.bozza[r.numeroLinea] }));
-  const giaScritta = s.righe.every(r => r.codifica && uguali(r.codifica, st.modo === 'tutta' ? st.bozza[0] : st.bozza[r.numeroLinea]));
+  // Rifiutata dal giro, si può confermare anche la stessa di prima.
+  const giaScritta = s.fattura.codificata && s.righe.every(r => r.codifica && uguali(r.codifica, st.modo === 'tutta' ? st.bozza[0] : st.bozza[r.numeroLinea]));
   return giaScritta ? null : lista;
 }
 // Una commessa scritta a mano si controlla sull'elenco delle commesse del gruppo (dalla funzione,
@@ -860,7 +863,9 @@ const autorizzabile = () => {
   const f = st.scheda && st.scheda.fattura;
   return Boolean(f && st.scheda.autorizza && f.codificata && f.codificaVisibile && (f.bloccata || !codificaDaMandare()));
 };
-const confermabile = () => Boolean(st.scheda && !st.scheda.fattura.bloccata && bozzaCompleta() && codificaDaMandare());
+// Autorizzata da una persona: la codifica non si corregge finché non la si rinvia o non la si non autorizza.
+const fermaCodifica = f => Boolean(f.codificata && !f.bloccata && f.decisione === 'Autorizzata');
+const confermabile = () => Boolean(st.scheda && !st.scheda.fattura.bloccata && !fermaCodifica(st.scheda.fattura) && bozzaCompleta() && codificaDaMandare());
 function vistaScheda() {
   const s = st.scheda;
   if (!st.chiave) return `<p class="tenue gf-vuoto">${e(TESTI.scegli)}</p>`;
@@ -870,6 +875,7 @@ function vistaScheda() {
   const manca = mancanti();
   const soloLettura = f.bloccata;
   const siCodifica = f.daFare;
+  const siCorregge = aperto && !fermaCodifica(f);
   mancaOra = new Set(manca.filter(() => aperto && siCodifica).map(m => `${m.n}:${m.campo}`));
   // La codifica già data, dalle sole righe che la portano. Una riga senza, se ha un importo, dice «manca»;
   // a importo zero (una descrizione, un riferimento) non dice niente.
@@ -888,7 +894,7 @@ function vistaScheda() {
       <td class="gf-desc">${r.colore ? `<span class="gf-pallino gf-${e(r.colore)}" title="${e(motivoRiga(r))}" aria-label="${e(r.colore)}"></span>` : ''}${e(r.descrizione)}${motivoRiga(r) ? `<span class="gf-motivo tenue">${e(motivoRiga(r))}</span>` : ''}${testoRiga(r)}</td>
       <td class="gf-num">${e(r.quantita ?? '')} ${e(r.um)}</td>
       <td class="gf-num">${e(euro(r.importo))}</td>
-    </tr>${st.modo === 'riga' && !soloLettura ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], !aperto)}</td></tr>` : ''}`).join('');
+    </tr>${st.modo === 'riga' && !soloLettura ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], !siCorregge)}</td></tr>` : ''}`).join('');
   const intestaRighe = st.modo === 'riga' && !soloLettura ? `<tr class="gf-intesta-codifica"><th colspan="3">${intestazioneCodifica()}</th></tr>` : '';
   const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(TESTI.inRegistrazione)}</p>`
     : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. ${e(f.decaduta ? TESTI.decaduta : TESTI.ripeti)}</p>`
@@ -937,12 +943,13 @@ function vistaScheda() {
     ${decisione}${stato}
     ${soloLettura ? `<p class="gf-sola-lettura" id="gf-sola-lettura" data-codifica="${f.codificaVisibile ? 'arrivata' : 'manca'}">${e(lettura)}</p>` : ''}
     ${siVede ? `${unaSola ? vistaCodificaData(data[0]) : vistaCodificheDate(f)}${vistaDubbi(s, !f.daFare)}` : ''}
+    ${fermaCodifica(f) && aperto ? `<p class="gf-sola-lettura" id="gf-autorizzata-ferma">${e(TESTI.autorizzataFerma)}</p>` : ''}
     ${soloLettura ? '' : `<div class="gf-modo" role="radiogroup" aria-label="Come si codifica">
-      <label><input type="radio" name="gf-modo" value="tutta"${st.modo === 'tutta' ? ' checked' : ''}${aperto ? '' : ' disabled'}> ${e(TESTI.tutta)}</label>
-      <label><input type="radio" name="gf-modo" value="riga"${st.modo === 'riga' ? ' checked' : ''}${!aperto || s.righe.length < 2 ? ' disabled' : ''}> ${e(TESTI.perRiga)}</label>
+      <label><input type="radio" name="gf-modo" value="tutta"${st.modo === 'tutta' ? ' checked' : ''}${siCorregge ? '' : ' disabled'}> ${e(TESTI.tutta)}</label>
+      <label><input type="radio" name="gf-modo" value="riga"${st.modo === 'riga' ? ' checked' : ''}${!siCorregge || s.righe.length < 2 ? ' disabled' : ''}> ${e(TESTI.perRiga)}</label>
     </div>`}
     ${soloLettura && f.codificaVisibile ? `<p class="gf-commessa-sbagliata tenue">${consuntivo ? `${e(TESTI.dalConsuntivo)} ` : ''}${e(TESTI.commessaSbagliata)}</p>` : ''}
-    ${st.modo === 'tutta' && !soloLettura ? `<div class="gf-codifica-tutta">${controlliCodifica(0, st.bozza[0], !aperto, { etichette: true })}</div>` : ''}
+    ${st.modo === 'tutta' && !soloLettura ? `<div class="gf-codifica-tutta">${controlliCodifica(0, st.bozza[0], !siCorregge, { etichette: true })}</div>` : ''}
     <table class="gf-righe"><thead><tr><th>Descrizione</th><th class="gf-num">Quantità</th><th class="gf-num">Importo</th></tr>${intestaRighe}</thead><tbody>${righe}</tbody></table>
     ${storia}
     ${scelte}
@@ -1151,7 +1158,7 @@ function prossima(chiave, escluse = new Set([chiave])) {
 
 // I rifiuti che dicono che a video c'è uno stato vecchio: si rilegge il giro. I primi sono di una scelta, gli altri di
 // una fattura saltata nel blocco.
-const DA_RILEGGERE = ['codifica_cambiata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
+const DA_RILEGGERE = ['codifica_cambiata', 'codifica_autorizzata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
 
 // Una scelta sulla fattura aperta: la codifica (senza `decisione`) o la decisione, mai insieme
 // («Due conferme separate», Francesco, 22/12/2026).

@@ -198,7 +198,9 @@ function rifiutataSotto(miei, fino, righe) {
 //   bloccata       la codifica non si cambia più: registrata in Matrix, già data al giro, o data
 //                  nell'app e già recepita dal giro. Finché l'evento è «Nuova» si può correggere
 //   aspettaGiro    la codifica data nell'app non è ancora tutta «Registrata»: è un'informazione, si autorizza lo stesso
-//   codificaRifiutata  non c'è una codifica valida e il giro ne ha rifiutata una
+//   codificaRifiutata  il giro ha rifiutato l'ultima codifica dell'app e non ce n'è una nuova: si codifica di nuovo prima
+//                  di autorizzare, anche se ce n'era una buona registrata prima (Fatture, 23/12/2026 00:36: il giro
+//                  rifiuterebbe l'autorizzazione). Non vale per le registrate in Matrix, che non si ricodificano
 //   visibile       la codifica che c'è si vede: senza, non si autorizza
 //   stato          uno solo per fattura (STATI): la somma torna sempre
 //   registrazione  'in-registrazione' se un evento aspetta il giro; 'rifiutata' se l'ultimo
@@ -219,13 +221,14 @@ export function statoFattura(f, eventi, sintesi = []) {
     if (e.NumeroLinea === 0) for (const k of Object.keys(codifica)) delete codifica[k];
     codifica[e.NumeroLinea] = codificaDi(e);
   }
+  const rifiutata = f.RegistrataMatrix ? null : rifiutataSotto(miei, miei.length, righe);
   const coperte = codifica[0] ? righe : Object.keys(codifica).length;
-  const daApp = righe > 0 && coperte >= righe;
+  const daApp = !rifiutata && righe > 0 && coperte >= righe;
   const recepita = daApp && validi.some(e => e.Tipo === 'Codifica' && e.Recepimento === 'Registrata');
   const aspettaGiro = daApp && validi.some(e => e.Tipo === 'Codifica' && e.Recepimento !== 'Registrata');
   const decise = conDecisa(f, sintesi);
-  const giaData = Boolean(f.RegistrataMatrix) || f.Blocco === 'PreautorizzateBCD' || decise.length > 0
-    || (f.Blocco === 'Eccezioni' && ECCEZIONE_CODIFICATA.test(String(f.MotivoBlocco || '').trim()));
+  const giaData = Boolean(f.RegistrataMatrix) || (!rifiutata && (f.Blocco === 'PreautorizzateBCD' || decise.length > 0
+    || (f.Blocco === 'Eccezioni' && ECCEZIONE_CODIFICATA.test(String(f.MotivoBlocco || '').trim()))));
   const bloccata = giaData || recepita;
   const codificata = daApp || giaData;
   const ultimo = miei[miei.length - 1] || null;
@@ -254,7 +257,7 @@ export function statoFattura(f, eventi, sintesi = []) {
     bloccata,
     aspettaGiro,
     decaduta: Boolean(sotto),
-    codificaRifiutata: !codificata && miei.some(e => e.Tipo === 'Codifica' && e.Recepimento === 'Rifiutata'),
+    codificaRifiutata: Boolean(rifiutata),
     visibile: daApp || (decise.length > 0 && decise.every(decisaVisibile)),
     stato,
     registrazione,
@@ -655,6 +658,10 @@ export function creaGiroFatture({
       return risposta(200, { esito: 'ok', scritte: 0, gia: true, fattura: vistaFattura(f, eventiDelGiro(q), sintesi) });
     }
     if (decisione === null && prima.bloccata) return risposta(409, { esito: 'codifica_bloccata' });
+    // L'autorizzazione di una persona vale sulla codifica che ha visto: finché è attiva la codifica non si corregge,
+    // prima si rinvia o non si autorizza (scelta A del Responsabile App, 23/12/2026). Il giro non guarda quale codifica
+    // c'era sotto (Fatture, 23/12/2026 00:36). L'autorizzazione automatica del giro non ferma niente.
+    if (decisione === null && prima.codificata && prima.decisione === 'Autorizzata') return risposta(409, { esito: 'codifica_autorizzata' });
     if (decisione === 'Autorizzata' && !prima.codificata) return risposta(409, { esito: prima.codificaRifiutata ? 'codifica_rifiutata' : 'codifica_incompleta' });
     if (decisione === 'Autorizzata' && !prima.visibile) return risposta(409, { esito: 'codifica_non_visibile' });
     if (conVista && vista !== improntaDiAdesso(f, prima, sintesi)) return risposta(409, { esito: 'codifica_cambiata' });
@@ -724,6 +731,8 @@ export function creaGiroFatture({
       const cambiata = viste.get(chiave) !== improntaDiAdesso(f, s, sintesi);
       const scritti = giaScritti(q, p.idEvento, chiave, autorizza ? 'Autorizzazione' : 'Codifica').length > 0;
       if (scritti && (autorizza ? s.decisione === 'Autorizzata' : s.daApp)) { fatte.push(chiave); continue; }
+      // Già scritta da questa azione, e il giro intanto l'ha rifiutata: non è fatta e non si riscrive.
+      if (scritti && s.daFare) { saltate.push({ chiave, motivo: s.codificaRifiutata ? 'codifica_rifiutata' : 'gia_decisa' }); continue; }
       if (autorizza) {
         if (s.stato !== 'da-autorizzare') { saltate.push({ chiave, motivo: s.stato !== 'da-codificare' ? 'gia_decisa' : s.codificaRifiutata ? 'codifica_rifiutata' : 'da_codificare' }); continue; }
         if (!s.visibile) { saltate.push({ chiave, motivo: 'codifica_non_visibile' }); continue; }
