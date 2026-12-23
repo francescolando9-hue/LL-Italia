@@ -14,9 +14,10 @@
 //   - «Da codificare»: la codifica che la contabilità non ha ancora, solo se completa;
 //   - «Solo da autorizzare»: la codifica c'è già (registrata in Matrix, o già data) e non si cambia;
 //     si autorizza solo dove si vede.
-// Fra le due conferme passa il giro: una fattura codificata qui «aspetta il giro» (non è da fare) e si
-// autorizza dopo che il giro ha registrato la codifica. Finché aspetta la codifica si può correggere.
-// Lo stato di ogni fattura lo dà la funzione (`stato`, `bloccata`, `aspettaGiro`, `codificaVisibile`, `codifica`).
+// Dal 23/12/2026 (Francesco: «Sì, toglila») fra le due conferme non si aspetta più il giro: una fattura codificata qui
+// passa subito fra le «Pronte da autorizzare»; «in registrazione» è solo un'informazione. Se poi il giro rifiuta la
+// codifica, l'autorizzazione non vale più e la fattura torna «Da codificare» col motivo.
+// Lo stato di ogni fattura lo dà la funzione (`stato`, `bloccata`, `codificaVisibile`, `codifica`, `decaduta`).
 //
 // Pagina da PC a tre colonne: l'elenco in ordine di arrivo, la scheda con la
 // codifica (commessa, fase, attività, lavorazione) e le scelte, la copia
@@ -38,14 +39,12 @@ import {
 export const ROTTA = '#/giro-fatture';
 const e = scappaHtml;
 export const BLOCCO_MAX = 60;
-// I gruppi dell'elenco, nell'ordine a video, divisi nelle due parti, più quelle che aspettano il giro (in
-// fondo, sempre a vista: si vede cosa si è appena codificato) e le decise (solo con «tutte»).
+// I gruppi dell'elenco, nell'ordine a video, divisi nelle due parti, più le decise (solo con «tutte»).
 // `cosa` dice cosa si conferma in blocco nel gruppo; `scelte` se le caselle partono accese: le già
 // codificate vanno guardate prima (dubbi, commessa), le pronte no.
 export const SEZIONI = [
   { id: 'codificare', stato: 'da-codificare', nome: 'Da codificare' },
   { id: 'autorizzare', stato: 'da-autorizzare', nome: 'Solo da autorizzare' },
-  { id: 'attesa', stato: 'in-attesa', nome: 'Aspettano il giro' },
   { id: 'decise', stato: '', nome: 'Già decise' },
 ];
 export const GRUPPI = {
@@ -57,7 +56,6 @@ export const GRUPPI = {
   pronte: { sezione: 'autorizzare', nome: 'Pronte da autorizzare', cosa: 'autorizza', scelte: true },
   gia: { sezione: 'autorizzare', nome: 'Già codificate', cosa: 'autorizza', scelte: false },
   nonvisibile: { sezione: 'autorizzare', nome: 'Codifica non ancora arrivata' },
-  attesa: { sezione: 'attesa', nome: 'Codificate nell\'app', nota: 'Codifica data: si autorizzano dopo il prossimo giro.' },
   autorizzate: { sezione: 'decise', nome: 'Autorizzate' },
   nonautorizzate: { sezione: 'decise', nome: 'Non autorizzate' },
   rinviate: { sezione: 'decise', nome: 'Rinviate' },
@@ -72,7 +70,6 @@ export function gruppoDi(f) {
     case 'da-autorizzare':
       if (!f.codificaVisibile) return 'nonvisibile';
       return f.blocco === 'Eccezioni' ? 'gia' : 'pronte';
-    case 'in-attesa': return 'attesa';
     case 'non-autorizzata': return 'nonautorizzate';
     case 'rinviata': return 'rinviate';
     default: return 'autorizzate';
@@ -100,8 +97,10 @@ export const TESTI = {
   nonAutorizzare: 'Non autorizzare',
   rinvia: 'Rinvia',
   inRegistrazione: 'In registrazione: il giro la scrive al prossimo passaggio.',
-  aspettaGiro: 'Codifica data: si autorizza dopo il prossimo giro.',
   registrata: 'Registrata dal giro.',
+  ripeti: 'Ripeti la scelta.',
+  // La codifica rifiutata porta via l'autorizzazione data sopra. Testo da far vedere al Designer prima del rilascio.
+  decaduta: 'L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.',
   rifiutata: 'Il giro non l\'ha registrata',
   senzaCopia: 'La copia leggibile di questa fattura non c\'è ancora.',
   daTelefono: 'Il giro si fa da PC: qui vedi a che punto è.',
@@ -150,14 +149,13 @@ function assicuraStile() {
 export function testoDecisione(f) {
   if (f.stato === 'da-codificare') return 'Da codificare';
   if (f.stato === 'da-autorizzare') return 'Da autorizzare';
-  if (f.stato === 'in-attesa') return 'Aspetta il giro';
   return nomeDecisione(f);
 }
 const nomeDecisione = f => ({
   Autorizzata: 'Autorizzata', AutorizzataAutomatica: 'Autorizzata dal giro', NonAutorizzata: 'Non autorizzata', Rinviata: 'Rinviata',
 }[f.decisione] || '');
 const classeDi = decisione => ({ Autorizzata: 'gf-ok', AutorizzataAutomatica: 'gf-ok', NonAutorizzata: 'gf-no', Rinviata: 'gf-rinvio' }[decisione] || '');
-const classeStato = f => (f.stato === 'da-codificare' ? 'gf-dafare' : f.stato === 'in-attesa' ? 'gf-attesa' : f.stato === 'da-autorizzare' ? 'gf-codificata' : classeDi(f.decisione));
+const classeStato = f => (f.stato === 'da-codificare' ? 'gf-dafare' : f.stato === 'da-autorizzare' ? 'gf-codificata' : classeDi(f.decisione));
 // Le famiglie delle Fatture, accorciate (Designer, 20/12/2026): solo nel riquadro «Per l'ufficio».
 const FAMIGLIE = { A: 'A · appaltatori a SAL', B: 'B · materiali con bolla', C: 'C · misti con ritiri al banco', D: 'D · senza SAL né bolla' };
 const nomeFamiglia = x => (x ? `Famiglia ${FAMIGLIE[String(x).trim().charAt(0).toUpperCase()] || x}` : '—');
@@ -321,10 +319,55 @@ let turno = 0;
 let elPagina = null;
 
 // --- La coda degli invii (uno alla volta, nell'ordine) ------------------------------
+// Dal 23/12/2026 si autorizza appena codificato: l'ordine conta. Una scelta parte solo quando quella prima ha avuto
+// risposta, anche con la rete lenta e anche se quella prima era partita fuori dalla coda.
+//   chiavi     le fatture toccate
+//   tipo       'codifica' | 'autorizza' | '': un'autorizzazione non parte se la codifica sotto non è passata
+//   riapplica  rimette la scelta a video sopra i dati nuovi
+//   finito     si risolve quando l'invio è finito, riuscito o no, o quando la scelta non parte più
 const coda = [];
-let inCorso = false;
+let corrente = null;
 // Le scelte partite fuori dalla coda (mandaSubito) di cui si aspetta la risposta.
 const inVolo = new Set();
+// Gli invii non ancora finiti, nell'ordine in cui arrivano al server; la scelta con «Annulla» non è ancora un invio.
+// `corrente` già partita da sola è fra quelle in volo; fermata, non è più un invio: contarla farebbe aspettare a vuoto.
+const inAttesa = () => [...inVolo, ...(corrente && !corrente.partita ? [corrente] : []), ...coda];
+const suFattura = (passo, chiave) => (passo.chiavi || []).includes(chiave);
+function daFinire(passo) {
+  passo.partita = false;
+  passo.finito = new Promise(ok => { passo.finisci = ok; });
+  return passo;
+}
+// La scelta di queste fatture torna a video sopra lo stato appena arrivato (o tutte, senza `chiavi`).
+function riapplica(chiavi = null, tranne = null) {
+  const mie = p => (p.chiavi || []).filter(k => !chiavi || chiavi.includes(k));
+  for (const p of inAttesa()) if (p !== tranne && p.riapplica && mie(p).length) p.riapplica(mie(p));
+  const s = st.sospesa;
+  if (s && s.passo.riapplica && mie(s.passo).length) s.prima = s.passo.riapplica(mie(s.passo)) || s.prima;
+}
+const nomeFattura = k => { const f = fattura(k); return f ? `${f.fornitore} ${f.numero}` : ''; };
+const elencoNomi = chiavi => `${chiavi.slice(0, 3).map(nomeFattura).join(', ')}${chiavi.length > 3 ? ` e altre ${chiavi.length - 3}` : ''}`;
+// La codifica di queste fatture non è passata: l'autorizzazione che la seguiva non parte, e si dice.
+function fermaAutorizzazioni(chiavi) {
+  const ferme = [];
+  const toglie = p => {
+    if (p.tipo !== 'autorizza') return false;
+    const sue = p.chiavi.filter(k => chiavi.includes(k));
+    if (!sue.length) return false;
+    ferme.push(...sue);
+    p.togli(sue);
+    if (p.chiavi.length) return false;
+    p.partita = true; // non deve più partire
+    if (p.finisci) p.finisci();
+    return true;
+  };
+  if (corrente && corrente.attende) toglie(corrente);
+  for (const p of [...coda]) if (toglie(p)) coda.splice(coda.indexOf(p), 1);
+  if (st.sospesa && toglie(st.sospesa.passo)) { clearTimeout(st.sospesa.timer); st.sospesa = null; }
+  if (ferme.length) {
+    st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, frase: `${ferme.length === 1 ? 'Autorizzazione non partita' : `${ferme.length} autorizzazioni non partite`}: la codifica non è passata (${elencoNomi(ferme)}).` });
+  }
+}
 // La fine di un invio, dalla coda o da mandaSubito: riuscito si aggiorna; fallito la fattura torna com'era e
 // l'avviso dice perché. `errore` è null se è riuscito.
 function concludi(passo, r, errore) {
@@ -341,24 +384,51 @@ function concludi(passo, r, errore) {
     // Se intanto si è passati a un'altra fattura lì non si vedrebbe: allora sta in testa, col nome.
     const aperta = Boolean(passo.chiave) && passo.chiave === st.chiave;
     st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: aperta ? '' : passo.cosa, chiave: passo.chiave || '', sulComando: aperta });
+    if (passo.tipo === 'codifica') fermaAutorizzazioni(passo.chiavi);
   }
+  // La risposta porta lo stato del server: le scelte fatte dopo sulla stessa fattura si rimettono sopra.
+  if (passo.chiavi) riapplica(passo.chiavi, passo);
+  if (passo.finisci) passo.finisci();
   disegna();
 }
 async function svuotaCoda() {
-  if (inCorso) return;
-  inCorso = true;
+  if (corrente) return;
   while (coda.length) {
-    const passo = coda.shift();
+    corrente = coda.shift();
+    corrente.attende = true;
+    while (inVolo.size && !corrente.partita) await Promise.all([...inVolo].map(p => p.finito));
+    corrente.attende = false;
     let r = null;
     let errore = null;
-    try { r = await passo.fai(); } catch (x) { errore = x; }
+    // Mentre aspettava può essere partita da sola (pagina che si chiude) o non dover più partire.
+    if (corrente.partita) { corrente = null; continue; }
+    try { r = await corrente.fai(); } catch (x) { errore = x; }
+    const passo = corrente;
     concludi(passo, r, errore);
+    corrente = null;
   }
-  inCorso = false;
   rileggiConta(haModuli);
 }
+// Gli invii di una fattura (o tutti) sono finiti.
+async function finiti(chiave = '') {
+  for (;;) {
+    const p = inAttesa().filter(x => !chiave || suFattura(x, chiave)).pop();
+    if (!p) return;
+    await p.finito;
+    await null; // chi l'ha concluso libera il posto
+  }
+}
+// I dati del giro riletti: una casella accesa su una codifica che non è più quella si spegne (va guardata di nuovo),
+// e le scelte non ancora arrivate si rimettono sopra.
+function metti(d) {
+  const prima = new Map(((st.dati && st.dati.fatture) || []).map(f => [f.chiave, improntaVista(f)]));
+  st.dati = d;
+  riapplica();
+  for (const f of st.dati.fatture) if (prima.get(f.chiave) !== improntaVista(f)) st.accese.delete(f.chiave);
+  ricontaNumeri();
+}
 // Il giro riletto dal server quando una codifica è cambiata sotto gli occhi. Passa dalla coda, così nessun'altra
-// scrittura è a metà; le scelte non ancora arrivate si rimettono sopra i dati nuovi (`riapplica`).
+// scrittura è a metà.
 function rileggi() {
   if (coda.some(p => p.rilettura)) return;
   accoda({
@@ -366,27 +436,56 @@ function rileggi() {
     cosa: 'Rilettura del giro',
     fai: () => chiama('giro'),
     dopo: d => {
-      const prima = new Map(((st.dati && st.dati.fatture) || []).map(f => [f.chiave, improntaCodifica(f.codifica)]));
-      st.dati = d;
-      // Una casella accesa su una codifica che non è più quella si spegne: va guardata di nuovo.
-      for (const f of d.fatture) if (prima.get(f.chiave) !== improntaCodifica(f.codifica)) st.accese.delete(f.chiave);
-      for (const p of [...inVolo, ...coda]) if (p.riapplica) p.riapplica();
-      if (st.sospesa && st.sospesa.passo.riapplica) st.sospesa.prima = st.sospesa.passo.riapplica() || st.sospesa.prima;
-      ricontaNumeri();
+      metti(d);
       const aperta = fattura(st.chiave);
       if (!aperta) { const x = elencoVisibile()[0]; apri(x ? x.chiave : '', false); return; }
       const vista = st.scheda && st.scheda.fattura;
-      if (vista && (improntaCodifica(vista.codifica) !== improntaCodifica(aperta.codifica) || vista.bloccata !== aperta.bloccata)) {
+      if (vista && (improntaVista(vista) !== improntaVista(aperta) || vista.bloccata !== aperta.bloccata || vista.codificata !== aperta.codificata)) {
         caricaScheda(aperta.chiave).then(() => disegna()).catch(() => {});
       }
     },
   });
 }
-// La codifica in breve come testo solo: due uguali sono la stessa codifica sulle stesse righe.
-const improntaCodifica = voci => (voci || []).map(v => [...CAMPI.map(k => v[k] || ''), v.righe].join('|')).sort().join('\n');
+// La codifica in breve come testo solo: due uguali sono la stessa codifica sulle stesse righe. Con il dubbio è tutto
+// ciò che si è visto (la funzione confronta le stesse cose).
+const improntaCodifica = voci => (voci || []).map(v => [...CAMPI.map(k => v[k] || ''), v.righe, (v.linee || []).join(',')].join('|')).sort().join('\n');
+const improntaVista = f => `${improntaCodifica(f.codifica)}\n${f.dubbio || ''}`;
 function accoda(passo) {
-  coda.push(passo);
+  coda.push(daFinire(passo));
   svuotaCoda();
+}
+// Una richiesta di scrittura: si firma subito, così alla chiusura della pagina parte senza attese (mandaSubito); un
+// «Riprova», una richiesta cambiata dopo la firma (`rifai`) o rimasta in coda troppo a lungo (la funzione accetta la
+// firma per due minuti) la rifà da capo. `parametri` è una funzione.
+const FIRMA_BUONA_MS = 60000;
+function scrittura(azione, parametri) {
+  const firmata = Date.now();
+  let pronta = null;
+  let usata = false;
+  let cambiata = false;
+  const buona = () => !cambiata && Date.now() - firmata < FIRMA_BUONA_MS;
+  const preparata = prepara(azione, parametri()).then(x => { pronta = x; return x; }).catch(() => null);
+  return {
+    preparata,
+    rifai: () => { cambiata = true; },
+    fai: async () => {
+      if (!usata && buona()) {
+        usata = true;
+        const x = pronta || await preparata;
+        if (x && buona()) return invia(x);
+      }
+      usata = true;
+      return chiama(azione, parametri());
+    },
+    // La pagina si chiude: parte adesso, fuori dalla coda. Se la firma non è ancora pronta (pagina chiusa subito dopo
+    // la scelta) si aspetta solo lei. Torna la promessa della risposta, o null se la richiesta è già partita.
+    subito: () => {
+      if (usata) return null;
+      usata = true;
+      if (buona() && pronta) return invia(pronta, { keepalive: true });
+      return (buona() ? preparata : Promise.resolve(null)).then(x => (x ? invia(x, { keepalive: true }) : chiama(azione, parametri())));
+    },
+  };
 }
 // La scelta in attesa parte (alla scadenza, a una scelta nuova, al blocco, alla chiusura).
 function mandaSospesa() {
@@ -407,23 +506,36 @@ function sospendi(passo, prima, frase) {
   // pagina la manda subito (mandaSubito); prima passano solo i millisecondi della firma.
   if (passo.preparata) passo.preparata.then(() => { s.pronta = true; if (st.sospesa === s) disegna(); });
 }
-// La pagina si chiude o si nasconde: la scelta in attesa parte adesso, con la richiesta già
-// firmata e `keepalive`, così il browser la porta a termine anche a pagina chiusa. Se la pagina è ancora
-// viva (si è solo cambiata finestra) la risposta si ascolta come quelle della coda: un errore si vede.
-function mandaSubito() {
-  const s = st.sospesa;
-  if (!s) return;
-  const { passo } = s;
+// Fuori dalla coda, con la richiesta già firmata e `keepalive`: il browser la porta a termine anche a pagina chiusa. Se
+// la pagina è ancora viva la risposta si ascolta come quelle della coda: un errore si vede.
+function parteOra(passo) {
   const risposta = passo.subito ? passo.subito() : null;
-  if (!risposta) { mandaSospesa(); return; }
-  clearTimeout(s.timer);
-  st.sospesa = null;
+  if (!risposta) return false;
+  if (!passo.finisci) daFinire(passo);
+  passo.partita = true;
   inVolo.add(passo);
   risposta.then(r => [r, null], err => [null, err]).then(([r, err]) => {
     inVolo.delete(passo);
     concludi(passo, r, err);
     rileggiConta(haModuli);
   });
+  return true;
+}
+// La pagina si nasconde o si chiude: la scelta in attesa non aspetta i 6 secondi. Se si nasconde e altre scelte sono
+// ancora in viaggio va in coda dietro di loro, così l'ordine resta. Se si chiude (`pagehide`) parte tutto ciò che
+// resta, nell'ordine: qui l'ordine di arrivo non è garantito, e un'autorizzazione arrivata prima della sua codifica
+// la funzione la rifiuta (la fattura resta da autorizzare).
+function mandaSubito(chiude) {
+  if (chiude) {
+    if (corrente && corrente.attende) parteOra(corrente);
+    for (const p of [...coda]) if (parteOra(p)) coda.splice(coda.indexOf(p), 1);
+  }
+  const s = st.sospesa;
+  if (!s) return;
+  if (!chiude && inAttesa().length) { mandaSospesa(); return; }
+  clearTimeout(s.timer);
+  st.sospesa = null;
+  if (!parteOra(s.passo)) accoda(s.passo);
 }
 function annullaSospesa() {
   const s = st.sospesa;
@@ -438,18 +550,18 @@ function annullaSospesa() {
 }
 if (typeof window !== 'undefined' && !window.__giroFattureSospesa) {
   window.__giroFattureSospesa = true;
-  window.addEventListener('pagehide', () => mandaSubito());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mandaSubito(); });
+  window.addEventListener('pagehide', () => mandaSubito(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mandaSubito(false); });
   // Si cambia pagina nell'app: la scelta parte subito, non allo scadere dei 6 secondi.
   window.addEventListener('hashchange', () => { if (!location.hash.startsWith(ROTTA)) mandaSospesa(); });
 }
 
 // --- Letture -------------------------------------------------------------------------
 async function caricaGiro({ tieniScelta = true } = {}) {
+  // Le scelte ancora in viaggio prima arrivano, poi si legge: se no la lettura le farebbe sparire da video.
+  await finiti();
   const d = await chiama('giro');
-  st.dati = d;
-  // I numeri si contano qui, sulle fatture: la funzione non conta le codificate né separa chi codifica da chi autorizza.
-  d.numeri = contatori(d.fatture);
+  metti(d);
   if (!tieniScelta || !d.fatture.some(f => f.chiave === st.chiave)) {
     const prima = elencoVisibile()[0];
     st.chiave = prima ? prima.chiave : '';
@@ -462,6 +574,10 @@ async function caricaScelte() {
   return st.scelte;
 }
 async function caricaScheda(chiave) {
+  // Una scelta appena data su questa fattura prima arriva al server, poi si legge: la scheda la porta già.
+  if (st.sospesa && suFattura(st.sospesa.passo, chiave)) mandaSospesa();
+  await finiti(chiave);
+  if (chiave !== st.chiave) return null;
   const s = await chiama('scheda', { chiave });
   if (chiave !== st.chiave) return null;
   st.scheda = s;
@@ -532,7 +648,7 @@ export function gruppiDi(fatture) {
   return ORDINE_GRUPPI.map(id => ({ id, ...GRUPPI[id], fatture: fatture.filter(f => gruppoDi(f) === id).sort(perNumero) })).filter(g => g.fatture.length);
 }
 const tuttiInOrdine = () => gruppiDi((st.dati && st.dati.fatture) || []).flatMap(g => g.fatture);
-const daMostrare = f => st.filtro === 'tutte' || f.daFare || f.stato === 'in-attesa' || f.registrazione === 'rifiutata';
+const daMostrare = f => st.filtro === 'tutte' || f.daFare || f.registrazione === 'rifiutata';
 function elencoVisibile() {
   return tuttiInOrdine().filter(daMostrare);
 }
@@ -556,7 +672,6 @@ function vistaGruppo(g) {
   return `<section class="gf-gruppo-elenco" data-gruppo="${e(g.id)}" aria-label="${e(g.nome)}">
     <header class="gf-gruppo-testa"><h3>${e(g.nome)} · ${g.fatture.length}</h3>${puoiInBlocco(g)
     ? `<button type="button" class="btn btn-secondario btn-piccolo gf-blocco-gruppo" data-gruppo="${e(g.id)}" ${st.pannello ? 'disabled' : ''}>${e(paroleBlocco(g))} · ${g.fatture.length}</button>` : ''}</header>
-    ${g.nota ? `<p class="gf-gruppo-nota">${e(g.nota)}</p>` : ''}
     <ul class="gf-elenco">${g.fatture.map(rigaElenco).join('')}</ul></section>`;
 }
 // Le due parti dell'elenco (e le decise, col filtro «tutte»), ognuna col suo totale.
@@ -606,13 +721,13 @@ function testa() {
 }
 
 // I numeri sono un'equazione (Designer, n. 53; la somma deve sempre tornare):
-//   Fatture = Da codificare (anche già decise) + Aspettano il giro + Da autorizzare + Autorizzate (anche dal giro)
-//   + Non autorizzate + Rinviate.
-// Dopo il filo: «di cui in registrazione» (la scelta dell'app che il giro non ha ancora recepito: tutte quelle
-// che aspettano il giro, e parte di Autorizzate, Non autorizzate o Rinviate). Una decisione che il giro ha rifiutato (Rifiutata) torna
+//   Fatture = Da codificare (anche già decise) + Da autorizzare + Autorizzate (anche dal giro) + Non autorizzate
+//   + Rinviate.
+// Dopo il filo: «di cui in registrazione» (la scelta dell'app che il giro non ha ancora recepito: parte di ogni
+// addendo). Una decisione che il giro ha rifiutato (Rifiutata) torna
 // nel gruppo e nell'addendo di prima: la riga porta la pillola «Non registrata», non un numero a parte.
 function equazione(n, cella, op) {
-  return `${cella('Fatture', n.fatture, 'fatture')}${op('=')}${cella('Da codificare', n.daCodificare, 'da-codificare')}${op('+')}${cella('Aspettano il giro', n.inAttesa, 'in-attesa')}${op('+')}${cella('Da autorizzare', n.daAutorizzare, 'da-autorizzare')}${op('+')}${cella('Autorizzate', n.autorizzate, 'autorizzate')}${op('+')}${cella('Non autorizzate', n.nonAutorizzate, 'non-autorizzate')}${op('+')}${cella('Rinviate', n.rinviate, 'rinviate')}
+  return `${cella('Fatture', n.fatture, 'fatture')}${op('=')}${cella('Da codificare', n.daCodificare, 'da-codificare')}${op('+')}${cella('Da autorizzare', n.daAutorizzare, 'da-autorizzare')}${op('+')}${cella('Autorizzate', n.autorizzate, 'autorizzate')}${op('+')}${cella('Non autorizzate', n.nonAutorizzate, 'non-autorizzate')}${op('+')}${cella('Rinviate', n.rinviate, 'rinviate')}
         <span class="gf-filo" aria-hidden="true"></span>${cella('di cui in registrazione', n.inRegistrazione, 'in-registrazione')}`;
 }
 
@@ -739,11 +854,11 @@ function vistaCodificheDate(f) {
   if (!f.codifica.length) return '';
   return `<ul class="gf-codifiche-date">${f.codifica.map(v => `<li><strong>${e(parteCodifica(v))}</strong> <span class="gf-righe-codifica">· ${v.righe} ${v.righe === 1 ? 'riga' : 'righe'}</span></li>`).join('')}</ul>`;
 }
-// Si autorizza solo una codifica che c'è, che si vede, che il giro ha registrato (se è data nell'app) e senza
-// correzioni a video non ancora confermate.
+// Si autorizza solo una codifica che c'è, che si vede e senza correzioni a video non ancora confermate. Se è data
+// nell'app non si aspetta che il giro la registri.
 const autorizzabile = () => {
   const f = st.scheda && st.scheda.fattura;
-  return Boolean(f && st.scheda.autorizza && f.codificata && f.codificaVisibile && !f.aspettaGiro && (f.bloccata || !codificaDaMandare()));
+  return Boolean(f && st.scheda.autorizza && f.codificata && f.codificaVisibile && (f.bloccata || !codificaDaMandare()));
 };
 const confermabile = () => Boolean(st.scheda && !st.scheda.fattura.bloccata && bozzaCompleta() && codificaDaMandare());
 function vistaScheda() {
@@ -754,8 +869,7 @@ function vistaScheda() {
   const aperto = Boolean(st.dati && st.dati.giro && st.dati.giro.aperto);
   const manca = mancanti();
   const soloLettura = f.bloccata;
-  // Finché aspetta il giro la codifica si può ancora correggere: anche lì si dice cosa manca.
-  const siCodifica = f.daFare || f.stato === 'in-attesa';
+  const siCodifica = f.daFare;
   mancaOra = new Set(manca.filter(() => aperto && siCodifica).map(m => `${m.n}:${m.campo}`));
   // La codifica già data, dalle sole righe che la portano. Una riga senza, se ha un importo, dice «manca»;
   // a importo zero (una descrizione, un riferimento) non dice niente.
@@ -776,8 +890,8 @@ function vistaScheda() {
       <td class="gf-num">${e(euro(r.importo))}</td>
     </tr>${st.modo === 'riga' && !soloLettura ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], !aperto)}</td></tr>` : ''}`).join('');
   const intestaRighe = st.modo === 'riga' && !soloLettura ? `<tr class="gf-intesta-codifica"><th colspan="3">${intestazioneCodifica()}</th></tr>` : '';
-  const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(f.stato === 'in-attesa' ? TESTI.aspettaGiro : TESTI.inRegistrazione)}</p>`
-    : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. Ripeti la scelta.</p>`
+  const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(TESTI.inRegistrazione)}</p>`
+    : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. ${e(f.decaduta ? TESTI.decaduta : TESTI.ripeti)}</p>`
       : f.registrazione === 'registrata' ? `<p class="gf-nota-stato tenue" data-registrazione="si">${e(TESTI.registrata)}</p>` : '';
   const decisione = f.decisione ? `<p class="gf-decisa ${classeDi(f.decisione)}" data-decisione="${e(f.decisione)}"><strong>${e(nomeDecisione(f))}</strong>${f.decisaDa ? ` da ${e(f.decisaDa)}` : ''}${f.decisaIl ? ` ${e(oraIt(f.decisaIl))}` : ''}${f.motivo ? ` · ${e(f.motivo)}` : ''}${f.nota ? ` · ${e(f.nota)}` : ''}</p>` : '';
   const autorizza = Boolean(s.autorizza);
@@ -790,7 +904,7 @@ function vistaScheda() {
     ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-salva" title="C" ${confermabile() ? '' : 'disabled'}>${e(TESTI.salva)} <kbd>C</kbd></button>` : '';
   const scelte = !aperto ? '' : conTesto ? `<div class="gf-scelte gf-scelte-testo" id="gf-pannello-testo">
       <label class="gf-etichetta" for="gf-testo">${st.pannello === 'no' ? 'Perché non la autorizzi' : 'Nota per il rinvio'}</label>
-      <textarea id="gf-testo" class="gf-campo-testo" rows="2" maxlength="${st.pannello === 'no' ? 200 : 500}"></textarea>
+      <textarea id="gf-testo" class="gf-campo-testo" rows="2" data-per="${e(`${st.pannello}|${f.chiave}`)}" maxlength="${st.pannello === 'no' ? 200 : 500}"></textarea>
       <span class="gf-scelte-riga gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-testo">${st.pannello === 'no' ? 'Non autorizzare' : 'Rinvia'}</button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-annulla-testo">Annulla</button></span>
     </div>` : `<div class="gf-scelte">${manca.length && siCodifica ? `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>` : ''}<span class="gf-scelte-riga gruppo-pulsanti">
@@ -952,10 +1066,9 @@ function vistaPannello() {
     const n = d.numeri;
     return `<section class="gf-pannello scheda" id="gf-pannello" aria-labelledby="gf-pannello-titolo">
       <h2 id="gf-pannello-titolo">Chiudi il giro</h2>
-      <table class="gf-riepilogo"><thead><tr><th>Società</th><th class="gf-num">Fatture</th><th class="gf-num">Da codificare</th><th class="gf-num">Aspettano il giro</th><th class="gf-num">Da autorizzare</th><th class="gf-num">Autorizzate</th><th class="gf-num">Non autorizzate</th><th class="gf-num">Rinviate</th><th class="gf-num">Da pagare</th></tr></thead>
-      <tbody>${perSocieta(d.fatture).map(s => `<tr data-societa="${e(s.societa)}"><td>${e(s.societa)}</td><td class="gf-num">${s.numeri.fatture}</td><td class="gf-num">${s.numeri.daCodificare}</td><td class="gf-num">${s.numeri.inAttesa}</td><td class="gf-num">${s.numeri.daAutorizzare}</td><td class="gf-num">${s.numeri.autorizzate}</td><td class="gf-num">${s.numeri.nonAutorizzate}</td><td class="gf-num">${s.numeri.rinviate}</td><td class="gf-num">${e(euro(s.daPagare))}</td></tr>`).join('')}</tbody></table>
+      <table class="gf-riepilogo"><thead><tr><th>Società</th><th class="gf-num">Fatture</th><th class="gf-num">Da codificare</th><th class="gf-num">Da autorizzare</th><th class="gf-num">Autorizzate</th><th class="gf-num">Non autorizzate</th><th class="gf-num">Rinviate</th><th class="gf-num">Da pagare</th></tr></thead>
+      <tbody>${perSocieta(d.fatture).map(s => `<tr data-societa="${e(s.societa)}"><td>${e(s.societa)}</td><td class="gf-num">${s.numeri.fatture}</td><td class="gf-num">${s.numeri.daCodificare}</td><td class="gf-num">${s.numeri.daAutorizzare}</td><td class="gf-num">${s.numeri.autorizzate}</td><td class="gf-num">${s.numeri.nonAutorizzate}</td><td class="gf-num">${s.numeri.rinviate}</td><td class="gf-num">${e(euro(s.daPagare))}</td></tr>`).join('')}</tbody></table>
       ${n.daFare ? `<p class="avviso avviso-attenzione">Restano ${[n.daCodificare ? `${n.daCodificare} da codificare` : '', n.daAutorizzare ? `${n.daAutorizzare} da autorizzare` : ''].filter(Boolean).join(' e ')}.</p>` : ''}
-      ${n.inAttesa ? `<p class="gf-chiudi-attesa">${n.inAttesa === 1 ? 'Una aspetta' : `${n.inAttesa} aspettano`} il giro: la codifica è data, l'autorizzazione no.</p>` : ''}
       ${n.inRegistrazione ? `<p class="tenue">${n.inRegistrazione} ancora in registrazione.</p>` : ''}
       <p>Alla chiusura il giro delle Fatture manda la mail alla contabilità; chi ha «Da pagare» riceve la notifica.</p>
       <div class="gf-pannello-barra gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-chiudi">Chiudi il giro</button>
@@ -992,7 +1105,6 @@ export function contatori(fatture) {
     fatture: fatture.length,
     daFare: quante('da-codificare') + quante('da-autorizzare'),
     daCodificare: quante('da-codificare'),
-    inAttesa: quante('in-attesa'),
     daAutorizzare: quante('da-autorizzare'),
     autorizzate: quante('autorizzata'),
     nonAutorizzate: quante('non-autorizzata'),
@@ -1011,11 +1123,10 @@ export function perSocieta(fatture) {
 // Lo stato dopo una scelta appena fatta, come lo darà la funzione (statoFattura): vale finché non risponde.
 export function conScelta(f, { codifica = null, decisione = null, motivo = '', nota = '' }) {
   const dopo = { ...f, registrazione: 'in-registrazione' };
-  if (codifica) Object.assign(dopo, { codificata: true, codificaVisibile: true, aspettaGiro: true, propostaCompleta: false, codifica, dubbio: '' });
+  if (codifica) Object.assign(dopo, { codificata: true, codificaVisibile: true, aspettaGiro: true, propostaCompleta: false, codifica, dubbio: '', decaduta: false });
   if (decisione) Object.assign(dopo, { decisione, motivo: decisione === 'NonAutorizzata' ? motivo : '', nota: decisione === 'Rinviata' ? nota : '' });
   dopo.stato = dopo.decisione === 'Rinviata' ? 'rinviata' : !dopo.codificata ? 'da-codificare'
-    : !dopo.decisione ? (dopo.aspettaGiro ? 'in-attesa' : 'da-autorizzare')
-      : dopo.decisione === 'NonAutorizzata' ? 'non-autorizzata' : 'autorizzata';
+    : !dopo.decisione ? 'da-autorizzare' : dopo.decisione === 'NonAutorizzata' ? 'non-autorizzata' : 'autorizzata';
   dopo.daFare = dopo.stato === 'da-codificare' || dopo.stato === 'da-autorizzare';
   return dopo;
 }
@@ -1028,16 +1139,19 @@ function rinumera(fatture) {
   if (st.dati.giro) aggiornaDaFare(st.dati.giro.id, numeroBarra(st.dati.numeri, st.dati.autorizza));
 }
 // La fattura dopo, scelta PRIMA di segnare la decisione (la fattura cambia gruppo): la prossima nello
-// stesso stato, se no la prima rimasta in quello stato, se no la prima che resta da fare (mai una che aspetta
-// il giro). `escluse`: quelle appena confermate in blocco.
+// stesso stato, se no la prima rimasta in quello stato, se no la prima che resta da fare. `escluse`: quelle appena confermate in blocco.
 function prossima(chiave, escluse = new Set([chiave])) {
   const lista = elencoVisibile();
   const i = lista.findIndex(f => f.chiave === chiave);
   const stato = (lista[i] || {}).stato;
-  const buona = f => !escluse.has(f.chiave) && f.stato !== 'in-attesa';
+  const buona = f => !escluse.has(f.chiave);
   const dopo = lista.slice(i + 1).find(f => buona(f) && f.stato === stato) || lista.find(f => buona(f) && f.stato === stato) || lista.find(buona);
   return dopo ? dopo.chiave : '';
 }
+
+// I rifiuti che dicono che a video c'è uno stato vecchio: si rilegge il giro. I primi sono di una scelta, gli altri di
+// una fattura saltata nel blocco.
+const DA_RILEGGERE = ['codifica_cambiata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
 
 // Una scelta sulla fattura aperta: la codifica (senza `decisione`) o la decisione, mai insieme
 // («Due conferme separate», Francesco, 22/12/2026).
@@ -1049,7 +1163,10 @@ function decidi(decisione = null, testoLibero = '') {
   if (decisione === 'Autorizzata' && !autorizzabile()) return;
   if (!decisione && !confermabile()) return;
   let prima = { ...fattura(f.chiave) };
-  const inBreve = codifica && unisci(codifica.map(({ numeroLinea, ...c }) => ({ ...c, righe: numeroLinea === 0 ? prima.righe : 1 })));
+  const inBreve = codifica && unisci(codifica.map(({ numeroLinea, ...c }) => {
+    const linee = numeroLinea === 0 ? s.righe.map(r => r.numeroLinea) : [numeroLinea];
+    return { ...c, righe: linee.length, linee };
+  }));
   // Si scrive solo ciò che si è visto: chi autorizza, o conferma la proposta com'è, manda la codifica che ha davanti;
   // se il giro intanto l'ha cambiata la funzione rifiuta (`codifica_cambiata`).
   const conVista = decisione === 'Autorizzata' || (codifica && !f.codificata && improntaCodifica(inBreve) === improntaCodifica(f.codifica));
@@ -1057,7 +1174,7 @@ function decidi(decisione = null, testoLibero = '') {
     idEvento: nuovoId(), chiave: f.chiave,
     ...(codifica ? { codifica } : {}),
     ...(decisione ? { decisione } : {}),
-    ...(conVista ? { vista: f.codifica } : {}),
+    ...(conVista ? { vista: f.codifica, dubbio: f.dubbio } : {}),
     ...(decisione === 'NonAutorizzata' ? { motivo: testoLibero } : {}),
     ...(decisione === 'Rinviata' ? { nota: testoLibero } : {}),
   };
@@ -1067,35 +1184,17 @@ function decidi(decisione = null, testoLibero = '') {
   segna();
   st.pannello = '';
   const cosa = `${prima.fornitore} ${prima.numero}`;
-  // La richiesta si firma subito (vedi mandaSubito); un «Riprova» la rifà da capo.
-  let pronta = null;
-  let usata = false;
-  const preparata = prepara('decidi', parametri).then(x => { pronta = x; return x; }).catch(() => null);
   const passo = {
+    ...scrittura('decidi', () => parametri),
     cosa,
     chiave: f.chiave,
-    fai: async () => {
-      if (!usata) {
-        usata = true;
-        const x = pronta || await preparata;
-        if (x) return invia(x);
-      }
-      return chiama('decidi', parametri);
-    },
-    // La pagina si chiude: se la richiesta firmata è pronta parte adesso, fuori dalla coda.
-    preparata,
-    // Se la firma non è ancora pronta (pagina chiusa subito dopo la scelta) si aspetta solo lei. Torna la
-    // promessa della risposta, o null se la richiesta è già partita.
-    subito: () => {
-      if (usata) return null;
-      usata = true;
-      if (pronta) return invia(pronta, { keepalive: true });
-      return preparata.then(x => (x ? invia(x, { keepalive: true }) : chiama('decidi', parametri)));
-    },
-    // Dopo una rilettura del giro la scelta non ancora arrivata si rimette sopra i dati nuovi.
+    chiavi: [f.chiave],
+    tipo: decisione === 'Autorizzata' ? 'autorizza' : codifica ? 'codifica' : '',
+    togli: () => { passo.chiavi = []; },
+    // La scelta non ancora arrivata si rimette sopra i dati nuovi.
     riapplica: () => { const x = fattura(f.chiave); if (!x) return null; prima = { ...x }; segna(); return prima; },
-    dopo: r => { sostituisci(r.fattura); if (st.chiave === f.chiave) caricaScheda(f.chiave).then(() => disegna()).catch(() => {}); },
-    annulla: err => { sostituisci(prima); if (err && err.caso === 'codifica_cambiata') rileggi(); },
+    dopo: r => { sostituisci(r.fattura); if (st.chiave === f.chiave && st.scheda) caricaScheda(f.chiave).then(() => disegna()).catch(() => {}); },
+    annulla: err => { sostituisci(prima); if (err && DA_RILEGGERE.includes(err.caso)) rileggi(); },
     // Un rifiuto sulla terna per una codifica con la sola fase (UFF, Acquisto terreno, Extra,
     // Marketing) non manda a controllare attività e lavorazione: frase generale (servizio.js).
     traduci: err => (err && err.caso === 'codifica_non_valida' && (codifica || []).some(x => speseGenerali(x) || faseSenzaAttivita(x))
@@ -1111,7 +1210,7 @@ function unisci(voci) {
   const out = [];
   for (const v of voci) {
     const u = out.find(x => CAMPI.every(k => x[k] === v[k]));
-    if (u) u.righe += v.righe; else out.push({ ...v });
+    if (u) { u.righe += v.righe; u.linee = [...u.linee, ...v.linee].sort((a, b) => a - b); } else out.push({ ...v });
   }
   return out;
 }
@@ -1122,35 +1221,46 @@ function confermaBlocco() {
   if (!chiavi.length || !g || !g.cosa) return;
   const { cosa } = g;
   // La codifica mostrata nel pannello, fattura per fattura: la funzione scrive solo se è ancora quella.
-  const viste = new Map(chiavi.map(k => [k, fattura(k).codifica]));
+  const viste = new Map(chiavi.map(k => [k, (({ codifica, dubbio }) => ({ codifica, dubbio }))(fattura(k))]));
   st.accese = new Set();
   mandaSospesa();
   st.pannello = '';
   const prima = new Map(chiavi.map(k => [k, { ...fattura(k) }]));
   const dopo = st.chiave && prima.has(st.chiave) ? prossima(st.chiave, new Set(chiavi)) : null;
-  const segna = k => sostituisci(conScelta(prima.get(k), cosa === 'codifica' ? { codifica: viste.get(k) } : { decisione: 'Autorizzata' }));
+  const segna = k => sostituisci(conScelta(prima.get(k), cosa === 'codifica' ? { codifica: viste.get(k).codifica } : { decisione: 'Autorizzata' }));
   for (const k of chiavi) segna(k);
   for (let i = 0; i < chiavi.length; i += BLOCCO_MAX) {
-    const parte = chiavi.slice(i, i + BLOCCO_MAX);
     const idEvento = nuovoId();
-    accoda({
-      cosa: cosa === 'codifica' ? `Conferma di ${parte.length} ${parte.length === 1 ? 'codifica' : 'codifiche'}` : `Autorizzazione di ${parte.length} ${parte.length === 1 ? 'fattura' : 'fatture'}`,
-      fai: () => chiama('blocco', { idEvento, cosa, fatture: parte.map(k => ({ chiave: k, codifica: viste.get(k) })) }),
+    const passo = {
+      chiavi: chiavi.slice(i, i + BLOCCO_MAX),
+      tipo: cosa,
+      get cosa() {
+        const n = passo.chiavi.length;
+        return cosa === 'codifica' ? `Conferma di ${n} ${n === 1 ? 'codifica' : 'codifiche'}` : `Autorizzazione di ${n} ${n === 1 ? 'fattura' : 'fatture'}`;
+      },
+      togli: via => { passo.chiavi = passo.chiavi.filter(k => !via.includes(k)); passo.rifai(); },
       dopo: r => {
         const saltate = r.saltate || [];
         for (const x of saltate) { const p = prima.get(x.chiave); if (p) sostituisci(p); }
-        const cambiate = saltate.filter(x => x.motivo === 'codifica_cambiata').length;
-        const altre = saltate.length - cambiate;
+        if (cosa === 'codifica' && saltate.length) fermaAutorizzazioni(saltate.map(x => x.chiave));
+        const quali = motivo => saltate.filter(x => x.motivo === motivo).map(x => x.chiave);
+        const cambiate = quali('codifica_cambiata').length;
+        const rifiutate = quali('codifica_rifiutata').length;
+        const fase = quali('fase_non_valida');
+        const altre = saltate.length - cambiate - rifiutate - fase.length;
         const rimaste = n => `${n} ${n === 1 ? 'fattura è rimasta com\'era' : 'fatture sono rimaste com\'erano'}`;
         if (cambiate) {
           st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_cambiata' }, frase: `${rimaste(cambiate)}: la codifica è cambiata con l'ultimo giro. ${cambiate === 1 ? 'Guardala' : 'Guardale'} e conferma di nuovo.` });
-          rileggi();
         }
-        if (altre) st.avvisi.push({ id: nuovoId(), err: { caso: 'blocco_saltate' }, frase: `${rimaste(altre)}: ${cosa === 'codifica' ? 'proposta incompleta o già codificata' : 'codifica che non si vede o che il giro non ha registrato, o già decisa'}.` });
+        if (rifiutate) st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_rifiutata' }, frase: `${rimaste(rifiutate)}: il giro ha rifiutato la codifica. ${rifiutate === 1 ? 'Codificala' : 'Codificale'} di nuovo.` });
+        if (fase.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'fase_non_valida' }, frase: `${rimaste(fase.length)}: la fase proposta non è accettata per la commessa (${elencoNomi(fase)}).` });
+        if (altre) st.avvisi.push({ id: nuovoId(), err: { caso: 'blocco_saltate' }, frase: `${rimaste(altre)}: ${cosa === 'codifica' ? 'proposta incompleta o già codificata' : 'senza una codifica che si vede, o già decisa'}.` });
+        if (saltate.some(x => DA_RILEGGERE.includes(x.motivo))) rileggi();
       },
-      riapplica: () => { for (const k of parte) { const x = fattura(k); if (x) { prima.set(k, { ...x }); segna(k); } } },
-      annulla: () => { for (const k of parte) sostituisci(prima.get(k)); },
-    });
+      riapplica: (quali = passo.chiavi) => { for (const k of quali) { const x = fattura(k); if (x) { prima.set(k, { ...x }); segna(k); } } },
+      annulla: () => { for (const k of passo.chiavi) sostituisci(prima.get(k)); },
+    };
+    accoda(Object.assign(passo, scrittura('blocco', () => ({ idEvento, cosa, fatture: passo.chiavi.map(k => ({ chiave: k, ...viste.get(k) })) }))));
   }
   if (dopo !== null) apri(dopo, false);
   disegna();
@@ -1204,6 +1314,9 @@ function disegna() {
   if (!elPagina || !elPagina.isConnected) return;
   const attivo = document.activeElement;
   const fuoco = attivo && elPagina.contains(attivo) ? (attivo.id || (attivo.dataset && attivo.dataset.campo ? `${attivo.closest('[data-linea]').dataset.linea}:${attivo.dataset.campo}` : '')) : '';
+  // Il motivo o la nota che si sta scrivendo: un ridisegno (una scelta che parte, una risposta) non lo tocca.
+  const t0 = elPagina.querySelector('#gf-testo');
+  const scritto = t0 && { per: t0.dataset.per, valore: t0.value, da: t0.selectionStart, a: t0.selectionEnd };
   const lista = elencoVisibile();
   const pdf = elPagina.querySelector('[data-colonna="pdf"]');
   const cornice = pdf && pdf.querySelector('iframe');
@@ -1234,6 +1347,7 @@ function disegna() {
   const scelta = elPagina.querySelector('.gf-riga.gf-scelta');
   if (scelta && scelta.scrollIntoView) scelta.scrollIntoView({ block: 'nearest' });
   const testo = elPagina.querySelector('#gf-testo');
+  if (testo && scritto && scritto.per === testo.dataset.per) { testo.value = scritto.valore; testo.setSelectionRange(scritto.da, scritto.a); }
   if (testo && !fuoco) testo.focus();
 }
 
@@ -1278,7 +1392,8 @@ function legaEventi(el) {
       const id = t.closest('[data-avviso]').dataset.avviso;
       const a = st.avvisi.find(x => x.id === id);
       st.avvisi = st.avvisi.filter(x => x.id !== id);
-      if (a && a.riprova) accoda(a.riprova);
+      // La scelta torna a video mentre riparte: se passa, la fattura è già dove deve stare.
+      if (a && a.riprova) { if (a.riprova.riapplica) a.riprova.riapplica(); accoda(a.riprova); }
       disegna();
       return;
     }
@@ -1421,7 +1536,7 @@ function vistaTelefono(el, ancora) {
     el.innerHTML = `<div class="gf-telefono">
       <p class="gf-info tenue">${g ? `${g.tipo === 'Straordinario' ? 'Giro straordinario' : 'Giro settimanale'} aperto ${e(oraIt(g.apertoIl))}${g.aperto ? '' : ` · chiuso ${e(oraIt(g.chiusoIl))}`}` : e(TESTI.senzaGiro)}</p>
       <div class="gf-tel-numeri" role="group" aria-label="Numeri del giro">
-        ${cella('Fatture', n.fatture, 'fatture')}${cella('Da codificare', n.daCodificare, 'da-codificare')}${cella('Aspettano il giro', n.inAttesa, 'in-attesa')}${cella('Da autorizzare', n.daAutorizzare, 'da-autorizzare')}${cella('Autorizzate', n.autorizzate, 'autorizzate')}${cella('Non autorizzate', n.nonAutorizzate, 'non-autorizzate')}${cella('Rinviate', n.rinviate, 'rinviate')}
+        ${cella('Fatture', n.fatture, 'fatture')}${cella('Da codificare', n.daCodificare, 'da-codificare')}${cella('Da autorizzare', n.daAutorizzare, 'da-autorizzare')}${cella('Autorizzate', n.autorizzate, 'autorizzate')}${cella('Non autorizzate', n.nonAutorizzate, 'non-autorizzate')}${cella('Rinviate', n.rinviate, 'rinviate')}
       </div>
       <p class="gf-tel-registrazione tenue" id="gf-tel-in-registrazione">di cui in registrazione ${n.inRegistrazione}</p>
       <p class="gf-tel-frase">${e(TESTI.daTelefono)}</p>

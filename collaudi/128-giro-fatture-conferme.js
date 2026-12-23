@@ -8,6 +8,7 @@
 //   1  caselle: C sulla 102/2026, poi «Pronte da autorizzare», due caselle spente su 14; dopo i 6 secondi la pagina si
 //      ridisegna e restano 12, «Autorizza 12 fatture» e la casella «tutte» a metà; confermando, 12 autorizzate e le
 //      due escluse no. Con «Annulla» a riquadro aperto la 102/2026 rientra nella «Codifica proposta» SPENTA;
+//      (Dal 23/12/2026 la 102/2026 entra subito fra le pronte: 15 caselle, spente due 13, autorizzate 13.)
 //   2  frase: 25 accese, 4 automatiche: «Confermi solo la codifica: 21 restano da autorizzare, 4 le ha già
 //      autorizzate il giro.»; segue le caselle, col singolare; tutte automatiche: senza la prima parte; nessuna
 //      automatica: la frase di prima. Sulla riga delle 4 «già autorizzata dal giro» in app-testo-2;
@@ -85,17 +86,17 @@ module.exports = {
       await gruppo('pronte');
       const escluse = (await accese()).slice(2, 4);
       for (const k of escluse) await casella(k);
-      registro.controlla('spente due caselle su 14: «Autorizza 12 fatture»', (await accese()).length === 12 && await testo('#gf-conferma-blocco') === 'Autorizza 12 fatture', await testo('#gf-conferma-blocco'));
+      registro.controlla('spente due caselle su 15, compresa la 102/2026 appena codificata: «Autorizza 13 fatture»', (await accese()).length === 13 && (await accese()).includes(k102) && await testo('#gf-conferma-blocco') === 'Autorizza 13 fatture', await testo('#gf-conferma-blocco'));
       await finoA(() => eventi(k102).length > 0);
       await attesa(1500);
       const dopo = await accese();
       const tutte = await p.$eval('.gf-tutto-blocco', x => ({ acceso: x.checked, meta: x.indeterminate })).catch(() => null);
-      registro.controlla('partita la 102/2026 e arrivata la risposta, le caselle spente restano spente', eventi(k102).length === 3 && dopo.length === 12 && !dopo.some(k => escluse.includes(k)), `${dopo.length} accese, eventi della 102: ${eventi(k102).length}`);
-      registro.controlla('anche il pulsante e la casella «tutte» (a metà)', await testo('#gf-conferma-blocco') === 'Autorizza 12 fatture' && tutte && !tutte.acceso && tutte.meta, `${await testo('#gf-conferma-blocco')} ${JSON.stringify(tutte)}`);
+      registro.controlla('partita la 102/2026 e arrivata la risposta, le caselle spente restano spente', eventi(k102).length === 3 && dopo.length === 13 && !dopo.some(k => escluse.includes(k)), `${dopo.length} accese, eventi della 102: ${eventi(k102).length}`);
+      registro.controlla('anche il pulsante e la casella «tutte» (a metà)', await testo('#gf-conferma-blocco') === 'Autorizza 13 fatture' && tutte && !tutte.acceso && tutte.meta, `${await testo('#gf-conferma-blocco')} ${JSON.stringify(tutte)}`);
       await p.click('#gf-conferma-blocco');
       const autorizzate = () => eventi().filter(x => x.Tipo === 'Autorizzazione');
       await finoA(() => autorizzate().length > 0);
-      registro.controlla('confermato: 12 autorizzate, le due escluse no', autorizzate().length === 12 && !autorizzate().some(x => escluse.includes(x.Chiave)), `${autorizzate().length}, escluse autorizzate ${autorizzate().filter(x => escluse.includes(x.Chiave)).length}`);
+      registro.controlla('confermato: 13 autorizzate, le due escluse no', autorizzate().length === 13 && !autorizzate().some(x => escluse.includes(x.Chiave)), `${autorizzate().length}, escluse autorizzate ${autorizzate().filter(x => escluse.includes(x.Chiave)).length}`);
       // Riaprendo si riparte dalle caselle del gruppo.
       await gruppo('pronte');
       registro.controlla('riaperto il riquadro la scelta riparte: le due rimaste sono accese', (await accese()).length === 2);
@@ -154,7 +155,7 @@ module.exports = {
       registro.controlla('scritta solo la 108/2026', eventi(k107).length === 0 && eventi(k108).length > 0, `107: ${eventi(k107).map(x => x.Commessa).join(',') || 'niente'} · 108: ${eventi(k108).length}`);
       await finoA(async () => /CED/.test(await rigaDi('107/2026')), 20);
       registro.controlla('i dati si rileggono: la 107/2026 mostra la codifica nuova ed è ancora da codificare', /Da codificare.*CED/.test(await rigaDi('107/2026')), await rigaDi('107/2026'));
-      registro.controlla('la 108/2026 aspetta il giro anche dopo la rilettura', /Aspetta il giro/.test(await rigaDi('108/2026')), await rigaDi('108/2026'));
+      registro.controlla('la 108/2026 resta da autorizzare anche dopo la rilettura', /Da autorizzare/.test(await rigaDi('108/2026')), await rigaDi('108/2026'));
       await apri('101/2026');
       cambia(k101, 'CED');
       await p.keyboard.press('a');
@@ -195,7 +196,7 @@ module.exports = {
       await finestra('hidden');
       await finoA(() => eventi(k105).length > 0, 12);
       await finestra('visible');
-      registro.controlla('con la rete su parte subito e nessun avviso', eventi(k105).length === 6 && await p.$('.gf-avviso') === null && /Aspetta il giro/.test(await rigaDi('105/2026')), `${eventi(k105).length}`);
+      registro.controlla('con la rete su parte subito e nessun avviso', eventi(k105).length === 6 && await p.$('.gf-avviso') === null && /Da autorizzare/.test(await rigaDi('105/2026')), `${eventi(k105).length}`);
     });
 
     registro.titolo('5 Un tasto tenuto premuto vale una volta');

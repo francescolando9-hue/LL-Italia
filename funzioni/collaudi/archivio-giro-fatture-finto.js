@@ -14,7 +14,7 @@
 //   - i controlli di fatture.ScriviDecisione, ripetuti qui, con gli stessi numeri: id non valido
 //     52001, giro chiuso 52003, fattura fuori coda 52004, riga che non c'è 52005, commessa non
 //     scelta 52006, terna non in uso 52007, UFF 52008, le tre fasi di cantiere senza attività
-//     52009, fase generale su un cantiere 52010 (lo schema in esercizio su LLItaliaDati dal
+//     52009, fase generale su un cantiere 52010, fase non ammessa per la commessa 52013 (lo schema in esercizio su LLItaliaDati dal
 //     18/12/2026 16:1x); la forma (CK_DecisioniApp_Forma) 547; un IdEvento
 //     già scritto non si riscrive;
 //   - fatture.ScriviRichiesta: giro da chiudere già chiuso 52012;
@@ -226,8 +226,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // delle 16:17): UFF con una fase di ambito generale, senza attività; Acquisto terreno, Extra e
 // Marketing con la sola fase; le fasi generali sui cantieri rifiutate (52010). L'interruttore di
 // prima (`uffSenzaLavorazione`, per lo schema di prima della correzione) non c'è più.
+// `fasiNonAmmesse`: coppie «commessa|fase» che la procedura rifiuta con 52013 (tabella delle fasi per tipo di
+// commessa) e che la vista fatture.VistaFasiAmmesse non porta. Senza, tutte le fasi di cantiere sono ammesse.
 // `soloRegistro`: righe di «Da pagare» autorizzate nel registro delle Fatture e mai passate da una coda.
-export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, soloRegistro = [] } = {}) {
+export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, soloRegistro = [], fasiNonAmmesse = [] } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
   const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
   const parRichiesta = parametriDellaProcedura('fatture.ScriviRichiesta');
@@ -277,6 +279,8 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         if (r.Lavorazione !== null && !codiciLavorazioni.has(r.Lavorazione)) throw erroreSql(52007, 'ScriviDecisione: la lavorazione non e\' in uso nel master');
       } else if (SCELTE_FINTE.fasiGenerali.includes(r.Fase)) {
         throw erroreSql(52010, 'ScriviDecisione: le fasi generali vanno solo su UFF, non su un cantiere');
+      } else if (fasiNonAmmesse.includes(`${r.Commessa}|${r.Fase}`)) {
+        throw erroreSql(52013, 'ScriviDecisione: fase non ammessa su questo tipo di commessa');
       } else if (SOLO_FASE.includes(r.Fase)) {
         if (r.Attivita !== null || r.Lavorazione !== null) throw erroreSql(52009, 'ScriviDecisione: Acquisto terreno, Extra e Marketing vanno con la sola fase');
       } else if (r.Lavorazione === null || !terne.has(`${r.Fase}|${r.Attivita}|${r.Lavorazione}`)) {
@@ -300,9 +304,10 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       for (const r of [...righeGiro].sort((a, b) => a.Chiave.localeCompare(b.Chiave) || a.NumeroLinea - b.NumeroLinea)) {
         const campi = ['Chiave', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'FonteProposta'];
         const k = campi.map(c => r[c]).join('|');
-        if (!voci.has(k)) voci.set(k, { ...Object.fromEntries(campi.map(c => [c, r[c]])), Righe: 0, Rosse: 0, Gialle: 0, Dubbio: null });
+        if (!voci.has(k)) voci.set(k, { ...Object.fromEntries(campi.map(c => [c, r[c]])), Righe: 0, Linee: '', Rosse: 0, Gialle: 0, Dubbio: null });
         const v = voci.get(k);
         v.Righe += 1;
+        v.Linee += `${v.Linee ? ',' : ''}${r.NumeroLinea}`;
         if (r.Colore === 'rosso') v.Rosse += 1;
         if (r.Colore === 'giallo') v.Gialle += 1;
         if (/^dubbio:/.test(r.Motivo || '') && (v.Dubbio === null || r.Motivo > v.Dubbio)) v.Dubbio = r.Motivo;
@@ -322,7 +327,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     async scelte() {
       prova('scelte');
       stato.letture += 1;
-      return copia(SCELTE_FINTE);
+      const fasiAmmesse = SCELTE_FINTE.commesse.filter(c => c !== 'UFF').flatMap(commessa => SCELTE_FINTE.fasi
+        .filter(fase => !SCELTE_FINTE.fasiGenerali.includes(fase) && !fasiNonAmmesse.includes(`${commessa}|${fase}`)).map(fase => ({ commessa, fase })));
+      return copia({ ...SCELTE_FINTE, fasiAmmesse });
     },
     // Come il blocco di EXEC dell'archivio vero: tutto o niente.
     async scriviDecisioni(eventi) {

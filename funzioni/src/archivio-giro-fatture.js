@@ -36,6 +36,7 @@ export const VISTE = {
   RichiesteGiro: 'fatture.VistaRichieste',
   DaPagare: 'fatture.VistaDaPagare',
   Commesse: VISTA_COMMESSE,
+  FasiAmmesse: 'fatture.VistaFasiAmmesse',
 };
 export const PROCEDURE = { DecisioniApp: 'fatture.ScriviDecisione', RichiesteGiro: 'fatture.ScriviRichiesta' };
 
@@ -53,13 +54,14 @@ export const COLONNE = {
   DaPagare: ['Chiave', 'Societa', 'Fornitore', 'Numero', 'DataFattura', 'Scadenza', 'Totale', 'Protocollo',
     'RegistrataMatrix', 'CopiaLeggibile', 'AutorizzataIl', 'IdGiro', 'Commesse'],
   Commesse: ['Codice', 'SceltaInCodifica'],
+  FasiAmmesse: ['Commessa', 'Fase'],
 };
 export const COLONNE_DA_PAGARE = COLONNE.DaPagare;
 // La codifica (proposta o già decisa) di ogni fattura in breve, dalle righe del giro: una voce per
-// ogni codifica diversa, con quante righe la portano, quante rosse e gialle, e il dubbio del giro
+// ogni codifica diversa, con quante righe la portano e quali (`Linee`, «1,2,5»), quante rosse e gialle, e il dubbio del giro
 // (il testo «dubbio: …» che il giro mette in testa a Motivo). Dalla 0.73.0: l'elenco e il blocco
 // mostrano la codifica senza aprire la fattura (Francesco, 22/12/2026).
-export const COLONNE_SINTESI = ['Chiave', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'FonteProposta', 'Righe', 'Rosse', 'Gialle', 'Dubbio'];
+export const COLONNE_SINTESI = ['Chiave', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'FonteProposta', 'Righe', 'Linee', 'Rosse', 'Gialle', 'Dubbio'];
 // I parametri delle due procedure, cioè quello che l'app scrive (il collaudo li confronta
 // con la firma delle procedure nel file SQL).
 export const SCRITTE = {
@@ -148,7 +150,7 @@ export function creaArchivioGiroFatture({ interroga }) {
       // Solo lettura, sulla stessa vista; quale vale lo dice src/giro-fatture.js (eventiDelGiro).
       `SELECT N'precedente' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM ${VISTE.DecisioniApp} WHERE IdGiro <> @G AND Tipo = N'Autorizzazione' AND Recepimento = N'Registrata' AND Chiave IN (SELECT Chiave FROM ${VISTE.CodaGiro} WHERE IdGiro = @G) ORDER BY Quando, IdEvento;`,
       `SELECT TOP ${RICHIESTE_RECENTI} N'richiesta' AS Insieme, ${elenco(COLONNE.RichiesteGiro)} FROM ${VISTE.RichiesteGiro} ORDER BY Quando DESC;`,
-      `SELECT N'sintesi' AS Insieme, Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta, COUNT(*) AS Righe, SUM(CASE WHEN Colore = N'rosso' THEN 1 ELSE 0 END) AS Rosse, SUM(CASE WHEN Colore = N'giallo' THEN 1 ELSE 0 END) AS Gialle, MAX(CASE WHEN Motivo LIKE N'dubbio:%' THEN Motivo END) AS Dubbio FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta ORDER BY Chiave, MIN(NumeroLinea);`,
+      `SELECT N'sintesi' AS Insieme, Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta, COUNT(*) AS Righe, STRING_AGG(CONVERT(nvarchar(max), NumeroLinea), N',') WITHIN GROUP (ORDER BY NumeroLinea) AS Linee, SUM(CASE WHEN Colore = N'rosso' THEN 1 ELSE 0 END) AS Rosse, SUM(CASE WHEN Colore = N'giallo' THEN 1 ELSE 0 END) AS Gialle, MAX(CASE WHEN Motivo LIKE N'dubbio:%' THEN Motivo END) AS Dubbio FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta ORDER BY Chiave, MIN(NumeroLinea);`,
       ...(conRighe ? [`SELECT N'riga' AS Insieme, ${elenco(COLONNE.RigheGiro)} FROM ${VISTE.RigheGiro} WHERE IdGiro = @G${chiave ? ' AND Chiave = @Chiave' : ''} ORDER BY Chiave, NumeroLinea;`] : []),
     ].join('\n');
     const parametri = { IdGiro: { tipo: 'Int', valore: idGiro === null ? null : Number(idGiro) }, ...(chiave ? { Chiave: String(chiave) } : {}) };
@@ -164,7 +166,8 @@ export function creaArchivioGiroFatture({ interroga }) {
 
   // Le scelte di fase, attività e lavorazione dallo schema `codifica` (ruolo codifica_lettura), e
   // le commesse che si scelgono in codifica (VISTA_COMMESSE, SceltaInCodifica = 1: un «altro
-  // nome» come SNZ non si sceglie, si sceglie il codice principale).
+  // nome» come SNZ non si sceglie, si sceglie il codice principale). Le fasi ammesse per commessa
+  // (52013 della procedura) solo se la vista c'è: se manca, `fasiAmmesse` è vuoto e decide la procedura.
   async function scelte() {
     const testo = [
       'SET NOCOUNT ON;',
@@ -172,10 +175,11 @@ export function creaArchivioGiroFatture({ interroga }) {
       "SELECT N'attivita' AS Insieme, Fase, Nome AS Attivita, Ordine FROM codifica.Attivita WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Ordine;",
       "SELECT N'lavorazione' AS Insieme, Fase, Attivita, Codice, Nome, UM FROM codifica.VistaLavorazioni WHERE InUso = 1 AND NelMaster = 1 ORDER BY Fase, Attivita, Codice;",
       `SELECT N'commessa' AS Insieme, ${elenco(COLONNE.Commesse)} FROM ${VISTA_COMMESSE} WHERE SceltaInCodifica = 1 ORDER BY Codice;`,
+      `IF OBJECT_ID(N'${VISTE.FasiAmmesse}') IS NOT NULL SELECT N'ammessa' AS Insieme, ${elenco(COLONNE.FasiAmmesse)} FROM ${VISTE.FasiAmmesse};`,
     ].join('\n');
     const { righe } = await esegui(testo, {});
     const d = dividi(righe, {
-      fase: ['Fase', 'Ordine', 'Ambito'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'], commessa: COLONNE.Commesse,
+      fase: ['Fase', 'Ordine', 'Ambito'], attivita: ['Fase', 'Attivita', 'Ordine'], lavorazione: ['Fase', 'Attivita', 'Codice', 'Nome', 'UM'], commessa: COLONNE.Commesse, ammessa: COLONNE.FasiAmmesse,
     });
     return {
       fasi: d.fase.map(r => r.Fase),
@@ -184,6 +188,7 @@ export function creaArchivioGiroFatture({ interroga }) {
       attivita: d.attivita.map(r => ({ fase: r.Fase, nome: r.Attivita })),
       lavorazioni: d.lavorazione.map(r => ({ fase: r.Fase, attivita: r.Attivita, codice: String(r.Codice || '').trim(), nome: r.Nome, um: r.UM || '' })),
       commesse: d.commessa.filter(r => r.SceltaInCodifica).map(r => String(r.Codice || '').trim()).filter(Boolean),
+      fasiAmmesse: d.ammessa.map(r => ({ commessa: String(r.Commessa || '').trim(), fase: r.Fase })),
     };
   }
 
