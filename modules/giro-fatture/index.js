@@ -421,7 +421,9 @@ function segnaRimaste({ invio, tipo, nomi }, nuove, ferme) {
     if (passo) r.passi.push(passo);
   }
   a.righe.sort((x, y) => postoMotivo(x) - postoMotivo(y));
-  a.ferme = [...new Set([...a.ferme, ...ferme])];
+  // Già autorizzata: non c'è niente da ridare, e la sua riga dice già che cosa fare (Designer, 23/12/2026 12:14).
+  const giaAutorizzate = a.righe.filter(r => r.err.caso === 'codifica_autorizzata').flatMap(r => r.chiavi);
+  a.ferme = [...new Set([...a.ferme, ...ferme])].filter(k => !giaAutorizzate.includes(k));
   a.salvate = a.salvate.filter(k => !a.ferme.includes(k));
 }
 // Una scelta su queste fatture è arrivata, dalla scheda o da un blocco: il loro errore di prima non vale più (n. 56). Se è una
@@ -443,7 +445,7 @@ function arrivate(chiavi, decisione) {
   });
 }
 // Qui la codifica non va rifatta (già autorizzata, già data, giro chiuso, fattura uscita dal giro): «va ridata dopo la codifica» sarebbe falso, e
-// l'autorizzazione ferma si dice a parte.
+// l'autorizzazione ferma si dice a parte; se è già autorizzata non si dice.
 const SENZA_CODA = ['codifica_autorizzata', 'codifica_bloccata', 'giro_chiuso', 'fattura_non_trovata'];
 const testoAvviso = a => `${a.frase || fraseDi(a.err)}${a.coda ? ` ${a.coda}` : ''}`;
 // La fine di un invio, dalla coda o da mandaSubito: riuscito si aggiorna; fallito la fattura torna com'era e
@@ -468,7 +470,7 @@ function concludi(passo, r, errore) {
     // Un blocco caduto tutto sta nel riquadro del suo invio, con le fatture che portava.
     if (passo.invio) segnaRimaste(passo, [{ err, chiavi: [...passo.chiavi], passo: DA_RIPROVARE.includes(err.caso) ? passo : null }], ferme);
     else st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: passo.cosa, chiave: passo.chiave || '', sulComando: aperta, coda: unito ? TESTI.autorizzazioneFerma : '' });
-    if (passo.daRidare && !unito) avvisaFerma(passo.chiave, passo.cosa);
+    if (passo.daRidare && !unito && err.caso !== 'codifica_autorizzata') avvisaFerma(passo.chiave, passo.cosa);
   }
   // La risposta porta lo stato del server: le scelte fatte dopo sulla stessa fattura si rimettono sopra.
   // Un guasto nel ridisegno non deve fermare la coda: chi aspetta questo invio riparte comunque.

@@ -16,7 +16,8 @@
 //      un blocco di 25 codifiche che cade con 35 autorizzazioni in coda: un riquadro, coi nomi delle 21 autorizzazioni non partite, 14 scritte;
 //      aperta un'altra fattura, l'avviso con le due frasi resta, in testa e col nome, e «Riprova» va ancora;
 //      codifica rifiutata perché la fattura è già autorizzata, o già codificata dal giro: la frase «va ridata dopo la codifica»
-//      non è vera e non c'è; l'autorizzazione ferma si dice in un avviso a parte;
+//      non è vera e non c'è; l'autorizzazione ferma si dice in un avviso a parte, tranne sulla già autorizzata (Designer,
+//      23/12/2026 12:14): lì non c'è niente da ridare;
 //   5  in Matrix, con due codifiche dell'app di cui una rifiutata: a video c'è la codifica del giro, quella che si manda;
 //   4  con l'elenco aperto a 1328, 1341, 1366, 1440, 1519 e 1520: niente esce a destra, i pulsanti della barra stanno su
 //      una riga dentro la scheda, nome e importo non si accavallano. Una regola sola da 1328 a 1519 (Designer, 23/12/2026
@@ -248,7 +249,8 @@ module.exports = {
         else await finoA(() => eventi().filter(x => x.Decisione === 'Autorizzata' && x.Chiave !== k).length >= 14);
         await attesa(800);
         const avvisi = await testi('.gf-avviso');
-        registro.controlla(`${nome}: niente «va ridata dopo la codifica», l'autorizzazione ferma in un avviso a parte`, avvisi.length === (caso === 'giro_chiuso' ? 3 : 2) && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.some(x => /^Idraulica Verdi Srl 102\/2026: L'autorizzazione non è partita, perché la codifica non è stata salvata\./.test(x)), avvisi.join(' || '));
+        const aParte = caso === 'codifica_autorizzata' ? 0 : 1;
+        registro.controlla(`${nome}: niente «va ridata dopo la codifica», ${aParte ? 'l\'autorizzazione ferma in un avviso a parte' : 'nessun avviso sull\'autorizzazione, che non parte'}`, avvisi.length === (caso === 'giro_chiuso' ? 3 : 1 + aParte) && eventi(k).filter(x => x.IdPersona !== 'altra').length === 0 && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.filter(x => /^Idraulica Verdi Srl 102\/2026: L'autorizzazione non è partita, perché la codifica non è stata salvata\./.test(x)).length === aParte, avvisi.join(' || '));
         if (caso === 'codifica_bloccata') {
           await apri('102/2026');
           await p.waitForSelector('#gf-autorizza:not([disabled])');

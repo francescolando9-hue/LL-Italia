@@ -6,10 +6,10 @@
 // PREVISIONE, scritta prima di girarlo:
 //   1  la 102/2026 non registrata, a 1366 e a 1536 con l'elenco aperto: «102/2026» si legge intero, l'etichetta sta sotto, fuori da
 //      gf-stato e sopra la codifica in breve; a 1366 l'avviso con due frasi ha i pulsanti accanto al testo ed è alto meno di 90;
-//   2  a 1366 un blocco di codifiche con cinque righe (cambiata, già autorizzata, commessa ignota, due occupate, cinque autorizzazioni
-//      non partite): un riquadro, un «×», «5 fatture…» anche se le cinque sono anche nell'ultima riga; «Riprova» manda solo le due,
+//   2  a 1366 un blocco di codifiche con cinque righe (cambiata, già autorizzata, commessa ignota, due occupate, quattro autorizzazioni
+//      non partite: la già autorizzata non c'è, Designer 23/12/2026 12:14): un riquadro, un «×», «5 fatture…», ognuna contata una volta; «Riprova» manda solo le due,
 //      che passano nella riga «Le codifiche ora sono salvate…» e fuori dal conto («3 fatture…»); codificata dalla scheda quella
-//      cambiata, «2 fatture…» e tre nell'ultima riga;
+//      cambiata, «2 fatture…», una sola non partita e tre nell'ultima riga;
 //   3  un blocco di autorizzazioni con una occupata e una ricodificata: «2 fatture…»; con «Riprova» resta «1 fattura…», al
 //      singolare; autorizzata quella dalla scheda, il riquadro se ne va;
 //   4  due invii, uno di codifiche e uno di autorizzazioni, ognuno con una occupata: due riquadri, «1 fattura…» tutti e due;
@@ -96,7 +96,8 @@ module.exports = {
         && testi.codifica_autorizzata === `${nomeDi(giaAut)}: La fattura è già autorizzata. Prima va rinviata o non autorizzata.`
         && testi.occupato === `${nomeDi(o1)}, ${nomeDi(o2)}: ${OCCUPATA}`
         && a.righe.some(r => r.testo.startsWith(`${nomeDi(senzaCommessa)}: Non salvata. Commessa non presente nell'elenco`))
-        && a.righe[0].motivo === 'codifica_cambiata' && a.righe[4].testo === '5 autorizzazioni non partite: la codifica non è stata salvata.', JSON.stringify(a.righe));
+        && a.righe[0].motivo === 'codifica_cambiata' && a.righe[4].testo.endsWith(' e altre 1: Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
+        && !a.righe[4].testo.includes(nomeDi(giaAut)), JSON.stringify(a.righe));
       registro.controlla('«Riprova» solo sulla riga delle occupate', a.righe.filter(r => r.riprova).map(r => r.motivo).join() === 'occupato', '');
       archivio.occupate.clear();
       const mandate = [];
@@ -108,7 +109,7 @@ module.exports = {
       registro.controlla('«Riprova» rimanda solo quelle due, e la loro riga se ne va', mandate.length === 1 && mandate[0].join() === [o1, o2].join() && b.righe.length === 5 && !b.righe.some(r => r.motivo === 'occupato'), `${JSON.stringify(mandate)} · ${JSON.stringify(b)}`);
       registro.controlla('il titolo conta solo quelle con la codifica non salvata: «3 fatture…»', b.titolo === '3 fatture sono rimaste com\'erano', b.titolo);
       const nomiDi = (r, quali, frase) => { const [nomi, ...resto] = r.testo.split(': '); return nomi.split(', ').sort().join() === quali.map(nomeDi).sort().join() && resto.join(': ') === frase; };
-      registro.controlla('le tre ancora ferme coi nomi davanti, e per ultime le due con la codifica salvata', nomiDi(b.righe[3], [cambiata, giaAut, senzaCommessa], 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
+      registro.controlla('le due ancora ferme coi nomi davanti, senza la già autorizzata, e per ultime le due con la codifica salvata', nomiDi(b.righe[3], [cambiata, senzaCommessa], 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
         && b.righe[4].testo === `${nomeDi(o1)}, ${nomeDi(o2)}: Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.`, JSON.stringify(b.righe.slice(3)));
       await apri(stato.coda.find(c => c.Chiave === cambiata).Numero);
       await p.waitForSelector('#gf-salva:not([disabled])');
@@ -117,7 +118,7 @@ module.exports = {
       await attesa(600);
       const [c] = await riquadri();
       registro.controlla('codificata dalla scheda la cambiata: «2 fatture…», e passa nell\'ultima riga', c.titolo === '2 fatture sono rimaste com\'erano' && c.righe.length === 4 && !c.righe.some(r => r.motivo === 'codifica_cambiata')
-        && nomiDi(c.righe[2], [giaAut, senzaCommessa], 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.') && nomiDi(c.righe[3], [o1, o2, cambiata], 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.'), JSON.stringify(c));
+        && nomiDi(c.righe[2], [senzaCommessa], 'L\'autorizzazione non è partita, perché la codifica non è stata salvata.') && nomiDi(c.righe[3], [o1, o2, cambiata], 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.'), JSON.stringify(c));
     }, { width: 1366, height: 768 });
 
     registro.titolo('3 Le righe si aggiornano');

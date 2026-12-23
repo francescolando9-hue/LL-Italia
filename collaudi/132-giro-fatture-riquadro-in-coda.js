@@ -13,7 +13,9 @@
 //      nuova in attesa il riquadro non si vede, con «Annulla» o se la scelta cade torna, autorizzata se ne va;
 //   6  una riga con due fatture, una sistemata dalla scheda: «Riprova» manda solo l'altra;
 //   7  un blocco di più di 60 parte in due richieste: un riquadro solo, coi nomi delle ferme di tutte e due;
-//   8  una fattura sola, avviso a parte: salvata la codifica la frase cambia, e con l'autorizzazione ridata e in attesa non si vede.
+//   8  una fattura sola, avviso a parte: salvata la codifica la frase cambia, e con l'autorizzazione ridata e in attesa non si vede;
+//   9  codifica occupata con l'autorizzazione in coda, «Riprova» quando un'altra persona ha già autorizzato: resta solo «già
+//      autorizzata», senza «non partita» né «va ridata», in un blocco e dalla scheda (rosso sul codice di 944d5ad).
 const aiuto = require('./aiuto');
 const { creaPagina } = require('./pagina-giro-fatture');
 
@@ -273,5 +275,32 @@ module.exports = {
       await attesa(600);
       registro.controlla('autorizzata: nessun avviso', autorizzata(eventi, k) && await p.$('.gf-avviso') === null, (await testi('.gf-avviso')).join('|'));
     });
+
+    registro.titolo('9 «Riprova» su una fattura intanto autorizzata');
+    for (const inBlocco of [true, false]) {
+      await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, finoA, eventi, apri, scelta, testi }) => {
+        const k = await apri('102/2026');
+        archivio.occupate.add(k);
+        lenta(archivio, 2000);
+        if (inBlocco) {
+          await gruppo('proposta');
+          for (const x of await accese()) if (x !== k) await p.uncheck(`.gf-in-blocco[value="${x}"]`);
+          await p.click('#gf-conferma-blocco');
+        } else await scelta('c');
+        await gruppo('pronte');
+        for (const x of await accese()) if (x !== k) await p.uncheck(`.gf-in-blocco[value="${x}"]`);
+        await p.click('#gf-conferma-blocco');
+        await finoA(async () => (await testi('.gf-avviso')).some(x => /L'autorizzazione non è partita|Autorizzazione non partita/.test(x)), 40);
+        const prima = (await testi('.gf-avviso')).join('|');
+        archivio.occupate.clear();
+        archivio.transazione([daAltri(stato, k, { Tipo: 'Autorizzazione', Decisione: 'Autorizzata' })]);
+        await p.click('.gf-avviso .gf-riprova');
+        await finoA(async () => (await testi('.gf-avviso')).some(x => /già autorizzat/.test(x)), 40);
+        await attesa(800);
+        const dopo = await testi('.gf-avviso');
+        registro.controlla(`${inBlocco ? 'blocco' : 'scheda'}: solo «già autorizzata», niente sull'autorizzazione`, /non è partita|non partita/.test(prima) && dopo.length === 1 && /già autorizzata\. Prima va rinviata o non autorizzata\./.test(dopo[0])
+          && !/partit|ridat/.test(dopo[0]) && eventi(k).length === 1, `${nomeDi(k)} · ${prima} → ${dopo.join('|')}`);
+      });
+    }
   },
 };
