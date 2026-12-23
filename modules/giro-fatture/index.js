@@ -804,7 +804,13 @@ function testa() {
   const n = (d && d.numeri) || {};
   const autorizza = Boolean(d && d.autorizza);
   const chiusura = d && d.richieste ? d.richieste.find(r => r.tipo === 'ChiudiGiro' && g && r.idGiro === g.id) : null;
-  const straord = d && d.richieste ? d.richieste.find(r => r.tipo === 'GiroStraordinario' && (r.stato === 'Nuova' || r.stato === 'Presa')) : null;
+  // Giro straordinario: la richiesta in corso (Nuova, Presa) blocca il pulsante; una finita in Errore o Rifiutata si vede, con la frase di Esito,
+  // ma solo se è la richiesta straordinaria più recente, e il pulsante resta attivo. Una Fatta non si mostra.
+  const straordinarie = d && d.richieste ? d.richieste.filter(r => r.tipo === 'GiroStraordinario').sort((a, b) => String(b.quando || '').localeCompare(String(a.quando || ''))) : [];
+  const inCorso = straordinarie.find(r => r.stato === 'Nuova' || r.stato === 'Presa') || null;
+  const finita = !inCorso && straordinarie[0] && (straordinarie[0].stato === 'Errore' || straordinarie[0].stato === 'Rifiutata') ? straordinarie[0] : null;
+  const straord = inCorso;
+  const straordVista = inCorso || finita;
   const infoGiro = g
     ? `${g.tipo === 'Straordinario' ? 'Giro straordinario' : 'Giro settimanale'} aperto ${e(oraIt(g.apertoIl))}${g.aggiornatoIl ? ` · aggiornato ${e(oraIt(g.aggiornatoIl))}` : ''}${g.aperto ? '' : ` · <strong>chiuso ${e(oraIt(g.chiusoIl))}</strong>`}`
     : e(TESTI.senzaGiro);
@@ -830,7 +836,7 @@ function testa() {
         <option value="tutte"${st.filtro === 'tutte' ? ' selected' : ''}>tutte</option>
       </select></label>
     </div>
-    ${richiesta(chiusura)}${richiesta(straord)}
+    ${richiesta(chiusura)}${richiesta(straordVista)}
   </header>`;
 }
 
