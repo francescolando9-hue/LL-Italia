@@ -18,10 +18,9 @@
 //      codifica rifiutata perché la fattura è già autorizzata, o già codificata dal giro: la frase «va ridata dopo la codifica»
 //      non è vera e non c'è; l'autorizzazione ferma si dice in un avviso a parte;
 //   5  in Matrix, con due codifiche dell'app di cui una rifiutata: a video c'è la codifica del giro, quella che si manda;
-//   4  con l'elenco aperto a 1328, 1341, 1342, 1366, 1440, 1519 e 1520: niente esce a destra, i pulsanti della barra stanno su
-//      una riga dentro la scheda, nome e importo non si accavallano. A 1366: 254, 508 e 300; a 1520: 296 e 560.
-//      SCARTO, misurato il 23/12/2026: a 1328 e 1341, con la regola generale, la scheda è di 387 e 394 px e i pulsanti
-//      escono di 100 e 93. Lì resta la regola di prima, con la fattura che esce a destra (detto nel registro).
+//   4  con l'elenco aperto a 1328, 1341, 1366, 1440, 1519 e 1520: niente esce a destra, i pulsanti della barra stanno su
+//      una riga dentro la scheda, nome e importo non si accavallano. Una regola sola da 1328 a 1519 (Designer, 23/12/2026
+//      10:23): a 1328 230, 508 e 286; a 1341 243, 508 e 286; a 1366 268, 508 e 286; a 1440 296, 508 e 332; a 1520 296 e 560.
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 
@@ -301,7 +300,8 @@ module.exports = {
 
     registro.titolo('4 Le larghezze con l\'elenco aperto');
     await conPagina(async ({ p }) => {
-      for (const width of [1328, 1341, 1342, 1366, 1440, 1519, 1520]) {
+      const COLONNE = { 1328: '230 508 286', 1341: '243 508 286', 1366: '268 508 286', 1440: '296 508 332' };
+      for (const width of [1328, 1341, 1366, 1440, 1519, 1520]) {
         await p.setViewportSize({ width, height: 768 });
         await attesa(300);
         const m = await p.evaluate(() => {
@@ -319,9 +319,8 @@ module.exports = {
             scorre: scheda.scrollWidth - scheda.clientWidth, accavallate,
           };
         });
-        if (m.esce > 0) registro.dice(`a ${width}`, `la fattura esce ancora a destra di ${m.esce} px, come prima`);
-        registro.controlla(`a ${width}: ${width < 1342 ? '' : 'niente esce, '}tre pulsanti su una riga nella scheda, nome e importo separati`, !m.chiuso && (m.esce <= 0 || width < 1342) && m.pulsanti === 3 && m.righe === 1 && m.avanza >= 0 && m.scorre <= 0 && m.accavallate === 0, JSON.stringify(m));
-        if (width === 1366) registro.controlla('a 1366 le colonne sono 254, 508 e 300', m.colonne.join(' ') === '254 508 300', m.colonne.join(' '));
+        registro.controlla(`a ${width}: niente esce, tre pulsanti su una riga nella scheda, nome e importo separati`, !m.chiuso && m.esce <= 0 && m.pulsanti === 3 && m.righe === 1 && m.avanza >= 0 && m.scorre <= 0 && m.accavallate === 0, JSON.stringify(m));
+        if (COLONNE[width]) registro.controlla(`a ${width} le colonne sono ${COLONNE[width]}`, m.colonne.join(' ') === COLONNE[width], m.colonne.join(' '));
         if (width === 1520) registro.controlla('a 1520 vale la regola di prima: 296 e 560', m.colonne.slice(0, 2).join(' ') === '296 560', m.colonne.join(' '));
       }
     });

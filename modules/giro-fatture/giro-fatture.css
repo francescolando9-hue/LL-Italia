@@ -57,10 +57,10 @@
 @media (min-width: 1328px) {
   .gf-pc .gf-colonne { grid-template-columns: 296px 560px minmax(360px, 1fr); }
 }
-/* Da 1342 a 1519 con l'elenco aperto non ci stanno e la fattura usciva a destra (Designer, 23/12/2026 09:15): scheda 508,
-   elenco da 230 a 296, copia almeno 300. Da 1328 a 1341 esce ancora: con la regola generale uscivano i pulsanti. */
-@media (min-width: 1342px) and (max-width: 1519.98px) {
-  .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 296px) 508px minmax(300px, 1fr); }
+/* Fino a 1519 con l'elenco aperto non ci stanno e la fattura usciva a destra (Designer, 23/12/2026 10:23): scheda 508,
+   elenco da 230 a 296, copia almeno 286. */
+@media (min-width: 1328px) and (max-width: 1519.98px) {
+  .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 296px) 508px minmax(286px, 1fr); }
 }
 /* n. 75 (Designer, 21/12/2026 17:23, scelta b): sotto i 1.700 px, aperta una fattura, l'elenco diventa una striscia
    di 56 px; la scheda resta 560 e lo spazio va tutto alla fattura (a 1536 circa 614 px). Dai 1.700 in su non cambia. */
