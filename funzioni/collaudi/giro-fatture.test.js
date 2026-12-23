@@ -58,7 +58,7 @@ import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaLettoreCopie } from '../src/copia-fattura.js';
 import {
-  creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE,
+  creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE, codificaVista,
 } from '../src/giro-fatture.js';
 import * as archivioVero from '../src/archivio-giro-fatture.js';
 import {
@@ -787,10 +787,12 @@ test('le colonne dell\'archivio sono quelle del file SQL', () => {
     const mancano = COLONNE[t].filter(c => !dalFile.includes(c));
     assert.deepEqual(mancano, [], `${t} (${VISTE[t]})`);
   }
-  // Si scrive coi parametri delle procedure, né uno in più né uno in meno.
-  assert.deepEqual([...SCRITTE.DecisioniApp].sort(), parametriDellaProcedura(PROCEDURE.DecisioniApp).sort());
+  // Si scrive coi parametri delle procedure, né uno in più né uno in meno. `CodificaVista` è della procedura nuova delle
+  // Fatture (23/12/2026 09:07), facoltativo e in coda: finché la copia del file SQL è quella di prima qui si aggiunge.
+  assert.deepEqual([...SCRITTE.DecisioniApp].sort(), [...new Set([...parametriDellaProcedura(PROCEDURE.DecisioniApp), 'CodificaVista'])].sort());
+  assert.equal(SCRITTE.DecisioniApp[17], 'CodificaVista');
   assert.deepEqual([...SCRITTE.RichiesteGiro].sort(), parametriDellaProcedura(PROCEDURE.RichiesteGiro).sort());
-  assert.equal(SCRITTE.DecisioniApp.length, 17);
+  assert.equal(SCRITTE.DecisioniApp.length, 18);
   assert.equal(SCRITTE.RichiesteGiro.length, 5);
 });
 
@@ -838,7 +840,8 @@ test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
   // 52008 (UFF), 52009 (Acquisto terreno, Extra, Marketing) e 52010 (fase generale su un cantiere):
   // codici delle Fatture del 18/12/2026, rifiuti sulla fase (`fase_non_valida`); 52007 sulla terna.
   const attesi = [[52003, 409, 'giro_chiuso'], [52006, 400, 'commessa_non_trovata'], [52007, 400, 'codifica_non_valida'],
-    [52008, 400, 'fase_non_valida'], [52009, 400, 'fase_non_valida'], [52010, 400, 'fase_non_valida'], [52013, 400, 'fase_non_valida'], [52099, 502, 'scrittura_rifiutata']];
+    [52008, 400, 'fase_non_valida'], [52009, 400, 'fase_non_valida'], [52010, 400, 'fase_non_valida'], [52013, 400, 'fase_non_valida'],
+    [52014, 409, 'gia_decisa'], [52015, 409, 'codifica_autorizzata'], [52016, 409, 'codifica_cambiata'], [52017, 503, 'occupato'], [52099, 502, 'scrittura_rifiutata']];
   for (const [n, stato, esito] of attesi) {
     const a = await ambiente({ archivio: conNumero(n) });
     const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'Rinviata', nota: 'x' });
@@ -846,17 +849,18 @@ test('i rifiuti delle procedure arrivano all\'app col loro esito', async () => {
     assert.equal(r.corpo.esito, esito, String(n));
   }
   // Il finto fa gli stessi controlli della procedura: una riga che non c'è dà 52005.
+  const numeri = async (arc, eventi) => (await arc.scriviDecisioni(eventi)).errori.map(x => x.errore.number);
   const f = creaArchivioGiroFattureFinto({ ora: () => orologio });
-  await assert.rejects(f.scriviDecisioni([{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 99, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]), e => e.number === 52005);
+  assert.deepEqual(await numeri(f, [{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 99, Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'x', Persona: 'P', IdPersona: 'p' }]), [52005]);
   // E lo schema in esercizio su LLItaliaDati dal 18/12/2026 16:1x: 52008, 52009 e 52010; la fase
   // generale su un cantiere si ferma prima del controllo della terna, come nella procedura.
   const n = creaArchivioGiroFattureFinto({ ora: () => orologio });
   const codifica = (Commessa, Fase, Attivita, Lavorazione = null) => [{ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 0, Tipo: 'Codifica', Commessa, Fase, Attivita, Lavorazione, Origine: 'Scritta', Persona: 'P', IdPersona: 'p' }];
-  await assert.rejects(n.scriviDecisioni(codifica('UFF', 'gen', 'Getti in opera')), e => e.number === 52008);
-  await assert.rejects(n.scriviDecisioni(codifica('MNG', 'Extra', 'Getti in opera')), e => e.number === 52009);
-  for (const fase of ['gen', 'tec', 'cespiti']) await assert.rejects(n.scriviDecisioni(codifica('MNG', fase, null)), e => e.number === 52010, fase);
+  assert.deepEqual(await numeri(n, codifica('UFF', 'gen', 'Getti in opera')), [52008]);
+  assert.deepEqual(await numeri(n, codifica('MNG', 'Extra', 'Getti in opera')), [52009]);
+  for (const fase of ['gen', 'tec', 'cespiti']) assert.deepEqual(await numeri(n, codifica('MNG', fase, null)), [52010], fase);
   const lav = SCELTE_FINTE.lavorazioni[0];
-  await assert.rejects(n.scriviDecisioni(codifica('MNG', lav.fase, lav.attivita)), e => e.number === 52007);
+  assert.deepEqual(await numeri(n, codifica('MNG', lav.fase, lav.attivita)), [52007]);
 });
 
 test('la copia del file SQL è uguale all\'originale delle Fatture', { skip: fs.existsSync(ORIGINALE_SQL) ? false : 'L: non raggiungibile da qui' }, () => {
@@ -877,7 +881,11 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
         ],
       };
     }
-    if (testo.includes('EXEC fatture.ScriviDecisione')) return { righe: [{ IdEvento: 'riga della procedura, senza Insieme' }, { Insieme: 'esito', Scritte: (testo.match(/EXEC /g) || []).length }] };
+    if (testo.includes('EXEC fatture.ScriviDecisione')) {
+      const per = new Map();
+      for (const x of JSON.parse(parametri.Eventi)) per.set(x.Gruppo, (per.get(x.Gruppo) || 0) + 1);
+      return { righe: [{ IdEvento: 'riga della procedura, senza Insieme' }, ...[...per].map(([Gruppo, Scritte]) => ({ Insieme: 'esito', Gruppo, Scritte, Numero: null, Messaggio: null }))] };
+    }
     return { righe: [] };
   };
   const arc = creaArchivioGiroFatture({ interroga });
@@ -899,16 +907,167 @@ test('l\'archivio vero: una interrogazione per azione, righe divise per insieme,
     IdEvento: crypto.randomUUID(), IdGiro: 7, Chiave: chiaveDi(n % 60), NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null, Attivita: null,
     Lavorazione: null, Importo: null, Origine: null, Decisione: 'Rinviata', Motivo: null, Nota: 'x', Persona: 'P', IdPersona: 'p', Dispositivo: 'd',
   }));
-  const scritte = await arc.scriviDecisioni(eventi);
+  const r = await arc.scriviDecisioni(eventi);
   assert.equal(chiamate.length, 3);
-  assert.equal(scritte, 150);
+  assert.deepEqual(r, { scritte: 150, errori: [] });
   assert.equal(EVENTI_PER_SCRITTURA, 100);
-  assert.ok(chiamate[1].testo.includes('EXEC fatture.ScriviDecisione @IdEvento = @IdEvento_0, @IdGiro = @IdGiro_0'));
-  assert.equal((chiamate[1].testo.match(/EXEC /g) || []).length, 100);
-  assert.equal((chiamate[2].testo.match(/EXEC /g) || []).length, 50);
-  assert.ok(chiamate[1].testo.includes('BEGIN TRANSACTION') && chiamate[1].testo.includes('COMMIT TRANSACTION'));
-  assert.deepEqual(chiamate[1].parametri.NumeroLinea_0, { tipo: 'Int', valore: 0 });
-  assert.ok(Object.keys(chiamate[1].parametri).length <= 2100);
+  // Un parametro solo, in JSON; 150 eventi di 60 fatture (30 da 3, 30 da 2): 100 nella prima richiesta, 50 nella seconda,
+  // e nessuna fattura in tutte e due.
+  const mandati = chiamate.slice(1).map(c => JSON.parse(c.parametri.Eventi));
+  assert.deepEqual(chiamate.slice(1).map(c => Object.keys(c.parametri)), [['Eventi'], ['Eventi']]);
+  assert.equal(mandati[0].length + mandati[1].length, 150);
+  assert.ok(mandati[0].length <= 100);
+  assert.deepEqual(mandati[0].filter(x => mandati[1].some(y => y.Chiave === x.Chiave)), []);
+  assert.deepEqual([mandati[0][0].N, mandati[0][0].Gruppo, mandati[0][0].NumeroLinea, mandati[0][0].Motivo], [0, 0, 0, null]);
+  assert.ok(chiamate[1].testo.includes('EXEC fatture.ScriviDecisione @IdEvento = @IdEvento, @IdGiro = @IdGiro'));
+  assert.ok(chiamate[1].testo.includes('BEGIN TRANSACTION') && chiamate[1].testo.includes('COMMIT TRANSACTION') && chiamate[1].testo.includes('ROLLBACK TRANSACTION'));
+});
+
+// Consegna del Responsabile App, 23/12/2026 09:07: la codifica vista e una transazione per fattura.
+// PREVISIONE, scritta prima di girarli.
+//   richieste: fatture da 60, 50 e 130 righe → [60], [50], [130]: mai a metà, e quella da 130 intera in una richiesta;
+//   vuoto resta vuoto, assente resta NULL; un errore di una fattura sta solo su di lei; cade la seconda richiesta: la
+//   prima resta scritta, le altre due hanno l'errore e non si tenta la terza; cade la prima: errore di tutta la chiamata.
+test('scritture: una fattura non si divide mai, il testo vuoto resta vuoto, gli errori sono per fattura', async () => {
+  const ev = (i, n, altro = {}) => ({ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(i), NumeroLinea: n, Tipo: 'Codifica', Commessa: 'CED', Persona: 'P', IdPersona: 'p', ...altro });
+  const divisa = (i, righe) => Array.from({ length: righe }, (_, n) => ev(i, n + 1));
+  const eventi = [...divisa(0, 60), ...divisa(1, 50), ...divisa(2, 130)];
+  const prova = async (rispondi) => {
+    const mandati = [];
+    const arc = creaArchivioGiroFatture({ interroga: async (testo, p) => { const e = JSON.parse(p.Eventi); mandati.push(e); return rispondi(e, mandati.length); } });
+    return { mandati, arc };
+  };
+  const bene = e => ({ righe: [...new Set(e.map(x => x.Gruppo))].map(Gruppo => ({ Insieme: 'esito', Gruppo, Scritte: e.filter(x => x.Gruppo === Gruppo).length, Numero: null })) });
+  const a = await prova(bene);
+  assert.deepEqual(await a.arc.scriviDecisioni(eventi), { scritte: 240, errori: [] });
+  assert.deepEqual(a.mandati.map(e => [e.length, new Set(e.map(x => x.Chiave)).size]), [[60, 1], [50, 1], [130, 1]]);
+  // Vuoto e assente.
+  const b = await prova(bene);
+  await b.arc.scriviDecisioni([ev(0, 0, { CodificaVista: '' }), ev(1, 0, { CodificaVista: 'x' }), ev(2, 0, { Nota: '' })]);
+  assert.deepEqual(b.mandati[0].map(x => [x.CodificaVista, x.Nota]), [['', null], ['x', null], [null, null]]);
+  // Una rifiutata fra tre.
+  const c = await prova(e => ({ righe: bene(e).righe.map(r => (r.Gruppo === 1 ? { ...r, Scritte: 0, Numero: 52016, Messaggio: 'cambiata' } : r)) }));
+  const rc = await c.arc.scriviDecisioni([ev(0, 0), ev(1, 0), ev(2, 0)]);
+  assert.deepEqual([rc.scritte, rc.errori.map(x => [x.chiave, x.errore.number, x.errore.casoDatabase, x.errore.message])], [2, [[chiaveDi(1), 52016, 'scrittura_rifiutata', 'cambiata']]]);
+  // La rete cade alla seconda richiesta, o alla prima.
+  const cade = quale => (e, n) => { if (n === quale) throw new Error('rete'); return bene(e); };
+  const d = await prova(cade(2));
+  const rd = await d.arc.scriviDecisioni(eventi);
+  assert.deepEqual([rd.scritte, rd.errori.map(x => [x.chiave, x.errore.casoDatabase]), d.mandati.length], [60, [[chiaveDi(1), 'dato_non_disponibile'], [chiaveDi(2), 'dato_non_disponibile']], 2]);
+  await assert.rejects((await prova(cade(1))).arc.scriviDecisioni(eventi), e => e.casoDatabase === 'dato_non_disponibile');
+  // Un esito che manca non conta come scritto.
+  const f = await prova(() => ({ righe: [] }));
+  assert.equal((await f.arc.scriviDecisioni([ev(0, 0)])).errori.length, 1);
+});
+
+//   vista: dal giro ''; codificata, l'id di quell'evento; corretta, il secondo; divisa in tre, uno dei tre con l'ora
+//   massima; divisa e corretta, la correzione; rifiutata dal giro e codificata di nuovo, la nuova; codificata in un giro
+//   chiuso, ''. Codifiche, «Non autorizzare» e «Rinvia» non la mandano.
+test('CodificaVista: quale evento si manda, scheda e blocco', async () => {
+  for (const inBlocco of [false, true]) {
+    const a = await ambiente({ archivio: conOrologio() });
+    const { stato } = a.archivio;
+    const mandati = [];
+    const scrivi = a.archivio.scriviDecisioni;
+    a.archivio.scriviDecisioni = async (eventi) => { mandati.push(...eventi); return scrivi(eventi); };
+    const autorizza = async (i) => {
+      const r = inBlocco ? await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi: [chiaveDi(i)] })
+        : await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(i), decisione: 'Autorizzata' });
+      assert.deepEqual([r.stato, r.corpo.scritte], [200, 1], `i${i} ${JSON.stringify(r.corpo.saltate || r.corpo.esito)}`);
+      return mandati[mandati.length - 1].CodificaVista;
+    };
+    const codifica = (i, lista) => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(i), codifica: lista });
+    const diverse = i => righeDi(i).map((r, n) => TUTTA(n % 2 ? 'BOS' : 'CED', r.NumeroLinea));
+    const cod = i => stato.decisioni.filter(d => d.Chiave === chiaveDi(i) && d.Tipo === 'Codifica');
+    assert.equal(await autorizza(1), '', 'dal giro');
+    await codifica(2, [TUTTA('CED')]); await codifica(2, [TUTTA('BOS')]);
+    assert.equal(await autorizza(2), cod(2)[1].IdEvento, 'corretta: la seconda');
+    await codifica(5, diverse(5));
+    const tre = cod(5);
+    assert.ok(tre.length > 2);
+    const vista = await autorizza(5);
+    assert.equal(vista, tre[tre.length - 1].IdEvento, 'divisa: l\'ultima per ora');
+    await codifica(8, diverse(8)); await codifica(8, [TUTTA('CED')]);
+    assert.equal(await autorizza(8), cod(8).find(d => d.NumeroLinea === 0).IdEvento, 'divisa e corretta');
+    await codifica(6, [TUTTA('CED')]);
+    a.archivio.registra({ rifiuta: d => (d.Chiave === chiaveDi(6) ? 'No' : null) });
+    await codifica(6, [TUTTA('BOS')]);
+    assert.equal(await autorizza(6), cod(6)[1].IdEvento, 'rifiutata e codificata di nuovo');
+    // Codificata in un giro di prima, e di nuovo in coda già codificata: per questo giro viene dal giro.
+    stato.decisioni.push({ ...cod(2)[0], IdEvento: uuid(), Chiave: chiaveDi(3), IdGiro: 6, Recepimento: 'Registrata', Quando: '2026-12-10T08:00:00.000Z' });
+    assert.equal(await autorizza(3), '', 'giro di prima');
+    await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(9), decisione: 'Rinviata', nota: 'x' });
+    await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(11), decisione: 'NonAutorizzata', motivo: 'x' });
+    assert.deepEqual(mandati.filter(e => 'CodificaVista' in e && e.Decisione !== 'Autorizzata'), []);
+  }
+});
+test('CodificaVista: due codifiche nello stesso secondo si distinguono al millesimo', async () => {
+  // Gli id sono al contrario dell'ora: chi ordinasse per id, o per l'ora troncata al secondo, prenderebbe la prima.
+  let t = orologio;
+  const a = await ambiente({ archivio: creaArchivioGiroFattureFinto({ ora: () => { t += 5; return t; } }) });
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [TUTTA('CED')] });
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: [TUTTA('BOS')] });
+  const [una, due] = a.archivio.stato.decisioni;
+  una.IdEvento = 'ffffffff-0000-4000-8000-000000000001'; due.IdEvento = '00000000-0000-4000-8000-000000000002';
+  const q = await a.archivio.quadro();
+  assert.equal(q.decisioni[0].Quando, q.decisioni[1].Quando);
+  assert.equal(codificaVista(q, chiaveDi(2)), due.IdEvento);
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), decisione: 'Autorizzata' })).corpo.scritte, 1);
+});
+
+//   Fra la lettura e la scrittura passa la scelta di un'altra persona: scheda 409/409/409/503, blocco di tre con la seconda
+//   rifiutata due fatte e una saltata col motivo. Poi si riprova con lo stesso id: le fatte restano fatte, una volta sola.
+test('due persone nello stesso istante: si ferma solo quella fattura, scheda e blocco', async () => {
+  const chiavi = [2, 5, 8].map(chiaveDi);
+  const altra = { IdGiro: 7, Persona: 'Altra', IdPersona: 'altra', Dispositivo: 'd' };
+  const correzione = () => ({ ...altra, IdEvento: uuid(), Chiave: chiavi[1], NumeroLinea: 0, Tipo: 'Codifica', Commessa: 'BOS', Fase: L0.fase, Attivita: L0.attivita, Lavorazione: L0.codice, Origine: 'Corretta' });
+  const aut = () => ({ ...altra, IdEvento: uuid(), Chiave: chiavi[1], NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata' });
+  const casi = [
+    ['gia_decisa', 409, 'autorizza', arc => arc.transazione([aut()])],
+    ['codifica_cambiata', 409, 'autorizza', arc => arc.transazione([correzione()])],
+    ['occupato', 503, 'autorizza', arc => arc.occupate.add(chiavi[1])],
+    ['codifica_autorizzata', 409, 'codifica', arc => arc.transazione([aut()])],
+    ['occupato', 503, 'codifica', arc => arc.occupate.add(chiavi[1])],
+  ];
+  for (const [motivo, stato, cosa, intanto] of casi) {
+    for (const inBlocco of [false, true]) {
+      const nome = `${motivo} ${cosa} ${inBlocco ? 'blocco' : 'scheda'}`;
+      const a = await ambiente({ archivio: conOrologio() });
+      if (cosa === 'autorizza') await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'codifica', chiavi });
+      const partenza = a.archivio.stato.decisioni.length;
+      const scrivi = a.archivio.scriviDecisioni;
+      let passata = 0;
+      a.archivio.scriviDecisioni = async (eventi) => { a.archivio.scriviDecisioni = scrivi; intanto(a.archivio); passata = a.archivio.stato.decisioni.length; return scrivi(eventi); };
+      const idEvento = uuid();
+      if (!inBlocco) {
+        const r = await a.chiedi(a.FR, 'decidi', { idEvento, chiave: chiavi[1], ...(cosa === 'autorizza' ? { decisione: 'Autorizzata' } : { codifica: [TUTTA('CED')] }) });
+        assert.deepEqual([r.stato, r.corpo.esito, a.archivio.stato.decisioni.length], [stato, motivo, passata], nome);
+        continue;
+      }
+      const parametri = { idEvento, cosa, chiavi };
+      const r = await a.chiedi(a.FR, 'blocco', parametri);
+      assert.deepEqual([r.stato, r.corpo.fatte, r.corpo.saltate], [200, [chiavi[0], chiavi[2]], [{ chiave: chiavi[1], motivo }]], nome);
+      const mie = () => a.archivio.stato.decisioni.slice(partenza).filter(d => d.IdPersona !== 'altra').map(d => d.Chiave);
+      assert.equal(mie().includes(chiavi[1]), false, nome);
+      assert.equal(mie().length, r.corpo.scritte, nome);
+      if (motivo !== 'occupato') continue;
+      // «Riprova» con lo stesso id, tutte e tre: due già fatte, una scritta adesso.
+      a.archivio.occupate.clear();
+      const quante = mie().length;
+      const di = await a.chiedi(a.FR, 'blocco', parametri);
+      assert.deepEqual([[...di.corpo.fatte].sort(), di.corpo.saltate], [[...chiavi].sort(), []], nome);
+      assert.equal(mie().length, quante + di.corpo.scritte, nome);
+      assert.deepEqual([...new Set(mie().slice(quante))], [chiavi[1]], nome);
+    }
+  }
+});
+
+//   Una fattura divisa e rifiutata sull'ultima riga: nessun evento, le altre scritte.
+test('una fattura divisa rifiutata a metà non lascia righe scritte', async () => {
+  const arc = conOrologio();
+  const ev = (i, n, Commessa) => ({ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(i), NumeroLinea: n, Tipo: 'Codifica', Commessa, Fase: L0.fase, Attivita: L0.attivita, Lavorazione: L0.codice, Origine: 'Scritta', Persona: 'P', IdPersona: 'p' });
+  const r = await arc.scriviDecisioni([ev(2, 1, 'CED'), ev(2, 2, 'CED'), ev(2, 3, 'SNZ'), ev(5, 0, 'CED')]);
+  assert.deepEqual([r.scritte, r.errori.map(x => [x.chiave, x.errore.number]), arc.stato.decisioni.map(d => d.Chiave)], [1, [[chiaveDi(2), 52006]], [chiaveDi(5)]]);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -963,6 +1122,12 @@ test('caso 2: la codifica rifiutata dal giro fa cadere l\'autorizzazione già da
     assert.deepEqual([no.stato, no.corpo.esito], [409, 'codifica_rifiutata'], autorizzazione);
     const nb = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi: [k] });
     assert.deepEqual([nb.corpo.fatte, nb.corpo.saltate], [[], [{ chiave: k, motivo: 'codifica_rifiutata' }]], autorizzazione);
+    // Col giro corretto l'autorizzazione è rifiutata con la sua codifica; finché non lo è la procedura nuova la conta (52015).
+    if (autorizzazione !== 'Rifiutata') {
+      const ferma = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+      assert.deepEqual([ferma.stato, ferma.corpo.esito], [409, 'codifica_autorizzata'], autorizzazione);
+      Object.assign(stato.decisioni.find(d => d.Tipo === 'Autorizzazione'), { Recepimento: 'Rifiutata', MotivoRifiuto: MOTIVO });
+    }
     // Codificata di nuovo: l'autorizzazione di prima non torna, ne serve una nuova.
     const di = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
     assert.deepEqual(vedi(di.corpo.fattura, 'stato', 'decisione', 'registrazione'), ['da-autorizzare', null, 'in-registrazione'], autorizzazione);
@@ -1256,7 +1421,13 @@ test('caso 3: autorizzata in un giro di prima ma senza codifica, si codifica', a
   const a = await ambiente({ archivio: conOrologio({ dati }) });
   const f = (await a.chiedi(a.FR, 'scheda', { chiave: k })).corpo.fattura;
   assert.deepEqual(vedi(f, 'stato', 'decisione'), ['da-codificare', 'Autorizzata']);
-  const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+  // L'app la lascia codificare; la procedura nuova, alla lettera (52015: «già autorizzata da una persona»), no. Chi codifica
+  // legge di rinviare prima, e da lì si va avanti. Da confermare con le Fatture se 52015 deve valere anche qui.
+  const codifica = () => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+  const no = await codifica();
+  assert.deepEqual([no.stato, no.corpo.esito], [409, 'codifica_autorizzata']);
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, decisione: 'Rinviata', nota: 'Da codificare' });
+  const r = await codifica();
   assert.deepEqual([r.stato, r.corpo.esito, r.corpo.scritte], [200, 'ok', 1]);
 });
 

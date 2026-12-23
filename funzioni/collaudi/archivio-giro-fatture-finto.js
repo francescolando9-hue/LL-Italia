@@ -17,6 +17,12 @@
 //     52009, fase generale su un cantiere 52010, fase non ammessa per la commessa 52013 (lo schema in esercizio su LLItaliaDati dal
 //     18/12/2026 16:1x); la forma (CK_DecisioniApp_Forma) 547; un IdEvento
 //     già scritto non si riscrive;
+//   - i controlli della procedura NUOVA (Fatture, 23/12/2026 09:06 e 09:07), che nel file SQL non c'è ancora: ultima
+//     decisione valida già «Autorizzata» 52014 (autorizzazione) e 52015 (codifica); `CodificaVista`, solo con
+//     `Autorizzata`: assente non controlla, vuoto vuole nessuna codifica dell'app nel giro, un id vuole una codifica di
+//     quella fattura in quel giro senza una con `Quando` maggiore, se no 52016; `occupate` (chiavi) dà 52017.
+//     Le ore si tengono al millesimo, come datetime2(3), ed escono al secondo come dall'archivio vero;
+//   - una transazione per fattura, e gli errori fattura per fattura;
 //   - fatture.ScriviRichiesta: giro da chiudere già chiuso 52012;
 //   - le commesse (fatture.VistaCommesse): i cantieri dell'app, UFF e tre inventate (BOS, CED,
 //     DUN1); più un «altro nome» inventato, SNZ di SNZ2.1, che non si sceglie;
@@ -86,6 +92,9 @@ export function concessiA(ruolo, testo = leggiSql()) {
 const GIORNO_MS = 86400000;
 const iso = t => `${new Date(t).toISOString().slice(0, 19)}Z`;
 const giorno = t => new Date(t).toISOString().slice(0, 10);
+const alMillesimo = t => new Date(t).toISOString();
+const alSecondo = s => (s ? iso(Date.parse(s)) : s);
+const perOra = (a, b) => Date.parse(a.Quando) - Date.parse(b.Quando) || a.IdEvento.localeCompare(b.IdEvento);
 
 // Le commesse finte (stessa forma di fatture.VistaCommesse): i cantieri dell'app, UFF, tre
 // inventate e un altro nome. Nessun elenco del gruppo scritto qui: i codici veri vengono da
@@ -231,7 +240,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // `soloRegistro`: righe di «Da pagare» autorizzate nel registro delle Fatture e mai passate da una coda.
 export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () => Date.now(), guasto = null, soloRegistro = [], fasiNonAmmesse = [] } = {}) {
   const stato = { ...dati, letture: 0, scritture: 0 };
-  const parDecisione = parametriDellaProcedura('fatture.ScriviDecisione');
+  // Il parametro nuovo si aggiunge finché la copia del file SQL è quella di prima.
+  const parDecisione = [...new Set([...parametriDellaProcedura('fatture.ScriviDecisione'), 'CodificaVista'])];
+  const occupate = new Set();
   const parRichiesta = parametriDellaProcedura('fatture.ScriviRichiesta');
   const prova = passo => { if (guasto) { const e = guasto(passo); if (e) throw e; } };
   const copia = r => JSON.parse(JSON.stringify(r));
@@ -290,9 +301,37 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
     if (!formaValida(r)) throw erroreSql(547, 'CK_DecisioniApp_Forma');
   }
 
+  // I controlli nuovi, dopo quello sull'id già scritto. `scritti`: le righe della tabella più quelle della transazione.
+  function controllaInsieme(r, scritti) {
+    if (occupate.has(r.Chiave)) throw erroreSql(52017, 'ScriviDecisione: la fattura e\' occupata da un\'altra scrittura');
+    const miei = scritti.filter(d => d.Chiave === r.Chiave);
+    const ultima = miei.filter(d => d.Tipo === 'Autorizzazione' && d.Recepimento !== 'Rifiutata').sort(perOra).pop();
+    const autorizzata = Boolean(ultima && ultima.Decisione === 'Autorizzata');
+    if (r.Tipo === 'Codifica' && autorizzata) throw erroreSql(52015, 'ScriviDecisione: la fattura e\' gia\' autorizzata');
+    if (r.Decisione !== 'Autorizzata') return;
+    if (autorizzata) throw erroreSql(52014, 'ScriviDecisione: la fattura e\' gia\' autorizzata da una persona');
+    if (r.CodificaVista === null) return;
+    const codifiche = miei.filter(d => d.Tipo === 'Codifica' && d.IdGiro === r.IdGiro);
+    const vista = codifiche.find(d => d.IdEvento === String(r.CodificaVista).toLowerCase());
+    if (r.CodificaVista === '' ? codifiche.length > 0 : !vista || codifiche.some(d => Date.parse(d.Quando) > Date.parse(vista.Quando))) {
+      throw erroreSql(52016, 'ScriviDecisione: la codifica e\' cambiata rispetto a quella vista');
+    }
+  }
+  // Il giro corretto (che va in linea prima della procedura): rifiutata la codifica in vigore, rifiuta anche
+  // l'autorizzazione che la seguiva, nello stesso recepimento.
+  function codificaRifiutataSotto(aut) {
+    let vigore = new Map();
+    for (const d of stato.decisioni.filter(x => x.Chiave === aut.Chiave && x.Tipo === 'Codifica' && x.IdGiro === aut.IdGiro && Date.parse(x.Quando) <= Date.parse(aut.Quando)).sort(perOra)) {
+      if (d.NumeroLinea === 0) vigore = new Map();
+      vigore.set(d.NumeroLinea, d);
+    }
+    return [...vigore.values()].find(d => d.Recepimento === 'Rifiutata') || null;
+  }
+
   const archivio = {
     modalita: 'database',
     stato,
+    occupate,
     async quadro({ idGiro = null, conRighe = false, chiave = null } = {}) {
       prova('quadro');
       stato.letture += 1;
@@ -315,10 +354,10 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       return copia({
         giro: g,
         coda: stato.coda.filter(c => c.IdGiro === id).sort(perArrivo),
-        decisioni: stato.decisioni.filter(d => d.IdGiro === id).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
+        decisioni: stato.decisioni.filter(d => d.IdGiro === id).sort(perOra).map(d => ({ ...d, Quando: alSecondo(d.Quando) })),
         // Come l'insieme «precedente» del vero: autorizzazioni registrate dei giri di prima, per la coda di questo.
         precedenti: stato.decisioni.filter(d => d.IdGiro !== id && d.Tipo === 'Autorizzazione' && d.Recepimento === 'Registrata'
-          && stato.coda.some(c => c.IdGiro === id && c.Chiave === d.Chiave)).sort((a, b) => a.Quando.localeCompare(b.Quando) || a.IdEvento.localeCompare(b.IdEvento)),
+          && stato.coda.some(c => c.IdGiro === id && c.Chiave === d.Chiave)).sort(perOra).map(d => ({ ...d, Quando: alSecondo(d.Quando) })),
         richieste: [...stato.richieste].sort((a, b) => b.Quando.localeCompare(a.Quando)).slice(0, 20),
         righe: conRighe ? righeGiro.filter(r => !chiave || r.Chiave === chiave).sort((a, b) => a.Chiave.localeCompare(b.Chiave) || a.NumeroLinea - b.NumeroLinea) : [],
         sintesi: [...voci.values()],
@@ -331,20 +370,34 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         .filter(fase => !SCELTE_FINTE.fasiGenerali.includes(fase) && !fasiNonAmmesse.includes(`${commessa}|${fase}`)).map(fase => ({ commessa, fase })));
       return copia({ ...SCELTE_FINTE, fasiAmmesse });
     },
-    // Come il blocco di EXEC dell'archivio vero: tutto o niente.
+    // Come l'archivio vero: una transazione per fattura, tutti i suoi eventi o nessuno.
     async scriviDecisioni(eventi) {
       prova('scrivi');
       stato.scritture += 1;
+      let scritte = 0;
+      const errori = [];
+      for (const chiave of new Set(eventi.map(ev => ev.Chiave))) {
+        try {
+          scritte += archivio.transazione(eventi.filter(ev => ev.Chiave === chiave));
+        } catch (errore) {
+          errori.push({ chiave, errore: Object.assign(errore, { casoDatabase: 'scrittura_rifiutata', scrittura: true }) });
+        }
+      }
+      return { scritte, errori };
+    },
+    transazione(eventi) {
       const nuovi = [];
       for (const ev of eventi) {
         const fuori = Object.keys(ev).filter(k => !parDecisione.includes(k));
         if (fuori.length) throw erroreSql(8145, `${fuori.join(', ')} non e' un parametro della procedura ScriviDecisione`);
-        const r = Object.fromEntries(parDecisione.map(c => [c, ev[c] === undefined || ev[c] === '' ? null : ev[c]]));
+        const r = Object.fromEntries(parDecisione.map(c => [c, ev[c] === undefined || (ev[c] === '' && c !== 'CodificaVista') ? null : ev[c]]));
         r.IdEvento = String(r.IdEvento).toLowerCase();
         if (stato.decisioni.some(d => d.IdEvento === r.IdEvento) || nuovi.some(d => d.IdEvento === r.IdEvento)) continue;
+        controllaInsieme(r, [...stato.decisioni, ...nuovi]);
         controllaDecisione(r);
         if (r.Importo !== null) r.Importo = Number(r.Importo);
-        nuovi.push({ ...r, Quando: iso(ora()), Recepimento: 'Nuova', RecepitaIl: null, MotivoRifiuto: null });
+        delete r.CodificaVista; // non è una colonna
+        nuovi.push({ ...r, Quando: alMillesimo(ora()), Recepimento: 'Nuova', RecepitaIl: null, MotivoRifiuto: null });
       }
       stato.decisioni.push(...nuovi);
       return nuovi.length;
@@ -369,7 +422,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       for (const [chiave, c] of ultimaCoda) {
         // Prima l'autorizzazione dell'app registrata, la più recente; senza, quella automatica del giro (AAutomatica).
         const app = stato.decisioni.filter(d => d.Chiave === chiave && d.Tipo === 'Autorizzazione' && d.Recepimento === 'Registrata')
-          .sort((a, b) => a.Quando.localeCompare(b.Quando)).pop();
+          .sort(perOra).pop();
         const automatiche = stato.coda.filter(x => x.Chiave === chiave && x.Blocco === 'AAutomatica').sort((a, b) => a.AggiornataIl.localeCompare(b.AggiornataIl));
         const auto = automatiche.length ? automatiche[automatiche.length - 1] : null;
         const aut = app || (auto ? { Decisione: 'Autorizzata', Quando: auto.AggiornataIl, IdGiro: auto.IdGiro } : null);
@@ -378,7 +431,7 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
         if (!commesse.length) commesse = [...new Set(stato.righe.filter(r => r.Chiave === chiave && r.Commessa).map(r => r.Commessa))].sort();
         righe.push({
           Chiave: chiave, Societa: c.Societa, Fornitore: c.Fornitore, Numero: c.Numero, DataFattura: c.DataFattura, Scadenza: c.Scadenza, Totale: c.Totale,
-          Protocollo: c.Protocollo, RegistrataMatrix: c.RegistrataMatrix, CopiaLeggibile: c.CopiaLeggibile, AutorizzataIl: aut.Quando, IdGiro: aut.IdGiro,
+          Protocollo: c.Protocollo, RegistrataMatrix: c.RegistrataMatrix, CopiaLeggibile: c.CopiaLeggibile, AutorizzataIl: alSecondo(aut.Quando), IdGiro: aut.IdGiro,
           Commesse: commesse.length ? commesse.join(', ') : null,
         });
       }
@@ -396,11 +449,13 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       return { idGiro: c ? c.IdGiro : null, collegamento: (c && c.CopiaLeggibile) || (p && p.CopiaLeggibile) || '', daPagare: Boolean(p) };
     },
     // La parte del giro delle Fatture: registra (o rifiuta) gli eventi «Nuova».
+    // Prima le codifiche: un'autorizzazione cade con la sua.
     registra({ rifiuta = () => null } = {}) {
       let n = 0;
-      for (const d of stato.decisioni) {
+      for (const d of [...stato.decisioni].sort((a, b) => (a.Tipo === 'Codifica' ? 0 : 1) - (b.Tipo === 'Codifica' ? 0 : 1))) {
         if (d.Recepimento !== 'Nuova') continue;
-        const motivo = rifiuta(d);
+        const sotto = d.Decisione === 'Autorizzata' ? codificaRifiutataSotto(d) : null;
+        const motivo = rifiuta(d) || (sotto && `codifica della stessa fattura rifiutata: ${sotto.MotivoRifiuto}`);
         d.Recepimento = motivo ? 'Rifiutata' : 'Registrata';
         d.MotivoRifiuto = motivo || null;
         d.RecepitaIl = iso(ora());

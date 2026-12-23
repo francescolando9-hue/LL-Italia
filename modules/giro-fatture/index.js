@@ -1166,6 +1166,10 @@ function prossima(chiave, escluse = new Set([chiave])) {
 // una fattura saltata nel blocco.
 const DA_RILEGGERE = ['codifica_cambiata', 'codifica_autorizzata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
 
+// Le saltate del blocco che non hanno una frase loro: il database ha rifiutato quella fattura sola (occupata, giro chiuso,
+// permesso…). Si dicono con la frase di sempre dell'esito; fra queste, quelle in DA_RIPROVARE hanno «Riprova».
+const DAL_DATABASE = [...DA_RIPROVARE, 'giro_chiuso', 'commessa_non_trovata', 'codifica_non_valida', 'riga_non_valida', 'scrittura_rifiutata', 'scrittura_negata', 'tabella_non_trovata', 'database_non_configurato'];
+
 // Una scelta sulla fattura aperta: la codifica (senza `decisione`) o la decisione, mai insieme
 // («Due conferme separate», Francesco, 22/12/2026).
 function decidi(decisione = null, testoLibero = '') {
@@ -1181,7 +1185,7 @@ function decidi(decisione = null, testoLibero = '') {
     return { ...c, righe: linee.length, linee };
   }));
   // Si scrive solo ciò che si è visto: chi autorizza, o conferma la proposta com'è, manda la codifica che ha davanti;
-  // se il giro intanto l'ha cambiata la funzione rifiuta (`codifica_cambiata`).
+  // se intanto il giro o un'altra persona l'ha cambiata la funzione rifiuta (`codifica_cambiata`).
   const conVista = decisione === 'Autorizzata' || (codifica && !f.codificata && improntaCodifica(inBreve) === improntaCodifica(f.codifica));
   const parametri = {
     idEvento: nuovoId(), chiave: f.chiave,
@@ -1242,10 +1246,9 @@ function confermaBlocco() {
   const dopo = st.chiave && prima.has(st.chiave) ? prossima(st.chiave, new Set(chiavi)) : null;
   const segna = k => sostituisci(conScelta(prima.get(k), cosa === 'codifica' ? { codifica: viste.get(k).codifica } : { decisione: 'Autorizzata' }));
   for (const k of chiavi) segna(k);
-  for (let i = 0; i < chiavi.length; i += BLOCCO_MAX) {
-    const idEvento = nuovoId();
+  const passoDi = (idEvento, sue) => {
     const passo = {
-      chiavi: chiavi.slice(i, i + BLOCCO_MAX),
+      chiavi: sue,
       tipo: cosa,
       get cosa() {
         const n = passo.chiavi.length;
@@ -1263,21 +1266,28 @@ function confermaBlocco() {
         const cambiate = quali('codifica_cambiata').length;
         const rifiutate = quali('codifica_rifiutata').length;
         const fase = quali('fase_non_valida');
-        const altre = saltate.length - cambiate - rifiutate - fase.length;
+        const dalDatabase = DAL_DATABASE.map(motivo => [motivo, quali(motivo)]).filter(([, quelle]) => quelle.length);
+        const altre = saltate.length - cambiate - rifiutate - fase.length - dalDatabase.reduce((n, [, quelle]) => n + quelle.length, 0);
         const rimaste = n => `${n} ${n === 1 ? 'fattura è rimasta com\'era' : 'fatture sono rimaste com\'erano'}`;
         if (cambiate) {
-          st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_cambiata' }, frase: `${rimaste(cambiate)}: la codifica è cambiata con l'ultimo giro. ${cambiate === 1 ? 'Guardala' : 'Guardale'} e conferma di nuovo.` });
+          st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_cambiata' }, frase: `${rimaste(cambiate)}: la codifica è cambiata. ${cambiate === 1 ? 'Guardala' : 'Guardale'} e conferma di nuovo.` });
         }
         if (rifiutate) st.avvisi.push({ id: nuovoId(), err: { caso: 'codifica_rifiutata' }, frase: `${rimaste(rifiutate)}: il giro ha rifiutato la codifica. ${rifiutate === 1 ? 'Codificala' : 'Codificale'} di nuovo.` });
         if (fase.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'fase_non_valida' }, frase: `${rimaste(fase.length)}: la fase proposta non è accettata per la commessa (${elencoNomi(fase)}).` });
+        // «Riprova» rimanda solo quelle, con lo stesso id: ciò che è già scritto non si riscrive.
+        for (const [motivo, quelle] of dalDatabase) {
+          const ancora = passoDi(idEvento, quelle);
+          st.avvisi.push({ id: nuovoId(), err: { caso: motivo }, riprova: DA_RIPROVARE.includes(motivo) ? ancora : null, cosa: ancora.cosa });
+        }
         if (altre) st.avvisi.push({ id: nuovoId(), err: { caso: 'blocco_saltate' }, frase: `${rimaste(altre)}: ${cosa === 'codifica' ? 'proposta incompleta o già codificata' : 'senza una codifica che si vede, o già decisa'}.` });
         if (saltate.some(x => DA_RILEGGERE.includes(x.motivo))) rileggi();
       },
       riapplica: (quali = passo.chiavi) => { for (const k of quali) { const x = fattura(k); if (x) { prima.set(k, { ...x }); segna(k); } } },
       annulla: () => { for (const k of passo.chiavi) sostituisci(prima.get(k)); },
     };
-    accoda(Object.assign(passo, scrittura('blocco', () => ({ idEvento, cosa, fatture: passo.chiavi.map(k => ({ chiave: k, ...viste.get(k) })) }))));
-  }
+    return Object.assign(passo, scrittura('blocco', () => ({ idEvento, cosa, fatture: passo.chiavi.map(k => ({ chiave: k, ...viste.get(k) })) })));
+  };
+  for (let i = 0; i < chiavi.length; i += BLOCCO_MAX) accoda(passoDi(nuovoId(), chiavi.slice(i, i + BLOCCO_MAX)));
   if (dopo !== null) apri(dopo, false);
   disegna();
 }

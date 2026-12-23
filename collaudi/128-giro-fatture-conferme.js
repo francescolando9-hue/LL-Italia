@@ -151,7 +151,7 @@ module.exports = {
       await p.click('#gf-conferma-blocco');
       await p.waitForSelector('.gf-avviso[data-caso="codifica_cambiata"]', { timeout: 10000 }).catch(() => {});
       const avviso = await testo('.gf-avviso[data-caso="codifica_cambiata"]');
-      registro.controlla('la 107/2026 si salta e si dice perché', avviso.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata con l\'ultimo giro. Guardala e conferma di nuovo.'), avviso);
+      registro.controlla('la 107/2026 si salta e si dice perché', avviso.startsWith('1 fattura è rimasta com\'era: la codifica è cambiata. Guardala e conferma di nuovo.'), avviso);
       registro.controlla('scritta solo la 108/2026', eventi(k107).length === 0 && eventi(k108).length > 0, `107: ${eventi(k107).map(x => x.Commessa).join(',') || 'niente'} · 108: ${eventi(k108).length}`);
       await finoA(async () => /CED/.test(await rigaDi('107/2026')), 20);
       registro.controlla('i dati si rileggono: la 107/2026 mostra la codifica nuova ed è ancora da codificare', /Da codificare.*CED/.test(await rigaDi('107/2026')), await rigaDi('107/2026'));
@@ -162,7 +162,7 @@ module.exports = {
       await p.waitForSelector('.gf-fatto', { timeout: 5000 }).catch(() => {});
       await p.waitForFunction(() => /101\/2026: La codifica di questa fattura è cambiata/.test(document.querySelector('.gf-sopra')?.innerText.replace(/\s+/g, ' ') || ''), null, { timeout: 12000 }).catch(() => {});
       await attesa(1000);
-      registro.controlla('A sulla 101/2026 cambiata: non autorizzata, l\'avviso dice perché', eventi(k101).length === 0 && /101\/2026: La codifica di questa fattura è cambiata con l'ultimo giro: guardala e conferma di nuovo\./.test(await testo('.gf-sopra')), `eventi ${eventi(k101).length}`);
+      registro.controlla('A sulla 101/2026 cambiata: non autorizzata, l\'avviso dice perché', eventi(k101).length === 0 && /101\/2026: La codifica di questa fattura è cambiata: guardala e conferma di nuovo\./.test(await testo('.gf-sopra')), `eventi ${eventi(k101).length}`);
       await apri('101/2026');
       registro.controlla('riaperta mostra la codifica nuova, e ora si autorizza', /CED/.test(await testo('.gf-fattura')) && await p.$('#gf-autorizza:not([disabled])') !== null);
       await p.keyboard.press('a');

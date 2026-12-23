@@ -103,6 +103,12 @@ export const RIFIUTI_PROCEDURE = {
   52009: { stato: 400, esito: 'fase_non_valida' },     // Acquisto terreno, Extra, Marketing: sola fase (18/12/2026 13:11)
   52010: { stato: 400, esito: 'fase_non_valida' },     // fase generale (gen, tec, cespiti) su un cantiere (18/12/2026 16:1x)
   52013: { stato: 400, esito: 'fase_non_valida' },     // fase non ammessa per il tipo di commessa (19/12/2026)
+  // Due persone nello stesso istante sulla stessa fattura (Fatture, 23/12/2026 09:06 e 09:07): la procedura blocca la
+  // fattura e ricontrolla, perché fra la lettura e la scrittura di qui può essere passata un'altra scelta.
+  52014: { stato: 409, esito: 'gia_decisa' },          // c'è già l'autorizzazione di una persona
+  52015: { stato: 409, esito: 'codifica_autorizzata' },// codifica su una fattura autorizzata da una persona
+  52016: { stato: 409, esito: 'codifica_cambiata' },   // non è più la codifica vista da chi autorizza
+  52017: { stato: 503, esito: 'occupato' },            // la fattura è occupata da un'altra scrittura: si riprova
 };
 
 const risposta = (stato, corpo) => ({ stato, corpo });
@@ -301,6 +307,14 @@ function improntaCodifica(voci, dubbio) {
 // Il dubbio che il giro scrive sulla codifica («dubbio: … | motivo del colore»), senza la parola «dubbio».
 const dubbioDi = sintesi => [...new Set(sintesi.map(g => testo(g.Dubbio, 400).replace(/^dubbio:\s*/i, '').split(' | ')[0]).filter(Boolean))].join('; ');
 const dubbioVisto = (s, sintesi) => (s.daApp ? '' : dubbioDi(sintesi));
+// L'evento della codifica dell'app che si vede adesso (`CodificaVista` della procedura): l'ultimo del giro, recepito o no;
+// testo vuoto se la codifica viene dal giro. Viene dalla stessa lettura dell'impronta confrontata con ciò che la persona ha
+// visto. Conta l'ordine della lettura (`ORDER BY Quando`), non l'ora riletta qui, che è troncata al secondo. Le codifiche
+// dei giri di prima non contano: la procedura guarda solo questo giro.
+export function codificaVista(q, chiave) {
+  const ultima = (q.decisioni || []).filter(x => x.Chiave === chiave && x.Tipo === 'Codifica').pop();
+  return ultima ? ultima.IdEvento : '';
+}
 const improntaDiAdesso = (f, s, sintesi) => improntaCodifica(codificaInBreve(f, s, sintesi), dubbioVisto(s, sintesi));
 
 export function vistaFattura(f, eventi, sintesi) {
@@ -431,14 +445,19 @@ export function creaGiroFatture({
     return { contesto: { ...c, giro, autorizza, pagare } };
   }
 
-  const guasto = (e, log, passo) => {
+  // Lo stato e l'esito di un errore dell'archivio, della chiamata intera o di una fattura sola nel blocco.
+  const esitoErrore = (e, log, passo) => {
     log.registra(passo, e);
     const rifiuto = e && RIFIUTI_PROCEDURE[e.number];
     // Un rifiuto sulla codifica che qui era passata: le scelte lette prima sono cambiate, si rileggono.
     if (rifiuto && rifiuto.stato === 400) sceltePronte = null;
-    if (rifiuto) return risposta(rifiuto.stato, { esito: rifiuto.esito });
+    if (rifiuto) return rifiuto;
     const caso = causaErroreDecisioni(e);
-    return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, { esito: caso === 'errore_lista' ? 'dato_non_disponibile' : caso });
+    return { stato: caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, esito: caso === 'errore_lista' ? 'dato_non_disponibile' : caso };
+  };
+  const guasto = (e, log, passo) => {
+    const { stato, esito } = esitoErrore(e, log, passo);
+    return risposta(stato, { esito });
   };
 
   async function leggiScelte() {
@@ -678,11 +697,14 @@ export function creaGiroFatture({
       eventi.push({
         ...comune, IdEvento: idDerivato(p.idEvento, chiave, 'Autorizzazione'), Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione',
         Decisione: decisione, Motivo: motivo || null, Nota: nota || null,
+        ...(decisione === 'Autorizzata' ? { CodificaVista: codificaVista(q, chiave) } : {}),
       });
     }
     let scritte;
     try {
-      scritte = await archivio.scriviDecisioni(eventi);
+      const r = await archivio.scriviDecisioni(eventi);
+      if (r.errori.length) return guasto(r.errori[0].errore, log, 'decidi scrittura');
+      scritte = r.scritte;
     } catch (e) {
       return guasto(e, log, 'decidi scrittura');
     }
@@ -698,7 +720,8 @@ export function creaGiroFatture({
   //              codificate nell'app che il giro non ha ancora registrato.
   // Ogni fattura arriva con la codifica vista a video: se intanto il giro l'ha cambiata si salta, perché si scrive
   // solo ciò che la persona ha guardato.
-  // Quelle che non si possono fare si dicono, col motivo; le altre si scrivono in una volta. Quelle già scritte da
+  // Quelle che non si possono fare si dicono, col motivo; le altre si scrivono, una transazione per fattura: se il
+  // database ne rifiuta una si ferma solo quella, e finisce fra le saltate col suo motivo. Quelle già scritte da
   // questa stessa azione (la risposta si era persa) contano come fatte.
   async function blocco(c, d, p, log) {
     if (!c.giro) return risposta(403, { esito: 'modulo_spento', modulo: MODULO_GIRO });
@@ -740,7 +763,7 @@ export function creaGiroFatture({
         if (s.stato !== 'da-autorizzare') { saltate.push({ chiave, motivo: s.stato !== 'da-codificare' ? 'gia_decisa' : s.codificaRifiutata ? 'codifica_rifiutata' : 'da_codificare' }); continue; }
         if (!s.visibile) { saltate.push({ chiave, motivo: 'codifica_non_visibile' }); continue; }
         if (cambiata) { saltate.push({ chiave, motivo: 'codifica_cambiata' }); continue; }
-        eventi.push({ ...comune, IdEvento: idDerivato(p.idEvento, chiave, 'Autorizzazione'), Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata' });
+        eventi.push({ ...comune, IdEvento: idDerivato(p.idEvento, chiave, 'Autorizzazione'), Chiave: chiave, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', CodificaVista: codificaVista(q, chiave) });
       } else {
         if (s.stato !== 'da-codificare') { saltate.push({ chiave, motivo: 'gia_codificata' }); continue; }
         if (!BLOCCHI_IN_BLOCCO.includes(f.Blocco)) { saltate.push({ chiave, motivo: 'blocco_non_ammesso' }); continue; }
@@ -756,7 +779,13 @@ export function creaGiroFatture({
     let scritte = 0;
     if (eventi.length) {
       try {
-        scritte = await archivio.scriviDecisioni(eventi);
+        const r = await archivio.scriviDecisioni(eventi);
+        scritte = r.scritte;
+        // Le rifiutate dal database: ferme solo loro, ognuna col suo motivo.
+        for (const x of r.errori) {
+          fatte.splice(fatte.indexOf(x.chiave), 1);
+          saltate.push({ chiave: x.chiave, motivo: esitoErrore(x.errore, log, 'blocco scrittura').esito });
+        }
       } catch (e) {
         return guasto(e, log, 'blocco scrittura');
       }

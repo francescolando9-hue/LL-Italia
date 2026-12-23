@@ -47,7 +47,7 @@ export const FRASI = {
   codifica_rifiutata: 'Il giro ha rifiutato la codifica di questa fattura: codificala di nuovo, poi autorizza.',
   gia_decisa: 'Questa fattura è già autorizzata: la seconda autorizzazione non è stata scritta.',
   codifica_autorizzata: 'Codifica non corretta: la fattura è già autorizzata. Prima va rinviata o non autorizzata, poi si corregge e si autorizza di nuovo.',
-  codifica_cambiata: 'La codifica di questa fattura è cambiata con l\'ultimo giro: guardala e conferma di nuovo.',
+  codifica_cambiata: 'La codifica di questa fattura è cambiata: guardala e conferma di nuovo.',
   // Designer, 18/12/2026 16:17: la frase dice il campo che il servizio ha rifiutato. Sulla terna (52007 e il
   // controllo della funzione) quella con fase, attività e lavorazione; sulla fase (UFF, fase generale su un
   // cantiere, Acquisto terreno, Extra e Marketing: 52008, 52009, 52010) quella sulla fase. La terza,
