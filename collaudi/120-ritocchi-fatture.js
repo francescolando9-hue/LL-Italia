@@ -20,6 +20,12 @@
 //   9  la 106/2026 codificata da Anna dice «Aspetta il giro»; Anna 37, Mario 54;
 //   12 le automatiche registrate stanno fra le «Autorizzate» (5), un gruppo come gli altri, solo con «tutte».
 //
+// AGGIORNATO il 23/12/2026 (Francesco: «Sì, toglila», l'attesa del giro fra codifica e autorizzazione).
+// PREVISIONE, scritta prima di girarlo; dove è diversa, vale questa:
+//   1  60 = 38 + 17 + 5 + 0 + 0, senza «Aspettano il giro»;
+//   9  la 106/2026 codificata da Anna dice «Da autorizzare»; Anna 37 e 18, barra 37; Mario 55;
+//   12 60 = 37 + 18 + 5 + 0 + 0.
+//
 // Previsione della prima stesura:
 // PREVISIONE, scritta prima di girarlo (sulla 0.72.0 rossi quasi tutti):
 //   1  numeri a equazione: «Fatture 60 = Da codificare 51 + Da autorizzare 0 + Autorizzate 9 + Non
@@ -102,12 +108,12 @@ module.exports = {
       await vai(M, '#/giro-fatture', '.gf-riga');
       await M.pagina.waitForSelector('.gf-fattura', { timeout: 20000 }).catch(() => {});
       const n = {};
-      for (const id of ['fatture', 'da-codificare', 'in-attesa', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate', 'in-registrazione']) n[id] = await numero(M.pagina, id);
-      registro.controlla('Fatture 60 = Da codificare 38 + Aspettano il giro 0 + Da autorizzare 17 + Autorizzate 5 + Non autorizzate 0 + Rinviate 0',
-        n.fatture === 60 && n['da-codificare'] === 38 && n['in-attesa'] === 0 && n['da-autorizzare'] === 17 && n.autorizzate === 5 && n['non-autorizzate'] === 0 && n.rinviate === 0, JSON.stringify(n));
-      registro.controlla('la somma torna', n.fatture === n['da-codificare'] + n['in-attesa'] + n['da-autorizzare'] + n.autorizzate + n['non-autorizzate'] + n.rinviate);
+      for (const id of ['fatture', 'da-codificare', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate', 'in-registrazione']) n[id] = await numero(M.pagina, id);
+      registro.controlla('Fatture 60 = Da codificare 38 + Da autorizzare 17 + Autorizzate 5 + Non autorizzate 0 + Rinviate 0',
+        n.fatture === 60 && n['da-codificare'] === 38 && n['da-autorizzare'] === 17 && n.autorizzate === 5 && n['non-autorizzate'] === 0 && n.rinviate === 0, JSON.stringify(n));
+      registro.controlla('la somma torna', n.fatture === n['da-codificare'] + n['da-autorizzare'] + n.autorizzate + n['non-autorizzate'] + n.rinviate);
       const riga = await testo(M.pagina, '.gf-numeri');
-      registro.controlla('la fila dice «=» e «+» e dopo il filo «di cui in registrazione 0»', /Fatture\s*60\s*=\s*Da codificare\s*38\s*\+\s*Aspettano il giro\s*0\s*\+\s*Da autorizzare\s*17\s*\+\s*Autorizzate\s*5/.test(riga.replace(/\n/g, ' ')) && /di cui in registrazione\s*0/.test(riga.replace(/\n/g, ' ')), riga.replace(/\n/g, ' '));
+      registro.controlla('la fila dice «=» e «+» e dopo il filo «di cui in registrazione 0»', /Fatture\s*60\s*=\s*Da codificare\s*38\s*\+\s*Da autorizzare\s*17\s*\+\s*Autorizzate\s*5/.test(riga.replace(/\n/g, ' ')) && /di cui in registrazione\s*0/.test(riga.replace(/\n/g, ' ')), riga.replace(/\n/g, ' '));
       registro.controlla('manca la vecchia voce «Da fare» fra i numeri', !/\bDa fare\b/.test(riga));
       registro.controlla('etichetta 15 e numero 17 semibold', await stile(M.pagina, '[data-numero="fatture"] .gf-et', 'fontSize') === '15px'
         && await stile(M.pagina, '[data-numero="fatture"] strong', 'fontSize') === '17px' && Number(await stile(M.pagina, '[data-numero="fatture"] strong', 'fontWeight')) >= 600);
@@ -328,17 +334,17 @@ module.exports = {
       registro.controlla('l\'errore torna se il rifiuto si ripete, e sparisce al primo salvataggio riuscito (n. 56)', di && await A.pagina.$('.gf-errore-comando') === null && stato.decisioni.some(x => x.Chiave === k106), `errore visto ${di}, eventi ${stato.decisioni.filter(x => x.Chiave === k106).length}`);
 
       // ---------------------------------------------------------------- 9 Codificata e barra per ruolo
-      registro.titolo('9 «Aspetta il giro» e il numero della barra');
-      const colore = await A.pagina.evaluate(k => { const r = document.querySelector(`.gf-riga[data-chiave="${CSS.escape(k)}"] .gf-stato`); const d = document.createElement('i'); d.style.color = 'var(--app-testo-2)'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return r ? { t: r.textContent.trim(), c: getComputedStyle(r).color, atteso: c } : null; }, k106).catch(() => null);
-      registro.controlla('la riga codificata dice «Aspetta il giro» in app-testo-2: non è un\'azione da fare', colore && /Aspetta il giro/.test(colore.t) && colore.c === colore.atteso, JSON.stringify(colore));
-      registro.controlla('Anna (codifica): Da codificare 37, Aspettano il giro 1, Da autorizzare ancora 17', await numero(A.pagina, 'da-codificare') === 37 && await numero(A.pagina, 'in-attesa') === 1 && await numero(A.pagina, 'da-autorizzare') === 17, `${await numero(A.pagina, 'da-codificare')}, ${await numero(A.pagina, 'in-attesa')}, ${await numero(A.pagina, 'da-autorizzare')}`);
+      registro.titolo('9 «Da autorizzare» subito dopo la codifica, e il numero della barra');
+      const colore = await A.pagina.evaluate(k => { const r = document.querySelector(`.gf-riga[data-chiave="${CSS.escape(k)}"] .gf-stato`); const d = document.createElement('i'); d.style.color = 'var(--app-bordo-azione)'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return r ? { t: r.textContent.trim(), c: getComputedStyle(r).color, atteso: c } : null; }, k106).catch(() => null);
+      registro.controlla('la riga codificata dice «Da autorizzare» in app-bordo-azione', colore && /Da autorizzare/.test(colore.t) && colore.c === colore.atteso, JSON.stringify(colore));
+      registro.controlla('Anna (codifica): Da codificare 37, Da autorizzare 18', await numero(A.pagina, 'da-codificare') === 37 && await numero(A.pagina, 'da-autorizzare') === 18, `${await numero(A.pagina, 'da-codificare')}, ${await numero(A.pagina, 'da-autorizzare')}`);
       const voceA = await A.pagina.$eval('#barra-moduli .voce-moduli[data-modulo="giro-fatture"]', x => x.innerText).catch(() => '');
       registro.controlla('Anna: la barra conta Da codificare (37)', /\b37\b/.test(voceA), voceA.replace(/\n/g, ' '));
       await M.pagina.reload(); // stesso indirizzo: senza ricaricare resterebbe il giro letto prima della codifica di Anna
       await M.pagina.waitForSelector('.gf-riga', { timeout: 20000 }).catch(() => {});
       await attesa(1500);
       const voceM = await M.pagina.$eval('#barra-moduli .voce-moduli[data-modulo="giro-fatture"]', x => x.innerText).catch(() => '');
-      registro.controlla('Mario (autorizza): la barra conta Da codificare + Da autorizzare (54), non chi aspetta il giro', /\b54\b/.test(voceM), voceM.replace(/\n/g, ' '));
+      registro.controlla('Mario (autorizza): la barra conta Da codificare + Da autorizzare (55)', /\b55\b/.test(voceM), voceM.replace(/\n/g, ' '));
 
       // ---------------------------------------------------------------- 10 Da pagare
       registro.titolo('10 «Da pagare»: In contabilità');
@@ -396,8 +402,8 @@ module.exports = {
       const nota = await testo(R.pagina, '.gf-nota-stato[data-registrazione="rifiutata"]');
       registro.controlla('nella scheda: «Non registrata dal giro: commessa non nell\'elenco. Ripeti la scelta.»', nota.replace(/\s+/g, ' ').trim() === 'Non registrata dal giro: commessa non nell\'elenco. Ripeti la scelta.', nota);
       const nn = {};
-      for (const id of ['fatture', 'da-codificare', 'in-attesa', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate']) nn[id] = await numero(R.pagina, id);
-      registro.controlla('la fattura resta nell\'addendo di prima e la somma torna (60 = 37 + 0 + 18 + 5: la codifica di Anna del punto 9 è registrata dal giro)', JSON.stringify(Object.values(nn)) === '[60,37,0,18,5,0,0]', JSON.stringify(nn));
+      for (const id of ['fatture', 'da-codificare', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate']) nn[id] = await numero(R.pagina, id);
+      registro.controlla('la fattura resta nell\'addendo di prima e la somma torna (60 = 37 + 18 + 5: la codifica di Anna del punto 9 è registrata dal giro)', JSON.stringify(Object.values(nn)) === '[60,37,18,5,0,0]', JSON.stringify(nn));
       registro.controlla('non c\'è una cella «non registrate» nell\'equazione', !/non registrate/i.test(await testo(R.pagina, '.gf-numeri')));
       await R.pagina.click('.gf-ufficio summary').catch(() => {});
       const ufficio = await testo(R.pagina, '.gf-ufficio');

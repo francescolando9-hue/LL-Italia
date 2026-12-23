@@ -4,14 +4,17 @@
 //   DubbiPropostaDaConfermare     B2, la 122/2026: proposta del giro e un dubbio
 //   StrisciaElencoChiuso          n. 75 (PARTE=c), sei pagine, elenco chiuso dopo aver aperto una fattura, a 1536 e 1366
 //   StrisciaElencoRiaperto        n. 75, sei pagine, elenco riaperto dalla striscia, a 1536 in chiaro
-//   PARTE=d, la 0.73.0 (codifica e autorizzazione separate), a 1536 chiaro e scuro, a 1366 e al telefono:
-//     Apertura, BloccoCodifiche, DopoBloccoCodifiche, DopoBloccoAspettanoIlGiro, AspettaIlGiroAperta,
+//   PARTE=d, codifica e autorizzazione separate, si autorizza subito (23/12/2026), a 1536 chiaro e scuro, a 1366 e al telefono:
+//     Apertura, BloccoCodifiche, DopoBloccoCodifiche, AppenaCodificataAperta, AutorizzataCodificaFerma,
+//     AutorizzazioneDecaduta, AutorizzazioneNonPartita,
 //     GiaCodificataAperta (la 117/2026, con una riga a zero senza codifica), GiaCodificataColDubbio (la 151/2026),
-//     CodificaNonArrivata (la 109/2026), ChiusuraDelGiro, Telefono
+//     CodificaNonArrivata (la 109/2026), ChiusuraDelGiro, Telefono, e a 1366 chiaro AvvisiDelBlocco
+//     (i rifiuti del database in un blocco di codifiche, tre motivi, con una codifica cambiata e le autorizzazioni ferme)
 // a 1536 e a 1920 (n. 75: 1536 e 1366), in chiaro e in scuro, a viewport. Nel registro la larghezza misurata della fattura. Banco come il collaudo 107, DATI INVENTATI.
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> ORA=<AAAAMMGGhhmm> node collaudi/schermate-0780-giro-fatture.js
+// SOLO=<nomi separati da virgola, es. AppenaCodificataAperta1366Chiaro> scrive solo quelle tavole (PARTE=d).
 // Nome delle PNG: AppGiroFatture[Caso][larghezza][Chiaro|Scuro][AAAAMMGGhhmm]Claude.png.
 // Controlla anche, per ogni tavola, che la cornice porti `#navpanes=0&view=FitH` e misuri almeno 360 px (n. 75).
 const fs = require('fs');
@@ -25,6 +28,7 @@ const PORTA = aiuto.PORTA_APP + 66;
 const ALTEZZE = { 1366: 768, 1536: 864, 1920: 1080 };
 const due = n => String(n).padStart(2, '0');
 const ORA = process.env.ORA || (() => { const g = new Date(); return `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`; })();
+const SOLO = (process.env.SOLO || '').split(',').filter(Boolean);
 const attesa = ms => new Promise(r => setTimeout(r, ms));
 
 // La 0.73.0: un banco nuovo per ogni larghezza e tema, perché la conferma in blocco cambia i dati.
@@ -48,6 +52,7 @@ async function tavole0730(browser, registro) {
         const visto = await t.pagina.$eval('#vista', x => x.innerText.replace(/\s+/g, ' '));
         const senza = attesi.filter(x => !visto.includes(x));
         registro.controlla(`${nome} a ${largo}, ${tema}: a video ${attesi.map(x => `«${x}»`).join(', ')}`, senza.length === 0, senza.join(' | '));
+        if (SOLO.length && !SOLO.includes(`${nome}${largo}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}`)) return;
         const file = path.join(DESTINAZIONE, `AppGiroFatture${nome}${largo}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`);
         await t.pagina.screenshot({ path: file, fullPage: false });
         registro.controlla(`${nome} a ${largo}, ${tema}: tavola scritta`, fs.existsSync(file) && fs.statSync(file).size > 5000, path.basename(file));
@@ -65,19 +70,17 @@ async function tavole0730(browser, registro) {
       };
       await p.waitForSelector('.gf-fattura', { timeout: 20000 });
       await attesa(2500);
-      await scatta(t, 'Apertura', larghezza, ['Da codificare 38', 'Aspettano il giro 0', 'Da autorizzare 17', 'Codifica proposta · 25']);
+      await scatta(t, 'Apertura', larghezza, ['Da codificare 38', 'Da autorizzare 17', 'Codifica proposta · 25']);
       await p.click('.gf-blocco-gruppo[data-gruppo="proposta"]');
       await p.waitForSelector('#gf-conferma-blocco');
       await scatta(t, 'BloccoCodifiche', larghezza, ['Conferma 25 codifiche']);
       await p.click('#gf-conferma-blocco');
-      await p.waitForFunction(() => document.querySelector('[data-numero="in-attesa"] strong')?.textContent === '21', null, { timeout: 15000 });
+      await p.waitForFunction(() => document.querySelector('[data-numero="da-autorizzare"] strong')?.textContent === '38', null, { timeout: 15000 });
       for (let i = 0; i < 40 && new Set(banco.archivioGiro.stato.decisioni.map(x => x.Chiave)).size < 25; i += 1) await attesa(250);
       await attesa(2500);
-      await scatta(t, 'DopoBloccoCodifiche', larghezza, ['Da codificare 13', 'Aspettano il giro 21', 'Da autorizzare 17', 'Autorizzate 9']);
-      await p.$eval('[data-parte="attesa"]', x => x.scrollIntoView({ block: 'start' }));
-      await scatta(t, 'DopoBloccoAspettanoIlGiro', larghezza, ['Codifica data: si autorizzano dopo il prossimo giro.']);
+      await scatta(t, 'DopoBloccoCodifiche', larghezza, ['Da codificare 13', 'Da autorizzare 38', 'Autorizzate 9', 'Pronte da autorizzare · 35']);
       await apri('102/2026');
-      await scatta(t, 'AspettaIlGiroAperta', larghezza, ['Codifica data: si autorizza dopo il prossimo giro.']);
+      await scatta(t, 'AppenaCodificataAperta', larghezza, ['In registrazione: il giro la scrive al prossimo passaggio.']);
       await apri('117/2026');
       await scatta(t, 'GiaCodificataAperta', larghezza, ['Già registrata in Matrix: qui scegli solo se autorizzarla.']);
       await apri('151/2026');
@@ -86,18 +89,99 @@ async function tavole0730(browser, registro) {
       await scatta(t, 'CodificaNonArrivata', larghezza, ['La codifica non è ancora arrivata dal giro']);
       await p.click('#gf-chiudi');
       await p.waitForSelector('#gf-conferma-chiudi');
-      await scatta(t, 'ChiusuraDelGiro', larghezza, ['Restano 13 da codificare e 17 da autorizzare.', '21 aspettano il giro']);
-      registro.controllaConsole(t.errori);
+      await scatta(t, 'ChiusuraDelGiro', larghezza, ['Restano 13 da codificare e 38 da autorizzare.']);
+      await p.click('#gf-annulla-pannello');
+      // Autorizzata da una persona: la codifica è ferma. Poi il giro la rifiuta: l'autorizzazione non vale più.
+      await p.selectOption('#gf-filtro', 'tutte');
+      await apri('102/2026');
+      await p.keyboard.press('a');
+      await p.waitForSelector('.gf-fatto');
+      await apri('102/2026');
+      await p.waitForSelector('#gf-autorizzata-ferma');
+      await scatta(t, 'AutorizzataCodificaFerma', larghezza, ['Per correggere la codifica, la fattura va prima rinviata o non autorizzata.']);
+      const k102 = banco.archivioGiro.stato.coda.find(c => c.Numero === '102/2026').Chiave;
+      for (const d of banco.archivioGiro.stato.decisioni.filter(x => x.Chiave === k102)) Object.assign(d, d.Tipo === 'Codifica' ? { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' } : { Recepimento: 'Registrata' });
+      await p.reload();
+      await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+      await apri('102/2026');
+      await scatta(t, 'AutorizzazioneDecaduta', larghezza, ['L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.', 'Non registrata']);
+      // La codifica non passa (rete): l'autorizzazione in blocco che la seguiva non parte per lei.
+      await p.keyboard.press('c');
+      await p.waitForSelector('.gf-fatto');
+      let ferma = true;
+      await t.contesto.route(u => u.pathname.endsWith('/giro-fatture'), async r => {
+        if (ferma && /"azione":"decidi"/.test(r.request().postData() || '')) { ferma = false; await attesa(1200); await r.abort(); } else await r.continue();
+      });
+      await aiuto.riapriElenco(p);
+      await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
+      await p.waitForSelector('#gf-conferma-blocco');
+      await p.click('#gf-conferma-blocco');
+      await p.waitForSelector('.gf-avviso .gf-riprova', { timeout: 10000 });
+      await attesa(1500);
+      await scatta(t, 'AutorizzazioneNonPartita', larghezza, ['L\'autorizzazione non è partita: va ridata dopo la codifica.']);
+      registro.controllaConsole(t.errori.filter(x => !/ERR_FAILED/.test(String(x && x.testo ? x.testo : x))));
       await t.contesto.close();
+      if (larghezza === 1366) await avvisiDelBlocco(browser, registro, scatta);
       if (larghezza === 1536) {
         const m = await apriApp({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, '');
         await m.pagina.waitForSelector('.gf-tel-numeri', { timeout: 20000 });
-        await scatta(m, 'Telefono', 390, ['Aspettano il giro 21']);
+        await scatta(m, 'Telefono', 390, ['Da autorizzare 3']);
         registro.controllaConsole(m.errori);
         await m.contesto.close();
       }
     } finally { await banco.chiudi(); }
   }
+}
+
+// Il caso più pieno degli avvisi di un blocco: quattro codifiche rifiutate dal database per tre motivi (due occupate, una già
+// autorizzata da un altro, una con la commessa tolta dall'elenco), una cambiata, e le autorizzazioni in coda ferme. Poi lo stesso riquadro dopo un «Riprova» riuscito sulle due occupate.
+async function avvisiDelBlocco(browser, registro, scatta) {
+  const banco = await creaBanco({ porta: PORTA + 4, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
+  try {
+    const t = await aiuto.nuovoTelefono(browser, { viewport: { width: 1366, height: 768 }, isMobile: false, hasTouch: false });
+    const p = t.pagina;
+    await p.goto(`${banco.app.indirizzo}/banco?persona=${encodeURIComponent('Mario Rossi')}&tipo=pc`);
+    await p.waitForURL(/index\.html/, { timeout: 20000 });
+    await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
+    await p.evaluate(() => window.temaApp.imposta('chiaro'));
+    await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
+    await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+    const archivio = banco.archivioGiro;
+    const { stato } = archivio;
+    await p.click('.gf-blocco-gruppo[data-gruppo="proposta"]');
+    await p.waitForSelector('#gf-conferma-blocco');
+    const accese = await p.$$eval('.gf-in-blocco:checked', x => x.map(y => y.value));
+    const normali = accese.filter(k => stato.coda.find(c => c.Chiave === k).Blocco !== 'AAutomatica');
+    const [o1, o2, giaAut, senzaCommessa, cambiata] = normali;
+    for (const r of stato.righe.filter(x => x.Chiave === cambiata)) r.Commessa = r.Commessa === 'CED' ? 'BOS' : 'CED';
+    const scrivi = archivio.scriviDecisioni;
+    archivio.scriviDecisioni = async ev => {
+      archivio.scriviDecisioni = scrivi;
+      archivio.occupate.add(o1).add(o2);
+      archivio.transazione([{ IdEvento: '00000000-0000-4000-8000-000000000113', IdGiro: stato.giri[0].IdGiro, Chiave: giaAut, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Persona: 'Altra Persona', IdPersona: 'altra', Dispositivo: 'altro' }]);
+      await attesa(2500);
+      const r = await scrivi(ev.filter(x => x.Chiave !== senzaCommessa));
+      const errore = Object.assign(new Error('ScriviDecisione: commessa non trovata'), { number: 52006, casoDatabase: 'scrittura_rifiutata', scrittura: true });
+      return { scritte: r.scritte, errori: [...r.errori, { chiave: senzaCommessa, errore }] };
+    };
+    await p.click('#gf-conferma-blocco');
+    await aiuto.riapriElenco(p);
+    await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
+    await p.waitForSelector('#gf-conferma-blocco');
+    await p.click('#gf-conferma-blocco');
+    await p.waitForSelector('.gf-avviso', { timeout: 15000 });
+    await attesa(3500);
+    const misura = await p.evaluate(() => ({ avvisi: document.querySelectorAll('.gf-avviso').length, alti: [...document.querySelectorAll('.gf-avviso')].reduce((n, x) => n + x.getBoundingClientRect().height, 0), scheda: Math.round(document.querySelector('[data-colonna="scheda"]').getBoundingClientRect().height) }));
+    registro.dice('AvvisiDelBlocco a 1366', JSON.stringify(misura));
+    await scatta(t, 'AvvisiDelBlocco', 1366, ['5 fatture sono rimaste com\'erano', 'La codifica è cambiata. Guardala e ripeti la scelta.', 'La fattura è già autorizzata. Prima va rinviata o non autorizzata.', 'Commessa non presente nell\'elenco', 'Elenco non aggiornato. Riprova tra poco.', 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.']);
+    archivio.occupate.clear();
+    await p.click('.gf-rimaste .gf-riprova');
+    await p.waitForSelector('.gf-rimaste [data-motivo="codifica_salvata"]', { timeout: 10000 });
+    await attesa(1000);
+    await scatta(t, 'AvvisiDelBloccoDopoRiprova', 1366, ['3 fatture sono rimaste com\'erano', 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.', 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.']);
+    registro.controllaConsole(t.errori);
+    await t.contesto.close();
+  } finally { await banco.chiudi(); }
 }
 
 async function principale() {
