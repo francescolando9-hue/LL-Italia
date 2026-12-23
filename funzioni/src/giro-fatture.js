@@ -777,6 +777,8 @@ export function creaGiroFatture({
       // Già scritta da questa azione, e il giro intanto l'ha rifiutata: non è fatta e non si riscrive.
       if (scritti && s.daFare) { saltate.push({ chiave, motivo: s.codificaRifiutata ? 'codifica_rifiutata' : 'gia_decisa' }); continue; }
       if (autorizza) {
+        // Il blocco parte da fatture senza decisione: una rinviata o non autorizzata è stata decisa intanto (Designer, 23/12/2026 12:55).
+        if (s.stato === 'rinviata' || s.stato === 'non-autorizzata') { saltate.push({ chiave, motivo: 'decisione_cambiata' }); continue; }
         if (s.stato !== 'da-autorizzare') { saltate.push({ chiave, motivo: s.stato !== 'da-codificare' ? 'gia_decisa' : s.codificaRifiutata ? 'codifica_rifiutata' : 'da_codificare' }); continue; }
         if (!s.visibile) { saltate.push({ chiave, motivo: 'codifica_non_visibile' }); continue; }
         if (cambiata) { saltate.push({ chiave, motivo: 'codifica_cambiata' }); continue; }

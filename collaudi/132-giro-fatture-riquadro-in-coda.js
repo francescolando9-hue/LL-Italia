@@ -120,7 +120,7 @@ module.exports = {
         if (uguale) registro.controlla('codifica uguale a quella vista: l\'autorizzazione passa, nessun avviso', mandata && autorizzata(eventi, k) && r.length === 0, JSON.stringify({ mandati, r }));
         else {
           registro.controlla('codifica diversa da quella vista: nessuna autorizzazione scritta', !autorizzata(eventi, k), JSON.stringify(mandati));
-          registro.controlla('codifica diversa: un avviso col nome lo dice', r.length > 0 && r.every(x => x.righe.every(y => y.testo.startsWith(nomeDi(k)) || y.motivo === 'autorizzazione_ferma')), JSON.stringify(r));
+          registro.controlla('codifica diversa: un avviso col nome lo dice', r.some(x => x.righe.some(y => y.motivo === 'codifica_cambiata')) && r.every(x => x.righe.every(y => y.testo.startsWith(nomeDi(k)) || y.motivo === 'autorizzazione_ferma')), JSON.stringify(r));
         }
       });
     }

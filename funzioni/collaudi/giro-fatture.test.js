@@ -622,7 +622,7 @@ test('conferma in blocco, «Da pagare» e registrazione del giro', async () => {
   assert.equal(nn.daCodificare + nn.daAutorizzare + nn.autorizzate + nn.nonAutorizzate + nn.rinviate, nn.fatture);
   const z = await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi: tutte });
   assert.deepEqual([z.corpo.fatte.length, z.corpo.scritte, z.corpo.saltate.length], [36, 36, 24]);
-  assert.deepEqual(['codifica_non_visibile', 'da_codificare', 'gia_decisa'].map(m => conta(z, m)), [1, 13, 10]);
+  assert.deepEqual(['codifica_non_visibile', 'da_codificare', 'gia_decisa', 'decisione_cambiata'].map(m => conta(z, m)), [1, 13, 9, 1]);
   assert.ok(a.archivio.stato.decisioni.slice(dopoCodifiche).every(d => d.Tipo === 'Autorizzazione' && d.Decisione === 'Autorizzata'));
 
   const p1 = await a.chiedi(a.RB, 'da-pagare');
@@ -1388,6 +1388,20 @@ test('la decisione vista: le proprie scelte, l\'invio ripetuto, l\'app di prima'
   }
 });
 
+// Designer, 23/12/2026 12:55: nel blocco la rinviata o rifiutata intanto ha un motivo suo. PREVISIONE su 381c6ae: rosso, `gia_decisa`.
+test('blocco: la decisione cambiata da un altro si distingue dalla già autorizzata', async () => {
+  const a = await ambiente({ archivio: conOrologio() });
+  const [r, n, s, libera] = [2, 5, 8, 6].map(chiaveDi);
+  for (const k of [r, n, s, libera]) await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+  const viste = (await a.manda(a.FR, 'giro')).corpo.fatture.filter(f => [r, n, s, libera].includes(f.chiave)).map(f => ({ chiave: f.chiave, codifica: f.codifica, dubbio: f.dubbio }));
+  await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: r, ...FERMATE[0] });
+  await a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: n, ...FERMATE[1] });
+  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: s, decisione: 'Autorizzata' });
+  const b = (await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', fatture: viste })).corpo;
+  assert.deepEqual([b.fatte, b.scritte], [[libera], 1]);
+  assert.deepEqual(Object.fromEntries(b.saltate.map(x => [x.chiave, x.motivo])), { [r]: 'decisione_cambiata', [n]: 'decisione_cambiata', [s]: 'gia_decisa' });
+});
+
 test('la decisione vista quando la codifica decade: ricodificata, si autorizza', async () => {
   const a = await ambiente({ archivio: conOrologio() });
   const k = chiaveDi(6);
@@ -1546,7 +1560,7 @@ test('la stessa azione ripetuta conta come fatta, anche se il giro l\'ha già re
   // Un'azione diversa sulle stesse fatture si salta come prima; e se intanto si è cambiata idea non torna indietro.
   assert.deepEqual((await a.chiedi(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', chiavi })).corpo.saltate.map(x => x.motivo), ['gia_decisa', 'gia_decisa']);
   await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiavi[0], decisione: 'NonAutorizzata', motivo: 'Doppia' });
-  assert.deepEqual((({ fatte, saltate }) => [fatte, saltate])((await a.manda(a.FR, 'blocco', aut)).corpo), [[chiavi[1]], [{ chiave: chiavi[0], motivo: 'gia_decisa' }]]);
+  assert.deepEqual((({ fatte, saltate }) => [fatte, saltate])((await a.manda(a.FR, 'blocco', aut)).corpo), [[chiavi[1]], [{ chiave: chiavi[0], motivo: 'decisione_cambiata' }]]);
   // La singola: la codifica ripetuta dopo che il giro l'ha registrata non è «bloccata».
   const una = { idEvento: uuid(), chiave: chiaveDi(6), codifica: [TUTTA('CED')] };
   await a.manda(a.FR, 'decidi', una);

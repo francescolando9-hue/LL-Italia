@@ -387,8 +387,10 @@ function avvisaFerma(chiave, nome) {
 //   ferme  le autorizzazioni non partite perché la loro codifica è in questo blocco e non è salvata
 //   salvate  quelle ferme la cui codifica intanto è passata, da «Riprova» o dalla scheda: resta da ridare l'autorizzazione
 //   nomi   come si chiamava ogni fattura alla conferma del blocco: una può uscire dal giro prima che il riquadro compaia
-const ORDINE_MOTIVI = ['codifica_cambiata', 'codifica_rifiutata', 'codifica_autorizzata', 'fase_non_valida', 'blocco_saltate'];
+const ORDINE_MOTIVI = ['decisione_cambiata', 'codifica_cambiata', 'codifica_rifiutata', 'codifica_autorizzata', 'fase_non_valida', 'blocco_saltate'];
 const MOTIVI_BLOCCO = {
+  // Niente «ripeti la scelta»: ha deciso un altro, e prima si legge la sua decisione (Designer, 23/12/2026 12:55).
+  decisione_cambiata: n => (n === 1 ? 'Intanto la decisione è cambiata. Guardala prima di sceglierne un\'altra.' : 'Intanto le decisioni sono cambiate. Guardale prima di sceglierne altre.'),
   codifica_cambiata: n => `La codifica è cambiata. ${n === 1 ? 'Guardala' : 'Guardale'} e ripeti la scelta.`,
   codifica_rifiutata: n => `Il giro ha rifiutato la codifica. ${n === 1 ? 'Codificala' : 'Codificale'} di nuovo.`,
   codifica_autorizzata: n => (n === 1 ? 'La fattura è già autorizzata. Prima va rinviata o non autorizzata.' : 'Le fatture sono già autorizzate. Prima vanno rinviate o non autorizzate.'),
@@ -426,6 +428,17 @@ function segnaRimaste({ invio, tipo, nomi }, nuove, ferme) {
   a.ferme = [...new Set([...a.ferme, ...ferme])].filter(k => !giaAutorizzate.includes(k));
   a.salvate = a.salvate.filter(k => !a.ferme.includes(k));
 }
+// Su queste fatture ha deciso un altro (rinviata, rifiutata o già autorizzata): l'autorizzazione non è più «da ridare», in nessun avviso (Designer, 23/12/2026 12:55).
+const DECISE = ['decisione_cambiata', 'gia_decisa'];
+function deciseDaAltri(chiavi) {
+  const via = k => chiavi.includes(k);
+  st.avvisi = st.avvisi.filter(a => {
+    if (!a.invio) return !(a.ferma && via(a.ferma));
+    a.ferme = a.ferme.filter(k => !via(k));
+    a.salvate = a.salvate.filter(k => !via(k));
+    return !vuoto(a);
+  });
+}
 // Una scelta su queste fatture è arrivata, dalla scheda o da un blocco: il loro errore di prima non vale più (n. 56). Se è una
 // decisione escono anche dalle autorizzazioni non partite; se è la codifica, lì e in un blocco di autorizzazioni resta da
 // ridare l'autorizzazione, e la codifica del blocco ancora in coda («Riprova» in due riquadri) non serve più.
@@ -433,7 +446,8 @@ function arrivate(chiavi, decisione) {
   if (!decisione) togliDagliInvii(chiavi, p => p.tipo === 'codifica' && Boolean(p.invio));
   st.avvisi = st.avvisi.filter(a => !a.chiave || !chiavi.includes(a.chiave)).flatMap(a => {
     if (a.invio) {
-      const daRidare = (a.cosa === 'autorizza' ? rimaste(a) : a.ferme).filter(k => chiavi.includes(k));
+      const altrui = a.righe.filter(r => r.err.caso === 'decisione_cambiata').flatMap(r => r.chiavi);
+      const daRidare = (a.cosa === 'autorizza' ? rimaste(a) : a.ferme).filter(k => chiavi.includes(k) && !altrui.includes(k));
       togliDalleRighe(a, chiavi);
       if (decisione) a.salvate = a.salvate.filter(k => !chiavi.includes(k));
       else a.salvate.push(...daRidare);
@@ -530,8 +544,8 @@ function rileggi() {
       const aperta = fattura(st.chiave);
       if (!aperta) { const x = elencoVisibile()[0]; apri(x ? x.chiave : '', false); return; }
       const vista = st.scheda && st.scheda.fattura;
-      if (vista && (improntaVista(vista) !== improntaVista(aperta) || vista.bloccata !== aperta.bloccata || vista.codificata !== aperta.codificata || vista.decisioneEvento !== aperta.decisioneEvento)) {
-        caricaScheda(aperta.chiave).then(() => disegna()).catch(() => {});
+      if (vista && (!stessaCodifica(vista, aperta) || vista.decisioneEvento !== aperta.decisioneEvento)) {
+        caricaScheda(aperta.chiave, true).then(() => disegna()).catch(() => {});
       }
     },
   });
@@ -540,6 +554,7 @@ function rileggi() {
 // ciò che si è visto (la funzione confronta le stesse cose).
 const improntaCodifica = voci => (voci || []).map(v => [...CAMPI.map(k => v[k] || ''), v.righe, (v.linee || []).join(',')].join('|')).sort().join('\n');
 const improntaVista = f => `${improntaCodifica(f.codifica)}\n${f.dubbio || ''}`;
+const stessaCodifica = (a, b) => improntaVista(a) === improntaVista(b) && a.bloccata === b.bloccata && a.codificata === b.codificata;
 function accoda(passo) {
   coda.push(daFinire(passo));
   svuotaCoda();
@@ -663,14 +678,17 @@ async function caricaScelte() {
   if (!st.scelte) st.scelte = await chiama('scelte');
   return st.scelte;
 }
-async function caricaScheda(chiave) {
+// `tieni`: una rilettura non chiesta dalla persona. Se la codifica è la stessa, ciò che sta scrivendo nei menù resta.
+async function caricaScheda(chiave, tieni = false) {
   // Una scelta appena data su questa fattura prima arriva al server, poi si legge: la scheda la porta già.
   if (st.sospesa && suFattura(st.sospesa.passo, chiave)) mandaSospesa();
   await finiti(chiave);
   if (chiave !== st.chiave) return null;
   const s = await chiama('scheda', { chiave });
   if (chiave !== st.chiave) return null;
+  const prima = st.scheda;
   st.scheda = s;
+  if (tieni && st.bozza && prima && prima.fattura.chiave === chiave && stessaCodifica(prima.fattura, s.fattura)) return s;
   preparaBozza();
   st.altra = {};
   if (st.ripristina && st.ripristina.chiave === chiave) {
@@ -739,7 +757,9 @@ export function gruppiDi(fatture) {
   return ORDINE_GRUPPI.map(id => ({ id, ...GRUPPI[id], fatture: fatture.filter(f => gruppoDi(f) === id).sort(perNumero) })).filter(g => g.fatture.length);
 }
 const tuttiInOrdine = () => gruppiDi((st.dati && st.dati.fatture) || []).flatMap(g => g.fatture);
-const daMostrare = f => st.filtro === 'tutte' || f.daFare || f.registrazione === 'rifiutata';
+// Decisa intanto da un altro: resta nell'elenco finché c'è il suo avviso, che dice di guardarla.
+const daGuardare = k => st.avvisi.some(a => (a.invio ? a.righe.some(r => r.err.caso === 'decisione_cambiata' && r.chiavi.includes(k)) : a.err.caso === 'decisione_cambiata' && a.chiave === k));
+const daMostrare = f => st.filtro === 'tutte' || f.daFare || f.registrazione === 'rifiutata' || daGuardare(f.chiave);
 function elencoVisibile() {
   return tuttiInOrdine().filter(daMostrare);
 }
@@ -1341,7 +1361,7 @@ function decidi(decisione = null, testoLibero = '') {
     // La scelta non ancora arrivata si rimette sopra i dati nuovi.
     riapplica: () => { const x = fattura(f.chiave); if (!x) return null; prima = { ...x }; segna(); return prima; },
     dopo: r => { sostituisci(r.fattura); if (st.chiave === f.chiave && st.scheda) caricaScheda(f.chiave).then(() => disegna()).catch(() => {}); },
-    annulla: err => { sostituisci(prima); if (err && DA_RILEGGERE.includes(err.caso)) rileggi(); },
+    annulla: err => { sostituisci(prima); if (err && DECISE.includes(err.caso)) deciseDaAltri([f.chiave]); if (err && DA_RILEGGERE.includes(err.caso)) rileggi(); },
     // Un rifiuto sulla terna per una codifica con la sola fase (UFF, Acquisto terreno, Extra,
     // Marketing) non manda a controllare attività e lavorazione: frase generale (servizio.js).
     traduci: err => (err && err.caso === 'codifica_non_valida' && (codifica || []).some(x => speseGenerali(x) || faseSenzaAttivita(x))
@@ -1396,6 +1416,7 @@ function confermaBlocco() {
         // un'altra la funzione la rifiuta (`codifica_cambiata`).
         const cadute = saltate.filter(x => x.motivo !== 'gia_codificata').map(x => x.chiave);
         const ferme = cosa === 'codifica' && cadute.length ? fermaAutorizzazioni(cadute) : [];
+        deciseDaAltri(saltate.filter(x => DECISE.includes(x.motivo)).map(x => x.chiave));
         const per = new Map();
         for (const x of saltate) {
           const caso = MOTIVI_BLOCCO[x.motivo] || DAL_DATABASE.includes(x.motivo) ? x.motivo : 'blocco_saltate';
