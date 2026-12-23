@@ -96,7 +96,7 @@ module.exports = {
         && testi.codifica_autorizzata === `${nomeDi(giaAut)}: La fattura è già autorizzata. Prima va rinviata o non autorizzata.`
         && testi.occupato === `${nomeDi(o1)}, ${nomeDi(o2)}: ${OCCUPATA}`
         && a.righe.some(r => r.testo.startsWith(`${nomeDi(senzaCommessa)}: Non salvata. Commessa non presente nell'elenco`))
-        && a.righe[0].motivo === 'codifica_cambiata' && a.righe[4].testo.endsWith(' e altre 1: Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
+        && a.righe[0].motivo === 'codifica_cambiata' && a.righe[4].testo.endsWith(' e un\'altra: Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
         && !a.righe[4].testo.includes(nomeDi(giaAut)), JSON.stringify(a.righe));
       registro.controlla('«Riprova» solo sulla riga delle occupate', a.righe.filter(r => r.riprova).map(r => r.motivo).join() === 'occupato', '');
       archivio.occupate.clear();

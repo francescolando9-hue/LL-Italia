@@ -35,9 +35,10 @@
 //   scheda     { chiave, idGiro? }                  una fattura: righe con proposta e codifica, storia
 //   scelte     {}                                   fasi, attività, lavorazioni (schema codifica), commesse (fatture.VistaCommesse)
 //   decidi     { idEvento, chiave, codifica }       la codifica, oppure
-//              { idEvento, chiave, decisione, motivo?, nota?, vista, dubbio }  la decisione: mai insieme. `vista`
-//              e `dubbio` sono la codifica (con le righe di ogni voce) e il dubbio che la persona aveva davanti:
-//              obbligatori per autorizzare; con la codifica li manda chi conferma la proposta com'è
+//              { idEvento, chiave, decisione, motivo?, nota?, vista, dubbio, decisioneVista? }  la decisione: mai
+//              insieme. `vista` e `dubbio` sono la codifica (con le righe di ogni voce) e il dubbio che la persona
+//              aveva davanti: obbligatori per autorizzare; con la codifica li manda chi conferma la proposta com'è.
+//              `decisioneVista`, solo per autorizzare: la decisione che aveva davanti (vedi `decisioneCambiata`)
 //   blocco     { idEvento, cosa, fatture: [{ chiave, codifica, dubbio }] }  cosa: 'codifica' conferma le proposte,
 //              'autorizza' autorizza; `codifica` e `dubbio` sono quelli visti a video, obbligatori: se intanto
 //              il giro li ha cambiati la fattura si salta (`codifica_cambiata`)
@@ -259,6 +260,7 @@ export function statoFattura(f, eventi, sintesi = []) {
     nota: aut ? testo(aut.Nota, NOTA_MAX) : '',
     decisaDa: aut ? testo(aut.Persona, 120) : '',
     decisaIl: aut ? aut.Quando : '',
+    decisioneEvento: aut ? aut.IdEvento : '',
     righe,
     codifica,
     daApp,
@@ -318,6 +320,13 @@ export function codificaVista(q, chiave) {
   const ultima = (q.decisioni || []).filter(x => x.Chiave === chiave && x.Tipo === 'Codifica').pop();
   return ultima ? ultima.IdEvento : '';
 }
+// La decisione di adesso non è fra quelle che chi autorizza conosce: un altro ha rinviato o rifiutato intanto (Responsabile
+// App, 23/12/2026). `viste`: l'evento che aveva davanti (`decisioneEvento`, '' se nessuno) e gli idEvento dei propri
+// rinvii e rifiuti dati da quella pagina. Si confronta l'evento e non la parola: un secondo rinvio, con un'altra nota, è una
+// decisione nuova. Fra la lettura e la scrittura resta scoperto: la procedura ferma solo una seconda autorizzazione.
+const VISTE_MAX = 100;
+const visteValide = v => Array.isArray(v) && v.length > 0 && v.length <= VISTE_MAX && v.every(x => x === '' || (typeof x === 'string' && ID_UUID.test(x)));
+const decisioneCambiata = (viste, adesso, chiave) => !viste.some(x => x === adesso || (x !== '' && idDerivato(x, chiave, 'Autorizzazione') === adesso));
 const improntaDiAdesso = (f, s, sintesi) => improntaCodifica(codificaInBreve(f, s, sintesi), dubbioVisto(s, sintesi));
 
 export function vistaFattura(f, eventi, sintesi) {
@@ -358,6 +367,7 @@ export function vistaFattura(f, eventi, sintesi) {
     nota: s.nota,
     decisaDa: s.decisaDa,
     decisaIl: s.decisaIl,
+    decisioneEvento: s.decisioneEvento,
     codificata: s.codificata,
     registrazione: s.registrazione,
     motivoRifiuto: s.motivoRifiuto,
@@ -661,6 +671,9 @@ export function creaGiroFatture({
     const conVista = p.vista !== undefined && p.vista !== null;
     const vista = conVista ? improntaCodifica(p.vista, p.dubbio) : null;
     if ((conVista || decisione === 'Autorizzata') && vista === null) return risposta(400, { esito: 'payload_incompleto', campo: 'vista' });
+    // E la decisione che aveva davanti. Un'app di prima non la manda: si fa come prima.
+    const conDecisione = decisione === 'Autorizzata' && p.decisioneVista !== undefined && p.decisioneVista !== null;
+    if (conDecisione && !visteValide(p.decisioneVista)) return risposta(400, { esito: 'payload_incompleto', campo: 'decisioneVista' });
 
     let q;
     let sc;
@@ -689,6 +702,7 @@ export function creaGiroFatture({
     // Già autorizzata da una persona: un secondo clic, o un altro dispositivo con la pagina di prima, non scrive un altro
     // evento. Lo stesso invio ripetuto è già uscito sopra (`gia`); l'automatica del giro si può confermare a mano.
     if (decisione === 'Autorizzata' && prima.decisione === 'Autorizzata') return risposta(409, { esito: 'gia_decisa' });
+    if (conDecisione && decisioneCambiata(p.decisioneVista, prima.decisioneEvento, chiave)) return risposta(409, { esito: 'decisione_cambiata' });
     if (conVista && vista !== improntaDiAdesso(f, prima, sintesi)) return risposta(409, { esito: 'codifica_cambiata' });
     const v = decisione === null ? codificaValida(p.codifica, righe, sc) : { codifica: [] };
     if (v.rifiuto) return v.rifiuto;

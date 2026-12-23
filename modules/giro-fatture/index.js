@@ -351,7 +351,7 @@ const sceltaDopo = (passo, chiave) => inAttesa().some(p => p !== passo && suFatt
 // Su questa fattura c'è già una decisione in viaggio o con «Annulla».
 const decisaInCoda = chiave => [...inAttesa(), ...(st.sospesa ? [st.sospesa.passo] : [])].some(p => p.tipo !== 'codifica' && !p.concluso && suFattura(p, chiave));
 const nomeFattura = k => { const f = fattura(k); return f ? `${f.fornitore} ${f.numero}` : ''; };
-const elencoNomi = (chiavi, nome = nomeFattura) => `${chiavi.slice(0, 3).map(nome).join(', ')}${chiavi.length > 3 ? ` e altre ${chiavi.length - 3}` : ''}`;
+const elencoNomi = (chiavi, nome = nomeFattura) => `${chiavi.slice(0, 3).map(nome).join(', ')}${chiavi.length === 4 ? ' e un\'altra' : chiavi.length > 4 ? ` e altre ${chiavi.length - 3}` : ''}`;
 // Toglie queste fatture dagli invii non ancora partiti che `quali` sceglie; un invio rimasto vuoto non parte. Torna le tolte.
 function togliDagliInvii(chiavi, quali) {
   const tolte = [];
@@ -530,7 +530,7 @@ function rileggi() {
       const aperta = fattura(st.chiave);
       if (!aperta) { const x = elencoVisibile()[0]; apri(x ? x.chiave : '', false); return; }
       const vista = st.scheda && st.scheda.fattura;
-      if (vista && (improntaVista(vista) !== improntaVista(aperta) || vista.bloccata !== aperta.bloccata || vista.codificata !== aperta.codificata)) {
+      if (vista && (improntaVista(vista) !== improntaVista(aperta) || vista.bloccata !== aperta.bloccata || vista.codificata !== aperta.codificata || vista.decisioneEvento !== aperta.decisioneEvento)) {
         caricaScheda(aperta.chiave).then(() => disegna()).catch(() => {});
       }
     },
@@ -1285,11 +1285,15 @@ function prossima(chiave, escluse = new Set([chiave])) {
 
 // I rifiuti che dicono che a video c'è uno stato vecchio: si rilegge il giro. I primi sono di una scelta, gli altri di
 // una fattura saltata nel blocco.
-const DA_RILEGGERE = ['codifica_cambiata', 'codifica_autorizzata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
+const DA_RILEGGERE = ['decisione_cambiata', 'codifica_cambiata', 'codifica_autorizzata', 'codifica_rifiutata', 'codifica_incompleta', 'codifica_bloccata', 'da_codificare', 'gia_codificata', 'gia_decisa'];
 
 // Le saltate del blocco che non hanno una frase loro: il database ha rifiutato quella fattura sola (occupata, giro chiuso,
 // permesso…). Si dicono con la frase di sempre dell'esito; fra queste, quelle in DA_RIPROVARE hanno «Riprova».
 const DAL_DATABASE = [...DA_RIPROVARE, 'giro_chiuso', 'codifica_autorizzata', 'commessa_non_trovata', 'codifica_non_valida', 'riga_non_valida', 'scrittura_rifiutata', 'scrittura_negata', 'tabella_non_trovata', 'database_non_configurato'];
+
+// I rinvii e i rifiuti dati da questa pagina, per fattura: gli idEvento. Chi autorizza li conosce anche se la scheda non li
+// mostrava ancora («Riprova» dopo un proprio rinvio), e non devono sembrare la scelta di un altro.
+const mieFermate = new Map();
 
 // Una scelta sulla fattura aperta: la codifica (senza `decisione`) o la decisione, mai insieme
 // («Due conferme separate», Francesco, 22/12/2026).
@@ -1316,6 +1320,11 @@ function decidi(decisione = null, testoLibero = '') {
     ...(decisione === 'NonAutorizzata' ? { motivo: testoLibero } : {}),
     ...(decisione === 'Rinviata' ? { nota: testoLibero } : {}),
   };
+  if (decisione && decisione !== 'Autorizzata') mieFermate.set(f.chiave, [...(mieFermate.get(f.chiave) || []), parametri.idEvento]);
+  // Si autorizza solo sulla decisione che si è vista: se intanto un altro ha rinviato o rifiutato la funzione rifiuta
+  // (`decisione_cambiata`). Le proprie si leggono quando la richiesta parte. Una funzione di prima non dà l'evento.
+  const conDecisione = decisione === 'Autorizzata' && typeof f.decisioneEvento === 'string';
+  const daMandare = () => (conDecisione ? { ...parametri, decisioneVista: [f.decisioneEvento, ...(mieFermate.get(f.chiave) || [])] } : parametri);
   const dopo = prossima(f.chiave);
   // Subito a video: la fattura cambia stato e si passa alla successiva.
   const segna = () => sostituisci(conScelta(prima, { codifica: inBreve, decisione, motivo: testoLibero, nota: testoLibero }));
@@ -1323,7 +1332,7 @@ function decidi(decisione = null, testoLibero = '') {
   st.pannello = '';
   const cosa = `${prima.fornitore} ${prima.numero}`;
   const passo = {
-    ...scrittura('decidi', () => parametri),
+    ...scrittura('decidi', daMandare),
     cosa,
     chiave: f.chiave,
     chiavi: [f.chiave],

@@ -1312,6 +1312,98 @@ test('una fattura già autorizzata da una persona non si autorizza due volte', a
   assert.equal((await m({ decisione: 'Autorizzata' })).corpo.esito, 'gia_decisa');
 });
 
+// Responsabile App, 23/12/2026 12:54: «Autorizza» da una pagina di prima passava sopra il rinvio o il rifiuto di un altro.
+// PREVISIONE su e4e6264: rosso, la risposta è `ok`.
+const FERMATE = [{ decisione: 'Rinviata', nota: 'Manca la bolla' }, { decisione: 'NonAutorizzata', motivo: 'Doppia' }];
+test('si autorizza solo sulla decisione che si è vista', async () => {
+  for (const i of [2, 4, 14]) { // codificata nell'app, registrata in Matrix, automatica del giro
+    for (const ferma of FERMATE) {
+      const a = await ambiente({ archivio: conOrologio() });
+      const k = chiaveDi(i);
+      const nome = `fattura ${i}, ${ferma.decisione}`;
+      const aut = () => a.archivio.stato.decisioni.filter(d => d.Tipo === 'Autorizzazione').map(d => d.Decisione);
+      const manda = p => a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: k, ...p });
+      if (i !== 4) await manda({ codifica: [TUTTA('CED')] });
+      const scheda = async () => (await a.manda(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+      const A = (f, altri = {}) => ({ decisione: 'Autorizzata', vista: f.codifica, dubbio: f.dubbio, decisioneVista: [f.decisioneEvento, ...(altri.miei || [])] });
+      const prima = await scheda();
+      assert.equal(prima.decisioneEvento, '', nome);
+      await manda(ferma);
+      const no = await manda(A(prima));
+      assert.deepEqual([no.stato, no.corpo.esito, aut()], [409, 'decisione_cambiata', [ferma.decisione]], nome);
+      // Stessa parola ma un'altra decisione, con un'altra nota: è cambiata.
+      const una = await scheda();
+      await manda({ ...ferma, nota: 'Altra nota', motivo: 'Altro motivo' });
+      assert.equal((await manda(A(una))).corpo.esito, 'decisione_cambiata', nome);
+      // Il giro la registra: la decisione è la stessa. Chi la vede e autorizza apposta passa.
+      const due = await scheda();
+      a.archivio.registra();
+      const si = await manda(A(due));
+      assert.deepEqual([si.stato, si.corpo.esito, aut().pop()], [200, 'ok', 'Autorizzata'], nome);
+    }
+  }
+});
+
+test('la decisione vista: le proprie scelte, l\'invio ripetuto, l\'app di prima', async () => {
+  const k = chiaveDi(2);
+  const nuovo = async () => {
+    const a = await ambiente({ archivio: conOrologio() });
+    const manda = (p, idEvento = uuid()) => a.manda(a.FR, 'decidi', { idEvento, chiave: k, ...p });
+    await manda({ codifica: [TUTTA('CED')] });
+    const f = (await a.manda(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+    const A = decisioneVista => ({ decisione: 'Autorizzata', vista: f.codifica, dubbio: f.dubbio, ...(decisioneVista === undefined ? {} : { decisioneVista }) });
+    return { a, manda, f, A, quante: () => a.archivio.stato.decisioni.length };
+  };
+  // La propria scelta, data dalla stessa pagina: l'app ne conosce solo l'idEvento dell'azione.
+  const b = await nuovo();
+  const mio = uuid();
+  await b.manda(FERMATE[0], mio);
+  assert.equal((await b.manda(b.A(['', mio]))).corpo.esito, 'ok');
+  // La propria mai arrivata non conta: vale ancora quella vista prima.
+  const d = await nuovo();
+  assert.equal((await d.manda(d.A(['', uuid()]))).corpo.esito, 'ok');
+  // Dopo la propria un altro ha deciso: è cambiata.
+  const g = await nuovo();
+  await g.manda(FERMATE[0], mio);
+  await g.manda(FERMATE[1]);
+  assert.equal((await g.manda(g.A(['', mio]))).corpo.esito, 'decisione_cambiata');
+  // Lo stesso invio ripetuto è un successo, anche se dopo un altro ha rinviato.
+  const h = await nuovo();
+  const id = uuid();
+  assert.equal((await h.manda(h.A(['']), id)).corpo.scritte, 1);
+  await h.manda(FERMATE[0]);
+  const ripetuto = await h.manda(h.A(['']), id);
+  assert.deepEqual([ripetuto.corpo.esito, ripetuto.corpo.gia, ripetuto.corpo.fattura.decisione], ['ok', true, 'Rinviata']);
+  // Senza il campo si fa come prima; rinviare o non autorizzare non lo guarda.
+  const l = await nuovo();
+  await l.manda(FERMATE[0]);
+  assert.equal((await l.manda({ ...FERMATE[1], decisioneVista: [''] })).corpo.esito, 'ok');
+  assert.equal((await l.manda(l.A(undefined))).corpo.esito, 'ok');
+  // Un campo scritto male non passa per buono.
+  const m = await nuovo();
+  const n = m.quante();
+  for (const x of ['', [], [null], ['x'], {}, Array(101).fill('')]) {
+    const r = await m.manda(m.A(x));
+    assert.deepEqual([r.stato, r.corpo.campo, m.quante()], [400, 'decisioneVista', n], JSON.stringify(x).slice(0, 40));
+  }
+});
+
+test('la decisione vista quando la codifica decade: ricodificata, si autorizza', async () => {
+  const a = await ambiente({ archivio: conOrologio() });
+  const k = chiaveDi(6);
+  const manda = p => a.manda(a.FR, 'decidi', { idEvento: uuid(), chiave: k, ...p });
+  const scheda = async () => (await a.manda(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+  const A = f => ({ decisione: 'Autorizzata', vista: f.codifica, dubbio: f.dubbio, decisioneVista: [f.decisioneEvento] });
+  await manda({ codifica: [TUTTA('CED')] });
+  await manda(A(await scheda()));
+  Object.assign(a.archivio.stato.decisioni[0], { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa' });
+  Object.assign(a.archivio.stato.decisioni[1], { Recepimento: 'Rifiutata', MotivoRifiuto: 'Codifica rifiutata' });
+  const caduta = await scheda();
+  assert.deepEqual([caduta.decaduta, caduta.decisione, caduta.decisioneEvento], [true, null, '']);
+  const c = await manda({ codifica: [TUTTA('BOS')] });
+  assert.equal((await manda({ ...A(c.corpo.fattura), decisioneVista: [caduta.decisioneEvento] })).corpo.esito, 'ok');
+});
+
 // L'autorizzazione vale solo sull'ultima codifica: il giro non lo controlla (Fatture, 23/12/2026 00:36).
 test('richieste in ordine inverso: l\'autorizzazione resta solo se sotto c\'è la codifica che si è vista', async () => {
   const k = chiaveDi(6);
