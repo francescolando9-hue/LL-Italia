@@ -1146,6 +1146,8 @@ test('caso 4: il confronto vede lavorazione, numero di righe, righe scambiate e 
   const divisa = x => ({ Commessa: null, Fase: null, Attivita: null, Lavorazione: null, Motivo: `dubbio: codifica divisa fra ${x} | ` });
   const casi = {
     lavorazione: [() => {}, st => { for (const n of [1, 2, 3, 4]) di(st, n).Lavorazione = altra.codice; }],
+    fase: [() => {}, st => { for (const n of [1, 2, 3, 4]) di(st, n).Fase = 'Altra fase'; }],
+    'attività': [() => {}, st => { for (const n of [1, 2, 3, 4]) di(st, n).Attivita = 'Altra attività'; }],
     'numero di righe': [st => { di(st, 4).Commessa = 'BOS'; }, st => { di(st, 3).Commessa = 'BOS'; }],
     'righe scambiate': [st => { di(st, 1).Commessa = 'BOS'; }, st => { di(st, 1).Commessa = 'MNG'; di(st, 4).Commessa = 'BOS'; }],
     'codifica divisa': [st => { for (const n of [1, 2, 3, 4]) Object.assign(di(st, n), divisa('AAA e BBB')); }, st => { for (const n of [1, 2, 3, 4]) Object.assign(di(st, n), divisa('AAA e CCC')); }],
@@ -1240,6 +1242,50 @@ test('fase non ammessa per la commessa: si salta quella fattura, le altre passan
   const s = await b.chiedi(b.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica: righeDi(2).map(propostaDi) });
   assert.deepEqual([s.stato, s.corpo.esito, b.archivio.stato.decisioni.length], [400, 'fase_non_valida', 0]);
   assert.ok(b.registro.some(x => /non ammessa/.test(x)));
+});
+
+// Revisione del 23/12/2026: guasti che nessun collaudo vedeva. PREVISIONE sul codice di 6f791a2: tutti verdi.
+test('caso 3: autorizzata in un giro di prima ma senza codifica, si codifica', async () => {
+  const dati = giroInventato();
+  const k = chiaveDi(2);
+  dati.decisioni.push({
+    IdEvento: '00000000-0000-4000-8000-000000000001', IdGiro: 6, Chiave: k, NumeroLinea: 0, Tipo: 'Autorizzazione', Commessa: null, Fase: null, Attivita: null,
+    Lavorazione: null, Importo: null, Origine: null, Decisione: 'Autorizzata', Motivo: null, Nota: null, Persona: 'Persona Autorizza', IdPersona: 'persona-autorizza',
+    Quando: '2026-12-10T01:00:00.000Z', Dispositivo: 'd', Recepimento: 'Registrata', RecepitaIl: '2026-12-10T01:30:00.000Z', MotivoRifiuto: null,
+  });
+  const a = await ambiente({ archivio: conOrologio({ dati }) });
+  const f = (await a.chiedi(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+  assert.deepEqual(vedi(f, 'stato', 'decisione'), ['da-codificare', 'Autorizzata']);
+  const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+  assert.deepEqual([r.stato, r.corpo.esito, r.corpo.scritte], [200, 'ok', 1]);
+});
+
+test('caso 2: rifiutata quella di tutta la fattura e corretta riga per riga, si autorizza', async () => {
+  const a = await ambiente({ archivio: conOrologio() });
+  const manda = p => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), ...p });
+  await manda({ codifica: [TUTTA('BOS')] });
+  a.archivio.registra({ rifiuta: () => 'Commessa chiusa' });
+  assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.esito, 'codifica_rifiutata');
+  const c = await manda({ codifica: righeDi(2).map(r => TUTTA('CED', r.NumeroLinea)) });
+  assert.deepEqual(vedi(c.corpo.fattura, 'stato', 'codificaVisibile'), ['da-autorizzare', true]);
+  assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.fattura.stato, 'autorizzata');
+});
+
+test('blocco ripetuto dopo che il giro l\'ha rifiutato: non conta come fatto e non riscrive', async () => {
+  const a = await ambiente({ archivio: conOrologio() });
+  const k = chiaveDi(2);
+  const vista = async () => (({ chiave, codifica, dubbio }) => ({ chiave, codifica, dubbio }))((await a.manda(a.FR, 'giro')).corpo.fatture.find(f => f.chiave === k));
+  const cod = { idEvento: uuid(), cosa: 'codifica', fatture: [await vista()] };
+  await a.manda(a.FR, 'blocco', cod);
+  const aut = { idEvento: uuid(), cosa: 'autorizza', fatture: [await vista()] };
+  await a.manda(a.FR, 'blocco', aut);
+  a.archivio.registra({ rifiuta: () => 'Commessa chiusa' });
+  const quanti = a.archivio.stato.decisioni.length;
+  for (const p of [cod, aut]) {
+    const r = (await a.manda(a.FR, 'blocco', p)).corpo;
+    assert.deepEqual([r.fatte, r.saltate, r.scritte], [[], [{ chiave: k, motivo: 'codifica_rifiutata' }], 0], p.cosa);
+  }
+  assert.equal(a.archivio.stato.decisioni.length, quanti);
 });
 
 test('id derivati: stessa azione stesso id, forma di uuid', () => {

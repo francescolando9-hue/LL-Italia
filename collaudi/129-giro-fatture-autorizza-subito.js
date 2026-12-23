@@ -17,6 +17,9 @@
 //   3  102 codificata e autorizzata: menù spenti con la frase, niente «Conferma la codifica»; rinviata si corregge e si
 //      riautorizza, con la rete lenta, cinque passi nell'ordine; la 114/2026, automatica, resta correggibile;
 //   4  la C non passa: l'autorizzazione in coda non parte per la 102 e lo dice, le altre 14 sì; «Riprova» rimanda la C;
+//      blocco di 25 codifiche lento e subito dopo le 35 pronte: le codifiche passano, l'autorizzazione cade, e a video tornano
+//      9 autorizzate e 38 da autorizzare
+//      (revisione del 23/12/2026: restavano segnate autorizzate fatture mai autorizzate);
 //   5  blocco con la rete giù, poi con la risposta persa: «Riprova» lascia a video 14 autorizzate, 14 eventi e nessun avviso;
 //   6  il motivo che si scrive resta mentre parte la scelta di prima;
 //   7  riquadro aperto e pagina cambiata: spenta la casella della fattura cambiata; chi esce e rientra resta spento;
@@ -238,6 +241,19 @@ module.exports = {
       await p.click('.gf-avviso .gf-riprova');
       await finoA(() => eventi(k).length === 3);
       registro.controlla('«Riprova» rimanda la codifica, e a video è da autorizzare', tipi(eventi(k)) === 'C C C' && await finoA(async () => /Da autorizzare/.test(await rigaDi('102/2026')), 10), await rigaDi('102/2026'));
+    });
+
+    await conPagina(async ({ p, eventi, gruppo, regole, finoA, numero }) => {
+      regole.push({ azione: 'blocco', volte: 1, ritardo: 3000 }, { azione: 'blocco', volte: 1, giu: true });
+      await gruppo('proposta');
+      await p.click('#gf-conferma-blocco');
+      await gruppo('pronte');
+      await p.click('#gf-conferma-blocco');
+      await p.waitForSelector('.gf-avviso .gf-riprova', { timeout: 12000 });
+      const aVideo = async () => [await numero('da-codificare'), await numero('da-autorizzare'), await numero('autorizzate')].join(' ');
+      registro.controlla('blocco di codifiche passato e autorizzazione caduta: a video 13, 38 e 9, nessuna autorizzazione scritta', await aVideo() === '13 38 9' && !eventi().some(x => x.Tipo === 'Autorizzazione'), await aVideo());
+      await p.click('.gf-avviso .gf-riprova');
+      registro.controlla('«Riprova»: 35 autorizzazioni scritte, a video 13, 3 e 44', await finoA(async () => eventi().filter(x => x.Tipo === 'Autorizzazione').length === 35 && await aVideo() === '13 3 44', 25), await aVideo());
     });
 
     registro.titolo('5 «Riprova» su un blocco');

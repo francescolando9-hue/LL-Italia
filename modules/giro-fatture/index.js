@@ -347,6 +347,8 @@ function riapplica(chiavi = null, tranne = null) {
   const s = st.sospesa;
   if (s && s.passo.riapplica && mie(s.passo).length) s.prima = s.passo.riapplica(mie(s.passo)) || s.prima;
 }
+// Su questa fattura c'è già una scelta data dopo `passo`, in coda o con «Annulla».
+const sceltaDopo = (passo, chiave) => inAttesa().some(p => p !== passo && suFattura(p, chiave)) || Boolean(st.sospesa && suFattura(st.sospesa.passo, chiave));
 const nomeFattura = k => { const f = fattura(k); return f ? `${f.fornitore} ${f.numero}` : ''; };
 const elencoNomi = chiavi => `${chiavi.slice(0, 3).map(nomeFattura).join(', ')}${chiavi.length > 3 ? ` e altre ${chiavi.length - 3}` : ''}`;
 // La codifica di queste fatture non è passata: l'autorizzazione che la seguiva non parte, e si dice.
@@ -389,8 +391,12 @@ function concludi(passo, r, errore) {
     if (passo.tipo === 'codifica') fermaAutorizzazioni(passo.chiavi);
   }
   // La risposta porta lo stato del server: le scelte fatte dopo sulla stessa fattura si rimettono sopra.
-  if (passo.chiavi) riapplica(passo.chiavi, passo);
-  if (passo.finisci) passo.finisci();
+  // Un guasto nel ridisegno non deve fermare la coda: chi aspetta questo invio riparte comunque.
+  try {
+    if (passo.chiavi) riapplica(passo.chiavi, passo);
+  } finally {
+    if (passo.finisci) passo.finisci();
+  }
   disegna();
 }
 async function svuotaCoda() {
@@ -406,7 +412,7 @@ async function svuotaCoda() {
     if (corrente.partita) { corrente = null; continue; }
     try { r = await corrente.fai(); } catch (x) { errore = x; }
     const passo = corrente;
-    concludi(passo, r, errore);
+    try { concludi(passo, r, errore); } catch (x) { console.error(x); }
     corrente = null;
   }
   rileggiConta(haModuli);
@@ -1249,6 +1255,9 @@ function confermaBlocco() {
       dopo: r => {
         const saltate = r.saltate || [];
         for (const x of saltate) { const p = prima.get(x.chiave); if (p) sostituisci(p); }
+        // La risposta del blocco non porta le fatture. Dove c'è già una scelta dopo si rimette l'esito di questo passo, prima
+        // che quella torni sopra (`riapplica`): se poi cade, la fattura torna com'era davvero e non resta segnata come fatta.
+        for (const k of r.fatte || []) if (sceltaDopo(passo, k)) segna(k);
         if (cosa === 'codifica' && saltate.length) fermaAutorizzazioni(saltate.map(x => x.chiave));
         const quali = motivo => saltate.filter(x => x.motivo === motivo).map(x => x.chiave);
         const cambiate = quali('codifica_cambiata').length;
