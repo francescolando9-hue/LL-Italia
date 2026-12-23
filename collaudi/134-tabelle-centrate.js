@@ -505,6 +505,43 @@ module.exports = {
         registro.controlla('ci sono le due etichette', e.length === 2, JSON.stringify(e.map(x => x.t)));
         registro.controlla('a 1536 stanno sulla stessa riga (stessa altezza, una accanto all\'altra)', e.length === 2 && Math.abs(e[0].top - e[1].top) <= 2 && (e[0].right <= e[1].left + 1 || e[1].right <= e[0].left + 1), JSON.stringify(e));
       }, { width: 1536, height: 864 });
+      // 19 (23/12/2026): in «Una codifica per riga» la riga dei menù è un modulo, non una tabella di dati: ogni scritta (Commessa, Fase, Attività, Lavorazione) comincia dove comincia il suo menù (scarto ≤ 1 px).
+      // PREVISIONE sul codice di 06caebf: ROSSA (`.gf-righe th:first-child` dà 16 px di margine in più all'intestazione dei menù); dopo la correzione verde.
+      registro.titolo('19 Giro fatture, «Una codifica per riga»: ogni scritta comincia allo stesso punto del suo menù (1366)');
+      await conPagina(async ({ p, premi }) => {
+        await p.waitForSelector('.gf-riga', { timeout: 15000 });
+        const chiavi = await p.$$eval('.gf-riga', x => x.map(y => y.dataset.chiave));
+        const n = chiavi.length;
+        let trovata = false;
+        for (const k of chiavi) {
+          await premi(`.gf-riga[data-chiave="${k}"]`);
+          await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 8000 }).catch(() => {});
+          trovata = await p.evaluate(() => { const r = document.querySelector('input[name="gf-modo"][value="riga"]'); return !!r && !r.disabled; });
+          if (trovata) break;
+        }
+        registro.controlla('c\'è una scheda con almeno due righe e la scelta «Una codifica per riga» attiva', trovata, `fatture ${n}`);
+        if (!trovata) return;
+        await p.click('input[name="gf-modo"][value="riga"]');
+        await p.waitForSelector('.gf-intesta-codifica .gf-etichetta', { timeout: 5000 });
+        await p.waitForTimeout(300);
+        const m = await p.evaluate(() => {
+          const et = [...document.querySelectorAll('.gf-intesta-codifica .gf-etichetta')].filter(x => x.getBoundingClientRect().width > 0);
+          const menu = [...document.querySelectorAll('.gf-riga-codifica')][0];
+          const campi = menu ? [...menu.querySelectorAll('select, input')].filter(x => x.getBoundingClientRect().width > 0) : [];
+          const righe = document.querySelectorAll('.gf-riga-codifica').length;
+          return { righe, et: et.map(x => ({ t: x.innerText.replace(/\s+/g, ' ').trim().slice(0, 20), sx: x.getBoundingClientRect().left })), campi: campi.map(x => x.getBoundingClientRect().left) };
+        });
+        registro.dice('scritte e menù', JSON.stringify(m));
+        registro.controlla('ci sono almeno 2 righe di menù e 4 scritte con i loro 4 menù', m.righe >= 2 && m.et.length === 4 && m.campi.length >= 4, `righe ${m.righe}, scritte ${m.et.length}, menù ${m.campi.length}`);
+        registro.controlla('ogni scritta comincia allo stesso punto del suo menù (scarto ≤ 1 px)', m.et.length === 4 && m.campi.length >= 4 && m.et.every((x, i) => Math.abs(x.sx - m.campi[i]) <= 1),
+          m.et.map((x, i) => `${x.t} ${x.sx.toFixed(1)} / menù ${m.campi[i] === undefined ? '?' : m.campi[i].toFixed(1)}`).join(' | '));
+        if (SCHERMATE) {
+          fs.mkdirSync(SCHERMATE, { recursive: true });
+          await p.evaluate(() => { document.querySelector('.gf-intesta-codifica')?.scrollIntoView({ block: 'center' }); });
+          await p.waitForTimeout(200);
+          await p.screenshot({ path: path.join(SCHERMATE, `AppTabelleCentrate0790GiroFattureUnaCodificaPerRiga1366Chiaro${FASE}${TIMBRO}Claude.png`) });
+        }
+      }, { width: 1366, height: 900 });
     }
 
     // --- Magazzino ----------------------------------------------------------------------------
