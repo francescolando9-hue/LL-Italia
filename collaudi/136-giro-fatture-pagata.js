@@ -21,6 +21,11 @@ const { creaPagina } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 64; // +64 app, +65 funzioni
 
+// Tavole per il Designer (non è un controllo): SCHERMATE=<cartella> TIMBRO=<AAAAMMGGHHMM> node collaudi/esegui.js 136-giro
+const SCHERMATE = process.env.SCHERMATE || '';
+const TIMBRO = process.env.TIMBRO || '';
+const path2 = require('path');
+
 module.exports = {
   nome: 'Giro fatture: «Pagata» per le autorizzate già pagate, «Già pagata» per le altre',
 
@@ -140,6 +145,57 @@ module.exports = {
       registro.controlla('lo stato di ogni fattura è quello di prima', scelte.every(s => ora.find(x => x.chiave === s.chiave).stato === prima.find(x => x.chiave === s.chiave).stato), scelte.map(s => ora.find(x => x.chiave === s.chiave).stato).join(' | '));
       registro.controlla('nessuna parola «Pagata» in elenco', !ora.some(x => /pagata/i.test(x.testo)), ora.filter(x => /pagata/i.test(x.testo)).map(x => x.testo).join(' | '));
     });
+
+    if (SCHERMATE) {
+      require('fs').mkdirSync(SCHERMATE, { recursive: true });
+      const scatta = async (p, nome, tema) => {
+        await p.evaluate(x => window.temaApp && window.temaApp.imposta(x), tema);
+        await p.waitForTimeout(250);
+        await p.screenshot({ path: path2.join(SCHERMATE, `AppPagataGiroFatture0790${nome}${tema === 'chiaro' ? 'Chiaro' : 'Scuro'}${TIMBRO}Claude.png`) });
+      };
+      const preparaDati = async ({ p, archivio, premi }) => {
+        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+        const righe = await p.$$eval('.gf-riga', x => x.map(y => ({ chiave: y.dataset.chiave, stato: (y.querySelector('.gf-stato') || {}).innerText.replace(/[⟳\s]+/g, ' ').trim() })));
+        const di = (parola, n = 0) => righe.filter(r => r.stato === parola)[n].chiave;
+        const aut = di('Autorizzata dal giro'), persona = di('Da autorizzare', 0), gia = di('Da autorizzare', 1), duplice = di('Da codificare', 0), altra = di('Da codificare', 1);
+        const rendi = k => Object.assign(archivio.stato.coda.find(c => c.Chiave === k), { StatoFattura: 'Pagata', StatoPagamento: 'pagata' });
+        [aut, persona, gia, duplice].forEach(rendi);
+        archivio.transazione([daAltri(archivio.stato, persona, { IdEvento: '00000000-0000-4000-8000-000000013690', Tipo: 'Autorizzazione', Decisione: 'Autorizzata' })]);
+        // «Già pagata» e «Non registrata» insieme: la codifica ridata da un'altra persona e rifiutata dal giro.
+        const riga0 = archivio.stato.righe.find(x => x.Chiave === duplice);
+        archivio.transazione([daAltri(archivio.stato, duplice, { IdEvento: '00000000-0000-4000-8000-000000013691', Tipo: 'Codifica', Commessa: riga0.Commessa, Fase: riga0.Fase, Attivita: riga0.Attivita, Lavorazione: riga0.Lavorazione, Origine: 'Corretta' })]);
+        for (const d of archivio.stato.decisioni.filter(x => x.Chiave === duplice)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
+        void altra; void premi;
+        return { aut, persona, gia, duplice };
+      };
+      const ricarica = async p => {
+        await p.reload(); await p.waitForSelector('.gf-riga', { timeout: 20000 });
+        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+        await p.waitForTimeout(400);
+      };
+      registro.titolo('Tavole per il Designer (1366 chiaro; 1536 scuro)');
+      await conPagina(async ctx => {
+        const k = await preparaDati(ctx);
+        const alRigo = (p, chiave) => p.$eval(`.gf-riga[data-chiave="${chiave}"]`, el => el.scrollIntoView({ block: 'start' }));
+        await ctx.p.setViewportSize({ width: 1366, height: 1000 });
+        await ricarica(ctx.p);
+        await alRigo(ctx.p, k.aut); await scatta(ctx.p, 'ElencoPagata1366', 'chiaro');
+        await alRigo(ctx.p, k.gia); await scatta(ctx.p, 'ElencoGiaPagata1366', 'chiaro');
+        await alRigo(ctx.p, k.duplice); await scatta(ctx.p, 'ElencoGiaPagataENonRegistrata1366', 'chiaro');
+        await apri(ctx.p, k.persona, ctx.premi);
+        await scatta(ctx.p, 'SchedaPagata1366', 'chiaro');
+        await ctx.p.setViewportSize({ width: 1536, height: 1000 });
+        await apri(ctx.p, k.gia, ctx.premi);
+        await scatta(ctx.p, 'SchedaGiaPagata1536', 'scuro');
+        await ctx.p.click('#gf-striscia').catch(() => {});
+        await ctx.p.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {});
+        await alRigo(ctx.p, k.gia).catch(() => {});
+        await scatta(ctx.p, 'ElencoGiaPagata1536', 'scuro');
+        registro.controlla('tavole scattate', true, '');
+      }, { width: 1366, height: 1000 });
+    }
 
     registro.titolo('H Da pagare per società: una pagata esce dal totale');
     {
