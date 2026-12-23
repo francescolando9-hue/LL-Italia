@@ -18,7 +18,8 @@
 //     18/12/2026 16:1x); la forma (CK_DecisioniApp_Forma) 547; un IdEvento
 //     già scritto non si riscrive;
 //   - i controlli della procedura NUOVA (Fatture, 23/12/2026 09:06 e 09:07), che nel file SQL non c'è ancora: ultima
-//     decisione valida già «Autorizzata» 52014 (autorizzazione) e 52015 (codifica); `CodificaVista`, solo con
+//     decisione valida già «Autorizzata» 52014 (autorizzazione: le non rifiutate di questo giro e, degli altri, solo le
+//     `Registrata`) e 52015 (codifica: solo questo giro; Fatture, 09:39); `CodificaVista`, solo con
 //     `Autorizzata`: assente non controlla, vuoto vuole nessuna codifica dell'app nel giro, un id vuole una codifica di
 //     quella fattura in quel giro senza una con `Quando` maggiore, se no 52016; `occupate` (chiavi) dà 52017.
 //     Le ore si tengono al millesimo, come datetime2(3), ed escono al secondo come dall'archivio vero;
@@ -305,7 +306,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
   function controllaInsieme(r, scritti) {
     if (occupate.has(r.Chiave)) throw erroreSql(52017, 'ScriviDecisione: la fattura e\' occupata da un\'altra scrittura');
     const miei = scritti.filter(d => d.Chiave === r.Chiave);
-    const ultima = miei.filter(d => d.Tipo === 'Autorizzazione' && d.Recepimento !== 'Rifiutata').sort(perOra).pop();
+    const delGiro = d => d.IdGiro === r.IdGiro && d.Recepimento !== 'Rifiutata';
+    const conta = r.Tipo === 'Codifica' ? delGiro : d => delGiro(d) || d.Recepimento === 'Registrata';
+    const ultima = miei.filter(d => d.Tipo === 'Autorizzazione' && conta(d)).sort(perOra).pop();
     const autorizzata = Boolean(ultima && ultima.Decisione === 'Autorizzata');
     if (r.Tipo === 'Codifica' && autorizzata) throw erroreSql(52015, 'ScriviDecisione: la fattura e\' gia\' autorizzata');
     if (r.Decisione !== 'Autorizzata') return;
@@ -454,7 +457,9 @@ export function creaArchivioGiroFattureFinto({ dati = giroInventato(), ora = () 
       let n = 0;
       for (const d of [...stato.decisioni].sort((a, b) => (a.Tipo === 'Codifica' ? 0 : 1) - (b.Tipo === 'Codifica' ? 0 : 1))) {
         if (d.Recepimento !== 'Nuova') continue;
-        const sotto = d.Decisione === 'Autorizzata' ? codificaRifiutataSotto(d) : null;
+        // Con una codifica già decisa (registrata in Matrix) l'autorizzazione vale lo stesso.
+        const inMatrix = stato.coda.some(c => c.Chiave === d.Chiave && c.RegistrataMatrix);
+        const sotto = d.Decisione === 'Autorizzata' && !inMatrix ? codificaRifiutataSotto(d) : null;
         const motivo = rifiuta(d) || (sotto && `codifica della stessa fattura rifiutata: ${sotto.MotivoRifiuto}`);
         d.Recepimento = motivo ? 'Rifiutata' : 'Registrata';
         d.MotivoRifiuto = motivo || null;

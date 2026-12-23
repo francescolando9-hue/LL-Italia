@@ -1142,6 +1142,56 @@ test('caso 2: la codifica rifiutata dal giro fa cadere l\'autorizzazione già da
   }
 });
 
+// Registrata in Matrix (Fatture, 23/12/2026 09:39, punto 2; `Nuova` del Responsabile App, 09:40): la codifica non si rifà, quindi
+// una dell'app rifiutata non fa cadere l'autorizzazione. Se no la fattura torna da autorizzare e il secondo tentativo prende
+// 52014, senza uscita. PREVISIONE su 8cacc92: rosse le tre con Matrix (decade in tutti e tre i casi), verdi le tre senza.
+for (const matrix of [true, false]) {
+  for (const autorizzazione of ['Registrata', 'Nuova', 'Rifiutata']) {
+    test(`codifica dell'app rifiutata e autorizzazione ${autorizzazione}, ${matrix ? 'registrata in Matrix' : 'non in Matrix'}`, async () => {
+      const a = await ambiente({ archivio: conOrologio() });
+      const { stato } = a.archivio;
+      const k = chiaveDi(2);
+      const manda = p => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, ...p });
+      await manda({ codifica: [TUTTA('BOS')] });
+      if (matrix) {
+        // La contabilità la registra intanto; il giro rifiuta la codifica dell'app, poi si autorizza.
+        a.archivio.registra({ rifiuta: () => 'già registrata in Matrix' });
+        stato.coda.find(c => c.Chiave === k).RegistrataMatrix = true;
+        for (const r of stato.righe.filter(x => x.Chiave === k)) r.FonteProposta = 'Registro';
+      }
+      assert.equal((await manda({ decisione: 'Autorizzata' })).corpo.scritte, 1);
+      for (const d of stato.decisioni.filter(x => x.Tipo === 'Codifica')) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'no' });
+      const aut = stato.decisioni.find(d => d.Tipo === 'Autorizzazione');
+      Object.assign(aut, { Recepimento: autorizzazione, MotivoRifiuto: autorizzazione === 'Rifiutata' ? 'Rifiutata dal giro' : null });
+      const s = (await a.chiedi(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+      const atteso = !matrix ? ['da-codificare', null, true, 'rifiutata', false]
+        : { Registrata: ['autorizzata', 'Autorizzata', false, 'registrata', true], Nuova: ['autorizzata', 'Autorizzata', false, 'in-registrazione', true], Rifiutata: ['da-autorizzare', null, false, 'rifiutata', true] }[autorizzazione];
+      assert.deepEqual(vedi(s, 'stato', 'decisione', 'decaduta', 'registrazione', 'bloccata'), atteso);
+      if (!matrix) return;
+      // Autorizzata: il secondo tentativo lo ferma l'app. Rifiutata: si autorizza di nuovo.
+      const quanti = stato.decisioni.length;
+      const di = await manda({ decisione: 'Autorizzata' });
+      assert.deepEqual([di.stato, stato.decisioni.length - quanti], autorizzazione === 'Rifiutata' ? [200, 1] : [409, 0]);
+      if (autorizzazione !== 'Rifiutata') assert.equal(di.corpo.esito, 'gia_decisa');
+      else assert.equal(di.corpo.fattura.stato, 'autorizzata');
+    });
+  }
+}
+
+//   Le regole confermate dalle Fatture il 23/12/2026 alle 09:39, nell'archivio finto: 52014 guarda le non rifiutate di questo giro
+//   e, degli altri, solo le `Registrata`; 52015 solo questo giro.
+test('archivio finto: quali giri guardano 52014 e 52015', () => {
+  const ev = (Tipo, altro = {}) => ({ IdEvento: uuid(), IdGiro: 7, Chiave: chiaveDi(2), NumeroLinea: 0, Tipo, Persona: 'P', IdPersona: 'p', ...(Tipo === 'Codifica' ? { Commessa: 'CED', Fase: L0.fase, Attivita: L0.attivita, Lavorazione: L0.codice, Origine: 'Scritta' } : { Decisione: 'Autorizzata' }), ...altro });
+  const prova = (IdGiro, Recepimento, tipo) => {
+    const arc = conOrologio();
+    arc.stato.decisioni.push({ ...ev('Autorizzazione'), IdGiro, Recepimento, Quando: '2026-12-10T08:00:00.000Z' });
+    try { arc.transazione([ev(tipo)]); return null; } catch (e) { return e.number; }
+  };
+  const tabella = tipo => [[7, 'Nuova'], [7, 'Registrata'], [7, 'Rifiutata'], [6, 'Nuova'], [6, 'Registrata'], [6, 'Rifiutata']].map(([g, r]) => prova(g, r, tipo));
+  assert.deepEqual(tabella('Autorizzazione'), [52014, 52014, null, null, 52014, null]);
+  assert.deepEqual(tabella('Codifica'), [52015, 52015, null, null, null, null]);
+});
+
 test('caso 2: cosa non decade', async () => {
   const a = await ambiente({ archivio: conOrologio() });
   const rifiutaCodifiche = () => a.archivio.registra({ rifiuta: d => (d.Tipo === 'Codifica' ? 'Commessa chiusa' : null) });
@@ -1427,14 +1477,9 @@ test('caso 3: autorizzata in un giro di prima ma senza codifica, si codifica', a
   const a = await ambiente({ archivio: conOrologio({ dati }) });
   const f = (await a.chiedi(a.FR, 'scheda', { chiave: k })).corpo.fattura;
   assert.deepEqual(vedi(f, 'stato', 'decisione'), ['da-codificare', 'Autorizzata']);
-  // L'app la lascia codificare; la procedura nuova, alla lettera (52015: «già autorizzata da una persona»), no. Chi codifica
-  // legge di rinviare prima, e da lì si va avanti. Da confermare con le Fatture se 52015 deve valere anche qui.
-  const codifica = () => a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
-  const no = await codifica();
-  assert.deepEqual([no.stato, no.corpo.esito], [409, 'codifica_autorizzata']);
-  await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, decisione: 'Rinviata', nota: 'Da codificare' });
-  const r = await codifica();
-  assert.deepEqual([r.stato, r.corpo.esito, r.corpo.scritte], [200, 'ok', 1]);
+  // 52015 guarda solo il giro della chiamata (Fatture, 23/12/2026 09:39): si codifica subito, e l'autorizzazione di prima vale.
+  const r = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+  assert.deepEqual([r.stato, r.corpo.esito, r.corpo.scritte, r.corpo.fattura.stato], [200, 'ok', 1, 'autorizzata']);
 });
 
 test('caso 2: rifiutata quella di tutta la fattura e corretta riga per riga, si autorizza', async () => {

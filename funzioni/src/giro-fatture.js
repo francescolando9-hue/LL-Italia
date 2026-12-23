@@ -200,6 +200,7 @@ function rifiutataSotto(miei, fino, righe) {
 // (`sintesi`: archivio.quadro, le voci di quella fattura).
 //   decisione      l'ultima autorizzazione valida (non rifiutata dal giro, né decaduta con la sua codifica), o null
 //   decaduta       l'ultima decisione era un'autorizzazione e il giro ha rifiutato la codifica che c'era sotto
+//                  (mai per le registrate in Matrix)
 //   codifica       per riga (0 = tutta) l'ultima codifica valida data nell'app
 //   bloccata       la codifica non si cambia più: registrata in Matrix, già data al giro, o data
 //                  nell'app e già recepita dal giro. Finché l'evento è «Nuova» si può correggere
@@ -215,9 +216,11 @@ export function statoFattura(f, eventi, sintesi = []) {
   const righe = sintesi.reduce((n, g) => n + g.Righe, 0);
   const miei = eventi.filter(e => e.Chiave === f.Chiave);
   const validi = miei.filter(e => e.Recepimento !== 'Rifiutata');
+  // Registrata in Matrix la codifica dell'app non conta più: rifiutata, non fa cadere l'autorizzazione (Fatture, 23/12/2026
+  // 09:39). Se no la fattura tornerebbe da autorizzare e la procedura, che l'autorizzazione la conta, darebbe sempre 52014.
   // Decaduta l'ultima autorizzazione non si torna a una decisione di prima: era già stata cambiata.
   const iUltima = miei.map(e => e.Tipo).lastIndexOf('Autorizzazione');
-  const sotto = iUltima >= 0 && miei[iUltima].Decisione === 'Autorizzata' && !miei[iUltima].DaGiroPrima ? rifiutataSotto(miei, iUltima, righe) : null;
+  const sotto = !f.RegistrataMatrix && iUltima >= 0 && miei[iUltima].Decisione === 'Autorizzata' && !miei[iUltima].DaGiroPrima ? rifiutataSotto(miei, iUltima, righe) : null;
   const aut = sotto ? null : validi.filter(e => e.Tipo === 'Autorizzazione').pop() || null;
   const codifica = {};
   for (const e of validi) {
