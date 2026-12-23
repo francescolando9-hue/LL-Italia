@@ -14,9 +14,9 @@
 //      tre scelte insieme e una lenta: la pagina continua a rispondere;
 //   2  il giro rifiuta la codifica della 102 già autorizzata: 38 da codificare, la riga «Non registrata», il motivo e la frase
 //      dell'autorizzazione che non vale più, niente «Autorizza»; codificata di nuovo si autorizza;
-//   3  102 codificata e autorizzata: menù spenti con la frase, niente «Conferma la codifica»; rinviata si corregge e si
+//   3  102 codificata e autorizzata: niente menù, la frase, niente «Conferma la codifica»; rinviata si corregge e si
 //      riautorizza, con la rete lenta, cinque passi nell'ordine; la 114/2026, automatica, resta correggibile;
-//   4  la C non passa: l'autorizzazione in coda non parte per la 102 e lo dice, le altre 14 sì; «Riprova» rimanda la C;
+//   4  la C non passa: l'autorizzazione in coda non parte per la 102 e lo dice lo stesso avviso, le altre 14 sì; «Riprova» rimanda la C;
 //      blocco di 25 codifiche lento e subito dopo le 35 pronte: le codifiche passano, l'autorizzazione cade, e a video tornano
 //      9 autorizzate e 38 da autorizzare
 //      (revisione del 23/12/2026: restavano segnate autorizzate fatture mai autorizzate);
@@ -208,13 +208,13 @@ module.exports = {
       await p.waitForSelector('#gf-autorizzata-ferma', { timeout: 6000 }).catch(() => {});
       const menu = () => p.$$eval('.gf-fattura [data-campo]', x => ({ tutti: x.length, accesi: x.filter(y => !y.disabled).length }));
       const m = await menu();
-      registro.controlla('autorizzata da una persona: menù spenti, niente «Conferma la codifica», la frase dice cosa fare', m.tutti > 0 && m.accesi === 0 && await p.$('#gf-salva') === null
-        && await testo('#gf-autorizzata-ferma') === 'Già autorizzata: per correggere la codifica prima va rinviata o non autorizzata, poi si corregge e si autorizza di nuovo.', `${JSON.stringify(m)} ${await testo('#gf-autorizzata-ferma')}`);
+      registro.controlla('autorizzata da una persona: niente menù, niente «Conferma la codifica», la frase dice cosa fare', m.tutti === 0 && await p.$('#gf-salva') === null
+        && await testo('#gf-autorizzata-ferma') === 'Per correggere la codifica, la fattura va prima rinviata o non autorizzata.', `${JSON.stringify(m)} ${await testo('#gf-autorizzata-ferma')}`);
       await p.keyboard.press('r');
       await p.fill('#gf-testo', 'Codifica da correggere');
       await p.click('#gf-conferma-testo');
       await apri('102/2026');
-      registro.controlla('rinviata: i menù si riaccendono e la frase non c\'è', await finoA(async () => (await menu()).accesi > 0, 20) && await p.$('#gf-autorizzata-ferma') === null);
+      registro.controlla('rinviata: i menù tornano e la frase non c\'è', await finoA(async () => (await menu()).accesi > 0, 20) && await p.$('#gf-autorizzata-ferma') === null);
       // Una sola codifica per tutta la fattura, con un'altra commessa.
       await p.click('input[name="gf-modo"][value="tutta"]');
       const lav = await p.evaluate(async () => (await (await import('./modules/giro-fatture/servizio.js')).chiama('scelte')).lavorazioni[0]);
@@ -247,8 +247,8 @@ module.exports = {
       await finoA(() => eventi().length >= 14);
       await attesa(500);
       registro.controlla('autorizzate le altre 14, la 102/2026 no', quante === 15 && eventi().length === 14 && eventi(k).length === 0, `${quante} accese, ${eventi().length} eventi`);
-      const avviso = await testo('.gf-avviso[data-caso="autorizzazione_ferma"]');
-      registro.controlla('l\'avviso dice quale non è partita', /^Autorizzazione non partita: la codifica non è passata \(.+ 102\/2026\)\./.test(avviso), avviso);
+      const avviso = await testo('.gf-avviso');
+      registro.controlla('un avviso solo: la codifica non passata e l\'autorizzazione da ridare', (await p.$$('.gf-avviso')).length === 1 && /102\/2026: .+ L'autorizzazione non è partita: va ridata dopo la codifica\./.test(avviso), avviso);
       registro.controlla('la 102/2026 torna da codificare', /Da codificare/.test(await rigaDi('102/2026')), await rigaDi('102/2026'));
       await p.click('.gf-avviso .gf-riprova');
       await finoA(() => eventi(k).length === 3);
@@ -451,7 +451,7 @@ module.exports = {
       await finoA(() => aut() > 0, 60);
       await attesa(800);
       registro.controlla('codifica occupata con l\'autorizzazione in coda: 35 pronte, 34 autorizzate, quella no', pronte.length === 35 && pronte.includes(occupata) && aut() === 34 && eventi(occupata).length === 0, `${pronte.length} · ${aut()}`);
-      registro.controlla('la fattura torna da codificare e gli avvisi lo dicono', /Da codificare/.test(await rigaDi(inCoda(occupata).Numero)) && /^Conferma di 1 codifica: Elenco/.test(await testo('.gf-avviso[data-caso="occupato"]')) && /^Autorizzazione non partita: la codifica non è passata/.test(await testo('.gf-avviso[data-caso="autorizzazione_ferma"]')), await testo('.gf-sopra'));
+      registro.controlla('la fattura torna da codificare e gli avvisi lo dicono', /Da codificare/.test(await rigaDi(inCoda(occupata).Numero)) && /^Conferma di 1 codifica: Elenco/.test(await testo('.gf-avviso[data-caso="occupato"]')) && /^Autorizzazione non partita: la codifica non è stata salvata \(/.test(await testo('.gf-avviso[data-caso="autorizzazione_ferma"]')), await testo('.gf-sopra'));
       archivio.occupate.clear();
       await p.click('.gf-avviso[data-caso="occupato"] .gf-riprova');
       const scritta = await finoA(async () => eventi(occupata).length > 0 && /Da autorizzare/.test(await rigaDi(inCoda(occupata).Numero)), 40);
