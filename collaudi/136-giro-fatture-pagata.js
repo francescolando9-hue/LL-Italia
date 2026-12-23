@@ -193,6 +193,15 @@ module.exports = {
         await ctx.p.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {});
         await alRigo(ctx.p, k.gia).catch(() => {});
         await scatta(ctx.p, 'ElencoGiaPagata1536', 'scuro');
+        // Le due etichette sulla stessa riga a 1536, in chiaro; poi «Da pagare» a 1536 in chiaro.
+        await ctx.p.evaluate(x => window.temaApp && window.temaApp.imposta(x), 'chiaro');
+        await ctx.p.click('#gf-striscia').catch(() => {});
+        await ctx.p.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {});
+        await alRigo(ctx.p, k.duplice).catch(() => {});
+        await scatta(ctx.p, 'ElencoDueEtichette1536', 'chiaro');
+        await ctx.p.goto(`${ctx.p.url().split('#')[0]}#/da-pagare`);
+        await ctx.p.waitForSelector('.dp-elenco tbody tr', { timeout: 15000 });
+        await scatta(ctx.p, 'DaPagare1536', 'chiaro');
         registro.controlla('tavole scattate', true, '');
       }, { width: 1366, height: 1000 });
     }
