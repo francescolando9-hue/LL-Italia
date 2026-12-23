@@ -13,7 +13,7 @@
 //      chiaro in alto e quella di ogni riga nella tabella, la frase nuova, nessuna frase «Se la commessa è sbagliata…»;
 //   3  la codifica della 102 cade con l'autorizzazione in coda: un avviso solo, con la seconda frase in coda, e un solo
 //      «Riprova», che scrive le 3 codifiche e nessuna autorizzazione; lo stesso con la 102 aperta, sotto i comandi;
-//      un blocco di 25 codifiche che cade con 35 autorizzazioni in coda: un riquadro, «21 autorizzazioni non partite…», 14 scritte;
+//      un blocco di 25 codifiche che cade con 35 autorizzazioni in coda: un riquadro, coi nomi delle 21 autorizzazioni non partite, 14 scritte;
 //      aperta un'altra fattura, l'avviso con le due frasi resta, in testa e col nome, e «Riprova» va ancora;
 //      codifica rifiutata perché la fattura è già autorizzata, o già codificata dal giro: la frase «va ridata dopo la codifica»
 //      non è vera e non c'è; l'autorizzazione ferma si dice in un avviso a parte;
@@ -248,7 +248,7 @@ module.exports = {
         else await finoA(() => eventi().filter(x => x.Decisione === 'Autorizzata' && x.Chiave !== k).length >= 14);
         await attesa(800);
         const avvisi = await testi('.gf-avviso');
-        registro.controlla(`${nome}: niente «va ridata dopo la codifica», l'autorizzazione ferma in un avviso a parte`, avvisi.length === (caso === 'giro_chiuso' ? 3 : 2) && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.some(x => /^Autorizzazione non partita: la codifica non è stata salvata \(.+ 102\/2026\)\./.test(x)), avvisi.join(' || '));
+        registro.controlla(`${nome}: niente «va ridata dopo la codifica», l'autorizzazione ferma in un avviso a parte`, avvisi.length === (caso === 'giro_chiuso' ? 3 : 2) && await p.$(`.gf-avviso[data-caso="${caso}"]`) !== null && !avvisi.some(x => x.includes(CODA)) && avvisi.some(x => /^Idraulica Verdi Srl 102\/2026: L'autorizzazione non è partita, perché la codifica non è stata salvata\./.test(x)), avvisi.join(' || '));
         if (caso === 'codifica_bloccata') {
           await apri('102/2026');
           await p.waitForSelector('#gf-autorizza:not([disabled])');
@@ -268,7 +268,7 @@ module.exports = {
       await finoA(() => eventi().length >= 14);
       await attesa(600);
       const avvisi = await testi('.gf-avviso');
-      registro.controlla('blocco caduto tutto: un riquadro con le 25 fatture e, per ultime, le autorizzazioni non partite', avvisi.length === 1 && /^25 fatture sono rimaste com'erano .+ e altre 22: Il servizio non si raggiunge\. Riprova tra poco\. Riprova 21 autorizzazioni non partite: la codifica non è stata salvata \(.+ e altre 18\)\. ×$/.test(avvisi[0]) && !avvisi.some(x => x.includes(CODA)) && (await p.$$('.gf-riprova')).length === 1, avvisi.join(' || '));
+      registro.controlla('blocco caduto tutto: un riquadro con le 25 fatture e, per ultime, le autorizzazioni non partite', avvisi.length === 1 && /^25 fatture sono rimaste com'erano .+ e altre 22: Il servizio non si raggiunge\. Riprova tra poco\. Riprova .+ e altre 18: Le autorizzazioni non sono partite, perché la codifica non è stata salvata\. ×$/.test(avvisi[0]) && !avvisi.some(x => x.includes(CODA)) && (await p.$$('.gf-riprova')).length === 1, avvisi.join(' || '));
       registro.controlla('partono solo le 14 che avevano già la codifica', eventi().length === 14 && eventi().every(x => x.Decisione === 'Autorizzata'), String(eventi().length));
     });
 

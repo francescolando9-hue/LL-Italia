@@ -134,7 +134,7 @@ async function tavole0730(browser, registro) {
 }
 
 // Il caso più pieno degli avvisi di un blocco: quattro codifiche rifiutate dal database per tre motivi (due occupate, una già
-// autorizzata da un altro, una con la commessa tolta dall'elenco), una cambiata, e le autorizzazioni in coda ferme.
+// autorizzata da un altro, una con la commessa tolta dall'elenco), una cambiata, e le autorizzazioni in coda ferme. Poi lo stesso riquadro dopo un «Riprova» riuscito sulle due occupate.
 async function avvisiDelBlocco(browser, registro, scatta) {
   const banco = await creaBanco({ porta: PORTA + 4, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
   try {
@@ -174,6 +174,11 @@ async function avvisiDelBlocco(browser, registro, scatta) {
     const misura = await p.evaluate(() => ({ avvisi: document.querySelectorAll('.gf-avviso').length, alti: [...document.querySelectorAll('.gf-avviso')].reduce((n, x) => n + x.getBoundingClientRect().height, 0), scheda: Math.round(document.querySelector('[data-colonna="scheda"]').getBoundingClientRect().height) }));
     registro.dice('AvvisiDelBlocco a 1366', JSON.stringify(misura));
     await scatta(t, 'AvvisiDelBlocco', 1366, ['5 fatture sono rimaste com\'erano', 'La codifica è cambiata. Guardala e ripeti la scelta.', 'La fattura è già autorizzata. Prima va rinviata o non autorizzata.', 'Commessa non presente nell\'elenco', 'Elenco non aggiornato. Riprova tra poco.', '5 autorizzazioni non partite: la codifica non è stata salvata.']);
+    archivio.occupate.clear();
+    await p.click('.gf-rimaste .gf-riprova');
+    await p.waitForSelector('.gf-rimaste [data-motivo="codifica_salvata"]', { timeout: 10000 });
+    await attesa(1000);
+    await scatta(t, 'AvvisiDelBloccoDopoRiprova', 1366, ['3 fatture sono rimaste com\'erano', 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.', 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.']);
     registro.controllaConsole(t.errori);
     await t.contesto.close();
   } finally { await banco.chiudi(); }

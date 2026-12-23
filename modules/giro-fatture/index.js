@@ -369,15 +369,18 @@ function fermaAutorizzazioni(chiavi) {
   return ferme;
 }
 // Per una fattura sola la frase va in coda all'errore della codifica, o a parte dove «va ridata dopo la codifica» non è vero
-// (Designer, 23/12/2026 09:15); per un blocco è l'ultima riga del suo riquadro.
-const fraseFerme = (ferme, nomi = elencoNomi(ferme)) => `${ferme.length === 1 ? 'Autorizzazione non partita' : `${ferme.length} autorizzazioni non partite`}: la codifica non è stata salvata${nomi ? ` (${nomi})` : ''}.`;
-function avvisaFerme(ferme) {
-  if (ferme.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, ferme, frase: fraseFerme(ferme) });
+// (Designer, 23/12/2026 09:15); per un blocco è una riga del suo riquadro. Se poi la codifica passa, la frase cambia: manca
+// solo l'autorizzazione (Designer, 23/12/2026 11:45). `nomi` di `n` fatture.
+const fraseFerme = (n, nomi) => `${nomi}: ${n === 1 ? 'L\'autorizzazione non è partita' : 'Le autorizzazioni non sono partite'}, perché la codifica non è stata salvata.`;
+const fraseSalvate = (n, nomi) => `${nomi}: ${n === 1 ? 'La codifica ora è salvata. L\'autorizzazione va ridata.' : 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.'}`;
+function avvisaFerma(chiave, nome) {
+  st.avvisi.push({ id: nuovoId(), err: { caso: 'autorizzazione_ferma' }, ferma: chiave, nome, frase: fraseFerme(1, nome) });
 }
 // Un riquadro solo per ogni invio del blocco, con le fatture rimaste com'erano: una riga per motivo, coi nomi (Designer,
 // 23/12/2026 10:23). È un avviso con `invio`:
 //   righe  [{ err, chiavi, passi }]: `passi` sono gli invii che «Riprova» rimanda, solo per le fatture di quella riga
-//   ferme  le autorizzazioni non partite perché la loro codifica è in questo blocco
+//   ferme  le autorizzazioni non partite perché la loro codifica è in questo blocco e non è salvata
+//   salvate  quelle ferme la cui codifica intanto è passata, da «Riprova» o dalla scheda: resta da ridare l'autorizzazione
 //   nomi   come si chiamava ogni fattura: una può uscire dal giro mentre il riquadro è ancora a video
 const ORDINE_MOTIVI = ['codifica_cambiata', 'codifica_rifiutata', 'codifica_autorizzata', 'fase_non_valida', 'blocco_saltate'];
 const MOTIVI_BLOCCO = {
@@ -389,6 +392,7 @@ const MOTIVI_BLOCCO = {
 };
 const postoMotivo = r => { const i = ORDINE_MOTIVI.indexOf(r.err.caso); return i < 0 ? ORDINE_MOTIVI.length : i; };
 const rimaste = a => [...new Set([...a.righe.flatMap(r => r.chiavi), ...a.ferme])];
+const vuoto = a => !rimaste(a).length && !a.salvate.length;
 // Queste fatture escono dalle righe; una riga vuota se ne va.
 function togliDalleRighe(a, chiavi) {
   for (const r of a.righe) {
@@ -403,7 +407,7 @@ function togliDalleRighe(a, chiavi) {
 function segnaRimaste(invio, cosa, nuove, ferme) {
   if (!nuove.length && !ferme.length) return;
   let a = st.avvisi.find(x => x.invio === invio);
-  if (!a) { a = { id: nuovoId(), err: { caso: 'blocco' }, invio, cosa, righe: [], ferme: [], nomi: new Map() }; st.avvisi.push(a); }
+  if (!a) { a = { id: nuovoId(), err: { caso: 'blocco' }, invio, cosa, righe: [], ferme: [], salvate: [], nomi: new Map() }; st.avvisi.push(a); }
   for (const { err, chiavi, passo } of nuove) {
     togliDalleRighe(a, chiavi);
     let r = a.righe.find(x => x.err.caso === err.caso);
@@ -413,20 +417,22 @@ function segnaRimaste(invio, cosa, nuove, ferme) {
   }
   a.righe.sort((x, y) => postoMotivo(x) - postoMotivo(y));
   a.ferme = [...new Set([...a.ferme, ...ferme])];
+  a.salvate = a.salvate.filter(k => !a.ferme.includes(k));
   for (const k of rimaste(a)) if (!a.nomi.has(k)) a.nomi.set(k, nomeFattura(k));
 }
 // Una scelta su queste fatture è arrivata, dalla scheda o da un blocco: il loro errore di prima non vale più (n. 56). Se è una
-// decisione escono anche dalle autorizzazioni non partite.
+// decisione escono anche dalle autorizzazioni non partite; se è la codifica, lì resta da ridare l'autorizzazione.
 function arrivate(chiavi, decisione) {
   st.avvisi = st.avvisi.filter(a => !a.chiave || !chiavi.includes(a.chiave)).flatMap(a => {
     if (a.invio) {
       togliDalleRighe(a, chiavi);
-      if (decisione) a.ferme = a.ferme.filter(k => !chiavi.includes(k));
-      return rimaste(a).length ? [a] : [];
+      if (decisione) a.salvate = a.salvate.filter(k => !chiavi.includes(k));
+      else a.salvate.push(...a.ferme.filter(k => chiavi.includes(k)));
+      a.ferme = a.ferme.filter(k => !chiavi.includes(k));
+      return vuoto(a) ? [] : [a];
     }
-    if (!decisione || !a.ferme) return [a];
-    const ferme = a.ferme.filter(k => !chiavi.includes(k));
-    return ferme.length ? [{ ...a, ferme, frase: fraseFerme(ferme) }] : [];
+    if (!a.ferma || !chiavi.includes(a.ferma)) return [a];
+    return decisione ? [] : [{ ...a, frase: fraseSalvate(1, a.nome) }];
   });
 }
 // Qui la codifica non va rifatta (già autorizzata, già data, giro chiuso, fattura uscita dal giro): «va ridata dopo la codifica» sarebbe falso, e
@@ -449,13 +455,12 @@ function concludi(passo, r, errore) {
     const aperta = Boolean(passo.chiave) && passo.chiave === st.chiave;
     const ferme = passo.tipo === 'codifica' ? fermaAutorizzazioni(passo.chiavi) : [];
     // Resta detto anche se «Riprova» cade di nuovo: l'autorizzazione va ridata comunque.
-    if (passo.chiave && ferme.length) passo.ferme = ferme;
-    const daRidare = (passo.chiave && passo.ferme) || [];
-    const unito = daRidare.length > 0 && !SENZA_CODA.includes(err.caso);
+    if (passo.chiave && ferme.length) passo.daRidare = true;
+    const unito = Boolean(passo.daRidare) && !SENZA_CODA.includes(err.caso);
     // Un blocco caduto tutto sta nel riquadro del suo invio, con le fatture che portava.
     if (passo.invio) segnaRimaste(passo.invio, passo.tipo, [{ err, chiavi: [...passo.chiavi], passo: DA_RIPROVARE.includes(err.caso) ? passo : null }], ferme);
     else st.avvisi.push({ id: nuovoId(), err, riprova: DA_RIPROVARE.includes(err.caso) ? passo : null, cosa: passo.cosa, chiave: passo.chiave || '', sulComando: aperta, coda: unito ? TESTI.autorizzazioneFerma : '' });
-    if (!unito && !passo.invio) avvisaFerme(daRidare);
+    if (passo.daRidare && !unito) avvisaFerma(passo.chiave, passo.cosa);
   }
   // La risposta porta lo stato del server: le scelte fatte dopo sulla stessa fattura si rimettono sopra.
   // Un guasto nel ridisegno non deve fermare la coda: chi aspetta questo invio riparte comunque.
@@ -813,21 +818,26 @@ function equazione(n, cella, op) {
 // L'avviso con l'autorizzazione da ridare sta sotto i comandi solo se i comandi ci sono: con la scheda non caricata o il giro
 // chiuso sta in testa, col nome, se no non si vedrebbe.
 const sottoIComandi = a => Boolean(a.sulComando && (!a.coda || (st.scheda && st.scheda.fattura.chiave === a.chiave && st.dati && st.dati.giro && st.dati.giro.aperto)));
-// Il riquadro di un invio del blocco: titolo col conto, una riga per motivo, per ultime le autorizzazioni non partite (coi
-// nomi solo se non sono proprio le fatture delle altre righe).
+// Il riquadro di un invio del blocco: titolo col conto, una riga per motivo, poi le autorizzazioni non partite (coi nomi, a
+// meno che non siano tutte le fatture del riquadro) e per ultime quelle con la codifica ormai salvata. Il titolo conta le
+// fatture con la codifica o la scelta non salvata; se non ne resta nessuna, quelle da autorizzare.
 function vistaRimaste(a) {
   const n = rimaste(a).length;
+  const s = a.salvate.length;
+  const titolo = n ? (n === 1 ? '1 fattura è rimasta com\'era' : `${n} fatture sono rimaste com'erano`) : (s === 1 ? '1 fattura è da autorizzare' : `${s} fatture sono da autorizzare`);
   const nomi = chiavi => elencoNomi(chiavi, k => a.nomi.get(k));
   const conMotivo = a.righe.flatMap(r => r.chiavi);
-  const tutte = conMotivo.length === a.ferme.length && a.ferme.every(k => conMotivo.includes(k));
+  const tutte = !s && conMotivo.length === a.ferme.length && a.ferme.every(k => conMotivo.includes(k));
   const riga = r => {
     const motivo = MOTIVI_BLOCCO[r.err.caso] ? MOTIVI_BLOCCO[r.err.caso](r.chiavi.length, a.cosa) : fraseDi(r.err);
     return `<li data-motivo="${e(r.err.caso || 'inatteso')}"><span>${e(`${nomi(r.chiavi)}: ${motivo}`)}</span>
       ${r.passi.length ? '<button type="button" class="btn btn-secondario btn-piccolo gf-riprova">Riprova</button>' : ''}</li>`;
   };
+  const f = a.ferme.length;
+  const ferme = tutte ? `${f === 1 ? 'Autorizzazione non partita' : `${f} autorizzazioni non partite`}: la codifica non è stata salvata.` : fraseFerme(f, nomi(a.ferme));
   return `<div class="avviso avviso-attenzione gf-avviso gf-rimaste" role="alert" data-caso="blocco" data-avviso="${e(a.id)}">
-      <strong>${n === 1 ? '1 fattura è rimasta com\'era' : `${n} fatture sono rimaste com'erano`}</strong>
-      <ul>${a.righe.map(riga).join('')}${a.ferme.length ? `<li data-motivo="autorizzazione_ferma"><span>${e(fraseFerme(a.ferme, tutte ? '' : nomi(a.ferme)))}</span></li>` : ''}</ul>
+      <strong>${titolo}</strong>
+      <ul>${a.righe.map(riga).join('')}${f ? `<li data-motivo="autorizzazione_ferma"><span>${e(ferme)}</span></li>` : ''}${s ? `<li data-motivo="codifica_salvata"><span>${e(fraseSalvate(s, nomi(a.salvate)))}</span></li>` : ''}</ul>
       <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
 }
 function avvisi() {
@@ -1510,7 +1520,7 @@ function legaEventi(el) {
         const caso = t.closest('[data-motivo]').dataset.motivo;
         const r = a.righe.find(x => (x.err.caso || 'inatteso') === caso);
         a.righe = a.righe.filter(x => x !== r);
-        if (!rimaste(a).length) st.avvisi = st.avvisi.filter(x => x !== a);
+        if (vuoto(a)) st.avvisi = st.avvisi.filter(x => x !== a);
         for (const p of r ? r.passi : []) { p.riapplica(); accoda(p); }
         disegna();
         return;

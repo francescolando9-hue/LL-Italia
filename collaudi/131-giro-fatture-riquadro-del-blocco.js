@@ -1,5 +1,5 @@
 // Collaudo 131 — Giro fatture: un riquadro solo per ogni invio del blocco, e «Non registrata» su una riga sua (23/12/2026).
-// Fonte: secondo verdetto del Designer, 23/12/2026 10:23, §2 e §3; gli ultimi due casi sono del Responsabile App (11:11).
+// Fonte: secondo verdetto del Designer, 23/12/2026 10:23, §2 e §3, e terzo, 11:45, §2; i due invii e la fattura contata una volta sono del Responsabile App (11:11).
 //
 // Banco: creaBanco({ giroFatture: true }), archivio finto del giro (DATI INVENTATI), un banco nuovo per ogni parte.
 //
@@ -7,12 +7,16 @@
 //   1  la 102/2026 non registrata, a 1366 e a 1536 con l'elenco aperto: «102/2026» si legge intero, l'etichetta sta sotto, fuori da
 //      gf-stato e sopra la codifica in breve; a 1366 l'avviso con due frasi ha i pulsanti accanto al testo ed è alto meno di 90;
 //   2  a 1366 un blocco di codifiche con cinque righe (cambiata, già autorizzata, commessa ignota, due occupate, cinque autorizzazioni
-//      non partite): un riquadro, un «×», «5 fatture…» anche se le cinque sono anche nell'ultima riga; «Riprova» manda solo le due;
+//      non partite): un riquadro, un «×», «5 fatture…» anche se le cinque sono anche nell'ultima riga; «Riprova» manda solo le due,
+//      che passano nella riga «Le codifiche ora sono salvate…» e fuori dal conto («3 fatture…»); codificata dalla scheda quella
+//      cambiata, «2 fatture…» e tre nell'ultima riga;
 //   3  un blocco di autorizzazioni con una occupata e una ricodificata: «2 fatture…»; con «Riprova» resta «1 fattura…», al
 //      singolare; autorizzata quella dalla scheda, il riquadro se ne va;
 //   4  due invii, uno di codifiche e uno di autorizzazioni, ognuno con una occupata: due riquadri, «1 fattura…» tutti e due;
 //      «Riprova» che cade ancora torna nel suo riquadro;
+//      codificata anche quella del primo: «1 fattura è da autorizzare»; autorizzata, il riquadro se ne va;
 //   5  un motivo solo, due fatture: stessa forma, al plurale; «×» toglie tutto il riquadro.
+//   6  due codifiche occupate con l'autorizzazione in coda, «Riprova» riuscito: «2 fatture sono da autorizzare», una riga sola;
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 
@@ -121,7 +125,7 @@ module.exports = {
     }
 
     registro.titolo('2 Cinque righe in un riquadro solo');
-    await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, riquadri, finoA, eventi }) => {
+    await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, riquadri, finoA, eventi, apri, scelta }) => {
       await gruppo('proposta');
       const [o1, o2, giaAut, senzaCommessa, cambiata] = (await accese()).filter(k => stato.coda.find(c => c.Chiave === k).Blocco !== 'AAutomatica');
       for (const r of stato.righe.filter(x => x.Chiave === cambiata)) r.Commessa = r.Commessa === 'CED' ? 'BOS' : 'CED';
@@ -159,8 +163,19 @@ module.exports = {
       await finoA(() => eventi(o1).length > 0 && eventi(o2).length > 0, 40);
       await attesa(600);
       const [b] = await riquadri();
-      registro.controlla('«Riprova» rimanda solo quelle due, e la loro riga se ne va', mandate.length === 1 && mandate[0].join() === [o1, o2].join() && b.righe.length === 4 && !b.righe.some(r => r.motivo === 'occupato'), `${JSON.stringify(mandate)} · ${JSON.stringify(b)}`);
-      registro.controlla('l\'ultima riga ora dice i nomi: le cinque non sono più tutte sopra', / \(.+ e altre 2\)\.$/.test(b.righe[3].testo), b.righe[3].testo);
+      registro.controlla('«Riprova» rimanda solo quelle due, e la loro riga se ne va', mandate.length === 1 && mandate[0].join() === [o1, o2].join() && b.righe.length === 5 && !b.righe.some(r => r.motivo === 'occupato'), `${JSON.stringify(mandate)} · ${JSON.stringify(b)}`);
+      registro.controlla('il titolo conta solo quelle con la codifica non salvata: «3 fatture…»', b.titolo === '3 fatture sono rimaste com\'erano', b.titolo);
+      const nomiDi = (r, quali, frase) => { const [nomi, ...resto] = r.testo.split(': '); return nomi.split(', ').sort().join() === quali.map(nomeDi).sort().join() && resto.join(': ') === frase; };
+      registro.controlla('le tre ancora ferme coi nomi davanti, e per ultime le due con la codifica salvata', nomiDi(b.righe[3], [cambiata, giaAut, senzaCommessa], 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.')
+        && b.righe[4].testo === `${nomeDi(o1)}, ${nomeDi(o2)}: Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.`, JSON.stringify(b.righe.slice(3)));
+      await apri(stato.coda.find(c => c.Chiave === cambiata).Numero);
+      await p.waitForSelector('#gf-salva:not([disabled])');
+      await scelta('c');
+      await finoA(() => eventi(cambiata).length > 0, 50);
+      await attesa(600);
+      const [c] = await riquadri();
+      registro.controlla('codificata dalla scheda la cambiata: «2 fatture…», e passa nell\'ultima riga', c.titolo === '2 fatture sono rimaste com\'erano' && c.righe.length === 4 && !c.righe.some(r => r.motivo === 'codifica_cambiata')
+        && nomiDi(c.righe[2], [giaAut, senzaCommessa], 'Le autorizzazioni non sono partite, perché la codifica non è stata salvata.') && nomiDi(c.righe[3], [o1, o2, cambiata], 'Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.'), JSON.stringify(c));
     }, { width: 1366, height: 768 });
 
     registro.titolo('3 Le righe si aggiornano');
@@ -195,7 +210,7 @@ module.exports = {
     });
 
     registro.titolo('4 Due invii, due riquadri');
-    await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, riquadri, finoA, eventi }) => {
+    await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, riquadri, finoA, eventi, apri, scelta }) => {
       await gruppo('pronte');
       const [daAutorizzare] = await accese();
       await p.click('#gf-annulla-pannello');
@@ -223,6 +238,17 @@ module.exports = {
       await attesa(600);
       const uno = await riquadri();
       registro.controlla('sistemata quella del secondo invio: resta il primo riquadro', uno.length === 1 && JSON.stringify(uno[0]) === JSON.stringify(due[0]), JSON.stringify(uno));
+      await p.click('.gf-rimaste .gf-riprova');
+      await finoA(() => eventi(daCodificare).length > 0, 40);
+      await attesa(600);
+      const [salvata] = await riquadri();
+      registro.controlla('passata anche la codifica: «1 fattura è da autorizzare», con una riga sola', Boolean(salvata) && salvata.titolo === '1 fattura è da autorizzare' && salvata.righe.map(r => r.testo).join('|') === `${nomeDi(daCodificare)}: La codifica ora è salvata. L'autorizzazione va ridata.`, JSON.stringify(salvata));
+      await apri(stato.coda.find(c => c.Chiave === daCodificare).Numero);
+      await p.waitForSelector('#gf-autorizza:not([disabled])');
+      await scelta('a');
+      await finoA(() => eventi(daCodificare).some(x => x.Decisione === 'Autorizzata'), 50);
+      await attesa(600);
+      registro.controlla('autorizzata: il riquadro se ne va', eventi(daCodificare).some(x => x.Decisione === 'Autorizzata') && await p.$('.gf-avviso') === null, JSON.stringify(await riquadri()));
     });
 
     registro.titolo('5 Un motivo solo');
@@ -236,6 +262,26 @@ module.exports = {
       registro.controlla('un motivo, due fatture: «2 fatture…» e una riga', r.length === 1 && r[0].titolo === '2 fatture sono rimaste com\'erano' && r[0].chiudi === 1 && r[0].righe.map(x => x.testo).join('|') === `${nomeDi(a)}, ${nomeDi(b)}: ${OCCUPATA}`, JSON.stringify(r));
       await p.click('.gf-rimaste .gf-chiudi-avviso');
       registro.controlla('«×» toglie il riquadro', await p.$('.gf-avviso') === null);
+    });
+
+    registro.titolo('6 Codifiche passate con «Riprova», autorizzazioni da ridare');
+    await conPagina(async ({ p, archivio, stato, gruppo, accese, nomeDi, riquadri, finoA, eventi }) => {
+      await gruppo('proposta');
+      const [a, b] = (await accese()).filter(k => stato.coda.find(c => c.Chiave === k).Blocco !== 'AAutomatica');
+      archivio.occupate.add(a).add(b);
+      const scrivi = archivio.scriviDecisioni;
+      archivio.scriviDecisioni = async ev => { archivio.scriviDecisioni = scrivi; await attesa(2500); return scrivi(ev); };
+      await p.click('#gf-conferma-blocco');
+      await gruppo('pronte');
+      await p.click('#gf-conferma-blocco');
+      await p.waitForSelector('.gf-rimaste');
+      await attesa(1000);
+      archivio.occupate.clear();
+      await p.click('.gf-rimaste .gf-riprova');
+      await finoA(() => eventi(a).length > 0 && eventi(b).length > 0, 40);
+      await attesa(600);
+      const r = await riquadri();
+      registro.controlla('«2 fatture sono da autorizzare», e una riga coi nomi', r.length === 1 && r[0].titolo === '2 fatture sono da autorizzare' && r[0].righe.map(x => x.testo).join('|') === `${nomeDi(a)}, ${nomeDi(b)}: Le codifiche ora sono salvate. Le autorizzazioni vanno ridate.`, JSON.stringify(r));
     });
   },
 };
