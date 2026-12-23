@@ -708,7 +708,7 @@ function testa() {
   return `<header class="gf-testa">
     <div class="gf-testa-riga">
       <span class="gf-info tenue" id="gf-info">${infoGiro}</span>
-      <span class="gf-pulsanti">${pulsanti}${straordinario}</span>
+      <span class="gf-pulsanti gruppo-pulsanti">${pulsanti}${straordinario}</span>
     </div>
     <div class="gf-testa-riga">
       <div class="gf-numeri" role="group" aria-label="Numeri del giro">
@@ -737,7 +737,7 @@ function equazione(n, cella, op) {
 function avvisi() {
   return st.avvisi.filter(a => !a.sulComando).map(a => {
     const giallo = a.frase || DA_RIPROVARE.includes(a.err.caso);
-    return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
+    return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso gruppo-pulsanti" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
       <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${e(a.frase || fraseDi(a.err))}</span>
       ${a.riprova ? '<button type="button" class="btn btn-secondario btn-piccolo gf-riprova">Riprova</button>' : ''}
       <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
@@ -861,7 +861,7 @@ function vistaCodificheDate(f) {
 // nell'app non si aspetta che il giro la registri.
 const autorizzabile = () => {
   const f = st.scheda && st.scheda.fattura;
-  return Boolean(f && st.scheda.autorizza && f.codificata && f.codificaVisibile && (f.bloccata || !codificaDaMandare()));
+  return Boolean(f && st.scheda.autorizza && f.decisione !== 'Autorizzata' && f.codificata && f.codificaVisibile && (f.bloccata || !codificaDaMandare()));
 };
 // Autorizzata da una persona: la codifica non si corregge finché non la si rinvia o non la si non autorizza.
 const fermaCodifica = f => Boolean(f.codificata && !f.bloccata && f.decisione === 'Autorizzata');
@@ -915,7 +915,7 @@ function vistaScheda() {
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-annulla-testo">Annulla</button></span>
     </div>` : `<div class="gf-scelte">${manca.length && siCodifica ? `<button type="button" class="gf-manca" id="gf-manca">${e(fraseManca(manca))}</button>` : ''}<span class="gf-scelte-riga gruppo-pulsanti">
       ${conferma}
-      ${autorizza && f.codificata && !conferma ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-autorizza" ${autorizzabile() ? '' : 'disabled'} title="A">${e(TESTI.autorizza)} <kbd>A</kbd></button>` : ''}
+      ${autorizza && f.codificata && !conferma && f.decisione !== 'Autorizzata' ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-autorizza" ${autorizzabile() ? '' : 'disabled'} title="A">${e(TESTI.autorizza)} <kbd>A</kbd></button>` : ''}
       ${autorizza ? `<button type="button" class="btn btn-secondario btn-piccolo" id="gf-no" title="N">${e(TESTI.nonAutorizzare)} <kbd>N</kbd></button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-rinvia" title="R">${e(TESTI.rinvia)} <kbd>R</kbd></button>` : ''}
     </span>${erroriSulComando(f.chiave)}</div>`;

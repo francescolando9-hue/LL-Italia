@@ -664,6 +664,9 @@ export function creaGiroFatture({
     if (decisione === null && prima.codificata && prima.decisione === 'Autorizzata') return risposta(409, { esito: 'codifica_autorizzata' });
     if (decisione === 'Autorizzata' && !prima.codificata) return risposta(409, { esito: prima.codificaRifiutata ? 'codifica_rifiutata' : 'codifica_incompleta' });
     if (decisione === 'Autorizzata' && !prima.visibile) return risposta(409, { esito: 'codifica_non_visibile' });
+    // Già autorizzata da una persona: un secondo clic, o un altro dispositivo con la pagina di prima, non scrive un altro
+    // evento. Lo stesso invio ripetuto è già uscito sopra (`gia`); l'automatica del giro si può confermare a mano.
+    if (decisione === 'Autorizzata' && prima.decisione === 'Autorizzata') return risposta(409, { esito: 'gia_decisa' });
     if (conVista && vista !== improntaDiAdesso(f, prima, sintesi)) return risposta(409, { esito: 'codifica_cambiata' });
     const v = decisione === null ? codificaValida(p.codifica, righe, sc) : { codifica: [] };
     if (v.rifiuto) return v.rifiuto;

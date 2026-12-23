@@ -1056,6 +1056,41 @@ test('caso 3: con l\'autorizzazione di una persona la codifica non si corregge; 
   }
 });
 
+// Responsabile App, 23/12/2026: su 52af640 `decidi` scrive una seconda autorizzazione. PREVISIONE su 52af640: rosso.
+test('una fattura già autorizzata da una persona non si autorizza due volte', async () => {
+  for (const i of [2, 4]) { // codificata nell'app, già registrata in Matrix
+    const a = await ambiente({ archivio: conOrologio() });
+    const k = chiaveDi(i);
+    const aut = () => a.archivio.stato.decisioni.filter(d => d.Tipo === 'Autorizzazione').map(d => d.Decisione);
+    if (i === 2) await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, codifica: [TUTTA('CED')] });
+    const f = (await a.manda(a.FR, 'scheda', { chiave: k })).corpo.fattura;
+    const A = () => ({ idEvento: uuid(), chiave: k, decisione: 'Autorizzata', vista: f.codifica, dubbio: f.dubbio });
+    const una = A();
+    assert.equal((await a.manda(a.FR, 'decidi', una)).corpo.scritte, 1);
+    // Secondo clic, o un altro dispositivo con la pagina di prima: un'azione diversa sulla stessa codifica.
+    const due = await a.manda(a.FR, 'decidi', A());
+    assert.deepEqual([due.stato, due.corpo.esito, aut()], [409, 'gia_decisa', ['Autorizzata']]);
+    // Lo stesso invio ripetuto è un successo, prima e dopo il giro, senza una seconda riga.
+    for (const _ of [1, 2]) {
+      const di = await a.manda(a.FR, 'decidi', una);
+      assert.deepEqual([di.stato, di.corpo.esito, di.corpo.gia, di.corpo.scritte, aut().length], [200, 'ok', true, 0, 1]);
+      a.archivio.registra();
+    }
+    assert.equal((await a.manda(a.FR, 'decidi', A())).corpo.esito, 'gia_decisa');
+    // Si può ancora cambiare idea, e poi autorizzare di nuovo.
+    for (const p of [{ decisione: 'Rinviata', nota: 'Dopo' }, { decisione: 'Autorizzata' }, { decisione: 'NonAutorizzata', motivo: 'Doppia' }, { decisione: 'Autorizzata' }]) {
+      assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: k, ...p })).corpo.scritte, 1, p.decisione);
+    }
+    assert.deepEqual(aut(), ['Autorizzata', 'Rinviata', 'Autorizzata', 'NonAutorizzata', 'Autorizzata']);
+  }
+  // Dove c'era solo l'automatica una persona può autorizzare, una volta sola.
+  const b = await ambiente({ archivio: conOrologio() });
+  const m = p => b.chiedi(b.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(14), ...p });
+  await m({ codifica: [TUTTA('CED')] });
+  assert.equal((await m({ decisione: 'Autorizzata' })).corpo.scritte, 1);
+  assert.equal((await m({ decisione: 'Autorizzata' })).corpo.esito, 'gia_decisa');
+});
+
 // L'autorizzazione vale solo sull'ultima codifica: il giro non lo controlla (Fatture, 23/12/2026 00:36).
 test('richieste in ordine inverso: l\'autorizzazione resta solo se sotto c\'è la codifica che si è vista', async () => {
   const k = chiaveDi(6);

@@ -21,7 +21,9 @@
 //   6  il motivo che si scrive resta mentre parte la scelta di prima;
 //   7  riquadro aperto e pagina cambiata: spenta la casella della fattura cambiata; chi esce e rientra resta spento;
 //   8  la rilettura rimette la scelta non ancora partita e spegne la casella cambiata;
-//   9  la frase della richiesta incompleta dice di ricaricare; «Chiudi il giro» e «Giro straordinario» alti 56.
+//   9  la frase della richiesta incompleta dice di ricaricare; «Chiudi il giro» e «Giro straordinario» alti 56 e allineati;
+//  10  doppio clic su «Autorizza»: un evento solo; la fattura già autorizzata non ha più «Autorizza»; da un altro dispositivo con
+//      la pagina di prima A non scrive il secondo evento, l'avviso lo dice e la fattura esce da quelle da fare.
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 
@@ -329,9 +331,33 @@ module.exports = {
           try { await sv.chiama('decidi', { idEvento: crypto.randomUUID(), chiave: k, decisione: 'Autorizzata' }); return 'accettata'; } catch (err) { return sv.fraseDi(err); }
         }, stato.coda[1].Chiave);
         registro.controlla('richiesta di una pagina di prima: la frase dice di ricaricare', /^La scelta non è stata registrata: ricarica la pagina e ripeti\. Se si ripete, avvisa \S+\.$/.test(frase) && stato.decisioni.length === 0, frase);
-        const alti = await p.$$eval('#gf-chiudi, #gf-straordinario', x => x.map(y => y.getBoundingClientRect().height));
-        registro.controlla('«Chiudi il giro» e «Giro straordinario» alti 56', alti.length === 2 && alti.every(h => h === 56), alti.join(' e '));
+        const alti = await p.$$eval('#gf-chiudi, #gf-straordinario', x => x.map(y => { const r = y.getBoundingClientRect(); return [r.height, Math.round(r.top)]; }));
+        registro.controlla('«Chiudi il giro» e «Giro straordinario» alti 56 e allineati', alti.length === 2 && alti.every(h => h[0] === 56) && alti[0][1] === alti[1][1], JSON.stringify(alti));
       }, { width, height });
     }
+
+    registro.titolo('10 Una sola autorizzazione');
+    await conPagina(async ({ p, eventi, apri, tutte, finoA }) => {
+      await tutte();
+      const k = await apri('101/2026');
+      await p.dblclick('#gf-autorizza');
+      await finoA(() => eventi().length > 0, 40);
+      await attesa(800);
+      registro.controlla('doppio clic: un evento solo, sulla 101/2026', eventi().length === 1 && eventi(k).length === 1, `${eventi().length} eventi`);
+      await apri('101/2026');
+      registro.controlla('riaperta: niente «Autorizza», restano «Non autorizzare» e «Rinvia»', await p.waitForSelector('#gf-no').then(() => true) && await p.$('#gf-autorizza') === null && await p.$('#gf-rinvia') !== null);
+    });
+    await conPagina(async ({ p, stato, eventi, apri, scelta, finoA, testo, rigaDi }) => {
+      const k = await apri('101/2026');
+      // Intanto un'altra persona, da un altro dispositivo, l'ha autorizzata.
+      stato.decisioni.push({
+        IdEvento: '00000000-0000-4000-8000-000000000101', IdGiro: stato.giri[0].IdGiro, Chiave: k, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', Commessa: null, Fase: null, Attivita: null, Lavorazione: null,
+        Importo: null, Origine: null, Motivo: null, Nota: null, Persona: 'Altra Persona', IdPersona: 'altra', Dispositivo: 'altro', Quando: '2026-12-17T14:00:00Z', Recepimento: 'Nuova', RecepitaIl: null, MotivoRifiuto: null,
+      });
+      await scelta('a');
+      await p.waitForSelector('.gf-avviso[data-caso="gia_decisa"]', { timeout: 10000 }).catch(() => {});
+      registro.controlla('due dispositivi: nessun secondo evento e l\'avviso lo dice', eventi(k).length === 1 && /101\/2026: Questa fattura è già autorizzata: la seconda autorizzazione non è stata scritta\./.test(await testo('.gf-avviso')), `${eventi(k).length} · ${await testo('.gf-avviso')}`);
+      registro.controlla('la 101/2026 esce da quelle da fare', await finoA(async () => await rigaDi('101/2026') === '', 15), await rigaDi('101/2026'));
+    });
   },
 };

@@ -4,8 +4,9 @@
 //   DubbiPropostaDaConfermare     B2, la 122/2026: proposta del giro e un dubbio
 //   StrisciaElencoChiuso          n. 75 (PARTE=c), sei pagine, elenco chiuso dopo aver aperto una fattura, a 1536 e 1366
 //   StrisciaElencoRiaperto        n. 75, sei pagine, elenco riaperto dalla striscia, a 1536 in chiaro
-//   PARTE=d, la 0.73.0 (codifica e autorizzazione separate), a 1536 chiaro e scuro, a 1366 e al telefono:
-//     Apertura, BloccoCodifiche, DopoBloccoCodifiche, DopoBloccoAspettanoIlGiro, AspettaIlGiroAperta,
+//   PARTE=d, codifica e autorizzazione separate, si autorizza subito (23/12/2026), a 1536 chiaro e scuro, a 1366 e al telefono:
+//     Apertura, BloccoCodifiche, DopoBloccoCodifiche, AppenaCodificataAperta, AutorizzataCodificaFerma,
+//     AutorizzazioneDecaduta, AutorizzazioneNonPartita,
 //     GiaCodificataAperta (la 117/2026, con una riga a zero senza codifica), GiaCodificataColDubbio (la 151/2026),
 //     CodificaNonArrivata (la 109/2026), ChiusuraDelGiro, Telefono
 // a 1536 e a 1920 (n. 75: 1536 e 1366), in chiaro e in scuro, a viewport. Nel registro la larghezza misurata della fattura. Banco come il collaudo 107, DATI INVENTATI.
@@ -65,19 +66,17 @@ async function tavole0730(browser, registro) {
       };
       await p.waitForSelector('.gf-fattura', { timeout: 20000 });
       await attesa(2500);
-      await scatta(t, 'Apertura', larghezza, ['Da codificare 38', 'Aspettano il giro 0', 'Da autorizzare 17', 'Codifica proposta · 25']);
+      await scatta(t, 'Apertura', larghezza, ['Da codificare 38', 'Da autorizzare 17', 'Codifica proposta · 25']);
       await p.click('.gf-blocco-gruppo[data-gruppo="proposta"]');
       await p.waitForSelector('#gf-conferma-blocco');
       await scatta(t, 'BloccoCodifiche', larghezza, ['Conferma 25 codifiche']);
       await p.click('#gf-conferma-blocco');
-      await p.waitForFunction(() => document.querySelector('[data-numero="in-attesa"] strong')?.textContent === '21', null, { timeout: 15000 });
+      await p.waitForFunction(() => document.querySelector('[data-numero="da-autorizzare"] strong')?.textContent === '38', null, { timeout: 15000 });
       for (let i = 0; i < 40 && new Set(banco.archivioGiro.stato.decisioni.map(x => x.Chiave)).size < 25; i += 1) await attesa(250);
       await attesa(2500);
-      await scatta(t, 'DopoBloccoCodifiche', larghezza, ['Da codificare 13', 'Aspettano il giro 21', 'Da autorizzare 17', 'Autorizzate 9']);
-      await p.$eval('[data-parte="attesa"]', x => x.scrollIntoView({ block: 'start' }));
-      await scatta(t, 'DopoBloccoAspettanoIlGiro', larghezza, ['Codifica data: si autorizzano dopo il prossimo giro.']);
+      await scatta(t, 'DopoBloccoCodifiche', larghezza, ['Da codificare 13', 'Da autorizzare 38', 'Autorizzate 9', 'Pronte da autorizzare · 35']);
       await apri('102/2026');
-      await scatta(t, 'AspettaIlGiroAperta', larghezza, ['Codifica data: si autorizza dopo il prossimo giro.']);
+      await scatta(t, 'AppenaCodificataAperta', larghezza, ['In registrazione: il giro la scrive al prossimo passaggio.']);
       await apri('117/2026');
       await scatta(t, 'GiaCodificataAperta', larghezza, ['Già registrata in Matrix: qui scegli solo se autorizzarla.']);
       await apri('151/2026');
@@ -86,13 +85,42 @@ async function tavole0730(browser, registro) {
       await scatta(t, 'CodificaNonArrivata', larghezza, ['La codifica non è ancora arrivata dal giro']);
       await p.click('#gf-chiudi');
       await p.waitForSelector('#gf-conferma-chiudi');
-      await scatta(t, 'ChiusuraDelGiro', larghezza, ['Restano 13 da codificare e 17 da autorizzare.', '21 aspettano il giro']);
-      registro.controllaConsole(t.errori);
+      await scatta(t, 'ChiusuraDelGiro', larghezza, ['Restano 13 da codificare e 38 da autorizzare.']);
+      await p.click('#gf-annulla-pannello');
+      // Autorizzata da una persona: la codifica è ferma. Poi il giro la rifiuta: l'autorizzazione non vale più.
+      await p.selectOption('#gf-filtro', 'tutte');
+      await apri('102/2026');
+      await p.keyboard.press('a');
+      await p.waitForSelector('.gf-fatto');
+      await apri('102/2026');
+      await p.waitForSelector('#gf-autorizzata-ferma');
+      await scatta(t, 'AutorizzataCodificaFerma', larghezza, ['Già autorizzata: per correggere la codifica prima va rinviata o non autorizzata']);
+      const k102 = banco.archivioGiro.stato.coda.find(c => c.Numero === '102/2026').Chiave;
+      for (const d of banco.archivioGiro.stato.decisioni.filter(x => x.Chiave === k102)) Object.assign(d, d.Tipo === 'Codifica' ? { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' } : { Recepimento: 'Registrata' });
+      await p.reload();
+      await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+      await apri('102/2026');
+      await scatta(t, 'AutorizzazioneDecaduta', larghezza, ['L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.', 'Non registrata']);
+      // La codifica non passa (rete): l'autorizzazione in blocco che la seguiva non parte per lei.
+      await p.keyboard.press('c');
+      await p.waitForSelector('.gf-fatto');
+      let ferma = true;
+      await t.contesto.route(u => u.pathname.endsWith('/giro-fatture'), async r => {
+        if (ferma && /"azione":"decidi"/.test(r.request().postData() || '')) { ferma = false; await attesa(1200); await r.abort(); } else await r.continue();
+      });
+      await aiuto.riapriElenco(p);
+      await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
+      await p.waitForSelector('#gf-conferma-blocco');
+      await p.click('#gf-conferma-blocco');
+      await p.waitForSelector('.gf-avviso[data-caso="autorizzazione_ferma"]', { timeout: 10000 });
+      await attesa(1500);
+      await scatta(t, 'AutorizzazioneNonPartita', larghezza, ['Autorizzazione non partita: la codifica non è passata']);
+      registro.controllaConsole(t.errori.filter(x => !/ERR_FAILED/.test(String(x && x.testo ? x.testo : x))));
       await t.contesto.close();
       if (larghezza === 1536) {
         const m = await apriApp({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, '');
         await m.pagina.waitForSelector('.gf-tel-numeri', { timeout: 20000 });
-        await scatta(m, 'Telefono', 390, ['Aspettano il giro 21']);
+        await scatta(m, 'Telefono', 390, ['Da autorizzare 3']);
         registro.controllaConsole(m.errori);
         await m.contesto.close();
       }
