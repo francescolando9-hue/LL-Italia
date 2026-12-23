@@ -173,7 +173,7 @@ async function avvisiDelBlocco(browser, registro, scatta) {
     await attesa(3500);
     const misura = await p.evaluate(() => ({ avvisi: document.querySelectorAll('.gf-avviso').length, alti: [...document.querySelectorAll('.gf-avviso')].reduce((n, x) => n + x.getBoundingClientRect().height, 0), scheda: Math.round(document.querySelector('[data-colonna="scheda"]').getBoundingClientRect().height) }));
     registro.dice('AvvisiDelBlocco a 1366', JSON.stringify(misura));
-    await scatta(t, 'AvvisiDelBlocco', 1366, ['Conferma di 2 codifiche: ', 'Correzione non salvata: la fattura è già autorizzata.', 'Commessa non presente nell\'elenco', 'la codifica è cambiata. Guardala e ripeti la scelta.', '5 autorizzazioni non partite: la codifica non è stata salvata']);
+    await scatta(t, 'AvvisiDelBlocco', 1366, ['5 fatture sono rimaste com\'erano', 'La codifica è cambiata. Guardala e ripeti la scelta.', 'La fattura è già autorizzata. Prima va rinviata o non autorizzata.', 'Commessa non presente nell\'elenco', 'Elenco non aggiornato. Riprova tra poco.', '5 autorizzazioni non partite: la codifica non è stata salvata.']);
     registro.controllaConsole(t.errori);
     await t.contesto.close();
   } finally { await banco.chiudi(); }
