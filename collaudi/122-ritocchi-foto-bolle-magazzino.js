@@ -19,7 +19,7 @@
 //      senza data no); «40 con fase da confermare» (quantità delle sole righe con fase proposta) in
 //      colore secondario e non d’errore; la pillola «Oltre l’ordinato» sulla riga con 12 arrivati su 10.
 const path = require('path');
-const { nuovoTelefono, configura, materiale } = require('./aiuto');
+const { nuovoTelefono, configura, materiale, frecciaUfficio } = require('./aiuto');
 
 const REGISTRATO = { registrato: true, persona: { id: 1, nome: 'Persona Prova', firma: 'Persona Prova' }, moduli: ['bolle', 'foto', 'magazzino'], ruoli: ['firma'], controllatoIl: new Date().toISOString() };
 const SENZA_MAGAZZINO = { ...REGISTRATO, moduli: ['bolle', 'foto'] };
@@ -95,6 +95,9 @@ module.exports = {
       registro.dice('per l’ufficio', JSON.stringify(u));
       registro.controlla('«Per l’ufficio» c’è ed è chiuso', u.c && u.aperto === false && u.titolo === 'Per l’ufficio', JSON.stringify(u));
       registro.controlla('la diagnosi non si vede finché è chiuso', u.visibile === false);
+      // Designer 21/12/2026: «Per l'ufficio ▸», il segno accanto alle parole, la zona su tutta la riga.
+      const frFoto = await frecciaUfficio(pagina, 'details.per-ufficio > summary');
+      registro.controlla('«Per l’ufficio ▸»: segno accanto alle parole, riga da toccare larga', frFoto && frFoto.accanto && frFoto.larga >= 300, JSON.stringify(frFoto));
       registro.controlla('dentro ci sono nome del file e tipo', /copia-whatsapp\.jpg/.test(u.testo) && /image\/jpeg/.test(u.testo), u.testo);
       registro.controllaConsole(errori);
       await contesto.close();

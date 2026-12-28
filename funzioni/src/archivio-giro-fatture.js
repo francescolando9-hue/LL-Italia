@@ -55,6 +55,11 @@ export const COLONNE = {
   Commesse: ['Codice', 'SceltaInCodifica'],
 };
 export const COLONNE_DA_PAGARE = COLONNE.DaPagare;
+// La codifica (proposta o già decisa) di ogni fattura in breve, dalle righe del giro: una voce per
+// ogni codifica diversa, con quante righe la portano, quante rosse e gialle, e il dubbio del giro
+// (il testo «dubbio: …» che il giro mette in testa a Motivo). Dalla 0.73.0: l'elenco e il blocco
+// mostrano la codifica senza aprire la fattura (Francesco, 22/12/2026).
+export const COLONNE_SINTESI = ['Chiave', 'Commessa', 'Fase', 'Attivita', 'Lavorazione', 'FonteProposta', 'Righe', 'Rosse', 'Gialle', 'Dubbio'];
 // I parametri delle due procedure, cioè quello che l'app scrive (il collaudo li confronta
 // con la firma delle procedure nel file SQL).
 export const SCRITTE = {
@@ -138,18 +143,22 @@ export function creaArchivioGiroFatture({ interroga }) {
       `SELECT N'giro' AS Insieme, ${elenco(COLONNE.GiriCodifica)} FROM ${VISTE.GiriCodifica} WHERE IdGiro = @G;`,
       `SELECT N'coda' AS Insieme, ${elenco(COLONNE.CodaGiro)} FROM ${VISTE.CodaGiro} WHERE IdGiro = @G ORDER BY ArrivoIl, NomeFile, Chiave;`,
       `SELECT N'decisione' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM ${VISTE.DecisioniApp} WHERE IdGiro = @G ORDER BY Quando, IdEvento;`,
+      // Le autorizzazioni dei giri di prima che il giro ha REGISTRATO, per le fatture della coda di
+      // questo giro (come VistaDaPagare): una fattura già decisa e registrata non torna «da fare».
+      // Solo lettura, sulla stessa vista; quale vale lo dice src/giro-fatture.js (eventiDelGiro).
+      `SELECT N'precedente' AS Insieme, ${elenco(COLONNE.DecisioniApp)} FROM ${VISTE.DecisioniApp} WHERE IdGiro <> @G AND Tipo = N'Autorizzazione' AND Recepimento = N'Registrata' AND Chiave IN (SELECT Chiave FROM ${VISTE.CodaGiro} WHERE IdGiro = @G) ORDER BY Quando, IdEvento;`,
       `SELECT TOP ${RICHIESTE_RECENTI} N'richiesta' AS Insieme, ${elenco(COLONNE.RichiesteGiro)} FROM ${VISTE.RichiesteGiro} ORDER BY Quando DESC;`,
-      `SELECT N'conteggio' AS Insieme, Chiave, COUNT(*) AS Righe FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave;`,
+      `SELECT N'sintesi' AS Insieme, Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta, COUNT(*) AS Righe, SUM(CASE WHEN Colore = N'rosso' THEN 1 ELSE 0 END) AS Rosse, SUM(CASE WHEN Colore = N'giallo' THEN 1 ELSE 0 END) AS Gialle, MAX(CASE WHEN Motivo LIKE N'dubbio:%' THEN Motivo END) AS Dubbio FROM ${VISTE.RigheGiro} WHERE IdGiro = @G GROUP BY Chiave, Commessa, Fase, Attivita, Lavorazione, FonteProposta ORDER BY Chiave, MIN(NumeroLinea);`,
       ...(conRighe ? [`SELECT N'riga' AS Insieme, ${elenco(COLONNE.RigheGiro)} FROM ${VISTE.RigheGiro} WHERE IdGiro = @G${chiave ? ' AND Chiave = @Chiave' : ''} ORDER BY Chiave, NumeroLinea;`] : []),
     ].join('\n');
     const parametri = { IdGiro: { tipo: 'Int', valore: idGiro === null ? null : Number(idGiro) }, ...(chiave ? { Chiave: String(chiave) } : {}) };
     const { righe } = await esegui(testo, parametri);
     const d = dividi(righe, {
-      giro: COLONNE.GiriCodifica, coda: COLONNE.CodaGiro, decisione: COLONNE.DecisioniApp, richiesta: COLONNE.RichiesteGiro, riga: COLONNE.RigheGiro, conteggio: ['Chiave', 'Righe'],
+      giro: COLONNE.GiriCodifica, coda: COLONNE.CodaGiro, decisione: COLONNE.DecisioniApp, precedente: COLONNE.DecisioniApp, richiesta: COLONNE.RichiesteGiro, riga: COLONNE.RigheGiro, sintesi: COLONNE_SINTESI,
     });
     return {
-      giro: d.giro[0] || null, coda: d.coda, decisioni: d.decisione, richieste: d.richiesta, righe: d.riga,
-      righePerFattura: Object.fromEntries(d.conteggio.map(r => [r.Chiave, Number(r.Righe) || 0])),
+      giro: d.giro[0] || null, coda: d.coda, decisioni: d.decisione, precedenti: d.precedente, richieste: d.richiesta, righe: d.riga,
+      sintesi: d.sintesi.map(r => ({ ...r, Righe: Number(r.Righe) || 0, Rosse: Number(r.Rosse) || 0, Gialle: Number(r.Gialle) || 0 })),
     };
   }
 
@@ -243,16 +252,20 @@ export function creaArchivioGiroFatture({ interroga }) {
   }
 
   // Il collegamento alla copia leggibile di una fattura (dall'ultima coda che la porta) e se
-  // è fra le «Da pagare»: serve al controllo di chi può leggerla.
+  // è fra le «Da pagare»: serve al controllo di chi può leggerla. Una «Da pagare» mai passata
+  // da una coda (autorizzata nel registro delle Fatture) porta il collegamento nella vista.
   async function copiaDi(chiave) {
     const testo = [
       'SET NOCOUNT ON;',
       `SELECT TOP 1 N'coda' AS Insieme, IdGiro, CopiaLeggibile FROM ${VISTE.CodaGiro} WHERE Chiave = @Chiave ORDER BY IdGiro DESC;`,
-      `SELECT N'pagare' AS Insieme, Chiave FROM ${VISTE.DaPagare} WHERE Chiave = @Chiave;`,
+      `SELECT N'pagare' AS Insieme, Chiave, CopiaLeggibile FROM ${VISTE.DaPagare} WHERE Chiave = @Chiave;`,
     ].join('\n');
     const { righe } = await esegui(testo, { Chiave: String(chiave) });
-    const d = dividi(righe, { coda: ['IdGiro', 'CopiaLeggibile'], pagare: ['Chiave'] });
-    return d.coda[0] ? { idGiro: d.coda[0].IdGiro, collegamento: d.coda[0].CopiaLeggibile || '', daPagare: d.pagare.length > 0 } : null;
+    const d = dividi(righe, { coda: ['IdGiro', 'CopiaLeggibile'], pagare: ['Chiave', 'CopiaLeggibile'] });
+    const [coda] = d.coda;
+    const [pagare] = d.pagare;
+    if (!coda && !pagare) return null;
+    return { idGiro: coda ? coda.IdGiro : null, collegamento: (coda && coda.CopiaLeggibile) || (pagare && pagare.CopiaLeggibile) || '', daPagare: Boolean(pagare) };
   }
 
   return { modalita: 'database', quadro, scelte, scriviDecisioni, scriviRichiesta, daPagare, copiaDi };

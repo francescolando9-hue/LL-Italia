@@ -10,6 +10,8 @@
 //   6 blocco         conferma in blocco: 6a il pannello, 6b l'esito con una fattura saltata (proposta incompleta)
 // più, al telefono, il riepilogo (il giro si fa da PC: la codifica al telefono non c'è).
 //
+// Fotografa la 0.71.0: sul giro di oggi si ferma, perché «Conferma in blocco» in testa non c'è più (0.73.0).
+// Per il giro delle fatture di oggi: schermate-0780-giro-fatture.js.
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-0710-giro-fatture.js
 // Nome delle PNG: AppGiroFatture0710-[larghezza]-[tema]-[schermata]-[AAAAMMGGhhmm]Claude.png,

@@ -30,7 +30,7 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
-const { nuovoTelefono } = require('./aiuto');
+const { nuovoTelefono, frecciaUfficio } = require('./aiuto');
 
 const SCHERMATE = process.env.SCHERMATE || '';
 const TIMBRO = process.env.TIMBRO || '';
@@ -162,6 +162,9 @@ module.exports = {
       return { chiuso: d.tagName === 'DETAILS' && !d.open, voce: s.innerText.trim(), alto: s.getBoundingClientRect().height, freccia: getComputedStyle(s, '::after').content };
     });
     registro.controlla('«Per l\'ufficio» presente, chiuso, summary alta ≥ 56, freccia ▸', Boolean(pu) && pu.chiuso && pu.voce === 'Per l’ufficio' && pu.alto >= 56 && /▸/.test(pu.freccia), JSON.stringify(pu));
+    // Designer 21/12/2026: «Per l'ufficio ▸», il segno accanto alle parole (a 1536 era a circa 1.200 px), la zona su tutta la riga.
+    const frSal = await frecciaUfficio(f, '#sal-per-ufficio > summary');
+    registro.controlla('«Per l\'ufficio ▸»: segno accanto alle parole, riga da toccare larga', frSal && frSal.accanto && frSal.larga >= 600, JSON.stringify(frSal));
     await scatta(f, 'ConfrontiTornano', 1536);
     await f.click('#sal-per-ufficio > summary');
     const frasePu = await testo('#sal-per-ufficio p');

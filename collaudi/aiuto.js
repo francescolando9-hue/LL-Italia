@@ -450,9 +450,34 @@ function materiale(nome) {
   return file;
 }
 
+// «Per l'ufficio ▸» (Designer, 21/12/2026): il segno accanto alle parole, la zona da toccare su tutta la riga.
+// Il ▸ è un ::after e non si misura da solo: si misura dove finiscono le parole (un Range sul testo) e come
+// è disposta la riga. `accanto` è vero se le parole finiscono entro 200 px dall'inizio della riga e la riga
+// non spinge il segno in fondo (justify-content diverso da space-between / flex-end).
+async function frecciaUfficio(pagina, sel) {
+  return pagina.evaluate(s => {
+    const x = document.querySelector(s); if (!x) return null;
+    const r = x.getBoundingClientRect();
+    const rg = document.createRange(); rg.selectNodeContents(x);
+    const t = rg.getBoundingClientRect();
+    const cs = getComputedStyle(x);
+    const dopo = getComputedStyle(x, '::after').content;
+    const fineParole = Math.round(t.right - r.left);
+    return { larga: Math.round(r.width), alta: Math.round(r.height), fineParole, disposizione: cs.justifyContent, segno: dopo,
+      accanto: /▸/.test(dopo) && fineParole <= 200 && !/space-between|flex-end|end|right/.test(cs.justifyContent) };
+  }, sel).catch(() => null);
+}
+
+// Giro fatture n. 75 (Designer, 21/12/2026 17:23): sotto i 1.700 px, aperta una fattura, l'elenco è una striscia.
+// Prima di toccare una riga o un pulsante dell'elenco lo si riapre toccando la striscia, come farebbe chi usa l'app.
+async function riapriElenco(pagina) {
+  const s = await pagina.$('#gf-striscia');
+  if (s && await s.isVisible()) { await s.click(); await pagina.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {}); }
+}
+
 module.exports = {
   RADICE, MATERIALE, PORTA_APP, PORTA_FLOW,
   avviaStatico, avviaFlow, apriBrowser, nuovoTelefono,
   attendi, attendiInstallazione, configura, scegliFase, leggiMarcatore, attendiMarcatore,
-  puliscine, creaRegistro, materiale, TIPI,
+  puliscine, creaRegistro, materiale, TIPI, frecciaUfficio, riapriElenco,
 };

@@ -47,6 +47,24 @@
 @media (min-width: 1328px) {
   .gf-pc .gf-colonne { grid-template-columns: 296px 560px minmax(360px, 1fr); }
 }
+/* n. 75 (Designer, 21/12/2026 17:23, scelta b): sotto i 1.700 px, aperta una fattura, l'elenco diventa una striscia
+   di 56 px; la scheda resta 560 e lo spazio va tutto alla fattura (a 1536 circa 614 px). Dai 1.700 in su non cambia. */
+.gf-striscia { display: none; }
+@media (max-width: 1699.98px) {
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px minmax(380px, 1.15fr) minmax(300px, 1fr); }
+  .gf-pc .gf-elenco-chiuso [data-colonna="elenco"] { overflow: hidden; }
+  .gf-pc .gf-elenco-chiuso [data-colonna="elenco"] > :not(.gf-striscia) { display: none; }
+  .gf-pc .gf-elenco-chiuso .gf-striscia {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: 100%;
+    padding: 16px 0; border: 0; background: transparent; color: var(--app-testo); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .gf-pc .gf-elenco-chiuso .gf-striscia:hover { background: var(--app-divisorio); }
+  .gf-pc .gf-elenco-chiuso .gf-striscia:focus-visible { outline: 2px solid var(--app-azione); outline-offset: -4px; }
+  .gf-striscia-testo { writing-mode: vertical-rl; white-space: nowrap; font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 1328px) and (max-width: 1699.98px) {
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px 560px minmax(360px, 1fr); }
+}
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
@@ -84,7 +102,7 @@
 .gf-rinvio { color: var(--app-attesa-testo); }
 /* «Codificata» aspetta un gesto, l'autorizzazione: testo blu `app-bordo-azione`, mai `app-azione` (n. 79). */
 .gf-codificata { color: var(--app-bordo-azione); }
-.gf-dafare { color: var(--app-testo-2); }
+.gf-dafare, .gf-attesa { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
 .gf-rif { margin-right: 6px; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
@@ -228,9 +246,40 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-errore-campo { font-size: 14px; font-weight: 600; color: var(--app-errore-testo); }
 .gf-campo-testo[aria-invalid="true"] { border-color: var(--app-errore); }
 
-/* «Per l'ufficio» è un riquadro chiuso: ▸ a destra, zona da toccare di 56 (Designer, 20/12/2026, PR 135). */
-.gf-ufficio > summary { min-height: 56px; list-style: none; justify-content: space-between; }
+/* «Per l'ufficio» è un riquadro chiuso: ▸ accanto alle parole, zona da toccare di 56 su tutta la riga (Designer, 20/12/2026 e 21/12/2026). */
+.gf-ufficio > summary { min-height: 56px; list-style: none; justify-content: flex-start; }
 .gf-ufficio > summary::-webkit-details-marker { display: none; }
 .gf-ufficio > summary::after { content: '▸'; margin-left: 8px; }
 .gf-ufficio[open] > summary::after { content: '▾'; }
 .gf-tel-registrazione { margin: 8px 0 0; font-size: 15px; color: var(--app-testo-2); }
+
+/* B2 (21/12/2026): i dubbi della fattura sopra la codifica, con la causa in parole. Un filetto a sinistra,
+   non un riquadro dentro la scheda; rosso e giallo col pallino delle righe. */
+.gf-dubbi { margin: 0 0 12px; padding: 2px 0 2px 12px; border-left: 4px solid var(--app-attesa); }
+.gf-dubbi ul { margin: 0; padding: 0; list-style: none; }
+.gf-dubbio { margin: 0; padding: 3px 0; font-size: 15px; color: var(--app-testo); }
+.gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
+.gf-nessun-dubbio { margin: 0 0 12px; }
+.gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+
+/* 0.73.0 (22/12/2026): le due parti dell'elenco, la codifica in breve sotto ogni fattura e nel blocco, la
+   codifica già data come testo. */
+.gf-parte-elenco + .gf-parte-elenco { border-top: 2px solid var(--app-bordo-scheda); }
+.gf-gruppo-nota { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
+.gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
+.gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+.gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
+.gf-codifiche-date { list-style: none; margin: 0 0 8px; padding: 0; }
+.gf-codifiche-date li { font-size: 15px; line-height: 22px; }
+.gf-codifiche-date .gf-righe-codifica { color: var(--app-testo-2); white-space: nowrap; }
+.gf-codifica-data dt { font-size: 15px; color: var(--app-testo-2); }
+.gf-codifica-data dd { margin: 0; font-weight: 600; }
+.gf-codifica-data .gf-vuoto-testo { font-weight: 400; color: var(--app-testo-2); }
+.gf-codifica-riga { display: block; font-size: 15px; font-weight: 600; }
+.gf-commessa-sbagliata { margin: 0 0 12px; font-size: 15px; }
+.gf-gruppo li label .gf-voce-blocco { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 0; }
+.gf-voce-fattura { font-weight: 600; }
+.gf-voce-codifica, .gf-voce-colori { color: var(--app-testo-2); }
+.gf-voce-dubbio { color: var(--app-testo); }
+.gf-gruppo li + li { border-top: 1px solid var(--app-divisorio); }
+.gf-gruppo li .gf-num { flex: none; }

@@ -83,6 +83,45 @@ CREATE TABLE fatture.Fatture (
 );
 GO
 
+-- 4 bis. Pagamento letto da Matrix e fasi per tipo di commessa (Francesco, 19/12/2026), stesso testo di FatturePagamentoEFasiPerTipo.sql.
+-- Colonne nuove delle testate (NULL ammesso).
+IF COL_LENGTH('fatture.Fatture', 'DataPagamento') IS NULL ALTER TABLE fatture.Fatture ADD DataPagamento date NULL;
+GO
+IF COL_LENGTH('fatture.Fatture', 'StatoFattura') IS NULL ALTER TABLE fatture.Fatture ADD StatoFattura nvarchar(40) NULL;
+GO
+IF COL_LENGTH('fatture.Fatture', 'FatturaAperta') IS NULL ALTER TABLE fatture.Fatture ADD FatturaAperta bit NULL;
+GO
+
+-- Fasi ammesse per tipo di commessa. Una riga: un ambito del master (cantiere, urbanizzazione, generale) o una fase.
+IF OBJECT_ID('fatture.FasiPerTipoCommessa') IS NULL
+CREATE TABLE fatture.FasiPerTipoCommessa (
+    ID            int IDENTITY(1,1) NOT NULL CONSTRAINT PK_FasiPerTipoCommessa PRIMARY KEY,
+    TipoCommessa  nvarchar(20)  NOT NULL CONSTRAINT CK_FasiPerTipoCommessa_Tipo
+                                CHECK (TipoCommessa IN (N'Cantiere', N'Urbanizzazione', N'ContoTerzi', N'Terreno', N'SpeseGenerali')),
+    Ambito        nvarchar(20)  NULL CONSTRAINT CK_FasiPerTipoCommessa_Ambito CHECK (Ambito IN (N'cantiere', N'urbanizzazione', N'generale')),
+    Fase          nvarchar(60)  NULL,
+    Fonte         nvarchar(200) NOT NULL,
+    ScrittaIl     datetime2(3)  NOT NULL CONSTRAINT DF_FasiPerTipoCommessa_ScrittaIl DEFAULT (SYSUTCDATETIME()),
+    ScrittaDa     nvarchar(255) NOT NULL CONSTRAINT DF_FasiPerTipoCommessa_ScrittaDa DEFAULT (ORIGINAL_LOGIN()),
+    CONSTRAINT CK_FasiPerTipoCommessa_UnoSolo CHECK ((Ambito IS NULL AND Fase IS NOT NULL) OR (Ambito IS NOT NULL AND Fase IS NULL)),
+    CONSTRAINT UQ_FasiPerTipoCommessa UNIQUE (TipoCommessa, Ambito, Fase)
+);
+GO
+-- Il contenuto: solo le righe che mancano (nessuna riga si cancella qui).
+INSERT INTO fatture.FasiPerTipoCommessa (TipoCommessa, Ambito, Fase, Fonte)
+SELECT v.TipoCommessa, v.Ambito, v.Fase, v.Fonte
+FROM (VALUES
+    (N'Cantiere',       N'cantiere', CAST(NULL AS nvarchar(60)), N'Francesco Lando, 19/12/2026: come oggi'),
+    (N'ContoTerzi',     N'cantiere', NULL,                       N'Francesco Lando, 19/12/2026: come oggi'),
+    (N'Urbanizzazione', N'cantiere', NULL,                       N'Francesco Lando, 19/12/2026: le fasi di tutti i cantieri, i soli lotti sono superati'),
+    (N'Terreno',        NULL,        N'Acquisto terreno',        N'Francesco Lando, 19/12/2026: Acquisto terreno + Spese tecniche'),
+    (N'Terreno',        NULL,        N'Spese tecniche',          N'Francesco Lando, 19/12/2026: Acquisto terreno + Spese tecniche'),
+    (N'SpeseGenerali',  N'generale', NULL,                       N'Francesco Lando, 19/12/2026: come oggi (UFF, fasi generali del master)')
+) v (TipoCommessa, Ambito, Fase, Fonte)
+WHERE NOT EXISTS (SELECT 1 FROM fatture.FasiPerTipoCommessa x
+                  WHERE x.TipoCommessa = v.TipoCommessa AND ISNULL(x.Ambito, N'') = ISNULL(v.Ambito, N'') AND ISNULL(x.Fase, N'') = ISNULL(v.Fase, N''));
+GO
+
 -- 5. Le righe delle fatture: UNA riga per Chiave + NumeroLinea, con l'ULTIMA proposta di codifica del
 --    giro e il colore dell'esito. La proposta e' un calcolo del giro, non una decisione: la decisione
 --    e' l'evento dell'app (DecisioniApp) registrato nei CSV delle decisioni.
@@ -245,7 +284,8 @@ CREATE OR ALTER VIEW fatture.VistaCoda AS
 SELECT q.IdGiro, q.Chiave, f.Societa, f.Fornitore, f.PartitaIva, f.Numero, f.DataFattura, f.Imponibile, f.Totale, f.Scadenza,
        f.ArrivoIl, f.FonteArrivo, f.NomeFile, q.Famiglia, q.Blocco, q.MotivoBlocco, f.Protocollo, f.StatoPagamento,
        f.RegistrataMatrix, f.MatrixLettoIl, f.CopiaLeggibile, q.NotaDaGuardare AS DaGuardare, q.DaGuardare AS CodiciDaGuardare,
-       CASE WHEN f.AggiornataIl > q.AggiornataIl THEN f.AggiornataIl ELSE q.AggiornataIl END AS AggiornataIl
+       CASE WHEN f.AggiornataIl > q.AggiornataIl THEN f.AggiornataIl ELSE q.AggiornataIl END AS AggiornataIl,
+       f.DataPagamento, f.StatoFattura
 FROM fatture.CodaGiro q
 JOIN fatture.Fatture f ON f.Chiave = q.Chiave;
 GO
@@ -269,10 +309,10 @@ FROM fatture.RichiesteGiro q
 OUTER APPLY (SELECT TOP 1 x.Stato, x.Esito, x.Quando FROM fatture.EsitiRichieste x
              WHERE x.IdRichiesta = q.IdRichiesta ORDER BY x.ID DESC) e;
 GO
--- Da pagare: per ogni fattura l'ultima autorizzazione valida. Valgono prima le autorizzazioni dell'app
--- REGISTRATE dal giro (non le nuove, non le rifiutate), la piu' recente; senza, quella automatica del
--- giro (Blocco AAutomatica: famiglia A col certificato, che non passa dall'app). Restano le Autorizzate
--- non pagate. Commesse: dalle codifiche registrate; senza, dalle proposte del giro.
+-- Da pagare: per ogni fattura l'ultima autorizzazione valida (prima le autorizzazioni dell'app registrate dal giro, la
+-- piu' recente; senza, quella automatica del giro, Blocco AAutomatica). Restano le Autorizzate APERTE: FatturaAperta = 1,
+-- cioe' lo stato della fattura e' fra gli stati aperti dell'estratto (li manda il giro). FatturaAperta vuota = fattura
+-- non ancora scritta dal carico nuovo: vale la regola di prima (StatoPagamento diverso da 'Pagata').
 CREATE OR ALTER VIEW fatture.VistaDaPagare AS
 WITH UltimaCoda AS (
     SELECT q.IdGiro, q.Chiave, q.Blocco, q.AggiornataIl, ROW_NUMBER() OVER (PARTITION BY q.Chiave ORDER BY q.IdGiro DESC) AS N
@@ -299,13 +339,26 @@ WITH UltimaCoda AS (
     GROUP BY x.Chiave
 )
 SELECT f.Chiave, f.Societa, f.Fornitore, f.Numero, f.DataFattura, f.Scadenza, f.Totale, f.Protocollo,
-       f.RegistrataMatrix, f.CopiaLeggibile, a.Quando AS AutorizzataIl, a.IdGiro, COALESCE(m.Commesse, p.Commesse) AS Commesse
+       f.RegistrataMatrix, f.CopiaLeggibile, a.Quando AS AutorizzataIl, a.IdGiro, COALESCE(m.Commesse, p.Commesse) AS Commesse,
+       f.DataPagamento, f.StatoFattura
 FROM UltimaCoda c
 JOIN fatture.Fatture f ON f.Chiave = c.Chiave
 JOIN UltimaAutorizzazione a ON a.Chiave = c.Chiave AND a.N = 1
 LEFT JOIN CommesseDecise m ON m.Chiave = c.Chiave
 LEFT JOIN CommesseProposte p ON p.Chiave = c.Chiave
-WHERE c.N = 1 AND a.Decisione = N'Autorizzata' AND (f.StatoPagamento IS NULL OR f.StatoPagamento <> N'Pagata');
+WHERE c.N = 1 AND a.Decisione = N'Autorizzata'
+  AND 1 = CASE WHEN f.FatturaAperta IS NOT NULL THEN CAST(f.FatturaAperta AS int)
+               WHEN f.StatoPagamento IS NULL OR f.StatoPagamento <> N'Pagata' THEN 1
+               ELSE 0 END;
+GO
+-- Le fasi che l'app offre nel menu, per commessa: la stessa regola di ScriviDecisione (tabella delle fasi per tipo),
+-- sulle fasi in uso nel master. Solo codici principali (non gli altri nomi).
+CREATE OR ALTER VIEW fatture.VistaFasiAmmesse AS
+SELECT DISTINCT c.Codice AS Commessa, c.Tipo AS TipoCommessa, f.Nome AS Fase, f.Ambito, f.Ordine
+FROM gruppo.Commesse c
+JOIN fatture.FasiPerTipoCommessa r ON r.TipoCommessa = c.Tipo
+JOIN codifica.Fasi f ON f.Nome = r.Fase OR f.Ambito = r.Ambito
+WHERE c.AltroNomeDi IS NULL AND f.InUso = 1 AND f.NelMaster = 1;
 GO
 
 -- 11. Le procedure dell'APP (ruolo fatture_app). Restituiscono la riga com'e' nel database.
@@ -319,6 +372,7 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @Id uniqueidentifier = TRY_CONVERT(uniqueidentifier, @IdEvento);
     DECLARE @Imp decimal(14,2) = TRY_CONVERT(decimal(14,2), @Importo);
+    DECLARE @TipoCommessa nvarchar(20), @Frase nvarchar(2048);
     -- Testo vuoto = campo assente: un vincolo IS NOT NULL non ferma il testo vuoto.
     SET @Attivita = NULLIF(LTRIM(RTRIM(@Attivita)), N'');
     SET @Lavorazione = NULLIF(LTRIM(RTRIM(@Lavorazione)), N'');
@@ -354,6 +408,17 @@ BEGIN
                 -- Le fasi generali (gen, tec, cespiti...) stanno solo su UFF.
                 IF EXISTS (SELECT 1 FROM codifica.Fasi WHERE Nome = @Fase AND Ambito = N'generale')
                     THROW 52010, N'ScriviDecisione: le fasi generali (gen, tec, cespiti...) vanno solo su UFF, non su un cantiere.', 1;
+                -- Fasi ammesse per tipo di commessa (Francesco, 19/12/2026): la fase deve essere nominata dalla tabella per il tipo
+                -- della commessa, o essere di un ambito che la tabella ammette per quel tipo.
+                SELECT @TipoCommessa = Tipo FROM gruppo.Commesse WHERE Codice = @Commessa;
+                IF NOT EXISTS (SELECT 1 FROM fatture.FasiPerTipoCommessa r
+                               WHERE r.TipoCommessa = @TipoCommessa
+                                 AND (r.Fase = @Fase OR r.Ambito = (SELECT f.Ambito FROM codifica.Fasi f WHERE f.Nome = @Fase)))
+                BEGIN
+                    SET @Frase = CONCAT(N'ScriviDecisione: la fase "', LEFT(ISNULL(@Fase, N''), 60), N'" non e'' ammessa su una commessa di tipo ',
+                                        @TipoCommessa, N' (', LEFT(@Commessa, 20), N'): vedi fatture.VistaFasiAmmesse.');
+                    THROW 52013, @Frase, 1;
+                END;
                 -- Fasi di cantiere senza attivita (Francesco, 18/12/2026 13:11: "Solo la fase"): attivita e lavorazione vuote.
                 IF @Fase IN (N'Acquisto terreno', N'Extra', N'Marketing')
                 BEGIN
@@ -379,6 +444,7 @@ BEGIN
     SELECT * FROM fatture.VistaDecisioni WHERE IdEvento = @Id;
 END;
 GO
+
 CREATE OR ALTER PROCEDURE fatture.ScriviRichiesta
     @IdRichiesta nvarchar(max), @Tipo nvarchar(max), @IdGiro int = NULL, @Persona nvarchar(max), @IdPersona nvarchar(max)
 AS
@@ -426,34 +492,41 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     IF ISJSON(@Json) <> 1 THROW 52031, N'ScriviFatture: il testo non e'' JSON valido.', 1;
     IF @IdGiro IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fatture.GiriCodifica WHERE IdGiro = @IdGiro) THROW 52032, N'ScriviFatture: il giro non c''e''.', 1;
+    DECLARE @ConStato bit = CASE WHEN EXISTS (SELECT 1 FROM OPENJSON(@Json) j CROSS APPLY OPENJSON(j.value) k
+                                               WHERE j.type = 5 AND k.[key] = N'FatturaAperta') THEN 1 ELSE 0 END;
     SELECT * INTO #F FROM OPENJSON(@Json) WITH (
         Chiave nvarchar(4000), PartitaIva nvarchar(4000), Fornitore nvarchar(4000), PartitaIvaSocieta nvarchar(4000), Societa nvarchar(4000),
         TipoDocumento nvarchar(4000), Numero nvarchar(4000), DataFattura date, Imponibile decimal(14,2), Totale decimal(14,2), Scadenza date,
         ArrivoIl datetime2(0), FonteArrivo nvarchar(4000), NomeFile nvarchar(4000), Protocollo nvarchar(4000), StatoPagamento nvarchar(4000),
-        RegistrataMatrix bit, MatrixLettoIl datetime2(0), CopiaLeggibile nvarchar(4000));
+        RegistrataMatrix bit, MatrixLettoIl datetime2(0), CopiaLeggibile nvarchar(4000),
+        DataPagamento date, StatoFattura nvarchar(4000), FatturaAperta bit);
     IF EXISTS (SELECT Chiave FROM #F GROUP BY Chiave HAVING COUNT(*) > 1) THROW 52033, N'ScriviFatture: la stessa Chiave due volte.', 1;
+    IF @ConStato = 0
+        UPDATE s SET DataPagamento = t.DataPagamento, StatoFattura = t.StatoFattura, FatturaAperta = t.FatturaAperta
+        FROM #F s JOIN fatture.Fatture t ON t.Chiave = s.Chiave;
     DECLARE @Nuove int, @Cambiate int;
     BEGIN TRANSACTION;
         UPDATE t SET PartitaIva = s.PartitaIva, Fornitore = s.Fornitore, PartitaIvaSocieta = s.PartitaIvaSocieta, Societa = s.Societa,
                      TipoDocumento = s.TipoDocumento, Numero = s.Numero, DataFattura = s.DataFattura, Imponibile = s.Imponibile, Totale = s.Totale,
                      Scadenza = s.Scadenza, ArrivoIl = s.ArrivoIl, FonteArrivo = s.FonteArrivo, NomeFile = s.NomeFile, Protocollo = s.Protocollo,
                      StatoPagamento = s.StatoPagamento, RegistrataMatrix = ISNULL(s.RegistrataMatrix, 0), MatrixLettoIl = s.MatrixLettoIl,
-                     CopiaLeggibile = s.CopiaLeggibile, UltimoGiro = ISNULL(@IdGiro, t.UltimoGiro), AggiornataIl = SYSUTCDATETIME()
+                     CopiaLeggibile = s.CopiaLeggibile, DataPagamento = s.DataPagamento, StatoFattura = s.StatoFattura, FatturaAperta = s.FatturaAperta,
+                     UltimoGiro = ISNULL(@IdGiro, t.UltimoGiro), AggiornataIl = SYSUTCDATETIME()
         FROM fatture.Fatture t JOIN #F s ON s.Chiave = t.Chiave
         WHERE EXISTS (SELECT t.PartitaIva, t.Fornitore, t.PartitaIvaSocieta, t.Societa, t.TipoDocumento, t.Numero, t.DataFattura, t.Imponibile,
                              t.Totale, t.Scadenza, t.ArrivoIl, t.FonteArrivo, t.NomeFile, t.Protocollo, t.StatoPagamento, t.RegistrataMatrix,
-                             t.MatrixLettoIl, t.CopiaLeggibile
+                             t.MatrixLettoIl, t.CopiaLeggibile, t.DataPagamento, t.StatoFattura, t.FatturaAperta
                       EXCEPT
                       SELECT s.PartitaIva, s.Fornitore, s.PartitaIvaSocieta, s.Societa, s.TipoDocumento, s.Numero, s.DataFattura, s.Imponibile,
                              s.Totale, s.Scadenza, s.ArrivoIl, s.FonteArrivo, s.NomeFile, s.Protocollo, s.StatoPagamento, ISNULL(s.RegistrataMatrix, 0),
-                             s.MatrixLettoIl, s.CopiaLeggibile);
+                             s.MatrixLettoIl, s.CopiaLeggibile, s.DataPagamento, s.StatoFattura, s.FatturaAperta);
         SET @Cambiate = @@ROWCOUNT;
         INSERT INTO fatture.Fatture (Chiave, PartitaIva, Fornitore, PartitaIvaSocieta, Societa, TipoDocumento, Numero, DataFattura, Imponibile, Totale,
                                      Scadenza, ArrivoIl, FonteArrivo, NomeFile, Protocollo, StatoPagamento, RegistrataMatrix, MatrixLettoIl,
-                                     CopiaLeggibile, UltimoGiro)
+                                     CopiaLeggibile, DataPagamento, StatoFattura, FatturaAperta, UltimoGiro)
         SELECT s.Chiave, s.PartitaIva, s.Fornitore, s.PartitaIvaSocieta, s.Societa, s.TipoDocumento, s.Numero, s.DataFattura, s.Imponibile, s.Totale,
                s.Scadenza, s.ArrivoIl, s.FonteArrivo, s.NomeFile, s.Protocollo, s.StatoPagamento, ISNULL(s.RegistrataMatrix, 0), s.MatrixLettoIl,
-               s.CopiaLeggibile, @IdGiro
+               s.CopiaLeggibile, s.DataPagamento, s.StatoFattura, s.FatturaAperta, @IdGiro
         FROM #F s WHERE NOT EXISTS (SELECT 1 FROM fatture.Fatture t WHERE t.Chiave = s.Chiave);
         SET @Nuove = @@ROWCOUNT;
     COMMIT TRANSACTION;
@@ -583,6 +656,7 @@ GRANT SELECT ON fatture.VistaRichieste TO fatture_app;
 GRANT SELECT ON fatture.VistaDaPagare  TO fatture_app;
 GRANT EXECUTE ON fatture.ScriviDecisione TO fatture_app;
 GRANT EXECUTE ON fatture.ScriviRichiesta TO fatture_app;
+GRANT SELECT ON fatture.VistaFasiAmmesse TO fatture_app;
 GO
 GRANT SELECT ON fatture.GiriCodifica   TO fatture_giro;
 GRANT SELECT ON fatture.Fatture        TO fatture_giro;
@@ -598,6 +672,8 @@ GRANT SELECT ON fatture.VistaRigheGiro TO fatture_giro;
 GRANT SELECT ON fatture.VistaDecisioni TO fatture_giro;
 GRANT SELECT ON fatture.VistaRichieste TO fatture_giro;
 GRANT SELECT ON fatture.VistaDaPagare  TO fatture_giro;
+GRANT SELECT ON fatture.VistaFasiAmmesse     TO fatture_giro;
+GRANT SELECT ON fatture.FasiPerTipoCommessa  TO fatture_giro;
 GRANT EXECUTE ON fatture.ApriGiro             TO fatture_giro;
 GRANT EXECUTE ON fatture.ChiudiGiro           TO fatture_giro;
 GRANT EXECUTE ON fatture.ScriviFatture        TO fatture_giro;
@@ -616,6 +692,8 @@ GRANT SELECT ON fatture.RichiesteGiro  TO fatture_lettura;
 GRANT SELECT ON fatture.EsitiRichieste TO fatture_lettura;
 GRANT SELECT ON fatture.VistaCommesse  TO fatture_lettura;
 GRANT SELECT ON fatture.VistaDaPagare  TO fatture_lettura;
+GRANT SELECT ON fatture.VistaFasiAmmesse     TO fatture_lettura;
+GRANT SELECT ON fatture.FasiPerTipoCommessa  TO fatture_lettura;
 GO
 -- I tre ruoli leggono le commesse dello schema comune (ruolo gruppo_lettura di GruppoDatabase.sql); nessuno le scrive.
 ALTER ROLE gruppo_lettura ADD MEMBER fatture_app;
@@ -623,8 +701,8 @@ ALTER ROLE gruppo_lettura ADD MEMBER fatture_giro;
 ALTER ROLE gruppo_lettura ADD MEMBER fatture_lettura;
 GO
 
--- 15. Riscontro (sola lettura). Atteso dopo il primo lancio: tabelle 8, viste 6, procedure 9,
---     permessi 9 + 21 + 10 = 40, scritture dirette ai ruoli 0, membri fatture di gruppo_lettura 3.
+-- 15. Riscontro (sola lettura). Atteso dopo il primo lancio (versione del 19/12/2026): tabelle 9, viste 7, procedure 9,
+--     permessi 10 + 23 + 12 = 45, scritture dirette ai ruoli 0, membri fatture di gruppo_lettura 3.
 --     COLLATE DATABASE_DEFAULT su ogni testo delle UNION con viste di sistema (errore 451).
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'fatture' AND TABLE_TYPE = 'BASE TABLE'
