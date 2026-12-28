@@ -3,7 +3,8 @@
 //   PannelloBloccoSpunteTolte (riquadro aperto su tutte, poi si filtra), ProprioIl (il giorno scelto e basta) e
 //   GiaScadute (solo la data con «entro il»: le scadute in testa all'elenco e contate).
 // Poi «Già autorizzata» (autorizzata fuori dall'app), su un banco nuovo: GiaAutorizzataElenco (con «tutte»),
-//   GiaAutorizzataScheda (scaduta: anche «scaduta il») e GiaAutorizzataSaltata (il riquadro dopo il blocco)
+//   GiaAutorizzataScheda (scaduta: anche «scaduta il»), GiaAutorizzataRinvia (il riquadro di «Rinvia», che dice che
+//   toglie l'autorizzazione) e GiaAutorizzataSaltata (il riquadro dopo il blocco)
 // a 1366 e 1536, in chiaro e in scuro, a viewport. Banco come il collaudo 137, DATI INVENTATI (scadenze-finte.js).
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
@@ -128,6 +129,10 @@ async function principale() {
           await p.click(`.gf-riga[data-chiave="${scaduta}"]`);
           await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, scaduta, { timeout: 15000 });
           await scatta('GiaAutorizzataScheda', ['Già autorizzata', 'non si autorizza di nuovo', 'scaduta il']);
+          await p.click('#gf-rinvia');
+          await p.waitForSelector('#gf-pannello-testo');
+          await scatta('GiaAutorizzataRinvia', ['Toglie l\'autorizzazione già data.', 'Nota per il rinvio']);
+          await p.click('#gf-annulla-testo');
           await aiuto.riapriElenco(p);
           await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
           await p.waitForSelector('#gf-conferma-blocco');

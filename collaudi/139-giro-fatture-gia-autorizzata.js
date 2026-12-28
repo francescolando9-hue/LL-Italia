@@ -82,6 +82,54 @@ module.exports = {
       registro.controlla('nell\'elenco si legge «Non autorizzata»', dopo === 'Non autorizzata', dopo);
     });
 
+    // Dalle Fatture (28/12/2026): su una già autorizzata «Rinvia» e «Non autorizzare» tolgono l'autorizzazione. Il riquadro lo
+    // dice prima della conferma, e solo lì.
+    registro.titolo('2 bis «Rinvia» e «Non autorizzare» dicono che tolgono l\'autorizzazione');
+    await conPagina(async x => {
+      const { p, stato, testo, eventi, finoA, premi } = x;
+      const [k, altra] = await pronteDi(x);
+      giaFuori(stato, [k]);
+      await ricarica(p);
+      const FRASE = 'Toglie l\'autorizzazione già data.';
+      const apriScheda = async chiave => {
+        await aiuto.riapriElenco(p);
+        await p.selectOption('#gf-filtro', 'tutte');
+        await premi(`.gf-riga[data-chiave="${chiave}"]`);
+        await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, chiave, { timeout: 15000 });
+      };
+      // Apre il riquadro di un pulsante e dice se la frase si vede, sopra la conferma.
+      const riquadro = async (pulsante, chiudi = true) => {
+        await p.click(pulsante);
+        await p.waitForSelector('#gf-pannello-testo');
+        const t = await testo('#gf-pannello-testo');
+        const prima = await p.$eval('#gf-pannello-testo', el => {
+          const f = el.querySelector('#gf-toglie');
+          if (!f) return false;
+          const r = f.getBoundingClientRect();
+          return r.height > 0 && r.top >= 0 && r.bottom <= el.querySelector('#gf-conferma-testo').getBoundingClientRect().top;
+        });
+        if (chiudi) await p.click('#gf-annulla-testo');
+        return { t, prima };
+      };
+      await apriScheda(k);
+      registro.controlla('a riquadro chiuso la frase non c\'è', !(await testo('.gf-fattura')).includes(FRASE));
+      for (const [pulsante, nome] of [['#gf-rinvia', 'Rinvia'], ['#gf-no', 'Non autorizzare']]) {
+        const r = await riquadro(pulsante);
+        registro.controlla(`«${nome}» su una già autorizzata: la frase, prima della conferma`, r.t.includes(FRASE) && r.prima, r.t);
+      }
+      await apriScheda(altra);
+      for (const [pulsante, nome] of [['#gf-rinvia', 'Rinvia'], ['#gf-no', 'Non autorizzare']]) {
+        const r = await riquadro(pulsante);
+        registro.controlla(`«${nome}» su una da autorizzare: nessuna frase`, !r.t.includes(FRASE), r.t);
+      }
+      await apriScheda(k);
+      await riquadro('#gf-rinvia', false);
+      await p.fill('#gf-testo', 'di prova');
+      await p.click('#gf-conferma-testo');
+      await finoA(() => eventi().length >= 1, 60);
+      registro.controlla('il rinvio parte, uno solo, di quella', eventi().length === 1 && eventi()[0].Decisione === 'Rinviata' && eventi()[0].Chiave === k, JSON.stringify(eventi().map(e => [e.Decisione, e.Chiave])));
+    });
+
     registro.titolo('3 Nel riquadro in blocco non ci sono');
     await conPagina(async x => {
       const { p, stato, eventi, finoA, gruppo } = x;

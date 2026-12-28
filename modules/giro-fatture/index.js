@@ -126,6 +126,8 @@ export const TESTI = {
   // Una frase sola, in alto, secondo lo stato vero della codifica (Designer, 21/12/2026 20:59).
   // Autorizzata fuori dall'app, in chat (28/12/2026): testo da far vedere al Designer prima del rilascio.
   giaAutorizzata: 'Risulta autorizzata nelle Fatture: non si autorizza di nuovo.',
+  // Nel riquadro di «Rinvia» e «Non autorizzare», prima della conferma: il giro la riporta da pagare (Fatture, 28/12/2026).
+  togliAutorizzazione: 'Toglie l\'autorizzazione già data.',
   solaLettura: 'Codifica già data: qui scegli solo se autorizzarla.',
   // Codifica già data, non in Matrix e già autorizzata: niente da scegliere (Designer, 23/12/2026).
   solaLetturaAutorizzata: 'Codifica già data.',
@@ -1155,6 +1157,7 @@ function vistaScheda() {
   const conferma = !soloLettura && (!f.codificata || daCorreggere)
     ? `<button type="button" class="btn btn-primario btn-piccolo" id="gf-salva" title="C" ${confermabile() ? '' : 'disabled'}>${e(TESTI.salva)} <kbd>C</kbd></button>` : '';
   const scelte = !aperto ? '' : conTesto ? `<div class="gf-scelte gf-scelte-testo" id="gf-pannello-testo">
+      ${f.giaAutorizzata ? `<p class="gf-toglie" id="gf-toglie">${e(TESTI.togliAutorizzazione)}</p>` : ''}
       <label class="gf-etichetta" for="gf-testo">${st.pannello === 'no' ? 'Perché non la autorizzi' : 'Nota per il rinvio'}</label>
       <textarea id="gf-testo" class="gf-campo-testo" rows="2" data-per="${e(`${st.pannello}|${f.chiave}`)}" maxlength="${st.pannello === 'no' ? 200 : 500}"></textarea>
       <span class="gf-scelte-riga gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-testo">${st.pannello === 'no' ? 'Non autorizzare' : 'Rinvia'}</button>

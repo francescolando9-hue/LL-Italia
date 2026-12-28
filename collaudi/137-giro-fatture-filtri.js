@@ -203,6 +203,49 @@ module.exports = {
       }, { width, height });
     }
 
+    // «31/12/2» e «gg/mm,»: il menù accanto schiacciava il campo della data (Responsabile App, 28/12/2026). Un input date
+    // tagliato non lo dice scrollWidth: si misura il testo, e quanto prende una copia dello stesso campo lasciata larga
+    // quanto vuole (i pezzi della data e l'icona, come li disegna il browser).
+    for (const { width, height } of [{ width: 1366, height: 768 }, { width: 1536, height: 864 }]) {
+      for (const tema of ['chiaro', 'scuro']) {
+        registro.titolo(`6 bis A ${width}, ${tema}: la data del filtro si legge intera`);
+        await conPagina(async ({ p, fornitore, entro, modo }) => {
+          await p.evaluate(x => window.temaApp.imposta(x), tema);
+          await attesa(500);
+          const data = () => p.$eval('#gf-f-scadenza', x => {
+            const s = getComputedStyle(x);
+            const utile = c => c.clientWidth - parseFloat(getComputedStyle(c).paddingLeft) - parseFloat(getComputedStyle(c).paddingRight);
+            const penna = document.createElement('canvas').getContext('2d');
+            penna.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+            const testo = penna.measureText(x.value ? x.value.split('-').reverse().join('/') : 'gg/mm/aaaa').width;
+            const copia = x.cloneNode();
+            copia.removeAttribute('id');
+            copia.value = x.value;
+            copia.style.cssText = 'position:absolute;visibility:hidden;width:max-content;flex:none';
+            x.parentNode.appendChild(copia);
+            const serve = utile(copia);
+            copia.remove();
+            return { utile: utile(x), serve, testoConIcona: Math.ceil(testo) + 24 };
+          });
+          const basta = m => m.utile >= m.serve && m.utile >= m.testoConIcona;
+          const vuoto = await data();
+          registro.controlla('vuoto: ci stanno «gg/mm/aaaa» e l\'icona', basta(vuoto), JSON.stringify(vuoto));
+          await fornitore('bianchi');
+          await entro(ENTRO);
+          const pieno = await data();
+          registro.controlla('pieno: ci stanno la data intera e l\'icona', basta(pieno), JSON.stringify(pieno));
+          await modo('proprio');
+          const menu = await p.$eval('#gf-f-modo', x => {
+            const s = getComputedStyle(x);
+            const penna = document.createElement('canvas').getContext('2d');
+            penna.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+            return { utile: x.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), testo: Math.ceil(penna.measureText('proprio il').width) };
+          });
+          registro.controlla('nel menù «proprio il» si legge intero', menu.utile >= menu.testo, JSON.stringify(menu));
+        }, { width, height });
+      }
+    }
+
     registro.titolo('7 La chiusura del giro dice il vero');
     await conPagina(async ({ p, testo }) => {
       await p.click('#gf-chiudi');

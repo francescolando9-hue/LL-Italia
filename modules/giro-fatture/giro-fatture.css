@@ -277,9 +277,11 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-filtri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 15px; }
 .gf-filtri[hidden] { display: none; }
 .gf-filtro-campo { display: inline-flex; align-items: center; gap: 8px; }
-/* 220 e 168: a 1366 i due campi, il conto e «Togli i filtri» stanno su una riga, e il riquadro in blocco non perde altezza. */
+/* 220, 132 e 168: a 1366 i due campi, il conto e «Togli i filtri» stanno su una riga, e il riquadro in blocco non perde
+   altezza. Menù e data non si stringono: col menù largo quanto il contenitore (.gf-menu) la data si leggeva «31/12/2». */
 .gf-filtri input[type="search"] { width: 220px; }
-.gf-filtri input[type="date"] { width: 168px; }
+.gf-filtro-campo .gf-menu { flex: none; width: 132px; }
+.gf-filtri input[type="date"] { flex: none; width: 168px; }
 .gf-filtri-stato { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .gf-filtri-stato .btn { width: auto; min-height: 44px; }
 .gf-riga-scadenza { display: block; font-size: 15px; color: var(--app-testo-2); text-align: left; }
@@ -308,6 +310,7 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
 .gf-nessun-dubbio { margin: 0 0 12px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+.gf-toglie { margin: 0; font-size: 15px; font-weight: 600; color: var(--app-testo); }
 
 /* 0.73.0 (22/12/2026): le due parti dell'elenco, la codifica in breve sotto ogni fattura e nel blocco, la
    codifica già data come testo. */
