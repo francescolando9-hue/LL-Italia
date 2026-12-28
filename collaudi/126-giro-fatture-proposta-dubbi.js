@@ -16,7 +16,8 @@
 //      dai SAL del fornitore (riga 1), dall'ordine (riga 2).»; il pulsante dice «Conferma la codifica»;
 //   6  117/2026: «Già registrata in Matrix: qui scegli solo se autorizzarla.», nessun menù, la riga a importo zero non
 //      dice «manca», «Autorizza» acceso; 151/2026: «manca» dove manca la lavorazione, e il dubbio per intero;
-//   7  confermata la 122/2026, riaperta dice «Codifica data: si autorizza dopo il prossimo giro.» e «Autorizza» è spento.
+//   7  confermata la 122/2026, riaperta è «In registrazione» e «Autorizza» è acceso (23/12/2026, Francesco:
+//      «Sì, toglila», l'attesa del giro fra codifica e autorizzazione).
 //
 // PREVISIONE, riscritta prima di girarlo dopo il ritorno del Designer del 21/12/2026 20:59 (nel riquadro
 // solo i dubbi della fattura, 8 parole al massimo; ciò che riguarda una riga sta sulla riga; una frase sola in alto):
@@ -59,6 +60,8 @@ module.exports = {
     const vuota = { commessa: '', fase: '', attivita: '', lavorazione: '', fonte: 'Nessuna' };
     const due = m.dubbiDi({ fattura: fattura(), righe: [riga(1, vuota), riga(2, { ...vuota, fonte: '' })] }).map(d => d.testo);
     registro.controlla('nessuna riga con proposta: «Nessuna proposta di codifica dal giro.»', due.length === 1 && due[0] === 'Nessuna proposta di codifica dal giro.', due.join(' | '));
+    const data = m.dubbiDi({ fattura: fattura({ codificata: true }), righe: [riga(1, vuota)] }).map(d => d.testo);
+    registro.controlla('codificata nell\'app: niente «Nessuna proposta di codifica dal giro.»', data.length === 0, data.join(' | '));
     const storia = { commessa: 'BOS', fase: 'Strutture', attivita: '', lavorazione: '', fonte: 'StoriaConsuntivo' };
     const parte = m.dubbiDi({ fattura: fattura(), righe: [riga(1, storia)] }).map(d => d.testo);
     // Designer, 21/12/2026 20:59: ciò che riguarda una riga sta sulla riga; nel riquadro solo i dubbi della fattura, 8 parole al massimo.
@@ -75,7 +78,7 @@ module.exports = {
     // La sola lettura non la decide più il blocco, ma la codifica: data e visibile, data e non arrivata, in attesa del giro.
     const gruppo = x => m.gruppoDi({ blocco: 'Eccezioni', stato: 'da-autorizzare', codificaVisibile: true, ...x });
     registro.controlla('Eccezioni: già codificate, codifica non arrivata, da guardare a mano, in attesa del giro',
-      JSON.stringify([gruppo({}), gruppo({ codificaVisibile: false }), gruppo({ stato: 'da-codificare' }), gruppo({ stato: 'in-attesa' })]) === '["gia","nonvisibile","mano","attesa"]');
+      JSON.stringify([gruppo({}), gruppo({ codificaVisibile: false }), gruppo({ stato: 'da-codificare' })]) === '["gia","nonvisibile","mano"]');
 
     const banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
     const base = banco.app.indirizzo;
@@ -165,7 +168,7 @@ module.exports = {
       await apri('151/2026');
       registro.controlla('151/2026: il dubbio del consuntivo per intero, e si può autorizzare', (await dubbi()).some(x => x.testo === 'Codifica dal consuntivo storico senza lavorazione.') && await p.$('#gf-autorizza:not([disabled])') !== null, (await dubbi()).map(x => x.testo).join(' | '));
 
-      registro.titolo('7 122/2026 confermata: aspetta il giro');
+      registro.titolo('7 122/2026 confermata: si autorizza subito');
       const k122 = await apri('122/2026');
       const quanti = st.decisioni.length;
       await p.click('#gf-salva');
@@ -173,7 +176,7 @@ module.exports = {
       const conferma = st.decisioni.slice(quanti);
       registro.controlla('due eventi Codifica «Confermata», nessuna autorizzazione', conferma.length === 2 && conferma.every(x => x.Chiave === k122 && x.Tipo === 'Codifica' && x.Origine === 'Confermata'), conferma.map(x => `${x.Tipo} ${x.Origine}`).join('; '));
       await apri('122/2026');
-      registro.controlla('riaperta: «Codifica data: si autorizza dopo il prossimo giro.» e «Autorizza» spento', (await testo('.gf-nota-stato')) === 'Codifica data: si autorizza dopo il prossimo giro.' && await p.$('#gf-autorizza[disabled]') !== null, await testo('.gf-nota-stato'));
+      registro.controlla('riaperta: «In registrazione: …» come informazione e «Autorizza» acceso', /^In registrazione: /.test(await testo('.gf-nota-stato')) && await p.$('#gf-autorizza:not([disabled])') !== null, await testo('.gf-nota-stato'));
       registro.controllaConsole(t.errori);
     } finally {
       for (const x of aperti) await x.contesto.close().catch(() => {});
