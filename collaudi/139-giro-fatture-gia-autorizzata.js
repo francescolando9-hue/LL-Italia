@@ -67,6 +67,7 @@ module.exports = {
       registro.controlla('la scheda dice «Già autorizzata»', /Già autorizzata/.test(await testo('.gf-decisa')), await testo('.gf-decisa'));
       registro.controlla('niente «Autorizza» e nessuna frase che la chieda', await p.$('#gf-autorizza') === null && !/da autorizzare|se autorizzarla/i.test(scheda), await testo('.gf-scelte'));
       registro.controlla('«Non autorizzare» c\'è', await p.$('#gf-no') !== null);
+      registro.controlla('la scheda dice che è autorizzata fuori dall\'app', await testo('#gf-gia-autorizzata') === 'Autorizzata fuori dall\'app: non si autorizza di nuovo.', await testo('#gf-gia-autorizzata'));
       await p.keyboard.press('a');
       await attesa(7500);
       registro.controlla('A non scrive niente', eventi().length === 0, `${eventi().length}`);
@@ -90,7 +91,7 @@ module.exports = {
       const [k, altra] = await pronteDi(x);
       giaFuori(stato, [k]);
       await ricarica(p);
-      const FRASE = 'Toglie l\'autorizzazione già data.';
+      const FRASE = 'Così togli l\'autorizzazione già data.';
       const apriScheda = async chiave => {
         await aiuto.riapriElenco(p);
         await p.selectOption('#gf-filtro', 'tutte');
@@ -157,7 +158,7 @@ module.exports = {
       giaFuori(stato, [k]);
       await p.keyboard.press('a');
       await finoA(async () => /già autorizzata/i.test(await testo('.gf-sopra')), 80);
-      registro.controlla('a video il perché', /già autorizzata/i.test(await testo('.gf-sopra')) && !/inattesa/i.test(await testo('.gf-sopra')), await testo('.gf-sopra-resto'));
+      registro.controlla('a video il perché', (await testo('.gf-sopra')).includes('Questa fattura è già stata autorizzata fuori dall\'app: non si autorizza di nuovo.') && !/inattesa/i.test(await testo('.gf-sopra')), await testo('.gf-sopra'));
       registro.controlla('niente scritto', eventi().length === 0, `${eventi().length}`);
       await aiuto.riapriElenco(p);
       await p.selectOption('#gf-filtro', 'tutte');

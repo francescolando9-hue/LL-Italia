@@ -21,6 +21,13 @@
 // credito (4 pronte), dette una per una con «Scaduta il» e contate («2 già scadute»); a pannello aperto il menù su
 // «proprio il» lascia le 2 del giorno, le 2 spunte cadono e si dice, e si autorizzano solo quelle. PREVISIONE, scritta
 // prima: sul codice di 548bd71 rosse le parti 1 e 7.
+//
+// Terzo giro, testi del Designer (28/12/2026 16:14), PREVISIONE scritta prima; sul codice di 8b27211 rosse le parti 1, 2,
+// 3, 5, 7, 8 e 9: le spunte tolte dette più corte («10 spunte tolte: fatture uscite dall'elenco o cambiate.», e il
+// singolare), e nel riquadro «N senza scadenza di questo gruppo …», col singolare e il plurale.
+//
+// Quarto giro, le note di credito (28/12/2026 16:18), PREVISIONE scritta prima; sul codice di prima rosse le parti 1 e 7:
+// la voce della 43 dice «Nota di credito del …» e le già scadute sono 1, non 2; le fatture nel pannello restano 4.
 const { creaPagina } = require('./pagina-giro-fatture');
 const aiuto = require('./aiuto');
 const { ENTRO, PRONTE_DENTRO, PROPOSTE_DENTRO, PRONTE_PROPRIO, VOCI_PRONTE, it, scriviScadenze, chiaviDi } = require('./scadenze-finte');
@@ -64,7 +71,7 @@ module.exports = {
       const voci = await testi('.gf-voce-scadenza');
       registro.controlla('ogni voce con la scadenza, per scadenza, le passate «Scaduta il»', voci.join() === VOCI_PRONTE.join(), voci.join(' | '));
       const frase = await testo('#gf-pannello-filtro');
-      registro.controlla('il pannello dice il filtro, la senza scadenza fuori e le già scadute', /bianchi/i.test(frase) && frase.includes(`scadenza entro il ${it(ENTRO)}`) && /1 senza scadenza resta fuori/.test(frase) && /2 già scadute/.test(frase), frase);
+      registro.controlla('il pannello dice il filtro, la senza scadenza fuori e le già scadute', /bianchi/i.test(frase) && frase.includes(`scadenza entro il ${it(ENTRO)}`) && frase.includes('1 senza scadenza di questo gruppo resta fuori.') && frase.includes('1 già scaduta.'), frase);
       await p.click('#gf-conferma-blocco');
       await finoA(() => autorizzazioni().length >= 4);
       await attesa(1500);
@@ -77,7 +84,7 @@ module.exports = {
       await gruppo('proposta');
       const attese = chiaviDi(stato, PROPOSTE_DENTRO);
       registro.controlla('nel pannello le 2 attese', stesse(await nelPannello(), attese), `${(await nelPannello()).length}`);
-      registro.controlla('1 senza scadenza resta fuori, detto', /1 senza scadenza resta fuori/.test(await testo('#gf-pannello-filtro')), await testo('#gf-pannello-filtro'));
+      registro.controlla('1 senza scadenza di questo gruppo resta fuori, detto', (await testo('#gf-pannello-filtro')).includes('1 senza scadenza di questo gruppo resta fuori.'), await testo('#gf-pannello-filtro'));
       await p.click('#gf-conferma-blocco');
       await finoA(() => codifiche().length >= 2);
       await attesa(1500);
@@ -92,7 +99,7 @@ module.exports = {
       await filtri();
       const attese = chiaviDi(stato, PRONTE_DENTRO);
       registro.controlla('col filtro restano le 4, accese', stesse(await nelPannello(), attese) && stesse(await accese(), attese), `${(await nelPannello()).length}, ${(await accese()).length}`);
-      registro.controlla(`le ${tutte.length - 4} spunte uscite si dicono`, (await testo('#gf-cadute')).startsWith(`${tutte.length - 4} spunte tolte`), await testo('#gf-cadute'));
+      registro.controlla(`le ${tutte.length - 4} spunte uscite si dicono`, await testo('#gf-cadute') === `${tutte.length - 4} spunte tolte: fatture uscite dall'elenco o cambiate.`, await testo('#gf-cadute'));
       await scrivi('#gf-f-fornitore', '');
       await scrivi('#gf-f-scadenza', '');
       registro.controlla('tolto il filtro rientrano spente: restano accese solo le 4', (await nelPannello()).length === tutte.length && stesse(await accese(), attese), `${(await nelPannello()).length} voci, ${(await accese()).length} accese`);
@@ -139,7 +146,7 @@ module.exports = {
       stato.decisioni.push(daAltri(stato, k29, { Tipo: 'Autorizzazione', Decisione: 'Rinviata', Nota: 'di prova', Motivo: null, Quando: new Date().toISOString(), Recepimento: 'Nuova' }));
       await finoA(async () => (await nelPannello()).length === 2, 80);
       registro.controlla('nel pannello restano la 1 e la nota di credito, accese', stesse(await nelPannello(), [k1, k43]) && stesse(await accese(), [k1, k43]), `${(await nelPannello()).length} voci, ${(await accese()).length} accese`);
-      registro.controlla('«2 spunte tolte», e «Autorizza 2 fatture»', (await testo('#gf-cadute')).startsWith('2 spunte tolte') && await testo('#gf-conferma-blocco') === 'Autorizza 2 fatture', `${await testo('#gf-cadute')} · ${await testo('#gf-conferma-blocco')}`);
+      registro.controlla('«2 spunte tolte», e «Autorizza 2 fatture»', await testo('#gf-cadute') === '2 spunte tolte: fatture uscite dall\'elenco o cambiate.' && await testo('#gf-conferma-blocco') === 'Autorizza 2 fatture', `${await testo('#gf-cadute')} · ${await testo('#gf-conferma-blocco')}`);
       await p.click('#gf-conferma-blocco');
       await finoA(() => autorizzazioni().filter(k => k === k1).length === 1, 60);
       await attesa(1500);
@@ -151,12 +158,12 @@ module.exports = {
     await conScadenze(async ({ p, stato, filtri, gruppo, accese, nelPannello, autorizzazioni, testo, finoA }) => {
       await filtri();
       await gruppo('pronte');
-      registro.controlla('«entro il»: 4 nel pannello, «2 già scadute»', (await nelPannello()).length === 4 && /2 già scadute/.test(await testo('#gf-pannello-filtro')), await testo('#gf-pannello-filtro'));
+      registro.controlla('«entro il»: 4 nel pannello, «1 già scaduta»', (await nelPannello()).length === 4 && (await testo('#gf-pannello-filtro')).includes('1 già scaduta.'), await testo('#gf-pannello-filtro'));
       await p.selectOption('#gf-f-modo', 'proprio');
       await attesa(700);
       const attese = chiaviDi(stato, PRONTE_PROPRIO);
       registro.controlla('«proprio il»: nel pannello e accese solo le 2 del giorno', stesse(await nelPannello(), attese) && stesse(await accese(), attese), `${(await nelPannello()).length} voci, ${(await accese()).length} accese`);
-      registro.controlla('«2 spunte tolte», e «Autorizza 2 fatture»', (await testo('#gf-cadute')).startsWith('2 spunte tolte') && await testo('#gf-conferma-blocco') === 'Autorizza 2 fatture', `${await testo('#gf-cadute')} · ${await testo('#gf-conferma-blocco')}`);
+      registro.controlla('«2 spunte tolte», e «Autorizza 2 fatture»', await testo('#gf-cadute') === '2 spunte tolte: fatture uscite dall\'elenco o cambiate.' && await testo('#gf-conferma-blocco') === 'Autorizza 2 fatture', `${await testo('#gf-cadute')} · ${await testo('#gf-conferma-blocco')}`);
       const frase = await testo('#gf-pannello-filtro');
       registro.controlla('la frase dice «proprio il», senza «già scadute»', frase.includes(`scadenza proprio il ${it(ENTRO)}`) && !/già scadut/.test(frase), frase);
       await p.click('.gf-tutto-blocco');
@@ -171,6 +178,27 @@ module.exports = {
       await finoA(() => autorizzazioni().length >= 2);
       await attesa(1500);
       registro.controlla('autorizzate solo le 2 del giorno', stesse(autorizzazioni(), attese) && stato.decisioni.length === 2, `${autorizzazioni().length} autorizzazioni, ${stato.decisioni.length} eventi`);
+    });
+
+    registro.titolo('8 Una spunta sola: il singolare');
+    await conScadenze(async ({ p, scrivi, gruppo, accese, testo }) => {
+      await scrivi('#gf-f-fornitore', 'bianchi');
+      await gruppo('pronte');
+      registro.controlla('col solo fornitore le 5 pronte, accese', (await accese()).length === 5, `${(await accese()).length}`);
+      await scrivi('#gf-f-scadenza', ENTRO);
+      registro.controlla('esce la sola senza scadenza, detta al singolare', await testo('#gf-cadute') === '1 spunta tolta: fattura uscita dall\'elenco o cambiata.', await testo('#gf-cadute'));
+    });
+
+    registro.titolo('9 Due senza scadenza nel gruppo: il plurale');
+    await conScadenze(async ({ p, stato, filtri, gruppo, testo }) => {
+      const [k15] = chiaviDi(stato, [15]);
+      stato.coda.find(c => c.Chiave === k15).Scadenza = null;
+      await p.reload();
+      await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+      await filtri();
+      await gruppo('pronte');
+      const frase = await testo('#gf-pannello-filtro');
+      registro.controlla('«2 senza scadenza di questo gruppo restano fuori.»', frase.includes('2 senza scadenza di questo gruppo restano fuori.'), frase);
     });
 
     registro.titolo('6 «Già pagata» nel pannello');

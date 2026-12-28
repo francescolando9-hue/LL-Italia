@@ -349,6 +349,16 @@ const improntaDiAdesso = (f, s, sintesi) => improntaCodifica(codificaInBreve(f, 
 // Una fattura è pagata se StatoFattura (letto da VistaCoda) vale «Pagata»; senza il dato non si dice pagata.
 export const pagataDi = f => String((f && f.StatoFattura) || '').trim().toLowerCase() === 'pagata';
 
+// Nota di credito: non ha un termine, la sua «scadenza» è la data del documento (risposta delle Fatture, 28/12/2026). Il
+// tipo è il secondo pezzo della chiave (IdFiscale|TipoDocumento|Anno|Numero), perché VistaCoda non porta TipoDocumento;
+// in più vale StatoFattura «Nota di credito», che copre i TD01 negativi trattati così. Il segno dell'importo non si guarda.
+const TIPI_NOTA_CREDITO = ['TD04', 'TD08'];
+export const notaCreditoDi = f => {
+  const pezzi = String((f && f.Chiave) || '').split('|');
+  return (pezzi.length >= 4 && TIPI_NOTA_CREDITO.includes(pezzi[1].trim().toUpperCase()))
+    || String((f && f.StatoFattura) || '').trim().toLowerCase() === 'nota di credito';
+};
+
 export function vistaFattura(f, eventi, sintesi) {
   const s = statoFattura(f, eventi, sintesi);
   return {
@@ -371,6 +381,8 @@ export function vistaFattura(f, eventi, sintesi) {
     statoPagamento: f.StatoPagamento || '',
     // «Pagata»: lo dice StatoFattura (comprende «pagata» e «pagata all'origine» di StatoPagamento); se la vista non lo porta, tutto come prima.
     pagata: pagataDi(f),
+    // La sua data non è un termine: l'app non la dice scaduta; se il campo manca, tutto come prima.
+    notaCredito: notaCreditoDi(f),
     registrataMatrix: Boolean(f.RegistrataMatrix),
     copia: Boolean(f.CopiaLeggibile),
     righe: s.righe,

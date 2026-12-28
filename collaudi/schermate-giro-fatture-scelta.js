@@ -58,7 +58,13 @@ async function principale() {
         await p.screenshot({ path: file, fullPage: false });
         registro.controlla(`${nome} a ${larghezza}, ${tema}`, senza.length === 0 && fs.statSync(file).size > 5000, senza.join(' | ') || nomeTavola);
       };
-      await fai({ p, stato, scatta, scrivi });
+      // Si vede davvero: nella finestra, e non nascosta sotto un contenitore che scorre.
+      const vista = sel => p.$eval(sel, x => {
+        const r = x.getBoundingClientRect();
+        const sopra = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3);
+        return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && x.contains(sopra);
+      });
+      await fai({ p, stato, scatta, scrivi, vista });
       registro.controllaConsole(t.errori);
       await t.contesto.close();
     } finally { await banco.chiudi(); }
@@ -66,7 +72,7 @@ async function principale() {
   try {
     for (const larghezza of [1366, 1536]) {
       for (const tema of ['chiaro', 'scuro']) {
-        await conPagina(larghezza, tema, async ({ p, stato, scatta, scrivi }) => {
+        await conPagina(larghezza, tema, async ({ p, stato, scatta, scrivi, vista }) => {
           // Una delle tre pronte del caso tipo è già pagata: la sua etichetta si vede anche nel riquadro.
           stato.coda.find(c => c.Chiave === chiaviDi(stato, PRONTE_DENTRO)[0]).StatoFattura = 'Pagata';
           await p.reload();
@@ -76,19 +82,23 @@ async function principale() {
           await scrivi('#gf-f-fornitore', PARTE);
           await scatta('UnFornitore', [FORNITORE, '9 di 55 fatture', 'Togli i filtri', 'Scaduta il']);
           await scrivi('#gf-f-scadenza', ENTRO);
-          await scatta('FornitoreEScadenza', ['6 di 55 fatture', '2 senza scadenza restano fuori', '2 già scadute', 'Scaduta il']);
+          await scatta('FornitoreEScadenza', ['6 di 55 fatture', '2 senza scadenza restano fuori', '1 già scaduta', 'Nota di credito del']);
           await p.selectOption('#gf-f-modo', 'proprio');
           await attesa(900);
           await scatta('ProprioIl', ['3 di 55 fatture', '2 senza scadenza restano fuori']);
           await p.selectOption('#gf-f-modo', 'entro');
           await attesa(900);
           await scrivi('#gf-f-fornitore', '');
-          await scatta('GiaScadute', ['già scadute', 'Scaduta il']);
+          // La nota di credito deve stare nell'inquadratura: se l'elenco la porta fuori, si scorre fino a lei.
+          const rigaNota = `.gf-riga[data-chiave="${stato.coda[43].Chiave}"]`;
+          await p.$eval(rigaNota, x => x.scrollIntoView({ block: 'center' }));
+          registro.controlla(`GiaScadute a ${larghezza}, ${tema}: la nota di credito è nell'inquadratura`, await vista(rigaNota));
+          await scatta('GiaScadute', ['già scadute', 'Scaduta il', 'Nota di credito del']);
           await scrivi('#gf-f-fornitore', PARTE);
           await aiuto.riapriElenco(p);
           await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
           await p.waitForSelector('#gf-conferma-blocco');
-          await scatta('PannelloBloccoFiltrato', ['Autorizza 4 fatture', 'spuntate 4 di 4', 'Già pagata', 'Scaduta il', '2 già scadute']);
+          await scatta('PannelloBloccoFiltrato', ['Autorizza 4 fatture', 'spuntate 4 di 4', 'Già pagata', 'Scaduta il', '1 già scaduta', 'Nota di credito del']);
           await p.click('#gf-annulla-pannello');
           await p.click('#gf-togli-filtri');
           await attesa(900);
@@ -97,7 +107,18 @@ async function principale() {
           await p.waitForSelector('#gf-conferma-blocco');
           await scrivi('#gf-f-fornitore', PARTE);
           await scrivi('#gf-f-scadenza', ENTRO);
-          await scatta('PannelloBloccoSpunteTolte', ['spunte tolte']);
+          const voceNota = `label:has(.gf-in-blocco[value="${stato.coda[43].Chiave}"])`;
+          // La barra dei pulsanti resta in fondo al riquadro e coprirebbe la voce: si scorre di quanto basta a liberarla,
+          // così restano in vista anche la frase del filtro e le spunte tolte.
+          await p.$eval(voceNota, x => {
+            const barra = document.querySelector('.gf-pannello-barra').getBoundingClientRect();
+            let su = x.parentElement;
+            while (su && !(su.scrollHeight > su.clientHeight && /auto|scroll/.test(getComputedStyle(su).overflowY))) su = su.parentElement;
+            const sotto = x.getBoundingClientRect().bottom - barra.top + 8;
+            if (su && sotto > 0) su.scrollTop += sotto;
+          });
+          registro.controlla(`PannelloBloccoSpunteTolte a ${larghezza}, ${tema}: la nota di credito è nell'inquadratura`, await vista(voceNota));
+          await scatta('PannelloBloccoSpunteTolte', ['spunte tolte', 'Nota di credito del']);
           await p.click('#gf-annulla-pannello');
           await scrivi('#gf-f-fornitore', 'nessuno con questo nome');
           await scatta('NessunRisultato', ['Nessuna fattura con questi filtri.', '0 di 55 fatture']);
@@ -131,7 +152,7 @@ async function principale() {
           await scatta('GiaAutorizzataScheda', ['Già autorizzata', 'non si autorizza di nuovo', 'scaduta il']);
           await p.click('#gf-rinvia');
           await p.waitForSelector('#gf-pannello-testo');
-          await scatta('GiaAutorizzataRinvia', ['Toglie l\'autorizzazione già data.', 'Nota per il rinvio']);
+          await scatta('GiaAutorizzataRinvia', ['Così togli l\'autorizzazione già data.', 'Nota per il rinvio']);
           await p.click('#gf-annulla-testo');
           await aiuto.riapriElenco(p);
           await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');

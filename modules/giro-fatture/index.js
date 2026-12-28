@@ -124,10 +124,10 @@ export const TESTI = {
   dubbi: 'Da guardare',
   nessunDubbio: 'Nessun dubbio: la proposta del giro è completa.',
   // Una frase sola, in alto, secondo lo stato vero della codifica (Designer, 21/12/2026 20:59).
-  // Autorizzata fuori dall'app, in chat (28/12/2026): testo da far vedere al Designer prima del rilascio.
-  giaAutorizzata: 'Risulta autorizzata nelle Fatture: non si autorizza di nuovo.',
+  // Autorizzata fuori dall'app, in chat (testo del Designer, 28/12/2026 16:14: «nelle Fatture» è un nome nostro).
+  giaAutorizzata: 'Autorizzata fuori dall\'app: non si autorizza di nuovo.',
   // Nel riquadro di «Rinvia» e «Non autorizzare», prima della conferma: il giro la riporta da pagare (Fatture, 28/12/2026).
-  togliAutorizzazione: 'Toglie l\'autorizzazione già data.',
+  togliAutorizzazione: 'Così togli l\'autorizzazione già data.',
   solaLettura: 'Codifica già data: qui scegli solo se autorizzarla.',
   // Codifica già data, non in Matrix e già autorizzata: niente da scegliere (Designer, 23/12/2026).
   solaLetturaAutorizzata: 'Codifica già data.',
@@ -139,12 +139,13 @@ export const TESTI = {
   manca: 'manca',
   nessunaProposta: 'nessuna proposta',
   nonArrivata: 'codifica non ancora arrivata',
-  // La scelta per fornitore e scadenza (28/12/2026): testi da far vedere al Designer prima del rilascio.
+  // La scelta per fornitore e scadenza (28/12/2026; testi rivisti dal Designer lo stesso giorno alle 16:14).
   togliFiltri: 'Togli i filtri',
   nessunaConFiltri: 'Nessuna fattura con questi filtri.',
   nessunaNelGruppo: 'Nessuna fattura di questo gruppo con questi filtri.',
   senzaScadenza: 'Senza scadenza',
   dataIncompleta: 'Data incompleta: il filtro della scadenza non è acceso.',
+  chiusuraTutto: 'Vale per tutto il giro, anche per le fatture fuori dai filtri.',
   chiusura: 'Alla chiusura chi ha «Da pagare» riceve la notifica nell\'app.',
 };
 // Dopo A, N e R la scelta resta in attesa per questo tempo, con «Annulla» (Designer,
@@ -829,11 +830,14 @@ export function filtraFatture(fatture, { fornitore = '', giorno = '', modo = 'en
 }
 const senzaScadenzaFuori = fatture => (giornoScelto(st.filtri.giorno)
   ? filtraFatture(fatture, { fornitore: st.filtri.fornitore }).filter(f => !giornoScadenza(f.scadenza)).length : 0);
-const fraseSenzaScadenza = n => (n ? `${n} senza scadenza ${n === 1 ? 'resta' : 'restano'} fuori` : '');
+// `dove` dice di quale conto si parla: in testa è tutto l'elenco, nel riquadro del blocco il solo gruppo.
+const fraseSenzaScadenza = (n, dove = '') => (n ? `${n} senza scadenza${dove} ${n === 1 ? 'resta' : 'restano'} fuori` : '');
 // Scaduta: scadenza prima di oggi, giorno di Roma. Quella che scade oggi non lo è.
 const oggi = () => giornoScadenza(new Date().toISOString());
-export const eScaduta = (f, adesso = oggi()) => { const sua = giornoScadenza(f.scadenza); return Boolean(sua) && sua < adesso; };
-// Con «entro il» passano anche le scadute da tempo (note di credito comprese): quante sono, fra quelle a vista, si dice.
+// Una nota di credito non scade mai: la sua data è quella del documento (la dice la funzione, `notaCredito`).
+export const eScaduta = (f, adesso = oggi()) => { const sua = giornoScadenza(f.scadenza); return !f.notaCredito && Boolean(sua) && sua < adesso; };
+// Con «entro il» passano anche le scadute da tempo: quante sono, fra quelle a vista, si dice. Le note di credito passano il
+// filtro con la loro data ma non si contano.
 const fraseScadute = fatture => {
   if (!giornoScelto(st.filtri.giorno) || st.filtri.modo !== 'entro') return '';
   const n = fatture.filter(f => eScaduta(f)).length;
@@ -842,7 +846,12 @@ const fraseScadute = fatture => {
 const passaIFiltri = f => filtraFatture([f], st.filtri).length === 1;
 // Col filtro della scadenza acceso l'ordine dentro i gruppi è per scadenza.
 const inOrdine = () => (giornoScelto(st.filtri.giorno) ? perScadenza : perNumero);
-const testoScadenza = f => (giornoScadenza(f.scadenza) ? `${eScaduta(f) ? 'Scaduta' : 'Scade'} il ${giornoIt(giornoScadenza(f.scadenza))}` : TESTI.senzaScadenza);
+// Nell'elenco e nel riquadro: la scadenza; di una nota di credito, la data del documento.
+const conDataDocumento = (nome, f) => (f.data ? `${nome} del ${giornoIt(f.data)}` : nome);
+const testoScadenza = f => {
+  if (f.notaCredito) return conDataDocumento('Nota di credito', f);
+  return giornoScadenza(f.scadenza) ? `${eScaduta(f) ? 'Scaduta' : 'Scade'} il ${giornoIt(giornoScadenza(f.scadenza))}` : TESTI.senzaScadenza;
+};
 
 const tuttiInOrdine = () => gruppiDi((st.dati && st.dati.fatture) || [], inOrdine()).flatMap(g => g.fatture);
 // Decisa intanto da un altro: resta nell'elenco finché c'è il suo avviso, che dice di guardarla.
@@ -1046,7 +1055,8 @@ function controlliCodifica(n, c, disabilitato, { etichette = false } = {}) {
 }
 // Le parti della riga sotto il fornitore: ognuna a capo intera, col suo «·» davanti (n. 75).
 const partiDati = f => [
-  f.societa, f.data ? `del ${giornoIt(f.data)}` : '', f.scadenza ? `${eScaduta(f) ? 'scaduta' : 'scade'} il ${giornoIt(f.scadenza)}` : '',
+  f.societa, f.notaCredito ? conDataDocumento('nota di credito', f) : f.data ? `del ${giornoIt(f.data)}` : '',
+  f.scadenza && !f.notaCredito ? `${eScaduta(f) ? 'scaduta' : 'scade'} il ${giornoIt(f.scadenza)}` : '',
   f.arrivoIl ? `arrivata il ${oraIt(f.arrivoIl)}` : '',
 ].filter(Boolean);
 // Cosa manca per salvare: i campi vuoti o non validi, nell'ordine delle righe e dei campi (n. 58).
@@ -1108,7 +1118,7 @@ const fermaCodifica = f => Boolean(f.codificata && !f.bloccata && f.decisione ==
 const confermabile = () => Boolean(st.scheda && !st.scheda.fattura.bloccata && !fermaCodifica(st.scheda.fattura) && bozzaCompleta() && codificaDaMandare());
 function vistaScheda() {
   const s = st.scheda;
-  if (!st.chiave) return `<p class="tenue gf-vuoto">${e(TESTI.scegli)}</p>`;
+  if (!st.chiave) return elencoVisibile().length ? `<p class="tenue gf-vuoto">${e(TESTI.scegli)}</p>` : '';
   if (!s) return '<p class="tenue gf-vuoto" aria-busy="true">Carico la fattura…</p>';
   const f = s.fattura;
   const aperto = Boolean(st.dati && st.dati.giro && st.dati.giro.aperto);
@@ -1282,7 +1292,7 @@ export function fraseBlocco(cosa, accese) {
 const acceseInBlocco = () => candidateBlocco().filter(f => st.accese.has(f.chiave));
 // Numero e totale delle spuntate, su quante sono a vista.
 const contoBlocco = (accese, quante) => `spuntate ${accese.length} di ${quante} · ${euro(accese.reduce((n, f) => n + (Number(f.totale) || 0), 0))}`;
-const fraseCadute = n => (!n ? '' : n === 1 ? '1 spunta tolta: la fattura era uscita dalla vista o è cambiata.' : `${n} spunte tolte: le fatture erano uscite dalla vista o sono cambiate.`);
+const fraseCadute = n => (!n ? '' : n === 1 ? '1 spunta tolta: fattura uscita dall\'elenco o cambiata.' : `${n} spunte tolte: fatture uscite dall'elenco o cambiate.`);
 // Sopra le caselle, a filtri accesi: quali sono, quante del gruppo restano fuori perché senza scadenza e, con «entro il»,
 // quante di quelle a vista sono già scadute.
 function fraseFiltroBlocco() {
@@ -1290,7 +1300,7 @@ function fraseFiltroBlocco() {
   const nome = st.filtri.fornitore.trim();
   const giorno = giornoScelto(st.filtri.giorno);
   const quali = [nome ? `fornitore «${nome}»` : '', giorno ? `scadenza ${st.filtri.modo === 'proprio' ? 'proprio' : 'entro'} il ${giornoIt(giorno)}` : ''].filter(Boolean).join(', ');
-  const altre = [fraseSenzaScadenza(senzaScadenzaFuori(delGruppo(st.bloccoGruppo))), fraseScadute(candidateBlocco())].filter(Boolean);
+  const altre = [fraseSenzaScadenza(senzaScadenzaFuori(delGruppo(st.bloccoGruppo)), ' di questo gruppo'), fraseScadute(candidateBlocco())].filter(Boolean);
   return `Solo ${quali}.${altre.map(x => ` ${x}.`).join('')}`;
 }
 function contaScelte() {
@@ -1356,6 +1366,7 @@ function vistaPannello() {
       <tbody>${perSocieta(d.fatture).map(s => `<tr data-societa="${e(s.societa)}"><td>${e(s.societa)}</td><td class="gf-num">${s.numeri.fatture}</td><td class="gf-num">${s.numeri.daCodificare}</td><td class="gf-num">${s.numeri.daAutorizzare}</td><td class="gf-num">${s.numeri.autorizzate}</td><td class="gf-num">${s.numeri.nonAutorizzate}</td><td class="gf-num">${s.numeri.rinviate}</td><td class="gf-num">${e(euro(s.daPagare))}</td></tr>`).join('')}</tbody></table>
       ${n.daFare ? `<p class="avviso avviso-attenzione">Restano ${[n.daCodificare ? `${n.daCodificare} da codificare` : '', n.daAutorizzare ? `${n.daAutorizzare} da autorizzare` : ''].filter(Boolean).join(' e ')}.</p>` : ''}
       ${n.inRegistrazione ? `<p class="tenue">${n.inRegistrazione} ancora in registrazione.</p>` : ''}
+      ${filtriAccesi(st.filtri) ? `<p class="gf-pannello-filtro" id="gf-chiudi-tutto">${e(TESTI.chiusuraTutto)}</p>` : ''}
       <p>${e(TESTI.chiusura)}</p>
       <div class="gf-pannello-barra gruppo-pulsanti"><button type="button" class="btn btn-primario btn-piccolo" id="gf-conferma-chiudi">Chiudi il giro</button>
       <button type="button" class="btn btn-secondario btn-piccolo" id="gf-annulla-pannello">Annulla</button></div>
@@ -1610,21 +1621,22 @@ function apri(chiave, chiudi = true) {
 }
 
 // --- I filtri --------------------------------------------------------------------------------
-// I due campi stanno fissi in testa (un ridisegno non li tocca, se no si perde ciò che si sta scrivendo); accanto, a filtro
-// acceso, quante fatture su quante e il solo pulsante che li toglie. In fondo alla riga «Mostra», che dalla testata è
-// sceso qui: tutto ciò che sceglie l'elenco sta insieme, e la scheda perde meno altezza.
+// «Mostra» e i due filtri stanno fissi in testa (un ridisegno non li tocca, se no si perde ciò che si sta scrivendo);
+// accanto, a filtro acceso, quante fatture su quante e il solo pulsante che li toglie. «Mostra», che dalla testata è sceso
+// qui, è il primo della riga: un comando non cambia posto mentre lo si usa, e a capo ci vanno i conti (Designer,
+// 28/12/2026). Ogni campo dice a vista che cosa filtra.
 function vistaCampiFiltro() {
   return `<div class="gf-filtri" role="search" aria-label="Scegli le fatture" hidden>
-      <label class="gf-filtro-campo">Fornitore <input type="search" id="gf-f-fornitore" class="gf-campo-testo" autocomplete="off" spellcheck="false" placeholder="un pezzo del nome" value="${e(st.filtri.fornitore)}"></label>
-      <span class="gf-filtro-campo"><select id="gf-f-modo" class="gf-menu" aria-label="Scadenza: entro il giorno o proprio quel giorno">
-        <option value="entro"${st.filtri.modo === 'entro' ? ' selected' : ''}>entro il</option>
-        <option value="proprio"${st.filtri.modo === 'proprio' ? ' selected' : ''}>proprio il</option>
-      </select><input type="date" id="gf-f-scadenza" class="gf-campo-testo" aria-label="Giorno della scadenza" max="2099-12-31" value="${e(st.filtri.giorno)}"></span>
-      <span class="gf-filtri-stato" role="status"></span>
       <label class="gf-filtro">Mostra <select id="gf-filtro" class="gf-menu">
         <option value="da-fare"${st.filtro === 'da-fare' ? ' selected' : ''}>da fare</option>
         <option value="tutte"${st.filtro === 'tutte' ? ' selected' : ''}>tutte</option>
       </select></label>
+      <label class="gf-filtro-campo">Fornitore <input type="search" id="gf-f-fornitore" class="gf-campo-testo" autocomplete="off" spellcheck="false" placeholder="un pezzo del nome" value="${e(st.filtri.fornitore)}"></label>
+      <span class="gf-filtro-campo">Scadenza <select id="gf-f-modo" class="gf-menu" aria-label="Scadenza: entro il giorno o proprio quel giorno">
+        <option value="entro"${st.filtri.modo === 'entro' ? ' selected' : ''}>entro il</option>
+        <option value="proprio"${st.filtri.modo === 'proprio' ? ' selected' : ''}>proprio il</option>
+      </select><input type="date" id="gf-f-scadenza" class="gf-campo-testo" aria-label="Giorno della scadenza" max="2099-12-31" value="${e(st.filtri.giorno)}"></span>
+      <span class="gf-filtri-stato" role="status"></span>
     </div>`;
 }
 function disegnaFiltri() {

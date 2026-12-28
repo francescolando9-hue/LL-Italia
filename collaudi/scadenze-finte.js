@@ -21,6 +21,8 @@ const DI_BIANCHI = {
   50: ENTRO, // proposta, il giorno scelto
   57: null, // pronta, senza scadenza
 };
+// La 43 è TD01 in negativo, con StatoFattura «Nota di credito» come la scrivono le Fatture; la sua «scadenza» è la data
+// del documento, come sulla coda vera.
 const NOTE_DI_CREDITO = [43];
 // Le altre fatture: una su due scade dentro (devono restare fuori per il fornitore), una su due fuori.
 const altraScadenza = i => (i % 2 ? piu(-8) : piu(34));
@@ -28,7 +30,10 @@ const altraScadenza = i => (i % 2 ? piu(-8) : piu(34));
 function scriviScadenze(stato) {
   stato.coda.forEach((c, i) => {
     c.Scadenza = i in DI_BIANCHI ? DI_BIANCHI[i] : altraScadenza(i);
-    if (NOTE_DI_CREDITO.includes(i) && c.Totale > 0) { c.Totale = -c.Totale; c.Imponibile = -c.Imponibile; }
+    if (!NOTE_DI_CREDITO.includes(i)) return;
+    c.StatoFattura = 'Nota di credito';
+    c.DataFattura = c.Scadenza;
+    if (c.Totale > 0) { c.Totale = -c.Totale; c.Imponibile = -c.Imponibile; }
   });
 }
 // Le chiavi delle posizioni date, nell'ordine dato.
@@ -39,9 +44,9 @@ const PROPOSTE_DENTRO = [8, 50];
 // Fra quelle dentro: scadono proprio il giorno scelto, oppure sono già scadute.
 const PROPRIO = [1, 29, 50];
 const PRONTE_PROPRIO = [1, 29];
-const SCADUTE = [15, 43];
+const SCADUTE = [15]; // la 43 ha la data passata, ma una nota di credito non scade
 // Le scritte delle quattro pronte, per scadenza.
-const VOCI_PRONTE = [`Scaduta il ${it(piu(-95))}`, `Scaduta il ${it(piu(-75))}`, `Scade il ${it(ENTRO)}`, `Scade il ${it(ENTRO)}`];
+const VOCI_PRONTE = [`Scaduta il ${it(piu(-95))}`, `Nota di credito del ${it(piu(-75))}`, `Scade il ${it(ENTRO)}`, `Scade il ${it(ENTRO)}`];
 
 module.exports = {
   FORNITORE, OGGI, ENTRO, DENTRO, PRONTE_DENTRO, PROPOSTE_DENTRO, PROPRIO, PRONTE_PROPRIO, SCADUTE, VOCI_PRONTE, piu, it, scriviScadenze, chiaviDi,

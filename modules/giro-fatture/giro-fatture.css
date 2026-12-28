@@ -20,7 +20,7 @@
 .gf-numero strong { font-size: 17px; font-weight: 600; color: var(--app-testo); }
 .gf-op { font-size: 17px; color: var(--app-testo-2); }
 .gf-filo { align-self: stretch; width: 1px; min-height: 24px; margin: 0 8px; background: var(--app-divisorio); }
-.gf-filtro { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; }
+.gf-filtro { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
 /* Menù e campi con lo stile dell'app (Designer, 18/12/2026): bordo 2 px app-bordo-campo,
    raggio dell'app, la freccia la disegna ui.css; il valore vuoto in app-testo-2. */
 .gf-menu, .gf-campo-testo {
@@ -277,9 +277,9 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-filtri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 15px; }
 .gf-filtri[hidden] { display: none; }
 .gf-filtro-campo { display: inline-flex; align-items: center; gap: 8px; }
-/* 220, 132 e 168: a 1366 i due campi, il conto e «Togli i filtri» stanno su una riga, e il riquadro in blocco non perde
-   altezza. Menù e data non si stringono: col menù largo quanto il contenitore (.gf-menu) la data si leggeva «31/12/2». */
-.gf-filtri input[type="search"] { width: 220px; }
+/* 190, 132 e 168: «Mostra», «Fornitore» e «Scadenza» stanno sempre sulla prima riga; a capo vanno i conti e «Togli i
+   filtri». Menù e data non si stringono: col menù largo quanto il contenitore (.gf-menu) la data si leggeva «31/12/2». */
+.gf-filtri input[type="search"] { width: 190px; }
 .gf-filtro-campo .gf-menu { flex: none; width: 132px; }
 .gf-filtri input[type="date"] { flex: none; width: 168px; }
 .gf-filtri-stato { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

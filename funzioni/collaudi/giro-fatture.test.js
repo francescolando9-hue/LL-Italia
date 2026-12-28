@@ -1665,6 +1665,27 @@ const giaFuori = (stato, posizioni, aggiornata = '2026-12-17T14:30:00Z') => {
 };
 const archivioDi = () => creaArchivioGiroFattureFinto({ dati: giroInventato(), ora: () => orologio });
 
+// Le note di credito (Responsabile App, 28/12/2026 16:18): il tipo è il secondo pezzo della chiave
+// (IdFiscale|TipoDocumento|Anno|Numero), oppure lo dice StatoFattura; il segno dell'importo non si guarda.
+test('nota di credito: la regola', async () => {
+  const { notaCreditoDi } = await import('../src/giro-fatture.js');
+  const f = (tipo, altro = {}) => ({ Chiave: `IT00000000022|${tipo}|2026|101/2026`, StatoFattura: 'Da pagare', Totale: 10, ...altro });
+  for (const v of [f('TD04'), f('TD08'), f('td04'), f('TD01', { StatoFattura: 'Nota di credito' }), f('TD01', { StatoFattura: ' NOTA DI CREDITO ' })]) {
+    assert.equal(notaCreditoDi(v), true, JSON.stringify(v));
+  }
+  for (const v of [f('TD01'), f('TD24'), f('TD01', { Totale: -10 }), f('TD01', { StatoFattura: null }),
+    { Chiave: '' }, { Chiave: 'TD04' }, { Chiave: 'IT00000000022|TD04' }, { Chiave: null }, {}, null]) {
+    assert.equal(notaCreditoDi(v), false, JSON.stringify(v));
+  }
+});
+
+test('nota di credito: il campo arriva all\'app', async () => {
+  const { vistaFattura } = await import('../src/giro-fatture.js');
+  const base = { Chiave: 'IT00000000022|TD04|2026|7', Blocco: 'PreautorizzateBCD', RegistrataMatrix: true, StatoFattura: 'Da pagare' };
+  assert.equal(vistaFattura(base, [], []).notaCredito, true);
+  assert.equal(vistaFattura({ ...base, Chiave: 'IT00000000022|TD01|2026|7' }, [], []).notaCredito, false);
+});
+
 test('già autorizzata: la regola di statoFattura', () => {
   const f = { Chiave: 'k', Blocco: 'PreautorizzateBCD', RegistrataMatrix: true, AggiornataIl: '2026-12-28T10:00:00Z', StatoFattura: STATI_GIA[0] };
   const s = (altro, eventi = []) => statoFattura({ ...f, ...altro }, eventi);

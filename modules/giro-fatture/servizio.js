@@ -46,7 +46,7 @@ export const FRASI = {
   codifica_non_visibile: 'La codifica di questa fattura non è ancora arrivata dal giro: per ora non si autorizza.',
   codifica_rifiutata: 'Il giro ha rifiutato la codifica di questa fattura: codificala di nuovo, poi autorizza.',
   gia_decisa: 'Questa fattura è già autorizzata: la seconda autorizzazione non è stata scritta.',
-  gia_autorizzata: 'Questa fattura risulta già autorizzata nelle Fatture: non si autorizza di nuovo.',
+  gia_autorizzata: 'Questa fattura è già stata autorizzata fuori dall\'app: non si autorizza di nuovo.',
   codifica_autorizzata: 'Correzione non salvata: la fattura è già autorizzata. Prima va rinviata o non autorizzata.',
   decisione_cambiata: 'Intanto la decisione su questa fattura è cambiata: guardala prima di sceglierne un\'altra.',
   codifica_cambiata: 'La codifica di questa fattura è cambiata: guardala e ripeti la scelta.',
