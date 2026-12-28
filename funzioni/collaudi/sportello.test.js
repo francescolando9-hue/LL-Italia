@@ -6,13 +6,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { creaIdentita, creaNonceTabella, testoDaFirmare, improntaDi } from '../src/identita.js';
 import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaListeSal } from '../src/liste-sal.js';
 import { creaSal } from '../src/sal.js';
 import {
-  creaSportello, riferimentoDa, personeAbilitateDa, testoDaSigillare, creaGettone, chiaveSigilloDa, MASSIMO_BYTE, firmaRitorno,
+  creaSportello, riferimentoDa, personeAbilitateDa, testoDaSigillare, creaGettone, chiaveSigilloDa, MASSIMO_BYTE, firmaRitorno, ESITI_SPORTELLO,
 } from '../src/sportello.js';
 import { creaListeSalFinte, datiSalInventati, CHIAVE_A, CHIAVE_B, CHIAVE_EMESSO } from './liste-sal-finte.js';
 import { creaVerificatore, testoDaSigillare as testoPc, firmaRitorno as ritornoPc } from '../../sportello/src/sigillo.js';
@@ -261,6 +262,16 @@ test('coerenza: testo del sigillo e gettone sono identici a quelli del programma
   assert.equal(testoDaSigillare(corpo), testoPc(corpo));
   const a = creaGettone({ uri: 'http://x.example/c', regola: 'r', chiave: 'k', ora: () => 7000, durataS: 30 });
   assert.equal(a, gettonePc({ uri: 'http://x.example/c', regola: 'r', chiave: 'k', ora: () => 7000, durataS: 30 }));
+});
+test('E1 ogni rifiuto del programma ha il suo stato, e ogni stato la sua frase nell\'app', () => {
+  const leggi = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+  const delPc = [...leggi('../../sportello/src/percorso.js').matchAll(/new Rifiuto\(\d+, '([a-z_]+)'/g)].map(m => m[1]);
+  assert.ok(delPc.includes('passaggio_negato') && delPc.includes('accesso_negato'));
+  // Il tipo lo controlla già la funzione: dal PC non arriva.
+  assert.deepEqual([...new Set(delPc)].filter(e => e !== 'tipo_non_ammesso' && !Object.hasOwn(ESITI_SPORTELLO, e)), []);
+  const frasi = /export const FRASI = \{([\s\S]*?)\n\};/.exec(leggi('../../modules/sal/servizio.js'))[1];
+  const senza = Object.keys(ESITI_SPORTELLO).filter(e => !new RegExp(`^  ${e}: `, 'm').test(frasi));
+  assert.deepEqual(senza, []);
 });
 test('riferimentoDa: toglie la lettera, rifiuta il resto', () => {
   assert.equal(riferimentoDa(`Z:${'\\'}A${'\\'}B${'\\'}c.pdf`), 'A/B/c.pdf');

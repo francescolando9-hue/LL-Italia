@@ -50,6 +50,7 @@ export const FRASI = {
   cartella_esclusa: 'Questo file non si apre dallo sportello: aprilo dal PC.',
   collegamento_fuori: 'Questo file non si apre dallo sportello: aprilo dal PC.',
   accesso_negato: 'Lo sportello non ha il permesso di leggere questo file: avvisa Francesco.',
+  passaggio_negato: 'Allo sportello manca il permesso sulle cartelle sopra questo file: avvisa Francesco.',
   errore_lettura: 'Lo sportello non riesce a leggere il file: riprova o aprilo dal PC.',
   radice_non_raggiungibile: 'Il PC dello sportello non raggiunge il server: riprova fra poco.',
   sportello_fermato: 'Lo sportello è fermo: aprilo dal PC.',

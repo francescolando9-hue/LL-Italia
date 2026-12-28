@@ -53,8 +53,8 @@ Tutto si lancia **dal PC dove starà lo sportello**, dopo l'ok di Francesco Land
 lì e non passano mai da un PC all'altro. Ordine:
 
 1. Un **account gestito** (gMSA) con **sola lettura** sulle cartelle ammesse e **modifica solo** sulla
-   cartella dei registri. Le cartelle SOPRA quelle ammesse possono restargli negate: il programma le
-   attraversa senza leggerle (vedi «L'account vede solo le cartelle ammesse»).
+   cartella dei registri. Sulla radice e su ogni cartella SOPRA quelle ammesse servono i **soli attributi**:
+   senza, il programma rifiuta tutto (vedi «I due permessi dell'account»).
 2. La **cartella dello sportello** sotto `C:\Program Files`, non sotto una cartella creata da un utente: il
    proprietario di una cartella sopra può rinominare quella protetta e metterne un'altra al suo posto, con un suo
    programma che partirebbe con l'account del servizio. I due script controllano proprietario e permessi di ogni
@@ -72,7 +72,7 @@ lì e non passano mai da un PC all'altro. Ordine:
 5. `strumenti/prova-vista.mjs` lanciato con l'account gestito, **prima di Azure** (non vuole chiavi): legge i file veri
    di un elenco, almeno uno per ogni cartella ammessa della configurazione, controlla che le cartelle vietate siano
    negate da Windows e scrive l'esito nella cartella dei registri. Fra le vietate va messa anche una cartella
-   subito sopra una ammessa.
+   subito sopra una ammessa: lì l'account ha i soli attributi, e l'elenco deve restargli negato.
 6. `azure/CreaSportelloAzure.ps1`, fasi `Piano`, `Provider`, `Crea`, sempre con `-PcSportello <nome del PC>` e
    `-AccountServizio <account>` (il nome dell'account non sta nel repository):
    se il nome non è quello del PC su cui gira, o se la cartella delle chiavi è su un percorso di rete,
@@ -92,29 +92,40 @@ lì e non passano mai da un PC all'altro. Ordine:
 L'attività si accende dopo la prova del relay, e `SPORTELLO_ATTIVO` per ultimo. Gli script si lanciano con
 `pwsh -NoProfile -ExecutionPolicy Bypass -File …`, che vale solo per quel lancio.
 
-### L'account vede solo le cartelle ammesse
+### I due permessi dell'account
 
-Il permesso si dà alle sole cartelle ammesse, non a quelle sopra. Allora il percorso vero della radice e lo
-stato delle cartelle di passaggio non si possono leggere (`EPERM`/`EACCES`). Il programma:
+| Dove | Permesso | Se manca |
+|---|---|---|
+| ogni cartella ammessa | lettura, ereditata dai file | `accesso_negato` |
+| la radice e ogni cartella di passaggio, fino a quella sopra l'ammessa | soli attributi `(RA,S,X)`, senza ereditarietà | `passaggio_negato` |
 
-* prende la radice com'è scritta nella configurazione;
-* tollera il «negato» **solo** sulle cartelle di passaggio, mai sull'ultima cartella né sul file;
-* continua a confrontare il percorso vero del file con radice e modelli: un collegamento che porta fuori
-  resta rifiutato (collaudi P1–P3).
+**Sulle cartelle alte non si usa `icacls`.** Anche con una regola che non si eredita ripassa tutto l'albero sotto e ricalcola i
+permessi ereditati: misurato il 28/12/2026, un file spostato da un'altra cartella ne ha perso uno. Sulla radice vorrebbe dire
+l'intera condivisione. Si scrive la sola cartella con `SetFileSecurity`, che non scende, e si rilegge dopo ogni scrittura.
 
-Quello che si perde: su una cartella di passaggio negata manca il secondo controllo (`lstat`). Se la giunzione è
-stata creata *sul server* e la condivisione la risolve senza dirlo, anche il confronto del percorso vero può non
-vederla: il file di un'altra cartella `SL`, leggibile dall'account, verrebbe servito. Servono il diritto di scrivere
-nell'archivio e il permesso dell'account sulla destinazione; dalla sola richiesta non ci si arriva.
+Con i soli attributi l'account non vede né i nomi né i contenuti. **Ogni fornitore nuovo vuole tutti e due i permessi**, sulla
+sua cartella e sulla sua cartella ammessa: finché ne manca uno, i suoi file si rifiutano.
 
-**Il dubbio aperto, da sciogliere per primo.** Su una condivisione di rete Windows può ricostruire il percorso vero
-interrogando le cartelle una per una, e rispondere «negato» se l'account non legge anche una sola di quelle sopra (pagina
-Microsoft di `GetFinalPathNameByHandle`). Allora ogni file finirebbe in `accesso_negato`: il programma si ferma dal lato
-sicuro, ma non serve niente. I collaudi girano su disco locale e non lo vedono. Lo dice `prova-vista.mjs` alla riga
-«percorso vero», prima di spendere un euro in Azure. Rimedio, se capita: dare all'account, sulle sole cartelle di
-passaggio, il permesso di leggerne gli attributi, senza ereditarietà e senza elenco
-(`icacls <cartella> /grant '<account>:(RA,S,X)'`): non vede né i nomi né i contenuti. Provato su disco locale, non
-su SMB. È una scelta di Francesco.
+Il programma non dà per buono ciò che non vede:
+
+* il percorso vero della radice deve leggersi: non si ripiega sull'indirizzo della configurazione;
+* ogni cartella di passaggio deve mostrare i suoi attributi, e non essere un collegamento. Si guarda prima di seguire
+  il percorso, così l'esito dice quale dei due permessi manca;
+* il percorso vero del file deve essere uguale a quello scritto: un collegamento si rifiuta (collaudi P1–P8).
+
+Windows dà gli attributi di una cartella anche a chi può elencare quella sopra: lì il permesso può mancare e il controllo
+riesce lo stesso, perché la cartella l'ha vista.
+
+**Il dubbio aperto, da sciogliere per primo.** I collaudi girano su disco locale. Su una condivisione di rete Windows
+ricostruisce il percorso vero interrogando le cartelle una per una (pagina Microsoft di `GetFinalPathNameByHandle`): che i
+soli attributi gli bastino è provato su disco locale, non su SMB. Se non bastassero, l'esito sarebbe `passaggio_negato` sulla
+radice, oppure `accesso_negato` con tutte le cartelle di passaggio viste. Lo dice `prova-vista.mjs`, prima di spendere un
+euro in Azure: per ogni file non letto scrive il percorso vero della cartella e del file e la prima cartella di passaggio
+negata. Il programma si ferma comunque dal lato sicuro.
+
+Resta un limite: se una giunzione creata *sul server* non si vede dalla condivisione nemmeno negli attributi, nessuno dei due
+controlli la dice. Servono il diritto di scrivere nell'archivio e il permesso dell'account sulla destinazione; dalla sola
+richiesta non ci si arriva.
 
 ## Come si ferma
 
@@ -144,7 +155,7 @@ Altri punti non provati sul sistema vero:
   SMB, e un collegamento fisso (hard link) non si distingue. La serratura che conta è il permesso NTFS dell'account:
   nella prova va verificato che l'account non legga le cartelle sensibili e che i gruppi larghi (per esempio gli
   utenti autenticati e i computer del dominio, di cui un account gestito fa parte) non abbiano lettura su quelle cartelle.
-- **La lettura con l'account gestito attraverso la condivisione di rete**: il caso delle cartelle sopra negate è
+- **La lettura con l'account gestito attraverso la condivisione di rete**: il caso dei soli attributi sulle cartelle sopra è
   provato su disco locale, non su SMB. Lo dice `prova-vista.mjs`.
 - **Le impostazioni della funzione**: il formato di `--settings @file` è riscontrato su Azure CLI 2.94.1 eseguita
   contro un servizio finto (22/12/2026). Si passa un oggetto nome/valore: con l'elenco e `slotSetting` la CLI fa

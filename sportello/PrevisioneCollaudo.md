@@ -187,3 +187,25 @@ Vale anche per `CREATOR OWNER`: chi crea una cartella ne avrebbe il controllo co
 | B1e | la regola di modifica due cartelle più su | nessun problema |
 
 **Numeri attesi.** Sportello: 86 + 1 (B1e) = **87**, 86 verdi e C17 saltato. Sul codice di prima, coi collaudi nuovi: **2 rossi**, B1b e B1e. Funzioni: 441 + 12 arrivati da `main` = **453**, 452 verdi e un rosso estraneo: la copia SQL delle Fatture, perché l'originale è già quello della modifica in attesa. App: 111 + 3 arrivati da `main` = **114** file; il collaudo dello sportello passa da 126 a **137**, perché `main` ha già un 126 e una modifica in attesa arriva al 136. Il 105 resta intermittente.
+
+## I. Riallineamento a 0.75.1 e fine delle due tolleranze (previsione scritta il 28/12/2026, prima del codice)
+
+**Cosa cambia.** Finora, se l'account non vedeva la radice o una cartella di passaggio (quelle sopra la cartella ammessa), il programma proseguiva col solo confronto del percorso vero. Da ora rifiuta, con un esito suo: 403 `passaggio_negato`. `accesso_negato` resta per la cartella ammessa e per il file. Le cartelle di passaggio si guardano **prima** del percorso vero del file: così l'esito dice quale permesso manca, e un collegamento si rifiuta prima di seguirlo. L'account vuole quindi due permessi: lettura sulla cartella ammessa, soli attributi `(RA,S,X)` sulla radice e su ogni cartella di passaggio.
+
+**Misurato prima di scrivere** (disco locale, Node 26.13.1): con `(RA,S,X)` percorso vero e `lstat` riescono e l'elenco della cartella resta negato. Senza permessi il percorso vero è negato; `lstat` è negato solo se anche la cartella sopra non si può elencare, altrimenti Windows prende gli attributi dall'elenco di quella sopra: in quel caso il controllo ha visto la cartella, e non c'è niente da rifiutare.
+
+| # | Caso | Atteso | Sul codice di prima |
+|---|---|---|---|
+| P1 (cambia) | SL leggibile, radice e cartelle sopra negate | 403 `passaggio_negato` (era 200) | rosso |
+| P2, P3 (cambiano) | SL giunzione che porta fuori; file negato: ora con `(RA,S,X)` sul passaggio | `collegamento_fuori`; `accesso_negato`, come prima | verdi |
+| P4 | registro e file di fermo sotto cartelle negate | invariato: non passano da questo controllo | verde |
+| P5 | `(RA,S,X)` su radice e passaggio, lettura sulla SL | 200, byte uguali; radice e passaggio non elencabili | verde |
+| P6 | negata la sola radice | 403 `passaggio_negato` | rosso |
+| P7 | negata una sola cartella di passaggio, le altre con `(RA,S,X)` | 403 `passaggio_negato` | rosso |
+| P8 | giunzione su una cartella di passaggio, col percorso vero che non la dice (come può fare una condivisione di rete): senza permesso; con `(RA,S,X)` | `passaggio_negato`; `collegamento_fuori` | rosso (serviva il file dell'altra cartella) |
+| V (cresce) | cartella del fornitore con `(RA,S,X)` messa fra le vietate; la stessa senza permesso | negata e prova riuscita; prova non riuscita, e la riga dice quale cartella | rosso |
+| E1 (funzioni) | ogni esito che `percorso.js` può dare sta in `ESITI_SPORTELLO`, e ogni esito di `ESITI_SPORTELLO` ha la sua frase nell'app | nessuno scoperto | rosso senza le due righe nuove |
+
+**Numeri attesi.** Sportello: 87 + 4 (P5–P8) = **91**, 90 verdi e C17 saltato; col solo `percorso.js` di prima **5 rossi** (P1, P6, P7, P8, V). Funzioni: 494 misurati dopo l'unione, tutti verdi (il rosso della copia SQL delle Fatture si è chiuso con `main`), + 1 (E1) = **495 su 495**. App: **125** file, tutti verdi; «Apri dal server» passa da 137 a **140**, perché `main` ha preso 137, 138 e 139. Il 105 resta intermittente.
+
+Misura (28/12/2026): sportello **91**, 90 verdi e C17 saltato; funzioni **495 su 495**; sul codice di prima i 5 rossi previsti (P1, P6, P7, P8, V) ed E1. Nessuno scarto. L'app è nel testo della PR.

@@ -76,34 +76,22 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
   // Risoluzione sul disco: il percorso vero (collegamenti seguiti) deve
   // essere identico a quello scritto. Un collegamento, anche verso un'altra
   // cartella ammessa, si rifiuta.
-  // L'account del servizio legge solo le cartelle ammesse (le SL), non quelle sopra:
-  // sulla radice e sulle cartelle di passaggio Windows gli risponde «permesso negato»
-  // (misurato il 22/12/2026, collaudo «P1»). Per la radice vale allora l'indirizzo
-  // della configurazione, che non arriva dalla richiesta; ogni altro errore ferma.
+  // L'account del servizio vuole due permessi: i soli attributi (RA,S,X) sulla radice e su
+  // ogni cartella di passaggio, sopra quella ammessa; la lettura sulla cartella ammessa.
+  // Quello che non si vede non si dà per buono: senza il primo permesso il rifiuto è
+  // `passaggio_negato`, senza il secondo `accesso_negato` (decisione del 28/12/2026).
   let radiceVera;
   try {
     radiceVera = await fs.realpath(radice);
   } catch (e) {
-    if (!permessoNegato(e)) throw new Rifiuto(503, 'radice_non_raggiungibile');
-    radiceVera = path.resolve(radice);
+    if (permessoNegato(e)) throw new Rifiuto(403, 'passaggio_negato');
+    throw new Rifiuto(503, 'radice_non_raggiungibile');
   }
+  // Segmento per segmento dalla radice, prima di seguire il percorso: nessun collegamento
+  // simbolico o giunzione, nemmeno uno che il confronto qui sotto non vede (su una
+  // condivisione di rete le giunzioni create sul server possono non vedersi: da
+  // riscontrare sul sistema vero, README «Cosa non è provato»).
   const atteso = path.join(radiceVera, ...segmenti);
-  let vero;
-  try {
-    vero = await fs.realpath(atteso);
-  } catch (e) {
-    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
-    if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
-    throw new Rifiuto(502, 'errore_lettura');
-  }
-  if (confronto(vero) !== confronto(atteso)) throw new Rifiuto(403, 'collegamento_fuori');
-  // In più, segmento per segmento dalla radice: nessun collegamento simbolico o
-  // giunzione, nemmeno uno che il confronto precedente non vede (su una condivisione
-  // di rete le giunzioni create sul server possono non vedersi: da riscontrare sul
-  // sistema vero, README «Cosa non è provato»).
-  // Le cartelle di passaggio, sopra quella ammessa, possono essere negate all'account:
-  // lì non si vede niente e si prosegue (il confronto qui sopra resta). La cartella
-  // ammessa e il file devono invece vedersi: se sono negati, si rifiuta.
   let cammino = radiceVera;
   for (const [i, segmento] of segmenti.entries()) {
     cammino = path.join(cammino, segmento);
@@ -113,12 +101,20 @@ export async function leggiDocumento({ tipo, riferimento, radice, modelli }) {
       l = await fs.lstat(cammino);
     } catch (e) {
       if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
-      if (permessoNegato(e) && diPassaggio) continue;
-      if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
+      if (permessoNegato(e)) throw new Rifiuto(403, diPassaggio ? 'passaggio_negato' : 'accesso_negato');
       throw new Rifiuto(502, 'errore_lettura');
     }
     if (l.isSymbolicLink()) throw new Rifiuto(403, 'collegamento_fuori');
   }
+  let vero;
+  try {
+    vero = await fs.realpath(atteso);
+  } catch (e) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) throw new Rifiuto(404, 'file_non_trovato');
+    if (permessoNegato(e)) throw new Rifiuto(403, 'accesso_negato');
+    throw new Rifiuto(502, 'errore_lettura');
+  }
+  if (confronto(vero) !== confronto(atteso)) throw new Rifiuto(403, 'collegamento_fuori');
 
   let info;
   try {

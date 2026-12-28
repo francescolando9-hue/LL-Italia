@@ -106,6 +106,7 @@ export const ESITI_SPORTELLO = {
   collegamento_fuori: 403,
   percorso_non_ammesso: 403,
   accesso_negato: 502,
+  passaggio_negato: 502,
   errore_lettura: 502,
   radice_non_raggiungibile: 503,
   sportello_fermato: 503,

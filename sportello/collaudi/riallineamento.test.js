@@ -1,7 +1,8 @@
 // Collaudi del 22/12/2026 (previsione: PrevisioneCollaudo.md, sezione F): l'account che
-// legge solo la SL (P1-P4), l'ordine dei passi e il PC giusto nello script Azure (N1, N2,
+// legge solo la SL (P1-P8; dal 28/12/2026, sezione I, senza i soli attributi sulle cartelle
+// sopra si rifiuta), l'ordine dei passi e il PC giusto nello script Azure (N1, N2,
 // con un az finto), la prova breve del relay (N3, col relay finto).
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,53 +21,87 @@ const su = process.platform === 'win32';
 // --- P: l'account vede la SL, non le cartelle sopra ------------------------------------
 const PDF = Buffer.from('%PDF-1.4 prova di permessi');
 const SL = 'Archivio/Commessa1/Fornitori/Alfa/SL';
-// `prepara(sl, esterno)` mette i file; poi alle cartelle sopra la SL resta il solo SYSTEM.
-async function conSopraNegate(prepara, prova) {
+const RADICE = '';
+const FORNITORE = SL.split('/').slice(0, -1).join('/');
+// `prepara(sl, esterno, radice)` mette i file; poi alle cartelle sopra la SL resta SYSTEM, e a chi
+// lancia i soli attributi (RA,S,X), come all'account vero. `negate`: quelle dove non ha niente
+// (relative alla radice; 'tutte' per tutte).
+async function conSopra({ negate = [] }, prepara, prova) {
   const base = cartellaDiProva('sportello-negate-');
   const radice = path.join(base, 'condivisione');
   const esterno = path.join(base, 'esterno');
   const sl = path.join(radice, ...SL.split('/'));
   fs.mkdirSync(esterno);
   fs.mkdirSync(path.dirname(sl), { recursive: true });
-  const daRipristinare = prepara(sl, esterno) || [];
+  const daRipristinare = prepara(sl, esterno, radice) || [];
   const sopra = SL.split('/').slice(0, -1).reduce((v, s) => [...v, path.join(v[v.length - 1], s)], [radice]);
+  const negata = c => negate === 'tutte' || negate.includes(path.relative(radice, c).split(path.sep).join('/'));
   if (!fs.lstatSync(sl).isSymbolicLink()) icacls(sl, '/inheritance:r', '/grant:r', `${io}:(OI)(CI)M`);
-  for (const c of [...sopra].reverse()) icacls(c, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F');
+  // `/L`: su una giunzione i permessi si danno alla giunzione, non a dove porta.
+  for (const c of [...sopra].reverse()) icacls(c, '/L', '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', ...(negata(c) ? [] : ['/grant:r', `${io}:(RA,S,X)`]));
   try {
-    // La prova vale solo se le cartelle sopra sono davvero negate.
-    await assert.rejects(fs.promises.realpath(radice), e => e.code === 'EPERM' || e.code === 'EACCES');
+    // La prova vale solo se le cartelle sopra sono davvero come le si vuole: mai elencabili,
+    // e il percorso vero si legge solo dove ci sono i soli attributi.
+    const nega = e => e.code === 'EPERM' || e.code === 'EACCES';
+    for (const c of sopra) {
+      if (fs.existsSync(c) && fs.lstatSync(c, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+      assert.throws(() => fs.readdirSync(c), nega);
+      if (negata(c)) await assert.rejects(fs.promises.realpath(c), nega);
+      else await fs.promises.realpath(c);
+    }
     await prova({ radice, sl });
   } finally {
-    for (const c of [...sopra, ...daRipristinare]) icacls(c, '/reset');
+    for (const c of [...sopra, ...daRipristinare]) icacls(c, '/L', '/reset');
     fs.rmSync(base, { recursive: true, force: true });
   }
 }
 const leggi = (radice, nome) => leggiDocumento({ tipo: 'pdf', riferimento: `${SL}/${nome}`, radice, modelli: [modelloDa('Archivio/Commessa1/Fornitori/*/SL')] });
 
-test('P1 SL leggibile, radice e cartelle sopra negate: il file si serve', { skip: !su }, async () => {
-  await conSopraNegate(sl => { fs.mkdirSync(sl); fs.writeFileSync(path.join(sl, 'Sal.pdf'), PDF); }, async ({ radice }) => {
-    const d = await leggi(radice, 'Sal.pdf');
-    assert.ok(d.byte.equals(PDF));
-  });
+const conFile = sl => { fs.mkdirSync(sl); fs.writeFileSync(path.join(sl, 'Sal.pdf'), PDF); };
+const rifiuta = (radice, esito) => assert.rejects(leggi(radice, 'Sal.pdf'), e => e.esito === esito && e.stato === 403);
+
+test('P1 SL leggibile, radice e cartelle sopra negate: passaggio_negato', { skip: !su }, async () => {
+  await conSopra({ negate: 'tutte' }, conFile, ({ radice }) => rifiuta(radice, 'passaggio_negato'));
 });
-test('P2 come P1, ma la SL è una giunzione che porta fuori: rifiutata', { skip: !su }, async () => {
-  await conSopraNegate((sl, esterno) => { fs.writeFileSync(path.join(esterno, 'Sal.pdf'), PDF); fs.symlinkSync(esterno, sl, 'junction'); }, async ({ radice }) => {
-    await assert.rejects(leggi(radice, 'Sal.pdf'), e => e.esito === 'collegamento_fuori' && e.stato === 403);
-  });
+test('P2 la SL è una giunzione che porta fuori: rifiutata', { skip: !su }, async () => {
+  await conSopra({}, (sl, esterno) => { fs.writeFileSync(path.join(esterno, 'Sal.pdf'), PDF); fs.symlinkSync(esterno, sl, 'junction'); }, ({ radice }) => rifiuta(radice, 'collegamento_fuori'));
 });
-test('P3 come P1, ma il file è negato: accesso_negato', { skip: !su }, async () => {
-  await conSopraNegate(sl => {
+test('P3 il passaggio si vede, ma il file è negato: accesso_negato', { skip: !su }, async () => {
+  await conSopra({}, sl => {
     const f = path.join(sl, 'Sal.pdf');
-    fs.mkdirSync(sl);
-    fs.writeFileSync(f, PDF);
+    conFile(sl);
     icacls(f, '/inheritance:r', '/grant:r', '*S-1-5-18:F');
     return [f];
-  }, async ({ radice }) => {
-    await assert.rejects(leggi(radice, 'Sal.pdf'), e => e.esito === 'accesso_negato' && e.stato === 403);
+  }, ({ radice }) => rifiuta(radice, 'accesso_negato'));
+});
+test('P5 soli attributi su radice e passaggio, lettura sulla SL: il file si serve', { skip: !su }, async () => {
+  await conSopra({}, conFile, async ({ radice }) => {
+    assert.ok((await leggi(radice, 'Sal.pdf')).byte.equals(PDF));
   });
 });
+test('P6 negata la sola radice: passaggio_negato', { skip: !su }, async () => {
+  await conSopra({ negate: [RADICE] }, conFile, ({ radice }) => rifiuta(radice, 'passaggio_negato'));
+});
+test('P7 negata una sola cartella di passaggio: passaggio_negato', { skip: !su }, async () => {
+  await conSopra({ negate: ['Archivio/Commessa1'] }, conFile, ({ radice }) => rifiuta(radice, 'passaggio_negato'));
+});
+// La giunzione porta alla cartella di un altro fornitore. Su disco locale il percorso vero la dice;
+// una condivisione di rete può risolverla senza dirlo: qui lo si simula, e resta solo `lstat`.
+test('P8 giunzione su una cartella di passaggio che il percorso vero non dice: rifiutata, col permesso e senza', { skip: !su }, async () => {
+  for (const [negate, esito] of [[[FORNITORE], 'passaggio_negato'], [[], 'collegamento_fuori']]) {
+    await conSopra({ negate }, (sl, esterno) => {
+      fs.mkdirSync(path.join(esterno, 'SL'));
+      fs.writeFileSync(path.join(esterno, 'SL', 'Sal.pdf'), PDF);
+      fs.rmdirSync(path.dirname(sl));
+      fs.symlinkSync(esterno, path.dirname(sl), 'junction');
+    }, async ({ radice }) => {
+      const finto = mock.method(fs.promises, 'realpath', async p => path.resolve(p));
+      try { await rifiuta(radice, esito); } finally { finto.mock.restore(); }
+    });
+  }
+});
 test('P4 registro e file di fermo sotto cartelle negate: la riga si scrive e lo sportello non è fermo', { skip: !su }, async () => {
-  await conSopraNegate(sl => { fs.mkdirSync(sl); }, async ({ radice, sl }) => {
+  await conSopra({ negate: 'tutte' }, sl => { fs.mkdirSync(sl); }, async ({ radice, sl }) => {
     const sportello = creaSportello({
       configurazione: { radice, modelli: [], fileDiFermo: path.join(sl, 'FERMO') }, verifica: () => ({ esito: 'sigillo_mancante' }), registro: creaRegistro({ cartella: sl }), chiaveSigillo: Buffer.alloc(32),
     });
@@ -253,6 +288,19 @@ test('V la prova di vista: senza chiavi legge il file, distingue la cartella leg
   assert.equal(aperta.codice, 1);
   assert.match(aperta.file, /NON negata, LEGGIBILE[\s\S]*PROVA NON RIUSCITA/);
   assert.match(lancia('Archivio/Refuso').file, /NON negata, ENOENT/);
+  // Come sul server vero: soli attributi dalla radice alla cartella del fornitore, che sta fra le vietate.
+  const passaggio = FORNITORE.split('/').reduce((v, x) => [...v, path.join(v.at(-1), x)], [radice]);
+  const slVera = path.join(radice, ...SL.split('/'));
+  icacls(slVera, '/inheritance:r', '/grant:r', `${io}:(OI)(CI)R`);
+  for (const c of [...passaggio].reverse()) icacls(c, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', `${io}:(RA,S,X)`);
+  const soliAttributi = lancia(FORNITORE);
+  icacls(passaggio.at(-1), '/remove', io);
+  const senzaAttributi = lancia(FORNITORE);
+  for (const c of [...passaggio, slVera]) icacls(c, '/reset');
+  assert.equal(soliAttributi.codice, 0, soliAttributi.file);
+  assert.match(soliAttributi.file, /negata da Windows[\s\S]*PROVA RIUSCITA/);
+  assert.equal(senzaAttributi.codice, 1);
+  assert.match(senzaAttributi.file, /NON letto, passaggio_negato[^\r\n]*cartella di passaggio negata: Archivio\/Commessa1\/Fornitori\/Alfa\)[\s\S]*PROVA NON RIUSCITA/);
   // Con una sola cosa storta su due la prova non riesce.
   icacls(negata, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F');
   const mezza = lancia('Archivio/Riservata', ['Sal.pdf', 'Manca.pdf']);
