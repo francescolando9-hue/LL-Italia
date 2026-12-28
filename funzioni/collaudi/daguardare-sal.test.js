@@ -91,10 +91,43 @@ test('a richiesta chiusa senza fermo tutto resta com\'era', () => {
     assert.equal(p.passo, 2, motivo);
     assert.equal(p.azione.fa, 'approva');
   }
-  // Senza richiesta: passo 2.
-  assert.equal(qui(decise('Verificato', null)).passo, 2);
+  // Senza richiesta e con «da rifare»: passo 2.
+  assert.equal(qui(decise('Verificato', null, 'Bozza da rifare: manca il controllo del giro. In coda dal 10/12 alle 09:00.')).passo, 2);
   // Righe ancora da decidere: passo 1, si decidono.
   assert.equal(qui({ ...decise('Verificato', 'Errore'), validato: false, nonDecise: 1 }).passo, 1);
+});
+
+// Il giro ferma anche un conteggio senza nessuna richiesta e senza segnale: correzioni vere, tutte le righe decise e
+// dieci minuti di quiete (SAL, 28/12/2026).
+test('la bozza ferma si vede anche senza nessuna richiesta, in Verificato e Girato', () => {
+  for (const stato of ['Verificato', 'Girato']) {
+    const p = qui(decise(stato, null));
+    assert.equal(p.passo, 3, stato);
+    assert.equal(p.parola, '3 · Bozza ferma');
+    assert.equal(p.bozza3.frase, FERMA);
+    assert.equal(p.tocca, 'Ufficio');
+    const riga = qui(decise(stato, null, 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 2.'));
+    assert.equal(riga.azione.testo, 'Correggi la riga 2');
+  }
+});
+
+test('una frase di fermo superata non si presenta come attuale', () => {
+  const frase = 'Bozza ferma: la riga è senza quantità o prezzo. Correggi la riga 2.';
+  // Correzione dopo l'ultimo giro: la bozza è in coda.
+  const dopo = qui({ ...decise('Verificato', null, frase), ultimoGiro: '2026-12-10T08:00:00Z', ultimaCorrezione: '2026-12-10T08:05:00Z' });
+  assert.equal(dopo.bozza3.dopoCorrezione, true);
+  assert.notEqual(dopo.bozza3.frase, frase);
+  // Righe ancora da decidere: il generatore non rifà il conteggio finché non sono decise.
+  for (const stato of ['Verificato', 'Girato', 'Validato']) {
+    const p = qui({ ...decise(stato, null), validato: false, nonDecise: 1 });
+    assert.equal(p.bozza3, undefined, stato);
+  }
+});
+
+test('a Validato la frase di fermo si vede senza richiesta', () => {
+  const p = qui(decise('Validato', null));
+  assert.equal(p.parola, '3 · Bozza ferma');
+  assert.equal(p.bozza3.frase, FERMA);
 });
 
 // --- «Da fare» al passo 4 --------------------------------------------------------------------------

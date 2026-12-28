@@ -275,7 +275,11 @@ export function passoDi(c, {
   const chiTocca = sv ? T.te : T.supervisore;
   // Il motivo del giro al passo 3 (`MotivoStato`), letto col contratto di motivobozza.js: vale solo finché non c'è il PDF
   // e il conteggio non è Emesso (le frasi «SAL n. N pronto…» e le note dopo un SAL pronto non si mostrano).
-  const motivo3 = c.stato !== 'Sospeso' && c.stato !== 'Emesso' && !(x && x.pdf) ? statoBozza(c.motivoStato) : null;
+  const letto3 = c.stato !== 'Sospeso' && c.stato !== 'Emesso' && !(x && x.pdf) ? statoBozza(c.motivoStato) : null;
+  // Le frasi «Bozza ferma: …» del contratto. A Validato con righe ancora da decidere sono superate: il generatore rifà
+  // il conteggio, e la frase, solo quando sono decise (SAL, 28/12/2026).
+  const fermo = Boolean(letto3) && [STATI_BOZZA.correggi, STATI_BOZZA.ripristina, STATI_BOZZA.ufficio].includes(letto3.stato);
+  const motivo3 = fermo && c.stato === 'Validato' && c.nonDecise > 0 ? null : letto3;
   // Una correzione scritta dopo l'ultimo giro: la bozza è già in coda, non si chiede di nuovo (solo per «Correggi» e «Ripristina»).
   const inCodaDopoCorrezione = Boolean(motivo3) && (motivo3.stato === STATI_BOZZA.correggi || motivo3.stato === STATI_BOZZA.ripristina) && correzioneDopoGiro(c);
   const daMotivo = () => {
@@ -402,11 +406,11 @@ export function passoDi(c, {
         azione: sv ? { testo: T.rivedi, fa: 'scheda' } : null, attesa: sv ? '' : T.toccaChiSupervisiona,
       });
     }
-    // Bozza ferma a richiesta chiusa, senza il segnale `bozza` (Verificato e Girato): si dice il fermo del giro, come
-    // a `Validato`, invece di tornare ad «Approva» o alla frase delle correzioni (ritorno al SAL del 22/12/2026).
-    // Solo le frasi di fermo del contratto: «da rifare» o un testo qualunque lasciano il passo com'era.
-    if (motivo3 && (c.stato === 'Verificato' || c.stato === 'Girato') && r && !aperta(r)
-      && [STATI_BOZZA.correggi, STATI_BOZZA.ripristina, STATI_BOZZA.ufficio].includes(motivo3.stato)) return daMotivo();
+    // Bozza ferma senza il segnale `bozza` in Verificato e Girato, qualunque sia la richiesta, anche nessuna (il giro
+    // ferma anche così: SAL, 28/12/2026): si dice il fermo, come a `Validato`, invece di «Approva» o della frase delle
+    // correzioni. Solo le frasi di fermo del contratto: «da rifare» o un testo qualunque lasciano il passo com'era.
+    // Con righe ancora da decidere non si arriva qui; con una correzione dopo l'ultimo giro lo dice `daMotivo`.
+    if (fermo && (c.stato === 'Verificato' || c.stato === 'Girato')) return daMotivo();
     // Righe corrette: la bozza la fa lo script dell'area SAL, il server rifiuta «Approva» al giro di oggi
     // (bozza_da_script): niente pulsante, la frase dice cosa fare.
     if (c.conCorrezioni) {

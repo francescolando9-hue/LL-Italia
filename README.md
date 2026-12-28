@@ -696,7 +696,7 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 - **«Da guardare · N»** (con una voce sola: «Da guardare: [voce]») sta in testa al riquadro «Invia al fornitore», sopra il pulsante e nell'anteprima, alla pagina del SAL e alla scheda del SAL emesso. Si vedono tre voci, «Altre N ›» («Un'altra ›» se è una) apre le altre sul posto. Il pulsante resta acceso. Dove il pulsante d'invio non c'è (pagina del SAL senza indirizzo) non c'è nemmeno «Da guardare». A SAL mandato sparisce e torna nell'anteprima di «Invia di nuovo».
 - **Correzioni non applicate:** un avviso suo, sopra «Da guardare», che resta anche a SAL mandato (scheda del SAL emesso).
 - **«Da fare»:** «▲ 4 · Invia: da guardare»; «manca l'indirizzo» ha la precedenza e i conti non cambiano.
-- **Bozza ferma a richiesta chiusa:** si vede anche con il conteggio `Verificato` o `Girato` (prima si vedeva solo a richiesta aperta).
+- **Bozza ferma senza richiesta aperta:** «Bozza ferma: …» si vede anche con il conteggio `Verificato` o `Girato` e la richiesta chiusa o mai fatta (prima solo a richiesta aperta). Non si presenta come attuale con righe ancora da decidere, anche a `Validato`; con una correzione dopo l'ultimo giro «Correggi» e «Ripristina» diventano «la bozza si rifà da sola».
 - La lettura è in `modules/sal/motivobozza.js` (`leggiDaGuardare`): ciò che non riconosce si mostra com'è. Alla scheda del SAL emesso il conteggio si legge con l'azione `scheda`; se non si legge, il riquadro dice il caso e offre «Riprova».
 
 **Prova da telefono:** apri «SAL» › «Da fare»; su una riga «▲ 4 · Invia: da guardare» tocca «Controlla e invia»: sopra «Invia al fornitore» ci sono le voci. Collaudi 140 e `funzioni/collaudi/daguardare-sal.test.js`.

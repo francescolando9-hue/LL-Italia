@@ -4,8 +4,8 @@
 // (cinque voci e la nota), Beta 1 del conteggio B (una voce, poi due), Alfa 2 — già inviato — del conteggio A.
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di prima: rosso dal punto 1):
-//   1  bozza ferma a richiesta in Errore, conteggio Verificato e Girato: passo 3, la frase del fermo, niente
-//      «Approva»; in «Da fare» «▲ 3 · Bozza ferma»;
+//   1  bozza ferma a richiesta in Errore o senza richiesta, conteggio Verificato e Girato: passo 3, la frase del
+//      fermo, niente «Approva»; in «Da fare» «▲ 3 · Bozza ferma»;
 //   2  pagina al passo 4, cinque voci e nota: nel riquadro «Invio» la nota, poi «Da guardare · 5» con tre voci e
 //      «Altre 2 ›», poi il pulsante, acceso; «Altre 2 ›» le apre sul posto; anche nell'anteprima;
 //   3  una voce sola: «Da guardare: …» su una riga, senza numero e senza «Altre»; senza nota;
@@ -156,6 +156,16 @@ module.exports = {
     await vai(F, '#/sal?filtro=tutti', `#sal-da-fare [data-sal="${CHIAVE_B}"]`);
     registro.controlla('in «Da fare» «▲ 3 · Bozza ferma»', /▲ ?3 · Bozza ferma/.test(await rigaDaFare(f, CHIAVE_B)), await rigaDaFare(f, CHIAVE_B));
     d.RichiesteGiroSalProva.length = 0;
+    // Senza nessuna richiesta: il giro ferma anche così (SAL, 28/12/2026).
+    for (const s of ['Verificato', 'Girato']) {
+      conteggio(CHIAVE_B).Stato = s;
+      await vai(F, scheda(CHIAVE_B), '#sal-fascia');
+      registro.controlla(`${s} senza richiesta: la frase del fermo, al passo 3, senza «Approva»`,
+        spazi(await testo(f, '#sal-bozza-motivo-giro')).endsWith(FERMA) && (await conta(f, '#sal-approva')) === 0,
+        `${await testo(f, '#sal-bozza-motivo-giro')} | approva ${await conta(f, '#sal-approva')}`);
+    }
+    await vai(F, '#/sal?filtro=tutti', `#sal-da-fare [data-sal="${CHIAVE_B}"]`);
+    registro.controlla('senza richiesta, in «Da fare» «▲ 3 · Bozza ferma»', /▲ ?3 · Bozza ferma/.test(await rigaDaFare(f, CHIAVE_B)), await rigaDaFare(f, CHIAVE_B));
 
     // --- Il passo 4: Alfa 1 sul conteggio «emesso», Beta 1 su B, Alfa 2 (già inviato) su A -----------
     Object.assign(salDi(ALFA1), { ChiaveConteggio: CHIAVE_EMESSO, EmessoIl: '2026-11-25T15:00:00Z' });
