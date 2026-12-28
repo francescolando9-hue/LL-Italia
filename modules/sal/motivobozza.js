@@ -86,3 +86,8 @@ export function leggiDaGuardare(motivoStato) {
   return { correzioni, voci, altro: resto };
 }
 export const haDaGuardare = l => l.correzioni || l.voci.length > 0 || Boolean(l.altro);
+
+// Quante sono le cose da guardare: «e altre N voci: le ha l'ufficio» (il giro, quando le voci non ci stanno tutte) vale
+// N, ogni altra voce vale 1 (Designer, 28/12/2026). Il giro non scrive mai «e altre 1 voci».
+const ALTRE_VOCI = /^e altre ([0-9]+) voci: le ha l'ufficio$/;
+export const contaVoci = voci => voci.reduce((n, v) => n + Number(ALTRE_VOCI.exec(v)?.[1] ?? 1), 0);

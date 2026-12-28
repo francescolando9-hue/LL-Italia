@@ -15,6 +15,9 @@
 //   7  «Da fare»: «▲ 4 · Invia: da guardare»; senza indirizzo «manca l'indirizzo»; «Tocca a te» non cambia;
 //   8  «Invia al fornitore»: durante «Annulla» tutto resta; a richiesta scritta «Da guardare» sparisce, la nota no;
 //   9  a 390 e 360: niente di lato, «Altre» di almeno 44; nessun errore in console (oltre al 502 voluto).
+// Dopo il Designer (28/12/2026 19:39; visti rossi prima): voci col pallino e 8 px; «e altre N voci» vale N nel titolo e
+// in «Altre»; il ▲ fuori dallo span del testo, con la seconda riga nella colonna di «Da guardare»; frase del conteggio
+// non letto e caso in peso 400; in scuro cambiano davvero `data-tema`, fondo e avviso, poi torna chiaro.
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -44,15 +47,20 @@ const CINQUE = [
 ];
 const maiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
 const DUE = [CINQUE[0], CINQUE[3]];
+const ALTRE3 = 'e altre 3 voci: le ha l\'ufficio';
 
+// Il colore dell'app viene da `data-tema`, non dal telefono: `emulateMedia` non basta.
+const tema = async (p, quale) => {
+  await p.evaluate(q => window.temaApp.imposta(q), quale);
+  await p.waitForTimeout(250);
+};
 // Tavole per il Designer (leve SCHERMATE e TIMBRO).
 const tavola = async (p, nome, larghezza, scuro = false) => {
   if (!process.env.SCHERMATE) return;
   fs.mkdirSync(process.env.SCHERMATE, { recursive: true });
-  await p.emulateMedia({ colorScheme: scuro ? 'dark' : 'light' });
-  await p.waitForTimeout(250);
+  await tema(p, scuro ? 'scuro' : 'chiaro');
   await p.screenshot({ path: path.join(process.env.SCHERMATE, `AppTavolaDaGuardareSal${nome}${larghezza}${scuro ? 'Scuro' : 'Chiaro'}${process.env.TIMBRO || ''}Claude.png`), fullPage: true });
-  await p.emulateMedia({ colorScheme: 'light' });
+  await tema(p, 'chiaro');
 };
 
 module.exports = {
@@ -133,6 +141,8 @@ module.exports = {
       const i = document.querySelector(x); const j = document.querySelector(y);
       return Boolean(i && j && (i.compareDocumentPosition(j) & Node.DOCUMENT_POSITION_FOLLOWING));
     }, [a, b]);
+    // Il ▲ è un figlio dell'avviso, e accanto c'è lo span del solo testo.
+    const segnoFuori = (p, sel) => p.$eval(sel, x => x.children.length === 2 && x.children[0].classList.contains('sal-avviso-segno') && !x.children[1].querySelector('.sal-avviso-segno')).catch(() => false);
     const stato = async p => ({ nota: spazi(await testo(p, '#sal-nota-correzioni')), guardare: spazi(await testo(p, '#sal-da-guardare')), altro: spazi(await testo(p, '#sal-nota-altro')) });
     const rigaDaFare = async (p, chiave) => spazi(await testo(p, `#sal-da-fare [data-sal="${chiave}"]`));
 
@@ -191,6 +201,8 @@ module.exports = {
       (await prima(f, '#sal-invio #sal-nota-correzioni', '#sal-invio #sal-da-guardare')) && (await prima(f, '#sal-invio #sal-da-guardare', '#sal-invio #sal-manda-subito'))
       && !(await f.$eval('#sal-manda-subito', b => b.disabled)) && (await f.$eval('#sal-manda-subito', b => b.classList.contains('btn-successo'))));
     registro.controlla('niente «SAL n. 1 pronto» nel riquadro', !/pronto il 15\/10/.test(await testo(f, '#sal-invio')), await testo(f, '#sal-invio'));
+    const elenco = await f.$eval('#sal-da-guardare .sal-dg-voci', u => ({ segno: getComputedStyle(u).listStyleType, stacco: getComputedStyle(u.children[1]).marginTop }));
+    registro.controlla('voci col pallino, staccate di 8 px', elenco.segno === 'disc' && elenco.stacco === '8px', JSON.stringify(elenco));
     await tavola(f, 'Passo4CinqueVociENota', 1536);
     await tavola(f, 'Passo4CinqueVociENota', 1536, true);
     await f.click('#sal-dg-altre');
@@ -223,6 +235,12 @@ module.exports = {
     motivo(CHIAVE_B, `${PRONTO} Da guardare: ${CINQUE.slice(0, 4).join('; ')}.`);
     await vai(F, emesso(BETA1), '#sal-manda');
     registro.controlla('quattro voci: tre a vista e «Un\'altra ›»', (await visibili(f)).length === 3 && spazi(await testo(f, '#sal-dg-altre')) === 'Un\'altra ›', await testo(f, '#sal-dg-altre'));
+    motivo(CHIAVE_B, `${PRONTO} Da guardare: ${CINQUE.slice(0, 4).join('; ')}; ${ALTRE3}.`);
+    await vai(F, emesso(BETA1), '#sal-manda');
+    registro.controlla('quattro voci e «e altre 3 voci»: «Da guardare · 7» e «Altre 4 ›»', /Da guardare · 7/.test((await stato(f)).guardare) && spazi(await testo(f, '#sal-dg-altre')) === 'Altre 4 ›', `${(await stato(f)).guardare} | ${await testo(f, '#sal-dg-altre')}`);
+    motivo(CHIAVE_B, `${PRONTO} Da guardare: ${DUE.join('; ')}; ${ALTRE3}.`);
+    await vai(F, emesso(BETA1), '#sal-manda');
+    registro.controlla('due voci e «e altre 3 voci»: «Da guardare · 5», tre a vista, senza «Altre»', /Da guardare · 5/.test((await stato(f)).guardare) && (await visibili(f)).length === 3 && (await conta(f, '#sal-dg-altre')) === 0, (await stato(f)).guardare);
     motivo(CHIAVE_B, `${NOTA} Da guardare: ${DUE.join('; ')}.`);
     await vai(F, emesso(BETA1), '#sal-manda');
     await f.click('#sal-manda');
@@ -248,6 +266,7 @@ module.exports = {
     motivo(CHIAVE_B, 'Testo di prova che il giro non scrive.');
     await vai(F, emesso(BETA1), '#sal-manda');
     registro.controlla('il testo sconosciuto si vede com\'è', (await stato(f)).altro === '▲ Testo di prova che il giro non scrive.', (await stato(f)).altro);
+    registro.controlla('testo sconosciuto: il ▲ fuori dallo span del testo', await segnoFuori(f, '#sal-nota-altro'), await f.$eval('#sal-nota-altro', x => x.innerHTML));
     await vai(F, scheda(CHIAVE_B), '#sal-manda-subito');
     registro.controlla('anche alla pagina al passo 4', (await stato(f)).altro === '▲ Testo di prova che il giro non scrive.', (await stato(f)).altro);
     motivo(CHIAVE_B, PRONTO);
@@ -258,10 +277,12 @@ module.exports = {
     await vai(F, emesso(BETA1), '#sal-manda');
     const perche = spazi(await testo(f, '#sal-dg-perche'));
     registro.controlla('conteggio non letto: lo dice sopra il pulsante, che resta',
-      spazi(await testo(f, '#sal-dg-non-letto')).startsWith('▲ Non leggo cosa c\'è da guardare: apri il conteggio prima di inviare.') && (await prima(f, '#sal-dg-non-letto', '#sal-manda')), await testo(f, '#sal-invio'));
+      spazi(await testo(f, '#sal-dg-non-letto')).startsWith('▲ Non leggo cosa c\'è da guardare prima di inviare.') && (await prima(f, '#sal-dg-non-letto', '#sal-manda')), await testo(f, '#sal-invio'));
     registro.controlla('col caso preciso, il codice tecnico nel title e «Riprova» di almeno 44',
       perche.length > 10 && /502/.test(await f.$eval('#sal-dg-perche', x => x.title).catch(() => '')) && (await f.$eval('#sal-dg-riprova', b => b.getBoundingClientRect().height).catch(() => 0)) >= 44,
       `${perche} | ${await f.$eval('#sal-dg-perche', x => x.title).catch(() => '(manca)')}`);
+    const pesi = await f.$$eval('#sal-dg-non-letto .sal-dg-testo', x => x.map(v => getComputedStyle(v).fontWeight));
+    registro.controlla('la frase semibold, il caso in 400', JSON.stringify(pesi) === '["600","400"]', JSON.stringify(pesi));
     schedaRotta = false;
     motivo(CHIAVE_B, `${PRONTO} Da guardare: ${CINQUE[3]}.`);
     await f.click('#sal-dg-riprova', { timeout: 3000 }).catch(() => {});
@@ -309,8 +330,30 @@ module.exports = {
           return { largo: document.documentElement.scrollWidth > window.innerWidth + 1, w: r ? Math.round(r.width) : 0, h: r ? Math.round(r.height) : 0 };
         });
         registro.controlla(`${larghezza} ${nome}: niente di lato, «Altre» almeno 44`, !m.largo && m.w >= 44 && m.h >= 44, JSON.stringify(m));
+        const a = await P.pagina.evaluate(() => {
+          const giro = document.createRange();
+          giro.selectNodeContents(document.querySelector('#sal-nota-correzioni'));
+          const colonna = document.querySelector('#sal-da-guardare .sal-dg-corpo').getBoundingClientRect().left;
+          const righe = [...giro.getClientRects()].filter(r => r.width > 1);
+          // Le righe dopo la prima partono dalla colonna del testo di «Da guardare».
+          const sotto = Math.min(...righe.filter(r => r.top > righe[0].top + 8).map(r => r.left));
+          return { colonna: Math.round(colonna), sotto: Math.round(sotto) };
+        });
+        registro.controlla(`${larghezza} ${nome}: la seconda riga della nota sta nella colonna di «Da guardare», non sotto il ▲`, Number.isFinite(a.sotto) && Math.abs(a.sotto - a.colonna) <= 1, JSON.stringify(a));
+        registro.controlla(`${larghezza} ${nome}: nella nota il ▲ è fuori dallo span del testo`, await segnoFuori(P.pagina, '#sal-nota-correzioni'));
       }
     }
+
+    // --- Tema scuro --------------------------------------------------------------------------------------------
+    registro.titolo('Tema scuro: cambia davvero, poi torna chiaro');
+    await vai(F, emesso(ALFA1), '#sal-da-guardare');
+    const colori = () => f.evaluate(() => ({ tema: document.documentElement.dataset.tema, fondo: getComputedStyle(document.body).backgroundColor, avviso: getComputedStyle(document.querySelector('#sal-da-guardare')).backgroundColor }));
+    const chiaro = await colori();
+    await tema(f, 'scuro');
+    const scuro = await colori();
+    registro.controlla('in scuro cambiano data-tema, il fondo e l\'avviso', chiaro.tema === 'chiaro' && scuro.tema === 'scuro' && scuro.fondo !== chiaro.fondo && scuro.avviso !== chiaro.avviso, JSON.stringify({ chiaro, scuro }));
+    await tema(f, 'chiaro');
+    registro.controlla('e torna chiaro', JSON.stringify(await colori()) === JSON.stringify(chiaro), JSON.stringify(await colori()));
 
     // --- Console -----------------------------------------------------------------------------------------------
     registro.titolo('Console');

@@ -602,8 +602,10 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-dg-testo { margin: 0; }
 .sal-dg-testo + .sal-dg-testo { margin-top: 4px; }
 #sal-nota-altro { white-space: pre-line; }
-.sal-dg-voci { margin: 4px 0 0; padding: 0; list-style: none; }
-.sal-dg-voci li + li { margin-top: 4px; }
+#sal-dg-perche { font-weight: 400; }
+/* Il pallino cade nella colonna del ▲, e il testo resta allineato al titolo. */
+.sal-dg-voci { margin: 4px 0 0; padding: 0; list-style: disc; }
+.sal-dg-voci li + li { margin-top: 8px; }
 .sal-dg-altre { display: inline-flex; align-items: center; min-height: var(--tocco); min-width: var(--tocco); margin: 4px 0 -8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 #sal-invio .sal-comandi { flex-direction: column; }
 #sal-invio .sal-comandi .btn { width: 100%; min-height: 52px; }

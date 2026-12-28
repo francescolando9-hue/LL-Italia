@@ -9,7 +9,7 @@
 //     «manca l'indirizzo» ha la precedenza; azione e «Tocca a te» non cambiano.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leggiDaGuardare, NOTA_CORREZIONI } from '../../modules/sal/motivobozza.js';
+import { contaVoci, leggiDaGuardare, NOTA_CORREZIONI } from '../../modules/sal/motivobozza.js';
 import { passoDi, percorso } from '../../modules/sal/passi.js';
 
 const PRONTO = 'SAL n. 3 pronto il 10/12 alle 09:00.';
@@ -59,6 +59,15 @@ test('lettura: un testo sconosciuto si conserva com\'è', () => {
   // La nota si riconosce solo all'inizio del campo: più avanti è testo, e si vede.
   assert.deepEqual(leggiDaGuardare(`${ignoto} ${NOTA}`), { ...vuoto, altro: `${ignoto} ${NOTA}` });
   assert.deepEqual(leggiDaGuardare(FERMA), { ...vuoto, altro: FERMA });
+});
+
+test('conto: «e altre N voci» vale N, ogni altra voce vale 1', () => {
+  assert.equal(contaVoci([]), 0);
+  assert.equal(contaVoci(CINQUE), 5);
+  assert.equal(contaVoci([...CINQUE.slice(0, 4), 'e altre 3 voci: le ha l\'ufficio']), 7);
+  assert.equal(contaVoci([CINQUE[0], 'e altre 12 voci: le ha l\'ufficio']), 13);
+  // Una frase che non si riconosce conta 1, anche se le somiglia.
+  assert.equal(contaVoci(['e altre voci: le ha l\'ufficio', 'riga 3: e altre 4 voci']), 2);
 });
 
 // --- La bozza ferma a richiesta chiusa ------------------------------------------------------------

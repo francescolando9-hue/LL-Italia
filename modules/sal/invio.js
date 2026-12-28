@@ -32,7 +32,7 @@ import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
 } from './passi.js';
-import { leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
+import { contaVoci, leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
 
 const e = scappaHtml;
 export const SECONDI_ANNULLA_INVIO = 5;
@@ -84,15 +84,16 @@ export const TESTI_INVIO = {
   // Prima di mandarlo (Designer, 22/12/2026, 22:03 e 22:05): il titolo è «Da guardare · N», con una voce sola sta su
   // una riga con la voce; si vedono le prime tre, le altre si aprono sul posto.
   daGuardare: 'Da guardare',
-  // Con una sola nascosta «Un'altra ›» (come «Un altro SAL» nella Home): da confermare col Designer.
+  // Con una sola nascosta «Un'altra ›» (come «Un altro SAL» nella Home).
   altre: n => (n === 1 ? 'Un\'altra ›' : `Altre ${n} ›`),
-  // Frase nuova, da confermare col Designer: la scheda del SAL emesso non è riuscita a leggere il conteggio.
-  nonLetto: 'Non leggo cosa c\'è da guardare: apri il conteggio prima di inviare.',
+  // La scheda del SAL emesso non è riuscita a leggere il conteggio.
+  nonLetto: 'Non leggo cosa c\'è da guardare prima di inviare.',
 };
 const VOCI_A_VISTA = 3;
 const conMaiuscola = t => t.charAt(0).toUpperCase() + t.slice(1);
 const segno = '<span class="sal-avviso-segno" aria-hidden="true">▲</span>';
-const avvisoSemplice = (id, frase) => `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio" role="status" id="${id}"><span>${segno} ${e(frase)}</span></div>`;
+// Il ▲ sta fuori dallo span del testo: le righe che vanno a capo restano allineate, come in «Da guardare».
+const avvisoSemplice = (id, frase) => `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio" role="status" id="${id}">${segno}<span>${e(frase)}</span></div>`;
 
 // Il conteggio non si è letto: la frase, poi il caso preciso (il codice tecnico va nel `title`, `core/tecnico.js`) e
 // «Riprova», salvo quando il caso dice di avvisare qualcuno.
@@ -106,13 +107,15 @@ function htmlNonLetto(perche) {
 // «Da guardare»: le voci del giro, sopra il pulsante. Non lo spegne: dice cosa controllare.
 function htmlDaGuardare(voci, aperte) {
   if (!voci.length) return '';
-  const una = voci.length === 1;
+  // I numeri a video contano anche le voci che il giro riassume in «e altre N voci» (sempre in fondo).
+  const totale = contaVoci(voci);
+  const una = totale === 1;
   const nascoste = aperte ? 0 : Math.max(0, voci.length - VOCI_A_VISTA);
   const corpo = una
     ? `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)}:</b> <span class="sal-dg-voce">${e(voci[0])}</span></p>`
-    : `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)} · ${voci.length}</b></p>
+    : `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)} · ${totale}</b></p>
       <ul class="sal-dg-voci" tabindex="-1">${voci.map((v, i) => `<li class="sal-dg-voce"${nascoste && i >= VOCI_A_VISTA ? ' hidden' : ''}>${e(conMaiuscola(v))}</li>`).join('')}</ul>
-      ${nascoste ? `<button type="button" class="sal-dg-altre" id="sal-dg-altre">${e(TESTI_INVIO.altre(nascoste))}</button>` : ''}`;
+      ${nascoste ? `<button type="button" class="sal-dg-altre" id="sal-dg-altre">${e(TESTI_INVIO.altre(totale - VOCI_A_VISTA))}</button>` : ''}`;
   return `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio sal-da-guardare" role="status" id="sal-da-guardare">${segno}<div class="sal-dg-corpo">${corpo}</div></div>`;
 }
 // I casi della funzione che hanno una frase loro (servizio.js); gli altri
