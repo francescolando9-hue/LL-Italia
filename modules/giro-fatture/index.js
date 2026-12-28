@@ -97,6 +97,8 @@ export const TESTI = {
   nonAutorizzare: 'Non autorizzare',
   rinvia: 'Rinvia',
   inRegistrazione: 'In registrazione: il giro la scrive al prossimo passaggio.',
+  // Codifica già data (`bloccata`): la frase parla della decisione, non della fattura (Designer, 23/12/2026).
+  decisioneInRegistrazione: 'Decisione in registrazione: il giro la scrive al prossimo passaggio.',
   registrata: 'Registrata dal giro.',
   ripeti: 'Ripeti la scelta.',
   // La codifica rifiutata porta via l'autorizzazione data sopra. Testo da far vedere al Designer prima del rilascio.
@@ -119,6 +121,8 @@ export const TESTI = {
   nessunDubbio: 'Nessun dubbio: la proposta del giro è completa.',
   // Una frase sola, in alto, secondo lo stato vero della codifica (Designer, 21/12/2026 20:59).
   solaLettura: 'Codifica già data: qui scegli solo se autorizzarla.',
+  // Codifica già data, non in Matrix e già autorizzata: niente da scegliere (Designer, 23/12/2026).
+  solaLetturaAutorizzata: 'Codifica già data.',
   solaLetturaMatrix: 'Già registrata in Matrix: qui scegli solo se autorizzarla.',
   solaLetturaMatrixAutorizzata: 'Già registrata in Matrix.',
   letturaIncompleta: 'La codifica non è ancora arrivata dal giro: puoi solo non autorizzare o rinviare.',
@@ -1080,7 +1084,7 @@ function vistaScheda() {
       <td class="gf-num">${e(euro(r.importo))}</td>
     </tr>${st.modo === 'riga' && conMenu ? `<tr class="gf-riga-codifica"><td colspan="3">${controlliCodifica(r.numeroLinea, st.bozza[r.numeroLinea], !aperto)}</td></tr>` : ''}`).join('');
   const intestaRighe = st.modo === 'riga' && conMenu ? `<tr class="gf-intesta-codifica"><th colspan="3">${intestazioneCodifica()}</th></tr>` : '';
-  const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(TESTI.inRegistrazione)}</p>`
+  const stato = f.registrazione === 'in-registrazione' ? `<p class="gf-nota-stato" data-registrazione="in">${e(f.bloccata ? TESTI.decisioneInRegistrazione : TESTI.inRegistrazione)}</p>`
     : f.registrazione === 'rifiutata' ? `<p class="avviso avviso-attenzione gf-nota-stato" data-registrazione="rifiutata">Non registrata dal giro: ${e(String(f.motivoRifiuto || '').replace(/[.\s]+$/, ''))}. ${e(f.decaduta ? TESTI.decaduta : TESTI.ripeti)}</p>`
       : f.registrazione === 'registrata' ? `<p class="gf-nota-stato tenue" data-registrazione="si">${e(TESTI.registrata)}</p>` : '';
   const giaPagataFrase = (g => (g ? `<p class="gf-gia-pagata-frase${g.avviso ? ' avviso avviso-attenzione' : ''}" data-gia-pagata="${e(g.chiave)}">${e(g.testo)}</p>` : ''))(fraseGiaPagata(f));
@@ -1106,7 +1110,7 @@ function vistaScheda() {
   const storia = s.storia.length ? `<details class="gf-storia"><summary>Storia · ${s.storia.length}</summary><ul>${s.storia.map(x => `<li>${e(oraIt(x.quando))} · ${e(x.persona)} · ${x.tipo === 'Codifica'
     ? `codifica ${x.numeroLinea ? `riga ${x.numeroLinea}` : 'di tutta la fattura'}: ${e(x.commessa)} ${e(x.fase)} ${e(x.attivita)} ${e(x.lavorazione)} (${e(x.origine)})`
     : `${e(x.decisione)}${x.motivo ? `: ${e(x.motivo)}` : ''}${x.nota ? `: ${e(x.nota)}` : ''}`} · <span data-recepimento="${e(x.recepimento)}">${e({ Nuova: 'in registrazione', Registrata: 'registrata', Rifiutata: `non registrata: ${x.motivoRifiuto}` }[x.recepimento] || x.recepimento)}</span>${x.giroPrima ? ' · <span class="gf-giro-prima">giro di prima</span>' : ''}</li>`).join('')}</ul></details>` : '';
-  const lettura = f.codificaVisibile ? (f.registrataMatrix ? (f.decisione === 'Autorizzata' || f.decisione === 'AutorizzataAutomatica' ? TESTI.solaLetturaMatrixAutorizzata : TESTI.solaLetturaMatrix) : TESTI.solaLettura) : TESTI.letturaIncompleta;
+  const lettura = f.codificaVisibile ? (f.registrataMatrix ? (f.decisione === 'Autorizzata' || f.decisione === 'AutorizzataAutomatica' ? TESTI.solaLetturaMatrixAutorizzata : TESTI.solaLetturaMatrix) : (f.decisione === 'Autorizzata' || f.decisione === 'AutorizzataAutomatica' ? TESTI.solaLetturaAutorizzata : TESTI.solaLettura)) : TESTI.letturaIncompleta;
   const consuntivo = soloLettura && data.length > 0 && data.every(c => c.fonte === 'StoriaConsuntivo');
   return `<article class="gf-fattura" data-chiave="${e(f.chiave)}" data-stato="${e(f.stato)}">
     <header class="gf-testa-fattura">

@@ -219,6 +219,27 @@ module.exports = {
       }
     });
 
+    // J e K — due testi del Designer (ritorno delle 14:42 del 23/12/2026, §2; consegna del 28/12/2026).
+    // PREVISIONE sul codice di 458ba35 (le frasi si leggono ancora come prima): J e K ROSSI su 458ba35, verdi dopo.
+    //   J  codifica già data (Blocco PreautorizzateBCD), non in Matrix: già autorizzata → «Codifica già data.»; non ancora autorizzata → resta «Codifica già data: qui scegli solo se autorizzarla.» (la seconda resta VERDE);
+    //   K  codifica già data e autorizzata da una persona, decisione non ancora registrata: la nota dice «Decisione in registrazione: il giro la scrive al prossimo passaggio.»;
+    //      non bloccata (la 126, scena 7) resta «In registrazione: …» (VERDE, controllata dal 126).
+    await prova('J, K Codifica già data, non in Matrix: «Codifica già data.» se autorizzata; nota «Decisione in registrazione: …»', prima => {
+      const r = [trova(prima, 'Da autorizzare', 0), trova(prima, 'Da autorizzare', 1)].filter(Boolean);
+      return r.map((x, i) => ({ ...x, forma: { RegistrataMatrix: false, Blocco: 'PreautorizzateBCD' }, ...(i === 0 ? { evento: { Decisione: 'Autorizzata' } } : {}) }));
+    }, async ({ p, scelte, premi }) => {
+      registro.controlla('ci sono i due casi (autorizzata da una persona, non ancora decisa)', scelte.length === 2, String(scelte.length));
+      const attese = ['Codifica già data.', 'Codifica già data: qui scegli solo se autorizzarla.'];
+      for (const [i, s] of scelte.entries()) {
+        await apri(p, s.chiave, premi);
+        const frase = await p.$eval('#gf-sola-lettura', x => x.innerText.trim()).catch(() => null);
+        registro.controlla(`J caso ${i + 1}: «${attese[i]}»`, frase === attese[i], String(frase));
+      }
+      await apri(p, scelte[0].chiave, premi);
+      const nota = await p.$eval('.gf-nota-stato[data-registrazione="in"]', x => x.innerText.trim()).catch(() => null);
+      registro.controlla('K la nota di registrazione dice «Decisione in registrazione: il giro la scrive al prossimo passaggio.»', nota === 'Decisione in registrazione: il giro la scrive al prossimo passaggio.', String(nota));
+    });
+
     registro.titolo('H Da pagare per società: una pagata esce dal totale');
     {
       const base = [{ stato: 'autorizzata', societa: 'S1', totale: 100 }, { stato: 'autorizzata', societa: 'S1', totale: 40, pagata: true }, { stato: 'da-autorizzare', societa: 'S1', totale: 7 }];
