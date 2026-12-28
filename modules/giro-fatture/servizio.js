@@ -27,6 +27,8 @@ const DA_ACCESSO = [
 // funzione può dare (si legge funzioni/src/giro-fatture.js) abbia la sua.
 export const FRASI = {
   ...Object.fromEntries(DA_ACCESSO.map(c => [c, FRASI_ACCESSO[c]])),
+  // Quasi sempre è una pagina rimasta aperta da prima di un aggiornamento.
+  payload_incompleto: 'La scelta non è stata registrata: ricarica la pagina e ripeti. Se si ripete, avvisa Francesco.',
   chiave_funzione_rifiutata: 'Il giro delle fatture non è configurato bene: avvisa Francesco.',
   funzione_assente: 'Il giro delle fatture non è ancora attivo: avvisa Francesco.',
   errore_identita: 'Il servizio non riconosce i dispositivi: avvisa Francesco.',
@@ -37,7 +39,16 @@ export const FRASI = {
   non_autorizza: 'Autorizzare lo può fare solo chi supervisiona il giro.',
   fattura_non_trovata: 'Questa fattura non è nel giro: ricarica l\'elenco.',
   giro_chiuso: 'Il giro è chiuso: la scelta non è stata registrata.',
-  codifica_incompleta: 'Prima di autorizzare, codifica tutte le righe.',
+  codifica_incompleta: 'La codifica non è completa: serve su tutte le righe, prima di autorizzare.',
+  // Dalla 0.73.0 (Francesco, 22/12/2026): due conferme separate; ciò che è già codificato non si ricodifica.
+  due_conferme: 'Codifica e autorizzazione si confermano una per volta: ricarica la pagina.',
+  codifica_bloccata: 'Questa fattura è già codificata: da qui si può solo autorizzare.',
+  codifica_non_visibile: 'La codifica di questa fattura non è ancora arrivata dal giro: per ora non si autorizza.',
+  codifica_rifiutata: 'Il giro ha rifiutato la codifica di questa fattura: codificala di nuovo, poi autorizza.',
+  gia_decisa: 'Questa fattura è già autorizzata: la seconda autorizzazione non è stata scritta.',
+  codifica_autorizzata: 'Correzione non salvata: la fattura è già autorizzata. Prima va rinviata o non autorizzata.',
+  decisione_cambiata: 'Intanto la decisione su questa fattura è cambiata: guardala prima di sceglierne un\'altra.',
+  codifica_cambiata: 'La codifica di questa fattura è cambiata: guardala e ripeti la scelta.',
   // Designer, 18/12/2026 16:17: la frase dice il campo che il servizio ha rifiutato. Sulla terna (52007 e il
   // controllo della funzione) quella con fase, attività e lavorazione; sulla fase (UFF, fase generale su un
   // cantiere, Acquisto terreno, Extra e Marketing: 52008, 52009, 52010) quella sulla fase. La terza,

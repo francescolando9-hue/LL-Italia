@@ -89,12 +89,14 @@ export function quando(iso, adesso = new Date()) {
 }
 
 // La cadenza in parole: «ogni giorno alle 07:30», «ogni giorno», «ogni ora»,
-// «ogni 5 minuti», «ogni settimana».
+// «ogni 5 minuti», «ogni settimana». Sopra le 24 ore, tranne la settimana, testo vuoto: «ogni 8760 ore» non dice niente a
+// chi legge. «Non è partito» si calcola lo stesso sull'intervallo vero (nonEPartito).
 export function ogniQuanto(ore, orario = '') {
   const alle = /^\d{1,2}:\d{2}$/.test(String(orario || '')) ? ` alle ${String(orario).padStart(5, '0')}` : '';
   if (ore < 1) { const m = Math.round(ore * 60); return m === 1 ? 'ogni minuto' : `ogni ${m} minuti`; }
   if (ore === 24) return `ogni giorno${alle}`;
   if (ore === 168) return `ogni settimana${alle}`;
+  if (ore > 24) return '';
   if (ore === 1) return 'ogni ora';
   return `ogni ${String(Math.round(ore * 10) / 10).replace('.', ',')} ore`;
 }

@@ -130,19 +130,25 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 .mg-tabella-scorre { overflow-x: auto; }
 .mg-tabella { border-collapse: collapse; width: 100%; font-size: 17px; }
 .mg-tabella th {
-  height: 56px; text-align: left; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px;
+  height: 56px; text-align: center; font-size: 15px; font-weight: 600; color: var(--app-testo-2); padding: 0 12px;
   border-bottom: 1px solid var(--app-bordo-scheda); white-space: nowrap; background: var(--app-scheda);
 }
 .mg-tabella th.mg-attiva { color: var(--app-testo); background: var(--app-tenue); }
-.mg-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; }
+.mg-tabella td { padding: 12px; border-bottom: 1px solid var(--app-divisorio); vertical-align: middle; text-align: center; }
 .mg-tabella tbody tr:last-child td { border-bottom: 0; }
-.mg-num { text-align: right; }
-.mg-tabella th.mg-num .mg-ordina { justify-content: flex-end; }
+.mg-num { text-align: center; }
+.mg-tabella th.mg-num .mg-ordina { justify-content: center; }
+/* Tabella Centrata Rule (0.79.0; Francesco Lando, 19/12/2026: «i dati dei record devono stare centrati come la scritta della colonna»; master DESIGN.md): intestazione e dati centrati nella colonna; la riga aperta di una bolla (elenco degli articoli) non è una colonna e resta a sinistra. */
+.mg-tabella tr.mg-tr-dentro > td { text-align: left; }
 .mg-ordina {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; margin: 0; border: 0; background: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 0; margin: 0; border: 0; background: none;
   font: inherit; font-weight: 600; color: inherit; cursor: pointer;
 }
 .mg-freccia { font-weight: 400; color: var(--app-testo-2); }
+/* 0.79.0: la scritta dell'intestazione sta al centro della colonna, non il gruppo scritta + freccia: la freccia ha una larghezza fissa e a sinistra c'è uno spazio uguale. */
+.mg-freccia, .mg-ordina::before { display: inline-block; flex: none; width: 1.2em; text-align: center; }
+.mg-ordina::before { content: ""; }
+.mg-ordina:not(:has(.mg-freccia))::before { display: none; }
 th.mg-attiva .mg-freccia { color: var(--app-testo); }
 
 /* La scritta dell'Arrivato (Designer, 09/12/2026): una riga, 15 px, testo secondario */

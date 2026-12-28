@@ -211,7 +211,13 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         const s = getComputedStyle(e);
         return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth);
       };
-      max = Math.max(max, r.getBoundingClientRect().width + pad(dentro) + (dentro === x ? 0 : pad(x)));
+      // Il segno d'ordine di sinistra (0.79.0, Tabella Centrata Rule) è uno ::before: l'intervallo del testo non lo conta, la colonna sì.
+      let spazio = 0;
+      if (dentro !== x) {
+        const prima = getComputedStyle(dentro, '::before');
+        if (prima.display !== 'none' && prima.content !== 'none') spazio = (parseFloat(prima.width) || 0) + (parseFloat(getComputedStyle(dentro).columnGap) || 0);
+      }
+      max = Math.max(max, r.getBoundingClientRect().width + spazio + pad(dentro) + (dentro === x ? 0 : pad(x)));
     }
     return Math.ceil(max);
   };

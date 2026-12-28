@@ -107,7 +107,7 @@ const nRiga = r => (r.aggiunta ? '+' : r.divisaDa ? `${r.n}.${r.parte}` : String
 function cellaTesto(r, campo, valore, attiva, etichetta, lista = '') {
   if (!attiva) return `<span>${e(valore || '—')}</span>`;
   const sp = TESTI_CORREZIONI.segnaposto[campo] || '';
-  return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" placeholder="${e(sp)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
+  return `<input class="sal-cella" type="text" data-chiave="${idRiga(r)}" data-campo="${campo}" value="${e(valore || '')}" title="${e(valore || '')}" placeholder="${e(sp)}" aria-label="${e(etichetta)} della riga ${e(nRiga(r))}"${lista ? ` list="${lista}"` : ''}>`;
 }
 // Scala, piano, alloggio (dalla 0.72.0): codici, a sinistra, nel carattere dei codici. «Tutti» del
 // giro si legge «Tutte» nella Scala, in colore secondario; scritto («Tutte» o «Tutti»), torna «Tutti». «N/D» del giro
@@ -246,6 +246,7 @@ export function collegaCorrezioni(corpo, dati, {
   if (tutte) unaVolta(tutte, () => valida(righeDaToccare(dati.righe, decisa)));
   corpo.querySelectorAll('input.sal-cella').forEach(inp => {
     const iniziale = inp.value;
+    inp.addEventListener('input', () => { inp.title = inp.value; });
     const invia = async () => {
       if (inp.value === iniziale || inp.dataset.invio) return;
       const k = inp.dataset.chiave;

@@ -11,7 +11,8 @@
 .gf-testa h1 { margin: 0; font-size: 22px; }
 .gf-info { font-size: 15px; }
 .gf-pulsanti { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.gf-pulsanti .btn { width: auto; }
+/* «Chiudi il giro» e «Giro straordinario» alti uguali, 56 (anche dove la barra abbassa i secondari a 54). */
+.gf-testa .gf-pulsanti .btn { width: auto; height: var(--tocco); min-height: var(--tocco); }
 /* I numeri sono un'equazione (Designer, n. 53): etichetta 15 app-testo-2, numero 17 semibold app-testo,
    «=» e «+» 17 app-testo-2 con 8 px per lato; dopo il filo di 1 px i numeri che non entrano nella somma. */
 .gf-numeri { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; font-size: 15px; }
@@ -36,8 +37,17 @@
 .gf-filtro .gf-menu { width: auto; min-width: 120px; }
 .gf-richiesta { margin: 0; font-size: 15px; }
 .gf-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-weight: 600; }
-.gf-avviso > span { flex: 1 1 auto; }
+/* I pulsanti stanno accanto al testo, che va a capo lui; sotto solo dove lo spazio è stretto (Designer, 23/12/2026 10:23). */
+.gf-avviso > span { flex: 1 1 320px; min-width: 0; }
 .gf-avviso .btn { width: auto; }
+/* Il riquadro di un invio del blocco: titolo, una riga per motivo, «×» in alto a destra (Designer, 23/12/2026 10:23). */
+.gf-avviso.gf-rimaste { position: relative; display: block; padding-right: 64px; font-weight: 400; }
+.gf-rimaste strong { display: block; font-weight: 600; }
+.gf-rimaste ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.gf-rimaste li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.gf-rimaste li > span { flex: 1 1 320px; min-width: 0; }
+.gf-avviso.gf-rimaste .btn { height: 44px; min-height: 44px; }
+.gf-avviso.gf-rimaste .gf-chiudi-avviso { position: absolute; top: 8px; right: 8px; }
 
 /* Tre colonne da PC: elenco, scheda, copia leggibile. Sul telefono una sotto l'altra. */
 .gf-colonne { display: grid; grid-template-columns: 1fr; gap: 12px; min-height: 0; flex: 1 1 auto; }
@@ -46,6 +56,11 @@
    fatture; l'elenco 296; la copia leggibile prende il resto, almeno 360 (n. 75). */
 @media (min-width: 1328px) {
   .gf-pc .gf-colonne { grid-template-columns: 296px 560px minmax(360px, 1fr); }
+}
+/* Fino a 1519 con l'elenco aperto non ci stanno e la fattura usciva a destra (Designer, 23/12/2026 10:23): scheda 508,
+   elenco da 230 a 296, copia almeno 286. */
+@media (min-width: 1328px) and (max-width: 1519.98px) {
+  .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 296px) 508px minmax(286px, 1fr); }
 }
 /* n. 75 (Designer, 21/12/2026 17:23, scelta b): sotto i 1.700 px, aperta una fattura, l'elenco diventa una striscia
    di 56 px; la scheda resta 560 e lo spazio va tutto alla fattura (a 1536 circa 614 px). Dai 1.700 in su non cambia. */
@@ -104,7 +119,14 @@
 .gf-codificata { color: var(--app-bordo-azione); }
 .gf-dafare { color: var(--app-testo-2); }
 .gf-reg { margin-right: 4px; }
-.gf-rif { margin-right: 6px; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
+.gf-rif { align-self: flex-start; padding: 1px 8px; border: 2px solid var(--app-attesa); border-radius: 999px; color: var(--app-testo); font-size: 15px; font-weight: 600; }
+/* «Pagata» e «Già pagata» (Designer, 23/12/2026 14:09): la spunta dello «Stato fatture» nel verde di app-ok; «Già pagata» è un'etichetta su una riga sua, come «Non registrata», col bordo app-ok. */
+.gf-spunta { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; color: var(--app-ok); }
+.gf-pagata { color: var(--app-ok); font-weight: 600; }
+.gf-gia-pagata { border-color: var(--app-ok); }
+/* Le etichette della riga («Non registrata», «Già pagata») stanno sulla stessa riga e vanno a capo da sole se non ci stanno (Designer, 23/12/2026). */
+.gf-etichette { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: flex-start; }
+.gf-gia-pagata-frase { margin: 8px 0; }
 /* «Autorizzate in automatico»: solo da vedere, testata chiusa all'ingresso. */
 summary.gf-gruppo-testa { cursor: pointer; list-style: none; flex-wrap: nowrap; }
 summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
@@ -151,11 +173,17 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-commessa::placeholder { text-transform: none; }
 .gf-codifica-tutta { margin: 0 0 12px; }
 .gf-righe { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
-.gf-righe th { text-align: left; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
-.gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; }
+.gf-righe th { text-align: center; font-weight: 600; color: var(--app-testo-2); border-bottom: 1px solid var(--app-divisorio); padding: 4px 6px; }
+.gf-righe td { padding: 6px; border-bottom: 1px solid var(--app-divisorio); vertical-align: top; text-align: center; }
 .gf-riga-codifica td { padding-top: 0; }
 .gf-righe tr:has(+ .gf-riga-codifica) td { border-bottom: 0; }
 .gf-num { text-align: right; white-space: nowrap; }
+/* Tabella Centrata Rule (23/12/2026): intestazione e dati centrati in ogni colonna, numeri compresi; i numeri fuori dalle tabelle (elenchi) non cambiano. La riga dei menù della codifica è un modulo: resta a sinistra. */
+.gf-righe .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
+.gf-righe td.gf-desc, .gf-righe tr:not(.gf-intesta-codifica) > th:first-child { padding-left: 22px; padding-right: 22px; }
+.gf-righe td.gf-desc { position: relative; }
+.gf-righe td.gf-desc .gf-pallino { position: absolute; left: 6px; top: 11px; margin: 0; }
+.gf-righe .gf-riga-codifica td, .gf-righe .gf-intesta-codifica th { text-align: left; }
 .gf-desc { overflow-wrap: anywhere; }
 .gf-motivo { display: block; font-size: 13px; }
 .gf-pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
@@ -202,7 +230,8 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 }
 .gf-pannello-barra .btn { width: auto; }
 .gf-riepilogo { border-collapse: collapse; margin: 0 0 10px; font-size: 15px; }
-.gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: left; }
+.gf-riepilogo th, .gf-riepilogo td { padding: 4px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: center; }
+.gf-riepilogo .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Da pagare */
 .dp-societa { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -213,10 +242,10 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .dp-tessera strong { font-size: 19px; }
 .dp-scelta { background: var(--app-tenue); border-color: var(--app-bordo-azione); }
 .dp-elenco { width: 100%; border-collapse: collapse; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; font-size: 15px; }
-.dp-elenco th { text-align: left; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
-.dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
-.dp-elenco .btn { width: auto; min-height: 32px; padding: 0 12px; }
-.dp-elenco .gf-num { text-align: right; }
+.dp-elenco th { text-align: center; color: var(--app-testo-2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); }
+.dp-elenco td { padding: 8px 10px; border-bottom: 1px solid var(--app-divisorio); text-align: center; }
+.dp-elenco .btn { display: inline-flex; width: auto; min-height: 32px; padding: 0 12px; }
+.dp-elenco .gf-num { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Al telefono (Designer, 18/12/2026): il giro è un riepilogo, «Da pagare» una scheda per fattura. */
 .gf-telefono { display: flex; flex-direction: column; gap: 12px; }
@@ -261,3 +290,24 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
 .gf-nessun-dubbio { margin: 0 0 12px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
+
+/* 0.73.0 (22/12/2026): le due parti dell'elenco, la codifica in breve sotto ogni fattura e nel blocco, la
+   codifica già data come testo. */
+.gf-parte-elenco + .gf-parte-elenco { border-top: 2px solid var(--app-bordo-scheda); }
+.gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
+.gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+.gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
+.gf-codifiche-date { list-style: none; margin: 0 0 8px; padding: 0; }
+.gf-codifiche-date li { font-size: 15px; line-height: 22px; }
+.gf-codifiche-date .gf-righe-codifica { color: var(--app-testo-2); white-space: nowrap; }
+.gf-codifica-data dt { font-size: 15px; color: var(--app-testo-2); }
+.gf-codifica-data dd { margin: 0; font-weight: 600; }
+.gf-codifica-data .gf-vuoto-testo { font-weight: 400; color: var(--app-testo-2); }
+.gf-codifica-riga { display: block; font-size: 15px; font-weight: 600; }
+.gf-commessa-sbagliata { margin: 0 0 12px; font-size: 15px; }
+.gf-gruppo li label .gf-voce-blocco { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 0; }
+.gf-voce-fattura { font-weight: 600; }
+.gf-voce-codifica, .gf-voce-colori { color: var(--app-testo-2); }
+.gf-voce-dubbio { color: var(--app-testo); }
+.gf-gruppo li + li { border-top: 1px solid var(--app-divisorio); }
+.gf-gruppo li .gf-num { flex: none; }

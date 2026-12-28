@@ -114,8 +114,9 @@ async function main() {
   const s0 = stato0.righe[0];
   segna('P1 giro di prova: aperto, fatture, righe, coda', '1 1 2 1', `${s0.Aperto} ${s0.F} ${s0.R} ${s0.Q}`);
 
-  // 3. L'archivio vero, come l'identità delle funzioni.
+  // 3. L'archivio vero, come l'identità delle funzioni. `scrivi` dà le scritte, o l'errore della fattura rifiutata.
   const arc = creaArchivioGiroFatture({ interroga: come(UTENTE_APP) });
+  const scrivi = async (eventi) => { const r = await arc.scriviDecisioni(eventi); if (r.errori.length) throw r.errori[0].errore; return r.scritte; };
   const sc = await arc.scelte();
   segna('P2 scelte: commesse', 17, sc.commesse.length);
   segna('P2 scelte: SNZ2.1 SNZ3 UFF si, SNZ no', 'true true true false', ['SNZ2.1', 'SNZ3', 'UFF', 'SNZ'].map(c => sc.commesse.includes(c)).join(' '));
@@ -129,16 +130,16 @@ async function main() {
   const comune = { IdGiro: idGiro, Chiave: CHIAVE, Persona: 'Persona di prova', IdPersona: 'prova-app', Dispositivo: 'collaudo' };
   const cod1 = { ...comune, IdEvento: ID.cod1, NumeroLinea: 1, Tipo: 'Codifica', Commessa: 'MAR', ...TERNA, Importo: '400.00', Origine: 'Confermata' };
   const cod2 = { ...comune, IdEvento: ID.cod2, NumeroLinea: 2, Tipo: 'Codifica', Commessa: 'MAR', ...TERNA, Importo: '100.00', Origine: 'Scritta' };
-  segna('P4 due codifiche: scritte', prima(ID.cod1) + prima(ID.cod2), await arc.scriviDecisioni([cod1, cod2]));
-  segna('P5 le stesse di nuovo: scritte', 0, await arc.scriviDecisioni([cod1, cod2]));
+  segna('P4 due codifiche: scritte', prima(ID.cod1) + prima(ID.cod2), await scrivi([cod1, cod2]));
+  segna('P5 le stesse di nuovo: scritte', 0, await scrivi([cod1, cod2]));
   const buona = { ...cod2, IdEvento: ID.buona };
   const snz = { ...cod2, IdEvento: ID.snz, Commessa: 'SNZ' };
-  segna('P6 blocco con SNZ: errore', 'errore 52006', await numeroErrore(() => arc.scriviDecisioni([buona, snz])));
+  segna('P6 blocco con SNZ: errore', 'errore 52006', await numeroErrore(() => scrivi([buona, snz])));
   const q2 = await arc.quadro({ idGiro });
   segna('P6 la buona dello stesso blocco non scritta', 0, q2.decisioni.filter(d => d.IdEvento === ID.buona).length);
-  segna('P7 lavorazione non in uso: errore', 'errore 52007', await numeroErrore(() => arc.scriviDecisioni([{ ...cod2, IdEvento: ID.nonInUso, Lavorazione: 'LAV00003' }])));
-  const aut = { ...comune, IdEvento: ID.aut, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata' };
-  segna('P8 autorizzazione: scritte', prima(ID.aut), await arc.scriviDecisioni([aut]));
+  segna('P7 lavorazione non in uso: errore', 'errore 52007', await numeroErrore(() => scrivi([{ ...cod2, IdEvento: ID.nonInUso, Lavorazione: 'LAV00003' }])));
+  const aut = { ...comune, IdEvento: ID.aut, NumeroLinea: 0, Tipo: 'Autorizzazione', Decisione: 'Autorizzata', CodificaVista: ID.cod2 };
+  segna('P8 autorizzazione: scritte', prima(ID.aut), await scrivi([aut]));
   const giaRichiesta = q1.richieste.some(r => r.IdRichiesta === ID.richiesta);
   segna('P9 richiesta GiroStraordinario: scritte', giaRichiesta ? 0 : 1,
     await arc.scriviRichiesta({ IdRichiesta: ID.richiesta, Tipo: 'GiroStraordinario', IdGiro: null, Persona: 'Persona di prova', IdPersona: 'prova-app' }));
@@ -146,8 +147,8 @@ async function main() {
   segna('P10 quadro: decisioni della fattura, richiesta presente', '3 true',
     `${q3.decisioni.filter(d => d.Chiave === CHIAVE && [ID.cod1, ID.cod2, ID.aut].includes(d.IdEvento)).length} ${q3.richieste.some(r => r.IdRichiesta === ID.richiesta)}`);
   segna('P11 IdPersona di 81 caratteri: errore', 'errore 2628',
-    await numeroErrore(() => arc.scriviDecisioni([{ ...aut, IdEvento: ID.lunga, Decisione: 'Rinviata', Nota: 'prova', IdPersona: 'x'.repeat(81) }])));
-  const dispScritte = await arc.scriviDecisioni([{ ...aut, IdEvento: ID.disp, Decisione: 'Rinviata', Nota: 'prova', Dispositivo: 'd'.repeat(200) }]);
+    await numeroErrore(() => scrivi([{ ...aut, IdEvento: ID.lunga, Decisione: 'Rinviata', Nota: 'prova', IdPersona: 'x'.repeat(81) }])));
+  const dispScritte = await scrivi([{ ...aut, IdEvento: ID.disp, Decisione: 'Rinviata', Nota: 'prova', Dispositivo: 'd'.repeat(200) }]);
   segna('P11 Dispositivo di 200 caratteri: scritto (1 | 0)', prima(ID.disp), dispScritte);
 
   const app = come(UTENTE_APP);

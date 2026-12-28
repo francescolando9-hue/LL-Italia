@@ -118,9 +118,9 @@
 .g-comandi-conferma { margin-top: 12px; }
 
 .g-tabellina { width: 100%; max-width: 72ch; border-collapse: collapse; font-size: 0.95rem; }
-.g-tabellina th { text-align: left; font-weight: 600; color: var(--app-testo-2); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--app-divisorio); }
-.g-tabellina td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--app-divisorio); }
-.g-tabellina .g-num { text-align: right; font-variant-numeric: tabular-nums; }
+.g-tabellina th { text-align: center; font-weight: 600; color: var(--app-testo-2); padding: 6px 8px; border-bottom: 1px solid var(--app-divisorio); }
+.g-tabellina td { text-align: center; padding: 8px; border-bottom: 1px solid var(--app-divisorio); }
+.g-tabellina .g-num { text-align: center; font-variant-numeric: tabular-nums; }
 .g-registro-riga { margin: 0; padding: 8px 0; border-top: 1px solid var(--app-divisorio); font-size: 0.95rem; }
 .g-registro-riga:first-child { border-top: 0; }
 
