@@ -1,6 +1,7 @@
 // Tavole della scelta per fornitore e scadenza nel Giro fatture, per il Designer (28/12/2026).
 //   ElencoSenzaFiltri, UnFornitore, FornitoreEScadenza, PannelloBloccoFiltrato, NessunRisultato, ChiusuraDelGiro,
-//   e PannelloBloccoSpunteTolte (riquadro aperto su tutte, poi si filtra)
+//   PannelloBloccoSpunteTolte (riquadro aperto su tutte, poi si filtra), ProprioIl (il giorno scelto e basta) e
+//   GiaScadute (solo la data con «entro il»: le scadute in testa all'elenco e contate)
 // a 1366 e 1536, in chiaro e in scuro, a viewport. Banco come il collaudo 137, DATI INVENTATI (scadenze-finte.js).
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
@@ -11,6 +12,7 @@ const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 const { FORNITORE, ENTRO, PRONTE_DENTRO, scriviScadenze, chiaviDi } = require('./scadenze-finte');
+// La nota di credito di Bianchi e le altre già scadute stanno nel caso tipo (scadenze-finte.js).
 
 const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
@@ -61,13 +63,21 @@ async function principale() {
           };
           await scatta('ElencoSenzaFiltri', ['Scade il']);
           await scrivi('#gf-f-fornitore', PARTE);
-          await scatta('UnFornitore', [FORNITORE, '9 di 55 fatture', 'Togli i filtri']);
+          await scatta('UnFornitore', [FORNITORE, '9 di 55 fatture', 'Togli i filtri', 'Scaduta il']);
           await scrivi('#gf-f-scadenza', ENTRO);
-          await scatta('FornitoreEScadenza', ['5 di 55 fatture', '2 senza scadenza restano fuori']);
+          await scatta('FornitoreEScadenza', ['6 di 55 fatture', '2 senza scadenza restano fuori', '2 già scadute', 'Scaduta il']);
+          await p.selectOption('#gf-f-modo', 'proprio');
+          await attesa(900);
+          await scatta('ProprioIl', ['3 di 55 fatture', '2 senza scadenza restano fuori']);
+          await p.selectOption('#gf-f-modo', 'entro');
+          await attesa(900);
+          await scrivi('#gf-f-fornitore', '');
+          await scatta('GiaScadute', ['già scadute', 'Scaduta il']);
+          await scrivi('#gf-f-fornitore', PARTE);
           await aiuto.riapriElenco(p);
           await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
           await p.waitForSelector('#gf-conferma-blocco');
-          await scatta('PannelloBloccoFiltrato', ['Autorizza 3 fatture', 'spuntate 3 di 3', 'Già pagata']);
+          await scatta('PannelloBloccoFiltrato', ['Autorizza 4 fatture', 'spuntate 4 di 4', 'Già pagata', 'Scaduta il', '2 già scadute']);
           await p.click('#gf-annulla-pannello');
           await p.click('#gf-togli-filtri');
           await attesa(900);

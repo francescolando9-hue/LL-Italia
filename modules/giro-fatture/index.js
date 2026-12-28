@@ -11,7 +11,8 @@
 //     decisa ma oggi non parte: nel giro in esercizio non c'è (28/12/2026);
 //   - l'ordine è quello di arrivo nella cartella degli scaricati.
 // Francesco, 28/12/2026 («vorrei gestire queste cose in app»): da PC l'elenco si sceglie per fornitore e per scadenza
-// («entro il»). I filtri valgono anche per la conferma in blocco: si conferma solo ciò che è a vista e spuntato.
+// («entro il» o «proprio il»). I filtri valgono anche per la conferma in blocco: si conferma solo ciò che è a vista e
+// spuntato. Le già scadute si dicono: «Scaduta il» sulla voce e, con «entro il», quante sono.
 // Dalla 0.73.0 (Francesco, 22/12/2026 20:5x e 21:00): il giro propone e lui conferma, a blocchi,
 // aprendo la singola solo se vuole. Due parti e due conferme separate:
 //   - «Da codificare»: la codifica che la contabilità non ha ancora, solo se completa;
@@ -342,7 +343,7 @@ const st = {
   modo: 'tutta',     // 'tutta' | 'riga'
   bozza: null,       // la codifica a video: { 0: {...} } oppure { n: {...} }
   filtro: 'da-fare', // 'da-fare' | 'tutte'
-  filtri: { fornitore: '', entro: '' }, // un pezzo del nome e «scadenza entro il» (AAAA-MM-GG)
+  filtri: { fornitore: '', giorno: '', modo: 'entro' }, // un pezzo del nome; il giorno (AAAA-MM-GG) e come si prende: 'entro' | 'proprio'
   bloccoGruppo: '',  // il gruppo (GRUPPI) del pannello di conferma in blocco
   accese: new Set(), // le fatture con la casella accesa in quel pannello: stanno qui, non nella pagina, che si ridisegna
   cadute: new Set(), // le spunte tolte da quel pannello perché la fattura è uscita dalla vista o è cambiata
@@ -806,25 +807,36 @@ export function gruppiDi(fatture, confronta = perNumero) {
 // Il nome senza badare a maiuscole, accenti, apostrofi e spazi doppi.
 const nomePiano = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/’/g, '\'').toLowerCase().replace(/\s+/g, ' ').trim();
 // La data a metà, con l'anno scritto una cifra per volta (0002, 0020…), non è ancora un filtro.
-const entroDi = v => (/^20\d\d-\d\d-\d\d$/.test(v || '') ? v : '');
-export const filtriAccesi = ({ fornitore = '', entro = '' } = {}) => Boolean(nomePiano(fornitore) || entroDi(entro));
-// Con «entro il» una fattura senza scadenza non passa: quante sono si dice (`senzaScadenzaFuori`).
-export function filtraFatture(fatture, { fornitore = '', entro = '' } = {}) {
+const giornoScelto = v => (/^20\d\d-\d\d-\d\d$/.test(v || '') ? v : '');
+export const filtriAccesi = ({ fornitore = '', giorno = '' } = {}) => Boolean(nomePiano(fornitore) || giornoScelto(giorno));
+// Col giorno scelto, «entro» tiene le scadenze fino a quel giorno compreso, «proprio» solo quelle di quel giorno. Una
+// fattura senza scadenza non passa: quante sono si dice (`senzaScadenzaFuori`).
+export function filtraFatture(fatture, { fornitore = '', giorno = '', modo = 'entro' } = {}) {
   const nome = nomePiano(fornitore);
-  const fino = entroDi(entro);
+  const scelto = giornoScelto(giorno);
   return fatture.filter(f => {
     if (nome && !nomePiano(f.fornitore).includes(nome)) return false;
-    const giorno = fino && giornoScadenza(f.scadenza);
-    return !fino || Boolean(giorno && giorno <= fino);
+    if (!scelto) return true;
+    const sua = giornoScadenza(f.scadenza);
+    return Boolean(sua) && (modo === 'proprio' ? sua === scelto : sua <= scelto);
   });
 }
-const senzaScadenzaFuori = fatture => (entroDi(st.filtri.entro)
+const senzaScadenzaFuori = fatture => (giornoScelto(st.filtri.giorno)
   ? filtraFatture(fatture, { fornitore: st.filtri.fornitore }).filter(f => !giornoScadenza(f.scadenza)).length : 0);
 const fraseSenzaScadenza = n => (n ? `${n} senza scadenza ${n === 1 ? 'resta' : 'restano'} fuori` : '');
+// Scaduta: scadenza prima di oggi, giorno di Roma. Quella che scade oggi non lo è.
+const oggi = () => giornoScadenza(new Date().toISOString());
+export const eScaduta = (f, adesso = oggi()) => { const sua = giornoScadenza(f.scadenza); return Boolean(sua) && sua < adesso; };
+// Con «entro il» passano anche le scadute da tempo (note di credito comprese): quante sono, fra quelle a vista, si dice.
+const fraseScadute = fatture => {
+  if (!giornoScelto(st.filtri.giorno) || st.filtri.modo !== 'entro') return '';
+  const n = fatture.filter(f => eScaduta(f)).length;
+  return n ? `${n} già ${n === 1 ? 'scaduta' : 'scadute'}` : '';
+};
 const passaIFiltri = f => filtraFatture([f], st.filtri).length === 1;
 // Col filtro della scadenza acceso l'ordine dentro i gruppi è per scadenza.
-const inOrdine = () => (entroDi(st.filtri.entro) ? perScadenza : perNumero);
-const testoScadenza = f => (giornoScadenza(f.scadenza) ? `Scade il ${giornoIt(giornoScadenza(f.scadenza))}` : TESTI.senzaScadenza);
+const inOrdine = () => (giornoScelto(st.filtri.giorno) ? perScadenza : perNumero);
+const testoScadenza = f => (giornoScadenza(f.scadenza) ? `${eScaduta(f) ? 'Scaduta' : 'Scade'} il ${giornoIt(giornoScadenza(f.scadenza))}` : TESTI.senzaScadenza);
 
 const tuttiInOrdine = () => gruppiDi((st.dati && st.dati.fatture) || [], inOrdine()).flatMap(g => g.fatture);
 // Decisa intanto da un altro: resta nell'elenco finché c'è il suo avviso, che dice di guardarla.
@@ -1261,14 +1273,15 @@ const acceseInBlocco = () => candidateBlocco().filter(f => st.accese.has(f.chiav
 // Numero e totale delle spuntate, su quante sono a vista.
 const contoBlocco = (accese, quante) => `spuntate ${accese.length} di ${quante} · ${euro(accese.reduce((n, f) => n + (Number(f.totale) || 0), 0))}`;
 const fraseCadute = n => (!n ? '' : n === 1 ? '1 spunta tolta: la fattura era uscita dalla vista o è cambiata.' : `${n} spunte tolte: le fatture erano uscite dalla vista o sono cambiate.`);
-// Sopra le caselle, a filtri accesi: quali sono e quante del gruppo restano fuori perché senza scadenza.
+// Sopra le caselle, a filtri accesi: quali sono, quante del gruppo restano fuori perché senza scadenza e, con «entro il»,
+// quante di quelle a vista sono già scadute.
 function fraseFiltroBlocco() {
   if (!filtriAccesi(st.filtri)) return '';
   const nome = st.filtri.fornitore.trim();
-  const fino = entroDi(st.filtri.entro);
-  const quali = [nome ? `fornitore «${nome}»` : '', fino ? `scadenza entro il ${giornoIt(fino)}` : ''].filter(Boolean).join(', ');
-  const senza = fraseSenzaScadenza(senzaScadenzaFuori(delGruppo(st.bloccoGruppo)));
-  return `Solo ${quali}.${senza ? ` ${senza}.` : ''}`;
+  const giorno = giornoScelto(st.filtri.giorno);
+  const quali = [nome ? `fornitore «${nome}»` : '', giorno ? `scadenza ${st.filtri.modo === 'proprio' ? 'proprio' : 'entro'} il ${giornoIt(giorno)}` : ''].filter(Boolean).join(', ');
+  const altre = [fraseSenzaScadenza(senzaScadenzaFuori(delGruppo(st.bloccoGruppo))), fraseScadute(candidateBlocco())].filter(Boolean);
+  return `Solo ${quali}.${altre.map(x => ` ${x}.`).join('')}`;
 }
 function contaScelte() {
   const g = GRUPPI[st.bloccoGruppo];
@@ -1592,7 +1605,10 @@ function apri(chiave, chiudi = true) {
 function vistaCampiFiltro() {
   return `<div class="gf-filtri" role="search" aria-label="Scegli le fatture" hidden>
       <label class="gf-filtro-campo">Fornitore <input type="search" id="gf-f-fornitore" class="gf-campo-testo" autocomplete="off" spellcheck="false" placeholder="un pezzo del nome" value="${e(st.filtri.fornitore)}"></label>
-      <label class="gf-filtro-campo">Scadenza entro il <input type="date" id="gf-f-scadenza" class="gf-campo-testo" max="2099-12-31" value="${e(st.filtri.entro)}"></label>
+      <span class="gf-filtro-campo"><select id="gf-f-modo" class="gf-menu" aria-label="Scadenza: entro il giorno o proprio quel giorno">
+        <option value="entro"${st.filtri.modo === 'entro' ? ' selected' : ''}>entro il</option>
+        <option value="proprio"${st.filtri.modo === 'proprio' ? ' selected' : ''}>proprio il</option>
+      </select><input type="date" id="gf-f-scadenza" class="gf-campo-testo" aria-label="Giorno della scadenza" max="2099-12-31" value="${e(st.filtri.giorno)}"></span>
       <span class="gf-filtri-stato" role="status"></span>
       <label class="gf-filtro">Mostra <select id="gf-filtro" class="gf-menu">
         <option value="da-fare"${st.filtro === 'da-fare' ? ' selected' : ''}>da fare</option>
@@ -1611,8 +1627,9 @@ function disegnaFiltri() {
   let dentro = incompleta ? `<span>${e(TESTI.dataIncompleta)}</span>` : '';
   if (filtriAccesi(st.filtri)) {
     const tutte = primaDeiFiltri();
-    const senza = fraseSenzaScadenza(senzaScadenzaFuori(tutte));
-    dentro += `<strong>${elencoVisibile().length} di ${tutte.length} ${tutte.length === 1 ? 'fattura' : 'fatture'}</strong>${senza ? `<span>${e(senza)}</span>` : ''}`;
+    const vista = elencoVisibile();
+    const altre = [fraseSenzaScadenza(senzaScadenzaFuori(tutte)), fraseScadute(vista)].filter(Boolean);
+    dentro += `<strong>${vista.length} di ${tutte.length} ${tutte.length === 1 ? 'fattura' : 'fatture'}</strong>${altre.map(x => `<span>${e(x)}</span>`).join('')}`;
   }
   if (dentro) dentro += `<button type="button" class="btn btn-secondario btn-piccolo" id="gf-togli-filtri">${e(TESTI.togliFiltri)}</button>`;
   const stato = riga.querySelector('.gf-filtri-stato');
@@ -1765,9 +1782,10 @@ function legaEventi(el) {
       case 'gf-straordinario': st.pannello = 'straordinario'; disegna(); break;
       case 'gf-conferma-blocco': confermaBlocco(); break;
       case 'gf-togli-filtri':
-        st.filtri = { fornitore: '', entro: '' };
+        st.filtri = { fornitore: '', giorno: '', modo: 'entro' };
         el.querySelector('#gf-f-fornitore').value = '';
         el.querySelector('#gf-f-scadenza').value = '';
+        el.querySelector('#gf-f-modo').value = 'entro';
         filtriCambiati();
         break;
       case 'gf-conferma-chiudi': richiedi('ChiudiGiro'); break;
@@ -1776,7 +1794,7 @@ function legaEventi(el) {
     }
   });
   el.addEventListener('input', ev => {
-    const campoFiltro = { 'gf-f-fornitore': 'fornitore', 'gf-f-scadenza': 'entro' }[ev.target.id];
+    const campoFiltro = { 'gf-f-fornitore': 'fornitore', 'gf-f-scadenza': 'giorno' }[ev.target.id];
     if (!campoFiltro) return;
     st.filtri = { ...st.filtri, [campoFiltro]: ev.target.value };
     filtriCambiati();
@@ -1787,6 +1805,8 @@ function legaEventi(el) {
     const t = ev.target;
     // Il menù perde il fuoco come quando la testata si ridisegnava: se no le scelte da tastiera restano ferme.
     if (t.id === 'gf-filtro') { st.filtro = t.value; t.blur(); disegna(); return; }
+    // Cambiare «entro il» / «proprio il» è cambiare filtro: le spunte di ciò che esce cadono e si dice.
+    if (t.id === 'gf-f-modo') { st.filtri = { ...st.filtri, modo: t.value }; t.blur(); filtriCambiati(); return; }
     if (t.name === 'gf-modo') {
       if (t.value === st.modo || !st.scheda) return;
       const eraTutta = st.modo === 'tutta';
