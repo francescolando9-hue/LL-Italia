@@ -366,17 +366,27 @@ CREATE OR ALTER PROCEDURE fatture.ScriviDecisione
     @IdEvento nvarchar(max), @IdGiro int, @Chiave nvarchar(max), @NumeroLinea int, @Tipo nvarchar(max),
     @Commessa nvarchar(max) = NULL, @Fase nvarchar(max) = NULL, @Attivita nvarchar(max) = NULL, @Lavorazione nvarchar(max) = NULL,
     @Importo nvarchar(max) = NULL, @Origine nvarchar(max) = NULL, @Decisione nvarchar(max) = NULL, @Motivo nvarchar(max) = NULL,
-    @Nota nvarchar(max) = NULL, @Persona nvarchar(max), @IdPersona nvarchar(max), @Dispositivo nvarchar(max) = NULL
+    @Nota nvarchar(max) = NULL, @Persona nvarchar(max), @IdPersona nvarchar(max), @Dispositivo nvarchar(max) = NULL,
+    @CodificaVista nvarchar(max) = NULL
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @Id uniqueidentifier = TRY_CONVERT(uniqueidentifier, @IdEvento);
     DECLARE @Imp decimal(14,2) = TRY_CONVERT(decimal(14,2), @Importo);
     DECLARE @TipoCommessa nvarchar(20), @Frase nvarchar(2048);
+    DECLARE @Mia bit = 0, @Blocco int, @Risorsa nvarchar(255) = LEFT(@Chiave, 255), @QuandoVista datetime2(3);
     -- Testo vuoto = campo assente: un vincolo IS NOT NULL non ferma il testo vuoto.
     SET @Attivita = NULLIF(LTRIM(RTRIM(@Attivita)), N'');
     SET @Lavorazione = NULLIF(LTRIM(RTRIM(@Lavorazione)), N'');
     IF @Id IS NULL THROW 52001, N'ScriviDecisione: IdEvento non e'' un identificativo valido.', 1;
+    -- Una scrittura per volta sulla stessa fattura: chi arriva secondo aspetta fino a 1 secondo e legge cio' che ha scritto il primo.
+    -- Il blocco e' della transazione: quella di chi chiama, se c'e' (l'app), o una aperta qui. Senza Chiave si va al 52004.
+    IF @@TRANCOUNT = 0 BEGIN BEGIN TRANSACTION; SET @Mia = 1; END;
+    IF @Risorsa IS NOT NULL
+    BEGIN
+        EXEC @Blocco = sp_getapplock @Resource = @Risorsa, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 1000;
+        IF @Blocco < 0 THROW 52017, N'ScriviDecisione: la fattura e'' occupata da un''altra scrittura, si riprova.', 1;
+    END;
     -- Lo stesso evento rilanciato non fa una seconda riga: si restituisce la prima.
     IF NOT EXISTS (SELECT 1 FROM fatture.DecisioniApp WHERE IdEvento = @Id)
     BEGIN
@@ -387,6 +397,35 @@ BEGIN
             THROW 52004, N'ScriviDecisione: la fattura non e'' nella coda di questo giro.', 1;
         IF @NumeroLinea > 0 AND NOT EXISTS (SELECT 1 FROM fatture.RigheFatture WHERE Chiave = @Chiave AND NumeroLinea = @NumeroLinea)
             THROW 52005, N'ScriviDecisione: la fattura non ha questa riga.', 1;
+        -- Vale l'ultima decisione della persona non rifiutata dal giro delle Fatture; a parita' di ora vale Autorizzata, il caso prudente.
+        -- 52014 guarda questo giro di codifica e, degli altri, solo le Registrata (come l'app); 52015 solo questo giro.
+        IF @Tipo = N'Autorizzazione' AND @Decisione = N'Autorizzata'
+           AND N'Autorizzata' = (SELECT TOP 1 v.Decisione FROM fatture.VistaDecisioni v
+                                 WHERE v.Chiave = @Chiave AND v.Tipo = N'Autorizzazione' AND v.Recepimento <> N'Rifiutata'
+                                   AND (v.IdGiro = @IdGiro OR v.Recepimento = N'Registrata')
+                                 ORDER BY v.Quando DESC, CASE WHEN v.Decisione = N'Autorizzata' THEN 0 ELSE 1 END)
+            THROW 52014, N'ScriviDecisione: la fattura e'' gia'' autorizzata.', 1;
+        IF @Tipo = N'Codifica'
+           AND N'Autorizzata' = (SELECT TOP 1 v.Decisione FROM fatture.VistaDecisioni v
+                                 WHERE v.Chiave = @Chiave AND v.Tipo = N'Autorizzazione' AND v.Recepimento <> N'Rifiutata' AND v.IdGiro = @IdGiro
+                                 ORDER BY v.Quando DESC, CASE WHEN v.Decisione = N'Autorizzata' THEN 0 ELSE 1 END)
+            THROW 52015, N'ScriviDecisione: la fattura e'' gia'' autorizzata, la codifica non si cambia.', 1;
+        -- La codifica che aveva davanti chi autorizza. NULL = non mandata (app fino alla 0.73.0): nessun controllo. Vuota = veniva dal giro
+        -- delle Fatture. Si guardano le codifiche dell'app in questo giro, recepite o no. A parita' di ora si accetta: le righe di una
+        -- codifica divisa entrano insieme e l'identificativo non le ordina.
+        IF @Tipo = N'Autorizzazione' AND @Decisione = N'Autorizzata' AND @CodificaVista IS NOT NULL
+        BEGIN
+            IF @CodificaVista <> N''
+            BEGIN
+                SELECT @QuandoVista = Quando FROM fatture.DecisioniApp
+                WHERE IdEvento = TRY_CONVERT(uniqueidentifier, @CodificaVista) AND Chiave = @Chiave AND IdGiro = @IdGiro AND Tipo = N'Codifica';
+                IF @QuandoVista IS NULL
+                    THROW 52016, N'ScriviDecisione: la codifica e'' cambiata rispetto a quella vista.', 1;
+            END;
+            IF EXISTS (SELECT 1 FROM fatture.DecisioniApp
+                       WHERE Chiave = @Chiave AND IdGiro = @IdGiro AND Tipo = N'Codifica' AND (@QuandoVista IS NULL OR Quando > @QuandoVista))
+                THROW 52016, N'ScriviDecisione: la codifica e'' cambiata rispetto a quella vista.', 1;
+        END;
         IF @Tipo = N'Codifica'
         BEGIN
             IF NOT EXISTS (SELECT 1 FROM gruppo.Commesse WHERE Codice = @Commessa AND AltroNomeDi IS NULL)
@@ -441,6 +480,7 @@ BEGIN
         VALUES (@Id, @IdGiro, @Chiave, @NumeroLinea, @Tipo, @Commessa, @Fase, @Attivita, @Lavorazione, @Imp,
                 @Origine, @Decisione, @Motivo, @Nota, @Persona, @IdPersona, @Dispositivo);
     END;
+    IF @Mia = 1 COMMIT TRANSACTION;
     SELECT * FROM fatture.VistaDecisioni WHERE IdEvento = @Id;
 END;
 GO
