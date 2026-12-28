@@ -147,7 +147,7 @@ export function nostroSal(righe, commessa = '') {
     return `<tbody data-scala="${e(c.corpo)}">${piani}${delCorpo}</tbody>`;
   }).join('');
   return `<div class="sal-tabella-scorre"><table class="sal-tabella sal-nostro" id="sal-nostro">${testa}${blocchi}
-    <tfoot><tr class="sal-totale-riga sal-totale-sal"><td colspan="9">${T.totaleSal}</td><td class="sal-num" id="sal-nostro-totale">${e(euro(totale))}</td></tr></tfoot></table></div>
+    <tfoot><tr class="sal-totale-riga sal-totale-sal"><td></td><td colspan="8">${T.totaleSal}</td><td class="sal-num" id="sal-nostro-totale">${e(euro(totale))}</td></tr></tfoot></table></div>
     <p class="sal-sec" id="sal-nostro-legenda">${e(LEGENDA_NOSTRO)}</p>
     ${sospese ? `<p class="sal-sec" id="sal-nostro-sospese">${sospese === 1 ? '1 riga del registro resta fuori' : `${sospese} righe del registro restano fuori`}: le trovi in Storico › Righe del registro.</p>` : ''}`;
 }

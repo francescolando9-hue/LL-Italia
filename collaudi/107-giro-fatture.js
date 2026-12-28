@@ -25,6 +25,17 @@
 //   8  dopo il giro nessuna aspetta più, 23 da autorizzare (1, le 21 e la 106/2026 di Anna): la 102/2026
 //      si autorizza con A, un evento solo, la codifica non si rimanda.
 //
+// AGGIORNATO il 23/12/2026 (Francesco, alla domanda se togliere l'attesa del giro fra codifica e
+// autorizzazione: «Sì, toglila»). PREVISIONE, scritta prima di girarlo; dove è diversa, vale questa:
+//   3  C sulla 102/2026: 37 da codificare e 18 da autorizzare, il numerino resta 55; con «Annulla»
+//      38 e 17; riaperta, «Autorizza» è acceso con la nota «In registrazione»; A manda un evento solo,
+//      il quarto della 102/2026; autorizzate 7, non autorizzate 1;
+//   4  24 codifiche, poi 32 pronte (le 12 di prima e le 20 appena codificate) tutte accese, e 2 già
+//      codificate; restano 13 da codificare e 1 da autorizzare; 45 autorizzate, 1 non autorizzata;
+//   6  registrato il giro, 45 da pagare;
+//   7  al telefono niente numero di chi aspetta il giro;
+//   8  2 da autorizzare: la 106/2026 di Anna e quella rimasta; la 106/2026 si autorizza con un evento.
+//
 // Previsioni delle versioni di prima:
 // PREVISIONE, scritta prima di girarlo (sulla 0.68.0 manca tutto: rossi 1–6):
 //   1  frasi e file: ogni esito della funzione ha la sua frase; i quattro file
@@ -177,15 +188,18 @@ module.exports = {
       await M.pagina.keyboard.press('c');
       await M.pagina.waitForSelector('.gf-fatto', { timeout: 5000 }).catch(() => {});
       let voceSubito = '';
-      for (let i = 0; i < 8 && !/54/.test(voceSubito || ''); i += 1) { await attesa(150); voceSubito = await numeroVoce(M, 'giro-fatture'); }
-      registro.controlla('il numerino della barra passa a 54 insieme al riepilogo, e una aspetta il giro', /\b54\b/.test(voceSubito || '') && await daFareGiro(M) === 54 && await numeroGiro(M, 'in-attesa') === 1, `${voceSubito} · riepilogo ${await daFareGiro(M)}`);
+      for (let i = 0; i < 8 && await numeroGiro(M, 'da-codificare') !== 37; i += 1) await attesa(150);
+      voceSubito = await numeroVoce(M, 'giro-fatture');
+      registro.controlla('dopo C la 102/2026 passa fra quelle da autorizzare (37 e 18), il numerino resta 55', /\b55\b/.test(voceSubito || '') && await numeroGiro(M, 'da-codificare') === 37 && await numeroGiro(M, 'da-autorizzare') === 18, `${voceSubito} · riepilogo ${await daFareGiro(M)}`);
+      registro.controlla('nessun numero e nessun gruppo di chi aspetta il giro', await numeroGiro(M, 'in-attesa') === null && !/[Aa]spetta(no)? il giro/.test(await testo(M.pagina, '#vista')));
       const fatto = await testo(M.pagina, '.gf-fatto');
       registro.controlla('dopo C la riga «Codifica confermata: …, 102/2026.» con «Annulla»', /Codifica confermata: .+, 102\/2026\./.test(fatto) && await M.pagina.$('#gf-annulla-scelta') !== null, fatto);
       await M.pagina.click('#gf-annulla-scelta').catch(() => {});
       await M.pagina.waitForFunction(() => /102\/2026/.test(document.querySelector('.gf-fattura h2')?.innerText || ''), null, { timeout: 5000 }).catch(() => {});
       let voceAnnullata = '';
-      for (let i = 0; i < 8 && !/55/.test(voceAnnullata || ''); i += 1) { await attesa(150); voceAnnullata = await numeroVoce(M, 'giro-fatture'); }
-      registro.controlla('con «Annulla» il numerino torna a 55', /\b55\b/.test(voceAnnullata || ''), String(voceAnnullata));
+      for (let i = 0; i < 8 && await numeroGiro(M, 'da-codificare') !== 38; i += 1) await attesa(150);
+      voceAnnullata = await numeroVoce(M, 'giro-fatture');
+      registro.controlla('con «Annulla» torna 38 e 17, il numerino resta 55', /\b55\b/.test(voceAnnullata || '') && await numeroGiro(M, 'da-codificare') === 38 && await numeroGiro(M, 'da-autorizzare') === 17, String(voceAnnullata));
       await attesa(7000);
       const rigaDopo = await M.pagina.$eval(`.gf-riga[data-chiave="${k102}"]`, x => x.innerText).catch(() => '');
       registro.controlla('«Annulla»: la 102/2026 torna aperta e da codificare, nessun evento mandato',
@@ -201,21 +215,16 @@ module.exports = {
       await M.pagina.waitForFunction(() => /105\/2026/.test(document.querySelector('.gf-fattura h2')?.innerText || ''), null, { timeout: 10000 }).catch(() => {});
       registro.controlla('dopo C si apre la 105/2026, la successiva da codificare', /105\/2026/.test(await testo(M.pagina, '.gf-fattura h2')), await testo(M.pagina, '.gf-fattura h2'));
 
-      // Codifica data e non ancora registrata: non si autorizza, né dal pulsante, né dal tasto, né dalla funzione.
+      // Codifica data e non ancora registrata: si autorizza subito, con un secondo evento.
       await apriFattura(M, k102);
       await M.pagina.waitForSelector('#gf-autorizza', { timeout: 10000 }).catch(() => {});
-      registro.controlla('la 102/2026 aspetta il giro: «Autorizza» spento e la frase che lo dice',
-        await M.pagina.$('#gf-autorizza[disabled]') !== null && /Codifica data: si autorizza dopo il prossimo giro\./.test(await testo(M.pagina, '.gf-fattura')), await testo(M.pagina, '.gf-nota-stato'));
+      registro.controlla('la 102/2026, codifica non ancora registrata dal giro: «Autorizza» acceso e «In registrazione» come informazione',
+        await M.pagina.$('#gf-autorizza:not([disabled])') !== null && /[Ii]n registrazione/.test(await testo(M.pagina, '.gf-fattura')), await testo(M.pagina, '.gf-nota-stato'));
       await M.pagina.keyboard.press('a');
-      const rifiuto = await M.pagina.evaluate(async k => {
-        const sv = await import('./modules/giro-fatture/servizio.js');
-        // Con la codifica vista, come la manda l'app (0.73.0): senza, il rifiuto sarebbe per la richiesta incompleta.
-        const vista = (await sv.chiama('giro')).fatture.find(f => f.chiave === k).codifica;
-        try { await sv.chiama('decidi', { idEvento: crypto.randomUUID(), chiave: k, decisione: 'Autorizzata', vista }); return { caso: 'accettata', frase: '' }; } catch (err) { return { caso: err.caso, frase: sv.fraseDi(err) }; }
-      }, k102).catch(err => ({ caso: String(err), frase: '' }));
-      await attesa(7000);
-      registro.controlla('il tasto A non manda niente e la funzione rifiuta con codifica_non_registrata',
-        rifiuto.caso === 'codifica_non_registrata' && !eventi().some(x => x.Chiave === k102 && x.Tipo === 'Autorizzazione'), `${rifiuto.caso}: ${rifiuto.frase}`);
+      for (let i = 0; i < 48 && !eventi().some(x => x.Chiave === k102 && x.Tipo === 'Autorizzazione'); i += 1) await attesa(250);
+      const poi102 = eventi().filter(x => x.Chiave === k102);
+      registro.controlla('A sulla 102/2026: un evento solo in più, l\'autorizzazione, dopo le 3 codifiche ancora da registrare',
+        poi102.length === 4 && poi102[3].Tipo === 'Autorizzazione' && poi102[3].Decisione === 'Autorizzata' && poi102.slice(0, 3).every(x => x.Tipo === 'Codifica' && x.Recepimento === 'Nuova'), poi102.map(x => `${x.Tipo} ${x.Recepimento}`).join('; '));
 
       // La 101/2026 è già codificata e registrata: A l'autorizza, senza rimandare la codifica.
       await apriFattura(M, k101);
@@ -242,7 +251,7 @@ module.exports = {
       const no = eventi().find(x => x.Chiave === k103 && x.Tipo === 'Autorizzazione');
       registro.controlla('N: la 103/2026 non autorizzata col motivo scritto', Boolean(no) && no.Decisione === 'NonAutorizzata' && no.Motivo === 'Prezzo non concordato', JSON.stringify(no && { d: no.Decisione, m: no.Motivo }));
       await attesa(800);
-      registro.controlla('numeri: autorizzate 6, non autorizzate 1', await numeroGiro(M, 'autorizzate') === 6 && await numeroGiro(M, 'non-autorizzate') === 1,
+      registro.controlla('numeri: autorizzate 7, non autorizzate 1', await numeroGiro(M, 'autorizzate') === 7 && await numeroGiro(M, 'non-autorizzate') === 1,
         `${await numeroGiro(M, 'autorizzate')} e ${await numeroGiro(M, 'non-autorizzate')}`);
 
       registro.titolo('4 Conferma in blocco e chiusura');
@@ -262,7 +271,7 @@ module.exports = {
           const casella = await M.pagina.$eval('.gf-in-blocco', x => Math.round(x.getBoundingClientRect().width)).catch(() => 0);
           registro.controlla('blocco: caselle da 24 px', casella >= 24, String(casella));
           const legende = await M.pagina.$$eval('#gf-pannello legend', x => x.map(y => y.innerText)).catch(() => []);
-          registro.controlla('blocco: il gruppo col suo totale', legende.length === 1 && legende.every(l => /· \d+ · [\d.]+,\d{2}\s?€/.test(l)), legende.join(' | '));
+          registro.controlla('blocco: il gruppo col suo totale', legende.length === 1 && legende.every(l => /· spuntate \d+ di \d+ · [\d.]+,\d{2}\s?€/.test(l)), legende.join(' | '));
           registro.controlla('blocco: importi col punto delle migliaia', !SENZA_MIGLIAIA.test(await testo(M.pagina, '#gf-pannello')));
           registro.controlla('blocco: i pulsanti dei gruppi sono spenti mentre il pannello è aperto', await M.pagina.$$eval('.gf-blocco-gruppo:not([disabled])', x => x.length).catch(() => -1) === 0);
         }
@@ -270,22 +279,22 @@ module.exports = {
         await M.pagina.waitForSelector('#gf-pannello', { state: 'detached', timeout: 5000 }).catch(() => {});
       }
       await M.pagina.waitForFunction(() => { const n = k => Number(document.querySelector(`[data-numero="${k}"] strong`)?.textContent); return n('da-codificare') + n('da-autorizzare') === 14; }, null, { timeout: 15000 }).catch(() => {});
-      for (let i = 0; i < 20 && eventi().filter(x => x.Tipo === 'Autorizzazione').length < 16; i += 1) await attesa(250);
+      for (let i = 0; i < 20 && eventi().filter(x => x.Tipo === 'Autorizzazione').length < 37; i += 1) await attesa(250);
       const autorizzate = eventi().filter(x => x.Tipo === 'Autorizzazione' && x.Decisione === 'Autorizzata').length;
       const codificate = new Set(eventi().filter(x => x.Tipo === 'Codifica').map(x => x.Chiave)).size;
-      registro.controlla('in blocco 24 codifiche, 12 pronte e 2 già codificate, queste spente in partenza',
-        scelte.proposta === 24 && scelte.pronte === 12 && scelte.gia === 2 && accese.proposta === 24 && accese.pronte === 12 && accese.gia === 0, `${JSON.stringify(scelte)}, accese in partenza ${JSON.stringify(accese)}`);
-      registro.controlla('sul banco 25 fatture codificate e 15 autorizzate, nessuna le due cose', codificate === 25 && autorizzate === 15
-        && !eventi().some(x => x.Tipo === 'Autorizzazione' && eventi().some(y => y.Tipo === 'Codifica' && y.Chiave === x.Chiave)), `codificate ${codificate}, autorizzate ${autorizzate}`);
+      registro.controlla('in blocco 24 codifiche, 32 pronte (12 e le 20 appena codificate) e 2 già codificate, queste spente in partenza',
+        scelte.proposta === 24 && scelte.pronte === 32 && scelte.gia === 2 && accese.proposta === 24 && accese.pronte === 32 && accese.gia === 0, `${JSON.stringify(scelte)}, accese in partenza ${JSON.stringify(accese)}`);
+      registro.controlla('sul banco 25 fatture codificate e 36 autorizzate, ogni autorizzazione dopo la sua codifica', codificate === 25 && autorizzate === 36
+        && eventi().every((x, i) => x.Tipo !== 'Autorizzazione' || !eventi().slice(i + 1).some(y => y.Tipo === 'Codifica' && y.Chiave === x.Chiave)), `codificate ${codificate}, autorizzate ${autorizzate}`);
       const numeri = {};
-      for (const id of ['fatture', 'da-codificare', 'in-attesa', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate']) numeri[id] = await numeroGiro(M, id);
-      registro.controlla('60 = 13 da codificare + 21 aspettano il giro + 1 da autorizzare + 24 autorizzate + 1 non autorizzata + 0 rinviate',
-        JSON.stringify(Object.values(numeri)) === '[60,13,21,1,24,1,0]', JSON.stringify(numeri));
+      for (const id of ['fatture', 'da-codificare', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate']) numeri[id] = await numeroGiro(M, id);
+      registro.controlla('60 = 13 da codificare + 1 da autorizzare + 45 autorizzate + 1 non autorizzata + 0 rinviate',
+        JSON.stringify(Object.values(numeri)) === '[60,13,1,45,1,0]', JSON.stringify(numeri));
       await M.pagina.click('#gf-chiudi').catch(() => {});
       await M.pagina.waitForSelector('#gf-conferma-chiudi', { timeout: 5000 }).catch(() => {});
       const riepilogo = await M.pagina.$$eval('.gf-riepilogo tbody tr', x => x.length).catch(() => 0);
       const testoChiudi = await testo(M.pagina, '#gf-pannello');
-      registro.controlla('chiusura: dice cosa resta e quante aspettano il giro', /Restano 13 da codificare e 1 da autorizzare\./.test(testoChiudi) && /21 aspettano il giro: la codifica è data, l'autorizzazione no\./.test(testoChiudi), testoChiudi.slice(-330).replace(/\n/g, ' · '));
+      registro.controlla('chiusura: dice cosa resta, niente «aspettano il giro»', /Restano 13 da codificare e 1 da autorizzare\./.test(testoChiudi) && !/aspetta(no)? il giro/.test(testoChiudi), testoChiudi.slice(-330).replace(/\n/g, ' · '));
       registro.controlla('chiusura: «Chiudi il giro» in testa spento, importi col punto', await M.pagina.$('#gf-chiudi[disabled]') !== null && !SENZA_MIGLIAIA.test(await testo(M.pagina, '#gf-pannello')));
       await M.pagina.click('#gf-conferma-chiudi').catch(() => {});
       for (let i = 0; i < 20 && !banco.archivioGiro.stato.richieste.length; i += 1) await attesa(250);
@@ -411,9 +420,9 @@ module.exports = {
       await vai(P, '#/da-pagare', '.dp-elenco');
       const dp = await P.pagina.$$eval('.dp-elenco tbody tr', x => x.length).catch(() => 0);
       const tessere = await P.pagina.$$eval('.dp-tessera', x => x.length).catch(() => 0);
-      registro.controlla('24 fatture da pagare, 3 società più «Tutte»: nessuna di quelle che aspettavano il giro', dp === 24 && tessere === 4, `${dp} righe, ${tessere} tessere`);
+      registro.controlla('45 fatture da pagare, 3 società più «Tutte»', dp === 45 && tessere === 4, `${dp} righe, ${tessere} tessere`);
       registro.controlla('la sezione «Notifiche» c\'è', await P.pagina.$('#segn-notifiche') !== null);
-      registro.controlla('«Tutte» dice «24 fatture»', /24 fatture/.test(await testo(P.pagina, '.dp-tessera[data-societa=""]')), await testo(P.pagina, '.dp-tessera[data-societa=""]'));
+      registro.controlla('«Tutte» dice «45 fatture»', /45 fatture/.test(await testo(P.pagina, '.dp-tessera[data-societa=""]')), await testo(P.pagina, '.dp-tessera[data-societa=""]'));
       const vuote = await P.pagina.$$eval('.dp-elenco tbody tr td:last-child', x => x.filter(y => !y.innerText.trim()).length).catch(() => -1);
       const senzaPdf = await P.pagina.$$eval('.dp-elenco tbody tr td:last-child', x => x.filter(y => y.innerText.trim() === '—').length).catch(() => 0);
       registro.controlla('senza copia leggibile la cella dice «—»', vuote === 0 && senzaPdf > 0, `${vuote} vuote, ${senzaPdf} con «—»`);
@@ -433,27 +442,26 @@ module.exports = {
       await vai(MT, '#/giro-fatture', '.gf-telefono');
       const giroT = await testo(MT.pagina, '#vista');
       registro.controlla('giro: riepilogo coi numeri e «Il giro si fa da PC: qui vedi a che punto è.», senza colonne',
-        /Il giro si fa da PC: qui vedi a che punto è\./.test(giroT) && await MT.pagina.$('[data-numero="da-codificare"]') !== null && await MT.pagina.$('[data-numero="in-attesa"]') !== null && await MT.pagina.$('.gf-colonne') === null, giroT.slice(0, 200).replace(/\n/g, ' · '));
+        /Il giro si fa da PC: qui vedi a che punto è\./.test(giroT) && await MT.pagina.$('[data-numero="da-codificare"]') !== null && await MT.pagina.$('[data-numero="in-attesa"]') === null && await MT.pagina.$('.gf-colonne') === null, giroT.slice(0, 200).replace(/\n/g, ' · '));
       const PT = await dispositivo('Paola Riva', true);
       await vai(PT, '#/da-pagare', '.dp-scheda');
       const schede = await PT.pagina.$$eval('.dp-scheda', x => x.length).catch(() => 0);
       const alto = await PT.pagina.$eval('.dp-scheda .dp-copia', x => Math.round(x.getBoundingClientRect().height)).catch(() => 0);
-      registro.controlla('«Da pagare»: una scheda per fattura, niente tabella, «PDF» alto 56', schede === 24 && await PT.pagina.$('.dp-elenco') === null && alto >= 56, `${schede} schede, PDF ${alto}`);
+      registro.controlla('«Da pagare»: una scheda per fattura, niente tabella, «PDF» alto 56', schede === 45 && await PT.pagina.$('.dp-elenco') === null && alto >= 56, `${schede} schede, PDF ${alto}`);
 
-      registro.titolo('8 Dopo il giro la codifica è registrata: ora si autorizza');
+      registro.titolo('8 La codifica di chi non autorizza, registrata dal giro, si autorizza dopo');
       const D = await dispositivo('Mario Rossi');
       await vai(D, '#/giro-fatture', '.gf-riga');
       await D.pagina.waitForSelector('.gf-fattura', { timeout: 20000 }).catch(() => {});
-      registro.controlla('nessuna aspetta più il giro, 23 da autorizzare', await numeroGiro(D, 'in-attesa') === 0 && await numeroGiro(D, 'da-autorizzare') === 23,
-        `in attesa ${await numeroGiro(D, 'in-attesa')}, da autorizzare ${await numeroGiro(D, 'da-autorizzare')}`);
+      registro.controlla('2 da autorizzare: la 106/2026 e quella rimasta', await numeroGiro(D, 'da-autorizzare') === 2, `da autorizzare ${await numeroGiro(D, 'da-autorizzare')}`);
       const quanti = eventi().length;
-      await apriFattura(D, k102);
+      await apriFattura(D, k106);
       await D.pagina.waitForSelector('#gf-autorizza:not([disabled])', { timeout: 10000 }).catch(() => {});
       await D.pagina.keyboard.press('a');
       for (let i = 0; i < 48 && eventi().length === quanti; i += 1) await attesa(250);
       const dopoGiro = eventi().slice(quanti);
-      registro.controlla('la 102/2026 si autorizza con A: un evento solo, la codifica non si rimanda',
-        dopoGiro.length === 1 && dopoGiro[0].Chiave === k102 && dopoGiro[0].Decisione === 'Autorizzata', dopoGiro.map(x => `${x.Tipo} ${x.Decisione}`).join('; '));
+      registro.controlla('la 106/2026 si autorizza con A: un evento solo, la codifica non si rimanda',
+        dopoGiro.length === 1 && dopoGiro[0].Chiave === k106 && dopoGiro[0].Decisione === 'Autorizzata', dopoGiro.map(x => `${x.Tipo} ${x.Decisione}`).join('; '));
     } finally {
       for (const t of aperti) await t.contesto.close().catch(() => {});
       await banco.chiudi();

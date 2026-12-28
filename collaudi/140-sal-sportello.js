@@ -1,4 +1,4 @@
-// Collaudo 137 — «Apri dal server»: lo sportello dei file nell'app.
+// Collaudo 140 — «Apri dal server»: lo sportello dei file nell'app.
 // Funzioni VERE (identità, accesso, SAL, sportello) su liste finte con DATI
 // INVENTATI e un RELAY FINTO (la funzione `chiama` che risponde con un PDF o un
 // Excel di prova, o con 502): nessuna rete vera, nessun file del server.
