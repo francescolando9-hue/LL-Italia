@@ -5,9 +5,9 @@
 // L'ordine di pagamento lo tengono le Fatture.
 //
 // Alla chiusura del giro arriva la notifica (sezione «Notifiche», la stessa
-// delle Segnalazioni: l'iscrizione è della persona del dispositivo) e la mail
-// del giro. Totali per società in testa, poi l'elenco per società e scadenza,
-// con la copia leggibile.
+// delle Segnalazioni: l'iscrizione è della persona del dispositivo). La mail
+// alla contabilità è decisa ma oggi non parte (28/12/2026). Totali per società
+// in testa, poi l'elenco per società e scadenza, con la copia leggibile.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { registrato, moduloAcceso, personaDelDispositivo } from '../../core/accesso.js';

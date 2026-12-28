@@ -271,6 +271,24 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .dp-pdf { display: flex; flex-direction: column; gap: 6px; }
 .dp-pdf-testa { display: flex; justify-content: flex-end; }
 .dp-pdf-testa .btn { width: auto; }
+/* La scelta per fornitore e scadenza (28/12/2026): due campi in testa e, a filtro acceso, quante fatture su quante e il
+   solo pulsante che li toglie. I due contenitori intorno non fanno scatola: la pagina resta la pila di prima. */
+.gf-sopra-testa, .gf-sopra-resto { display: contents; }
+.gf-filtri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 15px; }
+.gf-filtri[hidden] { display: none; }
+.gf-filtro-campo { display: inline-flex; align-items: center; gap: 8px; }
+/* 220 e 168: a 1366 i due campi, il conto e «Togli i filtri» stanno su una riga, e il riquadro in blocco non perde altezza. */
+.gf-filtri input[type="search"] { width: 220px; }
+.gf-filtri input[type="date"] { width: 168px; }
+.gf-filtri-stato { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.gf-filtri-stato .btn { width: auto; min-height: 44px; }
+.gf-riga-scadenza { display: block; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+.gf-voce-scadenza { color: var(--app-testo); }
+.gf-pannello-filtro { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.gf-cadute { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.gf-cadute[hidden] { display: none; }
+.gf-nessuna-nel-gruppo { margin: 4px 0; font-size: 15px; }
+
 /* Codice di commessa scritto a mano e non fra le commesse del gruppo (18/12/2026). */
 .gf-errore-campo { font-size: 14px; font-weight: 600; color: var(--app-errore-testo); }
 .gf-campo-testo[aria-invalid="true"] { border-color: var(--app-errore); }
@@ -307,6 +325,8 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-commessa-sbagliata { margin: 0 0 12px; font-size: 15px; }
 .gf-gruppo li label .gf-voce-blocco { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 0; }
 .gf-voce-fattura { font-weight: 600; }
+/* La regola sul primo span della voce allargava anche «Già pagata» per tutta la riga. */
+.gf-gruppo .gf-voce-blocco .gf-rif { flex: none; }
 .gf-voce-codifica, .gf-voce-colori { color: var(--app-testo-2); }
 .gf-voce-dubbio { color: var(--app-testo); }
 .gf-gruppo li + li { border-top: 1px solid var(--app-divisorio); }

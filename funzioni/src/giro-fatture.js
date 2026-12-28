@@ -8,8 +8,8 @@
 //     resta «in registrazione» finché il giro non lo segna Registrata (o Rifiutata, col motivo);
 //   - autorizza solo lui, con un clic («Solo tu, un clic»): livello Supervisiona del modulo
 //     «giro-fatture», che nel gestionale ha solo lui; Lavora codifica e basta;
-//   - alla chiusura del giro una notifica a chi ha «Da pagare» (la mail la manda il giro dal PC
-//     24/7, dalla casella dell'assistente, come per i SAL);
+//   - alla chiusura del giro una notifica a chi ha «Da pagare». La mail alla contabilità è decisa
+//     (dal giro sul PC 24/7, dalla casella dell'assistente) ma oggi non parte (28/12/2026);
 //   - Roberta vede solo «Da pagare» (modulo «da-pagare», livello Vede), nessuna spunta sua.
 // L'ordine delle fatture è quello di arrivo nella cartella «Scaricati» del server (ArrivoIl, a
 // parità il nome del file): lo dà il database, qui non si riordina.

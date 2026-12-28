@@ -216,4 +216,11 @@ export const giornoIt = s => {
   if (m) return `${m[3]}/${m[2]}/${m[1]}`;
   return Number.isFinite(Date.parse(s)) ? GIORNO.format(new Date(s)) : '';
 };
+const GIORNO_ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+// Il giorno AAAA-MM-GG, per confrontare e ordinare: lo stesso che `giornoIt` scrive a video. Senza data, ''.
+export const giornoScadenza = s => {
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return Number.isFinite(Date.parse(s)) ? GIORNO_ISO.format(new Date(s)) : '';
+};
 export const oraIt = s => (Number.isFinite(Date.parse(s)) ? ORA.format(new Date(s)).replace(',', ' alle') : '');

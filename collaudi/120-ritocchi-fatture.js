@@ -140,8 +140,9 @@ module.exports = {
       // ---------------------------------------------------------------- 3 riga
       registro.titolo('3 La riga dell\'elenco');
       const prima = await M.pagina.$eval('.gf-riga', x => ({ righe: [...x.children].map(c => c.innerText.trim()), testo: x.innerText })).catch(() => ({ righe: [], testo: '' }));
-      registro.controlla('tre linee: fornitore e importo; numero, società e stato; la codifica in breve', prima.righe.length === 3 && /€/.test(prima.righe[0]) && /\d+\/2026/.test(prima.righe[1]) && /Da codificare/.test(prima.righe[1]) && /DUN1 · Murature/.test(prima.righe[2]), prima.testo.replace(/\n/g, ' · '));
-      registro.controlla('senza la data (sta nella scheda)', !/\d{2}\/\d{2}\/\d{4}/.test(prima.testo), prima.testo.replace(/\n/g, ' · '));
+      // Dal 28/12/2026 la riga porta anche la scadenza (Francesco: si sceglie per scadenza); la data della fattura resta nella scheda.
+      registro.controlla('quattro linee: fornitore e importo; numero, società e stato; la scadenza; la codifica in breve', prima.righe.length === 4 && /€/.test(prima.righe[0]) && /\d+\/2026/.test(prima.righe[1]) && /Da codificare/.test(prima.righe[1]) && /^(Scade il \d{2}\/\d{2}\/\d{4}|Senza scadenza)$/.test(prima.righe[2]) && /DUN1 · Murature/.test(prima.righe[3]), prima.testo.replace(/\n/g, ' · '));
+      registro.controlla('nessun\'altra data oltre alla scadenza (la data della fattura sta nella scheda)', !/\d{2}\/\d{2}\/\d{4}/.test(prima.testo.replace(/Scade il \d{2}\/\d{2}\/\d{4}/, '')), prima.testo.replace(/\n/g, ' · '));
 
       // ---------------------------------------------------------------- 4 scheda
       registro.titolo('4 La scheda a 1536');
