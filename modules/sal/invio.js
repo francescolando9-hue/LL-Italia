@@ -32,6 +32,7 @@ import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
 } from './passi.js';
+import { leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
 
 const e = scappaHtml;
 export const SECONDI_ANNULLA_INVIO = 5;
@@ -80,7 +81,40 @@ export const TESTI_INVIO = {
   allegatoPdf: x => `PDF del SAL n. ${Number.isFinite(x.numero) ? x.numero : ''}${x.commessa ? ` di ${x.commessa}` : ''}`,
   vediMail: 'Vedi il testo della mail',
   giaInviato: il => `Questo SAL è già stato inviato il ${il}: con «Invia di nuovo» il fornitore lo riceve una seconda volta.`,
+  // Prima di mandarlo (Designer, 22/12/2026, 22:03 e 22:05): il titolo è «Da guardare · N», con una voce sola sta su
+  // una riga con la voce; si vedono le prime tre, le altre si aprono sul posto.
+  daGuardare: 'Da guardare',
+  // Con una sola nascosta «Un'altra ›» (come «Un altro SAL» nella Home): da confermare col Designer.
+  altre: n => (n === 1 ? 'Un\'altra ›' : `Altre ${n} ›`),
+  // Frase nuova, da confermare col Designer: la scheda del SAL emesso non è riuscita a leggere il conteggio.
+  nonLetto: 'Non leggo cosa c\'è da guardare: apri il conteggio prima di inviare.',
 };
+const VOCI_A_VISTA = 3;
+const conMaiuscola = t => t.charAt(0).toUpperCase() + t.slice(1);
+const segno = '<span class="sal-avviso-segno" aria-hidden="true">▲</span>';
+const avvisoSemplice = (id, frase) => `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio" role="status" id="${id}"><span>${segno} ${e(frase)}</span></div>`;
+
+// Il conteggio non si è letto: la frase, poi il caso preciso (il codice tecnico va nel `title`, `core/tecnico.js`) e
+// «Riprova», salvo quando il caso dice di avvisare qualcuno.
+function htmlNonLetto(perche) {
+  const riprova = !/avvisa Francesco|chiedi a Francesco/i.test(perche);
+  return `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio" role="status" id="sal-dg-non-letto">${segno}<div class="sal-dg-corpo">
+    <p class="sal-dg-testo">${e(TESTI_INVIO.nonLetto)}</p><p class="sal-dg-testo" id="sal-dg-perche">${e(perche)}</p>
+    ${riprova ? `<button type="button" class="sal-dg-altre" id="sal-dg-riprova">${e(TESTI_INVIO.riprova)}</button>` : ''}</div></div>`;
+}
+
+// «Da guardare»: le voci del giro, sopra il pulsante. Non lo spegne: dice cosa controllare.
+function htmlDaGuardare(voci, aperte) {
+  if (!voci.length) return '';
+  const una = voci.length === 1;
+  const nascoste = aperte ? 0 : Math.max(0, voci.length - VOCI_A_VISTA);
+  const corpo = una
+    ? `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)}:</b> <span class="sal-dg-voce">${e(voci[0])}</span></p>`
+    : `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)} · ${voci.length}</b></p>
+      <ul class="sal-dg-voci" tabindex="-1">${voci.map((v, i) => `<li class="sal-dg-voce"${nascoste && i >= VOCI_A_VISTA ? ' hidden' : ''}>${e(conMaiuscola(v))}</li>`).join('')}</ul>
+      ${nascoste ? `<button type="button" class="sal-dg-altre" id="sal-dg-altre">${e(TESTI_INVIO.altre(nascoste))}</button>` : ''}`;
+  return `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio sal-da-guardare" role="status" id="sal-da-guardare">${segno}<div class="sal-dg-corpo">${corpo}</div></div>`;
+}
 // I casi della funzione che hanno una frase loro (servizio.js); gli altri
 // errori della scrittura sono «PDF non inviato: riprova tra poco.».
 const CASI_DETTI = ['invio_non_attivo', 'sal_non_trovato', 'manca_indirizzo', 'manca_pdf', 'gia_inviato', 'non_supervisore', 'nota_lunga'];
@@ -160,11 +194,18 @@ export function comandoRiga(x, href, { senzaPulsante = false } = {}) {
 // il riquadro dice a chi, cosa si allega e quando parte, con «Invia al
 // fornitore» pieno verde che va subito al controllo e ai 5 secondi di
 // «Annulla» (l'anteprima intera resta dietro «Vedi il testo della mail»).
+// `motivo`: il `MotivoStato` del conteggio del SAL, da cui si leggono la nota
+// sulle correzioni (resta anche a SAL mandato) e «Da guardare» (sparisce a SAL
+// mandato e torna nell'anteprima di «Invia di nuovo»); `nonLetto`: la frase del
+// caso per cui il conteggio non si è letto, e il riquadro lo dice.
 export function bloccoInvio(sezione, x, {
-  apri = false, ridisegna = () => {}, copia = null, passo4 = false,
+  apri = false, ridisegna = () => {}, copia = null, passo4 = false, motivo = '', nonLetto = '',
 } = {}) {
   let s = statoInvio(x);
   if (!s) { sezione.remove(); return; }
+  const guarda = leggiDaGuardare(motivo);
+  // Le voci oltre la terza, una volta aperte, restano aperte anche quando il riquadro si ridisegna.
+  let altreAperte = false;
   // fase: riposo | anteprima | controllo | annullabile | scrittura
   let fase = 'riposo';
   let notaScritta = '';
@@ -207,6 +248,20 @@ export function bloccoInvio(sezione, x, {
         <button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.vediMail)}</button></div>`;
   };
   const compatto = () => passo4 && (s.caso === 'mai' || (s.caso === 'errore' && !s.aMano));
+  // In testa al riquadro, sopra il pulsante: la nota, il testo che non si riconosce, «Da guardare».
+  const avvisiPrima = () => {
+    // Già mandato o programmato, e niente in corso: non c'è più niente da decidere.
+    // Senza indirizzo, alla pagina del SAL, il pulsante d'invio non c'è: «Da guardare» sta dove c'è il pulsante
+    // (Designer, 22/12/2026).
+    const daDecidere = fase !== 'riposo'
+      || (!['inviato', 'aperta'].includes(s.caso) && !(passo4 && s.caso === 'senza_indirizzo'));
+    return [
+      nonLetto && s.caso !== 'aperta' && !s.dallaStoria ? htmlNonLetto(nonLetto) : '',
+      guarda.correzioni ? avvisoSemplice('sal-nota-correzioni', NOTA_CORREZIONI) : '',
+      guarda.altro ? avvisoSemplice('sal-nota-altro', guarda.altro) : '',
+      daDecidere ? htmlDaGuardare(guarda.voci, altreAperte) : '',
+    ].join('');
+  };
 
   const disegna = () => {
     // Un SAL della storia non si manda: il blocco dice com'è andata, non «Invia».
@@ -228,12 +283,23 @@ export function bloccoInvio(sezione, x, {
         <span class="sal-sec" aria-hidden="true">·</span>
         <button type="button" class="btn btn-secondario" id="sal-invio-annulla"${fase === 'scrittura' ? ' disabled' : ''}>${e(TESTI_INVIO.annulla)}</button></div>`;
     } else corpo = htmlAnteprima(x, s.caso === 'inviato', notaScritta, fase);
-    sezione.innerHTML = `${titolo}${fase === 'annullabile' || fase === 'scrittura' ? '' : stato}${msg}${corpo}`;
+    sezione.innerHTML = `${titolo}${avvisiPrima()}${fase === 'annullabile' || fase === 'scrittura' ? '' : stato}${msg}${corpo}`;
     collega();
     if (copia && s.aMano) copia.collega(sezione);
   };
 
   const collega = () => {
+    const riprova = sezione.querySelector('#sal-dg-riprova');
+    if (riprova) riprova.addEventListener('click', () => ridisegna());
+    const altre = sezione.querySelector('#sal-dg-altre');
+    if (altre) {
+      altre.addEventListener('click', () => {
+        altreAperte = true;
+        sezione.querySelectorAll('.sal-dg-voce[hidden]').forEach(v => { v.hidden = false; });
+        altre.remove();
+        sezione.querySelector('.sal-dg-voci').focus({ preventScroll: true });
+      });
+    }
     const manda = sezione.querySelector('#sal-manda:not([disabled])');
     if (manda) manda.addEventListener('click', () => { fase = 'anteprima'; avviso = null; disegna(); const n = sezione.querySelector('#sal-invio-nota'); if (n) n.focus(); });
     // «Invia al fornitore» del passo 4: subito il controllo, poi i 5 secondi di «Annulla».

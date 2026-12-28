@@ -689,6 +689,18 @@ Francesco, voce 14 (D3, 09/12/2026): il PDF di un SAL emesso parte dalla casella
 
 **Prova da PC:** apri «SAL» › «SAL emessi»; sul SAL da inviare tocca «Invia al fornitore», controlla destinatari, oggetto e testo, scrivi una nota se serve e tocca «Invia il PDF»; entro 5 secondi «Annulla» lo ferma. Dopo la scheda dice «Invio in corso»; al passaggio successivo del lanciatore, «Inviato a … il …».
 
+### «Da guardare» prima di mandare il SAL (solo app)
+
+Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di mandare il PDF al fornitore, e se una correzione è arrivata a SAL già pronto. L'app ora lo mostra; funzioni, database e giro non cambiano.
+
+- **«Da guardare · N»** (con una voce sola: «Da guardare: [voce]») sta in testa al riquadro «Invia al fornitore», sopra il pulsante e nell'anteprima, alla pagina del SAL e alla scheda del SAL emesso. Si vedono tre voci, «Altre N ›» («Un'altra ›» se è una) apre le altre sul posto. Il pulsante resta acceso. Dove il pulsante d'invio non c'è (pagina del SAL senza indirizzo) non c'è nemmeno «Da guardare». A SAL mandato sparisce e torna nell'anteprima di «Invia di nuovo».
+- **Correzioni non applicate:** un avviso suo, sopra «Da guardare», che resta anche a SAL mandato (scheda del SAL emesso).
+- **«Da fare»:** «▲ 4 · Invia: da guardare»; «manca l'indirizzo» ha la precedenza e i conti non cambiano.
+- **Bozza ferma a richiesta chiusa:** si vede anche con il conteggio `Verificato` o `Girato` (prima si vedeva solo a richiesta aperta).
+- La lettura è in `modules/sal/motivobozza.js` (`leggiDaGuardare`): ciò che non riconosce si mostra com'è. Alla scheda del SAL emesso il conteggio si legge con l'azione `scheda`; se non si legge, il riquadro dice il caso e offre «Riprova».
+
+**Prova da telefono:** apri «SAL» › «Da fare»; su una riga «▲ 4 · Invia: da guardare» tocca «Controlla e invia»: sopra «Invia al fornitore» ci sono le voci. Collaudi 140 e `funzioni/collaudi/daguardare-sal.test.js`.
+
 ### La pagina del SAL come centro: «Riepilogo» (dalla 0.64.1)
 
 Decisione di Francesco del 10/12/2026 10:35 («A · Home allargata»); schizzo e testi del Designer del 10/12/2026 10:32, con le correzioni del suo passaggio delle 10:35. Solo da PC: al telefono `#/sal` resta l'elenco.

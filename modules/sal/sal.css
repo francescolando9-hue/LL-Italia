@@ -594,6 +594,17 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 /* Il riquadro «Invio» al passo 4: A, Allegato, Parte, e il pulsante verde. */
 .sal-invio-riassunto { grid-template-columns: 1fr; gap: 2px; margin: 4px 0 12px; }
 .sal-invio-riassunto dd + dt { margin-top: 8px; }
+/* Prima di mandare il SAL (Designer, 22/12/2026): la nota sulle correzioni e «Da guardare» in testa al riquadro,
+   col segno a sinistra; il titolo in semibold, le voci in peso normale, «Altre N ›» alta quanto un tocco. */
+.sal-avviso-invio { flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; gap: 6px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.sal-avviso-invio .sal-avviso-segno { margin: 0; }
+.sal-da-guardare .sal-dg-corpo { min-width: 0; font-weight: 400; }
+.sal-dg-testo { margin: 0; }
+.sal-dg-testo + .sal-dg-testo { margin-top: 4px; }
+#sal-nota-altro { white-space: pre-line; }
+.sal-dg-voci { margin: 4px 0 0; padding: 0; list-style: none; }
+.sal-dg-voci li + li { margin-top: 4px; }
+.sal-dg-altre { display: inline-flex; align-items: center; min-height: var(--tocco); min-width: var(--tocco); margin: 4px 0 -8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 #sal-invio .sal-comandi { flex-direction: column; }
 #sal-invio .sal-comandi .btn { width: 100%; min-height: 52px; }
 .sal-pagina-destra #sal-invio { margin-top: 0; }

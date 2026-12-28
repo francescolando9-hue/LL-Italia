@@ -15,7 +15,7 @@
 // `statoInvio` e `quandoParte` (prima in invio.js, che li riesporta).
 import { statoApp, daDecidereDi, daRivedereDi, STATI_LAVORABILI } from './stati.js';
 import { TESTI_CORREZIONI } from './correzioni.js';
-import { statoBozza, STATI_BOZZA } from './motivobozza.js';
+import { statoBozza, STATI_BOZZA, leggiDaGuardare, haDaGuardare } from './motivobozza.js';
 
 // --- Le parole (al Designer: raccolte qui, facili da cambiare) -------------------------
 export const PASSI = ['Verifica righe', 'Approva', 'Bozza', 'Invia'];
@@ -55,6 +55,8 @@ export const TESTI_PASSI = {
   programmato: 'programmato',
   senzaPdf: 'il PDF non c\'è ancora',
   senzaIndirizzo: 'manca l\'indirizzo',
+  // Prima di mandarlo (Designer, 22/12/2026): in attenzione, con voci o nota del giro; «manca l'indirizzo» ha la precedenza.
+  daGuardare: 'da guardare',
   nonPartito: 'non partito',
   // I pulsanti, uno per riga.
   verifica: 'Verifica le righe',
@@ -318,8 +320,10 @@ export function passoDi(c, {
   const passo4 = () => {
     if (!invio) {
       if (c.stato === 'Emesso') return v({ dove: 'storico', passo: 4 });
+      // Con la posta non letta il SAL emesso c'è, e la sua pagina ha il pulsante: la riga avvisa lo stesso.
+      const guarda = Boolean(x && x.invio) && haDaGuardare(leggiDaGuardare(c.motivoStato));
       return v({
-        dove: 'dafare', passo: 4, parola: T.passo(4, T.bozzaPronta), tocca: chiTocca,
+        dove: 'dafare', passo: 4, parola: T.passo(4, guarda ? T.daGuardare : T.bozzaPronta), attenzione: guarda, tocca: chiTocca,
         azione: sv ? { testo: T.controllaInvia, fa: 'scheda' } : null, attesa: sv ? '' : T.toccaChiSupervisiona,
       });
     }
@@ -347,9 +351,12 @@ export function passoDi(c, {
       case 'errore': return v({
         dove: 'dafare', passo: 4, parola: T.passo(4, T.nonPartito), tocca: T.te, azione: { testo: T.controllaInvia, fa: 'scheda' },
       });
-      default: return v({
-        dove: 'dafare', passo: 4, parola: T.passo(4, T.bozzaPronta), tocca: T.te, azione: { testo: T.controllaInvia, fa: 'scheda' },
-      });
+      default: {
+        const guarda = haDaGuardare(leggiDaGuardare(c.motivoStato));
+        return v({
+          dove: 'dafare', passo: 4, parola: T.passo(4, guarda ? T.daGuardare : T.bozzaPronta), attenzione: guarda, tocca: T.te, azione: { testo: T.controllaInvia, fa: 'scheda' },
+        });
+      }
     }
   };
   switch (c.stato) {
@@ -395,6 +402,11 @@ export function passoDi(c, {
         azione: sv ? { testo: T.rivedi, fa: 'scheda' } : null, attesa: sv ? '' : T.toccaChiSupervisiona,
       });
     }
+    // Bozza ferma a richiesta chiusa, senza il segnale `bozza` (Verificato e Girato): si dice il fermo del giro, come
+    // a `Validato`, invece di tornare ad «Approva» o alla frase delle correzioni (ritorno al SAL del 22/12/2026).
+    // Solo le frasi di fermo del contratto: «da rifare» o un testo qualunque lasciano il passo com'era.
+    if (motivo3 && (c.stato === 'Verificato' || c.stato === 'Girato') && r && !aperta(r)
+      && [STATI_BOZZA.correggi, STATI_BOZZA.ripristina, STATI_BOZZA.ufficio].includes(motivo3.stato)) return daMotivo();
     // Righe corrette: la bozza la fa lo script dell'area SAL, il server rifiuta «Approva» al giro di oggi
     // (bozza_da_script): niente pulsante, la frase dice cosa fare.
     if (c.conCorrezioni) {

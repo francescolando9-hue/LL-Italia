@@ -817,6 +817,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     if (invio && q.x) {
       bloccoInvio(invio, q.x, {
         passo4: true,
+        motivo: q.c.motivoStato,
         apri: chiesto('manda') === '1',
         ridisegna: () => { a.invalidaConta(); carica(); },
         copia: { html: q.x.pdf ? `<div class="gruppo-pulsanti sal-file" data-percorso="pdf-invio">${bottoneCopia(q.x.pdf)}<span class="sal-sec sal-copia-esito" role="status"></span></div>` : '', collega: collegaCopia },

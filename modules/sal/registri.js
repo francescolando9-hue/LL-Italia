@@ -555,10 +555,22 @@ export function vistaEmesso(el, ancora, parametri) {
     // «Invia al fornitore» (0.63.2): c'è solo se il server lo porta (invio attivo, chi supervisiona).
     const invio = corpo.querySelector('#sal-invio');
     if (invio) {
-      bloccoInvio(invio, x, {
+      const disegnaInvio = daConteggio => bloccoInvio(invio, x, {
+        ...daConteggio,
         apri: parametri.get('manda') === '1', ridisegna: () => vistaEmesso(el, ancora, parametri),
         copia: { html: bloccoPercorso('', x.pdf, 'pdf-invio'), collega: collegaCopia },
       });
+      // «Da guardare» e la nota sulle correzioni stanno nel conteggio del SAL: si leggono prima di disegnare il
+      // pulsante, così non compare mai senza ciò che va guardato. Se non si leggono e il SAL è ancora da mandare, il
+      // riquadro dice il caso e offre «Riprova».
+      if (!x.chiaveConteggio) disegnaInvio({});
+      else {
+        invio.innerHTML = '<p class="sal-attesa">Sto leggendo…</p>';
+        chiama('scheda', { chiave: x.chiaveConteggio })
+          .then(d => ({ motivo: d.conteggio.motivoStato }))
+          .catch(err => ({ nonLetto: fraseDi(err) }))
+          .then(daConteggio => { if (ancora()) disegnaInvio(daConteggio); });
+      }
     }
   });
 }
