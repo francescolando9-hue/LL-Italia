@@ -9,6 +9,7 @@ import { vistaCollega } from './collega.js';
 import { vistaHome } from './home.js';
 import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './impostazioni.js';
 import { vistaInformazioni } from './informazioni.js';
+import { vistaGiri } from './giri.js';
 import { aggiornamentoPronto } from './versione.js';
 import { alCambioDiSchermo } from './schermo.js';
 import { montaBarraModuli } from './barra-moduli.js';
@@ -59,6 +60,11 @@ registraRotta('#/impostazioni', el => {
 });
 // I numeri della pagina li dichiarano i moduli: la shell passa il registro.
 registraRotta('#/informazioni', el => vistaInformazioni(el, moduli));
+// Lo stato dei giri automatici: ci porta la notifica di un giro fermo (core/giri.js).
+registraRotta('#/giri', el => {
+  el.dataset.titolo = 'Giri';
+  return vistaGiri(el);
+});
 // Il QR di configurazione completo (dalla 0.46.0): un link con le impostazioni
 // di tutti i moduli che le dichiarano nel descrittore (`configurazione`).
 registraRotta('#/configura-tutto', (el, _sotto, parametri) => vistaConfiguraTutto(el, moduli, parametri));

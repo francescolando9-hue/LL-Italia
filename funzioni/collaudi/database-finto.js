@@ -4,17 +4,28 @@
 // di ogni giro (riconosce PARTITION BY; senza, le ultime corse e basta). Righe
 // inventate, quelle di lista-giri-finta.js, con le date come `Date` (come le
 // dà il client SQL) e i `null` dove la colonna è vuota.
+//
+// Per la notifica dei giri fermi risponde anche alle letture di src/archivio-attese.js:
+// `attesi` sono le righe di giri.Attesi, ognuna con le sue partenze in `attese` (istanti;
+// giri.CorseAttese); senza `attesi` le due tabelle non ci sono (errore 208), com'è prima
+// dello script. I battiti scritti stanno in `stato.battiti`.
 import { CAMPI_GIRI } from '../src/liste-giri.js';
 import { corseDiProva } from './lista-giri-finta.js';
 
-export function creaDatabaseFinto({ righe = corseDiProva(), colonne = CAMPI_GIRI, guasto = null } = {}) {
-  const stato = { richieste: [] };
+export function creaDatabaseFinto({ righe = corseDiProva(), colonne = CAMPI_GIRI, guasto = null, attesi = null } = {}) {
+  const stato = { richieste: [], battiti: [] };
   async function interroga(testo, parametri = {}) {
     stato.richieste.push({ testo, parametri });
     if (guasto) throw guasto;
     if (/INFORMATION_SCHEMA\.COLUMNS/.test(testo)) {
       return { righe: colonne.map(c => ({ COLUMN_NAME: c })) };
     }
+    if (/giri\.(Attesi|CorseAttese|ScriviControlloApp)/.test(testo) && !attesi) throw Object.assign(new Error("Invalid object name 'giri.Attesi'."), { code: 'EREQUEST', number: 208 });
+    if (/^EXEC giri\.ScriviControlloApp /.test(testo)) { stato.battiti.push(parametri); return { righe: [] }; }
+    if (/FROM giri\.CorseAttese WHERE AnnullataIl IS NULL/.test(testo)) {
+      return { righe: attesi.flatMap(g => (g.attese || []).map(t => ({ Area: g.Area, Giro: g.Giro, Attesa: new Date(t) }))) };
+    }
+    if (/FROM giri\.Attesi /.test(testo)) return { righe: attesi.map(({ attese, ...g }) => g) };
     const m = /SELECT TOP \(?(\d+)\)? /.exec(testo);
     if (!m) throw new Error(`query non prevista dal database finto: ${testo}`);
     const dateComeDate = r => ({
@@ -44,5 +55,5 @@ export function creaDatabaseFinto({ righe = corseDiProva(), colonne = CAMPI_GIRI
     }
     return { righe: ordinate.slice(0, Number(m[1])) };
   }
-  return { interroga, stato };
+  return { interroga, stato, righe, attesi };
 }

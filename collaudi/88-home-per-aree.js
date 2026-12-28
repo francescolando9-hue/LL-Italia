@@ -24,11 +24,18 @@
 //  4  al massimo tre righe per parte: «SAL che toccano a te · 4» con 3 righe
 //     e «Un altro SAL» (0.65.0, al singolare); Decisioni con 5 domande: 3 righe e «Altre 2 decisioni»;
 //  4b (0.65.1) in «Giri» ogni riga ha › e si apre sul dettaglio dell'ultima
-//     corsa (data e ora, PC, cadenza, esito) e sulle note del giro, se ci sono;
+//     corsa (giorno e ora, PC, cadenza) e sulle note del giro, se ci sono. Dal 22/12/2026
+//     (Designer, PR 138; previsione scritta alle 17:44, prima del codice): l'esito non si
+//     ripete («Ultima corsa ieri alle 21:00 · PC 24/7 · ogni giorno alle 21:00»); i gruppi
+//     contano le righe che hanno sotto: «Chiede attenzione · 2», «PC 24/7 · 2», «PC di Francesco · 1»;
+//  4c in Home tre righe e «Altri N giri», ma se ne resta fuori una sola si mostra quella:
+//     3 righe → 3, 4 → 4, 5 → 3 e «Altri 2 giri»; nella pagina «Giri» 5 → 5;
 //  5  un'area che non ha niente non si mostra (Fatture vuota: niente scheda);
 //     nessuna area e nessun riquadro: «Niente tocca a te»;
-//  6  «Non è partito» esattamente oltre la cadenza più 30 minuti: a 24 h 29'
-//     no, a 24 h 31' sì; un giro ogni 5 minuti a 34' no, a 36' sì;
+//  6  «Senza esito» lo dice la funzione e l'app lo mostra: con 26 ore su 24 ma senza
+//     `nonPartito` «Gira bene», con `nonPartito` «Senza esito», col motivo `senzaProgramma`
+//     «Senza programma»; una corsa ferma è «Errore» comunque. Le soglie (24 h 29' e 31', 34' e 36') stanno in funzioni/collaudi/giri.test.js:
+//     prima l'app aveva una regola sua, diversa da quella della funzione;
 //  7  schermate a 1536 e 1920, chiaro e scuro (a 360 dalla 0.66.5 solo tessere, 7b): testi ≥ 4,5:1, niente
 //     sotto i 14 px, nessuno scorrimento orizzontale; le schermate vanno anche
 //     nella cartella delle schermate della 0.65.0, per il Designer;
@@ -140,9 +147,9 @@ module.exports = {
         giri.riquadroGiriHome.inCima = async el => {
           el.innerHTML = vuota ? '' : giri.riquadroGiri({
             giri: [
-              { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
+              { area: 'Fatture', giro: 'Validazione fatture', inizio: fa(26.5), esito: 'Ok', nonPartito: true, motivo: 'nonPartito', entro: fa(2), cadenzaOre: 24, pc: 'PC 24/7', orario: '07:30' },
               { area: 'SAL', giro: 'Conteggi dei SAL', inizio: fa(4), esito: 'Con avvisi', cadenzaOre: 24, pc: 'PC 24/7', orario: '06:00', avvisi: 3, riepilogo: '3 conteggi, 1 da guardare' },
-              { area: 'Magazzino', giro: 'Giro serale delle bolle', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
+              { area: 'Magazzino', giro: 'Giro serale del magazzino', inizio: fa(13), esito: 'Ok', cadenzaOre: 24, pc: 'PC 24/7', orario: '21:00' },
               { area: 'Sistema', giro: 'Estrattore del Piano', inizio: fa(2), esito: 'Fermo', cadenzaOre: 24, pc: 'PC di Francesco', orario: '08:00', daFare: 'La cartella del Piano non si apre: controllare la rete.' },
               { area: 'Fatture', giro: 'Copia delle fatture leggibili', inizio: fa(14), esito: 'Ok', cadenzaOre: 24, pc: 'PC di Francesco', orario: '20:00' },
             ],
@@ -243,22 +250,36 @@ module.exports = {
       const righeGiri = await t.pagina.evaluate(() => [...document.querySelectorAll('#riquadro-giri .gir-riga')].map(r => ({
         giro: r.querySelector('.rie-titolo').textContent.trim(),
         apre: r.tagName === 'SUMMARY' && Boolean(r.closest('details.gir-voce')),
-        freccia: (r.querySelector('.gir-apri') || {}).textContent || '',
+        freccia: Boolean(r.querySelector('.gir-apri svg')),
+        esito: r.querySelector('.gir-esito').textContent.trim(),
       })));
+      const gruppi = await t.pagina.evaluate(() => [...document.querySelectorAll('#riquadro-giri .gir-parte-testa')].map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      registro.controlla('ogni gruppo conta le righe che ha sotto', gruppi.join(' | ') === 'Chiede attenzione · 2 | PC 24/7 · 2 | PC di Francesco · 1', gruppi.join(' | '));
       registro.controlla(`tutte le ${righeGiri.length} righe dei giri sono apribili e hanno ›`,
-        righeGiri.length === 5 && righeGiri.every(x => x.apre && x.freccia.trim() === '›'), JSON.stringify(righeGiri));
-      const selBolle = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Giro serale delle bolle"))';
+        righeGiri.length === 5 && righeGiri.every(x => x.apre && x.freccia), JSON.stringify(righeGiri));
+      const selBolle = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Giro serale del magazzino"))';
       await t.pagina.click(`${selBolle} > summary`);
       const dettBolle = await t.pagina.$eval(selBolle, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
-      registro.controlla('«Giro serale delle bolle» (Gira bene, senza note) si apre: ultima corsa con data e ora, PC, cadenza, esito; «Il giro non ha lasciato note.»',
-        /^Ultima corsa il \d\d\/\d\d\/\d{4} alle \d\d:\d\d · PC 24\/7 · ogni giorno alle 21:00 · Gira bene\./.test(dettBolle) && /Il giro non ha lasciato note\./.test(dettBolle), dettBolle);
+      registro.controlla('«Giro serale del magazzino» (Gira bene, senza note) si apre: ultima corsa con giorno e ora, PC, cadenza, senza ripetere l\'esito; «Il giro non ha lasciato note.»',
+        /^Ultima corsa ieri alle \d\d:\d\d · PC 24\/7 · ogni giorno alle 21:00\n/.test(dettBolle) && !/Gira bene/.test(dettBolle) && /Il giro non ha lasciato note\./.test(dettBolle), dettBolle);
       await t.pagina.click(`${selBolle} > summary`);
       const selSal = '#riquadro-giri details.gir-voce:has(.rie-titolo:text-is("Conteggi dei SAL"))';
       await t.pagina.click(`${selSal} > summary`);
       const dettSal = await t.pagina.$eval(selSal, d => (d.open ? d.querySelector('.gir-dettaglio').innerText : '')).catch(() => '');
       registro.controlla('«Conteggi dei SAL» si apre con l\'ultima corsa e il riepilogo del giro, senza «non ha lasciato note»',
-        /· Con avvisi · 3\./.test(dettSal) && /3 conteggi, 1 da guardare/.test(dettSal) && !/non ha lasciato note/.test(dettSal), dettSal);
+        righeGiri.some(x => x.giro === 'Conteggi dei SAL' && x.esito === 'Con avvisi · 3') && !/Con avvisi/.test(dettSal) && /^Ultima corsa oggi alle/.test(dettSal) && /3 conteggi, 1 da guardare/.test(dettSal) && !/non ha lasciato note/.test(dettSal), dettSal);
       await t.pagina.click(`${selSal} > summary`);
+      const quanti = await t.pagina.evaluate(async () => {
+        const { riquadroGiri } = await import('./core/giri.js');
+        const prova = (n, opzioni) => {
+          const el = document.createElement('div');
+          el.innerHTML = riquadroGiri({ giri: Array.from({ length: n }, (_, i) => ({ giro: `Giro ${i}`, esito: 'Ok', inizio: '2026-12-10T08:00:00Z', cadenzaOre: 24, pc: 'PC 24/7' })) }, new Date('2026-12-10T09:00:00Z'), opzioni);
+          const altri = el.querySelector('.gir-altri > summary');
+          return `${el.querySelectorAll('.gir-parte > ul .gir-riga').length}${altri ? ` + ${altri.textContent.replace('›', '').trim()}` : ''}`;
+        };
+        return [prova(3), prova(4), prova(5), prova(5, { tutte: true })].join(', ');
+      });
+      registro.controlla('4c · Home: 3, 4, poi 3 e «Altri 2 giri»; pagina «Giri»: 5', quanti === '3, 4, 3 + Altri 2 giri, 5', quanti);
 
       // --- 7 Schermate ----------------------------------------------------------------
       let suServer = false;
@@ -310,48 +331,44 @@ module.exports = {
       const v = await leggi();
       registro.controlla('niente in nessuna area: nessuna scheda e «Niente tocca a te»', v.aree.length === 0 && v.niente, JSON.stringify(v.ordine));
 
-      // --- 6 La soglia di «Non è partito» -----------------------------------------------
-      registro.titolo('6 · «Non è partito» oltre la cadenza più 30 minuti');
+      // --- 6 «Senza esito» lo dice la funzione -------------------------------------------------
+      registro.titolo('6 · «Senza esito» e «Senza programma» li dice la funzione');
       const soglia = await t.pagina.evaluate(async () => {
         const g = await import('./core/giri.js');
-        const ora = Date.parse('2026-12-10T10:00:00Z');
-        const corsa = (oreFa, cadenzaOre) => ({ giro: 'x', esito: 'Ok', cadenzaOre, inizio: new Date(ora - oreFa * 3600000).toISOString() });
+        const corsa = altro => ({ giro: 'x', esito: 'Ok', cadenzaOre: 24, inizio: '2026-12-09T08:00:00Z', ...altro });
         return {
-          giorno29: g.statoAVideo(corsa(24 + 29 / 60, 24), ora), giorno31: g.statoAVideo(corsa(24 + 31 / 60, 24), ora),
-          cinque34: g.statoAVideo(corsa(34 / 60, 5 / 60), ora), cinque36: g.statoAVideo(corsa(36 / 60, 5 / 60), ora),
-          senzaCadenza: g.statoAVideo({ giro: 'x', esito: 'Ok', inizio: new Date(ora - 25 * 3600000).toISOString() }, ora),
-          fermoRecente: g.statoAVideo({ giro: 'x', esito: 'Fermo', cadenzaOre: 24, inizio: new Date(ora - 3600000).toISOString() }, ora),
+          senza: g.statoAVideo(corsa({ nonPartito: false })), con: g.statoAVideo(corsa({ nonPartito: true })), fermo: g.statoAVideo(corsa({ nonPartito: true, esito: 'Fermo' })),
+          senzaProgramma: g.parolaStato(corsa({ nonPartito: true, motivo: 'senzaProgramma' })), parola: g.parolaStato(corsa({ nonPartito: true, motivo: 'maiPartito' })),
         };
       });
       registro.dice('soglia', soglia);
-      registro.controlla('giornaliero: a 24 h 29\' «Gira bene», a 24 h 31\' «Non è partito»', soglia.giorno29 === 'bene' && soglia.giorno31 === 'nonPartito');
-      registro.controlla('ogni 5 minuti: a 34\' a posto, a 36\' «Non è partito»', soglia.cinque34 === 'bene' && soglia.cinque36 === 'nonPartito');
-      registro.controlla('senza cadenza vale un giorno (25 h: non partito); una corsa ferma è «Errore»', soglia.senzaCadenza === 'nonPartito' && soglia.fermoRecente === 'errore');
+      registro.controlla('l\'app non calcola da sé: senza `nonPartito` «Gira bene», con «Senza esito» o «Senza programma»; una corsa ferma è «Errore»', soglia.senza === 'bene' && soglia.con === 'senzaEsito' && soglia.parola === 'Senza esito' && soglia.senzaProgramma === 'Senza programma' && soglia.fermo === 'errore', JSON.stringify(soglia));
 
-      // Sopra le 24 ore la cadenza non si scrive, tranne la settimana; lo stato si calcola sempre sull'intervallo vero
-      // (Responsabile App, 23/12/2026 10:05: con 120 e 8760 ore si leggeva «ogni 120 ore»).
+      // Sopra le 24 ore la cadenza non si scrive, tranne la settimana (Responsabile App, 23/12/2026 10:05: con 120 e
+      // 8760 ore si leggeva «ogni 120 ore»); se il giro ha le partenze in elenco si scrive la prossima corsa (Designer,
+      // 22/12/2026). Quando è in ritardo lo dice la funzione: funzioni/collaudi/giri.test.js.
       registro.titolo('6b · La cadenza dei giri che non corrono ogni giorno');
       const cadenze = await t.pagina.evaluate(async () => {
         const g = await import('./core/giri.js');
-        const ora = Date.parse('2026-12-10T10:00:00Z');
+        const ora = new Date(2026, 11, 10, 11, 0).getTime();
+        const prossima = new Date(2026, 11, 11, 22, 0).toISOString();
         // La scheda del giro come si legge in Home, senza la data della corsa.
-        const scheda = (cadenzaOre, oreFa, altro = {}) => {
+        const scheda = (cadenzaOre, altro = {}) => {
           const el = document.createElement('div');
-          el.innerHTML = g.riquadroGiri({ giri: [{ giro: 'x', esito: 'Ok', pc: 'PC 24/7', cadenzaOre, inizio: new Date(ora - oreFa * 3600000).toISOString(), ...altro }] }, ora);
-          return { stato: el.querySelector('.gir-riga').dataset.stato, corsa: el.querySelector('.gir-corsa').textContent.replace(/^Ultima corsa il \S+ alle \S+/, '…'), motivo: (el.querySelector('.gir-motivo') || {}).textContent || '' };
+          el.innerHTML = g.riquadroGiri({ giri: [{ giro: 'x', esito: 'Ok', pc: 'PC 24/7', cadenzaOre, inizio: new Date(ora - 3600000).toISOString(), ...altro }] }, ora);
+          return el.querySelector('.gir-corsa').textContent.replace(/^Ultima corsa oggi alle \S+/, '…');
         };
         return {
-          senza: [25, 48, 120, 8760].map(h => scheda(h, 1)),
-          senzaPc: scheda(120, 1, { pc: '' }), conOrario: scheda(120, 1, { orario: '07:30' }),
-          settimana: [scheda(168, 1), scheda(168, 1, { orario: '7:30' })],
-          comeOggi: [scheda(24, 0.1), scheda(24, 0.1, { orario: '07:30' }), scheda(1, 0.1), scheda(12, 0.1), scheda(0.5, 0.1)].map(x => x.corsa),
-          prima: scheda(120, 119), dopo: scheda(120, 121),
+          senza: [25, 48, 120, 8760].map(h => scheda(h)), senzaPc: scheda(120, { pc: '' }), conOrario: scheda(120, { orario: '07:30' }),
+          settimana: [scheda(168), scheda(168, { orario: '7:30' }), scheda(168, { prossima })],
+          comeOggi: [scheda(24), scheda(24, { orario: '07:30' }), scheda(1), scheda(12), scheda(0.5), scheda(24, { prossima })],
+          conPartenze: [scheda(120, { prossima }), scheda(8760, { prossima }), scheda(null, { prossima })],
         };
       });
-      registro.controlla('25, 48, 120 e 8760 ore: nessuna cadenza e nessun resto nella frase', cadenze.senza.every(x => x.corsa === '… · PC 24/7 · Gira bene.') && cadenze.senzaPc.corsa === '… · Gira bene.' && cadenze.conOrario.corsa === '… · PC 24/7 · Gira bene.', [...cadenze.senza, cadenze.senzaPc, cadenze.conOrario].map(x => x.corsa).join(' | '));
-      registro.controlla('168 ore: «ogni settimana», con e senza orario', cadenze.settimana.map(x => x.corsa).join('|') === '… · PC 24/7 · ogni settimana · Gira bene.|… · PC 24/7 · ogni settimana alle 07:30 · Gira bene.', cadenze.settimana.map(x => x.corsa).join(' | '));
-      registro.controlla('24, 1, 12 e mezz\'ora: come prima', cadenze.comeOggi.join('|') === ['ogni giorno', 'ogni giorno alle 07:30', 'ogni ora', 'ogni 12 ore', 'ogni 30 minuti'].map(x => `… · PC 24/7 · ${x} · Gira bene.`).join('|'), cadenze.comeOggi.join(' | '));
-      registro.controlla('120 ore: a 119 ore «Gira bene», a 121 «Non è partito», con la frase intera', cadenze.prima.stato === 'bene' && cadenze.dopo.stato === 'nonPartito' && cadenze.dopo.corsa === '… · PC 24/7 · Non è partito.' && /^Doveva ripartire entro (oggi|ieri) alle \d\d:\d\d e non ha scritto l'esito\.$/.test(cadenze.dopo.motivo), `${cadenze.prima.stato} · ${cadenze.dopo.stato} · ${cadenze.dopo.corsa} ${cadenze.dopo.motivo}`);
+      registro.controlla('25, 48, 120 e 8760 ore: nessuna cadenza e nessun resto nella frase', cadenze.senza.every(x => x === '… · PC 24/7') && cadenze.senzaPc === '…' && cadenze.conOrario === '… · PC 24/7', [...cadenze.senza, cadenze.senzaPc, cadenze.conOrario].join(' | '));
+      registro.controlla('120 e 8760 ore con le partenze in elenco: «prossima corsa domani alle 22:00», come chi non ha cadenza', cadenze.conPartenze.every(x => x === '… · PC 24/7 · prossima corsa domani alle 22:00'), cadenze.conPartenze.join(' | '));
+      registro.controlla('168 ore: «ogni settimana», con e senza orario', cadenze.settimana.join('|') === '… · PC 24/7 · ogni settimana|… · PC 24/7 · ogni settimana alle 07:30|… · PC 24/7 · ogni settimana', cadenze.settimana.join(' | '));
+      registro.controlla('24, 1, 12 e mezz\'ora: come prima', cadenze.comeOggi.join('|') === ['ogni giorno', 'ogni giorno alle 07:30', 'ogni ora', 'ogni 12 ore', 'ogni 30 minuti', 'ogni giorno'].map(x => `… · PC 24/7 · ${x}`).join('|'), cadenze.comeOggi.join(' | '));
 
       // --- 7b Telefono ----------------------------------------------------------------
       // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al

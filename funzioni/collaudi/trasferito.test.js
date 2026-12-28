@@ -7,11 +7,12 @@
 //
 // index.js si carica con un `@azure/functions` finto (strumenti/funzioni-finte.mjs),
 // fatto risolvere da un aggancio di `node:module`: le 12 funzioni registrate (11 fino alla 0.70.0, più giro-fatture dalla 0.71.0) si
-// chiamano davvero, con una richiesta finta che conta le letture del corpo e un
+// chiamano davvero (il controllo-giri, che parte a orario, ha la sua prova in fondo), con una richiesta finta che conta le letture del corpo e un
 // `fetch` finto che conta ogni uscita verso liste, database e identità.
 //
 // PREVISIONE, scritta prima di girarlo:
-//  (1) index.js registra 12 funzioni, coi nomi di oggi, accesso-invito compresa;
+//  (1) index.js registra 12 funzioni http, coi nomi di oggi, accesso-invito compresa, e una
+//      a orario, controllo-giri;
 //  (2) con TRASFERITO_A = https://<nuova>.azurewebsites.net/api (senza barra in
 //      fondo) tutte e 11 rispondono 410 con `funzioni` normalizzato a `…/api/`;
 //      0 letture del corpo, 0 chiamate a fetch;
@@ -79,8 +80,36 @@ async function chiama(nome) {
   return { risposta, letture: richiesta.letture, log };
 }
 
-test('index.js registra 12 funzioni, coi nomi di oggi', () => {
-  assert.deepEqual(registrate.map(x => x.nome).sort(), NOMI);
+test('index.js registra 12 funzioni http, coi nomi di oggi, e una a orario', () => {
+  assert.deepEqual(registrate.filter(x => x.tipo !== 'timer').map(x => x.nome).sort(), NOMI);
+  const aOrario = registrate.filter(x => x.tipo === 'timer');
+  assert.deepEqual(aOrario.map(x => [x.nome, x.opzioni.schedule, x.opzioni.runOnStartup]), [['controllo-giri', '0 */15 * * * *', undefined]]);
+});
+
+// PREVISIONE: senza GIRI_NOTIFICHE, o sull'app trasferita, la partenza a orario non esce
+// verso niente (0 fetch, 0 righe nel log); accesa e senza database lo dice il log, senza
+// far cadere la funzione. I dati di accesso sono inventati.
+test('controllo-giri: spento o trasferito non fa niente; acceso prova a leggere', async () => {
+  const { opzioni } = registrate.find(x => x.nome === 'controllo-giri');
+  const prova = async (ambiente) => {
+    uscite.length = 0;
+    Object.assign(process.env, ambiente);
+    try {
+      const { log, contesto } = contestoFinto();
+      await opzioni.handler({}, contesto);
+      return { uscite: uscite.length, log };
+    } finally { for (const k of Object.keys(ambiente)) delete process.env[k]; }
+  };
+  const base = { AzureWebJobsStorage: 'AccountName=inventato;AccountKey=aW52ZW50YXRh', GIRI_NOTIFICHE_A: 'Persona di prova' };
+  assert.deepEqual(await prova(base), { uscite: 0, log: [] });
+  assert.deepEqual(await prova({ ...base, GIRI_NOTIFICHE: 'attive', TRASFERITO_A: NUOVA }), { uscite: 0, log: [] });
+  // Tornati alla lista di SharePoint: nessun controllo, e lo dice il log.
+  const lista = await prova({ ...base, GIRI_NOTIFICHE: 'attive', GIRI_ARCHIVIO: 'lista' });
+  assert.deepEqual([lista.uscite, lista.log.length], [0, 1]);
+  const acceso = await prova({ ...base, GIRI_NOTIFICHE: 'attive', GIRI_ARCHIVIO: 'database' });
+  assert.ok(acceso.uscite > 0);
+  assert.ok(acceso.log.some(l => l.startsWith('log controllo-giri Fermo')), acceso.log.join(' | '));
+  assert.ok(!acceso.log.join().includes('aW52ZW50YXRh'));
 });
 
 test('le due righe stanno dopo gli import e prima della prima registrazione', async () => {

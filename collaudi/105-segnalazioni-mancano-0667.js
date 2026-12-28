@@ -125,9 +125,13 @@ module.exports = {
       registro.controlla('«Invia la segnalazione» è spento', await spento());
       registro.controlla('nessuna frase prima di cominciare (come in Foto)', (await frase()) === '', await frase());
       const prima = flow.stato.ricevuti.length;
+      // Se arriva qualcosa, si dice cosa: percorso, campi del corpo, secondi dall'inizio.
+      const daQui = flow.stato.richieste.length;
+      const inizio = Date.now();
+      const arrivate = () => [flow.stato.ricevuti.length - prima, ...flow.stato.richieste.slice(daQui).map(r => `${r.percorso} {${r.campi.join(',')}} a ${((r.quando - inizio) / 1000).toFixed(1)} s`)].join(' · ');
       await pagina.click('#invia-segnalazione', { force: true, timeout: 2000 }).catch(() => {});
       await new Promise(r => setTimeout(r, 500));
-      registro.controlla('toccandolo non parte niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
+      registro.controlla('toccandolo non parte niente', flow.stato.ricevuti.length === prima, arrivate());
 
       // ============================================ 2. cominciato: la frase
       registro.titolo(`${nomeForma} px · scritto il titolo: Invia spento e la frase con tutto ciò che manca`);
@@ -204,7 +208,7 @@ module.exports = {
       const senzaTitolo = 'Per inviare manca: titolo.';
       await attendiFrase(senzaTitolo, 'frase senza titolo');
       registro.controlla(`tolto il titolo, Invia si rispegne e la frase dice «${senzaTitolo}»`, (await spento()) && (await frase()) === senzaTitolo, await frase());
-      registro.controlla('non è partito niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
+      registro.controlla('non è partito niente', flow.stato.ricevuti.length === prima, arrivate());
 
       registro.controllaConsole(errori);
       await contesto.close();

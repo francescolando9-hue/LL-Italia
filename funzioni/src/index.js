@@ -39,11 +39,15 @@ import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste
 import { creaDecisioni } from './decisioni.js';
 import { creaListeDecisioni, creaDatabaseDecisioni, creaArchivioDecisioni } from './liste-decisioni.js';
 import { creaGiri } from './giri.js';
-import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
+import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri, archivioGiriDa } from './liste-giri.js';
+import { creaArchivioAttese, BATTITO } from './archivio-attese.js';
+import { creaControlloGiri, notificheAttive, TABELLA_CONTROLLO } from './controllo-giri.js';
+import { chiaveGiro } from './attese-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
 import { creaArchivioCorrezioni, creaDatabaseCorrezioni, IMPOSTAZIONE_CORREZIONI } from './correzioni-sal.js';
 import { creaArchivioGiroFatture } from './archivio-giro-fatture.js';
 import { creaGiroFatture } from './giro-fatture.js';
+import { indirizzoTrasferito } from './trasferito.js';
 import { conTrasferimento } from './trasferito.js';
 conTrasferimento(app); // dalla 0.70.0: con TRASFERITO_A ogni funzione risponde 410 (src/trasferito.js)
 
@@ -708,6 +712,7 @@ app.http('segnalazioni-elenco', {
 // chiave (`?code=`) e stesso codice. Legge la lista GiriEsiti (o la gemella
 // GiriEsitiProva, finché GIRI_LISTE non vale `esercizio`) con l'identità gestita,
 // da QUESTO `chiama` (src/liste-giri.js). Solo lettura, solo per chi amministra.
+const sqlDeiGiri = () => creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB });
 let giriFunzione = null;
 function giriVero() {
   if (!giriFunzione) {
@@ -735,7 +740,14 @@ function giriVero() {
         },
       }),
     });
-    giriFunzione = creaGiri({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+    giriFunzione = creaGiri({
+      identita: identitaVera(),
+      liste,
+      token: process.env.TOKEN_SEGNALAZIONI,
+      attese: archivioGiriDa(process.env.GIRI_ARCHIVIO) === 'database' ? creaArchivioAttese({ interroga: sqlDeiGiri() }) : null,
+      // A notifiche spente il battito del controllo è vecchio per forza: non è un guasto.
+      nascosti: () => (notificheAttive(process.env.GIRI_NOTIFICHE) ? [] : [chiaveGiro(BATTITO.area, BATTITO.giro)]),
+    });
   }
   return giriFunzione;
 }
@@ -757,5 +769,36 @@ app.http('giri', {
       esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Il controllo a orario dei giri (src/controllo-giri.js) ----------------------------
+// L'unica funzione che parte da sola: ogni 15 minuti. Fa qualcosa solo con
+// GIRI_NOTIFICHE=attive, e mai su un'app trasferita (conTrasferimento avvolge le sole
+// app.http). Gli orari del timer sono in UTC, ma qui contano solo i minuti.
+app.timer('controllo-giri', {
+  schedule: '0 */15 * * * *',
+  handler: async (_timer, contesto) => {
+    if (indirizzoTrasferito(process.env.TRASFERITO_A) || !notificheAttive(process.env.GIRI_NOTIFICHE)) return;
+    const registra = (passo, e) => contesto.error(`controllo-giri ${passo}: ${e && e.message}`);
+    // Tornati alla lista di SharePoint gli esiti sul database restano indietro: ogni giro
+    // sembrerebbe fermo. Senza battito, dopo 45 minuti lo dice il controllo sul PC.
+    if (archivioGiriDa(process.env.GIRI_ARCHIVIO) !== 'database') { contesto.log('controllo-giri: gli esiti non sono sul database, nessun controllo.'); return; }
+    try {
+      const interroga = sqlDeiGiri();
+      const conn = process.env.AzureWebJobsStorage;
+      const { esito, riepilogo, daFare, mandate } = await creaControlloGiri({
+        corse: creaDatabaseGiri({ interroga }),
+        attese: creaArchivioAttese({ interroga }),
+        memoria: creaTabella(conn, { tabella: TABELLA_CONTROLLO }),
+        iscrizioni: creaIscrizioniTabelle(conn),
+        notifiche: notificheVere(registra),
+        impostazioni: () => ({ attive: process.env.GIRI_NOTIFICHE, a: process.env.GIRI_NOTIFICHE_A, silenzio: process.env.GIRI_NOTIFICHE_SILENZIO }),
+        registra,
+      }).controlla();
+      contesto.log(`controllo-giri ${esito}: ${riepilogo} ${daFare} Notifiche: ${mandate}.`);
+    } catch (e) {
+      registra('avvio', e);
+    }
   },
 });

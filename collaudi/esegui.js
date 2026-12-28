@@ -68,6 +68,13 @@ async function principale() {
       console.log(`   ✗ ESPLOSO — ${errore.message}`);
       esiti.push({ file, falliti: registro.falliti + 1, secondi: (Date.now() - avvio) / 1000, errore: errore.message });
     }
+    // Una pagina lasciata aperta continua a chiamare il server finto (l'accesso si ricontrolla
+    // ogni 2 minuti) e sposta i conteggi dei collaudi dopo: si dice e si chiude.
+    const aperte = browser.contexts();
+    if (aperte.length > 0) {
+      console.log(`   (${file} lascia ${aperte.length} ${aperte.length === 1 ? 'finestra aperta' : 'finestre aperte'}: ${aperte.flatMap(c => c.pages().map(p => new URL(p.url()).hash || p.url())).join(' ')})`);
+      for (const c of aperte) await c.close().catch(() => {});
+    }
     // Un collaudo può aver spento il server: si rimette in piedi per il
     // prossimo, altrimenti il guasto si propaga e la diagnosi si confonde.
     try { await fetch(app.indirizzo + '/index.html'); } catch { await app.riavvia(); }

@@ -707,5 +707,7 @@ module.exports = {
     registro.controlla('registro delle funzioni: solo i guasti voluti del PDF', registroFunzioni.every(r => /^copia: /.test(r)), registroFunzioni.join(' | '));
     // Attesi: i 403 di Delta (caso 4), il 413 e il 502 dei casi del PDF (caso 6).
     registro.controllaConsole(tutti.flatMap(t => t.errori), ['status of 403 (Forbidden)', 'status of 413', 'status of 502']);
+    // Lasciate aperte, ricontrollavano l'accesso ogni 2 minuti: il 105 contava quelle richieste.
+    for (const x of tutti) await x.contesto.close();
   },
 };
