@@ -156,6 +156,8 @@ test('il margine del ritardo è uno: la cadenza più 30 minuti', () => {
   const dopo = (minuti, cadenza) => statoDeiGiri([{ Area: 'X', Giro: 'Y', Esito: 'Ok', Inizio: new Date(ora - minuti * 60000).toISOString(), CadenzaOre: cadenza }], ora)[0].nonPartito;
   assert.deepEqual([dopo(24 * 60 + 29, 24), dopo(24 * 60 + 31, 24)], [false, true]);
   assert.deepEqual([dopo(34, 5 / 60), dopo(36, 5 / 60)], [false, true]);
+  // Anche sopra le 24 ore, dove la cadenza a video non si scrive.
+  for (const h of [120, 168, 8760]) assert.deepEqual([dopo(h * 60 + 29, h), dopo(h * 60 + 31, h)], [false, true], `${h} ore`);
   // Senza cadenza vale un giorno.
   assert.deepEqual([dopo(24 * 60, ''), dopo(25 * 60, '')], [false, true]);
   // Una corsa senza giro o senza inizio non fa un giro.
@@ -182,6 +184,21 @@ test('l’elenco dei giri attesi nella Home', () => {
   const irregolare = giri[2];
   assert.deepEqual([irregolare.pc, irregolare.cadenzaOre, irregolare.prossima], ['PC 24/7', null, new Date(ora + 20 * H).toISOString()]);
   assert.equal(statoDeiGiri(righe, ora, { elenco }).length, 4, 'a notifiche accese il battito vecchio si vede');
+});
+
+// PREVISIONE: un giro ancora spento in elenco si giudica con la cadenza che scrive da sé, ma
+// se le sue partenze ci sono la prossima si dice: è il caso di SAL e Fatture fra quando
+// scrivono i primi esiti (cadenza 120 e 8760) e quando si accendono.
+test('un giro spento dice la prossima partenza, senza cambiare giudizio', () => {
+  const ora = ORA_COLLAUDO;
+  const H = 3600000;
+  const riga = { Area: 'Prova', Giro: 'Raro', Esito: 'Ok', Inizio: new Date(ora - 10 * H).toISOString(), CadenzaOre: 120 };
+  const con = attese => statoDeiGiri([riga], ora, { elenco: [{ chiave: chiaveGiro('Prova', 'Raro'), area: 'Prova', giro: 'Raro', pc: 'PC 24/7', tolleranzaMinuti: 120, cadenzaOre: null, acceso: false, attivoDal: null, attese }] })[0];
+  const g = con([ora + 60 * H, ora - 10 * H, ora + 38 * H]);
+  assert.deepEqual([g.cadenzaOre, g.prossima, g.nonPartito], [120, new Date(ora + 38 * H).toISOString(), false]);
+  assert.equal(con([ora - 60 * H]).nonPartito, false, 'una partenza vecchia non lo mette in ritardo');
+  assert.equal(con([ora - 60 * H]).prossima, '');
+  assert.equal(statoDeiGiri([riga], ora)[0].prossima, '', 'fuori dall’elenco non c’è');
 });
 
 test('senza le tabelle dell’elenco la Home resta quella di prima', async () => {

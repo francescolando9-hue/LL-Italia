@@ -141,7 +141,10 @@ function avviaFlow(porta = PORTA_FLOW) {
   // risponde mai. È il caso che il 29/09/2026 ha lasciato un elemento su
   // «Invio in corso» per sette giorni, e senza un server che sappia tacere
   // non si può provare.
-  const stato = { ricevuti: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false, decisioni: null };
+  // `richieste` dice di ogni chiamata il percorso, il momento e i campi del corpo (non i
+  // valori): `ricevuti` mette insieme gli invii e le letture che l'app fa da sola, e
+  // quando un conteggio non torna serve sapere quali erano (collaudo 105, 28/12/2026).
+  const stato = { ricevuti: [], richieste: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false, decisioni: null };
   const appese = [];
   const gestore = (req, res) => {
     const cors = {
@@ -155,6 +158,7 @@ function avviaFlow(porta = PORTA_FLOW) {
     req.on('end', () => {
       let dati = null;
       try { dati = JSON.parse(corpo); } catch { dati = { nonJson: corpo.length }; }
+      stato.richieste.push({ percorso: String(req.url).split('?')[0], quando: Date.now(), campi: Object.keys(dati || {}) });
       // Le Decisioni (dalla 0.64.0) chiedono da sole il loro numero a ogni
       // apertura dell'app, per chiunque sia registrato: quelle richieste non
       // entrano in `ricevuti` e non consumano le risposte degli altri collaudi
@@ -223,7 +227,7 @@ function avviaFlow(porta = PORTA_FLOW) {
     stato,
     indirizzo: `http://127.0.0.1:${porta}`,
     endpoint: nome => `http://127.0.0.1:${porta}/${nome}?api-version=1`,
-    azzera: () => { stato.ricevuti.length = 0; },
+    azzera: () => { stato.ricevuti.length = 0; stato.richieste.length = 0; },
     // Senza campo non è irraggiungibile solo l'app: è irraggiungibile anche il
     // magazzino. Spegnere solo il server dell'app farebbe partire gli invii e
     // il collaudo offline direbbe una cosa per un'altra.

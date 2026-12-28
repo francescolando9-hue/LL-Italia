@@ -344,30 +344,31 @@ module.exports = {
       registro.dice('soglia', soglia);
       registro.controlla('l\'app non calcola da sé: senza `nonPartito` «Gira bene», con «Senza esito» o «Senza programma»; una corsa ferma è «Errore»', soglia.senza === 'bene' && soglia.con === 'senzaEsito' && soglia.parola === 'Senza esito' && soglia.senzaProgramma === 'Senza programma' && soglia.fermo === 'errore', JSON.stringify(soglia));
 
-      // Sopra le 24 ore la cadenza non si scrive, tranne la settimana; lo stato si calcola sempre sull'intervallo vero
-      // (Responsabile App, 23/12/2026 10:05: con 120 e 8760 ore si leggeva «ogni 120 ore»).
+      // Sopra le 24 ore la cadenza non si scrive, tranne la settimana (Responsabile App, 23/12/2026 10:05: con 120 e
+      // 8760 ore si leggeva «ogni 120 ore»); se il giro ha le partenze in elenco si scrive la prossima corsa (Designer,
+      // 22/12/2026). Quando è in ritardo lo dice la funzione: funzioni/collaudi/giri.test.js.
       registro.titolo('6b · La cadenza dei giri che non corrono ogni giorno');
       const cadenze = await t.pagina.evaluate(async () => {
         const g = await import('./core/giri.js');
-        const ora = Date.parse('2026-12-10T10:00:00Z');
+        const ora = new Date(2026, 11, 10, 11, 0).getTime();
+        const prossima = new Date(2026, 11, 11, 22, 0).toISOString();
         // La scheda del giro come si legge in Home, senza la data della corsa.
-        const scheda = (cadenzaOre, oreFa, altro = {}) => {
+        const scheda = (cadenzaOre, altro = {}) => {
           const el = document.createElement('div');
-          el.innerHTML = g.riquadroGiri({ giri: [{ giro: 'x', esito: 'Ok', pc: 'PC 24/7', cadenzaOre, inizio: new Date(ora - oreFa * 3600000).toISOString(), ...altro }] }, ora);
-          return { stato: el.querySelector('.gir-riga').dataset.stato, corsa: el.querySelector('.gir-corsa').textContent.replace(/^Ultima corsa il \S+ alle \S+/, '…'), motivo: (el.querySelector('.gir-motivo') || {}).textContent || '' };
+          el.innerHTML = g.riquadroGiri({ giri: [{ giro: 'x', esito: 'Ok', pc: 'PC 24/7', cadenzaOre, inizio: new Date(ora - 3600000).toISOString(), ...altro }] }, ora);
+          return el.querySelector('.gir-corsa').textContent.replace(/^Ultima corsa oggi alle \S+/, '…');
         };
         return {
-          senza: [25, 48, 120, 8760].map(h => scheda(h, 1)),
-          senzaPc: scheda(120, 1, { pc: '' }), conOrario: scheda(120, 1, { orario: '07:30' }),
-          settimana: [scheda(168, 1), scheda(168, 1, { orario: '7:30' })],
-          comeOggi: [scheda(24, 0.1), scheda(24, 0.1, { orario: '07:30' }), scheda(1, 0.1), scheda(12, 0.1), scheda(0.5, 0.1)].map(x => x.corsa),
-          prima: scheda(120, 119), dopo: scheda(120, 121),
+          senza: [25, 48, 120, 8760].map(h => scheda(h)), senzaPc: scheda(120, { pc: '' }), conOrario: scheda(120, { orario: '07:30' }),
+          settimana: [scheda(168), scheda(168, { orario: '7:30' }), scheda(168, { prossima })],
+          comeOggi: [scheda(24), scheda(24, { orario: '07:30' }), scheda(1), scheda(12), scheda(0.5), scheda(24, { prossima })],
+          conPartenze: [scheda(120, { prossima }), scheda(8760, { prossima }), scheda(null, { prossima })],
         };
       });
-      registro.controlla('25, 48, 120 e 8760 ore: nessuna cadenza e nessun resto nella frase', cadenze.senza.every(x => x.corsa === '… · PC 24/7 · Gira bene.') && cadenze.senzaPc.corsa === '… · Gira bene.' && cadenze.conOrario.corsa === '… · PC 24/7 · Gira bene.', [...cadenze.senza, cadenze.senzaPc, cadenze.conOrario].map(x => x.corsa).join(' | '));
-      registro.controlla('168 ore: «ogni settimana», con e senza orario', cadenze.settimana.map(x => x.corsa).join('|') === '… · PC 24/7 · ogni settimana · Gira bene.|… · PC 24/7 · ogni settimana alle 07:30 · Gira bene.', cadenze.settimana.map(x => x.corsa).join(' | '));
-      registro.controlla('24, 1, 12 e mezz\'ora: come prima', cadenze.comeOggi.join('|') === ['ogni giorno', 'ogni giorno alle 07:30', 'ogni ora', 'ogni 12 ore', 'ogni 30 minuti'].map(x => `… · PC 24/7 · ${x} · Gira bene.`).join('|'), cadenze.comeOggi.join(' | '));
-      registro.controlla('120 ore: a 119 ore «Gira bene», a 121 «Non è partito», con la frase intera', cadenze.prima.stato === 'bene' && cadenze.dopo.stato === 'nonPartito' && cadenze.dopo.corsa === '… · PC 24/7 · Non è partito.' && /^Doveva ripartire entro (oggi|ieri) alle \d\d:\d\d e non ha scritto l'esito\.$/.test(cadenze.dopo.motivo), `${cadenze.prima.stato} · ${cadenze.dopo.stato} · ${cadenze.dopo.corsa} ${cadenze.dopo.motivo}`);
+      registro.controlla('25, 48, 120 e 8760 ore: nessuna cadenza e nessun resto nella frase', cadenze.senza.every(x => x === '… · PC 24/7') && cadenze.senzaPc === '…' && cadenze.conOrario === '… · PC 24/7', [...cadenze.senza, cadenze.senzaPc, cadenze.conOrario].join(' | '));
+      registro.controlla('120 e 8760 ore con le partenze in elenco: «prossima corsa domani alle 22:00», come chi non ha cadenza', cadenze.conPartenze.every(x => x === '… · PC 24/7 · prossima corsa domani alle 22:00'), cadenze.conPartenze.join(' | '));
+      registro.controlla('168 ore: «ogni settimana», con e senza orario', cadenze.settimana.join('|') === '… · PC 24/7 · ogni settimana|… · PC 24/7 · ogni settimana alle 07:30|… · PC 24/7 · ogni settimana', cadenze.settimana.join(' | '));
+      registro.controlla('24, 1, 12 e mezz\'ora: come prima', cadenze.comeOggi.join('|') === ['ogni giorno', 'ogni giorno alle 07:30', 'ogni ora', 'ogni 12 ore', 'ogni 30 minuti', 'ogni giorno'].map(x => `… · PC 24/7 · ${x}`).join('|'), cadenze.comeOggi.join(' | '));
 
       // --- 7b Telefono ----------------------------------------------------------------
       // Dalla 0.66.5 (Francesco, 15/12/2026) la Home per aree è solo da PC: al

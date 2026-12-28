@@ -90,7 +90,7 @@ export function quando(iso, adesso = new Date()) {
 
 // La cadenza in parole: «ogni giorno alle 07:30», «ogni giorno», «ogni ora»,
 // «ogni 5 minuti», «ogni settimana». Sopra le 24 ore, tranne la settimana, testo vuoto: «ogni 8760 ore» non dice niente a
-// chi legge. «Non è partito» si calcola lo stesso sull'intervallo vero (nonEPartito).
+// chi legge. Il ritardo lo calcola la funzione, sull'intervallo vero.
 export function ogniQuanto(ore, orario = '') {
   const alle = /^\d{1,2}:\d{2}$/.test(String(orario || '')) ? ` alle ${String(orario).padStart(5, '0')}` : '';
   if (ore < 1) { const m = Math.round(ore * 60); return m === 1 ? 'ogni minuto' : `ogni ${m} minuti`; }
@@ -135,9 +135,9 @@ export function corsaInParole(g, adesso) {
   const corsa = g.inizio ? quando(g.inizio, adesso) : '';
   // Di chi non ha mai scritto non si sa se ha corso: lo dice già il motivo.
   const ultima = corsa ? `Ultima corsa ${corsa}` : (g.motivo === 'maiPartito' ? '' : 'Ultima corsa non indicata');
-  // Un giro senza cadenza ha le partenze in elenco: si dice la prossima, non «ogni giorno».
+  // Senza una cadenza da scrivere si dice la prossima corsa, se il giro ha le partenze in elenco.
   const prossima = g.prossima ? quando(g.prossima, adesso) : '';
-  const cadenza = g.cadenzaOre === null ? (prossima && `prossima corsa ${prossima}`) : ogniQuanto(cadenzaDi(g), g.orario);
+  const cadenza = (g.cadenzaOre === null ? '' : ogniQuanto(cadenzaDi(g), g.orario)) || (prossima && `prossima corsa ${prossima}`);
   // «PC non indicato» non si scrive mai (Designer, 19/12/2026, n. 43): se il PC non è noto, non c'è niente.
   const pc = nomePc(g.pc) === SENZA_PC ? '' : nomePc(g.pc);
   const riga = [ultima, pc, cadenza].filter(Boolean).join(' · ');

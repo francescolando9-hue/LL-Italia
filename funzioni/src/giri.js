@@ -49,11 +49,18 @@ export function vistaCorsa(f) {
   };
 }
 
+// La prossima partenza prevista, o null.
+const prossimaDi = (g, adesso) => {
+  const future = (g ? g.attese : []).filter(a => a > adesso);
+  return future.length > 0 ? Math.min(...future) : null;
+};
+
 // Una riga per giro: l'ultima corsa per Inizio, più i giri accesi in `elenco` che
 // dovevano già aver scritto e non l'hanno mai fatto. Un giro acceso si giudica con l'elenco; gli altri con la cadenza
-// che scrivono da sé. `nascosti`: chiavi dei giri da non mostrare.
+// che scrivono da sé; di uno spento si dice comunque la prossima partenza, se è in elenco. `nascosti`: chiavi dei giri da non mostrare.
 export function statoDeiGiri(righe, adesso, { elenco = [], nascosti = [] } = {}) {
   const accesi = new Map(elenco.filter(g => g.acceso).map(g => [g.chiave, g]));
+  const spenti = new Map(elenco.filter(g => !g.acceso).map(g => [g.chiave, g]));
   const ultime = new Map();
   for (const r of righe) {
     const c = vistaCorsa(r);
@@ -76,7 +83,7 @@ export function statoDeiGiri(righe, adesso, { elenco = [], nascosti = [] } = {})
       ...corsa,
       ...(g ? {
         pc: testo(g.pc, 60), cadenzaOre: Number(g.cadenzaOre) > 0 ? Number(g.cadenzaOre) : null, prossima: istante(v.prossima),
-      } : {}),
+      } : { prossima: istante(prossimaDi(spenti.get(k), adesso)) }),
       // Il perché, per l'app: maiPartito e senzaProgramma hanno la loro frase.
       motivo: nonPartito ? v.stato : '',
       entro: istante(v.entro),
