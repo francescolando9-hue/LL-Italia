@@ -168,3 +168,22 @@ Codici di `az` misurati il 22/12/2026 su Azure CLI 2.94.1, in sola lettura: riso
 **m6**, la prova di vista con un elenco: riuscita solo se ogni file si legge, ogni cartella vietata è negata e ogni cartella ammessa della configurazione ha almeno un file provato.
 
 Misura (22/12/2026): sportello **86**, 85 verdi e C17 saltato, come previsto; funzioni 441, 440 verdi (rosso già noto e estraneo: la copia SQL delle Fatture). I collaudi nuovi lanciati sul codice di prima danno 5 rossi (B1c, B1d, m2, m3a, m4) e 3 verdi, che lì devono restare verdi: B1a e B1b provano il controllo da solo, m3b il comportamento che non cambia. Al primo lancio 3 rossi non previsti (N1b e i due B2 di prima): Windows PowerShell 5.1 avviato da PowerShell 7 ne eredita `PSModulePath` e non carica `Get-Acl`; corretto nei collaudi (`ambienteShell`), gli script non c'entrano. L'installatore è stato provato per intero in una cartella temporanea, con Node scaricato davvero e i soli permessi delle cartelle sopra simulati: 20 file, impronte uguali.
+
+## H. Riallineamento a 0.74.1 e regole «solo per i figli» (previsione scritta il 28/12/2026, prima del codice)
+
+**Cosa cambia nel controllo delle cartelle sopra.** Una regola «solo per i figli» (`InheritOnly`) non vale sulla cartella che la porta, ma passa a ciò che ci nasce dentro. Finora si saltava a ogni livello. Sulla cartella **subito sopra** quella controllata, che nei due script è `<Radice>`, invece conta: darebbe la scrittura su `Programma` e su `node`. Da ora lì si guarda; più in alto resta saltata, perché Windows ne mette di serie sulla radice del disco e su `Program Files`, e `<Radice>` non eredita (l'installatore lo controlla).
+
+Vale anche per `CREATOR OWNER`: chi crea una cartella ne avrebbe il controllo con il proprio nome. Conseguenza voluta: una cartella messa **direttamente** in `Program Files` si rifiuta, perché `Program Files` ha quella regola; lo sportello sta in una cartella sua, coi suoi permessi.
+
+**Collaudi rivisti insieme al codice.**
+- `acl-finta.ps1`: la cartella subito sopra, quando il collaudo non sceglie niente, ha i permessi che diamo a `<Radice>` (SYSTEM e amministratori pieni, un utente in sola lettura); quelle più in alto restano come `Program Files`, con la sua `CREATOR OWNER`. Così ogni caso buono prova anche che più in alto si salta.
+- B1a: la «scrittura solo ereditabile» esce dai casi buoni.
+- B1b, senza finta: `Program Files` subito sopra dà **un** problema solo, quello di `CREATOR OWNER`; niente su proprietario e scrittura diretta.
+
+| # | Caso | Atteso |
+|---|---|---|
+| B1e | regola «solo per i figli» sulla cartella subito sopra: modifica a un utente; `CREATOR OWNER` pieno; sola cancellazione | un problema ciascuna, «fa ereditare la scrittura», col nome della cartella |
+| B1e | la stessa regola in sola lettura, o data ad amministratori e SYSTEM | nessun problema |
+| B1e | la regola di modifica due cartelle più su | nessun problema |
+
+**Numeri attesi.** Sportello: 86 + 1 (B1e) = **87**, 86 verdi e C17 saltato. Sul codice di prima, coi collaudi nuovi: **2 rossi**, B1b e B1e. Funzioni: 441 + 12 arrivati da `main` = **453**, 452 verdi e un rosso estraneo: la copia SQL delle Fatture, perché l'originale è già quello della modifica in attesa. App: 111 + 3 arrivati da `main` = **114** file; il collaudo dello sportello passa da 126 a **137**, perché `main` ha già un 126 e una modifica in attesa arriva al 136. Il 105 resta intermittente.

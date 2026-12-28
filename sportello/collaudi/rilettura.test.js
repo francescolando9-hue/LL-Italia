@@ -19,9 +19,9 @@ const q = s => `'${s.replace(/'/g, "''")}'`;
 // --- B1 -----------------------------------------------------------------------------------
 // I problemi di ogni cartella, un elenco per riga. `finta`: [cartella, SDDL della cartella sopra].
 function problemi(voci) {
-  const righe = voci.map(({ cartella, sddl }) => (sddl === undefined
+  const righe = voci.map(({ cartella, sddl, dueSopra = '' }) => (sddl === undefined
     ? `Remove-Item function:Get-Acl -ErrorAction SilentlyContinue; Get-ProblemiSopra -Cartella ${q(cartella)} | ForEach-Object { $_ }; '---'`
-    : `$global:CartellaFinta=${q(cartella)}; $global:SopraFinta=${q(sddl)}; . ${q(path.join(QUI, 'acl-finta.ps1'))}; Get-ProblemiSopra -Cartella ${q(cartella)} | ForEach-Object { $_ }; '---'`));
+    : `$global:CartellaFinta=${q(cartella)}; $global:SopraFinta=${q(sddl)}; $global:DueSopraFinta=${q(dueSopra)}; . ${q(path.join(QUI, 'acl-finta.ps1'))}; Get-ProblemiSopra -Cartella ${q(cartella)} | ForEach-Object { $_ }; '---'`));
   const comando = `Set-StrictMode -Version Latest; $ErrorActionPreference='Stop'; . ${q(path.join(STRUMENTI, 'CartelleSopra.ps1'))}; ${righe.join('; ')}`;
   const testo = execFileSync('pwsh', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', comando], { encoding: 'utf8' });
   return testo.split(/---\r?\n/).slice(0, -1).map(t => t.split(/\r?\n/).filter(Boolean));
@@ -35,14 +35,14 @@ const SOPRA_CATTIVE = {
   'cambio dei permessi': [`${AMM}(A;;WD;;;${UTENTE})`, /puo' modificarla S-1-5-21-1111111111/],
   'creazione di cartelle': [`${AMM}(A;;0x4;;;AU)`, /puo' modificarla/],
 };
-test('B1a cartelle sopra: come Program Files passa; proprietario o scrittura di altri no', { skip: !su }, () => {
+test('B1a cartelle sopra: coi permessi di <Radice> passa; proprietario o scrittura di altri no', { skip: !su }, () => {
   const base = cartellaDiProva('sportello-sopra-');
   const cartella = path.join(base, 'chiavi');
   fs.mkdirSync(cartella);
   const cattive = Object.entries(SOPRA_CATTIVE);
   const r = problemi([
     { cartella, sddl: '' },
-    { cartella, sddl: `${AMM}(A;OICIIO;GA;;;AU)(A;;0x1200a9;;;BU)` },
+    { cartella, sddl: `${AMM}(A;;0x1200a9;;;BU)` },
     ...cattive.map(([, [sddl]]) => ({ cartella, sddl })),
   ]);
   assert.deepEqual(r.slice(0, 2), [[], []]);
@@ -53,7 +53,7 @@ test('B1a cartelle sopra: come Program Files passa; proprietario o scrittura di 
   }
   fs.rmSync(base, { recursive: true, force: true });
 });
-test('B1b cartelle vere, senza finta: la temporanea è di chi lancia, Program Files va bene, giunzioni e rete no', { skip: !su }, () => {
+test('B1b cartelle vere, senza finta: la temporanea è di chi lancia, Program Files solo per CREATOR OWNER, giunzioni e rete no', { skip: !su }, () => {
   const base = cartellaDiProva('sportello-sopra-');
   const giunzione = path.join(base, 'giunzione');
   fs.mkdirSync(path.join(base, 'vera', 'chiavi'), { recursive: true });
@@ -67,12 +67,36 @@ test('B1b cartelle vere, senza finta: la temporanea è di chi lancia, Program Fi
     { cartella: 'cartella\\chiavi' },
   ]);
   assert.ok(temporanea.some(x => /il proprietario e'/.test(x)), temporanea.join('; '));
-  assert.deepEqual(buona, []);
-  assert.deepEqual(assente, []);
+  for (const p of [buona, assente]) {
+    assert.equal(p.length, 1, p.join('; '));
+    assert.ok(p[0].startsWith(`${process.env.ProgramFiles}: fa ereditare la scrittura a `), p[0]);
+  }
   assert.ok(collegata.some(x => /collegamento/.test(x)), collegata.join('; '));
   assert.match(rete.join(), /non e' un percorso completo/);
   assert.match(relativa.join(), /non e' un percorso completo/);
   fs.unlinkSync(giunzione);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+test('B1e regole «solo per i figli»: contano sulla cartella subito sopra, non più in alto', { skip: !su }, () => {
+  const base = cartellaDiProva('sportello-sopra-');
+  const cartella = path.join(base, 'radice', 'Programma');
+  fs.mkdirSync(cartella, { recursive: true });
+  const cattive = [`(A;OICIIO;0x1301bf;;;${UTENTE})`, '(A;OICIIO;GA;;;CO)', '(A;OICIIO;0x40;;;AU)'];
+  const buone = ['(A;OICIIO;GXGR;;;BU)', '(A;OICIIO;GA;;;BA)(A;OICIIO;GA;;;SY)'];
+  const r = problemi([
+    ...cattive.map(x => ({ cartella, sddl: AMM + x })),
+    ...buone.map(x => ({ cartella, sddl: AMM + x })),
+    { cartella, sddl: AMM, dueSopra: AMM + cattive[0] },
+    // Controprova: la cartella due più su viene davvero letta con i permessi scelti.
+    { cartella, sddl: AMM, dueSopra: `${AMM}(A;;0x1301bf;;;${UTENTE})` },
+  ]);
+  for (const [i, x] of cattive.entries()) {
+    assert.equal(r[i].length, 1, `${x}: ${r[i].join('; ')}`);
+    assert.ok(r[i][0].startsWith(`${path.join(base, 'radice')}: fa ereditare la scrittura a `), r[i][0]);
+  }
+  assert.deepEqual(r.slice(3, 6), [[], [], []]);
+  assert.equal(r[6].length, 1);
+  assert.ok(r[6][0].startsWith(`${base}: puo' modificarla `), r[6][0]);
   fs.rmSync(base, { recursive: true, force: true });
 });
 test('B1c Crea e Completa: se la cartella sopra è di un utente si fermano senza toccare niente', { skip: !su }, () => {
