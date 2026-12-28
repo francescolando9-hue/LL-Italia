@@ -271,7 +271,7 @@ module.exports = {
           const casella = await M.pagina.$eval('.gf-in-blocco', x => Math.round(x.getBoundingClientRect().width)).catch(() => 0);
           registro.controlla('blocco: caselle da 24 px', casella >= 24, String(casella));
           const legende = await M.pagina.$$eval('#gf-pannello legend', x => x.map(y => y.innerText)).catch(() => []);
-          registro.controlla('blocco: il gruppo col suo totale', legende.length === 1 && legende.every(l => /· \d+ · [\d.]+,\d{2}\s?€/.test(l)), legende.join(' | '));
+          registro.controlla('blocco: il gruppo col suo totale', legende.length === 1 && legende.every(l => /· spuntate \d+ di \d+ · [\d.]+,\d{2}\s?€/.test(l)), legende.join(' | '));
           registro.controlla('blocco: importi col punto delle migliaia', !SENZA_MIGLIAIA.test(await testo(M.pagina, '#gf-pannello')));
           registro.controlla('blocco: i pulsanti dei gruppi sono spenti mentre il pannello è aperto', await M.pagina.$$eval('.gf-blocco-gruppo:not([disabled])', x => x.length).catch(() => -1) === 0);
         }

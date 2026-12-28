@@ -55,7 +55,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if ($Flex -and -not $Gruppo) { throw 'Con -Flex serve -Gruppo (il gruppo di risorse dell''app): niente caricato.' }
-$Zip = (Resolve-Path -LiteralPath $Zip).Path
+# ProviderPath e non Path: su una cartella di rete Path porta davanti
+# «Microsoft.PowerShell.Core\FileSystem::», e az non trova il file.
+$Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath
 $manifesto = [IO.Path]::ChangeExtension($Zip, '.json')
 if (-not (Test-Path -LiteralPath $manifesto)) { throw "Manca il file con commit e impronte accanto allo zip: $manifesto" }
 $dati = Get-Content -LiteralPath $manifesto -Raw | ConvertFrom-Json
