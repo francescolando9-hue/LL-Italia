@@ -40,7 +40,9 @@ async function principale() {
       const t = await aiuto.nuovoTelefono(browser, { viewport: { width: larghezza, height: ALTEZZE[larghezza] }, isMobile: false, hasTouch: false });
       const p = t.pagina;
       p.setDefaultTimeout(10000);
-      p.on('response', x => { if (x.status() === 404) registro.dice('404', x.url().replace(/^https?:\/\/[^/]+/, '')); });
+      // Ogni risposta con errore col suo indirizzo: dalle pagine (contesto) e dal messaggio di console, che porta l'indirizzo anche quando la richiesta non passa dalla pagina.
+      t.contesto.on('response', x => { if (x.status() >= 400) registro.dice(`risposta ${x.status()}`, x.url()); });
+      p.on('console', m => { if (m.type() === 'error') registro.dice('errore in console', `${m.text()} [${m.location().url}]`); });
       await p.goto(`${banco.app.indirizzo}/banco?persona=${encodeURIComponent('Mario Rossi')}&tipo=pc`);
       await p.waitForURL(/index\.html/, { timeout: 20000 });
       await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
