@@ -15,6 +15,15 @@
 //      di az, col Flex e senza;
 //  (4) config-zip che fallisce: esce con 1 e lo dice.
 //  Sul codice di prima (-Flex non esiste): (1) rosso.
+//
+// Percorso di rete (dalla 0.74.0 in poi). Con uno zip su una cartella di rete
+// `(Resolve-Path …).Path` porta davanti «Microsoft.PowerShell.Core\FileSystem::»
+// e az non trova il file. Si prova con lo stesso prefisso scritto a mano (vale
+// ovunque ci sia pwsh) e, se il PC la lascia leggere, con la condivisione di
+// rete del PC stesso. Az è sempre quello finto.
+// PREVISIONE: con `.Path` entrambe le forme arrivano ad az col prefisso (rosso);
+// con `.ProviderPath` ad az arriva un percorso senza prefisso, sullo zip con
+// l'impronta giusta.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -48,12 +57,12 @@ function banco() {
   const impronta = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
   const scriviManifesto = sha => fs.writeFileSync(zip.replace(/\.zip$/, '.json'), JSON.stringify({ commit: COMMIT, sha256: sha }));
   scriviManifesto(impronta);
-  const lancia = (argomenti, altri = {}) => {
+  const lancia = (argomenti, altri = {}, comeZip = zip) => {
     fs.writeFileSync(log, '');
     fs.writeFileSync(stato, '{}');
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
     Object.assign(env, { PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, FINTO_AZ_LOG: log, FINTO_AZ_STATO: stato }, altri);
-    const r = spawnSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Zip', zip, ...argomenti], { env, encoding: 'utf8' });
+    const r = spawnSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Zip', comeZip, ...argomenti], { env, encoding: 'utf8' });
     const chiamate = fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l));
     return { stato: r.status, schermo: `${r.stdout}${r.stderr}`, chiamate };
   };
@@ -88,6 +97,35 @@ test('CaricaFunzioni.ps1 -Flex: config-zip senza costruire, dopo il controllo de
     assert.equal(r4.stato, 1, r4.schermo);
     assert.equal(r4.chiamate.length, 1);
     assert.match(r4.schermo, /Caricamento sul Flex non riuscito/);
+  } finally {
+    b.togli();
+  }
+});
+
+// Le forme di un percorso che portano il prefisso di PowerShell.
+function formeDiRete(zip) {
+  const forme = [`Microsoft.PowerShell.Core\\FileSystem::${zip}`];
+  if (process.platform === 'win32') {
+    const condiviso = [path.sep, 'localhost', `${zip[0]}$`, zip.slice(3)].join(path.sep);
+    if (fs.existsSync(condiviso)) forme.push(condiviso);
+  }
+  return forme;
+}
+
+test('CaricaFunzioni.ps1 -Flex: con uno zip in rete ad az arriva un percorso senza il prefisso di PowerShell', { skip: senzaPwsh ? 'pwsh non disponibile' : false }, t => {
+  const b = banco();
+  try {
+    const forme = formeDiRete(b.zip);
+    t.diagnostic(`forme provate: ${forme.length}`);
+    for (const forma of forme) {
+      const r = b.lancia(['-App', 'app-collaudo-0700', '-Gruppo', 'rg-collaudo', '-Flex'], {}, forma);
+      assert.equal(r.stato, 0, r.schermo);
+      assert.equal(r.chiamate.length, 1, JSON.stringify(r.chiamate));
+      const argomenti = r.chiamate[0].argomenti;
+      const src = argomenti[argomenti.indexOf('--src') + 1];
+      assert.doesNotMatch(src, /::/, src);
+      assert.equal(r.chiamate[0].impronta, b.impronta, src);
+    }
   } finally {
     b.togli();
   }

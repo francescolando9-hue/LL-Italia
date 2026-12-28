@@ -88,7 +88,7 @@ function Get-VociGrezze([string] $PercorsoZip) {
 
 if ($PSCmdlet.ParameterSetName -eq 'Controllo') {
   if (-not (Test-Path -LiteralPath $ControllaZip -PathType Leaf)) { Write-Host "Lo zip non c'è: $ControllaZip" -ForegroundColor Red; exit 1 }
-  $grezze = Get-VociGrezze (Resolve-Path -LiteralPath $ControllaZip).Path
+  $grezze = Get-VociGrezze (Resolve-Path -LiteralPath $ControllaZip).ProviderPath
   if ($grezze.ConBarraRovesciata.Count -gt 0) {
     Write-Host ("{0} voci su {1} con la barra rovesciata (Linux non le legge come cartelle): {2}" -f $grezze.ConBarraRovesciata.Count, $grezze.Tutte.Count, (($grezze.ConBarraRovesciata | Select-Object -First 10) -join ', ')) -ForegroundColor Red
     exit 1
@@ -111,7 +111,7 @@ function Get-Impronta([string] $Percorso) {
 
 # I file sotto una cartella, coi percorsi relativi in barre normali, in ordine.
 function Get-FileRelativi([string] $Radice) {
-  $base = (Resolve-Path -LiteralPath $Radice).Path.TrimEnd('\') + '\'
+  $base = (Resolve-Path -LiteralPath $Radice).ProviderPath.TrimEnd('\') + '\'
   return @(Get-ChildItem -LiteralPath $Radice -Recurse -File -Force |
     ForEach-Object { $_.FullName.Substring($base.Length).Replace('\', '/') } |
     Sort-Object -CaseSensitive)
@@ -145,10 +145,10 @@ function Get-PacchettiAlbero($Dipendenze) {
 # Le chiamate a Invoke-Git stanno dentro @(…): un risultato di una riga sola
 # arriverebbe come stringa, e [0] darebbe il primo carattere.
 if (-not $Repository) { $Repository = @(Invoke-Git -C $PSScriptRoot rev-parse --show-toplevel)[0] }
-$Repository = (Resolve-Path -LiteralPath $Repository).Path
+$Repository = (Resolve-Path -LiteralPath $Repository).ProviderPath
 if (-not $Destinazione) { $Destinazione = Join-Path (Split-Path $Repository -Parent) 'pacchetti-funzioni' }
 New-Item -ItemType Directory -Path $Destinazione -Force | Out-Null
-$Destinazione = (Resolve-Path -LiteralPath $Destinazione).Path
+$Destinazione = (Resolve-Path -LiteralPath $Destinazione).ProviderPath
 if ($Destinazione.StartsWith($Repository.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
   throw "La destinazione sta dentro il repository ($Destinazione): sceglila fuori."
 }
