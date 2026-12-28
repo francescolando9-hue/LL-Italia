@@ -26,7 +26,7 @@ import {
   chiama, fraseDi, MOTIVI_BOZZA,
 } from './servizio.js';
 import {
-  colonnaPdf, collegaCopia, collegaApriPdf, bloccoCollegati, bottoneCopia, percorsoIntero,
+  colonnaPdf, collegaCopia, collegaApriPdf, collegaApriServer, bloccoCollegati, bottoneCopia, percorsoIntero,
 } from './registri.js';
 import { bloccoInvio, inviatoIl } from './invio.js';
 import {
@@ -566,7 +566,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     // passi 1 e 2; «Emesso: SAL n. …» solo da partito; «Righe nel registro» sempre.
     const destra = `${pc ? invioHtml(q) : ''}${pc ? colonnaPdf() : ''}
       ${bloccoDocumenti({
-    c: dati.conteggio, x: q.x, pc, euro: a.euro, dataIt: a.dataIt, passo: q.passo, bozza3: q.p.bozza3,
+    c: dati.conteggio, x: q.x, pc, euro: a.euro, dataIt: a.dataIt, passo: q.passo, bozza3: q.p.bozza3, sportello: dati.sportello || [],
   })}
       ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
@@ -633,6 +633,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     }
     collegaCopia(corpo);
     collegaApriPdf(corpo);
+    collegaApriServer(corpo);
     if (conCorrezioni()) {
       collegaCorrezioni(corpo, dati, {
         decisa: rigaDecisa,

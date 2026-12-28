@@ -75,6 +75,9 @@ export const TESTI = {
   // Dalla 0.65.1: il PDF mandato al fornitore, dentro l'app.
   apriPdf: 'Apri il PDF',
   aproPdf: 'Apro il PDF…',
+  // lo sportello dei file (solo per chi è abilitato dal server).
+  apriDalServer: 'Apri dal server',
+  aproDalServer: 'Apro dal server…',
   pdfInviato: 'Il PDF come è partito al fornitore.',
   // Dalla 0.65.1 (seconda parte): la colonna del PDF, da PC.
   pdfDelSal: 'PDF del SAL',
@@ -272,6 +275,67 @@ export function collegaApriPdf(radice) {
     if (esito) { esito.textContent = TESTI.aproPdf; delete esito.dataset.caso; }
     try {
       await apriPdfInviato(b.dataset.sal, { titolo: b.dataset.titolo || '' });
+      if (esito) esito.textContent = '';
+    } catch (err) {
+      if (esito) {
+        esito.textContent = fraseDi(err);
+        esito.dataset.caso = (err && err.caso) || 'inatteso';
+      }
+    } finally {
+      b.removeAttribute('aria-busy');
+    }
+  }));
+}
+
+// --- Lo sportello dei file --------------------------------------------------------
+// «Apri dal server»: il telefono manda solo il tipo e la chiave del conteggio,
+// mai un percorso; il server controlla chi sei e chiede il file al PC. Il
+// pulsante c'è solo se la risposta di `scheda`/`emessi` porta `sportello` col
+// tipo (cioè solo per chi è abilitato e a sportello acceso).
+export function bottoneApriServer(tipo, chiave) {
+  return `<button type="button" class="btn btn-secondario btn-piccolo sal-apri-server" data-tipo="${e(tipo)}" data-chiave="${e(chiave)}">${e(TESTI.apriDalServer)}</button>`;
+}
+const NOMI_DOCUMENTO = { bozza: 'BozzaSal', conteggio: 'ConteggioSal', pdf: 'PdfSal' };
+export async function apriDalServer(tipo, chiave) {
+  const colonna = daPc() ? document.getElementById('sal-pdf-colonna') : null;
+  // Come `apriPdfInviato`: la finestra si apre al tocco, prima dell'attesa, se no il
+  // browser del telefono la blocca. Solo per il PDF: la bozza si scarica, e il conteggio
+  // può essere l'uno o l'altro (se è un PDF si apre nella pagina stessa).
+  const finestra = !colonna && tipo === 'pdf' ? window.open('', '_blank') : null;
+  let blob;
+  try {
+    blob = await chiama('documento', { tipo, chiave }, { binario: true });
+  } catch (err) {
+    if (finestra) finestra.close();
+    throw err;
+  }
+  if (blob.type === 'application/pdf') {
+    if (colonna) { if (colonna.isConnected) mostraNellaColonna(colonna, blob, TESTI.pdfDelSal); return; }
+    const url = URL.createObjectURL(blob);
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return;
+  }
+  if (finestra) finestra.close();
+  // Excel: si scarica sul dispositivo (resta nella cartella dei download).
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${NOMI_DOCUMENTO[tipo] || 'Documento'}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+export function collegaApriServer(radice) {
+  radice.querySelectorAll('.sal-apri-server').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-busy') === 'true') return;
+    const esito = b.parentElement.querySelector('.sal-pdf-esito');
+    b.setAttribute('aria-busy', 'true');
+    if (esito) { esito.textContent = TESTI.aproDalServer; delete esito.dataset.caso; }
+    try {
+      await apriDalServer(b.dataset.tipo, b.dataset.chiave);
       if (esito) esito.textContent = '';
     } catch (err) {
       if (esito) {
@@ -552,6 +616,7 @@ export function vistaEmesso(el, ancora, parametri) {
       ${pc ? `<div class="sal-pagina-destra">${colonnaPdf()}</div>` : ''}</div>`;
     collegaCopia(corpo);
     collegaApriPdf(corpo);
+    collegaApriServer(corpo);
     // «Invia al fornitore» (0.63.2): c'è solo se il server lo porta (invio attivo, chi supervisiona).
     const invio = corpo.querySelector('#sal-invio');
     if (invio) {

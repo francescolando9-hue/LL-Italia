@@ -53,6 +53,15 @@
 //                                          PDF mandato al fornitore, dalla
 //                                          raccolta EmissioniSal, per chi vede
 //                                          quel SAL (la regola di `emessi`)
+//   documento     { tipo, chiave }         (sportello dei file) i byte di
+//                                          un file del server, letto dal PC 24/7 attraverso
+//                                          il relay di Azure e mai copiato: `tipo` è
+//                                          bozza, pdf o conteggio, `chiave` la ChiaveConteggio.
+//                                          Il telefono NON manda percorsi né riferimenti
+//                                          (un `riferimento` si rifiuta): il riferimento lo
+//                                          ricava la funzione dal campo della lista e lo
+//                                          manda al PC dentro la parte sigillata
+//                                          (src/sportello.js). Solo per chi è in SPORTELLO_PERSONE.
 //
 // Righe sospese e SAL emessi (consegna 0.63.1 §1–3) si leggono e basta: le
 // scrive il giro. Hanno importi, quindi la stessa riservatezza dei conteggi:
@@ -67,6 +76,7 @@
 // sera, provato dal giro col collaudo V1).
 import { createHash } from 'node:crypto';
 import { tokenValido } from './regole.js';
+import { TIPI_DOCUMENTO, riferimentoDa } from './sportello.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
@@ -89,7 +99,7 @@ export const DECISIONI_CON_IMPOSTAZIONE = ['riferimento', 'rimandata'];
 // «Rimandata» (al prossimo SAL). «Da rivedere», della storia, non lo è.
 export const ESITI_DECISI = ['Va bene', 'Non va bene', ESITO_RIMANDATA];
 
-export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato', 'correggi'];
+export const AZIONI_SAL = ['elenco', 'conta', 'scheda', 'persone', 'gira', 'valida', 'valida-verdi', 'bozza', 'verifica', 'sospese', 'emessi', 'decidi', 'invia', 'pdf-inviato', 'correggi', 'documento'];
 
 // «Apri il PDF» (dalla 0.65.1; decisione di Francesco: «Subito i PDF, poi
 // copie»; chi apre: «Chi vede il SAL nell'app», nessun permesso SharePoint alle
@@ -622,9 +632,12 @@ export function condivisioneExcel(v) {
 }
 
 export function creaSal({
-  identita, liste, token, ora = () => Date.now(), excel = '', correzioni = null,
+  identita, liste, token, ora = () => Date.now(), excel = '', correzioni = null, sportello = null,
 }) {
   const apriExcel = condivisioneExcel(excel);
+  // I tipi di file che questa persona può aprire dallo sportello (vuoto = nessun pulsante).
+  const tipiSportello = c => (sportello && c.persona ? sportello.tipiPer(c.persona.id) : []);
+  const conSportello = c => (tipiSportello(c).length > 0 ? { sportello: tipiSportello(c) } : {});
   const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
 
   function rifiutoDi(c) {
@@ -1022,6 +1035,7 @@ export function creaSal({
     return risposta(200, {
       esito: 'ok',
       supervisiona: sv(c),
+      ...conSportello(c),
       conteggio: { ...conteggio, ultimaCorrezione: quandoUltima(corrette.elenco) },
       righe: applicate.map(x => {
         const u = ultime.get(x.chiave);
@@ -1207,7 +1221,7 @@ export function creaSal({
       }
       log.accesso(`emessi persona=${JSON.stringify(c.firma || '')} sal=${sal.length}`);
       return risposta(200, {
-        esito: 'ok', supervisiona: sv(c), invioAttivo, sal, troncato: r.troncato, posta, letto: new Date(ora()).toISOString(),
+        esito: 'ok', supervisiona: sv(c), ...conSportello(c), invioAttivo, sal, troncato: r.troncato, posta, letto: new Date(ora()).toISOString(),
       });
     } catch (e) {
       return guasto(e, log, 'emessi');
@@ -1264,6 +1278,62 @@ export function creaSal({
       const x = ESITI_PDF[e && e.caso] || ESITI_PDF.errore_copia;
       return risposta(x.stato, { esito: x.esito });
     }
+  }
+
+  // --- documento (sportello dei file): lo sportello dei file --------------------------------
+  // Il file sta sul server e nessuna copia lo lascia: la funzione chiede al PC 24/7,
+  // attraverso il relay, e i byte tornano al telefono senza fermarsi. La richiesta
+  // del telefono porta solo tipo e chiave; il riferimento lo legge la funzione dal
+  // campo della lista (BozzaSal, FileConteggio, PercorsoPdf) e lo manda al PC nella
+  // parte sigillata, dove viene comunque ricontrollato. Ordine dei rifiuti: forma
+  // (400), persona (403, senza dire se lo sportello è acceso), interruttore (503),
+  // conteggio (404), campo (404/422), relay.
+  async function documento(d, c, log) {
+    const p = d.parametri || {};
+    const nome = c.firma ? JSON.stringify(c.firma) : '""';
+    for (const k of Object.keys(p)) {
+      if (k !== 'tipo' && k !== 'chiave') return risposta(400, { esito: 'payload_incompleto', campo: k });
+    }
+    if (typeof p.tipo !== 'string' || !TIPI_DOCUMENTO.includes(p.tipo)) return risposta(400, { esito: 'payload_incompleto', campo: 'tipo' });
+    if (!chiaveConteggioValida(p.chiave) || !testoValido(p.chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
+    const chiave = p.chiave;
+    const idPersona = c.persona ? c.persona.id : '';
+    if (!sportello || !sportello.abilitata(idPersona, p.tipo)) {
+      log.accesso(`documento rifiutato persona=${nome} tipo=${p.tipo}`);
+      return risposta(403, { esito: 'sportello_non_abilitato' });
+    }
+    if (!sportello.attivo()) return risposta(503, { esito: 'sportello_non_attivo' });
+    let percorso = '';
+    try {
+      // La stessa regola di `scheda`: chi supervisiona vede tutto, gli altri solo i conteggi girati a loro.
+      const accesso = await accessoAlConteggio(c, chiave);
+      if (!accesso.ok) {
+        log.accesso(`documento rifiutato persona=${nome} tipo=${p.tipo} chiave=${JSON.stringify(chiave)} esito=non_girato`);
+        return risposta(403, { esito: 'non_girato' });
+      }
+      const conteggio = await leggiConteggio(chiave);
+      if (!conteggio) {
+        log.accesso(`documento persona=${nome} tipo=${p.tipo} chiave=${JSON.stringify(chiave)} esito=conteggio_non_trovato`);
+        return risposta(404, { esito: 'conteggio_non_trovato' });
+      }
+      if (p.tipo === 'bozza') percorso = conteggio.bozza;
+      else if (p.tipo === 'conteggio') percorso = conteggio.file;
+      else {
+        const emessi = ((await liste.salEmessi()).righe || []).map(vistaEmesso).filter(x => x.chiaveConteggio === chiave);
+        const ultimo = [...emessi].sort(emessoPiuRecente)[0];
+        percorso = ultimo ? ultimo.pdf : '';
+      }
+    } catch (e) {
+      return guasto(e, log, 'documento');
+    }
+    if (!percorso) return risposta(404, { esito: 'documento_non_disponibile' });
+    const riferimento = riferimentoDa(percorso);
+    if (!riferimento) return risposta(422, { esito: 'percorso_non_ammesso' });
+    const esito = await sportello.chiedi({
+      tipo: p.tipo, chiave, riferimento, impronta: c.riga && c.riga.impronta ? String(c.riga.impronta).slice(0, 12) : '', registra: log.registra,
+    });
+    log.accesso(`documento persona=${nome} tipo=${p.tipo} chiave=${JSON.stringify(chiave)} stato=${esito.stato}${esito.binario ? ` byte=${esito.binario.length}` : ` esito=${esito.corpo && esito.corpo.esito}`}`);
+    return esito;
   }
 
   // --- persone e gira -------------------------------------------------------------
@@ -1716,6 +1786,7 @@ export function creaSal({
       case 'decidi': return decidi(dati, ctx, log);
       case 'invia': return invia(dati, ctx, log);
       case 'pdf-inviato': return pdfInviato(dati, ctx, log);
+      case 'documento': return documento(dati, ctx, log);
       case 'correggi': return correggi(dati, ctx, log);
       default: return verifica(dati, ctx, log);
     }

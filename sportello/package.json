@@ -1,0 +1,17 @@
+{
+  "name": "llitalia-sportello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lo sportello dei file: il programma sul PC 24/7 che serve all'app un file del server, in sola lettura, attraverso il relay di Azure (nessuna porta in ingresso).",
+  "engines": {
+    "node": "24.19.0"
+  },
+  "scripts": {
+    "start": "node src/avvio.js",
+    "test": "node --test \"collaudi/*.test.js\""
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "spazioRelay": "spazio-finto-di-esempio",
+  "connessione": "sportello-finto",
+  "regolaAscolta": "ascolta",
+  "radice": "<INDIRIZZO-DI-RETE-DELLA-CONDIVISIONE>",
+  "cartelleAmmesse": [
+    "Archivio/Commessa1/Fornitori/*/SL",
+    "Archivio/Commessa2/Fornitori/*/SL"
+  ],
+  "cartellaRegistri": "<INDIRIZZO-DI-RETE-DELLA-CARTELLA-DEI-REGISTRI>",
+  "cartellaChiavi": "<CARTELLA-LOCALE-DELLE-CHIAVI>",
+  "fileDiFermo": "<INDIRIZZO-DI-RETE-DEL-FILE-DI-FERMO>"
+}

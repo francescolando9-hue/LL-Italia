@@ -14,3 +14,6 @@ collaudi/package-lock.json
 funzioni/node_modules
 funzioni/package-lock.json
 funzioni/*.zip
+
+# Sportello dei file: le dipendenze si installano sul PC con npm ci; il package-lock.json invece sta nel repo (versione fissata).
+sportello/node_modules
