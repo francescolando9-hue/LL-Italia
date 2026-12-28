@@ -1,7 +1,9 @@
 // Tavole della scelta per fornitore e scadenza nel Giro fatture, per il Designer (28/12/2026).
 //   ElencoSenzaFiltri, UnFornitore, FornitoreEScadenza, PannelloBloccoFiltrato, NessunRisultato, ChiusuraDelGiro,
 //   PannelloBloccoSpunteTolte (riquadro aperto su tutte, poi si filtra), ProprioIl (il giorno scelto e basta) e
-//   GiaScadute (solo la data con «entro il»: le scadute in testa all'elenco e contate)
+//   GiaScadute (solo la data con «entro il»: le scadute in testa all'elenco e contate).
+// Poi «Già autorizzata» (autorizzata fuori dall'app), su un banco nuovo: GiaAutorizzataElenco (con «tutte»),
+//   GiaAutorizzataScheda (scaduta: anche «scaduta il») e GiaAutorizzataSaltata (il riquadro dopo il blocco)
 // a 1366 e 1536, in chiaro e in scuro, a viewport. Banco come il collaudo 137, DATI INVENTATI (scadenze-finte.js).
 //
 // NON è un collaudo (il nome non comincia con due cifre). Si usa a mano:
@@ -28,39 +30,47 @@ async function principale() {
   const browser = await chromium.launch({ channel: process.env.CANALE || 'chromium' });
   const registro = aiuto.creaRegistro('Tavole Giro fatture, scelta per fornitore e scadenza');
   fs.mkdirSync(DESTINAZIONE, { recursive: true });
+  // Un banco e una pagina nuovi per ogni giro di scene.
+  async function conPagina(larghezza, tema, fai) {
+    const banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
+    try {
+      const stato = banco.archivioGiro.stato;
+      scriviScadenze(stato);
+      const t = await aiuto.nuovoTelefono(browser, { viewport: { width: larghezza, height: ALTEZZE[larghezza] }, isMobile: false, hasTouch: false });
+      const p = t.pagina;
+      p.setDefaultTimeout(10000);
+      p.on('response', x => { if (x.status() === 404) registro.dice('404', x.url().replace(/^https?:\/\/[^/]+/, '')); });
+      await p.goto(`${banco.app.indirizzo}/banco?persona=${encodeURIComponent('Mario Rossi')}&tipo=pc`);
+      await p.waitForURL(/index\.html/, { timeout: 20000 });
+      await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
+      await p.evaluate(x => window.temaApp.imposta(x), tema);
+      await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
+      const scrivi = async (sel, valore) => { await p.fill(sel, valore); await attesa(900); };
+      const scatta = async (nome, attesi = []) => {
+        await p.mouse.move(0, 0);
+        await p.evaluate(() => document.activeElement && document.activeElement.blur());
+        await attesa(1200);
+        const visto = await p.$eval('#vista', x => x.innerText.replace(/\s+/g, ' '));
+        const senza = attesi.filter(x => !visto.includes(x));
+        const nomeTavola = `AppGiroFattureScelta${nome}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`;
+        const file = path.join(DESTINAZIONE, nomeTavola);
+        await p.screenshot({ path: file, fullPage: false });
+        registro.controlla(`${nome} a ${larghezza}, ${tema}`, senza.length === 0 && fs.statSync(file).size > 5000, senza.join(' | ') || nomeTavola);
+      };
+      await fai({ p, stato, scatta, scrivi });
+      registro.controllaConsole(t.errori);
+      await t.contesto.close();
+    } finally { await banco.chiudi(); }
+  }
   try {
     for (const larghezza of [1366, 1536]) {
       for (const tema of ['chiaro', 'scuro']) {
-        const banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
-        try {
-          const stato = banco.archivioGiro.stato;
-          scriviScadenze(stato);
+        await conPagina(larghezza, tema, async ({ p, stato, scatta, scrivi }) => {
           // Una delle tre pronte del caso tipo è già pagata: la sua etichetta si vede anche nel riquadro.
           stato.coda.find(c => c.Chiave === chiaviDi(stato, PRONTE_DENTRO)[0]).StatoFattura = 'Pagata';
-          const t = await aiuto.nuovoTelefono(browser, { viewport: { width: larghezza, height: ALTEZZE[larghezza] }, isMobile: false, hasTouch: false });
-          const p = t.pagina;
-          p.setDefaultTimeout(10000);
-          p.on('response', x => { if (x.status() === 404) registro.dice('404', x.url().replace(/^https?:\/\/[^/]+/, '')); });
-          await p.goto(`${banco.app.indirizzo}/banco?persona=${encodeURIComponent('Mario Rossi')}&tipo=pc`);
-          await p.waitForURL(/index\.html/, { timeout: 20000 });
-          await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
-          await p.evaluate(x => window.temaApp.imposta(x), tema);
-          await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
           await p.reload();
           await p.waitForSelector('.gf-fattura', { timeout: 20000 });
           await attesa(2500);
-          const scrivi = async (sel, valore) => { await p.fill(sel, valore); await attesa(900); };
-          const scatta = async (nome, attesi = []) => {
-            await p.mouse.move(0, 0);
-            await p.evaluate(() => document.activeElement && document.activeElement.blur());
-            await attesa(1200);
-            const visto = await p.$eval('#vista', x => x.innerText.replace(/\s+/g, ' '));
-            const senza = attesi.filter(x => !visto.includes(x));
-            const nomeTavola = `AppGiroFattureScelta${nome}${larghezza}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`;
-            const file = path.join(DESTINAZIONE, nomeTavola);
-            await p.screenshot({ path: file, fullPage: false });
-            registro.controlla(`${nome} a ${larghezza}, ${tema}`, senza.length === 0 && fs.statSync(file).size > 5000, senza.join(' | ') || nomeTavola);
-          };
           await scatta('ElencoSenzaFiltri', ['Scade il']);
           await scrivi('#gf-f-fornitore', PARTE);
           await scatta('UnFornitore', [FORNITORE, '9 di 55 fatture', 'Togli i filtri', 'Scaduta il']);
@@ -95,9 +105,37 @@ async function principale() {
           await p.click('#gf-chiudi');
           await p.waitForSelector('#gf-conferma-chiudi');
           await scatta('ChiusuraDelGiro', ['chi ha «Da pagare» riceve la notifica']);
-          registro.controllaConsole(t.errori);
-          await t.contesto.close();
-        } finally { await banco.chiudi(); }
+        });
+        await conPagina(larghezza, tema, async ({ p, stato, scatta, scrivi }) => {
+          // Come le scrive il giro: la prima pronta è «ancora da pagare», la scaduta «Scaduta, autorizzata».
+          const [una, scaduta, altra] = chiaviDi(stato, PRONTE_DENTRO);
+          const giaFuori = (k, StatoFattura) => Object.assign(stato.coda.find(c => c.Chiave === k), { StatoFattura, AggiornataIl: new Date().toISOString() });
+          giaFuori(una, 'Autorizzata, ancora da pagare');
+          giaFuori(scaduta, 'Scaduta, autorizzata');
+          await p.reload();
+          await p.waitForSelector('.gf-fattura', { timeout: 20000 });
+          await attesa(2500);
+          await scrivi('#gf-f-fornitore', PARTE);
+          await aiuto.riapriElenco(p);
+          await p.selectOption('#gf-filtro', 'tutte');
+          await attesa(900);
+          // Le già autorizzate stanno in fondo: si scorre fino a loro, e devono stare nell'inquadratura.
+          const riga = `.gf-riga[data-chiave="${scaduta}"]`;
+          await p.$eval(riga, x => x.scrollIntoView({ block: 'center' }));
+          registro.controlla(`la riga «Già autorizzata» è nell'inquadratura a ${larghezza}, ${tema}`, await p.$eval(riga, x => { const r = x.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && /Già autorizzata/.test(x.innerText); }));
+          await scatta('GiaAutorizzataElenco', ['Già autorizzata', 'Scaduta il']);
+          await aiuto.riapriElenco(p);
+          await p.click(`.gf-riga[data-chiave="${scaduta}"]`);
+          await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, scaduta, { timeout: 15000 });
+          await scatta('GiaAutorizzataScheda', ['Già autorizzata', 'non si autorizza di nuovo', 'scaduta il']);
+          await aiuto.riapriElenco(p);
+          await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
+          await p.waitForSelector('#gf-conferma-blocco');
+          giaFuori(altra, 'Autorizzata, ancora da pagare');
+          await p.click('#gf-conferma-blocco');
+          await p.waitForFunction(() => /già autorizzata: non si autorizza/.test(document.querySelector('.gf-sopra')?.innerText || ''), null, { timeout: 20000 });
+          await scatta('GiaAutorizzataSaltata', ['La fattura era già autorizzata']);
+        });
       }
     }
   } finally { await browser.close(); }

@@ -58,7 +58,7 @@ import { creaAccesso } from '../src/accesso.js';
 import { creaTelefoniInMemoria, creaTabellaInMemoria } from '../src/tabelle.js';
 import { creaLettoreCopie } from '../src/copia-fattura.js';
 import {
-  creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE, codificaVista,
+  creaGiroFatture, idDerivato, ID_UUID, BLOCCHI_IN_BLOCCO, NOTIFICA_CHIUSURA, AZIONI_GIRO_FATTURE, codificaVista, statoFattura,
 } from '../src/giro-fatture.js';
 import * as archivioVero from '../src/archivio-giro-fatture.js';
 import {
@@ -1643,4 +1643,118 @@ test('id derivati: stessa azione stesso id, forma di uuid', () => {
   assert.equal(a, idDerivato('11111111-1111-4111-8111-111111111111', 'X', 'Codifica', 0));
   assert.notEqual(a, idDerivato('11111111-1111-4111-8111-111111111111', 'X', 'Codifica', 1));
   assert.ok(ID_UUID.test(a), a);
+});
+
+// «Già autorizzata» (Responsabile App, 28/12/2026 14:36). Le fatture autorizzate in chat hanno `StatoFattura`
+// «Autorizzata, ancora da pagare» o «Scaduta, autorizzata» (li scrive solo il giro) e nessun evento dell'app: l'app le
+// dava ancora «da autorizzare», e autorizzandole di nuovo il giro le rimandava alla contabilità. Regola: senza una
+// decisione dell'app più recente di `AggiornataIl` (o non ancora letta dal giro) e non rifiutata, la fattura è già
+// autorizzata; non si autorizza, né da sola né in blocco; «Non autorizzare» resta.
+// PREVISIONE, scritta prima di girarlo; sul codice di prima rossi tutti e quattro:
+//   1  la regola: i due valori sì, gli altri no; la decisione dell'app più recente prevale, la vecchia o rifiutata no;
+//   2  i numeri: 15 delle 17 «da autorizzare» già autorizzate fuori dall'app → autorizzate 5 → 20, da autorizzare
+//      17 → 2, da codificare 38 e da fare da 55 a 40; una automatica del giro e una senza codifica si dicono già autorizzate
+//      senza cambiare numero;
+//   3  `decidi`: Autorizzata 409 `gia_autorizzata`, zero eventi; la codifica 409 `codifica_autorizzata`; «Non autorizzata»
+//      passa, e dopo si può di nuovo autorizzare;
+//   4  `blocco`: la già autorizzata è saltata con `gia_autorizzata`, le altre si autorizzano.
+const STATI_GIA = ['Autorizzata, ancora da pagare', 'Scaduta, autorizzata'];
+// Le mette «già autorizzate fuori dall'app» nell'archivio finto, come le scrive il giro.
+const giaFuori = (stato, posizioni, aggiornata = '2026-12-17T14:30:00Z') => {
+  for (const i of posizioni) Object.assign(stato.coda.find(c => c.Chiave === chiaveDi(i)), { StatoFattura: STATI_GIA[i % 2], AggiornataIl: aggiornata });
+};
+const archivioDi = () => creaArchivioGiroFattureFinto({ dati: giroInventato(), ora: () => orologio });
+
+test('già autorizzata: la regola di statoFattura', () => {
+  const f = { Chiave: 'k', Blocco: 'PreautorizzateBCD', RegistrataMatrix: true, AggiornataIl: '2026-12-28T10:00:00Z', StatoFattura: STATI_GIA[0] };
+  const s = (altro, eventi = []) => statoFattura({ ...f, ...altro }, eventi);
+  for (const v of [...STATI_GIA, ' AUTORIZZATA, ANCORA DA PAGARE ', 'scaduta, autorizzata']) {
+    const x = s({ StatoFattura: v });
+    assert.deepEqual([x.giaAutorizzata, x.decisione, x.stato, x.daFare, x.decisaDa, x.decisaIl, x.decisioneEvento], [true, 'Autorizzata', 'autorizzata', false, '', '', ''], v);
+  }
+  for (const v of ['Da pagare', 'Scaduta', 'Autorizzata', 'Pagata', '', null, undefined]) {
+    assert.deepEqual([s({ StatoFattura: v }).giaAutorizzata, s({ StatoFattura: v }).stato], [false, 'da-autorizzare'], String(v));
+  }
+  const ev = (Decisione, Quando, Recepimento = 'Registrata') => ({ Chiave: 'k', Tipo: 'Autorizzazione', NumeroLinea: 0, Decisione, Quando, Recepimento, Persona: 'Chi', IdEvento: 'e', Motivo: 'm', Nota: 'n' });
+  const dopo = '2026-12-28T10:00:01Z';
+  const prima = '2026-12-28T09:59:59Z';
+  // Più recente: prevale la decisione dell'app.
+  assert.deepEqual([s({}, [ev('NonAutorizzata', dopo)]).stato, s({}, [ev('NonAutorizzata', dopo)]).giaAutorizzata], ['non-autorizzata', false]);
+  assert.equal(s({}, [ev('Rinviata', dopo)]).stato, 'rinviata');
+  // Più vecchia e già letta dal giro: il giro ha scritto dopo, ed è autorizzata.
+  assert.deepEqual([s({}, [ev('NonAutorizzata', prima)]).giaAutorizzata, s({}, [ev('Rinviata', prima)]).stato], [true, 'autorizzata']);
+  // Non ancora letta dal giro: `StatoFattura` non può saperne niente, prevale.
+  assert.equal(s({}, [ev('NonAutorizzata', prima, 'Nuova')]).stato, 'non-autorizzata');
+  // Rifiutata dal giro: non conta.
+  assert.equal(s({}, [ev('NonAutorizzata', dopo, 'Rifiutata')]).giaAutorizzata, true);
+  // Autorizzata dall'app: resta la sua, con chi l'ha data, anche se il giro ha scritto dopo.
+  assert.deepEqual([s({}, [ev('Autorizzata', prima)]).giaAutorizzata, s({}, [ev('Autorizzata', prima)]).decisaDa], [false, 'Chi']);
+  // Senza `AggiornataIl` resta già autorizzata (dal lato che non autorizza due volte).
+  assert.equal(s({ AggiornataIl: null }, [ev('NonAutorizzata', dopo)]).giaAutorizzata, true);
+  // Senza codifica resta da codificare, e si dice già autorizzata.
+  const senza = s({ Blocco: 'SenzaProposta', RegistrataMatrix: false });
+  assert.deepEqual([senza.giaAutorizzata, senza.stato], [true, 'da-codificare']);
+});
+
+test('già autorizzata: il giro la conta fra le autorizzate', async () => {
+  const archivio = archivioDi();
+  const a = await ambiente({ archivio });
+  const prima = (await a.chiedi(a.FR, 'giro')).corpo;
+  const daAutorizzare = prima.fatture.filter(f => f.stato === 'da-autorizzare').map(f => DATI.coda.findIndex(c => c.Chiave === f.chiave));
+  assert.equal(daAutorizzare.length, 17);
+  giaFuori(archivio.stato, daAutorizzare.slice(0, 15));
+  const automatica = DATI.coda.findIndex(c => c.Chiave === prima.fatture.find(f => f.decisione === 'AutorizzataAutomatica' && f.stato === 'autorizzata').chiave);
+  const senzaCodifica = DATI.coda.findIndex(c => c.Chiave === prima.fatture.find(f => f.stato === 'da-codificare').chiave);
+  giaFuori(archivio.stato, [automatica, senzaCodifica]);
+  const d = (await a.chiedi(a.FR, 'giro')).corpo;
+  const n = d.numeri;
+  assert.deepEqual([n.daFare, n.daCodificare, n.daAutorizzare, n.autorizzate, n.fatture], [40, 38, 2, 20, 60]);
+  assert.equal(n.daCodificare + n.daAutorizzare + n.autorizzate + n.nonAutorizzate + n.rinviate, n.fatture);
+  assert.deepEqual(['daAutorizzare', 'autorizzate', 'daFare'].map(k => d.perSocieta.reduce((t, x) => t + x[k], 0)), [2, 20, 40]);
+  const di = i => d.fatture.find(f => f.chiave === chiaveDi(i));
+  assert.deepEqual([di(daAutorizzare[0]).giaAutorizzata, di(daAutorizzare[0]).decisione, di(daAutorizzare[0]).stato], [true, 'Autorizzata', 'autorizzata']);
+  assert.deepEqual([di(automatica).giaAutorizzata, di(automatica).decisione], [true, 'Autorizzata']);
+  assert.deepEqual([di(senzaCodifica).giaAutorizzata, di(senzaCodifica).stato], [true, 'da-codificare']);
+  assert.equal(di(daAutorizzare[16]).giaAutorizzata, false);
+  assert.equal((await a.chiedi(a.FR, 'conta')).corpo.giro.daFare, 40);
+  const scheda = (await a.chiedi(a.FR, 'scheda', { chiave: chiaveDi(daAutorizzare[0]) })).corpo;
+  assert.deepEqual([scheda.fattura.giaAutorizzata, scheda.fattura.stato], [true, 'autorizzata']);
+});
+
+test('già autorizzata: il server non la autorizza una seconda volta; «Non autorizzare» resta', async () => {
+  const archivio = archivioDi();
+  const a = await ambiente({ archivio });
+  giaFuori(archivio.stato, [4]);
+  const aut = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), decisione: 'Autorizzata' });
+  assert.deepEqual([aut.stato, aut.corpo.esito, archivio.stato.decisioni.length], [409, 'gia_autorizzata', 0]);
+  // Senza codifica ma già autorizzata: la stessa risposta, non «codifica incompleta».
+  giaFuori(archivio.stato, [37]);
+  const senza = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(37), decisione: 'Autorizzata' });
+  assert.deepEqual([senza.stato, senza.corpo.esito], [409, 'gia_autorizzata']);
+  // Codificata nell'app e poi autorizzata fuori: la codifica non si corregge più, come per l'autorizzazione di una persona.
+  const codifica = righeDi(2).map(propostaDi);
+  assert.equal((await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica })).stato, 200);
+  giaFuori(archivio.stato, [2], '2026-12-17T16:00:00Z');
+  const corretta = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(2), codifica });
+  assert.deepEqual([corretta.stato, corretta.corpo.esito], [409, 'codifica_autorizzata']);
+  // «Non autorizzata» passa e vale; poi si può di nuovo autorizzare (la decisione dell'app è più recente).
+  const prima = archivio.stato.decisioni.length;
+  const no = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), decisione: 'NonAutorizzata', motivo: 'di prova' });
+  assert.deepEqual([no.stato, no.corpo.fattura.stato, no.corpo.fattura.giaAutorizzata, archivio.stato.decisioni.length], [200, 'non-autorizzata', false, prima + 1]);
+  const si = await a.chiedi(a.FR, 'decidi', { idEvento: uuid(), chiave: chiaveDi(4), decisione: 'Autorizzata' });
+  assert.deepEqual([si.stato, si.corpo.fattura.stato, si.corpo.fattura.giaAutorizzata], [200, 'autorizzata', false]);
+});
+
+test('già autorizzata: nel blocco è saltata col suo motivo, le altre si autorizzano', async () => {
+  const archivio = archivioDi();
+  const a = await ambiente({ archivio });
+  const d = (await a.chiedi(a.FR, 'giro')).corpo;
+  const pronte = d.fatture.filter(f => f.stato === 'da-autorizzare' && f.codificaVisibile).slice(0, 3);
+  const k = pronte.map(f => f.chiave);
+  // Vista «da autorizzare», e intanto autorizzata fuori dall'app.
+  giaFuori(archivio.stato, [DATI.coda.findIndex(c => c.Chiave === k[0])]);
+  const r = await a.manda(a.FR, 'blocco', { idEvento: uuid(), cosa: 'autorizza', fatture: pronte.map(f => ({ chiave: f.chiave, codifica: f.codifica, dubbio: f.dubbio })) });
+  assert.deepEqual(r.corpo.fatte, [k[1], k[2]], JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.saltate, [{ chiave: k[0], motivo: 'gia_autorizzata' }]);
+  assert.deepEqual(archivio.stato.decisioni.map(x => x.Chiave), [k[1], k[2]]);
 });

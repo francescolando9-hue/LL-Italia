@@ -102,6 +102,19 @@ module.exports = {
       registro.controlla('nessuna riga tolta senza filtri', (await righe()).length === 55);
     });
 
+    registro.titolo('2 bis La scheda dice le scadute come l\'elenco');
+    await conPagina(async ({ p, stato, testo, aperta, finoA }) => {
+      // La scaduta da mesi e quella che scade oggi: nella riga sotto il fornitore, «scaduta il» e «scade il».
+      for (const [posizione, parole] of [[15, `scaduta il ${it(piu(-95))}`], [8, `scade il ${it(OGGI)}`]]) {
+        const k = stato.coda[posizione].Chiave;
+        await aiuto.riapriElenco(p);
+        await p.click(`.gf-riga[data-chiave="${k}"]`);
+        await finoA(async () => await aperta() === k);
+        const dati = await testo('.gf-testa-fattura');
+        registro.controlla(`la scheda dice «${parole}»`, dati.includes(parole), dati);
+      }
+    });
+
     registro.titolo('3 Fornitore, scadenza, insieme e da soli');
     await conPagina(async ({ p, stato, righe, testo, fornitore, entro, modo }) => {
       await fornitore('BIAN');

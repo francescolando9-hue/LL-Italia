@@ -197,9 +197,22 @@ function rifiutataSotto(miei, fino, righe) {
   return [...vigore.values()].find(e => e.Recepimento === 'Rifiutata') || null;
 }
 
+// «Già autorizzata» (Responsabile App, 28/12/2026): autorizzata fuori dall'app (in chat), senza eventi qui. La dice
+// `StatoFattura`, che scrive solo il giro, con gli stessi due valori di VistaDaPagare. Vale se l'ultima autorizzazione
+// dell'app non è un'«Autorizzata» (quella resta la sua, con chi l'ha data) e non è più recente: scritta dopo
+// l'aggiornamento della fattura (`AggiornataIl`), o non ancora letta dal giro, prevale. Senza `AggiornataIl` resta già
+// autorizzata. Non si autorizza una seconda volta: il giro la rimanderebbe alla contabilità.
+const STATI_GIA_AUTORIZZATA = ['autorizzata, ancora da pagare', 'scaduta, autorizzata'];
+function autorizzataFuori(f, aut) {
+  if (!STATI_GIA_AUTORIZZATA.includes(String(f.StatoFattura || '').trim().toLowerCase())) return false;
+  if (!aut) return true;
+  return aut.Decisione !== 'Autorizzata' && aut.Recepimento !== 'Nuova' && !(Date.parse(aut.Quando) > Date.parse(f.AggiornataIl));
+}
+
 // Lo stato di una fattura nel giro, dagli eventi dell'app (in ordine di tempo) e dalle righe in breve
 // (`sintesi`: archivio.quadro, le voci di quella fattura).
 //   decisione      l'ultima autorizzazione valida (non rifiutata dal giro, né decaduta con la sua codifica), o null
+//   giaAutorizzata autorizzata fuori dall'app (autorizzataFuori): `decisione` è «Autorizzata», senza persona né evento
 //   decaduta       l'ultima decisione era un'autorizzazione e il giro ha rifiutato la codifica che c'era sotto
 //                  (mai per le registrate in Matrix)
 //   codifica       per riga (0 = tutta) l'ultima codifica valida data nell'app
@@ -248,19 +261,23 @@ export function statoFattura(f, eventi, sintesi = []) {
   else if (miei.some((e, i) => e.Recepimento === 'Nuova' && !(sotto && i === iUltima))) registrazione = 'in-registrazione';
   else if (ultimo && ultimo.Recepimento === 'Rifiutata') registrazione = 'rifiutata';
   else if (ultimo) registrazione = 'registrata';
-  const automatica = !aut && f.Blocco === 'AAutomatica';
-  const decisione = aut ? aut.Decisione : (automatica ? 'AutorizzataAutomatica' : null);
+  const giaAutorizzata = autorizzataFuori(f, aut);
+  // La decisione dell'app che vale: nessuna, se la fattura è stata autorizzata fuori dopo.
+  const sua = giaAutorizzata ? null : aut;
+  const automatica = !giaAutorizzata && !aut && f.Blocco === 'AAutomatica';
+  const decisione = giaAutorizzata ? 'Autorizzata' : sua ? sua.Decisione : (automatica ? 'AutorizzataAutomatica' : null);
   // Una fattura senza codifica resta da codificare anche se è già autorizzata o non autorizzata: la
   // codifica serve alla contabilità per registrarla. Solo «Rinvia» la toglie dal giro di oggi.
   const stato = decisione === 'Rinviata' ? 'rinviata' : !codificata ? 'da-codificare'
     : !decisione ? 'da-autorizzare' : decisione === 'NonAutorizzata' ? 'non-autorizzata' : 'autorizzata';
   return {
     decisione,
-    motivo: aut ? testo(aut.Motivo, MOTIVO_MAX) : '',
-    nota: aut ? testo(aut.Nota, NOTA_MAX) : '',
-    decisaDa: aut ? testo(aut.Persona, 120) : '',
-    decisaIl: aut ? aut.Quando : '',
-    decisioneEvento: aut ? aut.IdEvento : '',
+    giaAutorizzata,
+    motivo: sua ? testo(sua.Motivo, MOTIVO_MAX) : '',
+    nota: sua ? testo(sua.Nota, NOTA_MAX) : '',
+    decisaDa: sua ? testo(sua.Persona, 120) : '',
+    decisaIl: sua ? sua.Quando : '',
+    decisioneEvento: sua ? sua.IdEvento : '',
     righe,
     codifica,
     daApp,
@@ -368,6 +385,7 @@ export function vistaFattura(f, eventi, sintesi) {
     rosse: sintesi.reduce((n, g) => n + g.Rosse, 0),
     gialle: sintesi.reduce((n, g) => n + g.Gialle, 0),
     decisione: s.decisione,
+    giaAutorizzata: s.giaAutorizzata,
     motivo: s.motivo,
     nota: s.nota,
     decisaDa: s.decisaDa,
@@ -702,6 +720,8 @@ export function creaGiroFatture({
     // prima si rinvia o non si autorizza (scelta A del Responsabile App, 23/12/2026). Il giro non guarda quale codifica
     // c'era sotto (Fatture, 23/12/2026 00:36). L'autorizzazione automatica del giro non ferma niente.
     if (decisione === null && prima.codificata && prima.decisione === 'Autorizzata') return risposta(409, { esito: 'codifica_autorizzata' });
+    // Autorizzata fuori dall'app: un caso suo, prima di guardare la codifica.
+    if (decisione === 'Autorizzata' && prima.giaAutorizzata) return risposta(409, { esito: 'gia_autorizzata' });
     if (decisione === 'Autorizzata' && !prima.codificata) return risposta(409, { esito: prima.codificaRifiutata ? 'codifica_rifiutata' : 'codifica_incompleta' });
     if (decisione === 'Autorizzata' && !prima.visibile) return risposta(409, { esito: 'codifica_non_visibile' });
     // Già autorizzata da una persona: un secondo clic, o un altro dispositivo con la pagina di prima, non scrive un altro
@@ -778,10 +798,11 @@ export function creaGiroFatture({
       const s = statoFattura(f, eventiPrima, sintesi);
       const cambiata = viste.get(chiave) !== improntaDiAdesso(f, s, sintesi);
       const scritti = giaScritti(q, p.idEvento, chiave, autorizza ? 'Autorizzazione' : 'Codifica').length > 0;
-      if (scritti && (autorizza ? s.decisione === 'Autorizzata' : s.daApp)) { fatte.push(chiave); continue; }
+      if (scritti && (autorizza ? s.decisione === 'Autorizzata' && !s.giaAutorizzata : s.daApp)) { fatte.push(chiave); continue; }
       // Già scritta da questa azione, e il giro intanto l'ha rifiutata: non è fatta e non si riscrive.
       if (scritti && s.daFare) { saltate.push({ chiave, motivo: s.codificaRifiutata ? 'codifica_rifiutata' : 'gia_decisa' }); continue; }
       if (autorizza) {
+        if (s.giaAutorizzata) { saltate.push({ chiave, motivo: 'gia_autorizzata' }); continue; }
         // Il blocco parte da fatture senza decisione: una rinviata o non autorizzata è stata decisa intanto (Designer, 23/12/2026 12:55).
         if (s.stato === 'rinviata' || s.stato === 'non-autorizzata') { saltate.push({ chiave, motivo: 'decisione_cambiata' }); continue; }
         if (s.stato !== 'da-autorizzare') { saltate.push({ chiave, motivo: s.stato !== 'da-codificare' ? 'gia_decisa' : s.codificaRifiutata ? 'codifica_rifiutata' : 'da_codificare' }); continue; }
