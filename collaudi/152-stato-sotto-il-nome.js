@@ -9,8 +9,8 @@
 //   4  da PC (1366) la stessa forma (rosso);
 //   5  le frasi di memoria piena coi numeri 0, 1 e 2 e quella delle Segnalazioni (rosse: non c'erano);
 //   6  Magazzino: «Manca dal nuovo archivio: …; avvisa Francesco.» (rosso); quella dell'impostazione (verde anche prima);
-//   7  «avvisa Francesco» in una forma sola nell'app, salvo le due del Giro fatture sulla commessa fuori elenco, che
-//      fra le decisioni di Francesco del 19/12/2026 sono scritte per esteso (rosso: quattro forme lunghe).
+//   7  «avvisa Francesco» in una forma sola in tutta l'app, anche nelle due del Giro fatture sulla commessa fuori elenco
+//      (Designer, 29/12/2026 10:30; rosso: quattro forme lunghe).
 // Con SCHERMATE=<cartella> salva la tavola di Bolle senza rete a 360 (TIMBRO nel nome).
 const fs = require('fs');
 const path = require('path');
@@ -170,8 +170,7 @@ module.exports = {
       }
     };
     for (const c of ['core', 'modules']) cerca(path.join(RADICE, c));
-    registro.controlla('una forma sola, salvo le due del Giro sulla commessa fuori elenco',
-      lunghe.sort().join(' | ') === 'modules/giro-fatture/index.js: Commessa non presente | modules/giro-fatture/servizio.js: Commessa non presente', lunghe.join(' | '));
+    registro.controlla('una forma sola in tutta l\'app: nessuna «avvisa Francesco Lando»', lunghe.length === 0, lunghe.sort().join(' | '));
 
     registro.titolo('Console');
     registro.controllaConsole(errori, ['Failed to load resource', 'ERR_INTERNET_DISCONNECTED']);

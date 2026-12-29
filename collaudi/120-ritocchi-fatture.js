@@ -1,6 +1,6 @@
 // Collaudo 120 — Ritocchi della terza prova, Fatture (0.73.0). Fonte: ritorno del Designer del
 // 19/12/2026 16:29 (punti 53, 55–60, 75, 79), risposte delle Fatture del 19/12/2026 16:35 e
-// decisioni di Francesco (n. 55 «avvisa Francesco Lando»; 20/12 «Scaduta, da decidere»).
+// decisioni di Francesco (20/12 «Scaduta, da decidere»). N. 55: dal 29/12/2026 «avvisa Francesco» (Designer).
 //
 // Banco: come il collaudo 107 (archivio finto del giro, 60 fatture INVENTATE, 9 autorizzate in
 // automatico, 51 da fare). Mario Rossi autorizza, Anna Galli codifica.
@@ -51,7 +51,7 @@
 //      lavorazione»; scelta la commessa, poi fase e attività: «manca: lavorazione.»; un tocco
 //      porta alla lavorazione, che ha il bordo «manca»;
 //   8  errore sotto la barra (n. 55): la funzione rifiuta con commessa_non_trovata: la frase
-//      «Non salvata. Commessa non presente nell'elenco: avvisa Francesco Lando, ufficio.» sta sotto i
+//      «Non salvata. Commessa non presente nell'elenco: avvisa Francesco.» (corta dal 29/12/2026) sta sotto i
 //      pulsanti, non in testa, senza il nome della fattura; il primo salvataggio riuscito la
 //      toglie; cambiando fattura sparisce (n. 56);
 //   9  «Codificata» in app-bordo-azione; la barra di Anna (codifica) conta Da codificare (50),
@@ -309,12 +309,11 @@ module.exports = {
       await A.pagina.waitForSelector('.gf-errore-comando', { timeout: 12000 }).catch(() => {});
       const err = await A.pagina.$eval('.gf-errore-comando', x => ({ testo: x.innerText.replace(/\s+/g, ' ').replace(/ ×$/, '').trim(), y: x.getBoundingClientRect().y, dentro: Boolean(x.closest('.gf-scelte')) })).catch(() => null);
       const btn = await casella(A.pagina, '#gf-salva');
-      registro.controlla('«Non salvata. Commessa non presente nell\'elenco: avvisa Francesco Lando, ufficio.» e basta, senza il nome della fattura',
-        // Il banco sostituisce i nomi veri nei file serviti: «Francesco Lando» arriva come «Persona di prova».
-        err && /^Non salvata\. Commessa non presente nell'elenco: avvisa (Francesco Lando|Persona di prova), ufficio\.$/.test(err.testo), err && err.testo);
+      registro.controlla('«Non salvata. Commessa non presente nell\'elenco: avvisa Francesco.» e basta, senza il nome della fattura',
+        err && err.testo === 'Non salvata. Commessa non presente nell\'elenco: avvisa Francesco.', err && err.testo);
       registro.controlla('sta dentro la barra, sotto «Salva»', err && err.dentro && btn && err.y > btn.b - 1, `${err && Math.round(err.y)} contro ${btn && Math.round(btn.b)}`);
       registro.controlla('non in testa alla pagina', !/Non salvata/.test(await testo(A.pagina, '.gf-sopra')));
-      registro.controlla('«avvisa Francesco Lando» è la frase di tutta l\'app (servizio.js)', /Non salvata\. Commessa non presente nell\\'elenco: avvisa Francesco Lando, ufficio\./.test(fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'servizio.js'), 'utf8')));
+      registro.controlla('«avvisa Francesco» è la frase di tutta l\'app (servizio.js)', /Non salvata\. Commessa non presente nell\\'elenco: avvisa Francesco\.'/.test(fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'servizio.js'), 'utf8')));
       // cambio di fattura: l'errore sparisce e non torna
       const altra = stato.coda[8].Chiave;
       await apriFattura(A.pagina, altra);
