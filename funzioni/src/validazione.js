@@ -150,10 +150,12 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
       const prima = await giroA(chiave, persona.id);
       if (prima) return risposta(409, { esito: 'gia_girata', persona: firmaDi(persona), giratoIl: prima.giro.giratoIl });
       const adesso = new Date(ora()).toISOString();
-      await validazioni.scrivi({
+      const scritta = await validazioni.scrivi({
         Title: p.idEvento, Chiave: chiave, IdPersona: persona.id, Persona: firmaDi(persona), Nota: n.nota,
         Quando: adesso, GiratoDa: c.firma || 'Amministratore', GiratoIl: adesso, Dispositivo: d.impronta,
       });
+      // Due tocchi insieme: l'evento l'ha già scritto l'altro (`gia`).
+      if (scritta && scritta.gia) return risposta(200, { esito: 'ok', gia: true, giratoIl: scritta.giratoIl, persona: scritta.persona });
       log.accesso(`gira impronta=${d.impronta} da=${JSON.stringify(c.firma || '')} a=${persona.id} chiave=${JSON.stringify(chiave)}`);
       return risposta(200, { esito: 'ok', persona: firmaDi(persona), giratoIl: adesso });
     } catch (e) {
@@ -290,10 +292,11 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
         if (!fattura) return risposta(404, { esito: 'fattura_non_trovata' });
       }
       const adesso = new Date(ora()).toISOString();
-      await validazioni.scrivi({
+      const scritta = await validazioni.scrivi({
         Title: p.idEvento, Chiave: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: p.esito, Nota: n.nota,
         Quando: adesso, GiratoDa: giro ? giro.giro.giratoDa : '', GiratoIl: giro ? giro.giro.giratoIl : '', Dispositivo: d.impronta,
       });
+      if (scritta && scritta.gia) return risposta(200, { esito: 'ok', gia: true, quando: scritta.quando });
       log.accesso(`valida impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)} esito=${JSON.stringify(p.esito)}`);
       return risposta(200, { esito: 'ok', quando: adesso });
     } catch (e) {

@@ -117,7 +117,7 @@ export function vistaRiga(r, sito) {
 
 // L'ordine delle righe: prima le righe della fattura per numero, poi le voci
 // del SAL per certificato e riga; a parità l'ID.
-function ordine(a, b) {
+export function ordine(a, b) {
   const va = a.voceSal ? 1 : 0;
   const vb = b.voceSal ? 1 : 0;
   if (va !== vb) return va - vb;
