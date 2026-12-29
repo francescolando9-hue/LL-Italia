@@ -37,7 +37,7 @@ import { riquadroRiepilogo } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import { creaManiglia, ricordata, stringi } from '../../core/larghezze.js';
 import { CANTIERI } from '../../core/cantieri.js';
-import { hrefScheda, commesseCollegate } from '../stato-fatture/servizio.js';
+import { hrefScheda, collegamento, commesseCollegate } from '../stato-fatture/servizio.js';
 import { haDisegnatore, disegnaPagine, creaFoglio, foglioInAttesa } from '../../core/foglio.js';
 import {
   chiama, prepara, invia, fraseDi, FRASI, DA_RIPROVARE, nuovoId, rileggiConta, contaAttuale, ascoltaConta, aggiornaDaFare, euro, giornoIt, giornoScadenza, oraIt,
@@ -1100,8 +1100,11 @@ const testoCampo = (campo, c) => (campo === 'lavorazione' ? nomeLavorazione(c.la
 const nonServe = (campo, c) => (campo === 'attivita' || campo === 'lavorazione') && (speseGenerali(c) || faseSenzaAttivita(c));
 // I collegamenti allo Stato fatture, solo per chi può aprirli: la scheda di ogni fattura a chi supervisiona la
 // Validazione fatture, l'elenco del cantiere a chi ha lo Stato fatture. Agli altri resta il testo.
-export const numeroCollegato = f => (f.chiave && supervisiona('validazione-fatture') ? `<a class="gf-nesso" href="${hrefScheda(f.chiave)}">${e(f.numero)}</a>` : e(f.numero));
-export const commesseDi = testo => (statoAccesso().statoFatture ? commesseCollegate(testo, 'gf-nesso') : e(testo));
+// Il numero di riga lo dà la funzione, solo a chi può; senza, il numero della fattura resta testo.
+export const numeroCollegato = (numero, id) => collegamento(numero, supervisiona('validazione-fatture') ? hrefScheda(id) : '', 'gf-nesso');
+// Con più commesse di `massimo` restano testo: in una riga al massimo due collegamenti, le altre sono nella scheda.
+export const commesseDi = (testo, massimo = Infinity) => (statoAccesso().statoFatture && String(testo || '').split(',').length <= massimo
+  ? commesseCollegate(testo, 'gf-nesso') : e(testo));
 function vistaCodificaData(c) {
   return `<dl class="gf-codifica-data">${ETICHETTE.filter(([k]) => !nonServe(k, c)).map(([k, etichetta]) => {
     const v = testoCampo(k, c);
@@ -1192,7 +1195,7 @@ function vistaScheda() {
   const consuntivo = soloLettura && data.length > 0 && data.every(c => c.fonte === 'StoriaConsuntivo');
   return `<article class="gf-fattura" data-chiave="${e(f.chiave)}" data-stato="${e(f.stato)}">
     <header class="gf-testa-fattura">
-      <h2><span class="gf-fornitore-scheda">${e(f.fornitore)} <span class="gf-numero-scheda">· ${numeroCollegato(f)}</span></span><span class="gf-totale-scheda">${e(euro(f.totale))}</span></h2>
+      <h2><span class="gf-fornitore-scheda">${e(f.fornitore)} <span class="gf-numero-scheda">· ${numeroCollegato(f.numero, s.idStatoFatture)}</span></span><span class="gf-totale-scheda">${e(euro(f.totale))}</span></h2>
       <p class="gf-riga-dati">${partiDati(f).map((x, i) => `<span class="gf-parte">${i ? '· ' : ''}${e(x)}</span>`).join(' ')}</p>
       <p class="gf-riga-dati">imponibile ${e(euro(f.imponibile))}</p>
     </header>

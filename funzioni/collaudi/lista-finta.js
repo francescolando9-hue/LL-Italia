@@ -96,7 +96,10 @@ function leggiFiltro(testo) {
       if (colonne.size !== 1) throw errore(400, `filtro non capito: ${parte}`);
       return { colonna: scelte[0].colonna, prova: v => scelte.some(s => s.prova(v)) };
     }
-    let m = /^(\w+) eq '((?:[^']|'')*)'$/.exec(parte);
+    // Dalla scheda aperta per numero di riga: l'ID è un numero, senza apici.
+    let m = /^ID eq (\d+)$/.exec(parte);
+    if (m) return { colonna: 'ID', prova: v => Number(v) === Number(m[1]) };
+    m = /^(\w+) eq '((?:[^']|'')*)'$/.exec(parte);
     if (m) return { colonna: m[1], prova: v => String(v ?? '') === m[2].replace(/''/g, "'") };
     // Dalla 0.60.0: `DataFattura le datetime'…'` (le precedenti di un fornitore).
     m = /^(\w+) le datetime'([0-9T:Z-]+)'$/.exec(parte);

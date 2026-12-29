@@ -289,6 +289,7 @@ async function creaBanco({
   const registraDopoMs = giroRegistraDopoMs;
   const giroF = creaGiroFatture({
     identita, archivio: archivioGiro, token: TOKEN,
+    statoFatture: chiavi => creaListaStatoFatture({ sito, chiama: finta.chiama }).perChiavi(chiavi),
     copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(PDF_GIRO) }) }),
     notifiche: { avvisa: async () => ({ mandate: 0 }) },
   });

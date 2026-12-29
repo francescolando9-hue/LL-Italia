@@ -194,6 +194,8 @@ let statoFatture = null;
 // questa istanza (dalla 0.61.0: la lista è in assestamento fino al 09/12).
 let listaRighe = null;
 let righeGuardate = false;
+// La lista delle fatture, da cui il giro fatture prende il numero di riga per i suoi collegamenti.
+let listaFatture = null;
 function statoFattureVero() {
   if (!statoFatture) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
@@ -277,6 +279,7 @@ function statoFattureVero() {
       database: () => creaDatabaseFatture({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }), sito }),
     });
     listaRighe = archivioScelto.righe;
+    listaFatture = archivioScelto.lista;
     statoFatture = creaStatoFatture({
       identita: identitaVera(),
       ...archivioScelto,
@@ -590,7 +593,10 @@ function giroFattureVero() {
     const copie = sito ? creaLettoreCopie({ sito, chiama: leggiFileSharePoint(sito) }) : null;
     // Le notifiche (chiusura del giro) con il registro della funzione.
     const notifiche = { avvisa: (nome, m) => notificheVere((passo, e) => console.error(`giro-fatture ${passo}: ${e && e.message}`)).avvisa(nome, m) };
-    giroFattureFunzione = creaGiroFatture({ identita: identitaVera(), archivio, copie, notifiche, token: process.env.TOKEN_SEGNALAZIONI });
+    giroFattureFunzione = creaGiroFatture({
+      identita: identitaVera(), archivio, copie, notifiche, token: process.env.TOKEN_SEGNALAZIONI,
+      statoFatture: async chiavi => { statoFattureVero(); return listaFatture.perChiavi(chiavi); },
+    });
   }
   return giroFattureFunzione;
 }

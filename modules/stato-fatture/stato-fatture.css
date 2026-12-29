@@ -483,7 +483,7 @@ div.sf-v-riga { cursor: default; }
   border: 0; border-radius: 0; background: transparent; color: var(--app-testo); font: inherit; text-align: left; cursor: pointer;
 }
 div.sf-b-riga { cursor: default; color: var(--app-testo-2); }
-a.sf-b-riga:hover { background: var(--app-tenue); }
+a.sf-b-riga:hover, button.sf-b-riga:hover { background: var(--app-tenue); }
 /* La fattura aperta: app-tenue e il filo di 4 in app-bordo-azione. */
 .sf-b-riga-aperta { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
 .sf-b-riga-1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -535,10 +535,12 @@ a.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-v-posizione { font-size: 15px; color: var(--app-testo-2); text-align: center; }
 .sf-v-pagina-nuova { width: auto; margin: 8px 0 0; }
 .sf-v-cantiere { margin: 0 0 4px; font-size: 15px; color: var(--app-testo-2); }
-/* Un nome che porta alla sua pagina: sottolineato, nel colore del testo; la zona da premere è di 56 e non
-   sposta le righe. */
-.sf-nesso { position: relative; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.sf-nesso::after { content: ''; position: absolute; top: min(0px, calc(50% - 28px)); bottom: min(0px, calc(50% - 28px)); left: min(0px, calc(50% - 28px)); right: min(0px, calc(50% - 28px)); }
+/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda, sottolineato al
+   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 per almeno 44 al tocco, non sposta le righe. */
+.sf-nesso { --sf-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
+.sf-nesso:hover, .sf-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.sf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--sf-zona))) min(0px, calc(50% - 22px)); }
+@media (any-pointer: coarse) { .sf-nesso { --sf-zona: 28px; } }
 .sf-v-testa h2 { margin: 0 0 8px; font-size: 24px; overflow-wrap: anywhere; }
 .sf-v-dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, auto)); gap: 8px 20px; margin: 0 0 10px; }
 .sf-v-dato { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -609,7 +611,7 @@ a.sf-b-riga:hover { background: var(--app-tenue); }
 }
 .sf-v-prec:first-child { border-top: 0; }
 .sf-v-prec-numero { grid-area: numero; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-a.sf-v-prec-numero { justify-self: start; max-width: 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sf-v-prec-numero:has(a) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .sf-v-prec-data { grid-area: data; font-size: 15px; color: var(--app-testo-2); }
 .sf-v-prec-importo { grid-area: importo; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sf-v-prec-stato { grid-area: stato; justify-self: end; }

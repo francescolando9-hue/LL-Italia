@@ -224,6 +224,37 @@ test('scheda: la fattura e al massimo 20 precedenti dello stesso fornitore, senz
   assert.equal(s.corpo.storico.length, 0);
 });
 
+test('scheda per numero di riga: la stessa di quella per chiave, con gli stessi controlli', async () => {
+  const env = await ambiente();
+  const id = String(env.finta.righe[3000].ID);
+  await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
+  if (!suLista) {
+    // Il database non ha ancora un numero di riga: non lo dà e non lo riconosce.
+    const s = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
+    assert.equal('id' in s.corpo.fattura, false);
+    assert.equal((await env.chiama(env.F, 'scheda', { id })).stato, 404);
+    return;
+  }
+  for (const chi of [env.F, env.G]) {
+    const perId = await env.chiama(chi, 'scheda', { id });
+    assert.equal(perId.stato, 200, JSON.stringify(perId.corpo));
+    assert.equal(perId.corpo.fattura.id, id);
+    assert.deepEqual(perId.corpo, (await env.chiama(chi, 'scheda', { chiave: env.K1 })).corpo);
+    assert.ok(perId.corpo.precedenti.every(p => /^\d+$/.test(p.id)));
+  }
+  // Una fattura non sua e un numero che non c'è danno a chi valida la stessa risposta.
+  const altra = await env.chiama(env.G, 'scheda', { id: String(env.finta.righe[10].ID) });
+  const assente = await env.chiama(env.G, 'scheda', { id: '999999999' });
+  assert.deepEqual([altra.stato, altra.corpo], [403, { esito: 'non_girata' }]);
+  assert.deepEqual([assente.stato, assente.corpo], [altra.stato, altra.corpo]);
+  assert.deepEqual((await env.chiama(env.F, 'scheda', { id: '999999999' })).corpo, { esito: 'fattura_non_trovata' });
+  // Chi non ha la validazione si ferma prima di ogni lettura.
+  assert.equal((await env.chiama(env.R, 'scheda', { id })).corpo.esito, 'validazione_spenta');
+  for (const male of ['0', '-1', '1 or 1 eq 1', '12345678901', "1'", '']) {
+    assert.equal((await env.chiama(env.F, 'scheda', { id: male })).corpo.esito, 'payload_incompleto', male);
+  }
+});
+
 test('validare: conta l\'ultima, lo storico resta; D non valida; nota lunga ed esito sbagliato rifiutati', async () => {
   const env = await ambiente();
   await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });

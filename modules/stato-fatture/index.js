@@ -29,7 +29,7 @@ import {
   vistaDaValidare, vistaScheda, schede, apriScheda,
 } from './validazione.js';
 import {
-  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, clicSemplice,
+  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, comandoScheda, clicSemplice,
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
@@ -253,7 +253,7 @@ async function vista(el, sotto = '', parametri = null) {
     return;
   }
   if (sotto === 'scheda' && valida) {
-    await vistaScheda(el, aiuti(), { ...opzioni, biglietto: (parametri && parametri.get && parametri.get('f')) || '' });
+    await vistaScheda(el, aiuti(), { ...opzioni, id: (parametri && parametri.get && parametri.get('id')) || '' });
     return;
   }
   if (s.abilitato) {
@@ -369,7 +369,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
-      ${amministra && r.chiave ? `<a class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" href="${hrefScheda(r.chiave)}" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</a>` : ''}
+      ${amministra && r.chiave ? `<${comandoScheda(r.id).apre} class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</${comandoScheda(r.id).chiude}>` : ''}
     </article>`).join('');
 
   const fasciaRicerca = () => {
@@ -558,7 +558,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: tocca.map(r => ({
-        href: hrefScheda(r.chiave, { ricerca: false }), titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        href: hrefScheda(r.id), chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
         sotto: sottoFattura(r, r.giratoDa ? `girata da ${r.giratoDa}` : ''),
       })),
     });
@@ -569,16 +569,16 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: girate.map(r => ({
-        href: hrefScheda(r.chiave, { ricerca: false }), titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        href: hrefScheda(r.id), chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
         sotto: sottoFattura(r, `girata a ${r.persona}`),
       })),
     });
   } else {
     el.innerHTML = '';
   }
-  for (const a of el.querySelectorAll('a.rie-riga')) {
-    a.addEventListener('click', ev => {
-      const r = [...tocca, ...girate].find(x => hrefScheda(x.chiave, { ricerca: false }) === a.getAttribute('href'));
+  for (const b of el.querySelectorAll('.rie-riga')) {
+    b.addEventListener('click', ev => {
+      const r = [...tocca, ...girate].find(x => (b.dataset.chiave ? x.chiave === b.dataset.chiave : hrefScheda(x.id) === b.getAttribute('href')));
       if (!r || !clicSemplice(ev)) return;
       ev.preventDefault();
       apriScheda(r.chiave, naviga, { ricerca: false });

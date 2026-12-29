@@ -101,7 +101,7 @@ export const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent
 export const hrefSospesa = id => `${ROTTA}/sospesa?id=${encodeURIComponent(id)}`;
 // La commessa porta allo Storico dei conteggi o agli Emessi del cantiere, col filtro per codice. `testo` è già scritto.
 export const commessaCollegata = (codice, parte, testo = codice) => (codice
-  ? `<a class="sal-nesso" href="${ROTTA}/${parte}?cantiere=${encodeURIComponent(codice)}">${e(testo)}</a>` : '');
+  ? `<a class="sal-nesso" href="${ROTTA}/${parte}?cantiere=${encodeURIComponent(codice)}">${e(testo)}<span aria-hidden="true">&nbsp;›</span></a>` : '');
 export const hrefEmesso = id => `${ROTTA}/emesso?id=${encodeURIComponent(id)}`;
 export const hrefSospeseDi = chiave => `${ROTTA}/sospese?conteggio=${encodeURIComponent(chiave)}&chiuse=1`;
 export const etichettaSal = x => [ok(x.numero) ? `SAL n. ${x.numero}` : 'SAL', x.serie].filter(Boolean).join(' · ');

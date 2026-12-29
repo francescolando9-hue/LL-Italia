@@ -214,6 +214,8 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), a
       }
       return trovate;
     },
+    // La tabella non ha ancora un numero di riga stabile: `comeFattura` non ne dà, e nessuno ne può chiedere uno.
+    perId: async () => null,
     async precedenti({ fornitore, data, chiave }) {
       if (!String(fornitore || '').trim()) return [];
       const parametri = { fornitore, chiave };

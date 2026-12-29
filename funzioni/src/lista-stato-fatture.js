@@ -68,6 +68,12 @@ const valoriDi = stato => VALORI_DEL_FILTRO[stato] || [stato];
 // delle Fatture dell'08/12/2026 14:50): il giro a una persona e la sua
 // validazione si legano lì.
 export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura', 'Chiave'];
+// Il numero di riga, che l'app mette nell'indirizzo della scheda al posto della chiave (contiene la partita IVA).
+// Nella lista è l'`ID`: il giro aggiorna le righe sul posto, quindi resta finché la fattura resta nella lista. Non sta
+// in CAMPI perché SharePoint lo ha sempre. Tutto ciò che sa da dove viene il numero è qui e in `vistaRiga`: la tabella
+// del database dovrà portarne uno stabile (src/archivio-fatture.js).
+const LETTI = ['ID', ...CAMPI].join(',');
+export const ID_RIGA = /^[1-9]\d{0,9}$/;
 // La forma della chiave che il server accetta da un'app: testo stampabile, con
 // le tre `|` della forma delle Fatture, al massimo 255 caratteri. Nel filtro va
 // fra apici, con l'apice raddoppiato.
@@ -264,7 +270,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       const { fornitore, ...altri } = filtri;
       const daFiltrare = fornitore ? { ...altri, fornitori: await scegliFornitori(fornitore, nomiFornitori) } : altri;
       const query = [
-        `$select=${CAMPI.join(',')}`,
+        `$select=${LETTI}`,
         `$filter=${encodeURIComponent(filtroDi(daFiltrare))}`,
         `$orderby=${encodeURIComponent('DataFattura desc')}`,
         `$top=${PER_PAGINA}`,
@@ -310,10 +316,18 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       for (let i = 0; i < uniche.length; i += PER_CHIAVI) {
         const gruppo = uniche.slice(i, i + PER_CHIAVI);
         const filtro = gruppo.length === 1 ? `Chiave eq ${odata(gruppo[0])}` : `(${gruppo.map(k => `Chiave eq ${odata(k)}`).join(' or ')})`;
-        const pagina = await chiama(`${base}/items?$select=${CAMPI.join(',')}&$filter=${encodeURIComponent(filtro)}&$top=${PER_CHIAVI}`);
+        const pagina = await chiama(`${base}/items?$select=${LETTI}&$filter=${encodeURIComponent(filtro)}&$top=${PER_CHIAVI}`);
         trovate.push(...((pagina && pagina.value) || []).map(vistaRiga));
       }
       return trovate;
+    },
+    // La fattura con questo numero di riga, o null.
+    async perId(id) {
+      if (!ID_RIGA.test(String(id))) return null;
+      await controllaCampi();
+      const pagina = await chiama(`${base}/items?$select=${LETTI}&$filter=${encodeURIComponent(`ID eq ${id}`)}&$top=1`);
+      const [r] = (pagina && pagina.value) || [];
+      return r ? vistaRiga(r) : null;
     },
     // Le fatture dello stesso fornitore fino al giorno di questa, dalla più
     // recente, senza questa (dalla 0.60.0). Il fornitore è il `Title` della
@@ -324,7 +338,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       const parti = [`Title eq ${odata(fornitore)}`];
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) parti.push(`DataFattura le datetime'${data}T23:59:59Z'`);
       const query = [
-        `$select=${CAMPI.join(',')}`,
+        `$select=${LETTI}`,
         `$filter=${encodeURIComponent(parti.join(' and '))}`,
         `$orderby=${encodeURIComponent('DataFattura desc')}`,
         `$top=${PER_PRECEDENTI + 1}`,
@@ -338,6 +352,8 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
 // Una riga della lista, com'è consegnata all'app.
 export function vistaRiga(r) {
   return {
+    // Senza numero (il database, oggi) il campo manca, e l'app lascia il pulsante o il testo.
+    ...(ID_RIGA.test(String(r.ID ?? '')) ? { id: String(r.ID) } : {}),
     chiave: String(r.Chiave || ''),
     fornitore: String(r.Title || ''),
     numero: String(r.Numero || ''),

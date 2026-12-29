@@ -27,7 +27,7 @@
 //   - persona disattivata, modulo spento, dispositivo senza persona: rifiutati,
 //     ognuno col suo caso.
 import { firmaDi, ID_PERSONA } from './identita.js';
-import { CHIAVE_FATTURA, causaErroreLista } from './lista-stato-fatture.js';
+import { CHIAVE_FATTURA, ID_RIGA, causaErroreLista } from './lista-stato-fatture.js';
 import { ESITI, NOTA_MAX, ID_EVENTO, causaErroreValidazioni } from './lista-validazioni.js';
 import { STATO_COPIA } from './copia-fattura.js';
 import { causaErroreRighe } from './lista-esiti-righe.js';
@@ -211,7 +211,20 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
   async function scheda(d, c, log) {
     const no = rifiutoDi(c);
     if (no) return no;
-    const chiave = chiaveDi(d.parametri || {});
+    const p = d.parametri || {};
+    let chiave = chiaveDi(p);
+    // Da un collegamento arriva il numero di riga: qui diventa la chiave, e i controlli sono gli stessi. A chi non
+    // amministra un numero che non c'è risponde come uno di una fattura non sua.
+    if (!chiave && ID_RIGA.test(String(p.id || ''))) {
+      let trovata;
+      try {
+        trovata = await lista.perId(String(p.id));
+      } catch (e) {
+        return guastoLista(e, log, 'lista');
+      }
+      if (!trovata || !trovata.chiave) return sv(c) ? risposta(404, { esito: 'fattura_non_trovata' }) : risposta(403, { esito: 'non_girata' });
+      chiave = trovata.chiave;
+    }
     if (!chiave) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
     let righe;
     try {

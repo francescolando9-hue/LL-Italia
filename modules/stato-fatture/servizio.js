@@ -43,79 +43,25 @@ export function salvaStatoLocale(modifiche) {
 }
 
 // --- I collegamenti alla scheda di una fattura --------------------------------------
-// La chiave della fattura contiene la partita IVA e non va mai nell'indirizzo (collaudo 53). Un collegamento che si
-// apre anche in un'altra scheda del browser ha però bisogno di un indirizzo suo: porta un numero casuale, il
-// biglietto, e a quale fattura corrisponde lo sa solo l'app aperta. Una scheda nuova lo chiede a quelle già aperte.
-// Il biglietto vive in memoria; quello usato resta nel sessionStorage, dove la chiave aperta sta già, così «indietro»
-// e la ricarica ritrovano la fattura. Un biglietto che nessuno conosce porta all'elenco.
-const ROTTA_SCHEDA = '#/stato-fatture/scheda';
-const CHIAVE_BIGLIETTI = 'llitalia.stato-fatture.biglietti';
-const BIGLIETTI_USATI = 30;
-const RISPOSTA_MS = 400;
-const biglietti = new Map(); // biglietto → { chiave, ricerca, lista }
-const perChiave = new Map(); // «ricerca|chiave» → biglietto: la stessa riga ridisegnata tiene il suo
-const canale = typeof BroadcastChannel === 'function' ? new BroadcastChannel('llitalia.stato-fatture.biglietti') : null;
-
-// `ricerca`: la scheda si apre sotto «Cerca le fatture», non sotto «Girate». `lista`: i risultati da tenere nella barra.
-export function hrefScheda(chiave, { ricerca = true, lista = null } = {}) {
-  const voce = `${ricerca}|${chiave}`;
-  let id = perChiave.get(voce);
-  if (!id) {
-    id = crypto.randomUUID();
-    perChiave.set(voce, id);
-  }
-  biglietti.set(id, { chiave, ricerca, lista });
-  return `${ROTTA_SCHEDA}?f=${id}`;
-}
-
-const usati = () => {
-  try { return JSON.parse(sessionStorage.getItem(CHIAVE_BIGLIETTI) || '[]').filter(x => x && x.id && x.chiave); } catch { return []; }
-};
-export function usaBiglietto(id, { chiave, ricerca }) {
-  try {
-    sessionStorage.setItem(CHIAVE_BIGLIETTI, JSON.stringify([{ id, chiave, ricerca }, ...usati().filter(x => x.id !== id)].slice(0, BIGLIETTI_USATI)));
-  } catch { /* niente sessionStorage: dopo una ricarica si torna all'elenco */ }
-}
-const conosciuto = id => biglietti.get(id) || usati().find(x => x.id === id) || null;
-
-if (canale) {
-  canale.addEventListener('message', ev => {
-    const d = ev.data || {};
-    if (d.tipo !== 'chiedo') return;
-    const b = conosciuto(d.id);
-    if (b) canale.postMessage({ tipo: 'rispondo', id: d.id, chiave: b.chiave, ricerca: b.ricerca });
-  });
-}
-
-// La fattura del biglietto: { chiave, ricerca, lista } o null.
-export async function risolviBiglietto(id) {
-  const mio = conosciuto(id);
-  if (mio || !canale) return mio;
-  return new Promise(fatto => {
-    let timer = 0;
-    const ascolta = ev => {
-      const d = ev.data || {};
-      if (d.tipo !== 'rispondo' || d.id !== id || typeof d.chiave !== 'string') return;
-      chiudi({ chiave: d.chiave, ricerca: d.ricerca === true, lista: null });
-    };
-    function chiudi(esito) {
-      clearTimeout(timer);
-      canale.removeEventListener('message', ascolta);
-      fatto(esito);
-    }
-    timer = setTimeout(() => chiudi(null), RISPOSTA_MS);
-    canale.addEventListener('message', ascolta);
-    canale.postMessage({ tipo: 'chiedo', id });
-  });
-}
+// La chiave della fattura contiene la partita IVA e non va mai nell'indirizzo (collaudo 53): l'indirizzo porta il
+// numero di riga (`id`) che dà la funzione, e la fattura la trova la funzione, con gli stessi controlli. Senza numero
+// (funzione di prima, o una fonte che non ne ha) non c'è indirizzo: resta il pulsante, o il testo.
+export const ROTTA_SCHEDA = '#/stato-fatture/scheda';
+export const hrefScheda = id => (id ? `${ROTTA_SCHEDA}?id=${encodeURIComponent(id)}` : '');
+// Il comando che apre una scheda: collegamento con l'indirizzo, pulsante senza. `apre` va dopo «<», `chiude` dopo «</».
+export const comandoScheda = id => (id
+  ? { apre: `a href="${scappaHtml(hrefScheda(id))}"`, chiude: 'a' } : { apre: 'button type="button"', chiude: 'button' });
 
 // Il clic semplice, che l'app può prendere per sé; con Ctrl, Maiusc o il tasto centrale il browser apre un'altra scheda.
 export const clicSemplice = ev => ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey;
 
+// Un nome o un numero che porta alla sua pagina: tutto l'aspetto sta qui e nella classe. Senza indirizzo resta testo.
+export const collegamento = (testo, href, classe) => (href && testo ? `<a class="${classe}" href="${scappaHtml(href)}">${scappaHtml(testo)}<span aria-hidden="true">&nbsp;›</span></a>` : scappaHtml(testo));
+
 // Le commesse di una fattura («BRU, MNG»): ogni codice che l'app conosce porta allo Stato fatture del cantiere.
 export function commesseCollegate(testo, classe) {
   return String(testo || '').split(/([A-Za-z0-9.]+)/).map(x => (codiceValido(x)
-    ? `<a class="${classe}" href="#/stato-fatture?cantiere=${encodeURIComponent(x)}">${scappaHtml(x)}</a>` : scappaHtml(x))).join('');
+    ? collegamento(x, `#/stato-fatture?cantiere=${encodeURIComponent(x)}`, classe) : scappaHtml(x))).join('');
 }
 
 // --- Le scelte del filtro «Stato» (dalla 0.58.1), in quest'ordine, dopo

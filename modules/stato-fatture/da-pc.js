@@ -24,7 +24,7 @@
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
 import { creaColonnaPdf } from './validazione.js';
-import { hrefScheda, clicSemplice } from './servizio.js';
+import { comandoScheda, clicSemplice } from './servizio.js';
 import { creaManiglia } from '../../core/larghezze.js';
 import { chiediPaginaMinima } from '../../core/barra-moduli.js';
 
@@ -340,6 +340,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     evidenzia();
     const fornitore = r.fornitore ? `<span class="sf-pc-pdf-fornitore"> · ${c.scappaHtml(r.fornitore)}</span>` : '';
     pdf.mostra(r.chiave, r.chiave, `Fattura ${c.scappaHtml(r.numero || '—')}${fornitore}`, {
+      id: r.id,
       collegamento: r.fattura, senzaCopia: !c.copiaApribile(r.fattura),
     });
     if (primaVolta) document.addEventListener('keydown', esc);
@@ -411,7 +412,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         <td class="sf-col-totale">${c.cifra(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
-        <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<a class="btn btn-secondario sf-apri sf-apri-scheda" href="${hrefScheda(r.chiave)}" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</a>` : ''}</td>
+        <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<${comandoScheda(r.id).apre} class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</${comandoScheda(r.id).chiude}>` : ''}</td>
       </tr>`;
     }).join('');
     // Dalla 0.60.0, per chi amministra: la scheda della fattura (gira, valida).

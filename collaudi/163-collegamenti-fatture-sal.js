@@ -8,7 +8,7 @@
 //      un'altra scheda del browser apre la stessa fattura; la chiave non è mai nell'indirizzo né in localStorage;
 //   2  nella scheda la commessa porta allo Stato fatture del cantiere, anche dopo una ricerca su un altro; il numero di
 //      una precedente porta alla sua scheda, e «indietro» torna alla fattura di prima, anche dopo aver ricaricato;
-//   3  un numero che nessuno conosce porta all'elenco, senza errori;
+//   3  un numero che non c'è: la pagina lo dice;
 //   4  girate, riga della barra e riga della Home sono collegamenti;
 //   5  dal giro: il numero porta alla scheda, la commessa codificata allo Stato fatture del cantiere;
 //   6  Da pagare, chi può: numero e commesse collegati; la contabilità, che non può aprirli, vede testo;
@@ -26,7 +26,7 @@ const attesa = ms => new Promise(r => setTimeout(r, ms));
 const testo = (p, sel) => p.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
 const href = (p, sel) => p.$eval(sel, e => (e.tagName === 'A' ? e.getAttribute('href') : `non un collegamento: ${e.tagName}`)).catch(() => '');
 const hash = p => p.evaluate(() => location.hash);
-const BIGLIETTO = /^#\/stato-fatture\/scheda\?f=[0-9a-f-]{36}$/;
+const SCHEDA = /^#\/stato-fatture\/scheda\?id=\d+$/;
 
 module.exports = {
   nome: 'Collegamenti di Stato fatture, Giro fatture, Da pagare e SAL',
@@ -66,11 +66,12 @@ module.exports = {
         return esito;
       };
 
-      // Una fattura del giro, già codificata, sta anche nella lista dello Stato fatture (stessa chiave).
+      // Le fatture del giro stanno anche nella lista dello Stato fatture (stessa chiave).
       const lista = banco.fatture.righe;
       const stato = banco.archivioGiro.stato;
       const nelGiro = stato.coda.find(c => c.Numero === '101/2026');
-      lista.push({ ...lista[0], ID: 9001, Title: nelGiro.Fornitore, Numero: nelGiro.Numero, Chiave: nelGiro.Chiave });
+      const modello = lista.find(r => /BOS/.test(r.Commessa));
+      stato.coda.forEach((c, i) => lista.push({ ...modello, ID: 9001 + i, Title: c.Fornitore, Numero: c.Numero, Chiave: c.Chiave }));
 
       const M = await dispositivo('Mario Rossi');
       const p = M.pagina;
@@ -78,21 +79,21 @@ module.exports = {
       registro.titolo('1 Dalla ricerca alla scheda');
       await vai(p, '#/stato-fatture?cantiere=CED', '.sf-apri-scheda');
       const h1 = await href(p, '.sf-pc-riga[data-chiave] .sf-apri-scheda');
-      registro.controlla('«Apri la scheda» è un collegamento col numero casuale', BIGLIETTO.test(h1), h1);
+      registro.controlla('«Apri la scheda» è un collegamento col numero di riga', SCHEDA.test(h1), h1);
       const numero1 = await testo(p, '.sf-pc-riga[data-chiave] .sf-col-numero');
-      const altra = BIGLIETTO.test(h1) ? await inAltraScheda(M, h1) : { visto: '' };
+      const altra = SCHEDA.test(h1) ? await inAltraScheda(M, h1) : { visto: '' };
       registro.controlla('in un\'altra scheda del browser si apre la stessa fattura', numero1 !== '' && altra.visto.includes(numero1), `${numero1} · ${JSON.stringify(altra)}`);
       await clic(p, '.sf-pc-riga[data-chiave] .sf-apri-scheda');
       const visto1 = await scheda(p);
-      registro.controlla('il clic apre la scheda, con l\'elenco dei risultati nella barra', visto1.includes(numero1) && await hash(p) === '#/stato-fatture/scheda' && await p.$$eval('.sf-b-riga', x => x.length) > 1, await hash(p));
+      registro.controlla('il clic apre la scheda, con l\'elenco dei risultati nella barra', visto1.includes(numero1) && await hash(p) === h1 && await p.$$eval('.sf-b-riga', x => x.length) > 1, await hash(p));
 
       registro.titolo('2 Dalla scheda');
       const hC = await href(p, '.sf-v-cantiere a');
       registro.controlla('la commessa porta allo Stato fatture del cantiere', hC === '#/stato-fatture?cantiere=CED', hC);
-      const hP = await href(p, '.sf-v-prec-numero');
-      const numeroP = await testo(p, '.sf-v-prec-numero');
-      registro.controlla('il numero di una precedente è un collegamento', BIGLIETTO.test(hP), hP);
-      await clic(p, '.sf-v-prec-numero');
+      const hP = await href(p, '.sf-v-prec-numero a');
+      const numeroP = (await testo(p, '.sf-v-prec-numero')).replace(/\s*›$/, '');
+      registro.controlla('il numero di una precedente è un collegamento', SCHEDA.test(hP), hP);
+      await clic(p, '.sf-v-prec-numero a');
       await p.waitForFunction(n => (document.querySelector('.sf-v-testa .sf-v-dati')?.innerText || '').includes(n), numeroP, { timeout: 8000 }).catch(() => {});
       const vistoP = await scheda(p);
       registro.controlla('si apre la scheda della precedente', numeroP !== '' && numeroP !== numero1 && vistoP.includes(numeroP), `${numeroP}: ${vistoP}`);
@@ -110,39 +111,42 @@ module.exports = {
       await attesa(500);
       registro.controlla('l\'indirizzo vince sull\'ultima ricerca', await p.$eval('#sf-cantiere', x => x.value).catch(() => '') === 'BOS', await hash(p));
 
-      registro.titolo('3 Un numero che nessuno conosce');
-      await vai(p, '#/stato-fatture/scheda?f=00000000-0000-4000-8000-000000000163', '#sf-ricerca, #sf-da-validare');
+      registro.titolo('3 Un numero che non c\'è');
+      const erroriPrima = errori.length;
+      await vai(p, '#/stato-fatture/scheda?id=999999999', '#sf-esito p');
       await attesa(800);
-      registro.controlla('porta all\'elenco, senza scheda', await p.$('#sf-scheda-fornitore') === null && /^#\/stato-fatture(\/da-validare)?$/.test(await hash(p)), await hash(p));
+      registro.controlla('la pagina lo dice con una frase, senza scheda', await p.$('#sf-scheda-fornitore') === null && /non è più nell'elenco/.test(await testo(p, '#sf-esito')), await testo(p, '#sf-esito'));
+      // Il 404 della funzione, atteso qui, il browser lo scrive in console.
+      errori.splice(erroriPrima, errori.length, ...errori.slice(erroriPrima).filter(x => !/404/.test(x)));
 
       registro.titolo('4 Girate, barra e Home');
       const daGirare = lista.filter(r => /CED/.test(r.Commessa)).slice(0, 2).map(r => r.Chiave);
       const girate = await p.evaluate(async chiavi => {
         const s = await import('./modules/stato-fatture/servizio.js');
         const v = await s.chiama('validatori');
-        const chi = v.persone.find(x => /Operaio Uno/.test(x.nome));
+        const chi = v.persone.find(x => /Uno/.test(x.firma));
         const esiti = [];
-        for (const chiave of chiavi) esiti.push((await s.chiama('gira', { idEvento: crypto.randomUUID(), chiave, idPersona: chi.id, nota: '' }).catch(e => ({ esito: e.caso }))).esito);
+        for (const chiave of chiavi) esiti.push((await s.chiama('gira', { idEvento: crypto.randomUUID(), chiave, persona: chi.id, nota: '' }).catch(e => ({ esito: e.caso }))).esito);
         return esiti;
       }, daGirare).catch(e => [String(e.message)]);
       registro.dice('girate', girate);
       const U = await dispositivo('Operaio Uno');
       await vai(U.pagina, '#/home', '#fatture-da-validare');
       const hH = await href(U.pagina, '#fatture-da-validare .rie-riga');
-      registro.controlla('Home: la riga è un collegamento alla scheda', BIGLIETTO.test(hH), hH);
+      registro.controlla('Home: la riga è un collegamento alla scheda', SCHEDA.test(hH), hH);
       await vai(U.pagina, '#/stato-fatture/da-validare', '.sf-v-riga');
       const hG = await href(U.pagina, '.sf-v-riga');
-      registro.controlla('Da verificare: la riga è un collegamento alla scheda', BIGLIETTO.test(hG), hG);
+      registro.controlla('Da verificare: la riga è un collegamento alla scheda', SCHEDA.test(hG), hG);
       await clic(U.pagina, '.sf-v-riga');
       await scheda(U.pagina);
       await U.pagina.waitForSelector('.sf-b-riga', { timeout: 8000 }).catch(() => {});
       const hB = await href(U.pagina, '.sf-b-riga:not(.sf-b-riga-aperta)');
-      registro.controlla('barra: la riga è un collegamento alla scheda', BIGLIETTO.test(hB), hB);
+      registro.controlla('barra: la riga è un collegamento alla scheda', SCHEDA.test(hB), hB);
       const primaB = await scheda(U.pagina);
       await clic(U.pagina, '.sf-b-riga:not(.sf-b-riga-aperta)');
       await attesa(1000);
-      registro.controlla('barra: il clic cambia fattura sul posto', await scheda(U.pagina) !== primaB && await hash(U.pagina) === '#/stato-fatture/scheda', await hash(U.pagina));
-      registro.controlla('chi valida soltanto non ha collegamenti a schede e ricerche che non può aprire', await U.pagina.$$eval('.sf-v-cantiere a, a.sf-v-prec-numero', x => x.length) === 0);
+      registro.controlla('barra: il clic cambia fattura sul posto', await scheda(U.pagina) !== primaB && await hash(U.pagina) === hB, await hash(U.pagina));
+      registro.controlla('chi valida soltanto non ha collegamenti a schede e ricerche che non può aprire', await U.pagina.$$eval('.sf-v-cantiere a, .sf-v-prec-numero a', x => x.length) === 0);
 
       registro.titolo('5 Dal giro fatture');
       await vai(p, '#/giro-fatture', '.gf-fattura');
@@ -150,7 +154,7 @@ module.exports = {
       await clic(p, `.gf-riga[data-chiave="${nelGiro.Chiave}"]`);
       await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, nelGiro.Chiave, { timeout: 10000 }).catch(() => {});
       const hF = await href(p, '.gf-numero-scheda a');
-      registro.controlla('il numero porta alla scheda', BIGLIETTO.test(hF), hF);
+      registro.controlla('il numero porta alla scheda', SCHEDA.test(hF), hF);
       const hFc = await href(p, '[data-campo-testo="commessa"] dd a, .gf-codifiche-date a');
       registro.controlla('la commessa codificata porta allo Stato fatture del cantiere', /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hFc), hFc);
       const hFatto = await clic(p, '.gf-numero-scheda a');
@@ -164,7 +168,7 @@ module.exports = {
       await vai(p, '#/da-pagare', '.dp-elenco');
       const hD = await href(p, '.dp-elenco tbody tr td:nth-child(3) a');
       const hDc = await href(p, '.dp-elenco tbody tr td:nth-child(7) a');
-      registro.controlla('chi può: numero e commesse collegati', BIGLIETTO.test(hD) && /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hDc), `${hD} · ${hDc}`);
+      registro.controlla('chi può: numero e commesse collegati', SCHEDA.test(hD) && /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hDc), `${hD} · ${hDc}`);
       const R = await dispositivo('Paola Riva');
       await vai(R.pagina, '#/da-pagare', '.dp-elenco');
       registro.controlla('la contabilità vede testo', await R.pagina.$$eval('.dp-elenco tbody tr', x => x.length).catch(() => 0) > 0 && await R.pagina.$$eval('.dp-elenco a', x => x.length) === 0);
@@ -204,7 +208,7 @@ module.exports = {
       await misure('risultati', '.sf-apri-scheda');
       await clic(q, '.sf-apri-scheda');
       await scheda(q);
-      await misure('scheda', '.sf-v-cantiere a, .sf-v-prec-numero');
+      await misure('scheda', '.sf-v-cantiere a, .sf-v-prec-numero a');
       await vai(q, '#/da-pagare', '.dp-scheda');
       await misure('Da pagare', '.dp-scheda a');
       await vai(q, '#/sal/emessi', 'a[href^="#/sal/emesso?id="]');
