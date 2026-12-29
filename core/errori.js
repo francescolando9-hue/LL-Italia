@@ -85,10 +85,13 @@ export function spiegazioneStato(stato) {
 }
 
 // Un errore di salvataggio detto all'operatore, con dentro cosa fare.
-// `cosa` è la parola giusta per il modulo: «la foto», «la bolla».
-export function messaggioSalvataggio(errore, cosa = 'la foto') {
+// `cosa` è la parola giusta per il modulo: «la foto», «la bolla». `quante` sono
+// le foto di una stessa scelta che non sono entrate: con più di una si dice il
+// numero, e la parola è «foto» anche in Bolle, dove più foto possono essere le
+// pagine di una bolla sola.
+export function messaggioSalvataggio(errore, cosa = 'la foto', quante = 1) {
   if (memoriaPiena(errore)) {
-    return `Memoria del telefono piena: ${cosa} NON è stata salvata. `
+    return `Memoria del telefono piena: ${quante > 1 ? `${quante} foto NON sono state salvate` : `${cosa} NON è stata salvata`}. `
       + 'Manda quelle in attesa, poi libera spazio (foto e video della galleria) e riprova.';
   }
   const testo = (errore && errore.message) || '';

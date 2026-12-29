@@ -44,3 +44,27 @@ export async function datiProtetti() {
   }
   return chiediMemoriaPersistente();
 }
+
+// Lo spazio si chiede PRIMA di ogni scrittura delle code (29/12/2026). Misurato
+// sul Chromium dei collaudi: se si scrive senza averlo chiesto, dopo un rifiuto
+// per memoria piena il browser può rifiutare ogni scrittura, anche di pochi
+// byte, per più di 35 secondi e anche dopo un ricarico; chiederlo dopo il
+// rifiuto non lo sblocca. Se lo si è chiesto prima, rifiuta solo quella che non
+// ci sta. Il numero non si usa: conta averlo chiesto.
+//
+// Non solleva errori e non aspetta oltre ATTESA_STIMA_MS: una scrittura non deve
+// dipendere da un browser che non sa rispondere.
+const ATTESA_STIMA_MS = 2000;
+
+export async function chiediSpazio() {
+  let timer;
+  try {
+    await Promise.race([
+      navigator.storage.estimate(),
+      new Promise(risolvi => { timer = setTimeout(risolvi, ATTESA_STIMA_MS); }),
+    ]);
+  } catch {
+    // Un browser che non lo sa dire: si scrive lo stesso.
+  }
+  clearTimeout(timer);
+}

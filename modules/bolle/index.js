@@ -408,7 +408,7 @@ async function aggiungiFile(file) {
   let memoriaEsaurita = '';
   const scarse = [];
   let saltate = 0;
-  for (const singolo of file) {
+  for (const [indice, singolo] of file.entries()) {
     try {
       // Stessa identica immagine già presente: si avvisa, non si blocca —
       // può esserci un motivo per rimandarla, ma non deve succedere per sbaglio.
@@ -428,9 +428,11 @@ async function aggiungiFile(file) {
     } catch (errore) {
       // Memoria piena: la bolla NON è entrata in coda. È il caso in cui il
       // principio «lo scatto non si perde» dipende dall'operatore, quindi il
-      // messaggio deve dirgli cosa fare. Inutile insistere con le altre foto.
+      // messaggio deve dirgli cosa fare. Con le altre foto non si insiste —
+      // possono essere le pagine dopo, e una bolla con un buco in mezzo si
+      // ricompone male — ma si dice quante non sono entrate.
       if (memoriaPiena(errore)) {
-        memoriaEsaurita = messaggioSalvataggio(errore, 'la bolla');
+        memoriaEsaurita = messaggioSalvataggio(errore, 'la bolla', file.length - indice);
         break;
       }
       errori.push(`${singolo.name || 'foto'}: ${messaggioSalvataggio(errore, 'la bolla')}`);
@@ -494,8 +496,13 @@ async function invia() {
   const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le pagine.
-    aspettaConfermaInvio({ ids: daConfermare, frase: fraseBolleInviate(unaBolla ? 1 : daConfermare.length), paginaDove: '#/bolle' });
+    // A memoria quasi piena possono passare solo le prime `quante`; di una bolla
+    // sola si conferma l'arrivo quando ci sono tutte le pagine.
+    aspettaConfermaInvio({ ids: unaBolla ? daConfermare : daConfermare.slice(0, quante), frase: fraseBolleInviate(unaBolla ? 1 : quante), paginaDove: '#/bolle' });
     coda.incrementaScattate(quante);
+  }
+  // Se qualcuna è rimasta pronta le scelte restano: servono per mandarla.
+  if (quante > 0 && quante >= daConfermare.length) {
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
     // quello dopo riparte da «— scegli il cantiere —» e «— nessuna fase —».
     // Niente si ricorda sul telefono: né la fase (dalla 0.37.9, le 38 bolle del
