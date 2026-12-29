@@ -264,7 +264,8 @@ async function creaBanco({
   const vfinta = creaListaValidazioniFinta();
   const sf = sfMod.creaStatoFatture({
     identita, lista: creaListaStatoFatture({ sito, chiama: finta.chiama }), validazioni: creaListaValidazioni({ sito, chiama: vfinta.chiama }),
-    copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
+    // Con `copiaPagine` > 1 (le tavole) anche qui la fattura di prova che si legge.
+    copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(copiaPagine > 1 ? pdfDiProva(copiaPagine) : Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
   });
   // Una pagina con la scritta, come nel collaudo 54: il lettore del browser la mostra.
   // Dalla 0.78.0 (fattura piena, 21/12/2026): con `copiaPagine` > 1 una fattura di prova di più pagine A4,

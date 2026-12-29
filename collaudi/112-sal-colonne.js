@@ -33,6 +33,8 @@
 //   8  registro delle funzioni vuoto, nessun errore in console.
 //   9  (Designer, 29/12/2026 09:23) a 1366 e a 390, scorsa la pagina fino in fondo l'ultima riga e l'ultimo riquadro
 //      escono interi sopra la barra fissa.
+//   7b (29/12/2026; su 868e181 è rosso) i riquadri a coppie contano lo spazio accanto alla barra di sinistra: a 1366
+//      con la barra a 420 una colonna, con la barra a 254 (1112 accanto) due; niente esce di lato.
 // PREVISIONE dei ritocchi A e B del verde del Designer (19/12/2026 18:14), scritta prima del codice
 // (sul codice di 6812b45 i controlli A, B1, B2 e B3 falliscono):
 //   A  codici di «Il nostro SAL» a peso 350, anche sull'asse «wght» (font-variation-settings);
@@ -391,6 +393,29 @@ module.exports = {
     });
     await f.setViewportSize({ width: 1536, height: 864 });
     registro.controlla('a 1280 una colonna sola: «Girato a» sotto «Documenti del SAL»', una.stessaSinistra && una.giriSotto, JSON.stringify(una));
+    for (const [barra, due] of [[420, false], [254, true]]) {
+      await f.evaluate(px => localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: px } })), barra);
+      // Un passo a un'altra misura: la barra si rilegge quando la finestra cambia.
+      await f.setViewportSize({ width: 1356, height: 864 });
+      await f.waitForTimeout(200);
+      await f.setViewportSize({ width: 1366, height: 864 });
+      await f.waitForTimeout(300);
+      const m = await f.evaluate(() => {
+        const r = s => document.querySelector(s).getBoundingClientRect();
+        const [doc, giri, vista] = ['#sal-documenti', '#sal-giri', '#vista'].map(r);
+        const v = document.querySelector('#vista');
+        return {
+          barra: Math.round(r('.barra-moduli').width), documenti: [Math.round(doc.left), Math.round(doc.right)], giri: [Math.round(giri.left), Math.round(giri.right)],
+          vista: [Math.round(vista.left), Math.round(vista.right)], affiancati: Math.abs(doc.top - giri.top) <= 1 && giri.left > doc.right, sotto: giri.top >= doc.bottom && Math.abs(doc.left - giri.left) <= 1,
+          diLato: v.scrollWidth - v.clientWidth,
+        };
+      });
+      registro.controlla(`a 1366 con la barra a ${barra}: ${due ? 'due colonne' : 'una colonna sola'}, niente esce di lato`,
+        m.barra === barra && (due ? m.affiancati : m.sotto) && m.diLato <= 0 && Math.min(m.documenti[0], m.giri[0]) >= m.vista[0] && Math.max(m.documenti[1], m.giri[1]) <= m.vista[1], JSON.stringify(m));
+    }
+    await f.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
+    await f.setViewportSize({ width: 1536, height: 864 });
+    await f.waitForTimeout(300);
     registro.controlla('fra il titolo «Il nostro SAL» e «Cosa stai pagando» al massimo lo spazio di «Righe del SAL» più 4 px',
       coppie.spazioNostro <= coppie.spazioRighe + 4, JSON.stringify(coppie));
     await scatta('Tavola4RigheDelSal', '#sal-righe');
