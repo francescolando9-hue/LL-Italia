@@ -94,6 +94,8 @@
 }
 .gf-colonna[data-colonna="scheda"] { padding: 14px 16px; }
 .gf-colonna[data-colonna="pdf"] { display: flex; }
+/* Col foglio disegnato dall'app (core/foglio.js) la colonna non ha cornice sua: il foglio va da bordo a bordo. */
+.gf-colonna[data-colonna="pdf"]:has(> .foglio) { border: 0; background: transparent; overflow: hidden; }
 .gf-pagina:not(.gf-pc) .gf-colonna[data-colonna="pdf"] { display: none; }
 .gf-vuoto { margin: 0; padding: 16px; }
 
