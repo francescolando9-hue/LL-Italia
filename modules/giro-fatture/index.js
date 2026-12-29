@@ -114,7 +114,7 @@ export const TESTI = {
   senzaCopia: 'La copia leggibile di questa fattura non c\'è ancora.',
   daTelefono: 'Il giro si fa da PC: qui vedi a che punto è.',
   annulla: 'Annulla',
-  commessaIgnota: 'Commessa non presente nell\'elenco: avvisa Francesco Lando.',
+  commessaIgnota: 'Commessa non presente nell\'elenco: avvisa Francesco Lando, ufficio.',
   righeDiverse: '— righe diverse —',
   proposta: 'proposta',
   autorizzaTutte: 'Autorizza',

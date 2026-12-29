@@ -395,8 +395,8 @@ module.exports = {
       await A.pagina.selectOption(campo('lavorazione'), lav.codice).catch(() => {});
       await attesa(300);
       const nonTrovata = await testo(A.pagina, '.gf-fattura');
-      registro.controlla('codice a mano fuori elenco: «Commessa non presente nell\'elenco: avvisa Francesco Lando.» e «Salva» spento',
-        /Commessa non presente nell'elenco: avvisa (Francesco Lando|Persona di prova)\./.test(nonTrovata) && await A.pagina.$('#gf-salva[disabled]') !== null);
+      registro.controlla('codice a mano fuori elenco: «Commessa non presente nell\'elenco: avvisa Francesco Lando, ufficio.» e «Salva» spento',
+        /Commessa non presente nell'elenco: avvisa (Francesco Lando|Persona di prova), ufficio\./.test(nonTrovata) && await A.pagina.$('#gf-salva[disabled]') !== null);
       await A.pagina.fill(campo('commessa'), 'CED').catch(() => {});
       await A.pagina.dispatchEvent(campo('commessa'), 'change').catch(() => {});
       await A.pagina.selectOption(campo('fase'), lav.fase).catch(() => {});
