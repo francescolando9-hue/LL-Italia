@@ -1,5 +1,5 @@
 -- SegnalazioniDatabase.sql - le segnalazioni sul database: tabelle, procedure, ruoli minimi.
--- Versione 202612290245. Solo ASCII. Si lancia come amministratore del database, con lo script dei
+-- Versione 202612290410. Solo ASCII. Si lancia come amministratore del database, con lo script dei
 -- comandi SQL col token (diviso sulle righe GO, un pezzo alla volta, si ferma al primo errore).
 -- Rieseguibile: crea solo cio' che manca; viste, procedure e trigger con CREATE OR ALTER; i GRANT
 -- ripetuti non cambiano niente; nessuna riga viene toccata.
@@ -14,7 +14,7 @@
 --                sta nel nome dei file delle foto e nelle risposte ai telefoni;
 --   DaLista      1 se la riga viene dalla copia iniziale, 0 se e' nata qui (serve al ritorno indietro);
 --   Impronta     SHA-256 in esadecimale maiuscolo, calcolata qui dal contenuto.
--- In piu' la tabella CopiaIniziale: il segno di "copia confermata", senza il quale all'app non si risponde.
+-- In piu' la tabella CopiaIniziale: il segno del passaggio. Senza "confermata" all'app non si risponde.
 -- Dopo un ritorno alla lista queste tabelle si mettono da parte con SegnalazioniMettiDaParte.sql, e questo
 -- file si rilancia: ne crea di nuove. Niente si cancella.
 -- Si scrive SOLO con le procedure. Nessun DELETE a nessun ruolo. Errori 58xxx.
@@ -143,17 +143,22 @@ CREATE TABLE segnalazioni.Codifica (
 );
 GO
 
--- Il segno di "copia confermata": una riga per ogni conferma o ritiro, e vale l'ultima. La mette
--- SegnalazioniPassaggio.ps1 (ConfermaCopia) quando la lista riesportata e' uguale al database, riga per
--- riga; la ritira RitiraConferma, o una copia che riscrive qualcosa.
+-- Il segno: una riga per ogni fatto del passaggio, e vale l'ultima. All'app si risponde solo se e'
+-- "confermata". Le righe le scrive SegnalazioniPassaggio.ps1:
+--   copiata      una copia che ha scritto, a lavoro finito: Created e' l'istante, con l'ora del database;
+--   confermata   ConfermaCopia: una lista esportata DOPO l'ultima "copiata" e' uguale al database;
+--   ritirata     RitiraConferma;
+--   riportata    ConfermaRitorno: tutto cio' che e' nato qui sta nella lista. Senza, SegnalazioniMettiDaParte.sql
+--                non sposta le righe nate qui.
 IF OBJECT_ID('segnalazioni.CopiaIniziale') IS NULL
 CREATE TABLE segnalazioni.CopiaIniziale (
     ID               int IDENTITY(1,1) NOT NULL CONSTRAINT PK_CopiaIniziale PRIMARY KEY,
-    Fatto            nvarchar(20)  NOT NULL CONSTRAINT CK_CopiaIniziale_Fatto CHECK (Fatto IN (N'confermata', N'ritirata')),
+    Fatto            nvarchar(20)  NOT NULL CONSTRAINT CK_CopiaIniziale_Fatto CHECK (Fatto IN (N'copiata', N'confermata', N'ritirata', N'riportata')),
     Segnalazioni     int           NULL,
     Interventi       int           NULL,
     Foto             int           NULL,
     UltimaRigaStoria nvarchar(100) NULL,
+    Esportazione     nvarchar(64)  NULL,       -- il codice dell'esportazione della lista usata
     Motivo           nvarchar(400) NULL,
     Created          datetime2(3)  NOT NULL CONSTRAINT DF_CopiaIniziale_Created DEFAULT (SYSUTCDATETIME()),
     CreatedDa        nvarchar(255) NULL CONSTRAINT DF_CopiaIniziale_Da DEFAULT (SUSER_SNAME())

@@ -347,6 +347,23 @@ try {
   const righeDopo = await impronte();
   caso('A1 rilanciato con le righe dentro: nessuna riga toccata, 0 oggetti nuovi', uguali(righePrima, righeDopo) && await oggetti() === oggettiPrima && righeDopo.Interventi.N > 40, Object.entries(righeDopo).map(([t, r]) => `${t} ${r.N}`).join(', '));
   caso('cifreItaliane di un vuoto è vuoto', cifreItaliane(null) === '' && cifreItaliane('') === '');
+
+  // N. Il segno: conta l'ultima riga, e solo «confermata» fa rispondere l'app.
+  const segna = fatto => numeroErrore(() => admin.interroga('INSERT INTO segnalazioni.CopiaIniziale (Fatto) VALUES (@F)', { F: fatto }));
+  const daParte = path.join(path.dirname(SQL), 'SegnalazioniMettiDaParte.sql');
+  const righeStoria = await conta('Interventi');
+  const conSegno = {};
+  const messeDaParte = {};
+  for (const fatto of ['copiata', 'riportata', 'ritirata', 'confermata']) {
+    const scritto = await segna(fatto);
+    const risposteQui = [await manda(passo({ idSegnalazione: nuovoId(), azione: 'chiusura' })), await chiedi({}), await chiedi({ idSegnalazione: nuovoId() })];
+    conSegno[fatto] = `${scritto} ${risposteQui.map(r => r.stato).join(' ')}`;
+    if (fatto !== 'riportata') messeDaParte[fatto] = await numeroErrore(() => eseguiFile(admin, daParte));
+  }
+  caso('N1 con «copiata», «riportata» o «ritirata» l\'app riceve 500, mai «sconosciuta» né una storia vuota; con «confermata» risponde',
+    uguali(conSegno, { copiata: '0 500 500 500', riportata: '0 500 500 500', ritirata: '0 500 500 500', confermata: '0 409 200 200' }) && await conta('Interventi') === righeStoria, JSON.stringify(conSegno));
+  caso('N2 le righe nate qui e mai riportate non si mettono da parte, e le tabelle restano al loro posto',
+    uguali(messeDaParte, { copiata: 58044, ritirata: 58044, confermata: 58042 }) && await conta('Interventi') === righeStoria, JSON.stringify(messeDaParte));
 } catch (e) {
   caso('il collaudo arriva in fondo', false, e.message);
 } finally {

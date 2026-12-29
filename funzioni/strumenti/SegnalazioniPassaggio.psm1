@@ -1,6 +1,6 @@
 <#
     SegnalazioniPassaggio.psm1 - la copia iniziale delle segnalazioni dalla lista al database, e il
-    ritorno indietro. Versione 202612290250. Solo ASCII. Lo usa SegnalazioniPassaggio.ps1.
+    ritorno indietro. Versione 202612290410. Solo ASCII. Lo usa SegnalazioniPassaggio.ps1.
 
     I lavori, divisi in due perche' la lista e il database si raggiungono da PC diversi:
       Export-ListaSegnalazioni      lista    -> cartella    (sola lettura sulla lista)
@@ -8,10 +8,11 @@
       Export-DatabaseSegnalazioni   database -> cartella    (solo cio' che e' nato dopo la copia)
       Restore-CartellaNellaLista    cartella -> lista       (senza -Scrivi: prova a secco, 0 scritture)
       Confirm-CopiaSegnalazioni     cartella -> segno nel database: la lista riesportata e' uguale alla copia
+      Confirm-RitornoSegnalazioni   cartella -> segno nel database: cio' che e' nato li' sta tutto nella lista
       Undo-ConfermaSegnalazioni     toglie il segno: da li' il database non risponde piu' all'app
 
-    Nella cartella: Segnalazioni.json, SegnalazioniInterventi.json, Task.json, Allegati.json,
-    Esportazione.json e i file in Allegati\. Le date sono scritte in due modi soli: 14 cifre in ora
+    Nella cartella: Segnalazioni.json, SegnalazioniInterventi.json, Task.json (dalla lista), Conosciuti.json
+    (dal database), Allegati.json, Esportazione.json e i file in Allegati\. Le date sono scritte in due modi soli: 14 cifre in ora
     italiana, come nella lista (ApertaIl, UltimoIntervento, ChiusaIl, DataIntervento); "AAAA-MM-GG
     HH:MM:SS" in UTC per Created e Modified. DataPrevista e' un giorno, "AAAA-MM-GG".
 
@@ -45,6 +46,11 @@ $script:Azioni = @('apertura', 'passaggio', 'chiusura', 'riapertura', 'foto')
 $script:PrimaRigaNuova = 10001
 # Un'esportazione piu' vecchia non dice com'e' la lista adesso: non basta a confermare la copia.
 $script:MinutiEsportazione = 60
+# L'ora della copia la da' il database, quella dell'esportazione il PC che esporta: due orologi. Per
+# confermare, l'esportazione deve cominciare almeno questi minuti dopo la fine della copia.
+$script:MinutiFraOrologi = 2
+# Colonne di servizio di SharePoint che possono non dirsi tali: non sono dati del gruppo.
+$script:ColonneServizio = @('ContentType', 'Attachments', 'ComplianceAssetId', '_ColorTag')
 
 # --- Le ore ---------------------------------------------------------------------------------------
 
@@ -109,7 +115,35 @@ function Read-JsonPassaggio {
     param([string] $Cartella, [string] $Nome)
     $percorso = Join-Path $Cartella $Nome
     if (-not (Test-Path -LiteralPath $percorso)) { throw "manca $Nome nella cartella dell'esportazione" }
-    return , @([System.IO.File]::ReadAllText($percorso) | ConvertFrom-Json -AsHashtable)
+    $documento = [System.Text.Json.JsonDocument]::Parse([System.IO.File]::ReadAllText($percorso), [System.Text.Json.JsonDocumentOptions]::new())
+    try { $righe = ConvertFrom-ElementoJson $documento.RootElement } finally { $documento.Dispose() }
+    return , $righe
+}
+
+function ConvertFrom-ElementoJson {
+    # ConvertFrom-Json trasforma in data un testo che sembra una data ISO, e il testo non e' piu' quello
+    # (-DateKind String c'e' solo da PowerShell 7.5). Qui un testo resta un testo.
+    param([System.Text.Json.JsonElement] $Elemento)
+    switch ("$($Elemento.ValueKind)") {
+        'Object' { $h = [ordered]@{}; foreach ($p in $Elemento.EnumerateObject()) { $h[$p.Name] = ConvertFrom-ElementoJson $p.Value }; return $h }
+        'Array' { $a = [System.Collections.Generic.List[object]]::new(); foreach ($x in $Elemento.EnumerateArray()) { $a.Add((ConvertFrom-ElementoJson $x)) }; return , $a.ToArray() }
+        'String' { return $Elemento.GetString() }
+        'Number' { $n = [long]0; if ($Elemento.TryGetInt64([ref]$n)) { return $n }; return $Elemento.GetDouble() }
+        'True' { return $true }
+        'False' { return $false }
+        default { return $null }
+    }
+}
+
+function Read-Esportazione {
+    # Esportazione.json, se la cartella e' del genere che serve a questo passo: 'lista' o 'database'.
+    param([string] $Cartella, [string] $Origine)
+    $passo = @{ lista = 'EsportaLista'; database = 'EsportaDatabase' }
+    $e = (Read-JsonPassaggio $Cartella 'Esportazione.json')[0]
+    $sua = "$($e['Origine'])"
+    if ($sua -eq $Origine) { return $e }
+    if ($passo.ContainsKey($sua)) { throw "cartella sbagliata: viene da $($passo[$sua]), e a questo passo serve quella di $($passo[$Origine])" }
+    throw "la cartella viene da una versione di prima di questi script: si rifa' $($passo[$Origine]) in una cartella nuova"
 }
 
 function New-CartellaPassaggio {
@@ -202,15 +236,15 @@ function Export-ListaSegnalazioni {
         if ($mancano.Count) { throw "colonne assenti dalla lista $($x[0]): $($mancano -join ', ')" }
     }
     $noti = @{ segnalazioni = @($script:ColonneSegnalazioni.Keys) + $script:ColonneProposte + 'TaskRif'; interventi = @($script:ColonneInterventi.Keys) }
-    $righe = @{}; $altre = [System.Collections.Generic.List[string]]::new()
+    $righe = @{}; $altre = [System.Collections.Generic.List[string]]::new(); $vuote = [System.Collections.Generic.List[string]]::new()
     foreach ($quale in 'segnalazioni', 'interventi') {
-        # Una colonna del gruppo che qui non si conosce si legge lo stesso: se e' piena, si dice.
-        $sconosciute = @($campi[$quale] | Where-Object { $_.DelGruppo -and $noti[$quale] -cnotcontains $_.Nome } | ForEach-Object Nome)
+        # Una colonna del gruppo che qui non si conosce si legge lo stesso: piena arresta la copia, vuota avvisa.
+        $sconosciute = @($campi[$quale] | Where-Object { $_.DelGruppo -and $noti[$quale] -cnotcontains $_.Nome -and $script:ColonneServizio -cnotcontains $_.Nome } | ForEach-Object Nome)
         $daLeggere = @($noti[$quale] | Where-Object { @($campi[$quale].Nome) -ccontains $_ }) + $sconosciute
         $righe[$quale] = @(& $Accesso.Leggi $Accesso $quale $daLeggere | Sort-Object { [int]$_['ID'] })
         foreach ($c in $sconosciute) {
             $piene = @($righe[$quale] | Where-Object { '' -ne "$($_[$c])" }).Count
-            if ($piene) { $altre.Add("$quale.$c ($piene righe)") }
+            if ($piene) { $altre.Add("$quale.$c ($piene righe)") } else { $vuote.Add("$quale.$c") }
         }
     }
     $segnalazioni = @(foreach ($r in $righe.segnalazioni) {
@@ -248,7 +282,8 @@ function Export-ListaSegnalazioni {
         Segnalazioni = $segnalazioni.Count; Interventi = $interventi.Count; Allegati = $allegati.Count
         Legami = [int](@($segnalazioni | ForEach-Object { $_['TaskRif'].Count }) | Measure-Object -Sum).Sum
         UltimaRigaStoria = $(if ($interventi.Count) { "$($interventi[-1]['ID']) arrivata $($interventi[-1]['Created']) UTC" } else { '' })
-        ColonneNonPreviste = ($altre -join '; '); EsportataIl = $inizio
+        ColonneNonPreviste = ($altre -join '; '); NonPrevisteVuote = ($vuote -join '; '); EsportataIl = $inizio
+        Origine = 'lista'; Codice = [guid]::NewGuid().ToString()
     }
     Write-JsonPassaggio $Cartella 'Esportazione.json' @($esito)
     return [pscustomobject]$esito
@@ -318,18 +353,19 @@ function ConvertTo-ValoreSql {
 function Test-Esportazione {
     <# Tutto cio' che si puo' sapere prima di aprire il database: gli arresti e gli avvisi, coi numeri. #>
     param([string] $Cartella)
+    $e = Read-Esportazione $Cartella 'lista'
     $s = Read-JsonPassaggio $Cartella 'Segnalazioni.json'
     $i = Read-JsonPassaggio $Cartella 'SegnalazioniInterventi.json'
     $t = Read-JsonPassaggio $Cartella 'Task.json'
     $f = Read-JsonPassaggio $Cartella 'Allegati.json'
-    $e = (Read-JsonPassaggio $Cartella 'Esportazione.json')[0]
     $arresti = [System.Collections.Generic.List[string]]::new()
     $avvisi = [System.Collections.Generic.List[string]]::new()
     if ($s.Count -eq 0) { $arresti.Add("nessuna segnalazione nell'esportazione") }
     foreach ($x in @(@('Segnalazioni', $s.Count), @('Interventi', $i.Count), @('Allegati', $f.Count))) {
         if ([int]$e[$x[0]] -ne $x[1]) { $arresti.Add("$($x[0]): $($x[1]) righe nel file, $($e[$x[0]]) contate all'esportazione") }
     }
-    if ($e['ColonneNonPreviste']) { $avvisi.Add("colonne della lista che la copia non conosce, piene: $($e['ColonneNonPreviste'])") }
+    if ($e['ColonneNonPreviste']) { $arresti.Add("colonne della lista che la copia non conosce, con dei valori che si perderebbero: $($e['ColonneNonPreviste']). O si vuotano nella lista e si riesporta, o l'interruttore torna su 'lista' e la colonna si aggiunge alle tabelle e alla copia (area App)") }
+    if ($e['NonPrevisteVuote']) { $avvisi.Add("colonne della lista che la copia non conosce, vuote: $($e['NonPrevisteVuote'])") }
 
     # I codici: vuoti, doppi, troppo grandi. Il confronto e' quello del database: maiuscole uguali a minuscole.
     foreach ($x in @(@('segnalazione', 'IdSegnalazione', $s), @('intervento', 'IdClient', $i))) {
@@ -415,7 +451,7 @@ function Test-Esportazione {
     if ($codiciDiversi) { $avvisi.Add("$codiciDiversi task legati con un codice che non viene dalla segnalazione (scritti a mano?)") }
     return [pscustomobject]@{
         Segnalazioni = $s; Interventi = $i; Task = $t; Allegati = $f; Arresti = $arresti.ToArray(); Avvisi = $avvisi.ToArray()
-        Date = $date; Illeggibili = $illeggibili; EsportataIl = "$($e['EsportataIl'])"; Doppie = $doppie; Legami = $legami; ConLegami = $conLegami; UltimaRiga = "$($e['UltimaRigaStoria'])"
+        Date = $date; Illeggibili = $illeggibili; Codice = "$($e['Codice'])"; Doppie = $doppie; Legami = $legami; ConLegami = $conLegami; UltimaRiga = "$($e['UltimaRigaStoria'])"
     }
 }
 
@@ -430,7 +466,8 @@ function Get-Differenze {
     # -SenzaACapo: SharePoint puo' cambiare il segno di a capo, e non e' una differenza.
     param($Attesa, $Trovata, [string[]] $Nomi, [switch] $SenzaACapo)
     if ($SenzaACapo) { return @($Nomi | Where-Object { ("$($Attesa[$_])" -replace '\r\n?', "`n") -cne ("$($Trovata[$_])" -replace '\r\n?', "`n") }) }
-    return @($Nomi | Where-Object { "$($Attesa[$_])" -cne "$($Trovata[$_])" })
+    # Carattere per carattere: -cne non vede certi caratteri invisibili.
+    return @($Nomi | Where-Object { -not [string]::Equals("$($Attesa[$_])", "$($Trovata[$_])", 'Ordinal') })
 }
 
 function Read-DatabasePassaggio {
@@ -446,7 +483,7 @@ function Read-DatabasePassaggio {
     }
     # L'impronta si ricalcola dal contenuto: la colonna potrebbe dire altro.
     foreach ($r in @(Read-RighePassaggio $Conn $Tran "SELECT RigaSegnalazione, NomeFile, IdPasso, Impronta, DaLista, CONVERT(char(64), HASHBYTES('SHA2_256', Contenuto), 2) AS Vera FROM segnalazioni.Foto")) {
-        $f["$($r['RigaSegnalazione'])|$($r['NomeFile'])"] = @{ IdPasso = "$($r['IdPasso'])"; Impronta = "$($r['Impronta'])"; Vera = "$($r['Vera'])" }
+        $f["$($r['RigaSegnalazione'])|$($r['NomeFile'])"] = @{ IdPasso = "$($r['IdPasso'])"; Impronta = "$($r['Impronta'])"; Vera = "$($r['Vera'])"; DaLista = [bool]$r['DaLista'] }
         if (-not $r['DaLista']) { $nuove++ }
     }
     $commesse = @(Read-RighePassaggio $Conn $Tran 'SELECT Codice FROM gruppo.Commesse WHERE AltroNomeDi IS NULL' | ForEach-Object { $_['Codice'] })
@@ -491,6 +528,23 @@ function Test-CodificaSegnalazioni {
 }
 
 $script:SegnoAttuale = "ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'non confermata')"
+# Chi scrive o riscontra prende le tre tabelle per se': nessun passo entra intanto.
+$script:BloccoTabelle = 'DECLARE @n int = (SELECT COUNT(*) FROM segnalazioni.Segnalazioni WITH (TABLOCKX, HOLDLOCK)) + (SELECT COUNT(*) FROM segnalazioni.Interventi WITH (TABLOCKX, HOLDLOCK)) + (SELECT COUNT(*) FROM segnalazioni.Foto WITH (TABLOCKX, HOLDLOCK))'
+
+function Add-SegnoPassaggio {
+    # Una riga in CopiaIniziale: da adesso vale questa. L'ora la mette il database.
+    param($Conn, $Tran, [string] $Fatto, [int] $Segnalazioni, [int] $Interventi, [int] $Foto, [string] $UltimaRiga, [string] $Codice)
+    $null = Invoke-ComandoPassaggio $Conn $Tran 'INSERT INTO segnalazioni.CopiaIniziale (Fatto, Segnalazioni, Interventi, Foto, UltimaRigaStoria, Esportazione) VALUES (@Fatto, @S, @I, @F, @U, @E)' @{
+        Fatto = $Fatto; S = $Segnalazioni; I = $Interventi; F = $Foto; U = $UltimaRiga; E = $Codice }
+}
+
+function Read-UltimaCopia {
+    # L'ultima copia che ha scritto: Created con l'ora del database; niente se non ce n'e'.
+    param($Conn, $Tran)
+    return @(Read-RighePassaggio $Conn $Tran "SELECT TOP (1) Created FROM segnalazioni.CopiaIniziale WHERE Fatto = N'copiata' ORDER BY ID DESC") | Select-Object -First 1
+}
+
+function ConvertTo-OraItaliana { param([datetime] $Istante) return [System.TimeZoneInfo]::ConvertTimeFromUtc([datetime]::SpecifyKind($Istante, 'Utc'), $script:Fuso).ToString('HH:mm:ss', $script:Fisso) }
 
 function Copy-CartellaNelDatabase {
     <# La copia iniziale. Una transazione sola: o tutto e uguale alla lista, o niente. Senza -Scrivi legge e basta. #>
@@ -507,7 +561,7 @@ function Copy-CartellaNelDatabase {
     $tran = if ($Scrivi) { $Conn.BeginTransaction() } else { $null }
     try {
         # Nessun altro scrive finche' la copia non e' finita.
-        if ($Scrivi) { $null = Invoke-ComandoPassaggio $Conn $tran 'DECLARE @n int = (SELECT COUNT(*) FROM segnalazioni.Segnalazioni WITH (TABLOCKX, HOLDLOCK)) + (SELECT COUNT(*) FROM segnalazioni.Interventi WITH (TABLOCKX, HOLDLOCK)) + (SELECT COUNT(*) FROM segnalazioni.Foto WITH (TABLOCKX, HOLDLOCK))' }
+        if ($Scrivi) { $null = Invoke-ComandoPassaggio $Conn $tran $script:BloccoTabelle }
         $db = Read-DatabasePassaggio $Conn $tran
         $arresti = [System.Collections.Generic.List[string]]::new()
         if ($db.Nuove) { $arresti.Add("nel database ci sono $($db.Nuove) righe nate li' (segnalazioni, storia, foto): la copia le potrebbe coprire. Dopo un ritorno alla lista le tabelle si mettono da parte: SegnalazioniMettiDaParte.sql") }
@@ -527,11 +581,15 @@ function Copy-CartellaNelDatabase {
         $fCambiate = @($e.Allegati | Where-Object { $db.Foto.ContainsKey("$($_['ID'])|$($_['Nome'])") -and $db.Foto["$($_['ID'])|$($_['Nome'])"].Vera -cne $_['Impronta'] })
         if ($iCambiati.Count) { $arresti.Add("$($iCambiati.Count) righe di storia gia' copiate sono diverse nella lista (prima: $($iCambiati[0]['ID'])): la storia non si riscrive") }
         if ($fCambiate.Count) { $arresti.Add("$($fCambiate.Count) foto gia' copiate hanno un'altra impronta nella lista (prima: segnalazione $($fCambiate[0]['ID']))") }
+        $daCapo = "Se nella lista e' giusto cosi', la copia si rifa' da capo su tabelle nuove: SegnalazioniMettiDaParte.sql, SegnalazioniDatabase.sql, CopiaNelDatabase"
         foreach ($x in @(@('segnalazioni', $db.Segnalazioni, $e.Segnalazioni), @('righe di storia', $db.Interventi, $e.Interventi))) {
             $ci = @($x[2] | ForEach-Object { [int]$_['ID'] })
             $sparite = @($x[1].Keys | Where-Object { $_ -lt $script:PrimaRigaNuova -and $ci -notcontains $_ })
-            if ($sparite.Count) { $arresti.Add("$($sparite.Count) $($x[0]) del database non sono piu' nella lista (prima: $($sparite[0]))") }
+            if ($sparite.Count) { $arresti.Add("$($sparite.Count) $($x[0]) del database non sono piu' nella lista (prima: $($sparite[0])). $daCapo") }
         }
+        $fLista = @{}; foreach ($a in $e.Allegati) { $fLista["$($a['ID'])|$($a['Nome'])"] = 1 }
+        $fSparite = @($db.Foto.Keys | Where-Object { $db.Foto[$_].DaLista -and -not $fLista.ContainsKey($_) } | Sort-Object)
+        if ($fSparite.Count) { $arresti.Add("$($fSparite.Count) foto del database non sono piu' nella lista (prima: segnalazione $($fSparite[0] -replace '\|', ', ')). $daCapo") }
         $n['Nuove'] = $sNuove.Count + $iNuovi.Count + $fNuove.Count
         $n['Cambiate'] = $sCambiate.Count
         $n['CommesseDaSistemare'] = @($e.Segnalazioni | Where-Object { $db.Commesse -notcontains $_['Commessa'] }).Count
@@ -587,11 +645,6 @@ function Copy-CartellaNelDatabase {
             $null = Invoke-ComandoPassaggio $Conn $tran "INSERT INTO segnalazioni.Codifica (RigaSegnalazione, $($script:ColonneProposte -join ', ')) SELECT @Riga, @$($script:ColonneProposte -join ', @') WHERE NOT EXISTS (SELECT 1 FROM segnalazioni.Codifica WHERE RigaSegnalazione = @Riga)" $v
         }
 
-        # Una copia che riscrive qualcosa toglie il segno: va riscontrata di nuovo con la lista (ConfermaCopia).
-        if ($n.Nuove + $n.Cambiate) {
-            $null = Invoke-ComandoPassaggio $Conn $tran "INSERT INTO segnalazioni.CopiaIniziale (Fatto, Motivo) SELECT N'ritirata', N'la copia ha riscritto delle righe' WHERE $($script:SegnoAttuale) = N'confermata'"
-        }
-
         # Il riscontro, prima di confermare: si rilegge tutto e si confronta con la lista, campo per campo.
         $db = Read-DatabasePassaggio $Conn $tran
         $rossi = [System.Collections.Generic.List[string]]::new()
@@ -621,6 +674,12 @@ function Copy-CartellaNelDatabase {
         if ($dateUguali -ne $e.Date) { $rossi.Add("date uguali $dateUguali su $($e.Date)") }
         $n['DateUguali'] = $dateUguali; $n['FotoStessaImpronta'] = $stesse; $n['CodiciTaskUguali'] = $codici; $n['RigheCodifica'] = $db.Codifica
         if ($rossi.Count) { $tran.Rollback(); $esito.Arresti = $rossi.ToArray(); return [pscustomobject]$esito }
+        # Una copia che ha scritto qualcosa lascia la sua ora, quella del database, e toglie il segno di
+        # confermata: va riscontrata con una lista esportata dopo (ConfermaCopia).
+        if ($n.Nuove + $n.Cambiate) {
+            Add-SegnoPassaggio $Conn $tran 'copiata' $n.Segnalazioni $n.Interventi $n.Foto $n.UltimaRigaStoria $e.Codice
+            $n['RiesportareDopoLe'] = ConvertTo-OraItaliana (Read-UltimaCopia $Conn $tran)['Created'].AddMinutes($script:MinutiFraOrologi)
+        }
         $tran.Commit()
         $esito.Riuscita = $true; $esito.Scritto = $true
         return [pscustomobject]$esito
@@ -634,21 +693,29 @@ function Copy-CartellaNelDatabase {
 function Confirm-CopiaSegnalazioni {
     <# Mette il segno di copia confermata, senza il quale il database non risponde all'app. Vuole una
        lista riesportata DOPO la copia, a scritture ferme, e uguale al database riga per riga: se nel
-       frattempo un invio e' arrivato nella lista, o la copia e' vecchia, qui si vede. #>
+       frattempo un invio e' arrivato nella lista, o la copia e' vecchia, qui si vede. Che sia dopo non lo
+       dice chi lancia: il codice dell'esportazione usata dalla copia e l'ora della copia stanno nel
+       database. Il codice non dipende dagli orologi; l'ora vuole un margine (MinutiFraOrologi). #>
     param([string] $Cartella, $Conn, [switch] $Scrivi)
     $r = Copy-CartellaNelDatabase -Cartella $Cartella -Conn $Conn
     $arresti = [System.Collections.Generic.List[string]]::new(); foreach ($a in $r.Arresti) { $arresti.Add($a) }
     if ($r.Riuscita -and $r.Numeri['Nuove'] + $r.Numeri['Cambiate']) {
         $arresti.Add("la lista riesportata non e' uguale al database: $($r.Numeri['Nuove']) righe in piu', $($r.Numeri['Cambiate']) cambiate. Si rifanno la copia e poi un'altra esportazione")
     }
-    $quando = "$((Read-JsonPassaggio $Cartella 'Esportazione.json')[0]['EsportataIl'])"
+    $e = Read-Esportazione $Cartella 'lista'; $quando = "$($e['EsportataIl'])"
     $minuti = if ($quando) { [int]([datetime]::UtcNow - (ConvertFrom-TestoUtc $quando)).TotalMinutes } else { $null }
     if ($null -eq $minuti -or $minuti -gt $script:MinutiEsportazione -or $minuti -lt -5) {
         $arresti.Add("l'esportazione ha $(if ($null -eq $minuti) { 'un''ora sconosciuta' } else { "$minuti minuti" }): per confermare ne serve una degli ultimi $($script:MinutiEsportazione) minuti")
     }
+    $copia = Read-UltimaCopia $Conn $null
+    $usata = @(Read-RighePassaggio $Conn $null "SELECT TOP (1) ID FROM segnalazioni.CopiaIniziale WHERE Fatto = N'copiata' AND Esportazione = @E" @{ E = "$($e['Codice'])" }).Count
+    if ($null -eq $copia) { $arresti.Add("nel database non risulta nessuna copia scritta: prima CopiaNelDatabase con -Scrivi") }
+    elseif ($usata) { $arresti.Add("questa e' l'esportazione usata per la copia: non dice che cosa e' arrivato nella lista dopo. Si rifa' EsportaLista in una cartella nuova, dopo le $(ConvertTo-OraItaliana $copia['Created'].AddMinutes($script:MinutiFraOrologi)), e si conferma con quella") }
+    elseif ($quando -and (ConvertFrom-TestoUtc $quando) -lt [datetime]::SpecifyKind($copia['Created'], 'Utc').AddMinutes($script:MinutiFraOrologi)) {
+        $arresti.Add("l'esportazione e' cominciata alle $(ConvertTo-OraItaliana (ConvertFrom-TestoUtc $quando)) e la copia e' finita alle $(ConvertTo-OraItaliana $copia['Created']) (ora del database): deve cominciare almeno $($script:MinutiFraOrologi) minuti dopo. Si rifa' EsportaLista in una cartella nuova, dopo le $(ConvertTo-OraItaliana $copia['Created'].AddMinutes($script:MinutiFraOrologi)), e si conferma con quella. Se succede ancora, l'orologio del PC che esporta e' indietro")
+    }
     if (-not $arresti.Count -and $Scrivi) {
-        $null = Invoke-ComandoPassaggio $Conn $null "INSERT INTO segnalazioni.CopiaIniziale (Fatto, Segnalazioni, Interventi, Foto, UltimaRigaStoria) VALUES (N'confermata', @S, @I, @F, @U)" @{
-            S = [int]$r.Numeri.Segnalazioni; I = [int]$r.Numeri.Interventi; F = [int]$r.Numeri.Foto; U = "$($r.Numeri.UltimaRigaStoria)" }
+        Add-SegnoPassaggio $Conn $null 'confermata' $r.Numeri.Segnalazioni $r.Numeri.Interventi $r.Numeri.Foto $r.Numeri.UltimaRigaStoria "$($e['Codice'])"
     }
     return [pscustomobject]@{ Riuscita = $arresti.Count -eq 0; Scritto = [bool]($Scrivi -and -not $arresti.Count); Numeri = $r.Numeri; Arresti = $arresti.ToArray(); Avvisi = $r.Avvisi }
 }
@@ -690,9 +757,11 @@ function Export-DatabaseSegnalazioni {
     Write-JsonPassaggio $Cartella 'Segnalazioni.json' $segnalazioni
     Write-JsonPassaggio $Cartella 'SegnalazioniInterventi.json' $interventi
     Write-JsonPassaggio $Cartella 'Allegati.json' $allegati.ToArray()
+    # I codici di tutti i passi che il database conosce: un altro, nella lista, e' arrivato dopo.
+    Write-JsonPassaggio $Cartella 'Conosciuti.json' @(Read-RighePassaggio $Conn $null 'SELECT IdClient FROM segnalazioni.Interventi ORDER BY ID' | ForEach-Object { $_['IdClient'] })
     $esito = [ordered]@{
         Segnalazioni = $segnalazioni.Count; SegnalazioniNuove = @($segnalazioni | Where-Object { -not $_['DaLista'] }).Count
-        Interventi = $interventi.Count; Allegati = $allegati.Count
+        Interventi = $interventi.Count; Allegati = $allegati.Count; Origine = 'database'
     }
     Write-JsonPassaggio $Cartella 'Esportazione.json' @($esito)
     return [pscustomobject]$esito
@@ -723,12 +792,15 @@ function Restore-CartellaNellaLista {
     <# Riporta nella lista le righe nate nel database: prima la segnalazione, poi le foto, per ultima la
        storia. La riga di storia e' il segno che il passo c'e' tutto: se il lavoro si interrompe, si
        rilancia e riprende da dove manca. Rilanciato a lavoro finito non scrive niente. RigaSegnalazione
-       prende il numero della segnalazione NELLA LISTA: per una nata nel database non e' quello di partenza. #>
+       prende il numero della segnalazione NELLA LISTA: per una nata nel database non e' quello di partenza.
+       Se la lista e' andata avanti da sola (un passo che l'esportazione non conosce) non si scrive niente:
+       si coprirebbe uno stato piu' nuovo. #>
     param([hashtable] $Accesso, [string] $Cartella, [switch] $Scrivi)
+    $e = Read-Esportazione $Cartella 'database'
     $s = Read-JsonPassaggio $Cartella 'Segnalazioni.json'
     $i = Read-JsonPassaggio $Cartella 'SegnalazioniInterventi.json'
     $f = Read-JsonPassaggio $Cartella 'Allegati.json'
-    $e = (Read-JsonPassaggio $Cartella 'Esportazione.json')[0]
+    $conosciuti = @{}; foreach ($x in (Read-JsonPassaggio $Cartella 'Conosciuti.json')) { $conosciuti["$x"] = 1 }
     $n = [ordered]@{ SegnalazioniAggiunte = 0; SegnalazioniAggiornate = 0; AllegatiAggiunti = 0; RigheStoriaAggiunte = 0 }
     $arresti = [System.Collections.Generic.List[string]]::new()
     foreach ($x in @(@('Segnalazioni', $s.Count), @('Interventi', $i.Count), @('Allegati', $f.Count))) {
@@ -747,8 +819,23 @@ function Restore-CartellaNellaLista {
 
     $lista = @{}
     foreach ($r in @(& $Accesso.Leggi $Accesso 'segnalazioni' (@('ID') + @($colonne.Keys)))) { $lista["$($r['IdSegnalazione'])"] = $r }
-    $storia = @{}
-    foreach ($r in @(& $Accesso.Leggi $Accesso 'interventi' @('ID', 'IdClient'))) { $storia["$($r['IdClient'])"] = 1 }
+    $daRiportare = @{}; foreach ($r in $s) { $daRiportare["$($r['IdSegnalazione'])"] = 1 }
+    $storia = @{}; $piuNuovi = [System.Collections.Generic.List[string]]::new()
+    foreach ($r in @(& $Accesso.Leggi $Accesso 'interventi' @('ID', 'IdSegnalazione', 'IdClient', 'Azione', 'DataIntervento'))) {
+        $storia["$($r['IdClient'])"] = 1
+        $c = $lista["$($r['IdSegnalazione'])"]
+        if ($c -and $daRiportare.ContainsKey("$($r['IdSegnalazione'])") -and -not $conosciuti.ContainsKey("$($r['IdClient'])")) { $piuNuovi.Add("segnalazione $($c['ID']) della lista: $($r['Azione']) del $($r['DataIntervento']), riga di storia $($r['ID'])") }
+    }
+    # Un passo del telefono puo' essere a meta': la segnalazione e' gia' cambiata, la sua riga di storia non c'e' ancora.
+    foreach ($r in $s) {
+        $c = $lista["$($r['IdSegnalazione'])"]
+        if ($null -eq $c -or "$($c['IdClient'])" -eq '' -or $conosciuti.ContainsKey("$($c['IdClient'])") -or $storia.ContainsKey("$($c['IdClient'])")) { continue }
+        if ([string]::CompareOrdinal("$($c['UltimoIntervento'])", "$($r['UltimoIntervento'])") -gt 0) { $piuNuovi.Add("segnalazione $($c['ID']) della lista: un passo del $($c['UltimoIntervento']), senza la riga di storia") }
+    }
+    if ($piuNuovi.Count) {
+        $arresti.Add("la lista e' andata avanti da sola: $($piuNuovi.Count) passi che l'esportazione non conosce. Riportare adesso coprirebbe uno stato piu' nuovo. Se l'interruttore e' gia' tornato su 'lista', RiportaNellaLista non si rilancia piu': se manca qualcosa lo dicono EsportaLista in una cartella nuova e ConfermaRitorno a secco. Se e' ancora su 'fermo-database', ci si resta e si guardano questi passi con l'area App:")
+        foreach ($x in $piuNuovi) { $arresti.Add($x) }
+    }
     foreach ($r in $s) {
         $c = $lista["$($r['IdSegnalazione'])"]
         if ($r['DaLista'] -and ($null -eq $c -or [int]$c['ID'] -ne [int]$r['ID'])) { $arresti.Add("segnalazione $($r['ID']): nella lista non c'e' piu', o ha un altro numero") }
@@ -828,6 +915,87 @@ function Restore-CartellaNellaLista {
     return [pscustomobject]@{ Riuscita = $rossi.Count -eq 0; Scritto = [bool]$Scrivi; Numeri = $n; Arresti = $rossi.ToArray() }
 }
 
+# --- 5. Il riscontro del ritorno -------------------------------------------------------------------
+
+function Confirm-RitornoSegnalazioni {
+    <# L'ultimo passo prima di rimettere l'interruttore su "lista". Confronta il database com'e' ADESSO,
+       non com'era quando e' stato esportato, con una lista esportata dopo RiportaNellaLista: ogni passo e
+       ogni foto nati nel database devono essere nella lista, e le loro segnalazioni nello stesso stato.
+       Con -Scrivi mette il segno "riportata": il database non risponde piu' all'app, quindi non ci nasce
+       piu' niente, e SegnalazioniMettiDaParte.sql lo pretende.
+       Fatto tardi, quando la lista e' gia' andata avanti da sola, lo stato di quelle segnalazioni e' piu'
+       nuovo e non si confronta: un avviso le nomina, i passi e le foto si pretendono lo stesso. #>
+    param([string] $Cartella, $Conn, [switch] $Scrivi)
+    $e = Read-Esportazione $Cartella 'lista'
+    $s = Read-JsonPassaggio $Cartella 'Segnalazioni.json'
+    $i = Read-JsonPassaggio $Cartella 'SegnalazioniInterventi.json'
+    $f = Read-JsonPassaggio $Cartella 'Allegati.json'
+    $rossi = [System.Collections.Generic.List[string]]::new(); $avvisi = [System.Collections.Generic.List[string]]::new()
+    foreach ($x in @(@('Segnalazioni', $s.Count), @('Interventi', $i.Count), @('Allegati', $f.Count))) {
+        if ([int]$e[$x[0]] -ne $x[1]) { $rossi.Add("$($x[0]): $($x[1]) righe nel file, $($e[$x[0]]) contate all'esportazione") }
+    }
+    $inLista = @{}; foreach ($r in $s) { $inLista["$($r['IdSegnalazione'])"] = $r }
+    $storia = @{}; $volte = @{}; foreach ($r in $i) { $storia["$($r['IdClient'])"] = $r; $volte["$($r['IdClient'])"] = 1 + [int]$volte["$($r['IdClient'])"] }
+    $foto = @{}; foreach ($a in $f) { $foto["$($a['ID'])|$($a['Nome'])"] = $a['Impronta'] }
+
+    $tran = if ($Scrivi) { $Conn.BeginTransaction() } else { $null }
+    try {
+        if ($Scrivi) { $null = Invoke-ComandoPassaggio $Conn $tran $script:BloccoTabelle }
+        $toccate = 'SELECT ID FROM segnalazioni.Segnalazioni WHERE DaLista = 0 UNION SELECT RigaSegnalazione FROM segnalazioni.Interventi WHERE DaLista = 0 UNION SELECT RigaSegnalazione FROM segnalazioni.Foto WHERE DaLista = 0'
+        $sue = @(foreach ($r in @(Read-RighePassaggio $Conn $tran "SELECT * FROM segnalazioni.Segnalazioni WHERE ID IN ($toccate) ORDER BY ID")) { ConvertTo-RigaPiana $r $script:ColonneSegnalazioni -DalDatabase })
+        $passi = @(foreach ($r in @(Read-RighePassaggio $Conn $tran 'SELECT * FROM segnalazioni.Interventi WHERE DaLista = 0 ORDER BY ID')) { ConvertTo-RigaPiana $r $script:ColonneInterventi -DalDatabase })
+        $sueFoto = @(Read-RighePassaggio $Conn $tran "SELECT RigaSegnalazione, NomeFile, CONVERT(char(64), HASHBYTES('SHA2_256', Contenuto), 2) AS Vera FROM segnalazioni.Foto WHERE DaLista = 0 ORDER BY ID")
+        $conosciuti = @{}; foreach ($r in @(Read-RighePassaggio $Conn $tran 'SELECT IdClient FROM segnalazioni.Interventi')) { $conosciuti[$r['IdClient']] = 1 }
+        $piuNuovi = @{}; foreach ($r in $i) { if (-not $conosciuti.ContainsKey("$($r['IdClient'])")) { $piuNuovi["$($r['IdSegnalazione'])"] = @($piuNuovi["$($r['IdSegnalazione'])"] | Where-Object { $_ }) + $r['Azione'] } }
+
+        $n = [ordered]@{ SegnalazioniToccate = $sue.Count; StessoStato = 0; Passi = $passi.Count; PassiNellaLista = 0; Foto = $sueFoto.Count; FotoNellaLista = 0 }
+        $numeroNellaLista = @{}
+        foreach ($r in $sue) {
+            $c = $inLista["$($r['IdSegnalazione'])"]
+            if ($null -eq $c) { $rossi.Add("manca nella lista la segnalazione $($r['ID']) del database"); continue }
+            $numeroNellaLista[[int]$r['ID']] = [int]$c['ID']
+            $dopo = @($piuNuovi["$($r['IdSegnalazione'])"] | Where-Object { $_ })
+            if (@($dopo | Where-Object { $_ -cne 'foto' }).Count) { $avvisi.Add("segnalazione $($c['ID']) della lista: e' gia' andata avanti nella lista ($($dopo -join ', ')), il suo stato non si confronta"); continue }
+            # FotoArchiviate e CartellaFoto sono i conti del giro delle foto, che li rifa' da se'.
+            $nomi = @($script:ColonneSegnalazioni.Keys | Where-Object { $_ -notin 'ID', 'Created', 'Modified', 'FotoArchiviate', 'CartellaFoto' -and -not ($_ -eq 'NumeroFoto' -and $dopo.Count) })
+            $d = @(Get-Differenze $r $c $nomi -SenzaACapo)
+            if ($d.Count) { $rossi.Add("segnalazione $($c['ID']) della lista: diversi $($d -join ', ')") } else { $n.StessoStato++ }
+        }
+        foreach ($r in $passi) {
+            $c = $storia["$($r['IdClient'])"]
+            $quale = "$($r['Azione']) del $($r['DataIntervento']), riga $($r['ID']) del database, segnalazione $(if ($numeroNellaLista.ContainsKey([int]$r['RigaSegnalazione'])) { "$($numeroNellaLista[[int]$r['RigaSegnalazione']]) della lista" } else { "$($r['RigaSegnalazione']) del database" })"
+            if ($null -eq $c) { $rossi.Add("manca nella lista il passo: $quale"); continue }
+            if ($volte["$($r['IdClient'])"] -ne 1) { $rossi.Add("nella lista $($volte["$($r['IdClient'])"]) volte il passo: $quale"); continue }
+            $r['RigaSegnalazione'] = $numeroNellaLista[[int]$r['RigaSegnalazione']]
+            $nomi = @($script:ColonneInterventi.Keys | Where-Object { $_ -notin 'ID', 'Created' -and -not ($_ -eq 'RigaSegnalazione' -and "$($c['RigaSegnalazione'])" -eq '') })
+            $d = @(Get-Differenze $r $c $nomi -SenzaACapo)
+            if ($d.Count) { $rossi.Add("passo diverso nella lista ($($d -join ', ')): $quale") } else { $n.PassiNellaLista++ }
+        }
+        foreach ($a in $sueFoto) {
+            $id = $numeroNellaLista[[int]$a['RigaSegnalazione']]
+            if ($null -eq $id) { continue }
+            $sua = $foto["$id|$($a['NomeFile'])"]
+            if ($null -eq $sua) { $rossi.Add("manca nella lista la foto $($a['NomeFile']), segnalazione $id della lista") }
+            elseif ($sua -cne $a['Vera']) { $rossi.Add("foto con un'altra impronta nella lista: $($a['NomeFile']), segnalazione $id della lista") }
+            else { $n.FotoNellaLista++ }
+        }
+        if ($rossi.Count) {
+            if ($Scrivi) { $tran.Rollback() }
+            $rossi.Insert(0, "cio' che e' nato nel database non e' tutto nella lista. Se l'interruttore e' ancora su 'fermo-database' ci si resta, e si rifanno: EsportaDatabase in una cartella nuova, RiportaNellaLista, EsportaLista in una cartella nuova, ConfermaRitorno. Se e' gia' su 'lista', ci si ferma e si guarda con l'area App")
+            return [pscustomobject]@{ Riuscita = $false; Scritto = $false; Numeri = $n; Arresti = $rossi.ToArray(); Avvisi = $avvisi.ToArray() }
+        }
+        if ($Scrivi) {
+            Add-SegnoPassaggio $Conn $tran 'riportata' $sue.Count $passi.Count $sueFoto.Count "$($e['UltimaRigaStoria'])" "$($e['Codice'])"
+            $tran.Commit()
+        }
+        return [pscustomobject]@{ Riuscita = $true; Scritto = [bool]$Scrivi; Numeri = $n; Arresti = @(); Avvisi = $avvisi.ToArray() }
+    }
+    catch {
+        if ($tran -and $tran.Connection) { $tran.Rollback() }
+        throw
+    }
+}
+
 Export-ModuleMember -Function ConvertFrom-CifreItaliane, ConvertTo-CifreItaliane, New-AccessoListePnP, New-ConnessionePassaggio,
     Read-RighePassaggio, Invoke-ComandoPassaggio, Get-Impronta, Get-CodiceTask,
-    Export-ListaSegnalazioni, Copy-CartellaNelDatabase, Confirm-CopiaSegnalazioni, Undo-ConfermaSegnalazioni, Export-DatabaseSegnalazioni, Restore-CartellaNellaLista
+    Export-ListaSegnalazioni, Copy-CartellaNelDatabase, Confirm-CopiaSegnalazioni, Confirm-RitornoSegnalazioni, Undo-ConfermaSegnalazioni, Export-DatabaseSegnalazioni, Restore-CartellaNellaLista
