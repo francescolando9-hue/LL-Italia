@@ -1,5 +1,5 @@
 -- SegnalazioniDatabase.sql - le segnalazioni sul database: tabelle, procedure, ruoli minimi.
--- Versione 202612290150. Solo ASCII. Si lancia come amministratore del database, con lo script dei
+-- Versione 202612290245. Solo ASCII. Si lancia come amministratore del database, con lo script dei
 -- comandi SQL col token (diviso sulle righe GO, un pezzo alla volta, si ferma al primo errore).
 -- Rieseguibile: crea solo cio' che manca; viste, procedure e trigger con CREATE OR ALTER; i GRANT
 -- ripetuti non cambiano niente; nessuna riga viene toccata.
@@ -14,6 +14,9 @@
 --                sta nel nome dei file delle foto e nelle risposte ai telefoni;
 --   DaLista      1 se la riga viene dalla copia iniziale, 0 se e' nata qui (serve al ritorno indietro);
 --   Impronta     SHA-256 in esadecimale maiuscolo, calcolata qui dal contenuto.
+-- In piu' la tabella CopiaIniziale: il segno di "copia confermata", senza il quale all'app non si risponde.
+-- Dopo un ritorno alla lista queste tabelle si mettono da parte con SegnalazioniMettiDaParte.sql, e questo
+-- file si rilancia: ne crea di nuove. Niente si cancella.
 -- Si scrive SOLO con le procedure. Nessun DELETE a nessun ruolo. Errori 58xxx.
 -- Collaudo: funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs, su un'istanza LocalDB.
 
@@ -140,13 +143,48 @@ CREATE TABLE segnalazioni.Codifica (
 );
 GO
 
+-- Il segno di "copia confermata": una riga per ogni conferma o ritiro, e vale l'ultima. La mette
+-- SegnalazioniPassaggio.ps1 (ConfermaCopia) quando la lista riesportata e' uguale al database, riga per
+-- riga; la ritira RitiraConferma, o una copia che riscrive qualcosa.
+IF OBJECT_ID('segnalazioni.CopiaIniziale') IS NULL
+CREATE TABLE segnalazioni.CopiaIniziale (
+    ID               int IDENTITY(1,1) NOT NULL CONSTRAINT PK_CopiaIniziale PRIMARY KEY,
+    Fatto            nvarchar(20)  NOT NULL CONSTRAINT CK_CopiaIniziale_Fatto CHECK (Fatto IN (N'confermata', N'ritirata')),
+    Segnalazioni     int           NULL,
+    Interventi       int           NULL,
+    Foto             int           NULL,
+    UltimaRigaStoria nvarchar(100) NULL,
+    Motivo           nvarchar(400) NULL,
+    Created          datetime2(3)  NOT NULL CONSTRAINT DF_CopiaIniziale_Created DEFAULT (SYSUTCDATETIME()),
+    CreatedDa        nvarchar(255) NULL CONSTRAINT DF_CopiaIniziale_Da DEFAULT (SUSER_SNAME())
+);
+GO
+-- Se una copia di prima e' stata messa da parte, i numeri ripartono dopo i suoi: un numero gia' dato a
+-- una segnalazione sta nelle risposte ai telefoni e nei nomi dei file delle foto, e non si riusa.
+DECLARE @Ultimo int = (SELECT MAX(CAST(IDENT_CURRENT(QUOTENAME(name) + N'.Segnalazioni') AS int)) FROM sys.schemas WHERE name LIKE N'segnalazioni[_]2%');
+IF @Ultimo >= 10001 AND IDENT_CURRENT('segnalazioni.Segnalazioni') <= @Ultimo AND NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)
+BEGIN
+    SET @Ultimo = @Ultimo + 1;
+    DBCC CHECKIDENT ('segnalazioni.Segnalazioni', RESEED, @Ultimo) WITH NO_INFOMSGS;
+END;
+SET @Ultimo = (SELECT MAX(CAST(IDENT_CURRENT(QUOTENAME(name) + N'.Interventi') AS int)) FROM sys.schemas WHERE name LIKE N'segnalazioni[_]2%');
+IF @Ultimo >= 10001 AND IDENT_CURRENT('segnalazioni.Interventi') <= @Ultimo AND NOT EXISTS (SELECT 1 FROM segnalazioni.Interventi)
+BEGIN
+    SET @Ultimo = @Ultimo + 1;
+    DBCC CHECKIDENT ('segnalazioni.Interventi', RESEED, @Ultimo) WITH NO_INFOMSGS;
+END;
+GO
+
 -- 2. Le procedure dell'app.
--- Una tabella vuota vuol dire che la copia iniziale non e' stata fatta. Rispondere "segnalazione
--- sconosciuta" farebbe buttare ai telefoni i passi in coda: si lancia un errore, e i telefoni ritentano.
+-- Senza il segno di copia confermata (tabelle vuote, copia non riscontrata, conferma ritirata) nessuna
+-- risponde. Rispondere "segnalazione sconosciuta" farebbe buttare ai telefoni i passi in coda, e una storia
+-- vuota coprirebbe quella giusta: si lancia un errore, e i telefoni ritentano.
 CREATE OR ALTER PROCEDURE segnalazioni.CercaIntervento @IdClient nvarchar(64)
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT ID FROM segnalazioni.Interventi WHERE IdClient = @IdClient;
 END;
 GO
@@ -154,8 +192,8 @@ CREATE OR ALTER PROCEDURE segnalazioni.CercaSegnalazione @IdSegnalazione nvarcha
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)
-        THROW 58001, 'Nessuna segnalazione nel database: la copia iniziale non e'' stata fatta.', 1;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT ID, IdSegnalazione, IdClient, Titolo, Commessa, Ambito, Piano, Unita, ParteComune, Testo, ApertaDa, ApertaIl, Stato, ToccaA,
            UltimoIntervento, UltimoOperatore, UltimaNota, ChiusaDa, ChiusaIl, NumeroFoto, DataPrevista, Modified
     FROM segnalazioni.Segnalazioni WHERE IdSegnalazione = @IdSegnalazione;
@@ -165,8 +203,8 @@ CREATE OR ALTER PROCEDURE segnalazioni.Elenco @Dal datetime2(3)
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)
-        THROW 58001, 'Nessuna segnalazione nel database: la copia iniziale non e'' stata fatta.', 1;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT ID, IdSegnalazione, IdClient, Titolo, Commessa, Ambito, Piano, Unita, ParteComune, Testo, ApertaDa, ApertaIl, Stato, ToccaA,
            UltimoIntervento, UltimoOperatore, UltimaNota, ChiusaDa, ChiusaIl, NumeroFoto, DataPrevista, Modified
     FROM segnalazioni.Segnalazioni WHERE Stato = N'Aperta' OR Modified >= @Dal ORDER BY ID DESC;
@@ -176,6 +214,8 @@ CREATE OR ALTER PROCEDURE segnalazioni.Storia @IdSegnalazione nvarchar(64)
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT ID, IdSegnalazione, IdClient, Azione, Operatore, PassaA, Testo, DataIntervento, NumeroFoto
     FROM segnalazioni.Interventi WHERE IdSegnalazione = @IdSegnalazione ORDER BY ID;
 END;
@@ -184,6 +224,8 @@ CREATE OR ALTER PROCEDURE segnalazioni.NomiFoto @ID int
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT NomeFile FROM segnalazioni.Foto WHERE RigaSegnalazione = @ID ORDER BY ID;
 END;
 GO
@@ -191,6 +233,8 @@ CREATE OR ALTER PROCEDURE segnalazioni.LeggiFoto @ID int, @NomeFile nvarchar(255
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+        THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
     SELECT Contenuto FROM segnalazioni.Foto WHERE RigaSegnalazione = @ID AND NomeFile = @NomeFile;
 END;
 GO
@@ -221,8 +265,8 @@ BEGIN
         -- Un passo alla volta per segnalazione: gli altri aspettano, fino a 10 secondi.
         EXEC @Preso = sp_getapplock @Resource = @Blocco, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
         IF @Preso < 0 THROW 58003, 'Segnalazione occupata da un altro invio: si riprova.', 1;
-        IF NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)
-            THROW 58001, 'Nessuna segnalazione nel database: la copia iniziale non e'' stata fatta.', 1;
+        IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+            THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
 
         SELECT @ID = ID, @Stato = Stato, @UltimoIdClient = IdClient, @Prima = NumeroFoto
         FROM segnalazioni.Segnalazioni WITH (UPDLOCK) WHERE IdSegnalazione = @IdSegnalazione;
@@ -301,8 +345,8 @@ BEGIN
         BEGIN TRANSACTION;
         EXEC @Preso = sp_getapplock @Resource = @Blocco, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
         IF @Preso < 0 THROW 58003, 'Segnalazione occupata da un altro invio: si riprova.', 1;
-        IF NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)
-            THROW 58001, 'Nessuna segnalazione nel database: la copia iniziale non e'' stata fatta.', 1;
+        IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'
+            THROW 58001, 'La copia iniziale delle segnalazioni non e'' confermata: il database non risponde.', 1;
 
         SELECT @ID = ID FROM segnalazioni.Segnalazioni WITH (UPDLOCK) WHERE IdSegnalazione = @IdSegnalazione;
         IF EXISTS (SELECT 1 FROM segnalazioni.Interventi WHERE IdClient = @IdClient) SET @Esito = N'gia_presente';
@@ -422,8 +466,8 @@ GRANT EXECUTE ON segnalazioni.SegnaFotoArchiviate TO segnalazioni_foto;
 GRANT SELECT ON segnalazioni.StatoPerTask TO segnalazioni_task;
 GO
 
--- 6. Riscontro (sola lettura). Atteso: tabelle 4, procedure 14, viste 1, trigger 1, permessi 15
---    (14 EXECUTE e 1 SELECT), permessi DELETE 0; righe 0 0 0 0 al primo lancio.
+-- 6. Riscontro (sola lettura). Atteso: tabelle 5, procedure 14, viste 1, trigger 1, permessi 15
+--    (14 EXECUTE e 1 SELECT), permessi DELETE 0; righe 0 0 0 0 al primo lancio, copia "non confermata".
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM sys.tables WHERE schema_id = SCHEMA_ID('segnalazioni')
 UNION ALL SELECT N'procedure', CAST(COUNT(*) AS nvarchar(20)) FROM sys.procedures WHERE schema_id = SCHEMA_ID('segnalazioni')
@@ -436,4 +480,5 @@ UNION ALL SELECT N'permessi DELETE', CAST(COUNT(*) AS nvarchar(20)) FROM sys.dat
 UNION ALL SELECT N'righe Segnalazioni', CAST(COUNT(*) AS nvarchar(20)) FROM segnalazioni.Segnalazioni
 UNION ALL SELECT N'righe Interventi', CAST(COUNT(*) AS nvarchar(20)) FROM segnalazioni.Interventi
 UNION ALL SELECT N'righe Foto', CAST(COUNT(*) AS nvarchar(20)) FROM segnalazioni.Foto
-UNION ALL SELECT N'righe Codifica', CAST(COUNT(*) AS nvarchar(20)) FROM segnalazioni.Codifica;
+UNION ALL SELECT N'righe Codifica', CAST(COUNT(*) AS nvarchar(20)) FROM segnalazioni.Codifica
+UNION ALL SELECT N'copia', ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'non confermata');
