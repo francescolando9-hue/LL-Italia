@@ -75,7 +75,7 @@ export const STORICI = ['bolle', 'foto'];
 // Identificativi dell'app: lettere, cifre e trattini. Stringerli qui serve a
 // due cose: finiscono in un filtro OData (src/sharepoint.js) e nelle risposte,
 // e niente di quello che arriva da fuori deve poterne cambiare il senso.
-const ID_VALIDO = /^[A-Za-z0-9-]{8,64}$/;
+export const ID_VALIDO = /^[A-Za-z0-9-]{8,64}$/;
 const NOME_FOTO_VALIDO = /^[A-Za-z0-9-]{1,64}$/;
 // Un allegato messo dall'app: `idClient.jpg` (0.44.0) o `idClient8-n.jpg` (0.43.x),
 // cioè otto lettere o cifre, un trattino e il resto. Uno aggiunto a mano dalla
@@ -809,7 +809,7 @@ async function leggiFotoSegnalazione(d, archivio, registra) {
   return risposta(200, { ...base, formato: 'miniatura', totale: nomi.length, escluse, nomi, miniature });
 }
 
-function rigaFotoCantiere(r) {
+export function rigaFotoCantiere(r) {
   return {
     idClient: r.IdClient || '',
     fase: r.Fase || '',
@@ -825,6 +825,28 @@ function rigaFotoCantiere(r) {
   };
 }
 
+// Il file di una riga della raccolta delle foto, in miniatura o intero. `riga` è null se la
+// foto non c'è. Lo usa anche src/riunione.js, che la riga la trova da sé.
+export async function rispostaFileFoto(riga, nome, formato, archivio, registra) {
+  // La dimensione arriva da `$expand=File` come stringa (`File.Length`).
+  const dimensione = riga && riga.File ? Number(riga.File.Length) || 0 : 0;
+  const scarica = () => (riga && riga.FileRef ? archivio.scaricaFile(riga.FileRef) : Promise.resolve(null));
+  if (formato === 'intera') {
+    if (riga && dimensione > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: dimensione });
+    try {
+      return fotoIntera(await scarica());
+    } catch (e) {
+      registra('lettura_foto', e);
+      return risposta(500, { esito: 'errore_lettura_foto' });
+    }
+  }
+  let m;
+  if (riga && riga.Genere === 'video') m = { nome, errore: 'video' };
+  else if (riga && dimensione > MASSIMO_BYTE_ORIGINALE) m = { nome, errore: 'foto_troppo_grande' };
+  else m = await unaMiniatura(nome, scarica, registra);
+  return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [m] });
+}
+
 async function leggiFotoCantiere(d, archivio, ora, registra) {
   if (!COMMESSA_VALIDA.test(String(d.commessa || ''))) return risposta(400, { esito: 'payload_incompleto', campo: 'commessa' });
   if (d.formato !== undefined) {
@@ -837,23 +859,7 @@ async function leggiFotoCantiere(d, archivio, ora, registra) {
       if (d.formato === 'intera') return risposta(500, { esito: 'errore_lettura_foto' });
       return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [{ nome: d.nome, errore: 'errore_lettura' }] });
     }
-    // La dimensione arriva da `$expand=File` come stringa (`File.Length`).
-    const dimensione = riga && riga.File ? Number(riga.File.Length) || 0 : 0;
-    const scarica = () => (riga && riga.FileRef ? archivio.scaricaFile(riga.FileRef) : Promise.resolve(null));
-    if (d.formato === 'intera') {
-      if (riga && dimensione > MASSIMO_INTERA) return risposta(413, { esito: 'foto_troppo_grande', byte: dimensione });
-      try {
-        return fotoIntera(await scarica());
-      } catch (e) {
-        registra('lettura_foto', e);
-        return risposta(500, { esito: 'errore_lettura_foto' });
-      }
-    }
-    let m;
-    if (riga && riga.Genere === 'video') m = { nome: d.nome, errore: 'video' };
-    else if (riga && dimensione > MASSIMO_BYTE_ORIGINALE) m = { nome: d.nome, errore: 'foto_troppo_grande' };
-    else m = await unaMiniatura(d.nome, scarica, registra);
-    return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [m] });
+    return rispostaFileFoto(riga, d.nome, d.formato, archivio, registra);
   }
   const giorni = d.giorni === undefined ? GIORNI_FOTO_CANTIERE : Number(d.giorni);
   if (!Number.isInteger(giorni) || giorni < 1 || giorni > 30) return risposta(400, { esito: 'payload_incompleto', campo: 'giorni' });
