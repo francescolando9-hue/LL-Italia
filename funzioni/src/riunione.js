@@ -37,6 +37,9 @@ export const AZIONI_SALA = ['elenco', 'vista', 'rimetti', 'storico', 'foto'];
 export const RIGA_MASSIMA = 200;
 // Quante foto in una risposta. Oltre, `troncato`: si chiede un cantiere solo.
 export const MASSIMO_ELENCO = 120;
+// Quante righe si contano per il `totale` delle foto da vedere («120 di 134»): solo righe del
+// database; la raccolta si legge per le prime MASSIMO_ELENCO.
+export const MASSIMO_CONTATE = 1000;
 // Lo storico senza un giorno: gli ultimi 60, come lo storico degli invii.
 export const GIORNI_STORICO_RIUNIONE = 60;
 
@@ -178,9 +181,9 @@ export function creaRiunione({
     const letto = new Date(ora()).toISOString();
     try {
       if (azione === 'elenco') {
-        const righe = await archivio.daVedere(p.commessa || '', MASSIMO_ELENCO + 1);
+        const righe = await archivio.daVedere(p.commessa || '', MASSIMO_CONTATE);
         const foto = await conFoto(righe.slice(0, MASSIMO_ELENCO), log);
-        return risposta(200, { esito: 'ok', totale: foto.length, troncato: righe.length > MASSIMO_ELENCO, cantieri: aGruppi(foto, 'commessa', r => r.commessa), letto });
+        return risposta(200, { esito: 'ok', totale: righe.length, troncato: righe.length > MASSIMO_ELENCO, cantieri: aGruppi(foto, 'commessa', r => r.commessa), letto });
       }
       const oggi = giornoItaliano(new Date(ora()));
       const dal = p.giorno ? mezzanotteItaliana(p.giorno) : new Date(ora() - GIORNI_STORICO_RIUNIONE * 86400000);
