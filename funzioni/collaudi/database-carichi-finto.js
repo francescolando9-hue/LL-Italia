@@ -45,7 +45,7 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
     const [, top, elenco, tipoJoin, ordine] = m;
 
     // Le colonne: «c.Nome [AS Altro]» o «CONVERT(char(10), c.Nome, 23) AS Altro».
-    const scelte = elenco.split(/,\s*(?=c\.|f\.|CONVERT)/).map(x => {
+    const scelte = elenco.split(/,(?![^(]*\))/).map(x => {
       const giorno = /^CONVERT\(char\(10\), c\.(\w+), 23\) AS (\w+)$/.exec(x.trim());
       if (giorno) return { da: 'c', nome: giorno[1], fuori: giorno[2], comeTesto: true };
       const s = /^([cf])\.(\w+)(?: AS (\w+))?$/.exec(x.trim());

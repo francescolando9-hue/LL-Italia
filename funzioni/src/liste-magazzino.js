@@ -109,8 +109,16 @@ export function attesaDopo(e) {
 
 // Perché una lista del Magazzino non risponde, in un codice per l'app. `quale`
 // è la chiave in LISTE: l'app dice quale lista, non un errore generico.
+// Con i carichi sul database (src/carichi-database.js) l'errore porta `casoDatabase`:
+// dove il caso è lo stesso della lista l'esito è lo stesso, che le app installate
+// sanno già dire.
 export function causaErroreMagazzino(e) {
   if (e && e.campiMancanti) return 'campi_mancanti';
+  if (e && e.casoDatabase === 'carichi_non_copiati') return 'carichi_non_copiati';
+  if (e && e.casoDatabase === 'database_non_configurato') return 'archivio_non_configurato';
+  if (e && e.casoDatabase === 'lettura_negata') return 'lettura_negata';
+  if (e && e.casoDatabase === 'tabella_non_trovata') return 'lista_non_trovata';
+  if (e && e.casoDatabase) return 'errore_lista';
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (troppe(e)) return 'occupato';
   if (e && (e.stato === 401 || e.stato === 403)) return 'lettura_negata';

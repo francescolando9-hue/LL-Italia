@@ -53,25 +53,35 @@ const OROLOGIO = Date.UTC(2026, 11, 10, 9, 0, 0);
 const CAMPI_OGGI = ['id', 'arrivato', 'articolo', 'quantita', 'unita', 'fornitore', 'bolla', 'idClient', 'fase', 'daConfermare'];
 
 // Un dispositivo registrato, una volta sola: chi può leggere lo prova magazzino.test.js.
-const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
-const impronta = improntaDi(spki);
-function richiesta(azione, parametri = {}) {
-  const d = { token: TOKEN, azione, impronta, istante: OROLOGIO, nonce: crypto.randomBytes(16).toString('base64url'), parametri };
-  d.firma = crypto.sign('sha256', Buffer.from(testoDaFirmare(d), 'utf8'), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+function nuovoDispositivo() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+  return { privateKey, spki, impronta: improntaDi(spki) };
+}
+function richiesta(azione, parametri = {}, dev = LETTORE) {
+  const d = { token: TOKEN, azione, impronta: dev.impronta, istante: OROLOGIO, nonce: crypto.randomBytes(16).toString('base64url'), parametri };
+  d.firma = crypto.sign('sha256', Buffer.from(testoDaFirmare(d), 'utf8'), { key: dev.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  if (azione === 'chiedi') d.chiavePubblica = dev.spki;
   return d;
 }
+const LETTORE = nuovoDispositivo();
+const AMMINISTRA = nuovoDispositivo();
 const dispositivi = creaTelefoniInMemoria();
-await dispositivi.scrivi('in-attesa', impronta, { ChiavePubblica: spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
+await dispositivi.scrivi('in-attesa', AMMINISTRA.impronta, { ChiavePubblica: AMMINISTRA.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
 const identita = creaIdentita({
   dispositivi, persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
-  nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [impronta], ora: () => OROLOGIO,
-  personeIniziali: [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['magazzino'], ruoli: ['amministra'] }],
+  nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [AMMINISTRA.impronta], ora: () => OROLOGIO,
+  personeIniziali: [
+    { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['magazzino'], ruoli: ['amministra'] },
+    { nome: 'Lettore Magazzino', ufficio: '', tipo: 'persona', moduli: ['bolle', 'magazzino'], ruoli: ['firma'] },
+  ],
 });
 {
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => OROLOGIO });
-  const c = await accesso.gestisci(richiesta('gestione'));
-  assert.ok(c.stato < 500, JSON.stringify(c.corpo));
+  const c = await accesso.gestisci(richiesta('chiedi', { nome: 'Telefono L', tipo: 'telefono', idDispositivo: 'disp-L-0001' }));
+  assert.equal(c.corpo.esito, 'in_attesa', JSON.stringify(c.corpo));
+  const a = await accesso.gestisci(richiesta('abilita', { dispositivo: LETTORE.impronta, codice: c.corpo.codice, persona: 'lettore-magazzino' }, AMMINISTRA));
+  assert.equal(a.corpo.esito, 'ok', JSON.stringify(a.corpo));
 }
 
 // Il Magazzino con l'interruttore: `db` è il database finto, `interroga` lo sostituisce.

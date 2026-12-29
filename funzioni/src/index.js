@@ -34,6 +34,7 @@ import { creaAccesso } from './accesso.js';
 import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
+import { conArchivioCarichi, creaDatabaseCarichi, IMPOSTAZIONE_CARICHI } from './carichi-database.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
 import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
@@ -308,8 +309,10 @@ app.http('stato-fatture', {
 // Stesso indirizzo delle altre con `magazzino` al posto di `segnalazioni-elenco`,
 // stessa chiave (`?code=`) e stesso codice. Sola lettura di Ordini, OrdiniRighe,
 // BolleInArrivo e Carichi sul sito Cantieri LL, con l'identità gestita (src/
-// liste-magazzino.js). Nessuna impostazione nuova: i nomi delle liste sono
-// quelli veri, scritti nel codice.
+// liste-magazzino.js). I nomi delle liste sono quelli veri, scritti nel codice.
+// Impostazione facoltativa MAGAZZINO_CARICHI: `database` legge i carichi da
+// magazzino.Carichi (src/carichi-database.js, ruolo magazzino_app); assente o `lista`
+// = la lista, come prima; un altro valore è un errore nella vista.
 let magazzinoFunzione = null;
 function magazzinoVero() {
   if (!magazzinoFunzione) {
@@ -335,7 +338,12 @@ function magazzinoVero() {
       // La foto della bolla (dalla 0.66.7): il lettore dei file che c'è già.
       scarica: fileRef => archivioVero().scaricaFile(fileRef),
     });
-    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+    const conCarichi = conArchivioCarichi({
+      archivio: process.env[IMPOSTAZIONE_CARICHI],
+      liste,
+      database: () => creaDatabaseCarichi({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }),
+    });
+    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste: conCarichi, token: process.env.TOKEN_SEGNALAZIONI });
   }
   return magazzinoFunzione;
 }
