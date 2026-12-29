@@ -135,7 +135,6 @@ async function mettiDaParte(nuova, prima) {
     });
     voce.conservata = esito.conservata;
     voce.ricordata = esito.ricordata;
-    voce.piena = !esito.conservata && memoriaPiena(esito.errore);
   }
   senzaData.push(voce);
 }
@@ -158,14 +157,14 @@ function avvisiNonConservate() {
   const perse = nonRimaste.length;
   return (n === 0 ? '' : `
       <div class="avviso avviso-attenzione senza-data" id="da-parte-non-salvate">
-        <p>${aRischio.some(voce => voce.piena) ? 'Memoria del telefono piena. ' : ''}${n === 1
-          ? 'Una foto da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.'
-          : `${n} foto da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.`}</p>
+        <p>${n === 1
+          ? 'Una foto messa da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.'
+          : `${n} foto messe da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.`}</p>
       </div>`)
     + (perse === 0 ? '' : `
       <div class="avviso avviso-attenzione senza-data" id="da-parte-non-rimaste">
         <p><strong>${perse === 1
-          ? 'Una foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo.'
+          ? '1 foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo.'
           : `${perse} foto messe da parte non sono rimaste sul telefono e non sono partite: sceglile di nuovo.`}</strong></p>
         <div class="azioni-alternative"><button id="da-parte-capito" class="btn btn-secondario btn-minore" type="button">Ho capito</button></div>
       </div>`);
