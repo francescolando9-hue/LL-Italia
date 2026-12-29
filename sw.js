@@ -21,6 +21,7 @@ const RISORSE = [
   './core/ui.css',
   './core/guscio.css',
   './core/schermo.js',
+  './core/foglio.js',
   './core/barra-moduli.js',
   './core/riquadri.js',
   './core/riga-errore.js',

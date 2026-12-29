@@ -496,9 +496,10 @@ module.exports = {
         const riga0 = archivio.stato.righe.find(x => x.Chiave === k);
         archivio.transazione([daAltri(archivio.stato, k, { IdEvento: '00000000-0000-4000-8000-000000013492', Tipo: 'Codifica', Commessa: riga0.Commessa, Fase: riga0.Fase, Attivita: riga0.Attivita, Lavorazione: riga0.Lavorazione, Origine: 'Corretta' })]);
         for (const d of archivio.stato.decisioni.filter(x => x.Chiave === k)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
-        await p.reload(); await p.waitForSelector('.gf-riga', { timeout: 20000 });
+        await p.reload(); await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
         await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+        await aiutoGlobale.riapriElenco(p);
         await p.waitForTimeout(300);
         const e = await p.$eval(`.gf-riga[data-chiave="${k}"]`, r => [...r.querySelectorAll('.gf-rif')].map(x => { const b = x.getBoundingClientRect(); return { t: x.innerText.trim(), top: b.top, bottom: b.bottom, left: b.left, right: b.right }; }));
         registro.dice('etichette', JSON.stringify(e));
@@ -509,7 +510,7 @@ module.exports = {
       // PREVISIONE sul codice di 06caebf: ROSSA (`.gf-righe th:first-child` dà 16 px di margine in più all'intestazione dei menù); dopo la correzione verde.
       registro.titolo('19 Giro fatture, «Una codifica per riga»: ogni scritta comincia allo stesso punto del suo menù (1366)');
       await conPagina(async ({ p, premi }) => {
-        await p.waitForSelector('.gf-riga', { timeout: 15000 });
+        await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 15000 });
         const chiavi = await p.$$eval('.gf-riga', x => x.map(y => y.dataset.chiave));
         const n = chiavi.length;
         let trovata = false;
