@@ -593,7 +593,6 @@ export function vistaRichiesta(f) {
     esito: testo(f.Esito, 2000),
   };
 }
-const ultimaRichiesta = righe => righe.map(vistaRichiesta).sort((a, b) => b.id - a.id)[0] || null;
 // Le scelte di un conteggio Sospeso (formato di SAL · Responsabile, 10/12/2026):
 // nel resoconto (MotivoStato) la riga che comincia con «Da decidere:», a pezzi
 // «(1) … (2) … (3) …». [{ n, testo }], vuoto se non c'è.
@@ -625,6 +624,11 @@ export function creaSal({
   identita, liste, token, ora = () => Date.now(), excel = '', correzioni = null,
 }) {
   const apriExcel = condivisioneExcel(excel);
+  // Quale richiesta è la più recente lo dice l'archivio; le liste non lo dicono, e vale l'`ID` più alto.
+  const richiestaPiuRecente = liste.richiestaPiuRecente || ((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0));
+  const ultimaRichiesta = righe => [...righe].sort(richiestaPiuRecente).map(vistaRichiesta)[0] || null;
+  // Chi chiede, per `scriviRichiesta`: lo scrive il database, le liste non hanno dove metterlo.
+  const chiChiede = c => ({ idPersona: c.persona ? c.persona.id : '', persona: c.firma || '' });
   const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
 
   function rifiutoDi(c) {
@@ -658,7 +662,7 @@ export function creaSal({
   const guasto = (e, log, passo) => {
     log.registra(passo, e);
     const caso = causaErroreSal(e);
-    return risposta(caso === 'occupato' ? 503 : 502, {
+    return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, {
       esito: caso, ...(e && e.lista ? { lista: e.lista } : {}), ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}),
     });
   };
@@ -803,7 +807,7 @@ export function creaSal({
     const ultime = ultimeValidazioni(eventi);
     const rivedere = daRivederePerConteggio(ultime);
     const richieste = new Map();
-    for (const r of [...ric.righe].sort((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0))) {
+    for (const r of [...ric.righe].sort(richiestaPiuRecente)) {
       const k = String(r.Title || '');
       if (!richieste.has(k)) richieste.set(k, vistaRichiesta(r));
     }
@@ -1180,9 +1184,9 @@ export function creaSal({
         invioAttivo = await liste.invioAttivo();
         if (invioAttivo) {
           const ultime = new Map();
-          for (const x of (await liste.richiesteInvio()).righe.map(f => ({ title: String(f.Title || ''), ...vistaRichiesta(f) }))) {
-            const prima = ultime.get(x.title);
-            if (!prima || x.id > prima.id) ultime.set(x.title, x);
+          for (const f of [...(await liste.richiesteInvio()).righe].sort(richiestaPiuRecente)) {
+            const k = String(f.Title || '');
+            if (!ultime.has(k)) ultime.set(k, vistaRichiesta(f));
           }
           for (const x of sal) {
             const q = ultime.get(x.id);
@@ -1567,7 +1571,7 @@ export function creaSal({
         return risposta(409, { esito: 'bozza_da_script' });
       }
       const adesso = new Date(ora()).toISOString();
-      const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' });
+      const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' }, chiChiede(c));
       log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
       return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
     } catch (e) {
@@ -1598,7 +1602,7 @@ export function creaSal({
       const adesso = new Date(ora()).toISOString();
       const scritta = await liste.scriviRichiesta({
         Title: chiave, Tipo: 'DecisioneSospeso', Scelta: scelta.n, TestoScelta: scelta.testo, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova',
-      });
+      }, chiChiede(c));
       log.accesso(`decidi da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)} scelta=${scelta.n}`);
       return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
     } catch (e) {
@@ -1648,7 +1652,7 @@ export function creaSal({
       // gira la rotellina, prima dei 5 secondi di «Annulla»).
       if (p.controlla === true) return risposta(200, { esito: 'ok', pronto: true });
       const adesso = new Date(ora()).toISOString();
-      const scritta = await liste.scriviRichiesta({ Title: id, Tipo: TIPO_INVIO, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova' });
+      const scritta = await liste.scriviRichiesta({ Title: id, Tipo: TIPO_INVIO, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova' }, chiChiede(c));
       log.accesso(`invia da=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}${p.ancora === true ? ' ancora' : ''}`);
       return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
     } catch (e) {

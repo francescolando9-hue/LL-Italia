@@ -42,6 +42,7 @@ import { creaGiri } from './giri.js';
 import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.js';
 import { creaAccessoSql } from './dati-sql.js';
 import { creaArchivioCorrezioni, creaDatabaseCorrezioni, IMPOSTAZIONE_CORREZIONI } from './correzioni-sal.js';
+import { creaArchivioSal, creaDatabaseSal, IMPOSTAZIONE_ARCHIVIO } from './archivio-sal.js';
 import { creaArchivioGiroFatture } from './archivio-giro-fatture.js';
 import { creaGiroFatture } from './giro-fatture.js';
 import { conTrasferimento } from './trasferito.js';
@@ -381,7 +382,7 @@ let salFunzione = null;
 function salVero() {
   if (!salFunzione) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
-    const liste = creaListeSal({
+    const lista = creaListeSal({
       sito,
       modalita: process.env.SAL_LISTE || 'prova',
       // SAL_DECISIONI_IMPORTO (dalla 0.65.1, facoltativa): `attiva` quando il
@@ -411,6 +412,17 @@ function salVero() {
       // «Apri il PDF» (dalla 0.65.1): i PDF inviati, in byte, solo dalla
       // raccolta EmissioniSal dello stesso sito (il controllo è in src/liste-sal.js).
       leggiBinario: leggiFileSharePoint(sito),
+    });
+    // SAL_ARCHIVIO (facoltativa): `database` legge e scrive le righe dei SAL nello schema `sal`
+    // (src/archivio-sal.js); assente o altro = le liste, come sopra. EmissioniSal resta su SharePoint.
+    const liste = creaArchivioSal({
+      archivio: process.env[IMPOSTAZIONE_ARCHIVIO],
+      lista,
+      database: () => creaDatabaseSal({
+        interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }),
+        posta: lista,
+        decisioniImporto: decisioniAttiveDa(process.env[IMPOSTAZIONE_DECISIONI]),
+      }),
     });
     // SAL_EXCEL_CONDIVISIONE (dalla 0.63.1, facoltativa): la condivisione del server
     // dietro l'unità di rete, scritta come in Esplora file (due barre rovesce, il
