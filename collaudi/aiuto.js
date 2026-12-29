@@ -87,6 +87,12 @@
 //    Designer ha bloccato la 0.57.0 per un menù «già scelto»: lo sceglieva lo
 //    script prima dello scatto, non l'app. Davanti a un rilievo su una
 //    schermata si legge prima lo script che l'ha fatta, poi l'app.
+// 11. **Una pagina lasciata aperta da un collaudo parla nei collaudi dopo.**
+//    Il 53 ne lasciava aperte cinque fino alla fine della suite: ogni 2 e 5
+//    minuti chiedevano accessi e conteggi al flow finto. Il 29/12/2026 due di
+//    quelle richieste sono cadute mentre il 113 contava le bolle: «4 file
+//    invece di 2», due senza commessa, verde rilanciato da solo. Ogni collaudo
+//    chiude i suoi dispositivi; `esegui.js` chiude quelli rimasti e lo dice.
 
 const http = require('http');
 const fs = require('fs');
