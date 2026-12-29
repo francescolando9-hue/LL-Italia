@@ -49,3 +49,45 @@ export function statoBozza(motivoStato) {
 
 // La bozza è ferma (si deve fare qualcosa, o toccherà all'ufficio): tutto tranne «da rifare, in coda».
 export const bozzaFerma = s => Boolean(s) && s.stato !== STATI_BOZZA.coda;
+
+// --- A SAL pronto: cosa guardare prima di mandarlo ---------------------------------------------------
+// Lo stesso campo, dopo la bozza (contratto del giro, `Format-MotivoProntoSal` e le note del generatore):
+//   SAL n. N pronto il GG/MM alle hh:mm.[ Da guardare: voce; voce.]
+//   Correzioni arrivate dopo il SAL già pronto: non applicate. Ci pensa l'ufficio.[ …]   (in testa, una volta)
+//   Richiesta di bozza arrivata dopo il SAL già pronto: niente da rifare.[ Da guardare: …]
+// Le voci cominciano dopo «Da guardare: », si dividono su «; » (dentro una voce il giro non lo scrive) e vanno
+// fino in fondo al campo, col punto finale. I conteggi scritti prima hanno «già emesso»: si riconoscono tutte e due.
+export const NOTA_CORREZIONI = 'Correzioni arrivate dopo il SAL già pronto: non applicate. Ci pensa l\'ufficio.';
+const NOTE_CORREZIONI = [NOTA_CORREZIONI, NOTA_CORREZIONI.replace('già pronto', 'già emesso')];
+const DA_GUARDARE = 'Da guardare: ';
+// Frasi riconosciute che non chiedono niente a chi invia: la prima la dice già il PDF.
+const DA_NON_MOSTRARE = /^(?:SAL n\. [0-9]+ pronto il [0-9]{2}\/[0-9]{2} alle [0-9]{2}:[0-9]{2}\.|Richiesta di bozza arrivata dopo il SAL già pronto: niente da rifare\.)/;
+
+/**
+ * { correzioni (c'è la nota, riconosciuta solo all'inizio del campo), voci, altro }.
+ * `altro` è il testo che non si riconosce: si mostra com'è, mai nascosto.
+ */
+export function leggiDaGuardare(motivoStato) {
+  let resto = String(motivoStato || '').trim();
+  let correzioni = false;
+  let nota;
+  while ((nota = NOTE_CORREZIONI.find(n => resto.startsWith(n)))) {
+    correzioni = true;
+    resto = resto.slice(nota.length).trim();
+  }
+  let voci = [];
+  const i = resto.indexOf(DA_GUARDARE);
+  if (i >= 0) {
+    voci = resto.slice(i + DA_GUARDARE.length).replace(/\.$/, '').split('; ').map(v => v.trim()).filter(Boolean);
+    resto = resto.slice(0, i).trim();
+  }
+  let m;
+  while ((m = DA_NON_MOSTRARE.exec(resto))) resto = resto.slice(m[0].length).trim();
+  return { correzioni, voci, altro: resto };
+}
+export const haDaGuardare = l => l.correzioni || l.voci.length > 0 || Boolean(l.altro);
+
+// Quante sono le cose da guardare: «e altre N voci: le ha l'ufficio» (il giro, quando le voci non ci stanno tutte) vale
+// N, ogni altra voce vale 1 (Designer, 28/12/2026). Il giro non scrive mai «e altre 1 voci».
+const ALTRE_VOCI = /^e altre ([0-9]+) voci: le ha l'ufficio$/;
+export const contaVoci = voci => voci.reduce((n, v) => n + Number(ALTRE_VOCI.exec(v)?.[1] ?? 1), 0);
