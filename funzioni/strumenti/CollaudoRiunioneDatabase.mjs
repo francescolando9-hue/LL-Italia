@@ -56,6 +56,12 @@ const GUASTI = {
   9: t => sostituisci(t, 'ORDER BY SegnataIl DESC, ID DESC;', 'ORDER BY SegnataIl, ID;'),
   // Il secondo che segna prende il posto del primo.
   10: t => sostituisci(t, 'UPDATE riunione.Foto SET Riga = @Riga WHERE ID = @ID;', 'UPDATE riunione.Foto SET Riga = @Riga, SegnataDa = @Chi, SegnataIl = @Quando WHERE ID = @ID;'),
+  // L'annullo ritentato riporta fra le da vedere una foto vista di nuovo.
+  12: t => sostituisci(sostituisci(t, `${RITENTATO} SET @Esito = N'gia_presente';\n        ELSE IF @ID IS NULL OR`, "IF 1 = 0 SET @Esito = N'gia_presente';\n        ELSE IF @ID IS NULL OR"), 'CONSTRAINT UQ_RiunioneCambi_Richiesta UNIQUE (RigaFoto, IdRichiesta)', 'CONSTRAINT CK_RiunioneCambi_Niente CHECK (ID > 0)'),
+  // L'annullo non lascia traccia.
+  13: t => sostituisci(t, "            INSERT INTO riunione.Cambi (RigaFoto, IdRichiesta, Cambio, Chi, Quando) VALUES (@ID, @IdRichiesta, N'rimessa', @Chi, @Ora);\n", ''),
+  // Una tolta si rimette: tornerebbe senza che nessuno l'abbia segnata.
+  14: t => sostituisci(t, "ELSE IF @ID IS NULL OR @Tolta IS NOT NULL SET @Esito = N'foto_non_segnata';\n        ELSE IF @Vista IS NULL SET @Esito = N'gia_da_vedere';", "ELSE IF @ID IS NULL SET @Esito = N'foto_non_segnata';"),
   // Le tolte restano nell'elenco.
   11: t => sostituisci(t, 'VistaIl IS NULL AND ToltaIl IS NULL AND', 'VistaIl IS NULL AND'),
 };
@@ -106,8 +112,8 @@ try {
   const secondo = await eseguiFile(admin, SQL, cambia);
   caso('A1 il file si rilancia senza errori e senza oggetti nuovi', await oggetti() === prima, `${prima} oggetti, ${secondo.pezzi} pezzi`);
   const riscontro = Object.fromEntries(secondo.righe.map(r => [r.cosa, r.valore]));
-  caso('A2 riscontro: 2 tabelle, 6 procedure, 1 trigger, 6 permessi, 0 oltre EXECUTE',
-    uguali(riscontro, { tabelle: '2', procedure: '6', trigger: '1', permessi: '6', 'permessi oltre EXECUTE': '0', 'righe Foto': '0', 'righe Cambi': '0' }), JSON.stringify(riscontro));
+  caso('A2 riscontro: 2 tabelle, 7 procedure, 1 trigger, 7 permessi, 0 oltre EXECUTE',
+    uguali(riscontro, { tabelle: '2', procedure: '7', trigger: '1', permessi: '7', 'permessi oltre EXECUTE': '0', 'righe Foto': '0', 'righe Cambi': '0' }), JSON.stringify(riscontro));
 
   await admin.interroga('CREATE USER prova_app WITHOUT LOGIN; ALTER ROLE riunione_app ADD MEMBER prova_app;');
   const app = await apri({ utente: 'prova_app', connessioni: 4 });
@@ -187,6 +193,25 @@ try {
   caso('B8 una vista non si toglie e non si risegna; una mai segnata non si tocca', uguali(rifiuti.map(r => `${r.stato} ${r.corpo.esito}`), ['409 gia_vista', '409 gia_vista', '409 foto_non_segnata', '409 foto_non_segnata']) && (await chiedi('storico')).corpo.totale === 1,
     rifiuti.map(r => `${r.stato} ${r.corpo.esito}`).join('; '));
 
+  // «Vista» toccata per errore: torna fra le da vedere, e nella storia restano tutte e due.
+  const annulla = { idFoto: F1, idRichiesta: nuovoId() };
+  const mai = [await chiedi('rimetti', { idFoto: nuovoId(), idRichiesta: nuovoId() }, 'Riunione'), await chiedi('rimetti', { idFoto: F2, idRichiesta: nuovoId() }, 'Riunione')];
+  const rimessa = await chiedi('rimetti', annulla, 'Riunione');
+  const tornata = await trova(F1);
+  const nelloStorico = (await chiedi('storico')).corpo.totale;
+  const ancora = await chiedi('rimetti', { idFoto: F1, idRichiesta: nuovoId() });
+  const storiaF1 = async () => (await admin.interroga(`SELECT c.Cambio, c.Chi FROM riunione.Cambi c JOIN riunione.Foto f ON f.ID = c.RigaFoto WHERE f.IdFoto = '${F1}' ORDER BY c.ID`)).righe.map(r => `${r.Cambio} ${r.Chi}`);
+  caso('B10 «Vista» annullata: torna nell\'elenco com\'era, esce dallo storico, la storia tiene vista e rimessa', rimessa.stato === 200 && uguali(rimessa.corpo, { esito: 'ok', idFoto: F1 }) && nelloStorico === 0
+    && uguali([tornata && tornata.segnataDa, tornata && tornata.segnataIl, tornata && tornata.riga, tornata && 'vistaIl' in tornata], ['Persona Uno', '2026-12-29T09:00:00.000Z', 'da vedere col progettista', false])
+    && uguali((await storiaF1()).slice(-2), ['vista Riunione', 'rimessa Riunione']), `${JSON.stringify(rimessa.corpo)} ${(await storiaF1()).join(', ')}`);
+  caso('B11 annullare ciò che è da vedere non fa niente; una mai segnata è rifiutata', uguali([...mai, ancora].map(r => `${r.stato} ${r.corpo.esito}`), ['409 foto_non_segnata', '200 gia_da_vedere', '200 gia_da_vedere']) && (await storiaF1()).filter(x => x.startsWith('rimessa')).length === 1,
+    [...mai, ancora].map(r => `${r.stato} ${r.corpo.esito}`).join('; '));
+  const divista = await chiedi('vista', { idFoto: F1 }, 'Persona Due');
+  await admin.interroga(`UPDATE riunione.Foto SET VistaIl = '2026-12-29T14:00:00' WHERE IdFoto = '${F1}'`);
+  const tardi = await chiedi('rimetti', annulla, 'Riunione');
+  caso('B12 vista di nuovo: vale il giorno nuovo, e l\'annullo vecchio ritentato non la riporta fuori', divista.corpo.esito === 'ok' && uguali([tardi.stato, tardi.corpo.esito, tardi.corpo.vistaDa], [200, 'gia_presente', 'Persona Due'])
+    && !(await trova(F1)) && (await chiedi('storico', {})).corpo.totale === 1, `${divista.corpo.esito}, ${JSON.stringify(tardi.corpo)}`);
+
   // Una foto sparita dalla raccolta, e il segno che si toglie.
   raccolta.invii.foto.splice(raccolta.invii.foto.findIndex(f => f.IdClient === F2), 1);
   const conSparita = await inElenco('Riunione');
@@ -195,8 +220,8 @@ try {
   const vecchio = segno(F5);
   await chiedi('segna', vecchio);
   const togli = { idFoto: F5, idRichiesta: nuovoId() };
-  const tolte = [await chiedi('togli', { idFoto: F2, idRichiesta: nuovoId() }), await chiedi('togli', togli), await chiedi('togli', togli), await chiedi('togli', { idFoto: F5, idRichiesta: nuovoId() }), await chiedi('vista', { idFoto: F5 })];
-  caso('C3 e il segno si toglie: fuori dall\'elenco, la riga resta con chi l\'ha tolta', uguali(tolte.map(r => `${r.stato} ${r.corpo.esito}`), ['200 ok', '200 ok', '200 gia_presente', '200 gia_tolta', '409 foto_non_segnata'])
+  const tolte = [await chiedi('togli', { idFoto: F2, idRichiesta: nuovoId() }), await chiedi('togli', togli), await chiedi('togli', togli), await chiedi('togli', { idFoto: F5, idRichiesta: nuovoId() }), await chiedi('vista', { idFoto: F5 }), await chiedi('rimetti', { idFoto: F5, idRichiesta: nuovoId() })];
+  caso('C3 e il segno si toglie: fuori dall\'elenco, la riga resta con chi l\'ha tolta', uguali(tolte.map(r => `${r.stato} ${r.corpo.esito}`), ['200 ok', '200 ok', '200 gia_presente', '200 gia_tolta', '409 foto_non_segnata', '409 foto_non_segnata'])
     && !(await trova(F2)) && !(await trova(F5)) && await conta('Foto', `IdFoto = '${F2}' AND ToltaDa = N'Persona Uno'`) === 1, tolte.map(r => `${r.stato} ${r.corpo.esito}`).join('; '));
   const ritentato = await chiedi('segna', vecchio);
   const restaTolta = !(await trova(F5));

@@ -1,5 +1,5 @@
 -- RiunioneDatabase.sql - le foto segnate "Per la riunione": tabelle, procedure, ruolo minimo.
--- Versione 202612290940. Solo ASCII. Si lancia come amministratore del database, con lo script dei
+-- Versione 202612291000. Solo ASCII. Si lancia come amministratore del database, con lo script dei
 -- comandi SQL col token (diviso sulle righe GO, un pezzo alla volta, si ferma al primo errore).
 -- Rieseguibile: crea solo cio' che manca; procedure e trigger con CREATE OR ALTER; i GRANT ripetuti
 -- non cambiano niente; nessuna riga viene toccata.
@@ -43,14 +43,14 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_RiunioneFoto_VistaIl' AND object_id = OBJECT_ID('riunione.Foto'))
     CREATE INDEX IX_RiunioneFoto_VistaIl ON riunione.Foto (VistaIl, SegnataIl) INCLUDE (Commessa, ToltaIl);
 GO
--- La storia: una riga per ogni segno, tolta e vista. IdRichiesta e' il codice del tocco: lo stesso codice
+-- La storia: una riga per ogni segno, tolta, vista e rimessa. IdRichiesta e' il codice del tocco: lo stesso codice
 -- sulla stessa foto e' un invio ritentato, e non fa niente. La stessa richiesta puo' segnare piu' foto.
 IF OBJECT_ID('riunione.Cambi') IS NULL
 CREATE TABLE riunione.Cambi (
     ID          int IDENTITY(1,1) NOT NULL CONSTRAINT PK_RiunioneCambi PRIMARY KEY,
     RigaFoto    int           NOT NULL CONSTRAINT FK_RiunioneCambi_Foto REFERENCES riunione.Foto (ID),
     IdRichiesta nvarchar(64)  NOT NULL,
-    Cambio      nvarchar(20)  NOT NULL CONSTRAINT CK_RiunioneCambi_Cambio CHECK (Cambio IN (N'segnata', N'tolta', N'vista')),
+    Cambio      nvarchar(20)  NOT NULL CONSTRAINT CK_RiunioneCambi_Cambio CHECK (Cambio IN (N'segnata', N'tolta', N'vista', N'rimessa')),
     Chi         nvarchar(255) NOT NULL,
     Quando      datetime2(0)  NOT NULL,
     Riga        nvarchar(200) NULL,
@@ -184,6 +184,40 @@ BEGIN
 END;
 GO
 
+-- Rimette fra le foto da vedere una "Vista" toccata per errore. Il giorno e il nome di quella vista restano
+-- nella storia. Esito: ok, gia_presente, gia_da_vedere, foto_non_segnata (anche se il segno e' stato tolto).
+CREATE OR ALTER PROCEDURE riunione.Rimetti @IdFoto nvarchar(64), @Chi nvarchar(max), @IdRichiesta nvarchar(64)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @ID int, @Vista datetime2(0), @Tolta datetime2(0), @Ora datetime2(0) = SYSUTCDATETIME(), @Esito nvarchar(40) = N'ok',
+            @Blocco nvarchar(255) = N'riunione:' + @IdFoto, @Preso int;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        EXEC @Preso = sp_getapplock @Resource = @Blocco, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Preso < 0 THROW 61003, 'Foto occupata da un altro invio: si riprova.', 1;
+
+        SELECT @ID = ID, @Vista = VistaIl, @Tolta = ToltaIl FROM riunione.Foto WITH (UPDLOCK) WHERE IdFoto = @IdFoto;
+        IF EXISTS (SELECT 1 FROM riunione.Cambi WHERE RigaFoto = @ID AND IdRichiesta = @IdRichiesta) SET @Esito = N'gia_presente';
+        ELSE IF @ID IS NULL OR @Tolta IS NOT NULL SET @Esito = N'foto_non_segnata';
+        ELSE IF @Vista IS NULL SET @Esito = N'gia_da_vedere';
+
+        IF @Esito = N'ok'
+        BEGIN
+            UPDATE riunione.Foto SET VistaDa = NULL, VistaIl = NULL WHERE ID = @ID;
+            INSERT INTO riunione.Cambi (RigaFoto, IdRichiesta, Cambio, Chi, Quando) VALUES (@ID, @IdRichiesta, N'rimessa', @Chi, @Ora);
+        END;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+    SELECT e.Esito, f.VistaIl, f.VistaDa FROM (SELECT @Esito AS Esito) e LEFT JOIN riunione.Foto f ON f.ID = @ID;
+END;
+GO
+
 -- 3. Le letture
 -- Da vedere, le nuove per prime; di un cantiere solo se @Commessa c'e'. Chi chiede @Quante righe ne chiede
 -- una piu' di quelle che mostra, cosi' sa se ce ne sono altre.
@@ -221,12 +255,13 @@ GO
 GRANT EXECUTE ON riunione.Segna TO riunione_app;
 GRANT EXECUTE ON riunione.Togli TO riunione_app;
 GRANT EXECUTE ON riunione.Vista TO riunione_app;
+GRANT EXECUTE ON riunione.Rimetti TO riunione_app;
 GRANT EXECUTE ON riunione.DaVedere TO riunione_app;
 GRANT EXECUTE ON riunione.Storico TO riunione_app;
 GRANT EXECUTE ON riunione.Cerca TO riunione_app;
 GO
 
--- 5. Riscontro (sola lettura). Atteso: tabelle 2, procedure 6, trigger 1, permessi 6, permessi oltre EXECUTE 0;
+-- 5. Riscontro (sola lettura). Atteso: tabelle 2, procedure 7, trigger 1, permessi 7, permessi oltre EXECUTE 0;
 --    righe 0 0 al primo lancio.
 SELECT N'tabelle' COLLATE DATABASE_DEFAULT AS cosa, CAST(COUNT(*) AS nvarchar(20)) COLLATE DATABASE_DEFAULT AS valore
 FROM sys.tables WHERE schema_id = SCHEMA_ID('riunione')

@@ -63,6 +63,7 @@ function archivioFinto(righe = [], rispondi = () => ({ esito: 'ok', vistaIl: nul
     segna: scrittura('segna'),
     togli: scrittura('togli'),
     vista: scrittura('vista'),
+    rimetti: scrittura('rimetti'),
     async daVedere(commessa, quante) { chiamate.push(['daVedere', commessa, quante]); return righe.filter(r => !r.VistaIl).slice(0, quante); },
     async storico(dal, al, commessa, quante) { chiamate.push(['storico', dal.toISOString(), al.toISOString(), commessa]); return righe.filter(r => r.VistaIl >= dal && r.VistaIl < al).slice(0, quante); },
     async cerca(idFoto) { chiamate.push(['cerca', idFoto]); return righe.find(r => r.IdFoto === idFoto) || null; },
@@ -84,7 +85,7 @@ const inRaccolta = (raccolta, idFoto, { giorniFa = 0, byte = CAMPIONE, ...campi 
 };
 const segno = (campi = {}) => ({ idFoto: id(), commessa: 'AAA', riga: 'diametro diverso?', dataSegno: '2026-12-29T10:00:00+01:00', idRichiesta: id(), ...campi });
 const esito = r => `${r.stato} ${r.binario ? 'foto intera' : r.corpo.esito}`;
-const VALIDI = () => ({ segna: segno(), togli: { idFoto: id(), idRichiesta: id() }, vista: { idFoto: id() }, elenco: {}, storico: {}, foto: { idFoto: id(), formato: 'intera' } });
+const VALIDI = () => ({ segna: segno(), togli: { idFoto: id(), idRichiesta: id() }, vista: { idFoto: id() }, rimetti: { idFoto: id(), idRichiesta: id() }, elenco: {}, storico: {}, foto: { idFoto: id(), formato: 'intera' } });
 
 // --- Interruttore ------------------------------------------------------------------
 test('interruttore: assente, vuoto o «spento» = spento; un valore sbagliato è spento e lo dice', () => {
@@ -103,7 +104,7 @@ test('spento: a chi legge 200 «spento», a chi scrive 503, e non si apre niente
   const firme = tabellaNonce.righe.size;
   for (const [azione, p] of Object.entries(VALIDI())) {
     const r = await servizio.gestisci(richiesta('uno', azione, p));
-    assert.deepEqual(r, { stato: ['segna', 'togli', 'vista'].includes(azione) ? 503 : 200, corpo: { esito: 'spento' } }, azione);
+    assert.deepEqual(r, { stato: ['segna', 'togli', 'vista', 'rimetti'].includes(azione) ? 503 : 200, corpo: { esito: 'spento' } }, azione);
   }
   assert.equal(tabellaNonce.righe.size, firme, 'la firma non si consuma');
   assert.equal(esito(await servizio.gestisci(richiesta('uno', 'elenco', {}, { token: 'altro' }))), '401 token_non_valido');
@@ -122,7 +123,7 @@ test('serrature: codice, azione, firma, dispositivo senza persona, richiesta rip
   assert.deepEqual([esito(await a.manda(d)), esito(await a.manda(d))], ['200 ok', '401 nonce_ripetuto']);
 });
 
-test('chi può: con Foto tutto; «Riunione» elenco, vista, storico e foto; senza Foto niente', async () => {
+test('chi può: con Foto tutto; «Riunione» elenco, vista, rimetti, storico e foto; senza Foto niente', async () => {
   const visti = {};
   for (const chi of ['uno', 'sala', 'senza']) {
     visti[chi] = [];
@@ -134,7 +135,7 @@ test('chi può: con Foto tutto; «Riunione» elenco, vista, storico e foto; senz
       } else visti[chi].push(azione);
     }
   }
-  assert.deepEqual(visti, { uno: ['segna', 'togli', 'vista', 'elenco', 'storico', 'foto'], sala: ['vista', 'elenco', 'storico', 'foto'], senza: [] });
+  assert.deepEqual(visti, { uno: ['segna', 'togli', 'vista', 'rimetti', 'elenco', 'storico', 'foto'], sala: ['vista', 'rimetti', 'elenco', 'storico', 'foto'], senza: [] });
   assert.deepEqual([...visti.uno].sort(), [...AZIONI_RIUNIONE].sort());
   // Perché serve questa strada: da quella delle «Ultime foto» la sala è rifiutata.
   const sala = await identita.contestoDi(await dispositivi.leggi(telefoni.sala.impronta));
@@ -158,7 +159,7 @@ test('richieste incomplete: 400 col campo, e il database non si tocca', async ()
   const a = ambiente();
   const casi = [
     ['segna', segno({ idFoto: "x' or 1=1" }), 'idFoto'], ['segna', segno({ idRichiesta: undefined }), 'idRichiesta'], ['segna', segno({ commessa: '' }), 'commessa'], ['segna', segno({ commessa: "A'A" }), 'commessa'],
-    ['segna', segno({ dataSegno: 'ieri' }), 'dataSegno'], ['segna', segno({ riga: { a: 1 } }), 'riga'], ['togli', { idFoto: id() }, 'idRichiesta'], ['vista', {}, 'idFoto'],
+    ['segna', segno({ dataSegno: 'ieri' }), 'dataSegno'], ['segna', segno({ riga: { a: 1 } }), 'riga'], ['togli', { idFoto: id() }, 'idRichiesta'], ['vista', {}, 'idFoto'], ['rimetti', { idFoto: id() }, 'idRichiesta'], ['rimetti', { idRichiesta: id() }, 'idFoto'],
     ['elenco', { commessa: '' }, 'commessa'], ['storico', { giorno: '2026-02-30' }, 'giorno'], ['foto', { idFoto: id() }, 'formato'], ['foto', { formato: 'intera' }, 'idFoto'],
   ];
   for (const [azione, p, campo] of casi) assert.deepEqual(await a.chiedi('uno', azione, p), { stato: 400, corpo: { esito: 'payload_incompleto', campo } }, `${azione} ${campo}`);
@@ -172,15 +173,23 @@ test('gli esiti delle procedure: le ripetizioni sono riuscite, i rifiuti 409, un
   for (const e of ['gia_vista', 'cantiere_sconosciuto', 'cantiere_diverso']) assert.equal(await prova('segna', e, e === 'gia_vista' ? VISTA : {}), `409 ${e}`);
   for (const [e, s] of [['gia_presente', 200], ['gia_tolta', 200], ['gia_vista', 409], ['foto_non_segnata', 409]]) assert.equal(await prova('togli', e), `${s} ${e}`);
   assert.equal(await prova('vista', 'foto_non_segnata'), '409 foto_non_segnata');
+  for (const [e, s] of [['ok', 200], ['gia_presente', 200], ['gia_da_vedere', 200], ['foto_non_segnata', 409]]) assert.equal(await prova('rimetti', e), `${s} ${e}`);
   const rotto = ambiente({ rispondi: () => { throw new Error('rete'); } });
-  for (const azione of ['segna', 'togli', 'vista']) assert.equal(esito(await rotto.chiedi('uno', azione, VALIDI()[azione])), '500 errore_scrittura_riunione');
-  assert.deepEqual(rotto.registro, ['segna: rete', 'togli: rete', 'vista: rete']);
+  for (const azione of ['segna', 'togli', 'vista', 'rimetti']) assert.equal(esito(await rotto.chiedi('uno', azione, VALIDI()[azione])), '500 errore_scrittura_riunione');
+  assert.deepEqual(rotto.registro, ['segna: rete', 'togli: rete', 'vista: rete', 'rimetti: rete']);
 });
 
 test('«Vista» due volte: la seconda risponde col primo giorno', async () => {
   const a = ambiente({ rispondi: () => ({ esito: 'gia_vista', vistaIl: new Date('2026-12-28T17:00:00Z'), vistaDa: 'Riunione' }) });
   const idFoto = id();
   assert.deepEqual(await a.chiedi('sala', 'vista', { idFoto }), { stato: 200, corpo: { esito: 'gia_vista', idFoto, vistaDa: 'Riunione', vistaIl: '2026-12-28T17:00:00.000Z' } });
+});
+
+test('rimetti: anche dalla sala, col nome di chi firma e il codice del tocco', async () => {
+  const a = ambiente();
+  const p = { idFoto: id(), idRichiesta: id() };
+  assert.deepEqual(await a.chiedi('sala', 'rimetti', { ...p, chi: 'Un Altro' }), { stato: 200, corpo: { esito: 'ok', idFoto: p.idFoto } });
+  assert.deepEqual(a.archivio.chiamate, [['rimetti', { idFoto: p.idFoto, chi: 'Riunione', idRichiesta: p.idRichiesta }]]);
 });
 
 // --- I tre casi delle due strade ---------------------------------------------------------
@@ -334,6 +343,7 @@ test('ogni chiamata è una procedura del file SQL, con tutti i suoi parametri; u
   assert.deepEqual(await ok.segna({ idFoto: id(), commessa: 'AAA', riga: '', chi: 'x', quando: new Date(ORA), idRichiesta: id() }), { esito: 'ok', vistaIl: null, vistaDa: '' });
   await ok.togli({ idFoto: id(), chi: 'x', idRichiesta: id() });
   await ok.vista({ idFoto: id(), chi: 'x' });
+  await ok.rimetti({ idFoto: id(), chi: 'x', idRichiesta: id() });
   await ok.daVedere('', 5);
   await ok.storico(new Date(ORA), new Date(ORA), '', 5);
   await ok.cerca(id());
@@ -346,7 +356,7 @@ test('il file SQL: solo ASCII, nessuna cancellazione, solo EXECUTE e a un ruolo 
   assert.equal(/^\s*(DELETE|DROP|TRUNCATE|MERGE)\b/im.test(SQL.replace(/--.*$/gm, '')), false);
   const permessi = [...SQL.matchAll(/^GRANT (.+?) ON (?:SCHEMA::)?riunione\.?(\w*) TO (\w+);/gm)].map(m => m.slice(1));
   assert.equal(permessi.length, (SQL.replace(/--.*$/gm, '').match(/\bGRANT\b/g) || []).length, 'tutti riconosciuti');
-  assert.deepEqual(permessi.map(([cosa, , ruolo]) => `${cosa} ${ruolo}`), Array(6).fill('EXECUTE riunione_app'));
+  assert.deepEqual(permessi.map(([cosa, , ruolo]) => `${cosa} ${ruolo}`), Array(7).fill('EXECUTE riunione_app'));
   assert.deepEqual(permessi.map(p => p[1]).sort(), Object.keys(procedure).sort());
   assert.equal(/ADD MEMBER|database\.windows\.net|EXTERNAL PROVIDER/.test(SQL), false, 'i membri stanno in un file a parte');
 });

@@ -615,10 +615,11 @@ Le segnalazioni passano dalle due liste di SharePoint al database del gruppo. **
 Chi scatta segna la foto «Per la riunione»; in riunione si apre l'elenco e si tocca «Vista». Per ora ci sono la tabella e la funzione `riunione`; **nessuna schermata** e nessuna tabella in esercizio.
 
 - **Interruttore** sulla Function App: `RIUNIONE_FOTO`, letto a ogni richiesta (`funzioni/src/riunione-database.js`). `database` accende. Assente, vuoto o `spento`: a chi legge 200 `spento` e l'app non mostra niente; a chi scrive 503 `spento`, così un segno in coda si riprova. Un valore sbagliato vale spento, e lo dice il registro.
-- **Il segno, non la foto:** lo schema `riunione` (`funzioni/strumenti/RiunioneDatabase.sql`, solo ASCII, rieseguibile) ha `Foto`, una riga per foto con l'identificativo dell'invio, e `Cambi`, la storia, che non si modifica. La foto resta una, nella raccolta. Ruolo `riunione_app`: solo le sei procedure.
+- **Il segno, non la foto:** lo schema `riunione` (`funzioni/strumenti/RiunioneDatabase.sql`, solo ASCII, rieseguibile) ha `Foto`, una riga per foto con l'identificativo dell'invio, e `Cambi`, la storia, che non si modifica. La foto resta una, nella raccolta. Ruolo `riunione_app`: solo le sette procedure.
 - **Due strade:** la foto passa dal flusso, il segno dalla funzione, e può arrivare prima. A ogni lettura si guarda la raccolta per identificativo, senza limite di giorni: `foto.stato` è `arrivata`, `non_arrivata` (mai arrivata o tolta) o `non_letta` (la raccolta non risponde). L'elenco arriva sempre.
-- **Invii ripetuti:** ogni segno e ogni tolta portano `idRichiesta`, il codice del tocco. Lo stesso codice sulla stessa foto non fa niente: una risposta persa e ritentata non rimette un segno che nel frattempo è stato tolto.
-- **Chi:** segna e toglie chi ha il modulo Foto; elenco, «Vista», storico e foto anche il dispositivo «Riunione», che legge solo le foto segnate e non prende il modulo Foto.
+- **«Vista» per errore:** `rimetti` la riporta fra le foto da vedere, com'era; la vista annullata e chi l'ha annullata restano nella storia.
+- **Invii ripetuti:** ogni segno, ogni tolta e ogni annullo portano `idRichiesta`, il codice del tocco. Lo stesso codice sulla stessa foto non fa niente: una risposta persa e ritentata non rimette un segno che nel frattempo è stato tolto.
+- **Chi:** segna e toglie chi ha il modulo Foto; elenco, «Vista», il suo annullo, storico e foto anche il dispositivo «Riunione», che legge solo le foto segnate e non prende il modulo Foto.
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoRiunioneDatabase.mjs` (rotture apposta con `--guasto=`).
 
 ## Decisioni sul database (dalla 0.68.0)

@@ -11,6 +11,7 @@
 //   togli    { idFoto, idRichiesta }                               modulo Foto
 //   elenco   { commessa? }                    modulo Foto, o il dispositivo «Riunione»
 //   vista    { idFoto }                       come sopra
+//   rimetti  { idFoto, idRichiesta }          come sopra: annulla una «Vista» toccata per errore
 //   storico  { giorno?, commessa? }           come sopra
 //   foto     { idFoto, formato }              come sopra, SOLO le foto segnate
 //
@@ -29,10 +30,10 @@ import { DESTINATARIO_SEMPRE } from './identita.js';
 import { istanteDi, cifreItaliane } from './segnalazioni-database.js';
 import { COMMESSA } from './magazzino.js';
 
-export const AZIONI_RIUNIONE = ['segna', 'togli', 'elenco', 'vista', 'storico', 'foto'];
-export const SCRITTURE_RIUNIONE = ['segna', 'togli', 'vista'];
+export const AZIONI_RIUNIONE = ['segna', 'togli', 'elenco', 'vista', 'rimetti', 'storico', 'foto'];
+export const SCRITTURE_RIUNIONE = ['segna', 'togli', 'vista', 'rimetti'];
 // Ciò che può fare il dispositivo «Riunione» senza il modulo Foto.
-export const AZIONI_SALA = ['elenco', 'vista', 'storico', 'foto'];
+export const AZIONI_SALA = ['elenco', 'vista', 'rimetti', 'storico', 'foto'];
 export const RIGA_MASSIMA = 200;
 // Quante foto in una risposta. Oltre, `troncato`: si chiede un cantiere solo.
 export const MASSIMO_ELENCO = 120;
@@ -115,6 +116,8 @@ export function creaRiunione({
         });
       } else if (azione === 'togli') {
         r = await archivio.togli({ idFoto: p.idFoto, chi: persona, idRichiesta: p.idRichiesta });
+      } else if (azione === 'rimetti') {
+        r = await archivio.rimetti({ idFoto: p.idFoto, chi: persona, idRichiesta: p.idRichiesta });
       } else {
         r = await archivio.vista({ idFoto: p.idFoto, chi: persona });
       }
@@ -124,14 +127,14 @@ export function creaRiunione({
     }
     const corpo = { esito: r.esito, idFoto: p.idFoto, ...(r.vistaIl ? { vistaDa: r.vistaDa, vistaIl: iso(r.vistaIl) } : {}) };
     // Riuscite anche le ripetizioni: ciò che si voleva c'è già. Il resto è un rifiuto definitivo.
-    const riuscita = ['ok', 'gia_presente', 'gia_segnata', 'gia_tolta'].includes(r.esito) || (azione === 'vista' && r.esito === 'gia_vista');
+    const riuscita = ['ok', 'gia_presente', 'gia_segnata', 'gia_tolta', 'gia_da_vedere'].includes(r.esito) || (azione === 'vista' && r.esito === 'gia_vista');
     return risposta(riuscita ? 200 : 409, corpo);
   }
 
   // Il campo che manca o non va, o ''.
   function campoSbagliato(azione, p) {
-    if (['segna', 'togli', 'vista', 'foto'].includes(azione) && !ID_VALIDO.test(String(p.idFoto || ''))) return 'idFoto';
-    if (['segna', 'togli'].includes(azione) && !ID_VALIDO.test(String(p.idRichiesta || ''))) return 'idRichiesta';
+    if (['segna', 'togli', 'vista', 'rimetti', 'foto'].includes(azione) && !ID_VALIDO.test(String(p.idFoto || ''))) return 'idFoto';
+    if (['segna', 'togli', 'rimetti'].includes(azione) && !ID_VALIDO.test(String(p.idRichiesta || ''))) return 'idRichiesta';
     if (azione === 'segna' || (p.commessa !== undefined && ['elenco', 'storico'].includes(azione))) {
       if (!COMMESSA.test(String(p.commessa || ''))) return 'commessa';
     }

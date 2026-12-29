@@ -26,6 +26,7 @@ const ESITI = {
   Segna: ['ok', 'gia_presente', 'gia_segnata', 'gia_vista', 'cantiere_sconosciuto', 'cantiere_diverso'],
   Togli: ['ok', 'gia_presente', 'gia_tolta', 'gia_vista', 'foto_non_segnata'],
   Vista: ['ok', 'gia_vista', 'foto_non_segnata'],
+  Rimetti: ['ok', 'gia_presente', 'gia_da_vedere', 'foto_non_segnata'],
 };
 
 // `interroga(testo, parametri)`: src/dati-sql.js, l'unico punto d'accesso alla rete.
@@ -46,6 +47,7 @@ export function creaDatabaseRiunione({ interroga }) {
     }),
     togli: p => esitoDi('Togli', { IdFoto: testoSql(p.idFoto), Chi: testoSql(p.chi), IdRichiesta: testoSql(p.idRichiesta) }),
     vista: p => esitoDi('Vista', { IdFoto: testoSql(p.idFoto), Chi: testoSql(p.chi) }),
+    rimetti: p => esitoDi('Rimetti', { IdFoto: testoSql(p.idFoto), Chi: testoSql(p.chi), IdRichiesta: testoSql(p.idRichiesta) }),
     daVedere: (commessa, quante) => righe('DaVedere', { Commessa: testoSql(commessa), Quante: intero(quante) }),
     storico: (dal, al, commessa, quante) => righe('Storico', { Dal: istante(dal), Al: istante(al), Commessa: testoSql(commessa), Quante: intero(quante) }),
     cerca: async idFoto => (await righe('Cerca', { IdFoto: testoSql(idFoto) }))[0] || null,
