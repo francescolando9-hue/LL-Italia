@@ -298,6 +298,40 @@ module.exports = {
     await F.pagina.selectOption('#sf-gira-persona', idDi('Validatore Gamma'));
     await F.pagina.fill('#sf-gira-nota', 'Controlla il trasporto, per favore.');
     await guarda(F, '03-gira-a', 1536, 864);
+    // Col pannello aperto «Valida» sta sotto il suo bordo: a certe larghezze ne usciva solo un pezzo, vicino ad «Annulla»
+    // (29/12/2026). Finestra di 1332 con la barra di partenza, e barra al massimo (420) nelle fasce di PC.
+    for (const [larghezza, barra] of [[1332, null], [1536, 420], [1280, 420], [1366, 420], [1536, null]]) {
+      await F.pagina.evaluate(px => {
+        if (px) {
+          localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: px } }));
+          document.documentElement.style.setProperty('--larg-barra', `${px}px`);
+        } else {
+          localStorage.removeItem('llitalia.larghezze');
+          document.documentElement.style.removeProperty('--larg-barra');
+        }
+      }, barra);
+      // Un passo a un'altra misura: la barra si riadatta quando la finestra cambia.
+      await F.pagina.setViewportSize({ width: larghezza - 10, height: 864 });
+      await F.pagina.waitForTimeout(150);
+      await F.pagina.setViewportSize({ width: larghezza, height: 864 });
+      await F.pagina.waitForTimeout(300);
+      const v = await F.pagina.evaluate(() => {
+        const r = s => document.querySelector(s).getBoundingClientRect();
+        const valida = document.querySelector('#sf-valida-invia');
+        // Con la scheda stretta le scelte vanno a capo e la colonna scorre, anche a pannello chiuso: si scorre fino a lei.
+        valida.scrollIntoView({ block: 'nearest' });
+        const a =r('#sf-valida-invia');
+        const b = r('#sf-gira-annulla');
+        // A 8 px dagli angoli: più vicino si cade fuori dall'arrotondamento (14 px).
+        const punti = [[a.left + 8, a.top + 8], [a.right - 8, a.top + 8], [a.left + 8, a.bottom - 8], [a.right - 8, a.bottom - 8], [(a.left + a.right) / 2, (a.top + a.bottom) / 2]];
+        return {
+          barra: Math.round(r('.barra-moduli').width), valida: [Math.round(a.left), Math.round(a.right)], pannello: Math.round(r('#sf-gira-pannello').left),
+          intera: punti.every(([x, y]) => valida.contains(document.elementFromPoint(x, y))) && a.right <= r('#sf-gira-pannello').left,
+          distanza: Math.round(Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)),
+        };
+      });
+      registro.controlla(`pannello aperto a ${larghezza}, barra ${barra || 'di partenza'}: «Valida» si vede intera e sta a ≥ 8 px da «Annulla»`, v.intera && v.distanza >= 8, JSON.stringify(v));
+    }
     await F.pagina.click('#sf-gira-invia');
     await F.pagina.waitForFunction(() => /Girata a Validatore Gamma\./.test((document.querySelector('#sf-gira-fatto') || {}).innerText || ''), null, { timeout: 20000 });
     registro.controlla('il pannello si chiude; «Girata a»: «Validatore Gamma girata il … · Da fare»', !(await F.pagina.$('#sf-gira-pannello')) && /Validatore Gamma\s*girata il \d\d\/\d\d\/\d{4} ·\s*Da fare/.test(await testo(F.pagina, '#sf-girate')), await testo(F.pagina, '#sf-girate'));

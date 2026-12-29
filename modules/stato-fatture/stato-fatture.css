@@ -618,6 +618,12 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 }
 .sf-v-pannello-barra { flex: none; display: flex; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--app-bordo-scheda); }
 .sf-v-pannello-barra .btn { flex: 1 1 0; width: auto; margin: 0; min-height: var(--tocco); }
+/* Il pannello è posato sopra la pagina: a certe larghezze il suo bordo tagliava «Valida», e a pochi px restava «Annulla».
+   Col pannello aperto «Valida» si sposta a sinistra di quanto ne resterebbe sotto, più 8 px; dove non arriva non cambia
+   niente. Il conto: barra, margine della pagina (32), scheda, meno la sua imbottitura (16), contro il bordo del pannello. */
+.sf-v-con-pannello #sf-col-a #sf-valida > .sf-v-valida-invia {
+  margin-right: max(0px, calc(var(--larg-barra) + 32px + var(--sf-larg-scheda, 560px) - 16px + 8px - (100vw - 560px)));
+}
 @media (prefers-reduced-motion: no-preference) { .sf-v-pannello { animation: sf-v-entra 0.15s ease-out; } }
 @keyframes sf-v-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
