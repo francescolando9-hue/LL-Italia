@@ -4,7 +4,7 @@
 // (lavori, SAL 13) è del conteggio «emesso» (SAL 12); Beta 1, reso noleggio dello stesso cantiere (SAL 3), del conteggio B (3).
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di prima: rosso da tutti i controlli che cercano la voce):
-//   1  pagina al passo 4, numeri diversi e niente dal giro: «Da guardare: il conteggio dice SAL n. 12, questo è il SAL
+//   1  pagina al passo 4, numeri diversi e niente dal giro: «Da guardare: al controllo era il SAL n. 12, adesso è il SAL
 //      n. 13», pulsante acceso; anche nell'anteprima;
 //   2  scheda del SAL emesso: la stessa voce sopra «Invia al fornitore» e nell'anteprima;
 //   3  con cinque voci del giro: «Da guardare · 6», la nostra in testa, «Altre 3 ›»;
@@ -32,7 +32,7 @@ const ALFA2 = '202611201200SalProvaAlfa2';
 const BETA1 = '202612011200SalProvaBeta1';
 
 const PRONTO = 'SAL n. 12 pronto il 15/10 alle 17:00.';
-const VOCE = 'il conteggio dice SAL n. 12, questo è il SAL n. 13';
+const VOCE = 'al controllo era il SAL n. 12, adesso è il SAL n. 13';
 const CINQUE = [
   'riga 1: controlla fase, attività e lavorazione',
   'riga 2 contestata, non è nel SAL',
@@ -186,7 +186,7 @@ module.exports = {
     registro.controlla('i lavori: la voce con 12 e 13', (await guardare(f)) === UNA, await guardare(f));
     salDi(BETA1).NumeroSal = 4;
     await vai(F, emesso(BETA1), '#sal-manda');
-    registro.controlla('noleggio con numeri suoi diversi: la voce con 3 e 4', (await guardare(f)) === '▲ Da guardare: il conteggio dice SAL n. 3, questo è il SAL n. 4', await guardare(f));
+    registro.controlla('noleggio con numeri suoi diversi: la voce con 3 e 4', (await guardare(f)) === '▲ Da guardare: al controllo era il SAL n. 3, adesso è il SAL n. 4', await guardare(f));
     salDi(BETA1).NumeroSal = 3;
 
     // --- 6 Uguali e mancanti ---------------------------------------------------------------------------

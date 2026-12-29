@@ -203,8 +203,9 @@ export function comandoRiga(x, href, { senzaPulsante = false, senzaSpunta = fals
 // sulle correzioni (resta anche a SAL mandato) e «Da guardare» (sparisce a SAL
 // mandato e torna nell'anteprima di «Invia di nuovo»); `nonLetto`: la frase del
 // caso per cui il conteggio non si è letto, e il riquadro lo dice.
-// `numeroConteggio`: il numero del SAL nel conteggio agganciato; se è diverso da
-// quello del SAL emesso è una voce di «Da guardare» in più.
+// `numeroConteggio`: il nostro numero scritto nel conteggio agganciato (al
+// controllo, o a bozza pronta); se è diverso da quello del SAL emesso è una voce
+// di «Da guardare» in più.
 export function bloccoInvio(sezione, x, {
   apri = false, ridisegna = () => {}, copia = null, passo4 = false, motivo = '', nonLetto = '', numeroConteggio = null,
 } = {}) {

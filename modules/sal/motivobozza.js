@@ -88,11 +88,13 @@ export function leggiDaGuardare(motivoStato) {
 export const haDaGuardare = l => l.correzioni || l.voci.length > 0 || Boolean(l.altro);
 
 // La voce che aggiunge l'app (29/12/2026): il conteggio agganciato e il SAL emesso hanno due numeri, e sono diversi.
-// Se ne manca uno non si dice niente. Va in testa, così è fra le tre a vista; se il giro l'ha già scritta con queste
-// stesse parole non si ripete (con parole diverse l'app non la riconosce).
+// Il numero del conteggio (`NumeroSal`) è il nostro, non quello del fornitore: il giro lo calcola quando controlla il
+// conteggio e il generatore lo riscrive a bozza pronta (area SAL, 29/12/2026). Se è diverso, di solito nel frattempo è
+// uscito un altro SAL. Se ne manca uno non si dice niente. Va in testa, così è fra le tre a vista; se il giro l'ha già
+// scritta con queste stesse parole non si ripete (con parole diverse l'app non la riconosce).
 export function conNumeroDiverso(letto, delConteggio, delEmesso) {
   if (!Number.isFinite(delConteggio) || !Number.isFinite(delEmesso) || delConteggio === delEmesso) return letto;
-  const voce = `il conteggio dice SAL n. ${delConteggio}, questo è il SAL n. ${delEmesso}`;
+  const voce = `al controllo era il SAL n. ${delConteggio}, adesso è il SAL n. ${delEmesso}`;
   if (letto.voci.some(v => v.toLowerCase() === voce.toLowerCase())) return letto;
   return { ...letto, voci: [voce, ...letto.voci] };
 }
