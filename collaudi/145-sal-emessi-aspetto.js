@@ -15,7 +15,7 @@
 //   4  filtri alti 32 col solo mouse e 56 dove si tocca lo schermo;
 //   5  telefono e altre viste come prima; nessun errore in console.
 // Con SCHERMATE=<cartella> salva le tavole (FASE=Prima sul codice di prima: solo 1536 chiaro; poi Dopo: 1536 chiaro e
-// scuro, 1920 chiaro). Con MISURE=<file> scrive le misure delle altre viste, da confrontare fra due copie.
+// scuro, 1920 e 1366 chiaro). Con MISURE=<file> scrive le misure delle altre viste, da confrontare fra due copie.
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
