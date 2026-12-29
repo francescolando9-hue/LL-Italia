@@ -1314,8 +1314,8 @@ async function ridisegna() {
             ${ripreso}
             ${avanzamento}
             ${messaggioErrore}
+            ${riprova || rimanda ? `<div class="foto-azioni">${riprova}${rimanda}</div>` : ''}
           </div>
-          ${riprova || rimanda ? `<div class="foto-azioni">${riprova}${rimanda}</div>` : ''}
         </li>
       `;
     }).join('');

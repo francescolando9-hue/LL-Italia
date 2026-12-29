@@ -268,7 +268,6 @@ module.exports = {
       registro.controlla(`${m}: resta tutto in coda`, stati.length >= 1 && stati.every(x => x === 'in_coda'), stati.join());
     }
     registro.controlla('e niente è partito', arrivati(primaDiNove).length === 0, `${arrivati(primaDiNove).length}`);
-    for (const t of Object.values(ferma)) await libera(t);
 
     // --- 4 ----------------------------------------------------------------------------------------------------
     for (const m of ['foto', 'bolle']) {
@@ -294,6 +293,10 @@ module.exports = {
     }
 
     registro.titolo('9 · Liberato lo spazio, ciò che era in coda parte');
+    // Si liberano solo adesso: liberati prima ripartono da soli, senza che nessuno tocchi niente, e i loro invii finiscono
+    // nel conto del punto 4 (misurato il 29/12/2026: sei arrivi in più, tutti di questi tre telefoni).
+    for (const t of Object.values(ferma)) await libera(t);
+    await dorme(32000);
     const daNove = flow.stato.ricevuti.length;
     for (const t of Object.values(ferma)) await t.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
     for (let i = 0; i < 40; i += 1) {

@@ -61,10 +61,23 @@ module.exports = {
       const sotto = li.querySelector('.coda-sotto');
       const testo = document.createRange();
       testo.selectNodeContents(nome);
-      const righe = new Set([...testo.getClientRects()].map(r => Math.round(r.top / 6))).size;
+      // Una riga nuova comincia sotto la metà di quella prima: «pag. 1/3» è scritto più piccolo e sta qualche pixel più in
+      // basso del nome sulla stessa riga, quindi contare i bordi alti diversi dava tre righe dove se ne vedono due.
+      const righe = [...testo.getClientRects()].filter(r => r.width > 0).sort((a, b) => a.top - b.top)
+        .reduce((x, r) => (r.top > x.meta ? { n: x.n + 1, meta: r.top + r.height / 2 } : x), { n: 0, meta: -Infinity }).n;
       const n = nome.getBoundingClientRect();
       const s = stato.getBoundingClientRect();
+      // Il testo vero (non la scatola) che finisce sotto un pulsante della riga.
+      const coperti = [...li.querySelectorAll('button')].some(b => {
+        const q = b.getBoundingClientRect();
+        return [...li.querySelectorAll('.coda-cantiere, .badge, .coda-sotto, .errore-msg')].some(x => {
+          const parole = document.createRange();
+          parole.selectNodeContents(x);
+          return [...parole.getClientRects()].some(p => p.width > 0 && p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1);
+        });
+      });
       return {
+        coperti,
         nome: nome.textContent.trim(), stato: stato.textContent.trim(), segno: getComputedStyle(stato, '::before').content,
         sinistra: Math.round(s.left - n.left), scarto: Math.round(s.top - n.bottom), primaDellOra: s.bottom <= sotto.getBoundingClientRect().top + 1,
         intero: nome.scrollHeight <= nome.clientHeight + 1 && nome.scrollWidth <= nome.clientWidth + 1, righe, statoIntero: stato.scrollWidth <= stato.clientWidth + 1 && s.right <= li.getBoundingClientRect().right + 1,
@@ -95,7 +108,7 @@ module.exports = {
           const tagliati = viste.filter(r => !r.intero || r.righe > 2);
           registro.controlla(`${larghezza}, ${stato}: il cantiere intero, al più su due righe`, viste.length > 0 && tagliati.length === 0, tagliati.map(r => `${r.nome} (${r.righe})`).join(' · '));
           if (stato === 'inviata' || stato === 'errore') {
-            registro.controlla(`${larghezza}, ${stato}: resta il suo pulsante`, viste.length > 0 && viste.every(r => r.pulsanti.join() === (stato === 'inviata' ? 'Correggi' : 'Riprova')), JSON.stringify(viste[0] && viste[0].pulsanti));
+            registro.controlla(`${larghezza}, ${stato}: resta il suo pulsante, e non copre niente`, viste.length > 0 && viste.every(r => !r.coperti && r.pulsanti.join() === (stato === 'inviata' ? 'Correggi' : 'Riprova')), JSON.stringify(viste[0] && viste[0].pulsanti));
           }
         }
         registro.controlla(`${larghezza}: niente scorre di lato`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -103,8 +116,9 @@ module.exports = {
       await pagina.setViewportSize({ width: 360, height: 800 });
       await metti(modulo, [{ stato: 'in_coda', cantiere: 'MNG' }, { stato: 'invio', cantiere: 'MNG' }]);
       await aiuto.attendi(pagina, () => document.querySelectorAll('#lista-coda > li').length === 2, 'due righe', 5000).catch(() => false);
+      // Un pixel di tolleranza sull'altezza: l'ultima riga dell'elenco non ha il filo sotto (89 e 88).
       const due = await leggi();
-      registro.controlla('fra «Si invia appena c’è rete» e «Invio in corso» la riga non cambia forma', due.length === 2 && due[0].alta === due[1].alta && due[0].righe === due[1].righe && due[0].stato !== due[1].stato, JSON.stringify(due.map(r => [r.stato, r.alta, r.righe])));
+      registro.controlla('fra «Si invia appena c’è rete» e «Invio in corso» la riga non cambia forma', due.length === 2 && Math.abs(due[0].alta - due[1].alta) <= 1 && due[0].righe === due[1].righe && due[0].stato !== due[1].stato, JSON.stringify(due.map(r => [r.stato, r.alta, r.righe])));
       if (modulo === 'bolle' && process.env.SCHERMATE) {
         fs.mkdirSync(process.env.SCHERMATE, { recursive: true });
         await metti(modulo, [{ stato: 'in_coda', cantiere: 'MNG' }, { stato: 'in_coda', cantiere: 'SNU' }, { stato: 'invio', cantiere: 'MAR' }, { stato: 'errore', cantiere: 'SNZ2.1' }, { stato: 'inviata', cantiere: 'BRU', pagine: 2 }]);

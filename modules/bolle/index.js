@@ -732,8 +732,8 @@ async function ridisegna() {
             ${giaCorretta}
             ${ripreso}
             ${messaggioErrore}
+            ${riprova || rimanda ? `<div class="bolle-azioni">${riprova}${rimanda}</div>` : ''}
           </div>
-          ${riprova || rimanda ? `<div class="bolle-azioni">${riprova}${rimanda}</div>` : ''}
         </li>
       `;
     }).join('');

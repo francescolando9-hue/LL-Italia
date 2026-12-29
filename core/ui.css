@@ -1164,6 +1164,16 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .scheda-oggi .badge-errore { color: var(--app-distruttivo); font-weight: 600; }
 .scheda-oggi .badge-errore::before { content: '!'; }
 .scheda-oggi .bolle-azioni .btn, .scheda-oggi .foto-azioni .btn { min-height: 56px; }
+/* Il nome del cantiere ha tutta la larghezza della riga, così sta intero su due righe anche a 360; «Correggi» e
+   «Riprova» stanno sotto il nome, a destra di stato e ora. Da PC c'è posto: il pulsante resta a fianco di tutto. */
+.scheda-oggi .bolle-dettagli, .scheda-oggi .foto-dettagli { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.scheda-oggi .bolle-dettagli > .riga, .scheda-oggi .foto-dettagli > .riga { display: contents; }
+.scheda-oggi .bolle-dettagli > *, .scheda-oggi .foto-dettagli > *,
+.scheda-oggi .bolle-dettagli > .riga > *, .scheda-oggi .foto-dettagli > .riga > * { grid-column: 1; min-width: 0; }
+.scheda-oggi .bolle-dettagli > .riga > .coda-cantiere, .scheda-oggi .foto-dettagli > .riga > .coda-cantiere { grid-column: 1 / -1; }
+.scheda-oggi .bolle-dettagli > .bolle-azioni, .scheda-oggi .foto-dettagli > .foto-azioni {
+  grid-column: 2; grid-row: 2 / span 12; align-self: start; margin: 4px 0 0 12px;
+}
 /* Il motivo dell'errore si legge intero, nei due moduli (collaudo da telefono,
    09/12: in Bolle era troncato, in Foto senza stile). */
 #sezione-coda.scheda-oggi .errore-msg {
@@ -1176,6 +1186,8 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
   max-width: 120px; white-space: normal; text-align: center; line-height: 1.2;
 }
 @media (min-width: 1024px) {
+  .scheda-oggi .bolle-dettagli > .riga > .coda-cantiere, .scheda-oggi .foto-dettagli > .riga > .coda-cantiere { grid-column: 1; }
+  .scheda-oggi .bolle-dettagli > .bolle-azioni, .scheda-oggi .foto-dettagli > .foto-azioni { grid-row: 1 / span 12; margin-top: 0; }
   .oggi-righe { margin: 8px -20px 0; }
   .riga-vai { padding: 0 20px; }
   .oggi-righe > .tenue { margin: 0 20px 12px; }
