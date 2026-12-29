@@ -19,7 +19,8 @@
 //   7  «Per fornitore»: Alfa 1 materiale; Epsilon resta, senza materiali e con la sua bolla che si
 //      apre; Delta: n. 77 «senza foto»;
 //   8  carichi dalla lista (niente Natura): 8 righe, come prima;
-//   9  a 390 e a 360: niente di lato, comandi di almeno 44 × 44; nessun errore in console.
+//   9  a 390 e a 360: niente di lato, comandi di almeno 44 × 44; la frase che va a capo (n. 88)
+//      ha sopra e sotto lo stesso spazio di quella su una riga (n. 77); nessun errore in console.
 const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
 
 module.exports = {
@@ -151,6 +152,19 @@ module.exports = {
         tagliati: [...document.querySelectorAll('.mg-num-bolla, .mg-num-bolla > *')].filter(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length,
       }));
       registro.controlla(`${larghezza}: niente di lato né tagliato, 4 collegamenti, nessun comando sotto 44`, !m.largo && m.vie === 4 && m.piccoli.length === 0 && m.tagliati === 0, JSON.stringify(m));
+      const spazi = await t.pagina.evaluate(() => [6, 7].map(id => {
+        const riga = document.querySelector(`[data-carico="${id}"]`);
+        const numero = riga && riga.querySelector('[data-num-bolla]');
+        if (!numero) return null;
+        const testo = document.createRange();
+        testo.selectNodeContents(numero.querySelector('span'));
+        const r = testo.getBoundingClientRect();
+        return { righe: new Set([...testo.getClientRects()].map(x => Math.round(x.top))).size,
+          sopra: Math.round((r.top - numero.previousElementSibling.getBoundingClientRect().bottom) * 10) / 10, sotto: Math.round((riga.getBoundingClientRect().bottom - r.bottom) * 10) / 10 };
+      }));
+      const [una, due] = spazi;
+      registro.controlla(`${larghezza}: la frase su due righe ha lo stesso spazio di quella su una`,
+        Boolean(una && due) && una.righe === 1 && due.righe === 2 && Math.abs(una.sopra - due.sopra) <= 1 && Math.abs(una.sotto - due.sotto) <= 1, JSON.stringify(spazi));
     }
 
     registro.titolo('Console');

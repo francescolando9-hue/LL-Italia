@@ -153,9 +153,11 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-scritta { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: var(--app-testo-2); }
 
 /* Il numero della bolla in «Arrivato»: un collegamento alto 44 per foto. L'altezza di una
-   riga è la stessa prima e dopo la lettura delle bolle (più foto possono andare a capo); i margini negativi la
-   prendono dallo spazio della riga. */
+   riga è la stessa prima e dopo la lettura delle bolle, se niente va a capo; i margini negativi la
+   prendono dallo spazio della riga. Il testo senza collegamento ha 11 sopra e sotto: su una riga
+   fa 44, su due tiene lo stesso spazio. */
 .mg-num-bolla { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 44px; margin: -4px 0 -8px; font-size: 15px; color: var(--app-testo-2); }
+.mg-num-bolla > span { padding: 11px 0; }
 .mg-num-bolla a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; }
 .mg-num-bolla a:hover { text-decoration: underline; }
 td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
