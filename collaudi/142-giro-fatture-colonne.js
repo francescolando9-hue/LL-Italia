@@ -1,4 +1,4 @@
-// Collaudo 140 — Giro fatture da PC: le colonne che danno spazio alla fattura (Designer, 28/12/2026, punto 1).
+// Collaudo 142 — Giro fatture da PC: le colonne che danno spazio alla fattura (Designer, 28/12/2026, punto 1).
 // Sotto i 1.700 px l'elenco parte a striscia anche sulla fattura scelta al caricamento; la striscia si tocca e l'elenco
 // torna, con «Autorizza», e aperto a mano resta aperto finché non si tocca una fattura. Sotto i 1.328 px la scheda sta
 // fra 320 e 340 px e il resto va alla fattura. Dai 1.700 in su non cambia niente.
