@@ -69,13 +69,17 @@ export function fotoDelleBolle({ carichi = [], bolle = [] }) {
   };
 }
 
-// Perché un numero di bolla non si apre: una frase per caso. I testi vanno al Designer.
+// Perché un numero di bolla non si apre: una frase per caso (testi del Designer, 29/12/2026).
 export const FRASI_SENZA_COLLEGAMENTO = {
   senzaFoto: 'senza foto',
-  nonTrovata: 'foto non trovata fra le bolle del cantiere',
+  nonTrovata: 'foto non trovata',
   // L'elenco delle bolle è più lungo di quanto si legge: la foto può esserci.
-  nonLetta: 'foto non fra le bolle più recenti',
+  nonLetta: 'foto non trovata fra le più recenti',
+  // Se ne aprono alcune e ne mancano altre, col numero vero.
+  altre: (n, troncate) => `${n === 1 ? 'un\'altra foto non trovata' : `altre ${n} foto non trovate`}${troncate ? ' fra le più recenti' : ''}`,
 };
+// «n. 100»: fra «n.» e il numero lo spazio non va a capo.
+export const numeroDi = n => `n.\u00a0${n}`;
 
 // Il lunedì della settimana di un giorno «AAAA-MM-GG» ('' se non è un giorno).
 export function lunediDi(giorno) {
@@ -312,7 +316,7 @@ function bolle(b, commessa, troncate) {
   if (b.bolle.length === 0) return '';
   return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>
     <div class="mg-righe">${b.bolle.map(x => {
-      const titolo = `${x.numero ? `Bolla n. ${e(x.numero)}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
+      const titolo = `${x.numero ? `Bolla ${e(numeroDi(x.numero))}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
       if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">${e(perche(x))}</span></span></div>`;
       return `<a class="mg-riga mg-pf-bolla" href="#/magazzino/${encodeURIComponent(commessa)}/bolle?bolla=${x.bolla.id}" data-bolla="${x.bolla.id}">
         <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;

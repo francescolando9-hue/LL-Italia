@@ -28,7 +28,7 @@ import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, SENZA_SETTIMANA,
-  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO,
+  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi,
 } from './fornitori.js';
 
 const ROTTA = '#/magazzino';
@@ -745,17 +745,17 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
   const numeroBolla = c => {
     const chiave = Boolean(c.idClient);
     if (!c.bolla && !chiave) return pc ? '—' : '';
-    const scritto = `${pc ? '' : 'bolla '}${c.bolla ? `n. ${c.bolla}` : 'senza numero'}`;
-    const conFrase = frase => `<span>${e(`${scritto} · ${frase}`)}</span>`;
+    const scritto = `${pc ? '' : 'bolla '}${c.bolla ? numeroDi(c.bolla) : 'senza numero'}`;
+    // La frase non si spezza: se non sta sulla riga va a capo intera, dopo «·».
+    const conFrase = frase => `<span>${e(scritto)} · <span class="mg-num-frase">${e(frase)}</span></span>`;
     if (senzaFoto(c)) return conFrase(FRASI_SENZA_COLLEGAMENTO.senzaFoto);
     if (!chiave || !fotoDi) return `<span>${e(scritto)}</span>`;
     const { foto, mancanti } = fotoDi(c);
-    const perche = troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata;
-    if (foto.length === 0) return conFrase(perche);
+    if (foto.length === 0) return conFrase(troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
     return foto.map((b, i) => {
       const testo = i > 0 ? `foto ${i + 1}` : `${scritto}${foto.length > 1 ? ' · foto 1' : ''}`;
       return `<a href="${bollaHref(commessa, b)}" data-apre-bolla="${b.id}" aria-label="Apri la bolla: ${e(i > 0 ? `${scritto}, ${testo}` : testo)}">${e(testo)} ›</a>`;
-    }).join('') + (mancanti ? `<span>un'altra ${e(perche)}</span>` : '');
+    }).join('') + (mancanti ? `<span>${e(FRASI_SENZA_COLLEGAMENTO.altre(mancanti, troncate))}</span>` : '');
   };
   const postoNumero = c => {
     const dentro = numeroBolla(c);

@@ -155,11 +155,17 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 /* Il numero della bolla in «Arrivato»: un collegamento alto 44 per foto. L'altezza di una
    riga è la stessa prima e dopo la lettura delle bolle, se niente va a capo; i margini negativi la
    prendono dallo spazio della riga. Il testo senza collegamento ha 11 sopra e sotto: su una riga
-   fa 44, su due tiene lo stesso spazio. */
+   fa 44, su due tiene lo stesso spazio. Al tocco il collegamento è alto 56 (core/ui.css): il posto
+   è di 56 anche prima, e i margini riprendono la differenza. */
 .mg-num-bolla { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 44px; margin: -4px 0 -8px; font-size: 15px; color: var(--app-testo-2); }
 .mg-num-bolla > span { padding: 11px 0; }
+.mg-num-frase { display: inline-block; }
 .mg-num-bolla a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; }
 .mg-num-bolla a:hover { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-num-bolla { min-height: var(--tocco); margin: -10px 0 -12px; }
+  .mg-num-bolla > span { padding: 17px 0; }
+}
 td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
 
 /* C16: stati vuoti neutri */

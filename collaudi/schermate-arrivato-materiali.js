@@ -3,6 +3,7 @@
 //   bolla       dove porta il numero (da PC e al telefono), con tutte le righe
 //   fornitori   «Per fornitore», coi blocchi e le bolle aperti
 //   vuoto       un cantiere con un solo trasporto
+//   avviso      le bolle che non si leggono (solo «Dopo»: prima «Arrivato» non le leggeva)
 // A 1536 e a 390, in chiaro e in scuro. NON è un collaudo. Si usa a mano:
 //   DESTINAZIONE=<cartella> QUANDO=Prima|Dopo node collaudi/schermate-arrivato-materiali.js
 // Per le tavole «Prima» si copia questo file col suo banco in una copia di origin/main.
@@ -31,6 +32,9 @@ async function principale() {
         const p = t.pagina;
         const scatta = async nome => {
           await p.waitForTimeout(400);
+          // Dalla cima: la bolla in evidenza fa scorrere la pagina, e la testata resterebbe a metà.
+          await p.evaluate(() => window.scrollTo(0, 0));
+          await p.waitForTimeout(150);
           const file = `AppArrivato${nome}${QUANDO}${largo}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}${ORA}Claude.png`;
           await p.screenshot({ path: path.join(DESTINAZIONE, file), fullPage: true });
           console.log(file);
@@ -44,6 +48,12 @@ async function principale() {
         await scatta('Fornitori');
         await banco.vai(t, '#/magazzino/SNZ2.2/arrivato', '.mg-vuoto, [data-carico]');
         await scatta('SoloTrasporti');
+        if (QUANDO === 'Dopo') {
+          banco.stato.bolle = 'guaste';
+          await banco.vai(t, '#/magazzino/MNG/arrivato', '#mg-bolle-non-lette');
+          await scatta('BolleNonLette');
+          banco.stato.bolle = '';
+        }
         await t.contesto.close();
       }
     }

@@ -55,7 +55,7 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
       carico(3, 'Tasselli e viti', 'Minuto', 'Beta Edilizia srl', '105', 'foto-beta-1', '2026-12-05', 4, 'scatole'),
       carico(4, 'Taglio su misura', 'Prestazione', 'Beta Edilizia srl', '105', 'foto-beta-2', '2026-12-05', 6, 'tagli'),
       carico(5, 'Tubo multistrato 20 mm', 'Materiale', 'Gamma Idraulica srl', '100', 'foto-gamma', '2026-12-04', 50, 'm'),
-      carico(6, 'Trabattello', 'Nolo', 'Delta Elettroforniture spa', '77', 'SenzaFoto-CHIAVE-77-20261203', '2026-12-03', 1, 'pezzi'),
+      carico(6, 'Trabattello', 'Nolo', 'Delta Elettroforniture spa', '77', 'SenzaFoto-CHIAVE-77-20261203', '2026-12-03', 1, 'pz'),
       carico(7, 'Cavo unipolare 2,5 mm²', null, 'Delta Elettroforniture spa', '88', 'foto-mai-letta', '2026-12-02', 100, 'm'),
       carico(8, 'Pompaggio', 'Prestazione', 'Epsilon Trasporti srl', '300', 'foto-epsilon', '2026-12-03', 2, 'ore'),
       carico(9, 'Trasporto in cantiere', 'Prestazione', 'Epsilon Trasporti srl', '301', 'foto-epsilon-2', '2026-12-03', 1, 'viaggio', { Commessa: 'SNZ2.2' }),
@@ -69,8 +69,8 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
     personeIniziali: [{ nome: NOME, ufficio: '', tipo: 'persona', moduli: ['bolle', 'magazzino'], ruoli: ['firma'] }],
   });
-  // Cosa cambia da un caso all'altro.
-  const stato = { archivio: 'database', bolle: '', apriBolle: null, azioni: [], scaricati: [] };
+  // Cosa cambia da un caso all'altro. `mancanti`: quante altre foto ha la n. 105, che fra le bolle non ci sono.
+  const stato = { archivio: 'database', bolle: '', mancanti: 0, apriBolle: null, azioni: [], scaricati: [] };
   const magazzinoDi = archivio => creaMagazzino({
     identita, token: TOKEN,
     liste: conArchivioCarichi({
@@ -93,6 +93,11 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
       if (stato.bolle === 'guaste') return { stato: 502, corpo: { esito: 'errore_lista', lista: 'bolle' } };
     }
     const r = await magazzini[stato.archivio].gestisci(d, {});
+    if (d && d.azione === 'arrivato' && stato.mancanti && r.corpo.carichi.some(c => c.id === 4)) {
+      const taglio = r.corpo.carichi.find(c => c.id === 4);
+      const altri = Array.from({ length: stato.mancanti }, (_, i) => ({ ...taglio, id: 900 + i, idClient: `foto-beta-persa-${i}` }));
+      return { ...r, corpo: { ...r.corpo, carichi: [...r.corpo.carichi, ...altri] } };
+    }
     // Un elenco tagliato: la bolla più vecchia fra quelle che servono resta fuori.
     if (d && d.azione === 'bolle' && stato.bolle === 'troncate') return { ...r, corpo: { ...r.corpo, troncato: true } };
     return r;

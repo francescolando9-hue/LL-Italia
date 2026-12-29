@@ -5,13 +5,14 @@
 //   1  da PC «Arrivato» di MNG ha 5 righe su 8: Materiale (2), Minuto, Nolo e quella senza Natura;
 //      le tre Prestazione no. Al telefono le stesse 5;
 //   2  l'elenco si vede mentre le bolle si leggono, coi numeri come testo; poi i numeri si aprono
-//      e le righe non si spostano;
+//      e le righe non si spostano, nemmeno al telefono, dove al tocco un collegamento è alto 56;
 //   3  n. 100 di Alfa e n. 100 di Gamma portano a due bolle diverse (501 e 504); n. 105 ha due
 //      collegamenti (502 e 503), la seconda foto ha solo una Prestazione; n. 77 «senza foto»;
-//      n. 88 «foto non trovata fra le bolle del cantiere», senza collegamento; nessun indirizzo
+//      n. 88 «foto non trovata», senza collegamento; nessun indirizzo
 //      di SharePoint; dopo un riordino i collegamenti restano;
-//   4  bolle tagliate: n. 88 «foto non fra le bolle più recenti»; bolle non lette: le 5 righe
-//      restano, nessun collegamento, una frase sola lo dice;
+//   4  bolle tagliate: n. 88 «foto non trovata fra le più recenti», anche in «Per fornitore»; foto
+//      mancanti della n. 105: una «un'altra foto non trovata», due «altre 2 foto non trovate», col
+//      numero vero; bolle non lette: le 5 righe restano, nessun collegamento, una frase sola lo dice;
 //   5  il tocco apre la bolla nella vista «Bolle» del Magazzino, in evidenza e aperta, con TUTTE
 //      le righe, trasporto compreso; «Apri la foto» la mostra nel visore;
 //   6  SNZ2.2, solo un trasporto: la frase dice che ci sono solo trasporti o lavorazioni, e le
@@ -19,8 +20,9 @@
 //   7  «Per fornitore»: Alfa 1 materiale; Epsilon resta, senza materiali e con la sua bolla che si
 //      apre; Delta: n. 77 «senza foto»;
 //   8  carichi dalla lista (niente Natura): 8 righe, come prima;
-//   9  a 390 e a 360: niente di lato, comandi di almeno 44 × 44; la frase che va a capo (n. 88)
-//      ha sopra e sotto lo stesso spazio di quella su una riga (n. 77); nessun errore in console.
+//   9  a 390 e a 360: niente di lato, comandi larghi almeno 44 e alti almeno 56; con l'elenco
+//      tagliato la frase (n. 88) va a capo intera dopo «·» e ha sopra e sotto lo stesso spazio di
+//      quella su una riga (n. 77); nessun errore in console.
 const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
 
 module.exports = {
@@ -61,13 +63,13 @@ module.exports = {
       if (stato.apriBolle) stato.apriBolle();
       await collegati(p);
       const dopoY = await posizioni(p);
-      if (dove === 'PC') registro.controlla('le righe non si spostano quando arrivano i collegamenti', y === dopoY, `${y} → ${dopoY}`);
+      registro.controlla('le righe non si spostano quando arrivano i collegamenti', y === dopoY, `${y} → ${dopoY}`);
 
       registro.titolo(`3 ${dove}: ogni numero porta alla sua bolla`);
       const n = await numeri(p);
       registro.controlla('stesso numero, due fornitori, due bolle', Boolean(n[1] && n[5]) && n[1].vie.join() === via(501) && n[5].vie.join() === via(504), JSON.stringify([n[1], n[5]]));
       registro.controlla('due foto: due collegamenti, «foto 1» e «foto 2»', Boolean(n[3]) && n[3].vie.join() === [via(502), via(503)].join() && /n\. 105 · foto 1 › foto 2 ›$/.test(n[3].testo), JSON.stringify(n[3]));
-      registro.controlla('chiave senza bolla: la frase, nessun collegamento e niente «senza foto»', Boolean(n[7]) && n[7].vie.length === 0 && n[7].testo.endsWith('n. 88 · foto non trovata fra le bolle del cantiere'), JSON.stringify(n[7]));
+      registro.controlla('chiave senza bolla: la frase, nessun collegamento e niente «senza foto»', Boolean(n[7]) && n[7].vie.length === 0 && n[7].testo.endsWith('n. 88 · foto non trovata'), JSON.stringify(n[7]));
       registro.controlla('«senza foto»: nessun collegamento', Boolean(n[6]) && n[6].vie.length === 0 && n[6].testo.endsWith('senza foto'), JSON.stringify(n[6]));
       const html = await p.$eval('#mg-corpo', x => x.innerHTML);
       registro.controlla('nessun indirizzo di SharePoint', html.includes('data-apre-bolla') && !/sharepoint|BolleInArrivo/i.test(html));
@@ -81,7 +83,19 @@ module.exports = {
     await vai(F, ARRIVATO, '[data-carico]');
     await collegati(f);
     const tagliate = await numeri(f);
-    registro.controlla('elenco tagliato: «foto non fra le bolle più recenti»', Boolean(tagliate[7]) && tagliate[7].testo === 'n. 88 · foto non fra le bolle più recenti', JSON.stringify(tagliate[7]));
+    registro.controlla('elenco tagliato: «foto non trovata fra le più recenti»', Boolean(tagliate[7]) && tagliate[7].testo === 'n. 88 · foto non trovata fra le più recenti', JSON.stringify(tagliate[7]));
+    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+    const delta = await f.$$eval('.mg-pf-bolla', x => x.map(b => b.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.includes('n. 88')).join());
+    registro.controlla('e lo stesso in «Per fornitore»', /foto non trovata fra le più recenti$/.test(delta), delta);
+    stato.bolle = '';
+    for (const [quante, attesa] of [[1, 'un\'altra foto non trovata'], [2, 'altre 2 foto non trovate'], [3, 'altre 3 foto non trovate']]) {
+      stato.mancanti = quante;
+      await vai(F, ARRIVATO, '[data-carico]');
+      await collegati(f);
+      const perse = await numeri(f);
+      registro.controlla(`foto mancanti ${quante}: «${attesa}», e le due trovate si aprono`, Boolean(perse[3]) && perse[3].vie.length === 2 && perse[3].testo === `n. 105 · foto 1 › foto 2 › ${attesa}`, JSON.stringify(perse[3]));
+    }
+    stato.mancanti = 0;
     stato.bolle = 'guaste';
     await vai(F, ARRIVATO, '[data-carico]');
     await collegati(f);
@@ -148,10 +162,13 @@ module.exports = {
         largo: document.documentElement.scrollWidth > window.innerWidth + 1,
         vie: document.querySelectorAll('#vista a[data-apre-bolla]').length,
         piccoli: [...document.querySelectorAll('#vista a, #vista button, #vista select')].filter(x => x.offsetParent !== null)
-          .map(x => { const r = x.getBoundingClientRect(); return { n: x.innerText.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(r => r.w < 44 || r.h < 44),
+          .map(x => { const r = x.getBoundingClientRect(); return { n: x.innerText.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(r => r.w < 44 || r.h < 56),
         tagliati: [...document.querySelectorAll('.mg-num-bolla, .mg-num-bolla > *')].filter(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length,
       }));
-      registro.controlla(`${larghezza}: niente di lato né tagliato, 4 collegamenti, nessun comando sotto 44`, !m.largo && m.vie === 4 && m.piccoli.length === 0 && m.tagliati === 0, JSON.stringify(m));
+      registro.controlla(`${larghezza}: niente di lato né tagliato, 4 collegamenti, nessun comando sotto 44 × 56`, !m.largo && m.vie === 4 && m.piccoli.length === 0 && m.tagliati === 0, JSON.stringify(m));
+      stato.bolle = 'troncate';
+      await vai(t, ARRIVATO, '[data-carico]');
+      await collegati(t.pagina);
       const spazi = await t.pagina.evaluate(() => [6, 7].map(id => {
         const riga = document.querySelector(`[data-carico="${id}"]`);
         const numero = riga && riga.querySelector('[data-num-bolla]');
@@ -159,13 +176,17 @@ module.exports = {
         const testo = document.createRange();
         testo.selectNodeContents(numero.querySelector('span'));
         const r = testo.getBoundingClientRect();
-        return { righe: new Set([...testo.getClientRects()].map(x => Math.round(x.top))).size,
+        const righe = [...testo.getClientRects()].filter(x => x.width > 1);
+        const frase = numero.querySelector('.mg-num-frase');
+        return { righe: new Set(righe.map(x => Math.round(x.top))).size, intera: Boolean(frase) && frase.getClientRects().length === 1 && frase.getBoundingClientRect().height < 30,
           sopra: Math.round((r.top - numero.previousElementSibling.getBoundingClientRect().bottom) * 10) / 10, sotto: Math.round((riga.getBoundingClientRect().bottom - r.bottom) * 10) / 10 };
       }));
       const [una, due] = spazi;
       registro.controlla(`${larghezza}: la frase su due righe ha lo stesso spazio di quella su una`,
-        Boolean(una && due) && una.righe === 1 && due.righe === 2 && Math.abs(una.sopra - due.sopra) <= 1 && Math.abs(una.sotto - due.sotto) <= 1, JSON.stringify(spazi));
+        Boolean(una && due) && una.righe === 1 && due.righe === 2 && due.intera && Math.abs(una.sopra - due.sopra) <= 1 && Math.abs(una.sotto - due.sotto) <= 1, JSON.stringify(spazi));
     }
+
+    stato.bolle = '';
 
     registro.titolo('Console');
     // Il 502 delle bolle è voluto (caso 4): il browser lo scrive da sé.
