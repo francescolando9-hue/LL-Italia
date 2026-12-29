@@ -1,0 +1,161 @@
+// Collaudo 157 — «Arrivato» senza prestazioni, e dal numero si apre la bolla.
+// Fonte: due richieste di Francesco del 29/12/2026. Banco e dati inventati: banco-arrivato.js.
+//
+// PREVISIONE, scritta prima di girarlo (sul codice di cfde6fc falliscono i casi 1–8):
+//   1  da PC «Arrivato» di MNG ha 5 righe su 8: Materiale (2), Minuto, Nolo e quella senza Natura;
+//      le tre Prestazione no. Al telefono le stesse 5;
+//   2  l'elenco si vede mentre le bolle si leggono, coi numeri come testo; poi i numeri si aprono
+//      e le righe non si spostano;
+//   3  n. 100 di Alfa e n. 100 di Gamma portano a due bolle diverse (501 e 504); n. 105 ha due
+//      collegamenti (502 e 503), la seconda foto ha solo una Prestazione; n. 77 «senza foto»;
+//      n. 88 «foto non trovata fra le bolle del cantiere», senza collegamento; nessun indirizzo
+//      di SharePoint; dopo un riordino i collegamenti restano;
+//   4  bolle tagliate: n. 88 «foto non fra le bolle più recenti»; bolle non lette: le 5 righe
+//      restano, nessun collegamento, una frase sola lo dice;
+//   5  il tocco apre la bolla nella vista «Bolle» del Magazzino, in evidenza e aperta, con TUTTE
+//      le righe, trasporto compreso; «Apri la foto» la mostra nel visore;
+//   6  SNZ2.2, solo un trasporto: la frase dice che ci sono solo trasporti o lavorazioni, e le
+//      bolle non si leggono;
+//   7  «Per fornitore»: Alfa 1 materiale; Epsilon resta, senza materiali e con la sua bolla che si
+//      apre; Delta: n. 77 «senza foto»;
+//   8  carichi dalla lista (niente Natura): 8 righe, come prima;
+//   9  a 390 e a 360: niente di lato, comandi di almeno 44 × 44; nessun errore in console.
+const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
+
+module.exports = {
+  nome: '«Arrivato» senza prestazioni, e dal numero si apre la bolla',
+
+  async esegui({ browser, app, flow, registro, aiuto }) {
+    const banco = await creaBanco({ browser, indirizzo: app.indirizzo, flow, aiuto });
+    const { stato, vai } = banco;
+    const ARRIVATO = '#/magazzino/MNG/arrivato';
+    const collegati = p => p.waitForSelector('a[data-apre-bolla], #mg-bolle-non-lette', { timeout: 8000 }).catch(() => {});
+    const articoli = p => p.$$eval('[data-carico]', x => x.map(r => (r.querySelector('td b, .mg-tit') || r).textContent.trim()));
+    const numeri = p => p.$$eval('[data-carico]', x => Object.fromEntries(x.map(r => {
+      const n = r.querySelector('[data-num-bolla]');
+      return [r.dataset.carico, n ? { testo: n.innerText.replace(/\s+/g, ' ').trim(), vie: [...n.querySelectorAll('a')].map(a => a.getAttribute('href')) } : null];
+    })));
+    const posizioni = p => p.$$eval('[data-carico]', x => x.map(r => Math.round(r.getBoundingClientRect().top)).join(','));
+    const via = id => `#/magazzino/MNG/bolle?bolla=${id}`;
+    const VISIBILI = ['Blocchi cellulari 30 cm', 'Tasselli e viti', 'Tubo multistrato 20 mm', 'Trabattello', 'Cavo unipolare 2,5 mm²'];
+
+    const F = await banco.dispositivo('F', PC);
+    const L = await banco.dispositivo('L', TELEFONO);
+    const T = await banco.dispositivo('T', STRETTO);
+    const f = F.pagina;
+    const l = L.pagina;
+
+    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+      const p = t.pagina;
+      registro.titolo(`1 e 2 ${dove}: solo i materiali, subito; poi i numeri si aprono`);
+      stato.bolle = 'ferme';
+      await vai(t, ARRIVATO, '[data-carico]');
+      const visti = await articoli(p);
+      registro.controlla('5 righe su 8, senza trasporto, taglio e pompaggio', visti.join('|') === VISIBILI.join('|'), visti.join('|'));
+      const prima = await numeri(p);
+      const y = await posizioni(p);
+      registro.controlla('mentre le bolle si leggono i numeri sono testo', Boolean(prima[1]) && Object.values(prima).every(n => n && n.vie.length === 0) && /n\. 100$/.test(prima[1].testo), JSON.stringify(prima[1]));
+      registro.controlla('«senza foto» si sa già dalla chiave', Boolean(prima[6]) && prima[6].testo.endsWith('n. 77 · senza foto'), JSON.stringify(prima[6]));
+      stato.bolle = '';
+      if (stato.apriBolle) stato.apriBolle();
+      await collegati(p);
+      const dopoY = await posizioni(p);
+      if (dove === 'PC') registro.controlla('le righe non si spostano quando arrivano i collegamenti', y === dopoY, `${y} → ${dopoY}`);
+
+      registro.titolo(`3 ${dove}: ogni numero porta alla sua bolla`);
+      const n = await numeri(p);
+      registro.controlla('stesso numero, due fornitori, due bolle', Boolean(n[1] && n[5]) && n[1].vie.join() === via(501) && n[5].vie.join() === via(504), JSON.stringify([n[1], n[5]]));
+      registro.controlla('due foto: due collegamenti, «foto 1» e «foto 2»', Boolean(n[3]) && n[3].vie.join() === [via(502), via(503)].join() && /n\. 105 · foto 1 › foto 2 ›$/.test(n[3].testo), JSON.stringify(n[3]));
+      registro.controlla('chiave senza bolla: la frase, nessun collegamento e niente «senza foto»', Boolean(n[7]) && n[7].vie.length === 0 && n[7].testo.endsWith('n. 88 · foto non trovata fra le bolle del cantiere'), JSON.stringify(n[7]));
+      registro.controlla('«senza foto»: nessun collegamento', Boolean(n[6]) && n[6].vie.length === 0 && n[6].testo.endsWith('senza foto'), JSON.stringify(n[6]));
+      const html = await p.$eval('#mg-corpo', x => x.innerHTML);
+      registro.controlla('nessun indirizzo di SharePoint', html.includes('data-apre-bolla') && !/sharepoint|BolleInArrivo/i.test(html));
+    }
+    await f.click('.mg-ordina[data-chiave="articolo"]').catch(() => {});
+    const riordinati = await numeri(f);
+    registro.controlla('dopo un riordino i collegamenti restano', (await f.$$('a[data-apre-bolla]')).length === 4 && riordinati[3].vie.length === 2);
+
+    registro.titolo('4 Bolle tagliate, bolle non lette');
+    stato.bolle = 'troncate';
+    await vai(F, ARRIVATO, '[data-carico]');
+    await collegati(f);
+    const tagliate = await numeri(f);
+    registro.controlla('elenco tagliato: «foto non fra le bolle più recenti»', Boolean(tagliate[7]) && tagliate[7].testo === 'n. 88 · foto non fra le bolle più recenti', JSON.stringify(tagliate[7]));
+    stato.bolle = 'guaste';
+    await vai(F, ARRIVATO, '[data-carico]');
+    await collegati(f);
+    const guaste = await numeri(f);
+    const frase = await f.$eval('#mg-bolle-non-lette', x => x.innerText.trim()).catch(() => '');
+    registro.controlla('bolle non lette: 5 righe, nessun collegamento, nessuna frase di troppo sulle righe',
+      Object.keys(guaste).length === 5 && Object.values(guaste).every(n => n && n.vie.length === 0) && guaste[7].testo === 'n. 88' && guaste[1].testo === 'n. 100', JSON.stringify(guaste));
+    registro.controlla('e una frase sola lo dice', frase === 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.', frase);
+    stato.bolle = '';
+
+    registro.titolo('5 Dal numero alla bolla, con tutte le righe e la foto');
+    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+      const p = t.pagina;
+      await vai(t, ARRIVATO, '[data-carico]');
+      await collegati(p);
+      const cliccato = await p.click('[data-carico="1"] a[data-apre-bolla]', { timeout: 3000 }).then(() => true, () => false);
+      await p.waitForFunction(() => /Trasporto in cantiere/.test((document.querySelector('.mg-bolla-dentro') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => {});
+      const b = await p.evaluate(() => ({
+        hash: location.hash, evidenza: [...document.querySelectorAll('.mg-evidenza')].map(x => x.dataset.bolla).join(), dentro: (document.querySelector('.mg-bolla-dentro') || {}).innerText || '',
+      }));
+      registro.controlla(`${dove}: la bolla 501 è aperta e in evidenza`, cliccato && b.hash === via(501) && b.evidenza === '501', JSON.stringify(b).slice(0, 200));
+      registro.controlla(`${dove}: nel dettaglio anche il trasporto`, /Blocchi cellulari/.test(b.dentro) && /Trasporto in cantiere/.test(b.dentro), b.dentro.replace(/\s+/g, ' '));
+      stato.scaricati.length = 0;
+      await p.click('.mg-foto-bolla', { timeout: 3000 }).catch(() => {});
+      await p.waitForFunction(() => { const i = document.querySelector('#segn-intera img.segn-intera-foto'); return i && i.naturalWidth > 0; }, null, { timeout: 8000 }).catch(() => {});
+      registro.controlla(`${dove}: la foto è quella della bolla`, stato.scaricati.join() === '/sites/prova/BolleInArrivo/foto-alfa.jpg' && Boolean(await p.$('#segn-intera img.segn-intera-foto')), stato.scaricati.join());
+      await p.click('#intera-chiudi').catch(() => {});
+    }
+
+    registro.titolo('6 Un cantiere con soli trasporti');
+    await vai(F, '#/home', '#barra-moduli');
+    stato.azioni.length = 0;
+    await vai(F, '#/magazzino/SNZ2.2/arrivato', '.mg-vuoto, [data-carico]');
+    const vuoto = await f.$eval('.mg-vuoto-frase', x => x.innerText.trim()).catch(() => '');
+    registro.controlla('la frase è vera', vuoto === 'Nessun materiale arrivato in questo cantiere: finora solo trasporti o lavorazioni.', vuoto);
+    registro.controlla('e le bolle non si leggono', stato.azioni.includes('arrivato') && !stato.azioni.includes('bolle') && vuoto !== '', stato.azioni.join());
+
+    registro.titolo('7 «Per fornitore»');
+    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+    const blocchi = await f.$$eval('.mg-pf-blocco', x => Object.fromEntries(x.map(b => [b.dataset.fornitore.split(' ')[0], {
+      testa: b.querySelector('summary .mg-sec').textContent.trim(), materiali: b.querySelectorAll('[data-materiale]').length,
+      vie: [...b.querySelectorAll('a.mg-pf-bolla')].map(a => a.getAttribute('href')).join(), bolle: [...b.querySelectorAll('.mg-pf-bolla')].map(a => a.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
+    }])));
+    registro.controlla('Alfa: 1 materiale arrivato', blocchi.Alfa.materiali === 1 && blocchi.Alfa.testa.startsWith('1 materiale arrivato'), JSON.stringify(blocchi.Alfa));
+    registro.controlla('Epsilon: nessun materiale, detto col motivo, e la sua bolla si apre',
+      Boolean(blocchi.Epsilon) && blocchi.Epsilon.materiali === 0 && blocchi.Epsilon.testa === 'Nessun materiale: solo trasporti o lavorazioni' && blocchi.Epsilon.vie === via(505), JSON.stringify(blocchi.Epsilon));
+    registro.controlla('Beta: le due foto della bolla, tutte e due da aprire', blocchi.Beta.vie.split(',').sort().join() === [via(502), via(503)].join(), blocchi.Beta.vie);
+    registro.controlla('Delta: n. 77 «senza foto», n. 88 «non trovata»', blocchi.Delta.vie === '' && /n\. 77 · 03\/12\/2026\s?senza foto/.test(blocchi.Delta.bolle) && /n\. 88 · 02\/12\/2026\s?foto non trovata/.test(blocchi.Delta.bolle), blocchi.Delta.bolle);
+    const somma = Object.values(blocchi).reduce((s, b) => s + b.materiali, 0);
+    registro.controlla('i materiali dei blocchi sono quanti le righe di «Arrivato»: 5', somma === 5, String(somma));
+
+    registro.titolo('8 Dalla lista, senza Natura: come prima');
+    stato.archivio = 'lista';
+    await vai(F, ARRIVATO, '[data-carico]');
+    await collegati(f);
+    registro.controlla('8 righe, coi collegamenti', (await articoli(f)).length === 8 && (await f.$$('a[data-apre-bolla]')).length >= 7);
+    stato.archivio = 'database';
+
+    registro.titolo('9 Telefono: misure');
+    for (const [t, larghezza] of [[L, 390], [T, 360]]) {
+      await vai(t, ARRIVATO, '[data-carico]');
+      await collegati(t.pagina);
+      const m = await t.pagina.evaluate(() => ({
+        largo: document.documentElement.scrollWidth > window.innerWidth + 1,
+        vie: document.querySelectorAll('#vista a[data-apre-bolla]').length,
+        piccoli: [...document.querySelectorAll('#vista a, #vista button, #vista select')].filter(x => x.offsetParent !== null)
+          .map(x => { const r = x.getBoundingClientRect(); return { n: x.innerText.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(r => r.w < 44 || r.h < 44),
+        tagliati: [...document.querySelectorAll('.mg-num-bolla, .mg-num-bolla > *')].filter(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length,
+      }));
+      registro.controlla(`${larghezza}: niente di lato né tagliato, 4 collegamenti, nessun comando sotto 44`, !m.largo && m.vie === 4 && m.piccoli.length === 0 && m.tagliati === 0, JSON.stringify(m));
+    }
+
+    registro.titolo('Console');
+    // Il 502 delle bolle è voluto (caso 4): il browser lo scrive da sé.
+    registro.controllaConsole([F, L, T].flatMap(x => x.errori), ['502']);
+    for (const x of [F, L, T]) await x.contesto.close();
+  },
+};

@@ -132,6 +132,9 @@ export function vistaCarico(r) {
     articolo: testo(r.Title, 200),
     quantita: numero(r.Quantita),
     unita: testo(r.UnitaMisura, 20),
+    // Materiale, Minuto, Nolo o Prestazione; '' se non si sa (la lista non la dà). Le righe
+    // escono tutte: cosa mostrare lo decide l'app, perché nella bolla servono tutte.
+    natura: testo(r.Natura, 20),
     fornitore: testo(r.FornitoreRif && r.FornitoreRif.Title, 120),
     bolla: testo(r.NumeroBolla, 40),
     // La chiave della bolla in `BolleInArrivo` (dalla 0.63.0): '' se manca.
