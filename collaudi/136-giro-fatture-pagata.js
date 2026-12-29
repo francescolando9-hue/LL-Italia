@@ -94,7 +94,7 @@ module.exports = {
         if (!el) return null;
         const token = nome => { const x = document.createElement('i'); x.style.color = `var(${nome})`; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
         const segno = el.querySelector('.gf-spunta');
-        return { parola: getComputedStyle(el).color, spunta: segno ? getComputedStyle(segno).color : '', testo: token('--app-testo'), ok: token('--app-ok') };
+        return { parola: getComputedStyle(el).color, spunta: segno ? getComputedStyle(segno).color : '', testo: token('--app-testo'), testo2: token('--app-testo-2'), ok: token('--app-ok') };
       }, sel);
       const inElenco = await colori(`.gf-riga[data-chiave="${scelte[0].chiave}"] .gf-stato`);
       registro.controlla('in elenco la parola è in app-testo', !!inElenco && inElenco.parola === inElenco.testo && inElenco.testo !== inElenco.ok, JSON.stringify(inElenco));
@@ -105,6 +105,21 @@ module.exports = {
       const inScheda = await colori('.gf-decisa .gf-pagata');
       registro.controlla('nella scheda la parola è in app-testo', !!inScheda && inScheda.parola === inScheda.testo, JSON.stringify(inScheda));
       registro.controlla('nella scheda la spunta resta verde', !!inScheda && inScheda.spunta === inScheda.ok, JSON.stringify(inScheda));
+      // Designer, 29/12/2026 16:12: «Autorizzata» in app-testo, senza segno; il resto della riga di una pagata in app-testo-2.
+      // PREVISIONE sul codice di 3c071c3: ROSSI i tre del colore, VERDE quello del segno.
+      const resto = await colori('.gf-decisa');
+      registro.controlla('nella scheda il resto della riga di una pagata è in app-testo-2', !!resto && resto.parola === resto.testo2, JSON.stringify(resto));
+      const altra = (await righe()).find(x => x.stato.replace(/\s+/g, ' ').trim() === 'Autorizzata dal giro');
+      registro.controlla('c\'è una «Autorizzata dal giro» non pagata', !!altra, String(altra && altra.stato));
+      if (altra) {
+        const aut = await colori(`.gf-riga[data-chiave="${altra.chiave}"] .gf-stato`);
+        registro.controlla('in elenco «Autorizzata dal giro» è in app-testo', !!aut && aut.parola === aut.testo, JSON.stringify(aut));
+        registro.controlla('e non ha la spunta', !!aut && aut.spunta === '', JSON.stringify(aut));
+        await aiuto.riapriElenco(p);
+        await apri(p, altra.chiave, premi);
+        const decisa = await colori('.gf-decisa');
+        registro.controlla('nella scheda «Autorizzata dal giro» è in app-testo', !!decisa && decisa.parola === decisa.testo, JSON.stringify(decisa));
+      }
     });
 
     await prova('C Autorizzata da una persona, pagata', prima => {

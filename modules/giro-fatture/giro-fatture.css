@@ -123,7 +123,8 @@
 .gf-gruppo-testa .btn { width: auto; flex: none; border: 2px solid var(--app-bordo-azione); color: var(--app-bordo-azione); }
 .gf-guarda { color: var(--app-attesa-testo); font-weight: 600; }
 .gf-stato { flex: none; font-weight: 600; }
-.gf-ok { color: var(--app-ok); }
+/* «Autorizzata» in app-testo e senza segno: il verde sta solo sulla spunta di «Pagata» (Designer, 29/12/2026). */
+.gf-ok { color: var(--app-testo); }
 .gf-no { color: var(--app-errore-testo); }
 .gf-rinvio { color: var(--app-attesa-testo); }
 /* «Codificata» aspetta un gesto, l'autorizzazione: testo blu `app-bordo-azione`, mai `app-azione` (n. 79). */
@@ -135,6 +136,7 @@
 .gf-spunta { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: 0 0 auto; color: var(--app-ok); }
 /* La parola in app-testo, verde solo la spunta: in chiaro app-ok sul bianco fa 4,24:1, sotto il minimo di 4,5 (Designer, 29/12/2026). */
 .gf-pagata { color: var(--app-testo); font-weight: 600; }
+.gf-decisa-pagata { color: var(--app-testo-2); }
 .gf-gia-pagata { border-color: var(--app-ok); }
 /* Le etichette della riga («Non registrata», «Già pagata») stanno sulla stessa riga e vanno a capo da sole se non ci stanno (Designer, 23/12/2026). */
 .gf-etichette { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: flex-start; }
