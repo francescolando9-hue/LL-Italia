@@ -52,6 +52,8 @@
 //        copia, 0 domande; con le liste la risposta è quella di sempre.
 //   K. Colori e testi degli esiti: `verde` → Verde, 0 avvisi; `Viola` e vuoto → riga senza colore e
 //      1 avviso nel registro col numero di righe; testi lunghi come le tabelle, non accorciati.
+//      Certificato del SAL con le barre dentro, riga 12 anche ripetuta → `voceSal` col certificato
+//      intero e la riga 12, 0 avvisi.
 //   I. Guasti, tutti visti: rete → `errore_lista`; server non impostato, tabella assente (208) →
 //      `lista_non_trovata`; permesso negato (229) → `lista_accesso_negato`; colonna assente (207) →
 //      `lista_campi_mancanti` col nome nel registro; copia non fatta → `lista_non_trovata`. Gli
@@ -538,6 +540,20 @@ test('K. esiti: un colore in altra forma si vede, i testi non si accorciano', as
   const s = r.corpo.righe[4];
   assert.deepEqual([s.descrizione, s.motivo, s.commessa], [descrizione, motivo, commessa]);
   assert.deepEqual(s.voceSal, { certificato, riga: '5', ripetuta: null });
+});
+
+test('K2. un certificato del SAL con le barre dentro resta intero, anche con la riga ripetuta', async () => {
+  const b = await banco('database', { righe: righeInventate(100) });
+  const chiave = b.sp.stato.righe[10].Chiave;
+  const certificato = 'ForFornitore|SituazioneLavori|02';
+  for (const Occorrenza of [1, 2]) b.db.stato.esiti.push({ Chiave: chiave, Tipo: 'Sal', Certificato: certificato, Riga: '12', Occorrenza, Colore: 'Verde', Motivo: 'ok' });
+  const r = await b.chiama(b.F, 'scheda', { chiave });
+  assert.equal(r.stato, 200);
+  assert.deepEqual(r.corpo.righe.map(x => [x.numeroLinea, x.voceSal]), [
+    [null, { certificato, riga: '12', ripetuta: null }], [null, { certificato, riga: '12', ripetuta: 2 }],
+  ]);
+  assert.deepEqual(r.corpo.righe.map(x => x.chiaveRiga), [`${chiave}|S${certificato}|12`, `${chiave}|S${certificato}|12#2`]);
+  assert.deepEqual(b.registro, []);
 });
 
 test('I. ogni guasto si vede: mai un elenco vuoto, mai la lista al suo posto', async () => {
