@@ -62,7 +62,7 @@ module.exports = {
           if (s.evento) archivio.transazione([daAltri(archivio.stato, s.chiave, { IdEvento: `00000000-0000-4000-8000-0000000136${String(++nEvento).padStart(2, '0')}`, Tipo: 'Autorizzazione', ...s.evento })]);
         }
         await p.reload();
-        await p.waitForSelector('.gf-fattura, .gf-riga', { timeout: 20000 });
+        await p.waitForSelector('.gf-fattura', { timeout: 20000 });
         await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await p.waitForTimeout(400);
@@ -170,7 +170,7 @@ module.exports = {
         return { aut, persona, gia, duplice };
       };
       const ricarica = async p => {
-        await p.reload(); await p.waitForSelector('.gf-riga', { timeout: 20000 });
+        await p.reload(); await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
         await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await p.waitForTimeout(400);

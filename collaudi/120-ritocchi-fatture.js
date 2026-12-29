@@ -105,8 +105,9 @@ module.exports = {
       // ---------------------------------------------------------------- 1 numeri
       registro.titolo('1 I numeri sono un\'equazione');
       const M = await dispositivo('Mario Rossi');
-      await vai(M, '#/giro-fatture', '.gf-riga');
-      await M.pagina.waitForSelector('.gf-fattura', { timeout: 20000 }).catch(() => {});
+      await vai(M, '#/giro-fatture', '.gf-fattura');
+      // Dal 28/12/2026 l'elenco parte a striscia: si riapre per guardarlo.
+      await aiuto.riapriElenco(M.pagina);
       const n = {};
       for (const id of ['fatture', 'da-codificare', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate', 'in-registrazione']) n[id] = await numero(M.pagina, id);
       registro.controlla('Fatture 60 = Da codificare 38 + Da autorizzare 17 + Autorizzate 5 + Non autorizzate 0 + Rinviate 0',
@@ -148,6 +149,7 @@ module.exports = {
       registro.titolo('4 La scheda a 1536');
       await M.pagina.waitForSelector('.gf-fattura', { timeout: 15000 }).catch(() => {});
       const col = {};
+      await aiuto.riapriElenco(M.pagina);
       for (const k of ['elenco', 'scheda', 'pdf']) col[k] = await casella(M.pagina, `[data-colonna="${k}"]`);
       registro.controlla('elenco 296, scheda 560, copia almeno 360', col.elenco && Math.round(col.elenco.w) === 296 && Math.round(col.scheda.w) === 560 && col.pdf.w >= 360, `${Math.round(col.elenco.w)} ${Math.round(col.scheda.w)} ${Math.round(col.pdf.w)}`);
       const testaH = await casella(M.pagina, '.gf-testa-fattura');
@@ -255,7 +257,7 @@ module.exports = {
       // ---------------------------------------------------------------- 7 manca
       registro.titolo('7 «Per confermare manca: …»');
       const A = await dispositivo('Anna Galli');
-      await vai(A, '#/giro-fatture', '.gf-riga');
+      await vai(A, '#/giro-fatture', '.gf-fattura');
       const k106 = stato.coda[6].Chiave; // senza proposta
       await apriFattura(A.pagina, k106);
       const frase = () => testo(A.pagina, '#gf-manca');
@@ -394,8 +396,9 @@ module.exports = {
         }
         await rotta.fulfill({ response: risposta, json: j });
       });
-      await vai(R, '#/giro-fatture', '.gf-riga');
+      await vai(R, '#/giro-fatture', '.gf-fattura');
       await attesa(600);
+      await aiuto.riapriElenco(R.pagina);
       const pill = await R.pagina.$eval('.gf-rif', x => ({ t: x.textContent.trim(), bordo: getComputedStyle(x).borderTopWidth, col: getComputedStyle(x).borderTopColor })).catch(() => null);
       registro.controlla('la riga porta la pillola «Non registrata» col bordo di 2 px', pill && pill.t === 'Non registrata' && pill.bordo === '2px', JSON.stringify(pill));
       await R.pagina.click('.gf-rif').catch(() => {});

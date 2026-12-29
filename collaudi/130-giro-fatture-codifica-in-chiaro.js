@@ -303,6 +303,8 @@ module.exports = {
     registro.titolo('4 Le larghezze con l\'elenco aperto');
     await conPagina(async ({ p }) => {
       const COLONNE = { 1328: '230 508 286', 1341: '243 508 286', 1366: '268 508 286', 1440: '296 508 332' };
+      // Dal 28/12/2026 l'elenco parte a striscia: qui lo si riapre, come chi usa l'app.
+      await aiuto.riapriElenco(p);
       for (const width of [1328, 1341, 1366, 1440, 1519, 1520]) {
         await p.setViewportSize({ width, height: 768 });
         await attesa(300);

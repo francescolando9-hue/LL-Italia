@@ -91,7 +91,7 @@ module.exports = {
       await p.waitForURL(/index\.html/, { timeout: 20000 });
       await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
       await p.goto(`${base}/index.html#/giro-fatture`);
-      await p.waitForSelector('.gf-riga', { timeout: 20000 });
+      await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
       await p.waitForSelector('.gf-fattura', { timeout: 20000 });
       const st = banco.archivioGiro.stato;
       const chiaveDi = numero => st.coda.find(c => c.Numero === numero).Chiave;

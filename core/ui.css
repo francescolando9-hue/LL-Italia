@@ -1292,3 +1292,21 @@ a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
   /* Il menu dentro un riquadro copre il filo del riquadro: si preme su 56 e il riquadro non cresce. */
   :is(.sal-vista, .sal-vista-pagina, .mg-vista) :is(.sal-filtro, .mg-filtro) > select { margin-block: -2px; }
 }
+
+/* --- Il foglio della fattura (core/foglio.js; Designer, 28/12/2026, punti 2-4): bianco nei due temi, è un documento;
+   raggio delle colonne, senza cornice né ombra, largo al massimo 900 e poi centrato. --- */
+.foglio {
+  display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; max-width: 900px; min-width: 0; min-height: 0;
+  margin: 0 auto; border-radius: 14px; overflow: hidden; background: var(--app-bianco);
+}
+.foglio-comandi {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 8px;
+  background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio);
+}
+.foglio-conta { margin: 0 auto 0 4px; font-size: 14px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
+.foglio-comandi .btn { width: auto; height: 32px; min-height: 32px; padding: 0 12px; font-size: 14px; text-decoration: none; }
+@media (pointer: coarse) { .foglio-comandi .btn { height: 56px; min-height: 56px; } }
+.foglio-carta { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--app-bianco); }
+.foglio-pagina + .foglio-pagina { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--app-divisorio); }
+.foglio-pagina > * { display: block; width: 100%; height: auto; }
+.foglio-frase { margin: 0; padding: 16px; color: var(--app-marchio); font-size: 15px; }
