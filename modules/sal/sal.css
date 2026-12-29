@@ -493,7 +493,9 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-vista-pagina .sal-titolo-pagina { clear: both; }
 .sal-df-voce .sal-df-nome { display: inline-flex; align-items: center; min-height: 44px; }
 .sal-briciole a:hover { text-decoration: underline; }
-.sal-pagina { padding-bottom: 96px; }
+/* In fondo la barra fissa non copre niente, anche quando al telefono sta su più righe: la misura la prende core/app.js. */
+.sal-pagina { padding-bottom: max(96px, calc(var(--altezza-barra, 80px) + 16px)); }
+.sal-numero-unito { white-space: nowrap; }
 .sal-pagina-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 20px; align-items: start; }
 .sal-pagina-una { grid-template-columns: minmax(0, 1fr); }
 .sal-pagina-sinistra, .sal-pagina-destra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -773,6 +775,8 @@ details.sal-scheda#sal-documenti[open] > summary::after { content: "▾"; }
    Solo sotto `.sal-emessi-pc`. Sotto le linguette tre misure di testo (28, 16, 14) e un solo peso oltre al 400, sul
    fornitore e sui titoli di gruppo; niente ombre, niente riquadri attorno alla tabella. */
 .vista.sal-emessi-pc { background: var(--app-scheda); }
+/* Fra le linguette e i totali quanto fra un riquadro e l'altro (Designer, 29/12/2026). */
+.sal-emessi-pc .sal-sotto-schede { margin-bottom: 24px; }
 .sal-emessi-totali { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
 .sal-emessi-totale { display: flex; flex-direction: column; align-items: flex-start; padding: 20px 24px; border: 1px solid var(--app-bordo-scheda); border-radius: 14px; color: var(--app-testo); }
 .sal-emessi-cifra { font-size: 28px; line-height: 36px; font-weight: 400; font-variant-numeric: tabular-nums; }

@@ -19,7 +19,7 @@ import {
   TESTI, bottoneApriPdf, bottoneCopia, percorsoIntero,
 } from './registri.js';
 import { daInviare } from './invio.js';
-import { motivoSospeso, MOTIVO_IGNOTO } from './passi.js';
+import { motivoSospeso, MOTIVO_IGNOTO, numeroUnito } from './passi.js';
 import { bozzaFerma } from './motivobozza.js';
 
 const e = scappaHtml;
@@ -163,7 +163,7 @@ export function bloccoDocumenti({
   const apri = pc ? 'section' : 'details';
   const intesta = pc ? 'h2' : 'summary';
   return `<${apri} class="sal-scheda" id="sal-documenti"${pc ? ' aria-labelledby="sal-documenti-titolo"' : ''}>
-    <${intesta} class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${e(titolo)}</${intesta}>
+    <${intesta} class="sal-blocco-titolo sal-pad-testa" id="sal-documenti-titolo">${numeroUnito(e(titolo))}</${intesta}>
     ${doc({
     id: 'pdf', icona: '📄', titolo: TESTI_CENTRO.pdf, percorso: x ? x.pdf : '', data: x && x.emessoIl ? dataIt(x.emessoIl) : '',
     sotto: x ? [TESTI_CENTRO.certificato, numeriCertificato(x, euro)] : [], comeAprire: TESTI_CENTRO.comeAprirePdf,

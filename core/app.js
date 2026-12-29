@@ -185,6 +185,7 @@ alCambioDiSchermo(() => {
 // (es. «Scegli il cantiere») la barra è più alta di 86 px, e uno spazio in fondo
 // alla pagina stimato a occhio lasciava l'ultimo collegamento sotto la barra.
 // Una variabile sola, letta da `.spazio-barra`; la barra la misura il browser.
+// Dal 29/12/2026 misura anche la barra della pagina del SAL, che al telefono sta su due o tre righe.
 {
   const radiceDoc = document.documentElement;
   let barra = null;
@@ -192,7 +193,7 @@ alCambioDiSchermo(() => {
     radiceDoc.style.setProperty('--altezza-barra', `${barra ? Math.ceil(barra.getBoundingClientRect().height) : 0}px`);
   });
   new MutationObserver(() => {
-    const nuova = document.querySelector('.barra-comandi');
+    const nuova = document.querySelector('.barra-comandi, .sal-barra');
     if (nuova === barra) return;
     if (barra) misura.unobserve(barra);
     barra = nuova;
