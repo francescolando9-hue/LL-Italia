@@ -95,7 +95,19 @@ export const FRASI = {
   database_non_configurato: 'Il database delle correzioni non è configurato: avvisa Francesco.',
   scrittura_rifiutata: 'Il database non ha accettato la correzione: avvisa Francesco.',
   dato_non_disponibile: 'Il database delle correzioni non risponde adesso: riprova tra poco.',
+  // Le righe dei SAL sul database: l'impostazione SAL_ARCHIVIO (funzioni/src/archivio-sal.js).
+  archivio_fermo: 'I SAL sono fermi per un aggiornamento: non è stato salvato niente. Riprova più tardi.',
+  archivio_non_valido: 'I SAL non si leggono e non si salvano: avvisa Francesco.',
   inatteso: 'Risposta inattesa dal servizio: riprova tra poco, e se si ripete avvisa Francesco.',
+};
+
+// Gli stessi guasti del database quando toccano le righe dei SAL e non le correzioni: li distingue
+// `lista`, che il guasto di una correzione non porta, o porta come `correzioni`.
+const FRASI_RIGHE = {
+  dato_non_disponibile: () => FRASE_ELENCO_NON_AGGIORNATO,
+  tabella_non_trovata: () => FRASI.lista_non_trovata,
+  database_non_configurato: () => FRASI.chiave_funzione_rifiutata,
+  scrittura_rifiutata: lista => `Il database ha rifiutato la ${lista === 'richieste' ? 'richiesta' : 'scelta'}, che non è stata registrata: avvisa Francesco.`,
 };
 
 // Le liste con le parole di chi le usa, mai col nome della lista.
@@ -141,7 +153,8 @@ export function fraseDi(errore) {
   const elenco = ELENCHI[quale] || 'l\'elenco';
   let motivo = MOTIVI_BOZZA[errore && errore.motivo] || 'mancano delle validazioni';
   if (errore && errore.motivo === 'mancanti' && errore.mancanti) motivo = `${errore.mancanti === 1 ? 'c\'è 1 riga' : `ci sono ${errore.mancanti} righe`} senza validazione`;
-  const testo = FRASI[caso]
+  const righe = ELENCHI[quale] && quale !== 'correzioni' && FRASI_RIGHE[caso];
+  const testo = (righe ? righe(quale) : FRASI[caso])
     .replace('{lista}', NOMI_LISTE[quale] || 'l\'elenco')
     .replace('{Elenco}', maiuscola(elenco))
     .replace('{persona}', (errore && errore.persona) || 'Questa persona')
@@ -157,7 +170,7 @@ export function fraseDi(errore) {
 }
 
 // I casi che chiedono solo di riprovare.
-export const DA_RIPROVARE = ['rete', 'scaduta', 'non_raggiungibile', 'occupato', 'errore_lista', 'nonce_ripetuto'];
+export const DA_RIPROVARE = ['rete', 'scaduta', 'non_raggiungibile', 'occupato', 'errore_lista', 'nonce_ripetuto', 'dato_non_disponibile', 'archivio_fermo'];
 
 function errore(caso, extra = {}) {
   const e = new Error(caso);
