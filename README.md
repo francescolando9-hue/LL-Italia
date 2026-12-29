@@ -794,6 +794,15 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 - **Colore solo per ciò che chiede qualcosa:** «▲ Da inviare», «▲ Manca l'indirizzo», «▲ Manca il PDF», «× Non inviato»; il mandato è testo grigio senza spunta.
 - Le misure le conta `collaudi/145-sal-emessi-aspetto.js`.
 
+### Giro fatture da PC: le tre colonne si regolano a mano (solo app, non ancora in una versione)
+
+Richiesta di Francesco dell'08/12 e del 29/12/2026. Due maniglie, fra elenco e scheda e fra scheda e fattura, lo stesso pezzo dello Stato fatture: `core/larghezze.js`, una copia sola, con gli stili in `core/ui.css`.
+
+- **Si trascina;** doppio clic o Home riportano la misura di partenza, le frecce muovono di 16 px. La misura resta nel browser (`llitalia.larghezze`), niente sul server.
+- **Minimi:** elenco 230, scheda 320, fattura 286. Su una finestra più stretta le misure scelte si stringono a video e tornano quando si allarga; niente esce di lato.
+- **Striscia dell'elenco (56 px, sotto i 1.700):** resta com'è e non ha maniglia; la misura dell'elenco vale quando si riapre.
+- **Senza misure scelte** valgono le fasce del foglio di stile, come prima.
+
 ### Altezza di ciò che si preme: 32 col mouse, 56 dove si tocca (solo app, non ancora in una versione)
 
 Decisione di Francesco del 28/12/2026, per Giro fatture, SAL, Decisioni e Magazzino. La regola è una sola, in fondo a `core/ui.css`, e la conta `collaudi/146-altezze-pulsanti-pc.js`.

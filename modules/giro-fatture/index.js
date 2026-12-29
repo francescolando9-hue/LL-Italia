@@ -35,6 +35,7 @@ import { naviga, ridisegnaRotta } from '../../core/router.js';
 import { registrato, moduloAcceso } from '../../core/accesso.js';
 import { riquadroRiepilogo } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
+import { creaManiglia, ricordata, stringi } from '../../core/larghezze.js';
 import { CANTIERI } from '../../core/cantieri.js';
 import { haDisegnatore, disegnaPagine, creaFoglio, foglioInAttesa } from '../../core/foglio.js';
 import {
@@ -1693,6 +1694,47 @@ function filtriCambiati() {
   }, ATTESA_FILTRO_MS);
 }
 
+// --- Le larghezze a mano (Francesco, 08/12 e 29/12/2026) ---------------------------------------
+// Due maniglie, fra elenco e scheda e fra scheda e fattura: la fattura prende ciò che resta. Le minime sono quelle che
+// le fasce del foglio di stile danno già oggi. Le misure ricordate non cambiano se lo spazio manca: si stringono a
+// video e tornano. L'elenco si allarga prima a spese della fattura, poi della scheda. Con la striscia (56) la misura
+// dell'elenco aspetta che si riapra. Senza misure scelte decide il foglio di stile, e qui non si tocca niente.
+export const MINIME_COLONNE = { elenco: 230, scheda: 320, pdf: 286 };
+const STACCO = 12;
+let disponiColonne = null;
+function larghezzeColonne(colonne) {
+  const M = MINIME_COLONNE;
+  const col = k => colonne.querySelector(`[data-colonna="${k}"]`);
+  const elenco = col('elenco');
+  const scheda = col('scheda');
+  const pdf = col('pdf');
+  const w = x => x.getBoundingClientRect().width;
+  const striscia = () => { const s = elenco.querySelector('.gf-striscia'); return Boolean(s && s.getClientRects().length); };
+  const spazio = () => Math.floor(w(colonne)) - 2 * STACCO;
+  const misure = { elenco: ricordata('giro-fatture', 'elenco'), scheda: ricordata('giro-fatture', 'scheda') };
+  const disponi = () => {
+    if (!colonne.isConnected || !w(colonne)) return;
+    // Prima le misure del foglio di stile: la colonna senza misura scelta resta quella, qualunque cosa faccia l'altra.
+    colonne.classList.remove('gf-misurate');
+    const chiuso = striscia();
+    if (!misure.scheda && (chiuso || !misure.elenco)) return;
+    const largo = chiuso ? Math.round(w(elenco)) : stringi(misure.elenco || w(elenco), M.elenco, spazio() - M.scheda - M.pdf);
+    const larga = stringi(misure.scheda || w(scheda), M.scheda, spazio() - largo - M.pdf);
+    colonne.style.setProperty('--gf-larg-elenco', `${largo}px`);
+    colonne.style.setProperty('--gf-larg-scheda', `${larga}px`);
+    colonne.classList.add('gf-misurate');
+  };
+  const maniglia = (nome, colonna, massimo, etichetta, ce = () => true) => creaManiglia(colonne, {
+    vista: 'giro-fatture', nome, etichetta, colonna: () => colonna, minimo: M[nome], massimo, scendi: false, osserva: [elenco, scheda, pdf],
+    applica: px => { misure[nome] = px; disponi(); },
+    bordo: () => (w(colonna) > 0 && ce() ? colonna.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO / 2 : null),
+  });
+  disponiColonne = disponi;
+  disponi();
+  maniglia('elenco', elenco, () => spazio() - M.scheda - M.pdf, 'Larghezza dell\'elenco', () => !striscia());
+  maniglia('scheda', scheda, () => spazio() - w(elenco) - M.pdf, 'Larghezza della scheda');
+}
+
 // --- Disegno -------------------------------------------------------------------------------
 function disegnaColonna(quale) {
   if (!elPagina || !elPagina.isConnected) return;
@@ -1729,6 +1771,7 @@ function disegna() {
   }
   const chiuso = Boolean(st.elencoChiuso && st.chiave);
   elPagina.querySelector('.gf-colonne').classList.toggle('gf-elenco-chiuso', chiuso);
+  if (disponiColonne) disponiColonne();
   elPagina.querySelector('[data-colonna="elenco"]').innerHTML = (chiuso ? vistaStriscia(lista.length) : '') + (lista.length
     ? vistaElenco(lista)
     : `<p class="tenue gf-vuoto">${!st.dati ? '' : filtriAccesi(st.filtri) ? e(TESTI.nessunaConFiltri) : st.filtro === 'da-fare' ? 'Niente da fare in questo giro.' : 'Nessuna fattura nel giro.'}</p>`);
@@ -1998,6 +2041,7 @@ function vista(el, sotto) {
       </div>
     </div>`;
   elPagina = el.querySelector('.gf-pagina');
+  larghezzeColonne(elPagina.querySelector('.gf-colonne'));
   st.elencoChiuso = false;
   legaEventi(elPagina);
   elPagina.querySelector('.gf-sopra-testa').innerHTML = '<p class="tenue" aria-busy="true">Carico il giro…</p>';
