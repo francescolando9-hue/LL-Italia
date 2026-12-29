@@ -30,7 +30,9 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
-import { ricorda, dimentica, nonPartito, EVENTO } from './invio-sospeso.js';
+import {
+  ricorda, dimentica, nonPartito, lasciaIlPosto, completa, eAncora, impronta, EVENTO,
+} from './invio-sospeso.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
@@ -233,6 +235,8 @@ export function bloccoInvio(sezione, x, {
   let ascolta = null;
   // L'invio ricordato sul dispositivo, finché il server non risponde o si annulla.
   let sospeso = null;
+  // L'invio in sospeso di questo SAL si è concluso mentre si faceva altro: `x` è vecchio, si rilegge prima di mandare.
+  let daRileggere = false;
   const parametriInvio = () => ({ id: x.id, ...(notaScritta.trim() ? { nota: notaScritta.trim() } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
   const smettiDiAscoltare = () => { if (ascolta) { ascolta(); ascolta = null; } };
 
@@ -346,8 +350,11 @@ export function bloccoInvio(sezione, x, {
     const premuto = Date.now();
     fase = 'controllo';
     disegna();
+    let gia = false;
     try {
-      await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+      await lasciaIlPosto(x);
+      const r = await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) });
+      gia = Boolean(r && r.gia);
     } catch (err) {
       fase = 'anteprima';
       errore(err);
@@ -356,6 +363,8 @@ export function bloccoInvio(sezione, x, {
       return;
     }
     if (!sezione.isConnected) return;
+    // Già richiesto (dal completamento, da un'altra finestra o persona): non c'è niente da annullare, si mostra com'è.
+    if (gia || daRileggere) { fase = 'riposo'; ridisegna(); return; }
     // Prima di «Annulla» l'invio è già ricordato: se la richiesta in chiusura si perde, si completa alla riapertura.
     const segno = await ricorda(x, { premuto, ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
     if (!sezione.isConnected) { dimentica(segno); return; }
@@ -386,7 +395,8 @@ export function bloccoInvio(sezione, x, {
     pronta = null;
     fase = 'riposo';
     avviso = { frase: TESTI_INVIO.annullato, tipo: 'info' };
-    disegna();
+    if (daRileggere) ridisegna();
+    else disegna();
   };
 
   // Stato 5 (o 6): allo scadere si scrive la richiesta.
@@ -413,8 +423,13 @@ export function bloccoInvio(sezione, x, {
       avviso = null;
       fase = 'riposo';
     } catch (err) {
-      // In chiusura, senza risposta del server, resta ricordato: si completa quando la pagina torna o si riapre.
-      if (!keepalive || (err && err.stato)) dimentica(sospeso);
+      // In chiusura, senza risposta del server, resta ricordato e si completa alla riapertura. Se invece la pagina è
+      // ancora viva si completa adesso, e solo dopo si dice com'è andata: «non inviato» non può poi partire da sé.
+      if (keepalive && !(err && err.stato) && eAncora(sospeso)) {
+        await completa();
+        if (!eAncora(sospeso)) { if (sezione.isConnected) ridisegna(); return; }
+      }
+      dimentica(sospeso);
       errore(err);
       fase = 'anteprima';
       if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
@@ -423,9 +438,13 @@ export function bloccoInvio(sezione, x, {
   };
 
   // Un invio in sospeso completato, o che non riparte più da sé, mentre il riquadro è aperto: si rilegge il SAL.
-  const alCompletamento = () => {
-    if (!sezione.isConnected) window.removeEventListener(EVENTO, alCompletamento);
-    else if (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim())) ridisegna();
+  const mio = impronta(x.id).catch(() => '');
+  const alCompletamento = async ev => {
+    if (!sezione.isConnected) { window.removeEventListener(EVENTO, alCompletamento); return; }
+    if (ev.detail.sal !== await mio) return;
+    if (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim())) ridisegna();
+    else if (fase !== 'scrittura') daRileggere = true;
+    else if (sospeso && !eAncora(sospeso)) ridisegna();
   };
   window.addEventListener(EVENTO, alCompletamento);
   nonPartito(x).then(perso => {

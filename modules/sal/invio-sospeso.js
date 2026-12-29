@@ -44,9 +44,9 @@ export async function impronta(id) {
 }
 const improntaPersona = async p => (p && p.id ? impronta(p.id) : '');
 const ultimaRichiesta = x => (x && x.invio && x.invio.richiesta && x.invio.richiesta.id) || 0;
+const passati = v => Date.now() - v.premuto;
 // Un'ora nel futuro (orologio spostato) non dice quanto è passato: vale come scaduta.
-const passati = v => { const ms = Date.now() - v.premuto; return ms >= 0 ? ms : Infinity; };
-const scaduto = v => !(passati(v) < SCADE_MS);
+const scaduto = v => !(passati(v) >= 0 && passati(v) < SCADE_MS);
 // Il SAL è ancora com'era quando si è premuto, e si può mandare.
 function daMandare(x, v) {
   const caso = (statoInvio(x) || {}).caso;
@@ -66,20 +66,30 @@ export async function ricorda(x, { premuto = Date.now(), ancora = false, conNota
     return null;
   }
 }
-const eAncora = segno => { const v = segno && leggi()[segno.sal]; return Boolean(v) && v.tentativo === segno.tentativo; };
+export const eAncora = segno => { const v = segno && leggi()[segno.sal]; return Boolean(v) && v.tentativo === segno.tentativo; };
 export function dimentica(segno) {
   if (!eAncora(segno)) return;
   const t = leggi();
   delete t[segno.sal];
   scrivi(t);
 }
-const cambiato = () => window.dispatchEvent(new CustomEvent(EVENTO));
+const cambiato = sal => window.dispatchEvent(new CustomEvent(EVENTO, { detail: { sal } }));
+
+// Chi manda, uno alla volta fra tutte le finestre: il completamento, o chi preme adesso.
+const unoAllaVolta = fn => (navigator.locks ? navigator.locks.request(`${CHIAVE}.manda`, fn) : fn());
+// Si preme di nuovo: l'invio in sospeso di quel SAL non deve più partire da sé, e se sta partendo si aspetta la fine.
+export async function lasciaIlPosto(x) {
+  if (!Object.keys(leggi()).length) return;
+  const sal = await impronta(x.id);
+  const v = leggi()[sal];
+  if (v) await unoAllaVolta(async () => dimentica({ sal, tentativo: v.tentativo }));
+}
 // Non riparte più da sé: da qui lo dice il riquadro del SAL.
 function segnaPerso(v) {
   if (!eAncora(v)) return;
   const t = leggi();
   scrivi({ ...t, [v.sal]: { ...t[v.sal], perso: true } });
-  cambiato();
+  cambiato(v.sal);
 }
 
 // Per il riquadro del SAL: { conNota } se un invio di questa persona non è partito e va premuto di nuovo, altrimenti
@@ -123,20 +133,23 @@ async function completaTutti() {
     if (!x && stato.troncato) continue;
     if (!x || !daMandare(x, v)) {
       dimentica(v);
-      cambiato();
+      cambiato(v.sal);
       continue;
     }
     if (v.conNota || scaduto(v)) {
       segnaPerso(v);
       continue;
     }
-    try {
-      await chiama('invia', { id: x.id, ...(v.ancora ? { ancora: true } : {}) });
-      dimentica(v);
-      cambiato();
-    } catch (err) {
-      if (rifiutato(err)) segnaPerso(v); // altrimenti resta in sospeso: si riprova alla prossima apertura
-    }
+    await unoAllaVolta(async () => {
+      if (!eAncora(v)) return; // intanto si è premuto di nuovo
+      try {
+        await chiama('invia', { id: x.id, ...(v.ancora ? { ancora: true } : {}) });
+        dimentica(v);
+        cambiato(v.sal);
+      } catch (err) {
+        if (rifiutato(err)) segnaPerso(v); // altrimenti resta in sospeso: si riprova alla prossima apertura
+      }
+    });
   }
 }
 
@@ -149,8 +162,20 @@ export function completa() {
   return inCorso;
 }
 
+// Un'altra finestra ha tolto o cambiato un invio in sospeso: si rilegge anche qui.
+function daUnAltraFinestra(ev) {
+  if (ev.key !== CHIAVE) return;
+  let prima = {};
+  try { prima = JSON.parse(ev.oldValue || '{}') || {}; } catch { /* niente da confrontare */ }
+  const ora = leggi();
+  for (const [sal, v] of Object.entries(prima)) {
+    if (!ora[sal] || ora[sal].tentativo !== v.tentativo || Boolean(ora[sal].perso) !== Boolean(v.perso)) cambiato(sal);
+  }
+}
+
 // All'apertura dell'app e ogni volta che torna in primo piano.
 export function avviaCompletamento() {
+  window.addEventListener('storage', daUnAltraFinestra);
   completa();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') completa(); });
   window.addEventListener('pageshow', e => { if (e.persisted) completa(); });

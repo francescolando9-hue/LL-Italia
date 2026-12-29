@@ -17,9 +17,17 @@
 //   8  premuto da più di 10 minuti: non parte da sé, il riquadro lo dice, e premendo di nuovo parte UNA richiesta;
 //      a 9 minuti invece parte;
 //   9  un'altra persona l'ha chiesto e poi annullato: nessuna richiesta, anche se il SAL è di nuovo da inviare;
-//  10  sul dispositivo è entrata un'altra persona: nessuna richiesta, e a lei il riquadro non dice niente;
+//  10  sul dispositivo è entrata un'altra persona: nessuna richiesta, e a lei il riquadro non dice niente, nemmeno
+//      passati i 10 minuti; a quella di prima sì;
 //  11  tornata la persona di prima, entro i 10 minuti, parte UNA richiesta;
-//  12  lo stato (del SAL, poi della persona) non si legge: nessuna richiesta; alla riapertura dopo ne parte UNA.
+//  12  lo stato (del SAL, della persona, della posta inviata) non si legge: nessuna richiesta; alla riapertura dopo UNA;
+//  13  «Invia di nuovo» (qui il server non ferma un doppione): persa, ne parte UNA; arrivata e lavorata, nessuna;
+//  14  la pagina si nasconde e torna senza ricaricarsi: UNA richiesta, e il riquadro non dice «non inviato»;
+//  15  si preme «Invia» mentre l'invio in sospeso sta partendo: UNA richiesta, e niente «Annulla» che non annulla;
+//  16  due finestre col SAL aperto: UNA chiamata al server, e tutte e due passano a «Parte …»;
+//  17  l'orologio torna indietro: non parte da sé, e il riquadro lo dice.
+// Dove conta che l'app si astenga si guardano le chiamate `invia` arrivate al server, non solo le righe scritte: il
+// server risponde `gia` a una richiesta ripetuta, e le righe da sole non direbbero niente dell'app.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -58,12 +66,20 @@ module.exports = {
     const sal = creaSal({ identita, liste, token: TOKEN });
     const acc = creaAccesso({ identita, token: TOKEN });
     let perdiRisposta = false;
-    let guasto = ''; // 'sal' o 'accesso': la lettura che non riesce
+    let guasto = ''; // 'emessi', 'accesso' o 'posta': la lettura che non riesce
+    let lento = 0; // quanto ci mette il server a scrivere un invio
+    let chiamate = 0; // gli `invia` veri arrivati al server
     flow.stato.risposte = async (dati, _n, url) => {
-      if (guasto === 'sal' && url.startsWith('/sal')) return { stato: 502, corpo: { esito: 'errore_lista' } };
+      if (guasto === 'emessi' && url.startsWith('/sal') && dati.azione === 'emessi') return { stato: 502, corpo: { esito: 'errore_lista' } };
       if (guasto === 'accesso' && url.startsWith('/accesso')) return { stato: 502, corpo: { esito: 'errore_lista' } };
       if (url.startsWith('/sal')) {
+        const vero = dati.azione === 'invia' && !(dati.parametri || {}).controlla;
+        if (vero) {
+          chiamate += 1;
+          if (lento) await new Promise(fine => { setTimeout(fine, lento); });
+        }
         const r = await sal.gestisci(dati, { registra: () => {} });
+        if (guasto === 'posta' && dati.azione === 'emessi') return { ...r, corpo: { ...r.corpo, posta: { letta: false } } };
         if (perdiRisposta && dati.azione === 'invia' && !(dati.parametri || {}).controlla) { perdiRisposta = false; return { stato: 502, corpo: { esito: 'errore_lista' } }; }
         return r;
       }
@@ -95,7 +111,8 @@ module.exports = {
     // La perdita del browser, messa apposta: la richiesta con `keepalive` non parte e non risponde.
     await t.contesto.addInitScript(() => {
       const vera = window.fetch;
-      window.fetch = (u, o) => (o && o.keepalive && localStorage.getItem('prova.perdi') === 'si' ? new Promise(() => {}) : vera(u, o));
+      window.fetch = (u, o) => (o && o.keepalive && localStorage.getItem('prova.perdi') === 'si'
+        ? new Promise((_, no) => { if (o.signal) o.signal.addEventListener('abort', () => no(new DOMException('persa', 'AbortError'))); }) : vera(u, o));
     });
     const perdi = si => f.evaluate(v => localStorage.setItem('prova.perdi', v), si ? 'si' : 'no');
     const richieste = finte.dati.RichiesteGiroSalProva;
@@ -105,6 +122,7 @@ module.exports = {
       for (let i = richieste.length - 1; i >= 0; i -= 1) if (richieste[i].Tipo === 'InviaSal') richieste.splice(i, 1);
       for (const k of Object.keys(emesso)) delete emesso[k];
       Object.assign(emesso, pulito);
+      chiamate = 0;
       await f.evaluate(k => localStorage.removeItem(k), CHIAVE);
     };
     const scheda = `${app.indirizzo}/index.html#/sal/emesso?id=${ALFA1}`;
@@ -160,7 +178,7 @@ module.exports = {
       if (lavorata) Object.assign(emesso, { InviatoIl: new Date().toISOString(), InviatoA: 'prova@alfa.invalid', EsitoInvio: 'Inviato' });
       await invecchia(14000);
       await f.reload();
-      registro.controlla(lavorata ? '3 già inviato da un\'altra persona: nessuna seconda richiesta' : '2 arrivata: nessuna seconda richiesta', (await attesi(2)) === 1, String(invii().length));
+      registro.controlla(lavorata ? '3 già inviato da un\'altra persona: nessuna seconda richiesta' : '2 arrivata: nessuna seconda richiesta', (await attesi(2)) === 1 && chiamate === 0, `${invii().length} righe, ${chiamate} chiamate`);
       registro.controlla('e sul dispositivo non resta niente', (await sulDispositivo()) === '', await sulDispositivo());
     }
 
@@ -192,7 +210,7 @@ module.exports = {
     await invecchia(12000);
     const g = await t.contesto.newPage();
     await Promise.all([f.reload(), g.goto(`${app.indirizzo}/index.html#/home`)]);
-    registro.controlla('UNA richiesta', (await attesi(1, 12000)) === 1, String(invii().length));
+    registro.controlla('UNA richiesta, chiesta una volta sola', (await attesi(1, 12000)) === 1 && chiamate === 1, `${invii().length} righe, ${chiamate} chiamate`);
     await g.close();
 
     registro.titolo('7 La risposta si perde mentre si completa: sempre una');
@@ -204,7 +222,7 @@ module.exports = {
     registro.controlla('la richiesta è scritta', (await attesi(1, 8000)) === 1, String(invii().length));
     registro.controlla('la risposta si è persa: resta ricordato', (await sulDispositivo()) !== '');
     await f.reload();
-    registro.controlla('alla riapertura dopo resta UNA', (await attesi(2, 5000)) === 1, String(invii().length));
+    registro.controlla('alla riapertura dopo resta UNA', (await attesi(2, 5000)) === 1 && chiamate === 1, `${invii().length} righe, ${chiamate} chiamate`);
     registro.controlla('e sul dispositivo non resta niente', (await sulDispositivo()) === '', await sulDispositivo());
 
     registro.titolo('8 Dieci minuti dalla pressione');
@@ -248,26 +266,97 @@ module.exports = {
     await f.reload();
     await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
     registro.controlla('10 con un\'altra persona nessuna richiesta', (await attesi(1)) === 0, String(invii().length));
-    await f.reload();
-    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
-    registro.controlla('a lei il riquadro non dice niente', (await avviso(3000)) === '');
     await assegna(idPersona);
     await f.reload();
     registro.controlla('11 tornata la persona di prima parte UNA richiesta', (await attesi(1, 8000)) === 1, String(invii().length));
+    await daCapo();
+    await chiedi();
+    await assegna(idSeconda);
+    await f.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
+    await invecchia(11 * 60 * 1000);
+    await f.reload();
+    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
+    registro.controlla('10 dopo 10 minuti a un\'altra persona il riquadro non dice niente', (await avviso(3000)) === '');
+    await assegna(idPersona);
+    await f.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
+    await f.reload();
+    registro.controlla('e a quella di prima sì', /premi di nuovo/.test(await avviso()));
 
     registro.titolo('12 Lo stato non si legge: non si manda');
-    for (const quale of ['sal', 'accesso']) {
+    for (const quale of ['emessi', 'accesso', 'posta']) {
       await daCapo();
       await chiedi();
       await invecchia(14000);
       guasto = quale;
       await f.goto(`${app.indirizzo}/index.html#/home`);
       await f.reload();
-      registro.controlla(`${quale}: nessuna richiesta, e resta ricordato`, (await attesi(1)) === 0 && (await sulDispositivo()) !== '', String(invii().length));
+      registro.controlla(`${quale}: nessuna richiesta, e resta ricordato`, (await attesi(1)) === 0 && chiamate === 0 && (await sulDispositivo()) !== '', `${invii().length} righe, ${chiamate} chiamate`);
       guasto = '';
       await f.reload();
       registro.controlla(`${quale}: alla riapertura dopo ne parte UNA`, (await attesi(1, 8000)) === 1, String(invii().length));
     }
+
+    registro.titolo('13 «Invia di nuovo»');
+    const giaInviato = { InviatoIl: '2026-11-26T08:00:00Z', InviatoA: 'prova@alfa.invalid', EsitoInvio: 'Inviato' };
+    for (const arrivata of [false, true]) {
+      await daCapo();
+      Object.assign(emesso, giaInviato);
+      richieste.push({ ID: 8000, Title: ALFA1, Tipo: 'InviaSal', Richiesta: '2026-11-26T07:50:00Z', Stato: 'Fatta' });
+      await chiedi();
+      if (arrivata) richieste.push({ ID: 9003, Title: ALFA1, Tipo: 'InviaSal', Richiesta: new Date().toISOString(), Stato: 'Fatta' });
+      await invecchia(14000);
+      await f.reload();
+      const righe = await attesi(arrivata ? 3 : 2, 8000);
+      registro.controlla(arrivata ? 'arrivata e lavorata: nessuna chiamata' : 'persa: ne parte UNA', righe === 2 && chiamate === (arrivata ? 0 : 1), `${righe} righe, ${chiamate} chiamate`);
+    }
+
+    registro.titolo('14 La pagina si nasconde e torna, senza ricaricarsi');
+    await daCapo();
+    await chiedi();
+    const visibile = v => f.evaluate(x => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => x });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, v);
+    await visibile('hidden');
+    await f.waitForTimeout(500);
+    await visibile('visible');
+    registro.controlla('UNA richiesta', (await attesi(1, 22000)) === 1 && chiamate === 1, `${invii().length} righe, ${chiamate} chiamate`);
+    await f.waitForTimeout(8000); // oltre i 20 secondi in cui scade la prima richiesta
+    registro.controlla('il riquadro dice «Parte …» e nessun errore', (await statoAVideo()) === 'aperta' && (await f.$('#sal-invio-avviso')) === null, await statoAVideo());
+
+    registro.titolo('15 Si preme mentre l\'invio in sospeso sta partendo');
+    await daCapo();
+    await chiedi();
+    await invecchia(14000);
+    lento = 4000;
+    await f.reload();
+    await f.waitForSelector('#sal-manda', { timeout: 20000 });
+    await f.click('#sal-manda');
+    for (let i = 0; i < 100 && chiamate === 0; i += 1) await f.waitForTimeout(100);
+    await f.click('#sal-ant-manda');
+    const conAnnulla = await f.waitForSelector('#sal-invio-annullabile', { timeout: 7000 }).then(() => true).catch(() => false);
+    lento = 0;
+    registro.controlla('niente «Annulla» su un invio già partito', !conAnnulla);
+    registro.controlla('UNA richiesta, e il riquadro dice «Parte …»', invii().length === 1 && chiamate === 1 && (await statoAVideo()) === 'aperta', `${invii().length} righe, ${chiamate} chiamate, ${await statoAVideo()}`);
+
+    registro.titolo('16 Due finestre col SAL aperto');
+    await daCapo();
+    await chiedi();
+    await invecchia(8000);
+    const h = await t.contesto.newPage();
+    await Promise.all([f.reload(), h.goto(scheda)]);
+    registro.controlla('UNA chiamata', (await attesi(1, 14000)) === 1 && chiamate === 1, `${invii().length} righe, ${chiamate} chiamate`);
+    const nellAltra = await h.$eval('#sal-invio-stato', x => x.dataset.invio).catch(() => '');
+    registro.controlla('tutte e due passano a «Parte …»', (await statoAVideo()) === 'aperta' && nellAltra === 'aperta', `${await statoAVideo()} e ${nellAltra}`);
+    await h.close();
+
+    registro.titolo('17 L\'orologio torna indietro');
+    await daCapo();
+    await chiedi();
+    await invecchia(-60 * 60 * 1000);
+    await f.reload();
+    registro.controlla('il riquadro dice di premere di nuovo', /premi di nuovo/.test(await avviso()));
+    registro.controlla('e nessuna richiesta parte da sé', (await attesi(1, 3000)) === 0 && chiamate === 0, String(chiamate));
     await t.contesto.close();
   },
 };
