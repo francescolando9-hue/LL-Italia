@@ -39,7 +39,7 @@ export function foglioInAttesa(frase) {
 // una scheda del browser, dove c'è anche la stampa.
 export function creaFoglio(pagine, { url, nomeFile }) {
   const foglio = nuovo('div', 'foglio');
-  const comandi = nuovo('div', 'foglio-comandi');
+  const comandi = nuovo('div', 'foglio-comandi gruppo-pulsanti');
   const conta = pagine.length > 1 ? nuovo('span', 'foglio-conta', `Pagina 1 di ${pagine.length}`) : null;
   if (conta) comandi.append(conta);
   const apri = nuovo('a', 'btn btn-secondario foglio-apri', 'Apri intera');

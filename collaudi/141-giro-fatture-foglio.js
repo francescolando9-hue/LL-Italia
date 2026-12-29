@@ -72,7 +72,7 @@ module.exports = {
           sinistra: f ? Math.round(r(f).left - r(col).left) : 0, bordo: getComputedStyle(col).borderTopWidth,
           bianco: f ? getComputedStyle(f.querySelector('.foglio-carta')).backgroundColor : '',
           conta: f?.querySelector('.foglio-conta')?.textContent || '', frase: f?.querySelector('.foglio-frase')?.textContent || '',
-          comandi: f ? [...f.querySelectorAll('.foglio-comandi a')].map(a => ({ t: a.textContent, h: Math.round(r(a).height), href: a.getAttribute('href').slice(0, 5), target: a.target, nome: a.getAttribute('download') })) : [],
+          comandi: f ? [...f.querySelectorAll('.foglio-comandi a')].map(a => ({ t: a.textContent, h: Math.round(r(a).height), su: Math.round(r(a).top), href: a.getAttribute('href').slice(0, 5), target: a.target, nome: a.getAttribute('download') })) : [],
           disegno: col.querySelector('canvas')?.dataset.disegno || '',
         };
       });
@@ -91,6 +91,7 @@ module.exports = {
       registro.controlla('una pagina: niente «Pagina»', s2.foglio && s2.conta === '', s2.conta);
       registro.controlla('«Apri intera» in una scheda nuova e «Scarica» col nome, alti 32',
         s2.comandi.length === 2 && s2.comandi[0].t === 'Apri intera' && s2.comandi[0].target === '_blank' && s2.comandi[1].t === 'Scarica' && /\.pdf$/.test(s2.comandi[1].nome || '') && s2.comandi.every(c => c.h === 32 && c.href === 'blob:'), JSON.stringify(s2.comandi));
+      registro.controlla('i due comandi stanno sulla stessa riga, alla stessa altezza', s2.comandi.length === 2 && s2.comandi[0].su === s2.comandi[1].su, s2.comandi.map(c => c.su).join(' '));
       await b.pagina.evaluate(() => { const f = document.querySelector('.foglio'); if (f) f.dataset.segno = 'lo stesso'; });
       await aiuto.riapriElenco(b.pagina);
       await attesa(500);
