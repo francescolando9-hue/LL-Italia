@@ -2,26 +2,49 @@
 // domande al database finto dei collaudi e a tabelle vere con le stesse righe inventate. Non gira
 // con gli altri collaudi, perché LocalDB non c'è dappertutto:
 //
-//   node funzioni/strumenti/CollaudoArchivioFatture.mjs [istanza]      (predefinita MSSQLLocalDB)
+//   node funzioni/strumenti/CollaudoArchivioFatture.mjs --sql=<script delle Fatture> [--istanza=MSSQLLocalDB]
 //
-// Le tabelle qui sotto sono la forma che l'app SI ASPETTA (OGGETTI e COLONNE): lo script vero è
-// delle Fatture, e il confronto con quello si fa quando arriva. Crea il suo database e lo toglie.
+// Tabelle, viste e procedura sono quelle VERE: si prendono dallo script delle Fatture, pezzo per
+// pezzo. Qui nasce solo `fatture.Fatture`, con le colonne che le viste leggono, e i permessi
+// dell'app. Crea il suo database e lo toglie.
 //
-// PREVISIONE (scritta prima, banco non ancora girato al primo commit): 11 verdi, 0 rossi. 6.000 fatture; 48 pagine per MNG; 180 fatture dello stesso giorno in
-// 4 pagine; 620 esiti → 500; 20 coppie di tocchi insieme → 20 eventi e 20 «già fatto».
+// PREVISIONE (scritta prima, banco non ancora girato): 12 verdi, 0 rossi. 6.000 fatture; 48 pagine
+// per MNG; 180 fatture dello stesso giorno in 4 pagine; 620 esiti → 500; 20 coppie di tocchi
+// insieme → 20 eventi e 20 «già fatto»; rifiuti 52094, 52095 e 52096.
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { apriPonte } from './ponte-localdb.mjs';
 import { creaDatabaseFatture, COLONNE, OGGETTI } from '../src/archivio-fatture.js';
 import { creaDatabaseFattureFinto } from '../collaudi/database-fatture-finto.js';
 import { righeInventate } from '../collaudi/lista-finta.js';
 import { righeDiProva } from '../collaudi/lista-esiti-righe-finta.js';
 
-const ISTANZA = process.argv[2] || 'MSSQLLocalDB';
+const opzione = nome => (process.argv.find(x => x.startsWith(`--${nome}=`)) || '').split('=').slice(1).join('=');
+const ISTANZA = opzione('istanza') || 'MSSQLLocalDB';
+if (!opzione('sql')) {
+  console.error('Manca --sql=<script delle Fatture con le tabelle e le viste>');
+  process.exit(1);
+}
+// I pezzi dello script (divisi sulle righe GO) che fanno ciò che l'app usa.
+const PEZZI = readFileSync(opzione('sql'), 'utf8').split(/^\s*GO\s*$/im);
+const VOLUTI = [/CREATE TABLE fatture\.EsitiRighe /, /CREATE TABLE fatture\.Validazioni /, /CREATE TABLE fatture\.AggiornamentoListe /, /INSERT INTO fatture\.AggiornamentoListe /,
+  /PROCEDURE fatture\.ScriviValidazione\b/, /VIEW fatture\.VistaStatoFatture\b/, /VIEW fatture\.VistaEsitiRighe\b/, /VIEW fatture\.VistaAggiornamentoListe\b/]
+  .map(cerca => {
+    const trovati = PEZZI.filter(p => cerca.test(p));
+    if (trovati.length !== 1) throw new Error(`nello script: ${trovati.length} pezzi con ${cerca}, atteso 1`);
+    return trovati[0];
+  });
 const DATABASE = 'CollaudoArchivioFatture';
 const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
-const TIPI = {
-  stato: 'Chiave nvarchar(120) NOT NULL PRIMARY KEY, Fornitore nvarchar(200) NOT NULL, Numero nvarchar(40) NOT NULL, DataFattura date NOT NULL, Commessa nvarchar(20), Commesse nvarchar(400), Totale decimal(14,2), StatoFattura nvarchar(40), DataPagamento date, Scadenza date, CopiaLeggibile nvarchar(400), NellElencoApp bit NOT NULL, UscitaIl datetime2(3)',
-  esiti: 'Chiave nvarchar(120) NOT NULL, Tipo nvarchar(10) NOT NULL, Certificato nvarchar(40) NOT NULL, Riga nvarchar(20) NOT NULL, Occorrenza int NOT NULL, Descrizione nvarchar(1000), Quantita decimal(14,4), UnitaMisura nvarchar(20), PrezzoUnitario decimal(18,6), PrezzoTotale decimal(14,2), Colore nvarchar(10), Motivo nvarchar(500), PrezzoAtteso decimal(18,6), FontePrezzo nvarchar(200), DataPrezzo date, Differenza decimal(14,4), DocumentoConcordato nvarchar(300), PaginaConcordato nvarchar(20), CertificatoSal nvarchar(100), LinkSal nvarchar(1000), Commessa nvarchar(40), Fase nvarchar(80), Attivita nvarchar(120), Lavorazione nvarchar(200)',
+// Solo le colonne che le viste leggono, coi tipi di FattureDatabase.sql.
+const FATTURE = "Chiave nvarchar(120) NOT NULL PRIMARY KEY, Fornitore nvarchar(200) NOT NULL, PartitaIva nvarchar(30) NOT NULL DEFAULT (N'-'), Numero nvarchar(40) NOT NULL, DataFattura date NOT NULL, Societa nvarchar(40) NOT NULL DEFAULT (N'-'), TipoDocumento nvarchar(4) NOT NULL DEFAULT (N'TD01'), CommessaPrincipale nvarchar(20) NULL, Commesse nvarchar(400) NULL, Totale decimal(14,2) NULL, StatoFattura nvarchar(40) NULL, StatoPagamento nvarchar(40) NULL, DataPagamento date NULL, Scadenza date NULL, CopiaLeggibile nvarchar(400) NULL, NellElencoApp bit NULL, UscitaIl datetime2(3) NULL";
+// Come si caricano le righe inventate, da JSON.
+const CARICO = {
+  'fatture.Fatture': { Chiave: 'nvarchar(120)', Fornitore: 'nvarchar(200)', Numero: 'nvarchar(40)', DataFattura: 'date', Commessa: 'nvarchar(20)', Commesse: 'nvarchar(400)', Totale: 'decimal(14,2)', StatoFattura: 'nvarchar(40)', DataPagamento: 'date', Scadenza: 'date', CopiaLeggibile: 'nvarchar(400)', NellElencoApp: 'bit', UscitaIl: 'datetime2(3)' },
+  'fatture.EsitiRighe': {
+    ...Object.fromEntries(COLONNE.esiti.map(c => [c, 'nvarchar(2000)'])),
+    Occorrenza: 'int', Quantita: 'decimal(18,6)', PrezzoUnitario: 'decimal(18,6)', PrezzoTotale: 'decimal(14,2)', PrezzoAtteso: 'decimal(18,6)', DataPrezzo: 'date', Differenza: 'decimal(18,2)',
+  },
 };
 
 let verdi = 0;
@@ -54,19 +77,14 @@ try {
 
   const admin = await apri({});
   await admin.interroga("EXEC('CREATE SCHEMA fatture')");
-  for (const [quale, dati] of [['stato', finto.stato.fatture], ['esiti', finto.stato.esiti]]) {
-    await admin.interroga(`CREATE TABLE ${OGGETTI[quale]} (${TIPI[quale]})`);
-    await admin.interroga(`INSERT INTO ${OGGETTI[quale]} SELECT * FROM OPENJSON(@dati) WITH (${TIPI[quale].replace(/ NOT NULL| PRIMARY KEY/g, '')})`, { dati: JSON.stringify(dati) });
-  }
-  await admin.interroga(`CREATE TABLE ${OGGETTI.validazioni} (IdEvento uniqueidentifier NOT NULL PRIMARY KEY, Chiave nvarchar(120) NOT NULL, NumeroLinea int, IdPersona nvarchar(80) NOT NULL, Persona nvarchar(120) NOT NULL, Esito nvarchar(20) CHECK (Esito IN (N'Va bene', N'Da rivedere', N'Non va bene')), Nota nvarchar(500), Quando datetime2(3) NOT NULL, GiratoDa nvarchar(120), GiratoIl datetime2(3), Dispositivo nvarchar(200))`);
-  await admin.interroga(`CREATE TABLE ${OGGETTI.aggiornamento} (StatoFattureIl datetime2(3), EsitiRigheIl datetime2(3), ValidazioniCopiateIl datetime2(3), Nota nvarchar(1000))`);
-  const tipiParametri = { NumeroLinea: 'int', Quando: 'datetime2(3)', GiratoIl: 'datetime2(3)' };
-  // Senza blocco apposta: due tocchi insieme arrivano anche all'errore di chiave doppia.
-  await admin.interroga(`CREATE PROCEDURE ${OGGETTI.scrivi} ${COLONNE.validazioni.map(c => `@${c} ${tipiParametri[c] || 'nvarchar(max)'}`).join(', ')} AS
-    BEGIN SET NOCOUNT ON; DECLARE @gia bit = 1;
-    IF NOT EXISTS (SELECT 1 FROM ${OGGETTI.validazioni} WHERE IdEvento = @IdEvento)
-    BEGIN SET @gia = 0; INSERT INTO ${OGGETTI.validazioni} (${COLONNE.validazioni.join(', ')}) VALUES (${COLONNE.validazioni.map(c => `@${c}`).join(', ')}); END
-    SELECT ${COLONNE.validazioni.join(', ')}, @gia AS GiaPresente FROM ${OGGETTI.validazioni} WHERE IdEvento = @IdEvento; END`);
+  await admin.interroga(`CREATE TABLE fatture.Fatture (${FATTURE})`);
+  for (const pezzo of VOLUTI) await admin.interroga(pezzo);
+  const carica = async (tabella, dati, { rinomina = {}, inPiu = '', valori = '' } = {}) => {
+    const c = Object.keys(CARICO[tabella]);
+    await admin.interroga(`INSERT INTO ${tabella} (${c.map(x => rinomina[x] || x).join(', ')}${inPiu}) SELECT ${c.join(', ')}${valori} FROM OPENJSON(@dati) WITH (${c.map(x => `${x} ${CARICO[tabella][x]}`).join(', ')})`, { dati: JSON.stringify(dati) });
+  };
+  await carica('fatture.Fatture', finto.stato.fatture, { rinomina: { Commessa: 'CommessaPrincipale' } });
+  await carica('fatture.EsitiRighe', finto.stato.esiti, { inPiu: ', Impronta', valori: ", REPLICATE('0', 64)" });
   await admin.interroga('CREATE USER prova_app WITHOUT LOGIN; CREATE ROLE fatture_app; ALTER ROLE fatture_app ADD MEMBER prova_app;');
   for (const o of ['stato', 'esiti', 'validazioni', 'aggiornamento']) await admin.interroga(`GRANT SELECT ON ${OGGETTI[o]} TO fatture_app`);
   await admin.interroga(`GRANT EXECUTE ON ${OGGETTI.scrivi} TO fatture_app`);
@@ -79,7 +97,7 @@ try {
   const senzaCopia = [await errore(vero.lista.cerca({ cantiere: 'MNG' })), await errore(vero.righe.dellaFattura(K)), await errore(vero.validazioni.ultime())];
   caso('1 copia non fatta: tre errori, nessun elenco vuoto', senzaCopia.every(e => e && e.stato === 404), senzaCopia.map(e => e && e.message.slice(0, 60)).join(' | '));
   const a = finto.stato.aggiornamento;
-  await admin.interroga(`INSERT INTO ${OGGETTI.aggiornamento} VALUES (@S, @E, @V, @N)`, { S: { tipo: 'DateTime2', valore: a.StatoFattureIl }, E: { tipo: 'DateTime2', valore: a.EsitiRigheIl }, V: { tipo: 'DateTime2', valore: a.ValidazioniCopiateIl }, N: a.Nota });
+  await admin.interroga('UPDATE fatture.AggiornamentoListe SET StatoFattureIl = @S, EsitiRigheIl = @E, ValidazioniCopiateIl = @V, Nota = @N WHERE Id = 1', { S: { tipo: 'DateTime2', valore: a.StatoFattureIl }, E: { tipo: 'DateTime2', valore: a.EsitiRigheIl }, V: { tipo: 'DateTime2', valore: a.ValidazioniCopiateIl }, N: a.Nota });
 
   // La chiave ordina con la collation del database: a parità di data il finto può metterla altrove.
   // Si confrontano le date in ordine e le righe come insieme.
@@ -123,17 +141,25 @@ try {
   const uno = await vero.validazioni.perIdEvento(scritte[0].idEvento);
   caso('10 per codice, per persona, ultime', uno && uno.idEvento === scritte[0].idEvento && (await vero.validazioni.diPersona('p-1')).length === 20 && (await vero.validazioni.ultime()).length === 20 && await vero.validazioni.perIdEvento(crypto.randomUUID()) === null);
 
+  const rifiuti = [];
+  for (const altro of [{ Quando: new Date(Date.now() + 2 * 3600000).toISOString() }, { Chiave: 'X|1|2026|Z' }, { Title: scritte[0].idEvento, Chiave: righe[11].Chiave }, { Title: scritte[0].idEvento, IdPersona: 'p-2' }]) {
+    const e = await errore(vero.validazioni.scrivi({ ...evento(), ...altro }));
+    rifiuti.push(e && e.number, e && e.rifiuto && e.rifiuto.stato);
+  }
+  const cambiata = await vero.validazioni.scrivi({ ...evento(), Title: scritte[0].idEvento, Esito: 'Non va bene', Nota: 'dopo' });
+  caso('11 rifiuti 52094, 52095, 52096 (due); stesso codice con altro esito: la riga di prima', uguali(rifiuti, [52094, 400, 52095, 404, 52096, 400, 52096, 400]) && cambiata.gia && cambiata.esito === 'Va bene' && cambiata.nota === 'perché sì', rifiuti.join(' '));
+
   // I guasti con gli errori veri di SQL Server.
-  const negata = await errore(app.interroga(`DELETE FROM ${OGGETTI.validazioni}`));
+  const negata = await errore(app.interroga(`UPDATE ${OGGETTI.validazioni} SET Nota = NULL`));
   await admin.interroga(`REVOKE EXECUTE ON ${OGGETTI.scrivi} FROM fatture_app`);
   const senzaPermesso = await errore(vero.validazioni.scrivi(evento()));
-  await admin.interroga(`ALTER TABLE ${OGGETTI.stato} DROP COLUMN Commesse`);
+  await admin.interroga(`CREATE OR ALTER VIEW ${OGGETTI.stato} AS SELECT ${[...COLONNE.stato, ...COLONNE.segni].filter(c => c !== 'Commesse').map(c => (c === 'Commessa' ? 'CommessaPrincipale AS Commessa' : c)).join(', ')} FROM fatture.Fatture`);
   const colonna = await errore(vero.lista.cerca({ cantiere: 'MNG' }));
   await admin.interroga(`DROP PROCEDURE ${OGGETTI.scrivi}`);
   const procedura = await errore(vero.validazioni.scrivi(evento()));
-  await admin.interroga(`EXEC sp_rename '${OGGETTI.stato}', 'Altrove'`);
+  await admin.interroga(`DROP VIEW ${OGGETTI.stato}`);
   const tabella = await errore(vero.lista.cerca({ cantiere: 'MNG' }));
-  caso('11 guasti: cancellazione negata, scrittura negata, colonna, procedura e tabella assenti', negata && negata.number === 229 && senzaPermesso.stato === 403 && senzaPermesso.scrittura && uguali(colonna.campiMancanti, ['Commesse']) && procedura.stato === 404 && tabella.stato === 404,
+  caso('12 guasti: modifica negata, scrittura negata, colonna, procedura e tabella assenti', negata && negata.number === 229 && senzaPermesso.stato === 403 && senzaPermesso.scrittura && uguali(colonna.campiMancanti, ['Commesse']) && procedura.stato === 404 && tabella.stato === 404,
     [negata, senzaPermesso, colonna, procedura, tabella].map(e => e && e.number).join(' '));
 } catch (e) {
   caso('il collaudo arriva in fondo', false, e.stack);

@@ -102,6 +102,8 @@ export function creaDatabaseFattureFinto({ righe = [], esiti = [], validazioni =
     esiti: esiti.map(esitoDaLista),
     validazioni: validazioni.map(validazioneDaLista),
     aggiornamento: { StatoFattureIl: new Date('2026-12-02T20:00:00Z'), EsitiRigheIl: new Date('2026-12-02T20:00:00Z'), ValidazioniCopiateIl: new Date('2026-12-02T20:00:00Z'), Nota: 'Estratto di prova; lista aggiornata il 02/12/2026 21:00.' },
+    // L'orologio del database, per rifiutare un'ora nel futuro; senza, non si guarda.
+    adesso: null,
     domande: [], guasto: null, guastoScrittura: null, senzaColonne: [], chiaveDoppia: false,
   };
   const tabelle = {
@@ -155,10 +157,18 @@ export function creaDatabaseFattureFinto({ righe = [], esiti = [], validazioni =
     if (sql !== `EXEC ${OGGETTI.scrivi} ${COLONNE.validazioni.map(c => `@${c} = @${c}`).join(', ')}`) throw erroreSql(2812, `Could not find stored procedure: ${sql}`);
     const v = Object.fromEntries(COLONNE.validazioni.map(c => [c, p[c] && typeof p[c] === 'object' && 'tipo' in p[c] ? p[c].valore : p[c]]));
     if (Object.values(v).some(x => x === '' || x === undefined)) throw erroreSql(547, 'un parametro vuoto invece che nullo');
-    if (!v.Chiave || !v.IdPersona || !(v.Quando instanceof Date)) throw erroreSql(515, 'valore obbligatorio mancante');
+    // I rifiuti della procedura vera, nel suo ordine.
+    const rifiuta = (n, perche) => { throw erroreSql(n, `ScriviValidazione: ${perche}`); };
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v.IdEvento)) rifiuta(52094, 'IdEvento non valido.');
+    if (!(v.Quando instanceof Date) || (stato.adesso && v.Quando.getTime() > stato.adesso() + 3600000)) rifiuta(52094, 'Quando manca o nel futuro.');
+    if (!v.IdPersona || !v.Persona) rifiuta(52094, 'manca la persona.');
+    if (v.Esito !== null && !['Va bene', 'Da rivedere', 'Non va bene'].includes(v.Esito)) rifiuta(52094, 'esito fuori elenco.');
+    if ([[v.Nota, 500], [v.IdPersona, 80], [v.Persona, 120], [v.GiratoDa, 120], [v.Dispositivo, 200]].some(([x, max]) => x && x.length > max)) rifiuta(52094, 'un testo troppo lungo.');
+    if (!stato.fatture.some(f => confronta(f.Chiave, v.Chiave) === 0)) rifiuta(52095, 'la fattura non c\'è.');
     v.IdEvento = String(v.IdEvento).toUpperCase();
     const prima = stato.validazioni.find(x => x.IdEvento === v.IdEvento);
     if (prima && stato.chiaveDoppia) throw erroreSql(2627, 'Violation of PRIMARY KEY constraint.');
+    if (prima && (confronta(prima.Chiave, v.Chiave) !== 0 || confronta(prima.IdPersona, v.IdPersona) !== 0)) rifiuta(52096, 'IdEvento di un\'altra fattura o persona.');
     if (prima) return [{ ...prima, GiaPresente: true }];
     stato.validazioni.push(v);
     return [{ ...v, GiaPresente: false }];
@@ -198,7 +208,7 @@ export function creaDatabaseSulleListe({ finta, vfinta = null, rfinta = null }) 
     const colonne = quale === OGGETTI.stato ? COLONNE.stato : quale === OGGETTI.esiti ? COLONNE.esiti : COLONNE.validazioni;
     const calcolate = ['Tipo', 'Certificato', 'Occorrenza'];
     db.stato.senzaColonne = colonne.filter(c => !calcolate.includes(c) && !s.colonne.has(DA_LISTA[c] || c));
-    if (quale === OGGETTI.stato) db.stato.fatture = finta.righe.map(fatturaDaLista);
+    if (quale === OGGETTI.stato || scrittura) db.stato.fatture = finta.righe.map(fatturaDaLista);
     if (quale === OGGETTI.esiti) db.stato.esiti = s.righe.map(esitoDaLista);
     if (quale === OGGETTI.validazioni) db.stato.validazioni = s.righe.map(validazioneDaLista);
     const r = await db.interroga(sql, parametri);

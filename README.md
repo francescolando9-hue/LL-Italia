@@ -718,9 +718,11 @@ Le tre liste `StatoFatture`, `EsitiRigheFatture` e `ValidazioniFatture` lette e 
 - **Dove sta:** `funzioni/src/archivio-fatture.js`, con l'interfaccia dei tre lettori delle liste; i nomi di tabelle, viste e colonne stanno lì in `OGGETTI` e `COLONNE`. Tabelle, procedura e ruolo li tiene l'area Fatture.
 - **Che cosa sta nell'elenco** lo decide il giro coi segni `NellElencoApp` e `UscitaIl`: l'app li legge e non rifà la regola.
 - **«Altre»** riparte dalla data e dalla chiave dell'ultima fattura vista. Un segno di pagina dell'altro archivio (una ricerca aperta durante il cambio) dà 400 sul campo `continua`: si rifà la ricerca.
-- **Scritture** solo con `fatture.ScriviValidazione`. Lo stesso `idEvento` dà una riga sola e risponde `gia: true`, anche con due tocchi nello stesso istante.
+- **Scritture** solo con `fatture.ScriviValidazione`. Lo stesso `idEvento` dà una riga sola e risponde `gia: true`, anche con due tocchi nello stesso istante; se esito o nota sono diversi vale la riga di prima. Lo stesso `idEvento` per un'altra fattura o persona non è «già fatto»: 400 `payload_incompleto`, campo `idEvento`. Gli altri rifiuti: dato non valido 400 `payload_incompleto`, fattura assente 404 `fattura_non_trovata`.
+- **`Chiave`** nelle tabelle è di 120 caratteri: una più lunga dà 400 sul campo `chiave`, senza chiamare il database.
+- **Colori degli esiti:** un colore che non è Verde, Giallo o Rosso lascia la riga senza colore e lo scrive nel registro della funzione. I testi degli esiti non si accorciano.
 - **Differenze attese:** una fattura senza totale mostra imponibile più imposta; fra fatture dello stesso giorno l'ordine è per chiave.
-- **Come si prova:** `funzioni/collaudi/archivio-fatture.test.js` confronta i due archivi; `fatture-dal-database.test.js` ripete sul database finto i collaudi di Stato fatture, validazione e fornitore. L'SQL su un server vero: `node funzioni/strumenti/CollaudoArchivioFatture.mjs [istanza LocalDB]`.
+- **Come si prova:** `funzioni/collaudi/archivio-fatture.test.js` confronta i due archivi; `fatture-dal-database.test.js` ripete sul database finto i collaudi di Stato fatture, validazione e fornitore. L'SQL su un server vero: `node funzioni/strumenti/CollaudoArchivioFatture.mjs --sql=<script delle Fatture>`, su LocalDB.
 
 ### Righe sospese e SAL emessi (dalla 0.63.1)
 

@@ -37,7 +37,8 @@ export function archivioFattureDa(v) {
 // --- Il contratto con le Fatture ------------------------------------------------------
 export const OGGETTI = {
   stato: 'fatture.VistaStatoFatture',
-  esiti: 'fatture.EsitiRighe',
+  // La vista, non la tabella `EsitiRighe`: su quella l'app non ha il permesso.
+  esiti: 'fatture.VistaEsitiRighe',
   validazioni: 'fatture.Validazioni',
   // Una riga sola, con le ore (UTC) dell'ultima scrittura intera di ciascuna.
   aggiornamento: 'fatture.VistaAggiornamentoListe',
@@ -54,11 +55,14 @@ export const COLONNE = {
   validazioni: ['IdEvento', 'Chiave', 'NumeroLinea', 'IdPersona', 'Persona', 'Esito', 'Nota', 'Quando', 'GiratoDa', 'GiratoIl', 'Dispositivo'],
   aggiornamento: { stato: 'StatoFattureIl', esiti: 'EsitiRigheIl', validazioni: 'ValidazioniCopiateIl', nota: 'Nota' },
 };
-// `Tipo` di una riga di EsitiRighe: una riga della fattura o una voce del SAL.
+// `Tipo` di una riga di VistaEsitiRighe: una riga della fattura o una voce del SAL.
 export const TIPO_SAL = 'Sal';
 // Le colonne solo giorno si leggono come testo AAAA-MM-GG: niente spostamenti di fuso.
 const GIORNI = new Set(['DataFattura', 'DataPagamento', 'Scadenza', 'DataPrezzo']);
+// La vista le toglie già: qui si rileggono i segni, così una vista cambiata non le mostra.
 const IN_ELENCO = 'NellElencoApp = 1 AND UscitaIl IS NULL';
+// Quanto è lunga al massimo `Chiave` nelle tabelle: una più lunga non è di nessuna fattura.
+export const CHIAVE_MASSIMA = 120;
 // Quante chiavi in una domanda (SQL Server ammette 2.100 parametri).
 const CHIAVI_PER_DOMANDA = 500;
 
@@ -69,6 +73,15 @@ const CHIAVE_DOPPIA = new Set([2601, 2627]);
 const PROCEDURA_ASSENTE = 2812;
 // Colonna che non c'è; parametro che la procedura vuole e non riceve, o che non conosce.
 const FORMA_DIVERSA = new Set([207, 201, 8144, 8145]);
+// I rifiuti di ScriviValidazione: non sono guasti da riprovare. La risposta è già quella per
+// l'app, con le frasi che le app installate hanno. Un codice già usato per un'altra fattura o
+// un'altra persona NON è «già fatto»: questa validazione non è scritta.
+const CODICE_RIUSATO = { stato: 400, corpo: { esito: 'payload_incompleto', campo: 'idEvento' } };
+const RIFIUTI = {
+  52094: { stato: 400, corpo: { esito: 'payload_incompleto', campo: 'validazione' } },
+  52095: { stato: 404, corpo: { esito: 'fattura_non_trovata' } },
+  52096: CODICE_RIUSATO,
+};
 const STATO_DEL_CASO = { database_non_configurato: 404, tabella_non_trovata: 404, lettura_negata: 403, scrittura_negata: 403 };
 function guasto(e, scrittura = false) {
   const numero = e && e.number;
@@ -79,7 +92,7 @@ function guasto(e, scrittura = false) {
     ...(numero ? { number: numero } : {}),
     ...(STATO_DEL_CASO[caso] ? { stato: STATO_DEL_CASO[caso] } : {}),
     ...(FORMA_DIVERSA.has(numero) ? { campiMancanti: [nome ? nome[1] || nome[2] : '?'] } : {}),
-    ...(scrittura ? { scrittura: true } : {}),
+    ...(scrittura ? { scrittura: true, ...(RIFIUTI[numero] ? { rifiuto: RIFIUTI[numero] } : {}) } : {}),
   });
 }
 // Una cosa da sistemare a mano, non da riprovare: «non si trova: avvisa Francesco».
@@ -117,7 +130,8 @@ function fra(colonna, nome, valori, parametri) {
   return `${colonna} IN (${valori.map((_, i) => `@${nome}${i}`).join(', ')})`;
 }
 
-export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now() }) {
+// `avvisa` porta nel registro della funzione ciò che non ferma la risposta.
+export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), avvisa = t => console.error(`stato-fatture ${t}`) }) {
   async function esegui(testo, parametri, scrittura = false) {
     try {
       const r = await interroga(testo, parametri);
@@ -214,17 +228,28 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now() })
 
   // --- gli esiti per riga (come creaListaEsitiRighe) ----------------------------------
   // `ChiaveRiga` nella forma della lista, dalla chiave della tabella; `#n` dalla seconda occorrenza.
+  // Il giro scrive i colori con la maiuscola: `verde` vale Verde, un altro resta senza colore (la
+  // riga si vede grigia) e lo si dice nel registro.
+  const coloreDi = v => COLORI.find(c => c.toLowerCase() === String(v ?? '').trim().toLowerCase()) || '';
+  const intero = v => String(v ?? '').trim();
   function comeEsito(r) {
     const sal = String(r.Tipo).toLowerCase() === TIPO_SAL.toLowerCase();
     const volte = Number(r.Occorrenza) > 1 ? `#${r.Occorrenza}` : '';
-    return vistaEsito({
+    const vista = vistaEsito({
       ...r,
       ID: r.Posto,
       NumeroLinea: sal ? null : r.Riga,
       ChiaveRiga: `${r.Chiave}|${sal ? `S${r.Certificato}|` : ''}${r.Riga}${volte}`,
-      Colore: COLORI.find(c => c.toLowerCase() === String(r.Colore || '').toLowerCase()) || '',
+      Colore: coloreDi(r.Colore),
     }, sito);
+    // Le misure dei testi sono delle tabelle: qui non si accorcia niente.
+    return {
+      ...vista,
+      voceSal: sal ? { certificato: intero(r.Certificato), riga: intero(r.Riga), ripetuta: Number(r.Occorrenza) > 1 ? Number(r.Occorrenza) : null } : null,
+      ...Object.fromEntries(TESTI_ESITO.map(c => [c[0].toLowerCase() + c.slice(1), intero(r[c])])),
+    };
   }
+  const TESTI_ESITO = ['Descrizione', 'UnitaMisura', 'Motivo', 'FontePrezzo', 'DocumentoConcordato', 'PaginaConcordato', 'CertificatoSal', 'Commessa', 'Fase', 'Attivita', 'Lavorazione'];
   const righe = {
     // Le colonne ci sono e si possono leggere: una domanda senza righe.
     controllaCampi: async () => { await leggi('esiti', { dove: '1 = 0', ordine: 'Chiave' }); },
@@ -234,7 +259,10 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now() })
       const r = await leggi('esiti', {
         dove: 'Chiave = @chiave', ordine: 'Tipo, Certificato, TRY_CONVERT(int, Riga), Riga, Occorrenza', massimo: MAX_RIGHE_FATTURA, parametri: { chiave },
       });
-      return r.righe.filter(x => x.Chiave === chiave).map(comeEsito).sort(ordineEsiti);
+      const sue = r.righe.filter(x => x.Chiave === chiave);
+      const strani = sue.filter(x => !coloreDi(x.Colore)).map(x => JSON.stringify(String(x.Colore ?? '').slice(0, 20)));
+      if (strani.length) avvisa(`righe: colore sconosciuto su ${strani.length} righe di ${sue.length}: ${[...new Set(strani)].slice(0, 5).join(', ')}`);
+      return sue.map(comeEsito).sort(ordineEsiti);
     },
   };
 
@@ -247,15 +275,24 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now() })
     const r = await leggi('validazioni', { dove, ordine: 'Quando DESC, IdEvento DESC', massimo, parametri });
     return r.righe.map((x, i) => comeValidazione(x, r.righe.length - i));
   }
-  const perIdEvento = async idEvento => (await eventi('IdEvento = @IdEvento', { IdEvento: idEvento }, 1))[0] || null;
+  // L'evento di un codice deve essere di quella fattura e di quella persona.
+  function sua(evento, di) {
+    if (evento && di && (evento.chiave !== di.chiave || evento.idPersona !== di.idPersona)) {
+      throw Object.assign(new Error('codice dell\'evento già usato per un\'altra fattura o un\'altra persona'), { scrittura: true, rifiuto: CODICE_RIUSATO });
+    }
+    return evento;
+  }
+  const perIdEvento = async (idEvento, di = null) => sua((await eventi('IdEvento = @IdEvento', { IdEvento: idEvento }, 1))[0] || null, di);
   const momento = v => ({ tipo: 'DateTime2', valore: nullo(v) === null ? null : new Date(v) });
   const validazioni = {
+    chiaveMassima: CHIAVE_MASSIMA,
     diPersona: idPersona => eventi('IdPersona = @IdPersona', { IdPersona: idPersona }),
     dellaFattura: chiave => eventi('Chiave = @Chiave', { Chiave: chiave }),
     ultime: () => eventi('', {}, RIGHE_ELENCO),
     perIdEvento,
     // `campi` coi nomi della lista. Con `gia: true` l'evento c'era già: due tocchi insieme passano
-    // tutti e due il controllo di prima, e la riga la scrive uno solo.
+    // tutti e due il controllo di prima, e la riga la scrive uno solo. Si rende SEMPRE la riga che
+    // c'è: se nel frattempo esito o nota sono cambiati, vale quella di prima.
     async scrivi(campi) {
       const valori = {
         ...Object.fromEntries(COLONNE.validazioni.map(c => [c, nullo(campi[c]) ?? null])),
@@ -273,14 +310,11 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now() })
         gia = r.GiaPresente === true || r.GiaPresente === 1;
       } catch (e) {
         if (!CHIAVE_DOPPIA.has(e.number)) throw e;
-        scritta = await perIdEvento(campi.Title);
+        scritta = await perIdEvento(campi.Title, { chiave: campi.Chiave, idPersona: campi.IdPersona });
         if (!scritta) throw e;
         gia = true;
       }
-      // Un codice già usato rende l'evento di prima: se dice un'altra cosa, questa NON è scritta.
-      if (scritta.chiave !== campi.Chiave || scritta.idPersona !== campi.IdPersona || scritta.esito !== (campi.Esito || '')) {
-        throw Object.assign(new Error('codice dell\'evento già usato da un\'altra validazione'), { scrittura: true });
-      }
+      sua(scritta, { chiave: campi.Chiave, idPersona: campi.IdPersona });
       return gia ? { ...scritta, gia: true } : scritta;
     },
   };

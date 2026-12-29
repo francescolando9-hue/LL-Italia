@@ -13,6 +13,8 @@
 //        e nel registro la frase con «fermo»;
 //     A4 `databse`, `si` → ogni lettura e scrittura fallisce, 0 richieste a liste e database;
 //        `cerca` 502 `lista_non_trovata`.
+//     A5 i nomi sono quelli su cui l'app ha il permesso: scritti qui per esteso, perché il database
+//        finto li prende dal codice.
 //   B. Ricerca uguale nei due archivi, tutte le pagine
 //     B1 MNG 2.400 righe in 48 pagine; «Scaduta» (due valori); MNG+«Scaduta»; «Da pagare»+MAR;
 //        un pezzo di nome: stesse righe, stesse date nello stesso ordine, ogni pagina di 50 salvo
@@ -40,8 +42,16 @@
 //     H2 stesso codice ripetuto → 200 `gia`, sempre 1 riga; due tocchi insieme (la seconda lettura
 //        arriva prima della prima scrittura) → tutti e due 200, uno solo con `gia`, stessa ora, 1 riga;
 //     H3 la procedura che perde la corsa con l'errore di chiave doppia → «già fatto», non un guasto;
-//     H4 stesso codice per un'altra fattura, arrivato insieme → 502, mai «salvata»;
+//     H4 (corretta con lo script delle Fatture del 29/12) stesso codice per un'altra fattura o
+//        persona, dopo o insieme → 400 `payload_incompleto` campo `idEvento`, 1 riga, mai «già fatto»;
+//        stesso codice, fattura e persona con esito o nota diversi → `gia`, vale la riga di prima;
 //     H5 ogni scrittura è una EXEC della procedura: nessun INSERT, UPDATE, DELETE, MERGE.
+//     H6 rifiuti della procedura: 52094 → 400 `payload_incompleto`; 52095 → 404
+//        `fattura_non_trovata`; 52096 → 400 campo `idEvento`; ognuno nel registro, 0 righe scritte;
+//     H7 chiave di 120 caratteri → passa; di 121 → 400 campo `chiave` in valida, gira, scheda e
+//        copia, 0 domande; con le liste la risposta è quella di sempre.
+//   K. Colori e testi degli esiti: `verde` → Verde, 0 avvisi; `Viola` e vuoto → riga senza colore e
+//      1 avviso nel registro col numero di righe; testi lunghi come le tabelle, non accorciati.
 //   I. Guasti, tutti visti: rete → `errore_lista`; server non impostato, tabella assente (208) →
 //      `lista_non_trovata`; permesso negato (229) → `lista_accesso_negato`; colonna assente (207) →
 //      `lista_campi_mancanti` col nome nel registro; copia non fatta → `lista_non_trovata`. Gli
@@ -49,6 +59,8 @@
 //      con zero righe, mai una richiesta alle liste.
 //   J. L'ora in alto viene dal database, in ora italiana: 02/12/2026 20:00 UTC → «02/12/2026 21:00»;
 //      con l'ora legale 15/07/2026 08:05 UTC → «15/07/2026 10:05». La nota è quella del database.
+//      Ai cambi: 25/10/2026 00:59 UTC → 02:59 e 01:00 UTC → 02:00; 28/03/2027 00:59 UTC → 01:59 e
+//      01:00 UTC → 03:00.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -87,6 +99,7 @@ async function banco(archivio, { righe = righeInventate(6000), esiti = [] } = {}
   sp.stato.stato.descrizione = 'Estratto di prova; lista aggiornata il 02/12/2026 21:00.';
   sp.esiti.stato.righe.push(...esiti);
   const db = creaDatabaseFattureFinto({ righe, esiti });
+  db.stato.adesso = ora;
   let creati = 0;
   const liste = {
     lista: creaListaStatoFatture({ sito: SITO, chiama: sp.stato.chiama, ora }),
@@ -94,7 +107,7 @@ async function banco(archivio, { righe = righeInventate(6000), esiti = [] } = {}
     righe: creaListaEsitiRighe({ sito: SITO, chiama: sp.esiti.chiama, ora }),
   };
   const scelto = conArchivioFatture({
-    archivio, liste, database: () => { creati += 1; return creaDatabaseFatture({ interroga: db.interroga, sito: SITO, ora }); },
+    archivio, liste, database: () => { creati += 1; return creaDatabaseFatture({ interroga: db.interroga, sito: SITO, ora, avvisa: x => registro.push(x) }); },
   });
   const F = nuovoDispositivo();
   const G = nuovoDispositivo();
@@ -108,7 +121,7 @@ async function banco(archivio, { righe = righeInventate(6000), esiti = [] } = {}
   await dispositivi.scrivi('abilitati', G.impronta, { ChiavePubblica: G.spki, Nome: 'PC G', Persona: id['Validatore Gamma'] });
   const registro = [];
   const sf = creaStatoFatture({
-    identita, ...scelto, token: TOKEN, registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), ora,
+    identita, ...scelto, copie: { leggi: async () => { throw new Error('nessuna copia in questo banco'); } }, token: TOKEN, registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), ora,
   });
   const firmata = (dev, azione, parametri) => {
     const d = { token: TOKEN, azione, impronta: dev.impronta, istante: orologio, nonce: crypto.randomBytes(16).toString('base64url'), parametri };
@@ -182,6 +195,13 @@ test('A4. un valore sconosciuto: errore che si vede, nessuno chiamato', async ()
     assert.deepEqual([b.richiesteListe(), b.db.stato.domande.length, b.creati()], [0, 0, 0]);
     assert.ok(b.registro.every(x => x.includes(v)), 'il valore è nel registro');
   }
+});
+
+test('A5. si leggono e si scrivono solo gli oggetti su cui l\'app ha il permesso', () => {
+  assert.deepEqual(OGGETTI, {
+    stato: 'fatture.VistaStatoFatture', esiti: 'fatture.VistaEsitiRighe', validazioni: 'fatture.Validazioni',
+    aggiornamento: 'fatture.VistaAggiornamentoListe', scrivi: 'fatture.ScriviValidazione',
+  });
 });
 
 test('B1. la ricerca è uguale nei due archivi, a ogni pagina', async () => {
@@ -411,10 +431,38 @@ test('H3, H4. chiave doppia: si rilegge e si dice «già fatto»; codice di un\'
   const r = await b.scelto.validazioni.scrivi(campi);
   assert.deepEqual([r.gia, r.idEvento, r.quando], [true, campi.Title, campi.Quando]);
   b.db.stato.chiaveDoppia = false;
-  for (const altro of [{ Chiave: b.sp.stato.righe[11].Chiave }, { IdPersona: 'altra' }, { Esito: 'Non va bene' }]) {
-    await assert.rejects(b.scelto.validazioni.scrivi({ ...campi, ...altro }), /già usato/);
+  for (const doppia of [false, true]) {
+    b.db.stato.chiaveDoppia = doppia;
+    for (const altro of [{ Chiave: b.sp.stato.righe[11].Chiave }, { IdPersona: 'altra' }]) {
+      await assert.rejects(b.scelto.validazioni.scrivi({ ...campi, ...altro }), e => e.rifiuto.corpo.campo === 'idEvento');
+    }
   }
+  b.db.stato.chiaveDoppia = false;
   assert.equal(b.db.stato.validazioni.length, 1);
+
+  // Dall'app: dopo, e insieme.
+  const [K, altra] = [b.sp.stato.righe[20].Chiave, b.sp.stato.righe[21].Chiave];
+  for (const [azione, altri] of [['valida', { esito: 'Va bene' }], ['gira', { persona: b.gamma }]]) {
+    const idEvento = evento();
+    assert.equal((await b.chiama(b.F, azione, { chiave: K, idEvento, ...altri })).stato, 200);
+    const dopo = await b.chiama(b.F, azione, { chiave: altra, idEvento, ...altri });
+    assert.deepEqual([dopo.stato, dopo.corpo], [400, { esito: 'payload_incompleto', campo: 'idEvento' }], azione);
+    const insieme = evento();
+    const r2 = await Promise.all([K, altra].map(chiave => b.chiama(b.F, azione === 'gira' ? 'valida' : azione, { chiave, idEvento: insieme, esito: 'Va bene' })));
+    assert.deepEqual(r2.map(x => x.stato).sort(), [200, 400]);
+    assert.ok(r2.every(x => x.corpo.gia === undefined));
+  }
+  // Lo stesso codice con un altro esito e un'altra nota: vale, e si vede, la riga di prima.
+  const idEvento = evento();
+  const C = b.sp.stato.righe[30].Chiave;
+  const uno = await b.chiama(b.F, 'valida', { chiave: C, esito: 'Va bene', nota: 'prima', idEvento });
+  const due = await b.chiama(b.F, 'valida', { chiave: C, esito: 'Non va bene', nota: 'dopo', idEvento });
+  assert.deepEqual([due.stato, due.corpo.gia, due.corpo.quando], [200, true, uno.corpo.quando]);
+  const { Quando, ...resto } = campi;
+  const resa = await b.scelto.validazioni.scrivi({ ...resto, Title: idEvento, Chiave: C, IdPersona: b.db.stato.validazioni.at(-1).IdPersona, Esito: 'Non va bene', Nota: 'dopo', Quando });
+  assert.deepEqual([resa.gia, resa.esito, resa.nota], [true, 'Va bene', 'prima']);
+  const s = await b.chiama(b.F, 'scheda', { chiave: C });
+  assert.deepEqual(s.corpo.storico.map(x => [x.esito, x.nota]), [['Va bene', 'prima']]);
 });
 
 test('H5. si scrive solo con la procedura', async () => {
@@ -429,6 +477,67 @@ test('H5. si scrive solo con la procedura', async () => {
   assert.ok(testi.every(t => /^(SELECT|EXEC) /.test(t) && !/\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|TRUNCATE)\b/i.test(t)));
   // I valori viaggiano come parametri, mai nel testo.
   assert.ok(testi.every(t => !t.includes('ZZPROVA') && !t.includes('Scaduta') && !t.includes(b.gamma)));
+});
+
+test('H6. i rifiuti della procedura: ognuno la sua risposta, niente scritto', async () => {
+  for (const [numero, stato, corpo] of [
+    [52094, 400, { esito: 'payload_incompleto', campo: 'validazione' }],
+    [52095, 404, { esito: 'fattura_non_trovata' }],
+    [52096, 400, { esito: 'payload_incompleto', campo: 'idEvento' }],
+  ]) {
+    for (const [azione, altri] of [['valida', { esito: 'Va bene' }], ['gira', {}]]) {
+      const b = await banco('database', { righe: righeInventate(300) });
+      b.db.stato.guastoScrittura = erroreSql(numero, 'ScriviValidazione: rifiutata.');
+      const r = await b.chiama(b.F, azione, { chiave: b.sp.stato.righe[10].Chiave, idEvento: evento(), ...(azione === 'gira' ? { persona: b.gamma } : {}), ...altri });
+      assert.deepEqual([r.stato, r.corpo], [stato, corpo], `${azione} ${numero}`);
+      assert.equal(b.registro.filter(x => /ScriviValidazione: rifiutata/.test(x)).length, 1);
+      assert.equal(b.db.stato.validazioni.length, 0);
+    }
+  }
+  // I casi veri: l'orologio avanti di più di un'ora, la fattura che non c'è.
+  const b = await banco('database', { righe: righeInventate(300) });
+  const campi = { Title: evento(), Chiave: b.sp.stato.righe[10].Chiave, IdPersona: b.gamma, Persona: 'Validatore Gamma', Esito: 'Va bene', Nota: '', GiratoDa: '', GiratoIl: '', Dispositivo: 'x' };
+  await assert.rejects(b.scelto.validazioni.scrivi({ ...campi, Quando: '2026-12-08T16:30:00.000Z' }), e => e.rifiuto.corpo.campo === 'validazione');
+  await assert.rejects(b.scelto.validazioni.scrivi({ ...campi, Quando: '2026-12-08T15:00:00.000Z', Chiave: 'X|1|2026|Z' }), e => e.rifiuto.stato === 404);
+  assert.equal(b.db.stato.validazioni.length, 0);
+});
+
+test('H7. una chiave più lunga di quella delle tabelle: errore chiaro, nessuna domanda', async () => {
+  const lunga = n => `IT00000000000|MNG|2026|${'9'.repeat(n - 23)}`;
+  assert.equal(lunga(121).length, 121);
+  const richieste = b => [
+    ['valida', { chiave: lunga(121), esito: 'Va bene', idEvento: evento() }], ['gira', { chiave: lunga(121), persona: b.gamma, idEvento: evento() }],
+    ['scheda', { chiave: lunga(121) }], ['copia', { chiave: lunga(121) }],
+  ];
+  const b = await banco('database', { righe: righeInventate(300) });
+  for (const [azione, p] of richieste(b)) {
+    const r = await b.chiama(b.F, azione, p);
+    assert.deepEqual([r.stato, r.corpo], [400, { esito: 'payload_incompleto', campo: 'chiave' }], azione);
+  }
+  assert.equal(b.db.stato.domande.length, 0);
+  const giusta = await b.chiama(b.F, 'valida', { chiave: lunga(120), esito: 'Va bene', idEvento: evento() });
+  assert.deepEqual([giusta.stato, giusta.corpo.esito], [404, 'fattura_non_trovata']);
+  const l = await banco('lista', { righe: righeInventate(300) });
+  const comeOggi = await l.chiama(l.F, 'valida', { chiave: lunga(121), esito: 'Va bene', idEvento: evento() });
+  assert.deepEqual([comeOggi.stato, comeOggi.corpo.esito], [404, 'fattura_non_trovata']);
+});
+
+test('K. esiti: un colore in altra forma si vede, i testi non si accorciano', async () => {
+  const b = await banco('database', { righe: righeInventate(100) });
+  const chiave = b.sp.stato.righe[10].Chiave;
+  const riga = (Riga, altri) => ({ Chiave: chiave, Tipo: 'Fattura', Certificato: '', Riga, Occorrenza: 1, Colore: 'Verde', Motivo: 'ok', ...altri });
+  b.db.stato.esiti.push(riga('1', { Colore: 'verde' }), riga('2', { Colore: 'ROSSO' }));
+  const bene = await b.chiama(b.F, 'scheda', { chiave });
+  assert.deepEqual([bene.corpo.righe.map(r => r.colore), b.registro], [['Verde', 'Rosso'], []]);
+
+  const [descrizione, motivo, commessa, certificato] = ['d'.repeat(2000), 'm'.repeat(1000), 'c'.repeat(400), 'S'.repeat(80)];
+  b.db.stato.esiti.push(riga('3', { Colore: 'Viola' }), riga('4', { Colore: null }), riga('5', { Tipo: 'Sal', Certificato: certificato, Descrizione: descrizione, Motivo: motivo, Commessa: commessa }));
+  const r = await b.chiama(b.F, 'scheda', { chiave });
+  assert.deepEqual([r.stato, r.corpo.righe.map(x => x.colore)], [200, ['Verde', 'Rosso', '', '', 'Verde']]);
+  assert.deepEqual(b.registro, ['righe: colore sconosciuto su 2 righe di 5: "Viola", ""']);
+  const s = r.corpo.righe[4];
+  assert.deepEqual([s.descrizione, s.motivo, s.commessa], [descrizione, motivo, commessa]);
+  assert.deepEqual(s.voceSal, { certificato, riga: '5', ripetuta: null });
 });
 
 test('I. ogni guasto si vede: mai un elenco vuoto, mai la lista al suo posto', async () => {
@@ -481,7 +590,9 @@ test('I. ogni guasto si vede: mai un elenco vuoto, mai la lista al suo posto', a
 
 test('J. l\'ora in alto e la nota vengono dal database, in ora italiana', async () => {
   const b = await banco('database', { righe: righeInventate(100) });
-  for (const [utc, attesa] of [['2026-12-02T20:00:00Z', '02/12/2026 21:00'], ['2026-07-15T08:05:00Z', '15/07/2026 10:05'], ['2026-12-31T23:30:00Z', '01/01/2027 00:30']]) {
+  for (const [utc, attesa] of [['2026-12-02T20:00:00Z', '02/12/2026 21:00'], ['2026-07-15T08:05:00Z', '15/07/2026 10:05'],
+    ['2026-10-25T00:59:00Z', '25/10/2026 02:59'], ['2026-10-25T01:00:00Z', '25/10/2026 02:00'], ['2027-03-28T00:59:00Z', '28/03/2027 01:59'], ['2027-03-28T01:00:00Z', '28/03/2027 03:00'],
+    ['2026-12-31T23:30:00Z', '01/01/2027 00:30']]) {
     b.db.stato.aggiornamento = { ...b.db.stato.aggiornamento, StatoFattureIl: new Date(utc), Nota: 'Testo del database.' };
     const r = await b.chiama(b.F, 'cerca', { cantiere: 'MNG' });
     assert.deepEqual([r.corpo.aggiornata, r.corpo.nota], [attesa, 'Testo del database.']);
