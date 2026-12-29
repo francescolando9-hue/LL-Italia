@@ -90,9 +90,9 @@ export const haDaGuardare = l => l.correzioni || l.voci.length > 0 || Boolean(l.
 // La voce che aggiunge l'app (29/12/2026): il conteggio agganciato e il SAL emesso hanno due numeri, e sono diversi.
 // Se ne manca uno non si dice niente. Va in testa, così è fra le tre a vista; se il giro l'ha già scritta con queste
 // stesse parole non si ripete (con parole diverse l'app non la riconosce).
-export function conNumeroDiverso(letto, delConteggio, delPdf) {
-  if (!Number.isFinite(delConteggio) || !Number.isFinite(delPdf) || delConteggio === delPdf) return letto;
-  const voce = `il conteggio dice SAL n. ${delConteggio}, il PDF dice SAL n. ${delPdf}`;
+export function conNumeroDiverso(letto, delConteggio, delEmesso) {
+  if (!Number.isFinite(delConteggio) || !Number.isFinite(delEmesso) || delConteggio === delEmesso) return letto;
+  const voce = `il conteggio dice SAL n. ${delConteggio}, questo è il SAL n. ${delEmesso}`;
   if (letto.voci.some(v => v.toLowerCase() === voce.toLowerCase())) return letto;
   return { ...letto, voci: [voce, ...letto.voci] };
 }

@@ -72,12 +72,12 @@ test('conto: «e altre N voci» vale N, ogni altra voce vale 1', () => {
 
 test('numero diverso fra conteggio ed emesso: una voce in testa, solo se i due numeri ci sono', () => {
   const letto = { correzioni: true, voci: [CINQUE[3]], altro: '' };
-  const voce = 'il conteggio dice SAL n. 12, il PDF dice SAL n. 13';
+  const voce = 'il conteggio dice SAL n. 12, questo è il SAL n. 13';
   assert.deepEqual(conNumeroDiverso(letto, 12, 13), { ...letto, voci: [voce, CINQUE[3]] });
   assert.deepEqual(conNumeroDiverso(vuoto, 12, 13), { ...vuoto, voci: [voce] });
   for (const [a, b] of [[12, 12], [null, 13], [12, null], [undefined, 13], [12, undefined]]) assert.equal(conNumeroDiverso(letto, a, b), letto, `${a} ${b}`);
   // Già scritta dal giro con le stesse parole: non si ripete. Con altre parole non si riconosce.
-  const gia = { ...vuoto, voci: ['Il conteggio dice SAL n. 12, il PDF dice SAL n. 13'] };
+  const gia = { ...vuoto, voci: ['Il conteggio dice SAL n. 12, questo è il SAL n. 13'] };
   assert.equal(conNumeroDiverso(gia, 12, 13), gia);
   assert.equal(conNumeroDiverso({ ...vuoto, voci: ['il numero del SAL è diverso'] }, 12, 13).voci.length, 2);
 });

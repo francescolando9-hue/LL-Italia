@@ -1,10 +1,10 @@
-// Collaudo 148 — SAL, il numero nel conteggio diverso da quello del PDF emesso (consegna del 29/12/2026): una voce in più in
+// Collaudo 148 — SAL, il numero nel conteggio diverso da quello del SAL emesso (consegna del 29/12/2026): una voce in più in
 // «Da guardare» prima di mandare il SAL (scheda del SAL emesso, anteprima, passo 4 della pagina). Avvisa e non blocca.
 // Funzioni VERE (identità, accesso, SAL) su liste finte con DATI INVENTATI (funzioni/collaudi/liste-sal-finte.js): Alfa 1
 // (lavori, SAL 13) è del conteggio «emesso» (SAL 12); Beta 1, reso noleggio dello stesso cantiere (SAL 3), del conteggio B (3).
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di prima: rosso da tutti i controlli che cercano la voce):
-//   1  pagina al passo 4, numeri diversi e niente dal giro: «Da guardare: il conteggio dice SAL n. 12, il PDF dice SAL
+//   1  pagina al passo 4, numeri diversi e niente dal giro: «Da guardare: il conteggio dice SAL n. 12, questo è il SAL
 //      n. 13», pulsante acceso; anche nell'anteprima;
 //   2  scheda del SAL emesso: la stessa voce sopra «Invia al fornitore» e nell'anteprima;
 //   3  con cinque voci del giro: «Da guardare · 6», la nostra in testa, «Altre 3 ›»;
@@ -32,7 +32,7 @@ const ALFA2 = '202611201200SalProvaAlfa2';
 const BETA1 = '202612011200SalProvaBeta1';
 
 const PRONTO = 'SAL n. 12 pronto il 15/10 alle 17:00.';
-const VOCE = 'il conteggio dice SAL n. 12, il PDF dice SAL n. 13';
+const VOCE = 'il conteggio dice SAL n. 12, questo è il SAL n. 13';
 const CINQUE = [
   'riga 1: controlla fase, attività e lavorazione',
   'riga 2 contestata, non è nel SAL',
@@ -50,7 +50,7 @@ const tavola = async (p, nome, larghezza) => {
 };
 
 module.exports = {
-  nome: 'SAL: il numero nel conteggio diverso da quello del PDF emesso',
+  nome: 'SAL: il numero nel conteggio diverso da quello del SAL emesso',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const base = path.join(__dirname, '..', 'funzioni');
@@ -186,15 +186,15 @@ module.exports = {
     registro.controlla('i lavori: la voce con 12 e 13', (await guardare(f)) === UNA, await guardare(f));
     salDi(BETA1).NumeroSal = 4;
     await vai(F, emesso(BETA1), '#sal-manda');
-    registro.controlla('noleggio con numeri suoi diversi: la voce con 3 e 4', (await guardare(f)) === '▲ Da guardare: il conteggio dice SAL n. 3, il PDF dice SAL n. 4', await guardare(f));
+    registro.controlla('noleggio con numeri suoi diversi: la voce con 3 e 4', (await guardare(f)) === '▲ Da guardare: il conteggio dice SAL n. 3, questo è il SAL n. 4', await guardare(f));
     salDi(BETA1).NumeroSal = 3;
 
     // --- 6 Uguali e mancanti ---------------------------------------------------------------------------
     registro.titolo('6 Numeri uguali o mancanti: niente');
     const casi = [['uguali', 13, 13], ['manca il numero del conteggio', null, 13], ['manca il numero dell\'emesso', 12, null]];
-    for (const [nome, nel, pdf] of casi) {
+    for (const [nome, nel, sulSal] of casi) {
       conteggio(CHIAVE_EMESSO).NumeroSal = nel;
-      salDi(ALFA1).NumeroSal = pdf;
+      salDi(ALFA1).NumeroSal = sulSal;
       await vai(F, emesso(ALFA1), '#sal-manda');
       registro.controlla(`${nome}, scheda emessa: niente`, (await conta(f, '#sal-da-guardare')) === 0, await guardare(f));
       await vai(F, scheda(CHIAVE_EMESSO), '#sal-manda-subito');
