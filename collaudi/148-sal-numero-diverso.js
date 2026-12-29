@@ -15,6 +15,8 @@
 //   8  già inviato: niente; con «Invia di nuovo» la voce torna nell'anteprima;
 //   9  «Invia al fornitore» con i numeri diversi parte lo stesso;
 //  10  a 1366 e 390: niente di lato; nessun errore in console (oltre al 502 voluto).
+//  11  (Designer, 29/12/2026 09:23; rosso su 2c22b8a) «n.» e il numero del SAL non si separano a fine riga, nemmeno nel
+//      titolo: a 390, 375 e 360, nella pagina, nella scheda, nell'anteprima, in «Da fare» e nello Storico.
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -243,6 +245,39 @@ module.exports = {
         registro.controlla(`${larghezza} ${nome}: la voce c'è e niente di lato`, (await guardare(t.pagina)) === UNA && !largo, `${await guardare(t.pagina)} | ${largo}`);
         if (larghezza === 390) await tavola(t.pagina, nome, 390);
       }
+    }
+
+    // --- 11 «n.» e il numero ---------------------------------------------------------------------------
+    registro.titolo('11 «n.» e il numero insieme');
+    // Ogni «n. N» a video: dove comincia «n.» e dove finisce il numero, anche quando stanno in nodi diversi.
+    const separati = p => p.evaluate(() => {
+      const nodi = [];
+      const giro = document.createTreeWalker(document.querySelector('#vista'), NodeFilter.SHOW_TEXT);
+      while (giro.nextNode()) if (giro.currentNode.parentElement.getClientRects().length) nodi.push(giro.currentNode);
+      let visti = 0;
+      const rotti = [];
+      for (const n of nodi) {
+        for (const m of n.data.matchAll(/n\.\s\d+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          visti += 1;
+          if (new Set([...r.getClientRects()].map(q => Math.round(q.top))).size > 1) rotti.push(n.data.trim().slice(0, 60));
+        }
+      }
+      return { visti, rotti };
+    });
+    for (const larghezza of [390, 375, 360]) {
+      await P.pagina.setViewportSize({ width: larghezza, height: 844 });
+      const rotti = [];
+      let visti = 0;
+      for (const [hash, sel] of [[scheda(CHIAVE_EMESSO), '#sal-manda-subito'], [emesso(ALFA1), '#sal-manda'], ['#/sal', '#sal-da-fare'], ['#/sal/storico', '.sal-voce'], ['#/sal/emessi', '.sal-voce']]) {
+        await vai(P, hash, sel);
+        const x = await separati(P.pagina);
+        visti += x.visti;
+        rotti.push(...x.rotti.map(t => `${hash.slice(0, 14)}: ${t}`));
+      }
+      registro.controlla(`${larghezza}: nessun numero del SAL va a capo da solo`, visti >= 8 && rotti.length === 0, `${visti} visti · ${rotti.join(' ‖ ')}`);
     }
 
     // --- Console ---------------------------------------------------------------------------------------

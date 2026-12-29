@@ -16,7 +16,10 @@
 //      e se la seconda di due foto non passa, la prima parte e l'altra resta pronta senza numero (rosso);
 //   7  più foto non entrate: il messaggio dice quante; in Foto quella leggera dopo la pesante entra (rosso);
 //      con una sola il testo è quello di prima (verde anche prima);
-//   8  un browser che non risponde sullo spazio non ferma le scritture (verde anche prima: lì non si chiede).
+//   8  un browser che non risponde sullo spazio non ferma le scritture (verde anche prima: lì non si chiede);
+//   9  (Designer, 29/12/2026 09:23; rosso su 2c22b8a) quando Invia non manda niente, o ne manda una parte, si dice nel
+//      riquadro di avviso di Foto e Bolle, coi numeri; e quando a fermarsi è il motore, con la foto già in coda, lo dicono
+//      Foto, Bolle e Segnalazioni. Liberato lo spazio parte tutto, una volta sola, e la frase non c'è più.
 //
 // Come si arriva alla memoria piena: `Storage.overrideQuotaForOrigin`. Il browser tiene per mezzo minuto lo spazio
 // che sapeva, quindi dopo il cambio di quota si aspettano 32 secondi, una volta per tutti i telefoni. **Trappola:** dopo
@@ -32,6 +35,13 @@ const dorme = ms => new Promise(r => setTimeout(r, ms));
 const ANTEPRIMA = { foto: '.foto-anteprima', bolle: '.bolle-anteprima' };
 const PIENA_FOTO = 'Memoria del telefono piena: la foto NON è stata salvata. Manda quelle in attesa, poi libera spazio (foto e video della galleria) e riprova.';
 const PIENA_BOLLA = PIENA_FOTO.replace('la foto', 'la bolla');
+
+// Le parole del Designer (29/12/2026 09:23). Con una foto sola che non parte la sua frase è al plurale: il singolare è
+// ricavato da quella di una parte, «1 è salva ma non parte».
+const SPAZIO = 'Libera spazio (foto e video della galleria) e riprova.';
+const FERME = `Memoria del telefono piena: le foto sono salve ma non partono. ${SPAZIO}`;
+const FERMA = `Memoria del telefono piena: la foto è salva ma non parte. ${SPAZIO}`;
+const FERMA_SEGNALAZIONE = `Memoria del telefono piena: la segnalazione è salva ma non parte. ${SPAZIO}`;
 
 module.exports = {
   nome: 'A memoria piena le code non si bloccano e non bruciano numeri',
@@ -137,12 +147,30 @@ module.exports = {
       }
     }, { m: t.modulo, stato, quante, pesi });
 
+    const nuova = async (s, titolo, foto) => {
+      await statoRegistrato(s, 'Operaio Uno', { ruoli: ['apre', 'riceve'], moduli: ['segnalazioni'] });
+      await s.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
+      await s.waitForSelector('#commessa');
+      await s.selectOption('#commessa', 'MNG');
+      await s.check('input[name="ambito"][value="Alloggio"]');
+      await s.waitForSelector('#unita');
+      await s.selectOption('#unita', '7B');
+      await s.fill('#titolo', titolo);
+      await s.fill('#testo', 'Testo di prova');
+      await s.setInputFiles('#galleria', foto);
+      await aiuto.attendi(s, n => document.querySelectorAll('#anteprime img').length === n, 'anteprime', 60000, foto.length);
+      await aiuto.attendi(s, () => !document.querySelector('#invia-segnalazione').disabled, 'Invia acceso', 5000);
+    };
+    const avvisoMemoria = pagina => pagina.$$eval('#memoria-invio', x => x.map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' ‖ '));
+
     registro.titolo('Si preparano i telefoni e si restringe la quota');
     const blocco = { foto: await telefono('foto'), bolle: await telefono('bolle'), segnalazioni: await telefono('segnalazioni') };
     const stretta = { foto: await telefono('foto'), bolle: await telefono('bolle') };
     const correggi = { foto: await telefono('foto'), bolle: await telefono('bolle') };
     const pagine = await telefono('bolle');
     const parte = await telefono('foto');
+    // 9: già in coda prima che la memoria finisca. Due foto, una bolla, una segnalazione.
+    const ferma = { foto: await telefono('foto'), bolle: await telefono('bolle'), segnalazioni: await telefono('segnalazioni') };
     for (const m of ['foto', 'bolle']) {
       await scegli(stretta[m], m === 'foto' ? scatti : bolle, 2);
       await semina(correggi[m], 'inviata', m === 'foto' ? 1 : 2);
@@ -160,6 +188,19 @@ module.exports = {
     for (const m of ['foto', 'bolle']) await quota(correggi[m], 700);
     await quota(pagine, 700);
     await quota(parte, 700);
+    for (const m of ['foto', 'bolle']) {
+      await semina(ferma[m], 'bozza', m === 'foto' ? 2 : 1);
+      await ferma[m].pagina.evaluate(async quale => {
+        const c = await import(`./modules/${quale}/coda.js`);
+        await (quale === 'foto' ? c.confermaBozze('MAR', 'Operaio Uno', '', 'Cantiere') : c.confermaBozze('MAR', 'Operaio Uno', false, 'Cantiere'));
+      }, m);
+      await quota(ferma[m], 120);
+    }
+    await nuova(ferma.segnalazioni.pagina, 'Terza di prova', [materiale('bolla.jpg')]);
+    await ferma.segnalazioni.contesto.setOffline(true);
+    await ferma.segnalazioni.pagina.click('#invia-segnalazione');
+    await aiuto.attendi(ferma.segnalazioni.pagina, () => location.hash === '#/segnalazioni' && document.querySelector('#segn-coda'), 'segnalazione in coda', 15000).catch(() => false);
+    await quota(ferma.segnalazioni, -200);
     await dorme(32000);
 
     // --- 1, 2 e 7 ---------------------------------------------------------------------------------------------
@@ -195,25 +236,11 @@ module.exports = {
     // --- 3 ----------------------------------------------------------------------------------------------------
     registro.titolo('3 · Segnalazioni: rifiutata con le foto pesanti, senza foto parte');
     const s = blocco.segnalazioni.pagina;
-    const nuova = async (titolo, foto) => {
-      await statoRegistrato(s, 'Operaio Uno', { ruoli: ['apre', 'riceve'], moduli: ['segnalazioni'] });
-      await s.goto(`${app.indirizzo}/index.html#/segnalazioni/nuova`);
-      await s.waitForSelector('#commessa');
-      await s.selectOption('#commessa', 'MNG');
-      await s.check('input[name="ambito"][value="Alloggio"]');
-      await s.waitForSelector('#unita');
-      await s.selectOption('#unita', '7B');
-      await s.fill('#titolo', titolo);
-      await s.fill('#testo', 'Testo di prova');
-      await s.setInputFiles('#galleria', foto);
-      await aiuto.attendi(s, n => document.querySelectorAll('#anteprime img').length === n, 'anteprime', 60000, foto.length);
-      await aiuto.attendi(s, () => !document.querySelector('#invia-segnalazione').disabled, 'Invia acceso', 5000);
-    };
-    await nuova('Prima di prova', [materiale('bolla.jpg')]);
+    await nuova(s, 'Prima di prova', [materiale('bolla.jpg')]);
     await s.click('#invia-segnalazione');
     await aiuto.attendi(s, () => location.hash === '#/segnalazioni', 'ritorno all’elenco', 15000).catch(() => false);
     await dorme(2500);
-    await nuova('Seconda di prova', Array(4).fill(materiale('foto-pesante.jpg')));
+    await nuova(s, 'Seconda di prova', Array(4).fill(materiale('foto-pesante.jpg')));
     await s.click('#invia-segnalazione');
     await aiuto.attendi(s, () => /Memoria/.test(document.querySelector('#errore-nuova').textContent), 'rifiuto', 20000).catch(() => false);
     const rifiuto = await s.$eval('#errore-nuova', e => e.textContent.trim()).catch(() => '');
@@ -223,6 +250,25 @@ module.exports = {
     let aperta = null;
     for (let i = 0; i < 25 && !aperta; i += 1) { await dorme(400); aperta = [...accettati.values()].find(d => d.titolo === 'Seconda di prova'); }
     registro.controlla('tolte le foto, Invia la manda', Boolean(aperta));
+
+    // --- 9 ----------------------------------------------------------------------------------------------------
+    registro.titolo('9 · Già in coda a memoria piena: il motore si ferma e lo dice');
+    const primaDiNove = flow.stato.ricevuti.length;
+    await ferma.segnalazioni.contesto.setOffline(false);
+    for (const [m, attesa] of [['foto', FERME], ['bolle', FERMA], ['segnalazioni', FERMA_SEGNALAZIONE]]) {
+      const p = ferma[m].pagina;
+      await p.evaluate(() => window.dispatchEvent(new Event('online')));
+      await aiuto.attendi(p, () => document.querySelector('#memoria-invio'), `avviso in ${m}`, 6000).catch(() => false);
+      const detta = await avvisoMemoria(p);
+      const dove = await p.$$eval('#memoria-invio', x => x.map(e => `${e.className} in ${e.closest('#avviso-foto, #segn-coda')?.id}`).join());
+      registro.controlla(`${m}: «${attesa}»`, detta === attesa && dove === `avviso avviso-errore in ${m === 'segnalazioni' ? 'segn-coda' : 'avviso-foto'}`, `${detta} · ${dove}`);
+      const stati = m === 'segnalazioni'
+        ? (await p.evaluate(async () => (await (await import('./modules/segnalazioni/coda.js')).elenca()).map(r => r.stato)))
+        : (await coda(ferma[m])).stati;
+      registro.controlla(`${m}: resta tutto in coda`, stati.length >= 1 && stati.every(x => x === 'in_coda'), stati.join());
+    }
+    registro.controlla('e niente è partito', arrivati(primaDiNove).length === 0, `${arrivati(primaDiNove).length}`);
+    for (const t of Object.values(ferma)) await libera(t);
 
     // --- 4 ----------------------------------------------------------------------------------------------------
     for (const m of ['foto', 'bolle']) {
@@ -234,6 +280,8 @@ module.exports = {
       const ferma = await coda(t);
       registro.controlla('due tocchi su Invia: nessun numero preso', ferma.contatore === 0, `contatore ${ferma.contatore}`);
       registro.controlla('le due restano pronte, niente è partito', ferma.stati.join() === 'bozza,bozza' && arrivati(da).length === 0, ferma.stati.join());
+      const detta = await avvisoMemoria(t.pagina);
+      registro.controlla(`9 · lo dice: «${FERME}»`, detta === FERME && (await t.pagina.$$('#avviso-foto > .avviso-errore#memoria-invio')).length === 1, detta || 'niente');
       await libera(t);
       await t.pagina.reload();
       await apri(t.pagina, m);
@@ -242,6 +290,24 @@ module.exports = {
       const arrivi = await attendiArrivi(da, 2);
       registro.controlla('liberato lo spazio partono, una volta sola, coi numeri 1 e 2',
         una(arrivi, 2) && arrivi.map(r => r.progressivo).join() === '1,2', arrivi.map(r => r.progressivo).join());
+      registro.controlla('9 · e la frase non c\'è più', (await avvisoMemoria(t.pagina)) === '', await avvisoMemoria(t.pagina));
+    }
+
+    registro.titolo('9 · Liberato lo spazio, ciò che era in coda parte');
+    const daNove = flow.stato.ricevuti.length;
+    for (const t of Object.values(ferma)) await t.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+    for (let i = 0; i < 40; i += 1) {
+      await dorme(300);
+      const vuote = await Promise.all(Object.values(ferma).map(t => t.pagina.evaluate(async m => (await (await import(`./modules/${m}/coda.js`)).elenca()).every(r => r.stato === 'inviata'), t.modulo)));
+      if (vuote.every(Boolean)) break;
+    }
+    await dorme(800);
+    for (const [m, t] of Object.entries(ferma)) {
+      const righe = await t.pagina.evaluate(async quale => (await (await import(`./modules/${quale}/coda.js`)).elenca()).map(r => ({ id: r.id, stato: r.stato, ripreso: Boolean(r.ripreso) })), m);
+      const volte = righe.map(r => flow.stato.ricevuti.filter(x => x && x.idClient === r.id).length);
+      registro.controlla(`${m}: tutto arrivato una volta sola, nessuna frase rimasta, mai «chiusura dell'app»`,
+        righe.length >= 1 && righe.every(r => r.stato === 'inviata' && !r.ripreso) && volte.every(n => n === 1) && (await avvisoMemoria(t.pagina)) === '',
+        `${JSON.stringify(righe.map(r => r.stato))} · ${volte.join()} · ${await avvisoMemoria(t.pagina)} · da ${daNove}`);
     }
 
     // --- 5 e 6 ------------------------------------------------------------------------------------------------
@@ -280,6 +346,8 @@ module.exports = {
     registro.controlla('la prima parte col numero 1, la seconda resta pronta e senza numero',
       una(soloUna, 1) && dopoParte.stati.join() === 'inviata,bozza' && dopoParte.contatore === 1 && dopoParte.numeri[1] === null,
       `${soloUna.length} arrivata · ${dopoParte.stati.join()} · contatore ${dopoParte.contatore}`);
+    const dettaParte = await avvisoMemoria(parte.pagina);
+    registro.controlla('9 · lo dice coi numeri, al singolare', dettaParte === `Memoria del telefono piena: 1 foto è partita, 1 è salva ma non parte. ${SPAZIO}`, dettaParte || 'niente');
     registro.controlla('cantiere e fase restano scelti per mandarla',
       (await parte.pagina.$eval('#commessa', x => x.value)) === 'MAR' && (await parte.pagina.$eval('#fase', x => x.value)) === 'Cantiere');
 
@@ -294,11 +362,10 @@ module.exports = {
     registro.controlla('e anche se la domanda dà errore', (await coda(z)).stati.join() === 'bozza,bozza');
 
     registro.titolo('Console');
-    const tutti = [...Object.values(blocco), ...Object.values(correggi), pagine, parte, z];
+    const tutti = [...Object.values(blocco), ...Object.values(correggi), ...Object.values(stretta), ...Object.values(ferma), pagine, parte, z];
     // Le risposte 503 di /accesso le scrive il browser: il servizio qui non c'è apposta.
-    registro.controllaConsole(tutti.flatMap(t => t.errori), ['Failed to load resource']);
-    // Con meno di una foto di posto il tocco su Invia esce con l'errore del browser, come prima: è dichiarato nel ritorno.
-    registro.controllaConsole(Object.values(stretta).flatMap(t => t.errori), ['QuotaExceededError', 'Failed to load resource']);
-    for (const t of [...tutti, ...Object.values(stretta)]) await t.contesto.close();
+    // Con meno di una foto di posto l'errore del browser non esce più: diventa la frase (29/12/2026).
+    registro.controllaConsole(tutti.flatMap(t => t.errori), ['Failed to load resource', 'ERR_INTERNET_DISCONNECTED']);
+    for (const t of tutti) await t.contesto.close();
   },
 };

@@ -31,6 +31,8 @@
 //      «Totale scala 2» 660,00, nessun totale di piano per la scala 1, «… piano P2» 500,00;
 //      il database ha una correzione `posizione` con { scala: '2' };
 //   8  registro delle funzioni vuoto, nessun errore in console.
+//   9  (Designer, 29/12/2026 09:23) a 1366 e a 390, scorsa la pagina fino in fondo l'ultima riga e l'ultimo riquadro
+//      escono interi sopra la barra fissa.
 // PREVISIONE dei ritocchi A e B del verde del Designer (19/12/2026 18:14), scritta prima del codice
 // (sul codice di 6812b45 i controlli A, B1, B2 e B3 falliscono):
 //   A  codici di «Il nostro SAL» a peso 350, anche sull'asse «wght» (font-variation-settings);
@@ -392,6 +394,24 @@ module.exports = {
     registro.controlla('fra il titolo «Il nostro SAL» e «Cosa stai pagando» al massimo lo spazio di «Righe del SAL» più 4 px',
       coppie.spazioNostro <= coppie.spazioRighe + 4, JSON.stringify(coppie));
     await scatta('Tavola4RigheDelSal', '#sal-righe');
+    // 9: in fondo la barra non copre niente.
+    for (const [larghezza, altezza] of [[1366, 768], [390, 844]]) {
+      await f.setViewportSize({ width: larghezza, height: altezza });
+      await f.waitForTimeout(300);
+      const fondo = await f.evaluate(async () => {
+        const vista = document.querySelector('#vista');
+        for (let el = document.querySelector('#sal-righe'); el; el = el.parentElement) el.scrollTop = el.scrollHeight;
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        await new Promise(r => setTimeout(r, 200));
+        const barra = document.querySelector('#sal-barra').getBoundingClientRect();
+        const righe = [...document.querySelectorAll('#sal-righe [data-riga]')].filter(x => x.getClientRects().length);
+        const scatole = [...vista.querySelectorAll('.sal-scheda')].filter(x => x.getClientRects().length).map(x => x.getBoundingClientRect().bottom);
+        return { barra: Math.round(barra.top), alta: Math.round(barra.height), righe: righe.length, ultima: Math.round(righe[righe.length - 1].getBoundingClientRect().bottom), pagina: Math.round(Math.max(...scatole)) };
+      });
+      registro.controlla(`a ${larghezza}, in fondo, l'ultima riga e l'ultimo riquadro stanno sopra la barra`, fondo.righe >= 6 && fondo.ultima <= fondo.barra && fondo.pagina <= fondo.barra, JSON.stringify(fondo));
+    }
+    await f.setViewportSize({ width: 1536, height: 864 });
+    await f.waitForTimeout(300);
     const k3 = `${chiaveDi(2, 'MAR')}|3`;
     await f.fill(`input[data-chiave="${k3}"][data-campo="scala"]`, '2');
     await f.press(`input[data-chiave="${k3}"][data-campo="scala"]`, 'Enter');
