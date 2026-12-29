@@ -58,7 +58,13 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
     return c.filter(x => x.nome !== senza);
   };
   // Una riga della lista finta come la dà il database: tutte le colonne della tabella.
-  const rigaSql = (t, r) => Object.fromEntries(definite(t).map(c => [c.nome, comeSql(c.tipo, c.nome === LISTE[t][1] ? r.Title : r[c.nome])]));
+  // Un testo più lungo della sua colonna non può essere in tabella: come il server, errore 2628.
+  const controllaLunghezza = (c, v) => {
+    const max = /^nvarchar\((\d+)\)$/.exec(c.tipo);
+    if (max && typeof v === 'string' && v.length > Number(max[1])) throw ERR(2628, `String or binary data would be truncated, column '${c.nome}'.`);
+    return v;
+  };
+  const rigaSql = (t, r) => Object.fromEntries(definite(t).map(c => [c.nome, controllaLunghezza(c, comeSql(c.tipo, c.nome === LISTE[t][1] ? r.Title : r[c.nome]))]));
   const tutte = t => dati[LISTE[t][0]].map(r => rigaSql(t, r));
   const segna = (t, metodo) => finte.stato.richieste.push(`${metodo} https://database.invalid/getbytitle('${LISTE[t][0]}')/items`);
   const proietta = (t, colonne, righe) => {
@@ -104,6 +110,7 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
     segna(t, 'POST');
     const unica = p.parametri[0].nome;
     const cerca = () => tutte(t).find(r => minuscolo(r[unica]) === minuscolo(dato[unica]));
+    let scritta = false;
     if (!cerca()) {
       if (stato.nelMezzo) { const f = stato.nelMezzo; stato.nelMezzo = null; await f(); }
       const riga = Object.fromEntries(p.inserisce.map(c => [c, dato[c] === undefined ? null : dato[c]]));
@@ -111,20 +118,20 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
       if (nome === 'ScriviValidazione' && riga.Quando === null) riga.Quando = adesso();
       for (const c of definite(t)) {
         const v = riga[c.nome];
-        const max = /^nvarchar\((\d+)\)$/.exec(c.tipo);
-        if (max && typeof v === 'string' && v.length > Number(max[1])) throw ERR(2628, `String or binary data would be truncated, column '${c.nome}'.`);
+        controllaLunghezza(c, v);
         if (c.obbligatoria && c.nome in riga && v === null) throw ERR(515, `Cannot insert the value NULL into column '${c.nome}'.`);
         // Un CHECK lascia passare il nullo, non il testo vuoto.
         if (c.scelte && v !== null && v !== undefined && !c.scelte.includes(v)) throw ERR(547, `The INSERT statement conflicted with the CHECK constraint on '${c.nome}'.`);
       }
       if (cerca()) throw ERR(2627, 'Violation of UNIQUE KEY constraint. Cannot insert duplicate key.');
+      scritta = true;
       const { [LISTE[t][1]]: Title, ...resto } = riga;
       dati[LISTE[t][0]].push({
         ID: prossimo++, Title,
         ...Object.fromEntries(Object.entries(resto).filter(([, v]) => v !== null).map(([k, v]) => [k, v instanceof Date ? v.toISOString().replace('.000Z', 'Z') : v])),
       });
     }
-    return proietta(t, p.rende, [cerca()]);
+    return { righe: proietta(t, p.rende, [cerca()]), scritta };
   }
 
   async function interroga(testo, parametri = {}) {
@@ -158,7 +165,14 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
       return esito(proietta('RigheConteggi', m[1].split(', '), righe));
     }
     m = /^EXEC sal\.(\w+) (.+)$/.exec(testo);
-    if (m) return esito(await esegui(m[1], m[2], parametri));
+    if (m) return esito((await esegui(m[1], m[2], parametri)).righe);
+    // La procedura e, in coda, se la riga l'ha scritta questa chiamata (@@IDENTITY: ogni chiamata è
+    // una connessione nuova). I due risultati arrivano in fila, come da src/dati-sql.js.
+    m = /^DECLARE @prima numeric\(38,0\) = @@IDENTITY; EXEC sal\.(\w+) ([^;]+); SELECT CASE WHEN @@IDENTITY IS NULL OR @@IDENTITY = @prima THEN 0 ELSE 1 END AS ScrittaOra$/.exec(testo);
+    if (m) {
+      const r = await esegui(m[1], m[2], parametri);
+      return esito([...r.righe, { ScrittaOra: r.scritta ? 1 : 0 }]);
+    }
     throw new Error(`query non prevista dal database finto: ${testo}`);
   }
   return { interroga, stato };

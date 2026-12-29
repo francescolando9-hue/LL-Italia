@@ -387,11 +387,11 @@ module.exports = {
     await apriNostro();
     await foto(F, 'pc-1536-riepilogo');
     const riepB = await testo(f, '#sal-riepilogo');
-    registro.controlla('B: «Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00 €»',
-      /Intonaci di prova — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00\s€/.test(riepB), riepB);
+    registro.controlla('B: «Posa muratura esterna Sismico sp 24 — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00 €»',
+      /Posa muratura esterna Sismico sp 24 — scala B: piano 1, alloggio B11; piano 2, alloggio B21: 425,00\s€/.test(riepB), riepB);
     // Dalla 0.72.0 l'alloggio vuoto è «alloggio non assegnato», non «parti comuni» (Designer, 19/12/2026 17:04 e 18:14).
-    registro.controlla('B: la riga in meno a parte, «Si scala: Ripristini di prova — scala B, piano 3, alloggio non assegnato (-31,00 €)»',
-      /Si scala: Ripristini di prova — scala B, piano 3, alloggio non assegnato \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Ripristini/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
+    registro.controlla('B: la riga in meno a parte, «Si scala: Fornitura blocco Ytong Sismico 30 — scala B, piano 3, alloggio non assegnato (-31,00 €)»',
+      /Si scala: Fornitura blocco Ytong Sismico 30 — scala B, piano 3, alloggio non assegnato \(-31,00\s€\)/.test(await testo(f, '#sal-riepilogo-meno')) && !/Sismico 30/.test(await testo(f, '.sal-riepilogo-frasi')), await testo(f, '#sal-riepilogo-meno'));
     await f.$eval('#sal-nostro-blocco', x => x.scrollIntoView({ block: 'start' }));
     await foto(F, 'pc-1536-nostro-sal');
     // Dalla 0.72.0 scala, piano e alloggio sono colonne (niente righe di titolo) e i
@@ -403,7 +403,7 @@ module.exports = {
     registro.controlla('B nel nostro SAL: scala B e piani 1, 2, 3 in colonna, nessun subtotale, totale 394,00 €',
       codiciB.join(',') === 'B·1·B11,B·2·B21,B·3·—' && (await subtotaliNostro()) === 0 && /394,00/.test(await testo(f, '#sal-nostro-totale')), `${codiciB.join(',')} ${await testo(f, '#sal-nostro-totale')}`);
     registro.controlla('per riga: alloggio, fase, attività, lavorazione, quantità con l\'unità, prezzo, importo',
-      /B11\s+Strutture\s+Pilastri\s+Intonaci di prova\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /Ripristini di prova/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && !/parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
+      /B11\s+Strutture\s+Pilastri\s+LAV00901\s+10 m²\s+13,50\s€\s+135,00\s€/.test(rigaB1) && /LAV00902/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')) && !/parti comuni/.test(await testo(f, '#sal-nostro tr[data-nostro-riga="3"]')), rigaB1.replace(/\s+/g, ' '));
     const hrefA = `#/sal/scheda?chiave=${encodeURIComponent(CHIAVE_A)}`;
     await vai(F, hrefA, '#sal-nostro-blocco');
     await apriNostro();

@@ -4,7 +4,9 @@
 // archivi e i casi che le liste non hanno.
 //
 // PREVISIONE, scritta prima di girarlo:
-//   - SAL_ARCHIVIO assente, vuota o diversa da «database» = lista, e il database non si crea;
+//   - SAL_ARCHIVIO assente o vuota = lista; «fermo» legge dalle liste e non scrive (503
+//     archivio_fermo); un valore sconosciuto 503 archivio_non_valido senza chiamare nessuno;
+//   - due decisioni, bozze o invii insieme: una riga, e `gia` solo a chi non l'ha scritta;
 //   - colonne lette e parametri scritti: tutti nell'estratto dello script SQL (6 tabelle, colonne
 //     24, 31, 22, 27, 16, 17; 2 procedure con 11 e 9 parametri); tipi dell'elenco chiuso;
 //   - le 17 letture danno le stesse righe sui due archivi (vuoto della lista = nullo);
@@ -32,6 +34,8 @@ import {
 } from '../src/archivio-sal.js';
 import { creaListeSalFinte, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, CHIAVE_EMESSO } from './liste-sal-finte.js';
 import { creaDatabaseRigheSalFinto, ESTRATTO } from './database-righe-sal-finto.js';
+import { creaDatabaseCorrezioni } from '../src/correzioni-sal.js';
+import { creaDatabaseSalFinto } from './database-sal-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-archivio';
 let orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
@@ -74,9 +78,9 @@ async function ambiente(opz = {}) {
     ],
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora });
-  const conArchivio = liste => {
-    const sal = creaSal({ identita, liste, token: TOKEN, ora });
-    return (dev, azione, parametri) => sal.gestisci(richiesta(dev, azione, parametri), { registra: () => {}, accesso: () => {} });
+  const conArchivio = (liste, registro = [], correzioni = null) => {
+    const sal = creaSal({ identita, liste, token: TOKEN, ora, correzioni });
+    return (dev, azione, parametri) => sal.gestisci(richiesta(dev, azione, parametri), { registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), accesso: () => {} });
   };
   const registra = async (id, persona) => {
     const dev = nuovoDispositivo();
@@ -87,23 +91,86 @@ async function ambiente(opz = {}) {
   };
   const A = await registra('A', 'amministratore-di-prova');
   const V1 = await registra('V1', 'validatore-uno');
-  return { ...a, A, V1, chiedi: conArchivio(a.database), chiediLista: conArchivio(a.lista) };
+  const registro = [];
+  const conInterruttore = (archivio, correzioni) => conArchivio(creaArchivioSal({ archivio, lista: a.lista, database: () => a.database }), registro, correzioni);
+  return { ...a, A, V1, registro, conInterruttore, chiedi: conArchivio(a.database), chiediLista: conArchivio(a.lista) };
 }
-const eseguite = (db, nome) => db.stato.richieste.filter(x => x.testo.startsWith(`EXEC sal.${nome} `));
+const eseguite = (db, nome) => db.stato.richieste.filter(x => x.testo.includes(`EXEC sal.${nome} `));
 const nudo = v => (v && typeof v === 'object' && 'tipo' in v ? v.valore : v);
 
-test('interruttore: solo «database» accende il database', () => {
+test('interruttore: assente = lista, tre valori ammessi, gli altri sconosciuti', () => {
   assert.equal(IMPOSTAZIONE_ARCHIVIO, 'SAL_ARCHIVIO');
   const lista = { io: 'lista' };
   let creati = 0;
   const database = () => { creati += 1; return { io: 'database' }; };
-  for (const v of [undefined, null, '', ' ', 'lista', 'Lista', 'databse', 'sql', 'true', '1']) {
+  for (const v of [undefined, null, '', ' ', 'lista', ' Lista ']) {
     assert.equal(archivioSalDa(v), 'lista', String(v));
     assert.equal(creaArchivioSal({ archivio: v, lista, database }), lista, String(v));
   }
+  for (const v of ['fermo', ' Fermo ']) assert.equal(archivioSalDa(v), 'fermo');
+  for (const v of ['databse', 'liste', 'sql', 'true', '1', 'constructor']) assert.equal(archivioSalDa(v), 'sconosciuto', v);
   assert.equal(creati, 0);
   for (const v of ['database', ' Database ']) assert.equal(creaArchivioSal({ archivio: v, lista, database }).io, 'database');
   assert.equal(creati, 2);
+});
+
+test('le correzioni hanno il loro archivio: col fermo si scrivono ancora, col valore sconosciuto no', async () => {
+  const env = await ambiente();
+  for (const n of [1, 2, 3]) assert.equal((await env.chiediLista(env.A, 'valida', { chiave: `${CHIAVE_B}|${n}`, esito: 'Va bene', idEvento: uuid() })).stato, 200);
+  const prova = async archivio => {
+    const db = creaDatabaseSalFinto({ adesso: () => new Date(orologio) });
+    const chiedi = env.conInterruttore(archivio, creaDatabaseCorrezioni({ interroga: db.interroga, ora }));
+    const b = await chiedi(env.A, 'bozza', { chiave: CHIAVE_B });
+    const c = await chiedi(env.A, 'correggi', { chiave: `${CHIAVE_A}|3`, tipo: 'quantita', valori: { quantita: 25 }, idEvento: uuid() });
+    return [b.stato, b.corpo.esito, c.stato, c.corpo.esito, db.dati.map(x => x.Tipo).join()];
+  };
+  assert.deepEqual(await prova('fermo'), [409, 'bozza_da_script', 200, 'ok', 'bozza,quantita']);
+  assert.deepEqual(await prova('databse'), [503, 'archivio_non_valido', 503, 'archivio_non_valido', '']);
+});
+
+const azioniScritte = [
+  ['gira', { chiave: CHIAVE_A, persona: 'validatore-uno' }], ['valida', { chiave: `${CHIAVE_B}|1`, esito: 'Va bene' }],
+  ['valida-verdi', { chiave: CHIAVE_B, eventi: [{ chiaveRiga: `${CHIAVE_B}|2`, idEvento: uuid() }] }],
+  ['decidi', { chiave: CHIAVE_SOSPESO, scelta: 2 }], ['invia', { id: '202610151200SalProvaAlfa1' }], ['invia', { id: '202610151200SalProvaAlfa1', controlla: true }],
+];
+const salNuovo = finte => Object.assign(finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1'), { DataSal: '2026-11-22T12:00:00Z', EmessoIl: '2026-11-22T15:00:00Z' });
+
+test('valore sconosciuto: 503 ovunque, detto nel registro, nessuna chiamata', async () => {
+  const env = await ambiente();
+  salNuovo(env.finte);
+  const chiedi = env.conInterruttore('databse');
+  env.finte.stato.richieste.length = 0;
+  for (const [azione, p] of [['elenco'], ['conta'], ['scheda', { chiave: CHIAVE_A }], ['sospese'], ['emessi'], ['bozza', { chiave: CHIAVE_B }], ...azioniScritte]) {
+    env.registro.length = 0;
+    const r = await chiedi(env.A, azione, { ...p, idEvento: uuid() });
+    assert.deepEqual([r.stato, r.corpo.esito], [503, 'archivio_non_valido'], azione);
+    assert.ok(env.registro.length >= 1 && env.registro.every(x => /SAL_ARCHIVIO.*databse/.test(x)), azione);
+  }
+  const perChiLavora = await chiedi(env.V1, 'elenco');
+  assert.deepEqual([perChiLavora.stato, perChiLavora.corpo.esito], [503, 'archivio_non_valido']);
+  assert.deepEqual([env.finte.stato.richieste, env.db.stato.richieste], [[], []]);
+});
+
+test('fermo: si legge dalle liste e non si scrive niente', async () => {
+  const env = await ambiente();
+  salNuovo(env.finte);
+  const chiedi = env.conInterruttore('fermo');
+  for (const [azione, p] of [['elenco'], ['scheda', { chiave: CHIAVE_A }], ['sospese'], ['emessi']]) assert.deepEqual(await chiedi(env.A, azione, p), await env.chiediLista(env.A, azione, p), azione);
+  for (const [azione, p] of azioniScritte) {
+    const r = await chiedi(env.A, azione, { ...p, idEvento: uuid() });
+    assert.deepEqual([r.stato, r.corpo.esito], [503, 'archivio_fermo'], `${azione} ${JSON.stringify(p)}`);
+  }
+  // La bozza di un conteggio pronto (validato prima del fermo).
+  for (const n of [1, 2, 3]) assert.equal((await env.chiediLista(env.A, 'valida', { chiave: `${CHIAVE_B}|${n}`, esito: 'Va bene', idEvento: uuid() })).stato, 200);
+  const scritte = () => env.finte.stato.richieste.filter(x => x.startsWith('POST')).length;
+  assert.equal(scritte(), 3);
+  const b = await chiedi(env.A, 'bozza', { chiave: CHIAVE_B });
+  assert.deepEqual([b.stato, b.corpo.esito], [503, 'archivio_fermo']);
+  assert.equal(scritte(), 3);
+  assert.equal(env.db.stato.richieste.length, 0);
+  // La verifica legge; le due scritture dicono perché no.
+  const v = await chiedi(env.A, 'verifica', { scrivi: true });
+  assert.deepEqual([v.corpo.verifiche.conteggi.ok, v.corpo.verifiche.scrittura_validazioni.caso, v.corpo.verifiche.scrittura_richieste.caso], [true, 'archivio_fermo', 'archivio_fermo']);
 });
 
 test('i due archivi hanno la stessa interfaccia', () => {
@@ -249,6 +316,7 @@ test('due bozze nello stesso istante: una richiesta sola, e dopo una chiusa se n
   for (const n of [1, 2, 3]) assert.equal((await env.chiedi(env.A, 'valida', { chiave: `${CHIAVE_B}|${n}`, esito: 'Va bene', idEvento: uuid() })).stato, 200);
   const due = await Promise.all([env.chiedi(env.A, 'bozza', { chiave: CHIAVE_B }), env.chiedi(env.A, 'bozza', { chiave: CHIAVE_B })]);
   assert.deepEqual(due.map(x => [x.stato, x.corpo.richiesta.stato]), [[200, 'Nuova'], [200, 'Nuova']]);
+  assert.equal(due.filter(x => x.corpo.gia === true).length, 1);
   const righe = env.finte.dati.RichiesteGiroSalProva;
   assert.equal(righe.length, 1);
   assert.equal(due[0].corpo.richiesta.id, due[1].corpo.richiesta.id);
@@ -256,7 +324,8 @@ test('due bozze nello stesso istante: una richiesta sola, e dopo una chiusa se n
   righe[0].Stato = 'Errore';
   orologio += 60000;
   const c = { Title: CHIAVE_B, Tipo: 'PreparaBozza', Stato: 'Nuova' };
-  assert.equal((await env.database.scriviRichiesta(c)).Stato, 'Nuova');
+  const dopo = await env.database.scriviRichiesta(c);
+  assert.deepEqual([dopo.Stato, 'gia' in dopo], ['Nuova', false]);
   assert.equal(righe.length, 2);
   // Tabella ricaricata con una riga in meno: l'identificativo è di una richiesta già chiusa.
   righe.length = 0;
@@ -265,12 +334,37 @@ test('due bozze nello stesso istante: una richiesta sola, e dopo una chiusa se n
   assert.deepEqual([nuova.Title, nuova.Stato, righe.length], [CHIAVE_B, 'Nuova', 2]);
 });
 
+test('due decisioni o due invii insieme: una riga sola, e a chi non l\'ha scritta si dice «già»', async () => {
+  const decidi = (scelta, nota) => env => env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta, nota });
+  const invia = nota => env => env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1', nota });
+  for (const [nome, uno, due] of [
+    ['scelte diverse', decidi(1, 'a'), decidi(2, 'b')], ['stessa scelta e stessa nota', decidi(1, 'a'), decidi(1, 'a')],
+    ['invii con note diverse', invia('a'), invia('b')], ['invii uguali', invia(''), invia('')],
+  ]) {
+    for (const nelMezzo of [false, true]) {
+      const env = await ambiente();
+      salNuovo(env.finte);
+      let risposte;
+      if (nelMezzo) {
+        // Il secondo scrive fra il controllo della procedura e la sua scrittura: errore 2627.
+        let altro;
+        env.db.stato.nelMezzo = async () => { altro = await due(env); };
+        risposte = [await uno(env), altro];
+      } else risposte = await Promise.all([uno(env), due(env)]);
+      const righe = env.finte.dati.RichiesteGiroSalProva;
+      assert.equal(righe.length, 1, nome);
+      assert.deepEqual(risposte.map(x => [x.stato, x.corpo.esito, x.corpo.richiesta.id]), [[200, 'ok', righe[0].ID], [200, 'ok', righe[0].ID]], nome);
+      assert.deepEqual(risposte.map(x => x.corpo.gia === true), nelMezzo ? [true, false] : [false, true], `${nome} ${nelMezzo}`);
+    }
+  }
+});
+
 test('la prova di verifica non fa nascere una richiesta «Nuova»', async () => {
   const env = await ambiente();
   const v = await env.chiedi(env.A, 'verifica', { scrivi: true });
   assert.deepEqual([v.stato, v.corpo.esito], [409, 'solo_gemelle']);
   await assert.rejects(env.database.scriviRichiesta({ Title: 'verifica-app', Tipo: 'PreparaBozza', Stato: 'Rifiutata' }), e => e.casoDatabase === 'scrittura_rifiutata');
-  assert.equal(env.db.stato.richieste.filter(x => x.testo.startsWith('EXEC')).length, 0);
+  assert.equal(env.db.stato.richieste.filter(x => x.testo.includes('EXEC ')).length, 0);
   assert.equal(env.finte.dati.RichiesteGiroSalProva.length, 0);
 });
 

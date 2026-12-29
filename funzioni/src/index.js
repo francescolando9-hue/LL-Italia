@@ -414,7 +414,8 @@ function salVero() {
       leggiBinario: leggiFileSharePoint(sito),
     });
     // SAL_ARCHIVIO (facoltativa): `database` legge e scrive le righe dei SAL nello schema `sal`
-    // (src/archivio-sal.js); assente o altro = le liste, come sopra. EmissioniSal resta su SharePoint.
+    // (src/archivio-sal.js); `fermo` legge dalle liste e non scrive; assente = le liste, come sopra;
+    // un valore sconosciuto risponde 503. EmissioniSal resta su SharePoint.
     const liste = creaArchivioSal({
       archivio: process.env[IMPOSTAZIONE_ARCHIVIO],
       lista,

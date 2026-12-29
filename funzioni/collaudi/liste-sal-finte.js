@@ -91,7 +91,8 @@ export function datiSalInventati() {
   conteggio(CHIAVE_B, { Fornitore: 'Fornitore Prova Beta', Stato: 'Verificato', NumeroSal: 1, TotaleDichiarato: 500, TotaleRicalcolato: 500, RigheVerdi: 3, RigheGialle: 0, RigheRosse: 0 });
   // Posizioni piene; la 3 senza alloggio («parti comuni») e in meno («Si scala»).
   righe(CHIAVE_B, ['Verde', 'Verde', 'Verde'], n => ({
-    Lavorazione: n < 3 ? 'Intonaci di prova' : 'Ripristini di prova', Scala: 'B', Piano: String(n), Unita: n < 3 ? `B${n}1` : '',
+    // Codici del master (nvarchar(8) nel database): uno che non c'è fermerebbe il conteggio nell'app.
+    Lavorazione: n < 3 ? 'LAV00901' : 'LAV00902', Scala: 'B', Piano: String(n), Unita: n < 3 ? `B${n}1` : '',
     ...(n === 3 ? { QuantitaDichiarata: -2, ImportoDichiarato: -31, ImportoRicalcolato: -31 } : {}),
   }));
   // Un conteggio fermo intero (senza commessa, senza righe) e uno già emesso.

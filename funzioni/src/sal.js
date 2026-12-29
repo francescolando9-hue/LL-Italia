@@ -627,6 +627,8 @@ export function creaSal({
   // Quale richiesta è la più recente lo dice l'archivio; le liste non lo dicono, e vale l'`ID` più alto.
   const richiestaPiuRecente = liste.richiestaPiuRecente || ((a, b) => (Number(b.ID) || 0) - (Number(a.ID) || 0));
   const ultimaRichiesta = righe => [...righe].sort(richiestaPiuRecente).map(vistaRichiesta)[0] || null;
+  // Due richieste insieme: l'archivio ne tiene una e dice a chi non l'ha scritta che c'era «già».
+  const giaDi = scritta => (scritta && scritta.gia === true ? { gia: true } : {});
   // Chi chiede, per `scriviRichiesta`: lo scrive il database, le liste non hanno dove metterlo.
   const chiChiede = c => ({ idPersona: c.persona ? c.persona.id : '', persona: c.firma || '' });
   const sv = c => (Array.isArray(c.supervisiona) ? c.supervisiona.includes(MODULO) : c.amministra === true);
@@ -659,10 +661,12 @@ export function creaSal({
     return { contesto: c };
   }
 
+  // `archivio_fermo` e `archivio_non_valido`: l'impostazione SAL_ARCHIVIO (src/archivio-sal.js).
+  const CASI_503 = ['occupato', 'dato_non_disponibile', 'archivio_fermo', 'archivio_non_valido'];
   const guasto = (e, log, passo) => {
     log.registra(passo, e);
     const caso = causaErroreSal(e);
-    return risposta(caso === 'occupato' || caso === 'dato_non_disponibile' ? 503 : 502, {
+    return risposta(CASI_503.includes(caso) ? 503 : 502, {
       esito: caso, ...(e && e.lista ? { lista: e.lista } : {}), ...(e && e.campiMancanti ? { campi: e.campiMancanti } : {}),
     });
   };
@@ -1572,8 +1576,8 @@ export function creaSal({
       }
       const adesso = new Date(ora()).toISOString();
       const scritta = await liste.scriviRichiesta({ Title: chiave, Tipo: 'PreparaBozza', Richiesta: adesso, Stato: 'Nuova' }, chiChiede(c));
-      log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}`);
-      return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
+      log.accesso(`bozza da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)}${scritta.gia ? ' gia' : ''}`);
+      return risposta(200, { esito: 'ok', ...giaDi(scritta), richiesta: vistaRichiesta(scritta) });
     } catch (e) {
       return guasto(e, log, 'bozza');
     }
@@ -1603,8 +1607,8 @@ export function creaSal({
       const scritta = await liste.scriviRichiesta({
         Title: chiave, Tipo: 'DecisioneSospeso', Scelta: scelta.n, TestoScelta: scelta.testo, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova',
       }, chiChiede(c));
-      log.accesso(`decidi da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)} scelta=${scelta.n}`);
-      return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
+      log.accesso(`decidi da=${JSON.stringify(c.firma || '')} chiave=${JSON.stringify(chiave)} scelta=${scelta.n}${scritta.gia ? ' gia' : ''}`);
+      return risposta(200, { esito: 'ok', ...giaDi(scritta), richiesta: vistaRichiesta(scritta) });
     } catch (e) {
       return guasto(e, log, 'decidi');
     }
@@ -1650,11 +1654,11 @@ export function creaSal({
       if (x.invio.esito === 'Inviato' && p.ancora !== true) return risposta(409, { esito: 'gia_inviato', inviatoIl: x.invio.inviatoIl, inviatoA: x.invio.inviatoA });
       // `controlla`: tutti i controlli, senza scrivere (l'app lo chiede mentre
       // gira la rotellina, prima dei 5 secondi di «Annulla»).
-      if (p.controlla === true) return risposta(200, { esito: 'ok', pronto: true });
+      if (p.controlla === true) return liste.fermo ? risposta(503, { esito: 'archivio_fermo' }) : risposta(200, { esito: 'ok', pronto: true });
       const adesso = new Date(ora()).toISOString();
       const scritta = await liste.scriviRichiesta({ Title: id, Tipo: TIPO_INVIO, Nota: n.nota, Richiesta: adesso, Stato: 'Nuova' }, chiChiede(c));
-      log.accesso(`invia da=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}${p.ancora === true ? ' ancora' : ''}`);
-      return risposta(200, { esito: 'ok', richiesta: vistaRichiesta(scritta) });
+      log.accesso(`invia da=${JSON.stringify(c.firma || '')} sal=${JSON.stringify(id)}${p.ancora === true ? ' ancora' : ''}${scritta.gia ? ' gia' : ''}`);
+      return risposta(200, { esito: 'ok', ...giaDi(scritta), richiesta: vistaRichiesta(scritta) });
     } catch (e) {
       return guasto(e, log, 'invia');
     }

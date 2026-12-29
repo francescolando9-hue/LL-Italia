@@ -2,8 +2,13 @@
 // `sal` al posto delle sei liste di SharePoint. Stessa interfaccia di `creaListeSal`
 // (src/liste-sal.js): src/sal.js non sa quale dei due ha davanti.
 //
-// Interruttore: impostazione SAL_ARCHIVIO della Function App, `lista` o `database`. Assente, vuota
-// o altro = `lista`, e resta tutto com'è (SAL_LISTE sceglie ancora fra liste vere e gemelle).
+// Interruttore: impostazione SAL_ARCHIVIO della Function App.
+//   assente, vuota o `lista`  le liste, e resta tutto com'è (SAL_LISTE sceglie fra vere e gemelle);
+//   `fermo`                   si legge dalle liste e non si scrive: 503 `archivio_fermo`. È per la sera
+//                             del cambio, fra l'ultima copia e l'accensione del database;
+//   `database`                le sei tabelle;
+//   qualunque altro valore    503 `archivio_non_valido` su letture e scritture, senza chiamare
+//                             nessuno: un refuso dopo il cambio riporterebbe l'app sulle liste vecchie.
 // Una casa sola: letture e scritture si spostano insieme. Se il database non risponde lo si dice:
 // NESSUN ripiego sulla lista, che dopo il cambio è ferma e mostrerebbe dati vecchi.
 //
@@ -25,7 +30,11 @@ import {
 } from './liste-sal.js';
 
 export const IMPOSTAZIONE_ARCHIVIO = 'SAL_ARCHIVIO';
-export const archivioSalDa = v => (String(v || '').trim().toLowerCase() === 'database' ? 'database' : 'lista');
+export function archivioSalDa(v) {
+  const x = String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  if (x === '') return 'lista';
+  return ['lista', 'fermo', 'database'].includes(x) ? x : 'sconosciuto';
+}
 
 // La tabella di ogni lista e la colonna che prende il posto di `Title`.
 export const TABELLE = {
@@ -224,20 +233,30 @@ export function creaDatabaseSal({
   // --- scritture: solo con le due procedure -----------------------------------------------
   // Due tocchi nello stesso istante: il secondo può prendere l'errore di chiave doppia invece
   // della riga già scritta. Non è un guasto: la riga c'è, e si rilegge («già fatto»).
-  async function esegueProcedura(quale, procedura, chiave, parametri) {
+  //
+  // `diceSeScritta`: la riga torna con `gia: true` se non l'ha scritta QUESTA chiamata. La procedura
+  // rende la stessa riga in tutti e due i casi; lo dice @@IDENTITY, l'ultimo ID nato in questa
+  // connessione: se la procedura non ha inserito, resta quello di prima (di solito nullo).
+  async function esegueProcedura(quale, procedura, chiave, parametri, { diceSeScritta = false } = {}) {
     await controllaCampi(quale);
-    const testo = `EXEC sal.${procedura} ${Object.keys(parametri).map(k => `@${k} = @${k}`).join(', ')}`;
+    const chiamata = `EXEC sal.${procedura} ${Object.keys(parametri).map(k => `@${k} = @${k}`).join(', ')}`;
+    const testo = diceSeScritta
+      ? `DECLARE @prima numeric(38,0) = @@IDENTITY; ${chiamata}; SELECT CASE WHEN @@IDENTITY IS NULL OR @@IDENTITY = @prima THEN 0 ELSE 1 END AS ScrittaOra`
+      : chiamata;
     const campi = campiDi(quale);
     let righe;
+    let scrittaOra = false;
     try {
-      righe = await esegui(quale, testo, parametri, true);
+      const rese = await esegui(quale, testo, parametri, true);
+      righe = rese.filter(x => !('ScrittaOra' in x));
+      scrittaOra = rese.some(x => x.ScrittaOra === 1);
     } catch (e) {
       if (!CHIAVE_DOPPIA.has(e.number)) throw e;
       righe = await esegui(quale, `SELECT TOP 1 ${elencoColonne(quale, campi)} FROM ${tabellaDi(quale)} WHERE ${chiave} = @${chiave} ORDER BY ID DESC`, { [chiave]: parametri[chiave] });
       if (righe.length === 0) throw e;
     }
     if (righe.length === 0) throw Object.assign(new Error(`${procedura} non ha reso la riga`), { casoDatabase: 'scrittura_rifiutata', lista: quale, scrittura: true });
-    return rigaDaDatabase(quale, righe[0], campi);
+    return { ...rigaDaDatabase(quale, righe[0], campi), ...(diceSeScritta && !scrittaOra ? { gia: true } : {}) };
   }
   const rifiutata = (quale, messaggio) => Object.assign(new Error(messaggio), { casoDatabase: 'scrittura_rifiutata', lista: quale, scrittura: true });
 
@@ -256,6 +275,7 @@ export function creaDatabaseSal({
 
   // `chi`: { idPersona, persona }, l'identificativo dell'app (non la posta). `RichiestaDa` porta un
   // account e l'app non lo conosce: resta vuota. Stato e ora li mette la procedura.
+  // Rende la richiesta che vale; con `gia: true` se l'ha scritta un'altra chiamata.
   async function scriviRichiesta(c, { idPersona = '', persona = '' } = {}) {
     // La procedura fa nascere ogni richiesta «Nuova», e il giro la prenderebbe: una prova di
     // scrittura («Rifiutata») non passa di qui.
@@ -264,12 +284,12 @@ export function creaDatabaseSal({
     // Un altro tocco è arrivato prima: vale quella richiesta.
     const ultima = righe.filter(r => c.Tipo !== TIPO_INVIO || r.Tipo === TIPO_INVIO)[0];
     const aperta = r => Boolean(r) && (r.Stato === 'Nuova' || r.Stato === 'Presa');
-    if (aperta(ultima)) return ultima;
+    if (aperta(ultima)) return { ...ultima, gia: true };
     const scrivi = IdRichiesta => esegueProcedura('richieste', 'ScriviRichiesta', 'IdRichiesta', {
       IdRichiesta, ChiaveConteggio: c.Title, Tipo: c.Tipo,
       Scelta: { tipo: 'Int', valore: nullo(c.Scelta) }, TestoScelta: nullo(c.TestoScelta), Nota: nullo(c.Nota),
       IdPersona: nullo(idPersona), Persona: nullo(persona),
-    });
+    }, { diceSeScritta: true });
     const scritta = await scrivi(idRichiestaDi(c.Title, c.Tipo, righe.length));
     // Se l'identificativo era di una richiesta già chiusa (tabella ricaricata con righe in meno),
     // questa non è stata scritta: si riscrive con uno nuovo.
@@ -315,7 +335,26 @@ export function creaDatabaseSal({
   };
 }
 
-// Sceglie l'archivio dall'impostazione SAL_ARCHIVIO: `database` o `lista`.
+// Un archivio che rifiuta: stesse funzioni di `lista`, quelle in `quali` danno `caso` senza
+// chiamare nessuno. L'errore nasce alla richiesta, non al caricamento: le altre funzioni dell'app
+// non se ne accorgono, e ogni rifiuto lascia la sua riga nel registro.
+function rifiuta(lista, quali, caso, messaggio) {
+  return {
+    ...lista,
+    ...Object.fromEntries(quali.map(k => [k, async () => { throw Object.assign(new Error(messaggio), { casoDatabase: caso }); }])),
+  };
+}
+const SCRITTURE = ['scriviValidazione', 'scriviRichiesta'];
+
+// Sceglie l'archivio dall'impostazione SAL_ARCHIVIO (in testa al file).
 export function creaArchivioSal({ archivio, lista, database }) {
-  return archivioSalDa(archivio) === 'database' ? database() : lista;
+  const quale = archivioSalDa(archivio);
+  if (quale === 'database') return database();
+  // `fermo`: chi controlla soltanto (`invia` con `controlla`) lo sappia prima di scrivere.
+  if (quale === 'fermo') return { ...rifiuta(lista, SCRITTURE, 'archivio_fermo', 'SAL_ARCHIVIO è «fermo»: si legge e non si scrive'), fermo: true };
+  if (quale === 'sconosciuto') {
+    return rifiuta(lista, Object.keys(lista).filter(k => typeof lista[k] === 'function'), 'archivio_non_valido',
+      `SAL_ARCHIVIO ha un valore sconosciuto: ${JSON.stringify(String(archivio).slice(0, 20))} (valgono lista, fermo, database)`);
+  }
+  return lista;
 }
