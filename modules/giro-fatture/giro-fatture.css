@@ -80,6 +80,15 @@
 @media (min-width: 1328px) and (max-width: 1699.98px) {
   .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px 560px minmax(360px, 1fr); }
 }
+/* Finestre strette: la scheda sta fra 320 e 340 e il resto va alla fattura (Designer, 28/12/2026, punto 1: circa 580 px
+   nella finestra di Francesco, che ha 997 px di contenuto, cioè 1.280 con la barra dei moduli). La soglia è 1.328, da
+   dove la scheda è 560: con «sotto i 1.280» una finestra di 1.280 precisi ne restava fuori. I tre pulsanti della
+   decisione non ci stanno più su una riga: vanno a capo. */
+@media (max-width: 1327.98px) {
+  .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 0.75fr) minmax(320px, 340px) minmax(0, 1fr); }
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px minmax(320px, 340px) minmax(0, 1fr); }
+  .gf-pc .gf-scelte-riga.gruppo-pulsanti { flex-wrap: wrap; }
+}
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }

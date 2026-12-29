@@ -3,6 +3,7 @@
 // la striscia dice «Fatture · N» in verticale con un ▸ e si tocca tutta; toccandola l'elenco si riapre e si
 // richiude aprendo una fattura; con «Autorizza» si passa alla fattura dopo e l'elenco resta chiuso; dopo
 // «Autorizza tutte» l'elenco resta com'era; dai 1.700 px in su non cambia niente.
+// Dal 28/12/2026 (Designer) l'elenco parte a striscia anche al caricamento: il punto 1 la riapre.
 //
 // Banco: creaBanco({ giroFatture: true, copiaPagine: 6 }), archivio finto del giro (DATI INVENTATI).
 //
@@ -35,7 +36,7 @@ module.exports = {
       await p.waitForURL(/index\.html/, { timeout: 20000 });
       await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
       await p.goto(`${base}/index.html#/giro-fatture`);
-      await p.waitForSelector('.gf-riga', { timeout: 20000 });
+      await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
       await p.waitForSelector('.gf-fattura', { timeout: 20000 });
       const st = banco.archivioGiro.stato;
       const larghezze = () => p.evaluate(() => Object.fromEntries(['elenco', 'scheda', 'pdf'].map(k => [k, Math.round(document.querySelector(`[data-colonna="${k}"]`).getBoundingClientRect().width)])));
@@ -53,6 +54,11 @@ module.exports = {
       const clicRiga = async k => { await p.click(`.gf-riga[data-chiave="${k.replace(/"/g, '\\"')}"]`); await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 10000 }); await attesa(300); };
 
       registro.titolo('1 A 1536, al caricamento');
+      // Designer, 28/12/2026: l'elenco parte a striscia anche sulla fattura scelta al caricamento.
+      const l0 = await larghezze();
+      registro.controlla('già striscia 56, scheda 560', l0.elenco === 56 && l0.scheda === 560 && (await striscia())?.vista === true, JSON.stringify(l0));
+      await aiuto.riapriElenco(p);
+      await attesa(200);
       const l1 = await larghezze();
       registro.controlla('elenco aperto 296, scheda 560', l1.elenco === 296 && l1.scheda === 560, JSON.stringify(l1));
       registro.controlla('niente striscia', !(await striscia())?.vista);

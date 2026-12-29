@@ -1594,8 +1594,8 @@ function richiedi(tipo) {
 }
 
 // n. 75 (Designer, 21/12/2026 17:23, scelta b): chi apre una fattura chiude l'elenco (sotto i 1.700 px
-// diventa la striscia); col passaggio alla fattura dopo resta chiuso. Al primo caricamento e dopo
-// «Annulla» non si chiude (`chiudi` false): l'elenco con i gruppi e «Autorizza tutte» resta a vista.
+// diventa la striscia); col passaggio alla fattura dopo resta chiuso. Dal 28/12/2026 si chiude anche al
+// primo caricamento; coi filtri e dopo «Annulla» lo stato dell'elenco non cambia (`chiudi` false).
 function apri(chiave, chiudi = true) {
   if (chiudi && chiave && !st.elencoChiuso) { st.elencoChiuso = true; if (chiave === st.chiave && st.scheda) { disegna(); return; } }
   if (chiave === st.chiave && st.scheda) return;
@@ -1979,7 +1979,8 @@ function vista(el, sotto) {
   Promise.all([caricaGiro(), caricaScelte()]).then(() => {
     if (!ancora()) return;
     disegna();
-    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, false); }
+    // L'elenco parte a striscia anche sulla fattura scelta al caricamento (Designer, 28/12/2026). Coi filtri accesi no: si sta scegliendo.
+    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, !filtriAccesi(st.filtri)); }
   }).catch(err => {
     if (!ancora()) return;
     st.avvisi = [{ id: nuovoId(), err, riprova: null }];
