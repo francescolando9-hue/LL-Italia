@@ -75,7 +75,11 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     return null;
   }
 
-  const chiaveDi = p => (CHIAVE_FATTURA.test(String(p.chiave || '')) ? String(p.chiave) : '');
+  // `chiaveMassima` la dice il database; con le liste non c'è, e vale la sola forma.
+  const chiaveDi = p => {
+    const chiave = String(p.chiave || '');
+    return CHIAVE_FATTURA.test(chiave) && !(chiave.length > validazioni?.chiaveMassima) ? chiave : '';
+  };
   function notaDi(p) {
     const nota = String(p.nota === undefined || p.nota === null ? '' : p.nota).trim();
     if (nota.length > NOTA_MAX) return { rifiuto: risposta(400, { esito: 'nota_lunga', massimo: NOTA_MAX }) };
@@ -90,6 +94,8 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
   }
   function guastoValidazioni(e, log, passo) {
     log.registra(passo, e);
+    // Un rifiuto del database (dato non valido, fattura assente, codice già usato) dice da sé la risposta.
+    if (e && e.rifiuto) return risposta(e.rifiuto.stato, e.rifiuto.corpo);
     return risposta(502, { esito: causaErroreValidazioni(e) });
   }
 
@@ -145,15 +151,17 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     if (!fattura) return risposta(404, { esito: 'fattura_non_trovata' });
     try {
       // La stessa richiesta ripetuta (rete caduta dopo la scrittura): è già fatta.
-      const gia = await validazioni.perIdEvento(p.idEvento);
+      const gia = await validazioni.perIdEvento(p.idEvento, { chiave, idPersona: persona.id });
       if (gia) return risposta(200, { esito: 'ok', gia: true, giratoIl: gia.giratoIl, persona: gia.persona });
       const prima = await giroA(chiave, persona.id);
       if (prima) return risposta(409, { esito: 'gia_girata', persona: firmaDi(persona), giratoIl: prima.giro.giratoIl });
       const adesso = new Date(ora()).toISOString();
-      await validazioni.scrivi({
+      const scritta = await validazioni.scrivi({
         Title: p.idEvento, Chiave: chiave, IdPersona: persona.id, Persona: firmaDi(persona), Nota: n.nota,
         Quando: adesso, GiratoDa: c.firma || 'Amministratore', GiratoIl: adesso, Dispositivo: d.impronta,
       });
+      // Due tocchi insieme: l'evento l'ha già scritto l'altro (`gia`).
+      if (scritta && scritta.gia) return risposta(200, { esito: 'ok', gia: true, giratoIl: scritta.giratoIl, persona: scritta.persona });
       log.accesso(`gira impronta=${d.impronta} da=${JSON.stringify(c.firma || '')} a=${persona.id} chiave=${JSON.stringify(chiave)}`);
       return risposta(200, { esito: 'ok', persona: firmaDi(persona), giratoIl: adesso });
     } catch (e) {
@@ -274,7 +282,7 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
     const n = notaDi(p);
     if (n.rifiuto) return n.rifiuto;
     try {
-      const gia = await validazioni.perIdEvento(p.idEvento);
+      const gia = await validazioni.perIdEvento(p.idEvento, { chiave, idPersona: c.persona.id });
       if (gia) return risposta(200, { esito: 'ok', gia: true, quando: gia.quando });
       // Il filtro per persona PRIMA di scrivere.
       const giro = await giroA(chiave, c.persona.id);
@@ -290,10 +298,11 @@ export function creaValidazione({ lista, validazioni, identita, copie = null, ri
         if (!fattura) return risposta(404, { esito: 'fattura_non_trovata' });
       }
       const adesso = new Date(ora()).toISOString();
-      await validazioni.scrivi({
+      const scritta = await validazioni.scrivi({
         Title: p.idEvento, Chiave: chiave, IdPersona: c.persona.id, Persona: c.firma, Esito: p.esito, Nota: n.nota,
         Quando: adesso, GiratoDa: giro ? giro.giro.giratoDa : '', GiratoIl: giro ? giro.giro.giratoIl : '', Dispositivo: d.impronta,
       });
+      if (scritta && scritta.gia) return risposta(200, { esito: 'ok', gia: true, quando: scritta.quando });
       log.accesso(`valida impronta=${d.impronta} persona=${JSON.stringify(c.firma)} chiave=${JSON.stringify(chiave)} esito=${JSON.stringify(p.esito)}`);
       return risposta(200, { esito: 'ok', quando: adesso });
     } catch (e) {

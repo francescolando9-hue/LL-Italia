@@ -133,7 +133,7 @@ export function normalizzaNome(s) {
 }
 // Il confronto si fa senza spazi: «l edile» trova «L'Edile» (l'apostrofo
 // sparisce), «verde srl» trova «Monteverde Srl».
-const chiaveConfronto = s => normalizzaNome(s).replace(/ /g, '');
+export const chiaveConfronto = s => normalizzaNome(s).replace(/ /g, '');
 // Un errore della ricerca del fornitore: non è un guasto della lista, è la
 // risposta (nessun nome, troppi, o un testo che senza punteggiatura è corto).
 function guastoElenco(perche) {
@@ -147,6 +147,20 @@ function erroreFornitore(esito, stato, extra) {
   e.statoRicerca = stato;
   Object.assign(e, extra);
   return e;
+}
+
+// I nomi da mettere nel filtro per il testo cercato, o l'errore della ricerca.
+// `leggiNomi` dà [{ nome, chiave }]: dalla lista qui sotto, o dal database
+// (src/archivio-fatture.js), con le stesse regole e le stesse risposte.
+export async function scegliFornitori(testo, leggiNomi) {
+  const cercato = chiaveConfronto(testo);
+  // «...» o «- -» diventano vuoti: troverebbero tutti i nomi.
+  if (cercato.length < 3) throw erroreFornitore('fornitore_corto', 400, {});
+  const trovati = (await leggiNomi()).filter(n => n.chiave.includes(cercato)).map(n => n.nome).sort();
+  if (trovati.length === 0) throw erroreFornitore('fornitore_nessuno', 200, { cercato: testo });
+  const lungo = encodeURIComponent(filtroDi({ fornitori: trovati })).length > MAX_FILTRO;
+  if (trovati.length > MAX_FORNITORI || lungo) throw erroreFornitore('fornitore_troppi', 400, { cercato: testo, quanti: trovati.length });
+  return trovati;
 }
 
 // `chiama(indirizzo)` restituisce il JSON della risposta o lancia un errore con
@@ -215,17 +229,6 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
     return nomiLetti.nomi;
   }
 
-  async function fornitoriCon(testo) {
-    const cercato = chiaveConfronto(testo);
-    // «...» o «- -» diventano vuoti: troverebbero tutti i nomi.
-    if (cercato.length < 3) throw erroreFornitore('fornitore_corto', 400, {});
-    const trovati = (await nomiFornitori()).filter(n => n.chiave.includes(cercato)).map(n => n.nome).sort();
-    if (trovati.length === 0) throw erroreFornitore('fornitore_nessuno', 200, { cercato: testo });
-    const lungo = encodeURIComponent(filtroDi({ fornitori: trovati })).length > MAX_FILTRO;
-    if (trovati.length > MAX_FORNITORI || lungo) throw erroreFornitore('fornitore_troppi', 400, { cercato: testo, quanti: trovati.length });
-    return trovati;
-  }
-
   async function controllaCampi() {
     if (!campiLetti || ora() - campiLetti.quando > RILETTURA_MS) {
       const r = await chiama(`${base}/fields?$select=InternalName`);
@@ -259,7 +262,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
     async cerca(filtri, continua = '') {
       await controllaCampi();
       const { fornitore, ...altri } = filtri;
-      const daFiltrare = fornitore ? { ...altri, fornitori: await fornitoriCon(fornitore) } : altri;
+      const daFiltrare = fornitore ? { ...altri, fornitori: await scegliFornitori(fornitore, nomiFornitori) } : altri;
       const query = [
         `$select=${CAMPI.join(',')}`,
         `$filter=${encodeURIComponent(filtroDi(daFiltrare))}`,
@@ -333,7 +336,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
 }
 
 // Una riga della lista, com'è consegnata all'app.
-function vistaRiga(r) {
+export function vistaRiga(r) {
   return {
     chiave: String(r.Chiave || ''),
     fornitore: String(r.Title || ''),
