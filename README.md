@@ -796,7 +796,7 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 - **Colore solo per ciò che chiede qualcosa:** «▲ Da inviare», «▲ Manca l'indirizzo», «▲ Manca il PDF», «× Non inviato»; il mandato è testo grigio senza spunta.
 - Le misure le conta `collaudi/145-sal-emessi-aspetto.js`.
 
-### Giro fatture da PC: le tre colonne si regolano a mano (solo app, non ancora in una versione)
+### Giro fatture da PC: le tre colonne si regolano a mano (solo app, dalla 0.80.0)
 
 Richiesta di Francesco dell'08/12 e del 29/12/2026. Due maniglie, fra elenco e scheda e fra scheda e fattura, lo stesso pezzo dello Stato fatture: `core/larghezze.js`, una copia sola, con gli stili in `core/ui.css`.
 
@@ -805,7 +805,7 @@ Richiesta di Francesco dell'08/12 e del 29/12/2026. Due maniglie, fra elenco e s
 - **Striscia dell'elenco (56 px, sotto i 1.700):** resta com'è e non ha maniglia; la misura dell'elenco vale quando si riapre.
 - **Senza misure scelte** valgono le fasce del foglio di stile, come prima.
 
-### La barra di sinistra si allarga a mano (solo app, non ancora in una versione)
+### La barra di sinistra si allarga a mano (solo app, dalla 0.80.0)
 
 Richiesta di Francesco del 17/12/2026. La stessa maniglia (`core/larghezze.js`), sul bordo della barra dei moduli, solo da PC: una misura sola per tutta l'app, ricordata nel browser. Da 200 a 420 px; alla pagina accanto ne restano sempre almeno 808, quelli che ha oggi su una finestra di 1.024. Una pagina che ha bisogno di più spazio lo chiede con `chiediPaginaMinima` (Stato fatture col PDF accanto): la barra si stringe finché serve, poi torna. Doppio clic o Home riportano la misura di partenza (216, 248 o 272 secondo la finestra). Collaudo 161.
 
