@@ -162,7 +162,8 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-dati dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .gf-motivo-blocco { margin: 0 0 8px; font-size: 15px; color: var(--app-attesa-testo); }
 .gf-decisa, .gf-nota-stato { margin: 0 0 8px; font-size: 15px; }
-.gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 8px; font-size: 15px; }
+/* Margini stretti: le scelte sono alte 32 (core/ui.css) e sotto, sopra la barra, devono restare i primi due menù. */
+.gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 5px 0 3px; font-size: 15px; }
 .gf-modo label { display: inline-flex; align-items: center; gap: 6px; }
 /* Codifica su due righe: commessa e fase sopra, attività e lavorazione sotto (Designer, 18/12/2026). */
 .gf-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; }

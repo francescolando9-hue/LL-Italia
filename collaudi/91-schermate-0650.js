@@ -332,13 +332,15 @@ module.exports = {
         } },
     ];
     // Al telefono: la Home senza Giri (sono per PC), l'elenco al posto del riepilogo.
-    // «Inviato …»: il testo in app-testo-2 a 15 px, la spunta in app-ok (punto 3).
+    // «Inviato …»: il testo in app-testo-2 a 15 px, la spunta in app-ok (punto 3). Nella tabella da PC dello
+    // Storico, invece, a 14 px e senza spunta: è il caso normale (Designer, 28/12/2026, «Mercury»).
     const inviatoGrigio = async (p, dove) => {
       const m = await p.evaluate(() => {
         const col = v => { const d = document.createElement('span'); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
-        return { testo2: col('--app-testo-2'), ok: col('--app-ok'), righe: [...document.querySelectorAll('.sal-invio-ok')].map(s => ({ c: getComputedStyle(s).color, px: getComputedStyle(s).fontSize, segno: getComputedStyle(s.querySelector('.sal-invio-segno')).color })) };
+        return { testo2: col('--app-testo-2'), ok: col('--app-ok'), righe: [...document.querySelectorAll('.sal-invio-ok')].map(s => { const g = s.querySelector('.sal-invio-segno'); return { c: getComputedStyle(s).color, px: getComputedStyle(s).fontSize, tabella: !!s.closest('#sal-tabella-emessi'), segno: g ? getComputedStyle(g).color : '' }; }) };
       });
-      registro.controlla(`${dove}: «Inviato …» in app-testo-2 a 15 px, la spunta in app-ok`, m.righe.length >= 1 && m.righe.every(x => x.c === m.testo2 && x.px === '15px' && x.segno === m.ok), JSON.stringify(m).slice(0, 240));
+      registro.controlla(`${dove}: «Inviato …» in app-testo-2; in tabella 14 px senza spunta, altrove 15 px con la spunta in app-ok`, m.righe.length >= 1
+        && m.righe.every(x => x.c === m.testo2 && (x.tabella ? x.px === '14px' && x.segno === '' : x.px === '15px' && x.segno === m.ok)), JSON.stringify(m).slice(0, 240));
     };
     // Al telefono i titoli delle parti allineati al nome del fornitore, col filo
     // da bordo a bordo, 16 semibold, il numero in app-testo-2 (punto 4).
