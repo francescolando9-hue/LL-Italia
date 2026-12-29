@@ -49,7 +49,7 @@
 
 import { creaManiglia, stringi } from '../../core/larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
-import { postoNellaBarra, chiediPaginaMinima } from '../../core/barra-moduli.js';
+import { postoNellaBarra, chiediPaginaMinima, conBarraDiPartenza } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';
 import { aDavanti } from '../../core/parole.js';
 import { statoAccesso } from '../../core/accesso.js';
@@ -623,6 +623,7 @@ function vistaDueColonne(el, c, opzioni) {
     comandi: comandiRq,
     avvisi: el.querySelector('#sf-rq-avvisi'),
     dopo: () => maniglie.riadatta(),
+    conPiuSpazio: conBarraDiPartenza,
   });
   // L'elenco nella barra, che segue da dove si arriva (V7, V8). Dalla ricerca
   // senza risultati in memoria (la finestra è passata dal telefono al PC) la

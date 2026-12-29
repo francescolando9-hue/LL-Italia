@@ -491,6 +491,15 @@ module.exports = {
     await F.pagina.waitForFunction(k => document.querySelectorAll(`#barra-pezzo .sf-b-riga[data-chiave="${k}"]`).length === 2, chiaveG, { timeout: 20000 });
     const dueRighe = await F.pagina.$$eval(`#barra-pezzo .sf-b-riga[data-chiave="${chiaveG}"]`, x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
     registro.controlla('la fattura girata a due: due righe, Gamma «Va bene» e Delta «Da fare»', dueRighe.length === 2 && dueRighe.some(r => /Validatore Gamma: Va bene/.test(r)) && dueRighe.some(r => /Validatore Delta: Da fare/.test(r)), dueRighe.join(' | '));
+    // Per premere «Gira a…» la colonna è scorsa: «Precedente» può stare fuori vista, sopra il suo bordo, e la distanza
+    // da «Indietro» si misurerebbe lo stesso. Si guarda la pagina com'è quando si apre.
+    registro.dice('la colonna prima di guardare', await F.pagina.evaluate(() => {
+      const c = document.querySelector('#sf-col-a');
+      const q = document.querySelector('#sf-prima').getBoundingClientRect();
+      const testo = `scorsa di ${Math.round(c.scrollTop)}, comincia a ${Math.round(c.getBoundingClientRect().top)}, «Precedente» da ${Math.round(q.top)} a ${Math.round(q.bottom)}`;
+      c.scrollTop = 0;
+      return testo;
+    }));
     await guarda(F, '10b-girata-a-due', 1536, 864);
     const elencoF = await testo(F.pagina, '#sf-elenco');
     registro.controlla('F «Tutte»: «Validatore Gamma:» e «Va bene»', /Validatore Gamma:\s*Va bene/.test(elencoF), elencoF.replace(/\s+/g, ' ').slice(0, 200));
@@ -641,7 +650,8 @@ module.exports = {
         barra: await F.pagina.$eval('.barra-moduli', x => Math.round(x.getBoundingClientRect().width)),
         salvata: await salvata(),
       });
-      const FRASE = 'La tua disposizione non entra: c’è quella di base.';
+      // Qui la causa è la barra: con quella di partenza entrerebbe (Designer, 29/12/2026 19:38).
+      const FRASE = 'Con la barra così larga la tua disposizione non entra: stringila e torna.';
       const SPOSTATA = JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura'], b: ['righe', 'pdf'] } });
       const finestra = async larghezza => { await F.pagina.setViewportSize({ width: larghezza, height: 864 }); await F.pagina.waitForTimeout(500); };
       // Quante volte, da qui in poi, la cornice del PDF si carica o viene rimessa nella pagina (che la ricarica sempre).
@@ -725,7 +735,8 @@ module.exports = {
       nascosti: document.querySelectorAll('.rq-in-viaggio').length,
       resti: document.querySelectorAll('.rq-fantasma, .rq-partenza, .rq-posto').length,
       maniglie: document.querySelectorAll('.rq-maniglia').length,
-      righeVisibili: document.querySelector('#sf-rq-righe').getClientRects().length > 0,
+      // Fuori dal momento «Righe» non fa scatola: si guarda ciò che c'è dentro.
+      righeVisibili: document.querySelector('#sf-valida-scheda').getClientRects().length > 0,
     }));
     registro.controlla('trascinamento interrotto dal cambio di fascia: base, nessun riquadro nascosto, nessun resto',
       interrotto.disp === baseRq && interrotto.nascosti === 0 && interrotto.resti === 0 && interrotto.maniglie === 0 && interrotto.righeVisibili, JSON.stringify(interrotto));

@@ -12,7 +12,8 @@
 //   Invio per lasciare, Esc per annullare; il posto nuovo si annuncia;
 // - se l'elenco dei riquadri salvato non coincide con quello della pagina, si
 //   torna alla base senza messaggi; se la disposizione non entra nella
-//   finestra, si torna alla base e lo si dice.
+//   finestra, si torna alla base e lo si dice; se basta stringere la barra di
+//   sinistra, si dice quello (Designer, 29/12/2026 19:38).
 // Si sposta solo dentro il momento «Disponi la pagina»: fuori niente si prende,
 // perché ci sono PC a tocco.
 //
@@ -22,6 +23,7 @@
 const PREFISSO = 'llitalia.riquadri.';
 export const DA_PC = 1024;
 export const FRASE_NON_ENTRA = 'La tua disposizione non entra: c’è quella di base.';
+export const FRASE_BARRA_LARGA = 'Con la barra così larga la tua disposizione non entra: stringila e torna.';
 
 export function fascia(larghezza = window.innerWidth) {
   return larghezza >= 1620 ? 'da1620' : '1024-1619';
@@ -49,7 +51,9 @@ const icona = '<svg class="rq-presa" viewBox="0 0 16 16" width="20" height="20" 
 
 const scappa = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, comandi, avvisi = null, dopo = () => {} }) {
+// `conPiuSpazio(misura)`: fa la misura con lo spazio che la pagina avrebbe se la persona lo liberasse (la barra di
+// sinistra alla larghezza di partenza), rimette tutto com'era e dà il risultato; false se non c'è niente da liberare.
+export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, comandi, avvisi = null, dopo = () => {}, conPiuSpazio = () => false }) {
   const idColonne = colonne.map(c => c.id);
   const idRiquadri = riquadri.map(r => r.id);
   const perId = new Map(riquadri.map(r => [r.id, r]));
@@ -91,13 +95,19 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
   // appena la finestra si stringe la scheda è ancora larga, e il PDF sembrava non entrare anche a chi non ha mai spostato
   // niente (29/12/2026). Lo spazio delle colonne non dipende da dove stanno i riquadri, quindi si prova senza spostarli:
   // un riquadro spostato ricarica il PDF, e si sposta solo se la disposizione cambia davvero.
+  function entrerebbe(d) {
+    const si = conPiuSpazio(() => { dopo(); return entra(d); });
+    dopo();
+    return si;
+  }
   function applica() {
     dopo();
     const salvata = scelta && scelta.fascia === fascia() ? scelta.disposizione : leggiDisposizione(pagina);
     const vale = disposizioneValida(salvata, idColonne, idRiquadri);
     const voluta = vale && entra(salvata) ? salvata : base;
     if (!stessa(attuale(), voluta)) disponi(voluta);
-    avvisa(vale && !stessa(salvata, voluta) ? FRASE_NON_ENTRA : '');
+    if (!vale || stessa(salvata, voluta)) avvisa('');
+    else avvisa(entrerebbe(salvata) ? FRASE_BARRA_LARGA : FRASE_NON_ENTRA);
   }
 
   // --- Il momento «Disponi la pagina» ----------------------------------------

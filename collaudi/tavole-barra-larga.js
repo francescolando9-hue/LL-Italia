@@ -6,7 +6,8 @@
 //   giro    1536: elenco riaperto e regolato; la stessa con una maniglia sotto il mouse, intera e da vicino;
 //   home    1366 con la barra al massimo;
 //   valida  Stato fatture a 1280 con la barra al massimo: «Valida» in vista, senza scorrere;
-//   righe   1536 con «Righe» sopra il PDF: con la barra di partenza, e con la barra al massimo, dove non entra (avviso).
+//   righe   1536 con «Righe» sopra il PDF: con la barra di partenza, com'è quando si apre e scorsa fino al PDF, e con la
+//           barra al massimo, dove non entra (avviso).
 // Ogni tavola controlla di far vedere ciò che dice il suo nome: se no lo scrive in rosso e lo script esce con 1.
 const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
@@ -19,7 +20,7 @@ const scelte = SOLO.split(',').map(x => x.trim());
 const PORTA = aiuto.PORTA_APP + 90; // +90 app, +91 funzioni
 const attesa = ms => new Promise(r => setTimeout(r, ms));
 const CHIAVE_RQ = 'llitalia.riquadri.stato-fatture.scheda.1024-1619';
-const AVVISO = /^La tua disposizione non entra/;
+const AVVISO = /^Con la barra così larga la tua disposizione non entra/;
 
 async function principale() {
   const { chromium } = require('playwright');
@@ -29,7 +30,7 @@ async function principale() {
   let guasti = 0;
   const controlla = (nome, bene, dettaglio) => { if (!bene) guasti += 1; registro.controlla(nome, bene, dettaglio); };
   try {
-    banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0, copiaPagine: 2 });
+    banco = await creaBanco({ porta: PORTA, prova: true, giroFatture: true, giroRegistraDopoMs: 0, copiaPagine: 2, righeFattura: 1 });
     const base = banco.app.indirizzo;
     const contesto = await browser.newContext({ viewport: { width: 1536, height: 864 }, serviceWorkers: 'block', locale: 'it-IT' });
     const p = await contesto.newPage();
@@ -140,9 +141,11 @@ async function principale() {
         const entra = await statoScheda();
         controlla(`«Righe» sopra il PDF 1536 ${tema}, barra di partenza: la disposizione scelta c'è, senza avviso`, entra.disposizione === 'fattura | righe,pdf' && entra.avviso === '', JSON.stringify(entra));
         await foto('StatoFattureRigheSopraPdf1536', T);
+        await p.$eval('#sf-col-b', x => { x.scrollTop = x.scrollHeight; });
+        await foto('StatoFattureRigheSopraPdfScorsa1536', T);
         await apriScheda({ larghezza: 1536, altezza: 864, tema, barra: 420, riquadri });
         const non = await statoScheda();
-        controlla(`«Righe» sopra il PDF 1536 ${tema}, barra a 420: disposizione di base e avviso`, non.barra === 420 && non.disposizione === 'fattura,righe | pdf' && AVVISO.test(non.avviso), JSON.stringify(non));
+        controlla(`«Righe» sopra il PDF 1536 ${tema}, barra a 420: disposizione di base e avviso`, non.barra === 420 && non.disposizione === 'fattura,righe | pdf' && AVVISO.test(non.avviso) && non.validaIntera, JSON.stringify(non));
         await foto('StatoFattureRigheAvviso1536', T);
       }
     }

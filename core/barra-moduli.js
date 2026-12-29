@@ -76,6 +76,15 @@ export function chiediPaginaMinima(px) {
   paginaMinima = px || BARRA.pagina;
   if (riadattaBarra) riadattaBarra();
 }
+// Una misura fatta come se la barra avesse la larghezza di partenza; poi torna com'era, prima che si disegni niente.
+// False se la barra non è stata allargata a mano.
+export function conBarraDiPartenza(misura) {
+  const { style } = document.documentElement;
+  const px = style.getPropertyValue('--larg-barra');
+  if (!px) return false;
+  style.removeProperty('--larg-barra');
+  try { return misura(); } finally { style.setProperty('--larg-barra', px); }
+}
 export function montaLarghezzaBarra(guscio, nav) {
   const radice = document.documentElement;
   const { maniglia, riadatta } = creaManiglia(guscio, {

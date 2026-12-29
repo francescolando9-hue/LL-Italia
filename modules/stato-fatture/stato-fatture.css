@@ -393,6 +393,9 @@ div.sf-v-riga { cursor: default; }
 
 /* --- Da PC: elenco, scheda, fattura ---------------------------------------------------- */
 .sf-v-pc { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* In una colonna flex la testata scendeva alla sua altezza minima (40) e le linguette, alte 64, coprivano lo spazio
+   sotto. 12 e non 20: così a 1.280 × 900 «Valida» tiene 14 px sotto (Designer, 29/12/2026 19:38). */
+.sf-v-pc > .testa-pagina { flex: none; margin-bottom: 12px; }
 .sf-v-colonne {
   flex: 1 1 auto; min-height: 0; display: grid; gap: 16px;
   grid-template-columns: var(--sf-larg-elenco, var(--larg-elenco)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
@@ -450,6 +453,11 @@ div.sf-v-riga { cursor: default; }
 .sf-rq-pdf > .sf-v-fattura { flex: 1 1 auto; }
 #sf-righe-posto:empty { display: none; }
 .sf-rq:has(> #sf-righe-posto:empty):not(.rq-disponi .sf-rq) { display: none; }
+/* «La tua validazione» si ferma in fondo alla COLONNA: uno sticky si muove solo dentro il suo contenitore, e «Righe»
+   comincia sotto la scheda. Fuori da «Disponi la pagina» il riquadro e il suo posto non fanno scatola, e ciò che c'è
+   dentro sta nella colonna; mentre si dispone tornano una scatola, da prendere e spostare. */
+.sf-v-colonne:not(.rq-disponi) #sf-rq-righe, .sf-v-colonne:not(.rq-disponi) #sf-righe-posto { display: contents; }
+#sf-righe-posto > * { flex: none; }
 .rq-disponi .sf-rq-colonna { padding: 6px; gap: 16px; }
 .testa-pagina:has(.rq-comandi) { flex-wrap: wrap; }
 
