@@ -1717,7 +1717,9 @@ function larghezzeColonne(colonne) {
     // Prima le misure del foglio di stile: la colonna senza misura scelta resta quella, qualunque cosa faccia l'altra.
     colonne.classList.remove('gf-misurate');
     const chiuso = striscia();
-    if (!misure.scheda && (chiuso || !misure.elenco)) return;
+    // Senza misure scelte si stringe solo se la fattura uscirebbe: capita con la barra dei moduli allargata a mano.
+    const esce = pdf.getBoundingClientRect().right > colonne.getBoundingClientRect().right + 1;
+    if (!esce && !misure.scheda && (chiuso || !misure.elenco)) return;
     const largo = chiuso ? Math.round(w(elenco)) : stringi(misure.elenco || w(elenco), M.elenco, spazio() - M.scheda - M.pdf);
     const larga = stringi(misure.scheda || w(scheda), M.scheda, spazio() - largo - M.pdf);
     colonne.style.setProperty('--gf-larg-elenco', `${largo}px`);

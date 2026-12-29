@@ -803,6 +803,10 @@ Richiesta di Francesco dell'08/12 e del 29/12/2026. Due maniglie, fra elenco e s
 - **Striscia dell'elenco (56 px, sotto i 1.700):** resta com'è e non ha maniglia; la misura dell'elenco vale quando si riapre.
 - **Senza misure scelte** valgono le fasce del foglio di stile, come prima.
 
+### La barra di sinistra si allarga a mano (solo app, non ancora in una versione)
+
+Richiesta di Francesco del 17/12/2026. La stessa maniglia (`core/larghezze.js`), sul bordo della barra dei moduli, solo da PC: una misura sola per tutta l'app, ricordata nel browser. Da 200 a 420 px; alla pagina accanto ne restano sempre almeno 808, quelli che ha oggi su una finestra di 1.024. Una pagina che ha bisogno di più spazio lo chiede con `chiediPaginaMinima` (Stato fatture col PDF accanto): la barra si stringe finché serve, poi torna. Doppio clic o Home riportano la misura di partenza (216, 248 o 272 secondo la finestra). Collaudo 161.
+
 ### Altezza di ciò che si preme: 32 col mouse, 56 dove si tocca (solo app, non ancora in una versione)
 
 Decisione di Francesco del 28/12/2026, per Giro fatture, SAL, Decisioni e Magazzino. La regola è una sola, in fondo a `core/ui.css`, e la conta `collaudi/146-altezze-pulsanti-pc.js`.

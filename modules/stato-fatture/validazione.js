@@ -49,7 +49,7 @@
 
 import { creaManiglia } from '../../core/larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
-import { postoNellaBarra } from '../../core/barra-moduli.js';
+import { postoNellaBarra, chiediPaginaMinima } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';
 import { aDavanti } from '../../core/parole.js';
 import { statoAccesso } from '../../core/accesso.js';
@@ -693,6 +693,8 @@ function larghezzeValidazione(colonne, destra, pdf) {
   const w = x => x.getBoundingClientRect().width;
   const si = x => !x.classList.contains('nascosto') && x.getClientRects().length > 0 && w(x) > 0;
   colonne.style.position = 'relative';
+  // Scheda e PDF alle loro minime, coi margini della pagina (32 per lato): la barra allargata a mano lascia questo spazio.
+  chiediPaginaMinima(M.scheda + STACCO_VALIDAZIONE + M.pdf + 64);
   const conScheda = creaManiglia(colonne, {
     vista: 'validazione', nome: 'scheda', colonna: () => destra,
     applica: px => (px === null ? colonne.style.removeProperty('--sf-larg-scheda') : colonne.style.setProperty('--sf-larg-scheda', `${Math.round(px)}px`)),

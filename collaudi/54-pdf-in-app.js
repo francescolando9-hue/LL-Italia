@@ -658,6 +658,40 @@ module.exports = {
     registro.controlla(`a 1280 la scheda scende: PDF ${v1280.pdf} ≥ 420, niente scorrimento orizzontale`, v1280.pdf >= 419 && v1280.oriz <= 0, JSON.stringify(v1280));
     await misura(F, 1536, 864);
     await doppio(F, MS).catch(() => {});
+    // La barra dei moduli allargata a mano (29/12/2026) non toglie al PDF la sua minima, né nella scheda né nella ricerca divisa.
+    const barraLarga = t => t.pagina.evaluate(() => localStorage.setItem('llitalia.larghezze', '{"barra":{"moduli":420}}'));
+    const barra = t => larghezza(t, '.barra-moduli');
+    await barraLarga(F);
+    await F.pagina.reload();
+    await apriForma();
+    for (const w of [1280, 1366, 1536]) {
+      await misura(F, w, 864);
+      await F.pagina.waitForTimeout(300);
+      const m = { barra: await barra(F), scheda: await larghezza(F, '#sf-destra'), pdf: await larghezza(F, '#sf-fattura-colonna'), oriz: await orizzontale(F) };
+      registro.controlla(`barra larga, scheda a ${w}: barra ${m.barra} > 216, scheda ≥ 440, PDF ≥ 420`, m.barra > 216 && m.scheda >= 439 && m.pdf >= 419 && m.oriz <= 0, JSON.stringify(m));
+    }
+    await barraLarga(R);
+    await R.pagina.reload();
+    await apriCerca(R);
+    for (const w of [1300, 1366, 1536]) {
+      await misura(R, w, 864);
+      await R.pagina.waitForTimeout(300);
+      const prima = await barra(R);
+      await R.pagina.click('#sf-elenco .sf-apri-pdf');
+      await pdfPronto(R);
+      await R.pagina.waitForTimeout(300);
+      const m = { barra: await barra(R), pdf: await larghezza(R, '#sf-pc-pdf'), oriz: await orizzontale(R) };
+      await R.pagina.keyboard.press('Escape');
+      await R.pagina.waitForTimeout(300);
+      const dopo = await barra(R);
+      registro.controlla(`barra larga, ricerca divisa a ${w}: PDF ${m.pdf} ≥ 420; chiuso il PDF la barra torna (${prima}, ${m.barra}, ${dopo})`, prima === 420 && dopo === 420 && m.barra >= 216 && m.pdf >= 419 && m.oriz <= 0, JSON.stringify(m));
+    }
+    for (const t of [F, R]) {
+      await t.pagina.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
+      await misura(t, 1536, 864);
+      await t.pagina.reload();
+      await t.pagina.waitForTimeout(500);
+    }
 
     // --- 12 Le righe della fattura nella scheda ---------------------------------------------
     // Francesco, 08/12/2026: «una colorazione delle righe verde gialla e rossa che mi

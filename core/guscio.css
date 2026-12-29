@@ -41,6 +41,9 @@
     background: var(--app-scheda);
     border-right: 1px solid var(--app-bordo-scheda);
   }
+  /* La maniglia della larghezza: ferma come la barra, subito fuori dal suo bordo per non coprirne lo scorrimento. */
+  .sf-maniglia.barra-maniglia { position: fixed; top: 60px; width: 12px; margin-left: -1px; }
+  .barra-maniglia .sf-maniglia-filo { left: 1px; margin-left: -1px; }
   /* Voci della barra (C5, rinnovo 0.62.0): alte 56, testo 17/400, l'emoji di
      28 (P1 variante a, Francesco 08/12/2026 alle 23:22) a 12 px dal testo, 4 px
      fra una voce e l'altra. La voce scelta: app-tenue e testo 600. */
@@ -370,11 +373,12 @@ details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
    ordine di lettura per righe (il primo a sinistra, il secondo a destra, il terzo sotto il
    primo); ogni riquadro ha la sua altezza e non si stira; l'ultimo dispari resta a sinistra;
    mai una terza colonna. Sotto 1328 una colonna come prima, nello stesso ordine. Con un
-   riquadro solo resta una colonna da 704 al centro. ---------------------------------------- */
+   riquadro solo resta una colonna da 704 al centro. Con la barra dei moduli allargata a mano
+   due colonne da 520 possono non starci: si stringono in parti uguali e niente esce di lato. ---------------------------------------- */
 @media (min-width: 1328px) {
   .guscio .vista.vista-home, .guscio .vista.imp-colonne { max-width: none; padding-left: 24px; padding-right: 24px; }
   .home-aree {
-    display: grid; grid-template-columns: repeat(2, minmax(520px, 704px)); gap: 24px;
+    display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
     justify-content: center; align-items: start; max-width: none; margin: 0;
   }
   .home-aree.una-sola { grid-template-columns: minmax(520px, 704px); }
@@ -390,7 +394,7 @@ details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
      «Configura un altro telefono»; sotto, al centro, «Informazioni sull'app». Chi non amministra
      ha meno riquadri e si ridispongono per righe. */
   .imp-colonne {
-    display: grid; grid-template-columns: repeat(2, minmax(520px, 704px)); gap: 24px;
+    display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
     justify-content: center; align-items: start; grid-auto-flow: row dense;
   }
   .imp-colonne > .scheda, .imp-colonne > .in-impostazioni { margin: 0; }
