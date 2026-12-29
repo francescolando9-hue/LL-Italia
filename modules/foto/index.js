@@ -12,7 +12,7 @@ import { moduloAcceso, amministra } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
-import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMancanti } from '../../core/errori.js';
+import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMemoriaDi, mostraMemoriaInvio, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
@@ -56,6 +56,10 @@ const ETICHETTE_STATO = {
 };
 
 let radice = null;
+
+// Gli id delle foto che c'erano quando si è premuto Invia ed è mancata la memoria: il riquadro di avviso dice quante sono
+// partite e quante no, finché ce n'è una ferma o non si preme di nuovo.
+let premuteAMemoriaPiena = [];
 let urlAperti = [];
 
 // I livelli scelti (o derivati) all'ultimo ridisegno: `invia()` li prende da
@@ -625,6 +629,7 @@ async function oraDiScatto(file, provenienza) {
 // entra per un guasto del salvataggio torna da parte.
 async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
   if (file.length === 0) return;
+  premuteAMemoriaPiena = [];
   const avviso = radice.querySelector('#avviso-foto');
   avviso.innerHTML = `<p class="avviso avviso-info">Preparazione di ${file.length} file&hellip;</p>`;
   const errori = [];
@@ -806,19 +811,27 @@ async function invia() {
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
   const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
-  const quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
-    piano: livelliCorrenti.piano,
-    unita: livelliCorrenti.unita,
-    prospetto: livelliCorrenti.prospetto,
-    scala: livelliCorrenti.scala,
-    faseLotto: faseLottoCorrente.faseLotto,
-  });
+  let quante = 0;
+  try {
+    quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
+      piano: livelliCorrenti.piano,
+      unita: livelliCorrenti.unita,
+      prospetto: livelliCorrenti.prospetto,
+      scala: livelliCorrenti.scala,
+      faseLotto: faseLottoCorrente.faseLotto,
+    });
+  } catch (errore) {
+    // Memoria piena: non ne è passata nemmeno una. Restano pronte, e si dice.
+    if (!memoriaPiena(errore)) throw errore;
+  }
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le foto.
     // A memoria quasi piena possono passare solo le prime `quante`.
     aspettaConfermaInvio({ ids: daConfermare.slice(0, quante), frase: fraseFotoInviate(quante), paginaDove: '#/foto' });
     coda.incrementaScattate(quante);
   }
+  // Le foto rimaste pronte per la memoria piena: la frase la mette `ridisegna`.
+  premuteAMemoriaPiena = quante < daConfermare.length ? daConfermare : [];
   // Se qualcuna è rimasta pronta le scelte restano: servono per mandarla.
   if (quante > 0 && quante >= daConfermare.length) {
     // Cantiere, fase e livelli valgono per QUESTO invio — anche se porta più
@@ -831,12 +844,16 @@ async function invia() {
     radice.querySelector('#nota').value = '';
   }
   await ridisegna();
+  // Il pulsante sta in fondo allo schermo, l'avviso in cima alla scheda.
+  const avvisoMemoria = premuteAMemoriaPiena.length > 0 && radice.querySelector('#memoria-invio');
+  if (avvisoMemoria) avvisoMemoria.scrollIntoView({ block: 'center', behavior: 'smooth' });
   invio.avvia();
 }
 
 async function eliminaBozza(id) {
   if (!window.confirm('Eliminare questa foto?')) return;
   await coda.elimina(id);
+  premuteAMemoriaPiena = premuteAMemoriaPiena.filter(altra => altra !== id);
   // Tolta l'ultima foto in bozza, cantiere, fase, posto e nota si svuotano (n. 40).
   if (!(await coda.elenca()).some(r => r.stato === 'bozza')) {
     scelteInBozza = null;
@@ -1009,6 +1026,7 @@ async function ridisegna() {
   // perché durante il caricamento di un video i ridisegni sono continui.
   if (radice !== vista || !vista.querySelector('#foto-contatori')) return;
   controllaConfermaInvio('#/foto', record);
+  mostraMemoriaInvio(radice.querySelector('#avviso-foto'), fraseMemoriaDi(record, premuteAMemoriaPiena, invio.fermoPerMemoria()));
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');

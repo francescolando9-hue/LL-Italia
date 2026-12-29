@@ -137,7 +137,7 @@ const motore = creaMotore({
   },
 });
 
-export const { alCambiamento, avvia, riprova, notifica } = motore;
+export const { alCambiamento, avvia, riprova, notifica, fermoPerMemoria } = motore;
 
 // Le foto viaggiano con un nome che il server usa per l'allegato: le prime otto
 // lettere dell'idClient e il numero della foto. Diverse fra loro nello stesso

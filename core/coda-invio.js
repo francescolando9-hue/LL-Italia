@@ -17,6 +17,7 @@
 // vanno sistemati prima di partire. Il motore non sa, e non deve sapere, che
 // le bolle hanno uno storico e le foto no.
 import { fetchFunzioni } from './ripresa.js';
+import { memoriaPiena } from './memoria-persistente.js';
 
 // La risposta del flow quando l'elemento c'è già: la guardia sui duplicati
 // risponde 200 con `gia_presente` nel corpo. Serve a «Rimanda» senza
@@ -170,7 +171,13 @@ export function creaMotore(descrittore) {
   } = descrittore;
 
   let inCorso = false;
-  let recuperoFatto = false;
+  // Perché ci possono essere elementi rimasti su «invio»: 'chiusura' alla prima
+  // passata della sessione, 'memoria' dopo che il motore si è fermato, '' se no.
+  let daRecuperare = 'chiusura';
+  // Vero quando il motore si è fermato perché il telefono non ha posto per
+  // scrivere la coda (29/12/2026). Prima si fermava con un errore non gestito,
+  // senza dirlo e senza riprovare.
+  let fermoMemoria = false;
   let richiestaRiprocesso = false;
   let timerRetry = null;
   let timerAttesa = null;
@@ -203,7 +210,12 @@ export function creaMotore(descrittore) {
     if (record && record.stato === 'errore') {
       record.stato = 'in_coda';
       record.ultimoErrore = '';
-      await coda.aggiorna(record);
+      try {
+        await coda.aggiorna(record);
+      } catch (errore) {
+        if (!memoriaPiena(errore)) throw errore;
+        fermoMemoria = true;
+      }
       notifica();
     }
     avvia();
@@ -231,11 +243,13 @@ export function creaMotore(descrittore) {
   //
   // Una sola volta per sessione, prima del primo giro: dopo, un elemento su
   // «invio» è quello che il motore sta lavorando adesso.
-  async function recuperaInterrotti() {
+  // `chiusura` falso: a interrompere non è stata una chiusura dell'app ma la
+  // memoria piena, e la riga «Invio interrotto da una chiusura dell'app» non vale.
+  async function recuperaInterrotti({ chiusura = true } = {}) {
     const interrotti = (await coda.elenca()).filter(r => r.stato === 'invio');
     for (const record of interrotti) {
       record.stato = 'in_coda';
-      record.ripreso = true;
+      if (chiusura) record.ripreso = true;
       record.ultimoErrore = '';
       await coda.aggiorna(record);
     }
@@ -252,9 +266,9 @@ export function creaMotore(descrittore) {
     }
     inCorso = true;
     try {
-      if (!recuperoFatto) {
-        recuperoFatto = true;
-        await recuperaInterrotti();
+      if (daRecuperare) {
+        await recuperaInterrotti({ chiusura: daRecuperare === 'chiusura' });
+        daRecuperare = '';
       }
       do {
         richiestaRiprocesso = false;
@@ -287,6 +301,10 @@ export function creaMotore(descrittore) {
           clearTimeout(timerAttesa);
           timerAttesa = setTimeout(() => { timerAttesa = null; processa(); }, Math.max(0, prossimo - adesso) + 20);
         }
+        if (daInviare.length === 0 && fermoMemoria) {
+          fermoMemoria = false;
+          notifica();
+        }
         let falliti = false;
         for (const record of daInviare) {
           // Senza rete gli elementi restano «In coda», non vanno in errore:
@@ -307,6 +325,7 @@ export function creaMotore(descrittore) {
           } else {
             await coda.aggiorna(record);
           }
+          fermoMemoria = false;
           notifica();
           try {
             const risposta = (await inviaRecord(record)) || {};
@@ -346,6 +365,14 @@ export function creaMotore(descrittore) {
         if (falliti) pianificaRetry();
         else ritardoMs = RITARDO_MINIMO_MS;
       } while (richiestaRiprocesso);
+    } catch (errore) {
+      // Memoria piena: gli elementi restano in coda, intatti. Lo si dice (la vista
+      // chiede `fermoPerMemoria`) e si riprova da soli: liberato lo spazio, riparte.
+      if (!memoriaPiena(errore)) throw errore;
+      fermoMemoria = true;
+      if (!daRecuperare) daRecuperare = 'memoria';
+      notifica();
+      pianificaRetry();
     } finally {
       inCorso = false;
     }
@@ -366,5 +393,5 @@ export function creaMotore(descrittore) {
   window.addEventListener('offline', notifica);
   window.addEventListener('online', notifica);
 
-  return { alCambiamento, avvia, riprova, notifica, recuperaInterrotti };
+  return { alCambiamento, avvia, riprova, notifica, recuperaInterrotti, fermoPerMemoria: () => fermoMemoria };
 }
