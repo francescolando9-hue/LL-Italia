@@ -9,6 +9,7 @@
 import * as coda from './coda.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { giornoEOra } from '../../core/orario.js';
+import { fraseModificaNonSalvata } from '../../core/errori.js';
 import {
   chiama, aggiorna, elencoInMemoria, puoSegnare, RIGA_MASSIMA, EVENTO_RIUNIONE,
 } from '../../core/riunione-servizio.js';
@@ -138,7 +139,8 @@ export function monta() {
 // --- Ciò che si vede ------------------------------------------------------------------------
 // Il segno di una foto: la riga del telefono finché aspetta, poi il più recente fra lei e
 // l'elenco del server. `nonPiu`: il server l'aveva e non è più fra le foto da vedere (vista, o
-// tolta da qualcun altro: da qui non si distinguono).
+// tolta da qualcun altro: da qui non si distinguono). `commessa`: il cantiere del segno, che il
+// server non lascia cambiare; quello della foto può averlo corretto l'ufficio.
 export function statoSegno(idFoto, locale) {
   const elenco = elencoInMemoria();
   const s = locale || null;
@@ -147,6 +149,7 @@ export function statoSegno(idFoto, locale) {
   const piuNuovo = elenco && (!s || elenco.quando > s.confermataIl);
   const base = {
     aspetta, segnata: Boolean(s && s.segnata), riga: s ? s.riga : '', rifiuto: s ? s.rifiuto : '', da: impostazioniApp.firma, il: s ? s.segnataIl : '', nonPiu: false,
+    sulServer: Boolean(daServer), commessa: daServer ? daServer.commessa : s ? s.commessa : '',
   };
   if (aspetta || !piuNuovo) return base;
   if (daServer) return { ...base, segnata: true, riga: daServer.riga, rifiuto: '', da: daServer.segnataDa, il: daServer.segnataIl };
@@ -184,24 +187,32 @@ export function quandoSegnata(stato) {
 }
 
 // Il campo con i suoi due comandi, uguale nei due posti. `nuovo`: la foto non è segnata.
-export function campoSegno({ id, testo, nuovo, classi: { principale, secondario } }) {
+// `errore`: il tocco di prima non si è salvato.
+export function campoSegno({ id, testo, errore = '', nuovo, classi: { principale, secondario, avviso } }) {
   return {
-    campo: `<label for="${id}">Cosa guardare</label><input id="${id}" type="text" maxlength="${RIGA_MASSIMA}" placeholder="Facoltativo" autocomplete="off" value="${scappaHtml(testo)}">`,
+    campo: `${errore ? `<p class="${avviso}" role="alert">${scappaHtml(errore)}</p>` : ''}<label for="${id}">Cosa guardare</label><input id="${id}" type="text" maxlength="${RIGA_MASSIMA}" placeholder="Facoltativo" autocomplete="off" value="${scappaHtml(testo)}">`,
     comandi: `<button class="${principale}" type="button" data-segno="salva">${nuovo ? 'Segna per la riunione' : 'Salva'}</button>
       <button class="${secondario}" type="button" data-segno="${nuovo ? 'annulla' : 'togli'}">${nuovo ? 'Annulla' : 'Togli dalla riunione'}</button>`,
   };
 }
 
-// Il tocco su uno dei comandi. Torna il campo rimasto aperto, { idFoto, testo }, o null.
-export async function tocca(azione, { idFoto, commessa, stato, testo }) {
+// Il tocco su uno dei comandi. Torna il campo rimasto aperto, { idFoto, testo, errore? }, o null:
+// se il telefono non riesce a scrivere (memoria piena) resta aperto con ciò che c'era scritto.
+export async function tocca(azione, { idFoto, commessa: dellaPagina, stato, testo }) {
+  const commessa = stato.commessa || dellaPagina;
+  const { sulServer } = stato;
   if (azione === 'apri') return { idFoto, testo: stato.segnata ? stato.riga : '' };
-  if (azione === 'togli') await cambia(idFoto, commessa, { azione: 'togli' });
-  if (azione === 'salva') {
-    const riga = testoRiga(testo);
-    // «Salva» senza cambiare niente chiude e basta.
-    if (!stato.segnata || riga !== stato.riga) {
-      await cambia(idFoto, commessa, { azione: 'segna', riga, rigaDiPrima: stato.segnata ? stato.riga : '' });
+  try {
+    if (azione === 'togli') await cambia(idFoto, commessa, { azione: 'togli', sulServer });
+    if (azione === 'salva') {
+      const riga = testoRiga(testo);
+      // «Salva» senza cambiare niente chiude e basta.
+      if (!stato.segnata || riga !== stato.riga) {
+        await cambia(idFoto, commessa, { azione: 'segna', riga, rigaDiPrima: stato.segnata ? stato.riga : '', sulServer });
+      }
     }
+  } catch (e) {
+    return { idFoto, testo, errore: fraseModificaNonSalvata(e) };
   }
   return null;
 }

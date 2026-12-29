@@ -64,8 +64,8 @@ async function apriConSegno(foto, posizione, commessa) {
     nodo.className = 'riu-fascia';
     if (aperto) {
       const { campo, comandi } = segni.campoSegno({
-        id: 'riu-visore-riga', testo: aperto.testo, nuovo: !stato.segnata,
-        classi: { principale: 'btn btn-primario', secondario: 'btn btn-visore' },
+        id: 'riu-visore-riga', testo: aperto.testo, errore: aperto.errore, nuovo: !stato.segnata,
+        classi: { principale: 'btn btn-primario', secondario: 'btn btn-visore', avviso: 'riu-guasto' },
       });
       nodo.innerHTML = `<div class="riu-fascia-testo campo">${campo}</div>${comandi}`;
       nodo.querySelector('input').addEventListener('input', e => { aperto.testo = e.target.value; });

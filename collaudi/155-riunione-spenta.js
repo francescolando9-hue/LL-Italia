@@ -87,7 +87,9 @@ module.exports = {
     await invia(p, [foto]);
     await p.click('.riu-oggi [data-segno="apri"]');
     await p.fill('#riu-oggi-riga', 'Da guardare insieme');
-    // Si spegne mentre la persona scrive: prima, una rilettura toglierebbe il campo.
+    // Si spegne mentre la persona scrive: prima, una rilettura toglierebbe il campo. L'app rilegge da
+    // sola a un secondo e mezzo dall'apertura: la si lascia passare, se no cade a volte proprio qui.
+    await attendi(p, () => performance.now() > 3000, 'rilettura dell’apertura passata');
     banco.servizio = 'spento';
     banco.chiamate.length = 0;
     await p.click('.riu-oggi [data-segno="salva"]');

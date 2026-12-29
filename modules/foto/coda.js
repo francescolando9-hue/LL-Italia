@@ -194,7 +194,8 @@ function transazioneDaParte(modo, store, operazione) {
     const tx = db.transaction(store, modo);
     const esito = {};
     tx.oncomplete = () => risolvi(esito.valore);
-    tx.onerror = () => rifiuta(tx.error);
+    // `tx.error` si riempie solo quando la transazione cade: prima, il motivo sta nella richiesta.
+    tx.onerror = evento => rifiuta(tx.error || (evento.target && evento.target.error));
     tx.onabort = () => rifiuta(tx.error);
     operazione(tx, esito);
   }));
@@ -323,7 +324,7 @@ function scriviSegno(contatore, riga) {
 
 // Il server aggiorna la frase solo quando ne arriva una: per toglierla si toglie il segno e si
 // rimette. Le due richieste hanno ognuna il suo identificativo.
-function rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima = '') {
+function rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima = '', sulServer = false) {
   const dataSegno = timestampDispositivo();
   return {
     chiave: PREFISSO_SEGNO + idFoto, idFoto, commessa, ordine: Date.now(),
@@ -332,21 +333,24 @@ function rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima = '') {
       azione: 'segna', riga, rigaDiPrima, dataSegno, idRichiesta: crypto.randomUUID(),
       ...(!riga && rigaDiPrima ? { idTogli: crypto.randomUUID() } : {}),
     },
-    tentata: Boolean(prima && prima.tentata), confermataIl: 0, rifiuto: '',
+    tentata: sulServer || Boolean(prima && prima.tentata), confermataIl: 0, rifiuto: '',
   };
 }
 
-function cambiaSegnoIn(contatore, idFoto, commessa, { azione, riga = '', rigaDiPrima = '' }) {
+// `sulServer`: il server ha già un segno su questa foto, anche se nel telefono non c'è la riga (l'ha
+// messo un'altra persona, o la riga è già stata ripulita). Senza, un segno cambiato e poi tolto
+// senza rete passerebbe per mai partito, e in riunione resterebbe.
+function cambiaSegnoIn(contatore, idFoto, commessa, { azione, riga = '', rigaDiPrima = '', sulServer = false }, scrivi = scriviSegno) {
   const lettura = contatore.get(PREFISSO_SEGNO + idFoto);
   lettura.onsuccess = () => {
     const prima = lettura.result;
     if (azione === 'segna') {
-      scriviSegno(contatore, rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima));
-    } else if (prima && !prima.tentata) {
+      scrivi(contatore, rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima, sulServer));
+    } else if (prima && !prima.tentata && !sulServer) {
       // Mai partito: il server non ne sa niente, non c'è niente da togliere.
       contatore.delete(PREFISSO_SEGNO + idFoto);
     } else {
-      scriviSegno(contatore, {
+      scrivi(contatore, {
         chiave: PREFISSO_SEGNO + idFoto, idFoto, commessa, ordine: Date.now(),
         segnata: false, riga: '', segnataIl: '',
         operazione: { azione: 'togli', idRichiesta: crypto.randomUUID() },
@@ -356,9 +360,10 @@ function cambiaSegnoIn(contatore, idFoto, commessa, { azione, riga = '', rigaDiP
   };
 }
 
+// Il tocco della persona: qui una riga che non si scrive è un errore, e chi chiama lo dice.
 export function cambiaSegno(idFoto, commessa, cambio) {
   return transazioneDaParte('readwrite', STORE_CONTATORE, tx => {
-    cambiaSegnoIn(tx.objectStore(STORE_CONTATORE), idFoto, commessa, cambio);
+    cambiaSegnoIn(tx.objectStore(STORE_CONTATORE), idFoto, commessa, cambio, (contatore, riga) => contatore.put(riga));
   });
 }
 

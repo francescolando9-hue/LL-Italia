@@ -15,7 +15,7 @@
 //      tocco dopo una risposta persa vale come riuscita; già vista da un'altra persona: si dice chi e
 //      quando, «Avanti»;
 //   5  dopo l'ultima si torna all'elenco con la riga in testa; tutte viste: «Nessuna foto da vedere» e
-//      nessun numero nella barra;
+//      nessun numero nella barra, e «Da vedere» al centro del suo pulsante;
 //   6  «Viste»: 1 gruppo col giorno per esteso, «vista alle …»; intera «vista da Riunione oggi alle …»;
 //      «Rimetti fra le da vedere»: 1 richiesta, e in «Da vedere» torna il numero 1;
 //   7  il cantiere: chiesto al server, resta passando alle «Viste»;
@@ -154,6 +154,14 @@ module.exports = {
     await attendi(s, () => Boolean(document.querySelector('#riu-fatto-pagina .riu-fatto')) && Boolean(document.querySelector('.riu-vuota')), 'elenco vuoto con la riga');
     registro.controlla('si torna all’elenco, con la stessa riga in testa', (await testo(s, '#riu-fatto-pagina')) === '«Manca lo spazio per lo sportello» segnata vista Annulla' && (await s.evaluate(() => location.hash)) === '#/riunione', await testo(s, '#riu-fatto-pagina'));
     registro.controlla('«Nessuna foto da vedere», come si segna, e nessun numero', (await testo(s, '.riu-vuota')) === 'Nessuna foto da vedere Si segnano da Foto cantiere, con «Per la riunione».' && (await testo(s, '.segmenti [aria-current="page"]')) === 'Da vedere', await testo(s, '.riu-vuota'));
+    const fuori = await s.$eval('.segmenti [aria-current="page"]', a => {
+      const giro = document.createRange();
+      giro.selectNode(a.firstChild);
+      const t = giro.getBoundingClientRect();
+      const p = a.getBoundingClientRect();
+      return Math.round(Math.abs((t.left + t.right) / 2 - (p.left + p.right) / 2) * 10) / 10;
+    });
+    registro.controlla('senza numero «Da vedere» sta al centro del pulsante', fuori <= 1, `${fuori} px fuori dal centro`);
     registro.controlla('nemmeno nella barra', await attendi(s, () => { const v = document.querySelector('.voce-moduli[data-modulo="riunione"]'); return v && !v.querySelector('.voce-numero'); }, 'voce senza numero'));
     await s.click('#riu-fatto-pagina button');
     await attendi(s, () => document.querySelectorAll('.riu-foto').length === 1, 'tornata');

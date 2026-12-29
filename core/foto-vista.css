@@ -156,6 +156,7 @@ body.segn-intera-aperta { overflow: hidden; }
 .riu-fatto svg { flex: none; width: 18px; height: 18px; color: #34C771; }
 .riu-fatto button { flex: none; min-height: 56px; padding: 0 12px; border: 0; background: none; color: #9DB2F2; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .riu-fascia .campo { margin: 0; }
+.riu-fascia .campo .riu-guasto { margin: 0 0 8px; font-size: 15px; line-height: 22px; }
 .riu-fascia .campo label { color: #fff; }
 .riu-fascia:has(.campo) { align-items: flex-end; }
 .riu-fascia:has(.campo) .btn { min-height: 56px; }

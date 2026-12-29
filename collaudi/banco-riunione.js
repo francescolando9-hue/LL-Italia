@@ -108,7 +108,7 @@ async function creaBanco({ browser, app, flow }) {
     // Come sta il servizio: 'acceso', 'spento', 'assente' (404 di chi la funzione non ce l'ha).
     servizio: 'acceso',
     // Un guasto scelto dal collaudo: riceve i dati, torna una risposta (o `perso: true`: la
-    // scrittura passa e la risposta no), o niente per lasciar fare.
+    // scrittura passa e la risposta no; o `lento: ms`: tutto passa, ma dopo), o niente per lasciar fare.
     guasto: () => null,
     // Le foto non arrivano finché è falso: il flusso risponde 500.
     fotoPassano: true,
@@ -187,9 +187,10 @@ async function creaBanco({ browser, app, flow }) {
     };
     if (banco.servizio === 'assente') return segna({ stato: 404 });
     const guasto = banco.guasto(dati);
-    if (guasto && !guasto.perso) return segna(guasto);
+    if (guasto && guasto.lento) await new Promise(r => setTimeout(r, guasto.lento));
+    else if (guasto && !guasto.perso) return segna(guasto);
     const r = await (banco.servizio === 'acceso' ? acceso : spento).gestisci(dati, { registra: (p, e) => banco.errori.push(`${p}: ${e.message}`) });
-    return segna(guasto ? { stato: 500, corpo: { esito: 'errore_scrittura_riunione' } } : r);
+    return segna(guasto && guasto.perso ? { stato: 500, corpo: { esito: 'errore_scrittura_riunione' } } : r);
   };
   flow.stato.risposte = async (dati, _n, url) => {
     if (url.startsWith('/accesso')) return accesso.gestisci(dati);

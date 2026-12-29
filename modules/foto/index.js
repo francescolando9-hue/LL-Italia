@@ -542,7 +542,7 @@ function disegnaSegno(bozze) {
   radice.querySelector('#riu-campo').classList.toggle('nascosto', !radice.querySelector('#riu-si').checked);
 }
 
-// Il campo aperto in «Oggi», { idFoto, testo }: sta qui perché la lista si ridisegna a ogni
+// Il campo aperto in «Oggi», { idFoto, testo, errore? }: sta qui perché la lista si ridisegna a ogni
 // cambio di stato di un invio, e ciò che si sta scrivendo non si deve perdere.
 let segnoAperto = null;
 let segniLetti = new Map();
@@ -566,8 +566,8 @@ function rigaSegno(r) {
   const dati = `data-id="${scappaHtml(r.id)}" data-commessa="${scappaHtml(r.commessa)}"`;
   if (segnoAperto && segnoAperto.idFoto === r.id) {
     const { campo, comandi } = segni.campoSegno({
-      id: 'riu-oggi-riga', testo: segnoAperto.testo, nuovo: !stato.segnata,
-      classi: { principale: 'btn btn-primario btn-piccolo', secondario: 'btn btn-secondario btn-piccolo' },
+      id: 'riu-oggi-riga', testo: segnoAperto.testo, errore: segnoAperto.errore, nuovo: !stato.segnata,
+      classi: { principale: 'btn btn-primario btn-piccolo', secondario: 'btn btn-secondario btn-piccolo', avviso: 'avviso avviso-errore' },
     });
     return `<div class="riu-oggi riu-oggi-scrivi" ${dati}><div class="campo">${campo}</div>${comandi}</div>`;
   }

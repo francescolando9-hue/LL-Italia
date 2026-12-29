@@ -4,6 +4,8 @@
 .riu-testa .titolo-pagina { margin: 0; }
 .riu-testa .segmenti { width: auto; margin: 0; }
 .riu-testa .segmenti > a { padding: 0 20px; }
+/* Vuoto, il numero non deve lasciare il suo spazio accanto a «Da vedere». */
+#riu-numero:empty { display: none; }
 .riu-filtro.campo { margin: 0 0 0 auto; min-width: 280px; }
 .riu-gruppo { margin: 0 0 32px; }
 .riu-gruppo > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 600; }
