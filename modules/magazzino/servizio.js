@@ -53,6 +53,10 @@ export const FRASI = {
   // risposta 500): riprovare può bastare, ma se si ripete serve Francesco.
   errore_lista: FRASE_ELENCO_NON_AGGIORNATO,
   errore_avvio: 'Il Magazzino è fermo: avvisa Francesco.',
+  // I carichi sul database (MAGAZZINO_CARICHI). Un'app che non ha ancora queste due
+  // frasi dice «Risposta inattesa dal servizio»: un errore, mai un elenco vuoto.
+  carichi_non_copiati: '{elenco} non è ancora nel nuovo archivio: avvisa Francesco.',
+  archivio_non_configurato: 'L\'archivio dei carichi non è impostato bene: avvisa Francesco.',
   // La foto della bolla (azione `foto`, dalla 0.66.7). I casi della foto hanno
   // già la loro frase in core/foto-server.js: si prendono da lì.
   bolla_sconosciuta: 'Questa bolla non si trova più: aggiorna l\'elenco.',

@@ -508,7 +508,8 @@ Sola lettura, per cantiere: **Bolle** (le bolle mandate dal cantiere, con lo sta
 - Indici delle liste (09/12/2026): Carichi su Commessa, IdClient, FornitoreRif; Ordini su Commessa, FornitoreRif; BolleInArrivo su Commessa, IdClient, Stato, IdDispositivo; OrdiniRighe su Ordine (si filtra per `OrdineId` dopo aver letto gli ordini della commessa). Se un indice mancasse e la lista passasse le 5.000 righe, la vista dice che l'elenco è troppo lungo e non si mostra, invece di mostrarlo incompleto.
 - A video le liste si chiamano con parole da cantiere («l'elenco degli ordini», «dei carichi», «delle bolle», «delle righe degli ordini»), mai col nome SharePoint. Con «avvisa Francesco» nessun pulsante «Riprova».
 - La traduzione degli stati delle bolle sta in un posto solo, `modules/magazzino/stati.js`.
-- Collaudi: `funzioni/collaudi/magazzino.test.js` (liste finte, dati inventati) e `collaudi/57-magazzino.js`.
+- **Interruttore `MAGAZZINO_CARICHI`** sulla Function App: assente, vuoto o `lista` = la lista `Carichi`, come sempre; `database` = `magazzino.Carichi`, col nome del fornitore da `gruppo.Fornitori` (`funzioni/src/carichi-database.js`; stesse `DATI_SQL_SERVER` e `DATI_SQL_DB` degli altri moduli, ruolo `magazzino_app`). Cambia solo da dove arrivano i carichi: la risposta è identica, e bolle e ordini restano sulle liste. Un altro valore, il database che non risponde o la copia iniziale non fatta danno un errore nella vista, mai un elenco vuoto e mai la lista ferma al suo posto. Spento in partenza; si accende la sera in cui i carichi passano al database, col sì di Francesco.
+- Collaudi: `funzioni/collaudi/magazzino.test.js` (liste finte, dati inventati), `funzioni/collaudi/magazzino-database.test.js` (stesse righe da lista e database, risposte uguali) e `collaudi/57-magazzino.js`.
 
 **Bolla ↔ ordine (dalla 0.64.0, usabilità M1):** al telefono una bolla si tocca e si apre sotto: dice da chi è arrivata e cosa ha portato (i carichi con la stessa chiave della foto) e porta con un tocco agli «Ordini aperti con» quel fornitore; da PC c'è la colonna «Ordini aperti del fornitore». Dall'ordine aperto, «Bolle arrivate da questo fornitore» riporta alla bolla, aperta e in evidenza. Il legame passa dal fornitore dei carichi (le liste non legano la bolla all'ordine), con le stesse tre letture della vista «Per fornitore»: prima si mostra la vista, poi i legami. Testi in `FRASI_LEGAMI` (`modules/magazzino/index.js`), collaudo `collaudi/80-ritocchi-0640.js`.
 
@@ -848,7 +849,8 @@ core/chiave-telefono.js  la chiave ECDSA del telefono, non esportabile
 funzioni/             le Azure Functions: Segnalazioni (regole pure in src/regole.js,
                       archivio SharePoint in src/sharepoint.js) e Stato fatture
                       (src/stato-fatture.js, src/lista-stato-fatture.js), Magazzino
-                      (src/magazzino.js, src/liste-magazzino.js, sola lettura);
+                      (src/magazzino.js, src/liste-magazzino.js e
+                      src/carichi-database.js, sola lettura);
                       collaudi con node --test "collaudi/*.test.js"
 collaudi/             prove automatiche su browser vero (node collaudi/esegui.js)
 collaudi/riservatezza.js  controllo di riservatezza (vedi sopra), senza browser
