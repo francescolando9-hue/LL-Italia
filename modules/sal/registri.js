@@ -588,7 +588,7 @@ export function vistaEmesso(el, ancora, parametri) {
       else {
         invio.innerHTML = '<p class="sal-attesa">Sto leggendo…</p>';
         chiama('scheda', { chiave: x.chiaveConteggio })
-          .then(d => ({ motivo: d.conteggio.motivoStato }))
+          .then(d => ({ motivo: d.conteggio.motivoStato, numeroConteggio: d.conteggio.numero }))
           .catch(err => ({ nonLetto: fraseDi(err) }))
           .then(daConteggio => { if (ancora()) disegnaInvio(daConteggio); });
       }

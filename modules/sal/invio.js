@@ -32,7 +32,7 @@ import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
 } from './passi.js';
-import { contaVoci, leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
+import { conNumeroDiverso, contaVoci, leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
 
 const e = scappaHtml;
 export const SECONDI_ANNULLA_INVIO = 5;
@@ -203,12 +203,15 @@ export function comandoRiga(x, href, { senzaPulsante = false, senzaSpunta = fals
 // sulle correzioni (resta anche a SAL mandato) e «Da guardare» (sparisce a SAL
 // mandato e torna nell'anteprima di «Invia di nuovo»); `nonLetto`: la frase del
 // caso per cui il conteggio non si è letto, e il riquadro lo dice.
+// `numeroConteggio`: il nostro numero scritto nel conteggio agganciato (al
+// controllo, o a bozza pronta); se è diverso da quello del SAL emesso è una voce
+// di «Da guardare» in più.
 export function bloccoInvio(sezione, x, {
-  apri = false, ridisegna = () => {}, copia = null, passo4 = false, motivo = '', nonLetto = '',
+  apri = false, ridisegna = () => {}, copia = null, passo4 = false, motivo = '', nonLetto = '', numeroConteggio = null,
 } = {}) {
   let s = statoInvio(x);
   if (!s) { sezione.remove(); return; }
-  const guarda = leggiDaGuardare(motivo);
+  const guarda = conNumeroDiverso(leggiDaGuardare(motivo), numeroConteggio, x.numero);
   // Le voci oltre la terza, una volta aperte, restano aperte anche quando il riquadro si ridisegna.
   let altreAperte = false;
   // fase: riposo | anteprima | controllo | annullabile | scrittura
