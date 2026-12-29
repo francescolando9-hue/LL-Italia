@@ -12,7 +12,10 @@
 //      di SharePoint; dopo un riordino i collegamenti restano;
 //   4  bolle tagliate: n. 88 «foto non trovata fra le più recenti», anche in «Per fornitore»; foto
 //      mancanti della n. 105: una «un'altra foto non trovata», due «altre 2 foto non trovate», col
-//      numero vero; bolle non lette: le 5 righe restano, nessun collegamento, una frase sola lo dice;
+//      numero vero, e con l'elenco tagliato anche «fra le più recenti». Al telefono la frase sta su una
+//      riga sua, subito sotto i collegamenti: la riga cresce di 39 (61 se la frase va a capo). Al PC di 0,
+//      e di 43 con l'elenco tagliato, dove la frase lunga va sotto;
+//      bolle non lette: le 5 righe restano, nessun collegamento, una frase sola lo dice;
 //   5  il tocco apre la bolla nella vista «Bolle» del Magazzino, in evidenza e aperta, con TUTTE
 //      le righe, trasporto compreso; «Apri la foto» la mostra nel visore;
 //   6  SNZ2.2, solo un trasporto: la frase dice che ci sono solo trasporti o lavorazioni, e le
@@ -88,12 +91,35 @@ module.exports = {
     const delta = await f.$$eval('.mg-pf-bolla', x => x.map(b => b.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.includes('n. 88')).join());
     registro.controlla('e lo stesso in «Per fornitore»', /foto non trovata fra le più recenti$/.test(delta), delta);
     stato.bolle = '';
-    for (const [quante, attesa] of [[1, 'un\'altra foto non trovata'], [2, 'altre 2 foto non trovate'], [3, 'altre 3 foto non trovate']]) {
-      stato.mancanti = quante;
-      await vai(F, ARRIVATO, '[data-carico]');
-      await collegati(f);
-      const perse = await numeri(f);
-      registro.controlla(`foto mancanti ${quante}: «${attesa}», e le due trovate si aprono`, Boolean(perse[3]) && perse[3].vie.length === 2 && perse[3].testo === `n. 105 · foto 1 › foto 2 › ${attesa}`, JSON.stringify(perse[3]));
+    const riga105 = p => p.$eval('[data-carico="3"]', r => {
+      const frase = r.querySelector('[data-num-bolla] > a ~ span');
+      const testo = document.createRange();
+      if (frase) testo.selectNodeContents(frase);
+      const vie = [...r.querySelectorAll('[data-num-bolla] > a')].map(a => a.getBoundingClientRect().bottom);
+      return { alta: r.getBoundingClientRect().height, righe: frase ? new Set([...testo.getClientRects()].map(x => Math.round(x.top))).size : 0,
+        stacco: frase ? Math.round(testo.getBoundingClientRect().top - Math.max(...vie)) : null };
+    });
+    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+      const p = t.pagina;
+      stato.bolle = '';
+      stato.mancanti = 0;
+      await vai(t, ARRIVATO, '[data-carico]');
+      await collegati(p);
+      const { alta } = await riga105(p);
+      for (const [bolle, quante, attesa] of [['', 1, 'un\'altra foto non trovata'], ['', 2, 'altre 2 foto non trovate'],
+        ['troncate', 1, 'un\'altra foto non trovata fra le più recenti'], ['troncate', 2, 'altre 2 foto non trovate fra le più recenti']]) {
+        stato.bolle = bolle;
+        stato.mancanti = quante;
+        await vai(t, ARRIVATO, '[data-carico]');
+        await collegati(p);
+        const perse = (await numeri(p))[3];
+        registro.controlla(`${dove}, foto mancanti ${quante}${bolle ? ', elenco tagliato' : ''}: «${attesa}», e le due trovate si aprono`,
+          Boolean(perse) && perse.vie.length === 2 && perse.testo === `${dove === 'PC' ? '' : 'bolla '}n. 105 · foto 1 › foto 2 › ${attesa}`, JSON.stringify(perse));
+        const m = await riga105(p);
+        const cresce = Math.round(m.alta - alta);
+        registro.controlla(`${dove}: ${dove === 'PC' ? (bolle ? 'la frase lunga va sotto, la riga cresce di 43' : 'la riga non cresce') : 'la frase sta subito sotto i collegamenti e la riga cresce solo di quella'}`,
+          dove === 'PC' ? Math.abs(cresce - (bolle ? 43 : 0)) <= 1 : m.righe >= 1 && m.righe <= 2 && Math.abs(m.stacco) <= 2 && Math.abs(cresce - (17 + 22 * m.righe)) <= 1, JSON.stringify({ ...m, cresce }));
+      }
     }
     stato.mancanti = 0;
     stato.bolle = 'guaste';

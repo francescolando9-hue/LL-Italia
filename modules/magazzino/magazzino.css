@@ -166,6 +166,8 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
   .mg-num-bolla { min-height: var(--tocco); margin: -10px 0 -12px; }
   .mg-num-bolla > span { padding: 17px 0; }
 }
+/* Al telefono, foto trovate e mancanti insieme: la frase su una riga sua, subito sotto i collegamenti. */
+.mg-corpo-riga > .mg-num-bolla > a ~ span { flex-basis: 100%; padding-top: 0; }
 td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
 
 /* C16: stati vuoti neutri */
