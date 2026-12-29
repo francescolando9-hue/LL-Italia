@@ -68,6 +68,12 @@ async function principale() {
       console.log(`   ✗ ESPLOSO — ${errore.message}`);
       esiti.push({ file, falliti: registro.falliti + 1, secondi: (Date.now() - avvio) / 1000, errore: errore.message });
     }
+    // Le pagine lasciate aperte si chiudono qui: continuano a chiedere accessi e conteggi al flow
+    // finto ogni pochi minuti, e le loro richieste finiscono nei conti dei collaudi dopo (trappola
+    // 11 di aiuto.js). Si dice quale collaudo le ha lasciate: deve chiuderle lui.
+    const aperti = browser.contexts();
+    if (aperti.length > 0) console.log(`   Attenzione: ${file} ha lasciato aperti ${aperti.length} dispositivi, chiusi adesso.`);
+    for (const c of aperti) await c.close().catch(() => {});
     // Un collaudo può aver spento il server: si rimette in piedi per il
     // prossimo, altrimenti il guasto si propaga e la diagnosi si confonde.
     try { await fetch(app.indirizzo + '/index.html'); } catch { await app.riavvia(); }
