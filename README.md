@@ -700,6 +700,15 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 - **Bozza ferma senza richiesta aperta:** «Bozza ferma: …» si vede anche con il conteggio `Verificato` o `Girato` e la richiesta chiusa o mai fatta (prima solo a richiesta aperta). Non si presenta come attuale con righe ancora da decidere, anche a `Validato`; con una correzione dopo l'ultimo giro «Correggi» e «Ripristina» diventano «la bozza si rifà da sola».
 - La lettura è in `modules/sal/motivobozza.js` (`leggiDaGuardare`): ciò che non riconosce si mostra com'è. Alla scheda del SAL emesso il conteggio si legge con l'azione `scheda`; se non si legge, il riquadro dice il caso e offre «Riprova».
 
+### «SAL › Storico › Emessi» da PC: aspetto di prova «Mercury» (solo app, non ancora in una versione)
+
+È una prova su una schermata sola, decisa da Francesco il 28/12/2026; al telefono, in «Da fare», in «Conteggi» e nelle altre pagine non cambia niente (gli stili stanno sotto `.sal-emessi-pc`).
+
+- **Tre totali in testa** («Importo», «Credito», «Ritenuta», ognuno con «N SAL»): la somma delle righe mostrate, quindi seguono i filtri. Un importo che manca non si conta e non vale zero: «N SAL» conta solo i SAL che quell'importo ce l'hanno (nessuno: «—»). A elenco troncato, o vuoto, i totali non si mostrano.
+- **Tabella di sette colonne** coi dati su due righe (fornitore e cantiere, SAL e genere, data e periodo), sul fondo della pagina senza riquadro.
+- **Colore solo per ciò che chiede qualcosa:** «▲ Da inviare», «▲ Manca l'indirizzo», «▲ Manca il PDF», «× Non inviato»; il mandato è testo grigio senza spunta.
+- Le misure le conta `collaudi/145-sal-emessi-aspetto.js`.
+
 **Prova da telefono:** apri «SAL» › «Da fare»; su una riga «▲ 4 · Invia: da guardare» tocca «Controlla e invia»: sopra «Invia al fornitore» ci sono le voci. Collaudi 140 e `funzioni/collaudi/daguardare-sal.test.js`.
 
 ### La pagina del SAL come centro: «Riepilogo» (dalla 0.64.1)

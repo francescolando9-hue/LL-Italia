@@ -180,11 +180,13 @@ export function fraseBreve(x) {
 // La frase breve e il pulsante che porta alla scheda con l'anteprima aperta.
 // `senzaPulsante` (Storico, dalla 0.65.1): solo la frase; «Da inviare» col
 // segno ▲ nel colore dell'attesa, perché lì non c'è il pulsante a dirlo.
-export function comandoRiga(x, href, { senzaPulsante = false } = {}) {
+// `senzaSpunta` («Emessi» da PC, Designer 28/12/2026): mandato è il caso normale, senza segno.
+export function comandoRiga(x, href, { senzaPulsante = false, senzaSpunta = false } = {}) {
   const s = statoInvio(x);
   if (!s) return '';
   const parola = senzaPulsante ? '' : s.caso === 'errore' && !s.aMano ? TESTI_INVIO.riprova : s.caso === 'mai' ? TESTI_INVIO.invia : '';
-  const b = senzaPulsante && s.caso === 'mai' ? { segno: '▲', tono: 'attesa' } : BREVE[s.caso];
+  const base = senzaPulsante && s.caso === 'mai' ? { segno: '▲', tono: 'attesa' } : BREVE[s.caso];
+  const b = senzaSpunta && s.caso === 'inviato' ? { ...base, segno: '' } : base;
   const frase = senzaPulsante && s.caso === 'mai' ? TESTI_INVIO.daInviareStorico : fraseBreve(x);
   return `<span class="sal-invio-riga" data-invio="${e(s.caso)}"><span class="sal-invio-breve sal-invio-${b.tono}">${b.segno ? `<span class="sal-invio-segno" aria-hidden="true">${b.segno}</span>` : ''}${e(frase)}</span>${parola
     ? `<a class="btn btn-secondario btn-piccolo sal-manda-riga" href="${href}&manda=1">${e(parola)}</a>` : ''}</span>`;
