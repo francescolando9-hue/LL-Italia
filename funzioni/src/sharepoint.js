@@ -190,6 +190,16 @@ export function creaArchivioSharePoint(env = process.env) {
         + `&$filter=(IdClient eq '${idClient}') and (Commessa eq '${commessa}')&$top=1`);
       return (r.value || [])[0] || null;
     },
+    // Le foto di cantiere con questi identificativi, di qualunque giorno e commessa: una
+    // riga per foto trovata, nessuna per quelle che nella raccolta non ci sono. Venti per
+    // lettura, perché l'indirizzo resti corto; il filtro è sulla sola colonna indicizzata.
+    async fotoCantierePerId(ids) {
+      const gruppi = [];
+      for (let i = 0; i < ids.length; i += 20) gruppi.push(ids.slice(i, i + 20));
+      const lette = await Promise.all(gruppi.map(g => chiama(`${lista(raccoltaFoto())}/items?${scegli([...CAMPI_FOTO_CANTIERE, 'FileRef', 'File/Length'])}&$expand=File`
+        + `&$filter=${g.map(id => `(IdClient eq '${id}')`).join(' or ')}&$top=${g.length * 2}`)));
+      return lette.flatMap(r => r.value || []);
+    },
     async scaricaFile(fileRef) {
       const percorso = String(fileRef).split('/').map(p => encodeURIComponent(p.replace(/'/g, "''"))).join('/');
       return scarica(`${sito}/_api/web/GetFileByServerRelativeUrl('${percorso}')/$value`);

@@ -15,7 +15,8 @@ import { naviga } from '../../core/router.js';
 import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMemoriaDi, mostraMemoriaInvio, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
-import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
+import { assicuraStileFoto, apriVisore, pianoAParole } from '../../core/foto-vista.js';
+import { aggiorna as aggiornaRiunione, puoSegnare, RIGA_MASSIMA } from '../../core/riunione-servizio.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS, paroleInCoda } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
 import { dataScattoDaFoto, spiegazioneMotivo } from '../../core/exif.js';
@@ -38,6 +39,8 @@ import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferm
 import { modoCollegato } from '../../core/ponte.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
+import * as segni from './segni.js';
+import { assicuraStileIdentita } from '../../core/registrazione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
@@ -51,7 +54,7 @@ import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
 const ETICHETTE_STATO = {
   in_coda: { get testo() { return paroleInCoda(); }, classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
-  inviata: { testo: '✓ Inviata', classe: 'badge-inviata' },
+  inviata: { testo: 'Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },
 };
 
@@ -294,6 +297,8 @@ function assicuraStile() {
   link.rel = 'stylesheet';
   link.href = './modules/foto/foto.css';
   document.head.appendChild(link);
+  // La casella «Per la riunione» è quella della registrazione e del gestionale.
+  assicuraStileIdentita();
 }
 
 function urlFoto(blob) {
@@ -416,6 +421,15 @@ async function vista(el) {
         <input id="nota" type="text" maxlength="255" placeholder="Facoltativa">
         <p class="aiuto tenue">Vale per tutte le foto di questo invio.</p>
       </div>
+      <!-- «Per la riunione» (29/12/2026): vale per tutte le foto dell'invio; i video no. Si
+           vede solo col servizio acceso (core/riunione-servizio.js). -->
+      <div class="riu-segno nascosto" id="riu-segno">
+        <label class="g-interruttore" for="riu-si"><input type="checkbox" id="riu-si"><span class="g-nome">Per la riunione</span></label>
+        <div class="campo nascosto" id="riu-campo">
+          <label for="riu-riga">Cosa guardare</label>
+          <input id="riu-riga" type="text" maxlength="${RIGA_MASSIMA}" placeholder="Facoltativo" autocomplete="off">
+        </div>
+      </div>
     </section>
     <!-- Scheda «Oggi» (rinnovo 0.62.0, P5), come in Bolle: i conti del giorno
          nella testata, una riga per invio, poi le pagine del modulo. -->
@@ -467,6 +481,17 @@ async function vista(el) {
   el.querySelector('#input-video').addEventListener('change', gestisciFile);
   el.querySelector('#input-galleria').addEventListener('change', gestisciFile);
   el.querySelector('#invia').addEventListener('click', invia);
+  el.querySelector('#riu-si').addEventListener('change', evento => {
+    ridisegna();
+    if (evento.target.checked) el.querySelector('#riu-riga').focus();
+  });
+  el.querySelector('#riu-riga').addEventListener('input', () => {
+    if (scelteInBozza) scelteInBozza.segno = segnoScelto();
+  });
+  el.querySelector('#lista-coda').addEventListener('click', toccaSegno);
+  el.querySelector('#lista-coda').addEventListener('input', evento => {
+    if (segnoAperto && evento.target.id === 'riu-oggi-riga') segnoAperto.testo = evento.target.value;
+  });
   // 4A (0.66.7): toccando il motivo si va al primo campo che manca.
   el.querySelector('#avviso-invio').addEventListener('click', evento => {
     const motivo = evento.target.closest('[data-va]');
@@ -491,6 +516,66 @@ async function vista(el) {
     }
   }
   invio.avvia();
+  aggiornaRiunione();
+}
+
+// ---------------------------------------------------------------------------
+// «Per la riunione»: prima dell'invio una casella, dopo una riga sotto ogni foto di «Oggi».
+// La coda del segno è in segni.js.
+// ---------------------------------------------------------------------------
+
+// La casella com'è adesso: { riga } se è accesa, `null` se è spenta o non c'è.
+function segnoScelto() {
+  const riquadro = radice.querySelector('#riu-segno');
+  if (riquadro.classList.contains('nascosto') || !radice.querySelector('#riu-si').checked) return null;
+  return { riga: radice.querySelector('#riu-riga').value };
+}
+
+function mettiSegno(segno) {
+  radice.querySelector('#riu-si').checked = Boolean(segno);
+  radice.querySelector('#riu-riga').value = segno ? segno.riga : '';
+}
+
+function disegnaSegno(bozze) {
+  const soloVideo = bozze.length > 0 && bozze.every(r => r.genere === 'video');
+  radice.querySelector('#riu-segno').classList.toggle('nascosto', !puoSegnare() || soloVideo);
+  radice.querySelector('#riu-campo').classList.toggle('nascosto', !radice.querySelector('#riu-si').checked);
+}
+
+// Il campo aperto in «Oggi», { idFoto, testo, errore? }: sta qui perché la lista si ridisegna a ogni
+// cambio di stato di un invio, e ciò che si sta scrivendo non si deve perdere.
+let segnoAperto = null;
+let segniLetti = new Map();
+
+async function toccaSegno(evento) {
+  const pulsante = evento.target.closest('[data-segno]');
+  if (!pulsante) return;
+  const { id, commessa } = pulsante.closest('.riu-oggi').dataset;
+  const testo = segnoAperto ? segnoAperto.testo : '';
+  segnoAperto = await segni.tocca(pulsante.dataset.segno, {
+    idFoto: id, commessa, stato: segni.statoSegno(id, segniLetti.get(id)), testo,
+  });
+  await ridisegna();
+  const campo = segnoAperto && radice.querySelector('#riu-oggi-riga');
+  if (campo) campo.focus();
+}
+
+function rigaSegno(r) {
+  if (!puoSegnare() || r.genere === 'video') return '';
+  const stato = segni.statoSegno(r.id, segniLetti.get(r.id));
+  const dati = `data-id="${scappaHtml(r.id)}" data-commessa="${scappaHtml(r.commessa)}"`;
+  if (segnoAperto && segnoAperto.idFoto === r.id) {
+    const { campo, comandi } = segni.campoSegno({
+      id: 'riu-oggi-riga', testo: segnoAperto.testo, errore: segnoAperto.errore, nuovo: !stato.segnata,
+      classi: { principale: 'btn btn-primario btn-piccolo', secondario: 'btn btn-secondario btn-piccolo', avviso: 'avviso avviso-errore' },
+    });
+    return `<div class="riu-oggi riu-oggi-scrivi" ${dati}><div class="campo">${campo}</div>${comandi}</div>`;
+  }
+  const { righe, comando } = segni.parole(stato);
+  const testi = [...(stato.segnata ? ['<b>Per la riunione</b>'] : []), ...righe.map(scappaHtml)];
+  return `<div class="riu-oggi" ${dati}>${testi.length > 0
+    ? `<div class="riu-detta">${segni.SEGNO}<span>${testi.join('<br>')}</span></div>` : ''}${comando
+    ? `<button class="btn btn-secondario btn-piccolo" type="button" data-segno="apri">${comando}</button>` : ''}</div>`;
 }
 
 // L'avviso in cima e il controllo che gira da solo: come nel modulo Bolle,
@@ -810,6 +895,7 @@ async function invia() {
   // La guardia della firma anche qui: il nome si può cambiare da un'altra scheda.
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
+  const segno = segnoScelto();
   const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
   let quante = 0;
   try {
@@ -819,7 +905,7 @@ async function invia() {
       prospetto: livelliCorrenti.prospetto,
       scala: livelliCorrenti.scala,
       faseLotto: faseLottoCorrente.faseLotto,
-    });
+    }, segno && { riga: segni.testoRiga(segno.riga) });
   } catch (errore) {
     // Memoria piena: non ne è passata nemmeno una. Restano pronte, e si dice.
     if (!memoriaPiena(errore)) throw errore;
@@ -842,12 +928,14 @@ async function invia() {
     azzeraFase(radice);
     azzeraFaseLotto(radice);
     radice.querySelector('#nota').value = '';
+    mettiSegno(null);
   }
   await ridisegna();
   // Il pulsante sta in fondo allo schermo, l'avviso in cima alla scheda.
   const avvisoMemoria = premuteAMemoriaPiena.length > 0 && radice.querySelector('#memoria-invio');
   if (avvisoMemoria) avvisoMemoria.scrollIntoView({ block: 'center', behavior: 'smooth' });
   invio.avvia();
+  segni.avvia();
 }
 
 async function eliminaBozza(id) {
@@ -861,6 +949,7 @@ async function eliminaBozza(id) {
     azzeraFase(radice);
     azzeraFaseLotto(radice);
     radice.querySelector('#nota').value = '';
+    mettiSegno(null);
   }
   await ridisegna();
 }
@@ -914,14 +1003,8 @@ async function ricaricaDalServer(el) {
 // tavola non la scavalca. Va chiesto a lui.
 // ---------------------------------------------------------------------------
 
-// «Piano primo» → «primo piano», «Piano terra» → «piano terra», «Primo piano
-// interrato» → «primo piano interrato»: il piano come si dice, dall'anagrafica.
-export function pianoAParole(etichetta) {
-  const testo = String(etichetta || '').trim();
-  const ordinale = /^Piano (\S+)$/.exec(testo);
-  if (ordinale && ordinale[1].toLowerCase() !== 'terra') return `${ordinale[1].toLowerCase()} piano`;
-  return testo.charAt(0).toLowerCase() + testo.slice(1);
-}
+// Il piano come si dice sta in core/foto-vista.js; qui si riesporta per chi lo cercava qui.
+export { pianoAParole };
 
 // Il campo dei livelli sotto la fase, dove la shell non lo mostra ancora.
 // Torna la parola del campo spento quando conta fra ciò che manca, se no `null`.
@@ -1019,12 +1102,13 @@ async function ridisegna() {
   if (!radice || !radice.querySelector('#foto-contatori')) return;
   const vista = radice;
   revocaUrl();
-  const record = await coda.elenca();
+  const [record, letti] = await Promise.all([coda.elenca(), coda.elencaSegni().catch(() => [])]);
   // Leggere la coda richiede un attimo, e in quell'attimo l'operatore può
   // essere uscito dal modulo: senza questo controllo il ridisegno cerca gli
   // elementi di una vista che non c'è più e va in errore. Capita davvero,
   // perché durante il caricamento di un video i ridisegni sono continui.
   if (radice !== vista || !vista.querySelector('#foto-contatori')) return;
+  segniLetti = new Map(letti.map(s => [s.idFoto, s]));
   controllaConfermaInvio('#/foto', record);
   mostraMemoriaInvio(radice.querySelector('#avviso-foto'), fraseMemoriaDi(record, premuteAMemoriaPiena, invio.fermoPerMemoria()));
   const bozze = record.filter(r => r.stato === 'bozza');
@@ -1042,6 +1126,7 @@ async function ridisegna() {
   if (scelteDaRipristinare && bozze.length > 0) {
     radice.querySelector('#commessa').value = scelteDaRipristinare.commessa;
     radice.querySelector('#nota').value = scelteDaRipristinare.nota;
+    mettiSegno(scelteDaRipristinare.segno);
   }
   const ripristino = bozze.length > 0 ? scelteDaRipristinare : null;
   scelteDaRipristinare = null;
@@ -1063,9 +1148,10 @@ async function ridisegna() {
   // Sulle urbanizzazioni, scelto il lotto, la fase (dalla 0.64.0): obbligatoria
   // come la fase degli edifici, perché è la cartella dentro il lotto.
   faseLottoCorrente = sincronizzaFaseLotto(radice, conLotti ? livelliCorrenti.fase : '', '', ripristino ? ripristino.faseLotto : '');
+  disegnaSegno(bozze);
   if (bozze.length > 0) {
     scelteInBozza = {
-      commessa: commessaScelta, nota: radice.querySelector('#nota').value,
+      commessa: commessaScelta, nota: radice.querySelector('#nota').value, segno: segnoScelto(),
       faseLotto: faseLottoCorrente.faseLotto || '',
       livelli: {
         fase: livelliCorrenti.fase || '',
@@ -1253,6 +1339,8 @@ async function ridisegna() {
   if (inCoda.length === 0) {
     lista.innerHTML = '';
   } else {
+    const scritto = lista.querySelector('#riu-oggi-riga');
+    const cursore = scritto && scritto === document.activeElement ? [scritto.selectionStart, scritto.selectionEnd] : null;
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = oraNellaRiga(r.creatoIl);
@@ -1315,10 +1403,13 @@ async function ridisegna() {
             ${avanzamento}
             ${messaggioErrore}
             ${riprova || rimanda ? `<div class="foto-azioni">${riprova}${rimanda}</div>` : ''}
+            ${rigaSegno(r)}
           </div>
         </li>
       `;
     }).join('');
+    const daScrivere = cursore && lista.querySelector('#riu-oggi-riga');
+    if (daScrivere) { daScrivere.focus({ preventScroll: true }); daScrivere.setSelectionRange(...cursore); }
     for (const pulsante of lista.querySelectorAll('.foto-riprova')) {
       pulsante.addEventListener('click', () => invio.riprova(pulsante.dataset.id));
     }
@@ -1438,6 +1529,14 @@ function disegnaRimando(tutti) {
       : 'Cambia cantiere, fase, livelli o nota per correggerla.';
 }
 
+// Il segno della foto da correggere, se è ancora da vedere: passa alla foto nuova.
+async function segnoDaPortare(id) {
+  if (!puoSegnare()) return null;
+  const letti = await coda.elencaSegni().catch(() => []);
+  const stato = segni.statoSegno(id, letti.find(s => s.idFoto === id));
+  return stato.segnata && !stato.rifiuto ? { riga: stato.riga } : null;
+}
+
 async function eseguiRimando(id) {
   const riquadro = radice.querySelector('#riquadro-rimando');
   const record = (await coda.elenca()).find(r => r.id === id);
@@ -1459,6 +1558,7 @@ async function eseguiRimando(id) {
       faseLotto: letture.livelli.faseLotto,
       nota: letture.nota,
       autore: impostazioniApp.firma,
+      segno: await segnoDaPortare(id),
     });
     // Una foto in più che deve atterrare: va contata, altrimenti il
     // confronto «scattate contro atterrate» non torna.
@@ -1471,9 +1571,11 @@ async function eseguiRimando(id) {
   rimandoAperto = '';
   await ridisegna();
   invio.avvia();
+  segni.avvia();
 }
 
 invio.alCambiamento(() => { ridisegna(); });
+segni.alCambiamento(() => { ridisegna(); });
 
 export default {
   id: 'foto',
@@ -1502,6 +1604,7 @@ export default {
     registraRotta('#/foto/condividi', vistaCondividi);
     // Invio automatico al ritorno della connettività, anche fuori dalla vista.
     window.addEventListener('online', () => invio.avvia());
+    segni.monta();
   },
   // Numeri per la pagina Informazioni: prima li dava solo il modulo Bolle, e
   // un telefono con foto ferme in errore compariva al supporto come «0 in

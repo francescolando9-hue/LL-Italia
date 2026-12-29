@@ -59,6 +59,7 @@ async function principale() {
       flow.stato.stato = 200;
       flow.stato.risposte = null;
       flow.stato.decisioni = null;
+      flow.stato.riunione = null;
       flow.stato.deduplica = false;
       flow.stato.nonRispondere = false;
       flow.stato.giaPresenti = 0;

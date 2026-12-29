@@ -147,7 +147,9 @@ const SENZA_INDIETRO = new Set(['', '#', '#/', '#/home', '#/benvenuto', '#/invit
   // Le schede in cima al SAL (Conteggi · Righe sospese · SAL emessi, 0.63.1):
   // si passa dall'una all'altra con la barra, come le parti dello Stato fatture.
   // Dalla 0.65.1 (seconda parte) «Da fare» e «Storico»: anche lo Storico.
-  '#/sal/sospese', '#/sal/emessi', '#/sal/conteggi', '#/sal/storico']);
+  '#/sal/sospese', '#/sal/emessi', '#/sal/conteggi', '#/sal/storico',
+  // «Da vedere» e «Viste», i segmenti in testa alla Riunione.
+  '#/riunione/viste']);
 // Le pagine della shell fuori dai moduli e la loro pagina sopra.
 const SOPRA = {
   '#/impostazioni': '#/home',

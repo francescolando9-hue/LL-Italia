@@ -247,3 +247,19 @@
 .per-ufficio > summary::-webkit-details-marker { display: none; }
 .per-ufficio > summary::after { content: '▸'; margin-left: 8px; }
 .per-ufficio[open] > summary::after { content: '▾'; }
+
+/* «Per la riunione» (29/12/2026, Designer), prima dell'invio: la casella dell'app
+   (.g-interruttore, core/identita.css) e la riga facoltativa. */
+.riu-segno { border-top: 1px solid var(--app-divisorio); margin-top: 12px; }
+.riu-segno .g-interruttore { border-top: 0; }
+.riu-segno .campo { margin: 0 0 8px; }
+
+/* In «Oggi»: una riga sua, larga quanto la voce, sotto stato e «Correggi». */
+.scheda-oggi .foto-dettagli > .riu-oggi { grid-column: 1 / -1; grid-row: 14; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+.scheda-oggi .riu-oggi .btn.btn-piccolo { flex: none; min-height: 56px; }
+.riu-detta { flex: 1; min-width: 0; display: flex; gap: 6px; font-size: 15px; font-weight: 400; color: var(--app-testo); overflow-wrap: anywhere; }
+.riu-detta svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--app-bordo-azione); }
+.riu-detta b { font-weight: 600; }
+/* Il campo aperto prende la riga; i due comandi stanno sotto. */
+.scheda-oggi .foto-dettagli > .riu-oggi-scrivi { flex-wrap: wrap; }
+.riu-oggi-scrivi .campo { flex: 1 1 100%; margin: 0; }
