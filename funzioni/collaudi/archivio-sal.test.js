@@ -16,7 +16,8 @@
 //   - RichiestaDa vuota e IdPersona «amministratore-di-prova»; GiratoA e RichiestaDa mai lette;
 //   - database fermo: 503 dato_non_disponibile; permesso 502; nessuna chiamata alle liste;
 //   - commessa SNZ2.1 con chiave «…|SNZ»: scheda, giro, 3 validazioni, bozza, tutto sulla chiave;
-//   - 4 conteggi in elenco: una sola lettura delle righe.
+//   - 4 conteggi in elenco: una sola lettura delle righe;
+//   - ore al secondo, troncate: a pari secondo vince il Title più alto (validazioni) o l'ID (richieste).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -380,10 +381,58 @@ test('le chiavi si confrontano con le maiuscole, come nelle liste', async () => 
   assert.equal((await database.righeDi(CHIAVE_A.toUpperCase())).righe.length, 0);
 });
 
-test('date e ore: il giorno resta quello, i millesimi restano', async () => {
-  const { database } = archivi();
+test('date e ore: il giorno resta quello, le ore escono al secondo, troncate', async () => {
+  const { database, db } = archivi();
   const c = (await database.conteggi([CHIAVE_A])).righe[0];
   assert.deepEqual([c.PeriodoDa, c.PeriodoA, c.Arrivato], ['2026-11-01T12:00:00Z', '2026-11-30T12:00:00Z', '2026-12-09T18:48:00Z']);
-  const v = await database.scriviValidazione({ Title: uuid(), ChiaveRiga: `${CHIAVE_A}|1`, IdPersona: 'p', Persona: 'P', Esito: 'Va bene', Quando: '2026-12-10T09:00:00.123Z' });
-  assert.equal(v.Quando, '2026-12-10T09:00:00.123Z');
+  const v = await database.scriviValidazione({ Title: uuid(), ChiaveRiga: `${CHIAVE_A}|1`, IdPersona: 'p', Persona: 'P', Esito: 'Va bene', Quando: '2026-12-10T09:00:00.987Z' });
+  assert.equal(v.Quando, '2026-12-10T09:00:00Z');
+  // Nella tabella il millesimo si scrive.
+  assert.equal(nudo(eseguite(db, 'ScriviValidazione')[0].parametri.Quando).toISOString(), '2026-12-10T09:00:00.987Z');
+});
+
+test('due validazioni nello stesso secondo: vince il Title più alto, come nel giro', async () => {
+  const env = await ambiente();
+  // Per i millesimi l'ultima sarebbe «aaa»; il giro legge le ore al secondo e paga secondo «zzz».
+  const riga = { ChiaveRiga: `${CHIAVE_B}|1`, IdPersona: 'p', Persona: 'P' };
+  await env.database.scriviValidazione({ ...riga, Title: 'zzz', Esito: 'Va bene', Quando: '2026-12-10T09:00:00.100Z' });
+  await env.database.scriviValidazione({ ...riga, Title: 'aaa', Esito: 'Non va bene', Nota: 'no', Quando: '2026-12-10T09:00:00.900Z' });
+  const s = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_B });
+  assert.equal(s.corpo.righe.find(x => x.chiave === riga.ChiaveRiga).validazione.esito, 'Va bene');
+});
+
+test('due richieste nello stesso secondo: vale l\'ID più alto, in lettura e in scrittura', async () => {
+  const env = await ambiente();
+  env.finte.dati.RichiesteGiroSalProva.push(
+    { ID: 50, Title: CHIAVE_A, Tipo: 'PreparaBozza', Stato: 'Fatta', Richiesta: '2026-12-10T08:30:00.900Z' },
+    { ID: 60, Title: CHIAVE_A, Tipo: 'PreparaBozza', Stato: 'Nuova', Richiesta: '2026-12-10T08:30:00.100Z' },
+  );
+  assert.deepEqual((await env.database.richiesteDi(CHIAVE_A)).righe.map(x => x.ID), [60, 50]);
+  assert.equal((await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_A })).corpo.bozza.richiesta.stato, 'Nuova');
+  // La scrittura vede la stessa richiesta aperta, e non ne fa un'altra.
+  assert.equal((await env.database.scriviRichiesta({ Title: CHIAVE_A, Tipo: 'PreparaBozza', Stato: 'Nuova' })).ID, 60);
+  assert.equal(eseguite(env.db, 'ScriviRichiesta').length, 0);
+});
+
+// PREVISIONE dalla lettura di sal.js: da cinque a sei per riga (Responsabile, 29/12/2026).
+test('quante connessioni apre una «valida» riuscita, a colonne già lette', async t => {
+  const env = await ambiente();
+  await env.chiedi(env.A, 'gira', { chiave: CHIAVE_A, persona: 'validatore-uno', idEvento: uuid() });
+  await env.chiedi(env.A, 'elenco');
+  const conta = async (dev, azione, p) => {
+    env.db.stato.richieste.length = 0;
+    const r = await env.chiedi(dev, azione, p);
+    assert.equal(r.stato, 200, JSON.stringify(r.corpo));
+    assert.ok(env.db.stato.richieste.every(x => !x.testo.includes('INFORMATION_SCHEMA')));
+    return env.db.stato.richieste.map(x => x.testo.replace(/^SELECT .*? FROM (\(SELECT .* FROM )?(sal\.\w+).*$/, 'legge $2').replace(/^(EXEC sal\.\w+).*$/, '$1'));
+  };
+  const valida = n => ({ chiave: `${CHIAVE_A}|${n}`, esito: 'Va bene', idEvento: uuid() });
+  const verdi = ns => ({ chiave: CHIAVE_A, eventi: ns.map(n => ({ chiaveRiga: `${CHIAVE_A}|${n}`, idEvento: uuid() })) });
+  const esiti = {
+    supervisiona: await conta(env.A, 'valida', valida(3)), girato: await conta(env.V1, 'valida', valida(5)),
+    unaVerde: await conta(env.V1, 'valida-verdi', verdi([1])), treVerdi: await conta(env.V1, 'valida-verdi', verdi([2, 4, 6])),
+  };
+  for (const [k, v] of Object.entries(esiti)) t.diagnostic(`${k}: ${v.length} = ${v.join(', ')}`);
+  // Misurato il 29/12/2026. «Va bene per tutte le verdi»: quattro letture, più una scrittura per riga.
+  assert.deepEqual(Object.values(esiti).map(v => v.length), [6, 6, 5, 7]);
 });

@@ -52,9 +52,11 @@ const tabellaDi = quale => `sal.${TABELLE[quale].nome}`;
 function valoreDaDatabase(campo, v) {
   if (v === null || v === undefined) return null;
   if (GIORNI.includes(campo)) return `${(v instanceof Date ? v.toISOString() : String(v)).slice(0, 10)}T12:00:00Z`;
-  // Le ore nella forma di SharePoint; i millesimi restano quando ci sono, perché decidono
-  // qual è l'ultima di due validazioni dello stesso secondo.
-  if (v instanceof Date) return v.toISOString().replace('.000Z', 'Z');
+  // Le ore al secondo, troncate, come SharePoint e come le rilegge il giro dei SAL. Deve restare
+  // uguale al giro: fra due validazioni della stessa riga nello stesso secondo vince per tutti e due
+  // il `Title` più alto; coi millesimi l'app mostrerebbe l'una e il giro pagherebbe secondo l'altra.
+  // Nella tabella il millesimo resta scritto.
+  if (v instanceof Date) return `${v.toISOString().slice(0, 19)}Z`;
   return v;
 }
 // Una riga del database con i nomi della lista (`campi`: quelli chiesti).
@@ -155,7 +157,11 @@ export function creaDatabaseSal({
       `SELECT TOP ${massimo + 1} ${elencoColonne(quale, campi)} FROM ${tabellaDi(quale)}${condizione ? ` WHERE ${condizione}` : ''} ORDER BY ${ordine}`,
       parametri,
     );
-    return { righe: righe.slice(0, massimo).map(r => rigaDaDatabase(quale, r, campi)), troncato: righe.length > massimo };
+    const rese = righe.slice(0, massimo).map(r => rigaDaDatabase(quale, r, campi));
+    // Il database ordina coi millesimi: a ore troncate si riordina, così chi legge e chi scrive
+    // vedono la stessa richiesta come ultima.
+    if (quale === 'richieste') rese.sort(richiestaPiuRecente);
+    return { righe: rese, troncato: righe.length > massimo };
   }
 
   const inElenco = (colonna, chiavi) => ({
