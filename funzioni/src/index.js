@@ -89,12 +89,14 @@ const archivioVero = () => {
   return archivio;
 };
 
-// Le segnalazioni: lista, fermo o database (SEGNALAZIONI_ARCHIVIO, src/archivio-segnalazioni.js).
+// Le segnalazioni: lista, fermo, fermo-database o database (SEGNALAZIONI_ARCHIVIO, src/archivio-segnalazioni.js).
 // L'archivio qui sopra resta quello di SharePoint, che serve anche al Magazzino.
 function archivioDelleSegnalazioni(registra) {
   return creaArchivioSegnalazioni({
     posizione: posizioneDa(process.env[IMPOSTAZIONE_SEGNALAZIONI], registra),
     lista: archivioVero,
+    registra,
+    // `task` non c'è ancora: finché manca, `database` tiene ferme le scritture.
     // 30 secondi e non 15: una foto intera viaggia dentro la richiesta.
     database: () => creaDatabaseSegnalazioni({
       interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB, scadenzaMs: 30000 }),

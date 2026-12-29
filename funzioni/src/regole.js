@@ -90,7 +90,7 @@ const risposta = (stato, corpo) => ({ stato, corpo });
 // installata: un 503 con un esito che nessuna conosce resta «errore» nella coda
 // (modules/segnalazioni/invio.js) e si ritenta da sola. Un 409 o uno degli esiti
 // definitivi butterebbe il passo fra i «Non registrati»; un 200 lo darebbe per
-// arrivato. Collaudo: collaudi/140-segnalazioni-fermo.js.
+// arrivato. Collaudo: collaudi/150-segnalazioni-fermo.js.
 export const ESITO_FERMO = 'archivio_fermo';
 
 // Se la lista delle segnalazioni ha una colonna. Un archivio che non sa
@@ -921,6 +921,9 @@ export async function leggi(dati, archivio, { token, ora = new Date(), registra 
     }
   }
   if (d.storico !== undefined) return leggiStorico(d, archivio, ora, registra, chi.contesto);
+  // Non si sa quale delle due letture è giusta (src/archivio-segnalazioni.js): elenco,
+  // storia e foto delle segnalazioni non si danno. L'app tiene l'elenco che ha già.
+  if (archivio.nonSiLegge && d.notifiche === undefined && d.foto !== 'cantiere') return risposta(503, { esito: ESITO_FERMO });
   if (d.foto !== undefined) return leggiFoto(d, archivio, ora, registra);
   // Le notifiche (dalla 0.48.0): chiave pubblica, iscrizione, iscrizione tolta.
   if (d.notifiche !== undefined) {

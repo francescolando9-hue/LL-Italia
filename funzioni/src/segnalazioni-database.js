@@ -69,11 +69,15 @@ const intero = v => ({ tipo: 'Int', valore: Number(v) });
 const istante = v => ({ tipo: 'DateTime2', valore: v });
 const byte = v => ({ tipo: 'VarBinary', valore: v });
 
+// I quattro pezzi dei to do: con uno in meno l'archivio non è completo e non si scrive.
+const PEZZI_TASK = ['cercaTask', 'registraTask', 'aggiornaScadenza', 'taskDellaSegnalazione'];
+
 const ESITI = ['ok', 'gia_presente', 'segnalazione_sconosciuta', 'gia_chiusa', 'gia_aperta'];
 
 // `interroga(testo, parametri)` viene da src/dati-sql.js. `task` è il pezzo dei to
-// do, quando anche i task saranno nel database: finché manca, ogni sua chiamata è
-// un errore, il telefono tiene il to do in coda e ritenta.
+// do, quando anche i task saranno nel database. Finché manca, `taskCollegati` è falso
+// e src/archivio-segnalazioni.js tiene ferme le scritture; per chi lo usa da solo, ogni
+// sua chiamata è un errore: il telefono tiene il to do in coda e ritenta.
 export function creaDatabaseSegnalazioni({ interroga, task = null, ora = () => new Date(), registra = () => {} }) {
   const chiama = (procedura, parametri) => {
     const nomi = Object.keys(parametri);
@@ -92,6 +96,7 @@ export function creaDatabaseSegnalazioni({ interroga, task = null, ora = () => n
   };
 
   return {
+    taskCollegati: Boolean(task) && PEZZI_TASK.every(n => typeof task[n] === 'function'),
     // Le colonne ci sono sempre: le crea il file SQL.
     async colonnaPresente(nome) { return nome === 'Titolo' || nome === 'DataPrevista'; },
     async cercaIntervento(idClient) {

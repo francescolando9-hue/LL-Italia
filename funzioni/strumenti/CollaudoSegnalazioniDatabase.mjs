@@ -3,11 +3,12 @@
 // inventati. Non gira con gli altri collaudi, perché LocalDB non c'è dappertutto:
 //
 //   sqllocaldb create SegnalazioniCollaudo 15.0        (una volta)
-//   node funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs [--guasto=N] [--sorgente=<cartella>]
+//   node funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs [--guasto=N] [--sorgente=<cartella>] [--sql=<file>]
 //
 // Crea il suo database, lo prova e lo toglie. Le sezioni A e B sono quelle della
 // previsione. `--guasto=N` rompe apposta il file SQL e `--sorgente` fa girare una copia
-// guastata di src/: un collaudo che non diventa rosso non prova niente.
+// guastata di src/ (`--sql` un altro file SQL, per esempio quello di prima): un collaudo
+// che non diventa rosso non prova niente.
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -21,21 +22,29 @@ const { riceviPasso, leggi } = await da('regole.js');
 const { idTaskDi } = await da('todo.js');
 const { creaMemoria } = await da('memoria.js');
 const { creaDatabaseSegnalazioni, cifreItaliane } = await da('segnalazioni-database.js');
+const { creaArchivioSegnalazioni } = await da('archivio-segnalazioni.js');
 
 const ISTANZA = 'SegnalazioniCollaudo';
 const DATABASE = 'CollaudoSegnalazioni';
-const SQL = path.join(qui, 'SegnalazioniDatabase.sql');
+const SQL = opzione('sql') || path.join(qui, 'SegnalazioniDatabase.sql');
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 
 const sostituisci = (t, da_, a) => {
   if (!t.includes(da_)) throw new Error(`guasto non applicabile: manca «${da_.slice(0, 60)}»`);
   return t.replaceAll(da_, a);
 };
-const VUOTA = "IF NOT EXISTS (SELECT 1 FROM segnalazioni.Segnalazioni)";
+const SEGNO = "IF ISNULL((SELECT TOP (1) Fatto FROM segnalazioni.CopiaIniziale ORDER BY ID DESC), N'') <> N'confermata'";
+const senzaUnico = t => sostituisci(t, 'CONSTRAINT UQ_Interventi_IdClient UNIQUE', '');
+const senzaBlocco = t => sostituisci(sostituisci(t, "@LockMode = 'Exclusive'", "@LockMode = 'Shared'"), 'segnalazioni.Segnalazioni WITH (UPDLOCK)', 'segnalazioni.Segnalazioni');
+// Le guardie sull'invio doppio sono tre: il codice unico, il blocco per segnalazione e la riga presa
+// in modifica. Toltane una le altre bastano a non fare doppie (al più qualche errore, che si ritenta):
+// la 1 le toglie tutte, e solo così le righe doppie si vedono. 1a e 1b dicono cosa regge da solo.
 const GUASTI = {
-  1: t => sostituisci(sostituisci(t, 'CONSTRAINT UQ_Interventi_IdClient UNIQUE', ''), "@LockMode = 'Exclusive'", "@LockMode = 'Shared'"),
+  1: t => senzaBlocco(senzaUnico(t)),
+  '1a': senzaUnico,
+  '1b': senzaBlocco,
   2: t => sostituisci(t, '            INSERT INTO segnalazioni.Foto (RigaSegnalazione, NomeFile, IdPasso, Contenuto, Impronta)\n            SELECT', '            COMMIT TRANSACTION; BEGIN TRANSACTION;\n            INSERT INTO segnalazioni.Foto (RigaSegnalazione, NomeFile, IdPasso, Contenuto, Impronta)\n            SELECT'),
-  5: t => sostituisci(t, VUOTA, 'IF 1 = 0'),
+  5: t => sostituisci(t, SEGNO, 'IF 1 = 0'),
   7: t => `${t}\nGO\nGRANT SELECT ON segnalazioni.Segnalazioni TO segnalazioni_app;\n`,
   8: t => sostituisci(t, "@Vera <> UPPER(@Impronta)", '1 = 0'),
 };
@@ -99,7 +108,7 @@ try {
   const secondo = await eseguiFile(admin, SQL, cambia);
   caso('A1 il file si rilancia senza errori e senza oggetti nuovi', await oggetti() === prima, `${prima} oggetti, ${secondo.pezzi} pezzi`);
   const riscontro = Object.fromEntries(secondo.righe.map(r => [r.cosa, r.valore]));
-  caso('A2 riscontro del file: 4 tabelle, 14 procedure, 1 vista, 1 trigger, 15 permessi', riscontro.tabelle === '4' && riscontro.procedure === '14'
+  caso('A2 riscontro del file: 5 tabelle, 14 procedure, 1 vista, 1 trigger, 15 permessi', riscontro.tabelle === '5' && riscontro.copia === 'non confermata' && riscontro.procedure === '14'
     && riscontro.viste === '1' && riscontro.trigger === '1' && riscontro.permessi === '15' && riscontro['permessi DELETE'] === '0', JSON.stringify(riscontro));
   const permessi = (await admin.interroga(`SELECT r.name AS Ruolo, p.permission_name AS Permesso, o.type AS Tipo, COUNT(*) AS N FROM sys.database_permissions p
     JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id JOIN sys.objects o ON o.object_id = p.major_id
@@ -137,20 +146,38 @@ try {
     INSERT INTO segnalazioni.Foto (RigaSegnalazione, NomeFile, Contenuto, Impronta, DaLista) VALUES (14, LEFT(@C, 8) + N'-1.jpg', 0x01, CONVERT(char(64), HASHBYTES('SHA2_256', 0x01), 2), 1);`,
   { S: SEME, C: MEZZO, A: nuovoId() });
 
+  // K1: le righe ci sono, il segno di copia confermata no. L'app non deve rispondere niente.
+  const nonConfermate = [];
+  for (const d of [passo({ idSegnalazione: SEME, azione: 'riapertura', passaA: 'Persona Due' }), passo({ idSegnalazione: nuovoId(), azione: 'chiusura' }), foto(nuovoId(), nuovoId())]) nonConfermate.push(await manda(d));
+  for (const d of [{}, { idSegnalazione: SEME }, { foto: 'segnalazione', idSegnalazione: SEME }]) nonConfermate.push(await chiedi(d));
+  caso('K1 copia non confermata: passi, foto, elenco e storia rispondono 500, mai «sconosciuta» né una storia vuota', nonConfermate.every(r => r.stato === 500) && await conta('Interventi') === 1,
+    nonConfermate.map(r => `${r.stato} ${r.corpo.esito}`).join('; '));
+  await admin.interroga("IF OBJECT_ID('segnalazioni.CopiaIniziale') IS NOT NULL INSERT INTO segnalazioni.CopiaIniziale (Fatto, Segnalazioni, Interventi, Foto) VALUES (N'confermata', 1, 1, 1)");
+
   const diretti = [];
   for (const q of ['SELECT * FROM segnalazioni.Segnalazioni', "INSERT INTO segnalazioni.Codifica (RigaSegnalazione) VALUES (14)", "UPDATE segnalazioni.Segnalazioni SET Stato = N'Aperta'", 'DELETE FROM segnalazioni.Foto']) {
     diretti.push(await numeroErrore(() => app.interroga(q)));
   }
   caso('A3 l\'app non tocca le tabelle: SELECT, INSERT, UPDATE, DELETE negati', diretti.every(n => n === 229), diretti.join(' '));
-  const incroci = [
-    await numeroErrore(() => app.interroga('EXEC segnalazioni.GiroFotoElenco')),
-    await numeroErrore(() => app.interroga('EXEC segnalazioni.SegnaFotoArchiviate @ID = 14, @FotoArchiviate = 0, @CartellaFoto = N\'x\'')),
-    await numeroErrore(() => giroFoto.interroga('EXEC segnalazioni.Elenco @Dal = \'2026-01-01\'')),
-    await numeroErrore(() => giroFoto.interroga('SELECT * FROM segnalazioni.Foto')),
-    await numeroErrore(() => giroTask.interroga('SELECT * FROM segnalazioni.Segnalazioni')),
-    await numeroErrore(() => giroTask.interroga('EXEC segnalazioni.Elenco @Dal = \'2026-01-01\'')),
-  ];
-  caso('A4 ogni ruolo solo il suo mestiere', incroci.every(n => n === 229), incroci.join(' '));
+  // Tutte le procedure, le viste e le tabelle dello schema, prese dal database: ciò che il ruolo non ha deve
+  // essere negato (229). Senza parametri: il permesso si guarda prima dei parametri che mancano.
+  const oggettiDi = async tipo => (await admin.interroga(`SELECT name FROM sys.objects WHERE schema_id = SCHEMA_ID('segnalazioni') AND type = '${tipo}' ORDER BY name`)).righe.map(r => r.name);
+  const [tutteLeProcedure, tutteLeViste, tutteLeTabelle] = [await oggettiDi('P'), await oggettiDi('V'), await oggettiDi('U')];
+  const concesse = nome => (nome.startsWith('Giro') || nome.startsWith('Segna') ? 'foto' : 'app');
+  const negati = { procedure: 0, viste: 0, tabelle: 0 };
+  const passati = [];
+  for (const [ruolo, chi] of [['app', app], ['foto', giroFoto], ['task', giroTask]]) {
+    const prove = [
+      ...tutteLeProcedure.filter(p => concesse(p) !== ruolo).map(p => ['procedure', `EXEC segnalazioni.${p}`]),
+      ...tutteLeViste.filter(() => ruolo !== 'task').map(v => ['viste', `SELECT * FROM segnalazioni.${v}`]),
+      ...tutteLeTabelle.map(t => ['tabelle', `SELECT * FROM segnalazioni.${t}`]),
+    ];
+    for (const [cosa, testo] of prove) {
+      const e = await numeroErrore(() => chi.interroga(testo));
+      if (e === 229) negati[cosa] += 1; else passati.push(`${ruolo}: ${testo} (${e})`);
+    }
+  }
+  caso('A4 ogni ruolo solo il suo mestiere: negate 28 procedure, 2 viste, 15 tabelle', passati.length === 0 && uguali(negati, { procedure: 28, viste: 2, tabelle: 15 }), `${JSON.stringify(negati)} ${passati.join('; ')}`);
   const stati = (await giroTask.interroga('SELECT * FROM segnalazioni.StatoPerTask')).righe;
   caso('A4 il giro dei task legge lo stato, e niente altro', stati.length === 1 && uguali(Object.keys(stati[0]), ['ID', 'IdSegnalazione', 'Stato', 'ChiusaIl', 'Modified']));
   const storia = [await numeroErrore(() => admin.interroga("UPDATE segnalazioni.Interventi SET Testo = N'x'")), await numeroErrore(() => admin.interroga('DELETE FROM segnalazioni.Interventi'))];
@@ -167,6 +194,8 @@ try {
     passo({ idSegnalazione: S1, azione: 'chiusura' }), passo({ idSegnalazione: S1, azione: 'riapertura', passaA: 'Persona Due', dataPrevista: '2027-04-02', dataIntervento: '2027-03-29T07:30:00+02:00' }),
     passo({ idSegnalazione: S1, azione: 'riapertura' }), passo({ idSegnalazione: S1, azione: 'passaggio', passaA: 'Nessuno' }),
     passo({ idSegnalazione: nuovoId(), azione: 'passaggio', passaA: 'Persona Due' }), foto(nuovoId(), apertura.idClient), apertura];
+  const secondi = [passo({ idSegnalazione: S1, azione: 'chiusura', testo: 'di nuovo' }), passo({ idSegnalazione: S1, azione: 'passaggio', passaA: 'Persona Due' }), passo({ idSegnalazione: nuovoId(), azione: 'riapertura', passaA: 'Persona Due' }),
+    passo({ idSegnalazione: nuovoId(), azione: 'chiusura' })];
   const risposte = { lista: [], database: [] };
   for (const d of sequenza) {
     risposte.lista.push(await riceviPasso(d, memoria, { token: TOKEN, identita, registra }));
@@ -190,6 +219,11 @@ try {
   const nuove = (await admin.interroga('SELECT MIN(ID) AS S, (SELECT MIN(ID) FROM segnalazioni.Interventi WHERE DaLista = 0) AS I FROM segnalazioni.Segnalazioni WHERE DaLista = 0')).righe[0];
   caso('A6 le righe nuove partono da 10001', nuove.S === 10001 && nuove.I === 10001, `${nuove.S} ${nuove.I}`);
 
+  const due6 = [];
+  for (const d of secondi) due6.push([await riceviPasso(d, memoria, { token: TOKEN, identita, registra }), await manda(d)]);
+  caso('B6 passaggio su una chiusa, riapertura e chiusura su una sconosciuta', due6.every(([a, b]) => senzaId(a) === senzaId(b))
+    && uguali(due6.map(([, b]) => `${b.stato} ${b.corpo.esito}`), ['200 ok', '409 gia_chiusa', '409 segnalazione_sconosciuta', '409 segnalazione_sconosciuta']), due6.map(([, b]) => `${b.stato} ${b.corpo.esito}`).join('; '));
+
   const S2 = nuovoId();
   const doppio = passo({ idSegnalazione: S2 });
   const due = [await manda(doppio), await manda(doppio)];
@@ -201,6 +235,7 @@ try {
   const insiemeAlVia = creaDatabaseSegnalazioni({ interroga: (testo, p) => app.interroga(`WAITFOR TIME '${traguardo}'; ${testo}`, p) });
   const via = () => { const d = new Date(Date.now() + 500); traguardo = `${[d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':')}.${String(d.getMilliseconds()).padStart(3, '0')}`; };
   const insieme = { ok: 0, gia_presente: 0, altro: 0 };
+  const erroriInsieme = {};
   const codici = [];
   for (let i = 0; i < 10; i += 1) {
     // Metà aperture e metà passaggi: la riga della segnalazione c'è o non c'è ancora.
@@ -213,10 +248,12 @@ try {
     for (const r of await Promise.allSettled([1, 2, 3, 4].map(() => insiemeAlVia.registraPasso(p)))) {
       const e = r.status === 'fulfilled' ? r.value.esito : 'altro';
       insieme[e in insieme ? e : 'altro'] += 1;
+      if (r.status !== 'fulfilled') { const quale = `${r.reason.number || ''} ${r.reason.message}`.slice(0, 90); erroriInsieme[quale] = (erroriInsieme[quale] || 0) + 1; }
     }
   }
   const scritte = await conta('Interventi', `IdClient IN (${codici.map(c => `'${c}'`).join(',')})`);
-  caso('B3 stesso passo insieme da 4 connessioni, 10 volte: 10 righe', scritte === 10 && insieme.ok === 10 && insieme.gia_presente === 30 && insieme.altro === 0, `${scritte} righe, ${JSON.stringify(insieme)}`);
+  caso('B3 stesso passo insieme da 4 connessioni, 10 volte: 10 righe, nessuna doppia', scritte === 10, `${scritte} righe`);
+  caso('B3 e le risposte: 10 «ok», 30 «già presente», 0 errori', insieme.ok === 10 && insieme.gia_presente === 30 && insieme.altro === 0, `${JSON.stringify(insieme)} ${JSON.stringify(erroriInsieme)}`);
 
   const S3 = nuovoId();
   const aperta3 = passo({ idSegnalazione: S3 });
@@ -281,7 +318,17 @@ try {
   await manda(conPiano);
   const todo = await manda({ token: TOKEN, azione: 'todo', idClient: nuovoId(), idSegnalazione: conPiano.idSegnalazione, idPasso: conPiano.idClient, operatore: 'Persona Uno', assegnatario: 'segreteria@llitalia.com', perConto: '', scadenza: '' });
   const scheda = await chiedi({ idSegnalazione: S2 });
-  caso('B12 to do senza i task nel database: 500, resta in coda; scheda leggibile', todo.stato === 500 && todo.corpo.esito === 'errore_lettura_task' && scheda.stato === 200 && scheda.corpo.todo === null, `${todo.stato} ${todo.corpo.esito}`);
+  caso('B12 to do senza i task nel database: 500 dal solo archivio, resta in coda; scheda leggibile', todo.stato === 500 && todo.corpo.esito === 'errore_lettura_task' && scheda.stato === 200 && scheda.corpo.todo === null, `${todo.stato} ${todo.corpo.esito}`);
+  // E con l'interruttore: senza i task non si scrive niente, e si legge dal database vero.
+  const conInterruttore = {};
+  for (const posizione of ['database', 'fermo-database']) {
+    const a = creaArchivioSegnalazioni({ posizione, lista: () => memoria, database: () => archivio, registra });
+    const righePrima = await conta('Interventi');
+    const r = await riceviPasso(passo({ idSegnalazione: nuovoId() }), a, { token: TOKEN, identita, registra });
+    const elenco = (await leggi({ token: TOKEN, operatore: 'Persona Uno' }, a, { token: TOKEN, identita, registra })).corpo.segnalazioni;
+    conInterruttore[posizione] = `${r.stato} ${r.corpo.esito}, righe nuove ${await conta('Interventi') - righePrima}, letta dal database ${elenco.some(s => s.idSegnalazione === conPiano.idSegnalazione)}`;
+  }
+  caso('G1 e G2 «database» senza i task e «fermo-database»: 503, 0 righe, si legge dal database', Object.values(conInterruttore).every(x => x === '503 archivio_fermo, righe nuove 0, letta dal database true'), JSON.stringify(conInterruttore));
 
   // --- E4 e le altre guardie del giro delle foto ----------------------------------
   const nomi = (await giroFoto.interroga('EXEC segnalazioni.GiroFotoNomi @ID = @ID', { ID: { tipo: 'Int', valore: riga3.ID } })).righe;
@@ -289,6 +336,16 @@ try {
   caso('E4 impronta sbagliata: copia non segnata', sbagliata === 58021 && await conta('Foto', 'PercorsoCopia IS NOT NULL') === 0, String(sbagliata));
   const troppe = await numeroErrore(() => giroFoto.interroga('EXEC segnalazioni.SegnaFotoArchiviate @ID = @ID, @FotoArchiviate = 21, @CartellaFoto = N\'x\'', { ID: { tipo: 'Int', valore: riga3.ID } }));
   caso('E4 foto archiviate più di quelle che ci sono: rifiutato', troppe === 58023, String(troppe));
+  // A1 con le righe dentro: il file rilanciato non ne tocca nessuna.
+  const impronte = async () => {
+    const r = {};
+    for (const t of tutteLeTabelle) r[t] = (await admin.interroga(`SELECT COUNT(*) AS N, CONVERT(char(64), HASHBYTES('SHA2_256', ISNULL((SELECT * FROM segnalazioni.${t} ORDER BY ID FOR XML RAW, BINARY BASE64), '')), 2) AS H FROM segnalazioni.${t}`)).righe[0];
+    return r;
+  };
+  const [righePrima, oggettiPrima] = [await impronte(), await oggetti()];
+  await eseguiFile(admin, SQL, cambia);
+  const righeDopo = await impronte();
+  caso('A1 rilanciato con le righe dentro: nessuna riga toccata, 0 oggetti nuovi', uguali(righePrima, righeDopo) && await oggetti() === oggettiPrima && righeDopo.Interventi.N > 40, Object.entries(righeDopo).map(([t, r]) => `${t} ${r.N}`).join(', '));
   caso('cifreItaliane di un vuoto è vuoto', cifreItaliane(null) === '' && cifreItaliane('') === '');
 } catch (e) {
   caso('il collaudo arriva in fondo', false, e.message);

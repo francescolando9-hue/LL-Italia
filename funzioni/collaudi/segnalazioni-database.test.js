@@ -10,16 +10,18 @@ import { creaMemoria } from '../src/memoria.js';
 import { creaArchivioSegnalazioni, posizioneDa } from '../src/archivio-segnalazioni.js';
 import { creaDatabaseSegnalazioni, cifreItaliane, istanteDi } from '../src/segnalazioni-database.js';
 import { TIPI_AMMESSI } from '../src/dati-sql.js';
+import { colonneScritte } from '../strumenti/colonne-scritte.mjs';
 import { RIFIUTI_DEFINITIVI, RIFIUTI_IDENTITA } from './rifiuti-del-telefono.js';
 
 const SQL = readFileSync(new URL('../strumenti/SegnalazioniDatabase.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const PASSAGGIO = readFileSync(new URL('../strumenti/SegnalazioniPassaggio.psm1', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const TOKEN = 'token-di-prova-lungo-abbastanza';
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9]).toString('base64');
 const S = 'aaaaaaaa-0000-4000-8000-000000000001';
 let n = 0;
 const id = () => `bbbbbbbb-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const identita = {
-  async perInvio(d) { return { contesto: { firma: d.operatore, moduli: ['segnalazioni'], ruoli: ['apre', 'coordina'], supervisiona: [] } }; },
+  async perInvio(d) { return { contesto: { firma: d.operatore, moduli: ['segnalazioni', 'foto'], ruoli: ['apre', 'coordina'], supervisiona: [] } }; },
   async segnaSenzaRegistrazione() {},
   async destinatariSegnalazioni() { return ['Persona Due']; },
 };
@@ -29,14 +31,15 @@ const passo = c => ({
 });
 const opzioni = { token: TOKEN, identita, registra() {} };
 
-test('interruttore: assente o vuoto = lista; un valore sbagliato = fermo, e lo dice', () => {
+test('interruttore: assente o vuoto = lista; un valore sbagliato non è nessuna posizione, e lo dice', () => {
   const note = [];
   const registra = (p, e) => note.push(`${p} ${e.message}`);
   assert.deepEqual([undefined, null, '', ' ', 'lista', ' Lista '].map(v => posizioneDa(v, registra)), Array(6).fill('lista'));
-  assert.deepEqual(['fermo', 'database', ' DATABASE '].map(v => posizioneDa(v, registra)), ['fermo', 'database', 'database']);
+  assert.deepEqual(['fermo', 'fermo-database', 'database', ' DATABASE '].map(v => posizioneDa(v, registra)), ['fermo', 'fermo-database', 'database', 'database']);
   assert.equal(note.length, 0);
-  assert.equal(posizioneDa('databse', registra), 'fermo');
-  assert.equal(note.length, 1);
+  assert.equal(posizioneDa('databse', registra), 'sconosciuta');
+  assert.equal(posizioneDa('sconosciuta', registra), 'sconosciuta');
+  assert.equal(note.length, 2);
 });
 
 test('lista: è lo stesso archivio di prima, e il database non si apre', () => {
@@ -54,22 +57,91 @@ test('database: le raccolte di foto e bolle restano su SharePoint, il resto no',
   for (const nome of ['creaSegnalazione', 'aggiornaSegnalazione', 'creaIntervento', 'aggiungiFoto', 'creaTask', 'collegaTask']) assert.equal(a[nome], undefined, `${nome} non deve arrivare alla lista`);
 });
 
-test('fermo: passo, foto, to do e scadenza → 503, niente scritto; le letture vanno', async () => {
+// I sei invii che un telefono può fare: da fermi nessuno passa.
+const INVII = () => [{ azione: 'passaggio' }, { azione: 'chiusura' }, { idSegnalazione: id() }, { azione: 'foto', idPasso: id(), foto: [{ nome: id(), contenutoBase64: JPEG }] },
+  { azione: 'todo', idPasso: id(), assegnatario: 'segreteria@llitalia.com' }, { azione: 'scadenza' }];
+const FERMO = { stato: 503, corpo: { esito: 'archivio_fermo' } };
+// Il database dopo il passaggio: la segnalazione è chiusa, nella lista è rimasta aperta.
+const CHIUSA = () => finto(nome => ({
+  CercaSegnalazione: [{ ...RIGA, Stato: 'Chiusa' }], Elenco: [{ ...RIGA, Stato: 'Chiusa' }], NomiFoto: [{ NomeFile: 'aaaaaaaa-1.jpg' }], LeggiFoto: [{ Contenuto: Buffer.from(JPEG, 'base64') }],
+  Storia: [1, 2].map(k => ({ ID: k, IdClient: `pppppppp-${k}`, Azione: k === 1 ? 'apertura' : 'chiusura', DataIntervento: new Date('2026-12-01T09:20:30Z') })),
+}[nome] || []));
+const TASK_INTERI = () => ({ async cercaTask() { return null; }, async registraTask() { return { ID: 9, nuova: true }; }, async aggiornaScadenza() {}, async taskDellaSegnalazione() { return []; } });
+async function listaVecchia() {
   const lista = creaMemoria();
   await riceviPasso(passo(), lista, opzioni);
+  return lista;
+}
+
+for (const [nome, posizione, task] of [['fermo-database', 'fermo-database', null], ['database senza i task', 'database', null],
+  ['database con tre pezzi dei task su quattro', 'database', { ...TASK_INTERI(), aggiornaScadenza: undefined }]]) {
+  test(`${nome}: niente si scrive, e si legge dal database`, async () => {
+    const lista = await listaVecchia();
+    const prima = JSON.stringify([[...lista.segnalazioni], lista.interventi]);
+    const f = CHIUSA();
+    const note = [];
+    const apri = () => creaArchivioSegnalazioni({ posizione, lista: () => lista, database: () => creaDatabaseSegnalazioni({ interroga: f.interroga, task }), registra: (p, e) => note.push(`${p} ${e.message}`) });
+    for (const c of INVII()) assert.deepEqual(await riceviPasso(passo(c), apri(), opzioni), FERMO, JSON.stringify(c));
+    assert.equal(f.chiamate.length, 0, 'nessuna procedura');
+    assert.equal(note.length, posizione === 'database' ? 6 : 0, 'una riga di registro a richiesta, solo se i task mancano');
+    assert.equal(JSON.stringify([[...lista.segnalazioni], lista.interventi]), prima, 'la lista non si tocca');
+    const elenco = (await leggi({ token: TOKEN }, apri(), opzioni)).corpo.segnalazioni;
+    assert.deepEqual(elenco.map(s => s.stato), ['Chiusa'], 'lo stato del database, non quello vecchio della lista');
+    assert.equal((await leggi({ token: TOKEN, idSegnalazione: S }, apri(), opzioni)).corpo.interventi.length, 2);
+    assert.deepEqual((await leggi({ token: TOKEN, foto: 'segnalazione', idSegnalazione: S }, apri(), opzioni)).corpo.nomi, ['aaaaaaaa-1.jpg']);
+    for (const r of ['storicoInvii', 'fotoCantiere', 'fileFotoCantiere', 'scaricaFile']) assert.equal(apri()[r], lista[r], r);
+  });
+}
+
+test('database con tutti i task: si scrive, e il registro tace', async () => {
+  const note = [];
+  const f = finto(nome => ({ CercaSegnalazione: [RIGA], RegistraPasso: [{ Esito: 'ok', ID: 7, NumeroFoto: 2 }] }[nome] || []));
+  const a = creaArchivioSegnalazioni({ posizione: 'database', lista: creaMemoria, database: () => creaDatabaseSegnalazioni({ interroga: f.interroga, task: TASK_INTERI() }), registra: p => note.push(p) });
+  assert.equal((await riceviPasso(passo({ azione: 'passaggio' }), a, opzioni)).stato, 200);
+  assert.equal(note.length, 0);
+});
+
+test('valore sconosciuto: né scritture né letture delle segnalazioni; il resto va', async () => {
+  const lista = await listaVecchia();
+  const a = creaArchivioSegnalazioni({ posizione: posizioneDa('databse'), lista: () => lista, database: () => { throw new Error('non si doveva aprire'); } });
+  for (const c of INVII()) assert.deepEqual(await riceviPasso(passo(c), a, opzioni), FERMO, JSON.stringify(c));
+  for (const c of [{}, { idSegnalazione: S }, { foto: 'segnalazione', idSegnalazione: S }, { foto: 'segnalazione', idSegnalazione: S, nome: 'aaaaaaaa-1.jpg', formato: 'intera' }]) {
+    assert.deepEqual(await leggi({ token: TOKEN, ...c }, a, opzioni), FERMO, JSON.stringify(c));
+  }
+  for (const c of [{ storico: 'foto', idDispositivo: 'dispositivo-1' }, { foto: 'cantiere', commessa: 'MAR' }, { destinatari: true }]) assert.equal((await leggi({ token: TOKEN, ...c }, a, opzioni)).stato, 200, JSON.stringify(c));
+  assert.equal((await leggi({ token: 'altro' }, a, opzioni)).stato, 401);
+});
+
+test('fermo: passo, foto, to do e scadenza → 503, niente scritto; le letture vanno, foto comprese', async () => {
+  const lista = await listaVecchia();
+  const conFoto = passo({ azione: 'foto', idPasso: id(), foto: [{ nome: id(), contenutoBase64: JPEG }] });
+  await riceviPasso(conFoto, lista, opzioni);
   const prima = JSON.stringify([[...lista.segnalazioni], lista.interventi]);
   const a = creaArchivioSegnalazioni({ posizione: 'fermo', lista: () => lista });
   let firme = 0;
   const conta = { ...identita, async perInvio(d) { firme += 1; return identita.perInvio(d); } };
-  for (const c of [{ azione: 'passaggio' }, { azione: 'chiusura' }, { idSegnalazione: id() }, { azione: 'foto', idPasso: id(), foto: [{ nome: id(), contenutoBase64: JPEG }] },
-    { azione: 'todo', idPasso: id(), assegnatario: 'segreteria@llitalia.com' }, { azione: 'scadenza' }]) {
-    assert.deepEqual(await riceviPasso(passo(c), a, { ...opzioni, identita: conta }), { stato: 503, corpo: { esito: 'archivio_fermo' } }, JSON.stringify(c));
-  }
+  for (const c of INVII()) assert.deepEqual(await riceviPasso(passo(c), a, { ...opzioni, identita: conta }), FERMO, JSON.stringify(c));
   assert.equal(firme, 0, 'la firma del dispositivo non si consuma');
   assert.equal(JSON.stringify([[...lista.segnalazioni], lista.interventi]), prima);
   assert.equal((await riceviPasso(passo({ token: 'altro' }), a, opzioni)).stato, 401);
   assert.equal((await leggi({ token: TOKEN }, a, opzioni)).corpo.segnalazioni.length, 1);
-  assert.equal((await leggi({ token: TOKEN, idSegnalazione: S }, a, opzioni)).corpo.interventi.length, 1);
+  assert.equal((await leggi({ token: TOKEN, idSegnalazione: S }, a, opzioni)).corpo.interventi.length, 2);
+  const nome = `${conFoto.foto[0].nome}.jpg`;
+  assert.deepEqual((await leggi({ token: TOKEN, foto: 'segnalazione', idSegnalazione: S }, a, opzioni)).corpo.nomi, [nome]);
+  const intera = await leggi({ token: TOKEN, foto: 'segnalazione', idSegnalazione: S, nome, formato: 'intera' }, a, opzioni);
+  assert.equal(intera.stato, 200);
+  assert.equal(Buffer.from(intera.binario).toString('base64'), JPEG, 'la foto intera, gli stessi byte');
+});
+
+test('ogni colonna che le funzioni scrivono è nota alla copia, al ritorno e alle tabelle', async () => {
+  const scritte = await colonneScritte();
+  assert.deepEqual([scritte.segnalazioni.length, scritte.interventi.length], [22, 12]);
+  const copia = nome => [...PASSAGGIO.split(`$script:${nome} = [ordered]@{`)[1].split('\n}')[0].matchAll(/(\w+) = '/g)].map(m => m[1]);
+  const tabella = nome => [...SQL.split(`CREATE TABLE segnalazioni.${nome} (`)[1].split('\n);')[0].matchAll(/^ {4}(\w+) /gm)].map(m => m[1]);
+  assert.deepEqual(scritte.segnalazioni.filter(c => !copia('ColonneSegnalazioni').includes(c)), [], 'Segnalazioni, copia');
+  assert.deepEqual(scritte.interventi.filter(c => !copia('ColonneInterventi').includes(c)), [], 'SegnalazioniInterventi, copia');
+  assert.deepEqual(scritte.segnalazioni.filter(c => !tabella('Segnalazioni').includes(c)), [], 'Segnalazioni, tabella');
+  assert.deepEqual(scritte.interventi.filter(c => !tabella('Interventi').includes(c)), [], 'Interventi, tabella');
 });
 
 test('fermo: l\'esito non è fra quelli che il telefono prende per definitivi', () => {
@@ -163,6 +235,14 @@ test('le ore: istanti in UTC, risposte in ora italiana, anche a cavallo del camb
     assert.equal(istanteDi(storta, { ora, registra: (p, e) => note.push(e.message) }).toISOString(), '2026-12-29T01:00:00.000Z', storta);
   }
   assert.equal(note.length, 3);
+});
+
+test('mettere da parte le tabelle: solo ASCII, si spostano e non si cancella niente', () => {
+  const testo = readFileSync(new URL('../strumenti/SegnalazioniMettiDaParte.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(/^[\x00-\x7f]*$/.test(testo));
+  const comandi = testo.split('\n').filter(r => !r.startsWith('--')).join('\n');
+  assert.ok(!/\b(DELETE|DROP|TRUNCATE)\b/i.test(comandi));
+  assert.match(comandi, /TRANSFER segnalazioni\./);
 });
 
 test('il file SQL: solo ASCII, nessuna cancellazione, nessun permesso sulle tabelle, nessun nome riservato', () => {

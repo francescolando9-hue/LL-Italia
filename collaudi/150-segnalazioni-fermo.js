@@ -10,6 +10,9 @@
 // (0 fra i «Non accettati»), il server risponde 503 e non scrive niente, l'elenco letto prima
 // resta. Riaperto l'interruttore, al tentativo dopo arriva tutto: 1 segnalazione,
 // 2 foto, 3 righe di storia, coda vuota, niente di doppio.
+// Aggiunta (G4 e G5): con un valore sbagliato nell'interruttore le letture ricevono 503 e
+// l'elenco sul telefono resta quello di prima, mai vuoto; con «fermo-database», dopo il
+// passaggio, il telefono vede lo stato del database e non quello vecchio della lista.
 // Rottura provata: un «fermo» che risponde 409 `segnalazione_sconosciuta` fa perdere i
 // passi, e questo collaudo diventa rosso (variabile FERMO_GUASTO=1).
 const path = require('path');
@@ -23,14 +26,17 @@ module.exports = {
   nome: 'Segnalazioni ferme per il passaggio al database: i telefoni tengono tutto in coda',
 
   async esegui({ browser, app, flow, registro }) {
-    const base = path.join(__dirname, '..', 'funzioni', 'src');
+    // FUNZIONI_SRC: le funzioni di un'altra versione, per vedere rosso il collaudo sul codice di prima.
+    const base = process.env.FUNZIONI_SRC || path.join(__dirname, '..', 'funzioni', 'src');
     const daSrc = file => import(pathToFileURL(path.join(base, file)).href);
     const regole = await daSrc('regole.js');
     const { creaMemoria } = await daSrc('memoria.js');
-    const { creaArchivioSegnalazioni } = await daSrc('archivio-segnalazioni.js');
+    const { creaArchivioSegnalazioni, posizioneDa } = await daSrc('archivio-segnalazioni.js');
     const lista = creaMemoria();
     let posizione = 'lista';
-    const archivio = () => creaArchivioSegnalazioni({ posizione, lista: () => lista });
+    // Il database dopo il passaggio: in lettura ha la forma dell'archivio in memoria.
+    const database = creaMemoria();
+    const archivio = () => creaArchivioSegnalazioni({ posizione: posizioneDa(posizione), lista: () => lista, database: () => database });
     const { identita, accesso } = await identitaVera(TOKEN);
     // Una persona qualunque fra quelle dei collaudi che apre e chiude: nessun nome scritto qui.
     // L'ultima, perché la prima amministra e la sua home chiama anche gli altri moduli.
@@ -119,6 +125,18 @@ module.exports = {
     registro.controlla('l’elenco si legge ancora dalla lista', JSON.stringify(letto).includes('Prima della sera'));
     registro.controlla('nessun «non c’è più in ufficio»', !testo.includes('non c\'è più in ufficio'));
 
+    registro.titolo('Un valore sbagliato nell’interruttore: né scritture né letture, e l’elenco resta');
+    const salvato = () => p.evaluate(async () => JSON.stringify((await import('/modules/segnalazioni/impostazioni.js')).elencoSalvato()));
+    const elencoPrima = await salvato();
+    posizione = 'databse';
+    const lettura = await p.evaluate(async () => { const m = await import('/modules/segnalazioni/invio.js'); try { await m.leggiElenco(); return 'letto'; } catch (e) { return `caso ${e.caso}`; } });
+    registro.controlla('la lettura non riesce, e l’app lo sa', lettura === 'caso elenco_non_aggiornato', lettura);
+    registro.controlla('l’elenco salvato è identico a prima, e non è vuoto', await salvato() === elencoPrima && JSON.parse(elencoPrima).segnalazioni.length === 1, elencoPrima.slice(0, 120));
+    await p.goto(`${app.indirizzo}/index.html#/segnalazioni?t=3`);
+    await attendi(() => p.evaluate(() => document.body.innerText.includes('Durante il passaggio')), 'elenco ancora visibile col valore sbagliato');
+    registro.controlla('niente fra i «Non accettati»', (await elementi()).every(e => ['', 'ok', 'gia_presente'].includes(e.esito)));
+    registro.controlla('sulla lista non si è scritto niente', lista.segnalazioni.size === prima.segnalazioni && lista.interventi.length === prima.interventi);
+
     registro.titolo('L’interruttore riapre: parte tutto da solo');
     posizione = 'lista';
     const seg = () => [...lista.segnalazioni.values()].find(s => s.Titolo === 'Durante il passaggio');
@@ -128,6 +146,12 @@ module.exports = {
     registro.controlla('tre righe di storia: apertura e due foto', righe.length === 3 && new Set(righe.map(i => i.IdClient)).size === 3, righe.map(i => i.Azione).join(','));
     registro.controlla('la chiusura è arrivata, una volta sola', [...lista.segnalazioni.values()][0].Stato === 'Chiusa' && lista.interventi.filter(i => i.Azione === 'chiusura').length === 1);
     registro.controlla('niente fra i «Non accettati» alla fine', (await elementi()).every(e => ['ok', 'gia_presente'].includes(e.esito)));
+
+    registro.titolo('«fermo-database»: dopo il passaggio si legge dal database, non dalla lista vecchia');
+    for (const [id, s] of lista.segnalazioni) database.segnalazioni.set(id, s.Titolo === 'Durante il passaggio' ? { ...s, Stato: 'Chiusa', ToccaA: '' } : { ...s });
+    posizione = 'fermo-database';
+    const visto = await p.evaluate(async () => { const m = await import('/modules/segnalazioni/invio.js'); return (await m.leggiElenco()).segnalazioni.map(s => `${s.titolo}: ${s.stato}`); });
+    registro.controlla('la segnalazione chiusa nel database si vede chiusa, anche se nella lista è aperta', seg().Stato === 'Aperta' && visto.includes('Durante il passaggio: Chiusa'), visto.join(' | '));
 
     // Il 503 lo scrive il browser in console da sé: è la risposta attesa.
     const veri = errori.filter(e => !/status of 503/.test(e));
