@@ -87,9 +87,24 @@ module.exports = {
       registro.controlla('nell\'elenco si legge «Pagata», non «Autorizzata dal giro»', /Pagata/.test(r.stato) && !/Autorizzata/.test(r.stato), r.stato);
       const spunta = await p.$eval(`.gf-riga[data-chiave="${scelte[0].chiave}"] .gf-stato .gf-spunta`, () => true).catch(() => false);
       registro.controlla('con la spunta', spunta, String(spunta));
+      // Designer, 29/12/2026: in chiaro la parola in app-ok faceva 4,24:1, sotto il minimo di 4,5. Parola in app-testo, verde solo la spunta.
+      // PREVISIONE sul codice di cff89a6: ROSSI i due della parola (elenco e scheda), VERDI le spunte.
+      const colori = sel => p.evaluate(s => {
+        const el = document.querySelector(s);
+        if (!el) return null;
+        const token = nome => { const x = document.createElement('i'); x.style.color = `var(${nome})`; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
+        const segno = el.querySelector('.gf-spunta');
+        return { parola: getComputedStyle(el).color, spunta: segno ? getComputedStyle(segno).color : '', testo: token('--app-testo'), ok: token('--app-ok') };
+      }, sel);
+      const inElenco = await colori(`.gf-riga[data-chiave="${scelte[0].chiave}"] .gf-stato`);
+      registro.controlla('in elenco la parola è in app-testo', !!inElenco && inElenco.parola === inElenco.testo && inElenco.testo !== inElenco.ok, JSON.stringify(inElenco));
+      registro.controlla('in elenco la spunta resta verde', !!inElenco && inElenco.spunta === inElenco.ok, JSON.stringify(inElenco));
       registro.controlla('nessuna etichetta «Già pagata»', !/Già pagata/.test(r.testo), r.testo);
       const scheda = await apri(p, scelte[0].chiave, premi);
       registro.controlla('la scheda dice «Pagata · autorizzata dal giro»', /Pagata · autorizzata dal giro/.test(scheda), scheda.slice(0, 300));
+      const inScheda = await colori('.gf-decisa .gf-pagata');
+      registro.controlla('nella scheda la parola è in app-testo', !!inScheda && inScheda.parola === inScheda.testo, JSON.stringify(inScheda));
+      registro.controlla('nella scheda la spunta resta verde', !!inScheda && inScheda.spunta === inScheda.ok, JSON.stringify(inScheda));
     });
 
     await prova('C Autorizzata da una persona, pagata', prima => {

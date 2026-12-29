@@ -1490,7 +1490,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
         ${campiFoto('a-')}
         <div class="campo">
           <label for="a-passa">A chi la passi</label>
-          <select id="a-passa">${opzioniPassaggio('', '— scegli chi —')}</select>
+          <select id="a-passa">${opzioniPassaggio('', 'Scegli…')}</select>
         </div>
         <p class="tenue segn-todo-previsto" id="a-todo-previsto" aria-live="polite"></p>
         <div class="campo">
