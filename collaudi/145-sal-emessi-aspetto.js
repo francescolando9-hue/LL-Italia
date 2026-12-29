@@ -14,6 +14,9 @@
 //      app-scheda, anche in scuro;
 //   4  filtri alti 32 col solo mouse e 56 dove si tocca lo schermo;
 //   5  telefono e altre viste come prima; nessun errore in console.
+//   6  (aggiunto il 29/12/2026) due serie con lo stesso nome e genere diverso, Lavori n. 3 e Noleggio n. 1, stesso
+//      fornitore e stesso cantiere: due righe, ognuna col suo numero, il suo genere e i suoi importi; i totali le sommano.
+//      Atteso verde senza toccare il codice: una riga per SAL, per chiave.
 // Con SCHERMATE=<cartella> salva le tavole (FASE=Prima sul codice di prima: solo 1536 chiaro; poi Dopo: 1536 chiaro e
 // scuro, 1920 e 1366 chiaro). Con MISURE=<file> scrive le misure delle altre viste, da confrontare fra due copie.
 const path = require('path');
@@ -42,6 +45,9 @@ const AGGIUNTI = [
   ['202612151000SalProvaIota1', 'Fornitore Prova Iota', 'SNU', 1, '2026-12-15', 2100.55, 1995.52, 105.03, { PeriodoDa: '2026-11-15T12:00:00Z', PeriodoA: '2026-12-15T12:00:00Z', ...inviato('2026-12-15T10:00:00Z') }],
   ['202612141000SalProvaKappa1', 'Fornitore Prova Kappa', 'MNG', 7, '2026-12-14', 640, 608, 32, inviato('2026-12-14T10:00:00Z')],
   ['202612131000SalProvaLambda1', 'Fornitore Prova Lambda', 'MAR', 2, '2026-12-13', 7800.4, 7410.38, 390.02, inviato('2026-12-13T10:00:00Z')],
+  // Due serie omonime («Serie di prova»), stesso fornitore e cantiere: cambiano il genere, il numero e gli importi.
+  ['202612121000SalProvaOmega1', 'Fornitore Prova Omega', 'MNG', 3, '2026-12-12', 5000, 4750, 250, inviato('2026-12-12T10:00:00Z')],
+  ['202612111000SalProvaOmega2', 'Fornitore Prova Omega', 'MNG', 1, '2026-12-11', 800, 760, 40, { Genere: 'Noleggio', ...inviato('2026-12-11T10:00:00Z') }],
 ];
 function aggiungi(dati) {
   let id = 9000;
@@ -270,6 +276,17 @@ module.exports = {
     await f.waitForTimeout(200);
     await tornano(f, 'filtro sul fornitore');
     registro.controlla('col filtro il totale dell\'importo cambia', (await totali(f))[0]?.cifra !== t0[0]?.cifra);
+    await f.selectOption('#sal-filtro-fornitore', 'Fornitore Prova Omega');
+    await f.waitForTimeout(200);
+    const omonime = await f.$$eval(RIGHE, x => x.map(tr => [tr.dataset.id, tr.cells[1].innerText, ...[...tr.querySelectorAll('td.sal-num')].map(c => c.innerText)]
+      .map(v => v.replace(/\s+/g, ' ').trim()).join(' | ')));
+    const attese = [
+      '202612121000SalProvaOmega1 | SAL n. 3 · Serie di prova Lavori | 5.000,00 € | 4.750,00 € | 250,00 €',
+      '202612111000SalProvaOmega2 | SAL n. 1 · Serie di prova Noleggio | 800,00 € | 760,00 € | 40,00 €',
+    ];
+    registro.controlla('due serie omonime, Lavori e Noleggio: due righe distinte, ognuna col suo numero, genere e importi',
+      omonime.join(' ‖ ') === attese.join(' ‖ '), JSON.stringify(omonime));
+    await tornano(f, 'le due serie omonime');
     await f.selectOption('#sal-filtro-fornitore', 'Fornitore Prova Zeta');
     await f.waitForTimeout(200);
     const tz = await totali(f);
