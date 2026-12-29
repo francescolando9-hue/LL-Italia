@@ -196,6 +196,8 @@ module.exports = {
         const alRigo = (p, chiave) => p.$eval(`.gf-riga[data-chiave="${chiave}"]`, el => el.scrollIntoView({ block: 'start' }));
         await ctx.p.setViewportSize({ width: 1366, height: 1000 });
         await ricarica(ctx.p);
+        // Dalla 0.77.0 l'elenco si chiude a striscia quando si apre una fattura: per la tavola si riapre.
+        await aiuto.riapriElenco(ctx.p).catch(() => {});
         await alRigo(ctx.p, k.aut); await scatta(ctx.p, 'ElencoPagata1366', 'chiaro');
         await alRigo(ctx.p, k.gia); await scatta(ctx.p, 'ElencoGiaPagata1366', 'chiaro');
         await alRigo(ctx.p, k.duplice); await scatta(ctx.p, 'ElencoGiaPagataENonRegistrata1366', 'chiaro');
