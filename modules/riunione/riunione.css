@@ -1,0 +1,42 @@
+/* La pagina «Riunione» (29/12/2026, Designer): solo gettoni app-…, chiaro e scuro.
+   La fascia sotto la foto intera e la riga «segnata vista» stanno in core/foto-vista.css. */
+.riu-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 0 0 20px; }
+.riu-testa .titolo-pagina { margin: 0; }
+.riu-testa .segmenti { width: auto; margin: 0; }
+.riu-testa .segmenti > a { padding: 0 20px; }
+.riu-filtro.campo { margin: 0 0 0 auto; min-width: 280px; }
+.riu-gruppo { margin: 0 0 32px; }
+.riu-gruppo > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 600; }
+.riu-gruppo > h2 span { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
+.riu-griglia { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.riu-foto { display: flex; flex-direction: column; min-width: 0; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: var(--raggio); overflow: hidden; }
+.riu-apri { display: flex; flex-direction: column; flex: 1; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.riu-apri { cursor: pointer; }
+button.riu-apri:focus-visible { outline: 3px solid var(--app-azione); outline-offset: -3px; }
+.riu-quadro { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; background: var(--app-tenue); color: var(--app-testo-2); overflow: hidden; }
+.riu-quadro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.riu-quadro-vuoto { flex-direction: column; gap: 4px; padding: 16px; box-sizing: border-box; font-size: 17px; text-align: center; color: var(--app-testo); }
+.riu-quadro-vuoto small { font-size: 15px; color: var(--app-testo-2); }
+.riu-quadro-errore { background: var(--app-attesa-fondo); color: var(--app-attesa-testo); }
+.riu-quadro-errore small { color: inherit; }
+.riu-sotto { display: block; padding: 12px 16px 16px; }
+.riu-scritta { display: block; margin: 0 0 4px; font-size: 17px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.riu-meta { display: block; font-size: 15px; line-height: 22px; color: var(--app-testo-2); }
+.riu-meta i { font-style: normal; display: inline-block; }
+.riu-foto > .btn { width: auto; min-height: 56px; margin: 0 16px 16px; }
+.riu-foto > .avviso { margin: 0 16px 16px; }
+.riu-vuota { max-width: 72ch; }
+.riu-vuota h2 { margin: 0 0 4px; }
+.riu-vuota p { margin: 0; }
+.riu-viste .riu-griglia { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.riu-viste .riu-sotto { padding: 12px; }
+.riu-avviso { margin: 0 0 20px; max-width: 72ch; }
+/* La stessa riga «segnata vista» del visore, in testa all'elenco dopo l'ultima foto. */
+#riu-fatto-pagina .riu-fatto { justify-content: flex-start; margin: 0 0 20px; padding: 0 0 0 16px; border-radius: var(--raggio); }
+@media (max-width: 1023px) {
+  .riu-testa { gap: 12px; margin: 0 0 16px; }
+  .riu-testa .titolo-pagina { width: 100%; }
+  .riu-testa .segmenti, .riu-filtro.campo { width: 100%; margin: 0; }
+  .riu-griglia, .riu-viste .riu-griglia { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .riu-gruppo { margin: 0 0 24px; }
+}

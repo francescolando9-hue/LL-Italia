@@ -60,6 +60,7 @@ const RISORSE = [
   './core/foto-server.js',
   './core/foto-vista.js',
   './core/foto-vista.css',
+  './core/riunione-servizio.js',
   './core/scorrimento.js',
   './core/indirizzi.js',
   './core/vendor/qrcode.mjs',
@@ -85,6 +86,9 @@ const RISORSE = [
   './modules/foto/vista-impostazioni.js',
   './modules/foto/configurazione.js',
   './modules/foto/ultime.js',
+  './modules/foto/segni.js',
+  './modules/riunione/index.js',
+  './modules/riunione/riunione.css',
   './modules/segnalazioni/index.js',
   './modules/segnalazioni/segnalazioni.css',
   './modules/segnalazioni/da-pc.js',
@@ -254,6 +258,8 @@ self.addEventListener('fetch', evento => {
   if (new URL(request.url).pathname.endsWith('/api/sal')) return;
   // Le Decisioni (dalla 0.64.0) uguale: sono di chi decide, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/decisioni')) return;
+  // Le foto della riunione (29/12/2026) uguale: l'elenco deve essere quello di adesso.
+  if (new URL(request.url).pathname.endsWith('/api/riunione')) return;
   // Il Giro fatture (dalla 0.71.0) uguale: fornitori e importi, niente copie.
   if (new URL(request.url).pathname.endsWith('/api/giro-fatture')) return;
   if (request.method !== 'GET') return;
