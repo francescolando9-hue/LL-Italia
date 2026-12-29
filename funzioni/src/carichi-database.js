@@ -1,0 +1,93 @@
+// «Arrivato» del Magazzino dal database del gruppo, dietro l'interruttore
+// MAGAZZINO_CARICHI. SOLA LETTURA: una SELECT su `magazzino.Carichi` col nome del
+// fornitore da `gruppo.Fornitori`. Le tabelle sono del Magazzino.
+//
+//   MAGAZZINO_CARICHI   assente, vuota o `lista` = la lista `Carichi`, come sempre;
+//                       `database` = le tabelle; ogni altro valore è un errore che si vede.
+//
+// Cambia solo da dove arrivano i carichi: bolle, ordini e foto restano sulle liste. Le righe
+// escono con la forma di quelle della lista ({ ID, Title, DataConsegna, FornitoreRif: { Title },
+// … }), così src/magazzino.js e le app installate non vedono nessuna differenza.
+//
+// Mai un elenco vuoto o vecchio presentato come buono:
+//   - se il database non risponde NON si ripiega sulla lista, che da quella sera è ferma;
+//   - senza nessuna riga venuta dalla lista (`PrimaDelDatabase = 1`) la copia iniziale non è
+//     stata fatta: è un errore, non «niente è arrivato».
+import { MASSIMI } from './liste-magazzino.js';
+import { casoErroreDatabase } from './liste-giri.js';
+
+export const IMPOSTAZIONE_CARICHI = 'MAGAZZINO_CARICHI';
+// 'lista', 'database', o '' per un valore che non si riconosce.
+export function archivioCarichiDa(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (s === '' || s === 'lista') return 'lista';
+  return s === 'database' ? 'database' : '';
+}
+
+const guasto = (messaggio, casoDatabase) => Object.assign(new Error(messaggio), { casoDatabase, lista: 'carichi' });
+
+// Una domanda sola, quindi una fotografia sola: le righe della commessa (una più del tetto,
+// per sapere se ce ne sono altre) e, su ogni riga, se la copia iniziale c'è. Il LEFT JOIN da
+// `s` dà sempre almeno una riga; quello sul fornitore non fa sparire un carico. A parità di
+// giorno l'ordine è quello del numero, come dalla lista.
+export const SELECT_CARICHI = `WITH ultimi AS (
+  SELECT TOP (${MASSIMI.carichi + 1}) c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore,
+    c.NumeroBolla, c.Quantita, c.UnitaMisura, c.Commessa, c.Fase, c.StatoAttribuzione, c.IdClient
+  FROM magazzino.Carichi AS c LEFT JOIN gruppo.Fornitori AS f ON f.PartitaIva = c.Fornitore
+  WHERE c.Commessa = @commessa ORDER BY c.DataConsegna DESC, c.Id
+)
+SELECT s.Copiati, u.* FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM magazzino.Carichi WHERE PrimaDelDatabase = 1) THEN 1 ELSE 0 END AS Copiati) AS s
+LEFT JOIN ultimi AS u ON 1 = 1 ORDER BY u.DataConsegna DESC, u.ID`;
+
+const comeLista = r => ({
+  ID: r.ID,
+  Title: r.Title,
+  DataConsegna: r.DataConsegna,
+  FornitoreRif: { Title: r.NomeFornitore },
+  NumeroBolla: r.NumeroBolla,
+  Quantita: r.Quantita,
+  UnitaMisura: r.UnitaMisura,
+  Commessa: r.Commessa,
+  Fase: { Title: r.Fase },
+  StatoAttribuzione: r.StatoAttribuzione,
+  IdClient: r.IdClient,
+});
+
+// `interroga(testo, parametri)`: src/dati-sql.js, l'unico punto d'accesso alla rete.
+export function creaDatabaseCarichi({ interroga }) {
+  return {
+    // Come `carichi` di src/liste-magazzino.js: { righe, troncato }.
+    async carichi(commessa) {
+      let righe;
+      try {
+        const r = await interroga(SELECT_CARICHI, { commessa });
+        righe = (r && r.righe) || [];
+      } catch (e) {
+        const colonna = e && e.number === 207 ? /'([^']+)'/.exec(String(e.message || '')) : null;
+        if (colonna) e.campiMancanti = [colonna[1]];
+        e.casoDatabase = casoErroreDatabase(e);
+        e.lista = 'carichi';
+        throw e;
+      }
+      if (righe.length === 0 || !righe[0].Copiati) throw guasto('magazzino.Carichi senza le righe della lista: la copia iniziale non è stata fatta', 'carichi_non_copiati');
+      const trovate = righe.filter(r => r.ID !== null);
+      return {
+        // Stesso controllo della lista: solo la commessa chiesta, con la sua grafia.
+        righe: trovate.slice(0, MASSIMI.carichi).filter(r => String(r.Commessa || '').trim() === commessa).map(comeLista),
+        troncato: trovate.length > MASSIMI.carichi,
+      };
+    },
+  };
+}
+
+// Le liste del Magazzino, con i carichi da dove dice l'interruttore. Spento, `liste` torna
+// com'è. Con un valore che non si riconosce si ferma solo ciò che legge i carichi.
+export function conArchivioCarichi({ archivio, liste, database }) {
+  const da = archivioCarichiDa(archivio);
+  if (da === 'lista') return liste;
+  if (da === 'database') {
+    const db = database();
+    return { ...liste, carichi: commessa => db.carichi(commessa) };
+  }
+  return { ...liste, carichi: async () => { throw guasto(`${IMPOSTAZIONE_CARICHI} non vale né «lista» né «database»`, 'database_non_configurato'); } };
+}

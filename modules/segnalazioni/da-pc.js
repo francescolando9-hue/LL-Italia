@@ -15,6 +15,17 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { esterno } from '../../core/accesso.js';
+import { fraseMemoriaInvio, fraseMemoriaSegnalazioni } from '../../core/errori.js';
+
+// Il motore fermo per la memoria piena: quante segnalazioni non partono, o quante foto quando la segnalazione è già
+// arrivata e mancano solo quelle (parole del Designer, 29/12/2026).
+function fraseMemoria(inCoda, invio) {
+  if (!invio.fermoPerMemoria()) return '';
+  const ferme = inCoda.filter(p => p.stato === 'in_coda' || p.stato === 'invio');
+  return ferme.length > 0 && ferme.every(invio.eFoto)
+    ? fraseMemoriaInvio(0, ferme.length)
+    : fraseMemoriaSegnalazioni(new Set(ferme.map(p => p.idSegnalazione)).size);
+}
 
 const STATI = [
   { valore: 'Aperta', testo: 'Stato: aperte' },
@@ -108,6 +119,7 @@ export function creaVistaPc(c) {
     const inCoda = passi.filter(p => p.stato !== 'inviata' && c.invio.attesaDelPasso(p, passi) !== 'rifiutato');
     const rifiutati = passi.filter(p => p.stato === 'inviata' && c.invio.RIFIUTI_DEFINITIVI[p.esitoServer]);
     const righeRifiutati = c.righeRifiutati(rifiutati, passi);
+    const memoria = fraseMemoria(inCoda, c.invio);
 
     // Le opzioni di ogni filtro vengono dalle segnalazioni dello stato scelto
     // (e, per l'alloggio, del cantiere scelto). Una scelta rimasta da un
@@ -159,6 +171,7 @@ export function creaVistaPc(c) {
         ${inCoda.length > 0 ? `
           <section class="scheda" id="segn-coda">
             <h2>Da inviare</h2>
+            ${memoria ? `<p class="avviso avviso-errore" id="memoria-invio" role="status">${scappaHtml(memoria)}</p>` : ''}
             <ul class="segn-elenco">${c.righeCoda(inCoda).join('')}</ul>
           </section>` : ''}
         ${rifiutati.length > 0 ? `

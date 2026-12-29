@@ -234,9 +234,9 @@ module.exports = {
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
     registro.controlla('in tabella «◷ Parte …» (0.65.1), senza puntini, con l\'orologio', /^◷\s*Parte (entro un quarto d'ora|domani alle 7|alle 7)$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
     // Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026).
-    // Dalla 0.65.0 (Designer, 10/12/2026 19:15, punto 3) «Inviato il …» ha il
-    // testo in app-testo-2, 15 px, e solo la spunta in app-ok: il verde sul
-    // bianco non arriva a 4,5:1.
+    // Nello Storico da PC «Inviato il …» è il caso normale: in app-testo-2 a
+    // 14 px, senza segno e senza verde (Designer, 28/12/2026, «Mercury»; la
+    // regola intera la conta 145-sal-emessi-aspetto.js).
     const toni = await f.$$eval('#sal-tabella-emessi tr[data-id] .sal-invio-breve', x => x.map(s => {
       const g = s.querySelector('.sal-invio-segno');
       return { c: s.className, segno: g ? g.textContent : '', colore: getComputedStyle(s).color, coloreSegno: g ? getComputedStyle(g).color : '', px: getComputedStyle(s).fontSize };
@@ -244,10 +244,10 @@ module.exports = {
     const tono = t => toni.find(x => x.c.includes(`sal-invio-${t}`));
     const rgbVar = await f.evaluate(() => {
       const v = n => { const h = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return h; const k = parseInt(m[1], 16); return `rgb(${k >> 16}, ${(k >> 8) & 255}, ${k & 255})`; };
-      return { testo2: v('--app-testo-2'), ok: v('--app-ok') };
+      return { testo2: v('--app-testo-2') };
     });
-    registro.controlla('«Inviato»: spunta ✓ in app-ok, testo in app-testo-2 a 15 px; «Manca l\'indirizzo» ambra col triangolo, «Parte …» neutro con l\'orologio',
-      tono('ok')?.segno === '✓' && tono('ok').colore === rgbVar.testo2 && tono('ok').coloreSegno === rgbVar.ok && tono('ok').px === '15px'
+    registro.controlla('«Inviato»: senza segno, in app-testo-2 a 14 px; «Manca l\'indirizzo» ambra col triangolo, «Parte …» neutro con l\'orologio',
+      tono('ok')?.segno === '' && tono('ok').colore === rgbVar.testo2 && tono('ok').px === '14px'
       && tono('attesa')?.segno === '▲' && tono('neutro')?.segno === '◷' && tono('attesa').colore !== tono('neutro').colore,
       `${JSON.stringify(toni)} ${JSON.stringify(rgbVar)}`);
 

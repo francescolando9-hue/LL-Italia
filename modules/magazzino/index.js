@@ -658,7 +658,7 @@ function misuratore(o) {
 // ordine agganciata male, e va segnalato (runbook del Magazzino, risposta del 19/12/2026).
 function eccesso(r) {
   return typeof r.ordinata === 'number' && r.arrivata > r.ordinata
-    ? ' <span class="mg-da-confermare mg-eccesso">arrivato più dell’ordinato</span>' : '';
+    ? ' <span class="mg-in-ritardo mg-eccesso">Oltre l’ordinato</span>' : '';
 }
 
 function tabellaOrdine(o) {

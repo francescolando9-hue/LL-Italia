@@ -95,8 +95,6 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 
 /* Da confermare (Arrivato): testo, non pillola: chiede solo a Francesco */
 .mg-da-confermare { display: block; font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
-/* «Arrivato più dell'ordinato» va guardato: ambra (Designer, regola dei colori degli stati). */
-.mg-da-confermare.mg-eccesso { color: var(--app-attesa-testo); }
 
 /* M5: misuratore e righe dell'ordine aperte al telefono */
 .mg-misura-riga { display: flex; align-items: center; gap: 12px; margin-top: 8px; }

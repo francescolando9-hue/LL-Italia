@@ -80,11 +80,22 @@
 @media (min-width: 1328px) and (max-width: 1699.98px) {
   .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px 560px minmax(360px, 1fr); }
 }
+/* Finestre strette: la scheda sta fra 320 e 340 e il resto va alla fattura (Designer, 28/12/2026, punto 1: circa 580 px
+   nella finestra di Francesco, che ha 997 px di contenuto, cioè 1.280 con la barra dei moduli). La soglia è 1.328, da
+   dove la scheda è 560: con «sotto i 1.280» una finestra di 1.280 precisi ne restava fuori. I tre pulsanti della
+   decisione non ci stanno più su una riga: vanno a capo. */
+@media (max-width: 1327.98px) {
+  .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 0.75fr) minmax(320px, 340px) minmax(0, 1fr); }
+  .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px minmax(320px, 340px) minmax(0, 1fr); }
+  .gf-pc .gf-scelte-riga.gruppo-pulsanti { flex-wrap: wrap; }
+}
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
 .gf-colonna[data-colonna="scheda"] { padding: 14px 16px; }
 .gf-colonna[data-colonna="pdf"] { display: flex; }
+/* Col foglio disegnato dall'app (core/foglio.js) la colonna non ha cornice sua: il foglio va da bordo a bordo. */
+.gf-colonna[data-colonna="pdf"]:has(> .foglio) { border: 0; background: transparent; overflow: hidden; }
 .gf-pagina:not(.gf-pc) .gf-colonna[data-colonna="pdf"] { display: none; }
 .gf-vuoto { margin: 0; padding: 16px; }
 
@@ -162,7 +173,9 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-dati dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .gf-motivo-blocco { margin: 0 0 8px; font-size: 15px; color: var(--app-attesa-testo); }
 .gf-decisa, .gf-nota-stato { margin: 0 0 8px; font-size: 15px; }
-.gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 8px; font-size: 15px; }
+/* Margini stretti: le scelte sono alte 32 (core/ui.css) e sotto, sopra la barra, devono restare i primi due menù. */
+.gf-modo { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 5px 0 3px; font-size: 15px; }
+.gf-modo label { display: inline-flex; align-items: center; gap: 6px; }
 /* Codifica su due righe: commessa e fase sopra, attività e lavorazione sotto (Designer, 18/12/2026). */
 .gf-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; }
 .gf-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

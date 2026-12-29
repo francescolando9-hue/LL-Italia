@@ -1,6 +1,6 @@
 // Collaudo 120 — Ritocchi della terza prova, Fatture (0.73.0). Fonte: ritorno del Designer del
 // 19/12/2026 16:29 (punti 53, 55–60, 75, 79), risposte delle Fatture del 19/12/2026 16:35 e
-// decisioni di Francesco (n. 55 «avvisa Francesco Lando»; 20/12 «Scaduta, da decidere»).
+// decisioni di Francesco (20/12 «Scaduta, da decidere»). N. 55: dal 29/12/2026 «avvisa Francesco» (Designer).
 //
 // Banco: come il collaudo 107 (archivio finto del giro, 60 fatture INVENTATE, 9 autorizzate in
 // automatico, 51 da fare). Mario Rossi autorizza, Anna Galli codifica.
@@ -51,7 +51,7 @@
 //      lavorazione»; scelta la commessa, poi fase e attività: «manca: lavorazione.»; un tocco
 //      porta alla lavorazione, che ha il bordo «manca»;
 //   8  errore sotto la barra (n. 55): la funzione rifiuta con commessa_non_trovata: la frase
-//      «Non salvata. Commessa non presente nell'elenco: avvisa Francesco Lando.» sta sotto i
+//      «Non salvata. Commessa non presente nell'elenco: avvisa Francesco.» (corta dal 29/12/2026) sta sotto i
 //      pulsanti, non in testa, senza il nome della fattura; il primo salvataggio riuscito la
 //      toglie; cambiando fattura sparisce (n. 56);
 //   9  «Codificata» in app-bordo-azione; la barra di Anna (codifica) conta Da codificare (50),
@@ -105,8 +105,9 @@ module.exports = {
       // ---------------------------------------------------------------- 1 numeri
       registro.titolo('1 I numeri sono un\'equazione');
       const M = await dispositivo('Mario Rossi');
-      await vai(M, '#/giro-fatture', '.gf-riga');
-      await M.pagina.waitForSelector('.gf-fattura', { timeout: 20000 }).catch(() => {});
+      await vai(M, '#/giro-fatture', '.gf-fattura');
+      // Dal 28/12/2026 l'elenco parte a striscia: si riapre per guardarlo.
+      await aiuto.riapriElenco(M.pagina);
       const n = {};
       for (const id of ['fatture', 'da-codificare', 'da-autorizzare', 'autorizzate', 'non-autorizzate', 'rinviate', 'in-registrazione']) n[id] = await numero(M.pagina, id);
       registro.controlla('Fatture 60 = Da codificare 38 + Da autorizzare 17 + Autorizzate 5 + Non autorizzate 0 + Rinviate 0',
@@ -148,6 +149,7 @@ module.exports = {
       registro.titolo('4 La scheda a 1536');
       await M.pagina.waitForSelector('.gf-fattura', { timeout: 15000 }).catch(() => {});
       const col = {};
+      await aiuto.riapriElenco(M.pagina);
       for (const k of ['elenco', 'scheda', 'pdf']) col[k] = await casella(M.pagina, `[data-colonna="${k}"]`);
       registro.controlla('elenco 296, scheda 560, copia almeno 360', col.elenco && Math.round(col.elenco.w) === 296 && Math.round(col.scheda.w) === 560 && col.pdf.w >= 360, `${Math.round(col.elenco.w)} ${Math.round(col.scheda.w)} ${Math.round(col.pdf.w)}`);
       const testaH = await casella(M.pagina, '.gf-testa-fattura');
@@ -255,7 +257,7 @@ module.exports = {
       // ---------------------------------------------------------------- 7 manca
       registro.titolo('7 «Per confermare manca: …»');
       const A = await dispositivo('Anna Galli');
-      await vai(A, '#/giro-fatture', '.gf-riga');
+      await vai(A, '#/giro-fatture', '.gf-fattura');
       const k106 = stato.coda[6].Chiave; // senza proposta
       await apriFattura(A.pagina, k106);
       const frase = () => testo(A.pagina, '#gf-manca');
@@ -307,12 +309,12 @@ module.exports = {
       await A.pagina.waitForSelector('.gf-errore-comando', { timeout: 12000 }).catch(() => {});
       const err = await A.pagina.$eval('.gf-errore-comando', x => ({ testo: x.innerText.replace(/\s+/g, ' ').replace(/ ×$/, '').trim(), y: x.getBoundingClientRect().y, dentro: Boolean(x.closest('.gf-scelte')) })).catch(() => null);
       const btn = await casella(A.pagina, '#gf-salva');
-      registro.controlla('«Non salvata. Commessa non presente nell\'elenco: avvisa Francesco Lando.» e basta, senza il nome della fattura',
-        // Il banco sostituisce i nomi veri nei file serviti: «Francesco Lando» arriva come «Persona di prova».
-        err && /^Non salvata\. Commessa non presente nell'elenco: avvisa (Francesco Lando|Persona di prova)\.$/.test(err.testo), err && err.testo);
+      registro.controlla('«Non salvata. Commessa non presente nell\'elenco: avvisa Francesco.» e basta, senza il nome della fattura',
+        // Il banco sostituisce i nomi veri nei file serviti: «Francesco» arriva come «Carlo».
+        err && /^Non salvata\. Commessa non presente nell'elenco: avvisa (Francesco|Carlo)\.$/.test(err.testo), err && err.testo);
       registro.controlla('sta dentro la barra, sotto «Salva»', err && err.dentro && btn && err.y > btn.b - 1, `${err && Math.round(err.y)} contro ${btn && Math.round(btn.b)}`);
       registro.controlla('non in testa alla pagina', !/Non salvata/.test(await testo(A.pagina, '.gf-sopra')));
-      registro.controlla('«avvisa Francesco Lando» è la frase di tutta l\'app (servizio.js)', /Non salvata\. Commessa non presente nell\\'elenco: avvisa Francesco Lando\./.test(fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'servizio.js'), 'utf8')));
+      registro.controlla('«avvisa Francesco» è la frase di tutta l\'app (servizio.js)', /Non salvata\. Commessa non presente nell\\'elenco: avvisa Francesco\.'/.test(fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'servizio.js'), 'utf8')));
       // cambio di fattura: l'errore sparisce e non torna
       const altra = stato.coda[8].Chiave;
       await apriFattura(A.pagina, altra);
@@ -394,8 +396,9 @@ module.exports = {
         }
         await rotta.fulfill({ response: risposta, json: j });
       });
-      await vai(R, '#/giro-fatture', '.gf-riga');
+      await vai(R, '#/giro-fatture', '.gf-fattura');
       await attesa(600);
+      await aiuto.riapriElenco(R.pagina);
       const pill = await R.pagina.$eval('.gf-rif', x => ({ t: x.textContent.trim(), bordo: getComputedStyle(x).borderTopWidth, col: getComputedStyle(x).borderTopColor })).catch(() => null);
       registro.controlla('la riga porta la pillola «Non registrata» col bordo di 2 px', pill && pill.t === 'Non registrata' && pill.bordo === '2px', JSON.stringify(pill));
       await R.pagina.click('.gf-rif').catch(() => {});

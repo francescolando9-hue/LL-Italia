@@ -92,6 +92,9 @@ export const TESTI_PASSI = {
   inviatoIl: (giorno, ora) => `Inviato il ${giorno} alle ${ora}`,
   inviatoSenzaData: 'Inviato, data non registrata',
 };
+// «n.» e il numero del SAL non si separano a fine riga (Designer, 29/12/2026). Prende l'HTML già reso innocuo e
+// lascia il testo com'è: chi lo legge, lo copia o lo confronta trova lo stesso spazio di prima.
+export const numeroUnito = html => String(html).replace(/\bn\. \d+/g, '<span class="sal-numero-unito">$&</span>');
 // «Tocca a» per intero, dove non c'è la colonna che lo dice (al telefono:
 // Designer, 11/12/2026 12:15, punto E): «Tocca a te», «Tocca alle Fatture».
 export function toccaInParole(chi) {

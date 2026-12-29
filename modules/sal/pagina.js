@@ -36,7 +36,7 @@ import { nostroSal } from './nostro.js';
 import { bozzaFerma, STATI_BOZZA } from './motivobozza.js';
 import { riepilogoPagamenti } from './riepilogo.js';
 import {
-  PASSI, TESTI_PASSI, passoDi, emessoDi, euroPasso, elencoNumeri, quandoBozza,
+  PASSI, TESTI_PASSI, passoDi, emessoDi, euroPasso, elencoNumeri, quandoBozza, numeroUnito,
 } from './passi.js';
 import {
   STATI_LAVORABILI, esitoVisto, verdeDaValidare, meseDoppio, rigaDecisa,
@@ -463,7 +463,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const x = q.x;
     const percorso = (x && x.pdf) || '';
     return `<section class="sal-scheda" id="sal-bozza-che-parte" aria-labelledby="sal-bozza-che-parte-titolo">
-      <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-bozza-che-parte-titolo">${e(TESTI_PAGINA.bozzaCheParte)}${x && ok(x.numero) ? ` <span class="sal-df-conta">· ${e(TESTI_PAGINA.bozzaCheParteSotto(x.numero))}</span>` : ''}</h2></div>
+      <div class="sal-df-testa"><h2 class="sal-blocco-titolo" id="sal-bozza-che-parte-titolo">${e(TESTI_PAGINA.bozzaCheParte)}${x && ok(x.numero) ? ` <span class="sal-df-conta">· ${numeroUnito(e(TESTI_PAGINA.bozzaCheParteSotto(x.numero)))}</span>` : ''}</h2></div>
       <div class="sal-pad">${percorso ? `${percorsoIntero(percorso)}${pc ? `<div class="gruppo-pulsanti sal-file" data-percorso="bozza-pdf">${bottoneCopia(percorso)}<span class="sal-sec sal-copia-esito" role="status"></span></div>` : ''}` : ''}
         <p class="sal-sec" id="sal-bozza-senza-anteprima">${e(!percorso ? TESTI_CENTRO.nonCreatoPasso3 : pc ? TESTI_PAGINA.bozzaSenzaAnteprima : TESTI_CENTRO.comeAprireTelefono)}</p>
         ${x ? '' : `<p class="sal-sec" id="sal-senza-emesso">${e(TESTI_PAGINA.senzaEmesso)}</p>`}</div></section>`;
@@ -571,7 +571,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
     el.querySelector('#sal-briciole').innerHTML = briciole(dove, q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA, fornitore(c));
-    el.querySelector('#sal-titolo').textContent = titolo;
+    el.querySelector('#sal-titolo').innerHTML = numeroUnito(e(titolo));
     // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
     const largo = conCorrezioni() && pc;
     // «Il nostro SAL» ha dieci colonne (Scala, Piano, Alloggio, Fase…): da PC sta
@@ -818,6 +818,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       bloccoInvio(invio, q.x, {
         passo4: true,
         motivo: q.c.motivoStato,
+        numeroConteggio: q.c.numero,
         apri: chiesto('manda') === '1',
         ridisegna: () => { a.invalidaConta(); carica(); },
         copia: { html: q.x.pdf ? `<div class="gruppo-pulsanti sal-file" data-percorso="pdf-invio">${bottoneCopia(q.x.pdf)}<span class="sal-sec sal-copia-esito" role="status"></span></div>` : '', collega: collegaCopia },

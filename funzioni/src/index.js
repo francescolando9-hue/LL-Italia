@@ -18,6 +18,8 @@
 import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
 import { creaArchivioSharePoint, tokenSharePoint } from './sharepoint.js';
+import { creaArchivioSegnalazioni, posizioneDa, IMPOSTAZIONE_SEGNALAZIONI } from './archivio-segnalazioni.js';
+import { creaDatabaseSegnalazioni } from './segnalazioni-database.js';
 import { creaNotifiche } from './notifiche.js';
 import {
   creaIscrizioniTabelle, creaTelefoniTabelle, creaTabella, TABELLA_TELEFONI,
@@ -34,6 +36,7 @@ import { creaAccesso } from './accesso.js';
 import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
+import { conArchivioCarichi, creaDatabaseCarichi, IMPOSTAZIONE_CARICHI } from './carichi-database.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
 import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
@@ -87,6 +90,22 @@ const archivioVero = () => {
   if (!archivio) archivio = creaArchivioSharePoint();
   return archivio;
 };
+
+// Le segnalazioni: lista, fermo, fermo-database o database (SEGNALAZIONI_ARCHIVIO, src/archivio-segnalazioni.js).
+// L'archivio qui sopra resta quello di SharePoint, che serve anche al Magazzino.
+function archivioDelleSegnalazioni(registra) {
+  return creaArchivioSegnalazioni({
+    posizione: posizioneDa(process.env[IMPOSTAZIONE_SEGNALAZIONI], registra),
+    lista: archivioVero,
+    registra,
+    // `task` non c'è ancora: finché manca, `database` tiene ferme le scritture.
+    // 30 secondi e non 15: una foto intera viaggia dentro la richiesta.
+    database: () => creaDatabaseSegnalazioni({
+      interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB, scadenzaMs: 30000 }),
+      registra,
+    }),
+  });
+}
 
 // Le notifiche (dalla 0.48.0, specifica §3): iscrizioni nella memoria tabelle
 // dell'account che la Function App ha già (`AzureWebJobsStorage`), chiavi
@@ -150,7 +169,7 @@ app.http('segnalazioni', {
     const dati = await corpoJson(richiesta);
     // La causa vera (per esempio «SharePoint GET 403») va nel log, non nella risposta.
     const registra = (passo, e) => contesto.error(`segnalazioni ${passo}: ${e && e.message}`);
-    const esito = await riceviPasso(dati, archivioVero(), {
+    const esito = await riceviPasso(dati, archivioDelleSegnalazioni(registra), {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),
@@ -309,8 +328,10 @@ app.http('stato-fatture', {
 // Stesso indirizzo delle altre con `magazzino` al posto di `segnalazioni-elenco`,
 // stessa chiave (`?code=`) e stesso codice. Sola lettura di Ordini, OrdiniRighe,
 // BolleInArrivo e Carichi sul sito Cantieri LL, con l'identità gestita (src/
-// liste-magazzino.js). Nessuna impostazione nuova: i nomi delle liste sono
-// quelli veri, scritti nel codice.
+// liste-magazzino.js). I nomi delle liste sono quelli veri, scritti nel codice.
+// Impostazione facoltativa MAGAZZINO_CARICHI: `database` legge i carichi da
+// magazzino.Carichi (src/carichi-database.js, ruolo magazzino_app); assente o `lista`
+// = la lista, come prima; un altro valore è un errore nella vista.
 let magazzinoFunzione = null;
 function magazzinoVero() {
   if (!magazzinoFunzione) {
@@ -336,7 +357,12 @@ function magazzinoVero() {
       // La foto della bolla (dalla 0.66.7): il lettore dei file che c'è già.
       scarica: fileRef => archivioVero().scaricaFile(fileRef),
     });
-    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI });
+    const conCarichi = conArchivioCarichi({
+      archivio: process.env[IMPOSTAZIONE_CARICHI],
+      liste,
+      database: () => creaDatabaseCarichi({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }),
+    });
+    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste: conCarichi, token: process.env.TOKEN_SEGNALAZIONI });
   }
   return magazzinoFunzione;
 }
@@ -697,7 +723,7 @@ app.http('segnalazioni-elenco', {
   handler: async (richiesta, contesto) => {
     const dati = await corpoJson(richiesta);
     const registra = (passo, e) => contesto.error(`segnalazioni-elenco ${passo}: ${e && e.message}`);
-    const esito = await leggi(dati, archivioVero(), {
+    const esito = await leggi(dati, archivioDelleSegnalazioni(registra), {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),

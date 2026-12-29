@@ -1144,7 +1144,9 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .riga-vai:disabled::after { content: none; }
 .oggi-righe > .tenue { margin: 0 16px 12px; }
 /* Una riga per invio (B5): miniatura 40, cantiere 17/600 troncato, sotto ora e
-   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola
+   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola,
+   sotto il nome e allineato al nome in ogni stato (Designer, 29/12/2026; prima
+   stava a destra e a 360 stringeva il cantiere)
    (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
    che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
 .scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
@@ -1153,7 +1155,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 /* I pezzi della riga (fase, ora, nome) vanno a capo fra loro, non dentro: «Paolo Sanzarello» resta intero (collaudo mobile, 09/12). */
 .scheda-oggi .coda-pezzo { white-space: nowrap; }
 .scheda-oggi .badge {
-  min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  display: block; min-height: 0; margin-top: 2px; padding: 0; border: 0; border-radius: 0; background: none;
   font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); white-space: nowrap;
 }
 .scheda-oggi .badge::before { display: inline-block; width: 16px; margin-right: 4px; font-weight: 600; text-align: center; }
@@ -1162,6 +1164,16 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .scheda-oggi .badge-errore { color: var(--app-distruttivo); font-weight: 600; }
 .scheda-oggi .badge-errore::before { content: '!'; }
 .scheda-oggi .bolle-azioni .btn, .scheda-oggi .foto-azioni .btn { min-height: 56px; }
+/* Il nome del cantiere ha tutta la larghezza della riga, così sta intero su due righe anche a 360; «Correggi» e
+   «Riprova» stanno sotto il nome, a destra di stato e ora. Da PC c'è posto: il pulsante resta a fianco di tutto. */
+.scheda-oggi .bolle-dettagli, .scheda-oggi .foto-dettagli { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.scheda-oggi .bolle-dettagli > .riga, .scheda-oggi .foto-dettagli > .riga { display: contents; }
+.scheda-oggi .bolle-dettagli > *, .scheda-oggi .foto-dettagli > *,
+.scheda-oggi .bolle-dettagli > .riga > *, .scheda-oggi .foto-dettagli > .riga > * { grid-column: 1; min-width: 0; }
+.scheda-oggi .bolle-dettagli > .riga > .coda-cantiere, .scheda-oggi .foto-dettagli > .riga > .coda-cantiere { grid-column: 1 / -1; }
+.scheda-oggi .bolle-dettagli > .bolle-azioni, .scheda-oggi .foto-dettagli > .foto-azioni {
+  grid-column: 2; grid-row: 2 / span 12; align-self: start; margin: 4px 0 0 12px;
+}
 /* Il motivo dell'errore si legge intero, nei due moduli (collaudo da telefono,
    09/12: in Bolle era troncato, in Foto senza stile). */
 #sezione-coda.scheda-oggi .errore-msg {
@@ -1174,6 +1186,8 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
   max-width: 120px; white-space: normal; text-align: center; line-height: 1.2;
 }
 @media (min-width: 1024px) {
+  .scheda-oggi .bolle-dettagli > .riga > .coda-cantiere, .scheda-oggi .foto-dettagli > .riga > .coda-cantiere { grid-column: 1; }
+  .scheda-oggi .bolle-dettagli > .bolle-azioni, .scheda-oggi .foto-dettagli > .foto-azioni { grid-row: 1 / span 12; margin-top: 0; }
   .oggi-righe { margin: 8px -20px 0; }
   .riga-vai { padding: 0 20px; }
   .oggi-righe > .tenue { margin: 0 20px 12px; }
@@ -1279,3 +1293,34 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    11:53; come .rie-tutte in Home). Classe comune: la usano SAL e Decisioni. */
 a.vedi-tutti { color: var(--blu); font-weight: 600; text-decoration: none; }
 a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
+
+/* Altezza di ciò che si preme in Giro fatture, SAL, Decisioni e Magazzino (Francesco, 28/12/2026):
+   «Con il mouse bastano 32; al telefono e sui PC con schermo a tocco restano 56». `any-pointer:
+   coarse` prende anche il PC con mouse e schermo a tocco. Sono minimi: ciò che è più alto resta
+   com'è. La regola è solo qui; la conta il collaudo 146.
+   Col mouse restavano sotto solo le scelte con la casella: `:where()` non ha peso, così dove un
+   modulo chiede di più vince il modulo. */
+:where(.gf-vista, .sal-vista, .sal-vista-pagina, .dec-vista, .mg-vista) :where(label:has(> input:is([type="radio"], [type="checkbox"]))) { min-height: 32px; }
+@media (any-pointer: coarse) {
+  :is(.gf-vista, .sal-vista, .sal-vista-pagina, .dec-vista, .mg-vista) :is(.btn, button, select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea, summary, a[href], label:has(> input:is([type="radio"], [type="checkbox"]))) { min-height: var(--tocco); }
+  /* Il menu dentro un riquadro copre il filo del riquadro: si preme su 56 e il riquadro non cresce. */
+  :is(.sal-vista, .sal-vista-pagina, .mg-vista) :is(.sal-filtro, .mg-filtro) > select { margin-block: -2px; }
+}
+
+/* --- Il foglio della fattura (core/foglio.js; Designer, 28/12/2026, punti 2-4): bianco nei due temi, è un documento;
+   raggio delle colonne, senza cornice né ombra, largo al massimo 900 e poi centrato. --- */
+.foglio {
+  display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; max-width: 900px; min-width: 0; min-height: 0;
+  margin: 0 auto; border-radius: 14px; overflow: hidden; background: var(--app-bianco);
+}
+.foglio-comandi {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 8px;
+  background: var(--app-scheda); border-bottom: 1px solid var(--app-divisorio);
+}
+.foglio-conta { margin: 0 auto 0 4px; font-size: 14px; color: var(--app-testo-2); font-variant-numeric: tabular-nums; }
+.foglio-comandi .btn { width: auto; height: 32px; min-height: 32px; padding: 0 12px; font-size: 14px; text-decoration: none; }
+@media (pointer: coarse) { .foglio-comandi .btn { height: 56px; min-height: 56px; } }
+.foglio-carta { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--app-bianco); }
+.foglio-pagina + .foglio-pagina { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--app-divisorio); }
+.foglio-pagina > * { display: block; width: 100%; height: auto; }
+.foglio-frase { margin: 0; padding: 16px; color: var(--app-marchio); font-size: 15px; }
