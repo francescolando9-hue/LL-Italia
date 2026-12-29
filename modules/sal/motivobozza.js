@@ -87,6 +87,16 @@ export function leggiDaGuardare(motivoStato) {
 }
 export const haDaGuardare = l => l.correzioni || l.voci.length > 0 || Boolean(l.altro);
 
+// La voce che aggiunge l'app (29/12/2026): il conteggio agganciato e il SAL emesso hanno due numeri, e sono diversi.
+// Se ne manca uno non si dice niente. Va in testa, così è fra le tre a vista; se il giro l'ha già scritta con queste
+// stesse parole non si ripete (con parole diverse l'app non la riconosce).
+export function conNumeroDiverso(letto, delConteggio, delPdf) {
+  if (!Number.isFinite(delConteggio) || !Number.isFinite(delPdf) || delConteggio === delPdf) return letto;
+  const voce = `il conteggio dice SAL n. ${delConteggio}, il PDF dice SAL n. ${delPdf}`;
+  if (letto.voci.some(v => v.toLowerCase() === voce.toLowerCase())) return letto;
+  return { ...letto, voci: [voce, ...letto.voci] };
+}
+
 // Quante sono le cose da guardare: «e altre N voci: le ha l'ufficio» (il giro, quando le voci non ci stanno tutte) vale
 // N, ogni altra voce vale 1 (Designer, 28/12/2026). Il giro non scrive mai «e altre 1 voci».
 const ALTRE_VOCI = /^e altre ([0-9]+) voci: le ha l'ufficio$/;
