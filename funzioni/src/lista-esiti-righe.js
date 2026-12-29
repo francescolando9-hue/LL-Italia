@@ -44,8 +44,17 @@ export const ATTESA_MASSIMA_MS = 10 * 1000;
 const ATTESA_SENZA_INDICAZIONE_MS = 2 * 1000;
 const troppe = e => Boolean(e) && (e.stato === 429 || (e.stato === 503 && e.riprovaDopo !== undefined && e.riprovaDopo !== null));
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
-// La voce di un SAL: `Chiave|S<certificato>|<riga>`, con `#n` se la riga si ripete.
-const VOCE_SAL = /\|S([^|]{1,40})\|([^|#]{1,20})(?:#([0-9]{1,4}))?$/;
+// La voce di un SAL: `Chiave|S<certificato>|<riga>`, con `#n` se la riga si ripete. Le barre stanno
+// anche nella chiave e nel certificato: l'inizio lo dà il campo `Chiave`, la riga l'ultima barra.
+const RIGA_SAL = /^([^|#]{1,20})(?:#([0-9]{1,4}))?$/;
+function voceDelSal(chiaveRiga, chiave) {
+  const inizio = `${String(chiave ?? '').trimStart()}|S`;
+  if (inizio === '|S' || !chiaveRiga.startsWith(inizio)) return null;
+  const resto = chiaveRiga.slice(inizio.length);
+  const barra = resto.lastIndexOf('|');
+  const m = barra > 0 ? RIGA_SAL.exec(resto.slice(barra + 1)) : null;
+  return m ? { certificato: resto.slice(0, barra), riga: m[1], ripetuta: m[2] ? Number(m[2]) : null } : null;
+}
 
 const odata = v => `'${String(v).replace(/'/g, "''")}'`;
 const numero = v => {
@@ -86,13 +95,12 @@ export function causaErroreRighe(e) {
 // Una riga com'è usata dall'app. Un colore che non è dei tre resta vuoto.
 export function vistaRiga(r, sito) {
   const chiaveRiga = testo(r.ChiaveRiga, 400);
-  const sal = VOCE_SAL.exec(chiaveRiga);
   const linea = numero(r.NumeroLinea);
   return {
     id: Number(r.ID) || 0,
     chiaveRiga,
     numeroLinea: linea,
-    voceSal: linea === null && sal ? { certificato: sal[1], riga: sal[2], ripetuta: sal[3] ? Number(sal[3]) : null } : null,
+    voceSal: linea === null ? voceDelSal(chiaveRiga, r.Chiave) : null,
     descrizione: testo(r.Descrizione, 1000),
     quantita: numero(r.Quantita),
     unitaMisura: testo(r.UnitaMisura, 20),
