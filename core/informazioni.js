@@ -85,7 +85,7 @@ export async function vistaInformazioni(el, moduli = []) {
         <h2>${titolo}</h2>
         <dl class="info-elenco">
           <dt>Da inviare (non ancora confermate)</dt><dd>${stato.bozze}</dd>
-          <dt>In coda</dt><dd>${stato.inAttesa}</dd>
+          <dt>Si invia appena c’è rete</dt><dd>${stato.inAttesa}</dd>
           <dt>Bloccate</dt>${errore}
           <dt>Oggi</dt>${dd(stato.oggiTesto
             // Un modulo che non scatta foto (Segnalazioni, dalla 0.43.0) dice

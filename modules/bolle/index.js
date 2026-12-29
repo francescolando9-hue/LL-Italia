@@ -96,7 +96,7 @@ export default {
 };
 
 const ETICHETTE_STATO = {
-  in_coda: { testo: 'In coda', classe: 'badge-coda' },
+  in_coda: { testo: 'Si invia appena c’è rete', classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
   inviata: { testo: 'Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },

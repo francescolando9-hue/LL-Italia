@@ -754,11 +754,11 @@ const DEL_PASSO = {
 
 function badgeStato(p, ids = [p.id]) {
   // Un to do che aspetta il suo passo non è un guasto (come le foto, sotto).
-  if (p.stato === 'errore' && p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO) return '<span class="badge badge-coda">In coda</span>';
+  if (p.stato === 'errore' && p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO) return '<span class="badge badge-coda">Si invia appena c’è rete</span>';
   return p.stato === 'errore'
     ? `<span class="badge badge-errore">Errore</span> <span class="segn-errore">${scappaHtml(p.ultimoErrore)}</span>
        ${p.ultimoErrore === invio.FRASE_NON_ACCETTATA ? '' : `<button class="btn btn-piccolo btn-secondario" type="button" data-riprova="${ids.join(',')}">Riprova</button>`}`
-    : p.stato === 'invio' ? '<span class="badge badge-invio">Invio in corso</span>' : '<span class="badge badge-coda">In coda</span>';
+    : p.stato === 'invio' ? '<span class="badge badge-invio">Invio in corso</span>' : '<span class="badge badge-coda">Si invia appena c’è rete</span>';
 }
 
 // Il to do in coda, detto nella riga del suo passo (dalla 0.66.7, proposta 2A
@@ -837,7 +837,7 @@ export function righeCoda(elementi) {
       const gruppo = elementi.filter(x => ids.includes(x.id));
       const badge = !inAttesa(p) ? badgeStato(p, ids)
         : gruppo.some(x => x.stato === 'invio') ? '<span class="badge badge-invio">Invio in corso</span>'
-          : '<span class="badge badge-coda">In coda</span>';
+          : '<span class="badge badge-coda">Si invia appena c’è rete</span>';
       return `
     <li class="segn-passo segn-foto-coda" data-id="${p.id}" data-passo="${scappaHtml(p.idPasso || '')}">
       <span class="segn-dove">${dicituraFoto(p)}</span>

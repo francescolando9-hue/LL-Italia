@@ -49,7 +49,7 @@ import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
 // senza colore — chi collaudava non aveva conferma visiva che la foto fosse
 // arrivata, mentre l'errore si vedeva perché la sua classe c'era.
 const ETICHETTE_STATO = {
-  in_coda: { testo: 'In coda', classe: 'badge-coda' },
+  in_coda: { testo: 'Si invia appena c’è rete', classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
   inviata: { testo: '✓ Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },
