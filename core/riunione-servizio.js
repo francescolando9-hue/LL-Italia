@@ -74,7 +74,7 @@ export const FRASI_RIUNIONE = {
   errore_identita: 'Il servizio della riunione è fermo: avvisa Francesco.',
   errore_avvio: 'Il servizio della riunione è fermo: avvisa Francesco.',
   // La foto intera.
-  foto_non_segnata: 'Questa foto non è più fra quelle della riunione.',
+  foto_non_segnata: 'Non è più fra le foto della riunione.',
   foto_non_arrivata: 'La foto non è ancora arrivata.',
 };
 

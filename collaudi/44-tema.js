@@ -60,7 +60,8 @@ const TAVOLOZZA = {
   'app-distruttivo': ['#B1020E', '#FF8A91'],
 };
 // Uguali nei due temi: non si ridefiniscono nel blocco scuro.
-const FISSI = ['app-marchio', 'app-filetto-verde', 'app-filetto-rosso', 'app-bianco', 'app-su-foto-attesa'];
+const FISSI = ['app-marchio', 'app-filetto-verde', 'app-filetto-rosso', 'app-bianco', 'app-su-foto-attesa',
+  'app-su-nero-testo', 'app-su-nero-testo-2', 'app-su-nero-fondo', 'app-su-nero-bordo', 'app-su-nero-azione', 'app-su-nero-ok', 'app-su-nero-errore'];
 
 // Coppie testo/fondo del capitolo, con il minimo richiesto. Il rapporto atteso
 // dalla tabella (dove c'è) si controlla a parte, con una tolleranza di 0,05.
@@ -100,7 +101,7 @@ const arrotonda = n => Math.round(n * 100) / 100;
 // --- Fogli di stile -------------------------------------------------------------
 const RADICE = path.join(__dirname, '..');
 const FOGLI = ['core/ui.css', 'core/foto-vista.css', 'modules/bolle/bolle.css', 'modules/foto/foto.css',
-  'modules/segnalazioni/segnalazioni.css', 'modules/stato-fatture/stato-fatture.css'];
+  'modules/segnalazioni/segnalazioni.css', 'modules/stato-fatture/stato-fatture.css', 'modules/riunione/riunione.css'];
 const leggiFoglio = f => fs.readFileSync(path.join(RADICE, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 // Blocchi `:root { … }` e `:root[data-tema="scuro"] { … }` di ui.css, come mappe.

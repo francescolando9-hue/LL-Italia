@@ -75,7 +75,7 @@ function pezziFoto(f, { viste = false, intera = false } = {}) {
   return [
     etichettaFaseOLotto(fase) || fase, postoFoto(f.foto, commessa || f.commessa),
     // L'ufficio l'ha spostata di cantiere dopo il segno: si dice dov'è.
-    commessa ? `ora in ${commessa}` : '',
+    commessa ? `spostata in ${commessa}` : '',
     operatore,
     viste ? (intera ? `vista da ${f.vistaDa} ${giornoEOra(f.vistaIl, { conIl: true })}` : `vista alle ${oraDi(f.vistaIl)}`) : giornoEOra(scattata(f.foto)),
   ];

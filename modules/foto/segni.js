@@ -161,7 +161,7 @@ const RIFIUTI = {
   gia_vista: 'Già vista in riunione: non si cambia più.',
   cantiere_sconosciuto: 'Il cantiere non è nell’elenco: avvisa Francesco.',
 };
-export const fraseRifiuto = caso => (caso ? RIFIUTI[caso] || 'Il segno non è stato accettato: avvisa Francesco.' : '');
+export const fraseRifiuto = caso => (caso ? RIFIUTI[caso] || 'Il servizio non ha accettato la modifica: avvisa Francesco.' : '');
 
 export const SEGNO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5h9v13L8 11l-4.5 3.5z"/></svg>';
 const PARTE_DA_SOLO = 'Parte da solo quando c’è rete.';

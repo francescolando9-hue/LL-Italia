@@ -36,6 +36,14 @@
   --app-bianco: #ffffff;
   /* Etichette sopra le foto («poco leggibile»): la foto non cambia col tema. */
   --app-su-foto-attesa: #7a4900;
+  /* La fascia nera sotto la foto intera, nera nei due temi («Per la riunione», Designer 29/12/2026). */
+  --app-su-nero-testo: #e8ecf5;
+  --app-su-nero-testo-2: #c9d1e0;
+  --app-su-nero-fondo: #162138;
+  --app-su-nero-bordo: #8e9bb5;
+  --app-su-nero-azione: #9db2f2;
+  --app-su-nero-ok: #34c771;
+  --app-su-nero-errore: #ffc98a;
   color-scheme: light;
 
   /* Nomi di prima: restano per non toccare ogni regola, ma non hanno più un

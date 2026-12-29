@@ -87,8 +87,14 @@ module.exports = {
     registro.controlla('due idRichiesta diversi', new Set(s1.map(c => c.parametri.idRichiesta)).size === 2);
     const dopo = await p.evaluate(() => ({ accesa: document.querySelector('#riu-si').checked, riga: document.querySelector('#riu-riga').value }));
     registro.controlla('dopo l\'invio la casella è spenta e il campo vuoto', !dopo.accesa && dopo.riga === '', JSON.stringify(dopo));
-    await attendi(() => [...document.querySelectorAll('.riu-oggi')].filter(e => /Cambia o togli/.test(e.innerText)).length === 2, 'due righe segnate');
-    const oggi = await p.$$eval('.riu-oggi', x => x.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    await attendi(() => [...document.querySelectorAll('.riu-oggi')].filter(e => /Cambia o togli/.test(e.textContent) && e.offsetHeight > 0).length === 2, 'due righe segnate, a video');
+    // I testi uno per uno: `innerText` di una riga non ancora disegnata li attacca senza spazi.
+    const oggi = await p.$$eval('.riu-oggi', x => x.map(e => {
+      const nodi = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      const testi = [];
+      while (nodi.nextNode()) testi.push(nodi.currentNode.data);
+      return testi.join(' ').replace(/\s+/g, ' ').trim();
+    }));
     registro.controlla('in «Oggi» 2 righe: segno, frase e «Cambia o togli»', oggi.length === 2 && oggi.every(x => x === 'Per la riunione Diametro diverso dal progetto? Cambia o togli'), oggi.join(' | '));
     const stati = await p.$$eval('#lista-coda .badge', x => x.map(e => `${e.textContent}|${getComputedStyle(e, '::before').content}`));
     registro.controlla('lo stato è «Inviata» con una spunta sola', stati.length === 2 && stati.every(x => x === 'Inviata|"✓"'), stati.join(' · '));
@@ -228,7 +234,7 @@ module.exports = {
     registro.controlla('409 gia_vista: resta la frase di prima, si dice, e nessun pulsante', (await testoQuesta()) === 'Per la riunione Manca lo spazio Già vista in riunione: non si cambia più.' && (await p.$$(`${suQuesta} button`)).length === 0, await testoQuesta());
     for (const [caso, stato, frase] of [
       ['cantiere_sconosciuto', 409, 'Il cantiere non è nell’elenco: avvisa Francesco.'],
-      ['payload_incompleto', 400, 'Il segno non è stato accettato: avvisa Francesco.'],
+      ['payload_incompleto', 400, 'Il servizio non ha accettato la modifica: avvisa Francesco.'],
     ]) {
       banco.guasto = d => (d.azione === 'segna' ? { stato, corpo: { esito: caso } } : null);
       await apriCampo();
