@@ -330,7 +330,7 @@ test('PowerShell delle aree: token col certificato finto, parametri, -Archivio o
 });
 
 test('dati-sql: parametri col tipo, tipo fuori elenco fermato prima, righe toccate dal client', async () => {
-  assert.deepEqual(TIPI_AMMESSI, ['NVarChar', 'Int', 'TinyInt', 'Bit', 'Date', 'DateTime2']);
+  assert.deepEqual(TIPI_AMMESSI, ['NVarChar', 'Int', 'TinyInt', 'Bit', 'Date', 'DateTime2', 'VarBinary']);
   const visto = { collegato: false };
   class Connection {
     constructor() { this.eventi = {}; }
@@ -351,6 +351,6 @@ test('dati-sql: parametri col tipo, tipo fuori elenco fermato prima, righe tocca
   assert.equal(r.righeToccate, 1);
   assert.deepEqual(visto.richiesta.parametri, { ID: ['int', 7], A: ['nvarchar', 'testo'], Q: ['datetime2', quando], N: ['nvarchar', null] });
   visto.collegato = false;
-  await assert.rejects(interroga('SELECT 1', { X: { tipo: 'VarBinary', valore: 1 } }), /tipo di parametro non ammesso/);
+  await assert.rejects(interroga('SELECT 1', { X: { tipo: 'Xml', valore: 1 } }), /tipo di parametro non ammesso/);
   assert.equal(visto.collegato, false, 'un tipo fuori elenco non apre nemmeno la connessione');
 });

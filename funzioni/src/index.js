@@ -18,6 +18,8 @@
 import { app } from '@azure/functions';
 import { riceviPasso, leggi } from './regole.js';
 import { creaArchivioSharePoint, tokenSharePoint } from './sharepoint.js';
+import { creaArchivioSegnalazioni, posizioneDa, IMPOSTAZIONE_SEGNALAZIONI } from './archivio-segnalazioni.js';
+import { creaDatabaseSegnalazioni } from './segnalazioni-database.js';
 import { creaNotifiche } from './notifiche.js';
 import {
   creaIscrizioniTabelle, creaTelefoniTabelle, creaTabella, TABELLA_TELEFONI,
@@ -88,6 +90,22 @@ const archivioVero = () => {
   return archivio;
 };
 
+// Le segnalazioni: lista, fermo, fermo-database o database (SEGNALAZIONI_ARCHIVIO, src/archivio-segnalazioni.js).
+// L'archivio qui sopra resta quello di SharePoint, che serve anche al Magazzino.
+function archivioDelleSegnalazioni(registra) {
+  return creaArchivioSegnalazioni({
+    posizione: posizioneDa(process.env[IMPOSTAZIONE_SEGNALAZIONI], registra),
+    lista: archivioVero,
+    registra,
+    // `task` non c'è ancora: finché manca, `database` tiene ferme le scritture.
+    // 30 secondi e non 15: una foto intera viaggia dentro la richiesta.
+    database: () => creaDatabaseSegnalazioni({
+      interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB, scadenzaMs: 30000 }),
+      registra,
+    }),
+  });
+}
+
 // Le notifiche (dalla 0.48.0, specifica §3): iscrizioni nella memoria tabelle
 // dell'account che la Function App ha già (`AzureWebJobsStorage`), chiavi
 // VAPID nelle impostazioni (VAPID_PUBBLICA, VAPID_PRIVATA, VAPID_SOGGETTO), che
@@ -150,7 +168,7 @@ app.http('segnalazioni', {
     const dati = await corpoJson(richiesta);
     // La causa vera (per esempio «SharePoint GET 403») va nel log, non nella risposta.
     const registra = (passo, e) => contesto.error(`segnalazioni ${passo}: ${e && e.message}`);
-    const esito = await riceviPasso(dati, archivioVero(), {
+    const esito = await riceviPasso(dati, archivioDelleSegnalazioni(registra), {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),
@@ -692,7 +710,7 @@ app.http('segnalazioni-elenco', {
   handler: async (richiesta, contesto) => {
     const dati = await corpoJson(richiesta);
     const registra = (passo, e) => contesto.error(`segnalazioni-elenco ${passo}: ${e && e.message}`);
-    const esito = await leggi(dati, archivioVero(), {
+    const esito = await leggi(dati, archivioDelleSegnalazioni(registra), {
       token: process.env.TOKEN_SEGNALAZIONI,
       registra,
       notifiche: notificheVere(registra),

@@ -40,7 +40,8 @@ const TIPI = { schema: 'NVarChar', tabella: 'NVarChar' };
 // Dalla 0.68.0 (Decisioni): un parametro può dichiarare il suo tipo, { tipo, valore },
 // solo fra questi. Un parametro scritto come valore semplice resta testo (NVarChar),
 // com'era per i giri. Un tipo fuori elenco è un errore di chi chiama, prima di collegarsi.
-export const TIPI_AMMESSI = ['NVarChar', 'Int', 'TinyInt', 'Bit', 'Date', 'DateTime2'];
+// `VarBinary` (un Buffer) è delle foto delle segnalazioni (src/segnalazioni-database.js).
+export const TIPI_AMMESSI = ['NVarChar', 'Int', 'TinyInt', 'Bit', 'Date', 'DateTime2', 'VarBinary'];
 const tipizzato = v => Boolean(v) && typeof v === 'object' && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, 'tipo');
 
 // Restituisce `interroga(testo, parametri) -> { righe, righeToccate }` sul server e

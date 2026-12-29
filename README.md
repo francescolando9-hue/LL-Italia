@@ -587,6 +587,25 @@ Le funzioni passano a un'app nuova sul piano Flex Consumption (Linux, Node 24). 
 - **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 12 funzioni registrate (dalla 0.71.0).
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/` e `node collaudi/esegui.js 111`. Dal telefono, dopo il passaggio: le pagine che leggono dal server (Segnalazioni, giri, decisioni) rispondono come prima, e in Impostazioni → Segnalazioni → «Dati tecnici» gli indirizzi hanno l'host nuovo.
 
+## Segnalazioni sul database (interruttore spento)
+
+Le segnalazioni passano dalle due liste di SharePoint al database del gruppo. **Nessuna schermata cambia** e le app già installate non si aggiornano: le risposte hanno la forma e i campi di prima. Finché l'interruttore non si accende, tutto resta sulla lista.
+
+- **Interruttore** sulla Function App: `SEGNALAZIONI_ARCHIVIO`, letto a ogni richiesta (`funzioni/src/archivio-segnalazioni.js`).
+  - `lista`, vuoto o assente: la lista, come prima.
+  - `fermo`: si legge dalla lista, non si scrive. Passi, foto, to do e scadenze ricevono 503 `archivio_fermo`: è una risposta che i telefoni ritentano, il passo resta in coda e niente finisce fra i «Non registrati». Serve prima della copia.
+  - `fermo-database`: scritture ferme allo stesso modo, letture dal database. Serve dopo la copia e per tornare indietro, quando la lista è vecchia e mostrerebbe di nuovo aperte le segnalazioni chiuse.
+  - `database`: si legge e si scrive nel database. **Senza i task collegati non si accende:** vale `fermo-database`, e lo dice il registro.
+  - Un valore sbagliato non dice quale lettura è giusta: né scritture né letture (503). I telefoni tengono i passi in coda e l'ultimo elenco letto.
+- **Tabelle** dello schema `segnalazioni` (`funzioni/strumenti/SegnalazioniDatabase.sql`, solo ASCII, rieseguibile): `Segnalazioni`, `Interventi` (la storia: non si modifica e non si cancella, nemmeno da amministratore), `Foto` (la copia di lavoro, con l'impronta; l'originale resta sul server del gruppo), `Codifica` (nasce vuota), `CopiaIniziale` (il segno di copia confermata). Date in UTC; ai telefoni tornano le 14 cifre in ora italiana.
+- **Si scrive solo con le procedure:** un passo intero, foto comprese, entra insieme o per niente; il codice dell'invio è unico, quindi un passo mandato due volte, anche insieme, è una riga sola. Finché la copia iniziale non è confermata le procedure danno errore, mai «segnalazione sconosciuta» né una storia vuota: con le tabelle vuote o copiate a metà i telefoni butterebbero i passi in coda.
+- **Ruoli minimi:** `segnalazioni_app` (le procedure dell'app), `segnalazioni_foto` (il giro delle foto: legge le foto e segna la copia), `segnalazioni_task` (legge solo lo stato). Nessun permesso sulle tabelle, nessun DELETE. I membri li aggiunge un file a parte, fuori dal repository.
+- **Copia iniziale e ritorno indietro:** `funzioni/strumenti/SegnalazioniPassaggio.ps1`, sei passi (`EsportaLista`, `CopiaNelDatabase`, `ConfermaCopia`, `EsportaDatabase`, `RiportaNellaLista`, `RitiraConferma`); chi scrive ha la prova a secco e vuole `-Conferma` col posto dove si scrive.
+  - La copia è una transazione sola, confermata solo se la rilettura è uguale alla lista campo per campo e foto per foto. Si arresta, e elenca le righe, se una colonna non è conosciuta o se fase, attività o lavorazione non sono nella codifica.
+  - `ConfermaCopia` mette il segno solo se una **nuova** esportazione della lista, di meno di un'ora, è uguale al database. Una copia che riscrive lo toglie.
+  - Dopo un ritorno alla lista, per ripassare: `RitiraConferma`, poi `funzioni/strumenti/SegnalazioniMettiDaParte.sql`, che sposta le tabelle in uno schema col nome e la data (niente si cancella), poi `SegnalazioniDatabase.sql` e la copia da capo. I numeri già dati non si riusano.
+- **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; il telefono con `node collaudi/esegui.js 150`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs` e `funzioni/strumenti/CollaudoSegnalazioniPassaggio.ps1` (tutti e due hanno le rotture apposta, `--guasto=` e `-Guasto`). La lista finta ha le colonne che le funzioni scrivono davvero, ricavate facendo girare le regole (`funzioni/strumenti/colonne-scritte.mjs`).
+
 ## Decisioni sul database (dalla 0.68.0)
 
 Secondo passo dei dati dalle liste di SharePoint al database Azure SQL del gruppo: il primo dato che l'app **scrive** nel database (la risposta a una decisione). **Nessuna schermata cambia.** Il rilascio esce con l'interruttore spento: finché non lo si accende, l'app legge e scrive la lista `Decisioni` come prima.
