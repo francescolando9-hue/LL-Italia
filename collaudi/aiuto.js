@@ -16,7 +16,7 @@
 //    fotografie incoerenti. Si aspetta che il precache sia completo, non che
 //    la cache esista.
 // 4bis. Il foglio di stile di un modulo si aggiunge a pagina già disegnata
-//    (`assicuraStile()`): chi MISURA qualcosa — altezze, corpi, posizioni —
+//    (`assicuraStile()`): chi MISURA qualcosa (o legge `innerText`) — altezze, corpi, posizioni —
 //    deve aspettare che sia applicato, altrimenti misura la sola shell e
 //    legge numeri che a video non esistono mai. Si attende che
 //    `document.styleSheets` contenga un foglio di `modules/`.
