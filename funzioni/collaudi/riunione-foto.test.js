@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { creaRiunione, AZIONI_RIUNIONE, MASSIMO_ELENCO, RIGA_MASSIMA } from '../src/riunione.js';
 import { creaDatabaseRiunione, riunioneAccesaDa } from '../src/riunione-database.js';
 import { creaMemoria } from '../src/memoria.js';
@@ -82,7 +83,7 @@ const inRaccolta = (raccolta, idFoto, { giorniFa = 0, byte = CAMPIONE, ...campi 
   return r;
 };
 const segno = (campi = {}) => ({ idFoto: id(), commessa: 'AAA', riga: 'diametro diverso?', dataSegno: '2026-12-29T10:00:00+01:00', idRichiesta: id(), ...campi });
-const esito = r => `${r.stato} ${r.corpo.esito}`;
+const esito = r => `${r.stato} ${r.binario ? 'foto intera' : r.corpo.esito}`;
 const VALIDI = () => ({ segna: segno(), togli: { idFoto: id(), idRichiesta: id() }, vista: { idFoto: id() }, elenco: {}, storico: {}, foto: { idFoto: id(), formato: 'intera' } });
 
 // --- Interruttore ------------------------------------------------------------------
@@ -226,6 +227,7 @@ test('la raccolta non risponde: l\'elenco arriva lo stesso, e lo dice', async ()
   const a = ambiente({ righe: [riga(id()), riga(id())] });
   a.raccolta.stato.guasto = 'fotoCantierePerId';
   const r = await a.chiedi('sala', 'elenco');
+  assert.equal(esito(r), '200 ok');
   assert.deepEqual([r.stato, r.corpo.cantieri[0].foto.map(f => f.foto)], [200, [{ stato: 'non_letta' }, { stato: 'non_letta' }]]);
   assert.deepEqual(a.registro, ['raccolta: guasto simulato: fotoCantierePerId']);
   a.raccolta.stato.guasto = 'fotoCantierePerId';
@@ -281,6 +283,33 @@ test('da qui si leggono solo le foto segnate; video e foto troppo grandi come se
   for (const chi of ['sala', 'uno']) assert.equal(esito(await a.chiedi(chi, 'foto', { idFoto: no, formato: 'intera' })), '404 foto_non_segnata', chi);
   assert.equal((await a.chiedi('sala', 'foto', { idFoto: video, formato: 'miniatura' })).corpo.miniature[0].errore, 'video');
   assert.equal(esito(await a.chiedi('sala', 'foto', { idFoto: grande, formato: 'intera' })), '413 foto_troppo_grande');
+});
+
+test('index.js: senza l\'impostazione «spento» e nessuna uscita; con «database» la funzione parte', async () => {
+  const finte = new URL('../strumenti/funzioni-finte.mjs', import.meta.url).href;
+  registerHooks({ resolve: (s, contesto, prossimo) => (s === '@azure/functions' ? { url: finte, shortCircuit: true } : prossimo(s, contesto)) });
+  const registrate = globalThis.__funzioniRegistrate || (globalThis.__funzioniRegistrate = []);
+  await import('../src/index.js');
+  const { handler } = registrate.find(f => f.nome === 'riunione').opzioni;
+  const vecchia = globalThis.fetch;
+  const uscite = [];
+  globalThis.fetch = async i => { uscite.push(String(i)); throw new Error('nessuna rete nel collaudo'); };
+  for (const nome of ['AzureWebJobsStorage', 'SITO_URL', 'DATI_SQL_SERVER', 'DATI_SQL_DB', 'RIUNIONE_FOTO']) delete process.env[nome];
+  process.env.TOKEN_SEGNALAZIONI = TOKEN;
+  const note = [];
+  const chiama = async azione => { const r = await handler({ json: async () => ({ token: TOKEN, azione }) }, { log() {}, error: t => note.push(t) }); return `${r.status} ${r.jsonBody.esito}`; };
+  try {
+    assert.deepEqual([await chiama('elenco'), await chiama('segna'), note.length], ['200 spento', '503 spento', 0]);
+    process.env.RIUNIONE_FOTO = 'databse';
+    assert.deepEqual([await chiama('elenco'), note.length], ['200 spento', 1]);
+    process.env.RIUNIONE_FOTO = 'database';
+    assert.equal(await chiama('elenco'), '500 errore_avvio', 'qui non c\'è nessuna memoria: prova che non si ferma allo spento');
+    assert.deepEqual(uscite, []);
+  } finally {
+    globalThis.fetch = vecchia;
+    delete process.env.RIUNIONE_FOTO;
+    delete process.env.TOKEN_SEGNALAZIONI;
+  }
 });
 
 // --- Il file SQL e SharePoint ------------------------------------------------------------------
