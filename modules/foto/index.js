@@ -16,7 +16,7 @@ import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMancanti }
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
-import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
+import { elementiInRitardo, CONTROLLO_RITARDO_MS, paroleInCoda } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
 import { dataScattoDaFoto, spiegazioneMotivo } from '../../core/exif.js';
 import { fileInMemoria, eLetturaNegata, descriviLettura } from '../../core/byte.js';
@@ -49,7 +49,7 @@ import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
 // senza colore — chi collaudava non aveva conferma visiva che la foto fosse
 // arrivata, mentre l'errore si vedeva perché la sua classe c'era.
 const ETICHETTE_STATO = {
-  in_coda: { testo: 'Si invia appena c’è rete', classe: 'badge-coda' },
+  in_coda: { get testo() { return paroleInCoda(); }, classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
   inviata: { testo: '✓ Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },

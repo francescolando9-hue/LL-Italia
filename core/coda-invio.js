@@ -154,6 +154,11 @@ const RITARDO_MASSIMO_MS = 5 * 60 * 1000;
 // spostato e l'elemento parte subito.
 export const ATTESA_MASSIMA_MS = 10 * 1000;
 
+// Le parole di un elemento in coda. «Si invia appena c’è rete» (Designer, n. 73) vale solo senza rete: con la rete un
+// elemento sta in coda perché aspetta il suo turno, il suo passaggio o i secondi di «Annulla», e lì la frase sarebbe
+// falsa. Il segnale è lo stesso con cui il motore si ferma.
+export const paroleInCoda = () => (navigator.onLine === false ? 'Si invia appena c’è rete' : 'In coda');
+
 export function creaMotore(descrittore) {
   const {
     coda,             // il modulo coda: elenca, aggiorna, incrementaInviate, potaInviate
@@ -356,6 +361,10 @@ export function creaMotore(descrittore) {
     }, ritardoMs);
     ritardoMs = Math.min(ritardoMs * 2, RITARDO_MASSIMO_MS);
   }
+
+  // Le parole della coda dipendono dalla rete: quando va o torna, la vista si ridisegna.
+  window.addEventListener('offline', notifica);
+  window.addEventListener('online', notifica);
 
   return { alCambiamento, avvia, riprova, notifica, recuperaInterrotti };
 }

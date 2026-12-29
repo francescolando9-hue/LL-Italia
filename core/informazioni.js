@@ -13,6 +13,7 @@ import { versioneApp, versioneInstallata, aggiornamentoPronto, VERSIONE_CODICE }
 import { diagnosticaFotocamera } from './fotocamera.js';
 import { datiProtetti } from './memoria-persistente.js';
 import { leggiIdDispositivo } from './dispositivo.js';
+import { paroleInCoda } from './coda-invio.js';
 
 // Un valore che non entra in metà riga (la colonna di destra) va sotto il nome,
 // a tutta riga e a sinistra: non a destra spezzato in tre righe (Designer, 0.51.0).
@@ -85,7 +86,7 @@ export async function vistaInformazioni(el, moduli = []) {
         <h2>${titolo}</h2>
         <dl class="info-elenco">
           <dt>Da inviare (non ancora confermate)</dt><dd>${stato.bozze}</dd>
-          <dt>Si invia appena c’è rete</dt><dd>${stato.inAttesa}</dd>
+          <dt>${paroleInCoda()}</dt><dd>${stato.inAttesa}</dd>
           <dt>Bloccate</dt>${errore}
           <dt>Oggi</dt>${dd(stato.oggiTesto
             // Un modulo che non scatta foto (Segnalazioni, dalla 0.43.0) dice

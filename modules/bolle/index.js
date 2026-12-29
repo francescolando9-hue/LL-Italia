@@ -13,7 +13,7 @@ import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRive
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
-import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
+import { elementiInRitardo, CONTROLLO_RITARDO_MS, paroleInCoda } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
@@ -96,7 +96,7 @@ export default {
 };
 
 const ETICHETTE_STATO = {
-  in_coda: { testo: 'Si invia appena c’è rete', classe: 'badge-coda' },
+  in_coda: { get testo() { return paroleInCoda(); }, classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
   inviata: { testo: 'Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },

@@ -654,8 +654,8 @@ module.exports = {
       });
       registro.controlla('passo in errore, 12 foto in attesa (7 segnate in errore, 5 in coda) e 3 con un errore vero: 3 righe',
         righe.righe === 3 && righe.quante === '12,3', JSON.stringify(righe));
-      registro.controlla('le 12 in attesa dicono «Si invia appena c’è rete» e non hanno «Riprova»; le 3 guaste hanno un «Riprova» per 3',
-        righe.riprovaAttesa === 0 && /Si invia appena c’è rete/.test(righe.testoAttesa) && !/In coda/.test(righe.testoAttesa) && !/Errore/.test(righe.testoAttesa) && righe.riprovaGuaste === 3);
+      registro.controlla('le 12 in attesa dicono «In coda» e non hanno «Riprova»; le 3 guaste hanno un «Riprova» per 3',
+        righe.riprovaAttesa === 0 && /In coda/.test(righe.testoAttesa) && !/Errore/.test(righe.testoAttesa) && righe.riprovaGuaste === 3);
       registro.controlla('3 foto rifiutate dello stesso passo: una riga, e «togli» le toglie tutte e 3',
         righe.rifiutate === 1 && righe.togli === 3);
 
