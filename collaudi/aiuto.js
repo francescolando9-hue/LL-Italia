@@ -147,7 +147,7 @@ function avviaFlow(porta = PORTA_FLOW) {
   // risponde mai. È il caso che il 29/09/2026 ha lasciato un elemento su
   // «Invio in corso» per sette giorni, e senza un server che sappia tacere
   // non si può provare.
-  const stato = { ricevuti: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false, decisioni: null };
+  const stato = { ricevuti: [], stato: 200, corpo: '', risposte: null, deduplica: false, giaPresenti: 0, nonRispondere: false, decisioni: null, riunione: null };
   const appese = [];
   const gestore = (req, res) => {
     const cors = {
@@ -177,6 +177,19 @@ function avviaFlow(porta = PORTA_FLOW) {
           ? stato.decisioni(dati, String(req.url))
           : { stato: 200, corpo: { esito: 'ok', daPrendere: 0, vede: false, lista: true } };
         Promise.resolve(scelta).then(rispondi, () => rispondi({ stato: 500, corpo: {} }));
+        return;
+      }
+      // Le foto della riunione (29/12/2026) uguale: le chiede ogni dispositivo registrato, da sé.
+      // Le serve `stato.riunione` quando c'è (collaudi 153-155, banco-riunione.js); altrimenti
+      // il servizio è spento, com'è quando l'app esce.
+      if (String(req.url).startsWith('/riunione')) {
+        const scelta = typeof stato.riunione === 'function' ? stato.riunione(dati) : { stato: 200, corpo: { esito: 'spento' } };
+        Promise.resolve(scelta).then(async valore => {
+          if (valore.ritardo) await new Promise(r => setTimeout(r, valore.ritardo));
+          if (res.destroyed) return;
+          res.writeHead(valore.stato, { ...cors, 'Content-Type': valore.binario ? valore.tipo : 'application/json' });
+          res.end(valore.binario || JSON.stringify(valore.corpo || {}));
+        }, () => { res.writeHead(500, cors); res.end('{}'); });
         return;
       }
       if (stato.nonRispondere) {
