@@ -24,6 +24,7 @@ import { creaStatoFatture, testoDaFirmare, improntaDi } from '../src/stato-fattu
 import { creaTelefoniInMemoria } from '../src/tabelle.js';
 import { creaListaStatoFatture, normalizzaNome, filtroDi, MAX_FORNITORI } from '../src/lista-stato-fatture.js';
 import { creaListaFinta, righeInventate } from './lista-finta.js';
+import { suLista, lettoriDi } from './archivio-delle-fatture.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0580-fornitore';
 // L'8 ha uno spazio in coda, com'è scritto nella lista: il filtro lo vuole
@@ -52,7 +53,7 @@ async function ambiente({ altri = {} } = {}) {
     return t ? { ...r, Title: t } : r;
   });
   const finta = creaListaFinta({ righe });
-  const lista = creaListaStatoFatture({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama, ora: () => orologio });
+  const { lista } = lettoriDi({ finta, sito: 'https://esempio.sharepoint.invalid/sites/prova', ora: () => orologio });
   const F = nuovoTelefono('F');
   const registro = [];
   const sf = creaStatoFatture({
@@ -110,6 +111,7 @@ test('due fornitori: il filtro dei nomi resta in ogni pagina', async () => {
   const tutte = [...p1.corpo.righe, ...p2.corpo.righe];
   assert.deepEqual([...new Set(tutte.map(x => x.fornitore))].sort(), ['Calcestruzzi Monteverde Srl', 'L\'Edile Montesano']);
   assert.equal(new Set(tutte.map(x => x.numero)).size, 100, 'nessuna riga ripetuta');
+  if (!suLista) return; // da qui gli indirizzi di SharePoint
   const richieste = env.delleFatture();
   assert.equal(richieste.length, 2);
   for (const u of richieste) {
@@ -131,7 +133,7 @@ test('troppi nomi o nessun nome: la frase giusta col testo cercato, nessuna rich
   assert.equal(env.delleFatture().length, 0);
 });
 
-test('l\'elenco dei nomi: a pagine da 5.000 senza filtro, una volta per 30 minuti', async () => {
+test('l\'elenco dei nomi: a pagine da 5.000 senza filtro, una volta per 30 minuti', { skip: suLista ? false : 'le pagine sono di SharePoint; la rilettura è in archivio-fatture.test.js' }, async () => {
   const env = await ambiente();
   await env.cerca({ fornitore: 'monteve' });
   await env.cerca({ fornitore: 'alpe' });
@@ -171,10 +173,12 @@ test('revisione: spazio in coda, seconda pagina, «l edile», testo vuoto, elenc
 
   // L'elenco dei nomi con la pagina successiva illeggibile: il suo esito, non
   // «la lista non risponde».
-  const rotta = await ambiente();
-  rotta.finta.stato.guasto = 'nextlink';
-  const r = await rotta.cerca({ fornitore: 'monteve' });
-  assert.deepEqual([r.stato, r.corpo.esito], [502, 'lista_elenco_fornitori']);
+  if (suLista) {
+    const rotta = await ambiente();
+    rotta.finta.stato.guasto = 'nextlink';
+    const r = await rotta.cerca({ fornitore: 'monteve' });
+    assert.deepEqual([r.stato, r.corpo.esito], [502, 'lista_elenco_fornitori']);
+  }
 
   // Sedici nomi lunghi (sotto i 20) che fanno un filtro troppo lungo: «troppi».
   const lunghi = {};

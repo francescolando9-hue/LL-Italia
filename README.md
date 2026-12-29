@@ -726,6 +726,25 @@ Le sei tabelle dello schema `sal` (conteggi, righe, validazioni, richieste, righ
 - **Tabelle, procedure e ruoli** li tiene l'area SAL. Nel repository c'è solo l'estratto dei nomi, tipi e vincoli (`funzioni/collaudi/estratto-tabelle-sal.json`, con l'impronta dello script); `node funzioni/strumenti/EstrattoTabelleSal.mjs <script.sql>` dice se è ancora uguale, con `--scrivi` lo rifà.
 - **Collaudi:** `funzioni/collaudi/archivio-sal.test.js`; `sal-database.test.js` e `correzioni-sal-database.test.js` ripetono sul database finto le prove del SAL. Non provano l'SQL su un server vero.
 
+### Stato, esiti e validazioni delle fatture dal database (spento)
+
+Le tre liste `StatoFatture`, `EsitiRigheFatture` e `ValidazioniFatture` lette e scritte nello schema `fatture` del database. **Nessuna schermata cambia** e l'interruttore è spento.
+
+- **Interruttore** sulla Function App: `FATTURE_ARCHIVIO`, uno per le tre liste insieme.
+  - assente, vuoto o `lista`: le liste, come prima;
+  - `fermo`: per la sera del cambio. Si legge dalle liste e non si scrivono validazioni: 502 `errore_validazioni`, e il registro della funzione dice «fermo»;
+  - `database`: le tabelle, con le stesse `DATI_SQL_SERVER` e `DATI_SQL_DB`, ruolo `fatture_app`;
+  - qualunque altro valore: errore su letture e scritture, senza chiamare né liste né database.
+- **Mai un ripiego.** Se il database non risponde, manca una colonna o la copia iniziale non è stata fatta, l'app lo dice: niente elenco vuoto e niente lista ferma al suo posto. L'ora dell'ultima scrittura intera viene da `fatture.VistaAggiornamentoListe` insieme alle righe, in una domanda sola. Le copie leggibili restano su SharePoint.
+- **Dove sta:** `funzioni/src/archivio-fatture.js`, con l'interfaccia dei tre lettori delle liste; i nomi di tabelle, viste e colonne stanno lì in `OGGETTI` e `COLONNE`. Tabelle, procedura e ruolo li tiene l'area Fatture.
+- **Che cosa sta nell'elenco** lo decide il giro coi segni `NellElencoApp` e `UscitaIl`: l'app li legge e non rifà la regola.
+- **«Altre»** riparte dalla data e dalla chiave dell'ultima fattura vista. Un segno di pagina dell'altro archivio (una ricerca aperta durante il cambio) dà 400 sul campo `continua`: si rifà la ricerca.
+- **Scritture** solo con `fatture.ScriviValidazione`. Lo stesso `idEvento` dà una riga sola e risponde `gia: true`, anche con due tocchi nello stesso istante; se esito o nota sono diversi vale la riga di prima. Lo stesso `idEvento` per un'altra fattura o persona non è «già fatto»: 400 `payload_incompleto`, campo `idEvento`. Gli altri rifiuti: dato non valido 400 `payload_incompleto`, fattura assente 404 `fattura_non_trovata`.
+- **`Chiave`** nelle tabelle è di 120 caratteri: una più lunga dà 400 sul campo `chiave`, senza chiamare il database.
+- **Colori degli esiti:** un colore che non è Verde, Giallo o Rosso lascia la riga senza colore e lo scrive nel registro della funzione. I testi degli esiti non si accorciano.
+- **Differenze attese:** una fattura senza totale mostra imponibile più imposta; fra fatture dello stesso giorno l'ordine è per chiave.
+- **Come si prova:** `funzioni/collaudi/archivio-fatture.test.js` confronta i due archivi; `fatture-dal-database.test.js` ripete sul database finto i collaudi di Stato fatture, validazione e fornitore. L'SQL su un server vero: `node funzioni/strumenti/CollaudoArchivioFatture.mjs --sql=<script delle Fatture>`, su LocalDB.
+
 ### Righe sospese e SAL emessi (dalla 0.63.1)
 
 Consegna 0.63.1, parte A. Due liste in **sola lettura**, che scrive il giro: `RigheSospeseSal` (copia del registro delle righe sospese) e `SalEmessiSal` (un SAL per ogni PDF accanto al suo .xlsx nella cartella delle SL), con le gemelle «…Prova». Passano dallo stesso punto unico (`funzioni/src/liste-sal.js`).

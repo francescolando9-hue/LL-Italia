@@ -43,6 +43,7 @@ import { creaListaFinta } from './lista-finta.js';
 import { creaListaValidazioniFinta } from './lista-validazioni-finta.js';
 import { creaListaEsitiRighe } from '../src/lista-esiti-righe.js';
 import { creaListaEsitiRigheFinta, righeDiProva } from './lista-esiti-righe-finta.js';
+import { suLista, lettoriDi } from './archivio-delle-fatture.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0600';
 const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
@@ -72,9 +73,9 @@ const PERSONE = [
 
 async function ambiente() {
   const finta = creaListaFinta();
-  const lista = creaListaStatoFatture({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama, ora: () => orologio });
   const vfinta = creaListaValidazioniFinta();
-  const validazioni = creaListaValidazioni({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: vfinta.chiama, ora: () => orologio });
+  const rfinta = creaListaEsitiRigheFinta();
+  const { lista, validazioni, righe } = lettoriDi({ finta, vfinta, rfinta, sito: SITO, ora: () => orologio });
   const dispositivi = creaTelefoniInMemoria();
   const persone = creaTabellaInMemoria();
   const F = nuovoDispositivo('F');
@@ -115,8 +116,6 @@ async function ambiente() {
   });
   // Gli esiti per riga (dalla 0.61.0): righe inventate, scritte qui come le
   // scriverebbe il giro.
-  const rfinta = creaListaEsitiRigheFinta();
-  const righe = creaListaEsitiRighe({ sito: SITO, chiama: rfinta.chiama, ora: () => orologio });
   const sf = creaStatoFatture({
     identita, lista, validazioni, copie, righe, token: TOKEN,
     registra: (passo, e) => registro.push(`${passo}: ${e && e.message}`), accesso: t => accessi.push(t), ora: () => orologio,
@@ -293,7 +292,7 @@ test('lista delle validazioni: assente, scrittura negata, campo mancante', async
   orologio += 11 * 60 * 1000; // dopo la rilettura dei campi
   const c = await env.chiama(env.G, 'da-validare');
   assert.deepEqual([c.stato, c.corpo.esito], [502, 'validazioni_campi_mancanti']);
-  assert.ok(env.registro.some(r => /campi mancanti nella lista ValidazioniFatture: Dispositivo/.test(r)));
+  assert.ok(env.registro.some(r => (suLista ? /campi mancanti nella lista ValidazioniFatture: Dispositivo/ : /Invalid column name 'Dispositivo'/).test(r)));
   const senzaLista = creaStatoFatture({ identita: env.identita, lista: { STATI_FILTRO: [] }, token: TOKEN, ora: () => orologio });
   orologio += 1000;
   const nc = await senzaLista.gestisci(richiesta(env.G, 'da-validare'));
@@ -492,7 +491,7 @@ test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concor
   assert.equal(righe[3].linkSal, '', 'un link fuori dal sito non passa');
   assert.ok(!JSON.stringify(s.corpo).includes(altra), 'niente righe di altre fatture');
   assert.ok(env.rfinta.stato.richieste.every(r => r.startsWith('GET ')), 'gli esiti si leggono e basta');
-  assert.ok(env.rfinta.stato.richieste.some(r => decodeURIComponent(r).includes(`$filter=Chiave eq '${env.K1}'`)), 'un filtro solo, su Chiave');
+  if (suLista) assert.ok(env.rfinta.stato.richieste.some(r => decodeURIComponent(r).includes(`$filter=Chiave eq '${env.K1}'`)), 'un filtro solo, su Chiave');
 
   // F (amministra) le vede anche senza giro.
   const f = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
@@ -505,14 +504,14 @@ test('0.61.0 la scheda porta le righe colorate col motivo, il listino, il concor
   assert.ok(senza.corpo.fattura && senza.corpo.fattura.chiave === env.K1);
   assert.ok(env.registro.some(x => x.startsWith('righe: ')));
   env.rfinta.stato.guasto = 'soglia';
-  assert.equal((await env.chiama(env.G, 'scheda', { chiave: env.K1 })).corpo.casoRighe, 'righe_soglia');
+  if (suLista) assert.equal((await env.chiama(env.G, 'scheda', { chiave: env.K1 })).corpo.casoRighe, 'righe_soglia');
   env.rfinta.stato.guasto = '';
   env.rfinta.stato.colonne.delete('Motivo');
   const manca = await env.chiama(env.G, 'scheda', { chiave: env.K1 });
   assert.deepEqual([manca.stato, manca.corpo.casoRighe], [200, 'righe_campi_mancanti']);
   // Nel registro le colonne che mancano, per nome, senza dati della fattura.
   const riga = env.registro.filter(x => x.startsWith('righe: ')).pop();
-  assert.equal(riga, 'righe: campi mancanti nella lista EsitiRigheFatture: Motivo');
+  assert.equal(riga, suLista ? 'righe: campi mancanti nella lista EsitiRigheFatture: Motivo' : "righe: database: Invalid column name 'Motivo'.");
 });
 
 test('0.61.0 senza la lista degli esiti la scheda dice righe_non_configurate', async () => {
@@ -557,7 +556,7 @@ test('0.61.0 429: si aspetta il Retry-After e si riprova una volta, poi le righe
   assert.equal(letture(rf), 2, 'una lettura e un solo nuovo tentativo');
 });
 
-test('0.61.0 429 due volte: righe_occupata, niente righe, nessun terzo tentativo', async () => {
+test('0.61.0 429 due volte: righe_occupata, niente righe, nessun terzo tentativo', { skip: suLista ? false : 'il 429 è di SharePoint' }, async () => {
   const env = await ambiente();
   env.rfinta.stato.righe.push(...righeDiProva(env.K1, { sito: SITO }));
   env.rfinta.stato.troppe = 2;

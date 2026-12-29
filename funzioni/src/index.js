@@ -46,6 +46,7 @@ import { creaListeGiri, creaDatabaseGiri, creaArchivioGiri } from './liste-giri.
 import { creaAccessoSql } from './dati-sql.js';
 import { creaArchivioCorrezioni, creaDatabaseCorrezioni, IMPOSTAZIONE_CORREZIONI } from './correzioni-sal.js';
 import { creaArchivioSal, creaDatabaseSal, IMPOSTAZIONE_ARCHIVIO } from './archivio-sal.js';
+import { conArchivioFatture, creaDatabaseFatture, IMPOSTAZIONE_FATTURE } from './archivio-fatture.js';
 import { creaArchivioGiroFatture } from './archivio-giro-fatture.js';
 import { creaGiroFatture } from './giro-fatture.js';
 import { creaDatabaseRiunione, riunioneAccesaDa, IMPOSTAZIONE_RIUNIONE } from './riunione-database.js';
@@ -247,7 +248,7 @@ function statoFattureVero() {
     // Gli esiti per riga (dalla 0.61.0): stesso sito e stessa identità, sola
     // lettura. Li scrive il giro delle Fatture. Facoltativa
     // LISTA_ESITI_RIGHE_FATTURE (predefinito `EsitiRigheFatture`).
-    const righe = listaRighe = creaListaEsitiRighe({
+    const righe = creaListaEsitiRighe({
       sito,
       lista: process.env.LISTA_ESITI_RIGHE_FATTURE || 'EsitiRigheFatture',
       chiama: async indirizzo => {
@@ -268,12 +269,18 @@ function statoFattureVero() {
         return r.json();
       },
     });
+    // FATTURE_ARCHIVIO (facoltativa): `database` legge e scrive nello schema `fatture`
+    // (src/archivio-fatture.js); `fermo` legge dalle liste e non scrive; assente = le liste.
+    const archivioScelto = conArchivioFatture({
+      archivio: process.env[IMPOSTAZIONE_FATTURE],
+      liste: { lista, validazioni, righe },
+      database: () => creaDatabaseFatture({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }), sito }),
+    });
+    listaRighe = archivioScelto.righe;
     statoFatture = creaStatoFatture({
       identita: identitaVera(),
-      lista,
-      validazioni,
+      ...archivioScelto,
       copie,
-      righe,
       token: process.env.TOKEN_SEGNALAZIONI,
     });
   }

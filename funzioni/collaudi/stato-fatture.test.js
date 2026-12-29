@@ -29,6 +29,7 @@ import {
 import { creaTelefoniInMemoria, creaTelefoniTabelle } from '../src/tabelle.js';
 import { creaListaStatoFatture, aggiornataDa, filtroDi, STATI, CAMPI, causaErroreLista, collegamentoValido } from '../src/lista-stato-fatture.js';
 import { creaListaFinta, righeInventate, COPIA_FINTA } from './lista-finta.js';
+import { suLista, lettoriDi } from './archivio-delle-fatture.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0500';
 const DESCRIZIONE = 'Estratto di prova, non è la fonte. Stato letto il 02/12/2026 16:08; lista aggiornata il 02/12/2026 21:00. Per correzioni: ufficio.';
@@ -51,7 +52,7 @@ function richiesta(tel, azione, parametri = {}, { istante = orologio, nonce = cr
 function ambiente({ righe } = {}) {
   const finta = creaListaFinta(righe ? { righe } : {});
   finta.stato.descrizione = DESCRIZIONE;
-  const lista = creaListaStatoFatture({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finta.chiama, ora: () => orologio });
+  const { lista } = lettoriDi({ finta, sito: 'https://esempio.sharepoint.invalid/sites/prova', ora: () => orologio });
   const telefoni = creaTelefoniInMemoria();
   const F = nuovoTelefono('F');
   const registro = [];
@@ -294,7 +295,7 @@ test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un e
   const r = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
   assert.deepEqual([r.stato, r.corpo.esito], [502, 'lista_campi_mancanti']);
   assert.equal(r.corpo.righe, undefined, 'nessun elenco');
-  assert.deepEqual(env.registro, ['lista: campi mancanti nella lista StatoFatture: Totale']);
+  assert.deepEqual(env.registro, [suLista ? 'lista: campi mancanti nella lista StatoFatture: Totale' : "lista: database: Invalid column name 'Totale'."]);
   // Rimessa la colonna, la ricerca dopo la rilegge e risponde.
   env.finta.stato.colonne.add('Totale');
   const dopo = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MNG' }));
@@ -303,7 +304,7 @@ test('§6.8 un campo che manca nella lista: errore chiaro nel registro, non un e
   env.finta.stato.guasto = 'rete';
   const giu = await env.sf.gestisci(richiesta(A, 'cerca', { cantiere: 'MAR' }));
   assert.deepEqual([giu.stato, giu.corpo.esito], [502, 'errore_lista']);
-  assert.match(env.registro[env.registro.length - 1], /^lista: SharePoint GET 503/);
+  assert.match(env.registro[env.registro.length - 1], suLista ? /^lista: SharePoint GET 503/ : /^lista: database: connessione caduta/);
   // Ogni causa il suo esito, quindi la sua frase sul telefono.
   for (const [guasto, esito] of [['non_trovata', 'lista_non_trovata'], ['negato', 'lista_accesso_negato']]) {
     env.finta.stato.guasto = guasto;
@@ -494,7 +495,7 @@ test('0.58.1: filtro Stato a cinque valori (più «Tutti»), «Scaduta» compren
   }
   assert.ok(perPagina[1].has('Scaduta') && perPagina[1].has('Scaduta, autorizzata'), 'anche alla seconda pagina ci sono le due parole');
   const letture = env.finta.stato.richieste.filter(u => u.includes('/items?') && u.includes('$filter='));
-  assert.ok(letture.length >= 2 && letture.every(u => decodeURIComponent(u).includes("(Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')") && u.includes('$top=50')),
+  if (suLista) assert.ok(letture.length >= 2 && letture.every(u => decodeURIComponent(u).includes("(Stato eq 'Scaduta' or Stato eq 'Scaduta, autorizzata')") && u.includes('$top=50')),
     'ogni pagina rifà il filtro in OR, 50 righe per volta');
 
   // Con il cantiere: solo le scadute di MNG.
