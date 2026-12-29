@@ -36,6 +36,7 @@ import { registrato, moduloAcceso } from '../../core/accesso.js';
 import { riquadroRiepilogo } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import { CANTIERI } from '../../core/cantieri.js';
+import { haDisegnatore, disegnaPagine, creaFoglio, foglioInAttesa } from '../../core/foglio.js';
 import {
   chiama, prepara, invia, fraseDi, FRASI, DA_RIPROVARE, nuovoId, rileggiConta, contaAttuale, ascoltaConta, aggiornaDaFare, euro, giornoIt, giornoScadenza, oraIt,
 } from './servizio.js';
@@ -114,7 +115,7 @@ export const TESTI = {
   senzaCopia: 'La copia leggibile di questa fattura non c\'è ancora.',
   daTelefono: 'Il giro si fa da PC: qui vedi a che punto è.',
   annulla: 'Annulla',
-  commessaIgnota: 'Commessa non presente nell\'elenco: avvisa Francesco Lando.',
+  commessaIgnota: 'Commessa non presente nell\'elenco: avvisa Francesco.',
   righeDiverse: '— righe diverse —',
   proposta: 'proposta',
   autorizzaTutte: 'Autorizza',
@@ -354,7 +355,7 @@ const st = {
   cadute: new Set(), // le spunte tolte da quel pannello perché la fattura è uscita dalla vista o è cambiata
   pannello: '',      // '' | 'blocco' | 'chiudi' | 'straordinario' | 'no' | 'rinvio'
   avvisi: [],        // [{ id, err, riprova }]
-  pdf: { chiave: '', url: '', stato: '' },
+  pdf: { chiave: '', url: '', stato: '', pagine: null },
   sospesa: null,     // la scelta in attesa con «Annulla»: { passo, prima, frase, chiave, bozza, modo, timer }
   proposto: {},      // i campi ancora quelli proposti dal giro e non toccati: { numeroLinea: Set(campi) } (n. 58)
   misto: {},         // i campi dove le righe non coincidono, passando a «tutta la fattura»: { 0: Set(campi) }
@@ -1246,24 +1247,41 @@ function vistaFatto() {
 // in una cornice larga, apre la colonna delle miniature e adatta la pagina a ciò che resta (72% sul PC).
 // `navpanes=0` la tiene chiusa, `view=FitH` adatta la pagina alla larghezza; la barra resta (pagine, scarica, stampa).
 export const VISTA_PDF = '#navpanes=0&view=FitH';
+// Dal 28/12/2026 (Designer) la fattura la disegna l'app, sul foglio di core/foglio.js, quando c'è chi ne disegna le
+// pagine. Finché il componente manca, o se il disegno non riesce, resta il visore.
+const CARICO = 'Carico la copia leggibile…';
+function nodoFoglio() {
+  const f = st.scheda && st.scheda.fattura;
+  if (!f || !f.copia || !haDisegnatore()) return null;
+  if (st.pdf.chiave !== f.chiave || (!st.pdf.url && !st.pdf.stato)) return foglioInAttesa(CARICO);
+  if (!st.pdf.pagine) return null;
+  const x = creaFoglio(st.pdf.pagine, { url: st.pdf.url, nomeFile: `Fattura${String(f.numero).replace(/[^A-Za-z0-9]+/g, '-')}.pdf` });
+  x.dataset.chiave = f.chiave;
+  return x;
+}
 function vistaPdf() {
   const f = st.scheda && st.scheda.fattura;
   if (!f) return '';
   if (!f.copia) return `<p class="tenue gf-vuoto">${e(TESTI.senzaCopia)}</p>`;
   if (st.pdf.chiave === f.chiave && st.pdf.url) return `<iframe class="gf-pdf-cornice" title="Copia leggibile della fattura" src="${e(st.pdf.url)}${VISTA_PDF}"></iframe>`;
   if (st.pdf.chiave === f.chiave && st.pdf.stato) return `<p class="avviso avviso-attenzione gf-vuoto">${e(st.pdf.stato)}</p>`;
-  return '<p class="tenue gf-vuoto" aria-busy="true">Carico la copia leggibile…</p>';
+  return `<p class="tenue gf-vuoto" aria-busy="true">${CARICO}</p>`;
 }
 async function caricaPdf(chiave) {
   if (st.pdf.url) URL.revokeObjectURL(st.pdf.url);
-  st.pdf = { chiave, url: '', stato: '' };
+  // `mia`: una risposta arrivata tardi non tocca la copia chiesta dopo, anche se è della stessa fattura.
+  const mia = st.pdf = { chiave, url: '', stato: '', pagine: null };
+  disegnaColonna('pdf');
   try {
     const b = await chiama('copia', { chiave }, { binario: true });
-    if (st.pdf.chiave !== chiave) return;
-    st.pdf.url = URL.createObjectURL(b);
+    if (st.pdf !== mia) return;
+    const pagine = await disegnaPagine(b);
+    if (st.pdf !== mia) return;
+    mia.pagine = pagine;
+    mia.url = URL.createObjectURL(b);
   } catch (err) {
-    if (st.pdf.chiave !== chiave) return;
-    st.pdf.stato = fraseDi(err);
+    if (st.pdf !== mia) return;
+    mia.stato = fraseDi(err);
   }
   disegnaColonna('pdf');
 }
@@ -1594,8 +1612,8 @@ function richiedi(tipo) {
 }
 
 // n. 75 (Designer, 21/12/2026 17:23, scelta b): chi apre una fattura chiude l'elenco (sotto i 1.700 px
-// diventa la striscia); col passaggio alla fattura dopo resta chiuso. Al primo caricamento e dopo
-// «Annulla» non si chiude (`chiudi` false): l'elenco con i gruppi e «Autorizza tutte» resta a vista.
+// diventa la striscia); col passaggio alla fattura dopo resta chiuso. Dal 28/12/2026 si chiude anche al
+// primo caricamento; coi filtri e dopo «Annulla» lo stato dell'elenco non cambia (`chiudi` false).
 function apri(chiave, chiudi = true) {
   if (chiudi && chiave && !st.elencoChiuso) { st.elencoChiuso = true; if (chiave === st.chiave && st.scheda) { disegna(); return; } }
   if (chiave === st.chiave && st.scheda) return;
@@ -1680,7 +1698,10 @@ function disegnaColonna(quale) {
   if (!elPagina || !elPagina.isConnected) return;
   const c = elPagina.querySelector(`[data-colonna="${quale}"]`);
   if (!c) return;
-  if (quale === 'pdf') c.innerHTML = vistaPdf();
+  if (quale !== 'pdf') return;
+  const foglio = nodoFoglio();
+  if (foglio) c.replaceChildren(foglio);
+  else c.innerHTML = vistaPdf();
 }
 function disegna() {
   if (!elPagina || !elPagina.isConnected) return;
@@ -1692,6 +1713,7 @@ function disegna() {
   const lista = elencoVisibile();
   const pdf = elPagina.querySelector('[data-colonna="pdf"]');
   const cornice = pdf && pdf.querySelector('iframe');
+  const foglio = pdf && pdf.querySelector('.foglio[data-chiave]');
   // Un ridisegno (una scelta che parte, una risposta) non sposta il pannello del blocco che si sta guardando.
   const casella = attivo && attivo.classList && attivo.classList.contains('gf-in-blocco') && elPagina.contains(attivo) ? attivo.value : '';
   const SCORRONO = ['#gf-pannello', '#gf-pannello .gf-gruppo', '#gf-pannello .gf-gruppo ul'];
@@ -1711,8 +1733,9 @@ function disegna() {
     ? vistaElenco(lista)
     : `<p class="tenue gf-vuoto">${!st.dati ? '' : filtriAccesi(st.filtri) ? e(TESTI.nessunaConFiltri) : st.filtro === 'da-fare' ? 'Niente da fare in questo giro.' : 'Nessuna fattura nel giro.'}</p>`);
   elPagina.querySelector('[data-colonna="scheda"]').innerHTML = `${vistaFatto()}${vistaScheda()}`;
-  // La copia leggibile non si ridisegna se è la stessa: il PDF resta dov'era.
-  if (!(cornice && st.scheda && st.pdf.chiave === st.scheda.fattura.chiave && cornice.src.startsWith(st.pdf.url))) disegnaColonna('pdf');
+  // La copia leggibile non si ridisegna se è la stessa: il PDF e il foglio restano dov'erano.
+  const stessa = st.scheda && st.pdf.chiave === st.scheda.fattura.chiave && ((cornice && cornice.src.startsWith(st.pdf.url)) || (foglio && foglio.dataset.chiave === st.pdf.chiave));
+  if (!stessa) disegnaColonna('pdf');
   if (fuoco) {
     const [linea, campo] = fuoco.split(':');
     const el = campo ? elPagina.querySelector(`[data-linea="${linea}"] [data-campo="${campo}"]`) : elPagina.querySelector(`#${CSS.escape(fuoco)}`);
@@ -1895,6 +1918,8 @@ function tasto(ev) {
   else if (tenuto && tenuto === lettera) { ev.preventDefault(); return; }
   const t = ev.target;
   const scrive = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  // Nel foglio le frecce scorrono le pagine e Invio preme il comando: non cambiano fattura.
+  if (t && t.closest && t.closest('.foglio') && ['ArrowUp', 'ArrowDown', 'Enter'].includes(ev.key)) return;
   if (ev.key === 'Escape') {
     if (st.pannello) { st.pannello = ''; disegna(); ev.preventDefault(); return; }
     if (scrive) { t.blur(); ev.preventDefault(); }
@@ -1979,7 +2004,8 @@ function vista(el, sotto) {
   Promise.all([caricaGiro(), caricaScelte()]).then(() => {
     if (!ancora()) return;
     disegna();
-    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, false); }
+    // L'elenco parte a striscia anche sulla fattura scelta al caricamento (Designer, 28/12/2026). Coi filtri accesi no: si sta scegliendo.
+    if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, !filtriAccesi(st.filtri)); }
   }).catch(err => {
     if (!ancora()) return;
     st.avvisi = [{ id: nuovoId(), err, riprova: null }];

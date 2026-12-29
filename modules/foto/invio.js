@@ -28,7 +28,7 @@ const motore = creaMotore({
   },
 });
 
-export const { alCambiamento, avvia, riprova } = motore;
+export const { alCambiamento, avvia, riprova, fermoPerMemoria } = motore;
 const notifica = motore.notifica;
 
 // L'ora dello scatto del record. Le foto messe in coda prima della 0.29.0 il

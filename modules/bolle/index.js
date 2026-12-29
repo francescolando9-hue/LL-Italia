@@ -9,11 +9,11 @@ import { naviga } from '../../core/router.js';
 import { oraNellaRiga } from '../../core/orario.js';
 import { aspettaConfermaInvio, controllaConfermaInvio } from '../../core/conferma.js';
 import { modoCollegato } from '../../core/ponte.js';
-import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseFaseDaRivedere, fraseMancanti } from '../../core/errori.js';
+import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMemoriaDi, mostraMemoriaInvio, fraseFaseDaRivedere, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
-import { elementiInRitardo, CONTROLLO_RITARDO_MS } from '../../core/coda-invio.js';
+import { elementiInRitardo, CONTROLLO_RITARDO_MS, paroleInCoda } from '../../core/coda-invio.js';
 import { comprimiInJpeg, creaMiniatura, impronta, rilasciaDecodifica, valutaLeggibilita } from './immagini.js';
 import { impostazioniBolle, caricaConfigurazioneLocale } from './impostazioni.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
@@ -96,13 +96,17 @@ export default {
 };
 
 const ETICHETTE_STATO = {
-  in_coda: { testo: 'In coda', classe: 'badge-coda' },
+  in_coda: { get testo() { return paroleInCoda(); }, classe: 'badge-coda' },
   invio: { testo: 'Invio in corso', classe: 'badge-invio' },
   inviata: { testo: 'Inviata', classe: 'badge-inviata' },
   errore: { testo: 'Errore', classe: 'badge-errore' },
 };
 
 let radice = null;
+
+// Gli id delle foto che c'erano quando si è premuto Invia ed è mancata la memoria: il riquadro di avviso dice quante sono
+// partite e quante no, finché ce n'è una ferma o non si preme di nuovo.
+let premuteAMemoriaPiena = [];
 let urlDaRevocare = [];
 
 function assicuraStile() {
@@ -402,13 +406,14 @@ async function apriScatto() {
 
 async function aggiungiFile(file) {
   if (file.length === 0) return;
+  premuteAMemoriaPiena = [];
   const avviso = radice.querySelector('#avviso-foto');
   avviso.innerHTML = `<p class="avviso avviso-info">Elaborazione di ${file.length} foto&hellip;</p>`;
   const errori = [];
   let memoriaEsaurita = '';
   const scarse = [];
   let saltate = 0;
-  for (const singolo of file) {
+  for (const [indice, singolo] of file.entries()) {
     try {
       // Stessa identica immagine già presente: si avvisa, non si blocca —
       // può esserci un motivo per rimandarla, ma non deve succedere per sbaglio.
@@ -428,9 +433,11 @@ async function aggiungiFile(file) {
     } catch (errore) {
       // Memoria piena: la bolla NON è entrata in coda. È il caso in cui il
       // principio «lo scatto non si perde» dipende dall'operatore, quindi il
-      // messaggio deve dirgli cosa fare. Inutile insistere con le altre foto.
+      // messaggio deve dirgli cosa fare. Con le altre foto non si insiste —
+      // possono essere le pagine dopo, e una bolla con un buco in mezzo si
+      // ricompone male — ma si dice quante non sono entrate.
       if (memoriaPiena(errore)) {
-        memoriaEsaurita = messaggioSalvataggio(errore, 'la bolla');
+        memoriaEsaurita = messaggioSalvataggio(errore, 'la bolla', file.length - indice);
         break;
       }
       errori.push(`${singolo.name || 'foto'}: ${messaggioSalvataggio(errore, 'la bolla')}`);
@@ -491,11 +498,24 @@ async function invia() {
   // pagina 1 di 1 in ogni caso.
   const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
   const unaBolla = unaSolaBolla === true || daConfermare.length === 1;
-  const quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
+  let quante = 0;
+  try {
+    quante = await coda.confermaBozze(cantiere, impostazioniApp.firma, unaSolaBolla === true, fase);
+  } catch (errore) {
+    // Memoria piena: non ne è passata nemmeno una. Restano pronte, e si dice.
+    if (!memoriaPiena(errore)) throw errore;
+  }
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le pagine.
-    aspettaConfermaInvio({ ids: daConfermare, frase: fraseBolleInviate(unaBolla ? 1 : daConfermare.length), paginaDove: '#/bolle' });
+    // A memoria quasi piena possono passare solo le prime `quante`; di una bolla
+    // sola si conferma l'arrivo quando ci sono tutte le pagine.
+    aspettaConfermaInvio({ ids: unaBolla ? daConfermare : daConfermare.slice(0, quante), frase: fraseBolleInviate(unaBolla ? 1 : quante), paginaDove: '#/bolle' });
     coda.incrementaScattate(quante);
+  }
+  // Le foto rimaste pronte per la memoria piena: la frase la mette `ridisegna`.
+  premuteAMemoriaPiena = quante < daConfermare.length ? daConfermare : [];
+  // Se qualcuna è rimasta pronta le scelte restano: servono per mandarla.
+  if (quante > 0 && quante >= daConfermare.length) {
     // Cantiere e fase valgono per QUESTO invio — anche se porta più foto — e
     // quello dopo riparte da «— scegli il cantiere —» e «— nessuna fase —».
     // Niente si ricorda sul telefono: né la fase (dalla 0.37.9, le 38 bolle del
@@ -509,12 +529,16 @@ async function invia() {
     unaSolaBolla = null;
   }
   await ridisegna();
+  // Il pulsante sta in fondo allo schermo, l'avviso in cima alla scheda.
+  const avvisoMemoria = premuteAMemoriaPiena.length > 0 && radice.querySelector('#memoria-invio');
+  if (avvisoMemoria) avvisoMemoria.scrollIntoView({ block: 'center', behavior: 'smooth' });
   invio.avvia();
 }
 
 async function eliminaBozza(id) {
   if (!window.confirm('Eliminare questa foto?')) return;
   await coda.elimina(id);
+  premuteAMemoriaPiena = premuteAMemoriaPiena.filter(altra => altra !== id);
   await ridisegna();
 }
 
@@ -533,6 +557,7 @@ async function ridisegna() {
   // una vista che non c'è più.
   if (radice !== vista || !vista.querySelector('#bolle-contatori')) return;
   controllaConfermaInvio('#/bolle', record);
+  mostraMemoriaInvio(radice.querySelector('#avviso-foto'), fraseMemoriaDi(record, premuteAMemoriaPiena, invio.fermoPerMemoria()));
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');
@@ -698,6 +723,7 @@ async function ridisegna() {
           <div class="bolle-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
+              <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean)
                   .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
@@ -706,11 +732,7 @@ async function ridisegna() {
             ${giaCorretta}
             ${ripreso}
             ${messaggioErrore}
-          </div>
-          <div class="bolle-azioni">
-            <span class="badge ${stato.classe}">${stato.testo}</span>
-            ${riprova}
-            ${rimanda}
+            ${riprova || rimanda ? `<div class="bolle-azioni">${riprova}${rimanda}</div>` : ''}
           </div>
         </li>
       `;

@@ -183,6 +183,9 @@ module.exports = {
     Object.assign(salDi(ALFA2), { ChiaveConteggio: CHIAVE_A });
     conteggio(CHIAVE_B).Stato = 'Emesso';
     conteggio(CHIAVE_A).Stato = 'Emesso';
+    // Il numero del conteggio è quello del suo SAL emesso: la voce sui numeri diversi è del collaudo 148.
+    conteggio(CHIAVE_EMESSO).NumeroSal = salDi(ALFA1).NumeroSal;
+    conteggio(CHIAVE_A).NumeroSal = salDi(ALFA2).NumeroSal;
     motivo(CHIAVE_EMESSO, ''); motivo(CHIAVE_B, ''); motivo(CHIAVE_A, `${NOTA} ${PRONTO} Da guardare: ${DUE.join('; ')}.`);
     await vai(F, '#/sal', '#sal-da-fare-titolo');
     const toccaPrima = spazi(await testo(f, '#sal-da-fare [data-filtro="te"]'));

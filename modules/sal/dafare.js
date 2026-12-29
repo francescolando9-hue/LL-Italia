@@ -18,7 +18,7 @@ import { naviga } from '../../core/router.js';
 import { chiama, fraseDi } from './servizio.js';
 import { schedeSal } from './registri.js';
 import {
-  percorso, euroPasso, quandoBozza, toccaInParole,
+  percorso, euroPasso, quandoBozza, toccaInParole, numeroUnito,
 } from './passi.js';
 
 const ROTTA = '#/sal';
@@ -109,11 +109,11 @@ export function vistaDaFare(el, ancora, a, parametri = new URLSearchParams()) {
   const comandoTel = v => (!v.azione && v.attesa === toccaInParole(v.tocca) ? '' : comando(v));
 
   const rigaPc = v => `<tr data-sal="${e(v.c.chiave)}" data-passo="${v.passo}" data-tocca-a-te="${v.toccaATe}">
-    <td><a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><div class="sal-sec">${e(sotto(v.c))}</div></td>
+    <td><a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><div class="sal-sec">${numeroUnito(e(sotto(v.c)))}</div></td>
     <td>${passoHtml(v)}</td><td>${tocca(v)}</td>
     <td class="sal-num"><b>${e(euroPasso(v.daPagare))}</b></td><td class="sal-df-comando">${comando(v)}</td></tr>`;
   const rigaTel = v => `<article class="sal-df-voce" data-sal="${e(v.c.chiave)}" data-passo="${v.passo}" data-tocca-a-te="${v.toccaATe}">
-    <a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><span class="sal-sec">${e(sotto(v.c))}</span>
+    <a class="sal-tit sal-df-nome" href="${hrefScheda(v.c.chiave)}">${e(fornitore(v.c))}</a><span class="sal-sec">${numeroUnito(e(sotto(v.c)))}</span>
     ${passoHtml(v)}${toccaTel(v)}<span class="sal-df-importo"><span class="sal-sec">${e(TESTI_DA_FARE.daPagare)}</span> <b>${e(euroPasso(v.daPagare))}</b></span>${comandoTel(v) ? `<div class="sal-df-comando">${comandoTel(v)}</div>` : ''}</article>`;
 
   const sistemareHtml = p => {

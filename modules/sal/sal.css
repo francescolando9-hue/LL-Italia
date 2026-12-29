@@ -222,7 +222,7 @@
 /* Bahnschrift a 350 («SemiLight»): a 400 è più scura del testo in Segoe UI (Designer, 19/12/2026
    18:14, ritocco A). È un carattere variabile, quindi il peso si fissa anche sull'asse «wght»; dove
    Bahnschrift non c'è, il carattere di sistema arriva al peso più vicino, 400. */
-.sal-nostro td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
+.sal-nostro td.sal-codice, .sal-tc td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
 .sal-codice.sal-codice-alloggio { width: 96px; min-width: 96px; }
 .sal-tabella th.sal-codice, .sal-tc th.sal-codice { text-align: left; }
 /* 0.79.0: nella tabella «Il nostro SAL» anche a telefono i codici stanno centrati (prima: a sinistra sotto i 768 px). */
@@ -493,7 +493,9 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-vista-pagina .sal-titolo-pagina { clear: both; }
 .sal-df-voce .sal-df-nome { display: inline-flex; align-items: center; min-height: 44px; }
 .sal-briciole a:hover { text-decoration: underline; }
-.sal-pagina { padding-bottom: 96px; }
+/* In fondo la barra fissa non copre niente, anche quando al telefono sta su più righe: la misura la prende core/app.js. */
+.sal-pagina { padding-bottom: max(96px, calc(var(--altezza-barra, 80px) + 16px)); }
+.sal-numero-unito { white-space: nowrap; }
 .sal-pagina-griglia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 20px; align-items: start; }
 .sal-pagina-una { grid-template-columns: minmax(0, 1fr); }
 .sal-pagina-sinistra, .sal-pagina-destra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -653,7 +655,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc .sal-num { text-align: right; white-space: nowrap; }
 .sal-tc-riga.sal-tc-tolta td { opacity: .55; }
 .sal-tc-riga.sal-tc-tolta [data-importo] { text-decoration: line-through; }
-.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, #2b6cb0); }
+.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, var(--app-bordo-azione)); }
 .sal-cella { width: 100%; min-width: 64px; min-height: 32px; padding: 4px 6px; font: inherit; border: 1px solid transparent; border-radius: 4px; background: var(--app-tenue); }
 .sal-cella:hover, .sal-cella:focus { border-color: var(--app-bordo-scheda); background: var(--app-scheda); }
 .sal-cella-num { text-align: right; max-width: 110px; }
@@ -768,3 +770,53 @@ details.sal-scheda#sal-documenti > summary { cursor: pointer; list-style: none; 
 details.sal-scheda#sal-documenti > summary::-webkit-details-marker { display: none; }
 details.sal-scheda#sal-documenti > summary::after { content: "▸"; margin-left: 8px; color: var(--app-testo-2); }
 details.sal-scheda#sal-documenti[open] > summary::after { content: "▾"; }
+
+/* --- «SAL › Storico › Emessi» da PC (Francesco, 28/12/2026: «Mercury»; specifica del Designer) ---------------------
+   Solo sotto `.sal-emessi-pc`. Sotto le linguette tre misure di testo (28, 16, 14) e un solo peso oltre al 400, sul
+   fornitore e sui titoli di gruppo; niente ombre, niente riquadri attorno alla tabella. */
+.vista.sal-emessi-pc { background: var(--app-scheda); }
+/* Fra le linguette e i totali quanto fra un riquadro e l'altro (Designer, 29/12/2026). */
+.sal-emessi-pc .sal-sotto-schede { margin-bottom: 24px; }
+.sal-emessi-totali { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
+.sal-emessi-totale { display: flex; flex-direction: column; align-items: flex-start; padding: 20px 24px; border: 1px solid var(--app-bordo-scheda); border-radius: 14px; color: var(--app-testo); }
+.sal-emessi-cifra { font-size: 28px; line-height: 36px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.sal-emessi-nome { font-size: 16px; line-height: 24px; }
+.sal-emessi-quanti { font-size: 14px; line-height: 20px; color: var(--app-testo-2); }
+/* Filtri: 32 col solo mouse, 56 dove si tocca lo schermo (Francesco, 28/12/2026 alle 14:47). */
+.sal-emessi-pc .sal-testa { margin-bottom: 8px; }
+.sal-emessi-pc .sal-filtro { height: 32px; min-height: 0; padding: 0 8px 0 12px; border-width: 1px; border-radius: 8px; font-size: 14px; }
+/* Il menu è alto quanto il riquadro (32, e 56 a tocco): copre il filo di 1 px sopra e sotto. */
+.sal-emessi-pc .sal-filtro select { height: 32px; min-height: 0; margin: -1px 0; max-width: 360px; padding-right: 20px; font-size: 14px; font-weight: 400; }
+.sal-emessi-pc .sal-filtro::after { right: 10px; font-size: 14px; transform: translateY(-78%); }
+@media (any-pointer: coarse) {
+  .sal-emessi-pc .sal-filtro { height: 56px; }
+  .sal-emessi-pc .sal-filtro select { height: 56px; }
+}
+.sal-emessi-pc .sal-sec, .sal-emessi-pc .sal-piede, .sal-emessi-pc .sal-attesa { font-size: 14px; }
+.sal-emessi-pc .sal-avviso { font-size: 14px; font-weight: 400; }
+.sal-emessi-pc .sal-piede { border-top: 0; }
+/* Tabella: righe di circa 66, un filo fra l'una e l'altra; intestazioni e dati centrati, le due righe comprese. */
+.sal-emessi-pc .sal-tabella th { height: 52px; font-size: 14px; font-weight: 400; border-bottom: 1px solid var(--app-divisorio); }
+.sal-emessi-pc .sal-tabella td { padding: 10px 12px; line-height: 24px; border-bottom: 1px solid var(--app-divisorio); }
+.sal-emessi-pc .sal-tabella tbody:last-of-type tr:last-child td { border-bottom: 0; }
+/* Il nome lungo va a capo dentro 30 caratteri, così non stringe le altre colonne e le righe restano di 66. */
+.sal-emessi-pc .sal-tabella td a { display: inline-block; max-width: 30ch; min-height: 0; font-weight: 600; }
+@media (max-width: 1439px) {
+  .sal-emessi-pc .sal-tabella td, .sal-emessi-pc .sal-tabella th { padding-left: 6px; padding-right: 6px; }
+  /* A 1366 «SAL n. · serie» resta su una riga; va a capo l'esito dell'invio, che ha posto. */
+  .sal-emessi-pc .sal-tabella td:nth-child(2) { min-width: 215px; }
+  .sal-emessi-pc .sal-tabella td a { max-width: 24ch; }
+  .sal-emessi-pc .sal-tabella td:nth-child(3) .sal-emessi-sotto { white-space: nowrap; }
+}
+@media (min-width: 1600px) {
+  .sal-emessi-pc .sal-tabella td a { max-width: 44ch; }
+}
+.sal-emessi-pc .sal-emessi-sotto { display: block; font-size: 14px; line-height: 20px; color: var(--app-testo-2); }
+.sal-emessi-pc .sal-tabella td.sal-num { font-variant-numeric: tabular-nums; }
+.sal-emessi-pc .sal-tabella tr.sal-parte-emessi th { height: auto; font-size: 16px; font-weight: 600; }
+/* Il colore solo per ciò che chiede qualcosa: l'etichetta; mandato e richiesta in corso restano parole. */
+.sal-emessi-pc .sal-invio-breve { font-size: 14px; line-height: 20px; }
+.sal-emessi-pc .sal-invio-segno { font-size: 14px; font-weight: 400; }
+.sal-emessi-pc .sal-invio-attesa, .sal-emessi-pc .sal-invio-errore { min-height: 24px; padding: 0 8px; border-radius: 4px; }
+.sal-emessi-pc .sal-invio-attesa { background: var(--app-attesa-fondo); }
+.sal-emessi-pc .sal-invio-errore { background: var(--app-errore-fondo); }

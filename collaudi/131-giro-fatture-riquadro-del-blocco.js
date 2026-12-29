@@ -39,7 +39,7 @@ module.exports = {
         await finoA(() => eventi(k).length === 3, 50);
         for (const d of stato.decisioni.filter(x => x.Chiave === k)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
         await p.reload();
-        await p.waitForSelector('.gf-rif');
+        await p.waitForSelector('.gf-rif', { state: 'attached' });
         await aiuto.riapriElenco(p);
         const m = await p.evaluate(kk => {
           const r = document.querySelector(`.gf-riga[data-chiave="${kk}"]`);

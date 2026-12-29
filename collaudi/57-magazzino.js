@@ -235,6 +235,20 @@ module.exports = {
     const chiuso = await conta(l, '.mg-sotto-righe');
     registro.controlla('al telefono il tocco apre 3 sottorighe e il secondo le chiude', sotto === 3 && espanso === 'true' && chiuso === 0, `${sotto}, ${espanso}, ${chiuso}`);
 
+    // Consegnato oltre l'ordinato (29/12/2026): la stessa pillola del Magazzino per fornitore, anche negli ordini.
+    const prime = finte.dati.OrdiniRighe.filter(r => r.Quantita === 10);
+    for (const r of prime) r.QuantitaConsegnata = 12;
+    const pillole = p => p.$$eval('.mg-eccesso', x => x.map(e => `${e.textContent.trim()} ${e.classList.contains('mg-in-ritardo')} ${getComputedStyle(e).borderTopWidth}`));
+    await vai(F, '#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+    const oltreF = await pillole(f);
+    await vai(L, '#/magazzino/MNG/ordini', '.mg-riga-ordine');
+    await l.click('.mg-riga-ordine');
+    await l.waitForSelector('.mg-sotto-righe', { timeout: 5000 }).catch(() => {});
+    const oltreL = await pillole(l);
+    registro.controlla('negli ordini, da PC e al telefono, 12 arrivati su 10 dicono la pillola «Oltre l’ordinato»',
+      [oltreF, oltreL].every(x => x.length === 1 && x[0] === 'Oltre l’ordinato true 2px'), JSON.stringify([oltreF, oltreL]));
+    for (const r of prime) r.QuantitaConsegnata = 10;
+
     // --- 5 Arrivato ------------------------------------------------------------------------------
     // Dal 09/12/2026 (Responsabile, 08:5x) niente blocco del 10/12: «Arrivato»
     // legge Carichi da subito. Il caso che può fallire è il 09/12.

@@ -378,7 +378,10 @@ module.exports = {
     const g = new Date(inviatoIl);
     const due = n => String(n).padStart(2, '0');
     const atteso = `✓ Inviato il ${due(g.getDate())}/${due(g.getMonth() + 1)}/${g.getFullYear()} alle ${due(g.getHours())}:${due(g.getMinutes())}`;
-    registro.controlla(`Storico › Emessi: «${atteso}»`, emessiTesto.includes(atteso), emessiTesto.slice(0, 300));
+    // Nella tabella dello Storico il mandato è il caso normale: stesse parole,
+    // senza la spunta (Designer, 28/12/2026, «Mercury»).
+    const inTabella = atteso.replace('✓ ', '');
+    registro.controlla(`Storico › Emessi: «${inTabella}», senza spunta`, emessiTesto.includes(inTabella) && !emessiTesto.includes(atteso), emessiTesto.slice(0, 300));
     // Punto A (Designer, 11/12/2026 12:15): lo Storico si legge e basta; Delta
     // (non partito, col conteggio) sta in «Da fare»; Beta noleggio, senza
     // conteggio e non partito, resta qui senza pulsante.

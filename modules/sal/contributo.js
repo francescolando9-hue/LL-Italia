@@ -16,6 +16,7 @@
 // da «Va bene per le N righe che tornano», come la «Lavorazione non trovata».
 import { scappaHtml as e } from '../../core/impostazioni.js';
 import { meseDoppio } from './stati.js';
+import { numeroUnito } from './passi.js';
 
 const NOMI_MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 
@@ -102,7 +103,7 @@ export function bloccoContributoRiga(r, conteggio, hrefScheda) {
     const frase = qui ? TESTI_CONTRIBUTO.ancheQui(mese, a.riga)
       : (d.precedente === false ? TESTI_CONTRIBUTO.ancheNel : TESTI_CONTRIBUTO.giaNel)(mese, TESTI_CONTRIBUTO.quale(a), a.riga);
     const link = !qui && a.chiave ? ` <a href="${e(hrefScheda(a.chiave))}" data-altro-sal="${e(a.chiave)}">${e(TESTI_CONTRIBUTO.apriAltro)}</a>` : '';
-    return `<div class="avviso avviso-errore sal-avviso" role="alert" data-mese-doppio="${e(d.mese)}"><span><b>${e(frase)}</b>${link}</span></div>`;
+    return `<div class="avviso avviso-errore sal-avviso" role="alert" data-mese-doppio="${e(d.mese)}"><span><b>${numeroUnito(e(frase))}</b>${link}</span></div>`;
   }).join('');
   return riga + avvisi;
 }

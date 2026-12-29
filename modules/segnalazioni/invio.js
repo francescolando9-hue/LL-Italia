@@ -51,7 +51,7 @@ export const RIFIUTI_DEFINITIVI = {
   // piano in Planner): il telefono non lo manda, ma un elemento rimasto in
   // coda o un elenco cambiato sul server possono arrivarci.
   todo_passo_rifiutato: 'To do non creato: il passaggio non è stato accettato.',
-  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.',
+  todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma: avvisa Francesco.',
   // Dalla 0.55.0: il telefono non lo accoda, ma un elemento rimasto in coda può arrivarci.
   todo_riunione: 'To do non creato: tocca alla Riunione, che non riceve to do.',
   // Dalla 0.49.1, lo decide il telefono: il server non conosce la segnalazione
@@ -137,7 +137,7 @@ const motore = creaMotore({
   },
 });
 
-export const { alCambiamento, avvia, riprova, notifica } = motore;
+export const { alCambiamento, avvia, riprova, notifica, fermoPerMemoria } = motore;
 
 // Le foto viaggiano con un nome che il server usa per l'allegato: le prime otto
 // lettere dell'idClient e il numero della foto. Diverse fra loro nello stesso
