@@ -36,6 +36,7 @@ import {
 import {
   vistaSospese, vistaSospesa, vistaEmessi, vistaEmesso, schedeSal,
 } from './registri.js';
+import { avviaCompletamento } from './invio-sospeso.js';
 import { vistaDaFare } from './dafare.js';
 import { paginaSal } from './pagina.js';
 import { motivoSospeso, percorso, numeroUnito } from './passi.js';
@@ -474,6 +475,9 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
   }
   return true;
 }
+
+// Un invio al fornitore perso alla chiusura della pagina si completa appena l'app si riapre, da qualunque pagina.
+avviaCompletamento();
 
 // --- Il descrittore ------------------------------------------------------------------------
 const visibile = () => registrato() && moduloAcceso('sal');
