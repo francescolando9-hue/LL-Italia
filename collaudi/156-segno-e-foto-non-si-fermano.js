@@ -40,6 +40,8 @@ module.exports = {
       await banco.vai(t, '#/foto', '#commessa');
       await aiuto.attendiMarcatore(t.pagina, () => true, 'menù pronti');
       await attendi(t.pagina, () => !document.querySelector('#riu-segno').classList.contains('nascosto'), 'casella a video');
+      // Il foglio di Foto arriva a pagina disegnata (trappola 4bis): senza, «Oggi» si legge senza spazi.
+      await attendi(t.pagina, () => [...document.styleSheets].some(s => /modules\/foto\/foto\.css/.test(s.href || '')), 'foglio di Foto');
     };
     // Prepara una foto e preme Invia. Non aspetta niente: in un caso l'app muore lì.
     const invia = async (p, riga) => {

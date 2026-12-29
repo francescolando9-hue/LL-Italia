@@ -44,6 +44,8 @@ module.exports = {
       await banco.vai(t, '#/foto', '#commessa');
       await aiuto.attendiMarcatore(p, () => true, 'menù pronti');
       await attendi(() => !document.querySelector('#riu-segno').classList.contains('nascosto'), 'casella a video');
+      // Il foglio di Foto arriva a pagina disegnata (trappola 4bis): senza, «Oggi» si legge senza spazi.
+      await attendi(() => [...document.styleSheets].some(s => /modules\/foto\/foto\.css/.test(s.href || '')), 'foglio di Foto');
     };
     const invia = async ({ quante = 1, cantiere = 'MNG', riga = null } = {}) => {
       await p.setInputFiles('#input-galleria', Array(quante).fill(materiale));
