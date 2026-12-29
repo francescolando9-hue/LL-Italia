@@ -613,9 +613,9 @@ Le segnalazioni passano dalle due liste di SharePoint al database del gruppo. **
   - Dopo un ritorno alla lista, per ripassare: `funzioni/strumenti/SegnalazioniMettiDaParte.sql`, che sposta le tabelle in uno schema col nome e la data (niente si cancella; se ci sono righe nate nel database pretende il segno `riportata`), poi `SegnalazioniDatabase.sql` e la copia da capo. I numeri già dati non si riusano.
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; il telefono con `node collaudi/esegui.js 150`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs` e `funzioni/strumenti/CollaudoSegnalazioniPassaggio.ps1` (tutti e due hanno le rotture apposta, `--guasto=` e `-Guasto`). La lista finta ha le colonne che le funzioni scrivono davvero, ricavate facendo girare le regole (`funzioni/strumenti/colonne-scritte.mjs`).
 
-## Foto «Per la riunione» (interruttore spento, senza schermate)
+## Foto «Per la riunione» (interruttore spento)
 
-Chi scatta segna la foto «Per la riunione»; in riunione si apre l'elenco e si tocca «Vista». Per ora ci sono la tabella e la funzione `riunione`; **nessuna schermata** e nessuna tabella in esercizio.
+Chi scatta segna la foto «Per la riunione»; in riunione si apre l'elenco e si tocca «Vista». **L'app esce con l'interruttore spento:** finché il servizio risponde `spento`, o la funzione non c'è (404), a video non cambia niente, nemmeno la voce nella barra.
 
 - **Interruttore** sulla Function App: `RIUNIONE_FOTO`, letto a ogni richiesta (`funzioni/src/riunione-database.js`). `database` accende. Assente, vuoto o `spento`: a chi legge 200 `spento` e l'app non mostra niente; a chi scrive 503 `spento`, così un segno in coda si riprova. Un valore sbagliato vale spento, e lo dice il registro.
 - **Il segno, non la foto:** lo schema `riunione` (`funzioni/strumenti/RiunioneDatabase.sql`, solo ASCII, rieseguibile) ha `Foto`, una riga per foto con l'identificativo dell'invio, e `Cambi`, la storia, che non si modifica. La foto resta una, nella raccolta. Ruolo `riunione_app`: solo le sette procedure.
@@ -624,6 +624,14 @@ Chi scatta segna la foto «Per la riunione»; in riunione si apre l'elenco e si 
 - **Invii ripetuti:** ogni segno, ogni tolta e ogni annullo portano `idRichiesta`, il codice del tocco. Lo stesso codice sulla stessa foto non fa niente: una risposta persa e ritentata non rimette un segno che nel frattempo è stato tolto.
 - **Chi:** segna e toglie chi ha il modulo Foto; elenco, «Vista», il suo annullo, storico e foto anche il dispositivo «Riunione», che legge solo le foto segnate e non prende il modulo Foto.
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoRiunioneDatabase.mjs` (rotture apposta con `--guasto=`).
+
+Le schermate:
+
+- **In Foto, prima dell'invio** (`modules/foto/index.js`): la casella «Per la riunione» e, accesa, «Cosa guardare», facoltativo; vale per tutte le foto dell'invio, mai per i video. **Dopo:** in «Oggi» e nel visore di «Ultime foto», con «Cambia o togli».
+- **La coda del segno** (`modules/foto/segni.js`, righe `riunione:<identificativo>` nello store `contatore`; il database del telefono resta alla versione 2): la riga nasce nella stessa transazione della foto, con l'`idRichiesta` del tocco. Il segno e la foto non si aspettano. Esce con 200, 400 e 409; resta con 5xx, 401, 403 e senza rete, e riparte da solo. «Manda corretta» segna la foto nuova e toglie la vecchia.
+- **La pagina «Riunione»** (`modules/riunione/`, `#/riunione` e `#/riunione/viste`): la vedono chi ha il modulo Foto e il dispositivo «Riunione». «Da vedere» per cantiere, «Viste» per giorno; «Vista» sta solo nella foto intera, passa alla foto dopo e ha «Annulla». «Vista» non si ritenta da sola.
+- **Lo stato del servizio** lo tiene `core/riunione-servizio.js` (evento `llitalia:riunione`), uno solo per Foto, la barra e la pagina.
+- **Come si prova:** `node collaudi/esegui.js 153`, `154` e `155`; le tavole con `node collaudi/schermate-per-la-riunione.js`. Dal telefono, con l'interruttore acceso: scatta una foto con «Per la riunione» e una frase, poi apri «Riunione» da un altro dispositivo e tocca «Vista».
 
 ## Decisioni sul database (dalla 0.68.0)
 
@@ -876,6 +884,7 @@ core/coda-invio.js    motore della coda: retry, backoff, «esce solo a conferma�
 core/configurazione-link.js  link e QR che configurano un altro telefono, condivisi
 core/versione.js      versione in uso, letta dalla cache attiva del service worker
 modules/bolle/        modulo Bolle: vista, coda IndexedDB, compressione, invio, impostazioni
+modules/riunione/     pagina «Riunione»: le foto segnate, da vedere e viste
 modules/foto/         modulo Foto cantiere: due categorie, coda propria, invio
 modules/segnalazioni/ modulo Segnalazioni (0.43.0): apre, passa, chiude, riapre;
                       «Tocca a te» in cima alla home (inCima), dettatura
