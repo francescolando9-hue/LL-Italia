@@ -142,6 +142,8 @@ const odata = v => `'${String(v).replace(/'/g, "''")}'`;
 // Perché una lista del SAL non risponde, in un codice per l'app.
 export function causaErroreSal(e) {
   if (e && e.campiMancanti) return 'campi_mancanti';
+  // Il database (src/archivio-sal.js) dice già il suo caso.
+  if (e && e.casoDatabase) return e.casoDatabase;
   if (e && e.stato === 404) return 'lista_non_trovata';
   if (e && (e.stato === 401 || e.stato === 403)) return e.scrittura ? 'scrittura_negata' : 'lettura_negata';
   if (e && (e.stato === 429 || e.stato === 503)) return 'occupato';

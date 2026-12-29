@@ -1,0 +1,811 @@
+{
+ "impronta": "8a46367b72446b6c3915e6a273c53aabb6ca957aea59d8c65d9a840b574aefa6",
+ "tabelle": {
+  "Conteggi": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "ChiaveConteggio",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "Fornitore",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "PartitaIvaFornitore",
+    "tipo": "nvarchar(30)"
+   },
+   {
+    "nome": "Commessa",
+    "tipo": "nvarchar(20)"
+   },
+   {
+    "nome": "SerieSal",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "NumeroSal",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "PeriodoDa",
+    "tipo": "date"
+   },
+   {
+    "nome": "PeriodoA",
+    "tipo": "date"
+   },
+   {
+    "nome": "Arrivato",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "Stato",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Arrivato",
+     "Verificato",
+     "Girato",
+     "Validato",
+     "BozzaPronta",
+     "Emesso",
+     "Sospeso",
+     "Sostituito"
+    ]
+   },
+   {
+    "nome": "MotivoStato",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "TotaleDichiarato",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "TotaleRicalcolato",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "RigheVerdi",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "RigheGialle",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "RigheRosse",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "FileConteggio",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "BozzaSal",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "GiratoA",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ],
+  "RigheConteggi": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "ChiaveRiga",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "ChiaveConteggio",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Commessa",
+    "tipo": "nvarchar(20)"
+   },
+   {
+    "nome": "VoceFornitore",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "VoceDizionario",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Fase",
+    "tipo": "nvarchar(60)"
+   },
+   {
+    "nome": "Attivita",
+    "tipo": "nvarchar(120)"
+   },
+   {
+    "nome": "Lavorazione",
+    "tipo": "nvarchar(8)"
+   },
+   {
+    "nome": "Posizione",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Scala",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Piano",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Unita",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "UM",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "QuantitaDichiarata",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "QuantitaGiaContabilizzata",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "QuantitaProgetto",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "FonteQuantita",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "PrezzoDichiarato",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "PrezzoRiferimento",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "FontePrezzo",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "ListinoFirmato",
+     "Contratto",
+     "SchedaFornitore",
+     "Modello",
+     "UltimoCertificato",
+     "Nessuno"
+    ]
+   },
+   {
+    "nome": "DocumentoPrezzo",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "ImportoDichiarato",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "ImportoRicalcolato",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "Esito",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Verde",
+     "Giallo",
+     "Rosso"
+    ]
+   },
+   {
+    "nome": "MotivoEsito",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "RigaSospesa",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ],
+  "RigheSospese": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "IdRegistro",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "Fornitore",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "PartitaIvaFornitore",
+    "tipo": "nvarchar(30)"
+   },
+   {
+    "nome": "Commessa",
+    "tipo": "nvarchar(20)"
+   },
+   {
+    "nome": "Fase",
+    "tipo": "nvarchar(60)"
+   },
+   {
+    "nome": "Attivita",
+    "tipo": "nvarchar(120)"
+   },
+   {
+    "nome": "Lavorazione",
+    "tipo": "nvarchar(8)"
+   },
+   {
+    "nome": "Conteggio",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "ChiaveConteggio",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "RigaConteggio",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Importo",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "Motivo",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "PropostaRun",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Decisione",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "DettaglioDecisione",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Esito",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Aperta",
+    "tipo": "bit"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ],
+  "Emessi": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "NomeFile",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "Fornitore",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "PartitaIvaFornitore",
+    "tipo": "nvarchar(30)"
+   },
+   {
+    "nome": "Commessa",
+    "tipo": "nvarchar(20)"
+   },
+   {
+    "nome": "SerieSal",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Genere",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Lavori",
+     "Noleggio",
+     "Finale",
+     "Svincolo"
+    ]
+   },
+   {
+    "nome": "NumeroSal",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "DataSal",
+    "tipo": "date"
+   },
+   {
+    "nome": "PeriodoDa",
+    "tipo": "date"
+   },
+   {
+    "nome": "PeriodoA",
+    "tipo": "date"
+   },
+   {
+    "nome": "ImportoSal",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "Credito",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "Ritenuta",
+    "tipo": "decimal(19,4)"
+   },
+   {
+    "nome": "PercorsoPdf",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "EmessoIl",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "ChiaveConteggio",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "InvioNome",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "InvioA",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "InviatoIl",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "InviatoA",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "EsitoInvio",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Inviato",
+     "Errore",
+     "Rifiutato"
+    ]
+   },
+   {
+    "nome": "MotivoInvio",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ],
+  "Validazioni": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "IdEvento",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "ChiaveRiga",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "IdPersona",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Persona",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Esito",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Va bene",
+     "Da rivedere",
+     "Non va bene",
+     "Rimandata"
+    ]
+   },
+   {
+    "nome": "Pagamento",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Dichiarato",
+     "Riferimento"
+    ]
+   },
+   {
+    "nome": "Nota",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Quando",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "GiratoDa",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "GiratoIl",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "Dispositivo",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ],
+  "Richieste": [
+   {
+    "nome": "ID",
+    "tipo": "int",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "IdRichiesta",
+    "tipo": "nvarchar(36)",
+    "obbligatoria": true,
+    "unica": true
+   },
+   {
+    "nome": "ChiaveConteggio",
+    "tipo": "nvarchar(255)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "Tipo",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "PreparaBozza",
+     "DecisioneSospeso",
+     "InviaSal"
+    ]
+   },
+   {
+    "nome": "RichiestaDa",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "IdPersona",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Persona",
+    "tipo": "nvarchar(255)"
+   },
+   {
+    "nome": "Richiesta",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "Stato",
+    "tipo": "nvarchar(50)",
+    "scelte": [
+     "Nuova",
+     "Presa",
+     "Fatta",
+     "Rifiutata",
+     "Errore"
+    ]
+   },
+   {
+    "nome": "Esito",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Scelta",
+    "tipo": "decimal(19,6)"
+   },
+   {
+    "nome": "TestoScelta",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "Nota",
+    "tipo": "nvarchar(max)"
+   },
+   {
+    "nome": "UltimoGiro",
+    "tipo": "datetime2(3)"
+   },
+   {
+    "nome": "IdLista",
+    "tipo": "int"
+   },
+   {
+    "nome": "CreatoIl",
+    "tipo": "datetime2(3)",
+    "obbligatoria": true
+   },
+   {
+    "nome": "AggiornatoIl",
+    "tipo": "datetime2(3)"
+   }
+  ]
+ },
+ "procedure": {
+  "ScriviValidazione": {
+   "tabella": "Validazioni",
+   "parametri": [
+    {
+     "nome": "IdEvento",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "ChiaveRiga",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "IdPersona",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "Persona",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "Esito",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "Pagamento",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Nota",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Quando",
+     "tipo": "datetime2(3)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Dispositivo",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "GiratoDa",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "GiratoIl",
+     "tipo": "datetime2(3)",
+     "facoltativo": true
+    }
+   ],
+   "inserisce": [
+    "IdEvento",
+    "ChiaveRiga",
+    "IdPersona",
+    "Persona",
+    "Esito",
+    "Pagamento",
+    "Nota",
+    "Quando",
+    "Dispositivo",
+    "GiratoDa",
+    "GiratoIl"
+   ],
+   "rende": [
+    "ID",
+    "IdEvento",
+    "ChiaveRiga",
+    "IdPersona",
+    "Persona",
+    "Esito",
+    "Pagamento",
+    "Nota",
+    "Quando",
+    "Dispositivo",
+    "GiratoDa",
+    "GiratoIl"
+   ]
+  },
+  "ScriviRichiesta": {
+   "tabella": "Richieste",
+   "parametri": [
+    {
+     "nome": "IdRichiesta",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "ChiaveConteggio",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "Tipo",
+     "tipo": "nvarchar(max)"
+    },
+    {
+     "nome": "RichiestaDa",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Scelta",
+     "tipo": "decimal(19,6)",
+     "facoltativo": true
+    },
+    {
+     "nome": "TestoScelta",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Nota",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "IdPersona",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    },
+    {
+     "nome": "Persona",
+     "tipo": "nvarchar(max)",
+     "facoltativo": true
+    }
+   ],
+   "inserisce": [
+    "IdRichiesta",
+    "ChiaveConteggio",
+    "Tipo",
+    "RichiestaDa",
+    "Richiesta",
+    "Stato",
+    "Scelta",
+    "TestoScelta",
+    "Nota",
+    "IdPersona",
+    "Persona"
+   ],
+   "rende": [
+    "ID",
+    "IdRichiesta",
+    "ChiaveConteggio",
+    "Tipo",
+    "RichiestaDa",
+    "Richiesta",
+    "Stato",
+    "Esito",
+    "Scelta",
+    "TestoScelta",
+    "Nota",
+    "IdPersona",
+    "Persona"
+   ]
+  }
+ }
+}
