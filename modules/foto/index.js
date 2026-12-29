@@ -629,6 +629,7 @@ async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
   const avviso = radice.querySelector('#avviso-foto');
   avviso.innerHTML = `<p class="avviso avviso-info">Preparazione di ${file.length} file&hellip;</p>`;
   const errori = [];
+  const nonEntrate = [];
   const troppoGrandi = [];
   const impostazioni = impostazioniFoto();
   // Con le due fasi il tetto è molto più alto: il vincolo non è più la taglia
@@ -721,12 +722,13 @@ async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
     } catch (errore) {
       // Con la memoria piena il messaggio del browser è in inglese e nel suo
       // gergo: qui il file NON è entrato in coda, e serve che si capisca.
+      // Si va avanti con le altre: una più leggera può starci, e una senza
+      // l'ora dello scatto va comunque messa da parte.
       if (memoriaPiena(errore)) {
-        errori.push(messaggioSalvataggio(errore, 'la foto'));
-        // Le foto che erano da parte e non sono entrate in coda ci restano,
-        // questa e quelle dopo.
-        senzaData.push(...voci.slice(indice));
-        break;
+        nonEntrate.push(errore);
+        // Una foto che era da parte e non è entrata in coda ci resta.
+        if (prima) senzaData.push(prima);
+        continue;
       }
       // Una lettura negata che arriva fin qui — dalla decodifica, dalla copia
       // in IndexedDB — è lo stesso caso di prima e va detta allo stesso modo.
@@ -748,6 +750,7 @@ async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
       errori.push(`${singolo.name || 'file'}: ${messaggioSalvataggio(errore, 'la foto')}`);
     }
   }
+  if (nonEntrate.length) errori.unshift(messaggioSalvataggio(nonEntrate[0], 'la foto', nonEntrate.length));
   const messaggi = [];
   if (troppoGrandi.length) {
     messaggi.push(`<p class="avviso avviso-attenzione">${troppoGrandi.length === 1
@@ -813,8 +816,12 @@ async function invia() {
   });
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le foto.
-    aspettaConfermaInvio({ ids: daConfermare, frase: fraseFotoInviate(daConfermare.length), paginaDove: '#/foto' });
+    // A memoria quasi piena possono passare solo le prime `quante`.
+    aspettaConfermaInvio({ ids: daConfermare.slice(0, quante), frase: fraseFotoInviate(quante), paginaDove: '#/foto' });
     coda.incrementaScattate(quante);
+  }
+  // Se qualcuna è rimasta pronta le scelte restano: servono per mandarla.
+  if (quante > 0 && quante >= daConfermare.length) {
     // Cantiere, fase e livelli valgono per QUESTO invio — anche se porta più
     // foto — e quello dopo riparte da «— scegli il cantiere —» e «— scegli la
     // fase —». Niente si ricorda sul telefono (fase dalla 0.37.9, cantiere

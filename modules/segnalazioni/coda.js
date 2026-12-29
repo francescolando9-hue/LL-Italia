@@ -16,6 +16,7 @@
 
 import { timestampDispositivo } from '../../core/orario.js';
 import { segnaIngressoInCoda } from '../../core/coda-invio.js';
+import { chiediSpazio } from '../../core/memoria-persistente.js';
 
 const NOME_DB = 'llitalia-segnalazioni';
 const VERSIONE_DB = 1;
@@ -43,8 +44,14 @@ function apri() {
   return dbPromise;
 }
 
+// Prima di ogni scrittura si chiede lo spazio (core/memoria-persistente.js).
+async function apriPer(modo) {
+  if (modo === 'readwrite') await chiediSpazio();
+  return apri();
+}
+
 function transazione(modo, operazione) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
+  return apriPer(modo).then(db => new Promise((risolvi, rifiuta) => {
     const tx = db.transaction(STORE, modo);
     const store = tx.objectStore(STORE);
     let risultato;

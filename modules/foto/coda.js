@@ -20,6 +20,7 @@
 
 import { timestampDispositivo } from '../../core/orario.js';
 import { segnaIngressoInCoda } from '../../core/coda-invio.js';
+import { chiediSpazio } from '../../core/memoria-persistente.js';
 import { TIPO_ARCHIVIO } from './categorie.js';
 
 const NOME_DB = 'llitalia-foto';
@@ -54,8 +55,14 @@ function apri() {
   return dbPromise;
 }
 
+// Prima di ogni scrittura si chiede lo spazio (core/memoria-persistente.js).
+async function apriPer(modo) {
+  if (modo === 'readwrite') await chiediSpazio();
+  return apri();
+}
+
 function transazione(modo, operazione) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
+  return apriPer(modo).then(db => new Promise((risolvi, rifiuta) => {
     const tx = db.transaction(STORE, modo);
     let risultato;
     try {
@@ -73,7 +80,13 @@ function transazione(modo, operazione) {
 // La foto entra in IndexedDB già allo scatto: non si perde nemmeno se l'app
 // viene chiusa prima di premere Invia.
 export function aggiungiBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra = {}) {
-  const record = {
+  const record = nuovaBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra);
+  if (extra.daParte) return accodaDaParte(record, extra.daParte);
+  return transazione('readwrite', store => store.add(record)).then(() => record);
+}
+
+function nuovaBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra) {
+  return {
     id: crypto.randomUUID(),
     stato: 'bozza',
     tipo,
@@ -151,8 +164,6 @@ export function aggiungiBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra = 
     byteInviati: 0,
     byteCaricati: false,
   };
-  if (extra.daParte) return accodaDaParte(record, extra.daParte);
-  return transazione('readwrite', store => store.add(record)).then(() => record);
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +190,7 @@ export function aggiungiBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra = 
 const PREFISSO_DA_PARTE = 'daParte:';
 
 function transazioneDaParte(modo, store, operazione) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
+  return apriPer(modo).then(db => new Promise((risolvi, rifiuta) => {
     const tx = db.transaction(store, modo);
     const esito = {};
     tx.oncomplete = () => risolvi(esito.valore);
@@ -187,19 +198,6 @@ function transazioneDaParte(modo, store, operazione) {
     tx.onabort = () => rifiuta(tx.error);
     operazione(tx, esito);
   }));
-}
-
-// Lo spazio si chiede PRIMA di una scrittura pesante. Misurato il 29/12/2026 sul
-// Chromium dei collaudi: dopo un rifiuto per memoria piena il browser rifiuta
-// ogni scrittura, anche di pochi byte, per più di 35 secondi e anche dopo un
-// ricarico; se prima della scrittura si è chiesta la stima, rifiuta solo quella
-// che non ci sta. Il numero non si usa: conta averlo chiesto.
-async function chiediSpazio() {
-  try {
-    await navigator.storage.estimate();
-  } catch {
-    // Un browser che non lo sa dire: si scrive lo stesso.
-  }
 }
 
 // Conserva una foto da parte. Prima la riga senza byte, poi i byte: se i byte
@@ -217,7 +215,6 @@ export async function conservaDaParte({ file, ...riga }) {
     esito.errore = errore;
   }
   if (file) {
-    await chiediSpazio();
     try {
       await scrivi(file);
       esito.conservata = true;
@@ -246,8 +243,7 @@ export function togliDaParte(ids) {
 // Da parte → bozza, in una transazione sola. Se la foto era conservata e la sua
 // riga non c'è più, l'ha già decisa un'altra finestra dell'app: non si aggiunge
 // una seconda volta, e si torna `null`.
-async function accodaDaParte(record, { id, conservata }) {
-  await chiediSpazio();
+function accodaDaParte(record, { id, conservata }) {
   return transazioneDaParte('readwrite', [STORE, STORE_CONTATORE], (tx, esito) => {
     const daParte = tx.objectStore(STORE_CONTATORE);
     const lettura = daParte.get(PREFISSO_DA_PARTE + id);
@@ -273,24 +269,23 @@ export function elimina(id) {
   return transazione('readwrite', store => store.delete(id));
 }
 
-// Riserva `quanti` numeri consecutivi e restituisce il primo. Lettura e
-// scrittura nella stessa transazione: due invii lanciati a un attimo di
-// distanza non devono poter prendere lo stesso numero.
-export function riservaProgressivi(quanti = 1) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
-    const tx = db.transaction(STORE_CONTATORE, 'readwrite');
-    const store = tx.objectStore(STORE_CONTATORE);
-    let primo = 1;
-    const lettura = store.get(CHIAVE_PROGRESSIVO);
+// Numero e passaggio in coda in una scrittura sola (29/12/2026): o valgono
+// tutti e due o nessuno. Prima i numeri si riservavano a parte, e a memoria
+// piena restavano presi senza una foto: ogni tocco su Invia apriva un buco nella
+// sequenza, che per l'ufficio vuol dire «foto persa». Lettura e scrittura del
+// contatore stanno nella stessa transazione, quindi due invii lanciati a un
+// attimo di distanza non prendono lo stesso numero.
+function mettiInCoda(record) {
+  return transazioneDaParte('readwrite', [STORE, STORE_CONTATORE], (tx, esito) => {
+    const contatore = tx.objectStore(STORE_CONTATORE);
+    const lettura = contatore.get(CHIAVE_PROGRESSIVO);
     lettura.onsuccess = () => {
-      const ultimo = Number(lettura.result && lettura.result.valore) || 0;
-      primo = ultimo + 1;
-      store.put({ chiave: CHIAVE_PROGRESSIVO, valore: ultimo + quanti });
+      record.progressivo = (Number(lettura.result && lettura.result.valore) || 0) + 1;
+      contatore.put({ chiave: CHIAVE_PROGRESSIVO, valore: record.progressivo });
+      tx.objectStore(STORE).put(record);
+      esito.valore = record;
     };
-    tx.oncomplete = () => risolvi(primo);
-    tx.onerror = () => rifiuta(tx.error);
-    tx.onabort = () => rifiuta(tx.error);
-  }));
+  });
 }
 
 // A quanto è arrivata la numerazione su questo telefono: serve al riscontro
@@ -320,10 +315,12 @@ export function confermaBozze(commessa, autore, nota, fase = '', livelli = {}) {
 async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
   const bozze = (await elenca()).filter(r => r.stato === 'bozza');
   if (bozze.length === 0) return 0;
-  // I numeri si prendono tutti insieme e si distribuiscono in ordine di
-  // scatto: `elenca()` ordina per creatoIl, quindi la sequenza in raccolta
-  // rispecchia l'ordine in cui le foto sono state fatte.
-  let progressivo = await riservaProgressivi(bozze.length);
+  // I numeri si danno in ordine di scatto: `elenca()` ordina per creatoIl,
+  // quindi la sequenza in raccolta rispecchia l'ordine in cui le foto sono state
+  // fatte. Una foto alla volta, perché a memoria quasi piena serva posto per una
+  // copia sola: se una non passa ci si ferma, quelle prima sono in coda e quelle
+  // dopo restano pronte. Se non passa nemmeno la prima l'errore esce.
+  let passate = 0;
   // Un invio, un momento d'ingresso in coda: è il tocco su Invia.
   const adesso = Date.now();
   for (const record of bozze) {
@@ -339,11 +336,15 @@ async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
     record.faseLotto = livelli.faseLotto || null;
     record.autore = autore;
     record.nota = nota;
-    record.progressivo = progressivo;
-    progressivo += 1;
-    await aggiorna(record);
+    try {
+      await mettiInCoda(record);
+    } catch (errore) {
+      if (passate === 0) throw errore;
+      break;
+    }
+    passate += 1;
   }
-  return bozze.length;
+  return passate;
 }
 
 // Le foto inviate restano sul telefono solo come promemoria: si conservano le
@@ -434,7 +435,7 @@ export async function rimandaCorretta(id, dati) {
   // 0.37.0 tutto quello che parte dall'app va in archivio, e una copia
   // corretta di una vecchia foto `AVANZAMENTO` che ripartisse come
   // `AVANZAMENTO` atterrerebbe in raccolta e non verrebbe mai archiviata.
-  const nuovo = await aggiungiBozza(
+  const nuovo = nuovaBozza(
     originale.foto, originale.anteprima, originale.nome, TIPO_ARCHIVIO, {
       genere: originale.genere,
       estensione: originale.estensione,
@@ -458,15 +459,13 @@ export async function rimandaCorretta(id, dati) {
   nuovo.faseLotto = dati.faseLotto || null;
   nuovo.autore = dati.autore || originale.autore;
   nuovo.nota = dati.nota || '';
-  nuovo.progressivo = await riservaProgressivi(1);
   // L'invio che questa correzione corregge (dalla 0.46.0, decisione 3 di
   // Francesco del 02/12/2026): viaggia come `correggeIdClient`, e
   // l'archiviatore sposta il file già archiviato nella cartella nuova invece
   // di annotarlo come doppione. Una correzione di una correzione porta l'id
   // dell'invio che corregge, cioè dell'ultima: è quella che sta sul server.
   nuovo.correggeIdClient = originale.id;
-  await aggiorna(nuovo);
-  return nuovo;
+  return mettiInCoda(nuovo);
 }
 
 // Le foto confermate di questo telefono rilette dal server (dalla 0.46.0),

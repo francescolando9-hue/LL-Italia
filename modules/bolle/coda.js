@@ -5,6 +5,7 @@
 
 import { timestampDispositivo } from '../../core/orario.js';
 import { segnaIngressoInCoda } from '../../core/coda-invio.js';
+import { chiediSpazio } from '../../core/memoria-persistente.js';
 import { valutaCorrezione } from './correzione.js';
 
 const NOME_DB = 'llitalia-bolle';
@@ -67,8 +68,14 @@ function apri() {
   return dbPromise;
 }
 
+// Prima di ogni scrittura si chiede lo spazio (core/memoria-persistente.js).
+async function apriPer(modo) {
+  if (modo === 'readwrite') await chiediSpazio();
+  return apri();
+}
+
 function transazione(nomeStore, modo, operazione) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
+  return apriPer(modo).then(db => new Promise((risolvi, rifiuta) => {
     const tx = db.transaction(nomeStore, modo);
     const store = tx.objectStore(nomeStore);
     let risultato;
@@ -86,8 +93,13 @@ function transazione(nomeStore, modo, operazione) {
 
 // La foto entra in IndexedDB già allo scatto (stato bozza): non si perde
 // nemmeno se l'app viene chiusa prima di premere Invia.
-export function aggiungiBozza(fotoBlob, nomeOriginale, miniatura = null, impronta = '', qualita = 'ok', motivoQualita = '') {
-  const record = {
+export function aggiungiBozza(...dati) {
+  const record = nuovaBozza(...dati);
+  return transazione(STORE, 'readwrite', store => store.add(record)).then(() => record);
+}
+
+function nuovaBozza(fotoBlob, nomeOriginale, miniatura = null, impronta = '', qualita = 'ok', motivoQualita = '') {
+  return {
     id: crypto.randomUUID(),
     stato: 'bozza',
     cantiere: '',
@@ -108,7 +120,6 @@ export function aggiungiBozza(fotoBlob, nomeOriginale, miniatura = null, impront
     inviatoIl: null,
     idServer: null,
   };
-  return transazione(STORE, 'readwrite', store => store.add(record)).then(() => record);
 }
 
 export function elenca() {
@@ -127,7 +138,7 @@ export function elimina(id) {
 // Riserva uno o più progressivi in un'unica transazione: leggere e scrivere
 // separatamente esporrebbe a due invii simultanei che prendono lo stesso numero.
 export function riservaProgressivi(quanti = 1) {
-  return apri().then(db => new Promise((risolvi, rifiuta) => {
+  return apriPer('readwrite').then(db => new Promise((risolvi, rifiuta) => {
     const tx = db.transaction(STORE_CONTATORE, 'readwrite');
     const store = tx.objectStore(STORE_CONTATORE);
     let primo = 1;
@@ -138,6 +149,31 @@ export function riservaProgressivi(quanti = 1) {
       store.put({ chiave: CHIAVE_PROGRESSIVO, valore: ultimo + quanti });
     };
     tx.oncomplete = () => risolvi(primo);
+    tx.onerror = () => rifiuta(tx.error);
+    tx.onabort = () => rifiuta(tx.error);
+  }));
+}
+
+// Numeri e passaggio in coda in una scrittura sola (29/12/2026): o valgono
+// tutti o nessuno. Prima i numeri si riservavano a parte, e a memoria piena
+// restavano presi senza una foto: ogni tocco su Invia apriva un buco nella
+// sequenza, che il runbook legge come «bolla persa».
+// Le pagine di una correzione passano insieme: o tutte o nessuna.
+function mettiInCoda(record) {
+  return apriPer('readwrite').then(db => new Promise((risolvi, rifiuta) => {
+    const tx = db.transaction([STORE, STORE_CONTATORE], 'readwrite');
+    const contatore = tx.objectStore(STORE_CONTATORE);
+    const lettura = contatore.get(CHIAVE_PROGRESSIVO);
+    lettura.onsuccess = () => {
+      let numero = Number(lettura.result && lettura.result.valore) || 0;
+      for (const r of record) {
+        numero += 1;
+        r.progressivo = numero;
+        tx.objectStore(STORE).put(r);
+      }
+      contatore.put({ chiave: CHIAVE_PROGRESSIVO, valore: numero });
+    };
+    tx.oncomplete = () => risolvi(record);
     tx.onerror = () => rifiuta(tx.error);
     tx.onabort = () => rifiuta(tx.error);
   }));
@@ -182,29 +218,35 @@ export function confermaBozze(cantiere, autore, unaSolaBolla = false, fase = '')
 async function confermaBozzeOra(cantiere, autore, unaSolaBolla, fase) {
   const bozze = (await elenca()).filter(r => r.stato === 'bozza');
   if (bozze.length === 0) return 0;
-  const primo = await riservaProgressivi(bozze.length);
   const idComune = unaSolaBolla ? crypto.randomUUID() : '';
-  let numero = primo;
   let pagina = 1;
   // Un invio, un momento d'ingresso in coda: è il tocco su Invia.
   const adesso = Date.now();
+  // Una foto alla volta, perché a memoria quasi piena serva posto per una copia
+  // sola: se una non passa ci si ferma, quelle prima sono in coda e quelle dopo
+  // restano pronte. Se non passa nemmeno la prima l'errore esce.
+  let passate = 0;
   for (const record of bozze) {
     record.stato = 'in_coda';
     segnaIngressoInCoda(record, adesso);
     record.cantiere = cantiere;
     record.fase = fase;
     record.autore = autore;
-    record.progressivo = numero;
     // Anche una bolla di una pagina sola ha il suo idBolla: a valle la regola
     // è una — si raggruppa per idBolla — senza casi particolari da ricordare.
     record.idBolla = idComune || crypto.randomUUID();
     record.pagina = unaSolaBolla ? pagina : 1;
     record.pagine = unaSolaBolla ? bozze.length : 1;
-    numero += 1;
     pagina += 1;
-    await aggiorna(record);
+    try {
+      await mettiInCoda([record]);
+    } catch (errore) {
+      if (passate === 0) throw errore;
+      break;
+    }
+    passate += 1;
   }
-  return bozze.length;
+  return passate;
 }
 
 // Conferma una sola bozza: usata dalla correzione del cantiere, dove non si
@@ -469,27 +511,27 @@ export async function correggiBolla(id, dati) {
   const v = valutaCorrezione(origine, voci);
   if (v.caso !== 'ok') return { esito: v.caso, pagine: v.senzaFoto };
   const originali = v.pagine;
-  const primo = await riservaProgressivi(originali.length);
   const adesso = Date.now();
   const idComune = originali[0].idBolla || crypto.randomUUID();
   const nuove = [];
   for (let i = 0; i < originali.length; i += 1) {
     const originale = originali[i];
-    const nuovo = await aggiungiBozza(
+    const nuovo = nuovaBozza(
       originale.foto, originale.nome, originale.miniatura,
       originale.impronta, originale.qualita, originale.motivoQualita);
     nuovo.stato = 'in_coda';
+    // Un millisecondo l'una: partono nell'ordine delle pagine.
+    nuovo.creatoIl = adesso + i;
     segnaIngressoInCoda(nuovo, adesso);
     nuovo.cantiere = dati.cantiere;
     nuovo.fase = dati.fase || '';
     nuovo.autore = dati.autore || originale.autore;
-    nuovo.progressivo = primo + i;
     nuovo.idBolla = idComune;
     nuovo.pagina = originale.pagina || 1;
     nuovo.pagine = originale.pagine || 1;
     nuovo.nonContare = true;
-    await aggiorna(nuovo);
     nuove.push(nuovo);
   }
+  await mettiInCoda(nuove);
   return { esito: 'ok', nuove };
 }
