@@ -471,8 +471,13 @@ async function frecciaUfficio(pagina, sel) {
 // Giro fatture n. 75 (Designer, 21/12/2026 17:23): sotto i 1.700 px, aperta una fattura, l'elenco è una striscia.
 // Prima di toccare una riga o un pulsante dell'elenco lo si riapre toccando la striscia, come farebbe chi usa l'app.
 async function riapriElenco(pagina) {
-  const s = await pagina.$('#gf-striscia');
-  if (s && await s.isVisible()) { await s.click(); await pagina.waitForSelector('.gf-riga', { state: 'visible', timeout: 5000 }).catch(() => {}); }
+  // La striscia si cerca e si guarda nello stesso istante, dentro la pagina: con un elemento preso prima, un ridisegno
+  // fra le due letture lo stacca, risulta «non visibile» e l'elenco resta chiuso (collaudo 128, 29/12/2026: 2 corse su 3).
+  const chiuso = () => pagina.evaluate(() => { const s = document.querySelector('#gf-striscia'); return Boolean(s && s.getClientRects().length); });
+  for (let i = 0; i < 10 && await chiuso(); i += 1) {
+    await pagina.click('#gf-striscia', { timeout: 1000 }).catch(() => {});
+    await pagina.waitForSelector('.gf-riga', { state: 'visible', timeout: 500 }).catch(() => {});
+  }
 }
 
 module.exports = {
