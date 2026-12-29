@@ -1284,6 +1284,7 @@ async function ridisegna() {
           <div class="foto-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
+              <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
                 ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${
@@ -1297,11 +1298,7 @@ async function ridisegna() {
             ${avanzamento}
             ${messaggioErrore}
           </div>
-          <div class="foto-azioni">
-            <span class="badge ${stato.classe}">${stato.testo}</span>
-            ${riprova}
-            ${rimanda}
-          </div>
+          ${riprova || rimanda ? `<div class="foto-azioni">${riprova}${rimanda}</div>` : ''}
         </li>
       `;
     }).join('');

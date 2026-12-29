@@ -705,6 +705,7 @@ async function ridisegna() {
           <div class="bolle-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>
+              <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${
                 [r.fase ? etichettaFaseOLotto(r.fase) : '', ora, r.autore].filter(Boolean)
                   .map(x => `<span class="coda-pezzo">${scappaHtml(x)}</span>`).join(' · ')}</span>
@@ -714,11 +715,7 @@ async function ridisegna() {
             ${ripreso}
             ${messaggioErrore}
           </div>
-          <div class="bolle-azioni">
-            <span class="badge ${stato.classe}">${stato.testo}</span>
-            ${riprova}
-            ${rimanda}
-          </div>
+          ${riprova || rimanda ? `<div class="bolle-azioni">${riprova}${rimanda}</div>` : ''}
         </li>
       `;
     }).join('');

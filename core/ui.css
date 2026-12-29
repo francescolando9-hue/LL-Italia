@@ -1144,7 +1144,9 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 .riga-vai:disabled::after { content: none; }
 .oggi-righe > .tenue { margin: 0 16px 12px; }
 /* Una riga per invio (B5): miniatura 40, cantiere 17/600 troncato, sotto ora e
-   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola
+   persona 15 `app-testo-2`; lo stato è testo 15 col segno di 16, senza pillola,
+   sotto il nome e allineato al nome in ogni stato (Designer, 29/12/2026; prima
+   stava a destra e a 360 stringeva il cantiere)
    (C14): spunta `app-ok` per «Inviata», punto esclamativo `app-attesa` per ciò
    che aspetta, `app-errore-testo` per l'errore. «Correggi» e «Riprova» alti 56. */
 .scheda-oggi .bolle-miniatura, .scheda-oggi .foto-miniatura { width: 40px; height: 40px; border-radius: 8px; }
@@ -1153,7 +1155,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
 /* I pezzi della riga (fase, ora, nome) vanno a capo fra loro, non dentro: «Paolo Sanzarello» resta intero (collaudo mobile, 09/12). */
 .scheda-oggi .coda-pezzo { white-space: nowrap; }
 .scheda-oggi .badge {
-  min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  display: block; min-height: 0; margin-top: 2px; padding: 0; border: 0; border-radius: 0; background: none;
   font-size: 0.9375rem; font-weight: 400; color: var(--app-testo-2); white-space: nowrap;
 }
 .scheda-oggi .badge::before { display: inline-block; width: 16px; margin-right: 4px; font-weight: 600; text-align: center; }
