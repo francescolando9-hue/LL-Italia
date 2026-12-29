@@ -50,7 +50,7 @@ Bolla, foto, cantiere e segnalazione sono collegamenti veri: si toccano, e si ap
 
 - **La bolla inviata** ha il suo indirizzo, `#/bolle/storico?bolla=<IdClient>`: lo usano le righe dell'elenco, le miniature della coda e «Già corretta: la sostituisce la n. …». Se su quel telefono la bolla non c'è, la pagina lo dice.
 - **Dalla bolla al Magazzino:** la testa del visore e le parole «l'originale» portano a `#/magazzino/<cantiere>/bolle?bolla=<id>`, dove c'è la foto. La pagina si trova per IdClient fra le bolle che il Magazzino ha di quel cantiere (una lettura al minuto per cantiere), e solo per chi ha il Magazzino.
-- **In Foto, «Oggi»:** il cantiere porta alle sue ultime foto; una foto inviata alla foto intera, `#/foto/ultime?c=<cantiere>&foto=<IdClient>`, anche se ha più di 7 giorni; «Per la riunione» alla foto in Riunione.
+- **In Foto, «Oggi»:** il cantiere porta alle sue ultime foto; una foto inviata alla foto intera, `#/foto/ultime?c=<cantiere>&foto=<IdClient>`, anche se ha più di 7 giorni. «Per la riunione» resta testo: al massimo due collegamenti per riga.
 - **In Riunione:** ogni foto ha il suo indirizzo (`?foto=<IdClient>`), il titolo del cantiere porta alle sole foto del cantiere.
 - **In Segnalazioni:** il titolo del cantiere e la commessa nella scheda portano alle segnalazioni del cantiere; un passo in «Da inviare» alla sua segnalazione.
 - **Come si prova:** `node collaudi/esegui.js 165-`. Dal telefono: «Bolle inviate», tocca una bolla, tocca la riga in alto: si apre quella bolla nel Magazzino, con «Apri la foto».
