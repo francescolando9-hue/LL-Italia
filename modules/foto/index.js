@@ -561,6 +561,9 @@ async function toccaSegno(evento) {
   if (campo) campo.focus();
 }
 
+// Un collegamento di «Oggi»: dall'indirizzo e dal contenuto (già HTML) al suo HTML.
+const legame = (classe, href, html, nome = '') => `<a class="${classe}" href="${scappaHtml(href)}"${nome ? ` aria-label="${nome}"` : ''}>${html}</a>`;
+
 function rigaSegno(r) {
   if (!puoSegnare() || r.genere === 'video') return '';
   const stato = segni.statoSegno(r.id, segniLetti.get(r.id));
@@ -574,12 +577,8 @@ function rigaSegno(r) {
   }
   const { righe, comando } = segni.parole(stato);
   const testi = [...(stato.segnata ? ['<b>Per la riunione</b>'] : []), ...righe.map(scappaHtml)];
-  // Il segno che il server ha porta alla foto in «Riunione»; uno che aspetta non ci è ancora.
-  const inRiunione = stato.segnata && stato.sulServer && !stato.aspetta;
-  const detta = `${segni.SEGNO}<span>${testi.join('<br>')}</span>`;
-  return `<div class="riu-oggi" ${dati}>${testi.length === 0 ? ''
-    : inRiunione ? `<a class="riu-detta" href="#/riunione?foto=${encodeURIComponent(r.id)}">${detta}</a>`
-      : `<div class="riu-detta">${detta}</div>`}${comando
+  return `<div class="riu-oggi" ${dati}>${testi.length > 0
+    ? `<div class="riu-detta">${segni.SEGNO}<span>${testi.join('<br>')}</span></div>` : ''}${comando
     ? `<button class="btn btn-secondario btn-piccolo" type="button" data-segno="apri">${comando}</button>` : ''}</div>`;
 }
 
@@ -1395,10 +1394,10 @@ async function ridisegna() {
       const cantiere = scappaHtml(etichettaCantiere(r.commessa));
       return `
         <li class="foto-voce${r.dalServer ? ' foto-dal-server' : ''}">
-          ${siApre ? `<a class="foto-apri" href="${scappaHtml(indirizzoUltime(r.commessa, { foto: r.id }))}" aria-label="Apri la foto">${miniatura}</a>` : miniatura}
+          ${siApre ? legame('foto-apri', indirizzoUltime(r.commessa, { foto: r.id }), miniatura, 'Apri la foto') : miniatura}
           <div class="foto-dettagli">
             <div class="riga">
-              ${conServer ? `<a class="coda-cantiere" href="${scappaHtml(indirizzoUltime(r.commessa))}">${cantiere}</a>` : `<span class="coda-cantiere">${cantiere}</span>`}
+              ${conServer ? legame('coda-cantiere', indirizzoUltime(r.commessa), cantiere) : `<span class="coda-cantiere">${cantiere}</span>`}
               <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'

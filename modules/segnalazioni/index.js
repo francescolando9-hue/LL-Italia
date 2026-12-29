@@ -772,9 +772,13 @@ function fraseTodoInCoda(t) {
   return rigaTodoDelPasso(nomeTodo(t), FRASI_STATO_TODO[momento]);
 }
 
+// Un collegamento: dall'indirizzo e dal testo (già HTML) al suo HTML.
+const legame = (href, html, classe = '') => `<a class="segn-legame${classe ? ` ${classe}` : ''}" href="${href}">${html}</a>`;
+const legameCantiere = (commessa, html, classe) => legame(`${ROTTA}/cantiere?c=${encodeURIComponent(commessa)}`, html, classe);
+
 // `nota`: la segnalazione è fra quelle che il telefono ha, e la sua scheda si apre.
 function rigaPasso(p, todo = null, nota = false) {
-  const conScheda = dove => (nota ? `<a class="segn-legame" href="${ROTTA}/scheda?id=${encodeURIComponent(p.idSegnalazione)}">${dove}</a>` : dove);
+  const conScheda = dove => (nota ? legame(`${ROTTA}/scheda?id=${encodeURIComponent(p.idSegnalazione)}`, dove) : dove);
   if (invio.eTodo(p)) {
     // Per un esterno il to do non esiste (n. 73): la riga sparisce.
     if (esterno()) return '';
@@ -1437,7 +1441,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
   // PC (0.53.0) si dividono in testa, contesto (cosa c'è) e lavorazione (cosa
   // fai tu), con la barra d'azione in fondo. Gli identificatori sono gli stessi.
   const titoloHtml = `<h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>`;
-  const doveHtml = `<p class="segn-dove">${s.commessa ? `<a class="segn-legame" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">${scappaHtml(s.commessa)}</a>` : ''} · ${scappaHtml(luogo(s))}</p>`;
+  const doveHtml = `<p class="segn-dove">${s.commessa ? legameCantiere(s.commessa, scappaHtml(s.commessa)) : ''} · ${scappaHtml(luogo(s))}</p>`;
   const metaHtml = `<p class="tenue segn-meta-scheda">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>`;
   // In cima (dalla 0.66.7, proposta 1A del Designer, 15/12/2026): chi ce l'ha,
   // l'intervento previsto, poi a tutta larghezza l'ultimo passaggio (la nota, e
@@ -1955,7 +1959,7 @@ function vistaImpostazioni(el) {
 const pc = creaVistaPc({
   ROTTA, io, puoAprire, statoAttuale, toccanoA, passateDa, gruppiToccaATe, rigaSegnalazione, etichettaCantiere,
   titoloDi, luogo, FILTRI, ETICHETTE_ZONA, oraLeggibile, fraseElencoAggiornato, righeCoda, righeRifiutati, sezioneNotifiche,
-  invio, collegaElenco, assicuraStile, daPc,
+  invio, collegaElenco, assicuraStile, daPc, legameCantiere,
   vistaScheda: (el, sotto, parametri) => vistaScheda(el, sotto, parametri),
   vistaNuova: el => vistaNuova(el),
 });

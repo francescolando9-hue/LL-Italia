@@ -9,8 +9,14 @@
 .riu-filtro.campo { margin: 0 0 0 auto; min-width: 280px; }
 .riu-gruppo { margin: 0 0 32px; }
 .riu-gruppo > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 600; }
-/* Alto 44 da toccare: l'imbottitura rientra col margine. */
-.riu-gruppo > h2 a { padding: 8px 0; margin: -8px 0; color: var(--blu); text-decoration: none; }
+/* Almeno 32 col mouse; a tocco 56, a 8 dal menù sopra e dalle foto sotto: lì il titolo prende 16 px in più. */
+.riu-gruppo > h2 a { position: relative; padding: 4px 0; margin: -4px 0; color: var(--blu); text-decoration: none; }
+.riu-gruppo > h2 a::after { content: '\a0›'; }
+@media (any-pointer: coarse) {
+  .riu-gruppo:has(> h2 a) { padding-top: 8px; }
+  .riu-gruppo > h2:has(a) { margin-bottom: 20px; }
+  .riu-gruppo > h2 a { padding: 16px 0 12px; margin: -16px 0 -12px; }
+}
 .riu-gruppo > h2 a:hover, .riu-gruppo > h2 a:focus-visible { text-decoration: underline; }
 .riu-gruppo > h2 span { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .riu-griglia { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }

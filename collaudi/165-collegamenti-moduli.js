@@ -8,7 +8,7 @@
 //      bolla si apre sul posto e l'indirizzo non cambia; lo stesso indirizzo in un'altra scheda la
 //      apre, anche di due mesi prima, e il parametro sparisce; una bolla che qui non c'è: una frase;
 //   2  dal visore al Magazzino: la testa porta a `#/magazzino/MNG/bolle?bolla=77`, con le parole di
-//      prima; 1 sola lettura per 2 bolle dello stesso cantiere; «l'originale» porta allo stesso posto;
+//      prima; 0 letture in più per la seconda bolla dello stesso cantiere; «l'originale» porta allo stesso posto;
 //      bolla che il Magazzino non ha, Magazzino che non risponde: 0 collegamenti; al tocco la riga 77
 //      del Magazzino è aperta; chi non ha il Magazzino: 0 collegamenti e 0 letture;
 //   3  «Già corretta: la sostituisce la n. 3»: porta alla n. 3; in coda la miniatura di una inviata e
@@ -16,13 +16,16 @@
 //   4  Foto, «Oggi»: cantiere → Ultime foto di quel cantiere; miniatura di una inviata, o riletta dal
 //      server → la foto intera, con le altre dell'elenco («1 di 2») se è fra le ultime, da sola se è
 //      più vecchia; «indietro» chiude la foto e resta l'elenco; video e foto non partite: 0;
-//      «Per la riunione» → la foto in Riunione;
+//      «Per la riunione» resta testo (al massimo due collegamenti per riga);
 //   5  Riunione: 3 carte collegate; al tocco la foto sul posto; dall'indirizzo la foto e poi il
 //      parametro sparisce; il titolo del cantiere → solo quel cantiere, dove il titolo non è più un
 //      collegamento; una foto non più da vedere: la frase;
 //   6  Segnalazioni: titolo del cantiere → il cantiere, col filtro dello stato che resta; nella scheda
 //      la commessa; il passo che aspetta → la sua segnalazione;
-//   7  a 390 ogni collegamento nuovo è alto almeno 44, niente scorrimento di lato, 0 errori in console.
+//   7  a 390, a tocco, ogni collegamento nuovo è largo almeno 44 e si tocca per 56 px di altezza (si
+//      guarda chi riceve il tocco, non solo la misura), ad almeno 8 px da ciò che altro si tocca, niente scorrimento di lato, 0 errori in console.
+//   1 bis, dalla prima prova: aperta dall'indirizzo, «Bolle inviate» deve avere il suo foglio di stile
+//      (visore a tutto schermo); sul codice di prima il visore stava in fondo alla pagina.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { creaBanco } = require('./banco-riunione');
@@ -112,6 +115,8 @@ module.exports = {
         const { commessa } = dati.parametri || {};
         return { stato: 200, corpo: { esito: 'ok', commessa, bolle: commessa === 'MNG' ? bolleMagazzino : [], ordini: [], carichi: [], cantieri: [], troncato: false, letto: new Date().toISOString() } };
       }
+      // La bolla 6 resta in coda: il banco non ha chi riceve le bolle, e un 401 toglierebbe la registrazione.
+      if (url.startsWith('/bolle')) return { stato: 500, corpo: {} };
       if (url.startsWith('/segnalazioni-ricevitore')) {
         if (!ricevitoreRisponde) return { stato: 500, corpo: { esito: 'errore_lettura' } };
         return regole.riceviPasso(dati, banco.raccolta, { token: banco.TOKEN, identita: banco.identita });
@@ -127,10 +132,23 @@ module.exports = {
     const hash = (dove = p) => dove.evaluate(() => location.hash);
     const tocca = (sel, dove = p) => dove.click(sel, { timeout: 3000 }).then(() => true, () => false);
     const bassi = [];
-    // Ogni collegamento nuovo a video: alto almeno 44.
+    // Ogni collegamento nuovo a video: a 27 px sopra e sotto il centro il tocco è ancora suo.
     const misura = async (nome, sel) => {
-      const alti = await p.$$eval(sel, x => x.map(e => Math.round(e.getBoundingClientRect().height)));
-      if (alti.length === 0 || alti.some(h => h < 44)) bassi.push(`${nome}: ${alti.join(',') || 'assente'}`);
+      const esiti = await p.evaluate(s => [...document.querySelectorAll(s)].map(e => {
+        e.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = e.getBoundingClientRect();
+        const suo = y => { const n = document.elementFromPoint(r.x + Math.min(20, r.width / 2), y); return Boolean(n && e.contains(n)); };
+        const alto = Math.round(r.height); const largo = Math.round(r.width);
+        // Chi altro si tocca non è più vicino di 8 px. Fuori: le righe di un elenco, che si toccano fra
+        // loro, ciò che sta dietro al visore, e «Correggi» (sotto un nome lungo vince lui).
+        const vicini = [...document.querySelectorAll('a, button, select, input, textarea, summary')].filter(n => n !== e && !n.contains(e) && !e.contains(n) && n.checkVisibility() && n.offsetWidth && !n.matches('.bolle-riga, .segn-riga, .foto-rimanda') && !(e.closest('#visore') && !n.closest('#visore'))).filter(n => {
+          const q = n.getBoundingClientRect();
+          return q.left < r.right + 7.5 && q.right > r.left - 7.5 && q.top < r.bottom + 7.5 && q.bottom > r.top - 7.5;
+        }).map(n => { const q = n.getBoundingClientRect(); return `${n.tagName}.${n.className}#${n.id} sopra ${Math.round(r.top - q.bottom)} sotto ${Math.round(q.top - r.bottom)}`; });
+        const tocca = suo(r.top + 1) && suo(r.bottom - 1);
+        return alto >= 56 && largo >= 44 && tocca && vicini.length === 0 ? '' : `${largo}×${alto} ${tocca} ${vicini}`;
+      }), sel);
+      if (esiti.length === 0 || esiti.some(Boolean)) bassi.push(`${nome}: ${esiti.filter(Boolean).join(', ') || 'assente'}`);
     };
     const largo = [];
     const diLato = async nome => { if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) largo.push(nome); };
@@ -144,6 +162,7 @@ module.exports = {
     await misura('riga dello storico', '.bolle-riga[data-id]');
     await tocca(`.bolle-riga[data-id="${uuid(1)}"]`);
     registro.controlla('al tocco si apre sul posto, e l’indirizzo non cambia', await attendi(() => Boolean(document.querySelector('#visore:not(.nascosto) img')), 'visore') && await hash() === '#/bolle/storico', await hash());
+    registro.controlla('il visore è a tutto schermo', await p.$eval('#visore', e => { const r = e.getBoundingClientRect(); return r.top === 0 && Math.round(r.height) === innerHeight; }));
     const vecchia = await altraScheda(`#/bolle/storico?bolla=${uuid(5)}`);
     const aperta = await attendi(() => /n\. 5/.test((document.querySelector('.bolle-riga-testa') || {}).textContent || ''), 'bolla dall’indirizzo', null, vecchia);
     registro.controlla('dall’indirizzo, in un’altra scheda, la bolla di due mesi prima; poi il parametro sparisce', aperta && await hash(vecchia) === '#/bolle/storico', await hash(vecchia));
@@ -162,8 +181,9 @@ module.exports = {
     await misura('testa del visore', '.bolle-riga-testa');
     await diLato('visore');
     await tocca('#chiudi-visore');
+    const primaLettura = letture.length;
     await tocca(`.bolle-riga[data-id="${uuid(2)}"]`);
-    registro.controlla('la seconda di MNG porta alla 78, con 1 lettura sola', await versoMagazzino() && await href('.bolle-riga-testa') === '#/magazzino/MNG/bolle?bolla=78' && letture.filter(l => l === 'bolle MNG').length === 1, letture.join(' | '));
+    registro.controlla('la seconda di MNG porta alla 78, senza un’altra lettura', await versoMagazzino() && await href('.bolle-riga-testa') === '#/magazzino/MNG/bolle?bolla=78' && letture.length === primaLettura, letture.join(' | '));
 
     registro.titolo('3 · «Già corretta» e la coda');
     registro.controlla('«la n. 3» è collegata alla bolla 3', await href('#riquadro-gia-corretta a') === `#/bolle/storico?bolla=${uuid(3)}`, await href('#riquadro-gia-corretta a'));
@@ -193,6 +213,10 @@ module.exports = {
     await diLato('Bolle');
 
     const senza = await banco.telefono('Senza Magazzino');
+    // La semina accende il Magazzino a ogni persona: qui si spegne, come dal gestionale.
+    const chi = (await banco.identita.elencoPersone()).find(x => x.nome === 'Senza Magazzino');
+    await banco.identita.salvaPersona({ ...chi, moduli: chi.moduli.filter(m => m !== 'magazzino') });
+    await senza.pagina.evaluate(async () => { await (await import('./core/accesso.js')).aggiornaAccesso(); });
     await seminaBolle(senza.pagina, b64);
     const lettePrima = letture.length;
     await banco.vai(senza, `#/bolle/storico?bolla=${uuid(1)}`, '#visore:not(.nascosto) img').catch(() => {});
@@ -203,8 +227,10 @@ module.exports = {
     // --- 4 ------------------------------------------------------------------------------------
     registro.titolo('4 · Foto cantiere, «Oggi»');
     banco.segnata({ idFoto: F.a, commessa: 'MNG', riga: 'Diametro diverso?', minutiFa: 3 });
-    banco.arriva(F.b, { Commessa: 'MNG', scattata: new Date(Date.now() - 600000) });
+    banco.arriva(F.b, { Commessa: 'MNG', scattata: new Date(Date.now() - 600000), giorniFa: 0.01 });
     banco.arriva(F.vecchia, { Commessa: 'MAR', giorniFa: 20 });
+    // `ferma` resta sul telefono: il flusso delle foto non risponde.
+    banco.fotoPassano = false;
     await seminaFoto(p, b64);
     await banco.vai(t, '#/foto', '#lista-coda .foto-voce');
     await attendi(() => /Diametro diverso/.test(document.querySelector('#lista-coda').innerText), 'segno letto');
@@ -212,16 +238,15 @@ module.exports = {
       id: (v.querySelector('.riu-oggi') || { dataset: {} }).dataset.id || '',
       cantiere: (v.querySelector('a.coda-cantiere') || { getAttribute: () => '' }).getAttribute('href'),
       foto: (v.querySelector('a.foto-apri') || { getAttribute: () => '' }).getAttribute('href'),
-      segno: (v.querySelector('a.riu-detta') || { getAttribute: () => '' }).getAttribute('href'),
+      segno: Boolean(v.querySelector('.riu-detta')), collegamenti: v.querySelectorAll('a').length,
     })));
     const voce = id => voci.find(v => v.id === id) || {};
     registro.controlla('5 righe, 5 cantieri collegati alle Ultime foto', voci.length === 5 && voci.every(v => /^#\/foto\/ultime\?c=(MNG|MAR)$/.test(v.cantiere)), JSON.stringify(voci.map(v => v.cantiere)));
     registro.controlla('3 foto collegate (anche rilette dal server); video e non partita no', voci.filter(v => v.foto).length === 3
       && voce(F.a).foto === `#/foto/ultime?c=MNG&foto=${F.a}` && voce(F.b).foto === `#/foto/ultime?c=MNG&foto=${F.b}` && voce(F.vecchia).foto === `#/foto/ultime?c=MAR&foto=${F.vecchia}`, JSON.stringify(voci.map(v => v.foto)));
-    registro.controlla('«Per la riunione» porta alla foto in Riunione, solo sulla segnata', voce(F.a).segno === `#/riunione?foto=${F.a}` && voci.filter(v => v.segno).length === 1, JSON.stringify(voci.map(v => v.segno)));
+    registro.controlla('«Per la riunione» resta testo: al massimo due collegamenti per riga', voce(F.a).segno && voci.every(v => v.collegamenti <= 2), JSON.stringify(voci.map(v => v.collegamenti)));
     await misura('cantiere in Oggi', '#lista-coda a.coda-cantiere');
     await misura('foto in Oggi', '#lista-coda a.foto-apri');
-    await misura('segno in Oggi', '#lista-coda a.riu-detta');
     await diLato('Foto');
     await tocca(`#lista-coda a.foto-apri[href$="${F.a}"]`);
     registro.controlla('la foto si apre intera, «1 di 2» con le ultime del cantiere', await attendi(() => document.querySelector('.segn-intera-foto') && document.querySelector('#intera-posizione').textContent === '1 di 2', 'foto intera'), await p.$eval('#intera-posizione', e => e.textContent).catch(() => 'nessun visore'));
@@ -309,7 +334,7 @@ module.exports = {
 
     // --- 7 ------------------------------------------------------------------------------------
     registro.titolo('7 · Telefono e console');
-    registro.controlla('ogni collegamento nuovo è alto almeno 44', bassi.length === 0, bassi.join(' | '));
+    registro.controlla('ogni collegamento nuovo si tocca per 56 px', bassi.length === 0, bassi.join(' | '));
     registro.controlla('niente scorrimento di lato', largo.length === 0, largo.join(', '));
     const veri = t.errori.filter(x => !/Failed to load resource/.test(x));
     registro.controlla('0 errori in console', veri.length === 0, veri.join(' | ').slice(0, 300));

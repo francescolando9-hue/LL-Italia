@@ -493,13 +493,21 @@
   background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
 
-/* I collegamenti (30/12/2026): la zona da toccare è alta 44, l'imbottitura rientra col margine e
-   le righe intorno non si spostano. */
+/* I collegamenti (30/12/2026, regola del Designer): nome o numero dell'oggetto, --blu, 600, «›» in
+   coda, sottolineato solo al passaggio e col fuoco. Alti 56 a tocco e almeno 32 col mouse:
+   l'imbottitura rientra col margine e le righe intorno non si spostano. */
 a.bolle-riga { box-sizing: border-box; text-decoration: none; }
-.bolle-visore-testa a.bolle-riga { min-height: 44px; align-content: center; cursor: pointer; }
-.bolle-visore-testa a.bolle-riga .cantiere { text-decoration: underline; text-underline-offset: 3px; }
-.bolle-apri { flex: none; display: block; padding: 8px; margin: -8px; }
+/* La miniatura è 40: i 56 li fa l'imbottitura, più a sinistra che verso il testo. */
+.bolle-apri { flex: none; display: block; padding: 8px 2px 8px 14px; margin: -8px -2px -8px -14px; }
 .bolle-apri .bolle-miniatura { display: block; }
-.bolle-legame { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--blu); font-weight: 600; text-decoration: none; }
-.bolle-legame:hover, .bolle-legame:focus-visible { text-decoration: underline; }
-.bolle-visore-messaggio .bolle-legame { color: inherit; text-decoration: underline; }
+.bolle-legame { display: inline-block; position: relative; min-width: 44px; padding: 6px 0; margin: -6px 0; color: var(--blu); font-weight: 600; text-decoration: none; }
+.bolle-visore-testa a.bolle-riga { min-height: 32px; align-content: center; cursor: pointer; }
+.bolle-visore-testa a.bolle-riga .cantiere { font-weight: 600; }
+.bolle-legame::after, .bolle-visore-testa a.bolle-riga .cantiere::after { content: '\a0›'; }
+.bolle-legame:hover, .bolle-legame:focus-visible, .bolle-visore-testa a.bolle-riga:hover .cantiere, .bolle-visore-testa a.bolle-riga:focus-visible .cantiere { text-decoration: underline; }
+/* Sul nero del visore il blu non si legge: resta il bianco del testo. */
+.bolle-visore-messaggio .bolle-legame { color: inherit; }
+@media (any-pointer: coarse) {
+  .bolle-legame { padding: 18px 0; margin: -18px 0; }
+  .bolle-visore-testa a.bolle-riga { min-height: 56px; }
+}

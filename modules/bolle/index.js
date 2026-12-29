@@ -21,9 +21,9 @@ import { sincronizzaLivelli, campiLivelli, etichettaFaseOLotto, azzeraFase, fase
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
-import { vistaStorico, ROTTA_MAGAZZINO, conMagazzino, indirizzoBolleArrivate, indirizzoBolla } from './storico.js';
+import { vistaStorico, assicuraStile, ROTTA_MAGAZZINO, conMagazzino, indirizzoBolleArrivate, indirizzoBolla } from './storico.js';
 import {
-  sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseUfficioAnnullare, fraseNonArrivata, fraseSenzaFoto,
+  sostitutaDi, legame, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseUfficioAnnullare, fraseNonArrivata, fraseSenzaFoto,
 } from './correzione.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
 
@@ -108,16 +108,6 @@ let radice = null;
 // partite e quante no, finché ce n'è una ferma o non si preme di nuovo.
 let premuteAMemoriaPiena = [];
 let urlDaRevocare = [];
-
-function assicuraStile() {
-  if (!document.getElementById('stile-bolle')) {
-    const collegamento = document.createElement('link');
-    collegamento.id = 'stile-bolle';
-    collegamento.rel = 'stylesheet';
-    collegamento.href = './modules/bolle/bolle.css';
-    document.head.appendChild(collegamento);
-  }
-}
 
 function urlFoto(blob) {
   const url = URL.createObjectURL(blob);
@@ -710,7 +700,7 @@ async function ridisegna() {
           rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
       const giaCorretta = sostituta
         ? `<div class="tenue bolle-gia-corretta">${sostituta.stato === 'inviata'
-          ? `<a class="bolle-legame" href="${indirizzoBolla(sostituta.id)}">${scappaHtml(fraseSostituitaBreve(sostituta))}</a>` : scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
+          ? legame(indirizzoBolla(sostituta.id), scappaHtml(fraseSostituitaBreve(sostituta))) : scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
       // Una bolla inviata è nello storico di questo telefono: la miniatura la apre.
       const miniatura = `<img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">`;
       const giaPresente = r.giaPresente

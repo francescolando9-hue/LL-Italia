@@ -16,6 +16,17 @@ import {
 } from './correzione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 
+// Il foglio del modulo: sta qui perché «Bolle inviate» si apre anche da sola, dall'indirizzo.
+export function assicuraStile() {
+  if (!document.getElementById('stile-bolle')) {
+    const collegamento = document.createElement('link');
+    collegamento.id = 'stile-bolle';
+    collegamento.rel = 'stylesheet';
+    collegamento.href = './modules/bolle/bolle.css';
+    document.head.appendChild(collegamento);
+  }
+}
+
 // --- Gli indirizzi (30/12/2026) ---------------------------------------------------
 // Una bolla ha due pagine: qui, nello storico del telefono che l'ha mandata, e nel
 // Magazzino, dove c'è la foto originale. La chiave è la stessa, l'IdClient dell'invio.
@@ -98,6 +109,7 @@ export async function vistaStorico(el, _sotto, parametri) {
     vistaSenzaFirma(el, 'bolle');
     return;
   }
+  assicuraStile();
   radice = el;
   await coda.allineaStorico();
   righe = await coda.elencaStorico();

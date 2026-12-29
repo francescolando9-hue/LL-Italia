@@ -98,12 +98,15 @@ function quadro(f) {
   return `<span class="riu-quadro">${m ? `<img src="${m.src}" alt="">` : siApre(f) ? '…' : 'Video'}</span>`;
 }
 
+// Un collegamento: dall'indirizzo e dal testo (già HTML) al suo HTML.
+const legame = (href, html, classe = '') => `<a${classe ? ` class="${classe}"` : ''} href="${scappaHtml(href)}">${html}</a>`;
+
 function carta(f, { viste, commessa }) {
   const dentro = `${quadro(f)}<span class="riu-sotto">${viste ? `<span class="riu-meta"><i>${scappaHtml(f.commessa)}</i></span>` : ''}${
     f.riga ? `<span class="riu-scritta">${scappaHtml(f.riga)}</span>` : ''}<span class="riu-meta">${inElenco(pezziFoto(f, { viste }))}</span></span>`;
   const togli = f.foto.stato === 'non_arrivata' && !viste && puoTogliere();
   return `<li class="riu-foto" data-id="${scappaHtml(f.idFoto)}">${siApre(f)
-    ? `<a class="riu-apri" href="${scappaHtml(indirizzo(viste, commessa, f.idFoto))}">${dentro}</a>` : `<div class="riu-apri">${dentro}</div>`}${
+    ? legame(indirizzo(viste, commessa, f.idFoto), dentro, 'riu-apri') : `<div class="riu-apri">${dentro}</div>`}${
     togli ? '<button class="btn btn-secondario" type="button" data-togli>Togli dalla riunione</button>' : ''}</li>`;
 }
 
@@ -149,7 +152,7 @@ function tagliatoHtml(p, foto) {
 function corpoHtml(p) {
   const foto = tutteLeFoto(p);
   if (!p.dati) return p.errore ? avvisoHtml(p, foto) : '<p class="tenue">Lettura in corso…</p>';
-  const gruppi = gruppiDi(p).map(g => `<section class="riu-gruppo"><h2>${g.href ? `<a href="${scappaHtml(g.href)}">${scappaHtml(g.titolo)}</a>` : scappaHtml(g.titolo)}<span>${quante(g.foto.length)}</span></h2><ul class="riu-griglia">${g.foto.map(f => carta(f, p)).join('')}</ul></section>`).join('');
+  const gruppi = gruppiDi(p).map(g => `<section class="riu-gruppo"><h2>${g.href ? legame(g.href, scappaHtml(g.titolo)) : scappaHtml(g.titolo)}<span>${quante(g.foto.length)}</span></h2><ul class="riu-griglia">${g.foto.map(f => carta(f, p)).join('')}</ul></section>`).join('');
   const vuota = p.viste
     ? `<section class="scheda riu-vuota"><h2>${TESTI.vuotoViste}</h2></section>`
     : `<section class="scheda riu-vuota"><h2>${TESTI.vuoto}</h2><p>${TESTI.comeSiSegna}</p></section>`;

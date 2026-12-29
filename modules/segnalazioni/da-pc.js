@@ -88,7 +88,7 @@ export function creaVistaPc(c) {
   const gruppo = g => `
     <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
       <h3>${filtri.commessa || !g.commessa ? `<span class="segn-tocca-nome">${scappaHtml(c.etichettaCantiere(g.commessa))}</span>`
-    : `<a class="segn-tocca-nome segn-legame" href="${c.ROTTA}/cantiere?c=${encodeURIComponent(g.commessa)}">${scappaHtml(c.etichettaCantiere(g.commessa))}</a>`}<span class="segn-tocca-numero">${g.elenco.length}</span></h3>
+    : c.legameCantiere(g.commessa, scappaHtml(c.etichettaCantiere(g.commessa)), 'segn-tocca-nome')}<span class="segn-tocca-numero">${g.elenco.length}</span></h3>
       <ul class="segn-elenco">${g.elenco.map(s => (s.stato === 'Chiusa' ? rigaChiusa(s) : c.rigaSegnalazione(s))).join('')}</ul>
     </div>`;
 
