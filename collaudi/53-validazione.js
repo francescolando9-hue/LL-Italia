@@ -520,6 +520,13 @@ module.exports = {
     // (altra fascia) la base; salvata che non entra a 1280 → base e «La tua
     // disposizione non entra: c'è quella di base.»; salvata con un riquadro in
     // meno → base senza messaggi; sotto i 1024 nessun «Disponi la pagina».
+    // Dal 29/12/2026, con la barra di sinistra che si allarga: finestra stretta
+    // da 1536 a 1366 con la barra a 420 e niente di salvato → nessun avviso;
+    // «Righe» salvata sopra il PDF → a 1366 base e la frase, e trascinando la
+    // barra a 216 la salvata torna da sé e la frase sparisce; la salvata resta
+    // scritta com'era, anche con «Disponi la pagina» e «Fatto» senza spostare
+    // niente; trascinando la barra senza che la disposizione cambi il PDF non si
+    // ricarica (0 caricamenti della cornice).
     registro.titolo('5b Riquadri spostabili nella scheda da PC');
     const CHIAVE_RQ = 'llitalia.riquadri.stato-fatture.scheda.1024-1619';
     const disposizione = () => F.pagina.evaluate(() => ['#sf-col-a', '#sf-col-b'].map(s => [...document.querySelector(s).children]
@@ -607,6 +614,82 @@ module.exports = {
     await riapriScheda();
     const nonEntra = { disp: await disposizione(), avviso: (await testo(F.pagina, '#sf-rq-avvisi')).trim() };
     registro.controlla('a 1280 la salvata non entra (Fattura nella colonna del PDF): base e la frase', nonEntra.disp === baseRq && nonEntra.avviso === 'La tua disposizione non entra: c’è quella di base.', JSON.stringify(nonEntra));
+    // La barra di sinistra allargata a mano (29/12/2026).
+    {
+      const barraA = px => F.pagina.evaluate(x => {
+        if (x) localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: x } }));
+        else localStorage.removeItem('llitalia.larghezze');
+      }, px);
+      const trascinaBarra = async x => {
+        const m = await F.pagina.locator('.barra-maniglia').boundingBox();
+        await F.pagina.mouse.move(m.x + m.width / 2, m.y + 300);
+        await F.pagina.mouse.down();
+        await F.pagina.mouse.move(m.x + m.width / 2 + x, m.y + 300, { steps: 8 });
+        await F.pagina.mouse.up();
+        await F.pagina.waitForTimeout(500);
+      };
+      const stato = async () => ({
+        disp: await disposizione(),
+        avviso: (await testo(F.pagina, '#sf-rq-avvisi')).trim(),
+        barra: await F.pagina.$eval('.barra-moduli', x => Math.round(x.getBoundingClientRect().width)),
+        salvata: await salvata(),
+      });
+      const FRASE = 'La tua disposizione non entra: c’è quella di base.';
+      const SPOSTATA = JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura'], b: ['righe', 'pdf'] } });
+      const finestra = async larghezza => { await F.pagina.setViewportSize({ width: larghezza, height: 864 }); await F.pagina.waitForTimeout(500); };
+      // Quante volte, da qui in poi, la cornice del PDF si carica o viene rimessa nella pagina (che la ricarica sempre).
+      const contaPdf = () => F.pagina.evaluate(() => {
+        const cornice = document.querySelector('#sf-pdf');
+        window.pdfRicaricato = 0;
+        cornice.addEventListener('load', () => { window.pdfRicaricato += 1; });
+        new MutationObserver(righe => { for (const r of righe) for (const n of r.addedNodes) if (n.contains(cornice)) window.pdfRicaricato += 1; })
+          .observe(document.querySelector('#sf-colonne'), { childList: true, subtree: true });
+      });
+      const caricati = () => F.pagina.evaluate(() => window.pdfRicaricato);
+
+      await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+      await barraA(420);
+      await finestra(1536);
+      await riapriScheda();
+      await finestra(1366);
+      const maiScelta = await stato();
+      registro.controlla('barra a 420, finestra da 1536 a 1366, niente di salvato: base e nessun avviso', maiScelta.barra === 420 && maiScelta.disp === baseRq && maiScelta.avviso === '' && maiScelta.salvata === null, JSON.stringify(maiScelta));
+
+      await F.pagina.evaluate(([k, v]) => localStorage.setItem(k, v), [CHIAVE_RQ, SPOSTATA]);
+      await finestra(1536);
+      await riapriScheda();
+      const larga = await stato();
+      await finestra(1366);
+      const stretta = await stato();
+      registro.controlla('salvata con Righe sopra il PDF: a 1536 c\'è, a 1366 non entra → base e la frase', larga.disp === 'fattura | righe,pdf' && larga.avviso === '' && stretta.disp === baseRq && stretta.avviso === FRASE, `${JSON.stringify(larga)} → ${JSON.stringify(stretta)}`);
+      await F.pagina.click('#rq-disponi');
+      await F.pagina.click('#rq-fatto');
+      const senzaSpostare = await stato();
+      registro.controlla('«Fatto» senza spostare niente non riscrive la salvata', senzaSpostare.salvata === SPOSTATA, senzaSpostare.salvata);
+      await trascinaBarra(216 - 420);
+      const tornata = await stato();
+      registro.controlla('trascinata la barra a 216, la salvata torna da sé e la frase sparisce; è scritta com\'era', tornata.barra <= 220 && tornata.disp === 'fattura | righe,pdf' && tornata.avviso === '' && tornata.salvata === SPOSTATA, JSON.stringify(tornata));
+
+      // Il PDF: spostare un riquadro lo ricarica, trascinare la barra no.
+      await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+      await barraA(null);
+      await finestra(1536);
+      await riapriScheda();
+      await pdfPronto(F);
+      await F.pagina.waitForTimeout(500);
+      const primaDiMuovere = await stato();
+      await contaPdf();
+      await trascinaBarra(120);
+      await trascinaBarra(-80);
+      const mossa = await stato();
+      const conLaBarra = await caricati();
+      registro.controlla('trascinando la barra, la disposizione non cambia e il PDF non si ricarica', primaDiMuovere.barra === 216 && Math.abs(mossa.barra - 256) <= 3 && mossa.disp === baseRq && conLaBarra === 0, `${conLaBarra} caricamenti, ${JSON.stringify(mossa)}`);
+      // La misura vede davvero un PDF ricaricato: rimesso nella pagina, si ricarica.
+      await F.pagina.evaluate(() => { const e = document.querySelector('#sf-rq-pdf'); e.parentElement.append(e); });
+      await F.pagina.waitForTimeout(500);
+      registro.controlla('la misura vede un PDF ricaricato, quando il riquadro si sposta', (await caricati()) >= 1, `${await caricati()} caricamenti`);
+      await barraA(null);
+    }
     await F.pagina.evaluate(k => localStorage.setItem(k, JSON.stringify({ riquadri: ['fattura', 'pdf'], colonne: { a: ['pdf'], b: ['fattura'] } })), CHIAVE_RQ);
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await riapriScheda();

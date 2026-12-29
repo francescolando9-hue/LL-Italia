@@ -63,12 +63,15 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
   let preso = null;          // da tastiera: { id, partenza }
   let trascina = null;       // col puntatore
   const inerti = [];
+  let scelta = null;         // l'ultima lasciata con «Fatto», per la sua fascia: vale anche se la memoria è piena
+  let baseChiesta = false;   // dentro il momento si è premuto «Disposizione di base»
 
   const attuale = () => ({
     riquadri: [...idRiquadri],
     colonne: Object.fromEntries(colonne.map(c => [c.id, [...c.el.children].filter(e => e.dataset.riquadro).map(e => e.dataset.riquadro)])),
   });
   const copia = d => JSON.parse(JSON.stringify(d));
+  const stessa = (d, e) => idColonne.every(k => d.colonne[k].join('|') === e.colonne[k].join('|'));
   function disponi(d) {
     for (const c of colonne) for (const id of d.colonne[c.id]) c.el.append(perId.get(id).el);
     dopo();
@@ -79,18 +82,22 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
   const entra = d => idColonne.every(k => d.colonne[k].every(id => ammessa(k, id)));
   const dici = t => { annuncio.textContent = ''; requestAnimationFrame(() => { annuncio.textContent = t; }); };
   function avvisa(testo) {
-    if (!avvisi) return;
+    if (!avvisi || avvisi.textContent === testo) return;
     avvisi.innerHTML = testo ? `<p class="avviso avviso-info rq-avviso">${testo}</p>` : '';
   }
 
-  // All'apertura: la salvata se vale ed entra, se no la base.
+  // La salvata se vale ed entra, se no la base: all'apertura e ogni volta che cambia lo spazio (la finestra, la barra di
+  // sinistra). La salvata non si tocca mai: quando rientra, torna da sé. Prima si riadattano le colonne, poi si misura:
+  // appena la finestra si stringe la scheda è ancora larga, e il PDF sembrava non entrare anche a chi non ha mai spostato
+  // niente (29/12/2026). Lo spazio delle colonne non dipende da dove stanno i riquadri, quindi si prova senza spostarli:
+  // un riquadro spostato ricarica il PDF, e si sposta solo se la disposizione cambia davvero.
   function applica() {
-    const salvata = leggiDisposizione(pagina);
-    disponi(base);
-    avvisa('');
-    if (!disposizioneValida(salvata, idColonne, idRiquadri)) return;
-    disponi(salvata);
-    if (!entra(salvata)) { disponi(base); avvisa(FRASE_NON_ENTRA); }
+    dopo();
+    const salvata = scelta && scelta.fascia === fascia() ? scelta.disposizione : leggiDisposizione(pagina);
+    const vale = disposizioneValida(salvata, idColonne, idRiquadri);
+    const voluta = vale && entra(salvata) ? salvata : base;
+    if (!stessa(attuale(), voluta)) disponi(voluta);
+    avvisa(vale && !stessa(salvata, voluta) ? FRASE_NON_ENTRA : '');
   }
 
   // --- Il momento «Disponi la pagina» ----------------------------------------
@@ -103,16 +110,21 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
       : '<button type="button" class="btn btn-secondario" id="rq-disponi">Disponi la pagina</button>';
     const su = (id, fn) => { const b = comandi.querySelector(id); if (b) b.addEventListener('click', fn); };
     su('#rq-disponi', apri);
-    su('#rq-base', () => { disponi(base); dici('Disposizione di base.'); });
+    su('#rq-base', () => { baseChiesta = true; disponi(base); dici('Disposizione di base.'); });
     su('#rq-annulla', () => { disponi(primaDelMomento); chiudi(); });
     su('#rq-fatto', () => {
       const d = attuale();
-      try { localStorage.setItem(chiaveDi(pagina), JSON.stringify(d)); } catch { /* memoria piena: resta per questa volta */ }
+      // «Fatto» senza aver spostato niente non riscrive: con la base al posto di una salvata che non entra la perderebbe.
+      if (baseChiesta || !stessa(d, primaDelMomento)) {
+        scelta = { fascia: fascia(), disposizione: d };
+        try { localStorage.setItem(chiaveDi(pagina), JSON.stringify(d)); } catch { /* memoria piena: resta per questa volta */ }
+      }
       chiudi();
     });
   }
   function apri() {
     inMomento = true;
+    baseChiesta = false;
     primaDelMomento = attuale();
     avvisa('');
     contenitore.classList.add('rq-disponi');
@@ -151,7 +163,8 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
     disegnaComandi();
     const b = comandi.querySelector('#rq-disponi');
     if (b) b.focus();
-    dopo();
+    // Lo spazio può essere cambiato mentre si disponeva.
+    applica();
   }
 
   // --- Col puntatore ----------------------------------------------------------
@@ -290,14 +303,10 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
   // Si cambia fascia (o si scende sotto i 1024): si rilegge la disposizione.
   let fasciaDi = window.innerWidth < DA_PC ? 'telefono' : fascia();
   const alRidimensionare = () => {
-    if (!contenitore.isConnected) { window.removeEventListener('resize', alRidimensionare); annuncio.remove(); return; }
+    if (!contenitore.isConnected) { smetti(); return; }
     const ora = window.innerWidth < DA_PC ? 'telefono' : fascia();
-    if (ora === fasciaDi) {
-      // Dentro la stessa fascia la finestra può stringersi sotto la
-      // disposizione salvata: si torna alla base e lo si dice (revisore, 09/12).
-      if (ora !== 'telefono' && !inMomento && !entra(attuale())) { disponi(base); avvisa(FRASE_NON_ENTRA); }
-      return;
-    }
+    // Dentro la stessa fascia guarda l'osservatore dello spazio, qui sotto.
+    if (ora === fasciaDi) return;
     fasciaDi = ora;
     if (inMomento) { disponi(primaDelMomento); chiudi(); }
     if (ora === 'telefono') { disponi(base); avvisa(''); disegnaComandi(); return; }
@@ -305,14 +314,36 @@ export function creaRiquadri({ pagina, contenitore, colonne, riquadri, base, com
     disegnaComandi();
   };
   window.addEventListener('resize', alRidimensionare);
+  // Dentro la stessa fascia lo spazio cambia con la finestra e con la barra di sinistra, che si trascina: si guarda la
+  // larghezza del contenitore, un attimo dopo che si è fermata. Se la salvata non entra più c'è la base e lo si dice
+  // (revisore, 09/12); se rientra, torna.
+  let larghezzaVista = 0;
+  let attesa = 0;
+  const osservatore = new ResizeObserver(() => {
+    clearTimeout(attesa);
+    attesa = setTimeout(() => {
+      if (!contenitore.isConnected) { smetti(); return; }
+      const ora = Math.round(contenitore.getBoundingClientRect().width);
+      if (inMomento || ora === 0 || ora === larghezzaVista || window.innerWidth < DA_PC) return;
+      larghezzaVista = ora;
+      applica();
+    }, 150);
+  });
+  function smetti() {
+    clearTimeout(attesa);
+    osservatore.disconnect();
+    window.removeEventListener('resize', alRidimensionare);
+    annuncio.remove();
+  }
 
   for (const r of riquadri) { r.el.dataset.riquadro = r.id; r.el.classList.add('rq'); }
   if (window.innerWidth >= DA_PC) applica(); else disponi(base);
   disegnaComandi();
+  osservatore.observe(contenitore);
   return {
     applica,
     attuale,
     get inMomento() { return inMomento; },
-    distruggi() { window.removeEventListener('resize', alRidimensionare); annuncio.remove(); },
+    distruggi: smetti,
   };
 }
