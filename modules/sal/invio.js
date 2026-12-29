@@ -24,13 +24,13 @@
 //   pulsante spento e «Manca l'indirizzo di …: invia il PDF a mano.».
 // Chiudendo o nascondendo la pagina prima dei 5 secondi la richiesta (già firmata) parte subito con
 // `keepalive` (dalla 0.71.2, guasto n. 46 della terza prova). Se il browser la perde, l'invio si completa alla
-// riapertura dell'app (dalla 0.79.1, invio-sospeso.js). Un doppio tocco
+// riapertura dell'app entro 10 minuti (invio-sospeso.js). Un doppio tocco
 // non scrive due volte: il pulsante si spegne al primo tocco e il server, con
 // una richiesta aperta, risponde `gia`.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
-import { ricorda, dimentica, notaPersa, EVENTO } from './invio-sospeso.js';
+import { ricorda, dimentica, nonPartito, EVENTO } from './invio-sospeso.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
@@ -55,8 +55,10 @@ export const TESTI_INVIO = {
   annullato: 'Invio annullato: il PDF non è partito.',
   tardi: 'Troppo tardi per annullare: l\'invio è già richiesto.',
   nonInviato: 'PDF non inviato: riprova tra poco.',
-  // La pagina si è chiusa e l'invio si è perso: la nota non resta sul dispositivo (dalla 0.79.1).
-  notaPersa: 'PDF non inviato: la pagina si è chiusa prima. Riscrivi la nota e invia di nuovo.',
+  // La pagina si è chiusa, l'invio si è perso e non riparte da sé: sono passati 10 minuti, o c'era una nota (che
+  // sul dispositivo non resta).
+  nonPartito: 'L\'invio non è partito: premi di nuovo.',
+  nonPartitoNota: 'L\'invio non è partito: riscrivi la nota e premi di nuovo.',
   mancaPdf: 'Manca il PDF del SAL: il pulsante si accende quando c\'è.',
   // Dalla 0.65.1 (punto 8): un SAL programmato dice solo quando parte, «Parte
   // domani alle 7 · Annulla», senza il conto dei secondi né «in corso» accanto
@@ -341,6 +343,7 @@ export function bloccoInvio(sezione, x, {
   // Stato 3: rotellina mentre il server controlla, senza scrivere.
   const controlla = async () => {
     if (fase !== 'anteprima') return;
+    const premuto = Date.now();
     fase = 'controllo';
     disegna();
     try {
@@ -354,7 +357,7 @@ export function bloccoInvio(sezione, x, {
     }
     if (!sezione.isConnected) return;
     // Prima di «Annulla» l'invio è già ricordato: se la richiesta in chiusura si perde, si completa alla riapertura.
-    const segno = await ricorda(x, { ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
+    const segno = await ricorda(x, { premuto, ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
     if (!sezione.isConnected) { dimentica(segno); return; }
     sospeso = segno;
     // Stato 4: «Parte … · Annulla» per 5 secondi; niente è scritto.
@@ -419,15 +422,15 @@ export function bloccoInvio(sezione, x, {
     if (sezione.isConnected) disegna();
   };
 
-  // Un invio in sospeso completato (o perso, se aveva la nota) mentre il riquadro è aperto: si rilegge il SAL.
+  // Un invio in sospeso completato, o che non riparte più da sé, mentre il riquadro è aperto: si rilegge il SAL.
   const alCompletamento = () => {
     if (!sezione.isConnected) window.removeEventListener(EVENTO, alCompletamento);
     else if (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim())) ridisegna();
   };
   window.addEventListener(EVENTO, alCompletamento);
-  notaPersa(x).then(persa => {
-    if (!persa || !sezione.isConnected || !['riposo', 'anteprima'].includes(fase)) return;
-    avviso = { frase: TESTI_INVIO.notaPersa, tipo: 'errore' };
+  nonPartito(x).then(perso => {
+    if (!perso || !sezione.isConnected || !['riposo', 'anteprima'].includes(fase)) return;
+    avviso = { frase: perso.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
     disegna();
   }).catch(() => {});
 

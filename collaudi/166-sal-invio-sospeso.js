@@ -1,25 +1,30 @@
-// Collaudo 166 — SAL, «Invia al fornitore»: l'invio perso alla chiusura si completa alla riapertura (0.79.1).
+// Collaudo 166 — SAL, «Invia al fornitore»: l'invio perso alla chiusura si completa alla riapertura.
 // DATI INVENTATI: le liste finte del SAL (funzioni/collaudi/liste-sal-finte.js), funzione vera.
 //
 // Il guasto: ricaricando nei 5 secondi di «Annulla» la richiesta parte con `keepalive`, ma il browser a volte la perde
 // prima della rete (30/12/2026: Chrome 159 vero, 9 volte su 80). Qui la perdita è messa apposta, sempre: la pagina
 // chiama `fetch` con `keepalive` e non parte niente. La riapertura è la ricarica vera della pagina.
 //
-// PREVISIONE, scritta prima di girarlo (sul codice della 0.79.0 falliscono 1, 6, 7 e la frase del 5):
+// PREVISIONE, scritta prima di girarlo (sul codice della 0.79.0 falliscono 1, 6, 7, 11, 12 e le frasi di 5 e 8):
 //   1  persa: alla riapertura il SAL è ancora da inviare (non sembra inviato), poi parte UNA richiesta, da sola, e la
 //      pagina aperta passa a «Parte …»; sul dispositivo, nell'attesa, né l'identificativo del SAL né il fornitore;
 //   2  arrivata: alla riapertura nessuna seconda richiesta;
-//   3  arrivata e già lavorata dal giro (mail partita): nessuna seconda richiesta;
+//   3  un'altra persona l'ha già inviato (mail partita): nessuna seconda richiesta;
 //   4  «Annulla» e poi ricarica: nessuna richiesta, niente resta sul dispositivo;
-//   5  persa con la nota: non parte senza nota; il riquadro lo dice una volta sola; la nota non è sul dispositivo;
+//   5  persa con la nota: non parte senza nota; il riquadro lo dice finché non si preme; la nota non è sul dispositivo;
 //   6  persa, due finestre aperte insieme: UNA richiesta;
 //   7  persa, e alla riapertura la risposta del server si perde: alla riapertura dopo, sempre UNA;
-//   8  persa da più di un giorno: non parte più da sé.
+//   8  premuto da più di 10 minuti: non parte da sé, il riquadro lo dice, e premendo di nuovo parte UNA richiesta;
+//      a 9 minuti invece parte;
+//   9  un'altra persona l'ha chiesto e poi annullato: nessuna richiesta, anche se il SAL è di nuovo da inviare;
+//  10  sul dispositivo è entrata un'altra persona: nessuna richiesta, e a lei il riquadro non dice niente;
+//  11  tornata la persona di prima, entro i 10 minuti, parte UNA richiesta;
+//  12  lo stato (del SAL, poi della persona) non si legge: nessuna richiesta; alla riapertura dopo ne parte UNA.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
 
-const TOKEN = 'LLI-SEGN-collaudo-0791';
+const TOKEN = 'LLI-SEGN-collaudo-0166';
 const PC = { viewport: { width: 1536, height: 864 }, isMobile: false, hasTouch: false };
 const ALFA1 = '202610151200SalProvaAlfa1';
 const CHIAVE = 'llitalia.sal.invio-sospeso';
@@ -46,13 +51,17 @@ module.exports = {
     finte.stato.invio = true;
     const identita = idMod.creaIdentita({
       dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
-      personeIniziali: [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] }],
+      personeIniziali: [{ nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
+        { nome: 'Seconda persona di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] }],
     });
     const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => Date.now() + 11 * 60 * 1000 });
     const sal = creaSal({ identita, liste, token: TOKEN });
     const acc = creaAccesso({ identita, token: TOKEN });
     let perdiRisposta = false;
+    let guasto = ''; // 'sal' o 'accesso': la lettura che non riesce
     flow.stato.risposte = async (dati, _n, url) => {
+      if (guasto === 'sal' && url.startsWith('/sal')) return { stato: 502, corpo: { esito: 'errore_lista' } };
+      if (guasto === 'accesso' && url.startsWith('/accesso')) return { stato: 502, corpo: { esito: 'errore_lista' } };
       if (url.startsWith('/sal')) {
         const r = await sal.gestisci(dati, { registra: () => {} });
         if (perdiRisposta && dati.azione === 'invia' && !(dati.parametri || {}).controlla) { perdiRisposta = false; return { stato: 502, corpo: { esito: 'errore_lista' } }; }
@@ -62,7 +71,9 @@ module.exports = {
       if (url.startsWith('/magazzino')) return { stato: 200, corpo: { esito: 'ok', cantieri: [], bolle: [], ordini: [], carichi: [], letto: new Date().toISOString() } };
       return regole.leggi(dati, archivio, { token: TOKEN, identita });
     };
-    const idPersona = (await identita.elencoPersone()).find(p => p.nome === 'Amministratore di prova').id;
+    const persone = await identita.elencoPersone();
+    const idPersona = persone.find(p => p.nome === 'Amministratore di prova').id;
+    const idSeconda = persone.find(p => p.nome === 'Seconda persona di prova').id;
     const t = await nuovoTelefono(browser, PC);
     const f = t.pagina;
     await f.goto(`${app.indirizzo}/index.html`);
@@ -77,7 +88,8 @@ module.exports = {
       await a.chiamaAccesso('chiedi', { nome: 'Dispositivo di prova S', tipo: 'pc', idDispositivo: await idDispositivo() });
       return (await (await import('./core/chiave-telefono.js')).chiaveTelefono()).impronta;
     });
-    await identita.dispositivi.sposta(await identita.dispositivo(impronta), 'abilitati', { Abilitato: new Date().toISOString(), Persona: idPersona });
+    const assegna = async id => identita.dispositivi.sposta(await identita.dispositivo(impronta), 'abilitati', { Abilitato: new Date().toISOString(), Persona: id });
+    await assegna(idPersona);
     await f.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
 
     // La perdita del browser, messa apposta: la richiesta con `keepalive` non parte e non risponde.
@@ -111,7 +123,7 @@ module.exports = {
     // L'invio in sospeso invecchia di `ms`, per non aspettare ogni volta i 15 secondi.
     const invecchia = ms => f.evaluate(([k, n]) => {
       const v = JSON.parse(localStorage.getItem(k) || '{}');
-      for (const x of Object.values(v)) x.quando -= n;
+      for (const x of Object.values(v)) { x.quando -= n; x.premuto -= n; }
       if (Object.keys(v).length) localStorage.setItem(k, JSON.stringify(v));
     }, [CHIAVE, ms]);
     const attesi = async (n, ms = 6000) => {
@@ -120,6 +132,9 @@ module.exports = {
       await f.waitForTimeout(2500); // il tempo a una seconda, se ci fosse
       return invii().length;
     };
+    const avviso = (ms = 6000) => f.waitForSelector('#sal-invio-avviso', { timeout: ms }).then(x => x.innerText()).catch(() => '');
+    // Le schermate delle frasi nuove, solo se si chiede dove metterle.
+    const foto = async nome => { if (process.env.FOTO166) await f.screenshot({ path: path.join(process.env.FOTO166, `${nome}.png`) }); };
     const statoAVideo = () => f.$eval('#sal-invio-stato', x => x.dataset.invio).catch(() => '');
 
     registro.titolo('1 Persa: alla riapertura si completa, una volta sola');
@@ -145,7 +160,7 @@ module.exports = {
       if (lavorata) Object.assign(emesso, { InviatoIl: new Date().toISOString(), InviatoA: 'prova@alfa.invalid', EsitoInvio: 'Inviato' });
       await invecchia(14000);
       await f.reload();
-      registro.controlla(lavorata ? '3 già lavorata dal giro: nessuna seconda richiesta' : '2 arrivata: nessuna seconda richiesta', (await attesi(2)) === 1, String(invii().length));
+      registro.controlla(lavorata ? '3 già inviato da un\'altra persona: nessuna seconda richiesta' : '2 arrivata: nessuna seconda richiesta', (await attesi(2)) === 1, String(invii().length));
       registro.controlla('e sul dispositivo non resta niente', (await sulDispositivo()) === '', await sulDispositivo());
     }
 
@@ -164,13 +179,12 @@ module.exports = {
     registro.controlla('la nota non è sul dispositivo', !/riservata/i.test(conNota), conNota);
     await invecchia(14000);
     await f.reload();
-    const detta = await f.waitForSelector('#sal-invio-avviso', { timeout: 12000 }).then(x => x.innerText()).catch(() => '');
-    registro.controlla('il riquadro dice di riscrivere la nota', /Riscrivi la nota/.test(detta), detta);
+    const detta = await avviso(12000);
+    registro.controlla('il riquadro dice di riscrivere la nota', detta === 'L\'invio non è partito: riscrivi la nota e premi di nuovo.', detta);
+    await foto('NonPartitoNota');
     registro.controlla('e nessuna richiesta è partita', (await attesi(1, 2000)) === 0, String(invii().length));
     await f.reload();
-    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
-    await f.waitForTimeout(1500);
-    registro.controlla('la seconda volta non lo ripete', (await f.$('#sal-invio-avviso')) === null);
+    registro.controlla('alla riapertura dopo lo dice ancora', /riscrivi la nota/.test(await avviso()));
 
     registro.titolo('6 Due finestre aperte insieme: una richiesta');
     await daCapo();
@@ -193,12 +207,67 @@ module.exports = {
     registro.controlla('alla riapertura dopo resta UNA', (await attesi(2, 5000)) === 1, String(invii().length));
     registro.controlla('e sul dispositivo non resta niente', (await sulDispositivo()) === '', await sulDispositivo());
 
-    registro.titolo('8 Persa da più di un giorno: non parte più da sé');
+    registro.titolo('8 Dieci minuti dalla pressione');
     await daCapo();
     await chiedi();
-    await invecchia(25 * 60 * 60 * 1000);
+    await invecchia(9 * 60 * 1000);
     await f.reload();
-    registro.controlla('nessuna richiesta, e niente resta', (await attesi(1, 4000)) === 0 && (await sulDispositivo()) === '', `${invii().length} ${await sulDispositivo()}`);
+    registro.controlla('a 9 minuti parte UNA richiesta', (await attesi(1, 8000)) === 1, String(invii().length));
+    await daCapo();
+    await chiedi();
+    await invecchia(10 * 60 * 1000);
+    await f.reload();
+    const tardi = await avviso();
+    registro.controlla('dopo 10 minuti il riquadro dice di premere di nuovo', tardi === 'L\'invio non è partito: premi di nuovo.', tardi);
+    await foto('NonPartito');
+    registro.controlla('e nessuna richiesta parte da sé', (await attesi(1, 4000)) === 0, String(invii().length));
+    await perdi(false);
+    await f.click('#sal-manda');
+    await f.click('#sal-ant-manda');
+    registro.controlla('premendo di nuovo parte UNA richiesta', (await attesi(1, 12000)) === 1, String(invii().length));
+    await f.reload();
+    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
+    registro.controlla('la frase non c\'è più, e sul dispositivo non resta niente', (await avviso(2500)) === '' && (await sulDispositivo()) === '', await sulDispositivo());
+    await perdi(true);
+
+    registro.titolo('9 Un\'altra persona l\'ha chiesto e poi annullato');
+    await daCapo();
+    await chiedi();
+    richieste.push({ ID: 9002, Title: ALFA1, Tipo: 'InviaSal', Richiesta: new Date().toISOString(), Stato: 'Annullata' });
+    await invecchia(14000);
+    await f.reload();
+    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
+    registro.controlla('il SAL è di nuovo da inviare', ['mai', 'errore'].includes(await statoAVideo()), await statoAVideo());
+    registro.controlla('nessuna richiesta nuova, e niente resta', (await attesi(2)) === 1 && (await sulDispositivo()) === '', `${invii().length} ${await sulDispositivo()}`);
+
+    registro.titolo('10 e 11 Sul dispositivo entra un\'altra persona, poi torna quella di prima');
+    await daCapo();
+    await chiedi();
+    await assegna(idSeconda);
+    await invecchia(14000);
+    await f.reload();
+    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
+    registro.controlla('10 con un\'altra persona nessuna richiesta', (await attesi(1)) === 0, String(invii().length));
+    await f.reload();
+    await f.waitForSelector('#sal-invio-stato', { timeout: 20000 });
+    registro.controlla('a lei il riquadro non dice niente', (await avviso(3000)) === '');
+    await assegna(idPersona);
+    await f.reload();
+    registro.controlla('11 tornata la persona di prima parte UNA richiesta', (await attesi(1, 8000)) === 1, String(invii().length));
+
+    registro.titolo('12 Lo stato non si legge: non si manda');
+    for (const quale of ['sal', 'accesso']) {
+      await daCapo();
+      await chiedi();
+      await invecchia(14000);
+      guasto = quale;
+      await f.goto(`${app.indirizzo}/index.html#/home`);
+      await f.reload();
+      registro.controlla(`${quale}: nessuna richiesta, e resta ricordato`, (await attesi(1)) === 0 && (await sulDispositivo()) !== '', String(invii().length));
+      guasto = '';
+      await f.reload();
+      registro.controlla(`${quale}: alla riapertura dopo ne parte UNA`, (await attesi(1, 8000)) === 1, String(invii().length));
+    }
     await t.contesto.close();
   },
 };
