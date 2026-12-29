@@ -13,6 +13,8 @@
 // Aggiunta (G4 e G5): con un valore sbagliato nell'interruttore le letture ricevono 503 e
 // l'elenco sul telefono resta quello di prima, mai vuoto; con «fermo-database», dopo il
 // passaggio, il telefono vede lo stato del database e non quello vecchio della lista.
+// Aggiunta del 29/12/2026: con «fermo-database» la scheda non riceve i to do, perché i task
+// non si leggono da lì; tornati a «lista» ricompaiono alla prima lettura.
 // Rottura provata: un «fermo» che risponde 409 `segnalazione_sconosciuta` fa perdere i
 // passi, e questo collaudo diventa rosso (variabile FERMO_GUASTO=1).
 const path = require('path');
@@ -152,6 +154,29 @@ module.exports = {
     posizione = 'fermo-database';
     const visto = await p.evaluate(async () => { const m = await import('/modules/segnalazioni/invio.js'); return (await m.leggiElenco()).segnalazioni.map(s => `${s.titolo}: ${s.stato}`); });
     registro.controlla('la segnalazione chiusa nel database si vede chiusa, anche se nella lista è aperta', seg().Stato === 'Aperta' && visto.includes('Durante il passaggio: Chiusa'), visto.join(' | '));
+
+    registro.titolo('I to do nella scheda: con «fermo-database» non si leggono, poi ricompaiono da soli');
+    // Come il database vero finché i task non sono collegati (src/segnalazioni-database.js).
+    database.taskDellaSegnalazione = async () => { throw new Error('to do non ancora collegati al database'); };
+    database.interventi.push(...lista.interventi.map(i => ({ ...i })));
+    const prova = seg().IdSegnalazione;
+    const scheda = async giro => {
+      const salvata = () => p.evaluate(async id => (await import('/modules/segnalazioni/impostazioni.js')).storiaSalvata(id), prova);
+      const prima = ((await salvata()) || {}).lettoIl || 0;
+      await p.goto(`${app.indirizzo}/index.html#/segnalazioni/scheda?id=${prova}&t=${giro}`);
+      await attendi(async () => (((await salvata()) || {}).lettoIl || 0) > prima, `storia riletta (${giro})`);
+      await new Promise(r => setTimeout(r, 300));
+      const storia = await salvata();
+      return { salvati: Array.isArray(storia.todo) ? storia.todo.length : null, righe: await p.evaluate(() => document.querySelectorAll('#segn-todo-righe [data-id-task]').length), passi: storia.interventi.length };
+    };
+    posizione = 'lista';
+    const conLista = await scheda('todo1');
+    posizione = 'fermo-database';
+    const conFermo = await scheda('todo2');
+    posizione = 'lista';
+    const tornati = await scheda('todo3');
+    registro.controlla('con «fermo-database» la storia c’è tutta e i to do letti dal server spariscono', conLista.salvati >= 1 && conLista.righe === conLista.salvati && conFermo.salvati === null && conFermo.righe === 0 && conFermo.passi === conLista.passi, JSON.stringify([conLista, conFermo]));
+    registro.controlla('tornati a «lista» i to do ricompaiono alla prima lettura: il vuoto salvato non resta', tornati.salvati === conLista.salvati && tornati.righe === conLista.righe, JSON.stringify(tornati));
 
     // Il 503 lo scrive il browser in console da sé: è la risposta attesa.
     const veri = errori.filter(e => !/status of 503/.test(e));
