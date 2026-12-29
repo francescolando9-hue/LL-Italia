@@ -21,6 +21,7 @@ import { segnaTecnici } from './tecnico.js';
 
 import moduloBolle from '../modules/bolle/index.js';
 import moduloFoto from '../modules/foto/index.js';
+import moduloRiunione from '../modules/riunione/index.js';
 import moduloSegnalazioni from '../modules/segnalazioni/index.js';
 import moduloStatoFatture from '../modules/stato-fatture/index.js';
 import moduloMagazzino from '../modules/magazzino/index.js';
@@ -38,7 +39,7 @@ import moduloDaPagare from '../modules/giro-fatture/da-pagare.js';
 // Le Decisioni (dalla 0.64.0) per prime: il loro riquadro sta in testa alla Home
 // da PC, sopra «Segnalazioni che toccano a te» (Designer, 09/12/2026, §1).
 // Il Giro fatture e «Da pagare» (dalla 0.71.0) in fondo: li ha chi li ha nel gestionale.
-const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal, moduloGiroFatture, moduloDaPagare];
+const moduli = [moduloDecisioni, moduloBolle, moduloFoto, moduloRiunione, moduloSegnalazioni, moduloStatoFatture, moduloMagazzino, moduloSal, moduloGiroFatture, moduloDaPagare];
 
 registraRotta('#/', () => {
   if (!impostazioniApp.autore) {

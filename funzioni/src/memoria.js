@@ -53,6 +53,10 @@ export function creaMemoria() {
       fallisci('fileFotoCantiere');
       return invii.foto.find(r => r.IdClient === idClient && r.Commessa === commessa) || null;
     },
+    async fotoCantierePerId(ids) {
+      fallisci('fotoCantierePerId');
+      return invii.foto.filter(r => ids.includes(r.IdClient));
+    },
     async scaricaFile(fileRef) {
       fallisci('scarica');
       const byte = fileFoto.get(fileRef);

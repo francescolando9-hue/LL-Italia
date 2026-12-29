@@ -119,6 +119,12 @@ export function fraseMemoriaInvio(partite, ferme) {
   return `Memoria del telefono piena: ${partite === 1 ? '1 foto è partita' : `${partite} foto sono partite`}, `
     + `${ferme === 1 ? '1 è salva ma non parte' : `${ferme} sono salve ma non partono`}. ${LIBERA_SPAZIO}`;
 }
+// Una modifica scritta sul telefono e non salvata (il segno «Per la riunione», 29/12/2026).
+export function fraseModificaNonSalvata(errore) {
+  return memoriaPiena(errore)
+    ? `Memoria del telefono piena: la modifica NON è stata salvata. ${LIBERA_SPAZIO}`
+    : messaggioSalvataggio(null, 'la modifica');
+}
 export function fraseMemoriaSegnalazioni(ferme) {
   if (ferme === 0) return '';
   return `Memoria del telefono piena: ${ferme === 1 ? 'la segnalazione è salva ma non parte' : 'le segnalazioni sono salve ma non partono'}. ${LIBERA_SPAZIO}`;

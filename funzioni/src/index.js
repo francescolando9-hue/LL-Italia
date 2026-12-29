@@ -49,6 +49,8 @@ import { creaArchivioSal, creaDatabaseSal, IMPOSTAZIONE_ARCHIVIO } from './archi
 import { conArchivioFatture, creaDatabaseFatture, IMPOSTAZIONE_FATTURE } from './archivio-fatture.js';
 import { creaArchivioGiroFatture } from './archivio-giro-fatture.js';
 import { creaGiroFatture } from './giro-fatture.js';
+import { creaDatabaseRiunione, riunioneAccesaDa, IMPOSTAZIONE_RIUNIONE } from './riunione-database.js';
+import { creaRiunione } from './riunione.js';
 import { conTrasferimento } from './trasferito.js';
 conTrasferimento(app); // dalla 0.70.0: con TRASFERITO_A ogni funzione risponde 410 (src/trasferito.js)
 
@@ -615,6 +617,46 @@ app.http('giro-fatture', {
         status: esito.stato,
         body: esito.binario,
         headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' },
+      };
+    }
+    return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };
+  },
+});
+
+// --- Foto «Per la riunione» ---------------------------------------------------------
+// Decisione di Francesco del 29/12/2026. Stesso indirizzo delle altre con `riunione` al
+// posto di `segnalazioni-elenco`, stessa chiave (`?code=`) e stesso codice. Il segno sta
+// nel database (schema `riunione`, ruolo riunione_app); la foto resta nella raccolta, e si
+// legge con l'identità gestita. Impostazione facoltativa RIUNIONE_FOTO: `database` accende;
+// senza, o con un altro valore, la funzione risponde `spento` e l'app non mostra niente.
+// Si legge a ogni richiesta; con lo spento non si apre né il database né SharePoint.
+app.http('riunione', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'riunione',
+  handler: async (richiesta, contesto) => {
+    const dati = await corpoJson(richiesta);
+    const registra = (passo, e) => contesto.error(`riunione ${passo}: ${e && e.message}`);
+    let esito;
+    try {
+      const accesa = riunioneAccesaDa(process.env[IMPOSTAZIONE_RIUNIONE], registra);
+      esito = await creaRiunione({
+        accesa,
+        identita: accesa ? identitaVera() : null,
+        archivio: accesa ? creaDatabaseRiunione({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }) : null,
+        raccolta: accesa ? archivioVero() : null,
+        token: process.env.TOKEN_SEGNALAZIONI,
+      }).gestisci(dati, { registra, accesso: testo => contesto.log(`riunione ${testo}`) });
+    } catch (e) {
+      registra('avvio', e);
+      esito = { stato: 500, corpo: { esito: 'errore_avvio' } };
+    }
+    // La foto intera in binario, da mostrare nella pagina e non da salvare.
+    if (esito.binario) {
+      return {
+        status: esito.stato,
+        body: esito.binario,
+        headers: { 'Content-Type': esito.tipo, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
       };
     }
     return { status: esito.stato, jsonBody: esito.corpo, headers: { 'Cache-Control': 'no-store' } };

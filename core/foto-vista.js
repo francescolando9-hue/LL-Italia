@@ -11,7 +11,7 @@ import { nascondiTecnico } from './tecnico.js';
 import { FRASI_FOTO, unaMiniatura, fotoIntera } from './foto-server.js';
 import { collegaGesto, collegaTasti } from './scorrimento.js';
 import {
-  pianiDi, etichettaScala, codiceTutti, tutti, etichettaFaseOLotto,
+  pianiDi, unitaDi, etichettaScala, codiceTutti, tutti, etichettaFaseOLotto,
 } from './anagrafica.js';
 
 export function assicuraStileFoto() {
@@ -141,6 +141,12 @@ export async function miniaturaOErrore(dove, nome) {
 // `didascalia` se diversa da quella comune. Dalla 0.66.7 anche `{ carica }`: una
 // funzione che dà il Blob da un altro servizio (la foto della bolla dal
 // Magazzino) e, se non ci riesce, lancia un errore con la frase e il `caso`.
+//
+// `fascia(elemento, visore)` (29/12/2026, foto «Per la riunione») dà il nodo che sta sotto la
+// foto, o `null`; con la fascia i pallini non ci sono. Riceve i comandi del visore: `ridisegna()`
+// rifà la fascia, `togli(elemento)` lo leva (se è quello a video si passa alla foto dopo;
+// finite le foto si chiude), `rimetti(elemento, posizione)` lo riporta, `avviso(nodo)` mette una
+// riga sotto la barra. `alChiudi(finite)` si chiama una volta, comunque si chiuda.
 let intera = null;
 
 export function chiudiIntera() {
@@ -149,7 +155,9 @@ export function chiudiIntera() {
   for (const scollega of intera.scollega) scollega();
   if (intera.url) URL.revokeObjectURL(intera.url);
   document.body.classList.remove('segn-intera-aperta');
+  const { alChiudi, lista } = intera;
   intera = null;
+  if (alChiudi) alChiudi(lista.length === 0);
 }
 
 // Le due frecce a schermo si disegnano sempre; il foglio le mostra solo da PC
@@ -158,9 +166,10 @@ const FRECCE = `
   <button class="segn-intera-freccia segn-intera-prima" type="button" id="intera-prima" aria-label="Foto prima">‹</button>
   <button class="segn-intera-freccia segn-intera-dopo" type="button" id="intera-dopo" aria-label="Foto dopo">›</button>`;
 
-export function apriVisore(elementi, indice = 0, didascalia = '') {
+export function apriVisore(elementi, indice = 0, didascalia = '', { fascia = null, alChiudi = null } = {}) {
   chiudiIntera();
   const lista = (Array.isArray(elementi) ? elementi : []).filter(Boolean);
+  const piuDiUna = lista.length > 1;
   if (lista.length === 0) return;
   const velo = document.createElement('div');
   velo.className = 'segn-intera';
@@ -174,31 +183,68 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
       <button class="segn-intera-chiudi" type="button" id="intera-chiudi" aria-label="Chiudi">&#10005;</button>
     </div>
     <div class="segn-intera-corpo" id="intera-corpo"><p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p></div>
-    ${lista.length > 1 ? `<div class="segn-intera-pallini" id="intera-pallini" aria-hidden="true">${lista.map(() => '<span class="segn-intera-pallino"></span>').join('')}</div>` : ''}
-    ${lista.length > 1 ? FRECCE : ''}`;
+    ${piuDiUna && !fascia ? `<div class="segn-intera-pallini" id="intera-pallini" aria-hidden="true">${lista.map(() => '<span class="segn-intera-pallino"></span>').join('')}</div>` : ''}
+    ${piuDiUna ? FRECCE : ''}`;
   document.body.appendChild(velo);
   document.body.classList.add('segn-intera-aperta');
-  const questa = { velo, url: null, scollega: [], lista, i: Math.min(Math.max(indice, 0), lista.length - 1), didascalia, giro: 0 };
+  const questa = { velo, url: null, scollega: [], lista, i: Math.min(Math.max(indice, 0), lista.length - 1), didascalia, giro: 0, alChiudi };
   intera = questa;
   history.pushState({ segnIntera: true }, '');
-  velo.querySelector('#intera-chiudi').addEventListener('click', () => {
+  const chiudi = () => {
     if (history.state && history.state.segnIntera) history.back(); else chiudiIntera();
-  });
+  };
+  velo.querySelector('#intera-chiudi').addEventListener('click', chiudi);
 
   const corpo = velo.querySelector('#intera-corpo');
   const prima = velo.querySelector('#intera-prima');
   const dopo = velo.querySelector('#intera-dopo');
-  const mostra = async () => {
-    const giro = ++questa.giro;
-    const el = questa.lista[questa.i];
-    const testo = el.didascalia || questa.didascalia;
-    velo.querySelector('#intera-titolo').textContent = testo;
+  const visore = {
+    aperto: () => intera === questa,
+    corrente: () => questa.lista[questa.i],
+    posizione: () => questa.i,
+    ridisegna() {
+      if (!fascia || intera !== questa) return;
+      const nodo = fascia(questa.lista[questa.i], visore);
+      const prima = velo.querySelector('.riu-fascia');
+      if (prima) prima.remove();
+      if (nodo) corpo.after(nodo);
+    },
+    togli(elemento) {
+      const n = questa.lista.indexOf(elemento);
+      if (n < 0) return;
+      questa.lista.splice(n, 1);
+      if (questa.lista.length === 0) { chiudi(); return; }
+      if (n < questa.i) questa.i -= 1;
+      if (n === questa.i && questa.i === questa.lista.length) questa.i -= 1;
+      if (questa.lista[questa.i] === questa.mostrato) dicePosizione(); else mostra();
+    },
+    rimetti(elemento, posizione) {
+      questa.i = Math.min(posizione, questa.lista.length);
+      questa.lista.splice(questa.i, 0, elemento);
+      mostra();
+    },
+    avviso(nodo) {
+      const prima = velo.querySelector('.riu-fatto');
+      if (prima) prima.remove();
+      if (nodo) velo.querySelector('.segn-intera-barra').after(nodo);
+    },
+  };
+  const dicePosizione = () => {
     velo.querySelector('#intera-posizione').textContent = questa.lista.length > 1 ? `${questa.i + 1} di ${questa.lista.length}` : '';
     velo.dataset.posizione = String(questa.i + 1);
     velo.dataset.totale = String(questa.lista.length);
     // I pallini di posizione (ritocco n. 66, 0.73.0): al telefono dicono a che foto sei; da PC ci sono le frecce.
     velo.querySelectorAll('.segn-intera-pallino').forEach((p, n) => p.classList.toggle('segn-intera-pallino-attivo', n === questa.i));
     if (prima) { prima.disabled = questa.i === 0; dopo.disabled = questa.i === questa.lista.length - 1; }
+  };
+  const mostra = async () => {
+    const giro = ++questa.giro;
+    const el = questa.lista[questa.i];
+    const testo = el.didascalia || questa.didascalia;
+    questa.mostrato = el;
+    velo.querySelector('#intera-titolo').textContent = testo;
+    dicePosizione();
+    visore.ridisegna();
     if (questa.url) { URL.revokeObjectURL(questa.url); questa.url = null; }
     corpo.innerHTML = '<p class="segn-intera-esito" id="intera-esito">Foto in arrivo…</p>';
     const esito = corpo.querySelector('#intera-esito');
@@ -232,7 +278,7 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
     questa.i = nuova;
     mostra();
   };
-  if (lista.length > 1) {
+  if (piuDiUna) {
     prima.addEventListener('click', () => vai(-1));
     dopo.addEventListener('click', () => vai(1));
     questa.scollega.push(collegaGesto(velo, vai), collegaTasti(vai, () => intera === questa));
@@ -242,6 +288,28 @@ export function apriVisore(elementi, indice = 0, didascalia = '') {
 
 window.addEventListener('popstate', chiudiIntera);
 window.addEventListener('hashchange', chiudiIntera);
+
+// --- Dove, in parole ------------------------------------------------------------------
+
+// «Piano primo» → «primo piano», «Piano terra» → «piano terra», «Primo piano
+// interrato» → «primo piano interrato»: il piano come si dice, dall'anagrafica.
+export function pianoAParole(etichetta) {
+  const testo = String(etichetta || '').trim();
+  const ordinale = /^Piano (\S+)$/.exec(testo);
+  if (ordinale && ordinale[1].toLowerCase() !== 'terra') return `${ordinale[1].toLowerCase()} piano`;
+  return testo.charAt(0).toLowerCase() + testo.slice(1);
+}
+
+// «3B · terzo piano», «piano terra»: l'alloggio e il piano di una foto. Dove l'anagrafica non
+// basta (una palazzina, un prospetto, «Tutti») si scrive come nelle ultime foto.
+export function postoFoto(r, commessa) {
+  const alloggio = r.unita && unitaDi(commessa).find(u => u.codice === r.unita);
+  if (alloggio && alloggio.etichettaPiano && !r.prospetto) {
+    return [r.scala ? etichettaScala(r.scala) : '', alloggio.codice, pianoAParole(alloggio.etichettaPiano)].filter(Boolean).join(' · ');
+  }
+  const piano = r.piano && !r.unita && !r.prospetto && !r.scala && pianiDi(commessa).find(p => p.codice === r.piano);
+  return piano ? pianoAParole(piano.etichetta) : livelloFoto(r, commessa);
+}
 
 // --- Le righe delle «Ultime foto del cantiere» -------------------------------------
 

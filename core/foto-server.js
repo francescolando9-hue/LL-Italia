@@ -164,7 +164,7 @@ export async function unaMiniatura(dove, nome) {
 // e un valore qualsiasi arrivato dal server non ci va.
 const TIPI_MINIATURA = ['image/jpeg', 'image/png', 'image/webp'];
 
-function perPagina(m) {
+export function perPagina(m) {
   if (m && m.dati && !m.errore) {
     const tipo = TIPI_MINIATURA.includes(m.tipo) ? m.tipo : 'image/jpeg';
     const dati = String(m.dati).replace(/[^A-Za-z0-9+/=]/g, '');

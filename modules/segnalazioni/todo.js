@@ -183,7 +183,7 @@ export function righeTodo(todo, puoCambiare) {
         <br><span>Entro il: <span class="segn-todo-data">${t.scadenza ? scappaHtml(scadenzaLeggibile(t.scadenza)) : 'nessuna data'}</span></span>
         ${t.stato === 'Errore' ? `<p class="avviso avviso-attenzione segn-todo-esito">${scappaHtml(t.esito || 'Il flusso non ha scritto il perché.')} Avvisa Francesco: il to do non è in Planner.</p>` : ''}
         ${modificabile ? `
-        <div class="segn-todo-entro">
+        <div class="segn-todo-entro campo">
           <input type="date" aria-label="Nuova data di Entro il" value="${scappaHtml(campoDaScadenza(t.scadenza))}" data-entro>
           <button class="btn btn-secondario btn-piccolo" type="button" data-cambia-entro>Cambia la data</button>
         </div>
