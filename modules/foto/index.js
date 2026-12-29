@@ -88,7 +88,88 @@ let scelteDaRipristinare = null;
 // e l'ora ce l'ha, è il telefono che non ha lasciato leggere i byte. Ogni
 // voce porta quindi il suo `gruppo`, e a video ogni gruppo ha la SUA frase in
 // testa — non una frase comune, che per tre casi su quattro sarebbe falsa.
+//
+// **Dal 29/12/2026 la lista non vive più solo qui**: ogni voce sta anche nel
+// database del telefono (`conservaDaParte` in coda.js), e alla riapertura
+// dell'app si ritrova nel suo riquadro. Dei file mai letti non c'è niente da
+// conservare: se ne tiene la riga, che alla riapertura dice quanti sono.
 let senzaData = [];
+
+// Gli id delle foto messe da parte prima di una chiusura e non rimaste: la
+// lettura negata, o la memoria piena quando si è provato a conservarle.
+let nonRimaste = [];
+
+// Una volta per apertura dell'app: dopo, la lista in memoria è quella buona.
+let ritrovo = null;
+function ritrovaDaParte() {
+  if (!ritrovo) {
+    ritrovo = coda.elencaDaParte().then(righe => {
+      for (const { chiave, ...voce } of righe) {
+        // Già in memoria: capita solo se la prima lettura era fallita.
+        if (senzaData.some(altra => altra.id === voce.id)) continue;
+        // Un gruppo che questa versione non conosce vale `copia`, il ripiego
+        // prudente di `gruppoDiMotivo`.
+        const gruppo = GRUPPI[voce.gruppo] ? voce.gruppo : 'copia';
+        if (voce.file) senzaData.push({ ...voce, gruppo, conservata: true });
+        else nonRimaste.push(voce.id);
+      }
+    }).catch(() => { ritrovo = null; });
+  }
+  return ritrovo;
+}
+
+let ultimoOrdine = 0;
+
+// Mette da parte una foto e la conserva. `prima` è la voce che era già da
+// parte e ci torna: tiene il suo id, e se la sua copia è già nel database
+// quella copia resta com'è — un secondo tentativo andato male non deve
+// sostituire dei byte buoni con una riga vuota.
+async function mettiDaParte(nuova, prima) {
+  ultimoOrdine = Math.max(ultimoOrdine + 1, Date.now());
+  const voce = { id: crypto.randomUUID(), ordine: ultimoOrdine, conservata: false, ...prima, ...nuova };
+  if (!voce.conservata) {
+    const { id, ordine, gruppo, provenienza, motivo, dettaglio } = voce;
+    const esito = await coda.conservaDaParte({
+      id, ordine, gruppo, provenienza, motivo, dettaglio,
+      file: gruppo === 'lettura' ? null : voce.file,
+    });
+    voce.conservata = esito.conservata;
+    voce.ricordata = esito.ricordata;
+    voce.piena = !esito.conservata && memoriaPiena(esito.errore);
+  }
+  senzaData.push(voce);
+}
+
+// Le voci scelte escono dalla lista subito e dal database appena si può. Se
+// l'app si chiude prima, alla riapertura si rivedono: mai il contrario.
+function scartaDaParte(quali) {
+  const via = senzaData.filter(quali);
+  senzaData = senzaData.filter(voce => !quali(voce));
+  coda.togliDaParte(via.map(voce => voce.id)).catch(() => {});
+}
+
+// Le due frasi in più, solo quando serve: adesso, se una foto da parte non si è
+// potuta conservare; alla riapertura, quante non sono rimaste.
+function avvisiNonConservate() {
+  // Di una lettura negata si dice solo se non è rimasta nemmeno la riga: il suo
+  // riquadro chiede già di sceglierla di nuovo.
+  const aRischio = senzaData.filter(voce => !voce.conservata && (voce.gruppo !== 'lettura' || !voce.ricordata));
+  const n = aRischio.length;
+  const perse = nonRimaste.length;
+  return (n === 0 ? '' : `
+      <div class="avviso avviso-attenzione senza-data" id="da-parte-non-salvate">
+        <p>${aRischio.some(voce => voce.piena) ? 'Memoria del telefono piena. ' : ''}${n === 1
+          ? 'Una foto da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.'
+          : `${n} foto da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.`}</p>
+      </div>`)
+    + (perse === 0 ? '' : `
+      <div class="avviso avviso-attenzione senza-data" id="da-parte-non-rimaste">
+        <p><strong>${perse === 1
+          ? 'Una foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo.'
+          : `${perse} foto messe da parte non sono rimaste sul telefono e non sono partite: sceglile di nuovo.`}</strong></p>
+        <div class="azioni-alternative"><button id="da-parte-capito" class="btn btn-secondario btn-minore" type="button">Ho capito</button></div>
+      </div>`);
+}
 
 // I casi, raggruppati per quello che l'operatore deve FARE. La frase in testa
 // è quella del gruppo; le righe di diagnosi restano una per file.
@@ -393,7 +474,9 @@ async function vista(el) {
   });
 
   scelteDaRipristinare = scelteInBozza;
+  await ritrovaDaParte();
   await ridisegna();
+  if (nonRimaste.length > 0 && radice === el) portaInVista(el.querySelector('#avviso-senza-data'));
   avviaControlloRitardo();
   // Nessuna foto inviata sul telefono: si prova a rileggerle dal server, da
   // sole, una volta per apertura dell'app (dalla 0.46.0).
@@ -538,7 +621,10 @@ async function oraDiScatto(file, provenienza) {
   };
 }
 
-async function aggiungiFile(file, provenienza = 'galleria') {
+// `voci` c'è solo per le foto che erano da parte, nello stesso ordine di
+// `file`: chi entra in coda esce da parte nella stessa scrittura, chi non ci
+// entra per un guasto del salvataggio torna da parte.
+async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
   if (file.length === 0) return;
   const avviso = radice.querySelector('#avviso-foto');
   avviso.innerHTML = `<p class="avviso avviso-info">Preparazione di ${file.length} file&hellip;</p>`;
@@ -549,13 +635,21 @@ async function aggiungiFile(file, provenienza = 'galleria') {
   // della richiesta ma il tempo di caricamento.
   const limiteMB = impostazioni.dueFasi ? impostazioni.limiteDueFasiMB : impostazioni.limiteMB;
   const limiteByte = limiteMB * 1048576;
-  for (const singolo of file) {
+  // Prima si ritrova ciò che era da parte: una foto messa da parte adesso non
+  // deve risultare anche fra quelle dell'apertura precedente.
+  await ritrovaDaParte();
+  for (const [indice, singolo] of file.entries()) {
+    const prima = voci[indice];
+    const daParte = prima && { id: prima.id, conservata: prima.conservata };
+    // Da qui in avanti un errore è del salvataggio, non del file.
+    let salvando = false;
     try {
       if (eVideo(singolo)) {
         // Il video non si comprime nel browser: se supera il tetto, si dice
         // subito invece di accodarlo e farlo ritentare a vuoto per sempre.
         if (singolo.size > limiteByte) {
           troppoGrandi.push(pesoLeggibile(singolo.size));
+          if (prima) await coda.togliDaParte([prima.id]);
           continue;
         }
         const { anteprima, durata } = await anteprimaVideo(singolo);
@@ -564,7 +658,7 @@ async function aggiungiFile(file, provenienza = 'galleria') {
         // con le stesse convenzioni di fuso. Finché non è letta davvero, il
         // video parte con l'ora di accodamento e `scattoStimato` = 'SI'.
         await coda.aggiungiBozza(singolo, anteprima, singolo.name, TIPO_ARCHIVIO, {
-          genere: 'video', estensione: estensioneDi(singolo), durata,
+          genere: 'video', estensione: estensioneDi(singolo), durata, daParte,
         });
         continue;
       }
@@ -581,11 +675,11 @@ async function aggiungiFile(file, provenienza = 'galleria') {
         leggibile = await fileInMemoria(singolo);
       } catch (errore) {
         if (!eLetturaNegata(errore)) throw errore;
-        senzaData.push({
+        await mettiDaParte({
           file: singolo, provenienza, gruppo: 'lettura',
           motivo: `i byte del file non si sono potuti leggere: ${errore.name || 'errore'}`,
           dettaglio: descriviLettura(errore),
-        });
+        }, prima);
         continue;
       }
       // Prima la data, poi la preparazione: dopo, l'EXIF non c'è più.
@@ -599,15 +693,16 @@ async function aggiungiFile(file, provenienza = 'galleria') {
         // quella frase non distingueva «non c'è nessun EXIF» da «l'EXIF c'è
         // ma senza data» — due cause diverse, e uno screenshot che non
         // rispondeva a nessuna delle due.
-        senzaData.push({
+        await mettiDaParte({
           file: leggibile, provenienza, gruppo: gruppoDiMotivo(quando.motivo),
           motivo: quando.motivo, dettaglio: quando.dettaglio,
-        });
+        }, prima);
         continue;
       }
       const preparata = await preparaImmagine(leggibile);
       if (preparata.size > limiteByte) {
         troppoGrandi.push(pesoLeggibile(preparata.size));
+        if (prima) await coda.togliDaParte([prima.id]);
         continue;
       }
       // Estensione e MIME dai byte di quello che parte (dalla 0.42.0): un HEIC
@@ -618,15 +713,19 @@ async function aggiungiFile(file, provenienza = 'galleria') {
       const anteprima = formato.heic
         ? await creaAnteprimaHeic(leggibile)
         : await creaAnteprima(leggibile);
+      salvando = true;
       await coda.aggiungiBozza(preparata, anteprima, singolo.name, TIPO_ARCHIVIO, {
         genere: 'foto', estensione: formato.estensione, mime: formato.mime,
-        dataScatto: quando.dataScatto, scattoStimato: quando.scattoStimato,
+        dataScatto: quando.dataScatto, scattoStimato: quando.scattoStimato, daParte,
       });
     } catch (errore) {
       // Con la memoria piena il messaggio del browser è in inglese e nel suo
       // gergo: qui il file NON è entrato in coda, e serve che si capisca.
       if (memoriaPiena(errore)) {
         errori.push(messaggioSalvataggio(errore, 'la foto'));
+        // Le foto che erano da parte e non sono entrate in coda ci restano,
+        // questa e quelle dopo.
+        senzaData.push(...voci.slice(indice));
         break;
       }
       // Una lettura negata che arriva fin qui — dalla decodifica, dalla copia
@@ -635,13 +734,17 @@ async function aggiungiFile(file, provenienza = 'galleria') {
       // questo dispositivo»: stessa causa, un'altra frase, e l'operatore
       // mandato a cercare un originale che aveva già in mano.
       if (eLetturaNegata(errore)) {
-        senzaData.push({
+        await mettiDaParte({
           file: singolo, provenienza, gruppo: 'lettura',
           motivo: `i byte del file non si sono potuti leggere: ${errore.name || 'errore'}`,
           dettaglio: descriviLettura(errore),
-        });
+        }, prima);
         continue;
       }
+      // Un salvataggio non riuscito si può ritentare: la foto resta da parte.
+      // Un file che non si apre no: esce, e il messaggio dice quale.
+      if (prima && salvando) senzaData.push(prima);
+      else if (prima) await coda.togliDaParte([prima.id]).catch(() => {});
       errori.push(`${singolo.name || 'file'}: ${messaggioSalvataggio(errore, 'la foto')}`);
     }
   }
@@ -666,7 +769,7 @@ async function accodaSenzaData() {
   // stima sarebbe buttarla via.
   const attesa = senzaData.filter(voce => GRUPPI[voce.gruppo].mandabile);
   senzaData = senzaData.filter(voce => !GRUPPI[voce.gruppo].mandabile);
-  await aggiungiFile(attesa.map(voce => voce.file), 'ripiego');
+  await aggiungiFile(attesa.map(voce => voce.file), 'ripiego', attesa);
 }
 
 // «Riprova» sui file che non si sono letti: si ripassa da `aggiungiFile` con
@@ -679,7 +782,7 @@ async function riprovaLettura() {
   if (attesa.length === 0) return;
   // I file di una stessa ripassata hanno la stessa provenienza: è quella con
   // cui sono stati scelti.
-  await aggiungiFile(attesa.map(voce => voce.file), attesa[0].provenienza || 'galleria');
+  await aggiungiFile(attesa.map(voce => voce.file), attesa[0].provenienza || 'galleria', attesa);
 }
 
 // C17: «Foto inviata.»; più foto «3 foto inviate.», col numero come le bolle
@@ -956,7 +1059,7 @@ async function ridisegna() {
   // «Fotocamera» ha l'originale con l'EXIF intatto; la seconda esiste perché
   // in cantiere non si può bloccare qualcuno su un file che non tornerà.
   const avvisoSenzaData = radice.querySelector('#avviso-senza-data');
-  if (senzaData.length === 0) {
+  if (senzaData.length === 0 && nonRimaste.length === 0) {
     avvisoSenzaData.innerHTML = '';
   } else {
     // **Un riquadro per CASO, con la frase del caso in testa** (dalla 0.37.4).
@@ -1006,25 +1109,31 @@ async function ridisegna() {
         <div class="azioni-alternative">${azioni.join('')}</div>
         ${perUfficio}
       </div>`;
-    }).join('');
+    }).join('') + avvisiNonConservate();
+    const capito = avvisoSenzaData.querySelector('#da-parte-capito');
+    if (capito) capito.addEventListener('click', () => {
+      coda.togliDaParte(nonRimaste).catch(() => {});
+      nonRimaste = [];
+      ridisegna();
+    });
     const riprova = avvisoSenzaData.querySelector('#lettura-riprova');
     if (riprova) riprova.addEventListener('click', () => { riprovaLettura(); });
     const lasciaPerdere = avvisoSenzaData.querySelector('#lettura-scarta');
     if (lasciaPerdere) lasciaPerdere.addEventListener('click', () => {
-      senzaData = senzaData.filter(voce => voce.gruppo !== 'lettura');
+      scartaDaParte(voce => voce.gruppo === 'lettura');
       ridisegna();
     });
     const comunque = avvisoSenzaData.querySelector('#senza-data-comunque');
     if (comunque) comunque.addEventListener('click', () => { accodaSenzaData(); });
     const scarta = avvisoSenzaData.querySelector('#senza-data-scarta');
     if (scarta) scarta.addEventListener('click', () => {
-      senzaData = senzaData.filter(voce => !GRUPPI[voce.gruppo].mandabile);
+      scartaDaParte(voce => GRUPPI[voce.gruppo].mandabile);
       ridisegna();
       // «Scegli l'originale» apre subito la galleria: è il gesto che l'etichetta promette.
       const galleria = radice.querySelector('#input-galleria');
       if (galleria) galleria.click();
     });
-    portaInVista(avvisoSenzaData);
+    if (senzaData.length > 0) portaInVista(avvisoSenzaData);
   }
 
   const anteprime = radice.querySelector('#anteprime');

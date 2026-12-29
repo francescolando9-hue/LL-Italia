@@ -151,7 +151,113 @@ export function aggiungiBozza(fotoBlob, anteprima, nomeOriginale, tipo, extra = 
     byteInviati: 0,
     byteCaricati: false,
   };
+  if (extra.daParte) return accodaDaParte(record, extra.daParte);
   return transazione('readwrite', store => store.add(record)).then(() => record);
+}
+
+// ---------------------------------------------------------------------------
+// Le foto messe da parte (29/12/2026, dall'elenco dei difetti dell'11/12): i
+// file di galleria senza l'ora dello scatto, o che il telefono non ha lasciato
+// leggere, che aspettano una decisione. Stavano solo in memoria, e se l'app si
+// ricaricava sparivano senza dirlo.
+//
+// Stanno nello store del contatore, con chiave `daParte:<id>`, e non fra le
+// foto né in uno store nuovo. I motivi sono tre:
+//  - fra le foto comparirebbero in ogni `elenca()`, e una versione precedente
+//    dell'app le mostrerebbe «In coda» senza mandarle mai;
+//  - uno store nuovo vorrebbe la versione 3 del database, e tornando alla
+//    versione precedente dell'app il modulo Foto non si aprirebbe più;
+//  - lo store del contatore è nello STESSO database: accodare e togliere da
+//    parte sono una transazione sola. Se l'app si chiude nel mezzo valgono
+//    tutte e due le scritture o nessuna: la foto non si perde e non si doppia.
+// Chi legge il contatore chiede la sua chiave, e queste non le vede.
+//
+// `file` è la copia in memoria della foto, o `null` quando non c'è niente da
+// conservare: allora la riga serve solo a dire, alla riapertura, che quella
+// foto va scelta di nuovo.
+// ---------------------------------------------------------------------------
+const PREFISSO_DA_PARTE = 'daParte:';
+
+function transazioneDaParte(modo, store, operazione) {
+  return apri().then(db => new Promise((risolvi, rifiuta) => {
+    const tx = db.transaction(store, modo);
+    const esito = {};
+    tx.oncomplete = () => risolvi(esito.valore);
+    tx.onerror = () => rifiuta(tx.error);
+    tx.onabort = () => rifiuta(tx.error);
+    operazione(tx, esito);
+  }));
+}
+
+// Lo spazio si chiede PRIMA di una scrittura pesante. Misurato il 29/12/2026 sul
+// Chromium dei collaudi: dopo un rifiuto per memoria piena il browser rifiuta
+// ogni scrittura, anche di pochi byte, per più di 35 secondi e anche dopo un
+// ricarico; se prima della scrittura si è chiesta la stima, rifiuta solo quella
+// che non ci sta. Il numero non si usa: conta averlo chiesto.
+async function chiediSpazio() {
+  try {
+    await navigator.storage.estimate();
+  } catch {
+    // Un browser che non lo sa dire: si scrive lo stesso.
+  }
+}
+
+// Conserva una foto da parte. Prima la riga senza byte, poi i byte: se i byte
+// non ci stanno, o l'app si chiude mentre li scrive, la riga è già lì a dire che
+// una foto non è rimasta. Non solleva errori, dice com'è andata.
+export async function conservaDaParte({ file, ...riga }) {
+  const scrivi = contenuto => transazioneDaParte('readwrite', STORE_CONTATORE, tx => {
+    tx.objectStore(STORE_CONTATORE).put({ ...riga, file: contenuto, chiave: PREFISSO_DA_PARTE + riga.id });
+  });
+  const esito = { conservata: false, ricordata: false, errore: null };
+  try {
+    await scrivi(null);
+    esito.ricordata = true;
+  } catch (errore) {
+    esito.errore = errore;
+  }
+  if (file) {
+    await chiediSpazio();
+    try {
+      await scrivi(file);
+      esito.conservata = true;
+      esito.ricordata = true;
+    } catch (errore) {
+      esito.errore = errore;
+    }
+  }
+  return esito;
+}
+
+export function elencaDaParte() {
+  return transazioneDaParte('readonly', STORE_CONTATORE, (tx, esito) => {
+    const lettura = tx.objectStore(STORE_CONTATORE)
+      .getAll(IDBKeyRange.bound(PREFISSO_DA_PARTE, `${PREFISSO_DA_PARTE}\uffff`));
+    lettura.onsuccess = () => { esito.valore = lettura.result.sort((a, b) => a.ordine - b.ordine); };
+  });
+}
+
+export function togliDaParte(ids) {
+  return transazioneDaParte('readwrite', STORE_CONTATORE, tx => {
+    for (const id of ids) tx.objectStore(STORE_CONTATORE).delete(PREFISSO_DA_PARTE + id);
+  });
+}
+
+// Da parte → bozza, in una transazione sola. Se la foto era conservata e la sua
+// riga non c'è più, l'ha già decisa un'altra finestra dell'app: non si aggiunge
+// una seconda volta, e si torna `null`.
+async function accodaDaParte(record, { id, conservata }) {
+  await chiediSpazio();
+  return transazioneDaParte('readwrite', [STORE, STORE_CONTATORE], (tx, esito) => {
+    const daParte = tx.objectStore(STORE_CONTATORE);
+    const lettura = daParte.get(PREFISSO_DA_PARTE + id);
+    lettura.onsuccess = () => {
+      if (conservata && !lettura.result) { esito.valore = null; return; }
+      tx.objectStore(STORE).add(record);
+      daParte.delete(PREFISSO_DA_PARTE + id);
+      esito.valore = record;
+    };
+  });
 }
 
 export function elenca() {
