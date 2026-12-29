@@ -726,7 +726,7 @@ async function aGruppi(elementi, quanti, lavoro) {
 
 // Una miniatura, o la ragione per cui non c'è: mai un'eccezione, perché una
 // foto illeggibile non deve togliere le altre dalla scheda.
-async function unaMiniatura(nome, scarica, registra) {
+async function unaMiniatura(nome, scarica, registra, misura) {
   let byte;
   try {
     byte = await scarica();
@@ -742,7 +742,7 @@ async function unaMiniatura(nome, scarica, registra) {
   const tipo = tipoDaiByte(byte);
   if (tipo !== 'image/jpeg') return { nome, errore: 'formato_non_leggibile', motivo: tipo || 'tipo sconosciuto' };
   try {
-    const m = miniatura(byte);
+    const m = miniatura(byte, misura);
     return { nome, tipo: tipoDaiByte(m.byte), dati: m.byte.toString('base64'), byte: m.byte.length, larghezza: m.larghezza, altezza: m.altezza };
   } catch (e) {
     if (e instanceof ErroreMiniatura && e.caso === 'troppo_grande') return { nome, errore: 'foto_troppo_grande', motivo: e.message };
@@ -826,8 +826,9 @@ export function rigaFotoCantiere(r) {
 }
 
 // Il file di una riga della raccolta delle foto, in miniatura o intero. `riga` è null se la
-// foto non c'è. Lo usa anche src/riunione.js, che la riga la trova da sé.
-export async function rispostaFileFoto(riga, nome, formato, archivio, registra) {
+// foto non c'è. Lo usa anche src/riunione.js, che la riga la trova da sé e chiede miniature
+// più grandi (`misura`).
+export async function rispostaFileFoto(riga, nome, formato, archivio, registra, misura) {
   // La dimensione arriva da `$expand=File` come stringa (`File.Length`).
   const dimensione = riga && riga.File ? Number(riga.File.Length) || 0 : 0;
   const scarica = () => (riga && riga.FileRef ? archivio.scaricaFile(riga.FileRef) : Promise.resolve(null));
@@ -843,7 +844,7 @@ export async function rispostaFileFoto(riga, nome, formato, archivio, registra) 
   let m;
   if (riga && riga.Genere === 'video') m = { nome, errore: 'video' };
   else if (riga && dimensione > MASSIMO_BYTE_ORIGINALE) m = { nome, errore: 'foto_troppo_grande' };
-  else m = await unaMiniatura(nome, scarica, registra);
+  else m = await unaMiniatura(nome, scarica, registra, misura);
   return risposta(200, { esito: 'ok', modalita: 'foto', foto: 'cantiere', formato: 'miniatura', miniature: [m] });
 }
 

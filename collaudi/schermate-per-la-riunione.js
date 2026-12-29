@@ -17,7 +17,7 @@ const ALTEZZE = { 1920: 1080, 1536: 864, 1366: 768, 390: 844 };
 const due = n => String(n).padStart(2, '0');
 const ORA = (() => { const g = new Date(); return `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`; })();
 
-// --- Le foto: disegni a 1600 per 1200 --------------------------------------------------------
+// --- Le foto: disegni 4000 per 3000, come un telefono: più piccole darebbero miniature sotto i 640 px --------------------------------------------------------
 const metro = '<g transform="translate(240 700)"><rect width="900" height="90" fill="#f2c230"/>'
   + Array.from({ length: 44 }, (_, i) => `<rect x="${14 + i * 20}" width="3" height="${i % 5 ? 26 : 46}" fill="#222"/>`).join('') + '</g>';
 const CORPI = {
@@ -27,6 +27,8 @@ const CORPI = {
   collettore: ['#8d8a84', `<rect x="200" y="260" width="1200" height="680" fill="#dfe3e6"/><rect x="280" y="380" width="1040" height="70" rx="20" fill="#c08a3e"/><rect x="280" y="720" width="1040" height="70" rx="20" fill="#c08a3e"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${340 + i * 135}" y="450" width="34" height="270" fill="${i % 2 ? '#2f63b8' : '#c23b34'}"/>`).join('')}`],
   muro: ['#bdb8ad', `${Array.from({ length: 6 }, (_, r) => Array.from({ length: 5 }, (_, c) => `<rect x="${c * 400 - (r % 2) * 200}" y="${r * 200}" width="392" height="192" fill="#e9e7e1"/>`).join('')).join('')}<path d="M700 0 L760 260 L690 520 L790 860 L740 1200" stroke="#4a4540" stroke-width="12" fill="none"/>`],
 };
+// Una in verticale, 3000 per 4000: un cavedio stretto.
+const VERTICALE = ['#a39d92', `<rect x="330" width="540" height="1600" fill="#3a3632"/><rect x="430" width="110" height="1600" fill="#8b9092"/><rect x="590" width="60" height="1600" fill="#c08a3e"/><rect x="690" width="60" height="1600" fill="#2f63b8"/>${[260, 760, 1260].map(y => `<rect x="400" y="${y}" width="400" height="40" fill="#5b6063"/>`).join('')}`];
 // Senza la data di scatto Foto chiede conferma: si prende quella della foto del materiale.
 function conData(jpg) {
   const m = fs.readFileSync(aiuto.materiale('foto-cantiere.jpg'));
@@ -36,10 +38,12 @@ function conData(jpg) {
   return jpg;
 }
 async function disegnaFoto(browser) {
-  const p = await browser.newPage({ viewport: { width: 1600, height: 1200 } });
+  const p = await browser.newPage({ viewport: { width: 1600, height: 1200 }, deviceScaleFactor: 2.5 });
   const foto = {};
-  for (const [nome, [fondo, corpo]] of Object.entries(CORPI)) {
-    await p.setContent(`<body style="margin:0"><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" style="display:block"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f2"/><stop offset=".45" stop-color="#b9bcbd"/><stop offset="1" stop-color="#6f7577"/></linearGradient></defs><rect width="1600" height="1200" fill="${fondo}"/>${corpo}</svg>`);
+  for (const [nome, [fondo, corpo]] of Object.entries({ ...CORPI, verticale: VERTICALE })) {
+    const [largo, alto] = nome === 'verticale' ? [1200, 1600] : [1600, 1200];
+    await p.setViewportSize({ width: largo, height: alto });
+    await p.setContent(`<body style="margin:0"><svg xmlns="http://www.w3.org/2000/svg" width="${largo}" height="${alto}" style="display:block"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f2"/><stop offset=".45" stop-color="#b9bcbd"/><stop offset="1" stop-color="#6f7577"/></linearGradient></defs><rect width="${largo}" height="${alto}" fill="${fondo}"/>${corpo}</svg>`);
     foto[nome] = conData(await p.screenshot({ type: 'jpeg', quality: 85 }));
   }
   await p.close();
@@ -67,7 +71,7 @@ async function principale() {
   const daVedere = b => {
     const metti = (nome, dati) => b.segnata({ byte: foto[nome], ...dati });
     metti('tubo', { riga: 'Diametro diverso dal progetto?', da: 'Operaio Uno', Unita: '3B', Piano: 'P3', minutiFa: minutiDa(0, 9, 12) });
-    metti('collettore', { riga: 'Manca lo spazio per lo sportello', da: 'Operaio Uno', Unita: '5A', Piano: 'P5', minutiFa: minutiDa(0, 8, 47) });
+    metti('verticale', { riga: 'Manca lo spazio per lo sportello', da: 'Operaio Uno', Unita: '5A', Piano: 'P5', minutiFa: minutiDa(0, 8, 47) });
     metti('muro', { da: 'Operaio Due', Fase: 'Finitura parti comuni interne', Piano: 'P0', minutiFa: minutiDa(1, 16, 30) });
     metti('guaina', { commessa: 'SNZ2.2', riga: 'Guaina bucata vicino allo scarico: chi la ripara?', da: 'Operaio Tre', Fase: 'Coperture', minutiFa: minutiDa(1, 11, 5) });
     b.segnata({ commessa: 'SNZ2.2', riga: 'Attraversamento da chiudere', da: 'Operaio Tre', arrivata: false, minutiFa: minutiDa(1, 10, 20) });

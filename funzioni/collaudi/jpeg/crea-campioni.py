@@ -11,6 +11,7 @@
 #
 # Le immagini sono disegnate qui (sfumature e figure), non sono foto vere.
 import os
+import sys
 from PIL import Image, ImageDraw, ImageOps
 
 CARTELLA = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +46,25 @@ def attesa(nome, ruota=False):
         f.write(im.width.to_bytes(2, 'big') + im.height.to_bytes(2, 'big') + im.tobytes())
 
 
+def quarto(nome, ruota=False):
+    # libjpeg a scala 1/4, per le miniature della riunione (dal 29/12/2026).
+    im = Image.open(os.path.join(CARTELLA, nome))
+    im.draft('RGB', (im.width // 4, im.height // 4))
+    im = im.convert('RGB')
+    assert im.size == ((LARGHEZZA + 3) // 4, (ALTEZZA + 3) // 4), im.size
+    if ruota:
+        im = ImageOps.exif_transpose(im)
+    with open(os.path.join(CARTELLA, nome.replace('.jpg', '.quarto')), 'wb') as f:
+        f.write(im.width.to_bytes(2, 'big') + im.height.to_bytes(2, 'big') + im.tobytes())
+
+
+CAMPIONI = ['base420.jpg', 'base444.jpg', 'base422.jpg', 'progressivo.jpg', 'restart.jpg', 'grigio.jpg']
+if '--quarto' in sys.argv:  # solo i testimoni a 1/4, sui campioni che ci sono
+    for nome in CAMPIONI:
+        quarto(nome)
+    quarto('orientamento6.jpg', ruota=True)
+    sys.exit()
+
 base = disegno()
 base.save(os.path.join(CARTELLA, 'base420.jpg'), quality=85, subsampling=2)
 base.save(os.path.join(CARTELLA, 'base444.jpg'), quality=85, subsampling=0)
@@ -57,7 +77,9 @@ exif[0x0112] = 6  # ruotata: va girata di 90 gradi in senso orario
 base.save(os.path.join(CARTELLA, 'orientamento6.jpg'), quality=85, subsampling=2, exif=exif.tobytes())
 base.convert('CMYK').save(os.path.join(CARTELLA, 'cmyk.jpg'), quality=85)
 
-for nome in ['base420.jpg', 'base444.jpg', 'base422.jpg', 'progressivo.jpg', 'restart.jpg', 'grigio.jpg']:
+for nome in CAMPIONI:
     attesa(nome)
+    quarto(nome)
 attesa('orientamento6.jpg', ruota=True)
+quarto('orientamento6.jpg', ruota=True)
 print('campioni scritti in', CARTELLA)

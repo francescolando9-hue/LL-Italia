@@ -216,6 +216,10 @@ test('2. foto di 30 giorni: fuori dalle «Ultime foto», ma da qui si legge, int
   assert.deepEqual([intera.stato, intera.tipo, Buffer.compare(intera.binario, CAMPIONE)], [200, 'image/jpeg', 0]);
   const m = (await a.chiedi('sala', 'foto', { idFoto: f, formato: 'miniatura' })).corpo.miniature[0];
   assert.ok(m.nome === f && m.dati && m.tipo === 'image/jpeg');
+  // Nella riunione la miniatura è più grande (1/4 della foto); altrove resta com'era (1/8).
+  assert.deepEqual([m.larghezza, m.altezza], [83, 63]);
+  const altrove = (await leggi({ token: TOKEN, foto: 'cantiere', commessa: 'AAA', formato: 'miniatura', nome: f }, a.raccolta, { token: TOKEN })).corpo.miniature[0];
+  assert.deepEqual([altrove.larghezza, altrove.altezza], [42, 32]);
   // Anche la strada di oggi, per chi ha il modulo Foto, cerca per identificativo e non per giorno.
   const diOggi = await leggi({ token: TOKEN, foto: 'cantiere', commessa: 'AAA', formato: 'intera', nome: f }, a.raccolta, { token: TOKEN });
   assert.equal(diOggi.stato, 200);
