@@ -199,6 +199,9 @@ details.scheda[open] > summary::after { transform: rotate(180deg); }
 .segn-todo-entro { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 .segn-todo-entro input { flex: 1 1 160px; width: auto; min-height: var(--tocco); }
 .segn-todo-entro .btn { width: auto; flex: none; }
+/* Dal 29/12/2026 è un campo dell'app (.campo di core/ui.css), in riga coi suoi due comandi. */
+.segn-todo-entro.campo { margin: 6px 0 0; }
+.segn-todo-entro.campo input { flex: 1 1 160px; width: auto; }
 
 
 /* Dalla 0.49.0 il riquadro «Tocca a te» non ha più margine sopra: i
