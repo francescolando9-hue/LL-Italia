@@ -16,7 +16,9 @@
 //   6  chiusura a metà: la scrittura interrotta lascia tutto da parte; ricaricando a istanti diversi ogni foto c'è una
 //      volta sola, da parte o pronta (rosso);
 //   7  due finestre aperte sulla stessa foto da parte: se la aggiungono entrambe ne entra una (rosso: prima la seconda
-//      finestra non la vedeva).
+//      finestra non la vedeva);
+//   8  (parole del Designer, 29/12/2026 09:23; rosso su 2c22b8a) le frasi con nessuna, una e due foto: quella non salvata
+//      e quella non rimasta, tutte e due al singolare e al plurale.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -228,7 +230,8 @@ module.exports = {
     const piena = await leggi(c.pagina);
     registro.dice('subito', piena.avviso);
     registro.controlla('lo dice subito, col numero',
-      /Memoria del telefono piena\. Una foto da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo/.test(piena.avviso));
+      piena.avviso.includes('Una foto messa da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.')
+      && !/Memoria del telefono piena/.test(piena.avviso));
     await tocca(c.pagina, '#senza-data-comunque');
     await attendi(c.pagina, () => /Memoria/.test(document.querySelector('#avviso-foto').textContent), 'messaggio della memoria');
     await pronte(c.pagina, 1);
@@ -240,7 +243,20 @@ module.exports = {
     await ricarica(c.pagina);
     const dopoPiena = await leggi(c.pagina);
     registro.dice('alla riapertura', dopoPiena.avviso);
-    registro.controlla('dice che una non è rimasta', /Una foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo/.test(dopoPiena.avviso));
+    registro.controlla('dice che una non è rimasta', /(^|\s)1 foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo\./.test(dopoPiena.avviso));
+    // La seconda da parte che non ci sta: la frase passa al plurale; tolte tutte, la frase non c'è.
+    const pesante2 = file('149-pesante2.jpg', Buffer.concat([copia, crypto.randomBytes(3 * 1048576)]));
+    await tocca(c.pagina, '#da-parte-capito');
+    await scegli(c.pagina, [pesante, pesante2], 1);
+    const nonSalvate = await leggi(c.pagina);
+    registro.controlla('due non salvate: la frase al plurale',
+      nonSalvate.avviso.includes('2 foto messe da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.'), nonSalvate.avviso);
+    await ricarica(c.pagina);
+    registro.controlla('alla riapertura, due non rimaste: la frase al plurale',
+      (await leggi(c.pagina)).avviso.includes('2 foto messe da parte non sono rimaste sul telefono e non sono partite: sceglile di nuovo.'));
+    await tocca(c.pagina, '#da-parte-capito');
+    await attendi(c.pagina, () => !document.querySelector('#da-parte-non-rimaste'), 'avviso tolto');
+    registro.controlla('nessuna: nessuna delle due frasi', !/messa da parte non|messe da parte non/.test((await leggi(c.pagina)).avviso));
     // Dopo un rifiuto Chromium rifiuta anche le scritture piccole, se prima non si è chiesto lo spazio: la riga della
     // foto grande, la foto pronta e quella scelta dopo provano che non succede.
     registro.controlla('e quella che ci stava si ritrova', dopoPiena.daParte.join() === '149-senza-ora.jpg' && dopoPiena.riquadri.length === 1, dopoPiena.daParte.join());

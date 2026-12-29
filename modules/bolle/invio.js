@@ -42,7 +42,7 @@ const motore = creaMotore({
   },
 });
 
-export const { alCambiamento, avvia, riprova } = motore;
+export const { alCambiamento, avvia, riprova, fermoPerMemoria } = motore;
 
 // Nome file di comodo: il backend lo IGNORA (lo compone il flow), ma resta
 // utile nei log e nelle diagnosi. Nomenclatura di gruppo, senza separatori.

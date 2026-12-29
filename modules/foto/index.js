@@ -12,7 +12,7 @@ import { moduloAcceso, amministra } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
-import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMancanti } from '../../core/errori.js';
+import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMemoriaDi, mostraMemoriaInvio, fraseMancanti } from '../../core/errori.js';
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
@@ -56,6 +56,10 @@ const ETICHETTE_STATO = {
 };
 
 let radice = null;
+
+// Gli id delle foto che c'erano quando si è premuto Invia ed è mancata la memoria: il riquadro di avviso dice quante sono
+// partite e quante no, finché ce n'è una ferma o non si preme di nuovo.
+let premuteAMemoriaPiena = [];
 let urlAperti = [];
 
 // I livelli scelti (o derivati) all'ultimo ridisegno: `invia()` li prende da
@@ -135,7 +139,6 @@ async function mettiDaParte(nuova, prima) {
     });
     voce.conservata = esito.conservata;
     voce.ricordata = esito.ricordata;
-    voce.piena = !esito.conservata && memoriaPiena(esito.errore);
   }
   senzaData.push(voce);
 }
@@ -158,14 +161,14 @@ function avvisiNonConservate() {
   const perse = nonRimaste.length;
   return (n === 0 ? '' : `
       <div class="avviso avviso-attenzione senza-data" id="da-parte-non-salvate">
-        <p>${aRischio.some(voce => voce.piena) ? 'Memoria del telefono piena. ' : ''}${n === 1
-          ? 'Una foto da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.'
-          : `${n} foto da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.`}</p>
+        <p>${n === 1
+          ? 'Una foto messa da parte non è stata salvata sul telefono: se l’app si chiude va scelta di nuovo.'
+          : `${n} foto messe da parte non sono state salvate sul telefono: se l’app si chiude vanno scelte di nuovo.`}</p>
       </div>`)
     + (perse === 0 ? '' : `
       <div class="avviso avviso-attenzione senza-data" id="da-parte-non-rimaste">
         <p><strong>${perse === 1
-          ? 'Una foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo.'
+          ? '1 foto messa da parte non è rimasta sul telefono e non è partita: sceglila di nuovo.'
           : `${perse} foto messe da parte non sono rimaste sul telefono e non sono partite: sceglile di nuovo.`}</strong></p>
         <div class="azioni-alternative"><button id="da-parte-capito" class="btn btn-secondario btn-minore" type="button">Ho capito</button></div>
       </div>`);
@@ -626,6 +629,7 @@ async function oraDiScatto(file, provenienza) {
 // entra per un guasto del salvataggio torna da parte.
 async function aggiungiFile(file, provenienza = 'galleria', voci = []) {
   if (file.length === 0) return;
+  premuteAMemoriaPiena = [];
   const avviso = radice.querySelector('#avviso-foto');
   avviso.innerHTML = `<p class="avviso avviso-info">Preparazione di ${file.length} file&hellip;</p>`;
   const errori = [];
@@ -807,19 +811,27 @@ async function invia() {
   if (!impostazioniApp.firma) { vistaSenzaFirma(radice, 'foto'); return; }
   const nota =radice.querySelector('#nota').value.trim();
   const daConfermare = (await coda.elenca()).filter(r => r.stato === 'bozza').map(r => r.id);
-  const quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
-    piano: livelliCorrenti.piano,
-    unita: livelliCorrenti.unita,
-    prospetto: livelliCorrenti.prospetto,
-    scala: livelliCorrenti.scala,
-    faseLotto: faseLottoCorrente.faseLotto,
-  });
+  let quante = 0;
+  try {
+    quante = await coda.confermaBozze(commessa, impostazioniApp.firma, nota, fase, {
+      piano: livelliCorrenti.piano,
+      unita: livelliCorrenti.unita,
+      prospetto: livelliCorrenti.prospetto,
+      scala: livelliCorrenti.scala,
+      faseLotto: faseLottoCorrente.faseLotto,
+    });
+  } catch (errore) {
+    // Memoria piena: non ne è passata nemmeno una. Restano pronte, e si dice.
+    if (!memoriaPiena(errore)) throw errore;
+  }
   if (quante > 0) {
     // C17: la conferma quando il server ha preso tutte le foto.
     // A memoria quasi piena possono passare solo le prime `quante`.
     aspettaConfermaInvio({ ids: daConfermare.slice(0, quante), frase: fraseFotoInviate(quante), paginaDove: '#/foto' });
     coda.incrementaScattate(quante);
   }
+  // Le foto rimaste pronte per la memoria piena: la frase la mette `ridisegna`.
+  premuteAMemoriaPiena = quante < daConfermare.length ? daConfermare : [];
   // Se qualcuna è rimasta pronta le scelte restano: servono per mandarla.
   if (quante > 0 && quante >= daConfermare.length) {
     // Cantiere, fase e livelli valgono per QUESTO invio — anche se porta più
@@ -832,12 +844,16 @@ async function invia() {
     radice.querySelector('#nota').value = '';
   }
   await ridisegna();
+  // Il pulsante sta in fondo allo schermo, l'avviso in cima alla scheda.
+  const avvisoMemoria = premuteAMemoriaPiena.length > 0 && radice.querySelector('#memoria-invio');
+  if (avvisoMemoria) avvisoMemoria.scrollIntoView({ block: 'center', behavior: 'smooth' });
   invio.avvia();
 }
 
 async function eliminaBozza(id) {
   if (!window.confirm('Eliminare questa foto?')) return;
   await coda.elimina(id);
+  premuteAMemoriaPiena = premuteAMemoriaPiena.filter(altra => altra !== id);
   // Tolta l'ultima foto in bozza, cantiere, fase, posto e nota si svuotano (n. 40).
   if (!(await coda.elenca()).some(r => r.stato === 'bozza')) {
     scelteInBozza = null;
@@ -1010,6 +1026,7 @@ async function ridisegna() {
   // perché durante il caricamento di un video i ridisegni sono continui.
   if (radice !== vista || !vista.querySelector('#foto-contatori')) return;
   controllaConfermaInvio('#/foto', record);
+  mostraMemoriaInvio(radice.querySelector('#avviso-foto'), fraseMemoriaDi(record, premuteAMemoriaPiena, invio.fermoPerMemoria()));
   const bozze = record.filter(r => r.stato === 'bozza');
   const inAttesa = record.filter(r => r.stato === 'in_coda' || r.stato === 'invio');
   const inErrore = record.filter(r => r.stato === 'errore');
@@ -1284,6 +1301,7 @@ async function ridisegna() {
           <div class="foto-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
+              <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'
                 ? `<span class="foto-tag">Video${r.durata ? ` ${durataLeggibile(r.durata)}` : ''}</span> ` : ''}${
@@ -1296,11 +1314,7 @@ async function ridisegna() {
             ${ripreso}
             ${avanzamento}
             ${messaggioErrore}
-          </div>
-          <div class="foto-azioni">
-            <span class="badge ${stato.classe}">${stato.testo}</span>
-            ${riprova}
-            ${rimanda}
+            ${riprova || rimanda ? `<div class="foto-azioni">${riprova}${rimanda}</div>` : ''}
           </div>
         </li>
       `;

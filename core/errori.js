@@ -16,6 +16,9 @@
 //    legge vale come nessun messaggio.
 
 import { SOGLIA_RITARDO_MS } from './coda-invio.js';
+import { memoriaPiena } from './memoria-persistente.js';
+
+export { memoriaPiena };
 
 // L'avviso in cima ai due moduli (dalla 0.41.0), quando un elemento della coda
 // non è arrivato 10 minuti dopo esserci entrato. Sta qui perché è un messaggio
@@ -103,15 +106,48 @@ export function messaggioSalvataggio(errore, cosa = 'la foto', quante = 1) {
   return testo;
 }
 
-// La memoria piena si presenta con nomi diversi a seconda del browser e del
-// punto in cui capita: si riconoscono tutti, non solo quello di Chrome.
-export function memoriaPiena(errore) {
-  if (!errore) return false;
-  const nome = errore.name || '';
-  if (nome === 'QuotaExceededError' || nome === 'NS_ERROR_DOM_QUOTA_REACHED') return true;
-  // Firefox usa il codice 22 senza il nome moderno.
-  if (errore.code === 22 || errore.code === 1014) return true;
-  return /quota|storage is full|spazio/i.test(String(errore.message || ''));
+// A memoria piena Invia può non mandare niente, o mandarne una parte: le foto
+// sono salve, ma passare in coda le riscrive e vuole posto (parole del Designer,
+// 29/12/2026). `partite` e `ferme` sono foto anche in Bolle. Con niente di fermo
+// non c'è frase. Il singolare «la foto è salva ma non parte» è ricavato dalle sue.
+const LIBERA_SPAZIO = 'Libera spazio (foto e video della galleria) e riprova.';
+export function fraseMemoriaInvio(partite, ferme) {
+  if (ferme === 0) return '';
+  if (partite === 0) {
+    return `Memoria del telefono piena: ${ferme === 1 ? 'la foto è salva ma non parte' : 'le foto sono salve ma non partono'}. ${LIBERA_SPAZIO}`;
+  }
+  return `Memoria del telefono piena: ${partite === 1 ? '1 foto è partita' : `${partite} foto sono partite`}, `
+    + `${ferme === 1 ? '1 è salva ma non parte' : `${ferme} sono salve ma non partono`}. ${LIBERA_SPAZIO}`;
+}
+export function fraseMemoriaSegnalazioni(ferme) {
+  if (ferme === 0) return '';
+  return `Memoria del telefono piena: ${ferme === 1 ? 'la segnalazione è salva ma non parte' : 'le segnalazioni sono salve ma non partono'}. ${LIBERA_SPAZIO}`;
+}
+
+// L'avviso di Foto e Bolle, uno per tutti e due. `premute` sono gli id delle foto
+// che c'erano quando si è premuto Invia ed è mancata la memoria (vuoto se non è
+// successo); `motoreFermo` dice che anche la coda si è fermata per la memoria.
+// Ferma è una foto rimasta pronta, o una in coda che il motore non riesce a
+// muovere; partita, fra le premute, una che il motore ha preso o può prendere.
+export function fraseMemoriaDi(record, premute, motoreFermo) {
+  const inCoda = r => r.stato === 'in_coda' || r.stato === 'invio';
+  const ferme = record.filter(r => (r.stato === 'bozza' && premute.includes(r.id)) || (motoreFermo && inCoda(r)));
+  const altrove = new Set([...ferme, ...record.filter(r => r.stato === 'errore' || (r.stato === 'in_coda' && navigator.onLine === false))].map(r => r.id));
+  return fraseMemoriaInvio(premute.filter(id => !altrove.has(id)).length, ferme.length);
+}
+
+// La mette nel riquadro di avviso del modulo, in testa, o la toglie.
+export function mostraMemoriaInvio(riquadro, frase) {
+  const prima = riquadro.querySelector('#memoria-invio');
+  if (prima && prima.textContent === frase) return;
+  if (prima) prima.remove();
+  if (!frase) return;
+  const avviso = document.createElement('p');
+  avviso.id = 'memoria-invio';
+  avviso.className = 'avviso avviso-errore';
+  avviso.setAttribute('role', 'status');
+  avviso.textContent = frase;
+  riquadro.prepend(avviso);
 }
 
 // Le foto HEIC in Bolle e Segnalazioni (dalla 0.45.0): una frase per ogni caso

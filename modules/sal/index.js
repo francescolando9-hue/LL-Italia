@@ -38,7 +38,7 @@ import {
 } from './registri.js';
 import { vistaDaFare } from './dafare.js';
 import { paginaSal } from './pagina.js';
-import { motivoSospeso, percorso } from './passi.js';
+import { motivoSospeso, percorso, numeroUnito } from './passi.js';
 import {
   PAROLE_STATO, NOMI_STATO, statoApp, statoInParole, perTe, STATI_LAVORABILI,
 } from './stati.js';
@@ -348,7 +348,7 @@ function tabellaElenco(righe, sv) {
 function listaElenco(righe) {
   return `<div class="sal-righe" id="sal-lista">${righe.map(c => `<a class="sal-voce" href="${hrefScheda(c.chiave)}" data-chiave="${e(c.chiave)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(c))}</span>
-      <span class="sal-sec">${e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', periodo(c)].filter(Boolean).join(' · '))}</span>
+      <span class="sal-sec">${numeroUnito(e([cantiere(c.commessa), ok(c.numero) ? `SAL n. ${c.numero}` : '', periodo(c)].filter(Boolean).join(' · ')))}</span>
       ${pillolaStato(c)}${motivoBreve(c)}
       <span class="sal-sec">${pallini(c)} · dichiarato ${e(euro(c.totaleDichiarato))}</span></span>
     <span class="sal-va" aria-hidden="true">›</span></a>`).join('')}</div>`;

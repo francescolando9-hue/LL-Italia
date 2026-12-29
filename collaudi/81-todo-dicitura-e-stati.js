@@ -101,7 +101,7 @@ module.exports = {
     const momenti = await p.evaluate(async indirizzo => {
       const m = await import(`${indirizzo}/modules/segnalazioni/todo.js`);
       const el = (stato, extra = {}) => ({ id: stato, idSegnalazione: 's', azione: 'todo', destinatario: 'Domenico Caminiti', assegnatario: 'domenico.caminiti@llitalia.com', commessa: 'MAR', stato, ...extra });
-      const rifiuti = { todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.' };
+      const rifiuti = { todo_non_previsto: 'To do non creato: il cantiere non ha ancora un cronoprogramma: avvisa Francesco.' };
       const dire = (locali, letti) => m.todoDelTelefono(locali, letti, e => rifiuti[e] || '').map(x => `${x.momento}|${x.frase}`);
       return {
         coda: dire([el('in_coda')], []),
@@ -118,7 +118,7 @@ module.exports = {
     registro.controlla('inviato e non ancora letto dalla lista: «Inviato»', /^inviato\|Inviato:/.test(momenti.inviatoLetto[0]), momenti.inviatoLetto[0]);
     registro.controlla('inviato senza poter leggere la lista: lo dice', /^inviato_senza_lettura\|Inviato\. Per vedere/.test(momenti.inviatoSenzaLettura[0]), momenti.inviatoSenzaLettura[0]);
     registro.controlla('già letto dalla lista: la riga del telefono sparisce (resta quella del server)', momenti.giaLetto.length === 0, JSON.stringify(momenti.giaLetto));
-    registro.controlla('rifiutato: «non creato» col motivo e cosa fare', /^non_creato\|To do non creato: .* Avvisa Francesco/.test(momenti.rifiutato[0]), momenti.rifiutato[0]);
+    registro.controlla('rifiutato: «non creato» col motivo e cosa fare', /^non_creato\|To do non creato: .*: avvisa Francesco/.test(momenti.rifiutato[0]), momenti.rifiutato[0]);
     registro.controlla('in errore: «Non ancora inviato: riprova da sola» col motivo dell\'ultimo tentativo', /^riprova\|Rete assente/.test(momenti.errore[0]) && /^riprova\|Non ancora inviato/.test(momenti.errore[1]) && momenti.errore[2] === 'in attesa del passo → in_coda', momenti.errore.join(' // '));
 
     // --- 2. Il modulo di apertura ----------------------------------------------------

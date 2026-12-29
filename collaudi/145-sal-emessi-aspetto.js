@@ -17,6 +17,8 @@
 //   6  (aggiunto il 29/12/2026) due serie con lo stesso nome e genere diverso, Lavori n. 3 e Noleggio n. 1, stesso
 //      fornitore e stesso cantiere: due righe, ognuna col suo numero, il suo genere e i suoi importi; i totali le sommano.
 //      Atteso verde senza toccare il codice: una riga per SAL, per chiave.
+//   7  (Designer, 29/12/2026 09:23; rosso su 2c22b8a) quando i SAL sommati sono meno dei mostrati «11 di 12 SAL», se no
+//      «12 SAL»; fra le linguette e i totali 24 px; a 1366 si va a capo prima di «alle», mai fra «alle» e l'ora.
 // Con SCHERMATE=<cartella> salva le tavole (FASE=Prima sul codice di prima: solo 1536 chiaro; poi Dopo: 1536 chiaro e
 // scuro, 1920 e 1366 chiaro). Con MISURE=<file> scrive le misure delle altre viste, da confrontare fra due copie.
 const path = require('path');
@@ -110,7 +112,7 @@ function sottoLeLinguette() {
 // Le parole ammesse sotto le linguette (regola 7).
 function ammessa(t, dati) {
   if (/^(Fornitore|Cantiere|SAL|Data|Importo|Credito|Ritenuta|Invio|Tutti)$/.test(t)) return true;
-  if (/^(Da inviare|Emessi)( · \d+)?$/.test(t) || /^· \d+$/.test(t) || /^\d+ SAL$/.test(t)) return true;
+  if (/^(Da inviare|Emessi)( · \d+)?$/.test(t) || /^· \d+$/.test(t) || /^(\d+ di )?\d+ SAL$/.test(t)) return true;
   if (/^-?[\d.]+,\d\d\s€$/.test(t) || t === '—' || /^[▲×◷⌄]$/.test(t)) return true;
   if (/^(\d\d\/\d\d\/\d{4}|…)( – (\d\d\/\d\d\/\d{4}|…))?$/.test(t)) return true;
   if (/^(Da inviare|Manca l'indirizzo|Manca il PDF|Non inviato|Inviato il \d\d\/\d\d\/\d{4} alle \d\d:\d\d|Inviato, data non registrata|Parte .+)$/.test(t)) return true;
@@ -200,7 +202,7 @@ module.exports = {
       const t = await totali(p);
       const attesi = ['Importo', 'Credito', 'Ritenuta'].map((nome, i) => {
         const v = n.map(r => centesimi(r[i])).filter(x => x !== null);
-        return { nome, c: v.length ? v.reduce((a, b) => a + b, 0) : null, q: `${v.length} SAL` };
+        return { nome, c: v.length ? v.reduce((a, b) => a + b, 0) : null, q: v.length < n.length ? `${v.length} di ${n.length} SAL` : `${v.length} SAL` };
       });
       registro.controlla(`${titolo}: i tre totali sono la somma delle ${n.length} righe mostrate, con «N SAL»`,
         n.length > 0 && t.length === 3 && attesi.every((a, i) => t[i] && t[i].nome === a.nome && centesimi(t[i].cifra) === a.c && t[i].quanti === a.q),
@@ -257,6 +259,19 @@ module.exports = {
       registro.controlla('4. nessun pulsante pieno', m.pieni.length === 0, m.pieni.join(','));
       registro.controlla('5. sette colonne, nessuno scorrimento di lato', m.colonne === 7 && m.lati.every(x => x <= 0), `colonne ${m.colonne}, eccedenze ${m.lati.join(',')}`);
       registro.controlla('6. cifre tabulari su tutti gli importi', m.importi >= 36 && m.numeri === 0, `${m.numeri} senza, su ${m.importi} importi`);
+      const spazi = await f.evaluate(() => {
+        const linguette = document.querySelector('.sal-sotto-schede').getBoundingClientRect();
+        const riga = (nodo, i) => { const r = document.createRange(); r.setStart(nodo, i); r.setEnd(nodo, i + 1); return Math.round(r.getBoundingClientRect().top); };
+        const inviati = [...document.querySelectorAll('#sal-tabella-emessi .sal-invio-breve')].filter(x => /^Inviato il/.test(x.textContent.trim())).map(x => {
+          const t = [...x.childNodes].find(n => n.nodeType === 3 && /alle/.test(n.data));
+          const i = t.data.indexOf('alle');
+          return { data: riga(t, i - 2), alle: riga(t, i), ora: riga(t, t.data.length - 1), prima: riga(t, 0) };
+        });
+        return { fra: Math.round(document.querySelector('#sal-totali-emessi').getBoundingClientRect().top - linguette.bottom), inviati };
+      });
+      registro.controlla('8. fra le linguette e i totali 24 px', spazi.fra === 24, `${spazi.fra}`);
+      registro.controlla('9. «alle» e l\'ora stanno insieme, e la data intera sulla riga prima o sulla stessa',
+        spazi.inviati.length >= 8 && spazi.inviati.every(x => x.alle === x.ora && x.prima === x.data) && (w !== 1366 || spazi.inviati.some(x => x.alle > x.data)), JSON.stringify(spazi.inviati.slice(0, 4)));
       const estranee = m.testi.map(x => x.t).filter(t => !ammessa(t, valori));
       registro.controlla('7. nessuna scritta nuova oltre ai tre nomi dei totali e a «N SAL»', estranee.length === 0 && m.testi.some(x => /^\d+ SAL$/.test(x.t)), estranee.slice(0, 8).join(' | '));
     }
@@ -270,8 +285,8 @@ module.exports = {
       && (await righe(f)).some(r => r[0].startsWith(LUNGO)) && (await f.$$(`${RIGHE} [data-invio="mai"]`)).length >= 1 && (await f.$$(`${RIGHE} [data-invio="errore"]`)).length === 1, `${tutte.length} righe`);
     await tornano(f, 'tutti');
     const t0 = await totali(f);
-    registro.controlla('un SAL senza credito né ritenuta: «—» nella sua riga, e quei due totali contano un SAL in meno',
-      t0.length === 3 && t0[0].quanti === `${tutte.length} SAL` && t0[1].quanti === `${tutte.length - 1} SAL` && t0[2].quanti === `${tutte.length - 1} SAL` && tutte.some(r => r[1] === '—' && r[2] === '—'), JSON.stringify(t0));
+    registro.controlla('un SAL senza credito né ritenuta: «—» nella sua riga, e quei due totali dicono «N di M SAL»',
+      t0.length === 3 && t0[0].quanti === `${tutte.length} SAL` && t0[1].quanti === `${tutte.length - 1} di ${tutte.length} SAL` && t0[2].quanti === `${tutte.length - 1} di ${tutte.length} SAL` && tutte.some(r => r[1] === '—' && r[2] === '—'), JSON.stringify(t0));
     await f.selectOption('#sal-filtro-fornitore', 'Fornitore Prova Alfa');
     await f.waitForTimeout(200);
     await tornano(f, 'filtro sul fornitore');
@@ -290,7 +305,7 @@ module.exports = {
     await f.selectOption('#sal-filtro-fornitore', 'Fornitore Prova Zeta');
     await f.waitForTimeout(200);
     const tz = await totali(f);
-    registro.controlla('se a nessuna riga mostrata c\'è l\'importo, il totale è «—» e «0 SAL», non zero', tz.length === 3 && tz[1].cifra === '—' && tz[1].quanti === '0 SAL' && tz[0].quanti === '1 SAL', JSON.stringify(tz));
+    registro.controlla('se a nessuna riga mostrata c\'è l\'importo, il totale è «—» e «0 di 1 SAL», non zero', tz.length === 3 && tz[1].cifra === '—' && tz[1].quanti === '0 di 1 SAL' && tz[0].quanti === '1 SAL', JSON.stringify(tz));
     await f.selectOption('#sal-filtro-cantiere', 'MNG');
     await f.waitForTimeout(200);
     registro.controlla('nessuna riga: nessun totale', (await f.$$(RIGHE)).length === 0 && (await f.$$('#sal-totali-emessi')).length === 0 && (await f.$$('#sal-vuoto')).length === 1);

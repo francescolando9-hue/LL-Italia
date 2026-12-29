@@ -538,7 +538,7 @@ module.exports = {
       div.innerHTML = m.righeRifiutati([passo, todo]).join('');
       return [...div.querySelectorAll('li')].map(li => li.innerText.replace(/\s+/g, ' ').trim());
     });
-    registro.controlla('to do rifiutato col passo arrivato: la riga del passo, «Passata a Operaio Due. To do non creato: …»', arrivato.length === 1 && arrivato[0].includes('Passata a Operaio Due. To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.'), JSON.stringify(arrivato));
+    registro.controlla('to do rifiutato col passo arrivato: la riga del passo, «Passata a Operaio Due. To do non creato: …»', arrivato.length === 1 && arrivato[0].includes('Passata a Operaio Due. To do non creato: il cantiere non ha ancora un cronoprogramma: avvisa Francesco.'), JSON.stringify(arrivato));
 
     // --- 8 Console -----------------------------------------------------------------------
     registro.dice('schermate', fs.readdirSync(CARTELLA).join(', '));

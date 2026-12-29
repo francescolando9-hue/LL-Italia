@@ -17,7 +17,7 @@
 //      MAR…» nella barra della scheda), «Storia · N passaggi» (mai «passi»).
 //   5  Righe rifiutate (righeRifiutati): per Mario il to do rifiutato ha la sua riga; per l'esterno no, e
 //      il passaggio rifiutato resta; il bottone dice «Ho visto»; il titolo da PC dice «Non inviati · N»;
-//      la frase del to do senza cronoprogramma dice «cronoprogramma» e «Avvisa Francesco Lando, ufficio.».
+//      la frase del to do senza cronoprogramma dice «cronoprogramma» e «avvisa Francesco.».
 //   6  Visore (apriVisore con tre foto di prova): al telefono tre pallini da 8 px, 8 px fra loro, il primo
 //      bianco pieno e gli altri al 40 %; nella barra «Passaggio 1 · Elena Conti · 14/12», «1 di 3» e ✕;
 //      il visore copre tutto lo schermo (0,0 → 390×844); passando alla seconda foto il pallino attivo è il
@@ -204,8 +204,8 @@ module.exports = {
       rM.n >= 1 && /Ho visto/.test(rM.html) && !/Togli la riga/.test(rM.html) && /Con il passaggio non parte il to do/.test(rM.html), rM.html.slice(0, 240));
     registro.controlla('5: per l\'esterno il passaggio resta e la frase non parla di to do',
       rE.n >= 1 && /Ho visto/.test(rE.html) && !/to do/i.test(rE.html.replace(/data-togli="[^"]*"/g, '')), rE.html.slice(0, 240));
-    registro.controlla('5: la frase «cronoprogramma» e «Avvisa Francesco Lando, ufficio.»',
-      rM.frase === 'To do non creato: il cantiere non ha ancora un cronoprogramma. Avvisa Francesco Lando, ufficio.', rM.frase);
+    registro.controlla('5: la frase «cronoprogramma» e «avvisa Francesco.»',
+      rM.frase === 'To do non creato: il cantiere non ha ancora un cronoprogramma: avvisa Francesco.', rM.frase);
 
     // --- 6 Visore --------------------------------------------------------------------
     const pezzo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

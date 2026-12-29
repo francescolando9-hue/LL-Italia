@@ -30,7 +30,7 @@ import {
   bloccoInvio, comandoRiga, daInviare, statoInvio, TESTI_INVIO,
 } from './invio.js';
 import { importoRiga } from './importi.js';
-import { percorso } from './passi.js';
+import { percorso, numeroUnito } from './passi.js';
 
 const ROTTA = '#/sal';
 const e = scappaHtml;
@@ -368,7 +368,7 @@ function voceDaConteggio(r, pc) {
   const dove = [cantiere(r.commessa), ok(r.numero) ? `SAL n. ${r.numero}` : '', `riga ${r.n}`].filter(Boolean).join(' · ');
   return `<a class="sal-voce sal-voce-sospesa" href="${hrefScheda(r.chiaveConteggio)}&riga=${encodeURIComponent(r.n)}" data-fonte="conteggio" data-riga-conteggio="${e(r.chiave)}">
     <span class="sal-corpo-voce">
-      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${e(dove)}</span>
+      <span class="sal-riga-sospesa-testa"><span class="sal-tit">${numeroUnito(e(dove))}</span>
         <span class="sal-pillola sal-c-neutro" data-fonte-pillola>${e(TESTI.fonteConteggio)}</span>
         <span class="sal-pillola sal-c-${colore}">${e(TESTI.esitoRiga[r.esito] || r.esito)}</span></span>
       ${r.voce ? `<span class="sal-motivo-breve">${e(primaRiga(r.voce))}</span>` : ''}
@@ -504,13 +504,14 @@ function gruppiEmessi(sal, dati, pc) {
 }
 
 // I tre totali in testa, da PC: le tre colonne sommate, in centesimi, sui SAL mostrati. Un importo che manca non diventa
-// zero: «N SAL» conta i soli SAL che quell'importo ce l'hanno, e se non ce l'ha nessuno il totale è «—».
+// zero: si contano i soli SAL che quell'importo ce l'hanno, e se sono meno dei mostrati si dice «11 di 12 SAL» (Designer,
+// 29/12/2026). Se non ce l'ha nessuno il totale è «—».
 const TOTALI_EMESSI = [['importo', 'Importo'], ['credito', 'Credito'], ['ritenuta', 'Ritenuta']];
 function totaliEmessi(sal) {
   return `<div class="sal-emessi-totali" id="sal-totali-emessi">${TOTALI_EMESSI.map(([campo, nome]) => {
     const valori = sal.map(x => x[campo]).filter(ok);
     const somma = valori.length ? valori.reduce((s, n) => s + Math.round(n * 100), 0) / 100 : null;
-    return `<div class="sal-emessi-totale" data-totale="${campo}"><span class="sal-emessi-cifra">${e(euro(somma))}</span><span class="sal-emessi-nome">${e(nome)}</span><span class="sal-emessi-quanti">${valori.length} SAL</span></div>`;
+    return `<div class="sal-emessi-totale" data-totale="${campo}"><span class="sal-emessi-cifra">${e(euro(somma))}</span><span class="sal-emessi-nome">${e(nome)}</span><span class="sal-emessi-quanti">${valori.length < sal.length ? `${valori.length} di ${sal.length}` : valori.length} SAL</span></div>`;
   }).join('')}</div>`;
 }
 // Il numero in app-testo-2, come nella Home per aree (Designer, 10/12 19:15).
@@ -534,7 +535,7 @@ function tabellaEmessi(gruppi, invio = false) {
 function listaEmessi(gruppi, invio = false) {
   return `<div class="sal-righe" id="sal-lista-emessi">${gruppi.map(([g, sal]) => `${g ? `<h2 class="sal-gruppo-titolo sal-parte-emessi" id="${g.id}">${titoloParte(g, sal.length)}</h2>` : ''}${sal.map(x => `${invio ? '<div class="sal-emesso-riga">' : ''}<a class="sal-voce" href="${hrefEmesso(x.id)}" data-id="${e(x.id)}">
     <span class="sal-corpo-voce"><span class="sal-tit">${e(fornitore(x))}</span>
-      <span class="sal-sec">${e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · '))}</span>
+      <span class="sal-sec">${numeroUnito(e([cantiere(x.commessa), etichettaSal(x), x.genere, dataIt(x.data)].filter(Boolean).join(' · ')))}</span>
       <span class="sal-sec">importo ${e(euro(x.importo))}</span></span>
     <span class="sal-va" aria-hidden="true">›</span></a>${invio ? `<div class="sal-voce-invio">${comandoRiga(x, hrefEmesso(x.id), { senzaPulsante: true })}</div></div>` : ''}`).join('')}`).join('')}</div>`;
 }
@@ -557,7 +558,7 @@ export function vistaEmesso(el, ancora, parametri) {
     corpo.innerHTML = `<div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}"><div class="sal-pagina-sinistra">
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(x))}</h2>
-        <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${e(meta)}</p>
+        <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${numeroUnito(e(meta))}</p>
         <div class="sal-numeri">
           <div class="sal-numero"><span class="sal-sec">Importo del SAL</span><b id="sal-importo-emesso">${e(euro(x.importo))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Credito</span><b>${e(euro(x.credito))}</b></div>
@@ -604,7 +605,7 @@ export function bloccoCollegati(dati, { conEmessi = true } = {}) {
   const emessi = conEmessi && Array.isArray(dati.emessi) ? dati.emessi : [];
   const s = dati.sospese;
   const voci = [
-    ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${e(etichettaSal(x))}</span>
+    ...emessi.map(x => `<a class="sal-voce" href="${hrefEmesso(x.id)}" data-emesso="${e(x.id)}"><span class="sal-corpo-voce"><span class="sal-tit">Emesso: ${numeroUnito(e(etichettaSal(x)))}</span>
       <span class="sal-sec">${e([x.genere, x.data ? `del ${dataIt(x.data)}` : '', ok(x.importo) ? euro(x.importo) : ''].filter(Boolean).join(' · '))}</span></span><span class="sal-va" aria-hidden="true">›</span></a>`),
     ...(s && s.totale ? [`<a class="sal-voce" href="${hrefSospeseDi(dati.conteggio.chiave)}" data-sospese-conteggio><span class="sal-corpo-voce"><span class="sal-tit">Righe nel registro: ${plurale(s.aperte, 'aperta', 'aperte')}</span>
       <span class="sal-sec">${s.totale} in tutto, con le chiuse</span></span><span class="sal-va" aria-hidden="true">›</span></a>`] : []),

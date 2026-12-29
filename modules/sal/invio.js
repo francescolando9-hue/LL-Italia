@@ -30,7 +30,7 @@ import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
 import {
-  quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI,
+  quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
 import { conNumeroDiverso, contaVoci, leggiDaGuardare, NOTA_CORREZIONI } from './motivobozza.js';
 
@@ -112,9 +112,9 @@ function htmlDaGuardare(voci, aperte) {
   const una = totale === 1;
   const nascoste = aperte ? 0 : Math.max(0, voci.length - VOCI_A_VISTA);
   const corpo = una
-    ? `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)}:</b> <span class="sal-dg-voce">${e(voci[0])}</span></p>`
+    ? `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)}:</b> <span class="sal-dg-voce">${numeroUnito(e(voci[0]))}</span></p>`
     : `<p class="sal-dg-testo"><b>${e(TESTI_INVIO.daGuardare)} · ${totale}</b></p>
-      <ul class="sal-dg-voci" tabindex="-1">${voci.map((v, i) => `<li class="sal-dg-voce"${nascoste && i >= VOCI_A_VISTA ? ' hidden' : ''}>${e(conMaiuscola(v))}</li>`).join('')}</ul>
+      <ul class="sal-dg-voci" tabindex="-1">${voci.map((v, i) => `<li class="sal-dg-voce"${nascoste && i >= VOCI_A_VISTA ? ' hidden' : ''}>${numeroUnito(e(conMaiuscola(v)))}</li>`).join('')}</ul>
       ${nascoste ? `<button type="button" class="sal-dg-altre" id="sal-dg-altre">${e(TESTI_INVIO.altre(totale - VOCI_A_VISTA))}</button>` : ''}`;
   return `<div class="avviso avviso-attenzione sal-avviso sal-avviso-invio sal-da-guardare" role="status" id="sal-da-guardare">${segno}<div class="sal-dg-corpo">${corpo}</div></div>`;
 }
@@ -187,7 +187,9 @@ export function comandoRiga(x, href, { senzaPulsante = false, senzaSpunta = fals
   const parola = senzaPulsante ? '' : s.caso === 'errore' && !s.aMano ? TESTI_INVIO.riprova : s.caso === 'mai' ? TESTI_INVIO.invia : '';
   const base = senzaPulsante && s.caso === 'mai' ? { segno: '▲', tono: 'attesa' } : BREVE[s.caso];
   const b = senzaSpunta && s.caso === 'inviato' ? { ...base, segno: '' } : base;
-  const frase = senzaPulsante && s.caso === 'mai' ? TESTI_INVIO.daInviareStorico : fraseBreve(x);
+  const intera = senzaPulsante && s.caso === 'mai' ? TESTI_INVIO.daInviareStorico : fraseBreve(x);
+  // In «Emessi» da PC si va a capo prima di «alle», mai fra «alle» e l'ora (Designer, 29/12/2026).
+  const frase = senzaSpunta ? intera.replace(/ alle (?=\d)/, ' alle\u00a0') : intera;
   return `<span class="sal-invio-riga" data-invio="${e(s.caso)}"><span class="sal-invio-breve sal-invio-${b.tono}">${b.segno ? `<span class="sal-invio-segno" aria-hidden="true">${b.segno}</span>` : ''}${e(frase)}</span>${parola
     ? `<a class="btn btn-secondario btn-piccolo sal-manda-riga" href="${href}&manda=1">${e(parola)}</a>` : ''}</span>`;
 }
@@ -250,7 +252,7 @@ export function bloccoInvio(sezione, x, {
     const i = indirizzi(x.invio.a);
     return `<dl class="sal-ant-testa sal-invio-riassunto" id="sal-invio-riassunto">
       <dt>${e(TESTI_INVIO.a)}</dt><dd id="sal-invio-a">${e(i.a.join(', ') || x.invio.a)}${i.cc.length ? `<span class="sal-sec"> · Cc ${e(i.cc.join(', '))}</span>` : ''}</dd>
-      <dt>${e(TESTI_INVIO.allegato)}</dt><dd id="sal-invio-allegato">${e(TESTI_INVIO.allegatoPdf(x))}</dd>
+      <dt>${e(TESTI_INVIO.allegato)}</dt><dd id="sal-invio-allegato">${numeroUnito(e(TESTI_INVIO.allegatoPdf(x)))}</dd>
       <dt>${e(TESTI_INVIO.quando)}</dt><dd id="sal-invio-quando">${e(quandoParte())}</dd></dl>
       <div class="sal-comandi"><button type="button" class="btn btn-successo" id="sal-manda-subito">${e(s.caso === 'errore' ? TESTI_INVIO.riprova : TESTI_INVIO.invia)}</button>
         <button type="button" class="btn btn-secondario" id="sal-manda">${e(TESTI_INVIO.vediMail)}</button></div>`;
@@ -417,8 +419,8 @@ function htmlAnteprima(x, diNuovo, nota, fase) {
       <dt>Da</dt><dd id="sal-ant-da">${e(TESTI_INVIO.da)}</dd>
       <dt>A</dt><dd id="sal-ant-a">${e(i.a.join(', ') || x.invio.a)}</dd>
       ${i.cc.length ? `<dt>Cc</dt><dd id="sal-ant-cc">${e(i.cc.join(', '))}</dd>` : ''}
-      <dt>Oggetto</dt><dd id="sal-ant-oggetto">${e(m.oggetto)}</dd>
-      <dt>Allegato</dt><dd id="sal-ant-allegato">PDF del SAL n. ${e(Number.isFinite(x.numero) ? x.numero : '')}${x.commessa ? ` di ${e(x.commessa)}` : ''}</dd>
+      <dt>Oggetto</dt><dd id="sal-ant-oggetto">${numeroUnito(e(m.oggetto))}</dd>
+      <dt>Allegato</dt><dd id="sal-ant-allegato">${numeroUnito(e(TESTI_INVIO.allegatoPdf(x)))}</dd>
     </dl>
     <pre class="sal-ant-testo" id="sal-ant-testo">${e(m.testo)}</pre>
     <label class="sal-sec" for="sal-invio-nota">${e(TESTI_INVIO.nota)}</label>
