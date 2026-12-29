@@ -210,7 +210,7 @@ module.exports = {
       bolla: (d.querySelector('.mg-pf-bolla') || {}).textContent || '',
     }));
     registro.controlla('senza fornitore: «Sabbia lavata» 3 m³ e la bolla n. 999 senza collegamento',
-      /^Sabbia lavata 3 m³ 08\/12\/2026$/.test(senza.materiale || '') && senza.collegate === 0 && /Bolla n\. 999/.test(senza.bolla), JSON.stringify(senza));
+      /^Sabbia lavata 3 m³ 08\/12\/2026$/.test(senza.materiale || '') && senza.collegate === 0 && /Bolla n\.\u00a0999/.test(senza.bolla), JSON.stringify(senza));
 
     // --- 5 Cerca e settimana ---------------------------------------------------------------------
     registro.titolo('5 Cerca nel fornitore e nel materiale; la settimana filtra gli ordini');

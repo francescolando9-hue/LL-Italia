@@ -25,7 +25,7 @@ export function daListaADatabase(carichi, { primaDelDatabase = true } = {}) {
     if (nome !== null && !fornitori.has(nome)) fornitori.set(nome, `CHIAVE-${fornitori.size + 1}`);
     return {
       Id: r.ID, Articolo: r.Title, NumeroBolla: r.NumeroBolla, DataConsegna: giornoRoma(r.DataConsegna), Quantita: r.Quantita, UnitaMisura: r.UnitaMisura,
-      Natura: 'Materiale', Commessa: r.Commessa, Fase: r.Fase ? r.Fase.Title : null, Fornitore: nome === null ? 'CHIAVE-SENZA-RIGA' : fornitori.get(nome),
+      Natura: r.Natura === undefined ? 'Materiale' : r.Natura, Commessa: r.Commessa, Fase: r.Fase ? r.Fase.Title : null, Fornitore: nome === null ? 'CHIAVE-SENZA-RIGA' : fornitori.get(nome),
       IdOrdine: r.IdOrdine ?? null, IdClient: r.IdClient ?? null, StatoAttribuzione: r.StatoAttribuzione, PrimaDelDatabase: primaDelDatabase,
     };
   });

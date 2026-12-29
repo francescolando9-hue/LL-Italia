@@ -32,6 +32,55 @@ const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
 
+// --- Cosa si vede fra i materiali arrivati, e la bolla di una riga --------------------
+// Francesco, 29/12/2026: trasporti e lavorazioni «io lì non le voglio vedere». Si guarda la
+// `Natura` del carico, mai il testo dell'articolo. Senza `Natura` (la lista, le funzioni di
+// prima) o con un valore che non si conosce la riga si vede. Nella bolla le righe si vedono
+// tutte: questo filtro lì non passa.
+export const PRESTAZIONE = 'Prestazione';
+export const eMateriale = c => c.natura !== PRESTAZIONE;
+
+// La chiave di un carico che non ha mai avuto una foto (la scrive il Magazzino).
+export const senzaFoto = c => String(c.idClient || '').startsWith('SenzaFoto-');
+const perChiave = bolle => new Map(bolle.filter(b => b.idClient).map(b => [b.idClient, b]));
+
+// Le foto della bolla di un carico. Una bolla può stare su più foto: le sue righe hanno chiavi
+// diverse, stesso fornitore, numero e giorno. Si parte sempre dalla chiave della riga e si
+// aggiungono le sorelle; per numero da solo non si cerca mai (due fornitori possono averlo
+// uguale). `carichi` sono tutti, prestazioni comprese: una foto può avere solo quelle.
+// Restituisce carico → { foto: [bolla…, dalla prima scattata], mancanti: chiavi non lette }.
+export function fotoDelleBolle({ carichi = [], bolle = [] }) {
+  const lette = perChiave(bolle);
+  const gruppoDi = c => (chiaveTesto(c.fornitore) && c.bolla && c.arrivato
+    ? JSON.stringify([chiaveTesto(c.fornitore), chiaveTesto(c.bolla), c.arrivato]) : '');
+  const gruppi = new Map();
+  for (const c of carichi) {
+    const g = gruppoDi(c);
+    if (!g || !c.idClient || senzaFoto(c)) continue;
+    if (!gruppi.has(g)) gruppi.set(g, new Set());
+    gruppi.get(g).add(c.idClient);
+  }
+  return c => {
+    if (!c.idClient || senzaFoto(c)) return { foto: [], mancanti: 0 };
+    const chiavi = [...new Set([c.idClient, ...(gruppi.get(gruppoDi(c)) || [])])];
+    const foto = chiavi.map(k => lette.get(k)).filter(Boolean)
+      .sort((x, y) => String(x.scattata || '').localeCompare(String(y.scattata || '')) || x.id - y.id);
+    return { foto, mancanti: chiavi.length - foto.length };
+  };
+}
+
+// Perché un numero di bolla non si apre: una frase per caso (testi del Designer, 29/12/2026).
+export const FRASI_SENZA_COLLEGAMENTO = {
+  senzaFoto: 'senza foto',
+  nonTrovata: 'foto non trovata',
+  // L'elenco delle bolle è più lungo di quanto si legge: la foto può esserci.
+  nonLetta: 'foto non trovata fra le più recenti',
+  // Se ne aprono alcune e ne mancano altre, col numero vero.
+  altre: (n, troncate) => `${n === 1 ? 'un\'altra foto non trovata' : `altre ${n} foto non trovate`}${troncate ? ' fra le più recenti' : ''}`,
+};
+// «n. 100»: fra «n.» e il numero lo spazio non va a capo.
+export const numeroDi = n => `n.\u00a0${n}`;
+
 // Il lunedì della settimana di un giorno «AAAA-MM-GG» ('' se non è un giorno).
 export function lunediDi(giorno) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(giorno || ''));
@@ -57,13 +106,12 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   const blocco = nome => {
     const chiave = chiaveTesto(nome) || '';
     if (!blocchi.has(chiave)) {
-      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), materiali: new Map(), ordini: [], bolle: new Map() });
+      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), materiali: new Map(), prestazioni: 0, ordini: [], bolle: new Map() });
     }
     return blocchi.get(chiave);
   };
-  const perIdClient = new Map(bolle.filter(b => b.idClient).map(b => [b.idClient, b]));
-  for (const c of carichi) {
-    const b = blocco(c.fornitore);
+  const perIdClient = perChiave(bolle);
+  const contaMateriale = (b, c) => {
     const k = `${chiaveTesto(c.articolo)}|${chiaveTesto(c.unita)}`;
     if (!b.materiali.has(k)) b.materiali.set(k, { articolo: String(c.articolo || '').trim(), unita: c.unita || '', quantita: null, righe: 0, ultimo: '', daConfermare: 0, quantitaDaConfermare: 0 });
     const m = b.materiali.get(k);
@@ -76,10 +124,16 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
       m.daConfermare += 1;
       if (typeof c.quantita === 'number' && Number.isFinite(c.quantita)) m.quantitaDaConfermare += c.quantita;
     }
+  };
+  for (const c of carichi) {
+    const b = blocco(c.fornitore);
+    // Una prestazione non è un materiale arrivato, ma la sua bolla resta fra quelle del fornitore.
+    if (eMateriale(c)) contaMateriale(b, c);
+    else b.prestazioni += 1;
     // La bolla: per chiave della foto, o almeno per numero.
     const kb = c.idClient ? `id:${c.idClient}` : (c.bolla ? `n:${c.bolla}` : '');
     if (kb) {
-      if (!b.bolle.has(kb)) b.bolle.set(kb, { numero: c.bolla || '', arrivato: '', bolla: c.idClient ? perIdClient.get(c.idClient) || null : null });
+      if (!b.bolle.has(kb)) b.bolle.set(kb, { numero: c.bolla || '', arrivato: '', conChiave: Boolean(c.idClient), senzaFoto: senzaFoto(c), bolla: c.idClient ? perIdClient.get(c.idClient) || null : null });
       const x = b.bolle.get(kb);
       if ((c.arrivato || '') > x.arrivato) x.arrivato = c.arrivato;
       if (!x.numero && c.bolla) x.numero = c.bolla;
@@ -92,6 +146,8 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     nome: b.nome,
     senzaNome: b.senzaNome,
     materiali: [...b.materiali.values()].sort((x, y) => x.articolo.localeCompare(y.articolo, 'it', { numeric: true })),
+    // Deciso qui, su tutti i carichi: con una ricerca i materiali in vista possono essere zero.
+    soloPrestazioni: b.materiali.size === 0 && b.prestazioni > 0,
     ordini: b.ordini.sort(perSettimana),
     bolle: [...b.bolle.values()].sort((x, y) => (y.arrivato || '').localeCompare(x.arrivato || '') || String(x.numero).localeCompare(String(y.numero), 'it', { numeric: true })),
   })).sort((x, y) => (x.senzaNome - y.senzaNome) || x.nome.localeCompare(y.nome, 'it', { sensitivity: 'base', numeric: true }));
@@ -113,7 +169,7 @@ export function legami({ ordini = [], carichi = [], bolle = [] }) {
     if (!ordiniDi.has(k)) ordiniDi.set(k, []);
     ordiniDi.get(k).push(o);
   }
-  const perIdClient = new Map(bolle.filter(b => b.idClient).map(b => [b.idClient, b]));
+  const perIdClient = perChiave(bolle);
   const perBolla = new Map();
   const perOrdine = new Map();
   for (const c of carichi) {
@@ -180,6 +236,8 @@ export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
 }
 
 // --- Il disegno --------------------------------------------------------------------
+// Un fornitore che ha solo prestazioni: «niente di arrivato» sarebbe falso.
+const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti o lavorazioni';
 // La riga in testa al blocco: cosa c'è dentro, in breve.
 function sommario(b) {
   const parti = [];
@@ -187,6 +245,7 @@ function sommario(b) {
   if (b.ordini.length) parti.push(plurale(b.ordini.length, 'ordine aperto', 'ordini aperti'));
   const ultimo = b.materiali.reduce((u, m) => (m.ultimo > u ? m.ultimo : u), '');
   if (ultimo) parti.push(`ultimo arrivo ${dataIt(ultimo)}`);
+  if (parti.length === 0 && b.soloPrestazioni) return SOLO_PRESTAZIONI;
   return parti.join(' · ') || 'Niente di arrivato e nessun ordine aperto';
 }
 
@@ -196,6 +255,7 @@ function fraseFaseDaConfermare(m) {
 }
 
 function materiali(b, pc) {
+  if (b.soloPrestazioni) return `<p class="mg-pf-niente">${e(SOLO_PRESTAZIONI)}.</p>`;
   if (b.materiali.length === 0) return '<p class="mg-pf-niente">Ancora niente di arrivato da questo fornitore.</p>';
   const conferma = m => (m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : '');
   if (pc) {
@@ -249,19 +309,22 @@ function ordini(b, pc) {
       <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
 }
 
-function bolle(b, commessa) {
+function bolle(b, commessa, troncate) {
+  // Senza chiave nessuna foto è stata cercata: resta il numero, come in «Arrivato».
+  const perche = x => (!x.conChiave ? '' : x.senzaFoto ? FRASI_SENZA_COLLEGAMENTO.senzaFoto
+    : troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
   if (b.bolle.length === 0) return '';
   return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>
     <div class="mg-righe">${b.bolle.map(x => {
-      const titolo = `${x.numero ? `Bolla n. ${e(x.numero)}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
-      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">foto della bolla non trovata fra quelle inviate</span></span></div>`;
+      const titolo = `${x.numero ? `Bolla ${e(numeroDi(x.numero))}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
+      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">${e(perche(x))}</span></span></div>`;
       return `<a class="mg-riga mg-pf-bolla" href="#/magazzino/${encodeURIComponent(commessa)}/bolle?bolla=${x.bolla.id}" data-bolla="${x.bolla.id}">
         <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('')}</div></details>`;
 }
 
 // I blocchi, ognuno un <details>: `aperti` è l'insieme dei nomi aperti.
-export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = false }) {
+export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = false, bolleTroncate = false }) {
   return blocchi.map(b => `<details class="mg-scheda mg-pf-blocco" data-fornitore="${e(b.nome)}"${tuttiAperti || aperti.has(b.nome) ? ' open' : ''}>
     <summary class="mg-pf-testa"><span class="mg-corpo-riga"><span class="mg-tit${b.senzaNome ? ' mg-sec' : ''}">${e(b.nome)}</span><span class="mg-sec">${e(sommario(b))}</span></span>
       <span class="mg-va mg-va-apri mg-pf-freccia" aria-hidden="true">›</span></summary>
@@ -269,6 +332,6 @@ export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = fa
       <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b, pc)}</section>
       <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc)}</section>
     </div>
-    ${bolle(b, commessa)}
+    ${bolle(b, commessa, bolleTroncate)}
   </details>`).join('');
 }

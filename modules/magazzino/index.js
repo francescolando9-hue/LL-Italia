@@ -28,6 +28,7 @@ import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, SENZA_SETTIMANA,
+  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi,
 } from './fornitori.js';
 
 const ROTTA = '#/magazzino';
@@ -208,7 +209,12 @@ function vista(el, sotto, parametri) {
         if (ridisegna) ridisegna(leg);
         return;
       }
-      disegnaArrivato(corpo, dati, pc);
+      // Prima l'elenco, che non aspetta le bolle; poi i collegamenti dei numeri. Se nessuna
+      // riga in vista ha una foto da cercare, le bolle non si leggono.
+      const collega = disegnaArrivato(corpo, dati, pc, cod);
+      if (!collega) return;
+      const b = await chiama('bolle', { commessa: cod }).catch(() => null);
+      if (ancora()) collega(b);
     } catch (err) {
       if (!ancora()) return;
       corpo.innerHTML = avvisoErrore(err, true);
@@ -477,7 +483,7 @@ function disegnaBolle(corpo, dati, pc, parametri) {
       return;
     }
     if (pc) {
-      tabella(posto, dati, visti, colonne, ordinePc, rigaPc, 'bolle', '', true);
+      tabella(posto, dati, visti, colonne, ordinePc, rigaPc, 'bolle', true);
       return;
     }
     // Al telefono le bolle vanno per data di scatto, dalla più recente, come da PC
@@ -562,10 +568,10 @@ function commessaDi() {
 // Una tabella da PC che si riordina toccando le intestazioni.
 // `tieni` (dalla 0.66.7): `iniziale` è lo stato dell'ordinamento da tenere fra un
 // ridisegno e l'altro (le bolle da PC si aprono ridisegnando la tabella).
-function tabella(corpo, dati, righe, colonne, iniziale, riga, cosa, sopra = '', tieni = false) {
+function tabella(corpo, dati, righe, colonne, iniziale, riga, cosa, tieni = false) {
   const stato = tieni ? iniziale : { ...iniziale };
   const disegna = () => {
-    corpo.innerHTML = `${sopra}<section class="mg-scheda"><div class="mg-tabella-scorre"><table class="mg-tabella">
+    corpo.innerHTML = `<section class="mg-scheda"><div class="mg-tabella-scorre"><table class="mg-tabella">
       <thead><tr>${colonne.map(c => testaColonna(c, stato)).join('')}</tr></thead>
       <tbody>${ordina(righe, stato.chiave, stato.verso).map(riga).join('')}</tbody></table></div>${piede(dati, righe.length, cosa)}</section>`;
     corpo.querySelectorAll('.mg-ordina').forEach(b => b.addEventListener('click', () => {
@@ -624,7 +630,7 @@ function disegnaFornitori(corpo, risposte, pc, commessa) {
     const visti = filtra(blocchi, stato);
     const filtrato = Boolean(stato.cerca.trim() || stato.settimana);
     posto.innerHTML = visti.length
-      ? disegnaBlocchi(visti, { pc, commessa, aperti: stato.aperti, tuttiAperti: filtrato })
+      ? disegnaBlocchi(visti, { pc, commessa, aperti: stato.aperti, tuttiAperti: filtrato, bolleTroncate: Boolean(risposte.bolle.troncato) })
       : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
     posto.querySelectorAll('.mg-pf-blocco').forEach(d => d.addEventListener('toggle', () => {
       if (filtrato) return;
@@ -716,13 +722,58 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
 }
 
 // --- Arrivato in cantiere (M6) -----------------------------------------------------
-function disegnaArrivato(corpo, dati, pc) {
+// I testi vanno al Designer prima del rilascio.
+export const FRASI_ARRIVATO = {
+  vuoto: 'Ancora niente di arrivato in questo cantiere.',
+  soloPrestazioni: 'Nessun materiale arrivato in questo cantiere: finora solo trasporti o lavorazioni.',
+  bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
+};
+// Restituisce la funzione che mette i collegamenti ai numeri, o null se non servono.
+function disegnaArrivato(corpo, dati, pc, commessa) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;
-  const carichi = (dati.carichi || []).map(c => ({ ...c, faseTesto: fase(c.fase) }));
+  const tutti = dati.carichi || [];
+  const carichi = tutti.filter(eMateriale).map(c => ({ ...c, faseTesto: fase(c.fase) }));
   if (carichi.length === 0) {
-    corpo.innerHTML = `${scritta}${vuotoNeutro('Ancora niente di arrivato in questo cantiere.')}`;
-    return;
+    corpo.innerHTML = `${scritta}${vuotoNeutro(tutti.length ? FRASI_ARRIVATO.soloPrestazioni : FRASI_ARRIVATO.vuoto)}`;
+    return null;
   }
+  corpo.innerHTML = `${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`;
+  const posto = corpo.querySelector('#mg-arrivato-elenco');
+  // Il numero della bolla: testo finché le bolle non sono lette, poi un collegamento per foto.
+  let fotoDi = null;
+  let troncate = false;
+  const numeroBolla = c => {
+    const chiave = Boolean(c.idClient);
+    if (!c.bolla && !chiave) return pc ? '—' : '';
+    const scritto = `${pc ? '' : 'bolla '}${c.bolla ? numeroDi(c.bolla) : 'senza numero'}`;
+    // La frase non si spezza: se non sta sulla riga va a capo intera, dopo «·».
+    const conFrase = frase => `<span>${e(scritto)} · <span class="mg-num-frase">${e(frase)}</span></span>`;
+    if (senzaFoto(c)) return conFrase(FRASI_SENZA_COLLEGAMENTO.senzaFoto);
+    if (!chiave || !fotoDi) return `<span>${e(scritto)}</span>`;
+    const { foto, mancanti } = fotoDi(c);
+    if (foto.length === 0) return conFrase(troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
+    return foto.map((b, i) => {
+      const testo = i > 0 ? `foto ${i + 1}` : `${scritto}${foto.length > 1 ? ' · foto 1' : ''}`;
+      return `<a href="${bollaHref(commessa, b)}" data-apre-bolla="${b.id}" aria-label="Apri la bolla: ${e(i > 0 ? `${scritto}, ${testo}` : testo)}">${e(testo)} ›</a>`;
+    }).join('') + (mancanti ? `<span>${e(FRASI_SENZA_COLLEGAMENTO.altre(mancanti, troncate))}</span>` : '');
+  };
+  const postoNumero = c => {
+    const dentro = numeroBolla(c);
+    return dentro ? `<span class="mg-num-bolla" data-num-bolla="${c.id}">${dentro}</span>` : '';
+  };
+  // Riceve la risposta delle bolle, o null se non si sono lette. Cambia solo i numeri: l'elenco
+  // resta dov'è, con il suo ordine.
+  const collega = risposta => {
+    if (!risposta) {
+      corpo.querySelector('#mg-arrivato-avviso').innerHTML = `<p class="mg-scritta" id="mg-bolle-non-lette">${e(FRASI_ARRIVATO.bolleNonLette)}</p>`;
+      return;
+    }
+    fotoDi = fotoDelleBolle({ carichi: tutti, bolle: risposta.bolle || [] });
+    troncate = Boolean(risposta.troncato);
+    const perId = new Map(carichi.map(c => [String(c.id), c]));
+    posto.querySelectorAll('[data-num-bolla]').forEach(x => { x.innerHTML = numeroBolla(perId.get(x.dataset.numBolla)); });
+  };
+  const serve = carichi.some(c => c.idClient && !senzaFoto(c)) ? collega : null;
   const daConfermare = c => (c.daConfermare ? ' <span class="mg-da-confermare">fase da confermare</span>' : '');
   if (!pc) {
     const giorni = [];
@@ -731,11 +782,11 @@ function disegnaArrivato(corpo, dati, pc) {
       if (g && g.giorno === c.arrivato.slice(0, 10)) g.righe.push(c);
       else giorni.push({ giorno: c.arrivato.slice(0, 10), righe: [c] });
     }
-    corpo.innerHTML = `${scritta}<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
+    posto.innerHTML = `<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
-        <span class="mg-sec">${e([c.fornitore, c.bolla ? `bolla n. ${c.bolla}` : '', c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}</span>
+        <span class="mg-sec">${e([c.fornitore, c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
-    return;
+    return serve;
   }
   const colonne = [
     { chiave: 'arrivato', titolo: 'Arrivato il', ordina: true },
@@ -746,9 +797,10 @@ function disegnaArrivato(corpo, dati, pc) {
     { chiave: 'bolla', titolo: 'Bolla' },
     { chiave: 'faseTesto', titolo: 'Fase', ordina: true },
   ];
-  tabella(corpo, dati, carichi, colonne, { chiave: 'arrivato', verso: 'giu' }, c => `<tr data-carico="${c.id}">
+  tabella(posto, dati, carichi, colonne, { chiave: 'arrivato', verso: 'giu' }, c => `<tr data-carico="${c.id}">
     <td>${e(dataIt(c.arrivato))}</td><td><b>${vuoto(c.articolo)}</b>${daConfermare(c)}</td><td class="mg-num mg-q">${e(quantita(c.quantita))}</td>
-    <td class="mg-sec">${e(c.unita)}</td><td>${vuoto(c.fornitore)}</td><td class="mg-sec">${c.bolla ? `n. ${e(c.bolla)}` : '—'}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi', scritta);
+    <td class="mg-sec">${e(c.unita)}</td><td>${vuoto(c.fornitore)}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi');
+  return serve;
 }
 
 // --- Il descrittore -------------------------------------------------------------------
