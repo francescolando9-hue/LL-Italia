@@ -10,11 +10,13 @@
 // doppio clic o Home la riportano alla misura di partenza; ← → la muovono di
 // 16 px. Le misure si ricordano nel browser (localStorage), per vista e per
 // colonna: niente sul server, niente dati delle fatture.
-// Aspetto (Designer, 08/12 20:34): a riposo tre puntini; al passaggio e durante
-// il trascinamento il filo da 3 px. Nelle intestazioni solo al passaggio.
+// Aspetto (Designer, 08/12 20:34 e 29/12/2026 17:48): a riposo una presa coi tre
+// puntini; al passaggio e durante il trascinamento anche il filo da 3 px. Nelle
+// intestazioni solo il filo, al passaggio.
 
 export const CHIAVE = 'llitalia.larghezze';
 export const PASSO = 16;
+export const SUGGERIMENTO = 'Trascina per cambiare la larghezza. Doppio clic: misura di partenza.';
 
 function tutte() {
   try {
@@ -60,11 +62,12 @@ export function stringi(px, minimo, massimo) {
 //   scendi    false se la misura di partenza la decide per intero chi chiama:
 //             senza misura ricordata qui non si stringe niente
 //   etichetta il nome per chi usa il lettore di schermo
+//   suggerimento  la frase al passaggio ('' nelle intestazioni)
 // Le misure ricordate scendono fino alla minima quando lo spazio si stringe, e
 // tornano su quando si allarga: mai scorrimento orizzontale.
 export function creaManiglia(contenitore, {
   vista, nome, colonna, applica, bordo, minimo: min, massimo, verso = 1, classe = '', osserva = [], scorre = null,
-  scendi = true, etichetta = 'Larghezza della colonna',
+  scendi = true, etichetta = 'Larghezza della colonna', suggerimento = SUGGERIMENTO,
 }) {
   const minimo = () => (typeof min === 'function' ? min() : min);
   const m = document.createElement('div');
@@ -72,6 +75,7 @@ export function creaManiglia(contenitore, {
   m.setAttribute('role', 'separator');
   m.setAttribute('aria-orientation', 'vertical');
   m.setAttribute('aria-label', etichetta);
+  if (suggerimento) m.title = suggerimento;
   m.tabIndex = 0;
   m.dataset.colonna = nome;
   m.innerHTML = '<span class="sf-maniglia-filo" aria-hidden="true"></span><span class="sf-maniglia-punti" aria-hidden="true"><i></i><i></i><i></i></span>';

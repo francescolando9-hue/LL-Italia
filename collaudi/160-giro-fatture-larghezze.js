@@ -5,9 +5,13 @@
 // Banco: creaBanco({ giroFatture: true }), archivio finto del giro (DATI INVENTATI).
 //
 // PREVISIONE, scritta prima di girarlo (su cfde6fc è rosso: le maniglie non ci sono):
-//   1  a 1920: due maniglie a vista a riposo, coi tre puntini, al centro degli stacchi; colonne 296 e 560;
+//   1  a 1920: due maniglie a vista a riposo, al centro degli stacchi; colonne 296 e 560; dal 29/12/2026 (Designer,
+//      17:48; su 868e181 è rosso) la presa è una capsula 40 × 16 su app-scheda, bordo app-bordo-campo, puntini
+//      app-testo-2; col mouse sopra bordo e puntini app-bordo-azione; il suggerimento al passaggio;
 //   2  elenco +80: 376 e scheda ferma a 560; scheda −100: 460 ed elenco fermo; la fattura prende il resto;
 //      durante il trascinamento la cornice del PDF non prende il mouse; un clic senza muovere non ricorda niente;
+//      i tre pulsanti della decisione su una riga a 560; a 460 il principale da solo sopra e gli altri due sotto,
+//      sulla stessa riga (su 868e181 è rosso: sotto c'è solo «Rinvia»);
 //   3  minimi: elenco 230, scheda 320, fattura 286; niente esce di lato;
 //   4  ricaricata la pagina le misure tornano; nel browser ci sono solo numeri;
 //   5  a 1536 la striscia resta 56 e la sua maniglia non c'è, l'altra sì; riaperto l'elenco, la sua misura torna;
@@ -86,10 +90,38 @@ module.exports = {
         const r = x => document.querySelector(`.gf-colonna[data-colonna="${x}"]`).getBoundingClientRect();
         const q = m.getBoundingClientRect();
         const punto = m.querySelector('.sf-maniglia-punti i');
-        return { scarto: Math.round((q.left + q.right) / 2 - (r(a).right + r(b).left) / 2), punti: Math.round(m.querySelector('.sf-maniglia-punti').getBoundingClientRect().height),
-          colore: getComputedStyle(punto).backgroundColor, cursore: getComputedStyle(m).cursor };
+        const presa = m.querySelector('.sf-maniglia-punti');
+        const c = presa.getBoundingClientRect();
+        return { scarto: Math.round((q.left + q.right) / 2 - (r(a).right + r(b).left) / 2), presa: `${Math.round(c.height)}x${Math.round(c.width)}`,
+          fondo: getComputedStyle(presa).backgroundColor, bordo: getComputedStyle(presa).borderTopColor,
+          colore: getComputedStyle(punto).backgroundColor, cursore: getComputedStyle(m).cursor, frase: m.title };
       }), [[E, 'elenco', 'scheda'], [S, 'scheda', 'pdf']]);
-      registro.controlla('a riposo i tre puntini, a metà dello stacco, cursore ↔', posto.every(x => x && Math.abs(x.scarto) <= 1 && x.punti === 24 && x.colore !== 'rgba(0, 0, 0, 0)' && x.cursore === 'col-resize'), JSON.stringify(posto));
+      const tinte = await p.evaluate(() => Object.fromEntries(['app-scheda', 'app-bordo-campo', 'app-testo-2', 'app-bordo-azione'].map(n => {
+        const x = document.createElement('i');
+        x.style.color = `var(--${n})`;
+        document.body.append(x);
+        const c = getComputedStyle(x).color;
+        x.remove();
+        return [n, c];
+      })));
+      registro.controlla('a riposo la presa 40 × 16, a metà dello stacco, cursore ↔', posto.every(x => x && Math.abs(x.scarto) <= 1 && x.presa === '40x16' && x.cursore === 'col-resize'), JSON.stringify(posto));
+      registro.controlla('la presa coi colori del Designer', posto.every(x => x && x.fondo === tinte['app-scheda'] && x.bordo === tinte['app-bordo-campo'] && x.colore === tinte['app-testo-2']), `${JSON.stringify(posto)} ${JSON.stringify(tinte)}`);
+      registro.controlla('la frase al passaggio', posto.every(x => x && x.frase === 'Trascina per cambiare la larghezza. Doppio clic: misura di partenza.'), JSON.stringify(posto));
+      const sopra = await centro(E);
+      await p.mouse.move(sopra.x, sopra.y);
+      await attesa(150);
+      const accesa = await p.$eval(E, m => ({ bordo: getComputedStyle(m.querySelector('.sf-maniglia-punti')).borderTopColor, punto: getComputedStyle(m.querySelector('.sf-maniglia-punti i')).backgroundColor }));
+      registro.controlla('col mouse sopra bordo e puntini in app-bordo-azione', accesa.bordo === tinte['app-bordo-azione'] && accesa.punto === tinte['app-bordo-azione'], JSON.stringify(accesa));
+      const righePulsanti = () => p.evaluate(() => {
+        const righe = new Map();
+        for (const b of document.querySelectorAll('.gf-scelte-riga .btn')) {
+          const y = Math.round(b.getBoundingClientRect().top);
+          righe.set(y, [...(righe.get(y) || []), b.classList.contains('btn-primario') ? 'principale' : b.id]);
+        }
+        return [...righe.entries()].sort((a, b) => a[0] - b[0]).map(x => x[1].join('+')).join(' | ');
+      });
+      const largaDecisione = await righePulsanti();
+      registro.controlla('scheda a 560: i tre pulsanti su una riga', largaDecisione === 'principale+gf-no+gf-rinvia', largaDecisione);
 
       registro.titolo('2 Si trascinano');
       const c0 = await centro(E);
@@ -102,6 +134,8 @@ module.exports = {
       const cornice = await trascina(S, -100, () => p.evaluate(() => { const i = document.querySelector('.gf-colonna[data-colonna="pdf"] iframe'); return i ? getComputedStyle(i).pointerEvents : 'manca'; }));
       const m2b = await misure();
       registro.controlla('scheda −100: 460, elenco fermo, la fattura prende i 100', Math.abs(m2b.scheda - 460) <= 2 && m2b.elenco === m2.elenco && Math.abs(m2b.pdf - m2.pdf - 100) <= 2 && dentro(m2b), JSON.stringify(m2b));
+      const strettaDecisione = await righePulsanti();
+      registro.controlla('scheda a 460: il principale da solo sopra, gli altri due sotto', strettaDecisione === 'principale | gf-no+gf-rinvia', strettaDecisione);
       registro.controlla('durante il trascinamento la cornice del PDF non prende il mouse', cornice === 'none', String(cornice));
       registro.controlla('lasciata la maniglia, la cornice lo riprende', await p.evaluate(() => { const i = document.querySelector('.gf-colonna[data-colonna="pdf"] iframe'); return Boolean(i) && getComputedStyle(i).pointerEvents !== 'none' && !document.documentElement.classList.contains('sf-trascina'); }));
 

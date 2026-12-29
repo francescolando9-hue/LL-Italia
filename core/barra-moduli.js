@@ -66,6 +66,8 @@ export function liberaPostoNellaBarra() {
 // larghezza»): la stessa maniglia delle colonne, sul suo bordo, con una misura sola per tutta l'app. Senza misura
 // scelta valgono le tre di guscio.css. Alla pagina accanto resta sempre almeno ciò che ha già oggi a 1.024 px.
 export const BARRA = { minimo: 200, massimo: 420, pagina: 808 };
+// Lo spazio accanto alla barra da cui i riquadri vanno su due colonne: 24 + 520 + 24 + 520 + 24.
+export const DUE_COLONNE = 1112;
 // Una pagina che ha bisogno di più spazio (il PDF accanto) lo chiede qui: la barra si stringe a video finché serve, la
 // misura ricordata resta. Si azzera da sé a ogni cambio di pagina, col posto nella barra.
 let paginaMinima = BARRA.pagina;
@@ -87,6 +89,17 @@ export function montaLarghezzaBarra(guscio, nav) {
   // Da tastiera viene subito dopo la barra.
   nav.after(maniglia);
   riadattaBarra = riadatta;
+  // Home e Impostazioni hanno due colonne solo se ci stanno accanto alla barra (core/guscio.css, «Due colonne di
+  // riquadri da PC»). La finestra con la barra di scorrimento compresa, come la contava la regola di prima.
+  const contaSpazio = () => {
+    const spazio = nav.getClientRects().length ? window.innerWidth - nav.getBoundingClientRect().width : 0;
+    radice.classList.toggle('pagina-due-colonne', spazio >= DUE_COLONNE);
+  };
+  const osservatore = new ResizeObserver(contaSpazio);
+  osservatore.observe(guscio);
+  osservatore.observe(nav);
+  window.addEventListener('resize', contaSpazio);
+  contaSpazio();
 }
 
 export function montaBarraModuli(nav, tuttiIModuli) {

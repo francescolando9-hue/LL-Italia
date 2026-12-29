@@ -298,9 +298,14 @@ module.exports = {
     await F.pagina.selectOption('#sf-gira-persona', idDi('Validatore Gamma'));
     await F.pagina.fill('#sf-gira-nota', 'Controlla il trasporto, per favore.');
     await guarda(F, '03-gira-a', 1536, 864);
+    // «Annulla» e «Gira la fattura» alti uguali, alla stessa altezza (Designer, 29/12/2026 17:48: erano 64 e 56).
+    const dueAlti = await F.pagina.evaluate(() => ['#sf-gira-annulla', '#sf-gira-invia'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+    registro.controlla('«Annulla» e «Gira la fattura» alti uguali e allineati', dueAlti[0].join() === dueAlti[1].join(), JSON.stringify(dueAlti));
     // Col pannello aperto «Valida» sta sotto il suo bordo: a certe larghezze ne usciva solo un pezzo, vicino ad «Annulla»
-    // (29/12/2026). Finestra di 1332 con la barra di partenza, e barra al massimo (420) nelle fasce di PC.
-    for (const [larghezza, barra] of [[1332, null], [1536, 420], [1280, 420], [1366, 420], [1536, null]]) {
+    // (29/12/2026). Finestra di 1332 con la barra di partenza, e barra al massimo (420) nelle fasce di PC. Senza scorrere:
+    // «Valida» è il comando della pagina e si vede sempre (Designer, 17:48). Su 868e181 è rosso a 1280 e a 1366 con la
+    // barra a 420: la scheda scendeva a 440 e «Non va bene» andava a capo.
+    for (const [larghezza, barra] of [[1332, null], [1536, 420], [1280, null], [1280, 420], [1366, 420], [1536, null]]) {
       await F.pagina.evaluate(px => {
         if (px) {
           localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: px } }));
@@ -318,19 +323,20 @@ module.exports = {
       const v = await F.pagina.evaluate(() => {
         const r = s => document.querySelector(s).getBoundingClientRect();
         const valida = document.querySelector('#sf-valida-invia');
-        // Con la scheda stretta le scelte vanno a capo e la colonna scorre, anche a pannello chiuso: si scorre fino a lei.
-        valida.scrollIntoView({ block: 'nearest' });
-        const a =r('#sf-valida-invia');
+        const a = r('#sf-valida-invia');
         const b = r('#sf-gira-annulla');
         // A 8 px dagli angoli: più vicino si cade fuori dall'arrotondamento (14 px).
         const punti = [[a.left + 8, a.top + 8], [a.right - 8, a.top + 8], [a.left + 8, a.bottom - 8], [a.right - 8, a.bottom - 8], [(a.left + a.right) / 2, (a.top + a.bottom) / 2]];
         return {
+          scheda: Math.round(r('#sf-col-a').width), suUnaRiga: [...document.querySelectorAll('#sf-scelte .sf-v-scelta-parola')].every(x => x.getBoundingClientRect().height < 30),
+          sotto: Math.round(r('#sf-col-a').bottom - a.bottom), scorsa: Math.round(document.querySelector('#sf-col-a').scrollTop),
           barra: Math.round(r('.barra-moduli').width), valida: [Math.round(a.left), Math.round(a.right)], pannello: Math.round(r('#sf-gira-pannello').left),
           intera: punti.every(([x, y]) => valida.contains(document.elementFromPoint(x, y))) && a.right <= r('#sf-gira-pannello').left,
           distanza: Math.round(Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)),
         };
       });
       registro.controlla(`pannello aperto a ${larghezza}, barra ${barra || 'di partenza'}: «Valida» si vede intera e sta a ≥ 8 px da «Annulla»`, v.intera && v.distanza >= 8, JSON.stringify(v));
+      registro.controlla(`a ${larghezza}, barra ${barra || 'di partenza'}: le tre scelte su una riga, «Valida» dentro la colonna senza scorrere`, v.suUnaRiga && v.sotto >= 0 && v.scorsa === 0, JSON.stringify(v));
     }
     await F.pagina.click('#sf-gira-invia');
     await F.pagina.waitForFunction(() => /Girata a Validatore Gamma\./.test((document.querySelector('#sf-gira-fatto') || {}).innerText || ''), null, { timeout: 20000 });
@@ -521,7 +527,8 @@ module.exports = {
     // disposizione non entra: c'è quella di base.»; salvata con un riquadro in
     // meno → base senza messaggi; sotto i 1024 nessun «Disponi la pagina».
     // Dal 29/12/2026, con la barra di sinistra che si allarga: finestra stretta
-    // da 1536 a 1366 con la barra a 420 e niente di salvato → nessun avviso;
+    // da 1536 a 1366 con la barra a 420 (che lì cede fino a 378: scheda 488, PDF
+    // 420, stacco e margini) e niente di salvato → nessun avviso;
     // «Righe» salvata sopra il PDF → a 1366 base e la frase, e trascinando la
     // barra a 216 la salvata torna da sé e la frase sparisce; la salvata resta
     // scritta com'era, anche con «Disponi la pagina» e «Fatto» senza spostare
@@ -653,20 +660,21 @@ module.exports = {
       await riapriScheda();
       await finestra(1366);
       const maiScelta = await stato();
-      registro.controlla('barra a 420, finestra da 1536 a 1366, niente di salvato: base e nessun avviso', maiScelta.barra === 420 && maiScelta.disp === baseRq && maiScelta.avviso === '' && maiScelta.salvata === null, JSON.stringify(maiScelta));
+      registro.controlla('barra a 420, finestra da 1536 a 1366, niente di salvato: base e nessun avviso', maiScelta.barra === 378 && maiScelta.disp === baseRq && maiScelta.avviso === '' && maiScelta.salvata === null, JSON.stringify(maiScelta));
 
+      // A 1560 la colonna del PDF è 500: «Righe», con le tre scelte, ne vuole 488.
       await F.pagina.evaluate(([k, v]) => localStorage.setItem(k, v), [CHIAVE_RQ, SPOSTATA]);
-      await finestra(1536);
+      await finestra(1560);
       await riapriScheda();
       const larga = await stato();
       await finestra(1366);
       const stretta = await stato();
-      registro.controlla('salvata con Righe sopra il PDF: a 1536 c\'è, a 1366 non entra → base e la frase', larga.disp === 'fattura | righe,pdf' && larga.avviso === '' && stretta.disp === baseRq && stretta.avviso === FRASE, `${JSON.stringify(larga)} → ${JSON.stringify(stretta)}`);
+      registro.controlla('salvata con Righe sopra il PDF: a 1560 c\'è, a 1366 non entra → base e la frase', larga.disp === 'fattura | righe,pdf' && larga.avviso === '' && stretta.disp === baseRq && stretta.avviso === FRASE, `${JSON.stringify(larga)} → ${JSON.stringify(stretta)}`);
       await F.pagina.click('#rq-disponi');
       await F.pagina.click('#rq-fatto');
       const senzaSpostare = await stato();
       registro.controlla('«Fatto» senza spostare niente non riscrive la salvata', senzaSpostare.salvata === SPOSTATA, senzaSpostare.salvata);
-      await trascinaBarra(216 - 420);
+      await trascinaBarra(216 - stretta.barra);
       const tornata = await stato();
       registro.controlla('trascinata la barra a 216, la salvata torna da sé e la frase sparisce; è scritta com\'era', tornata.barra <= 220 && tornata.disp === 'fattura | righe,pdf' && tornata.avviso === '' && tornata.salvata === SPOSTATA, JSON.stringify(tornata));
 

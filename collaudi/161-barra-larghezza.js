@@ -5,6 +5,7 @@
 //
 // PREVISIONE, scritta prima di girarlo (su b0bbb3d è rosso: la maniglia della barra non c'è):
 //   1  a 1536 senza misura: barra 216, maniglia a vista sul bordo, che non copre la barra;
+//      dal 29/12/2026 (Designer, 17:48; su 868e181 è rosso) la presa è alta 40 e larga 12, con la frase al passaggio;
 //   2  +100: 316, e la stessa in Home, Stato fatture, SAL, Giro fatture, Magazzino, Segnalazioni, Decisioni, Bolle;
 //      la barra in basso di Bolle comincia dove finisce quella di sinistra;
 //   3  minimo 200, massimo 420; alla pagina restano sempre almeno 808 px;
@@ -58,6 +59,9 @@ module.exports = {
       const copre = await p.evaluate(s => { const m = document.querySelector(s); return m ? Math.round(document.querySelector('.barra-moduli').getBoundingClientRect().right - m.getBoundingClientRect().left) : 99; }, M);
       registro.controlla('barra 216 come sempre', m1.barra === 216 && m1.staccate === 0, JSON.stringify(m1));
       registro.controlla('la maniglia si vede e copre la barra al massimo di 1 px', await vista() && copre <= 1, String(copre));
+
+      const presa = await p.$eval(M, m => { const r = m.querySelector('.sf-maniglia-punti').getBoundingClientRect(); return { misura: `${Math.round(r.height)}x${Math.round(r.width)}`, sulBordo: Math.round(document.querySelector('.barra-moduli').getBoundingClientRect().right - r.left), frase: m.title }; }).catch(() => ({}));
+      registro.controlla('la presa 40 × 12 sta fuori dalla barra, con la frase', presa.misura === '40x12' && presa.sulBordo <= 1 && /^Trascina per cambiare la larghezza\./.test(presa.frase), JSON.stringify(presa));
 
       registro.titolo('2 +100, in tutta l\'app');
       await trascina(100);

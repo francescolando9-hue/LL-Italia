@@ -10,6 +10,9 @@
 //  2  La soglia è 1328: a 1327 una colonna sola da 704 al centro, a 1328 due colonne; a 1024 e 1280
 //     una colonna. Elena (3 aree) ha due righe: le prime due a coppia, la terza a sinistra. Paola
 //     (una) una colonna da 704 al centro.
+//  2b Dal 29/12/2026 conta lo spazio accanto alla barra (Designer, 17:48; su 868e181 è rosso): due colonne da
+//     1112 px. A 1366 con la barra a 254 (1112) due colonne, a 255 (1111) e a 420 una sola, al massimo 704;
+//     a 1536 con la barra a 420 (1116) due. Lo stesso in Impostazioni.
 //  3  A 1366 le righe della Home stanno su una riga col nome intero e la pillola senza andare a
 //     capo (punto debole dichiarato dal Designer): si misura e si dice, non si stringono i testi.
 //  4  Impostazioni da 1328: due colonne (Impostazioni app a sinistra; con «Gestione» a destra e il
@@ -76,6 +79,29 @@ module.exports = {
           due ? dec.y === sal.y && sal.x > dec.x : sal.y > dec.y && sal.x === dec.x && p.aree.every(a => a.w <= 704), JSON.stringify({ dec, sal }));
         registro.controlla(`${l}: nessuno scorrimento orizzontale`, p.scorrimentoOrizzontale <= 0, `${p.scorrimentoOrizzontale} px`);
       }
+      // La barra allargata a mano: la misura ricordata e un passo della finestra, che la fa rileggere.
+      const barraA = async (px, larghezza) => {
+        await t.pagina.evaluate(x => {
+          if (x) localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: x } }));
+          else localStorage.removeItem('llitalia.larghezze');
+        }, px);
+        await t.pagina.setViewportSize({ width: larghezza - 10, height: 900 });
+        await t.pagina.waitForTimeout(150);
+        await t.pagina.setViewportSize({ width: larghezza, height: 900 });
+        await t.pagina.waitForTimeout(250);
+        return t.pagina.$eval('.barra-moduli', x => Math.round(x.getBoundingClientRect().width));
+      };
+      const SPAZI = [[1366, 254, true], [1366, 255, false], [1366, 420, false], [1536, 420, true]];
+      for (const [l, px, due] of SPAZI) {
+        const barra = await barraA(px, l);
+        const p = await misura(l, 'Laura');
+        const dec = per(p, 'decisioni');
+        const sal = per(p, 'sal');
+        registro.controlla(`Home a ${l} con la barra a ${px} (${l - px} accanto): ${due ? 'due colonne da almeno 520' : 'una colonna, al massimo 704'}`,
+          barra === px && p.scorrimentoOrizzontale <= 0 && p.aree.every(a => a.w <= 704) && (due ? dec.y === sal.y && sal.x > dec.x && p.aree.every(a => a.w >= 520) : sal.y > dec.y && sal.x === dec.x),
+          JSON.stringify({ barra, dec, sal }));
+      }
+      await barraA(null, 1536);
       const e = await misura(1536, 'Elena');
       const [ed, es, eg] = ['decisioni', 'sal', 'segnalazioni'].map(id => per(e, id));
       registro.controlla('Elena a 1536: Decisioni e SAL a coppia, Segnalazioni sotto, a sinistra (l\'ultima dispari non va al centro)',
@@ -169,6 +195,13 @@ module.exports = {
       await t.pagina.waitForTimeout(200);
       const uno = await posiz();
       registro.controlla('a 1327 una colonna sola, nello stesso ordine', uno.dispositivo.x === uno.app.x && uno.dispositivo.y > uno.app.y && uno.gestione.x === uno.app.x && uno.gestione.y > uno.dispositivo.y, JSON.stringify(uno));
+      for (const [l, px, due] of SPAZI) {
+        const barra = await barraA(px, l);
+        const q = await posiz();
+        registro.controlla(`Impostazioni a ${l} con la barra a ${px}: ${due ? 'due colonne' : 'una colonna, al massimo 704'}`,
+          barra === px && q.orizz <= 0 && q.app.w <= 704 && (due ? q.gestione.x > q.app.x && q.gestione.y === q.app.y : q.gestione.x === q.app.x && q.gestione.y > q.dispositivo.y), JSON.stringify({ barra, ...q }));
+      }
+      await barraA(null, 1536);
       await t.pagina.evaluate(() => { location.hash = '#/informazioni'; });
       await t.pagina.waitForSelector('#vista');
       await t.pagina.setViewportSize({ width: 1536, height: 864 });

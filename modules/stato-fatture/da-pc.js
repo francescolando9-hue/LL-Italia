@@ -290,7 +290,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       const chiave = chiaveDi(th);
       if (!chiave || chiave === 'azione') continue;
       testate.push(creaManiglia(th, {
-        vista: 'cerca-tabella', nome: chiave, colonna: () => th, classe: 'sf-maniglia-testa',
+        vista: 'cerca-tabella', nome: chiave, colonna: () => th, classe: 'sf-maniglia-testa', suggerimento: '',
         applica: px => {
           if (px === null) delete misure[chiave];
           else misure[chiave] = Math.round(px);

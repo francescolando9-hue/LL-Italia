@@ -47,7 +47,7 @@
 // Dalla 0.61.0 fra la testa e la validazione `#sf-righe-fattura`: le righe
 // colorate col motivo, il riferimento (listino, contratto) e il SAL (righe.js).
 
-import { creaManiglia } from '../../core/larghezze.js';
+import { creaManiglia, stringi } from '../../core/larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
 import { postoNellaBarra, chiediPaginaMinima } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';
@@ -616,7 +616,7 @@ function vistaDueColonne(el, c, opzioni) {
     colonne: [{ id: 'a', el: colA }, { id: 'b', el: colB }],
     riquadri: [
       { id: 'fattura', nome: 'Fattura', el: el.querySelector('#sf-rq-fattura'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-scheda-fornitore') },
-      { id: 'righe', nome: 'Righe', el: el.querySelector('#sf-rq-righe'), minimo: MINIME_VALIDAZIONE.scheda, riassunto: () => testoDi('#sf-righe-riassunto') },
+      { id: 'righe', nome: 'Righe', el: el.querySelector('#sf-rq-righe'), get minimo() { return maniglie.minimaScelte(); }, riassunto: () => testoDi('#sf-righe-riassunto') },
       { id: 'pdf', nome: 'PDF', el: el.querySelector('#sf-rq-pdf'), minimo: MINIME_VALIDAZIONE.pdf, riassunto: () => testoDi('#sf-pdf-di') },
     ],
     base: { riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura', 'righe'], b: ['pdf'] } },
@@ -686,24 +686,33 @@ function vistaDueColonne(el, c, opzioni) {
 // elenco 320, scheda 440, PDF 420; i massimi lasciano alle altre la minima,
 // quindi niente scorrimento orizzontale. Dalla 0.62.0 (V7) l'elenco sta nella
 // barra: resta la maniglia fra la scheda e il PDF.
-export const MINIME_VALIDAZIONE = { elenco: 320, scheda: 440, pdf: 420 };
+// `scelte` (Designer, 29/12/2026 17:48): la colonna con «La tua validazione» tiene
+// «Va bene», «Da rivedere» e «Non va bene» su una riga, se no «Valida» scende sotto
+// il bordo. Il conto: tre pulsanti da 139 («Non va bene» 92, segno 16, stacco 8,
+// bordi e margini 24), due stacchi da 8, 34 di scheda, 15 di barra di scorrimento.
+export const MINIME_VALIDAZIONE = { elenco: 320, scheda: 440, scelte: 488, pdf: 420 };
 const STACCO_VALIDAZIONE = 16;
 function larghezzeValidazione(colonne, destra, pdf) {
   const M = MINIME_VALIDAZIONE;
   const w = x => x.getBoundingClientRect().width;
   const si = x => !x.classList.contains('nascosto') && x.getClientRects().length > 0 && w(x) > 0;
   colonne.style.position = 'relative';
-  // Scheda e PDF alle loro minime, coi margini della pagina (32 per lato): la barra allargata a mano lascia questo spazio.
-  chiediPaginaMinima(M.scheda + STACCO_VALIDAZIONE + M.pdf + 64);
+  // Scheda con le scelte su una riga e PDF alla sua minima, coi margini della pagina (32 per lato): la barra allargata a
+  // mano lascia questo spazio.
+  chiediPaginaMinima(M.scelte + STACCO_VALIDAZIONE + M.pdf + 64);
+  const spazioScheda = () => w(colonne) - STACCO_VALIDAZIONE - M.pdf;
+  // Sotto i 1.204 px di finestra le due minime non ci stanno insieme: la scheda scende fino a 440, come prima.
+  const minimaScelte = () => stringi(spazioScheda(), M.scheda, M.scelte);
   const conScheda = creaManiglia(colonne, {
     vista: 'validazione', nome: 'scheda', colonna: () => destra,
     applica: px => (px === null ? colonne.style.removeProperty('--sf-larg-scheda') : colonne.style.setProperty('--sf-larg-scheda', `${Math.round(px)}px`)),
     bordo: () => (si(destra) && si(pdf) ? destra.getBoundingClientRect().right - colonne.getBoundingClientRect().left + STACCO_VALIDAZIONE / 2 : null),
-    minimo: M.scheda,
-    massimo: () => w(colonne) - STACCO_VALIDAZIONE - M.pdf,
+    minimo: minimaScelte,
+    massimo: spazioScheda,
     osserva: [destra, pdf],
   });
   return {
+    minimaScelte,
     riadatta() {
       conScheda.riadatta();
     },

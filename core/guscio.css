@@ -43,6 +43,7 @@
   }
   /* La maniglia della larghezza: ferma come la barra, subito fuori dal suo bordo per non coprirne lo scorrimento. */
   .sf-maniglia.barra-maniglia { position: fixed; top: 60px; width: 12px; margin-left: -1px; }
+  .barra-maniglia .sf-maniglia-punti { width: 12px; }
   .barra-maniglia .sf-maniglia-filo { left: 1px; margin-left: -1px; }
   /* Voci della barra (C5, rinnovo 0.62.0): alte 56, testo 17/400, l'emoji di
      28 (P1 variante a, Francesco 08/12/2026 alle 23:22) a 12 px dal testo, 4 px
@@ -368,44 +369,43 @@ details.gir-voce[open] .gir-apri { transform: rotate(90deg); }
 /* --- Due colonne di riquadri da PC (dalla 0.73.0; Designer, 19/12/2026, «Due colonne di
    riquadri da PC»; Francesco, 19/12/2026: «su pc dobbiamo svilupparci in larghezza perchè ci
    stanno tranquillamente due colonne affiancate di riquadri»).
-   Da 1328 px di finestra (barra 216 + margine 24 + 520 + 24 + 520 + margine 24) le pagine
+   Da 1112 px di spazio accanto alla barra (margine 24 + 520 + 24 + 520 + margine 24) le pagine
    fatte di riquadri hanno due colonne uguali da 520 a 704 px, spazio di 24 px, al centro;
    ordine di lettura per righe (il primo a sinistra, il secondo a destra, il terzo sotto il
    primo); ogni riquadro ha la sua altezza e non si stira; l'ultimo dispari resta a sinistra;
-   mai una terza colonna. Sotto 1328 una colonna come prima, nello stesso ordine. Con un
-   riquadro solo resta una colonna da 704 al centro. Con la barra dei moduli allargata a mano
-   due colonne da 520 possono non starci: si stringono in parti uguali e niente esce di lato. ---------------------------------------- */
-@media (min-width: 1328px) {
-  .guscio .vista.vista-home, .guscio .vista.imp-colonne { max-width: none; padding-left: 24px; padding-right: 24px; }
-  .home-aree {
-    display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
-    justify-content: center; align-items: start; max-width: none; margin: 0;
-  }
-  .home-aree.una-sola { grid-template-columns: minmax(520px, 704px); }
-  .home-aree > .area-scheda { margin: 0; }
-  /* I riquadri senza area, «Niente tocca a te» e «Scegli un modulo» stanno su tutta la riga,
-     alti come il loro contenuto e larghi come una colonna sola, al centro. */
-  .home-aree > .home-fuori-area, .home-aree > .home-niente, .home-aree > .home-pc-vuota {
-    grid-column: 1 / -1; width: 100%; max-width: 704px; justify-self: center;
-  }
-  .home-aree > .home-fuori-area:empty, .home-aree > .home-niente:empty { display: none; }
-
-  /* Impostazioni: a sinistra «Impostazioni app» e «Questo dispositivo», a destra «Gestione» e
-     «Configura un altro telefono»; sotto, al centro, «Informazioni sull'app». Chi non amministra
-     ha meno riquadri e si ridispongono per righe. */
-  .imp-colonne {
-    display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
-    justify-content: center; align-items: start; grid-auto-flow: row dense;
-  }
-  .imp-colonne > .scheda, .imp-colonne > .in-impostazioni { margin: 0; }
-  .imp-colonne > #riquadri-identita { display: contents; }
-  .imp-colonne > #riquadri-identita > .scheda { margin: 0; }
-  .imp-colonne:has(#riquadro-gestione) > .scheda:first-of-type,
-  .imp-colonne:has(#riquadro-gestione) #questo-dispositivo { grid-column: 1; }
-  .imp-colonne #riquadro-gestione, .imp-colonne:has(#riquadro-gestione) #configura-altro,
-  .imp-colonne:has(#riquadro-gestione) > .in-impostazioni { grid-column: 2; }
-  .imp-colonne > .in-impostazioni:empty { display: none; }
-  .imp-colonne > .titolo-pagina, .imp-colonne > .barra-indietro, .imp-colonne > .conferma-fatto,
-  .imp-colonne > .non-collegato { grid-column: 1 / -1; }
-  .imp-colonne > .collegamento { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 640px; text-align: center; }
+   mai una terza colonna. Sotto 1112 una colonna come prima, nello stesso ordine. Con un
+   riquadro solo resta una colonna da 704 al centro. Conta lo spazio della pagina e non la finestra,
+   perché la barra si allarga a mano (Designer, 29/12/2026 17:48): la classe `pagina-due-colonne` la
+   mette core/barra-moduli.js. Con la barra di partenza la soglia resta 1328 px di finestra. */
+.pagina-due-colonne .guscio .vista.vista-home, .pagina-due-colonne .guscio .vista.imp-colonne { max-width: none; padding-left: 24px; padding-right: 24px; }
+.pagina-due-colonne .home-aree {
+  display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
+  justify-content: center; align-items: start; max-width: none; margin: 0;
 }
+.pagina-due-colonne .home-aree.una-sola { grid-template-columns: minmax(520px, 704px); }
+.pagina-due-colonne .home-aree > .area-scheda { margin: 0; }
+/* I riquadri senza area, «Niente tocca a te» e «Scegli un modulo» stanno su tutta la riga,
+   alti come il loro contenuto e larghi come una colonna sola, al centro. */
+.pagina-due-colonne .home-aree > .home-fuori-area, .pagina-due-colonne .home-aree > .home-niente, .pagina-due-colonne .home-aree > .home-pc-vuota {
+  grid-column: 1 / -1; width: 100%; max-width: 704px; justify-self: center;
+}
+.pagina-due-colonne .home-aree > .home-fuori-area:empty, .pagina-due-colonne .home-aree > .home-niente:empty { display: none; }
+
+/* Impostazioni: a sinistra «Impostazioni app» e «Questo dispositivo», a destra «Gestione» e
+   «Configura un altro telefono»; sotto, al centro, «Informazioni sull'app». Chi non amministra
+   ha meno riquadri e si ridispongono per righe. */
+.pagina-due-colonne .imp-colonne {
+  display: grid; grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); gap: 24px;
+  justify-content: center; align-items: start; grid-auto-flow: row dense;
+}
+.pagina-due-colonne .imp-colonne > .scheda, .pagina-due-colonne .imp-colonne > .in-impostazioni { margin: 0; }
+.pagina-due-colonne .imp-colonne > #riquadri-identita { display: contents; }
+.pagina-due-colonne .imp-colonne > #riquadri-identita > .scheda { margin: 0; }
+.pagina-due-colonne .imp-colonne:has(#riquadro-gestione) > .scheda:first-of-type,
+.pagina-due-colonne .imp-colonne:has(#riquadro-gestione) #questo-dispositivo { grid-column: 1; }
+.pagina-due-colonne .imp-colonne #riquadro-gestione, .pagina-due-colonne .imp-colonne:has(#riquadro-gestione) #configura-altro,
+.pagina-due-colonne .imp-colonne:has(#riquadro-gestione) > .in-impostazioni { grid-column: 2; }
+.pagina-due-colonne .imp-colonne > .in-impostazioni:empty { display: none; }
+.pagina-due-colonne .imp-colonne > .titolo-pagina, .pagina-due-colonne .imp-colonne > .barra-indietro, .pagina-due-colonne .imp-colonne > .conferma-fatto,
+.pagina-due-colonne .imp-colonne > .non-collegato { grid-column: 1 / -1; }
+.pagina-due-colonne .imp-colonne > .collegamento { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 640px; text-align: center; }

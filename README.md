@@ -801,13 +801,15 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 Richiesta di Francesco dell'08/12 e del 29/12/2026. Due maniglie, fra elenco e scheda e fra scheda e fattura, lo stesso pezzo dello Stato fatture: `core/larghezze.js`, una copia sola, con gli stili in `core/ui.css`.
 
 - **Si trascina;** doppio clic o Home riportano la misura di partenza, le frecce muovono di 16 px. La misura resta nel browser (`llitalia.larghezze`), niente sul server.
+- **La presa si vede a riposo:** una capsula 40 × 16 coi tre puntini, a metà dello stacco; sulla barra di sinistra è larga 12. Al passaggio prende il colore dell'azione e dice «Trascina per cambiare la larghezza. Doppio clic: misura di partenza.». Nelle intestazioni delle tabelle non c'è.
+- **Pulsanti della decisione:** quando i tre non stanno su una riga della scheda, il principale resta da solo sopra e «Non autorizzare» e «Rinvia» vanno sotto insieme.
 - **Minimi:** elenco 230, scheda 320, fattura 286. Su una finestra più stretta le misure scelte si stringono a video e tornano quando si allarga; niente esce di lato.
 - **Striscia dell'elenco (56 px, sotto i 1.700):** resta com'è e non ha maniglia; la misura dell'elenco vale quando si riapre.
 - **Senza misure scelte** valgono le fasce del foglio di stile, come prima.
 
 ### La barra di sinistra si allarga a mano (solo app, dalla 0.80.0)
 
-Richiesta di Francesco del 17/12/2026. La stessa maniglia (`core/larghezze.js`), sul bordo della barra dei moduli, solo da PC: una misura sola per tutta l'app, ricordata nel browser. Da 200 a 420 px; alla pagina accanto ne restano sempre almeno 808, quelli che ha oggi su una finestra di 1.024. Una pagina che ha bisogno di più spazio lo chiede con `chiediPaginaMinima` (Stato fatture col PDF accanto): la barra si stringe finché serve, poi torna. Doppio clic o Home riportano la misura di partenza (216, 248 o 272 secondo la finestra). Collaudo 161.
+Richiesta di Francesco del 17/12/2026. La stessa maniglia (`core/larghezze.js`), sul bordo della barra dei moduli, solo da PC: una misura sola per tutta l'app, ricordata nel browser. Da 200 a 420 px; alla pagina accanto ne restano sempre almeno 808, quelli che ha oggi su una finestra di 1.024. Una pagina che ha bisogno di più spazio lo chiede con `chiediPaginaMinima` (Stato fatture col PDF accanto): la barra si stringe finché serve, poi torna. Nella scheda della fattura lo spazio chiesto è 988: 488 per tenere le tre scelte su una riga e «Valida» in vista, 420 per il PDF. Home e Impostazioni hanno due colonne solo con almeno 1.112 px accanto alla barra (1.328 di finestra con la barra di partenza), sotto una. Doppio clic o Home riportano la misura di partenza (216, 248 o 272 secondo la finestra). Collaudo 161.
 
 ### Altezza di ciò che si preme: 32 col mouse, 56 dove si tocca (solo app, non ancora in una versione)
 
