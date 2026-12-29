@@ -618,6 +618,8 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 }
 .sf-v-pannello-barra { flex: none; display: flex; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--app-bordo-scheda); }
 .sf-v-pannello-barra .btn { flex: 1 1 0; width: auto; margin: 0; min-height: var(--tocco); }
+/* Pari a `.btn + .btn` di ui.css, come nel SAL: un’eccezione scritta là ne alzerebbe la forza su tutti i moduli. */
+.sf-v-pannello-barra.sf-v-pannello-barra.sf-v-pannello-barra > .btn + .btn { margin-top: 0; }
 /* Il pannello è posato sopra la pagina: a certe larghezze il suo bordo tagliava «Valida», e a pochi px restava «Annulla».
    Col pannello aperto «Valida» si sposta a sinistra di quanto ne resterebbe sotto, più 8 px; dove non arriva non cambia
    niente. Il conto: barra, margine della pagina (32), scheda, meno la sua imbottitura (16), contro il bordo del pannello. */

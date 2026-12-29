@@ -1112,7 +1112,7 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    terzo pulsante più bassi del primo, o li spostava in giù (Francesco,
    10/12/2026: tutti della stessa misura). Un contenitore flex o grid con più
    pulsanti porta `.gruppo-pulsanti`: il collaudo 80 lo controlla sulle pagine. */
-:not(.barra-comandi):not(.azioni-riga):not(.gruppo-pulsanti):not(.sf-v-pannello-barra) > .btn + .btn { margin-top: 8px; }
+:not(.barra-comandi):not(.azioni-riga):not(.gruppo-pulsanti) > .btn + .btn { margin-top: 8px; }
 .gruppo-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Testo d'esempio nei campi: nel colore dei testi secondari, non il grigio del
