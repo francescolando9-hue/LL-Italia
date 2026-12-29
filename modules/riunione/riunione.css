@@ -16,7 +16,7 @@
 button.riu-apri { cursor: pointer; }
 button.riu-apri:focus-visible { outline: 3px solid var(--app-azione); outline-offset: -3px; }
 .riu-quadro { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; background: var(--app-tenue); color: var(--app-testo-2); overflow: hidden; }
-.riu-quadro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.riu-quadro img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .riu-quadro-vuoto { flex-direction: column; gap: 4px; padding: 16px; box-sizing: border-box; font-size: 17px; text-align: center; color: var(--app-testo); }
 .riu-quadro-vuoto small { font-size: 15px; color: var(--app-testo-2); }
 .riu-quadro-errore { background: var(--app-attesa-fondo); color: var(--app-attesa-testo); }

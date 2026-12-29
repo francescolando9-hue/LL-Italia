@@ -10,6 +10,8 @@
 //      I coefficienti AC si attraversano senza calcolarli: niente IDCT, niente
 //      memoria per l'immagine intera (una foto da 12 Mpx si legge in un
 //      decimo dello spazio);
+//      Per le foto della riunione, che si vedono grandi, si tengono anche i tre
+//      coefficienti più bassi dopo il DC: danno l'immagine a 1/4 (`quarto`);
 //   2. si riduce ancora, a media d'area, fino a LATO_MINIATURA sul lato lungo;
 //   3. si gira secondo l'orientamento EXIF (le foto originali di FotoCantiere
 //      lo portano; quelle delle segnalazioni sono già ricodificate dritte);
@@ -23,6 +25,8 @@
 
 export const LATO_MINIATURA = 256;
 export const MASSIMO_MINIATURA = 30 * 1024;
+// Le foto della riunione si vedono in schede larghe fino a 386 px (Designer, 29/12/2026).
+export const RIUNIONE = { lato: 640, massimo: 100 * 1024, quarto: true };
 // Oltre questi limiti la miniatura non si fa (caso `troppo_grande`): una foto
 // così non viene da un telefono, e leggerla terrebbe occupata la funzione.
 export const MASSIMO_BYTE_ORIGINALE = 25 * 1024 * 1024;
@@ -52,6 +56,9 @@ export function tipoDaiByte(byte) {
 }
 
 // --- Lettura: i soli coefficienti DC ------------------------------------------
+
+// Dal posto nello zigzag ai tre coefficienti tenuti per 1/4: orizzontale, verticale, diagonale.
+const BASSO = [-1, 0, 1, -1, 2];
 
 function tabellaHuffman(conteggi, valori) {
   // F.2.2.3: per ogni lunghezza il codice più grande e dove partono i valori.
@@ -94,13 +101,14 @@ function leggiOrientamento(byte, inizio, fine) {
   return 1;
 }
 
-// L'immagine a 1/8 di un JPEG: { larghezza, altezza, rgb, orientamento,
-// larghezzaVera, altezzaVera }. Lancia ErroreMiniatura.
-export function leggiDc(byte) {
+// L'immagine a 1/8 di un JPEG (con `quarto`, a 1/4): { larghezza, altezza, rgb,
+// orientamento, larghezzaVera, altezzaVera }. Lancia ErroreMiniatura.
+export function leggiDc(byte, { quarto = false } = {}) {
   if (tipoDaiByte(byte) !== 'image/jpeg') throw formato('non è un JPEG');
   const n = byte.length;
   const u16 = p => (byte[p] << 8) | byte[p + 1];
   const quant = [];
+  const quantBassi = [];
   const tabDc = [];
   const tabAc = [];
   let intervallo = 0;
@@ -151,7 +159,12 @@ export function leggiDc(byte) {
       c.predittore += diff;
       return c.predittore * (1 << al);
     };
-    const saltaAc = c => {
+    // Un coefficiente AC al posto `k` (zigzag): dei 63 se ne tengono tre, e solo per 1/4.
+    const tieni = (c, indice, k, s) => {
+      const v = ricevi(s);
+      if (c.bassi && k <= 4 && BASSO[k] >= 0) c.bassi[indice * 3 + BASSO[k]] = estendi(v, s) * (1 << al);
+    };
+    const saltaAc = (c, indice) => {
       const t = tabAc[c.ta];
       if (!t) throw formato('tabella AC mancante');
       for (let k = 1; k < 64;) {
@@ -164,14 +177,37 @@ export function leggiDc(byte) {
           continue;
         }
         k += r;
-        ricevi(s);
+        tieni(c, indice, k, s);
+        k += 1;
+      }
+    };
+    // Progressivo: la prima passata AC di un blocco. `finiti` = blocchi ancora vuoti (EOBRUN).
+    // Le passate di rifinitura non si leggono: tolgono un errore di pochi livelli su 255.
+    let finiti = 0;
+    const primaAc = (c, indice) => {
+      if (finiti > 0) { finiti -= 1; return; }
+      const t = tabAc[c.ta];
+      if (!t) throw formato('tabella AC mancante');
+      for (let k = ss; k <= se;) {
+        const rs = decodifica(t);
+        const s = rs & 15;
+        const r = rs >> 4;
+        if (s === 0) {
+          if (r !== 15) { finiti = (1 << r) - 1 + (r ? ricevi(r) : 0); break; }
+          k += 16;
+          continue;
+        }
+        k += r;
+        tieni(c, indice, k, s);
         k += 1;
       }
     };
     const blocco = (c, indice) => {
       if (!progressivo) {
         c.dc[indice] = dcPrimo(c);
-        saltaAc(c);
+        saltaAc(c, indice);
+      } else if (ss !== 0) {
+        primaAc(c, indice);
       } else if (ah === 0) {
         c.dc[indice] = dcPrimo(c);
       } else if (bit()) {
@@ -192,8 +228,9 @@ export function leggiDc(byte) {
       return n;
     };
 
-    // Nel progressivo le scansioni AC non servono: si saltano senza leggerle.
-    if (progressivo && ss !== 0) return prossimoMarcatore(pos);
+    // Nel progressivo le scansioni AC si saltano senza leggerle; per 1/4 serve la prima
+    // passata di quelle coi coefficienti più bassi (sempre di un componente solo).
+    if (progressivo && ss !== 0 && !(quarto && ss <= 4 && ah === 0 && componenti.length === 1)) return prossimoMarcatore(pos);
     if (!progressivo && (ss !== 0 || se !== 63 || ah !== 0 || al !== 0)) throw formato('scansione baseline non standard');
 
     const riparti = () => {
@@ -207,6 +244,7 @@ export function leggiDc(byte) {
       }
       if (p + 1 >= n) return false;
       pos = p + 2;
+      finiti = 0;
       for (const c of componenti) c.predittore = 0;
       return true;
     };
@@ -262,7 +300,9 @@ export function leggiDc(byte) {
       for (let q = inizio; q < fine;) {
         const precisione = byte[q] >> 4;
         const id = byte[q] & 15;
-        quant[id] = precisione ? u16(q + 1) : byte[q + 1];
+        const passo = k => (precisione ? u16(q + 1 + 2 * k) : byte[q + 1 + k]);
+        quant[id] = passo(0);
+        quantBassi[id] = [passo(1), passo(2), passo(4)];
         q += 1 + (precisione ? 128 : 64);
       }
     } else if (m === 0xC4) {
@@ -302,6 +342,7 @@ export function leggiDc(byte) {
         c.bloccoRiga = Math.ceil(Math.ceil(larghezza * c.h / hmax) / 8);
         c.bloccoColonna = Math.ceil(Math.ceil(altezza * c.v / vmax) / 8);
         c.dc = new Int32Array(c.larghezzaDc * c.altezzaDc);
+        c.bassi = quarto ? new Int32Array(c.larghezzaDc * c.altezzaDc * 3) : null;
         c.predittore = 0;
       }
       quadro = { larghezza, altezza, componenti, hmax, vmax, mcuX, mcuY };
@@ -332,18 +373,29 @@ export function leggiDc(byte) {
   if (!quadro) throw formato('quadro assente');
 
   // --- dal DC ai pixel: media del blocco = DC / 8 + 128 ------------------------
+  // A 1/4 ogni blocco dà 2×2 pixel: la DCT inversa a due punti sui quattro coefficienti bassi.
   const { larghezza, altezza, componenti, hmax, vmax } = quadro;
-  const l8 = Math.ceil(larghezza / 8);
-  const a8 = Math.ceil(altezza / 8);
+  const lati = quarto ? 2 : 1;
+  const l8 = Math.ceil(larghezza * lati / 8);
+  const a8 = Math.ceil(altezza * lati / 8);
   const piani = componenti.map(c => {
     const q = quant[c.tq];
     if (!q) throw formato('tabella di quantizzazione mancante');
     const piano = new Float32Array(l8 * a8);
+    const [qx, qy, qxy] = quantBassi[c.tq];
     for (let y = 0; y < a8; y++) {
-      const by = Math.min(c.altezzaDc - 1, Math.floor(y * c.v / vmax));
+      const cy = Math.min(c.altezzaDc * lati - 1, Math.floor(y * c.v / vmax));
+      const by = quarto ? cy >> 1 : cy;
       for (let x = 0; x < l8; x++) {
-        const bx = Math.min(c.larghezzaDc - 1, Math.floor(x * c.h / hmax));
-        piano[y * l8 + x] = c.dc[by * c.larghezzaDc + bx] * q / 8 + 128;
+        const cx = Math.min(c.larghezzaDc * lati - 1, Math.floor(x * c.h / hmax));
+        const i = by * c.larghezzaDc + (quarto ? cx >> 1 : cx);
+        let v = c.dc[i] * q;
+        if (quarto) {
+          const sx = cx & 1 ? -1 : 1;
+          const sy = cy & 1 ? -1 : 1;
+          v += sx * c.bassi[i * 3] * qx + sy * c.bassi[i * 3 + 1] * qy + sx * sy * c.bassi[i * 3 + 2] * qxy;
+        }
+        piano[y * l8 + x] = v / 8 + 128;
       }
     }
     return piano;
@@ -599,12 +651,12 @@ const QUALITA = [72, 60, 48, 36];
 
 // La miniatura di una foto: { byte, larghezza, altezza, qualita }. Lancia
 // ErroreMiniatura con caso `formato` o `troppo_grande`.
-export function miniatura(originale, { lato = LATO_MINIATURA, massimo = MASSIMO_MINIATURA } = {}) {
+export function miniatura(originale, { lato = LATO_MINIATURA, massimo = MASSIMO_MINIATURA, quarto = false } = {}) {
   if (!originale || !originale.length) throw formato('file vuoto');
   if (originale.length > MASSIMO_BYTE_ORIGINALE) {
     throw new ErroreMiniatura('troppo_grande', `${originale.length} byte`);
   }
-  const dc = leggiDc(originale);
+  const dc = leggiDc(originale, { quarto });
   let latoCorrente = lato;
   for (let giro = 0; giro < 4; giro++) {
     const immagine = raddrizza(riduci(dc, latoCorrente), dc.orientamento);

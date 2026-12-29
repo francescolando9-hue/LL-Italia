@@ -81,6 +81,7 @@ module.exports = {
     registro.controlla('2 gruppi, MNG con 3 foto e SNZ2.2 con 2', gruppi.length === 2 && /^MNG .*3 foto$/.test(gruppi[0]) && /^SNZ2\.2 .*2 foto$/.test(gruppi[1]), gruppi.join(' | '));
     registro.controlla('nell’ordine del più nuovo', (await carte(s)).join() === [a, b, c, d, e].join());
     registro.controlla('4 miniature', (await s.$$('.riu-quadro img')).length === 4);
+    registro.controlla('le miniature si vedono intere, anche in verticale', await s.$$eval('.riu-quadro img', l => l.length === 4 && l.every(i => getComputedStyle(i).objectFit === 'contain')));
     const prima = await testo(s, `.riu-foto[data-id="${a}"] .riu-sotto`);
     registro.controlla('le parole: frase, fase, alloggio e piano, chi, quando', /^Diametro diverso dal progetto\? .+ · 3B · terzo piano · Persona Uno · (oggi|ieri) alle \d\d:\d\d$/.test(prima), prima);
     const mai = await testo(s, `.riu-foto[data-id="${e}"]`);
