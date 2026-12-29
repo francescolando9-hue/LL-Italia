@@ -653,7 +653,7 @@ a.sal-emesso-scegli:hover .sal-tit { text-decoration: underline; }
 .sal-tc .sal-num { text-align: right; white-space: nowrap; }
 .sal-tc-riga.sal-tc-tolta td { opacity: .55; }
 .sal-tc-riga.sal-tc-tolta [data-importo] { text-decoration: line-through; }
-.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, #2b6cb0); }
+.sal-tc-riga.sal-tc-corretta td:first-child { box-shadow: inset 3px 0 0 var(--area, var(--app-bordo-azione)); }
 .sal-cella { width: 100%; min-width: 64px; min-height: 32px; padding: 4px 6px; font: inherit; border: 1px solid transparent; border-radius: 4px; background: var(--app-tenue); }
 .sal-cella:hover, .sal-cella:focus { border-color: var(--app-bordo-scheda); background: var(--app-scheda); }
 .sal-cella-num { text-align: right; max-width: 110px; }
