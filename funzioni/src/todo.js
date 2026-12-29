@@ -155,18 +155,30 @@ export async function riceviTodo(d, archivio, registra = () => {}) {
     registra('lettura_task', e);
     return risposta(500, { esito: 'errore_lettura_task' });
   }
+  const campi = {
+    Title: titoloTodo(seg, perConto),
+    IdTask: idTask,
+    Commessa: seg.Commessa,
+    Descrizione: `${luogoDi(seg)}\n\n${testo(seg.Testo)}`.trim(),
+    Assegnatario: d.assegnatario,
+    ...(scadenza ? { Scadenza: scadenza } : {}),
+    Origine: `Segnalazione ${idTask.slice(-15, -3)}`,
+    Stato: 'Pending',
+  };
+  // Un archivio che sa scrivere task e legame in un colpo solo (il database, quando
+  // anche i task ci saranno) lo fa da sé: rimandato due volte dà la stessa riga.
+  if (typeof archivio.registraTask === 'function') {
+    try {
+      const r = await archivio.registraTask(campi, { id: seg.ID, idSegnalazione: seg.IdSegnalazione });
+      return risposta(200, { esito: 'ok', idTask, id: Number(r.ID), nuova: Boolean(r.nuova) });
+    } catch (e) {
+      registra('scrittura_task', e);
+      return risposta(500, { esito: 'errore_scrittura_task' });
+    }
+  }
   if (!riga) {
     try {
-      const id = await archivio.creaTask({
-        Title: titoloTodo(seg, perConto),
-        IdTask: idTask,
-        Commessa: seg.Commessa,
-        Descrizione: `${luogoDi(seg)}\n\n${testo(seg.Testo)}`.trim(),
-        Assegnatario: d.assegnatario,
-        ...(scadenza ? { Scadenza: scadenza } : {}),
-        Origine: `Segnalazione ${idTask.slice(-15, -3)}`,
-        Stato: 'Pending',
-      });
+      const id = await archivio.creaTask(campi);
       riga = { ID: id, IdTask: idTask };
       nuova = true;
     } catch (e) {

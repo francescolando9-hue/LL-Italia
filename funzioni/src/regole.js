@@ -85,6 +85,14 @@ export const ALLEGATO_DELL_APP = /^[A-Za-z0-9]{8}-[A-Za-z0-9-]{1,55}\.jpg$/;
 
 const risposta = (stato, corpo) => ({ stato, corpo });
 
+// L'archivio è fermo (la sera del passaggio al database, o il ritorno indietro:
+// src/archivio-segnalazioni.js). La risposta deve far aspettare OGNI app già
+// installata: un 503 con un esito che nessuna conosce resta «errore» nella coda
+// (modules/segnalazioni/invio.js) e si ritenta da sola. Un 409 o uno degli esiti
+// definitivi butterebbe il passo fra i «Non registrati»; un 200 lo darebbe per
+// arrivato. Collaudo: collaudi/140-segnalazioni-fermo.js.
+export const ESITO_FERMO = 'archivio_fermo';
+
 // Se la lista delle segnalazioni ha una colonna. Un archivio che non sa
 // rispondere (uno di prima della 0.46.0) vale «no»; una lettura che fallisce
 // vale «no» e si annota: meglio una segnalazione senza titolo che una
@@ -200,6 +208,9 @@ export function moduloDellaLettura(d) {
 
 export async function riceviPasso(dati, archivio, { token, registra = () => {}, notifiche = null, identita = null }) {
   if (!dati || !tokenValido(token, dati.token)) return risposta(401, { esito: 'token_non_valido' });
+  // Prima di tutto il resto: da fermi non si consuma la firma e non si scrive
+  // niente, nemmeno per le foto, i to do e le scadenze.
+  if (archivio.fermo) return risposta(503, { esito: ESITO_FERMO });
   const chi = await chiFirma(dati, identita, 'segnalazioni', { registra, modulo: 'segnalazioni' });
   if (chi.rifiuto) return chi.rifiuto;
   const { d, ruoli, supervisiona } = chi;
@@ -270,6 +281,40 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       // Dalla 0.44.0 non c'è più «troppe foto»: il limite per segnalazione è tolto.
     }
   }
+  // Un archivio che sa scrivere il passo intero (il database) lo fa da sé, insieme
+  // o per niente, e ricontrolla lo stato. La lista va avanti come sempre, qui sotto.
+  if (typeof archivio.registraPasso === 'function') {
+    let r;
+    try {
+      r = await archivio.registraPasso({
+        idClient: d.idClient,
+        idSegnalazione: d.idSegnalazione,
+        azione: d.azione,
+        operatore: testo(d.operatore, 255),
+        passaA: testo(d.passaA, 255),
+        testo: testo(d.testo),
+        dataIntervento: d.dataIntervento,
+        dataPrevista: d.dataPrevista || '',
+        idDispositivo: testo(d.idDispositivo, 255),
+        versioneApp: testo(d.versioneApp, 255),
+        title: titoloRiga(d),
+        titolo: testo(d.titolo, TITOLO_MASSIMO).trim(),
+        commessa: testo(d.commessa, 255),
+        ambito: testo(d.ambito, 255),
+        piano: testo(d.piano, 255),
+        unita: testo(d.unita, 255),
+        parteComune: testo(d.parteComune, 255),
+        foto: foto.map(f => ({ nome: `${f.nome}.jpg`, byte: Buffer.from(f.contenutoBase64, 'base64') })),
+      });
+    } catch (e) {
+      registra('scrittura_segnalazione', e);
+      return risposta(500, { esito: 'errore_scrittura_segnalazione' });
+    }
+    if (r.esito === 'gia_presente') return risposta(200, { esito: 'gia_presente', idClient: d.idClient });
+    if (r.esito !== 'ok') return risposta(409, { esito: r.esito });
+    await avvisaDestinatario(d, seg, { notifiche, registra });
+    return risposta(200, { esito: 'ok', idSegnalazione: d.idSegnalazione, id: r.id, azione: d.azione });
+  }
   const fotoTotali = !seg ? foto.length
     : (ripresa || d.azione === 'apertura') ? (Number(seg.NumeroFoto) || 0)
       : (Number(seg.NumeroFoto) || 0) + foto.length;
@@ -295,7 +340,6 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
   let id;
   try {
     if (!seg) {
-      const luogo = testo(d.unita, 255) || testo(d.parteComune, 255);
       // Il titolo si scrive solo se la lista ha la colonna: le funzioni nuove
       // devono reggere anche prima che Francesco la crei. Senza colonna il
       // titolo non si scrive e lo si dice nel registro della funzione: la
@@ -309,7 +353,7 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
       id = await archivio.creaSegnalazione({
         ...(colonnaTitolo ? { [COLONNA_TITOLO]: titolo } : {}),
         ...(conData[COLONNA_DATA_PREVISTA] ? conData : {}),
-        Title: `${testo(d.commessa, 100)} · ${luogo}`.slice(0, 255),
+        Title: titoloRiga(d),
         IdSegnalazione: d.idSegnalazione,
         Commessa: testo(d.commessa, 255),
         Ambito: testo(d.ambito, 255),
@@ -379,25 +423,31 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
     registra('scrittura_intervento', e);
     return risposta(500, { esito: 'errore_scrittura_intervento' });
   }
-  // La notifica a chi diventa «a chi tocca» (dalla 0.48.0, specifica §3): DOPO
-  // che il passo è registrato, e senza mai cambiarne la risposta. `avvisa` non
-  // lancia e ha il suo tetto di tempo; il try è una cintura in più.
-  const destinatario = destinatarioDi(d);
-  if (notifiche && destinatario) {
-    const titolo = testo(d.titolo, TITOLO_MASSIMO).trim() || (seg && seg[COLONNA_TITOLO])
-      || testo((seg && seg.Testo) || d.testo, TITOLO_MASSIMO);
-    try {
-      await notifiche.avvisa(destinatario, {
-        titolo: `${testo(d.commessa, 20) || (seg && seg.Commessa) || ''} · ${titolo}`,
-        testo: 'Tocca a te',
-        url: `#/segnalazioni/scheda?id=${encodeURIComponent(d.idSegnalazione)}`,
-        tag: d.idSegnalazione,
-      });
-    } catch (e) {
-      registra('notifica', e);
-    }
-  }
+  await avvisaDestinatario(d, seg, { notifiche, registra });
   return risposta(200, { esito: 'ok', idSegnalazione: d.idSegnalazione, id, azione: d.azione });
+}
+
+// Il titolo della riga nella lista e nella tabella: cantiere e luogo.
+const titoloRiga = d => `${testo(d.commessa, 100)} · ${testo(d.unita, 255) || testo(d.parteComune, 255)}`.slice(0, 255);
+
+// La notifica a chi diventa «a chi tocca» (dalla 0.48.0, specifica §3): DOPO
+// che il passo è registrato, e senza mai cambiarne la risposta. `avvisa` non
+// lancia e ha il suo tetto di tempo; il try è una cintura in più.
+async function avvisaDestinatario(d, seg, { notifiche, registra }) {
+  const destinatario = destinatarioDi(d);
+  if (!notifiche || !destinatario) return;
+  const titolo = testo(d.titolo, TITOLO_MASSIMO).trim() || (seg && seg[COLONNA_TITOLO])
+    || testo((seg && seg.Testo) || d.testo, TITOLO_MASSIMO);
+  try {
+    await notifiche.avvisa(destinatario, {
+      titolo: `${testo(d.commessa, 20) || (seg && seg.Commessa) || ''} · ${titolo}`,
+      testo: 'Tocca a te',
+      url: `#/segnalazioni/scheda?id=${encodeURIComponent(d.idSegnalazione)}`,
+      tag: d.idSegnalazione,
+    });
+  } catch (e) {
+    registra('notifica', e);
+  }
 }
 
 // --- Foto singole (dalla 0.44.0) --------------------------------------------
@@ -426,6 +476,29 @@ export async function riceviPasso(dati, archivio, { token, registra = () => {}, 
 async function riceviFoto(d, archivio, registra) {
   const f = d.foto[0];
   const nome = `${f.nome}.jpg`;
+  // Il database fa i tre passi insieme o per niente, con una procedura sola.
+  if (typeof archivio.registraFoto === 'function') {
+    let r;
+    try {
+      r = await archivio.registraFoto({
+        idClient: d.idClient,
+        idSegnalazione: d.idSegnalazione,
+        idPasso: String(d.idPasso),
+        operatore: testo(d.operatore, 255),
+        dataIntervento: d.dataIntervento,
+        idDispositivo: testo(d.idDispositivo, 255),
+        versioneApp: testo(d.versioneApp, 255),
+        nome,
+        byte: Buffer.from(f.contenutoBase64, 'base64'),
+      });
+    } catch (e) {
+      registra('scrittura_foto', e);
+      return risposta(500, { esito: 'errore_scrittura_foto' });
+    }
+    if (r.esito === 'gia_presente') return risposta(200, { esito: 'gia_presente', idClient: d.idClient });
+    if (r.esito !== 'ok') return risposta(409, { esito: r.esito });
+    return risposta(200, { esito: 'ok', idSegnalazione: d.idSegnalazione, id: r.id, azione: AZIONE_FOTO, numeroFoto: r.numeroFoto });
+  }
   let seg;
   try {
     if (await archivio.cercaIntervento(d.idClient)) return risposta(200, { esito: 'gia_presente', idClient: d.idClient });
