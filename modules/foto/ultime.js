@@ -39,10 +39,12 @@ export function pulsanteUltime() {
     <p class="tenue" id="ultime-foto-spiega">${scappaHtml(FRASE_SENZA_SEGNALAZIONI)}</p>`;
 }
 
-function indirizzo(commessa, mie) {
+// `foto`: l'IdClient di una foto, che si apre intera appena letta la pagina.
+export function indirizzoUltime(commessa, { mie = false, foto = '' } = {}) {
   const p = new URLSearchParams();
   if (commessa) p.set('c', commessa);
   if (mie) p.set('mie', '1');
+  if (foto) p.set('foto', foto);
   const q = p.toString();
   return `${ROTTA_ULTIME}${q ? `?${q}` : ''}`;
 }
@@ -105,6 +107,7 @@ export async function vistaUltime(el, _sotto, parametri) {
   assicuraStileFoto();
   const commessa = CANTIERI.some(c => c.codice === parametri.get('c')) ? parametri.get('c') : '';
   const mie = parametri.get('mie') === '1';
+  let chiesta = parametri.get('foto') || '';
   const io = impostazioniApp.autore;
   const opzioni = `<option value=""${commessa ? '' : ' selected'}>— scegli il cantiere —</option>`
     + CANTIERI.map(c => `<option value="${scappaHtml(c.codice)}"${c.codice === commessa ? ' selected' : ''}>${scappaHtml(c.etichetta)}</option>`).join('');
@@ -127,10 +130,10 @@ export async function vistaUltime(el, _sotto, parametri) {
   // Cantiere e interruttore riscrivono l'indirizzo (senza lasciare passi nella
   // cronologia): la pagina si ridisegna da capo e «Indietro» resta Foto.
   el.querySelector('#ultime-cantiere').addEventListener('change', evento => {
-    naviga(indirizzo(evento.target.value, mie), true);
+    naviga(indirizzoUltime(evento.target.value, { mie }), true);
   });
   el.querySelector('#ultime-mie').addEventListener('change', evento => {
-    naviga(indirizzo(commessa, evento.target.checked), true);
+    naviga(indirizzoUltime(commessa, { mie: evento.target.checked }), true);
   });
   const esito = el.querySelector('#fc-esito');
   const righe = el.querySelector('#fc-righe');
@@ -154,19 +157,23 @@ export async function vistaUltime(el, _sotto, parametri) {
   const dove = { foto: 'cantiere', commessa };
   aggiornaRiunione();
   const perId = new Map();
-  righe.addEventListener('click', evento => {
-    const cella = evento.target.closest('button.segn-mini[data-nome]');
-    if (!cella) return;
+  const apri = idClient => {
     // Dalla 0.66.6 si scorre fra le foto dell'elenco, quelle già lette (anche
     // dopo «Mostra altre»), nell'ordine in cui stanno; i video non si aprono.
     const fotoDellElenco = [...righe.querySelectorAll('.segn-foto-riga')]
       .map(r => perId.get(r.dataset.id))
       .filter(r => r && r.genere !== 'video');
-    const posizione = Math.max(0, fotoDellElenco.findIndex(r => r.idClient === cella.dataset.nome));
-    const foto = fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) }));
+    const posizione = fotoDellElenco.findIndex(r => r.idClient === idClient);
+    // Una foto chiesta dall'indirizzo e fuori dall'elenco (più vecchia di 7 giorni) si apre da sola.
+    const foto = posizione < 0 ? [{ dove, nome: idClient }]
+      : fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) }));
     // A servizio spento il visore è quello di sempre.
-    if (puoSegnare()) apriConSegno(foto, posizione, commessa);
-    else apriVisore(foto, posizione, commessa);
+    if (puoSegnare()) apriConSegno(foto, Math.max(0, posizione), commessa);
+    else apriVisore(foto, Math.max(0, posizione), commessa);
+  };
+  righe.addEventListener('click', evento => {
+    const cella = evento.target.closest('button.segn-mini[data-nome]');
+    if (cella) apri(cella.dataset.nome);
   });
   let mostrate = 0;
   const pagina = async () => {
@@ -182,6 +189,12 @@ export async function vistaUltime(el, _sotto, parametri) {
     letto.righe.forEach(r => perId.set(r.idClient, r));
     righe.insertAdjacentHTML('beforeend', letto.righe.map(r => rigaFotoCantiere(r, commessa)).join(''));
     mostrate += letto.righe.length;
+    if (chiesta) {
+      // Aperta, il parametro si toglie: chiusa la foto si resta nell'elenco.
+      history.replaceState(history.state, '', indirizzoUltime(commessa, { mie }));
+      apri(chiesta);
+      chiesta = '';
+    }
     esito.className = 'tenue';
     delete esito.dataset.caso;
     const di = mie ? ' tue' : '';

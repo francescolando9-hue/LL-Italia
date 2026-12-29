@@ -379,3 +379,8 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
   text-align: left;
   cursor: pointer;
 }
+
+/* I collegamenti (30/12/2026): la zona da toccare è alta 44, l'imbottitura rientra col margine e
+   le righe intorno non si spostano. */
+.segn-legame { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--blu); text-decoration: none; }
+.segn-legame:hover, .segn-legame:focus-visible { text-decoration: underline; }

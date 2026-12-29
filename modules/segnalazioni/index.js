@@ -772,7 +772,9 @@ function fraseTodoInCoda(t) {
   return rigaTodoDelPasso(nomeTodo(t), FRASI_STATO_TODO[momento]);
 }
 
-function rigaPasso(p, todo = null) {
+// `nota`: la segnalazione è fra quelle che il telefono ha, e la sua scheda si apre.
+function rigaPasso(p, todo = null, nota = false) {
+  const conScheda = dove => (nota ? `<a class="segn-legame" href="${ROTTA}/scheda?id=${encodeURIComponent(p.idSegnalazione)}">${dove}</a>` : dove);
   if (invio.eTodo(p)) {
     // Per un esterno il to do non esiste (n. 73): la riga sparisce.
     if (esterno()) return '';
@@ -780,7 +782,7 @@ function rigaPasso(p, todo = null) {
     // una riga sua, perché ha ancora da partire e può avere il suo «Riprova».
     return `
     <li class="segn-passo segn-todo-coda" data-id="${p.id}">
-      <span class="segn-dove">${dicituraTodo(p)}</span>
+      <span class="segn-dove">${conScheda(dicituraTodo(p))}</span>
       <span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(p))}</span>
       <span class="segn-meta">${badgeStato(p)}</span>
     </li>`;
@@ -788,7 +790,7 @@ function rigaPasso(p, todo = null) {
   const verso = p.azione === 'passaggio' ? ` ${aDavanti(p.passaA)} ${scappaHtml(p.passaA)}` : '';
   return `
     <li class="segn-passo" data-id="${p.id}">
-      <span class="segn-dove">${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}</span>
+      <span class="segn-dove">${conScheda(`${NOMI_AZIONE[p.azione] || p.azione}${verso} · ${scappaHtml(p.commessa || '')} ${p.azione === 'apertura' ? scappaHtml(luogo(p)) : ''}`)}</span>
       <span class="segn-testo">${scappaHtml(String(p.testo || '').slice(0, 90))}</span>
       ${todo && !esterno() ? `<span class="segn-testo segn-todo-passo">${scappaHtml(fraseTodoInCoda(todo))}</span>` : ''}
       <span class="segn-meta">${badgeStato(p)}${(p.foto || []).length ? ` · ${p.foto.length} foto` : ''}</span>
@@ -827,14 +829,15 @@ function dicituraFoto(p) {
 // cui si guarda.
 const inAttesa = p => p.stato !== 'errore' || p.ultimoErrore === invio.MESSAGGIO_ATTESA_PASSO;
 
-export function righeCoda(elementi) {
+// `note`: gli idSegnalazione che hanno una scheda da aprire.
+export function righeCoda(elementi, note = new Set()) {
   // Il to do del passo in coda va nella riga del passo (0.66.7): non ha una riga sua.
   const passiInCoda = new Set(elementi.filter(p => !invio.eAccessorio(p)).map(p => p.id));
   const todoDi = new Map(elementi.filter(p => invio.eTodo(p) && passiInCoda.has(p.idPasso)).map(t => [t.idPasso, t]));
   const daMostrare = elementi.filter(p => !(invio.eTodo(p) && passiInCoda.has(p.idPasso)));
   return raggruppaFoto(daMostrare, p => `${p.idPasso}|${inAttesa(p) ? 'attesa' : `errore|${p.ultimoErrore}`}`)
     .map(({ p, ids }) => {
-      if (!invio.eFoto(p)) return rigaPasso(p, todoDi.get(p.id) || null);
+      if (!invio.eFoto(p)) return rigaPasso(p, todoDi.get(p.id) || null, note.has(p.idSegnalazione));
       const gruppo = elementi.filter(x => ids.includes(x.id));
       const badge = !inAttesa(p) ? badgeStato(p, ids)
         : gruppo.some(x => x.stato === 'invio') ? '<span class="badge badge-invio">Invio in corso</span>'
@@ -1434,7 +1437,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
   // PC (0.53.0) si dividono in testa, contesto (cosa c'è) e lavorazione (cosa
   // fai tu), con la barra d'azione in fondo. Gli identificatori sono gli stessi.
   const titoloHtml = `<h2 id="segn-titolo-scheda">${scappaHtml(titoloDi(s))}</h2>`;
-  const doveHtml = `<p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>`;
+  const doveHtml = `<p class="segn-dove">${s.commessa ? `<a class="segn-legame" href="${ROTTA}/cantiere?c=${encodeURIComponent(s.commessa)}">${scappaHtml(s.commessa)}</a>` : ''} · ${scappaHtml(luogo(s))}</p>`;
   const metaHtml = `<p class="tenue segn-meta-scheda">${s.id ? `Segnalazione n. ${s.id}` : 'Segnalazione nuova, non ancora arrivata'}${s.apertaDa ? ` · aperta da ${scappaHtml(s.apertaDa)}` : ''}${s.apertaIl ? ` il ${dataLeggibile(s.apertaIl)}` : ''}</p>`;
   // In cima (dalla 0.66.7, proposta 1A del Designer, 15/12/2026): chi ce l'ha,
   // l'intervento previsto, poi a tutta larghezza l'ultimo passaggio (la nota, e
@@ -1526,7 +1529,7 @@ async function vistaScheda(el, _sotto, parametri, giaRiletta = false, cambiataMe
     el.innerHTML = `
       ${cambiataHtml}
       <header class="pc-scheda-testa">
-        <p class="segn-dove">${scappaHtml(s.commessa)} · ${scappaHtml(luogo(s))}</p>
+        ${doveHtml}
         ${titoloHtml}
         ${metaHtml}
         ${pillola}

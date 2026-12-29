@@ -16,6 +16,7 @@ import { messaggioSalvataggio, memoriaPiena, righeAvvisoRitardo, fraseMemoriaDi,
 import { rigaErrore } from '../../core/riga-errore.js';
 import { daPc } from '../../core/schermo.js';
 import { assicuraStileFoto, apriVisore, pianoAParole } from '../../core/foto-vista.js';
+import { fotoServerDisponibile } from '../../core/foto-server.js';
 import { aggiorna as aggiornaRiunione, puoSegnare, RIGA_MASSIMA } from '../../core/riunione-servizio.js';
 import { elementiInRitardo, CONTROLLO_RITARDO_MS, paroleInCoda } from '../../core/coda-invio.js';
 import { timestampDispositivo } from '../../core/orario.js';
@@ -44,7 +45,7 @@ import { assicuraStileIdentita } from '../../core/registrazione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
 import { vistaImpostazioniFoto } from './vista-impostazioni.js';
 import { vistaConfigura, vistaCondividi, configurazione } from './configurazione.js';
-import { vistaUltime, pulsanteUltime, ROTTA_ULTIME } from './ultime.js';
+import { vistaUltime, pulsanteUltime, indirizzoUltime, ROTTA_ULTIME } from './ultime.js';
 
 // Le classi sono quelle del design system in core/ui.css, le stesse del
 // modulo Bolle. Vanno tenute allineate a quel foglio: `badge-attesa` e
@@ -573,8 +574,12 @@ function rigaSegno(r) {
   }
   const { righe, comando } = segni.parole(stato);
   const testi = [...(stato.segnata ? ['<b>Per la riunione</b>'] : []), ...righe.map(scappaHtml)];
-  return `<div class="riu-oggi" ${dati}>${testi.length > 0
-    ? `<div class="riu-detta">${segni.SEGNO}<span>${testi.join('<br>')}</span></div>` : ''}${comando
+  // Il segno che il server ha porta alla foto in «Riunione»; uno che aspetta non ci è ancora.
+  const inRiunione = stato.segnata && stato.sulServer && !stato.aspetta;
+  const detta = `${segni.SEGNO}<span>${testi.join('<br>')}</span>`;
+  return `<div class="riu-oggi" ${dati}>${testi.length === 0 ? ''
+    : inRiunione ? `<a class="riu-detta" href="#/riunione?foto=${encodeURIComponent(r.id)}">${detta}</a>`
+      : `<div class="riu-detta">${detta}</div>`}${comando
     ? `<button class="btn btn-secondario btn-piccolo" type="button" data-segno="apri">${comando}</button>` : ''}</div>`;
 }
 
@@ -1341,6 +1346,7 @@ async function ridisegna() {
   } else {
     const scritto = lista.querySelector('#riu-oggi-riga');
     const cursore = scritto && scritto === document.activeElement ? [scritto.selectionStart, scritto.selectionEnd] : null;
+    const conServer = fotoServerDisponibile();
     lista.innerHTML = inCoda.map(r => {
       const stato = ETICHETTE_STATO[r.stato] || ETICHETTE_STATO.in_coda;
       const ora = oraNellaRiga(r.creatoIl);
@@ -1375,20 +1381,24 @@ async function ridisegna() {
       const ripreso = r.ripreso
         ? '<div class="tenue">Invio interrotto da una chiusura dell’app: ripreso.</div>' : '';
       const nota = r.nota ? `<div class="tenue">${scappaHtml(r.nota)}</div>` : '';
+      const miniatura = r.dalServer
+        ? '<span class="foto-miniatura foto-senza-anteprima" title="Arrivata in ufficio">&#9729;</span>'
+        : r.anteprima
+          ? `<img class="foto-miniatura" src="${urlFoto(r.anteprima)}" alt="">`
+          : r.genere === 'video'
+            ? '<span class="foto-miniatura foto-senza-anteprima">&#127909;</span>'
+            : eHeicSenzaAnteprima(r)
+              ? '<span class="foto-miniatura foto-senza-anteprima foto-heic">HEIC</span>'
+              : `<img class="foto-miniatura" src="${urlFoto(r.foto)}" alt="">`;
+      // Il cantiere porta alle sue ultime foto; una foto inviata, alla foto intera sul server.
+      const siApre = conServer && r.stato === 'inviata' && r.genere !== 'video';
+      const cantiere = scappaHtml(etichettaCantiere(r.commessa));
       return `
         <li class="foto-voce${r.dalServer ? ' foto-dal-server' : ''}">
-          ${r.dalServer
-            ? '<span class="foto-miniatura foto-senza-anteprima" title="Arrivata in ufficio">&#9729;</span>'
-            : r.anteprima
-            ? `<img class="foto-miniatura" src="${urlFoto(r.anteprima)}" alt="">`
-            : r.genere === 'video'
-              ? '<span class="foto-miniatura foto-senza-anteprima">&#127909;</span>'
-              : eHeicSenzaAnteprima(r)
-                ? '<span class="foto-miniatura foto-senza-anteprima foto-heic">HEIC</span>'
-                : `<img class="foto-miniatura" src="${urlFoto(r.foto)}" alt="">`}
+          ${siApre ? `<a class="foto-apri" href="${scappaHtml(indirizzoUltime(r.commessa, { foto: r.id }))}" aria-label="Apri la foto">${miniatura}</a>` : miniatura}
           <div class="foto-dettagli">
             <div class="riga">
-              <span class="coda-cantiere">${scappaHtml(etichettaCantiere(r.commessa))}</span>
+              ${conServer ? `<a class="coda-cantiere" href="${scappaHtml(indirizzoUltime(r.commessa))}">${cantiere}</a>` : `<span class="coda-cantiere">${cantiere}</span>`}
               <span class="badge ${stato.classe}">${stato.testo}</span>
               <span class="coda-sotto">${etichettaCategoria(r.tipo)
                 ? `<span class="foto-tag">${scappaHtml(etichettaCategoria(r.tipo))}</span> ` : ''}${r.genere === 'video'

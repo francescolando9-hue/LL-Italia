@@ -492,3 +492,14 @@
   padding: 0 16px; font-size: 1rem; font-weight: 600;
   background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
 }
+
+/* I collegamenti (30/12/2026): la zona da toccare è alta 44, l'imbottitura rientra col margine e
+   le righe intorno non si spostano. */
+a.bolle-riga { box-sizing: border-box; text-decoration: none; }
+.bolle-visore-testa a.bolle-riga { min-height: 44px; align-content: center; cursor: pointer; }
+.bolle-visore-testa a.bolle-riga .cantiere { text-decoration: underline; text-underline-offset: 3px; }
+.bolle-apri { flex: none; display: block; padding: 8px; margin: -8px; }
+.bolle-apri .bolle-miniatura { display: block; }
+.bolle-legame { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--blu); font-weight: 600; text-decoration: none; }
+.bolle-legame:hover, .bolle-legame:focus-visible { text-decoration: underline; }
+.bolle-visore-messaggio .bolle-legame { color: inherit; text-decoration: underline; }

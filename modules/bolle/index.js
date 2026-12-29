@@ -2,7 +2,7 @@
 // Flusso felice in 4 tocchi: foto → apri il menù del cantiere → scegli il cantiere → Invia.
 // Il cantiere non si preseleziona (dalla 0.38.0): si sceglie a ogni invio.
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
-import { moduloAcceso, registrato } from '../../core/accesso.js';
+import { moduloAcceso } from '../../core/accesso.js';
 import { fotocameraDisponibile, apriFotocamera, haFotocamera } from '../../core/fotocamera.js';
 import { tipoDispositivo } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
@@ -21,7 +21,7 @@ import { sincronizzaLivelli, campiLivelli, etichettaFaseOLotto, azzeraFase, fase
 import * as coda from './coda.js';
 import * as invio from './invio.js';
 import { vistaImpostazioniBolle } from './vista-impostazioni.js';
-import { vistaStorico } from './storico.js';
+import { vistaStorico, ROTTA_MAGAZZINO, conMagazzino, indirizzoBolleArrivate, indirizzoBolla } from './storico.js';
 import {
   sostitutaDi, fraseSostituitaBreve, valutaCorrezione, fraseTutteLePagine, fraseUfficioAnnullare, fraseNonArrivata, fraseSenzaFoto,
 } from './correzione.js';
@@ -185,10 +185,7 @@ function vaiAlCampo(dove) {
 // Porta alle Bolle del cantiere scelto qui sopra; senza cantiere, alla scelta
 // del cantiere del Magazzino. «L'ultimo aperto nel Magazzino» non si usa: il
 // Magazzino non lo ricorda (nessun dato salvato), e qui non si aggiunge.
-const ROTTA_MAGAZZINO = '#/magazzino';
-const conMagazzino = () => registrato() && moduloAcceso('magazzino');
-export const indirizzoBolleArrivate = cantiere => (cantiere
-  ? `${ROTTA_MAGAZZINO}/${encodeURIComponent(cantiere)}/bolle` : ROTTA_MAGAZZINO);
+export { indirizzoBolleArrivate };
 
 // La fase (o il lotto) all'ultimo ridisegno, e la bolla inviata che si sta
 // rimandando. Il riquadro di «Rimanda» sta fuori dalla lista della coda, che
@@ -712,14 +709,17 @@ async function ridisegna() {
         ? `<button class="btn btn-secondario btn-piccolo bolle-rimanda" data-id="${r.id}">${
           rimandoAperto === r.id ? 'Chiudi' : 'Correggi'}</button>` : '';
       const giaCorretta = sostituta
-        ? `<div class="tenue bolle-gia-corretta">${scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
+        ? `<div class="tenue bolle-gia-corretta">${sostituta.stato === 'inviata'
+          ? `<a class="bolle-legame" href="${indirizzoBolla(sostituta.id)}">${scappaHtml(fraseSostituitaBreve(sostituta))}</a>` : scappaHtml(fraseSostituitaBreve(sostituta))}</div>` : '';
+      // Una bolla inviata è nello storico di questo telefono: la miniatura la apre.
+      const miniatura = `<img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">`;
       const giaPresente = r.giaPresente
         ? '<div class="tenue">Era già in raccolta: nessun doppione creato.</div>' : '';
       const ripreso = r.ripreso
         ? '<div class="tenue">Invio interrotto da una chiusura dell’app: ripreso.</div>' : '';
       return `
         <li class="bolle-voce">
-          <img class="bolle-miniatura" src="${urlFoto(r.foto)}" alt="">
+          ${r.stato === 'inviata' ? `<a class="bolle-apri" href="${indirizzoBolla(r.id)}" aria-label="Apri la bolla">${miniatura}</a>` : miniatura}
           <div class="bolle-dettagli">
             <div class="riga">
               <span class="coda-cantiere">${Number(r.pagine) > 1 ? `<span class="bolle-pagina-riga">pag. ${r.pagina}/${r.pagine}</span> ` : ''}${scappaHtml(etichettaCantiere(r.cantiere))}</span>

@@ -44,6 +44,17 @@ Delle foto inviate il telefono conserva l'originale solo per le ultime N (impost
 
 Il registro è **locale al dispositivo**: mostra ciò che quel telefono ha inviato, non è la vista condivisa della raccolta e non segue il cambio di dispositivo. Il raggruppamento per giorno usa la **data di scatto** (`dataInvio`), non l'istante di consegna al server.
 
+### Dove porta ogni oggetto (30/12/2026)
+
+Bolla, foto, cantiere e segnalazione sono collegamenti veri: si toccano, e si aprono in un'altra scheda. Portano solo dove c'è la chiave; dove manca, o il servizio non risponde, resta il testo.
+
+- **La bolla inviata** ha il suo indirizzo, `#/bolle/storico?bolla=<IdClient>`: lo usano le righe dell'elenco, le miniature della coda e «Già corretta: la sostituisce la n. …». Se su quel telefono la bolla non c'è, la pagina lo dice.
+- **Dalla bolla al Magazzino:** la testa del visore e le parole «l'originale» portano a `#/magazzino/<cantiere>/bolle?bolla=<id>`, dove c'è la foto. La pagina si trova per IdClient fra le bolle che il Magazzino ha di quel cantiere (una lettura al minuto per cantiere), e solo per chi ha il Magazzino.
+- **In Foto, «Oggi»:** il cantiere porta alle sue ultime foto; una foto inviata alla foto intera, `#/foto/ultime?c=<cantiere>&foto=<IdClient>`, anche se ha più di 7 giorni; «Per la riunione» alla foto in Riunione.
+- **In Riunione:** ogni foto ha il suo indirizzo (`?foto=<IdClient>`), il titolo del cantiere porta alle sole foto del cantiere.
+- **In Segnalazioni:** il titolo del cantiere e la commessa nella scheda portano alle segnalazioni del cantiere; un passo in «Da inviare» alla sua segnalazione.
+- **Come si prova:** `node collaudi/esegui.js 165-`. Dal telefono: «Bolle inviate», tocca una bolla, tocca la riga in alto: si apre quella bolla nel Magazzino, con «Apri la foto».
+
 ### Storico che non si perde (dalla 0.46.0)
 
 Il caso di Paolo del 01/12/2026: un telefono che perde i dati dell'app perdeva anche la lista delle foto e delle bolle inviate. Dalla 0.46.0:

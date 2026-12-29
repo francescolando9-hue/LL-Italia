@@ -4,6 +4,7 @@
 //   #/riunione         «Da vedere», per cantiere
 //   #/riunione/viste   «Viste», per giorno
 //   ?c=<cantiere>      un cantiere solo, chiesto al server (l'elenco si ferma a 120)
+//   ?foto=<IdClient>   apre quella foto; aperta, il parametro si toglie
 //
 // La foto è una sola e resta dov'è: qui si legge dalla funzione `riunione`, che dà solo le
 // foto segnate. A servizio spento, o senza la funzione, il modulo non c'è: né la voce, né la
@@ -39,6 +40,8 @@ const TESTI = {
   nonTolta: 'Non è stata tolta. Riprova.',
   giaVista: 'Già vista in riunione: non si cambia più.',
   nonPiu: 'Non è più fra le foto della riunione.',
+  nonDaVedere: 'Non è più fra le foto da vedere.',
+  nonFraViste: 'Non è fra le foto viste.',
 };
 
 const visibile = () => servizioAcceso() && puoVedere();
@@ -95,12 +98,12 @@ function quadro(f) {
   return `<span class="riu-quadro">${m ? `<img src="${m.src}" alt="">` : siApre(f) ? '…' : 'Video'}</span>`;
 }
 
-function carta(f, viste) {
+function carta(f, { viste, commessa }) {
   const dentro = `${quadro(f)}<span class="riu-sotto">${viste ? `<span class="riu-meta"><i>${scappaHtml(f.commessa)}</i></span>` : ''}${
     f.riga ? `<span class="riu-scritta">${scappaHtml(f.riga)}</span>` : ''}<span class="riu-meta">${inElenco(pezziFoto(f, { viste }))}</span></span>`;
   const togli = f.foto.stato === 'non_arrivata' && !viste && puoTogliere();
   return `<li class="riu-foto" data-id="${scappaHtml(f.idFoto)}">${siApre(f)
-    ? `<button class="riu-apri" type="button">${dentro}</button>` : `<div class="riu-apri">${dentro}</div>`}${
+    ? `<a class="riu-apri" href="${scappaHtml(indirizzo(viste, commessa, f.idFoto))}">${dentro}</a>` : `<div class="riu-apri">${dentro}</div>`}${
     togli ? '<button class="btn btn-secondario" type="button" data-togli>Togli dalla riunione</button>' : ''}</li>`;
 }
 
@@ -110,7 +113,7 @@ let pagina = null;
 
 const gruppiDi = p => (!p.dati ? [] : p.viste
   ? p.dati.giorni.map(g => ({ titolo: giornoPerEsteso(g.giorno), foto: g.foto }))
-  : p.dati.cantieri.map(c => ({ titolo: etichettaCantiere(c.commessa), foto: c.foto })));
+  : p.dati.cantieri.map(c => ({ titolo: etichettaCantiere(c.commessa), href: p.commessa ? '' : indirizzo(false, c.commessa), foto: c.foto })));
 const tutteLeFoto = p => gruppiDi(p).flatMap(g => g.foto);
 
 function giornoPerEsteso(giorno) {
@@ -118,7 +121,10 @@ function giornoPerEsteso(giorno) {
   return testo.charAt(0).toUpperCase() + testo.slice(1);
 }
 
-const indirizzo = (viste, commessa) => `${viste ? ROTTA_VISTE : ROTTA}${commessa ? `?c=${encodeURIComponent(commessa)}` : ''}`;
+function indirizzo(viste, commessa, foto = '') {
+  const parametri = [commessa && `c=${encodeURIComponent(commessa)}`, foto && `foto=${encodeURIComponent(foto)}`].filter(Boolean).join('&');
+  return `${viste ? ROTTA_VISTE : ROTTA}${parametri ? `?${parametri}` : ''}`;
+}
 
 function avvisoHtml(p, foto) {
   if (p.errore) return avviso(fraseRiunione(p.errore));
@@ -143,7 +149,7 @@ function tagliatoHtml(p, foto) {
 function corpoHtml(p) {
   const foto = tutteLeFoto(p);
   if (!p.dati) return p.errore ? avvisoHtml(p, foto) : '<p class="tenue">Lettura in corso…</p>';
-  const gruppi = gruppiDi(p).map(g => `<section class="riu-gruppo"><h2>${scappaHtml(g.titolo)}<span>${quante(g.foto.length)}</span></h2><ul class="riu-griglia">${g.foto.map(f => carta(f, p.viste)).join('')}</ul></section>`).join('');
+  const gruppi = gruppiDi(p).map(g => `<section class="riu-gruppo"><h2>${g.href ? `<a href="${scappaHtml(g.href)}">${scappaHtml(g.titolo)}</a>` : scappaHtml(g.titolo)}<span>${quante(g.foto.length)}</span></h2><ul class="riu-griglia">${g.foto.map(f => carta(f, p)).join('')}</ul></section>`).join('');
   const vuota = p.viste
     ? `<section class="scheda riu-vuota"><h2>${TESTI.vuotoViste}</h2></section>`
     : `<section class="scheda riu-vuota"><h2>${TESTI.vuoto}</h2><p>${TESTI.comeSiSegna}</p></section>`;
@@ -370,6 +376,25 @@ function apri(p, idFoto) {
   });
 }
 
+// La foto dell'indirizzo. Si toglie il parametro solo adesso: una pagina ridisegnata mentre
+// l'elenco arriva la apre lo stesso.
+function apriChiesta(p, idFoto) {
+  if (!viva(p) || p.errore) return;
+  history.replaceState(history.state, '', indirizzo(p.viste, p.commessa));
+  const f = tutteLeFoto(p).find(x => x.idFoto === idFoto);
+  if (f) {
+    if (siApre(f)) apri(p, idFoto);
+    return;
+  }
+  // Con l'elenco tagliato non si sa: lo dice già la riga «Ne vedi 120».
+  if (p.dati.troncato) return;
+  const nodo = document.createElement('p');
+  nodo.className = 'avviso avviso-info riu-avviso';
+  nodo.setAttribute('role', 'status');
+  nodo.textContent = p.viste ? TESTI.nonFraViste : TESTI.nonDaVedere;
+  mettiFatto(p, nodo);
+}
+
 async function vistaPagina(el, sotto, parametri) {
   if (!impostazioniApp.autore) {
     naviga('#/benvenuto', true);
@@ -401,11 +426,15 @@ async function vistaPagina(el, sotto, parametri) {
     if (evento.target.closest('#riu-riprova')) { riprova(p); return; }
     const togli = evento.target.closest('[data-togli]');
     if (togli) { togliNonArrivata(p, togli); return; }
-    const apriQuesta = evento.target.closest('button.riu-apri');
-    if (apriQuesta) apri(p, apriQuesta.closest('.riu-foto').dataset.id);
+    const apriQuesta = evento.target.closest('a.riu-apri');
+    // Con un tasto premuto (altra scheda, altra finestra) lo apre il browser.
+    if (!apriQuesta || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    evento.preventDefault();
+    apri(p, apriQuesta.closest('.riu-foto').dataset.id);
   });
   disegna(p);
   await leggi(p);
+  if (parametri.get('foto')) apriChiesta(p, parametri.get('foto'));
   // Il numero di «Da vedere» viene dall'elenco intero.
   if (viste || commessa) aggiorna();
 }

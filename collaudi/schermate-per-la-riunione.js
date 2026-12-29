@@ -104,7 +104,7 @@ async function principale() {
   const apriElenco = async ({ b, t, p }) => { await b.vai(t, '#/riunione', '.riu-foto'); await pronta(p); };
   const apriViste = async ({ b, t, p }) => { await b.vai(t, '#/riunione/viste', '.riu-foto'); await pronta(p); };
   const apriPrima = async p => {
-    await p.click('button.riu-apri');
+    await p.click('a.riu-apri');
     await p.waitForSelector('.segn-intera-foto', { timeout: 20000 });
     await p.waitForTimeout(500);
   };
