@@ -23,16 +23,14 @@
 //   title); 7 «Invio annullato: il PDF non è partito.»; 8 senza indirizzo,
 //   pulsante spento e «Manca l'indirizzo di …: invia il PDF a mano.».
 // Chiudendo o nascondendo la pagina prima dei 5 secondi la richiesta (già firmata) parte subito con
-// `keepalive` (dalla 0.71.2, guasto n. 46 della terza prova). Se il browser la perde, l'invio si completa alla
-// riapertura dell'app entro 10 minuti (invio-sospeso.js). Un doppio tocco
+// `keepalive` (dalla 0.71.2, guasto n. 46 della terza prova). Se il browser la perde, alla riapertura il riquadro
+// dice che l'invio non è partito (invio-sospeso.js). Un doppio tocco
 // non scrive due volte: il pulsante si spegne al primo tocco e il server, con
 // una richiesta aperta, risponde `gia`.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
-import {
-  ricorda, dimentica, nonPartito, lasciaIlPosto, completa, eAncora, impronta, EVENTO,
-} from './invio-sospeso.js';
+import { ricorda, dimentica, esitoSospeso, arrivatoIntanto } from './invio-sospeso.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
@@ -57,8 +55,7 @@ export const TESTI_INVIO = {
   annullato: 'Invio annullato: il PDF non è partito.',
   tardi: 'Troppo tardi per annullare: l\'invio è già richiesto.',
   nonInviato: 'PDF non inviato: riprova tra poco.',
-  // La pagina si è chiusa, l'invio si è perso e non riparte da sé: sono passati 10 minuti, o c'era una nota (che
-  // sul dispositivo non resta).
+  // La pagina si è chiusa e la richiesta non è arrivata. La nota non resta sul dispositivo: va riscritta.
   nonPartito: 'L\'invio non è partito: premi di nuovo.',
   nonPartitoNota: 'L\'invio non è partito: riscrivi la nota e premi di nuovo.',
   mancaPdf: 'Manca il PDF del SAL: il pulsante si accende quando c\'è.',
@@ -235,8 +232,6 @@ export function bloccoInvio(sezione, x, {
   let ascolta = null;
   // L'invio ricordato sul dispositivo, finché il server non risponde o si annulla.
   let sospeso = null;
-  // L'invio in sospeso di questo SAL si è concluso mentre si faceva altro: `x` è vecchio, si rilegge prima di mandare.
-  let daRileggere = false;
   const parametriInvio = () => ({ id: x.id, ...(notaScritta.trim() ? { nota: notaScritta.trim() } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
   const smettiDiAscoltare = () => { if (ascolta) { ascolta(); ascolta = null; } };
 
@@ -347,14 +342,12 @@ export function bloccoInvio(sezione, x, {
   // Stato 3: rotellina mentre il server controlla, senza scrivere.
   const controlla = async () => {
     if (fase !== 'anteprima') return;
-    const premuto = Date.now();
     fase = 'controllo';
     disegna();
     let gia = false;
     try {
-      await lasciaIlPosto(x);
-      const r = await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) });
-      gia = Boolean(r && r.gia);
+      gia = await arrivatoIntanto(x);
+      if (!gia) gia = (await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) })).gia === true;
     } catch (err) {
       fase = 'anteprima';
       errore(err);
@@ -363,12 +356,10 @@ export function bloccoInvio(sezione, x, {
       return;
     }
     if (!sezione.isConnected) return;
-    // Già richiesto (dal completamento, da un'altra finestra o persona): non c'è niente da annullare, si mostra com'è.
-    if (gia || daRileggere) { fase = 'riposo'; ridisegna(); return; }
-    // Prima di «Annulla» l'invio è già ricordato: se la richiesta in chiusura si perde, si completa alla riapertura.
-    const segno = await ricorda(x, { premuto, ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
-    if (!sezione.isConnected) { dimentica(segno); return; }
-    sospeso = segno;
+    // L'invio è già richiesto: non c'è niente da annullare, si rilegge e si mostra com'è.
+    if (gia) { fase = 'riposo'; ridisegna(); return; }
+    sospeso = await ricorda(x, { ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
+    if (!sezione.isConnected) { dimentica(sospeso); return; }
     // Stato 4: «Parte … · Annulla» per 5 secondi; niente è scritto.
     fase = 'annullabile';
     avviso = null;
@@ -395,8 +386,7 @@ export function bloccoInvio(sezione, x, {
     pronta = null;
     fase = 'riposo';
     avviso = { frase: TESTI_INVIO.annullato, tipo: 'info' };
-    if (daRileggere) ridisegna();
-    else disegna();
+    disegna();
   };
 
   // Stato 5 (o 6): allo scadere si scrive la richiesta.
@@ -423,35 +413,27 @@ export function bloccoInvio(sezione, x, {
       avviso = null;
       fase = 'riposo';
     } catch (err) {
-      // In chiusura, senza risposta del server, resta ricordato e si completa alla riapertura. Se invece la pagina è
-      // ancora viva si completa adesso, e solo dopo si dice com'è andata: «non inviato» non può poi partire da sé.
-      if (keepalive && !(err && err.stato) && eAncora(sospeso)) {
-        await completa();
-        if (!eAncora(sospeso)) { if (sezione.isConnected) ridisegna(); return; }
-      }
-      dimentica(sospeso);
+      // Senza risposta del server non si sa se è arrivata: resta ricordata, e chi rilegge lo dice.
+      const incerto = keepalive && !(err && err.stato);
+      if (!incerto) dimentica(sospeso);
       errore(err);
       fase = 'anteprima';
-      if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
+      if ((incerto && !notaScritta.trim()) || ['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
     }
     if (sezione.isConnected) disegna();
   };
 
-  // Un invio in sospeso completato, o che non riparte più da sé, mentre il riquadro è aperto: si rilegge il SAL.
-  const mio = impronta(x.id).catch(() => '');
-  const alCompletamento = async ev => {
-    if (!sezione.isConnected) { window.removeEventListener(EVENTO, alCompletamento); return; }
-    if (ev.detail.sal !== await mio) return;
-    if (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim())) ridisegna();
-    else if (fase !== 'scrittura') daRileggere = true;
-    else if (sospeso && !eAncora(sospeso)) ridisegna();
-  };
-  window.addEventListener(EVENTO, alCompletamento);
-  nonPartito(x).then(perso => {
-    if (!perso || !sezione.isConnected || !['riposo', 'anteprima'].includes(fase)) return;
-    avviso = { frase: perso.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
-    disegna();
-  }).catch(() => {});
+  // Un invio di prima rimasto in sospeso: è arrivato, è presto per saperlo (si rilegge fra poco), o non è partito.
+  esitoSospeso(x).then(r => {
+    if (!r) return;
+    const libero = () => sezione.isConnected && (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim()));
+    if (r.fra) {
+      setTimeout(() => { if (libero()) ridisegna(); }, r.fra);
+    } else if (libero()) {
+      avviso = { frase: r.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
+      disegna();
+    }
+  }).catch(() => { /* non si sa: non si dice niente */ });
 
   if (apri && (s.caso === 'mai' || (s.caso === 'errore' && !s.aMano))) fase = 'anteprima';
   disegna();
