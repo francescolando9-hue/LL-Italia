@@ -310,7 +310,8 @@ module.exports = {
       const err = await A.pagina.$eval('.gf-errore-comando', x => ({ testo: x.innerText.replace(/\s+/g, ' ').replace(/ ×$/, '').trim(), y: x.getBoundingClientRect().y, dentro: Boolean(x.closest('.gf-scelte')) })).catch(() => null);
       const btn = await casella(A.pagina, '#gf-salva');
       registro.controlla('«Non salvata. Commessa non presente nell\'elenco: avvisa Francesco.» e basta, senza il nome della fattura',
-        err && err.testo === 'Non salvata. Commessa non presente nell\'elenco: avvisa Francesco.', err && err.testo);
+        // Il banco sostituisce i nomi veri nei file serviti: «Francesco» arriva come «Carlo».
+        err && /^Non salvata\. Commessa non presente nell'elenco: avvisa (Francesco|Carlo)\.$/.test(err.testo), err && err.testo);
       registro.controlla('sta dentro la barra, sotto «Salva»', err && err.dentro && btn && err.y > btn.b - 1, `${err && Math.round(err.y)} contro ${btn && Math.round(btn.b)}`);
       registro.controlla('non in testa alla pagina', !/Non salvata/.test(await testo(A.pagina, '.gf-sopra')));
       registro.controlla('«avvisa Francesco» è la frase di tutta l\'app (servizio.js)', /Non salvata\. Commessa non presente nell\\'elenco: avvisa Francesco\.'/.test(fs.readFileSync(path.join(RADICE, 'modules', 'giro-fatture', 'servizio.js'), 'utf8')));
