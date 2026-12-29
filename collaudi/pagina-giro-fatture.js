@@ -5,11 +5,11 @@ const aiuto = require('./aiuto');
 const attesa = ms => new Promise(r => setTimeout(r, ms));
 
 function creaPagina({ browser, registro, porta }) {
-  const conPagina = async (fai, { width = 1536, height = 864 } = {}) => {
+  const conPagina = async (fai, { width = 1536, height = 864, hasTouch = false } = {}) => {
     const banco = await creaBanco({ porta, prova: true, giroFatture: true, giroRegistraDopoMs: 0 });
     let t = null;
     try {
-      t = await aiuto.nuovoTelefono(browser, { viewport: { width, height }, isMobile: false, hasTouch: false });
+      t = await aiuto.nuovoTelefono(browser, { viewport: { width, height }, isMobile: false, hasTouch });
       const p = t.pagina;
       p.setDefaultTimeout(10000);
       const regole = [];

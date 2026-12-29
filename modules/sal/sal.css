@@ -781,11 +781,12 @@ details.sal-scheda#sal-documenti[open] > summary::after { content: "▾"; }
 /* Filtri: 32 col solo mouse, 56 dove si tocca lo schermo (Francesco, 28/12/2026 alle 14:47). */
 .sal-emessi-pc .sal-testa { margin-bottom: 8px; }
 .sal-emessi-pc .sal-filtro { height: 32px; min-height: 0; padding: 0 8px 0 12px; border-width: 1px; border-radius: 8px; font-size: 14px; }
-.sal-emessi-pc .sal-filtro select { height: 30px; min-height: 0; max-width: 360px; padding-right: 20px; font-size: 14px; font-weight: 400; }
+/* Il menu è alto quanto il riquadro (32, e 56 a tocco): copre il filo di 1 px sopra e sotto. */
+.sal-emessi-pc .sal-filtro select { height: 32px; min-height: 0; margin: -1px 0; max-width: 360px; padding-right: 20px; font-size: 14px; font-weight: 400; }
 .sal-emessi-pc .sal-filtro::after { right: 10px; font-size: 14px; transform: translateY(-78%); }
 @media (any-pointer: coarse) {
   .sal-emessi-pc .sal-filtro { height: 56px; }
-  .sal-emessi-pc .sal-filtro select { height: 54px; }
+  .sal-emessi-pc .sal-filtro select { height: 56px; }
 }
 .sal-emessi-pc .sal-sec, .sal-emessi-pc .sal-piede, .sal-emessi-pc .sal-attesa { font-size: 14px; }
 .sal-emessi-pc .sal-avviso { font-size: 14px; font-weight: 400; }

@@ -1279,3 +1279,16 @@ body:has(.barra-comandi) .btn-piccolo::after { content: ''; position: absolute; 
    11:53; come .rie-tutte in Home). Classe comune: la usano SAL e Decisioni. */
 a.vedi-tutti { color: var(--blu); font-weight: 600; text-decoration: none; }
 a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
+
+/* Altezza di ciò che si preme in Giro fatture, SAL, Decisioni e Magazzino (Francesco, 28/12/2026):
+   «Con il mouse bastano 32; al telefono e sui PC con schermo a tocco restano 56». `any-pointer:
+   coarse` prende anche il PC con mouse e schermo a tocco. Sono minimi: ciò che è più alto resta
+   com'è. La regola è solo qui; la conta il collaudo 146.
+   Col mouse restavano sotto solo le scelte con la casella: `:where()` non ha peso, così dove un
+   modulo chiede di più vince il modulo. */
+:where(.gf-vista, .sal-vista, .sal-vista-pagina, .dec-vista, .mg-vista) :where(label:has(> input:is([type="radio"], [type="checkbox"]))) { min-height: 32px; }
+@media (any-pointer: coarse) {
+  :is(.gf-vista, .sal-vista, .sal-vista-pagina, .dec-vista, .mg-vista) :is(.btn, button, select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea, summary, a[href], label:has(> input:is([type="radio"], [type="checkbox"]))) { min-height: var(--tocco); }
+  /* Il menu dentro un riquadro copre il filo del riquadro: si preme su 56 e il riquadro non cresce. */
+  :is(.sal-vista, .sal-vista-pagina, .mg-vista) :is(.sal-filtro, .mg-filtro) > select { margin-block: -2px; }
+}

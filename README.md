@@ -709,6 +709,13 @@ Il giro dei SAL scrive nel conteggio (`MotivoStato`) cosa controllare prima di m
 - **Colore solo per ciò che chiede qualcosa:** «▲ Da inviare», «▲ Manca l'indirizzo», «▲ Manca il PDF», «× Non inviato»; il mandato è testo grigio senza spunta.
 - Le misure le conta `collaudi/145-sal-emessi-aspetto.js`.
 
+### Altezza di ciò che si preme: 32 col mouse, 56 dove si tocca (solo app, non ancora in una versione)
+
+Decisione di Francesco del 28/12/2026, per Giro fatture, SAL, Decisioni e Magazzino. La regola è una sola, in fondo a `core/ui.css`, e la conta `collaudi/146-altezze-pulsanti-pc.js`.
+
+- **Si può toccare lo schermo** (`any-pointer: coarse`: telefono, tablet, PC con schermo a tocco anche se ha il mouse): pulsanti, campi, menu e collegamenti che si aprono alti almeno 56. Al telefono sale ciò che era sotto 56.
+- **Solo mouse:** almeno 32, come minimo: ciò che era più alto resta com'è (salgono solo le scelte con la casella).
+
 **Prova da telefono:** apri «SAL» › «Da fare»; su una riga «▲ 4 · Invia: da guardare» tocca «Controlla e invia»: sopra «Invia al fornitore» ci sono le voci. Collaudi 140 e `funzioni/collaudi/daguardare-sal.test.js`.
 
 ### La pagina del SAL come centro: «Riepilogo» (dalla 0.64.1)
