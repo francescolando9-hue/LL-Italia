@@ -129,7 +129,7 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     // La bolla: per chiave della foto, o almeno per numero.
     const kb = c.idClient ? `id:${c.idClient}` : (c.bolla ? `n:${c.bolla}` : '');
     if (kb) {
-      if (!b.bolle.has(kb)) b.bolle.set(kb, { numero: c.bolla || '', arrivato: '', senzaFoto: senzaFoto(c), bolla: c.idClient ? perIdClient.get(c.idClient) || null : null });
+      if (!b.bolle.has(kb)) b.bolle.set(kb, { numero: c.bolla || '', arrivato: '', conChiave: Boolean(c.idClient), senzaFoto: senzaFoto(c), bolla: c.idClient ? perIdClient.get(c.idClient) || null : null });
       const x = b.bolle.get(kb);
       if ((c.arrivato || '') > x.arrivato) x.arrivato = c.arrivato;
       if (!x.numero && c.bolla) x.numero = c.bolla;
@@ -142,7 +142,8 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     nome: b.nome,
     senzaNome: b.senzaNome,
     materiali: [...b.materiali.values()].sort((x, y) => x.articolo.localeCompare(y.articolo, 'it', { numeric: true })),
-    prestazioni: b.prestazioni,
+    // Deciso qui, su tutti i carichi: con una ricerca i materiali in vista possono essere zero.
+    soloPrestazioni: b.materiali.size === 0 && b.prestazioni > 0,
     ordini: b.ordini.sort(perSettimana),
     bolle: [...b.bolle.values()].sort((x, y) => (y.arrivato || '').localeCompare(x.arrivato || '') || String(x.numero).localeCompare(String(y.numero), 'it', { numeric: true })),
   })).sort((x, y) => (x.senzaNome - y.senzaNome) || x.nome.localeCompare(y.nome, 'it', { sensitivity: 'base', numeric: true }));
@@ -240,7 +241,7 @@ function sommario(b) {
   if (b.ordini.length) parti.push(plurale(b.ordini.length, 'ordine aperto', 'ordini aperti'));
   const ultimo = b.materiali.reduce((u, m) => (m.ultimo > u ? m.ultimo : u), '');
   if (ultimo) parti.push(`ultimo arrivo ${dataIt(ultimo)}`);
-  if (parti.length === 0 && b.prestazioni) return SOLO_PRESTAZIONI;
+  if (parti.length === 0 && b.soloPrestazioni) return SOLO_PRESTAZIONI;
   return parti.join(' · ') || 'Niente di arrivato e nessun ordine aperto';
 }
 
@@ -250,7 +251,7 @@ function fraseFaseDaConfermare(m) {
 }
 
 function materiali(b, pc) {
-  if (b.materiali.length === 0 && b.prestazioni) return `<p class="mg-pf-niente">${e(SOLO_PRESTAZIONI)}.</p>`;
+  if (b.soloPrestazioni) return `<p class="mg-pf-niente">${e(SOLO_PRESTAZIONI)}.</p>`;
   if (b.materiali.length === 0) return '<p class="mg-pf-niente">Ancora niente di arrivato da questo fornitore.</p>';
   const conferma = m => (m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : '');
   if (pc) {
@@ -305,7 +306,8 @@ function ordini(b, pc) {
 }
 
 function bolle(b, commessa, troncate) {
-  const perche = x => (x.senzaFoto ? FRASI_SENZA_COLLEGAMENTO.senzaFoto
+  // Senza chiave nessuna foto è stata cercata: resta il numero, come in «Arrivato».
+  const perche = x => (!x.conChiave ? '' : x.senzaFoto ? FRASI_SENZA_COLLEGAMENTO.senzaFoto
     : troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
   if (b.bolle.length === 0) return '';
   return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>

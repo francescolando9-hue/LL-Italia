@@ -44,7 +44,7 @@ import { creaListeMagazzino, MASSIMI } from '../src/liste-magazzino.js';
 import { creaMagazzino } from '../src/magazzino.js';
 import { archivioCarichiDa, conArchivioCarichi, creaDatabaseCarichi } from '../src/carichi-database.js';
 import { creaAccessoSql } from '../src/dati-sql.js';
-import { raggruppa, legami, fotoDelleBolle } from '../../modules/magazzino/fornitori.js';
+import { raggruppa, filtra, legami, fotoDelleBolle } from '../../modules/magazzino/fornitori.js';
 import { creaListeMagazzinoFinte, datiInventati } from './liste-magazzino-finte.js';
 import { creaDatabaseCarichiFinto, daListaADatabase } from './database-carichi-finto.js';
 
@@ -341,6 +341,11 @@ test('I: «Per fornitore» non conta le prestazioni fra i materiali; bolle e det
   assert.deepEqual(alfa.materiali.map(m => m.articolo), ['Voce 1', 'Voce 3', 'Voce 4', 'Voce 5', 'Voce 6', 'Voce 7']);
   assert.equal(beta.nome, 'Beta');
   assert.equal(beta.materiali.length, 0);
+  assert.deepEqual([alfa.soloPrestazioni, beta.soloPrestazioni], [false, true]);
+  // Una ricerca che toglie i materiali di Alfa non lo fa diventare «solo trasporti».
+  const ordini = [{ id: 1, fornitore: 'Alfa', righe: [{ articolo: 'Tubo' }] }];
+  const [cercato] = filtra(raggruppa({ carichi, bolle, ordini }), { cerca: 'tubo' });
+  assert.deepEqual([cercato.nome, cercato.materiali.length, cercato.soloPrestazioni], ['Alfa', 0, false]);
   assert.deepEqual(beta.bolle.map(b => b.bolla.id), [102], 'la bolla di sole prestazioni resta');
   const l = legami({ carichi, bolle });
   assert.equal(l.perBolla.get(101).carichi.length, 7, 'nella bolla tutte le righe');
