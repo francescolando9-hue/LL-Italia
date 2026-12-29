@@ -396,6 +396,30 @@ module.exports = {
     const senza = esiti.filter(x => !frasi.includes(x));
     registro.dice('esiti della funzione', esiti.length);
     registro.controlla('ogni esito ha la sua frase', esiti.length >= 30 && senza.length === 0, senza.join(', ') || esiti.join(', '));
+    // Le righe dei SAL sul database (SAL_ARCHIVIO): il guasto porta la sua lista, e la frase non parla
+    // delle correzioni. Senza lista, o con «correzioni», resta quella delle correzioni.
+    const sulDatabase = await f.evaluate(async () => {
+      const { fraseDi, DA_RIPROVARE } = await import('./modules/sal/servizio.js');
+      const di = (caso, lista) => { const d = document.createElement('p'); d.innerHTML = fraseDi({ caso, lista, stato: 503 }); return d.textContent; };
+      return {
+        frasi: [
+          di('dato_non_disponibile', 'conteggi'), di('tabella_non_trovata', 'emessi'), di('scrittura_rifiutata', 'validazioni'), di('scrittura_rifiutata', 'richieste'), di('database_non_configurato', 'righe'),
+          di('dato_non_disponibile'), di('dato_non_disponibile', 'correzioni'), di('scrittura_rifiutata'),
+          di('archivio_fermo', 'validazioni'), di('archivio_fermo'), di('archivio_non_valido', 'conteggi'),
+        ],
+        daRiprovare: ['dato_non_disponibile', 'archivio_fermo', 'archivio_non_valido', 'scrittura_rifiutata'].map(c => DA_RIPROVARE.includes(c)),
+      };
+    });
+    const attese = [
+      'Elenco non aggiornato. Riprova tra poco.', 'L\'elenco dei SAL emessi non si trova: avvisa Francesco.', 'Il database ha rifiutato la scelta, che non è stata registrata: avvisa Francesco.',
+      'Il database ha rifiutato la richiesta, che non è stata registrata: avvisa Francesco.', 'Il SAL non è configurato bene: avvisa Francesco.',
+      'Il database delle correzioni non risponde adesso: riprova tra poco.', 'Il database delle correzioni non risponde adesso: riprova tra poco.', 'Il database non ha accettato la correzione: avvisa Francesco.',
+      'I SAL sono fermi per un aggiornamento: non è stato salvato niente. Riprova più tardi.', 'I SAL sono fermi per un aggiornamento: non è stato salvato niente. Riprova più tardi.',
+      'I SAL non si leggono e non si salvano: avvisa Francesco.',
+    ];
+    const diverse = attese.map((a, i) => (sulDatabase.frasi[i].startsWith(a) ? '' : `${i}: ${sulDatabase.frasi[i]}`)).filter(Boolean);
+    registro.controlla('righe dei SAL sul database: undici frasi, e le correzioni tengono le loro', sulDatabase.frasi.length === attese.length && diverse.length === 0, diverse.join(' | '));
+    registro.controlla('da riprovare: database che non risponde e archivio fermo; un valore sbagliato no', JSON.stringify(sulDatabase.daRiprovare) === '[true,true,false,false]', sulDatabase.daRiprovare.join(' '));
 
     // --- 8 Telefono ----------------------------------------------------------------------------
     registro.titolo('8 A 390 e a 360: niente scorrimento di lato, comandi di almeno 44 × 44');
