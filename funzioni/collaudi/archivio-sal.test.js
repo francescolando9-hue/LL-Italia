@@ -114,7 +114,7 @@ test('interruttore: assente = lista, tre valori ammessi, gli altri sconosciuti',
   assert.equal(creati, 2);
 });
 
-test('le correzioni hanno il loro archivio: col fermo si scrivono ancora, col valore sconosciuto no', async () => {
+test('col fermo le correzioni si salvano ma «Approva» no; col valore sconosciuto niente', async () => {
   const env = await ambiente();
   for (const n of [1, 2, 3]) assert.equal((await env.chiediLista(env.A, 'valida', { chiave: `${CHIAVE_B}|${n}`, esito: 'Va bene', idEvento: uuid() })).stato, 200);
   const prova = async archivio => {
@@ -124,8 +124,15 @@ test('le correzioni hanno il loro archivio: col fermo si scrivono ancora, col va
     const c = await chiedi(env.A, 'correggi', { chiave: `${CHIAVE_A}|3`, tipo: 'quantita', valori: { quantita: 25 }, idEvento: uuid() });
     return [b.stato, b.corpo.esito, c.stato, c.corpo.esito, db.dati.map(x => x.Tipo).join()];
   };
-  assert.deepEqual(await prova('fermo'), [409, 'bozza_da_script', 200, 'ok', 'bozza,quantita']);
+  // Un segnale `bozza` farebbe partire il generatore senza le validazioni del dopo cambio.
+  assert.deepEqual(await prova('fermo'), [503, 'archivio_fermo', 200, 'ok', 'quantita']);
+  assert.deepEqual(await prova('lista'), [409, 'bozza_da_script', 200, 'ok', 'bozza,quantita']);
+  assert.deepEqual(await prova('database'), [409, 'bozza_da_script', 200, 'ok', 'bozza,quantita']);
   assert.deepEqual(await prova('databse'), [503, 'archivio_non_valido', 503, 'archivio_non_valido', '']);
+  // Una richiesta già aperta c'è davvero: risponde «già» anche ad archivio fermo.
+  env.finte.dati.RichiesteGiroSalProva.push({ ID: 50, Title: CHIAVE_B, Tipo: 'PreparaBozza', Stato: 'Nuova', Richiesta: '2026-12-10T08:30:00Z' });
+  const aperta = await env.conInterruttore('fermo')(env.A, 'bozza', { chiave: CHIAVE_B });
+  assert.deepEqual([aperta.stato, aperta.corpo.gia], [200, true]);
 });
 
 const azioniScritte = [

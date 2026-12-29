@@ -667,7 +667,7 @@ Le sei tabelle dello schema `sal` (conteggi, righe, validazioni, richieste, righ
 
 - **Interruttore** sulla Function App: `SAL_ARCHIVIO`, tre valori. Assente o vuoto vale `lista`.
   - `lista`: le liste, come prima; `SAL_LISTE` sceglie ancora fra vere e gemelle.
-  - `fermo`: per la sera del cambio, fra l'ultima copia e l'accensione. Si legge dalle liste e non si scrive: giri, validazioni e richieste rispondono 503 `archivio_fermo`, anche `invia` con `controlla`. Le correzioni hanno il loro archivio e si scrivono ancora, segnale `bozza` compreso.
+  - `fermo`: per la sera del cambio, fra l'ultima copia e l'accensione. Si legge dalle liste e non si scrive: giri, validazioni e richieste rispondono 503 `archivio_fermo`, anche `invia` con `controlla`. Anche «Approva» si ferma, con `SAL_CORREZIONI` accesa o spenta: nessun segnale `bozza`. Le correzioni delle righe hanno il loro archivio e si salvano ancora.
   - `database`: le sei tabelle, con le stesse `DATI_SQL_SERVER` e `DATI_SQL_DB`.
   - Un valore sconosciuto **non** vale `lista`: 503 `archivio_non_valido` su letture e scritture, e il registro della funzione dice quale valore ha trovato.
 - **Una casa sola:** letture e scritture si spostano insieme, e se il database non risponde l'app lo dice (503 `dato_non_disponibile`), senza ripiegare sulla lista. Tornare a `lista` è un'impostazione, ma ciò che nel frattempo è stato scritto nel database resta lì: va riportato prima.

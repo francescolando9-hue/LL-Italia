@@ -1558,6 +1558,8 @@ export function creaSal({
       }
       const s = statoBozza(conteggio, righe, ultime);
       if (!s.pronto) return risposta(409, { esito: 'bozza_non_pronta', motivo: s.motivo, mancanti: s.mancanti, daRivedere: s.daRivedere, stato: conteggio.stato });
+      // Archivio fermo (SAL_ARCHIVIO): nemmeno il segnale per il generatore, che sta in un altro archivio.
+      if (liste.fermo) return risposta(503, { esito: 'archivio_fermo' });
       if (senzaEventi) {
         // Il segnale: un evento `bozza` sulla chiave del conteggio, senza valori. L'idEvento deriva dalla chiave:
         // due tocchi insieme scrivono lo stesso evento, e la procedura ne tiene una riga sola.
