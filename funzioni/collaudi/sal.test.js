@@ -41,6 +41,7 @@ import { PDF_MAX } from '../src/copia-fattura.js';
 import {
   creaListeSalFinte, COLONNE, CHIAVE_A, CHIAVE_B, CHIAVE_SOSPESO, MOTIVO_SOSPESO, CHIAVE_EMESSO, MOTIVO_SOSPESA, aggiungiEmissione, CARTELLA_EMISSIONI, pdfFinto,
 } from './liste-sal-finte.js';
+import { archivioDiCollaudo, SU_DATABASE } from './database-righe-sal-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0630';
 let orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
@@ -77,9 +78,10 @@ async function ambiente({
     nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
-  const liste = creaListeSal({
+  const lista = creaListeSal({
     sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, leggiBinario: finte.leggiFile, modalita, ora: () => orologio, decisioniImporto,
   });
+  const liste = archivioDiCollaudo({ lista, finte, ora: () => orologio, decisioniImporto });
   const registro = [];
   const accessi = [];
   const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, excel });
@@ -107,7 +109,7 @@ test('elenco: chi supervisiona vede tutti i conteggi, chi lavora solo i girati',
   const r = await env.chiedi(env.A, 'elenco');
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.supervisiona, true);
-  assert.equal(r.corpo.modalita, 'prova');
+  assert.equal(r.corpo.modalita, SU_DATABASE ? 'database' : 'prova');
   assert.equal(r.corpo.conteggi.length, 4);
   assert.equal(r.corpo.daGuardare, 2);
   const a = r.corpo.conteggi.find(x => x.chiave === CHIAVE_A);
@@ -296,7 +298,7 @@ test('guasti delle liste: lettura negata, scrittura negata, colonna tolta', asyn
   assert.deepEqual([s.stato, s.corpo.esito, s.corpo.lista, s.corpo.campi], [502, 'campi_mancanti', 'righe', ['QuantitaGiaContabilizzata']]);
 });
 
-test('gemelle e liste vere: le vere solo con SAL_LISTE=esercizio', async () => {
+test('gemelle e liste vere: le vere solo con SAL_LISTE=esercizio', { skip: SU_DATABASE && 'solo per le liste' }, async () => {
   assert.equal(modalitaDa(''), 'prova');
   assert.equal(modalitaDa(undefined), 'prova');
   assert.equal(modalitaDa('Esercizio '), 'esercizio');
@@ -318,6 +320,16 @@ test('verifica sulle gemelle: le sei liste si leggono e due si scrivono, con rig
   const no = await env.chiedi(env.V1, 'verifica');
   assert.equal(no.stato, 403);
   const r = await env.chiedi(env.A, 'verifica', { scrivi: true });
+  if (SU_DATABASE) {
+    // Le tabelle sono quelle vere: si legge soltanto, e la prova di scrittura è rifiutata.
+    assert.deepEqual([r.stato, r.corpo.esito], [409, 'solo_gemelle']);
+    const l = await env.chiedi(env.A, 'verifica');
+    assert.equal(l.stato, 200, JSON.stringify(l.corpo));
+    assert.deepEqual(Object.entries(l.corpo.verifiche).map(([k, v]) => `${k}:${v.ok}`),
+      ['conteggi:true', 'righe:true', 'validazioni:true', 'richieste:true', 'sospese:true', 'emessi:true']);
+    assert.equal(env.finte.stato.richieste.filter(i => i.startsWith('POST')).length, 0);
+    return;
+  }
   assert.equal(r.stato, 200, JSON.stringify(r.corpo));
   assert.deepEqual(Object.entries(r.corpo.verifiche).map(([k, v]) => `${k}:${v.ok}`),
     ['conteggi:true', 'righe:true', 'validazioni:true', 'richieste:true', 'sospese:true', 'emessi:true', 'scrittura_validazioni:true', 'scrittura_richieste:true']);
@@ -370,7 +382,8 @@ test('sospese ed emessi: chi supervisiona vede tutto, dal più recente', async (
   assert.equal(s.stato, 200, JSON.stringify(s.corpo));
   // Le aperte si filtrano sul server (revisore, 0.63.1): senza `chiuse`, 3.
   assert.deepEqual([s.corpo.righe.length, s.corpo.aperte, s.corpo.supervisiona], [3, 3, true]);
-  assert.ok(letture(env.finte, 'RigheSospeseSalProva').some(i => decodeURIComponent(i).includes('Aperta eq 1')));
+  if (SU_DATABASE) assert.ok(env.finte.db.stato.richieste.some(x => x.testo.includes('FROM sal.RigheSospese WHERE Aperta = 1 ')));
+  else assert.ok(letture(env.finte, 'RigheSospeseSalProva').some(i => decodeURIComponent(i).includes('Aperta eq 1')));
   const conChiuse = await env.chiedi(env.A, 'sospese', { chiuse: true });
   assert.deepEqual([conChiuse.corpo.righe.length, conChiuse.corpo.aperte], [4, 3]);
   const uno = s.corpo.righe.find(x => x.id === 'RS-PROVA-001');
@@ -464,11 +477,14 @@ test('decisione di un Sospeso: scelte dal resoconto, solo con le colonne, una ri
   const scelte = scelteDi(MOTIVO_SOSPESO);
   assert.equal(scelte.length, 3);
   assert.deepEqual(scelte[1], { n: 2, testo: 'si assegna a mano la commessa MNG' });
-  const s0 = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_SOSPESO });
-  assert.equal(s0.stato, 200, JSON.stringify(s0.corpo));
-  assert.deepEqual([s0.corpo.sospeso.scelte.length, s0.corpo.sospeso.attiva, s0.corpo.sospeso.puoDecidere], [3, false, false]);
-  const no = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 2 });
-  assert.deepEqual([no.stato, no.corpo.esito], [409, 'decisione_non_attiva']);
+  // Nel database le colonne della decisione nascono con le tabelle: è attiva da subito.
+  if (!SU_DATABASE) {
+    const s0 = await env.chiedi(env.A, 'scheda', { chiave: CHIAVE_SOSPESO });
+    assert.equal(s0.stato, 200, JSON.stringify(s0.corpo));
+    assert.deepEqual([s0.corpo.sospeso.scelte.length, s0.corpo.sospeso.attiva, s0.corpo.sospeso.puoDecidere], [3, false, false]);
+    const no = await env.chiedi(env.A, 'decidi', { chiave: CHIAVE_SOSPESO, scelta: 2 });
+    assert.deepEqual([no.stato, no.corpo.esito], [409, 'decisione_non_attiva']);
+  }
   assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
   env.finte.stato.decisione = true;
   env.finte.stato.richieste.length = 0;
@@ -520,17 +536,20 @@ test('«Manda al fornitore»: solo con le colonne, una richiesta aperta, indiriz
   // Dalla 0.65.1 `invia` blocca i SAL della storia: qui Alfa 1 deve essere un
   // SAL nuovo, quindi nasce dopo il primo invio dell'app (Alfa 2, 21/11 09:30).
   Object.assign(env.finte.dati.SalEmessiSalProva.find(x => x.Title === '202610151200SalProvaAlfa1'), { DataSal: '2026-11-22T12:00:00Z', EmessoIl: '2026-11-22T15:00:00Z' });
-  const m0 = await env.chiedi(env.A, 'emessi');
-  assert.equal(m0.stato, 200, JSON.stringify(m0.corpo));
-  assert.equal(m0.corpo.invioAttivo, false);
-  assert.ok(m0.corpo.sal.every(x => !('invio' in x)));
-  const no = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
-  assert.deepEqual([no.stato, no.corpo.esito], [409, 'invio_non_attivo']);
-  env.finte.stato.invio = true;
-  env.finte.stato.sceltaInvio = false;
-  orologio += 11 * 60 * 1000;
-  const senzaScelta = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
-  assert.deepEqual([senzaScelta.stato, senzaScelta.corpo.esito], [409, 'invio_non_attivo']);
+  // Nel database le colonne dell'invio nascono con le tabelle: è attivo da subito.
+  if (!SU_DATABASE) {
+    const m0 = await env.chiedi(env.A, 'emessi');
+    assert.equal(m0.stato, 200, JSON.stringify(m0.corpo));
+    assert.equal(m0.corpo.invioAttivo, false);
+    assert.ok(m0.corpo.sal.every(x => !('invio' in x)));
+    const no = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
+    assert.deepEqual([no.stato, no.corpo.esito], [409, 'invio_non_attivo']);
+    env.finte.stato.invio = true;
+    env.finte.stato.sceltaInvio = false;
+    orologio += 11 * 60 * 1000;
+    const senzaScelta = await env.chiedi(env.A, 'invia', { id: '202610151200SalProvaAlfa1' });
+    assert.deepEqual([senzaScelta.stato, senzaScelta.corpo.esito], [409, 'invio_non_attivo']);
+  }
   assert.equal(scritture(env.finte, 'RichiesteGiroSalProva').length, 0);
   env.finte.stato.sceltaInvio = undefined;
   orologio += 11 * 60 * 1000;
