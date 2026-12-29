@@ -29,6 +29,7 @@ import {
 import { DESTINATARIO_SEMPRE } from './identita.js';
 import { istanteDi, cifreItaliane } from './segnalazioni-database.js';
 import { COMMESSA } from './magazzino.js';
+import { RIUNIONE } from './miniature.js';
 
 export const AZIONI_RIUNIONE = ['segna', 'togli', 'elenco', 'vista', 'rimetti', 'storico', 'foto'];
 export const SCRITTURE_RIUNIONE = ['segna', 'togli', 'vista', 'rimetti'];
@@ -158,7 +159,7 @@ export function creaRiunione({
       return risposta(500, { esito: 'errore_lettura_foto' });
     }
     if (!f) return risposta(404, { esito: 'foto_non_arrivata' });
-    return rispostaFileFoto(f, p.idFoto, p.formato, raccolta, log.registra);
+    return rispostaFileFoto(f, p.idFoto, p.formato, raccolta, log.registra, RIUNIONE);
   }
 
   async function gestisci(dati, { registra = () => {}, accesso = () => {} } = {}) {
