@@ -583,10 +583,10 @@ Francesco, 19/12/2026: scala, piano e alloggio «dovrebbero essere tutti parte d
 
 Le funzioni passano a un'app nuova sul piano Flex Consumption (Linux, Node 24). **Nessuna schermata cambia**, e finché nessuna app ha l'impostazione `TRASFERITO_A` il rilascio non cambia niente.
 
-- **L'app vecchia ripunta i telefoni** (`funzioni/src/trasferito.js`): con `TRASFERITO_A` = l'indirizzo base nuovo (`https://<app nuova>/api/`: https, host che finisce in `.azurewebsites.net`, percorso `/api/`) ognuna delle 12 funzioni (dalla 0.71.0 anche `giro-fatture`), `accesso-invito` compresa, risponde subito `410 { esito: 'trasferito', funzioni }`, prima di leggere liste, database o tabelle. Un valore non valido si ignora, con un avviso nel log. **Ritorno indietro:** la stessa impostazione sull'app nuova, verso la vecchia.
+- **L'app vecchia ripunta i telefoni** (`funzioni/src/trasferito.js`): con `TRASFERITO_A` = l'indirizzo base nuovo (`https://<app nuova>/api/`: https, host che finisce in `.azurewebsites.net`, percorso `/api/`) ognuna delle 13 funzioni (dalla 0.71.0 anche `giro-fatture`, poi `riunione`), `accesso-invito` compresa, risponde subito `410 { esito: 'trasferito', funzioni }`, prima di leggere liste, database o tabelle. Un valore non valido si ignora, con un avviso nel log. **Ritorno indietro:** la stessa impostazione sull'app nuova, verso la vecchia.
 - **Il telefono si sposta da solo** (`core/ripresa.js`): a quel 410, solo se viene dall'origine delle funzioni salvate e l'indirizzo nuovo è accettabile, cambia soltanto l'origine dei due indirizzi delle Segnalazioni (chiave e codice restano) e ripete la chiamata una volta. Se sull'app nuova la chiave è diversa, la ripresa della 0.66.2 la riprende. Nessun indirizzo a video.
 - **Script** in `funzioni/strumenti/`, con nomi d'app e gruppo come parametri: `CopiaImpostazioniFlex.ps1` (impostazioni senza le 6 della piattaforma Windows né `TRASFERITO_A`, CORS, https, TLS 1.2, FTPS spento, credenziali di base spente, chiave dell'host uguale; a video solo nomi e conteggi; rieseguibile), `PacchettoFunzioni.ps1` (in più: nessuna voce dello zip con `\`), `CaricaFunzioni.ps1 -Flex -Gruppo <gruppo>` (`config-zip` senza costruzione sul server), `ProvaFunzioni.ps1` (indirizzo da `defaultHostName`).
-- **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 12 funzioni registrate (dalla 0.71.0).
+- **Collaudo su Linux:** il flusso di GitHub `funzioni-linux.yml` (Ubuntu, Node 24) fa i collaudi delle funzioni, il pacchetto, il controllo delle voci e il conteggio delle 13 funzioni registrate.
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/` e `node collaudi/esegui.js 111`. Dal telefono, dopo il passaggio: le pagine che leggono dal server (Segnalazioni, giri, decisioni) rispondono come prima, e in Impostazioni → Segnalazioni → «Dati tecnici» gli indirizzi hanno l'host nuovo.
 
 ## Segnalazioni sul database (interruttore spento)
@@ -609,6 +609,17 @@ Le segnalazioni passano dalle due liste di SharePoint al database del gruppo. **
   - `ConfermaRitorno`, prima di rimettere l'interruttore su `lista`: confronta il database di quel momento con una lista riesportata. Verde solo se tutti i passi e le foto nati nel database sono nella lista, con lo stesso stato; allora mette il segno `riportata` e il database non risponde più all'app.
   - Dopo un ritorno alla lista, per ripassare: `funzioni/strumenti/SegnalazioniMettiDaParte.sql`, che sposta le tabelle in uno schema col nome e la data (niente si cancella; se ci sono righe nate nel database pretende il segno `riportata`), poi `SegnalazioniDatabase.sql` e la copia da capo. I numeri già dati non si riusano.
 - **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; il telefono con `node collaudi/esegui.js 150`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoSegnalazioniDatabase.mjs` e `funzioni/strumenti/CollaudoSegnalazioniPassaggio.ps1` (tutti e due hanno le rotture apposta, `--guasto=` e `-Guasto`). La lista finta ha le colonne che le funzioni scrivono davvero, ricavate facendo girare le regole (`funzioni/strumenti/colonne-scritte.mjs`).
+
+## Foto «Per la riunione» (interruttore spento, senza schermate)
+
+Chi scatta segna la foto «Per la riunione»; in riunione si apre l'elenco e si tocca «Vista». Per ora ci sono la tabella e la funzione `riunione`; **nessuna schermata** e nessuna tabella in esercizio.
+
+- **Interruttore** sulla Function App: `RIUNIONE_FOTO`, letto a ogni richiesta (`funzioni/src/riunione-database.js`). `database` accende. Assente, vuoto o `spento`: a chi legge 200 `spento` e l'app non mostra niente; a chi scrive 503 `spento`, così un segno in coda si riprova. Un valore sbagliato vale spento, e lo dice il registro.
+- **Il segno, non la foto:** lo schema `riunione` (`funzioni/strumenti/RiunioneDatabase.sql`, solo ASCII, rieseguibile) ha `Foto`, una riga per foto con l'identificativo dell'invio, e `Cambi`, la storia, che non si modifica. La foto resta una, nella raccolta. Ruolo `riunione_app`: solo le sei procedure.
+- **Due strade:** la foto passa dal flusso, il segno dalla funzione, e può arrivare prima. A ogni lettura si guarda la raccolta per identificativo, senza limite di giorni: `foto.stato` è `arrivata`, `non_arrivata` (mai arrivata o tolta) o `non_letta` (la raccolta non risponde). L'elenco arriva sempre.
+- **Invii ripetuti:** ogni segno e ogni tolta portano `idRichiesta`, il codice del tocco. Lo stesso codice sulla stessa foto non fa niente: una risposta persa e ritentata non rimette un segno che nel frattempo è stato tolto.
+- **Chi:** segna e toglie chi ha il modulo Foto; elenco, «Vista», storico e foto anche il dispositivo «Riunione», che legge solo le foto segnate e non prende il modulo Foto.
+- **Come si prova:** `node --test "collaudi/*.test.js"` in `funzioni/`; le procedure vere su LocalDB con `funzioni/strumenti/CollaudoRiunioneDatabase.mjs` (rotture apposta con `--guasto=`).
 
 ## Decisioni sul database (dalla 0.68.0)
 
