@@ -275,7 +275,11 @@ export function elimina(id) {
 // sequenza, che per l'ufficio vuol dire «foto persa». Lettura e scrittura del
 // contatore stanno nella stessa transazione, quindi due invii lanciati a un
 // attimo di distanza non prendono lo stesso numero.
-function mettiInCoda(record) {
+//
+// `segno` (29/12/2026): se la foto è «Per la riunione», la riga del suo segno e, per una
+// foto corretta, quella della foto di prima. Stessa transazione: chi trova la foto in coda
+// trova anche il segno. Una riga che non si scrive non ferma la foto.
+function mettiInCoda(record, segno = null) {
   return transazioneDaParte('readwrite', [STORE, STORE_CONTATORE], (tx, esito) => {
     const contatore = tx.objectStore(STORE_CONTATORE);
     const lettura = contatore.get(CHIAVE_PROGRESSIVO);
@@ -284,6 +288,116 @@ function mettiInCoda(record) {
       contatore.put({ chiave: CHIAVE_PROGRESSIVO, valore: record.progressivo });
       tx.objectStore(STORE).put(record);
       esito.valore = record;
+      if (segno && record.genere !== 'video') {
+        scriviSegno(contatore, rigaSegnata(null, record.id, record.commessa, segno.riga));
+        if (segno.togliDa) cambiaSegnoIn(contatore, segno.togliDa.idFoto, segno.togliDa.commessa, { azione: 'togli' });
+      }
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Il segno «Per la riunione» (29/12/2026): una riga sua, `riunione:<idFoto>`, nello store del
+// contatore, per gli stessi tre motivi delle foto messe da parte. Sul record della foto non si
+// scrive niente: il motore dell'invio lo riscrive intero, e un segno cambiato a metà invio si
+// perderebbe.
+//
+//   segnata, riga, segnataIl   ciò che si vede
+//   operazione                 ciò che il server non ha ancora confermato, o null:
+//                              { azione, riga, rigaDiPrima, dataSegno, idRichiesta, idTogli? }
+//   tentata                    una richiesta è partita almeno una volta: il server può saperlo
+//   confermataIl               quando il server ha confermato l'ultima
+//   rifiuto                    il motivo, se il server ha detto di no
+//
+// L'operazione è una sola: un tocco nuovo sostituisce quello che aspettava. `idRichiesta`
+// nasce al tocco e resta quello a ogni tentativo.
+// ---------------------------------------------------------------------------
+const PREFISSO_SEGNO = 'riunione:';
+const GIORNI_SEGNO = 8;
+
+function scriviSegno(contatore, riga) {
+  try {
+    contatore.put(riga).onerror = evento => { evento.preventDefault(); evento.stopPropagation(); };
+  } catch { /* la foto passa lo stesso */ }
+}
+
+// Il server aggiorna la frase solo quando ne arriva una: per toglierla si toglie il segno e si
+// rimette. Le due richieste hanno ognuna il suo identificativo.
+function rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima = '') {
+  const dataSegno = timestampDispositivo();
+  return {
+    chiave: PREFISSO_SEGNO + idFoto, idFoto, commessa, ordine: Date.now(),
+    segnata: true, riga, segnataIl: dataSegno,
+    operazione: {
+      azione: 'segna', riga, rigaDiPrima, dataSegno, idRichiesta: crypto.randomUUID(),
+      ...(!riga && rigaDiPrima ? { idTogli: crypto.randomUUID() } : {}),
+    },
+    tentata: Boolean(prima && prima.tentata), confermataIl: 0, rifiuto: '',
+  };
+}
+
+function cambiaSegnoIn(contatore, idFoto, commessa, { azione, riga = '', rigaDiPrima = '' }) {
+  const lettura = contatore.get(PREFISSO_SEGNO + idFoto);
+  lettura.onsuccess = () => {
+    const prima = lettura.result;
+    if (azione === 'segna') {
+      scriviSegno(contatore, rigaSegnata(prima, idFoto, commessa, riga, rigaDiPrima));
+    } else if (prima && !prima.tentata) {
+      // Mai partito: il server non ne sa niente, non c'è niente da togliere.
+      contatore.delete(PREFISSO_SEGNO + idFoto);
+    } else {
+      scriviSegno(contatore, {
+        chiave: PREFISSO_SEGNO + idFoto, idFoto, commessa, ordine: Date.now(),
+        segnata: false, riga: '', segnataIl: '',
+        operazione: { azione: 'togli', idRichiesta: crypto.randomUUID() },
+        tentata: true, confermataIl: 0, rifiuto: '',
+      });
+    }
+  };
+}
+
+export function cambiaSegno(idFoto, commessa, cambio) {
+  return transazioneDaParte('readwrite', STORE_CONTATORE, tx => {
+    cambiaSegnoIn(tx.objectStore(STORE_CONTATORE), idFoto, commessa, cambio);
+  });
+}
+
+export function elencaSegni() {
+  return transazioneDaParte('readonly', STORE_CONTATORE, (tx, esito) => {
+    const lettura = tx.objectStore(STORE_CONTATORE)
+      .getAll(IDBKeyRange.bound(PREFISSO_SEGNO, `${PREFISSO_SEGNO}\uffff`));
+    lettura.onsuccess = () => { esito.valore = lettura.result.sort((a, b) => a.ordine - b.ordine); };
+  });
+}
+
+// Scrive su una riga solo se aspetta ancora QUELLA richiesta: nel frattempo la persona può aver
+// cambiato idea. Torna la riga scritta, o niente.
+export function aggiornaSegno(idFoto, idRichiesta, modifiche) {
+  return transazioneDaParte('readwrite', STORE_CONTATORE, (tx, esito) => {
+    const store = tx.objectStore(STORE_CONTATORE);
+    const lettura = store.get(PREFISSO_SEGNO + idFoto);
+    lettura.onsuccess = () => {
+      const riga = lettura.result;
+      if (!riga || !riga.operazione || riga.operazione.idRichiesta !== idRichiesta) return;
+      esito.valore = { ...riga, ...modifiche };
+      store.put(esito.valore);
+    };
+  });
+}
+
+// Via le righe chiuse da più di otto giorni la cui foto non è più sul telefono: in «Oggi» non
+// c'è più, e «Ultime foto» guarda sette giorni e sa i segni dal server.
+export function pulisciSegni() {
+  const limite = Date.now() - GIORNI_SEGNO * 86400000;
+  return transazioneDaParte('readwrite', [STORE, STORE_CONTATORE], tx => {
+    const contatore = tx.objectStore(STORE_CONTATORE);
+    const lettura = contatore.getAll(IDBKeyRange.bound(PREFISSO_SEGNO, `${PREFISSO_SEGNO}\uffff`));
+    lettura.onsuccess = () => {
+      for (const riga of lettura.result) {
+        if (riga.operazione || riga.ordine > limite) continue;
+        const foto = tx.objectStore(STORE).getKey(riga.idFoto);
+        foto.onsuccess = () => { if (foto.result === undefined) contatore.delete(riga.chiave); };
+      }
     };
   });
 }
@@ -306,13 +420,14 @@ export function progressivoRaggiunto() {
 // Una conferma alla volta, come in Bolle (dalla 0.62.0, prova, rilievi 29–30):
 // un doppio tocco su Invia non riserva due numeri per le stesse bozze.
 let filaConferme = Promise.resolve();
-export function confermaBozze(commessa, autore, nota, fase = '', livelli = {}) {
-  const turno = filaConferme.then(() => confermaBozzeOra(commessa, autore, nota, fase, livelli));
+// `segno`: `{ riga }` se le foto di questo invio sono «Per la riunione», se no `null`.
+export function confermaBozze(commessa, autore, nota, fase = '', livelli = {}, segno = null) {
+  const turno = filaConferme.then(() => confermaBozzeOra(commessa, autore, nota, fase, livelli, segno));
   filaConferme = turno.catch(() => {});
   return turno;
 }
 
-async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
+async function confermaBozzeOra(commessa, autore, nota, fase, livelli, segno) {
   const bozze = (await elenca()).filter(r => r.stato === 'bozza');
   if (bozze.length === 0) return 0;
   // I numeri si danno in ordine di scatto: `elenca()` ordina per creatoIl,
@@ -337,7 +452,7 @@ async function confermaBozzeOra(commessa, autore, nota, fase, livelli) {
     record.autore = autore;
     record.nota = nota;
     try {
-      await mettiInCoda(record);
+      await mettiInCoda(record, segno);
     } catch (errore) {
       if (passate === 0) throw errore;
       break;
@@ -428,6 +543,8 @@ export async function rimandaStessa(id) {
   return record;
 }
 
+// `dati.segno`: `{ riga }` se la foto da correggere è ancora da vedere in riunione. Il segno
+// passa alla foto nuova e si toglie da quella di prima, nella stessa scrittura.
 export async function rimandaCorretta(id, dati) {
   const originale = (await elenca()).find(r => r.id === id);
   if (!originale || !originale.foto) return null;
@@ -465,7 +582,8 @@ export async function rimandaCorretta(id, dati) {
   // di annotarlo come doppione. Una correzione di una correzione porta l'id
   // dell'invio che corregge, cioè dell'ultima: è quella che sta sul server.
   nuovo.correggeIdClient = originale.id;
-  return mettiInCoda(nuovo);
+  return mettiInCoda(nuovo, dati.segno
+    ? { riga: dati.segno.riga, togliDa: { idFoto: originale.id, commessa: originale.commessa } } : null);
 }
 
 // Le foto confermate di questo telefono rilette dal server (dalla 0.46.0),

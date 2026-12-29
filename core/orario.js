@@ -53,3 +53,16 @@ export function quando(ms, adesso = new Date()) {
     oggi: d.getFullYear() === adesso.getFullYear() && d.getMonth() === adesso.getMonth() && d.getDate() === adesso.getDate(),
   };
 }
+
+// «oggi alle 09:12», «ieri alle 16:30», «23/12 alle 15:40»: un istante come si dice, sull'ora
+// del dispositivo. L'anno solo se non è quello di adesso. `conIl`: «il 23/12 alle 15:40».
+export function giornoEOra(istante, { conIl = false, ora = new Date() } = {}) {
+  const d = new Date(istante);
+  if (!istante || Number.isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  const mezzanotte = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const giorni = Math.round((mezzanotte(ora) - mezzanotte(d)) / 86400000);
+  const giorno = giorni === 0 ? 'oggi' : giorni === 1 ? 'ieri'
+    : `${conIl ? 'il ' : ''}${p(d.getDate())}/${p(d.getMonth() + 1)}${d.getFullYear() === ora.getFullYear() ? '' : `/${d.getFullYear()}`}`;
+  return `${giorno} alle ${p(d.getHours())}:${p(d.getMinutes())}`;
+}

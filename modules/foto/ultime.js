@@ -21,6 +21,9 @@ import {
   assicuraStileFoto, aGruppi, cellaMiniatura, apriVisore, miniaturaOErrore, rigaFotoCantiere, didascaliaFoto,
   MINIATURE_INSIEME, avvisaFotoNonCaricate,
 } from '../../core/foto-vista.js';
+import { puoSegnare, aggiorna as aggiornaRiunione } from '../../core/riunione-servizio.js';
+import * as segni from './segni.js';
+import { elencaSegni } from './coda.js';
 
 export const ROTTA_ULTIME = '#/foto/ultime';
 
@@ -42,6 +45,56 @@ function indirizzo(commessa, mie) {
   if (mie) p.set('mie', '1');
   const q = p.toString();
   return `${ROTTA_ULTIME}${q ? `?${q}` : ''}`;
+}
+
+// La fascia sotto la foto aperta: il segno «Per la riunione», come in «Oggi». Lo stato si
+// rilegge a ogni cambio (un tocco, una risposta del server); ciò che si sta scrivendo resta.
+async function apriConSegno(foto, posizione, commessa) {
+  let letti = new Map();
+  const rileggi = async () => { letti = new Map((await elencaSegni().catch(() => [])).map(s => [s.idFoto, s])); };
+  await rileggi();
+  let aperto = null;
+  let visore = null;
+  const fascia = ({ nome: idFoto }, v) => {
+    visore = v;
+    if (aperto && aperto.idFoto !== idFoto) aperto = null;
+    if (!puoSegnare()) return null;
+    const stato = segni.statoSegno(idFoto, letti.get(idFoto));
+    const nodo = document.createElement('div');
+    nodo.className = 'riu-fascia';
+    if (aperto) {
+      const { campo, comandi } = segni.campoSegno({
+        id: 'riu-visore-riga', testo: aperto.testo, nuovo: !stato.segnata,
+        classi: { principale: 'btn btn-primario', secondario: 'btn btn-visore' },
+      });
+      nodo.innerHTML = `<div class="riu-fascia-testo campo">${campo}</div>${comandi}`;
+      nodo.querySelector('input').addEventListener('input', e => { aperto.testo = e.target.value; });
+    } else {
+      const { righe, comando } = segni.parole(stato);
+      const [prima, ...altre] = stato.segnata && stato.riga ? righe : ['', ...righe];
+      const sotto = [stato.segnata ? `<i>Per la riunione</i> · <i>${scappaHtml(segni.quandoSegnata(stato))}</i>` : '', ...altre.map(scappaHtml)].filter(Boolean);
+      nodo.innerHTML = `<div class="riu-fascia-testo">${prima ? `<b>${scappaHtml(prima)}</b>` : ''}${sotto.map(t => `<span>${t}</span>`).join('')}</div>${
+        comando ? `<button class="btn btn-visore" type="button" data-segno="apri">${comando}</button>` : ''}`;
+    }
+    nodo.addEventListener('click', async evento => {
+      const pulsante = evento.target.closest('[data-segno]');
+      if (!pulsante) return;
+      const fatto = await segni.tocca(pulsante.dataset.segno, { idFoto, commessa, stato, testo: aperto ? aperto.testo : '' });
+      aperto = fatto;
+      await rileggi();
+      if (!v.aperto()) return;
+      v.ridisegna();
+      const campo = document.getElementById('riu-visore-riga');
+      if (campo) campo.focus();
+    });
+    return nodo;
+  };
+  const smetti = segni.alCambiamento(async () => {
+    await rileggi();
+    // Mentre si scrive il campo non si rifà: il cursore resta dov'è.
+    if (visore && visore.aperto() && !aperto) visore.ridisegna();
+  });
+  apriVisore(foto, posizione, commessa, { fascia, alChiudi: smetti });
 }
 
 export async function vistaUltime(el, _sotto, parametri) {
@@ -99,6 +152,7 @@ export async function vistaUltime(el, _sotto, parametri) {
   }
   if (!commessa) return;
   const dove = { foto: 'cantiere', commessa };
+  aggiornaRiunione();
   const perId = new Map();
   righe.addEventListener('click', evento => {
     const cella = evento.target.closest('button.segn-mini[data-nome]');
@@ -109,7 +163,10 @@ export async function vistaUltime(el, _sotto, parametri) {
       .map(r => perId.get(r.dataset.id))
       .filter(r => r && r.genere !== 'video');
     const posizione = Math.max(0, fotoDellElenco.findIndex(r => r.idClient === cella.dataset.nome));
-    apriVisore(fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) })), posizione, commessa);
+    const foto = fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) }));
+    // A servizio spento il visore è quello di sempre.
+    if (puoSegnare()) apriConSegno(foto, posizione, commessa);
+    else apriVisore(foto, posizione, commessa);
   });
   let mostrate = 0;
   const pagina = async () => {
