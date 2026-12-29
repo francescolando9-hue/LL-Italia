@@ -2,17 +2,22 @@
 <#
 .SYNOPSIS
     Il passaggio delle segnalazioni dalla lista al database, e il ritorno indietro, un passo per volta.
-    Versione 202612290250. Solo ASCII. Il lavoro sta in SegnalazioniPassaggio.psm1, accanto.
+    Versione 202612290410. Solo ASCII. Il lavoro sta in SegnalazioniPassaggio.psm1, accanto.
 
 .DESCRIPTION
     EsportaLista       legge la lista e scrive -Cartella (nuova o vuota). Non scrive altrove.
     CopiaNelDatabase   legge -Cartella e scrive nel database. Senza -Scrivi e' la prova a secco.
-    ConfermaCopia      legge -Cartella, un'esportazione NUOVA fatta dopo la copia, e se e' uguale al
-                       database mette il segno di copia confermata. Senza il segno il database non
-                       risponde all'app. Senza -Scrivi dice solo se si potrebbe.
+    ConfermaCopia      legge -Cartella, un'esportazione NUOVA cominciata almeno 2 minuti dopo la copia, e
+                       se e' uguale al database mette il segno di copia confermata. Senza il segno il
+                       database non risponde all'app. Senza -Scrivi dice solo se si potrebbe.
     EsportaDatabase    legge dal database cio' che e' nato dopo la copia e scrive -Cartella.
-    RiportaNellaLista  legge -Cartella e scrive nella lista. Senza -Scrivi e' la prova a secco.
-    RitiraConferma     toglie il segno, dopo che l'interruttore e' tornato su "lista".
+    RiportaNellaLista  legge -Cartella e scrive nella lista. Senza -Scrivi e' la prova a secco. Mai dopo
+                       che l'interruttore e' tornato su "lista": se la lista e' andata avanti si arresta.
+    ConfermaRitorno    legge -Cartella, un'esportazione della LISTA fatta dopo RiportaNellaLista, e la
+                       confronta col database com'e' adesso: se cio' che e' nato li' c'e' tutto, mette il
+                       segno "riportata" e il database non risponde piu' all'app. Prima di rimettere
+                       l'interruttore su "lista". Senza -Scrivi dice solo com'e'.
+    RitiraConferma     toglie il segno di copia confermata, se non si e' passati da ConfermaRitorno.
 
     Copia: con SEGNALAZIONI_ARCHIVIO su "fermo", e dopo piu' di 2 minuti, il tempo che un invio gia'
     partito finisca. Ritorno: su "fermo-database". Se qualcuno scrive intanto, i passi si perderebbero.
@@ -36,7 +41,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('EsportaLista', 'CopiaNelDatabase', 'ConfermaCopia', 'EsportaDatabase', 'RiportaNellaLista', 'RitiraConferma')][string] $Passo,
+    [Parameter(Mandatory)][ValidateSet('EsportaLista', 'CopiaNelDatabase', 'ConfermaCopia', 'EsportaDatabase', 'RiportaNellaLista', 'ConfermaRitorno', 'RitiraConferma')][string] $Passo,
     [string] $Cartella,
     [string] $Configurazione,
     [string] $Server,
@@ -52,7 +57,7 @@ $sullaLista = $Passo -in 'EsportaLista', 'RiportaNellaLista'
 if ($sullaLista -and -not $Configurazione) { Write-Host 'ERRORE: manca -Configurazione (il file del giro delle foto).'; exit 2 }
 if (-not $sullaLista -and (-not $Server -or -not $Database)) { Write-Host 'ERRORE: mancano -Server e -Database.'; exit 2 }
 if (-not $Cartella -and $Passo -ne 'RitiraConferma') { Write-Host 'ERRORE: manca -Cartella.'; exit 2 }
-if ($Scrivi -and $Passo -in 'CopiaNelDatabase', 'ConfermaCopia', 'RitiraConferma' -and $Conferma -cne $Database) { Write-Host "ERRORE: per scrivere serve -Conferma uguale a -Database ($Database)."; exit 2 }
+if ($Scrivi -and $Passo -in 'CopiaNelDatabase', 'ConfermaCopia', 'ConfermaRitorno', 'RitiraConferma' -and $Conferma -cne $Database) { Write-Host "ERRORE: per scrivere serve -Conferma uguale a -Database ($Database)."; exit 2 }
 if ($Scrivi -and $Passo -like 'Esporta*') { Write-Host 'ERRORE: -Scrivi non serve per esportare.'; exit 2 }
 $cfg = $null
 if ($sullaLista) {
@@ -60,7 +65,7 @@ if ($sullaLista) {
     $cfg = [System.IO.File]::ReadAllText($Configurazione) | ConvertFrom-Json -AsHashtable
     if ($Scrivi -and $Passo -eq 'RiportaNellaLista' -and $Conferma -cne $cfg['siteUrl']) { Write-Host "ERRORE: per scrivere nella lista serve -Conferma uguale al siteUrl della configurazione ($($cfg['siteUrl']))."; exit 2 }
 }
-if ($Passo -in 'CopiaNelDatabase', 'ConfermaCopia', 'RiportaNellaLista' -and -not (Test-Path -LiteralPath $Cartella)) { Write-Host "ERRORE: la cartella non c'e': $Cartella"; exit 2 }
+if ($Passo -in 'CopiaNelDatabase', 'ConfermaCopia', 'RiportaNellaLista', 'ConfermaRitorno' -and -not (Test-Path -LiteralPath $Cartella)) { Write-Host "ERRORE: la cartella non c'e': $Cartella"; exit 2 }
 if ($Cartella) { $Cartella = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Cartella) }
 
 function Write-Numeri($Oggetto) {
@@ -94,6 +99,7 @@ try {
         'RiportaNellaLista' { Restore-CartellaNellaLista -Accesso $accesso -Cartella $Cartella -Scrivi:$Scrivi }
         'CopiaNelDatabase' { Copy-CartellaNelDatabase -Cartella $Cartella -Conn $conn -Scrivi:$Scrivi }
         'ConfermaCopia' { Confirm-CopiaSegnalazioni -Cartella $Cartella -Conn $conn -Scrivi:$Scrivi }
+        'ConfermaRitorno' { Confirm-RitornoSegnalazioni -Cartella $Cartella -Conn $conn -Scrivi:$Scrivi }
         'RitiraConferma' { Undo-ConfermaSegnalazioni -Conn $conn -Scrivi:$Scrivi }
     }
     Write-Numeri $r.Numeri
