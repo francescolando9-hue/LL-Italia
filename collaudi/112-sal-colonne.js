@@ -347,6 +347,13 @@ module.exports = {
     registro.controlla('colonne N., Voce del fornitore, Scala, Piano, Alloggio, Fase · attività · lavorazione…; nessuna «Posizione»; nessun subtotale',
       righeSal.testa.slice(0, 6).join('|') === 'N.|Voce del fornitore|Scala|Piano|Alloggio|Fase · attività · lavorazione' && !righeSal.testa.includes('Posizione') && righeSal.totali === 0, righeSal.testa.join('|'));
     registro.controlla('la riga 6 dice Tutte·Tutti·Tutti in colore secondario; la 3 dice 1·P1·1.01', righeSal.r6 === 'Tutte*·Tutti*·Tutti*' && righeSal.r3 === '1·P1·1.01', `${righeSal.r6} | ${righeSal.r3}`);
+    // Dal 29/12/2026: gli stessi codici anche qui, nel campo e nel testo, a peso 350 come in «Il nostro SAL».
+    const inRighe = await f.$$eval('#sal-tabella tr[data-riga="3"] td.sal-codice', tds => tds.map(td => {
+      const s = getComputedStyle(td.querySelector('input, span') || td);
+      return `${/^Bahnschrift/.test(s.fontFamily)} ${s.fontWeight} ${/"wght" 350/.test(s.fontVariationSettings)}`;
+    }));
+    registro.controlla('in «Righe del SAL» i codici sono in Bahnschrift a peso 350, anche sull\'asse «wght»',
+      inRighe.length === 3 && inRighe.every(x => x === 'true 350 true'), JSON.stringify(inRighe));
     await misuraLarga('caso 2, correzioni accese');
     registro.controlla('in testa a «Righe del SAL» non c\'è più la frase «Cambia quantità…»', !/Cambia quantità/.test(await testo('#sal-righe')), (await testo('#sal-righe')).slice(0, 120));
     // Riquadri a coppie sotto le tabelle (correzione 1) e spazio sotto il titolo (correzione 2).

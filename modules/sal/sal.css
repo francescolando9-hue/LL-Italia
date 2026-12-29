@@ -222,7 +222,7 @@
 /* Bahnschrift a 350 («SemiLight»): a 400 è più scura del testo in Segoe UI (Designer, 19/12/2026
    18:14, ritocco A). È un carattere variabile, quindi il peso si fissa anche sull'asse «wght»; dove
    Bahnschrift non c'è, il carattere di sistema arriva al peso più vicino, 400. */
-.sal-nostro td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
+.sal-nostro td.sal-codice, .sal-tc td.sal-codice { font-weight: 350; font-variation-settings: "wght" 350; }
 .sal-codice.sal-codice-alloggio { width: 96px; min-width: 96px; }
 .sal-tabella th.sal-codice, .sal-tc th.sal-codice { text-align: left; }
 /* 0.79.0: nella tabella «Il nostro SAL» anche a telefono i codici stanno centrati (prima: a sinistra sotto i 768 px). */
