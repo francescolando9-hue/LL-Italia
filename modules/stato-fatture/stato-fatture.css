@@ -635,27 +635,7 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 /* Le sezioni a cui la vista scorre da sola non finiscono sotto la testata fissa. */
 #sf-risultati, #sf-qr-scheda, #sf-esito { scroll-margin-top: 84px; }
 
-/* --- Le larghezze a trascinamento (dalla 0.61.0) ----------------------------------
-   Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
-   piacimento con un drag molto semplice». Designer, 08/12 20:34: fra due
-   colonne una zona da 16 px centrata sullo stacco; a riposo solo tre puntini da
-   4 px (24 px in tutto) in app-bordo-campo, a metà dell'altezza visibile; al
-   passaggio e durante il trascinamento il filo da 3 px e i puntini in
-   app-bordo-azione, cursore ↔. Nelle intestazioni la zona è da 12 px sul bordo
-   destro, e si vede solo al passaggio: il filo da 2 px. */
-.sf-maniglia {
-  position: absolute; top: 0; bottom: 0; z-index: 3; width: 16px; margin-left: -8px;
-  display: flex; align-items: center; justify-content: center;
-  cursor: col-resize; touch-action: none; user-select: none; outline: none;
-}
-.sf-maniglia[hidden] { display: none; }
-.sf-maniglia-filo { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--app-bordo-azione); opacity: 0; }
-.sf-maniglia-punti { display: flex; flex-direction: column; gap: 6px; position: relative; }
-.sf-maniglia-punti i { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--app-bordo-campo); }
-.sf-maniglia:hover .sf-maniglia-filo, .sf-maniglia-presa .sf-maniglia-filo, .sf-maniglia:focus-visible .sf-maniglia-filo { opacity: 1; }
-.sf-maniglia:hover .sf-maniglia-punti i, .sf-maniglia-presa .sf-maniglia-punti i, .sf-maniglia:focus-visible .sf-maniglia-punti i { background: var(--app-bordo-azione); }
-/* I puntini stanno fuori dal filo: un po' di fondo della scheda dietro. */
-.sf-maniglia:hover .sf-maniglia-punti, .sf-maniglia-presa .sf-maniglia-punti { padding: 4px 0; background: var(--app-pagina); }
+/* --- Le larghezze a trascinamento (dalla 0.61.0): la maniglia è in core/ui.css, qui le intestazioni. */
 /* Nelle intestazioni: niente puntini, la zona da 12 px sul bordo destro. */
 .sf-tabella thead th { position: relative; }
 .sf-maniglia-testa { width: 12px; margin-left: -6px; }
@@ -666,10 +646,6 @@ button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-tabella.sf-tabella-misurata { table-layout: fixed; }
 /* Allargato a mano, il nome del fornitore non si ferma più a 34 ch. */
 .sf-tabella.sf-fornitore-largo .sf-fornitore-testo { max-width: none; }
-/* Durante il trascinamento il lettore non si prende il mouse (velo), e niente
-   testo selezionato. */
-.sf-trascina, .sf-trascina * { cursor: col-resize !important; user-select: none !important; }
-.sf-trascina iframe { pointer-events: none; }
 
 /* --- Le righe della fattura (dalla 0.61.0) ------------------------------------------
    Designer, 08/12/2026 20:52. Filo da 4 px e segno da 16 px nel colore; il testo

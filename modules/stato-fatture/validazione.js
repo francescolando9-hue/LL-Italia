@@ -47,7 +47,7 @@
 // Dalla 0.61.0 fra la testa e la validazione `#sf-righe-fattura`: le righe
 // colorate col motivo, il riferimento (listino, contratto) e il SAL (righe.js).
 
-import { creaManiglia } from './larghezze.js';
+import { creaManiglia } from '../../core/larghezze.js';
 import { righeHtml, collegaRighe } from './righe.js';
 import { postoNellaBarra } from '../../core/barra-moduli.js';
 import { creaRiquadri } from '../../core/riquadri.js';

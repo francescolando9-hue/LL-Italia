@@ -24,7 +24,7 @@
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
 import { creaColonnaPdf } from './validazione.js';
-import { creaManiglia } from './larghezze.js';
+import { creaManiglia } from '../../core/larghezze.js';
 
 // Le colonne che si ordinano. `verso` è l'ordine della colonna al clic (segno ↓,
 // «ordinata per questa»): il testo dalla A alla Z, date e importi dal più
