@@ -74,7 +74,9 @@ async function principale() {
     b.ferma = metti('foro', { commessa: 'SNZ2.2', riga: 'Quota del foro', da: 'Operaio Tre', Fase: 'Strutture', Piano: 'P6', minutiFa: minutiDa(6, 15, 40) });
     b.guasto = x => (x.azione === 'foto' && x.parametri.idFoto === b.ferma ? { stato: 500, corpo: { esito: 'errore_lettura_foto' } } : null);
   };
+  // Con le sei da vedere, come nelle tavole.
   const viste = b => {
+    daVedere(b);
     const metti = (nome, giorni, ore, minuti, dati) => b.segnata({ byte: foto[nome], minutiFa: minutiDa(giorni, 9, minuti), vista: { il: istante(giorni, ore, minuti), da: 'Riunione' }, ...dati });
     metti('foro', 1, 17, 52, { commessa: 'SNZ2.2', riga: 'Attraversamento fuori quota', da: 'Operaio Tre', Fase: 'Strutture' });
     metti('muro', 1, 17, 48, { riga: 'Crepa sul divisorio', da: 'Operaio Uno', Fase: 'Murature' });
@@ -114,9 +116,10 @@ async function principale() {
   const carica = async (p, nomi) => {
     await p.setInputFiles('#input-galleria', nomi.map(n => ({ name: `${n}.jpg`, mimeType: 'image/jpeg', buffer: foto[n] })));
     await aiuto.attendi(p, n => document.querySelectorAll('.foto-anteprima').length === n, 'anteprime', 30000, nomi.length);
-    await p.selectOption('#commessa', 'MNG');
-    await aiuto.attendiMarcatore(p, m => m.startsWith('MNG|'), 'menù di MNG');
-    await p.selectOption('#fase', 'Idraulico');
+    await p.selectOption('#commessa', 'SNZ2.2');
+    await aiuto.attendiMarcatore(p, m => m.startsWith('SNZ2.2|'), 'menù di SNZ2.2');
+    // «Bonifica» non pretende livelli.
+    await p.selectOption('#fase', 'Bonifica');
   };
   const segna = async (p, riga) => { await p.check('#riu-si'); await p.fill('#riu-riga', riga); };
   const invia = async (p, inviate) => {
@@ -133,7 +136,7 @@ async function principale() {
       tavole: ['1536Chiaro', '390Chiaro', '390Scuro'], chi: 'Persona Uno',
       async arriva({ b, t, p }) {
         await b.vai(t, '#/foto', '#commessa');
-        await carica(p, ['tubo', 'foro']);
+        await carica(p, ['tubo']);
         await segna(p, FRASE);
         await p.evaluate(() => { document.activeElement.blur(); document.querySelector('#riu-segno').scrollIntoView({ block: 'center' }); });
       },
