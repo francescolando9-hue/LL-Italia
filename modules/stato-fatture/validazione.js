@@ -53,6 +53,9 @@ import { postoNellaBarra, chiediPaginaMinima, conBarraDiPartenza } from '../../c
 import { creaRiquadri } from '../../core/riquadri.js';
 import { aDavanti } from '../../core/parole.js';
 import { statoAccesso } from '../../core/accesso.js';
+import {
+  hrefScheda, risolviBiglietto, usaBiglietto, clicSemplice, commesseCollegate,
+} from './servizio.js';
 
 export const ESITI = ['Va bene', 'Da rivedere', 'Non va bene'];
 export const NOTA_MAX = 500;
@@ -83,6 +86,15 @@ export function apriScheda(chiave, naviga, { ricerca = true, lista = null } = {}
   ricordaScheda();
   listaRicerca = ricerca && lista && Array.isArray(lista.righe) ? lista : null;
   naviga('#/stato-fatture/scheda');
+}
+
+// Prima di uscire dalla scheda da un suo collegamento, la voce della storia prende il biglietto della fattura aperta:
+// «indietro» torna a questa, non all'ultima vista. Con un clic che apre un'altra scheda del browser non serve.
+function fissaIndirizzo() {
+  if (!chiaveAperta || !/^#\/stato-fatture\/scheda/.test(location.hash)) return;
+  const indirizzo = hrefScheda(chiaveAperta, { ricerca: daRicerca, lista: listaRicerca });
+  usaBiglietto(indirizzo.split('?f=')[1], { chiave: chiaveAperta, ricerca: daRicerca });
+  history.replaceState(history.state, '', indirizzo);
 }
 
 const due = n => String(n).padStart(2, '0');
@@ -159,9 +171,21 @@ export function vistaDaValidare(el, c, opzioni = {}) {
 }
 // #/stato-fatture/scheda: da PC le due colonne con la scheda aperta; al
 // telefono la scheda è la pagina.
-export function vistaScheda(el, c, opzioni = {}) {
-  const { amministra = false } = opzioni;
-  if (!chiaveAperta) ritrovaScheda();
+export async function vistaScheda(el, c, opzioni = {}) {
+  const { amministra = false, biglietto = '' } = opzioni;
+  if (biglietto) {
+    // Aperta da un collegamento: la fattura la dice il biglietto, in quest'app o in un'altra scheda del browser.
+    const pagina = el.firstElementChild;
+    const b = await risolviBiglietto(biglietto);
+    if (pagina && !el.contains(pagina)) return;
+    chiaveAperta = b ? b.chiave : '';
+    daRicerca = Boolean(b && b.ricerca);
+    listaRicerca = (b && b.lista) || null;
+    if (b) {
+      usaBiglietto(biglietto, b);
+      ricordaScheda();
+    }
+  } else if (!chiaveAperta) ritrovaScheda();
   if (!chiaveAperta) {
     c.naviga(amministra && daRicerca ? '#/stato-fatture' : '#/stato-fatture/da-validare', true);
     return;
@@ -200,8 +224,8 @@ function ordina(righe) {
 function rigaHtml(c, r, { amministra, aperta }) {
   const nome = r.nellaLista ? c.scappaHtml(r.fornitore) : '<span class="tenue">Non più nella lista</span>';
   const etichetta = amministra ? `${c.scappaHtml(r.persona)}:` : 'Validazione:';
-  const tag = r.nellaLista ? 'button type="button"' : 'div';
-  const chiudi = r.nellaLista ? 'button' : 'div';
+  const tag = r.nellaLista ? `a href="${hrefScheda(r.chiave, { ricerca: false })}"` : 'div';
+  const chiudi = r.nellaLista ? 'a' : 'div';
   return `
     <li><${tag} class="sf-v-riga${aperta ? ' sf-v-riga-aperta' : ''}" data-chiave="${c.scappaHtml(r.chiave)}" data-persona="${c.scappaHtml(r.idPersona || '')}"${aperta ? ' aria-current="true"' : ''}>
       <span class="sf-v-riga-1"><strong class="sf-v-fornitore">${nome}</strong><strong class="sf-v-importo">${c.euro(r.totale)}</strong></span>
@@ -215,9 +239,9 @@ function rigaHtml(c, r, { amministra, aperta }) {
 // 16 e il fornitore 17/600 troncato, sotto l'importo 15 col «€». Il segno è
 // l'esito della validazione (dalle girate) o lo stato della fattura (dalla
 // ricerca). Il resto (cantiere, numero, data) è nella scheda accanto.
-function rigaBarraHtml(c, { chiave, persona = '', fornitore, totale, segno, parola, aperta, apribile = true }) {
-  const tag = apribile ? 'button type="button"' : 'div';
-  const chiudi = apribile ? 'button' : 'div';
+function rigaBarraHtml(c, { chiave, persona = '', fornitore, totale, segno, parola, aperta, apribile = true, collegamento = {} }) {
+  const tag = apribile ? `a href="${hrefScheda(chiave, collegamento)}"` : 'div';
+  const chiudi = apribile ? 'a' : 'div';
   const nome = fornitore ? c.scappaHtml(fornitore) : '—';
   return `
     <li><${tag} class="sf-b-riga${aperta ? ' sf-b-riga-aperta' : ''}" data-chiave="${c.scappaHtml(chiave)}" data-persona="${c.scappaHtml(persona)}"${aperta ? ' aria-current="true"' : ''} title="${nome}">
@@ -291,14 +315,16 @@ function creaElenco(dove, c, {
         const classe = v && v.esito ? CLASSE_ESITO[v.esito] || '' : '';
         return rigaBarraHtml(c, {
           chiave: r.chiave, persona: r.idPersona || '', fornitore: r.nellaLista ? r.fornitore : 'Non più nella lista', totale: r.totale,
-          segno: quadro(classe), parola: `${amministra ? `${r.persona}: ` : ''}${v && v.esito ? v.esito : 'Da fare'}`, aperta: aperta(r), apribile: r.nellaLista,
+          segno: quadro(classe), parola: `${amministra ? `${r.persona}: ` : ''}${v && v.esito ? v.esito : 'Da fare'}`, aperta: aperta(r), apribile: r.nellaLista, collegamento: { ricerca: false },
         });
       }).join('');
     } else {
       ul.innerHTML = mostrate.map(r => rigaHtml(c, r, { amministra, aperta: aperta(r) })).join('');
     }
-    for (const b of ul.querySelectorAll('button.sf-v-riga, button.sf-b-riga')) {
-      b.addEventListener('click', () => {
+    for (const b of ul.querySelectorAll('a.sf-v-riga, a.sf-b-riga')) {
+      b.addEventListener('click', ev => {
+        if (!clicSemplice(ev)) return;
+        ev.preventDefault();
         const r = righe.find(x => x.chiave === b.dataset.chiave && String(x.idPersona || '') === b.dataset.persona);
         if (r) apri(r);
       });
@@ -382,9 +408,15 @@ function creaListaRisultati(dove, c, lista, { apri, aperta = () => false, dopo =
     const ul = dove.querySelector('#sf-elenco');
     ul.innerHTML = righe.map(r => rigaBarraHtml(c, {
       chiave: r.chiave, fornitore: r.fornitore, totale: r.totale,
-      segno: r.stato ? `<span class="${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}</span>` : '', parola: r.stato || '', aperta: aperta(r), apribile: Boolean(r.chiave),
+      segno: r.stato ? `<span class="${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}</span>` : '', parola: r.stato || '', aperta: aperta(r), apribile: Boolean(r.chiave), collegamento: { lista },
     })).join('') + (lista.altre ? `<li class="sf-b-oltre" id="sf-b-oltre">Sono le prime ${righe.length}: restringi la ricerca.</li>` : '');
-    for (const b of ul.querySelectorAll('button.sf-b-riga')) b.addEventListener('click', () => apri({ chiave: b.dataset.chiave }));
+    for (const b of ul.querySelectorAll('a.sf-b-riga')) {
+      b.addEventListener('click', ev => {
+        if (!clicSemplice(ev)) return;
+        ev.preventDefault();
+        apri({ chiave: b.dataset.chiave });
+      });
+    }
     dopo();
   }
   return {
@@ -464,7 +496,7 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
     <div class="sf-v-pdf-testa">
       <h3 class="sf-v-pdf-di" id="sf-pdf-di"></h3>
       <div class="gruppo-pulsanti sf-v-pdf-comandi">
-        ${apriScheda ? '<button type="button" class="btn btn-secondario" id="sf-pdf-scheda">Apri la scheda</button>' : ''}
+        ${apriScheda ? '<a class="btn btn-secondario" id="sf-pdf-scheda">Apri la scheda</a>' : ''}
         <span class="gruppo-pulsanti sf-v-pdf-gruppo">
           <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-torna">Torna alla fattura girata</button>
           <button type="button" class="btn btn-secondario nascosto" id="sf-pdf-nuova">Apri in una pagina nuova</button>
@@ -495,7 +527,11 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
   new ResizeObserver(() => requestAnimationFrame(impila)).observe(dove);
   new MutationObserver(m => { if (m.some(x => x.target !== comandi)) requestAnimationFrame(impila); }).observe(comandi, { subtree: true, attributes: true, attributeFilter: ['class'] });
   if (chiudi) dove.querySelector('#sf-pdf-chiudi').addEventListener('click', () => chiudi());
-  if (apriScheda) dove.querySelector('#sf-pdf-scheda').addEventListener('click', () => { if (attuale) apriScheda(attuale); });
+  if (apriScheda) dove.querySelector('#sf-pdf-scheda').addEventListener('click', ev => {
+    if (!attuale || !clicSemplice(ev)) return;
+    ev.preventDefault();
+    apriScheda(attuale);
+  });
   let tornaA = null;
   torna.addEventListener('click', () => { if (tornaA) tornaA(); });
   // «Apri in una pagina nuova» in testa: passa sempre dalla funzione (vale per
@@ -522,6 +558,7 @@ export function creaColonnaPdf(dove, c, { amministra = false, diretto: direttoPe
     async mostra(quale, girata, descrizione, { allaGirata = null, collegamento = '', senzaCopia = false } = {}) {
       dove.querySelector('#sf-pdf-di').innerHTML = descrizione;
       attuale = quale;
+      if (apriScheda && quale) dove.querySelector('#sf-pdf-scheda').href = hrefScheda(quale);
       tornaA = allaGirata;
       torna.classList.toggle('nascosto', !allaGirata);
       if (di === quale && url) return;
@@ -644,6 +681,8 @@ function vistaDueColonne(el, c, opzioni) {
     elenco = dallaRicerca ? creaListaRisultati(pezzo, c, listaRicerca, comuni) : creaElenco(pezzo, c, { amministra, forma: 'barra', ...comuni });
   }
   function apri(chiave) {
+    // Cambiata fattura sul posto, il biglietto con cui si era arrivati non vale più per l'indirizzo.
+    if (scheda && location.hash.includes('/scheda?f=')) history.replaceState(history.state, '', '#/stato-fatture/scheda');
     if (scheda) scheda.chiudi();
     pdf.libera();
     // Il riquadro «Righe» della fattura di prima si svuota subito: finché la
@@ -723,7 +762,7 @@ function larghezzeValidazione(colonne, destra, pdf) {
 // --- La scheda (V2) ----------------------------------------------------------------
 function creaScheda(radice, c, {
   amministra = false, persona = '', idPersona = '', chiave, telefono = false, dopoValida = () => {}, dopoGiro = () => {},
-  vediPdf = null, vicine = null, vai = null, testaPagina = null, postoRighe = null,
+  vediPdf = null, vicine = null, vai = null, testaPagina = null, postoRighe = null, conSchede: conRicerca = amministra,
 }) {
   const corpo = radice.querySelector('#sf-scheda-corpo');
   const ancora = () => radice.isConnected;
@@ -775,7 +814,7 @@ function creaScheda(radice, c, {
     ].join('');
     return `
       <section class="scheda sf-v-testa" aria-labelledby="sf-scheda-fornitore">
-        <p class="sf-v-cantiere">${c.scappaHtml(f.commesse || f.commessa || 'Senza cantiere')}</p>
+        <p class="sf-v-cantiere">${conRicerca ? commesseCollegate(f.commesse || f.commessa || 'Senza cantiere', 'sf-nesso') : c.scappaHtml(f.commesse || f.commessa || 'Senza cantiere')}</p>
         <h2 id="sf-scheda-fornitore">${c.scappaHtml(f.fornitore)}</h2>
         <div class="sf-v-dati">
           ${dato('Numero', c.scappaHtml(f.numero || '—'))}
@@ -842,7 +881,7 @@ function creaScheda(radice, c, {
     const riga = n => (n === 0 ? 'Nessuna fattura precedente' : `${n === 1 ? '1 fattura' : `${n} fatture`}`);
     const voce = (p, i) => `
       <li class="sf-v-prec${i >= PRECEDENTI_SUBITO ? ' sf-v-prec-oltre nascosto' : ''}">
-        <span class="sf-v-prec-numero">${c.scappaHtml(p.numero || '—')}</span>
+        ${amministra && p.chiave ? `<a class="sf-v-prec-numero sf-nesso" href="${hrefScheda(p.chiave, { ricerca: daRicerca, lista: listaRicerca })}">${c.scappaHtml(p.numero || '—')}</a>` : `<span class="sf-v-prec-numero">${c.scappaHtml(p.numero || '—')}</span>`}
         <span class="sf-v-prec-data">${c.dataIt(p.data) || '—'}</span>
         <span class="sf-v-prec-importo">${c.euro(p.totale)}</span>
         <span class="sf-v-prec-stato">${pillolaStato(c, p.stato)}</span>
@@ -929,6 +968,7 @@ function creaScheda(radice, c, {
     }
     const apriFattura = trova('#sf-apri-fattura');
     if (apriFattura) apriFattura.addEventListener('click', () => apriPdf(chiave));
+    for (const a of trovaTutti('.sf-nesso')) a.addEventListener('click', ev => { if (clicSemplice(ev)) fissaIndirizzo(); });
     for (const b of trovaTutti('.sf-v-prec-apri')) b.addEventListener('click', () => apriPdf(b.dataset.chiave));
     collegaRighe(postoRighe || radice);
     const altre = trova('#sf-prec-altre');

@@ -156,6 +156,11 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fattura h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 2px; font-size: 18px; font-weight: 600; }
 .gf-numero-scheda { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .gf-totale-scheda { flex: none; }
+/* Un nome che porta alla sua pagina: sottolineato, nel colore del testo. La zona da premere è 32 col mouse e 56 al
+   tocco (core/ui.css) e non sposta le righe. */
+.gf-nesso { --gf-zona: 16px; position: relative; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.gf-nesso::after { content: ''; position: absolute; top: min(0px, calc(50% - var(--gf-zona))); bottom: min(0px, calc(50% - var(--gf-zona))); left: min(0px, calc(50% - var(--gf-zona))); right: min(0px, calc(50% - var(--gf-zona))); }
+@media (any-pointer: coarse) { .gf-nesso { --gf-zona: 28px; } }
 .gf-riga-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
 .gf-parte { white-space: nowrap; }
 .gf-ufficio { margin: 0 0 8px; font-size: 15px; }

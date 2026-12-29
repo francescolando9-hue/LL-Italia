@@ -32,11 +32,12 @@
 // la fattura torna com'era e l'avviso dice perché, con «Riprova».
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga, ridisegnaRotta } from '../../core/router.js';
-import { registrato, moduloAcceso } from '../../core/accesso.js';
+import { registrato, moduloAcceso, statoAccesso, supervisiona } from '../../core/accesso.js';
 import { riquadroRiepilogo } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import { creaManiglia, ricordata, stringi } from '../../core/larghezze.js';
 import { CANTIERI } from '../../core/cantieri.js';
+import { hrefScheda, commesseCollegate } from '../stato-fatture/servizio.js';
 import { haDisegnatore, disegnaPagine, creaFoglio, foglioInAttesa } from '../../core/foglio.js';
 import {
   chiama, prepara, invia, fraseDi, FRASI, DA_RIPROVARE, nuovoId, rileggiConta, contaAttuale, ascoltaConta, aggiornaDaFare, euro, giornoIt, giornoScadenza, oraIt,
@@ -1097,17 +1098,21 @@ let mancaOra = new Set();
 // La codifica già data, come testo: una sola se vale per tutta la fattura, se no riga per riga.
 const testoCampo = (campo, c) => (campo === 'lavorazione' ? nomeLavorazione(c.lavorazione) : c[campo]) || '';
 const nonServe = (campo, c) => (campo === 'attivita' || campo === 'lavorazione') && (speseGenerali(c) || faseSenzaAttivita(c));
+// I collegamenti allo Stato fatture, solo per chi può aprirli: la scheda di ogni fattura a chi supervisiona la
+// Validazione fatture, l'elenco del cantiere a chi ha lo Stato fatture. Agli altri resta il testo.
+export const numeroCollegato = f => (f.chiave && supervisiona('validazione-fatture') ? `<a class="gf-nesso" href="${hrefScheda(f.chiave)}">${e(f.numero)}</a>` : e(f.numero));
+export const commesseDi = testo => (statoAccesso().statoFatture ? commesseCollegate(testo, 'gf-nesso') : e(testo));
 function vistaCodificaData(c) {
   return `<dl class="gf-codifica-data">${ETICHETTE.filter(([k]) => !nonServe(k, c)).map(([k, etichetta]) => {
     const v = testoCampo(k, c);
-    return `<div data-campo-testo="${k}"><dt>${e(etichetta)}</dt><dd${v ? '' : ' class="gf-vuoto-testo"'}>${e(v || TESTI.manca)}</dd></div>`;
+    return `<div data-campo-testo="${k}"><dt>${e(etichetta)}</dt><dd${v ? '' : ' class="gf-vuoto-testo"'}>${v && k === 'commessa' ? commesseDi(v) : e(v || TESTI.manca)}</dd></div>`;
   }).join('')}</dl>`;
 }
 // Più codifiche nella stessa fattura: ognuna una volta sola, con le sue righe, sopra i dubbi. Si vede ciò che si
 // autorizza senza scorrere (Designer, 22/12/2026); riga per riga stanno nella tabella.
 function vistaCodificheDate(f) {
   if (!f.codifica.length) return '';
-  return `<ul class="gf-codifiche-date">${f.codifica.map(v => `<li><strong>${e(parteCodifica(v))}</strong> <span class="gf-righe-codifica">· ${v.righe} ${v.righe === 1 ? 'riga' : 'righe'}</span></li>`).join('')}</ul>`;
+  return `<ul class="gf-codifiche-date">${f.codifica.map(v => `<li><strong>${commesseDi(v.commessa || '')}${e(parteCodifica(v).slice((v.commessa || '').length))}</strong> <span class="gf-righe-codifica">· ${v.righe} ${v.righe === 1 ? 'riga' : 'righe'}</span></li>`).join('')}</ul>`;
 }
 // Si autorizza solo una codifica che c'è, che si vede e senza correzioni a video non ancora confermate. Se è data
 // nell'app non si aspetta che il giro la registri.
@@ -1187,7 +1192,7 @@ function vistaScheda() {
   const consuntivo = soloLettura && data.length > 0 && data.every(c => c.fonte === 'StoriaConsuntivo');
   return `<article class="gf-fattura" data-chiave="${e(f.chiave)}" data-stato="${e(f.stato)}">
     <header class="gf-testa-fattura">
-      <h2><span class="gf-fornitore-scheda">${e(f.fornitore)} <span class="gf-numero-scheda">· ${e(f.numero)}</span></span><span class="gf-totale-scheda">${e(euro(f.totale))}</span></h2>
+      <h2><span class="gf-fornitore-scheda">${e(f.fornitore)} <span class="gf-numero-scheda">· ${numeroCollegato(f)}</span></span><span class="gf-totale-scheda">${e(euro(f.totale))}</span></h2>
       <p class="gf-riga-dati">${partiDati(f).map((x, i) => `<span class="gf-parte">${i ? '· ' : ''}${e(x)}</span>`).join(' ')}</p>
       <p class="gf-riga-dati">imponibile ${e(euro(f.imponibile))}</p>
     </header>

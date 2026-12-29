@@ -515,7 +515,7 @@ async function creaBanco({
     return esito;
   };
   return {
-    app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso, archivioGiro,
+    app, flow, identita, archivio, abilita, TOKEN, flowIndirizzo, datiMagazzino: datiMag, corseGiri: corse, adesso, archivioGiro, fatture: finta,
     persone: dati.PERSONE_BANCO.filter(p => PERSONE.some(x => x.nome === p.nome)).map(p => ({ nome: p.nome, firma: dati.firma(p), ruolo: p.ruolo || '' })),
     // Una persona che questo banco non ha si rifiuta subito, con le persone che ha
     // (senza `prova: true` ci sono solo Mario Rossi, Operaio Uno e Operaio Due).

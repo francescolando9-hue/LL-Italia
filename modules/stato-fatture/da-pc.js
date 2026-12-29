@@ -24,6 +24,7 @@
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
 import { creaColonnaPdf } from './validazione.js';
+import { hrefScheda, clicSemplice } from './servizio.js';
 import { creaManiglia } from '../../core/larghezze.js';
 import { chiediPaginaMinima } from '../../core/barra-moduli.js';
 
@@ -410,11 +411,17 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
         <td class="sf-col-totale">${c.cifra(r.totale)}</td>
         ${cella('sf-col-stato', r.stato ? `<span class="sf-stato ${c.classeStato(r.stato)}">${c.segnoStato(r.stato)}${c.scappaHtml(r.stato)}</span>` : '')}
         ${cella('sf-col-pagataIl', c.dataIt(r.pagataIl))}
-        <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<button type="button" class="btn btn-secondario sf-apri sf-apri-scheda" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}</td>
+        <td class="sf-col-azione">${apri}${c.amministra && r.chiave ? `<a class="btn btn-secondario sf-apri sf-apri-scheda" href="${hrefScheda(r.chiave)}" data-chiave="${c.scappaHtml(r.chiave)}">Apri la scheda</a>` : ''}</td>
       </tr>`;
     }).join('');
     // Dalla 0.60.0, per chi amministra: la scheda della fattura (gira, valida).
-    for (const b of el.querySelectorAll('.sf-apri-scheda')) b.addEventListener('click', () => c.apriScheda(b.dataset.chiave, listaPerLaBarra()));
+    for (const b of el.querySelectorAll('.sf-apri-scheda')) {
+      b.addEventListener('click', ev => {
+        if (!clicSemplice(ev)) return;
+        ev.preventDefault();
+        c.apriScheda(b.dataset.chiave, listaPerLaBarra());
+      });
+    }
     for (const b of el.querySelectorAll('.sf-apri-pdf')) b.addEventListener('click', () => apriPdf(ordinate[Number(b.dataset.i)]));
     // Con la pagina divisa si apre toccando la riga intera (anche da tastiera).
     for (const tr of el.querySelectorAll('#sf-elenco tr[data-chiave]')) {
