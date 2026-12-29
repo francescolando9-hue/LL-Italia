@@ -14,6 +14,7 @@
 //   - i confronti fra testi non badano alle maiuscole, come nel database.
 // Una query di forma non prevista ferma il collaudo con un errore.
 import fs from 'node:fs';
+import { creaDatabaseSal } from '../src/archivio-sal.js';
 
 export const ESTRATTO = JSON.parse(fs.readFileSync(new URL('./estratto-tabelle-sal.json', import.meta.url), 'utf8'));
 // Tabella → lista finta e colonna che nella lista è `Title`.
@@ -120,7 +121,7 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
       const { [LISTE[t][1]]: Title, ...resto } = riga;
       dati[LISTE[t][0]].push({
         ID: prossimo++, Title,
-        ...Object.fromEntries(Object.entries(resto).filter(([, v]) => v !== null).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v])),
+        ...Object.fromEntries(Object.entries(resto).filter(([, v]) => v !== null).map(([k, v]) => [k, v instanceof Date ? v.toISOString().replace('.000Z', 'Z') : v])),
       });
     }
     return proietta(t, p.rende, [cerca()]);
@@ -161,4 +162,13 @@ export function creaDatabaseRigheSalFinto({ finte, adesso = () => new Date('2026
     throw new Error(`query non prevista dal database finto: ${testo}`);
   }
   return { interroga, stato };
+}
+
+// Con SAL_COLLAUDI_ARCHIVIO=database i collaudi del SAL girano sull'archivio del database invece
+// che sulle liste (sal-database.test.js e correzioni-sal-database.test.js): stesse prove, stessi dati.
+export const SU_DATABASE = process.env.SAL_COLLAUDI_ARCHIVIO === 'database';
+export function archivioDiCollaudo({ lista, finte, ora, decisioniImporto = false }) {
+  if (!SU_DATABASE) return lista;
+  finte.db = finte.db || creaDatabaseRigheSalFinto({ finte, adesso: () => new Date(ora()) });
+  return creaDatabaseSal({ interroga: finte.db.interroga, posta: lista, decisioniImporto, ora });
 }

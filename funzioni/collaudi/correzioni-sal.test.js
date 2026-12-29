@@ -45,6 +45,7 @@ import {
   COLONNE_CORREZIONI, TIPI_CORREZIONE, TIPI_DATABASE, TIPO_BOZZA, archivioCorrezioniDa, creaArchivioCorrezioni, creaDatabaseCorrezioni, applicaCorrezioni, chiaveAggiunta,
 } from '../src/correzioni-sal.js';
 import { creaListeSalFinte, CHIAVE_A, CHIAVE_B, CHIAVE_EMESSO } from './liste-sal-finte.js';
+import { archivioDiCollaudo } from './database-righe-sal-finto.js';
 import { creaDatabaseSalFinto, colonneDelFileSql, tipiDelFileSql, permessiDelFileSql, FILE_SQL } from './database-sal-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-correzioni';
@@ -78,7 +79,8 @@ async function ambiente({ archivio = 'database', db = creaDatabaseSalFinto({ ade
     nonce: creaNonceTabella(creaTabellaInMemoria()), amministratori: [F.impronta], ora: () => orologio, personeIniziali: PERSONE,
   });
   const accesso = creaAccesso({ identita, token: TOKEN, ora: () => orologio });
-  const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => orologio });
+  const lista = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => orologio });
+  const liste = archivioDiCollaudo({ lista, finte, ora: () => orologio });
   const correzioni = creaArchivioCorrezioni({ archivio, database: () => creaDatabaseCorrezioni({ interroga: db.interroga, ora: () => orologio }) });
   const registro = [];
   const sal = creaSal({ identita, liste, token: TOKEN, ora: () => orologio, correzioni });
