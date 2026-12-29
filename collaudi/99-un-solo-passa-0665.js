@@ -165,7 +165,9 @@ module.exports = {
       && [...eO.gruppi[0].n].sort().join('|') === [CAPO, TITOLARE].sort().join('|')
       && eO.gruppi[1].g === 'Altri' && eO.gruppi[1].n.includes(OPERAIO) && eO.gruppi[1].n.includes(IDRAULICO),
       JSON.stringify(eO && eO.gruppi));
-    registro.controlla('ogni nome compare una volta sola, e il primo dopo «— scegli chi —» è un responsabile',
+    const vuota = await o.$eval('#a-passa', s => ({ testo: s.options[0].textContent, valore: s.options[0].value })).catch(() => null);
+    registro.controlla('il menu parte da «Scegli…», senza un valore', !!vuota && vuota.testo === 'Scegli…' && vuota.valore === '', JSON.stringify(vuota));
+    registro.controlla('ogni nome compare una volta sola, e il primo dopo «Scegli…» è un responsabile',
       doppi.length === 0 && Boolean(eO) && [CAPO, TITOLARE].includes(eO.primo), `doppi ${doppi.join(',')} · primo ${eO && eO.primo}`);
 
     // --- 6 Schermate del pannello (telefono) -------------------------------------

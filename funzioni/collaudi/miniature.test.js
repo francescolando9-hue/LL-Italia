@@ -8,14 +8,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   leggiDc, miniatura, codificaJpeg, raddrizza, tipoDaiByte, ErroreMiniatura, MASSIMO_MINIATURA, LATO_MINIATURA,
-  MASSIMO_BYTE_ORIGINALE,
+  MASSIMO_BYTE_ORIGINALE, RIUNIONE,
 } from '../src/miniature.js';
 
 const CARTELLA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'jpeg');
 const leggi = nome => fs.readFileSync(path.join(CARTELLA, nome));
 
-function attesa(nome) {
-  const b = leggi(nome.replace('.jpg', '.attesa'));
+function attesa(nome, scala = '.attesa') {
+  const b = leggi(nome.replace('.jpg', scala));
   return { larghezza: b.readUInt16BE(0), altezza: b.readUInt16BE(2), rgb: b.subarray(4) };
 }
 
@@ -106,6 +106,18 @@ test('il campione con i restart ha davvero i restart (DRI e RSTn)', () => {
   assert.ok(rst > 10, `${rst} marcatori di restart`);
 });
 
+// A 1/4 (miniature della riunione) si tengono anche i tre coefficienti più bassi. libjpeg ne usa
+// qualcuno in più, quindi resta uno scarto piccolo; coi soli DC la luminanza media supera 3.
+for (const nome of ['base444.jpg', 'grigio.jpg', 'base422.jpg', 'base420.jpg', 'progressivo.jpg', 'restart.jpg', 'orientamento6.jpg']) {
+  test(`a 1/4 di ${nome} come libjpeg`, () => {
+    const q = leggiDc(leggi(nome), { quarto: true });
+    const l = scarto(raddrizza(q, q.orientamento), attesa(nome, '.quarto'), true);
+    console.log(`# ${nome} a 1/4: luminanza media ${l.media.toFixed(2)}, massima ${l.massimo.toFixed(0)}`);
+    assert.ok(l.media <= 1.6, `luminanza: scarto medio ${l.media.toFixed(2)}`);
+    assert.ok(l.massimo <= 30, `luminanza: scarto massimo ${l.massimo.toFixed(0)}`);
+  });
+}
+
 test('orientamento EXIF 6: letto, e i pixel girati come exif_transpose', () => {
   const dc = leggiDc(leggi('orientamento6.jpg'));
   assert.equal(dc.orientamento, 6);
@@ -181,6 +193,11 @@ test('una foto da 4000×3000 (12 Mpx): miniatura di 256 px sotto i 30 KB, e quan
   assert.equal(Math.max(m.larghezza, m.altezza), LATO_MINIATURA);
   assert.ok(m.byte.length <= MASSIMO_MINIATURA, `${m.byte.length} byte`);
   assert.equal(tipoDaiByte(m.byte), 'image/jpeg');
+  // Quella della riunione arriva davvero a 640: dai soli DC non passerebbe i 500.
+  const r = miniatura(originale, RIUNIONE);
+  console.log(`# 12 Mpx, riunione: ${r.byte.length} byte, ${r.larghezza}×${r.altezza}, qualità ${r.qualita}`);
+  assert.deepEqual([r.larghezza, r.altezza], [640, 480]);
+  assert.ok(r.byte.length <= RIUNIONE.massimo, `${r.byte.length} byte`);
 });
 
 test('miniature dei campioni: tutte sotto i 30 KB e col lato giusto', () => {
