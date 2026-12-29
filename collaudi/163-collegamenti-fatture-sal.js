@@ -36,9 +36,15 @@ module.exports = {
     const base = banco.app.indirizzo;
     const aperti = [];
     const errori = [];
+    const rifiutate = [];
     const indirizzi = [];
     const ascolta = p => {
-      p.on('console', m => { if (m.type() === 'error') errori.push(m.text()); });
+      p.on('console', m => { if (m.type() === 'error') errori.push(`${m.text()} ${m.location().url}`); });
+      p.on('response', async r => {
+        if (r.status() < 400) return;
+        const d = (() => { try { return JSON.parse(r.request().postData()); } catch { return {}; } })();
+        rifiutate.push(`${r.status()} ${d.azione} ${JSON.stringify(d.parametri)} da ${await p.evaluate(() => location.hash).catch(() => '')}`);
+      });
       p.on('pageerror', e => errori.push(String(e)));
       p.on('framenavigated', f => { if (f === p.mainFrame()) indirizzi.push(f.url()); });
     };
@@ -112,12 +118,9 @@ module.exports = {
       registro.controlla('l\'indirizzo vince sull\'ultima ricerca', await p.$eval('#sf-cantiere', x => x.value).catch(() => '') === 'BOS', await hash(p));
 
       registro.titolo('3 Un numero che non c\'è');
-      const erroriPrima = errori.length;
       await vai(p, '#/stato-fatture/scheda?id=999999999', '#sf-esito p');
       await attesa(800);
       registro.controlla('la pagina lo dice con una frase, senza scheda', await p.$('#sf-scheda-fornitore') === null && /non è più nell'elenco/.test(await testo(p, '#sf-esito')), await testo(p, '#sf-esito'));
-      // Il 404 della funzione, atteso qui, il browser lo scrive in console.
-      errori.splice(erroriPrima, errori.length, ...errori.slice(erroriPrima).filter(x => !/404/.test(x)));
 
       registro.titolo('4 Girate, barra e Home');
       const daGirare = lista.filter(r => /CED/.test(r.Commessa)).slice(0, 2).map(r => r.Chiave);
@@ -222,7 +225,11 @@ module.exports = {
       registro.controlla(`nessuno dei ${indirizzi.length} indirizzi ha la chiave`, indirizzi.length > 10 && indirizzi.every(pulito), indirizzi.filter(x => !pulito(x)).slice(0, 2).join(' '));
       const locale = await p.evaluate(() => JSON.stringify({ ...localStorage }));
       registro.controlla('né localStorage', !/\|TD\d/.test(locale));
-      registro.controlla('nessun errore in console', errori.length === 0, errori.slice(0, 3).join(' | '));
+      // Attesi due 404 della funzione, che il browser scrive in console: il numero che non c'è, e le copie che il banco non ha.
+      const attese = x => /^404 copia /.test(x) || /^404 scheda {"id":"999999999"}/.test(x);
+      registro.controlla('nessuna risposta rifiutata, tranne le attese', rifiutate.every(attese), rifiutate.filter(x => !attese(x)).slice(0, 3).join(' | '));
+      const altri = errori.filter(x => !/status of 404 .*\/stato-fatture\?/.test(x));
+      registro.controlla('nessun altro errore in console', altri.length === 0, altri.slice(0, 3).join(' | '));
     } finally {
       for (const t of aperti) await t.contesto.close().catch(() => {});
       await banco.chiudi();

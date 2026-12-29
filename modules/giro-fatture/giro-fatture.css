@@ -157,11 +157,14 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-numero-scheda { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .gf-totale-scheda { flex: none; }
 /* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda, sottolineato al
-   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 per almeno 44 al tocco, non sposta le righe. */
+   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 al tocco, non sposta le righe. */
 .gf-nesso { --gf-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
 .gf-nesso:hover, .gf-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.gf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--gf-zona))) min(0px, calc(50% - 22px)); }
-@media (any-pointer: coarse) { .gf-nesso { --gf-zona: 28px; } }
+.gf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--gf-zona))) min(0px, calc(50% - var(--gf-zona))); }
+@media (any-pointer: coarse) {
+  .gf-nesso { --gf-zona: 28px; }
+  .gf-nesso + .gf-nesso { margin-left: 18px; }
+}
 .gf-riga-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
 .gf-parte { white-space: nowrap; }
 .gf-ufficio { margin: 0 0 8px; font-size: 15px; }
