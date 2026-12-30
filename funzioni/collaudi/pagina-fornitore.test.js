@@ -55,13 +55,13 @@ const ORDINI = [
   { id: 1, commessa: 'MAR', numero: 'ORD9', data: '2026-12-09', consegnaPrevista: '', righe: [riga('Colla per blocchi'), riga('Altro')] },
   { id: 2, commessa: 'SNZ2.2', numero: 'ORD14', data: '2026-12-15', consegnaPrevista: '2027-01-12', righe: [riga('Blocchi per tramezzi, 10 cm')] },
   { id: 3, commessa: 'SNZ2.2', numero: 'ORD2', data: '2026-12-02', consegnaPrevista: '2026-12-18', righe: [riga('Già arrivato', 5, 5), riga('Lastra, sp. 13 mm'), riga('X')] },
-  { id: 4, commessa: 'MNG', numero: '', data: '2025-12-11', consegnaPrevista: '2026-12-20', righe: [riga('Tutto arrivato', 5, 5)] },
+  { id: 4, commessa: 'MNG', numero: '', data: '2025-12-11', consegnaPrevista: '2026-12-10', righe: [riga('Tutto arrivato', 5, 5)] },
 ];
 test('2: gli ordini', () => {
   const r = righeOrdini({ ordini: ORDINI }, OGGI);
   assert.deepEqual(r.righe.map(piano), [
     ['Ordine del 02/12 · n. ORD2', 'Lastra, sp. 13 mm, e altri 2 articoli', 'SNZ2.2 · consegna prevista 18/12', 'Passata'],
-    ['Ordine dell\'11/12/2025', 'Tutto arrivato', 'MNG · consegna prevista 20/12', ''],
+    ['Ordine dell\'11/12/2025', 'Tutto arrivato', 'MNG · consegna prevista 10/12', ''],
     ['Ordine del 15/12 · n. ORD14', 'Blocchi per tramezzi, 10 cm', 'SNZ2.2 · consegna prevista 12/01/2027', ''],
     ['Ordine del 09/12 · n. ORD9', 'Colla per blocchi e un altro articolo', 'MAR · senza consegna prevista', ''],
   ]);
