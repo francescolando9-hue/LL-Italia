@@ -131,6 +131,53 @@ function testaColonna(col, stato) {
   return `<th scope="col" class="${attiva ? 'mg-attiva' : ''}${col.num ? ' mg-num' : ''}"${aria}><button type="button" class="mg-ordina" data-chiave="${col.chiave}">${e(col.titolo)}<span class="mg-freccia" aria-hidden="true">${segno}</span></button></th>`;
 }
 
+// --- Il ritorno alla riga di partenza ------------------------------------------------
+// Chi tocca un collegamento e poi torna indietro ritrova la vista come l'ha lasciata: filtro, ordine,
+// riga aperta, e il collegamento alla stessa altezza (regola del Designer, 30/12/2026). Il segno sta
+// nella voce della storia da cui si parte: chi entra dalla linguetta apre una voce nuova, senza segno.
+// Alla prima azione che non è un collegamento il segno cade: da lì in poi la vista è un'altra.
+const rigaDi = a => ['carico', 'bolla', 'ordine', 'fornitore'].map(k => (a.closest(`[data-${k}]`) || { dataset: {} }).dataset[k] || '').join('|');
+function creaRitorno(el, corpo, pc) {
+  const segno = history.state && history.state.magazzino;
+  const suo = segno && segno.hash === location.hash ? segno : null;
+  // Chi si muove mentre la vista si legge resta dov'è.
+  let fermo = Boolean(suo);
+  for (const x of ['wheel', 'touchmove', 'keydown', 'pointerdown']) corpo.addEventListener(x, () => { fermo = false; }, { once: true, passive: true });
+  const dimentica = () => {
+    if (!history.state || !history.state.magazzino) return;
+    const { magazzino, ...resto } = history.state;
+    history.replaceState(resto, '');
+  };
+  const ritorno = {
+    vista: suo ? suo.vista : null,
+    // Cosa ricordare della vista: lo dice chi la disegna.
+    stato: () => ({}),
+    // Riporta il collegamento dov'era. Si chiama a ogni passo della lettura: quelli che nascono
+    // dopo (le bolle, gli ordini) si trovano al passo dopo.
+    riporta() {
+      if (!fermo) return;
+      const a = [...corpo.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === suo.href && rigaDi(x) === suo.riga);
+      if (!a) return;
+      const scarto = () => a.getBoundingClientRect().top - suo.y;
+      if (pc) el.scrollTop += scarto();
+      window.scrollBy(0, scarto());
+      a.focus({ preventScroll: true });
+    },
+  };
+  corpo.addEventListener('click', ev => {
+    const a = ev.target.closest('a[href]');
+    if (!a) {
+      dimentica();
+      return;
+    }
+    const segnato = { hash: location.hash, href: a.getAttribute('href'), riga: rigaDi(a), y: a.getBoundingClientRect().top, vista: ritorno.stato() };
+    history.replaceState({ ...history.state, magazzino: segnato }, '');
+  });
+  // Anche il giorno delle bolle, che sta nella testata.
+  corpo.parentElement.addEventListener('input', dimentica);
+  return ritorno;
+}
+
 // --- La vista ------------------------------------------------------------------------
 let giro = 0;
 
@@ -183,13 +230,16 @@ function vista(el, sotto, parametri) {
     </div>`;
   el.querySelector('#mg-cantiere').addEventListener('change', ev => naviga(`${ROTTA}/${encodeURIComponent(ev.target.value)}/${quale}`));
   const corpo = el.querySelector('#mg-corpo');
+  const ritorno = creaRitorno(el, corpo, pc);
   const carica = async () => {
     corpo.innerHTML = '<p class="mg-attesa">Sto leggendo…</p>';
     try {
       if (quale === 'fornitori') {
         // Le tre azioni di sempre, insieme: i blocchi si fanno qui.
         const [o, a, b] = await Promise.all(['ordini', 'arrivato', 'bolle'].map(az => chiama(az, { commessa: cod })));
-        if (ancora()) disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod, parametri);
+        if (!ancora()) return;
+        disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod, parametri, ritorno);
+        ritorno.riporta();
         return;
       }
       const dati = await chiama(quale, { commessa: cod });
@@ -199,7 +249,8 @@ function vista(el, sotto, parametri) {
         // leggono le altre due parti per i legami e si ridisegna; se non si
         // leggono, la vista resta com'è e il dettaglio lo dice.
         const disegnaVista = quale === 'bolle' ? disegnaBolle : disegnaOrdini;
-        const ridisegna = disegnaVista(corpo, dati, pc, parametri, undefined);
+        const ridisegna = disegnaVista(corpo, dati, pc, parametri, ritorno);
+        ritorno.riporta();
         const altre = quale === 'bolle' ? ['arrivato', 'ordini'] : ['arrivato', 'bolle'];
         const [a, x] = await Promise.all(altre.map(az => chiama(az, { commessa: cod }).catch(() => null)));
         if (!ancora()) return;
@@ -207,14 +258,18 @@ function vista(el, sotto, parametri) {
           ? { bolle: dati.bolle || [], carichi: a.carichi || [], ordini: x.ordini || [] }
           : { ordini: dati.ordini || [], carichi: a.carichi || [], bolle: x.bolle || [] }) : null;
         if (ridisegna) ridisegna(leg);
+        ritorno.riporta();
         return;
       }
       // Prima l'elenco, che non aspetta le bolle; poi i collegamenti dei numeri. Se nessuna
       // riga in vista ha una foto da cercare, le bolle non si leggono.
-      const collega = disegnaArrivato(corpo, dati, pc, cod);
+      const collega = disegnaArrivato(corpo, dati, pc, cod, ritorno);
+      ritorno.riporta();
       if (!collega) return;
       const b = await chiama('bolle', { commessa: cod }).catch(() => null);
-      if (ancora()) collega(b);
+      if (!ancora()) return;
+      collega(b);
+      ritorno.riporta();
     } catch (err) {
       if (!ancora()) return;
       corpo.innerHTML = avvisoErrore(err, true);
@@ -396,7 +451,7 @@ function articoliBolla(b, leg) {
 const bottoneFoto = b => `<div class="mg-sotto-righe mg-foto-riga"><button type="button" class="btn btn-secondario btn-piccolo mg-foto-bolla" data-foto-bolla="${b.id}">${e(FRASI_BOLLE.foto)}</button></div>`;
 
 // Restituisce la funzione che ridisegna coi legami (M1, dalla 0.64.0).
-function disegnaBolle(corpo, dati, pc, parametri) {
+function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
   const bolle = dati.bolle || [];
   const menu = corpo.parentElement && corpo.parentElement.querySelector('#mg-giorno');
   if (bolle.length === 0) {
@@ -417,10 +472,16 @@ function disegnaBolle(corpo, dati, pc, parametri) {
   let filtro = menu && GIORNI.some(g => g.id === menu.value) ? menu.value : GIORNO_INIZIALE;
   const laChiesta = bolle.find(b => b.id === chiesta);
   if (laChiesta && !nelGiorno(laChiesta, filtro, oggi)) filtro = 'tutte';
-  if (menu) menu.value = filtro;
   let aperta = laChiesta ? chiesta : 0;
   let leg;
   const ordinePc = { chiave: 'scattata', verso: 'giu' };
+  const prima = ritorno.vista;
+  if (prima) {
+    ({ filtro, aperta } = prima);
+    Object.assign(ordinePc, prima.ordine);
+  }
+  if (menu) menu.value = filtro;
+  ritorno.stato = () => ({ filtro, aperta, ordine: { ...ordinePc } });
   corpo.innerHTML = '<div id="mg-bolle-elenco"></div>';
   const posto = corpo.querySelector('#mg-bolle-elenco');
 
@@ -526,7 +587,7 @@ function disegnaBolle(corpo, dati, pc, parametri) {
     };
   }
   disegna();
-  evidenzia(corpo, chiesta);
+  if (!prima) evidenzia(corpo, chiesta);
   return nuovi => {
     leg = nuovi;
     for (const b of righe) {
@@ -535,7 +596,7 @@ function disegnaBolle(corpo, dati, pc, parametri) {
       b.numeroTesto = chi ? chi.numeri.join(', ') : '';
     }
     disegna();
-    if (pc) evidenzia(corpo, chiesta);
+    if (pc && !prima) evidenzia(corpo, chiesta);
   };
 }
 
@@ -607,7 +668,7 @@ export const FRASI_FORNITORI = {
   filtro: 'Consegna prevista',
   senzaData: 'Senza data',
 };
-function disegnaFornitori(corpo, risposte, pc, commessa, parametri) {
+function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
   const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: risposte.bolle.bolle || [] });
   if (blocchi.length === 0) {
     corpo.innerHTML = vuotoNeutro(FRASI_FORNITORI.vuoto);
@@ -617,7 +678,9 @@ function disegnaFornitori(corpo, risposte, pc, commessa, parametri) {
   // Il fornitore chiesto da un collegamento (`?fornitore=<numero in Fornitori>`) si apre e si porta in vista.
   const chiesto = Number(parametri && parametri.get && parametri.get('fornitore')) || 0;
   const suo = chiesto ? blocchi.find(b => b.ids.includes(chiesto)) : null;
+  const prima = ritorno.vista;
   const stato = { cerca: '', settimana: '', aperti: new Set(suo ? [suo.nome] : []) };
+  if (prima) Object.assign(stato, { cerca: prima.cerca, settimana: settimane.includes(prima.settimana) ? prima.settimana : '', aperti: new Set(prima.aperti) });
   const letti = Object.values(risposte).map(r => r.letto).filter(Boolean).sort();
   const ora = oraIt(letti[0]);
   const troncato = Object.values(risposte).some(r => r.troncato);
@@ -646,8 +709,14 @@ function disegnaFornitori(corpo, risposte, pc, commessa, parametri) {
   corpo.querySelector('#mg-pf-cerca').addEventListener('input', ev => { stato.cerca = ev.target.value; disegna(); });
   const sel = corpo.querySelector('#mg-pf-settimana');
   if (sel) sel.addEventListener('change', ev => { stato.settimana = ev.target.value; disegna(); });
+  corpo.querySelector('#mg-pf-cerca').value = stato.cerca;
+  if (sel) sel.value = stato.settimana;
   disegna();
-  if (suo) inVista(() => posto.querySelector('.mg-pf-blocco[open]'), 'start');
+  // Le bolle di un blocco stanno in una parte sua, da aprire: anche quella torna com'era.
+  const bolleAperte = () => [...posto.querySelectorAll('.mg-pf-bolle[open]')].map(d => d.closest('.mg-pf-blocco').dataset.fornitore);
+  if (prima) posto.querySelectorAll('.mg-pf-bolle').forEach(d => { d.open = prima.bolle.includes(d.closest('.mg-pf-blocco').dataset.fornitore); });
+  ritorno.stato = () => ({ cerca: stato.cerca, settimana: stato.settimana, aperti: [...stato.aperti], bolle: bolleAperte() });
+  if (suo && !prima) inVista(() => posto.querySelector('.mg-pf-blocco[open]'), 'start');
 }
 
 function vuotoNeutro(frase) {
@@ -681,7 +750,7 @@ function tabellaOrdine(o) {
   </table>`;
 }
 
-function disegnaOrdini(corpo, dati, pc, parametri) {
+function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
   const ordini = dati.ordini || [];
   if (ordini.length === 0) {
     corpo.innerHTML = vuotoNeutro('Nessun ordine aperto per questo cantiere.');
@@ -691,6 +760,9 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
   let leg;
   const chiesto = Number(parametri && parametri.get && parametri.get('ordine'));
   let aperto = ordini.find(o => o.id === chiesto) ? chiesto : (pc ? ordini[0].id : 0);
+  const prima = ritorno.vista;
+  if (prima && (!prima.aperto || ordini.some(o => o.id === prima.aperto))) aperto = prima.aperto;
+  ritorno.stato = () => ({ aperto });
   const titolo = o => `<span class="mg-tit">${o.fornitore ? e(o.fornitore) : '<span class="mg-sec">Fornitore non indicato</span>'}</span>
     <span class="mg-sec">ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</span>
     <span class="mg-misura-riga">${misuratore(o)}</span>`;
@@ -725,7 +797,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
   };
   disegna();
   // Al telefono l'ordine chiesto può stare in fondo all'elenco; da PC il suo dettaglio è già in cima.
-  if (!pc && chiesto && aperto === chiesto) inVista(() => corpo.querySelector(`[data-ordine="${chiesto}"]`), 'start');
+  if (!pc && !prima && chiesto && aperto === chiesto) inVista(() => corpo.querySelector(`[data-ordine="${chiesto}"]`), 'start');
   return nuovi => { leg = nuovi; disegna(); };
 }
 
@@ -737,7 +809,7 @@ export const FRASI_ARRIVATO = {
   bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
 };
 // Restituisce la funzione che mette i collegamenti ai numeri, o null se non servono.
-function disegnaArrivato(corpo, dati, pc, commessa) {
+function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;
   const tutti = dati.carichi || [];
   const carichi = tutti.filter(eMateriale).map(c => ({ ...c, faseTesto: fase(c.fase) }));
@@ -783,6 +855,8 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
   };
   const serve = carichi.some(c => c.idClient && !senzaFoto(c)) ? collega : null;
   const daConfermare = c => (c.daConfermare ? ' <span class="mg-da-confermare">fase da confermare</span>' : '');
+  // Al telefono il fornitore è testo: collegato, la riga cresceva di 31 px (Designer, 30/12/2026). Ci si
+  // arriva dalla bolla.
   if (!pc) {
     const giorni = [];
     for (const c of carichi) {
@@ -792,7 +866,7 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
     }
     posto.innerHTML = `<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
-        <span class="mg-sec mg-chi">${[c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : '', e(c.faseTesto)].filter(Boolean).join(' · ')}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
+        <span class="mg-sec">${e([c.fornitore, c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return serve;
   }
@@ -805,9 +879,11 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
     { chiave: 'bolla', titolo: 'Bolla' },
     { chiave: 'faseTesto', titolo: 'Fase', ordina: true },
   ];
-  tabella(posto, dati, carichi, colonne, { chiave: 'arrivato', verso: 'giu' }, c => `<tr data-carico="${c.id}">
+  const ordinePc = { chiave: 'arrivato', verso: 'giu', ...(ritorno.vista && ritorno.vista.ordine) };
+  ritorno.stato = () => ({ ordine: { ...ordinePc } });
+  tabella(posto, dati, carichi, colonne, ordinePc, c => `<tr data-carico="${c.id}">
     <td>${e(dataIt(c.arrivato))}</td><td><b>${vuoto(c.articolo)}</b>${daConfermare(c)}</td><td class="mg-num mg-q">${e(quantita(c.quantita))}</td>
-    <td class="mg-sec">${e(c.unita)}</td><td>${c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : vuoto('')}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi');
+    <td class="mg-sec">${e(c.unita)}</td><td>${c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : vuoto('')}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi', true);
   return serve;
 }
 

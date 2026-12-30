@@ -3,9 +3,10 @@
 // banco-arrivato.js. Il numero della bolla in «Arrivato» lo prova il 157.
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di 6e2c283 i casi 1–5 falliscono):
-//   1  «Arrivato», PC e telefono: Alfa (41), Beta (42) e Gamma (43) portano a `fornitori?fornitore=<numero>`;
+//   1  «Arrivato» da PC: Alfa (41), Beta (42) e Gamma (43) portano a `fornitori?fornitore=<numero>`;
 //      Delta, che non ha numero, resta testo (2 righe). Il tocco su Alfa apre il suo blocco, solo quello,
-//      e lo porta in vista;
+//      e lo porta in vista. Al telefono il fornitore è testo (Designer, 30/12) e la riga col collegamento della
+//      bolla è alta come quella senza;
 //   2  «Bolle»: da PC il fornitore è un collegamento nella colonna, senza aprire la riga; al telefono lo è
 //      nella bolla aperta («Da Alfa Laterizi srl ›»);
 //   3  «Ordini aperti» da PC: il fornitore nel titolo dell'ordine è un collegamento; l'ordine senza
@@ -17,6 +18,9 @@
 //   7  funzioni di prima (nessuna chiave): nessun collegamento sul fornitore, i nomi restano;
 //   8  a 1536, 390 e 360: niente di lato; al tocco i collegamenti sono larghi almeno 44 e alti almeno 56, da PC alti 44;
 //      nessun comando ne copre un altro; nessun errore in console.
+//   9  «Indietro» (30/12/2026; sul codice di e4e164f fallisce): da ogni vista si torna al collegamento da cui
+//      si è partiti, alla stessa altezza dello schermo, con lo stesso filtro, ordinamento, ricerca e riga
+//      aperta; anche dopo due passi; chi entra dalla linguetta trova invece la vista com'è di solito.
 const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
 
 module.exports = {
@@ -39,7 +43,7 @@ module.exports = {
     const blocchi = p => p.$$eval('.mg-pf-blocco', x => ({ tutti: x.length, aperti: x.filter(d => d.open).map(d => d.dataset.fornitore) }));
 
     registro.titolo('1 «Arrivato»: dal fornitore al suo blocco');
-    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+    for (const [dove, t] of [['PC', F]]) {
       const p = t.pagina;
       await apri(t, 'arrivato');
       const vie = await p.$$eval('[data-carico]', x => Object.fromEntries(x.map(r => [r.dataset.carico, (r.querySelector('.mg-vai-fornitore') || { getAttribute: () => '' }).getAttribute('href')])));
@@ -53,10 +57,17 @@ module.exports = {
       registro.controlla(`${dove}: si apre Alfa e solo Alfa, in vista`, toccato && b.aperti.join() === 'Alfa Laterizi srl' && b.tutti > 4 && await inVista(p, '.mg-pf-blocco[open]'), JSON.stringify(b));
     }
 
-    registro.titolo('2 «Bolle»: il fornitore');
-    await apri(F, 'bolle', '?bolla=501');
     const f = F.pagina;
     const l = L.pagina;
+    for (const [largo, t] of [[390, L], [360, T]]) {
+      await apri(t, 'arrivato');
+      const x = await t.pagina.$$eval('.mg-riga[data-carico]', r => ({ alte: r.map(y => Math.round(y.getBoundingClientRect().height)), nomi: r.filter(y => /Alfa|Beta|Gamma|Delta/.test(y.innerText)).length, vie: document.querySelectorAll('.mg-vai-fornitore').length }));
+      // La prima ha una riga di testo in più, «fase da confermare».
+      registro.controlla(`${largo}: il fornitore è testo, e le righe sono alte uguali`, x.nomi === 5 && x.vie === 0 && x.alte.length === 5 && x.alte.slice(1).every(y => Math.abs(y - x.alte[4]) <= 1), JSON.stringify(x));
+    }
+
+    registro.titolo('2 «Bolle»: il fornitore');
+    await apri(F, 'bolle', '?bolla=501');
     const colonna = await f.$$eval('tr.mg-tr-bolla', x => Object.fromEntries(x.map(r => { const a = r.children[1].querySelector('a'); return [r.dataset.bolla, a && `${a.getAttribute('href')} ${a.innerText}`]; })));
     registro.controlla('PC: ogni bolla porta al suo fornitore', colonna[501] === `${via(41)} Alfa Laterizi ›` && colonna[504] === `${via(43)} Gamma Idraulica ›` && colonna[505] === `${via(45)} Epsilon Trasporti ›`, JSON.stringify(colonna));
     registro.controlla('PC: il tocco porta a Gamma', await tocca(f, 'tr[data-bolla="504"] .mg-vai-fornitore') && await f.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).then(() => true, () => false) && (await blocchi(f)).aperti.join() === 'Gamma Idraulica srl');
@@ -104,7 +115,7 @@ module.exports = {
         await p.evaluate(x => { location.hash = '#/home'; location.hash = x; }, h);
         if (!await p.waitForSelector(atteso, { timeout: 5000 }).then(() => true, () => false)) morti.push(h);
       }
-      registro.controlla(`${dove}: ${vie.size} indirizzi diversi, tutti aprono la loro cosa`, vie.size >= 18 && morti.length === 0, `morti: ${morti.join(' ')}`);
+      registro.controlla(`${dove}: ${vie.size} indirizzi diversi, tutti aprono la loro cosa`, vie.size >= (dove === 'PC' ? 18 : 17) && morti.length === 0, `morti: ${morti.join(' ')}`);
     }
 
     registro.titolo('6 Un numero che non c\'è');
@@ -163,9 +174,88 @@ module.exports = {
             coperti: coperti.slice(0, 4),
           };
         }, alto);
-        const nuovi = vista === 'ordini' && largo < 1024 ? m.nuovi === 0 : m.nuovi > 0;
+        const nuovi = ['ordini', 'arrivato'].includes(vista) && largo < 1024 ? m.nuovi === 0 : m.nuovi > 0;
         registro.controlla(`${largo} ${vista}: niente di lato, comandi ≥ 44 × ${alto}, nessuno coperto, 8 px fra due al tocco, nessun testo sopra un altro`, !m.largo && nuovi && m.piccoli.length === 0 && m.coperti.length === 0 && m.vicini.length === 0 && m.sopra.length === 0, JSON.stringify(m));
       }
+    }
+
+    registro.titolo('9 «Indietro» riporta alla riga di partenza');
+    // Va e torna: `scarto` è di quanto si è spostato il collegamento toccato, null se non c'è più.
+    const vaiETorna = async (p, sel, arrivo, passi = null) => {
+      const da = await p.evaluate(s => {
+        const a = document.querySelector(s);
+        if (!a) return null;
+        a.scrollIntoView({ block: 'center' });
+        return { href: a.getAttribute('href'), y: a.getBoundingClientRect().top, riga: (a.closest('[data-carico]') || { dataset: {} }).dataset.carico || '' };
+      }, sel);
+      if (!da) return { scarto: null, perche: `manca ${sel}` };
+      await p.click(sel);
+      if (!await p.waitForSelector(arrivo, { timeout: 8000 }).then(() => true, () => false)) return { scarto: null, perche: `non arriva a ${arrivo}` };
+      await p.waitForTimeout(300);
+      if (passi) await passi();
+      await p.evaluate(() => history.back());
+      await p.waitForTimeout(900);
+      return p.evaluate(x => {
+        const a = [...document.querySelectorAll('#mg-corpo a[href]')].find(n => n.getAttribute('href') === x.href && ((n.closest('[data-carico]') || { dataset: {} }).dataset.carico || '') === x.riga && n.offsetParent !== null);
+        return { scarto: a ? Math.round(a.getBoundingClientRect().top - x.y) : null };
+      }, da);
+    };
+    const fermo = r => r.scarto !== null && Math.abs(r.scarto) <= 2;
+    for (const [dove, t, pc] of [['PC', F, true], ['telefono', L, false]]) {
+      const p = t.pagina;
+      const ordine = () => p.$eval('th.mg-attiva', x => `${x.innerText.replace(/\s+/g, ' ').trim()} ${x.getAttribute('aria-sort')}`).catch(() => '');
+      const aperta = sel => p.$$eval(sel, x => x.map(r => r.dataset.bolla || r.dataset.ordine || r.dataset.fornitore).join()).catch(() => '');
+
+      await apri(t, 'arrivato');
+      if (pc) await p.click('.mg-ordina[data-chiave="articolo"]');
+      const suo = await ordine();
+      let r;
+      if (pc) r = await vaiETorna(p, '[data-carico="5"] .mg-vai-fornitore', '.mg-pf-blocco[open]');
+      if (pc) registro.controlla(`${dove}: «Arrivato», dal fornitore`, fermo(r) && await ordine() === suo && (!pc || /ascending/.test(suo)), JSON.stringify({ ...r, ordine: await ordine() }));
+      r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro');
+      registro.controlla(`${dove}: «Arrivato», dalla bolla`, fermo(r) && await ordine() === suo, JSON.stringify({ ...r, ordine: await ordine() }));
+      r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro .mg-sottoriga', async () => {
+        await p.waitForSelector('.mg-vai-fornitore', { timeout: 8000 }).catch(() => {});
+        await p.click('.mg-vai-fornitore');
+        await p.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).catch(() => {});
+        await p.evaluate(() => history.back());
+        await p.waitForTimeout(900);
+      });
+      registro.controlla(`${dove}: «Arrivato», due passi avanti e due indietro`, fermo(r) && await ordine() === suo, JSON.stringify(r));
+      await p.click('.mg-segmento[href$="/bolle"]');
+      await p.waitForSelector('#mg-giorno');
+      await p.click('.mg-segmento[href$="/arrivato"]');
+      await p.waitForSelector('[data-carico]');
+      await p.waitForTimeout(500);
+      registro.controlla(`${dove}: dalla linguetta «Arrivato» si apre come sempre`, !pc || /Arrivato il/.test(await ordine()), await ordine());
+
+      await apri(t, 'fornitori');
+      await p.fill('#mg-pf-cerca', 'omega');
+      r = await vaiETorna(p, '.mg-pf-ordine[data-ordine="611"] a', '.mg-legami');
+      const cercato = await p.$eval('#mg-pf-cerca', x => x.value).catch(() => '');
+      registro.controlla(`${dove}: «Per fornitore» con una ricerca, dall'ordine`, fermo(r) && cercato === 'omega' && (await blocchi(p)).tutti === 1, JSON.stringify({ ...r, cercato }));
+      await apri(t, 'fornitori');
+      await p.evaluate(() => { const b = document.querySelector('.mg-pf-blocco[data-fornitore^="Gamma"]'); b.open = true; b.querySelector('.mg-pf-bolle').open = true; });
+      await p.waitForTimeout(200);
+      r = await vaiETorna(p, '.mg-pf-blocco[data-fornitore^="Gamma"] a.mg-pf-bolla', '.mg-bolla-dentro');
+      registro.controlla(`${dove}: «Per fornitore», dalla bolla nel blocco aperto`, fermo(r) && (await blocchi(p)).aperti.join() === 'Gamma Idraulica srl', JSON.stringify({ ...r, ...await blocchi(p) }));
+
+      await vai(t, `${M}/bolle`, '#mg-giorno');
+      await p.selectOption('#mg-giorno', 'tutte');
+      await p.waitForSelector('.mg-tr-bolla, .mg-riga-bolla');
+      await p.waitForTimeout(400);
+      if (pc) await p.click('.mg-ordina[data-chiave="fornitoreTesto"]');
+      await p.click(pc ? 'tr[data-bolla="504"] td:first-child' : '.mg-riga-bolla[data-bolla="504"]');
+      const ordineBolle = await ordine();
+      r = await vaiETorna(p, pc ? 'tr[data-bolla="504"] .mg-vai-fornitore' : '.mg-bolla-da .mg-vai-fornitore', '.mg-pf-blocco[open]');
+      const giorno = await p.$eval('#mg-giorno', x => x.value);
+      registro.controlla(`${dove}: «Bolle» con «Tutte» e una bolla aperta`, fermo(r) && giorno === 'tutte' && await ordine() === ordineBolle && await aperta('.mg-aperta[data-bolla]') === '504', JSON.stringify({ ...r, giorno, ordine: await ordine(), aperta: await aperta('.mg-aperta[data-bolla]') }));
+
+      await apri(t, 'ordini', '?ordine=602');
+      await p.click('.mg-riga-ordine[data-ordine="601"]');
+      await p.waitForSelector('.mg-legami');
+      r = await vaiETorna(p, pc ? '#mg-ordine-titolo a' : '.mg-legami a', pc ? '.mg-pf-blocco[open]' : '.mg-bolla-dentro');
+      registro.controlla(`${dove}: «Ordini aperti», l'ordine scelto dopo resta aperto`, fermo(r) && await aperta('.mg-riga-ordine.mg-aperta') === '601', JSON.stringify({ ...r, aperto: await aperta('.mg-riga-ordine.mg-aperta') }));
     }
 
     registro.titolo('7 Funzioni di prima: niente chiave, niente collegamento');
