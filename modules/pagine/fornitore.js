@@ -39,15 +39,16 @@ export async function leggiBolle(carichi) {
   return lette.flat();
 }
 async function leggiFatture(id) {
+  const senzaUff = !daPc();
   let r = null;
   const righe = [];
   let continua = '';
   for (let i = 0; i < PAGINE_FATTURE && (i === 0 || continua); i += 1) {
-    r = await cercaFatture({ idFornitore: id, stato: ANCORA_DA_PAGARE, ...(daPc() ? {} : { senzaUff: true }), ...(continua ? { continua } : {}) });
+    r = await cercaFatture({ idFornitore: id, stato: ANCORA_DA_PAGARE, ...(senzaUff ? { senzaUff } : {}), ...(continua ? { continua } : {}) });
     righe.push(...r.righe);
     continua = r.continua;
   }
-  return { ...r, righe, continua };
+  return { ...r, righe, continua, senzaUff };
 }
 
 // `leggi(id)` → la risposta; `righe(risposta, id)` → il riquadro; `dopo(risposta)` → ciò che si legge
