@@ -232,7 +232,7 @@ module.exports = {
 
       await apri(t, 'fornitori');
       await p.fill('#mg-pf-cerca', 'omega');
-      r = await vaiETorna(p, '.mg-pf-ordine[data-ordine="611"] a', '.mg-legami');
+      r = await vaiETorna(p, '.mg-pf-ordine[data-ordine="611"] a', pc ? '.mg-ordini-pc' : '.mg-legami');
       const cercato = await p.$eval('#mg-pf-cerca', x => x.value).catch(() => '');
       registro.controlla(`${dove}: «Per fornitore» con una ricerca, dall'ordine`, fermo(r) && cercato === 'omega' && (await blocchi(p)).tutti === 1, JSON.stringify({ ...r, cercato }));
       await apri(t, 'fornitori');
