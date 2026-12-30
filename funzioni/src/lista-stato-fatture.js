@@ -58,7 +58,13 @@ export const STATI_FILTRO = ['Da pagare', 'Autorizzata, ancora da pagare', 'Scad
 // Una scelta del filtro che comprende più valori della lista: «Scaduta» prende
 // anche «Scaduta, autorizzata». Nel filtro va come `Stato eq` in OR, sulla
 // colonna indicizzata, a ogni pagina (come i fornitori dalla 0.58.0).
-export const VALORI_DEL_FILTRO = { Scaduta: ['Scaduta', 'Scaduta, autorizzata'] };
+// «Ancora da pagare» (dalla 0.83.0) è la scelta dei collegamenti dalle pagine «Fornitore» e
+// «Commessa»: non sta fra quelle del menù, che le app installate leggono da STATI_FILTRO.
+export const ANCORA_DA_PAGARE = 'Ancora da pagare';
+export const VALORI_DEL_FILTRO = {
+  Scaduta: ['Scaduta', 'Scaduta, autorizzata'],
+  [ANCORA_DA_PAGARE]: ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Scaduta, autorizzata'],
+};
 const valoriDi = stato => VALORI_DEL_FILTRO[stato] || [stato];
 
 // `Scadenza` (data) e `Fattura` (testo: il collegamento alla copia leggibile)
@@ -97,6 +103,12 @@ export function collegamentoValido(v) {
     return '';
   }
 }
+// La partita IVA (col paese) è il primo pezzo della chiave.
+export const PARTITA_IVA = /^[A-Z0-9]{4,30}$/;
+export const partitaIvaDi = chiave => String(chiave || '').split('|')[0];
+// La fattura è di questo cantiere? `Commesse` le ha tutte; il separatore non è fissato (come in
+// `tuttaUff`, src/stato-fatture.js), e «SNZ» non è «SNZ2.1».
+export const delCantiere = (r, cantiere) => r.commessa === cantiere || r.commesse.split(/[^A-Za-z0-9.]+/).includes(cantiere);
 export const PER_PAGINA = 50;
 export const RILETTURA_MS = 10 * 60 * 1000;
 const SKIPTOKEN = /^Paged=TRUE(&[A-Za-z_]+=[^&]{0,80}){0,4}$/;
@@ -111,15 +123,19 @@ export function aggiornataDa(descrizione) {
 }
 
 // I nomi dei fornitori vanno per primi: sono la condizione più stretta.
-export function filtroDi({ cantiere, stato, fornitori = [] }) {
+// Con `tutteLeCommesse` il cantiere si cerca anche fra le commesse secondarie: `Commesse` non ha
+// un indice, quindi va dopo le condizioni che lo hanno.
+export function filtroDi({ cantiere, stato, fornitori = [], partitaIva = '', tutteLeCommesse = false }) {
   const parti = [];
+  if (partitaIva) parti.push(`startswith(Chiave,${odata(`${partitaIva}|`)})`);
   if (fornitori.length === 1) parti.push(`Title eq ${odata(fornitori[0])}`);
   if (fornitori.length > 1) parti.push(`(${fornitori.map(n => `Title eq ${odata(n)}`).join(' or ')})`);
-  if (cantiere) parti.push(`Commessa eq ${odata(cantiere)}`);
+  if (cantiere && !tutteLeCommesse) parti.push(`Commessa eq ${odata(cantiere)}`);
   if (stato) {
     const valori = valoriDi(stato);
     parti.push(valori.length === 1 ? `Stato eq ${odata(valori[0])}` : `(${valori.map(v => `Stato eq ${odata(v)}`).join(' or ')})`);
   }
+  if (cantiere && tutteLeCommesse) parti.push(`(Commessa eq ${odata(cantiere)} or substringof(${odata(cantiere)},Commesse))`);
   return parti.join(' and ');
 }
 
@@ -269,16 +285,28 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       await controllaCampi();
       const { fornitore, ...altri } = filtri;
       const daFiltrare = fornitore ? { ...altri, fornitori: await scegliFornitori(fornitore, nomiFornitori) } : altri;
-      const query = [
+      // Il cantiere fra tutte le commesse solo quando un'altra condizione indicizzata restringe già:
+      // da solo, o con «Pagata», toccherebbe troppe righe e la lista rifiuterebbe.
+      const { cantiere, stato, partitaIva } = filtri;
+      let tutteLeCommesse = Boolean(cantiere && (fornitore || partitaIva || (stato && stato !== 'Pagata')));
+      const query = () => [
         `$select=${LETTI}`,
-        `$filter=${encodeURIComponent(filtroDi(daFiltrare))}`,
+        `$filter=${encodeURIComponent(filtroDi({ ...daFiltrare, tutteLeCommesse }))}`,
         `$orderby=${encodeURIComponent('DataFattura desc')}`,
         `$top=${PER_PAGINA}`,
         ...(continua ? [`$skiptoken=${encodeURIComponent(continua)}`] : []),
       ].join('&');
       let pagina;
       try {
-        pagina = await chiama(`${base}/items?${query}`);
+        try {
+          pagina = await chiama(`${base}/items?${query()}`);
+        } catch (e) {
+          // La lista rifiuta il filtro largo (soglia, o colonna che non si filtra): si ripiega sul
+          // cantiere principale. Se il guasto è un altro, si ripete e si dice.
+          if (!tutteLeCommesse || !(causaErroreLista(e) === 'lista_soglia' || (e && [400, 500].includes(e.stato)))) throw e;
+          tutteLeCommesse = false;
+          pagina = await chiama(`${base}/items?${query()}`);
+        }
       } catch (e) {
         // Una colonna tolta dopo l'ultima lettura dei campi: SharePoint risponde
         // 400 al `$select`. Si rileggono subito i campi, così l'errore dice
@@ -300,7 +328,8 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
       }
       const testo = await descrizione().catch(() => '');
       return {
-        righe: ((pagina && pagina.value) || []).slice(0, PER_PAGINA).map(vistaRiga),
+        righe: ((pagina && pagina.value) || []).slice(0, PER_PAGINA).map(vistaRiga).filter(r => !tutteLeCommesse || delCantiere(r, cantiere)),
+        ...(cantiere ? { soloPrincipale: !tutteLeCommesse } : {}),
         continua: SKIPTOKEN.test(prossima) ? prossima : '',
         nota: testo,
         aggiornata: aggiornataDa(testo),

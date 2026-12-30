@@ -70,7 +70,7 @@ import { tokenValido } from './regole.js';
 import { firmaDi, ID_PERSONA } from './identita.js';
 import {
   causaErroreSal, ESITI_VALIDAZIONE, ESITI_RIGA, STATI_CONTEGGIO, STATI_RICHIESTA, GENERI_SAL, TIPO_INVIO, ESITI_INVIO, MAIL_PER_RICHIESTA,
-  COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA,
+  COLONNA_PAGAMENTO, PAGAMENTI, ESITO_RIMANDATA, CAMPO_FORNITORE,
 } from './liste-sal.js';
 import {
   TIPI_CORREZIONE, TIPO_BOZZA, CHIAVE_RIGA_CORRETTA, conteggioDiChiave, chiaveAggiunta, valoriCorrezione, applicaCorrezioni, contaRighe, totaleDaPagare, rispostaGuastoCorrezioni,
@@ -621,7 +621,7 @@ export function condivisioneExcel(v) {
 }
 
 export function creaSal({
-  identita, liste, token, ora = () => Date.now(), excel = '', correzioni = null,
+  identita, liste, anagrafica = null, token, ora = () => Date.now(), excel = '', correzioni = null,
 }) {
   const apriExcel = condivisioneExcel(excel);
   // Quale richiesta è la più recente lo dice l'archivio; le liste non lo dicono, e vale l'`ID` più alto.
@@ -1169,10 +1169,25 @@ export function creaSal({
     return { letta, incompleta };
   }
 
+  // Il numero in anagrafica del fornitore di ogni SAL (dalla 0.83.0), solo dalla partita IVA
+  // scritta sul SAL e mai dal nome; 0 se non c'è o se l'anagrafica non si legge.
+  async function numeriDeiFornitori(righe, log) {
+    const iva = f => String(f[CAMPO_FORNITORE] || '').trim();
+    const scritte = righe.filter(iva);
+    let numeri = new Map();
+    try {
+      if (anagrafica && scritte.length) numeri = await anagrafica.numeri(scritte.map(iva));
+    } catch (e) {
+      log.registra('emessi anagrafica', e);
+    }
+    return new Map(righe.map(f => [f, numeri.get(iva(f)) || 0]));
+  }
+
   async function emessi(d, c, log) {
     try {
       const r = await leggiPerChi(c, liste.salEmessi, liste.emessiPer);
-      const sal = r.righe.map(vistaEmesso).sort(emessoPiuRecente);
+      const numeri = await numeriDeiFornitori(r.righe, log);
+      const sal = r.righe.map(f => ({ ...vistaEmesso(f), idFornitore: numeri.get(f) })).sort(emessoPiuRecente);
       // «Manda al fornitore» (dalla 0.63.2): solo chi supervisiona vede gli
       // indirizzi e lo stato dell'invio; per gli altri il blocco non c'è.
       let invioAttivo = false;

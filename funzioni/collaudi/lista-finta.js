@@ -93,7 +93,9 @@ function leggiFiltro(testo) {
     if (gruppo) {
       const scelte = spezza(gruppo[1], ' or ').map(p => leggiFiltro(p)[0]);
       const colonne = new Set(scelte.map(s => s.colonna));
-      if (colonne.size !== 1) throw errore(400, `filtro non capito: ${parte}`);
+      // Dalla 0.83.0: `(Commessa eq 'X' or substringof('X',Commesse))`, su due colonne.
+      if (colonne.size !== 1 && !gruppo[1].includes('substringof(')) throw errore(400, `filtro non capito: ${parte}`);
+      if (colonne.size !== 1) return { colonna: scelte.map(s => s.colonna).join('+'), provaRiga: r => scelte.some(s => s.prova(r[s.colonna])) };
       return { colonna: scelte[0].colonna, prova: v => scelte.some(s => s.prova(v)) };
     }
     // Dalla scheda aperta per numero di riga: l'ID è un numero, senza apici.
@@ -111,6 +113,11 @@ function leggiFiltro(testo) {
     if (m) {
       const inizio = m[2].replace(/''/g, "'").toLowerCase();
       return { colonna: m[1], prova: v => String(v ?? '').toLowerCase().startsWith(inizio) };
+    }
+    m = /^substringof\('((?:[^']|'')*)',(\w+)\)$/.exec(parte);
+    if (m) {
+      const pezzo = m[1].replace(/''/g, "'").toLowerCase();
+      return { colonna: m[2], prova: v => String(v ?? '').toLowerCase().includes(pezzo) };
     }
     throw errore(400, `filtro non capito: ${parte}`);
   });
@@ -140,7 +147,9 @@ export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, de
     // lettura dell'elenco dei fornitori, dalla 0.58.0).
     const sfoglia = condizioni.length === 0 && !q.get('$orderby') && top <= soglia;
     if (righe.length > soglia && !sfoglia) {
-      const fuori = condizioni.find(c => !INDICIZZATE.includes(c.colonna));
+      // Conta la prima condizione: se è indicizzata e resta sotto la soglia, le altre possono non
+      // esserlo (documentazione di SharePoint; sulla lista vera `substringof` non è provato).
+      const fuori = condizioni.slice(0, 1).find(c => !INDICIZZATE.includes(c.colonna));
       if (condizioni.length === 0 || fuori || !INDICIZZATE.includes(ordine)) {
         throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
       }
@@ -148,7 +157,7 @@ export function creaListaFinta({ righe = righeInventate(6000), soglia = 5000, de
       if (prima > soglia) throw errore(500, 'The attempted operation is prohibited because it exceeds the list view threshold.');
     }
     const segno = verso === 'desc' ? -1 : 1;
-    const ordinate = righe.filter(r => condizioni.every(c => c.prova(r[c.colonna])))
+    const ordinate = righe.filter(r => condizioni.every(c => (c.provaRiga ? c.provaRiga(r) : c.prova(r[c.colonna]))))
       .sort((a, b) => (String(a[ordine]).localeCompare(String(b[ordine])) || a.ID - b.ID) * segno);
     let da = 0;
     const salto = q.get('$skiptoken');

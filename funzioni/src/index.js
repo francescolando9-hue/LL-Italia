@@ -37,6 +37,7 @@ import { creaPonte, SERVIZI_PONTE } from './ponte.js';
 import { creaMagazzino } from './magazzino.js';
 import { creaListeMagazzino } from './liste-magazzino.js';
 import { conArchivioCarichi, creaDatabaseCarichi, IMPOSTAZIONE_CARICHI } from './carichi-database.js';
+import { creaAnagraficaFornitori } from './anagrafica-fornitori.js';
 import { creaSal, rispostaHttpSal } from './sal.js';
 import { creaListeSal, decisioniAttiveDa, IMPOSTAZIONE_DECISIONI } from './liste-sal.js';
 import { creaDecisioni } from './decisioni.js';
@@ -284,6 +285,7 @@ function statoFattureVero() {
       identita: identitaVera(),
       ...archivioScelto,
       copie,
+      anagrafica: anagraficaVera(),
       token: process.env.TOKEN_SEGNALAZIONI,
     });
   }
@@ -345,6 +347,13 @@ app.http('stato-fatture', {
 // magazzino.Carichi (src/carichi-database.js, ruolo magazzino_app); assente o `lista`
 // = la lista, come prima; un altro valore è un errore nella vista.
 let magazzinoFunzione = null;
+// L'anagrafica dei fornitori (dalla 0.83.0), una per Magazzino, Stato fatture e SAL: così si
+// legge una volta sola. Sola lettura, col ruolo che la Function App ha già.
+let anagrafica = null;
+function anagraficaVera() {
+  if (!anagrafica) anagrafica = creaAnagraficaFornitori({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) });
+  return anagrafica;
+}
 function magazzinoVero() {
   if (!magazzinoFunzione) {
     const sito = String(process.env.SITO_URL || '').replace(/\/+$/, '');
@@ -374,7 +383,7 @@ function magazzinoVero() {
       liste,
       database: () => creaDatabaseCarichi({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }),
     });
-    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste: conCarichi, token: process.env.TOKEN_SEGNALAZIONI });
+    magazzinoFunzione = creaMagazzino({ identita: identitaVera(), liste: conCarichi, anagrafica: anagraficaVera(), token: process.env.TOKEN_SEGNALAZIONI });
   }
   return magazzinoFunzione;
 }
@@ -476,7 +485,7 @@ function salVero() {
       database: () => creaDatabaseCorrezioni({ interroga: creaAccessoSql({ server: process.env.DATI_SQL_SERVER, database: process.env.DATI_SQL_DB }) }),
     });
     salFunzione = creaSal({
-      identita: identitaVera(), liste, token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '', correzioni,
+      identita: identitaVera(), liste, anagrafica: anagraficaVera(), token: process.env.TOKEN_SEGNALAZIONI, excel: process.env.SAL_EXCEL_CONDIVISIONE || '', correzioni,
     });
   }
   return salFunzione;

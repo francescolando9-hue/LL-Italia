@@ -184,13 +184,19 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), a
     STATI_FILTRO,
     continuaValido: t => leggiSegno(t) !== null,
     elencoNomi: () => (nomiLetti ? { righe: nomiLetti.righe, nomi: nomiLetti.nomi.length, pagine: 1, ms: nomiLetti.ms } : null),
-    async cerca({ cantiere, stato, fornitore }, continua = '') {
+    async cerca({ cantiere, stato, fornitore, partitaIva }, continua = '') {
       const parametri = {};
       const dove = [IN_ELENCO];
       if (fornitore) dove.push(fra('Fornitore', 'fornitore', await scegliFornitori(fornitore, nomiFornitori), parametri));
+      if (partitaIva) {
+        // Il primo pezzo della chiave, come nella lista.
+        dove.push('Chiave LIKE @inizioChiave');
+        parametri.inizioChiave = `${partitaIva}|%`;
+      }
       if (cantiere) {
-        dove.push('Commessa = @commessa');
-        parametri.commessa = cantiere;
+        // Anche fra le commesse secondarie, a parola intera: «SNZ» non è «SNZ2.1».
+        dove.push("(Commessa = @commessa OR CONCAT(' ', Commesse, ' ') LIKE @fraLeCommesse)");
+        Object.assign(parametri, { commessa: cantiere, fraLeCommesse: `%[^A-Za-z0-9.]${cantiere}[^A-Za-z0-9.]%` });
       }
       if (stato) dove.push(fra('StatoFattura', 'stato', VALORI_DEL_FILTRO[stato] || [stato], parametri));
       if (continua) {
@@ -202,7 +208,7 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), a
       // Una riga in più dice se ce ne sono altre.
       const r = await leggi('stato', { dove: dove.join(' AND '), ordine: PIU_RECENTI, massimo: PER_PAGINA + 1, parametri });
       const righe = r.righe.slice(0, PER_PAGINA).map(comeFattura);
-      return { righe, continua: r.righe.length > PER_PAGINA ? segnoDopo(righe[righe.length - 1]) : '', nota: r.nota, aggiornata: oraItaliana(r.copiaIl) };
+      return { righe, continua: r.righe.length > PER_PAGINA ? segnoDopo(righe[righe.length - 1]) : '', nota: r.nota, aggiornata: oraItaliana(r.copiaIl), ...(cantiere ? { soloPrincipale: false } : {}) };
     },
     async perChiavi(chiavi) {
       const uniche = [...new Set(chiavi.map(String))];

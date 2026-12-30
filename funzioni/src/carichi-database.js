@@ -33,14 +33,17 @@ const guasto = (messaggio, casoDatabase) => Object.assign(new Error(messaggio), 
 // giorno l'ordine è quello del numero, come dalla lista.
 const COLONNE = `c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore, f.IdLista AS IdFornitore,
     c.NumeroBolla, c.Quantita, c.UnitaMisura, c.Natura, c.Commessa, c.Fase, c.StatoAttribuzione, c.IdClient`;
-const domanda = ({ tetto = '', colonne, ordine = '' }) => `WITH ultimi AS (
+const domanda = ({ tetto = '', colonne, dove = 'c.Commessa = @commessa', ordine = '' }) => `WITH ultimi AS (
   SELECT ${tetto}${colonne}
   FROM magazzino.Carichi AS c LEFT JOIN gruppo.Fornitori AS f ON f.PartitaIva = c.Fornitore
-  WHERE c.Commessa = @commessa${ordine}
+  WHERE ${dove}${ordine}
 )
 SELECT s.Copiati, u.* FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM magazzino.Carichi WHERE PrimaDelDatabase = 1) THEN 1 ELSE 0 END AS Copiati) AS s
 LEFT JOIN ultimi AS u ON 1 = 1 ORDER BY u.DataConsegna DESC, u.ID`;
-export const SELECT_CARICHI = domanda({ tetto: `TOP (${MASSIMI.carichi + 1}) `, colonne: COLONNE, ordine: ' ORDER BY c.DataConsegna DESC, c.Id' });
+const recenti = dove => domanda({ tetto: `TOP (${MASSIMI.carichi + 1}) `, colonne: COLONNE, dove, ordine: ' ORDER BY c.DataConsegna DESC, c.Id' });
+export const SELECT_CARICHI = recenti();
+// Gli arrivi di un fornitore in tutte le commesse, per numero.
+export const SELECT_CARICHI_FORNITORE = recenti('f.IdLista = @fornitore');
 // Per i materiali sommati: le stesse righe SENZA tetto, perché un totale tagliato sarebbe
 // sbagliato. In più il codice del fornitore e la chiave del fornitore, che serve solo a non
 // unire due fornitori senza numero: nella risposta non esce (è la partita IVA).
@@ -66,10 +69,10 @@ const comeMateriale = r => ({ ...comeLista(r), CodiceArticolo: r.CodiceArticolo,
 
 // `interroga(testo, parametri)`: src/dati-sql.js, l'unico punto d'accesso alla rete.
 export function creaDatabaseCarichi({ interroga }) {
-  async function leggi(select, commessa) {
+  async function leggi(select, parametri) {
     let righe;
     try {
-      const r = await interroga(select, { commessa });
+      const r = await interroga(select, parametri);
       righe = (r && r.righe) || [];
     } catch (e) {
       const colonna = e && e.number === 207 ? /'([^']+)'/.exec(String(e.message || '')) : null;
@@ -86,12 +89,16 @@ export function creaDatabaseCarichi({ interroga }) {
   return {
     // Come `carichi` di src/liste-magazzino.js: { righe, troncato }.
     async carichi(commessa) {
-      const trovate = await leggi(SELECT_CARICHI, commessa);
+      const trovate = await leggi(SELECT_CARICHI, { commessa });
       return { righe: della(trovate.slice(0, MASSIMI.carichi), commessa).map(comeLista), troncato: trovate.length > MASSIMI.carichi };
+    },
+    async carichiDelFornitore(fornitore) {
+      const trovate = await leggi(SELECT_CARICHI_FORNITORE, { fornitore: { tipo: 'Int', valore: fornitore } });
+      return { righe: trovate.slice(0, MASSIMI.carichi).map(comeLista), troncato: trovate.length > MASSIMI.carichi };
     },
     // Tutte le righe della commessa, di ogni natura: le somma `vistaMateriali` (src/magazzino.js).
     async materiali(commessa) {
-      return della(await leggi(SELECT_MATERIALI, commessa), commessa).map(comeMateriale);
+      return della(await leggi(SELECT_MATERIALI, { commessa }), commessa).map(comeMateriale);
     },
   };
 }
@@ -104,8 +111,8 @@ export function conArchivioCarichi({ archivio, liste, database }) {
   if (da === 'lista') return liste;
   if (da === 'database') {
     const db = database();
-    return { ...liste, carichi: commessa => db.carichi(commessa), materiali: commessa => db.materiali(commessa) };
+    return { ...liste, carichi: commessa => db.carichi(commessa), carichiDelFornitore: f => db.carichiDelFornitore(f), materiali: commessa => db.materiali(commessa) };
   }
   const ferma = async () => { throw guasto(`${IMPOSTAZIONE_CARICHI} non vale né «lista» né «database»`, 'database_non_configurato'); };
-  return { ...liste, carichi: ferma, materiali: ferma };
+  return { ...liste, carichi: ferma, carichiDelFornitore: ferma, materiali: ferma };
 }

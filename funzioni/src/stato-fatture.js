@@ -19,7 +19,10 @@
 //                    per il menù: dalla 0.58.1 STATI_FILTRO, non tutta la lista)
 //   abilita, revoca  solo se firmate da un telefono amministratore
 //   elenco-telefoni  solo per un amministratore
-//   cerca            legge la lista, solo per un telefono abilitato
+//   cerca            legge la lista, solo per un telefono abilitato. Dalla 0.83.0 anche
+//                    { idFornitore }, il numero in anagrafica: la partita IVA la trova il
+//                    server (src/anagrafica-fornitori.js) e non sta né negli indirizzi
+//                    dell'app né nel registro
 //
 // Chi è amministratore lo dice l'impostazione STATO_FATTURE_AMMINISTRATORI
 // (impronte separate da virgola), scritta dal PC 24/7 al rilascio. Un
@@ -37,7 +40,8 @@
 // persona ha lo Stato fatture acceso, o — senza persona, perché abilitato prima
 // della 0.57.0 e non ancora assegnato — come prima.
 import { tokenValido } from './regole.js';
-import { causaErroreLista } from './lista-stato-fatture.js';
+import { ANCORA_DA_PAGARE, PARTITA_IVA, causaErroreLista, partitaIvaDi } from './lista-stato-fatture.js';
+import { numeroFornitore } from './anagrafica-fornitori.js';
 import { creaValidazione, AZIONI_VALIDAZIONE } from './validazione.js';
 import {
   creaIdentita, creaNonceVisti, VERSIONE_FIRMA as VERSIONE_UNICA, VERSIONE_FIRMA_STATO_FATTURE, IMPRONTA, ID_DISPOSITIVO, CODICE,
@@ -75,7 +79,7 @@ export const testoDaFirmareUnica = d => testoUnico(d, VERSIONE_UNICA);
 // `vecchiTelefoni` quella dello Stato fatture, letta solo per la migrazione.
 // `identita` si passa quando è condivisa con l'accesso e le segnalazioni.
 export function creaStatoFatture({
-  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, righe = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
+  telefoni, vecchiTelefoni = null, identita = null, lista, validazioni = null, copie = null, righe = null, anagrafica = null, token, amministratori = [], registra = () => {}, accesso = () => {}, nonce = creaNonceVisti(), ora = () => Date.now(),
 }) {
   const id = identita || creaIdentita({
     dispositivi: telefoni, vecchiTelefoni, amministratori, nonce, ora,
@@ -177,6 +181,19 @@ export function creaStatoFatture({
     return risposta(200, { esito: 'ok', abilitati: di('abilitati'), inAttesa: di('in-attesa'), revocati: di('revocati') });
   }
 
+  // Il numero in anagrafica del fornitore di ogni riga. Serve solo ai collegamenti: se
+  // l'anagrafica non si legge, le righe escono senza.
+  async function conNumeri(righeViste, log) {
+    if (!anagrafica || righeViste.length === 0) return righeViste;
+    try {
+      const numeri = await anagrafica.numeri(righeViste.map(r => partitaIvaDi(r.chiave)).filter(Boolean));
+      return righeViste.map(r => (numeri.has(partitaIvaDi(r.chiave)) ? { ...r, idFornitore: numeri.get(partitaIvaDi(r.chiave)) } : r));
+    } catch (e) {
+      log.registra('anagrafica', e);
+      return righeViste;
+    }
+  }
+
   async function cerca(d, riga, log, c) {
     if (!c.statoFatture) return risposta(403, { esito: 'non_abilitato' });
     const p = d.parametri || {};
@@ -193,15 +210,29 @@ export function creaStatoFatture({
     if (p.stato) {
       // Dalla 0.58.1 solo le cinque scelte del filtro: un valore della lista che
       // non è fra queste (o un'app vecchia) ha il suo caso, non un errore generico.
-      if (!lista.STATI_FILTRO.includes(p.stato)) return risposta(400, { esito: 'stato_non_filtrabile', campo: 'stato' });
+      if (p.stato !== ANCORA_DA_PAGARE && !lista.STATI_FILTRO.includes(p.stato)) return risposta(400, { esito: 'stato_non_filtrabile', campo: 'stato' });
       filtri.stato = String(p.stato);
     }
-    if (Object.keys(filtri).length === 0) return risposta(400, { esito: 'filtro_mancante' });
+    const idFornitore = p.idFornitore === undefined ? 0 : numeroFornitore(p.idFornitore);
+    if (p.idFornitore !== undefined && (!idFornitore || filtri.fornitore)) return risposta(400, { esito: 'payload_incompleto', campo: 'idFornitore' });
+    if (Object.keys(filtri).length === 0 && !idFornitore) return risposta(400, { esito: 'filtro_mancante' });
     if (p.senzaUff !== undefined && typeof p.senzaUff !== 'boolean') return risposta(400, { esito: 'payload_incompleto', campo: 'senzaUff' });
     const senzaUff = p.senzaUff === true;
     if (p.continua !== undefined && p.continua !== '' && !lista.continuaValido(p.continua)) return risposta(400, { esito: 'payload_incompleto', campo: 'continua' });
     // Il registro: chi ha guardato cosa (non i risultati).
-    log.accesso(`cerca impronta=${d.impronta} nome=${JSON.stringify(riga.Nome || '')}${c.firma ? ` persona=${JSON.stringify(c.firma)}` : ''} filtri=${JSON.stringify(filtri)}${p.continua ? ' (altre)' : ''}`);
+    log.accesso(`cerca impronta=${d.impronta} nome=${JSON.stringify(riga.Nome || '')}${c.firma ? ` persona=${JSON.stringify(c.firma)}` : ''} filtri=${JSON.stringify({ ...filtri, ...(idFornitore ? { idFornitore } : {}) })}${p.continua ? ' (altre)' : ''}`);
+    let fornitore = null;
+    if (idFornitore) {
+      try {
+        if (!anagrafica) throw new Error('anagrafica non collegata');
+        fornitore = await anagrafica.perNumero(idFornitore);
+      } catch (e) {
+        log.registra('anagrafica', e);
+        return risposta(502, { esito: 'anagrafica_non_letta' });
+      }
+      if (!fornitore || !PARTITA_IVA.test(fornitore.partitaIva)) return risposta(404, { esito: 'fornitore_sconosciuto' });
+      filtri.partitaIva = fornitore.partitaIva;
+    }
     let esito;
     try {
       esito = await lista.cerca(filtri, p.continua || '');
@@ -214,6 +245,7 @@ export function creaStatoFatture({
           esito = { ...esito, righe: dopo.righe.filter(r => !tuttaUff(r)), continua: dopo.continua };
         }
       }
+      esito = { ...esito, righe: await conNumeri(esito.righe, log), ...(fornitore ? { fornitore } : {}) };
     } catch (e) {
       // Nessun fornitore o troppi: è la risposta, non un guasto della lista.
       if (e && e.esitoRicerca) return risposta(e.statoRicerca, { esito: e.esitoRicerca, cercato: e.cercato, ...(e.quanti ? { quanti: e.quanti } : {}) });

@@ -87,6 +87,9 @@ export const CAMPI_DECISIONE = ['Scelta', 'TestoScelta', 'Nota'];
 // colonne nuove in SalEmessiSal che scrive il lanciatore, e in RichiesteGiroSal
 // la scelta «InviaSal» di `Tipo` (con `Nota`). Finché non ci sono tutte, le
 // colonne non si leggono e la richiesta non si scrive: il pulsante non compare.
+// La partita IVA del fornitore di un SAL emesso (dalla 0.83.0): la scriverà il giro dei SAL. Si
+// legge se la lista o la tabella ce l'ha; finché manca, il SAL non si lega a nessun fornitore.
+export const CAMPO_FORNITORE = 'PartitaIvaFornitore';
 export const CAMPI_INVIO = ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'];
 export const TIPO_INVIO = 'InviaSal';
 export const ESITI_INVIO = ['Inviato', 'Errore', 'Rifiutato'];
@@ -419,7 +422,7 @@ export function creaListeSal({
 
   async function campiEmessi() {
     await controllaCampi('emessi');
-    return [...CAMPI.emessi, ...CAMPI_INVIO.filter(x => campiLetti.emessi.presenti.has(x))];
+    return [...CAMPI.emessi, ...[...CAMPI_INVIO, CAMPO_FORNITORE].filter(x => campiLetti.emessi.presenti.has(x))];
   }
 
   // Le scelte di `Tipo` si rileggono con le colonne (ogni 10 minuti).

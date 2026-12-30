@@ -222,6 +222,9 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     // Dalla 0.65.1: la colonna `Pagamento` in ValidazioniSalProva (decisioni
     // dell'importo; il giro la crea quando la conosce).
     pagamento: false,
+    // Dalla 0.83.0: `PartitaIvaFornitore` in SalEmessiSalProva (la scriverà il giro; la tabella
+    // del database ce l'ha già).
+    fornitore: false,
     // Dalla 0.65.1: la cartella radice della raccolta EmissioniSal come la dice
     // SharePoint (RootFolder). Può avere un nome diverso dal titolo.
     cartellaEmissioni: CARTELLA_EMISSIONI,
@@ -254,6 +257,7 @@ export function creaListeSalFinte({ dati = datiSalInventati(), colonne = COLONNE
     const cols = [...colonne[lista], ...(stato.decisione && lista === 'RichiesteGiroSalProva' ? ['Scelta', 'TestoScelta', 'Nota'] : [])]
       .concat(stato.invio && lista === 'RichiesteGiroSalProva' && !stato.decisione ? ['Nota'] : [])
       .concat(stato.invio && lista === 'SalEmessiSalProva' ? ['InvioNome', 'InvioA', 'InviatoIl', 'InviatoA', 'EsitoInvio', 'MotivoInvio'] : [])
+      .concat(stato.fornitore && lista === 'SalEmessiSalProva' ? ['PartitaIvaFornitore'] : [])
       .concat(stato.pagamento && lista === 'ValidazioniSalProva' ? ['Pagamento'] : [])
       .filter(c => !(stato.senza && stato.senza.lista === lista && stato.senza.colonna === c));
     if (cosa === 'fields') {

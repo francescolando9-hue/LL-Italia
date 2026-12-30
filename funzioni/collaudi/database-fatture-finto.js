@@ -44,7 +44,7 @@ function confronta(a, b) {
 // Il WHERE: `AND`, `OR`, parentesi e i confronti che il codice scrive. Con un valore nullo un
 // confronto non è mai vero, come in SQL.
 function leggiWhere(sql, parametri, leggiColonna) {
-  const pezzi = sql.match(/CONVERT\(date, @\w+, 23\)|IS NULL|<=|<>|[<>=(),]|@\w+|\w+/g) || [];
+  const pezzi = sql.match(/CONVERT\(date, @\w+, 23\)|CONCAT\(' ', \w+, ' '\)|IS NULL|<=|<>|[<>=(),]|@\w+|\w+/g) || [];
   let i = 0;
   const vuole = p => { if (pezzi[i] !== p) throw new Error(`WHERE non previsto dal database finto: ${sql}`); i += 1; };
   const valore = p => {
@@ -64,7 +64,16 @@ function leggiWhere(sql, parametri, leggiColonna) {
     }
     const nome = pezzi[i];
     i += 1;
-    const sinistra = /^\d+$/.test(nome) ? () => Number(nome) : leggiColonna(nome);
+    const unito = /^CONCAT\(' ', (\w+), ' '\)$/.exec(nome);
+    const dentro = unito && leggiColonna(unito[1]);
+    const sinistra = unito ? r => ` ${dentro(r) ?? ''} ` : /^\d+$/.test(nome) ? () => Number(nome) : leggiColonna(nome);
+    if (pezzi[i] === 'LIKE') {
+      const modello = valore(pezzi[i + 1])();
+      i += 2;
+      // `%` e gli insiemi `[^…]`; il resto alla lettera, senza badare alle maiuscole.
+      const forma = new RegExp(`^${modello.replace(/%|\[[^\]]*\]|[^%[]+/g, p => (p === '%' ? '[^]*' : p[0] === '[' ? p : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))}$`, 'i');
+      return r => sinistra(r) !== null && forma.test(sinistra(r));
+    }
     if (pezzi[i] === 'IS NULL') { i += 1; return r => sinistra(r) === null; }
     if (pezzi[i] === 'IN') {
       i += 1;
