@@ -551,7 +551,7 @@ module.exports = {
     await f.waitForSelector('.mg-tabella tbody tr', { timeout: 10000 });
     await f.waitForTimeout(200);
     await collauda(f, '8 Magazzino, bolle', { tabelle: 1, celle: 10, nome: 'MagazzinoBolle' });
-    await vai('#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+    await vai('#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
     await collauda(f, '9 Magazzino, ordini aperti', { tabelle: 1, celle: 10, nome: 'MagazzinoOrdini' });
     await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     await collauda(f, '10 Magazzino, arrivato', { tabelle: 1, celle: 10, nome: 'MagazzinoArrivato' });

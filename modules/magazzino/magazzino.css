@@ -118,11 +118,9 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 .mg-legami .mg-vai + .mg-vai { border-top: 1px solid var(--app-divisorio); }
 .mg-legami-niente { margin: 0; padding: 10px 0 0; }
 .mg-sotto-righe > p.mg-sottoriga:first-child { border-top: 0; margin: 0; }
-.mg-legami-pc .mg-legami { margin-top: 0; }
 .mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .mg-link-cella:hover { text-decoration: underline; }
 .mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
-.mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
 
 /* Tabelle da PC (M4, M5, M6) */
 .mg-tabella-scorre { overflow-x: auto; }
@@ -208,8 +206,6 @@ td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
   .mg-piede { padding: 14px 20px; }
   .mg-pad { padding: 20px 20px 12px; }
   .mg-scheda + .mg-scheda { margin-top: 24px; }
-  .mg-due { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 24px; align-items: start; }
-  .mg-due > .mg-scheda + .mg-scheda { margin-top: 0; }
 }
 
 /* Per fornitore (dalla 0.63.0, consegna §7): un blocco richiudibile per fornitore.
@@ -248,7 +244,7 @@ td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
    segmenti; «Fornitore non ancora letto» in app-testo-2; da PC la riga si apre al
    clic e sotto mostra gli articoli; «Apri la foto» nella bolla aperta. */
 .mg-non-letto { color: var(--app-testo-2); }
-.mg-tr-bolla { cursor: pointer; }
+.mg-tr-bolla, .mg-tr-ordine { cursor: pointer; }
 .mg-tr-bolla:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-tabella tr.mg-aperta td { background: var(--app-tenue); }
 .mg-tabella tr.mg-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
@@ -304,7 +300,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-apri[aria-expanded="true"] .mg-va-apri { transform: rotate(90deg); }
 .mg-apri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-arrivi tr.mg-arr-riga:has(.mg-apri:focus-visible) { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
-.mg-arrivi tr.mg-tr-bolla:hover > td { background: var(--app-tenue); }
+.mg-arrivi tr:is(.mg-tr-bolla, .mg-tr-ordine):hover > td { background: var(--app-tenue); }
 .mg-tabella tr.mg-arr-dentro > td { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); padding: 4px 20px 12px; }
 .mg-arr-articoli { width: 100%; max-width: 880px; margin: 0 auto; border-collapse: collapse; font-size: 15px; }
 .mg-tabella .mg-arr-articoli th { height: 32px; font-size: 14px; background: none; }
@@ -350,6 +346,12 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-bol-titolo { margin: 0; padding: 10px 0 0; font-weight: 600; color: var(--app-testo-2); }
 .mg-bol-vie { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; row-gap: 8px; }
 .mg-bol-dentro .mg-foto-riga { display: flex; justify-content: center; background: none; padding: 8px 0 4px; }
+/* «Ordini aperti» da PC (30/12/2026): la tabella di «Bolle» con le sue colonne. */
+.mg-o-quando { width: 128px; }
+.mg-o-consegna { width: 208px; }
+.mg-ord-consegna { white-space: nowrap; }
+.mg-arr-cosa > .mg-in-ritardo { flex: none; align-self: center; margin-left: 0; }
+.mg-ord-altre { align-self: center; }
 @media (any-pointer: coarse) {
   .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
 }

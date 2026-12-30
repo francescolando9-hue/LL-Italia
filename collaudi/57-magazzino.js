@@ -23,7 +23,7 @@
 //      «Registrata», 1 «Scartata»; a video mai le parole della lista («Nuova»,
 //      «Proposta», «Lavorata»); toccando «Da» l'ordine cambia; al telefono 5
 //      righe con la pillola;
-//   4  Ordini aperti di MNG da PC: 3 ordini, il primo aperto, «1 di 3 righe
+//   4  Ordini aperti di MNG da PC: 3 ordini in tabella, «1 di 3 righe
 //      arrivate»; la tabella dice Manca 0, 10, 30; al telefono il tocco apre 3
 //      sottorighe sotto l'ordine e un secondo tocco le chiude;
 //   5  Arrivato: il 09/12 «L'arrivato in cantiere si vede dal 10/12/2026.» e la
@@ -223,12 +223,14 @@ module.exports = {
 
     // --- 4 Ordini aperti ------------------------------------------------------------------------
     registro.titolo('4 Ordini aperti di MNG: ordinato, arrivato, quanto manca');
-    await vai(F, '#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
-    const nOrdini = await conta(f, '.mg-riga-ordine');
-    const misura = (await testo(f, '.mg-riga-ordine.mg-aperta')).replace(/\s+/g, ' ');
-    const manca = await parole(f, '.mg-due .mg-tabella tbody tr td:nth-child(4)');
-    registro.controlla('3 ordini (l\'evaso no), il primo aperto', nOrdini === 3 && (await conta(f, '.mg-riga-ordine.mg-aperta')) === 1, String(nOrdini));
-    registro.controlla('«1 di 3 righe complete» (0.73.0, n. 35)', /1 di 3 righe complete/.test(misura), misura);
+    await vai(F, '#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
+    const nOrdini = await conta(f, 'tr.mg-tr-ordine');
+    registro.controlla('3 ordini (l\'evaso no), nessuno aperto', nOrdini === 3 && (await conta(f, 'tr.mg-arr-dentro')) === 0, String(nOrdini));
+    const parziale = f.locator('tr.mg-tr-ordine:has(.mg-ord-complete)').first();
+    const misura = (await parziale.locator('.mg-ord-complete').textContent()).trim();
+    registro.controlla('«1 di 3» accanto a «Che cosa»', misura === '1 di 3', misura);
+    await parziale.locator('.mg-apri').click();
+    const manca = await parole(f, 'tr.mg-arr-dentro .mg-arr-articoli tbody tr td:nth-child(4)');
     registro.controlla('Manca: 0, 10, 30', manca.join(',') === '0,10,30', manca.join(','));
     await vai(L, '#/magazzino/MNG/ordini', '.mg-riga-ordine');
     await l.click('.mg-riga-ordine');
@@ -243,14 +245,14 @@ module.exports = {
     const prime = finte.dati.OrdiniRighe.filter(r => r.Quantita === 10);
     for (const r of prime) r.QuantitaConsegnata = 12;
     const pillole = p => p.$$eval('.mg-eccesso', x => x.map(e => `${e.textContent.trim()} ${e.classList.contains('mg-in-ritardo')} ${getComputedStyle(e).borderTopWidth}`));
-    await vai(F, '#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+    await vai(F, '#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
     const oltreF = await pillole(f);
     await vai(L, '#/magazzino/MNG/ordini', '.mg-riga-ordine');
     await l.click('.mg-riga-ordine');
     await l.waitForSelector('.mg-sotto-righe', { timeout: 5000 }).catch(() => {});
     const oltreL = await pillole(l);
     registro.controlla('negli ordini, da PC e al telefono, 12 arrivati su 10 dicono la pillola «Oltre l’ordinato»',
-      [oltreF, oltreL].every(x => x.length === 1 && x[0] === 'Oltre l’ordinato true 2px'), JSON.stringify([oltreF, oltreL]));
+      oltreL.length === 1 && oltreF.length > 0 && [...oltreF, ...oltreL].every(x => x === 'Oltre l’ordinato true 2px'), JSON.stringify([oltreF, oltreL]));
     for (const r of prime) r.QuantitaConsegnata = 10;
 
     // --- 5 Arrivato ------------------------------------------------------------------------------

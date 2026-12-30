@@ -35,7 +35,7 @@ module.exports = {
     const L = await banco.dispositivo('L', TELEFONO);
     const T = await banco.dispositivo('T', STRETTO);
     const pronte = {
-      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', ordini: '.mg-legami',
+      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', ordini: '.mg-legami, .mg-ordini-pc',
     };
     const apri = (t, vista, coda = '') => vai(t, `${M}/${vista}${coda}`, pronte[vista]);
     const inVista = (p, sel) => p.$eval(sel, x => { const r = x.getBoundingClientRect(); return r.top >= -1 && r.top < window.innerHeight - 40; }).catch(() => false);
@@ -77,9 +77,10 @@ module.exports = {
 
     registro.titolo('3 «Ordini aperti» da PC: il fornitore nel titolo');
     await apri(F, 'ordini', '?ordine=602');
-    const titolo = () => f.$eval('#mg-ordine-titolo', x => ({ testo: x.innerText.trim(), via: (x.querySelector('a') || { getAttribute: () => '' }).getAttribute('href') }));
+    // Da PC (30/12/2026) gli ordini sono una tabella: il fornitore è nella sua cella, senza forma societaria.
+    const titolo = () => f.$eval('tr.mg-tr-ordine.mg-aperta > td:nth-child(2)', x => ({ testo: x.innerText.trim(), via: (x.querySelector('a') || { getAttribute: () => '' }).getAttribute('href') }));
     const conChiave = await titolo();
-    registro.controlla('Alfa si apre', conChiave.testo === 'Alfa Laterizi srl ›' && conChiave.via === via(41), JSON.stringify(conChiave));
+    registro.controlla('Alfa si apre', conChiave.testo === 'Alfa Laterizi ›' && conChiave.via === via(41), JSON.stringify(conChiave));
     await apri(F, 'ordini', '?ordine=604');
     const senza = await titolo();
     registro.controlla('senza fornitore: testo', senza.testo === 'Fornitore non indicato' && senza.via === '', JSON.stringify(senza));
@@ -92,11 +93,11 @@ module.exports = {
       registro.controlla(`${dove}: l'ordine di Gamma è un collegamento`, o.join() === `${M}/ordini?ordine=601 Ordine del 02/11/2026 · n. ORD2026110201 ›`, o.join());
       registro.controlla(`${dove}: l'ordine evaso non c'è`, (await p.$$('a[href$="ordine=603"]')).length === 0 && (await p.$$('.mg-pf-ordine a.mg-vai-ordine')).length === 11);
       const toccato = await tocca(p, '.mg-pf-blocco[open] a.mg-vai-ordine');
-      await p.waitForSelector('.mg-legami', { timeout: 8000 }).catch(() => {});
+      await p.waitForSelector('.mg-legami, .mg-ordini-pc', { timeout: 8000 }).catch(() => {});
       await p.waitForTimeout(200);
-      const su = dove === 'PC' ? '#mg-ordine-titolo' : '.mg-riga-ordine.mg-aperta';
+      const su = dove === 'PC' ? 'tr.mg-tr-ordine.mg-aperta' : '.mg-riga-ordine.mg-aperta';
       const testo = await p.$eval(su, x => x.innerText.replace(/\s+/g, ' ')).catch(() => '');
-      registro.controlla(`${dove}: si apre l'ordine di Gamma, in vista`, toccato && testo.startsWith('Gamma Idraulica srl') && await inVista(p, su), testo);
+      registro.controlla(`${dove}: si apre l'ordine di Gamma, in vista`, toccato && (dove === 'PC' ? testo.includes('Gamma Idraulica') : testo.startsWith('Gamma Idraulica srl')) && await inVista(p, su), testo);
     }
 
     registro.titolo('5 Nessun collegamento morto');
@@ -110,7 +111,7 @@ module.exports = {
       const morti = [];
       for (const h of vie) {
         const [, vista, chiave, id] = /^#\/magazzino\/MNG\/(\w+)\?(\w+)=(\d+)$/.exec(h) || [];
-        const atteso = { bolla: `.mg-aperta[data-bolla="${id}"]`, ordine: `.mg-riga-ordine.mg-aperta[data-ordine="${id}"]`, fornitore: '.mg-pf-blocco[open]' }[chiave];
+        const atteso = { bolla: `.mg-aperta[data-bolla="${id}"]`, ordine: `.mg-riga-ordine.mg-aperta[data-ordine="${id}"], tr.mg-tr-ordine.mg-aperta[data-ordine="${id}"]`, fornitore: '.mg-pf-blocco[open]' }[chiave];
         if (!vista) { morti.push(h); continue; }
         await p.evaluate(x => { location.hash = '#/home'; location.hash = x; }, h);
         if (!await p.waitForSelector(atteso, { timeout: 5000 }).then(() => true, () => false)) morti.push(h);

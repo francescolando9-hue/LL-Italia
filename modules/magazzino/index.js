@@ -754,10 +754,10 @@ function commessaDi() {
   try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
 }
 
-// Porta in vista la bolla chiesta, appena è disegnata.
-function evidenzia(corpo, id) {
+// Porta in vista la riga chiesta (la bolla, o l'ordine da PC), appena è disegnata.
+function evidenzia(corpo, id, chiave = 'bolla') {
   if (!id) return;
-  inVista(() => corpo.querySelector(`[data-bolla="${id}"]`), 'center');
+  inVista(() => corpo.querySelector(`[data-${chiave}="${id}"]`), 'center');
 }
 function inVista(quale, block) {
   setTimeout(() => {
@@ -851,23 +851,185 @@ function eccesso(r) {
 }
 
 function tabellaOrdine(o) {
-  return `<table class="mg-tabella">
-    <thead><tr><th scope="col">Articolo</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Manca</th><th scope="col">Unità</th></tr></thead>
+  return `<table class="mg-arr-articoli">
+    <thead><tr><th scope="col">Articolo</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Residuo</th><th scope="col">Unità</th></tr></thead>
     <tbody>${o.righe.map(r => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${e(quantita(r.ordinata))}</td><td class="mg-num">${e(quantita(r.arrivata))}${eccesso(r)}</td>
       <td class="mg-num">${r.manca > 0 ? `<b>${e(quantita(r.manca))}</b>` : `<span class="mg-sec">${e(quantita(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
+// --- Ordini aperti da PC (30/12/2026): «quali ordini non risultano ancora arrivati?» --
+// Quasi nessuna riga ha una quantità consegnata: la pagina dice che cosa risulta, mai che un ordine
+// è in ritardo o che la merce manca in cantiere.
+export const FRASI_ORDINI = {
+  cerca: 'Articolo, fornitore o ordine',
+  nessuno: cercato => `Nessun ordine con «${cercato}».`,
+  conto: (viste, tutti, cercando, passate) => [
+    `${cercando ? `${viste} di ` : ''}${tutti} ${tutti === 1 ? 'ordine' : 'ordini'}`,
+    passate ? `${passate} con consegna prevista passata` : '',
+  ].filter(Boolean).join(' · '),
+  passata: 'Passata',
+  tuttoArrivato: 'Tutto arrivato',
+  bolle: 'Bolle di questo fornitore dopo l\'ordine',
+  nessunaBolla: 'Nessuna bolla di questo fornitore dopo l\'ordine.',
+  bolleNonLette: 'Le bolle non si leggono.',
+  altreBolle: n => (n === 1 ? 'e un\'altra' : `e altre ${n}`),
+  senzaRighe: 'Quest\'ordine non ha righe.',
+};
+const BOLLE_IN_VISTA = 5;
+const giorno = v => giornoDiRoma(v) || String(v || '').slice(0, 10);
+// Le righe che non risultano arrivate per intero.
+const nonArrivate = o => o.righe.filter(r => !(typeof r.manca === 'number' && r.manca <= 0));
+
+function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
+  const ordini = dati.ordini || [];
+  const commessa = commessaDi();
+  const oggi = giornoDiRoma(new Date().toISOString());
+  const chiesto = Number(parametri && parametri.get && parametri.get('ordine'));
+  const esiste = id => ordini.some(o => o.id === id);
+  let aperto = esiste(chiesto) ? chiesto : 0;
+  let leg;
+  const ordine = { chiave: 'data', verso: 'giu' };
+  const prima = ritorno.vista;
+  if (prima) {
+    aperto = esiste(prima.aperto) ? prima.aperto : 0;
+    Object.assign(ordine, prima.ordine);
+  }
+  corpo.innerHTML = `<div class="mg-pf-filtri mg-arr-filtri">
+      <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
+        <input type="search" id="mg-ord-cerca" placeholder="${e(FRASI_ORDINI.cerca)}" aria-label="Cerca articolo, fornitore o ordine" autocomplete="off" enterkeyhint="search"></label>
+      <span class="mg-arr-conto" id="mg-ord-conto" role="status"></span>
+    </div><div id="mg-ordini-elenco"></div>`;
+  const posto = corpo.querySelector('#mg-ordini-elenco');
+  const campo = corpo.querySelector('#mg-ord-cerca');
+  if (prima) campo.value = prima.cerca || '';
+  let cercato = piana(campo.value).trim();
+  ritorno.stato = () => ({ aperto, ordine: { ...ordine }, cerca: campo.value });
+
+  const contiene = v => piana(v).includes(cercato);
+  const trovato = r => Boolean(cercato) && contiene(r.articolo);
+  const passa = o => !cercato || contiene(o.fornitore) || contiene(o.numero) || o.righe.some(r => contiene(r.articolo));
+  // Consegna prevista passata, e qualcosa non risulta arrivato.
+  const passata = o => Boolean(o.consegnaPrevista) && giorno(o.consegnaPrevista) < oggi && (o.righe.length === 0 || nonArrivate(o).length > 0);
+  // Dal più recente; a parità di data l'ultimo registrato. È anche l'ordine delle parità.
+  const recenti = [...ordini].sort((a, b) => giorno(b.data).localeCompare(giorno(a.data)) || b.id - a.id);
+  const valore = { fornitore: o => senzaForma(o.fornitore), consegnaPrevista: o => (o.consegnaPrevista ? giorno(o.consegnaPrevista) : '') };
+  const ordinati = viste => {
+    const base = recenti.filter(o => viste.includes(o));
+    if (ordine.chiave === 'data') return ordine.verso === 'giu' ? base : base.reverse();
+    const segno = ordine.verso === 'giu' ? -1 : 1;
+    const v = valore[ordine.chiave];
+    // Chi non ha il valore sta in fondo, nei due versi.
+    return base.sort((a, b) => {
+      const x = v(a); const y = v(b);
+      if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+      return segno * x.localeCompare(y, 'it', { numeric: true });
+    });
+  };
+
+  // «GG/MM»; l'anno si scrive solo se non è quello di adesso.
+  const data = v => {
+    if (!v) return '<span class="mg-sec">—</span>';
+    const g = giorno(v);
+    return e(g.slice(0, 4) === oggi.slice(0, 4) ? `${g.slice(8, 10)}/${g.slice(5, 7)}` : dataIt(v));
+  };
+  const testo = v => (v ? `<span class="mg-bol-testo" title="${e(v)}">${e(v)}</span>` : '<span class="mg-sec">—</span>');
+  const cosa = o => {
+    if (!o.righe.length) return '<span class="mg-sec">—</span>';
+    const mancanti = nonArrivate(o);
+    const oltre = o.righe.map(eccesso).find(Boolean) || '';
+    if (!mancanti.length) return `<span class="mg-arr-cosa"><span class="mg-arr-nome">${e(FRASI_ORDINI.tuttoArrivato)}</span>${oltre}</span>`;
+    const r = mancanti.find(trovato) || mancanti[0];
+    const quanto = typeof r.manca === 'number' ? r.manca : r.ordinata;
+    const complete = o.righe.length - mancanti.length;
+    return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(r) ? ' mg-trovato' : ''}" title="${e(r.articolo || '')}">${vuoto(r.articolo)}</span><span aria-hidden="true">·</span><span class="mg-arr-quanto">${e(quantita(quanto))} ${e(r.unita)}</span>${mancanti.length > 1
+      ? `<span class="mg-sec mg-arr-altri">+ ${plurale(mancanti.length - 1, 'articolo', 'articoli')}</span>` : ''}${complete
+      ? `<span class="mg-sec mg-arr-altri mg-ord-complete">${complete} di ${o.righe.length}</span>` : ''}${oltre}</span>`;
+  };
+  const bolleDopo = o => {
+    if (leg === undefined) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.inLetturaBolle)}</p>`;
+    if (leg === null) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.bolleNonLette)}</p>`;
+    const dal = giorno(o.data);
+    const bolle = (leg.perOrdine.get(o.id) || []).filter(b => giorno(b.scattata) >= dal);
+    if (!bolle.length) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.nessunaBolla)}</p>`;
+    const altre = bolle.length - BOLLE_IN_VISTA;
+    return `<p class="mg-bol-titolo">${e(FRASI_ORDINI.bolle)}</p><div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(b => `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${e(FRASI_LEGAMI.vaiBolla(b))} ›</a>`).join('')}${altre > 0
+      ? `<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span>` : ''}</div>`;
+  };
+  const dentro = o => `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-ord-dentro-${o.id}" data-dentro="${o.id}"><td colspan="6"><div class="mg-bol-dentro" data-ordine="${o.id}">
+      ${o.righe.length ? tabellaOrdine(o) : `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.senzaRighe)}</p>`}${bolleDopo(o)}</div></td></tr>`;
+  const riga = o => {
+    const su = o.id === aperto;
+    const classi = ['mg-arr-riga', 'mg-tr-ordine', o.id === chiesto ? 'mg-evidenza' : '', su ? 'mg-aperta' : ''].filter(Boolean).join(' ');
+    const nome = `Dettaglio dell'ordine ${o.numero || 'senza numero'} di ${o.fornitore || 'fornitore non indicato'}, del ${dataIt(o.data) || '—'}`;
+    return `<tr data-ordine="${o.id}" class="${classi}"${o.id === chiesto ? ' aria-current="true"' : ''}>
+    <td class="mg-bol-quando">${data(o.data)}</td><td>${o.fornitore
+      ? `<span class="mg-bol-fornitori" title="${e(o.fornitore)}">${fornitoreHtml(commessa, senzaForma(o.fornitore), o.idFornitore)}</span>`
+      : '<span class="mg-non-letto mg-bol-testo">Fornitore non indicato</span>'}</td><td>${testo(o.numero)}</td><td>${cosa(o)}</td>
+    <td class="mg-ord-consegna">${data(o.consegnaPrevista)}${passata(o) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</td>
+    <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-ord-dentro-${o.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su ? dentro(o) : ''}`;
+  };
+  const colonne = [
+    { chiave: 'data', titolo: 'Ordinato il', ordina: true },
+    { chiave: 'fornitore', titolo: 'Fornitore', ordina: true },
+    { chiave: 'numero', titolo: 'Ordine' },
+    { chiave: 'cosa', titolo: 'Che cosa' },
+    { chiave: 'consegnaPrevista', titolo: 'Consegna prevista', ordina: true },
+  ];
+  const disegna = () => {
+    const viste = ordini.filter(passa);
+    corpo.querySelector('#mg-ord-conto').textContent = FRASI_ORDINI.conto(viste.length, ordini.length, Boolean(cercato), viste.filter(passata).length);
+    posto.innerHTML = `<section class="mg-scheda">${viste.length
+      ? `<div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi mg-bolle-pc mg-ordini-pc">
+      <colgroup><col class="mg-o-quando"><col class="mg-b-fornitore"><col class="mg-b-bolla"><col><col class="mg-o-consegna"><col class="mg-c-apri"></colgroup>
+      <thead><tr>${colonne.map(c => testaColonna(c, ordine)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
+      <tbody>${ordinati(viste).map(riga).join('')}</tbody></table></div>`
+      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ORDINI.nessuno(campo.value.trim()))}</p>`}${piede(dati, ordini.length, 'ordini')}</section>`;
+  };
+  posto.addEventListener('click', ev => {
+    const colonna = ev.target.closest('.mg-ordina');
+    if (colonna) {
+      const k = colonna.dataset.chiave;
+      if (ordine.chiave === k) ordine.verso = ordine.verso === 'giu' ? 'su' : 'giu';
+      else Object.assign(ordine, { chiave: k, verso: 'su' });
+      disegna();
+      posto.querySelector(`.mg-ordina[data-chiave="${k}"]`)?.focus();
+      return;
+    }
+    // Tutta la riga è il comando, tranne i collegamenti; la freccia è il suo comando da tastiera.
+    if (ev.target.closest('a, .mg-tr-dentro')) return;
+    const r = ev.target.closest('tr.mg-tr-ordine');
+    if (!r) return;
+    const id = Number(r.dataset.ordine);
+    aperto = aperto === id ? 0 : id;
+    disegna();
+    if (!ev.detail) posto.querySelector(`tr[data-ordine="${id}"] .mg-apri`)?.focus({ preventScroll: true });
+  });
+  campo.addEventListener('input', () => {
+    cercato = piana(campo.value).trim();
+    disegna();
+  });
+  disegna();
+  if (!prima && aperto) evidenzia(corpo, aperto, 'ordine');
+  return nuovi => {
+    leg = nuovi;
+    disegna();
+    if (!prima && aperto) evidenzia(corpo, aperto, 'ordine');
+  };
+}
+
+// Al telefono: l'elenco con gli ordini che si aprono sotto la riga.
 function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
   const ordini = dati.ordini || [];
   if (ordini.length === 0) {
     corpo.innerHTML = vuotoNeutro('Nessun ordine aperto per questo cantiere.');
     return null;
   }
+  if (pc) return disegnaOrdiniPc(corpo, dati, parametri, ritorno);
   const commessa = commessaDi();
   let leg;
   const chiesto = Number(parametri && parametri.get && parametri.get('ordine'));
-  let aperto = ordini.find(o => o.id === chiesto) ? chiesto : (pc ? ordini[0].id : 0);
+  let aperto = ordini.find(o => o.id === chiesto) ? chiesto : 0;
   const prima = ritorno.vista;
   if (prima && (!prima.aperto || ordini.some(o => o.id === prima.aperto))) aperto = prima.aperto;
   ritorno.stato = () => ({ aperto });
@@ -875,37 +1037,25 @@ function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
     <span class="mg-sec">ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</span>
     <span class="mg-misura-riga">${misuratore(o)}</span>`;
   const disegna = () => {
-    if (pc) {
-      const o = ordini.find(x => x.id === aperto) || ordini[0];
-      corpo.innerHTML = `<div class="mg-due">
-        <section class="mg-scheda"><div class="mg-righe">${ordini.map(x => `<button type="button" class="mg-riga mg-riga-ordine${x.id === o.id ? ' mg-aperta' : ''}" data-ordine="${x.id}"${x.id === o.id ? ' aria-current="true"' : ''}>
-          <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va" aria-hidden="true">›</span></button>`).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>
-        <section class="mg-scheda" aria-labelledby="mg-ordine-titolo"><div class="mg-pad"><div class="mg-etic">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</div>
-          <h2 id="mg-ordine-titolo" class="mg-titolo-ordine">${o.fornitore ? fornitoreHtml(commessa, o.fornitore, o.idFornitore) : 'Fornitore non indicato'}</h2></div>
-          ${o.righe.length ? `<div class="mg-tabella-scorre">${tabellaOrdine(o)}</div>` : '<p class="mg-pad mg-sec">Quest\'ordine non ha righe.</p>'}
-          <div class="mg-pad mg-legami-pc">${bolleDellOrdine(o, leg, commessa)}</div></section>
-      </div>`;
-    } else {
-      corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${ordini.map(x => {
-        const su = x.id === aperto;
-        return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
-          <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
-          ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-            <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
-            ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
-      }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
-    }
+    corpo.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${ordini.map(x => {
+      const su = x.id === aperto;
+      return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
+        <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
+        ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
+          <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
+          ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
+    }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
     corpo.querySelectorAll('.mg-riga-ordine').forEach(b => b.addEventListener('click', () => {
       const id = Number(b.dataset.ordine);
-      aperto = !pc && aperto === id ? 0 : id;
+      aperto = aperto === id ? 0 : id;
       disegna();
       const di = corpo.querySelector(`.mg-riga-ordine[data-ordine="${id}"]`);
       if (di) di.focus();
     }));
   };
   disegna();
-  // Al telefono l'ordine chiesto può stare in fondo all'elenco; da PC il suo dettaglio è già in cima.
-  if (!pc && !prima && chiesto && aperto === chiesto) inVista(() => corpo.querySelector(`[data-ordine="${chiesto}"]`), 'start');
+  // L'ordine chiesto può stare in fondo all'elenco.
+  if (!prima && chiesto && aperto === chiesto) inVista(() => corpo.querySelector(`[data-ordine="${chiesto}"]`), 'start');
   return nuovi => { leg = nuovi; disegna(); };
 }
 

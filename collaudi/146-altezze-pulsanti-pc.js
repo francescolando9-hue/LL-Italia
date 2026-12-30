@@ -236,7 +236,7 @@ module.exports = {
       await f.waitForTimeout(300);
       await misura(f, 'bolle', modo, 4);
       await tavola(f, 'Magazzino', modo);
-      await vai('#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+      await vai('#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
       await misura(f, 'ordini aperti', modo, 4);
       await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
       await misura(f, 'arrivato', modo, 4);
