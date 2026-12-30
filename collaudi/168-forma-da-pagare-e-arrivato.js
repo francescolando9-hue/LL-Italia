@@ -112,7 +112,7 @@ module.exports = {
     registro.controlla('la freccia solo dove ci sono più articoli', (await f.$$('.mg-apri')).length === 2);
     registro.controlla('«fase da confermare» si vede da chiusa', await f.$('tr.mg-arr-riga .mg-da-confermare') !== null);
     const alfa = 'tr.mg-arr-riga.mg-tr-bolla';
-    await f.click(`${alfa} td:nth-child(2)`);
+    await f.click(`${alfa} td:nth-child(4)`); // «Che cosa»: il fornitore, nella seconda, è un collegamento e porta altrove
     registro.controlla('si apre con un clic sulla riga', await dentro() === 1 && await f.getAttribute(`${alfa} .mg-apri`, 'aria-expanded') === 'true');
     await f.focus(`${alfa} .mg-apri`);
     await f.keyboard.press('Enter');
