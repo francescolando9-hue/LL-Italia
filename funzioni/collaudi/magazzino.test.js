@@ -207,7 +207,8 @@ test('chi non può: modulo spento, dispositivo sconosciuto, codice sbagliato, co
   assert.equal(env.finte.stato.richieste.length, 0);
   // Dalla 0.66.7 anche `foto` (decisione di Francesco del 15/12/2026: la foto della
   // bolla dal Magazzino); sostituisce l'elenco di quattro della 0.62.0.
-  assert.deepEqual(AZIONI_MAGAZZINO, ['riepilogo', 'bolle', 'ordini', 'arrivato', 'foto']);
+  // Dal 30/12/2026 anche `materiali` (richiesta di Francesco: le quantità sommate).
+  assert.deepEqual(AZIONI_MAGAZZINO, ['riepilogo', 'bolle', 'ordini', 'arrivato', 'materiali', 'foto']);
 });
 
 test('troppe richieste: un 429 si riprova una volta, due danno «occupato»', async () => {

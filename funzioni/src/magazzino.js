@@ -21,6 +21,9 @@
 //   arrivato    { commessa }   le righe di `Carichi`: cosa è arrivato. NON è la
 //                              giacenza: le uscite (`Scarichi`) non ci sono
 //                              (ritorno del Magazzino del 08/12/2026 20:34)
+//   materiali   { commessa }   le quantità arrivate, sommate per materiale su TUTTE le
+//                              righe della commessa (`vistaMateriali`). Solo coi carichi
+//                              sul database: la lista non dà la natura
 //   foto        { commessa, id }  dalla 0.66.7 (decisione di Francesco del
 //                              15/12/2026): la foto della bolla `id` di
 //                              `BolleInArrivo`, in binario, col tipo deciso dai
@@ -38,7 +41,7 @@ import { tokenValido, MASSIMO_INTERA } from './regole.js';
 import { causaErroreMagazzino } from './liste-magazzino.js';
 import { tipoDaiByte } from './miniature.js';
 
-export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato', 'foto'];
+export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato', 'materiali', 'foto'];
 export const MODULO = 'magazzino';
 // Una commessa come la scrive l'app (core/cantieri.js): lettere, cifre, punto.
 export const COMMESSA = /^[A-Za-z0-9.]{2,12}$/;
@@ -147,6 +150,98 @@ export function vistaCarico(r) {
     // Magazzino, §4: «l'app mostra tutte le righe e distingue le Proposto»).
     daConfermare: r.StatoAttribuzione === 'Proposto',
   };
+}
+
+// --- I materiali sommati (richiesta di Francesco, 30/12/2026) ------------------------
+// Un gruppo = stesso fornitore, stesso codice del fornitore (maiuscolo, senza spazi) e stessa
+// unità. Le unità non si sommano mai fra loro, nemmeno se equivalenti: `altreUnita` lo dice.
+// Una riga senza codice resta singola: per descrizione non si abbina. È l'arrivato, non la
+// giacenza.
+const alfabetico = new Intl.Collator('it', { sensitivity: 'base', numeric: true });
+export const codiceArticolo = v => String(v ?? '').replace(/\s+/g, '').toUpperCase();
+
+// La somma in decimillesimi, com'è la colonna (quattro decimali): 0,1 + 0,2 fa 0,3. Una
+// quantità vuota non vale zero: si conta in `senzaQuantita`, e se sono tutte vuote il totale
+// non c'è (null).
+function somma(viste) {
+  const note = viste.filter(v => v.quantita !== null);
+  return {
+    quantita: note.length ? note.reduce((t, v) => t + Math.round(v.quantita * 10000), 0) / 10000 : null,
+    senzaQuantita: viste.length - note.length,
+  };
+}
+
+// Una consegna è una bolla in un giorno: le sue righe, anche su più foto, sono una consegna.
+// Un documento senza numero (`S/N …`) o con cifre illeggibili (`?`) non si riconosce dal
+// numero: lì conta anche la foto, o due documenti dello stesso giorno sembrerebbero uno.
+const numeroIncerto = n => n === '' || /^s\/n\b/i.test(n) || n.includes('?');
+function chiaveConsegna({ riga, vista }) {
+  const n = testo(riga.NumeroBolla).toLowerCase();
+  return JSON.stringify([n, vista.arrivato, numeroIncerto(n) ? testo(riga.IdClient) : '']);
+}
+
+function unGruppo({ codice, righe }) {
+  const viste = righe.map(x => x.vista);
+  const [ultima] = viste;
+  const proposte = viste.filter(v => v.daConfermare);
+  return {
+    fornitore: ultima.fornitore,
+    idFornitore: ultima.idFornitore,
+    codice,
+    unita: ultima.unita,
+    altreUnita: [],
+    // La descrizione della consegna più recente, e quante diverse ce ne sono nel gruppo.
+    articolo: ultima.articolo,
+    descrizioni: new Set(viste.map(v => v.articolo)).size,
+    fasi: [...new Set(viste.map(v => v.fase).filter(Boolean))].sort(alfabetico.compare),
+    ...somma(viste),
+    daConfermare: { righe: proposte.length, ...somma(proposte) },
+    consegne: new Set(righe.map(chiaveConsegna)).size,
+    ultima: ultima.arrivato,
+    righe: viste.map(({ id, arrivato, articolo, quantita, bolla, idClient, fase, daConfermare }) => ({ id, arrivato, articolo, quantita, bolla, idClient, fase, daConfermare })),
+  };
+}
+
+function sommati(elenco) {
+  const gruppi = new Map();
+  const perCodice = new Map(); // fornitore e codice → i suoi gruppi, uno per unità
+  const senzaCodice = [];
+  for (const x of elenco) {
+    const codice = codiceArticolo(x.riga.CodiceArticolo);
+    if (!codice) { senzaCodice.push(x.vista); continue; }
+    // La chiave del fornitore, non il suo numero: due fornitori senza numero restano due.
+    const articolo = JSON.stringify([testo(x.riga.ChiaveFornitore).toUpperCase(), codice]);
+    const chiave = JSON.stringify([articolo, x.vista.unita]);
+    if (!gruppi.has(chiave)) {
+      gruppi.set(chiave, { codice, righe: [] });
+      perCodice.set(articolo, [...(perCodice.get(articolo) || []), chiave]);
+    }
+    gruppi.get(chiave).righe.push(x);
+  }
+  const viste = new Map([...gruppi].map(([chiave, g]) => [chiave, unGruppo(g)]));
+  const conPiuUnita = [...perCodice.values()].filter(chiavi => chiavi.length > 1);
+  for (const chiavi of conPiuUnita) {
+    const unita = chiavi.map(k => viste.get(k).unita).sort(alfabetico.compare);
+    for (const k of chiavi) viste.get(k).altreUnita = unita.filter(u => u !== viste.get(k).unita);
+  }
+  const ordine = (a, b) => alfabetico.compare(a.fornitore, b.fornitore) || alfabetico.compare(a.articolo, b.articolo);
+  return {
+    gruppi: [...viste.values()].sort((a, b) => ordine(a, b) || alfabetico.compare(a.codice, b.codice) || alfabetico.compare(a.unita, b.unita)),
+    senzaCodice: senzaCodice.sort(ordine),
+    codiciConPiuUnita: conPiuUnita.length,
+  };
+}
+
+// `righe`: tutte quelle della commessa (src/carichi-database.js, `materiali`). Il Minuto sta a
+// parte e non si somma mai al Materiale; Prestazione e Nolo restano fuori. `conteggio` dice
+// quante righe sono entrate e quante no: una natura mai vista va in `altre`, non sparisce.
+export function vistaMateriali(righe) {
+  const tutte = righe.map(riga => ({ riga, vista: vistaCarico(riga) }))
+    .sort((a, b) => b.vista.arrivato.localeCompare(a.vista.arrivato) || b.vista.id - a.vista.id);
+  const di = natura => tutte.filter(x => x.vista.natura === natura);
+  const conteggio = { totale: tutte.length, materiale: di('Materiale').length, minuto: di('Minuto').length, prestazione: di('Prestazione').length, nolo: di('Nolo').length };
+  conteggio.altre = conteggio.totale - conteggio.materiale - conteggio.minuto - conteggio.prestazione - conteggio.nolo;
+  return { materiale: sommati(di('Materiale')), minuto: sommati(di('Minuto')), conteggio };
 }
 
 // Il primo giorno del mese di `adesso`, a Roma (per «12 bolle a dicembre»).
@@ -260,6 +355,11 @@ export function creaMagazzino({
         const r = await liste.ordiniAperti(commessa);
         const ordini = vistaOrdini(r.ordini, r.righe);
         return risposta(200, { esito: 'ok', commessa, ordini, troncato: r.troncato, letto });
+      }
+      if (dati.azione === 'materiali') {
+        // Coi carichi sulla lista la natura non c'è, e una somma mescolerebbe materiali e prestazioni.
+        if (!liste.materiali) return risposta(409, { esito: 'materiali_non_disponibili' });
+        return risposta(200, { esito: 'ok', commessa, ...vistaMateriali(await liste.materiali(commessa)), letto });
       }
       // arrivato
       const r = await liste.carichi(commessa);
