@@ -365,7 +365,7 @@ function elenco(el, ancora, parametri) {
     const nonPartite = perse.map(x => ({ ...x, v: d.aperte.find(v => v.id === x.id) }))
       .filter(x => x.v && !inCorso.has(x.id) && !(ultimoErrore && ultimoErrore.v.id === x.id));
     const errore = avvisoNonInviata() + nonPartite.map(x => `<div class="avviso avviso-errore dec-avviso dec-persa" role="alert">
-      <span>${e(TESTI.persa(x.v.domanda, x.conNota))}</span><a class="btn btn-secondario btn-piccolo" href="${ROTTA}/scheda?id=${x.id}">Apri</a></div>`).join('');
+      <span>${e(TESTI.persa(x.v.domanda, x.conNota))}</span><a class="btn btn-secondario btn-piccolo" href="${ROTTA}/scheda?id=${x.id}" aria-label="${e(`Apri: ${x.v.domanda}`)}">Apri</a></div>`).join('');
     const schede = aree.length > 1 ? `<div class="dec-aree" role="group" aria-label="Filtro per area">
         <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${dellaCella.length}</span></button>
         ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${dellaCella.filter(v => v.area === a).length}</span></button>`).join('')}

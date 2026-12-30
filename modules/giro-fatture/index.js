@@ -405,11 +405,14 @@ function togliPerse(chiavi, codifica) {
   });
 }
 const PERSE = {
-  codifica: ['La codifica non è partita. Ridalla.', 'Le codifiche non sono partite. Ridalle.'],
-  autorizza: ['L\'autorizzazione non è partita. Ridalla.', 'Le autorizzazioni non sono partite. Ridalle.'],
-  decisione: ['La decisione non è partita. Ridalla.', 'Le decisioni non sono partite. Ridalle.'],
+  codifica: ['La codifica', 'codifiche'],
+  autorizza: ['L\'autorizzazione', 'autorizzazioni'],
+  decisione: ['La decisione', 'decisioni'],
 };
-const frasePerse = (gruppo, chiavi) => `${elencoNomi(chiavi)}: ${PERSE[gruppo][chiavi.length === 1 ? 0 : 1]}`;
+// Prima che cosa è successo, poi i nomi (Designer, 30/12/2026).
+const frasePerse = (gruppo, chiavi) => (chiavi.length === 1
+  ? `${PERSE[gruppo][0]} per ${nomeFattura(chiavi[0])} non è partita: ridalla.`
+  : `${chiavi.length} ${PERSE[gruppo][1]} non sono partite, ridalle: ${elencoNomi(chiavi)}.`);
 // Alla riapertura: le scelte ancora ricordate di cui questa pagina non sa niente. Passati i 15 secondi si rilegge il
 // giro, in coda come ogni rilettura; ciò che non c'è non è partito. Se non si legge non si dice niente, e resta ricordato.
 function dicePerse(ancora) {
@@ -1054,7 +1057,8 @@ function vistaRimaste(a) {
 function avvisi() {
   return st.avvisi.filter(a => !sottoIComandi(a) && !(a.salvata && decisaInCoda(a.ferma))).map(a => {
     if (a.invio) return vistaRimaste(a);
-    const giallo = a.frase || DA_RIPROVARE.includes(a.err.caso);
+    // Rosso anche per una scelta persa: l'app l'aveva detta mandata (Designer, 30/12/2026).
+    const giallo = !a.perse && (a.frase || DA_RIPROVARE.includes(a.err.caso));
     return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso gruppo-pulsanti" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
       <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${e(testoAvviso(a))}</span>
       ${a.riprova ? '<button type="button" class="btn btn-secondario btn-piccolo gf-riprova">Riprova</button>' : ''}

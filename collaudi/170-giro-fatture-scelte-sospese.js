@@ -13,7 +13,7 @@
 //   2  arrivata: tace e dimentica;
 //   3  codifica persa: lo dice;
 //   4  «Annulla» e poi ricarica: niente sul dispositivo, nessun avviso;
-//   5  blocco perso: 14 autorizzazioni in un avviso solo;
+//   5  blocco perso: 14 autorizzazioni in un avviso solo; ridata una, 13; e con due perse, ridata una resta la frase al singolare;
 //   6  codifica e autorizzazione di seguito, tutte e due perse: le dice tutte e due;
 //   7  rinvio arrivato e autorizzazione data sopra persa: dice solo l'autorizzazione;
 //   8  il giro non si legge: nessun avviso e resta ricordata; alla lettura dopo lo dice;
@@ -58,8 +58,8 @@ module.exports = {
       });
     });
     const uguali = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-    const PERSA_A = 'L\'autorizzazione non è partita. Ridalla.';
-    const PERSA_C = 'La codifica non è partita. Ridalla.';
+    const PERSA_A = nome => `L'autorizzazione per ${nome} non è partita: ridalla.`;
+    const PERSA_C = nome => `La codifica per ${nome} non è partita: ridalla.`;
 
     registro.titolo('1 Autorizzazione persa');
     await conPagina(async ({ p, apri, scelta, eventi, nomeDi, perdi, ricordo, ricarica, perse, firma, finoA }) => {
@@ -72,7 +72,7 @@ module.exports = {
       await ricarica();
       registro.controlla('appena riaperta, ancora nessun avviso', (await perse(3000)).length === 0);
       let dette = await perse(20000);
-      registro.controlla('passati i 15 secondi dice quale non è partita', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]), dette.join(' / '));
+      registro.controlla('passati i 15 secondi dice quale non è partita', uguali(dette, [PERSA_A(nomeDi(k))]), dette.join(' / '));
       registro.controlla('nessun evento senza tocco', eventi().length === 0, String(eventi().length));
       await perdi(false);
       await apri('101/2026');
@@ -107,7 +107,7 @@ module.exports = {
       await invecchia(16000);
       await ricarica();
       const dette = await perse();
-      registro.controlla('lo dice', uguali(dette, [`${nomeDi(k)}: ${PERSA_C}`]) && eventi().length === 0, dette.join(' / '));
+      registro.controlla('lo dice', uguali(dette, [PERSA_C(nomeDi(k))]) && eventi().length === 0, dette.join(' / '));
     });
 
     registro.titolo('4 «Annulla» e poi ricarica');
@@ -123,7 +123,7 @@ module.exports = {
     });
 
     registro.titolo('5 Blocco perso');
-    await conPagina(async ({ p, blocco, regole, eventi, ricarica, invecchia, perse, firma }) => {
+    await conPagina(async ({ p, apri, scelta, blocco, regole, eventi, ricarica, invecchia, perse, firma }) => {
       regole.push({ azione: 'blocco', volte: 1, giu: true, ritardo: 60000 });
       await blocco('pronte');
       await p.click('#gf-conferma-blocco');
@@ -131,7 +131,28 @@ module.exports = {
       await invecchia(16000);
       await ricarica();
       const dette = await perse();
-      registro.controlla('14 autorizzazioni in un avviso solo', dette.length === 1 && / e altre 11: Le autorizzazioni non sono partite\. Ridalle\.$/.test(dette[0]) && eventi().length === 0, dette.join(' / '));
+      registro.controlla('14 autorizzazioni in un avviso solo', dette.length === 1 && /^14 autorizzazioni non sono partite, ridalle: .+ e altre 11\.$/.test(dette[0]) && eventi().length === 0, dette.join(' / '));
+      registro.controlla('l\'avviso è rosso', await p.$eval(AVVISO, x => x.classList.contains('avviso-errore') && !x.classList.contains('avviso-attenzione')).catch(() => false));
+      await apri('101/2026');
+      await scelta('a');
+      const poi = await perse(500);
+      registro.controlla('ridata una, numero e nomi si aggiornano', poi.length === 1 && /^13 autorizzazioni non sono partite, ridalle: .+ e altre 10\.$/.test(poi[0]) && !poi[0].includes('101/2026'), poi.join(' / '));
+    });
+    await conPagina(async ({ p, apri, scelta, chiaveDi, nomeDi, blocco, regole, ricarica, invecchia, perse, firma }) => {
+      const due = [chiaveDi('101/2026'), chiaveDi('103/2026')];
+      regole.push({ azione: 'blocco', volte: 1, giu: true, ritardo: 60000 });
+      await blocco('pronte');
+      await p.$$eval('.gf-in-blocco:checked', (x, kk) => x.forEach(y => { if (!kk.includes(y.value)) y.click(); }), due);
+      await p.click('#gf-conferma-blocco');
+      await firma();
+      await invecchia(16000);
+      await ricarica();
+      const dette = await perse();
+      registro.controlla('due perse: il totale e i due nomi', uguali(dette, [`2 autorizzazioni non sono partite, ridalle: ${due.map(nomeDi).join(', ')}.`]), dette.join(' / '));
+      await apri('101/2026');
+      await scelta('a');
+      const poi = await perse(500);
+      registro.controlla('ridata una, la frase passa al singolare', uguali(poi, [PERSA_A(nomeDi(due[1]))]), poi.join(' / '));
     });
 
     registro.titolo('6 Codifica e autorizzazione di seguito, perse tutte e due');
@@ -155,7 +176,7 @@ module.exports = {
       await invecchia(16000);
       await ricarica();
       const dette = await perse();
-      registro.controlla('dice la codifica e l\'autorizzazione', uguali(dette, [`${nomeDi(k)}: ${PERSA_C}`, `${nomeDi(k)}: ${PERSA_A}`]) && eventi().length === 0, dette.join(' / '));
+      registro.controlla('dice la codifica e l\'autorizzazione', uguali(dette, [PERSA_C(nomeDi(k)), PERSA_A(nomeDi(k))]) && eventi().length === 0, dette.join(' / '));
     });
 
     registro.titolo('7 Rinvio arrivato, autorizzazione data sopra persa');
@@ -174,7 +195,7 @@ module.exports = {
       await invecchia(16000);
       await ricarica();
       const dette = await perse();
-      registro.controlla('dice solo l\'autorizzazione', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]) && eventi(k).length === 1, dette.join(' / '));
+      registro.controlla('dice solo l\'autorizzazione', uguali(dette, [PERSA_A(nomeDi(k))]) && eventi(k).length === 1, dette.join(' / '));
     });
 
     registro.titolo('8 Il giro non si legge');
@@ -191,7 +212,7 @@ module.exports = {
       await invecchia(16000);
       await ricarica();
       dette = await perse();
-      registro.controlla('alla lettura dopo lo dice', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]), dette.join(' / '));
+      registro.controlla('alla lettura dopo lo dice', uguali(dette, [PERSA_A(nomeDi(k))]), dette.join(' / '));
     });
 
     registro.titolo('9 Chiuso con «×»');
@@ -208,7 +229,7 @@ module.exports = {
       const resta = await ricordo();
       await ricarica();
       const dopo = await perse(3000);
-      registro.controlla('c\'era, e chiuso con «×» non torna', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]) && resta === '' && dopo.length === 0, `prima: ${dette.join(' / ') || 'nessun avviso'}; dopo: ${dopo.join(' / ') || 'nessuno'}; sul dispositivo: ${resta || 'niente'}`);
+      registro.controlla('c\'era, e chiuso con «×» non torna', uguali(dette, [PERSA_A(nomeDi(k))]) && resta === '' && dopo.length === 0, `prima: ${dette.join(' / ') || 'nessun avviso'}; dopo: ${dopo.join(' / ') || 'nessuno'}; sul dispositivo: ${resta || 'niente'}`);
     });
 
     registro.titolo('10 L\'evento atteso è quello della funzione');
