@@ -24,7 +24,11 @@
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
 import { creaColonnaPdf } from './validazione.js';
-import { creaManiglia } from './larghezze.js';
+import { creaManiglia } from '../../core/larghezze.js';
+import { chiediPaginaMinima } from '../../core/barra-moduli.js';
+
+// La pagina divisa, coi margini: quella che c'è a 1.280 con la barra di partenza. Tabella e PDF tengono le loro minime.
+const PAGINA_DIVISA = 1064;
 
 // Le colonne che si ordinano. `verso` è l'ordine della colonna al clic (segno ↓,
 // «ordinata per questa»): il testo dalla A alla Z, date e importi dal più
@@ -286,7 +290,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       const chiave = chiaveDi(th);
       if (!chiave || chiave === 'azione') continue;
       testate.push(creaManiglia(th, {
-        vista: 'cerca-tabella', nome: chiave, colonna: () => th, classe: 'sf-maniglia-testa',
+        vista: 'cerca-tabella', nome: chiave, colonna: () => th, classe: 'sf-maniglia-testa', suggerimento: '',
         applica: px => {
           if (px === null) delete misure[chiave];
           else misure[chiave] = Math.round(px);
@@ -328,6 +332,8 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     if (primaVolta) tornaA = scorrimento();
     aperta = r.chiave;
     corpo.classList.add('sf-pc-diviso');
+    // Sotto i 1.280 il PDF prende tutta l'area e non serve altro spazio.
+    chiediPaginaMinima(window.innerWidth >= 1280 ? PAGINA_DIVISA : null);
     zonaPdf.classList.remove('nascosto');
     intestazioniDivise(true);
     evidenzia();
@@ -344,6 +350,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     aperta = '';
     pdf.libera();
     corpo.classList.remove('sf-pc-diviso');
+    chiediPaginaMinima(null);
     zonaPdf.classList.add('nascosto');
     intestazioniDivise(false);
     document.removeEventListener('keydown', esc);

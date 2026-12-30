@@ -242,10 +242,13 @@
 .sal-nostro-blocco > summary + .sal-pad { padding-top: 0; }
 .sal-nostro-blocco > summary + .sal-pad > .sal-riepilogo:first-child { margin-top: 8px; }
 /* Sotto le tabelle a tutta larghezza i riquadri a coppie, alla stessa altezza (correzione 1), con le
-   misure della regola «Due colonne di riquadri da PC» (Designer, 19/12/2026 16:37): da 1328 px due
-   colonne fra 520 e 704 px, 24 px fra l'una e l'altra, al centro; sotto, una colonna sola. */
-.sal-riquadri-coppie { display: grid; grid-template-columns: repeat(2, minmax(520px, 704px)); gap: 24px; justify-content: center; align-items: start; margin-top: 24px; }
-@media (max-width: 1327px) { .sal-riquadri-coppie { grid-template-columns: minmax(0, 1fr); } }
+   misure della regola «Due colonne di riquadri da PC» (Designer, 19/12/2026 16:37): due colonne fra 520
+   e 704 px, 24 px fra l'una e l'altra, al centro; sotto, una colonna sola. Dal 29/12/2026 conta lo spazio
+   accanto alla barra, che si allarga a mano, e non la finestra: da 1112 px, con la stessa classe di Home e
+   Impostazioni (core/barra-moduli.js). Appena sopra la soglia i margini della pagina lasciano 1048 px:
+   le due colonne si stringono in parti uguali invece di uscire di lato. */
+.sal-riquadri-coppie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; justify-content: center; align-items: start; margin-top: 24px; }
+.pagina-due-colonne .sal-riquadri-coppie { grid-template-columns: repeat(2, minmax(min(520px, 50% - 12px), 704px)); }
 .sal-riquadri-coppie > .sal-scheda { margin-top: 0 !important; }
 .sal-riquadri-coppie > .sal-pdf-colonna:not([hidden]) { grid-column: 1 / -1; }
 /* La descrizione della lavorazione è la colonna che si stringe: puntini in fondo, testo intero al passaggio del puntatore. */
