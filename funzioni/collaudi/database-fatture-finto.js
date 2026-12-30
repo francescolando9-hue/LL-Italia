@@ -12,11 +12,12 @@ export const erroreSql = (number, messaggio) => Object.assign(new Error(messaggi
 const giorno = v => (v ? String(v).slice(0, 10) : null);
 const indirizzo = v => (v && typeof v === 'object' ? v.Url : v) || null;
 
-// Dalle righe delle liste a quelle delle tabelle.
+// Dalle righe delle liste a quelle delle tabelle. Il numero è un altro: quello del database parte da 1.000.001.
+export const numeroNelDatabase = id => 1000000 + Number(id);
 export const fatturaDaLista = r => ({
   Chiave: r.Chiave, Fornitore: r.Title, Numero: r.Numero, DataFattura: giorno(r.DataFattura), Commessa: r.Commessa || null, Commesse: r.Commesse || null,
   Totale: r.Totale ?? null, StatoFattura: r.Stato, DataPagamento: giorno(r.PagataIl), Scadenza: giorno(r.Scadenza), CopiaLeggibile: indirizzo(r.Fattura),
-  NellElencoApp: 1, UscitaIl: null,
+  NellElencoApp: 1, UscitaIl: null, IdFattura: numeroNelDatabase(r.ID),
 });
 export function esitoDaLista(r) {
   const sal = /\|S([^|]+)\|([^|#]+)(?:#(\d+))?$/.exec(r.ChiaveRiga);
@@ -177,6 +178,10 @@ export function creaDatabaseFattureFinto({ righe = [], esiti = [], validazioni =
   async function interroga(sql, parametri = {}) {
     stato.domande.push({ testo: sql, parametri });
     if (stato.guasto) throw stato.guasto;
+    // Come il client vero: un `Int` fuori misura è un errore, non una riga che non c'è.
+    for (const [nome, v] of Object.entries(parametri)) {
+      if (v && v.tipo === 'Int' && v.valore !== null && (!Number.isInteger(v.valore) || Math.abs(v.valore) > 2147483647)) throw new Error(`Validation failed for parameter '${nome}'.`);
+    }
     const righeRese = sql.startsWith('EXEC ') ? scrivi(sql, parametri) : seleziona(sql, parametri);
     return { righe: righeRese, righeToccate: righeRese.length };
   }
@@ -188,7 +193,7 @@ export function creaDatabaseFattureFinto({ righe = [], esiti = [], validazioni =
 // collaudi scritti per le liste (stato-fatture, validazione, fornitore) girano sui due archivi con
 // gli stessi casi. Ogni domanda si conta fra le `richieste` della lista che sostituisce.
 const DA_LISTA = {
-  Fornitore: 'Title', StatoFattura: 'Stato', DataPagamento: 'PagataIl', CopiaLeggibile: 'Fattura', IdEvento: 'Title', Riga: 'NumeroLinea',
+  Fornitore: 'Title', StatoFattura: 'Stato', DataPagamento: 'PagataIl', CopiaLeggibile: 'Fattura', IdEvento: 'Title', Riga: 'NumeroLinea', IdFattura: 'ID',
 };
 const GUASTI = {
   rete: () => new Error('connessione caduta'),

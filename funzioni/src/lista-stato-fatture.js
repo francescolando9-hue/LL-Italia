@@ -70,8 +70,8 @@ const valoriDi = stato => VALORI_DEL_FILTRO[stato] || [stato];
 export const CAMPI = ['Title', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'Stato', 'PagataIl', 'Scadenza', 'Fattura', 'Chiave'];
 // Il numero di riga, che l'app mette nell'indirizzo della scheda al posto della chiave (contiene la partita IVA).
 // Nella lista è l'`ID`: il giro aggiorna le righe sul posto, quindi resta finché la fattura resta nella lista. Non sta
-// in CAMPI perché SharePoint lo ha sempre. Tutto ciò che sa da dove viene il numero è qui e in `vistaRiga`: la tabella
-// del database dovrà portarne uno stabile (src/archivio-fatture.js).
+// in CAMPI perché SharePoint lo ha sempre. Tutto ciò che sa da dove viene il numero è qui e in `vistaRiga`; col
+// database è `IdFattura` (src/archivio-fatture.js).
 const LETTI = ['ID', ...CAMPI].join(',');
 export const ID_RIGA = /^[1-9]\d{0,9}$/;
 // La forma della chiave che il server accetta da un'app: testo stampabile, con
@@ -352,7 +352,7 @@ export function creaListaStatoFatture({ sito, lista = 'StatoFatture', idLista = 
 // Una riga della lista, com'è consegnata all'app.
 export function vistaRiga(r) {
   return {
-    // Senza numero (il database, oggi) il campo manca, e l'app lascia il pulsante o il testo.
+    // Senza numero il campo manca, e l'app lascia il pulsante o il testo.
     ...(ID_RIGA.test(String(r.ID ?? '')) ? { id: String(r.ID) } : {}),
     chiave: String(r.Chiave || ''),
     fornitore: String(r.Title || ''),

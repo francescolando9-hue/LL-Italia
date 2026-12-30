@@ -44,6 +44,7 @@ import { creaListaValidazioniFinta } from './lista-validazioni-finta.js';
 import { creaListaEsitiRighe } from '../src/lista-esiti-righe.js';
 import { creaListaEsitiRigheFinta, righeDiProva } from './lista-esiti-righe-finta.js';
 import { suLista, lettoriDi } from './archivio-delle-fatture.js';
+import { numeroNelDatabase } from './database-fatture-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0600';
 const SITO = 'https://esempio.sharepoint.invalid/sites/prova';
@@ -226,15 +227,9 @@ test('scheda: la fattura e al massimo 20 precedenti dello stesso fornitore, senz
 
 test('scheda per numero di riga: la stessa di quella per chiave, con gli stessi controlli', async () => {
   const env = await ambiente();
-  const id = String(env.finta.righe[3000].ID);
+  const numeroDi = r => String(suLista ? r.ID : numeroNelDatabase(r.ID));
+  const id = numeroDi(env.finta.righe[3000]);
   await env.chiama(env.F, 'gira', { chiave: env.K1, persona: env.id('Validatore Gamma'), idEvento: evento() });
-  if (!suLista) {
-    // Il database non ha ancora un numero di riga: non lo dà e non lo riconosce.
-    const s = await env.chiama(env.F, 'scheda', { chiave: env.K1 });
-    assert.equal('id' in s.corpo.fattura, false);
-    assert.equal((await env.chiama(env.F, 'scheda', { id })).stato, 404);
-    return;
-  }
   for (const chi of [env.F, env.G]) {
     const perId = await env.chiama(chi, 'scheda', { id });
     assert.equal(perId.stato, 200, JSON.stringify(perId.corpo));
@@ -243,7 +238,7 @@ test('scheda per numero di riga: la stessa di quella per chiave, con gli stessi 
     assert.ok(perId.corpo.precedenti.every(p => /^\d+$/.test(p.id)));
   }
   // Una fattura non sua e un numero che non c'è danno a chi valida la stessa risposta.
-  const altra = await env.chiama(env.G, 'scheda', { id: String(env.finta.righe[10].ID) });
+  const altra = await env.chiama(env.G, 'scheda', { id: numeroDi(env.finta.righe[10]) });
   const assente = await env.chiama(env.G, 'scheda', { id: '999999999' });
   assert.deepEqual([altra.stato, altra.corpo], [403, { esito: 'non_girata' }]);
   assert.deepEqual([assente.stato, assente.corpo], [altra.stato, altra.corpo]);
