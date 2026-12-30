@@ -2,7 +2,7 @@
 // i conti li prova il 176. Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-commessa.js
 // La pagina piena a 360, 390, 1024, 1536 e 1920 in chiaro e in scuro; gli altri casi a 390 e 1536, in chiaro:
-//   Vuoto, NonInElenco, ModuloFermo, DueModuli. DATI INVENTATI.
+//   Vuoto, NonInElenco, ModuloFermo, DueModuli, SalGirati (chi vede solo i SAL girati a lui). DATI INVENTATI.
 const fs = require('fs');
 const path = require('path');
 const aiuto = require('./aiuto');
@@ -41,10 +41,12 @@ async function principale() {
             await scatta(t, `${nome}${forma}Chiaro`);
             banco.stato.guasti = [];
           }
-          const solo = await banco.dispositivo('due', opzioni);
-          await banco.vai(solo, PAGINA, '.pu-riga');
-          await scatta(solo, `DueModuli${forma}Chiaro`);
-          await solo.contesto.close();
+          for (const [persona, nome] of [['due', 'DueModuli'], ['girati', 'SalGirati']]) {
+            const solo = await banco.dispositivo(persona, opzioni);
+            await banco.vai(solo, PAGINA, '.pu-riga');
+            await scatta(solo, `${nome}${forma}Chiaro`);
+            await solo.contesto.close();
+          }
         }
         await t.contesto.close();
       }

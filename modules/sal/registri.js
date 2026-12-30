@@ -455,7 +455,8 @@ export function vistaEmessi(el, ancora, parametri) {
     const tutti = dati.sal.filter(x => !inDaFare(x));
     const valoreDi = c => c || SENZA;
     const fornitori = [...new Set(tutti.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
-    const commesse = [...new Set(tutti.map(x => x.commessa))].sort(ordineCantiere);
+    // Il cantiere scelto sta nel menù anche se non ha SAL: altrimenti il menù direbbe «Tutti» su un elenco filtrato.
+    const commesse = [...new Set([...tutti.map(x => x.commessa), ...(filtro.cantiere && filtro.cantiere !== SENZA ? [filtro.cantiere] : [])])].sort(ordineCantiere);
     const suo = chiesto ? tutti.find(x => x.idFornitore === chiesto) : null;
     const delFornitore = x => (filtro.fornitore.startsWith('#') ? x.idFornitore === chiesto : fornitore(x) === filtro.fornitore);
     const disegna = () => {

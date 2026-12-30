@@ -150,6 +150,14 @@ module.exports = {
     const vuoto = (await leggi(p)).map(b => b.coda);
     registro.controlla('cantiere vuoto: una frase per riquadro', JSON.stringify(vuoto) === JSON.stringify(['Nessuna segnalazione aperta.', 'Nessun ordine aperto per questo cantiere.', 'Nessuna bolla da registrare.', 'Nessuna fattura da pagare.',
       'Ancora niente di arrivato in questo cantiere.', 'Nessun SAL emesso.', 'Nessuna foto arrivata negli ultimi 7 giorni per questo cantiere.']), JSON.stringify(vuoto));
+    // Dal titolo di un riquadro vuoto si arriva a un elenco filtrato su un cantiere senza SAL: il filtro si vede e si toglie.
+    await p.click('[data-riquadro="sal"] .pu-capo');
+    await p.waitForSelector('#sal-vuoto', { timeout: 8000 }).catch(() => {});
+    const scelto = await p.$eval('#sal-filtro-cantiere', x => x.selectedOptions[0].textContent.trim()).catch(() => '');
+    registro.controlla('cantiere senza SAL: il menù dice il cantiere scelto', scelto.startsWith('TN1'), scelto);
+    await p.selectOption('#sal-filtro-cantiere', '').catch(() => {});
+    await p.waitForSelector('a[href^="#/sal/emesso?id="]', { timeout: 3000 }).catch(() => {});
+    registro.controlla('e scegliendo «Tutti» i SAL tornano', Boolean(await p.$('a[href^="#/sal/emesso?id="]')) && !(await hash(p)).includes('cantiere'), await hash(p));
     await vai(P, '#/commessa/MAR', PRONTA);
     registro.controlla('solo noleggi: si dice', /finora solo trasporti, lavorazioni o noleggi/.test((await leggi(p)).find(b => b.quale === 'arrivato').coda));
 
@@ -188,13 +196,14 @@ module.exports = {
           const griglia = document.querySelector('.pu-larga').parentElement.getBoundingClientRect().width;
           return {
             griglia: colonne('.pu-griglia'), foto: colonne('.pu-foto'), largo, scorre: document.documentElement.scrollWidth > innerWidth,
+            allineati: new Set([...document.querySelectorAll('.pu-testa h1, .pu-parte-titolo')].map(x => Math.round(x.getBoundingClientRect().left + parseFloat(getComputedStyle(x).paddingLeft)))).size === 1,
             fotoLarghe: Math.abs(document.querySelector('.pu-larga').getBoundingClientRect().width - griglia) < 2,
             minimo: Math.min(...[...document.querySelectorAll('a.pu-capo, a.pu-riga, .pu-riprova, .pu-scatto')].map(x => Math.round(x.getBoundingClientRect().height))),
           };
         });
         const c = await t.pagina.evaluate(SCANSIONE_TESTI);
         const tocca = nome.length === 3;
-        registro.controlla(`${nome} ${tema}: niente di lato, colonne e altezze`, m.largo === 0 && !m.scorre && m.fotoLarghe && m.griglia === (tocca ? 1 : 2) && m.foto === (tocca ? 2 : 4) && (!tocca || m.minimo >= 56), JSON.stringify(m));
+        registro.controlla(`${nome} ${tema}: niente di lato, colonne e altezze`, m.largo === 0 && !m.scorre && m.allineati && m.fotoLarghe && m.griglia === (tocca ? 1 : 2) && m.foto === (tocca ? 2 : 4) && (!tocca || m.minimo >= 56), JSON.stringify(m));
         registro.controlla(`${nome} ${tema}: contrasti e corpi`, c.guasti.length === 0 && c.piccoli.length === 0, JSON.stringify([c.guasti, c.piccoli]));
         stato.guasti = [];
         await t.contesto.close();

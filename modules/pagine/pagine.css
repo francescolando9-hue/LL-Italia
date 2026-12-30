@@ -59,6 +59,7 @@
   .pu-pagina > * { max-width: 1432px; margin-left: auto; margin-right: auto; }
   .pu-pagina.pu-sola > * { max-width: 704px; }
   .pu-testa { margin-bottom: 16px; }
+  .pu-parte-titolo { margin-left: 0; margin-right: 0; }
   .pu-gemella, .pu-gemella a, .pu-porta { min-height: 32px; }
   .pu-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .pu-larga { grid-column: 1 / -1; }
