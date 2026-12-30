@@ -228,6 +228,12 @@ module.exports = {
     await f.fill('#mg-pf-cerca', 'calce');
     await f.waitForTimeout(80);
     registro.controlla('«calce» in quella settimana non c\'è', (await f.$$('tr.mg-tr-fornitore')).length === 0 && (await f.$('.mg-pf-nessuno')) !== null, await nomi(f));
+    registro.controlla('e lo dice: «Per «calce» nessun ordine nella settimana scelta.»',
+      await testo(f, '.mg-pf-nessuno') === 'Per «calce» nessun ordine nella settimana scelta.', await testo(f, '.mg-pf-nessuno'));
+    await f.fill('#mg-pf-cerca', 'inesistente');
+    await f.waitForTimeout(80);
+    registro.controlla('chi non c\'è in nessuna settimana: la frase di sempre',
+      await testo(f, '.mg-pf-nessuno') === 'Nessun fornitore o materiale con «inesistente».', await testo(f, '.mg-pf-nessuno'));
     await f.fill('#mg-pf-cerca', '');
     await f.selectOption('#mg-pf-settimana', '');
     senzaDate = true;

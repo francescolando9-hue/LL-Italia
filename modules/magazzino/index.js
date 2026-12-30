@@ -773,10 +773,18 @@ function inVista(quale, block) {
 export const FRASI_FORNITORI = {
   vuoto: 'Nessun materiale arrivato e nessun ordine aperto per questo cantiere.',
   nessuno: cercato => `Nessun fornitore o materiale con «${cercato}».`,
+  // La ricerca trova qualcosa, ma non in quella settimana: dire «nessuno» sarebbe falso.
+  nonInSettimana: cercato => `Per «${cercato}» nessun ordine nella settimana scelta.`,
   parziale: 'Dati parziali: alcuni elenchi sono più lunghi di quanto l\'app legge. Avvisa Francesco.',
   filtro: 'Consegna prevista',
   senzaData: 'Senza data',
 };
+// La frase dell'elenco vuoto: per la sola ricerca, o per la settimana che la svuota.
+function nessunTrovato(blocchi, { cerca, settimana }) {
+  const q = cerca.trim();
+  const altrove = q && settimana && filtra(blocchi, { cerca }).length > 0;
+  return (altrove ? FRASI_FORNITORI.nonInSettimana : FRASI_FORNITORI.nessuno)(q);
+}
 function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
   // Da PC le bolle possono mancare (lettura fallita): `risposte.bolle` è null.
   const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: (risposte.bolle && risposte.bolle.bolle) || [] });
@@ -816,7 +824,7 @@ function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
     const filtrato = Boolean(stato.cerca.trim() || stato.settimana);
     posto.innerHTML = visti.length
       ? disegnaBlocchi(visti, { commessa, aperti: stato.aperti, tuttiAperti: filtrato, bolleTroncate: Boolean(risposte.bolle.troncato) })
-      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
+      : `<p class="mg-pf-niente mg-pf-nessuno">${e(nessunTrovato(blocchi, stato))}</p>`;
     posto.querySelectorAll('.mg-pf-blocco').forEach(d => d.addEventListener('toggle', () => {
       if (filtrato) return;
       if (d.open) stato.aperti.add(d.dataset.fornitore);
@@ -962,7 +970,7 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
       <colgroup><col><col class="mg-pf-c-materiali"><col class="mg-pf-c-ultimo"><col class="mg-pf-c-ordini"><col class="mg-pf-c-bolle"><col class="mg-c-apri"></colgroup>
       <thead><tr>${colonne.map(c => testaColonna(c, ordine)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
       <tbody>${viste.map(riga).join('')}</tbody></table></div></section>`
-      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
+      : `<p class="mg-pf-niente mg-pf-nessuno">${e(nessunTrovato(blocchi, stato))}</p>`;
   };
   // Il materiale cercato apre la riga: la prima trovata non per il nome del fornitore.
   const apriTrovato = () => {
