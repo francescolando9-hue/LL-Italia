@@ -1305,7 +1305,7 @@ function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
 // I testi vanno al Designer prima del rilascio.
 export const FRASI_ARRIVATO = {
   vuoto: 'Ancora niente di arrivato in questo cantiere.',
-  soloPrestazioni: 'Nessun materiale arrivato in questo cantiere: finora solo trasporti o lavorazioni.',
+  soloPrestazioni: 'Nessun materiale arrivato in questo cantiere: finora solo trasporti, lavorazioni o noleggi.',
   bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
   // Da PC (30/12/2026): la ricerca e il conto delle bolle.
   cerca: 'Articolo, fornitore o bolla',

@@ -357,22 +357,28 @@ test('H: la Natura arriva com\'è scritta, e nessuna riga si perde per la strada
   assert.ok(!env.finte.stato.richieste.some(x => x.includes('Natura')));
 });
 
-test('I: «Per fornitore» non conta le prestazioni fra i materiali; bolle e dettaglio le tengono', () => {
+test('I: «Per fornitore» non conta prestazioni e noleggi fra i materiali; bolle e dettaglio le tengono', () => {
   const riga = (id, altro) => ({ id, arrivato: '2026-12-02', articolo: `Voce ${id}`, quantita: 1, unita: 'n', natura: 'Materiale', fornitore: 'Alfa', bolla: '10', idClient: 'k1', fase: '', daConfermare: false, ...altro });
   const carichi = [
     riga(1), riga(2, { natura: 'Prestazione' }), riga(3, { natura: 'Minuto' }), riga(4, { natura: 'Nolo' }), riga(5, { natura: '' }), riga(6, { natura: 'Altra' }), riga(7, { natura: undefined }),
     riga(8, { fornitore: 'Beta', natura: 'Prestazione', bolla: '11', idClient: 'k2' }),
+    riga(9, { fornitore: 'Gamma', natura: 'Nolo', bolla: '12', idClient: 'k3', articolo: 'Trabattello' }),
   ];
-  const bolle = [{ id: 101, idClient: 'k1', scattata: '2026-12-02' }, { id: 102, idClient: 'k2', scattata: '2026-12-02' }];
-  const [alfa, beta] = raggruppa({ carichi, bolle });
-  assert.deepEqual(alfa.materiali.map(m => m.articolo), ['Voce 1', 'Voce 3', 'Voce 4', 'Voce 5', 'Voce 6', 'Voce 7']);
+  const bolle = [{ id: 101, idClient: 'k1', scattata: '2026-12-02' }, { id: 102, idClient: 'k2', scattata: '2026-12-02' }, { id: 103, idClient: 'k3', scattata: '2026-12-02' }];
+  const [alfa, beta, gamma] = raggruppa({ carichi, bolle });
+  assert.deepEqual(alfa.materiali.map(m => m.articolo), ['Voce 1', 'Voce 3', 'Voce 5', 'Voce 6', 'Voce 7']);
   assert.equal(beta.nome, 'Beta');
   assert.equal(beta.materiali.length, 0);
-  assert.deepEqual([alfa.soloPrestazioni, beta.soloPrestazioni], [false, true]);
+  assert.deepEqual([alfa, beta, gamma].map(b => b.soloPrestazioni), [false, true, true]);
+  assert.deepEqual([gamma.nome, gamma.materiali.length, gamma.bolle.map(b => b.bolla.id)], ['Gamma', 0, [103]], 'chi ha solo noleggi resta, con la sua bolla');
   // Una ricerca che toglie i materiali di Alfa non lo fa diventare «solo trasporti».
   const ordini = [{ id: 1, fornitore: 'Alfa', righe: [{ articolo: 'Tubo' }] }];
   const [cercato] = filtra(raggruppa({ carichi, bolle, ordini }), { cerca: 'tubo' });
   assert.deepEqual([cercato.nome, cercato.materiali.length, cercato.soloPrestazioni], ['Alfa', 0, false]);
+  // Si cerca un noleggio: l'ordine si trova, e il fornitore resta «solo noleggi», non «niente arrivato».
+  const nolo = [{ id: 2, fornitore: 'Gamma', righe: [{ articolo: 'Trabattello' }] }];
+  const trovati = filtra(raggruppa({ carichi, bolle, ordini: nolo }), { cerca: 'trabattello' });
+  assert.deepEqual(trovati.map(b => [b.nome, b.materiali.length, b.soloPrestazioni]), [['Gamma', 0, true]]);
   assert.deepEqual(beta.bolle.map(b => b.bolla.id), [102], 'la bolla di sole prestazioni resta');
   const l = legami({ carichi, bolle });
   assert.equal(l.perBolla.get(101).carichi.length, 7, 'nella bolla tutte le righe');

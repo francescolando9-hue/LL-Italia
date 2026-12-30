@@ -1,11 +1,11 @@
-// Collaudo 157 — «Arrivato» senza prestazioni, e dal numero si apre la bolla.
-// Fonte: due richieste di Francesco del 29/12/2026. Banco e dati inventati: banco-arrivato.js.
+// Collaudo 157 — «Arrivato» senza prestazioni né noleggi, e dal numero si apre la bolla.
+// Fonte: due richieste di Francesco del 29/12/2026, e una del 30/12/2026 («togli solo i noli»). Banco e dati inventati: banco-arrivato.js.
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di cfde6fc falliscono i casi 1–8):
 //   (dal 30/12/2026 da PC una riga per bolla: nel caso 4 la frase va sotto i collegamenti anche
-//   da PC, e nel caso 8 le righe sono 6, con 8 articoli)
-//   1  da PC «Arrivato» di MNG ha 5 righe su 8: Materiale (2), Minuto, Nolo e quella senza Natura;
-//      le tre Prestazione no. Al telefono le stesse 5;
+//   da PC, e nel caso 8 le righe sono 6, con 9 articoli)
+//   1  da PC «Arrivato» di MNG ha 5 righe su 9: Materiale (3), Minuto e quella senza Natura;
+//      le tre Prestazione e il Nolo no. Al telefono le stesse 5;
 //   2  l'elenco si vede mentre le bolle si leggono, coi numeri come testo; poi i numeri si aprono
 //      e le righe non si spostano, nemmeno al telefono, dove al tocco un collegamento è alto 56;
 //   3  n. 100 di Alfa e n. 100 di Gamma portano a due bolle diverse (501 e 504); n. 105 ha due
@@ -20,18 +20,19 @@
 //      bolle non lette: le 5 righe restano, nessun collegamento, una frase sola lo dice;
 //   5  il tocco apre la bolla nella vista «Bolle» del Magazzino, in evidenza e aperta, con TUTTE
 //      le righe, trasporto compreso; «Apri la foto» la mostra nel visore;
-//   6  SNZ2.2, solo un trasporto: la frase dice che ci sono solo trasporti o lavorazioni, e le
-//      bolle non si leggono;
+//   6  SNZ2.2, solo un trasporto: la frase dice che ci sono solo trasporti, lavorazioni o noleggi,
+//      e le bolle non si leggono; MAR, solo un noleggio: la stessa frase, a PC e al telefono, e in «Per
+//      fornitore» Zeta resta, col motivo (sul codice di af37546 il noleggio si vede: rosso);
 //   7  «Per fornitore»: Alfa 1 materiale; Epsilon resta, senza materiali e con la sua bolla che si
-//      apre; Delta: n. 77 «senza foto»;
-//   8  carichi dalla lista (niente Natura): 8 righe, come prima;
+//      apre; Delta: 2 materiali senza il noleggio, n. 77 «senza foto»;
+//   8  carichi dalla lista (niente Natura): 9 articoli, noleggio compreso, come prima;
 //   9  a 390 e a 360: niente di lato, comandi larghi almeno 44 e alti almeno 56; con l'elenco
 //      tagliato la frase (n. 88) va a capo intera dopo «·» e ha sopra e sotto lo stesso spazio di
 //      quella su una riga (n. 77); nessun errore in console.
 const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
 
 module.exports = {
-  nome: '«Arrivato» senza prestazioni, e dal numero si apre la bolla',
+  nome: '«Arrivato» senza prestazioni né noleggi, e dal numero si apre la bolla',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
     const banco = await creaBanco({ browser, indirizzo: app.indirizzo, flow, aiuto });
@@ -45,7 +46,7 @@ module.exports = {
     })));
     const posizioni = p => p.$$eval('[data-carico]', x => x.map(r => Math.round(r.getBoundingClientRect().top)).join(','));
     const via = id => `#/magazzino/MNG/bolle?bolla=${id}`;
-    const VISIBILI = ['Blocchi cellulari 30 cm', 'Tasselli e viti', 'Tubo multistrato 20 mm', 'Trabattello', 'Cavo unipolare 2,5 mm²'];
+    const VISIBILI = ['Blocchi cellulari 30 cm', 'Tasselli e viti', 'Tubo multistrato 20 mm', 'Scatole da incasso', 'Cavo unipolare 2,5 mm²'];
 
     const F = await banco.dispositivo('F', PC);
     const L = await banco.dispositivo('L', TELEFONO);
@@ -59,7 +60,7 @@ module.exports = {
       stato.bolle = 'ferme';
       await vai(t, ARRIVATO, '[data-carico]');
       const visti = await articoli(p);
-      registro.controlla('5 righe su 8, senza trasporto, taglio e pompaggio', visti.join('|') === VISIBILI.join('|'), visti.join('|'));
+      registro.controlla('5 righe su 9, senza trasporto, taglio, pompaggio e noleggio', visti.join('|') === VISIBILI.join('|'), visti.join('|'));
       const prima = await numeri(p);
       const y = await posizioni(p);
       registro.controlla('mentre le bolle si leggono i numeri sono testo', Boolean(prima[1]) && Object.values(prima).every(n => n && n.vie.length === 0) && /n\. 100$/.test(prima[1].testo), JSON.stringify(prima[1]));
@@ -154,13 +155,28 @@ module.exports = {
       await p.click('#intera-chiudi').catch(() => {});
     }
 
-    registro.titolo('6 Un cantiere con soli trasporti');
+    registro.titolo('6 Un cantiere con soli trasporti, uno con soli noleggi');
+    const SOLO = 'Nessun materiale arrivato in questo cantiere: finora solo trasporti, lavorazioni o noleggi.';
     await vai(F, '#/home', '#barra-moduli');
     stato.azioni.length = 0;
     await vai(F, '#/magazzino/SNZ2.2/arrivato', '.mg-vuoto, [data-carico]');
     const vuoto = await f.$eval('.mg-vuoto-frase', x => x.innerText.trim()).catch(() => '');
-    registro.controlla('la frase è vera', vuoto === 'Nessun materiale arrivato in questo cantiere: finora solo trasporti o lavorazioni.', vuoto);
+    registro.controlla('la frase è vera', vuoto === SOLO, vuoto);
     registro.controlla('e le bolle non si leggono', stato.azioni.includes('arrivato') && !stato.azioni.includes('bolle') && vuoto !== '', stato.azioni.join());
+
+    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+      const p = t.pagina;
+      await vai(t, '#/home', '#vista');
+      stato.azioni.length = 0;
+      await vai(t, '#/magazzino/MAR/arrivato', '.mg-vuoto, [data-carico]');
+      const noli = await p.$eval('.mg-vuoto-frase', x => x.innerText.trim()).catch(() => '');
+      registro.controlla(`${dove}, solo un noleggio: la stessa frase, e le bolle non si leggono`, noli === SOLO && !stato.azioni.includes('bolle'), `${noli} ${stato.azioni.join()}`);
+      await vai(t, '#/magazzino/MAR/fornitori', '[data-fornitore], .mg-pf-blocco');
+      if (dove === 'PC') await p.click('tr.mg-tr-fornitore > td:nth-child(2)');
+      const zeta = await p.$eval('#mg-corpo', x => x.textContent.replace(/\s+/g, ' ').trim());
+      registro.controlla(`${dove}, «Per fornitore»: Zeta resta, col motivo e senza la piattaforma`,
+        /Zeta Sollevamenti/.test(zeta) && zeta.includes('Nessun materiale: solo trasporti, lavorazioni o noleggi') && !/Piattaforma|risulta arrivato/.test(zeta), zeta.slice(0, 300));
+    }
 
     registro.titolo('7 «Per fornitore»');
     await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
@@ -179,8 +195,9 @@ module.exports = {
     }
     registro.controlla('Alfa: 1 materiale arrivato', blocchi.Alfa.materiali === 1 && blocchi.Alfa.quanti === '1', JSON.stringify(blocchi.Alfa));
     registro.controlla('Epsilon: nessun materiale, detto col motivo, e la sua bolla si apre',
-      Boolean(blocchi.Epsilon) && blocchi.Epsilon.materiali === 0 && blocchi.Epsilon.quanti === '—' && blocchi.Epsilon.frase === 'Nessun materiale: solo trasporti o lavorazioni.' && blocchi.Epsilon.vie === via(505), JSON.stringify(blocchi.Epsilon));
+      Boolean(blocchi.Epsilon) && blocchi.Epsilon.materiali === 0 && blocchi.Epsilon.quanti === '—' && blocchi.Epsilon.frase === 'Nessun materiale: solo trasporti, lavorazioni o noleggi.' && blocchi.Epsilon.vie === via(505), JSON.stringify(blocchi.Epsilon));
     registro.controlla('Beta: le due foto della bolla, tutte e due da aprire', blocchi.Beta.vie.split(',').sort().join() === [via(502), via(503)].join(), blocchi.Beta.vie);
+    registro.controlla('Delta: 2 materiali, il noleggio no', blocchi.Delta.materiali === 2 && blocchi.Delta.quanti === '2', JSON.stringify(blocchi.Delta));
     registro.controlla('Delta: n. 77 «senza foto», n. 88 «non trovata»', blocchi.Delta.vie === '' && /n\. 77 · 03\/12(\/2026)?\s?senza foto/.test(blocchi.Delta.bolle) && /n\. 88 · 02\/12(\/2026)?\s?foto non trovata/.test(blocchi.Delta.bolle), blocchi.Delta.bolle);
     const somma = Object.values(blocchi).reduce((s, b) => s + b.materiali, 0);
     registro.controlla('i materiali dei blocchi sono quanti le righe di «Arrivato»: 5', somma === 5, String(somma));
@@ -189,9 +206,9 @@ module.exports = {
     stato.archivio = 'lista';
     await vai(F, ARRIVATO, '[data-carico]');
     await collegati(f);
-    // Da PC una riga per bolla (30/12/2026): 6 bolle per gli 8 carichi, le due foto della n. 105 insieme.
+    // Da PC una riga per bolla (30/12/2026): 6 bolle per i 9 carichi, le due foto della n. 105 insieme.
     const otto = await f.$$eval('tr.mg-arr-riga', x => x.map(r => 1 + Number((r.textContent.match(/\+ (\d+) artic/) || [0, 0])[1])));
-    registro.controlla('6 bolle con 8 articoli, coi collegamenti', otto.length === 6 && otto.reduce((a, b) => a + b, 0) === 8 && (await f.$$('a[data-apre-bolla]')).length >= 5, JSON.stringify(otto));
+    registro.controlla('6 bolle con 9 articoli, coi collegamenti', otto.length === 6 && otto.reduce((a, b) => a + b, 0) === 9 && (await f.$$('a[data-apre-bolla]')).length >= 5, JSON.stringify(otto));
     stato.archivio = 'database';
 
     registro.titolo('9 Telefono: misure');

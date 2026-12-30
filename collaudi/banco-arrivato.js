@@ -2,14 +2,14 @@
 // 157 e le tavole (schermate-arrivato-materiali.js). Funzioni vere su liste e database finti.
 // DATI INVENTATI: fornitori, articoli, numeri e chiavi non vengono da nessun archivio.
 //
-// MNG, 8 carichi:
+// MNG, 9 carichi:
 //   Alfa     n. 100  02/12→08/12  Materiale, e un trasporto (Prestazione) sulla stessa foto
 //   Beta     n. 105  due foto: la prima con un Minuto, la seconda con una sola Prestazione
 //   Gamma    n. 100  Nessuna parentela con Alfa: stesso numero, altro fornitore
-//   Delta    n. 77   Nolo, chiave `SenzaFoto-…`
+//   Delta    n. 77   Materiale e un Nolo, chiave `SenzaFoto-…`
 //   Delta    n. 88   senza Natura, con una chiave che fra le bolle non c'è
 //   Epsilon  n. 300  sola Prestazione
-// SNZ2.2: un trasporto solo.
+// SNZ2.2: un trasporto solo. MAR: un noleggio solo, di Zeta.
 // Ogni fornitore ha il suo numero (`FornitoreRifId`), tranne Delta: i collegamenti (collaudo 158)
 // vanno per numero, e senza numero il nome resta testo.
 // Ordini di MNG: 601 Gamma, il più vecchio e quindi l'ultimo dell'elenco; 602 Alfa; 603 Beta, evaso;
@@ -70,10 +70,12 @@ async function creaBanco({ browser, indirizzo, flow, aiuto, moduli = ['bolle', '
       carico(3, 'Tasselli e viti', 'Minuto', 'Beta Edilizia srl', '105', 'foto-beta-1', '2026-12-05', 4, 'scatole'),
       carico(4, 'Taglio su misura', 'Prestazione', 'Beta Edilizia srl', '105', 'foto-beta-2', '2026-12-05', 6, 'tagli'),
       carico(5, 'Tubo multistrato 20 mm', 'Materiale', 'Gamma Idraulica srl', '100', 'foto-gamma', '2026-12-04', 50, 'm'),
-      carico(6, 'Trabattello', 'Nolo', 'Delta Elettroforniture spa', '77', 'SenzaFoto-CHIAVE-77-20261203', '2026-12-03', 1, 'pz'),
+      carico(6, 'Scatole da incasso', 'Materiale', 'Delta Elettroforniture spa', '77', 'SenzaFoto-CHIAVE-77-20261203', '2026-12-03', 1, 'pz'),
       carico(7, 'Cavo unipolare 2,5 mm²', null, 'Delta Elettroforniture spa', '88', 'foto-mai-letta', '2026-12-02', 100, 'm'),
       carico(8, 'Pompaggio', 'Prestazione', 'Epsilon Trasporti srl', '300', 'foto-epsilon', '2026-12-03', 2, 'ore'),
       carico(9, 'Trasporto in cantiere', 'Prestazione', 'Epsilon Trasporti srl', '301', 'foto-epsilon-2', '2026-12-03', 1, 'viaggio', { Commessa: 'SNZ2.2' }),
+      carico(10, 'Trabattello', 'Nolo', 'Delta Elettroforniture spa', '77', 'SenzaFoto-CHIAVE-77-20261203', '2026-12-03', 1, 'pz'),
+      carico(11, 'Piattaforma aerea', 'Nolo', 'Zeta Sollevamenti srl', '400', 'foto-zeta', '2026-12-03', 3, 'giorni', { Commessa: 'MAR' }),
     ],
   };
 
