@@ -672,6 +672,7 @@ Francesco, 15/12/2026: «Sì, tutte le A» (proposte 1A–4A del Designer, coi t
 - **3A · Ciò che hanno mandato gli altri:** in Bolle, riquadro «Oggi», la riga «Bolle arrivate in ufficio ›»; in Magazzino › Bolle il filtro «Giorno», fornitore e numero in testa alla riga, poi «scattata il … · persona · fase»; da PC colonne e riga che si apre; la foto della bolla si apre nel visore (azione `foto` della funzione `magazzino`, stesso permesso del Magazzino; collaudo 101).
 - **4A · Campi a pezzi** (Foto, Bolle, nuova segnalazione): «Piano e alloggio» c'è da subito, spento con «Scegli prima la fase»; ciò che manca si dice in una volta («Per inviare mancano: …») con salto al primo campo che manca; in Bolle la domanda «una bolla / 2 bolle» sopra le miniature, Invia spento finché non si risponde (collaudi 102, 100, 105, 44). La frase è una sola (`fraseMancanti`, `core/errori.js`) e si tocca per saltare. Nella nuova segnalazione Invia resta acceso: il primo tocco mostra la frase, il tocco sulla frase porta al campo (scelta da confermare col Designer).
 - **Decisioni come modulo:** nel gestionale, «Decisioni» (livello Lavora) si dà persona per persona; senza il modulo la pagina non c'è e il server risponde `modulo_spento` (anche ai giri, scelta del Responsabile App del 16/12/2026, che si annulla). «Amministra» da solo non basta più (collaudo 104).
+- **Risposta persa in chiusura (non ancora in una versione)** (`core/sospesi.js`, lo stesso ricordo dell'invio dei SAL): ricaricando o chiudendo la pagina nei 5 secondi di «Annulla» il browser a volte perde la risposta, già detta inviata. Si ricorda sul dispositivo per un giorno (solo impronte e se c'era una nota: né la domanda, né la scelta, né il testo della nota). Alla riapertura, passati 15 secondi, elenco e scheda rileggono: se la decisione è già presa tacciono, se è ancora da prendere dicono che la risposta non è partita, solo alla persona che l'aveva data. Se non si legge non dicono niente e riprovano alla lettura dopo. Niente riparte senza un tocco. La Home non lo dice. **Come si prova:** `node collaudi/esegui.js 169-`.
 - **«Amministra» non chiude le segnalazioni altrui:** non dà più Supervisiona nelle Segnalazioni e il server non ripiega più su chi amministra quando nessuno supervisiona (collaudi 76 e `identita.test.js`). SAL, Validazione fatture e Stato fatture restano com'erano.
 
 ## Il to do si vede; le foto si scorrono (dalla 0.66.6)
@@ -940,6 +941,8 @@ core/errori.js        messaggi d'errore verso l'operatore, una sola verità,
 core/coda-invio.js    motore della coda: retry, backoff, «esce solo a conferma»;
                       accodatoIl e la soglia dei 10 minuti dell'avviso (0.41.0)
 core/configurazione-link.js  link e QR che configurano un altro telefono, condivisi
+core/sospesi.js       ciò che si è mandato e non si sa se è arrivato: ricordo di un giorno sul
+                      dispositivo, solo impronte; lo usano SAL e Decisioni
 core/versione.js      versione in uso, letta dalla cache attiva del service worker
 modules/bolle/        modulo Bolle: vista, coda IndexedDB, compressione, invio, impostazioni
 modules/riunione/     pagina «Riunione»: le foto segnate, da vedere e viste
