@@ -152,6 +152,39 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 /* La scritta dell'Arrivato (Designer, 09/12/2026): una riga, 15 px, testo secondario */
 .mg-scritta { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: var(--app-testo-2); }
 
+/* Il numero della bolla in «Arrivato»: un collegamento alto 44 per foto. L'altezza di una
+   riga è la stessa prima e dopo la lettura delle bolle, se niente va a capo; i margini negativi la
+   prendono dallo spazio della riga. Il testo senza collegamento ha 11 sopra e sotto: su una riga
+   fa 44, su due tiene lo stesso spazio. Al tocco il collegamento è alto 56 (core/ui.css): il posto
+   è di 56 anche prima, e i margini riprendono la differenza. */
+.mg-num-bolla { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 44px; margin: -4px 0 -8px; font-size: 15px; color: var(--app-testo-2); }
+.mg-num-bolla > span { padding: 11px 0; }
+.mg-num-frase { display: inline-block; }
+.mg-num-bolla a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; }
+.mg-num-bolla a:hover { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-num-bolla { min-height: var(--tocco); margin: -10px 0 -12px; }
+  .mg-num-bolla > span { padding: 17px 0; }
+}
+/* Al telefono, foto trovate e mancanti insieme: la frase su una riga sua, subito sotto i collegamenti. */
+.mg-corpo-riga > .mg-num-bolla > a ~ span { flex-basis: 100%; padding-top: 0; }
+td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
+
+/* Il fornitore (Arrivato, Bolle, Ordini) e l'ordine (Per fornitore) come collegamenti: alti 44, 56 al
+   tocco (core/ui.css). Lo spazio sopra e sotto il testo si toglie coi margini negativi, uguali: la riga
+   non cresce, e un nome su due righe non finisce sopra il testo vicino. Al telefono nella bolla aperta,
+   sotto la riga della bolla, cresce: fra due comandi restano 8 px. */
+.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine {
+  display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 11px 0; margin: -11px 0; color: var(--blu); font-weight: 600; text-decoration: none;
+}
+.mg-pf-ordine-testa > .mg-vai-ordine { align-self: flex-start; }
+:is(.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine):is(:hover, :focus-visible) { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine { padding: 17px 0; margin: -17px 0; }
+  .mg-bolla-da .mg-vai-fornitore { margin: -6px 0 -17px; }
+  .mg-vai-fornitore + .mg-vai-fornitore { margin-left: 4px; }
+}
+
 /* C16: stati vuoti neutri */
 .mg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
 .mg-tondo { width: 56px; height: 56px; border-radius: 50%; background: var(--app-tenue); display: grid; place-items: center; font-size: 24px; }

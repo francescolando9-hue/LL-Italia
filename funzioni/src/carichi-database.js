@@ -7,7 +7,8 @@
 //
 // Cambia solo da dove arrivano i carichi: bolle, ordini e foto restano sulle liste. Le righe
 // escono con la forma di quelle della lista ({ ID, Title, DataConsegna, FornitoreRif: { Title },
-// … }), così src/magazzino.js e le app installate non vedono nessuna differenza.
+// … }), così src/magazzino.js e le app installate non vedono nessuna differenza. In più c'è
+// `Natura`, che la lista non dà: senza, l'app mostra tutte le righe.
 //
 // Mai un elenco vuoto o vecchio presentato come buono:
 //   - se il database non risponde NON si ripiega sulla lista, che da quella sera è ferma;
@@ -31,8 +32,8 @@ const guasto = (messaggio, casoDatabase) => Object.assign(new Error(messaggio), 
 // `s` dà sempre almeno una riga; quello sul fornitore non fa sparire un carico. A parità di
 // giorno l'ordine è quello del numero, come dalla lista.
 export const SELECT_CARICHI = `WITH ultimi AS (
-  SELECT TOP (${MASSIMI.carichi + 1}) c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore,
-    c.NumeroBolla, c.Quantita, c.UnitaMisura, c.Commessa, c.Fase, c.StatoAttribuzione, c.IdClient
+  SELECT TOP (${MASSIMI.carichi + 1}) c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore, f.IdLista AS IdFornitore,
+    c.NumeroBolla, c.Quantita, c.UnitaMisura, c.Natura, c.Commessa, c.Fase, c.StatoAttribuzione, c.IdClient
   FROM magazzino.Carichi AS c LEFT JOIN gruppo.Fornitori AS f ON f.PartitaIva = c.Fornitore
   WHERE c.Commessa = @commessa ORDER BY c.DataConsegna DESC, c.Id
 )
@@ -44,9 +45,12 @@ const comeLista = r => ({
   Title: r.Title,
   DataConsegna: r.DataConsegna,
   FornitoreRif: { Title: r.NomeFornitore },
+  // Il numero del fornitore nella lista `Fornitori`: lo stesso che gli ordini hanno in `FornitoreRifId`.
+  FornitoreRifId: r.IdFornitore,
   NumeroBolla: r.NumeroBolla,
   Quantita: r.Quantita,
   UnitaMisura: r.UnitaMisura,
+  Natura: r.Natura,
   Commessa: r.Commessa,
   Fase: { Title: r.Fase },
   StatoAttribuzione: r.StatoAttribuzione,

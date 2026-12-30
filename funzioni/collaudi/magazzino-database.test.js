@@ -23,6 +23,8 @@
 //     D2 solo righe nate nel database, copia non fatta → lo stesso errore;
 //     D3 copia fatta e commessa senza carichi → 200 con 0 righe;
 //     D4 il database risponde senza nessuna riga → 502 `carichi_non_copiati`.
+//   L. La chiave del fornitore (`idFornitore`, il numero in `Fornitori`) è la stessa per ordini e
+//      carichi, dalla lista e dal database; 0 se manca.
 //   E. Guasti, tutti 502 con lista `carichi`, senza righe, e la lista `Carichi` mai letta al posto
 //      del database: server o database non impostati → `archivio_non_configurato`; accesso o
 //      SELECT negati (ELOGIN, 229, 916) → `lettura_negata`; tabella assente (208) →
@@ -44,13 +46,13 @@ import { creaListeMagazzino, MASSIMI } from '../src/liste-magazzino.js';
 import { creaMagazzino } from '../src/magazzino.js';
 import { archivioCarichiDa, conArchivioCarichi, creaDatabaseCarichi } from '../src/carichi-database.js';
 import { creaAccessoSql } from '../src/dati-sql.js';
-import { raggruppa, legami } from '../../modules/magazzino/fornitori.js';
+import { raggruppa, filtra, legami, fotoDelleBolle } from '../../modules/magazzino/fornitori.js';
 import { creaListeMagazzinoFinte, datiInventati } from './liste-magazzino-finte.js';
 import { creaDatabaseCarichiFinto, daListaADatabase } from './database-carichi-finto.js';
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const OROLOGIO = Date.UTC(2026, 11, 10, 9, 0, 0);
-const CAMPI_OGGI = ['id', 'arrivato', 'articolo', 'quantita', 'unita', 'fornitore', 'bolla', 'idClient', 'fase', 'daConfermare'];
+const CAMPI_OGGI = ['id', 'arrivato', 'articolo', 'quantita', 'unita', 'natura', 'fornitore', 'idFornitore', 'bolla', 'idClient', 'fase', 'daConfermare'];
 
 // Un dispositivo registrato, una volta sola: chi può leggere lo prova magazzino.test.js.
 function nuovoDispositivo() {
@@ -100,6 +102,8 @@ function ambiente({ archivio, dati = datiInventati(), db = creaDatabaseCarichiFi
     lettureCarichi: () => finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length,
   };
 }
+// La lista non dà la `Natura`, il database sì: il resto della risposta deve essere uguale.
+const senzaNatura = corpo => ({ ...corpo, carichi: corpo.carichi.map(c => ({ ...c, natura: '' })) });
 const arrivato = (env, commessa = 'MNG') => env.chiedi('arrivato', { commessa });
 function senzaRighe(r, esito, messaggio = '') {
   assert.equal(r.stato, 502, `${messaggio} ${JSON.stringify(r.corpo)}`);
@@ -152,7 +156,8 @@ test('B1: stesse righe, stessa risposta, campo per campo e nello stesso ordine',
     const d = await arrivato(ambiente({ archivio: 'database' }), commessa);
     assert.equal(d.stato, 200, JSON.stringify(d.corpo));
     assert.equal(d.corpo.carichi.length, 6);
-    assert.equal(JSON.stringify(d.corpo), JSON.stringify(l.corpo), commessa);
+    assert.equal(JSON.stringify(senzaNatura(d.corpo)), JSON.stringify(l.corpo), commessa);
+    assert.ok(d.corpo.carichi.every(c => c.natura === 'Materiale'), 'dal database la natura c\'è');
     for (const c of d.corpo.carichi) assert.deepEqual(Object.keys(c), CAMPI_OGGI);
   }
 });
@@ -174,7 +179,7 @@ test('B2: i casi scomodi escono uguali', async () => {
   const l = await arrivato(ambiente({ dati }));
   const d = await arrivato(ambiente({ archivio: 'database', dati }));
   assert.equal(l.corpo.carichi.length, 8);
-  assert.equal(JSON.stringify(d.corpo), JSON.stringify(l.corpo));
+  assert.equal(JSON.stringify(senzaNatura(d.corpo)), JSON.stringify(l.corpo));
   const luglio = d.corpo.carichi.filter(c => c.arrivato === '2026-07-15');
   assert.deepEqual(luglio.map(c => c.id), [899, 900, 901]);
   for (const c of d.corpo.carichi) {
@@ -186,11 +191,12 @@ test('B2: i casi scomodi escono uguali', async () => {
 test('B3: il fornitore che non si trova non fa sparire il carico', async () => {
   const dati = datiInventati({ commesse: ['MNG'] });
   dati.Carichi[2].FornitoreRif = null;
+  dati.Carichi[2].FornitoreRifId = null;
   const l = await arrivato(ambiente({ dati }));
   const d = await arrivato(ambiente({ archivio: 'database', dati }));
   assert.equal(d.corpo.carichi.length, 6);
   assert.equal(d.corpo.carichi.filter(c => c.fornitore === '').length, 1);
-  assert.deepEqual(d.corpo, l.corpo);
+  assert.deepEqual(senzaNatura(d.corpo), l.corpo);
 });
 
 test('B4: una commessa con altre maiuscole resta fuori, come dalla lista', async () => {
@@ -199,7 +205,7 @@ test('B4: una commessa con altre maiuscole resta fuori, come dalla lista', async
   const l = await arrivato(ambiente({ dati }));
   const d = await arrivato(ambiente({ archivio: 'database', dati }));
   assert.equal(d.corpo.carichi.length, 5);
-  assert.deepEqual(d.corpo, l.corpo);
+  assert.deepEqual(senzaNatura(d.corpo), l.corpo);
 });
 
 test('C: stesso tetto e stesso segno di elenco troncato', async () => {
@@ -211,7 +217,7 @@ test('C: stesso tetto e stesso segno di elenco troncato', async () => {
     assert.equal(l.corpo.troncato, troncato, `lista ${quanti}`);
     assert.equal(d.corpo.troncato, troncato, `database ${quanti}`);
     assert.equal(d.corpo.carichi.length, 2000);
-    assert.equal(JSON.stringify(d.corpo), JSON.stringify(l.corpo));
+    assert.equal(JSON.stringify(senzaNatura(d.corpo)), JSON.stringify(l.corpo));
   }
 });
 
@@ -289,7 +295,8 @@ test('F1: numeri da 10001 e ordine «ORD…»: «Per fornitore» e legami reggon
   assert.deepEqual(raggruppa(d), raggruppa(l));
   const ld = legami(d);
   const ll = legami(l);
-  assert.deepEqual([...ld.perBolla], [...ll.perBolla]);
+  const nudi = m => [...m].map(([id, x]) => [id, { ...x, carichi: senzaNatura(x).carichi }]);
+  assert.deepEqual(nudi(ld.perBolla), nudi(ll.perBolla));
   assert.deepEqual([...ld.perOrdine], [...ll.perOrdine]);
   const sua = ld.perBolla.get(bolla.ID);
   assert.deepEqual(sua.carichi.map(c => c.id).filter(id => id > 10000), [10001, 10002]);
@@ -308,4 +315,91 @@ test('G: una SELECT sola, senza scritture, con la commessa come parametro', asyn
   assert.ok(!testo.includes('MNG'));
   assert.ok(!/\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(testo));
   assert.deepEqual([...new Set([...testo.matchAll(/\b(magazzino|gruppo)\.\w+/g)].map(m => m[0]))].sort(), ['gruppo.Fornitori', 'magazzino.Carichi']);
+});
+
+test('L: la chiave del fornitore è la stessa per ordini e carichi, dalla lista e dal database', async () => {
+  const dati = datiInventati({ commesse: ['MNG'] });
+  dati.Carichi[5].FornitoreRif = { Title: 'Fornitore nato nel database' };
+  dati.Carichi[5].FornitoreRifId = null;
+  dati.Ordini[1].FornitoreRif = null;
+  dati.Ordini[1].FornitoreRifId = null;
+  for (const archivio of ['lista', 'database']) {
+    const env = ambiente({ archivio, dati });
+    const { carichi } = (await arrivato(env)).corpo;
+    const { ordini } = (await env.chiedi('ordini', { commessa: 'MNG' })).corpo;
+    const attesi = new Map(dati.Carichi.map(r => [r.ID, r.FornitoreRifId || 0]));
+    assert.equal(carichi.length, 6);
+    for (const c of carichi) assert.equal(c.idFornitore, attesi.get(c.id), `${archivio} carico ${c.id}`);
+    assert.equal(carichi.find(c => c.fornitore === 'Fornitore nato nel database').idFornitore, 0);
+    assert.equal(ordini.find(o => o.id === dati.Ordini[1].ID).idFornitore, 0, 'ordine senza anagrafica');
+    // Stesso nome, stesso numero: è ciò che porta dall'ordine al blocco del fornitore.
+    const alfa = ordini.find(o => o.fornitore === 'Alfa Laterizi srl');
+    assert.ok(alfa.idFornitore > 0);
+    assert.ok(carichi.filter(c => c.fornitore === alfa.fornitore).every(c => c.idFornitore === alfa.idFornitore));
+    const blocchi = raggruppa({ ordini, carichi });
+    assert.deepEqual(blocchi.filter(b => b.ids.includes(alfa.idFornitore)).map(b => b.nome), ['Alfa Laterizi srl'], 'un blocco solo ha quella chiave');
+  }
+});
+
+test('H: la Natura arriva com\'è scritta, e nessuna riga si perde per la strada', async () => {
+  const dati = datiInventati({ commesse: ['MNG'] });
+  const nature = ['Materiale', 'Minuto', 'Nolo', 'Prestazione', null, 'NaturaMaiVista'];
+  dati.Carichi.forEach((r, i) => { r.Natura = nature[i]; });
+  const d = await arrivato(ambiente({ archivio: 'database', dati }));
+  assert.equal(d.stato, 200, JSON.stringify(d.corpo));
+  const perId = new Map(d.corpo.carichi.map(c => [c.id, c.natura]));
+  assert.deepEqual(dati.Carichi.map(r => perId.get(r.ID)), ['Materiale', 'Minuto', 'Nolo', 'Prestazione', '', 'NaturaMaiVista']);
+  // Dalla lista la colonna non si chiede: la natura è vuota, e l'app mostra tutto.
+  const env = ambiente({ dati });
+  const l = await arrivato(env);
+  assert.equal(l.corpo.carichi.length, 6);
+  assert.ok(l.corpo.carichi.every(c => c.natura === ''));
+  assert.ok(!env.finte.stato.richieste.some(x => x.includes('Natura')));
+});
+
+test('I: «Per fornitore» non conta le prestazioni fra i materiali; bolle e dettaglio le tengono', () => {
+  const riga = (id, altro) => ({ id, arrivato: '2026-12-02', articolo: `Voce ${id}`, quantita: 1, unita: 'n', natura: 'Materiale', fornitore: 'Alfa', bolla: '10', idClient: 'k1', fase: '', daConfermare: false, ...altro });
+  const carichi = [
+    riga(1), riga(2, { natura: 'Prestazione' }), riga(3, { natura: 'Minuto' }), riga(4, { natura: 'Nolo' }), riga(5, { natura: '' }), riga(6, { natura: 'Altra' }), riga(7, { natura: undefined }),
+    riga(8, { fornitore: 'Beta', natura: 'Prestazione', bolla: '11', idClient: 'k2' }),
+  ];
+  const bolle = [{ id: 101, idClient: 'k1', scattata: '2026-12-02' }, { id: 102, idClient: 'k2', scattata: '2026-12-02' }];
+  const [alfa, beta] = raggruppa({ carichi, bolle });
+  assert.deepEqual(alfa.materiali.map(m => m.articolo), ['Voce 1', 'Voce 3', 'Voce 4', 'Voce 5', 'Voce 6', 'Voce 7']);
+  assert.equal(beta.nome, 'Beta');
+  assert.equal(beta.materiali.length, 0);
+  assert.deepEqual([alfa.soloPrestazioni, beta.soloPrestazioni], [false, true]);
+  // Una ricerca che toglie i materiali di Alfa non lo fa diventare «solo trasporti».
+  const ordini = [{ id: 1, fornitore: 'Alfa', righe: [{ articolo: 'Tubo' }] }];
+  const [cercato] = filtra(raggruppa({ carichi, bolle, ordini }), { cerca: 'tubo' });
+  assert.deepEqual([cercato.nome, cercato.materiali.length, cercato.soloPrestazioni], ['Alfa', 0, false]);
+  assert.deepEqual(beta.bolle.map(b => b.bolla.id), [102], 'la bolla di sole prestazioni resta');
+  const l = legami({ carichi, bolle });
+  assert.equal(l.perBolla.get(101).carichi.length, 7, 'nella bolla tutte le righe');
+  assert.equal(l.perBolla.get(102).carichi.length, 1);
+});
+
+test('L: la bolla si trova per chiave, mai per numero; due foto si aprono tutte e due', () => {
+  const riga = (idClient, altro) => ({ arrivato: '2026-12-02', natura: 'Materiale', fornitore: 'Alfa', bolla: '10', idClient, ...altro });
+  const [uno, due] = [riga('a1'), riga('a2', { natura: 'Prestazione' })];
+  const altroFornitore = riga('b1', { fornitore: 'Beta' });
+  const altroGiorno = riga('a3', { arrivato: '2025-12-02' });
+  const senza = riga('SenzaFoto-CHIAVE-10-20261202');
+  const vecchia = riga('');
+  const nonLetta = riga('c1', { fornitore: 'Gamma' });
+  const carichi = [uno, due, altroFornitore, altroGiorno, senza, vecchia, nonLetta];
+  const bolle = [
+    { id: 4, idClient: 'a3', scattata: '2025-12-02' }, { id: 3, idClient: 'b1', scattata: '2026-12-02' },
+    { id: 2, idClient: 'a2', scattata: '2026-12-02T10:01:00Z' }, { id: 1, idClient: 'a1', scattata: '2026-12-02T10:00:00Z' },
+  ];
+  const di = fotoDelleBolle({ carichi, bolle });
+  const esito = c => { const r = di(c); return [r.foto.map(b => b.id), r.mancanti]; };
+  assert.deepEqual(esito(uno), [[1, 2], 0], 'la seconda foto ha solo una prestazione, ma si apre');
+  assert.deepEqual(esito(due), [[1, 2], 0]);
+  assert.deepEqual(esito(altroFornitore), [[3], 0]);
+  assert.deepEqual(esito(altroGiorno), [[4], 0]);
+  assert.deepEqual(esito(senza), [[], 0]);
+  assert.deepEqual(esito(vecchia), [[], 0], 'senza chiave non si cerca per numero');
+  assert.deepEqual(esito(nonLetta), [[], 1]);
+  assert.deepEqual(fotoDelleBolle({ carichi, bolle: bolle.slice(0, 3) })(uno).mancanti, 1, 'una delle due foto non letta si dice');
 });

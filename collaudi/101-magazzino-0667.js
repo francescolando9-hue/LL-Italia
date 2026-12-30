@@ -334,8 +334,8 @@ module.exports = {
     const cella = async (id, n) => p.$eval(`.mg-tabella tr[data-bolla="${id}"] td:nth-child(${n})`, td => td.textContent.trim()).catch(() => '');
     const gammaPc = [await cella(gamma.ID, 2), await cella(gamma.ID, 3)];
     const zeroPc = [await cella(idDi('bolla-MNG-0'), 2), await cella(idDi('bolla-MNG-0'), 3)];
-    registro.controlla('Fornitore «Gamma Idraulica», N. bolla «102»', gammaPc.join('|') === 'Gamma Idraulica|102', gammaPc.join('|'));
-    registro.controlla('due carichi: «Beta Edilizia, Alfa Laterizi» e «105, 100»', zeroPc.join('|') === 'Beta Edilizia, Alfa Laterizi|105, 100', zeroPc.join('|'));
+    registro.controlla('Fornitore «Gamma Idraulica ›», N. bolla «102»', gammaPc.join('|') === 'Gamma Idraulica ›|102', gammaPc.join('|'));
+    registro.controlla('due carichi: «Beta Edilizia ›, Alfa Laterizi ›» e «105, 100»', zeroPc.join('|') === 'Beta Edilizia ›, Alfa Laterizi ›|105, 100', zeroPc.join('|'));
     for (const sel of ['#mg-cantiere', '#mg-giorno']) {
       const s = await segnoMenu(p, sel);
       registro.controlla(`1536 ${sel}: niente «⌄» di testo, due triangoli di sfondo`, Boolean(s) && s.dopo === 'none' && s.triangoli === 2, JSON.stringify(s));
