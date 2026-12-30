@@ -353,7 +353,9 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 /* La pillola non sposta la data: stessa altezza delle date senza pillola. */
 .mg-ord-data { display: flex; align-items: center; justify-content: center; }
 .mg-arr-cosa > .mg-in-ritardo { flex: none; align-self: center; margin-left: 0; }
-.mg-ord-altre { align-self: center; }
+.mg-ord-altre, .mg-ord-sciolta { align-self: center; }
+.mg-bol-dentro .mg-ord-vie { column-gap: 16px; }
+.mg-bol-coda { display: inline-flex; align-items: center; gap: 16px; white-space: nowrap; }
 @media (any-pointer: coarse) {
   .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
 }
