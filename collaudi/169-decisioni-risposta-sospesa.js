@@ -15,7 +15,7 @@
 //   5  sul dispositivo c'è un'altra persona: a lei niente, a quella di prima sì;
 //   6  lo stato non si legge: nessuna frase, resta ricordata; alla lettura dopo lo dice;
 //   7  ciò che si sta scrivendo nella scheda resta quando compare la frase;
-//   8  due risposte perse: le dice tutte e due;
+//   8  due risposte perse: le dice tutte e due, ognuna col suo «Apri»: a destra della frase da PC, sotto a 390;
 //   9  la pagina si nasconde e torna: resta l'avviso con «Riprova», uno solo; al tocco una scrittura, niente resta;
 //  10  dopo un giorno si dimentica.
 const { banco } = require('./64-decisioni');
@@ -74,6 +74,14 @@ module.exports = {
     const persaIn = (d, nota = false) => `La risposta a «${d}» non è partita${nota ? ' e la nota si è persa' : ''}: rispondi di nuovo.`;
     const IN_SCHEDA = 'La risposta non è partita: scegli di nuovo e inviala.';
     const IN_SCHEDA_NOTA = 'La risposta non è partita e la nota si è persa: scegli di nuovo e riscrivila.';
+    // Dove sta il pulsante rispetto alla sua frase: «a destra», «sotto» o altro.
+    const posto = () => a.$$eval('.dec-avviso', x => x.filter(y => y.querySelector('.btn')).map(y => {
+      const f = y.querySelector('span').getBoundingClientRect();
+      const p = y.querySelector('.btn').getBoundingClientRect();
+      const r = y.getBoundingClientRect();
+      if (p.right > r.right || f.right > r.right) return 'esce';
+      return p.left >= f.right && p.top < f.bottom && p.bottom > f.top ? 'a destra' : p.top >= f.bottom ? 'sotto' : 'altro';
+    }));
     const uguali = (x, y) => JSON.stringify([...x].sort()) === JSON.stringify([...y].sort());
 
     registro.titolo('1 Persa: l\'elenco e la scheda lo dicono, e parte solo al tocco');
@@ -179,6 +187,15 @@ module.exports = {
     await elenco();
     dette = await perse();
     registro.controlla('le dice tutte e due', uguali(dette, [persaIn(D9), persaIn(D10)]), dette.join(' / '));
+    const nomi = await a.$$eval('.dec-persa a', x => x.map(y => y.getAttribute('aria-label')));
+    registro.controlla('ogni «Apri» dice quale decisione apre', uguali(nomi, [`Apri: ${D9}`, `Apri: ${D10}`]), nomi.join(' / '));
+    const daPc = await posto();
+    const misura = a.viewportSize();
+    await a.setViewportSize({ width: 390, height: 844 });
+    await a.waitForTimeout(400);
+    const stretto = await posto();
+    await a.setViewportSize(misura);
+    registro.controlla('«Apri» a destra della frase da PC, sotto a 390', uguali(daPc, ['a destra', 'a destra']) && uguali(stretto, ['sotto', 'sotto']), `${daPc.join(', ')}; a 390 ${stretto.join(', ')}`);
 
     registro.titolo('9 La pagina si nasconde e torna senza ricaricarsi');
     await daCapo();
@@ -194,6 +211,7 @@ module.exports = {
     await a.waitForSelector('#dec-riprova-invio', { timeout: 40000 }).catch(() => {});
     const avvisi = await a.$$eval('.dec-avviso', x => x.map(y => y.innerText.trim())).catch(() => []);
     registro.controlla('un avviso solo, con «Riprova», e nessuna chiamata', avvisi.length === 1 && /Riprova/.test(avvisi[0]) && chiamate() === prima9, avvisi.join(' / '));
+    registro.controlla('«Riprova» a destra della frase', uguali(await posto(), ['a destra']), (await posto()).join(', '));
     await perdi(false);
     await a.click('#dec-riprova-invio').catch(() => {});
     await a.waitForTimeout(2500);

@@ -8,6 +8,8 @@
 .dec-attesa { padding: 16px; color: var(--app-testo-2); }
 .dec-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 0 0 16px; font-weight: 600; }
 .dec-avviso .btn { width: auto; }
+/* Da PC il pulsante sta a destra della frase, a 390 sotto (Designer, 30/12/2026). */
+.dec-avviso > span { flex: 1 1 320px; min-width: 0; }
 .dec-sottotitolo { margin: 0 0 12px; font-size: 19px; font-weight: 600; }
 
 /* Riquadro numerico: tre in fila nello stesso riquadro, separati da fili. */
