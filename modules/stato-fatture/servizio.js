@@ -56,7 +56,7 @@ export const comandoScheda = id => (id
 export const clicSemplice = ev => ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey;
 
 // Un nome o un numero che porta alla sua pagina: tutto l'aspetto sta qui e nella classe. Senza indirizzo resta testo.
-export const collegamento = (testo, href, classe) => (href && testo ? `<a class="${classe}" href="${scappaHtml(href)}">${scappaHtml(testo)}<span aria-hidden="true">&nbsp;›</span></a>` : scappaHtml(testo));
+export const collegamento = (testo, href, classe) => (href && testo ? `<a class="${classe}" href="${scappaHtml(href)}">${scappaHtml(testo)}<span class="${classe}-segno"></span></a>` : scappaHtml(testo));
 
 // Le commesse di una fattura («BRU, MNG»): ogni codice che l'app conosce porta allo Stato fatture del cantiere.
 export function commesseCollegate(testo, classe) {

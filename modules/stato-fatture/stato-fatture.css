@@ -535,15 +535,13 @@ a.sf-b-riga:hover, button.sf-b-riga:hover { background: var(--app-tenue); }
 .sf-v-posizione { font-size: 15px; color: var(--app-testo-2); text-align: center; }
 .sf-v-pagina-nuova { width: auto; margin: 8px 0 0; }
 .sf-v-cantiere { margin: 0 0 4px; font-size: 15px; color: var(--app-testo-2); }
-/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda, sottolineato al
-   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 al tocco, non sposta le righe. */
-.sf-nesso { --sf-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
+/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda (fuori dal testo che si copia), sottolineato al
+   passaggio e col fuoco. La zona da premere, 56, non sposta le righe. */
+.sf-nesso { --sf-zona: 28px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
 .sf-nesso:hover, .sf-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.sf-nesso-segno::before { content: '\00a0›'; }
 .sf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--sf-zona))) min(0px, calc(50% - var(--sf-zona))); }
-@media (any-pointer: coarse) {
-  .sf-nesso { --sf-zona: 28px; }
-  .sf-nesso + .sf-nesso { margin-left: 18px; }
-}
+.sf-nesso + .sf-nesso { margin-left: 18px; }
 .sf-v-testa h2 { margin: 0 0 8px; font-size: 24px; overflow-wrap: anywhere; }
 .sf-v-dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, auto)); gap: 8px 20px; margin: 0 0 10px; }
 .sf-v-dato { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

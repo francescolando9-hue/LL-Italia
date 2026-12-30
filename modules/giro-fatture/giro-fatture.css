@@ -156,10 +156,11 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-fattura h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 2px; font-size: 18px; font-weight: 600; }
 .gf-numero-scheda { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .gf-totale-scheda { flex: none; }
-/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda, sottolineato al
+/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda (fuori dal testo che si copia), sottolineato al
    passaggio e col fuoco. La zona da premere, 32 col mouse e 56 al tocco, non sposta le righe. */
 .gf-nesso { --gf-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
 .gf-nesso:hover, .gf-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.gf-nesso-segno::before { content: '\00a0›'; }
 .gf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--gf-zona))) min(0px, calc(50% - var(--gf-zona))); }
 @media (any-pointer: coarse) {
   .gf-nesso { --gf-zona: 28px; }
