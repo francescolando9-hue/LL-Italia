@@ -123,8 +123,9 @@ const SCANSIONE_ZONE = () => {
     }
     // Un margine invisibile che un genitore ritaglia (overflow) non è una zona
     // da toccare: si guarda chi risponde davvero ai bordi dell'estensione.
+    // Un contenuto fermo (`inert`, mentre si dispone la pagina) non risponde a nessun tocco: i bordi non si provano.
     let tagliata = false;
-    if (dopo.content !== 'none' && dopo.position === 'absolute') {
+    if (dopo.content !== 'none' && dopo.position === 'absolute' && !e.closest('[inert]')) {
       e.scrollIntoView({ block: 'center' });
       const q = e.getBoundingClientRect();
       const x0 = q.left + parseFloat(dopo.left);

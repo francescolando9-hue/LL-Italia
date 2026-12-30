@@ -434,7 +434,7 @@ module.exports = {
           const piccoli = [...document.querySelectorAll('#vista a, #vista button, #vista select, #vista summary')]
             .filter(x => x.offsetParent !== null)
             // Con la zona invisibile che un collegamento nel testo allarga (::after).
-            .map(x => { const r = x.getBoundingClientRect(); const z = getComputedStyle(x, '::after'); const piu = (a, b) => (z.position === 'absolute' ? -(parseFloat(z[a]) || 0) - (parseFloat(z[b]) || 0) : 0); return { n: (x.innerText || x.getAttribute('aria-label') || x.tagName).trim().slice(0, 30), w: Math.round(r.width + piu('left', 'right')), h: Math.round(r.height + piu('top', 'bottom')) }; })
+            .map(x => { const r = x.getBoundingClientRect(); const z = getComputedStyle(x, '::after'); const piu = (a, b) => (z.position === 'absolute' ? Math.max(0, -(parseFloat(z[a]) || 0) - (parseFloat(z[b]) || 0)) : 0); return { n: (x.innerText || x.getAttribute('aria-label') || x.tagName).trim().slice(0, 30), w: Math.round(r.width + piu('left', 'right')), h: Math.round(r.height + piu('top', 'bottom')) }; })
             .filter(r => r.w < 44 || r.h < 44);
           return { largo, piccoli };
         });
