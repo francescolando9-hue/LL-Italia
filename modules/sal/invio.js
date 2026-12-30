@@ -57,7 +57,7 @@ export const TESTI_INVIO = {
   nonInviato: 'PDF non inviato: riprova tra poco.',
   // La pagina si è chiusa e la richiesta non è arrivata. La nota non resta sul dispositivo: va riscritta.
   nonPartito: 'L\'invio non è partito: premi di nuovo.',
-  nonPartitoNota: 'L\'invio non è partito: riscrivi la nota e premi di nuovo.',
+  nonPartitoNota: 'L\'invio non è partito e la nota si è persa: riscrivila e premi di nuovo.',
   mancaPdf: 'Manca il PDF del SAL: il pulsante si accende quando c\'è.',
   // Dalla 0.65.1 (punto 8): un SAL programmato dice solo quando parte, «Parte
   // domani alle 7 · Annulla», senza il conto dei secondi né «in corso» accanto
@@ -440,7 +440,13 @@ export function bloccoInvio(sezione, x, {
       fase = 'riposo';
       avviso = null;
     } else if (avviso) return; // l'errore è già a video, con la nota ancora scritta
-    else avviso = { frase: r.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
+    else {
+      // Persa la nota si apre l'anteprima, col campo vuoto: al passo 4 il verde manderebbe la mail senza (Designer,
+      // 30/12/2026). Se la pagina non si è ricaricata la nota c'è ancora.
+      const notaPersa = r.conNota && !notaScritta.trim();
+      if (notaPersa) fase = 'anteprima';
+      avviso = { frase: notaPersa ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
+    }
     // Chi è già nella nota, ancora vuota, ci resta.
     const nellaNota = sezione.querySelector('#sal-invio-nota') === document.activeElement;
     disegna();
