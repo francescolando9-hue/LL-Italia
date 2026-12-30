@@ -25,6 +25,9 @@
 //      fornitore» Zeta resta, col motivo (sul codice di af37546 il noleggio si vede: rosso);
 //   7  «Per fornitore»: Alfa 1 materiale; Epsilon resta, senza materiali e con la sua bolla che si
 //      apre; Delta: 2 materiali senza il noleggio, n. 77 «senza foto»;
+//      si cerca: chi ha solo noleggi si trova per nome, a PC e al telefono; il noleggio no, e la frase
+//      parla solo dei materiali. In «Arrivato» da PC il noleggio, e il numero di una bolla di sole
+//      prestazioni, danno «Nessun materiale arrivato con …», mai «Nessuna bolla»: la bolla c'è;
 //   8  carichi dalla lista (niente Natura): 9 articoli, noleggio compreso, come prima;
 //   9  a 390 e a 360: niente di lato, comandi larghi almeno 44 e alti almeno 56; con l'elenco
 //      tagliato la frase (n. 88) va a capo intera dopo «·» e ha sopra e sotto lo stesso spazio di
@@ -201,6 +204,22 @@ module.exports = {
     registro.controlla('Delta: n. 77 «senza foto», n. 88 «non trovata»', blocchi.Delta.vie === '' && /n\. 77 · 03\/12(\/2026)?\s?senza foto/.test(blocchi.Delta.bolle) && /n\. 88 · 02\/12(\/2026)?\s?foto non trovata/.test(blocchi.Delta.bolle), blocchi.Delta.bolle);
     const somma = Object.values(blocchi).reduce((s, b) => s + b.materiali, 0);
     registro.controlla('i materiali dei blocchi sono quanti le righe di «Arrivato»: 5', somma === 5, String(somma));
+
+    for (const [dove, t] of [['PC', F], ['telefono', L]]) {
+      const p = t.pagina;
+      await vai(t, '#/magazzino/MAR/fornitori', '#mg-pf-cerca');
+      const cerca = async v => { await p.fill('#mg-pf-cerca', v); await p.waitForTimeout(150); return p.$eval('#mg-pf-blocchi', x => x.textContent.replace(/\s+/g, ' ').trim()); };
+      const perNome = await cerca('zeta');
+      registro.controlla(`${dove}: chi ha solo noleggi si trova per nome`, /Zeta Sollevamenti/.test(perNome) && !/Nessun fornitore/.test(perNome), perNome.slice(0, 200));
+      const perNolo = await cerca('piattaforma');
+      registro.controlla(`${dove}: il noleggio cercato non si trova, e la frase parla di fornitori e materiali`, perNolo === 'Nessun fornitore o materiale con «piattaforma».', perNolo.slice(0, 200));
+    }
+    await vai(F, ARRIVATO, '#mg-arr-cerca');
+    for (const v of ['trabattello', '300']) {
+      await f.fill('#mg-arr-cerca', v);
+      const niente = await f.$eval('.mg-arr-niente', x => x.textContent.trim()).catch(() => '');
+      registro.controlla(`«Arrivato», si cerca «${v}»: nessun materiale, non «nessuna bolla»`, niente === `Nessun materiale arrivato con «${v}».`, niente);
+    }
 
     registro.titolo('8 Dalla lista, senza Natura: come prima');
     stato.archivio = 'lista';

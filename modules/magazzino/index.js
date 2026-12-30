@@ -1309,7 +1309,9 @@ export const FRASI_ARRIVATO = {
   bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
   // Da PC (30/12/2026): la ricerca e il conto delle bolle.
   cerca: 'Articolo, fornitore o bolla',
+  // In «Bolle». In «Arrivato» una bolla di soli trasporti o noleggi c'è e non si mostra: si parla dei materiali.
   nessuno: cercato => `Nessuna bolla con «${cercato}».`,
+  nessunMateriale: cercato => `Nessun materiale arrivato con «${cercato}».`,
   conto: (viste, tutte, cercando) => `${cercando ? `${viste} di ` : ''}${tutte} ${tutte === 1 ? 'bolla' : 'bolle'}`,
 };
 // Senza maiuscole e accenti: «caffe» trova «Caffè».
@@ -1476,7 +1478,7 @@ function tabellaArrivi(corpo, dati, bolle, quanti, postoNumero, commessa, ritorn
       <colgroup><col class="mg-c-data"><col class="mg-c-fornitore"><col class="mg-c-bolla"><col class="mg-c-cosa"><col class="mg-c-fase"><col class="mg-c-apri"></colgroup>
       <thead><tr>${colonne.map(c => testaColonna(c, stato)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
       <tbody>${ordina(viste, stato.chiave, stato.verso).map(riga).join('')}</tbody></table></div>`
-      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${fondo}</section>`;
+      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ARRIVATO.nessunMateriale(campo.value.trim()))}</p>`}${fondo}</section>`;
   };
   // Tutta la riga è il comando, tranne i collegamenti del fornitore e della bolla.
   posto.addEventListener('click', ev => {

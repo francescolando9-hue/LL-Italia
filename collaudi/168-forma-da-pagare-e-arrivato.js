@@ -108,8 +108,8 @@ module.exports = {
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-arrivi');
     const righe = () => f.$$eval('tr.mg-arr-riga', x => x.length);
     const dentro = () => f.$$eval('tr.mg-arr-dentro', x => x.length);
-    registro.controlla('una riga per bolla: 6 per 8 carichi', await righe() === 6 && (await testo(f, '#mg-arr-conto')) === '6 bolle', `${await righe()}`);
-    registro.controlla('la freccia solo dove ci sono più articoli', (await f.$$('.mg-apri')).length === 2);
+    registro.controlla('una riga per bolla: 6 per 9 carichi', await righe() === 6 && (await testo(f, '#mg-arr-conto')) === '6 bolle', `${await righe()}`);
+    registro.controlla('la freccia solo dove ci sono più articoli: Alfa, Beta e Delta', (await f.$$('.mg-apri')).length === 3);
     registro.controlla('«fase da confermare» si vede da chiusa', await f.$('tr.mg-arr-riga .mg-da-confermare') !== null);
     const alfa = 'tr.mg-arr-riga.mg-tr-bolla';
     await f.click(`${alfa} td:nth-child(4)`); // «Che cosa»: il fornitore, nella seconda, è un collegamento e porta altrove
@@ -129,7 +129,7 @@ module.exports = {
     registro.controlla('per numero di bolla', await righe() === 1);
     await f.fill('#mg-arr-cerca', 'niente di questo');
     registro.controlla('niente trovato: una frase, col conto a zero',
-      (await testo(f, '.mg-arr-niente')) === 'Nessuna bolla con «niente di questo».' && (await testo(f, '#mg-arr-conto')) === '0 di 6 bolle');
+      (await testo(f, '.mg-arr-niente')) === 'Nessun materiale arrivato con «niente di questo».' && (await testo(f, '#mg-arr-conto')) === '0 di 6 bolle');
     await f.fill('#mg-arr-cerca', '');
     await f.click('.mg-ordina[data-chiave="fornitore"]');
     const nomi = await f.$$eval('tr.mg-arr-riga td:nth-child(2)', x => x.map(c => c.textContent));
