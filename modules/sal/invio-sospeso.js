@@ -94,7 +94,7 @@ export async function esitoSospeso(x, vivo = () => true) {
   const ora = await rileggi(x);
   // Intanto si è premuto di nuovo, o annullato: quell'invio non è più in sospeso.
   const adesso = await mio(x);
-  if (!ora || !adesso || adesso.tentativo !== v.tentativo) return null;
+  if (!ora || !ora.invio || !adesso || adesso.tentativo !== v.tentativo) return null;
   return comePrima(ora, v) ? { conNota: v.conNota === true } : { segno: v, invio: ora.invio };
 }
 

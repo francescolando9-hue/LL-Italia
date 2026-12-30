@@ -18,14 +18,20 @@
 //   7  lo stato non si legge: nessuna frase, resta ricordato; alla lettura dopo lo dice;
 //   8  dopo un giorno si dimentica;
 //   9  la pagina si nasconde e torna senza ricaricarsi: lo dice, e nessuna chiamata;
-//  10  una nota che si sta scrivendo quando passano i 15 secondi non si perde;
+//  10  una nota che si sta scrivendo quando passano i 15 secondi non si perde, anche se la richiesta era arrivata;
 //  11  «Invia di nuovo» scritto, risposta persa a pagina aperta, il giro la lavora: il tocco dopo non ne manda un'altra;
 //  12  come il 9, ma lo stato non si rilegge: il riquadro dice «PDF non inviato», non tace (rosso su 818e13f);
 //  13  il cursore nella nota ancora vuota resta lì quando compare la frase (rosso su 818e13f);
 //  14  passo 4, persa con la nota: si apre l'anteprima col campo vuoto, senza il verde che manda subito (Designer,
 //      30/12/2026; rosso su 97dfdc2, dove il tocco sul verde mandava la mail senza la nota);
 //  15  passo 4, persa con la nota, e il verde premuto prima dei 15 secondi (rosso su 7e4777d): non c'è → l'anteprima
-//      con la frase; è arrivata → «Parte …»; non si legge → lo dice. In nessun caso parte una mail.
+//      con la frase, ma solo passati i 15 secondi; è arrivata → «Parte …»; non si legge → lo dice, e al tocco dopo
+//      dice della nota. In nessun caso parte una mail. Rosso su 7e4777d il primo, su d2b007c il primo e il terzo;
+//  16  scheda, persa con la nota, anteprima aperta e «Invia il PDF» prima dei 15 secondi: lo dice; solo il tocco dopo
+//      manda senza nota (rosso su d2b007c);
+//  17  uscita e rientro nei 5 secondi, poi il verde: l'invio di prima parte con la sua nota, e nessuna frase falsa
+//      (rosso su d2b007c);
+//  18  memoria del dispositivo piena, pagina nascosta, invio perso: dice «PDF non inviato» (rosso su d2b007c).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -279,6 +285,7 @@ module.exports = {
     await apri();
     await f.click('#sal-manda');
     await f.fill('#sal-invio-nota', 'Nota a metà');
+    arriva(9004);
     await f.waitForTimeout(9000);
     registro.controlla('la nota è ancora lì', (await f.$eval('#sal-invio-nota', x => x.value).catch(() => '')) === 'Nota a metà');
 
@@ -363,14 +370,72 @@ module.exports = {
       if (caso === 'arrivata') richieste.push({ ID: 9701, Title: alfa3, Tipo: 'InviaSal', Richiesta: new Date().toISOString(), Stato: 'Nuova' });
       guasto = caso === 'non si legge';
       const righe = invii().length;
+      const premuto = await f.evaluate(k => Object.values(JSON.parse(localStorage.getItem(k)))[0].quando, CHIAVE);
       await f.click('#sal-manda-subito');
-      const detta = caso === 'arrivata' ? String(await attendiStato('aperta')) : await avviso(8000);
+      let detta = caso === 'arrivata' ? String(await attendiStato('aperta')) : await avviso(20000);
+      const secondi = (Date.now() - premuto) / 1000;
+      if (caso === 'non si legge' && /non inviato/.test(detta)) {
+        guasto = false;
+        await f.click('#sal-ant-manda');
+        detta = await f.waitForFunction(x => document.querySelector('#sal-invio-avviso')?.innerText.trim() === x, CON_NOTA, { timeout: 20000 }).then(() => CON_NOTA).catch(() => 'nota persa non detta');
+      }
       const campo = await f.$eval('#sal-invio-nota', x => x.value).catch(() => null);
       await f.waitForTimeout(6000); // oltre i 5 secondi di «Annulla»
-      const atteso = { 'non c\'è': detta === CON_NOTA && campo === '', arrivata: detta === 'true', 'non si legge': /non inviato/.test(detta) }[caso];
-      registro.controlla(`${caso}: lo dice, e non parte niente`, atteso && chiamate === 0 && invii().length === righe, `${detta} campo ${JSON.stringify(campo)} ${conti()}`);
+      const atteso = caso === 'arrivata' ? detta === 'true' : detta === CON_NOTA && campo === '' && (caso !== 'non c\'è' || secondi >= 15);
+      registro.controlla(`${caso}: lo dice, e non parte niente`, atteso && chiamate === 0 && invii().length === righe, `${detta} dopo ${secondi.toFixed(1)} s, campo ${JSON.stringify(campo)} ${conti()}`);
       guasto = false;
     }
+    registro.titolo('16 Scheda: anteprima e «Invia il PDF» prima dei 15 secondi, con la nota persa');
+    await daCapo();
+    await perdi(true);
+    await chiedi({ nota: 'Nota di prova riservata' });
+    await apri();
+    await perdi(false);
+    await premi();
+    const detta16 = await avviso(20000);
+    await f.waitForTimeout(6000);
+    registro.controlla('dice che la nota si è persa, e non parte niente', detta16 === CON_NOTA && chiamate === 0, `${detta16} ${conti()}`);
+    await f.click('#sal-ant-manda', { timeout: 3000 }).catch(() => {});
+    registro.controlla('saputo, il tocco dopo manda', (await attendiStato('aperta')) && chiamate === 1, conti());
+
+    registro.titolo('17 Passo 4: uscita e rientro nei 5 secondi, poi il verde');
+    await daCapo();
+    const passo4 = `${app.indirizzo}/index.html#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_A)}`;
+    await f.goto(passo4);
+    await f.reload();
+    await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
+    await f.click('#sal-manda');
+    await f.fill('#sal-invio-nota', 'Nota che parte');
+    await f.click('#sal-ant-manda');
+    await f.waitForSelector('#sal-invio-annullabile', { timeout: 15000 });
+    await f.evaluate(() => { window.location.hash = '#/sal'; });
+    await f.waitForSelector('#sal-da-fare', { timeout: 15000 });
+    await f.evaluate(h => { window.location.hash = h; }, new URL(passo4).hash);
+    await f.waitForSelector('#sal-manda-subito', { timeout: 15000 });
+    const prima17 = chiamate;
+    await f.click('#sal-manda-subito');
+    const detta17 = await avviso(3000);
+    const partita17 = await attendiStato('aperta', 20000);
+    registro.controlla('parte la nota di prima, una volta, senza dire che si è persa', prima17 === 0 && detta17 === '' && partita17 && chiamate === 1 && invii()[0].Nota === 'Nota che parte', `prima ${prima17}, «${detta17}» ${conti()} «${(invii()[0] || {}).Nota}»`);
+
+    registro.titolo('18 Memoria del dispositivo piena, e la pagina si nasconde');
+    await daCapo();
+    await perdi(true);
+    await f.goto(scheda);
+    await f.reload();
+    await f.waitForSelector('#sal-manda', { timeout: 20000 });
+    await f.evaluate(k => {
+      const vera = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (c, v) { if (c === k) throw new DOMException('piena', 'QuotaExceededError'); return vera.call(this, c, v); };
+    }, CHIAVE);
+    await premi();
+    await f.waitForSelector('#sal-invio-annullabile', { timeout: 15000 });
+    await f.waitForTimeout(400);
+    await visibile('hidden');
+    await f.waitForTimeout(500);
+    await visibile('visible');
+    const detta18 = await avviso(40000);
+    registro.controlla('dice che il PDF non è inviato, e nessuna chiamata', /non inviato/.test(detta18) && chiamate === 0, `${detta18} ${conti()}`);
     await t.contesto.close();
   },
 };

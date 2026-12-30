@@ -232,6 +232,8 @@ export function bloccoInvio(sezione, x, {
   let ascolta = null;
   // L'invio ricordato sul dispositivo, finché il server non risponde o si annulla.
   let sospeso = null;
+  // La persona sa che fine ha fatto la nota di un invio in sospeso: gliel'ha detto la frase, o l'ha scritta in questo riquadro.
+  let notaSaputa = false;
   const parametriInvio = () => ({ id: x.id, ...(notaScritta.trim() ? { nota: notaScritta.trim() } : {}), ...(s.caso === 'inviato' ? { ancora: true } : {}) });
   const smettiDiAscoltare = () => { if (ascolta) { ascolta(); ascolta = null; } };
 
@@ -321,13 +323,13 @@ export function bloccoInvio(sezione, x, {
     if (manda) manda.addEventListener('click', () => { fase = 'anteprima'; avviso = null; disegna(); const n = sezione.querySelector('#sal-invio-nota'); if (n) n.focus(); });
     // «Invia al fornitore» del passo 4: subito il controllo, poi i 5 secondi di «Annulla».
     const subito = sezione.querySelector('#sal-manda-subito');
-    if (subito) subito.addEventListener('click', () => { if (fase !== 'riposo') return; fase = 'anteprima'; avviso = null; controlla({ subito: true }); });
+    if (subito) subito.addEventListener('click', () => { if (fase !== 'riposo') return; fase = 'anteprima'; avviso = null; controlla(); });
     const nota = sezione.querySelector('#sal-invio-nota');
     if (nota) nota.addEventListener('input', () => { notaScritta = nota.value; sezione.querySelector('#sal-ant-testo').textContent = mailDi(x, nota.value).testo; });
     const chiudi = sezione.querySelector('#sal-ant-chiudi');
     if (chiudi) chiudi.addEventListener('click', () => { fase = 'riposo'; avviso = null; disegna(); });
     const vai = sezione.querySelector('#sal-ant-manda');
-    if (vai) vai.addEventListener('click', () => controlla());
+    if (vai) vai.addEventListener('click', controlla);
     const annulla = sezione.querySelector('#sal-invio-annulla');
     if (annulla) annulla.addEventListener('click', ritira);
   };
@@ -339,20 +341,27 @@ export function bloccoInvio(sezione, x, {
       : { frase: TESTI_INVIO.nonInviato, tecnico, tipo: 'errore' };
   };
 
-  // Stato 3: rotellina mentre il server controlla, senza scrivere. `subito`: dal verde del passo 4, senza anteprima.
-  const controlla = async ({ subito = false } = {}) => {
+  // Stato 3: rotellina mentre il server controlla, senza scrivere.
+  const controlla = async () => {
     if (fase !== 'anteprima') return;
     fase = 'controllo';
     disegna();
     let gia = false;
     try {
       gia = await arrivatoIntanto(x);
-      // L'invio di prima aveva una nota e non c'è: non si manda senza, si apre l'anteprima per riscriverla.
-      if (!gia && subito && !notaScritta.trim() && await conNotaSospesa(x)) {
-        fase = 'anteprima';
-        avviso = { frase: TESTI_INVIO.nonPartitoNota, tipo: 'errore' };
-        if (sezione.isConnected) disegna();
-        return;
+      // L'invio di prima aveva una nota, e chi preme non sa ancora che fine ha fatto: non si manda senza. Si aspettano i
+      // 15 secondi, poi si dice che si è persa; se intanto l'invio è partito o è stato annullato si mostra com'è.
+      if (!gia && !notaSaputa && !notaScritta.trim() && await conNotaSospesa(x)) {
+        const r = await esitoSospeso(x, () => sezione.isConnected);
+        if (r && !r.invio) {
+          notaSaputa = true;
+          fase = 'anteprima';
+          avviso = { frase: TESTI_INVIO.nonPartitoNota, tipo: 'errore' };
+          if (sezione.isConnected) disegna();
+          return;
+        }
+        if (r) dimentica(r.segno);
+        gia = true;
       }
       if (!gia) gia = (await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) })).gia === true;
     } catch (err) {
@@ -367,6 +376,7 @@ export function bloccoInvio(sezione, x, {
     if (gia) { fase = 'riposo'; ridisegna(); return; }
     sospeso = await ricorda(x, { ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
     if (!sezione.isConnected) { dimentica(sospeso); return; }
+    notaSaputa = true;
     // Stato 4: «Parte … · Annulla» per 5 secondi; niente è scritto.
     fase = 'annullabile';
     avviso = null;
@@ -438,7 +448,9 @@ export function bloccoInvio(sezione, x, {
   const verifica = async () => {
     const mandata = notaScritta;
     const r = await esitoSospeso(x, () => sezione.isConnected);
-    if (!r || !sezione.isConnected || !['riposo', 'anteprima'].includes(fase) || notaScritta !== mandata) return;
+    // Non era ricordato (memoria piena), o il SAL non c'è più: non si sa, come quando non si legge.
+    if (!r) throw new Error('esito non saputo');
+    if (!sezione.isConnected || !['riposo', 'anteprima'].includes(fase) || notaScritta !== mandata) return;
     if (r.invio) {
       dimentica(r.segno);
       x.invio = r.invio;
@@ -450,8 +462,8 @@ export function bloccoInvio(sezione, x, {
     else {
       // Persa la nota si apre l'anteprima, col campo vuoto: al passo 4 il verde manderebbe la mail senza (Designer,
       // 30/12/2026). Se la pagina non si è ricaricata la nota c'è ancora.
-      const notaPersa = r.conNota && !notaScritta.trim();
-      if (notaPersa) fase = 'anteprima';
+      const notaPersa = r.conNota && !notaSaputa && !notaScritta.trim();
+      if (notaPersa) { notaSaputa = true; fase = 'anteprima'; }
       avviso = { frase: notaPersa ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
     }
     // Chi è già nella nota, ancora vuota, ci resta.
