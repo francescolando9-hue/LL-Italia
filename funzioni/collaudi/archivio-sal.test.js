@@ -208,6 +208,8 @@ test('estratto dello script SQL: colonne, procedure e tipi', async () => {
 
 test('letture: le stesse righe sui due archivi', async () => {
   const { lista, database, finte } = archivi({ decisioniImporto: true });
+  finte.stato.fornitore = true;
+  finte.dati.SalEmessiSalProva[0].PartitaIvaFornitore = 'ZZPROVA005';
   finte.dati.ValidazioniSalProva.push(
     { ID: 900, Title: uuid(), ChiaveRiga: CHIAVE_A, IdPersona: 'validatore-uno', Persona: 'Validatore Uno', Nota: 'n', Quando: '2026-12-10T08:00:00Z', GiratoDa: 'X', GiratoIl: '2026-12-10T08:00:00Z' },
     { ID: 901, Title: 'evento-901', ChiaveRiga: `${CHIAVE_A}|1`, IdPersona: 'validatore-uno', Persona: 'Validatore Uno', Esito: 'Va bene', Pagamento: 'Riferimento', Quando: '2026-12-10T08:01:00Z' },

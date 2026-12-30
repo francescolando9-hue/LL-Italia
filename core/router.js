@@ -166,6 +166,8 @@ export function genitoreDi(hash) {
   if (SENZA_INDIETRO.has(percorso)) return '';
   if (SOPRA[percorso]) return SOPRA[percorso];
   const parti = percorso.replace(/^#\//, '').split('/').filter(Boolean);
+  // La pagina di un fornitore non sta sotto un modulo.
+  if (parti[0] === 'fornitore') return '#/home';
   // `#/<modulo>` è la prima pagina del modulo; `#/<modulo>/…` sta sotto di lei.
   if (parti.length < 2) return '';
   // Le pagine di configurazione di un modulo arrivano da un link: niente Indietro.
@@ -173,7 +175,8 @@ export function genitoreDi(hash) {
   // Il Magazzino di un cantiere (`#/magazzino/<cantiere>/<parte>`) è la sua
   // pagina principale: ha la scelta del cantiere e le parti a segmenti, e un
   // «Indietro» farebbe da doppione a «Home» (Designer, 10/12/2026 00:5x).
-  if (parti[0] === 'magazzino' && parti.length === 3) return '';
+  // Non «Tutti i cantieri»: ci si arriva dalla pagina di un fornitore.
+  if (parti[0] === 'magazzino' && parti.length === 3 && parti[1] !== 'tutti') return '';
   return `#/${parti[0]}`;
 }
 

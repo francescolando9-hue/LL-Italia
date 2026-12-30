@@ -245,6 +245,30 @@ export function creaListeMagazzino({
   // Solo le righe della commessa chiesta: un filtro che la lista ignorasse non
   // deve mostrare righe di altri cantieri.
   const dellaCommessa = (righe, commessa) => righe.filter(r => String(r.Commessa || '').trim() === commessa);
+  const delFornitore = (righe, fornitore) => righe.filter(r => Number(r.FornitoreRifId) === fornitore);
+
+  // Gli ordini non evasi che passano `filtro` (e `tieni`, che ricontrolla), con le loro righe.
+  async function ordiniCon(filtro, tieni) {
+    const conto = nuovoConto();
+    const o = await tutte('ordini', { filtro: `(${filtro}) and (Stato ne ${odata(STATO_EVASO)})`, ordine: 'ID desc', massimo: MASSIMI.ordini }, conto);
+    const ordini = tieni(o.righe).filter(r => String(r.Stato || '') !== STATO_EVASO);
+    const ids = ordini.map(r => Number(r.ID)).filter(Number.isSafeInteger);
+    const righe = [];
+    let troncato = o.troncato;
+    let i = 0;
+    for (; i < ids.length && righe.length < MASSIMI.righe; i += ORDINI_PER_FILTRO) {
+      const gruppo = ids.slice(i, i + ORDINI_PER_FILTRO);
+      const r = await tutte('righe', {
+        filtro: gruppo.map(id => `(OrdineId eq ${id})`).join(' or '), ordine: 'ID asc', massimo: MASSIMI.righe - righe.length,
+      }, conto);
+      righe.push(...r.righe.filter(x => gruppo.includes(Number(x.OrdineId))));
+      troncato = troncato || r.troncato;
+    }
+    // Gruppi di ordini rimasti da leggere: i loro ordini sembrerebbero senza
+    // righe. Si dice.
+    if (i < ids.length) troncato = true;
+    return { ordini, righe, troncato };
+  }
 
   return {
     controllaCampi,
@@ -254,29 +278,9 @@ export function creaListeMagazzino({
       return { righe: dellaCommessa(r.righe, commessa), troncato: r.troncato };
     },
     // Gli ordini non evasi di una commessa, con le loro righe.
-    async ordiniAperti(commessa) {
-      const conto = nuovoConto();
-      const o = await tutte('ordini', {
-        filtro: `(Commessa eq ${odata(commessa)}) and (Stato ne ${odata(STATO_EVASO)})`, ordine: 'ID desc', massimo: MASSIMI.ordini,
-      }, conto);
-      const ordini = dellaCommessa(o.righe, commessa).filter(r => String(r.Stato || '') !== STATO_EVASO);
-      const ids = ordini.map(r => Number(r.ID)).filter(Number.isSafeInteger);
-      const righe = [];
-      let troncato = o.troncato;
-      let i = 0;
-      for (; i < ids.length && righe.length < MASSIMI.righe; i += ORDINI_PER_FILTRO) {
-        const gruppo = ids.slice(i, i + ORDINI_PER_FILTRO);
-        const r = await tutte('righe', {
-          filtro: gruppo.map(id => `(OrdineId eq ${id})`).join(' or '), ordine: 'ID asc', massimo: MASSIMI.righe - righe.length,
-        }, conto);
-        righe.push(...r.righe.filter(x => gruppo.includes(Number(x.OrdineId))));
-        troncato = troncato || r.troncato;
-      }
-      // Gruppi di ordini rimasti da leggere: i loro ordini sembrerebbero senza
-      // righe. Si dice.
-      if (i < ids.length) troncato = true;
-      return { ordini, righe, troncato };
-    },
+    ordiniAperti: commessa => ordiniCon(`Commessa eq ${odata(commessa)}`, righe => dellaCommessa(righe, commessa)),
+    // Gli stessi di un fornitore, in tutte le commesse: per numero (indice FornitoreRif).
+    ordiniDelFornitore: fornitore => ordiniCon(`FornitoreRifId eq ${fornitore}`, righe => delFornitore(righe, fornitore)),
     // Dove sta la foto di una bolla (dalla 0.66.7): la riga di `BolleInArrivo`
     // con quell'id E quella commessa, con FileRef e dimensione, o null.
     // `BolleInArrivo` è una raccolta di documenti: ogni riga è il file della foto.
@@ -300,6 +304,10 @@ export function creaListeMagazzino({
     async carichi(commessa) {
       const r = await tutte('carichi', { filtro: `Commessa eq ${odata(commessa)}`, ordine: 'DataConsegna desc', massimo: MASSIMI.carichi }, nuovoConto());
       return { righe: dellaCommessa(r.righe, commessa), troncato: r.troncato };
+    },
+    async carichiDelFornitore(fornitore) {
+      const r = await tutte('carichi', { filtro: `FornitoreRifId eq ${fornitore}`, ordine: 'DataConsegna desc', massimo: MASSIMI.carichi }, nuovoConto());
+      return { righe: delFornitore(r.righe, fornitore), troncato: r.troncato };
     },
     // Per la scelta del cantiere: le commesse degli ordini aperti e delle
     // bolle arrivate da `dal`. Solo la colonna Commessa.

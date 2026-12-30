@@ -29,6 +29,7 @@ import moduloSal from '../modules/sal/index.js';
 import moduloDecisioni from '../modules/decisioni/index.js';
 import moduloGiroFatture from '../modules/giro-fatture/index.js';
 import moduloDaPagare from '../modules/giro-fatture/da-pagare.js';
+import { vistaFornitore } from '../modules/pagine/fornitore.js';
 
 // Registro dei moduli: aggiungerne uno = importarlo e aggiungerlo qui.
 // Lo Stato fatture (dalla 0.50.0) ha la tessera solo sui telefoni abilitati
@@ -73,6 +74,8 @@ registraRotta('#/gestione', el => vistaGestione(el));
 // moduli servono per salvare l'indirizzo delle funzioni che il link porta.
 registraRotta('#/invito', (el, _sotto, parametri) => vistaInvito(el, moduli, parametri));
 registraRotta('#/collega', vistaCollega);
+// Dalla 0.83.0: la pagina di un fornitore. Riunisce più moduli e non è un modulo: niente tessera.
+registraRotta('#/fornitore', vistaFornitore);
 impostaGuardia(guardiaRegistrazione);
 // Dalla 0.62.0 (prova a occhi nuovi, rilievo 66): su un dispositivo registrato
 // le pagine di un modulo che la persona non ha non si aprono nemmeno scrivendo

@@ -30,7 +30,9 @@ import {
 } from './validazione.js';
 import {
   chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, comandoScheda, clicSemplice,
+  cercaFatture, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, collegamento,
 } from './servizio.js';
+import { paginaFornitore } from '../../core/pagina-fornitore.js';
 
 const ROTTA = '#/stato-fatture';
 const RICONTROLLO_MS = 5 * 60 * 1000;
@@ -45,7 +47,8 @@ const RICONTROLLO_MS = 5 * 60 * 1000;
 // con l'indietro da un'altra pagina, i risultati si rifanno. Solo i filtri,
 // mai le risposte; i parametri restano dentro l'hash e non vanno al server.
 let ultimaRicerca = null;
-const CAMPI_RICERCA = ['cantiere', 'stato', 'fornitore'];
+// Dalla 0.83.0 anche `idFornitore`, il numero in anagrafica: ci arriva la pagina «Fornitore».
+const CAMPI_RICERCA = ['cantiere', 'stato', 'fornitore', 'idFornitore'];
 const ricorda = filtri => {
   ultimaRicerca = filtri ? { ...filtri } : null;
   if (!filtri || !/^#\/stato-fatture(\?|$)/.test(location.hash)) return;
@@ -123,6 +126,10 @@ const STATI_FATTURA = {
   'Scaduta, autorizzata': { classe: 'sf-stato-scaduta-autorizzata', segno: 'triangoloMezzo' },
   'Chiedere a Contabilità': { classe: 'sf-stato-chiedere', segno: '' },
 };
+// Il nome del fornitore porta alla sua pagina, a chi ce l'ha e se il fornitore è in anagrafica.
+export const nomeFornitore = r => collegamento(r.fornitore, paginaFornitore(r.idFornitore), 'sf-nesso');
+// Lo stato arrivato con l'indirizzo («Ancora da pagare») si vede nel menù finché è scelto.
+export const conStatoScelto = (stati, filtri) => (filtri && filtri.stato && !stati.includes(filtri.stato) ? [filtri.stato, ...stati] : stati);
 const classeStato = stato => (STATI_FATTURA[stato] || {}).classe || 'sf-stato-altro';
 // Il segno è un disegno nel colore dello stato (`currentColor`, dato dal foglio
 // di stile), mai un'emoji né un carattere: al telefono ⚠ diventerebbe un'emoji.
@@ -134,7 +141,7 @@ const DISEGNI = {
   // ◭: lo stesso triangolo di ⚠, la metà sinistra piena, senza punto esclamativo.
   triangoloMezzo: '<path d="M7 1.2V12.5H.8z" fill="currentColor"/><path d="M7 1.2l6.2 11.3H.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
 };
-const segnoStato = stato => {
+export const segnoStato = stato => {
   const nome = (STATI_FATTURA[stato] || {}).segno;
   return nome ? `<svg class="sf-segno" data-segno="${nome}" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false">${DISEGNI[nome]}</svg>` : '';
 };
@@ -290,7 +297,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da verificare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
-      testa, amministra, ricorda, apriScheda: apriDallaRicerca,
+      testa, amministra, ricorda, apriScheda: apriDallaRicerca, cercaFatture, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, nomeFornitore,
     }, { filtri: iniziali });
     return;
   }
@@ -299,6 +306,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   let filtri = iniziali;
   let mostrate = 0;
   let viste = [];
+  let nomeCercato = filtri && filtri.idFornitore ? FORNITORE_SCELTO : ''; // il nome del fornitore cercato per numero, dalla risposta
 
   const etichettaCantiere = codice => {
     const c = CANTIERI.find(x => x.codice === codice);
@@ -317,13 +325,12 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
           </div>
           <div class="campo">
             <label for="sf-stato">Stato</label>
-            <select id="sf-stato"><option value="">Tutti gli stati</option>${stati.map(s => `<option value="${scappaHtml(s)}">${scappaHtml(s)}</option>`).join('')}</select>
+            <select id="sf-stato"><option value="">Tutti gli stati</option>${conStatoScelto(stati, filtri).map(s => `<option value="${scappaHtml(s)}">${scappaHtml(s)}</option>`).join('')}</select>
           </div>
           <div class="campo">
             <label for="sf-fornitore">Fornitore</label>
             <input id="sf-fornitore" type="search" autocomplete="off" placeholder="Almeno 3 lettere del nome">
           </div>
-          <p class="tenue">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
           <button class="btn btn-primario" id="sf-cerca" type="submit">Cerca</button>
         </form>
         <div id="sf-esito"></div>
@@ -331,7 +338,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     if (filtri) {
       el.querySelector('#sf-cantiere').value = filtri.cantiere || '';
       el.querySelector('#sf-stato').value = filtri.stato || '';
-      el.querySelector('#sf-fornitore').value = filtri.fornitore || '';
+      el.querySelector('#sf-fornitore').value = filtri.fornitore || nomeCercato;
     }
     el.querySelector('#sf-modulo').addEventListener('submit', evento => {
       evento.preventDefault();
@@ -343,11 +350,12 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
         avviso(esito, FRASI.fornitore_corto, 'attenzione');
         return;
       }
-      if (!cantiere && !stato && !fornitore) {
+      const nuovi = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...filtroFornitore(fornitore, filtri, nomeCercato) };
+      if (Object.keys(nuovi).length === 0) {
         avviso(esito, FRASI.filtro_mancante, 'attenzione');
         return;
       }
-      filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+      filtri = nuovi;
       ricorda(filtri);
       carica('');
     });
@@ -365,7 +373,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   // --- Lo stato «risultati»
   const disegnaRighe = righe => righe.map(r => `
     <article class="sf-riga${amministra && r.chiave ? ' sf-riga-tocca' : ''}"${amministra && r.chiave ? ` data-chiave="${scappaHtml(r.chiave)}"` : ''}>
-      <div class="sf-riga-testa"><strong class="sf-fornitore">${scappaHtml(r.fornitore)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
+      <div class="sf-riga-testa"><strong class="sf-fornitore">${nomeFornitore(r)}</strong><span class="sf-totale">${euro(r.totale)}</span></div>
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
@@ -376,7 +384,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
     const voci = [
       { campo: 'cantiere', testo: filtri.cantiere ? etichettaCantiere(filtri.cantiere) : 'Tutti i cantieri' },
       { campo: 'stato', testo: filtri.stato || 'Tutti gli stati' },
-      ...(filtri.fornitore ? [{ campo: 'fornitore', testo: `Fornitore: ${filtri.fornitore}` }] : []),
+      ...(filtri.fornitore || filtri.idFornitore ? [{ campo: 'fornitore', testo: `Fornitore: ${filtri.fornitore || nomeCercato}` }] : []),
     ];
     return voci.map(v => `
       <button class="sf-etichetta" type="button" data-campo="${v.campo}">
@@ -393,6 +401,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
           <p id="sf-conta" class="sf-conta"></p>
           <p id="sf-prime" class="sf-prime tenue nascosto"></p>
           <p id="sf-solo-ufficio" class="sf-solo-ufficio nascosto"></p>
+          ${soloPrincipale(filtri, r) ? `<p class="tenue" id="sf-principale">${scappaHtml(FRASE_PRINCIPALE)}</p>` : ''}
         </section>
         <div id="sf-elenco"></div>
         <div id="sf-esito"></div>
@@ -420,8 +429,9 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       // Dalla 0.61.0 il telefono non mostra le fatture tutte UFF (Francesco,
       // 08/12/2026: «UFF … non ha senso che mostri le sue fatture. Nella
       // versione desktop invece si»): le toglie il server (`senzaUff`).
-      const r = await chiama('cerca', { ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
+      const r = await cercaFatture({ ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
+      nomeCercato = filtri.idFornitore ? r.fornitore.nome || FORNITORE_SCELTO : '';
       if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;
       viste = continua ? [...viste, ...r.righe] : [...r.righe];

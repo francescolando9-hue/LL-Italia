@@ -21,6 +21,10 @@
 //   arrivato    { commessa }   le righe di `Carichi`: cosa è arrivato. NON è la
 //                              giacenza: le uscite (`Scarichi`) non ci sono
 //                              (ritorno del Magazzino del 08/12/2026 20:34)
+//   ordini, arrivato { fornitore }  (dalla 0.83.0) gli stessi di un fornitore in tutte
+//                              le commesse: `fornitore` è il suo numero in anagrafica
+//                              (src/anagrafica-fornitori.js), ogni riga dice la commessa e
+//                              la risposta chi è il fornitore
 //   materiali   { commessa }   le quantità arrivate, sommate per materiale su TUTTE le
 //                              righe della commessa (`vistaMateriali`). Solo coi carichi
 //                              sul database: la lista non dà la natura
@@ -40,6 +44,7 @@
 import { tokenValido, MASSIMO_INTERA } from './regole.js';
 import { causaErroreMagazzino } from './liste-magazzino.js';
 import { tipoDaiByte } from './miniature.js';
+import { numeroFornitore } from './anagrafica-fornitori.js';
 
 export const AZIONI_MAGAZZINO = ['riepilogo', 'bolle', 'ordini', 'arrivato', 'materiali', 'foto'];
 export const MODULO = 'magazzino';
@@ -267,7 +272,7 @@ export function vistaRiepilogo({ ordini, bolle }) {
 // `identita`: src/identita.js. `liste`: src/liste-magazzino.js, o le liste
 // finte dei collaudi.
 export function creaMagazzino({
-  identita, liste, token, ora = () => Date.now(),
+  identita, liste, anagrafica = null, token, ora = () => Date.now(),
 }) {
   async function chi(d, log) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return { rifiuto: risposta(400, { esito: 'payload_incompleto', campo: 'corpo' }) };
@@ -326,6 +331,32 @@ export function creaMagazzino({
     return { stato: 200, corpo: null, binario: byte, tipo: tipoDaiByte(byte) || 'application/octet-stream' };
   }
 
+  // Ordini aperti o arrivi di un fornitore, in tutte le commesse. L'anagrafica dà il nome e dice se
+  // il numero esiste; se non si legge, le righe (che si trovano per numero) escono lo stesso.
+  async function delFornitore(azione, valore, { log, accesso, persona }) {
+    const id = numeroFornitore(valore);
+    if (!id) return risposta(400, { esito: 'payload_incompleto', campo: 'fornitore' });
+    accesso(`${persona} ${azione} fornitore ${id}`);
+    let fornitore = { id };
+    try {
+      if (anagrafica) fornitore = await anagrafica.perNumero(id);
+    } catch (e) {
+      log.registra('anagrafica', e);
+    }
+    if (!fornitore) return risposta(404, { esito: 'fornitore_sconosciuto' });
+    const letto = new Date(ora()).toISOString();
+    try {
+      const r = azione === 'ordini' ? await liste.ordiniDelFornitore(id) : await liste.carichiDelFornitore(id);
+      const commesse = new Map((azione === 'ordini' ? r.ordini : r.righe).map(x => [Number(x.ID), testo(x.Commessa, 12)]));
+      const conCommessa = x => ({ ...x, commessa: commesse.get(x.id) || '' });
+      const righe = azione === 'ordini'
+        ? { ordini: vistaOrdini(r.ordini, r.righe).map(conCommessa) } : { carichi: r.righe.map(vistaCarico).map(conCommessa) };
+      return risposta(200, { esito: 'ok', fornitore, ...righe, troncato: r.troncato, letto });
+    } catch (e) {
+      return errore(e, log, azione);
+    }
+  }
+
   async function gestisci(dati, { registra = () => {}, accesso = () => {} } = {}) {
     const log = { registra };
     const c = await chi(dati, log);
@@ -340,6 +371,10 @@ export function creaMagazzino({
       } catch (e) {
         return errore(e, log, 'riepilogo');
       }
+    }
+    if (p.fornitore !== undefined && ['ordini', 'arrivato'].includes(dati.azione)) {
+      if (p.commessa) return risposta(400, { esito: 'payload_incompleto', campo: 'fornitore' });
+      return delFornitore(dati.azione, p.fornitore, { log, accesso, persona });
     }
     const commessa = String(p.commessa || '');
     if (!COMMESSA.test(commessa)) return risposta(400, { esito: 'payload_incompleto', campo: 'commessa' });

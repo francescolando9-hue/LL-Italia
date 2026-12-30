@@ -26,7 +26,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { casoErroreDatabaseDecisioni } from './liste-decisioni.js';
 import {
-  CAMPI, CAMPI_DECISIONE, CAMPI_INVIO, CHIAVI_PER_FILTRO, COLONNA_PAGAMENTO, MASSIMI, TIPO_INVIO,
+  CAMPI, CAMPI_DECISIONE, CAMPI_INVIO, CAMPO_FORNITORE, CHIAVI_PER_FILTRO, COLONNA_PAGAMENTO, MASSIMI, TIPO_INVIO,
 } from './liste-sal.js';
 
 export const IMPOSTAZIONE_ARCHIVIO = 'SAL_ARCHIVIO';
@@ -98,7 +98,7 @@ export function creaDatabaseSal({
   const campiDi = quale => [
     ...CAMPI[quale],
     ...(quale === 'validazioni' && decisioni ? [COLONNA_PAGAMENTO] : []),
-    ...(quale === 'emessi' ? CAMPI_INVIO : []),
+    ...(quale === 'emessi' ? [...CAMPI_INVIO, CAMPO_FORNITORE] : []),
   ];
 
   // Un errore nuovo per chi chiama (uno stesso guasto può arrivare a più letture insieme), col

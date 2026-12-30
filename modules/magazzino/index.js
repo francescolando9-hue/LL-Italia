@@ -20,6 +20,7 @@
 //                                     articoli, e un campo di ricerca.
 //                                     Con `?per=materiale` le quantità sommate
 //                                     (materiali.js, materiali-vista.js)
+//   #/magazzino/tutti/<ordini|arrivato>?fornitore=<n>  un fornitore in tutti i cantieri (tutti.js)
 //
 // Serve un dispositivo registrato: la funzione vuole la firma. Le risposte
 // vivono solo nella vista (niente copie); senza rete, «Serve la connessione».
@@ -34,13 +35,14 @@ import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
-  eMateriale, senzaFoto, fotoDelleBolle, numeroDi, bollaHref, ordineHref, fornitoreHtml,
+  eMateriale, senzaFoto, fotoDelleBolle, perBolle, numeroDi, bollaHref, ordineHref, fornitoreHtml,
   giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana, quantoHtml, diQuanti, celleOrdine,
 } from './fornitori.js';
 import { SCRITTA_ARRIVATO, VUOTO, SOLO_PRESTAZIONI_ARRIVATE, nonDisponibili } from './materiali.js';
 import { disegnaMateriali, avvisoNonDisponibili } from './materiali-vista.js';
+import { TUTTI, vistaTutti } from './tutti.js';
 
-export { giornoDiRoma, piana, SCRITTA_ARRIVATO };
+export { giornoDiRoma, piana, perBolle, SCRITTA_ARRIVATO };
 
 const ROTTA = '#/magazzino';
 // «Per fornitore» per prima: è quella con cui si apre il cantiere (consegna
@@ -212,6 +214,10 @@ function vista(el, sotto, parametri) {
     naviga(ROTTA, true);
     return;
   }
+  if (cod === TUTTI) {
+    vistaTutti(el, quale, parametri, { opzioni: opzioniCantieri(''), avviso: avvisoErrore, ancora });
+    return;
+  }
   if (!viste.includes(quale)) {
     naviga(`${ROTTA}/${encodeURIComponent(cod)}/${VISTE[0].id}`, true);
     return;
@@ -302,7 +308,7 @@ function vista(el, sotto, parametri) {
 }
 
 function opzioniCantieri(scelto) {
-  const elenco = CANTIERI.some(c => c.codice === scelto) ? CANTIERI : [...CANTIERI, { codice: scelto, etichetta: scelto }];
+  const elenco = !scelto || CANTIERI.some(c => c.codice === scelto) ? CANTIERI : [...CANTIERI, { codice: scelto, etichetta: scelto }];
   return elenco.map(c => `<option value="${e(c.codice)}"${c.codice === scelto ? ' selected' : ''}>${e(c.etichetta)}</option>`).join('');
 }
 
@@ -1329,35 +1335,6 @@ export const FRASI_ARRIVATO = {
   nessunMateriale: cercato => `Nessun materiale arrivato con «${cercato}».`,
   conto: (viste, tutte, cercando) => `${cercando ? `${viste} di ` : ''}${tutte} ${tutte === 1 ? 'bolla' : 'bolle'}`,
 };
-// Le righe arrivate raccolte per bolla, nell'ordine in cui arrivano. Le foto diverse di una
-// stessa bolla hanno chiavi diverse ma stesso fornitore, numero e giorno (lo stesso criterio di
-// `fotoDelleBolle`): stanno in una riga sola. Se manca uno dei tre, vale la chiave della foto.
-export function perBolle(carichi) {
-  const gruppi = new Map();
-  for (const c of carichi) {
-    const terna = JSON.stringify([piana(c.fornitore).trim(), piana(c.bolla).trim(), String(c.arrivato || '').slice(0, 10)]);
-    const intera = c.fornitore && c.bolla && c.arrivato && !senzaFoto(c);
-    const chiave = intera || !c.idClient ? `t:${terna}` : `id:${c.idClient}`;
-    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
-    gruppi.get(chiave).push(c);
-  }
-  return [...gruppi.values()].map(righe => {
-    const fasi = [...new Set(righe.map(c => c.faseTesto).filter(Boolean))];
-    return {
-      id: righe[0].id,
-      righe,
-      // La riga da cui si leggono numero e foto: la prima con la chiave di una foto.
-      dellaFoto: righe.find(c => c.idClient && !senzaFoto(c)) || righe.find(c => c.bolla) || righe[0],
-      arrivato: righe[0].arrivato,
-      fornitore: righe[0].fornitore,
-      idFornitore: righe.find(c => c.idFornitore)?.idFornitore || 0,
-      numero: righe.find(c => c.bolla)?.bolla || '',
-      fasi: fasi.length,
-      faseTesto: fasi.length > 1 ? `${fasi.length} fasi` : (fasi[0] || ''),
-      daConfermare: righe.some(c => c.daConfermare),
-    };
-  });
-}
 // Restituisce la funzione che mette i collegamenti ai numeri, o null se non servono.
 function disegnaArrivato(corpo, dati, pc, commessa, ritorno, linguette) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;

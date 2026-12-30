@@ -429,7 +429,9 @@ export function vistaSospesa(el, ancora, parametri) {
 const SENZA = 'senza';
 export function vistaEmessi(el, ancora, parametri) {
   const pc = daPc();
-  const filtro = { fornitore: parametri.get('fornitore') || '', cantiere: parametri.get('cantiere') || '' };
+  // `idFornitore` (dalla 0.83.0, pagina «Fornitore»): il numero in anagrafica. Nel menù è una voce in più, `#<numero>`.
+  const chiesto = Number(parametri.get('idFornitore')) || 0;
+  const filtro = { fornitore: chiesto ? `#${chiesto}` : parametri.get('fornitore') || '', cantiere: parametri.get('cantiere') || '' };
   // Da PC l'aspetto di riferimento (Francesco, 28/12/2026; specifica del Designer): tutti i suoi stili stanno sotto
   // questa classe, che il router toglie da sé al cambio di pagina.
   if (pc) el.classList.add('sal-emessi-pc');
@@ -453,15 +455,17 @@ export function vistaEmessi(el, ancora, parametri) {
     const valoreDi = c => c || SENZA;
     const fornitori = [...new Set(tutti.map(fornitore))].sort((a, b) => a.localeCompare(b, 'it'));
     const commesse = [...new Set(tutti.map(x => x.commessa))].sort(ordineCantiere);
+    const suo = chiesto ? tutti.find(x => x.idFornitore === chiesto) : null;
+    const delFornitore = x => (filtro.fornitore.startsWith('#') ? x.idFornitore === chiesto : fornitore(x) === filtro.fornitore);
     const disegna = () => {
-      const sal = tutti.filter(x => (!filtro.fornitore || fornitore(x) === filtro.fornitore) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
+      const sal = tutti.filter(x => (!filtro.fornitore || delFornitore(x)) && (!filtro.cantiere || valoreDi(x.commessa) === filtro.cantiere));
       const vuoto = tutti.length === 0 ? TESTI.emessiVuoti : TESTI.emessiVuotiFiltri;
       // Con l'elenco troncato le somme sarebbero parziali: non si mostrano.
       corpo.innerHTML = `
         ${pc && sal.length && !dati.troncato ? totaliEmessi(sal) : ''}
         <div class="sal-testa">
           <label class="sal-filtro"><span class="sal-k">Fornitore</span><select id="sal-filtro-fornitore" aria-label="Fornitore">
-            <option value="">Tutti</option>${fornitori.map(f => `<option value="${e(f)}"${f === filtro.fornitore ? ' selected' : ''}>${e(f)}</option>`).join('')}</select></label>
+            <option value="">Tutti</option>${chiesto ? `<option value="#${chiesto}"${filtro.fornitore.startsWith('#') ? ' selected' : ''}>${e(suo ? `${fornitore(suo)} (per partita IVA)` : 'Fornitore scelto')}</option>` : ''}${fornitori.map(f => `<option value="${e(f)}"${f === filtro.fornitore ? ' selected' : ''}>${e(f)}</option>`).join('')}</select></label>
           <label class="sal-filtro"><span class="sal-k">Cantiere</span><select id="sal-filtro-cantiere" aria-label="Cantiere">
             <option value="">Tutti</option>${commesse.map(c => `<option value="${e(valoreDi(c))}"${valoreDi(c) === filtro.cantiere ? ' selected' : ''}>${e(cantiere(c))}</option>`).join('')}</select></label>
         </div>
@@ -470,7 +474,8 @@ export function vistaEmessi(el, ancora, parametri) {
         ${sal.length && dati.troncato ? '<div class="sal-piede sal-piede-libero">Sono i più recenti: gli altri non si mostrano.</div>' : ''}`;
       const cambia = () => {
         const q = new URLSearchParams();
-        if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
+        if (filtro.fornitore.startsWith('#')) q.set('idFornitore', chiesto);
+        else if (filtro.fornitore) q.set('fornitore', filtro.fornitore);
         if (filtro.cantiere) q.set('cantiere', filtro.cantiere);
         sostituisci(`${ROTTA}/emessi${q.toString() ? `?${q}` : ''}`);
         disegna();

@@ -323,13 +323,14 @@ module.exports = {
           chip: [...document.querySelectorAll('.sf-pc-chip')].map(c => ({ testo: c.querySelector('select').selectedOptions[0].textContent.trim(), segno: c.querySelector('.sf-pc-giu').textContent.trim(), h: Math.round(c.querySelector('select').getBoundingClientRect().height) })),
           fornitore: document.querySelector('#sf-fornitore').getAttribute('placeholder'),
           cerca: document.querySelector('#sf-cerca').classList.contains('btn-primario') && Math.round(document.querySelector('#sf-cerca').getBoundingClientRect().height),
-          nota: document.querySelector('.sf-pc-nota').textContent.trim(),
+          nota: Boolean(document.querySelector('#sf-principale:not(.nascosto)')),
           tabella: Boolean(document.querySelector('#sf-risultati:not(.nascosto)')),
         }));
         registro.dice('fascia', fascia);
         registro.controlla('«Cantiere: tutti ▾» e «Stato: tutti ▾», alti 56', fascia.chip.length === 2 && fascia.chip[0].testo === 'Cantiere: tutti' && fascia.chip[1].testo === 'Stato: tutti' && fascia.chip.every(c => c.segno === '▾' && c.h >= 56), JSON.stringify(fascia.chip));
         registro.controlla('il campo «Fornitore» e «Cerca» pieno blu alto 56', /^Fornitore/.test(fascia.fornitore) && fascia.cerca >= 56);
-        registro.controlla('sotto la fascia «Una fattura su più cantieri si trova sotto il cantiere principale.»; nessun risultato prima di cercare', fascia.nota === 'Una fattura su più cantieri si trova sotto il cantiere principale.' && !fascia.tabella);
+        // Dalla 0.83.0 la frase sul cantiere principale sta sopra i risultati, solo quando la ricerca ha guardato lì (collaudo 175).
+        registro.controlla('nessun risultato prima di cercare, e niente frase sul cantiere principale', !fascia.nota && !fascia.tabella);
         // 0.58.1: il menù «Stato» ha sei scelte, in quest'ordine (Francesco,
         // 08/12/2026, «Quattro più note credito»). La funzione finta manda
         // ancora 8 valori, come un server non aggiornato: l'app mostra le sue

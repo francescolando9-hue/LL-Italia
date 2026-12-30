@@ -44,9 +44,9 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
     stato.richieste.push({ testo, parametri });
     if (guasto) throw guasto;
     if (!/^\s*(WITH|SELECT)\b/i.test(testo) || /\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(testo)) throw errore(229, 'The permission was denied on the object \'Carichi\'.');
-    const m = /WITH ultimi AS \(\s*SELECT (?:TOP \((\d+)\)\s+)?([\s\S]+?)\s+FROM magazzino\.Carichi AS c\s+(LEFT |INNER )?JOIN gruppo\.Fornitori AS f ON f\.PartitaIva = c\.Fornitore\s+WHERE c\.Commessa = @commessa(?:\s+ORDER BY ([^)]+?))?\s*\)/.exec(testo);
+    const m = /WITH ultimi AS \(\s*SELECT (?:TOP \((\d+)\)\s+)?([\s\S]+?)\s+FROM magazzino\.Carichi AS c\s+(LEFT |INNER )?JOIN gruppo\.Fornitori AS f ON f\.PartitaIva = c\.Fornitore\s+WHERE (c\.Commessa = @commessa|f\.IdLista = @fornitore)(?:\s+ORDER BY ([^)]+?))?\s*\)/.exec(testo);
     if (!m) throw new Error(`SELECT non prevista dal database finto: ${testo}`);
-    const [, top, elenco, tipoJoin, ordine] = m;
+    const [, top, elenco, tipoJoin, dove, ordine] = m;
 
     // Le colonne: «c.Nome [AS Altro]» o «CONVERT(char(10), c.Nome, 23) AS Altro».
     const scelte = elenco.split(/,(?![^(]*\))/).map(x => {
@@ -70,8 +70,8 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
     // La collation del database non distingue le maiuscole.
     const uguale = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
     const trovate = righe
-      .filter(r => uguale(r.Commessa, parametri.commessa))
       .map(r => ({ c: r, f: perChiave.get(r.Fornitore) || null }))
+      .filter(x => (dove.startsWith('c.') ? uguale(x.c.Commessa, parametri.commessa) : Boolean(x.f) && x.f.IdLista === parametri.fornitore.valore))
       .filter(x => x.f || (tipoJoin || '').trim() === 'LEFT')
       .sort((x, y) => {
         for (const k of chiavi) {

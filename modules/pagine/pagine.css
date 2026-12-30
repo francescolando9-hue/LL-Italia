@@ -1,0 +1,55 @@
+/* Pagine che riuniscono più moduli (dalla 0.83.0): tavole del Designer del 30/12/2026.
+   Solo gettoni app-…, nessun colore nuovo. */
+.pu-nb { white-space: nowrap; }
+.pu-testa { margin: 0 4px 16px; }
+.pu-testa .titolo-pagina { margin: 0; min-height: 0; overflow-wrap: anywhere; }
+.pu-piva { margin: 4px 0 0; font-size: 17px; color: var(--app-testo-2); }
+.pu-gemella { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-height: 56px; font-size: 15px; color: var(--app-testo-2); }
+.pu-gemella a { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
+.pu-gemella a:hover, .pu-capo:hover .pu-nome { text-decoration: underline; }
+.pu-griglia { display: grid; gap: 16px; align-items: start; }
+.pu-riquadro { min-width: 0; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px; overflow: hidden; }
+.pu-riquadro h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.pu-capo { display: flex; align-items: center; min-height: 56px; padding: 8px 16px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
+.pu-capo small { font-size: 19px; font-weight: 400; color: var(--app-testo-2); white-space: pre; }
+.pu-capo-testo { color: var(--app-testo); }
+.pu-porta { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
+.pu-porta:hover { text-decoration: underline; }
+.pu-riga { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 12px; align-items: center; min-height: 72px; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); color: var(--app-testo); text-decoration: none; }
+.pu-riquadro > .pu-riga:first-child { border-top: 0; }
+.pu-riga:hover { background: var(--app-tenue); }
+.pu-ferma:hover { background: none; }
+/* Il segno del fuoco sta dentro: il riquadro taglia ciò che esce. */
+:is(.pu-capo, .pu-riga):focus-visible { outline-offset: -3px; }
+.pu-uno { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.pu-uno b { font-size: 17px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pu-cosa, .pu-meta { display: block; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.pu-cosa { margin-top: 2px; }
+.pu-meta { color: var(--app-testo-2); }
+.pu-meta .pu-nb { display: inline-block; max-width: 100%; white-space: normal; }
+.pu-va { font-size: 24px; line-height: 1; color: var(--app-testo-2); text-align: center; }
+.pu-altri { margin: 0; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
+.pu-vuoto { margin: 0; padding: 16px; border-top: 1px solid var(--app-divisorio); font-size: 17px; color: var(--app-testo-2); }
+.pu-riquadro > .pu-vuoto:first-child { border-top: 0; }
+.pu-errore { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); background: var(--app-attesa-fondo); color: var(--app-attesa-testo); font-size: 17px; font-weight: 600; }
+.pu-errore .btn { flex: none; width: auto; margin: 0; min-height: 56px; }
+.pu-pillola { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; box-sizing: border-box; border: 2px solid var(--c); border-radius: 14px; font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; color: var(--app-testo); background: var(--app-scheda); }
+.pu-pillola svg { color: var(--c); flex: none; }
+.pu-attesa { --c: var(--app-attesa); }
+.pu-rosso { --c: var(--app-errore); }
+.pu-grigio { --c: var(--app-neutro); }
+.pu-piede { margin: 16px 4px 0; font-size: 15px; text-align: center; color: var(--app-testo-2); }
+/* «Tutti i cantieri» nel Magazzino: di chi sono le righe, sopra l'elenco. */
+.pu-di-chi { margin: 0 4px 12px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+
+@media (min-width: 1024px) {
+  .vista.pu-pagina { max-width: none; margin: 0; padding: 24px 32px 32px; }
+  /* «Indietro» lo mette la shell: si allinea alla colonna. */
+  .pu-pagina > * { max-width: 1432px; margin-left: auto; margin-right: auto; }
+  .pu-pagina.pu-sola > * { max-width: 704px; }
+  .pu-testa { margin-bottom: 16px; }
+  .pu-gemella, .pu-gemella a, .pu-porta { min-height: 32px; }
+  .pu-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .pu-sola .pu-griglia { grid-template-columns: minmax(0, 1fr); }
+  .pu-capo, .pu-riga, .pu-altri, .pu-vuoto, .pu-errore { padding-left: 20px; padding-right: 20px; }
+}
