@@ -17,7 +17,7 @@
 //      intera anche a riga chiusa: due lastre diverse solo per lo spessore si distinguono senza aprire;
 //      da PC, con una descrizione lunga aperta, nessuna parola delle consegne si spezza, e il riquadro
 //      «non disponibili» è staccato dalle linguette (difetti visti nelle schermate del 30/12);
-//      numero e unità non si staccano («13 mm»); da PC la consegna sola senza foto sta su due righe al
+//      numero e unità non si staccano («13 mm»), né la misura («1200 × 3000 mm»), anche a 1024; da PC la consegna sola senza foto sta su due righe al
 //      più, nessuna col punto in fondo;
 //   7  funzioni di prima (400) e carichi sulla lista (409): la frase, e «Per data» si apre;
 //   8  da PC a 1024 e a 1920 niente di lato; chiaro e scuro; nessun errore in console.
@@ -147,13 +147,17 @@ module.exports = {
         const fine = document.createRange();
         fine.setStart(parole, parole.length - 5);
         fine.setEnd(parole, parole.length);
+        const misura = document.createRange();
+        const da = parole.data.indexOf('1200');
+        misura.setStart(parole, da);
+        misura.setEnd(parole, da + '1200 × 3000 mm'.length);
         const a = fine.getBoundingClientRect();
         const b = n.getBoundingClientRect();
-        return { fine: fine.toString().replace('\u00a0', ' '), unita: fine.getClientRects().length === 1, siVede: a.bottom <= b.bottom + 1 && a.right <= b.right + 1 && n.scrollHeight <= n.clientHeight + 1 };
+        return { fine: fine.toString().replace('\u00a0', ' '), unita: fine.getClientRects().length === 1, misura: misura.getClientRects().length === 1, siVede: a.bottom <= b.bottom + 1 && a.right <= b.right + 1 && n.scrollHeight <= n.clientHeight + 1 };
       }));
       registro.controlla(`${largo}: nessuna riga aperta`, (await p.$$('[aria-expanded="true"]')).length === 0);
       registro.controlla(`${largo}: quattro lastre, lo spessore si vede su tutte`, nomi.map(n => n.fine).sort().join('|') === '13 mm|15 mm|18 mm|20 mm' && nomi.every(n => n.siVede), JSON.stringify(nomi));
-      registro.controlla(`${largo}: «13 mm» non si stacca`, nomi.length === 4 && nomi.every(n => n.unita), JSON.stringify(nomi));
+      registro.controlla(`${largo}: «13 mm» e «1200 × 3000 mm» non si staccano`, nomi.length === 4 && nomi.every(n => n.unita && n.misura), JSON.stringify(nomi));
       registro.controlla(`${largo}: coi nomi lunghi niente di lato`, await diLato(p) <= 0, String(await diLato(p)));
     }
 
@@ -161,7 +165,7 @@ module.exports = {
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-linguetta');
     await vai(F, VISTA, VOCE);
     await collegati(f);
-    for (const larga of [1366, 1536, 1920]) {
+    for (const larga of [1024, 1366, 1536, 1920]) {
       await f.setViewportSize({ width: larga, height: 900 });
       // Le righe vere del testo: numeri con la loro unità, e la cella della consegna sola senza foto.
       const viste = await f.$$eval('tr.mg-arr-riga', x => x.map(tr => {
@@ -183,7 +187,9 @@ module.exports = {
         };
         return { nome: righeDi(tr.cells[0]), bolla: righeDi(tr.cells[4]) };
       }));
-      registro.controlla(`${larga}: «13 mm» non si stacca`, viste.length === 4 && viste.every(v => /\d mm$/.test(v.nome[v.nome.length - 1]) && !v.nome.some(t => /^mm/.test(t))), JSON.stringify(viste.map(v => v.nome.slice(-1))));
+      registro.controlla(`${larga}: «13 mm» e «1200 × 3000 mm» non si staccano`, viste.length === 4 && viste.every(v => v.nome.some(t => t.includes('1200 × 3000 mm')) && /\d mm$/.test(v.nome[v.nome.length - 1]) && !v.nome.some(t => /^mm/.test(t))), JSON.stringify(viste.map(v => v.nome.slice(-3))));
+      // A 1024 la colonna è stretta e la frase va su due righe: si guarda da 1366 in su.
+      if (larga === 1024) continue;
       registro.controlla(`${larga}: senza foto due righe al più, senza il punto in fondo`, viste.length === 4 && viste.every(v => v.bolla.length <= 2 && /n\. B\/\d+$/.test(v.bolla[0]) && v.bolla[1] === 'foto non trovata') && viste.filter(v => v.bolla[0].startsWith('1 · ')).length === 2, JSON.stringify(viste.map(v => v.bolla)));
     }
     await f.setViewportSize(PC.viewport);

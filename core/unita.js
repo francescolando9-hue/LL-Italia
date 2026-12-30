@@ -7,9 +7,10 @@ const PLURALI = new Map([
 // Quattro decimali, come la colonna del database.
 const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4, useGrouping: 'always' });
 
-// Nelle descrizioni il numero non si stacca mai dalla sua unità: «spessore 13 mm» va a capo intero.
+// Nelle descrizioni il numero non si stacca mai dalla sua unità, né una misura al segno «×»:
+// «spessore 13 mm» e «1200 × 3000 mm» vanno a capo interi.
 const CON_UNITA = /(\d) +(?=(?:mm|cm|dm|m|km|mq|mc|m²|m³|ml|lt?|cl|kg|g|t|kn|mpa|w|kw|v|hz|bar|pz|°c?|%)(?![\p{L}\p{N}]))/giu;
-export const unitaAttaccate = testo => String(testo).replace(CON_UNITA, '$1\u00a0');
+export const unitaAttaccate = testo => String(testo).replace(CON_UNITA, '$1\u00a0').replace(/(\d) +([×x]) +(?=\d)/giu, '$1\u00a0$2\u00a0');
 
 export const QUANTITA_NON_INDICATA = 'Quantità non indicata';
 // Il nome senza numero: «anche in sacchi».

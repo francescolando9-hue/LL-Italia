@@ -154,9 +154,10 @@ test('7 le unità: plurale da un elenco chiuso, il resto com\'è', () => {
   for (const [n, u, atteso] of casi) assert.equal(conUnita(n, u).replace(/\u00a0/g, ' '), atteso);
   assert.equal(conUnita(null, 'sacco'), 'Quantità non indicata');
   // Nella descrizione il numero non si stacca dalla sua unità; il resto va a capo come sempre.
-  assert.equal(unitaAttaccate('Lastra 1200 × 3000 mm, spessore 13 mm'), 'Lastra 1200 × 3000\u00a0mm, spessore 13\u00a0mm');
+  assert.equal(unitaAttaccate('Lastra 1200 × 3000 mm, spessore 13 mm'), 'Lastra 1200\u00a0×\u00a03000\u00a0mm, spessore 13\u00a0mm');
   assert.equal(unitaAttaccate('Rotolo 25 M² da 4 KG'), 'Rotolo 25\u00a0M² da 4\u00a0KG');
-  for (const x of ['Tubo 20 multistrato', 'Blocchi 30 color grigio', 'Classe 2 lastre', '13mm']) assert.equal(unitaAttaccate(x), x);
+  assert.equal(unitaAttaccate('Trave 8 x 12 x 400 cm'), 'Trave 8\u00a0x\u00a012\u00a0x\u00a0400\u00a0cm');
+  for (const x of ['Tubo 20 multistrato', 'Tipo 3 x interni', 'Blocchi 30 color grigio', 'Classe 2 lastre', '13mm']) assert.equal(unitaAttaccate(x), x);
   assert.deepEqual([nomeUnita('sacco'), nomeUnita('pz'), nomeUnita('constructor')], ['sacchi', 'pz', 'constructor']);
 });
 
