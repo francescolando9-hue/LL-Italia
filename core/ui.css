@@ -1349,6 +1349,9 @@ a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
   cursor: col-resize; touch-action: none; user-select: none; outline: none;
 }
 .sf-maniglia[hidden] { display: none; }
+/* Dentro «Disponi la pagina» le larghezze non si tirano: «Annulla» riporta i riquadri, non le misure (Designer,
+   30/12/2026). La maniglia della barra sta fuori dal contenitore e resta. */
+.rq-disponi > .sf-maniglia { display: none; }
 .sf-maniglia-filo { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--app-bordo-azione); opacity: 0; }
 .sf-maniglia-punti {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; position: relative;
