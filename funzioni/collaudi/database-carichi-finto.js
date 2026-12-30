@@ -30,7 +30,7 @@ export function daListaADatabase(carichi, { primaDelDatabase = true } = {}) {
     return {
       Id: r.ID, Articolo: r.Title, NumeroBolla: r.NumeroBolla, DataConsegna: giornoRoma(r.DataConsegna), Quantita: r.Quantita, UnitaMisura: r.UnitaMisura,
       Natura: r.Natura === undefined ? 'Materiale' : r.Natura, Commessa: r.Commessa, Fase: r.Fase ? r.Fase.Title : null, Fornitore: nome === null ? 'CHIAVE-SENZA-RIGA' : fornitori.get(nome),
-      IdOrdine: r.IdOrdine ?? null, IdClient: r.IdClient ?? null, StatoAttribuzione: r.StatoAttribuzione, PrimaDelDatabase: primaDelDatabase,
+      CodiceArticoloFornitore: r.CodiceArticolo ?? null, IdOrdine: r.IdOrdine ?? null, IdClient: r.IdClient ?? null, StatoAttribuzione: r.StatoAttribuzione, PrimaDelDatabase: primaDelDatabase,
     };
   });
   return { righe, fornitori: [...fornitori].map(([Nome, PartitaIva]) => ({ PartitaIva, Nome, IdLista: numeri.get(Nome) })) };
@@ -44,7 +44,7 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
     stato.richieste.push({ testo, parametri });
     if (guasto) throw guasto;
     if (!/^\s*(WITH|SELECT)\b/i.test(testo) || /\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(testo)) throw errore(229, 'The permission was denied on the object \'Carichi\'.');
-    const m = /WITH ultimi AS \(\s*SELECT TOP \((\d+)\)\s+([\s\S]+?)\s+FROM magazzino\.Carichi AS c\s+(LEFT |INNER )?JOIN gruppo\.Fornitori AS f ON f\.PartitaIva = c\.Fornitore\s+WHERE c\.Commessa = @commessa\s+ORDER BY ([^)]+?)\s*\)/.exec(testo);
+    const m = /WITH ultimi AS \(\s*SELECT (?:TOP \((\d+)\)\s+)?([\s\S]+?)\s+FROM magazzino\.Carichi AS c\s+(LEFT |INNER )?JOIN gruppo\.Fornitori AS f ON f\.PartitaIva = c\.Fornitore\s+WHERE c\.Commessa = @commessa(?:\s+ORDER BY ([^)]+?))?\s*\)/.exec(testo);
     if (!m) throw new Error(`SELECT non prevista dal database finto: ${testo}`);
     const [, top, elenco, tipoJoin, ordine] = m;
 
@@ -59,7 +59,8 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
     for (const s of scelte) {
       if (!(s.da === 'c' ? colonne : COLONNE_FORNITORI).includes(s.nome)) throw errore(207, `Invalid column name '${s.nome}'.`);
     }
-    const chiavi = ordine.split(',').map(x => {
+    // Senza TOP escono tutte; senza ORDER BY, nell'ordine in cui sono scritte.
+    const chiavi = (ordine ? ordine.split(',') : []).map(x => {
       const o = /^c\.(\w+)(?: (ASC|DESC))?$/.exec(x.trim());
       if (!o) throw new Error(`ordine non previsto dal database finto: ${x}`);
       return { nome: o[1], verso: o[2] === 'DESC' ? -1 : 1 };
@@ -79,7 +80,7 @@ export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = 
         }
         return 0;
       })
-      .slice(0, Number(top))
+      .slice(0, top === undefined ? undefined : Number(top))
       .map(x => Object.fromEntries(scelte.map(s => {
         const v = x[s.da] ? x[s.da][s.nome] : null;
         // Una colonna `date` letta così com'è arriva dal client come Date a mezzanotte UTC.
