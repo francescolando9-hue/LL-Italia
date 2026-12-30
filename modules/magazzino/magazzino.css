@@ -290,6 +290,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-c-apri { width: 56px; }
 .mg-arrivi > tbody > tr.mg-arr-riga > td { height: 52px; padding-top: 6px; padding-bottom: 6px; overflow-wrap: break-word; }
 .mg-arrivi > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+/* «22/12/2026» non si spezza: a 1024 la colonna è di 99 px, coi margini soliti ne restano 75. */
+.mg-arrivi > tbody > tr[data-arrivo] > td:first-child { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .mg-arr-cosa { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; min-width: 0; }
 .mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }

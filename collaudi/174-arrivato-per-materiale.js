@@ -247,7 +247,8 @@ module.exports = {
     const ATTESE = '140 sacchi|Quantità non indicata|0,1234 m³|Quantità non indicata|1.250,5 sacchi';
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     const daPc = await f.$$eval('.mg-arr-riga .mg-arr-quanto', x => x.map(q => q.textContent.replace(/\s+/g, ' ')).join('|'));
-    registro.controlla('da PC', daPc === ATTESE, daPc);
+    // Lo stesso giorno: da PC l'ordine delle righe è un altro, contano le scritte.
+    registro.controlla('da PC', daPc.split('|').sort().join('|') === ATTESE.split('|').sort().join('|'), daPc);
     for (const [nome, d] of [['390', L], ['360', T]]) {
       await vai(d, '#/magazzino/MNG/arrivato', '.mg-riga[data-carico]');
       const q = await d.pagina.$$eval('.mg-riga[data-carico]', x => x.map(r => {
@@ -268,6 +269,9 @@ module.exports = {
     }
     for (const larga of [1024, 1536]) {
       await f.setViewportSize({ width: larga, height: 900 });
+      await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
+      const date = await misura(f, 'tr[data-arrivo] > td:first-child', 'td');
+      registro.controlla(`${larga}, «Per data»: la data intera, su una riga`, date.length === 5 && intere(date), JSON.stringify(date));
       await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
       await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
       const teste = await f.$$eval('.mg-pf-materiali th', x => x.map(h => h.textContent).join('|'));
