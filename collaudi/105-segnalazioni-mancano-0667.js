@@ -19,6 +19,8 @@
 // 5. Tutto compilato: nessuna frase e Invia acceso. «Data prevista
 //    dell'intervento (facoltativa)», «Deve passare» e le foto non mancano mai.
 //    Tolto di nuovo il titolo, Invia si rispegne e la frase torna.
+// 6. Rimesso il titolo, Invia manda una segnalazione, una: è la prova che il conto di «non è partito niente» vede gli
+//    invii (30/12/2026).
 //
 // PREVISIONE sul codice del commit 688b4e6 (Invia acceso, frase al tocco):
 // falliscono Invia spento (vuoto e cominciato), frase a vista dopo il titolo,
@@ -39,6 +41,11 @@ module.exports = {
       const daPc = nomeForma === '1536';
       const q = daPc ? '#pc-nuova ' : '';
       const { contesto, pagina, errori } = await nuovoTelefono(browser, forma);
+      // «Non parte niente» si conta sugli invii di QUESTA pagina al ricevitore. Fino al 30/12/2026 si contava tutto ciò che
+      // arrivava al flow finto: una pagina lasciata aperta da un altro collaudo che ricontrollava l'accesso faceva un
+      // rosso saltuario (22/12/2026, trappola 11 di aiuto.js).
+      const partite = [];
+      pagina.on('request', r => { if (r.method() === 'POST' && r.url().includes('/segnalazioni-ricevitore')) partite.push((r.postDataJSON() || {}).azione || '?'); });
       await pagina.goto(app.indirizzo + '/index.html');
       await pagina.evaluate(s => {
         localStorage.setItem('llitalia.segnalazioni', JSON.stringify(s));
@@ -124,10 +131,9 @@ module.exports = {
       registro.titolo(`${nomeForma} px · form vuoto: «Invia» spento, nessuna frase`);
       registro.controlla('«Invia la segnalazione» è spento', await spento());
       registro.controlla('nessuna frase prima di cominciare (come in Foto)', (await frase()) === '', await frase());
-      const prima = flow.stato.ricevuti.length;
       await pagina.click('#invia-segnalazione', { force: true, timeout: 2000 }).catch(() => {});
       await new Promise(r => setTimeout(r, 500));
-      registro.controlla('toccandolo non parte niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
+      registro.controlla('toccandolo non parte niente', partite.length === 0, partite.join());
 
       // ============================================ 2. cominciato: la frase
       registro.titolo(`${nomeForma} px · scritto il titolo: Invia spento e la frase con tutto ciò che manca`);
@@ -204,7 +210,16 @@ module.exports = {
       const senzaTitolo = 'Per inviare manca: titolo.';
       await attendiFrase(senzaTitolo, 'frase senza titolo');
       registro.controlla(`tolto il titolo, Invia si rispegne e la frase dice «${senzaTitolo}»`, (await spento()) && (await frase()) === senzaTitolo, await frase());
-      registro.controlla('non è partito niente', flow.stato.ricevuti.length === prima, String(flow.stato.ricevuti.length - prima));
+      registro.controlla('non è partito niente', partite.length === 0, partite.join());
+
+      // ============================================ 6. il conto vede gli invii
+      registro.titolo(`${nomeForma} px · rimesso il titolo, «Invia» manda`);
+      await pagina.fill(`${q}#titolo`, 'Presa del bagno senza corrente');
+      await attendiFrase('', 'nessuna frase, di nuovo');
+      const partita = pagina.waitForResponse(r => r.url().includes('/segnalazioni-ricevitore') && r.request().method() === 'POST', { timeout: 10000 }).catch(() => {});
+      await pagina.click('#invia-segnalazione');
+      await partita;
+      registro.controlla('parte una segnalazione, una sola', partite.filter(a => a === 'apertura').length === 1, partite.join());
 
       registro.controllaConsole(errori);
       await contesto.close();

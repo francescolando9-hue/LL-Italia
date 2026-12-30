@@ -59,7 +59,11 @@ module.exports = {
       await attendi(() => document.querySelectorAll('.foto-anteprima').length === 0, 'bozze passate');
     };
     const inviate = n => attendi(q => [...document.querySelectorAll('#lista-coda .badge')].filter(b => b.textContent === 'Inviata').length === q, `${n} inviate`, n);
-    const prima = () => p.$eval('#lista-coda .riu-oggi', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
+    // Le righe di «Oggi» e la fascia del visore si ridisegnano da capo a ogni cambio della coda. `$eval` prende l'elemento
+    // e lo legge in due passi: se in mezzo c'è un ridisegno legge quello già tolto, senza spazi e senza stili (rosso
+    // saltuario, 30/12/2026). Qui si cerca e si legge in un passo solo.
+    const testo = sel => p.evaluate(x => { const e = document.querySelector(x); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+    const prima = () => testo('#lista-coda .riu-oggi');
     const attendiPrima = (testo, cosa) => attendi(x => { const e = document.querySelector('#lista-coda .riu-oggi'); return e && e.innerText.replace(/\s+/g, ' ').includes(x); }, cosa || testo, testo);
     const tocca = nome => p.click(`#lista-coda .foto-voce:first-child [data-segno="${nome}"]`);
     // Il campo compare col ridisegno, che legge il database: si aspetta.
@@ -89,14 +93,14 @@ module.exports = {
     registro.controlla('dopo l\'invio la casella è spenta e il campo vuoto', !dopo.accesa && dopo.riga === '', JSON.stringify(dopo));
     await attendi(() => [...document.querySelectorAll('.riu-oggi')].filter(e => /Cambia o togli/.test(e.textContent) && e.offsetHeight > 0).length === 2, 'due righe segnate, a video');
     // I testi uno per uno: `innerText` di una riga non ancora disegnata li attacca senza spazi.
-    const oggi = await p.$$eval('.riu-oggi', x => x.map(e => {
+    const oggi = await p.evaluate(() => [...document.querySelectorAll('.riu-oggi')].map(e => {
       const nodi = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
       const testi = [];
       while (nodi.nextNode()) testi.push(nodi.currentNode.data);
       return testi.join(' ').replace(/\s+/g, ' ').trim();
     }));
     registro.controlla('in «Oggi» 2 righe: segno, frase e «Cambia o togli»', oggi.length === 2 && oggi.every(x => x === 'Per la riunione Diametro diverso dal progetto? Cambia o togli'), oggi.join(' | '));
-    const stati = await p.$$eval('#lista-coda .badge', x => x.map(e => `${e.textContent}|${getComputedStyle(e, '::before').content}`));
+    const stati = await p.evaluate(() => [...document.querySelectorAll('#lista-coda .badge')].map(e => `${e.textContent}|${getComputedStyle(e, '::before').content}`));
     registro.controlla('lo stato è «Inviata» con una spunta sola', stati.length === 2 && stati.every(x => x === 'Inviata|"✓"'), stati.join(' · '));
 
     // --- 2 ------------------------------------------------------------------------------------
@@ -176,7 +180,7 @@ module.exports = {
     let da = banco.chiamate.length;
     const nuove = () => banco.chiamate.slice(da).filter(c => ['segna', 'togli'].includes(c.azione)).map(c => `${c.azione} ${c.stato} ${c.esito}`);
     await apriCampo();
-    const aperto = await p.$eval('#lista-coda .riu-oggi', e => ({ testo: e.innerText.replace(/\s+/g, ' ').trim(), valore: e.querySelector('input').value }));
+    const aperto = await p.evaluate(() => { const e = document.querySelector('#lista-coda .riu-oggi'); return { testo: e.innerText.replace(/\s+/g, ' ').trim(), valore: e.querySelector('input').value }; });
     registro.controlla('si apre il campo con la frase, «Salva» e «Togli dalla riunione»', aperto.valore === 'Attraversamento da chiudere' && /Cosa guardare Salva Togli dalla riunione/.test(aperto.testo), JSON.stringify(aperto));
     await p.fill('#riu-oggi-riga', 'Attraversamento fuori quota');
     await tocca('salva');
@@ -208,7 +212,7 @@ module.exports = {
     da = banco.chiamate.length;
     await t.contesto.setOffline(true);
     await apriCampo();
-    const nuovo = (await p.$eval('#lista-coda .riu-oggi', e => e.innerText)).replace(/\s+/g, ' ').trim();
+    const nuovo = await prima();
     registro.controlla('da non segnata: campo, «Segna per la riunione» e «Annulla»', nuovo === 'Cosa guardare Segna per la riunione Annulla', nuovo);
     await tocca('salva');
     await attendiPrima('Parte da solo quando c’è rete.');
@@ -224,7 +228,7 @@ module.exports = {
     registro.titolo('6 · I rifiuti: si dicono e non si ritentano');
     const idSegnata = banco.di('segna')[3].parametri.idFoto;
     const suQuesta = `#lista-coda .riu-oggi[data-id="${idSegnata}"]`;
-    const testoQuesta = () => p.$eval(suQuesta, e => e.innerText.replace(/\s+/g, ' ').trim());
+    const testoQuesta = () => testo(suQuesta);
     Object.assign(nelDatabase(idSegnata), { VistaIl: new Date(), VistaDa: 'Riunione' });
     da = banco.chiamate.length;
     await p.click(`${suQuesta} [data-segno="apri"]`);
@@ -294,8 +298,8 @@ module.exports = {
     await banco.vai(t, '#/foto/ultime?c=SNZ2.2', '.segn-foto-riga button.segn-mini');
     await attendi(() => document.querySelectorAll('.segn-foto-riga button.segn-mini').length === 3, 'tre miniature');
     await p.waitForTimeout(500);
-    const fascia = () => p.$eval('.riu-fascia', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
-    const posizione = () => p.$eval('#intera-posizione', e => e.textContent);
+    const fascia = () => testo('.riu-fascia');
+    const posizione = () => testo('#intera-posizione');
     await p.click(`.segn-foto-riga[data-id="${diDue}"] button.segn-mini`);
     await p.waitForSelector('.riu-fascia');
     registro.controlla('segnata da un’altra persona: frase, «segnata da Persona Due oggi alle …», «Cambia o togli»',
@@ -313,7 +317,7 @@ module.exports = {
     await attendiNode(async () => nuove().length >= 1 && await fermi(), 'segnata dal visore');
     await attendi(() => /segnata da te/.test((document.querySelector('.riu-fascia') || {}).innerText || ''), 'fascia segnata');
     registro.controlla('segnata: «Risvolto basso», «segnata da te oggi alle …»', /^Risvolto basso Per la riunione · segnata da te oggi alle \d\d:\d\d Cambia o togli$/.test(await fascia()), await fascia());
-    const altezze = await p.$$eval('.riu-fascia button', x => x.map(e => Math.round(e.getBoundingClientRect().height)));
+    const altezze = await p.evaluate(() => [...document.querySelectorAll('.riu-fascia button')].map(e => Math.round(e.getBoundingClientRect().height)));
     registro.controlla('il comando è alto almeno 56 e la pagina non scorre di lato', altezze.every(h => h >= 56) && (await p.evaluate(() => document.documentElement.scrollWidth)) <= 390, altezze.join());
     await p.click('.riu-fascia [data-segno="apri"]');
     await p.click('.riu-fascia [data-segno="togli"]');
