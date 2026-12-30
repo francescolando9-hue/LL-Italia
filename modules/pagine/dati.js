@@ -17,9 +17,11 @@ export const oggiRoma = () => giornoDiRoma(new Date().toISOString());
 export const ANCORA_DA_PAGARE = 'Ancora da pagare';
 export const FRASI = {
   nessunaFattura: 'Nessuna fattura da pagare.',
+  // Al telefono il server toglie le fatture tutte UFF: di quelle non si dice niente (Designer, 30/12/2026).
+  nessunaDiCantiere: 'Nessuna fattura di cantiere da pagare.',
   nessunSal: 'Nessun SAL emesso.',
   // Chi non supervisiona riceve dalla funzione solo i SAL dei conteggi girati a lui.
-  nessunSalGirato: 'Nessun SAL emesso girato a te.',
+  nessunSalGirato: 'Nessun SAL di questo fornitore girato a te.',
   // Testo del Designer (30/12/2026): si preme solo la seconda parte.
   salNonCollegati: 'I SAL non si leggono ancora per fornitore:',
   tuttiISal: 'apri tutti i SAL',
@@ -94,7 +96,7 @@ function copia(v) {
     return '';
   }
 }
-export function righeFatture({ righe = [], continua = '' }, oggi = oggiRoma(), delCantiere = false) {
+export function righeFatture({ righe = [], continua = '', senzaUff = false }, oggi = oggiRoma(), delCantiere = false) {
   const scaduta = r => /^Scaduta/.test(r.stato);
   const inFila = [...righe].sort((a, b) => (scaduta(b) - scaduta(a)) || (scaduta(a) ? perData(a.scadenza || '9999', b.scadenza || '9999') : perData(b.data, a.data)));
   const numero = r => (r.numero ? numeroDi(r.numero) : 'senza numero');
@@ -105,7 +107,7 @@ export function righeFatture({ righe = [], continua = '' }, oggi = oggiRoma(), d
     meta: [delCantiere ? numero(r) : r.commesse || r.commessa || 'senza cantiere', quando('del', r.data, oggi), scaduta(r) ? quando('scaduta il', r.scadenza, oggi) : ''].filter(Boolean),
     href: copia(r.fattura),
     fuori: true,
-  })), 'f', FRASI.nessunaFattura, Boolean(continua));
+  })), 'f', senzaUff ? FRASI.nessunaDiCantiere : FRASI.nessunaFattura, Boolean(continua));
 }
 
 // I pronti da inviare restano fuori; con la posta non letta non si sa, e il SAL resta.

@@ -15,7 +15,7 @@
 //      frasi; solo noleggi: la sua frase; anagrafica giù: ordini e arrivi ci sono, le fatture dicono che non si leggono;
 //   6  funzioni di prima: nessun riquadro mostra righe di altri, ognuno dice che non si legge;
 //   7  SAL collegati: due SAL, il titolo porta agli emessi filtrati (due righe); chi non supervisiona, e non ha niente
-//      di girato, legge «Nessun SAL emesso girato a te.» e mai «Nessun SAL emesso.»;
+//      di girato, legge «Nessun SAL di questo fornitore girato a te.» e mai «Nessun SAL emesso.»;
 //   8  dal nome: con due moduli porta alla pagina da Magazzino e Stato fatture, con uno solo resta com'era; «Indietro»
 //      c'è e porta alla Home;
 //   9  a 360, 390, 1024, 1536 e 1920, chiaro e scuro: niente di lato, contrasti ≥ 4,5, testi ≥ 14 px, comandi alti
@@ -143,6 +143,10 @@ module.exports = {
     await vai(P, '#/fornitore/42', PRONTA);
     const vuoto = (await leggi(p)).map(b => b.coda);
     registro.controlla('niente di aperto: una frase per riquadro', JSON.stringify(vuoto) === JSON.stringify(['Nessun ordine aperto con questo fornitore.', 'Non risulta arrivato niente da questo fornitore.', 'Nessuna fattura da pagare.', 'I SAL non si leggono ancora per fornitore: apri tutti i SAL ›']), JSON.stringify(vuoto));
+    const V = await dispositivo('tutto', telefono(390));
+    await vai(V, '#/fornitore/42', PRONTA);
+    const alTelefono = (await leggi(V.pagina)).find(b => b.quale === 'fatture').coda;
+    registro.controlla('al telefono, dove quelle tutte UFF non si vedono: «di cantiere»', alTelefono === 'Nessuna fattura di cantiere da pagare.', alTelefono);
     await vai(P, '#/fornitore/43', PRONTA);
     registro.controlla('solo noleggi: si dice', (await leggi(p))[1].coda === 'Nessun materiale: solo trasporti, lavorazioni o noleggi.', JSON.stringify((await leggi(p))[1]));
     stato.senzaAnagrafica = true;
@@ -172,7 +176,7 @@ module.exports = {
     const L = await dispositivo('sal', pc(1536));
     await vai(L, PAGINA, PRONTA);
     const suoiSal = (await leggi(L.pagina)).find(b => b.quale === 'sal');
-    registro.controlla('chi non supervisiona: si dice che non è girato a lui', suoiSal.righe.length === 0 && suoiSal.coda === 'Nessun SAL emesso girato a te.', JSON.stringify(suoiSal));
+    registro.controlla('chi non supervisiona: si dice che non è girato a lui', suoiSal.righe.length === 0 && suoiSal.coda === 'Nessun SAL di questo fornitore girato a te.', JSON.stringify(suoiSal));
     stato.salCollegati = false;
 
     registro.titolo('8 Dal nome alla pagina');
