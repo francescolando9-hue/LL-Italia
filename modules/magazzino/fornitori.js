@@ -38,7 +38,7 @@ const numero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.forma
 const dataIt = g => (/^\d{4}-\d{2}-\d{2}/.test(String(g || '')) ? `${g.slice(8, 10)}/${g.slice(5, 7)}/${g.slice(0, 4)}` : '');
 const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
-const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
+export const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
 
 // --- Cosa si vede fra i materiali arrivati, e la bolla di una riga --------------------
 // Francesco, 29/12/2026: trasporti e lavorazioni «io lì non le voglio vedere». Si guarda la

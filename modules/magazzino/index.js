@@ -31,7 +31,7 @@ import { chiama, fraseDi, DA_RIPROVARE, fotoBolla } from './servizio.js';
 import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
-  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, SENZA_SETTIMANA,
+  raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
   eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi, bollaHref, ordineHref, fornitoreHtml,
 } from './fornitori.js';
 
@@ -870,8 +870,14 @@ export const FRASI_ORDINI = {
   ].filter(Boolean).join(' · '),
   passata: 'Passata',
   tuttoArrivato: 'Tutto arrivato',
-  bolle: 'Bolle di questo fornitore dopo l\'ordine',
-  nessunaBolla: 'Nessuna bolla di questo fornitore dopo l\'ordine.',
+  // «Registrate»: una bolla non ancora lavorata non ha un fornitore e non si può contare.
+  bolle: 'Bolle registrate di questo fornitore dopo l\'ordine',
+  bolleSenzaData: 'Bolle registrate di questo fornitore',
+  nessunaBolla: 'Nessuna bolla registrata di questo fornitore dopo l\'ordine.',
+  nessunaBollaSenzaData: 'Nessuna bolla registrata di questo fornitore.',
+  senzaFornitore: 'L\'ordine non ha un fornitore: le bolle non si possono cercare.',
+  numeroBolla: (numeri, quando) => `Bolla ${numeri} · ${quando}`,
+  complete: (complete, righe) => `${complete} di ${righe} arrivati`,
   bolleNonLette: 'Le bolle non si leggono.',
   altreBolle: n => (n === 1 ? 'e un\'altra' : `e altre ${n}`),
   senzaRighe: 'Quest\'ordine non ha righe.',
@@ -916,7 +922,12 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
   const valore = { fornitore: o => senzaForma(o.fornitore), consegnaPrevista: o => (o.consegnaPrevista ? giorno(o.consegnaPrevista) : '') };
   const ordinati = viste => {
     const base = recenti.filter(o => viste.includes(o));
-    if (ordine.chiave === 'data') return ordine.verso === 'giu' ? base : base.reverse();
+    // Per data dell'ordine le parità si capovolgono col verso; chi non ha la data sta in fondo.
+    if (ordine.chiave === 'data') {
+      const con = base.filter(o => giorno(o.data));
+      if (ordine.verso !== 'giu') con.reverse();
+      return con.concat(base.filter(o => !giorno(o.data)));
+    }
     const segno = ordine.verso === 'giu' ? -1 : 1;
     const v = valore[ordine.chiave];
     // Chi non ha il valore sta in fondo, nei due versi.
@@ -944,16 +955,27 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     const complete = o.righe.length - mancanti.length;
     return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(r) ? ' mg-trovato' : ''}" title="${e(r.articolo || '')}">${vuoto(r.articolo)}</span><span aria-hidden="true">·</span><span class="mg-arr-quanto">${e(quantita(quanto))} ${e(r.unita)}</span>${mancanti.length > 1
       ? `<span class="mg-sec mg-arr-altri">+ ${plurale(mancanti.length - 1, 'articolo', 'articoli')}</span>` : ''}${complete
-      ? `<span class="mg-sec mg-arr-altri mg-ord-complete">${complete} di ${o.righe.length}</span>` : ''}${oltre}</span>`;
+      ? `<span class="mg-sec mg-arr-altri mg-ord-complete">${e(FRASI_ORDINI.complete(complete, o.righe.length))}</span>` : ''}${oltre}</span>`;
+  };
+  // «Bolla n. 105 · 05/12», coi soli numeri letti dai carichi del fornitore dell'ordine;
+  // senza numero, data e ora. Più bolle dello stesso giorno restano distinguibili.
+  const nomeBolla = (b, o) => {
+    const carichi = (leg.perBolla.get(b.id) || { carichi: [] }).carichi;
+    const numeri = [...new Set(carichi.filter(c => c.bolla && chiaveTesto(c.fornitore) === chiaveTesto(o.fornitore)).map(c => c.bolla))];
+    const g = giorno(b.scattata);
+    if (!numeri.length || !g) return FRASI_LEGAMI.vaiBolla(b);
+    const quando = g.slice(0, 4) === oggi.slice(0, 4) ? `${g.slice(8, 10)}/${g.slice(5, 7)}` : dataIt(g);
+    return FRASI_ORDINI.numeroBolla(FRASI_BOLLE.numeri(numeri), quando);
   };
   const bolleDopo = o => {
+    if (!chiaveTesto(o.fornitore)) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.senzaFornitore)}</p>`;
     if (leg === undefined) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.inLetturaBolle)}</p>`;
     if (leg === null) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.bolleNonLette)}</p>`;
     const dal = giorno(o.data);
     const bolle = (leg.perOrdine.get(o.id) || []).filter(b => giorno(b.scattata) >= dal);
-    if (!bolle.length) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.nessunaBolla)}</p>`;
+    if (!bolle.length) return `<p class="mg-sec mg-bol-riga">${e(dal ? FRASI_ORDINI.nessunaBolla : FRASI_ORDINI.nessunaBollaSenzaData)}</p>`;
     const altre = bolle.length - BOLLE_IN_VISTA;
-    return `<p class="mg-bol-titolo">${e(FRASI_ORDINI.bolle)}</p><div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(b => `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${e(FRASI_LEGAMI.vaiBolla(b))} ›</a>`).join('')}${altre > 0
+    return `<p class="mg-bol-titolo">${e(dal ? FRASI_ORDINI.bolle : FRASI_ORDINI.bolleSenzaData)}</p><div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(b => `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${e(nomeBolla(b, o))} ›</a>`).join('')}${altre > 0
       ? `<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span>` : ''}</div>`;
   };
   const dentro = o => `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-ord-dentro-${o.id}" data-dentro="${o.id}"><td colspan="6"><div class="mg-bol-dentro" data-ordine="${o.id}">
@@ -966,7 +988,7 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     <td class="mg-bol-quando">${data(o.data)}</td><td>${o.fornitore
       ? `<span class="mg-bol-fornitori" title="${e(o.fornitore)}">${fornitoreHtml(commessa, senzaForma(o.fornitore), o.idFornitore)}</span>`
       : '<span class="mg-non-letto mg-bol-testo">Fornitore non indicato</span>'}</td><td>${testo(o.numero)}</td><td>${cosa(o)}</td>
-    <td class="mg-ord-consegna">${data(o.consegnaPrevista)}${passata(o) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</td>
+    <td class="mg-ord-consegna"><span class="mg-ord-data">${data(o.consegnaPrevista)}${passata(o) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</span></td>
     <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-ord-dentro-${o.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su ? dentro(o) : ''}`;
   };
   const colonne = [

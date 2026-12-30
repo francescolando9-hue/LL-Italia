@@ -350,6 +350,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-o-quando { width: 128px; }
 .mg-o-consegna { width: 208px; }
 .mg-ord-consegna { white-space: nowrap; }
+/* La pillola non sposta la data: stessa altezza delle date senza pillola. */
+.mg-ord-data { display: flex; align-items: center; justify-content: center; }
 .mg-arr-cosa > .mg-in-ritardo { flex: none; align-self: center; margin-left: 0; }
 .mg-ord-altre { align-self: center; }
 @media (any-pointer: coarse) {

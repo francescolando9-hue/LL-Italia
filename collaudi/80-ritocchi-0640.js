@@ -302,15 +302,16 @@ module.exports = {
       await p.click(`tr.mg-tr-bolla[data-bolla="${ids[0]}"] > td:nth-child(5)`);
       const link = await p.$eval('tr.mg-tr-dentro .mg-vai-ordine', a => a.getAttribute('href'));
       await p.click('tr.mg-tr-dentro .mg-vai-ordine');
-      await p.waitForSelector('.mg-legami-pc .mg-vai-bolla', { timeout: 15000 }).catch(() => {});
+      // Da PC (30/12/2026) gli ordini sono una tabella: le bolle stanno nella riga aperta.
+      await p.waitForSelector('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla', { timeout: 15000 }).catch(() => {});
       const pcOrdine = await p.evaluate(() => ({
-        aperto: document.querySelector('.mg-riga-ordine[aria-current="true"]')?.dataset.ordine,
-        bolle: document.querySelectorAll('.mg-legami-pc .mg-vai-bolla').length,
+        aperto: document.querySelector('.mg-ordini-pc tr.mg-tr-ordine[aria-current="true"]')?.dataset.ordine,
+        bolle: document.querySelectorAll('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla').length,
       }));
-      registro.controlla('un tocco: l\'ordine aperto a destra, con le bolle del fornitore', pcOrdine.aperto === link.split('=')[1] && pcOrdine.bolle >= 1, JSON.stringify(pcOrdine));
-      await p.click('.mg-legami-pc .mg-vai-bolla');
-      await p.waitForSelector('.mg-tabella tr.mg-evidenza', { timeout: 15000 }).catch(() => {});
-      registro.controlla('e ritorno: la bolla in evidenza nella tabella', (await p.$$('.mg-tabella tr.mg-evidenza')).length === 1);
+      registro.controlla('un tocco: la riga dell\'ordine aperta, con le bolle del fornitore', pcOrdine.aperto === link.split('=')[1] && pcOrdine.bolle >= 1, JSON.stringify(pcOrdine));
+      await p.click('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla');
+      await p.waitForSelector('tr.mg-tr-bolla.mg-evidenza', { timeout: 15000 }).catch(() => {});
+      registro.controlla('e ritorno: la bolla in evidenza nella tabella', (await p.$$('tr.mg-tr-bolla.mg-evidenza')).length === 1);
 
       const errori = tutti.flatMap(x => x.errori).filter(x => !/Failed to load resource/.test(x));
       registro.controlla('nessun errore in console', errori.length === 0, errori.slice(0, 5).join(' | '));

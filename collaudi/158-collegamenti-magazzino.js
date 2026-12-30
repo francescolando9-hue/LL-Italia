@@ -253,10 +253,12 @@ module.exports = {
       registro.controlla(`${dove}: «Bolle» con «Tutte» e una bolla aperta`, fermo(r) && giorno === 'tutte' && await ordine() === ordineBolle && await aperta('.mg-aperta[data-bolla]') === '504', JSON.stringify({ ...r, giorno, ordine: await ordine(), aperta: await aperta('.mg-aperta[data-bolla]') }));
 
       await apri(t, 'ordini', '?ordine=602');
-      await p.click('.mg-riga-ordine[data-ordine="601"]');
-      await p.waitForSelector('.mg-legami');
-      r = await vaiETorna(p, pc ? '#mg-ordine-titolo a' : '.mg-legami a', pc ? '.mg-pf-blocco[open]' : '.mg-bolla-dentro');
-      registro.controlla(`${dove}: «Ordini aperti», l'ordine scelto dopo resta aperto`, fermo(r) && await aperta('.mg-riga-ordine.mg-aperta') === '601', JSON.stringify({ ...r, aperto: await aperta('.mg-riga-ordine.mg-aperta') }));
+      // Da PC (30/12/2026) si apre la riga della tabella e il collegamento è il fornitore in riga.
+      const scelto = pc ? 'tr.mg-tr-ordine.mg-aperta' : '.mg-riga-ordine.mg-aperta';
+      await p.click(pc ? 'tr.mg-tr-ordine[data-ordine="601"] > td:nth-child(4)' : '.mg-riga-ordine[data-ordine="601"]');
+      await p.waitForSelector(pc ? 'tr.mg-arr-dentro[data-dentro="601"]' : '.mg-legami');
+      r = await vaiETorna(p, pc ? 'tr.mg-tr-ordine[data-ordine="601"] .mg-vai-fornitore' : '.mg-legami a', pc ? '.mg-pf-blocco[open]' : '.mg-bolla-dentro');
+      registro.controlla(`${dove}: «Ordini aperti», l'ordine scelto dopo resta aperto`, fermo(r) && await aperta(scelto) === '601', JSON.stringify({ ...r, aperto: await aperta(scelto) }));
     }
 
     registro.titolo('7 Funzioni di prima: niente chiave, niente collegamento');
@@ -265,7 +267,7 @@ module.exports = {
     const prima = await f.$$eval('[data-carico]', x => ({ righe: x.length, nomi: x.filter(r => /Alfa|Beta|Gamma|Delta/.test(r.innerText)).length, vie: document.querySelectorAll('.mg-vai-fornitore').length }));
     registro.controlla('«Arrivato»: 5 righe col nome, nessun collegamento', prima.righe === 5 && prima.nomi === 5 && prima.vie === 0, JSON.stringify(prima));
     await apri(F, 'ordini', '?ordine=602');
-    registro.controlla('«Ordini aperti»: il titolo resta testo', (await titolo()).testo === 'Alfa Laterizi srl');
+    registro.controlla('«Ordini aperti»: il titolo resta testo', (await titolo()).testo === 'Alfa Laterizi');
     stato.senzaChiave = false;
 
     registro.titolo('Console');
