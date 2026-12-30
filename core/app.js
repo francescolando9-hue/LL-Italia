@@ -11,7 +11,7 @@ import { impostazioniApp, vistaBenvenuto, vistaImpostazioniApp } from './imposta
 import { vistaInformazioni } from './informazioni.js';
 import { aggiornamentoPronto } from './versione.js';
 import { alCambioDiSchermo } from './schermo.js';
-import { montaBarraModuli } from './barra-moduli.js';
+import { montaBarraModuli, montaLarghezzaBarra } from './barra-moduli.js';
 import { chiediMemoriaPersistente } from './memoria-persistente.js';
 import { vistaConfiguraTutto, vistaCondividiTutto } from './configurazione-completa.js';
 import { avviaRicontrolliAccesso, registrato } from './accesso.js';
@@ -147,6 +147,7 @@ segnaPagina();
 
 // Barra laterale dei moduli (0.53.0): si disegna sempre, ma si vede solo da 1024 px.
 const barra = montaBarraModuli(document.getElementById('barra-moduli'), moduli);
+montaLarghezzaBarra(document.querySelector('.guscio'), document.getElementById('barra-moduli'));
 // Dalla 0.62.1 (consegna 0.63.0 §9 A): la rilettura all'apertura, al ritorno in
 // primo piano e ogni 2 minuti (core/accesso.js). Quando cambia qualcosa si
 // ridisegnano barra, home e impostazioni, e anche la pagina del modulo aperto

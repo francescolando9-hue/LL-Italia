@@ -52,6 +52,10 @@
 /* Tre colonne da PC: elenco, scheda, copia leggibile. Sul telefono una sotto l'altra. */
 .gf-colonne { display: grid; grid-template-columns: 1fr; gap: 12px; min-height: 0; flex: 1 1 auto; }
 .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 300px) minmax(380px, 1.15fr) minmax(300px, 1fr); }
+/* Le misure scelte a mano con le due maniglie (Francesco, 29/12/2026): le mette `larghezzeColonne` di index.js, già
+   strette ai minimi. Senza misure scelte la classe non c'è e valgono le fasce qui sotto. */
+.gf-pc .gf-colonne { position: relative; }
+.gf-pc .gf-colonne.gf-misurate.gf-misurate { grid-template-columns: var(--gf-larg-elenco) var(--gf-larg-scheda) minmax(0, 1fr); }
 /* Da 1328 px (due colonne da PC, Designer 19/12/2026) la scheda è larga 560, come la colonna «Fattura» dello Stato
    fatture; l'elenco 296; la copia leggibile prende il resto, almeno 360 (n. 75). */
 @media (min-width: 1328px) {
@@ -87,7 +91,6 @@
 @media (max-width: 1327.98px) {
   .gf-pc .gf-colonne { grid-template-columns: minmax(230px, 0.75fr) minmax(320px, 340px) minmax(0, 1fr); }
   .gf-pc .gf-colonne.gf-elenco-chiuso { grid-template-columns: 56px minmax(320px, 340px) minmax(0, 1fr); }
-  .gf-pc .gf-scelte-riga.gruppo-pulsanti { flex-wrap: wrap; }
 }
 .gf-colonna {
   min-height: 0; overflow: auto; background: var(--app-scheda); border: 1px solid var(--app-bordo-scheda); border-radius: 14px;
@@ -206,14 +209,15 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-verde { background: var(--app-ok); }
 .gf-giallo { background: var(--app-attesa); }
 .gf-rosso { background: var(--app-errore); }
-/* La barra delle scelte fissa in fondo alla colonna della scheda, su una riga. */
+/* La barra delle scelte fissa in fondo alla colonna della scheda, su una riga. Quando la scheda è stretta e i tre
+   pulsanti non ci stanno, il principale resta da solo sopra e gli altri due vanno sotto insieme (Designer, 29/12/2026
+   17:48): «Non autorizzare» e «Rinvia» sono un gruppo, che va a capo intero. Conta la scheda, non la finestra. */
 .gf-fattura { display: flex; flex-direction: column; min-height: 100%; }
 .gf-scelte {
   position: sticky; bottom: -14px; z-index: 2; margin: auto -16px -14px; padding: 10px 16px 14px;
   display: flex; flex-direction: column; gap: 8px; background: var(--app-scheda); border-top: 1px solid var(--app-divisorio);
   box-shadow: 0 -4px 12px color-mix(in srgb, var(--app-testo) 10%, transparent);
 }
-.gf-scelte-riga.gruppo-pulsanti { flex-wrap: nowrap; }
 .gf-scelte .btn { width: auto; white-space: nowrap; flex: 0 0 auto; min-height: 44px; padding: 8px 12px; gap: 6px; font-size: 15px; }
 .gf-scelte-testo textarea { min-height: 64px; resize: vertical; }
 .gf-fatto {

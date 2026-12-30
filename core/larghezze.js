@@ -1,6 +1,8 @@
 // Le larghezze delle colonne a trascinamento (dalla 0.61.0). Francesco,
 // 08/12/2026: «devo poter gestire la larghezza delle varie colonne a piacimento
-// con un drag molto semplice». Solo da PC.
+// con un drag molto semplice». Solo da PC. Dal 29/12/2026 sta in core/: la usano
+// lo Stato fatture e il Giro fatture. Gli stili sono in core/ui.css; le classi tengono il
+// prefisso `sf-` con cui sono nate.
 //
 // Una maniglia sta sopra lo stacco fra due colonne (non sposta niente: è
 // posata sopra, in assoluto, nel contenitore). Trascinata cambia la larghezza
@@ -8,11 +10,13 @@
 // doppio clic o Home la riportano alla misura di partenza; ← → la muovono di
 // 16 px. Le misure si ricordano nel browser (localStorage), per vista e per
 // colonna: niente sul server, niente dati delle fatture.
-// Aspetto (Designer, 08/12 20:34): a riposo tre puntini; al passaggio e durante
-// il trascinamento il filo da 3 px. Nelle intestazioni solo al passaggio.
+// Aspetto (Designer, 08/12 20:34 e 29/12/2026 17:48): a riposo una presa coi tre
+// puntini; al passaggio e durante il trascinamento anche il filo da 3 px. Nelle
+// intestazioni solo il filo, al passaggio.
 
 export const CHIAVE = 'llitalia.larghezze';
 export const PASSO = 16;
+export const SUGGERIMENTO = 'Trascina per cambiare la larghezza. Doppio clic: misura di partenza.';
 
 function tutte() {
   try {
@@ -55,17 +59,23 @@ export function stringi(px, minimo, massimo) {
 //   osserva   altri elementi che, cambiando misura, spostano la maniglia
 //   scorre    l'elemento che scorre: la maniglia sta nella parte visibile del
 //             contenitore, coi puntini a metà (Designer, 08/12 20:34)
+//   scendi    false se la misura di partenza la decide per intero chi chiama:
+//             senza misura ricordata qui non si stringe niente
+//   etichetta il nome per chi usa il lettore di schermo
+//   suggerimento  la frase al passaggio ('' nelle intestazioni)
 // Le misure ricordate scendono fino alla minima quando lo spazio si stringe, e
 // tornano su quando si allarga: mai scorrimento orizzontale.
 export function creaManiglia(contenitore, {
   vista, nome, colonna, applica, bordo, minimo: min, massimo, verso = 1, classe = '', osserva = [], scorre = null,
+  scendi = true, etichetta = 'Larghezza della colonna', suggerimento = SUGGERIMENTO,
 }) {
   const minimo = () => (typeof min === 'function' ? min() : min);
   const m = document.createElement('div');
   m.className = `sf-maniglia ${classe}`.trim();
   m.setAttribute('role', 'separator');
   m.setAttribute('aria-orientation', 'vertical');
-  m.setAttribute('aria-label', 'Larghezza della colonna');
+  m.setAttribute('aria-label', etichetta);
+  if (suggerimento) m.title = suggerimento;
   m.tabIndex = 0;
   m.dataset.colonna = nome;
   m.innerHTML = '<span class="sf-maniglia-filo" aria-hidden="true"></span><span class="sf-maniglia-punti" aria-hidden="true"><i></i><i></i><i></i></span>';
@@ -108,7 +118,7 @@ export function creaManiglia(contenitore, {
       else {
         // Anche la misura di partenza scende, se non c'è posto (senza ricordarla).
         applica(null);
-        if (larghezza() > massimo()) applica(stringi(larghezza(), minimo(), massimo()));
+        if (scendi && larghezza() > massimo()) applica(stringi(larghezza(), minimo(), massimo()));
       }
     }
     posa();
@@ -119,23 +129,28 @@ export function creaManiglia(contenitore, {
     e.preventDefault();
     e.stopPropagation();
     m.setPointerCapture(e.pointerId);
-    inizio = { x: e.clientX, px: larghezza() };
+    inizio = { x: e.clientX, px: larghezza(), mossa: false };
     m.classList.add('sf-maniglia-presa');
     document.documentElement.classList.add('sf-trascina');
   });
   m.addEventListener('pointermove', e => {
-    if (!inizio) return;
+    if (!inizio || (!inizio.mossa && e.clientX === inizio.x)) return;
+    inizio.mossa = true;
     imposta(stringi(inizio.px + (e.clientX - inizio.x) * verso, minimo(), massimo()));
   });
   const lascia = () => {
     if (!inizio) return;
+    const { mossa } = inizio;
     inizio = null;
     m.classList.remove('sf-maniglia-presa');
     document.documentElement.classList.remove('sf-trascina');
-    ricorda(vista, nome, larghezza());
+    // Un clic senza spostarla non è una misura scelta.
+    if (mossa) ricorda(vista, nome, larghezza());
   };
   m.addEventListener('pointerup', lascia);
   m.addEventListener('pointercancel', lascia);
+  // Se il browser toglie il mouse alla maniglia, il trascinamento finisce lì: mai una maniglia che resta attaccata.
+  m.addEventListener('lostpointercapture', lascia);
   // Un clic sulla maniglia non arriva a ciò che sta sotto (l'intestazione non ordina).
   m.addEventListener('click', e => e.stopPropagation());
   const riporta = () => {

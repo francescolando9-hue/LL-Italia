@@ -213,7 +213,7 @@ function pdfDiProva(pagine) {
 }
 
 async function creaBanco({
-  porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova, giroFatture = false, giroRegistraDopoMs = 15000, copiaPagine = 1,
+  porta = PORTA, decisioniImporto = false, adesso = Date.now(), prova = false, semina = prova, giroFatture = false, giroRegistraDopoMs = 15000, copiaPagine = 1, righeFattura = 0,
 } = {}) {
   const flow = await aiuto.avviaFlow(porta + 1);
   const flowIndirizzo = `http://127.0.0.1:${porta + 1}`;
@@ -231,6 +231,8 @@ async function creaBanco({
   const { creaLettoreCopie } = await imp('src/copia-fattura.js');
   const { creaListaFinta, righeInventate } = await imp('collaudi/lista-finta.js');
   const { creaListaValidazioniFinta } = await imp('collaudi/lista-validazioni-finta.js');
+  const { creaListaEsitiRighe } = await imp('src/lista-esiti-righe.js');
+  const { creaListaEsitiRigheFinta, righeDiProva } = await imp('collaudi/lista-esiti-righe-finta.js');
   const { creaListeMagazzino } = await imp('src/liste-magazzino.js');
   const { creaMagazzino } = await imp('src/magazzino.js');
   const { creaListeMagazzinoFinte, datiInventati } = await imp('collaudi/liste-magazzino-finte.js');
@@ -262,9 +264,17 @@ async function creaBanco({
   const finta = creaListaFinta({ righe: prova ? dati.allineaFatture(righeFatture, adesso) : righeFatture });
   for (const r of finta.righe) if (r.Fattura) r.Fattura = r.Fattura.replace('http://server-di-prova.invalid/fatture/', `${sito}/CopieLeggibiliFatture/`);
   const vfinta = creaListaValidazioniFinta();
+  // Con `righeFattura` = N ogni fattura ha N volte le tre righe di prova (verde, gialla, rossa); se no la scheda dice che
+  // non si possono leggere, come finora.
+  const esitiFinti = creaListaEsitiRigheFinta();
+  for (const r of righeFattura ? finta.righe : []) {
+    for (let i = 0; i < righeFattura; i++) esitiFinti.stato.righe.push(...righeDiProva(r.Chiave, { sito, primoId: esitiFinti.stato.righe.length + 1 }).map((x, n) => ({ ...x, NumeroLinea: String(i * 3 + n + 1), ChiaveRiga: `${r.Chiave}|${i * 3 + n + 1}` })));
+  }
   const sf = sfMod.creaStatoFatture({
+    ...(righeFattura ? { righe: creaListaEsitiRighe({ sito, chiama: esitiFinti.chiama }) } : {}),
     identita, lista: creaListaStatoFatture({ sito, chiama: finta.chiama }), validazioni: creaListaValidazioni({ sito, chiama: vfinta.chiama }),
-    copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
+    // Con `copiaPagine` > 1 (le tavole) anche qui la fattura di prova che si legge.
+    copie: creaLettoreCopie({ sito, chiama: async () => ({ byte: new Uint8Array(copiaPagine > 1 ? pdfDiProva(copiaPagine) : Buffer.from('%PDF-1.4\n%%EOF')) }) }), token: TOKEN, registra: () => {},
   });
   // Una pagina con la scritta, come nel collaudo 54: il lettore del browser la mostra.
   // Dalla 0.78.0 (fattura piena, 21/12/2026): con `copiaPagine` > 1 una fattura di prova di più pagine A4,

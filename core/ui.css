@@ -1332,3 +1332,33 @@ a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
 .foglio-pagina + .foglio-pagina { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--app-divisorio); }
 .foglio-pagina > * { display: block; width: 100%; height: auto; }
 .foglio-frase { margin: 0; padding: 16px; color: var(--app-marchio); font-size: 15px; }
+
+/* --- Le larghezze a trascinamento (dalla 0.61.0) ----------------------------------
+   Francesco, 08/12/2026: «devo poter gestire la larghezza delle varie colonne a
+   piacimento con un drag molto semplice». Designer, 08/12 20:34: fra due
+   colonne una zona da 16 px centrata sullo stacco. Dal 29/12/2026 (Designer,
+   17:48: i soli puntini non si trovano) a riposo c'è una presa: capsula 40 × 16
+   su app-scheda, bordo app-bordo-campo, coi tre puntini da 4 px in app-testo-2,
+   a metà dell'altezza visibile; al passaggio, col fuoco e durante il
+   trascinamento bordo e puntini in app-bordo-azione, più il filo da 3 px;
+   cursore ↔. Nelle intestazioni la zona è da 12 px sul bordo destro, e si vede
+   solo al passaggio: il filo da 2 px. */
+.sf-maniglia {
+  position: absolute; top: 0; bottom: 0; z-index: 3; width: 16px; margin-left: -8px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: col-resize; touch-action: none; user-select: none; outline: none;
+}
+.sf-maniglia[hidden] { display: none; }
+.sf-maniglia-filo { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--app-bordo-azione); opacity: 0; }
+.sf-maniglia-punti {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; position: relative;
+  box-sizing: border-box; width: 16px; height: 40px; border: 1.5px solid var(--app-bordo-campo); border-radius: 8px; background: var(--app-scheda);
+}
+.sf-maniglia-punti i { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--app-testo-2); }
+.sf-maniglia:hover .sf-maniglia-filo, .sf-maniglia-presa .sf-maniglia-filo, .sf-maniglia:focus-visible .sf-maniglia-filo { opacity: 1; }
+.sf-maniglia:hover .sf-maniglia-punti i, .sf-maniglia-presa .sf-maniglia-punti i, .sf-maniglia:focus-visible .sf-maniglia-punti i { background: var(--app-bordo-azione); }
+.sf-maniglia:hover .sf-maniglia-punti, .sf-maniglia-presa .sf-maniglia-punti, .sf-maniglia:focus-visible .sf-maniglia-punti { border-color: var(--app-bordo-azione); }
+/* Durante il trascinamento il lettore non si prende il mouse (velo), e niente
+   testo selezionato. */
+.sf-trascina, .sf-trascina * { cursor: col-resize !important; user-select: none !important; }
+.sf-trascina iframe { pointer-events: none; }

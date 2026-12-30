@@ -163,7 +163,7 @@ function campoNome() {
 // un riquadro sotto il nome e il modulo decide se disegnarci qualcosa (lo Stato
 // fatture: «Telefoni abilitati», solo per Francesco). Come `inCima` in home.
 export function vistaImpostazioniApp(el, moduli = []) {
-  // Da 1328 px le schede stanno in due colonne (core/guscio.css, «Due colonne di riquadri da PC»).
+  // Con 1112 px accanto alla barra le schede stanno in due colonne (core/guscio.css, «Due colonne di riquadri da PC»).
   el.classList.add('imp-colonne');
   el.innerHTML = `
     <section class="scheda">

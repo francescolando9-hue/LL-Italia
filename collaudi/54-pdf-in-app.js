@@ -32,11 +32,11 @@
 //     (non_girata);
 //  9  le misure del 44 nei due temi; 0 errori in console oltre al 403 voluto;
 // 11  le larghezze a trascinamento (Designer, 08/12 20:34): la maniglia fra
-//     tabella e PDF (zona 16, puntini a metà, filo solo al passaggio, velo sul
+//     tabella e PDF (zona 16, presa 40 × 16 a metà, filo solo al passaggio, velo sul
 //     PDF), fra scheda e PDF e accanto all'elenco nella validazione, e sulle
 //     intestazioni (12 px, solo al passaggio, non ordina, non sulla colonna
 //     azione); il trascinamento cambia la larghezza, le minime tengono (Fornitore
-//     120, Importo e Stato interi, elenco 320, scheda 440, PDF 420), alla
+//     120, Importo e Stato interi, elenco 320, scheda 488, PDF 420), alla
 //     riapertura le misure sono quelle lasciate, il doppio clic le riporta; mai
 //     scorrimento orizzontale, anche stringendo la finestra;
 // 12  le righe nella scheda (Designer, 08/12 20:52): riassunto col rosso prima,
@@ -490,7 +490,7 @@ module.exports = {
       };
     }, STACCO);
     registro.controlla('zona da 16 px centrata sullo stacco, «Larghezza della colonna»', Boolean(posto) && posto.largo === 16 && Math.abs(posto.centro - posto.stacco) <= 1 && posto.etichetta === 'Larghezza della colonna' && posto.ruolo === 'separator', JSON.stringify(posto));
-    registro.controlla('i tre puntini (24 px) a metà dell\'altezza visibile', Boolean(posto) && posto.punti === 24 && Math.abs(posto.metaPunti - posto.metaVisibile) <= 2, JSON.stringify(posto));
+    registro.controlla('la presa (40 px) a metà dell\'altezza visibile', Boolean(posto) && posto.punti === 40 && Math.abs(posto.metaPunti - posto.metaVisibile) <= 2, JSON.stringify(posto));
     await R.pagina.mouse.move(5, 5);
     await R.pagina.waitForTimeout(100);
     registro.controlla('a riposo niente filo', (await filo(R, STACCO)) === '0', await filo(R, STACCO));
@@ -559,6 +559,7 @@ module.exports = {
     await R.pagina.mouse.move(5, 5);
     await R.pagina.waitForTimeout(100);
     registro.controlla('intestazione a riposo: niente filo', (await filo(R, TF)) === '0', await filo(R, TF));
+    registro.controlla('intestazione: niente presa né frase al passaggio', await R.pagina.$eval(TF, m => m.title === '' && m.querySelector('.sf-maniglia-punti').getClientRects().length === 0));
     const bTh = await centro(R, '#sf-intestazioni th.sf-col-fornitore .sf-ordina');
     await R.pagina.mouse.move(bTh.x, bTh.y);
     await R.pagina.waitForTimeout(150);
@@ -640,8 +641,8 @@ module.exports = {
     registro.controlla(`fino in fondo a destra il PDF resta ≥ 420 (${pdfV}), niente scorrimento orizzontale`, pdfV >= 419 && (await orizzontale(F)) <= 0, `${pdfV} ${await orizzontale(F)}`);
     await trascina(F, MS, -2000).catch(() => {});
     const sMin = await larghezza(F, '#sf-destra');
-    registro.controlla(`la scheda non scende sotto 440 (${sMin})`, sMin >= 439 && sMin <= 442, String(sMin));
-    await trascina(F, MS, 80).catch(() => {});
+    registro.controlla(`la scheda non scende sotto 488, le tre scelte su una riga (${sMin})`, sMin >= 487 && sMin <= 490, String(sMin));
+    await trascina(F, MS, 120).catch(() => {});
     const sLasciata = await larghezza(F, '#sf-destra');
     // Dalla 0.62.0 (V7) niente striscia né elenco accanto: la maniglia
     // dell'elenco e la sua minima (320) escono con lui.
@@ -658,6 +659,40 @@ module.exports = {
     registro.controlla(`a 1280 la scheda scende: PDF ${v1280.pdf} ≥ 420, niente scorrimento orizzontale`, v1280.pdf >= 419 && v1280.oriz <= 0, JSON.stringify(v1280));
     await misura(F, 1536, 864);
     await doppio(F, MS).catch(() => {});
+    // La barra dei moduli allargata a mano (29/12/2026) non toglie al PDF la sua minima, né nella scheda né nella ricerca divisa.
+    const barraLarga = t => t.pagina.evaluate(() => localStorage.setItem('llitalia.larghezze', '{"barra":{"moduli":420}}'));
+    const barra = t => larghezza(t, '.barra-moduli');
+    await barraLarga(F);
+    await F.pagina.reload();
+    await apriForma();
+    for (const w of [1280, 1366, 1536]) {
+      await misura(F, w, 864);
+      await F.pagina.waitForTimeout(300);
+      const m = { barra: await barra(F), scheda: await larghezza(F, '#sf-destra'), pdf: await larghezza(F, '#sf-fattura-colonna'), oriz: await orizzontale(F) };
+      registro.controlla(`barra larga, scheda a ${w}: barra ${m.barra} > 216, scheda ≥ 488, PDF ≥ 420`, m.barra > 216 && m.scheda >= 487 && m.pdf >= 419 && m.oriz <= 0, JSON.stringify(m));
+    }
+    await barraLarga(R);
+    await R.pagina.reload();
+    await apriCerca(R);
+    for (const w of [1300, 1366, 1536]) {
+      await misura(R, w, 864);
+      await R.pagina.waitForTimeout(300);
+      const prima = await barra(R);
+      await R.pagina.click('#sf-elenco .sf-apri-pdf');
+      await pdfPronto(R);
+      await R.pagina.waitForTimeout(300);
+      const m = { barra: await barra(R), pdf: await larghezza(R, '#sf-pc-pdf'), oriz: await orizzontale(R) };
+      await R.pagina.keyboard.press('Escape');
+      await R.pagina.waitForTimeout(300);
+      const dopo = await barra(R);
+      registro.controlla(`barra larga, ricerca divisa a ${w}: PDF ${m.pdf} ≥ 420; chiuso il PDF la barra torna (${prima}, ${m.barra}, ${dopo})`, prima === 420 && dopo === 420 && m.barra >= 216 && m.pdf >= 419 && m.oriz <= 0, JSON.stringify(m));
+    }
+    for (const t of [F, R]) {
+      await t.pagina.evaluate(() => localStorage.removeItem('llitalia.larghezze'));
+      await misura(t, 1536, 864);
+      await t.pagina.reload();
+      await t.pagina.waitForTimeout(500);
+    }
 
     // --- 12 Le righe della fattura nella scheda ---------------------------------------------
     // Francesco, 08/12/2026: «una colorazione delle righe verde gialla e rossa che mi

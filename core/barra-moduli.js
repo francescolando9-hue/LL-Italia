@@ -12,6 +12,7 @@
 // sbaglia nella risposta resta senza numero: non toglie la barra agli altri.
 import { scappaHtml, impostazioniApp } from './impostazioni.js';
 import { soloRegistratiAcceso, registrato } from './accesso.js';
+import { creaManiglia } from './larghezze.js';
 
 // L'ordine della barra: i moduli che contano per primi, poi il filo, poi quelli
 // che si usano in cantiere. Un modulo non elencato va dopo il filo.
@@ -58,6 +59,56 @@ export function liberaPostoNellaBarra() {
   if (!posto) return;
   posto.innerHTML = '';
   posto.hidden = true;
+  chiediPaginaMinima(null);
+}
+
+// La barra si allarga a mano (Francesco, 17/12/2026: «Anche la barra di sinistra dovrebbe essere regolabile in
+// larghezza»): la stessa maniglia delle colonne, sul suo bordo, con una misura sola per tutta l'app. Senza misura
+// scelta valgono le tre di guscio.css. Alla pagina accanto resta sempre almeno ciò che ha già oggi a 1.024 px.
+export const BARRA = { minimo: 200, massimo: 420, pagina: 808 };
+// Lo spazio accanto alla barra da cui i riquadri vanno su due colonne: 24 + 520 + 24 + 520 + 24.
+export const DUE_COLONNE = 1112;
+// Una pagina che ha bisogno di più spazio (il PDF accanto) lo chiede qui: la barra si stringe a video finché serve, la
+// misura ricordata resta. Si azzera da sé a ogni cambio di pagina, col posto nella barra.
+let paginaMinima = BARRA.pagina;
+let riadattaBarra = null;
+export function chiediPaginaMinima(px) {
+  paginaMinima = px || BARRA.pagina;
+  if (riadattaBarra) riadattaBarra();
+}
+// Una misura fatta come se la barra avesse la larghezza di partenza; poi torna com'era, prima che si disegni niente.
+// False se la barra non è stata allargata a mano.
+export function conBarraDiPartenza(misura) {
+  const { style } = document.documentElement;
+  const px = style.getPropertyValue('--larg-barra');
+  if (!px) return false;
+  style.removeProperty('--larg-barra');
+  try { return misura(); } finally { style.setProperty('--larg-barra', px); }
+}
+export function montaLarghezzaBarra(guscio, nav) {
+  const radice = document.documentElement;
+  const { maniglia, riadatta } = creaManiglia(guscio, {
+    vista: 'barra', nome: 'moduli', etichetta: 'Larghezza della barra dei moduli', classe: 'barra-maniglia', scendi: false,
+    colonna: () => nav, osserva: [nav], minimo: BARRA.minimo,
+    massimo: () => Math.min(BARRA.massimo, radice.clientWidth - paginaMinima),
+    applica: px => (px === null ? radice.style.removeProperty('--larg-barra') : radice.style.setProperty('--larg-barra', `${Math.round(px)}px`)),
+    // Al telefono la barra non si vede, e la maniglia nemmeno.
+    bordo: () => (nav.getClientRects().length ? nav.getBoundingClientRect().right : null),
+  });
+  // Da tastiera viene subito dopo la barra.
+  nav.after(maniglia);
+  riadattaBarra = riadatta;
+  // Home e Impostazioni hanno due colonne solo se ci stanno accanto alla barra (core/guscio.css, «Due colonne di
+  // riquadri da PC»). La finestra con la barra di scorrimento compresa, come la contava la regola di prima.
+  const contaSpazio = () => {
+    const spazio = nav.getClientRects().length ? window.innerWidth - nav.getBoundingClientRect().width : 0;
+    radice.classList.toggle('pagina-due-colonne', spazio >= DUE_COLONNE);
+  };
+  const osservatore = new ResizeObserver(contaSpazio);
+  osservatore.observe(guscio);
+  osservatore.observe(nav);
+  window.addEventListener('resize', contaSpazio);
+  contaSpazio();
 }
 
 export function montaBarraModuli(nav, tuttiIModuli) {

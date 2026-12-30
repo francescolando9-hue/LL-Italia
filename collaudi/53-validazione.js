@@ -298,6 +298,46 @@ module.exports = {
     await F.pagina.selectOption('#sf-gira-persona', idDi('Validatore Gamma'));
     await F.pagina.fill('#sf-gira-nota', 'Controlla il trasporto, per favore.');
     await guarda(F, '03-gira-a', 1536, 864);
+    // «Annulla» e «Gira la fattura» alti uguali, alla stessa altezza (Designer, 29/12/2026 17:48: erano 64 e 56).
+    const dueAlti = await F.pagina.evaluate(() => ['#sf-gira-annulla', '#sf-gira-invia'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+    registro.controlla('«Annulla» e «Gira la fattura» alti uguali e allineati', dueAlti[0].join() === dueAlti[1].join(), JSON.stringify(dueAlti));
+    // Col pannello aperto «Valida» sta sotto il suo bordo: a certe larghezze ne usciva solo un pezzo, vicino ad «Annulla»
+    // (29/12/2026). Finestra di 1332 con la barra di partenza, e barra al massimo (420) nelle fasce di PC. Senza scorrere:
+    // «Valida» è il comando della pagina e si vede sempre (Designer, 17:48). Su 868e181 è rosso a 1280 e a 1366 con la
+    // barra a 420: la scheda scendeva a 440 e «Non va bene» andava a capo.
+    for (const [larghezza, barra] of [[1332, null], [1536, 420], [1280, null], [1280, 420], [1366, 420], [1536, null]]) {
+      await F.pagina.evaluate(px => {
+        if (px) {
+          localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: px } }));
+          document.documentElement.style.setProperty('--larg-barra', `${px}px`);
+        } else {
+          localStorage.removeItem('llitalia.larghezze');
+          document.documentElement.style.removeProperty('--larg-barra');
+        }
+      }, barra);
+      // Un passo a un'altra misura: la barra si riadatta quando la finestra cambia.
+      await F.pagina.setViewportSize({ width: larghezza - 10, height: 864 });
+      await F.pagina.waitForTimeout(150);
+      await F.pagina.setViewportSize({ width: larghezza, height: 864 });
+      await F.pagina.waitForTimeout(300);
+      const v = await F.pagina.evaluate(() => {
+        const r = s => document.querySelector(s).getBoundingClientRect();
+        const valida = document.querySelector('#sf-valida-invia');
+        const a = r('#sf-valida-invia');
+        const b = r('#sf-gira-annulla');
+        // A 8 px dagli angoli: più vicino si cade fuori dall'arrotondamento (14 px).
+        const punti = [[a.left + 8, a.top + 8], [a.right - 8, a.top + 8], [a.left + 8, a.bottom - 8], [a.right - 8, a.bottom - 8], [(a.left + a.right) / 2, (a.top + a.bottom) / 2]];
+        return {
+          scheda: Math.round(r('#sf-col-a').width), suUnaRiga: [...document.querySelectorAll('#sf-scelte .sf-v-scelta-parola')].every(x => x.getBoundingClientRect().height < 30),
+          sotto: Math.round(r('#sf-col-a').bottom - a.bottom), scorsa: Math.round(document.querySelector('#sf-col-a').scrollTop),
+          barra: Math.round(r('.barra-moduli').width), valida: [Math.round(a.left), Math.round(a.right)], pannello: Math.round(r('#sf-gira-pannello').left),
+          intera: punti.every(([x, y]) => valida.contains(document.elementFromPoint(x, y))) && a.right <= r('#sf-gira-pannello').left,
+          distanza: Math.round(Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)),
+        };
+      });
+      registro.controlla(`pannello aperto a ${larghezza}, barra ${barra || 'di partenza'}: «Valida» si vede intera e sta a ≥ 8 px da «Annulla»`, v.intera && v.distanza >= 8, JSON.stringify(v));
+      registro.controlla(`a ${larghezza}, barra ${barra || 'di partenza'}: le tre scelte su una riga, «Valida» dentro la colonna senza scorrere`, v.suUnaRiga && v.sotto >= 0 && v.scorsa === 0, JSON.stringify(v));
+    }
     await F.pagina.click('#sf-gira-invia');
     await F.pagina.waitForFunction(() => /Girata a Validatore Gamma\./.test((document.querySelector('#sf-gira-fatto') || {}).innerText || ''), null, { timeout: 20000 });
     registro.controlla('il pannello si chiude; «Girata a»: «Validatore Gamma girata il … · Da fare»', !(await F.pagina.$('#sf-gira-pannello')) && /Validatore Gamma\s*girata il \d\d\/\d\d\/\d{4} ·\s*Da fare/.test(await testo(F.pagina, '#sf-girate')), await testo(F.pagina, '#sf-girate'));
@@ -451,6 +491,15 @@ module.exports = {
     await F.pagina.waitForFunction(k => document.querySelectorAll(`#barra-pezzo .sf-b-riga[data-chiave="${k}"]`).length === 2, chiaveG, { timeout: 20000 });
     const dueRighe = await F.pagina.$$eval(`#barra-pezzo .sf-b-riga[data-chiave="${chiaveG}"]`, x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
     registro.controlla('la fattura girata a due: due righe, Gamma «Va bene» e Delta «Da fare»', dueRighe.length === 2 && dueRighe.some(r => /Validatore Gamma: Va bene/.test(r)) && dueRighe.some(r => /Validatore Delta: Da fare/.test(r)), dueRighe.join(' | '));
+    // Per premere «Gira a…» la colonna è scorsa: «Precedente» può stare fuori vista, sopra il suo bordo, e la distanza
+    // da «Indietro» si misurerebbe lo stesso. Si guarda la pagina com'è quando si apre.
+    registro.dice('la colonna prima di guardare', await F.pagina.evaluate(() => {
+      const c = document.querySelector('#sf-col-a');
+      const q = document.querySelector('#sf-prima').getBoundingClientRect();
+      const testo = `scorsa di ${Math.round(c.scrollTop)}, comincia a ${Math.round(c.getBoundingClientRect().top)}, «Precedente» da ${Math.round(q.top)} a ${Math.round(q.bottom)}`;
+      c.scrollTop = 0;
+      return testo;
+    }));
     await guarda(F, '10b-girata-a-due', 1536, 864);
     const elencoF = await testo(F.pagina, '#sf-elenco');
     registro.controlla('F «Tutte»: «Validatore Gamma:» e «Va bene»', /Validatore Gamma:\s*Va bene/.test(elencoF), elencoF.replace(/\s+/g, ' ').slice(0, 200));
@@ -486,6 +535,14 @@ module.exports = {
     // (altra fascia) la base; salvata che non entra a 1280 → base e «La tua
     // disposizione non entra: c'è quella di base.»; salvata con un riquadro in
     // meno → base senza messaggi; sotto i 1024 nessun «Disponi la pagina».
+    // Dal 29/12/2026, con la barra di sinistra che si allarga: finestra stretta
+    // da 1536 a 1366 con la barra a 420 (che lì cede fino a 378: scheda 488, PDF
+    // 420, stacco e margini) e niente di salvato → nessun avviso;
+    // «Righe» salvata sopra il PDF → a 1366 base e la frase, e trascinando la
+    // barra a 216 la salvata torna da sé e la frase sparisce; la salvata resta
+    // scritta com'era, anche con «Disponi la pagina» e «Fatto» senza spostare
+    // niente; trascinando la barra senza che la disposizione cambi il PDF non si
+    // ricarica (0 caricamenti della cornice).
     registro.titolo('5b Riquadri spostabili nella scheda da PC');
     const CHIAVE_RQ = 'llitalia.riquadri.stato-fatture.scheda.1024-1619';
     const disposizione = () => F.pagina.evaluate(() => ['#sf-col-a', '#sf-col-b'].map(s => [...document.querySelector(s).children]
@@ -573,6 +630,84 @@ module.exports = {
     await riapriScheda();
     const nonEntra = { disp: await disposizione(), avviso: (await testo(F.pagina, '#sf-rq-avvisi')).trim() };
     registro.controlla('a 1280 la salvata non entra (Fattura nella colonna del PDF): base e la frase', nonEntra.disp === baseRq && nonEntra.avviso === 'La tua disposizione non entra: c’è quella di base.', JSON.stringify(nonEntra));
+    // La barra di sinistra allargata a mano (29/12/2026).
+    {
+      const barraA = px => F.pagina.evaluate(x => {
+        if (x) localStorage.setItem('llitalia.larghezze', JSON.stringify({ barra: { moduli: x } }));
+        else localStorage.removeItem('llitalia.larghezze');
+      }, px);
+      const trascinaBarra = async x => {
+        const m = await F.pagina.locator('.barra-maniglia').boundingBox();
+        await F.pagina.mouse.move(m.x + m.width / 2, m.y + 300);
+        await F.pagina.mouse.down();
+        await F.pagina.mouse.move(m.x + m.width / 2 + x, m.y + 300, { steps: 8 });
+        await F.pagina.mouse.up();
+        await F.pagina.waitForTimeout(500);
+      };
+      const stato = async () => ({
+        disp: await disposizione(),
+        avviso: (await testo(F.pagina, '#sf-rq-avvisi')).trim(),
+        barra: await F.pagina.$eval('.barra-moduli', x => Math.round(x.getBoundingClientRect().width)),
+        salvata: await salvata(),
+      });
+      // Qui la causa è la barra: con quella di partenza entrerebbe (Designer, 29/12/2026 19:38).
+      const FRASE = 'Con la barra così larga la tua disposizione non entra: stringila e torna.';
+      const SPOSTATA = JSON.stringify({ riquadri: ['fattura', 'righe', 'pdf'], colonne: { a: ['fattura'], b: ['righe', 'pdf'] } });
+      const finestra = async larghezza => { await F.pagina.setViewportSize({ width: larghezza, height: 864 }); await F.pagina.waitForTimeout(500); };
+      // Quante volte, da qui in poi, la cornice del PDF si carica o viene rimessa nella pagina (che la ricarica sempre).
+      const contaPdf = () => F.pagina.evaluate(() => {
+        const cornice = document.querySelector('#sf-pdf');
+        window.pdfRicaricato = 0;
+        cornice.addEventListener('load', () => { window.pdfRicaricato += 1; });
+        new MutationObserver(righe => { for (const r of righe) for (const n of r.addedNodes) if (n.contains(cornice)) window.pdfRicaricato += 1; })
+          .observe(document.querySelector('#sf-colonne'), { childList: true, subtree: true });
+      });
+      const caricati = () => F.pagina.evaluate(() => window.pdfRicaricato);
+
+      await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+      await barraA(420);
+      await finestra(1536);
+      await riapriScheda();
+      await finestra(1366);
+      const maiScelta = await stato();
+      registro.controlla('barra a 420, finestra da 1536 a 1366, niente di salvato: base e nessun avviso', maiScelta.barra === 378 && maiScelta.disp === baseRq && maiScelta.avviso === '' && maiScelta.salvata === null, JSON.stringify(maiScelta));
+
+      // A 1560 la colonna del PDF è 500: «Righe», con le tre scelte, ne vuole 488.
+      await F.pagina.evaluate(([k, v]) => localStorage.setItem(k, v), [CHIAVE_RQ, SPOSTATA]);
+      await finestra(1560);
+      await riapriScheda();
+      const larga = await stato();
+      await finestra(1366);
+      const stretta = await stato();
+      registro.controlla('salvata con Righe sopra il PDF: a 1560 c\'è, a 1366 non entra → base e la frase', larga.disp === 'fattura | righe,pdf' && larga.avviso === '' && stretta.disp === baseRq && stretta.avviso === FRASE, `${JSON.stringify(larga)} → ${JSON.stringify(stretta)}`);
+      await F.pagina.click('#rq-disponi');
+      await F.pagina.click('#rq-fatto');
+      const senzaSpostare = await stato();
+      registro.controlla('«Fatto» senza spostare niente non riscrive la salvata', senzaSpostare.salvata === SPOSTATA, senzaSpostare.salvata);
+      await trascinaBarra(216 - stretta.barra);
+      const tornata = await stato();
+      registro.controlla('trascinata la barra a 216, la salvata torna da sé e la frase sparisce; è scritta com\'era', tornata.barra <= 220 && tornata.disp === 'fattura | righe,pdf' && tornata.avviso === '' && tornata.salvata === SPOSTATA, JSON.stringify(tornata));
+
+      // Il PDF: spostare un riquadro lo ricarica, trascinare la barra no.
+      await F.pagina.evaluate(k => localStorage.removeItem(k), CHIAVE_RQ);
+      await barraA(null);
+      await finestra(1536);
+      await riapriScheda();
+      await pdfPronto(F);
+      await F.pagina.waitForTimeout(500);
+      const primaDiMuovere = await stato();
+      await contaPdf();
+      await trascinaBarra(120);
+      await trascinaBarra(-80);
+      const mossa = await stato();
+      const conLaBarra = await caricati();
+      registro.controlla('trascinando la barra, la disposizione non cambia e il PDF non si ricarica', primaDiMuovere.barra === 216 && Math.abs(mossa.barra - 256) <= 3 && mossa.disp === baseRq && conLaBarra === 0, `${conLaBarra} caricamenti, ${JSON.stringify(mossa)}`);
+      // La misura vede davvero un PDF ricaricato: rimesso nella pagina, si ricarica.
+      await F.pagina.evaluate(() => { const e = document.querySelector('#sf-rq-pdf'); e.parentElement.append(e); });
+      await F.pagina.waitForTimeout(500);
+      registro.controlla('la misura vede un PDF ricaricato, quando il riquadro si sposta', (await caricati()) >= 1, `${await caricati()} caricamenti`);
+      await barraA(null);
+    }
     await F.pagina.evaluate(k => localStorage.setItem(k, JSON.stringify({ riquadri: ['fattura', 'pdf'], colonne: { a: ['pdf'], b: ['fattura'] } })), CHIAVE_RQ);
     await F.pagina.setViewportSize({ width: 1536, height: 864 });
     await riapriScheda();
@@ -600,7 +735,8 @@ module.exports = {
       nascosti: document.querySelectorAll('.rq-in-viaggio').length,
       resti: document.querySelectorAll('.rq-fantasma, .rq-partenza, .rq-posto').length,
       maniglie: document.querySelectorAll('.rq-maniglia').length,
-      righeVisibili: document.querySelector('#sf-rq-righe').getClientRects().length > 0,
+      // Fuori dal momento «Righe» non fa scatola: si guarda ciò che c'è dentro.
+      righeVisibili: document.querySelector('#sf-valida-scheda').getClientRects().length > 0,
     }));
     registro.controlla('trascinamento interrotto dal cambio di fascia: base, nessun riquadro nascosto, nessun resto',
       interrotto.disp === baseRq && interrotto.nascosti === 0 && interrotto.resti === 0 && interrotto.maniglie === 0 && interrotto.righeVisibili, JSON.stringify(interrotto));
