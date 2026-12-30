@@ -232,7 +232,7 @@ module.exports = {
     await vai(F, `#/sal/emesso?id=${ALFA1}`, '#sal-invio-stato');
     registro.controlla('ricaricando resta «Parte …»', (await f.$eval('#sal-invio-stato', x => x.dataset.invio)) === 'aperta');
     await vai(F, '#/sal/emessi', '#sal-tabella-emessi tbody tr');
-    registro.controlla('in tabella «◷ Parte …» (0.65.1), senza puntini, con l\'orologio', /^◷\s*Parte (entro un quarto d'ora|domani alle 7|alle 7)$/.test((await cella(ALFA1)).trim()), await cella(ALFA1));
+    registro.controlla('in tabella «◷ Parte …» (0.65.1), senza puntini, con l\'orologio', /^◷\s*Parte (entro un quarto d'ora|domani alle 7|alle 7)$/.test((await cella(ALFA1)).replace(/\s+/g, ' ').trim()), await cella(ALFA1));
     // Gli esiti col segno e la parola nel loro colore (Designer, 10/12/2026).
     // Nello Storico da PC «Inviato il …» è il caso normale: in app-testo-2 a
     // 14 px, senza segno e senza verde (Designer, 28/12/2026, «Mercury»; la
