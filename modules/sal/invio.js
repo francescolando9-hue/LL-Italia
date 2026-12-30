@@ -414,12 +414,13 @@ export function bloccoInvio(sezione, x, {
       fase = 'riposo';
     } catch (err) {
       // Senza un no del server non si sa se è arrivata: resta ricordata, e chi rilegge lo dice.
-      if (rifiutato(err)) dimentica(sospeso);
-      else verificaSospeso();
       errore(err);
       fase = 'anteprima';
-      // In chiusura, senza risposta, si aspetta la rilettura prima di dire com'è andata.
-      if (keepalive && !(err && err.stato) && !notaScritta.trim()) { avviso = null; fase = 'riposo'; }
+      // In chiusura, senza risposta, si aspetta la rilettura prima di dire com'è andata; se non si legge, si dice l'errore.
+      let taciuto = null;
+      if (keepalive && !(err && err.stato) && !notaScritta.trim()) { taciuto = avviso; avviso = null; fase = 'riposo'; }
+      if (rifiutato(err)) dimentica(sospeso);
+      else verificaSospeso(taciuto);
       if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
     }
     if (sezione.isConnected) disegna();
@@ -440,9 +441,20 @@ export function bloccoInvio(sezione, x, {
       avviso = null;
     } else if (avviso) return; // l'errore è già a video, con la nota ancora scritta
     else avviso = { frase: r.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
+    // Chi è già nella nota, ancora vuota, ci resta.
+    const nellaNota = sezione.querySelector('#sal-invio-nota') === document.activeElement;
     disegna();
+    const nota = sezione.querySelector('#sal-invio-nota');
+    if (nellaNota && nota) nota.focus();
   };
-  const verificaSospeso = () => { verifica().catch(() => { /* non si sa: non si dice niente */ }); };
+  // Se lo stato non si legge non si sa com'è andata: si dice solo l'errore `taciuto` in attesa della rilettura.
+  const verificaSospeso = (taciuto = null) => {
+    verifica().catch(() => {
+      if (!taciuto || !sezione.isConnected || fase !== 'riposo' || avviso || s.caso === 'aperta') return;
+      avviso = taciuto;
+      disegna();
+    });
+  };
   verificaSospeso();
 
   if (apri && (s.caso === 'mai' || (s.caso === 'errore' && !s.aMano))) fase = 'anteprima';

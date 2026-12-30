@@ -19,7 +19,9 @@
 //   8  dopo un giorno si dimentica;
 //   9  la pagina si nasconde e torna senza ricaricarsi: lo dice, e nessuna chiamata;
 //  10  una nota che si sta scrivendo quando passano i 15 secondi non si perde;
-//  11  «Invia di nuovo» scritto, risposta persa a pagina aperta, il giro la lavora: il tocco dopo non ne manda un'altra.
+//  11  «Invia di nuovo» scritto, risposta persa a pagina aperta, il giro la lavora: il tocco dopo non ne manda un'altra;
+//  12  come il 9, ma lo stato non si rilegge: il riquadro dice «PDF non inviato», non tace (rosso su 818e13f);
+//  13  il cursore nella nota ancora vuota resta lì quando compare la frase (rosso su 818e13f).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -287,6 +289,31 @@ module.exports = {
     await f.click('#sal-ant-manda');
     await f.waitForTimeout(8000);
     registro.controlla('una richiesta sola, anche ripremendo', /non inviato/.test(errore11) && chiamate === 1 && invii().length === 2, `${errore11} ${conti()}`);
+
+    registro.titolo('12 La pagina si nasconde e torna, e lo stato non si rilegge');
+    await daCapo();
+    await perdi(true);
+    await chiedi();
+    guasto = true;
+    letture = 0;
+    await visibile('hidden');
+    await f.waitForTimeout(500);
+    await visibile('visible');
+    const errore12 = await avviso(40000);
+    registro.controlla('dice che il PDF non è inviato, resta ricordato, nessuna chiamata', /non inviato/.test(errore12) && letture > 0 && (await sulDispositivo()) !== '' && chiamate === 0, `${errore12} ${conti()}`);
+    guasto = false;
+
+    registro.titolo('13 Il cursore nella nota ancora vuota');
+    await daCapo();
+    await chiedi();
+    await invecchia(9000);
+    await apri();
+    await f.click('#sal-manda');
+    await f.click('#sal-invio-nota');
+    const detta13 = await avviso(12000);
+    await f.keyboard.type('Nota');
+    const nota13 = await f.$eval('#sal-invio-nota', x => x.value).catch(() => '');
+    registro.controlla('compare la frase e si continua a scrivere', detta13 === NON_PARTITO && nota13 === 'Nota', `${detta13} «${nota13}»`);
     await t.contesto.close();
   },
 };
