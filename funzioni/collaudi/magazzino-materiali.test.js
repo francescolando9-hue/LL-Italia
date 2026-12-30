@@ -5,6 +5,8 @@
 //      (`ab 12`, `AB12`, ` Ab12 `) = 3 righe, 10 + 5,5 + 0,25 = 15,75, 2 consegne (due righe
 //      sulla stessa bolla), ultima 2026-12-20, descrizione della più recente, 2 descrizioni,
 //      2 fasi, 1 riga da confermare con 5,5.
+//      Una consegna è numero e giorno; per `S/N` e per i numeri con `?` conta anche la foto: due
+//      foto = 2 consegne. Una bolla col suo numero su due foto = 1.
 //   2. Unità: lo stesso codice in `cad.` resta un gruppo suo, da 7; 1 codice con più unità. E
 //      `pz` e `PZ` non si uniscono.
 //   3. Lo stesso codice di un altro fornitore è un altro gruppo; due fornitori senza numero
@@ -95,6 +97,20 @@ test('1: un gruppo somma le sue righe e dice consegne, ultima data, descrizione,
 test('1: stesso numero di bolla in giorni diversi = due consegne', async () => {
   const righe = ['2026-12-01', '2026-12-02'].map((DataConsegna, i) => riga(i + 1, { ...AB12, NumeroBolla: '7', DataConsegna }));
   assert.equal((await materiali({ righe })).materiale.gruppi[0].consegne, 2);
+});
+
+test('1: documenti senza numero o illeggibili si distinguono per foto; una bolla su più foto resta una', async () => {
+  const consegne = async (...bolle) => {
+    const righe = bolle.map(([NumeroBolla, IdClient], i) => riga(i + 1, { ...AB12, NumeroBolla, IdClient }));
+    const [g] = (await materiali({ righe })).materiale.gruppi;
+    assert.equal(g.quantita, bolle.length);
+    return g.consegne;
+  };
+  assert.equal(await consegne(['S/N', 'foto-a'], ['S/N', 'foto-b']), 2, 'senza numero');
+  assert.equal(await consegne(['S/N 01/12/2026', 'foto-a'], ['S/N 01/12/2026', 'foto-b']), 2, 'senza numero, come lo scrive il Magazzino');
+  assert.equal(await consegne(['12??/XX', 'foto-a'], ['12??/XX', 'foto-b']), 2, 'cifre illeggibili');
+  assert.equal(await consegne(['S/N', 'foto-a'], ['S/N', 'foto-a']), 1, 'due righe dello stesso documento');
+  assert.equal(await consegne(['1234/XX', 'foto-a'], ['1234/XX', 'foto-b']), 1, 'una bolla vera su due foto');
 });
 
 test('2: unità diverse mai insieme, e si dice quante volte succede', async () => {

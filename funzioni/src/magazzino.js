@@ -171,6 +171,15 @@ function somma(viste) {
   };
 }
 
+// Una consegna è una bolla in un giorno: le sue righe, anche su più foto, sono una consegna.
+// Un documento senza numero (`S/N …`) o con cifre illeggibili (`?`) non si riconosce dal
+// numero: lì conta anche la foto, o due documenti dello stesso giorno sembrerebbero uno.
+const numeroIncerto = n => n === '' || /^s\/n\b/i.test(n) || n.includes('?');
+function chiaveConsegna({ riga, vista }) {
+  const n = testo(riga.NumeroBolla).toLowerCase();
+  return JSON.stringify([n, vista.arrivato, numeroIncerto(n) ? testo(riga.IdClient) : '']);
+}
+
 function unGruppo({ codice, righe }) {
   const viste = righe.map(x => x.vista);
   const [ultima] = viste;
@@ -187,8 +196,7 @@ function unGruppo({ codice, righe }) {
     fasi: [...new Set(viste.map(v => v.fase).filter(Boolean))].sort(alfabetico.compare),
     ...somma(viste),
     daConfermare: { righe: proposte.length, ...somma(proposte) },
-    // Una consegna è una bolla in un giorno: due righe della stessa bolla sono una consegna.
-    consegne: new Set(righe.map(({ riga, vista }) => JSON.stringify([testo(riga.NumeroBolla).toLowerCase(), vista.arrivato]))).size,
+    consegne: new Set(righe.map(chiaveConsegna)).size,
     ultima: ultima.arrivato,
     righe: viste.map(({ id, arrivato, articolo, quantita, bolla, idClient, fase, daConfermare }) => ({ id, arrivato, articolo, quantita, bolla, idClient, fase, daConfermare })),
   };
