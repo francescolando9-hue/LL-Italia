@@ -409,6 +409,11 @@ export const FRASI_BOLLE = {
     scartate ? `${scartate} ${scartate === 1 ? 'scartata' : 'scartate'}` : '',
   ].filter(Boolean).join(' · '),
   altriGiorni: n => `${n} da registrare in altri giorni ›`,
+  // Carichi o ordini non letti: la ricerca non può dire che una bolla non c'è.
+  soloMandante: 'Fornitori e articoli non si leggono: la ricerca trova solo chi ha mandato la bolla.',
+  // In riga stanno al più due fornitori: gli altri si contano.
+  altriFornitori: n => (n === 1 ? 'e un altro' : `e altri ${n}`),
+  fornitori: 'Fornitori',
 };
 // «Da registrare»: arrivata o in lavorazione.
 const DA_REGISTRARE = ['Nuova', 'Proposta'];
@@ -544,13 +549,15 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
   const scattata = b => (giornoDiRoma(b.scattata).slice(0, 4) === oggi.slice(0, 4) ? giornoMeseOra(b.scattata) : dataOraIt(b.scattata));
   const niente = '<span class="mg-sec">—</span>';
   const attesa = '<span class="mg-sec">…</span>';
-  const fornitori = x => x.fornitori.map((f, i) => fornitoreHtml(commessa, senzaForma(f), x.idFornitori[i])).join('');
+  const fornitori = (x, quanti = x.fornitori.length) => x.fornitori.slice(0, quanti).map((f, i) => fornitoreHtml(commessa, senzaForma(f), x.idFornitori[i])).join('');
+  const inRiga = x => fornitori(x, 2) + (x.fornitori.length > 2
+    ? `<span class="mg-sec mg-bol-altri-fornitori">${e(FRASI_BOLLE.altriFornitori(x.fornitori.length - 2))}</span>` : '');
   const cellaFornitore = b => {
     const x = suoi(b);
     if (x === undefined) return attesa;
     if (leg === null) return niente;
     return b.fornitoreTesto
-      ? `<span class="mg-bol-fornitori" title="${e(b.fornitoreTesto)}">${fornitori(x)}</span>`
+      ? `<span class="mg-bol-fornitori" title="${e(b.fornitoreTesto)}">${inRiga(x)}</span>`
       : `<span class="mg-non-letto mg-bol-testo">${e(FRASI_BOLLE.nonLetto)}</span>`;
   };
   const testo = v => (v ? `<span class="mg-bol-testo" title="${e(v)}">${e(v)}</span>` : niente);
@@ -589,7 +596,7 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
   const dentro = b => {
     const x = suoi(b);
     return `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-bol-dentro-${b.id}" data-dentro="${b.id}"><td colspan="${colonne.length + 1}"><div class="mg-bolla-dentro mg-bol-dentro">
-      ${articoli(x)}${b.da ? `<p class="mg-bol-riga mg-bol-mandata">${e(FRASI_BOLLE.mandata(b.da))}</p>` : ''}${ordiniDi(b, x)}${bottoneFoto(b)}</div></td></tr>`;
+      ${articoli(x)}${x && x.fornitori && x.fornitori.length > 2 ? `<p class="mg-bol-titolo">${e(FRASI_BOLLE.fornitori)}</p><div class="mg-bol-vie">${fornitori(x)}</div>` : ''}${b.da ? `<p class="mg-bol-riga mg-bol-mandata">${e(FRASI_BOLLE.mandata(b.da))}</p>` : ''}${ordiniDi(b, x)}${bottoneFoto(b)}</div></td></tr>`;
   };
   const rigaPc = b => {
     const su = b.id === aperta;
@@ -601,9 +608,14 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
     <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-bol-dentro-${b.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su ? dentro(b) : ''}`;
   };
   const daRegistrare = elenco => elenco.filter(b => DA_REGISTRARE.includes(b.stato)).length;
-  // Ordinando per un'altra colonna, a parità le bolle vanno dalla più recente. Per data restano
+  // Ordinando per un'altra colonna, a parità le bolle vanno dalla più recente, in tutti e due i versi:
+  // in discendente `ordina` rovescia anche le parità, e qui si entra già rovesciati. Per data restano
   // nell'ordine del telefono, anche quando due sono dello stesso istante.
-  const ordinate = viste => ordina(ordinePc.chiave === 'scattata' ? viste : ordina(viste, 'scattata', 'giu'), ordinePc.chiave, ordinePc.verso);
+  const ordinate = viste => {
+    if (ordinePc.chiave === 'scattata') return ordina(viste, ordinePc.chiave, ordinePc.verso);
+    const recenti = ordina(viste, 'scattata', 'giu');
+    return ordina(ordinePc.verso === 'giu' ? recenti.reverse() : recenti, ordinePc.chiave, ordinePc.verso);
+  };
   const disegnaPc = () => {
     const delGiorno = righe.filter(b => nelGiorno(b, filtro, oggi));
     const viste = delGiorno.filter(passa);
@@ -623,7 +635,7 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
       <colgroup><col class="mg-b-quando"><col class="mg-b-fornitore"><col class="mg-b-bolla"><col><col class="mg-b-fase"><col class="mg-b-stato"><col class="mg-c-apri"></colgroup>
       <thead><tr>${colonne.map(c => testaColonna(c, ordinePc)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
       <tbody>${ordinate(viste).map(rigaPc).join('')}</tbody></table></div>`
-      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${piede(dati, bolle.length, 'bolle')}</section>`;
+      : `<p class="mg-pf-niente mg-arr-niente">${e(leg === null ? FRASI_BOLLE.soloMandante : FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${piede(dati, bolle.length, 'bolle')}</section>`;
   };
 
   const disegna = () => {

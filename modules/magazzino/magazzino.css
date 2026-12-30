@@ -333,6 +333,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-bol-fornitori { display: flex; justify-content: center; gap: 12px; min-width: 0; white-space: nowrap; }
 .mg-bol-fornitori > * { flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
 .mg-bol-fornitori > .mg-vai-fornitore { display: block; line-height: 22px; }
+.mg-bol-fornitori > .mg-bol-altri-fornitori { flex: none; }
 .mg-bol-stato { position: relative; }
 .mg-solo-lettore { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mg-bol-altri {

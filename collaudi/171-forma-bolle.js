@@ -58,6 +58,7 @@ module.exports = {
     const { vai } = banco;
     const altro = flow.stato.risposte;
     let trattieni = null;
+    let guasto = false;
     flow.stato.risposte = async (d, n, url) => {
       const azione = url.startsWith('/magazzino') && d && d.azione;
       const corpo = { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString() };
@@ -65,6 +66,7 @@ module.exports = {
       if (azione === 'ordini') return { stato: 200, corpo: { ...corpo, ordini: ORDINI } };
       if (azione === 'arrivato') {
         if (trattieni) await trattieni;
+        if (guasto) return { stato: 500, corpo: { esito: 'errore' } };
         return { stato: 200, corpo: { ...corpo, carichi: CARICHI } };
       }
       return altro(d, n, url);
@@ -127,6 +129,15 @@ module.exports = {
     await f.click('.mg-ordina[data-chiave="statoOrdine"]');
     const perStato = await ids(f);
     registro.controlla('per Stato: Arrivata, In lavorazione, Scartata, Annullata e per ultime le registrate', perStato.join() === '1,8,2,9,5,7,3,4,6,10', perStato.join());
+    await f.click('.mg-ordina[data-chiave="statoOrdine"]');
+    const allInGiu = await ids(f);
+    registro.controlla('per Stato in discendente: a parità sempre dalla più recente', allInGiu.join() === '3,4,6,10,7,5,2,9,1,8', allInGiu.join());
+    await giorno(f, 'settimana');
+    await f.click('.mg-ordina[data-chiave="fornitoreTesto"]');
+    await f.click('.mg-ordina[data-chiave="fornitoreTesto"]');
+    const fornitoriGiu = await ids(f);
+    registro.controlla('per Fornitore in discendente: anche le bolle senza nome dalla più recente', fornitoriGiu.join() === '6,4,3,1,2,5,7', fornitoriGiu.join());
+    await giorno(f, 'tutte');
     await f.click('.mg-ordina[data-chiave="scattata"]');
     await f.click('.mg-ordina[data-chiave="scattata"]');
 
@@ -261,6 +272,43 @@ module.exports = {
     registro.controlla('due bolle dello stesso minuto: al telefono nell\'ordine di prima', alTelefono === '1,2,3,4,5,7,6', alTelefono);
     await pronta(F);
     registro.controlla('e da PC nello stesso ordine', (await ids(f)).join() === alTelefono, (await ids(f)).join());
+
+    registro.titolo('9 Tre o più fornitori nella stessa bolla');
+    CARICHI.push(
+      carico(8, 6, 'Lastra di prova', 1, 'Gamma Finta srl', 43, '7'),
+      carico(9, 3, 'Chiodo di prova', 1, 'Beta Esempio spa', 42, 'AA/100'),
+      carico(10, 3, 'Vite di prova', 1, 'Gamma Finta srl', 43, 'AA/100'),
+      carico(11, 3, 'Colla di prova', 1, 'Delta Campione srl', 44, 'AA/100'),
+    );
+    await pronta(F);
+    const inRiga = id => f.$eval(`tr[data-bolla="${id}"] > td:nth-child(2)`, td => ({
+      vie: td.querySelectorAll('a').length, altri: td.querySelector('.mg-bol-altri-fornitori')?.textContent || '',
+      alta: Math.round(td.parentElement.getBoundingClientRect().height),
+    }));
+    const tre3 = await inRiga(6);
+    const quattro = await inRiga(3);
+    registro.controlla('in riga due collegamenti, poi «e un altro» o «e altri N», senza crescere',
+      tre3.vie === 2 && tre3.altri === 'e un altro' && quattro.vie === 2 && quattro.altri === 'e altri 2' && [tre3, quattro].every(x => x.alta >= 50 && x.alta <= 56), JSON.stringify([tre3, quattro]));
+    await f.click('tr[data-bolla="3"] > td:nth-child(4)');
+    registro.controlla('nella riga aperta ci sono tutti e quattro, coi collegamenti', (await f.$$('.mg-bol-dentro .mg-vai-fornitore')).length === 4);
+
+    registro.titolo('10 Carichi che non si leggono');
+    guasto = true;
+    const X = await banco.dispositivo('X', PC);
+    const x = X.pagina;
+    await pronta(X);
+    await x.waitForTimeout(500);
+    const celle = await x.$$eval('tr[data-bolla="3"] > td', td => [td[1], td[2], td[3]].map(c => c.textContent.trim()).join('|'));
+    registro.controlla('lettura fallita: celle a «—», nessun «…»', celle === '—|—|—' && !(await testo(x, '.mg-bolle-pc > tbody')).includes('…'), celle);
+    await x.fill('#mg-bol-cerca', 'tubo');
+    await x.waitForTimeout(80);
+    const frase = await testo(x, '.mg-arr-niente');
+    registro.controlla('cercando un articolo si dice che non si legge', frase === 'Fornitori e articoli non si leggono: la ricerca trova solo chi ha mandato la bolla.', frase);
+    await x.fill('#mg-bol-cerca', 'squadra due');
+    await x.waitForTimeout(80);
+    registro.controlla('per chi l\'ha mandata si trova lo stesso', (await ids(x)).join() === '4,6', (await ids(x)).join());
+    guasto = false;
+    await X.contesto.close();
 
     registro.titolo('Console');
     registro.controllaConsole([F, L, G].flatMap(x => x.errori));
