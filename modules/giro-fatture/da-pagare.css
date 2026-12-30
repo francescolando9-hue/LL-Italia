@@ -19,6 +19,8 @@
 .dp-scaduta { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 2px solid var(--app-errore); border-radius: 14px; font-size: 15px; }
 .dp-segno { flex: none; color: var(--app-errore); }
 .dp-chi { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 10px; }
+/* Chi pago e quanto: il nome e il totale della riga in semibold, il resto normale (30/12/2026). */
+.dp-pc .dp-riga .dp-chi > span:first-child, .dp-pc .dp-riga .gf-num { font-weight: 600; }
 .dp-eccezione, .dp-grigio { font-size: 14px; color: var(--app-testo-2); }
 .dp-fattura { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 12px; }
 .dp-pc .dp-copia, .dp-apri {

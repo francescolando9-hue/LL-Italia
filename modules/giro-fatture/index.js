@@ -992,12 +992,18 @@ const etichetteRiga = (f, stato, rifiutata) => {
 // La scadenza in breve, a destra: «31/12», o da quanti giorni è scaduta. L'anno si scrive se la data è lontana. Una già
 // pagata non è scaduta: la data resta, senza rosso. La nota di credito non scade, e senza scadenza non si scrive niente.
 const giorniFra = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
-export function scadenzaBreve(f, adesso = oggi()) {
+// Nell'elenco (`corta`), oltre i tre mesi bastano i mesi e poi gli anni: i giorni contati toglievano il posto alla fase.
+const daQuanto = (giorni, corta) => {
+  if (corta && giorni >= 730) return `${Math.floor(giorni / 365)} anni`;
+  if (corta && giorni > 90) return `${Math.round(giorni / 30.44)} mesi`;
+  return `${giorni} ${giorni === 1 ? 'giorno' : 'giorni'}`;
+};
+export function scadenzaBreve(f, adesso = oggi(), { corta = false } = {}) {
   if (f.notaCredito) return { testo: 'nota di credito', scaduta: false };
   const sua = giornoScadenza(f.scadenza);
   if (!sua) return { testo: '', scaduta: false };
   const giorni = giorniFra(sua, adesso);
-  if (giorni > 0 && !f.pagata) return { testo: `scaduta da ${giorni} ${giorni === 1 ? 'giorno' : 'giorni'}`, scaduta: true };
+  if (giorni > 0 && !f.pagata) return { testo: `scaduta da ${daQuanto(giorni, corta)}`, scaduta: true };
   const intera = giornoIt(sua);
   return { testo: Math.abs(giorni) > 300 ? intera : intera.slice(0, 5), scaduta: false };
 }
@@ -1016,7 +1022,7 @@ function rigaElenco(f) {
   const rifiutata = f.registrazione === 'rifiutata' ? `<span class="gf-rif" title="Non registrata dal giro">${e(TESTI.nonRegistrata)}</span>` : '';
   // Il normale tace (30/12/2026): «Da codificare» e «Da autorizzare» li dice già il gruppo; si scrivono gli altri stati.
   const stato = f.daFare ? '' : `<span class="gf-stato ${pagataAutorizzata(f) ? 'gf-ok gf-pagata' : classeStato(f)}">${inRegistrazione}${pagataAutorizzata(f) ? `${SPUNTA}Pagata` : e(testoDecisione(f))}</span>`;
-  const scadenza = scadenzaBreve(f);
+  const scadenza = scadenzaBreve(f, oggi(), { corta: true });
   const intera = codificaInParole(f, { intera: true });
   const resto = [`n. ${f.numero}`, f.societa, giornoScadenza(f.scadenza) || f.notaCredito ? testoScadenza(f) : '', intera].filter(Boolean);
   const nome = [f.fornitore, euro(f.totale), testoDecisione(f), giaPagata(f) ? 'Già pagata' : '', rifiutata ? TESTI.nonRegistrata : '', inRegistrazione ? 'In registrazione' : '', ...resto].filter(Boolean).join(', ');

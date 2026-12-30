@@ -1,4 +1,4 @@
-// Collaudo 163 — la forma da PC di «Da pagare» e di «Magazzino › Arrivato».
+// Collaudo 168 — la forma da PC di «Da pagare» e di «Magazzino › Arrivato».
 // Fonte: la regola di pagina del 30/12/2026. DATI INVENTATI: società, fornitori, numeri e
 // importi non vengono da nessun archivio (per «Arrivato» il banco è banco-arrivato.js).
 //
@@ -79,6 +79,7 @@ module.exports = {
     registro.titolo('2 Solo le eccezioni');
     const pagina = await testo(f, '.dp-elenco');
     registro.controlla('«scaduta il 31/01/2020» col segno', g[0].titolo === 'Uno·scaduta il 31/01/2020' && await f.$('.dp-scaduta .dp-segno') !== null, g[0].titolo);
+    registro.controlla('«scade il» nel gruppo che non è scaduto', /^\S+·scade il \d\d\/\d\d\/\d{4}$/.test(g[1].titolo), g[1].titolo);
     registro.controlla('«senza scadenza»', g[2].titolo === 'Due·senza scadenza', g[2].titolo);
     registro.controlla('«1 non ancora in contabilità» sul fornitore, «senza copia» sulla fattura, «registrata» mai',
       pagina.includes('1 non ancora in contabilità') && pagina.includes('senza copia') && !/(^|[^a-z])registrata/i.test(pagina), pagina);

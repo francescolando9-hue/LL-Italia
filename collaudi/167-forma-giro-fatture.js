@@ -1,4 +1,4 @@
-// Collaudo 162 — Giro fatture da PC, la pagina che si segue (Francesco, 29/12/2026: «schermate piene di scritte […] non
+// Collaudo 167 — Giro fatture da PC, la pagina che si segue (Francesco, 29/12/2026: «schermate piene di scritte […] non
 // riesco a seguire a guardarli»; regola di pagina del Designer, 30/12/2026). DATI INVENTATI.
 //
 // Banco: creaBanco({ giroFatture: true }), archivio finto del giro; alcune righe si preparano qui coi motivi che scrive il giro.
@@ -47,6 +47,7 @@ module.exports = {
         dubbi: ['codifica decisa senza attivita\', lavorazione', 'codifica dal consuntivo storico senza lavorazione', 'codifica decisa senza colore',
           'codifica decisa senza fase, attivita\', lavorazione; codifica decisa senza lavorazione', 'codifica divisa su piu\' fasi: Strutture, Murature'].map(x => m.dubbioCodifica(x)),
         scadenze: [s('2026-12-31'), s('2026-12-30'), s('2026-12-29'), s('2026-12-19'), s('2027-11-30'), s(null), s('2026-12-01', { notaCredito: true }), s('2026-12-01', { pagata: true })].map(x => `${x.testo}${x.scaduta ? '!' : ''}`),
+        corte: ['2026-10-01', '2026-09-30', '2025-12-31', '2024-12-30', '2024-04-17', '2027-11-30'].map(g => m.scadenzaBreve({ scadenza: g }, '2026-12-30', { corta: true }).testo),
         vecchio: [m.giroVecchio({ aggiornatoIl: '2026-12-29T08:00:00Z' }, Date.parse('2026-12-30T07:00:00Z')), m.giroVecchio({ aggiornatoIl: '2026-12-29T08:00:00Z' }, Date.parse('2026-12-30T09:00:00Z'))],
       };
     });
@@ -61,12 +62,13 @@ module.exports = {
       'Secondo la riga, mancano fase, attività o lavorazione.', 'Codifica divisa su più fasi: Strutture, Murature.']), parole.dubbi.join(' | '));
     registro.controlla('scadenza: «31/12», oggi non è scaduta, «scaduta da…», l\'anno se è lontana, niente se manca, nota di credito, pagata senza rosso',
       parole.scadenze.join(' | ') === '31/12 | 30/12 | scaduta da 1 giorno! | scaduta da 11 giorni! | 30/11/2027 |  | nota di credito | 01/12', parole.scadenze.join(' | '));
+    registro.controlla('nell\'elenco giorni fino a 90, poi mesi, dai due anni gli anni', parole.corte.join(' | ') === 'scaduta da 90 giorni | scaduta da 3 mesi | scaduta da 12 mesi | scaduta da 2 anni | scaduta da 2 anni | 30/11/2027', parole.corte.join(' | '));
     registro.controlla('dati vecchi da più di 24 ore', JSON.stringify(parole.vecchio) === '[false,true]', JSON.stringify(parole.vecchio));
 
     const { conPagina } = creaPagina({ browser, registro, porta: PORTA });
     const MOTIVO = 'importo diverso dal credito del SAL : certificato libero piu\' vicino BosForDitta|SituazioneLavori|10, credito 12015.00, differenza -2970.60';
     const stile = (p, sel, k) => p.$eval(sel, (x, kk) => getComputedStyle(x)[kk], k).catch(() => '');
-    const scatta = async (p, nome) => { if (SCHERMATE) await p.screenshot({ path: `${SCHERMATE}/162${nome}.png` }); };
+    const scatta = async (p, nome) => { if (SCHERMATE) await p.screenshot({ path: `${SCHERMATE}/167${nome}.png` }); };
 
     registro.titolo('2 La testa, a 1920');
     await conPagina(async ({ p, testo, stato, finoA }) => {

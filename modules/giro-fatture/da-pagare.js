@@ -99,9 +99,10 @@ function tabellaPagamenti(righe, societa, aperti, oggi) {
   };
   const scadenza = g => {
     if (!g.scadenza) return '<span>senza scadenza</span>';
-    // Una nota di credito non scade: un gruppo di sole note non si segna.
-    if (g.scadenza < oggi && g.righe.some(r => Number(r.totale) > 0)) return `<span class="dp-scaduta">${SEGNO_SCADUTA}scaduta il ${e(giornoIt(g.scadenza))}</span>`;
-    return `<span>${e(giornoIt(g.scadenza))}</span>`;
+    // Una nota di credito non scade: un gruppo di sole note non si segna, e dice solo il giorno.
+    if (!g.righe.some(r => Number(r.totale) > 0)) return `<span>${e(giornoIt(g.scadenza))}</span>`;
+    if (g.scadenza < oggi) return `<span class="dp-scaduta">${SEGNO_SCADUTA}scaduta il ${e(giornoIt(g.scadenza))}</span>`;
+    return `<span>${societa ? 'Scade' : 'scade'} il ${e(giornoIt(g.scadenza))}</span>`;
   };
   return `<table class="dp-elenco">
     <colgroup><col class="dp-c-fornitore"><col class="dp-c-fatture"><col class="dp-c-commesse"><col class="dp-c-totale"><col class="dp-c-apri"></colgroup>

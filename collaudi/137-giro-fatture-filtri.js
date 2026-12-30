@@ -107,9 +107,9 @@ module.exports = {
     registro.titolo('2 Senza filtri');
     await conPagina(async ({ p, righe }) => {
       const scadenze = await p.$$eval('.gf-riga', x => x.map(y => (y.querySelector('.gf-riga-scadenza') || {}).textContent || ''));
-      // Dal 30/12/2026 la scadenza è breve: «31/12», «scaduta da N giorni», «nota di credito», niente se non c'è; intera nel suggerimento.
+      // Dal 30/12/2026 la scadenza è breve: «31/12», «scaduta da N giorni» (oltre i 90, mesi o anni), «nota di credito», niente se non c'è; intera nel suggerimento.
       const titoli = await p.$$eval('.gf-riga', x => x.map(y => (/(Scade il|Scaduta il|Nota di credito del) \d\d\/\d\d\/\d{4}/.exec(y.title) || [''])[0]));
-      registro.controlla('55 righe, ognuna con la scadenza breve, o senza niente se non ce l\'ha', scadenze.length === 55 && scadenze.every((x, i) => /^(\d\d\/\d\d(\/\d{4})?|scaduta da \d+ giorn[oi]|nota di credito|)$/.test(x.trim()) && (x === '') === (titoli[i] === '')), `${scadenze.length}: ${[...new Set(scadenze)].join(' | ')}`);
+      registro.controlla('55 righe, ognuna con la scadenza breve, o senza niente se non ce l\'ha', scadenze.length === 55 && scadenze.every((x, i) => /^(\d\d\/\d\d(\/\d{4})?|scaduta da \d+ (giorn[oi]|mesi|anni)|nota di credito|)$/.test(x.trim()) && (x === '') === (titoli[i] === '')), `${scadenze.length}: ${[...new Set(scadenze)].join(' | ')}`);
       const giorno = t => t.slice(-10).split('/').reverse().join('-');
       const sbagliate = titoli.filter((t, i) => /^Scad/.test(t) && (t.startsWith('Scaduta') !== (giorno(t) < OGGI) || scadenze[i].startsWith('scaduta da') !== (giorno(t) < OGGI)));
       registro.controlla('«scaduta da…» per quelle prima di oggi, la data per le altre (oggi compreso)', sbagliate.length === 0 && titoli.includes(`Scade il ${it(OGGI)}`) && scadenze.some(x => x.startsWith('scaduta da')), sbagliate.join(' | ') || [...new Set(scadenze)].join(' | '));
