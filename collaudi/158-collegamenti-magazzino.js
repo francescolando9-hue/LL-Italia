@@ -140,6 +140,14 @@ module.exports = {
       const morti = [];
       for (const h of vie) {
         const [, vista, chiave, id] = /^#\/magazzino\/MNG\/(\w+)\?(\w+)=(\d+)$/.exec(h) || [];
+        // Le due linguette di «Arrivato» (30/12/2026) non hanno un numero: si apre la vista che dicono.
+        const linguetta = { [`${M}/arrivato`]: '#mg-corpo [data-carico]', [`${M}/arrivato?per=materiale`]: '#mg-materiali, .mg-mat-info' }[h];
+        if (linguetta) {
+          await p.evaluate(x => { location.hash = '#/home'; location.hash = x; }, h);
+          const aperta = await p.waitForSelector(linguetta, { timeout: 5000 }).then(() => true, () => false);
+          if (!aperta || !await p.$(`.mg-linguetta[aria-current="page"][href="${h}"]`)) morti.push(h);
+          continue;
+        }
         const atteso = { bolla: `.mg-aperta[data-bolla="${id}"]`, ordine: `.mg-riga-ordine.mg-aperta[data-ordine="${id}"], tr.mg-tr-ordine.mg-aperta[data-ordine="${id}"]`, fornitore: APERTO }[chiave];
         if (!vista) { morti.push(h); continue; }
         await p.evaluate(x => { location.hash = '#/home'; location.hash = x; }, h);

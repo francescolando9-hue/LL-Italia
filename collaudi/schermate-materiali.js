@@ -20,6 +20,8 @@ const { creaBanco, PC, TELEFONO, STRETTO } = require('./banco-arrivato');
 
 const { DESTINAZIONE } = process.env;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
+// Da PC scorre il contenuto, non la pagina: con la finestra alta la schermata prende tutto.
+const ALTA = 1700;
 const due = n => String(n).padStart(2, '0');
 const g = new Date();
 const ORA = `${g.getFullYear()}${due(g.getMonth() + 1)}${due(g.getDate())}${due(g.getHours())}${due(g.getMinutes())}`;
@@ -63,8 +65,8 @@ async function principale() {
     };
     const VISTA = '#/magazzino/MNG/arrivato?per=materiale';
     const VOCE = '[data-materiale]';
-    for (const [largo, opzioni, temi] of [[1536, PC, ['chiaro', 'scuro']], [390, TELEFONO, ['chiaro', 'scuro']],
-      [1024, { ...PC, viewport: { width: 1024, height: 768 } }, ['chiaro']], [1920, { ...PC, viewport: { width: 1920, height: 1080 } }, ['chiaro']], [360, STRETTO, ['chiaro']]]) {
+    for (const [largo, opzioni, temi] of [[1536, { ...PC, viewport: { width: 1536, height: ALTA } }, ['chiaro', 'scuro']], [390, TELEFONO, ['chiaro', 'scuro']],
+      [1024, { ...PC, viewport: { width: 1024, height: ALTA } }, ['chiaro']], [1920, { ...PC, viewport: { width: 1920, height: ALTA } }, ['chiaro']], [360, STRETTO, ['chiaro']]]) {
       for (const tema of temi) {
         caso = 'piene';
         const t = await banco.dispositivo(`${largo}${tema}`, opzioni, tema);

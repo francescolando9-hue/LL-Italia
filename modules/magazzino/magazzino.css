@@ -402,7 +402,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-senza-q { font-weight: 400; color: var(--app-testo-2); }
 .mg-mat-avviso { display: block; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--app-testo-2); }
 .mg-mat-incompleto { font-weight: 600; color: var(--app-attesa-testo, var(--app-testo)); }
-/* Telefono: due righe di testo e un avviso; la riga si apre sulle consegne. */
+/* Telefono: la descrizione sempre intera (due lastre possono differire solo in fondo), un avviso; la riga si apre sulle consegne. */
 .mg-mat-voce { position: relative; }
 .mg-mat-voce + .mg-mat-voce { border-top: 1px solid var(--app-divisorio); }
 .mg-mat-voce + .mg-gruppo-testa { border-top: 1px solid var(--app-divisorio); }
@@ -410,8 +410,6 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-riga { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .mg-mat-riga > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .mg-mat-riga > .mg-mat-q { flex: none; }
-.mg-mat-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.mg-aperta .mg-mat-nome { display: block; }
 .mg-mat-dentro { padding: 0 16px 8px; }
 .mg-mat-consegna { border-top: 1px solid var(--app-divisorio); padding: 8px 0; }
 .mg-mat-consegna > .mg-mat-riga { padding: 6px 0; }
@@ -422,6 +420,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 /* Da PC: la tabella di «Arrivato» con le sue colonne. Niente puntini: tutto va a capo. */
 @media (min-width: 1024px) {
   .mg-linguette { display: inline-grid; margin-bottom: 0; }
+  /* Senza la riga dei filtri (attesa, errore, vuoto) lo stacco lo fanno loro. */
+  #mg-corpo > .mg-linguette { margin-bottom: 16px; }
   .mg-mat-filtri .mg-pf-cerca { flex: 1 1 280px; min-width: 280px; }
   .mg-mat-menu { flex: 0 1 280px; }
   .mg-mat-avviso { font-size: 14px; }
@@ -437,7 +437,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-una > .mg-num-bolla { justify-content: center; margin: -10px 0; font-size: inherit; }
 .mg-tabella tr.mg-mat-sotto > th { height: 40px; padding: 0 20px; text-align: left; border-bottom: 1px solid var(--app-divisorio); }
 .mg-mat-righe { max-width: 1040px; }
-.mg-tabella .mg-mat-righe td { border-bottom: 1px solid var(--app-divisorio); overflow-wrap: anywhere; }
+.mg-tabella .mg-mat-righe td { border-bottom: 1px solid var(--app-divisorio); overflow-wrap: break-word; }
+.mg-tabella .mg-mat-righe td .mg-num-bolla a { white-space: nowrap; }
 .mg-mat-righe .mg-mat-avviso { display: inline-block; }
 .mg-mat-righe td > .mg-num-bolla { margin: -8px 0; }
 @media (any-pointer: coarse) {

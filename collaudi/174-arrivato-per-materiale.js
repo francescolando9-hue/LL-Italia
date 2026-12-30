@@ -13,7 +13,10 @@
 //   4  ricerca senza risultato: la frase e «Togli la ricerca»;
 //   5  dalla bolla si torna indietro: filtro e riga aperta come prima;
 //   6  al telefono: fase e fornitore dietro «Filtri», «Filtri · 1»; un avviso sulla riga chiusa, tutti
-//      su quella aperta; comandi alti almeno 56; niente di lato a 390 e a 360;
+//      su quella aperta; comandi alti almeno 56; niente di lato a 390 e a 360; la descrizione si legge
+//      intera anche a riga chiusa: due lastre diverse solo per lo spessore si distinguono senza aprire;
+//      da PC, con una descrizione lunga aperta, nessuna parola delle consegne si spezza, e il riquadro
+//      «non disponibili» è staccato dalle linguette (difetti visti nelle schermate del 30/12);
 //   7  funzioni di prima (400) e carichi sulla lista (409): la frase, e «Per data» si apre;
 //   8  da PC a 1024 e a 1920 niente di lato; chiaro e scuro; nessun errore in console.
 const path = require('path');
@@ -33,6 +36,11 @@ const RIGHE = [
   { Id: 10, Articolo: 'Trabattello', Codice: 'NOLO1', Quantita: 3, Unita: 'giorni', Natura: 'Nolo' },
 ];
 
+// Diverse solo in fondo al nome: col codice e senza.
+const LASTRA = 'Lastra inventata in cartongesso idrorepellente per ambienti umidi, bordo assottigliato, 1200 × 3000 mm, spessore';
+const LASTRE = [['L13', 13], ['L15', 15], [null, 18], [null, 20]].map(([Codice, mm], i) => (
+  { Id: 21 + i, Articolo: `${LASTRA} ${mm} mm`, Codice, Quantita: 1240.5, Unita: 'm²', Bolla: `B/${mm}`, Fase: 'Murature', Fornitore: 'BETA' }));
+
 module.exports = {
   nome: '«Arrivato › Per materiale»: quanto è arrivato di ogni materiale, e con quali bolle?',
 
@@ -43,10 +51,12 @@ module.exports = {
     const { vistaMateriali } = await imp('src/magazzino.js');
     const { righeDalDatabase } = await imp('collaudi/magazzino-materiali-righe.js');
     const somme = vistaMateriali(await righeDalDatabase(RIGHE));
+    const soloLastre = vistaMateriali(await righeDalDatabase(LASTRE));
+    let inVista = somme;
     let rifiuto = null;
     const altro = flow.stato.risposte;
     flow.stato.risposte = async (d, n, url) => (url.startsWith('/magazzino') && d && d.azione === 'materiali'
-      ? rifiuto || { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', letto: new Date().toISOString(), ...somme } } : altro(d, n, url));
+      ? rifiuto || { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', letto: new Date().toISOString(), ...inVista } } : altro(d, n, url));
 
     const VISTA = '#/magazzino/MNG/arrivato?per=materiale';
     const VOCE = '[data-materiale]';
@@ -72,7 +82,7 @@ module.exports = {
     const teste = await f.$$eval('.mg-scheda-testa h2', x => x.map(h => h.textContent.replace(/\s+/g, ' ').trim()));
     registro.controlla('tre schede coi loro numeri', teste.join('|') === 'Materiale · 4|Materiale minuto · 1|Senza codice · 1', teste.join('|'));
     const righe = () => f.$$eval('tr[data-materiale]', x => x.map(r => [...r.cells].map(c => c.innerText.replace(/\s+/g, ' ').trim())));
-    const sacchi = (await righe()).find(r => r[3].includes('sacchi')) || [];
+    const sacchi = (await righe()).find(r => /^[\d.,]+ sacchi/.test(r[3])) || [];
     registro.controlla('COLLA: 35,5 sacchi in 2 consegne, coi due avvisi', /^35,5 sacchi fase da confermare su 1 riga anche in bancali, su un'altra riga$/.test(sacchi[3]) && sacchi[4] === '2 consegne', sacchi.join(' | '));
     const bancale = (await righe()).find(r => r[3].startsWith('1 bancale')) || [];
     registro.controlla('una consegna sola: la bolla è già sulla riga', /^1 · n\. 101 ›$/.test(bancale[4] || ''), bancale.join(' | '));
@@ -85,7 +95,7 @@ module.exports = {
 
     registro.titolo('3 Il filtro della fase');
     await f.selectOption('#mg-mat-fase', 'Murature');
-    const filtrata = (await righe()).find(r => r[3].includes('sacchi')) || [];
+    const filtrata = (await righe()).find(r => /^[\d.,]+ sacchi/.test(r[3])) || [];
     registro.controlla('COLLA di Murature: 30 sacchi, 2 consegne, nessun avviso', filtrata[3] === '30 sacchi' && filtrata[4] === '2 consegne', filtrata.join(' | '));
     registro.controlla('la frase e il conto', /quantità, consegne e date contano le sue righe\.$/.test(await testo(f, '.mg-mat-frase')) && (await testo(f, '.mg-mat-conto')) === '3 di 6 materiali', await testo(f, '#mg-mat-accesi'));
 
@@ -123,7 +133,54 @@ module.exports = {
       registro.controlla(`${largo}: niente di lato`, await diLato(p) <= 0, String(await diLato(p)));
     }
 
-    registro.titolo('7 Funzioni di prima, e carichi sulla lista');
+    registro.titolo('6 bis Al telefono la descrizione si legge intera, a riga chiusa');
+    inVista = soloLastre;
+    for (const [largo, t] of [[390, L], [360, T]]) {
+      const p = t.pagina;
+      await vai(t, '#/magazzino/MNG/arrivato', '.mg-linguetta');
+      await vai(t, VISTA, VOCE);
+      // Il testo tagliato nella pagina c'è ancora: si guarda dove cadono le ultime parole.
+      const nomi = await p.$$eval('#mg-mat-elenco .mg-mat-nome', x => x.map(n => {
+        const parole = n.firstChild;
+        const fine = document.createRange();
+        fine.setStart(parole, parole.length - 5);
+        fine.setEnd(parole, parole.length);
+        const a = fine.getBoundingClientRect();
+        const b = n.getBoundingClientRect();
+        return { fine: fine.toString(), siVede: a.bottom <= b.bottom + 1 && a.right <= b.right + 1 && n.scrollHeight <= n.clientHeight + 1 };
+      }));
+      registro.controlla(`${largo}: nessuna riga aperta`, (await p.$$('[aria-expanded="true"]')).length === 0);
+      registro.controlla(`${largo}: quattro lastre, lo spessore si vede su tutte`, nomi.map(n => n.fine).sort().join('|') === '13 mm|15 mm|18 mm|20 mm' && nomi.every(n => n.siVede), JSON.stringify(nomi));
+      registro.controlla(`${largo}: coi nomi lunghi niente di lato`, await diLato(p) <= 0, String(await diLato(p)));
+    }
+
+    registro.titolo('6 ter Da PC: con la descrizione lunga aperta le parole restano intere');
+    await vai(F, '#/magazzino/MNG/arrivato', '.mg-linguetta');
+    await vai(F, VISTA, VOCE);
+    await collegati(f);
+    await f.click('tr[data-materiale] > td:first-child');
+    const spezzate = await f.$$eval('.mg-mat-righe tbody td', x => x.flatMap(td => {
+      const giro = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+      const rotte = [];
+      for (let n = giro.nextNode(); n; n = giro.nextNode()) {
+        for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map(q => Math.round(q.top))).size > 1) rotte.push(m[0]);
+        }
+      }
+      return rotte;
+    }));
+    registro.controlla('nessuna parola spezzata nelle consegne', (await f.$$('.mg-mat-righe tbody td')).length === 5 && spezzate.length === 0, spezzate.join(' | '));
+    inVista = somme;
+    rifiuto = { stato: 409, corpo: { esito: 'materiali_non_disponibili' } };
+    await vai(F, '#/magazzino/MNG/arrivato', '.mg-linguetta');
+    await vai(F, VISTA, '.mg-mat-info');
+    const stacco = await f.evaluate(() => Math.round(document.querySelector('.mg-mat-info').getBoundingClientRect().top - document.querySelector('.mg-linguette').getBoundingClientRect().bottom));
+    registro.controlla('da PC il riquadro è staccato dalle linguette', stacco >= 12, String(stacco));
+
+    registro.titolo('7Funzioni di prima, e carichi sulla lista');
     for (const [nome, r] of [['400', { stato: 400, corpo: { esito: 'payload_incompleto', campo: 'azione' } }], ['409', { stato: 409, corpo: { esito: 'materiali_non_disponibili' } }]]) {
       rifiuto = r;
       await vai(L, VISTA, '.mg-mat-info, .mg-avviso');
